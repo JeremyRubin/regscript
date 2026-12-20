@@ -1,4 +1,4 @@
-import RegScript.CSource.Physical.Read
+import RegScript.CSource.Physical.Receive
 import RegScript.CSource.Physical.Publish
 import RegScript.BankSimulation
 import RegScript.BankBorrowWrite
@@ -247,8 +247,11 @@ def write (dst : Nat) (v : Bytes) : Action ctx (ReleaseMachine.write dst v) := b
   · subst dst; exact push 0 false v
   · by_cases sizes : dst < 15 ∧ v.length ≤ 520
     · let r : Register := ⟨dst,sizes.1⟩
-      exact ⟨fun m => some ((),{m with cells := m.cells.write r v sizes.2}), fun m =>
-        (m.cells.write_eq r v sizes.2 (view m) rfl).symm⟩
+      exact ⟨fun m =>
+          let cells := m.cells.computed ctx.backing ctx.bankBytes m.table.arena r v sizes.2
+          some ((),{m with cells}),
+        fun m => (m.cells.computed_view ctx.backing ctx.bankBytes m.table.arena
+          r v sizes.2 (view m) rfl).symm⟩
     · refine ⟨failure,?_⟩
       intro m
       simp [ReleaseMachine.write,stack,sizes,guard,failure,StateT.bind,bind]

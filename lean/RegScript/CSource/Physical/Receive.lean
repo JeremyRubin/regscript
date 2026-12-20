@@ -35,4 +35,31 @@ theorem File.peekSpan_valid (f : File) (b : BatchCursor.Storage) {t : Table} {ba
     cases hit
     exact ⟨short,ok⟩
 
+/-- Computed operands use a temporary in block two. Execute
+write_cell with both resident and separately allocated banks present. -/
+def File.computed (f : File) (b : BatchCursor.Storage) (bankBytes : Nat)
+    (a : BankStorage.Arena) (r : Register) (v : Bytes) (short : v.length ≤ 520) : File :=
+  let input := (f.withBanks b bankBytes a).argument v
+  input.receive providers r (temporary v)
+    (by simp [input,temporary,File.argument,argumentMemory,CellWrite.Span.valid]) short
+
+theorem File.computed_eq (f : File) (b : BatchCursor.Storage) (bankBytes : Nat)
+    (a : BankStorage.Arena) (r : Register) (v : Bytes) (short : v.length ≤ 520) :
+    f.computed b bankBytes a r v short = (f.write r v short).withBanks b bankBytes a := by
+  have ext (x y : File) (same : x.memory = y.memory) : x = y := by
+    cases x; cases y; cases same; rfl
+  let input := (f.withBanks b bankBytes a).argument v
+  have ok : (temporary v).valid input.memory := by
+    simp [input,temporary,File.argument,argumentMemory,CellWrite.Span.valid]
+  refine (input.receive_eq providers r (temporary v) ok short).trans ?_
+  exact ext _ _ (write_shared (bankBytes := bankBytes) f b a r v short).symm
+
+theorem File.computed_view (f : File) (b : BatchCursor.Storage) (bankBytes : Nat)
+    (a : BankStorage.Arena) (r : Register) (v : Bytes) (short : v.length ≤ 520)
+    (s : ReleaseMachine.State) (regs : s.registers = f.view) :
+    ReleaseMachine.write r.val v s =
+      some ((),{s with registers := (f.computed b bankBytes a r v short).view}) := by
+  rw [File.computed_eq,withBanks_view]
+  exact f.write_eq r v short s regs
+
 end RegScript.CSource.ResidentRegisters

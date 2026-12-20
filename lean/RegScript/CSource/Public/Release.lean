@@ -113,6 +113,7 @@ run_cmd do
       ``ResidentRegisters.File.store_bank, ``ResidentRegisters.File.store_register,
       ``ResidentRegisters.File.input_eq, ``ResidentRegisters.File.storeInput_eq,
       ``Physical.pushRegister, ``Physical.replaceRegister, ``Physical.readRegister, ``Physical.popRegister,
+      ``ResidentRegisters.File.computed_eq, ``ResidentRegisters.File.computed_view,
       ``ResidentRegisters.File.receive_eq, ``ResidentRegisters.File.popSpan_valid, ``ResidentRegisters.File.peekSpan_valid,
       ``ResidentRegisters.File.store_eq, ``ResidentRegisters.File.push_eq, ``ResidentRegisters.File.replace_eq,
       ``ResidentRegisters.File.peek_eq, ``ResidentRegisters.File.pop_eq, ``ResidentRegisters.File.capture_eq,
