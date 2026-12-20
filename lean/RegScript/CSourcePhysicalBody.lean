@@ -1,8 +1,8 @@
 import RegScript.CSourceAdmittedRanges
 import RegScript.CSourceWalkProjection
 import RegScript.CSourcePhysicalReceipt
-import RegScript.BatchCursorWalk
-import RegScript.BatchCursorScan
+import RegScript.CSource.Batch.Walk
+import RegScript.CSource.Batch.Preflight
 
 namespace RegScript.CSource.PhysicalBody
 open PooledEntry (Receipt)

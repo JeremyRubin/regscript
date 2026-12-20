@@ -1,5 +1,5 @@
 import RegScript.CSourcePhysicalSite
-import RegScript.PhysicalBatchCursor
+import RegScript.CSource.Batch.Peek
 import RegScript.ReleasePresented
 
 /-! Source-level observations for the declared 0xda verifier. Both entries

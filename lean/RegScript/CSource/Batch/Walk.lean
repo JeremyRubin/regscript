@@ -1,4 +1,4 @@
-import RegScript.BatchCursorReplay
+import RegScript.CSource.Batch.Replay
 import RegScript.CSourceDeclaredWalk
 
 namespace RegScript.CSource.BatchCursor

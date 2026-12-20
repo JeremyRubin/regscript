@@ -1,4 +1,4 @@
-import RegScript.BatchScratch
+import RegScript.CSource.Batch.Scratch
 import RegScript.BankInit
 import RegScript.CSource.Directory.Control
 

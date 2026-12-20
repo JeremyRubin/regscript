@@ -33,11 +33,11 @@ import RegScript.ScheduledProofs
 import RegScript.BankArena
 import RegScript.BankRemoval
 import RegScript.CSourceReleaseBody
-import RegScript.CSourceReleaseBatch
+import RegScript.CSource.Batch.Execution
 import RegScript.ReleaseSpend
 import RegScript.FourHNativeDecode
 import RegScript.FourHNativeSymbolBounds
-import RegScript.BatchCursorFootprint
+import RegScript.CSource.Batch.Footprint
 import RegScript.CSourceReleaseAccounting
 
 /-! Release source-linked verifier, pooled accounting and compact Zstd

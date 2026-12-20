@@ -1,6 +1,6 @@
 import RegScript.CSourceDeclaredPreflight
 import RegScript.CSourceDeclaredWorkspace
-import RegScript.BatchScratchScan
+import RegScript.CSource.Batch.Measure
 import RegScript.ReleaseSite
 
 namespace RegScript.CSource.DeclaredBody

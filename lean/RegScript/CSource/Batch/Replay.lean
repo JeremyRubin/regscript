@@ -1,5 +1,5 @@
 import RegScript.CSource.Batch.Age
-import RegScript.BatchCursorMemory
+import RegScript.CSource.Batch.Memory
 import RegScript.BatchProjection
 import RegScript.BankTable
 

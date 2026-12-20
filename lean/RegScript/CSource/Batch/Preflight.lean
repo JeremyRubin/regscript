@@ -1,5 +1,5 @@
 import RegScript.CSource.Walk.Main
-import RegScript.BatchCursorLimit
+import RegScript.CSource.Batch.Limit
 import RegScript.CSourceReleaseScan
 import RegScript.CSourceDeclaredPreflight
 

@@ -10,7 +10,7 @@ import RegScript.CSource.Memory.Consumption
 import RegScript.CSource.Memory.UlebCursor
 import RegScript.CSource.Directory.Bounds
 import RegScript.ReleaseBatch.Progress
-import RegScript.BatchCursorFootprint
+import RegScript.CSource.Batch.Footprint
 import RegScript.CSource.Policy.Work
 
 namespace RegScript.CSource.Public

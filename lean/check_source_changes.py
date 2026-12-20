@@ -410,7 +410,7 @@ def check_public_entry(directory, env):
     compile_module("CSource/Batch/Decode.lean")
     compile_module("CSource/Batch/Read.lean")
     compile_module("CSource/Batch/Scan.lean")
-    expect_failure(scratch("CSourceReleaseBatch.lean"), "delta_eq", env,
+    expect_failure(scratch("CSource/Batch/Execution.lean"), "delta_eq", env,
                    "dispatch_eq", "nativeReplay_eq")
     expect_failure(scratch("CSource/Walk/Scan.lean"), "branch_eq", env, "conditionals_eq")
     expect_failure(scratch("CSource/Walk/Call.lean"), "pending_eq", env, "allows_eq")

@@ -487,12 +487,12 @@ payload of `n` bytes permits at most `n` records. [`records_fuel` and
 giving either loop more iterations cannot change its answer, including
 on malformed inputs and failed calls.
 
-[`native_eq`](RegScript/CSourceReleaseBatch.lean) relates the combined
+[`native_eq`](RegScript/CSource/Batch/Execution.lean) relates the combined
 scan and replay to execution of the decoded calls. The [workspace
-proof](RegScript/BatchCursorReplay.lean) threads the input reader and
+proof](RegScript/CSource/Batch/Replay.lean) threads the input reader and
 the writable age array together. Each visit starts at the first payload
 byte with reset ages. Each argument can change the ages and registers
-before the next read. [`replay_bank`](RegScript/BatchCursorFootprint.lean)
+before the next read. [`replay_bank`](RegScript/CSource/Batch/Footprint.lean)
 proves that successful cursor updates preserve the bank area beyond
 the reserved slots.
 
@@ -502,7 +502,7 @@ delta is 2,147,483,647 and the most negative is −2,147,483,648.
 Even adding the largest unsigned 32-bit previous age fits in `int64_t`.
 `distance_eq` checks rejection of negative results and the conversion
 of nonnegative results for the lookup. Only a successful lookup
-justifies narrowing back to 32 bits. [`peek_bound`](RegScript/BatchCursorReplay.lean)
+justifies narrowing back to 32 bits. [`peek_bound`](RegScript/CSource/Batch/Replay.lean)
 uses the admitted bank's live count to prove that last step.
 
 The scan and replay are separate paths in C. The proof composes them
@@ -538,7 +538,7 @@ fields. The model uses a 64-bit `size_t`.
 [`Walk.Returned`](RegScript/CSource/Walk/Main.lean) requires a
 machine state at the end of the loop, even on `INVALID`. A missing
 helper result cannot supply one. For a main span of at most 4,000,000
-bytes, [`preflight_trace`](RegScript/BatchCursorScan.lean) proves the
+bytes, [`preflight_trace`](RegScript/CSource/Batch/Preflight.lean) proves the
 scan returns a status and a cursor count. A complete scan gives the
 exact largest batch width. [`mainWalk`](RegScript/CSourceExecInvocation.lean)
 then accounts for every step of execution under the successful scan
@@ -562,7 +562,7 @@ destination for all 256 byte values. The parser checks that scan
 mode skips the charge and a failed debit exits before the increment.
 `paid_eq` gives the execution result for any debit and dispatch
 services. [Ordinary instructions](RegScript/CSourceReleaseExecHeader.lean)
-and [batch calls](RegScript/BatchCursorWalk.lean) share this operation.
+and [batch calls](RegScript/CSource/Batch/Walk.lean) share this operation.
 
 The [base switch](RegScript/CSource/Header/BaseSwitch.lean) reads the
 fixed widths from Clang's positional initializer. The first element
@@ -831,7 +831,7 @@ offsets fit and the combined cursor and bank request is at most
 520,000 bytes. An allocation request is positive. When the wrapper
 uses the existing payload, the span fits after the 15 registers.
 
-[`reserve_bank` and `reserve_table`](RegScript/BatchCursorMemory.lean)
+[`reserve_bank` and `reserve_table`](RegScript/CSource/Batch/Memory.lean)
 relate the cursor and bank views, including failure of the allocation.
 On success, the actual bank bytes already provide the fresh table.
 [`array_zero`](RegScript/CSourceDeclaredWorkspace.lean) uses the

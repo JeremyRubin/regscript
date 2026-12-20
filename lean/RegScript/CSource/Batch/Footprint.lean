@@ -1,4 +1,4 @@
-import RegScript.BatchCursorReplay
+import RegScript.CSource.Batch.Replay
 
 namespace RegScript.CSource.BatchCursor
 open ReleaseBatch CellWrite BankMemmove

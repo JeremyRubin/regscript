@@ -1,5 +1,5 @@
 import RegScript.PhysicalInterpreter
-import RegScript.BatchCursorWalk
+import RegScript.CSource.Batch.Walk
 
 namespace RegScript.CSource.Physical
 

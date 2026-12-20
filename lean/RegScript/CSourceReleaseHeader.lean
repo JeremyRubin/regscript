@@ -2,7 +2,7 @@ import RegScript.CSource.Header.Program
 import RegScript.CSourceBankScan
 import RegScript.CSource.Header.Results
 import RegScript.CSourceScanControl
-import RegScript.CSourceReleaseBatch
+import RegScript.CSource.Batch.Execution
 import RegScript.ReleaseScan
 
 namespace RegScript.CSource.ReleaseHeader

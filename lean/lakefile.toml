@@ -218,7 +218,7 @@ roots = [
   "RegScript.CSourceMemoryServices",
   "RegScript.CSourceReaderCore",
   "RegScript.CSourceReleaseArithmetic",
-  "RegScript.CSourceReleaseBatch",
+  "RegScript.CSource.Batch.Execution",
   "RegScript.CSourceReleaseBoundary",
   "RegScript.CSourceReleaseDirectory",
   "RegScript.CSourceReleaseExecHeader",

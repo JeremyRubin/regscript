@@ -1,4 +1,4 @@
-import RegScript.BatchScratch
+import RegScript.CSource.Batch.Scratch
 
 namespace RegScript.CSource.BatchScratch
 open ReleaseControl
