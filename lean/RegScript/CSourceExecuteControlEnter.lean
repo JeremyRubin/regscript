@@ -32,7 +32,8 @@ theorem Rep.counts {c : Step.State μ} {s : Native.Execute.State} (rep : Rep c s
 operand bytes. Branch arithmetic narrows split and resume to uint32_t. -/
 def enterBranch (c : Step.State μ) (start yes no : Nat) (takeYes : Bool) : Option (Step.State μ) := do
   let i ← wordIndex 36 c.depth
-  let (frame,pos,limit) ← FrameBranch.IR.install FrameBranch.code c.limit start yes no takeYes
+  let (frame,pos,limit) ← FrameBranch.IR.install FrameBranch.code c.limit
+    start.toUInt64 yes.toUInt64 no.toUInt64 takeYes
   return ScanStack.push c i frame pos limit false
 
 /-- enter_repeat saves the current ordinal before zeroing the next ordinal

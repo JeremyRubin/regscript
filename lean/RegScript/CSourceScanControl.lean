@@ -13,7 +13,7 @@ def Aligned (mem : Bytes) (max : Nat) (r : Reader) (bs : Bytes) : Prop :=
 theorem compact_aligned {mem bs : Bytes} {max : Nat} {r : Reader}
     (live : Aligned mem max r bs) :
     Option.Rel (fun (a : Nat × Reader) (b : Nat × Bytes) =>
-      a.1 = b.1 ∧ a.2.pos = r.pos + compactWidth b.1 ∧ Aligned mem max a.2 b.2)
+      a.1 = b.1 ∧ a.1 < 2^64 ∧ a.2.pos = r.pos + compactWidth b.1 ∧ Aligned mem max a.2 b.2)
       (PolicyRead.compact? mem r) (VM.readCompact bs) := by
   obtain ⟨hr, rfl⟩ := live
   rw [PolicyRead.compact_step hr]
@@ -27,7 +27,13 @@ theorem compact_aligned {mem bs : Bytes} {max : Nat} {r : Reader}
       have parsed := cells ▸ h
       obtain ⟨width, suffix⟩ := CPolicyFrame.prefix_width tag more tail n parsed
       have fits := PolicyRead.compact_room parsed
-      refine .some ⟨rfl, rfl, Reader.skip_live hr ?_, ?_⟩
+      have word : n < 2^64 := by
+        rw [CPolicyFrame.compact_eq] at parsed
+        simp only [CPolicyFrame.parseCompact,bind,Option.bind_eq_some_iff] at parsed
+        obtain ⟨_,_,_,_,done⟩ := parsed
+        cases Option.some.inj done
+        exact UInt64.toNat_lt _
+      refine .some ⟨rfl, word, rfl, Reader.skip_live hr ?_, ?_⟩
       · rwa [← Reader.unread_length hr, cells]
       · simp [Reader.unread_skip, cells, width, Nat.add_comm 1, suffix]
 
@@ -89,38 +95,32 @@ theorem repeat_eq {r : Reader} {mem : Bytes} {max : Nat} (h : r.Live mem max) :
 makes the 32-bit cast of the split exact throughout an admitted program. -/
 private def branchBody (cond : UInt8) (headerSize yes no : Nat) (mem : Bytes)
     (r : Reader) : Option Frame := do
-  FrameBranch.IR.first FrameBranch.code yes (r.len - r.pos)
-  let mid ← FrameBranch.IR.midpoint FrameBranch.code r.pos yes
-  FrameBranch.IR.second FrameBranch.code no (r.len - mid.toNat)
+  FrameBranch.IR.bounds FrameBranch.code r.pos.toUInt64 r.len.toUInt64 yes.toUInt64 no.toUInt64
   let bytes := r.unread mem
   return .branch cond headerSize (bytes.take yes) ((bytes.drop yes).take no)
     ((bytes.drop yes).drop no)
 
 private theorem branch_body_eq {mem : Bytes} {max : Nat} {r : Reader}
-    (live : r.Live mem max) (narrow : max < 2^32) (cond : UInt8) (w yes no : Nat) :
+    (live : r.Live mem max) (narrow : max < 2^32) (cond : UInt8) (w yes no : Nat)
+    (y : yes < 2^64) (n : no < 2^64) :
     branchBody cond w yes no mem r = (do
       let (ys, rest) ← span yes (r.unread mem)
       let (ns, tail) ← span no rest
       return .branch cond w ys ns tail) := by
   have full := Reader.unread_length live
-  have cursor := live.cursor
-  have cap := live.fits
+  have cap := Nat.lt_of_le_of_lt live.fits narrow
   have span_if (n : Nat) (xs : Bytes) : span n xs =
       if n ≤ xs.length then some (xs.take n, xs.drop n) else none := by
     by_cases enough : n ≤ xs.length
     · simp [span, enough]
     · have short := Nat.lt_of_not_ge enough
       simp [span, Nat.min_eq_right (Nat.le_of_lt short), Nat.ne_of_lt short, enough]
-  unfold branchBody
-  simp only [FrameBranch.code_eq, FrameBranch.IR.yes_fits, FrameBranch.IR.midpoint_eq,
-    FrameBranch.IR.no_fits, span_if, full, guard, pure, bind, Option.bind_some]
-  by_cases fits : yes ≤ r.len - r.pos
-  · have small : r.pos + yes < 2^32 := by omega
-    have cast : (r.pos + yes).toUInt32.toNat = r.pos + yes :=
-      UInt32.toNat_ofNat_of_lt' small
-    simp only [fits, ↓reduceIte, Option.bind_some, cast, List.length_drop, full, Nat.sub_sub]
+  rw [branchBody, FrameBranch.code_eq, FrameBranch.IR.bounds_eq _ _ _ _ _ live.cursor cap y n]
+  simp only [span_if, full, guard, pure, bind]
+  split
+  · simp only [Option.bind_some, List.length_drop, full, Nat.sub_sub]
     split <;> rfl
-  · simp [fits]
+  · rfl
 
 private theorem bind_eq_of_rel {x : Option α} {y : Option β} {R : α → β → Prop}
     (h : Option.Rel R x y) (f : α → Option γ) (g : β → Option γ)
@@ -149,12 +149,12 @@ theorem branch_eq {r : Reader} {mem : Bytes} {max : Nat}
     have first := tail_live h hc
     simp only [List.head?_cons, Option.map_some, bind, Option.bind_some, CPolicyFrame.framed]
     apply bind_eq_of_rel (compact_aligned first)
-    rintro ⟨yes, b⟩ ⟨_, rest⟩ ⟨rfl, pos, aligned⟩
+    rintro ⟨yes, b⟩ ⟨_, rest⟩ ⟨rfl, y, pos, aligned⟩
     apply bind_eq_of_rel (compact_aligned aligned)
-    rintro ⟨no, c⟩ ⟨_, tail⟩ ⟨rfl, last, live, suffix⟩
+    rintro ⟨no, c⟩ ⟨_, tail⟩ ⟨rfl, n, last, live, suffix⟩
     dsimp only at pos last suffix ⊢
     have args := Prod.mk.inj (HeaderControl.branch_args yes no)
-    rw [args.1, args.2, branch_body_eq live narrow, suffix]
+    rw [args.1, args.2, branch_body_eq live narrow _ _ _ _ y n, suffix]
     dsimp [Reader.skip] at pos
     have widths : 2 + (c.pos - r.pos) = 3 + compactWidth yes + compactWidth no := by omega
     rw [widths]

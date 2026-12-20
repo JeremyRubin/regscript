@@ -69,7 +69,7 @@ private def remaining (cursor : Expr → Bool) : Expr → Bool
 
 /-- A successful guard is the complement of the C rejection test.
 The caller supplies the unsigned length and remaining room in bytes. -/
-private def guardSize (name : String) (cursor : Expr → Bool) (n room : Nat) : Expr → Option Unit
+private def guardSize (name : String) (cursor : Expr → Bool) (n room : UInt64) : Expr → Option Unit
   | .op op "int" (.load (.param param "uint64_t")) rhs => do
     guard (param == name)
     match rhs with
@@ -81,12 +81,13 @@ private def guardSize (name : String) (cursor : Expr → Bool) (n room : Nat) : 
     | _ => none
   | _ => none
 
-def first (code : Code) (n room : Nat) := guardSize "yes_size" pos n room code.first
-def second (code : Code) (n room : Nat) := guardSize "no_size" split n room code.second
+def first (code : Code) (n len pc : UInt64) := guardSize "yes_size" pos n (len - pc) code.first
+def second (code : Code) (n len : UInt64) (mid : UInt32) :=
+  guardSize "no_size" split n (len - mid.toUInt64) code.second
 
 /-- The unsigned-long ABI drops the identity promotion on the left
 of the first addition. The second addition always widens split. -/
-def midpoint (code : Code) (start yesSize : Nat) : Option UInt32 := do
+def midpoint (code : Code) (start yesSize : UInt64) : Option UInt32 := do
   match code.split with
   | .cast .integral "uint32_t" (.op "+" "uint64_t" (.convert .integral "uint64_t" x)
       (.load (.param "yes_size" "uint64_t")))
@@ -95,11 +96,17 @@ def midpoint (code : Code) (start yesSize : Nat) : Option UInt32 := do
     return (start + yesSize).toUInt32
   | _ => none
 
-private def endPoint (code : Code) (mid : UInt32) (noSize : Nat) : Option UInt32 :=
+/-- Compare each unsigned arm length before adding it to the cursor. -/
+def bounds (code : Code) (pc len yesSize noSize : UInt64) : Option Unit := do
+  first code yesSize len pc
+  let mid ← midpoint code pc yesSize
+  second code noSize len mid
+
+private def endPoint (code : Code) (mid : UInt32) (noSize : UInt64) : Option UInt32 :=
   match code.resume with
   | .cast .integral "uint32_t" (.op "+" "uint64_t" (.convert .integral "uint64_t"
       (.load (.var "split" "uint32_t"))) (.load (.param "no_size" "uint64_t"))) =>
-    some (mid.toNat + noSize).toUInt32
+    some (mid.toUInt64 + noSize).toUInt32
   | _ => none
 
 private def bool : Expr → Option Bool
@@ -136,11 +143,11 @@ private def saved (parent : UInt64) (stop : UInt32) : Expr → Option FrameWords
     some ⟨parent.toUInt32,stop,0,0,0⟩
   | _ => none
 
-private def move (takeYes : Bool) (start : Nat) (mid : UInt32) : Stmt → Option UInt64
+private def move (takeYes : Bool) (start : UInt64) (mid : UInt32) : Stmt → Option UInt64
   | .branch (.unary "!" "int" (.load (.var "enter_true" "_Bool")))
       (.eval (.op "=" "size_t" (.arrow "pos" "size_t" (.load (.param "r" "Reader *"))) x))
       .absent => do
-    if takeYes then return start.toUInt64
+    if takeYes then return start
     guard (split x)
     return mid.toUInt64
   | _ => none
@@ -152,7 +159,7 @@ private def limit (takeYes : Bool) (mid stop : UInt32) : Expr → Option UInt32
   | .load (.var "resume" "uint32_t") => some stop
   | _ => none
 
-def install (code : Code) (parent : UInt64) (start yesSize noSize : Nat) (takeYes : Bool) :
+def install (code : Code) (parent start yesSize noSize : UInt64) (takeYes : Bool) :
     Option (FrameWords × UInt64 × UInt64) := do
   let mid ← midpoint code start yesSize
   let stop ← endPoint code mid noSize

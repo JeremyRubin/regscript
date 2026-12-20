@@ -47,7 +47,8 @@ theorem enterRepeat_eq (s : Step.State μ) (pc : Nat) (count : UInt8) (len : Nat
 
 def enterIf (s : Step.State μ) (pc yes no : Nat) : Option (Status × Step.State μ) := do
   let first ← FrameBranch.IR.scan FrameBranch.code
-  let (frame,start,limit) ← FrameBranch.IR.install FrameBranch.code s.limit pc yes no first
+  let (frame,start,limit) ← FrameBranch.IR.install FrameBranch.code s.limit
+    pc.toUInt64 yes.toUInt64 no.toUInt64 first
   let i ← wordIndex 36 s.depth
   return (.complete, ScanStack.push s i frame start limit false)
 
