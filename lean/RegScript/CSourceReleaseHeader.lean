@@ -132,7 +132,6 @@ private theorem direct_eq {r : Reader} {mem : Bytes} {max : Nat} (live : r.Live 
 
 private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
     (h k : UInt8) (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame := do
-  let bytes := r.unread mem
   match special definition k with
   | .policyMarker => some (.ordinary .success)
   | .forbiddenSite => none
@@ -143,7 +142,7 @@ private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (lo
   | .call =>
     let (id, rest) ← direct (dst h) definition d.routines.length mem r
     return .special (.call id) rest
-  | .bank => BankScan.operands (dst h) k.toNat bytes
+  | .bank => BankScan.operands (dst h) k.toNat mem r
   | .ordinary => return .ordinary (← afterPolicy h k mem r)
 
 def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
@@ -225,7 +224,7 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
       simp only [List.head?_cons, Option.map_some, bind, Option.bind_some, ReleaseControl.frame,
         pol, bne_self_eq_false, Bool.false_eq_true, if_false, policyFrame, special_eq, specialSpec,
         dstEq, afterPolicy_eq h k backed narrow dest, BatchRead.checked_eq backed, direct_eq backed,
-        BankScan.operands_eq _ _ _ (Nat.mod_lt h.toNat (by decide : 0 < 16)), rest]
+        BankScan.operands_eq backed _ _ (Nat.mod_lt h.toNat (by decide : 0 < 16)), rest]
       by_cases policyMarker : ReleaseControl.policyMarker k.toNat
       · simp [policyMarker]
       · simp only [policyMarker, Bool.false_eq_true, if_false]

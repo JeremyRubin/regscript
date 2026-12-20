@@ -1,74 +1,93 @@
-import RegScript.CSourceReleaseReaders
+import RegScript.CSource.Memory.Fields
 import RegScript.CSource.Header.Bank
 import RegScript.CSource.Header.BankRead
 import RegScript.ReleaseControl
 
 namespace RegScript.CSource.BankScan
 open ReleaseControl
-
 open HeaderBankRead (rules fields)
 
-private def index (kind : Nat) (wire : Bytes) : Option (Nat × Bytes) := do
-  if kind < rules.explicitId then return (kind%16,wire)
-  let ([id], rest) ← ReleaseReaders.payload 1 wire | none
-  return (id.toNat,rest)
-
 /-- Structural scanning only tests the existence of the explicit bank byte.
-Read its immutable contents when annotating the successfully framed atom. -/
-private def after (dst kind id : Nat) (tail : Bytes) : Option Frame := do
+Use its immutable contents when annotating the successfully framed atom. -/
+private def index (kind : Nat) (mem : Bytes) (r : Reader) : Option (Nat × Reader) := do
+  if kind < rules.explicitId then return (kind%16,r)
+  let ([id],next) ← Reader.payload r mem 1 | none
+  return (id.toNat,next)
+
+private def after (dst kind id : Nat) (mem : Bytes) (r : Reader) : Option Frame := do
   if (kind >>> rules.shift) != rules.indexed && kind != rules.first && kind != rules.second then
-    return .special (.bank dst kind id none) tail
-  let (age, rest) ← ReleaseReaders.byte tail
-  if age.toNat != rules.escape then return .special (.bank dst kind id (some (age,0))) rest
-  let (n, rest) ← Reader.field Reader.word? rest
-  return .special (.bank dst kind id (some (age,n))) rest
+    return .special (.bank dst kind id none) (r.unread mem)
+  let (age,next) ← Reader.byte? mem r
+  if age.toNat != rules.escape then
+    return .special (.bank dst kind id (some (age,0))) (next.unread mem)
+  let (n,rest) ← Reader.word? mem next
+  return .special (.bank dst kind id (some (age,n))) (rest.unread mem)
 
-def operands (dst kind : Nat) (wire : Bytes) : Option Frame := do
+def operands (dst kind : Nat) (mem : Bytes) (r : Reader) : Option Frame := do
   guard (!HeaderBank.plan.rejects dst (cEnumValue! "RS_REGISTERS"))
-  let (id, tail) ← index kind wire
-  after dst kind id tail
+  let (id,tail) ← index kind mem r
+  after dst kind id mem tail
 
-private theorem index_eq (kind : Nat) (wire : Bytes) :
-    index kind wire = if kind ≥ 0xa0 then
-      match wire with | [] => none | b::bs => some (b.toNat,bs)
-      else some (kind%16,wire) := by
+private theorem index_bind {mem : Bytes} {r : Reader} {max : Nat} (live : r.Live mem max)
+    (kind : Nat) {f : Nat × Reader → Option α} {g : Nat × Bytes → Option α}
+    (step : ∀ id next, Reader.Live next mem max → f (id,next) = g (id,next.unread mem)) :
+    (index kind mem r >>= f) = ((if kind ≥ 0xa0 then
+      match r.unread mem with | [] => none | b::bs => some (b.toNat,bs)
+      else some (kind%16,r.unread mem)) >>= g) := by
   by_cases ext : kind ≥ 160
   · have low : ¬kind < 160 := by omega
-    cases wire <;> simp [index, fields, ReleaseReaders.payload_eq, Wire.span, ext, low]
+    simp only [index,fields,low,ext,↓reduceIte,Reader.payload_step live]
+    cases bs : r.unread mem with
+    | nil => rfl
+    | cons b tail =>
+      have room : 1 ≤ r.len-r.pos := by rw [← Reader.unread_length live,bs]; simp
+      have suffix := step b.toNat (r.skip 1) (Reader.skip_live live room)
+      rw [Reader.unread_skip,bs] at suffix
+      exact suffix
   · have low : kind < 160 := by omega
-    cases wire <;> simp [index, fields, ext, low]
+    simp only [index,fields,low,ext,↓reduceIte]
+    exact step (kind%16) r live
 
-theorem operands_eq (dst kind : Nat) (wire : Bytes) (nibble : dst < 16) :
-    operands dst kind wire = bankFrame dst kind wire := by
-  let spec (id : Nat) (bs : Bytes) : Option Frame := do
-    if kind / 16 = 4 || (kind = 0xa0 || kind = 166) then
-      let age :: tail := bs | none
-      if age = 0xff then
-        let (n, rest) ← ReleaseBatch.u32 tail
-        return .special (.bank dst kind id (some (age,n))) rest
-      return .special (.bank dst kind id (some (age,0))) tail
-    return .special (.bank dst kind id none) bs
-  have eq (id : Nat) (bs : Bytes) : after dst kind id bs = spec id bs := by
-    by_cases form : kind / 16 = 4 || (kind = 0xa0 || kind = 166)
-    · have disj : kind/16 = 4 ∨ kind = 160 ∨ kind = 166 := by simpa using form
-      have neg : ¬((kind/16 ≠ 4 ∧ kind ≠ 160) ∧ kind ≠ 166) := by omega
-      cases bs with
-      | nil => simp [after, spec, form, fields, ReleaseReaders.byte_eq, Nat.shiftRight_eq_div_pow, neg]
-      | cons age tail =>
-        by_cases esc : age = 255
-        · subst age; simp [after,spec,form,fields,ReleaseReaders.byte_eq,Nat.shiftRight_eq_div_pow,neg,Reader.field_word]
-        · have byte : age.toNat ≠ 255 := fun he => esc (UInt8.toNat_inj.mp he)
-          simp [after,spec,form,fields,ReleaseReaders.byte_eq,Nat.shiftRight_eq_div_pow,neg,esc,byte]
-    · have fail : (kind/16 ≠ 4 ∧ kind ≠ 160) ∧ kind ≠ 166 := by simpa [and_assoc] using form
-      simp [after,spec,fields, Nat.shiftRight_eq_div_pow, fail]
+private def spec (dst kind id : Nat) (bs : Bytes) : Option Frame := do
+  if kind / 16 = 4 || (kind = 0xa0 || kind = 166) then
+    let age :: tail := bs | none
+    if age = 0xff then
+      let (n,rest) ← ReleaseBatch.u32 tail
+      return .special (.bank dst kind id (some (age,n))) rest
+    return .special (.bank dst kind id (some (age,0))) tail
+  return .special (.bank dst kind id none) bs
+
+private theorem after_eq {mem : Bytes} {r : Reader} {max : Nat} (live : r.Live mem max)
+    (dst kind id : Nat) : after dst kind id mem r = spec dst kind id (r.unread mem) := by
+  by_cases form : kind / 16 = 4 || (kind = 0xa0 || kind = 166)
+  · have disj : kind/16 = 4 ∨ kind = 160 ∨ kind = 166 := by simpa using form
+    have neg : ¬((kind/16 ≠ 4 ∧ kind ≠ 160) ∧ kind ≠ 166) := by omega
+    simp [after,fields,Nat.shiftRight_eq_div_pow,neg]
+    refine (Reader.byte_bind live (g := fun p => spec dst kind id (p.1::p.2)) ?_).trans
+      (by cases r.unread mem <;> simp [spec,form])
+    intro age next valid
+    by_cases esc : age = 255
+    · subst age
+      simp only [spec,form,↓reduceIte]
+      apply Reader.u32_bind valid
+      intros
+      rfl
+    · have byte : age.toNat ≠ 255 := fun he => esc (UInt8.toNat_inj.mp he)
+      simp [spec,form,byte,esc]
+  · have fail : (kind/16 ≠ 4 ∧ kind ≠ 160) ∧ kind ≠ 166 := by simpa [and_assoc] using form
+    simp [after,spec,fields,Nat.shiftRight_eq_div_pow,fail]
+
+theorem operands_eq {mem : Bytes} {r : Reader} {max : Nat} (live : r.Live mem max)
+    (dst kind : Nat) (nibble : dst < 16) :
+    operands dst kind mem r = bankFrame dst kind (r.unread mem) := by
   have allowed : (!HeaderBank.plan.rejects dst (cEnumValue! "RS_REGISTERS")) = true ↔ dst < 15 :=
     HeaderBank.allowed (Nat.le_of_lt_succ nibble)
   by_cases reg : dst < 15
-  · by_cases ext : kind ≥ 160
-    · cases wire with
-      | nil => simp [operands,bankFrame,index_eq,ext,reg,guard,allowed]
-      | cons id bs => cases bs <;> simpa [operands,bankFrame,index_eq,ext,reg,guard,spec,allowed] using eq id.toNat _
-    · cases wire <;> simpa [operands,bankFrame,index_eq,ext,reg,guard,spec,allowed] using eq (kind%16) _
+  · simp only [operands,bankFrame,guard,allowed,reg,↓reduceIte,pure,bind,Option.bind_some]
+    refine (index_bind live kind (g := fun p => spec dst kind p.1 p.2) ?_).trans ?_
+    · intro id next valid
+      exact after_eq valid dst kind id
+    · split <;> cases r.unread mem <;> rfl
   · simp [operands,bankFrame,reg,guard,failure,allowed]
 
 end RegScript.CSource.BankScan

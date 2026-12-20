@@ -1,5 +1,6 @@
 import RegScript.CSourceDeclaredBankOps
 import RegScript.CSourceBankScan
+import RegScript.CSourceReleaseReaders
 import RegScript.CSource.Header.Dispatch
 
 namespace RegScript.CSource.DeclaredBankOps
@@ -65,8 +66,8 @@ def executionOperands (dst kind : Nat) (wire : Bytes) : Option Frame := do
 optional age and unread suffix, including failure on malformed bytes. -/
 theorem same_operands (dst kind : Nat) (wire : Bytes) (nibble : dst < 16)
     (low : fields.firstBank ≤ kind) (high : kind ≤ fields.lastBank) :
-    executionOperands dst kind wire = BankScan.operands dst kind wire := by
-  rw [BankScan.operands_eq _ _ _ nibble]
+    executionOperands dst kind wire = BankScan.operands dst kind wire (Reader.start wire) := by
+  rw [BankScan.operands_eq (Reader.start_live wire) _ _ nibble,Reader.start_unread]
   unfold executionOperands bankFrame
   rw [address_eq]
   congr 1
