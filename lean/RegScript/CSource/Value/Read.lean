@@ -34,7 +34,7 @@ private def output : Tree → Bool
   | _ => false
 
 /-- The length test precedes even the initial store through the out pointer. -/
-def checked : Tree → Option (Nat × Value.ReadSpec)
+private def extractChecked : Tree → Option (Nat × Value.ReadSpec)
   | .node "FunctionDecl static read_integer:_Bool (RsSpan, uint64_t *)" [
       .node "ParmVarDecl data:RsSpan" [],.node "ParmVarDecl value:uint64_t *" [],.node "CompoundStmt" [
         check,.node "BinaryOperator =:uint64_t" [dst,init],loop,
@@ -45,6 +45,26 @@ def checked : Tree → Option (Nat × Value.ReadSpec)
     guard (length span len && output dst)
     return (← size n,← fold span output init loop)
   | _ => none
+
+def integerHandler (spec : Nat × Value.ReadSpec) :=
+  Hash.readIntegerHandler spec.1 spec.2.seed spec.2.shift
+
+def checked := decodeHandler extractChecked integerHandler
+
+theorem checked_iff (tree : Tree) (spec : Nat × Value.ReadSpec)
+    (limit : readLiteral spec.1 = some spec.1)
+    (seed : readLiteral spec.2.seed.toNat = some spec.2.seed.toNat)
+    (shift : readLiteral spec.2.shift.val = some spec.2.shift.val) :
+    checked tree = some spec ↔ tree = (integerHandler spec).tree false := by
+  apply ValueOperand.decode_iff
+  simp only [integerHandler,Hash.readIntegerHandler,Program.tree,
+    show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  change (do
+    return (← readLiteral spec.1,
+      ← (do return (⟨(← readLiteral spec.2.seed.toNat).toUInt64,
+        ← readShift ((Expr.num spec.2.shift.val i).tree .ullong)⟩ : Value.ReadSpec)))) = _
+  simp only [limit,seed,readShift_tree spec.2.shift shift,bind,pure,Option.bind_some,
+    Nat.toUInt64,UInt64.ofNat_toNat]
 
 def direct := decodeHandler extract Value.ReadSpec.handler
 
@@ -69,6 +89,8 @@ theorem checked_ok : (checked Hash.importedReadInteger).isSome = true := by rfl
 
 def value := (direct Value.importedReadUint).get direct_ok
 def integer := (checked Hash.importedReadInteger).get checked_ok
+
+theorem integer_emitted : integerHandler integer = Hash.readInteger := by rfl
 
 theorem emitted : value.handler = Value.readUint := by rfl
 

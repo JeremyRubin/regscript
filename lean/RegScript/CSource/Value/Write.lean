@@ -17,7 +17,7 @@ private def step (buffer index : Tree → Bool) : Tree → Option (Fin 64)
     readShift n
   | _ => none
 
-def address : Tree → Option (Fin 64)
+private def extractAddress : Tree → Option (Fin 64)
   | .node "FunctionDecl static put_be:void (uint8_t *, size_t, uint64_t)" [
       .node "ParmVarDecl bytes:uint8_t *" [],.node "ParmVarDecl width:size_t" [],
       .node "ParmVarDecl value:uint64_t" [],.node "CompoundStmt" [
@@ -26,6 +26,17 @@ def address : Tree → Option (Fin 64)
     step (load "uint8_t *" (param "bytes" "uint8_t *"))
       (fun | .node "UnaryOperator --:size_t" [w] => param "width" "size_t" w | _ => false) body
   | _ => none
+
+def address := decodeHandler extractAddress Hash.putBeHandler
+
+theorem address_iff (tree : Tree) (shift : Fin 64)
+    (literal : readLiteral shift.val = some shift.val) :
+    address tree = some shift ↔ tree = (Hash.putBeHandler shift).tree false := by
+  apply ValueOperand.decode_iff
+  simp only [Hash.putBeHandler,Program.tree,
+    show ("void".toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  change readShift ((Expr.num shift.val i).tree .ullong) = _
+  exact readShift_tree shift literal
 
 private def width := load "unsigned int" (param "width" "unsigned int")
 
@@ -92,6 +103,8 @@ theorem checked_ok : (checked Value.importedWriteUint).isSome = true := by
   rfl
 
 def addressShift := (address Hash.importedPutBe).get address_ok
+theorem address_emitted : Hash.putBeHandler addressShift = Hash.putBe := by rfl
+
 def writer := (checked Value.importedWriteUint).get checked_ok
 
 theorem emitted : writer.handler = Value.writeUint := by rfl
