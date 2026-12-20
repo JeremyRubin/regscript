@@ -50,27 +50,4 @@ theorem captured_span (f : File) (bound : bankBytes ≤ 520000)
   rw [capture_arena ok]
   exact bank_span (b := b) f t.arena range
 
-/-- A successful peek supplies the concrete address of the selected
-live value, including its displacement past a possible length field. -/
-theorem peek_span (f : File) (bound : bankBytes ≤ 520000)
-    {t : Table} {d : Descriptor} {id age : Nat} {v : Bytes}
-    (valid : t.valid) (fits : t.fits bankBytes) (selected : t.banks[id]? = some d)
-    (hit : t.peek id age = some v) :
-    let p := borrowAt t.arena d (d.count - 1 - age)
-    let m := f.shared b bankBytes t.arena
-    age < d.count ∧ p.len ≤ 520 ∧ (bankSpan b p).valid m ∧ (bankSpan b p).bytes m = v := by
-  simp only [Table.peek,selected,bind,Option.bind_some,DeclaredBanks.peek] at hit
-  split at hit
-  · rename_i live
-    change age < d.count at live
-    have forward : d.count - 1 - age < d.count := by omega
-    have mem := List.mem_iff_getElem?.mpr ⟨id,selected⟩
-    obtain ⟨_,_,width,slot,hi⟩ := borrow_backed valid fits bound mem forward
-    obtain ⟨ok,read⟩ := bank_span (b := b) f t.arena (Nat.le_trans slot hi)
-    refine ⟨live,Nat.le_trans width (valid.1 d mem).1.2.2,ok,?_⟩
-    rw [read,borrowAt_bytes]
-    simpa only [ring_eq,RestrictedC.ringProgram,RestrictedC.RingPosition.eval,Descriptor.resident]
-      using Option.some.inj hit
-  · contradiction
-
 end RegScript.CSource.ResidentRegisters

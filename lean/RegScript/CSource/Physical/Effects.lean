@@ -1,6 +1,4 @@
-import RegScript.CSource.Physical.Registers
-import RegScript.CSource.Bank.Extent
-import RegScript.CSource.Batch.Memory
+import RegScript.CSource.Physical.Read
 import RegScript.BankSimulation
 import RegScript.BankBorrowWrite
 import RegScript.NativeBudget
@@ -178,17 +176,20 @@ def replace (id age : Nat) (x : Bytes) : Action ctx (ReleaseMachine.replace id a
     exact replace_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id age x m.valid
 
 def pop (id : Nat) (front : Bool) : Action ctx (ReleaseMachine.pop id front) where
-  run m := update m (m.table.pop id front)
-    (fun _ _ h => ⟨table_pop_valid _ _ _ m.valid h,update_fits m.fits h⟩)
+  run m := update m (m.cells.pop ctx.backing ctx.bankBytes m.table id front) fun _ _ h => by
+    rw [m.cells.pop_eq ctx.backing m.valid m.fits m.bound] at h
+    exact ⟨table_pop_valid _ _ _ m.valid h,update_fits m.fits h⟩
   correct := by
     intro m
-    rw [update_view]
+    rw [update_view,m.cells.pop_eq ctx.backing m.valid m.fits m.bound]
     exact pop_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id front m.valid
 
 def peek (id age : Nat) : Action ctx (ReleaseMachine.peek id age) where
-  run m := (m.table.peek id age).map (·,m)
+  run m := (m.cells.peek ctx.backing ctx.bankBytes m.table id age).map (·,m)
   correct := by
     intro m
+    dsimp only
+    rw [m.cells.peek_eq ctx.backing m.valid m.fits m.bound]
     let q : Storage := ⟨m.table,m.balance.work.remaining.toNat⟩
     have h := peek_sim q (view m) id age m.valid
     change _ = ReleaseMachine.peek id age (q.view (view m))
