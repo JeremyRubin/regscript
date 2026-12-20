@@ -1,16 +1,9 @@
-import RegScript.CSource.Physical.Effects
-import RegScript.CSource.Physical.Value
+import RegScript.CSource.Physical.Write
 
 namespace RegScript.CSource.Physical
 open VM ReleaseWords EffectSimulation DeclaredBanks ResidentRegisters
 
 variable {ctx : Invocation}
-
-def Machine.value (m : Machine ctx) (x : ValueInput) : Bytes :=
-  x.bytes (m.cells.shared ctx.backing ctx.bankBytes m.table.arena)
-
-def Machine.live (m : Machine ctx) (x : ValueInput) : Prop :=
-  x.names m.cells ctx.backing m.table (m.value x)
 
 private def observeSource (out : ValueInput × Machine ctx) :=
   (out.2.value out.1,view out.2)

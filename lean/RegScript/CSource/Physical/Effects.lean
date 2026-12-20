@@ -215,19 +215,4 @@ def count (id : Nat) : Action ctx (do let b ← ReleaseMachine.bank id; pure b.v
       simp [ReleaseMachine.bank,Table.view,view,Descriptor.view,Descriptor.ring,Descriptor.resident,
         Resident.view,found,StateT.bind,bind,pure] <;> rfl
 
-def write (dst : Nat) (v : Bytes) : Action ctx (ReleaseMachine.write dst v) := by
-  by_cases stack : dst = 15
-  · subst dst; exact push 0 false v
-  · by_cases sizes : dst < 15 ∧ v.length ≤ 520
-    · let r : Register := ⟨dst,sizes.1⟩
-      exact ⟨fun m =>
-          let cells := m.cells.computed ctx.backing ctx.bankBytes m.table.arena r v sizes.2
-          some ((),{m with cells}),
-        fun m => (m.cells.computed_view ctx.backing ctx.bankBytes m.table.arena
-          r v sizes.2 (view m) rfl).symm⟩
-    · refine ⟨failure,?_⟩
-      intro m
-      simp [ReleaseMachine.write,stack,sizes,guard,failure,StateT.bind,bind]
-      rfl
-
 end RegScript.CSource.Physical

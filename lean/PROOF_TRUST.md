@@ -1129,7 +1129,7 @@ debits the captured length before forwarding that pointer. For a
 register destination `write_cell` can even read the same register
 it writes. For a bank destination [`store_bank`](RegScript/CSource/Physical/Direct.lean)
 checks that neither length byte overwrites the source before the copy.
-[`forward_eq`](RegScript/CSource/Physical/Forward.lean) compares the
+[`forward_eq`](RegScript/CSource/Physical/Write.lean) compares the
 whole successor machine with a staged write, including failure.
 
 ### Which memory results feed the public entry proofs?
