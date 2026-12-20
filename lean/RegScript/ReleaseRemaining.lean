@@ -137,7 +137,7 @@ private theorem effectDebit (o) : (effects o).debit=debit := rfl
 private theorem effectWrite (o) : (effects o).write=write := rfl
 
 private theorem readValueBound (ord : Option Nat) : Bounded (readValue false ord) := by
-  simp only [readValue,ReleaseWords.operand,ReleaseEffects.choose_eq,effectCode,effectSource];fuel_steps
+  simp only [readValue,ReleaseEffects.operand_eq,ReleaseWords.operand,effectCode,effectSource];fuel_steps
 private theorem inputBound (ords : List Nat) : Bounded (input false ords) := readValueBound ords.head?
 private theorem numberBound (ord : Option Nat) : Bounded (ReleaseWords.readNumber (effects ord)) := by
   unfold ReleaseWords.readNumber;simp only [effectCode,effectSource];fuel_steps

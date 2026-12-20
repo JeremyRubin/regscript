@@ -10,7 +10,7 @@ import RegScript.CSourceCompute
 namespace RegScript.ReleaseMachine
 open VM CSource
 
-def readValue (fromC : Bool) (ord : Option Nat) : Op Bytes := ReleaseWords.operand (ReleaseEffects.choose fromC ord)
+def readValue (fromC : Bool) (ord : Option Nat) : Op Bytes := ReleaseEffects.operand fromC ord
 
 def sliceOut (fromC : Bool) (v : Bytes) (byteMode : Bool) (start len out : Nat) : Option Bytes := do
   let unit := if byteMode then 8 else 1

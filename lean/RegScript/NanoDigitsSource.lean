@@ -35,7 +35,7 @@ theorem digitsSource (host : Host) (os : List Nat) (pc : Nat) (h sel off width c
   rw [ordinary,op]
   let start := {st with code:=[off,width,count]}
   have lifted {α} (v : Option α) (s : State) : (liftM v : Op α) s=v.map (fun a => (a,s)) := by cases v <;> rfl
-  simp only [ReleaseMachine.digits,readValue,ReleaseWords.operand,CSource.ReleaseEffects.choose_eq,effects,bind,StateT.bind]
+  simp only [ReleaseMachine.digits,readValue,CSource.ReleaseEffects.operand_eq,ReleaseWords.operand,CSource.ReleaseEffects.choose_eq,effects,bind,StateT.bind]
   change FramedPolicy.finish ((ReleaseMachine.source os.head? sel start).bind _)=_
   cases src : ReleaseMachine.source os.head? sel start with
   | none => rfl

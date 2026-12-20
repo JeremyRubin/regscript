@@ -22,7 +22,7 @@ theorem doubleSource (host : ReleaseMachine.Host) (sha : host.context.sha256=Has
       if fee≤p.2.remaining then (ReleaseMachine.write (h.toNat%16) (doubleValue p.1) (hashPaid p.2 fee 2 (hashBlocks p.1))).map Prod.snd
       else none := by
   rw [FramedPolicy.ordinary _ _ _ h 14 [sel] _ family (by decide),show CSource.ReleaseRoute.wireArm 14=.hash from rfl]
-  simp only [runArm,hash256,input,ReleaseWords.operand,CSource.ReleaseEffects.choose_eq,effects,bind,StateT.bind,codeByte,
+  simp only [runArm,hash256,input,CSource.ReleaseEffects.operand_eq,ReleaseWords.operand,effects,bind,StateT.bind,codeByte,
     pure,guard,lifted,hashValue_eq host sha,Bool.false_eq_true,↓reduceIte]
   let current := {st with code:=[]}
   cases got : ReleaseMachine.source os.head? sel current with

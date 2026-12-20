@@ -1,5 +1,6 @@
 import RegScript.CSourceReleaseArithmetic
 import RegScript.ReleasePacking
+import RegScript.CSourceMemoryServices
 
 namespace RegScript.CSource.ReleaseBoundary
 open VM ReleaseWords
@@ -100,13 +101,13 @@ def execute (e : Effects σ) (op : Op) (dst : Nat) : Step σ Unit := do
     e.debit (1 + if value.toNat > layout.wideLimit then 1 else 0)
     ReleaseArithmetic.put e dst value
   | .packCompact =>
-    let input ← operand e
+    let input ← MemoryServices.operand e
     guard (input.length = layout.width)
     let bytes := compactBytes (WordBytes.read input false)
     e.debit (units bytes.length)
     e.write dst bytes
   | .unpack | .pack =>
-    let input ← operand e
+    let input ← MemoryServices.operand e
     let format ← e.codeByte
     convert e (match op with | .unpack => true | _ => false) dst input format
 
@@ -122,8 +123,8 @@ theorem execute_eq (e : Effects σ) (op : Op) (dst : Nat) :
       change _ = (if x.toNat ≤ 4294967295 then 1 else 2)
       split <;> split <;> omega
     simp [execute, Op.code, boundary, parameters, cost, ReleaseArithmetic.put_eq]
-  | packCompact => simp [execute, Op.code, boundary, parameters, compact_eq, WordBytes.read_eq]
-  | unpack => simp [execute, Op.code, boundary, unpack_eq]
-  | pack => simp [execute, Op.code, boundary, pack_eq]
+  | packCompact => simp [execute, MemoryServices.operand_eq, Op.code, boundary, parameters, compact_eq, WordBytes.read_eq]
+  | unpack => simp [execute, MemoryServices.operand_eq, Op.code, boundary, unpack_eq]
+  | pack => simp [execute, MemoryServices.operand_eq, Op.code, boundary, pack_eq]
 
 end RegScript.CSource.ReleaseBoundary

@@ -20,7 +20,7 @@ structure Host where
   mainSize : Nat
   siteAt : List Nat → Nat → Option Nat
 
-def input (fromC : Bool) (ords : List Nat) := ReleaseWords.operand (ReleaseEffects.choose fromC ords.head?)
+def input (fromC : Bool) (ords : List Nat) := ReleaseEffects.operand fromC ords.head?
 
 def selectSite (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat) : Op Unit := do
   let sel ← (ReleaseEffects.choose fromC ords.head?).codeByte

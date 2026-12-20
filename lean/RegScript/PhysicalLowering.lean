@@ -87,7 +87,7 @@ macro "opcodeStep" : tactic => `(tactic|
 macro "opcodeSteps" : tactic => `(tactic| repeat' opcodeStep)
 
 macro "normalizeOpcode" : tactic => `(tactic|
-  simp only [ReleaseEffects.choose_eq,ReleaseEffects.words_eq,ReleaseEffects.takeCode_eq,
+  simp only [ReleaseEffects.operand_eq,ReleaseEffects.choose_eq,ReleaseEffects.words_eq,ReleaseEffects.takeCode_eq,
     ReleaseEffects.compactCode_eq, ReleaseEffects.segments_eq,ReleaseMachine.input,ReleaseMachine.readValue,
     ReleaseMachine.effects,Bool.false_eq_true,↓reduceIte])
 

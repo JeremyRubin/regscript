@@ -24,6 +24,13 @@ def choose (fromC : Bool) (ord : Option Nat) : ReleaseWords.Effects State :=
 @[simp] theorem choose_eq (fromC : Bool) (ord : Option Nat) : choose fromC ord = ReleaseMachine.effects ord := by
   cases fromC <;> simp [choose, words_eq]
 
+def operand (fromC : Bool) (ord : Option Nat) : Op Bytes :=
+  if fromC then MemoryServices.operand (words ord) else ReleaseWords.operand (effects ord)
+
+@[simp] theorem operand_eq (fromC : Bool) (ord : Option Nat) :
+    operand fromC ord = ReleaseWords.operand (effects ord) := by
+  simp [operand, MemoryServices.operand_eq, words_eq]
+
 def takeCode (fromC : Bool) (n : Nat) : Op Bytes :=
   if fromC then ReleaseReaders.takeCode n else ReleaseMachine.takeCode n
 

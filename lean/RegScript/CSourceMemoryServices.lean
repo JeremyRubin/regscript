@@ -71,12 +71,11 @@ theorem source_eq (ord : Option Nat) (sel : UInt8) :
       reg, small, zero, ordinal, valid, selector_code, RestrictedC.selectorProgram, RestrictedC.BankSelector.lookup,
       bankCount, read_eq, guard, failure] <;> rfl
 
-def operand (ord : Option Nat) : Op Bytes :=
-  RestrictedC.operandProgram.eval codeByte (source ord)
+def operand (e : Effects σ) : Step σ Bytes :=
+  operandCode.eval e.codeByte e.source
 
-theorem operand_eq (ord : Option Nat) : operand ord = ReleaseWords.operand (effects ord) := by
-  have eq : source ord = ReleaseMachine.source ord := funext (source_eq ord)
-  rw [operand, eq]
+theorem operand_eq (e : Effects σ) : operand e = ReleaseWords.operand e := by
+  rw [operand, operand_code]
   rfl
 
 /-- rs_write_value sends destination fifteen through push with both flags

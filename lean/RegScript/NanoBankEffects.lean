@@ -98,7 +98,14 @@ private theorem cArithService (fromC : Bool) (ord : Option Nat) (op : UInt8) (ds
     ArithmeticCall.arithmetic ord op dst = CSource.ReleaseArithmetic.execute (choose fromC ord) op dst := by
   rw [CSource.ReleaseArithmetic.execute_eq,arithService]
 
-specialize_service opInput from ReleaseMachine.input using choose_eq
+private def operand (fromC : Bool) (ord : Option Nat) :=
+  ReleaseWords.operand (choose fromC ord)
+
+private theorem operand_eq : operand = CSource.ReleaseEffects.operand := by
+  funext fromC ord
+  rw [operand, choose_eq, CSource.ReleaseEffects.choose_eq, CSource.ReleaseEffects.operand_eq]
+
+specialize_service opInput from ReleaseMachine.input using operand_eq
 specialize_service opSelectSite from ReleaseMachine.selectSite using choose_eq, Registers.debit_eq
 specialize_service opCurve from ReleaseMachine.curve using choose_eq, Registers.debit_eq, fetchCode_eq, readCompactCode_eq
 specialize_service opFinishSignature from ReleaseMachine.finishSignature using write_eq, Registers.debit_eq
@@ -116,7 +123,7 @@ specialize_service opHash256 from ReleaseMachine.hash256 using opInput_eq, choos
 private theorem boundaryService : @Packing.boundary State = @ReleaseWords.boundary State := by rw [Packing.boundary_eq]
 specialize_service opRunArm from ReleaseMachine.runArm using count_eq, pushService_eq, popService_eq, stackAt_eq, opInput_eq, opCurve_eq, opVerifySchnorr_eq, opHash256_eq, opBytesOp_eq, choose_eq, arithService, cArithService, Opcode.truth_eq, equalService, ValueNumber.operand_eq, Registers.debit_eq, boundaryService, Packing.timelock_eq, fetchCode_eq, readCompactCode_eq
 specialize_service opPolicy from ReleaseMachine.policy using opSelectSite_eq, opRunArm_eq
-specialize_service opReadValue from ReleaseMachine.readValue using choose_eq
+specialize_service opReadValue from ReleaseMachine.readValue using operand_eq
 specialize_service opSlice from ReleaseMachine.slice using choose_eq, Fields.slice_eq, Registers.debit_eq
 specialize_service opDigits from ReleaseMachine.digits using opReadValue_eq, choose_eq, Fields.digits_eq, Registers.debit_eq
 specialize_service opJoinBits from ReleaseMachine.joinBits using opReadValue_eq, choose_eq, Fields.join_eq

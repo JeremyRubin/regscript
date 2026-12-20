@@ -1,6 +1,7 @@
 import RegScript.CSourceFrontend
 import RegScript.CSource.Bank.Read
 import RegScript.CSource.Memory.Source
+import RegScript.CSource.Memory.Operand
 import RegScript.MemoryTrees
 
 /-! Checked trees for the declared (nonnull deques) memory path. The C
@@ -29,7 +30,15 @@ theorem source_valid (sel : UInt8) (inLoop : Bool) :
   rw [source_code]
   exact RestrictedC.source_ranges
 
-theorem operand_tree : cTree! "memory.c" "rs_operand" [] = RestrictedC.operandProgram.tree := rfl
+def importedOperand := cTree! "memory.c" "rs_operand" []
+
+theorem operand_tree : OperandRead.read importedOperand = some RestrictedC.operandProgram :=
+  (OperandRead.read_iff _ _).mpr ⟨rfl,rfl⟩
+
+def operandCode := (OperandRead.read importedOperand).get (by rw [operand_tree]; rfl)
+
+theorem operand_code : operandCode = RestrictedC.operandProgram :=
+  Option.some.inj ((Option.some_get _).trans operand_tree)
 
 def importedRead := cTree! "memory.c" "deque_read" []
 def importedSelector := cTree! "memory.c" "deque_source" []

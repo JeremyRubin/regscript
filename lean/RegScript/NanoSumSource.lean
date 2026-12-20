@@ -35,7 +35,7 @@ theorem sumSource (host : Host) (os : List Nat) (pc : Nat) (h sel p w : UInt8) (
     simp [execute,fam,CSource.BaseExec.wire,baseTarget]
   rw [ordinary,op]
   let start := {st with code:=[p,w]}
-  simp only [ReleaseMachine.sumAbs,Bool.false_eq_true,if_false,readValue,ReleaseWords.operand,CSource.ReleaseEffects.choose_eq,effects,bind]
+  simp only [ReleaseMachine.sumAbs,Bool.false_eq_true,if_false,readValue,CSource.ReleaseEffects.operand_eq,ReleaseWords.operand,CSource.ReleaseEffects.choose_eq,effects,bind]
   change FramedPolicy.finish ((ReleaseMachine.source os.head? sel start).bind _)=_
   cases src : ReleaseMachine.source os.head? sel start with
   | none => rfl
