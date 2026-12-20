@@ -378,6 +378,7 @@ named theorems when Lean checks the changed program.
 | Remove the zero-round guard from `declared_chain_work` | `declared_chain_safe` |
 | Read four bytes for `OP_PATH` | `BaseScan.widths` and `selected_atom` |
 | Allow a batch at the repeat limit | `HeaderBatch.allows_eq` |
+| Update `max_cursors` only when the new table is smaller | `BatchPeak.update_eq` |
 | Shift an encoded age delta by two bits | `change_eq` and `delta_eq` |
 | Count a batch dispatch before paying for it | `dispatch_eq` |
 | Fill the age array with byte `01` at each visit | `nativeReplay_eq` |
@@ -534,8 +535,9 @@ intercepts `malloc`, `calloc` and `free` in the verifier. It checks
 exact capacity, reuse after failure and the pointer freed after both
 success and rejection. One case uses two cursors and a two-byte array.
 The second visit must reset the last cursor or its next lookup fails.
-Both visits share one allocation, which must be freed at its base,
-eight bytes before the array.
+A later batch uses one cursor. The allocation must still cover the
+earlier peak, and the pointer passed to `free` must be eight bytes
+before the array.
 
 The host supplies valid objects, distinct storage for successful
 allocations and the allocator replies. The workspace trace includes
@@ -699,7 +701,10 @@ the same prefix. For example, batches with three and five cursors need
 
 1. A [complete scan](RegScript/CSource/Batch/Preflight.lean) computes
    the peak cursor count across the entire program, including both
-   arms of each conditional. Each cursor occupies four bytes.
+   arms of each conditional. The [imported comparison and store](RegScript/CSource/Batch/Peak.lean)
+   update `d->max_cursors`. Lean proves that this update takes the
+   maximum of the previous count and the new table width. Each cursor
+   occupies four bytes.
 2. Lean [limits the scanner](RegScript/CSource/Batch/Limit.lean) to the
    reserved space. The same program still scans.
    [`replay_fits`](RegScript/CSource/Batch/Capacity.lean) recovers the
@@ -1015,6 +1020,38 @@ import, valid backing storage and the [borrow and copy model](RegScript/BankMemm
 They do not establish general C pointer semantics or certify native
 instructions for these functions.
 
+### Does a slot fit in the allocation this program actually requested?
+
+The [allocation test](../interpreter/bank_allocation_test.c) needs ten
+bytes for two cursors and a two-byte array. The first eight bytes
+hold the cursors. Checking only that an array address is below
+520,000 would still allow a read at offset ten.
+
+* [`fresh_fits`](RegScript/CSource/Bank/Extent.lean) uses the directory's
+  final offset to bound each descriptor. A bank update or a capture
+  can change the first live index and count while preserving the same
+  bound. This is a predicate on the existing table.
+* [`slot_backed`](RegScript/CSource/Bank/Backing.lean) relates the
+  native index and 32-bit product to that descriptor. `borrow_backed`
+  covers both the two length bytes of a variable slot and its saved
+  payload. `capture_backed` bounds every span in a group. An empty
+  value may start exactly at the end of the arena.
+* [`placement` and `arena_bounds`](RegScript/CSource/Directory/Bounds.lean)
+  add the cursor prefix and, for resident storage, the register area
+  and the workspace payload offset. [`captured_span`](RegScript/CSource/Physical/Borrow.lean)
+  checks the resulting pointer and length against the bytes observed
+  by the physical interpreter. Writing a named register preserves
+  those bytes, including when they share the same allocation.
+* [`peek_write`](RegScript/CSource/Physical/Peek.lean) feeds the pointer
+  returned by a successful bank lookup to the imported cell writer.
+  The resulting 15 registers agree with the physical interpreter's
+  temporary copy, for any provider callbacks.
+
+These are local proofs about a table with the admitted layout and
+a reservation made by the wrapper. The interpreter still keeps
+registers and banks as separate views. The comparison reconstructs
+their shared storage for the operation being checked.
+
 ### What connects the repeat fee to the counter stores?
 
 The [charge decoder](RegScript/CSource/Charge/Decode.lean) reads
@@ -1114,7 +1151,8 @@ The end offset including the host's payload offset is bounded by the
 byte count passed to `malloc` by the imported constructor.
 [`cursor_bounds`](RegScript/CSource/Directory/Bounds.lean) locates each
 cursor byte in that payload after the registers or in the separate
-allocation before the banks.
+allocation before the banks. The [bank span proofs](#does-a-slot-fit-in-the-allocation-this-program-actually-requested)
+use the same placement for the remaining bytes.
 
 [`reserve_bank` and `reserve_table`](RegScript/CSource/Batch/Memory.lean)
 relate the cursor and bank views, including failure of the allocation.
