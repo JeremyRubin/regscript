@@ -6,45 +6,65 @@ namespace RegScript.RestrictedC.Verifier.Value
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1000000
 
+def importedField := cTree! "values.c" "field" ["-D_FORTIFY_SOURCE=0"]
+
 theorem field_source :
-    cTree! "values.c" "field" ["-D_FORTIFY_SOURCE=0"] =
+    importedField =
       field.tree false := rfl
 
+def importedSlice := cTree! "values.c" "slice" ["-D_FORTIFY_SOURCE=0"]
+
 theorem slice_source :
-    cTree! "values.c" "slice" ["-D_FORTIFY_SOURCE=0"] =
+    importedSlice =
       slice.tree false := rfl
 
+def importedDigits := cTree! "values.c" "digits" ["-D_FORTIFY_SOURCE=0"]
+
 theorem digits_source :
-    cTree! "values.c" "digits" ["-D_FORTIFY_SOURCE=0"] =
+    importedDigits =
       digits.tree false := rfl
 
+def importedWriteUint := cTree! "values.c" "write_uint" ["-D_FORTIFY_SOURCE=0"]
+
 theorem write_uint_source :
-    cTree! "values.c" "write_uint" ["-D_FORTIFY_SOURCE=0"] =
+    importedWriteUint =
       writeUint.tree false := rfl
 
+def importedReadUint := cTree! "values.c" "read_uint" ["-D_FORTIFY_SOURCE=0"]
+
 theorem read_uint_source :
-    cTree! "values.c" "read_uint" ["-D_FORTIFY_SOURCE=0"] =
+    importedReadUint =
       readUint.tree false := rfl
 
+def importedJoinBits := cTree! "values.c" "join_bits" ["-D_FORTIFY_SOURCE=0"]
+
 theorem join_bits_source :
-    ∃ abi, cTree! "values.c" "join_bits" ["-D_FORTIFY_SOURCE=0"] =
+    ∃ abi, importedJoinBits =
       joinBits.tree false abi := by
   first | exact ⟨.ullong, rfl⟩ | exact ⟨.ulong, rfl⟩
 
+def importedJoin := cTree! "values.c" "join" ["-D_FORTIFY_SOURCE=0"]
+
 theorem join_source :
-    cTree! "values.c" "join" ["-D_FORTIFY_SOURCE=0"] =
+    importedJoin =
       join.tree false := rfl
 
+def importedSumAbs := cTree! "values.c" "sum_abs" ["-D_FORTIFY_SOURCE=0"]
+
 theorem sum_abs_source :
-    cTree! "values.c" "sum_abs" ["-D_FORTIFY_SOURCE=0"] =
+    importedSumAbs =
       sumAbs.tree false := rfl
 
+def importedVerifyEqual := cTree! "values.c" "verify_equal" ["-D_FORTIFY_SOURCE=0"]
+
 theorem verify_equal_source :
-    cTree! "values.c" "verify_equal" ["-D_FORTIFY_SOURCE=0"] =
+    importedVerifyEqual =
       verifyEqual.tree false := rfl
 
+def importedSighash := cTree! "values.c" "sighash" ["-D_FORTIFY_SOURCE=0"]
+
 theorem sighash_source :
-    cTree! "values.c" "sighash" ["-D_FORTIFY_SOURCE=0"] =
+    importedSighash =
       sighash.tree false := rfl
 
 theorem rs_base_op_source :

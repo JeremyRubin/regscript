@@ -14,28 +14,40 @@ theorem digest_source :
     cTree! "hash.c" "digest" ["-D_FORTIFY_SOURCE=0"] =
       digest.tree false := rfl
 
+def importedHashVector := cTree! "hash.c" "hash_vector" ["-D_FORTIFY_SOURCE=0"]
+
 theorem hash_vector_source :
-    cTree! "hash.c" "hash_vector" ["-D_FORTIFY_SOURCE=0"] =
+    importedHashVector =
       hashVector.tree false := rfl
 
+def importedReadInteger := cTree! "hash.c" "read_integer" ["-D_FORTIFY_SOURCE=0"]
+
 theorem read_integer_source :
-    cTree! "hash.c" "read_integer" ["-D_FORTIFY_SOURCE=0"] =
+    importedReadInteger =
       readInteger.tree false := rfl
 
+def importedPutBe := cTree! "hash.c" "put_be" ["-D_FORTIFY_SOURCE=0"]
+
 theorem put_be_source :
-    cTree! "hash.c" "put_be" ["-D_FORTIFY_SOURCE=0"] =
+    importedPutBe =
       putBe.tree false := rfl
 
+def importedDigestChain := cTree! "hash.c" "digest_chain" ["-D_FORTIFY_SOURCE=0"]
+
 theorem digest_chain_source :
-    cTree! "hash.c" "digest_chain" ["-D_FORTIFY_SOURCE=0"] =
+    importedDigestChain =
       digestChain.tree false := rfl
 
+def importedChain := cTree! "hash.c" "chain" ["-D_FORTIFY_SOURCE=0"]
+
 theorem chain_source :
-    cTree! "hash.c" "chain" ["-D_FORTIFY_SOURCE=0"] =
+    importedChain =
       chain.tree false := rfl
 
+def importedPath := cTree! "hash.c" "path" ["-D_FORTIFY_SOURCE=0"]
+
 theorem path_source :
-    ∃ abi, cTree! "hash.c" "path" ["-D_FORTIFY_SOURCE=0"] =
+    ∃ abi, importedPath =
       path.tree false abi := by
   first | exact ⟨.ullong, rfl⟩ | exact ⟨.ulong, rfl⟩
 
@@ -43,8 +55,10 @@ theorem rs_hash_op_source :
     cTree! "hash.c" "rs_hash_op" ["-D_FORTIFY_SOURCE=0"] =
       rsHashOp.tree false := rfl
 
+def importedRsPolicyHash := cTree! "hash.c" "rs_policy_hash" ["-D_FORTIFY_SOURCE=0"]
+
 theorem rs_policy_hash_source :
-    cTree! "hash.c" "rs_policy_hash" ["-D_FORTIFY_SOURCE=0"] =
+    importedRsPolicyHash =
       rsPolicyHash.tree false := rfl
 
 end RegScript.RestrictedC.Verifier.Hash
