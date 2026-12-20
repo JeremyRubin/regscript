@@ -1,3 +1,4 @@
+import RegScript.ReleaseRepeatBounds
 import RegScript.CSourceScanEngine
 import RegScript.CSourceReleaseHeader
 import RegScript.ReleaseRangeWalk
@@ -43,8 +44,17 @@ theorem read_eq (d : ReleaseControl.Directory) (definition : Bool) (loops : Nat)
       | special => rfl
       | ordinary f => cases f <;> rfl
 
+private theorem bounded_body (d : ReleaseControl.Directory) (definition : Bool)
+    {n h tail count body rest}
+    (ok : (grammar d definition).read n h tail = some (.loop count body rest)) : body.length < 256 := by
+  change (ReleaseControl.frame d definition n h tail).map _ = some _ at ok
+  obtain ⟨f,raw,same⟩ := Option.map_eq_some_iff.mp ok
+  cases f with
+  | special => cases same
+  | ordinary f => cases f <;> cases same; exact ReleaseControl.loop_bytes _ _ _ _ _ _ _ _ raw
+
 def decoder (d : ReleaseControl.Directory) (definition : Bool) : ScanEngine.Decoder :=
-  ⟨grammar d definition, read d definition, read_eq d definition⟩
+  ⟨grammar d definition, read d definition, read_eq d definition, bounded_body d definition⟩
 
 theorem root_part (d : ReleaseControl.Directory) (definition : Bool) (wire : Bytes) :
     ReleaseRange.observed definition ((grammar d definition).part 0 0 wire) =

@@ -1,7 +1,6 @@
 import RegScript.CSource.Header.Layout
 import RegScript.CSourceLayoutFields
 import RegScript.CSourceReleaseScan
-import RegScript.ReleaseRepeatBounds
 
 namespace RegScript.CSource.ReleaseLayout
 open Driver Step Native Wire
@@ -22,14 +21,6 @@ variable (d : Directory)
 
 local notation "grammar" => ReleaseScan.grammar d false
 local notation "decoder" => ReleaseScan.decoder d false
-
-private theorem bounded_body {n h tail count body rest}
-    (ok : (ReleaseScan.grammar d false).read n h tail = some (.loop count body rest)) : body.length < 256 := by
-  change (ReleaseControl.frame d false n h tail).map _ = some _ at ok
-  obtain ⟨f,raw,same⟩ := Option.map_eq_some_iff.mp ok
-  cases f with
-  | special => cases same
-  | ordinary f => cases f <;> cases same; exact ReleaseControl.loop_bytes _ _ _ _ _ _ _ _ raw
 
 /-- The two native counter updates and a stack of saved repeat measurements. -/
 def observe [Add α] [Sub α] [Mul α] [OfNat α 1] [NatCast α] (wire : Bytes) (target : Nat)
@@ -172,7 +163,7 @@ theorem step_inside {wire : Bytes} {target : UInt32} {ord : Fin 4 → Option UIn
         let j : Fin 4 := ⟨c.loops.toNat,room⟩
         have idx : wordIndex 36 c.depth = some i := by simp [wordIndex,depthEq,i,free]
         have jdx : wordIndex 4 c.loops = some j := by simp [wordIndex,j,room]
-        have short := bounded_body d parsed
+        have short := (decoder).bounded_body parsed
         have len32 : body.length.toUInt8.toNat = body.length := UInt8.toNat_ofNat_of_lt' short
         obtain ⟨pre, width, part⟩ := (grammar).parts _ _ _ _ parsed
         have lhs := congrArg List.length bytes

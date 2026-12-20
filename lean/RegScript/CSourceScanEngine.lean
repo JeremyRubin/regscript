@@ -17,6 +17,8 @@ structure Decoder where
   read : Nat → Bytes → Reader → Option Frame
   read_eq : ∀ d {r : Reader} {wire : Bytes} {max : Nat}, r.Live wire max → max < 2^32 →
     read d wire r = match r.unread wire with | [] => none | h::tail => grammar.read d h tail
+  bounded_body : ∀ {n h tail count body rest},
+    grammar.read n h tail = some (.loop count body rest) → body.length < 256
 
 variable (decoder : Decoder)
 
