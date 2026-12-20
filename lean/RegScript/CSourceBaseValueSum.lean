@@ -29,7 +29,7 @@ def sumAbs (f : Operand.Fetch σ) (e : Env σ) (s : State σ) (ord : Option UInt
   let (v, r) ← operand f e s ord s.code
   let (pivot, r) ← Reader.byte? e.program r
   let (width, r) ← Reader.byte? e.program r
-  guard (v.length ≤ sumBody.val)
+  guard (v.length ≤ ValueSum.program.bound)
   let paid ← pay s v.length
   writeUint e paid r dst (sumLoop v pivot).toUInt64 width
 
@@ -49,7 +49,7 @@ theorem sumAbs_eq (f : Operand.Fetch σ) (e : Env σ) (s : State σ) (sized : Op
   | none => simp [base, family, found]
   | some v =>
     rw [sumAbs_base _ _ _ _ _ _ _ _ family found]
-    simp only [Option.map_some, bind, Option.bind_some, p, w, sumBody]
+    simp only [Option.map_some, bind, Option.bind_some, p, w, ValueSum.bound]
     by_cases bound : v.length ≤ 64
     · have payLaw := pay_eq e s v.length good small
       cases lhs : pay s v.length <;> rw [lhs] at payLaw

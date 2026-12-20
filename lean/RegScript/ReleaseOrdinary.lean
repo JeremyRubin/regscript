@@ -103,7 +103,7 @@ def sumAbs (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let v ← readValue fromC ord
   let pivot ← (ReleaseEffects.choose fromC ord).codeByte
   let w ← (ReleaseEffects.choose fromC ord).codeByte
-  guard (v.length ≤ 64)
+  guard (v.length ≤ (if fromC then ValueSum.program.bound else 64))
   debit v.length
   (ReleaseEffects.choose fromC ord).write dst (← liftM (sumOut fromC v pivot w))
 
@@ -269,7 +269,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         · simp [baseTarget, hi]
       | slice | digits | joinBits | sumAbs | join | verifyEqual | sighash =>
         simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, fetch,
-          sliceOut_eq, digitsOut_eq, joinOut_eq, sumOut_eq, CSource.VerifyEqual.equalBytes_eq,
+          sliceOut_eq, digitsOut_eq, joinOut_eq, sumOut_eq, ValueSum.bound, CSource.VerifyEqual.equalBytes_eq,
           CSource.BaseValue.copy_eq]
   simp [sourceOrdinary, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, targets]
 

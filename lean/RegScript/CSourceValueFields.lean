@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Sum
 import RegScript.CSource.Value.Read
 import RegScript.CSource.Value.Write
 import RegScript.CSourceFrontend
@@ -250,20 +251,8 @@ theorem byteOutput_eq (data : Bytes) (start size width : Nat) (fits : start + si
       rw [decomp, List.length_take, Nat.min_eq_left (Nat.le_of_lt hp)] at aligned
       exact aligned.symm
 
-private def sumLines (max : Nat) := [
-  "static _Bool sum_abs(Machine *m, Reader *r, unsigned int dst) {", "    RsSpan value;",
-  "    uint8_t pivot, width;",
-  "    if (!rs_operand(m, r, &value) || !rs_byte(r, &pivot) || !rs_byte(r, &width) || value.len > " ++
-    toString max ++ " || !debit(m, value.len))", "        return 0;", "    unsigned int sum = 0;",
-  "    for (size_t i = 0; i < value.len; ++i) {", "        unsigned int x = value.data[i];",
-  "        sum += x >= pivot ? x - pivot : pivot - x;", "    }",
-  "    return write_uint(m, dst, sum, width);", "}"]
-
-def sumBody : {max : Nat // (cHandlerLines! "values.c" "sum_abs") = sumLines max} :=
-  ⟨64, by decide +kernel⟩
-
 def sumLoop (v : Bytes) (pivot : UInt8) : UInt32 :=
-  v.foldl (fun acc b => acc + absTerm b pivot) 0
+  v.foldl (fun acc b => acc + ValueSum.program.term b pivot) ValueSum.program.initial
 
 theorem sumLoop_exact (v : Bytes) (pivot : UInt8) (bound : v.length ≤ 64) :
     (sumLoop v pivot).toNat = absTotal v pivot := by
@@ -278,7 +267,7 @@ theorem sumLoop_exact (v : Bytes) (pivot : UInt8) (bound : v.length ≤ 64) :
       apply UInt32.toNat_inj.mp
       simp [UInt32.toNat_add, Nat.mod_add_mod]
   have small := absTotal_bound v pivot
-  unfold sumLoop
+  rw [sumLoop, ValueSum.initial, ValueSum.distance]
   rw [show (0 : UInt32) = (0 : Nat).toUInt32 from rfl, fold]
   exact UInt32.toNat_ofNat_of_lt' (by change absTotal v pivot < 2^32; omega)
 
