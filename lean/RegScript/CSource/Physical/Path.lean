@@ -41,8 +41,7 @@ private def pathResult (host : Host) (pre : Bytes) (index width size depth leaf 
   guard (parent ≤ HashPath.rules.input.capacity)
   ReleaseMachine.debit (Price.path .word64 parent depth leaf)
   let start ← if leaf = 0 then pure node else do
-    let parts := [pre,bigEndian 0 width,bigEndian index width,node]
-    liftM (HashExec.digestN host.context (parts.take HashPath.rules.leafCount) size)
+    liftM (ReleaseHashRounds.leaf host.context pre width size index node)
   let root ← liftM (ReleaseHashRounds.path true host.context pre width size index depth start siblings)
   ReleaseMachine.hashCount (Price.pathCalls depth leaf) (Price.logical .word64 parent size depth leaf)
   return if depth = 0 ∧ leaf = 0 then none else some root
@@ -82,8 +81,7 @@ theorem path_result (host : Host) (pre : Bytes) (index width size depth leaf dst
       guard (parent ≤ HashPath.rules.input.capacity)
       ReleaseMachine.debit (Price.path .word64 parent depth leaf)
       let start ← if leaf = 0 then pure node else do
-        let parts := [pre,bigEndian 0 width,bigEndian index width,node]
-        liftM (HashExec.digestN host.context (parts.take HashPath.rules.leafCount) size)
+        liftM (ReleaseHashRounds.leaf host.context pre width size index node)
       let root ← liftM (ReleaseHashRounds.path true host.context pre width size index depth start siblings)
       ReleaseMachine.hashCount (Price.pathCalls depth leaf) (Price.logical .word64 parent size depth leaf)
       ReleaseMachine.write dst root) = (do

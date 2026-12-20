@@ -232,8 +232,8 @@ def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord 
     guard (parentSize ≤ (if fromC then HashPath.rules.input.capacity else 1024))
     debit (cost parentSize depth leaf)
     let node ← if leaf = 0 then pure node else do
-      let parts := [pre, bigEndian 0 width, bigEndian index width, node]
-      liftM (if fromC then CSource.HashExec.digestN host.context (parts.take HashPath.rules.leafCount) size else hashN host.context size parts.flatten)
+      liftM (if fromC then ReleaseHashRounds.leaf host.context pre width size index node
+        else hashN host.context size [pre,bigEndian 0 width,bigEndian index width,node].flatten)
     let root ← liftM (CSource.ReleaseHashRounds.path fromC host.context pre width size index depth node siblings)
     let logical := if fromC then Price.logical .word64 parentSize size depth leaf
                    else depth*blocks parentSize + leaf*blocks (parentSize-size)
@@ -348,8 +348,8 @@ theorem sourceChain_eq (host : Host) (ord : Option Nat) (dst : Nat) :
 theorem sourcePath_eq (host : Host) (ord : Option Nat) (dst : Nat) :
     path true (Price.path .word64) host ord dst = path false Compute.path host ord dst := by
   simp only [path, readValue, ReleaseEffects.operand_eq, ReleaseEffects.choose_eq, withIndex_eq,
-    HashPath.inputs, HashPath.first.2, HashPath.width_eq, HashPath.size_eq, HashPath.parent_eq,
-    HashPath.depth_eq, HashPath.leaf_eq, HashPath.fits_iff, HashExec.digestN_eq,
+    HashPath.inputs, HashPath.width_eq, HashPath.size_eq, HashPath.parent_eq,
+    HashPath.depth_eq, HashPath.leaf_eq, HashPath.fits_iff,
     ReleaseHashRounds.path_eq, Bool.false_eq_true, ↓reduceIte]
   apply bind_same; intro pre
   apply bind_same; intro index
@@ -359,7 +359,9 @@ theorem sourcePath_eq (host : Host) (ord : Option Nat) (dst : Nat) :
   apply bind_same; intro mode
   apply bind_same; intro packed
   apply bind_same; intro sel
-  apply bind_same; intro _
+  apply after_guard; intro fits
+  have width : 1 + packed.toNat/32 ≤ 8 := by have := packed.toNat_lt; omega
+  simp only [ReleaseHashRounds.leaf_eq _ _ _ _ _ _ width fits]
   split
   all_goals
     apply bind_same; intro node
@@ -370,7 +372,6 @@ theorem sourcePath_eq (host : Host) (ord : Option Nat) (dst : Nat) :
     have flag : mode.toNat / 128 ≤ 1 := by have := mode.toNat_lt; omega
     rw [Price.path_eq _ _ _ _ (by omega) levels flag, Price.pathCalls_eq _ _ levels flag,
       Price.logical_eq _ _ _ _ _ (by omega) (by omega) levels flag]
-    rfl
 
 /-- At an admitted ordinary frame, substitute the imported policy switch
 and word handlers, byte and truth loops, and the C CHAIN/PATH tariffs. -/

@@ -1,5 +1,5 @@
 import RegScript.CSourceHashAlgorithms
-import RegScript.CSource.Value.Write
+import RegScript.CSource.Value.WriteProgram
 
 namespace RegScript.CSource.HashExec.PathRounds
 open VM
@@ -10,6 +10,12 @@ def address (width : Nat) (index : UInt64) : Bytes :=
 theorem address_eq (width : Nat) (index : UInt64) :
     address width index = bigEndian index.toNat width := by
   rw [address, WordWrite.byte_step, (BaseValue.uintLoop_eq width index).2]
+
+/-- Relate the actual stores in the eight-byte scratch array to the
+word model used for PATH. The caller supplies the address bound. -/
+theorem stored_address (width : Nat) (index : UInt64) (fits : width ≤ 8) :
+    WordStore.pathBytes width index = some (address width index) := by
+  rw [WordStore.pathBytes_eq width index fits,address_eq]
 
 private def inputs (right : Bool) (pre height addr node sibling : Bytes) :=
   let child := fun choice => if right == choice then sibling else node
@@ -23,26 +29,27 @@ theorem inputs_eq (right : Bool) (pre height addr node sibling : Bytes) :
   cases right <;> rfl
 
 private def parent (ctx : Context) (pre : Bytes) (width n level : Nat)
-    (index : UInt64) (node sibling : Bytes) : Option Bytes :=
+    (index : UInt64) (node sibling : Bytes) : Option Bytes := do
   let right := (index &&& 1) != 0
   let loop := HashPath.rules.loop
   let height := List.replicate (width-loop.fromEnd) HashPath.rules.initial ++ [(level+loop.start).toUInt8]
-  digestN ctx (inputs right pre height (address width (index >>> loop.shift.toUInt64)) node sibling) n
+  let addr ← WordStore.pathBytes width (index >>> loop.shift.toUInt64)
+  digestN ctx (inputs right pre height addr node sibling) n
 
 private theorem parent_eq (ctx : Context) (pre : Bytes) (width n level : Nat)
-    (index : UInt64) (node sibling : Bytes) (positive : 1 ≤ width) (bound : level+1 ≤ 127) :
+    (index : UInt64) (node sibling : Bytes) (widthOK : 1 ≤ width ∧ width ≤ 8) (bound : level+1 ≤ 127) :
     parent ctx pre width n level index node sibling =
       hashN ctx n (pre ++ bigEndian (level+1) width ++ bigEndian (index.toNat/2) width ++
         (if index.toNat % 2 == 0 then node ++ sibling else sibling ++ node)) := by
   have cast : (level+1).toUInt8.toNat = level+1 := Nat.mod_eq_of_lt (by omega)
   have height := VM.CCrypto.chain_counter (level+1).toUInt8 (width-1)
-  rw [cast, Nat.sub_add_cancel positive] at height
+  rw [cast, Nat.sub_add_cancel widthOK.1] at height
   have shift : (index >>> 1).toNat = index.toNat/2 := by
     simp [UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
   have parity : (index &&& 1 = 0) ↔ index.toNat % 2 = 0 := by
     rw [← UInt64.toNat_inj, UInt64.toNat_and]; simp
   by_cases even : index.toNat % 2 = 0 <;>
-    simp [parent, inputs_eq, HashPath.rounds, HashPath.first.1, digestN_eq, height, address_eq,
+    simp [parent, inputs_eq, HashPath.rounds, HashPath.first.1, digestN_eq, height, stored_address _ _ widthOK.2, address_eq,
       shift, parity, even, List.append_assoc]
 
 /-- Siblings are slices of the bulk read. At the first round offset is zero,
@@ -63,7 +70,7 @@ private theorem walk_eq (ctx : Context) (pre siblings : Bytes) (width n depth le
     (index : UInt64) (node : Bytes) (st : Machine)
     (input : (siblings.drop offset).take (depth*n) = st.stream.take (depth*n))
     (fit : depth*n ≤ st.stream.length) (size : n ≤ 520) (bound : level+depth ≤ 127)
-    (widthOK : 1 ≤ width) :
+    (widthOK : 1 ≤ width ∧ width ≤ 8) :
     pathLevels ctx pre width n level index.toNat depth node st =
       (walk ctx pre siblings width n depth level index offset node).map
         (fun root => (root,{st with stream := st.stream.drop (depth*n)})) := by
@@ -102,7 +109,7 @@ theorem levels_eq (ctx : Context) (pre : Bytes) (width n level index depth : Nat
   have bound := Nat.pow_le_pow_right (by decide : 0 < 256) widthOK.2
   have cast : index.toUInt64.toNat = index := Nat.mod_eq_of_lt (by change index < 256^8; omega)
   simpa [run, cast] using walk_eq ctx pre (st.stream.take (depth*n)) width n depth level 0
-    index.toUInt64 node st (by simp [List.take_take]) fit size levelBound widthOK.1
+    index.toUInt64 node st (by simp [List.take_take]) fit size levelBound widthOK
 
 theorem levels_short (ctx : Context) (pre : Bytes) (width n level index depth : Nat)
     (node : Bytes) (st : Machine) (small : st.stream.length < depth*n) :
