@@ -76,6 +76,8 @@ run_cmd do
       ``ValueSlice.round_trip, ``ValueSlice.extent_safe, ``ValueSlice.padding_safe, ``ReleaseMachine.sliceOut_eq,
       ``ValueOperand.sum_safe, ``HashVector.round_trip, ``HashVector.total_eq, ``HashVector.price_eq,
       ``ChainRound.round_trip, ``ChainRound.counter_eq, ``ChainRound.bounds, ``HashExec.rounds_eq,
+      ``PolicyHash.round_trip, ``PolicyHash.selection, ``PolicyExec.Hash.choose, ``PolicyExec.Hash.spans,
+      ``PolicyExec.Hash.charge_eq, ``PolicyExec.Hash.meter_eq, ``PolicyExec.Hash.hash256_eq,
       ``HashChain.round_trip, ``HashChain.scratch, ``HashChain.counter_eq, ``HashChain.size_eq,
       ``ValueConcat.round_trip, ``ValueConcat.charged, ``ValueConcat.copy_bounds, ``ValueConcat.output_eq,
       ``VerifyEqual.round_trip, ``VerifyEqual.cost_eq, ``VerifyEqual.equalBytes_eq,

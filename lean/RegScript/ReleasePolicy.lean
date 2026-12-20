@@ -122,9 +122,11 @@ theorem bytesOp_eq (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) :
 Only HASH256 reaches the policy hash arm in this release. -/
 def hash256 (fromC : Bool) (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
   let a ← input fromC ords
-  debit (policyHashWork 0x0e a.length)
+  let work := if fromC then PolicyExec.Hash.meter a.length
+    else ⟨policyHashWork 0x0e a.length,2,blocks a.length + 1⟩
+  debit work.ticks
   let bytes ← liftM (if fromC then PolicyExec.Hash.hash256 host.context a else hashValue host.context 0x0e a)
-  hashCount 2 (blocks a.length + 1)
+  hashCount work.calls work.blocks
   (ReleaseEffects.choose fromC ords.head?).write dst bytes
 
 private def lockMode : UInt8 → Option CTimelock.Mode
@@ -206,7 +208,7 @@ def sourcePolicy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit :=
 private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
     runArm true host ords op dst a = runArm false host ords op dst a := by
   have tr : TruthValue.truth = scriptTruthy := funext TruthValue.truth_eq
-  cases a <;> simp [runArm, input, curve, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq, PolicyExec.Timelock.evaluate_eq, tr, hash256, PolicyExec.Hash.hash256_eq, verifySchnorr, signature_eq]
+  cases a <;> simp [runArm, input, curve, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq, PolicyExec.Timelock.evaluate_eq, tr, hash256, PolicyExec.Hash.meter_eq, PolicyExec.Hash.hash256_eq, verifySchnorr, signature_eq]
   cases h : boundKind op with
   | none => rfl
   | some k =>
