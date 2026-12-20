@@ -1,4 +1,5 @@
 import RegScript.CSource.Physical.Read
+import RegScript.CSource.Physical.Publish
 import RegScript.BankSimulation
 import RegScript.BankBorrowWrite
 import RegScript.NativeBudget
@@ -160,19 +161,21 @@ private theorem update_view (m : Machine ctx) (out : Option (α × Table))
   | some pair => cases pair; rfl
 
 def push (id : Nat) (ow : Bool) (v : Bytes) : Action ctx (ReleaseMachine.push id ow v) where
-  run m := update m (m.table.push id ow v)
-    (fun _ _ h => ⟨table_push_valid _ _ _ _ m.valid h,update_fits m.fits h⟩)
+  run m := update m (m.cells.push ctx.backing ctx.bankBytes m.table id ow v) fun _ _ h => by
+    rw [m.cells.push_eq ctx.backing m.valid m.fits m.bound] at h
+    exact ⟨table_push_valid _ _ _ _ m.valid h,update_fits m.fits h⟩
   correct := by
     intro m
-    rw [update_view]
+    rw [update_view,m.cells.push_eq ctx.backing m.valid m.fits m.bound]
     exact push_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id ow v m.valid
 
 def replace (id age : Nat) (x : Bytes) : Action ctx (ReleaseMachine.replace id age x) where
-  run m := update m (m.table.replace id age x)
-    (fun _ _ h => ⟨table_replace_valid _ _ _ _ m.valid h,update_fits m.fits h⟩)
+  run m := update m (m.cells.replace ctx.backing ctx.bankBytes m.table id age x) fun _ _ h => by
+    rw [m.cells.replace_eq ctx.backing m.valid m.fits m.bound] at h
+    exact ⟨table_replace_valid _ _ _ _ m.valid h,update_fits m.fits h⟩
   correct := by
     intro m
-    rw [update_view]
+    rw [update_view,m.cells.replace_eq ctx.backing m.valid m.fits m.bound]
     exact replace_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id age x m.valid
 
 def pop (id : Nat) (front : Bool) : Action ctx (ReleaseMachine.pop id front) where

@@ -108,6 +108,7 @@ run_cmd do
       ``ResidentRegisters.withBanks_view, ``ResidentRegisters.captured_span,
       ``ResidentRegisters.put_preserves_span, ``ResidentRegisters.write_shared,
       ``ResidentRegisters.slot_eq, ``ResidentRegisters.slot_span,
+      ``ResidentRegisters.File.store_eq, ``ResidentRegisters.File.push_eq, ``ResidentRegisters.File.replace_eq,
       ``ResidentRegisters.File.peek_eq, ``ResidentRegisters.File.pop_eq, ``ResidentRegisters.File.capture_eq,
       ``ResidentRegisters.peek_span, ``ResidentRegisters.peek_write,
       ``DeclaredBanks.slot_source, ``BankAddress.slot_span, ``BankAddress.write_span,
