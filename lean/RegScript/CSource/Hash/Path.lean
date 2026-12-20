@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.WordHandler
 import RegScript.CSource.Hash.PathInput
 import RegScript.Verifier.Source.Hash
 
@@ -119,12 +120,7 @@ private def extract (tree : Tree) : Option (WordABI × PathSpec) := do
 
 /-- Preserve the spelling chosen for UINT64_MAX. Both the literal
 and its shift must use the ABI recovered from the index check. -/
-def decode (tree : Tree) :=
-  (extract tree).filter fun (abi,p) => tree.same ((Hash.pathHandler p).tree false abi)
-
-theorem rebuild {tree : Tree} {abi : WordABI} {p : PathSpec}
-    (ok : decode tree = some (abi,p)) : tree = (Hash.pathHandler p).tree false abi :=
-  (Tree.same_iff _ _).mp (Option.filter_eq_some_iff.mp ok).2
+def decode := decodeWordHandler extract Hash.pathHandler
 
 theorem decoded : (decode Hash.importedPath).isSome = true := by
   obtain ⟨abi,source⟩ := Hash.path_source
@@ -140,9 +136,8 @@ theorem round_trip (abi : WordABI) : decode (Hash.path.tree false abi) = some (a
   cases abi <;> rfl
 
 theorem decode_iff (tree : Tree) (abi : WordABI) :
-    decode tree = some (abi,rules) ↔ tree = Hash.path.tree false abi := by
-  refine ⟨fun hit => ?_,fun eq => eq.symm ▸ round_trip abi⟩
-  rw [rebuild hit,emitted]
+    decode tree = some (abi,rules) ↔ tree = Hash.path.tree false abi :=
+  decodeWordHandler.unique (round_trip abi)
 
 theorem inputs : rules.input = ⟨5,31,127,7,(8,8),255,(2,2),1024⟩ := by rfl
 theorem first : rules.initial = 0 ∧ rules.leafCount = 4 := ⟨rfl,rfl⟩

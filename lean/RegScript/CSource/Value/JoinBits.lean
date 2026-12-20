@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.WordHandler
 import RegScript.CSource.Value.Inverse
 import RegScript.CValueJoinBits
 import RegScript.CSource.Value.Calls
@@ -71,8 +72,7 @@ private def extract (tree : Tree) : Option (WordABI × Value.JoinBitsSpec) := do
   let (bits,empty) ← edge full
   return (abi,⟨hi,lo,limit,bits,empty⟩)
 
-def decode (tree : Tree) :=
-  (extract tree).filter fun (abi,spec) => tree.same (spec.handler.tree false abi)
+def decode := decodeWordHandler extract Value.JoinBitsSpec.handler
 
 /-- Preserve the ABI in the result. The two encodings of UINT64_MAX
 agree in value but have distinct types in Clang. -/
@@ -83,7 +83,7 @@ theorem decode_iff (tree : Tree) (abi : WordABI) (spec : Value.JoinBitsSpec)
     (full : readLiteral spec.full = some spec.full)
     (empty : readLiteral spec.empty.toNat = some spec.empty.toNat) :
     decode tree = some (abi,spec) ↔ tree = spec.handler.tree false abi := by
-  rw [decode,Option.filter_eq_some_iff,Tree.same_iff]
+  rw [decode,decodeWordHandler,Option.filter_eq_some_iff,Tree.same_iff]
   refine ⟨And.right, fun eq => ⟨eq.symm ▸ ?_,eq⟩⟩
   simp only [Value.JoinBitsSpec.handler,Program.tree,
     show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
