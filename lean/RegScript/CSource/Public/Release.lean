@@ -1,4 +1,5 @@
 import Lean.Util.CollectAxioms
+import Lean.Util.FoldConsts
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
 import RegScript.CSource.Physical.Transfer
@@ -219,5 +220,31 @@ run_cmd do
     for ax in ← collectAxioms name do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "unexpected axiom {ax} in {name}"
+
+/- Check the paths claimed in PROOF_TRUST.md separately from the
+axiom inventory. Following declaration bodies keeps a standalone
+audit of a lemma from counting as its use in an entry proof. -/
+open Lean in
+private partial def proofDependencies (env : Environment) (name : Name) (seen : NameSet) : NameSet := Id.run do
+  if seen.contains name then return seen
+  if !((`RegScript).isPrefixOf name || (`_private.RegScript).isPrefixOf name) then return seen
+  let mut used := seen.insert name
+  let some info := env.find? name | return used
+  let some body := info.value? (allowOpaque := true) | return used
+  for dep in body.getUsedConstants do
+    used := proofDependencies env dep used
+  return used
+
+open Lean in
+run_cmd do
+  let env ← getEnv
+  for entry in [``imported_pooled, ``imported_standalone, ``resident_pooled, ``resident_standalone] do
+    let used := proofDependencies env entry {}
+    for proof in [``ResidentRegisters.File.store_register, ``ResidentRegisters.File.store_shared,
+        ``ResidentRegisters.File.popSpan_valid, ``ResidentRegisters.File.peekSpan_valid,
+        ``ResidentRegisters.write_shared, ``ResidentRegisters.File.receive_computed,
+        ``Physical.Machine.borrow_saved, ``BatchCursor.replay_named, ``BatchCursor.replay_shared] do
+      unless used.contains proof do
+        throwError "{entry} no longer depends on {proof}"
 
 end RegScript.CSource.Public

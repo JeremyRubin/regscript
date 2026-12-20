@@ -1125,8 +1125,13 @@ computed register write and combined batch replay. They also use
 the saved batch pointer and whole-file comparison above. Observing
 a receipt alone can miss a stray write to an unused byte.
 
-The [release audit](RegScript/CSource/Public/Release.lean) also checks
-some results independently. [`store_bank`](RegScript/CSource/Physical/Direct.lean)
+The [release audit](RegScript/CSource/Public/Release.lean) follows
+references in RegScript proof and definition bodies from each of the
+four entries. It fails the build if an entry loses a listed memory
+dependency. This checks that the connection is present. Review the
+statements and the mapping to C to judge what it establishes.
+
+The axiom audit also covers independent results. [`store_bank`](RegScript/CSource/Physical/Direct.lean)
 covers a bank source, including a copy back to the same slot. The six
 handlers above select a named register.
 [`put_preserves_span`](RegScript/CSource/Physical/Borrow.lean) shows
