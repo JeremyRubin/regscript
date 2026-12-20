@@ -12,7 +12,7 @@ private def decoder : Decoder Unit := fun _ _ _ => []
 private def fetch : Operand.Fetch Unit := fun _ _ _ => none
 
 theorem address (r : Register) : layout.ptr r.val = ⟨0,520*r.val⟩ := by
-  have live : layout.resident r.val := Or.inl r.isLt
+  have live : layout.resident r.val := Layout.resident_iff.mpr (Or.inl r.isLt)
   have bound := r.isLt
   rw [Layout.ptr,if_pos live]
   change (⟨0,0+(r.val*520)%2^32⟩ : Pointer) = ⟨0,520*r.val⟩

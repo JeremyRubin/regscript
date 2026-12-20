@@ -9,7 +9,7 @@ payload and length. Even a zero-length named value requires no callback. -/
 theorem inline_read (f : Fetch σ) (d : Decoder σ) (l : Layout) (m : Memory σ) (slot : Nat)
     (short : (m.length slot).toNat ≤ l.width) :
     (readCell f l m slot).map (fun v => v.bytes m) = some (slotValue d l m slot) := by
-  simp [readCell, RestrictedC.externalCell, RestrictedC.CellLimit.eval, Nat.not_lt_of_ge short,
+  simp [readCell, cell_code, RestrictedC.externalCell, RestrictedC.CellLimit.eval, Nat.not_lt_of_ge short,
     Borrow.bytes, CellWrite.Span.bytes, slotValue, short]
 
 end RegScript.CSource.Operand
@@ -51,7 +51,7 @@ theorem register_write (p : Providers σ) (d : Decoder σ) (l : Layout)
     write r.val (v.bytes m) s = some ((),{s with registers := registers d l next}) := by
   have reg := r.isLt
   have ne : r.val ≠ 15 := by omega
-  have res : l.resident r.val := Or.inl reg
+  have res : l.resident r.val := Layout.resident_iff.mpr (Or.inl reg)
   have slots : r.val < slotCount := by change r.val < 1015; omega
   have size := Nat.le_trans short width
   obtain ⟨callEq,obs⟩ := resident_replaces p d l m r.val v res slots valid short (by omega) backing
