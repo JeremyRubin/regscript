@@ -302,6 +302,7 @@ named theorems when Lean checks the changed program.
 | Reserve only one length byte in a variable-width slot | `DequeBanks.fields` |
 | Require both an array and overflow to allocate | `owns_eq` |
 | Replace `calloc` with `malloc` for a live array | `allocate_eq` |
+| Store `RS_WORKSPACE_OK` after a failed bank allocation | `Workspace.bankError_eq` |
 | Start reading at byte one | `Walk.initial_eq` |
 | Continue the main loop on `COMPLETE` | `Walk.driver_eq` |
 | Restore the reader limit from the frame's resume position | `Walk.body_eq` |
@@ -400,17 +401,22 @@ memory effects still needs review. This proof stops at the source level.
 
 ### What does a fresh workspace guarantee?
 
-[`resident_pooled` and `resident_standalone`](RegScript/CSource/Public/Release.lean)
-start with a `size_t` preallocation request. The host protocol creates
-one memory workspace, runs one verification on success, reads the
-workspace error and destroys the object. The [result](RegScript/CSource/Workspace/Lifetime.lean)
-distinguishes three cases.
+[`resident_pooled` and `resident_standalone`](RegScript/CSource/Public/Resident.lean)
+start with a `size_t` preallocation request. The host creates one
+memory workspace. If that succeeds it calls the verifier, reads the
+error and destroys the workspace. The [result](RegScript/CSource/Workspace/Lifetime.lean)
+separates a host failure from an ordinary script rejection.
 
 | Condition | What the host observes |
 | --- | --- |
-| More than 1,000 extra cells or a null `malloc` result | No workspace and no verifier call |
-| Successful allocation | The ordinary public result, including any rejection, error code zero and one free of the base pointer |
+| More than 1,000 extra cells or a null constructor allocation | No workspace and no verifier call |
+| The verifier needs separate storage and the request fails | False verdict, zero counters, zero pooled balance, `RS_WORKSPACE_ALLOCATION` and one free of the workspace |
+| All other completed calls | The ordinary result, including rejection, `RS_WORKSPACE_OK` and one free of the workspace |
 | Unsupported source operation | No evaluation. The theorems rule this out on the covered paths. |
+
+Only supplied output pointers receive stores. A missing pooled tick
+pointer returns early, clears the optional result and resets the
+workspace error. There is no separate allocation in that case.
 
 The [Clang reader](RegScript/CSource/Clang/Verifier.lean) parses
 [expressions](RegScript/CSource/Clang/Expressions.lean), declarations,
@@ -437,24 +443,39 @@ operations agree with the file for arbitrary providers. The last
 register ends at byte 7,800. An overlapping write may borrow from
 the remaining bytes but leaves them unchanged.
 
-For the resident path the body gets the payload and separate bank
-allocator. The model keeps the workspace control fields unchanged.
-[Finishing](RegScript/CSource/Workspace/Finish.lean) then returns true
-with no effects, so providing the reply even to an entry that exits
-before the call changes nothing. For an existing overflow table the
-separate cleanup proof checks the order of frees, clearing the pointer
-and capacity, and the error read after an optional callback. Its
-[effect model](RegScript/CSource/Workspace/Cleanup.lean) treats the
-table as a list of cells and lets the callback set the error field.
-The [mutation tests](check_source_changes.py) regenerate matching C
-after storing the width as the slot count and inverting the final
-success check. The constructor and cleanup proofs fail independently.
+The [public driver](RegScript/CSource/Public/Respond.lean) distinguishes
+direct returns, failed entry debits and calls to `run_deque_program`.
+Direct returns skip finalization. A failed debit reaches the epilogue
+without running the body. If a bank allocation fails, Lean executes
+the [imported store](RegScript/CSource/Workspace/BankError.lean) of
+`RS_WORKSPACE_ALLOCATION`. [Finishing](RegScript/CSource/Workspace/Finish.lean)
+then returns false and leaves error code 1 in the live object. The
+host queries those same fields before destruction.
 
-The host must still provide valid objects and separately allocated
-storage. The proof does not trace every store through a shared C heap.
-The fresh-call result assumes success of subsequent bounded bank
-allocations. The extension layout and external backend behavior
-remain outside this result.
+For a reused memory workspace, [`execute_pooled` and `execute_standalone`](RegScript/CSource/Public/Resident.lean)
+cover both possible previous error states. The [witness prefix](RegScript/CSource/Witness/Guards.lean)
+records the error reset even when sizing rejects. The [host](RegScript/CSource/Public/Presentation.lean)
+can also fail authentication before making the call. In that case it
+publishes zero counters and leaves the previous diagnostic alone.
+
+For an existing overflow table the separate cleanup proof checks the
+order of frees, clearing the pointer and capacity, and the error read
+after an optional callback. Its [effect model](RegScript/CSource/Workspace/Cleanup.lean)
+treats the table as a list of cells and lets the callback set the
+error field. [Mutation tests](check_source_changes.py) regenerate C
+after storing the width as the slot count, inverting the final success
+test and reporting success on a null bank allocation. The constructor,
+cleanup and error-store proofs must each detect their own change.
+A [C test](../interpreter/bank_allocation_test.c) denies secondary
+allocations and checks both allocation choices, exact capacity and
+reuse after failure.
+
+The host supplies valid objects, distinct storage for successful
+allocations and the allocator replies. The trace records workspace
+effects. The separate bank cleanup check projects away the effect
+of `free(owned)`. The proofs do not trace every store through a shared
+C heap. Extension layout and external backend behavior remain outside
+the memory workspace result.
 
 ### Can an overflow lookup move a borrowed cell?
 
@@ -993,8 +1014,21 @@ relate the cursor and bank views, including failure of the allocation.
 On success, the actual bank bytes already provide the fresh table.
 [`array_zero`](RegScript/CSourceDeclaredWorkspace.lean) uses the
 imported `calloc` choice to prove that fact for a live array.
-Allocator behavior, pointer separation and availability of the
-requested memory are still assumptions of the release comparison.
+The [request rule](RegScript/CSource/Batch/Request.lean) computes
+`4 * peak_cursors + bank_bytes`. An ordinary bank uses resident
+storage through exact capacity. One byte over requires `malloc`.
+Any live array requires `calloc` even if there is room. The
+[physical proof](RegScript/CSource/Physical/Demand.lean) checks
+admission, scan completion and the peak before identifying a denied
+request. Early rejection and a scan success marker both skip it.
+Every denied request has a size from 1 through 520,000 bytes and
+a null allocator reply at that size.
+
+The proof extends the allocator to a total function only to reuse
+the receipt comparison. `reserve_supplied` shows that this extension
+preserves the exact bytes of every successful reservation. The
+failure branch uses the actual reply. The receipt-only comparisons
+below still require enough memory.
 
 [`pooled_eq` and `standalone_eq`](RegScript/CSourceReleaseVerifier.lean)
 compare the physical machine model with the executable interpreter for
@@ -1033,13 +1067,30 @@ host uses this proof to extract the observation. The host authenticates
 before calling. That comparison fixes the finish reply to true.
 
 [`resident_transaction` and `scheduled_transaction`](RegScript/CSource/Public/Transaction.lean)
-derive that reply for a fresh memory workspace and one input. They
-wrap authentication and the imported entry in the same allocation,
-error query and destruction protocol. Even an authentication failure
-can occur after successful construction. In that case the host gets
-the ordinary zero observation and still destroys the object. Failure
-to construct the object has its own outcome. These theorems leave
-workspace reuse across inputs to the caller.
+cover a fresh workspace around a single input. The [presentation](RegScript/CSource/Public/Presentation.lean)
+uses the authenticated decoded bytes for execution and the original
+item length for admission. A failed reservation yields a zero host
+observation and a nonzero workspace error. The scheduled case compares
+the separate [execution-read check](RegScript/ExecutionVerifier.lean)
+with the integrated reader before determining whether execution can
+reach a bank request.
+
+[`Public.Pool.transaction`](RegScript/CSource/Public/Settlement.lean)
+wraps the entire transaction in one workspace lifetime. The imported
+reservation runs before any execution. The [second pass](RegScript/CSource/Public/Pool.lean)
+skips unrelated inputs, passes the remaining ticks to the next
+participating input and stops on the first failure. An allocation
+failure discards all transaction receipts and leaves the error for
+the host. Otherwise the result agrees with `Scheduled.transaction`,
+including the block remainder, final ticks and ordered receipts on
+success. `denied_bounds` bounds the input index and byte count.
+`available` excludes this failure when all bounded requests succeed.
+
+The host supplies the next payload contents and allocator replies
+after each accepted spend. The model re-reads the width and slot
+count from the returned control fields. It leaves the concrete heap
+and the host's handling of a resource error to the caller.
+
 [`resolve_committed`](RegScript/ReleaseHost.lean) proves that a successful
 raw or decoded candidate satisfies the supplied commitment predicate.
 Review the predicate, the [signature context](RegScript/ReleaseSpend.lean),

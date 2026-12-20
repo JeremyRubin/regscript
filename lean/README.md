@@ -25,22 +25,24 @@ handwritten interpretation. The following paths are relative to
 | Directory | What to review |
 | --- | --- |
 | `Clang/` | [Record and enum declarations](RegScript/CSource/Clang/Declarations.lean) and [typed function recovery](RegScript/CSource/Clang/Verifier.lean) from the [Clang JSON stream](RegScript/CSourceTree.lean) |
-| `Workspace/` | [Six recovered functions](RegScript/CSource/Workspace/Recover.lean), [constructor](RegScript/CSource/Workspace/Allocation.lean), [payload bounds](RegScript/CSource/Workspace/Resident.lean), [register separation](RegScript/CSource/Workspace/Registers.lean), [cleanup](RegScript/CSource/Workspace/Finish.lean) and [one-call lifetime](RegScript/CSource/Workspace/Lifetime.lean) |
+| `Workspace/` | [Six recovered functions](RegScript/CSource/Workspace/Recover.lean), [constructor](RegScript/CSource/Workspace/Allocation.lean), [payload bounds](RegScript/CSource/Workspace/Resident.lean), [register separation](RegScript/CSource/Workspace/Registers.lean), [bank error store](RegScript/CSource/Workspace/BankError.lean), [cleanup](RegScript/CSource/Workspace/Finish.lean) and [one-call lifetime](RegScript/CSource/Workspace/Lifetime.lean) |
 | `Workspace/` overflow | [Capacity selection](RegScript/CSource/Workspace/Growth.lean), [reallocation](RegScript/CSource/Workspace/Resize.lean), [cell access](RegScript/CSource/Workspace/Cell.lean), [lookup rule](RegScript/CSource/Workspace/Overflow.lean) and [borrowed cell preservation](RegScript/CSource/Workspace/Preservation.lean) |
-| `Physical/` | [Registers](RegScript/CSource/Physical/Registers.lean), [machine effects](RegScript/CSource/Physical/Effects.lean), [interpreter](RegScript/CSource/Physical/Interpreter.lean), [entry](RegScript/CSource/Physical/Body.lean) and [accounting](RegScript/CSource/Physical/Accounting.lean) |
-| `Public/` | [Wrapper execution](RegScript/CSource/Public/Entries.lean) and [the call into `verify_input`](RegScript/CSource/Public/Input.lean), [host observations](RegScript/CSource/Public/Observation.lean) and [transaction inputs](RegScript/CSource/Public/Transaction.lean) |
+| `Physical/` | [Registers](RegScript/CSource/Physical/Registers.lean), [machine effects](RegScript/CSource/Physical/Effects.lean), [interpreter](RegScript/CSource/Physical/Interpreter.lean), [entry](RegScript/CSource/Physical/Body.lean), [allocation failure](RegScript/CSource/Physical/Demand.lean) and [accounting](RegScript/CSource/Physical/Accounting.lean) |
+| `Public/` | [Wrapper execution](RegScript/CSource/Public/Entries.lean) and [the call into `verify_input`](RegScript/CSource/Public/Input.lean), [host observations](RegScript/CSource/Public/Observation.lean) and [theorem audit](RegScript/CSource/Public/Release.lean) |
+| `Public/` workspace | [Physical call and cleanup](RegScript/CSource/Public/Respond.lean), [early exits](RegScript/CSource/Public/Failure.lean), [both public APIs](RegScript/CSource/Public/Resident.lean), [authentication and publication](RegScript/CSource/Public/Presentation.lean) and [transaction inputs](RegScript/CSource/Public/Transaction.lean) |
+| `Public/` transactions | [Ordered execution](RegScript/CSource/Public/Pool.lean) and [reservation through destruction](RegScript/CSource/Public/Settlement.lean) |
 | `Witness/` | [Sizing](RegScript/CSource/Witness/Start.lean), [leaf checks and authentication](RegScript/CSource/Witness/Authenticate.lean) |
 | `Declared/` | [Funding and deque arguments](RegScript/CSource/Declared/Run.lean), [result stores and return](RegScript/CSource/Declared/Return.lean) |
 | `Reserve/` | [Transaction input checks and settlement](RegScript/CSource/Reserve/Entry.lean), [standalone call](RegScript/CSource/Reserve/Single.lean), [authenticated records](RegScript/CSource/Reserve/Transaction.lean) |
 | `Directory/` | [Header reader](RegScript/CSource/Directory/Reader.lean), [bank table](RegScript/CSource/Directory/BankTable.lean), [placement](RegScript/CSource/Directory/Placement.lean), [routine lengths](RegScript/CSource/Directory/Lengths.lean) and [alias copies](RegScript/CSource/Directory/Definitions.lean) |
-| `Directory/` wrapper | [Call arguments](RegScript/CSource/Directory/Start.lean), [walk decisions](RegScript/CSource/Directory/Control.lean), [storage choices](RegScript/CSource/Directory/Storage.lean) and [arithmetic bounds](RegScript/CSource/Directory/Bounds.lean) |
+| `Directory/` wrapper | [Call arguments](RegScript/CSource/Directory/Start.lean), [recovered plan](RegScript/CSource/Directory/Plan.lean), [walk decisions](RegScript/CSource/Directory/Control.lean), [storage choices](RegScript/CSource/Directory/Storage.lean) and [arithmetic bounds](RegScript/CSource/Directory/Bounds.lean) |
 | `Walk/` | [Initialization and loop](RegScript/CSource/Walk/Driver.lean), [step decoder](RegScript/CSource/Walk/Step.lean), [evaluator](RegScript/CSource/Walk/Evaluation.lean) and [repeat helper](RegScript/CSource/Walk/Repeat.lean) |
 | `Walk/` routines | [Scan](RegScript/CSource/Walk/Measure.lean), [depth accounting](RegScript/CSource/Walk/Depth.lean), [call guards](RegScript/CSource/Walk/Call.lean) and [execution](RegScript/CSource/Walk/Invoke.lean) |
 | `Header/` | [Joint decoder](RegScript/CSource/Header/Program.lean), [dispatch](RegScript/CSource/Header/Dispatch.lean), [site positions](RegScript/CSource/Header/Layout.lean) and [ordinary scan results](RegScript/CSource/Header/Results.lean) |
 | `Header/` operands | [Base switch](RegScript/CSource/Header/BaseSwitch.lean), [vector reads](RegScript/CSource/Header/BaseRead.lean), [policy predicates](RegScript/CSource/Header/Predicates.lean) and [control frames](RegScript/CSource/Header/Control.lean) |
 | `Header/` declared instructions | [Direct calls](RegScript/CSource/Header/Invoke.lean), [batches](RegScript/CSource/Header/Batch.lean), [bank destinations](RegScript/CSource/Header/Bank.lean), [operand reads](RegScript/CSource/Header/BankRead.lean) and [stack markers](RegScript/CSource/Header/Stack.lean) |
 | `Batch/` | [Joint decoder](RegScript/CSource/Batch/Decode.lean), [frame and argument reads](RegScript/CSource/Batch/Read.lean), [record scan](RegScript/CSource/Batch/Scan.lean) and [execution after admission](RegScript/CSource/Batch/Execution.lean) |
-| `Batch/` storage | [Peak cursor count](RegScript/CSource/Batch/Preflight.lean), [workspace](RegScript/CSource/Batch/Memory.lean), [age arithmetic](RegScript/CSource/Batch/Age.lean), [replay](RegScript/CSource/Batch/Replay.lean) and [bank preservation](RegScript/CSource/Batch/Footprint.lean) |
+| `Batch/` storage | [Peak cursor count](RegScript/CSource/Batch/Preflight.lean), [workspace](RegScript/CSource/Batch/Memory.lean), [exact request](RegScript/CSource/Batch/Request.lean), [age arithmetic](RegScript/CSource/Batch/Age.lean), [replay](RegScript/CSource/Batch/Replay.lean) and [bank preservation](RegScript/CSource/Batch/Footprint.lean) |
 | `Bank/` instructions | [Typed switch and age reader](RegScript/CSource/Bank/Decode.lean), [operand agreement](RegScript/CSource/Bank/Framing.lean), [age arithmetic](RegScript/CSource/Bank/Age.lean), [selector and debit](RegScript/CSource/Bank/Read.lean), [early rejection](RegScript/CSource/Bank/Write.lean) |
 | `Bank/` storage | [Index and offset](RegScript/CSource/Bank/Address.lean), [slot bounds](RegScript/CSource/Bank/Span.lean), [length and payload](RegScript/CSource/Bank/Codec.lean), [ring operations](RegScript/CSource/Bank/Ring.lean) |
 | `Memory/` readers | [Byte, span and decoder cursors](RegScript/CSource/Memory/Cursor.lean), [ULEB32 loop](RegScript/CSource/Memory/Uleb.lean) and [cursor effects](RegScript/CSource/Memory/UlebCursor.lean), [CompactSize](RegScript/CSource/Memory/Compact.lean) and [literal bounds](RegScript/CSource/Memory/Literal.lean) |
@@ -235,12 +237,16 @@ proofs that evaluate the generated operations directly from proofs
 that model the behavior of a fixed sequence of C statements.
 
 The release tree checks target LP64. Some individual proofs also
-cover 32-bit `size_t`. The [fresh workspace proofs](RegScript/CSource/Public/Release.lean)
-derive the slot count and cleanup reply from the imported C. They
-distinguish an unavailable workspace from a completed rejection. The
-caller supplies the object layout, valid separate buffers and any
-bounded storage the directory requests. The entry proofs with an
-arbitrary cleanup reply also cover cleanup failure. The host supplies
+cover 32-bit `size_t`. The [fresh workspace proofs](RegScript/CSource/Public/Resident.lean)
+distinguish three outcomes. A failed constructor prevents the call.
+A failed bank allocation clears the outputs and sets the workspace
+error. Otherwise the verdict and counters agree with the ordinary
+interpreter, including on rejection. The [review guide](PROOF_TRUST.md#what-does-a-fresh-workspace-guarantee)
+describes when a workspace can retain an earlier error.
+
+The caller supplies the object layout, separate valid buffers and
+allocator replies. The comparisons that report only a receipt assume
+enough memory. The host supplies
 the specified transaction, hash, signature, and curve services, including
 any `CHAIN` accelerator.
 
