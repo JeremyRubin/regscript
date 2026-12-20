@@ -113,6 +113,27 @@ def check_c(root, env, module, unit, *changes):
     source.write_text(original)
 
 
+def check_uleb_store(root, env):
+    """Rejected digits must leave the output untouched even after an update."""
+    source = root / "interpreter/memory.c"
+    original = source.read_text()
+    source.write_text(change(
+        original, "if (shift != 0 && byte == 0) return false;",
+        "if (shift != 0 && byte == 0) { *out = value; return false; }"))
+    directory = root / "lean"
+    memory = LEAN / "RegScript/CSource/Memory"
+    imports = directory / "Mutant/MemoryImports.lean"
+    copyfile(memory / "Imports.lean", imports)
+    subprocess.run(["lean", "-o", imports.with_suffix(".olean"), imports],
+                   cwd=directory, env=env, check=True)
+    proof = directory / "Mutant/UlebIR.lean"
+    proof.write_text(change((memory / "UlebIR.lean").read_text(),
+                            "import RegScript.CSource.Memory.Imports",
+                            "import Mutant.MemoryImports"))
+    expect_failure(proof, "step", env)
+    source.write_text(original)
+
+
 def change_handler(text, name, before, after):
     """Confine a mutation to one generated function, even for shared loops."""
     start = text.index(f"def {name} : Program :=")
@@ -630,6 +651,7 @@ def main():
                 ("freq[53] = {0}", "freq[53] = {1}", "read_fse_source"))
         check_c(root, env, "CSourceCompute", "interpreter/hash.c",
                 ("units(revisits * parts, 8)", "units(revisits * parts, 4)", "declared_chain_source"))
+        check_uleb_store(root, env)
         check_public_entry(root / "lean", env)
         check_programs(root / "lean", env)
     print("Rejected changed C trees, incorrect reader bounds and unchecked subtraction.")
