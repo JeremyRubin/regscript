@@ -17,13 +17,16 @@ theorem debit_base (base : UInt32) (n : Nat) (w : Charge.Work) :
 def initial (n : UInt32) : Charge.Funded n.toNat :=
   ⟨⟨⟨0,n⟩,by simpa using n.toNat_lt⟩,by simp⟩
 
-def observe (e : Receipt) (m : Physical.Machine e.remaining.toNat) : Receipt :=
+variable {backing : BatchCursor.Storage} {bankBytes : Nat}
+
+def observe (e : Receipt) (m : Physical.Machine ⟨e.remaining.toNat,backing,bankBytes⟩) : Receipt :=
   {spent := e.spent+m.balance.work.spent,remaining := m.balance.work.remaining,
    dispatches := m.dispatched.native,hashCalls := m.hashCalls.native,hashBlocks := m.hashBlocks.native}
 
-theorem observe_eq (e : Receipt) (m : Physical.Machine e.remaining.toNat) :
+theorem observe_eq (e : Receipt) (m : Physical.Machine ⟨e.remaining.toNat,backing,bankBytes⟩) :
     observe e m = ReleaseInterpreter.bodyReceipt e (Physical.view m) := by
   have sum := m.balance.total_eq
+  dsimp only at sum
   have paid : e.remaining.toNat-m.balance.work.remaining.toNat = m.balance.work.spent.toNat := by omega
   simp [observe,ReleaseInterpreter.bodyReceipt,Physical.view,paid,m.dispatched.exact_count,
     m.hashCalls.exact_count,m.hashBlocks.exact_count]

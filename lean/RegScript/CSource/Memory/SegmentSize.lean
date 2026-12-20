@@ -6,14 +6,14 @@ import RegScript.CSource.Physical.Segments
 namespace RegScript.CSource.Physical
 open VM ReleaseMachine
 
-variable {total : Nat}
+variable {ctx : Invocation}
 
 /-- A successful physical step leaves another machine with the register
 and live bank invariants needed to bound the next read. -/
-private theorem next {op : Op α} (action : Action total op)
-    {m : Machine total} {k : α → Op β} {out : β} {t : State}
+private theorem next {op : Op α} (action : Action ctx op)
+    {m : Machine ctx} {k : α → Op β} {out : β} {t : State}
     (ok : (op >>= k) (view m) = some (out,t)) :
-    ∃ a u, op (view m) = some (a,view (total := total) u) ∧ k a (view u) = some (out,t) := by
+    ∃ a u, op (view m) = some (a,view (ctx := ctx) u) ∧ k a (view u) = some (out,t) := by
   change ((op (view m)).bind fun p => k p.1 p.2) = _ at ok
   rw [← action.correct m] at ok ⊢
   cases got : action.run m with
@@ -23,7 +23,7 @@ private theorem next {op : Op α} (action : Action total op)
     obtain ⟨a,u⟩ := pair
     exact ⟨a,u,rfl,ok⟩
 
-private theorem append_size (m : Machine total) {ord : Option Nat} {sel : UInt8}
+private theorem append_size (m : Machine ctx) {ord : Option Nat} {sel : UInt8}
     {parts out : List Bytes} {t : State} (short : ∀ v ∈ parts, v.length ≤ 520)
     (ok : appendSegment ord parts sel (view m) = some (out,t)) :
     ∀ v ∈ out, v.length ≤ 520 := by
@@ -58,7 +58,7 @@ private theorem append_size (m : Machine total) {ord : Option Nat} {sel : UInt8}
         exact source_value_size m read
     · cases ok
 
-private theorem collect_size (m : Machine total) {ord : Option Nat} {steps : List Nat}
+private theorem collect_size (m : Machine ctx) {ord : Option Nat} {steps : List Nat}
     {parts out : List Bytes} {t : State} (short : ∀ v ∈ parts, v.length ≤ 520)
     (ok : MemoryServices.collect ord steps parts (view m) = some (out,t)) :
     ∀ v ∈ out, v.length ≤ 520 := by
@@ -66,7 +66,7 @@ private theorem collect_size (m : Machine total) {ord : Option Nat} {steps : Lis
   | nil => cases ok; exact short
   | cons i is ih =>
     rw [MemoryServices.collect,List.foldlM_cons] at ok
-    have step := bindAction (codeByte (total := total)) fun sel => append ord parts sel
+    have step := bindAction (codeByte (ctx := ctx)) fun sel => append ord parts sel
     have same : (do MemoryServices.append ord parts (← ReleaseReaders.codeByte)) =
         (do appendSegment ord parts (← ReleaseMachine.codeByte)) := by
       simp only [MemoryServices.append_eq,ReleaseReaders.codeByte_eq]
@@ -75,7 +75,7 @@ private theorem collect_size (m : Machine total) {ord : Option Nat} {steps : Lis
     obtain ⟨sel,w,_,added⟩ := next codeByte read
     exact ih u (append_size w short added) rest
 
-theorem segment_sizes {ord : Option Nat} {m u : Machine total} {parts : List Bytes}
+theorem segment_sizes {ord : Option Nat} {m u : Machine ctx} {parts : List Bytes}
     (ok : (segments ord).run m = some (parts,u)) :
     parts.length ≤ 64 ∧ ∀ v ∈ parts, v.length ≤ 520 := by
   have read := (segments ord).correct m
@@ -94,7 +94,7 @@ theorem segment_sizes {ord : Option Nat} {m u : Machine total} {parts : List Byt
 
 /-- Bound every partial sum, including the full length before a size
 guard. Even adding both CHAIN fields cannot wrap a 32-bit size_t. -/
-theorem segment_total {ord : Option Nat} {m u : Machine total} {parts : List Bytes}
+theorem segment_total {ord : Option Nat} {m u : Machine ctx} {parts : List Bytes}
     (ok : (segments ord).run m = some (parts,u)) (packed : UInt8) :
     (∀ left right, parts = left ++ right → HashVector.totalLength left ≤ 64 * 520) ∧
     HashVector.totalLength parts + HashChain.counterWidth packed.toNat +

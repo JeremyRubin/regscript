@@ -6,10 +6,10 @@ namespace RegScript.CSource.Physical
 open VM
 open ReleaseMachine (Host)
 
-private def mutate (f : ReleaseWords.Step (Machine total) Unit) (s : Machine total) :=
+private def mutate (f : ReleaseWords.Step (Machine ctx) Unit) (s : Machine ctx) :=
   (f s).map Prod.snd
 
-def effects (host : Host) : ReleaseControl.Effects (Machine total) where
+def effects (host : Host) : ReleaseControl.Effects (Machine ctx) where
   debit n := mutate (debit n).run
   dispatch s := {s with dispatched := s.dispatched.add 1}
   source ords sel := (source ords.head? sel).run
@@ -18,14 +18,14 @@ def effects (host : Host) : ReleaseControl.Effects (Machine total) where
   ordinary := ordinary host
   bank ords dst kind id age := mutate (bank ords.head? dst kind id age).run
 
-private theorem change_eq {spec : ReleaseMachine.Op Unit} (action : Action total spec) (m : Machine total) :
+private theorem change_eq {spec : ReleaseMachine.Op Unit} (action : Action ctx spec) (m : Machine ctx) :
     (mutate action.run m).map view = (spec (view m)).map Prod.snd := by
   unfold mutate
   rw [←action.correct m]
   cases action.run m <;> rfl
 
 theorem projects (host : Host) :
-    ReleaseControl.Projects (view (total := total)) (effects host) (ReleaseReplay.sourceEffects host) := by
+    ReleaseControl.Projects (view (ctx := ctx)) (effects host) (ReleaseReplay.sourceEffects host) := by
   constructor
   · intro n s
     exact change_eq (debit n) s

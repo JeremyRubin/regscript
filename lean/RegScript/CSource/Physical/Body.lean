@@ -13,14 +13,18 @@ open DeclaredBody (Def)
 
 /-- The engine selects its instruction services after decoding the directory.
 The source model below calls the physical C loops for main and routines. -/
-abbrev Engine := {total : Nat} → Directory → ReleaseMachine.Host → Effects (Physical.Machine total)
+abbrev Engine := {ctx : Physical.Invocation} → Directory → ReleaseMachine.Host → Effects (Physical.Machine ctx)
 
 abbrev Available (a : ReleaseDirectory.Scanned Def) :=
-  ∀ m,(DeclaredBanks.Table.fresh m a.directory.banks).valid
+  ∀ m, let t := DeclaredBanks.Table.fresh m a.directory.banks
+    t.valid ∧ t.fits a.directory.bankBytes ∧ a.directory.bankBytes ≤ 520000
 
 private theorem shape {scratch : Driver.Scratch} {program : Bytes} {ticks : Nat} {a : ReleaseDirectory.Scanned Def}
     (h : ReleaseDirectory.nativeAdmit (DeclaredBody.definition scratch) ticks program = some a) : Available a :=
-  fun m => by obtain ⟨_,parsed,_,_,_⟩ := DeclaredBody.admission_of_native h; exact DeclaredBanks.fresh_valid parsed m
+  fun m => by
+    obtain ⟨_,parsed,_,_,_⟩ := DeclaredBody.admission_of_native h
+    exact ⟨DeclaredBanks.fresh_valid parsed m,DeclaredBanks.fresh_fits parsed m,
+      (DeclaredWorkspace.plan_bounds (ReleaseDirectory.parse_plan parsed)).2.1⟩
 
 /-- An allocation failure is observable via rs_workspace_error, even
 though the caller receives the same false return as on rejection. -/
@@ -50,10 +54,11 @@ noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : Decla
       match BatchCursor.reserve w arrays scan.2 d.bankBytes with
       | none => return .failed (BatchCursor.request arrays scan.2 d.bankBytes)
       | some backing =>
+        let ctx : Physical.Invocation := ⟨entry.remaining.toNat,backing,d.bankBytes⟩
         let banks := DeclaredBanks.Table.fresh backing.bank d.banks
-        let start := Physical.startIn w.resident banks (valid _) paid stream
+        let start := Physical.startIn ctx w.resident banks (valid _) paid stream
         let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
-        let e := engine d lexical
+        let e := @engine ctx d lexical
         let call := DeclaredWalk.call scratch e d a.summaries
         let walked ← BatchCursor.main backing order scratch e call d start
         let result : Option Receipt := do
@@ -87,7 +92,8 @@ theorem paid_at (entry : Receipt) (remaining : Nat) (within : remaining ≤ entr
   obtain ⟨paid,ok,amount⟩ := Option.map_eq_some_iff.mp seen
   exact ⟨paid,ok,by omega⟩
 
-private theorem finish (entry : Receipt) (m : Option (Physical.Machine entry.remaining.toNat)) :
+private theorem finish {backing : BatchCursor.Storage} {bankBytes : Nat}
+    (entry : Receipt) (m : Option (Physical.Machine ⟨entry.remaining.toNat,backing,bankBytes⟩)) :
     (do let next ← m; guard next.stream.isEmpty; return PhysicalReceipt.observe entry next) =
       ((do let s ← m.map Physical.view; guard s.stream.isEmpty; return s).map (ReleaseInterpreter.bodyReceipt entry)) := by
   cases m with
@@ -96,25 +102,25 @@ private theorem finish (entry : Receipt) (m : Option (Physical.Machine entry.rem
     cases drained : next.stream <;>
       simp [drained,Physical.view,guard,failure,PhysicalReceipt.observe_eq]
 
-abbrev Simulates (engine : Engine) := ∀ (total : Nat) (d : Directory) (h : ReleaseMachine.Host),
-  Projects Physical.view (@engine total d h) (ReleaseReplay.sourceEffects h)
+abbrev Simulates (engine : Engine) := ∀ (ctx : Physical.Invocation) (d : Directory) (h : ReleaseMachine.Host),
+  Projects Physical.view (@engine ctx d h) (ReleaseReplay.sourceEffects h)
 
-abbrev MainAgrees (engine : Engine) := ∀ {total : Nat} (d : Directory) (h : ReleaseMachine.Host)
+abbrev MainAgrees (engine : Engine) := ∀ {ctx : Physical.Invocation} (d : Directory) (h : ReleaseMachine.Host)
     (defs : List ReleaseReplay.Definition) (_ : ∀ x ∈ defs,x.bytes.length ≤ 4000000)
-    (scratch : Driver.Scratch) (s : Physical.Machine total) (_ : d.main.length ≤ 4000000)
+    (scratch : Driver.Scratch) (s : Physical.Machine ctx) (_ : d.main.length ≤ 4000000)
     (code : List ReleaseControl.Instr) (_ : ReleaseControl.scan d false d.main = .code code),
     let lexical := {h with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
-    let p := engine d lexical
+    let p := @engine ctx d lexical
     let q := ReleaseReplay.sourceEffects lexical
     (DeclaredWalk.main scratch p (DeclaredWalk.call scratch p d (defs.map Def.ofChecked)) d s).map Physical.view =
       ReleaseReplay.range d false q (ReleaseReplay.invoke q d defs) d.main.length 0 ⟨0,0⟩ d.main [] 0 (Physical.view s)
 
 theorem main_of_projects {engine : Engine} (model : Simulates engine) : MainAgrees engine := by
-  intro total d h defs bounded scratch s size code parsed
+  intro ctx d h defs bounded scratch s size code parsed
   exact DeclaredWalk.program_project (model _ _ _) d defs bounded scratch s size code parsed
 
-abbrev Safe (engine : Engine) := ∀ (total : Nat) (d : Directory) (h : ReleaseMachine.Host),
-  BatchCursor.SafePeek (@engine total d h)
+abbrev Safe (engine : Engine) := ∀ (ctx : Physical.Invocation) (d : Directory) (h : ReleaseMachine.Host),
+  BatchCursor.SafePeek (@engine ctx d h)
 
 theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Safe engine)
     (order : BatchCursor.Order) (w : DeclaredWorkspace.Workspace)
@@ -154,8 +160,9 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
           BatchCursor.reserve_table alloc]
         let d := a.directory
         let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
-        let e := @engine entry.remaining.toNat d lexical
-        let init := Physical.startIn w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (shape h _) paid stream
+        let ctx : Physical.Invocation := ⟨entry.remaining.toNat,backing,d.bankBytes⟩
+        let e := @engine ctx d lexical
+        let init := Physical.startIn ctx w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (shape h _) paid stream
         rw [BatchCursor.main_eq backing order scratch e (safe _ _ _) _ _ _ mainSize sc
           (Nat.le_of_eq (BatchCursor.reserve_slots alloc).symm)]
         have fin := finish entry (DeclaredWalk.main scratch e (DeclaredWalk.call scratch e d a.summaries) d init)

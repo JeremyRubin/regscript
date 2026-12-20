@@ -205,8 +205,8 @@ theorem consumption {ord : Option Nat} {s t : State} {vs : List Bytes}
     exact ⟨n,sels,by rw [head,firstCode,wire,lastCode],by simpa using count,lo,hi,size,by omega⟩
   · cases valid
 
-theorem physical_consumption {total : Nat} {ord : Option Nat}
-    {m m' : Physical.Machine total} {vs : List Bytes}
+theorem physical_consumption {ctx : Physical.Invocation} {ord : Option Nat}
+    {m m' : Physical.Machine ctx} {vs : List Bytes}
     (ok : (Physical.segments ord).run m = some (vs,m')) :
     accounts (Physical.view m) (Physical.view m') vs := by
   apply consumption (ord := ord)

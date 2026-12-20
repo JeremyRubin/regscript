@@ -5,29 +5,29 @@ import RegScript.CSourceDeclaredBankOps
 namespace RegScript.CSource.Physical
 open VM ReleaseWords EffectSimulation
 
-def operand (ord : Option Nat) : Action total (ReleaseWords.operand (ReleaseMachine.effects ord)) :=
+def operand (ord : Option Nat) : Action ctx (ReleaseWords.operand (ReleaseMachine.effects ord)) :=
   ⟨ReleaseWords.operand (words ord),EffectSimulation.operand (words_sim ord)⟩
 
-def number (ord : Option Nat) : Action total (readNumber (ReleaseMachine.effects ord)) :=
+def number (ord : Option Nat) : Action ctx (readNumber (ReleaseMachine.effects ord)) :=
   ⟨readNumber (words ord), EffectSimulation.number (words_sim ord)⟩
 
 def arithmetic (ord : Option Nat) (op : UInt8) (dst : Nat) :
-    Action total (ReleaseArithmetic.execute (ReleaseMachine.effects ord) op dst) where
+    Action ctx (ReleaseArithmetic.execute (ReleaseMachine.effects ord) op dst) where
   run := ReleaseArithmetic.execute (words ord) op dst
   correct := by simp only [ReleaseArithmetic.execute_eq]; exact EffectSimulation.arithmetic (words_sim ord) op dst
 
 def boundary (ord : Option Nat) (op : ReleaseBoundary.Op) (dst : Nat) :
-    Action total (ReleaseBoundary.execute (ReleaseMachine.effects ord) op dst) where
+    Action ctx (ReleaseBoundary.execute (ReleaseMachine.effects ord) op dst) where
   run := ReleaseBoundary.execute (words ord) op dst
   correct := by simp only [ReleaseBoundary.execute_eq]; exact EffectSimulation.boundary (words_sim ord) _ dst
 
-def getCurve : Action total ReleaseMachine.getCurve := ⟨fun m => some (m.curve,m),fun _ => rfl⟩
-def setCurve (d : Domain) : Action total (ReleaseMachine.setCurve d) :=
+def getCurve : Action ctx ReleaseMachine.getCurve := ⟨fun m => some (m.curve,m),fun _ => rfl⟩
+def setCurve (d : Domain) : Action ctx (ReleaseMachine.setCurve d) :=
   ⟨fun m => some ((),{m with curve := d}),fun _ => rfl⟩
-def getCache : Action total ReleaseMachine.getCache := ⟨fun m => some (m.cache,m),fun _ => rfl⟩
-def changeCache (f : Sighash.Cache → Sighash.Cache) : Action total (ReleaseMachine.changeCache f) :=
+def getCache : Action ctx ReleaseMachine.getCache := ⟨fun m => some (m.cache,m),fun _ => rfl⟩
+def changeCache (f : Sighash.Cache → Sighash.Cache) : Action ctx (ReleaseMachine.changeCache f) :=
   ⟨fun m => some ((),{m with cache := f m.cache}),fun _ => rfl⟩
-def hashCount (n h : Nat) : Action total (ReleaseMachine.hashCount n h) :=
+def hashCount (n h : Nat) : Action ctx (ReleaseMachine.hashCount n h) :=
   ⟨fun m => some ((),{m with hashCalls := m.hashCalls.add n,hashBlocks := m.hashBlocks.add h}),fun _ => rfl⟩
 
 open Lean Elab Tactic in
@@ -91,7 +91,7 @@ macro "normalizeOpcode" : tactic => `(tactic|
     ReleaseMachine.effects,Bool.false_eq_true,↓reduceIte])
 
 def bankAge (ord : Option Nat) (operand : UInt8) (ext : Nat) :
-    Action total (DeclaredBankOps.age ord operand ext) := by
+    Action ctx (DeclaredBankOps.age ord operand ext) := by
   unfold DeclaredBankOps.age RestrictedC.BankOpProgram.age
   dsimp only
   split
@@ -113,7 +113,7 @@ def bankAge (ord : Option Nat) (operand : UInt8) (ext : Nat) :
 attribute [local irreducible] DeclaredBankOps.age
 
 def bank (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) :
-    Action total (DeclaredBankOps.bankOp ord dst kind id arg) := by
+    Action ctx (DeclaredBankOps.bankOp ord dst kind id arg) := by
   unfold DeclaredBankOps.bankOp
   rw [DeclaredBankOps.program_eq]
   apply bindAction (guardAction _); intro _

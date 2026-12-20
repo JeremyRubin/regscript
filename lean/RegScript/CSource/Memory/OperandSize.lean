@@ -3,16 +3,16 @@ import RegScript.CSource.Physical.Effects
 namespace RegScript.CSource.Physical
 open VM ReleaseMachine
 
-variable {total : Nat}
+variable {ctx : Invocation}
 
-theorem register_size (m : Machine total) (r : Register) : ((view m).registers r).length ≤ 520 := by
+theorem register_size (m : Machine ctx) (r : Register) : ((view m).registers r).length ≤ 520 := by
   change (m.cells.view r).length ≤ 520
   have room : (m.cells.memory.length r.val).toNat ≤ ResidentRegisters.layout.width := m.cells.sizes r
   unfold ResidentRegisters.File.view MemoryServices.registers CellWrite.slotValue
   simp only [room,↓reduceIte,CellWrite.readBytes,List.length_map,List.length_range]
   exact m.cells.sizes r
 
-theorem bank_size (m : Machine total) {b : Bank} (live : b ∈ (view m).banks)
+theorem bank_size (m : Machine ctx) {b : Bank} (live : b ∈ (view m).banks)
     {v : Bytes} (value : v ∈ b.values) : v.length ≤ 520 := by
   obtain ⟨d,mem,rfl⟩ := List.mem_map.mp live
   obtain ⟨valid,sane⟩ := m.valid.1 d mem
@@ -23,7 +23,7 @@ theorem bank_size (m : Machine total) {b : Bank} (live : b ∈ (view m).banks)
 private theorem sequence (a : Op α) (k : α → Op β) (s : State) :
     (a >>= k) s = (a s).bind (fun p => k p.1 p.2) := rfl
 
-private theorem bank_read_size (m : Machine total) {id age : Nat} {v : Bytes} {t : State}
+private theorem bank_read_size (m : Machine ctx) {id age : Nat} {v : Bytes} {t : State}
     (ok : ReleaseMachine.readBank id age (view m) = some (v,t)) : v.length ≤ 520 := by
   rw [ReleaseMachine.readBank,sequence] at ok
   obtain ⟨⟨_,_⟩,read,rest⟩ := Option.bind_eq_some_iff.mp ok
@@ -43,7 +43,7 @@ private theorem bank_read_size (m : Machine total) {id age : Nat} {v : Bytes} {t
     cases item
     exact List.mem_reverse.mp (List.mem_of_getElem? get)
 
-theorem source_value_size {ord : Option Nat} {sel : UInt8} (m : Machine total)
+theorem source_value_size {ord : Option Nat} {sel : UInt8} (m : Machine ctx)
     {t : State} {v : Bytes} (h : ReleaseMachine.source ord sel (view m) = some (v,t)) :
     v.length ≤ 520 := by
   unfold ReleaseMachine.source at h
@@ -81,7 +81,7 @@ theorem source_value_size {ord : Option Nat} {sel : UInt8} (m : Machine total)
         · cases rest
   · cases h
 
-theorem operand_size {ord : Option Nat} {m t : Machine total} {v : Bytes}
+theorem operand_size {ord : Option Nat} {m t : Machine ctx} {v : Bytes}
     (ok : ReleaseWords.operand (words ord) m = some (v,t)) : v.length ≤ 520 := by
   change ((codeByte.run m).bind fun p => (source ord p.1).run p.2) = _ at ok
   obtain ⟨⟨sel,u⟩,_,read⟩ := Option.bind_eq_some_iff.mp ok

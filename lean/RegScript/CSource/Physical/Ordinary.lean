@@ -4,33 +4,33 @@ namespace RegScript.CSource.Physical
 open VM
 open ReleaseMachine (Host)
 
-def slice (ord : Option Nat) (dst : Nat) : Action total (ReleaseMachine.slice true ord dst) := by
+def slice (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.slice true ord dst) := by
   unfold ReleaseMachine.slice
   normalizeOpcode
   opcodeSteps
 
-def digits (ord : Option Nat) (dst : Nat) : Action total (ReleaseMachine.digits true ord dst) := by
+def digits (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.digits true ord dst) := by
   unfold ReleaseMachine.digits
   normalizeOpcode
   opcodeSteps
 
-def joinBits (ord : Option Nat) (dst : Nat) : Action total (ReleaseMachine.joinBits true ord dst) := by
+def joinBits (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.joinBits true ord dst) := by
   unfold ReleaseMachine.joinBits ReleaseMachine.joinChecked
   normalizeOpcode
   opcodeSteps
 
-def sumAbs (ord : Option Nat) (dst : Nat) : Action total (ReleaseMachine.sumAbs true ord dst) := by
+def sumAbs (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.sumAbs true ord dst) := by
   unfold ReleaseMachine.sumAbs
   normalizeOpcode
   opcodeSteps
 
-def verifyEqual (ord : Option Nat) (dst : Nat) : Action total (ReleaseMachine.verifyEqual true ord dst) := by
+def verifyEqual (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.verifyEqual true ord dst) := by
   unfold ReleaseMachine.verifyEqual
   normalizeOpcode
   opcodeSteps
 
 def sigHash (host : Host) (ord : Option Nat) (dst : Nat) :
-    Action total (ReleaseMachine.sigHash true host ord dst) := by
+    Action ctx (ReleaseMachine.sigHash true host ord dst) := by
   unfold ReleaseMachine.sigHash
   normalizeOpcode
   opcodeSteps
@@ -40,13 +40,13 @@ def sigHash (host : Host) (ord : Option Nat) (dst : Nat) :
 attribute [local irreducible] Price.run Price.pad
 
 def hashVector (host : Host) (ord : Option Nat) (dst : Nat) :
-    Action total (ReleaseMachine.hashVector true host ord dst) := by
+    Action ctx (ReleaseMachine.hashVector true host ord dst) := by
   unfold ReleaseMachine.hashVector
   normalizeOpcode
   opcodeSteps
 
 def chain (host : Host) (ord : Option Nat) (dst : Nat) :
-    Action total (ReleaseMachine.chain true (Price.chain .word64) host ord dst) := by
+    Action ctx (ReleaseMachine.chain true (Price.chain .word64) host ord dst) := by
   unfold ReleaseMachine.chain ReleaseMachine.withIndex
   normalizeOpcode
   simp only [HashChain.counter_eq, HashChain.size_eq, HashChain.layout, HashVector.total_eq]
@@ -54,7 +54,7 @@ def chain (host : Host) (ord : Option Nat) (dst : Nat) :
 
 set_option maxHeartbeats 900000 in
 def path (host : Host) (ord : Option Nat) (dst : Nat) :
-    Action total (ReleaseMachine.path true (Price.path .word64) host ord dst) := by
+    Action ctx (ReleaseMachine.path true (Price.path .word64) host ord dst) := by
   unfold ReleaseMachine.path ReleaseMachine.withIndex
   normalizeOpcode
   simp only [HashPath.inputs, HashPath.first.2, HashPath.width_eq, HashPath.size_eq,
@@ -62,7 +62,7 @@ def path (host : Host) (ord : Option Nat) (dst : Nat) :
   opcodeSteps
 
 def base (host : Host) (ord : Option Nat) (dst : Nat) (t : BaseExec.Target) :
-    Action total (ReleaseMachine.baseTarget true host ord dst t) := by
+    Action ctx (ReleaseMachine.baseTarget true host ord dst t) := by
   cases t with
   | read =>
     unfold ReleaseMachine.baseTarget
@@ -84,16 +84,16 @@ def base (host : Host) (ord : Option Nat) (dst : Nat) (t : BaseExec.Target) :
     | hash op =>
       by_cases size : op < 16
       · cases route : HashExec.route op with
-        | none => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (failAction (total := total) (α := Unit))
+        | none => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (failAction (ctx := ctx) (α := Unit))
         | some tag =>
           cases tag with
-          | vector => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (hashVector (total := total) host ord dst)
-          | path => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (path (total := total) host ord dst)
-          | chain => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (chain (total := total) host ord dst)
-      · simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte] using (failAction (total := total) (α := Unit))
+          | vector => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (hashVector (ctx := ctx) host ord dst)
+          | path => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (path (ctx := ctx) host ord dst)
+          | chain => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (chain (ctx := ctx) host ord dst)
+      · simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte] using (failAction (ctx := ctx) (α := Unit))
 
 def execute (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) :
-    Action total (ReleaseMachine.execute true host ords off head) := by
+    Action ctx (ReleaseMachine.execute true host ords off head) := by
   unfold ReleaseMachine.execute
   dsimp only [↓reduceIte]
   split
@@ -101,13 +101,13 @@ def execute (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) :
   · exact base _ _ _ _
 
 def ordinary (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) (args : Bytes)
-    (m : Machine total) : Option (Machine total) := do
+    (m : Machine ctx) : Option (Machine ctx) := do
   let (_,next) ← (execute host ords off head).run {m with code := args}
   guard next.code.isEmpty
   return next
 
 theorem ordinary_eq (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) (args : Bytes)
-    (m : Machine total) :
+    (m : Machine ctx) :
     (ordinary host ords off head args m).map view = ReleaseMachine.sourceOrdinary host ords off head args (view m) := by
   have correct := (execute host ords off head).correct {m with code := args}
   unfold ordinary ReleaseMachine.sourceOrdinary ReleaseMachine.framed

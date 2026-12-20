@@ -3,7 +3,7 @@ import RegScript.CSource.Physical.Effects
 namespace RegScript.CSource.Physical
 open VM ReleaseWords DeclaredBanks EffectSimulation
 
-variable {total : Nat}
+variable {ctx : Invocation}
 
 private theorem capture_valid (t : Table) (id n : Nat) (good : t.valid)
     {spans : List Borrow} {next : Table} (h : t.capture id n = some (spans,next)) : next.valid := by
@@ -15,20 +15,21 @@ private theorem capture_valid (t : Table) (id n : Nat) (good : t.valid)
       rw [ok] at h; cases h; exact valid
     · simp [Table.capture,found,guard,enough,failure] at h
 
-private def installGroup (m : Machine total) (parts : List Bytes) (out : Option (List Borrow × Table))
-    (good : ∀ v t, out = some (v,t) → t.valid) : Option (List Bytes × Machine total) :=
+private def installGroup (m : Machine ctx) (parts : List Bytes) (out : Option (List Borrow × Table))
+    (good : ∀ v t, out = some (v,t) → t.valid ∧ t.fits ctx.bankBytes) : Option (List Bytes × Machine ctx) :=
   match out with
-  | some (spans,t) => some (parts ++ spans.map (·.bytes t.arena),{m with table := t,valid := good _ _ rfl})
+  | some (spans,t) => some (parts ++ spans.map (·.bytes t.arena),{m with table := t,valid := (good _ _ rfl).1,fits := (good _ _ rfl).2})
   | none => none
 
-private def group (m : Machine total) (n : Nat) (parts : List Bytes) :=
-  installGroup m parts (m.table.capture 0 n) (fun _ _ h => capture_valid _ _ _ m.valid h)
+private def group (m : Machine ctx) (n : Nat) (parts : List Bytes) :=
+  installGroup m parts (m.table.capture 0 n)
+    (fun _ _ h => ⟨capture_valid _ _ _ m.valid h,capture_fits m.fits h⟩)
 
-private theorem group_view (m : Machine total) (n : Nat) (parts : List Bytes) :
+private theorem group_view (m : Machine ctx) (n : Nat) (parts : List Bytes) :
     (group m n parts).map (fun (v,p) => (v,view p)) =
       (m.table.capture 0 n).map (fun (spans,next) =>
         (parts ++ spans.map (·.bytes next.arena),{view m with banks := next.view})) := by
-  have all (out : Option (List Borrow × Table)) (good : ∀ v t, out = some (v,t) → t.valid) :
+  have all (out : Option (List Borrow × Table)) (good : ∀ v t, out = some (v,t) → t.valid ∧ t.fits ctx.bankBytes) :
       (installGroup m parts out good).map (fun (v,p) => (v,view p)) =
         out.map (fun (spans,next) => (parts ++ spans.map (·.bytes next.arena),{view m with banks := next.view})) := by
     cases out with
@@ -37,7 +38,7 @@ private theorem group_view (m : Machine total) (n : Nat) (parts : List Bytes) :
   exact all _ _
 
 def append (ord : Option Nat) (parts : List Bytes) (sel : UInt8) :
-    Action total (ReleaseMachine.appendSegment ord parts sel) := by
+    Action ctx (ReleaseMachine.appendSegment ord parts sel) := by
   by_cases plural : 128 ≤ sel.toNat ∧ sel.toNat < 192
   · refine ⟨fun m => if parts.length+(sel.toNat-127) ≤ 64 then group m (sel.toNat-127) parts else none, ?_⟩
     intro m
@@ -71,12 +72,12 @@ def append (ord : Option Nat) (parts : List Bytes) (sel : UInt8) :
     rw [if_neg plural]
     exact bindAction (guardAction _) fun _ => bindAction (source ord sel) fun v => pureAction (parts++[v])
 
-private def foldAction (f : α → β → ReleaseMachine.Op α) (get : ∀ a b, Action total (f a b)) :
-    (xs : List β) → (a : α) → Action total (xs.foldlM f a)
+private def foldAction (f : α → β → ReleaseMachine.Op α) (get : ∀ a b, Action ctx (f a b)) :
+    (xs : List β) → (a : α) → Action ctx (xs.foldlM f a)
   | [], a => pureAction a
   | b::bs, a => bindAction (get a b) fun x => foldAction f get bs x
 
-def segments (ord : Option Nat) : Action total (ReleaseMachine.segments ord) := by
+def segments (ord : Option Nat) : Action ctx (ReleaseMachine.segments ord) := by
   unfold ReleaseMachine.segments
   apply bindAction codeByte; intro count
   apply bindAction (guardAction _); intro _

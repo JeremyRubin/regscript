@@ -72,11 +72,11 @@ def engine (layoutScratch : Driver.Scratch) : PhysicalBody.Engine := fun d lexic
   Physical.effects {lexical with siteAt := ReleaseLayout.callback d layoutScratch}
 
 theorem main_agrees (layoutScratch : Driver.Scratch) : PhysicalBody.MainAgrees (engine layoutScratch) := by
-  intro total d h defs bounded scratch s size code parsed
+  intro ctx d h defs bounded scratch s size code parsed
   let host := {h with mainSize := d.main.length,siteAt := siteAt d}
   let other := ReleaseLayout.callback d layoutScratch
   let concrete := {host with siteAt := other}
-  let p := @Physical.effects total concrete
+  let p := @Physical.effects ctx concrete
   let src := ReleaseReplay.sourceEffects concrete
   let ref := ReleaseReplay.sourceEffects host
   change (DeclaredWalk.main scratch p (DeclaredWalk.call scratch p d (defs.map DeclaredBody.Def.ofChecked)) d s).map
