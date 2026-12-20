@@ -33,13 +33,13 @@ def valueBytes : Nat := cEnumValue! "RS_VALUE_BYTES"
 def arrayFlag : Nat := cEnumValue! "RS_ARRAY_FLAG"
 
 theorem deque_layout_source :
-    importedLayout = dequeLayout.tree false := rfl
+    importedLayout = directory.layout.tree false := rfl
 
 def importedDefinitions := cTree! "verify.c" "deque_definitions" ["-D_FORTIFY_SOURCE=0"]
 def maxRoutines : Nat := cEnumValue! "MAX_ROUTINES"
 
 theorem deque_definitions_source :
-    importedDefinitions = dequeDefinitions.tree false := rfl
+    importedDefinitions = directory.definitions.tree false := rfl
 
 theorem run_deque_program_source :
     cTree! "verify.c" "run_deque_program" ["-D_FORTIFY_SOURCE=0"] =

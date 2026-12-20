@@ -1,9 +1,11 @@
 import RegScript.CSource.Batch.Code
+import RegScript.CSource.Batch.Projection
 import RegScript.CSource.Directory.Loop
 
 namespace RegScript.CSource.DequeRoutines
 open DirectoryLoop
-open RestrictedC.Verifier.Batch (importedDefinitions maxRoutines)
+open BatchDecode (integer integer_eq)
+open RestrictedC.Verifier.Batch (importedDefinitions maxRoutines DirectoryRules)
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
@@ -85,10 +87,7 @@ private def bodyPass : List Tree → Option Nat
            .node "ArraySubscriptExpr:DequeRoutine" [p,.node "BinaryOperator -:uint32_t"
              [i,.node "ImplicitCastExpr IntegralCast:uint32_t" [delta]]]]],.node "ContinueStmt" []]],check] => do
     guard (length n && entry dest && defs p && index i && fresh (← reject check))
-    match delta with
-    | .node "IntegerLiteral 1:int" [] => return 1
-    | .node "IntegerLiteral 2:int" [] => return 2
-    | _ => none
+    Tree.literal "int" delta
   | _ => none
 
 def decode : Tree → Option Plan
@@ -106,6 +105,22 @@ def decode : Tree → Option Plan
       ← bodyPass (← counted "uint32_t" bodies)⟩
   | _ => none
 
+private def extracted (p : DirectoryRules) : Option Plan := do
+  let n ← integer p.lookback
+  return ⟨maxRoutines, fun j => j == 0, n⟩
+
+/-- Both loops start at zero. Recover the actual subtraction operand
+before proving separately that the release uses the preceding entry. -/
+theorem decode_definitions (p : DirectoryRules) (zero : p.first = 0) :
+    decode (p.definitions.tree false) = some ⟨maxRoutines, fun j => j == 0, p.lookback⟩ := by
+  have project : decode (p.definitions.tree false) = extracted p := by
+    rcases p with ⟨_,_,_,_,_,_,_,first,_⟩
+    dsimp only at zero
+    subst first
+    check_batch_projection
+  rw [project]
+  simp [extracted, integer_eq]
+
 theorem decoded : (decode importedDefinitions).isSome = true := by rfl
 
 theorem resolved : Dispatch.Resolves "deque_definitions" importedDefinitions := BatchCode.row ⟨6,by decide⟩
@@ -113,7 +128,7 @@ theorem resolved : Dispatch.Resolves "deque_definitions" importedDefinitions := 
 def plan := resolved.select decode decoded
 
 theorem round_trip :
-    decode (RestrictedC.Verifier.Batch.dequeDefinitions.tree false) = some plan := by
+    decode (RestrictedC.Verifier.Batch.directory.definitions.tree false) = some plan := by
   rw [← RestrictedC.Verifier.Batch.deque_definitions_source,plan,resolved.select_ok]
 
 end RegScript.CSource.DequeRoutines

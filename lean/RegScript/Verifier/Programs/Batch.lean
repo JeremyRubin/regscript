@@ -669,7 +669,7 @@ def directory : DirectoryRules where
 def DirectoryRules.bankType (p : DirectoryRules) := s!"DequeBank[{p.banks}]"
 def DirectoryRules.routineType (p : DirectoryRules) := s!"DequeRoutine[{p.routines}]"
 
-def dequeLayout : Program :=
+def DirectoryRules.layout (directory : DirectoryRules) : Program :=
   let m : Expr := (.param "m" "Machine *")
   let r : Expr := (.param "r" "Reader *")
   let count : Expr := (.var "count" u)
@@ -792,7 +792,7 @@ def dequeLayout : Program :=
                 (.update "+=" u u (.unary "*" u (.load size)) (.op "*" u (.load cap) (.load stride))))])),
         (.ret (.convert .truth b .yes))])⟩
 
-def dequeDefinitions : Program :=
+def DirectoryRules.definitions (directory : DirectoryRules) : Program :=
   let r : Expr := (.param "r" "Reader *")
   let count : Expr := (.var "count" w32)
   let m : Expr := (.param "m" "Machine *")
@@ -1081,8 +1081,8 @@ def programs := [
   batchRules.visit,
   batchRules.frame,
   scanDequeRoutine,
-  dequeLayout,
-  dequeDefinitions,
+  directory.layout,
+  directory.definitions,
   runDequeProgram]
 
 end RegScript.RestrictedC.Verifier.Batch

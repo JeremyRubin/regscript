@@ -23,7 +23,7 @@ def make (used raw cap : Nat) :=
 
 theorem fields : plan = ⟨0,2048,2,520,2,520000,.capacity,.empty⟩ := by
   apply Option.some.inj
-  rw [← round_trip]
+  rw [← round_trip,decode_layout _ rfl]
   rfl
 
 /-- The packed width word recovers the C width and initial live count

@@ -243,8 +243,8 @@ def check_public_entry(directory, env):
             text = change(text, count, count.replace("-", "+"))
             peak = '(.op ">" i (.load conditionals) (.load (.arrow "conditionals" u (.load vDef))))'
             text = change(text, peak, peak.replace(">", "<"))
-            text = change(text, "(.num directory.lookback i)", "(.num 2 i)")
-            text = change(text, "(.num directory.lengthBytes i)", "(.num 1 i)")
+            text = change(text, "lookback := 1", "lookback := 2")
+            text = change(text, "lengthBytes := 2", "lengthBytes := 1")
             guard = '(.op "||" i\n            (.convert .integral i (.load (.dot "has_arrays" b d)))'
             text = change(text, guard, guard.replace("||", "&&"))
             text = change(text, '(.call "void *" callCalloc\n'

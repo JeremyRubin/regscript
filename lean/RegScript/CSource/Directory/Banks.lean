@@ -1,9 +1,11 @@
 import RegScript.CSource.Batch.Code
+import RegScript.CSource.Batch.Projection
 import RegScript.CSource.Directory.Loop
 
 namespace RegScript.CSource.DequeBanks
 open DirectoryLoop
-open RestrictedC.Verifier.Batch (importedLayout InitialCount)
+open BatchDecode (integer integer_eq)
+open RestrictedC.Verifier.Batch (importedLayout InitialCount DirectoryRules arenaBytes valueBytes arrayFlag)
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2600000
@@ -17,12 +19,6 @@ structure Plan where
   arenaBytes : Nat
   arrayCount : InitialCount
   dequeCount : InitialCount
-
-private def literal : Tree → Option Nat
-  | .node "IntegerLiteral 0:int" [] => some 0
-  | .node "IntegerLiteral 1:int" [] => some 1
-  | .node "IntegerLiteral 2:int" [] => some 2
-  | _ => none
 
 private def localValue (name ty : String) : Tree → Bool
   | .node cast [.node variableName []] =>
@@ -75,7 +71,7 @@ private def ranges : Tree → Option Nat
       .node "BinaryOperator >:int" [y,.node "ImplicitCastExpr IntegralCast:uint32_t"
         [.node "BinaryOperator *:int" [n,.node "DeclRefExpr EnumConstantDecl RS_VALUE_BYTES:int" []]]]] => do
     guard (code x && code y)
-    literal n
+    Tree.literal "int" n
   | _ => none
 
 private def isVariable : Tree → Bool
@@ -90,7 +86,7 @@ private def dimensions : Tree → Tree → Tree → Option (Nat × Nat)
     .node "ConditionalOperator:unsigned int" [w,.node "BinaryOperator +:unsigned int"
       [a,.node "ImplicitCastExpr IntegralCast:unsigned int" [n]],b] => do
     guard (code x && code y && code z && isVariable v && isVariable w && width a && width b)
-    return (RestrictedC.Verifier.Batch.valueBytes,← literal n)
+    return (RestrictedC.Verifier.Batch.valueBytes,← Tree.literal "int" n)
   | _, _, _ => none
 
 private def space : Tree → Option Nat
@@ -152,8 +148,28 @@ def decode : Tree → Option Plan
         loop,.node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
           [.node "IntegerLiteral 1:int" []]]]] => do
     guard (machine m && funding (← reject check) && d p && count "unsigned int" n && output dest)
-    iteration (← literal init) (← counted "unsigned int" loop)
+    iteration (← Tree.literal "int" init) (← counted "unsigned int" loop)
   | _ => none
+
+private def extracted (p : DirectoryRules) : Option Plan := do
+  let initial ← integer p.initialBytes
+  let (value,header) ← (do return (valueBytes,← integer p.lengthBytes) : Option (Nat × Nat))
+  let ranges ← integer p.widthRanges
+  return ⟨initial,arrayFlag,ranges,value,header,arenaBytes,p.arrayCount,p.dequeCount⟩
+
+/-- At the release bank count, recover arbitrary header sizes, width
+ranges and both initial occupancies from the emitted layout loop. -/
+theorem decode_layout (p : DirectoryRules) (banks : p.banks = 64) :
+    decode (p.layout.tree false) = some
+      ⟨p.initialBytes,arrayFlag,p.widthRanges,valueBytes,p.lengthBytes,
+       arenaBytes,p.arrayCount,p.dequeCount⟩ := by
+  have project : decode (p.layout.tree false) = extracted p := by
+    rcases p with ⟨count,_,_,_,_,arrays,deques,_,_⟩
+    dsimp only at banks
+    subst count
+    cases arrays <;> cases deques <;> check_batch_projection
+  rw [project]
+  simp [extracted, integer_eq]
 
 theorem decoded : (decode importedLayout).isSome = true := by rfl
 
@@ -162,7 +178,7 @@ theorem resolved : Dispatch.Resolves "deque_layout" importedLayout := BatchCode.
 def plan := resolved.select decode decoded
 
 theorem round_trip :
-    decode (RestrictedC.Verifier.Batch.dequeLayout.tree false) = some plan := by
+    decode (RestrictedC.Verifier.Batch.directory.layout.tree false) = some plan := by
   rw [← RestrictedC.Verifier.Batch.deque_layout_source,plan,resolved.select_ok]
 
 end RegScript.CSource.DequeBanks

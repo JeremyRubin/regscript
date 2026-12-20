@@ -38,9 +38,10 @@ theorem sizes_bind {memory : Bytes} {sizeMax : Nat} {r : Reader} (live : r.Live 
       exact step (size::ns) next h (same.trans span)
     · simp [guard,ok,failure]
 
-private theorem plan_eq : plan = (decode RestrictedC.Verifier.Batch.importedDefinitions).get decoded := by
+private theorem plan_eq : plan = ⟨RestrictedC.Verifier.Batch.maxRoutines,
+    fun j => j == 0, RestrictedC.Verifier.Batch.directory.lookback⟩ := by
   apply Option.some.inj
-  rw [← round_trip,Option.some_get,RestrictedC.Verifier.Batch.deque_definitions_source]
+  rw [← round_trip,decode_definitions _ rfl]
 
 theorem reject_eq (index : Nat) : plan.rejectZero index = false ↔ index ≠ 0 := by
   rw [plan_eq]
