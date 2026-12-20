@@ -134,6 +134,7 @@ run_cmd do
       ``ChainRound.round_trip, ``ChainRound.counter_eq, ``ChainRound.bounds, ``HashExec.rounds_eq,
       ``PolicyHash.round_trip, ``PolicyHash.selection, ``PolicyExec.Hash.choose, ``PolicyExec.Hash.spans,
       ``PolicyExec.Hash.charge_eq, ``PolicyExec.Hash.meter_eq, ``PolicyExec.Hash.hash256_eq,
+      ``Physical.operand_size, ``PolicyExec.Hash.wordCharge_eq, ``PolicyExec.Hash.wordMeter_eq,
       ``HashPath.round_trip, ``HashPath.inputs, ``HashPath.first, ``HashPath.rounds, ``HashPath.width_bounds,
       ``HashPath.fits_iff, ``HashPath.level_bounds, ``HashExec.PathRounds.inputs_eq, ``HashExec.PathRounds.levels_eq,
       ``PolicyWork.byte_price, ``PolicyWork.descriptor_price, ``PolicyWork.limb_counts,

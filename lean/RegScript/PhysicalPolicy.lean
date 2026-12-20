@@ -1,4 +1,6 @@
 import RegScript.PhysicalLowering
+import RegScript.CSource.Charge.PolicyHash
+import RegScript.CSource.Memory.OperandSize
 import RegScript.CSourceReleaseCurve
 
 namespace RegScript.CSource.Physical
@@ -43,11 +45,35 @@ def bytesOp (ords : List Nat) (dst : Nat) (kind : CPolicyBytes.Kind) :
   normalizeOpcode
   opcodeSteps
 
+private def finishHash (host : Host) (dst : Nat) (a : Bytes) (cost : PolicyExec.Hash.Charge) :
+    Action total (do
+      ReleaseMachine.debit cost.ticks
+      let bytes ← liftM (PolicyExec.Hash.hash256 host.context a)
+      ReleaseMachine.hashCount cost.calls cost.blocks
+      ReleaseMachine.write dst bytes) := by
+  opcodeSteps
+
 def hash256 (host : Host) (ords : List Nat) (dst : Nat) :
     Action total (ReleaseMachine.hash256 true host ords dst) := by
-  unfold ReleaseMachine.hash256
-  normalizeOpcode
-  opcodeSteps
+  let read := operand (total := total) ords.head?
+  let finish (a : Bytes) := (finishHash (total := total) host dst a
+    (PolicyExec.Hash.wordMeter .word64 a.length)).run
+  refine ⟨read.run >>= finish, ?_⟩
+  intro m
+  unfold ReleaseMachine.hash256 ReleaseMachine.input
+  rw [ReleaseEffects.operand_eq]
+  change ((read.run m).bind (fun p => finish p.1 p.2)).map _ =
+    ((ReleaseWords.operand (ReleaseMachine.effects ords.head?) (view m)).bind _)
+  rw [← read.correct m]
+  cases got : read.run m with
+  | none => rfl
+  | some pair =>
+    obtain ⟨a,t⟩ := pair
+    have room := operand_size (m := m) (ord := ords.head?) (v := a) (t := t) got
+    unfold finish
+    simp only [Option.bind_some, Option.map_some, ReleaseEffects.choose_eq, ↓reduceIte]
+    rw [PolicyExec.Hash.wordMeter_eq _ _ room]
+    exact (finishHash host dst a (PolicyExec.Hash.meter a.length)).correct t
 
 def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
     Action total (ReleaseMachine.runArm true host ords op dst a) := by
