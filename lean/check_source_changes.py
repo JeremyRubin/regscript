@@ -457,7 +457,7 @@ def check_programs(directory, env):
     generator = scratch(LEAN / "GenerateC.lean")
     subprocess.run(["lean", "--run", generator], cwd=directory, env=env, check=True)
     # All reimports must now succeed. Only the semantic proofs should fail.
-    expect_failure(scratch(LEAN / "RegScript/CSourceCharge.lean"), "spanUnits_eq_bounded", env,
+    expect_failure(scratch(LEAN / "RegScript/CSourceCharge.lean"), "spanUnits_exact", env,
                    "debit_eq", "repeatDebit_eq")
     expect_failure(scratch(LEAN / "RegScript/Header.lean"), "early_width", env)
     expect_failure(scratch(LEAN / "RegScript/ZstdNativeOutput.lean"), "slotAt_eq", env)

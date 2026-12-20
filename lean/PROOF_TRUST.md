@@ -816,7 +816,7 @@ counters. The surrounding release model still assumes LP64.
 A separate [mutation run](check_source_changes.py) changes both the
 rounding formula and its local reduction lemma. It also credits the
 remaining balance in place of the spent counter. The generator and
-Clang must agree on these changes. `spanUnits_eq_bounded`, `debit_eq`
+Clang must agree on these changes. `spanUnits_exact`, `debit_eq`
 and `repeatDebit_eq` must detect them in the accounting proofs.
 
 ### How does the physical machine compare with the specification?

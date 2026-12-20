@@ -38,11 +38,11 @@ theorem recovered_repeat : Decode.chargeRepeat importedChargeRepeat = some repea
   rw [charge_repeat_source]
   exact Decode.repeat_round_trip _ ⟨trivial,rfl⟩
 
-private def sizeCode := (Decode.units importedUnits).get (by rw [recovered_units]; rfl)
+def sizeCode := (Decode.units importedUnits).get (by rw [recovered_units]; rfl)
 private def debitCode := (readDebit importedDebit).get (by rw [recovered_debit]; rfl)
 private def repeatCode := (Decode.chargeRepeat importedChargeRepeat).get (by rw [recovered_repeat]; rfl)
 
-private theorem size_code : sizeCode = unitsProgram :=
+theorem size_code : sizeCode = unitsProgram :=
   Option.some.inj ((Option.some_get _).trans recovered_units)
 private theorem debit_code : debitCode = debitProgram :=
   Option.some.inj ((Option.some_get _).trans recovered_debit)
@@ -57,26 +57,31 @@ private def SizeABI.bits : SizeABI → Nat
 def spanUnits (abi : SizeABI) (length width : Nat) : Nat :=
   sizeCode.evalWord abi.bits length width
 
-/-- The byte-charge arithmetic is exact on both supported size_t widths
-through the verifier's program and witness size limit. -/
-theorem spanUnits_eq_bounded (abi : SizeABI) (n : Nat) (bound : n ≤ 4000000) :
-    spanUnits abi n 8 = VM.units n := by
+/-- C adds the width before subtracting one. Bound that intermediate
+even if the rounded quotient alone would fit. -/
+theorem spanUnits_exact (abi : SizeABI) (n w : Nat) (positive : 0 < w) (bound : n + w < 2^32) :
+    spanUnits abi n w = sizeCode.eval n w := by
   rw [spanUnits,size_code]
-  have fits : 4000008 < 2^abi.bits := by cases abi <;> decide
+  have fits : 2^32 ≤ 2^abi.bits := by cases abi <;> decide
   let bytes := BitVec.ofNat abi.bits n
-  let eight := BitVec.ofNat abi.bits 8
+  let width := BitVec.ofNat abi.bits w
   let one := BitVec.ofNat abi.bits 1
   have bytesNat : bytes.toNat = n := Nat.mod_eq_of_lt (by omega)
-  have eightNat : eight.toNat = 8 := Nat.mod_eq_of_lt (by omega)
+  have widthNat : width.toNat = w := Nat.mod_eq_of_lt (by omega)
   have oneNat : one.toNat = 1 := Nat.mod_eq_of_lt (by omega)
-  have sum : (bytes + eight).toNat = n + 8 := by
-    rw [BitVec.toNat_add, bytesNat, eightNat, Nat.mod_eq_of_lt (by omega)]
-  have oneFits : one ≤ bytes + eight := by
+  have sum : (bytes + width).toNat = n + w := by
+    rw [BitVec.toNat_add, bytesNat, widthNat, Nat.mod_eq_of_lt (by omega)]
+  have oneFits : one ≤ bytes + width := by
     rw [BitVec.le_def, oneNat, sum]
     omega
-  change ((bytes + eight - one) / eight).toNat = (n + 7) / 8
-  rw [BitVec.toNat_udiv, BitVec.toNat_sub_of_le oneFits, sum, oneNat, eightNat]
-  congr 1
+  change ((bytes + width - one) / width).toNat = (n + w - 1) / w
+  rw [BitVec.toNat_udiv, BitVec.toNat_sub_of_le oneFits, sum, oneNat, widthNat]
+
+theorem spanUnits_eq_bounded (abi : SizeABI) (n : Nat) (bound : n ≤ 4000000) :
+    spanUnits abi n 8 = VM.units n := by
+  rw [spanUnits_exact abi n 8 (by decide) (by omega),size_code,units_eval]
+  unfold VM.units
+  omega
 
 theorem spanUnits_eq (abi : SizeABI) (n : Nat) (bound : n ≤ 520) :
     spanUnits abi n 8 = VM.units n :=
