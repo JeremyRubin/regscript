@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Inverse
 import RegScript.CSource.Hash.Operands
 import RegScript.Verifier.Source.Hash
 import RegScript.Model
@@ -67,7 +68,7 @@ structure Rules where
 
 /-- The explicit first byte and the implicit array filler have different
 positions in Clang. The other seven bytes must all start at zero. -/
-def decode : Tree → Option Rules
+private def extract : Tree → Option Rules
   | .node "FunctionDecl static digest_chain:_Bool (Machine *, RsSpan *, size_t, RsSpan, unsigned int, unsigned int, unsigned int, uint8_t *)" [
       .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl parts:RsSpan *" [],
       .node "ParmVarDecl count:size_t" [],.node "ParmVarDecl state:RsSpan" [],
@@ -84,8 +85,32 @@ def decode : Tree → Option Rules
     return ⟨(← number n).toUInt8,← setState init,index,added,slot⟩
   | _ => none
 
+def Rules.handler (p : Rules) :=
+  Hash.digestChainHandler p.initial p.firstState p.fromEnd p.appended p.nextState
+
+def decode := decodeHandler extract Rules.handler
+
+def literal (n : Nat) := amount ((Expr.num n i).tree .ullong)
+
+theorem decode_iff (tree : Tree) (p : Rules)
+    (seed : readLiteral p.initial.toNat = some p.initial.toNat)
+    (original : literal p.firstState = some p.firstState)
+    (index : literal p.fromEnd = some p.fromEnd)
+    (count : literal p.appended = some p.appended)
+    (output : literal p.nextState = some p.nextState) :
+    decode tree = some p ↔ tree = p.handler.tree false := by
+  apply ValueOperand.decode_iff
+  simp only [Rules.handler,Hash.digestChainHandler,Program.tree,
+    show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  change (do
+    let (k,n,j) ← (do return (← literal p.fromEnd,← literal p.appended,← literal p.nextState))
+    return (⟨(← readLiteral p.initial.toNat).toUInt8,← literal p.firstState,k,n,j⟩ : Rules)) = _
+  simp only [index,count,output,original,seed,bind,pure,Option.bind_some,Nat.toUInt8,UInt8.ofNat_toNat]
+
 theorem decoded : (decode Hash.importedDigestChain).isSome = true := by rfl
 def rules := (decode Hash.importedDigestChain).get decoded
+
+theorem emitted : rules.handler = Hash.digestChain := by rfl
 
 theorem round_trip : decode (Hash.digestChain.tree false) = some rules := by
   rw [← Hash.digest_chain_source]
