@@ -8,7 +8,7 @@ abbrev Memory := Pointer → UInt8
 
 def arena (m : Memory) (origin : Pointer) : Arena := fun k => m (origin.add k)
 
-def payloadStart (s : Shape) : Nat := if s.stride = s.width then 0 else DeclaredBanks.format.header
+def payloadStart (s : Shape) : Nat := if s.stride = s.width then 0 else DeclaredBanks.codec.header
 
 private def store (m : Memory) (dst : Pointer) (v : UInt8) : Memory :=
   fun p => if p = dst then v else m p
@@ -17,8 +17,8 @@ private def store (m : Memory) (dst : Pointer) (v : UInt8) : Memory :=
 both bytes have been written. -/
 def header (m : Memory) (dst : Pointer) (s : Shape) (len : Nat) : Memory :=
   if s.stride = s.width then m else
-    store (store m (dst.add DeclaredBanks.format.lo) len.toUInt8)
-      (dst.add DeclaredBanks.format.hi) (len >>> DeclaredBanks.format.bits).toUInt8
+    store (store m (dst.add DeclaredBanks.codec.lo) len.toUInt8)
+      (dst.add DeclaredBanks.codec.hi) (len >>> DeclaredBanks.codec.bits).toUInt8
 
 def copy (m : Memory) (dst : Pointer) (s : Shape) (src : Pointer) (len : Nat) : Memory :=
   let h := header m dst s len
@@ -48,7 +48,7 @@ private theorem header_byte (m : Memory) (s : Shape) (dst src : Pointer) (n j : 
       have p := congrArg Pointer.offset hit
       simp only [Pointer.add] at b p
       rcases ok with away | left | right <;> omega
-    simp [header, Shape.stride, var, DeclaredBanks.format, store, other 0 (by decide), other 1 (by decide)]
+    simp [header, Shape.stride, var, DeclaredBanks.codec_eq, DeclaredBanks.format, store, other 0 (by decide), other 1 (by decide)]
 
 private theorem copy_memmove (m : Memory) (s : Shape) (dst src : Pointer) (n : Nat) :
     copy m dst s src n = memmove (header m dst s n) (dst.add (payloadStart s)) src n := by
@@ -74,7 +74,7 @@ private theorem header_at (m : Memory) (dst origin : Pointer) (base n a : Nat) (
   | true =>
     have dynamic : s.stride ≠ s.width := by simp [Shape.stride,var]
     rw [header, if_neg dynamic]
-    simp only [DeclaredBanks.format, store, eq, Nat.add_zero]
+    simp only [DeclaredBanks.codec_eq, DeclaredBanks.format, store, eq, Nat.add_zero]
     by_cases lo : a = base <;> by_cases hi : a = base+1 <;> simp_all
 
 private theorem move_at (m : Memory) (origin src : Pointer) (base start n a : Nat) :
@@ -128,7 +128,7 @@ theorem copy_eq (m : Memory) (origin src : Pointer) (offset index : Nat) (s : Sh
         rw [if_neg (by dsimp [k] at data; omega)]
         simpa [writeValue, var, past k (by omega), oldAt] using p
     | true =>
-      have start : payloadStart s = 2 := by simp [payloadStart, Shape.stride,var, DeclaredBanks.format]
+      have start : payloadStart s = 2 := by simp [payloadStart, Shape.stride,var, DeclaredBanks.codec_eq, DeclaredBanks.format]
       have stride : s.stride = s.width+2 := by simp [Shape.stride,var]
       by_cases data : 2 ≤ k ∧ k-2 < n
       · have srcAt := header_byte m s dst src n (k-2) safe data.2
@@ -157,7 +157,7 @@ theorem copy_eq (m : Memory) (origin src : Pointer) (offset index : Nat) (s : Sh
       rw [if_neg (by omega)]
       simpa [var] using p
     | true =>
-      have start : payloadStart s = 2 := by simp [payloadStart, Shape.stride,var, DeclaredBanks.format]
+      have start : payloadStart s = 2 := by simp [payloadStart, Shape.stride,var, DeclaredBanks.codec_eq, DeclaredBanks.format]
       have stride : s.stride = s.width+2 := by simp [Shape.stride,var]
       simp only [start]
       rw [if_neg (by omega)]
@@ -188,7 +188,7 @@ theorem register_safe (l : Layout) (r : Register) (n cursor offset : Nat)
   omega
 
 private theorem start_width (s : Shape) : payloadStart s + s.width = s.stride := by
-  cases h : s.isVariable <;> simp [payloadStart, Shape.stride,h,DeclaredBanks.format,Nat.add_comm]
+  cases h : s.isVariable <;> simp [payloadStart, Shape.stride,h,DeclaredBanks.codec_eq, DeclaredBanks.format,Nat.add_comm]
 
 /-- The source may be the very same physical slot that WRITE replaces in
 a full ring. Its payload begins after both length bytes. -/
@@ -196,7 +196,7 @@ theorem same_bank_safe (origin : Pointer) (offset fromSlot destSlot n : Nat) (s 
     (fits : n ≤ s.width) (var : s.isVariable = true) :
     Safe ((origin.add (slotBase offset s.stride fromSlot)).add (payloadStart s)) n
       (origin.add (slotBase offset s.stride destSlot)) := by
-  have start : payloadStart s = 2 := by simp [payloadStart, Shape.stride,var,DeclaredBanks.format]
+  have start : payloadStart s = 2 := by simp [payloadStart, Shape.stride,var,DeclaredBanks.codec_eq, DeclaredBanks.format]
   have width := start_width s
   intro j hj
   right

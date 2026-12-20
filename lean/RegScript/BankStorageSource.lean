@@ -1,21 +1,28 @@
-import RegScript.DequeTrees
+import RegScript.CSource.Bank.Codec
 
 namespace RegScript.CSource.DeclaredBanks
 open RestrictedC
 
 set_option maxRecDepth 4096
 
-theorem value_source : ∃ size32,
-    cTree! "memory.c" "deque_value" [] = format.valueTree size32 := by
-  first | exact ⟨false,rfl⟩ | exact ⟨true,rfl⟩
+def importedValue := cTree! "memory.c" "deque_value" []
+def importedStore := cTree! "memory.c" "deque_store" ["-D_FORTIFY_SOURCE=0"]
 
-theorem store_source : ∃ size32 name,
-    cTree! "memory.c" "deque_store" ["-D_FORTIFY_SOURCE=0"] = format.storeTree size32 name := by
+theorem codec_source : ∃ abi ∈ Codec.targets,
+    importedValue = format.valueTree abi.1 ∧ importedStore = format.storeTree abi.1 abi.2 := by
   first
-  | exact ⟨false,.native,rfl⟩
-  | exact ⟨false,.ulong,rfl⟩
-  | exact ⟨true,.native,rfl⟩
-  | exact ⟨true,.uint,rfl⟩
+  | exact ⟨(false,.native),by simp [Codec.targets],rfl,rfl⟩
+  | exact ⟨(false,.ulong),by simp [Codec.targets],rfl,rfl⟩
+  | exact ⟨(true,.native),by simp [Codec.targets],rfl,rfl⟩
+  | exact ⟨(true,.uint),by simp [Codec.targets],rfl,rfl⟩
+
+theorem codec_read : Codec.read importedValue importedStore = some format := by
+  obtain ⟨abi,supported,load,store⟩ := codec_source
+  rw [load,store,Codec.round_trip abi supported]
+
+def codec := (Codec.read importedValue importedStore).get (by rw [codec_read]; rfl)
+
+theorem codec_eq : codec = format := Option.some.inj ((Option.some_get _).trans codec_read)
 
 theorem push_source : cTree! "memory.c" "deque_push" [] = ringProgram.pushTree := rfl
 theorem pop_source : cTree! "memory.c" "deque_pop" [] = ringProgram.popTree := rfl

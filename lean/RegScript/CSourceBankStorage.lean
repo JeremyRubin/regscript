@@ -22,11 +22,11 @@ theorem slot_code : slotCode = slotProgram :=
 services ensure writes to a variable slot's two-byte header cannot alias
 the borrowed payload. The payload itself may overlap its destination. -/
 def put (s : Shape) (old : Slot) (v : Bytes) (k : Nat) : UInt8 :=
-  format.put s.stride s.width old v k
+  codec.put s.stride s.width old v k
 
 theorem put_eq (s : Shape) (old : Slot) (v : Bytes) : put s old v = writeValue s old v := by
   funext k
-  cases h : s.isVariable <;> simp [put, SlotCodec.put, format, writeValue, Shape.stride, h, Nat.shiftRight_eq_div_pow]
+  cases h : s.isVariable <;> simp [put, codec_eq, SlotCodec.put, format, writeValue, Shape.stride, h, Nat.shiftRight_eq_div_pow]
 
 structure Resident where
   arena : Arena
