@@ -52,10 +52,7 @@ def checked : List Tree :=
 
 theorem recovered : (imports.map Imported.program).map (fun p => p.tree false) = checked := by
   have original : imports.map Imported.source = checked := rfl
-  rw [← original,List.map_map]
-  apply List.map_congr_left
-  intro body _
-  exact body.projected.symm
+  exact (Imported.plain imports (by rfl)).symm.trans original
 
 open Lean in
 run_cmd do

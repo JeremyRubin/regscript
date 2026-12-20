@@ -18,7 +18,7 @@ private def castKind : String → Option Cast
   | "NoOp" => some .noop
   | "NullToPointer" => some .nullPtr
   | "ArrayToPointerDecay" => some .array
-  | "FunctionToPointerDecay" => some .function
+  | "FunctionToPointerDecay" | "BuiltinFnToFnPtr" => some .function
   | "LValueToRValue" => some .unqual
   | _ => none
 

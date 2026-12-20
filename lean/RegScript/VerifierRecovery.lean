@@ -58,12 +58,6 @@ def imports := walk ++ batch ++ routine ++ workspace ++ stack ++ value ++ policy
 def generators := Walk.programs ++ Batch.programs ++ Routine.programs ++ Workspace.programs ++
   Stack.programs ++ Value.programs ++ Policy.programs ++ Hash.programs
 
-private theorem project (xs : List Imported) :
-    xs.map Imported.source = (xs.map Imported.program).map (fun p => p.tree false) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => rw [List.map_cons,List.map_cons,List.map_cons,x.projected,ih]
-
 /-- A single LP64 word ABI must account for all recovered bodies.
 Each imported body independently carries the reverse tree equality. -/
 theorem recovered : ∃ abi,
@@ -72,7 +66,7 @@ theorem recovered : ∃ abi,
   have matched : ∃ abi, imports.map Imported.program = generators.map (Canonical.program abi) := by
     first | exact ⟨.ullong,rfl⟩ | exact ⟨.ulong,rfl⟩
   obtain ⟨abi,h⟩ := matched
-  exact ⟨abi,h,by rw [project,h]⟩
+  exact ⟨abi,h,by rw [Imported.plain _ (by rfl),h]⟩
 
 open Lean in
 run_cmd do

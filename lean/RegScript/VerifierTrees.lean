@@ -63,7 +63,11 @@ def Expr.tree (abi : WordABI) : Expr → Tree
   | .load x => .node ("ImplicitCastExpr LValueToRValue:" ++ x.ty) [x.tree abi]
   | .convert k t x =>
     if abi.identity k t x then x.tree abi
-    else .node s!"ImplicitCastExpr {k.name}:{abi.constantType t}" [x.tree abi]
+    else
+      let kind := match k,x with
+        | .function,.fn _ "<builtin fn type>" => "BuiltinFnToFnPtr"
+        | _,_ => k.name
+      .node s!"ImplicitCastExpr {kind}:{abi.constantType t}" [x.tree abi]
   | .cast k t x =>
     let how := if abi.identity k t x then Cast.noop else k
     .node s!"CStyleCastExpr {how.name}:{t}" [x.tree abi]
@@ -136,7 +140,8 @@ end
 
 def Program.tree (p : Program) (debugEnabled := false) (abi := WordABI.ullong) : Tree :=
   let tys := String.intercalate ", " (p.params.map Binding.ty)
-  let sep := if p.result == "RsWorkspace *" || p.result == "uint8_t *" then "" else " "
+  -- The source proofs reduce this test by definitional equality.
+  let sep := if p.result.toList.getLast? == some '*' then "" else " "
   let params := p.params.map fun v => Tree.node s!"ParmVarDecl {v.name}:{v.ty}" []
   .node s!"FunctionDecl {p.storage}{p.name}:{p.result}{sep}({tys})"
     (params ++ [p.body.tree abi debugEnabled])
