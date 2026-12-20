@@ -65,7 +65,7 @@ def base (host : Host) (ord : Option Nat) (dst : Nat) (t : BaseExec.Target) :
           cases tag with
           | vector => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (hashVector (ctx := ctx) host ord dst)
           | path => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (path (ctx := ctx) host ord dst)
-          | chain => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (chain (ctx := ctx) host ord dst)
+          | chain => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (chain (ctx := ctx) host none trivial ord dst)
       · simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte] using (failAction (ctx := ctx) (α := Unit))
 
 def execute (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) :
