@@ -319,6 +319,14 @@ private def paths :""")
             text = change(text, result, result.replace("INVALID", "SUCCESS_MARKER"))
             path_width = '(.designator "[OP_PATH]" (.convert .integral w8 (.num 5 i)))'
             text = change(text, path_width, path_width.replace("num 5", "num 4"))
+            repeat_marker = '(.op "&&" i\n                  (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))'
+            text = change(text, repeat_marker, repeat_marker.replace("&&", "||"))
+            batch_outcome = ('callDequeBatch [(.load m), (.load s), (.load scan)])))\n'
+                             '                              (.enumVal "COMPLETE")')
+            text = change(text, batch_outcome, batch_outcome.replace("COMPLETE", "INVALID"))
+            call_outcome = ('(.load (.arrow "loops" u (.load s)))])))\n'
+                            '                                  (.enumVal "COMPLETE")')
+            text = change(text, call_outcome, call_outcome.replace("COMPLETE", "INVALID"))
             batch = '(.op "<" i\n                                    (.load (.arrow "loops" u (.load s)))'
             text = change(text, batch, batch.replace("<", "<="))
             bound = '(.op ">=" i\n                                  (.load id)'
@@ -480,12 +488,12 @@ private def paths :""")
     expect_failure(scratch("CSource/Walk/Driver.lean"), "initial_eq", env, "driver_eq")
     expect_failure(scratch("CSource/Walk/Step.lean"), "body_eq", env)
     expect_failure(scratch("CSource/Walk/Repeat/IR.lean"), "revisit", env)
-    expect_failure(scratch("CSource/Header/Layout.lean"), "count_eq", env, "record_eq")
-    expect_failure(scratch("CSource/Header/Dispatch.lean"), "split_eq", env, "paid_eq")
     compile_module("CSource/Header/Arms.lean")
     compile_module("CSource/Header/Calls.lean")
-    expect_failure(scratch("CSource/Header/Batch.lean"), "allows_eq", env)
-    expect_failure(scratch("CSource/Header/Invoke.lean"), "outside_eq", env, "arguments_eq")
+    expect_failure(scratch("CSource/Header/Layout.lean"), "count_eq", env, "record_eq")
+    expect_failure(scratch("CSource/Header/Dispatch.lean"), "split_eq", env, "marker_eq", "paid_eq")
+    expect_failure(scratch("CSource/Header/Batch.lean"), "allows_eq", env, "result_eq")
+    expect_failure(scratch("CSource/Header/Invoke.lean"), "outside_eq", env, "arguments_eq", "result_eq")
     expect_failure(scratch("CSource/Header/Bank.lean"), "allowed", env, "arguments_eq", "result_eq")
     expect_failure(scratch("CSource/Header/Ordinary.lean"), "base_args", env,
                    "policy_args", "base_result", "policy_result")

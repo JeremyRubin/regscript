@@ -30,9 +30,7 @@ theorem baseArgs_eq (h : UInt8) : baseArgs h = (h.toNat / 16, h.toNat % 16) := b
 private def route (h : UInt8) : Route :=
   let op := h.toNat >>> fields.shift
   let rep := cEnumValue! "OP_REPEAT"
-  if op == fields.marker1 || op == fields.marker2 ||
-      op == fields.marker3 || (op == rep && dst h != 0) ||
-      h.toNat == fields.equalMarker then .marker
+  if fields.marker ⟨h.toNat,op,dst h,rep⟩ then .marker
   else if op == rep then .loop
   else if op == cEnumValue! "OP_POLICY" then .policy
   else .base
@@ -158,6 +156,7 @@ private instance (h : UInt8) (r : Route) : Decidable (family h r) := by
 
 private theorem families (h : UInt8) : family h (route h) := by
   have table : ∀ i : Fin 256, family i.val.toUInt8 (route i.val.toUInt8) := by
+    simp only [route,HeaderDispatch.marker_eq]
     decide +kernel
   simpa using table ⟨h.toNat, h.toNat_lt⟩
 

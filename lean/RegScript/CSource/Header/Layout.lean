@@ -1,8 +1,10 @@
 import RegScript.CSource.Walk.Evaluation
-import RegScript.Verifier.Source.Walk
+import RegScript.CSource.Header.Calls
+import RegScript.CSource.Header.Operands
 
 namespace RegScript.CSource.HeaderLayout
-open Walk (stateArg layoutArg counter position)
+open RestrictedC.Verifier (Expr Stmt)
+open HeaderCall
 open Step (Layout)
 
 set_option maxRecDepth 8192
@@ -17,85 +19,73 @@ structure Plan where
   select : Layout → UInt64
   save : Layout → UInt64
 
-private def fetch : Tree → Bool
-  | .node "DeclStmt" [.node "VarDecl header:uint8_t" [.node "ImplicitCastExpr LValueToRValue:uint8_t" [
-      .node "ArraySubscriptExpr:const uint8_t" [
-        .node "ImplicitCastExpr LValueToRValue:const uint8_t *" [
-          .node "MemberExpr .data:const uint8_t *" [.node "MemberExpr ->bytes:RsSpan" [
-            .node "ImplicitCastExpr LValueToRValue:Reader *" [.node "DeclRefExpr VarDecl r:Reader *" []]]]],
-        .node "UnaryOperator postfix ++:size_t" [p]]]]] => position p
+private def layoutArg : Expr → Bool
+  | .load (.param "layout" "Layout *") => true
   | _ => false
 
-private def back : Tree → Option UInt64
-  | .node "DeclStmt" [.node "VarDecl position:uint32_t" [.node "CStyleCastExpr IntegralCast:uint32_t" [
-      .node "BinaryOperator -:size_t" [.node "ImplicitCastExpr LValueToRValue:size_t" [p],
-        .node "ImplicitCastExpr IntegralCast:size_t" [n]]]]] => do
-    guard (position p)
-    return (← Walk.bit n).toNat.toUInt64
+private def fetch : Stmt → Bool
+  | .declare [⟨"header","uint8_t",some (.convert .unqual "uint8_t" (.index "const uint8_t"
+      (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" r)))
+      (.post "++" "size_t" (.arrow "pos" "size_t" p)))),none,false⟩] =>
+    reader r && reader p
+  | _ => false
+
+private def back : Stmt → Option UInt64
+  | .declare [⟨"position","uint32_t",some (.cast .integral "uint32_t" (.op "-" "size_t"
+      (.load (.arrow "pos" "size_t" p)) (.convert .integral "size_t" n))),none,false⟩] => do
+    guard (reader p)
+    return (← HeaderOperand.number n).toUInt64
   | _ => none
 
-private def value : Tree → Option (Layout → UInt64)
-  | .node "ImplicitCastExpr LValueToRValue:uint64_t" [.node name [q]] => do
+private def value : Expr → Option (Layout → UInt64)
+  | .load (.arrow name "uint64_t" q) => do
     guard (layoutArg q)
     match name with
-    | "MemberExpr ->next:uint64_t" => return Layout.next
-    | "MemberExpr ->result:uint64_t" => return Layout.result
+    | "next" => return Layout.next
+    | "result" => return Layout.result
     | _ => none
   | _ => none
 
 private def equal : String → Option Bool
-  | "BinaryOperator ==:int" => some true
-  | "BinaryOperator !=:int" => some false
+  | "==" => some true
+  | "!=" => some false
   | _ => none
 
-private def repeatTest : Tree → Option Bool
-  | .node op [.node "ImplicitCastExpr LValueToRValue:unsigned int" [
-      .node "DeclRefExpr VarDecl op:unsigned int" []],.node "ImplicitCastExpr IntegralCast:unsigned int"
-        [.node "DeclRefExpr EnumConstantDecl OP_REPEAT:int" []]] => equal op
+private def repeatTest : Expr → Option Bool
+  | .op op "int" (.load (.var "op" "unsigned int"))
+      (.convert .integral "unsigned int" (.enumVal "OP_REPEAT")) => equal op
   | _ => none
 
-private def update : Tree → Option (Bool × Bool × (Layout → UInt64))
-  | .node "IfStmt" [layout,.node "CompoundStmt" [
-      .node "IfStmt" [.node op [
-        .node "ImplicitCastExpr LValueToRValue:uint32_t" [.node "DeclRefExpr VarDecl position:uint32_t" []],
-        .node "ImplicitCastExpr LValueToRValue:uint32_t" [.node "MemberExpr ->offset:uint32_t" [a]]],
-        .node "BinaryOperator =:uint64_t" [.node "MemberExpr ->result:uint64_t" [b],v]],
-      .node "IfStmt" [test,.node "UnaryOperator ++:uint64_t" [.node "MemberExpr ->next:uint64_t" [c]]]]] => do
+private def update : Stmt → Option (Bool × Bool × (Layout → UInt64))
+  | .branch layout (.block [
+      .branch (.op op "int" (.load (.var "position" "uint32_t")) (.load (.arrow "offset" "uint32_t" a)))
+        (.eval (.op "=" "uint64_t" (.arrow "result" "uint64_t" b) v)) .absent,
+      .branch test (.eval (.unary "++" "uint64_t" (.arrow "next" "uint64_t" c))) .absent]) .absent => do
     guard (layoutArg layout && layoutArg a && layoutArg b && layoutArg c)
     return (← equal op,← repeatTest test,← value v)
   | _ => none
 
-private def save : Tree → Option (Layout → UInt64)
-  | .node "IfStmt" [layout,.node "CompoundStmt" [
-      .node "BinaryOperator =:uint64_t" [.node "ArraySubscriptExpr:uint64_t" [
-        .node "ImplicitCastExpr ArrayToPointerDecay:uint64_t *"
-          [.node "MemberExpr ->repeat_start:uint64_t[4]" [a]],i],v],
-      .node "BinaryOperator =:uint8_t" [.node "ArraySubscriptExpr:uint8_t" [
-        .node "ImplicitCastExpr ArrayToPointerDecay:uint8_t *"
-          [.node "MemberExpr ->last_ordinal:uint8_t[4]" [b]],j],
-        .node "ImplicitCastExpr LValueToRValue:uint8_t" [.node "DeclRefExpr VarDecl last_ordinal:uint8_t" []]]]] => do
-    guard (layoutArg layout && layoutArg a && layoutArg b && counter "loops" i && counter "loops" j)
+private def save : Stmt → Option (Layout → UInt64)
+  | .branch layout (.block [
+      .eval (.op "=" "uint64_t" (.index "uint64_t"
+        (.convert .array "uint64_t *" (.arrow "repeat_start" "uint64_t[4]" a)) i) v),
+      .eval (.op "=" "uint8_t" (.index "uint8_t"
+        (.convert .array "uint8_t *" (.arrow "last_ordinal" "uint8_t[4]" b)) j) last)]) .absent => do
+    guard (layoutArg layout && layoutArg a && layoutArg b && counter "loops" i &&
+      counter "loops" j && byte "last_ordinal" last)
     value v
   | _ => none
 
-/-- Project the layout path for a successfully parsed header. The
-operand decoder and entry helper supply the repeat flag and ordinal.
+/-- The layout stores use the same repeat arm as the operand reader.
 Both saves precede the increments of the two frame indices. -/
-def decode : Tree → Option Plan
-  | .node "FunctionDecl static inline walk_header:Outcome (Machine *, RsSpan, _Bool, Layout *, WalkState *)" [
-      .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl program:RsSpan" [],
-      .node "ParmVarDecl scan:_Bool" [],.node "ParmVarDecl layout:Layout *" [],
-      .node "ParmVarDecl s:WalkState *" [],
-      .node "CompoundStmt" [reader,read,_,_,pos,select,_,
-        .node "IfStmt" [test,.node "CompoundStmt" [_,_,_,_,stores,
-          .node "UnaryOperator ++:unsigned int" [.node "MemberExpr ->depth:unsigned int" [s]],
-          .node "UnaryOperator ++:unsigned int" [.node "MemberExpr ->loops:unsigned int" [t]]],_],_]] => do
-    let .reader ← Walk.stepAction reader | none
-    guard (fetch read && stateArg s && stateArg t)
-    guard (← repeatTest test)
-    let (same,inc,get) ← update select
-    return ⟨← back pos,same,inc,get,← save stores⟩
-  | _ => none
+def decode (a : HeaderArms.Arms) : Option Plan := do
+  let .declare [⟨"r","Reader *",some (.unary "&" "Reader *" (.arrow "reader" "Reader" s)),none,false⟩]
+    := a.readerDecl | none
+  let .block [_,_,_,_,stores,depth,loops] := a.repeatBody | none
+  guard (state s && fetch a.fetch && increment "depth" depth && increment "loops" loops)
+  guard (← repeatTest a.repeatTest)
+  let (same,inc,get) ← update a.layout
+  return ⟨← back a.position,same,inc,get,← save stores⟩
 
 def Plan.count (p : Plan) (s : Step.State μ) (loop : Bool) : Layout :=
   let pos := (s.pos + 1 - p.back).toUInt32
@@ -109,17 +99,9 @@ def Plan.record (p : Plan) (l : Layout) (j : Fin 4) (n : UInt8) : Layout :=
     start := fun k => if k = j then some (p.save l) else l.start k
     count := fun k => if k = j then some n else l.count k}
 
-open RestrictedC.Verifier.Walk (importedWalkHeader)
-set_option maxHeartbeats 1200000
+def plan := (decode HeaderArms.arms).get (by rfl)
 
-theorem decoded : (decode importedWalkHeader).isSome = true := by rfl
-
-def plan := (decode importedWalkHeader).get decoded
-
-theorem round_trip :
-    decode (RestrictedC.Verifier.Walk.walkHeader.tree false) = some plan := by
-  rw [← RestrictedC.Verifier.Walk.walk_header_source]
-  exact (Option.some_get decoded).symm
+theorem decoded : decode HeaderArms.arms = some plan := (Option.some_get _).symm
 
 theorem count_eq (s : Step.State μ) (loop : Bool) :
     plan.count s loop =
