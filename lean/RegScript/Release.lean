@@ -46,3 +46,22 @@ import RegScript.CSourceReleaseAccounting
 
 /-! Release source-linked verifier, pooled accounting and compact Zstd
 decoding. Also builds the historical 4HALF proofs used by Nano. -/
+
+namespace RegScript.CSource.Clang.Release
+open RestrictedC
+
+/-- On the release LP64 targets size_t is unsigned long. The decoder
+must agree with the verifier about whether uint64_t is the same type. -/
+theorem shared_layout :
+    Zstd.Recovery.layout.val =
+      match layout.val with
+      | .ulong => SizeType.word
+      | .ullong => SizeType.other := rfl
+
+open Lean in
+run_cmd do
+  for ax in ← collectAxioms ``shared_layout do
+    unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
+      throwError "unexpected axiom {ax} in release ABI agreement"
+
+end RegScript.CSource.Clang.Release

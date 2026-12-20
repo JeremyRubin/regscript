@@ -32,9 +32,12 @@ def expected (abi : SizeType) : List Tree :=
    prefixProgram.tree narrow,sizeQuery.tree narrow,blockProgram.tree narrow,wholeEntry.tree narrow,
    visitEntry.tree narrow,planEntry.tree narrow]
 
-theorem recovered : ∃ abi, imports.map Imported.tree = expected abi := by
-  rw [← Imported.trees]
+def layout : { abi : SizeType // imports.map Imported.source = expected abi } := by
   first | exact ⟨.other,rfl⟩ | exact ⟨.word,rfl⟩ | exact ⟨.uint,rfl⟩
+
+theorem recovered : imports.map Imported.tree = expected layout.val := by
+  rw [← Imported.trees]
+  exact layout.property
 
 theorem portable_recovered :
     portable.map Imported.tree = [Native.highBitTree portableLog2] := by
