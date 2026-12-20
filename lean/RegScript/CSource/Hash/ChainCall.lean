@@ -19,14 +19,14 @@ theorem imported : (Clang.read Hash.importedChain).bind read = some HashChain.ru
     rw [Option.bind_some,read,← Clang.sound ok]
     exact (Option.some_get HashChain.decoded).symm
 
-def code : Rules := ((Dispatch.lookup "chain").bind read).get (by
+def code : ChainSpec := ((Dispatch.lookup "chain").bind read).get (by
   rw [← program,imported]; rfl)
 
 theorem code_eq : code = HashChain.rules := by
   unfold code
   simp only [← program,imported,Option.get_some]
 
-private def value (first : Nat) (stop : UInt8) (width : Nat) : Word → UInt32
+private def value (first : Nat) (stop : UInt8) (width : Nat) : ChainSpec.Word → UInt32
   | .start => first.toUInt32
   | .stop => stop.toUInt32
   | .width => width.toUInt32

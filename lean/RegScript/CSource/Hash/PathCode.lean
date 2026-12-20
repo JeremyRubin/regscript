@@ -20,7 +20,7 @@ theorem imported : (Clang.read Hash.importedPath).bind read = some HashPath.rule
     rw [Option.bind_some,read,← Clang.sound ok]
     exact (Option.some_get HashPath.decoded).symm
 
-def code : HashPath.Rules := ((Dispatch.lookup "path").bind read).get (by
+def code : PathSpec := ((Dispatch.lookup "path").bind read).get (by
   rw [← program,imported]; rfl)
 
 theorem code_eq : code = HashPath.rules := by

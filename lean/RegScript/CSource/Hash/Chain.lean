@@ -1,9 +1,11 @@
+import RegScript.Verifier.Programs.HashSpec
 import RegScript.Verifier.Source.Hash
 import RegScript.CSource.Hash.Vector
 import RegScript.CSource.Hash.Rounds
 
 namespace RegScript.CSource.HashChain
 open ValueOperand HashOperand RestrictedC.Verifier
+open ChainSpec (Word Arguments)
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 800000
@@ -53,11 +55,6 @@ private def narrowed : Tree → Bool
   | .node "CStyleCastExpr IntegralCast:unsigned int" [x] => first x
   | _ => false
 
-/-- All three words have type unsigned after the C conversions. Keep
-their sources so a permutation changes the recovered operation. -/
-inductive Word where
-  | start | stop | width
-
 private def word (e : Tree) : Option Word :=
   if narrowed e then some .start
   else if widened "end" e then some .stop
@@ -101,8 +98,6 @@ private def callback : Tree → Bool
     verifier v
   | _ => false
 
-abbrev Arguments := Word × Word × Word
-
 private def arguments : List Tree → Option Arguments
   | [c,s,x,y,z,out] => do
     guard (HashVector.count c && state s && array "out" 32 out)
@@ -130,16 +125,7 @@ private def tally : Tree → Option Unit
     guard (asSize "rounds" r && bytes (← blocks call))
   | _ => none
 
-structure Rules where
-  shift : Nat
-  mask : Nat
-  parts : Nat
-  capacity : Nat
-  subtract : Word × Word
-  accelerated : Arguments
-  portable : Arguments
-
-def decode (tree : Tree) : Option Rules := do
+def decode (tree : Tree) : Option ChainSpec := do
   let [.node "DeclStmt" [.node "VarDecl state:RsSpan" [],.node "VarDecl start_bytes:RsSpan" [],
          .node "VarDecl parts:RsSpan[64]" []],
        .node "DeclStmt" [.node "VarDecl end:uint8_t" [],.node "VarDecl widths:uint8_t" [],

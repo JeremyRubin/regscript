@@ -3,6 +3,7 @@ import RegScript.CSource.Hash.Scratch
 import RegScript.CSource.Value.WriteProgram
 
 namespace RegScript.CSource.PathLoop
+open RestrictedC.Verifier (PathSpec)
 
 /-- The node span initially borrows the operand. After a successful
 copy it refers to the first size bytes of current. The output of the
@@ -17,7 +18,7 @@ structure Scratch where
 def Scratch.node (s : Scratch) (original : Bytes) (size : Nat) : Bytes :=
   if s.copied then s.current.take size else original
 
-def initial (p : HashPath.Rules) (index : UInt64) (address current : Bytes) : Scratch :=
+def initial (p : PathSpec) (index : UInt64) (address current : Bytes) : Scratch :=
   ⟨index,p.initial :: List.replicate 7 0,address,current,false⟩
 
 /-- The first three spans are references to the prefix and the two
@@ -35,7 +36,7 @@ def finish (ctx : VM.Context) (pre : Bytes) (width size count : Nat)
 
 /-- Both children are chosen before the index shift. The sibling
 offset is an unsigned product inside the single bulk read. -/
-def parent (p : HashPath.Loop) (ctx : VM.Context) (pre siblings original : Bytes)
+def parent (p : PathSpec.Loop) (ctx : VM.Context) (pre siblings original : Bytes)
     (width size : Nat) (h : UInt32) (s : Scratch) : Option (Option Scratch) := do
   let offset := ((h - p.offset.toUInt32) * size.toUInt32).toNat
   guard (offset + size ≤ siblings.length)
@@ -51,7 +52,7 @@ def parent (p : HashPath.Loop) (ctx : VM.Context) (pre siblings original : Bytes
 
 /-- The guard controls exit even at zero fuel. Exhaustion with a
 true test has no result. The depth bound supplies enough iterations. -/
-def loop (p : HashPath.Loop) (ctx : VM.Context) (pre siblings original : Bytes)
+def loop (p : PathSpec.Loop) (ctx : VM.Context) (pre siblings original : Bytes)
     (width size depth : Nat) (h : UInt32) : Nat → Scratch → Option (Option Scratch)
   | 0, s => do
     guard (depth < h.toNat)
@@ -61,7 +62,7 @@ def loop (p : HashPath.Loop) (ctx : VM.Context) (pre siblings original : Bytes)
     let some next ← parent p ctx pre siblings original width size h s | return none
     loop p ctx pre siblings original width size depth (h+1) n next
 
-def run (p : HashPath.Rules) (ctx : VM.Context) (pre siblings original : Bytes)
+def run (p : PathSpec) (ctx : VM.Context) (pre siblings original : Bytes)
     (width size depth leaf : Nat) (index : UInt64) (address current : Bytes) :
     Option (Option Scratch) := do
   let s := initial p index address current

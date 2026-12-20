@@ -1,7 +1,7 @@
 import RegScript.CSource.Hash.Chain
 
 namespace RegScript.CSource.HashPath
-open ValueOperand HashOperand
+open ValueOperand HashOperand RestrictedC.Verifier
 
 private def reads : Tree → Bool
   | .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [
@@ -109,17 +109,7 @@ private def pay : Tree → Option Nat
     literalSize n
   | _ => none
 
-structure Input where
-  shift : Nat
-  mask : Nat
-  levels : Nat
-  leafShift : Nat
-  index : Nat × Nat
-  marker : UInt8
-  factors : Nat × Nat
-  capacity : Nat
-
-def admission : List Tree → Option (Input × List Tree)
+def admission : List Tree → Option (PathSpec.Input × List Tree)
   | .node "DeclStmt" [.node "VarDecl prefix:RsSpan" [],.node "VarDecl index_bytes:RsSpan" [],
         .node "VarDecl node:RsSpan" [],.node "VarDecl siblings:RsSpan" []] ::
       .node "DeclStmt" [.node "VarDecl mode:uint8_t" [],.node "VarDecl widths:uint8_t" [],

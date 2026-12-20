@@ -88,16 +88,7 @@ private def height : Tree → Option Nat
     unsignedLiteral k
   | _ => none
 
-structure Loop where
-  start : Nat
-  offset : Nat
-  siblingLeft : Bool
-  siblingRight : Bool
-  shift : Nat
-  fromEnd : Nat
-  count : Nat
-
-private def loop : Tree → Option Loop
+private def loop : Tree → Option PathSpec.Loop
   | .node "ForStmt" [.node "DeclStmt" [.node "VarDecl h:unsigned int" [start]],.node "Empty" [],
       .node "BinaryOperator <=:int" [h,depth],.node "UnaryOperator ++:unsigned int" [counter],
       .node "CompoundStmt" [.node "DeclStmt" [.node "VarDecl sibling:RsSpan" [s]],
@@ -114,13 +105,7 @@ private def write : Tree → Bool
     DirectoryLoop.machine m && destination dst && node v
   | _ => false
 
-structure Rules where
-  input : Input
-  initial : UInt8
-  leafCount : Nat
-  loop : Loop
-
-def decode (tree : Tree) : Option Rules := do
+def decode (tree : Tree) : Option PathSpec := do
   let (input,body) ← admission (← handler "path" tree)
   let [.node "DeclStmt" [.node "VarDecl height_bytes:uint8_t[8]" [.node "InitListExpr:uint8_t[8]" [
           .node "ArrayFiller" [.node "ImplicitValueInitExpr:uint8_t" [],
