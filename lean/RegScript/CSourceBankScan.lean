@@ -11,7 +11,8 @@ open HeaderBankRead (rules fields)
 Use its immutable contents when annotating the successfully framed atom. -/
 private def index (kind : Nat) (mem : Bytes) (r : Reader) : Option (Nat × Reader) := do
   if kind < rules.explicitId then return (kind%16,r)
-  let ([id],next) ← Reader.payload r mem 1 | none
+  let next ← Reader.take? 1 r
+  let id ← (r.unread mem).head?
   return (id.toNat,next)
 
 private def after (dst kind id : Nat) (mem : Bytes) (r : Reader) : Option Frame := do
@@ -36,14 +37,18 @@ private theorem index_bind {mem : Bytes} {r : Reader} {max : Nat} (live : r.Live
       else some (kind%16,r.unread mem)) >>= g) := by
   by_cases ext : kind ≥ 160
   · have low : ¬kind < 160 := by omega
-    simp only [index,fields,low,ext,↓reduceIte,Reader.payload_step live]
-    cases bs : r.unread mem with
-    | nil => rfl
+    simp only [index,fields,low,ext,↓reduceIte]
+    have hit := Reader.take_spec 1 live
+    generalize Reader.take? 1 r = result at hit ⊢
+    cases xs : r.unread mem with
+    | nil => rw [xs] at hit; cases hit; rfl
     | cons b tail =>
-      have room : 1 ≤ r.len-r.pos := by rw [← Reader.unread_length live,bs]; simp
-      have suffix := step b.toNat (r.skip 1) (Reader.skip_live live room)
-      rw [Reader.unread_skip,bs] at suffix
-      exact suffix
+      rw [xs] at hit
+      cases hit with
+      | @some next _ pair =>
+        have suffix := step b.toNat next pair.1
+        rw [pair.2] at suffix
+        exact suffix
   · have low : kind < 160 := by omega
     simp only [index,fields,low,ext,↓reduceIte]
     exact step (kind%16) r live
