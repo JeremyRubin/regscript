@@ -1,9 +1,10 @@
 import RegScript.ReleaseBatch
-import RegScript.BatchPrograms
+import RegScript.CSource.Batch.Decode
 import RegScript.ChargePrograms
 
 namespace RegScript.ReleaseBatch
 
+open CSource.BatchDecode (program program_eq)
 open RestrictedC (unitsProgram units_eval)
 open RestrictedC.Verifier.Batch (BatchRules DispatchStep batchRules)
 
@@ -19,13 +20,16 @@ def nativeRaw (routines : Nat) : Bytes → Option (Raw × Bytes)
     guard (size > 0)
     let (arities, rest) ← span routines rest
     let (cursors, rest) ← u32 rest
-    guard (cursors ≤ batchRules.maxCursors)
+    guard (cursors ≤ program.maxCursors)
     let (ids, rest) ← span cursors rest
     let (payload, rest) ← span size rest
-    return (⟨batchRules.visits last.toNat, arities, ids, payload⟩, rest)
+    return (⟨program.visits last.toNat, arities, ids, payload⟩, rest)
 
 theorem nativeRaw_eq (routines : Nat) (wire : Bytes) :
-    nativeRaw routines wire = readRaw routines wire := by cases wire <;> rfl
+    nativeRaw routines wire = readRaw routines wire := by
+  cases wire with
+  | nil => rfl
+  | cons => rw [nativeRaw,program_eq]; rfl
 
 private def argument (cursors : Nat) : Bytes → Option (Arg × Bytes)
   | [] => none
@@ -36,10 +40,13 @@ private def argument (cursors : Nat) : Bytes → Option (Arg × Bytes)
       guard (n ≤ cEnumValue! "RS_VALUE_BYTES")
       let (value, rest) ← span n rest
       return (.literal value, rest)
-    return (.fromBank (source.toNat - batchRules.firstCursor) n, rest)
+    return (.fromBank (source.toNat - program.firstCursor) n, rest)
 
 private theorem argument_eq (cursors : Nat) (wire : Bytes) :
-    argument cursors wire = readArg cursors wire := by cases wire <;> rfl
+    argument cursors wire = readArg cursors wire := by
+  cases wire with
+  | nil => rfl
+  | cons => rw [argument,program_eq]; rfl
 
 private theorem delta_eq (n : Nat) : batchRules.delta n = delta n := by
   simp [BatchRules.delta, batchRules, delta, Nat.shiftRight_eq_div_pow]
@@ -54,18 +61,18 @@ private def loadArgument (e : Effects σ) (banks : Bytes) (dest : Nat)
     | .fromBank slot n => do
       let b ← banks[slot]?
       let old ← ages[slot]?
-      let age := (old : Int) + batchRules.delta n
+      let age := (old : Int) + program.delta n
       guard (0 ≤ age)
       let value ← e.peek b.toNat age.toNat st
       pure (value, ages.set slot age.toNat)
-  let cost := batchRules.argumentBase + unitsProgram.eval value.length batchRules.argumentUnit
+  let cost := program.argumentBase + unitsProgram.eval value.length program.argumentUnit
   let charged ← e.debit cost st
   return (cursors, ← e.write dest value charged)
 
 private theorem loadArgument_eq (e : Effects σ) (banks : Bytes) (dest : Nat)
     (ages : List Nat) (st : σ) (arg : Arg) :
     loadArgument e banks dest ages st arg = load e banks dest ages st arg := by
-  simp only [loadArgument, load, nextAge, delta_eq, show batchRules.argumentUnit = 8 from rfl,
+  simp only [loadArgument, load, nextAge, delta_eq, program_eq, show batchRules.argumentUnit = 8 from rfl,
     show batchRules.argumentBase = 1 from rfl, units8]
   cases arg <;> rfl
 
@@ -85,12 +92,14 @@ private theorem nativeArgs_eq (e : Effects σ) (banks : Bytes) (count dest : Nat
   | succ count ih => simp only [nativeArgs, wireArgs, argument_eq, loadArgument_eq, ih]
 
 private def dispatch (e : Effects σ) (st : σ) : Option σ :=
-  batchRules.dispatch.foldlM (fun s step => match step with
+  program.dispatch.foldlM (fun s step => match step with
     | .debit ticks => e.debit ticks s
     | .increment => some (e.dispatch s)) st
 
 private theorem dispatch_eq (e : Effects σ) (st : σ) :
-    dispatch e st = (do return e.dispatch (← e.debit 1 st)) := rfl
+    dispatch e st = (do return e.dispatch (← e.debit 1 st)) := by
+  rw [dispatch,program_eq]
+  rfl
 
 /-- Interleave each load and write with the next argument read. An
 empty argument list still dispatches before calling the routine. -/
@@ -102,8 +111,8 @@ private def nativeVisit (e : Effects σ) (arities banks : Bytes) (ordinal : Nat)
     let (id, rest) ← u32 (b::bs)
     let arity ← arities[id]?
     let st ← dispatch e st
-    let (next, ages, st) ← nativeArgs e banks (arity.toNat - batchRules.firstRegister)
-      batchRules.firstRegister rest ages st
+    let (next, ages, st) ← nativeArgs e banks (arity.toNat - program.firstRegister)
+      program.firstRegister rest ages st
     let st ← e.call id ordinal st
     nativeVisit e arities banks ordinal fuel next ages st
 
@@ -117,20 +126,20 @@ private theorem nativeVisit_eq (e : Effects σ) (arities banks : Bytes) (ordinal
     cases wire with
     | nil => rfl
     | cons b tail =>
-      simp only [nativeVisit, wireVisit, dispatch_eq, nativeArgs_eq, batchRules, Nat.sub_zero,
+      simp only [nativeVisit, wireVisit, dispatch_eq, nativeArgs_eq, program_eq, batchRules, Nat.sub_zero,
         bind, pure, Option.bind_assoc, Option.bind_some, ih]
 
 def nativeReplay (e : Effects σ) (arities banks wire : Bytes) (visits : Nat) (s : σ) : Option σ := do
-  let start ← e.debit (unitsProgram.eval (arities.length + banks.length) batchRules.tableUnit) s
-  (List.range' batchRules.firstOrdinal visits).foldlM (fun state ordinal => do
-    let bytes := batchRules.cursorBytes * banks.length
-    let reset ← e.debit (unitsProgram.eval bytes batchRules.resetUnit) state
+  let start ← e.debit (unitsProgram.eval (arities.length + banks.length) program.tableUnit) s
+  (List.range' program.firstOrdinal visits).foldlM (fun state ordinal => do
+    let bytes := program.cursorBytes * banks.length
+    let reset ← e.debit (unitsProgram.eval bytes program.resetUnit) state
     nativeVisit e arities banks ordinal wire.length wire
-      (List.replicate banks.length batchRules.resetWord) reset) start
+      (List.replicate banks.length program.resetWord) reset) start
 
 theorem nativeReplay_eq (e : Effects σ) (arities banks wire : Bytes) (visits : Nat) (s : σ) :
     nativeReplay e arities banks wire visits s = replay e arities banks wire visits s := by
-  simp only [nativeReplay, replay, nativeVisit_eq, show batchRules.tableUnit = 8 from rfl,
+  simp only [nativeReplay, replay, nativeVisit_eq, program_eq, show batchRules.tableUnit = 8 from rfl,
     show batchRules.resetUnit = 8 from rfl, show batchRules.firstOrdinal = 0 from rfl,
     show batchRules.cursorBytes = 4 from rfl, show batchRules.resetWord = 0 from rfl,
     List.range_eq_range', units8]
@@ -140,7 +149,7 @@ space before replay. Each visit gets an independent cursor array. -/
 def scannedReplay (e : Effects σ) (routines banks free : Nat) (wire : Bytes) (st : σ) :
     Option (σ × Bytes) := do
   let (raw, rest) ← nativeRaw routines wire
-  guard (raw.banks.length ≤ free / batchRules.cursorBytes)
+  guard (raw.banks.length ≤ free / program.cursorBytes)
   guard (raw.arities.all (fun b => b.toNat ≤ cEnumValue! "RS_REGISTERS"))
   guard (raw.banks.all (fun b => b.toNat < banks))
   let _ ← records raw.arities raw.banks.length raw.payload.length raw.payload
@@ -156,7 +165,7 @@ theorem native_eq (e : Effects σ) (routines banks free : Nat) (wire : Bytes) (s
       let (b, rest) ← read routines banks free wire
       return (← execute e b st, rest)) := by
   unfold scannedReplay read
-  simp only [nativeRaw_eq, nativeReplay_eq, show batchRules.cursorBytes = 4 from rfl]
+  simp only [nativeRaw_eq, nativeReplay_eq, program_eq, show batchRules.cursorBytes = 4 from rfl]
   cases rr : readRaw routines wire with
   | none => rfl
   | some pair =>
