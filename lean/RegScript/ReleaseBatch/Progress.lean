@@ -78,4 +78,52 @@ theorem records_fuel (as : Bytes) (count : Nat) (bs : Bytes) (k j : Nat) (hk : b
           simp only [List.length_cons] at *
           simp only [bind,Option.bind_some,ih t j (by omega) (by omega)]
 
+private theorem wireArgs_suffix (e : Effects σ) (banks : Bytes) (n dest : Nat)
+    (wire : Bytes) (ages : List Nat) (s : σ) {next : Bytes} {cursors : List Nat} {t : σ}
+    (ok : wireArgs e banks n dest wire ages s = some (next,cursors,t)) :
+    next <:+ wire := by
+  induction n generalizing dest wire ages s with
+  | zero => cases ok; simp
+  | succ n ih =>
+    simp only [wireArgs,bind,Option.bind_eq_some_iff,Prod.exists] at ok
+    obtain ⟨arg,rest,read,cs,u,_,tail⟩ := ok
+    exact (ih _ _ cs u tail).trans (arg_suffix banks.length wire rest arg read)
+
+/-- The same bound works during effectful replay. A failed charge, write
+or call stops the loop before the next ID is read. -/
+theorem wireVisit_fuel (e : Effects σ) (arities banks : Bytes) (ordinal : Nat) (wire : Bytes)
+    (ages : List Nat) (s : σ) (k j : Nat) (hk : wire.length ≤ k) (hj : wire.length ≤ j) :
+    wireVisit e arities banks ordinal k wire ages s =
+      wireVisit e arities banks ordinal j wire ages s := by
+  induction k generalizing j wire ages s with
+  | zero =>
+    obtain rfl := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hk)
+    cases j <;> rfl
+  | succ k ih =>
+    cases wire with
+    | nil => cases j <;> rfl
+    | cons b bs =>
+      cases j with
+      | zero => simp at hj
+      | succ j =>
+        simp only [wireVisit,bind]
+        cases read : u32 (b::bs) with
+        | none => rfl
+        | some pair =>
+          obtain ⟨id,rest⟩ := pair
+          simp only [Option.bind_some]
+          congr 1
+          funext arity
+          congr 1
+          funext paid
+          cases args : wireArgs e banks arity.toNat 0 rest ages (e.dispatch paid) with
+          | none => rfl
+          | some result =>
+            obtain ⟨next,cs,t⟩ := result
+            have less := Nat.lt_of_le_of_lt (wireArgs_suffix e banks _ _ _ _ _ args).length_le (u32_short read)
+            simp only [Option.bind_some]
+            congr 1
+            funext u
+            exact ih next cs u j (by omega) (by omega)
+
 end RegScript.ReleaseBatch
