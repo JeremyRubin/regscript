@@ -214,23 +214,24 @@ def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord 
   let pre ← readValue fromC ord
   let indexBytes ← readValue fromC ord
   withIndex fromC indexBytes fun index => do
-    let mode := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
-    let packed := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+    let mode ← (ReleaseEffects.choose fromC ord).codeByte
+    let packed ← (ReleaseEffects.choose fromC ord).codeByte
     let sel ← (ReleaseEffects.choose fromC ord).codeByte
-    let width := 1 + packed/32
-    let size := 1 + packed%32
-    let depth := mode%128
-    let leaf := mode/128
-    guard (index < 256^width)
-    let node ← if sel = 0xff then (ReleaseEffects.choose fromC ord).takeStream size else (ReleaseEffects.choose fromC ord).source sel
+    let width := if fromC then HashPath.width packed else 1 + packed.toNat/32
+    let size := if fromC then HashPath.nodeBytes packed else 1 + packed.toNat%32
+    let depth := if fromC then HashPath.depth mode else mode.toNat%128
+    let leaf := if fromC then HashPath.hasLeaf mode else mode.toNat/128
+    if fromC then guard (HashPath.fits packed index) else guard (index < 256^width)
+    let marker := if fromC then HashPath.rules.input.marker else 0xff
+    let node ← if sel = marker then (ReleaseEffects.choose fromC ord).takeStream size else (ReleaseEffects.choose fromC ord).source sel
     guard (node.length = size)
     let siblings ← (ReleaseEffects.choose fromC ord).takeStream (depth*size)
-    let parentSize := pre.length + 2*width + 2*size
-    guard (parentSize ≤ 1024)
+    let parentSize := if fromC then HashPath.parentBytes pre.length width size else pre.length + 2*width + 2*size
+    guard (parentSize ≤ (if fromC then HashPath.rules.input.capacity else 1024))
     debit (cost parentSize depth leaf)
     let node ← if leaf = 0 then pure node else do
       let parts := [pre, bigEndian 0 width, bigEndian index width, node]
-      liftM (if fromC then CSource.HashExec.digestN host.context parts size else hashN host.context size parts.flatten)
+      liftM (if fromC then CSource.HashExec.digestN host.context (parts.take HashPath.rules.leafCount) size else hashN host.context size parts.flatten)
     let root ← liftM (CSource.ReleaseHashRounds.path fromC host.context pre width size index depth node siblings)
     hashCount (depth + leaf) (depth*blocks parentSize + leaf*blocks (parentSize-size))
     (ReleaseEffects.choose fromC ord).write dst root
@@ -307,6 +308,8 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         · have route := CSource.HashExec.route_eq ⟨op,hi⟩
           simp [baseTarget, hi, route, c, p, readValue, hashVector, path, chain, withIndex_eq,
             HashVector.limits, HashVector.total_eq, HashVector.price_eq, CSource.HashExec.digestN_eq,
+            HashPath.inputs, HashPath.first.2, HashPath.width_eq, HashPath.size_eq, HashPath.parent_eq,
+            HashPath.depth_eq, HashPath.leaf_eq, HashPath.fits_iff,
             HashChain.counter_eq, HashChain.size_eq, HashChain.layout,
             CSource.ReleaseHashRounds.chain_eq, CSource.ReleaseHashRounds.path_eq]
         · simp [baseTarget, hi]

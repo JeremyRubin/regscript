@@ -53,6 +53,8 @@ def path (host : Host) (ord : Option Nat) (dst : Nat) :
     Action total (ReleaseMachine.path true Compute.path host ord dst) := by
   unfold ReleaseMachine.path ReleaseMachine.withIndex
   normalizeOpcode
+  simp only [HashPath.inputs, HashPath.first.2, HashPath.width_eq, HashPath.size_eq,
+    HashPath.parent_eq, HashPath.depth_eq, HashPath.leaf_eq]
   opcodeSteps
 
 def base (host : Host) (ord : Option Nat) (dst : Nat) (t : BaseExec.Target) :

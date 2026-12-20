@@ -78,6 +78,8 @@ run_cmd do
       ``ChainRound.round_trip, ``ChainRound.counter_eq, ``ChainRound.bounds, ``HashExec.rounds_eq,
       ``PolicyHash.round_trip, ``PolicyHash.selection, ``PolicyExec.Hash.choose, ``PolicyExec.Hash.spans,
       ``PolicyExec.Hash.charge_eq, ``PolicyExec.Hash.meter_eq, ``PolicyExec.Hash.hash256_eq,
+      ``HashPath.round_trip, ``HashPath.inputs, ``HashPath.first, ``HashPath.rounds, ``HashPath.width_bounds,
+      ``HashPath.fits_iff, ``HashPath.level_bounds, ``HashExec.PathRounds.inputs_eq, ``HashExec.PathRounds.levels_eq,
       ``HashChain.round_trip, ``HashChain.scratch, ``HashChain.counter_eq, ``HashChain.size_eq,
       ``ValueConcat.round_trip, ``ValueConcat.charged, ``ValueConcat.copy_bounds, ``ValueConcat.output_eq,
       ``VerifyEqual.round_trip, ``VerifyEqual.cost_eq, ``VerifyEqual.equalBytes_eq,
