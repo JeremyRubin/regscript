@@ -72,7 +72,7 @@ private theorem readCount_eq (input : ByteArray) (head : Nat) :
       simp [readCount, SequenceProgram.extend, SequenceProgram.extraBytes, sequenceProgram,
         small, high, wide, Nat.shiftLeft_eq]
 
-private def nativeHeader (input : ByteArray) (litCount limit : Nat) (prior : SeqState) :
+def nativeHeader (input : ByteArray) (litCount limit : Nat) (prior : SeqState) :
     Option (Option SeqStream) := do
   guard (litCount ≤ limit)
   let head ← le input 0 1
@@ -118,7 +118,7 @@ private theorem bind_eq {α β} (o : Option α) (f g : α → Option β)
   | none => rfl
   | some a => exact same a h
 
-private theorem nativeHeader_eq (input : ByteArray) (litCount limit : Nat) (prior : SeqState) :
+theorem nativeHeader_eq (input : ByteArray) (litCount limit : Nat) (prior : SeqState) :
     nativeHeader input litCount limit prior = seqHeader seqOps wordRead input litCount limit prior := by
   simp only [nativeHeader, seqHeader, seqCount, readCount_eq, SequenceProgram.modes,
     sequenceProgram, tableProgram, SeqOrder.arrange, SeqOrder.restore, mode_mod, Nat.shiftRight_eq_div_pow,
@@ -143,7 +143,7 @@ private theorem nativeHeader_eq (input : ByteArray) (litCount limit : Nat) (prio
 
 /-- Extra bits come first in OF/ML/LL order. The next-state fields
 use LL/ML/OF order and reuse the shifted word when 57 bits suffice. -/
-private def nativeStep (input : ByteArray) (tables : Tables) (st : States)
+def nativeStep (input : ByteArray) (tables : Tables) (st : States)
     (left litLeft room : Nat) (recent : Recent) (n : Nat) : Option Command := do
   let l ← tables.ll.entries[st.ll]?
   let o ← tables.of.entries[st.of]?
@@ -174,7 +174,7 @@ private theorem word_eq (input : ByteArray) (left used a b c : Nat) (fits : a+b+
   rw [wordThree_eq _ _ _ _ _ _ fits, wordRead_eq]
   rfl
 
-private theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States)
+theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States)
     (left litLeft room : Nat) (recent : Recent) (n : Nat) :
     nativeStep input tables st left litLeft room recent n =
     seqStep seqOps wordRead input tables st left litLeft room recent n := by
