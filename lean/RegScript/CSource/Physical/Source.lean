@@ -49,19 +49,19 @@ private def register (r : Register) :
     rfl
 
 private def bankInput (id age : Nat) : Source ctx (ReleaseMachine.readBank id age) where
-  run m := do
-    let x ← m.cells.bankInput ctx.backing ctx.bankBytes m.table id age
-    let balance ← m.balance.pay (units x.length)
-    return (x,{m with balance})
+  run := MemoryServices.readCode.eval ValueInput.length
+    (fun m => (m.cells.bankInput ctx.backing ctx.bankBytes m.table id age).map (·,m))
+    (fun n => (debit n).run)
   live m x t hit := by
-    simp only [bind,Option.bind_eq_some_iff] at hit
-    obtain ⟨_,got,_,_,eq⟩ := hit
+    simp only [MemoryServices.read_eval,StateT.bind,bind,Option.bind_eq_some_iff,
+      Option.map_eq_some_iff,debit] at hit
+    obtain ⟨_,⟨_,got,rfl⟩,_,⟨_,_,rfl⟩,eq⟩ := hit
     cases eq
     exact m.cells.bankInput_names ctx.backing m.valid m.fits m.bound got
   correct m := by
     have values := m.cells.bankInput_bytes ctx.backing m.valid m.fits m.bound id age
     rw [← (readBank id age).correct m]
-    simp only [readBank,bindAction,peek,pureAction,debit,StateT.bind,bind,
+    simp only [MemoryServices.read_eval,readBank,bindAction,peek,pureAction,debit,StateT.bind,bind,
       m.cells.peek_eq ctx.backing m.valid m.fits m.bound,← values]
     cases hit : m.cells.bankInput ctx.backing ctx.bankBytes m.table id age with
     | none => rfl

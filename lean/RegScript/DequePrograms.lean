@@ -182,11 +182,14 @@ inductive BankRead where
 
 def dequeReadProgram := BankRead.charge .peek 8
 
-def BankRead.eval [Monad m] (peek : m (List UInt8)) (debit : Nat → m Unit) : BankRead → m (List UInt8)
+/-- A bank read returns the original span. Charging it only needs
+its length, so callers can retain a pointer into the workspace. -/
+def BankRead.eval [Monad m] {α : Type} (length : α → Nat) (peek : m α)
+    (debit : Nat → m Unit) : BankRead → m α
   | .peek => peek
   | .charge prior width => do
-    let v ← prior.eval peek debit
-    debit (unitsProgram.eval v.length width)
+    let v ← prior.eval length peek debit
+    debit (unitsProgram.eval (length v) width)
     return v
 
 private def BankRead.render : BankRead → String

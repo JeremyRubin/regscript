@@ -127,6 +127,7 @@ run_cmd do
       ``DeclaredBanks.Codec.sound, ``DeclaredBanks.Codec.round_trip, ``DeclaredBanks.codec_read,
       ``DeclaredBanks.RingCode.sound, ``DeclaredBanks.RingCode.round_trip, ``DeclaredBanks.ring_read,
       ``DeclaredBanks.put_eq, ``DeclaredBanks.push_list, ``DeclaredBanks.pop_eq, ``DeclaredBanks.peek_eq,
+      ``MemoryServices.read_eval, ``MemoryServices.read_tree,
       ``BankRead.read_sound, ``BankRead.selector_sound, ``BankRead.read_round_trip,
       ``BankRead.selector_round_trip, ``Memory.byte_sound, ``Memory.byte_round_trip,
       ``Site.read_iff, ``Sighash.select_site_source, ``Sighash.select_view,
@@ -246,6 +247,7 @@ run_cmd do
     let used := proofDependencies env entry {}
     for proof in [``BaseExec.switch_projection, ``HashExec.switch_projection, ``ReleaseRoute.switch_projection,
         ``ResidentRegisters.File.store_register, ``ResidentRegisters.File.store_shared,
+        ``MemoryServices.read_tree, ``ResidentRegisters.File.bankInput_names,
         ``ResidentRegisters.File.store_bank, ``Physical.Machine.forward_eq, ``MemoryServices.write_tree,
         ``ResidentRegisters.File.popSpan_valid, ``ResidentRegisters.File.peekSpan_valid,
         ``ResidentRegisters.write_shared, ``ResidentRegisters.File.receive_computed,

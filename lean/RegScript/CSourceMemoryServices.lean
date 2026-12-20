@@ -38,13 +38,20 @@ theorem decode_eq (sel : UInt8) (inLoop : Bool) : decode sel inLoop = key sel in
     decide +kernel
   simpa using all ⟨sel.toNat,sel.toNat_lt⟩ inLoop
 
-def read (id age : Nat) : Op Bytes :=
-  readCode.eval (peek id age) debit
-
-theorem read_eq (id age : Nat) : read id age = readBank id age := by
+theorem read_eval [Monad m] {α : Type} (length : α → Nat) (peek : m α) (debit : Nat → m Unit) :
+    readCode.eval length peek debit = (do
+      let v ← peek
+      debit (units (length v))
+      return v) := by
   have round (n : Nat) : (n + 8 - 1) / 8 = (n + 7) / 8 := by omega
-  simp only [read, read_code, RestrictedC.dequeReadProgram, RestrictedC.BankRead.eval, RestrictedC.units_eval,
-    readBank, units, round]
+  simp only [read_code, RestrictedC.dequeReadProgram, RestrictedC.BankRead.eval,
+    RestrictedC.units_eval, units, round]
+
+def read (id age : Nat) : Op Bytes :=
+  readCode.eval List.length (peek id age) debit
+
+theorem read_eq (id age : Nat) : read id age = readBank id age :=
+  read_eval List.length (peek id age) debit
 
 def source (ord : Option Nat) (sel : UInt8) : Op Bytes := do
   match decode sel ord.isSome with

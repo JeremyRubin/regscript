@@ -1146,8 +1146,12 @@ push because this instruction cannot overwrite.
 
 The [selector](RegScript/CSource/Physical/Source.lean) captures the
 pointer and length. Named registers and live bank slots use
-[borrowed inputs](RegScript/CSource/Physical/Value.lean). Constant
-bytes and the loop ordinal use immutable values. [`moveSource`](RegScript/CSource/Physical/Forward.lean)
+[borrowed inputs](RegScript/CSource/Physical/Value.lean). The
+[bank read](RegScript/DequePrograms.lean) runs `deque_read` with
+a length accessor. The same recovered program charges for a list
+in the logical machine and a span in the physical machine. Both
+return the input intact. Constant bytes and the loop ordinal use
+immutable values. [`moveSource`](RegScript/CSource/Physical/Forward.lean)
 debits the captured length before forwarding that pointer.
 
 Both borrowed and computed values pass through [the destination
