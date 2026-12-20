@@ -68,7 +68,7 @@ theorem joinSource (host : Host) (os : List Nat) (pc : Nat) (h x y shift out : U
   have op : execute false host os pc h=ReleaseMachine.joinBits false os.head? (h.toNat%16) := by simp [execute,fam,CSource.BaseExec.wire,baseTarget]
   rw [ordinary,op]
   let start := {st with code:=[y,shift,out]}
-  simp only [ReleaseMachine.joinBits,readValue,ReleaseWords.operand,CSource.ReleaseEffects.choose_eq,effects,bind,StateT.bind]
+  simp only [ReleaseMachine.joinBits,Bool.false_eq_true,if_false,readValue,ReleaseWords.operand,CSource.ReleaseEffects.choose_eq,effects,bind,StateT.bind]
   change FramedPolicy.finish ((ReleaseMachine.source os.head? x start).bind _)=_
   cases got : ReleaseMachine.source os.head? x start with
   | none => rfl

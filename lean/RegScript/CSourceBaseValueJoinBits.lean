@@ -9,7 +9,7 @@ def joinBits (f : Operand.Fetch σ) (e : Env σ) (s : State σ) (ord : Option UI
     (dst : Nat) : Option (State σ) := do
   let (high, r) ← operand f e s ord s.code
   let (low, r) ← operand f e s ord r
-  guard (high.length ≤ 8 ∧ low.length ≤ 8)
+  guard (high.length ≤ ValueJoin.rules.high ∧ low.length ≤ ValueJoin.rules.low)
   let (shift, r) ← Reader.byte? e.program r
   let (width, r) ← Reader.byte? e.program r
   let word ← joinWord (readUint high) (readUint low) shift
@@ -29,7 +29,8 @@ theorem joinBits_eq (f : Operand.Fetch σ) (e : Env σ) (s : State σ) (sized : 
   obtain ⟨_, live₂, rest₂⟩ := advance live₁ rest₁
   obtain ⟨readS, live₃, rest₃⟩ := advance live₂ rest₂
   obtain ⟨readW, live₄, rest₄⟩ := advance live₃ rest₃
-  unfold joinBits
+  rw [joinBits, ValueJoin.fields]
+  dsimp only
   rw [operand_eq f e s sized ord good good.1 wire]
   cases high : (view e s).source (ord.map UInt8.toNat) hs with
   | none => simp [base, family, high]

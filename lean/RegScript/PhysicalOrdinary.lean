@@ -15,7 +15,7 @@ def digits (ord : Option Nat) (dst : Nat) : Action total (ReleaseMachine.digits 
   opcodeSteps
 
 def joinBits (ord : Option Nat) (dst : Nat) : Action total (ReleaseMachine.joinBits true ord dst) := by
-  unfold ReleaseMachine.joinBits
+  unfold ReleaseMachine.joinBits ReleaseMachine.joinChecked
   normalizeOpcode
   opcodeSteps
 

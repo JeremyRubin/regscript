@@ -77,12 +77,41 @@ theorem joinOut_eq (a b : Bytes) (shift w : UInt8) :
     rw [CSource.ReleaseFieldOps.joined_eq a b shift w h.1 h.2]
   · rfl
 
+/-- In C an oversized operand fails before the shift and width reads.
+The independent evaluator checks the lengths after reading both bytes.
+Neither reader failure nor a failed join exposes an intermediate state. -/
+def joinChecked (read : Op UInt8) (put : Bytes → Op Unit) (a b : Bytes) : Op Unit := do
+  guard (a.length ≤ ValueJoin.rules.high ∧ b.length ≤ ValueJoin.rules.low)
+  let shift ← read
+  let width ← read
+  put (← liftM (ReleaseFieldOps.joined a b shift width))
+
+theorem joinChecked_eq (read : Op UInt8) (put : Bytes → Op Unit) (a b : Bytes) :
+    joinChecked read put a b = (do
+      let shift ← read
+      let width ← read
+      put (← liftM (joinOut false a b shift width))) := by
+  by_cases ok : a.length ≤ 8 ∧ b.length ≤ 8
+  · simp only [joinChecked, ValueJoin.fields, joinOut, ok, guard, ↓reduceIte, Bool.false_eq_true,
+      ReleaseFieldOps.joined_eq _ _ _ _ ok.1 ok.2]
+    rfl
+  · funext s
+    simp only [joinChecked, ValueJoin.fields, joinOut, ok, guard, ↓reduceIte, Bool.false_eq_true]
+    cases one : read s with
+    | none => simp only [bind, StateT.bind, one]; rfl
+    | some p =>
+      cases two : read p.2 <;>
+        simp only [bind, StateT.bind, one, two, Option.bind_some] <;> rfl
+
 def joinBits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let high ← readValue fromC ord
   let low ← readValue fromC ord
-  let shift ← (ReleaseEffects.choose fromC ord).codeByte
-  let w ← (ReleaseEffects.choose fromC ord).codeByte
-  (ReleaseEffects.choose fromC ord).write dst (← liftM (joinOut fromC high low shift w))
+  let io := ReleaseEffects.choose fromC ord
+  if fromC then joinChecked io.codeByte (io.write dst) high low
+  else do
+    let shift ← io.codeByte
+    let w ← io.codeByte
+    io.write dst (← liftM (joinOut false high low shift w))
 
 def sumOut (fromC : Bool) (v : Bytes) (pivot w : UInt8) : Option Bytes := do
   guard (v.length ≤ 64)
@@ -269,7 +298,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         · simp [baseTarget, hi]
       | slice | digits | joinBits | sumAbs | join | verifyEqual | sighash =>
         simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, fetch,
-          sliceOut_eq, digitsOut_eq, joinOut_eq, sumOut_eq, ValueSum.bound, CSource.VerifyEqual.equalBytes_eq,
+          sliceOut_eq, digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, CSource.VerifyEqual.equalBytes_eq,
           CSource.BaseValue.copy_eq]
   simp [sourceOrdinary, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, targets]
 

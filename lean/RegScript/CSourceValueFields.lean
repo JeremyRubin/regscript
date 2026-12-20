@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.JoinBits
 import RegScript.CSource.Value.Sum
 import RegScript.CSource.Value.Read
 import RegScript.CSource.Value.Write
@@ -271,23 +272,10 @@ theorem sumLoop_exact (v : Bytes) (pivot : UInt8) (bound : v.length ≤ 64) :
   rw [show (0 : UInt32) = (0 : Nat).toUInt32 from rfl, fold]
   exact UInt32.toNat_ofNat_of_lt' (by change absTotal v pivot < 2^32; omega)
 
-private def joinLines (n : Nat) (maxWord : String) := [
-  "static _Bool join_bits(Machine *m, Reader *r, unsigned int dst) {", "    RsSpan high, low;",
-  "    uint8_t shift, width;",
-  "    if (!rs_operand(m, r, &high) || !rs_operand(m, r, &low) || high.len > 8 || low.len > 8 || !rs_byte(r, &shift) || !rs_byte(r, &width) || shift > " ++ toString n ++ ")",
-  "        return 0;", "    uint64_t a = read_uint(high), b = read_uint(low);",
-  "    if (shift == " ++ toString n ++ ")", "        return a == 0 && write_uint(m, dst, b, width);",
-  "    if (b >> shift || a > (" ++ maxWord ++ " >> shift))", "        return 0;",
-  "    return write_uint(m, dst, (a << shift) | b, width);", "}"]
-
-def joinBody : {n : Nat // ["18446744073709551615ULL", "18446744073709551615UL",
-    "(18446744073709551615ULL)", "(18446744073709551615UL)"].any (fun maxWord =>
-      cHandlerLines! "values.c" "join_bits" == joinLines n maxWord) = true} := ⟨64, by decide +kernel⟩
-
 def joinWord (a b : UInt64) (shift : UInt8) : Option UInt64 := do
-  guard (shift.toNat ≤ joinBody.val)
-  if shift.toNat = joinBody.val then
-    guard (a = 0)
+  guard (shift.toNat ≤ ValueJoin.rules.limit)
+  if shift.toNat = ValueJoin.rules.full then
+    guard (a = ValueJoin.rules.empty)
     return b
   guard (b >>> shift.toUInt64 = 0)
   guard (a ≤ ((18446744073709551615 : UInt64) >>> shift.toUInt64))
@@ -309,7 +297,8 @@ theorem joinWord_eq (a b : UInt64) (shift : UInt8) :
       then some v.toUInt64 else none := by
   intro v
   unfold joinWord
-  dsimp only [joinBody]
+  rw [ValueJoin.fields]
+  dsimp only
   by_cases bound : shift.toNat ≤ 64
   · by_cases edge : shift.toNat = 64
     · have low := b.toNat_lt
