@@ -17,6 +17,7 @@ import RegScript.ReleaseBatch.Progress
 import RegScript.CSource.Batch.Footprint
 import RegScript.CSource.Batch.Shared
 import RegScript.CSource.Policy.Work
+import RegScript.CSource.Value.SighashRecovery
 
 namespace RegScript.CSource.Public
 open PooledEntry
@@ -198,6 +199,7 @@ run_cmd do
       ``ValueConcat.round_trip, ``ValueConcat.charged, ``ValueConcat.copy_bounds, ``ValueConcat.output_eq,
       ``VerifyEqual.round_trip, ``VerifyEqual.cost_eq, ``VerifyEqual.equalBytes_eq,
       ``Sighash.round_trip, ``Sighash.lookup_eq, ``Sighash.call_eq, ``ReleaseMachine.sourceOrdinary_eq,
+      ``Sighash.rebuild, ``Sighash.decode_unique, ``Sighash.emitted, ``Sighash.release_iff,
       ``Sighash.select_image, ``Sighash.Cache.install_byte, ``ResidentRegisters.File.digest_row,
       ``ResidentRegisters.File.receive_digest, ``ResidentRegisters.File.store_digest, ``Physical.writeDigest,
       ``RoutineScan.round_trip, ``RoutineScan.observe_eq, ``RoutineScan.guard_iff,
@@ -252,6 +254,7 @@ run_cmd do
     for proof in [``BaseExec.switch_projection, ``HashExec.switch_projection, ``ReleaseRoute.switch_projection,
         ``ResidentRegisters.File.store_register, ``ResidentRegisters.File.store_shared,
         ``Physical.chain_result, ``Physical.path_result, ``Physical.preserves_segments,
+        ``RestrictedC.Verifier.Value.sighash_source,
         ``Sighash.decoded, ``Sighash.lookup_eq, ``Physical.sigHash, ``Physical.writeDigest,
         ``ResidentRegisters.File.digest_row, ``ResidentRegisters.File.store_digest,
         ``ResidentRegisters.File.receive_digest,
