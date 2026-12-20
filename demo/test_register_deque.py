@@ -276,6 +276,17 @@ class RegisterDequeTest(unittest.TestCase):
                 + policy_op(P.HASH256, 1, 0) + verify(1, sha256(digest).digest()))
         self.assertEqual(run(deque_program([], code)).hash_calls, 3)
 
+    def test_zero_round_chain_reuses_its_consumed_state_slot(self):
+        value = b"abcdefghi"
+        # Read the only slot as state, then remove it as a prefix segment.
+        # With start == end the output borrows that same slot on push.
+        chain = emit(Op.CHAIN, STACK_DEST, bank_source(0, 0), 0x11, 1,
+                     hash_widths(1, len(value)), 1, stack_items(1))
+        body = (policy_const(STACK_DEST, value) + chain
+                + bank_op(BankOp.POP, 0, 1) + verify(1, value))
+        result = run(deque_program([(MAX_ITEM + len(value), 1)], body))
+        self.assertEqual((result.hash_calls, result.hash_compression_blocks), (0, 0))
+
     def test_addressed_hashes_charge_once_before_hashing(self):
         # Three full-preimage rounds, two prefix spans. The flagged PATH
         # leaf takes one actual block and pays the two-block parent rate.
