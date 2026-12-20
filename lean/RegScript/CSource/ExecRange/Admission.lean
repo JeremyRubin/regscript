@@ -3,48 +3,76 @@ import RegScript.ReleaseControl
 namespace RegScript.CSource.ReleaseExecHeader
 open ReleaseControl (Atom Frame Directory Bytes)
 
-set_option linter.unusedSimpArgs false
+private theorem bank_shape {dst kind : Nat} {args : Bytes} {atom : Atom} {rest : Bytes}
+    (ok : ReleaseControl.bankFrame dst kind args = some (.special atom rest)) :
+    ∃ id age, atom = .bank dst kind id age := by
+  by_cases dstOk : dst < 15
+  · by_cases extended : kind ≥ 160
+    all_goals by_cases age : kind / 16 = 4 || (kind = 160 || kind = 166)
+    all_goals cases args with
+    | nil => simp [ReleaseControl.bankFrame,guard,dstOk,extended,age] at ok <;> grind
+    | cons x xs =>
+      cases xs <;> simp [ReleaseControl.bankFrame,guard,dstOk,extended,age] at ok
+      all_goals first | exact ⟨_,_,ok.1.symm⟩ | split at ok <;> simp [Option.bind_eq_some_iff] at ok <;> grind
+  · simp [ReleaseControl.bankFrame,guard,dstOk,failure] at ok
 
-/-- Every successful batch frame comes from the original post-kind bytes.
-The execution replay can therefore reuse the immutable C payload. -/
 theorem bank_not_batch (dst kind : Nat) (args : Bytes) (b : ReleaseBatch.Batch)
     (rest : Bytes) : ReleaseControl.bankFrame dst kind args ≠ some (.special (.batch b) rest) := by
-  by_cases dstOk : dst < 15
-  · by_cases extended : kind ≥ 0xa0
-    all_goals by_cases age : kind / 16 = 4 || (kind = 0xa0 || kind = 166)
-    all_goals cases args with
-    | nil => simp [ReleaseControl.bankFrame, guard, dstOk, extended, age]
-    | cons x xs =>
-      cases xs <;> simp [ReleaseControl.bankFrame, guard, dstOk, extended, age, Option.bind_eq_some_iff] <;>
-        split <;> simp [Option.bind_eq_some_iff]
-  · simp [ReleaseControl.bankFrame, guard, dstOk, failure]
+  intro got
+  obtain ⟨_,_,hit⟩ := bank_shape got
+  contradiction
 
-theorem batch_wire (d : Directory) (definition : Bool) (loops : Nat)
-    (h : UInt8) (tail rest : Bytes) (b : ReleaseBatch.Batch)
-    (got : ReleaseControl.frame d definition loops h tail = some (.special (.batch b) rest)) :
-    ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) (tail.drop 1) =
-      some (b,rest) := by
+private def admitted (d : Directory) (tail rest : Bytes) : Atom → Prop
+  | .call id => id < d.routines.length
+  | .batch b => ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) (tail.drop 1) =
+      some (b,rest)
+  | _ => True
+
+/-- One pass through the successful frame distinguishes both kinds of
+routine invocation from a bank access with a similar operand prefix. -/
+private theorem admission (d : Directory) (definition : Bool) (loops : Nat)
+    (h : UInt8) (tail rest : Bytes) (a : Atom)
+    (got : ReleaseControl.frame d definition loops h tail = some (.special a rest)) :
+    admitted d tail rest a := by
   unfold ReleaseControl.frame at got
   split at got
   · simp [bind, Option.bind_eq_some_iff] at got
   · cases tail with
     | nil => contradiction
     | cons k args =>
-      simp only [List.drop_succ_cons, List.drop_zero]
       dsimp only at got
       split at got
       · cases got
       · split at got
-        · cases read : ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) args with
-          | none => simp [read, Option.bind_eq_some_iff] at got
-          | some q =>
-            obtain ⟨x,rr⟩ := q
-            simp [read, Option.bind_eq_some_iff] at got
-            simp [got.2.1,got.2.2]
+        · simp only [bind,Option.bind_eq_some_iff] at got
+          obtain ⟨_,_,⟨b,after⟩,read,hit⟩ := got
+          cases hit
+          exact read
         · split at got
-          · simp [bind, Option.bind_eq_some_iff] at got
+          · simp only [bind,Option.bind_eq_some_iff] at got
+            obtain ⟨_,_,⟨id,after⟩,_,_,valid,hit⟩ := got
+            cases hit
+            by_cases inside : id < d.routines.length
+            · exact inside
+            · simp [guard,inside,failure] at valid
           · split at got
-            · exact False.elim (bank_not_batch _ _ _ _ _ got)
+            · obtain ⟨_,_,rfl⟩ := bank_shape got
+              trivial
             · split at got <;> simp [bind, Option.bind_eq_some_iff] at got
+
+theorem call_bound (d : Directory) (definition : Bool) (loops : Nat)
+    (h : UInt8) (tail rest : Bytes) (id : Nat)
+    (got : ReleaseControl.frame d definition loops h tail = some (.special (.call id) rest)) :
+    id < d.routines.length :=
+  admission d definition loops h tail rest _ got
+
+/-- Every successful batch frame comes from the original post-kind bytes.
+The execution replay can therefore reuse the immutable C payload. -/
+theorem batch_wire (d : Directory) (definition : Bool) (loops : Nat)
+    (h : UInt8) (tail rest : Bytes) (b : ReleaseBatch.Batch)
+    (got : ReleaseControl.frame d definition loops h tail = some (.special (.batch b) rest)) :
+    ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) (tail.drop 1) =
+      some (b,rest) :=
+  admission d definition loops h tail rest _ got
 
 end RegScript.CSource.ReleaseExecHeader
