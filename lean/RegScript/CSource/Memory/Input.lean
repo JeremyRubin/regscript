@@ -27,12 +27,13 @@ def word? (memory : Bytes) (r : Reader) : Option (Nat × Reader) := do
 live readers. On a failed load neither continuation runs. -/
 theorem word_bind {memory : Bytes} {sizeMax : Nat} {r : Reader} (live : r.Live memory sizeMax)
     {f : Nat × Reader → Option α} {g : Nat × List Compute.Byte → Option α}
-    (step : ∀ n next, Live next memory sizeMax → f (n,next) = g (n,next.wire memory)) :
+    (step : ∀ n next, Live next memory sizeMax → next.toSpan = r.toSpan →
+      f (n,next) = g (n,next.wire memory)) :
     (word? memory r >>= f) = (Header.readU32 (r.wire memory) >>= g) := by
   obtain ⟨value,exec,valid,parsed⟩ := UlebCursor.run_eq live
   rw [word?,exec,wire,← parsed]
   cases value with
   | none => rfl
-  | some n => exact step n _ valid
+  | some n => exact step n _ valid rfl
 
 end RegScript.CSource.Reader
