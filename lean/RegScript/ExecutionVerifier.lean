@@ -49,17 +49,17 @@ theorem unrestricted (host : ReleaseMachine.Host) (program stream : List UInt8) 
 /-- The host publishes a physical receipt only after the execution
 read condition passes. The executable path fuses the two
 obligations into one traversal. -/
-noncomputable def guarded (env : ReleaseVerifier.Environment) (host : ReleaseMachine.Host)
+def guarded (receipt : ReleasePublic.ReceiptBody) (host : ReleaseMachine.Host)
     (schedule : Option ByteArray) : ReleasePublic.ReceiptBody := fun input entry => do
   if let some tape := schedule then
     discard <| body host input.decoded input.stream entry.remaining.toNat
       (byteReader tape input.decoded.length) 0
-  ReleaseVerifier.body env host input entry
+  receipt input entry
 
 private theorem guarded_eq (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (host : ReleaseMachine.Host) (schedule : Option ByteArray) (input : Input)
     (size : input.decoded.length ≤ 4000000) (entry : Receipt) :
-    guarded env host schedule input entry =
+    guarded (ReleaseVerifier.body env host) host schedule input entry =
       (run schedule host input.decoded input.stream entry.remaining.toNat).map
         (ReleaseInterpreter.bodyReceipt entry) := by
   cases schedule with
@@ -85,7 +85,7 @@ with the integrated interpreter on malformed and accepted inputs. -/
 theorem pooled_eq (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (schedule : Option ByteArray) (host : ReleaseMachine.Host)
     (items : List (List UInt8)) (transmitted : Nat) (ticks : UInt32) :
-    ReleasePublic.pooledEntry (guarded env host schedule) (fun _ _ _ => true) true items
+    ReleasePublic.pooledEntry (guarded (ReleaseVerifier.body env host) host schedule) (fun _ _ _ => true) true items
       transmitted (some ticks) = pooled schedule host items transmitted ticks := by
   unfold pooled ReleasePublic.pooledEntry ReleasePublic.pooled
   cases got : ReleasePublic.unpack items (some transmitted) with

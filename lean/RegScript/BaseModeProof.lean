@@ -13,7 +13,7 @@ theorem verifyWith_eq (decode : ReleaseHost.Decoder) (env : ReleaseVerifier.Envi
     (available : env.workspace.available) (tx : Host.Tx) (idx : UInt32)
     (witness : List Bytes) (ticks : UInt32) :
     ReleaseHost.presented decode
-      (fun h w n => Public.published (ReleaseVerifier.body env h) w n ticks)
+      (fun h w n => Public.published (ReleaseVerifier.body env h) true w n ticks)
       tx idx witness =
     verifyUsing decode Hash.sha256 tx idx witness ticks := by
   unfold verifyUsing verifyComparing ReleaseHost.presented
@@ -25,7 +25,7 @@ prefix once. Both agree even on decoding and authentication failure. -/
 theorem verifyZstd_eq (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :
     ReleaseHost.presented Zstd.Native.resident
-      (fun h w n => Public.published (ReleaseVerifier.body env h) w n ticks)
+      (fun h w n => Public.published (ReleaseVerifier.body env h) true w n ticks)
       tx idx witness =
     verifyUsing ZstdHost.decode Hash.sha256 tx idx witness ticks := by
   rw [verifyWith_eq _ env available, Zstd.Native.resident_eq]
@@ -45,7 +45,7 @@ theorem verifyNano_eq (decode : ReleaseHost.Decoder) (env : ReleaseVerifier.Envi
     (available : env.workspace.available) (tx : Host.Tx) (idx : UInt32)
     (witness : List Bytes) (ticks : UInt32) :
     ReleaseHost.presented decode
-      (fun h w n => Public.published (ReleaseVerifier.body env h) w n ticks)
+      (fun h w n => Public.published (ReleaseVerifier.body env h) true w n ticks)
       tx idx witness = NanoBase.verifyWith decode tx idx witness ticks := by
   rw [NanoBase.verifyWith_eq]
   exact verifyWith_eq decode env available tx idx witness ticks

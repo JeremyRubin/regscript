@@ -21,14 +21,14 @@ theorem observe_eq (body : ReceiptBody) (auth : Auth) (finish : Bool)
 
 /-- Extract the host observation by proof of presence, including when
 execution rejects. Authentication is complete before the host calls and
-the resident workspace is available for finalization. -/
-def published (body : ReceiptBody) (items : List Bytes) (physical : Nat) (ticks : UInt32) :
+the host supplies the finish reply. -/
+def published (body : ReceiptBody) (finish : Bool) (items : List Bytes) (physical : Nat) (ticks : UInt32) :
     Observation :=
-  (observe body (fun _ _ _ => true) true items physical ticks).get (by rw [observe_eq]; rfl)
+  (observe body (fun _ _ _ => true) finish items physical ticks).get (by rw [observe_eq]; rfl)
 
-theorem published_eq (body : ReceiptBody) (items : List Bytes) (physical : Nat) (ticks : UInt32) :
-    published body items physical ticks =
-      pooledEntry body (fun _ _ _ => true) true items physical (some ticks) := by
+theorem published_eq (body : ReceiptBody) (finish : Bool) (items : List Bytes) (physical : Nat) (ticks : UInt32) :
+    published body finish items physical ticks =
+      pooledEntry body (fun _ _ _ => true) finish items physical (some ticks) := by
   unfold published
   simp only [observe_eq, Option.get_some]
 
