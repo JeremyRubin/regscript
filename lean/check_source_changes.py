@@ -183,6 +183,11 @@ def check_public_entry(directory, env):
             text = change(text, ".checkCount, .save, .advance", ".checkCount, .advance, .save")
         if name == "CellPrograms.lean":
             text = change(text, "externalCell := CellLimit.exceeds", "externalCell := CellLimit.reaches")
+        if name == "WorkspacePrograms.lean":
+            text = change(text, '(.arrow "resident_slots" u (.load w)) (.load slots)',
+                          '(.arrow "resident_slots" u (.load w)) (.load width)')
+            test = '(.op "==" i\n              (.convert .integral u (.load (.arrow "error"'
+            text = change(text, test, test.replace("==", "!="))
         if name == "MemoryPrograms.lean":
             text = change(text, "⟨0x80, 0xbf, 0, 64, 8⟩", "⟨0x81, 0xbf, 0, 64, 4⟩")
         if name == "DequeOps.lean":
@@ -313,6 +318,7 @@ def check_public_entry(directory, env):
     compile_module("CursorPrograms.lean")
     compile_module("CompactProgram.lean")
     compile_module("CellPrograms.lean")
+    compile_module("WorkspacePrograms.lean")
     compile_module("MemoryPrograms.lean")
     compile_module("DequeOps.lean")
     compile_module("WalkPrograms.lean")
@@ -325,6 +331,13 @@ def check_public_entry(directory, env):
                    cwd=directory, env=env, check=True)
     # The printed C and the predicted tree still agree. Only executing
     # the imported statements reveals the independent mistakes.
+    compile_module("WorkspaceSource.lean")
+    compile_module("CSource/Workspace/Recover.lean")
+    compile_module("CSource/Workspace/Values.lean")
+    expect_failure(scratch("CSource/Workspace/Allocation.lean"), "create_eq", env)
+    compile_module("CSource/Workspace/Cleanup.lean")
+    expect_failure(scratch("CSource/Workspace/Finish.lean"), "resident_finish", env,
+                   "table_finish", "without_table")
     compile_module("HashPricingTrees.lean")
     compile_module("CSource/Charge/Price.lean")
     compile_module("CSourceCompute.lean")
