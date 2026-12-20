@@ -1,5 +1,5 @@
 import RegScript.CSource.Policy.Load
-import RegScript.CSourceFrontend
+import RegScript.CSource.Policy.Schnorr
 import RegScript.CCurveOps
 
 namespace RegScript.CSource.Curves
@@ -49,36 +49,35 @@ theorem Implements.verifies {p : Provider} {ctx : Context} (h : Implements p ctx
     {d : Domain} (live : Reachable d) : Verifies p ctx d :=
   fun pk sig msg => h.schnorr d pk sig msg live
 
-private def Operand.name : Operand → String
-  | .key => "pk" | .signature => "sig" | .message => "msg"
-
 private def Operand.get (k s m : Bytes) : Operand → Bytes
   | .key => k | .signature => s | .message => m
 
-private def Verify.lines (v : Verify) : List String := [
-  "static _Bool schnorr(Machine *m, Reader *r, unsigned int dst) {", "    RsSpan pk, sig, msg;",
-  "    _Bool valid;", "    if (!rs_operand(m, r, &pk) || !rs_operand(m, r, &sig) || !rs_operand(m, r, &msg))",
-  "        return 0;", "    size_t w = m->curve.width;",
-  s!"    if (pk.len != w || sig.len != {v.signatureFactor} * w || msg.len != {v.messageWidth})", "        return 0;",
-  s!"    size_t limbs = units(w, {v.limbWidth});", s!"    size_t price = ({v.factor} * w + {v.bias}) * limbs * limbs;",
-  s!"    size_t fixed_limbs = units(w, {v.fixedLimbWidth});",
-  s!"    size_t measured = {v.fixedBase} + w * ({v.fixedWidthFactor} + {v.fixedLimbFactor} * fixed_limbs * fixed_limbs);",
-  "    if (price < measured)", "        price = measured;",
-  "    if (m->curve.id == 0)", s!"        price = {v.secpPrice};",
-  "    if (m->curve.id == 1)", s!"        price = {v.p521Price};",
-  "    return debit(m, price) && m->v->schnorr && m->v->schnorr(m->v->user, &m->curve, " ++
-   v.first.name ++ ", " ++ v.second.name ++ ", " ++ v.third.name ++ ", &valid) && put_bool(m, dst, valid);", "}"]
-
-private def verify : { v : Verify // cHandlerLines! "policy.c" "schnorr" = v.lines } :=
-  ⟨⟨2, 32, 8, 10, 4, 4, 199, 50, 4, 199, 2999, .key, .signature, .message⟩, by decide +kernel⟩
+private def Verify.estimates (v : Verify) (w : Nat) :=
+  let limbs := (w + (v.limbWidth - 1)) / v.limbWidth
+  let fixed := (w + (v.fixedLimbWidth - 1)) / v.fixedLimbWidth
+  ((v.factor * w + v.bias) * limbs * limbs,
+    v.fixedBase + w * (v.fixedWidthFactor + v.fixedLimbFactor * fixed * fixed))
 
 private def Verify.price (v : Verify) (arg : CurveArg) : Nat :=
-  let limbs := (arg.width + (v.limbWidth - 1)) / v.limbWidth
+  let (initial,measured) := v.estimates arg.width
   if arg.id = 1 then v.p521Price else if arg.id = 0 then v.secpPrice
-  else
-    let fixedLimbs := (arg.width + (v.fixedLimbWidth - 1)) / v.fixedLimbWidth
-    max ((v.factor * arg.width + v.bias) * limbs * limbs)
-      (v.fixedBase + arg.width * (v.fixedWidthFactor + v.fixedLimbFactor * fixedLimbs * fixedLimbs))
+  else max initial measured
+
+/-- C evaluates both estimates before overriding the named prices.
+Bound both products even on the paths that discard them. -/
+theorem estimates_fit (d : Domain) (live : Reachable d) :
+    let w := (curveArg d).width
+    let (a,b) := verify.estimates w
+    verify.signatureFactor * w < 2^32 ∧ a < 2^32 ∧ b < 2^32 := by
+  have small : (curveArg d).width ≤ 66 := by
+    cases d with
+    | named id => simp [curveArg]; split <;> decide
+    | explicit w fields => exact live.2.1
+  rw [verify_eq]
+  have all : ∀ w : Fin 67, 2*w.val < 2^32 ∧
+      (10*w.val+4)*((w.val+7)/8)*((w.val+7)/8) < 2^32 ∧
+      199 + w.val*(50+4*((w.val+3)/4)*((w.val+3)/4)) < 2^32 := by decide +kernel
+  exact all ⟨_,Nat.lt_succ_of_le small⟩
 
 private theorem named_ids (id : Fin 2) : id = 0 ∨ id = 1 := by
   by_cases h : id.val = 0
@@ -86,17 +85,17 @@ private theorem named_ids (id : Fin 2) : id = 0 ∨ id = 1 := by
   · right; apply Fin.ext; have := id.isLt; change id.val = 1; omega
 
 private theorem params (d : Domain) :
-    ((curveArg d).width, verify.val.price (curveArg d)) = schnorrParams d := by
+    ((curveArg d).width, verify.price (curveArg d)) = schnorrParams d := by
   cases d with
   | named id =>
     rcases named_ids id with rfl | rfl <;> rfl
-  | explicit w fields => simp [curveArg, verify, Verify.price, schnorrParams, units, Nat.pow_two, Nat.mul_assoc]
+  | explicit w fields => simp [curveArg, verify_eq, Verify.price, Verify.estimates, schnorrParams, units, Nat.pow_two, Nat.mul_assoc]
 
 /-- The imported handler checks operand sizes and computes the price before
 passing its deferred provider call to the debit-and-write continuation. -/
 def schnorrInputs (p : Provider) (arg : CurveArg) (pk sig msg : Bytes)
     (finish : Nat → (Unit → Option Bool) → Option α) : Option α := do
-  let v := verify.val
+  let v := verify
   guard (pk.length == arg.width && sig.length == v.signatureFactor * arg.width && msg.length == v.messageWidth)
   finish (v.price arg) (fun _ => p.schnorr arg
     (v.first.get pk sig msg) (v.second.get pk sig msg) (v.third.get pk sig msg))
@@ -124,8 +123,8 @@ theorem schnorrInputs_map (p : Provider) (arg : CurveArg) (pk sig msg : Bytes)
     (schnorrInputs p arg pk sig msg finish).map observe =
       schnorrInputs p arg pk sig msg after := by
   unfold schnorrInputs
-  by_cases ok : (pk.length == arg.width && sig.length == verify.val.signatureFactor * arg.width &&
-    msg.length == verify.val.messageWidth) = true <;> simp [guard, ok, eq, failure]
+  by_cases ok : (pk.length == arg.width && sig.length == verify.signatureFactor * arg.width &&
+    msg.length == verify.messageWidth) = true <;> simp [guard, ok, eq, failure]
 
 /-- The C Schnorr handler at its operand, debit and destination helper
 boundaries. Their effects are supplied by the logical VM operations. A
@@ -161,8 +160,8 @@ theorem schnorr_eq (p : Provider) (ctx : Context) (f : ExecFrame)
         by_cases sizes : pk.length = (schnorrParams st.curve).1 ∧
             sig.length = 2 * (schnorrParams st.curve).1 ∧ msg.length = 32
         · obtain ⟨hk, hs, hm⟩ := sizes
-          simp [hk, hs, hm, guard, host pk sig msg hk hs hm, verify, Operand.get, Option.bind]
-        · simp [guard, Bool.and_eq_true, sizes, and_assoc, failure, verify, Operand.get]
+          simp [hk, hs, hm, guard, host pk sig msg hk hs hm, verify_eq, Operand.get, Option.bind]
+        · simp [guard, Bool.and_eq_true, sizes, and_assoc, failure, verify_eq, Operand.get]
 
 /-- Run LOADCURVE on the scanner's framed operand bytes. The matched frame
 ends after the named identifier or the six fixed-width fields. -/
