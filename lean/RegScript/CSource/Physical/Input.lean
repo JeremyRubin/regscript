@@ -1,18 +1,20 @@
-import RegScript.CSource.Physical.Borrow
+import RegScript.CSource.Physical.DigestCopy
 import RegScript.CSource.Bank.Slots
 
 namespace RegScript.CSource.ResidentRegisters
 open VM CellWrite DeclaredBanks BankStorage
 
-/-- Computed values live in a temporary. Register and bank reads
-hand deque_store the pointer and length captured by the read. -/
+/-- Only computed values use a temporary. Registers and bank slots
+borrow workspace pointers. SIGHASH borrows a row of the machine. -/
 inductive ValueInput where
   | buffer (v : Bytes)
   | pointer (src : Pointer) (len : Nat)
+  | digest (cache : Sighash.Cache) (row : Fin 7)
 
 def ValueInput.length : ValueInput → Nat
   | .buffer v => v.length
   | .pointer _ n => n
+  | .digest _ _ => Sighash.program.width
 
 def File.input (f : File) (r : Register) : Option ValueInput := do
   let .cell ⟨some p,n⟩ ← Operand.readCell (fun _ _ _ => none) layout f.memory r.val | none
@@ -29,6 +31,7 @@ read. A later plural selector can lower the count before the copy.
 The addressing and all bytes must still agree with the read. -/
 def ValueInput.names (f : File) (b : BatchCursor.Storage) (t : Table) (v : Bytes) : ValueInput → Prop
   | .buffer w => w = v
+  | .digest c i => (c.slots i).val = v
   | .pointer src n =>
     (∃ r : Register, src = layout.ptr r.val ∧ n = (f.memory.length r.val).toNat ∧ f.view r = v) ∨
     ∃ old : Table, old.valid ∧ t.slots = old.slots ∧
@@ -39,7 +42,7 @@ def ValueInput.names (f : File) (b : BatchCursor.Storage) (t : Table) (v : Bytes
 theorem ValueInput.names.retain {f : File} {b : BatchCursor.Storage} {t u : Table} {v : Bytes}
     {x : ValueInput} (h : x.names f b t v) (same : u.slots = t.slots) : x.names f b u v := by
   cases x with
-  | buffer _ => exact h
+  | buffer _ | digest _ _ => exact h
   | pointer _ _ =>
     rcases h with reg | ⟨old,valid,layout,slot⟩
     · exact Or.inl reg
@@ -49,6 +52,8 @@ theorem ValueInput.names_length {f : File} {b : BatchCursor.Storage} {t : Table}
     {x : ValueInput} (h : x.names f b t v) : x.length = v.length := by
   cases x with
   | buffer w => exact congrArg List.length h
+  | digest c i =>
+    exact Sighash.digest_width.trans ((c.slots i).property.symm.trans (congrArg List.length h))
   | pointer p n =>
     rcases h with ⟨r,rfl,rfl,rfl⟩ | ⟨_,_,_,_,_,_,_,_,_,rfl,rfl⟩
     · simp [ValueInput.length,File.view,MemoryServices.registers,slotValue,readBytes,
@@ -58,6 +63,7 @@ theorem ValueInput.names_length {f : File} {b : BatchCursor.Storage} {t : Table}
 def File.storeInput (f : File) (b : BatchCursor.Storage) (bankBytes : Nat) (a : Arena)
     (d : Descriptor) (forward : Nat) : ValueInput → Arena
   | .buffer v => f.store b bankBytes a d forward v
+  | .digest c i => f.storeDigest b bankBytes a d forward c i
   | .pointer src n =>
     let origin := b.origin.add (4*b.slots)
     let m := f.shared b bankBytes a
@@ -71,6 +77,10 @@ theorem File.storeInput_eq (f : File) (b : BatchCursor.Storage) {bankBytes : Nat
     f.storeInput b bankBytes t.arena d forward x = f.store b bankBytes t.arena d forward v := by
   cases x with
   | buffer w => exact congrArg (f.store b bankBytes t.arena d forward) names
+  | digest c i =>
+    change (c.slots i).val = v at names
+    subst v
+    exact f.store_digest b valid fits bound member live c i size
   | pointer p n =>
     have length := ValueInput.names_length names
     have small : n ≤ d.shape.width := Nat.le_trans (Nat.le_of_eq length) size

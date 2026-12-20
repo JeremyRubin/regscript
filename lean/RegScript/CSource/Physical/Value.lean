@@ -8,11 +8,15 @@ variable {f : File} {b : BatchCursor.Storage} {bankBytes : Nat} {t : Table}
 
 def ValueInput.bytes (m : Memory Unit) : ValueInput → Bytes
   | .buffer v => v
+  | .digest c i => (c.slots i).val
   | .pointer src n => readBytes m.byte src n
 
 theorem ValueInput.bytes_length (m : Memory Unit) (x : ValueInput) :
     (x.bytes m).length = x.length := by
-  cases x <;> simp [ValueInput.bytes,ValueInput.length,readBytes]
+  cases x with
+  | buffer _ => rfl
+  | digest c i => exact (c.slots i).property.trans Sighash.digest_width.symm
+  | pointer _ _ => simp [ValueInput.bytes,ValueInput.length,readBytes]
 
 /-- A register input comes from read_cell. Its payload is unchanged
 when the register and bank views share one allocation. -/

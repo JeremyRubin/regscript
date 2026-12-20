@@ -17,6 +17,7 @@ private def Machine.assign (m : Machine ctx) (r : Register) (x : ValueInput)
     (live : m.live x) (size : x.length ≤ 520) : File :=
   match x with
   | .buffer v => m.cells.computed ctx.backing ctx.bankBytes m.table.arena r v size
+  | .digest c i => m.cells.receiveDigest ctx.backing ctx.bankBytes m.table.arena r c i
   | .pointer src n =>
     have ok := (ValueInput.pointer_valid m.fits m.bound live).1
     let input := m.cells.withBanks ctx.backing ctx.bankBytes m.table.arena
@@ -77,6 +78,10 @@ theorem Machine.forward_eq (m : Machine ctx) (dst : Nat) (x : ValueInput) (live 
   · rename_i last bad
     cases x with
     | buffer v => rfl
+    | digest c i =>
+      have result := m.cells.receive_digest (bankBytes := ctx.bankBytes) (a := m.table.arena)
+        ctx.backing ⟨dst,by omega⟩ c i (by rw [(c.slots i).property]; decide)
+      exact congrArg (fun cells => some ((),{m with cells})) result
     | pointer src n =>
       have ok := (ValueInput.pointer_valid m.fits m.bound live).1
       have short : n ≤ 520 := Nat.le_of_not_gt (not_or.mp bad).2
