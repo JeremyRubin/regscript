@@ -177,6 +177,10 @@ def check_public_entry(directory, env):
         if name.startswith(("CSource/Value/", "CSource/Hash/", "CSource/Policy/")):
             # Unchanged supporting modules can still import the originals.
             text = re.sub(r"(?<!\.)\b(Value|Hash|Policy)\.", r"Changed\1.", text)
+        if name == "CellPrograms.lean":
+            text = change(text, "externalCell := CellLimit.exceeds", "externalCell := CellLimit.reaches")
+        if name == "MemoryPrograms.lean":
+            text = change(text, "⟨0x80, 0xbf, 0, 64, 8⟩", "⟨0x81, 0xbf, 0, 64, 4⟩")
         if name == "DequeOps.lean":
             text = change(text, "0xff, 0xa0, 4, 15, 8, 8", "0xfe, 0xa0, 4, 8, 8, 4")
             text = change(text, "some 24, some 16, some 8", "some 8, some 16, some 24")
@@ -293,6 +297,8 @@ def check_public_entry(directory, env):
                        cwd=directory, env=env, check=True)
         compiled[name.removesuffix(".lean").replace("/", ".")] = path.stem
 
+    compile_module("CellPrograms.lean")
+    compile_module("MemoryPrograms.lean")
     compile_module("DequeOps.lean")
     compile_module("WalkPrograms.lean")
     compile_module("BatchPrograms.lean")
@@ -303,6 +309,15 @@ def check_public_entry(directory, env):
                    cwd=directory, env=env, check=True)
     # The printed C and the predicted tree still agree. Only executing
     # the imported statements reveals the independent mistakes.
+    compile_module("CellTrees.lean")
+    compile_module("CSource/Memory/Cells.lean")
+    expect_failure(scratch("CSourceWrite.lean"), "resident_replaces", env, "call_eq")
+    compile_module("MemoryTrees.lean")
+    compile_module("CSource/Memory/Write.lean")
+    compile_module("CSource/Memory/Segments.lean")
+    compile_module("CSourceMemoryLayout.lean")
+    compile_module("CSourceMemoryServices.lean")
+    expect_failure(scratch("CSourceReleaseSegments.lean"), "append_eq", env, "segments_eq")
     compile_module("DequeOpTrees.lean")
     compile_module("BankSource.lean")
     compile_module("CSource/Bank/Decode.lean")
@@ -455,6 +470,17 @@ def main():
                 ("slot[1] << 8", "slot[1] << 7", "codec_source"),
                 ("if (oldest) bank->first = deque_index(bank, 1);",
                  "if (oldest) bank->first = deque_index(bank, 2);", "ring_read"))
+        check_c(root, env, "CSourceSighash", "interpreter/memory.c",
+                ("m->cached_flags = 0;", "m->cached_flags = 1;", "select_site_source"))
+        check_c(root, env, "CSourceWrite", "interpreter/memory.c",
+                ("slot < w->resident_slots;", "slot <= w->resident_slots;", "resident_source"),
+                ("if (len > w->cell_width)", "if (len >= w->cell_width)", "cells_source"),
+                ("memmove(data, value.data, value.len)", "memmove(data, value.data, 1)", "cells_source"))
+        check_c(root, env, "CSourceMemoryLayout", "interpreter/memory.c",
+                ("0x30 && m->in_loop", "0x30 && !m->in_loop", "source_tree"),
+                ("rs_byte(r, &selector) && rs_source", "rs_byte(r, &selector) || rs_source", "operand_tree"),
+                ("push(m, false, value)", "push(m, true, value)", "write_tree"),
+                ("parts[(*used)++] = deque_value", "parts[++(*used)] = deque_value", "segments_tree"))
         check_c(root, env, "CSourceMemoryLayout", "interpreter/deques.inc",
                 ("units(out->len, 8)", "units(out->len, 4)", "read_tree"),
                 ("mode == 6 ?", "mode == 7 ?", "bank_selector_tree"))
