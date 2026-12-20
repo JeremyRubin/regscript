@@ -1,3 +1,4 @@
+import RegScript.CSource.Workspace.Finish
 import RegScript.CSource.Workspace.Resident
 
 namespace RegScript.CSource.Workspace

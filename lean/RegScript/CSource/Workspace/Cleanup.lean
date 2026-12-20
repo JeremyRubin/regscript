@@ -1,4 +1,5 @@
-import RegScript.CSource.Workspace.Allocation
+import RegScript.CSource.Workspace.Recover
+import RegScript.CSource.Workspace.Values
 
 namespace RegScript.CSource.Workspace
 open RestrictedC.Verifier RestrictedC.Verifier.Workspace

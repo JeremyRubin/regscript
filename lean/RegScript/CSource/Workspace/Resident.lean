@@ -1,4 +1,4 @@
-import RegScript.CSource.Workspace.Finish
+import RegScript.CSource.Workspace.Allocation
 import RegScript.CSourceDeclaredWorkspace
 
 namespace RegScript.CSource.Workspace

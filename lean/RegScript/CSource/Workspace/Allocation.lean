@@ -4,10 +4,6 @@ import RegScript.CSource.Workspace.Values
 namespace RegScript.CSource.Workspace
 open RestrictedC.Verifier RestrictedC.Verifier.Workspace
 
-def parameters (fn : Program) (args : List Value) : Option State := do
-  guard (fn.params.length = args.length)
-  return {params := (fn.params.map Binding.name).zip args}
-
 /-- Evaluate the actual arguments in the caller and bind them to the
 allocator's declared parameter names, in order. -/
 def invoke (a : Allocator) (n : Nat) (caller callee : Program) : Option Flow := do
@@ -23,10 +19,6 @@ def create (a : Allocator) (prealloc : UInt64) : Option Flow := do
 
 def start (n : Nat) : State :=
   {params := [("prealloc",.num n), ("width",.num 520), ("external",.null), ("state_size",.num 0)]}
-
-def initialFields (slots : Nat) : Store :=
-  [("overflow",.null), ("overflow_capacity",.num 0), ("cell_width",.num 520),
-   ("resident_slots",.num slots), ("error",.num 0), ("external_state",.null), ("external",.null)]
 
 def allocated (n slots bytes : Nat) (ptr : Value) : State :=
   {start n with locals := [("w",ptr),("bytes",.num bytes),("slots",.num slots)]}

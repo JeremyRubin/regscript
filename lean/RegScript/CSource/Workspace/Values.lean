@@ -26,6 +26,14 @@ structure State where
   fields : Store := []
   deriving Repr
 
+def parameters (fn : Program) (args : List Value) : Option State := do
+  guard (fn.params.length = args.length)
+  return {params := (fn.params.map Binding.name).zip args}
+
+def initialFields (slots : Nat) : Store :=
+  [("overflow",.null), ("overflow_capacity",.num 0), ("cell_width",.num 520),
+   ("resident_slots",.num slots), ("error",.num 0), ("external_state",.null), ("external",.null)]
+
 structure Allocator where
   header : Nat
   malloc : Nat → Bool
