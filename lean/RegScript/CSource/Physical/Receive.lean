@@ -1,4 +1,5 @@
-import RegScript.CSource.Physical.Peek
+import RegScript.CSource.Physical.Borrow
+import RegScript.CSource.Physical.Read
 
 namespace RegScript.CSource.ResidentRegisters
 open VM CellWrite DeclaredBanks

@@ -1,7 +1,7 @@
 import Lean.Util.CollectAxioms
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
-import RegScript.CSource.Physical.Peek
+import RegScript.CSource.Physical.Transfer
 import RegScript.CSource.Workspace.ReleaseCells
 import RegScript.CSource.Workspace.Registers
 import RegScript.CSource.Frame.Admission
@@ -117,7 +117,7 @@ run_cmd do
       ``ResidentRegisters.File.receive_eq, ``ResidentRegisters.File.popSpan_valid, ``ResidentRegisters.File.peekSpan_valid,
       ``ResidentRegisters.File.store_eq, ``ResidentRegisters.File.push_eq, ``ResidentRegisters.File.replace_eq,
       ``ResidentRegisters.File.peek_eq, ``ResidentRegisters.File.pop_eq, ``ResidentRegisters.File.capture_eq,
-      ``ResidentRegisters.peek_span, ``ResidentRegisters.peek_write,
+      ``ResidentRegisters.peek_span,
       ``DeclaredBanks.slot_source, ``BankAddress.slot_span, ``BankAddress.write_span,
       ``DeclaredBanks.Codec.sound, ``DeclaredBanks.Codec.round_trip, ``DeclaredBanks.codec_read,
       ``DeclaredBanks.RingCode.sound, ``DeclaredBanks.RingCode.round_trip, ``DeclaredBanks.ring_read,
