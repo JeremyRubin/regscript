@@ -206,7 +206,13 @@ This caught a bug in the first version of the reader.
 The proof checks the actual recovered records. It does not establish
 correctness of the parser on arbitrary C. Lean also evaluates the
 parser itself for the six [workspace bodies](RegScript/CSource/Workspace/Recover.lean)
-and [SIGHASH](RegScript/CSource/Value/SighashRecovery.lean).
+and all eleven functions in [`values.c`](RegScript/CSource/Value/Parser.lean).
+For each imported function in that file, `value_read` proves that
+running the general parser on the source tree returns the exact
+record proposed by the elaborator. Separate declarations let Lean
+release the intermediate strings between functions. The [SIGHASH
+proof](RegScript/CSource/Value/SighashRecovery.lean) additionally
+compares the general parser with the opcode reader.
 All of these checks rely on the Clang frontend and JSON normalization.
 The execution proofs below address the meaning of the operations.
 
