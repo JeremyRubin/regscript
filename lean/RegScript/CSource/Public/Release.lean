@@ -52,6 +52,8 @@ run_cmd do
       ``HeaderInvoke.read_eq, ``HeaderInvoke.finish_eq, ``HeaderBatch.allows_eq, ``HeaderBatch.result_eq,
       ``HeaderBankRead.round_trip, ``HeaderBankRead.fields, ``BankScan.operands_eq,
       ``HeaderBank.allowed, ``HeaderBank.arguments_eq, ``HeaderBank.result_eq,
+      ``BaseScan.vector_round_trip, ``BaseScan.vector_order, ``BaseScan.round_trip, ``BaseScan.decoded,
+      ``BaseScan.widths, ``BaseScan.table_bound, ``BaseScan.result_eq, ``BaseScan.scanBase_frame,
       ``HeaderOrdinary.base_result, ``HeaderOrdinary.policy_result, ``ReleaseHeader.baseArgs_eq,
       ``ReleaseHeader.policyArgs_eq, ``ReleaseHeader.operands_eq, ``ReleaseExecHeader.execute_eq,
       ``HeaderControl.loop_limit, ``HeaderControl.branch_limit, ``HeaderControl.charge_eq,
