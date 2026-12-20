@@ -177,6 +177,9 @@ def check_public_entry(directory, env):
         if name.startswith(("CSource/Value/", "CSource/Hash/", "CSource/Policy/")):
             # Unchanged supporting modules can still import the originals.
             text = re.sub(r"(?<!\.)\b(Value|Hash|Policy)\.", r"Changed\1.", text)
+        if name == "DequeOps.lean":
+            text = change(text, "0xff, 0xa0, 4, 15, 8, 8", "0xfe, 0xa0, 4, 8, 8, 4")
+            text = change(text, "some 24, some 16, some 8", "some 8, some 16, some 24")
         if name == "ValuePrograms.lean":
             text = change_values(text)
         if name == "HashPrograms.lean":
@@ -290,6 +293,7 @@ def check_public_entry(directory, env):
                        cwd=directory, env=env, check=True)
         compiled[name.removesuffix(".lean").replace("/", ".")] = path.stem
 
+    compile_module("DequeOps.lean")
     compile_module("WalkPrograms.lean")
     compile_module("BatchPrograms.lean")
     compile_module("ValuePrograms.lean")
@@ -299,6 +303,12 @@ def check_public_entry(directory, env):
                    cwd=directory, env=env, check=True)
     # The printed C and the predicted tree still agree. Only executing
     # the imported statements reveals the independent mistakes.
+    compile_module("DequeOpTrees.lean")
+    compile_module("BankSource.lean")
+    compile_module("CSource/Bank/Decode.lean")
+    compile_module("CSource/Bank/Program.lean")
+    expect_failure(scratch("CSourceDeclaredBankOps.lean"), "address_eq", env,
+                   "age_eq", "countWord_eq", "bankOp_eq")
     compile_module("ValueSource.lean")
     compile_module("HashSource.lean")
     compile_module("PolicySource.lean")
@@ -436,6 +446,22 @@ def main():
 
         check_c(root, env, "CSourceReaderCore", "interpreter/internal.h",
                 ("size_t pos; } Reader;", "size_t pos; uint8_t extra; } Reader;", "cursor_type"))
+        check_c(root, env, "Deque", "interpreter/deques.inc",
+                ("index < bank->capacity ?", "index <= bank->capacity ?", "index_source"))
+        check_c(root, env, "CSourceBankStorage", "interpreter/deques.inc",
+                ("deque_index(bank, forward) * bank->stride",
+                 "deque_index(bank, forward) * bank->width", "slot_source"))
+        check_c(root, env, "BankStorageSource", "interpreter/deques.inc",
+                ("slot[1] << 8", "slot[1] << 7", "codec_source"),
+                ("if (oldest) bank->first = deque_index(bank, 1);",
+                 "if (oldest) bank->first = deque_index(bank, 2);", "ring_read"))
+        check_c(root, env, "CSourceMemoryLayout", "interpreter/deques.inc",
+                ("units(out->len, 8)", "units(out->len, 4)", "read_tree"),
+                ("mode == 6 ?", "mode == 7 ?", "bank_selector_tree"))
+        check_c(root, env, "BankSource", "interpreter/internal.h",
+                ("capacity, first, count;", "capacity, count, first;", "descriptor_types"))
+        check_c(root, env, "BankSource", "interpreter/deques.inc",
+                ("age < target->count", "age <= target->count", "op_tree"))
         check_c(root, env, "CSourceDriver", "interpreter/verify.c",
                 ("WALK_MORE } Outcome;", "WALK_MORE = 3 } Outcome;", None))
         check_c(root, env, "CSourceVerifierInput", "interpreter/register_script.h",
