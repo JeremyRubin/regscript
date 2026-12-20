@@ -496,7 +496,12 @@ def joinBits : Program :=
                 (.load vB)),
               (.convert .integral u (.load width))]))])⟩
 
-def join : Program :=
+structure JoinSpec where
+  initial : Nat
+  start : Nat
+  divisor : Nat
+
+def JoinSpec.handler (spec : JoinSpec) : Program :=
   let m : Expr := (.param "m" "Machine *")
   let r : Expr := (.param "r" "Reader *")
   let parts : Expr := (.var "parts" "RsSpan[64]")
@@ -511,7 +516,7 @@ def join : Program :=
       [
         (.declare [(.mk "parts" "RsSpan[64]" none (some "64") false)]),
         (.declare [(.mk "out" "uint8_t[520]" none (some "520") false)]),
-        (.declare [(.named "count" sz), (.initialized "total" sz (.convert .integral sz (.num 0 i)))]),
+        (.declare [(.named "count" sz), (.initialized "total" sz (.convert .integral sz (.num spec.initial i)))]),
         (.branch
           (.unary "!" i
             (.call b callRsSegments
@@ -534,10 +539,10 @@ def join : Program :=
             (.op ">" i (.load total) (.sizeOfExpr (.group vOut)))
             (.unary "!" i
               (.call b callDebit
-                [(.load m), (.call sz callUnits [(.load total), (.convert .integral sz (.num 8 i))])])))
+                [(.load m), (.call sz callUnits [(.load total), (.convert .integral sz (.num spec.divisor i))])])))
           (.ret (.convert .truth b .no))
           .absent),
-        (.declare [(.initialized "offset" sz (.convert .integral sz (.num 0 i)))]),
+        (.declare [(.initialized "offset" sz (.convert .integral sz (.num spec.start i)))]),
         (.forLoop
           (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
           (.op "<" i (.load vI) (.load count))
@@ -575,6 +580,8 @@ def join : Program :=
                     [
                       (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" vOut)),
                       (.load total)])))]))])⟩
+
+def join : Program := JoinSpec.handler {initial := 0, start := 0, divisor := 8}
 
 inductive SumInput where
   | sample | pivot

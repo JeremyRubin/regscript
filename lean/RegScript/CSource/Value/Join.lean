@@ -1,4 +1,5 @@
 import RegScript.CSource.Value.Segments
+import RegScript.CSource.Value.Inverse
 import RegScript.Verifier.Source.Value
 import RegScript.CSourceCharge
 
@@ -35,12 +36,7 @@ private def copy : Tree → Bool
       data part ptr && length part len && advance "offset" inc
   | _ => false
 
-structure Rules where
-  initial : Nat
-  start : Nat
-  divisor : Nat
-
-def decode (tree : Tree) : Option Rules := do
+private def fields (tree : Tree) : Option Value.JoinSpec := do
   let [.node "DeclStmt" [.node "VarDecl parts:RsSpan[64]" []],
        .node "DeclStmt" [.node "VarDecl out:uint8_t[520]" []],
        .node "DeclStmt" [.node "VarDecl count:size_t" [],.node "VarDecl total:size_t" [init]],
@@ -51,12 +47,19 @@ def decode (tree : Tree) : Option Rules := do
     copy (← scan fill) && total (← writeSpan (array "out" 520) write))
   return ⟨← size init,← size off,← charge (← DirectoryLoop.reject check)⟩
 
-theorem decoded : (decode Value.importedJoin).isSome = true := by rfl
+def decode := decodeHandler fields Value.JoinSpec.handler
+
+theorem decoded : (decode Value.importedJoin).isSome = true := by
+  rw [Value.join_source]
+  rfl
+
 def rules := (decode Value.importedJoin).get decoded
 
 theorem round_trip : decode (Value.join.tree false) = some rules := by
   rw [← Value.join_source]
   exact (Option.some_get decoded).symm
+
+theorem emitted : rules.handler = Value.join := by rfl
 
 theorem initial : rules = ⟨0,0,8⟩ := by rfl
 

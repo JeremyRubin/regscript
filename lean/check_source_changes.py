@@ -131,8 +131,7 @@ def change_values(text):
     text = change_handler(text, "readUint", "(.num 8 i)", "(.num 4 i)")
     text = change_handler(text, "joinBits", '(.op ">" i (.convert .integral i (.load shift)) (.num 64 i))',
                           '(.op ">" i (.convert .integral i (.load shift)) (.num 63 i))')
-    start = '(.initialized "offset" sz (.convert .integral sz (.num 0 i)))'
-    text = change_handler(text, "join", start, start.replace("num 0", "num 1"))
+    text = change_handler(text, "join", "start := 0", "start := 1")
     text = change_handler(text, "sumAbs", "bound := 64", "bound := 63")
     text = change_handler(text, "sumAbs", "initial := 0", "initial := 1")
     text = change_handler(text, "sumAbs", "atLeast := ⟨.sample,.pivot⟩", "atLeast := ⟨.pivot,.sample⟩")
