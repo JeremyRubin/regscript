@@ -1,5 +1,6 @@
 import RegScript.CSource.Walk.Main
 import RegScript.CSource.Batch.Limit
+import RegScript.CSource.Batch.Peak
 import RegScript.CSourceReleaseScan
 import RegScript.CSourceDeclaredPreflight
 
@@ -79,13 +80,13 @@ def loop (d : Directory) (wire : Bytes) : Nat → Step.State Unit → Nat → Op
   | 0,_,_ => none
   | fuel+1,c,high => do
     let ((tag,t),n) ← tick d wire c
-    let high := max high n
+    let high := BatchPeak.update high n
     if tag = .more then loop d wire fuel t high else return (tag,high)
 
 def countedStep (d : Directory) (wire : Bytes) (s : Step.State Unit × Nat) :
     Option (Driver.Status × Step.State Unit × Nat) := do
   let ((tag,t),n) ← tick d wire s.1
-  return (tag,t,max s.2 n)
+  return (tag,t,BatchPeak.update s.2 n)
 
 /-- Recover the full machine trace of a terminating cursor scan. The
 wrapper only observes the final status and the greatest batch width. -/
@@ -101,8 +102,8 @@ private theorem trace (d : Directory) (wire : Bytes) (fuel : Nat) {c high tag pe
     | some val =>
       obtain ⟨⟨out,t⟩,n⟩ := val
       have act : countedStep d wire (c,high) = some (out,t,max high n) := by
-        simp [countedStep,next]
-      simp only [next,bind,Option.bind_some] at ran
+        simp [countedStep,next,BatchPeak.update_eq]
+      simp only [next,bind,Option.bind_some,BatchPeak.update_eq] at ran
       cases out with
       | more =>
         obtain ⟨u,path⟩ := ih ran
@@ -156,7 +157,7 @@ private theorem simulate (d : Directory) (wire : Bytes) (size : wire.length ≤ 
       cases done_
       obtain ⟨u,go,_⟩ := native
       refine ⟨max high (amount d wire s),?_,?_⟩
-      · cases tag <;> simp [loop,tick_eq d wire rep safe size,go,Driver.scanTag]
+      · cases tag <;> simp [loop,BatchPeak.update_eq,tick_eq d wire rep safe size,go,Driver.scanTag]
       · intro eq k; subst tag
         have sr := (ReleaseScan.grammar (restricted d k) false).step_result wire s safe.window.1 safe.window.2
         rw [restricted_step d wire s k _ act (by simp)] at sr
@@ -166,7 +167,7 @@ private theorem simulate (d : Directory) (wire : Bytes) (size : wire.length ≤ 
       obtain ⟨u,go,relation,_⟩ := native
       obtain ⟨out,ran,meaning⟩ := ih (max high (amount d wire s)) relation (g.valid_next safe act) done_
       refine ⟨out,?_,?_⟩
-      · simpa [loop,tick_eq d wire rep safe size,go] using ran
+      · simpa [loop,BatchPeak.update_eq,tick_eq d wire rep safe size,go] using ran
       · intro eq k
         have sr := (ReleaseScan.grammar (restricted d k) false).step_result wire s safe.window.1 safe.window.2
         rw [restricted_step d wire s k _ act (by simp)] at sr

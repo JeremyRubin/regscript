@@ -194,7 +194,8 @@ run_cmd do
       ``BatchCursor.cursor_byte, ``BatchCursor.replay_outside, ``BatchCursor.replay_bank,
       ``BatchCursor.arguments_bind, ``BatchCursor.visit_eq, ``BatchCursor.replay_eq, ``BatchCursor.replayFrame_eq,
       ``BatchCursor.reserve_slots, ``BatchScratch.replay_fits, ``BatchCursor.returned, ``BatchCursor.main_eq,
-      ``ReleaseScan.callsWalk, ``BatchScratch.preflight_trace, ``BatchScratch.preflight_eq,
+      ``ReleaseScan.callsWalk, ``BatchPeak.round_trip, ``BatchPeak.update_eq,
+      ``BatchScratch.preflight_trace, ``BatchScratch.preflight_eq,
       ``ExecRange.mainWalk, ``DeclaredWalk.main_eq, ``ReleaseLayout.query_calls,
       ``Reserve.round_trip, ``Reserve.early, ``Reserve.run_eq, ``Reserve.single_eq,
       ``Declared.exit_state, ``Declared.run_eq, ``imported_pooled, ``imported_standalone] do

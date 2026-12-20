@@ -233,6 +233,8 @@ def check_public_entry(directory, env):
                           'callFree [(.convert .bit "void *" (.load storage))]')
             text = change(text, '(.enumVal "RS_WORKSPACE_ALLOCATION")',
                           '(.enumVal "RS_WORKSPACE_OK")')
+            cursors = '(.op ">" i (.load cursors) (.load (.arrow "max_cursors" u (.load d))))'
+            text = change(text, cursors, cursors.replace(">", "<"))
             text = change(text, "shift := 1", "shift := 2")
             text = change(text, "dispatch := [.debit 1, .increment]",
                           "dispatch := [.increment, .debit 1]")
@@ -460,6 +462,7 @@ def check_public_entry(directory, env):
     compile_module("CSource/Directory/Header.lean")
     expect_failure(scratch("CSource/Directory/Reader.lean"), "fields_eq", env)
     compile_module("Verifier/Source/Batch.lean")
+    expect_failure(scratch("CSource/Batch/Peak.lean"), "update_eq", env)
     compile_module("CSource/Batch/Decode.lean")
     compile_module("CSource/Batch/Read.lean")
     compile_module("CSource/Batch/Scan.lean")
