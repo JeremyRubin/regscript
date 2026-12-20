@@ -315,6 +315,8 @@ private def paths :""")
             text = change(text, save, save.replace('"next"', '"result"'))
             text = change(text, '(.convert .integral sz (.load count))',
                           '(.convert .integral sz (.load vPrefix))')
+            result = '(.cond i (.convert .integral i (.load ok)) (.enumVal "COMPLETE") (.enumVal "INVALID"))'
+            text = change(text, result, result.replace("INVALID", "SUCCESS_MARKER"))
             path_width = '(.designator "[OP_PATH]" (.convert .integral w8 (.num 5 i)))'
             text = change(text, path_width, path_width.replace("num 5", "num 4"))
             batch = '(.op "<" i\n                                    (.load (.arrow "loops" u (.load s)))'
@@ -489,7 +491,8 @@ private def paths :""")
                    "branch_limit", "too_long", "charge_eq", "loop_args", "branch_args")
     compile_module("CSource/Header/BaseRead.lean")
     compile_module("CSource/Header/BaseSwitch.lean")
-    expect_failure(scratch("CSourceScanBase.lean"), "widths", env, "vector_order", "selected_atom")
+    expect_failure(scratch("CSourceScanBase.lean"), "widths", env,
+                   "vector_order", "selected_atom", "result_eq")
     expect_failure(scratch("CSource/Header/BankRead.lean"), "fields", env)
     compile_module("CSource/Frame/BranchIR.lean")
     expect_failure(scratch("CSource/Frame/RepeatIR.lean"), "scan", env, "active")
