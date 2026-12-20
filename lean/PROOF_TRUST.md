@@ -1472,8 +1472,9 @@ proofs, either integer reader or writer execution proof, the `PATH`
 leaf proof, the SIGHASH row writer or a listed memory dependency.
 It also requires the physical span bounds, length and digest helpers,
 `HASH` execution, `CHAIN` subtraction and call selection, and the
-positive portable loop proof. The empty helper is checked separately
-because the handler bypasses it.
+positive portable loop proof. For `PATH` it checks the sibling byte
+count and both prices before the preimage test. The empty `CHAIN`
+helper is checked separately because the handler bypasses it.
 The reader agreement lemmas are checked separately. Review the
 theorem statements and their mapping to C to judge what the
 connection establishes.
@@ -1546,7 +1547,7 @@ release proof uses LP64.
 | --- | --- |
 | `HASH` | A successful [segment read](RegScript/CSource/Memory/Bounds.lean) produced at most 64 spans. The length guard precedes the debit. |
 | `CHAIN` | The guard leaves room for two more spans and caps the preimage at 1,024 bytes. The stop byte limits the loop to 255 rounds. [Receipt arithmetic](RegScript/CSource/Charge/Receipt.lean) checks the product before narrowing it. |
-| `PATH` | C computes the prices before checking the preimage length. `before_guard` allows a 4,000,000-byte prefix plus 80 bytes for two counters and two nodes. It covers both pricing branches. |
+| `PATH` | The [physical handler](RegScript/CSource/Physical/Path.lean) reads a prefix of at most 520 bytes. Two counters and two nodes add at most 80 bytes. The [length and price proofs](RegScript/CSource/Charge/Path.lean) check the unsigned products, LP64 sums and receipt conversion using this read. `before_guard` covers both pricing branches even for prefixes up to 4,000,000 bytes. |
 | Policy hashes | The [operand proof](RegScript/CSource/Memory/OperandSize.lean) derives a 520-byte limit from register sizes, bank invariants and selector semantics. The [physical handler](RegScript/CSource/Physical/Policy.lean) uses this bound for the [inline fee and block count](RegScript/CSource/Charge/PolicyHash.lean). |
 
 [Instruction agreement](RegScript/ReleaseOrdinary.lean) connects

@@ -92,7 +92,7 @@ handwritten interpretation. The following paths are relative to
 | `Policy/` words | [Signed input](RegScript/CSource/Policy/Number.lean), [signed output](RegScript/CSource/Policy/Encode.lean), [CompactSize](RegScript/CSource/Policy/Compact.lean) and [conversion switch](RegScript/CSource/Policy/Boundary.lean) |
 | `Policy/` callbacks | [Descriptor construction](RegScript/CSource/Policy/Load.lean), [signature arguments and prices](RegScript/CSource/Policy/Schnorr.lean) and [host contract](RegScript/CSourceCurves.lean) |
 | `Charge/` | [Tree decoder](RegScript/CSource/Charge/Decode.lean), [round trips](RegScript/CSource/Charge/RoundTrip.lean), [counter updates](RegScript/CSourceCharge.lean) and [policy charges](RegScript/CSource/Policy/Work.lean) |
-| `Charge/` hash pricing | [Clang reader](RegScript/CSource/Charge/Price.lean), [word interpreter](RegScript/CSource/Charge/Arithmetic.lean), [intermediate bounds](RegScript/CSource/Charge/PriceBounds.lean), [calls](RegScript/CSource/Charge/Hash.lean), [receipts](RegScript/CSource/Charge/Receipt.lean) and [policy hashes](RegScript/CSource/Charge/PolicyHash.lean) |
+| `Charge/` hash pricing | [Clang reader](RegScript/CSource/Charge/Price.lean), [word interpreter](RegScript/CSource/Charge/Arithmetic.lean), [intermediate bounds](RegScript/CSource/Charge/PriceBounds.lean), [calls](RegScript/CSource/Charge/Hash.lean), [receipts](RegScript/CSource/Charge/Receipt.lean), [PATH pricing before the size check](RegScript/CSource/Charge/Path.lean) and [policy hashes](RegScript/CSource/Charge/PolicyHash.lean) |
 
 The [walk proof guide](PROOF_TRUST.md#what-happens-at-a-frame-boundary)
 follows one frame through the imported code and the release model.
