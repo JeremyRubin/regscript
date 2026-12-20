@@ -66,7 +66,7 @@ private theorem collect_size (m : Machine ctx) {ord : Option Nat} {steps : List 
   | nil => cases ok; exact short
   | cons i is ih =>
     rw [MemoryServices.collect,List.foldlM_cons] at ok
-    have step := bindAction (codeByte (ctx := ctx)) fun sel => append ord parts sel
+    have step := bindAction (codeByte (ctx := ctx)) fun sel => (append ord parts sel).val
     have same : (do MemoryServices.append ord parts (← ReleaseReaders.codeByte)) =
         (do appendSegment ord parts (← ReleaseMachine.codeByte)) := by
       simp only [MemoryServices.append_eq,ReleaseReaders.codeByte_eq]

@@ -1,4 +1,4 @@
-import RegScript.CSource.Physical.Write
+import RegScript.CSource.Physical.Preserve
 
 namespace RegScript.CSource.Physical
 open VM ReleaseWords EffectSimulation DeclaredBanks ResidentRegisters
@@ -12,12 +12,14 @@ private def observeSource (out : ValueInput × Machine ctx) :=
 may consume the bytes or forward that pointer to the next write. -/
 structure Source (ctx : Invocation) (spec : ReleaseMachine.Op Bytes) where
   run : Step (Machine ctx) ValueInput
+  preserves : Preserves run
   live : ∀ m x t, run m = some (x,t) → t.live x
   correct : ∀ m, (run m).map observeSource = spec (view m)
 
 private def beforeSource {f : ReleaseMachine.Op α} {g : α → ReleaseMachine.Op Bytes}
-    (a : Action ctx f) (next : ∀ u, Source ctx (g u)) : Source ctx (f >>= g) where
+    (a : Action ctx f) (keep : Preserves a.run) (next : ∀ u, Source ctx (g u)) : Source ctx (f >>= g) where
   run := a.run >>= fun u => (next u).run
+  preserves := Preserves.bind keep fun u => (next u).preserves
   live m x t hit := by
     obtain ⟨⟨u,s⟩,_,ok⟩ := Option.bind_eq_some_iff.mp hit
     exact (next u).live s x t ok
@@ -31,12 +33,18 @@ private def beforeSource {f : ReleaseMachine.Op α} {g : α → ReleaseMachine.O
 
 private def constant (v : Bytes) : Source ctx (pure v) where
   run m := some (.buffer v,m)
+  preserves := preserves_pure _
   live _ _ _ hit := by cases hit; rfl
   correct _ := rfl
 
 private def register (r : Register) :
     Source ctx (do return (← get).registers r) where
   run m := (m.cells.input r).map (·,m)
+  preserves := by
+    intro m x t hit
+    obtain ⟨_,_,eq⟩ := Option.map_eq_some_iff.mp hit
+    cases eq
+    exact ⟨rfl,rfl⟩
   live m x t hit := by
     obtain ⟨_,got,eq⟩ := Option.map_eq_some_iff.mp hit
     cases eq
@@ -52,6 +60,15 @@ private def bankInput (id age : Nat) : Source ctx (ReleaseMachine.readBank id ag
   run := MemoryServices.readCode.eval ValueInput.length
     (fun m => (m.cells.bankInput ctx.backing ctx.bankBytes m.table id age).map (·,m))
     (fun n => (debit n).run)
+  preserves := by
+    rw [MemoryServices.read_eval]
+    apply Preserves.bind
+    · intro m x t hit
+      obtain ⟨_,_,eq⟩ := Option.map_eq_some_iff.mp hit
+      cases eq
+      exact ⟨rfl,rfl⟩
+    · intro x
+      exact Preserves.bind (preserves_debit _) (fun _ => preserves_pure _)
   live m x t hit := by
     simp only [MemoryServices.read_eval,StateT.bind,bind,Option.bind_eq_some_iff,
       Option.map_eq_some_iff,debit] at hit
@@ -75,24 +92,27 @@ def select (ord : Option Nat) (sel : UInt8) : Source ctx (ReleaseMachine.source 
   cases MemoryServices.decode sel ord.isSome with
   | reg r => exact register r
   | bytes v => exact constant v
-  | ordinal => exact beforeSource (liftAction ord) fun i => constant [i.toUInt8]
-  | invalid => exact ⟨failure,(by intro _ _ _ h; cases h),fun _ => rfl⟩
+  | ordinal => exact beforeSource (liftAction ord) (preserves_lift _) fun i => constant [i.toUInt8]
+  | invalid => exact ⟨failure,(by intro _ _ _ h; cases h),(by intro _ _ _ h; cases h),fun _ => rfl⟩
   | bank id mode =>
     simp only [RestrictedC.BankSelector.lookup,MemoryServices.read_eq]
     split
     · exact bankInput id mode
-    · apply beforeSource (liftAction ord)
+    · apply beforeSource (liftAction ord) (preserves_lift _)
       intro i
       unfold ReleaseMachine.bankCount
-      apply beforeSource (count id)
+      apply beforeSource (count id) (preserves_count id)
       intro n
-      exact beforeSource (guardAction _) fun _ => bankInput id _
+      exact beforeSource (guardAction _) (preserves_guard _) fun _ => bankInput id _
 
 /-- A failed selector read prevents any workspace access. Both byte
 consumers and forwarding instructions keep the same resolver. -/
 def operandInput (ord : Option Nat) :
     Source ctx (ReleaseWords.operand (ReleaseMachine.effects ord)) where
   run := MemoryServices.operandCode.eval codeByte.run (fun sel => (select ord sel).run)
+  preserves := by
+    rw [MemoryServices.operand_code]
+    exact Preserves.bind preserves_byte (fun sel => (select ord sel).preserves)
   live m x t hit := by
     simp only [MemoryServices.operand_code,RestrictedC.operandProgram,RestrictedC.OperandStep.eval,
       StateT.bind,bind] at hit
@@ -100,7 +120,7 @@ def operandInput (ord : Option Nat) :
     exact (select ord sel).live s x t ok
   correct m := by
     rw [MemoryServices.operand_code]
-    exact (beforeSource (g := ReleaseMachine.source ord) codeByte (select ord)).correct m
+    exact (beforeSource (g := ReleaseMachine.source ord) codeByte preserves_byte (select ord)).correct m
 
 def Source.load {spec : ReleaseMachine.Op Bytes} (a : Source ctx spec) : Action ctx spec where
   run m := (a.run m).map (fun (x,t) => (t.value x,t))
@@ -108,6 +128,13 @@ def Source.load {spec : ReleaseMachine.Op Bytes} (a : Source ctx spec) : Action 
     rw [← a.correct m]
     simp only [Option.map_map]
     rfl
+
+theorem Source.preserves_load {spec : ReleaseMachine.Op Bytes} (a : Source ctx spec) :
+    Preserves a.load.run := by
+  intro m v t hit
+  obtain ⟨⟨x,u⟩,got,eq⟩ := Option.map_eq_some_iff.mp hit
+  cases eq
+  exact a.preserves m x _ got
 
 def source (ord : Option Nat) (sel : UInt8) : Action ctx (ReleaseMachine.source ord sel) :=
   (select ord sel).load

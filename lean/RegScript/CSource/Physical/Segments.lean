@@ -51,10 +51,24 @@ private theorem group_view (m : Machine ctx) (n : Nat) (parts : List Bytes) :
     rw [same]
     rfl
 
+private theorem group_preserves (n : Nat) (parts : List Bytes) :
+    Preserves (ctx := ctx) (fun m => group m n parts) := by
+  intro m a t hit
+  dsimp only [group] at hit
+  split at hit
+  · cases hit
+  · rename_i spans next got
+    cases hit
+    exact ⟨rfl,capture_slots ((m.cells.capture_eq ctx.backing m.valid m.fits m.bound 0 n).symm.trans got)⟩
+
 def append (ord : Option Nat) (parts : List Bytes) (sel : UInt8) :
-    Action ctx (ReleaseMachine.appendSegment ord parts sel) := by
+    {a : Action ctx (ReleaseMachine.appendSegment ord parts sel) // Preserves a.run} := by
   by_cases plural : 128 ≤ sel.toNat ∧ sel.toNat < 192
-  · refine ⟨fun m => if parts.length+(sel.toNat-127) ≤ 64 then group m (sel.toNat-127) parts else none, ?_⟩
+  · refine ⟨⟨fun m => if parts.length+(sel.toNat-127) ≤ 64 then group m (sel.toNat-127) parts else none, ?_⟩, by
+      intro m a t h
+      split at h
+      · exact group_preserves _ _ m a t h
+      · cases h⟩
     intro m
     have bank (d : Descriptor) (ok : m.table.banks[0]? = some d) :
         ((view m).banks[0]?) = some (d.view m.table.arena) := by simp [view, Table.view,ok]
@@ -84,12 +98,22 @@ def append (ord : Option Nat) (parts : List Bytes) (sel : UInt8) :
         rfl
   · unfold ReleaseMachine.appendSegment
     rw [if_neg plural]
-    exact bindAction (guardAction _) fun _ => bindAction (source ord sel) fun v => pureAction (parts++[v])
+    refine ⟨bindAction (guardAction _) (fun _ => bindAction (source ord sel)
+      (fun v => pureAction (parts++[v]))),?_⟩
+    exact preserves_bind (preserves_guard _) fun _ =>
+      preserves_bind (select ord sel).preserves_load fun _ => preserves_pure _
 
 private def foldAction (f : α → β → ReleaseMachine.Op α) (get : ∀ a b, Action ctx (f a b)) :
     (xs : List β) → (a : α) → Action ctx (xs.foldlM f a)
   | [], a => pureAction a
   | b::bs, a => bindAction (get a b) fun x => foldAction f get bs x
+
+private theorem fold_preserves (f : α → β → ReleaseMachine.Op α) (get : ∀ a b, Action ctx (f a b))
+    (keep : ∀ a b, Preserves (get a b).run) (xs : List β) (a : α) :
+    Preserves (foldAction f get xs a).run := by
+  induction xs generalizing a with
+  | nil => exact preserves_pure _
+  | cons b bs ih => exact preserves_bind (keep a b) ih
 
 def segments (ord : Option Nat) : Action ctx (ReleaseMachine.segments ord) := by
   unfold ReleaseMachine.segments
@@ -97,8 +121,20 @@ def segments (ord : Option Nat) : Action ctx (ReleaseMachine.segments ord) := by
   apply bindAction (guardAction _); intro _
   apply bindAction (debit _); intro _
   apply bindAction (foldAction _ (fun parts _ =>
-    bindAction codeByte fun sel => append ord parts sel) _ _)
+    bindAction codeByte fun sel => (append ord parts sel).val) _ _)
   intro parts
   exact bindAction (debit _) fun _ => pureAction parts
+
+theorem preserves_segments (ord : Option Nat) : Preserves (segments (ctx := ctx) ord).run := by
+  unfold segments
+  apply preserves_bind preserves_byte; intro n
+  apply preserves_bind (preserves_guard _); intro _
+  apply preserves_bind (preserves_debit _); intro _
+  apply preserves_bind
+  · apply fold_preserves
+    intro parts _
+    exact preserves_bind preserves_byte (fun sel => (append ord parts sel).property)
+  · intro _
+    exact preserves_bind (preserves_debit _) (fun _ => preserves_pure _)
 
 end RegScript.CSource.Physical
