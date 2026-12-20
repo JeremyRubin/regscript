@@ -119,7 +119,7 @@ theorem returned (storage : Storage) (order : Order) (scratch : Driver.Scratch) 
   exact ⟨tag,t,path⟩
 
 noncomputable def main (storage : Storage) (order : Order) (scratch : Driver.Scratch) (e : Effects σ)
-    (call : Invoke σ) (d : Directory) (s : σ) : Option σ :=
+    (call : Invoke σ) (d : Directory) (s : σ) : Option (Option σ) :=
   DeclaredWalk.mainUsing scratch d s (step storage order e call d)
 
 /-- A completed preflight suffices even if execution fails in a batch.
@@ -129,11 +129,12 @@ theorem main_eq (storage : Storage) (order : Order) (scratch : Driver.Scratch) (
     {code : List ReleaseControl.Instr} (size : d.main.length ≤ 4000000)
     (parsed : ReleaseControl.scan d false d.main = .code code)
     (fits : BatchScratch.peak code ≤ storage.slots) :
-    main storage order scratch e call d s = DeclaredWalk.main scratch e call d s := by
+    main storage order scratch e call d s = some (DeclaredWalk.main scratch e call d s) := by
   have scanned := BatchScratch.scanned parsed fits
   rw [DeclaredWalk.main,Walk.definition_eq]
-  exact (DeclaredWalk.mainUsing_eq scratch e call (restricted d storage.slots) s
+  apply (DeclaredWalk.mainUsing_eq scratch e call (restricted d storage.slots) s
     (bounded storage order e safe call d) size scanned).trans
+  exact congrArg (fun result => some result.join)
     (DeclaredWalk.mainUsing_eq scratch e call (restricted d storage.slots) s
       (ordinary d storage.slots e call) size scanned).symm
 

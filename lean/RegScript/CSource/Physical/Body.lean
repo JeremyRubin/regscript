@@ -32,8 +32,9 @@ def Report.receipt : Report → Option Receipt
   | .done r => r
   | .failed _ => none
 
-/-- A C rejection is a completed report. Unsupported cleanup cannot
-produce a report, even when the walk already rejected. -/
+/-- After admission the debit and scan must both return. A missing
+walk transition or an invalid free cannot produce a report, even
+when the program would otherwise reject. -/
 noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : DeclaredWorkspace.Workspace)
     (scratch : Driver.Scratch) (host : ReleaseMachine.Host) (stream : Bytes) (entry : Receipt)
     (a : ReleaseDirectory.Scanned Def) (valid : Available a) : Option Report := do
@@ -49,18 +50,19 @@ noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : Decla
       match BatchCursor.reserve w arrays scan.2 d.bankBytes with
       | none => return .failed (BatchCursor.request arrays scan.2 d.bankBytes)
       | some backing =>
+        let banks := DeclaredBanks.Table.fresh backing.bank d.banks
+        let start := Physical.startIn w.resident banks (valid _) paid stream
+        let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
+        let e := engine d lexical
+        let call := DeclaredWalk.call scratch e d a.summaries
+        let walked ← BatchCursor.main backing order scratch e call d start
         let result : Option Receipt := do
-          let banks := DeclaredBanks.Table.fresh backing.bank d.banks
-          let start := Physical.startIn w.resident banks (valid _) paid stream
-          let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
-          let e := engine d lexical
-          let call := DeclaredWalk.call scratch e d a.summaries
-          let final ← BatchCursor.main backing order scratch e call d start
+          let final ← walked
           guard (DequeControl.plan.drained final.stream.isEmpty)
           return PhysicalReceipt.observe entry final
         let _ ← BatchCursor.release backing
         return .done result
-  | _,_ => return .done none
+  | _,_ => none
 
 noncomputable def report (engine : Engine) (order : BatchCursor.Order)
     (workspace : DeclaredWorkspace.Workspace) (scratch : Driver.Scratch)

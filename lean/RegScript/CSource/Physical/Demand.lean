@@ -78,7 +78,9 @@ theorem report_eq (engine : Engine) (model : MainAgrees engine) (safe : Safe eng
       | none => rfl
       | some backing =>
         rw [BatchCursor.reserve_supplied alloc]
-        simp only [BatchCursor.release_eq alloc,bind,Option.bind_some]
+        simp only [BatchCursor.release_eq alloc,BatchCursor.supplied,bind,Option.bind_some]
+        rw [BatchCursor.main_eq backing order scratch _ (safe _ _ _) _ _ _ mainSize sc
+          (Nat.le_of_eq (BatchCursor.reserve_slots alloc).symm)]
         rfl
 
 theorem denied_bounds {w : Workspace} {program : Bytes} {ticks : Nat} {q : Request}

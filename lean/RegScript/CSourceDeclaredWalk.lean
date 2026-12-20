@@ -119,15 +119,16 @@ theorem call_eq (scratch : Scratch) (e : Effects σ) (d : Directory) (defs : Lis
   rw [callSource_eq scratch e d defs bounded]
   rfl
 
+/-- A missing transition cannot be observed as a rejecting status.
+The ordinary interpreter view below keeps just the script result. -/
 noncomputable def mainUsing (scratch : Scratch) (d : Directory) (s : σ)
-    (step : ExecRange.Transition σ) : Option σ := do
+    (step : ExecRange.Transition σ) : Option (Option σ) := do
   let (tag,t) ← result (Walk.Returned step (Walk.start d.main scratch s))
-  guard (DequeControl.plan.complete tag)
-  return t.payload
+  return if DequeControl.plan.complete tag then some t.payload else none
 
 noncomputable def main (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
     (d : Directory) (s : σ) : Option σ :=
-  mainUsing scratch d s (ReleaseExecHeader.step e call d Walk.initial.definition [] d.main)
+  (mainUsing scratch d s (ReleaseExecHeader.step e call d Walk.initial.definition [] d.main)).join
 
 theorem mainUsing_eq (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
     (d : Directory) (s : σ) {reader : ExecRange.Transition σ}
@@ -135,19 +136,20 @@ theorem mainUsing_eq (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
     (size : d.main.length ≤ 4000000)
     (scanned : ReleaseControl.scanBytes d false d.main.length ⟨0,0⟩ d.main = .complete) :
     mainUsing scratch d s (ReleaseExecHeader.stepWith reader) =
-      ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s := by
+      some (ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s) := by
   obtain ⟨tag,t,trace,obs⟩ := ExecRange.mainWalk e call d d.main scratch s agree size scanned
   unfold mainUsing
   rw [result_eq trace (fun _ other => main_unique other trace)]
   cases ans : ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s with
-  | none => rw [ans] at obs; simp [DequeControl.complete_eq,obs,guard,failure]
-  | some u => rw [ans] at obs; simp [DequeControl.complete_eq,obs.1,obs.2,guard]
+  | none => rw [ans] at obs; simp [DequeControl.complete_eq,obs]
+  | some u => rw [ans] at obs; simp [DequeControl.complete_eq,obs.1,obs.2]
 
 theorem main_eq (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
     (d : Directory) (s : σ) (size : d.main.length ≤ 4000000)
     (scanned : ReleaseControl.scanBytes d false d.main.length ⟨0,0⟩ d.main = .complete) :
     main scratch e call d s = ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s := by
-  rw [main,Walk.definition_eq]
-  exact mainUsing_eq scratch e call d s (ExecRange.standard _ _ _ _ _ _) size scanned
+  rw [main,Walk.definition_eq,ReleaseExecHeader.step,
+    mainUsing_eq scratch e call d s (ExecRange.standard _ _ _ _ _ _) size scanned]
+  rfl
 
 end RegScript.CSource.DeclaredWalk

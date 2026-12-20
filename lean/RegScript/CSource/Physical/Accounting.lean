@@ -29,8 +29,9 @@ theorem conserved (engine : Engine) (order : BatchCursor.Order) (workspace : Dec
         · cases ran
         · rename_i backing alloc
           simp only [BatchCursor.release_eq alloc,Report.receipt,bind,pure,Option.bind_some,
-            Option.bind_eq_some_iff] at ran
-          obtain ⟨m,_,_,_,out⟩ := ran
+            Option.bind_assoc] at ran
+          simp only [Option.bind_eq_some_iff] at ran
+          obtain ⟨_,_,m,_,_,_,out⟩ := ran
           cases out
           exact charged initial m.balance fits
     · cases ran
