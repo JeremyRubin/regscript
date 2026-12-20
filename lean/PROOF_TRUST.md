@@ -204,10 +204,11 @@ because it checks `static inline ` and `walk_header` separately.
 This caught a bug in the first version of the reader.
 
 The proof checks the actual recovered records. It does not establish
-correctness of the parser on arbitrary C. The six [workspace bodies](RegScript/CSource/Workspace/Recover.lean)
-also have proofs that reduce the parser itself in Lean. All of these
-checks rely on the Clang frontend and JSON normalization. The
-execution proofs below address the meaning of the operations.
+correctness of the parser on arbitrary C. Lean also evaluates the
+parser itself for the six [workspace bodies](RegScript/CSource/Workspace/Recover.lean)
+and [SIGHASH](RegScript/CSource/Value/SighashRecovery.lean).
+All of these checks rely on the Clang frontend and JSON normalization.
+The execution proofs below address the meaning of the operations.
 
 ### Which release handlers still use printed C?
 
@@ -1205,6 +1206,32 @@ The [paired test](../demo/test_register_deque.py) changes just that
 bit. Both programs read the newest bank value and push their result
 into the same bank. The test checks the new bytes, the original slot
 and the hash counters in both cases.
+
+### Can two SIGHASH bodies decode to the same settings?
+
+Only if their normalized Clang trees are equal. The [generator](RegScript/Verifier/Programs/Value.lean)
+takes six fields covering the cost, the two flag ranges, the adjusted
+index and the result width. The [reader](RegScript/CSource/Value/Sighash.lean)
+checks the statements independently, then renders the recovered
+fields and compares the entire tree. `decode_unique` applies to
+every successful read. The converse, `decode_iff`, holds for every
+combination of the [supported integer literals](RegScript/CSource/Value/Operands.lean)
+with the second range starting at `0x81`. It says the reader
+accepts exactly the tree the generator builds from those settings.
+The release checks separately fix the six numbers.
+
+[`release_iff`](RegScript/CSource/Value/SighashRecovery.lean) compares
+that reader with the general parser. For any typed input tree, the
+reader returns the release settings exactly when the parser returns
+the record found under `sighash` in the imported verifier. This
+additional check runs in the Lean kernel. It does not add a second
+parse to opcode execution.
+
+These checks serve different purposes. Changing the final source to
+row zero in both Lean and C keeps the two versions in sync. The
+independent statement check rejects that change because the span
+must use `index`. Changing the charge to eight ticks instead is
+valid syntax. The release pricing proof rejects it.
 
 ### What does SIGHASH copy on a cache hit?
 
