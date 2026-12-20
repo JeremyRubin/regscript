@@ -226,8 +226,10 @@ and the proof of `sourceOrdinary_eq`.
   scratch bytes. `fill` proves that each copy preserves the remaining
   suffix. The returned prefix is exactly the concatenation. The
   [segment sum bound](RegScript/CSource/Value/Segments.lean) applies
-  before the final size check, assuming at most 64 spans of at most
-  520 bytes each.
+  before the final size check. [Physical segment reads](RegScript/CSource/Memory/SegmentSize.lean)
+  return at most 64 spans of at most 520 bytes each. A plural selector
+  takes its values from live bank slots. Every partial sum is at most
+  33,280 bytes, leaving room to add the two `CHAIN` fields in `size_t`.
 * [`HASH`](RegScript/CSource/Hash/Vector.lean) recovers the initial
   total, width and preimage limits and block charge.
   [`CHAIN`](RegScript/CSource/Hash/Chain.lean) also checks the
@@ -305,6 +307,7 @@ named theorems when Lean checks the changed program.
 | Shift by three bits to select the opcode family | `HeaderDispatch.split_eq` |
 | Debit two ticks for dispatch | `HeaderDispatch.paid_eq` |
 | Skip the vector prefix twice and ignore the count | `BaseScan.vector_order` |
+| Remove the zero-round guard from `declared_chain_work` | `declared_chain_safe` |
 | Read four bytes for `OP_PATH` | `BaseScan.widths` and `selected_atom` |
 | Allow a batch at the repeat limit | `HeaderBatch.allows_eq` |
 | Shift an encoded age delta by two bits | `change_eq` and `delta_eq` |
@@ -819,6 +822,49 @@ remaining balance in place of the spent counter. The generator and
 Clang must agree on these changes. `spanUnits_exact`, `debit_eq`
 and `repeatDebit_eq` must detect them in the accounting proofs.
 
+### Where can C hash pricing disagree with natural numbers?
+
+Consider a chain with zero rounds. Lean evaluates `0 - 1` on
+natural numbers to zero. C evaluates `rounds - 1` in `unsigned int`
+and gets 4,294,967,295. Assigning that result to a 64-bit `size_t`
+preserves the large value. The guard in `rounds ? rounds - 1 : 0`
+matters even when the formulas look identical in Lean.
+
+The [price reader](RegScript/CSource/Charge/Price.lean) decodes
+expressions, helper calls and local bindings. It accepts a function
+only if reconstructing the typed tree gives the entire imported
+declaration. [Recovery](RegScript/CSourceCompute.lean) checks all
+seven functions in [hash.c](../interpreter/hash.c) against their
+[Lean programs](RegScript/HashPricing.lean). The [mutation test](check_source_changes.py)
+removes the guard and regenerates C. Tree recovery and the
+natural-number equations still succeed. `declared_chain_safe` fails
+because zero rounds can now reach the subtraction.
+
+The [word interpreter](RegScript/CSource/Charge/Arithmetic.lean)
+uses the common type of each operation in the [tree](RegScript/HashPricingTrees.lean).
+It evaluates every initializer and only the selected conditional
+arm. The [bounds proofs](RegScript/CSource/Charge/PriceBounds.lean)
+exclude division by zero, subtraction below zero and intermediate
+results outside the nonnegative range of a signed 32-bit integer.
+That range makes all the integer casts exact. [Helper calls](RegScript/CSource/Charge/Hash.lean)
+use the recovered `blocks` body and [`units` arithmetic](RegScript/CSourceCharge.lean).
+These calculations cover 32-bit and 64-bit `size_t`. The surrounding
+release proof uses LP64.
+
+| Caller | Where the bound comes from |
+| --- | --- |
+| `HASH` | A successful [segment read](RegScript/CSource/Memory/Bounds.lean) produced at most 64 spans. The length guard precedes the debit. |
+| `CHAIN` | The guard leaves room for two more spans and caps the preimage at 1,024 bytes. The stop byte limits the loop to 255 rounds. [Receipt arithmetic](RegScript/CSource/Charge/Receipt.lean) checks the product before narrowing it. |
+| `PATH` | C computes the prices before checking the preimage length. `before_guard` allows a 4,000,000-byte prefix plus 80 bytes for two counters and two nodes. It covers both pricing branches. |
+| Policy hashes | The [operand proof](RegScript/CSource/Memory/OperandSize.lean) derives a 520-byte limit from register sizes, bank invariants and selector semantics. The [physical handler](RegScript/PhysicalPolicy.lean) uses this bound for the [inline fee and block count](RegScript/CSource/Charge/PolicyHash.lean). |
+
+[Instruction agreement](RegScript/ReleaseOrdinary.lean) connects
+the declared debits and block counts to the executable specification.
+The [physical counters](RegScript/PhysicalEffects.lean) track the
+32-bit projection of the cumulative totals. The correspondence still
+depends on Clang's typed import, the interpretation of the restricted
+operators and calls, and the host digest contract.
+
 ### How does the physical machine compare with the specification?
 
 [`run_deque_program`](RegScript/CSource/Directory/Control.lean) has
@@ -865,7 +911,7 @@ result can depend on several kinds of source check.
 | [Policy dispatch](RegScript/CSourceReleaseRoute.lean) | The typed switch supplies the labels and arm bodies. `route_eq` checks every byte. | The enum values come from the C headers. Each selected handler needs its own effects argument. |
 | [Arithmetic](RegScript/CSourceReleaseArithmetic.lean) | `IR.parseSwitch` reads the typed preamble. `IR.eval` and `IR.perform` interpret word operations and short-circuit writes. `run_eq` checks the result for every selector and service state. | Inspect operand widths, service call shapes, enum values and the handling of a failed second write. |
 | [Word operations](RegScript/CSourceWordBytes.lean) | The generated loops and evaluator use `readOrder` and `writeOrder` for byte order and shift counts. `read_eq` and `write_eq` cover both byte orders. | Review the bounds on the caller's buffers and the loop indices. |
-| [Hash charges](RegScript/CSourceCompute.lean) | `chain_eq` and `path_eq` evaluate the generated expressions and compare the results with the declared tariff. | Review natural-number arithmetic against C intermediate widths and the bounds supplied by callers. |
+| [Hash charges](#where-can-c-hash-pricing-disagree-with-natural-numbers) | Recover all seven helpers, evaluate at the C integer widths and compare the declared debits and block counts with the specification. | Review the typed tree, caller and helper interpretation, and the host contract. |
 | [Entry debit](RegScript/PooledEntry.lean) | [`invoke_eq`](RegScript/CSource/Declared/Run.lean) compares the imported size and divisor, LP64 unit cost and debit with `atEntry`. | Review the helper models and the bounded span supplied by the caller. |
 | [Transaction reservation](RegScript/CSource/Reserve/Entry.lean) | Interpret the [Clang loop and stores](RegScript/CSource/Reserve/Plan.lean). [`reserve_eq`](RegScript/Admission.lean) gives the sum and resulting balances on resolved inputs. | Review the record backing and [reader primitives](RegScript/CSourceReaderCore.lean). |
 
