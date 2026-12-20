@@ -1,4 +1,5 @@
 import RegScript.CSource.Physical.Lowering
+import RegScript.CSource.Physical.Measured
 import RegScript.CSource.Physical.Result
 
 namespace RegScript.CSource.Physical
@@ -13,8 +14,7 @@ private def chainResult (host : Host) (ord : Option Nat) (state : Bytes) :
   let stop := (← ReleaseMachine.codeByte).toNat
   let packed := (← ReleaseMachine.codeByte).toNat
   let first ← liftM ((WordLoop.index start).map UInt64.toNat)
-  let parts ← ReleaseMachine.segments ord
-  let pre := HashVector.totalLength parts
+  let (parts,pre) ← measuredSegments ord
   let width := HashChain.counterWidth packed
   let size := HashChain.nodeSize packed
   guard (parts.length ≤ HashChain.rules.parts ∧ pre + width + size ≤ HashChain.rules.capacity ∧
@@ -35,7 +35,7 @@ private def runChain (host : Host) (ord : Option Nat) (state : Bytes) :
   apply readBind codeByte preserves_byte; intro stop
   apply readBind codeByte preserves_byte; intro packed
   apply readBind (liftAction _) (preserves_lift _); intro first
-  apply readBind (segments ord) (preserves_segments ord); intro parts
+  apply readBind (measured ord) (preserves_measured ord); rintro ⟨parts,pre⟩
   apply readBind (guardAction _) (preserves_guard _); intro _
   apply readBind (debit _) (preserves_debit _); intro _
   by_cases zero : stop.toNat - first = 0
@@ -59,7 +59,7 @@ theorem chain_result (host : Host) (ord : Option Nat) (dst : Nat) :
       ReleaseMachine.write dst (result.getD state)) := by
   simp only [ReleaseMachine.chain,ReleaseMachine.readValue,ReleaseMachine.withIndex,
     ReleaseEffects.operand_eq,ReleaseEffects.choose_eq,ReleaseEffects.segments_eq,
-    ReleaseMachine.effects,chainResult,↓reduceIte,bind_assoc]
+    ReleaseMachine.effects,chainResult,measuredSegments,↓reduceIte,bind_assoc,pure_bind]
   apply bind_same; intro state
   apply bind_same; intro start
   apply bind_same; intro stop
