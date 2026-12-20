@@ -1,5 +1,5 @@
 import RegScript.CSource.Value.Calls
-import RegScript.CSource.Clang.Equality
+import RegScript.CSource.Value.Inverse
 import RegScript.Verifier.Source.Value
 
 namespace RegScript.CSource.Sighash
@@ -92,19 +92,7 @@ private def fields (tree : Tree) : Option Value.SighashSpec := do
   lookupBody cache
   return ⟨cost,small,first,last,bias,← size (← writeSpan slot write)⟩
 
-/-- Keep the structural reader independent of the generator. After it
-checks the fixed statements, require the recovered fields to reproduce
-every node of the input, including the two uses of the lower bound. -/
-def decode (tree : Tree) : Option Value.SighashSpec :=
-  (fields tree).filter fun spec => tree.same (spec.handler.tree false)
-
-theorem rebuild {tree : Tree} {spec : Value.SighashSpec} (h : decode tree = some spec) :
-    tree = spec.handler.tree false := by
-  exact (Tree.same_iff _ _).mp (Option.filter_eq_some_iff.mp h).2
-
-theorem decode_unique {t u : Tree} {spec : Value.SighashSpec}
-    (ok : decode t = some spec) : decode u = some spec ↔ u = t := by
-  exact ⟨fun other => (rebuild other).trans (rebuild ok).symm, fun eq => eq.symm ▸ ok⟩
+def decode := decodeHandler fields Value.SighashSpec.handler
 
 theorem decoded : (decode Value.importedSighash).isSome = true := by
   rw [Value.sighash_source]
@@ -112,7 +100,8 @@ theorem decoded : (decode Value.importedSighash).isSome = true := by
 def program := (decode Value.importedSighash).get decoded
 
 theorem round_trip : decode (Value.sighash.tree false) = some program := by
-  exact (decode_unique (Option.some_get decoded).symm).mpr Value.sighash_source.symm
+  rw [← Value.sighash_source]
+  exact (Option.some_get decoded).symm
 
 theorem emitted : program.handler = Value.sighash := by rfl
 

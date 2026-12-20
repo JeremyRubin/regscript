@@ -2,12 +2,10 @@ import RegScript.CSource.Value.Sighash
 import RegScript.CSource.Dispatch.Switch
 
 namespace RegScript.CSource.Sighash
-open RestrictedC.Verifier Clang
+open RestrictedC.Verifier Clang ValueOperand
 
 set_option maxRecDepth 16384
 set_option maxHeartbeats 4000000
-
-def readLiteral (n : Nat) := ValueOperand.number ((Expr.num n i).tree .ullong)
 
 /-- The reader accepts an exact handler for every combination of
 literals in its grammar. This is separate from release pricing and bounds. -/
@@ -19,10 +17,7 @@ theorem decode_iff (tree : Tree) (spec : Value.SighashSpec)
     (bias : readLiteral spec.bias = some spec.bias)
     (width : readLiteral spec.width = some spec.width) :
     decode tree = some spec ↔ tree = spec.handler.tree false := by
-  refine ⟨rebuild, fun eq => ?_⟩
-  subst tree
-  rw [decode,Option.filter_eq_some_iff,Tree.same_iff]
-  refine ⟨?_,rfl⟩
+  apply ValueOperand.decode_iff
   obtain ⟨c,s,f,l,b,w⟩ := spec
   change f = 129 at first
   subst f
@@ -59,6 +54,7 @@ also rules out another tree passing just one of these two tests. -/
 theorem release_iff (tree : Tree) :
     decode tree = some program ↔ Clang.read tree = Dispatch.lookup "sighash" := by
   have ok : decode Value.importedSighash = some program := (Option.some_get decoded).symm
+  unfold decode at ok ⊢
   rw [decode_unique ok,release_lookup]
   constructor
   · rintro rfl
