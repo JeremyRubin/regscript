@@ -295,6 +295,19 @@ checks that all 81 names are distinct and that each search returns
 the corresponding program. The 36 functions in the [separate helper
 list](RegScript/Verifier/Helpers.lean) do not participate in that search.
 
+For each of the 81 generators, [`generator_iff`](RegScript/CSource/Dispatch/Generator.lean)
+lets a reviewer start with any typed tree. The kernel reader returns
+the program stored under the generator's name if and only if that tree
+equals the generator's projection for the release ABI. The proof uses
+the whole list to establish that lookup succeeds, so a failed parse
+and a missing name cannot satisfy the comparison.
+
+`selectedTree` uses the generator's name to fetch the imported
+program and takes its typed tree as executable input. The [public
+wrappers](RegScript/CSource/Public/Code.lean) and [walk loop](RegScript/CSource/Walk/Code.lean)
+use this path. Each interpreter still needs a separate argument for
+the effects it assigns to that tree.
+
 Consider `P_MOVE`. Its case must read the operand, charge for its
 length and write it, in that order. Moving the case within the switch
 keeps that meaning.
@@ -699,6 +712,13 @@ named theorems when Lean checks the changed program.
 | Pass the message as the key, accept eight message bytes and change a named price | `Curves.arguments`, `widths` and `prices` |
 | Widen the narrow load and remove a conversion format | `WordBoundary.load_width` and `format_limit` |
 
+The [four public entry proofs](RegScript/CSource/Public/Release.lean)
+select `rs_verify` or `rs_verify_pooled` and their callee `verify_input`
+from the recovered program table. The [entry lemmas](RegScript/CSource/Public/Code.lean)
+identify those trees with the individual Clang imports. The release
+build checks each proof's dependencies, including its own wrapper,
+the common callee and the [walk step evaluator](RegScript/CSource/Walk/Evaluation.lean).
+
 The source path takes raw witness items. Only the comparison proof
 uses [`unpack`](RegScript/CSourceReleasePublic.lean) to recover the
 specification's input record. The [standalone scope](RegScript/CSource/Public/Branch.lean)
@@ -1041,14 +1061,37 @@ of input and scratch storage still require review.
 ### What happens at a frame boundary?
 
 The [initializer and driver](RegScript/CSource/Walk/Driver.lean)
-come from the typed Clang trees for `start_walk` and `walk`.
-The [step decoder](RegScript/CSource/Walk/Step.lean) reconstructs
-`walk_step` in statement order. It checks the [tests](RegScript/CSource/Walk/Tests.lean)
-and [actions](RegScript/CSource/Walk/Actions.lean) separately, including
-the addresses passed to helpers. [`Step.call_eq`](RegScript/CSource/Walk/Evaluation.lean)
-proves that evaluating the recovered code gives the same result as
-evaluating the Lean code supplied to the C generator, for every initial
-state, mode and choice of helpers.
+recover the stores in `start_walk`, the loop comparison in `walk`
+and the returned status. The inverse proofs cover both bit literals
+in each integer store and every supported comparison and return.
+The [step decoder](RegScript/CSource/Walk/Step.lean) checks the
+[tests](RegScript/CSource/Walk/Tests.lean) and
+[actions](RegScript/CSource/Walk/Actions.lean) separately, including
+the addresses passed to helpers. All three readers must reproduce
+the complete typed tree from the values they recover.
+
+The order of statements survives emission, but some grouping is
+lost. With three actions `a`, `b` and `c`, both `seq (seq a b) c` and
+`seq a (seq b c)` generate the same three statements in one block. The reader
+[groups them to the right](RegScript/CSource/Walk/Sequencing.lean)
+within each block. [`step_iff`](RegScript/CSource/Walk/Inverse.lean)
+proves that it recovers this form exactly when the input is the
+program's emitted tree. A bare conditional action stays distinct
+from a conditional block, even when the block has one statement.
+
+Why is that enough? The evaluator passes the rest of the computation
+to each statement. In both groupings, `a` receives the continuation
+that runs `b` followed by `c`. A return or a missing helper result
+skips the continuation in both. [`run_recovered`](RegScript/CSource/Walk/Evaluation.lean)
+proves equal results for every step program, state, mode and choice
+of helpers. This is a theorem about the step language and its typed
+tree. Whether an arbitrary step program yields well-scoped C is a
+separate question.
+
+[`Step.call_eq`](RegScript/CSource/Walk/Evaluation.lean) applies this
+proof to the [imported `walk_step` selected by name](RegScript/CSource/Walk/Code.lean).
+It compares the result with evaluating the release code supplied to
+the generator, including helper effects and missing results.
 
 For example, at the end of a repeat body the walker passes the top
 frame and the address of the top ordinal to `next_repeat`. The
@@ -1078,9 +1121,16 @@ The [header decoder](RegScript/CSource/Header/Program.lean) runs the
 dispatch, layout and [arm projections](RegScript/CSource/Header/Arms.lean)
 on one `walk_header` tree. `round_trip` recovers the program from
 the generator's typed tree. `imported` recovers the same program from
-Clang. The projections check fixed statement shapes and extract
-operands, tests and results. The interpretation of those shapes still
-needs review. The release proofs compare the resulting
+Clang. The [execution proof](RegScript/CSource/ExecRange/Dispatch.lean)
+uses the joint decoder on the table entry for `walk_header`.
+Its result supplies the debit, inherited depths, bank arguments and
+repeat length for charging. The [batch path](RegScript/CSource/Batch/Walk.lean)
+uses the same debit. The base handler also takes both operands from
+the combined record.
+
+The projections check fixed statement shapes and extract operands,
+tests and results. The interpretation of those shapes still needs
+review. The release proofs compare the resulting
 [operand reads](RegScript/CSourceReleaseHeader.lean) and
 [execution](RegScript/CSource/ExecRange/Dispatch.lean) to the independent
 frame and replay models.
