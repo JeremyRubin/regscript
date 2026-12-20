@@ -47,7 +47,7 @@ theorem load_word (b : Backend H) (program : Bytes) (r : Reader) (w : Charge.Wor
   rw [wire, show 1 + fields.length = (width :: fields).length by simp; omega, List.take_left] at desc
   have nz : width ≠ 0 := by intro eq; subst width; contradiction
   have bound : width.toNat ≤ 66 := by omega
-  have took := PolicyRead.payload_step nextLive (6*width.toNat)
+  have took := Reader.payload_step nextLive (6*width.toNat)
   rw [nextWire, ← len] at took
   simp only [List.length_append, Nat.le_add_right, if_true, List.take_left] at took
   simp only [load, CurveLoad.raw, PolicyRead.byte_step live, wire, List.cons_append, List.head?_cons, Option.map_some,

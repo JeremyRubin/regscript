@@ -16,7 +16,7 @@ def raw (provider : Curves.Provider) (program : Bytes) (r : Reader) (w : Charge.
     guard (id ≤ body.maxId)
     return (next, w, ⟨id, if id = 0 then body.secpWidth else body.p521Width, []⟩)
   guard (width.toNat ≤ body.maxWidth)
-  let (fields, next) ← PolicyRead.payload fieldsAt program (body.fields * width.toNat)
+  let (fields, next) ← Reader.payload fieldsAt program (body.fields * width.toNat)
   guard (fields.head? != some 0)
   let desc := (program.drop ((r.data.map (· + r.pos)).getD 0)).take (1 + fields.length)
   let limbs := units width.toNat
@@ -57,7 +57,7 @@ theorem raw_explicit (provider : Curves.Provider) (program : Bytes) (r : Reader)
   have nextWire : (r.skip 1).unread program = fields ++ tail := by rw [Reader.unread_skip, wire]; rfl
   have desc := Reader.borrowed_bytes (n := 1 + fields.length) live room
   rw [wire, show 1 + fields.length = (width :: fields).length by simp; omega, List.take_left] at desc
-  have took := PolicyRead.payload_step nextLive (6*width.toNat)
+  have took := Reader.payload_step nextLive (6*width.toNat)
   rw [nextWire, ← len] at took
   simp only [List.length_append, Nat.le_add_right, if_true, List.take_left] at took
   simp only [raw, PolicyRead.byte_step live, wire, List.cons_append, List.head?_cons, Option.map_some,

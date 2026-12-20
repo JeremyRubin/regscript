@@ -14,10 +14,10 @@ private theorem live (xs : Bytes) : (start xs).Live xs xs.length := by
 private theorem unread (xs : Bytes) : (start xs).unread xs = xs := by simp [Reader.unread, start]
 
 def payload (n : Nat) (xs : Bytes) : Option (Bytes × Bytes) :=
-  (PolicyRead.payload (start xs) xs n).map fun (bs,r) => (bs,r.unread xs)
+  (Reader.payload (start xs) xs n).map fun (bs,r) => (bs,r.unread xs)
 
 theorem payload_eq (n : Nat) (xs : Bytes) : payload n xs = Wire.span n xs := by
-  rw [payload, PolicyRead.payload_step (live xs), unread]
+  rw [payload, Reader.payload_step (live xs), unread]
   by_cases enough : n ≤ xs.length
   · simp [enough, Wire.span, List.length_take, Nat.min_eq_left enough, Reader.unread_skip, unread]
   · simp [enough, Wire.span, List.length_take, Nat.min_eq_right (by omega : xs.length ≤ n), show xs.length ≠ n by omega]

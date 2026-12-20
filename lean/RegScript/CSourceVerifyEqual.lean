@@ -28,7 +28,7 @@ private def right (f : Operand.Fetch σ) (l : Layout) (q : Dest.State σ) (ord :
   let (selector, rest) ← Reader.byte? program r
   if selector = VerifyEqual.program.marker then do
     let (length, rest) ← Reader.byte? program rest
-    PolicyRead.payload rest program length.toNat
+    Reader.payload rest program length.toNat
   else do
     let bytes ← source f l q ord selector
     return (bytes, rest)
@@ -116,7 +116,7 @@ private theorem rhs (f : Operand.Fetch σ) (l : Layout) (q : Dest.State σ)
     rw [input] at rest1 rest2
     simp only [Encoding.bytes, List.cons_append, List.drop_succ_cons, List.drop_zero] at rest1 rest2
     have add (a b : Nat) : (r.skip a).skip b = r.skip (a + b) := by simp [Reader.skip, Nat.add_assoc]
-    simp [Encoding.bytes, VerifyEqual.selector, PolicyRead.byte_step r1, rest1, add, PolicyRead.payload_step r2,
+    simp [Encoding.bytes, VerifyEqual.selector, PolicyRead.byte_step r1, rest1, add, Reader.payload_step r2,
       rest2, ← size, Nat.add_comm, Nat.add_left_comm]
 
 theorem call_reader {abi : Charge.SizeABI} {f : Operand.Fetch σ} {l : Layout} {q : Dest.State σ}

@@ -109,11 +109,11 @@ theorem byteSpan {mem : Bytes} {r code : Reader} {v : UInt8}
   rw [eq]; rfl
 
 theorem payloadSpan {n : Nat} {mem bs : Bytes} {r code : Reader}
-    (h : PolicyRead.payload r mem n = some (bs,code)) : code.toSpan = r.toSpan := by
+    (h : Reader.payload r mem n = some (bs,code)) : code.toSpan = r.toSpan := by
   by_cases fit : n ≤ r.len - r.pos
-  · simp [PolicyRead.payload, Reader.take_eq, fit, guard] at h
+  · simp [Reader.payload, Reader.take_eq, fit, guard] at h
     rw [← h.2]; rfl
-  · simp [PolicyRead.payload, Reader.take_eq, fit, guard, failure, Alternative.failure] at h
+  · simp [Reader.payload, Reader.take_eq, fit, guard, failure, Alternative.failure] at h
 
 theorem compactSpan {mem : Bytes} {r next : Reader} {n : Nat}
     (h : PolicyRead.compact? mem r = some (n,next)) : next.toSpan = r.toSpan := by

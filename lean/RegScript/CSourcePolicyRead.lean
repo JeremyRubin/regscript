@@ -1,4 +1,4 @@
-import RegScript.CSourceReaderCore
+import RegScript.CSource.Memory.Payload
 import RegScript.CSource.Memory.Compact
 import RegScript.CSource.Memory.Literal
 import RegScript.CSourceReleaseFrame
@@ -83,24 +83,10 @@ private theorem take_step (r : Reader) (n : Nat) :
     Reader.take? n r = if n ≤ r.len - r.pos then some (r.skip n) else none := by
   by_cases h : n ≤ r.len - r.pos <;> simp [Reader.take?, Reader.take_eq, h]
 
-/-- Obtain the bytes through the nonnull RsSpan output of rs_take. -/
-def payload (r : Reader) (memory : Bytes) (width : Nat) : Option (Bytes × Reader) := do
-  let (ok, next, span) := Reader.take width r (some ⟨none, 0⟩)
-  guard ok
-  let slice ← span
-  return ((memory.drop (slice.data.getD 0)).take slice.len, next)
-
-theorem payload_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax)
-    (w : Nat) : payload r memory w = if w ≤ (r.unread memory).length then
-      some ((r.unread memory).take w, r.skip w) else none := by
-  rw [Reader.unread_length h]
-  by_cases fit : w ≤ r.len - r.pos <;> simp [payload, Reader.take_eq, fit, guard,
-    Reader.borrowed_bytes h, Option.bind_eq_bind, failure, Alternative.failure]
-
 /-- At the scanner's boolean interface failed CompactSize reads are terminal.
 The returned physical reader records the entire prefix on success. -/
 def compact? (memory : Bytes) (r : Reader) : Option (Nat × Reader) :=
-  compactCode.run (Reader.byte? memory) (fun cur width => payload cur memory width) r
+  compactCode.run (Reader.byte? memory) (fun cur width => Reader.payload cur memory width) r
 
 private theorem widths (tag : UInt8) (large : ¬ tag < 253) :
     compactProgram.width tag = (CPolicyFrame.fieldWidth tag).toNat ∧ compactProgram.width tag ≤ 8 ∧
@@ -155,7 +141,7 @@ theorem compact_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live m
     · have lt : tag.toNat < 253 := UInt8.lt_iff_toNat_lt.mp tiny
       simp [VM.readCompact, tiny, lt, width, CPolicyFrame.fieldWidth]
     · have ge : ¬ tag.toNat < 253 := fun lt => tiny (UInt8.lt_iff_toNat_lt.mpr lt)
-      simp only [ge, ↓reduceIte, payload_step after, tailEq]
+      simp only [ge, ↓reduceIte, Reader.payload_step after, tailEq]
       obtain ⟨eqWidth, limit, threshold⟩ := widths tag tiny
       have fld : (tail.take (compactProgram.width tag)).length ≤ 8 := Nat.le_trans (List.length_take_le _ _) limit
       have digits := accumulate_eq (tail.take (compactProgram.width tag)) 0 0 (by simpa only [Nat.zero_add] using fld) (by decide)
