@@ -11,7 +11,8 @@ theorem slot_backed {t : Table} {bytes : Nat} {d : Descriptor} {forward : Nat}
     (valid : t.valid) (fits : t.fits bytes) (bound : bytes ≤ 520000)
     (member : d ∈ t.banks) (live : forward ≤ d.shape.capacity) :
     let i := Deque.indexCode.eval d.first.toUInt32 forward.toUInt32 d.shape.capacity.toUInt32
-    let start := d.offset.toUInt32.toNat + (i * d.shape.stride.toUInt32).toNat
+    let start := slotCode.eval d.offset.toUInt32.toNat d.shape.stride.toUInt32.toNat i.toNat
+    start = d.offset.toUInt32.toNat + (i * d.shape.stride.toUInt32).toNat ∧
     start = slotBase d.offset d.shape.stride (Deque.index d.first forward d.shape.capacity) ∧
       d.offset ≤ start ∧ start + d.shape.stride ≤ bytes := by
   obtain ⟨positive,extent⟩ := fits d member
@@ -31,9 +32,8 @@ theorem slot_backed {t : Table} {bytes : Nat} {d : Descriptor} {forward : Nat}
     (by rwa [UInt32.le_iff_toNat_le,pos,capacity])
     (by rw [offset,capacity,step]; omega)
   dsimp only at span ⊢
-  rw [span.1] at span
   simp only [offset,capacity,step,index,pos] at span ⊢
-  exact ⟨span.2.1,span.2.2.1,Nat.le_trans span.2.2.2 extent⟩
+  exact ⟨span.1,span.2.1,span.2.2.1,Nat.le_trans span.2.2.2 extent⟩
 
 /-- A borrow records the length now. For variable slots, the two
 length bytes and the entire saved payload fit before the slot end. -/
@@ -47,7 +47,7 @@ theorem borrow_backed {t : Table} {bytes : Nat} {d : Descriptor} {forward : Nat}
       start + d.shape.stride ≤ bytes := by
   obtain ⟨good,sane⟩ := valid.1 d member
   have used : d.count ≤ d.shape.capacity := good.2.1
-  obtain ⟨eq,lo,hi⟩ := slot_backed valid fits bound member (Nat.le_trans (Nat.le_of_lt live) used)
+  obtain ⟨_,eq,lo,hi⟩ := slot_backed valid fits bound member (Nat.le_trans (Nat.le_of_lt live) used)
   rw [eq] at lo hi
   have hit : (d.ring t.arena).atForward d.shape forward ∈ (d.ring t.arena).view d.shape := by
     have lt : forward < ((d.ring t.arena).view d.shape).length := by

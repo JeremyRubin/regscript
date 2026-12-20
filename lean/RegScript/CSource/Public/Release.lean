@@ -2,6 +2,7 @@ import Lean.Util.CollectAxioms
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
 import RegScript.CSource.Physical.Peek
+import RegScript.CSource.Physical.Slot
 import RegScript.CSource.Workspace.ReleaseCells
 import RegScript.CSource.Workspace.Registers
 import RegScript.CSource.Frame.Admission
@@ -106,6 +107,7 @@ run_cmd do
       ``DeclaredBanks.fresh_fits, ``DeclaredBanks.publish_fits, ``DeclaredBanks.update_fits, ``DeclaredBanks.capture_fits,
       ``DeclaredBanks.slot_backed, ``DeclaredBanks.borrow_backed, ``DeclaredBanks.capture_backed,
       ``ResidentRegisters.withBanks_view, ``ResidentRegisters.captured_span, ``ResidentRegisters.put_preserves_span,
+      ``ResidentRegisters.slot_eq, ``ResidentRegisters.slot_span,
       ``ResidentRegisters.peek_span, ``ResidentRegisters.peek_write,
       ``DeclaredBanks.slot_source, ``BankAddress.slot_span, ``BankAddress.write_span,
       ``DeclaredBanks.Codec.sound, ``DeclaredBanks.Codec.round_trip, ``DeclaredBanks.codec_read,
