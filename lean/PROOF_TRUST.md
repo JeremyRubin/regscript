@@ -130,8 +130,8 @@ the ordinary build.
 
 ### Which release handlers still use printed C?
 
-The RegScript release imports contain 27 calls to [`cHandlerLines!`](RegScript/CSourceFrontend.lean)
-for 24 distinct functions. These checks compare a declaration or a
+The RegScript release imports contain 8 calls to [`cHandlerLines!`](RegScript/CSourceFrontend.lean)
+for 8 distinct functions. These checks compare a declaration or a
 fragment of Clang's printed C with a model. The generated-tree checks
 still apply. A reviewer should check how the model assigns meaning to
 the matched expressions and statements. The counts describe uses of
@@ -140,8 +140,6 @@ fraction of C semantics proved.
 
 | Translation unit | Functions and proof modules |
 | --- | --- |
-| `values.c` | [`digits`, `field`, `join_bits`, `read_uint`, `slice`, `sum_abs`, `write_uint`](RegScript/CSource/Value/Field.lean), [`join`, `verify_equal`](RegScript/CSource/Value/Compare.lean) and [`sighash`](RegScript/CSourceSighash.lean) |
-| `hash.c` | [`chain`, `digest_chain`, `path`, `read_integer`](RegScript/CSourceHashAlgorithms.lean), [`put_be`](RegScript/CSourceBaseHashPathRounds.lean) and [`rs_policy_hash`](RegScript/CSourceHashValue.lean) |
 | `policy.c` | [`byteop`, `truth`](RegScript/CSourceValueOperations.lean), [`load_curve`, `schnorr`](RegScript/CSourceCurves.lean), [`timelock`](RegScript/CSourceTimelockValue.lean), [`script_number`](RegScript/CSourcePolicyExecNumber.lean), [`encode_script_number`](RegScript/CSourcePolicyExecWord.lean) and [`word_boundary`](RegScript/CSourceReleaseBoundary.lean) |
 
 The [driver types](RegScript/CSourceDriver.lean), [reader types](RegScript/CSourceReaderCore.lean)
@@ -149,6 +147,62 @@ and [counter layouts](RegScript/CSourceCharge.lean) use separate
 printed declaration checks. The [compact Zstd frontend](RegScript/ZstdSource.lean)
 has its own importer. The older text fixtures for `walk_header` and
 frame entry are outside the `RegScript.Release` dependency graph.
+
+### How do value and hash operations reach execution?
+
+For each handler, compare the generated Lean program with the typed
+Clang import in [ValueSource](RegScript/ValueSource.lean) or
+[HashSource](RegScript/HashSource.lean). The `round_trip` lemmas show
+that decoding either tree yields the same rules. A second argument
+connects those rules to the executable specification. Follow the
+`fromC` branches in [ordinary execution](RegScript/ReleaseOrdinary.lean)
+and the proof of `sourceOrdinary_eq`.
+
+* [`field`](RegScript/CSource/Value/Field.lean) reads the next byte
+  only for a spanning field. For widths 1 through 8, the proof derives
+  both address and shift bounds from the field fitting the input.
+  [`DIGITS`](RegScript/CSource/Value/Digits.lean) and
+  [`SLICE`](RegScript/CSource/Value/Slice.lean) use this reader.
+* [`JOIN_BITS`](RegScript/CSource/Value/JoinBits.lean) rejects an
+  oversized operand before fetching the shift and width. The
+  specification checks the lengths later. `joinChecked_eq` covers
+  arbitrary byte readers, including failure on either read. Failed
+  execution exposes no intermediate reader state.
+* [`JOIN`](RegScript/CSource/Value/Join.lean) starts with arbitrary
+  scratch bytes. `fill` proves that each copy preserves the remaining
+  suffix. The returned prefix is exactly the concatenation. The
+  [segment sum bound](RegScript/CSource/Value/Segments.lean) applies
+  before the final size check, assuming at most 64 spans of at most
+  520 bytes each.
+* [`HASH`](RegScript/CSource/Hash/Vector.lean) recovers the initial
+  total, width and preimage limits and block charge.
+  [`CHAIN`](RegScript/CSource/Hash/Chain.lean) also checks the
+  zero-round return and argument order on both digest paths. At most
+  62 prefix spans leave two slots for the counter and state in the
+  [portable loop](RegScript/CSource/Hash/Rounds.lean). The host must
+  implement the specified digest and any installed chain callback.
+* [`PATH` admission](RegScript/CSource/Hash/PathInput.lean) checks
+  the index before reading the node or siblings. The [bounds proof](RegScript/CSource/Hash/PathBounds.lean)
+  derives the index limit from the C shift for all eight address
+  widths. At height `h`, the sibling spans bytes `(h - 1) * size`
+  through `h * size - 1` of the bulk read. The [loop decoder](RegScript/CSource/Hash/Path.lean)
+  supplies the child order and address shift. The [round proof](RegScript/CSourceBaseHashPathRounds.lean)
+  relates this read to fetching one sibling per level, including
+  when a digest fails.
+* The [policy hash switch](RegScript/CSource/Hash/Policy.lean)
+  assigns both algorithms for single hashes and leaves the initial
+  SHA-256 in place for two-stage hashes. The [width and pricing proofs](RegScript/CSourceHashValue.lean)
+  cover all four arms. The declared scanner permits only `HASH256`.
+  [Policy execution](RegScript/ReleasePolicy.lean) debits the decoded
+  work before the calls and updates both counters on success.
+
+These importers use `-D_FORTIFY_SOURCE=0`. The proofs cover the
+ordinary memory calls in that configuration. Platform replacements
+such as `__builtin___memcpy_chk` need separate justification. The
+decoders are handwritten. They recognize fixed sequences of typed
+statements, extract operands and reject unexpected shapes. Review
+the interpretation of each sequence, the memory preconditions and
+the [host interface](RegScript/CSourceDigest.lean).
 
 ### What runs directly from the imported verifier?
 
@@ -171,7 +225,7 @@ no derivation, so it cannot discharge a theorem about C rejection.
 the generated program's tree projection and the Clang import for
 both wrappers together with their callee, for arbitrary service
 replies. The [mutation test](check_source_changes.py) regenerates
-matching C and Lean trees with 47 changes to the public verifier.
+matching C and Lean trees with 72 changes to the verifier.
 The test checks that the tree comparisons succeed and that each
 listed theorem fails when Lean checks the changed program.
 
@@ -224,6 +278,21 @@ listed theorem fails when Lean checks the changed program.
 | Add loop depth when computing the number of IF frames | `RoutineScan.conditionals_eq` |
 | Continue a routine at the caller's frame depth | `RoutineCall.pending_eq` |
 | Use the repeat limit for IF frames | `RoutineCall.allows_eq` |
+| Shift the word reader by four bits and cap hash indices at four bytes | `WordRead.byte_step` and `shared` |
+| Shift the word writer by four bits and the address writer by one | `WordWrite.shared` and `byte_step` |
+| Read the same byte twice in a spanning field | `ValueField.geometry` |
+| Allow only 63 digits | `ValueDigits.bounds` |
+| Select a slice source with bit 6 alone | `ValueSlice.masks` |
+| Reject the 64-bit join shift | `ValueJoin.fields` |
+| Start the first segment copy at byte one | `ValueConcat.initial` |
+| Subtract a byte from itself in the upper branch | `ValueSum.distance` |
+| Change the literal marker and charge only the right operand | `VerifyEqual.selector` and `measured_eq` |
+| Change the signature hash charge, slot mapping and output length | `Sighash.charge`, `slot_ranges` and `digest_width` |
+| Start the segment total at one and cap vector preimages at 64 bytes | `HashVector.initial` and `limits` |
+| Initialize the first counter byte to one | `ChainRound.layout` |
+| Allow 64 prefix spans before appending two more | `HashChain.layout` |
+| Reduce the depth mask, hash five leaf spans and shift the index twice | `HashPath.inputs`, `first` and `rounds` |
+| Change the SHA-1 arm, the RIPEMD rate and the short result width | `PolicyHash.selection`, `costs` and `widths` |
 
 The source path takes raw witness items. Only the comparison proof
 uses [`unpack`](RegScript/CSourceReleasePublic.lean) to recover the

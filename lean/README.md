@@ -35,10 +35,15 @@ under `RegScript/CSource/`.
 | `Header/` operands | [Base switch](RegScript/CSource/Header/BaseSwitch.lean), [vector reads](RegScript/CSource/Header/BaseRead.lean), [policy predicates](RegScript/CSource/Header/Predicates.lean) and [control frames](RegScript/CSource/Header/Control.lean) |
 | `Header/` declared instructions | [Direct calls](RegScript/CSource/Header/Invoke.lean), [batches](RegScript/CSource/Header/Batch.lean), [bank destinations](RegScript/CSource/Header/Bank.lean) and [operand reads](RegScript/CSource/Header/BankRead.lean) |
 | `Frame/` | [Repeat visits and ordinal stores](RegScript/CSource/Frame/Repeat.lean), [IF bounds, condition and selected range](RegScript/CSource/Frame/Branch.lean), [early depth checks](RegScript/CSource/Frame/Admission.lean) |
+| `Value/` | [Word reads](RegScript/CSource/Value/Read.lean) and [writes](RegScript/CSource/Value/Write.lean), [field access](RegScript/CSource/Value/Field.lean), [segment copies](RegScript/CSource/Value/Join.lean), [comparisons](RegScript/CSource/Value/Compare.lean) and [signature hash cache](RegScript/CSource/Value/Sighash.lean) |
+| `Hash/` | [Vector length and cost](RegScript/CSource/Hash/Vector.lean), [chain admission and callback arguments](RegScript/CSource/Hash/Chain.lean), [portable digest loop](RegScript/CSource/Hash/Rounds.lean) and [policy hash switch](RegScript/CSource/Hash/Policy.lean) |
+| `Hash/` paths | [Input checks](RegScript/CSource/Hash/PathInput.lean), [digest loop](RegScript/CSource/Hash/Path.lean), [index and sibling bounds](RegScript/CSource/Hash/PathBounds.lean) |
 | `Charge/` | [Tree decoder](RegScript/CSource/Charge/Decode.lean), [round trips](RegScript/CSource/Charge/RoundTrip.lean) and [counter updates](RegScript/CSourceCharge.lean) |
 
 The [walk proof guide](PROOF_TRUST.md#what-happens-at-a-frame-boundary)
 follows one frame through the imported code and the release model.
+The [value and hash guide](PROOF_TRUST.md#how-do-value-and-hash-operations-reach-execution)
+traces the decoded operands to their uses in ordinary execution.
 
 ### What the verifier theorem compares
 
