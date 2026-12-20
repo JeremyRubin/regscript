@@ -11,17 +11,17 @@ def importedCallDequeRoutine := cTree! "verify.c" "call_deque_routine" ["-D_FORT
 
 theorem call_deque_routine_source : importedCallDequeRoutine = callDequeRoutine.tree false := rfl
 
-theorem batch_argument_source :
-    cTree! "verify.c" "batch_argument" ["-D_FORTIFY_SOURCE=0"] =
-      batchArgument.tree false := rfl
+def importedArgument := cTree! "verify.c" "batch_argument" ["-D_FORTIFY_SOURCE=0"]
 
-theorem batch_visit_source :
-    cTree! "verify.c" "batch_visit" ["-D_FORTIFY_SOURCE=0"] =
-      batchVisit.tree false := rfl
+theorem batch_argument_source : importedArgument = batchRules.argument.tree false := rfl
 
-theorem deque_batch_source :
-    cTree! "verify.c" "deque_batch" ["-D_FORTIFY_SOURCE=0"] =
-      dequeBatch.tree false := rfl
+def importedVisit := cTree! "verify.c" "batch_visit" ["-D_FORTIFY_SOURCE=0"]
+
+theorem batch_visit_source : importedVisit = batchRules.visit.tree false := rfl
+
+def importedFrame := cTree! "verify.c" "deque_batch" ["-D_FORTIFY_SOURCE=0"]
+
+theorem deque_batch_source : importedFrame = batchRules.frame.tree false := rfl
 
 def importedScanDequeRoutine := cTree! "verify.c" "scan_deque_routine" ["-D_FORTIFY_SOURCE=0"]
 

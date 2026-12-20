@@ -11,7 +11,7 @@ set_option maxHeartbeats 1000000
 
 theorem batch_visit_debug_source :
     cTree! "verify.c" "batch_visit" ["-D_FORTIFY_SOURCE=0", "-DRS_STEP_DEBUG"] =
-      Batch.batchVisit.tree true := rfl
+      Batch.batchRules.visit.tree true := rfl
 
 theorem run_schedule_debug_source :
     cTree! "verify.c" "run_schedule" ["-D_FORTIFY_SOURCE=0", "-DRS_STEP_DEBUG"] =
