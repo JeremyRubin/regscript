@@ -65,7 +65,14 @@ private def callWriteUint : Expr :=
   (.convert .function "_Bool (*)(Machine *, unsigned int, uint64_t, unsigned int)"
     (.fn "write_uint" "_Bool (Machine *, unsigned int, uint64_t, unsigned int)"))
 
-def field : Program :=
+structure FieldSpec where
+  available : Nat
+  modulus : Nat
+  divisor : Nat
+  next : Nat
+  remaining : Nat
+
+def FieldSpec.handler (spec : FieldSpec) : Program :=
   let bit : Expr := (.param "bit" sz)
   let data : Expr := (.param "data" "RsSpan")
   let width : Expr := (.param "width" u)
@@ -80,8 +87,8 @@ def field : Program :=
             (.initialized "avail" u
               (.convert .integral u
                 (.op "-" sz
-                  (.convert .integral sz (.num 8 i))
-                  (.op "%" sz (.load bit) (.convert .integral sz (.num 8 i))))))]),
+                  (.convert .integral sz (.num spec.available i))
+                  (.op "%" sz (.load bit) (.convert .integral sz (.num spec.modulus i))))))]),
         (.declare
           [
             (.initialized "value" u
@@ -89,7 +96,7 @@ def field : Program :=
                 (.convert .unqual w8
                   (.index "const uint8_t"
                     (.load (.dot "data" "const uint8_t *" data))
-                    (.op "/" sz (.load bit) (.convert .integral sz (.num 8 i)))))))]),
+                    (.op "/" sz (.load bit) (.convert .integral sz (.num spec.divisor i)))))))]),
         (.branch
           (.op "<=" i (.load width) (.load avail))
           (.eval (.update ">>=" u u value (.op "-" u (.load avail) (.load width))))
@@ -108,9 +115,9 @@ def field : Program :=
                               (.index "const uint8_t"
                                 (.load (.dot "data" "const uint8_t *" data))
                                 (.op "+" sz
-                                  (.op "/" sz (.load bit) (.convert .integral sz (.num 8 i)))
-                                  (.convert .integral sz (.num 1 i))))))
-                          (.group (.op "-" u (.convert .integral u (.num 8 i)) (.load extra)))))))))])),
+                                  (.op "/" sz (.load bit) (.convert .integral sz (.num spec.divisor i)))
+                                  (.convert .integral sz (.num spec.next i))))))
+                          (.group (.op "-" u (.convert .integral u (.num spec.remaining i)) (.load extra)))))))))])),
         (.ret
           (.cast .integral w8
             (.group
@@ -120,6 +127,9 @@ def field : Program :=
                   (.op "-" u
                     (.group (.op "<<" u (.num 1 u) (.load width)))
                     (.convert .integral u (.num 1 i))))))))])⟩
+
+def field : Program := FieldSpec.handler {
+  available := 8, modulus := 8, divisor := 8, next := 1, remaining := 8 }
 
 def slice : Program :=
   let r : Expr := (.param "r" "Reader *")

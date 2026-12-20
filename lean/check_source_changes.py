@@ -123,8 +123,7 @@ def change_handler(text, name, before, after):
 def change_values(text):
     # Use independently valid constants and expressions. Every decoder
     # must still succeed before the corresponding semantic proof fails.
-    text = change_handler(text, "field", "(.convert .integral sz (.num 1 i))",
-                          "(.convert .integral sz (.num 0 i))")
+    text = change_handler(text, "field", "next := 1", "next := 0")
     text = change_handler(text, "slice", "(.num 63 i)", "(.num 64 i)")
     text = change_handler(text, "digits", "(.num 64 i)", "(.num 63 i)")
     text = change_handler(text, "writeUint", "(.num 8 i)", "(.num 4 i)")

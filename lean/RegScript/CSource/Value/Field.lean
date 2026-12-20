@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Inverse
 import RegScript.CValueSlice
 import RegScript.CSource.Value.Operands
 import RegScript.Verifier.Source.Value
@@ -6,13 +7,6 @@ namespace RegScript.CSource.ValueField
 open ValueOperand RestrictedC.Verifier
 
 set_option maxRecDepth 8192
-
-structure Rules where
-  available : Nat
-  modulus : Nat
-  divisor : Nat
-  next : Nat
-  remaining : Nat
 
 private def bit := load "size_t" (param "bit" "size_t")
 private def width := load "unsigned int" (param "width" "unsigned int")
@@ -63,7 +57,7 @@ private def masked : Tree → Bool
     load "unsigned int" value v && width w
   | _ => false
 
-def decode : Tree → Option Rules
+private def extract : Tree → Option Value.FieldSpec
   | .node "FunctionDecl static field:uint8_t (RsSpan, size_t, unsigned int)" [
       .node "ParmVarDecl data:RsSpan" [],.node "ParmVarDecl bit:size_t" [],
       .node "ParmVarDecl width:unsigned int" [],.node "CompoundStmt" [
@@ -78,8 +72,15 @@ def decode : Tree → Option Rules
     return ⟨total,modulus,d,inc,remaining⟩
   | _ => none
 
-theorem decoded : (decode Value.importedField).isSome = true := by rfl
+def decode := decodeHandler extract Value.FieldSpec.handler
+
+theorem decoded : (decode Value.importedField).isSome = true := by
+  rw [Value.field_source]
+  rfl
+
 def rules := (decode Value.importedField).get decoded
+
+theorem emitted : rules.handler = Value.field := by rfl
 
 theorem round_trip : decode (Value.field.tree false) = some rules := by
   rw [← Value.field_source]
