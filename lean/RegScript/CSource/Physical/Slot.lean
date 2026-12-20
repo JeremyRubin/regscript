@@ -3,12 +3,15 @@ import RegScript.CSource.Physical.Arena
 namespace RegScript.CSource.ResidentRegisters
 open VM CellWrite DeclaredBanks BankStorage
 
+def slotStart (d : Descriptor) (forward : Nat) : Nat :=
+  let i := Deque.indexCode.eval d.first.toUInt32 forward.toUInt32 d.shape.capacity.toUInt32
+  slotCode.eval d.offset.toUInt32.toNat d.shape.stride.toUInt32.toNat i.toNat
+
 /-- Read the two unsigned bytes using the shifts and offsets from
 deque_value. The saved address is relative to the bank arena. -/
 def slot (m : Memory Unit) (b : BatchCursor.Storage) (d : Descriptor) (forward : Nat) :
     DeclaredBanks.Borrow :=
-  let i := Deque.indexCode.eval d.first.toUInt32 forward.toUInt32 d.shape.capacity.toUInt32
-  let start := slotCode.eval d.offset.toUInt32.toNat d.shape.stride.toUInt32.toNat i.toNat
+  let start := slotStart d forward
   if d.shape.stride = d.shape.width then ⟨start,d.shape.width⟩
   else
     let p := (b.origin.add (4*b.slots)).add start
@@ -29,7 +32,7 @@ private theorem length_eq (lo hi : UInt8) :
 
 variable {b : BatchCursor.Storage} {bankBytes : Nat} {t : Table} {d : Descriptor}
 
-private theorem slot_byte (f : File) (a : Arena) {start i : Nat} (inside : start + i < bankBytes) :
+theorem slot_byte (f : File) (a : Arena) {start i : Nat} (inside : start + i < bankBytes) :
     (f.shared b bankBytes a).byte (((b.origin.add (4*b.slots)).add start).add i) = a (start+i) := by
   simp only [File.shared,Pointer.add,BatchCursor.Storage.withBank,true_and]
   rw [if_pos (by omega),if_pos (by omega)]
@@ -42,7 +45,7 @@ theorem slot_eq (f : File) (valid : t.valid) (fits : t.fits bankBytes)
   have used : d.count ≤ d.shape.capacity := (valid.1 d member).1.2.1
   obtain ⟨_,eq,_,hi⟩ := slot_backed valid fits bound member (Nat.le_trans (Nat.le_of_lt live) used)
   rw [eq] at hi
-  unfold slot borrowAt
+  unfold slot slotStart borrowAt
   dsimp only
   rw [eq]
   split
