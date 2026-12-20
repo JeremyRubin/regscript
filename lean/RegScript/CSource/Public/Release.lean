@@ -7,6 +7,7 @@ import RegScript.CSource.Bank.Framing
 import RegScript.CSource.Bank.Span
 import RegScript.CSource.Header.Stack
 import RegScript.CSource.Memory.Consumption
+import RegScript.CSource.Memory.UlebCursor
 import RegScript.CSource.Directory.Bounds
 import RegScript.CSource.Policy.Work
 
@@ -56,6 +57,7 @@ run_cmd do
       ``Cursor.read_iff, ``Cursor.injective, ``Reader.take_source, ``Reader.byte_source,
       ``Reader.byte_spec, ``Reader.take_spec, ``Reader.borrowed_bytes,
       ``UlebRead.sound, ``UlebRead.round_trip, ``RegScript.Header.uleb_source, ``RegScript.Header.read_u32_eq,
+      ``UlebCursor.run_eq,
       ``CompactRead.sound, ``CompactRead.round_trip, ``PolicyRead.compact_source, ``PolicyRead.compact_step,
       ``LiteralRead.read_iff, ``PolicyRead.skip_literal_source, ``PolicyRead.variable_policy,
       ``Reader.cursor_type, ``Reader.span_type, ``Driver.outcome_definition, ``Driver.frame_definition,
