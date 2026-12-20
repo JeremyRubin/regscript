@@ -365,6 +365,7 @@ named theorems when Lean checks the changed program.
 | Require both an array and overflow to allocate | `owns_eq` |
 | Replace `calloc` with `malloc` for a live array | `allocate_eq` |
 | Store `RS_WORKSPACE_OK` after a failed bank allocation | `Workspace.bankError_eq` |
+| Pass `storage` to `free` even when the workspace owns it | `DequeControl.release_eq` |
 | Start reading at byte one | `Walk.initial_eq` |
 | Continue the main loop on `COMPLETE` | `Walk.driver_eq` |
 | Restore the reader limit from the frame's resume position | `Walk.body_eq` |
@@ -528,14 +529,20 @@ error field. [Mutation tests](check_source_changes.py) regenerate C
 after storing the width as the slot count, inverting the final success
 test and reporting success on a null bank allocation. The constructor,
 cleanup and error-store proofs must each detect their own change.
-A [C test](../interpreter/bank_allocation_test.c) denies secondary
-allocations and checks both allocation choices, exact capacity and
-reuse after failure.
+The [C allocation test](../interpreter/bank_allocation_test.c)
+intercepts `malloc`, `calloc` and `free` in the verifier. It checks
+exact capacity, reuse after failure and the pointer freed after both
+success and rejection. One case uses two cursors and a two-byte array.
+The second visit must reset the last cursor or its next lookup fails.
+Both visits share one allocation, which must be freed at its base,
+eight bytes before the array.
 
 The host supplies valid objects, distinct storage for successful
-allocations and the allocator replies. The trace records workspace
-effects. The separate bank cleanup check projects away the effect
-of `free(owned)`. The proofs do not trace every store through a shared
+allocations and the allocator replies. The workspace trace includes
+the final release of the workspace. The [bank cleanup proof](RegScript/CSource/Batch/Release.lean)
+checks the argument to `free` separately within each call. It models
+a workspace block and a separate block local to that invocation.
+It does not trace every store or allocator effect through one shared
 C heap. Extension layout and external backend behavior remain outside
 the memory workspace result.
 
@@ -684,12 +691,34 @@ metadata and streams its payload without another table check or record
 scan. `native_eq` combines the two passes for arbitrary inputs, including
 those rejected during admission.
 
-The [workspace proof](RegScript/CSource/Batch/Replay.lean) threads the input reader and
-the writable age array together. Each visit starts at the first payload
-byte with reset ages. Each argument can change the ages and registers
-before the next read. [`replay_bank`](RegScript/CSource/Batch/Footprint.lean)
-proves that successful cursor updates preserve the bank area beyond
-the reserved slots.
+**Why does the largest batch suffice?** A visit starts at the first
+payload byte with its ages reset. It can call routines, but a routine
+cannot start a nested batch. Consecutive batches can therefore reuse
+the same prefix. For example, batches with three and five cursors need
+20 bytes even if an enclosing repeat executes them 256 times.
+
+1. A [complete scan](RegScript/CSource/Batch/Preflight.lean) computes
+   the peak cursor count across the entire program, including both
+   arms of each conditional. Each cursor occupies four bytes.
+2. Lean [limits the scanner](RegScript/CSource/Batch/Limit.lean) to the
+   reserved space. The same program still scans.
+   [`replay_fits`](RegScript/CSource/Batch/Capacity.lean) recovers the
+   same bank IDs and frame end from the immutable input on the second
+   pass. The number of IDs fits the reserved count.
+3. The [physical walk](RegScript/CSource/Batch/Walk.lean) requires space
+   before replay. If the table were too large, the model would have no
+   next step. [`returned`](RegScript/CSource/Batch/Walk.lean) proves a
+   trace exists even on rejection. This check lives in Lean and adds
+   no branch to C.
+
+The [workspace proof](RegScript/CSource/Batch/Replay.lean) threads the
+reader and writable ages through the argument loop. A successful table
+lookup places all four [cursor bytes](RegScript/CSource/Batch/Memory.lean)
+inside the reserved prefix in either byte order. [`load_inside` and
+`replay_outside`](RegScript/CSource/Batch/Footprint.lean) show that
+changing bytes outside that prefix cannot affect a load, even on
+failure, and successful cursor updates leave the surrounding bytes
+unchanged. Register writes and bank operations have their own effects.
 
 The [age calculation](RegScript/CSource/Batch/Age.lean) shifts the
 encoded 32-bit word before widening it. The largest possible positive
@@ -737,7 +766,10 @@ bytes, [`preflight_trace`](RegScript/CSource/Batch/Preflight.lean) proves the
 scan returns a status and a cursor count. A complete scan gives the
 exact largest batch width. [`mainWalk`](RegScript/CSource/ExecRange/Invocation.lean)
 then accounts for every step of execution under the successful scan
-premise.
+premise. Its [`OnFrame` condition](RegScript/CSource/ExecRange/Header.lean)
+requires the reader to agree on live windows where the scanner can
+decode the next instruction. This lets the ordinary reader and the
+reader with the actual cursor bound share the branch and repeat proofs.
 
 The [header decoder](RegScript/CSource/Header/Program.lean) runs the
 dispatch, layout and [arm projections](RegScript/CSource/Header/Arms.lean)
@@ -1058,9 +1090,19 @@ operators and calls, and the host digest contract.
 two calls to `walk`. The [physical body](RegScript/CSource/Physical/Body.lean)
 uses the imported tests to decide whether a scan returns early,
 rejects, or proceeds to allocation. The [main walk](RegScript/CSource/ExecRange/Declared.lean)
-uses the completion test on the execution status. The physical body
-then checks exhaustion of the stream. The proof checks the call to
-`free` with the owned pointer and projects away allocator effects.
+uses the completion test on the execution status. On completion the
+physical body checks exhaustion of the stream. After a successful
+reservation it must also discharge storage on every exit, including
+an invalid walk or unread stream bytes.
+
+The [imported call](RegScript/CSource/Directory/Plan.lean) supplies
+the argument to `free`. [`BatchCursor.release_eq`](RegScript/CSource/Batch/Release.lean)
+proves it is null for resident storage and the allocation base for
+separate storage. An early scan exit or a failed allocation skips that
+call. The [report theorem](RegScript/CSource/Physical/Demand.lean)
+requires a defined result even for rejection. A missing walk step or
+an invalid free would prevent the model from producing that result.
+
 The [storage statements](RegScript/CSource/Directory/Storage.lean)
 select resident cells, `malloc` or `calloc`. For the release workspace
 of 15 to 1,015 slots of 520 bytes each,
@@ -1070,6 +1112,9 @@ offsets fit and the combined cursor and bank request is at most
 uses the existing payload, the span fits after the 15 registers.
 The end offset including the host's payload offset is bounded by the
 byte count passed to `malloc` by the imported constructor.
+[`cursor_bounds`](RegScript/CSource/Directory/Bounds.lean) locates each
+cursor byte in that payload after the registers or in the separate
+allocation before the banks.
 
 [`reserve_bank` and `reserve_table`](RegScript/CSource/Batch/Memory.lean)
 relate the cursor and bank views, including failure of the allocation.
