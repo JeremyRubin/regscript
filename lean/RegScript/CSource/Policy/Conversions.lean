@@ -1,4 +1,4 @@
-import RegScript.CSourceReleaseArithmetic
+import RegScript.CSource.Policy.Arithmetic
 import RegScript.ReleasePacking
 import RegScript.CSourceMemoryServices
 

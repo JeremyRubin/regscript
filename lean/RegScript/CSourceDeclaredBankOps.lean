@@ -2,7 +2,7 @@ import RegScript.CSource.Bank.Program
 import RegScript.CSource.Bank.Write
 import RegScript.ReleaseBankOps
 import RegScript.CSourceMemoryServices
-import RegScript.CSourceWordBytes
+import RegScript.CSource.Policy.WordBytes
 import RegScript.SLHFields
 
 namespace RegScript.CSource.DeclaredBankOps

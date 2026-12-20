@@ -1,5 +1,5 @@
 import RegScript.CSourceFrontend
-import RegScript.CSourceWordBytes
+import RegScript.CSource.Policy.WordBytes
 import RegScript.CSourcePolicyExecSign
 import RegScript.Verifier.Source.Policy
 

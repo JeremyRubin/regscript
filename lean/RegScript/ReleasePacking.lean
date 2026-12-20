@@ -1,5 +1,5 @@
 import RegScript.CSource.Policy.Boundary
-import RegScript.CSourceWordBytes
+import RegScript.CSource.Policy.WordBytes
 import RegScript.CSourcePolicyExecWord
 import RegScript.CSourcePolicyExecNumber
 

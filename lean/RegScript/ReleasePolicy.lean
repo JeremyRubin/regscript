@@ -1,6 +1,6 @@
 import RegScript.CSourceReleaseEffects
-import RegScript.CSourceReleaseArithmetic
-import RegScript.CSourceReleaseBoundary
+import RegScript.CSource.Policy.Arithmetic
+import RegScript.CSource.Policy.Conversions
 import RegScript.CSource.Dispatch.Policy
 import RegScript.CSourceValueOperations
 import RegScript.CSourceTimelockValue
