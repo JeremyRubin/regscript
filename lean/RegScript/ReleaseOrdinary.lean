@@ -41,14 +41,15 @@ def slice (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   (ReleaseEffects.choose fromC ord).write dst result
 
 def digitsOut (fromC : Bool) (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) : Option Bytes := do
-  guard (1 ≤ w.toNat ∧ w.toNat ≤ 8 ∧ 1 ≤ n ∧ n ≤ 64 ∧ off+w.toNat*n ≤ 8*v.length)
+  if fromC then guard (ValueDigits.fits off w.toNat n v.length)
+  else guard (1 ≤ w.toNat ∧ w.toNat ≤ 8 ∧ 1 ≤ n ∧ n ≤ 64 ∧ off+w.toNat*n ≤ 8*v.length)
   return if fromC then CSource.ReleaseFieldOps.digits v off w n else
     (List.range n).map (fun i => (field (unsigned v) (8*v.length) (off+i*w.toNat) w.toNat).toUInt8)
 
 theorem digitsOut_eq (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) :
     digitsOut true v off w n = digitsOut false v off w n := by
   unfold digitsOut
-  simp only [guard, Bool.false_eq_true, ↓reduceIte]
+  simp only [guard, ValueDigits.fits_iff, Bool.false_eq_true, ↓reduceIte]
   split
   · rename_i h
     rw [CSource.ReleaseFieldOps.digits_eq _ _ _ _ h.1 h.2.1 h.2.2.2.2]

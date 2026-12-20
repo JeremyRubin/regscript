@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Digits
 import RegScript.CSource.Value.Field
 import RegScript.CSource.Value.JoinBits
 import RegScript.CSource.Value.Sum
@@ -121,17 +122,6 @@ theorem fieldAt_eq (data : Bytes) (bit : Nat) (w : UInt8) (w1 : 0 < w.toNat) (w8
       have geom := field_two_bytes pre rest a b off w low w1 w8
       rw [align, dataEq] at geom
       simp [word, shift, geom]
-
-private def digitsLines (limit : Nat) := [
-  "static _Bool digits(Machine *m, Reader *r, unsigned int dst) {", "    RsSpan value;",
-  "    uint8_t offset, width, count, result[" ++ toString limit ++ "];",
-  "    if (!rs_operand(m, r, &value) || !rs_byte(r, &offset) || !rs_byte(r, &width) || !rs_byte(r, &count) || width < 1 || width > 8 || count < 1 || count > " ++ toString limit ++ " || offset + (size_t)width * count > 8 * value.len || !debit(m, count))",
-  "        return 0;", "    for (unsigned int i = 0; i < count; ++i)",
-  "        result[i] = field(value, offset + i * width, width);",
-  "    return rs_write_value(m, dst, (RsSpan){result, count});", "}"]
-
-def digitsBody : {n : Nat // (cHandlerLines! "values.c" "digits") = digitsLines n} :=
-  ⟨64, by decide +kernel⟩
 
 private def sliceLines (fortified : Bool) (mask : Nat) := [
   "static _Bool slice(Machine *m, Reader *r, unsigned int dst) {",

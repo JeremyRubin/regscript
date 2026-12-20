@@ -11,8 +11,7 @@ def digits (f : Operand.Fetch σ) (e : Env σ) (s : State σ) (ord : Option UInt
   let (off, r) ← Reader.byte? e.program r
   let (width, r) ← Reader.byte? e.program r
   let (count, r) ← Reader.byte? e.program r
-  guard (1 ≤ width.toNat ∧ width.toNat ≤ 8 ∧ 1 ≤ count.toNat ∧ count.toNat ≤ digitsBody.val ∧
-    off.toNat + width.toNat * count.toNat ≤ 8 * v.length)
+  guard (ValueDigits.fits off.toNat width.toNat count.toNat v.length)
   let paid ← pay s count.toNat
   put e paid r dst ((List.range count.toNat).map fun i => fieldAt v (off.toNat + i*width.toNat) width)
 
@@ -32,7 +31,8 @@ theorem digits_eq (f : Operand.Fetch σ) (e : Env σ) (s : State σ) (sized : Op
   cases lookup : (view e s).source (ord.map UInt8.toNat) sel with
   | none => simp [base, family, lookup]
   | some v =>
-    simp only [Option.map_some, bind, Option.bind_some, ro, rw', rc, digitsBody]
+    simp only [Option.map_some, bind, Option.bind_some, ro, rw', rc]
+    simp only [guard, ValueDigits.fits_iff]
     simp only [base, family, lookup, bind, Option.bind_some, Bool.and_eq_true,
       decide_eq_true_eq, and_assoc]
     by_cases geometry : 1 ≤ width.toNat ∧ width.toNat ≤ 8 ∧ 1 ≤ count.toNat ∧ count.toNat ≤ 64 ∧
