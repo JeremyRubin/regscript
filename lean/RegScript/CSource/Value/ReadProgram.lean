@@ -12,16 +12,11 @@ set_option maxHeartbeats 2000000
 
 private def step (v : UInt64) (b : UInt8) := (v <<< (8 : UInt64)) ||| b.toUInt64
 
-private def test (bs : Bytes) (j _ : UInt64) : Option UInt64 :=
-  some (if decide (j < bs.length.toUInt64) then 1 else 0)
-
 private def update (bs : Bytes) (j v : UInt64) : Option UInt64 := do
   let b ← (do return (← bs[j.toNat]?).toUInt64)
   return (v <<< (8 : UInt64)) ||| b
 
-private def inc (j : UInt64) : Option UInt64 := some (j+1)
-
-private def fold (bs : Bytes) := Counted.loop (test bs) (update bs) inc 0 0 bs.length
+private def fold (bs : Bytes) := Counted.loop (Counted.test bs.length) (update bs) Counted.inc 0 0 bs.length
 
 /-- The two full parser results are the functions used below. -/
 theorem programs :
@@ -43,28 +38,11 @@ private theorem checked_body (bs : Bytes) :
     then some (0,none) else (do return (1,some (← fold bs)))) = _
   by_cases h : bs.length.toUInt64 > 8 <;> simp [h]
 
-private theorem remaining (bs : Bytes) (size : bs.length < 2^64)
-    (fuel : Nat) (j v : UInt64) (len : j.toNat + fuel = bs.length) :
-    Counted.loop (test bs) (update bs) inc j v fuel = some ((bs.drop j.toNat).foldl step v) := by
-  have bound : bs.length.toUInt64.toNat = bs.length := Nat.mod_eq_of_lt size
-  induction fuel generalizing j v with
-  | zero =>
-    have done : bs.length ≤ j.toNat := by omega
-    rw [Counted.loop,List.drop_eq_nil_of_le done]
-    simp [test,UInt64.lt_iff_toNat_lt,bound,Nat.not_lt.mpr done]
-  | succ n ih =>
-    have inside : j.toNat < bs.length := by omega
-    have next : (j + 1).toNat = j.toNat + 1 := by
-      rw [UInt64.toNat_add,UInt64.toNat_one,Nat.mod_eq_of_lt (by omega)]
-    have recStep := ih (j+1) (step v bs[j.toNat]) (by omega)
-    rw [next] at recStep
-    rw [Counted.loop]
-    simp [test,UInt64.lt_iff_toNat_lt,bound,inside,update,inc]
-    rw [List.drop_eq_getElem_cons inside]
-    exact recStep
-
 private theorem folded (bs : Bytes) (size : bs.length < 2^64) : fold bs = some (BaseValue.readUint bs) := by
-  exact remaining bs size bs.length 0 0 (by simp)
+  apply Counted.fold bs size (update bs) step _ 0
+  intro j v inside
+  rw [update,List.getElem?_eq_getElem inside]
+  rfl
 
 /-- Local accumulation uses the same modular result as the release
 reader even on spans wider than a word. -/
