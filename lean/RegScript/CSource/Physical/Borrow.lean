@@ -47,4 +47,21 @@ theorem put_preserves_span (f : File) (placed : DequeControl.Placed payload byte
     dsimp only at away ⊢
     omega
 
+/-- A register assignment can run before or after reassembling the
+reserved block. This compares every byte, capacity and length word. -/
+theorem write_shared (f : File) (placed : DequeControl.Placed payload bytes b bankBytes)
+    (a : BankStorage.Arena) (r : Register) (v : Bytes) (short : v.length ≤ 520) :
+    (f.write r v short).shared b bankBytes a =
+      ((f.withBanks b bankBytes a placed).write r v short).memory := by
+  have reg := r.isLt
+  simp only [File.write,File.withBanks,File.put,File.argument,argumentMemory,
+    temporary,inlineWrite,Memory.setLength,File.shared,address,Memory.mk.injEq]
+  refine ⟨?_,?_,by trivial,by trivial⟩
+  · funext i
+    rcases placed with ⟨_,⟨origin,_⟩ | ⟨origin,_⟩⟩ <;>
+      simp only [origin] <;> (repeat' first | rfl | split | omega)
+  · funext p
+    rcases placed with ⟨_,⟨origin,_⟩ | ⟨origin,_⟩⟩ <;>
+      simp only [origin,memmove,Pointer.add] <;> (repeat' first | rfl | split | omega)
+
 end RegScript.CSource.ResidentRegisters
