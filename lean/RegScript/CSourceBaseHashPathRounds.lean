@@ -11,12 +11,23 @@ theorem address_eq (width : Nat) (index : UInt64) :
     address width index = bigEndian index.toNat width := by
   rw [address, WordWrite.byte_step, (BaseValue.uintLoop_eq width index).2]
 
+private def inputs (right : Bool) (pre height addr node sibling : Bytes) :=
+  let child := fun choice => if right == choice then sibling else node
+  [pre,height,addr,child HashPath.rules.loop.siblingLeft,child HashPath.rules.loop.siblingRight].take
+    HashPath.rules.loop.count
+
+theorem inputs_eq (right : Bool) (pre height addr node sibling : Bytes) :
+    inputs right pre height addr node sibling =
+      [pre,height,addr,if right then sibling else node,if right then node else sibling] := by
+  rw [inputs, HashPath.rounds]
+  cases right <;> rfl
+
 private def parent (ctx : Context) (pre : Bytes) (width n level : Nat)
     (index : UInt64) (node sibling : Bytes) : Option Bytes :=
   let right := (index &&& 1) != 0
-  let height := List.replicate (width-1) 0 ++ [(level+1).toUInt8]
-  digestN ctx [pre, height, address width (index >>> 1),
-    if right then sibling else node, if right then node else sibling] n
+  let loop := HashPath.rules.loop
+  let height := List.replicate (width-loop.fromEnd) HashPath.rules.initial ++ [(level+loop.start).toUInt8]
+  digestN ctx (inputs right pre height (address width (index >>> loop.shift.toUInt64)) node sibling) n
 
 private theorem parent_eq (ctx : Context) (pre : Bytes) (width n level : Nat)
     (index : UInt64) (node sibling : Bytes) (positive : 1 ≤ width) (bound : level+1 ≤ 127) :
@@ -31,7 +42,8 @@ private theorem parent_eq (ctx : Context) (pre : Bytes) (width n level : Nat)
   have parity : (index &&& 1 = 0) ↔ index.toNat % 2 = 0 := by
     rw [← UInt64.toNat_inj, UInt64.toNat_and]; simp
   by_cases even : index.toNat % 2 = 0 <;>
-    simp [parent, digestN_eq, height, address_eq, shift, parity, even, List.append_assoc]
+    simp [parent, inputs_eq, HashPath.rounds, HashPath.first.1, digestN_eq, height, address_eq,
+      shift, parity, even, List.append_assoc]
 
 /-- Siblings are slices of the bulk read. At the first round offset is zero,
 and advancing one round moves the pointer by exactly one node width. -/

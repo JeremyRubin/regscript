@@ -64,7 +64,7 @@ def body (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat)
   guard (borrowLen v == n)
   let (siblings,stream) ← PolicyRead.payload r e.witness (d*n)
   let parent := borrowLen pre + 2*width + 2*n
-  guard (parent ≤ PathInput.limit.val)
+  guard (parent ≤ HashPath.rules.input.capacity)
   let work ← pay (PathInput.cost e.abi parent n d f) s.work
   finish e {s with stream,work} dst (pre.bytes s.cells.memory) siblings width n index d (f != 0) v
 
@@ -87,7 +87,7 @@ theorem body_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat)
         PolicyRead.payload_step live, suffix]
       by_cases room : PathInput.depth mode * nodeSize packed ≤ stream.length
       · simp only [room, ↓reduceIte, Option.bind_some]
-        by_cases cap : (pre.bytes s.cells.memory).length + 2*counterWidth packed + 2*nodeSize packed ≤ PathInput.limit.val
+        by_cases cap : (pre.bytes s.cells.memory).length + 2*counterWidth packed + 2*nodeSize packed ≤ HashPath.rules.input.capacity
         · simp only [cap, ↓reduceIte, Option.bind_some]
           apply relBind (pay_eq e s _ good small)
           intro w vm h

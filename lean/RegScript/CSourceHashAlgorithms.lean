@@ -2,7 +2,7 @@ import RegScript.CSource.Hash.Chain
 import RegScript.CSource.Hash.Rounds
 import RegScript.CSourceDigest
 import RegScript.CSource.Value.Read
-import RegScript.CSourceFrontend
+import RegScript.CSource.Hash.PathBounds
 import RegScript.CHashRounds
 import RegScript.SLHPath
 
@@ -62,65 +62,3 @@ theorem rounds_eq (ctx : Context) (parts : List Bytes) (width size first n : Nat
     exact congrArg (Option.bind _) (funext fun next => ih _ _ (by omega))
 
 end RegScript.CSource.HashExec
-
-namespace RegScript.CSource.HashExec.PathInput
-open VM
-
-private def lines (limit : Nat) (maxWord nullPtr : String) (fortified : Bool) : List String := [
-  "static _Bool path(Machine *m, Reader *r, unsigned int dst) {",
-  "    RsSpan prefix, index_bytes, node, siblings;",
-  "    uint8_t mode, widths, selector;",
-  "    uint64_t index;",
-  "    if (!rs_operand(m, r, &prefix) || !rs_operand(m, r, &index_bytes) || !read_integer(index_bytes, &index) || !rs_byte(r, &mode) || !rs_byte(r, &widths) || !rs_byte(r, &selector))",
-  "        return 0;",
-  "    unsigned int width = 1 + (widths >> 5), size = 1 + (widths & 31);",
-  "    unsigned int depth = mode & 127, leaf = mode >> 7;",
-  "    if (index > (" ++ maxWord ++ " >> (8 * (8 - width))))",
-  "        return 0;",
-  "    if (selector == 255) {",
-  "        if (!rs_take(&m->stream, size, &node))",
-  "            return 0;",
-  "    } else if (!rs_source(m, selector, &node)) {",
-  "        return 0;",
-  "    }",
-  "    if (node.len != size || !rs_take(&m->stream, depth * size, &siblings))",
-  "        return 0;",
-  "    size_t preimage = prefix.len + 2 * width + 2 * size;",
-  "    size_t logical_blocks = path_blocks(preimage, size, depth, leaf);",
-  "    size_t work = m->deques ? declared_path_work(preimage, depth, leaf) : path_work(logical_blocks, depth, leaf);",
-  "    if (preimage > " ++ toString limit ++ " || !debit(m, work))",
-  "        return 0;",
-  "    uint8_t height_bytes[8] = {0}, address[8], out[32], current[32];",
-  "    RsSpan parts[5] = {prefix, {height_bytes, width}, {address, width}, node, {" ++ nullPtr ++ ", 0}};",
-  "    if (leaf) {",
-  "        put_be(address, width, index);",
-  "        if (!digest(m, RS_SHA256, parts, 4, out))",
-  "            return 0;",
-  (if fortified then "        __builtin___memcpy_chk(current, out, size, __builtin_object_size(current, 0));" else "        memcpy(current, out, size);"),
-  "        node = (RsSpan){current, size};",
-  "    }",
-  "    for (unsigned int h = 1; h <= depth; ++h) {",
-  "        RsSpan sibling = {siblings.data + (h - 1) * size, size};",
-  "        _Bool right = (index & 1U) != 0;",
-  "        parts[3] = right ? sibling : node;",
-  "        parts[4] = right ? node : sibling;",
-  "        index >>= 1;",
-  "        height_bytes[width - 1] = (uint8_t)h;",
-  "        put_be(address, width, index);",
-  "        if (!digest(m, RS_SHA256, parts, 5, out))",
-  "            return 0;",
-  (if fortified then "        __builtin___memcpy_chk(current, out, size, __builtin_object_size(current, 0));" else "        memcpy(current, out, size);"),
-  "        node = (RsSpan){current, size};",
-  "    }",
-  "    m->result.hash_calls += depth + leaf;",
-  "    m->result.hash_blocks += (uint32_t)logical_blocks;",
-  "    return rs_write_value(m, dst, node);",
-  "}"]
-
-def limit : {n : Nat // ["18446744073709551615ULL", "18446744073709551615UL",
-    "(18446744073709551615ULL)", "(18446744073709551615UL)"].any
-    (fun word => ["((void *)0)", "((void *)0L)"].any fun ptr => [true,false].any fun fort =>
-      cHandlerLines! "hash.c" "path" == lines n word ptr fort) = true} :=
-  ⟨1024, by decide +kernel⟩
-
-end RegScript.CSource.HashExec.PathInput
