@@ -465,13 +465,11 @@ and the proof of `sourceOrdinary_eq`.
   return at most 64 spans of at most 520 bytes each. A plural selector
   takes its values from live bank slots. Every partial sum is at most
   33,280 bytes, leaving room to add the two `CHAIN` fields in `size_t`.
-* [`HASH`](RegScript/CSource/Hash/Vector.lean) recovers the initial
-  total, width and preimage limits and block charge.
-  [`CHAIN`](RegScript/CSource/Hash/Chain.lean) also checks the
-  zero-round return and argument order on both digest paths. At most
-  62 prefix spans leave two slots for the counter and state in the
-  [portable loop](RegScript/CSource/Hash/Rounds.lean). The host must
-  implement the specified digest and any installed chain callback.
+* [`HASH`](RegScript/CSource/Hash/VectorCode.lean) recovers the ordered
+  tests, calls, counter updates and final write. Both `HASH` and
+  [`CHAIN`](RegScript/CSource/Hash/Chain.lean) run the imported
+  `total_length` loop before checking the preimage size. See the
+  [execution and callback proofs](#what-do-hash-and-chain-read).
 * [`PATH` admission](RegScript/CSource/Hash/PathInput.lean) checks
   the index before reading the node or siblings. The [bounds proof](RegScript/CSource/Hash/PathBounds.lean)
   derives the index limit from the C shift for all eight address
@@ -1315,6 +1313,57 @@ checks that neither length byte overwrites the source before the copy.
 [`forward_eq`](RegScript/CSource/Physical/Write.lean) compares the
 whole successor machine with a staged write, including failure.
 
+### What do HASH and CHAIN read?
+
+The preimage check comes too late to justify reading the span table.
+[`measured`](RegScript/CSource/Physical/Measured.lean) passes the
+initialized prefix from the actual segment read to the
+[`total_length` interpreter](RegScript/CSource/Hash/Length.lean).
+The [counted loop](RegScript/CSource/Memory/Counted.lean) checks
+the index, test and increment. At most 64 spans of at most 520 bytes
+give a sum of at most 33,280. Each intermediate LP64 addition is
+exact, even when the handler later rejects the preimage.
+
+[`hash_vector`](RegScript/CSource/Physical/Vector.lean) executes the
+operations recovered from the typed body. Zero width and width above
+32 fail before segment reads. An oversized preimage fails before
+debit. A successful digest precedes the two separate receipt updates
+and the write of the requested prefix. [`Digest.digest`](RegScript/CSource/Hash/Digest.lean)
+checks the null test and the arguments loaded on the call path. A
+missing provider returns false. The release proofs supply a provider
+from the VM context and require the algorithm's full output width.
+
+For `CHAIN`, [`rounds_eq`](RegScript/CSource/Hash/ChainCall.lean)
+uses the comparison of the full start index with the end byte to
+justify narrowing to `unsigned` and subtracting. The same decoder
+recovers the three unsigned arguments of each call separately.
+For example, when `start = 3` and `end = 5`, the two calls in the
+[portable loop](RegScript/CSource/Hash/Portable.lean) see the following
+spans after the fixed prefix.
+
+| Round | Counter at width two | State span |
+| --- | --- | --- |
+| 3 | `00 03` | Original input |
+| 4 | `00 04` | First `state.len` bytes copied from the preceding digest |
+
+At most 62 prefix spans leave two slots for these references.
+[`digest_chain`](RegScript/CSource/Hash/ChainLoop.lean) proves the
+loop for every admitted positive range and arbitrary initial output
+bytes. The counter store preserves the preceding zeros. Each round
+digests into a separate temporary before copying the result prefix.
+The suffix of the output stays unchanged. A failed digest aborts.
+With equal endpoints the helper would leave the whole output untouched.
+The [caller](RegScript/CSource/Physical/Chain.lean) pays and forwards
+the saved span without calling either service.
+
+The public proofs select the portable branch. The handler theorem
+also accepts a host accelerator satisfying [`ChainCall.Agrees`](RegScript/CSource/Hash/ChainCall.lean)
+on admitted positive ranges. An installed callback returning false
+aborts without a fallback. Its implementation, the digest algorithm
+and the mapping of borrowed spans to separate C buffers remain host
+obligations. The loop and handler interpreters are handwritten for
+the statement forms recognized by their decoders.
+
 ### Can CHAIN push a value it just removed?
 
 Yes. The [one-slot test](../demo/test_register_deque.py) uses the
@@ -1421,6 +1470,10 @@ four entries. It fails the build if an entry loses any of the three
 switch projections, any of the ten value helpers' source and decode
 proofs, either integer reader or writer execution proof, the `PATH`
 leaf proof, the SIGHASH row writer or a listed memory dependency.
+It also requires the physical span bounds, length and digest helpers,
+`HASH` execution, `CHAIN` subtraction and call selection, and the
+positive portable loop proof. The empty helper is checked separately
+because the handler bypasses it.
 The reader agreement lemmas are checked separately. Review the
 theorem statements and their mapping to C to judge what the
 connection establishes.
