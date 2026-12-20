@@ -129,7 +129,7 @@ def Stmt.tree (abi : WordABI) (debugEnabled : Bool) : Stmt → Tree
     let members := (first :: rest).map fun name => Tree.node s!"EnumConstantDecl {name}:int" []
     .node "DeclStmt" [.node "EnumDecl" members]
 
-private def stmts (abi : WordABI) (debugEnabled : Bool) : List Stmt → List Tree
+def stmts (abi : WordABI) (debugEnabled : Bool) : List Stmt → List Tree
   | [] => []
   | x :: xs =>
     match x.tree abi debugEnabled with
@@ -137,6 +137,15 @@ private def stmts (abi : WordABI) (debugEnabled : Bool) : List Stmt → List Tre
     | node => node :: stmts abi debugEnabled xs
 
 end
+
+/-- Dropping comments and disabled debug code commutes with sequencing. -/
+theorem stmts_append (abi : WordABI) (debug : Bool) (xs ys : List Stmt) :
+    stmts abi debug (xs ++ ys) = stmts abi debug xs ++ stmts abi debug ys := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.cons_append, stmts, ih]
+    split <;> rfl
 
 def Program.tree (p : Program) (debugEnabled := false) (abi := WordABI.ullong) : Tree :=
   let tys := String.intercalate ", " (p.params.map Binding.ty)

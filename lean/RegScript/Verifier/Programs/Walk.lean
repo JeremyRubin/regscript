@@ -1247,7 +1247,7 @@ def startHandler (init : Driver.StartBody) : Program :=
 
 def startWalk : Program := startHandler Driver.startBody
 
-private def stepTest (x : Step.Test) : Expr :=
+def stepTest (x : Step.Test) : Expr :=
   let s : Expr := (.param "s" "WalkState *")
   let r : Expr := (.var "r" "Reader *")
   let layout : Expr := (.param "layout" "Layout *")
@@ -1288,7 +1288,7 @@ private def stepTest (x : Step.Test) : Expr :=
         (.load (.arrow "pos" sz (.load r)))
         (.convert .integral sz (.load (.arrow "resume" w32 (.load f))))))
 
-private def stepAction (x : Step.Action) : Stmt :=
+def stepAction (x : Step.Action) : Stmt :=
   let s : Expr := (.param "s" "WalkState *")
   let r : Expr := (.var "r" "Reader *")
   let layout : Expr := (.param "layout" "Layout *")
@@ -1427,7 +1427,7 @@ private def stepNote (x : Step.Action) : List Stmt :=
   | .falseLimit => [(.comment "At the true arm's end, scan the adjacent false arm.")]
   | _ => []
 
-private def lowerStep : Step.Code → List Stmt
+def lowerStep : Step.Code → List Stmt
   | .act a => stepNote a ++ [stepAction a]
   | .seq x y => lowerStep x ++ lowerStep y
   | .single c a =>
