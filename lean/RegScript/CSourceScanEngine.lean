@@ -45,6 +45,24 @@ theorem enterRepeat_eq (s : Step.State μ) (pc : Nat) (count : UInt8) (len : Nat
   rw [enterRepeat, FrameRepeat.scan _ _ _ _ short fits]
   simp only [bind, Option.bind_some, UInt64.toNat_ofNat_of_lt' (show pc + len < 2^64 by omega)]
 
+def enterIf (s : Step.State μ) (pc yes no : Nat) : Option (Status × Step.State μ) := do
+  let first ← FrameBranch.IR.scan FrameBranch.code
+  let (frame,start,limit) ← FrameBranch.IR.install FrameBranch.code s.limit pc yes no first
+  let i ← wordIndex 36 s.depth
+  return (.complete, ScanStack.push s i frame start limit false)
+
+theorem enterIf_eq (s : Step.State μ) (pc yes no : Nat) :
+    enterIf s pc yes no = enter s pc (pc+yes).toUInt32.toNat
+      ⟨s.limit.toUInt32,(pc+yes+no).toUInt32,0,0,0⟩ false := by
+  have stop : ((pc+yes).toUInt32.toNat + no).toUInt32 = (pc+yes+no).toUInt32 := by
+    apply UInt32.toNat_inj.mp
+    simp <;> omega
+  have widen (x : UInt32) : x.toNat.toUInt64 = x.toUInt64 := by
+    apply UInt64.toNat_inj.mp
+    simp
+  simp only [enterIf, enter, FrameBranch.code_eq, FrameBranch.IR.scan_first,
+    FrameBranch.IR.install_eq, bind, Option.bind_some, pure, if_true, stop, widen]
+
 /-- Observe the reader and live frames at the next header. On a terminal
 return the caller can observe the status and VM payload, and its local
 reader is discarded. Decoding immutable operands before testing depth
@@ -59,14 +77,7 @@ def transition (s : Step.State μ) (f : Option Frame) : Option (Status × Step.S
     else enterRepeat s (s.pos.toNat + 3) count body.length
   | some (.branch _ width yes no _) =>
     if (s.depth - s.loops).toNat ≥ HeaderControl.branch.limit then some (.invalid, s)
-    else
-      let pc := s.pos.toNat + width
-      let limit := pc + yes.length
-      let stop := (limit + no.length).toUInt32
-      let first := FrameBranch.plan.initial
-      let endPos := FrameBranch.limit first limit.toUInt32 stop
-      enter s (if first then pc else limit.toUInt32.toNat) endPos.toNat
-        ⟨s.limit.toUInt32, stop, 0, 0, 0⟩ false
+    else enterIf s (s.pos.toNat + width) yes.length no.length
 
 def header (wire : Bytes) (_mode : Mode) (s : Step.State μ) : Option (Status × Step.State μ) :=
   transition s (decoder.read s.loops.toNat wire (window s))
@@ -125,7 +136,7 @@ theorem step_inside {wire : Bytes} {c : Step.State μ} {s : Scan.State}
   rw [header, rep.loops, raw] at ctl
   unfold transition at ctl
   simp only [HeaderControl.loop_limit, HeaderControl.branch_limit,
-    FrameBranch.limit_eq, FrameBranch.scan_first, ↓reduceIte] at ctl
+    enterIf_eq] at ctl
   cases windowBytes : rangeBytes wire s.pc s.limit with
   | nil => simp [windowBytes] at len; omega
   | cons h tail =>

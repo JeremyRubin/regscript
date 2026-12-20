@@ -45,7 +45,7 @@ theorem branchInstruction (read : Transition σ) (outer ords : List Nat)
     (if truth then mid.toUInt32.toUInt64 else stop.toUInt32.toUInt64) false
   have material : materialize a tail (.ordinary (.branch selector width yes no rest)) (.branch truth u) = some c := by
     simp only [materialize, HeaderControl.branch_limit, depth, ifsRoom, guard, if_true, pure, bind, Option.bind_some,
-      enterBranch, FrameBranch.limit_size, idx, at_.pc]
+      enterBranch, FrameBranch.code_eq, FrameBranch.IR.install_eq, idx, at_.pc]
     change some _ = some c
     simp [c, start, mid, stop, word, Nat.mod_eq_of_lt mid32]
   have move := first c material

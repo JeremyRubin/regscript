@@ -440,10 +440,10 @@ def check_public_entry(directory, env):
     expect_failure(scratch("CSourceScanBase.lean"), "widths", env, "vector_order", "selected_atom")
     compile_module("CSource/Header/Predicates.lean")
     expect_failure(scratch("CSource/Header/BankRead.lean"), "fields", env)
-    compile_module("CSource/Frame/Operands.lean")
+    compile_module("CSource/Frame/BranchIR.lean")
     expect_failure(scratch("CSource/Frame/RepeatIR.lean"), "scan", env, "active")
-    expect_failure(scratch("CSource/Frame/Branch.lean"), "yes_fits", env,
-                   "no_fits", "condition_eq", "limit_eq")
+    expect_failure(scratch("CSource/Frame/BranchProof.lean"), "yes_fits", env,
+                   "no_fits", "condition_eq", "install_eq")
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
     compile_module("CSource/Witness/Loop.lean")

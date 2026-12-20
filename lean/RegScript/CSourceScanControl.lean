@@ -89,9 +89,9 @@ theorem repeat_eq {r : Reader} {mem : Bytes} {max : Nat} (h : r.Live mem max) :
 makes the 32-bit cast of the split exact throughout an admitted program. -/
 private def branchBody (cond : UInt8) (headerSize yes no : Nat) (mem : Bytes)
     (r : Reader) : Option Frame := do
-  guard (FrameBranch.plan.yesFits yes (r.len - r.pos))
-  let split := (r.pos + yes) % 2^32
-  guard (FrameBranch.plan.noFits no (r.len - split))
+  FrameBranch.IR.first FrameBranch.code yes (r.len - r.pos)
+  let mid ← FrameBranch.IR.midpoint FrameBranch.code r.pos yes
+  FrameBranch.IR.second FrameBranch.code no (r.len - mid.toNat)
   let bytes := r.unread mem
   return .branch cond headerSize (bytes.take yes) ((bytes.drop yes).take no)
     ((bytes.drop yes).drop no)
@@ -112,11 +112,12 @@ private theorem branch_body_eq {mem : Bytes} {max : Nat} {r : Reader}
     · have short := Nat.lt_of_not_ge enough
       simp [span, Nat.min_eq_right (Nat.le_of_lt short), Nat.ne_of_lt short, enough]
   unfold branchBody
-  simp only [FrameBranch.yes_fits, FrameBranch.no_fits, decide_eq_true_eq, span_if, full, guard, pure, bind]
+  simp only [FrameBranch.code_eq, FrameBranch.IR.yes_fits, FrameBranch.IR.midpoint_eq,
+    FrameBranch.IR.no_fits, span_if, full, guard, pure, bind, Option.bind_some]
   by_cases fits : yes ≤ r.len - r.pos
   · have small : r.pos + yes < 2^32 := by omega
-    have cast : (r.pos + yes) % 2^32 = r.pos + yes :=
-      Nat.mod_eq_of_lt small
+    have cast : (r.pos + yes).toUInt32.toNat = r.pos + yes :=
+      UInt32.toNat_ofNat_of_lt' small
     simp only [fits, ↓reduceIte, Option.bind_some, cast, List.length_drop, full, Nat.sub_sub]
     split <;> rfl
   · simp [fits]

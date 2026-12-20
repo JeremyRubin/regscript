@@ -138,7 +138,7 @@ theorem step_inside {wire : Bytes} {target : UInt32} {ord : Fin 4 → Option UIn
         have free : s.frames.length < 36 := by have := safe.2.2.2; omega
         let i : Fin 36 := ⟨s.frames.length, free⟩
         have idx : wordIndex 36 c.depth = some i := by simp [wordIndex,depthEq,i,free]
-        simp only [enough, if_false, ScanEngine.enter, idx, bind, Option.bind_some, pure] at src base
+        simp only [enough, if_false, ScanEngine.enterIf_eq, ScanEngine.enter, idx, bind, Option.bind_some, pure] at src base
         cases base
         rw [src]
         refine ⟨_, rfl, payload, update_reader reader _, rep.offset, rep.ordinals, ?_, ?_, .branch ?_⟩

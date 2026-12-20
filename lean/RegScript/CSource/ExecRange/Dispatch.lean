@@ -124,7 +124,7 @@ def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat
     return .loop (← Charge.repeatDebit e.debit length s)
   | .ordinary (.branch selector _ _ _ _) =>
     let (value,changed) ← e.source ords selector s
-    return .branch (← FrameBranch.condition value) changed
+    return .branch (← FrameBranch.IR.condition FrameBranch.code value) changed
   | .ordinary .success => none
 
 theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Bool)
@@ -162,7 +162,7 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
       | none => rfl
       | some res =>
         obtain ⟨xs,s'⟩ := res
-        simp only [bind, hs, Option.bind_some, FrameBranch.condition_eq]
+        simp only [bind, hs, Option.bind_some, FrameBranch.code_eq, FrameBranch.IR.condition_eq]
         cases xs with
         | nil => rfl
         | cons x xs => cases xs <;> by_cases h : x = 1 <;> simp [h]

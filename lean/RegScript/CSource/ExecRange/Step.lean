@@ -193,7 +193,9 @@ theorem materialize_prefix (s : Step.State σ) (tail : Bytes) (f : Frame) (a : A
         · cases h : Step.wordIndex 36 s.depth with
           | none => simp [materialize, guard, HeaderControl.branch_limit, room, enterBranch, h] at got
           | some i =>
-            simp [materialize, guard, HeaderControl.branch_limit, room, enterBranch, h] at got
+            simp only [materialize, guard, HeaderControl.branch_limit, room, if_true, bind, pure,
+              Option.bind_some, enterBranch, h, FrameBranch.code_eq, FrameBranch.IR.install_eq,
+              Option.some.injEq] at got
             subst t; exact push_prefix s u i (index_val h) _ _ _ _
         · simp [materialize, guard, HeaderControl.branch_limit, room, failure] at got
     | loop count body rest =>
