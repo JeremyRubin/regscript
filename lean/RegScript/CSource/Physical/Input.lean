@@ -3,8 +3,8 @@ import RegScript.CSource.Physical.Borrow
 namespace RegScript.CSource.ResidentRegisters
 open VM CellWrite DeclaredBanks BankStorage
 
-/-- Computed values live in a temporary. A register read instead
-hands deque_store its pointer and the length captured at read_cell. -/
+/-- Computed values live in a temporary. Register and bank reads
+hand deque_store the pointer and length captured by the read. -/
 inductive BankInput where
   | buffer (v : Bytes)
   | pointer (src : Pointer) (len : Nat)
@@ -23,20 +23,25 @@ theorem File.input_eq (f : File) (r : Register) :
     show layout.width = 520 from rfl,Nat.not_lt_of_ge (f.sizes r),↓reduceIte]
   rfl
 
-/-- Relate an actual operand to the bytes consumed by the specification. -/
-def BankInput.names (f : File) (v : Bytes) : BankInput → Prop
+/-- A borrowed pointer must name either a register or a live bank
+payload in this allocation. The latter may be in the destination bank. -/
+def BankInput.names (f : File) (b : BatchCursor.Storage) (t : Table) (v : Bytes) : BankInput → Prop
   | .buffer w => w = v
-  | .pointer src n => ∃ r : Register, src = layout.ptr r.val ∧
-      n = (f.memory.length r.val).toNat ∧ f.view r = v
+  | .pointer src n =>
+    (∃ r : Register, src = layout.ptr r.val ∧ n = (f.memory.length r.val).toNat ∧ f.view r = v) ∨
+    ∃ (id : Nat) (d : Descriptor) (i : Nat), t.banks[id]? = some d ∧ i < d.count ∧
+      let p := borrowAt t.arena d i
+      src = (b.origin.add (4*b.slots)).add p.address ∧ n = p.len ∧ p.bytes t.arena = v
 
-theorem BankInput.names_length {f : File} {v : Bytes} {x : BankInput} (h : x.names f v) :
-    x.length = v.length := by
+theorem BankInput.names_length {f : File} {b : BatchCursor.Storage} {t : Table} {v : Bytes}
+    {x : BankInput} (h : x.names f b t v) : x.length = v.length := by
   cases x with
   | buffer w => exact congrArg List.length h
   | pointer p n =>
-    obtain ⟨r,rfl,rfl,rfl⟩ := h
-    simp [BankInput.length,File.view,MemoryServices.registers,slotValue,readBytes,
-      show layout.width = 520 from rfl,f.sizes r]
+    rcases h with ⟨r,rfl,rfl,rfl⟩ | ⟨_,_,_,_,_,_,rfl,rfl⟩
+    · simp [BankInput.length,File.view,MemoryServices.registers,slotValue,readBytes,
+        show layout.width = 520 from rfl,f.sizes r]
+    · simp [BankInput.length,DeclaredBanks.Borrow.bytes]
 
 def File.storeInput (f : File) (b : BatchCursor.Storage) (bankBytes : Nat) (a : Arena)
     (d : Descriptor) (forward : Nat) : BankInput → Arena
@@ -50,16 +55,23 @@ def File.storeInput (f : File) (b : BatchCursor.Storage) (bankBytes : Nat) (a : 
 theorem File.storeInput_eq (f : File) (b : BatchCursor.Storage) {bankBytes : Nat} {t : Table}
     (valid : t.valid) (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000)
     {d : Descriptor} (member : d ∈ t.banks) {forward : Nat} (live : forward ≤ d.shape.capacity)
-    {x : BankInput} {v : Bytes} (names : x.names f v) (size : v.length ≤ d.shape.width) :
+    {x : BankInput} {v : Bytes} (names : x.names f b t v) (size : v.length ≤ d.shape.width) :
     f.storeInput b bankBytes t.arena d forward x = f.store b bankBytes t.arena d forward v := by
   cases x with
   | buffer w => exact congrArg (f.store b bankBytes t.arena d forward) names
   | pointer p n =>
     have length := BankInput.names_length names
-    obtain ⟨r,rfl,rfl,rfl⟩ := names
-    have small := Nat.le_trans (Nat.le_of_eq length) size
-    have copy := (f.store_register b bound valid fits member live r small).2
-    rw [show (f.shared b bankBytes t.arena).length = f.memory.length from rfl] at copy
+    have small : n ≤ d.shape.width := Nat.le_trans (Nat.le_of_eq length) size
+    let origin := b.origin.add (4*b.slots)
+    have copy : BankMemmove.copy (f.shared b bankBytes t.arena).byte (origin.add (slotStart d forward))
+        d.shape p n = (f.shared b bankBytes (f.store b bankBytes t.arena d forward v)).byte := by
+      rcases names with ⟨r,rfl,rfl,rfl⟩ | ⟨srcId,src,pos,fromBank,within,rfl,rfl,rfl⟩
+      · exact (f.store_register b bound valid fits member live r small).2
+      · obtain ⟨dstId,toBank⟩ := List.mem_iff_getElem?.mp member
+        have moved := (f.store_bank b valid fits bound fromBank toBank within live small).2
+        rw [slot_eq f valid fits bound (List.mem_of_getElem? fromBank) within] at moved
+        rw [borrowAt_bytes]
+        exact moved
     funext k
     rw [File.storeInput]
     dsimp only
@@ -68,7 +80,7 @@ theorem File.storeInput_eq (f : File) (b : BatchCursor.Storage) {bankBytes : Nat
     · rename_i inside
       simpa [BankMemmove.arena,Pointer.add] using
         slot_byte (b := b) (start := k) (i := 0) f
-          (f.store b bankBytes t.arena d forward (f.view r)) (by omega : k+0 < bankBytes)
+          (f.store b bankBytes t.arena d forward v) (by omega : k+0 < bankBytes)
     · rename_i outside
       simp only [File.store,if_neg outside]
 

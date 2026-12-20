@@ -161,14 +161,14 @@ private theorem update_view (m : Machine ctx) (out : Option (α × Table))
   | some pair => cases pair; rfl
 
 def Machine.pushInput (m : Machine ctx) (id : Nat) (ow : Bool)
-    (x : ResidentRegisters.BankInput) {v : Bytes} (names : x.names m.cells v) :
+    (x : ResidentRegisters.BankInput) {v : Bytes} (names : x.names m.cells ctx.backing m.table v) :
     Option (Unit × Machine ctx) :=
   update m (m.cells.push ctx.backing ctx.bankBytes m.table id ow x) fun _ _ h => by
     rw [m.cells.push_eq ctx.backing m.valid m.fits m.bound id ow names] at h
     exact ⟨table_push_valid _ _ _ _ m.valid h,update_fits m.fits h⟩
 
 theorem Machine.pushInput_eq (m : Machine ctx) (id : Nat) (ow : Bool)
-    (x : ResidentRegisters.BankInput) {v : Bytes} (names : x.names m.cells v) :
+    (x : ResidentRegisters.BankInput) {v : Bytes} (names : x.names m.cells ctx.backing m.table v) :
     (m.pushInput id ow x names).map (fun (u,z) => (u,view z)) =
       ReleaseMachine.push id ow v (view m) := by
   rw [Machine.pushInput,update_view,m.cells.push_eq ctx.backing m.valid m.fits m.bound id ow names]
@@ -179,14 +179,14 @@ def push (id : Nat) (ow : Bool) (v : Bytes) : Action ctx (ReleaseMachine.push id
   correct m := m.pushInput_eq id ow (.buffer v) (v := v) rfl
 
 def Machine.replaceInput (m : Machine ctx) (id age : Nat)
-    (x : ResidentRegisters.BankInput) {v : Bytes} (names : x.names m.cells v) :
+    (x : ResidentRegisters.BankInput) {v : Bytes} (names : x.names m.cells ctx.backing m.table v) :
     Option (Unit × Machine ctx) :=
   update m (m.cells.replace ctx.backing ctx.bankBytes m.table id age x) fun _ _ h => by
     rw [m.cells.replace_eq ctx.backing m.valid m.fits m.bound id age names] at h
     exact ⟨table_replace_valid _ _ _ _ m.valid h,update_fits m.fits h⟩
 
 theorem Machine.replaceInput_eq (m : Machine ctx) (id age : Nat)
-    (x : ResidentRegisters.BankInput) {v : Bytes} (names : x.names m.cells v) :
+    (x : ResidentRegisters.BankInput) {v : Bytes} (names : x.names m.cells ctx.backing m.table v) :
     (m.replaceInput id age x names).map (fun (u,z) => (u,view z)) =
       ReleaseMachine.replace id age v (view m) := by
   rw [Machine.replaceInput,update_view,m.cells.replace_eq ctx.backing m.valid m.fits m.bound id age names]

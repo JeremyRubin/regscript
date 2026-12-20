@@ -14,17 +14,17 @@ private def borrowed (m : Machine ctx) (r : Register) : BankInput :=
   (m.cells.input r).get (by simp [File.input_eq])
 
 private theorem borrowed_names (m : Machine ctx) (r : Register) :
-    (borrowed m r).names m.cells (m.cells.view r) := by
+    (borrowed m r).names m.cells ctx.backing m.table (m.cells.view r) := by
   simp only [borrowed,File.input_eq,Option.get_some]
-  exact ⟨r,rfl,rfl,rfl⟩
+  exact Or.inl ⟨r,rfl,rfl,rfl⟩
 
 /-- Read the register pointer once. Charge its captured length before
 writing the bank. Paying the debit leaves the input memory unchanged. -/
 private def fromRegister (r : Register) (ord : Option Nat) (unit : Nat)
     (op : Bytes → ReleaseMachine.Op Unit)
-    (store : (m : Machine ctx) → (x : BankInput) → {v : Bytes} → x.names m.cells v →
+    (store : (m : Machine ctx) → (x : BankInput) → {v : Bytes} → x.names m.cells ctx.backing m.table v →
       Option (Unit × Machine ctx))
-    (correct : ∀ (m : Machine ctx) (x : BankInput) {v : Bytes} (names : x.names m.cells v),
+    (correct : ∀ (m : Machine ctx) (x : BankInput) {v : Bytes} (names : x.names m.cells ctx.backing m.table v),
       (store m x names).map (fun (u,z) => (u,view z)) = op v (view m)) :
     Action ctx (do
       let v ← ReleaseMachine.source ord r.val.toUInt8

@@ -24,7 +24,7 @@ variable {bankBytes : Nat} {t : Table}
 
 theorem File.push_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
     (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000) (id : Nat) (ow : Bool) {x : BankInput} {v : Bytes}
-    (names : x.names f v) :
+    (names : x.names f b t v) :
     f.push b bankBytes t id ow x = t.push id ow v := by
   unfold File.push Table.push Table.update
   cases selected : t.banks[id]? with
@@ -50,7 +50,7 @@ theorem File.push_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
 
 theorem File.replace_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
     (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000) (id age : Nat) {x : BankInput} {v : Bytes}
-    (names : x.names f v) :
+    (names : x.names f b t v) :
     f.replace b bankBytes t id age x = t.replace id age v := by
   unfold File.replace Table.replace Table.update
   cases selected : t.banks[id]? with
