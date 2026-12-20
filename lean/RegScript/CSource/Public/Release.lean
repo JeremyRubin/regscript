@@ -1,5 +1,6 @@
 import Lean.Util.CollectAxioms
 import RegScript.CSource.Public.Model
+import RegScript.CSource.Frame.Admission
 import RegScript.CSource.Directory.Bounds
 
 namespace RegScript.CSource.Public
@@ -57,6 +58,7 @@ run_cmd do
       ``HeaderControl.too_long, ``HeaderControl.loop_args, ``HeaderControl.branch_args,
       ``HeaderDispatch.round_trip, ``HeaderDispatch.split_eq, ``HeaderDispatch.paid_eq,
       ``HeaderLayout.round_trip, ``HeaderLayout.count_eq, ``HeaderLayout.record_eq,
+      ``ReleaseScan.checkedHeader_eq, ``ReleaseScan.checkedStep_eq,
       ``FrameBranch.round_trip, ``FrameBranch.scan_first, ``FrameBranch.condition_eq,
       ``FrameBranch.yes_fits, ``FrameBranch.no_fits, ``FrameBranch.limit_eq,
       ``FrameRepeat.round_trip, ``FrameRepeat.initial, ``FrameRepeat.visits_eq,
