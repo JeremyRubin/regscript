@@ -38,17 +38,17 @@ def Resident.view (r : Resident) (offset : Nat) (s : Shape) : Ring :=
 
 /-- The bank ID has already selected a descriptor. The failing-ID branch
 rejects before either the resident or the logical bank is consulted. -/
-private def denied (r : Resident) (s : Shape) (ow : Bool) (v : Bytes) : Bool :=
+def pushDenied (r : Resident) (s : Shape) (ow : Bool) (v : Bytes) : Bool :=
   SlotCodec.reject s.stride s.width v.length || (!ow && r.count == s.capacity)
 
 private theorem gate_eq (r : Resident) (s : Shape) (ow : Bool) (v : Bytes) :
-    Bool.not (denied r s ow v) = (s.accepts v && (ow || r.count != s.capacity)) := by
+    Bool.not (pushDenied r s ow v) = (s.accepts v && (ow || r.count != s.capacity)) := by
   cases var : s.isVariable <;> cases ow <;> by_cases h : r.count = s.capacity <;>
     by_cases a : v.length = s.width <;> by_cases b : v.length ≤ s.width <;>
-    simp_all [denied, SlotCodec.reject, Shape.stride, Shape.accepts, bne_eq, Bool.beq_eq_decide_eq, Nat.not_lt_of_ge]
+    simp_all [pushDenied, SlotCodec.reject, Shape.stride, Shape.accepts, bne_eq, Bool.beq_eq_decide_eq, Nat.not_lt_of_ge]
 
 def push (r : Resident) (offset : Nat) (s : Shape) (ow : Bool) (v : Bytes) : Option Resident := do
-  guard (Bool.not (denied r s ow v))
+  guard (Bool.not (pushDenied r s ow v))
   let dest := Deque.index r.first (ring.push.eval r.count 0) s.capacity
   let old := project r.arena offset s.stride dest
   let arena := replaceSlot r.arena offset s.stride dest (put s old v)

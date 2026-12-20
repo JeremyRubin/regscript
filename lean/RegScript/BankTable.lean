@@ -55,11 +55,11 @@ theorem table_peek (t : Table) (id age : Nat) (valid : t.valid) :
   | none => rfl
   | some d => exact peek_eq _ _ _ _ (selectedGood _ valid f).2
 
-private def insert (ow : Bool) (v : Bytes) (d : Descriptor) (r : Resident) :=
+def insertValue (ow : Bool) (v : Bytes) (d : Descriptor) (r : Resident) :=
   (push r d.offset d.shape ow v).map ((),·)
 
 def Table.push (t : Table) (id : Nat) (ow : Bool) (v : Bytes) :=
-  t.update id (insert ow v)
+  t.update id (insertValue ow v)
 
 private theorem insert_framed (t : Table) (d : Descriptor) (r : Resident) (ow : Bool)
     (v : Bytes) (bounds : (d.ring t.arena).valid d.shape)
@@ -79,7 +79,7 @@ theorem table_push (t : Table) (id : Nat) (ow : Bool) (v : Bytes) (valid : t.val
   · intro d f
     dsimp only [Descriptor.view, Descriptor.ring]
     rw [← push_list (d.resident t.arena) d.offset d.shape ow v (selectedGood _ valid f).1]
-    simp [insert,Function.comp_def]
+    simp [insertValue,Function.comp_def]
   · intro d u r f ok
     obtain ⟨next,h,h'⟩ := Option.map_eq_some_iff.mp ok
     cases h'
@@ -219,7 +219,7 @@ theorem table_takeAt_valid (t : Table) (id age : Nat) (valid : t.valid)
 
 /-- Replace a single live slot. The ring endpoints and its allocation stay
 fixed, including when the selected age crosses physical slot zero. -/
-private def putAge (age : Nat) (x : Bytes) (d : Descriptor) (r : Resident) : Option (Unit × Resident) :=
+def putAge (age : Nat) (x : Bytes) (d : Descriptor) (r : Resident) : Option (Unit × Resident) :=
   if age < r.count ∧ d.shape.accepts x then
     let ix := Deque.index r.first (r.count-1-age) d.shape.capacity
     let slot := put d.shape (project r.arena d.offset d.shape.stride ix) x
