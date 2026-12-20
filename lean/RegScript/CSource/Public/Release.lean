@@ -210,6 +210,7 @@ run_cmd do
       ``VerifyEqual.decode_iff, ``VerifyEqual.emitted, ``VerifyEqual.release_iff,
       ``VerifyEqual.round_trip, ``VerifyEqual.cost_eq, ``VerifyEqual.equalBytes_eq,
       ``Sighash.round_trip, ``Sighash.lookup_eq, ``Sighash.call_eq, ``ReleaseMachine.sourceOrdinary_eq,
+      ``Dispatch.unique_names, ``Dispatch.lookup_import, ``Dispatch.read_lookup_iff,
       ``BaseExec.release_iff, ``ValueOperand.rebuild, ``ValueOperand.decode_unique, ``ValueOperand.decode_iff,
       ``Sighash.emitted, ``Sighash.decode_iff, ``Sighash.release_iff,
       ``Sighash.select_image, ``Sighash.Cache.install_byte, ``ResidentRegisters.File.digest_row,

@@ -1,3 +1,4 @@
+import RegScript.CSource.Dispatch.Lookup
 import RegScript.CSource.Value.Parser
 import RegScript.CSource.Value.Slice
 import RegScript.CSource.Value.Digits
@@ -13,21 +14,21 @@ open RestrictedC.Verifier Clang ValueOperand
 
 set_option maxRecDepth 16384
 
-/-- Fix a row of the imported unit. Look up its name in the entire
-release, so two failed lookups can never count as agreement. -/
 private theorem selected (i : Fin Release.value.length) {name : String} (tree : Tree)
-    (found : Dispatch.lookup name = some (Release.value.get i).program) :
+    (named : name = (Release.value.get i).program.name) :
     tree = (Release.value.get i).source ↔ Clang.read tree = Dispatch.lookup name := by
-  have ok := Release.value_read _ (List.get_mem Release.value i)
-  rw [found]
-  exact ⟨fun eq => eq.symm ▸ ok, fun got => (Clang.sound got).trans (Clang.sound ok).symm⟩
+  have here := List.get_mem Release.value i
+  have mem : Release.value.get i ∈ Release.imports :=
+    List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ here))
+  rw [named]
+  exact (Dispatch.read_lookup_iff mem (Release.value_read _ here) tree).symm
 
 private theorem agree {α : Type} {fields : Tree → Option α} {emit : α → Program}
     {spec : α} {name : String} (i : Fin Release.value.length) (tree : Tree)
     (ok : decodeHandler fields emit (Release.value.get i).source = some spec)
-    (found : Dispatch.lookup name = some (Release.value.get i).program) :
+    (named : name = (Release.value.get i).program.name) :
     decodeHandler fields emit tree = some spec ↔ Clang.read tree = Dispatch.lookup name :=
-  (decode_unique ok).trans (selected i tree found)
+  (decode_unique ok).trans (selected i tree named)
 
 theorem ValueField.release_iff (tree : Tree) :
     ValueField.decode tree = some ValueField.rules ↔ Clang.read tree = Dispatch.lookup "field" := by

@@ -256,10 +256,16 @@ platform ABI remain assumptions.
 
 ### How does the verifier choose an opcode handler?
 
-The [switch reader](RegScript/CSource/Dispatch/Switch.lean) starts
-with the functions recovered from Clang. Consider `P_MOVE`. Its
-case must read the operand, charge for its length and write it, in
-that order. Moving the case within the switch keeps that meaning.
+C can reuse a `static` function name in different translation units.
+The [switch reader](RegScript/CSource/Dispatch/Switch.lean) searches
+one list of 81 imported functions by name. The [lookup proof](RegScript/CSource/Dispatch/Lookup.lean)
+checks that all 81 names are distinct and that each search returns
+the corresponding program. The 36 functions in the [separate helper
+list](RegScript/Verifier/Helpers.lean) do not participate in that search.
+
+Consider `P_MOVE`. Its case must read the operand, charge for its
+length and write it, in that order. Moving the case within the switch
+keeps that meaning.
 Exchanging its label with `P_SIZE` changes which byte pays the fee.
 
 The reader groups each sequence of case labels with all its statements.
