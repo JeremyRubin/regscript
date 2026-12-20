@@ -11,15 +11,15 @@ set_option maxRecDepth 16384
 set_option maxHeartbeats 4000000
 
 structure Arms where
-  repeatBody : Tree
-  kind : Tree
+  repeatBody : Stmt
+  kind : Stmt
   batch : Stmt
   call : Stmt
   bank : Stmt
-  site : Tree
-  branch : Tree
-  policy : Tree
-  base : Tree
+  site : Stmt
+  branch : Stmt
+  policy : Stmt
+  base : Stmt
 
 /-- The dispatch and layout projections check the tests and surrounding
 statements. Keep all bodies in the same order as the typed branches. -/
@@ -31,8 +31,7 @@ def extract : Program → Option Arms
         (.branch _ (.block [_,kind,
           .branch _ (.block [_,batch,call,.branch _ bank .absent,site]) .absent,
           _,.branch _ branch policy]) base),_]⟩ =>
-    some ⟨rep.tree .ullong false,kind.tree .ullong false,batch,call,bank,site.tree .ullong false,
-      branch.tree .ullong false,policy.tree .ullong false,base.tree .ullong false⟩
+    some ⟨rep,kind,batch,call,bank,site,branch,policy,base⟩
   | _ => none
 
 /-- Reuse the kernel-checked parse across all nine projections. -/

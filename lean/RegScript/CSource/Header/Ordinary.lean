@@ -1,7 +1,8 @@
 import RegScript.CSource.Header.Calls
 
 namespace RegScript.CSource.HeaderOrdinary
-open HeaderOperand
+open RestrictedC.Verifier (Expr Stmt)
+open HeaderCall
 open Driver (Status)
 
 set_option maxRecDepth 8192
@@ -10,57 +11,61 @@ structure Handler where
   scanResult : Status → Status
   arguments : Nat → Nat → Nat × Nat
 
-private def checkScan (name : String) (arg : Tree → Bool) : Tree → Bool
-  | .node "CallExpr:Outcome" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:Outcome (*)(Reader *, unsigned int)"
-        [.node decl []],r,x] =>
-    decl == "DeclRefExpr FunctionDecl " ++ name ++ ":Outcome (Reader *, unsigned int)" &&
-    Walk.reader r && arg x
+private def checkScan (name : String) (arg : Expr → Bool) : Expr → Bool
+  | .call "Outcome" (.convert .function "Outcome (*)(Reader *, unsigned int)"
+      (.fn target "Outcome (Reader *, unsigned int)")) [r,x] =>
+    target == name && reader r && arg x
   | _ => false
 
-private def handler (name : String) (arg : Tree → Bool) : Tree → Option (Nat → Nat → Nat × Nat)
-  | .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, Reader *, unsigned int, unsigned int)"
-        [.node decl []],m,r,a,b]] => do
-    guard (decl == "DeclRefExpr FunctionDecl " ++ name ++ ":_Bool (Machine *, Reader *, unsigned int, unsigned int)" &&
-      DirectoryLoop.machine m && Walk.reader r)
+private def handler (name : String) (arg : Expr → Bool) : Expr → Option (Nat → Nat → Nat × Nat)
+  | .unary "!" "int" (.call "_Bool"
+      (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int, unsigned int)"
+        (.fn target "_Bool (Machine *, Reader *, unsigned int, unsigned int)")) [m,r,a,b]) => do
+    guard (target == name && machine m && reader r)
     parameters arg a b
   | _ => none
 
-def decodeBase : Tree → Option Handler
-  | .node "IfStmt" [flag,.node "CompoundStmt" [scan],exec] => do
-    guard (Walk.scanArg flag)
-    let bad ← Walk.compareStatus (checkScan "scan_base" (word "op")) (← reject scan)
-    let args ← handler "rs_base_op" (word "op") (← reject exec)
-    return ⟨fun status => if bad status then .invalid else .complete,args⟩
+private def compareStatus (operand : Expr → Bool) : Expr → Option (Status → Bool)
+  | .op op "int" (.convert .integral "unsigned int" x) (.convert .integral "unsigned int" y) => do
+    guard (operand x)
+    let target ← HeaderOutcome.status y
+    match op with
+    | "==" => return fun s => decide (s = target)
+    | "!=" => return fun s => decide (s ≠ target)
+    | _ => none
   | _ => none
 
-private def localStatus : Tree → Bool
-  | .node "ImplicitCastExpr LValueToRValue:Outcome" [.node "DeclRefExpr VarDecl status:Outcome" []] => true
+def decodeBase : Stmt → Option Handler
+  | .branch flag (.block [check]) exec => do
+    guard (scan flag)
+    let bad ← compareStatus (checkScan "scan_base" (word "op")) (← HeaderOutcome.reject check)
+    let args ← handler "rs_base_op" (word "op") (← HeaderOutcome.reject exec)
+    return ⟨fun s => if bad s then .invalid else .complete,args⟩
+  | _ => none
+
+private def localStatus : Expr → Bool
+  | .load (.var "status" "Outcome") => true
   | _ => false
 
-private def signature : Tree → Bool
-  | .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, Reader *, RsSpan, uint32_t, const uint8_t *)"
-        [.node "DeclRefExpr FunctionDecl signature_site:_Bool (Machine *, Reader *, RsSpan, uint32_t, const uint8_t *)" []],
-      m,r,program,.node "ImplicitCastExpr LValueToRValue:uint32_t" [.node "DeclRefExpr VarDecl position:uint32_t" []],
-      .node "ImplicitCastExpr NoOp:const uint8_t *" [ords]]] =>
-    DirectoryLoop.machine m && Walk.reader r && Walk.program program && ordinals ords
+private def signature : Expr → Bool
+  | .unary "!" "int" (.call "_Bool"
+      (.convert .function "_Bool (*)(Machine *, Reader *, RsSpan, uint32_t, const uint8_t *)"
+        (.fn "signature_site" "_Bool (Machine *, Reader *, RsSpan, uint32_t, const uint8_t *)"))
+      [m,r,.load (.param "program" "RsSpan"),.load (.var "position" "uint32_t"),
+        .convert .noop "const uint8_t *" ords]) =>
+    machine m && reader r && ordinals ords
   | _ => false
 
-def decodePolicy (kindRead forbidden arm : Tree) : Option Handler := do
-  guard (readFailed "rs_byte" "uint8_t" "kind" (← reject kindRead))
-  let .node "BinaryOperator &&:int" [.node "ImplicitCastExpr IntegralCast:int" [isDef],site]
-    ← reject forbidden | none
+def decodePolicy (kindRead forbidden arm : Stmt) : Option Handler := do
+  guard (readFailed "rs_byte" "uint8_t" "kind" (← HeaderOutcome.reject kindRead))
+  let .op "&&" "int" (.convert .integral "int" isDef) site ← HeaderOutcome.reject forbidden | none
   guard (definition isDef && kindIs "P_SIGSITE" site)
-  let .node "IfStmt" [flag,.node "CompoundStmt" [
-    .node "DeclStmt" [.node "VarDecl status:Outcome" [call]],
-    .node "IfStmt" [cmp,.node "ReturnStmt" [status]]],
-    .node "IfStmt" [kind,.node "CompoundStmt" [sig],exec]] := arm | none
-  guard (Walk.scanArg flag && checkScan "scan_policy" kindArg call && localStatus status)
-  let early ← Walk.compareStatus localStatus cmp
-  guard (kindIs "P_SIGSITE" kind && signature (← reject sig))
-  let args ← handler "rs_policy_op" kindArg (← reject exec)
+  let .branch flag (.block [.declare [⟨"status","Outcome",some call,none,false⟩],
+      .branch cmp (.ret status) .absent]) (.branch kind (.block [sig]) exec) := arm | none
+  guard (scan flag && checkScan "scan_policy" kindArg call && localStatus status)
+  let early ← compareStatus localStatus cmp
+  guard (kindIs "P_SIGSITE" kind && signature (← HeaderOutcome.reject sig))
+  let args ← handler "rs_policy_op" kindArg (← HeaderOutcome.reject exec)
   return ⟨fun s => if early s then s else .complete,args⟩
 
 open HeaderArms (arms)
