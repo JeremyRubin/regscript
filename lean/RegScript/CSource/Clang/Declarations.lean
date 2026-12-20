@@ -76,4 +76,29 @@ elab "cStruct!" unit:str name:str : term => declaration unit.getString name.getS
 
 elab "cImplicitEnum!" unit:str name:str : term => declaration unit.getString name.getString implicitEnum
 
+private def enumLiteral (decls : Array Json) (name : String) : Except String Nat := do
+  let c ← named decls "EnumConstantDecl" name
+  checkNode c "EnumConstantDecl" ["name", "type", "inner"]
+  let expr ← onlyChild c
+  checkNode expr "ConstantExpr" ["type", "valueCategory", "value", "inner"]
+  let lit ← onlyChild expr
+  checkNode lit "IntegerLiteral" ["type", "valueCategory", "value"]
+  for j in [c, expr, lit] do
+    unless (← clangType (← j.getObjVal? "type")) == "int" do throw "unsupported enum type"
+  let val ← stringField lit "value"
+  unless (← stringField expr "value") == val do throw "unsupported enum conversion"
+  let some n := val.toNat? | throw "unsupported enum literal"
+  return n
+
+/-- Require a single nonnegative int literal, even when Clang could
+constant-fold a more complicated initializer to the same number. -/
+def clangEnum (name file : String) (unit : String := "verify.c")
+    (flags : Array String := #[]) : IO Nat := do
+  match enumLiteral (← clangDeclarations name file unit flags) name with
+  | .ok value => return value
+  | .error msg => throw <| IO.userError s!"Clang failed to import {name}: {msg}"
+
+elab "cEnumValue!" name:str : term => do
+  return Lean.mkNatLit (← clangEnum name.getString (← Lean.getFileName))
+
 end RegScript.CSource
