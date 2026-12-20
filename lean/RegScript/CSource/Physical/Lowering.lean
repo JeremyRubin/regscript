@@ -23,7 +23,6 @@ def boundary (ord : Option Nat) (op : ReleaseBoundary.Op) (dst : Nat) :
 def getCurve : Action ctx ReleaseMachine.getCurve := ⟨fun m => some (m.curve,m),fun _ => rfl⟩
 def setCurve (d : Domain) : Action ctx (ReleaseMachine.setCurve d) :=
   ⟨fun m => some ((),{m with curve := d}),fun _ => rfl⟩
-def getCache : Action ctx ReleaseMachine.getCache := ⟨fun m => some (m.cache,m),fun _ => rfl⟩
 def changeCache (f : Sighash.Cache → Sighash.Cache) : Action ctx (ReleaseMachine.changeCache f) :=
   ⟨fun m => some ((),{m with cache := f m.cache}),fun _ => rfl⟩
 def hashCount (n h : Nat) : Action ctx (ReleaseMachine.hashCount n h) :=
@@ -68,7 +67,6 @@ macro "opcodeStep" : tactic => `(tactic|
     | exact count _
     | exact getCurve
     | exact setCurve _
-    | exact getCache
     | exact changeCache _
     | exact hashCount _ _
     | exact liftAction _

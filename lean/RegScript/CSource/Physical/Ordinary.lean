@@ -1,6 +1,7 @@
 import RegScript.CSource.Physical.Policy
 import RegScript.CSource.Physical.Chain
 import RegScript.CSource.Physical.Path
+import RegScript.CSource.Physical.Sighash
 
 namespace RegScript.CSource.Physical
 open VM
@@ -28,12 +29,6 @@ def sumAbs (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.sumAbs tr
 
 def verifyEqual (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.verifyEqual true ord dst) := by
   unfold ReleaseMachine.verifyEqual
-  normalizeOpcode
-  opcodeSteps
-
-def sigHash (host : Host) (ord : Option Nat) (dst : Nat) :
-    Action ctx (ReleaseMachine.sigHash true host ord dst) := by
-  unfold ReleaseMachine.sigHash
   normalizeOpcode
   opcodeSteps
 
