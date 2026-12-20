@@ -19,14 +19,18 @@ private theorem callee_trace {floor : Nat} {step : Transition σ} {s out}
     | some b => ¬(floor < b.depth.toNat ∨ b.pos < b.limit) →
         RoutineCall.Runs floor step s (some b.payload) := by
   have test (c : Machine σ) : RoutineCall.pending floor c = true ↔
-      floor < c.depth.toNat ∨ c.pos < c.limit := RoutineCall.pending_eq _ _ _ _
-  have more := (RoutineCall.reject_eq .more).mpr rfl
+      floor < c.depth.toNat ∨ c.pos < c.limit := by
+    rw [RoutineCall.pending, RoutineCall.selected_eq, RoutineCall.pending_eq]
+  have more : RoutineCall.selected.loop.reject .more = false := by
+    rw [RoutineCall.selected_eq, RoutineCall.reject_eq]
   induction ran with
   | done c =>
     intro stop
     exact .done (Bool.eq_false_iff.mpr (mt (test c).mp stop))
   | invalid act =>
-    exact .fail ((test _).mpr (unguard act).1) (unguard act).2 rfl
+    refine .fail ((test _).mpr (unguard act).1) (unguard act).2 ?_
+    rw [RoutineCall.selected_eq]
+    rfl
   | @more c t out act path ih =>
     obtain ⟨pending,next⟩ := unguard act
     cases out with
@@ -102,8 +106,13 @@ theorem callRoutine (e : Effects σ) (d : Directory) (wire : Bytes) (code : List
   have hl : outer.length ≤ 4 := Nat.le_trans (Nat.le_add_left _ _) fit.1
   have hb : ifs ≤ 32 := Nat.le_trans (Nat.le_add_left _ _) fit.2
   have scanned := (inherited_scan d wire code r depth hl hb).mp fit
-  have loops : c.loops.toNat = outer.length := UInt32.toNat_ofNat_of_lt' (by change outer.length < 2^32; omega)
-  have floor : c.depth.toNat = ifs+outer.length := UInt32.toNat_ofNat_of_lt' (by change ifs+outer.length < 2^32; omega)
+  have stored := RoutineCall.start_eq wire scratch outer ifs s
+  have loops : c.loops.toNat = outer.length := by
+    rw [show c = _ from stored]
+    exact UInt32.toNat_ofNat_of_lt' (by change outer.length < 2^32; omega)
+  have floor : c.depth.toNat = ifs+outer.length := by
+    rw [show c = _ from stored]
+    exact UInt32.toNat_ofNat_of_lt' (by change ifs+outer.length < 2^32; omega)
   have loc : At outer outer ifs 0 wire.length c :=
     ⟨rfl, UInt64.toNat_ofNat_of_lt' (by change wire.length < 2^64; omega), loops, floor,
      activeOrds_inherited outer c loops, rfl, rfl⟩

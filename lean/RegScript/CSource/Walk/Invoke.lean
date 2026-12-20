@@ -1,4 +1,4 @@
-import RegScript.CSource.Walk.Call
+import RegScript.CSource.Walk.RoutineCode
 import RegScript.CSource.Walk.Start
 import RegScript.CSource.ExecRange.State
 
@@ -12,8 +12,8 @@ def start (wire : Bytes) (scratch : Driver.Scratch) (outer : List Nat) (ifs : Na
   let depth := (ifs+outer.length).toUInt32
   let loops := outer.length.toUInt32
   {Walk.start wire scratch s with
-    depth := plan.depth depth loops
-    loops := plan.loops depth loops
+    depth := selected.depth depth loops
+    loops := selected.loops depth loops
     inLoop := !outer.isEmpty
     ordinal := (outer.headD 0).toUInt8}
 
@@ -25,19 +25,19 @@ theorem start_eq (wire : Bytes) (scratch : Driver.Scratch) (outer : List Nat) (i
         inLoop := !outer.isEmpty
         ordinal := (outer.headD 0).toUInt8} := by
   unfold start
-  simp only [(stores _ _).1,(stores _ _).2]
+  simp only [selected_eq,(stores _ _).1,(stores _ _).2]
 
 def pending (floor : Nat) (s : Machine σ) : Bool :=
-  plan.loop.pending floor s.depth.toNat s.pos s.limit
+  selected.loop.pending floor s.depth.toNat s.pos s.limit
 
 /-- A return discards local scratch. Both success and rejection require
 a defined execution of each step selected by the imported while loop. -/
 inductive Runs (floor : Nat) (step : Transition σ) : Machine σ → Option σ → Prop where
   | done {s} : pending floor s = false → Runs floor step s (some s.payload)
   | fail {s t tag} : pending floor s = true → step s = some (tag,t) →
-      plan.loop.reject tag = true → Runs floor step s none
+      selected.loop.reject tag = true → Runs floor step s none
   | more {s t tag out} : pending floor s = true → step s = some (tag,t) →
-      plan.loop.reject tag = false → Runs floor step t out → Runs floor step s out
+      selected.loop.reject tag = false → Runs floor step t out → Runs floor step s out
 
 theorem unique {floor : Nat} {step : Transition σ} {s a b}
     (first : Runs floor step s a) (second : Runs floor step s b) : a = b := by

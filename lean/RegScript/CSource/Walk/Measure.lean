@@ -11,9 +11,9 @@ def measure (step : Step.State μ → Option (Driver.Status × Step.State μ)) :
     Nat → Step.State μ → Frames → Option (Option Frames)
   | 0,_,_ => none
   | fuel+1,s,peak =>
-    if plan.loop.pending 0 s.depth.toNat s.pos s.limit then do
+    if selected.loop.pending 0 s.depth.toNat s.pos s.limit then do
       let (status,next) ← step s
-      if plan.loop.reject status then return none
+      if selected.loop.reject status then return none
       measure step fuel next (record peak (observe next))
     else some (some peak)
 
@@ -26,21 +26,21 @@ private theorem measure_trace (decoder : ScanEngine.Decoder) (wire : Bytes) (fue
   induction fuel generalizing s tag t visits peak with
   | zero => cases run
   | succ fuel ih =>
-    have pending : plan.loop.pending 0 s.depth.toNat s.pos s.limit = RoutineWalk.pending s :=
-      pending_eq _ _ _
+    have pending : selected.loop.pending 0 s.depth.toNat s.pos s.limit = RoutineWalk.pending s := by
+      rw [selected_eq, pending_eq]; rfl
     cases loop with
     | done stop => simp [measure,pending,stop]
     | @fail _ _ status more failed bad =>
-      have reject : plan.loop.reject status = true := by
-        rw [← Bool.not_eq_false, reject_eq]
+      have reject : selected.loop.reject status = true := by
+        rw [← Bool.not_eq_false, selected_eq, reject_eq]
         exact bad
       simp [measure,pending,more,failed,reject]
     | next more cont inner =>
       simp only [ScanEngine.run,cont,bind,Option.bind_some,if_true] at run
-      have good : plan.loop.reject .more = false := (reject_eq _).mpr rfl
+      have good : selected.loop.reject .more = false := by rw [selected_eq, reject_eq]
       simp only [measure,pending,more,cont,bind,if_true,Option.bind_some,good,Bool.false_eq_true,if_false]
       rw [ih _ _ _ _ run inner]
-      simp only [Option.map_map, observe, conditionals_eq]
+      simp only [Option.map_map, observe, selected_eq, conditionals_eq]
       rfl
 
 theorem measure_eq (decoder : ScanEngine.Decoder) (wire : Bytes) (fuel : Nat)
@@ -50,6 +50,6 @@ theorem measure_eq (decoder : ScanEngine.Decoder) (wire : Bytes) (fuel : Nat)
     measure (ScanEngine.step decoder wire) fuel s zero =
       some (visits.map (RoutineDepth.bounds · ⟨0,0⟩)) := by
   rw [measure_trace _ _ _ _ _ _ _ run loop]
-  simp only [fold_eq,zero,initial_eq]
+  simp only [fold_eq,zero,selected_eq,initial_eq]
 
 end RegScript.CSource.RoutineScan

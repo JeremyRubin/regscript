@@ -41,7 +41,7 @@ function to arbitrary mathematical depths by rejecting impossible callers
 before conversion to machine words. -/
 def fits (peak : RoutineDepth.Frames) (loops ifs : Nat) : Bool :=
   decide (loops ≤ 4 ∧ ifs ≤ 32) &&
-    RoutineCall.guard32 peak (ifs+loops).toUInt32 loops.toUInt32
+    RoutineCall.guard32 RoutineCall.selected peak (ifs+loops).toUInt32 loops.toUInt32
 
 /-- The outer option records whether the invocation was defined.
 Missing descriptors and failed guard checks are ordinary rejections. -/
@@ -86,7 +86,7 @@ theorem fits_eq (x : ReleaseReplay.Definition) (loops ifs : Nat) :
   rw [peak]
   by_cases live : loops ≤ 4 ∧ ifs ≤ 32
   · rw [fits,decide_eq_true live,Bool.true_and,
-      RoutineCall.guard32_eq _ _ _ live.1 live.2 bounds.1 bounds.2,RoutineCall.allows_eq]
+      RoutineCall.selected_eq, RoutineCall.guard32_eq _ _ _ live.1 live.2 bounds.1 bounds.2,RoutineCall.allows_eq]
   · simp only [fits,live,decide_false,Bool.false_and,Bool.false_eq_true,false_iff]
     intro h
     exact live ⟨Nat.le_trans (Nat.le_add_left _ _) h.1,Nat.le_trans (Nat.le_add_left _ _) h.2⟩

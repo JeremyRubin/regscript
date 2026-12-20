@@ -94,13 +94,13 @@ theorem allows_eq (peak : Frames) (loops ifs : Nat) :
   simp
 
 /-- Evaluate the two sums and the intervening subtraction at C width. -/
-def guard32 (peak : Frames) (depth loops : UInt32) : Bool :=
-  !(plan.repeats (peak.loops.toUInt32 + loops).toNat ||
-    plan.branches (peak.branches.toUInt32 + (depth - loops)).toNat)
+def guard32 (p : Plan) (peak : Frames) (depth loops : UInt32) : Bool :=
+  !(p.repeats (peak.loops.toUInt32 + loops).toNat ||
+    p.branches (peak.branches.toUInt32 + (depth - loops)).toNat)
 
 theorem guard32_eq (peak : Frames) (loops ifs : Nat)
     (hl : loops ≤ 4) (hi : ifs ≤ 32) (pl : peak.loops ≤ 4) (pi : peak.branches ≤ 32) :
-    guard32 peak (ifs+loops).toUInt32 loops.toUInt32 = allows peak loops ifs := by
+    guard32 plan peak (ifs+loops).toUInt32 loops.toUInt32 = allows peak loops ifs := by
   have narrow (x : Nat) (small : x ≤ 64) : x.toUInt32.toNat = x :=
     UInt32.toNat_ofNat_of_lt' (by change x < 2^32; omega)
   have sub : loops.toUInt32 ≤ (ifs+loops).toUInt32 := by
