@@ -1,3 +1,4 @@
+import RegScript.CSource.Public.Code
 import RegScript.CSource.Public.Respond
 
 namespace RegScript.CSource.Public
@@ -55,6 +56,6 @@ noncomputable def verifyWithMemory (a : Allocator) (c : Cleanup) (m : Machine) (
     (bytes : Nat) (fields : Store) (auth : Auth) (items : List Bytes) :
     Execution Exit → Option (Result Exit) :=
   resume fields fun request =>
-    (dispatch Witness.source auth items request).bind (respond a c m w bytes fields)
+    (dispatch inputCode.val auth items request).bind (respond a c m w bytes fields)
 
 end RegScript.CSource.Public

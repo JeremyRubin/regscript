@@ -27,7 +27,7 @@ private theorem resume_call (a : Allocator) (c : Cleanup) (m : Machine) (w : Wor
         (.call request (fun b r => .done (k b r))) =
       some ⟨if failure.isSome then k false {} else normal,Workspace.finalFields failure.isSome slots,[]⟩ := by
   intro failure
-  rw [verifyWithMemory,resume,target,prepare_respond a c m w bytes slots prior auth items
+  rw [verifyWithMemory,resume,input_code,target,prepare_respond a c m w bytes slots prior auth items
     request.physical request.balance out standalone scope]
   rw [Execution.answer,verifyInput,target] at ok
   cases h : (prepare Witness.source auth items request.physical request.balance out).bind
@@ -104,11 +104,12 @@ theorem resident_pooled (a : Allocator) (fits : a.fits) (pre : UInt64)
     let failed : Exit := ⟨false,some 0,written out {},false⟩
     Workspace.withMemory a pre s c (fun mem bytes fields =>
       verifyWithMemory a c m mem bytes fields auth items
-        (run .pooled importedPooled ⟨items.length,physical⟩ ticks out)) =
+        (run .pooled pooledCode.val ⟨items.length,physical⟩ ticks out)) =
       some (Workspace.expected a pre.toNat (if failure.isSome then failed else normal) failure.isSome) := by
   intro m
   apply Workspace.withMemory_eq fits
   intro bytes _
+  rw [pooled_code]
   exact execute_pooled a c m _ bytes _ false auth items physical ticks out
 
 theorem resident_standalone (a : Allocator) (fits : a.fits) (pre : UInt64)
@@ -123,11 +124,12 @@ theorem resident_standalone (a : Allocator) (fits : a.fits) (pre : UInt64)
     let failed : Exit := ⟨false,none,written out {},false⟩
     Workspace.withMemory a pre s c (fun mem bytes fields =>
       verifyWithMemory a c m mem bytes fields auth items
-        (run .standalone importedVerify ⟨items.length,0⟩ none out)) =
+        (run .standalone standaloneCode.val ⟨items.length,0⟩ none out)) =
       some (Workspace.expected a pre.toNat (if failure.isSome then failed else normal) failure.isSome) := by
   intro m
   apply Workspace.withMemory_eq fits
   intro bytes _
+  rw [standalone_code]
   exact execute_standalone a c m _ bytes _ false auth items out scope rfl
 
 end RegScript.CSource.Public

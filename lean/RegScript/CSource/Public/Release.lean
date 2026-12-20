@@ -34,25 +34,26 @@ theorem imported_pooled (env : ReleaseVerifier.Environment) (available : env.wor
     (host : ReleaseMachine.Host) (auth : Auth) (finish : Bool) (items : List Bytes)
     (physical : Nat) (ticks : Option UInt32) (out : Option Receipt) :
     let result := ReleasePublic.pooled ReleaseInterpreter.run host auth finish items physical ticks
-    (run .pooled importedPooled ⟨items.length,physical⟩ ticks out).answer
-        (verifyInput Witness.source (ReleaseVerifier.body env host) auth finish items) =
+    (run .pooled pooledCode.val ⟨items.length,physical⟩ ticks out).answer
+        (verifyInput inputCode.val (ReleaseVerifier.body env host) auth finish items) =
       some ⟨result.ok, ticks.map (fun _ => result.balance), written out result.result, ticks.isNone⟩ := by
-  rw [pooled_entry, ← ReleaseVerifier.pooled_eq env available]
+  rw [pooled_code, input_code, pooled_entry, ← ReleaseVerifier.pooled_eq env available]
   rfl
 
 theorem imported_standalone (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (host : ReleaseMachine.Host) (auth : Auth) (finish : Bool) (items : List Bytes)
     (out : Option Receipt) (scope : standaloneScope items) :
     let result := standalone budget ReleaseInterpreter.run host auth finish items
-    (run .standalone importedVerify ⟨items.length,0⟩ none out).answer
-        (verifyInput Witness.source (ReleaseVerifier.body env host) auth finish items) =
+    (run .standalone standaloneCode.val ⟨items.length,0⟩ none out).answer
+        (verifyInput inputCode.val (ReleaseVerifier.body env host) auth finish items) =
       some ⟨result.2, none, written out result.1, false⟩ := by
-  rw [standalone_entry _ _ _ _ _ scope, ← ReleaseVerifier.standalone_eq env available]
+  rw [standalone_code, input_code, standalone_entry _ _ _ _ _ scope, ← ReleaseVerifier.standalone_eq env available]
   rfl
 
 open Lean in
 run_cmd do
-  for name in [``round_trip, ``standalone_source, ``pooled_source, ``missing_source,
+  for name in [``input_code, ``standalone_code, ``pooled_code,
+      ``round_trip, ``standalone_source, ``pooled_source, ``missing_source,
       ``driver_round_trip, ``Witness.round_trip, ``Witness.start_eq, ``Witness.Check.run_eq,
       ``DequeHeader.round_trip, ``DequeHeader.read_eq, ``DequeHeader.bind_eq, ``DequeControl.round_trip,
       ``DequeControl.release_eq, ``DequeControl.scan_eq, ``DequeControl.complete_eq, ``DequeControl.drained_eq,
@@ -103,7 +104,7 @@ run_cmd do
       ``RestrictedC.Verifier.Policy.curve_type, ``RestrictedC.Verifier.Policy.verifier_type,
       ``Charge.Decode.debit_injective, ``Charge.recovered_units, ``Charge.recovered_debit,
       ``Charge.recovered_repeat, ``Charge.repeatDebit_work, ``Charge.repeatDebit_eq,
-      ``HeaderProgram.round_trip, ``HeaderProgram.imported,
+      ``HeaderProgram.round_trip, ``HeaderProgram.imported, ``HeaderProgram.selected_eq,
       ``HeaderInvoke.read_eq, ``HeaderInvoke.finish_eq, ``HeaderBatch.allows_eq, ``HeaderBatch.result_eq,
       ``HeaderBankRead.round_trip, ``HeaderBankRead.fields, ``BankScan.operands_eq,
       ``HeaderBank.allowed, ``HeaderBank.arguments_eq, ``HeaderBank.result_eq,
@@ -315,6 +316,12 @@ run_cmd do
   for entry in [``imported_pooled, ``imported_standalone, ``resident_pooled, ``resident_standalone] do
     let used := proofDependencies env entry {}
     for proof in [``BaseExec.switch_projection, ``HashExec.switch_projection, ``ReleaseRoute.switch_projection,
+        ``Dispatch.selectedTree, ``Dispatch.lookup_generator, ``Dispatch.generator_iff,
+        ``Clang.Release.walk_read, ``Walk.start_selected, ``Walk.driver_selected,
+        ``Walk.step_selected, ``Step.run_recovered, ``Step.call_eq,
+        ``HeaderProgram.selected_ok, ``HeaderProgram.selected_eq, ``ReleaseExecHeader.execute_eq,
+        ``input_code, (if entry == ``imported_pooled || entry == ``resident_pooled then
+          ``pooled_code else ``standalone_code),
         ``ResidentRegisters.File.store_register, ``ResidentRegisters.File.store_shared,
         ``Physical.chain_result, ``Physical.path_result, ``Physical.preserves_segments,
         ``HashScratch.Counter.read, ``Physical.hash_preserves, ``PathLoop.offset_eq,
