@@ -1,12 +1,10 @@
+import RegScript.CSource.Header.Base
 import RegScript.CSourceReaderCore
 import RegScript.CScanBase
 import RegScript.Refinement
 
 namespace RegScript.CSource.BaseScan
 open Wire
-
-private inductive VectorOp where
-  | skipPrefix | readCount | skipCount
 
 private def VectorOp.render : VectorOp → String
   | .skipPrefix => "rs_take(r, prefix, ((void *)0))"
@@ -24,10 +22,6 @@ private structure VectorBody (src : List String) where
 
 private def importedVector : VectorBody (cFunctionLines! "skip_vector") :=
   ⟨[.skipPrefix, .readCount, .skipCount], by decide +kernel⟩
-
-inductive Arm where
-  | vector (leading : Nat)
-  | equal (literalTag : UInt8)
 
 private def Arm.render : Arm → String
   | .vector leading => "skip_vector(r, " ++ toString leading ++ ")"
@@ -76,9 +70,6 @@ private def runVector (ops : Ops σ) (leading : Nat) :
   | .readCount :: more, _, r => (ops.byte r).bind fun (n, next) => runVector ops leading more (some n) next
   | .skipCount :: more, some n, r => (ops.take n.toNat r).bind (runVector ops leading more (some n))
   | .skipCount :: _, none, _ => none
-
-inductive Format where
-  | fixed (n : Nat) | special (arm : Arm)
 
 /-- Operand reads selected by the checked scan_base switch. -/
 def selected (family : Nat) : Format :=
