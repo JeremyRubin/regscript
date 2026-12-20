@@ -80,6 +80,7 @@ run_cmd do
       ``ReleaseDirectory.native_admit_eq,
       ``Walk.round_trip, ``Walk.initial_eq, ``Walk.driver_eq, ``Walk.start_eq,
       ``Walk.step_round_trip, ``Walk.body_eq, ``Step.call_eq, ``Walk.missing,
+      ``BaseExec.switch_projection, ``HashExec.switch_projection, ``ReleaseRoute.switch_projection,
       ``HeaderPredicate.zero_round_trip, ``ReleaseFrame.zero_switch, ``ReleaseFrame.requiresZero_eq,
       ``HeaderPredicate.marker_round_trip, ``ReleaseHeader.marker_eq,
       ``Cursor.read_iff, ``Cursor.injective, ``Reader.take_source, ``Reader.byte_source,
@@ -243,7 +244,8 @@ run_cmd do
   let env ← getEnv
   for entry in [``imported_pooled, ``imported_standalone, ``resident_pooled, ``resident_standalone] do
     let used := proofDependencies env entry {}
-    for proof in [``ResidentRegisters.File.store_register, ``ResidentRegisters.File.store_shared,
+    for proof in [``BaseExec.switch_projection, ``HashExec.switch_projection, ``ReleaseRoute.switch_projection,
+        ``ResidentRegisters.File.store_register, ``ResidentRegisters.File.store_shared,
         ``ResidentRegisters.File.store_bank, ``Physical.Machine.forward_eq, ``MemoryServices.write_tree,
         ``ResidentRegisters.File.popSpan_valid, ``ResidentRegisters.File.peekSpan_valid,
         ``ResidentRegisters.write_shared, ``ResidentRegisters.File.receive_computed,

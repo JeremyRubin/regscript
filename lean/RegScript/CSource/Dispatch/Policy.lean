@@ -1,5 +1,5 @@
 import RegScript.Verifier.Source.Policy
-import RegScript.CSourceFrontend
+import RegScript.CSource.Dispatch.Switch
 
 namespace RegScript.CSource.ReleaseRoute
 
@@ -9,27 +9,11 @@ inductive Arm where
   | literal | boundary | arithmetic | byteop | hash | equal | binaryTruth | unaryTruth
   | size | move | depth | stackAt | toAlt | fromAlt | timelock | reserved
   | loadCurve | schnorr | reject
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Lean.ToExpr
 
 open RestrictedC.Verifier
 
-/-! Project the cases of the same typed switch which emits rs_policy_op.
-Clang is needed here only for the numeric values of its enum constants.
-Each case can have multiple labels and multiple statements. The C label
-attaches to the first statement only, including when it is a block. -/
-
-private def labels : Stmt → List String
-  | .label (.enumVal name) nested => name :: labels nested
-  | _ => []
-
-elab "policyLabels!" : term => do
-  let .block [_, _, _, .switch _ (.block body)] := Policy.rsPolicyOp.body
-    | throwError "expected the policy switch"
-  let file ← Lean.getFileName
-  let groups := (body.map labels).filter (!·.isEmpty)
-  let table ← groups.mapM fun group => group.mapM fun name => do
-    return (name, ← clangEnum name file "policy.c")
-  return Lean.toExpr table
+open Dispatch
 
 private def m : Expr := .load (.param "m" "Machine *")
 private def r : Expr := .load (.param "r" "Reader *")
@@ -116,29 +100,29 @@ private def Arm.code : Arm → List Stmt
   | .schnorr => [.ret (invoke "schnorr" [m,r,dst])]
   | .reject => [rejectStmt]
 
-private def cases : List (List (String × Nat) × Arm) :=
-  let table : List (List (String × Nat)) := policyLabels!
-  table.zip [.literal, .boundary, .arithmetic, .byteop, .hash, .equal, .binaryTruth,
-    .unaryTruth, .size, .move, .depth, .stackAt, .toAlt, .fromAlt, .timelock,
-    .reserved, .loadCurve, .schnorr]
+local elab "policyArms!" : term => do
+  return Lean.toExpr (← readArms "policy.c" "rs_policy_op"
+    [.literal, .boundary, .arithmetic, .byteop, .hash, .equal, .binaryTruth,
+     .unaryTruth, .size, .move, .depth, .stackAt, .toAlt, .fromAlt, .timelock,
+     .reserved, .loadCurve, .schnorr] Arm.code)
 
-private def armCode (entry : List (String × Nat) × Arm) : List Stmt :=
-  match entry.2.code with
-  | [] => []
-  | first :: tail => entry.1.foldr (fun label body => .label (.enumVal label.1) body) first :: tail
+private def arms : Arms Arm := policyArms!
+
+private def body (table : Arms Arm) : Stmt := .block [
+    .declare [.named "a" "RsSpan", .named "b" "RsSpan"],
+    .declare [.named "n" w64], .declare [.named "value" b],
+    switchBody kind table Arm.code]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
-/-- Rebuilding verifies all label groups, including cases whose statements
-are siblings in the switch block, and rules out unhandled fallthrough. -/
-theorem switch_projection : Policy.rsPolicyOp.body = .block [
-    .declare [.named "a" "RsSpan", .named "b" "RsSpan"],
-    .declare [.named "n" w64], .declare [.named "value" b],
-    .switch kind (.block (cases.flatMap armCode ++ Arm.reject.code.map Stmt.fallback))] := rfl
+theorem switch_projection : Recovered Policy.rsPolicyOp (body arms) := by
+  refine ⟨rfl, ?_⟩
+  rw [lookup_eq]
+  rfl
 
-def route (kind : UInt8) : Arm :=
-  let selected := cases.find? fun (labels, _) => labels.any (fun (_, n) => kind.toNat == n)
-  (selected.map Prod.snd).getD .reject
+private def table : Table Policy.rsPolicyOp body := ⟨arms, switch_projection⟩
+
+def route (kind : UInt8) : Arm := (table.select kind.toNat).getD .reject
 
 def wireArm (kind : UInt8) : Arm := match kind.toNat with
   | 0x00 | 0x01 => .literal

@@ -1,38 +1,9 @@
-import RegScript.CSourceFrontend
+import RegScript.CSource.Dispatch.Switch
 import RegScript.Verifier.Source.Value
 import RegScript.Verifier.Source.Hash
 
-/-! Base and hash dispatch use the same typed switch programs as the C
-printer. Resolve only enum numbers with Clang. Rebuild the complete bodies
-independently to check the calls, argument order, shared labels and default. -/
 namespace RegScript.CSource
-open RestrictedC.Verifier
-
-private abbrev Arms (α : Type) := List (List (String × Nat) × α)
-
-private def peel : Stmt → List String × Stmt
-  | .label (.enumVal name) nested =>
-    let (names, action) := peel nested
-    (name :: names, action)
-  | action => ([], action)
-
-private def readArms (unit : String) (program : Program) (identify : Stmt → Option α) :
-    Lean.Elab.Term.TermElabM (Arms α) := do
-  let .block statements := program.body | throwError "expected a switch body"
-  let some (.switch _ (.block arms)) := statements.getLast?
-    | throwError "expected a final switch in {program.name}"
-  let file ← Lean.getFileName
-  let mut table := []
-  for arm in arms do
-    let (names, action) := peel arm
-    if names.isEmpty then continue
-    let some target := identify action | throwError "unsupported arm in {program.name}: {names}"
-    let labels ← names.mapM fun name => do return (name, ← clangEnum name file unit)
-    table := (labels, target) :: table
-  return table.reverse
-
-private def selectArm (arms : Arms α) (op : Nat) : Option α :=
-  (arms.find? fun (labels, _) => labels.any (fun (_, n) => op == n)).map Prod.snd
+open RestrictedC.Verifier Dispatch
 
 private def machine := Expr.load (.param "m" "Machine *")
 private def reader := Expr.load (.param "r" "Reader *")
@@ -44,11 +15,6 @@ private def invoke (name : String) (args : List Expr) : Expr :=
   .call b (.convert .function ("_Bool (*)(" ++ signature ++ ")")
     (.fn name ("_Bool (" ++ signature ++ ")"))) args
 
-private def body (cases : Arms α) (action : α → Expr) : Stmt :=
-  let arms := cases.map fun (labels, target) =>
-    labels.foldr (fun tag nested => .label (.enumVal tag.1) nested) (Stmt.ret (action target))
-  .switch opcode (.block (arms ++ [.fallback (.ret (.convert .truth b .no))]))
-
 namespace BaseExec
 
 inductive Helper where
@@ -59,26 +25,6 @@ inductive Helper where
 private inductive Arm where
   | read | hash | slice | joinBits | join | digits | sumAbs | verifyEqual | sighash
   deriving Lean.ToExpr
-
-private def identify : Stmt → Option Arm
-  | .ret (.convert .truth _ (.op "&&" ..)) => some .read
-  | .ret (.call _ (.convert .function _ (.fn name _)) _) =>
-    match name with
-    | "rs_hash_op" => some .hash
-    | "slice" => some .slice
-    | "join_bits" => some .joinBits
-    | "join" => some .join
-    | "digits" => some .digits
-    | "sum_abs" => some .sumAbs
-    | "verify_equal" => some .verifyEqual
-    | "sighash" => some .sighash
-    | _ => none
-  | _ => none
-
-local elab "baseArms!" : term => do
-  return Lean.toExpr (← readArms "values.c" Value.rsBaseOp identify)
-
-private def arms : Arms Arm := baseArms!
 
 private def readCode : Expr :=
   let n := Expr.var "n" w8
@@ -101,16 +47,31 @@ private def Arm.code : Arm → Expr
   | .verifyEqual => invoke "verify_equal" [machine,reader,destination]
   | .sighash => invoke "sighash" [machine,reader,destination]
 
+local elab "baseArms!" : term => do
+  return Lean.toExpr (← readArms "values.c" "rs_base_op"
+    [.read, .hash, .slice, .joinBits, .join, .digits, .sumAbs, .verifyEqual, .sighash]
+    (fun a => [.ret (Arm.code a)]))
+
+private def arms : Arms Arm := baseArms!
+
+private def body (table : Arms Arm) : Stmt := .block [
+    .declare [.named "data" "RsSpan"], .declare [.named "n" w8],
+    switchBody opcode table (fun a => [.ret a.code])]
+
 set_option maxRecDepth 8192 in
-theorem switch_projection : Value.rsBaseOp.body = .block [
-    .declare [.named "data" "RsSpan"], .declare [.named "n" w8], body arms Arm.code] := rfl
+theorem switch_projection : Recovered Value.rsBaseOp (body arms) := by
+  refine ⟨rfl, ?_⟩
+  rw [lookup_eq]
+  rfl
+
+private def table : Table Value.rsBaseOp body := ⟨arms, switch_projection⟩
 
 inductive Target where
   | read | helper (h : Helper) | reject
   deriving DecidableEq
 
 def route (family : Nat) : Target :=
-  match selectArm arms family with
+  match table.select family with
   | none => .reject
   | some .read => .read
   | some .hash => .helper (.hash family)
@@ -146,29 +107,29 @@ namespace HashExec
 inductive Handler where | vector | path | chain
   deriving DecidableEq, Lean.ToExpr
 
-private def identify : Stmt → Option Handler
-  | .ret (.call _ (.convert .function _ (.fn name _)) _) =>
-    match name with
-    | "hash_vector" => some .vector
-    | "path" => some .path
-    | "chain" => some .chain
-    | _ => none
-  | _ => none
-
-local elab "hashArms!" : term => do
-  return Lean.toExpr (← readArms "hash.c" Hash.rsHashOp identify)
-
-private def arms : Arms Handler := hashArms!
-
 private def Handler.code (h : Handler) : Expr :=
   let name := match h with
     | .vector => "hash_vector" | .path => "path" | .chain => "chain"
   invoke name [machine,reader,destination]
 
-set_option maxRecDepth 8192 in
-theorem switch_projection : Hash.rsHashOp.body = .block [body arms Handler.code] := rfl
+local elab "hashArms!" : term => do
+  return Lean.toExpr (← readArms "hash.c" "rs_hash_op"
+    [.vector, .path, .chain] (fun h => [.ret (Handler.code h)]))
 
-def route (op : Nat) := selectArm arms op
+private def arms : Arms Handler := hashArms!
+
+private def body (table : Arms Handler) : Stmt :=
+  .block [switchBody opcode table (fun h => [.ret h.code])]
+
+set_option maxRecDepth 8192 in
+theorem switch_projection : Recovered Hash.rsHashOp (body arms) := by
+  refine ⟨rfl, ?_⟩
+  rw [lookup_eq]
+  rfl
+
+private def table : Table Hash.rsHashOp body := ⟨arms, switch_projection⟩
+
+def route (op : Nat) := table.select op
 
 def wire (op : Fin 16) : Option Handler := match op.val with
     | 1 => some .vector | 7 => some .path | 14 => some .chain | _ => none

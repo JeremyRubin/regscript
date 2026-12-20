@@ -238,6 +238,29 @@ by assigning `WALK_MORE = 3` and writing `4000 * 1000` for the witness
 limit. All four changes must fail. Physical offsets, padding and the
 platform ABI remain assumptions.
 
+### How does the verifier choose an opcode handler?
+
+The [switch reader](RegScript/CSource/Dispatch/Switch.lean) starts
+with the functions recovered from Clang. Consider `P_MOVE`. Its
+case must read the operand, charge for its length and write it, in
+that order. Moving the case within the switch keeps that meaning.
+Exchanging its label with `P_SIZE` changes which byte pays the fee.
+
+The reader groups each sequence of case labels with all its statements.
+It matches the complete group to exactly one supported action. The
+[policy](RegScript/CSource/Dispatch/Policy.lean) and
+[base and hash](RegScript/CSource/Dispatch/Base.lean) proofs then
+rebuild each function, including the default return. `switch_projection`
+checks the generator body and the function recovered from C under
+the release ABI. Dispatch takes a table carrying both checks.
+
+Clang supplies each enum value from the header. `route_eq` compares
+the selected action with the wire specification for all 256 policy
+bytes and both sets of 16 selectors. The [mutation tests](check_source_changes.py)
+change `P_MOVE`, `OP_JOIN` and `OP_PATH` while leaving the statements
+alone. Each change fails the routing proof. The meaning of an action
+still depends on its individual interpreter and effects proofs.
+
 ### How are policy operations checked?
 
 Start at [the eight typed imports](RegScript/Verifier/Source/Policy.lean).
@@ -1151,9 +1174,9 @@ a receipt alone can miss a stray write to an unused byte.
 
 The [release audit](RegScript/CSource/Public/Release.lean) follows
 references in RegScript proof and definition bodies from each of the
-four entries. It fails the build if an entry loses a listed memory
-dependency. This checks that the connection is present. Review the
-statements and the mapping to C to judge what it establishes.
+four entries. It fails the build if an entry loses any of the three
+switch projections or a listed memory dependency. Review the theorem
+statements and their mapping to C to judge what the connection establishes.
 
 The axiom audit also checks independent results. For instance,
 [`put_preserves_span`](RegScript/CSource/Physical/Borrow.lean) shows

@@ -538,6 +538,11 @@ def main():
                 target.parent.mkdir(exist_ok=True)
                 copyfile(path, target)
 
+        check_c(root, env, "CSource/Dispatch/Policy", "interpreter/policy.h",
+                ("P_MOVE = 0x15", "P_MOVE = 0x80", "route_eq"))
+        check_c(root, env, "CSource/Dispatch/Base", "interpreter/internal.h",
+                ("OP_JOIN = 6", "OP_JOIN = 16", "route_eq"),
+                ("OP_PATH = 7", "OP_PATH = 17", "route_eq"))
         check_c(root, env, "Verifier/Source/Batch", "interpreter/deque_program.inc",
                 ("previous + delta", "previous - delta", "batch_argument_source"),
                 ("id >= arities.len", "id > arities.len", "batch_visit_source"),
