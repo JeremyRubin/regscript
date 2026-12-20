@@ -177,6 +177,10 @@ def check_public_entry(directory, env):
         if name.startswith(("CSource/Value/", "CSource/Hash/", "CSource/Policy/")):
             # Unchanged supporting modules can still import the originals.
             text = re.sub(r"(?<!\.)\b(Value|Hash|Policy)\.", r"Changed\1.", text)
+        if name == "CursorPrograms.lean":
+            text = change(text, ".checkSpan, .borrow, .skip", ".checkSpan, .skip, .borrow")
+            text = change(text, ".checkByte, .loadAndIncrement", ".loadAndIncrement, .checkByte")
+            text = change(text, ".checkCount, .save, .advance", ".checkCount, .advance, .save")
         if name == "CellPrograms.lean":
             text = change(text, "externalCell := CellLimit.exceeds", "externalCell := CellLimit.reaches")
         if name == "MemoryPrograms.lean":
@@ -297,6 +301,8 @@ def check_public_entry(directory, env):
                        cwd=directory, env=env, check=True)
         compiled[name.removesuffix(".lean").replace("/", ".")] = path.stem
 
+    compile_module("CursorPrograms.lean")
+    compile_module("CompactProgram.lean")
     compile_module("CellPrograms.lean")
     compile_module("MemoryPrograms.lean")
     compile_module("DequeOps.lean")
@@ -309,6 +315,10 @@ def check_public_entry(directory, env):
                    cwd=directory, env=env, check=True)
     # The printed C and the predicted tree still agree. Only executing
     # the imported statements reveals the independent mistakes.
+    compile_module("CursorTrees.lean")
+    compile_module("CSource/Memory/Cursor.lean")
+    expect_failure(scratch("CSourceReaderCore.lean"), "byte_next", env, "byte_eof", "take_eq")
+    expect_failure(scratch("ZstdPrimitives.lean"), "take_cursor", env)
     compile_module("CellTrees.lean")
     compile_module("CSource/Memory/Cells.lean")
     expect_failure(scratch("CSourceWrite.lean"), "resident_replaces", env, "call_eq")
