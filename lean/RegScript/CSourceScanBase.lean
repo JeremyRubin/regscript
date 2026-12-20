@@ -1,4 +1,4 @@
-import RegScript.CSource.Header.Base
+import RegScript.CSource.Header.BaseSwitch
 import RegScript.CSourceReaderCore
 import RegScript.CScanBase
 import RegScript.Refinement
@@ -6,56 +6,31 @@ import RegScript.Refinement
 namespace RegScript.CSource.BaseScan
 open Wire
 
-private def VectorOp.render : VectorOp → String
-  | .skipPrefix => "rs_take(r, prefix, ((void *)0))"
-  | .readCount => "rs_byte(r, &count)"
-  | .skipCount => "rs_take(r, count, ((void *)0))"
+open RestrictedC.Verifier.Walk (importedScanBase)
 
-private def renderVector (ops : List VectorOp) := [
-  "static _Bool skip_vector(Reader *r, unsigned int prefix) {",
-  "    uint8_t count;",
-  "    return " ++ String.intercalate " && " (ops.map VectorOp.render) ++ ";", "}"]
+private def code : String → Option Nat
+  | "DeclRefExpr EnumConstantDecl OP_HASH:int" => some (cEnumValue! "OP_HASH")
+  | "DeclRefExpr EnumConstantDecl OP_JOIN:int" => some (cEnumValue! "OP_JOIN")
+  | "DeclRefExpr EnumConstantDecl OP_CHAIN:int" => some (cEnumValue! "OP_CHAIN")
+  | "DeclRefExpr EnumConstantDecl OP_VERIFY_EQUAL:int" => some (cEnumValue! "OP_VERIFY_EQUAL")
+  | _ => none
 
-private structure VectorBody (src : List String) where
-  ops : List VectorOp
-  source : src = renderVector ops
+set_option maxRecDepth 8192
 
-private def importedVector : VectorBody (cFunctionLines! "skip_vector") :=
-  ⟨[.skipPrefix, .readCount, .skipCount], by decide +kernel⟩
+theorem decoded : (decode code importedScanBase).isSome = true := by rfl
+def program := (decode code importedScanBase).get decoded
 
-private def Arm.render : Arm → String
-  | .vector leading => "skip_vector(r, " ++ toString leading ++ ")"
-  | .equal tag => "rs_byte(r, &selector) && (selector != " ++ toString tag.toNat ++
-    " || (rs_byte(r, &length) && rs_take(r, length, ((void *)0))))"
+theorem widths : program.widths = [1,0,0,4,4,0,0,5,0,4,3,0,0,1,0,0] := by rfl
 
-private abbrev Label := String × Nat
-private abbrev Widths := List (Label × Nat)
-private abbrev Cases := List (Label × Arm)
+theorem vector_order : vectorOps = [.skipPrefix,.readCount,.skipCount] := by rfl
 
-private def renderBase (fixed : Widths) (cases : Cases) := [
-  "static Outcome scan_base(Reader *r, unsigned int op) {",
-  "    static const uint8_t fixed[16] = {" ++ String.intercalate ", "
-    (fixed.map fun (l,n) => "[" ++ l.1 ++ "] = " ++ toString n) ++ "};",
-  "    uint8_t selector, length;", "    _Bool ok;", "    switch (op) {"] ++
-  cases.flatMap (fun (l, arm) => ["      case " ++ l.1 ++ ":",
-    "        ok = " ++ arm.render ++ ";", "        break;"]) ++
-  ["      default:", "        ok = fixed[op] && rs_take(r, fixed[op], ((void *)0));",
-   "        break;", "    }", "    return ok ? COMPLETE : INVALID;", "}"]
+theorem table_bound (header : UInt8) : header.toNat / 16 < program.widths.length := by
+  rw [widths]
+  change header.toNat / 16 < 16
+  have := header.toNat_lt
+  omega
 
-private structure BaseSwitch (src : List String) where
-  fixed : Widths
-  cases : Cases
-  source : src = renderBase fixed cases
-
-local macro "opLabel!" l:str : term => `(($l, cEnumValue! $l))
-
-private def importedBase : BaseSwitch (cFunctionLines! "scan_base") :=
-  ⟨[(opLabel! "OP_READ", 1), (opLabel! "OP_SLICE", 4), (opLabel! "OP_JOIN_BITS", 4),
-    (opLabel! "OP_PATH", 5), (opLabel! "OP_DIGITS", 4), (opLabel! "OP_SUM_ABS", 3),
-    (opLabel! "OP_SIGHASH", 1)],
-   [(opLabel! "OP_HASH", .vector 1), (opLabel! "OP_JOIN", .vector 0),
-    (opLabel! "OP_CHAIN", .vector 4), (opLabel! "OP_VERIFY_EQUAL", .equal 255)],
-   by decide +kernel⟩
+theorem result_eq (ok : Bool) : program.result ok = if ok then .complete else .invalid := by rfl
 
 /-- Reader calls made by these functions only skip a span or read one byte.
 A failed call terminates scanning of this input. -/
@@ -72,15 +47,12 @@ private def runVector (ops : Ops σ) (leading : Nat) :
   | .skipCount :: _, none, _ => none
 
 /-- Operand reads selected by the checked scan_base switch. -/
-def selected (family : Nat) : Format :=
-  match importedBase.cases.find? (fun (l,_) => l.2 == family) with
-  | some (_,arm) => .special arm
-  | none => .fixed (((importedBase.fixed.find? (fun (l,_) => l.2 == family)).map Prod.snd).getD 0)
+def selected (family : Nat) : Format := program.select family
 
 private def exec (ops : Ops σ) (fmt : Format) (r : σ) : Option σ := do
   match fmt with
   | .fixed n => if n = 0 then none else ops.take n r
-  | .special (.vector p) => runVector ops p importedVector.ops none r
+  | .special (.vector p) => runVector ops p vectorOps none r
   | .special (.equal tag) =>
     let (b, next) ← ops.byte r
     if b != tag then return next
@@ -104,7 +76,8 @@ private theorem framed_take (n : Nat) (bs : Bytes) :
 
 private theorem framed_vector (p : Nat) (bs : Bytes) :
     framed bs (exec sliceOps (.special (.vector p)) bs) = vector p bs := by
-  unfold exec importedVector
+  unfold exec
+  rw [vector_order]
   simp only [runVector, sliceOps, Option.bind_fun_some]
   by_cases enough : p < bs.length
   · have hp : p ≤ bs.length := by omega
@@ -199,7 +172,7 @@ private theorem related {memory : Bytes} {max : Nat} {r : Reader} {bs : Bytes}
   | special arm =>
     cases arm with
     | vector p =>
-      simp only [exec, importedVector, runVector, Option.bind_fun_some]
+      simp only [exec, vector_order, runVector, Option.bind_fun_some]
       apply Refinement.bind_related (take p h)
       intro s x hx
       apply Refinement.bind_related (byte hx)

@@ -15,12 +15,12 @@ private def observe (handler : Handler) (status : Driver.Status) (frame : Option
 
 def scanBase (h : UInt8) (mem : Bytes) (r : Reader) : Option Frame :=
   let f := BaseScan.scanBaseFrame h mem r
-  observe base (if f.isSome then .complete else .invalid) f
+  observe base (BaseScan.program.result f.isSome) f
 
 theorem scanBase_eq (h : UInt8) (mem : Bytes) (r : Reader) :
     scanBase h mem r = BaseScan.scanBaseFrame h mem r := by
   unfold scanBase
-  cases BaseScan.scanBaseFrame h mem r <;> simp [observe,base_result]
+  cases BaseScan.scanBaseFrame h mem r <;> simp [observe,BaseScan.result_eq,base_result]
 
 def scanPolicy (k : UInt8) (mem : Bytes) (r : Reader) : Option Frame :=
   match PolicyRead.scan k mem r with
