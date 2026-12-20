@@ -1,5 +1,6 @@
 import RegScript.CSourceDigest
-import RegScript.CSourceValueFields
+import RegScript.CSource.Value.Read
+import RegScript.CSourceFrontend
 import RegScript.CHashRounds
 import RegScript.SLHPath
 

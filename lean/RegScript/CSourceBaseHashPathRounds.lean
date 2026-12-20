@@ -1,4 +1,5 @@
 import RegScript.CSourceHashAlgorithms
+import RegScript.CSource.Value.Write
 
 namespace RegScript.CSource.HashExec.PathRounds
 open VM
