@@ -73,22 +73,33 @@ theorem get_reset (o : Order) (m : Memory) (p : Pointer) (count slot : Nat) (lt 
     byte _ (by decide : 2<4),byte _ (by decide : 3<4)]
   rfl
 
-/-- Relative addresses into the bank arena come after all reserved cursor
-slots. Both kinds of write are invisible to every byte in that bank view. -/
-theorem put_bank (o : Order) (m : Memory) (origin : Pointer) (reserve slot : Nat) (v : UInt32)
-    (fits : slot < reserve) : BankMemmove.arena (put o m origin slot v) (origin.add (4*reserve)) =
-      BankMemmove.arena m (origin.add (4*reserve)) := by
-  funext k
-  unfold BankMemmove.arena put
-  simp only [Pointer.add, true_and]
+/-- Half-open byte range occupied by the first n native cursors. -/
+def inCursors (p : Pointer) (n : Nat) (q : Pointer) : Prop :=
+  q.block = p.block ∧ p.offset ≤ q.offset ∧ q.offset < p.offset + 4*n
+
+theorem cursor_byte (o : Order) (p : Pointer) {n slot i : Nat} (live : slot < n) (byte : i < 4) :
+    inCursors p n (p.add (4*slot + offset o i)) := by
+  cases o <;> simp only [inCursors,Pointer.add,offset,true_and] <;> omega
+
+theorem get_inside (o : Order) (p : Pointer) {n slot : Nat} (live : slot < n)
+    {m next : Memory} (same : ∀ q, inCursors p n q → m q = next q) :
+    get o m p slot = get o next p slot := by
+  have byte (i : Nat) (hi : i < 4) :
+      m (p.add (4*slot + offset o i)) = next (p.add (4*slot + offset o i)) :=
+    same _ (cursor_byte o p live hi)
+  simp only [get,byte 0 (by decide),byte 1 (by decide),byte 2 (by decide),byte 3 (by decide)]
+
+theorem put_outside (o : Order) (m : Memory) (p : Pointer) (n slot : Nat) (v : UInt32)
+    (live : slot < n) (q : Pointer) (outside : ¬ inCursors p n q) :
+    put o m p slot v q = m q := by
+  unfold inCursors at outside
+  simp only [put]
   rw [if_neg (by omega)]
 
-theorem reset_bank (m : Memory) (origin : Pointer) (reserve used : Nat) (fits : used ≤ reserve) :
-    BankMemmove.arena (reset m origin used) (origin.add (4*reserve)) = BankMemmove.arena m (origin.add (4*reserve)) := by
-  funext k
-  unfold BankMemmove.arena reset
-  simp only [Pointer.add, true_and]
-  rw [if_neg (by omega)]
+theorem reset_outside (m : Memory) (p : Pointer) (n used : Nat) (fits : used ≤ n)
+    (q : Pointer) (outside : ¬ inCursors p n q) : reset m p used q = m q := by
+  unfold inCursors at outside
+  exact if_neg (by omega)
 
 def image (o : Order) (m : Memory) (p : Pointer) (count : Nat) : List Nat :=
   (List.range count).map fun i => (get o m p i).toNat
@@ -135,12 +146,11 @@ theorem withBank_view (s : Storage) (a : BankStorage.Arena) : (s.withBank a).ban
 
 theorem withBank_get (s : Storage) (a : BankStorage.Arena) (o : Order) (slot : Nat) (live : slot<s.slots) :
     get o (s.withBank a).mem s.origin slot = get o s.mem s.origin slot := by
-  have byte (i : Nat) (hi : i<4) :
-      (s.withBank a).mem (s.origin.add (4*slot+offset o i)) =
-        s.mem (s.origin.add (4*slot+offset o i)) := by
-    cases o <;> simp only [Storage.withBank,Pointer.add,offset,true_and] <;> rw [if_neg (by omega)]
-  simp only [get,byte _ (by decide : 0<4),byte _ (by decide : 1<4),
-    byte _ (by decide : 2<4),byte _ (by decide : 3<4)]
+  apply get_inside o s.origin live
+  intro q inside
+  unfold inCursors at inside
+  simp only [Storage.withBank]
+  rw [if_neg (by omega)]
 
 def backed (bytes : BankStorage.Arena) (block base slots : Nat) : Storage :=
   ⟨fun p => if p.block = block then bytes p.offset else 0, ⟨block,base⟩, slots⟩
