@@ -699,18 +699,21 @@ named theorems when Lean checks the changed program.
 | Increment the site counter only on repeat headers | `HeaderLayout.count_eq` |
 | Save the selected site as the repeat base | `HeaderLayout.record_eq` |
 | Shift by three bits to select the opcode family | `HeaderDispatch.split_eq` |
+| Change AND to OR in the early REPEAT marker test | `HeaderDispatch.marker_eq` |
 | Debit two ticks for dispatch | `HeaderDispatch.paid_eq` |
 | Skip the vector prefix twice and ignore the count | `BaseScan.vector_order` |
 | Remove the zero-round guard from `declared_chain_work` | `declared_chain_safe` |
 | Read four bytes for `OP_PATH` | `BaseScan.widths` and `selected_atom` |
 | Return a success marker after a failed base read | `BaseScan.result_eq` |
 | Allow a batch at the repeat limit | `HeaderBatch.allows_eq` |
+| Return INVALID after a successful batch | `HeaderBatch.result_eq` |
 | Update `max_cursors` only when the new table is smaller | `BatchPeak.update_eq` |
 | Shift an encoded age delta by two bits | `change_eq` and `delta_eq` |
 | Count a batch dispatch before paying for it | `dispatch_eq` |
 | Fill the age array with byte `01` at each visit | `nativeReplay_eq` |
 | Admit a direct call with ID equal to the routine count | `HeaderInvoke.outside_eq` |
 | Pass the loop count in place of total depth | `HeaderInvoke.arguments_eq` |
+| Return INVALID after a successful call | `HeaderInvoke.result_eq` |
 | Reject every bank destination except the reserved one | `HeaderBank.allowed` |
 | Exchange bank kind and destination | `HeaderBank.arguments_eq` |
 | Report a successful bank scan as invalid | `HeaderBank.result_eq` |
@@ -1063,7 +1066,10 @@ frame read as its premise. The [executing header](RegScript/CSource/ExecRange/Di
 supplies this fact about the original bytes. Replay rereads the frame
 metadata and streams its payload without another table check or record
 scan. `native_eq` combines the two passes for arbitrary inputs, including
-those rejected during admission.
+those rejected during admission. The [scratch-backed walk](RegScript/CSource/Batch/Walk.lean)
+applies the same imported batch return after replay. `leave_frame`
+shows that discarding the temporary cursor table leaves exactly the
+machine reply used by the ordinary execution path.
 
 **Why does the largest batch suffice?** A visit starts at the first
 payload byte with its ages reset. It can call routines, but a routine
@@ -1242,16 +1248,15 @@ requires the reader to agree on live windows where the scanner can
 decode the next instruction. This lets the ordinary reader and the
 reader with the actual cursor bound share the branch and repeat proofs.
 
-The [header decoder](RegScript/CSource/Header/Program.lean) runs the
-dispatch, layout and [arm projections](RegScript/CSource/Header/Arms.lean)
-on one `walk_header` tree. `round_trip` recovers the program from
-the generator's typed tree. `imported` recovers the same program from
-Clang. The [execution proof](RegScript/CSource/ExecRange/Dispatch.lean)
-uses the joint decoder on the table entry for `walk_header`.
-Its result supplies the debit, inherited depths, bank arguments and
-repeat length for charging. The [batch path](RegScript/CSource/Batch/Walk.lean)
-uses the same debit. The base handler also takes both operands from
-the combined record.
+The [header decoder](RegScript/CSource/Header/Program.lean) selects
+`walk_header` by name. For any input tree, `read_iff` says the kernel
+parser recovers that entry exactly when the input equals the Clang
+import. [One decomposition](RegScript/CSource/Header/Arms.lean) of the
+typed function supplies dispatch, layout and all nine instruction
+branches. The layout proof and the repeat decoder see the very same
+repeat body. `round_trip` checks the projected generator and `imported`
+checks the production source. `selected_ok` joins the two checks to
+the name lookup.
 
 The projections check fixed statement shapes and extract operands,
 tests and results. The interpretation of those shapes still needs
@@ -1261,9 +1266,13 @@ review. The release proofs compare the resulting
 frame and replay models.
 
 On a header, the [dispatch projection](RegScript/CSource/Header/Dispatch.lean)
-recovers the shift and mask, early marker operands, bank interval
-and debit amount from Clang. `split_eq` checks the family and
-destination for all 256 byte values. The parser checks that scan
+recovers the shift, mask, bank interval and debit amount from Clang.
+`split_eq` checks the family and destination for all 256 byte values.
+The [marker decoder](RegScript/CSource/Header/Operands.lean) preserves
+the grouping of `&&` and `||`. `marker_eq` checks the imported test
+even for arguments supplied independently of the header byte.
+For example, `0x50` starts a repeat and `0x51` is a success marker.
+The parser checks that scan
 mode skips the charge and a failed debit exits before the increment.
 `paid_eq` gives the execution result for any debit and dispatch
 services. [Ordinary instructions](RegScript/CSource/ExecRange/Dispatch.lean)
@@ -1295,12 +1304,27 @@ the [marker comparisons and zero-destination switch](RegScript/CSource/Header/Pr
 The switch labels use enum values resolved by Clang.
 
 A [direct call](RegScript/CSource/Header/Invoke.lean) checks the
-routine ID even when scanning. `finish_eq` proves that a successful
-read names a descriptor and that only execution invokes the routine.
-The caller passes both live depths. A [batch](RegScript/CSource/Header/Batch.lean)
-needs room for one extra repeat. For a [bank](RegScript/CSource/Header/Bank.lean),
-rejecting destination 15 is equivalent to requiring a register only
-because the header supplies a four-bit destination. The [operand decoder](RegScript/CSource/Header/BankRead.lean)
+destination and definition flag before reading a ULEB32 ID. An ID
+equal to the routine count already fails. Scanning checks that bound
+and takes the short-circuit success path without calling the routine.
+During execution, [`call_bound`](RegScript/CSource/ExecRange/Admission.lean)
+supplies a proof that the ID names a slot. The call service receives
+that index and both live depths. `finish_eq` proves that the lookup
+is defined and the helper's reply is preserved. The index models
+the C descriptor address within the caller's directory.
+
+A [batch](RegScript/CSource/Header/Batch.lean) needs room for one
+extra repeat. A failed guard skips the batch helper and selects the
+false side of the same [return expression](RegScript/CSource/Header/Outcome.lean).
+The [completion proofs](RegScript/CSource/Header/Completion.lean) use
+both return tags on the scan and execution paths. A scan can propagate
+a marker. Execution resumes only with a completed helper's state.
+The public proof checks dependencies on these results as well as
+on the imported guards and arguments.
+
+For a [bank](RegScript/CSource/Header/Bank.lean), rejecting destination
+15 is equivalent to requiring a register only because the header
+supplies a four-bit destination. The [operand decoder](RegScript/CSource/Header/BankRead.lean)
 recovers the two age exceptions separately from the explicit ID
 threshold. The [bank scan](RegScript/CSourceBankScan.lean) selects
 `scan_deque_op` by name. An explicit ID consumes one byte through
@@ -1310,8 +1334,8 @@ requires no extra read by C. The age check uses the updated reader.
 Only `0xff` calls `rs_uleb32` for a distance. The scanner can reject
 at each step, including when only the escape byte is present.
 `selected` establishes successful decoding before the first read.
-`finish_eq` proves that the header's imported return expression
-reports exactly the success or failure of those reads.
+`HeaderCompletion.scan_eq` proves that the header's imported return
+expression preserves the frame or rejection from those reads.
 
 The [control arm](RegScript/CSource/Header/Control.lean) identifies
 the depth guards, reader arguments, charge operand and frame slots.
