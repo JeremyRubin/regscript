@@ -51,7 +51,7 @@ private theorem repeat_code : repeatCode = repeatProgram :=
 
 inductive SizeABI where | word32 | word64
 
-private def SizeABI.bits : SizeABI → Nat
+def SizeABI.bits : SizeABI → Nat
   | .word32 => 32 | .word64 => 64
 
 def spanUnits (abi : SizeABI) (length width : Nat) : Nat :=
