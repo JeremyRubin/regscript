@@ -7,7 +7,7 @@ open VM CellWrite
 first 7800 payload bytes. Block zero names this workspace allocation. -/
 def layout : Layout := ⟨⟨0,0⟩,520,15,fun i => ⟨i+2,0⟩⟩
 
-private def providers : Providers Unit := ⟨fun m _ => (none,m),fun m _ _ => (false,m)⟩
+def providers : Providers Unit := ⟨fun m _ => (none,m),fun m _ _ => (false,m)⟩
 private def decoder : Decoder Unit := fun _ _ _ => []
 private def fetch : Operand.Fetch Unit := fun _ _ _ => none
 

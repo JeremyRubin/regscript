@@ -192,15 +192,6 @@ theorem Machine.replaceInput_eq (m : Machine ctx) (id age : Nat)
   rw [Machine.replaceInput,update_view,m.cells.replace_eq ctx.backing m.valid m.fits m.bound id age names]
   exact replace_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id age v m.valid
 
-def pop (id : Nat) (front : Bool) : Action ctx (ReleaseMachine.pop id front) where
-  run m := update m (m.cells.pop ctx.backing ctx.bankBytes m.table id front) fun _ _ h => by
-    rw [m.cells.pop_eq ctx.backing m.valid m.fits m.bound] at h
-    exact ⟨table_pop_valid _ _ _ m.valid h,update_fits m.fits h⟩
-  correct := by
-    intro m
-    rw [update_view,m.cells.pop_eq ctx.backing m.valid m.fits m.bound]
-    exact pop_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id front m.valid
-
 def peek (id age : Nat) : Action ctx (ReleaseMachine.peek id age) where
   run m := (m.cells.peek ctx.backing ctx.bankBytes m.table id age).map (·,m)
   correct := by
