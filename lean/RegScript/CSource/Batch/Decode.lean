@@ -1,6 +1,6 @@
 import RegScript.CSource.Batch.Code
 import RegScript.CSource.Clang.Equality
-import RegScript.CSource.Clang.Integer
+import RegScript.CSource.Batch.Projection
 
 namespace RegScript.CSource.BatchDecode
 open RestrictedC.Verifier.Batch
@@ -94,11 +94,6 @@ open RestrictedC.Verifier (Expr stmts)
 
 private def machine : Expr := .param "m" "Machine *"
 
-private def integer (n : Nat) :=
-  Tree.literal "int" (.node s!"IntegerLiteral {n}:{RestrictedC.Verifier.i}" [])
-
-private theorem integer_eq (n : Nat) : integer n = some n := Tree.literal_complete "int" n
-
 private def stepTrees (xs : List DispatchStep) :=
   stmts .ullong false (xs.map (DispatchStep.stmt machine))
 
@@ -135,15 +130,6 @@ private def extracted (p : BatchRules) : Option BatchRules := do
     throughLast := p.throughLast
     resetUnit := ← integer p.resetUnit
     clearByte := ← integer p.clearByte }
-
-open Lean Meta Elab Tactic in
-/-- As in `check_clang_read`, supply only reflexivity. Let the kernel
-check the projection without also asking the elaborator to normalize
-the decimal reader on symbolic input. -/
-elab "check_batch_projection" : tactic => liftMetaTactic fun goal => do
-  let some (_,lhs,_) := (← goal.getType).eq? | throwError "expected equality"
-  goal.assign (← mkEqRefl lhs)
-  return []
 
 private theorem projection (p : BatchRules) (limit : p.cursorLimitBits = 8)
     (word : p.cursorBits = 32) :
