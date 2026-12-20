@@ -202,6 +202,7 @@ run_cmd do
       ``BatchCursor.replay_overlay, ``BatchCursor.replay_shared,
       ``BatchCursor.cursor_byte, ``BatchCursor.replay_outside, ``BatchCursor.replay_bank,
       ``BatchCursor.arguments_bind, ``BatchCursor.visit_eq, ``BatchCursor.replay_eq, ``BatchCursor.replayFrame_eq,
+      ``BatchCursor.leave_frame,
       ``BatchCursor.reserve_slots, ``BatchScratch.replay_fits, ``BatchCursor.returned, ``BatchCursor.main_eq,
       ``ReleaseScan.callsWalk, ``BatchPeak.round_trip, ``BatchPeak.update_eq,
       ``BatchScratch.preflight_trace, ``BatchScratch.preflight_eq,

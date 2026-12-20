@@ -60,7 +60,7 @@ noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : Decla
         let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
         let e := @engine ctx d lexical
         let call := DeclaredWalk.call scratch e d a.summaries
-        let walked ← BatchCursor.main backing order scratch e call d start
+        let walked ← BatchCursor.main order scratch e call d start
         let result : Option Receipt := do
           let final ← walked
           guard (DequeControl.plan.drained final.stream.isEmpty)
@@ -163,7 +163,7 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
         let ctx : Physical.Invocation := ⟨entry.remaining.toNat,backing,d.bankBytes⟩
         let e := @engine ctx d lexical
         let init := Physical.startIn ctx w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (shape h _) paid stream
-        rw [BatchCursor.main_eq backing order scratch e (safe _ _ _) _ _ _ mainSize sc
+        rw [BatchCursor.main_eq order scratch e (safe _ _ _) _ _ _ mainSize sc
           (Nat.le_of_eq (BatchCursor.reserve_slots alloc).symm)]
         have fin := finish entry (DeclaredWalk.main scratch e (DeclaredWalk.call scratch e d a.summaries) d init)
         apply fin.trans
