@@ -152,9 +152,9 @@ def change_hash(text):
     text = change_handler(text, "path", "levels := 127", "levels := 63")
     text = change_handler(text, "path", "leafCount := 4", "leafCount := 5")
     text = change_handler(text, "path", "shift := 1", "shift := 2")
-    text = change_handler(text, "rsPolicyHash", '(.enumVal "RS_SHA1")', '(.enumVal "RS_RIPEMD160")')
-    text = change_handler(text, "rsPolicyHash", "(.num 4 i)", "(.num 8 i)")
-    return change_handler(text, "rsPolicyHash", "(.num 20 u)", "(.num 32 u)")
+    text = change_handler(text, "rsPolicyHash", "⟨.sha1,true,.sha1⟩", "⟨.sha1,true,.ripemd160⟩")
+    text = change_handler(text, "rsPolicyHash", "divisor := 4", "divisor := 8")
+    return change_handler(text, "rsPolicyHash", "output := (32,20)", "output := (32,32)")
 
 
 def change_policy(text):

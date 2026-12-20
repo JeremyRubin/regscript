@@ -56,4 +56,26 @@ structure PathSpec where
   leafCount : Nat
   loop : PathSpec.Loop
 
+namespace PolicyHashSpec
+
+inductive Label where | ripemd160 | sha1 | hash256 | hash160
+
+/-- Keep a chained assignment distinct from inheriting the same
+algorithm from the initializer. The two have different C trees. -/
+structure Arm where
+  label : Label
+  both : Bool
+  algorithm : HashAlgorithm
+
+end PolicyHashSpec
+
+structure PolicyHashSpec where
+  initial : HashAlgorithm
+  arms : List PolicyHashSpec.Arm
+  calls : Nat × Nat
+  subtract : Nat
+  divisor : Nat
+  inner : Nat × Nat
+  output : Nat × Nat
+
 end RegScript.RestrictedC.Verifier

@@ -838,7 +838,18 @@ def rsHashOp : Program :=
                 (.ret (.call b callChain [(.load m), (.load r), (.load dst)]))),
               (.fallback (.ret (.convert .truth b .no)))]))])⟩
 
-def rsPolicyHash : Program :=
+private def algorithm : HashAlgorithm → Expr
+  | .sha256 => .convert .integral "RsHash" (.enumVal "RS_SHA256")
+  | .sha1 => .convert .integral "RsHash" (.enumVal "RS_SHA1")
+  | .ripemd160 => .convert .integral "RsHash" (.enumVal "RS_RIPEMD160")
+
+private def policyLabel : PolicyHashSpec.Label → Expr
+  | .ripemd160 => .enumVal "P_RIPEMD160"
+  | .sha1 => .enumVal "P_SHA1"
+  | .hash256 => .enumVal "P_HASH256"
+  | .hash160 => .enumVal "P_HASH160"
+
+def policyHandler (spec : PolicyHashSpec) : Program :=
   let kind : Expr := (.param "kind" u)
   let first : Expr := (.var "first" "RsHash")
   let last : Expr := (.var "last" "RsHash")
@@ -850,39 +861,19 @@ def rsPolicyHash : Program :=
   let inner : Expr := (.var "inner" "uint8_t[32]")
   let vOut : Expr := (.var "out" "uint8_t[32]")
   let dst : Expr := (.param "dst" u)
+  let arm (a : PolicyHashSpec.Arm) : List Stmt :=
+    let set := Expr.op "=" "RsHash" last (algorithm a.algorithm)
+    let assign := if a.both then Expr.op "=" "RsHash" first set else set
+    [.label (policyLabel a.label) (.eval assign), .stop]
   ⟨"rs_policy_hash", b, "", [(.named "m" "Machine *"), (.named "kind" u), (.named "value" "RsSpan"), (.named "dst" u)],
     (.block
       [
         (.declare
           [
-            (.initialized "first" "RsHash" (.convert .integral "RsHash" (.enumVal "RS_SHA256"))),
+            (.initialized "first" "RsHash" (algorithm spec.initial)),
             (.named "last" "RsHash")]),
-        (.switch
-          (.load kind)
-          (.block
-            [
-              (.label
-                (.enumVal "P_RIPEMD160")
-                (.eval
-                  (.op "=" "RsHash" first
-                    (.op "=" "RsHash" last (.convert .integral "RsHash" (.enumVal "RS_RIPEMD160")))))),
-              .stop,
-              (.label
-                (.enumVal "P_SHA1")
-                (.eval
-                  (.op "=" "RsHash" first
-                    (.op "=" "RsHash" last (.convert .integral "RsHash" (.enumVal "RS_SHA1")))))),
-              .stop,
-              (.label
-                (.enumVal "P_HASH256")
-                (.eval (.op "=" "RsHash" last (.convert .integral "RsHash" (.enumVal "RS_SHA256"))))),
-              .stop,
-              (.label
-                (.enumVal "P_HASH160")
-                (.eval
-                  (.op "=" "RsHash" last (.convert .integral "RsHash" (.enumVal "RS_RIPEMD160"))))),
-              .stop,
-              (.fallback (.ret (.convert .truth b .no)))])),
+        (.switch (.load kind)
+          (.block (spec.arms.flatMap arm ++ [.fallback (.ret (.convert .truth b .no))]))),
         (.declare
           [
             (.initialized "calls" u
@@ -891,8 +882,8 @@ def rsPolicyHash : Program :=
                   (.op "==" i
                     (.convert .integral u (.load first))
                     (.convert .integral u (.enumVal "RS_SHA256")))
-                  (.num 2 i)
-                  (.num 1 i))))]),
+                  (.num spec.calls.1 i)
+                  (.num spec.calls.2 i))))]),
         (.declare
           [
             (.initialized "logical_blocks" sz
@@ -900,7 +891,7 @@ def rsPolicyHash : Program :=
                 (.op "+" sz
                   (.call sz callBlocks [(.load (.dot "len" sz value))])
                   (.convert .integral sz (.load calls)))
-                (.convert .integral sz (.num 1 i))))]),
+                (.convert .integral sz (.num spec.subtract i))))]),
         (.declare
           [
             (.mk "out" "uint8_t[32]" none (some "32") false),
@@ -924,11 +915,11 @@ def rsPolicyHash : Program :=
                 (.load m),
                 (.op "+" sz
                   (.op "+" sz (.convert .integral sz (.load calls)) (.load logicalBlocks))
-                  (.call sz callUnits [(.load ripemdBlocks), (.convert .integral sz (.num 4 i))]))]))
+                  (.call sz callUnits [(.load ripemdBlocks), (.convert .integral sz (.num spec.divisor i))]))]))
           (.ret (.convert .truth b .no))
           .absent),
         (.branch
-          (.op "==" i (.load calls) (.convert .integral u (.num 2 i)))
+          (.op "==" i (.load calls) (.convert .integral u (.num spec.inner.1 i)))
           (.block
             [
               (.branch
@@ -949,7 +940,7 @@ def rsPolicyHash : Program :=
                       (.init "RsSpan"
                         [
                           (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" inner)),
-                          (.convert .integral sz (.num 32 i))])))))])
+                          (.convert .integral sz (.num spec.inner.2 i))])))))])
           .absent),
         (.branch
           (.unary "!" i
@@ -985,8 +976,15 @@ def rsPolicyHash : Program :=
                           (.op "==" i
                             (.convert .integral u (.load last))
                             (.convert .integral u (.enumVal "RS_SHA256")))
-                          (.num 32 u)
-                          (.num 20 u)))])))]))])⟩
+                          (.num spec.output.1 u)
+                          (.num spec.output.2 u)))])))]))])⟩
+
+def rsPolicyHash : Program := policyHandler {
+  initial := .sha256
+  arms := [⟨.ripemd160,true,.ripemd160⟩,⟨.sha1,true,.sha1⟩,
+           ⟨.hash256,false,.sha256⟩,⟨.hash160,false,.ripemd160⟩]
+  calls := (2,1), subtract := 1, divisor := 4
+  inner := (2,32), output := (32,20) }
 
 def programs := [
   totalLength,
