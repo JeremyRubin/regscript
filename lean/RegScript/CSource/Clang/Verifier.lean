@@ -16,10 +16,22 @@ private def binding : Tree → Option Binding
     | [x] => return {name,ty,isStatic := localStatic,init := some (← expression x)}
     | _ => none
 
+/-- Only anonymous enums with implicit consecutive int values are
+in this fragment. An explicit initializer has a child expression. -/
+private def enumerator : Tree → Option String
+  | .node tag [] => do
+    let (head,ty) := split tag ':'
+    let (kind,name) := split head ' '
+    guard (kind == "EnumConstantDecl" && ty == "int" && !name.isEmpty)
+    return name
+  | _ => none
+
 mutual
   private def statement : Tree → Option Stmt
     | .node "Empty" [] => some .absent
     | .node "CompoundStmt" xs => return .block (← statements xs)
+    | .node "DeclStmt" [.node "EnumDecl" (first :: rest)] =>
+      return .localEnum (← enumerator first) (← rest.mapM enumerator)
     | .node "DeclStmt" xs => return .declare (← xs.mapM binding)
     | .node "ReturnStmt" [] => some .exit
     | .node "ReturnStmt" [x] => return .ret (← expression x)

@@ -92,6 +92,7 @@ inductive Stmt where
   | stop | next
   | debug (stmt : Stmt)
   | comment (text : String)
+  | localEnum (first : String) (rest : List String)
 
 structure Program where
   name : String

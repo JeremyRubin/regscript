@@ -97,6 +97,7 @@ def Stmt.render (n : Nat) : Stmt → String
   | .stop => "break;"
   | .debug s => "#ifdef RS_STEP_DEBUG" ++ indent n ++ s.render n ++ "\n#endif"
   | .comment t => "/* " ++ t ++ " */"
+  | .localEnum first rest => "enum { " ++ comma (first :: rest) ++ " };"
 
 -- Only break after separators. A continued expression stays indented
 -- past the first statement of the controlled block.

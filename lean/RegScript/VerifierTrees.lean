@@ -121,6 +121,9 @@ def Stmt.tree (abi : WordABI) (debugEnabled : Bool) : Stmt → Tree
   | .next => .node "ContinueStmt" []
   | .debug s => if debugEnabled then s.tree abi debugEnabled else .node "Omitted" []
   | .comment _ => .node "Omitted" []
+  | .localEnum first rest =>
+    let members := (first :: rest).map fun name => Tree.node s!"EnumConstantDecl {name}:int" []
+    .node "DeclStmt" [.node "EnumDecl" members]
 
 private def stmts (abi : WordABI) (debugEnabled : Bool) : List Stmt → List Tree
   | [] => []
