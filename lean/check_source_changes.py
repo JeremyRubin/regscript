@@ -139,9 +139,9 @@ def change_values(text):
     # Charge the right side even when the left side is larger.
     high = '\n                            (.load (.dot "len" sz left))\n'
     text = change_handler(text, "verifyEqual", high, high.replace("left", "right"))
-    text = change_handler(text, "sighash", "(.num 25 i)", "(.num 8 i)")
-    text = change_handler(text, "sighash", "(.num 4 i)", "(.num 3 i)")
-    return change_handler(text, "sighash", "(.num 32 i)", "(.num 8 i)")
+    text = change_handler(text, "sighash", "cost := 25", "cost := 8")
+    text = change_handler(text, "sighash", "bias := 4", "bias := 3")
+    return change_handler(text, "sighash", "width := 32", "width := 8")
 
 
 def change_hash(text):

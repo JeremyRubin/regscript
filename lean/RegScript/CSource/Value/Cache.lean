@@ -41,7 +41,7 @@ theorem select_view (c : Cache) (site : UInt32) : (select c site).view = c.view.
     simp [select, site_writes, RestrictedC.selectSiteProgram, RestrictedC.runSite, Cache.view,
       DigestCache.select, eq, Ne.symm]
 
-private def index (b : Body) (flag : UInt8) : Nat :=
+private def index (b : RestrictedC.Verifier.Value.SighashSpec) (flag : UInt8) : Nat :=
   let f := flag.toUInt32
   if f.toNat ≤ b.smallLast then f.toNat
   else if b.largeFirst ≤ f.toNat ∧ f.toNat ≤ b.largeLast then (f - b.largeFirst.toUInt32 + b.bias.toUInt32).toNat

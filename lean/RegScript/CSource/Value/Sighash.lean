@@ -6,14 +6,6 @@ open ValueOperand RestrictedC.Verifier
 
 set_option maxRecDepth 8192
 
-structure Body where
-  cost : Nat
-  smallLast : Nat
-  largeFirst : Nat
-  largeLast : Nat
-  bias : Nat
-  width : Nat
-
 private def read : Tree → Option Nat
   | .node "BinaryOperator ||:int" [flag,pay] => do
     guard (readByte "flag" flag)
@@ -90,7 +82,7 @@ private def lookupBody : Tree → Option Unit
       flags target && mask set)
   | _ => none
 
-def decode (tree : Tree) : Option Body := do
+def decode (tree : Tree) : Option Value.SighashSpec := do
   let [.node "DeclStmt" [.node "VarDecl flag:uint8_t" []],check,
        .node "DeclStmt" [.node "VarDecl index:unsigned int" []],select,cache,
        .node "ReturnStmt" [write]] ← handler "sighash" tree | none

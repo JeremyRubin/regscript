@@ -700,7 +700,15 @@ def verifyEqual : Program :=
                         (.convert .bit "const void *" (.load (.dot "data" "const uint8_t *" right))),
                         (.load (.dot "len" sz left))])))))))])⟩
 
-def sighash : Program :=
+structure SighashSpec where
+  cost : Nat
+  smallLast : Nat
+  largeFirst : Nat
+  largeLast : Nat
+  bias : Nat
+  width : Nat
+
+def SighashSpec.handler (spec : SighashSpec) : Program :=
   let r : Expr := (.param "r" "Reader *")
   let flag : Expr := (.var "flag" w8)
   let m : Expr := (.param "m" "Machine *")
@@ -713,22 +721,22 @@ def sighash : Program :=
         (.branch
           (.op "||" i
             (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" flag)]))
-            (.unary "!" i (.call b callDebit [(.load m), (.convert .integral sz (.num 25 i))])))
+            (.unary "!" i (.call b callDebit [(.load m), (.convert .integral sz (.num spec.cost i))])))
           (.ret (.convert .truth b .no))
           .absent),
         (.declare [(.named "index" u)]),
         (.branch
-          (.op "<=" i (.convert .integral i (.load flag)) (.num 3 i))
+          (.op "<=" i (.convert .integral i (.load flag)) (.num spec.smallLast i))
           (.eval (.op "=" u index (.convert .integral u (.load flag))))
           (.branch
             (.op "&&" i
-              (.op ">=" i (.convert .integral i (.load flag)) (.hex 0x81 i))
-              (.op "<=" i (.convert .integral i (.load flag)) (.hex 0x83 i)))
+              (.op ">=" i (.convert .integral i (.load flag)) (.hex spec.largeFirst i))
+              (.op "<=" i (.convert .integral i (.load flag)) (.hex spec.largeLast i)))
             (.eval
               (.op "=" u index
                 (.op "+" u
-                  (.op "-" u (.convert .integral u (.load flag)) (.hex 0x81 u))
-                  (.convert .integral u (.num 4 i)))))
+                  (.op "-" u (.convert .integral u (.load flag)) (.hex spec.largeFirst u))
+                  (.convert .integral u (.num spec.bias i)))))
             (.ret (.convert .truth b .no)))),
         (.branch
           (.unary "!" i
@@ -783,7 +791,10 @@ def sighash : Program :=
                             (.convert .array "uint8_t (*)[32]"
                               (.arrow "digests" "uint8_t[7][32]" (.load m)))
                             (.load index)))),
-                      (.convert .integral sz (.num 32 i))])))]))])⟩
+                      (.convert .integral sz (.num spec.width i))])))]))])⟩
+
+def sighash : Program := SighashSpec.handler {
+  cost := 25, smallLast := 3, largeFirst := 0x81, largeLast := 0x83, bias := 4, width := 32 }
 
 def rsBaseOp : Program :=
   let op : Expr := (.param "op" u)
