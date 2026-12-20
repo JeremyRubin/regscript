@@ -14,33 +14,52 @@ theorem directory_bounds :
     directory.banks = cEnumValue! "RS_DEQUE_BANKS" ∧
     directory.routines = cEnumValue! "MAX_ROUTINES" := ⟨rfl, rfl⟩
 
-private def cRead : Read := Header.nativeU32
-private theorem cRead_eq : cRead = Header.readU32 := funext Header.read_u32_eq
-
-/-- Interpret the bank and routine loops of the generated declarations.
-Arithmetic uses their checked ranges. A false result discards partial writes;
-directory storage, body spans and the workspace are disjoint and backed. -/
+/-- Layout and the routine count share the caller's reader.
+A false result discards partial directory stores. -/
 def nativeAdmit (scan : Bytes → Option α) (budget : Nat) (program : Bytes) : Option (Scanned α) := do
-  let (h, wire) ← DequeHeader.read (program.drop DequeControl.plan.start)
+  let r := (Reader.start program).skip DequeControl.plan.start
+  let (h,r) ← DequeHeader.atCursor DequeHeader.plan program r
   guard (h.banks ≤ budget)
-  let (banks, used, wire) ← bankTable cRead DequeBanks.make h.banks DequeBanks.plan.initialBytes wire
-  let (n, wire) ← cRead wire
-  guard (n ≤ CSource.DequeRoutines.plan.limit ∧ n ≤ budget - h.banks)
-  let (routines, summaries, main) ← definitions cRead scan n wire
-  return ⟨⟨h, banks, used, routines, main⟩, summaries, budget - h.banks - n⟩
+  let (banks,used,r) ← readBanks program h.banks DequeBanks.plan.initialBytes r
+  let (n,r) ← Reader.word? program r
+  guard (n ≤ DequeRoutines.plan.limit ∧ n ≤ budget - h.banks)
+  let (routines,summaries,main) ← definitions Header.nativeU32 scan n (r.wire program)
+  return ⟨⟨h,banks,used,routines,main⟩,summaries,budget - h.banks - n⟩
+
+private theorem project (scan : Bytes → Option α) (budget : Nat) (program : Bytes) :
+    nativeAdmit scan budget program = (do
+      let (h,wire) ← Compute.readHeader (program.map UInt8.toFin)
+      guard (h.banks ≤ budget)
+      let (banks,used,wire) ← bankTable Header.readU32 place h.banks 0 wire
+      let (n,wire) ← Header.readU32 wire
+      guard (n ≤ DequeRoutines.plan.limit ∧ n ≤ budget - h.banks)
+      let (routines,summaries,main) ← definitions Header.readU32 scan n wire
+      return ⟨⟨h,banks,used,routines,main⟩,summaries,budget - h.banks - n⟩) := by
+  rw [nativeAdmit,DequeControl.start_eq,← Reader.start_wire program]
+  apply DequeHeader.bind_eq (Reader.start_live program)
+  intro h r live same
+  dsimp only
+  by_cases enough : h.banks ≤ budget
+  · simp only [guard,enough,↓reduceIte,pure,bind,Option.bind_some]
+    apply banks_bind live h.banks 0 (by decide)
+    intro bs used next valid span
+    dsimp only
+    apply Reader.word_bind valid
+    intro n last final stays
+    rw [show Header.nativeU32 = Header.readU32 from funext Header.read_u32_eq]
+  · simp [guard,enough,failure]
 
 set_option linter.unusedSimpArgs false in
 theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : Bytes) :
     nativeAdmit scan budget program = admit scan budget program := by
-  unfold nativeAdmit admit parse layout
-  rw [DequeControl.start_eq, List.drop_zero]
-  simp only [DequeHeader.read_eq, cRead_eq, definitions_eq, show DequeBanks.plan.initialBytes = 0 from rfl,
-    bind, Option.bind_assoc]
+  rw [project]
+  unfold admit parse layout
+  simp only [definitions_eq, bind, Option.bind_assoc]
   cases h : Compute.readHeader (program.map UInt8.toFin) with
   | none => rfl
   | some pair =>
     obtain ⟨header, tail⟩ := pair
-    simp only [bind, Option.bind_some, banks_eq _ _ _ (by decide : 0 ≤ 520000)]
+    simp only [bind, Option.bind_some]
     cases b : bankTable Header.readU32 place header.banks 0 tail with
     | none => by_cases enough : header.banks ≤ budget <;> simp [guard, enough, failure]
     | some triple =>

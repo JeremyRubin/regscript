@@ -1,3 +1,4 @@
+import RegScript.CSource.Memory.Input
 import RegScript.BankPlan
 import RegScript.CSource.Directory.Placement
 
@@ -37,25 +38,44 @@ private theorem bank_step_bound {used code cap : Nat} {b : Bank} (ok : place use
   obtain ⟨off,capacity,admitted,_⟩ := place_ok ok
   simpa [Bank.endOffset,off,capacity,Nat.mul_comm] using admitted.2.2.2.2
 
-theorem banks_eq (count used : Nat) (wire : Wire) (hu : used ≤ 520000) :
-    bankTable Header.readU32 DequeBanks.make count used wire = bankTable Header.readU32 place count used wire := by
-  induction count generalizing used wire with
-  | zero => rfl
-  | succ count ih =>
-    unfold bankTable
-    cases code : Header.readU32 wire with
+/-- Read both words from the same physical span before placing a bank.
+A zero capacity or a failed placement terminates the loop immediately. -/
+def readBanks (memory : Bytes) : Nat → Nat → Reader → Option (List Bank × Nat × Reader)
+  | 0, used, r => some ([],used,r)
+  | count+1, used, r => do
+    let (code,r) ← Reader.word? memory r
+    let (cap,r) ← Reader.word? memory r
+    let bank ← DequeBanks.make used code cap
+    let (banks,stop,r) ← readBanks memory count (used + cap*bank.stride) r
+    return (bank :: banks,stop,r)
+
+/-- Every successful iteration preserves both the original input span
+and the arena bound. The next parser observes the precise suffix. -/
+theorem banks_bind {memory : Bytes} {sizeMax : Nat} {r : Reader} (live : r.Live memory sizeMax)
+    (count used : Nat) (room : used ≤ 520000)
+    {f : List Bank × Nat × Reader → Option α} {g : List Bank × Nat × Wire → Option α}
+    (step : ∀ bs n next, Reader.Live next memory sizeMax → next.toSpan = r.toSpan →
+      f (bs,n,next) = g (bs,n,next.wire memory)) :
+    (readBanks memory count used r >>= f) =
+      (bankTable Header.readU32 place count used (r.wire memory) >>= g) := by
+  induction count generalizing used r f g with
+  | zero => exact step [] used r live rfl
+  | succ n ih =>
+    rw [readBanks,bankTable]
+    simp only [bind,Option.bind_assoc]
+    apply Reader.word_bind live
+    intro code t ht same
+    dsimp only
+    apply Reader.word_bind ht
+    intro cap u hu span
+    dsimp only
+    rw [place_eq used code cap room]
+    cases shape : place used code cap with
     | none => rfl
-    | some pair =>
-      obtain ⟨n, rest⟩ := pair
-      cases cap : Header.readU32 rest with
-      | none => simp [cap]
-      | some pair =>
-        obtain ⟨c, tail⟩ := pair
-        simp only [bind, Option.bind_some, cap, place_eq used n c hu]
-        cases shape : place used n c with
-        | none => rfl
-        | some b =>
-          simp only [Option.bind_some]
-          rw [ih _ _ (bank_step_bound shape)]
+    | some b =>
+      simp only [Option.bind_some]
+      apply ih hu _ (bank_step_bound shape)
+      intro bs stop next valid stays
+      exact step (b::bs) stop next valid (stays.trans (span.trans same))
 
 end RegScript.ReleaseDirectory
