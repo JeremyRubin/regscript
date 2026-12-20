@@ -63,10 +63,16 @@ theorem storage_bounds {allocator : Workspace.Allocator} (fits : allocator.fits)
     exact heap.elim positive (by intro; omega)
   · refine ⟨?_, Nat.le_trans (Nat.add_le_add_left ?_ s.offset) room, limit⟩ <;> omega
 
-/-- A cursor byte is either in the workspace payload, past all
-fifteen registers, or in the separate allocation for this call.
-The workspace pointer is relative to the start of its payload. -/
-theorem cursor_bounds {allocator : Workspace.Allocator} (fits : allocator.fits)
+/-- The cursor prefix and bank suffix share exactly one block.
+Block zero offsets start at the workspace payload. Block one
+offsets start at the base returned by malloc or calloc. -/
+def Placed (payload bytes : Nat) (b : BatchCursor.Storage) (bankBytes : Nat) : Prop :=
+  let n := 4 * b.slots + bankBytes
+  n ≤ 520000 ∧
+    ((b.origin = ⟨0,15 * 520⟩ ∧ payload + (15 * 520 + n) ≤ bytes ∧ bytes < 2^64) ∨
+     (b.origin = ⟨1,0⟩ ∧ 0 < n))
+
+theorem placement {allocator : Workspace.Allocator} (fits : allocator.fits)
     {s : Workspace.Storage} (offset : s.offset ≤ allocator.header)
     {pre : UInt64} {bytes : Nat} {st : Workspace.State} {w : DeclaredWorkspace.Workspace}
     (made : Workspace.create allocator pre = some (.returned (.base bytes) st))
@@ -80,24 +86,47 @@ theorem cursor_bounds {allocator : Workspace.Allocator} (fits : allocator.fits)
     (proceed : decideScan plan tag = .execute)
     {backing : BatchCursor.Storage}
     (alloc : BatchCursor.reserve w (a.directory.banks.any ReleaseDirectory.Bank.array) peak
-      a.directory.bankBytes = some backing)
-    {q : CellWrite.Pointer} (inside : BatchCursor.inCursors backing.origin backing.slots q) :
-    (q.block = 0 ∧ 15 * 520 ≤ q.offset ∧ q.offset < 15 * 520 + 4 * peak ∧
-      s.offset + q.offset < bytes ∧ bytes < 2^64) ∨
-    (q.block = 1 ∧ q.offset < 4 * peak ∧ 4 * peak + a.directory.bankBytes ≤ 520000) := by
+      a.directory.bankBytes = some backing) :
+    Placed s.offset bytes backing a.directory.bankBytes := by
   have bounds := storage_bounds fits offset made view admit size scan proceed
   have width := (Workspace.payload_bound fits offset made view).1
   simp only [BatchCursor.reserve,DeclaredWorkspace.layout,dimensions.1,dimensions.2,width] at alloc
   simp only [dimensions.1,dimensions.2,width] at bounds
   obtain ⟨_,_,_,limit,room⟩ := bounds
   split at alloc
-  · obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp alloc
-    simp only [BatchCursor.inCursors,BatchCursor.backed,Nat.zero_add] at inside
-    exact .inr ⟨inside.1,inside.2.2,limit⟩
+  · rename_i separate
+    obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp alloc
+    rw [if_pos separate] at room
+    exact ⟨limit,.inr ⟨rfl,room⟩⟩
   · rename_i resident
     cases alloc
     rw [if_neg resident] at room
-    simp only [BatchCursor.inCursors,BatchCursor.backed] at inside
-    exact .inl ⟨inside.1,inside.2.1,inside.2.2,by omega,room.2.2⟩
+    exact ⟨limit,.inl ⟨rfl,room.2⟩⟩
+
+theorem cursor_bounds {payload bytes bankBytes : Nat} {b : BatchCursor.Storage}
+    (placed : Placed payload bytes b bankBytes)
+    {q : CellWrite.Pointer} (inside : BatchCursor.inCursors b.origin b.slots q) :
+    (q.block = 0 ∧ 15 * 520 ≤ q.offset ∧ q.offset < 15 * 520 + 4 * b.slots ∧
+      payload + q.offset < bytes ∧ bytes < 2^64) ∨
+    (q.block = 1 ∧ q.offset < 4 * b.slots ∧ 4 * b.slots + bankBytes ≤ 520000) := by
+  rcases placed with ⟨limit,⟨origin,room,hi⟩ | ⟨origin,_⟩⟩
+  · simp only [BatchCursor.inCursors,origin] at inside
+    exact .inl ⟨inside.1,inside.2.1,inside.2.2,by omega,hi⟩
+  · simp only [BatchCursor.inCursors,origin,Nat.zero_add] at inside
+    exact .inr ⟨inside.1,inside.2.2,limit⟩
+
+/-- A bank span starts after every cursor. A zero-length span may
+start one past the last byte, including at exact resident capacity. -/
+theorem arena_bounds {payload bytes bankBytes : Nat} {b : BatchCursor.Storage}
+    (placed : Placed payload bytes b bankBytes)
+    {address len : Nat} (fit : address + len ≤ bankBytes) :
+    let q := (b.origin.add (4 * b.slots)).add address
+    ¬BatchCursor.inCursors b.origin b.slots q ∧
+    ((q.block = 0 ∧ 15 * 520 + 4 * b.slots ≤ q.offset ∧
+       payload + q.offset + len ≤ bytes ∧ bytes < 2^64) ∨
+     (q.block = 1 ∧ 4 * b.slots ≤ q.offset ∧
+       q.offset + len ≤ 4 * b.slots + bankBytes ∧ 4 * b.slots + bankBytes ≤ 520000)) := by
+  rcases placed with ⟨limit,⟨origin,room,hi⟩ | ⟨origin,_⟩⟩ <;>
+    simp [BatchCursor.inCursors,CellWrite.Pointer.add,origin] <;> omega
 
 end RegScript.CSource.DequeControl
