@@ -1,93 +1,76 @@
-import RegScript.CSource.Header.Calls
+import RegScript.CSource.Header.BaseRead
+import RegScript.Verifier.Source.Walk
 
 namespace RegScript.CSource.HeaderBankRead
+open RestrictedC.Verifier (Expr Program)
 open RestrictedC.Verifier.Walk (importedScanDequeOp)
 
 set_option maxRecDepth 8192
 
 structure Rules where
-  explicitId : Nat
-  shift : Nat
-  indexed : Nat
-  first : Nat
-  second : Nat
-  escape : Nat
+  explicitId : Nat → Bool
+  immediate : Nat → Bool
+  shortAge : UInt8 → Bool
 
-private def kind : Tree → Bool
-  | .node "ImplicitCastExpr LValueToRValue:unsigned int" [.node "DeclRefExpr ParmVarDecl kind:unsigned int" []] =>
-    true
-  | _ => false
-
-private def number : Tree → Option Nat
-  | .node "IntegerLiteral 4:int" [] => some 4
-  | .node "IntegerLiteral 160:int" [] => some 160
-  | .node "IntegerLiteral 166:int" [] => some 166
-  | .node "IntegerLiteral 254:int" [] => some 254
-  | .node "IntegerLiteral 255:int" [] => some 255
+/-- The kind argument is a promoted byte. Each comparison is unsigned.
+Check the shift before interpreting the high-nibble test. -/
+private def predicate : Expr → Option (Nat → Bool)
+  | .op "&&" "int" x y => do
+    let a ← predicate x
+    let b ← predicate y
+    return fun k => a k && b k
+  | .op ">=" "int" (.load (.param "kind" "unsigned int"))
+      (.convert .integral "unsigned int" (.num n "int")) => do
+    guard (n < 2^31)
+    return fun k => decide (k ≥ n)
+  | .op "!=" "int" (.load (.param "kind" "unsigned int"))
+      (.convert .integral "unsigned int" (.num n "int")) => do
+    guard (n < 2^31)
+    return fun k => k != n
+  | .op "!=" "int" (.op ">>" "unsigned int" (.load (.param "kind" "unsigned int")) (.num s "int"))
+      (.convert .integral "unsigned int" (.num n "int")) => do
+    guard (s < 32 && n < 2^31)
+    return fun k => (k >>> s) != n
   | _ => none
 
-private def explicitId : Tree → Option Nat
-  | .node "BinaryOperator &&:int" [
-      .node "BinaryOperator >=:int" [k,.node "ImplicitCastExpr IntegralCast:unsigned int" [n]],
-      .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
-        .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Reader *, size_t, RsSpan *)"
-          [.node "DeclRefExpr FunctionDecl rs_take:_Bool (Reader *, size_t, RsSpan *)" []],
-        r,.node "ImplicitCastExpr IntegralCast:size_t" [.node "IntegerLiteral 1:int" []],
-        .node "ImplicitCastExpr NullToPointer:RsSpan *" [.node "CStyleCastExpr NullToPointer:void *"
-          [.node "IntegerLiteral 0:int" []]]]]] => do
-    guard (kind k && DirectoryLoop.reader r)
-    number n
+private def explicit : Expr → Option (Nat → Bool)
+  | .op "&&" "int" condition (.unary "!" "int"
+      (.call "_Bool" (.convert .function "_Bool (*)(Reader *, size_t, RsSpan *)"
+        (.fn "rs_take" "_Bool (Reader *, size_t, RsSpan *)"))
+        [.load (.param "r" "Reader *"),.convert .integral "size_t" (.num 1 "int"),
+         .convert .nullPtr "RsSpan *" .null])) => predicate condition
   | _ => none
 
-private def exception : Tree → Option Nat
-  | .node "BinaryOperator !=:int" [k,.node "ImplicitCastExpr IntegralCast:unsigned int" [n]] => do
-    guard (kind k)
-    number n
+private def ageTest : Expr → Option (UInt8 → Bool)
+  | .op "&&" "int" read (.op "||" "int"
+      (.op "!=" "int" (.convert .integral "int" (.load (.var "age" "uint8_t"))) (.num n "int"))
+      (.convert .integral "int" (.call "_Bool" (.convert .function "_Bool (*)(Reader *, uint32_t *)"
+        (.fn "rs_uleb32" "_Bool (Reader *, uint32_t *)"))
+        [.load (.param "r" "Reader *"),.unary "&" "uint32_t *" (.var "distance" "uint32_t")]))) => do
+    guard (BaseScan.byteRead "age" read && n < 2^31)
+    return fun age => age.toNat != n
   | _ => none
 
-private def simple : Tree → Option (Nat × Nat × Nat × Nat)
-  | .node "BinaryOperator &&:int" [.node "BinaryOperator &&:int" [
-      .node "BinaryOperator !=:int" [.node "BinaryOperator >>:unsigned int" [k,s],
-        .node "ImplicitCastExpr IntegralCast:unsigned int" [n]],a],b] => do
-    let shift ← number s
-    guard (kind k && shift < 32)
-    return (shift,← number n,← exception a,← exception b)
+def decode : Program → Option Rules
+  | ⟨"scan_deque_op","_Bool","static ",[⟨"r","Reader *",none,none,false⟩,⟨"kind","unsigned int",none,none,false⟩],
+      .block [.branch check (.ret (.convert .truth "_Bool" (.num 0 "int"))) .absent,
+        .branch plain (.ret (.convert .truth "_Bool" (.num 1 "int"))) .absent,
+        .declare [⟨"age","uint8_t",none,none,false⟩],
+        .declare [⟨"distance","uint32_t",none,none,false⟩],
+        .ret (.convert .truth "_Bool" result)]⟩ =>
+    return ⟨← explicit check,← predicate plain,← ageTest result⟩
   | _ => none
 
-private def escape : Tree → Option Nat
-  | .node "BinaryOperator &&:int" [.node "ImplicitCastExpr IntegralCast:int" [read],
-      .node "BinaryOperator ||:int" [
-        .node "BinaryOperator !=:int" [.node "ImplicitCastExpr IntegralCast:int" [age],n],
-        .node "ImplicitCastExpr IntegralCast:int" [uleb]]] => do
-    guard (HeaderOperand.readCall DirectoryLoop.reader "rs_byte" "uint8_t" "age" read &&
-      HeaderOperand.byte "age" age &&
-      HeaderOperand.readCall DirectoryLoop.reader "rs_uleb32" "uint32_t" "distance" uleb)
-    number n
-  | _ => none
-
-def decode : Tree → Option Rules
-  | .node "FunctionDecl static scan_deque_op:_Bool (Reader *, unsigned int)" [
-      .node "ParmVarDecl r:Reader *" [],.node "ParmVarDecl kind:unsigned int" [],.node "CompoundStmt" [
-        check,.node "IfStmt" [plain,.node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
-          [.node "IntegerLiteral 1:int" []]]],
-        .node "DeclStmt" [.node "VarDecl age:uint8_t" []],
-        .node "DeclStmt" [.node "VarDecl distance:uint32_t" []],
-        .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool" [result]]]] => do
-    let threshold ← explicitId (← DirectoryLoop.reject check)
-    let (shift,indexed,a,b) ← simple plain
-    return ⟨threshold,shift,indexed,a,b,← escape result⟩
-  | _ => none
-
-theorem decoded : (decode importedScanDequeOp).isSome = true := by rfl
-def rules := (decode importedScanDequeOp).get decoded
+def rules := ((Clang.read importedScanDequeOp).bind decode).get (by rfl)
 
 theorem round_trip :
-    decode (RestrictedC.Verifier.Walk.scanDequeOp.tree false) = some rules := by
+    (Clang.read (RestrictedC.Verifier.Walk.scanDequeOp.tree false)).bind decode = some rules := by
   rw [← RestrictedC.Verifier.Walk.scan_deque_op_source]
-  exact (Option.some_get decoded).symm
+  exact (Option.some_get _).symm
 
 /-- The explicit ID threshold and the two individual age exceptions
 are separate tests in C. The first exception coincides with the threshold. -/
-theorem fields : rules = ⟨160,4,4,160,166,255⟩ := by rfl
+theorem fields : rules = ⟨fun k => decide (k ≥ 160),
+    fun k => (k >>> 4) != 4 && k != 160 && k != 166,fun age => age.toNat != 255⟩ := by rfl
 
 end RegScript.CSource.HeaderBankRead
