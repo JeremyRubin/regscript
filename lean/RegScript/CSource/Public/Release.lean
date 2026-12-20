@@ -199,7 +199,7 @@ run_cmd do
       ``ValueConcat.round_trip, ``ValueConcat.charged, ``ValueConcat.copy_bounds, ``ValueConcat.output_eq,
       ``VerifyEqual.round_trip, ``VerifyEqual.cost_eq, ``VerifyEqual.equalBytes_eq,
       ``Sighash.round_trip, ``Sighash.lookup_eq, ``Sighash.call_eq, ``ReleaseMachine.sourceOrdinary_eq,
-      ``Sighash.rebuild, ``Sighash.decode_unique, ``Sighash.emitted, ``Sighash.release_iff,
+      ``Sighash.rebuild, ``Sighash.decode_unique, ``Sighash.emitted, ``Sighash.decode_iff, ``Sighash.release_iff,
       ``Sighash.select_image, ``Sighash.Cache.install_byte, ``ResidentRegisters.File.digest_row,
       ``ResidentRegisters.File.receive_digest, ``ResidentRegisters.File.store_digest, ``Physical.writeDigest,
       ``RoutineScan.round_trip, ``RoutineScan.observe_eq, ``RoutineScan.guard_iff,
