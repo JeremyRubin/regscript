@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Inverse
 import RegScript.Verifier.Programs.PolicySpec
 import RegScript.CSource.Policy.Operands
 import RegScript.Verifier.Source.Policy
@@ -65,7 +66,7 @@ private def dispatch (divisor : Nat) : Tree → Option ByteOpSpec
       ← binary "P_XOR" u,← binary "P_AND" v,← binary "P_OR" w⟩
   | _ => none
 
-def decode (tree : Tree) : Option ByteOpSpec := do
+private def extract (tree : Tree) : Option ByteOpSpec := do
   let [.node "DeclStmt" [.node "VarDecl a:RsSpan" [],.node "VarDecl b:RsSpan" [
         .node "InitListExpr:RsSpan" [.node "ImplicitCastExpr NullToPointer:const uint8_t *"
           [.node "IntegerLiteral 0:int" []],.node "ImplicitValueInitExpr:size_t" []]]],
@@ -81,8 +82,17 @@ def decode (tree : Tree) : Option ByteOpSpec := do
     length left u && length right v && len (← writeSpan (array "result" 520) write))
   dispatch divisor run
 
+def decode := decodeHandler extract Policy.byteopHandler
+
 theorem decoded : (decode Policy.importedByteop).isSome = true := by rfl
 def rules := (decode Policy.importedByteop).get decoded
+
+theorem emitted : Policy.byteopHandler rules = Policy.byteop := by rfl
+
+theorem decode_iff (tree : Tree) :
+    decode tree = some rules ↔ tree = Policy.byteop.tree false := by
+  rw [← Policy.byteop_source]
+  exact decodeHandler.unique (Option.some_get decoded).symm
 
 theorem round_trip : decode (Policy.byteop.tree false) = some rules := by
   rw [← Policy.byteop_source]

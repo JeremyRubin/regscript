@@ -1,4 +1,4 @@
-import RegScript.CSource.Value.Operands
+import RegScript.CSource.Value.Inverse
 import RegScript.Verifier.Source.Policy
 
 namespace RegScript.CSource.PolicyTruth
@@ -13,7 +13,7 @@ private def current : Tree → Option Unit
 
 /-- Both reads use the checked index. Only the last nonzero byte
 may be ignored, and only if it is the sign bit alone. -/
-def decode : Tree → Option UInt8
+private def extract : Tree → Option UInt8
   | .node "FunctionDecl static truth:_Bool (RsSpan)" [
       .node "ParmVarDecl a:RsSpan" [],.node "CompoundStmt" [loop,
         .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
@@ -29,8 +29,21 @@ def decode : Tree → Option UInt8
     return (← number mask).toUInt8
   | _ => none
 
+def decode := decodeHandler extract Policy.truthHandler
+
 theorem decoded : (decode Policy.importedTruth).isSome = true := by rfl
 def sign := (decode Policy.importedTruth).get decoded
+
+theorem emitted : Policy.truthHandler sign = Policy.truth := by rfl
+
+theorem decode_iff (tree : Tree) (mask : UInt8)
+    (literal : readLiteral mask.toNat = some mask.toNat) :
+    decode tree = some mask ↔ tree = (Policy.truthHandler mask).tree false := by
+  apply decodeHandler.exact_iff
+  simp only [Policy.truthHandler,Program.tree,
+    show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  change (do return (← readLiteral mask.toNat).toUInt8) = some mask
+  simp only [literal,bind,pure,Option.bind_some,Nat.toUInt8,UInt8.ofNat_toNat]
 
 theorem round_trip : decode (Policy.truth.tree false) = some sign := by
   rw [← Policy.truth_source]
