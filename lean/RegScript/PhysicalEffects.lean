@@ -197,7 +197,7 @@ def count (id : Nat) : Action total (do let b ← ReleaseMachine.bank id; pure b
 def source (ord : Option Nat) (sel : UInt8) : Action total (ReleaseMachine.source ord sel) := by
   rw [←MemoryServices.source_eq]
   unfold MemoryServices.source
-  cases tag : MemoryServices.decode sel with
+  cases tag : MemoryServices.decode sel ord.isSome with
   | reg r =>
     refine ⟨fun m => (m.cells.read r).map (fun v => (v,m)),fun m => ?_⟩
     change ((m.cells.read r).map (fun v => (v,m))).map _ = _

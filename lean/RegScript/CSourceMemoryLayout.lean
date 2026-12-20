@@ -1,6 +1,6 @@
 import RegScript.CSourceFrontend
 import RegScript.CSource.Bank.Read
-import RegScript.OperandTrees
+import RegScript.CSource.Memory.Source
 import RegScript.MemoryTrees
 
 /-! Checked trees for the declared (nonnull deques) memory path. The C
@@ -10,9 +10,24 @@ namespace RegScript.CSource.MemoryServices
 
 set_option maxRecDepth 4096
 
-theorem source_tree : ∃ size32,
-    cTree! "memory.c" "rs_source" [] = RestrictedC.sourceProgram.tree size32 := by
-  first | exact ⟨false, rfl⟩ | exact ⟨true, rfl⟩
+def importedSource := cTree! "memory.c" "rs_source" []
+
+theorem source_tree : SourceTable.read importedSource = some RestrictedC.sourceProgram := by
+  have matched : ∃ size32, importedSource = RestrictedC.sourceProgram.tree size32 := by
+    first | exact ⟨false,rfl⟩ | exact ⟨true,rfl⟩
+  obtain ⟨size32,h⟩ := matched
+  rw [h, SourceTable.round_trip]
+
+def sourceCode := (SourceTable.read importedSource).get (by rw [source_tree]; rfl)
+
+theorem source_code : sourceCode = RestrictedC.sourceProgram :=
+  Option.some.inj ((Option.some_get _).trans source_tree)
+
+theorem source_valid (sel : UInt8) (inLoop : Bool) :
+    (sourceCode.route (cEnumValue! "RS_REGISTERS") sel inLoop).valid := by
+  apply RestrictedC.SourceProgram.route_valid
+  rw [source_code]
+  exact RestrictedC.source_ranges
 
 theorem operand_tree : cTree! "memory.c" "rs_operand" [] = RestrictedC.operandProgram.tree := rfl
 

@@ -14,28 +14,29 @@ inductive Selector where
 
 /-- Decode the C constant span and the shift/mask bank addressing formula
 before executing a stateful access. -/
-def decode (sel : UInt8) : Selector :=
+def decode (sel : UInt8) (inLoop : Bool) : Selector :=
   let i := sel.toNat
-  match RestrictedC.sourceProgram.route (cEnumValue! "RS_REGISTERS") sel with
+  match sourceCode.route (cEnumValue! "RS_REGISTERS") sel inLoop with
   | .reg r => .reg r
-  | .bytes bs => .bytes bs
+  | .array data off n => .bytes ((data.drop off).take n)
   | .ordinal => .ordinal
   | .bank =>
     let (id, mode) := bankSelector.address i
     .bank id mode
   | .invalid => .invalid
 
-def key (sel : UInt8) : Selector :=
+def key (sel : UInt8) (inLoop : Bool) : Selector :=
   let i := sel.toNat
   if h : i < 15 then .reg ⟨i,h⟩
   else if 16 ≤ i ∧ i < 32 then .bytes [(i-16).toUInt8]
   else if 32 ≤ i ∧ i < 48 then .bytes (List.replicate (i-32) 0)
-  else if i = 48 then .ordinal
+  else if i = 48 ∧ inLoop then .ordinal
   else if 64 ≤ i ∧ i < 128 then .bank ((i-64)/8) (i%8) else .invalid
 
-theorem decode_eq (sel : UInt8) : decode sel = key sel := by
-  have all : ∀ i : Fin 256, decode i.val.toUInt8 = key i.val.toUInt8 := by decide +kernel
-  simpa using all ⟨sel.toNat,sel.toNat_lt⟩
+theorem decode_eq (sel : UInt8) (inLoop : Bool) : decode sel inLoop = key sel inLoop := by
+  have all : ∀ i : Fin 256, ∀ loop, decode i.val.toUInt8 loop = key i.val.toUInt8 loop := by
+    decide +kernel
+  simpa using all ⟨sel.toNat,sel.toNat_lt⟩ inLoop
 
 def read (id age : Nat) : Op Bytes :=
   readCode.eval (peek id age) debit
@@ -46,7 +47,7 @@ theorem read_eq (id age : Nat) : read id age = readBank id age := by
     readBank, units, round]
 
 def source (ord : Option Nat) (sel : UInt8) : Op Bytes := do
-  match decode sel with
+  match decode sel ord.isSome with
   | .reg r => return (← get).registers r
   | .bytes v => return v
   | .ordinal => return [(← liftM ord).toUInt8]
@@ -64,7 +65,7 @@ theorem source_eq (ord : Option Nat) (sel : UInt8) :
   by_cases zero : 32 ≤ i ∧ i < 48
   · simp [source, decode_eq, key, ReleaseMachine.source, show sel.toNat = i from rfl, reg, small, zero]
   by_cases ordinal : i = 48
-  · simp [source, decode_eq, key, ReleaseMachine.source, show sel.toNat = i from rfl, ordinal]
+  · cases ord <;> simp [source, decode_eq, key, ReleaseMachine.source, show sel.toNat = i from rfl, ordinal] <;> rfl
   by_cases valid : 64 ≤ i ∧ i < 128 <;>
     simp [source, decode_eq, key, ReleaseMachine.source, show sel.toNat = i from rfl,
       reg, small, zero, ordinal, valid, selector_code, RestrictedC.selectorProgram, RestrictedC.BankSelector.lookup,
