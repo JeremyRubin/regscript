@@ -62,9 +62,18 @@ private def binary (op ty : String) (x y : Value) : Option Value := do
   let .num a := x | none
   let .num b := y | none
   match op with
-  | "+" => unsigned ty (a + b)
+  | "+" =>
+    if ty = "int" then
+      guard (a + b < 2^31)
+      return .num (a + b)
+    else unsigned ty (a + b)
+  | "-" =>
+    guard (ty = "unsigned int")
+    unsigned ty (a + 2^32 - b % 2^32)
   | "*" => unsigned ty (a * b)
   | ">" => return .num (decide (a > b)).toNat
+  | ">=" => return .num (decide (a ≥ b)).toNat
+  | "<=" => return .num (decide (a ≤ b)).toNat
   | "==" => return .num (a == b).toNat
   | _ => none
 
@@ -107,6 +116,10 @@ mutual
     | .ret x => do return .returned (← eval a s x) s
     | .declare [⟨name,_,some x,none,false⟩] => do
       let value ← eval a s x
+      return .next {s with locals := (name,value) :: s.locals}
+    | .eval (.op "=" _ (.var name _) rhs) => do
+      guard (s.locals.lookup name).isSome
+      let value ← eval a s rhs
       return .next {s with locals := (name,value) :: s.locals}
     | .eval (.op "=" _ (.arrow field _ base) rhs) => do
       let .base _ ← eval a s base | none
