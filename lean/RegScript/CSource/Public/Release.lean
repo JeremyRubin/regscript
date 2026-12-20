@@ -18,6 +18,7 @@ import RegScript.CSource.Batch.Footprint
 import RegScript.CSource.Batch.Shared
 import RegScript.CSource.Policy.Work
 import RegScript.CSource.Value.Agreement
+import RegScript.CSource.Hash.Agreement
 import RegScript.Verifier.Parsing
 
 namespace RegScript.CSource.Public
@@ -186,6 +187,15 @@ run_cmd do
       ``ValueSlice.decode_iff, ``ValueSlice.emitted, ``ValueSlice.release_iff,
       ``ValueSlice.round_trip, ``ValueSlice.extent_safe, ``ValueSlice.padding_safe, ``ReleaseMachine.sliceOut_eq,
       ``ValueOperand.sum_safe, ``Physical.segment_sizes, ``Physical.segment_total,
+      ``HashVector.total_iff, ``HashVector.total_emitted, ``HashVector.total_release_iff,
+      ``HashVector.decode_iff, ``HashVector.emitted, ``HashVector.release_iff,
+      ``WordRead.checked_iff, ``WordRead.integer_emitted, ``WordRead.integer_release_iff,
+      ``WordWrite.address_iff, ``WordWrite.address_emitted, ``WordWrite.address_release_iff,
+      ``Digest.release_iff, ``HashExec.release_iff,
+      ``ChainRound.decode_iff, ``ChainRound.emitted, ``ChainRound.release_iff,
+      ``HashChain.decode_iff, ``HashChain.emitted, ``HashChain.release_iff,
+      ``HashPath.rebuild, ``HashPath.decode_iff, ``HashPath.emitted, ``HashPath.release_iff,
+      ``PolicyHash.decode_iff, ``PolicyHash.emitted, ``PolicyHash.release_iff,
       ``HashVector.round_trip, ``HashVector.total_eq, ``SpanLength.program, ``SpanLength.total_length,
       ``SpanLength.measure_eq, ``Physical.preserves_measured,
       ``Digest.program, ``Digest.digest, ``Digest.invoke_eq, ``Digest.call_eq,
@@ -293,6 +303,8 @@ run_cmd do
         ``PathCode.imported, ``PathPrice.siblingBytes_eq, ``PathPrice.preimage_eq,
         ``Price.before_guard, ``PathPrice.meter_eq, ``Physical.operand_size,
         ``Physical.segment_sizes, ``SpanLength.total_length, ``Physical.preserves_measured,
+        ``HashVector.total_ok, ``HashVector.decoded, ``WordRead.checked_ok, ``WordWrite.address_ok,
+        ``HashChain.decoded, ``HashPath.decoded, ``PolicyHash.decoded,
         ``PolicyDigest.imported, ``PolicyDigest.store_eq, ``PolicyDigest.span_eq,
         ``PolicyDigest.run_eq, ``PolicyDigest.execute_eq, ``PolicyExec.Hash.wordMeter_eq,
         ``Digest.digest, ``VectorCode.imported, ``Physical.Vector.correct,
