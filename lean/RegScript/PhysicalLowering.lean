@@ -1,4 +1,4 @@
-import RegScript.PhysicalStack
+import RegScript.PhysicalSegments
 import RegScript.ReleaseOrdinary
 import RegScript.CSourceDeclaredBankOps
 
@@ -68,7 +68,6 @@ macro "opcodeStep" : tactic => `(tactic|
     | exact replace _ _ _
     | exact push _ _ _
     | exact pop _ _
-    | exact stackAt _ _
     | exact segments _
     | exact count _
     | exact getCurve

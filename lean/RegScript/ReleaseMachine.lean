@@ -86,14 +86,6 @@ def readBank (id age : Nat) : Op Bytes := do
   debit (units v.length)
   return v
 
-def stackAt (age : Nat) (remove : Bool) : Op Bytes := do
-  let v ← readBank 0 age
-  if remove then
-    let b ← bank 0
-    debit (age * units b.shape.stride)
-    setBank 0 {b with values := b.values.eraseIdx (b.values.length - 1 - age)}
-  return v
-
 def source (ord : Option Nat) (selector : UInt8) : Op Bytes := do
   let i := selector.toNat
   if reg : i < 15 then return (← get).registers ⟨i,reg⟩

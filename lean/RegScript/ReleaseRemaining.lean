@@ -109,12 +109,9 @@ private theorem readBound (id age : Nat) : Bounded (readBank id age) := by
 
 attribute [local simp] peekBound pushBound popBound replaceBound readBound
 
-private theorem stackBound (age : Nat) (remove : Bool) : Bounded (stackAt age remove) := by
-  unfold stackAt setBank;fuel_steps
-
 private theorem sourceBound (ord : Option Nat) (sel : UInt8) : Bounded (source ord sel) := by
   unfold source;fuel_steps
-attribute [local simp] sourceBound stackBound
+attribute [local simp] sourceBound
 
 private theorem writeBound (dst : Nat) (value : Bytes) : Bounded (write dst value) := by
   unfold write;fuel_steps
