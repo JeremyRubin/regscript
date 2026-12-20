@@ -232,10 +232,12 @@ def header (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Boo
     | none => return (.invalid,s)
     | some t => return (.complete,t)
 
+def stepWith (read : Step.State σ → Option (Status × Step.State σ)) :=
+  Step.call ⟨false,false⟩ (Step.withSourceRepeat (fun _ => read))
+
 def step (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Bool)
-    (outer : List Nat) (wire : Bytes) (s : Step.State σ) :=
-  Step.call ⟨false,false⟩ (Step.withSourceRepeat
-    (fun _ => header e call d definition outer wire)) s
+    (outer : List Nat) (wire : Bytes) :=
+  stepWith (header e call d definition outer wire)
 
 theorem step_header (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
     (outer : List Nat) (wire : Bytes) (s : Step.State σ) (inside : s.pos ≠ s.limit) :

@@ -76,7 +76,7 @@ private def header (storage : Storage) (order : Order) (e : Effects σ) (call : 
     | some t => return (.complete,t)
 
 def step (storage : Storage) (order : Order) (e : Effects σ) (call : Invoke σ) (d : Directory) :=
-  Step.call ⟨false,false⟩ (Step.withSourceRepeat (fun _ => header storage order e call d))
+  ReleaseExecHeader.stepWith (header storage order e call d)
 
 theorem step_eq (storage : Storage) (order : Order) (e : Effects σ) (safe : SafePeek e) (call : Invoke σ)
     (d : Directory) : step storage order e call d = ReleaseExecHeader.step e call d false [] d.main := by

@@ -122,7 +122,7 @@ theorem checked (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool
                     obtain ⟨childRange,tailRange,fits⟩ :=
                       rangeBytes_split wire (pos+3) lim body rest after.2.2 bound after.2.1
                     let child ord := ReleaseReplay.range d defn e call fuel (pos+3) ⟨ords.length+1,ifs⟩ body (ord::ords) ifs
-                    have loop := repeatInstruction e call d defn outer wire at_ floor base count body rest tail u ifsOk
+                    have loop := repeatInstruction (header e call d defn outer wire) outer at_ floor base count body rest tail u ifsOk
                       (Nat.lt_of_not_ge under) (loop_bytes d defn _ h count _ _ _ head) fits narrow moved child
                       (by
                         intro ord c _ atBody
@@ -159,7 +159,7 @@ theorem checked (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool
                       let child st := if truth then
                         ReleaseReplay.range d defn e call fuel (pos+width) ⟨ords.length,ifs+1⟩ yes ords (ifs+1) st
                         else ReleaseReplay.range d defn e call fuel (pos+width+yes.length) ⟨ords.length,ifs+1⟩ no ords (ifs+1) st
-                      have run := branchInstruction e call d defn outer ords ifs pos lim width wire tail yes no rest
+                      have run := branchInstruction (header e call d defn outer wire) outer ords ifs pos lim width tail yes no rest
                         selector truth u a at_ floor base narrow endFits (Nat.lt_of_not_ge under) loopsOk moved child
                         (by
                           intro c inside

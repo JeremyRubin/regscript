@@ -2,7 +2,7 @@ import RegScript.CSourceExecRepeatFrame
 
 namespace RegScript.CSource.ExecRange
 open Driver ReleaseExecHeader
-open ReleaseControl (Effects Invoke Directory Bytes)
+open ReleaseControl (Bytes)
 open RegScript.CSource.ExecRange.Repeat (Visit)
 
 private theorem enterRepeat {p : Machine σ} (parent : At outer ords ifs pos lim p)
@@ -96,21 +96,21 @@ private theorem visits {σ : Type} (header : Step.Mode → Machine σ → Option
 /-- Execute an entire physical REPEAT up to the parent resume header.
 Every body visit can use its own temporary frame and ordinal slots. Each
 revisit and the final pop pass through the imported C dispatch/helper. -/
-theorem repeatInstruction (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
-    (outer : List Nat) (wire : Bytes) {a : Machine σ} (parent : At outer ords ifs pos lim a) (floor : Nat) (base : floor ≤ a.depth.toNat)
+theorem repeatInstruction (read : Transition σ) (outer : List Nat) {a : Machine σ}
+    (parent : At outer ords ifs pos lim a) (floor : Nat) (base : floor ≤ a.depth.toNat)
     (count : UInt8) (body rest tail : Bytes) (u : σ) (ifsOk : ifs ≤ 32)
     (loopsOk : ords.length < 4) (width : body.length < 256)
     (fits : pos+3+body.length ≤ lim) (narrow : lim < 2^32)
     (move : ∀ c, materialize a tail (.ordinary (.loop count body rest)) (.loop u) = some c →
-      guarded floor (step e call d defn outer wire) a = some (.more,c)) (run : Nat → σ → Option σ)
+      guarded floor (stepWith read) a = some (.more,c)) (run : Nat → σ → Option σ)
     (child : ∀ ord c, ord ≤ count.toNat →
       At outer (ord::ords) ifs (pos+3) (pos+3+body.length) c →
-      Result (guarded floor (step e call d defn outer wire)) c (pos+3+body.length) (run ord c.payload)) :
-    Result (guarded floor (step e call d defn outer wire)) a (pos+3+body.length)
+      Result (guarded floor (stepWith read)) c (pos+3+body.length) (run ord c.payload)) :
+    Result (guarded floor (stepWith read)) a (pos+3+body.length)
       ((List.range (count.toNat+1)).foldlM (fun st ord => run ord st) u) := by
   obtain ⟨i,j,c,fi,oj,entered,v,pc,payload⟩ :=
     enterRepeat parent count body rest tail u ifsOk loopsOk width fits narrow
-  have all := visits (fun _ => header e call d defn outer wire) (guarded floor (step e call d defn outer wire))
+  have all := visits (fun _ => read) (guarded floor (stepWith read))
     (p := a) (fun s above => by rw [guarded, if_pos (Or.inl (by omega))]; rfl) parent i j fi oj (pos+3) body.length width fits narrow count run child count.toNat 0
     (by omega) c (.more (move c entered) (.done c)) pc v
   simpa only [payload, List.range_eq_range'] using all
