@@ -1,3 +1,4 @@
+import RegScript.CSource.Hash.Rounds
 import RegScript.CSourceDigest
 import RegScript.CSource.Value.Read
 import RegScript.CSourceFrontend
@@ -16,25 +17,6 @@ theorem digestN_eq (ctx : Context) (parts : List Bytes) (width : Nat) :
   rw [Digest.call_eq]
   by_cases size : (ctx.sha256 parts.flatten).length = 32 <;>
     simp [hashN, Digest.Algorithm.run, Digest.Algorithm.width, size, guard, failure]
-
-private def roundLines (limit : Nat) (fortified : Bool) := [
-  "static _Bool digest_chain(Machine *m, RsSpan parts[64], size_t count, RsSpan state, unsigned int start, unsigned int end, unsigned int width, uint8_t out[32]) {",
-  "    uint8_t counter[" ++ toString limit ++ "] = {0}, next[32];",
-  "    parts[count] = (RsSpan){counter, width};",
-  "    parts[count + 1] = state;",
-  "    for (unsigned int j = start; j < end; ++j) {",
-  "        counter[width - 1] = (uint8_t)j;",
-  "        if (!digest(m, RS_SHA256, parts, count + 2, next))",
-  "            return 0;",
-  if fortified then "        __builtin___memcpy_chk(out, next, state.len, __builtin_object_size(out, 0));" else "        memcpy(out, next, state.len);",
-  "        parts[count + 1] = (RsSpan){out, state.len};",
-  "    }",
-  "    return 1;",
-  "}"]
-
-def roundBody : {n : Nat // (cHandlerLines! "hash.c" "digest_chain") = roundLines n true ∨
-    (cHandlerLines! "hash.c" "digest_chain") = roundLines n false} :=
-  ⟨8, by decide +kernel⟩
 
 private def chainLines (extra : Nat) := [
   "static _Bool chain(Machine *m, Reader *r, unsigned int dst) {",
@@ -89,12 +71,12 @@ def rounds (ctx : Context) (parts : List Bytes) (width size first : Nat) :
     Nat → Bytes → Option Bytes
   | 0, state => some state
   | n+1, state => do
-    let counter := (List.replicate roundBody.val (0 : UInt8)).take (width-1) ++ [first.toUInt8]
+    let counter := ChainRound.counter width first
     let next ← digestN ctx (parts ++ [counter,state]) size
     rounds ctx parts width size (first+1) n next
 
 theorem rounds_eq (ctx : Context) (parts : List Bytes) (width size first n : Nat) (state : Bytes)
-    (positive : 1 ≤ width) (width8 : width ≤ roundBody.val) (endBound : first+n ≤ 255) :
+    (positive : 1 ≤ width) (width8 : width ≤ 8) (endBound : first+n ≤ 255) :
     rounds ctx parts width size first n state = chainRounds ctx parts.flatten width size first n state := by
   induction n generalizing first state with
   | zero => rfl
@@ -102,7 +84,7 @@ theorem rounds_eq (ctx : Context) (parts : List Bytes) (width size first n : Nat
     have cast : first.toUInt8.toNat = first := Nat.mod_eq_of_lt (by omega)
     have counter := VM.CCrypto.chain_counter first.toUInt8 (width-1)
     rw [cast, Nat.sub_add_cancel positive] at counter
-    simp only [rounds, List.take_replicate, Nat.min_eq_left (by omega : width-1 ≤ roundBody.val),
+    simp only [rounds, ChainRound.counter_eq width first width8,
       chainRounds, digestN_eq, List.flatten_append, List.flatten_cons,
       List.flatten_nil, List.append_nil, ← counter, List.append_assoc]
     exact congrArg (Option.bind _) (funext fun next => ih _ _ (by omega))
