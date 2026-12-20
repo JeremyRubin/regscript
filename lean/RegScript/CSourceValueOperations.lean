@@ -1,3 +1,4 @@
+import RegScript.CSource.Policy.Truth
 import RegScript.CSourceFrontend
 import RegScript.CPolicyBytes
 import RegScript.CPolicyScalar
@@ -95,23 +96,14 @@ end RegScript.CSource.ByteValues
 namespace RegScript.CSource.TruthValue
 open VM
 
-private def truthLines (sign : Nat) := [
-  "static _Bool truth(RsSpan a) {",
-  "    for (size_t i = 0; i < a.len; ++i) {",
-  s!"        if (a.data[i] && (i + 1 < a.len || a.data[i] != {sign}))",
-  "            return 1;", "    }", "    return 0;", "}"]
-
-private def sign : {n : Nat // cHandlerLines! "policy.c" "truth" = truthLines n} :=
-  ⟨128, by decide +kernel⟩
-
 def truth : Bytes → Bool
   | [] => false
-  | x :: xs => (x != 0 && (!xs.isEmpty || x != sign.val.toUInt8)) || truth xs
+  | x :: xs => (x != 0 && (!xs.isEmpty || x != PolicyTruth.sign)) || truth xs
 
 private theorem truth_snoc (pre : Bytes) (last : UInt8) : truth (pre ++ [last]) =
     (!pre.all (· == 0) || CPolicyScalar.truthByte last true) := by
   induction pre with
-  | nil => simp [truth, sign, CPolicyScalar.truthByte]
+  | nil => simp [truth, PolicyTruth.mask, CPolicyScalar.truthByte]
   | cons x pre ih =>
     have nonempty : (pre ++ [last]).isEmpty = false := by cases pre <;> rfl
     simp [truth, ih, nonempty, Bool.or_assoc, bne]
