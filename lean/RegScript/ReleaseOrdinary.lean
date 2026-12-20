@@ -3,7 +3,7 @@ import RegScript.CSource.Value.Join
 import RegScript.ReleasePolicy
 import RegScript.ReleaseFieldOps
 import RegScript.ReleaseHashRounds
-import RegScript.CSourceBaseRoute
+import RegScript.CSource.Dispatch.Base
 import RegScript.CSource.Value.Compare
 import RegScript.CSource.Charge.Receipt
 import RegScript.CSource.Memory.Bounds

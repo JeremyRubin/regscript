@@ -1,4 +1,4 @@
-import RegScript.CSourceBaseRoute
+import RegScript.CSource.Dispatch.Base
 import RegScript.CSourceHashAlgorithms
 import RegScript.CSourceBaseValueSegments
 import RegScript.CSourceBaseValueBounds
