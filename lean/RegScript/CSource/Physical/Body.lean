@@ -2,6 +2,7 @@ import RegScript.CSourceAdmittedRanges
 import RegScript.CSourceWalkProjection
 import RegScript.CSource.Physical.Receipt
 import RegScript.CSource.Batch.Walk
+import RegScript.CSource.Batch.Request
 import RegScript.CSource.Batch.Preflight
 
 namespace RegScript.CSource.PhysicalBody
@@ -20,29 +21,51 @@ private theorem shape {scratch : Driver.Scratch} {program : Bytes} {ticks : Nat}
     (h : ReleaseDirectory.nativeAdmit (DeclaredBody.definition scratch) ticks program = some a) : Available a :=
   fun m => by obtain ⟨_,parsed,_,_,_⟩ := DeclaredBody.admission_of_native h; exact DeclaredBanks.fresh_valid parsed m
 
-noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : DeclaredWorkspace.Workspace) (scratch : Driver.Scratch)
-    (host : ReleaseMachine.Host) (stream : Bytes) (entry : Receipt) (a : ReleaseDirectory.Scanned Def)
-    (valid : Available a) : Option Receipt := do
-  let d := a.directory
-  let paid ← (PhysicalReceipt.initial entry.remaining).pay (entry.remaining.toNat-a.remaining)
-  let scan ← BatchScratch.preflight scratch d
-  match DequeControl.decideScan DequeControl.plan scan.1 with
-  | .succeed => return PhysicalReceipt.early entry paid
-  | .execute =>
-    let backing ← BatchCursor.reserve w (d.banks.any ReleaseDirectory.Bank.array) scan.2 d.bankBytes
-    let start := Physical.startIn w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (valid _) paid stream
-    let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
-    let e := engine d lexical
-    let final ← BatchCursor.main backing order scratch e (DeclaredWalk.call scratch e d a.summaries) d start
-    guard (DequeControl.plan.drained final.stream.isEmpty)
-    return PhysicalReceipt.observe entry final
-  | .reject => none
+/-- An allocation failure is observable via rs_workspace_error, even
+though the caller receives the same false return as on rejection. -/
+inductive Report where
+  | done (receipt : Option Receipt)
+  | failed (request : BatchCursor.Request)
 
-noncomputable def run (engine : Engine) (order : BatchCursor.Order) (workspace : DeclaredWorkspace.Workspace) (scratch : Driver.Scratch)
-    (host : ReleaseMachine.Host) (program stream : Bytes) (entry : Receipt) : Option Receipt :=
+def Report.receipt : Report → Option Receipt
+  | .done r => r
+  | .failed _ => none
+
+noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : DeclaredWorkspace.Workspace)
+    (scratch : Driver.Scratch) (host : ReleaseMachine.Host) (stream : Bytes) (entry : Receipt)
+    (a : ReleaseDirectory.Scanned Def) (valid : Available a) : Report :=
+  let d := a.directory
+  match (PhysicalReceipt.initial entry.remaining).pay (entry.remaining.toNat-a.remaining),
+      BatchScratch.preflight scratch d with
+  | some paid,some scan =>
+    match DequeControl.decideScan DequeControl.plan scan.1 with
+    | .succeed => .done (some (PhysicalReceipt.early entry paid))
+    | .reject => .done none
+    | .execute =>
+      let arrays := d.banks.any ReleaseDirectory.Bank.array
+      match BatchCursor.reserve w arrays scan.2 d.bankBytes with
+      | none => .failed (BatchCursor.request arrays scan.2 d.bankBytes)
+      | some backing => .done do
+        let start := Physical.startIn w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (valid _) paid stream
+        let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
+        let e := engine d lexical
+        let final ← BatchCursor.main backing order scratch e (DeclaredWalk.call scratch e d a.summaries) d start
+        guard (DequeControl.plan.drained final.stream.isEmpty)
+        return PhysicalReceipt.observe entry final
+  | _,_ => .done none
+
+noncomputable def report (engine : Engine) (order : BatchCursor.Order)
+    (workspace : DeclaredWorkspace.Workspace) (scratch : Driver.Scratch)
+    (host : ReleaseMachine.Host) (program stream : Bytes) (entry : Receipt) : Report :=
   match h : ReleaseDirectory.nativeAdmit (DeclaredBody.definition scratch) entry.remaining.toNat program with
-  | none => none
+  | none => .done none
   | some a => stage engine order workspace scratch host stream entry a (shape h)
+
+/-- Project the public receipt for clients that assume available storage. -/
+noncomputable def run (engine : Engine) (order : BatchCursor.Order)
+    (workspace : DeclaredWorkspace.Workspace) (scratch : Driver.Scratch)
+    (host : ReleaseMachine.Host) (program stream : Bytes) (entry : Receipt) : Option Receipt :=
+  (report engine order workspace scratch host program stream entry).receipt
 
 private theorem paid_at (entry : Receipt) (remaining : Nat) (within : remaining ≤ entry.remaining.toNat) :
     ∃ paid,(PhysicalReceipt.initial entry.remaining).pay (entry.remaining.toNat-remaining) = some paid ∧
@@ -90,7 +113,7 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
     run engine order w scratch host program stream entry =
       (ReleaseInterpreter.run host program stream entry.remaining.toNat).map (ReleaseInterpreter.bodyReceipt entry) := by
   rw [← DeclaredBody.run_eq w available scratch host program stream _ size]
-  unfold run DeclaredBody.run
+  unfold run report DeclaredBody.run
   split
   · rename_i h
     rw [h]; rfl
@@ -102,11 +125,12 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
     have mainSize := Nat.le_trans (ReleaseDirectory.slice_size parsed a.directory.main (by simp)) size
     obtain ⟨paid,hp,amount⟩ := paid_at entry a.remaining (by omega)
     obtain ⟨n,ran⟩ := BatchScratch.preflight_status scratch a.directory mainSize
-    simp only [stage,hp,bind,Option.bind_some,DequeControl.scan_eq,DequeControl.drained_eq,
+    simp only [stage,hp,bind,DequeControl.scan_eq,DequeControl.drained_eq,
       ran,DeclaredBody.classify_eq _ _ mainSize]
     cases sc : ReleaseControl.scan a.directory false a.directory.main with
     | invalid => rfl
     | success =>
+      simp only [Report.receipt]
       apply congrArg some
       rw [PhysicalReceipt.early_eq entry paid (a.directory.banks.map ReleaseInterpreter.freshBank) stream,amount]
     | code code =>
@@ -117,7 +141,7 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
           (BatchScratch.peak code) a.directory.bankBytes with
       | none => rfl
       | some backing =>
-        simp only [Option.map_some,Option.bind_some,BatchCursor.reserve_table alloc]
+        simp only [Report.receipt,Option.map_some,Option.bind_some,BatchCursor.reserve_table alloc]
         let d := a.directory
         let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
         let e := @engine entry.remaining.toNat d lexical

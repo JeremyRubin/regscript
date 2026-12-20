@@ -15,19 +15,22 @@ theorem conserved (engine : Engine) (order : BatchCursor.Order) (workspace : Dec
     (fits : initial.remaining.toNat+initial.spent.toNat < 2^32)
     (ran : run engine order workspace scratch host program stream initial = some r) :
     r.remaining.toNat+r.spent.toNat = initial.remaining.toNat+initial.spent.toNat := by
-  unfold run at ran
+  unfold run report at ran
   split at ran
-  · contradiction
-  · unfold stage at ran
-    simp only [bind,Option.bind_eq_some_iff] at ran
-    obtain ⟨paid,_,scan,_,done⟩ := ran
-    split at done
-    · cases done
-      exact charged initial paid fits
-    · simp only [Option.bind_eq_some_iff] at done
-      obtain ⟨_,_,m,_,_,_,out⟩ := done
-      cases out
-      exact charged initial m.balance fits
-    · contradiction
+  · cases ran
+  · simp only [stage] at ran
+    split at ran
+    · rename_i paid scan _ _
+      split at ran
+      · cases ran
+        exact charged initial paid fits
+      · cases ran
+      · split at ran
+        · cases ran
+        · simp only [Report.receipt,bind,Option.bind_eq_some_iff] at ran
+          obtain ⟨m,_,_,_,out⟩ := ran
+          cases out
+          exact charged initial m.balance fits
+    · cases ran
 
 end RegScript.CSource.PhysicalBody
