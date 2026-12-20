@@ -5,7 +5,8 @@ import RegScript.ReleaseFieldOps
 import RegScript.ReleaseHashRounds
 import RegScript.CSourceBaseRoute
 import RegScript.CSource.Value.Compare
-import RegScript.CSourceCompute
+import RegScript.CSource.Charge.Hash
+import RegScript.CSource.Memory.Bounds
 
 namespace RegScript.ReleaseMachine
 open VM CSource
@@ -171,9 +172,9 @@ def hashVector (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op 
   let v ← ReleaseEffects.segments fromC ord
   let n := if fromC then HashVector.totalLength v else v.flatten.length
   guard (n ≤ (if fromC then HashVector.rules.maxBytes else 1024))
-  debit (if fromC then CSource.Compute.vector n v.length else blocks n + units v.length)
+  debit (if fromC then Price.vector .word64 n v.length else blocks n + units v.length)
   let digest ← liftM (if fromC then CSource.HashExec.digestN host.context v w else hashN host.context w v.flatten)
-  hashCount 1 (if fromC then CSource.Compute.blocks n else blocks n)
+  hashCount 1 (if fromC then Price.pad .word64 n else blocks n)
   (ReleaseEffects.choose fromC ord).write dst digest
 
 /-- Both hash helpers reject a wide index before reading any of the
@@ -207,7 +208,7 @@ def chain (fromC : Bool) (cost : Nat → Nat → Nat → Nat → Nat → Nat)
     let rounds := stop - first
     debit (cost pre parts.length width size rounds)
     let digest ← liftM (CSource.ReleaseHashRounds.chain fromC host.context parts width size first stop state)
-    let perRound := if fromC then CSource.Compute.blocks (pre + width + size)
+    let perRound := if fromC then Price.pad .word64 (pre + width + size)
                     else blocks (pre + width + size)
     hashCount rounds (rounds * perRound)
     (ReleaseEffects.choose fromC ord).write dst digest
@@ -235,7 +236,7 @@ def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord 
       let parts := [pre, bigEndian 0 width, bigEndian index width, node]
       liftM (if fromC then CSource.HashExec.digestN host.context (parts.take HashPath.rules.leafCount) size else hashN host.context size parts.flatten)
     let root ← liftM (CSource.ReleaseHashRounds.path fromC host.context pre width size index depth node siblings)
-    let logical := if fromC then CSource.Compute.logical parentSize size depth leaf
+    let logical := if fromC then Price.logical .word64 parentSize size depth leaf
                    else depth*blocks parentSize + leaf*blocks (parentSize-size)
     hashCount (depth + leaf) logical
     (ReleaseEffects.choose fromC ord).write dst root
@@ -250,8 +251,8 @@ def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) :
     if h : op < 16 then
       match (if fromC then CSource.HashExec.route op else CSource.HashExec.wire ⟨op,h⟩) with
       | some .vector => hashVector fromC host ord dst
-      | some .path => path fromC (if fromC then CSource.Compute.path else Compute.path) host ord dst
-      | some .chain => chain fromC (if fromC then CSource.Compute.chain else Compute.chain) host ord dst
+      | some .path => path fromC (if fromC then Price.path .word64 else Compute.path) host ord dst
+      | some .chain => chain fromC (if fromC then Price.chain .word64 else Compute.chain) host ord dst
       | none => failure
     else failure
   | .helper .slice => slice fromC ord dst
@@ -291,19 +292,91 @@ def ordinary (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) :=
 def sourceOrdinary (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) :=
   framed (execute true host ords offset head)
 
+attribute [local irreducible] Price.run Price.pad CSource.Compute.code
+
+private theorem bind_same {a : Op α} {left right : α → Op β}
+    (h : ∀ x, left x = right x) : (a >>= left) = (a >>= right) := by
+  rw [funext h]
+
+private theorem after_guard {p : Prop} [Decidable p] {left right : Unit → Op β}
+    (h : p → left () = right ()) :
+    ((guard p : Op Unit) >>= left) = (guard p >>= right) := by
+  unfold guard
+  split
+  · exact h (by assumption)
+  · rfl
+
+private theorem after_segments {ord : Option Nat} {left right : List Bytes → Op β}
+    (h : ∀ v, v.length ≤ 64 → left v = right v) :
+    (segments ord >>= left) = (segments ord >>= right) := by
+  funext s
+  rw [← MemoryServices.segments_eq]
+  change ((MemoryServices.segments ord s).bind fun p => left p.1 p.2) =
+    ((MemoryServices.segments ord s).bind fun p => right p.1 p.2)
+  cases read : MemoryServices.segments ord s with
+  | none => rfl
+  | some p =>
+    obtain ⟨v,t⟩ := p
+    simp only [Option.bind_some,h v (MemoryServices.segments_bound read)]
+
+theorem sourceVector_eq (host : Host) (ord : Option Nat) (dst : Nat) :
+    hashVector true host ord dst = hashVector false host ord dst := by
+  simp only [hashVector, ReleaseEffects.choose_eq, ReleaseEffects.segments_eq, HashVector.limits,
+    HashVector.total_eq, HashExec.digestN_eq, Bool.false_eq_true, ↓reduceIte]
+  apply bind_same; intro w
+  apply bind_same; intro _
+  apply after_segments; intro v count
+  apply after_guard; intro len
+  rw [Price.vector_eq _ _ _ len count, Price.pad_eq _ _ len]
+
+theorem sourceChain_eq (host : Host) (ord : Option Nat) (dst : Nat) :
+    chain true (Price.chain .word64) host ord dst = chain false Compute.chain host ord dst := by
+  simp only [chain, readValue, ReleaseEffects.operand_eq, ReleaseEffects.choose_eq,
+    ReleaseEffects.segments_eq, HashChain.counter_eq, HashChain.size_eq, HashChain.layout,
+    HashVector.total_eq, withIndex_eq, ReleaseHashRounds.chain_eq, Bool.false_eq_true, ↓reduceIte]
+  apply bind_same; intro state
+  apply bind_same; intro start
+  apply bind_same; intro stop
+  apply bind_same; intro packed
+  unfold withIndex
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  apply bind_same; intro _
+  apply bind_same; intro parts
+  apply after_guard; intro ok
+  have rounds : stop.toNat - unsigned start ≤ 255 := by have := stop.toNat_lt; omega
+  rw [Price.chain_eq _ _ _ _ _ _ ok.2.1 ok.1 rounds, Price.pad_eq _ _ ok.2.1]
+
+theorem sourcePath_eq (host : Host) (ord : Option Nat) (dst : Nat) :
+    path true (Price.path .word64) host ord dst = path false Compute.path host ord dst := by
+  simp only [path, readValue, ReleaseEffects.operand_eq, ReleaseEffects.choose_eq, withIndex_eq,
+    HashPath.inputs, HashPath.first.2, HashPath.width_eq, HashPath.size_eq, HashPath.parent_eq,
+    HashPath.depth_eq, HashPath.leaf_eq, HashPath.fits_iff, HashExec.digestN_eq,
+    ReleaseHashRounds.path_eq, Bool.false_eq_true, ↓reduceIte]
+  apply bind_same; intro pre
+  apply bind_same; intro index
+  unfold withIndex
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  apply bind_same; intro _
+  apply bind_same; intro mode
+  apply bind_same; intro packed
+  apply bind_same; intro sel
+  apply bind_same; intro _
+  split
+  all_goals
+    apply bind_same; intro node
+    apply bind_same; intro _
+    apply bind_same; intro siblings
+    apply after_guard; intro ok
+    have levels : mode.toNat % 128 ≤ 127 := by omega
+    have flag : mode.toNat / 128 ≤ 1 := by have := mode.toNat_lt; omega
+    rw [Price.path_eq _ _ _ _ (by omega) levels flag,
+      Price.logical_eq _ _ _ _ _ (by omega) (by omega) levels flag]
+    rfl
+
 /-- At an admitted ordinary frame, substitute the imported policy switch
 and word handlers, byte and truth loops, and the C CHAIN/PATH tariffs. -/
 theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) :
     sourceOrdinary host ords offset head = ordinary host ords offset head := by
-  have c : CSource.Compute.chain = Compute.chain := funext fun a => funext fun b => funext fun n =>
-    funext fun w => funext fun r => CSource.Compute.chain_eq a b n w r
-  have p : CSource.Compute.path = Compute.path := funext fun a => funext fun d =>
-    funext fun leaf => CSource.Compute.path_eq a d leaf
-  have pad (n : Nat) : CSource.Compute.blocks n = blocks n := CSource.Compute.blocks_eq n
-  have cost (n count : Nat) : CSource.Compute.vector n count = blocks n + units count :=
-    CSource.Compute.vector_eq n count
-  have logical (n size depth leaf : Nat) : CSource.Compute.logical n size depth leaf =
-      depth * blocks n + leaf * blocks (n - size) := CSource.Compute.logical_eq n size depth leaf
   have fetch : CSource.Sighash.lookup = CSource.Sighash.cached := funext fun callback => funext fun cache =>
     funext (CSource.Sighash.lookup_eq callback cache)
   have targets (t : CSource.BaseExec.Target) (ord : Option Nat) (dst : Nat) :
@@ -315,12 +388,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
       | hash op =>
         by_cases hi : op < 16
         · have route := CSource.HashExec.route_eq ⟨op,hi⟩
-          simp [baseTarget, hi, route, c, p, readValue, hashVector, path, chain, withIndex_eq,
-            HashVector.limits, HashVector.total_eq, pad, cost, logical, CSource.HashExec.digestN_eq,
-            HashPath.inputs, HashPath.first.2, HashPath.width_eq, HashPath.size_eq, HashPath.parent_eq,
-            HashPath.depth_eq, HashPath.leaf_eq, HashPath.fits_iff,
-            HashChain.counter_eq, HashChain.size_eq, HashChain.layout,
-            CSource.ReleaseHashRounds.chain_eq, CSource.ReleaseHashRounds.path_eq]
+          simp [baseTarget, hi, route, sourceVector_eq, sourceChain_eq, sourcePath_eq]
         · simp [baseTarget, hi]
       | slice | digits | joinBits | sumAbs | join | verifyEqual | sighash =>
         simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, Sighash.charge, Sighash.output, fetch,

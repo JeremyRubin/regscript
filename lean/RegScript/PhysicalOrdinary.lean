@@ -37,7 +37,7 @@ def sigHash (host : Host) (ord : Option Nat) (dst : Nat) :
 
 -- Opcode search only needs the values passed to debit and hashCount.
 -- Keep it from normalizing the entire Clang reader during unification.
-attribute [local irreducible] Compute.code
+attribute [local irreducible] Price.run Price.pad
 
 def hashVector (host : Host) (ord : Option Nat) (dst : Nat) :
     Action total (ReleaseMachine.hashVector true host ord dst) := by
@@ -46,7 +46,7 @@ def hashVector (host : Host) (ord : Option Nat) (dst : Nat) :
   opcodeSteps
 
 def chain (host : Host) (ord : Option Nat) (dst : Nat) :
-    Action total (ReleaseMachine.chain true Compute.chain host ord dst) := by
+    Action total (ReleaseMachine.chain true (Price.chain .word64) host ord dst) := by
   unfold ReleaseMachine.chain ReleaseMachine.withIndex
   normalizeOpcode
   simp only [HashChain.counter_eq, HashChain.size_eq, HashChain.layout, HashVector.total_eq]
@@ -54,7 +54,7 @@ def chain (host : Host) (ord : Option Nat) (dst : Nat) :
 
 set_option maxHeartbeats 900000 in
 def path (host : Host) (ord : Option Nat) (dst : Nat) :
-    Action total (ReleaseMachine.path true Compute.path host ord dst) := by
+    Action total (ReleaseMachine.path true (Price.path .word64) host ord dst) := by
   unfold ReleaseMachine.path ReleaseMachine.withIndex
   normalizeOpcode
   simp only [HashPath.inputs, HashPath.first.2, HashPath.width_eq, HashPath.size_eq,
