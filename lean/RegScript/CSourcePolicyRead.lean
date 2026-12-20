@@ -1,5 +1,5 @@
 import RegScript.CSource.Memory.Payload
-import RegScript.CSource.Memory.Compact
+import RegScript.CSource.Memory.CompactCursor
 import RegScript.CSource.Memory.Literal
 import RegScript.CSourceReleaseFrame
 
@@ -15,11 +15,6 @@ theorem compact_source : CompactRead.read importedCompact = some compactProgram 
     first | exact ⟨.ull, rfl⟩ | exact ⟨.ul, rfl⟩ | exact ⟨.ilp32, rfl⟩
   obtain ⟨abi,h⟩ := matched
   rw [h,CompactRead.round_trip]
-
-def compactCode := (CompactRead.read importedCompact).get (by rw [compact_source]; rfl)
-
-theorem compact_code : compactCode = compactProgram :=
-  Option.some.inj ((Option.some_get _).trans compact_source)
 
 theorem compact_shifts (marker : UInt8) (long : compactProgram.marker ≤ marker.toNat) :
     marker.toNat - compactProgram.marker < 32 ∧
@@ -83,10 +78,46 @@ private theorem take_step (r : Reader) (n : Nat) :
     Reader.take? n r = if n ≤ r.len - r.pos then some (r.skip n) else none := by
   by_cases h : n ≤ r.len - r.pos <;> simp [Reader.take?, Reader.take_eq, h]
 
-/-- At the scanner's boolean interface failed CompactSize reads are terminal.
-The returned physical reader records the entire prefix on success. -/
+def executeCompact (memory : Bytes) (r : Reader) : Option CompactIR.Reply :=
+  ((Clang.read importedCompact).bind CompactIR.decode).bind (CompactIR.run memory r)
+
+/-- On EOF neither object changes. A short payload consumes only
+the marker. A complete payload is stored before minimality is tested. -/
+theorem compact_execute {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax) :
+    executeCompact memory r = some (CompactIR.expected memory r) := by
+  have source : Clang.read importedCompact = some CompactIR.code :=
+    Clang.Helpers.memory_read _ (List.getElem_mem (l := Clang.Helpers.memory) (n := 3) (by decide))
+  rw [executeCompact,source,Option.bind_some,CompactIR.decoded source compact_source,
+    Option.bind_some,CompactIR.run,CompactIR.expected,byte_step h]
+  have len := Reader.unread_length h
+  cases xs : r.unread memory with
+  | nil =>
+    rw [xs] at len
+    have endPos : r.pos = r.len := by have := h.cursor; simp at len; omega
+    rw [Reader.byte_eof _ _ _ endPos]
+    rfl
+  | cons tag tail =>
+    have read := byte_step h
+    rw [xs,List.head?_cons,Option.map_some] at read
+    have loaded : Reader.load memory r 0 = some (true,r.skip 1,tag) := by
+      simp [Reader.byte?,Option.bind_eq_some_iff] at read
+      grind
+    rw [loaded]
+    simp only [bind,Option.bind_some,List.head?_cons,Option.map_some,
+      Bool.not_true,Bool.false_eq_true,↓reduceIte,UInt8.toNat_toUInt64]
+    split
+    · rfl
+    · rename_i large
+      obtain ⟨shift,bound,_⟩ := compact_shifts tag (Nat.le_of_not_gt large)
+      rw [xs] at len
+      have live := Reader.skip_live h (n := 1) (by simp at len; omega)
+      apply CompactIR.long_eq live tag shift _ bound
+      rw [CompactProgram.width,Nat.shiftLeft_eq]
+      exact Nat.mul_pos (by decide) (Nat.pow_pos (by decide))
+
+/-- Only successful reads reach the scanner continuation. -/
 def compact? (memory : Bytes) (r : Reader) : Option (Nat × Reader) :=
-  compactCode.run (Reader.byte? memory) (fun cur width => Reader.payload cur memory width) r
+  (executeCompact memory r).bind CompactIR.Reply.accept
 
 private theorem widths (tag : UInt8) (large : ¬ tag < 253) :
     compactProgram.width tag = (CPolicyFrame.fieldWidth tag).toNat ∧ compactProgram.width tag ≤ 8 ∧
@@ -116,7 +147,7 @@ A successful read advances by exactly the canonical encoding length. -/
 theorem compact_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax) :
     compact? memory r = (VM.readCompact (r.unread memory)).map fun p =>
       (p.1, r.skip (compactWidth p.1)) := by
-  rw [compact?,compact_code]
+  rw [compact?,compact_execute h,Option.bind_some,CompactIR.accept_eq]
   unfold CompactProgram.run
   rw [byte_step h]
   cases xs : r.unread memory with

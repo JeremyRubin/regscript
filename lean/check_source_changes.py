@@ -223,6 +223,11 @@ def check_public_entry(directory, env):
             text = change(text, ".checkSpan, .borrow, .skip", ".checkSpan, .skip, .borrow")
             text = change(text, ".checkByte, .loadAndIncrement", ".loadAndIncrement, .checkByte")
             text = change(text, ".checkCount, .save, .advance", ".checkCount, .advance, .save")
+        if name == "CSource/Memory/CompactRun.lean":
+            # Discard only the noncanonical store, preserving every
+            # caller-visible successful read and every rejection bit.
+            text = change(text, "some v.toNat⟩",
+                          "if p.minimum.eval width ≤ v.toNat then some v.toNat else none⟩")
         if name == "CellPrograms.lean":
             text = change(text, "externalCell := CellLimit.exceeds", "externalCell := CellLimit.reaches")
         if name == "Verifier/Programs/Workspace.lean":
@@ -402,6 +407,8 @@ def check_public_entry(directory, env):
     compile_module("CursorTrees.lean")
     compile_module("CSource/Memory/Cursor.lean")
     expect_failure(scratch("ZstdPrimitives.lean"), "take_cursor", env)
+    compile_module("CSource/Memory/CompactRun.lean")
+    expect_failure(scratch("CSource/Memory/CompactCursor.lean"), "long_eq", env)
     compile_module("CellTrees.lean")
     compile_module("CSource/Memory/Cells.lean")
     expect_failure(scratch("CSourceWrite.lean"), "resident_replaces", env, "call_eq")
