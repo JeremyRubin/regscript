@@ -1,4 +1,5 @@
-import RegScript.CSourceValueFields
+import RegScript.CSource.Value.JoinBits
+import RegScript.CSource.Value.Read
 import RegScript.CSourceBaseValueSum
 import RegScript.CValueJoinBits
 

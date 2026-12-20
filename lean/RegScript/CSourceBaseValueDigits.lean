@@ -1,4 +1,4 @@
-import RegScript.CSourceValueFields
+import RegScript.CSource.Value.Digits
 import RegScript.CSourceBaseValue
 import RegScript.CValueOps
 

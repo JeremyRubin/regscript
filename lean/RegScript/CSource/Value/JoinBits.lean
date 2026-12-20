@@ -1,3 +1,4 @@
+import RegScript.CValueJoinBits
 import RegScript.CSource.Value.Calls
 import RegScript.ValueSource
 
@@ -89,3 +90,68 @@ theorem shift_safe (s : UInt8) (small : s.toNat ≤ rules.limit)
   omega
 
 end RegScript.CSource.ValueJoin
+
+namespace RegScript.CSource.BaseValue
+open VM
+
+def joinWord (a b : UInt64) (shift : UInt8) : Option UInt64 := do
+  guard (shift.toNat ≤ ValueJoin.rules.limit)
+  if shift.toNat = ValueJoin.rules.full then
+    guard (a = ValueJoin.rules.empty)
+    return b
+  guard (b >>> shift.toUInt64 = 0)
+  guard (a ≤ ((18446744073709551615 : UInt64) >>> shift.toUInt64))
+  return (a <<< shift.toUInt64) ||| b
+
+private theorem fits {a b s : Nat} (range : s < 64) (low : b < 2^s) :
+    a ≤ (2^64 - 1) / 2^s ↔ (a <<< s) + b < 2^64 := by
+  have p : 0 < 2^s := Nat.two_pow_pos _
+  have factor : 2^64 = 2^(64-s) * 2^s := by rw [← Nat.pow_add]; congr 1; omega
+  have quot : (a * 2^s + b) / 2^s = a := by
+    rw [Nat.mul_comm a _, Nat.mul_add_div p, Nat.div_eq_of_lt low, Nat.add_zero]
+  rw [Nat.le_div_iff_mul_le p, Nat.shiftLeft_eq]
+  have lt : a * 2^s ≤ 2^64 - 1 ↔ a * 2^s < 2^64 := by omega
+  rw [lt, factor, Nat.mul_lt_mul_right p, ← Nat.div_lt_iff_lt_mul p, quot]
+
+theorem joinWord_eq (a b : UInt64) (shift : UInt8) :
+    let v := (a.toNat <<< shift.toNat) + b.toNat
+    joinWord a b shift = if shift.toNat ≤ 64 ∧ b.toNat < 2^shift.toNat ∧ v < 2^64
+      then some v.toUInt64 else none := by
+  intro v
+  unfold joinWord
+  rw [ValueJoin.fields]
+  dsimp only
+  by_cases bound : shift.toNat ≤ 64
+  · by_cases edge : shift.toNat = 64
+    · have low := b.toNat_lt
+      have z : a = 0 ↔ a.toNat = 0 := by rw [← UInt64.toNat_inj]; rfl
+      simp only [v, edge, Nat.shiftLeft_eq, guard, Nat.le_refl, ↓reduceIte, bind, pure,
+        Option.bind_some, low, true_and, z]
+      by_cases az : a.toNat = 0
+      · simp [az, low]
+      · have big : ¬(a.toNat * 2^64 + b.toNat < 2^64) := by omega
+        simp [az, big, failure]
+    · have short : shift.toNat < 64 := by omega
+      have count : shift.toUInt64.toNat % 64 = shift.toNat := by simp [Nat.mod_eq_of_lt short]
+      have lo : b >>> shift.toUInt64 = 0 ↔ b.toNat < 2^shift.toNat := by
+        rw [← UInt64.toNat_inj, UInt64.toNat_shiftRight, count, Nat.shiftRight_eq_div_pow]
+        change _ / _ = 0 ↔ _
+        simp [Nat.div_eq_zero_iff]
+      have hi : a ≤ ((18446744073709551615 : UInt64) >>> shift.toUInt64) ↔
+          a.toNat ≤ (2^64-1)/2^shift.toNat := by
+        rw [UInt64.le_iff_toNat_le, UInt64.toNat_shiftRight, count, Nat.shiftRight_eq_div_pow]; rfl
+      simp only [guard, bound, edge, ↓reduceIte, bind, pure, Option.bind_some, true_and, lo, hi]
+      by_cases low : b.toNat < 2^shift.toNat
+      · simp only [fits (a := a.toNat) short low]
+        by_cases cap : v < 2^64
+        · have below : a.toNat <<< shift.toNat < 2^64 := by dsimp [v] at cap; omega
+          have word : (a <<< shift.toUInt64 ||| b).toNat = v := by
+            simp only [UInt64.toNat_or, UInt64.toNat_shiftLeft, count, Nat.mod_eq_of_lt below,
+              ← Nat.shiftLeft_add_eq_or_of_lt low, v]
+          simpa [low, cap, v, failure] using congrArg some (UInt64.toNat_inj.mp
+            (word.trans (UInt64.toNat_ofNat_of_lt' cap).symm))
+        · simp [low, v, cap, failure] at *
+      · simp [low, failure]
+  · simp [guard, bound, failure]
+
+end RegScript.CSource.BaseValue

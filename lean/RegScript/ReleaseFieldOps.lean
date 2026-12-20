@@ -1,5 +1,10 @@
 import RegScript.CSourceCharge
-import RegScript.CSourceValueFields
+import RegScript.CSource.Value.Digits
+import RegScript.CSource.Value.JoinBits
+import RegScript.CSource.Value.Read
+import RegScript.CSource.Value.Slice
+import RegScript.CSource.Value.Sum
+import RegScript.CSource.Value.Write
 
 namespace RegScript.CSource.ReleaseFieldOps
 open VM BaseValue

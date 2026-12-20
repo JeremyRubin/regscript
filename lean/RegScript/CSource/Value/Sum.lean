@@ -69,3 +69,28 @@ theorem initial : program.initial = 0 := by rfl
 theorem distance : program.term = VM.absTerm := by rfl
 
 end RegScript.CSource.ValueSum
+
+namespace RegScript.CSource.BaseValue
+open VM
+
+def sumLoop (v : Bytes) (pivot : UInt8) : UInt32 :=
+  v.foldl (fun acc b => acc + ValueSum.program.term b pivot) ValueSum.program.initial
+
+theorem sumLoop_exact (v : Bytes) (pivot : UInt8) (bound : v.length ≤ 64) :
+    (sumLoop v pivot).toNat = absTotal v pivot := by
+  have fold (bs : Bytes) (a : Nat) :
+      bs.foldl (fun acc b => acc + absTerm b pivot) a.toUInt32 =
+      (bs.foldl (fun acc b => acc + (absTerm b pivot).toNat) a).toUInt32 := by
+    induction bs generalizing a with
+    | nil => rfl
+    | cons x xs ih =>
+      simp only [List.foldl_cons, ← ih]
+      congr 1
+      apply UInt32.toNat_inj.mp
+      simp [UInt32.toNat_add, Nat.mod_add_mod]
+  have small := absTotal_bound v pivot
+  rw [sumLoop, ValueSum.initial, ValueSum.distance]
+  rw [show (0 : UInt32) = (0 : Nat).toUInt32 from rfl, fold]
+  exact UInt32.toNat_ofNat_of_lt' (by change absTotal v pivot < 2^32; omega)
+
+end RegScript.CSource.BaseValue

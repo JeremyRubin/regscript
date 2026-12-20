@@ -227,7 +227,6 @@ roots = [
   "RegScript.CSourceReleaseRoute",
   "RegScript.CSourceScanEngine",
   "RegScript.CSourceTimelockValue",
-  "RegScript.CSourceValueFields",
   "RegScript.CSourceValueOperations",
   "RegScript.CSourceWordBytes",
   "RegScript.ReleaseBatch",

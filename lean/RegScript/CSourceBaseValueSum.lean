@@ -1,4 +1,5 @@
-import RegScript.CSourceValueFields
+import RegScript.CSource.Value.Sum
+import RegScript.CSource.Value.Write
 import RegScript.CSourceBaseValue
 import RegScript.CValueOps
 

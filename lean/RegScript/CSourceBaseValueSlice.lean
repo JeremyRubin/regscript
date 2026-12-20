@@ -1,4 +1,4 @@
-import RegScript.CSourceValueFields
+import RegScript.CSource.Value.Slice
 import RegScript.CSourceBaseValueDigits
 import RegScript.CValueSlice
 
