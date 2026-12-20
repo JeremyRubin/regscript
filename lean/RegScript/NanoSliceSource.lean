@@ -31,7 +31,7 @@ theorem sliceSource (host : Host) (os : List Nat) (pc : Nat) (h flags start widt
   rw [ordinary,op]
   let src := {st with code:=[start,width,out]}
   have lift_ {α} (v : Option α) (s : State) : (liftM v : Op α) s=v.map (fun a => (a,s)) := by cases v <;>rfl
-  simp only [ReleaseMachine.slice,CSource.ReleaseEffects.choose_eq,effects,bind,StateT.bind]
+  simp only [ReleaseMachine.slice,Bool.false_eq_true,if_false,CSource.ReleaseEffects.choose_eq,effects,bind,StateT.bind]
   change FramedPolicy.finish ((ReleaseMachine.source os.head? (flags &&& 63) src).bind _)=_
   cases got : ReleaseMachine.source os.head? (flags &&& 63) src with
   | none => rfl

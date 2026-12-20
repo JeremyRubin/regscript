@@ -1,3 +1,4 @@
+import RegScript.CSourceCharge
 import RegScript.CSourceValueFields
 
 namespace RegScript.CSource.ReleaseFieldOps
@@ -39,6 +40,13 @@ theorem joined_eq (a b : Bytes) (shift w : UInt8) (ha : a.length ≤ 8) (hb : b.
     · have le := Nat.pow_le_pow_right (n := 256) (by decide) (show w.toNat ≤ 8 from by omega)
       omega
     · rfl
+
+def sliceCharge (w : UInt8) : Nat :=
+  Charge.spanUnits .word64 w.toNat ValueSlice.rules.chargeWidth
+
+theorem sliceCharge_eq (w : UInt8) : sliceCharge w = units w.toNat := by
+  rw [sliceCharge, ValueSlice.masks]
+  exact Charge.spanUnits_eq .word64 _ (by have := w.toNat_lt; omega)
 
 def slice (v : Bytes) (bytes : Bool) (start size width : Nat) : Bytes :=
   if bytes then byteOutput v start size width else bitOutput v start size width

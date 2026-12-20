@@ -31,13 +31,15 @@ theorem sliceOut_eq (v : Bytes) (bytes : Bool) (start len out : Nat) :
 
 def slice (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let flags ← (ReleaseEffects.choose fromC ord).codeByte
-  let v ← (ReleaseEffects.choose fromC ord).source (flags &&& 63)
+  let v ← (ReleaseEffects.choose fromC ord).source (flags &&& (if fromC then ValueSlice.rules.selector else 63))
   let start := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
   let len := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
-  let out := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
-  let iter ← if flags &&& 64 != 0 then liftM ord else pure 0
-  let result ← liftM (sliceOut fromC v (flags ≥ 128) (start + iter*len) len out)
-  debit (units out)
+  let out ← (ReleaseEffects.choose fromC ord).codeByte
+  let indexed := if fromC then ValueSlice.rules.indexed else 64
+  let iter ← if flags &&& indexed != 0 then liftM ord else pure 0
+  let bytes := if fromC then ValueSlice.bytes flags else decide (flags ≥ 128)
+  let result ← liftM (sliceOut fromC v bytes (start + iter*len) len out.toNat)
+  debit (if fromC then ReleaseFieldOps.sliceCharge out else units out.toNat)
   (ReleaseEffects.choose fromC ord).write dst result
 
 def digitsOut (fromC : Bool) (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) : Option Bytes := do
@@ -299,6 +301,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         · simp [baseTarget, hi]
       | slice | digits | joinBits | sumAbs | join | verifyEqual | sighash =>
         simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, fetch,
+          ValueSlice.masks, ValueSlice.bytes_eq, ReleaseFieldOps.sliceCharge_eq,
           sliceOut_eq, digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, CSource.VerifyEqual.equalBytes_eq,
           CSource.BaseValue.copy_eq]
   simp [sourceOrdinary, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, targets]

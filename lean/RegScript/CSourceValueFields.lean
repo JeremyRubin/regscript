@@ -4,7 +4,7 @@ import RegScript.CSource.Value.JoinBits
 import RegScript.CSource.Value.Sum
 import RegScript.CSource.Value.Read
 import RegScript.CSource.Value.Write
-import RegScript.CSourceFrontend
+import RegScript.CSource.Value.Slice
 import RegScript.CValueOps
 import RegScript.CValueSlice
 import RegScript.CValueJoinBits
@@ -123,33 +123,10 @@ theorem fieldAt_eq (data : Bytes) (bit : Nat) (w : UInt8) (w1 : 0 < w.toNat) (w8
       rw [align, dataEq] at geom
       simp [word, shift, geom]
 
-private def sliceLines (fortified : Bool) (mask : Nat) := [
-  "static _Bool slice(Machine *m, Reader *r, unsigned int dst) {",
-  "    uint8_t flags, start, length, width, result[255];", "    RsSpan value;",
-  "    if (!rs_byte(r, &flags) || !rs_source(m, flags & " ++ toString mask ++ ", &value) || !rs_byte(r, &start) || !rs_byte(r, &length) || !rs_byte(r, &width) || !width)",
-  "        return 0;", "    size_t offset = start;", "    if (flags & 64) {",
-  "        if (!m->in_loop)", "            return 0;", "        offset += m->ordinal * (unsigned int)length;",
-  "    }", "    _Bool byte_mode = (flags & 128) != 0;", "    size_t bits = byte_mode ? 8U * length : length;",
-  "    if (byte_mode)", "        offset *= 8;",
-  "    if (offset + bits > 8 * value.len || bits > 8U * width || !debit(m, units(width, 8)))",
-  "        return 0;", "    size_t padding = width - units(bits, 8);",
-  if fortified then "    __builtin___memset_chk(result, 0, padding, __builtin_object_size(result, 0));"
-  else "    memset(result, 0, padding);",
-  "    if (byte_mode) {", "        if (length)",
-  if fortified then "            __builtin___memcpy_chk(result + padding, value.data + offset / 8, length, __builtin_object_size(result + padding, 0));"
-  else "            memcpy(result + padding, value.data + offset / 8, length);",
-  "    } else {", "        for (size_t i = padding; i < width; ++i) {",
-  "            unsigned int n = bits % 8 ? (unsigned int)(bits % 8) : 8;",
-  "            result[i] = field(value, offset, n);", "            offset += n;", "            bits -= n;",
-  "        }", "    }", "    return rs_write_value(m, dst, (RsSpan){result, width});", "}"]
-
-def sliceBody : {n : Nat // (cHandlerLines! "values.c" "slice") = sliceLines true n ∨
-    (cHandlerLines! "values.c" "slice") = sliceLines false n} := ⟨63, by decide +kernel⟩
-
 def emit (data : Bytes) (offset bits : Nat) : Nat → Bytes
   | 0 => []
   | k+1 =>
-    let n := if bits % 8 = 0 then 8 else bits % 8
+    let n := if bits % 8 = 0 then ValueSlice.rules.whole else bits % 8
     fieldAt data offset n.toUInt8 :: emit data (offset+n) (bits-n) k
 
 private theorem emit_len (data : Bytes) (off bits k : Nat) : (emit data off bits k).length = k := by
