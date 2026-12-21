@@ -1,4 +1,5 @@
 import RegScript.CSource.Policy.Arithmetic
+import RegScript.CSourceCharge
 import RegScript.ReleasePacking
 import RegScript.CSourceMemoryServices
 
@@ -104,7 +105,7 @@ def execute (e : Effects σ) (op : Op) (dst : Nat) : Step σ Unit := do
     let input ← MemoryServices.operand e
     guard (input.length = layout.width)
     let bytes := compactBytes (WordBytes.read input false)
-    e.debit (units bytes.length)
+    e.debit (Charge.spanUnits .word64 bytes.length layout.width)
     e.write dst bytes
   | .unpack | .pack =>
     let input ← MemoryServices.operand e
@@ -123,7 +124,14 @@ theorem execute_eq (e : Effects σ) (op : Op) (dst : Nat) :
       change _ = (if x.toNat ≤ 4294967295 then 1 else 2)
       split <;> split <;> omega
     simp [execute, Op.code, boundary, parameters, cost, ReleaseArithmetic.put_eq]
-  | packCompact => simp [execute, MemoryServices.operand_eq, Op.code, boundary, parameters, compact_eq, WordBytes.read_eq]
+  | packCompact =>
+    have cost (x : UInt64) :
+        Charge.spanUnits .word64 (compactBytes x).length layout.width = units (compactBytes x).length := by
+      have bound := compact_buffer x
+      rw [parameters] at bound ⊢
+      exact Charge.spanUnits_eq _ _ (Nat.le_trans bound (by decide))
+    simp only [execute, cost]
+    simp [MemoryServices.operand_eq, Op.code, boundary, parameters, compact_eq, WordBytes.read_eq]
   | unpack => simp [execute, MemoryServices.operand_eq, Op.code, boundary, unpack_eq]
   | pack => simp [execute, MemoryServices.operand_eq, Op.code, boundary, pack_eq]
 
