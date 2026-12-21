@@ -85,11 +85,11 @@ theorem checkedStep_eq (d : ReleaseControl.Directory) (definition : Bool)
     {mem : Bytes} {c : Step.State μ} {s : Native.Scan.State}
     (rep : ScanStack.Rep c s) (safe : Native.Scan.Valid mem.length s)
     (size : mem.length ≤ 4000000) (inside : c.pos ≠ c.limit) :
-    Step.call ⟨true,false⟩ (Step.withSourceRepeat (fun _ => checkedHeader d definition mem)) c =
+    Step.call ⟨true⟩ (Step.withSourceRepeat (fun _ => checkedHeader d definition mem)) c =
       ScanEngine.step (decoder d definition) mem c := by
   rw [ScanEngine.step,Step.call_header _ _ _ inside,Step.call_header _ _ _ inside]
   dsimp only [Step.withSourceRepeat]
   rw [checkedHeader_eq d definition mem c (ScanEngine.cursor_le mem rep safe size)
-    (by decide) ⟨true,false⟩]
+    (by decide) ⟨true⟩]
 
 end RegScript.CSource.ReleaseScan

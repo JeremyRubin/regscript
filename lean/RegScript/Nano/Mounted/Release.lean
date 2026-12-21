@@ -4,13 +4,20 @@ import RegScript.ReleaseInterpreter
 namespace RegScript.NanoBase.MountedRelease
 open ReleaseControl ReleaseMachine DirectorySpans
 
-/-- The release host's lexical site query is computed from the entire
-main layout after definition admission, including untaken branches. -/
 def effects (host : Host) (d : Directory) : Effects State :=
-  let main := match scan d false d.main with | .code c => c | _ => []
-  let code := layoutCode main
-  let siteAt := fun ords pc => (VM.ExecFrame.mk code d.main.length ords).siteAt pc
-  ReleaseInterpreter.effects {host with mainSize := d.main.length,siteAt}
+  (ReleaseInterpreter.effects host).located d
+
+def atBase (host : Host) (d : Directory) (base : Nat) : Effects State :=
+  {effects host d with ordinary := fun os pc => ReleaseMachine.ordinary host os (base+pc)}
+
+theorem callee_eq (host : Host) (d : Directory) (p : Plan) (wire : ReleaseDirectory.Wire)
+    (value : d=p.materialize wire) (id : Nat) (live : id<p.routines.length) :
+    (effects host d).callee id = atBase host d p.routines[id].start := by
+  have addr : d.starts.2[id]?.getD 0 = p.routines[id].start := by
+    simp [value,Plan.materialize,List.getElem?_eq_getElem live]
+  unfold atBase Effects.callee
+  simp only [effects, Effects.located, addr]
+  <;> rfl
 
 def afterDirectory (e : Effects State) (d : Directory) (s : State) : Option State := do
   let defs ← d.routines.mapM (routine d)
@@ -42,5 +49,5 @@ theorem release (host : Host) (live stream : Bytes) (p : Plan) (cost remaining :
   funext defs
   cases main : scan d false d.main with
   | invalid | success => rfl
-  | code c => dsimp only [d] at main; simp only [effects,main];rfl
+  | code c => rfl
 end RegScript.NanoBase.MountedRelease

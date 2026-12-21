@@ -8,7 +8,7 @@ open ControlBranch ReleaseControl
 
 /-- Raw decoder state, shared with the opcode machine. Both main and
 definition geometry have already been computed from the retained program.
-Position and end are absolute. Origin is used for SIGSITE-relative offsets. -/
+Position and end are absolute. Origin identifies the start of this code span. -/
 structure Pins (n m : Nat) where
   main : Layout (ProgramFrame.size n) m
   definition : Layout (ProgramFrame.size n) m

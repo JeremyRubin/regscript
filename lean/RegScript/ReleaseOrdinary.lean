@@ -156,9 +156,12 @@ private def cachedDigest (host : Host) : CSource.Sighash.HostDigest := fun site 
   let bytes ← host.context.sighash site.toNat flag
   if fits : bytes.length = 32 then some ⟨bytes, fits⟩ else none
 
-def sigHash (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let flag ← (ReleaseEffects.choose fromC ord).codeByte
+def sigHash (fromC : Bool) (host : Host) (ord : Option Nat) (offset dst : Nat) : Op Unit := do
+  let operand ← (ReleaseEffects.choose fromC ord).codeByte
   debit (if fromC then Sighash.program.cost else 25)
+  let flag ← liftM (hashType {registers := (← get).registers} operand)
+  let pos := (codePosition offset operand).toUInt32
+  changeCache (fun cache => if fromC then Sighash.select cache pos else cache.atSite pos)
   let prior ← getCache
   let fetch := if fromC then CSource.Sighash.lookup else CSource.Sighash.cached
   let (digest, cache) ← liftM (fetch (cachedDigest host) prior flag)
@@ -240,7 +243,7 @@ def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord 
     hashCount (if fromC then Price.pathCalls depth leaf else depth + leaf) logical
     (ReleaseEffects.choose fromC ord).write dst root
 
-def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) :
+def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (offset dst : Nat) :
     CSource.BaseExec.Target → Op Unit
   | .read => do
     let width := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
@@ -266,7 +269,7 @@ def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) :
   | .helper .digits => digits fromC ord dst
   | .helper .sumAbs => sumAbs fromC ord dst
   | .helper .verifyEqual => verifyEqual fromC ord dst
-  | .helper .sighash => sigHash fromC host ord dst
+  | .helper .sighash => sigHash fromC host ord offset dst
   | .reject => failure
 
 def family (head : UInt8) : Fin 16 :=
@@ -276,16 +279,16 @@ def execute (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) : Op U
   let dst := head.toNat % 16
   let op := family head
   if op.val = 11 then policy host ords offset dst
-  else baseTarget false host ords.head? dst (BaseExec.wire op)
+  else baseTarget false host ords.head? offset dst (BaseExec.wire op)
 
 def sourceExecute (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) : Op Unit :=
   HeaderProgram.ordinary head (sourcePolicy host ords offset)
-    (fun op dst => baseTarget true host ords.head? dst (BaseExec.route op))
+    (fun op dst => baseTarget true host ords.head? offset dst (BaseExec.route op))
 
 theorem sourceExecute_route (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) :
     sourceExecute host ords offset head =
       if (family head).val = 11 then sourcePolicy host ords offset (head.toNat % 16)
-      else baseTarget true host ords.head? (head.toNat % 16) (BaseExec.route (family head)) :=
+      else baseTarget true host ords.head? offset (head.toNat % 16) (BaseExec.route (family head)) :=
   HeaderProgram.ordinary_eq head _ _
 
 def framed (f : Op Unit) (args : Bytes) (s : State) : Option State := do
@@ -388,7 +391,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
   have fetch : CSource.Sighash.lookup = CSource.Sighash.cached := funext fun callback => funext fun cache =>
     funext (CSource.Sighash.lookup_eq callback cache)
   have targets (t : CSource.BaseExec.Target) (ord : Option Nat) (dst : Nat) :
-      baseTarget true host ord dst t = baseTarget false host ord dst t := by
+      baseTarget true host ord offset dst t = baseTarget false host ord offset dst t := by
     cases t with
     | read | reject => simp [baseTarget]
     | helper h =>
@@ -405,7 +408,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         apply after_guard; intro fits
         rw [ValueConcat.charged _ fits, ValueConcat.cost_eq]
       | slice | digits | joinBits | sumAbs | verifyEqual | sighash =>
-        simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, Sighash.charge, Sighash.output, fetch,
+        simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, Sighash.select_eq, Sighash.charge, Sighash.output, fetch,
           ValueSlice.masks, ValueSlice.bytes_eq, ReleaseFieldOps.sliceCharge_eq,
           sliceOut_eq, digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, VerifyEqual.selector, VerifyEqual.cost_eq,
           VerifyEqual.equalBytes_eq]

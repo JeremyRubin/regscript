@@ -45,7 +45,7 @@ private def invokeBytes (e : Effects σ) (d : Directory) (defs : List Routine) (
   let defn ← defs[id]?
   guard (defn.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧ defn.peak.branches + ifs ≤ RoutineDepth.conditionalLimit)
   let wire ← d.routines[id]?
-  executeBytes e (fun _ _ _ _ => none) d true wire ords ifs s
+  executeBytes (e.callee id) (fun _ _ _ _ => none) d true wire ords ifs s
 
 private theorem mapped (d : Directory) (xs : List Bytes) (rs : List Routine)
     (ok : xs.mapM (routine d)=some rs) (id : Nat) :
@@ -88,8 +88,7 @@ def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects St
   | .invalid => none
   | .success => some start
   | .code main =>
-    let siteAt := Layout.siteAt main
-    let e := services {host with mainSize := d.main.length, siteAt}
+    let e := (services host).located d
     let result ← executeBytes e (invokeBytes e d defs) d false d.main [] 0 start
     guard result.stream.isEmpty
     return result
@@ -110,10 +109,7 @@ theorem runWithEffects_eq (services : ReleaseMachine.Host → ReleaseControl.Eff
     cases framed : scan d false d.main with
     | invalid | success => simp [← scan_eq,framed]
     | code main =>
-      have sites : Layout.siteAt main = fun ords pc =>
-          (VM.ExecFrame.mk (layoutCode main) d.main.length ords).siteAt pc :=
-        funext fun _ => funext fun _ => Layout.siteAt_eq _ _ _ _
-      simp [← scan_eq,framed,sites,executeBytes_eq _ _ _ _ _ _ framed,
+      simp [← scan_eq,framed,executeBytes_eq _ _ _ _ _ _ framed,
         invokeBytes_eq _ _ _ parsed]
 
 end RegScript.NanoBase.Control

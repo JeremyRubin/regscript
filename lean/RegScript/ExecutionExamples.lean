@@ -27,8 +27,6 @@ private def boundary := 64 * 2048
 private def host : ReleaseMachine.Host where
   context := ⟨id, id, id, fun _ _ _ _ => false, fun _ _ => none, 0, 0, 0⟩
   schnorr := fun _ _ _ _ => none
-  mainSize := 0
-  siteAt := fun _ _ => none
 
 private def literal (n : Nat) : Bytes :=
   [0xb0,0,253,n.toUInt8,(n/256).toUInt8] ++ List.replicate n 0

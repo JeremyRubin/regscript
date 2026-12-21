@@ -57,8 +57,7 @@ noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : Decla
         let ctx : Physical.Invocation := ⟨entry.remaining.toNat,backing,d.bankBytes⟩
         let banks := DeclaredBanks.Table.fresh backing.bank d.banks
         let start := Physical.startIn ctx w.resident banks (valid _) paid stream
-        let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
-        let e := @engine ctx d lexical
+        let e := @engine ctx d host
         let call := DeclaredWalk.call scratch e d a.summaries
         let walked ← BatchCursor.main order scratch e call d start
         let result : Option Receipt := do
@@ -103,15 +102,14 @@ private theorem finish {backing : BatchCursor.Storage} {bankBytes : Nat}
       simp [drained,Physical.view,guard,failure,PhysicalReceipt.observe_eq]
 
 abbrev Simulates (engine : Engine) := ∀ (ctx : Physical.Invocation) (d : Directory) (h : ReleaseMachine.Host),
-  Projects Physical.view (@engine ctx d h) (ReleaseReplay.sourceEffects h)
+  Projects Physical.view (@engine ctx d h) ((ReleaseReplay.sourceEffects h).located d)
 
 abbrev MainAgrees (engine : Engine) := ∀ {ctx : Physical.Invocation} (d : Directory) (h : ReleaseMachine.Host)
     (defs : List ReleaseReplay.Definition) (_ : ∀ x ∈ defs,x.bytes.length ≤ 4000000)
     (scratch : Driver.Scratch) (s : Physical.Machine ctx) (_ : d.main.length ≤ 4000000)
     (code : List ReleaseControl.Instr) (_ : ReleaseControl.scan d false d.main = .code code),
-    let lexical := {h with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
-    let p := @engine ctx d lexical
-    let q := ReleaseReplay.sourceEffects lexical
+    let p := @engine ctx d h
+    let q := (ReleaseReplay.sourceEffects h).located d
     (DeclaredWalk.main scratch p (DeclaredWalk.call scratch p d (defs.map Def.ofChecked)) d s).map Physical.view =
       ReleaseReplay.range d false q (ReleaseReplay.invoke q d defs) d.main.length 0 ⟨0,0⟩ d.main [] 0 (Physical.view s)
 
@@ -160,9 +158,8 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (ops : Cell
         simp only [BatchCursor.release_eq alloc,Option.map_some,Option.bind_some,
           BatchCursor.reserve_table alloc]
         let d := a.directory
-        let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
         let ctx : Physical.Invocation := ⟨entry.remaining.toNat,backing,d.bankBytes⟩
-        let e := @engine ctx d lexical
+        let e := @engine ctx d host
         let init := Physical.startIn ctx w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (shape h _) paid stream
         rw [BatchCursor.main_eq order scratch e (ops _ _ _) _ _ _ mainSize sc
           (Nat.le_of_eq (BatchCursor.reserve_slots alloc).symm)]

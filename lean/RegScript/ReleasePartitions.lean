@@ -104,7 +104,6 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
         cases f with
         | ordinary => contradiction
         | special a rest => exact partition_suffix (part.trans (List.suffix_cons k bs))
-      split at ok <;> first | contradiction | skip
       simp [Option.bind_eq_some_iff] at ok
       obtain ⟨a, ok, rfl⟩ := ok
       change a.partitions (k::bs)

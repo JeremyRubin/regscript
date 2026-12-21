@@ -1,10 +1,20 @@
-import RegScript.CSource.Physical.Site
+import RegScript.CSource.Physical.Body
+import RegScript.CSource.Physical.Interpreter
 import RegScript.CSource.Batch.Services
 import RegScript.ReleasePresented
 
 /-! Source-level observations for the declared 0xda verifier. Both entries
-use the actual rescan at SIGSITE, native-order BATCH cursors, and the
+use native-order BATCH cursors, and the
 uint32 receipt accumulated by the physical machine. -/
+namespace RegScript.CSource.Physical
+
+def engine : PhysicalBody.Engine := fun d host => (effects host).located d
+
+theorem main_agrees : PhysicalBody.MainAgrees engine :=
+  PhysicalBody.main_of_projects fun _ d host => (projects host).located d
+
+end RegScript.CSource.Physical
+
 namespace RegScript.CSource.ReleaseVerifier
 open PooledEntry ReleasePublic
 
@@ -13,20 +23,19 @@ structure Environment where
   residentSlots : 15 ≤ workspace.residentSlots ∧ workspace.residentSlots ≤ 1015
   order : BatchCursor.Order
   scratch : Driver.Scratch
-  layoutScratch : Driver.Scratch
 
 noncomputable def bodyIn (workspace : DeclaredWorkspace.Workspace) (order : BatchCursor.Order)
-    (scratch layoutScratch : Driver.Scratch) (host : ReleaseMachine.Host) : ReceiptBody :=
-  fun e entry => PhysicalBody.run (PhysicalSite.engine layoutScratch) order workspace
+    (scratch : Driver.Scratch) (host : ReleaseMachine.Host) : ReceiptBody :=
+  fun e entry => PhysicalBody.run Physical.engine order workspace
     scratch host e.decoded e.stream entry
 
 noncomputable def body (env : Environment) (host : ReleaseMachine.Host) : ReceiptBody :=
-  bodyIn env.workspace env.order env.scratch env.layoutScratch host
+  bodyIn env.workspace env.order env.scratch host
 
 theorem body_eq (env : Environment) (available : env.workspace.available) (host : ReleaseMachine.Host) :
     BodyAgrees (body env host) host := by
   intro e entry size
-  exact PhysicalBody.run_eq_of_main _ (PhysicalSite.main_agrees env.layoutScratch)
+  exact PhysicalBody.run_eq_of_main _ Physical.main_agrees
     (fun _ _ _ => Physical.cell_services _) env.order env.workspace available env.scratch host _ _ entry size
 
 noncomputable def pooled (env : Environment) (host : ReleaseMachine.Host) (auth : Auth)

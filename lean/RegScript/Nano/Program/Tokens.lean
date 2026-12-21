@@ -82,8 +82,6 @@ private theorem partition (d : Directory) (mode : Bool) (loops : Nat) (h : UInt8
       · rw [← BankFrame.read_eq,BankFrame.read] at ok
         obtain ⟨out,_,rfl⟩ := Option.map_eq_some_iff.mp ok
         exact (List.drop_suffix _ _).trans (List.suffix_cons k rest)
-      split at ok
-      · contradiction
       simp only [bind,Option.bind_eq_some_iff,pure,Option.some.injEq] at ok
       obtain ⟨wf,hf,rfl⟩ := ok
       unfold ReleaseControl.policy at hf
@@ -144,7 +142,7 @@ theorem source_fits (d : Directory) (mode : Bool) (wire : Bytes) (start len loop
           omega
 
 /-- The anchored subrange always denotes exactly its bytes in the
-original program. This ties relative child bounds to SIGSITE offsets. -/
+original program. Child bounds use these absolute offsets. -/
 def At (wire : Bytes) (start : Nat) (segment : Bytes) :=
   ∃ pre post : Bytes, pre.length=start ∧ wire=pre++segment++post
 

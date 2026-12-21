@@ -80,7 +80,7 @@ theorem branchInstruction (read : Transition σ) (outer ords : List Nat)
     let z := {t with pos := word.resume.toUInt64, limit := word.parentEnd.toUInt64, depth := t.depth-1}
     have pop : guarded floor (stepWith read) t = some (.more,z) := by
       rw [guarded, if_pos (Or.inl (by omega))]
-      exact Step.call_if ⟨false,false⟩ _ t i word atEnd live top slot rfl
+      exact Step.call_if ⟨false⟩ _ t i word atEnd live top slot rfl
     refine ⟨z, .more move (path.append (.more pop (.done z))), ?_, ?_, val⟩
     · change stop.toUInt32.toUInt64.toNat = stop
       rw [UInt32.toNat_toUInt64, stopNat]

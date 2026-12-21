@@ -62,7 +62,7 @@ private theorem admission (d : Directory) (definition : Bool) (loops : Nat)
             · rename_i range
               obtain ⟨_,_,rfl⟩ := bank_shape got
               exact ⟨k,args,rfl,rfl,rfl,by simpa using range,got⟩
-            · split at got <;> simp [bind, Option.bind_eq_some_iff] at got
+            · simp [bind, Option.bind_eq_some_iff] at got
 
 /-- Only banks, batches and routine calls can use a special frame. -/
 theorem no_special_ordinary {d : Directory} {definition : Bool} {loops : Nat}

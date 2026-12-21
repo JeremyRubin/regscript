@@ -13,8 +13,7 @@ private def entry (stream item control : Bytes) (annex : Option Bytes) (env : Re
 the selected envelope are known. -/
 def hostFor (tx : Host.Tx) (idx : UInt32) (i : Host.Input) (env : ReleaseHost.Envelope) : ReleaseMachine.Host :=
   let ctx := ReleaseHost.contextUsing Hash.sha256 tx idx i env
-  { context := ctx, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg),
-    mainSize := 0, siteAt := fun _ _ => none }
+  { context := ctx, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg), }
 
 def publicResult (paid : Receipt) (st : ReleaseMachine.State) : Observation :=
   let r := ReleaseInterpreter.bodyReceipt paid st

@@ -28,7 +28,7 @@ theorem mainBatch (i : Input s extra) (main : i.borrowed=none) (arms : Handlers 
     (pc len width ifs : Nat) (b : ReleaseBatch.Batch) (limit : refs.length≤RoutineDepth.repeatLimit ∧ ifs≤RoutineDepth.conditionalLimit)
     (tok : reader i pc len refs.length=.atom width (.batch b))
     (leaf : ∀ span∈plan.routines,Operations (visitInput i) (mountedArms s extra arms) true span.start (fun _ _ _ => reject)
-      (TapeInvocation.relative span.start (MountedRelease.effects host i.directory)) (fun _ _ _ _ => none)) :
+      (TapeInvocation.relative span.start (MountedRelease.atBase host i.directory span.start)) (fun _ _ _ _ => none)) :
     let p := ports s extra
     let e := MountedRelease.effects host i.directory
     let ops := mountedArms s extra arms

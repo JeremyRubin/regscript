@@ -1,6 +1,5 @@
 import RegScript.CSource.Walk.Code
 import RegScript.CSource.Header.Dispatch
-import RegScript.CSource.Header.Layout
 import RegScript.CSource.Header.Control
 import RegScript.CSource.Header.Ordinary
 import RegScript.CSource.Header.Bank
@@ -12,35 +11,32 @@ open RestrictedC.Verifier.Walk (walkHeader importedWalkHeader walk_header_source
 
 structure Program where
   dispatch : HeaderDispatch.Fields
-  layout : HeaderLayout.Plan
   loop : HeaderControl.RepeatPlan
   branch : HeaderControl.BranchPlan
   base : HeaderOrdinary.Handler
-  policy : HeaderOrdinary.Policy
+  policy : HeaderOrdinary.Handler
   batch : HeaderBatch.Plan
   call : HeaderInvoke.Plan
   bank : HeaderBank.Plan
 
-/-- Dispatch, layout and operand readers all see the same branches,
-including both consumers of the statements inside REPEAT. -/
+/-- Dispatch and operand readers see the same branches. -/
 private def lower (a : HeaderArms.Arms) : Option Program := do
   let dispatch ← HeaderDispatch.decode a
-  let layout ← HeaderLayout.decode a
-  return ⟨dispatch,layout,← HeaderControl.decodeRepeat a.repeatBody,
+  return ⟨dispatch,← HeaderControl.decodeRepeat a.repeatBody,
     ← HeaderControl.decodeBranch a.branch,← HeaderOrdinary.decodeBase a.base,
-    ← HeaderOrdinary.decodePolicy a.kind a.site a.policy,← HeaderBatch.decode a.batch,
+    ← HeaderOrdinary.decodePolicy a.kind a.policy,← HeaderBatch.decode a.batch,
     ← HeaderInvoke.decode a.call,← HeaderBank.decode a.bank⟩
 
 def decode (p : RestrictedC.Verifier.Program) := (HeaderArms.extract p).bind lower
 
 def program : Program :=
-  ⟨HeaderDispatch.fields,HeaderLayout.plan,HeaderControl.loop,HeaderControl.branch,
+  ⟨HeaderDispatch.fields,HeaderControl.loop,HeaderControl.branch,
    HeaderOrdinary.base,HeaderOrdinary.policy,HeaderBatch.plan,HeaderInvoke.plan,HeaderBank.plan⟩
 
 theorem round_trip : (Clang.read (walkHeader.tree false)).bind decode = some program := by
   change (Clang.read (walkHeader.tree false)).bind (fun p => (HeaderArms.extract p).bind lower) = _
   rw [← Option.bind_assoc,HeaderArms.round_trip,Option.bind_some]
-  simp only [lower,HeaderDispatch.decoded,HeaderLayout.decoded,bind,Option.bind_some]
+  simp only [lower,HeaderDispatch.decoded,bind,Option.bind_some]
   rw [← Option.some_get HeaderControl.repeat_decoded,
     ← Option.some_get HeaderControl.branch_decoded,← Option.some_get HeaderOrdinary.base_decoded,
     ← Option.some_get HeaderOrdinary.policy_decoded,← Option.some_get HeaderBatch.decoded,
@@ -53,7 +49,7 @@ theorem imported : (Clang.read importedWalkHeader).bind decode = some program :=
 set_option maxRecDepth 16384
 
 private theorem header_mem : walkHeader ∈ Clang.Release.generators :=
-  Walk.generated _ ⟨10,by decide⟩ rfl
+  Walk.generated _ ⟨9,by decide⟩ rfl
 
 theorem read_iff (t : Tree) :
     Clang.read t = Dispatch.lookup "walk_header" ↔ t = importedWalkHeader := by

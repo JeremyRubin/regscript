@@ -45,5 +45,6 @@ theorem projects (host : Host) :
   · exact ordinary_eq host
   · intro ords dst k id age s
     exact change_eq (bank ords.head? dst k id age) s
+  · exact fun _ => ordinary_eq host
 
 end RegScript.CSource.Physical

@@ -15,8 +15,6 @@ def cache (t : Shape) := (caller t).inside (cacheRegion t)
 def mounted (t : Shape) (s : PresentedFrame.Shape) := PresentedWalk.extension s 64 cells (span t)
 def ports (t : Shape) (s : PresentedFrame.Shape) := PresentedExecution.ports s cells (extra t)
 def word (t : Shape) (s : PresentedFrame.Shape) (row : DirectoryMachine.Row) := (PresentedWalk.word s 64 cells (span t) row).pin
-def here (t : Shape) (s : PresentedFrame.Shape) := WalkSite.plan (PresentedWalk.pins s 64 cells (span t))
-  (word t s DirectoryMachine.position) (word t s DirectoryMachine.mainSize)
 def leaf (t : Shape) (s : PresentedFrame.Shape) (i : Fin 32) (bit : Fin 8) :=
   (witness t s work).pin (PresentedFrame.leafPin s i bit)
 def annex (t : Shape) (s : PresentedFrame.Shape) (i : Fin (s.annex.getD 0)) (bit : Fin 8) :=
@@ -40,7 +38,7 @@ authenticated-witness pin layouts for every signature-related family. -/
 theorem selected (t : Shape) (s : PresentedFrame.Shape) (h : UInt8) (pc len : Nat) :
     ((handlers t s).ordinary h pc len)=WalkTransaction.plan (s:=t) (ann:=s.annex) (ports t s)
       ((mounted t s).inside (cache t)) ((mounted t s).inside (raw t)) (leaf t s) (annex t s) (by decide)
-      (word t s DirectoryMachine.mainSize) (here t s) (next t s) h pc len := by
+      (next t s) h pc len := by
   let ext := PresentedExecution.extension s cells (extra t)
   let state := ext.inside (cryptoRegion t)
   let low := Product.left WalkTransaction.width WalkCurve.width
@@ -49,7 +47,7 @@ theorem selected (t : Shape) (s : PresentedFrame.Shape) (h : UInt8) (pc len : Na
   have site : state.inside low=(mounted t s).inside (cache t) := (Layout.inside_assoc _ _ _).trans (association t s)
   have curve : state.inside high=ext.inside (curveRegion t) := Layout.inside_assoc _ _ _
   change WalkTransaction.plan (s:=t) (ann:=s.annex) p (state.inside low) (transaction t s work) (leaf t s) (annex t s)
-    (by decide) (word t s DirectoryMachine.mainSize) (here t s)
+    (by decide)
     (WalkCurve.plan p.store (state.inside high) (by decide) p.fee (fun pc bit => p.source.pin (p.code pc bit)) (fun _ _ _ => WalkValue.fail)) h pc len=_
   rw [site,curve,rawAssociation];rfl
 

@@ -29,14 +29,12 @@ theorem execute_eq {memory : Bytes} {r : Reader} {sizeMax : Nat}
     execute max kind memory r = some (PolicyRead.scan kind memory r) := by
   rw [execute,select_eq]
   change arm (services max memory) (scanPolicyFormat kind).toNat r = _
-  rcases ReleaseFrame.formats kind with small | lit | load | sig | other
+  rcases ReleaseFrame.formats kind with small | lit | load | other
   · rw [fixed _ _ small,PolicyRead.scan]
     split <;> first | omega | rfl
   · rw [lit]
     exact literal_eq live max fits kind lit
   · rw [load,curve,PolicyRead.scan,load]
-    rfl
-  · rw [sig,site,PolicyRead.scan,sig]
     rfl
   · rw [other,marker,PolicyRead.scan,other]
     rfl

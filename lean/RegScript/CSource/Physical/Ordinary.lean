@@ -23,8 +23,8 @@ def hashVector (host : Host) (ord : Option Nat) (dst : Nat) :
     Action ctx (ReleaseMachine.hashVector true host ord dst) :=
   ⟨Vector.run host ord dst,Vector.correct host ord dst⟩
 
-def base (host : Host) (ord : Option Nat) (dst : Nat) (t : BaseExec.Target) :
-    Action ctx (ReleaseMachine.baseTarget true host ord dst t) := by
+def base (host : Host) (ord : Option Nat) (offset dst : Nat) (t : BaseExec.Target) :
+    Action ctx (ReleaseMachine.baseTarget true host ord offset dst t) := by
   cases t with
   | read =>
     unfold ReleaseMachine.baseTarget
@@ -38,7 +38,7 @@ def base (host : Host) (ord : Option Nat) (dst : Nat) (t : BaseExec.Target) :
     | joinBits => exact joinBits _ _
     | sumAbs => exact sumAbs _ _
     | verifyEqual => exact verifyEqual _ _
-    | sighash => exact sigHash _ _ _
+    | sighash => exact sigHash _ _ _ _
     | join =>
       unfold ReleaseMachine.baseTarget
       normalizeOpcode
@@ -60,7 +60,7 @@ def execute (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) :
   dsimp only
   split
   · exact policy _ _ _ _
-  · exact base _ _ _ _
+  · exact base _ _ _ _ _
 
 def ordinary (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) (args : Bytes)
     (m : Machine ctx) : Option (Machine ctx) := do

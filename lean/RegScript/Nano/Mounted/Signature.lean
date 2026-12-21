@@ -52,8 +52,6 @@ theorem mounted_signature (s : PresentedFrame.Shape) (cells extra : Nat)
     (work : Layout width (PresentedExecution.workspace extra)) (different : before raw work)
     (leafSlice : Fin 32 → BytePins (PresentedScan.size s))
     (annSlice : Fin ((ann.map List.length).getD 0) → BytePins (PresentedScan.size s))
-    (mainSize : Fin 32 → Fin (PresentedExecution.Machine s cells extra))
-    (here : Nat → Layout 32 (PresentedExecution.Machine s cells extra) → Plan (PresentedExecution.Machine s cells extra))
     (fallback : UInt8 → Nat → Nat → Plan (PresentedExecution.Machine s cells extra)) (h : UInt8) (high : h.toNat/16=13)
     (pc : Nat) (f : Frame (PresentedExecution.Machine s cells extra)) (host : ReleaseMachine.Host)
     (ord : Option Nat) (st : State) (flag : UInt8) (rest : Bytes) (head_ : st.code=flag::rest)
@@ -76,8 +74,8 @@ theorem mounted_signature (s : PresentedFrame.Shape) (cells extra : Nat)
       v.2.cache=SiteCache.physical (site w) (mask w) (slot w) g ∧ ledger.get g=charge v.2 ∧
       ∃ bill,MeterViews.Stable s 64 cells span f bill ∧ ∀ j,w.localPin j=none →
         StoreFrame.unrelated ((StoreFrame.store 64 cells).embed ports.store) ⟨0,by decide⟩ j → g j=bill j)
-      (run (lower (plan ports w r l a (by decide) mainSize here fallback h pc 2)) f)
-      (ReleaseMachine.sigHash true host ord (h.toNat%16) st) := by
+      (run (lower (plan ports w r l a (by decide) fallback h pc 2)) f)
+      (ReleaseMachine.sigHash true host ord pc (h.toNat%16) st) := by
   dsimp only
   intro ledger byte state
   let span := PresentedExecution.workspace extra
@@ -116,7 +114,7 @@ theorem mounted_signature (s : PresentedFrame.Shape) (cells extra : Nat)
     · rw [leanBytes,scanned,←leanBytes];exact state.annex
     · exact state.cache.trans (mapCache work ext f g outer).symm
   have step := signature_step ports (by decide) tx idx active leaf ann rr lv av ww (embedding_before ext _ _ different)
-    (fun i j => scOff (leafSlice i j)) (fun i j => scOff (annSlice i j)) away mainSize here fallback h high pc f host ord st flag rest head_ real paid preparation
+    (fun i j => scOff (leafSlice i j)) (fun i j => scOff (annSlice i j)) away fallback h high pc f host ord st flag rest head_ real paid preparation
   apply mapRelation step
   intro g pair rel
   obtain ⟨store,cache,bill,charged,updated,keep⟩ := rel

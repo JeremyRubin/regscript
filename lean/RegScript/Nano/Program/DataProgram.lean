@@ -101,12 +101,11 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     Option.Rel (holds i refs os)
       (ControlBranch.eval (TapeWalk.atom (ports s extra) (PresentedWalk.arms s 64 cells (PresentedExecution.workspace extra)
         (by decide) ops) callee call pc w refs ifs) f)
-      (runAtom (TapeInvocation.relative origin (MountedRelease.effects (hostFor tx idx input v.layout.1) i.directory)) invoke os ifs pc st op) := by
+      (runAtom (TapeInvocation.relative origin (MountedRelease.atBase (hostFor tx idx input v.layout.1) i.directory origin)) invoke os ifs pc st op) := by
   let sh := TransactionFields.shape tx
   let ops := PresentedExecution.handlers s cells (TransactionArm.extra sh) (handlers sh s)
   let d := i.directory
-  let body := match scan d false d.main with | .code c => c | _ => []
-  let host := {hostFor tx idx input v.layout.1 with mainSize:=d.main.length,siteAt:=fun ords offset => (VM.ExecFrame.mk (layoutCode body) d.main.length ords).siteAt offset}
+  let host := hostFor tx idx input v.layout.1
   cases member with
   | value op head args group =>
     exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok regions.rows
@@ -197,7 +196,7 @@ theorem data_instructions (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (se
   let one := dataStep s tx idx input selected v i rfl main authenticated inputStream rfl reported parsed
   have definition (borrow : Option (Layout 8 (M s ext))) (regions : BorrowedRegions {i with borrowed:=borrow}) (span : DirectorySpans.Span) :
       Operations {i with borrowed:=borrow} (mountedArms s ext (handlers t s)) true span.start (fun _ _ _ => reject)
-        (TapeInvocation.relative span.start (MountedRelease.effects (hostFor tx idx input v.layout.1) d)) (fun _ _ _ _ => none) := by
+        (TapeInvocation.relative span.start (MountedRelease.atBase (hostFor tx idx input v.layout.1) d span.start)) (fun _ _ _ _ => none) := by
     constructor
     intro rs ords g state held at_ rest width a cond _ start ordered found pos token
     have membership : DataAtom a := by

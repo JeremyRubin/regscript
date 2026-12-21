@@ -14,13 +14,12 @@ inductive Policy (kind : UInt8) (args : Bytes) : Prop where
       (header : prefixBytes.length=Wire.compactWidth n) (width : payload.length=n) (data : args=prefixBytes++payload)
   | namedCurve (op : kind=35) (id : Fin 2) (data : args=[0,id.val.toUInt8])
   | curve (op : kind=35) (w : UInt8) (fields : Bytes) (positive : 0<w.toNat) (size : fields.length=6*w.toNat) (data : args=w::fields)
-  | site (op : kind=27) (value : UInt8) (data : args=[value] ∧ value≠254 ∨ args=[254,value])
 
 private theorem widthTable : ∀ k : UInt8,
     (format k).toNat≤8 ∧ ((format k).toNat=4 → k=0) ∧ ((format k).toNat=6 → k=35) ∧
-    ((format k).toNat=7 → k=27) := by
+    (format k).toNat≠7 := by
   have verify : ∀ i : Fin 256, let k := i.val.toUInt8; (format k).toNat≤8 ∧
-      ((format k).toNat=4 → k=0) ∧ ((format k).toNat=6 → k=35) ∧ ((format k).toNat=7 → k=27) := by decide +kernel
+      ((format k).toNat=4 → k=0) ∧ ((format k).toNat=6 → k=35) ∧ (format k).toNat≠7 := by decide +kernel
   intro k;simpa using verify ⟨k.toNat,k.toNat_lt⟩
 
 private theorem fixedPolicy (n : Nat) (k : UInt8) (xs args rest : Bytes)
@@ -84,24 +83,6 @@ private theorem curveOperand (k : UInt8) (xs args rest : Bytes) (op : k=35)
       rw [show 2+6*w.toNat=6*w.toNat+2 by omega]
       exact ⟨_,rfl,.curve op w (desc.take (6*w.toNat)) (by by_cases zero : w.toNat=0;exact (empty (UInt8.toNat_inj.mp zero)).elim;omega) (by simp [enough]) rfl⟩
 
-private theorem markedSite (k : UInt8) (xs args rest : Bytes) (op : k=27)
-    (read : framed 7 k xs=some (.op args rest)) : ∃ bytes,args=k::bytes ∧ Policy k bytes := by
-  cases xs with
-  | nil => obtain ⟨_,_,room⟩ := fixed read;contradiction
-  | cons sel suffix =>
-    by_cases special : sel=254
-    · subst sel
-      change Wire.fixed 3 (k::254::suffix)=some (.op args rest) at read
-      cases suffix with
-      | nil => obtain ⟨_,_,room⟩ := fixed read;contradiction
-      | cons dst more =>
-        obtain ⟨eq,_,_⟩ := fixed read
-        exact ⟨[254,dst],eq,.site op dst (.inr rfl)⟩
-    · have tag : ((some sel : Option UInt8) == some 254)=false := by simp [special]
-      simp only [framed,List.head?_cons,tag,Bool.false_eq_true,if_false] at read
-      obtain ⟨eq,_,_⟩ := fixed read
-      exact ⟨[sel],eq,.site op sel (.inl ⟨rfl,special⟩)⟩
-
 theorem policyOperands (h k : UInt8) (input args rest : Bytes) (read : ReleaseControl.policy h k input=some (.op args rest)) :
     ∃ bytes,args=k::bytes ∧ Policy k bytes ∧ ((42≤k.toNat ∧ k.toNat≤46) ∨ h=176 ∨ requiresZero k=false) := by
   unfold ReleaseControl.policy at read
@@ -140,7 +121,7 @@ theorem policyOperands (h k : UInt8) (input args rest : Bytes) (read : ReleaseCo
       simp only [framed,bind] at read
       split at read <;> first | contradiction | simp [Option.bind_eq_some_iff] at read
     · exact curveOperand k input args rest (table.2.2.1 curve) (curve ▸ read)
-    · exact markedSite k input args rest (table.2.2.2 site) (site ▸ read)
+    · exact (table.2.2.2 site).elim
     · change framed fmt k input=some _ at read;rw [success] at read;cases read
 
 end RegScript.NanoBase.ScannedOperands

@@ -52,7 +52,7 @@ theorem mainCall (i : Input s extra) (safe : BorrowedSafe i) (conditionSafe : Co
     (tok : reader i pc len refs.length=.atom w (.call id))
     (leaf : ∀ (span : DirectorySpans.Span), span∈plan.routines →
       Operations i (mountedArms s extra arms) true span.start (fun _ _ _ => reject)
-        (TapeInvocation.relative span.start (MountedRelease.effects host i.directory)) (fun _ _ _ _ => none)) :
+        (TapeInvocation.relative span.start (MountedRelease.atBase host i.directory span.start)) (fun _ _ _ _ => none)) :
     let ops := mountedArms s extra arms
     let pins := ports s extra
     let e := MountedRelease.effects host i.directory
@@ -71,6 +71,7 @@ theorem mainCall (i : Input s extra) (safe : BorrowedSafe i) (conditionSafe : Co
     (MountedRelease.effects host i.directory) (holds i) selected inPlan refs os ifs st h rec.2 report parsed limit
   · simpa only [←value] using found
   · simp only [←value]
+    rw [MountedRelease.callee_eq host _ _ _ value id inPlan]
     exact assemble i _ true plan.routines[id].start _ _ _ regular
       (chargedSteps i safe conditionSafe arms true plan.routines[id].start _ host _ (leaf _ (List.getElem_mem ..)))
 

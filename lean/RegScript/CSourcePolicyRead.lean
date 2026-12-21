@@ -183,7 +183,6 @@ theorem compact_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live m
         by_cases canon : compactProgram.minimum.eval (compactProgram.width tag) ≤ VM.littleEndian (tail.take (compactProgram.width tag)) <;>
         simp [fits, show compactProgram.initial = 0 by rfl, digits, canon, guard, failure, Alternative.failure, joined]
 
-private def save : Nat := cEnumValue! "SIGSITE_SAVE"
 
 def importedLiteral := cTree! "verify.c" "skip_literal" []
 
@@ -215,8 +214,6 @@ def scan (kind : UInt8) (memory : Bytes) (r : Reader) : Option Outcome :=
   | 6 => (Reader.byte? memory r).bind fun (width, cursor) =>
     if width != 0 then (Reader.take? (6*width.toNat) cursor).map .complete
     else (compact? memory cursor).map fun (id, next) => if id ≤ 1 then .complete next else .marker next
-  | 7 => (Reader.byte? memory r).bind fun (sel, cursor) =>
-    if sel.toNat != save then some (.complete cursor) else (Reader.take? 1 cursor).map .complete
   | 8 => some (.marker r)
   | n => (Reader.take? n r).map .complete
 
@@ -271,20 +268,6 @@ private theorem literal_frame {r : Reader} {memory : Bytes} {sizeMax : Nat} (h :
     simp only [Option.map_some, Option.bind_some, Option.bind_eq_bind, skipLiteral_eq]
     simpa only [Nat.add_assoc] using take_fixed h kind _ n (compact_room parse)
 
-private theorem site_frame {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax)
-    (kind : UInt8) (shape : (scanPolicyFormat kind).toNat = 7) :
-    (scan kind memory r).map (observed kind memory r) = CPolicyFrame.framed 7 kind (r.unread memory) := by
-  simp only [scan, shape, CPolicyFrame.framed, byte_step h]
-  cases wire : r.unread memory with
-  | nil => rfl
-  | cons sel tail =>
-    have one : 1 ≤ (r.unread memory).length := by simp [wire]
-    by_cases saved : sel = 0xfe
-    · subst sel
-      simpa [wire, save] using take_fixed h kind 1 1 one
-    · have ne : sel.toNat ≠ save := fun eq => saved (UInt8.toNat.inj eq)
-      simpa [wire, saved, ne] using complete_fixed kind 1 one
-
 private theorem curve_frame {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax)
     (kind : UInt8) (shape : (scanPolicyFormat kind).toNat = 6) :
     (scan kind memory r).map (observed kind memory r) = CPolicyFrame.framed 6 kind (r.unread memory) := by
@@ -315,13 +298,12 @@ private theorem curve_frame {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r
 classification, the consumed operand bytes, and the exact remaining suffix. -/
 theorem variable_policy {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax)
     (kind : UInt8) (variableWidth : (scanPolicyFormat kind).toNat = 4 ∨
-      (scanPolicyFormat kind).toNat = 6 ∨ (scanPolicyFormat kind).toNat = 7) :
+      (scanPolicyFormat kind).toNat = 6) :
     (scan kind memory r).map (observed kind memory r) =
       CPolicyFrame.framed (scanPolicyFormat kind).toNat kind (r.unread memory) := by
-  rcases variableWidth with e | e | e
+  rcases variableWidth with e | e
   · rw [e]; exact literal_frame h kind e
   · rw [e]; exact curve_frame h kind e
-  · rw [e]; exact site_frame h kind e
 
 /-- LOADCURVE's unknown built-in IDs return a success marker after consuming
 the width byte and the complete canonical identifier. -/
@@ -343,7 +325,7 @@ theorem ordinary_policy {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Liv
       CPolicyFrame.framed (scanPolicyFormat kind).toNat kind (r.unread memory) := by
   let shape := (scanPolicyFormat kind).toNat
   have range := formats kind
-  rcases range with small | lit | curve | site | other
+  rcases range with small | lit | curve | other
   · have group : shape = 0 ∨ shape = 1 ∨ shape = 2 ∨ shape = 3 := by omega
     have taken := take_fixed h kind 0 shape (Nat.zero_le _)
     have zero : r.skip 0 = r := by simp [Reader.skip]
@@ -352,8 +334,7 @@ theorem ordinary_policy {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Liv
       change (scanPolicyFormat kind).toNat = _ at f <;>
       simpa only [scan, shape, f, CPolicyFrame.framed] using taken
   · exact variable_policy h kind (.inl lit)
-  · exact variable_policy h kind (.inr (.inl curve))
-  · exact variable_policy h kind (.inr (.inr site))
+  · exact variable_policy h kind (.inr curve)
   · change (scanPolicyFormat kind).toNat = 8 at other
     simp [scan, other, observed, CPolicyFrame.framed]
 

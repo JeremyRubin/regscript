@@ -18,8 +18,7 @@ def presentedUsing (sha : Bytes → Bytes) (decoder : Decoder) (verify : VerifyP
     let stream :: item :: tail := witness | none
     let ctx := contextUsing sha tx idx input e
     let host : ReleaseMachine.Host := {
-      context := ctx, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg)
-      mainSize := 0, siteAt := fun _ _ => none }
+      context := ctx, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
     return verify host (stream :: e.program :: tail) item.length).getD zero
 
 abbrev presented := presentedUsing Hash.sha256

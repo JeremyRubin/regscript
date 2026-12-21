@@ -101,7 +101,7 @@ theorem chargedSteps (i : Input s extra) (safe : BorrowedSafe i) (testSafe : Con
     (arms : Handlers (M s extra)) (defn : Bool) (base : Nat) (call : Call (M s extra))
     (host : ReleaseMachine.Host) (invoke : ReleaseControl.Invoke ReleaseMachine.State) :
     let ops := PresentedWalk.arms s 64 cs (workspace extra) (by decide) (PresentedExecution.handlers s cs extra arms)
-    let e := TapeInvocation.relative base (MountedRelease.effects host i.directory)
+    let e := TapeInvocation.relative base (MountedRelease.atBase host i.directory base)
     Operations i ops defn base call e invoke → Steps i ops defn base call e invoke := by
   dsimp only
   intro primitives

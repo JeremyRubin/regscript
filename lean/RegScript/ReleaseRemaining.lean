@@ -146,9 +146,6 @@ private theorem arithmeticBound (ord : Option Nat) (op : UInt8) (dst : Nat) :
 private theorem boundaryBound (ord : Option Nat) (op : UInt8) (dst : Nat) :
     Bounded (ReleaseWords.boundary (effects ord) op dst) := by
   unfold ReleaseWords.boundary ReleaseWords.operand;simp only [effectCode,effectTake,effectCompact,effectSource,effectDebit,effectWrite];fuel_steps
-private theorem siteBound (host : Host) (ords : List Nat) (pc : Nat) :
-    Bounded (selectSite host ords pc) := by
-  simp only [selectSite,changeCache,effectCode,effectSource,effectWrite];fuel_steps
 private theorem curveBound (host : Host) : Bounded (curve false host) := by
   simp only [curve,setCurve,ReleaseEffects.choose_eq,ReleaseEffects.compactCode_eq,ReleaseEffects.takeCode_eq,effectCode];fuel_steps
 private theorem signatureBound (host : Host) (ords : List Nat) (dst : Nat) : Bounded (verifySchnorr false host ords dst) := by
@@ -157,7 +154,7 @@ private theorem hash256Bound (host : Host) (ords : List Nat) (dst : Nat) : Bound
   simp only [hash256,hashCount,ReleaseEffects.choose_eq,effectWrite];fuel_steps
 private theorem bytesBound (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) : Bounded (bytesOp false ords dst k) := by
   simp only [bytesOp,ReleaseEffects.choose_eq,effectWrite];fuel_steps
-attribute [local simp] arithmeticBound boundaryBound siteBound curveBound signatureBound hash256Bound bytesBound
+attribute [local simp] arithmeticBound boundaryBound curveBound signatureBound hash256Bound bytesBound
 
 private theorem policyBound (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (arm : ReleaseRoute.Arm) :
     Bounded (runArm false host ords op dst arm) := by
@@ -167,8 +164,8 @@ attribute [local simp] policyBound
 private theorem policyExecution (host : Host) (ords : List Nat) (offset dst : Nat) : Bounded (policy host ords offset dst) := by
   unfold policy;fuel_steps
 
-private theorem baseExecution (host : Host) (ord : Option Nat) (dst : Nat) (arm : BaseExec.Target) :
-    Bounded (baseTarget false host ord dst arm) := by
+private theorem baseExecution (host : Host) (ord : Option Nat) (offset dst : Nat) (arm : BaseExec.Target) :
+    Bounded (baseTarget false host ord offset dst arm) := by
   cases arm with
   | helper k =>
     cases k <;> simp only [baseTarget,hashVector,path,chain,withIndex,slice,joinBits,digits,sumAbs,verifyEqual,sigHash,hashCount,
@@ -214,6 +211,17 @@ private theorem effectsBound (host : Host) : Budget (ReleaseInterpreter.effects 
     intro t ran;obtain ⟨⟨_,u⟩,ok,rfl⟩ := Option.map_eq_some_iff.mp ran;exact bound s () u ok
   exact ⟨fun n => sndBound _ (debitBound n),fun _ => Nat.le_refl _,fun os h s x => sourceBound os.head? h s x.1 x.2,
     fun d bs => sndBound _ (writeBound d bs),ordinaryBound host,fun os d k id age => sndBound _ (bankOpBound os.head? d k id age)⟩
+
+private theorem locatedBound (host : Host) (d : ReleaseControl.Directory) :
+    Budget ((ReleaseInterpreter.effects host).located d) := by
+  have b := effectsBound host
+  exact ⟨b.debit,b.dispatch,b.source,b.write,fun os pc => b.ordinary os (d.starts.1+pc),b.bank⟩
+
+private theorem calleeBound (host : Host) (d : ReleaseControl.Directory) (id : Nat) :
+    Budget (((ReleaseInterpreter.effects host).located d).callee id) := by
+  have b := effectsBound host
+  exact ⟨b.debit,b.dispatch,b.source,b.write,
+    fun os pc => b.ordinary os (d.starts.2[id]?.getD 0+pc),b.bank⟩
 
 private abbrev Calls (call : ReleaseControl.Invoke State) := ∀ os ifs id s,
   Post (fun t => t.remaining≤s.remaining) (call os ifs id s)
@@ -337,10 +345,10 @@ theorem remaining_after_directory (host : Host) (live stream : Bytes) (available
     obtain ⟨_,_,ret⟩ := Option.bind_eq_some_iff.mp done_
     change some t=some s at ret
     cases Option.some.inj ret
-    apply listBound _ (effectsBound _) _ _ [] 0 _ _ _ walk
+    apply listBound _ (locatedBound host d) _ _ [] 0 _ _ _ walk
     intro os ifs id u v invoked
     obtain ⟨r,_,more⟩ := Option.bind_eq_some_iff.mp invoked
     obtain ⟨_,_,exec⟩ := Option.bind_eq_some_iff.mp more
-    exact listBound _ (effectsBound _) _ (by intro _ _ _ _ _ h;contradiction) os ifs u r.code v exec
+    exact listBound _ (calleeBound host d id) _ (by intro _ _ _ _ _ h;contradiction) os ifs u r.code v exec
 
 end RegScript.ReleaseMachine

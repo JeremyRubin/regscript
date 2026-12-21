@@ -12,14 +12,13 @@ open DeclaredWorkspace (Workspace)
 structure Machine where
   order : BatchCursor.Order
   scratch : Driver.Scratch
-  layoutScratch : Driver.Scratch
   host : ReleaseMachine.Host
   schedule : Option ByteArray
 
 noncomputable def Machine.execute (m : Machine) (w : Workspace)
     (e : Input) (r : Receipt) : Option PhysicalBody.Report :=
   bif ExecutionReads.permitted m.host m.schedule e r then
-    PhysicalBody.report (PhysicalSite.engine m.layoutScratch) m.order w m.scratch
+    PhysicalBody.report Physical.engine m.order w m.scratch
       m.host e.decoded e.stream r
   else some (.done none)
 
@@ -42,7 +41,7 @@ theorem executes (m : Machine) (w : Workspace) (e : Input) (r : Receipt) (size :
   cases ExecutionReads.permitted m.host m.schedule e r with
   | false => rfl
   | true =>
-    exact PhysicalBody.report_eq _ (PhysicalSite.main_agrees m.layoutScratch)
+    exact PhysicalBody.report_eq _ Physical.main_agrees
       (fun _ _ _ => Physical.cell_services _) m.order w m.scratch m.host e.decoded e.stream r size.2
 
 /-- A direct return skips finalization. Otherwise the epilogue sees

@@ -3,7 +3,7 @@ import RegScript.Nano.Mounted.Cache
 namespace RegScript.NanoBase.WalkTransaction
 open OperandFrame CandidateProbe ControlBranch TransactionFields Native ReleaseMachine
 
-private theorem cache_store (st : State) (c : CSource.Sighash.Cache) (s : MachineStore n bs cs)
+theorem cache_store (st : State) (c : CSource.Sighash.Cache) (s : MachineStore n bs cs)
     (f : Frame n) (ok : StoreHolds s f st) : StoreHolds s f {st with cache := c} :=
   ⟨ok.reg,ok.installed,ok.count,ok.capacity,ok.width,ok.variableWidth,ok.room,ok.occupied,ok.value⟩
 

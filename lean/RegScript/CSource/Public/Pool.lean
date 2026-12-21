@@ -13,12 +13,11 @@ belong to the same workspace. -/
 structure Context where
   order : BatchCursor.Order
   scratch : Driver.Scratch
-  layoutScratch : Driver.Scratch
   after : Nat → Workspace.Storage
 
 def candidate (ctx : Context) (decode : ZstdTransport.Decoder)
     (tx : Host.Tx) (i : Nat) (witness : List Bytes) :=
-  present ctx.order ctx.scratch ctx.layoutScratch
+  present ctx.order ctx.scratch
     (ReleaseTransport.authenticate decode) tx i.toUInt32 witness
 
 /-- First denied request reachable in input order. An ordinary

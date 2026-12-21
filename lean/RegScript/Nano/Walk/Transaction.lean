@@ -131,16 +131,7 @@ def fetch (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m) (leaf : Fi
   SiteCache.fill (mask w) cell
     (WalkValue.route raw (fun j => freshDigest s ann raw leaf a w j flag cell) (chosen s))
 
-private def signature (p : WalkPayload.Ports n m bs cs) (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m)
-    (leaf : Fin 32 → BytePins m) (annex : Fin (ann.getD 0) → BytePins m) (w : Layout width m)
-    (short : 8≤bs) (pc len dst : Nat) : Plan m :=
-  if len≠2 then WalkValue.fail else (p.fee.plan 25).seq (.word (code p (pc+1)) 255 fun f =>
-    let flag := f.toUInt8
-    let index := (VM.CCrypto.sighashSlot flag).toNat
-    if valid : index<7 then
-      let cell : Fin 7 := ⟨index,valid⟩
-      (fetch s ann raw leaf annex w flag cell).seq (emit p w short cell dst)
-    else WalkValue.fail)
+def positionBits (v : Nat) : Frame 32 := fun i => v.testBit i.val
 
 def change (w : Layout width m) : Body m := SiteCache.select (site w) (nextSite w) (mask w)
 
@@ -157,15 +148,31 @@ theorem change_source (w : Layout width m) (f : Frame m) :
   SiteCache.select_source _ _ _ _ f (slices_before _ _ _ _ _ _ _ (by omega)) (slices_before _ _ _ _ _ _ _ (by omega))
     (before_symm _ _ (site_mask w)) (fun i => before_symm _ _ (site_retained w i).1) (slot_mask w) _ rfl
 
-def siteWord (size : Nat) (i : Fin 32) : Source Width :=
-  if i.val/8<size then WalkFields.payload (SignatureStream.all Width) (size-1-i.val/8) (i.val%8) else .literal false
+def setPosition (w : Layout width m) (v : Nat) : Body m :=
+  ((nextSite w).link (Product.constant (positionBits v))).seq (change w)
 
-def explicitValue (w : Layout width m) : Plan m :=
-  .word (rowSize (valueRow w).pin) 4 fun size =>
-    .action (.seq ((valueRow w).load (nextSite w) (siteWord size) (List.finRange 32)) (change w))
+/-- The operand names either a literal or one register row. Read the
+complete type byte before the destination or cache can be changed. -/
+def typePlan (p : WalkPayload.Ports n m bs cs) (operand : UInt8) (next : UInt8 → Plan m) : Plan m :=
+  let src := operand &&& 0xbf
+  if h : 0x10 ≤ src.toNat ∧ src.toNat < 0x1f then
+    let row := p.store.inside ((StoreFrame.store bs cs).register ⟨src.toNat-16,by omega⟩)
+    .word (rowSize row.pin) 1 fun len =>
+      if len=1 then .word (operandByte row 0) 255 fun b => next b.toUInt8
+      else WalkValue.fail
+  else next src
 
-def explicit (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (tag : Nat) :=
-  WalkValue.source p.store (valueRow w) short p.fee tag (explicitValue w)
+def signature (p : WalkPayload.Ports n m bs cs) (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m)
+    (leaf : Fin 32 → BytePins m) (a : Fin (ann.getD 0) → BytePins m) (w : Layout width m)
+    (short : 8≤bs) (pc len dst : Nat) : Plan m :=
+  if len≠2 then WalkValue.fail else (p.fee.plan 25).seq (.word (code p (pc+1)) 255 fun f =>
+    typePlan p f.toUInt8 fun flag =>
+      let index := (VM.CCrypto.sighashSlot flag).toNat
+      if valid : index<7 then
+        let cell : Fin 7 := ⟨index,valid⟩
+        (.action (setPosition w (VM.codePosition pc f.toUInt8)) : Plan m).seq
+          ((fetch s ann raw leaf a w flag cell).seq (emit p w short cell dst))
+      else WalkValue.fail)
 
 theorem row_next (w : Layout width m) : before (valueRow w) (nextSite w) :=
   slices_before _ _ _ _ _ _ _ (by omega)
@@ -180,27 +187,11 @@ theorem off_next (w : Layout width m) (j : Fin m) (h : w.localPin j=none) : (nex
 theorem off_site (w : Layout width m) (j : Fin m) (h : w.localPin j=none) : (site w).localPin j=none := by
   simp [site,slice,state,Layout.inside,h]
 
-private def save (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst : Nat) : Plan m :=
-  let row := WalkFields.row 4 fun b j => if h : 8*(3-b)+j<32 then .pin ⟨8*(3-b)+j,h⟩ else .literal false
-  (Plan.action ((nextSite w).load (valueRow w) row (List.finRange Width))).seq (WalkValue.write p.store (valueRow w) (by omega) dst)
-
-private def sigSite (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
-    (mainSize : Fin 32 → Fin m) (here : Nat → Layout 32 m → Plan m) (pc len : Nat) : Plan m :=
-  .word (code p (pc+2)) 255 fun tag => if tag<254 then
-    if len=3 then explicit p w short tag else WalkValue.fail
-  else
-    let locate := fun tail => .word mainSize 4000000 fun size =>
-      (p.fee.plan (VM.units size)).seq ((here pc (nextSite w)).seq
-        ((Plan.action (TimelockCompare.le (fun i => if h : i<32 then .pin ((nextSite w).pin ⟨i,h⟩) else .literal false)
-          (TimelockCompare.constant 0xfffffffe) 32)).seq (tail.seq (.action (change w)))))
-    if tag=255 then if len=3 then locate (.action .skip) else WalkValue.fail
-    else if len=4 then .word (code p (pc+3)) 14 (fun dst => locate (save p w short dst)) else WalkValue.fail
-
 /-- Transaction opcode arms share the authenticated program, raw
 transaction and live machine state, including registers and bank zero. -/
 def plan {s : Shape} {ann : Option Nat} (p : WalkPayload.Ports n m bs cs) (w : Layout width m)
     (raw : Layout (total s*8) m) (leaf : Fin 32 → BytePins m) (annex : Fin (ann.getD 0) → BytePins m)
-    (short : 8≤bs) (mainSize : Fin 32 → Fin m) (here : Nat → Layout 32 m → Plan m)
+    (short : 8≤bs)
     (next : UInt8 → Nat → Nat → Plan m) (h : UInt8) (pc len : Nat) : Plan m :=
   if h.toNat/16=13 then signature p s ann raw leaf annex w short pc len (h.toNat%16)
   else if h.toNat/16=11 then .word (code p (pc+1)) 255 fun
@@ -208,16 +199,15 @@ def plan {s : Shape} {ann : Option Nat} (p : WalkPayload.Ports n m bs cs) (w : L
     | 0x12 => locks p s raw w short .blocks pc len
     | 0x1c => locks p s raw w short .time pc len
     | 0x1d => locks p s raw w short .intervals pc len
-    | 0x1b => sigSite p w short mainSize here pc len
     | _ => next h pc len
   else next h pc len
 
 /-- A SIGHASH family tag routes independently of the policy extension. -/
 theorem signature_route {s : Shape} {ann : Option Nat} (p : WalkPayload.Ports n m bs cs) (w : Layout width m)
     (raw : Layout (total s*8) m) (leaf : Fin 32 → BytePins m) (a : Fin (ann.getD 0) → BytePins m)
-    (short : 8≤bs) (size : Fin 32 → Fin m) (here : Nat → Layout 32 m → Plan m)
+    (short : 8≤bs)
     (fallback : UInt8 → Nat → Nat → Plan m) (h : UInt8) (pc len : Nat) (family : h.toNat/16=13) :
-    plan p w raw leaf a short size here fallback h pc len=signature p s ann raw leaf a w short pc len (h.toNat%16) := by
+    plan p w raw leaf a short fallback h pc len=signature p s ann raw leaf a w short pc len (h.toNat%16) := by
   rw [plan,if_pos family]
 
 end RegScript.NanoBase.WalkTransaction

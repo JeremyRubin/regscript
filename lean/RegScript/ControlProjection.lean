@@ -15,6 +15,18 @@ structure Projects (view : σ → τ) (p : Effects σ) (q : Effects τ) : Prop w
   ordinary : ∀ ords off h args s,(p.ordinary ords off h args s).map view = q.ordinary ords off h args (view s)
   bank : ∀ ords dst k id age s,(p.bank ords dst k id age s).map view = q.bank ords dst k id age (view s)
 
+  routine : ∀ id ords off h args s, (p.routineOrdinary id ords off h args s).map view =
+    q.routineOrdinary id ords off h args (view s)
+
+theorem Projects.callee {view : σ → τ} {p : Effects σ} {q : Effects τ}
+    (eq : Projects view p q) (id : Nat) : Projects view (p.callee id) (q.callee id) :=
+  ⟨eq.debit,eq.dispatch,eq.source,eq.write,eq.peek,eq.routine id,eq.bank,eq.routine⟩
+
+theorem Projects.located {view : σ → τ} {p : Effects σ} {q : Effects τ}
+    (eq : Projects view p q) (d : Directory) : Projects view (p.located d) (q.located d) :=
+  ⟨eq.debit,eq.dispatch,eq.source,eq.write,eq.peek,fun _ _ => eq.ordinary _ _,eq.bank,
+    fun _ _ _ => eq.ordinary _ _⟩
+
 def ProjectsCall (view : σ → τ) (a : Invoke σ) (b : Invoke τ) :=
   ∀ ords ifs id s,(a ords ifs id s).map view = b ords ifs id (view s)
 

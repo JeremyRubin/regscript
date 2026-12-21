@@ -11,7 +11,7 @@ inductive Admitted (d : Directory) (mode : Bool) : Atom → Prop where
   | core (h args) (form : Core h args) : Admitted d mode (.ordinary h args)
   | policy (h k args) (group : h.toNat/16=11) (form : Policy k args)
       (allowed : k≠12 ∧ k≠13 ∧ k≠15 ∧ k≠62 ∧ k≠63 ∧ ¬(64≤k.toNat ∧ k.toNat≤166))
-      (definition : mode=true → k≠27) (dst : (42≤k.toNat ∧ k.toNat≤46) ∨ h=176 ∨ requiresZero k=false) :
+      (dst : (42≤k.toNat ∧ k.toNat≤46) ∨ h=176 ∨ requiresZero k=false) :
       Admitted d mode (.ordinary h (k::args))
   | call (id : Nat) (main : mode=false) (target : id<d.routines.length) : Admitted d mode (.call id)
   | batch (b : ReleaseBatch.Batch) (main : mode=false) (wire rest : Bytes)
@@ -66,8 +66,6 @@ private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UI
       split at hit
       · exact False.elim (bankOrdinary _ _ _ _ _ hit)
       rename_i bank
-      split at hit <;> try contradiction
-      rename_i defn
       simp only [bind,Option.bind_eq_some_iff] at hit
       obtain ⟨shape,raw,out⟩ := hit
       cases Option.some.inj out
@@ -75,8 +73,7 @@ private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UI
       have allowed : k≠12 ∧ k≠13 ∧ k≠15 ∧ k≠62 ∧ k≠63 ∧ ¬(64≤k.toNat ∧ k.toNat≤166) := by
         simp only [ReleaseControl.policyMarker,Bool.or_eq_true,decide_eq_true_eq,Bool.and_eq_true] at live bank
         refine ⟨?_,?_,?_,?_,?_,by omega⟩ <;> intro eq <;> subst k <;> simp at *
-      have site : mode=true → k≠27 := by intro on eq;subst mode;subst k;simp at defn
-      exact .policy h k a group form allowed site dst
+      exact .policy h k a group form allowed dst
   · simp [frame,group,Option.bind_eq_some_iff] at hit
     exact .core h args (core h input args rest group hit)
 

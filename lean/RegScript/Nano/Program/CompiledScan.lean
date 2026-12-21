@@ -92,7 +92,7 @@ private inductive PolicyAction
 private def policyAction (zero : Bool) (k : UInt8) : PolicyAction :=
   let n := k.toNat
   if ReleaseControl.policyMarker n then .marker
-  else if n = 27 || n = 62 || n = 63 || (64 ≤ n && n ≤ 166) then .context
+  else if n = 62 || n = 63 || (64 ≤ n && n ≤ 166) then .context
   else if 42 ≤ n && n ≤ 46 then .fixed (if n ≤ 43 then 1 else if n = 44 then 2 else 3)
   else if !zero && Wire.CPolicyFrame.requiresZero k then .marker
   else match (Wire.CPolicyFrame.format k).toNat with
@@ -384,14 +384,13 @@ private theorem policy_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
     simp only [tagPolicy,policyAction,ReleaseControl.frame,ReleaseControl.policy,family,Wire.CPolicyFrame.frame_eq]
     by_cases invalid : ReleaseControl.policyMarker k.toNat = true
     · simp [invalid,observed]
-    · by_cases extra : k.toNat=27 ∨ k.toNat=62 ∨ k.toNat=63 ∨ 64 ≤ k.toNat ∧ k.toNat ≤ 166
+    · by_cases extra : k.toNat=62 ∨ k.toNat=63 ∨ 64 ≤ k.toNat ∧ k.toNat ≤ 166
       · simp [invalid,extra,or_assoc]
       · simp only [Bool.or_eq_true,decide_eq_true_eq,Bool.and_eq_true] at *
         have nc : ¬k.toNat=62 := by omega
         have nid : ¬k.toNat=63 := by omega
         have nb : ¬(64 ≤ k.toNat ∧ k.toNat ≤ 166) := by omega
-        have nd : ¬k.toNat=27 := by omega
-        simp [nc,nid,nb,nd,zero,invalid]
+        simp [nc,nid,nb,zero,invalid]
         by_cases ext : 42 ≤ k.toNat ∧ k.toNat ≤ 46
         · simp only [if_pos ext]
           right; apply same
@@ -1422,14 +1421,13 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
       have zero : (h.toNat%16=0) ↔ h=176 := by rw [← UInt8.toNat_inj]; change _ ↔ h.toNat=176; omega
       by_cases invalid : ReleaseControl.policyMarker k.toNat = true
       · simp [policyAction,invalid] at act
-      · by_cases extra : k.toNat=27 ∨ k.toNat=62 ∨ k.toNat=63 ∨ 64 ≤ k.toNat ∧ k.toNat ≤ 166
+      · by_cases extra : k.toNat=62 ∨ k.toNat=63 ∨ 64 ≤ k.toNat ∧ k.toNat ≤ 166
         · simp [policyAction,invalid,extra,or_assoc] at act
         · have nc : ¬k.toNat=62 := by omega
           have nid : ¬k.toNat=63 := by omega
           have nb : ¬(64 ≤ k.toNat ∧ k.toNat ≤ 166) := by omega
-          have nd : ¬k.toNat=27 := by omega
           simp only [ReleaseControl.frame,pol,ReleaseControl.policy,Wire.CPolicyFrame.frame_eq]
-          simp [nc,nid,nb,nd,invalid]
+          simp [nc,nid,nb,invalid]
           by_cases ext : 42 ≤ k.toNat ∧ k.toNat ≤ 46
           · simp [policyAction,invalid,extra,ext,or_assoc] at act
             subst w

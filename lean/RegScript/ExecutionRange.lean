@@ -76,8 +76,8 @@ theorem enter_projects
         (fun _ _ _ => calls _ _ _ _) _ _ _ _ _ _ _ _ _ got) ?_
       exact fun _ _ => .ret _
 
-/-- Each borrowed range retains its absolute program base. Relative
-offsets still go to the VM and keep SIGSITE numbering unchanged. -/
+/-- Each borrowed range retains its absolute program base. The VM
+rebases local instruction offsets using the directory. -/
 def range (base : Nat) (d : Directory) (definition : Bool) (e : Effects σ)
     (plain : ReleaseControl.Invoke σ) (call : Invoke σ) :
     Nat → Nat → Depth → Bytes → List Nat → Nat → σ → Run σ

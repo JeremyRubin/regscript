@@ -1,23 +1,11 @@
 import RegScript.CSource.Walk.Code
 import RegScript.CSourceDriver
-import RegScript.NativeLayout
 
 namespace RegScript.CSource.Step
 open Driver Native.Execute
 
-/-- The two parameters are passed by value. Layout and machine cells are
-mutable, but a callee cannot change whether the caller's pointer is null. -/
 structure Mode where
   scan : Bool
-  layout : Bool
-
-structure Layout where
-  offset : UInt32
-  start : Fin 4 → Option UInt64
-  count : Fin 4 → Option UInt8
-  ordinal : Fin 4 → Option UInt8
-  next : UInt64
-  result : UInt64
 
 /-- Absolute reader offsets are size_t on the 64-bit ABI. Inactive arrays
 may contain uninitialized slots. The opaque payload carries the remainder
@@ -30,7 +18,6 @@ structure State (μ : Type) where
   slots : Scratch
   inLoop : Bool
   ordinal : UInt8
-  layout : Layout
   payload : μ
 
 /-- The caller fixes the original program span. The second call receives the
@@ -44,8 +31,6 @@ private structure Locals (μ : Type) where
   st : State μ
   frame : Option (Fin 36) := none
   header : Option Status := none
-  start : Option UInt64 := none
-  width : Option UInt64 := none
 
 def wordIndex (n : Nat) (x : UInt32) : Option (Fin n) :=
   if h : x.toNat < n then some ⟨_, h⟩ else none
@@ -63,10 +48,6 @@ private def test (m : Mode) (h : Helpers μ) (l : Locals μ) (c : Test) : Option
     let j ← wordIndex 4 (s.loops - 1)
     let (again, t) ← h.nextRepeat i j s
     return (again, {l with st := t})
-  | .layout => return (m.layout, l)
-  | .target =>
-    let f ← frame l
-    return (s.layout.offset >= f.resume - f.len.toUInt32 && s.layout.offset < f.resume, l)
   | .execute => return (!m.scan, l)
   | .falseArm =>
     if !m.scan then return (false, l)
@@ -89,18 +70,6 @@ private def action (m : Mode) (h : Helpers μ) (l : Locals μ) (a : Action) (k :
   | .more => return (.more, s)
   | .frame => k {l with frame := some (← wordIndex 36 (s.depth - 1))}
   | .decLoops => k {l with st.loops := s.loops - 1}
-  | .start =>
-    let i ← wordIndex 4 s.loops
-    k {l with start := some (← s.layout.start i)}
-  | .width => k {l with width := some (s.layout.next - (← l.start))}
-  | .addResult =>
-    let i ← wordIndex 4 s.loops
-    let delta := (← l.width) * (← s.layout.ordinal i).toUInt64
-    k {l with st.layout.result := s.layout.result + delta}
-  | .next =>
-    let i ← wordIndex 4 s.loops
-    let n := (← l.start) + (← l.width) * ((← s.layout.count i).toUInt64 + 1)
-    k {l with st.layout.next := n}
   | .inLoop => k {l with st.inLoop := s.loops != 0}
   | .outer => k {l with st.ordinal := (← frame l).outer}
   | .falseLimit => k {l with st.limit := (← frame l).resume.toUInt64}
@@ -120,7 +89,7 @@ private def eval (m : Mode) (h : Helpers μ) : Code → Next μ → Next μ
   | .elseIf a yes b other, k => branch m h a (eval m h yes k) (branch m h b (eval m h other k) k)
 
 def runCode (code : Code) (m : Mode) (h : Helpers μ) (s : State μ) : Option (Status × State μ) :=
-  eval m h code (fun _ => none) ⟨s, none, none, none, none⟩
+  eval m h code (fun _ => none) ⟨s, none, none⟩
 
 private theorem eval_flatten (m : Mode) (h : Helpers μ) (p : Code) (rest : Option Code)
     (k : Next μ) :
@@ -177,7 +146,7 @@ theorem call_if (m : Mode) (h : Helpers μ) (s : State μ) (i : Fin 36) (f : Fra
     call m h s =
       if m.scan && s.pos < f.resume.toUInt64 then some (.more, {s with limit := f.resume.toUInt64})
       else some (.more, {s with pos := f.resume.toUInt64, limit := f.parentEnd.toUInt64, depth := s.depth - 1}) := by
-  obtain ⟨scanning, layout⟩ := m
+  obtain ⟨scanning⟩ := m
   cases scanning <;> by_cases more : s.limit < f.resume.toUInt64 <;>
     simp [call_eq, runCode, body, eval, action, branch, test, frame, atEnd, live, top, slot, isIf, more]
 
@@ -194,50 +163,15 @@ frame address, even when the helper has updated that frame. -/
 theorem call_repeat_end (m : Mode) (h : Helpers μ) (s t : State μ) (i : Fin 36) (j : Fin 4)
     (f saved : FrameEnd.FrameWords) (atEnd : s.pos = s.limit) (live : s.depth ≠ 0)
     (top : wordIndex 36 (s.depth - 1) = some i) (loopSlot : wordIndex 4 (s.loops - 1) = some j)
-    (slot : s.slots.frames i = some f) (isRepeat : f.visits ≠ 0) (ordinary : m.layout = false)
+    (slot : s.slots.frames i = some f) (isRepeat : f.visits ≠ 0)
     (visit : h.nextRepeat i j s = some (false, t)) (after : t.slots.frames i = some saved) :
     let k := t.loops - 1
     let p := {t with depth := t.depth - 1, loops := k, pos := saved.resume.toUInt64, limit := saved.parentEnd.toUInt64}
     call m h s = some (.more, if m.scan then p else {p with inLoop := k != 0, ordinal := saved.outer}) := by
-  obtain ⟨scanning, layout⟩ := m
-  cases ordinary
+  obtain ⟨scanning⟩ := m
   cases scanning <;> simp [call_eq, runCode, body, eval, action, branch, test, frame, atEnd, live, top,
     loopSlot, slot, isRepeat, visit, after]
 
-local instance : NatCast UInt64 := ⟨UInt64.ofNat⟩
-
-/-- On layout closure the two actual uint64 accumulators implement
-Native.Layout.closeRepeat. The saved ordinal is read only for a target inside
-this repeat; copies and ordinal originate in distinct uint8 fields. -/
-theorem call_repeat_layout (m : Mode) (h : Helpers μ) (s t : State μ) (i : Fin 36) (j k : Fin 4)
-    (f saved : FrameEnd.FrameWords) (atEnd : s.pos = s.limit) (live : s.depth ≠ 0)
-    (top : wordIndex 36 (s.depth - 1) = some i) (loopSlot : wordIndex 4 (s.loops - 1) = some j)
-    (slot : s.slots.frames i = some f) (isRepeat : f.visits ≠ 0) (layout : m.layout = true)
-    (visit : h.nextRepeat i j s = some (false, t)) (after : t.slots.frames i = some saved)
-    (counter : wordIndex 4 (t.loops - 1) = some k) (base : UInt64) (copies ord : UInt8)
-    (baseSlot : t.layout.start k = some base) (countSlot : t.layout.count k = some copies)
-    (ordSlot : saved.resume - saved.len.toUInt32 ≤ t.layout.offset ∧ t.layout.offset < saved.resume →
-      t.layout.ordinal k = some ord) :
-    let lower := (saved.resume - saved.len.toUInt32).toNat
-    let counts := Native.Layout.closeRepeat t.layout.offset.toNat lower saved.resume.toNat base
-      (copies.toNat + 1) ord.toNat ⟨t.layout.next, t.layout.result⟩
-    call m h s = some (.more, {t with
-      depth := t.depth - 1
-      loops := t.loops - 1
-      pos := saved.resume.toUInt64
-      limit := saved.parentEnd.toUInt64
-      layout := {t.layout with next := counts.next, result := counts.selected}}) := by
-  by_cases hit : saved.resume - saved.len.toUInt32 ≤ t.layout.offset ∧ t.layout.offset < saved.resume
-  · have ordinal := ordSlot hit
-    simp [call_eq, runCode, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot,
-      isRepeat, visit, layout, counter, baseSlot, countSlot, after, hit.1, hit.2, ordinal,
-      Native.Layout.closeRepeat, ← UInt32.le_iff_toNat_le, ← UInt32.lt_iff_toNat_lt]
-  · simp [call_eq, runCode, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot,
-      isRepeat, visit, layout, counter, baseSlot, countSlot, after, hit,
-      Native.Layout.closeRepeat, ← UInt32.le_iff_toNat_le, ← UInt32.lt_iff_toNat_lt]
-
-/-- Empty active frame stacks terminate both passes, with an unchanged
-workspace. The raw-byte scanner and physical executor have the same exits. -/
 theorem complete_agrees (ctx : VM.Context) (wire : Bytes) (st : VM.Machine) (ids : List Nat)
     (m : Mode) (h : Helpers μ) (s : State μ) (atEnd : s.pos = s.limit) (empty : s.depth = 0) :
     call m h s = some (.complete, s) ∧
@@ -249,12 +183,12 @@ theorem complete_agrees (ctx : VM.Context) (wire : Bytes) (st : VM.Machine) (ids
 /-- Scanning a saved IF either exposes the still-unscanned false arm or
 pops the frame. The source and native scanner select identical byte ranges. -/
 theorem scan_if_agrees (wire : Bytes) (rest : List Native.Scan.Saved)
-    (layout : Bool) (h : Helpers μ) (s : State μ) (i : Fin 36) (f : FrameEnd.FrameWords)
+    (h : Helpers μ) (s : State μ) (i : Fin 36) (f : FrameEnd.FrameWords)
     (atEnd : s.pos = s.limit) (live : s.depth ≠ 0) (top : wordIndex 36 (s.depth - 1) = some i)
     (slot : s.slots.frames i = some f) (isIf : f.visits = 0) :
     let saved : Native.Scan.Saved := ⟨false, f.resume.toNat, f.parentEnd.toNat⟩
     let active := if s.pos < f.resume.toUInt64 then saved :: rest else rest
-    ∃ t, call ⟨true, layout⟩ h s = some (.more, t) ∧
+    ∃ t, call ⟨true⟩ h s = some (.more, t) ∧
       Native.Scan.step wire ⟨s.pos.toNat, s.limit.toNat, saved :: rest⟩ =
         .inr ⟨t.pos.toNat, t.limit.toNat, active⟩ := by
   dsimp only
@@ -272,7 +206,7 @@ theorem execute_if_agrees (ctx : VM.Context) (wire : Bytes) (st : VM.Machine) (i
     (rest : List Native.Execute.Saved) (h : Helpers μ) (s : State μ) (i : Fin 36) (f : FrameEnd.FrameWords)
     (atEnd : s.pos = s.limit) (live : s.depth ≠ 0) (top : wordIndex 36 (s.depth - 1) = some i)
     (slot : s.slots.frames i = some f) (isIf : f.visits = 0) :
-    ∃ t, call ⟨false, false⟩ h s = some (.more, t) ∧
+    ∃ t, call ⟨false⟩ h s = some (.more, t) ∧
       executionStep ctx wire (⟨s.pos.toNat, s.limit.toNat, f.view :: rest, ids.map UInt8.toNat⟩, st) =
         some (.inr (⟨t.pos.toNat, t.limit.toNat, rest, ids.map UInt8.toNat⟩, st)) := by
   rw [call_if _ h s i f atEnd live top slot isIf]

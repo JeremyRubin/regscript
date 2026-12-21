@@ -71,11 +71,11 @@ private theorem byteJump (pins : BytePins m) (k : Nat → Plan m) (f : Frame m) 
 
 theorem lock_gate {s : Shape} {ann : Option Nat} (p : WalkPayload.Ports n m bs cs) (w : Layout width m)
     (raw : Layout (total s*8) m) (leaf : Fin 32 → BytePins m) (annex : Fin (ann.getD 0) → BytePins m)
-    (short : 8≤bs) (mainSize : Fin 32 → Fin m) (here : Nat → Layout 32 m → Plan m)
+    (short : 8≤bs)
     (fallback : UInt8 → Nat → Nat → Plan m) (h : UInt8) (pc : Nat) (f : Frame m)
     (mode : CTimelock.Mode) (tag : UInt8) (family : h.toNat/16=11)
     (cmd : octet (p.source.get f) (p.code (pc+1))=mode.op) (operand : octet (p.source.get f) (p.code (pc+2))=tag) :
-    eval (plan p w raw leaf annex short mainSize here fallback h pc 3) f=
+    eval (plan p w raw leaf annex short fallback h pc 3) f=
       eval (WalkValue.source p.store (valueRow w) short p.fee tag.toNat (.word (rowSize (valueRow w).pin) 5
         (fun len => TimelockCompare.check s raw (operandByte (valueRow w)) len mode))) f := by
   rw [plan,if_neg (by omega),if_pos family,byteJump]
@@ -99,8 +99,7 @@ theorem source_lock (host : ReleaseMachine.Host) (ords : List Nat) (pc dst : Nat
   rw [ReleaseMachine.sourcePolicy_eq]
   simp only [ReleaseMachine.policy,ReleaseMachine.codeByte,code,bind,StateT.bind,pure,Option.bind_some]
   have arm : CSource.ReleaseRoute.wireArm mode.op = .timelock := by cases mode <;> rfl
-  have diff : mode.op≠0x1b := by cases mode <;> decide
-  rw [if_neg diff,arm]
+  rw [arm]
   have input_ : ReleaseMachine.input false ords {st with code:=sel::rest} =
       ReleaseMachine.source ords.head? sel {st with code:=rest} := rfl
   have stage (v : Bytes × ReleaseMachine.State) : (do

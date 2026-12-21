@@ -16,18 +16,13 @@ def services (max : Nat) (memory : Bytes) : Services :=
 structure State where
   reader : Reader
   width : Option UInt8 := none
-  selector : Option UInt8 := none
   n : Option Nat := none
   arity : Option Nat := none
-
-def save := cEnumValue! "SIGSITE_SAVE"
 
 /-- The only variable product in the switch uses a promoted byte. -/
 def number (s : State) : Expr → Option Nat
   | .num n "int" | .num n "unsigned int" => some n
-  | .enumVal "SIGSITE_SAVE" => some save
   | .load (.var "width" "uint8_t") => s.width.map UInt8.toNat
-  | .load (.var "selector" "uint8_t") => s.selector.map UInt8.toNat
   | .load (.var "n" "uint64_t") => s.n
   | .load (.var "arity" "unsigned int") => s.arity
   | .convert .integral "size_t" e | .convert .integral "int" e
@@ -47,8 +42,6 @@ def call (services : Services) (s : State) : Expr → Option (Bool × Option Sta
     match dst with
     | "width" => return reply ((services.byte s.reader).map fun (b,r) =>
         {s with width := some b,reader := r})
-    | "selector" => return reply ((services.byte s.reader).map fun (b,r) =>
-        {s with selector := some b,reader := r})
     | _ => none
   | .call "_Bool" (.convert .function "_Bool (*)(Reader *, uint64_t *)"
       (.fn "rs_compact" "_Bool (Reader *, uint64_t *)"))

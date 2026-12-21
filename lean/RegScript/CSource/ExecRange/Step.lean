@@ -103,8 +103,7 @@ private theorem gather_at (read : Nat → Option UInt8) (n : Nat) (ords : List N
         · obtain ⟨u,readAt,entry⟩ := earlier i (by omega)
           exact ⟨u,readAt,by rw [List.reverse_cons,List.getElem?_append_left (by simp [sz]; omega)]; exact entry⟩
 
-/-- Source SIGSITE borrows this array directly from the main executor.
-The logical innermost-first order reverses the physical slot numbering. -/
+/-- The logical innermost-first order reverses the physical slot numbering. -/
 theorem activeOrds_main_slot {s : Step.State σ} {ords : List Nat} (ok : activeOrds [] s = some ords)
     (i : Fin 4) (live : i.val < s.loops.toNat) :
     ∃ v, s.slots.ordinals i = some v ∧ ords.reverse[i.val]? = some v.toNat := by
@@ -236,7 +235,7 @@ def header (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Boo
     | some t => return (.complete,t)
 
 def stepWith (read : Step.State σ → Option (Status × Step.State σ)) :=
-  Step.call ⟨false,false⟩ (Step.withSourceRepeat (fun _ => read))
+  Step.call ⟨false⟩ (Step.withSourceRepeat (fun _ => read))
 
 def step (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Bool)
     (outer : List Nat) (wire : Bytes) :=

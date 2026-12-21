@@ -13,8 +13,6 @@ structure Arms where
   fetch : Stmt
   split : Stmt
   early : Stmt
-  position : Stmt
-  layout : Stmt
   charge : Stmt
   repeatTest : Expr
   repeatBody : Stmt
@@ -26,27 +24,26 @@ structure Arms where
   call : Stmt
   bankTest : Expr
   bank : Stmt
-  site : Stmt
   zero : Stmt
   ifTest : Expr
   branch : Stmt
   policy : Stmt
   base : Stmt
 
-/-- The dispatch and layout projections check the tests and surrounding
+/-- The dispatch and control projections check the tests and surrounding
 statements. Keep all bodies in the same order as the typed branches. -/
 def extract : Program → Option Arms
   | ⟨"walk_header","Outcome","static inline ",[⟨"m","Machine *",none,none,false⟩,
-        ⟨"program","RsSpan",none,none,false⟩,⟨"scan","_Bool",none,none,false⟩,
-        ⟨"layout","Layout *",none,none,false⟩,⟨"s","WalkState *",none,none,false⟩],
-      .block [readerDecl,fetch,split,early,position,layout,charge,
+        ⟨"scan","_Bool",none,none,false⟩,
+        ⟨"s","WalkState *",none,none,false⟩],
+      .block [readerDecl,fetch,split,early,charge,
         .branch repeatTest repeatBody (.branch policyTest
           (.block [.declare [⟨"kind","uint8_t",none,none,false⟩],kind,
-            .branch deques (.block [marker,batch,call,.branch bankTest bank .absent,site]) .absent,
+            .branch deques (.block [marker,batch,call,.branch bankTest bank .absent]) .absent,
             zero,.branch ifTest branch policy]) base),
         .ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))]⟩ =>
-    some {readerDecl,fetch,split,early,position,layout,charge,repeatTest,repeatBody,policyTest,
-          kind,deques,marker,batch,call,bankTest,bank,site,zero,ifTest,branch,policy,base}
+    some {readerDecl,fetch,split,early,charge,repeatTest,repeatBody,policyTest,
+          kind,deques,marker,batch,call,bankTest,bank,zero,ifTest,branch,policy,base}
   | _ => none
 
 /-- Reuse the kernel-checked parse across all nine projections. -/

@@ -63,31 +63,4 @@ theorem routineAtoms (d : Directory) (wire : Bytes) (r : Routine) (defined : rou
     subst r
     exact scanAtoms d true wire xs read P step _ _ _ found
 
-private def legal : Atom → Prop
-  | .ordinary h args => h.toNat/16=11 → args.head?≠some 27
-  | _ => True
-
-private theorem regular (d : Directory) (wire : Bytes) (pc len depth w : Nat) (a : Atom)
-    (read : source d true wire pc len depth=.atom w a) : legal a := by
-  cases a with
-  | bank | call | batch => trivial
-  | ordinary h args =>
-    intro family site
-    obtain ⟨_,tail,part⟩ := TapeBytes.ordinaryPrefix _ _ _ _ _ _ _ _ _ read
-    cases args with
-    | nil => cases site
-    | cons k args =>
-      cases site
-      simp only [List.cons_append,source,part,CompiledScan.read_eq,Scanner.frame_eq] at read
-      simp [frame,show policyMarker 27=false from rfl,show (h.toNat/16!=11)=false by simp [family],token] at read
-
-/-- Neither SIGSITE selector can execute in an admitted routine,
-including in branches and loops that contain a valid raw header. -/
-theorem definitionSite {d : Directory} {origin pc os h k args}
-    (path : Located d true origin os pc (.ordinary h (k::args))) (family : h.toNat/16=11) : k≠27 := by
-  obtain ⟨wire,_,r,defined,inner,_,_,found⟩ := path
-  have safe := routineAtoms d wire r defined legal (regular d wire) _ _ _ found
-  intro eq
-  exact safe family (by rw [eq];rfl)
-
 end RegScript.NanoBase.AtomPath

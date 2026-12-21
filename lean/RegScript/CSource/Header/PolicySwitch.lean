@@ -52,7 +52,7 @@ private def groups (after : Stmt) : List Stmt → Option (List (List String × L
 def split : Program → Option (List (List String × List Stmt))
   | ⟨"scan_policy","Outcome","static ",[⟨"r","Reader *",none,none,false⟩,⟨"kind","unsigned int",none,none,false⟩],
       .block [.declare [⟨"n","uint64_t",none,none,false⟩],
-        .declare [⟨"width","uint8_t",none,none,false⟩,⟨"selector","uint8_t",none,none,false⟩],
+        .declare [⟨"width","uint8_t",none,none,false⟩],
         .declare [⟨"arity","unsigned int",none,none,false⟩],
         .switch (.load (.param "kind" "unsigned int")) (.block stmts),.ret e]⟩ =>
     groups (.ret e) stmts
@@ -95,9 +95,8 @@ def slot (format : Nat) :=
   match format with
   | 6 => 0
   | 4 => 1
-  | 7 => 2
-  | 8 => 7
-  | n => 3 + n
+  | 8 => 6
+  | n => 2 + n
 
 theorem index_eq (kind : UInt8) :
     index table.labels kind = slot (ReleaseFrame.scanPolicyFormat kind).toNat := by

@@ -64,7 +64,7 @@ def tick (d : Directory) (wire : Bytes) (c : Step.State Unit) :
   else
     let f := tagged d wire c.loops.toNat (ScanEngine.window c)
     let header := fun (_ : Step.Mode) (s : Step.State Unit) => ScanEngine.transition s (f.map Prod.fst)
-    (Step.call ⟨true,false⟩ (Step.withSourceRepeat header) c).map (·,seen f)
+    (Step.call ⟨true⟩ (Step.withSourceRepeat header) c).map (·,seen f)
 
 private theorem tick_eq (d : Directory) (wire : Bytes) {c : Step.State Unit} {s : Scan.State}
     (rep : ScanStack.Rep c s) (safe : Scan.Valid wire.length s) (size : wire.length ≤ 4000000) :

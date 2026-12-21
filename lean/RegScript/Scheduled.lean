@@ -22,8 +22,7 @@ def present (decoder : ZstdTransport.Decoder) (entry : Entry)
     let e := resolved.envelope
     let ctx := ReleaseHost.context tx idx input e
     let host : ReleaseMachine.Host := {
-      context := ctx, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg)
-      mainSize := 0, siteAt := fun _ _ => none }
+      context := ctx, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
     return entry resolved.schedule host (stream :: e.program :: tail) item.length ticks
   ).getD ReleasePublic.zero
 

@@ -44,7 +44,7 @@ private theorem enterRepeat {p : Machine σ} (parent : At outer ords ifs pos lim
 private theorem visits {σ : Type} (header : Step.Mode → Machine σ → Option (Status × Machine σ))
     (transition : Transition σ)
     {p : Machine σ} (concrete : ∀ s, p.depth.toNat < s.depth.toNat → transition s =
-      Step.call ⟨false,false⟩ (Step.withSourceRepeat header) s)
+      Step.call ⟨false⟩ (Step.withSourceRepeat header) s)
     (parent : At outer ords ifs pos lim p)
     (i : Fin 36) (j : Fin 4) (fi : i.val = p.depth.toNat) (oj : j.val = p.loops.toNat)
     (start size : Nat) (width : size < 256) (fits : start+size ≤ lim) (narrow : lim < 2^32)
