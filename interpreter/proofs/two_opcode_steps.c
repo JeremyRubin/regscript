@@ -18,7 +18,7 @@ static Outcome at(Machine *m, RsSpan program, bool scan, WalkState *s,
            s->reader.bytes.len == program.len && s->reader.pos == before);
     s->depth = s->loops = 0;
     s->reader = (Reader){program, before};
-    Outcome status = receipt_source_step(m, program, scan, NULL, s);
+    Outcome status = receipt_source_step(m, scan, s);
     assert(s->depth == 0 && s->loops == 0 && s->reader.bytes.data == program.data &&
            s->reader.bytes.len == program.len && s->reader.pos == after);
     s->depth = s->loops = 0;
@@ -26,9 +26,9 @@ static Outcome at(Machine *m, RsSpan program, bool scan, WalkState *s,
     return status;
 }
 
-Outcome checked_receipt_step(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
+Outcome checked_receipt_step(Machine *m, bool scan, WalkState *s)
 {
-    assert(!layout);
+    RsSpan program = {m->program_start, s->reader.bytes.len};
     unsigned *calls = scan ? &scan_step : &run_step;
     unsigned step = (*calls)++;
     if (step == 0) return at(m, program, scan, s, 0, 2);
