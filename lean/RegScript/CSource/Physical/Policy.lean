@@ -10,9 +10,9 @@ open VM
 open ReleaseMachine (Host)
 open ReleaseWords
 
-def site (host : Host) (ords : List Nat) (off : Nat) :
-    Action ctx (ReleaseMachine.selectSite true host ords off) := by
-  unfold ReleaseMachine.selectSite
+def site (p : SignatureSite.Plan) (ord : Option Nat) (size : Nat) (walk : Unit → Option Nat) :
+    Action ctx (SignatureSite.execute p ord size walk) := by
+  unfold SignatureSite.execute SignatureSite.finish SignatureSite.scalar
   normalizeOpcode
   opcodeSteps
 
@@ -100,8 +100,8 @@ def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : Rele
 
 def policy (host : Host) (ords : List Nat) (offset dst : Nat) :
     Action ctx (ReleaseMachine.sourcePolicy host ords offset dst) := by
-  unfold ReleaseMachine.sourcePolicy
+  unfold ReleaseMachine.sourcePolicy ReleaseMachine.sourceSite
   normalizeOpcode
-  repeat' first | exact site _ _ _ | exact policyArm _ _ _ _ _ | opcodeStep
+  repeat' first | exact site _ _ _ _ | exact policyArm _ _ _ _ _ | opcodeStep
 
 end RegScript.CSource.Physical

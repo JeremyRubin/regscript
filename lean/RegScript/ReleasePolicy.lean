@@ -1,4 +1,4 @@
-import RegScript.CSourceReleaseEffects
+import RegScript.CSource.Site.Execution
 import RegScript.CSource.Policy.Arithmetic
 import RegScript.CSource.Policy.Conversions
 import RegScript.CSource.Dispatch.Policy
@@ -40,6 +40,20 @@ def selectSite (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat) : O
     guard (v.length ≤ 4)
     pure (unsigned v)
   changeCache fun cache => CSource.Sighash.select cache v.toUInt32
+
+/-- Resolve the typed signature_site against the current reader and the
+layout walk for this invocation. -/
+def sourceSite (host : Host) (ords : List Nat) (offset : Nat) : Op Unit :=
+  SignatureSite.execute SignatureSite.selected ords.head? host.mainSize (fun _ => host.siteAt ords offset)
+
+theorem sourceSite_eq (host : Host) (ords : List Nat) (offset : Nat) :
+    sourceSite host ords offset = selectSite true host ords offset := by
+  have branch (p : Prop) [Decidable p] (a b : Op Nat) (k : Nat → Op Unit) :
+      ((if p then a else b) >>= k) = (if p then a >>= k else b >>= k) := by split <;> rfl
+  simp only [sourceSite,SignatureSite.selected_eq,SignatureSite.execute,SignatureSite.layout_eq,
+    SignatureSite.save_eq,SignatureSite.register_eq,SignatureSite.price_eq,SignatureSite.finish_run,
+    SignatureSite.scalar_run,decide_eq_true_eq,selectSite,ReleaseEffects.choose,↓reduceIte,
+    bind_assoc,branch,pure_bind,ReleaseEffects.words]
 
 def curve (fromC : Bool) (host : Host) : Op Unit := do
   let w := (← (ReleaseEffects.choose fromC none).codeByte).toNat
@@ -193,7 +207,7 @@ def policy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit := do
 boundary handlers, and the source-linked byte and truth loops. -/
 def sourcePolicy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit := do
   let op ← (ReleaseEffects.words ords.head?).codeByte
-  if op = 0x1b then selectSite true host ords offset
+  if op = 0x1b then sourceSite host ords offset
   else runArm true host ords op dst (ReleaseRoute.route op)
 
 private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
@@ -208,6 +222,6 @@ private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
 
 theorem sourcePolicy_eq (host : Host) (ords : List Nat) (offset dst : Nat) :
     sourcePolicy host ords offset dst = policy host ords offset dst := by
-  simp [sourcePolicy, policy, ReleaseEffects.words_eq, effects, selectSite, ReleaseRoute.route_eq, runArm_eq]
+  simp [sourcePolicy, sourceSite_eq, policy, ReleaseEffects.words_eq, effects, selectSite, ReleaseRoute.route_eq, runArm_eq]
 
 end RegScript.ReleaseMachine
