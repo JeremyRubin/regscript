@@ -1,5 +1,5 @@
 import RegScript.NanoAtomBytes
-import RegScript.NanoWalkBank
+import RegScript.Nano.Walk.Bank
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.TapeBytes

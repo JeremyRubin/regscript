@@ -407,7 +407,7 @@ registers, memory regions, instructions, cryptography, and work accounting.
 decoder on every transaction, witness, input index, and starting
 balance. The C theorem
 also assumes a resident workspace and successful cleanup.
-[Integrated entry](RegScript/NanoVerifier.lean) · [C-source theorem](RegScript/BaseModeProof.lean)
+[Integrated entry](RegScript/Nano/Verifier.lean) · [C-source theorem](RegScript/BaseModeProof.lean)
 
 Pass `--nano-raw` to run `RawSpend.verify` on raw inputs. The closed
 bit circuit still models the historical 4HALF decoder. The CLI accepts
@@ -445,7 +445,7 @@ The scalar evaluator keeps its bits in a tree indexed by storage address.
 A copy between separate ranges can share the source frame. A write
 replaces only the addressed bits. When the ranges overlap, the evaluator
 copies the bits in the same order as the gates.
-[Frame store](RegScript/NanoPinStore.lean) · [Scalar copies](RegScript/NanoCheckedLoad.lean)
+[Frame store](RegScript/Nano/Storage/PinStore.lean) · [Scalar copies](RegScript/Nano/Storage/CheckedLoad.lean)
 
 The normal `check_spends.py` run compares all seven raw receipt fields
 on the raw signed key-hash spend, including exact

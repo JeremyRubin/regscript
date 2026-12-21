@@ -1,4 +1,4 @@
-import RegScript.NanoControlBranch
+import RegScript.Nano.Control.ControlBranch
 
 namespace RegScript.NanoBase.LoopOrdinal
 open ControlBranch CandidateProbe

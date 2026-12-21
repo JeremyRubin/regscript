@@ -1,6 +1,6 @@
 import RegScript.NanoOrdinaryRow
-import RegScript.NanoOperandRoute
-import RegScript.NanoLocalCall
+import RegScript.Nano.Operand.Route
+import RegScript.Nano.Control.LocalCall
 
 namespace RegScript.NanoBase.OrdinaryRow
 open Std.Tactic.BVDecide ValueProgram CandidateProbe

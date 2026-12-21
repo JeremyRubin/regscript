@@ -1,4 +1,4 @@
-import RegScript.NanoExecMeter
+import RegScript.Nano.Meter.ExecMeter
 import RegScript.Nano.Control.RecordLayout
 import RegScript.Nano.Circuit.Wiring
 

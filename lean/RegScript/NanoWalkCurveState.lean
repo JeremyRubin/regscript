@@ -1,4 +1,4 @@
-import RegScript.NanoWalkValue
+import RegScript.Nano.Walk.Value
 
 namespace RegScript.NanoBase.WalkCurve
 open OperandFrame ControlBranch

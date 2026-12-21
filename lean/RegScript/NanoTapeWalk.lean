@@ -1,5 +1,5 @@
-import RegScript.NanoCheckedLoad
-import RegScript.NanoRecordTape
+import RegScript.Nano.Storage.CheckedLoad
+import RegScript.Nano.Control.RecordTape
 import RegScript.NanoCallDepth
 import RegScript.NanoLoopOrdinal
 

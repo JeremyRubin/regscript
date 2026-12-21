@@ -1,5 +1,5 @@
 import RegScript.NanoLiteralRow
-import RegScript.NanoWalkValue
+import RegScript.Nano.Walk.Value
 
 set_option maxRecDepth 4096
 

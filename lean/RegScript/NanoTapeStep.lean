@@ -1,5 +1,5 @@
 import RegScript.NanoTapeWalk
-import RegScript.NanoTokenWalk
+import RegScript.Nano.Control.TokenWalk
 
 namespace RegScript.NanoBase.TapeStep
 open ReleaseControl ProgramTokens ControlBranch TapeWalk

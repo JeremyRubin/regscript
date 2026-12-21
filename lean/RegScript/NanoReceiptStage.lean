@@ -1,4 +1,4 @@
-import RegScript.NanoFinalReceipt
+import RegScript.Nano.Receipt.FinalReceipt
 
 namespace RegScript.NanoBase.FinalReceipt
 open CandidateProbe PooledEntry

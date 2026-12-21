@@ -1,6 +1,6 @@
 import RegScript.NanoMachineWrite
 import RegScript.NanoWriteBounds
-import RegScript.NanoArithmeticCall
+import RegScript.Nano.Arithmetic.Call
 
 namespace RegScript.NanoBase.ArithmeticCall
 open OperandFrame ArithmeticFrame CandidateProbe ReleaseMachine

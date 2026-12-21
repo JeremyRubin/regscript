@@ -1,6 +1,6 @@
 import RegScript.NanoOriginalReceipt
 import RegScript.NanoRawEvaluation
-import RegScript.NanoAuth
+import RegScript.Nano.Admission.Auth
 import RegScript.BaseModeProof
 
 namespace RegScript.NanoBase.RawSpend

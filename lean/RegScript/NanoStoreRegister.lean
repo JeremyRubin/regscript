@@ -1,5 +1,5 @@
-import RegScript.NanoWalkValue
-import RegScript.NanoStoreWriteLayout
+import RegScript.Nano.Walk.Value
+import RegScript.Nano.Storage.StoreWriteLayout
 
 namespace RegScript.NanoBase.OperandFrame.StoreFrame
 open ReleaseMachine BankProgram

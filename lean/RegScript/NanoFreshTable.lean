@@ -1,5 +1,5 @@
 import RegScript.NanoFreshBank
-import RegScript.NanoStoreEmbedding
+import RegScript.Nano.Storage.StoreEmbedding
 
 namespace RegScript.NanoBase.FreshBank
 open CandidateProbe OperandFrame

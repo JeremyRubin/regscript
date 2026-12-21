@@ -1,6 +1,6 @@
-import RegScript.NanoStoreFrame
+import RegScript.Nano.Storage.StoreFrame
 import RegScript.Nano.Directory.Compare
-import RegScript.NanoPortProgram
+import RegScript.Nano.Program.PortProgram
 import RegScript.Nano.Curve.Field
 import RegScript.Nano.Curve.Root
 

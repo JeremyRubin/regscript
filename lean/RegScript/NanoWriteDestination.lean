@@ -1,4 +1,4 @@
-import RegScript.NanoStoreWriteLayout
+import RegScript.Nano.Storage.StoreWriteLayout
 
 namespace RegScript.NanoBase.OperandFrame
 open ReleaseMachine

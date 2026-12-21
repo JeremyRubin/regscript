@@ -1,5 +1,5 @@
 import RegScript.NanoPushedStore
-import RegScript.NanoWalkBank
+import RegScript.Nano.Walk.Bank
 
 namespace RegScript.NanoBase.WalkBank
 open ReleaseMachine OperandFrame ControlBranch

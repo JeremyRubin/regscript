@@ -1,6 +1,6 @@
 import RegScript.NanoGateBranch
-import RegScript.NanoControlBranch
-import RegScript.NanoPortProgram
+import RegScript.Nano.Control.ControlBranch
+import RegScript.Nano.Program.PortProgram
 
 namespace RegScript.NanoBase.GateTransfer
 open Std.Tactic.BVDecide

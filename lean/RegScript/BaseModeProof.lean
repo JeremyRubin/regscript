@@ -1,4 +1,4 @@
-import RegScript.NanoVerifier
+import RegScript.Nano.Verifier
 import RegScript.BaseMode
 import RegScript.CSourceReleaseVerifier
 import RegScript.CSource.Public.Observation

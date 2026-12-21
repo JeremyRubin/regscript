@@ -1,5 +1,5 @@
 import RegScript.NanoArithmeticStore
-import RegScript.NanoMeteredCall
+import RegScript.Nano.Meter.MeteredCall
 
 namespace RegScript.NanoBase.MeteredCall
 open ArithmeticCall OperandFrame MeteredArithmetic CandidateProbe ReleaseMachine

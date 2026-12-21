@@ -2256,7 +2256,7 @@ spend as unrelated bypasses verification. The host checks other spends
 and block weight. The [release audit](RegScript/ScheduledProofs.lean)
 checks the main proof dependencies for unexpected axioms.
 
-[`NanoBase.verifyWith_eq`](RegScript/NanoVerifier.lean) compares two Lean
+[`NanoBase.verifyWith_eq`](RegScript/Nano/Verifier.lean) compares two Lean
 implementations with a common resident decoder. `BaseMode.verifyNano_eq`
 adds the C model and its assumptions. The separate
 [`RawSpend.program_eq`](RegScript/NanoProgramReceipt.lean) proves the

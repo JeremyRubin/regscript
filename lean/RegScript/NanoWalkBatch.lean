@@ -3,8 +3,8 @@ import RegScript.NanoBatchAge
 import RegScript.NanoBatchDeltaWidth
 import RegScript.NanoLoopOrdinal
 import RegScript.Nano.Batch.Frame
-import RegScript.NanoControlBranch
-import RegScript.NanoStoreFrame
+import RegScript.Nano.Control.ControlBranch
+import RegScript.Nano.Storage.StoreFrame
 
 namespace RegScript.NanoBase.WalkBatch
 open ControlBranch OperandFrame

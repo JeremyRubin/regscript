@@ -44,7 +44,7 @@ equates this evaluator with Base for a shared decoder.
 
 The observation includes failure, the final balance, spent and remaining
 ticks, dispatches, hash calls and compression blocks.
-[Transaction entry](../lean/RegScript/NanoVerifier.lean) ·
+[Transaction entry](../lean/RegScript/Nano/Verifier.lean) ·
 [Equivalence to the C-source model](../lean/RegScript/BaseModeProof.lean)
 
 | Part of verification | What runs and what Lean establishes |
@@ -85,19 +85,19 @@ the C source model under its workspace and cleanup assumptions.
 [The seven memory operations](../lean/RegScript/NanoNamedBankAtom.lean) ·
 [Initial array contents](../lean/RegScript/NanoFreshArray.lean) ·
 [Mounted sighash](../lean/RegScript/NanoMountedSignature.lean) ·
-[Terminal receipt circuit](../lean/RegScript/NanoFinalReceipt.lean) ·
-[Public receipt equivalence](../lean/RegScript/NanoReceiptOutput.lean) ·
-[Witness-to-envelope theorem](../lean/RegScript/NanoPresentedFrame.lean) ·
-[Register and memory region representation](../lean/RegScript/NanoStoreFrame.lean) ·
-[Successive writes](../lean/RegScript/NanoWriteSequence.lean) ·
+[Terminal receipt circuit](../lean/RegScript/Nano/Receipt/FinalReceipt.lean) ·
+[Public receipt equivalence](../lean/RegScript/Nano/Receipt/ReceiptOutput.lean) ·
+[Witness-to-envelope theorem](../lean/RegScript/Nano/Presented/Frame.lean) ·
+[Register and memory region representation](../lean/RegScript/Nano/Storage/StoreFrame.lean) ·
+[Successive writes](../lean/RegScript/Nano/Storage/WriteSequence.lean) ·
 [Historical 4HALF decoder](../lean/RegScript/Nano/FourH/Frame.lean) ·
 [Structural scanner](../lean/RegScript/Nano/Program/Frame.lean) ·
 [Early-success receipt](../lean/RegScript/Nano/Admission/EarlyVerify.lean) ·
 [Memory region program](../lean/RegScript/Nano/Bank/Program.lean) ·
 [SHA-256](../lean/RegScript/Nano/Hashing/ShaMessage.lean) ·
-[Sighash flags and preimages](../lean/RegScript/NanoAllSighash.lean) ·
-[Complete Schnorr verifier](../lean/RegScript/NanoCurveSignature.lean) ·
-[Execution meter](../lean/RegScript/NanoExecMeter.lean) ·
+[Sighash flags and preimages](../lean/RegScript/Nano/Hashing/AllSighash.lean) ·
+[Complete Schnorr verifier](../lean/RegScript/Nano/Curve/Signature.lean) ·
+[Execution meter](../lean/RegScript/Nano/Meter/ExecMeter.lean) ·
 [Linked calls](../lean/RegScript/Nano/Control/Call.lean) ·
 [Authenticated timing comparison](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
 

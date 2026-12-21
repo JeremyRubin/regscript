@@ -1,6 +1,6 @@
 import RegScript.Nano.Control.RecordLayout
 import RegScript.Nano.Encoding.UlebSelect
-import RegScript.NanoControlBranch
+import RegScript.Nano.Control.ControlBranch
 import RegScript.NanoOrdinaryFrame
 
 set_option maxRecDepth 8192

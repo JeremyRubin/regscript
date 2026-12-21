@@ -1,5 +1,5 @@
 import RegScript.NanoPresentedDirectory
-import RegScript.NanoPortProgram
+import RegScript.Nano.Program.PortProgram
 import RegScript.Nano.Admission.EntryReceipt
 
 namespace RegScript.NanoBase.PresentedAdmission

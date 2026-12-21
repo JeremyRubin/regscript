@@ -1,5 +1,5 @@
 import RegScript.NanoSiteCounter
-import RegScript.NanoOperandRoute
+import RegScript.Nano.Operand.Route
 
 namespace RegScript.NanoBase.WalkSite
 open ControlBranch CandidateProbe TapeWalk OperandFrame

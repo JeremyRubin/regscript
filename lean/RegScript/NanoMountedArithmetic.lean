@@ -1,5 +1,5 @@
 import RegScript.NanoMountedArguments
-import RegScript.NanoMeteredWindow
+import RegScript.Nano.Meter.MeteredWindow
 
 set_option maxRecDepth 8192
 

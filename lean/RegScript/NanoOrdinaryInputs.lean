@@ -1,5 +1,5 @@
 import RegScript.NanoOrdinaryRelease
-import RegScript.NanoArithmeticWindow
+import RegScript.Nano.Arithmetic.Window
 
 namespace RegScript.NanoBase.OrdinaryRow
 open OperandFrame ReleaseMachine

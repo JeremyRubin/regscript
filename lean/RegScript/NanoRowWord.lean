@@ -1,4 +1,4 @@
-import RegScript.NanoValueALU
+import RegScript.Nano.Values.ValueALU
 import RegScript.CPolicyWord
 
 namespace RegScript.NanoBase.RowWord

@@ -1,5 +1,5 @@
-import RegScript.NanoStoreFrame
-import RegScript.NanoOperandPair
+import RegScript.Nano.Storage.StoreFrame
+import RegScript.Nano.Operand.Pair
 
 namespace RegScript.NanoBase.OperandFrame
 open BankProgram ReleaseMachine

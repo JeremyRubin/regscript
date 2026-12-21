@@ -1,4 +1,4 @@
-import RegScript.NanoValueBytes
+import RegScript.Nano.Values.ValueBytes
 
 set_option maxRecDepth 8192
 

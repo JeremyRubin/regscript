@@ -1,4 +1,4 @@
-import RegScript.NanoOperandSource
+import RegScript.Nano.Operand.Source
 import RegScript.Nano.Encoding.UlebSelect
 
 namespace RegScript.NanoBase.LiteralRow

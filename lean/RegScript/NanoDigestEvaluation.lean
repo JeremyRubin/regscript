@@ -1,4 +1,4 @@
-import RegScript.NanoDigestPins
+import RegScript.Nano.Hashing.DigestPins
 
 namespace RegScript.NanoBase.WalkSha
 open CandidateProbe ControlBranch OperandFrame

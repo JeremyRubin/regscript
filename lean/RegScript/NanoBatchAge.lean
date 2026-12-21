@@ -1,5 +1,5 @@
 import RegScript.Nano.Storage.PinnedWord
-import RegScript.NanoOperandStore
+import RegScript.Nano.Operand.Store
 import RegScript.ReleaseBatch
 
 namespace RegScript.NanoBase.BatchAge

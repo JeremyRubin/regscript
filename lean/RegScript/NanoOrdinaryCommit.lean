@@ -1,5 +1,5 @@
 import RegScript.NanoOrdinaryMounted
-import RegScript.NanoMeteredCall
+import RegScript.Nano.Meter.MeteredCall
 
 namespace RegScript.NanoBase.OrdinaryFrame
 open CandidateProbe OperandFrame ReleaseMachine

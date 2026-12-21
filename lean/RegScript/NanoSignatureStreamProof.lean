@@ -1,5 +1,5 @@
 import RegScript.NanoSignatureStream
-import RegScript.NanoDigestPins
+import RegScript.Nano.Hashing.DigestPins
 
 namespace RegScript.NanoBase.SignatureStream
 open ControlBranch CandidateProbe

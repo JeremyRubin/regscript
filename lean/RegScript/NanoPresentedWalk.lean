@@ -1,10 +1,10 @@
-import RegScript.NanoFee
+import RegScript.Nano.Meter.Fee
 import RegScript.NanoPresentedScan
 import RegScript.NanoConditionFrame
 import RegScript.NanoRoutineTape
 import RegScript.NanoTapeWalk
 import RegScript.NanoWalkArithmetic
-import RegScript.NanoWalkBank
+import RegScript.Nano.Walk.Bank
 import RegScript.NanoWalkEqual
 import RegScript.NanoWalkEncoding
 import RegScript.NanoBatchScope

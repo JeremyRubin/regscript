@@ -1,5 +1,5 @@
-import RegScript.NanoStoreFrame
-import RegScript.NanoOperandStore
+import RegScript.Nano.Storage.StoreFrame
+import RegScript.Nano.Operand.Store
 
 namespace RegScript.NanoBase.OperandFrame.StoreFrame
 open ReleaseMachine

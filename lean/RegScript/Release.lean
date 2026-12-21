@@ -11,7 +11,7 @@ import RegScript.Verifier.Source.Policy
 import RegScript.Verifier.Source.Value
 import RegScript.Verifier.Source.Routine
 import RegScript.Verifier.Source.Stack
-import RegScript.NanoControlProgram
+import RegScript.Nano.Control.ControlProgram
 import RegScript.NanoRawEvaluation
 import RegScript.NanoScanEvaluation
 import RegScript.NanoProgramReceipt

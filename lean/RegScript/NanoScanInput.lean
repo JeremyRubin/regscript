@@ -1,4 +1,4 @@
-import RegScript.NanoRecordTape
+import RegScript.Nano.Control.RecordTape
 import RegScript.NanoScanSpace
 
 namespace RegScript.NanoBase.ScanInput

@@ -1,5 +1,5 @@
 import RegScript.NanoFreshStore
-import RegScript.NanoPinRegion
+import RegScript.Nano.Storage.PinRegion
 
 namespace RegScript.NanoBase.FreshBank
 open CandidateProbe OperandFrame

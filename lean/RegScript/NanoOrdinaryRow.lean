@@ -1,5 +1,5 @@
-import RegScript.NanoByteALU
-import RegScript.NanoArithmeticCharge
+import RegScript.Nano.Encoding.ByteALU
+import RegScript.Nano.Arithmetic.Charge
 import RegScript.NanoLogicRow
 
 namespace RegScript.NanoBase.OrdinaryRow

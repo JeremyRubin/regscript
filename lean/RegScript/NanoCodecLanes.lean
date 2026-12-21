@@ -1,6 +1,6 @@
 import RegScript.NanoRowEncoding
 import RegScript.NanoGateTransfer
-import RegScript.NanoPacking
+import RegScript.Nano.Encoding.Packing
 
 namespace RegScript.NanoBase.RowEncoding
 open Std.Tactic.BVDecide ValueProgram CompiledMerkle

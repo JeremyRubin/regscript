@@ -1,5 +1,5 @@
 import RegScript.NanoOrdinaryInputs
-import RegScript.NanoArithmeticFuel
+import RegScript.Nano.Arithmetic.Fuel
 
 namespace RegScript.NanoBase.OrdinaryRow
 open CandidateProbe ReleaseMachine OperandFrame

@@ -1,5 +1,5 @@
 import RegScript.NanoGateTransfer
-import RegScript.NanoWalkValue
+import RegScript.Nano.Walk.Value
 import RegScript.NanoCodecLanes
 
 set_option exponentiation.threshold 4200

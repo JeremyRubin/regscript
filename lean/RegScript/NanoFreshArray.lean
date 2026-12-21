@@ -1,6 +1,6 @@
 import RegScript.NanoFreshStore
 import RegScript.NanoOtherBank
-import RegScript.NanoControlBranch
+import RegScript.Nano.Control.ControlBranch
 
 namespace RegScript.NanoBase.FreshBank
 open CandidateProbe OperandFrame ControlBranch

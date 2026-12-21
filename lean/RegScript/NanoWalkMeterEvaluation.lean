@@ -1,5 +1,5 @@
 import RegScript.NanoWalkMeter
-import RegScript.NanoControlBranch
+import RegScript.Nano.Control.ControlBranch
 
 namespace RegScript.NanoBase.WalkMeter
 open CandidateProbe ExecMeter

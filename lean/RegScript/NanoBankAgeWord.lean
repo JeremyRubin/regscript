@@ -1,4 +1,4 @@
-import RegScript.NanoWalkBank
+import RegScript.Nano.Walk.Bank
 import RegScript.NanoWalkEqual
 import RegScript.SLHFields
 

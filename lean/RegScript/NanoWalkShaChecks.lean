@@ -1,4 +1,4 @@
-import RegScript.NanoWalkSha
+import RegScript.Nano.Walk.Sha
 
 namespace RegScript.NanoBase.WalkSha.Checks
 open ControlBranch

@@ -1,4 +1,4 @@
-import RegScript.NanoWalkSha
+import RegScript.Nano.Walk.Sha
 import RegScript.NanoSignatureTemplate
 
 namespace RegScript.NanoBase.SignatureStream

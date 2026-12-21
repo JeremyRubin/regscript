@@ -1,10 +1,10 @@
 import RegScript.Nano.Curve.Domain
-import RegScript.NanoCurveSignature
+import RegScript.Nano.Curve.Signature
 import RegScript.NanoGateBranch
 import RegScript.Nano.Admission.CandidateProbe
 import RegScript.Nano.Curve
 import RegScript.Nano.Hashing.Hash
-import RegScript.NanoControlBranch
+import RegScript.Nano.Control.ControlBranch
 
 namespace RegScript.NanoBase.CurvePorts
 open Std.Tactic.BVDecide ShaMessage CandidateProbe

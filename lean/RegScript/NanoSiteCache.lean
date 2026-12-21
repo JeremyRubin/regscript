@@ -1,4 +1,4 @@
-import RegScript.NanoOperandWrite
+import RegScript.Nano.Operand.Write
 import RegScript.Nano.Circuit.Product
 
 namespace RegScript.NanoBase.SiteCache

@@ -20,7 +20,7 @@ integrated Nano evaluator (`--nano`) and the closed bit program behind
 whether the spend passes and how much work it uses, including hash
 calls. The theorems cover the whole spend, from matching the program
 to the output commitment through running its instructions.
-[Integrated Nano proof](../lean/RegScript/NanoVerifier.lean) ·
+[Integrated Nano proof](../lean/RegScript/Nano/Verifier.lean) ·
 [Closed bit program proof](../lean/RegScript/NanoProgramReceipt.lean)
 
 Lean also proves the same receipt equality for the source-linked C
@@ -128,7 +128,7 @@ to raw witnesses. Base and `--nano` also accept resident compact Zstd
 through the same C decoder. A register
 write records only the bits it updates. Lean checks that these evaluators
 follow the bit-level rules.
-[Integrated verifier](../lean/RegScript/NanoVerifier.lean) · [Closed bit-register program](../lean/RegScript/NanoRawVerifier.lean)
+[Integrated verifier](../lean/RegScript/Nano/Verifier.lean) · [Closed bit-register program](../lean/RegScript/NanoRawVerifier.lean)
 
 The scalar evaluator has its own timings. Even a one-byte `READ` must
 pass the scan, check the budget, write a register, and check for leftover
@@ -142,7 +142,7 @@ single-pass benchmark measured 14.470 ms for Base and 110 µs for C.
 All three returned the same seven receipt fields. The scalar evaluator
 now looks up bits by their storage addresses and can reuse the source
 frame when it copies bits between separate ranges.
-[Physical pin store](../lean/RegScript/NanoPinStore.lean) · [Scalar copies](../lean/RegScript/NanoCheckedLoad.lean)
+[Physical pin store](../lean/RegScript/Nano/Storage/PinStore.lean) · [Scalar copies](../lean/RegScript/Nano/Storage/CheckedLoad.lean)
 
 The following measurements predate the indexed frame implementation.
 
@@ -188,7 +188,7 @@ only runs once. Parsing the fixture still happens outside the timer.
 The native evaluator uses the scan to find instruction ranges, hashes
 bytes from the bit program, and runs curve arithmetic in machine words.
 Lean checks each shortcut against the bit program.
-[Raw evaluator](../lean/RegScript/NanoRawEvaluation.lean) · [Gate evaluator](../lean/RegScript/NanoSparseFrame.lean)
+[Raw evaluator](../lean/RegScript/NanoRawEvaluation.lean) · [Gate evaluator](../lean/RegScript/Nano/Circuit/SparseFrame.lean)
 
 ## What the last instruction had to prove
 

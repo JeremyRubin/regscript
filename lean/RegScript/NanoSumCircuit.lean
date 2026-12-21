@@ -1,6 +1,6 @@
 import RegScript.NanoWalkSum
 import RegScript.NanoFieldRows
-import RegScript.NanoStoreEmbedding
+import RegScript.Nano.Storage.StoreEmbedding
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.WalkSum

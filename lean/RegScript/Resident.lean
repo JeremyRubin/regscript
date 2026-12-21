@@ -1,5 +1,5 @@
 import RegScript.ZstdHost
-import RegScript.NanoVerifier
+import RegScript.Nano.Verifier
 import RegScript.NanoRawEvaluation
 
 /-! Resident entry points for the verification CLI and timing driver. -/

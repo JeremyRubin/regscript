@@ -1,5 +1,5 @@
 import RegScript.NanoRowWord
-import RegScript.NanoValueBytes
+import RegScript.Nano.Values.ValueBytes
 
 namespace RegScript.NanoBase.RowWord
 open Std.Tactic.BVDecide CompiledMerkle ValueProgram ShaMessage

@@ -1,5 +1,5 @@
 import RegScript.NanoSignatureTemplate
-import RegScript.NanoPortProgram
+import RegScript.Nano.Program.PortProgram
 
 namespace RegScript.NanoBase.SignatureFrame
 open Std.Tactic.BVDecide CandidateProbe ShaMessage SignatureTemplate TransactionFields

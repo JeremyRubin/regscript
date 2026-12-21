@@ -1,7 +1,7 @@
-import RegScript.NanoArithmeticCall
-import RegScript.NanoArithmeticFuel
-import RegScript.NanoValueTest
-import RegScript.NanoPortProgram
+import RegScript.Nano.Arithmetic.Call
+import RegScript.Nano.Arithmetic.Fuel
+import RegScript.Nano.Values.ValueTest
+import RegScript.Nano.Program.PortProgram
 
 set_option maxRecDepth 8192
 set_option exponentiation.threshold 8192

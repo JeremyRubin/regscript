@@ -1,4 +1,4 @@
-import RegScript.NanoWalkValue
+import RegScript.Nano.Walk.Value
 import RegScript.NanoLiteralRow
 
 namespace RegScript.NanoBase.WalkFields

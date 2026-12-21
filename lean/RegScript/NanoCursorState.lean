@@ -1,5 +1,5 @@
 import RegScript.NanoTapeRefinement
-import RegScript.NanoOperandStore
+import RegScript.Nano.Operand.Store
 
 namespace RegScript.NanoBase.CursorState
 open TapeWalk TapeRefinement OperandFrame CandidateProbe

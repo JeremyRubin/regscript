@@ -1,5 +1,5 @@
-import RegScript.NanoWalkValue
-import RegScript.NanoOperandReadProof
+import RegScript.Nano.Walk.Value
+import RegScript.Nano.Operand.ReadProof
 
 set_option maxRecDepth 8192
 
