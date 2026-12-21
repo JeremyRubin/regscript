@@ -183,7 +183,15 @@ jobs:
       - uses: ./.github/actions/release-lean
       - name: Replay the release proofs in a fresh kernel
         working-directory: lean
-        run: lake env leanchecker --fresh RegScript.Release
+        run: |
+          # A fresh replay emits no per-module progress. Show CPU time
+          # alongside elapsed time so a busy kernel is visible in the log.
+          while sleep 60; do
+            ps -C leanchecker -o comm,etime,time,rss || break
+          done &
+          monitor=$!
+          trap 'kill "$monitor" 2>/dev/null || true' EXIT
+          lake env leanchecker --fresh RegScript.Release
       - name: Compare spends, schedules and codecs
         working-directory: lean
         run: |
