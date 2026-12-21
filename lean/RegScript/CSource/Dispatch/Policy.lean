@@ -132,20 +132,23 @@ private def body (table : Arms Arm) : Stmt := .block [
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
-theorem switch_projection : Recovered Policy.rsPolicyOp (body arms) := by
+theorem switch_projection : Recovered Policy.rsPolicyOp "rs_policy_op" "kind" (body arms) := by
   refine ⟨rfl, ?_⟩
   rw [lookup_eq]
   rfl
 
-private def table : Table Policy.rsPolicyOp body := ⟨arms, switch_projection⟩
+private def table : Table Policy.rsPolicyOp "rs_policy_op" "kind" body := ⟨arms, switch_projection⟩
+
+def labelValue (name : String) : Option Nat :=
+  (table.arms.flatMap Prod.fst).lookup name
 
 /-- Compare against the enum value imported from policy.c, even when
 two kinds reach the same case body. Do not narrow the C constant. -/
 def Test.matchesKind (test : Test) (op : UInt8) : Bool :=
-  some op.toNat == (table.arms.flatMap Prod.fst).lookup test.label
+  some op.toNat == labelValue test.label
 
 theorem Test.label_value (test : Test) :
-    (table.arms.flatMap Prod.fst).lookup test.label = some test.wire.toNat := by
+    labelValue test.label = some test.wire.toNat := by
   cases test <;> rfl
 
 theorem Test.matches_eq (test : Test) (op : UInt8) :

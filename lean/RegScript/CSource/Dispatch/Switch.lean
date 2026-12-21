@@ -53,17 +53,24 @@ def switchBody (op : Expr) (arms : Arms α) (code : α → List Stmt) : Stmt :=
     | first :: tail => labels.foldr (fun tag s => .label (.enumVal tag.1) s) first :: tail
   .switch op (.block (cases ++ [.fallback (.ret (.convert .truth b .no))]))
 
-/-- The elaborator proposes a table. Rebuild the entire function in
-both directions, including its declarations and rejection default. -/
-def Recovered (p : Program) (body : Stmt) : Prop :=
-  p.body = body ∧
-  lookup p.name = some (Canonical.program Release.layout.val {p with body})
+/-- The selector and destination are both unsigned. Swapping the two
+formals preserves the C function type and every statement in its body. -/
+def declaration (name selector : String) (body : Stmt) : Program :=
+  ⟨name,b,"",[.named "m" "Machine *", .named "r" "Reader *",
+    .named selector u, .named "dst" u],body⟩
 
-structure Table (p : Program) (render : Arms α → Stmt) where
+/-- Compare the entire declaration, independently of the order chosen
+by the generator. Bind each call to the same symbol in the import. -/
+def Recovered (p : Program) (name selector : String) (body : Stmt) : Prop :=
+  let expected := declaration name selector body
+  p = expected ∧ lookup name = some (Canonical.program Release.layout.val expected)
+
+structure Table (p : Program) (name selector : String) (render : Arms α → Stmt) where
   arms : Arms α
-  recovered : Recovered p (render arms)
+  recovered : Recovered p name selector (render arms)
 
-def Table.select {p : Program} {render : Arms α → Stmt} (t : Table p render) (op : Nat) : Option α :=
+def Table.select {p : Program} {name selector : String} {render : Arms α → Stmt}
+    (t : Table p name selector render) (op : Nat) : Option α :=
   (t.arms.find? fun (labels, _) => labels.any (fun (_, n) => op == n)).map Prod.snd
 
 end RegScript.CSource.Dispatch

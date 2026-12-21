@@ -59,12 +59,12 @@ private def body (table : Arms Arm) : Stmt := .block [
     switchBody opcode table (fun a => [.ret a.code])]
 
 set_option maxRecDepth 8192 in
-theorem switch_projection : Recovered Value.rsBaseOp (body arms) := by
+theorem switch_projection : Recovered Value.rsBaseOp "rs_base_op" "op" (body arms) := by
   refine ⟨rfl, ?_⟩
   rw [lookup_eq]
   rfl
 
-private def table : Table Value.rsBaseOp body := ⟨arms, switch_projection⟩
+private def table : Table Value.rsBaseOp "rs_base_op" "op" body := ⟨arms, switch_projection⟩
 
 inductive Target where
   | read | helper (h : Helper) | reject
@@ -122,12 +122,12 @@ private def body (table : Arms Handler) : Stmt :=
   .block [switchBody opcode table (fun h => [.ret h.code])]
 
 set_option maxRecDepth 8192 in
-theorem switch_projection : Recovered Hash.rsHashOp (body arms) := by
+theorem switch_projection : Recovered Hash.rsHashOp "rs_hash_op" "op" (body arms) := by
   refine ⟨rfl, ?_⟩
   rw [lookup_eq]
   rfl
 
-private def table : Table Hash.rsHashOp body := ⟨arms, switch_projection⟩
+private def table : Table Hash.rsHashOp "rs_hash_op" "op" body := ⟨arms, switch_projection⟩
 
 def route (op : Nat) := table.select op
 
