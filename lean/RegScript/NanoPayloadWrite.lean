@@ -1,5 +1,5 @@
 import RegScript.NanoMountedRow
-import RegScript.NanoBankPeekSource
+import RegScript.Nano.Bank.PeekSource
 import RegScript.Nano.Bank.Codec
 
 set_option maxRecDepth 8192

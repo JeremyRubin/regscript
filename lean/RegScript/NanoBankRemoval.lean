@@ -1,4 +1,4 @@
-import RegScript.NanoBankOverwrite
+import RegScript.Nano.Bank.Overwrite
 import RegScript.NanoPopRows
 
 namespace RegScript.NanoBase.OperandFrame.StoreFrame

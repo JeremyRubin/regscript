@@ -1,5 +1,5 @@
 import RegScript.NanoCurveSave
-import RegScript.NanoFramedPolicy
+import RegScript.Nano.Program.FramedPolicy
 import RegScript.Nano.Walk.Meter
 
 namespace RegScript.NanoBase.WalkCurve

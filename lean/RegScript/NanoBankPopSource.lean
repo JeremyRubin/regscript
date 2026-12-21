@@ -1,4 +1,4 @@
-import RegScript.NanoBankPeekSource
+import RegScript.Nano.Bank.PeekSource
 
 namespace RegScript.NanoBase.WalkBank
 open ReleaseMachine

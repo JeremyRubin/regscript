@@ -1,5 +1,5 @@
 import RegScript.NanoSignatureWitness
-import RegScript.NanoMountedSignature
+import RegScript.Nano.Mounted.Signature
 import RegScript.NanoSignatureCompletion
 import RegScript.NanoTransactionRoute
 

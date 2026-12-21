@@ -1,5 +1,5 @@
 import RegScript.NanoStackDepth
-import RegScript.NanoMeterCharge
+import RegScript.Nano.Meter.MeterCharge
 
 namespace RegScript.NanoBase.WalkStack
 open ReleaseMachine

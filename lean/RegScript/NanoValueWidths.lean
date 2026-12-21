@@ -1,5 +1,5 @@
-import RegScript.NanoAtomBytes
-import RegScript.NanoFramedValues
+import RegScript.Nano.Control.AtomBytes
+import RegScript.Nano.Program.FramedValues
 
 namespace RegScript.NanoBase.TapeBytes
 open ReleaseControl VM

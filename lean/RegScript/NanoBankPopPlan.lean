@@ -1,7 +1,7 @@
 import RegScript.NanoBankPopSource
 import RegScript.NanoEndRemoval
-import RegScript.NanoBankRead
-import RegScript.NanoBankSelection
+import RegScript.Nano.Bank.Read
+import RegScript.Nano.Bank.Selection
 
 namespace RegScript.NanoBase.WalkBank
 open OperandFrame ControlBranch ReleaseMachine

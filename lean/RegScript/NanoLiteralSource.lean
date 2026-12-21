@@ -1,7 +1,7 @@
 import RegScript.NanoReadSource
 import RegScript.NanoPayloadCompact
 import RegScript.FrameGeometry
-import RegScript.NanoMeterCharge
+import RegScript.Nano.Meter.MeterCharge
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 600000

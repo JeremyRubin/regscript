@@ -1,5 +1,5 @@
-import RegScript.NanoAtomBytes
-import RegScript.NanoArithmeticArm
+import RegScript.Nano.Control.AtomBytes
+import RegScript.Nano.Arithmetic.Arm
 import RegScript.Nano.Raw.Verifier
 import RegScript.NanoMountedLocated
 

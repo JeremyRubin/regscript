@@ -84,7 +84,7 @@ the C source model under its workspace and cleanup assumptions.
 [Mounted value and arithmetic instructions](../lean/RegScript/NanoMountedAtoms.lean) ·
 [The seven memory operations](../lean/RegScript/NanoNamedBankAtom.lean) ·
 [Initial array contents](../lean/RegScript/Nano/Fresh/Array.lean) ·
-[Mounted sighash](../lean/RegScript/NanoMountedSignature.lean) ·
+[Mounted sighash](../lean/RegScript/Nano/Mounted/Signature.lean) ·
 [Terminal receipt circuit](../lean/RegScript/Nano/Receipt/FinalReceipt.lean) ·
 [Public receipt equivalence](../lean/RegScript/Nano/Receipt/ReceiptOutput.lean) ·
 [Witness-to-envelope theorem](../lean/RegScript/Nano/Presented/Frame.lean) ·

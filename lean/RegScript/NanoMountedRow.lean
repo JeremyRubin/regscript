@@ -1,6 +1,6 @@
-import RegScript.NanoMountedBankChange
+import RegScript.Nano.Mounted.BankChange
 import RegScript.Nano.Walk.Write
-import RegScript.NanoWriteBounds
+import RegScript.Nano.Storage.WriteBounds
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 550000

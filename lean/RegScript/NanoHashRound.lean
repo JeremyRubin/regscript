@@ -1,5 +1,5 @@
 import RegScript.Nano.Walk.HashOps
-import RegScript.NanoAtomBytes
+import RegScript.Nano.Control.AtomBytes
 
 namespace RegScript.NanoBase.WalkHashOps
 open ControlBranch OperandFrame CandidateProbe

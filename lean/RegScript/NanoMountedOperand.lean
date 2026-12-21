@@ -1,7 +1,7 @@
 import RegScript.NanoMeteredOperand
-import RegScript.NanoMountedValues
-import RegScript.NanoMountedMeter
-import RegScript.NanoConditionDecision
+import RegScript.Nano.Mounted.Values
+import RegScript.Nano.Mounted.Meter
+import RegScript.Nano.Control.ConditionDecision
 
 namespace RegScript.NanoBase.MountedTrace
 open CandidateProbe ControlBranch OperandFrame TapeRefinement MeterViews PresentedExecution

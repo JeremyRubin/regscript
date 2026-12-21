@@ -1,6 +1,6 @@
-import RegScript.NanoBankPeekPlan
-import RegScript.NanoBankPeekSource
-import RegScript.NanoBankPushEffect
+import RegScript.Nano.Bank.PeekPlan
+import RegScript.Nano.Bank.PeekSource
+import RegScript.Nano.Bank.PushEffect
 
 set_option maxRecDepth 8192
 

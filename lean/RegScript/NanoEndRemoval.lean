@@ -1,5 +1,5 @@
 import RegScript.NanoRetiredAges
-import RegScript.NanoBankPushEffect
+import RegScript.Nano.Bank.PushEffect
 
 namespace RegScript.NanoBase.WalkBank
 open OperandFrame ControlBranch

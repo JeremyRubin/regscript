@@ -2,7 +2,7 @@ import RegScript.NanoFieldCharge
 import RegScript.NanoFieldDigits
 import RegScript.NanoDigitsSource
 import RegScript.NanoMountedDepth
-import RegScript.NanoAtomBytes
+import RegScript.Nano.Control.AtomBytes
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1000000

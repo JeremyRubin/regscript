@@ -1,5 +1,5 @@
 import RegScript.NanoTimelockOpcode
-import RegScript.NanoSignatureState
+import RegScript.Nano.Signature.State
 import RegScript.CValueSlice
 
 namespace RegScript.NanoBase.WalkTransaction

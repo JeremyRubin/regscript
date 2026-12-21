@@ -1,4 +1,4 @@
-import RegScript.NanoMountedCondition
+import RegScript.Nano.Mounted.Condition
 
 namespace RegScript.NanoBase.MountedTrace
 open PresentedExecution MountedScan MountedSeed OperandFrame ReleaseControl TapeWalk

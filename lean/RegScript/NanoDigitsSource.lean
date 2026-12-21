@@ -1,5 +1,5 @@
 import RegScript.NanoLiteralSource
-import RegScript.NanoFramedPolicy
+import RegScript.Nano.Program.FramedPolicy
 import RegScript.NanoOperandBounds
 
 set_option maxRecDepth 8192

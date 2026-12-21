@@ -1,6 +1,6 @@
 import RegScript.NanoMountedEncoding
 import RegScript.NanoStackOperand
-import RegScript.NanoAtomBytes
+import RegScript.Nano.Control.AtomBytes
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 500000

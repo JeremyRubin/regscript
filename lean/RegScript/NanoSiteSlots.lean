@@ -1,4 +1,4 @@
-import RegScript.NanoCursorState
+import RegScript.Nano.Storage.CursorState
 import RegScript.NanoSiteLocated
 
 namespace RegScript.NanoBase.WalkSite

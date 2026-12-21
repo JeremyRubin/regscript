@@ -1,5 +1,5 @@
-import RegScript.NanoMachineWrite
-import RegScript.NanoWriteBounds
+import RegScript.Nano.Circuit.MachineWrite
+import RegScript.Nano.Storage.WriteBounds
 import RegScript.Nano.Arithmetic.Call
 
 namespace RegScript.NanoBase.ArithmeticCall

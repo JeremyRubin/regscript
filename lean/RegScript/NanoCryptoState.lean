@@ -1,5 +1,5 @@
 import RegScript.Nano.Hashing.CryptoInit
-import RegScript.NanoSignatureState
+import RegScript.Nano.Signature.State
 
 namespace RegScript.NanoBase.WalkTransaction
 open CandidateProbe OperandFrame

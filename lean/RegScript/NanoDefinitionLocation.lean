@@ -1,4 +1,4 @@
-import RegScript.NanoAtomBytes
+import RegScript.Nano.Control.AtomBytes
 import RegScript.Nano.Control.RangePath
 
 namespace RegScript.NanoBase.AtomPath

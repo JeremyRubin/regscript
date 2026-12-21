@@ -1,5 +1,5 @@
 import RegScript.NanoStackDepth
-import RegScript.NanoBankPushEffect
+import RegScript.Nano.Bank.PushEffect
 
 namespace RegScript.NanoBase.WalkStack
 open ReleaseMachine

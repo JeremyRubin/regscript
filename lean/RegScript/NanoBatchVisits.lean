@@ -1,4 +1,4 @@
-import RegScript.NanoWalkBatchFrame
+import RegScript.Nano.Walk.BatchFrame
 
 namespace RegScript.NanoBase.WalkBatch
 open ControlBranch ReleaseBatch

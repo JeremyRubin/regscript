@@ -1,5 +1,5 @@
 import RegScript.NanoScannedPolicy
-import RegScript.NanoOrdinaryRelease
+import RegScript.Nano.Ordinary.Release
 import RegScript.Nano.Walk.Arithmetic
 import RegScript.CTimelock
 

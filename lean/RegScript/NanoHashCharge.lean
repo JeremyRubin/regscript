@@ -1,5 +1,5 @@
-import RegScript.NanoMountedValues
-import RegScript.NanoMountedMeter
+import RegScript.Nano.Mounted.Values
+import RegScript.Nano.Mounted.Meter
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace

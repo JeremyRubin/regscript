@@ -1,6 +1,6 @@
 import RegScript.NanoBatchProgram
-import RegScript.NanoMountedBatch
-import RegScript.NanoMeterViews
+import RegScript.Nano.Mounted.Batch
+import RegScript.Nano.Meter.MeterViews
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.WalkBatch

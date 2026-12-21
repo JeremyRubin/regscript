@@ -1,7 +1,7 @@
 import RegScript.NanoLiteralPlan
 import RegScript.NanoPayloadRead
 import RegScript.NanoPayloadRoute
-import RegScript.NanoMountedMeter
+import RegScript.Nano.Mounted.Meter
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1100000

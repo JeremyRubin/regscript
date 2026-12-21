@@ -1,4 +1,4 @@
-import RegScript.NanoMountedBankRead
+import RegScript.Nano.Mounted.BankRead
 import RegScript.NanoBankReplace
 
 set_option maxRecDepth 8192

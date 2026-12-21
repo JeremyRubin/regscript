@@ -1,4 +1,4 @@
-import RegScript.NanoMountedBankRead
+import RegScript.Nano.Mounted.BankRead
 import RegScript.NanoBankPopPlan
 
 namespace RegScript.NanoBase.MountedTrace

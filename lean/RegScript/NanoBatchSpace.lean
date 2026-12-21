@@ -1,5 +1,5 @@
 import RegScript.NanoBatchDelta
-import RegScript.NanoMountedCall
+import RegScript.Nano.Mounted.Call
 
 namespace RegScript.NanoBase.WalkBatch
 open OperandFrame

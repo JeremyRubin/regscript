@@ -1,6 +1,6 @@
 import RegScript.NanoPayloadCursor
 import RegScript.NanoPayloadWrite
-import RegScript.NanoAtomBytes
+import RegScript.Nano.Control.AtomBytes
 import RegScript.NanoMountedDepth
 
 import RegScript.NanoReadSource

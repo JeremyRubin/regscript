@@ -1,7 +1,7 @@
 import RegScript.NanoHashCharge
 import RegScript.NanoMountedRow
 import RegScript.NanoOperandBounds
-import RegScript.NanoFramedPolicy
+import RegScript.Nano.Program.FramedPolicy
 
 namespace RegScript.NanoBase.WalkHashOps
 open ReleaseMachine OperandFrame MountedTrace

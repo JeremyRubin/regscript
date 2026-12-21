@@ -1,5 +1,5 @@
 import RegScript.Nano.Walk.Stack
-import RegScript.NanoBankAgeWord
+import RegScript.Nano.Bank.AgeWord
 
 namespace RegScript.NanoBase.WalkStack
 open CandidateProbe OperandFrame ControlBranch ReleaseMachine

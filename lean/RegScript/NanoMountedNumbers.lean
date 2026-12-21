@@ -1,4 +1,4 @@
-import RegScript.NanoMountedValues
+import RegScript.Nano.Mounted.Values
 import RegScript.NanoArithmeticCounters
 
 set_option maxRecDepth 8192

@@ -1,6 +1,6 @@
 import RegScript.NanoBatchRegions
 import RegScript.Nano.Batch.Scope
-import RegScript.NanoMountedCondition
+import RegScript.Nano.Mounted.Condition
 
 namespace RegScript.NanoBase.WalkBatch
 open PresentedWalk OperandFrame CursorState TapeWalk

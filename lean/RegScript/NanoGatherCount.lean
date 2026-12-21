@@ -1,5 +1,5 @@
 import RegScript.NanoGatherAll
-import RegScript.NanoAtomBytes
+import RegScript.Nano.Control.AtomBytes
 
 namespace RegScript.NanoBase.MountedTrace
 open CandidateProbe OperandFrame PresentedExecution TapeRefinement ControlBranch ReleaseMachine WalkSegments

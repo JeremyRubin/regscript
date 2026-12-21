@@ -1,6 +1,6 @@
 import RegScript.NanoCurveRoute
 import RegScript.NanoStackStages
-import RegScript.NanoMountedMeter
+import RegScript.Nano.Mounted.Meter
 
 namespace RegScript.NanoBase.WalkCurve
 open ReleaseMachine

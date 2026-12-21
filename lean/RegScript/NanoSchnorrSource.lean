@@ -1,7 +1,7 @@
-import RegScript.NanoFramedPolicy
+import RegScript.Nano.Program.FramedPolicy
 import RegScript.NanoOperandBounds
 import RegScript.NanoMountedRow
-import RegScript.NanoMeterCharge
+import RegScript.Nano.Meter.MeterCharge
 
 namespace RegScript.NanoBase.WalkCurve
 open ReleaseMachine OperandFrame

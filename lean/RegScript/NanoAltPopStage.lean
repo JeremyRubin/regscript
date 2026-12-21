@@ -2,7 +2,7 @@ import RegScript.NanoStackStages
 import RegScript.NanoMountedDepth
 import RegScript.NanoAltPopSource
 import RegScript.NanoBankPopPlan
-import RegScript.NanoMountedMeter
+import RegScript.Nano.Mounted.Meter
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 550000

@@ -1,5 +1,5 @@
 import RegScript.NanoArithmeticWindowStore
-import RegScript.NanoFramedValues
+import RegScript.Nano.Program.FramedValues
 
 namespace RegScript.NanoBase.WalkArithmetic
 open OperandFrame CandidateProbe ReleaseMachine

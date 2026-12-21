@@ -1,4 +1,4 @@
-import RegScript.NanoBankRead
+import RegScript.Nano.Bank.Read
 import RegScript.NanoStackDepth
 import RegScript.NanoRollRemoval
 

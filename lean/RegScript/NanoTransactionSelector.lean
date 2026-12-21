@@ -1,5 +1,5 @@
 import RegScript.NanoTransactionFramed
-import RegScript.NanoConditionDecision
+import RegScript.Nano.Control.ConditionDecision
 
 namespace RegScript.NanoBase.WalkTransaction
 open ReleaseMachine VM CandidateProbe OperandFrame

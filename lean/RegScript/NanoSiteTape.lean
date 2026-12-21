@@ -1,7 +1,7 @@
 import RegScript.NanoSiteSlots
-import RegScript.NanoTapeBytes
+import RegScript.Nano.Control.TapeBytes
 import RegScript.NanoLocatedValue
-import RegScript.NanoMeterViews
+import RegScript.Nano.Meter.MeterViews
 
 namespace RegScript.NanoBase.WalkSite
 open OperandFrame CandidateProbe TapeWalk WalkTransaction MountedScan
