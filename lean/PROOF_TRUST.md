@@ -1367,8 +1367,18 @@ the current counter and last ordinal at the current loop index before
 the index increases. [`step_inside`](RegScript/CSource/Site/Layout/Header.lean)
 relates the resulting layout to the abstract walk. It relies on the
 operand parser and frame entry model for the instruction kind, ordinal
-and new reader bounds. [`query_calls`](RegScript/CSource/Site/Layout/Driver.lean)
-gives a defined loop trace for each returned site.
+and new reader bounds.
+
+The physical callback takes the layout result from the state returned
+by the imported `walk` loop. [`returned`](RegScript/CSource/Site/Layout/Driver.lean)
+distinguishes a missing execution from a returned failure. The
+[bounded query](RegScript/CSource/Site/Layout/Query.lean) constructs
+a witness. At each reached instruction, `query_calls` turns that witness
+into a completed loop trace. [Determinism](RegScript/CSource/Walk/Result.lean)
+fixes the returned state, just as it does for the main walk.
+[`callback_defined`](RegScript/CSource/Site/Layout/Callback.lean) rules
+out a missing execution before the callback exposes its answer. A
+successful walk can still produce a number too large for SIGSITE.
 
 Routine calls have a different stopping rule. The [two routine
 lookups](RegScript/CSource/Walk/RoutineCode.lean) select
