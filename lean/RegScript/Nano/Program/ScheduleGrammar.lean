@@ -1,0 +1,143 @@
+import RegScript.ReleaseBatch.Progress
+import RegScript.Nano.Program.ScheduleToken
+
+namespace RegScript.NanoBase.ScheduleGrammar
+open ReleaseBatch ScheduleToken
+
+inductive Event where
+  | routine (id : Nat)
+  | arg (a : Arg)
+deriving DecidableEq, Repr
+
+def event (bs : Bytes) (tag : Tag) : Event :=
+  if tag.argument then
+    let source := bs.headD 0
+    let data := bs.drop 1
+    let v := UlebWidth.number (data.take tag.fieldWidth)
+    if source=0 then .arg (.literal ((data.drop tag.fieldWidth).take v))
+    else .arg (.fromBank (source.toNat-1) v)
+  else .routine (UlebWidth.number (bs.take tag.fieldWidth))
+
+def add : Event → (List Arg × List Call) → List Arg × List Call
+  | .arg a, (as,cs) => (a::as,cs)
+  | .routine id, (as,cs) => ([],⟨id,as⟩::cs)
+
+private theorem drop_suffix {t bs : Bytes} (h : t <:+ bs) : bs.drop (bs.length-t.length) = t := by
+  obtain ⟨p,rfl⟩ := h; simp
+
+def result (as : Bytes) (count : Nat) (bs : Bytes) (left : UInt8) := do
+  let (xs,t) ← readArgs count left.toNat bs
+  let cs ← records as count t.length t
+  return (xs,cs)
+
+theorem empty (as : Bytes) (count : Nat) (left : UInt8) :
+    result as count [] left = if left.toNat=0 then some ([],[]) else none := by
+  unfold result
+  cases left.toNat <;> rfl
+
+theorem start (as : Bytes) (count : Nat) (bs : Bytes) :
+    (result as count bs 0).map Prod.snd = records as count bs.length bs := by
+  simp only [result,UInt8.toNat_zero,readArgs,bind,pure,Option.bind_some]
+  cases records as count bs.length bs <;> rfl
+
+private def span (n : Nat) (bs : Bytes) := if n≤bs.length then some (bs.take n,bs.drop n) else none
+
+private def arg (count : Nat) (b : UInt8) (bs : Bytes) := do
+  guard (b.toNat≤count)
+  let (v,r) ← u32 bs
+  if b=0 then
+    guard (v≤520)
+    let (xs,t) ← span v r
+    return (Arg.literal xs,t)
+  return (Arg.fromBank (b.toNat-1) v,r)
+
+/-- The release grammar at a nonempty cursor consumes exactly the edge
+and token emitted at that cursor, including the implicit argument list
+selected by the current routine's arity. -/
+theorem cons (as : Bytes) (count : Nat) (b : UInt8) (bs : Bytes) (left : UInt8) :
+    result as count (b::bs) left =
+      (edge as count left.toNat (b::bs)).bind (fun e =>
+        (result as count ((b::bs).drop e.used) e.remaining.toUInt8).map (add (event (b::bs) e.tag))) := by
+  by_cases fresh : left.toNat=0
+  · unfold result edge parseWith
+    simp only [fresh,if_true,readArgs,bind,pure,Option.bind_some,List.length_cons,records,record]
+    cases hs : u32 (b::bs) with
+    | none => rfl
+    | some p =>
+      obtain ⟨id,r⟩ := p
+      simp only [Option.bind_some]
+      cases har : as[id]? with
+      | none => rfl
+      | some ar =>
+        have drop := drop_suffix (u32_suffix hs)
+        have ⟨number,used,_⟩ := UlebWidth.width_eq hs
+        simp only [Option.bind_some,recEdge,UInt8.toNat_ofNat_of_lt' ar.toNat_lt,drop,event,Bool.false_eq_true,if_false,number]
+        cases ha : readArgs count ar.toNat r with
+        | none => rfl
+        | some p =>
+          obtain ⟨xs,t⟩ := p
+          have le := (args_suffix _ _ _ _ _ ha).length_le
+          simp only [List.length_cons] at used
+          simp only [Option.bind_some]
+          rw [records_fuel as count t bs.length t.length (by omega) (Nat.le_refl _)]
+          cases hrec : records as count t.length t <;> simp [add]
+  · have rem := left.toNat_lt
+    have succ : left.toNat=(left.toNat-1)+1 := by omega
+    have small : left.toNat-1<256 := by omega
+    unfold result edge parseWith
+    conv => lhs; rw [succ,readArgs]
+    simp only [fresh,if_false]
+    rw [show readArg count (b::bs) = arg count b bs from rfl]
+    unfold arg
+    by_cases src : b.toNat≤count
+    · simp only [src,guard,if_true,pure,bind,Option.bind_some]
+      cases hs : u32 bs with
+      | none => rfl
+      | some p =>
+        obtain ⟨v,r⟩ := p
+        have drop := drop_suffix (u32_suffix hs)
+        have number := (UlebWidth.width_eq hs).1
+        have splitDrop (k : Nat) : (b::bs).drop (1+(bs.length-r.length)+k) = r.drop k := by
+          rw [← List.drop_drop,Nat.add_comm 1,List.drop_succ_cons,drop]
+        by_cases z : b=0
+        · subst b
+          by_cases limit : v≤520 <;> by_cases fits : v≤r.length
+          all_goals simp only [if_true,limit,fits,span,true_and,Option.bind_some,
+            argEdge,splitDrop,event,List.headD_cons,List.drop_succ_cons,List.drop_zero,number,drop,
+            UInt8.toNat_ofNat',Nat.mod_eq_of_lt small] <;> try rfl
+          cases readArgs count (left.toNat-1) (r.drop v) with
+          | none => rfl
+          | some p => obtain ⟨xs,t⟩ := p; cases hr : records as count t.length t <;> simp [hr,add]
+        · simp only [z,if_false,if_true,Option.bind_some,argEdge,splitDrop,event,List.headD_cons,List.drop_succ_cons,List.drop_zero,
+            number,UInt8.toNat_ofNat',Nat.mod_eq_of_lt small]
+          cases readArgs count (left.toNat-1) r with
+          | none => rfl
+          | some p => obtain ⟨xs,t⟩ := p; cases hr : records as count t.length t <;> simp [hr,add]
+    · simp [src,guard,failure]
+
+private theorem counts (as bs : Bytes) (left : UInt8) (c d : Nat)
+    (same : ∀ x : UInt8, x.toNat≤c ↔ x.toNat≤d) : result as c bs left = result as d bs left := by
+  cases bs with
+  | nil => simp [empty]
+  | cons b bs =>
+    rw [cons,cons]
+    have e : edge as c left.toNat (b::bs) = edge as d left.toNat (b::bs) := by simp only [edge,parseWith,same]
+    rw [e]
+    cases h : edge as d left.toNat (b::bs) with
+    | none => rfl
+    | some e =>
+      have short := (ScheduleToken.bounds _ _ _ _ _ h).1
+      simp only [Option.bind_some]
+      rw [counts as ((b::bs).drop e.used) e.remaining.toUInt8 c d same]
+termination_by bs.length
+decreasing_by simp; omega
+
+theorem saturated (as bs : Bytes) (c : Nat) :
+    records as (min 255 c).toUInt8.toNat bs.length bs = records as c bs.length bs := by
+  rw [← start,← start,counts _ _ _ _ c]
+  intro x
+  have small := x.toNat_lt
+  simp only [UInt8.toNat_ofNat_of_lt' (by omega : min 255 c < 256)]
+  omega
+
+end RegScript.NanoBase.ScheduleGrammar

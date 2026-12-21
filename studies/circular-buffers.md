@@ -156,7 +156,7 @@ slower with rings. On Finney, bounded stacks beat the six histories
 that consume an explicit routing stream. Direct ring arithmetic reverses
 that timing result. [Finney compiler comparison](finney-ring/README.md)
 [Native runtime measurements](circular-buffers-runtime.md) ·
-[Release result lookup](../interpreter/routines.inc)
+[Release result lookup](../interpreter/verify.c)
 
 The CSV reports actual 4HALF stream lengths before any transport tag.
 `candidate_raw` and `candidate_4h` include storage declarations when

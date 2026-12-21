@@ -1,5 +1,5 @@
-import RegScript.NanoWalkTransaction
-import RegScript.NanoWalkMeter
+import RegScript.Nano.Walk.Transaction
+import RegScript.Nano.Walk.Meter
 import RegScript.ReleaseOrdinary
 
 open RegScript RegScript.NanoBase
@@ -30,7 +30,7 @@ private def check (t : Host.Tx) (ann : Option Bytes) (ops : List (UInt8 × Bytes
   let counters := store.inside (StoreFrame.counters 8 2)
   let state : ReleaseMachine.State := {registers := fun i => if i.val=1 then v else [], remaining := fuel}
   let wire := fun pc (j : Fin 8) => (⟨8*(pc%96)+j.val,by have := j.isLt; unfold Raw; omega⟩ : Fin Raw)
-  let p := (⟨src,wire,wire,0,cursor,store,store.inside ((StoreFrame.store 8 2).register 14),fun ticks =>
+  let p := (⟨src,wire,wire,0,cursor,store,store.inside ((StoreFrame.store 8 2).register 14),fun (ticks : Nat) =>
     WalkMeter.body counters meter ⟨ticks.toUInt32,0,0,0⟩⟩ : WalkPayload.Ports Raw _ 8 2)
   let seq := (t.inputs[1]?.map (·.sequence)).getD 0
   let leaf := (List.range 32).map Nat.toUInt8

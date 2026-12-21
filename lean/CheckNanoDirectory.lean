@@ -1,5 +1,5 @@
-import RegScript.NanoDirectoryMachine
-import RegScript.NanoDirectorySpans
+import RegScript.Nano.Directory.Machine
+import RegScript.Nano.Directory.Spans
 
 open RegScript RegScript.NanoBase
 open DirectoryMachine

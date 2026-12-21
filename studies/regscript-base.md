@@ -44,7 +44,7 @@ equates this evaluator with Base for a shared decoder.
 
 The observation includes failure, the final balance, spent and remaining
 ticks, dispatches, hash calls and compression blocks.
-[Transaction entry](../lean/RegScript/NanoVerifier.lean) ·
+[Transaction entry](../lean/RegScript/Nano/Verifier.lean) ·
 [Equivalence to the C-source model](../lean/RegScript/BaseModeProof.lean)
 
 | Part of verification | What runs and what Lean establishes |
@@ -68,7 +68,7 @@ the machine allocates the memory regions from their declarations, and the walker
 reads operands and updates the meter on that same frame. Its terminal
 observation includes all 161 receipt bits. `RawSpend.spend_program`
 identifies the public raw spend with execution of this program.
-[Closed program](../lean/RegScript/NanoRawVerifier.lean) · [Wire inputs](../lean/RegScript/NanoRawSpend.lean)
+[Closed program](../lean/RegScript/Nano/Raw/Verifier.lean) · [Wire inputs](../lean/RegScript/Nano/Raw/Spend.lean)
 
 `RawSpend.verify_eq` proves that the raw scalar verifier and Base agree
 for every transaction, input index, witness, and starting budget. For
@@ -78,27 +78,27 @@ starting node comes from and what happens if the witness runs out of
 siblings. For `CALL` and `BATCH`, the proof tracks the shared memory regions and
 budget across the routine. `RawSpend.cSource_eq` gives the same result for
 the C source model under its workspace and cleanup assumptions.
-[All-input theorems](../lean/RegScript/NanoProgramReceipt.lean) ·
-[PATH instruction](../lean/RegScript/NanoPathAtom.lean) ·
-[Original spend and terminal theorems](../lean/RegScript/NanoOriginalVerify.lean) ·
-[Mounted value and arithmetic instructions](../lean/RegScript/NanoMountedAtoms.lean) ·
-[The seven memory operations](../lean/RegScript/NanoNamedBankAtom.lean) ·
-[Initial array contents](../lean/RegScript/NanoFreshArray.lean) ·
-[Mounted sighash](../lean/RegScript/NanoMountedSignature.lean) ·
-[Terminal receipt circuit](../lean/RegScript/NanoFinalReceipt.lean) ·
-[Public receipt equivalence](../lean/RegScript/NanoReceiptOutput.lean) ·
-[Witness-to-envelope theorem](../lean/RegScript/NanoPresentedFrame.lean) ·
-[Register and memory region representation](../lean/RegScript/NanoStoreFrame.lean) ·
-[Successive writes](../lean/RegScript/NanoWriteSequence.lean) ·
-[Historical 4HALF decoder](../lean/RegScript/NanoFourHFrame.lean) ·
-[Structural scanner](../lean/RegScript/NanoProgramFrame.lean) ·
-[Early-success receipt](../lean/RegScript/NanoEarlyVerify.lean) ·
-[Memory region program](../lean/RegScript/NanoBankProgram.lean) ·
-[SHA-256](../lean/RegScript/NanoShaMessage.lean) ·
-[Sighash flags and preimages](../lean/RegScript/NanoAllSighash.lean) ·
-[Complete Schnorr verifier](../lean/RegScript/NanoCurveSignature.lean) ·
-[Execution meter](../lean/RegScript/NanoExecMeter.lean) ·
-[Linked calls](../lean/RegScript/NanoCall.lean) ·
+[All-input theorems](../lean/RegScript/Nano/Program/Receipt.lean) ·
+[PATH instruction](../lean/RegScript/Nano/Path/Atom.lean) ·
+[Original spend and terminal theorems](../lean/RegScript/Nano/Original/Verify.lean) ·
+[Mounted value and arithmetic instructions](../lean/RegScript/Nano/Mounted/Atoms.lean) ·
+[The seven memory operations](../lean/RegScript/Nano/Stack/NamedBankAtom.lean) ·
+[Initial array contents](../lean/RegScript/Nano/Fresh/Array.lean) ·
+[Mounted sighash](../lean/RegScript/Nano/Mounted/Signature.lean) ·
+[Terminal receipt circuit](../lean/RegScript/Nano/Receipt/FinalReceipt.lean) ·
+[Public receipt equivalence](../lean/RegScript/Nano/Receipt/ReceiptOutput.lean) ·
+[Witness-to-envelope theorem](../lean/RegScript/Nano/Presented/Frame.lean) ·
+[Register and memory region representation](../lean/RegScript/Nano/Storage/StoreFrame.lean) ·
+[Successive writes](../lean/RegScript/Nano/Storage/WriteSequence.lean) ·
+[Historical 4HALF decoder](../lean/RegScript/Nano/FourH/Frame.lean) ·
+[Structural scanner](../lean/RegScript/Nano/Program/Frame.lean) ·
+[Early-success receipt](../lean/RegScript/Nano/Admission/EarlyVerify.lean) ·
+[Memory region program](../lean/RegScript/Nano/Bank/Program.lean) ·
+[SHA-256](../lean/RegScript/Nano/Hashing/ShaMessage.lean) ·
+[Sighash flags and preimages](../lean/RegScript/Nano/Hashing/AllSighash.lean) ·
+[Complete Schnorr verifier](../lean/RegScript/Nano/Curve/Signature.lean) ·
+[Execution meter](../lean/RegScript/Nano/Meter/ExecMeter.lean) ·
+[Linked calls](../lean/RegScript/Nano/Control/Call.lean) ·
 [Authenticated timing comparison](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
 
 ## Operation inventory

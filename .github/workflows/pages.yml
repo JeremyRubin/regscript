@@ -66,6 +66,30 @@ jobs:
           python3 -B generate_lz4_window.py --check
           python3 -B check_slh.py
           python3 -B check_spends.py
+  rv64-sail:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check RV64 operations against the pinned Sail model
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y elan
+          python3 -B lean/sail/check.py
+  rv64-helpers:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Rebuild and execute the linked RV64 helpers
+        working-directory: lean
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-21 lld-21
+          python3 -B check_rv64.py --check
+          python3 -m pip install --only-binary=:all: unicorn==2.1.4
+          python3 -B check_rv64_execution.py
   build:
     runs-on: ubuntu-24.04
     steps:
@@ -99,6 +123,13 @@ jobs:
           python3 -B check_spends.py
           python3 -B check_scheduled.py
           python3 -B check_four_h.py
+      - name: Check Nano instruction plans against the release
+        working-directory: lean
+        run: |
+          lake build RegScript.Nano.Walk.{Bank,Batch,Fields,Hash,Payload,Sha}Checks
+          lake env lean --run CheckNanoDirectory.lean
+          lake env lean --run CheckNanoSites.lean
+          lake env lean --run CheckNanoTransaction.lean
       - name: Check compact Zstd and the P2MR transport
         run: |
           python3 -c 'from compression.zstd import zstd_version_info; assert zstd_version_info == (1, 5, 7)'
@@ -141,7 +172,7 @@ jobs:
           path: build/pages
   deploy:
     if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
-    needs: [build, historical-proof]
+    needs: [build, historical-proof, rv64-helpers]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

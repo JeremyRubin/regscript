@@ -126,24 +126,11 @@ path = "../interpreter/widerepeat.h"
 [[lean_lib]]
 name = "RegScript"
 
-[[input_file]]
-name = "declaredBanksC"
-path = "../interpreter/deques.inc"
-
-[[input_file]]
-name = "declaredProgramC"
-path = "../interpreter/deque_program.inc"
-
-[[input_file]]
-name = "routinesC"
-path = "../interpreter/routines.inc"
-
 [[lean_lib]]
 name = "RegScriptReleaseSource"
 roots = ["RegScript.Admission", "RegScript.Header", "RegScript.PooledEntry",
   "RegScript.CSourceCompute", "RegScript.Deque", "RegScript.RoutineDepth"]
-needs = ["verifierC", "vmMemoryC", "declaredBanksC", "declaredProgramC", "routinesC",
-  "hashC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
+needs = ["verifierC", "vmMemoryC", "hashC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 
 [[input_file]]
 name = "transportCpp"
@@ -244,9 +231,8 @@ roots = [
   "RegScript.CSource.Policy.WordBytes",
   "RegScript.ReleaseBatch",
 ]
-needs = ["policyC", "verifierC", "vmMemoryC", "declaredBanksC", "declaredProgramC",
-  "routinesC", "workspaceC", "hashC", "valuesC", "vmInternalHeader",
-  "vmPublicHeader", "policyHeader"]
+needs = ["policyC", "verifierC", "vmMemoryC", "workspaceC", "hashC", "valuesC",
+  "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 
 [[lean_lib]]
 name = "RegScriptLookback"
@@ -325,8 +311,7 @@ roots = [
 ]
 needs = ["verifierC", "vmMemoryC", "workspaceC", "hashC", "hashCellsC",
   "hashCellsHeader", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader",
-  "policyHeader", "wideRepeatHeader", "declaredBanksC", "declaredProgramC",
-  "routinesC"]
+  "policyHeader", "wideRepeatHeader"]
 
 # This optional adapter proof reads declarations from the installed crypto headers.
 [[lean_lib]]

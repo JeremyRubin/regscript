@@ -1,4 +1,4 @@
-import RegScript.NanoDirectorySpans
+import RegScript.Nano.Directory.Spans
 
 /-! Retain the original byte positions while admitting a declared directory.
 P2 page numbers count from the beginning of the decoded program. -/

@@ -27,7 +27,9 @@ helpers come from Lean and which still have handwritten models.
    into the [scheduled transaction proof](RegScript/CSource/Public/Transaction.lean).
    Check which authentication and page reads the host supplies.
 4. [Rebuild and replay the proofs](#checking-the-release-proofs) and run
-   the mutation tests.
+   the mutation tests. The [linked RV64 proofs](#finding-the-rv64-proofs)
+   cover selected helpers. They leave the rest of the compiled binary
+   and the toolchain in the trust boundary.
 
 ### Following a C function through Lean
 
@@ -167,6 +169,54 @@ and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialize
 The [review guide](PROOF_TRUST.md#compact-zstd) maps the remaining
 decoder functions to their models.
 
+### Finding the Nano proofs
+
+The modules live under `RegScript/Nano/`. Declarations keep the
+`RegScript.NanoBase` namespace. Start with the [integrated verifier](RegScript/Nano/Verifier.lean)
+for `--nano`. For the closed bit program, start with the
+[receipt theorem](RegScript/Nano/Program/Receipt.lean) and trace one
+instruction back to the input.
+
+| Question | Where to look |
+| --- | --- |
+| Which inputs reach the program? | [Original spend](RegScript/Nano/Raw/Spend.lean), [directory spans](RegScript/Nano/Directory/Spans.lean) and [scanner membership](RegScript/Nano/Program/Membership.lean) |
+| Which operations does a header select? | [Dispatch](RegScript/Nano/Presented/Walk.lean) combines instruction plans from `Walk/`. For example, follow a [bank instruction](RegScript/Nano/Walk/Bank.lean) into its [mounted read proof](RegScript/Nano/Mounted/BankRead.lean). |
+| Which bits can change? | [Register and bank layout](RegScript/Nano/Storage/StoreFrame.lean), [writes](RegScript/Nano/Storage/WriteSequence.lean) and [site cache](RegScript/Nano/Site/Cache.lean) |
+| How are the gates evaluated? | [Bit semantics](RegScript/Nano/Base.lean), [vector evaluator](RegScript/Nano/Circuit/Machine.lean) and [raw evaluation](RegScript/Nano/Raw/Evaluation.lean) |
+| Where is the historical codec? | [4HALF frame](RegScript/Nano/FourH/Frame.lean). The [release compact decoder](RegScript/ZstdABI.lean) has separate proofs. |
+
+From `lean/`, run the instruction examples and the three standalone
+comparisons with the release semantics.
+
+```sh
+lake build RegScript.Nano.Walk.{Bank,Batch,Fields,Hash,Payload,Sha}Checks
+lake env lean --run CheckNanoDirectory.lean
+lake env lean --run CheckNanoSites.lean
+lake env lean --run CheckNanoTransaction.lean
+```
+
+The [stack examples](RegScript/Nano/Walk/BankChecks.lean) exercise
+the standalone operations. On a declared leaf, policy bytes `0x16`
+through `0x1a` are success markers. [`noStackAtom`](RegScript/Nano/Stack/StackWidth.lean)
+proves the scanner cannot emit an ordinary operation for any of them.
+
+### Finding the RV64 proofs
+
+Start with the [release inventory](RegScript/RVProofs.lean) for the
+theorems required by the build. Under `RegScript/RV/` each directory
+groups the proofs for one linked helper. The shared instruction model
+and the [linked execution rules](RegScript/RVLinked.lean) live in
+`RegScript/`.
+
+| Directory | Entry point for review |
+| --- | --- |
+| `Reserve/` | [Check transaction reservation arguments](RegScript/RV/Reserve/Entry.lean), [select one item](RegScript/RV/Reserve/Item.lean), [advance](RegScript/RV/Reserve/Add.lean) and [return](RegScript/RV/Reserve/Return.lean) |
+| `Tree/` | [Read the Huffman weight header](RegScript/RV/Tree/Header.lean) and [unpack one direct weight](RegScript/RV/Tree/Nibble.lean) |
+| `Load/` | [Check all header widths](RegScript/RV/Load/Width.lean), [load flat sections](RegScript/RV/Load/Parsed.lean), [dispatch Huffman sections](RegScript/RV/Load/CodedInput.lean), [reject missing trees](RegScript/RV/Load/Tree.lean), [load four reused streams](RegScript/RV/Load/FourReuse.lean) and [follow raw, repeated and reused literals through paged emission](RegScript/RV/Load/Emit.lean) |
+| `Copy/` | [Copy a literal request to contiguous memory](RegScript/RV/Copy/Wire.lean) |
+| `Emit/` | [Emit into contiguous output](RegScript/RV/Emit/Wire.lean), [emit into pages](RegScript/RV/Emit/PagedWire.lean), or [follow a literal run with a match](RegScript/RV/Emit/Pair.lean) |
+| `Match/` | [Copy a match across pages and resume after callbacks](RegScript/RV/Match/Native.lean) |
+
 ### Checking the release proofs
 
 From `lean/`, build the [release target](RegScript/Release.lean),
@@ -196,6 +246,7 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
+| Linked RV64 helpers | [36 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. The host supplies `memcpy`, `memset` and the visitor. [Sail checks](sail/README.md) cover individual instruction cases. |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
 | Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
 | Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Imported function](RegScript/CSource/Reserve/Entry.lean) · [Arithmetic](RegScript/Admission.lean) |
@@ -407,7 +458,7 @@ registers, memory regions, instructions, cryptography, and work accounting.
 decoder on every transaction, witness, input index, and starting
 balance. The C theorem
 also assumes a resident workspace and successful cleanup.
-[Integrated entry](RegScript/NanoVerifier.lean) · [C-source theorem](RegScript/BaseModeProof.lean)
+[Integrated entry](RegScript/Nano/Verifier.lean) · [C-source theorem](RegScript/BaseModeProof.lean)
 
 Pass `--nano-raw` to run `RawSpend.verify` on raw inputs. The closed
 bit circuit still models the historical 4HALF decoder. The CLI accepts
@@ -419,8 +470,8 @@ spent output, scans the code, sets up the memory regions, and runs the instructi
 It computes hashes, signature sites, and curve results within the program
 and returns the complete 161-bit receipt. Its basic operations include
 literals, NAND, sequences, branches, bounded loops, and rejection.
-[Raw verifier](RegScript/NanoRawVerifier.lean) · [Original inputs](RegScript/NanoRawSpend.lean) ·
-[Bit evaluator](RegScript/NanoMachine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
+[Raw verifier](RegScript/Nano/Raw/Verifier.lean) · [Original inputs](RegScript/Nano/Raw/Spend.lean) ·
+[Bit evaluator](RegScript/Nano/Circuit/Machine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
 
 For the historical transport, `RawSpend.verify_eq` proves that scalar
 NanoBase and Base return the same receipt for every transaction, input
@@ -431,7 +482,7 @@ instruction proof for every reachable main and routine opcode, including
 PATH inside IF, REPEAT, CALL or BATCH. `RawSpend.cSource_eq` connects the
 same observation to the source-linked C entry with its workspace available
 and successful host finalization.
-[All-input theorems](RegScript/NanoProgramReceipt.lean) · [Scanner membership](RegScript/NanoProgramMembership.lean) · [PATH instruction](RegScript/NanoPathAtom.lean)
+[All-input theorems](RegScript/Nano/Program/Receipt.lean) · [Scanner membership](RegScript/Nano/Program/Membership.lean) · [PATH instruction](RegScript/Nano/Path/Atom.lean)
 
 From `lean/`, run `python3 -B bench_modes.py` for the authenticated
 integrated Nano, Base and regular C comparison. Add
@@ -445,7 +496,7 @@ The scalar evaluator keeps its bits in a tree indexed by storage address.
 A copy between separate ranges can share the source frame. A write
 replaces only the addressed bits. When the ranges overlap, the evaluator
 copies the bits in the same order as the gates.
-[Frame store](RegScript/NanoPinStore.lean) · [Scalar copies](RegScript/NanoCheckedLoad.lean)
+[Frame store](RegScript/Nano/Storage/PinStore.lean) · [Scalar copies](RegScript/Nano/Storage/CheckedLoad.lean)
 
 The normal `check_spends.py` run compares all seven raw receipt fields
 on the raw signed key-hash spend, including exact
@@ -924,6 +975,40 @@ the libcrypto and libsecp256k1 development headers available through pkg-config.
 builds with Lean and a host C11 Clang toolchain.
 [Native adapter theorem](RegScript/CNativeCurveAdapter.lean)
 
+### Checking the linked RV64 helpers
+
+The release build checks all 36 [linked entries](PROOF_TRUST.md#linked-rv64-helpers)
+without a cross compiler. To reproduce the [first two images](RegScript/RVImage.lean),
+[additional leaves](RegScript/RVLeaves.lean) and
+[callers with their callees](RegScript/RVLinkedImages.lean) from the committed C,
+use Clang 21.1.8 and LLD 21 with RISC-V support. From `lean/` run
+
+```sh
+python3 -B check_rv64.py --check
+lake build RegScript.Release
+```
+
+After an intentional change, omit `--check` to regenerate the byte
+lists. Inspect the changed instructions and recheck the proofs before
+committing. Keep compiler-specific rewrites in a separate definition
+and [prove agreement with the corresponding model](PROOF_TRUST.md#linked-rv64-helpers).
+
+For an independent execution check, run
+`python3 -B check_rv64_execution.py` with `unicorn==2.1.4` installed.
+The tests exercise every linked helper. The fixed-path checks compare
+ordered memory accesses and preserved registers and require a case
+reaching the stated instruction bound. The literal emitter tests compare
+the inlined copies with separate executions of `copy_literals`, including
+callback arguments, slot reuse and tentative writes after failure.
+The [mutation tests](check_source_changes.py)
+check that altered instructions break the expected proofs.
+
+CI also runs `python3 -B sail/check.py` in a separate job.
+The [Sail checks](sail/README.md) build pinned external Lean sources
+and compare arithmetic, branch and jump operations after decoding.
+They also re-encode every decoded word through Sail's encoder.
+The first run needs network access.
+
 ### Generating the verifier and compact decoder
 
 Find the marked region in [`GenerateC.lean`](GenerateC.lean) and edit
@@ -950,7 +1035,7 @@ When adding or moving a Clang import, list the module that reads the
 file in the appropriate library's `roots` in `lean/lakefile.toml`.
 Its `needs` list should cover the C source and included files. For
 example, `BankSource` and `BankStorageSource` both depend on
-`deques.inc` through `RegScriptDeclaredSource`. This lets Lake
+[`memory.c`](../interpreter/memory.c) through `RegScriptDeclaredSource`. This lets Lake
 invalidate the imported trees after a C-only edit.
 
 ### Fixed-width curve extraction

@@ -2,7 +2,7 @@
 
 The [generator](GenerateC.lean) writes all **117 verifier functions**
 from the six [core translation units](../interpreter/Makefile), including
-their local headers and included bodies, and all **31 functions** and
+two helpers in [internal.h](../interpreter/internal.h), and all **31 functions** and
 **seven sequence tables** in [the compact decoder](../p2mr-program-compression/z16.c).
 The committed C builds without Lean. Platform selection, record layouts,
 headers and the optional host backends remain separate.
@@ -128,6 +128,685 @@ the tree checks and then fail in
 underflow above. Run `python3 -B check_source_changes.py`
 from `lean/` after `lake build`.
 
+## Linked RV64 helpers
+
+**36 of the 148 generated functions have proofs about linked machine
+bytes.** This covers 18 of 117 verifier functions and 18 of 31 compact
+Zstd functions. A function count gives no estimate of the fraction of
+the execution paths or code size covered. In particular, neither
+`rs_verify` nor `z16_decode_p2` has an end-to-end binary proof.
+
+The [build script](check_rv64.py) compiles the release C at `-O2` for
+RV64IM with the LP64 ABI and the portable Zstd path. Each entry is
+linked separately at `0x10000` with relaxation disabled. A symbol alias
+exposes each internal helper without a wrapper. The linker rejects
+extra live sections. Each row of the [original images](RegScript/RVImage.lean),
+[additional leaves](RegScript/RVLeaves.lean), [linked callers](RegScript/RVLinkedImages.lean),
+[transaction reservation](RegScript/RV/Reserve/Image.lean) and [literal loader](RegScript/RV/Load/Image.lean)
+contains one instruction in memory order. The kernel decodes these
+bytes during the proof. The build script also checks that the bytes of
+the embedded `rs_take`, `rs_byte`, `rs_uleb32` and `read_prefix` callees match their
+standalone images. The loader links `read_fse` and `build_fse` directly.
+
+The [release audit](RegScript/RVProofs.lean) imports the five image
+files independently of the proofs. For each image it checks the
+conclusion of a public `call_*` or `drive_*` theorem. The image must be
+the byte argument of the machine under `Trace.matches` or `Trace.reaches`.
+Each of the eight callers needs a `linked` proof ending in `Returned`.
+The audit separately requires [`transfer_first`](RegScript/RV/Match/Transfer.lean)
+to reach `CopyRequest` on the linked `emit_paged_match` image. It checks
+the same image in the RAM results for rejection, the first copy,
+one complete fragment, a due visitor and a complete live match.
+For `drive_match`, `drive_evicted` and `drive_wire` it checks the linked
+input to `Pieces` and requires the caller return, replay and last-use
+table effect. For `drive_host` it checks the linked input to `serve`,
+the wire operation, reported page data, preserved registers and RAM
+results. For `drive_native` it checks the connection to the native
+copy operation, output state and observed byte stream. For
+`drive_callback` it also requires the visitor's byte span.
+For `drive_resolve` and `drive_step` it checks the driven `resolve_offset`
+image and the resulting three-word history. For `drive_plain` and
+`drive_repeated` it checks the literal copier's linked input to `serve`,
+return, record loads and relation to `LiteralSource.read` and the appended
+bytes. For `drive_coded` it checks the linked image in `Trace.drive`
+and the comparison with `LiteralSource.copy`, including the remaining
+cursor list and the Huffman table. For `drive_drain` it requires the
+series of calls, the reference drain and its output in RAM. It also
+requires a [wire comparison](RegScript/RV/Copy/Wire.lean) for each of
+the three paths. The audit checks the same request and wire results for
+[contiguous emission](RegScript/RV/Emit/Wire.lean) on the separate
+`emit_literals` image. For [paged emission](RegScript/RV/Emit/Paged.lean)
+it requires the linked image as input to the dispatcher in both
+the request and [wire](RegScript/RV/Emit/PagedWire.lean) statements.
+It checks for the page state, memory effects, preserved registers,
+reported pages and the stopping point on failure. Mentioning the
+bytes in a hypothesis is insufficient.
+For the literal loader it also requires the driven image and both
+header width calculations in the conclusion of `drive_checked_header`.
+For [loading followed by paged emission](RegScript/RV/Load/Emit.lean)
+it checks for both linked images, the wire comparison, the unread
+suffix, the retained Huffman table and the callback results.
+The audit checks dependencies of these public theorems against `propext`,
+`Classical.choice` and `Quot.sound`. This catches a dropped proof import.
+Reviewers still need to check the hypotheses and the specification.
+
+The instruction column bounds the proved paths through return or
+transfer to a host function. The byte count includes any embedded callees
+and the instruction count includes every call. A loop or repeated call
+can execute some instructions more than once.
+The proofs quantify over inputs satisfying the bounds in the linked
+theorems. For example, `floor_log2` requires a positive argument and
+the hash helpers assume the specified operand limits.
+
+| Verifier entry | Bytes | Instructions | Result and data accesses |
+| --- | ---: | ---: | --- |
+| [`rs_byte`](RegScript/RVReader.lean) | 48 | 12 | Read one byte if present and advance exactly once. |
+| [`rs_take`](RegScript/RVReader.lean) | 72 | 18 | Return a span or skip it, including the null output and empty input cases. |
+| [`rs_compact`](RegScript/RVReaderCompact.lean) | 184 | 80 | Check all widths, truncation and the store on nonminimal rejection. |
+| [`rs_uleb32`](RegScript/RVUleb.lean) | 228 | 54 | Recover the acceptance bit, output store and unread suffix. |
+| [`rs_reserve_transaction`](RegScript/RV/Reserve/Entry.lean) | 740 | 8 for null arguments, 12 for an excessive block balance | Reject bad pointers before any load and reject an excessive unsigned balance before stack allocation. |
+| [`skip_literal`](RegScript/RVLiteral.lean) | 108 | 17 | Reject an oversized literal or tail-call `rs_take` with a null output. |
+| [`skip_vector`](RegScript/RVVector.lean) | 216 | 56 | Skip the prefix, read the count through a stack local and skip the indicated payload. |
+| [`rs_select_site`](RegScript/RVSite.lean) | 20 | 5 | Preserve a cache hit or update the site and clear the flags. |
+| [`units`](RegScript/RVCharge.lean) | 16 | 4 | Round up for any positive divisor when the sum fits. |
+| [`debit`](RegScript/RVCharge.lean) | 40 | 10 | Reject an underfunded charge or update both counters. |
+| [`charge_repeat`](RegScript/RVCharge.lean) | 56 | 12 | Reject zero before reading the budget, otherwise charge by length. |
+| [`blocks`](RegScript/RVPricing.lean) | 12 | 3 | Padded hash block count. |
+| [`vector_work`](RegScript/RVPricing.lean) | 24 | 6 | Block and part charges. |
+| [`path_blocks`](RegScript/RVPricing.lean) | 56 | 14 | Separate leaf and parent padding. |
+| [`path_work`](RegScript/RVPricing.lean) | 56 | 14 | Ordinary path price. |
+| [`declared_path_work`](RegScript/RVPricing.lean) | 60 | 15 | Declared price using parent padding. |
+| [`chain_work`](RegScript/RVPricing.lean) | 84 | 21 | Ordinary chain price including zero rounds. |
+| [`declared_chain_work`](RegScript/RVPricing.lean) | 104 | 26 | Declared price including prefix revisits. |
+
+| Compact Zstd entry | Bytes | Instructions | Result and data accesses |
+| --- | ---: | ---: | --- |
+| [`page_slot`](RegScript/RVSlot.lean) | 80 | 20 | Slot and exact reads for each present page of an admitted schedule. |
+| [`le16`](RegScript/RVZstd.lean) | 20 | 5 | Two little-endian bytes in compiler load order. |
+| [`le32`](RegScript/RVZstd.lean) | 44 | 11 | Four bytes and the ABI sign extension of the result. |
+| [`smaller`](RegScript/RVZstd.lean) | 12 | 3 | Unsigned minimum, including arguments with bit 31 set. |
+| [`take`](RegScript/RVZstd.lean) | 44 | 9 | Input cursor and remaining length, including rejection. |
+| [`read_prefix`](RegScript/RVPrefix.lean) | 356 | 81 | Check compact length, schedule padding and payload size, including partial writes on rejection. |
+| [`z16_size`](RegScript/RVSize.lean) | 436 | 101 | Call `read_prefix`, check the destination and store the size only on success. |
+| [`field`](RegScript/RVZstd.lean) | 40 | 10 | Extract up to 32 bits and update the word. |
+| [`floor_log2`](RegScript/RVZstdLog.lean) | 148 | 35 | Highest set bit of every positive 32-bit input. |
+| [`start_bits`](RegScript/RVZstdLog.lean) | 184 | 42 | Reverse stream initialization, including the second load of the last byte. |
+| [`look`](RegScript/RVZstdBits.lean) | 188 | 56 | Aligned reverse window on both the short loop and eight-byte path. |
+| [`resolve_offset`](RegScript/RVOffset.lean) | 100 | 18 | Select a repeat distance or insert a new one, return the sign-extended word and update the three recent distances in place. |
+| [`destination`](RegScript/RVDestination.lean) | 140 | 32 | Install a new slot owner and current pointer at a page boundary. Return the physical address for any admitted output position. |
+| [`advance`](RegScript/RVAdvance.lean) | 76 | 18 | Update position and return or transfer with the visitor address, four arguments and original return address. |
+| [`read_literals`](RegScript/RV/Load/Entry.lean) | 4,312 | 4 empty, 28 to check width, 43 for short headers, 71 for flat sections, 78 for compressed dispatch, 85 for two tree errors, 132 for single-stream reuse, 285 for four-stream reuse | The [width check](RegScript/RV/Load/Width.lean) covers all four kinds. [Short headers](RegScript/RV/Load/Reject.lean) fail after restoring the caller. [Raw and repeated literals](RegScript/RV/Load/Parsed.lean), [single-stream reuse](RegScript/RV/Load/ReuseParsed.lean) and [four-stream reuse](RegScript/RV/Load/FourReuse.lean) agree with the reference loader through return. |
+| [`copy_literals`](RegScript/RV/Copy/Model.lean) | 652 | 35 raw, 23 repeated, 25 empty coded, 31 + 174 per requested byte otherwise | [Literal reads](#which-literal-copies-are-verified) through return, including Huffman stream transitions and rejection. |
+| [`emit_literals`](RegScript/RV/Emit/Wire.lean) | 1,512 | 32 empty. Contiguous entry budgets of 57 raw, 37 repeated or 53 + 174 per coded byte. After a host call allow 22 for raw or 20 for repeated. For n paged bytes allow 50 + 243n at entry, 20 + 243n per resume and 2n + 1 transfers including return. | [Both paths through return](#how-far-does-literal-emission-run), including page callbacks and the stopping point on failure. |
+| [`emit_paged_match`](RegScript/RV/Match/HostResult.lean) | 892 | 120 at entry, 105 after `memcpy`, 93 after a visitor | [Wire result](RegScript/RV/Match/Wire.lean), physical buffer, last-use updates and ordered page snapshots through return, including [eviction](RegScript/RV/Match/Failure.lean). |
+
+The inventory also checks individual steps inside `rs_reserve_transaction`.
+[`drive_item`](RegScript/RV/Reserve/Item.lean) starts at the record loop,
+[`advance`](RegScript/RV/Reserve/Add.lean) updates the total and moves to
+the next record or the exit, and [`finish` and `reject`](RegScript/RV/Reserve/Return.lean)
+restore saved registers from the frame. The [model](RegScript/RV/Reserve/Model.lean)
+agrees with `Admission.reserve` for any list of records under the balance
+limit. A proof connecting those machine steps from entry through every
+iteration and return remains open.
+
+### How does a call use a proved leaf?
+
+The [linked interpreter](RegScript/RVLinked.lean) fetches the actual
+instructions that compute a jump target and a return address. At a
+callee entry, `embedded` checks each decoded instruction against the
+standalone image, relocating its local branches. The `compose` theorem
+transports the leaf trace to this location. The proof accounts for
+every instruction the callee consumes. On early return, the continuation
+gets the unused budget too.
+
+For example, [`skip_vector`](RegScript/RVVector.lean) allocates 32 bytes
+and saves `ra` and `s0`. It reaches `rs_take` at word 24 with word 9 as
+its return address. On success it calls `rs_byte` at word 42 and can
+reach `rs_take` again with word 20 as its return address. The same
+[composition rule](RegScript/RVFrame.lean) checks each return. Every
+exit must restore the incoming stack pointer and protected registers,
+return through the incoming `ra` and put the specified result in `a0`.
+The proof assumes an aligned return address outside the image.
+
+### Why use a separate optimized definition?
+
+Consider the [slot calculation](RegScript/RVSlotOptimized.lean).
+For pages `i ≥ 64`, the source computes `bit = (i - 64) * 6`.
+Clang computes `x = (i << 3) - (i << 1)` and uses `(x - 384) >> 3`
+for the byte offset and `x & 6` for the shift. The shift agrees with
+`bit & 7` because 384 is divisible by eight and `x` is even.
+
+1. Prove that the optimized calculation has the same result **and load
+   width** as the generated reader. This proof uses the original wire
+   theorem. It needs no registers or machine instructions.
+2. Decode the committed bytes and execute the instructions with
+   arithmetic operations left abstract. `execute` checks by definitional
+   equality that the register updates and branches produce the stated
+   sequence of requests for every initial register file.
+3. Instantiate the [RV64 operations](RegScript/RV64.lean). The
+   [machine arithmetic lemmas](RegScript/RVSlotMachine.lean) account
+   for sign extension, truncation and masked shifts. Admission supplies
+   the bounds for each load. A direct slot needs no memory access.
+
+The same split handles the [unrolled ULEB loop](RegScript/RVUlebOptimized.lean).
+The [instructions](RegScript/RVUlebExec.lean) test continuation with a
+signed byte load on the first digit and a shift into the sign position
+on later digits. [Both tests](RegScript/RVUlebMachine.lean) select the
+same branches as the wire reader. Every consumed digit advances the
+cursor, including an invalid final digit. [`call_cursor`](RegScript/RVUleb.lean)
+uses the physical reader's count and optional output for the instruction
+trace. Rejection leaves the result untouched. The contract requires
+the memory at the supplied address to provide the same unread bytes.
+
+Clang also compiles the [highest-set-bit loop](RegScript/RVZstdLog.lean)
+to shifts, masks and a multiply. Each shift doubles the run of ones
+below the highest set bit. Lean proves that filling the word this way
+leaves just 32 possible masks, including the sign-extended case. The
+kernel evaluates the remaining computation on those masks. This covers
+every positive 32-bit input.
+
+### What does a memory trace guarantee?
+
+[`Trace.reaches`](RegScript/RV64.lean) checks every data address, access
+width and value in order. A normal return must supply the result in
+`a0`. A transfer out of the image exposes its target and registers.
+The `advance` proof can end at a visitor. The match proof resumes the
+linked code after each external call under the host contracts below.
+The leaf decoder rejects writes to protected registers. Linked callers can save and restore them.
+Unknown instructions, invalid fetches and exhausted instruction budgets
+fault. A fault cannot satisfy either exit condition.
+
+[`Trace.drive`](RegScript/RVRam.lean) supplies loads from little-endian
+byte memory, applying each store before the next request. For every
+proved trace whose reads agree with that memory, `reaches_drive` proves
+the exit condition and final memory. `drive_outside` proves preservation
+of every byte outside the write set. This consistency premise matters
+when `start_bits` reads the last byte again after storing a pointer.
+
+For [`debit` and `charge_repeat`](RegScript/RVChargeMemory.lean), the
+proof discharges consistency given just the two initial counter values.
+Clang writes spent before remaining, reversing the source store order.
+Both values come from the original pair. A failed charge preserves every
+byte. A successful one preserves all bytes outside offsets 16 through 23.
+
+The following RAM proofs start from the given input objects.
+The stack contents can be arbitrary.
+
+* [`skip_literal`](RegScript/RVLiteralMemory.lean) needs only length and
+  position. Only the cursor can change, and only on success.
+* [`skip_vector`](RegScript/RVVectorMemory.lean) can consume the prefix
+  and count before discovering a short payload. The proof tracks that
+  partial progress and the precise stack bytes it can overwrite.
+* [`read_prefix`](RegScript/RVPrefixMemory.lean) can update its input and
+  tape records before rejection. It preserves all bytes outside them.
+* [`z16_size`](RegScript/RVSize.lean) keeps both records inside its
+  48-byte frame. A failed query leaves memory outside the frame intact.
+  A successful query writes the size to the eight-byte destination.
+* [`resolve_offset`](RegScript/RVOffsetMemory.lean) starts with three
+  little-endian words and a positive first distance. For every positive
+  32-bit code it checks the selected distance, all three updated words
+  and preservation outside the 12-byte array. Without preceding literals,
+  repeat code 3 can decrement one to zero. The sequence must then fail.
+  `drive_step` recovers the offset field from every accepted sequence
+  step and proves that running the leaf gives the command's distance
+  and updated history. It assumes the earlier history is in RAM and
+  its first distance is positive. It does not execute the caller's
+  inlined instructions.
+* [`destination`](RegScript/RVDestinationMemory.lean) updates the
+  owner before any subsequent match read. `drive_source` runs the
+  standalone slot lookup on the updated memory and proves the owner
+  test equivalent to source availability, including immediate eviction.
+* [`emit_paged_match`](RegScript/RV/Match/Memory.lean) saves thirteen
+  registers in a 112-byte frame. `drive_stale` starts with the actual
+  output record and tape. At a page boundary it installs the destination
+  owner **before** testing the source. If distinct pages share a slot, the
+  installation can evict the source. Rejection then leaves the new
+  owner and current pointer in memory, restores the saved registers
+  and returns false without reading a byte of match data.
+
+### What reaches the first match copy?
+
+[`drive_first`](RegScript/RV/Match/First.lean) assumes a nonempty match
+that fits the remaining output and a live first source. The slot bytes
+must represent the replay of the logical output so far. The proof runs
+the linked image against RAM, including the [optional last-use store](RegScript/RV/Match/Access.lean)
+and the buffer pointer load that follows it.
+
+1. Clip the [fragment length](RegScript/RV/Match/Fragment.lean) to the
+   remaining length and the space on both 2,048-byte pages.
+2. Select one of [six call sites](RegScript/RV/Match/Copy.lean). A
+   nonoverlapping fragment of 2 to 64 bytes starts with a fixed copy of
+   2, 4, 8, 16 or 32 bytes. Otherwise the first copy uses the smaller of
+   the match distance and the fragment length.
+3. Verify the jump to `0x12000`, the return address and all three
+   arguments. The [physical ranges](RegScript/RV/Match/Range.lean) are
+   disjoint and inside the buffer, and each requested source byte
+   equals the corresponding byte of the logical history.
+4. Apply the [`memcpy` memory contract](RegScript/RV/Match/Host.lean)
+   to those register arguments. The entire buffer then agrees with
+   [replaying the logical copy](RegScript/ZstdReplayCopy.lean), and the
+   copy itself leaves all bytes outside the buffer unchanged.
+
+### Which literal sections can the machine load?
+
+For raw and repeated literals, [`drive_flat_load`](RegScript/RV/Load/Parsed.lean)
+compares the linked `read_literals` return with `LiteralSource.load`.
+This includes empty input and incomplete headers.
+It assumes the reader points at the supplied bytes and that the
+[reader, literal record, stack and input](RegScript/RV/Load/Layout.lean)
+are disjoint. The input must also stay clear of the emitter's stack,
+output record and page buffer. Success establishes the emitter's
+`Loaded` invariant, preserves the prior tree in the parser result and
+proves the updated reader points to the exact unread suffix.
+
+The [count proof](RegScript/RV/Load/Count.lean) covers one-, two- and
+three-byte headers. A raw payload consumes the regenerated count in
+bytes. A repeated run consumes one byte even when the count is zero.
+The [payload check](RegScript/RV/Load/Payload.lean) leaves the literal
+pointer untouched if the count exceeds the output limit and stores a
+null pointer if the payload is short. The [field proof](RegScript/RV/Load/Fields.lean)
+reads back the two records on success.
+
+For Huffman sections, [`drive_coded_load`](RegScript/RV/Load/CodedInput.lean)
+compares the linked loader to the reference parser through tree selection.
+The [header read](RegScript/RV/Load/Word.lean) assembles three, four or
+five bytes. The [size checks](RegScript/RV/Load/Sizes.lean) split that
+word into two 10-, 14- or 18-bit fields. An unsigned comparison of the
+decremented regenerated count against the limit rejects both zero and
+excessive output. An incomplete header or payload also returns failure.
+
+Once the sizes pass, the [reader](RegScript/RV/Load/Dispatch.lean)
+advances past the compressed span. The proof identifies its bytes in
+RAM, the literal kind and count, and the precise sequence input that
+remains. The reference computation continues with `loadPayload` on
+those same spans. The machine continues at instruction index 84 for
+a new tree or 154 for reuse.
+
+[`drive_tree_error`](RegScript/RV/Load/Tree.lean) proves rejection
+through return for a new tree with zero payload bytes and for reuse
+with no prior tree. The latter assumes the frame's four-byte table
+log starts at zero and is disjoint from the stack saves and mutable
+records.
+
+For kind 3 and format 0, [`drive_reuse`](RegScript/RV/Load/ReuseParsed.lean)
+checks the loader with an existing table log. To establish the
+[emitter invariant](RegScript/RV/Load/ReuseLoaded.lean) the caller
+supplies its log and entries, space for the 92 bytes of literal fields
+and [separation from the mutable regions](RegScript/RV/Load/ReuseArea.lean).
+The [inlined initializer](RegScript/RV/Load/Start.lean) rejects an
+empty stream or a zero final byte. On success it reads the last byte
+twice, once on each side of the pointer store. The [marker proof](RegScript/RV/Load/Marker.lean)
+covers both the shortcut for byte one and the optimized logarithm.
+The resulting pointer, bit count and segment fields establish `Loaded`
+in the returned RAM. The reader still identifies every byte left for
+sequences and the same table remains available.
+
+For kind 3 and formats 1 through 3, [`drive_four`](RegScript/RV/Load/FourReuse.lean)
+assumes a nonzero prior log below 2³¹. The loader needs no table entries
+to initialize the cursors. The [size checks](RegScript/RV/Load/Jump.lean)
+require at least six regenerated literals and six bytes for the jump
+table. Each of the [three unrolled reads](RegScript/RV/Load/JumpPart.lean)
+uses a little-endian length. An empty slice, a length beyond the
+payload or a zero last byte fails before installing that cursor.
+
+The first three streams each supply the literal count divided by four,
+rounded up. Only counts [6 and 9](RegScript/RV/Load/Fourth.lean) use
+all the literals in those streams. For either count the fourth stream
+must contain just the marker with zero data bits. The [last check](RegScript/RV/Load/Tail.lean)
+stores the bit count before rejecting extra bits. The [combined proof](RegScript/RV/Load/Parts.lean)
+threads the actual RAM through the jumps and restores the caller on all
+paths. Success gives the [same four segments](RegScript/RV/Load/FourParsed.lean)
+as the recursive parser and the exact stores for the four cursors.
+For all four reuse formats, [`drive_reuse_load`](RegScript/RV/Load/ReuseLoaded.lean)
+takes a populated table and proves the emitter's `Loaded` invariant.
+The [four-stream proof](RegScript/RV/Load/FourLoaded.lean) reads back
+[all four cursors](RegScript/RV/Load/FourFields.lean), connects them to
+the [original input slices](RegScript/RV/Load/Spans.lean) and proves the
+live bytes survive stack and output writes. The [live cursor list](RegScript/RV/Load/FourCursors.lean)
+ends at the third stream exactly when the fourth has zero symbols.
+For a new tree, the [header step](RegScript/RV/Tree/Header.lean)
+checks the extent and branches to rejection, compressed weights or
+direct weights. The [direct loop step](RegScript/RV/Tree/Nibble.lean)
+extracts one high or low nibble, stores its weight and advances or
+exits the loop. Construction of a complete new Huffman tree remains open.
+
+### Which literal copies are verified?
+
+[`drive_plain` and `drive_repeated`](RegScript/RV/Copy/Model.lean) start
+at `copy_literals` and compare the returned RAM to
+[`LiteralSource.read`](RegScript/ZstdLiterals.lean). Both prove that
+the earlier logical output is unchanged, every appended byte is at
+the corresponding destination address and the count decreases by
+the request size. Only the raw copy advances the source pointer.
+The caller supplies the count and capacity checks, a valid source,
+and a destination separate from the record and 64-byte stack frame.
+
+One raw byte uses a load and store, so the two addresses may coincide.
+Other raw lengths call `memcpy` at `0x12000` on disjoint spans.
+Repeated literals load a single byte before calling `memset` at
+`0x12004`. The [host model](RegScript/RV/Copy/Host.lean) applies these
+memory contracts to the actual arguments, then resumes at the link
+computed by the binary. It allows arbitrary changes to caller-saved
+registers. The caller has 17 instructions after `memcpy` and 15 after
+`memset`. The [stack proof](RegScript/RV/Copy/Frame.lean) checks all
+seven restored words, including the original return address.
+
+[`drive_coded`](RegScript/RV/Copy/Return.lean) proves the return value
+for both Huffman kinds by comparing a whole request with
+`LiteralSource.copy`. On success the remaining literal count, every
+appended byte and the [unread streams](RegScript/RV/Copy/Suffix.lean)
+agree. A request can start partway through one stream and cross into
+later streams. A zero-byte request needs no window load.
+
+1. The [stream selector](RegScript/RV/Copy/Start.lean) debits the smaller
+   of the request and the stream's available literals before decoding.
+2. The [inlined lookahead](RegScript/RV/Copy/Look.lean) reads up to eight
+   bytes. Each [group](RegScript/RV/Copy/Group.lean) writes up to five
+   symbols using the packed table in RAM. Each width is at most 11,
+   so the group uses at most 55 bits of the aligned window.
+3. The [bit check](RegScript/RV/Copy/Iteration.lean) can reject **after**
+   the writes. Even on failure the proof confines changes to the stack,
+   literal record and destination. Callers must discard partial output.
+4. The [stream loop](RegScript/RV/Copy/Streams.lean) rejects leftover
+   bits when a stream is exhausted. Otherwise it either returns or
+   repeats with the next bit cursor. The instruction bound allows a
+   fresh group and a stream transition for every output byte.
+
+[`drive_drain`](RegScript/RV/Copy/Drain.lean) allows **any partition
+of the remaining count** into requests on a contiguous destination.
+For example, decoding 22 literals as `2, 4, 0, 10, 6` has the same
+acceptance and successful output as draining all streams at once.
+The [caller](RegScript/RV/Copy/Calls.lean) sets the arguments for each
+call and carries the actual returned RAM forward. The proof starts
+with valid cursors once. Each successful call establishes the input
+conditions for the next one. At the end the remaining count is zero
+and the adjacent output spans form one append. An error stops the
+series even if an earlier request has already produced output.
+
+The [wire theorems](RegScript/RV/Copy/Wire.lean) compare these results
+to `wireReadLiterals bitRead`, which reads one bit at a time and scans
+Huffman runs. They assume `LiteralSource.load` has parsed the supplied
+payload and that the machine starts with the corresponding data.
+For raw and repeated literals the proof uses one full request. For
+Huffman literals it permits any partition. The result identifies the
+literal bytes, the next entropy tree and the input left for sequences.
+Only the copy runs on the linked machine in this comparison.
+
+The [input invariant](RegScript/RV/Copy/Cursors.lean) assumes a filled
+Huffman table, live input spans disjoint from the destination and
+mutable records, and at most four live streams with their cursors in
+RAM. It omits an empty final stream. The caller checks that such a
+stream contains only its end marker. `drain_marker` proves that dropping
+it preserves the reference result. The linked loader establishes the
+cursor invariant for every reuse format. A [partial request](RegScript/RV/Emit/End.lean)
+produces the same bytes or failure with or without the checked marker.
+This preserves the first failed fragment when comparing against the
+parser's full list. The caller model reuses an initial register file
+with fresh arguments.
+
+### How far does literal emission run?
+
+**Contiguous output is proved through return.** The
+[empty request](RegScript/RV/Emit/Frame.lean) reads none of the three
+pointer arguments. For nonempty requests the [entry instructions](RegScript/RV/Emit/Start.lean)
+load the tape pointer. When it is null the emitter computes the
+destination and stores the full new position **before** reading any
+literal bytes. If a Huffman group fails, the caller sees that advanced
+position and may see partial output.
+
+The [raw and repeated proofs](RegScript/RV/Emit/Model.lean) check the
+inline byte copy and the calls to [memory functions](RegScript/RV/Emit/Host.lean).
+The [coded proof](RegScript/RV/Emit/Return.lean) compares the returned
+status and RAM with `LiteralSource.copy` across stream boundaries.
+Live inputs must survive both the [112-byte stack frame and position
+write](RegScript/RV/Emit/Area.lean). For a full nonempty section at output
+position zero, the [wire theorems](RegScript/RV/Emit/Wire.lean) identify
+the decoded bytes, next tree and remaining payload under the same
+parsed-header assumption as the standalone copier.
+
+**Why can one proof cover three copies of the Huffman loop?**
+Clang inlined the loop twice. The [instruction comparison](RegScript/RV/Emit/Rename.lean)
+checks a permutation of the registers and a relocation of each branch
+against the decoded bytes. For paged output it covers the 72-word
+group loop and a 12-word trailer under separate register assignments.
+For contiguous output it covers 98 words including more of the
+surrounding stream logic. A [region](RegScript/RV/Copy/Region.lean) passes the remaining
+instruction budget, PC and registers to the enclosing function at
+each exit. Induction on that budget proves equality of the traces,
+including every RAM request. The [group proof](RegScript/RV/Emit/Groups.lean)
+therefore applies to both inlined copies, including their jumps to
+word 347 on bit overdraw. The [stream induction](RegScript/RV/Copy/StreamLoop.lean)
+then composes segments in all three paths.
+
+**Paged output is proved through return.** [`drive_paged`](RegScript/RV/Emit/Paged.lean)
+starts at the linked entry. Given a non-null schedule, admitted prefix,
+[disjoint regions](RegScript/RV/Emit/State.lean) and a [loaded source](RegScript/RV/Emit/Source.lean),
+it covers any request within the unread literal count and remaining
+output space. The unread count must be below 2³¹.
+The [dispatcher](RegScript/RV/Emit/Service.lean) models the standard
+memory calls. Its visitor can read RAM and change caller-saved registers.
+The visitor leaves RAM unchanged.
+
+A [fragment](RegScript/RV/Emit/Fragment.lean) ends at the next 2 KiB
+boundary or the end of the request, whichever comes first. It can
+consume parts of several Huffman streams. [Splitting the request](RegScript/RV/Emit/Split.lean)
+preserves the logical bytes, remaining cursors and bit errors.
+After a successful fragment, [replay](RegScript/RV/Emit/Replay.lean)
+describes the whole buffer, including the unwritten suffix of a
+reused slot. The next lookup can select any slot in the allocation.
+All live input spans stay outside that entire buffer.
+
+The [loop proof](RegScript/RV/Emit/Pages.lean) recovers the cursor and the
+ordered snapshots of every completed page, including a short final page.
+For example, a request starting at byte 2,040 can finish the first page
+with eight bytes. An enabled visitor receives all 2,048 bytes. If the
+next fragment [fails](RegScript/RV/Emit/Stop.lean), the position stays at
+2,048 and the visitor receives no part of the failed fragment. Its slot
+may already have a new owner and tentative bytes. Outside the output
+record, literal record and slot buffer, memory agrees with the state
+after the stack saves. The [emulator tests](check_rv64_execution.py)
+compare whole calls with individual fragment copies, including this
+order of events.
+
+For a full section after any established output prefix,
+[`drive_paged_wire`](RegScript/RV/Emit/PagedWire.lean) compares the return
+with `wireReadLiterals bitRead`. Success appends the decoded bytes,
+identifies the next tree and unread payload and leaves zero literals.
+The [parser assumption](RegScript/RV/Emit/Parsed.lean) includes validation
+of any empty fourth Huffman stream.
+
+[`drive_existing_pages`](RegScript/RV/Load/Emit.lean) runs both linked
+helpers for every literal kind that leaves the tree unchanged. The
+[loader](RegScript/RV/Load/Existing.lean) accepts raw and repeated
+literals without a table. A reuse request with no prior tree sees the
+zero frame log and fails. With a populated table it covers both one
+and four streams. Any parser error stops before emission.
+
+On success the caller reads the request length from the returned
+record. The emitter runs on the loader's RAM. The [prior page state](RegScript/RV/Load/Pages.lean)
+accounts for the existing output, owners and schedule. The comparison
+with the bit reader includes the output position and delivered pages
+even when decoding fails. An installed table survives emission,
+including consumption of the last cursor.
+
+This covers one request for the entire section. The caller supplies
+both sets of argument registers apart from the computed length, an
+admitted schedule, valid memory, the existing output, any prior
+table and the host contracts. The proof still needs to connect the section to the
+admitted block, execute the `compressed_block` instructions that
+select the calls, handle interleaved matches and carry the table
+between blocks.
+
+### How far does the match proof run?
+
+[`drive_host`](RegScript/RV/Match/HostResult.lean) starts at the linked
+`emit_paged_match` entry. It proves that `a0` returns 1 exactly when
+the [bytewise wire copy](RegScript/ZstdOutput.lean) succeeds for the
+distance and length in `a1` and `a2`. It accounts for the cursor, the
+entire physical buffer, each enabled last-use entry and the pages
+delivered to the visitor. The proof assumes an admitted prefix, a
+[valid layout](RegScript/RV/Match/Layout.lean), an initial output record
+and slot contents representing the decoded bytes so far. The caller
+must bound the request by 16 KiB and the remaining output space.
+
+1. [Check the distance](RegScript/RV/Match/EarlyMemory.lean) even for a
+   zero-length request. The helper rejects a zero distance, a distance
+   beyond the decoded prefix or a distance over 16 KiB. A valid empty
+   match succeeds without a visit.
+2. For a live fragment, the [two-end path](RegScript/RV/Match/Fixed.lean)
+   can write some bytes twice. The [expanding path](RegScript/RV/Match/Double.lean)
+   starts with a seed and doubles it until the remainder fits. One byte
+   and eleven doublings cover a page. Both paths reach word 194 with
+   the [same memory effect](RegScript/RV/Match/Replay.lean).
+3. [Advance the cursor](RegScript/RV/Match/Observe.lean) and visit each
+   completed destination page once in ascending order. A source boundary
+   alone cannot cause a visit. The visitor gets the entire page, including
+   bytes from before the match. A short page is due only at the declared
+   end of output. [Later copies](RegScript/ZstdVisitPrefix.lean) preserve
+   the logical prefix, so even a page whose slot is reused can be compared
+   with the final wire output.
+4. [Repeat the owner check](RegScript/RV/Match/Loop.lean) on the updated
+   record or [restore the caller's frame](RegScript/RV/Match/Settle.lean).
+   A [successful match](RegScript/RV/Match/Complete.lean) leaves the record
+   and buffer ready for the next request. On [rejection](RegScript/RV/Match/Failure.lean)
+   the cursor stays at the first unavailable fragment. Installing that
+   destination can change the owner, but only completed fragments affect
+   the buffer, visits and [last-use table](RegScript/RV/Match/Table.lean).
+   Each halfword agrees with [`Native.stores`](RegScript/ZstdPlan.lean)
+   from its value at entry. This is the planner's paged match update.
+   The separate fast path for a local sequence can skip the update.
+
+[`drive_wire`](RegScript/RV/Match/Wire.lean) proves these paths for every
+allowed host return. The [dispatcher](RegScript/RV/Match/Dispatch.lean)
+identifies calls by target address. The caller, `memcpy` at `0x12000`
+and an enabled visitor must have distinct addresses. The [dispatch proof](RegScript/RV/Match/Deliver.lean)
+allows twelve copies and one visit per fragment. Seventeen fragments
+plus the final return give a conservative bound of 222 transfers.
+Instruction budgets restart at each return to linked code.
+
+The dispatcher models [`memcpy`](RegScript/RV/Match/Calls.lean) as an exact
+copy on disjoint spans with no other RAM writes. Its host functions
+must meet their contracts on all inputs and return to the actual link.
+Caller-saved registers, including `ra`, may be clobbered.
+The visitor may change its own state while [preserving](RegScript/RV/Match/Protect.lean) the 112-byte
+stack frame, 184-byte output record, schedule bytes, up to 128 KiB of
+slots and an optional two-byte entry per output page. The log records
+the context, logical offset and bytes at transfer. The theorem makes
+no claim about how the visitor retains or hashes them. Treat all output
+as provisional until decoding and authentication succeed.
+
+[`drive_native`](RegScript/RV/Match/Native.lean) compares the same run
+with `Native.ownerCopy` from the [sequence model](RegScript/ZstdNativeOutput.lean).
+Success reestablishes the input invariant for a later match. Given a
+visitor log that already agrees with `Physical.observed` for the completed
+input pages, [appending this match's payloads](RegScript/RV/Match/Stream.lean)
+extends that agreement through the last completed output page.
+For example, ending 512 bytes into a page leaves those 512 bytes pending
+unless the cursor has reached the declared end of output.
+
+For narrower checks, [`drive_single`](RegScript/RV/Match/Single.lean)
+gives the exact final RAM expression for a single quiet fragment.
+[`drive_callback`](RegScript/RV/Match/Callback.lean) stops at a due first
+visitor and checks its link and byte span. Outstanding machine-code
+work includes literal loading, entropy table construction,
+`compressed_block`, `z16_decode_p2`, `z16_plan` and `rs_verify`.
+
+### Can a match consume the output of the literal emitter?
+
+[`drive_pair`](RegScript/RV/Emit/Pair.lean) connects the two linked helpers
+on the paged sequence path. Given a remaining literal section that
+decodes successfully, [the requested prefix](RegScript/RV/Emit/Extract.lean)
+equals `Native.emit` and the remaining cursors decode its exact suffix.
+With zero literals the caller [skips emission](RegScript/RV/Emit/BeforeMatch.lean)
+and passes the original RAM directly to the match. Otherwise the match
+reads the RAM returned by the emitter, including all slot replacements.
+Its return agrees with `Native.ownerCopy`, including when a source page
+has already been evicted.
+
+On success the two visitor logs extend the observed byte stream in
+order. The [match write bounds](RegScript/RV/Match/Outside.lean) protect
+bytes outside the stack frame, mutable output fields, slot buffer and
+optional last-use table whenever the visitor also preserves them.
+With the paired proof's read-only visitor and planning disabled,
+[unread literal bytes, tables and cursors](RegScript/RV/Emit/Restore.lean)
+remain available for the next request. This includes the output size
+field even with callbacks disabled.
+
+The caller supplies argument registers for each standalone image,
+the bounds and the choice of the paged path. The proof leaves the
+instructions that make those choices in `compressed_block`, its
+local-copy path and preservation of unread literals with an enabled
+planning table open.
+
+### What remains trusted?
+
+The [decoder and instruction rules](RegScript/RV64.lean) and
+[linked control flow](RegScript/RVLinked.lean) form a handwritten
+sequential subset. Review them against the [base encodings](https://docs.riscv.org/reference/isa/unpriv/rv32.html),
+[RV64I word operations](https://docs.riscv.org/reference/isa/unpriv/rv64.html)
+and [calling convention](https://riscv-non-isa.github.io/riscv-elf-psabi-doc/).
+
+The [separate Sail check](sail/README.md) proves correspondence for
+25 arithmetic and logical cases, the six conditional branches, AUIPC,
+JAL, JALR and the arithmetic used to extend loads and slice stores.
+Both sides use Sail's register accessors and share its jump handling.
+The check also translates each decoded instruction to a Sail constructor
+and proves that Sail's encoder reproduces all 2,840 words in the 36 images.
+This includes repeated copies of the same callee. For MUL and DIVU,
+the proof requires Sail's M-extension query to succeed, return true
+and preserve the state. `mEnabled` exhibits such a state.
+
+This direction checks operand extraction and displacements. Establishing
+that Sail's decoder chooses the same constructor remains open. Reviewers
+still have to trust the translation to constructors, the selected upstream
+definitions and their translation to Lean. The jump and encoding checks
+allow Sail's platform flag `sys_enable_experimental_extensions`. The
+register-file mapping, memory effects and simulation of entire traces
+against Sail remain open.
+
+The caller supplies ABI arguments, valid aligned storage, the stated
+record layouts, disjoint regions where required and a valid return
+address. Code and RAM are separate in the model. The caller must
+keep writes away from the linked code and meet the ABI stack alignment.
+Byte loads and stores in this model cannot trigger alignment faults.
+The proofs assume ordinary RAM, stable code and uninterrupted execution.
+They omit the loader, hardware traps and timing.
+Instruction bounds have no effect on consensus charges.
+
+A compiler or linker change can produce different bytes. Recheck the
+images and proofs together. Inlined copies, the full executable and
+other targets each require a separate argument. The [emulator tests](check_rv64_execution.py)
+compare the same bytes against a second execution engine. For live
+matches the emulator simulates `memcpy` and visitor returns, overwriting
+caller-saved registers at each return. Cases include the twelve-call
+fragment and a 16 KiB match split into seventeen pieces. The latter
+delivers nine pages on success, one before eviction at page 64 or seven
+before eviction at page 70. The tests compare the full physical buffer,
+owner table, retained spans and planner entries with a bytewise model.
+The literal tests check host arguments, records and destination guards
+on raw, repeated and Huffman copies. They include a stream with too few
+bits for the last group and one with extra bits at a stream boundary.
+Five successive calls reuse one cursor record across the four streams.
+The loader tests cover all 256 final bytes and 69 four-stream cases
+across three widths. They check the installed cursors, missing streams,
+oversized lengths and stray bits in an unused lane. Thirteen paired
+cases pass the loader's returned RAM to the emitter at the last byte
+of page 63. They cover raw and repeated literals with and without a
+table, zero-length requests, every reuse format and both counts with
+an unused fourth stream. Removing the final symbol leaves the completed
+page visible and prevents delivery of page 64.
+The [mutation tests](check_source_changes.py) require Lean to reject a
+changed tape offset, page-count shift or repeat-distance decrement,
+a narrowed cursor, budget or page-owner store, a return that bypasses
+the page visitor, a jump four bytes past the intended callee entry,
+addition in place of match distance subtraction, subtraction in place
+of copy growth, a truncated position update and a visitor jump that
+writes `t0` instead of `ra`. They also check a misplaced return-address
+spill, a Huffman lookup displaced by one table entry and a reversed
+branch at the bit budget check. Loader mutations reverse the compressed
+count check and the marker shortcut, misread the second jump and
+replace the final stream's acceptance disjunction with a conjunction.
+
 ## Resident verifier
 
 The [verifier language](RegScript/Verifier/IR.lean) distinguishes locations
@@ -142,10 +821,10 @@ currently targets LP64.
 
 | Production file | Program and independent tree check |
 | --- | --- |
-| [verify.c](../interpreter/verify.c) | [Driver](RegScript/Verifier/Programs/Walk.lean) · [Trees](RegScript/Verifier/Source/Walk.lean) · [Literal bounds](RegScript/CSourcePolicyRead.lean) · [Repeat charge](RegScript/CSourceCharge.lean) |
-| [deque_program.inc](../interpreter/deque_program.inc) and [routines.inc](../interpreter/routines.inc) | [Directory and batch programs](RegScript/Verifier/Programs/Batch.lean) · [Trees](RegScript/Verifier/Source/Batch.lean) · [Routine programs](RegScript/Verifier/Programs/Routine.lean) · [Trees](RegScript/Verifier/Source/Routine.lean) |
+| [verify.c](../interpreter/verify.c) control flow | [Driver](RegScript/Verifier/Programs/Walk.lean) · [Trees](RegScript/Verifier/Source/Walk.lean) · [Literal bounds](RegScript/CSourcePolicyRead.lean) · [Repeat charge](RegScript/CSourceCharge.lean) |
+| [verify.c](../interpreter/verify.c) routines and batches | [Directory and batch programs](RegScript/Verifier/Programs/Batch.lean) · [Trees](RegScript/Verifier/Source/Batch.lean) · [Routine programs](RegScript/Verifier/Programs/Routine.lean) · [Trees](RegScript/Verifier/Source/Routine.lean) |
 | [workspace.c](../interpreter/workspace.c) and [internal.h](../interpreter/internal.h) | [Allocator](RegScript/Verifier/Programs/Workspace.lean) · [Trees](RegScript/Verifier/Source/Workspace.lean) · [Charging](RegScript/ChargePrograms.lean) · [Trees](RegScript/ChargeTrees.lean) |
-| [memory.c](../interpreter/memory.c) and [deques.inc](../interpreter/deques.inc) | [Stack](RegScript/Verifier/Source/Stack.lean) · [Cells](RegScript/CellTrees.lean) · [Segments](RegScript/MemoryTrees.lean) · [Operands](RegScript/OperandTrees.lean) · [Bank storage](RegScript/DequeTrees.lean) · [Bank operations](RegScript/DequeOpTrees.lean) |
+| [memory.c](../interpreter/memory.c) | [Stack](RegScript/Verifier/Source/Stack.lean) · [Cells](RegScript/CellTrees.lean) · [Segments](RegScript/MemoryTrees.lean) · [Operands](RegScript/OperandTrees.lean) · [Bank storage](RegScript/DequeTrees.lean) · [Bank operations](RegScript/DequeOpTrees.lean) |
 | [values.c](../interpreter/values.c) | [Programs](RegScript/Verifier/Programs/Value.lean) · [Trees](RegScript/Verifier/Source/Value.lean) |
 | [policy.c](../interpreter/policy.c) | [Programs](RegScript/Verifier/Programs/Policy.lean) · [Trees](RegScript/Verifier/Source/Policy.lean) |
 | [hash.c](../interpreter/hash.c) | [Programs](RegScript/Verifier/Programs/Hash.lean) · [Trees](RegScript/Verifier/Source/Hash.lean) · [Pricing](RegScript/HashPricing.lean) · [Trees](RegScript/HashPricingTrees.lean) |
@@ -154,9 +833,9 @@ Count imports by translation unit and function name. Both
 `values.c` and `z16.c` define `field`. The former extracts up to eight bits
 from a span in [the value reader](RegScript/CSource/Value/Field.lean).
 The latter consumes high bits of a word in [the sequence reader](RegScript/ZstdSequences.lean).
-Counting the included bodies with their translation units gives 37
-functions in `verify.c`, 30 in `memory.c`, 6 in `workspace.c`, 11 in
-`values.c`, 16 in `policy.c`, 17 in `hash.c` and 31 in `z16.c`.
+The verifier has 35 functions in `verify.c`, 30 in `memory.c`, 6 in
+`workspace.c`, 11 in `values.c`, 16 in `policy.c`, 17 in `hash.c` and
+two shared helpers in `internal.h`. The decoder has 31 in `z16.c`.
 Each has a `cTree!` import.
 
 The release theorem applies to the declared leaf. For example the
@@ -1215,7 +1894,7 @@ surrounding bytes unchanged.
 
 Can the cursor store invalidate a pointer from `rs_deque_peek`?
 The [argument transfer](RegScript/CSource/Batch/Transfer.lean)
-follows the order in [`batch_argument`](../interpreter/deque_program.inc).
+follows the order in [`batch_argument`](../interpreter/verify.c).
 
 1. Save the bank pointer and length. Update the age at the selected
    cursor. [`borrow_saved`](RegScript/CSource/Batch/Borrow.lean)
@@ -1628,7 +2307,8 @@ program, the byte reader and [selector dispatch](RegScript/CSourceMemoryServices
   `rs_byte` leaves the cursor and output alone. A successful `rs_take`
   borrows the prefix at the old position when an output is requested.
   The [decoder's `take`](RegScript/ZstdPrimitives.lean) saves the old
-  pointer, advances it and subtracts the count.
+  pointer, advances it and subtracts the count. [`call_take`](RegScript/RVZstd.lean)
+  covers this helper in the linked RV64 image.
 * The [header](RegScript/Header.lean) executes the recovered [ULEB32
   loop](RegScript/CSource/Memory/Uleb.lean). The [policy scanner](#how-does-the-policy-scanner-know-where-to-resume)
   runs the recovered [CompactSize reader](RegScript/CSource/Memory/Compact.lean)
@@ -1658,7 +2338,7 @@ program, the byte reader and [selector dispatch](RegScript/CSourceMemoryServices
 * The five stack policy bytes `0x16` through `0x1a` are [markers](RegScript/CSource/Header/Stack.lean)
   on a declared leaf. They terminate the main scan successfully and
   invalidate a definition. Replay cannot dispatch them as ordinary
-  instructions. [Nano](RegScript/NanoDataProgram.lean) uses the same
+  instructions. [Nano](RegScript/Nano/Program/DataProgram.lean) uses the same
   exclusion at the instruction tape. Standalone stack plans have
   separate proofs and supply no declared-leaf behavior.
 
@@ -1677,7 +2357,7 @@ Adding that to the oldest slot gives 4, which wraps to slot 0. The
 destination therefore begins at the bank's base address. At age 3,
 C rejects before reading the source register or charging for the copy.
 
-Lean imports all eleven functions in [deques.inc](../interpreter/deques.inc).
+Lean imports all eleven deque functions in [memory.c](../interpreter/memory.c).
 [BankSource](RegScript/BankSource.lean) checks
 the two instruction functions and the shared descriptors in both
 translation units. [BankStorageSource](RegScript/BankStorageSource.lean)
@@ -2256,11 +2936,11 @@ spend as unrelated bypasses verification. The host checks other spends
 and block weight. The [release audit](RegScript/ScheduledProofs.lean)
 checks the main proof dependencies for unexpected axioms.
 
-[`NanoBase.verifyWith_eq`](RegScript/NanoVerifier.lean) compares two Lean
+[`NanoBase.verifyWith_eq`](RegScript/Nano/Verifier.lean) compares two Lean
 implementations with a common resident decoder. `BaseMode.verifyNano_eq`
 adds the C model and its assumptions. The separate
-[`RawSpend.program_eq`](RegScript/NanoProgramReceipt.lean) proves the
-receipt of a [Lean bit program](RegScript/NanoBase.lean) against
+[`RawSpend.program_eq`](RegScript/Nano/Program/Receipt.lean) proves the
+receipt of a [Lean bit program](RegScript/Nano/Base.lean) against
 [`BaseMode.verify`](RegScript/BaseMode.lean), which uses historical 4HALF.
 The [CLI](RegScript/Resident.lean) uses compact Zstd for integrated Nano
 and restricts the closed program to raw presentations.

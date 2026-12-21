@@ -105,11 +105,16 @@ that shared routine took 162.8 µs on the tested Apple M4.
 
 ## Reproduce
 
-From the repository root, run the following with Python, C and C++ compilers
+The trial patches target the flat-leaf interpreter used for the
+measurements. Export that revision from the repository root so the
+patches, interpreter and fixtures match. Use Python, C and C++ compilers
 and the native interpreter's OpenSSL and libsecp256k1 build dependencies.
 Fresh signing also requires an OpenSSL CLI with SLH-DSA-SHA2-128s.
 
 ```sh
+mkdir -p build/hash-routines-84a35366
+git archive 84a35366 | tar -xf - -C build/hash-routines-84a35366
+cd build/hash-routines-84a35366
 python3 -B studies/hash_routines.py --4h
 python3 -B studies/hash_routines_native.py
 python3 -B studies/hash_routines_range.py
