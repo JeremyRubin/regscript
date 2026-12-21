@@ -2393,14 +2393,46 @@ including the nested call at `p + 2` in `le32`. The proof
 assumes backed spans whose lengths fit `size_t`, separate writable
 input and tape objects, and a writable destination when supplied.
 
+### How does an FSE header become a table?
+
+Start with [`Header.Fse.read_fse`](RegScript/Zstd/Header/Table.lean).
+For every byte string, a maximum table log at most 9, an alphabet of
+at most 53 symbols and room for `2^maxLog` entries, the recovered
+reader and builder agree with `nativeReadFse`. Success gives the same
+table and remaining input. Rejection gives no table. The outer
+`some` in the conclusion says execution stayed within the operations
+supported by the interpreter, even on a rejected input.
+
+1. [`read_field`](RegScript/Zstd/Header/Read.lean) reads up to ten
+   bits at a valid cursor. On truncation the buffer contains all
+   available bytes and the output word is unset.
+2. [`run_eq`](RegScript/Zstd/Header/Loop.lean) follows the signed
+   counts, optional extra bits and runs of zeros. A failed read can
+   leave the log initialized. The reader advances the caller's input
+   cursor only when it can hand a distribution to the builder.
+3. [`builder_valid`](RegScript/Zstd/Header/Mass.lean) proves that
+   the counts fill exactly the table, including one slot per rare
+   symbol. This discharges the builder's preconditions for each
+   successful header.
+4. [`build_fse`](RegScript/Zstd/Build/Table.lean) runs all three
+   passes of the recovered body. It initializes the rare symbols,
+   scatters the others and fills the transition entries. The table
+   is independent of prior symbol bytes. [`predefined`](RegScript/Zstd/Build/Defaults.lean)
+   also checks the three distributions used by sequence mode zero.
+
+These theorems compare the recovered helpers with the native model.
+The higher-level decoder comparison still uses that model. Review
+the interpretation of the typed statements and the caller's buffer
+sizes, pointer separation and use of outputs on failure.
+
 ### What does the decoder comparison establish?
 
 [`Native.decode_eq`](RegScript/ZstdNativeDecode.lean) compares the native
 model with the wire model on failure, output and sequence trace.
 The strength of the link to those models varies by operation. For
-example, `page_slot` evaluates the reader expressions, while the FSE
-builder shares parameters with the state-placement model and separately
-specifies its C loop. Review that loop and its indexing against the model.
+example, `page_slot` evaluates the reader expressions and the FSE
+proofs execute the recovered loops. The surrounding block and literal
+code still relies on separately written operations.
 
 | C functions | Lean model and review focus |
 | --- | --- |
@@ -2408,7 +2440,7 @@ specifies its C loop. Review that loop and its indexing against the model.
 | `copy_match`, `copy_ends` | [Copying](RegScript/ZstdCopy.lean) uses the same thresholds in the C rendering and width choice. Inspect the fixed loop, addresses and `memcpy` preconditions. |
 | `take`, `le16`, `le32`, `floor_log2`, `start_bits`, `smaller` | [Primitives](RegScript/ZstdPrimitives.lean) model backed spans, byte order, bit positions and integer widths. |
 | `read_prefix`, `z16_size` | The [size query](RegScript/Zstd/Prefix/Size.lean) runs both parsed bodies and proves their agreement with [admission](RegScript/ZstdPrefix.lean). The caller applies the expansion limit. |
-| `read_field`, `build_fse`, `read_fse` | [Header reader](RegScript/ZstdHeader.lean) and [FSE tables](RegScript/ZstdNativeFse.lean) model buffered reads, normalized counts and placement. Check signed fields and shifts. |
+| `read_field`, `build_fse`, `read_fse` | [Recovered header and table loops](#how-does-an-fse-header-become-a-table) agree with the [native FSE model](RegScript/ZstdNativeFse.lean) under the profile and storage bounds. |
 | `read_weights`, `read_huffman`, `read_literals`, `copy_literals` | [Entropy tables](RegScript/ZstdNativeEntropy.lean) and [literals](RegScript/ZstdLiterals.lean) cover weights, table writes, split requests and stream ends. The block model combines literal requests into one. |
 | `look`, `field`, `resolve_offset`, `sequence_table`, `compressed_block` | [Sequences](RegScript/ZstdSequences.lean) and the [native loop](RegScript/ZstdNativeSequences.lean) cover word reads, recent distances, table reuse and immediate copies. Check state updates on errors. |
 | `decode`, `z16_decode`, `z16_decode_p2`, `z16_plan` | The [block loop](RegScript/ZstdNativeDecode.lean) tracks produced bytes and final-block checks. The [entry models](RegScript/ZstdABI.lean) interpret caller capacities, null buffers and visible results. |

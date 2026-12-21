@@ -158,7 +158,10 @@ guide](PROOF_TRUST.md#can-a-failed-size-query-write-to-the-caller)
 explains which outputs are observable on failure.
 
 For payload decoding, follow the [initializer reader](RegScript/Zstd/Tables.lean) to the [sequence
-proofs](RegScript/ZstdSequences.lean). For table safety on rejected
+proofs](RegScript/ZstdSequences.lean). The [FSE guide](PROOF_TRUST.md#how-does-an-fse-header-become-a-table)
+connects the [header reader](RegScript/Zstd/Header/Table.lean) to the
+[table builder](RegScript/Zstd/Build/Table.lean) on success and
+explains when the caller can use the result. For table safety on rejected
 streams, start with [`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean)
 and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialized-table).
 The [review guide](PROOF_TRUST.md#compact-zstd) maps the remaining
