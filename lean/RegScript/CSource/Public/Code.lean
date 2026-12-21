@@ -8,13 +8,13 @@ open Clang
 set_option maxRecDepth 16384
 
 private theorem input_mem : RestrictedC.Verifier.Walk.verifyInput ∈ Release.generators :=
-  Walk.generated _ ⟨16,by decide⟩ rfl
+  Walk.generated _ ⟨15,by decide⟩ rfl
 
 private theorem standalone_mem : rsVerify ∈ Release.generators :=
-  Walk.generated _ ⟨17,by decide⟩ rfl
+  Walk.generated _ ⟨16,by decide⟩ rfl
 
 private theorem pooled_mem : rsVerifyPooled ∈ Release.generators :=
-  Walk.generated _ ⟨18,by decide⟩ rfl
+  Walk.generated _ ⟨17,by decide⟩ rfl
 
 def inputCode := Dispatch.selectedTree _ input_mem
 def standaloneCode := Dispatch.selectedTree _ standalone_mem
