@@ -1,0 +1,17 @@
+# Both calls use the same key and SIGHASH instruction.
+ROUTINE f0 {
+  READ r1 64;
+  SIGHASH r2 DEFAULT;
+  HASH r3 32 r4 r5 r2;
+  BIP340SCHNORR r6 r0 r1 r3;
+  VERIFY r6;
+}
+MAIN {
+  LOADCURVE secp256k1;
+  CONST r0 0xf9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9;
+  CONST r4 0x52532f726f6c652f7631;  # ASCII RS/role/v1
+  CONST r5 0x01;
+  CALL f0;
+  CONST r5 0x02;
+  CALL f0;
+}

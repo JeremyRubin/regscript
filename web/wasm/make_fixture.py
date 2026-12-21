@@ -69,6 +69,7 @@ GROUPS = [
     ("Timelocks, cosigners and recovery", [
         ("register-script", [
             ("signature-sites", "Two signature positions", "One key signs twice. Each SIGHASH commits to its own byte offset."),
+            ("signature-labels", "Two roles, one routine", "Each caller sets a different role byte. The shared routine hashes it with the transaction digest before verifying the signature."),
             ("fips-abs-height", "SLH-DSA · minimum block height", "Require an absolute height of at least 1 before checking SLH-DSA."),
             ("fips-abs-time", "SLH-DSA · minimum timestamp", "Require an absolute time of at least 1,700,000,000 before checking SLH-DSA."),
             ("wots-2-of-3", "Winternitz and two of three cosigners", "Require the height lock, a WOTS signature and exactly two valid Schnorr cosignatures."),

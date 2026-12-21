@@ -1,8 +1,9 @@
 """Replay each signed path in the Register Script and curve BIP tables."""
 
 from hashlib import sha256
+from pathlib import Path
 
-from sample_common import signed_sample, vector
+from sample_common import assemble_program, signed_sample, vector
 
 from curves.curve_registry import SECP256K1
 from curves.fixture_signer import bip340
@@ -57,6 +58,14 @@ def samples():
     stream = b"".join(bip340.schnorr_sign(tx.context.digest(program, pos), secret, bytes(32))
                       for pos in (first, first + len(check)))
     yield "signature-sites", signed_sample({}, program, stream, tx, None)
+
+    source = Path(__file__).with_name("signature-labels.reg").read_text()
+    program = assemble_program(source)
+    tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
+    digest = tx.context.digest(program, 0xffffffff)
+    messages = [sha256(b"RS/role/v1" + role + digest).digest() for role in (b"\x01", b"\x02")]
+    stream = b"".join(bip340.schnorr_sign(message, secret, bytes(32)) for message in messages)
+    yield "signature-labels", dict(signed_sample({}, program, stream, tx, None), assembly=source)
 
     # The policy tests generate fresh signing keys. Their public programs and
     # accepted witnesses are recorded so a Pages build only needs verification.

@@ -77,10 +77,10 @@ for (const {id: name} of signed) {
     invalidScalar.fill(0xff, invalidScalar.length / 2);
     assert.equal(execute({stream: invalidScalar}).ok, false, name + " scalar range");
   }
-  if (name === "signature-sites") {
+  if (name === "signature-sites" || name === "signature-labels") {
     const reused = stream.slice();
     reused.copyWithin(64, 0, 64);
-    assert.equal(execute({stream: reused}).ok, false, "the first site cannot authorize the second");
+    assert.equal(execute({stream: reused}).ok, false, name + " rejects a repeated first signature");
   }
   stream[stream.length - 1] ^= 1;
   assert.equal(execute().ok, false, name + " corrupt signature");
