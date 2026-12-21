@@ -145,8 +145,9 @@ theorem nativeHeader_eq (input : ByteArray) (litCount limit : Nat) (prior : SeqS
 
 /-- Extra bits come first in OF/ML/LL order. The next-state fields
 use LL/ML/OF order and reuse the shifted word when 57 bits suffice. -/
-def nativeStep (input : ByteArray) (tables : Tables) (st : States)
-    (left litLeft room : Nat) (recent : Recent) (n : Nat) : Option Command := do
+def nativeStepWith (update : Offset → Bool → Option (Nat × Recent))
+    (input : ByteArray) (tables : Tables) (st : States)
+    (left litLeft room n : Nat) : Option Command := do
   let l ← tables.ll.entries[st.ll]?
   let o ← tables.of.entries[st.of]?
   let m ← tables.ml.entries[st.ml]?
@@ -167,21 +168,32 @@ def nativeStep (input : ByteArray) (tables : Tables) (st : States)
     let (x, y, z, left) ← wordThree input left used la lb lc
     let (a, b, c) := sequenceProgram.transition.restore x y z
     pure (⟨l.base + a, o.base + b, m.base + c⟩, left)
-  let recent := resolve offset (literals == 0) recent
-  guard (recent.first ≠ 0)
-  return ⟨st, left, recent, ⟨literals, length, recent.first⟩⟩
+  let (distance, recent) ← update offset (literals == 0)
+  guard (distance ≠ 0)
+  return ⟨st, left, recent, ⟨literals, length, distance⟩⟩
+
+def nativeStep (input : ByteArray) (tables : Tables) (st : States)
+    (left litLeft room : Nat) (recent : Recent) (n : Nat) : Option Command :=
+  nativeStepWith (fun offset noLit =>
+    let next := resolve offset noLit recent
+    some (next.first, next)) input tables st left litLeft room n
 
 private theorem word_eq (input : ByteArray) (left used a b c : Nat) (fits : a+b+c ≤ 57) :
     wordThree input left used a b c = seqOps.fields wordRead input left a b c := by
   rw [wordThree_eq _ _ _ _ _ _ fits, wordRead_eq]
   rfl
 
-theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States)
-    (left litLeft room : Nat) (recent : Recent) (n : Nat) :
-    nativeStep input tables st left litLeft room recent n =
+/-- Only codes that fit in an unsigned word reach the helper. Verify its
+return value separately from the history it writes, including zero. -/
+theorem nativeStepWith_eq (input : ByteArray) (tables : Tables) (st : States)
+    (left litLeft room : Nat) (recent : Recent) (n : Nat)
+    (update : Offset → Bool → Option (Nat × Recent))
+    (agrees : ∀ v noLit, v.val < 2^32 →
+      update v noLit = some ((resolve v noLit recent).first, resolve v noLit recent)) :
+    nativeStepWith update input tables st left litLeft room n =
     seqStep seqOps wordRead input tables st left litLeft room recent n := by
   obtain ⟨_, _, _, lb, mb, ll, ml⟩ := sequence_casts
-  simp only [nativeStep, seqStep, sequenceProgram, SeqOrder.arrange, SeqOrder.restore, bind,
+  simp only [nativeStepWith, seqStep, sequenceProgram, SeqOrder.arrange, SeqOrder.restore, bind,
     ← List.getElem?_map, lb, mb, ll, ml]
   apply bind_eq
   intro l hl
@@ -211,7 +223,23 @@ theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States)
     omega
   simp only [word_eq _ _ _ _ _ _ (show o.symbol + mb + lb ≤ 57 by omega),
     word_eq _ _ _ _ _ _ fields, Nat.shiftLeft_eq, Nat.one_mul]
+  apply bind_eq
+  rintro ⟨x,y,z,k⟩ bits
+  have lo : x < 2^o.symbol := by
+    simp [seqOps, three, wordRead_eq, guard, Option.bind_eq_some_iff] at bits
+    obtain ⟨_,rfl,_,_,_⟩ := bits
+    exact bitRead_bound _ _ _
+  have hi : 2^o.symbol ≤ 131072 := Nat.pow_le_pow_right (by decide) obBound
+  have fits : 2^o.symbol + x < 2^32 := by omega
+  have update_eq := agrees ⟨2^o.symbol + x, Nat.add_pos_left (Nat.two_pow_pos _) _⟩
+  simp only [fun noLit => update_eq noLit fits, Option.bind_some]
   rfl
+
+theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States)
+    (left litLeft room : Nat) (recent : Recent) (n : Nat) :
+    nativeStep input tables st left litLeft room recent n =
+    seqStep seqOps wordRead input tables st left litLeft room recent n :=
+  nativeStepWith_eq input tables st left litLeft room recent n _ (fun _ _ _ => rfl)
 
 private def emitStep (copy : Copier) (pages : Placement) (lit out : Bytes) (i : Nat)
     (s : Sequence) : Option Bytes := do

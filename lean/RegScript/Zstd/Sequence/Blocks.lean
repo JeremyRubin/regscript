@@ -74,10 +74,25 @@ theorem offsets {pages input c stream n s recent}
   have valid := visit.history (start.valid.2 Resolve.initial)
   exact ⟨valid,fun read => (Resolve.step valid read).2⟩
 
+/-- Replace the offset operation with the recovered helper at any
+reachable command. This includes failures before the call and the
+zero-distance rejection after the helper writes the history. -/
+theorem command {pages input c stream n s recent}
+    (start : BlockStart pages input ⟨0,none,initialSeq⟩ c)
+    (visit : Visit stream Eq c.state.recent (n+1) s recent)
+    (left lit room : Nat) :
+    nativeStepWith (fun v noLit => Resolve.run v.val noLit recent Resolve.imported.program)
+        stream.input stream.tables s left lit room n =
+      nativeStep stream.input stream.tables s left lit room recent n := by
+  have valid := visit.history (start.valid.2 Resolve.initial)
+  rw [nativeStep_eq]
+  exact nativeStepWith_eq _ _ _ _ _ _ _ _ _
+    (fun v noLit fits => Resolve.run_eq v noLit recent fits valid)
+
 open Lean in
 run_cmd do
   for name in [``table_valid, ``header_valid, ``step, ``section_valid, ``lookups, ``offsets,
-      ``sequence_casts] do
+      ``command, ``sequence_casts] do
     for ax in ← collectAxioms name do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "unexpected axiom {ax} in {name}"
