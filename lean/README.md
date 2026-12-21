@@ -431,7 +431,7 @@ instruction proof for every reachable main and routine opcode, including
 PATH inside IF, REPEAT, CALL or BATCH. `RawSpend.cSource_eq` connects the
 same observation to the source-linked C entry with its workspace available
 and successful host finalization.
-[All-input theorems](RegScript/NanoProgramReceipt.lean) · [Scanner membership](RegScript/NanoProgramMembership.lean) · [PATH instruction](RegScript/Nano/Path/Atom.lean)
+[All-input theorems](RegScript/Nano/Program/Receipt.lean) · [Scanner membership](RegScript/Nano/Program/Membership.lean) · [PATH instruction](RegScript/Nano/Path/Atom.lean)
 
 From `lean/`, run `python3 -B bench_modes.py` for the authenticated
 integrated Nano, Base and regular C comparison. Add

@@ -1658,7 +1658,7 @@ program, the byte reader and [selector dispatch](RegScript/CSourceMemoryServices
 * The five stack policy bytes `0x16` through `0x1a` are [markers](RegScript/CSource/Header/Stack.lean)
   on a declared leaf. They terminate the main scan successfully and
   invalidate a definition. Replay cannot dispatch them as ordinary
-  instructions. [Nano](RegScript/NanoDataProgram.lean) uses the same
+  instructions. [Nano](RegScript/Nano/Program/DataProgram.lean) uses the same
   exclusion at the instruction tape. Standalone stack plans have
   separate proofs and supply no declared-leaf behavior.
 
@@ -2259,7 +2259,7 @@ checks the main proof dependencies for unexpected axioms.
 [`NanoBase.verifyWith_eq`](RegScript/Nano/Verifier.lean) compares two Lean
 implementations with a common resident decoder. `BaseMode.verifyNano_eq`
 adds the C model and its assumptions. The separate
-[`RawSpend.program_eq`](RegScript/NanoProgramReceipt.lean) proves the
+[`RawSpend.program_eq`](RegScript/Nano/Program/Receipt.lean) proves the
 receipt of a [Lean bit program](RegScript/Nano/Base.lean) against
 [`BaseMode.verify`](RegScript/BaseMode.lean), which uses historical 4HALF.
 The [CLI](RegScript/Resident.lean) uses compact Zstd for integrated Nano

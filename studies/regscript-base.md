@@ -78,11 +78,11 @@ starting node comes from and what happens if the witness runs out of
 siblings. For `CALL` and `BATCH`, the proof tracks the shared memory regions and
 budget across the routine. `RawSpend.cSource_eq` gives the same result for
 the C source model under its workspace and cleanup assumptions.
-[All-input theorems](../lean/RegScript/NanoProgramReceipt.lean) ·
+[All-input theorems](../lean/RegScript/Nano/Program/Receipt.lean) ·
 [PATH instruction](../lean/RegScript/Nano/Path/Atom.lean) ·
-[Original spend and terminal theorems](../lean/RegScript/NanoOriginalVerify.lean) ·
+[Original spend and terminal theorems](../lean/RegScript/Nano/Original/Verify.lean) ·
 [Mounted value and arithmetic instructions](../lean/RegScript/Nano/Mounted/Atoms.lean) ·
-[The seven memory operations](../lean/RegScript/NanoNamedBankAtom.lean) ·
+[The seven memory operations](../lean/RegScript/Nano/Stack/NamedBankAtom.lean) ·
 [Initial array contents](../lean/RegScript/Nano/Fresh/Array.lean) ·
 [Mounted sighash](../lean/RegScript/Nano/Mounted/Signature.lean) ·
 [Terminal receipt circuit](../lean/RegScript/Nano/Receipt/FinalReceipt.lean) ·

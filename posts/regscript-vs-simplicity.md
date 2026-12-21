@@ -52,7 +52,7 @@ For example, a faster `PATH` has to produce the same intermediate
 digests, read the same witness bytes, and charge the same work. The proof
 covers both sources for the first node, the optional leaf hash, each
 parent hash, and rejection if the witness runs out of sibling hashes.
-[All-input receipt theorem](../lean/RegScript/NanoProgramReceipt.lean) ·
+[All-input receipt theorem](../lean/RegScript/Nano/Program/Receipt.lean) ·
 [PATH instruction proof](../lean/RegScript/Nano/Path/Atom.lean) ·
 [Running the specification of a RegScript spend](running-regscript-base.md) ·
 [RegScript Base operation inventory](../studies/regscript-base.md)

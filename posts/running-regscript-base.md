@@ -21,7 +21,7 @@ whether the spend passes and how much work it uses, including hash
 calls. The theorems cover the whole spend, from matching the program
 to the output commitment through running its instructions.
 [Integrated Nano proof](../lean/RegScript/Nano/Verifier.lean) ·
-[Closed bit program proof](../lean/RegScript/NanoProgramReceipt.lean)
+[Closed bit program proof](../lean/RegScript/Nano/Program/Receipt.lean)
 
 Lean also proves the same receipt equality for the source-linked C
 model under the workspace and host assumptions. Applying that result
@@ -221,7 +221,7 @@ the fast C verifier on the same inputs and compare all seven fields.
 covers the C source model under the workspace and cleanup assumptions.
 The Lean axiom reports include the native bit-vector decision procedure
 used to prove facts about words and circuits.
-[Read the theorem statements](../lean/RegScript/NanoProgramReceipt.lean) ·
+[Read the theorem statements](../lean/RegScript/Nano/Program/Receipt.lean) ·
 [Memory region and routine regression spends](../lean/check_raw_boundaries.py)
 
 To reproduce the comparison, run `python3 -B bench_modes.py --samples 5`

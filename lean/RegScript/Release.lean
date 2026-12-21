@@ -14,7 +14,7 @@ import RegScript.Verifier.Source.Stack
 import RegScript.Nano.Control.ControlProgram
 import RegScript.Nano.Raw.Evaluation
 import RegScript.Nano.Scan.Evaluation
-import RegScript.NanoProgramReceipt
+import RegScript.Nano.Program.Receipt
 import RegScript.Nano.Address
 import RegScript.Nano.BaseXor
 import RegScript.WordEncoding
