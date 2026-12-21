@@ -41,12 +41,13 @@ private def sequenceTable (input : ByteArray) (mode : Nat) (a : SeqAlphabet)
     guard (symbol < a.symbols)
     return (rleTable symbol, input.extract 1 input.size)
   | .predefined =>
-    return (← fromDefaults a.defaultLog a.code.distribution, input)
+    return (← fromDefaults a.defaultLog ((Native.distribution a.code).map Int16.toInt), input)
 
 private theorem sequenceTable_eq {mode : Nat} (ok : mode < 4)
     (input : ByteArray) (a : SeqAlphabet) (prior : Option SeqTable) :
     sequenceTable input mode a prior =
-      seqTable seqOps wordRead input mode a.symbols a.maxLog a.defaultLog a.code.distribution prior := by
+      seqTable seqOps wordRead input mode a.symbols a.maxLog a.defaultLog
+        ((Native.distribution a.code).map Int16.toInt) prior := by
   have h₁ : fromDefaults = seqBuild := buildChecked_eq nativeBuildFse_eq
   have h₂ : fromHeader = seqCustom wordRead := customChecked_eq nativeReadFse_eq
   unfold sequenceTable
@@ -136,9 +137,10 @@ theorem nativeHeader_eq (input : ByteArray) (litCount limit : Nat) (prior : SeqS
   apply bind_eq
   intro modes got
   have mode := mode_byte got
+  obtain ⟨ll, off, ml, _⟩ := sequence_casts
   simp only [sequenceTable_eq (show modes / 64 < 4 by omega),
     sequenceTable_eq (show modes / 16 % 4 < 4 by omega),
-    sequenceTable_eq (show modes / 4 % 4 < 4 by omega), word_initial]
+    sequenceTable_eq (show modes / 4 % 4 < 4 by omega), ll, off, ml, word_initial]
   rfl
 
 /-- Extra bits come first in OF/ML/LL order. The next-state fields
@@ -149,15 +151,15 @@ def nativeStep (input : ByteArray) (tables : Tables) (st : States)
   let o ← tables.of.entries[st.of]?
   let m ← tables.ml.entries[st.ml]?
   guard (o.symbol ≤ sequenceProgram.maxOffsetBits)
-  let mb ← mlBits[m.symbol]?
-  let lb ← llBits[l.symbol]?
+  let mb ← Native.mlBits[m.symbol]?.map UInt8.toNat
+  let lb ← Native.llBits[l.symbol]?.map UInt8.toNat
   let (oa, ob, oc) := sequenceProgram.extra.arrange lb o.symbol mb
   let (a, b, c, left) ← wordThree input left 0 oa ob oc
   let (z, x, y) := sequenceProgram.extra.restore a b c
   let offset : Offset := ⟨(1 <<< o.symbol) + x, by
     rw [Nat.shiftLeft_eq, Nat.one_mul]; exact Nat.add_pos_left (Nat.two_pow_pos _) _⟩
-  let length := (← mlBase[m.symbol]?) + y
-  let literals := (← llBase[l.symbol]?) + z
+  let length := (← Native.mlBase[m.symbol]?.map UInt32.toNat) + y
+  let literals := (← Native.llBase[l.symbol]?.map UInt32.toNat) + z
   let used := oa + ob + oc
   guard (literals ≤ litLeft ∧ length ≤ room)
   let (st, left) ← if n = 0 then pure (st, left) else do
@@ -178,7 +180,9 @@ theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States)
     (left litLeft room : Nat) (recent : Recent) (n : Nat) :
     nativeStep input tables st left litLeft room recent n =
     seqStep seqOps wordRead input tables st left litLeft room recent n := by
-  simp only [nativeStep, seqStep, sequenceProgram, SeqOrder.arrange, SeqOrder.restore, bind]
+  obtain ⟨_, _, _, lb, mb, ll, ml⟩ := sequence_casts
+  simp only [nativeStep, seqStep, sequenceProgram, SeqOrder.arrange, SeqOrder.restore, bind,
+    ← List.getElem?_map, lb, mb, ll, ml]
   apply bind_eq
   intro l hl
   apply bind_eq

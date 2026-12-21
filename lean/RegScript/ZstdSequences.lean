@@ -10,37 +10,52 @@ distances persist across blocks. An empty section changes neither. A bad
 repeat distance of zero is rejected before it can become history. -/
 namespace RegScript.Zstd
 
-theorem llDefault_source :
-    seqArray! "int16_t" "LL_DEFAULT" = llDefault := rfl
+namespace Initializers
 
-theorem ofDefault_source :
-    seqArray! "int16_t" "OF_DEFAULT" = ofDefault := rfl
+def llDefault := seqArray! "int16_t" "LL_DEFAULT"
+def ofDefault := seqArray! "int16_t" "OF_DEFAULT"
+def mlDefault := seqArray! "int16_t" "ML_DEFAULT"
+def llBits := seqArray! "uint8_t" "LL_BITS"
+def mlBits := seqArray! "uint8_t" "ML_BITS"
+def llBase := seqArray! "uint32_t" "LL_BASE"
+def mlBase := seqArray! "uint32_t" "ML_BASE"
 
-theorem mlDefault_source :
-    seqArray! "int16_t" "ML_DEFAULT" = mlDefault := rfl
+end Initializers
 
-theorem llBits_source :
-    seqArray! "uint8_t" "LL_BITS" = llBits := rfl
+theorem llDefault_source : Initializers.llDefault = llDefault := rfl
+theorem ofDefault_source : Initializers.ofDefault = ofDefault := rfl
+theorem mlDefault_source : Initializers.mlDefault = mlDefault := rfl
+theorem llBits_source : Initializers.llBits = llBits := rfl
+theorem mlBits_source : Initializers.mlBits = mlBits := rfl
+theorem llBase_source : Initializers.llBase = llBase := rfl
+theorem mlBase_source : Initializers.mlBase = mlBase := rfl
 
-theorem mlBits_source :
-    seqArray! "uint8_t" "ML_BITS" = mlBits := rfl
+namespace Native
 
-theorem llBase_source :
-    seqArray! "uint32_t" "LL_BASE" = llBase := rfl
+def distribution (code : RestrictedC.SeqCode) : List Int16 :=
+  let values := match code with
+    | .ll => Initializers.llDefault
+    | .off => Initializers.ofDefault
+    | .ml => Initializers.mlDefault
+  values.map Int16.ofInt
 
-theorem mlBase_source :
-    seqArray! "uint32_t" "ML_BASE" = mlBase := rfl
+def llBits := Initializers.llBits.map Nat.toUInt8
+def mlBits := Initializers.mlBits.map Nat.toUInt8
+def llBase := Initializers.llBase.map Nat.toUInt32
+def mlBase := Initializers.mlBase.map Nat.toUInt32
+
+end Native
 
 /-- The integral conversions reported by Clang preserve every entry.
 In particular the negative FSE counts survive the signed short store. -/
 theorem sequence_casts :
-    llDefault.map (fun n => (Int16.ofInt n).toInt) = llDefault ∧
-    ofDefault.map (fun n => (Int16.ofInt n).toInt) = ofDefault ∧
-    mlDefault.map (fun n => (Int16.ofInt n).toInt) = mlDefault ∧
-    llBits.map (fun n => n.toUInt8.toNat) = llBits ∧
-    mlBits.map (fun n => n.toUInt8.toNat) = mlBits ∧
-    llBase.map (fun n => n.toUInt32.toNat) = llBase ∧
-    mlBase.map (fun n => n.toUInt32.toNat) = mlBase := by
+    (Native.distribution .ll).map Int16.toInt = llDefault ∧
+    (Native.distribution .off).map Int16.toInt = ofDefault ∧
+    (Native.distribution .ml).map Int16.toInt = mlDefault ∧
+    Native.llBits.map UInt8.toNat = llBits ∧
+    Native.mlBits.map UInt8.toNat = mlBits ∧
+    Native.llBase.map UInt32.toNat = llBase ∧
+    Native.mlBase.map UInt32.toNat = mlBase := by
   decide +kernel
 
 theorem look_source :
