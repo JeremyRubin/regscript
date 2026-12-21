@@ -28,7 +28,7 @@ private def check (head : UInt8) (args : Bytes) (a b : Bytes) (ord : Option Nat)
   let raw := src.put (fun _ => false) (fun i => (code[i.val/8]?.getD 0).toBitVec.getLsbD (i.val%8))
   let f := store.put raw (StoreFrame.encode 8 1 st (fun _ => 0) ord)
   let bytes := fun (pc : Nat) (i : Fin 8) => src.pin ⟨(pc%5)*8+i.val,by have := i.isLt; omega⟩
-  let fee := fun n => WalkMeter.body counters meter ⟨n.toUInt32,0,0,0⟩
+  let fee := fun (n : Nat) => WalkMeter.body counters meter ⟨n.toUInt32,0,0,0⟩
   let leaf := if head.toNat/16=10 then
     WalkSum.plan src (fun pc i => ⟨(pc%5)*8+i.val,by have := i.isLt; omega⟩) store
       (fields.inside (Product.right (Width+Width) Width)) sum (by decide) fee head 0 code.length

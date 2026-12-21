@@ -23,7 +23,7 @@ private def wire (base pc : Nat) (i : Fin 8) : Fin Raw :=
   ⟨((base+pc)%24)*8+i.val,by have := i.isLt; unfold Raw; omega⟩
 
 private def ports (len : Nat) : Ports Raw Total 1 2 :=
-  ⟨src,wire 0,wire 8,len,cursor,store,row,fun fee => WalkMeter.body counters meter ⟨fee.toUInt32,0,0,0⟩⟩
+  ⟨src,wire 0,wire 8,len,cursor,store,row,fun (fee : Nat) => WalkMeter.body counters meter ⟨fee.toUInt32,0,0,0⟩⟩
 
 private def host : ReleaseMachine.Host :=
   ⟨⟨id,id,id,fun _ _ _ _ => false,fun _ _ => none,0,0,0⟩,fun _ _ => false,
