@@ -90,7 +90,7 @@ def body (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat)
   match scan d false d.main with
   | .invalid => none
   | .success => some start
-  | .code main =>
+  | .code _ =>
     let e := (sourceEffects host).located d
     let final ← range d false e (invoke e d a.summaries) d.main.length 0 ⟨0,0⟩ d.main [] 0 start
     guard final.stream.isEmpty

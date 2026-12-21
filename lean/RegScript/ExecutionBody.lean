@@ -34,7 +34,7 @@ def body (host : ReleaseMachine.Host) (program stream : Bytes)
   match scan d false d.main with
   | .invalid => original none
   | .success => pure start
-  | .code main =>
+  | .code _ =>
     let e := (ReleaseReplay.sourceEffects host).located d
     let final ← execute p d defs e start
     original (guard final.stream.isEmpty)
@@ -70,7 +70,7 @@ private theorem replay (host : ReleaseMachine.Host) (program stream : Bytes) (re
       match scan d false d.main with
       | .invalid => none
       | .success => some start
-      | .code main =>
+      | .code _ =>
         let e := (ReleaseReplay.sourceEffects host).located d
         let final ← ReleaseReplay.range d false e (ReleaseReplay.invoke e d defs)
           d.main.length 0 ⟨0,0⟩ d.main [] 0 start
@@ -101,7 +101,7 @@ theorem body_projects (host : ReleaseMachine.Host) (program stream : Bytes)
   cases scan (ReleaseLocations.directory program p) false (ReleaseLocations.directory program p).main with
   | invalid => exact .lift _
   | success => exact .ret _
-  | code main =>
+  | code _ =>
     refine Projects.bind (range_projects (invoke_projects program p defs _ scanned)
       _ _ _ _ _ _ _ _ _ _) ?_
     intro final _

@@ -87,7 +87,7 @@ def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects St
   match scan d false d.main with
   | .invalid => none
   | .success => some start
-  | .code main =>
+  | .code _ =>
     let e := (services host).located d
     let result ← executeBytes e (invokeBytes e d defs) d false d.main [] 0 start
     guard result.stream.isEmpty
