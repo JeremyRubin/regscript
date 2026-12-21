@@ -30,7 +30,7 @@ theorem selectorAtom (s : PresentedFrame.Shape) (tx : RegScript.Host.Tx) (idx : 
     (∀ slot,i.borrowed=some slot → before slot (PresentedWalk.extension s 64 cells span) ∧
       before slot (PresentedWalk.store s 64 cells span) ∧ before slot (PresentedWalk.meter s 64 cells span)) →
     Option.Rel (holds i refs os) (eval (atom (ports s extra) arm defs call pc count refs depth) f)
-      (ReleaseMachine.ordinary host os (pc-base) h [mode.op,sel] st) := by
+      (ReleaseMachine.ordinary host os pc h [mode.op,sel] st) := by
   dsimp only;intro borrowed
   let sh := shape tx
   let extra := TransactionArm.extra sh
@@ -42,7 +42,7 @@ theorem selectorAtom (s : PresentedFrame.Shape) (tx : RegScript.Host.Tx) (idx : 
   let raw := TransactionArm.raw sh
   let target := mode.op
   let init := {st with code:=[target,sel]}
-  let src := sourcePolicy host os (pc-base) (h.toNat%16) init
+  let src := sourcePolicy host os pc (h.toNat%16) init
   let charge := fun t : ReleaseMachine.State => fun j : Fin 128 => (ExecMeter.encode (ExecMeter.ofState t)).getLsbD j.val
   let lanes := PresentedWalk.counters s 64 cells span
   let step := WalkTransaction.plan (s:=sh) (ann:=s.annex) p w (ext.inside raw) (TransactionArm.leaf sh s) (TransactionArm.annex sh s)
@@ -66,21 +66,21 @@ theorem selectorAtom (s : PresentedFrame.Shape) (tx : RegScript.Host.Tx) (idx : 
     have typedData : octet (p.source.get f) (p.code (pc+2))=sel := (TransactionArm.scanByte s cells extra (pc+2) f).trans data
     have locked := mounted_lock s cells extra tx idx input active raw work (TransactionArm.separate sh)
       (ann:=s.annex) (TransactionArm.leaf sh s) (TransactionArm.annex sh s) (TransactionArm.next sh s)
-      h family m sel pc f host os (h.toNat%16) (pc-base) init [] rfl old.1.room version time seq_
+      h family m sel pc f host os (h.toNat%16) pc init [] rfl old.1.room version time seq_
       (TransactionArm.rawInput s tx idx f _ _ context) typedOp typedData values old.1.counters current.ordinal
     apply strengthen locked
     intro g v result facts
     obtain ⟨stored,meter,bill,paid,keep⟩ := facts
-    have post := selectorResult st sel m host os (pc-base) (h.toNat%16) v 64 cells (by decide) _ current old.1.fits old.1.room result
+    have post := selectorResult st sel m host os pc (h.toNat%16) v 64 cells (by decide) _ current old.1.fits old.1.room result
     have same : cacheAt w bill=cacheAt w f := by
       rw [embeddedCache,embeddedCache]
       exact congrArg (cacheAt work) (MeterViews.external paid)
     exact ⟨stored,meter,(rowKeepsCache w bill g keep).trans (same.trans (cache.trans (post.2.2.2.2.2).symm)),
       bill,paid,fun j off => keep j (off_row w j off)⟩
   rw [correct] at related
-  apply framedPolicy host os (pc-base) h [target,sel] st family related
+  apply framedPolicy host os pc h [target,sel] st family related
   intro g v ran info
-  obtain ⟨empty,room,fit,stream,curve,_⟩ := selectorResult st sel mode host os (pc-base) (h.toNat%16) v
+  obtain ⟨empty,room,fit,stream,curve,_⟩ := selectorResult st sel mode host os pc (h.toNat%16) v
     64 cells (by decide) _ current old.1.fits old.1.room ran
   obtain ⟨store,meter,chosen,bill,paid,keep⟩ := info
   change cacheAt ((TransactionArm.mounted sh s).inside (TransactionArm.cache sh)) g=v.2.cache at chosen

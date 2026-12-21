@@ -15,15 +15,10 @@ theorem transactionStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32)
     (active : tx.inputs[idx.toNat]?=some input) (e : ReleaseHost.Envelope)
     (i : MountedTrace.Input s (TransactionArm.extra (shape tx))) (ctx : i.context=Context tx idx)
     (authenticated : PresentedFrame.observe s ((PresentedAdmission.authenticated s).get i.admission)=some e)
-    (p : DirectorySpans.Plan) (cost : Nat) (directory : i.directory=p.materialize (e.program.map UInt8.toFin))
-    (report : DirectoryMachine.Reports (e.program.map UInt8.toFin) p.header (MountedScan.registers s i.admission) (p,cost))
-    (parsed : DirectoryPosition.parse (e.program.map UInt8.toFin)=some (p,cost))
-    (defs : Bool) (base : Nat) (main : defs=false → base=p.main.start)
+    (defs : Bool) (base : Nat)
     (call : Call (TransactionArm.M (shape tx) s)) (invoke : Invoke ReleaseMachine.State)
     (refs os) (f : Frame (TransactionArm.M (shape tx) s)) (st : ReleaseMachine.State) (old : holds i refs os f st)
     (pc len count depth : Nat) (op : Atom) (origin : base≤pc)
-    (order : defs=false → TapeRefinement.Ordered (ports s (TransactionArm.extra (shape tx))) refs)
-    (target : AtomPath.Located i.directory defs base os pc op)
     (pos : TapeRefinement.Positioned (ports s (TransactionArm.extra (shape tx))) base pc len os f)
     (token : reader i pc len refs.length=.atom count op) (covered : TransactionAtom op) :
     let sh := shape tx
@@ -46,6 +41,8 @@ theorem transactionStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32)
     exact signatureAtom s tx idx input active i ctx e authenticated refs os f st old base pc len count depth flag h family defs call token host
       (fun _ _ => rfl) borrow
   | lock h sel mode family =>
+    change Option.Rel _ _ (ReleaseMachine.ordinary host os (base+(pc-base)) h [mode.op,sel] st)
+    rw [Nat.add_sub_of_le origin]
     exact selectorAtom s tx idx input active i ctx refs os f st old base pc len count depth mode sel h family
       defs call token pos host version rfl rfl borrow
 
