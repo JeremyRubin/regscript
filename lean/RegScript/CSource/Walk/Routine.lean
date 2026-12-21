@@ -35,11 +35,6 @@ private def mode (pass : Pass) : Tree → Bool
     bit x == some (match pass with | .scan => true | .execute => false)
   | _ => false
 
-private def noLayout : Tree → Bool
-  | .node "ImplicitCastExpr NullToPointer:Layout *" [.node "CStyleCastExpr NullToPointer:void *"
-      [.node "IntegerLiteral 0:int" []]] => true
-  | _ => false
-
 def counter (name : String) : Tree → Bool
   | .node "ImplicitCastExpr LValueToRValue:unsigned int"
       [.node memberName [.node "DeclRefExpr VarDecl s:WalkState" []]] =>
@@ -84,7 +79,7 @@ def decode (pass : Pass) (test check : Tree) : Option Loop := do
   let .node op [left,right] := test | none
   let frames ← above pass left
   let bytes ← unread right
-  let reject ← compareStatus (stepCall (span pass) (mode pass) noLayout) (← DirectoryLoop.reject check)
+  let reject ← compareStatus (stepCall (mode pass)) (← DirectoryLoop.reject check)
   match op with
   | "BinaryOperator ||:int" =>
     return ⟨fun floor depth pos limit => frames floor depth || bytes pos limit,reject⟩

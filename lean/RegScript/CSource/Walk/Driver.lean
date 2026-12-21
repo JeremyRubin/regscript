@@ -45,16 +45,16 @@ private def condition : Tree → Option (Bool × Driver.Status)
   | _ => none
 
 private def extractDriver : Tree → Option Loop
-  | .node "FunctionDecl static walk:Outcome (Machine *, RsSpan, _Bool, Layout *)" [
+  | .node "FunctionDecl static walk:Outcome (Machine *, RsSpan, _Bool)" [
       .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl program:RsSpan" [],
-      .node "ParmVarDecl scan:_Bool" [],.node "ParmVarDecl layout:Layout *" [],
+      .node "ParmVarDecl scan:_Bool" [],
       .node "CompoundStmt" [
         .node "DeclStmt" [.node "VarDecl s:WalkState" []],start,
         .node "DeclStmt" [.node "VarDecl outcome:Outcome" []],
         .node "DoStmt" [.node "CompoundStmt" [.node "BinaryOperator =:Outcome"
           [.node "DeclRefExpr VarDecl outcome:Outcome" [],step]],test],
         .node "ReturnStmt" [ret]]] => do
-    guard (startCall program start && stepCall program scanArg layoutArg step)
+    guard (startCall program start && stepCall scanArg step)
     let (equal,tag) ← condition test
     return ⟨equal,tag,← returning ret⟩
   | _ => none

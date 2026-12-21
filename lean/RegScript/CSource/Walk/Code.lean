@@ -13,9 +13,9 @@ theorem generated (p : RestrictedC.Verifier.Program) (i : Fin programs.length)
   have here : p ∈ programs := atIndex ▸ List.get_mem programs i
   simp only [Release.generators, List.mem_append, here, true_or]
 
-private theorem start_mem : startWalk ∈ Release.generators := generated startWalk ⟨11,by decide⟩ rfl
-private theorem step_mem : walkStep ∈ Release.generators := generated walkStep ⟨12,by decide⟩ rfl
-private theorem driver_mem : walk ∈ Release.generators := generated walk ⟨13,by decide⟩ rfl
+private theorem start_mem : startWalk ∈ Release.generators := generated startWalk ⟨10,by decide⟩ rfl
+private theorem step_mem : walkStep ∈ Release.generators := generated walkStep ⟨11,by decide⟩ rfl
+private theorem driver_mem : walk ∈ Release.generators := generated walk ⟨12,by decide⟩ rfl
 
 def startCode := Dispatch.selectedTree startWalk start_mem
 def stepCode := Dispatch.selectedTree walkStep step_mem

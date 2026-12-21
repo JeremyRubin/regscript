@@ -7,7 +7,7 @@ set_option maxHeartbeats 4000000
 
 def walk := cPrograms! "verify.c" [
   "skip_vector", "scan_base", "requires_zero_destination", "is_deque_policy_marker",
-  "scan_policy", "signature_site", "enter_repeat", "enter_branch", "next_repeat",
+  "scan_policy", "enter_repeat", "enter_branch", "next_repeat",
   "scan_deque_op", "walk_header", "start_walk", "walk_step", "walk", "read_deque_header",
   "rs_reserve_transaction", "verify_input", "rs_verify", "rs_verify_pooled"]
 

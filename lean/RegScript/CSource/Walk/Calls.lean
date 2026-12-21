@@ -18,11 +18,6 @@ def scanArg : Tree → Bool
       [.node "DeclRefExpr ParmVarDecl scan:_Bool" []] => true
   | _ => false
 
-def layoutArg : Tree → Bool
-  | .node "ImplicitCastExpr LValueToRValue:Layout *"
-      [.node "DeclRefExpr ParmVarDecl layout:Layout *" []] => true
-  | _ => false
-
 def stateArg : Tree → Bool
   | .node "ImplicitCastExpr LValueToRValue:WalkState *"
       [.node "DeclRefExpr ParmVarDecl s:WalkState *" []] => true
@@ -39,15 +34,13 @@ def startCall (span : Tree → Bool) : Tree → Bool
     localAddress p && span wire
   | _ => false
 
-/-- All three callers pass the same local to initialization and each
-step. The main driver forwards its two mode parameters. Both routine
-walkers supply constants for these arguments. -/
-def stepCall (span scan layout : Tree → Bool) : Tree → Bool
+/-- All three callers pass the same local to initialization and each step. -/
+def stepCall (scan : Tree → Bool) : Tree → Bool
   | .node "CallExpr:Outcome" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:Outcome (*)(Machine *, RsSpan, _Bool, Layout *, WalkState *)"
-        [.node "DeclRefExpr FunctionDecl walk_step:Outcome (Machine *, RsSpan, _Bool, Layout *, WalkState *)" []],
-      m,wire,flag,query,p] =>
-    DirectoryLoop.machine m && span wire && scan flag && layout query && localAddress p
+      .node "ImplicitCastExpr FunctionToPointerDecay:Outcome (*)(Machine *, _Bool, WalkState *)"
+        [.node "DeclRefExpr FunctionDecl walk_step:Outcome (Machine *, _Bool, WalkState *)" []],
+      m,flag,p] =>
+    DirectoryLoop.machine m && scan flag && localAddress p
   | _ => false
 
 end RegScript.CSource.Walk

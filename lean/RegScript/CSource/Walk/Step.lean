@@ -34,9 +34,9 @@ mutual
 end
 
 def extractStep : Tree → Option Code
-  | .node "FunctionDecl static inline walk_step:Outcome (Machine *, RsSpan, _Bool, Layout *, WalkState *)" [
-      .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl program:RsSpan" [],
-      .node "ParmVarDecl scan:_Bool" [],.node "ParmVarDecl layout:Layout *" [],
+  | .node "FunctionDecl static inline walk_step:Outcome (Machine *, _Bool, WalkState *)" [
+      .node "ParmVarDecl m:Machine *" [],
+      .node "ParmVarDecl scan:_Bool" [],
       .node "ParmVarDecl s:WalkState *" [],.node "CompoundStmt" code] => statements code
   | _ => none
 
