@@ -73,6 +73,7 @@ handwritten interpretation. The following paths are relative to
 | `Physical/` bank reads | [Shared block](RegScript/CSource/Physical/Arena.lean), [native slot](RegScript/CSource/Physical/Slot.lean), [peek and pop](RegScript/CSource/Physical/Read.lean), [group capture](RegScript/CSource/Physical/Capture.lean) and [segment assembly](RegScript/CSource/Physical/Segments.lean) |
 | `Physical/` bank writes | [Header and copy](RegScript/CSource/Physical/Store.lean), [push and replacement](RegScript/CSource/Physical/Publish.lean), [whole block](RegScript/CSource/Physical/Footprint.lean), [bank inputs](RegScript/CSource/Physical/Direct.lean) and [register separation](RegScript/CSource/Physical/Borrow.lean) |
 | `Physical/` operands | [Selector](RegScript/CSource/Physical/Source.lean), [borrowed values](RegScript/CSource/Physical/Value.lean), [destinations](RegScript/CSource/Physical/Write.lean) and [MOVE](RegScript/CSource/Physical/Forward.lean) |
+| `Physical/` comparisons | [Two-input retention](RegScript/CSource/Physical/Pair.lean), [VERIFY_EQUAL](RegScript/CSource/Physical/Compare.lean) and [EQUAL](PROOF_TRUST.md#can-equal-compare-bytes-after-the-first-input-goes-stale) |
 | `Physical/` SIGHASH | [Digest array](RegScript/CSource/Physical/Digests.lean), [register and bank copies](RegScript/CSource/Physical/DigestCopy.lean) and [opcode execution](RegScript/CSource/Physical/Sighash.lean) |
 | `Physical/` saved spans | [Read effects](RegScript/CSource/Physical/Preserve.lean), [prefix segments](RegScript/CSource/Physical/Segments.lean), [saved or computed result](RegScript/CSource/Physical/Result.lean), [CHAIN](RegScript/CSource/Physical/Chain.lean) and [PATH](RegScript/CSource/Physical/Path.lean) |
 | `Physical/` register transfers | [Borrowed input](RegScript/CSource/Physical/Input.lean), [register to bank](RegScript/CSource/Physical/ToBank.lean), [bank to register](RegScript/CSource/Physical/FromBank.lean), [cell writer](RegScript/CSource/Physical/Receive.lean) and [direct vs staged writes](RegScript/CSource/Physical/Transfer.lean) |
@@ -127,12 +128,13 @@ handwritten interpretation. The following paths are relative to
 | `Hash/` semantics | [Digest and chain algorithms](RegScript/CSource/Hash/Algorithms.lean), [policy switch](RegScript/CSource/Hash/Policy.lean), [policy widths and tariffs](RegScript/CSource/Hash/PolicyValue.lean), [digest buffers](RegScript/CSource/Hash/PolicyBuffers.lean) and [proof guide](PROOF_TRUST.md#what-do-hash-and-chain-read) |
 | `Policy/` recovery | [Shared fields](RegScript/Verifier/Programs/PolicySpec.lean), [sixteen lookup proofs](RegScript/CSource/Policy/Agreement.lean) and [proof guide](PROOF_TRUST.md#how-are-policy-operations-checked) |
 | `Policy/` | [Truth](RegScript/CSource/Policy/Truth.lean), [byte operations](RegScript/CSource/Policy/Bytes.lean) and [timelocks](RegScript/CSource/Policy/Timelock.lean) |
+| `Policy/` switch | [Routes and signatures](RegScript/CSource/Dispatch/Policy.lean), [inline charges and conditions](RegScript/CSource/Policy/Inline.lean) and [execution](RegScript/CSource/Physical/Policy.lean) |
 | `Policy/` words | [Signed input](RegScript/CSource/Policy/Number.lean), [signed output](RegScript/CSource/Policy/Encode.lean), [CompactSize](RegScript/CSource/Policy/Compact.lean) and [conversion switch](RegScript/CSource/Policy/Boundary.lean) |
 | `Policy/` word execution | [Unsigned recovery](RegScript/CSource/Policy/Unsigned.lean), [byte traversal](RegScript/CSource/Policy/WordBytes.lean) and [conversions](RegScript/CSource/Policy/Conversions.lean) |
 | `Policy/` arithmetic | [Parsed inputs](RegScript/CSource/Policy/Code.lean) and [arithmetic interpreter](RegScript/CSource/Policy/Arithmetic.lean) |
 | `Policy/` callbacks | [Descriptor construction](RegScript/CSource/Policy/Load.lean), [signature arguments and prices](RegScript/CSource/Policy/Schnorr.lean) and [host contract](RegScript/CSourceCurves.lean) |
 | `Charge/` | [Tree decoder](RegScript/CSource/Charge/Decode.lean), [round trips](RegScript/CSource/Charge/RoundTrip.lean), [counter updates](RegScript/CSourceCharge.lean) and [policy charges](RegScript/CSource/Policy/Work.lean) |
-| `Charge/` hash pricing | [Clang reader](RegScript/CSource/Charge/Price.lean), [word interpreter](RegScript/CSource/Charge/Arithmetic.lean), [intermediate bounds](RegScript/CSource/Charge/PriceBounds.lean), [calls](RegScript/CSource/Charge/Hash.lean), [receipts](RegScript/CSource/Charge/Receipt.lean), [PATH pricing before the size check](RegScript/CSource/Charge/Path.lean) and [policy hashes](RegScript/CSource/Charge/PolicyHash.lean) |
+| `Charge/` hash pricing | [Clang reader](RegScript/CSource/Charge/Price.lean), [argument order](RegScript/CSourceCompute.lean), [word interpreter](RegScript/CSource/Charge/Arithmetic.lean), [intermediate bounds](RegScript/CSource/Charge/PriceBounds.lean), [calls](RegScript/CSource/Charge/Hash.lean), [receipts](RegScript/CSource/Charge/Receipt.lean), [PATH pricing before the size check](RegScript/CSource/Charge/Path.lean) and [policy hashes](RegScript/CSource/Charge/PolicyHash.lean) |
 
 The [walk proof guide](PROOF_TRUST.md#what-happens-at-a-frame-boundary)
 follows one frame through the imported code and the release model.
@@ -147,8 +149,14 @@ The [policy guide](PROOF_TRUST.md#how-are-policy-operations-checked)
 connects the eight handlers to the buffer bounds and host calls.
 
 For the compact decoder, start with the [interface](RegScript/ZstdSource.lean)
-and [record layouts](RegScript/ZstdLayout.lean). Follow the
-[initializer reader](RegScript/Zstd/Tables.lean) to the [sequence
+and [record layouts](RegScript/ZstdLayout.lean). For admission, follow
+[`z16_size`](RegScript/Zstd/Prefix/Size.lean) through the [prefix
+reader](RegScript/Zstd/Prefix/Read.lean) to the [little-endian loads](RegScript/Zstd/Prefix/Little.lean)
+and [schedule checks](RegScript/Zstd/Prefix/Tape.lean). The [size query
+guide](PROOF_TRUST.md#can-a-failed-size-query-write-to-the-caller)
+explains which outputs are observable on failure.
+
+For payload decoding, follow the [initializer reader](RegScript/Zstd/Tables.lean) to the [sequence
 proofs](RegScript/ZstdSequences.lean). For table safety on rejected
 streams, start with [`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean)
 and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialized-table).
