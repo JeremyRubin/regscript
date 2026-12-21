@@ -90,6 +90,9 @@ run_cmd do
       ``Walk.start_release_iff, ``Walk.driver_release_iff, ``Walk.step_release_iff,
       ``Walk.start_eq, ``Walk.driver_code, ``Step.call_eq, ``Walk.missing,
       ``BaseExec.switch_projection, ``HashExec.switch_projection, ``ReleaseRoute.switch_projection,
+      ``Walk.Returned.unique, ``Walk.result_eq, ``ReleaseLayout.query_eq, ``ReleaseLayout.query_calls,
+      ``ReleaseLayout.returned_eq, ``ReleaseLayout.callback_defined, ``ReleaseLayout.callback_eq,
+      ``ReleaseSite.Focus.siteAt, ``PhysicalSite.main_agrees,
       ``SignatureSite.read_iff, ``SignatureSite.round_trip, ``SignatureSite.selected_ok, ``SignatureSite.selected_eq,
       ``SignatureSite.layout_eq, ``SignatureSite.save_eq, ``SignatureSite.register_eq, ``SignatureSite.price_eq,
       ``SignatureSite.divisor_eq, ``SignatureSite.representable, ``SignatureSite.bytes_eq, ``SignatureSite.finish_run,
@@ -317,7 +320,7 @@ run_cmd do
       ``BatchCursor.reserve_slots, ``BatchScratch.replay_fits, ``BatchCursor.returned, ``BatchCursor.main_eq,
       ``ReleaseScan.callsWalk, ``BatchPeak.round_trip, ``BatchPeak.update_eq,
       ``BatchScratch.preflight_trace, ``BatchScratch.preflight_eq,
-      ``ExecRange.mainWalk, ``DeclaredWalk.main_eq, ``ReleaseLayout.query_calls,
+      ``ExecRange.mainWalk, ``DeclaredWalk.main_eq,
       ``Reserve.round_trip, ``Reserve.early, ``Reserve.run_eq, ``Reserve.single_eq,
       ``Declared.exit_state, ``Declared.run_eq, ``imported_pooled, ``imported_standalone] do
     for ax in ← collectAxioms name do
@@ -365,6 +368,9 @@ run_cmd do
         ``PolicyScan.read_iff, ``PolicyScan.imported, ``PolicyScan.selected, ``PolicyScan.decoded,
         ``PolicyScan.index_eq, ``PolicyScan.select_eq, ``PolicyScan.literal, ``PolicyScan.site,
         ``PolicyScan.curve, ``PolicyScan.fixed, ``PolicyScan.marker, ``PolicyScan.execute_eq,
+        ``Walk.Returned.unique, ``Walk.result_eq, ``ReleaseLayout.query_eq, ``ReleaseLayout.query_calls,
+        ``ReleaseLayout.returned_eq, ``ReleaseLayout.callback_defined, ``ReleaseLayout.callback_eq,
+        ``ReleaseSite.Focus.siteAt, ``PhysicalSite.main_agrees,
         ``SignatureSite.read_iff, ``SignatureSite.round_trip, ``SignatureSite.selected_ok, ``SignatureSite.selected_eq,
         ``SignatureSite.layout_eq, ``SignatureSite.save_eq, ``SignatureSite.register_eq, ``SignatureSite.price_eq,
         ``SignatureSite.divisor_eq, ``SignatureSite.representable, ``SignatureSite.bytes_eq, ``SignatureSite.finish_run,

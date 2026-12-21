@@ -1,4 +1,5 @@
-import RegScript.CSource.Site.Layout.Query
+import RegScript.CSource.Site.Layout.Driver
+import RegScript.ReleaseSiteFocus
 
 namespace RegScript.CSource.ReleaseLayout
 open ReleaseControl ReleaseSite
@@ -13,8 +14,8 @@ def caller (scratch : Driver.Scratch) (ords : List Nat) (pc : Nat) : Step.State 
     inLoop := !ords.isEmpty
     ordinal := (ords.headD 0).toUInt8}
 
-def callback (d : Directory) (scratch : Driver.Scratch) (ords : List Nat) (pc : Nat) : Option Nat :=
-  query d scratch (caller scratch ords pc)
+noncomputable def callback (d : Directory) (scratch : Driver.Scratch) (ords : List Nat) (pc : Nat) : Option Nat :=
+  (returned d scratch (caller scratch ords pc)).join
 
 theorem focus_depth {d : Directory} {depth pc bs code t ords}
     (shape : Shape d depth pc bs code) (room : depth.loops ≤ 4) (focus : Focus t ords code) :
@@ -37,10 +38,10 @@ theorem focus_depth {d : Directory} {depth pc bs code t ords}
       dsimp only at bound
       simp only [List.length_cons]; omega
 
-theorem callback_eq (d : Directory) (scratch : Driver.Scratch) (code : List Instr)
+theorem callback_defined (d : Directory) (scratch : Driver.Scratch) (code : List Instr)
     (parsed : scan d false d.main = .code code) (size : d.main.length ≤ 4000000)
     (ords : List Nat) (pc : Nat) (hit : Focus pc ords.reverse code) (bytes : ∀ o ∈ ords, o < 256) :
-    callback d scratch ords pc = siteAt d ords pc := by
+    returned d scratch (caller scratch ords pc) = some (siteAt d ords pc) := by
   have shape := mainShape d parsed
   have inside := shape.focus_inside hit
   have limited := focus_depth shape (by decide) hit
@@ -53,9 +54,19 @@ theorem callback_eq (d : Directory) (scratch : Driver.Scratch) (code : List Inst
     intro j n at_
     have member := List.mem_of_getElem? at_
     exact ⟨by simp [c,caller,at_],bytes n (by simpa using member)⟩
-  change query d scratch c = siteAt d ords pc
-  simpa only [position] using query_eq d scratch c code parsed size ords active len.symm
+  have measured := query_eq d scratch c code parsed size ords active len.symm
     (len ▸ small) (position ▸ hit)
+  rw [position] at measured
+  obtain ⟨idx,found⟩ := Focus.siteAt parsed hit
+  rw [found]
+  exact returned_eq (measured.trans found)
+
+theorem callback_eq (d : Directory) (scratch : Driver.Scratch) (code : List Instr)
+    (parsed : scan d false d.main = .code code) (size : d.main.length ≤ 4000000)
+    (ords : List Nat) (pc : Nat) (hit : Focus pc ords.reverse code) (bytes : ∀ o ∈ ords, o < 256) :
+    callback d scratch ords pc = siteAt d ords pc := by
+  rw [callback,callback_defined d scratch code parsed size ords pc hit bytes]
+  rfl
 
 /-- At a reached main atom, the logical callback and the original source
 query may even start with different uninitialized scratch contents. -/

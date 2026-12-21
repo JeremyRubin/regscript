@@ -1,6 +1,6 @@
 import RegScript.CSource.Physical.Body
 import RegScript.CSource.Physical.Interpreter
-import RegScript.CSource.Site.Layout.Driver
+import RegScript.CSource.Site.Layout.Callback
 import RegScript.ReleaseSiteRoutine
 
 namespace RegScript.CSource.PhysicalSite
@@ -68,7 +68,7 @@ private theorem callees (host : ReleaseMachine.Host) (other : List Nat â†’ Nat â
 
 /-- Every ordinary opcode uses native machine services. For SIGSITE the
 host borrows the active ordinals and runs the physical C layout walker. -/
-def engine (layoutScratch : Driver.Scratch) : PhysicalBody.Engine := fun d lexical =>
+noncomputable def engine (layoutScratch : Driver.Scratch) : PhysicalBody.Engine := fun d lexical =>
   Physical.effects {lexical with siteAt := ReleaseLayout.callback d layoutScratch}
 
 theorem main_agrees (layoutScratch : Driver.Scratch) : PhysicalBody.MainAgrees (engine layoutScratch) := by

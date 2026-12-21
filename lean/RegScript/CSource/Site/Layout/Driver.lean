@@ -1,4 +1,5 @@
-import RegScript.CSource.Site.Layout.Callback
+import RegScript.CSource.Site.Layout.Query
+import RegScript.CSource.Walk.Result
 
 namespace RegScript.CSource.ReleaseLayout
 open Driver
@@ -32,5 +33,21 @@ theorem query_calls (d : Directory) (scratch : Driver.Scratch) (c : Step.State �
   | some t =>
     rw [rd] at ok
     exact ⟨t,source_loop d d.main _ _ _ rd,Option.some.inj ok⟩
+
+/-- Observe the status and layout of the state actually returned by walk.
+A missing execution has no observation. A non-COMPLETE status returns
+a failed layout lookup. -/
+noncomputable def returned (d : Directory) (scratch : Driver.Scratch) (c : Step.State μ) :
+    Option (Option Nat) := do
+  let (tag,t) ← Walk.result (Walk.Returned (step d d.main) (start d.main scratch c.pos.toUInt32 c))
+  return if tag = .complete then some t.layout.result.toNat else none
+
+theorem returned_eq {d : Directory} {scratch : Driver.Scratch} {c : Step.State μ} {idx : Nat}
+    (ok : query d scratch c = some idx) : returned d scratch c = some (some idx) := by
+  obtain ⟨t,trace,value⟩ := query_calls d scratch c idx ok
+  unfold returned
+  rw [Walk.result_eq trace (fun _ other => Walk.Returned.unique other trace)]
+  rw [← value]
+  rfl
 
 end RegScript.CSource.ReleaseLayout
