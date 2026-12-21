@@ -699,6 +699,9 @@ named theorems when Lean checks the changed program.
 | Increment the site counter only on repeat headers | `HeaderLayout.count_eq` |
 | Save the selected site as the repeat base | `HeaderLayout.record_eq` |
 | Shift by three bits to select the opcode family | `HeaderDispatch.split_eq` |
+| Reverse the REPEAT and POLICY comparisons | `HeaderDispatch.repeat_eq` and `policy_eq` |
+| Reverse the SIGSITE ban in definitions and its execution test | `HeaderOrdinary.forbidden_eq` and `site_eq` |
+| Leave the first digest flag set on a site change | `Sighash.select_view` |
 | Change AND to OR in the early REPEAT marker test | `HeaderDispatch.marker_eq` |
 | Debit two ticks for dispatch | `HeaderDispatch.paid_eq` |
 | Skip the vector prefix twice and ignore the count | `BaseScan.vector_order` |
@@ -1282,6 +1285,19 @@ mode skips the charge and a failed debit exits before the increment.
 services. [Ordinary instructions](RegScript/CSource/ExecRange/Dispatch.lean)
 and [batch calls](RegScript/CSource/Batch/Walk.lean) share this operation.
 
+After admission, [`ordinary`](RegScript/CSource/Header/Execution.lean)
+uses the imported family comparison to choose a handler. On the base
+arm it passes the two unsigned arguments in their recovered order.
+On the policy arm [`sourcePolicy`](RegScript/ReleasePolicy.lean) reads
+the kind and `policyCall` chooses between SIGSITE and `rs_policy_op`.
+For example, the prefix `b3 04` selects `P_ADD` (kind 4) and
+destination 3. Swapping the arguments would select `P_TRUTH` (kind 3)
+and destination 4.
+The two routing proofs allow arbitrary handler results.
+[`sourceExecute_route`](RegScript/ReleaseOrdinary.lean) applies the
+proof to the release machine. The physical action uses the same
+[recovered calls](RegScript/CSource/Physical/Ordinary.lean).
+
 For a base instruction, [`execute`](RegScript/CSource/Header/BaseSelection.lean)
 looks up `scan_base` and `skip_vector` by name. Each lookup agrees
 with parsing a tree exactly when the tree is the one projected
@@ -1360,6 +1376,12 @@ read traces can differ.
 
 For a signature-site query, the [layout projection](RegScript/CSource/Header/Layout.lean)
 reads the stores in `walk_header` that execute on a successful parse.
+The [layout walk](RegScript/CSource/Site/Layout/Header.lean) reads a
+single frame for both the scanner transition and the layout stores.
+The dispatch predicate determines whether the frame is a repeat.
+The separate comparison that controls the counter increment comes
+from the layout block itself.
+
 The fetch increments the byte position. The layout code subtracts one
 before testing the target offset and saves the current site number on
 a match. An ordinary header advances the site number. A repeat saves
@@ -1424,8 +1446,11 @@ operations their meaning.
   After at most four bytes the word equals the unsigned value, with
   no wrap. An empty value selects zero.
 * On success both arms call [`rs_select_site`](RegScript/CSource/Memory/Site.lean).
-  The [cache proof](RegScript/CSource/Value/Cache.lean) checks that
-  a hit retains the mask and a different site clears it.
+  The source runs the [imported stores](RegScript/CSource/Value/Cache.lean).
+  The [reference rule](RegScript/CSource/Site/Cache.lean) keeps the
+  cache on a hit and clears the mask on a site change. `select_eq`
+  proves equality of the complete records, including the seven digest
+  slots whose bytes survive invalidation.
 
 [`sourceSite_eq`](RegScript/ReleasePolicy.lean) compares the imported
 operation with the reference for arbitrary layout replies. The
