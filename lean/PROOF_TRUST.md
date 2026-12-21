@@ -1285,6 +1285,16 @@ mode skips the charge and a failed debit exits before the increment.
 services. [Ordinary instructions](RegScript/CSource/ExecRange/Dispatch.lean)
 and [batch calls](RegScript/CSource/Batch/Walk.lean) share this operation.
 
+[`ordinary_bytes`](RegScript/ReleaseControl/Admission.lean) identifies
+the operand span in the actual input. If the reader saw `args ++ rest`
+after the header, subtracting the unread length gives exactly
+`args.length`. [Execution](RegScript/CSource/ExecRange/Dispatch.lean)
+takes that prefix of the original bytes and uses the header it read.
+A special frame can carry only a bank operation, batch or routine call.
+`no_special_ordinary` rules out a second source of ordinary headers.
+The [routine proof](RegScript/ReleaseSiteRoutine.lean) uses the same
+fact when excluding signature-site queries in definitions.
+
 After admission, [`ordinary`](RegScript/CSource/Header/Execution.lean)
 uses the imported family comparison to choose a handler. On the base
 arm it passes the two unsigned arguments in their recovered order.
@@ -1581,7 +1591,13 @@ selectors and the charge for a bank read.
    [`same_operands`](RegScript/CSource/Bank/Framing.lean) checks the
    bank ID, optional age and unread suffix against the scanner for
    every admitted kind and four-bit destination, including truncated
-   input. A failed machine check can stop execution before the last
+   input. [Dispatch](RegScript/CSource/ExecRange/Dispatch.lean)
+   takes the destination from the header and the kind from the next
+   byte. The execution decoder uses the 32-bit opcode calculation
+   and supplies the bank ID and age to the machine. For example,
+   after `b3`, both `44 02` and `a0 04 02` read bank 4 at age 2
+   into register 3. Only the second form consumes an explicit ID.
+   A failed machine check can stop execution before the last
    operand is read. [`word_age`](RegScript/CSource/Bank/Age.lean)
    proves that the 32-bit arithmetic on a byte ordinal and the
    64-bit register read agree with the interpreter, including failure
