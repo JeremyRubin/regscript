@@ -141,7 +141,8 @@ theorem z16_size (input : Pointer) (dest : Bool) :
 
 open Lean in
 run_cmd do
-  for name in [``run_eq,``Size.run_eq,``read_prefix,``z16_size] do
+  for name in [``Little.parsed,``Little.le16,``Little.le32,``run_eq,``Size.run_eq,
+      ``read_prefix,``z16_size] do
     for ax in ← collectAxioms name do
       unless [``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "unexpected axiom {ax} in prefix proof {name}"

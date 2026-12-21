@@ -1,4 +1,4 @@
-import RegScript.Zstd.Recovery
+import RegScript.Zstd.Prefix.Little
 
 /-! Execute the fragment of the typed C tree used by read_prefix.
 A non-null pointer names a backed span. The Input and tape output
@@ -35,13 +35,6 @@ def pointer (s : State) : Expr → Option Pointer
   | .load (.unary "*" "const uint8_t *" (.load (.param "tape" "const uint8_t **"))) => s.tape
   | _ => none
 
-private def little (name : String) (p : Pointer) : Option Nat :=
-  match name,p with
-  | "le16", some (a :: b :: _) => some (Native.le16 a.toNat b.toNat)
-  | "le32", some (a :: b :: c :: d :: _) =>
-    some (Native.le32 a.toNat b.toNat c.toNat d.toNat)
-  | _,_ => none
-
 /-- Reject arithmetic that would wrap, even at an unsigned operation.
 size_t conversions here only widen a nonnegative int or unsigned int. -/
 def checked (width n : Nat) : Option Nat := if n < 2^width then some n else none
@@ -67,7 +60,7 @@ def word (s : State) : Expr → Option Nat
   | .convert .integral "size_t" x => word s x
   | .call "uint32_t" (.convert .function "uint32_t (*)(const uint8_t *)"
       (.fn name "uint32_t (const uint8_t *)")) [p] => do
-    little name (← pointer s p)
+    Little.call name (← pointer s p)
   | .op "==" "int" x y => return (decide ((← word s x) = (← word s y))).toNat
   | .cond "int" c x y | .cond "uint32_t" c x y | .cond "unsigned int" c x y => do
     if (← word s c) = 0 then word s y else word s x

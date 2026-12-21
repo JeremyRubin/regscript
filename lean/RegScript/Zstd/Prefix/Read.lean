@@ -45,11 +45,12 @@ private def parse (body : List Byte) : Reply :=
   some (((prefixLength body).bind fun (n,t) => finishPrefix n t).map report)
 
 private theorem extended (s : State) (size minimum : Nat) (tail : List Byte)
-    (positive : 0 < minimum) :
-    (if size < minimum then some none else if size > maximum then some none else
-      suffix 5 {s with size := some size, input := some tail}) =
+    (positive : 0 < minimum) {load : Option Nat} (loaded : load = some size) :
+    (load.bind fun n => if n < minimum then some none else if n > maximum then some none else
+      suffix 5 {s with size := some n, input := some tail}) =
       some ((Option.bind (do guard (minimum ≤ size); return (size,tail))
         fun (n,t) => finishPrefix n t).map report) := by
+  rw [loaded,Option.bind_some]
   by_cases fits : minimum ≤ size
   · by_cases cap : size ≤ maximum
     · rw [if_neg (Nat.not_lt.mpr fits), if_neg (Nat.not_lt.mpr cap)]
@@ -67,7 +68,7 @@ private theorem marker (tail : List Byte) :
   | [_] => rfl
   | a :: b :: rest =>
     exact extended {start 253 rest with p := some (some [a,b])}
-      (Native.le16 a.toNat b.toNat) 253 rest (by decide)
+      _ 253 rest (by decide) (Little.le16 a b [])
 
 private theorem wide (tail : List Byte) :
     suffix 2 (start 254 tail) = parse (254 :: tail) := by
@@ -78,7 +79,7 @@ private theorem wide (tail : List Byte) :
   | [_,_,_] => rfl
   | a :: b :: c :: d :: rest =>
     exact extended {start 254 rest with p := some (some [a,b,c,d])}
-      (Native.le32 a.toNat b.toNat c.toNat d.toNat) 65536 rest (by decide)
+      _ 65536 rest (by decide) (Little.le32 a b c d [])
 
 private theorem entry (body : List Byte) :
     run (some body) imported.program =
