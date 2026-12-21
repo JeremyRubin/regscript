@@ -20,9 +20,6 @@ def boundary (ord : Option Nat) (op : ReleaseBoundary.Op) (dst : Nat) :
   run := ReleaseBoundary.execute (words ord) op dst
   correct := by simp only [ReleaseBoundary.execute_eq]; exact EffectSimulation.boundary (words_sim ord) _ dst
 
-def getCurve : Action ctx ReleaseMachine.getCurve := ⟨fun m => some (m.curve,m),fun _ => rfl⟩
-def setCurve (d : Domain) : Action ctx (ReleaseMachine.setCurve d) :=
-  ⟨fun m => some ((),{m with curve := d}),fun _ => rfl⟩
 def changeCache (f : Sighash.Cache → Sighash.Cache) : Action ctx (ReleaseMachine.changeCache f) :=
   ⟨fun m => some ((),{m with cache := f m.cache}),fun _ => rfl⟩
 def hashCount (n h : Nat) : Action ctx (ReleaseMachine.hashCount n h) :=
@@ -70,8 +67,6 @@ macro "opcodeStep" : tactic => `(tactic|
     | exact readBank _ _
     | exact segments _
     | exact count _
-    | exact getCurve
-    | exact setCurve _
     | exact changeCache _
     | exact hashCount _ _
     | exact liftAction _

@@ -16,30 +16,52 @@ def site (p : SignatureSite.Plan) (ord : Option Nat) (size : Nat) (walk : Unit �
   normalizeOpcode
   opcodeSteps
 
+private def installCurve (c : StoredCurve) :
+    Action ctx (ReleaseMachine.setCurve (CurveLoad.installed c.arg)) :=
+  ⟨fun m => some ((),{m with curve := c}),fun _ => rfl⟩
+
+private def namedCurve (id : Fin 2) :
+    Action ctx (ReleaseMachine.setCurve (.named id)) := by
+  rw [← StoredCurve.named_domain id]
+  exact installCurve (.named id)
+
+private def explicitCurve (width : UInt8) (fields : Bytes) :
+    Action ctx (ReleaseMachine.setCurve (.explicit width.toNat fields)) := by
+  rw [← StoredCurve.explicit_domain width fields]
+  exact installCurve (.explicit width fields)
+
 def curve (host : Host) : Action ctx (ReleaseMachine.curve true host) := by
   rw [←Curves.loadDeclared_eq]
   unfold Curves.loadDeclared
   simp only [ReleaseReaders.codeByte_eq,ReleaseReaders.compactCode_eq,ReleaseReaders.takeCode_eq]
-  opcodeSteps
+  repeat' first | exact namedCurve _ | exact explicitCurve _ _ | opcodeStep
 
 private def finishSignature (dst cost : Nat) (verdict : Unit → Option Bool) :
     Action ctx (ReleaseMachine.finishSignature dst cost verdict) := by
   unfold ReleaseMachine.finishSignature
   opcodeSteps
 
-def signature (host : Host) (dst : Nat) (d : Domain) (pk sig msg : Bytes) :
-    Action ctx (ReleaseMachine.signature true host dst d pk sig msg) := by
-  let provider : Curves.Provider := ⟨fun _ => false,fun _ key sig msg => host.schnorr d key sig msg⟩
-  refine ⟨fun m => Curves.schnorrInputs provider (Curves.curveArg d) pk sig msg
+/-- SCHNORR reads the same stored argument for operand lengths, work
+and the callback, including the width and the borrowed descriptor. -/
+def signature (host : Host) (dst : Nat) (pk sig msg : Bytes) :
+    Action ctx (do
+      let d ← ReleaseMachine.getCurve
+      ReleaseMachine.signature true host dst d pk sig msg) := by
+  refine ⟨fun m => Curves.schnorrInputs (Curves.services host) m.curve.arg pk sig msg
     (fun cost verdict => (finishSignature dst cost verdict).run m),fun m => ?_⟩
-  exact Curves.schnorrInputs_map provider _ pk sig msg _ _ _ fun cost verdict =>
-    (finishSignature dst cost verdict).correct m
+  change _ = ReleaseMachine.signature true host dst (CurveLoad.installed m.curve.arg)
+    pk sig msg (view m)
+  refine (Curves.schnorrInputs_map (Curves.services host) m.curve.arg pk sig msg _
+    (fun cost verdict => ReleaseMachine.finishSignature dst cost verdict (view m)) _ fun cost verdict =>
+      (finishSignature dst cost verdict).correct m).trans ?_
+  simp only [ReleaseMachine.signature, ↓reduceIte, m.curve.canonical, Curves.schnorrInputs,
+    Curves.services_schnorr]
 
 def schnorr (host : Host) (ords : List Nat) (dst : Nat) :
     Action ctx (ReleaseMachine.verifySchnorr true host ords dst) := by
   unfold ReleaseMachine.verifySchnorr
   normalizeOpcode
-  repeat' first | exact signature _ _ _ _ _ _ | opcodeStep
+  repeat' first | exact signature _ _ _ _ _ | opcodeStep
 
 def bytesOp (ords : List Nat) (dst : Nat) (kind : CPolicyBytes.Kind) :
     Action ctx (ReleaseMachine.bytesOp true ords dst kind) := by

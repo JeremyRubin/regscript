@@ -1,3 +1,4 @@
+import RegScript.CSource.Physical.Curve
 import RegScript.CSource.Physical.Receive
 import RegScript.CSource.Physical.Publish
 import RegScript.BankSimulation
@@ -41,7 +42,7 @@ structure Machine (ctx : Invocation) where
   hashCalls : Counter
   hashBlocks : Counter
   cache : Sighash.Cache
-  curve : Domain
+  curve : StoredCurve
 
 variable {ctx : Invocation}
 
@@ -55,7 +56,7 @@ def view (m : Machine ctx) : ReleaseMachine.State where
   hashCalls := m.hashCalls.count
   hashBlocks := m.hashBlocks.count
   cache := m.cache
-  curve := m.curve
+  curve := CurveLoad.installed m.curve.arg
 
 def startIn (ctx : Invocation) (payload : Nat → UInt8) (t : Table)
     (ok : t.valid ∧ t.fits ctx.bankBytes ∧ ctx.bankBytes ≤ 520000)
@@ -72,7 +73,7 @@ def startIn (ctx : Invocation) (payload : Nat → UInt8) (t : Table)
   hashCalls := .zero
   hashBlocks := .zero
   cache := ({} : ReleaseMachine.State).cache
-  curve := .named 1
+  curve := .initial
 
 theorem startIn_view (ctx : Invocation) (payload : Nat → UInt8) (t : Table)
     (ok : t.valid ∧ t.fits ctx.bankBytes ∧ ctx.bankBytes ≤ 520000)
