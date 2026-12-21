@@ -16,17 +16,6 @@ private inductive Route where
 
 private def dst (h : UInt8) := h.toNat &&& fields.mask
 
-/-- The unsigned family and destination passed to rs_base_op. -/
-def baseArgs (h : UInt8) : Nat × Nat :=
-  let p := HeaderProgram.selected
-  p.base.arguments (h.toNat >>> p.dispatch.shift) (h.toNat &&& p.dispatch.mask)
-
-theorem baseArgs_eq (h : UInt8) : baseArgs h = (h.toNat / 16, h.toNat % 16) := by
-  rw [baseArgs, HeaderProgram.selected_eq]
-  dsimp only [HeaderProgram.program]
-  rw [HeaderOrdinary.base_args]
-  exact HeaderDispatch.split_eq h
-
 private def route (h : UInt8) : Route :=
   let op := h.toNat >>> fields.shift
   let rep := cEnumValue! "OP_REPEAT"
@@ -34,25 +23,6 @@ private def route (h : UInt8) : Route :=
   else if fields.isRepeat op then .loop
   else if fields.isPolicy op then .policy
   else .base
-
-/-- Base instructions reach rs_base_op in execution mode. -/
-def isBase (h : UInt8) : Bool :=
-  match route h with | .base => true | _ => false
-
-/-- Return the decoded destination on the production policy arm. -/
-def policyDest? (h : UInt8) : Option Nat :=
-  match route h with | .policy => some (dst h) | _ => none
-
-theorem policyDest_eq (h : UInt8) (pol : h.toNat / 16 = 11) :
-    policyDest? h = some (h.toNat % 16) := by
-  have table : ∀ i : Fin 256, i.val.toUInt8.toNat / 16 = 11 →
-      policyDest? i.val.toUInt8 = some (i.val.toUInt8.toNat % 16) := by decide +kernel
-  simpa using table ⟨h.toNat,h.toNat_lt⟩ (by simpa using pol)
-
-theorem policyArgs_eq (h k : UInt8) (pol : h.toNat / 16 = 11) :
-    (policyDest? h).map (HeaderOrdinary.policy.arguments k.toNat) =
-      some (k.toNat,h.toNat % 16) := by
-  rw [policyDest_eq h pol, Option.map_some, HeaderOrdinary.policy_args]
 
 private def afterPolicy (header k : UInt8) (memory : Bytes) (r : Reader) : Option Wire.Frame := do
   if dst header != 0 && HeaderPredicate.requiresZero k.toNat then return .success
