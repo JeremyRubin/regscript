@@ -4,57 +4,64 @@ import RegScript.CSource.Physical.Result
 namespace RegScript.CSource.Physical
 open VM ResidentRegisters
 
-variable {ctx : Invocation}
+variable {ctx : Invocation} {left right : ReleaseMachine.Op Bytes}
 
-private theorem retained_size {ord : Option Nat} {m t u : Machine ctx} {x : ValueInput}
-    (hit : (operandInput ord).run m = some (x,t)) (live : u.live x) :
-    (u.value x).length ≤ 520 := by
-  rw [← ValueInput.names_length live,ValueInput.names_length ((operandInput ord).live m x t hit)]
-  apply operand_size (ord := ord) (m := m) (t := t)
-  simp only [operand,Source.load,hit,Option.map_some]
+def Bounded (reader : Action ctx left) : Prop :=
+  ∀ {m t : Machine ctx} {v : Bytes}, reader.run m = some (v,t) → v.length ≤ 520
 
-theorem operand_retained {ord : Option Nat} {m t u : Machine ctx} {x y : ValueInput}
-    (first : (operandInput ord).run m = some (x,t))
-    (second : (operandInput ord).run t = some (y,u)) :
+theorem operand_retained {a : Source ctx left} {b : Action ctx right}
+    (keep : Preserves b.run) {m t u : Machine ctx} {x : ValueInput} {y : Bytes}
+    (first : a.run m = some (x,t)) (second : b.run t = some (y,u)) :
     u.live x ∧ u.value x = t.value x := by
-  obtain ⟨cells,slots⟩ := (operandInput ord).preserves t y u second
-  exact Machine.retained ((operandInput ord).live m x t first) cells slots
+  obtain ⟨cells,slots⟩ := keep t y u second
+  exact Machine.retained (a.live m x t first) cells slots
 
-/-- Both operands are dereferenced after the second selector and its
-read charge succeed. The first span must still name the same bytes. -/
-def withPair (ord : Option Nat) {k : Bytes → Bytes → ReleaseMachine.Op Unit}
-    (next : ∀ a b : Bytes, a.length ≤ 520 → b.length ≤ 520 → Action ctx (k a b)) :
+/-- The second read can consume a selector, inline bytes, or a bank
+read charge. Dereference the first input only after all of that succeeds. -/
+def withInputs (a : Source ctx left) (b : Action ctx right)
+    (keep : Preserves b.run) (ha : Bounded a.load) (hb : Bounded b)
+    {k : Bytes → Bytes → ReleaseMachine.Op Unit}
+    (next : ∀ x y : Bytes, x.length ≤ 520 → y.length ≤ 520 → Action ctx (k x y)) :
     Action ctx (do
-      let a ← ReleaseWords.operand (ReleaseMachine.effects ord)
-      let b ← ReleaseWords.operand (ReleaseMachine.effects ord)
-      k a b) where
-  run m := match first : (operandInput ord).run m with
+      let x ← left
+      let y ← right
+      k x y) where
+  run m := match first : a.run m with
     | none => none
-    | some (x,t) => match second : (operandInput ord).run t with
+    | some (x,t) => match second : b.run t with
       | none => none
       | some (y,u) =>
-        (next (u.value x) (u.value y) (retained_size first (operand_retained first second).1)
-          (retained_size second ((operandInput ord).live t y u second))).run u
+        have eq := (operand_retained (a := a) (b := b) keep first second).2
+        have hx : (t.value x).length ≤ 520 := ha (m := m) (t := t)
+          (by simp only [Source.load,first,Option.map_some])
+        (next (u.value x) y (by rw [eq]; exact hx) (hb second)).run u
   correct m := by
-    change _ = (ReleaseWords.operand (ReleaseMachine.effects ord) (view m)).bind fun (a,s) =>
-      (ReleaseWords.operand (ReleaseMachine.effects ord) s).bind fun (b,t) => k a b t
-    rw [← (operandInput ord).correct m]
+    change _ = (left (view m)).bind fun (x,s) => (right s).bind fun (y,t) => k x y t
+    rw [← a.correct m]
     dsimp only
     split
     · rename_i miss
       rw [miss]; rfl
     · rename_i x t first
       conv => rhs; rw [first]
-      change _ = (ReleaseWords.operand (ReleaseMachine.effects ord) (view t)).bind fun (b,u) =>
-        k (t.value x) b u
-      rw [← (operandInput ord).correct t]
+      change _ = (right (view t)).bind fun (y,u) => k (t.value x) y u
+      rw [← b.correct t]
       split
       · rename_i miss
         rw [miss]; rfl
       · rename_i y u second
         conv => rhs; rw [second]
-        change _ = k (t.value x) (u.value y) (view u)
-        conv => rhs; rw [← (operand_retained first second).2]
+        change _ = k (t.value x) y (view u)
+        conv => rhs; rw [← (operand_retained (a := a) (b := b) keep first second).2]
         apply Action.correct
+
+def withPair (ord : Option Nat) {k : Bytes → Bytes → ReleaseMachine.Op Unit}
+    (next : ∀ a b : Bytes, a.length ≤ 520 → b.length ≤ 520 → Action ctx (k a b)) :
+    Action ctx (do
+      let a ← ReleaseWords.operand (ReleaseMachine.effects ord)
+      let b ← ReleaseWords.operand (ReleaseMachine.effects ord)
+      k a b) :=
+  withInputs (operandInput ord) (operand ord) (operandInput ord).preserves_load
+    (fun h => operand_size h) (fun h => operand_size h) next
 
 end RegScript.CSource.Physical
