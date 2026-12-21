@@ -1,5 +1,8 @@
 import RegScript.CSource.Physical.Policy
 import RegScript.CSource.Physical.Compare
+import RegScript.CSource.Physical.Digits
+import RegScript.CSource.Physical.Slice
+import RegScript.CSource.Physical.Sum
 import RegScript.CSource.Physical.Chain
 import RegScript.CSource.Physical.Vector
 import RegScript.CSource.Physical.Path
@@ -9,26 +12,11 @@ namespace RegScript.CSource.Physical
 open VM
 open ReleaseMachine (Host)
 
-def slice (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.slice true ord dst) := by
-  unfold ReleaseMachine.slice
-  normalizeOpcode
-  opcodeSteps
-
-def digits (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.digits true ord dst) := by
-  unfold ReleaseMachine.digits
-  normalizeOpcode
-  opcodeSteps
-
 def joinBits (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.joinBits true ord dst) := by
   unfold ReleaseMachine.joinBits ReleaseMachine.joinChecked
   normalizeOpcode
   apply withPair ord
   intro high low _ _
-  opcodeSteps
-
-def sumAbs (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.sumAbs true ord dst) := by
-  unfold ReleaseMachine.sumAbs
-  normalizeOpcode
   opcodeSteps
 
 def hashVector (host : Host) (ord : Option Nat) (dst : Nat) :
