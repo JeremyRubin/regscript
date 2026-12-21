@@ -77,6 +77,7 @@ def change(text, before, after):
 
 
 def expect_failure(proof, theorem, env, *additional):
+    print(f"Checking rejection in {proof.stem} at {theorem or 'the syntax reader'}")
     result = subprocess.run(["lean", "--json", proof], cwd=proof.parent.parent, env=env,
                             text=True, stdout=subprocess.PIPE)
     messages = map(json.loads, result.stdout.splitlines())
@@ -549,6 +550,7 @@ private def paths :""")
         return path
 
     def compile_module(name):
+        print(f"Compiling modified {name}")
         path = scratch(name)
         subprocess.run(["lean", "-o", path.with_suffix(".olean"), path],
                        cwd=directory, env=env, check=True)
@@ -724,6 +726,7 @@ def program_mutants(directory, env, edit):
         return path
 
     def compile_module(module):
+        print(f"Compiling modified {module}.lean")
         path = scratch(LEAN / "RegScript" / f"{module}.lean")
         subprocess.run(["lean", "-o", path.with_suffix(".olean"), path],
                        cwd=directory, env=env, check=True)
