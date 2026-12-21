@@ -66,6 +66,30 @@ jobs:
           python3 -B generate_lz4_window.py --check
           python3 -B check_slh.py
           python3 -B check_spends.py
+  rv64-sail:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check RV64 operations against the pinned Sail model
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y elan
+          python3 -B lean/sail/check.py
+  rv64-helpers:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Rebuild and execute the linked RV64 helpers
+        working-directory: lean
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-21 lld-21
+          python3 -B check_rv64.py --check
+          python3 -m pip install --only-binary=:all: unicorn==2.1.4
+          python3 -B check_rv64_execution.py
   build:
     runs-on: ubuntu-24.04
     steps:
@@ -148,7 +172,7 @@ jobs:
           path: build/pages
   deploy:
     if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
-    needs: [build, historical-proof]
+    needs: [build, historical-proof, rv64-helpers]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
