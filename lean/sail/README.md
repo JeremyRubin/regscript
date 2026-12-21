@@ -8,8 +8,8 @@ The normal Lake build has no additional dependencies.
 
 ## Do the decoded instructions encode back to the linked bytes?
 
-[SailImages.lean](SailImages.lean) proves a round trip for **2,840 instruction
-occurrences across 36 images**. It checks every word in order, including
+[SailImages.lean](SailImages.lean) proves a round trip for **2,835 instruction
+occurrences across 35 images**. It checks every word in order, including
 code after a return.
 
 | Source of bytes | Decoder | Images | Words |

@@ -135,8 +135,8 @@ from `lean/` after `lake build`.
 
 ## Linked RV64 helpers
 
-**36 of the 148 generated functions have proofs about linked machine
-bytes.** This covers 18 of 117 verifier functions and 18 of 31 compact
+**35 of the 146 generated functions have proofs about linked machine
+bytes.** This covers 17 of 115 verifier functions and 18 of 31 compact
 Zstd functions. A function count gives no estimate of the fraction of
 the execution paths or code size covered. In particular, neither
 `rs_verify` nor `z16_decode_p2` has an end-to-end binary proof.
@@ -212,7 +212,6 @@ the hash helpers assume the specified operand limits.
 | [`rs_reserve_transaction`](RegScript/RV/Reserve/Entry.lean) | 740 | 8 for null arguments, 12 for an excessive block balance | Reject bad pointers before any load and reject an excessive unsigned balance before stack allocation. |
 | [`skip_literal`](RegScript/RVLiteral.lean) | 108 | 17 | Reject an oversized literal or tail-call `rs_take` with a null output. |
 | [`skip_vector`](RegScript/RVVector.lean) | 216 | 56 | Skip the prefix, read the count through a stack local and skip the indicated payload. |
-| [`rs_select_site`](RegScript/RVSite.lean) | 20 | 5 | Preserve a cache hit or update the site and clear the flags. |
 | [`units`](RegScript/RVCharge.lean) | 16 | 4 | Round up for any positive divisor when the sum fits. |
 | [`debit`](RegScript/RVCharge.lean) | 40 | 10 | Reject an underfunded charge or update both counters. |
 | [`charge_repeat`](RegScript/RVCharge.lean) | 56 | 12 | Reject zero before reading the budget, otherwise charge by length. |
@@ -756,7 +755,7 @@ The [separate Sail check](sail/README.md) proves correspondence for
 JAL, JALR and the arithmetic used to extend loads and slice stores.
 Both sides use Sail's register accessors and share its jump handling.
 The check also translates each decoded instruction to a Sail constructor
-and proves that Sail's encoder reproduces all 2,840 words in the 36 images.
+and proves that Sail's encoder reproduces all 2,835 words in the 35 images.
 This includes repeated copies of the same callee. For MUL and DIVU,
 the proof requires Sail's M-extension query to succeed, return true
 and preserve the state. `mEnabled` exhibits such a state.

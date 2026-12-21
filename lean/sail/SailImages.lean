@@ -162,7 +162,6 @@ theorem uleb_encodes : RoundTrips load ulebBytes := by roundTrip
 theorem rsByte_encodes : RoundTrips load rsByteBytes := by roundTrip
 theorem rsTake_encodes : RoundTrips load rsTakeBytes := by roundTrip
 theorem rsCompact_encodes : RoundTrips load rsCompactBytes := by roundTrip
-theorem rsSelectSite_encodes : RoundTrips load rsSelectSiteBytes := by roundTrip
 theorem units_encodes : RoundTrips load unitsBytes := by roundTrip
 theorem debit_encodes : RoundTrips load debitBytes := by roundTrip
 theorem chargeRepeat_encodes : RoundTrips load chargeRepeatBytes := by roundTrip
