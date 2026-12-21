@@ -1,5 +1,6 @@
-import RegScript.NanoWalkStack
-import RegScript.NanoWalkMeter
+import RegScript.NanoAltPopSource
+import RegScript.NanoAltPushSource
+import RegScript.NanoStackPickSource
 
 namespace RegScript.NanoBase.WalkBank.Checks
 open OperandFrame ControlBranch ReleaseMachine
@@ -61,8 +62,23 @@ private def half := st [[1],[2]] true [55] 4
 #guard check (st [] true [] 0) 176 112 [] 0 && check (st [[1]] true [] 0) 176 112 [] 0
 #guard check (st [] false [1] 1) 176 96 [] 0 && check (st [] false [1,2] 1) 176 96 [] 0
 
-private def host : ReleaseMachine.Host :=
-  ⟨⟨id,id,id,fun _ _ _ _ => false,fun _ _ => none,0,0,0⟩,fun _ _ => false,fun _ _ _ _ => none,0,fun _ _ => none⟩
+-- The declared leaf treats these five bytes as success markers
+-- (TapeBytes.noStackAtom). Exercise the standalone plans against
+-- their own state transitions, including the post-removal write.
+private def stackStep (s : State) (ord : Option Nat) (dst : Nat) (kind : UInt8)
+    (args : List UInt8) : Option State := do
+  match kind, args with
+  | 22, [] =>
+    let bank ← s.banks[0]?
+    return (← ReleaseMachine.write dst (ReleaseWords.word bank.values.length) s).2
+  | 23, [tag] | 24, [tag] =>
+    let (x,t) ← ReleaseMachine.source ord tag s
+    WalkStack.stackResult t tag x dst (kind == 24)
+  | 25, [tag] =>
+    let (x,t) ← ReleaseMachine.source ord tag s
+    WalkStack.deposit t x
+  | 26, [] => WalkStack.withdraw s dst
+  | _, _ => none
 
 private def stackCheck (s : State) (head kind : UInt8) (args : List UInt8) (ord : Option Nat := none) :=
   let wire := head::kind::args
@@ -70,7 +86,7 @@ private def stackCheck (s : State) (head kind : UInt8) (args : List UInt8) (ord 
     kind.toNat 0 wire.length) (Vector.ofFn (raw wire s ord))).map fun v =>
       (observe 0 (readVector v),observe 1 (readVector v))
   let expected := do
-    let t ← ReleaseMachine.sourceOrdinary host ord.toList 0 head (kind::args) s
+    let t ← stackStep s ord (head.toNat%16) kind args
     let a ← t.banks[0]?
     let b ← t.banks[1]?
     return ((t.remaining,t.registers 0,a.values),(t.remaining,t.registers 0,b.values))
