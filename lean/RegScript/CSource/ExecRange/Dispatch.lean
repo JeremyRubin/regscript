@@ -2,7 +2,7 @@ import RegScript.ReleaseControl.Admission
 import RegScript.CSourceCharge
 import RegScript.CSourceReleaseHeader
 import RegScript.CSourceReleaseEffects
-import RegScript.CSourceDeclaredBankOps
+import RegScript.CSource.Bank.Framing
 import RegScript.CSourceExecuteControlEnter
 import RegScript.ReleaseReplay
 import RegScript.ReleaseInterpreter
@@ -72,15 +72,19 @@ def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat
     let reply ← HeaderProgram.selected.call.finish d.routines.length id depth ords.length
       (fun routine total repeats => call ords (total - repeats) routine.val s)
     return .atom (← reply)
-  | .special (.bank dst kind id age) _ =>
-    let (op,dest) := HeaderProgram.selected.bank.arguments kind dst
+  | .special (.bank ..) _ =>
+    let k :: bytes := tail | none
+    let dst := header.toNat &&& HeaderProgram.selected.dispatch.mask
+    let (op,dest) := HeaderProgram.selected.bank.arguments k.toNat dst
+    let .special (.bank _ _ id age) _ ← DeclaredBankOps.executionOperands dest op bytes | none
     return .atom (← HeaderCompletion.execute HeaderProgram.selected.bank.result
       (e.bank ords dest op id age s))
   | .special (.batch _) _ =>
     return .atom (← HeaderCompletion.execute HeaderProgram.selected.batch.result
       (batch e call ords ifs d tail s))
-  | .special (.ordinary h args) _ => return .atom (← e.ordinary ords pc h args s)
-  | .ordinary (.op args _) => return .atom (← e.ordinary ords pc header args s)
+  | .special (.ordinary ..) _ => none
+  | .ordinary (.op _ rest) =>
+    return .atom (← e.ordinary ords pc header (tail.take (tail.length - rest.length)) s)
   | .ordinary (.loop count body _) =>
     let length := HeaderProgram.selected.loop.charge count.toNat body.length
     return .loop (← Charge.repeatDebit e.debit length s)
@@ -104,14 +108,20 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
   cases f with
   | special atom rest =>
     cases atom with
-    | ordinary head args => rfl
+    | ordinary head args => exact (ReleaseControl.no_special_ordinary decoded).elim
     | call id =>
       have valid := ReleaseControl.call_bound d definition loops h tail rest id decoded
       dsimp only
       rw [HeaderInvoke.finish_eq valid,Nat.add_sub_cancel]
       rfl
     | bank dst kind id age =>
-      simp only [HeaderBank.arguments_eq,HeaderCompletion.execute_eq HeaderBank.result_eq]
+      obtain ⟨k,bs,rfl,rfl,rfl,range,parsed⟩ := ReleaseControl.bank_wire decoded
+      have nibble := Nat.mod_lt h.toNat (by decide : 0 < 16)
+      rw [← Reader.start_unread bs,← BankScan.operands_eq (Reader.start_live bs) _ _ nibble,
+        ← DeclaredBankOps.same_operands _ _ _ nibble range.1 range.2] at parsed
+      have dst := (Prod.mk.inj (HeaderDispatch.split_eq h)).2
+      simp only [HeaderBank.arguments_eq,dst,parsed,bind,Option.bind_some,
+        HeaderCompletion.execute_eq HeaderBank.result_eq]
       rfl
     | batch b =>
       dsimp only
@@ -120,7 +130,7 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
   | ordinary f =>
     cases f with
     | success => rfl
-    | op args rest => rfl
+    | op args rest => simp only [ReleaseControl.ordinary_bytes decoded]
     | loop count body rest =>
       cases body <;> simp [HeaderControl.charge_eq, Charge.repeatDebit_eq, guard, VM.units, failure]
     | branch cond width yes no rest =>
