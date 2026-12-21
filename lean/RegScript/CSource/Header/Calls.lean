@@ -36,6 +36,12 @@ def word (name : String) : Expr → Bool
   | .load (.var field "unsigned int") => field == name
   | _ => false
 
+def compareCode (op : String) (value : Nat) : Option (Nat → Bool) :=
+  match op with
+  | "==" => some fun n => n == value
+  | "!=" => some fun n => n != value
+  | _ => none
+
 def kindIs (name : String) : Expr → Bool
   | .op "==" "int" (.convert .integral "int" k) (.enumVal label) => byte "kind" k && label == name
   | _ => false

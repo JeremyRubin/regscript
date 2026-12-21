@@ -16,7 +16,7 @@ structure Program where
   loop : HeaderControl.RepeatPlan
   branch : HeaderControl.BranchPlan
   base : HeaderOrdinary.Handler
-  policy : HeaderOrdinary.Handler
+  policy : HeaderOrdinary.Policy
   batch : HeaderBatch.Plan
   call : HeaderInvoke.Plan
   bank : HeaderBank.Plan

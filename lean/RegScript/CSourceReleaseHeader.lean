@@ -31,8 +31,8 @@ private def route (h : UInt8) : Route :=
   let op := h.toNat >>> fields.shift
   let rep := cEnumValue! "OP_REPEAT"
   if fields.marker ⟨h.toNat,op,dst h,rep⟩ then .marker
-  else if op == rep then .loop
-  else if op == cEnumValue! "OP_POLICY" then .policy
+  else if fields.isRepeat op then .loop
+  else if fields.isPolicy op then .policy
   else .base
 
 /-- Base instructions reach rs_base_op in execution mode. -/
@@ -85,7 +85,7 @@ private def special (definition : Bool) (k : UInt8) : Special :=
   else if k.toNat = cEnumValue! "RS_DEQUE_BATCH" then .batch
   else if k.toNat = cEnumValue! "RS_DEQUE_CALL" then .call
   else if fields.firstBank ≤ k.toNat && k.toNat ≤ fields.lastBank then .bank
-  else if definition && k.toNat = cEnumValue! "P_SIGSITE" then .forbiddenSite
+  else if HeaderOrdinary.policy.forbidden definition k.toNat then .forbiddenSite
   else .ordinary
 
 private def specialSpec (definition : Bool) (k : UInt8) : Special :=
@@ -99,7 +99,10 @@ private def specialSpec (definition : Bool) (k : UInt8) : Special :=
 private theorem special_eq (definition : Bool) (k : UInt8) :
     special definition k = specialSpec definition k := by
   unfold special
-  rw [HeaderPredicate.marker_eq]
+  have site : (k.toNat == 0x1b) = decide (k.toNat = 0x1b) := by
+    apply Bool.eq_iff_iff.mpr
+    simp
+  rw [HeaderPredicate.marker_eq,HeaderOrdinary.forbidden_eq,site]
   rfl
 
 private def direct (dst : Nat) (definition : Bool) (count : Nat) (mem : Bytes) (r : Reader) :
@@ -157,7 +160,7 @@ private instance (h : UInt8) (r : Route) : Decidable (family h r) := by
 
 private theorem families (h : UInt8) : family h (route h) := by
   have table : ∀ i : Fin 256, family i.val.toUInt8 (route i.val.toUInt8) := by
-    simp only [route,HeaderDispatch.marker_eq]
+    simp only [route,HeaderDispatch.marker_eq,HeaderDispatch.repeat_eq,HeaderDispatch.policy_eq]
     decide +kernel
   simpa using table ⟨h.toNat, h.toNat_lt⟩
 

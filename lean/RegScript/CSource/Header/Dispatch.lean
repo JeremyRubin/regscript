@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Declarations
 import RegScript.CSource.Header.Operands
 import RegScript.CSource.Header.Calls
 
@@ -13,14 +14,21 @@ structure Fields where
   shift : Nat
   mask : Nat
   marker : Inputs → Bool
+  isRepeat : Nat → Bool
+  isPolicy : Nat → Bool
   cost : Nat
   firstBank : Nat
   lastBank : Nat
 
-private def family (name : String) : Expr → Bool
-  | .op "==" "int" op (.convert .integral "unsigned int" (.enumVal val)) =>
-    word "op" op && val == name
-  | _ => false
+private def family : Expr → Option (Nat → Bool)
+  | .op cmp "int" op (.convert .integral "unsigned int" (.enumVal name)) => do
+    guard (word "op" op)
+    let value ← match name with
+      | "OP_REPEAT" => some (cEnumValue! "OP_REPEAT")
+      | "OP_POLICY" => some (cEnumValue! "OP_POLICY")
+      | _ => none
+    compareCode cmp value
+  | _ => none
 
 private def markerTest : Stmt → Option Expr
   | .branch test (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent => some test
@@ -53,13 +61,14 @@ private def banks : Expr → Option (Nat × Nat)
 def decode (a : HeaderArms.Arms) : Option Fields := do
   let (shift,mask) ← HeaderOperand.parts a.split
   let marker ← HeaderOperand.marker (← markerTest a.early)
-  guard (family "OP_REPEAT" a.repeatTest && family "OP_POLICY" a.policyTest)
+  let isRepeat ← family a.repeatTest
+  let isPolicy ← family a.policyTest
   let .load (.arrow "deques" "Deques *" m) := a.deques | none
   guard (machine m && predicate "is_deque_policy_marker" (← markerTest a.marker))
   let (lo,hi) ← banks a.bankTest
   let .op "&&" "int" dst (.convert .integral "int" test) ← markerTest a.zero | none
   guard (word "dst" dst && predicate "requires_zero_destination" test && kindIs "P_IF" a.ifTest)
-  return ⟨shift,mask,marker,← charge a.charge,lo,hi⟩
+  return ⟨shift,mask,marker,isRepeat,isPolicy,← charge a.charge,lo,hi⟩
 
 def fields := (decode HeaderArms.arms).get (by rfl)
 
@@ -70,6 +79,10 @@ theorem split_eq (h : UInt8) :
   have table : ∀ i : Fin 256,
       (i.val >>> fields.shift,i.val &&& fields.mask) = (i.val / 16,i.val % 16) := by decide +kernel
   exact table ⟨h.toNat,h.toNat_lt⟩
+
+theorem repeat_eq (op : Nat) : fields.isRepeat op = (op == 5) := by rfl
+
+theorem policy_eq (op : Nat) : fields.isPolicy op = (op == 11) := by rfl
 
 theorem marker_eq (s : Inputs) :
     fields.marker s = (s.op == 2 || s.op == 8 || s.op == 15 ||

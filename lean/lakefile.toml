@@ -217,6 +217,8 @@ roots = [
   "RegScript.CSourceDequeHeader",
   "RegScript.CSource.Hash.Algorithms",
   "RegScript.CSource.Hash.PolicyValue",
+  "RegScript.CSource.Header.Dispatch",
+  "RegScript.CSource.Header.Ordinary",
   "RegScript.CSource.Header.Predicates",
   "RegScript.CSource.Header.PolicyEval",
   "RegScript.CSource.Header.PolicySwitch",

@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Declarations
 import RegScript.CSource.Header.Calls
 
 namespace RegScript.CSource.HeaderOrdinary
@@ -56,17 +57,29 @@ private def signature : Expr → Bool
     machine m && reader r && ordinals ords
   | _ => false
 
-def decodePolicy (kindRead forbidden arm : Stmt) : Option Handler := do
+structure Policy extends Handler where
+  forbidden : Bool → Nat → Bool
+  isSite : Nat → Bool
+
+private def siteTest : Expr → Option (Nat → Bool)
+  | .op op "int" (.convert .integral "int" k) (.enumVal "P_SIGSITE") => do
+    guard (byte "kind" k)
+    compareCode op (cEnumValue! "P_SIGSITE")
+  | _ => none
+
+def decodePolicy (kindRead forbidden arm : Stmt) : Option Policy := do
   guard (readFailed "rs_byte" "uint8_t" "kind" (← HeaderOutcome.reject kindRead))
   let .op "&&" "int" (.convert .integral "int" isDef) site ← HeaderOutcome.reject forbidden | none
-  guard (definition isDef && kindIs "P_SIGSITE" site)
+  guard (definition isDef)
+  let blocked ← siteTest site
   let .branch flag (.block [.declare [⟨"status","Outcome",some call,none,false⟩],
       .branch cmp (.ret status) .absent]) (.branch kind (.block [sig]) exec) := arm | none
   guard (scan flag && checkScan "scan_policy" kindArg call && localStatus status)
   let early ← compareStatus localStatus cmp
-  guard (kindIs "P_SIGSITE" kind && signature (← HeaderOutcome.reject sig))
+  let isSite ← siteTest kind
+  guard (signature (← HeaderOutcome.reject sig))
   let args ← handler "rs_policy_op" kindArg (← HeaderOutcome.reject exec)
-  return ⟨fun s => if early s then s else .complete,args⟩
+  return ⟨⟨fun s => if early s then s else .complete,args⟩,fun defn k => defn && blocked k,isSite⟩
 
 open HeaderArms (arms)
 
@@ -78,6 +91,11 @@ def policy := (decodePolicy arms.kind arms.site arms.policy).get policy_decoded
 
 theorem base_args (op dst : Nat) : base.arguments op dst = (op,dst) := by rfl
 theorem policy_args (kind dst : Nat) : policy.arguments kind dst = (kind,dst) := by rfl
+
+theorem forbidden_eq (defn : Bool) (k : Nat) :
+    policy.forbidden defn k = (defn && k == 0x1b) := by rfl
+
+theorem site_eq (k : Nat) : policy.isSite k = (k == 0x1b) := by rfl
 
 /-- Only a policy scan can pass a success marker through this part of
 the header. A non-complete base scan always invalidates the program. -/
