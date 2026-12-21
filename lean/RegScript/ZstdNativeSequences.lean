@@ -196,10 +196,10 @@ theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States)
   apply bind_eq
   intro lb hlb
   have mbBound : mb ≤ 16 :=
-    (List.all_eq_true.mp (show mlBits.all (· ≤ 16) = true by decide) mb
+    (List.all_eq_true.mp (show Wire.mlBits.all (· ≤ 16) = true by decide) mb
       (List.mem_of_getElem? hmb) |> of_decide_eq_true)
   have lbBound : lb ≤ 16 :=
-    (List.all_eq_true.mp (show llBits.all (· ≤ 16) = true by decide) lb
+    (List.all_eq_true.mp (show Wire.llBits.all (· ≤ 16) = true by decide) lb
       (List.mem_of_getElem? hlb) |> of_decide_eq_true)
   have obBound : o.symbol ≤ 17 := by
     change (guard (o.symbol ≤ 17) : Option Unit) = some u at allowed
@@ -261,9 +261,9 @@ private theorem emitStep_eq (pages : Placement) (lit out : Bytes) (i : Nat)
 private theorem commandBounds {input tables st left litLeft room recent n cmd}
     (ok : seqStep seqOps wordRead input tables st left litLeft room recent n = some cmd) :
     cmd.step.literals ≤ litLeft ∧ 3 ≤ cmd.step.length ∧ cmd.step.length ≤ room := by
-  have bases : ∀ i val : Nat, mlBase[i]? = some val → 3 ≤ val := by
+  have bases : ∀ i val : Nat, Wire.mlBase[i]? = some val → 3 ≤ val := by
     intro i val get
-    exact of_decide_eq_true (List.all_eq_true.mp (show mlBase.all (3 ≤ ·) = true by decide)
+    exact of_decide_eq_true (List.all_eq_true.mp (show Wire.mlBase.all (3 ≤ ·) = true by decide)
       val (List.mem_of_getElem? get))
   simp [seqStep, seqOps, guard, Option.bind_eq_some_iff] at ok
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, m, get, _, _, fits, rest⟩ := ok
