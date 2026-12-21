@@ -7,7 +7,7 @@ their local headers and included bodies, and all **31 functions** and
 The committed C builds without Lean. Platform selection, record layouts,
 headers and the optional host backends remain separate.
 
-There are three different questions to ask when reviewing a change.
+Use the [review checklist](#reviewing-a-change) to check three separate claims.
 
 1. **Did we compile the intended source?** `lake exe generate_c --check`
    compares each marked region byte for byte. The [coverage test](check_source_changes.py)
@@ -687,6 +687,22 @@ and the proof of `sourceOrdinary_eq`.
   both address and shift bounds from the field fitting the input.
   [`DIGITS`](RegScript/CSource/Value/Digits.lean) and
   [`SLICE`](RegScript/CSource/Value/Slice.lean) use this reader.
+* [`DIGITS`](RegScript/CSource/Physical/Digits.lean) and
+  [`SLICE`](RegScript/CSource/Physical/Slice.lean) keep the input
+  span across the remaining header reads and the debit.
+  [`Source.consume`](RegScript/CSource/Physical/Consume.lean) proves
+  that the later load sees the same bytes, even if the destination
+  will overwrite them. The [digit loop](RegScript/CSource/Value/DigitLoop.lean)
+  and [slice stores](RegScript/CSource/Value/SliceOutput.lean) start
+  from arbitrary scratch bytes. Each returns exactly the initialized
+  prefix and preserves the rest of the buffer. A zero-length byte
+  slice skips both pointer calculations. The SLICE wrapper still
+  spells out the header reads, indexed start and validity test.
+* [`SUM_ABS`](RegScript/CSource/Physical/Sum.lean) runs the recovered
+  guard in order. It rejects lengths above 64 before the debit and
+  delays the payload load until after payment. The
+  [accumulator](RegScript/CSource/Value/SumLoop.lean) passes the
+  sum to the checked word writer, which can still reject the width.
 * [`JOIN_BITS`](RegScript/CSource/Value/JoinBits.lean) rejects an
   oversized operand before fetching the shift and width. The
   specification checks the lengths later. `joinChecked_eq` covers
@@ -2424,16 +2440,26 @@ cover arbitrary initial output bytes and the caller's capacity checks.
 
 ## Reviewing a change
 
-1. Follow the imported value to the definition used in the theorem.
-   For a declaration check, review both the changed source and the Lean
-   operation. Check whether the two sides share the affected definition.
-2. Inspect the build flags and active branches. Applying these results
-   to a binary assumes backed, separate buffers, [available storage](RegScript/CSourceDeclaredWorkspace.lean),
-   correct host services, ABI, compiler and libraries. The transaction
-   comparison assumes successful cleanup. Check C aliasing, shifts and
-   overflow separately.
-3. Rebuild the [release](RegScript/Release.lean) and [recheck the proofs](README.md#coverage-of-the-current-release).
-   Add a case that distinguishes old and new behavior to the applicable
-   [verifier](check_spends.py), [Zstd](check_zstd.py) or
-   [4HALF](check_four_h.py) comparison. A fresh kernel check alone
-   does not rerun Clang.
+Run the checks from `lean/`. A kernel replay uses the imported terms
+already on disk. Rebuild first so a source edit reaches the kernel.
+
+- [ ] **Source coverage.** Run `lake exe generate_c --check` and
+  `lake build RegScript.Release`. Inspect the active platform and
+  preprocessor branches. Clang supplies the typed syntax. Check that
+  the projection retains the detail the proof needs.
+- [ ] **Behavior.** Trace one changed load, store or rejection through
+  the [public proof](RegScript/CSource/Public/Release.lean) to its
+  execution theorem. Check whether the two sides share the definition
+  under review. Run `python3 -B check_source_changes.py` for coverage
+  and mutation tests, then `lake env leanchecker --fresh RegScript.Release`.
+- [ ] **Caller obligations.** Check [available storage](RegScript/CSourceDeclaredWorkspace.lean),
+  buffer separation, ABI, C shifts and overflow. Review the host's
+  authentication, hash and signature services and successful cleanup.
+  For P2, check page lifetimes and the host's execution reads. The
+  compiler and linked libraries remain trusted for a production build.
+- [ ] **Observable results.** Add an input that distinguishes the
+  changed behavior to the relevant [spend](check_spends.py),
+  [Zstd](check_zstd.py), [schedule](check_scheduled.py) or historical
+  [4HALF](check_four_h.py) comparison. Follow the
+  [release instructions](README.md#checking-the-release-proofs)
+  for the build and replay commands.
