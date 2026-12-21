@@ -147,14 +147,28 @@ static bool verify_equal(Machine *m, Reader *r, unsigned dst)
 /* BEGIN Lean: sighash */
 static bool sighash(Machine *m, Reader *r, unsigned dst)
 {
-    uint8_t flag;
-    if (!rs_byte(r, &flag) || !debit(m, 25)) return false;
+    enum { CODEPOSITION = 0x40, REGISTER_TYPE = 0x10 };
+    uint8_t operand;
+    if (!rs_byte(r, &operand) || !debit(m, 25)) return false;
+    uint8_t flag = operand & ~CODEPOSITION;
+    if (flag >= REGISTER_TYPE && flag < REGISTER_TYPE + RS_REGISTERS) {
+        RsSpan value;
+        if (!rs_source(m, flag - REGISTER_TYPE, &value) || value.len != 1) return false;
+        flag = value.data[0];
+    }
     unsigned index;
     if (flag <= 3) index = flag;
     else if (flag >= 0x81 && flag <= 0x83) index = flag - 0x81u + 4;
     else return false;
+    /* Readers within routines start at their body. Use the full program origin. */
+    uint32_t position = UINT32_MAX;
+    if (operand & CODEPOSITION) position = (uint32_t)(r->bytes.data + r->pos - 2 - m->program_start);
+    if (m->cached_position != position) {
+        m->cached_position = position;
+        m->cached_flags = 0;
+    }
     if (!(m->cached_flags & (1u << index))) {
-        if (!m->v->sighash || !m->v->sighash(m->v->user, flag, m->site, m->digests[index])) return false;
+        if (!m->v->sighash || !m->v->sighash(m->v->user, flag, position, m->digests[index])) return false;
         m->cached_flags |= (uint8_t)(1u << index);
     }
     return rs_write_value(m, dst, (RsSpan){m->digests[index], 32});

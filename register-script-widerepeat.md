@@ -55,11 +55,8 @@ last ordinal, inclusive, charging each body instruction normally.
 An unaffordable debit fails the input. Exit after the last visit and
 restore the enclosing ordinal, if any.
 
-`SIGSITE` treats `WIDEREPEAT` like `REPEAT`. The header occupies no
-instruction index. The expanded layout includes the body
-`last_ordinal + 1` times. The 4,000,000-byte program limit, four loop
-levels and 256 visits per level still bound the layout below
-`2^54`. The base four-byte signature-site limit still applies.
+A `SIGHASH` with `CODEPOSITION` inside `WIDEREPEAT` uses its physical
+header offset on every visit, just as in `REPEAT`.
 
 ## Examples
 
@@ -81,7 +78,7 @@ A 4,000,000-byte program needs 22 bits to address its bytes. The
 three-byte length covers that range directly and gives a five-byte
 header. Keeping the last ordinal in its own byte permits all 256 visit
 counts at every valid body length. Changing the length has no effect
-on the ordinal representation or the `SIGSITE` multiplication bound.
+on the ordinal representation.
 
 A program can need to repeat an instruction sequence whose decoded
 length exceeds 255 bytes even when it needs only a few visits. Inlining

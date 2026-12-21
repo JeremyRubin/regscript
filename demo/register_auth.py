@@ -19,24 +19,19 @@ class RegisterAuth:
         self.context = context
         self.leaf_hash = leaf_hash
         self.annex_hash = annex_hash
-        self._site = 0xFFFFFFFF
+        self._cached_position = None
         self._digests: dict[int, bytes] = {}
 
-    def select_site(self, position: int) -> None:
-        if not 0 <= position <= 0xFFFFFFFF:
-            raise ScriptFailure("register signature site exceeds uint32")
-        if position != self._site:
-            self._site = position
+    def digest(self, hash_type: int, position: int = 0xFFFFFFFF) -> bytes:
+        if position != self._cached_position:
+            self._cached_position = position
             self._digests.clear()
-
-    def digest(self, hash_type: int) -> bytes:
-        # Only the current site's valid hash types need cached final digests.
         if hash_type not in self._digests:
             try:
                 message = self.context.sigmsg(hash_type, annex_digest=self.annex_hash)
             except ValueError as error:
                 raise ScriptFailure(str(error)) from error
-            extension = self.leaf_hash + b"\x00" + self._site.to_bytes(4, "little")
+            extension = self.leaf_hash + b"\x00" + position.to_bytes(4, "little")
             self._digests[hash_type] = tagged_hash(b"TapSighash", b"\x00" + message + extension)
         return self._digests[hash_type]
 

@@ -331,7 +331,7 @@ def host_contract_tests(vm):
             # Empty bank/routine tables, then HASH256 r0 r0. None of its
             # callbacks may run if the scan ends at a marker or invalid opcode.
             prefix = bytes.fromhex("00 00 b0 0e 00")
-            for kind in (0x0c, 0x0d, 0x0f, *range(0x16, 0x1b)):
+            for kind in (0x0c, 0x0d, 0x0f, *range(0x16, 0x1c)):
                 for dst in range(16):
                     marker = bytes((0xb0 + dst, kind))
                     self.assertTrue(execute(prefix + marker, verifier, control=b"\xdb"))
@@ -395,13 +395,12 @@ def host_contract_tests(vm):
                 self.assertFalse(execute(b"\xf0", verifier, malformed))
                 self.assertEqual(calls, [])
 
-        def test_depth_zero_stack_site_receipt(self):
+        def test_depth_zero_stack_repeat_receipt(self):
             from fips205_spend import make_p2mr_transaction
 
-            # CSourceProgramReceiptDemo.lean proves these receipts for both ABIs.
-            program = bytes.fromhex("00 01 50 03 16 b0 14 11 0c 05 "
-                                    "b0 19 00 bf 1a b1 18 20 b0 1b fe 02 c0 ff 02 6e 6f "
-                                    "c2 ff 04 00 00 00 17 c1 ff 01 78")
+            program = bytes.fromhex("00 01 50 03 15 b0 14 11 0b 05 "
+                                    "b0 19 00 bf 1a b1 18 20 b2 15 30 c0 ff 02 6e 6f "
+                                    "c2 ff 01 03 c1 ff 01 78")
             tx = make_p2mr_transaction(program, leaf_version=register_vm.STACK_LEAF_VERSION,
                                        sibling_hash=None)
             self.assertEqual(tx.control_block, b"\xe9")
@@ -410,7 +409,7 @@ def host_contract_tests(vm):
             verifier.authenticate = host.callback(Authenticate, host.authenticate)
             verifier.digest = vm.digest or Digest(python_digest)
             result = Result()
-            for data, expected in ((b"x", (True, 61, 771, 24)), (b"y", (False, 0, 0, 0))):
+            for data, expected in ((b"x", (True, 45, 771, 24)), (b"y", (False, 0, 0, 0))):
                 wire = (Span * 3)(Span.of(data), Span.of(program), Span.of(tx.control_block))
                 accepted = vm.verify(verifier, wire, C.byref(result))
                 self.assertIsNone(host.error)
@@ -490,7 +489,7 @@ def host_contract_tests(vm):
                 self.assertTrue(execute(program, verifier))
 
         def test_sighash_cache_is_per_flag_and_site(self):
-            from register_fips205 import byte, emit
+            from register_fips205 import emit
             from register_vm import Op
 
             calls = []
@@ -504,15 +503,15 @@ def host_contract_tests(vm):
             verifier.authenticate = Authenticate(lambda *_: True)
             verifier.sighash = Sighash(sighash)
             reads = emit(Op.SIGHASH, 0, 0) + emit(Op.SIGHASH, 1, 1)
-            program = reads * 2 + policy_op(PolicyOp.SIGSITE, 0, byte(7)) + reads * 2
+            program = reads * 2 + emit(Op.SIGHASH, 0, 0x40) + emit(Op.SIGHASH, 1, 0x41)
             for _ in range(2):
                 calls.clear()
                 self.assertTrue(execute(program, verifier))
-                self.assertEqual(calls, [(0, 0xffffffff), (1, 0xffffffff), (0, 7), (1, 7)])
+                self.assertEqual(calls, [(0, 0xffffffff), (1, 0xffffffff), (0, 8), (1, 10)])
 
         def test_sighash_rows_reach_registers_and_bank_zero(self):
             from register_deque import BankOp, bank_op, deque_program
-            from register_fips205 import byte, emit
+            from register_fips205 import emit
             from register_vm import MAX_ITEM, Op, STACK_DEST
 
             flags = (0, 1, 2, 3, 0x81, 0x82, 0x83)
@@ -529,13 +528,10 @@ def host_contract_tests(vm):
             verifier = Verifier()
             verifier.authenticate = Authenticate(lambda *_: True)
             verifier.sighash = Sighash(sighash)
+            site = 0xffffffff
             body = b""
-            for site in (7, 8):
-                select = policy_op(PolicyOp.SIGSITE, 0, byte(site))
-                body += select
-                # Re-selecting the same site must leave all seven rows live.
+            for _ in range(2):
                 body += b"".join(emit(Op.SIGHASH, i, flag) for i, flag in enumerate(flags))
-                body += select
                 body += b"".join(emit(Op.SIGHASH, STACK_DEST, flag) for flag in flags)
                 for i, flag in reversed(list(enumerate(flags))):
                     body += bank_op(BankOp.POP, 0, 7)
@@ -543,7 +539,7 @@ def host_contract_tests(vm):
                     body += emit(Op.VERIFY_EQUAL, i, 0xff, 32) + row(flag, site)
             program = deque_program([(MAX_ITEM + 32, len(flags))], body)
             self.assertTrue(execute(program, verifier, control=b"\xdb"))
-            self.assertEqual(calls, [(flag, site) for site in (7, 8) for flag in flags])
+            self.assertEqual(calls, [(flag, site) for flag in flags])
 
         def test_schnorr_failure_cannot_be_negated(self):
             program = policy_const(0, (3).to_bytes(66, "big")) + policy_const(1, bytes(132))

@@ -446,15 +446,10 @@ that spends them. The model receives these hashes already computed.
 Each `SIGHASH` pays 25 units plus one for the instruction, giving the
 615,384-request cap.
 
-The VM caches up to seven digests for the current signature site. The
-site starts at `0xffffffff`. `SIGSITE` sets it from an unsigned scalar
-or the expanded instruction index. Changing the site clears those cached
-digests, so returning to a previous site can require another hash.
-`SIGHASH` charges the full amount on a cache hit.
-`SIGSITE here`, with or without a register, can count the conceptual
-`REPEAT` expansion with one more scan of the encoded program and the
-same bounded control depth. Each invocation funds that scan at one
-work unit per eight program bytes rounded up.
+The VM caches up to seven digests for one position. Each `SIGHASH` uses
+either `0xffffffff` or its header offset in the decoded program.
+Changing positions clears the cached digests. Each invocation pays the
+full charge even on a cache hit. Reading the offset takes constant time.
 `BIP340SCHNORR` consumes the supplied message directly. Stack Script can
 likewise use many code separators. Reuse transaction aggregates across
 sites and ensure P2MR selects the precomputation in the host validator.

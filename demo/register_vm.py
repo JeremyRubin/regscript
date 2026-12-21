@@ -45,8 +45,8 @@ TIMELOCK_MODES = {mode.value: mode for mode in TimelockMode}
 RESERVED_TIMELOCK_MODES = (0x1e, 0x1f)
 DEQUE_POLICY_MARKERS = (PolicyOp.RIPEMD160, PolicyOp.SHA1, PolicyOp.HASH160, PolicyOp.DEPTH,
                         PolicyOp.PEEK, PolicyOp.TAKE, PolicyOp.TOALT, PolicyOp.FROMALT)
-SIGSITE_SAVE = 0xfe
-SIGSITE_HERE = 0xff
+CODEPOSITION = 0x40
+SIGHASH_REGISTER = 0x10
 
 
 def register_work_budget(physical):
@@ -108,7 +108,6 @@ _FIXED_OPERAND_BYTES = {
 _VECTOR_PREFIX_BYTES = {Op.HASH: 1, Op.JOIN: 0, Op.CHAIN: 4}
 _POLICY_EFFECT_BYTES = {
     **dict.fromkeys((PolicyOp.VERIFY, PolicyOp.TOALT, *TIMELOCK_MODES, *RESERVED_TIMELOCK_MODES), 1),
-    PolicyOp.SIGSITE: 1,
     PolicyOp.LOADCURVE: 0,  # Inline parameters or a CompactSize identifier.
 }
 _POLICY_OPERAND_BYTES = {
@@ -298,14 +297,6 @@ def reserve_transaction(inputs, block_remaining_cu):
 
 
 @dataclass
-class _InstructionLayout:
-    offset: int
-    ordinals: tuple[int, ...]
-    next_index: int = 0
-    result: int = 0
-
-
-@dataclass
 class _Routine:
     arity: int
     returns: int
@@ -382,19 +373,13 @@ class _Batch:
                 vm.run_routine(code, number, ordinals, if_depth)
 
 
-def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, routine=None,
+def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,
                   deque_layout=None):
     """Scan instruction boundaries in wire order without reading VM state."""
     reader = _Reader(code, start, end)
     while reader.pos < reader.end:
-        offset = reader.pos
         header = reader.byte()
         op = header >> 4
-        if layout is not None:
-            if offset == layout.offset:
-                layout.result = layout.next_index
-            if op != Op.REPEAT:
-                layout.next_index += 1
         if op in (0x2, 0x8, 0xf) or 0x51 <= header <= 0x5f or header == 0xcf:
             return True
         if op in _FIXED_OPERAND_BYTES:
@@ -408,18 +393,12 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
         elif op == Op.REPEAT:
             if repeat_depth >= MAX_REPEAT_DEPTH:
                 raise ScriptFailure("repeat nesting limit exceeded")
-            count = reader.byte() + 1
+            reader.byte()
             body = reader.span(reader.byte())
-            begin_index = layout.next_index if layout is not None else 0
             if routine is not None:
                 routine.repeat_depth = max(routine.repeat_depth, repeat_depth + 1)
-            if _scan_success(code, *body, repeat_depth + 1, if_depth, layout, routine, deque_layout):
+            if _scan_success(code, *body, repeat_depth + 1, if_depth, routine, deque_layout):
                 return True
-            if layout is not None:
-                body_count = layout.next_index - begin_index
-                if body[0] <= layout.offset < body[1]:
-                    layout.result += body_count * layout.ordinals[repeat_depth]
-                layout.next_index = begin_index + body_count * count
         elif op == Op.POLICY:
             kind = reader.byte()
             if deque_layout is not None and kind in DEQUE_POLICY_MARKERS:
@@ -451,11 +430,6 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
                     return True
             elif kind == PolicyOp.CONST:
                 reader.skip(reader.size())
-            elif kind == PolicyOp.SIGSITE:
-                if routine is not None:
-                    raise ScriptFailure("SIGSITE in routine definition")
-                if reader.byte() == SIGSITE_SAVE:
-                    reader.skip(1)
             elif kind == PolicyOp.IF:
                 if if_depth >= MAX_IF_DEPTH:
                     raise ScriptFailure("conditional nesting limit exceeded")
@@ -463,7 +437,7 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
                 if routine is not None:
                     routine.if_depth = max(routine.if_depth, if_depth + 1)
                 for branch in reader.branches():
-                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, layout, routine, deque_layout):
+                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, routine, deque_layout):
                         return True
             elif kind in _POLICY_OPERAND_BYTES:
                 reader.skip(_POLICY_OPERAND_BYTES[kind])
@@ -726,29 +700,6 @@ class _Machine:
             raise ScriptFailure("unknown register policy instruction")
         return None
 
-    def signature_site(self, reader, position, ordinals):
-        selector = reader.byte()
-        if selector in (SIGSITE_HERE, SIGSITE_SAVE):
-            dst = reader.byte() if selector == SIGSITE_SAVE else None
-            if dst is not None and dst >= STACK_DEST:
-                raise ScriptFailure("invalid signature site destination")
-            code = reader.data
-            main = self.main_start if self.context.leaf_version == DEQUE_LEAF_VERSION else 0
-            directory = self.directory if self.context.leaf_version == DEQUE_LEAF_VERSION else None
-            self.debit(_units(len(code) - main, 8))
-            layout = _InstructionLayout(position, ordinals)
-            if _scan_success(code, main, len(code), layout=layout, deque_layout=directory) or layout.result >= 0xffffffff:
-                raise ScriptFailure("instruction index is unavailable")
-            if dst is not None:
-                self.write(dst, layout.result.to_bytes(4, "big"))
-            site = layout.result
-        else:
-            value = self.raw(selector, ordinals[-1] if ordinals else None)
-            if len(value) > 4:
-                raise ScriptFailure("oversized signature site")
-            site = int.from_bytes(value, "big")
-        self.auth.select_site(site)
-
     def index_hash(self, op, reader, iteration):
         kernel = reader.byte() if op == Op.MAP else None
         if op == Op.MAP and kernel not in (Op.CHAIN, Op.HASH):
@@ -801,7 +752,14 @@ class _Machine:
                 result = self.next_item(r.byte())
             elif op == Op.SIGHASH:
                 self.debit(25)
-                result = self.auth.digest(r.byte())
+                operand = r.byte()
+                flag = operand & ~CODEPOSITION
+                if SIGHASH_REGISTER <= flag < SIGHASH_REGISTER + STACK_DEST:
+                    source = self.raw(flag - SIGHASH_REGISTER, iteration)
+                    if len(source) != 1:
+                        raise ScriptFailure("SIGHASH requires a one-byte hash type")
+                    flag = source[0]
+                result = self.auth.digest(flag, position if operand & CODEPOSITION else 0xffffffff)
             elif op == Op.POLICY and self.stack is not None:
                 kind = r.byte()
                 if self.context.leaf_version == DEQUE_LEAF_VERSION and kind in (CALL, BATCH):
@@ -822,11 +780,6 @@ class _Machine:
                     yes, no = r.branches()
                     branch = yes if condition else no
                     self.run(code, *branch, ordinals, if_depth + 1)
-                    continue
-                if kind == PolicyOp.SIGSITE:
-                    if dst:
-                        raise ScriptFailure("signature site requires destination zero")
-                    self.signature_site(r, position, ordinals)
                     continue
                 result = self.policy_value(kind, dst, r, iteration)
                 if result is None:
@@ -994,9 +947,9 @@ class _DequeMachine(_Machine):
             if _scan_success(code, start, end, routine=routine, deque_layout=self.directory):
                 raise ScriptFailure("invalid deque routine definition")
             self.routines.append(routine)
-        self.main_start = reader.pos
-        if not _scan_success(code, self.main_start, len(code), deque_layout=self.directory):
-            self.run(code, self.main_start, len(code))
+        main_start = reader.pos
+        if not _scan_success(code, main_start, len(code), deque_layout=self.directory):
+            self.run(code, main_start, len(code))
             self.finish()
 
     def run_routine(self, code, number, ordinals, if_depth):

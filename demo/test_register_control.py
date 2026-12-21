@@ -313,48 +313,23 @@ class RegisterControlTests(unittest.TestCase):
             with self.subTest(lengths=lengths), self.assertRaises(ScriptFailure):
                 run_program(header + lengths)
 
-    def test_signature_sites_in_branches_and_repeats(self):
-        site = policy_op(PolicyOp.SIGSITE, 0, 0xfe, 3)
-        # A copy of SIGSITE inside a constant occupies no additional index.
-        prefix = policy_const(4, site)
-        left = policy_const(1, b"left") + site
-        right = policy_const(1, b"right") + site
-        choose = policy_op(PolicyOp.NUMEQUAL, 2, ITERATION, byte(0))
-        check_digest = emit(Op.SIGHASH, 0, 0) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
-        code = prefix + static_repeat(3, choose, policy_if(2, left, right), check_digest) + check_digest
+    def test_sighash_position_and_register(self):
+        prefix = policy_const(0, b"payload")
+        check = emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
+        body = emit(Op.READ, 0, 1) + emit(Op.SIGHASH, 0, 0x50) + check
+        code = prefix + static_repeat(2, body) + emit(Op.SIGHASH, 0, 0x41) + check
         tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION)
-        # The REPEAT contributes no slot. Its nine-instruction body
-        # includes the IF and both arms, even when one is skipped.
-        first, second, third = (tx.context.digest(code, site) for site in (4, 15, 24))
-        run_program(code, first + second + third * 2)
+        position = len(prefix) + 3 + 2
+        first = tx.context.digest(code, position, 1)
+        last = tx.context.digest(code, position + len(body) - 2, 1)
+        run_program(code, (b"\x01" + first) * 2 + last)
         with self.assertRaises(ScriptFailure):
-            run_program(code, first + second * 3)
+            run_program(code, (b"\x01" + first) * 2 + first)
 
-    def test_instruction_index_counts_nested_repeats_and_skipped_code(self):
-        index = policy_op(PolicyOp.SIGSITE, 0, 0xfe, 0)
-        check_index = index + emit(Op.READ, 1, 4) + emit(Op.VERIFY_EQUAL, 0, 1)
-        skipped = static_repeat(3, policy_const(0, b""))
-        branch = policy_if(zeros(0), skipped, static_repeat(2, check_index))
-        code = static_repeat(2, branch) + check_index
-        run_program(code, b"".join(i.to_bytes(4, "big") for i in (4, 7, 14, 17, 20)))
-
-        # Skipping a huge conceptual body still consumes only a small
-        # physical scan. Only an executed index past the limit fails.
-        skipped = policy_const(0, b"") * 2
-        for _ in range(4):
-            skipped = static_repeat(255, skipped)
-        branch = policy_if(zeros(0), skipped)
-        run_program(branch, b"")
-        with self.assertRaisesRegex(ScriptFailure, "instruction index"):
-            run_program(branch + index, b"")
-
-    def test_signature_site_operand_is_unsigned(self):
-        code = policy_const(0, bytes([128])) + policy_op(PolicyOp.SIGSITE, 0, 0)
-        code += emit(Op.SIGHASH, 0, 0) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
-        tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION)
-        run_program(code, tx.context.digest(code, 128))
-        with self.assertRaisesRegex(ScriptFailure, "oversized signature site"):
-            run_program(policy_op(PolicyOp.SIGSITE, 0, zeros(5)), b"")
+    def test_sighash_register_requires_one_valid_type(self):
+        for value in (b"", b"\x00\x01", b"\x40", b"\x80", b"\x10"):
+            with self.subTest(value=value), self.assertRaises(ScriptFailure):
+                run_program(policy_const(1, value) + emit(Op.SIGHASH, 0, 0x11))
 
     def test_repeat_last_ordinal(self):
         for last in (0, 1, 255):
@@ -367,49 +342,6 @@ class RegisterControlTests(unittest.TestCase):
                     run_program(code, stream[:-1])
                 with self.assertRaises(ScriptFailure):
                     run_program(code, stream + b"\x00")
-
-    def test_sigsite_here_uses_its_own_index(self):
-        code = static_repeat(2, policy_op(PolicyOp.SIGSITE, 0, 0xff),
-                             emit(Op.SIGHASH, 0, 0), emit(Op.READ, 1, 32),
-                             emit(Op.VERIFY_EQUAL, 0, 1))
-        tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION)
-        first, second = (tx.context.digest(code, site) for site in (0, 4))
-        run_program(code, first + second)
-        with self.assertRaises(ScriptFailure):
-            run_program(code, first * 2)
-        with self.assertRaises(ScriptFailure):
-            run_program(policy_op(PolicyOp.SIGSITE, 0), b"")
-
-    def test_sigsite_after_full_repeat(self):
-        code = static_repeat(256, emit(Op.VERIFY_EQUAL, 0, 0))
-        code += policy_op(PolicyOp.SIGSITE, 0, 0xff)
-        code += emit(Op.SIGHASH, 0, 0) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
-        tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION)
-        run_program(code, tx.context.digest(code, 256))
-        with self.assertRaises(ScriptFailure):
-            run_program(code, tx.context.digest(code, 255))
-
-    def test_sigsite_save_can_restore_the_same_digest(self):
-        check = emit(Op.SIGHASH, 0, 0) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
-        set_here = policy_op(PolicyOp.SIGSITE, 0, 0xfe, 3)
-        change_site = policy_op(PolicyOp.SIGSITE, 0, byte(7))
-        restore = policy_op(PolicyOp.SIGSITE, 0, 3)
-        code = set_here + check + change_site + check + restore + check
-        tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION)
-        saved, temporary = (tx.context.digest(code, site) for site in (0, 7))
-        run_program(code, saved + temporary + saved)
-        with self.assertRaises(ScriptFailure):
-            run_program(code, saved + temporary * 2)
-
-    def test_sigsite_save_destination_framing(self):
-        for dst in (15, 0xf0):
-            save = policy_op(PolicyOp.SIGSITE, 0, 0xfe, dst)
-            run_program(policy_if(zeros(0), save))
-            with self.assertRaisesRegex(ScriptFailure, "destination"):
-                run_program(save)
-        truncated = policy_op(PolicyOp.SIGSITE, 0, 0xfe)
-        with self.assertRaises(ScriptFailure):
-            run_program(policy_if(zeros(0), truncated) + b"\xf0")
 
     def test_branches_and_repeats_share_one_meter(self):
         loop = static_repeat(100, emit(Op.VERIFY_EQUAL, 0, 0) * 5)

@@ -4,7 +4,6 @@
 #include <stdlib.h>
 
 enum { MAX_REPEAT = 4, MAX_IF = 32 };
-enum { SIGSITE_SAVE = 0xfe, SIGSITE_HERE = 0xff };
 
 typedef struct {
     uint32_t parent_end, resume;
@@ -13,14 +12,6 @@ typedef struct {
 } Frame;
 
 typedef enum { INVALID, COMPLETE, SUCCESS_MARKER, WALK_MORE } Outcome;
-
-typedef struct {
-    uint32_t offset;
-    const uint8_t *ordinals;
-    /* The physical byte limit times 256^4 bounds the expanded count. */
-    uint64_t next, result, repeat_start[MAX_REPEAT];
-    uint8_t last_ordinal[MAX_REPEAT];
-} Layout;
 
 /* BEGIN Lean: skip_literal */
 static bool skip_literal(Reader *r, uint64_t len)
@@ -72,7 +63,6 @@ static bool requires_zero_destination(unsigned kind)
     switch (kind) {
     case P_IF:
     case P_VERIFY:
-    case P_SIGSITE:
     case P_TOALT:
     case P_LOADCURVE:
     case P_ABS_HEIGHT:
@@ -100,7 +90,7 @@ static bool is_deque_policy_marker(unsigned kind)
 static Outcome scan_policy(Reader *r, unsigned kind)
 {
     uint64_t n;
-    uint8_t width, selector;
+    uint8_t width;
     unsigned arity;
     switch (kind) {
     case P_LOADCURVE:
@@ -110,8 +100,6 @@ static Outcome scan_policy(Reader *r, unsigned kind)
         return n <= 1 ? COMPLETE : SUCCESS_MARKER;
     case P_CONST:
         return rs_compact(r, &n) && skip_literal(r, n) ? COMPLETE : INVALID;
-    case P_SIGSITE:
-        return rs_byte(r, &selector) && (selector != SIGSITE_SAVE || rs_take(r, 1, NULL)) ? COMPLETE : INVALID;
     case P_ARG:
     case P_DEPTH:
     case P_FROMALT:
@@ -166,40 +154,6 @@ static Outcome scan_policy(Reader *r, unsigned kind)
     return rs_take(r, arity, NULL) ? COMPLETE : INVALID;
 }
 /* END Lean: scan_policy */
-
-/* pos and bytes.len are absolute offsets: the next byte and the exclusive
- * end of the active body. Each saved frame restores the enclosing range.
- * rs_verify bounds the full program size before either walk. */
-static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout);
-
-/* BEGIN Lean: signature_site */
-static bool signature_site(Machine *m, Reader *r, RsSpan program, uint32_t offset, const uint8_t ordinals[MAX_REPEAT])
-{
-    uint8_t selector;
-    if (!rs_byte(r, &selector)) return false;
-    uint32_t site = 0;
-    if (selector == SIGSITE_HERE || selector == SIGSITE_SAVE) {
-        uint8_t dst = 0;
-        bool save = selector == SIGSITE_SAVE;
-        if (save && (!rs_byte(r, &dst) || dst >= RS_REGISTERS)) return false;
-        if (!debit(m, units(program.len, 8))) return false;
-        Layout layout = {.offset = offset, .ordinals = ordinals};
-        if (walk(m, program, true, &layout) != COMPLETE || layout.result >= UINT32_MAX) return false;
-        site = (uint32_t)layout.result;
-        if (save) {
-            uint8_t out[] = {(uint8_t)(site >> 24), (uint8_t)(site >> 16), (uint8_t)(site >> 8),
-                    (uint8_t)site};
-            if (!rs_write_value(m, dst, (RsSpan){out, sizeof(out)})) return false;
-        }
-    } else {
-        RsSpan value;
-        if (!rs_source(m, selector, &value) || value.len > 4) return false;
-        for (size_t i = 0; i < value.len; ++i) site = (site << 8) | value.data[i];
-    }
-    rs_select_site(m, site);
-    return true;
-}
-/* END Lean: signature_site */
 
 /* BEGIN Lean: charge_repeat */
 static bool charge_repeat(Machine *m, uint8_t length)
@@ -285,17 +239,12 @@ static bool scan_deque_op(Reader *r, unsigned kind)
 /* The active range has a header. COMPLETE resumes the walk at the updated
  * cursor; INVALID and SUCCESS_MARKER terminate the whole pass. */
 /* BEGIN Lean: walk_header */
-static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
+static inline Outcome walk_header(Machine *m, bool scan, WalkState *s)
 {
     Reader *r = &s->reader;
     uint8_t header = r->bytes.data[r->pos++];
     unsigned op = header >> 4, dst = header & 15;
     if (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst) || header == 0xcf) return SUCCESS_MARKER;
-    uint32_t position = (uint32_t)(r->pos - 1);
-    if (layout) {
-        if (position == layout->offset) layout->result = layout->next;
-        if (op != OP_REPEAT) ++layout->next;
-    }
     if (!scan) {
         if (!debit(m, 1)) return INVALID;
         ++m->result.dispatches;
@@ -306,10 +255,6 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
                 length > r->bytes.len - r->pos) return INVALID;
         if (!scan && !charge_repeat(m, length)) return INVALID;
         enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], last_ordinal, length, scan);
-        if (layout) {
-            layout->repeat_start[s->loops] = layout->next;
-            layout->last_ordinal[s->loops] = last_ordinal;
-        }
         ++s->depth;
         ++s->loops;
     } else if (op == OP_POLICY) {
@@ -329,7 +274,6 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
                 if (dst == RS_REGISTERS) return INVALID;
                 return (scan ? scan_deque_op(r, kind) : rs_deque_op(m, r, kind, dst)) ? COMPLETE : INVALID;
             }
-            if (s->definition && kind == P_SIGSITE) return INVALID;
         }
         if (dst && requires_zero_destination(kind)) return SUCCESS_MARKER;
         if (kind == P_IF) {
@@ -343,8 +287,6 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
         } else if (scan) {
             Outcome status = scan_policy(r, kind);
             if (status != COMPLETE) return status;
-        } else if (kind == P_SIGSITE) {
-            if (!signature_site(m, r, program, position, s->ordinals)) return INVALID;
         } else if (!rs_policy_op(m, r, kind, dst)) return INVALID;
     } else if (scan) {
         if (scan_base(r, op) != COMPLETE) return INVALID;
@@ -365,14 +307,14 @@ static inline void start_walk(WalkState *s, RsSpan program)
 /* One transition either consumes a header, resumes a saved range, or
  * returns the terminal outcome of the pass. */
 /* BEGIN Lean: walk_step */
-static inline Outcome walk_step(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
+static inline Outcome walk_step(Machine *m, bool scan, WalkState *s)
 {
     Reader *r = &s->reader;
     if (r->pos != r->bytes.len) {
 #ifdef RS_STEP_DEBUG
-        if (!layout && rs_debug_before(m, scan, r->bytes.data + r->pos)) return INVALID;
+        if (rs_debug_before(m, scan, r->bytes.data + r->pos)) return INVALID;
 #endif
-        Outcome outcome = walk_header(m, program, scan, layout, s);
+        Outcome outcome = walk_header(m, scan, s);
         return outcome == COMPLETE ? WALK_MORE : outcome;
     }
     if (!s->depth) {
@@ -385,14 +327,7 @@ static inline Outcome walk_step(Machine *m, RsSpan program, bool scan, Layout *l
     if (f->visits_left) {
         if (next_repeat(f, &s->ordinals[s->loops - 1], m, r)) return WALK_MORE;
         --s->loops;
-        if (layout) {
-            uint64_t start = layout->repeat_start[s->loops];
-            uint64_t body = layout->next - start;
-            /* The single scan measures the first copy. Add the preceding copies for each
-             * loop containing the target. */
-            if (layout->offset >= f->resume - f->repeat_len && layout->offset < f->resume) layout->result += body * layout->ordinals[s->loops];
-            layout->next = start + body * (layout->last_ordinal[s->loops] + 1);
-        } else if (!scan) {
+        if (!scan) {
             m->in_loop = s->loops != 0;
             m->ordinal = f->outer_ordinal;
         }
@@ -409,13 +344,13 @@ static inline Outcome walk_step(Machine *m, RsSpan program, bool scan, Layout *l
 /* END Lean: walk_step */
 
 /* BEGIN Lean: walk */
-static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
+static Outcome walk(Machine *m, RsSpan program, bool scan)
 {
     WalkState s;
     start_walk(&s, program);
     Outcome outcome;
     do {
-        outcome = walk_step(m, program, scan, layout, &s);
+        outcome = walk_step(m, scan, &s);
     } while (outcome == WALK_MORE);
     return outcome;
 }
@@ -433,9 +368,6 @@ typedef struct {
     uint32_t capacity, count, used;
 } ResultTape;
 
-/* Like the ordinary structural walk, this scans both IF arms and each
- * REPEAT body once. Routine bodies must be fully interpretable and cannot
- * select a signature site from their local instruction layout. */
 /* BEGIN Lean: scan_routine */
 static bool scan_routine(Machine *m, Routine *def)
 {
@@ -443,10 +375,7 @@ static bool scan_routine(Machine *m, Routine *def)
     start_walk(&s, def->body);
     def->repeat_depth = 0;
     while (s.depth || s.reader.pos != s.reader.bytes.len) {
-        size_t pos = s.reader.pos;
-        if (s.reader.bytes.len - pos >= 2 && def->body.data[pos] == 0xb0 &&
-                def->body.data[pos + 1] == P_SIGSITE) return false;
-        if (walk_step(m, def->body, true, NULL, &s) != WALK_MORE) return false;
+        if (walk_step(m, true, &s) != WALK_MORE) return false;
         if (s.loops > def->repeat_depth) def->repeat_depth = s.loops;
     }
     return true;
@@ -512,7 +441,7 @@ static bool invoke_routine(Machine *m, const Routine *def, unsigned iteration, u
     m->ordinal = (uint8_t)iteration;
     if (enclosing) s.ordinals[0] = (uint8_t)iteration;
     while (s.depth > enclosing || s.reader.pos != s.reader.bytes.len) {
-        if (walk_step(m, def->body, false, NULL, &s) != WALK_MORE) return false;
+        if (walk_step(m, false, &s) != WALK_MORE) return false;
     }
     for (unsigned i = 0; i < def->returns; ++i) {
         RsSpan value;
@@ -639,7 +568,7 @@ static bool call_deque_routine(Machine *m, const DequeRoutine *def, unsigned dep
     s.depth = depth;
     s.loops = loops;
     while (s.depth > depth || s.reader.pos < s.reader.bytes.len) {
-        if (walk_step(m, def->body, false, NULL, &s) != WALK_MORE) return false;
+        if (walk_step(m, false, &s) != WALK_MORE) return false;
     }
     return true;
 }
@@ -739,7 +668,7 @@ static bool scan_deque_routine(Machine *m, DequeRoutine *def)
     s.definition = true;
     def->conditionals = def->repeats = 0;
     while (s.depth || s.reader.pos < s.reader.bytes.len) {
-        if (walk_step(m, def->body, true, NULL, &s) != WALK_MORE) return false;
+        if (walk_step(m, true, &s) != WALK_MORE) return false;
         if (s.loops > def->repeats) def->repeats = s.loops;
         unsigned conditionals = s.depth - s.loops;
         if (conditionals > def->conditionals) def->conditionals = conditionals;
@@ -810,7 +739,7 @@ static bool run_deque_program(Machine *m, RsSpan program)
     RsSpan main;
     if (!deque_layout(m, &reader, &d.bank_bytes) || !deque_definitions(m, &reader, defs) ||
             !rs_take(&reader, program.len - reader.pos, &main)) return false;
-    Outcome status = walk(m, main, true, NULL);
+    Outcome status = walk(m, main, true);
     if (status != COMPLETE) return status == SUCCESS_MARKER;
     memset(m->w->length, 0, RS_REGISTERS * sizeof(m->w->length[0]));
     /* Banks replace the stacks for this entire leaf. Reuse the resident stack cells after
@@ -832,7 +761,7 @@ static bool run_deque_program(Machine *m, RsSpan program)
     }
     d.ages = storage;
     d.arena = storage + cursor_bytes;
-    bool ok = walk(m, main, false, NULL) == COMPLETE && m->stream.pos == m->stream.bytes.len;
+    bool ok = walk(m, main, false) == COMPLETE && m->stream.pos == m->stream.bytes.len;
     free(owned);
     return ok;
 }
@@ -898,7 +827,7 @@ static bool verify_input(RsWorkspace *w, const RsVerifier *v, const RsSpan *item
     if (remaining_ticks && (!declared || *remaining_ticks > RS_TICKS_PER_CU * RS_BLOCK_COMPUTE_LIMIT ||
             program.len > 16 * physical)) return false;
     if (!v->authenticate(v->user, program, control, annex)) return false;
-    Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .free_head = UINT16_MAX, .site = UINT32_MAX,
+    Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .free_head = UINT16_MAX, .program_start = program.data,
             .curve = {.id = 1, .width = 66}};
     bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
     bool valid;
@@ -913,12 +842,11 @@ static bool verify_input(RsWorkspace *w, const RsVerifier *v, const RsSpan *item
         valid = debit(&m, units(program.len, 8)) && run_deque_program(&m, program);
     } else {
         m.result.remaining = 656u + 4u * (uint32_t)physical;
-        Outcome status = routines ? COMPLETE : walk(&m, program, true, NULL);
+        Outcome status = routines ? COMPLETE : walk(&m, program, true);
         valid = status == SUCCESS_MARKER;
         if (status == COMPLETE) {
             memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
-            valid = (routines ? run_routines(&m, program, physical) : walk(&m, program,
-                    false, NULL) == COMPLETE) && !m.main_count && !m.alt_count &&
+            valid = (routines ? run_routines(&m, program, physical) : walk(&m, program, false) == COMPLETE) && !m.main_count && !m.alt_count &&
                     m.stream.pos == m.stream.bytes.len;
         }
     }
