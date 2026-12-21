@@ -11,6 +11,23 @@ inductive Arm where
   | loadCurve | schnorr | reject
   deriving DecidableEq, Repr, Lean.ToExpr
 
+/-- Operations that share a live switch arm and test the kind again.
+The label names the operand in the typed C expression. -/
+inductive Test where
+  | constant | conjunction | verify | negate
+
+private def Test.label : Test → String
+  | .constant => "P_CONST"
+  | .conjunction => "P_BOOLAND"
+  | .verify => "P_VERIFY"
+  | .negate => "P_NOT"
+
+def Test.wire : Test → UInt8
+  | .constant => 0x00
+  | .conjunction => 0x08
+  | .verify => 0x13
+  | .negate => 0x0a
+
 open RestrictedC.Verifier
 
 open Dispatch
@@ -57,7 +74,7 @@ different operand, short-circuit order, charge, guard or terminal return
 requires a new projection proof. -/
 private def Arm.code : Arm → List Stmt
   | .literal =>
-    let src := Expr.cond "Reader *" (isOp "P_CONST") r (.unary "&" "Reader *" (.arrow "stream" "Reader" m))
+    let src := Expr.cond "Reader *" (isOp Test.constant.label) r (.unary "&" "Reader *" (.arrow "stream" "Reader" m))
     let start := Expr.op "&&" i (intVal (invoke "rs_compact" [input,address n]))
       (.op "<=" i (.load n) (.convert .integral w64 (.num 520)))
     let paid := Expr.op "&&" i start (intVal (debit readSize))
@@ -77,12 +94,12 @@ private def Arm.code : Arm → List Stmt
       putBool (boolVal (.op "&&" i (.op "==" i a bLen) (.group (.op "||" i (neg a) same))))]
   | .binaryTruth =>
     [guardFail (.op "||" i failedPair (neg (debit (.op "+" sz (length left) (length right))))),
-     .eval (.op "=" b value (boolVal (.cond i (isOp "P_BOOLAND") (truthPair "&&") (truthPair "||")))),
+     .eval (.op "=" b value (boolVal (.cond i (isOp Test.conjunction.label) (truthPair "&&") (truthPair "||")))),
      putBool (.load value)]
   | .unaryTruth =>
     [guardFail (.op "||" i (neg (operand left)) (neg (debit (length left)))),
-     .eval (.op "=" b value (truth left)), .branch (isOp "P_VERIFY") (.ret (.load value)) .absent,
-     putBool (boolVal (.cond i (isOp "P_NOT") (neg (.load value)) (intVal (.load value))))]
+     .eval (.op "=" b value (truth left)), .branch (isOp Test.verify.label) (.ret (.load value)) .absent,
+     putBool (boolVal (.cond i (isOp Test.negate.label) (neg (.load value)) (intVal (.load value))))]
   | .size => [chain (operand left) [putWord (length left)]]
   | .move => [chain (operand left) [debit (length left),put left]]
   | .depth => [guardFail (.load (.arrow "deques" "Deques *" m)),
@@ -121,6 +138,20 @@ theorem switch_projection : Recovered Policy.rsPolicyOp (body arms) := by
   rfl
 
 private def table : Table Policy.rsPolicyOp body := ⟨arms, switch_projection⟩
+
+/-- Compare against the enum value imported from policy.c, even when
+two kinds reach the same case body. Do not narrow the C constant. -/
+def Test.matchesKind (test : Test) (op : UInt8) : Bool :=
+  some op.toNat == (table.arms.flatMap Prod.fst).lookup test.label
+
+theorem Test.label_value (test : Test) :
+    (table.arms.flatMap Prod.fst).lookup test.label = some test.wire.toNat := by
+  cases test <;> rfl
+
+theorem Test.matches_eq (test : Test) (op : UInt8) :
+    test.matchesKind op = (op == test.wire) := by
+  apply Bool.eq_iff_iff.mpr
+  simp [matchesKind,label_value,UInt8.toNat_inj]
 
 def route (kind : UInt8) : Arm := (table.select kind.toNat).getD .reject
 

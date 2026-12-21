@@ -656,7 +656,11 @@ def main():
                 copyfile(path, target)
 
         check_c(root, env, "CSource/Dispatch/Policy", "interpreter/policy.h",
-                ("P_MOVE = 0x15", "P_MOVE = 0x80", "route_eq"))
+                ("P_MOVE = 0x15", "P_MOVE = 0x80", "route_eq"),
+                # The switch arm survives each swap. Its internal decision must fail.
+                ("P_CONST = 0x00, P_ARG = 0x01", "P_CONST = 0x01, P_ARG = 0x00", "Test.label_value"),
+                ("P_BOOLAND = 0x08, P_BOOLOR = 0x09",
+                 "P_BOOLAND = 0x09, P_BOOLOR = 0x08", "Test.label_value"))
         check_c(root, env, "CSource/Header/Predicates", "interpreter/policy.h",
                 ("P_VERIFY = 0x13", "P_VERIFY = 0x30", "zero_eq"),
                 ("P_FROMALT = 0x1a", "P_FROMALT = 0x30", "marker_eq"))
