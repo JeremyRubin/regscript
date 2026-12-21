@@ -54,7 +54,7 @@ can stop sooner on an invalid bank, a bad register, or an unpaid debit. -/
 def executionOperands (dst kind : Nat) (wire : Bytes) : Option Frame := do
   guard (dst < 15)
   let (id,tail) ← address kind wire
-  if needsAge program.tags[program.opcode kind]? then
+  if needsAge program.tags[(opcode32 kind.toUInt32).toNat]? then
     let (age,rest) ← ReleaseReaders.byte tail
     if age.toNat = program.escaped then
       let (n,rest) ← Reader.field Reader.word? rest
@@ -69,7 +69,10 @@ theorem same_operands (dst kind : Nat) (wire : Bytes) (nibble : dst < 16)
     executionOperands dst kind wire = BankScan.operands dst kind wire (Reader.start wire) := by
   rw [BankScan.operands_eq (Reader.start_live wire) _ _ nibble,Reader.start_unread]
   unfold executionOperands bankFrame
-  rw [address_eq]
+  have width : kind.toUInt32.toNat = kind := by
+    change kind ≤ 166 at high
+    exact UInt32.toNat_ofNat_of_lt' (by change kind < 2^32; omega)
+  rw [address_eq,opcode_exact _ (by rwa [width]),width]
   congr 1
   funext _
   have esc (a : UInt8) : a.toNat = program.escaped ↔ a = 0xff := by
