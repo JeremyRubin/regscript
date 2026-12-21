@@ -45,6 +45,9 @@ theorem projects (host : Host) :
   · exact ordinary_eq host
   · intro ords dst k id age s
     exact change_eq (bank ords.head? dst k id age) s
-  · exact fun _ => ordinary_eq host
+  · intro _ os off h args s
+    change (ordinary host os off h args s).map view = ReleaseMachine.ordinary host os off h args (view s)
+    rw [← ReleaseMachine.sourceOrdinary_eq]
+    exact ordinary_eq host os off h args s
 
 end RegScript.CSource.Physical

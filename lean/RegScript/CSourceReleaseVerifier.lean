@@ -13,6 +13,14 @@ def engine : PhysicalBody.Engine := fun d host => (effects host).located d
 theorem main_agrees : PhysicalBody.MainAgrees engine :=
   PhysicalBody.main_of_projects fun _ d host => (projects host).located d
 
+private theorem located_cells (e : ReleaseControl.Effects (Machine ctx)) (d : ReleaseControl.Directory)
+    (ok : BatchCursor.CellServices e.peek e.debit e.write) :
+    let localEffects := e.located d
+    BatchCursor.CellServices localEffects.peek localEffects.debit localEffects.write := ok
+
+theorem engine_cells : PhysicalBody.CellServices engine :=
+  fun ctx d h => located_cells (effects (ctx := ctx) h) d (cell_services h)
+
 end RegScript.CSource.Physical
 
 namespace RegScript.CSource.ReleaseVerifier
@@ -36,7 +44,7 @@ theorem body_eq (env : Environment) (available : env.workspace.available) (host 
     BodyAgrees (body env host) host := by
   intro e entry size
   exact PhysicalBody.run_eq_of_main _ Physical.main_agrees
-    (fun _ _ _ => Physical.cell_services _) env.order env.workspace available env.scratch host _ _ entry size
+    Physical.engine_cells env.order env.workspace available env.scratch host _ _ entry size
 
 noncomputable def pooled (env : Environment) (host : ReleaseMachine.Host) (auth : Auth)
     (finish : Bool) (items : List Bytes) (transmitted : Nat) (ticks : Option UInt32) : Observation :=
