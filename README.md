@@ -92,6 +92,21 @@ byte offset. Calling the same routine twice reuses that offset. See
 and the [two-role example](web/wasm/signature-labels.reg) for how to bind
 each call to its own message.
 
+### Alternative designs
+
+In the [2019 Tapscript discussion](https://www.learnbitcoin.com/archive/t/2019/signing-checksig-position-in-tapscript),
+Russell O’Connor proposed signing the position of every signature check
+to prevent copying a signature between checks. In Register Script the
+program constructs the message before it verifies the signature. It can
+feed one digest to several checks or pass a digest into a shared routine.
+That makes `SIGHASH` the point where the program can choose whether to
+bind a location. The choice costs one bit in the existing operand.
+
+Use distinct leaves for separate spending paths, `CODEPOSITION` for
+distinct instructions in one leaf, and a checked label when two calls
+to the same instruction must authorize different actions. The BIP
+[compares the alternatives](register-script.md#why-make-position-optional).
+
 ## Lean proof system
 
 The [SIGHASH receipt theorem](lean/RegScript/CSighashReceipt.lean)

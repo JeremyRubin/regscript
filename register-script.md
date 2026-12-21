@@ -1325,13 +1325,29 @@ still account for the single `nLockTime` per transaction and `nSequence`
 per input when combining spending conditions.
 [Miniscript timelock type mixing](https://github.com/bitcoin/bips/blob/master/bip-0379.md#timelock-type-mixing)
 
-### Separating signature messages
+### Why make position optional?
 
 The TapLeaf hash already separates different leaves. Within one leaf,
 two checks using the same key and transaction digest can accept the same
 signature. Sometimes this is intentional. When each check needs its own
 authorization, the signer and verifier must agree on what distinguishes
 the messages.
+
+The [2019 Tapscript discussion](https://www.learnbitcoin.com/archive/t/2019/signing-checksig-position-in-tapscript)
+considered always signing the position of the signature check. This
+protects distinct checks by default, even when the author overlooks a
+reused key. It cannot distinguish two paths that join at one check.
+A last-executed `CODESEPARATOR` can mark those paths before they join,
+but a later separator overwrites that distinction. Accumulating all
+separator positions would make signers reconstruct the executed path.
+
+Register Script separates message construction from verification.
+A program can compute a digest once for several signers, or compute
+different digests in two branches and pass either to the same verifier.
+Binding the verification instruction would require changing how the
+verifier consumes an already constructed message. Always binding the
+`SIGHASH` instruction would prevent two independently written branches
+from requesting the same standard digest at different offsets.
 
 An earlier draft used `SIGSITE` to set a four-byte position for subsequent
 `SIGHASH` instructions. A program could supply a value, select the current
@@ -1350,6 +1366,15 @@ layout walk is needed. A loop or two callers reaching the same instruction
 get the same position. Two different `SIGHASH` instructions in that
 routine retain distinct positions.
 
+The tradeoff is explicit. If a signature must authorize only one of two
+branches in a leaf, omitting the bit at both sites can let a signature
+move between them. Compute a positioned digest in each branch before
+they join, or bind the branch choice as described below. A caller
+position alone would collapse distinct sites in a callee and still
+would not distinguish repeated visits from one call site.
+
+### Separating signature messages
+
 For arbitrary separation, agree on a domain string and an unambiguous
 encoding of the context. For example, two calls to one routine can
 require different signatures from the same key. Main sets `r4` to the
@@ -1366,9 +1391,8 @@ VERIFY r6;
 ```
 
 The signer signs `SHA256("RS/role/v1" || role || digest)` for each role.
-This is an application-defined message. It does not reproduce a legacy
-`SIGSITE` digest. The leaf still fixes the signature epoch and extension
-format. The same construction can use a fixed-width iteration counter
+This application-defined message leaves the signature epoch and
+extension format fixed by the leaf. The same construction can use a fixed-width iteration counter
 or a transcript hash. Length-prefix variable-width fields, and derive
 or check the context in the program. An unchecked witness label could
 be repeated at both checks.

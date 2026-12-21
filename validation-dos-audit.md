@@ -476,10 +476,12 @@ that spends them. The model receives these hashes already computed.
 Each `SIGHASH` pays 25 units plus one for the instruction, giving the
 615,384-request cap.
 
-The VM caches up to seven digests for one position. Each `SIGHASH` uses
-either `0xffffffff` or its header offset in the decoded program.
-Changing positions clears the cached digests. Each invocation pays the
-full charge even on a cache hit. Reading the offset takes constant time.
+The VM fills one cache slot on first use of a hash type at the current
+position. Each `SIGHASH` requests at most one digest from the host.
+For example, `DEFAULT`, `ALL`, `DEFAULT` at the unset position require two
+requests. Changing to a header offset invalidates all seven slots,
+and returning to the unset position makes the next `DEFAULT` miss again.
+Each invocation pays the full charge even on a cache hit. Reading the offset takes constant time.
 `BIP340SCHNORR` consumes the supplied message directly. Stack Script can
 likewise use many code separators. Reuse transaction aggregates across
 sites and ensure P2MR selects the precomputation in the host validator.

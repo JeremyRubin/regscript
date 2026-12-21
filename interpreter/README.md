@@ -141,8 +141,10 @@ The two transaction callbacks have distinct responsibilities.
 - `sighash` computes TapSighash for the supplied flag and selected site
   using the host's transaction and spent-output aggregates. The site is
   `0xffffffff` or, with `CODEPOSITION`, the byte offset of the instruction
-  header in the entire decoded program. The VM caches up to seven digests
-  for one position. The host also supplies the unsigned transaction
+  header in the entire decoded program. The VM calls the host once on
+  first use of a hash type and reuses that digest until the position
+  changes. Changing position invalidates all seven hash-type slots.
+  The host also supplies the unsigned transaction
   version, lock time and current input sequence for the four timelock modes.
 
 Set the remaining callbacks to the host’s cryptographic operations. An
