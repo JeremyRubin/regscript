@@ -7,7 +7,7 @@ open RestrictedC.Verifier (Expr Stmt Program)
 namespace Size
 
 /-- The returned boolean and any store to *decoded_size are separate
-observations. A write through a null destination fails execution. -/
+observations. A second store or a store through null fails execution. -/
 abbrev Reply := Option (Bool × Option Nat)
 
 private structure Locals where
@@ -51,6 +51,7 @@ mutual
       if ← test dest s c then execute s next y else execute s next n
     | .eval (.op "=" "size_t" (.unary "*" "size_t"
         (.load (.param "decoded_size" "size_t *"))) x) => do
+      guard s.written.isNone
       guard dest
       next {s with written := some (← scalar s x)}
     | .ret (.convert .truth "_Bool" x) => return ((← scalar s x) != 0,s.written)
