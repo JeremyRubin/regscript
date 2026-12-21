@@ -597,6 +597,9 @@ def check_programs(directory, env):
             # change can break the revisit proof.
             decrement = '(.unary "--" w16 (.arrow "visits_left" w16 (.load f)))'
             text = change(text, decrement, decrement.replace(".unary", ".post"))
+        if file.name == "BlockPrograms.lean":
+            # Keep the alphabet size, sum and generator round trip intact.
+            text = change(text, "[4, 3, 2, 2,", "[3, 4, 2, 2,")
         if file.name == "OperandPrograms.lean":
             text = change(text, "[.setPosition, .setFlags 0]", "[.setPosition, .setFlags 1]")
         if file.name == "ChargePrograms.lean":
@@ -620,7 +623,7 @@ def check_programs(directory, env):
                        cwd=directory, env=env, check=True)
         compiled[module.replace("/", ".")] = path.stem
 
-    for module in ("ReaderPrograms", "ReaderTrees", "CSource/Memory/Uleb", "ReaderPrinter",
+    for module in ("BlockPrograms", "ReaderPrograms", "ReaderTrees", "CSource/Memory/Uleb", "ReaderPrinter",
                    "ChargePrograms", "ChargeTrees", "CSource/Charge/Decode", "CSource/Charge/RoundTrip",
                    "OperandPrograms", "MemoryPrograms", "DequePrograms", "DequeOps", "HashPricing",
                    "Verifier/Programs/Walk"):
@@ -628,6 +631,7 @@ def check_programs(directory, env):
     generator = scratch(LEAN / "GenerateC.lean")
     subprocess.run(["lean", "--run", generator], cwd=directory, env=env, check=True)
     # All reimports must now succeed. Only the semantic proofs should fail.
+    expect_failure(scratch(LEAN / "RegScript/ZstdSequences.lean"), "sequence_casts", env)
     compile_module("OperandTrees")
     compile_module("CSource/Memory/Site")
     expect_failure(scratch(LEAN / "RegScript/CSource/Value/Cache.lean"), "select_view", env)
