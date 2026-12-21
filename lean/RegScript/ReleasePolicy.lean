@@ -160,7 +160,7 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     else ReleaseWords.boundary (ReleaseEffects.choose fromC ords.head?) op dst
   | .byteop => do bytesOp fromC ords dst (← liftM (byteKind op))
   | .literal => do
-    let inline := op = 0x00
+    let inline := if fromC then ReleaseRoute.Test.constant.matchesKind op else op == 0x00
     let n := (← if inline then ReleaseEffects.compactCode fromC else (ReleaseEffects.choose fromC ords.head?).compactStream).toNat
     guard (n ≤ 520)
     debit (units n)
@@ -183,12 +183,16 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     let b ← input fromC ords
     debit (units (a.length+b.length))
     let truth := if fromC then TruthValue.truth else scriptTruthy
-    (ReleaseEffects.choose fromC ords.head?).write dst (boolValue (if op = 0x08 then truth a && truth b else truth a || truth b))
+    let both := if fromC then ReleaseRoute.Test.conjunction.matchesKind op else op == 0x08
+    (ReleaseEffects.choose fromC ords.head?).write dst (boolValue (if both then truth a && truth b else truth a || truth b))
   | .unaryTruth => do
     let a ← input fromC ords
     debit (units a.length)
     let b := if fromC then TruthValue.truth a else scriptTruthy a
-    if op = 0x13 then guard b else (ReleaseEffects.choose fromC ords.head?).write dst (boolValue (if op = 0x0a then !b else b))
+    let verify := if fromC then ReleaseRoute.Test.verify.matchesKind op else op == 0x13
+    if verify then guard b else
+      let negate := if fromC then ReleaseRoute.Test.negate.matchesKind op else op == 0x0a
+      (ReleaseEffects.choose fromC ords.head?).write dst (boolValue (if negate then !b else b))
   | .timelock => do
     let a ← input fromC ords
     let mode ← liftM (lockMode op)
@@ -215,7 +219,10 @@ def sourcePolicy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit :=
 private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
     runArm true host ords op dst a = runArm false host ords op dst a := by
   have tr : TruthValue.truth = scriptTruthy := funext TruthValue.truth_eq
-  cases a <;> simp [runArm, input, curve, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq, PolicyExec.Timelock.evaluate_eq, tr, hash256, PolicyExec.Hash.meter_eq, PolicyExec.Hash.hash256_eq, verifySchnorr, signature_eq]
+  cases a <;> simp [runArm, ReleaseRoute.Test.matches_eq, ReleaseRoute.Test.wire,
+    input, curve, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq,
+    PolicyExec.Timelock.evaluate_eq, tr, hash256, PolicyExec.Hash.meter_eq, PolicyExec.Hash.hash256_eq,
+    verifySchnorr, signature_eq]
   cases h : boundKind op with
   | none => rfl
   | some k =>

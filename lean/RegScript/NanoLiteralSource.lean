@@ -65,7 +65,8 @@ theorem literalSource (inline : Bool) (host : Host) (os : List Nat) (off : Nat) 
                guard next.code.isEmpty
                pure next)=_
     unfold runArm
-    simp only [if_true,CSource.ReleaseEffects.compactCode_eq,CSource.ReleaseEffects.takeCode_eq,
+    simp only [Bool.false_eq_true,↓reduceIte,beq_iff_eq,if_true,
+      CSource.ReleaseEffects.compactCode_eq,CSource.ReleaseEffects.takeCode_eq,
       CSource.ReleaseEffects.choose_eq,effects,bind,StateT.bind,StateT.run,compactCode,literal,pure]
     cases parsed : VM.readCompact args with
     | none => rfl
@@ -89,7 +90,8 @@ theorem literalSource (inline : Bool) (host : Host) (os : List Nat) (off : Nat) 
                guard next.code.isEmpty
                pure next)=_
     unfold runArm
-    simp only [show (1 : UInt8)≠0 by decide,if_false,CSource.ReleaseEffects.choose_eq,effects,bind,StateT.bind,StateT.run,compactStream,literal,pure]
+    simp only [Bool.false_eq_true,↓reduceIte,beq_iff_eq,show (1 : UInt8)≠0 by decide,if_false,
+      CSource.ReleaseEffects.choose_eq,effects,bind,StateT.bind,StateT.run,compactStream,literal,pure]
     cases parsed : VM.readCompact st.stream with
     | none => rfl
     | some pair =>
