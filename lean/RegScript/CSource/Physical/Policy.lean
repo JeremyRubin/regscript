@@ -3,6 +3,7 @@ import RegScript.CSource.Physical.Lowering
 import RegScript.CSource.Physical.Forward
 import RegScript.CSource.Charge.PolicyHash
 import RegScript.CSource.Memory.OperandSize
+import RegScript.CSource.Policy.Work
 import RegScript.CSourceReleaseCurve
 
 namespace RegScript.CSource.Physical
@@ -63,11 +64,40 @@ def schnorr (host : Host) (ords : List Nat) (dst : Nat) :
   normalizeOpcode
   repeat' first | exact signature _ _ _ _ _ | opcodeStep
 
+/-- Only a successful physical read provides a length to the fee code. -/
+private def withOperand (ord : Option Nat) {k : Bytes → ReleaseMachine.Op Unit}
+    (next : ∀ a : Bytes, a.length ≤ 520 → Action ctx (k a)) :
+    Action ctx (ReleaseWords.operand (ReleaseMachine.effects ord) >>= k) where
+  run m := match got : (operand ord).run m with
+    | none => none
+    | some (a,t) => (next a (operand_size got)).run t
+  correct m := by
+    change _ = ((ReleaseWords.operand (ReleaseMachine.effects ord) (view m)).bind fun p => k p.1 p.2)
+    rw [← (operand ord).correct m]
+    dsimp only
+    split
+    · rename_i miss
+      rw [miss]; rfl
+    · rename_i a t got
+      conv => rhs; rw [got]
+      exact (next a (operand_size got)).correct t
+
+private def byteDebit {a b : Nat} (ha : a ≤ 520) (hb : b ≤ 520) :
+    Action ctx (ReleaseMachine.debit (ByteValues.cost (a+b))) := by
+  rw [← (PolicyWork.byte_price .word64 ha hb).2.1]
+  exact debit _
+
 def bytesOp (ords : List Nat) (dst : Nat) (kind : CPolicyBytes.Kind) :
     Action ctx (ReleaseMachine.bytesOp true ords dst kind) := by
   unfold ReleaseMachine.bytesOp
   normalizeOpcode
-  opcodeSteps
+  apply withOperand
+  intro a ha
+  split
+  · apply withOperand
+    intro b hb
+    exact bindAction (byteDebit ha hb) fun _ => write _ _
+  · exact bindAction (byteDebit ha (Nat.zero_le 520)) fun _ => write _ _
 
 private def finishHash (host : Host) (dst : Nat) (a : Bytes) (cost : PolicyExec.Hash.Charge) :
     Action ctx (do
@@ -86,25 +116,12 @@ private def finishHash (host : Host) (dst : Nat) (a : Bytes) (cost : PolicyExec.
 
 def hash256 (host : Host) (ords : List Nat) (dst : Nat) :
     Action ctx (ReleaseMachine.hash256 true host ords dst) := by
-  let read := operand (ctx := ctx) ords.head?
-  let finish (a : Bytes) := (finishHash (ctx := ctx) host dst a
-    (PolicyExec.Hash.wordMeter .word64 a.length)).run
-  refine ⟨read.run >>= finish, ?_⟩
-  intro m
-  unfold ReleaseMachine.hash256 ReleaseMachine.input
-  rw [ReleaseEffects.operand_eq]
-  change ((read.run m).bind (fun p => finish p.1 p.2)).map _ =
-    ((ReleaseWords.operand (ReleaseMachine.effects ords.head?) (view m)).bind _)
-  rw [← read.correct m]
-  cases got : read.run m with
-  | none => rfl
-  | some pair =>
-    obtain ⟨a,t⟩ := pair
-    have room := operand_size (m := m) (ord := ords.head?) (v := a) (t := t) got
-    unfold finish
-    simp only [Option.bind_some, Option.map_some, ReleaseEffects.choose_eq, ↓reduceIte]
-    rw [PolicyExec.Hash.wordMeter_eq _ _ room]
-    exact (finishHash host dst a (PolicyExec.Hash.meter a.length)).correct t
+  unfold ReleaseMachine.hash256
+  normalizeOpcode
+  apply withOperand
+  intro a room
+  rw [← PolicyExec.Hash.wordMeter_eq .word64 a.length room]
+  exact finishHash host dst a (PolicyExec.Hash.wordMeter .word64 a.length)
 
 def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
     Action ctx (ReleaseMachine.runArm true host ords op dst a) := by
