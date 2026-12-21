@@ -468,7 +468,7 @@ private def paths :""")
             text = change(text, bank, '(.load dst), (.convert .integral u (.load kind))')
             text = change(text, 'callRsBaseOp [(.load m), (.load r), (.load op), (.load dst)]',
                           'callRsBaseOp [(.load m), (.load r), (.load dst), (.load op)]')
-            policy = 'callRsPolicyOp\n                            [(.load m), (.load r), '
+            policy = 'callRsPolicyOp\n                          [(.load m), (.load r), '
             promoted = '(.convert .integral u (.load kind))'
             text = change(text, policy + promoted + ', (.load dst)]',
                           policy + '(.load dst), ' + promoted + ']')
