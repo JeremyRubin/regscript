@@ -260,7 +260,7 @@ def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) :
     let parts ← ReleaseEffects.segments fromC ord
     let size := if fromC then ValueConcat.measure parts else parts.flatten.length
     guard (size ≤ 520)
-    debit (if fromC then ValueConcat.cost size else units size)
+    debit (if fromC then Charge.spanUnits .word64 size ValueConcat.rules.divisor else units size)
     let out := if fromC then ValueConcat.output parts (List.replicate 520 0) else parts.flatten
     (ReleaseEffects.choose fromC ord).write dst out
   | .helper .digits => digits fromC ord dst
@@ -398,12 +398,17 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         · have route := CSource.HashExec.route_eq ⟨op,hi⟩
           simp [baseTarget, hi, route, sourceVector_eq, sourceChain_eq, sourcePath_eq]
         · simp [baseTarget, hi]
-      | slice | digits | joinBits | sumAbs | join | verifyEqual | sighash =>
+      | join =>
+        simp only [baseTarget, ReleaseEffects.choose_eq, ReleaseEffects.segments_eq,
+          ValueConcat.measure_eq, ValueConcat.output_eq, Bool.false_eq_true, ↓reduceIte]
+        apply bind_same; intro parts
+        apply after_guard; intro fits
+        rw [ValueConcat.charged _ fits, ValueConcat.cost_eq]
+      | slice | digits | joinBits | sumAbs | verifyEqual | sighash =>
         simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, Sighash.charge, Sighash.output, fetch,
           ValueSlice.masks, ValueSlice.bytes_eq, ReleaseFieldOps.sliceCharge_eq,
           sliceOut_eq, digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, VerifyEqual.selector, VerifyEqual.cost_eq,
-          VerifyEqual.equalBytes_eq,
-          ValueConcat.measure_eq, ValueConcat.cost_eq, ValueConcat.output_eq]
+          VerifyEqual.equalBytes_eq]
   simp [sourceOrdinary, sourceExecute_route, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, targets]
 
 end RegScript.ReleaseMachine
