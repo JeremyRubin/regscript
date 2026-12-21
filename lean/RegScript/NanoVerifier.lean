@@ -3,7 +3,7 @@ import RegScript.NanoAuth
 import RegScript.NanoPooled
 import RegScript.NanoControl
 import RegScript.NanoBankEffects
-import RegScript.NanoCurve
+import RegScript.Nano.Curve
 import RegScript.NanoCurveSignature
 import RegScript.BaseMode
 

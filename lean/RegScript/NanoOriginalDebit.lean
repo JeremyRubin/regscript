@@ -1,5 +1,5 @@
 import RegScript.NanoOriginalAdmission
-import RegScript.NanoEntryReceipt
+import RegScript.Nano.Admission.EntryReceipt
 
 namespace RegScript.NanoBase.PresentedAdmission
 open PooledEntry

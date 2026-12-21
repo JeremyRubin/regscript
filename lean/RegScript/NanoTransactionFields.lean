@@ -1,6 +1,6 @@
-import RegScript.NanoInputFields
+import RegScript.Nano.Circuit.InputFields
 import RegScript.Nano.Circuit.Compile
-import RegScript.NanoCandidateProbe
+import RegScript.Nano.Admission.CandidateProbe
 import RegScript.Transaction
 
 namespace RegScript.NanoBase.TransactionFields

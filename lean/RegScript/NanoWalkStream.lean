@@ -1,5 +1,5 @@
-import RegScript.NanoProgramFrame
-import RegScript.NanoCandidateProbe
+import RegScript.Nano.Program.Frame
+import RegScript.Nano.Admission.CandidateProbe
 import RegScript.Nano.Circuit.Wiring
 
 namespace RegScript.NanoBase.WalkStream

@@ -1,5 +1,5 @@
 import RegScript.Nano.Bank.Codec
-import RegScript.NanoByteOutput
+import RegScript.Nano.Encoding.ByteOutput
 import RegScript.Nano.Admission.HeaderFacts
 
 namespace RegScript.NanoBase.ValueProgram

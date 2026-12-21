@@ -1,5 +1,5 @@
 import RegScript.NanoValueProgram
-import RegScript.NanoField
+import RegScript.Nano.Curve.Field
 import RegScript.ReleaseWords
 
 namespace RegScript.NanoBase.ValueNumber

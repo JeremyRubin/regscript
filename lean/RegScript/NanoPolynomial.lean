@@ -1,4 +1,4 @@
-import RegScript.NanoField
+import RegScript.Nano.Curve.Field
 
 namespace RegScript.NanoBase.Polynomial
 open Field Std.Tactic.BVDecide

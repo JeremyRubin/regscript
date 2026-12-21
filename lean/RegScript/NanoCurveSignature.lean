@@ -1,5 +1,5 @@
 import RegScript.NanoSchnorr
-import RegScript.NanoInputFields
+import RegScript.Nano.Circuit.InputFields
 import RegScript.SLHFields
 
 namespace RegScript.NanoBase.CurveSignature

@@ -1,5 +1,5 @@
 import RegScript.NanoReceiptOutput
-import RegScript.NanoEntryReceipt
+import RegScript.Nano.Admission.EntryReceipt
 import RegScript.CSourceReleasePublic
 
 namespace RegScript.NanoBase.Pooled

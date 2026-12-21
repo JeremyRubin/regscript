@@ -1,4 +1,4 @@
-import RegScript.NanoPinnedWord
+import RegScript.Nano.Storage.PinnedWord
 import RegScript.NanoOperandStore
 import RegScript.ReleaseBatch
 

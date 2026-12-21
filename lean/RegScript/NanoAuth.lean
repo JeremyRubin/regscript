@@ -1,9 +1,9 @@
 import RegScript.NanoCompiledBytes
 import RegScript.NanoPresentedFrame
 import RegScript.NanoAllSighash
-import RegScript.NanoHash
+import RegScript.Nano.Hashing.Hash
 import RegScript.Nano.Admission.HeaderFacts
-import RegScript.NanoTx
+import RegScript.Nano.Transaction.Tx
 import RegScript.NanoCandidateInput
 import RegScript.NanoFourH
 import RegScript.ReleasePresented

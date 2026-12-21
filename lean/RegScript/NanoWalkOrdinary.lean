@@ -1,4 +1,4 @@
-import RegScript.NanoRecordLayout
+import RegScript.Nano.Control.RecordLayout
 import RegScript.Nano.Encoding.UlebSelect
 import RegScript.NanoControlBranch
 import RegScript.NanoOrdinaryFrame

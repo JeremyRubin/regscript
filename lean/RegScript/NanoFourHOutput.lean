@@ -1,6 +1,6 @@
 import RegScript.Nano.FourH.History
 import RegScript.Nano.Bank
-import RegScript.NanoSerialize
+import RegScript.Nano.Encoding.Serialize
 import RegScript.FourH
 
 namespace RegScript.NanoBase.Auth.Output

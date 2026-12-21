@@ -1,6 +1,6 @@
 import RegScript.NanoPresentedDirectory
 import RegScript.NanoPortProgram
-import RegScript.NanoEntryReceipt
+import RegScript.Nano.Admission.EntryReceipt
 
 namespace RegScript.NanoBase.PresentedAdmission
 open Std.Tactic.BVDecide PortProgram CandidateProbe

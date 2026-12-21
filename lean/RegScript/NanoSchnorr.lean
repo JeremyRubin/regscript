@@ -1,5 +1,5 @@
 import RegScript.NanoLadder
-import RegScript.NanoInverse
+import RegScript.Nano.Curve.Inverse
 
 namespace RegScript.NanoBase.SchnorrCircuit
 open Std.Tactic.BVDecide VM.Schnorr Field PointCircuit

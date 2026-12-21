@@ -1,6 +1,6 @@
 import RegScript.NanoSignatureFrame
 import RegScript.NanoTransactionSelect
-import RegScript.NanoRecordLayout
+import RegScript.Nano.Control.RecordLayout
 
 namespace RegScript.NanoBase.SignatureDispatch
 open SignatureTemplate SignatureFrame CandidateProbe TransactionFields OperandFrame

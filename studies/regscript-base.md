@@ -91,8 +91,8 @@ the C source model under its workspace and cleanup assumptions.
 [Register and memory region representation](../lean/RegScript/NanoStoreFrame.lean) ·
 [Successive writes](../lean/RegScript/NanoWriteSequence.lean) ·
 [Historical 4HALF decoder](../lean/RegScript/Nano/FourH/Frame.lean) ·
-[Structural scanner](../lean/RegScript/NanoProgramFrame.lean) ·
-[Early-success receipt](../lean/RegScript/NanoEarlyVerify.lean) ·
+[Structural scanner](../lean/RegScript/Nano/Program/Frame.lean) ·
+[Early-success receipt](../lean/RegScript/Nano/Admission/EarlyVerify.lean) ·
 [Memory region program](../lean/RegScript/Nano/Bank/Program.lean) ·
 [SHA-256](../lean/RegScript/Nano/Hashing/ShaMessage.lean) ·
 [Sighash flags and preimages](../lean/RegScript/NanoAllSighash.lean) ·

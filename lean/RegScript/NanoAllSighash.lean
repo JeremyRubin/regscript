@@ -1,5 +1,5 @@
-import RegScript.NanoCompiledSighash
-import RegScript.NanoInputFields
+import RegScript.Nano.Program.CompiledSighash
+import RegScript.Nano.Circuit.InputFields
 
 namespace RegScript.NanoBase.AllSighash
 open Std.Tactic.BVDecide ShaMessage

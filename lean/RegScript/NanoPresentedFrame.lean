@@ -1,8 +1,8 @@
 import RegScript.NanoCandidateHeader
 import RegScript.NanoCandidateInput
-import RegScript.NanoEnvelope
+import RegScript.Nano.Admission.Envelope
 import RegScript.Nano.Circuit.Product
-import RegScript.NanoEntry
+import RegScript.Nano.Admission.Entry
 
 namespace RegScript.NanoBase.PresentedFrame
 open CandidateProbe

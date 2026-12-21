@@ -1,5 +1,5 @@
 import RegScript.NanoOrdinaryStage
-import RegScript.NanoRecordLayout
+import RegScript.Nano.Control.RecordLayout
 
 namespace RegScript.NanoBase.OrdinaryFrame
 open OperandFrame CandidateProbe

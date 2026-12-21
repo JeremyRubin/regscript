@@ -1,4 +1,4 @@
-import RegScript.NanoCandidateProbe
+import RegScript.Nano.Admission.CandidateProbe
 
 namespace RegScript.NanoBase.RootProbe
 open Std.Tactic.BVDecide ShaMessage CompiledMerkle CandidateProbe

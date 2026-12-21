@@ -1,6 +1,6 @@
 import RegScript.Nano.Encoding.Bytes
 import RegScript.Nano.Control.Frame
-import RegScript.NanoHash
+import RegScript.Nano.Hashing.Hash
 import RegScript.ReleasePresented
 
 /-! Executable Base verification of one declared-bank input in its transaction.

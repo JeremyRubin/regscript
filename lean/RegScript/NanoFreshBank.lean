@@ -1,7 +1,7 @@
 import RegScript.NanoStoreFrame
-import RegScript.NanoDirectoryCompare
+import RegScript.Nano.Directory.Compare
 import RegScript.NanoPortProgram
-import RegScript.NanoField
+import RegScript.Nano.Curve.Field
 import RegScript.Nano.Curve.Root
 
 namespace RegScript.NanoBase.FreshBank

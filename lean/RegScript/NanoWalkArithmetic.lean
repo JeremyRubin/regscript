@@ -1,5 +1,5 @@
 import RegScript.NanoMeteredCall
-import RegScript.NanoRecordLayout
+import RegScript.Nano.Control.RecordLayout
 import RegScript.Nano.Encoding.UlebSelect
 
 namespace RegScript.NanoBase.WalkArithmetic

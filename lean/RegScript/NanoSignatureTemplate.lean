@@ -1,5 +1,5 @@
 import RegScript.NanoTransactionFields
-import RegScript.NanoCompiledSighash
+import RegScript.Nano.Program.CompiledSighash
 
 namespace RegScript.NanoBase.SignatureTemplate
 open TransactionFields Preimage

@@ -1,4 +1,4 @@
-import RegScript.NanoProgramTokens
+import RegScript.Nano.Program.Tokens
 import RegScript.NanoBatch
 import RegScript.NanoValueTest
 

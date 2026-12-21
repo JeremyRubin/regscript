@@ -1,4 +1,4 @@
-import RegScript.NanoCandidateProbe
+import RegScript.Nano.Admission.CandidateProbe
 
 namespace RegScript.NanoBase.PortProgram
 open Std.Tactic.BVDecide CandidateProbe

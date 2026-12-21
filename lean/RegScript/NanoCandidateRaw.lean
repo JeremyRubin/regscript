@@ -1,4 +1,4 @@
-import RegScript.NanoCandidatePorts
+import RegScript.Nano.Admission.CandidatePorts
 
 namespace RegScript.NanoBase.CandidateRaw
 open Auth Auth.DecodedFrame CandidateProbe

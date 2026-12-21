@@ -1,5 +1,5 @@
 import RegScript.Nano.Directory.Bank
-import RegScript.NanoPinnedWord
+import RegScript.Nano.Storage.PinnedWord
 
 namespace RegScript.NanoBase.ScanSpace
 open Std.Tactic.BVDecide CompiledMerkle

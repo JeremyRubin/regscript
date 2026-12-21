@@ -1,5 +1,5 @@
 import RegScript.NanoDigestPins
-import RegScript.NanoCandidateProbe
+import RegScript.Nano.Admission.CandidateProbe
 
 namespace RegScript.NanoBase.CandidateLeaf
 open CandidateProbe WalkSha

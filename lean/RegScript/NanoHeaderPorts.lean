@@ -1,5 +1,5 @@
 import RegScript.NanoHeaderWindow
-import RegScript.NanoPinnedWord
+import RegScript.Nano.Storage.PinnedWord
 
 namespace RegScript.NanoBase.HeaderPorts
 open Std.Tactic.BVDecide CompiledMerkle ShaMessage CandidateProbe

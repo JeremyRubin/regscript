@@ -1,4 +1,4 @@
-import RegScript.NanoDirectoryMachine
+import RegScript.Nano.Directory.Machine
 import RegScript.NanoDirectoryPosition
 
 namespace RegScript.NanoBase.DirectoryMachine

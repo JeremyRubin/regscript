@@ -1,7 +1,7 @@
 import RegScript.NanoCandidateRaw
 import RegScript.NanoCandidateLeaf
 import RegScript.NanoRootProbe
-import RegScript.NanoCandidatePorts
+import RegScript.Nano.Admission.CandidatePorts
 
 set_option maxRecDepth 8192
 

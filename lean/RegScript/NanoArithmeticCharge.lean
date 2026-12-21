@@ -1,5 +1,5 @@
 import RegScript.NanoExecMeter
-import RegScript.NanoField
+import RegScript.Nano.Curve.Field
 import RegScript.Nano.Admission.HeaderFacts
 
 namespace RegScript.NanoBase.ArithmeticCharge

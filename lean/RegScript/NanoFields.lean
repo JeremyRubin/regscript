@@ -1,5 +1,5 @@
 import RegScript.Nano.Arithmetic
-import RegScript.NanoSerialize
+import RegScript.Nano.Encoding.Serialize
 import RegScript.ReleaseOrdinary
 
 namespace RegScript.NanoBase.Fields

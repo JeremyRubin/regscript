@@ -1,6 +1,6 @@
 import RegScript.NanoPresentedPins
-import RegScript.NanoDirectoryMachine
-import RegScript.NanoRecordLayout
+import RegScript.Nano.Directory.Machine
+import RegScript.Nano.Control.RecordLayout
 
 namespace RegScript.NanoBase.PresentedDirectory
 open CandidateProbe

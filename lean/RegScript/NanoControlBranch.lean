@@ -1,8 +1,8 @@
 import RegScript.NanoSparseFrame
 import RegScript.NanoPinRegion
-import RegScript.NanoProgramFrame
-import RegScript.NanoCandidateProbe
-import RegScript.NanoCompactSelect
+import RegScript.Nano.Program.Frame
+import RegScript.Nano.Admission.CandidateProbe
+import RegScript.Nano.Encoding.CompactSelect
 
 namespace RegScript.NanoBase.ControlBranch
 open CandidateProbe

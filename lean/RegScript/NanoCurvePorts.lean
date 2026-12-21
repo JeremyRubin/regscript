@@ -1,9 +1,9 @@
-import RegScript.NanoCurveDomain
+import RegScript.Nano.Curve.Domain
 import RegScript.NanoCurveSignature
 import RegScript.NanoGateBranch
-import RegScript.NanoCandidateProbe
-import RegScript.NanoCurve
-import RegScript.NanoHash
+import RegScript.Nano.Admission.CandidateProbe
+import RegScript.Nano.Curve
+import RegScript.Nano.Hashing.Hash
 import RegScript.NanoControlBranch
 
 namespace RegScript.NanoBase.CurvePorts

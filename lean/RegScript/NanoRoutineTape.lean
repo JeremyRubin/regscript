@@ -1,4 +1,4 @@
-import RegScript.NanoProgramTokens
+import RegScript.Nano.Program.Tokens
 
 namespace RegScript.NanoBase.RoutineTape
 open ReleaseControl ProgramTokens
