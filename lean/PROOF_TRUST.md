@@ -432,10 +432,33 @@ lookup requires the same ABI as the rest of the verifier.
 | [`timelock`](RegScript/CSource/Policy/Timelock.lean) | [Execution](RegScript/CSourceTimelockValue.lean) uses the decoded number width, time threshold and sequence fields. Both shift counts are below 32. |
 | [`load_curve`](RegScript/CSource/Policy/Load.lean) and [`schnorr`](RegScript/CSource/Policy/Schnorr.lean) | The explicit descriptor occupies at most 397 bytes. Both work estimates fit before the named overrides. The [provider contract](RegScript/CSourceCurves.lean) specifies what the host must return on reachable calls. |
 
+### Which curve reaches the signature callback?
+
+The [physical machine](RegScript/CSource/Physical/Effects.lean) stores
+the same three pieces of information as `RsCurve`. A named identifier
+selects the width from the [imported load handler](RegScript/CSource/Policy/Load.lean).
+An explicit curve stores tag `-1`, the width and the descriptor starting
+with the width byte. The [initial record](RegScript/CSource/Physical/Curve.lean)
+uses identifier one and width 66, as checked by the
+[initializer reader](RegScript/CSource/Declared/Plan.lean).
+
+The VM domain omits the named width and the leading byte of an explicit
+descriptor. `StoredCurve.canonical` requires projecting to a VM domain
+and reconstructing the argument to recover both. Swapping the named
+widths would preserve the domain but violate this invariant.
+
+The [physical signature action](RegScript/CSource/Physical/Policy.lean)
+uses the stored argument for the length checks, work estimate and call.
+The [host adapter](RegScript/CSourceReleaseCurve.lean) derives the
+domain from the supplied argument. A failed callback aborts execution.
+A completed check can return a false signature verdict.
+
 The [work proofs](RegScript/CSource/Policy/Work.lean) connect these
 prices to the imported `units` helper on both 32-bit and 64-bit
 `size_t`. Two 520-byte inputs cost at most 130 ticks for `byteop`.
-An explicit curve descriptor costs at most 374 ticks even when the
+The physical debit uses the 64-bit calculation after each successful
+operand read has established its length bound. An explicit curve
+descriptor costs at most 374 ticks even when the
 domain callback rejects it. The signature price uses two different
 rounding widths, four and eight bytes, before the named overrides.
 
@@ -2207,8 +2230,15 @@ constant declaration, its extent and its list of typed initializers.
 It accepts integral conversions of in-range integer literals with
 an optional unary minus. It rejects implicit zero filling and values
 that would wrap. The [table proofs](RegScript/ZstdSequences.lean) compare
-each entry with the generator and check that the conversions preserve
-all seven lists, including negative counts. The [negative tests](check_source_changes.py)
+each entry with the generator. The [native decoder](RegScript/ZstdNativeSequences.lean)
+uses the imported values at their C widths. The [wire tables](RegScript/Zstd/Sequence/Codes.lean)
+specify the counts and extra-bit widths independently and derive each
+length base from the previous code's range. `sequence_casts` checks
+all seven arrays against these tables, including negative counts.
+Swapping the first two literal-length frequencies in both the generator
+and C would preserve their sum and still fail this check.
+
+The [negative tests](check_source_changes.py)
 change the alphabet order, page owner count, a frequency, a table
 extent and an eight-bit initializer.
 
@@ -2267,7 +2297,14 @@ block passes the history to its successor. The bounds hold on entry
 even if the command fails. For a successful command, the offset symbol
 and its extra bits give the recovered helper the exact code needed to
 reproduce the distance and next history. The proof requires no later
-copy to succeed. It leaves the C caller's error path to check.
+copy to succeed.
+
+[`Sequence.command`](RegScript/Zstd/Sequence/Blocks.lean) substitutes
+the recovered helper into the [native command](RegScript/ZstdNativeSequences.lean).
+The entire optional result agrees, including rejection before the
+call and a zero distance afterward. This comparison stops before
+literal and match copies. In particular, it does not specify which
+provisional bytes a paged C decoder may emit before reporting failure.
 
 ### What does the decoder comparison establish?
 
