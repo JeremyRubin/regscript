@@ -9,7 +9,8 @@ set_option maxHeartbeats 1800000
 
 /-- Recognize the machine's initial state in Clang field order.
 The declared driver requires these defaults, including zero result,
-empty stacks, the free-list sentinel, no signature site and curve 1.
+empty stacks, the free-list sentinel, the program origin, an empty
+digest cache and curve 1.
 Keep the reader source as an expression for evaluation at the call. -/
 private def machine : Tree → Option Tree
   | .node "DeclStmt" [.node "VarDecl m:Machine" [.node "InitListExpr:Machine" [
@@ -24,7 +25,9 @@ private def machine : Tree → Option Tree
       .node "ImplicitValueInitExpr:uint16_t" [],
       .node "ImplicitCastExpr IntegralCast:uint16_t" [.node "IntegerLiteral 65535:int" []],
       .node "ImplicitValueInitExpr:uint8_t" [], .node "ImplicitValueInitExpr:_Bool" [],
-      .node "IntegerLiteral 4294967295:unsigned int" [], .node "ImplicitValueInitExpr:uint8_t" [],
+      .node "ImplicitCastExpr LValueToRValue:const uint8_t *" [
+        .node "MemberExpr .data:const uint8_t *" [.node "DeclRefExpr VarDecl program:RsSpan" []]],
+      .node "ImplicitValueInitExpr:uint32_t" [], .node "ImplicitValueInitExpr:uint8_t" [],
       .node "ImplicitValueInitExpr:uint8_t[7][32]" [],
       .node "InitListExpr:RsCurve" [.node "IntegerLiteral 1:int" [],
         .node "ImplicitCastExpr IntegralCast:unsigned int" [.node "IntegerLiteral 66:int" []],

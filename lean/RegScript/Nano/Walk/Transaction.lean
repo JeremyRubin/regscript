@@ -67,7 +67,7 @@ theorem slot_mask (w : Layout width m) (i : Fin 7) : before (slot w i) (mask w) 
 /-- Release starts at the unsigned no-site sentinel with all seven
 cache flags clear. Slot contents also match the release initialization. -/
 def initializeCache (w : Layout width m) : Body m :=
-  (state w).link (Product.constant fun i => decide (i.val<32))
+  (state w).link (Product.constant fun _ => false)
 
 def code (p : WalkPayload.Ports n m bs cs) (pc : Nat) := fun i => p.source.pin (p.code pc i)
 def operandByte (r : Layout Width m) (j : Nat) (i : Fin 8) :=

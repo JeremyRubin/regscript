@@ -9,7 +9,7 @@ The adjacent SHA workspace and every caller input remain untouched. -/
 def cacheState (w : Layout width m) := w.inside (Product.left stateWidth WalkSha.width)
 
 def cacheFrame (w : Layout width m) (f : Frame m) : Frame m :=
-  (cacheState w).put f fun i => decide (i.val<32)
+  (cacheState w).put f fun _ => false
 
 theorem cacheFrame_eq (w : Layout width m) (f : Frame m) :
     run (initializeCache w) f=some (cacheFrame w f) := by
