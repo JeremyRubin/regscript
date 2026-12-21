@@ -240,9 +240,11 @@ class RegisterDequeTest(unittest.TestCase):
 
     def test_sighash_uses_global_routine_offset(self):
         check = emit(Op.SIGHASH, 0, 0x40) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
-        code = deque_program([], call_routine(0) + check, routines=[check])
+        main = call_routine(0) + batch(1, [0], [], [(0, [])]) + check
+        code = deque_program([], main, routines=[check])
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
-        run(code, tx.context.digest(code, code.index(check)) + tx.context.digest(code, code.rindex(check)))
+        routine = tx.context.digest(code, code.index(check))
+        run(code, routine * 2 + tx.context.digest(code, code.rindex(check)))
 
     def test_reserved_operations_are_versioned(self):
         # e8 still treats b0 40 as a complete SUCCESS marker with no age.
