@@ -1,0 +1,42 @@
+name: Build the current Lean release
+description: Reuse compiled modules for the same source and compiler inputs.
+runs:
+  using: composite
+  steps:
+    - name: Identify the release proof inputs
+      id: inputs
+      shell: bash
+      working-directory: lean
+      run: |
+        lean --version
+        # Lake tracks the local sources. Clang also sees system headers
+        # and different preprocessor branches in the same translation unit.
+        {
+          lean --githash
+          /usr/bin/clang --version
+          git ls-files --stage --full-name -- '*.lean' lean-toolchain lakefile.toml lake-manifest.json \
+            '../interpreter/*.c' '../interpreter/*.h' ../interpreter/Makefile \
+            '../p2mr-program-compression/z16.[ch]' ../demo/register_vm.py \
+            '../studies/stark/lookback/*' '../studies/stark/*.patch' ../studies/stark/compressed_vm.inc \
+            ../studies/stark/wide_replay.py '../studies/stark/ladder/four_h.*' \
+            ../.github/workflows/pages.yml ../.github/actions/release-lean/action.yml
+          /usr/bin/clang -std=c11 -E -P ../interpreter/{hash,hash_cells,memory,policy,values,verify,workspace}.c
+          /usr/bin/clang -std=c11 -E -P -D_FORTIFY_SOURCE=0 -DRS_STEP_DEBUG ../interpreter/verify.c
+          /usr/bin/clang -std=c11 -E -P -D_FORTIFY_SOURCE=0 ../p2mr-program-compression/z16.c
+          /usr/bin/clang -std=c11 -E -P -D_FORTIFY_SOURCE=0 -DZ16_FORCE_PORTABLE ../p2mr-program-compression/z16.c
+          /usr/bin/clang -std=c++17 -E -P ../studies/stark/ladder/four_h.cpp
+        } > "$RUNNER_TEMP/release-inputs"
+        digest=$(sha256sum "$RUNNER_TEMP/release-inputs")
+        echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
+    - name: Cache compiled release modules
+      uses: actions/cache@v6
+      with:
+        path: lean/.lake/build
+        key: release-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.digest }}
+    # The cache is optional. Rebuild locally if a downstream job misses.
+    - name: Check generated C and build the Lean release
+      shell: bash
+      working-directory: lean
+      run: |
+        lake exe generate_c --check
+        lake build RegScript.Release

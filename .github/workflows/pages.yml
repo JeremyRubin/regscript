@@ -94,7 +94,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - &python
+        uses: actions/setup-python@v6
         with:
           python-version: '3.14'
       - name: Install site and verification tools
@@ -103,7 +104,8 @@ jobs:
           sudo apt-get install -y clang elan lld llvm ruby libzstd-dev libssl-dev libsecp256k1-dev pkg-config
           gem install --user-install --no-document kramdown -v 2.5.2
           gem install --user-install --no-document kramdown-parser-gfm -v 1.1.0
-      - name: Pin the encoder for byte-exact relay and site fixtures
+      - &zstd
+        name: Pin the encoder for byte-exact relay and site fixtures
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 -o zstd.tar.gz https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz
@@ -111,25 +113,6 @@ jobs:
           tar -xzf zstd.tar.gz
           make -C zstd-1.5.7/lib -j2 libzstd
           echo "LD_LIBRARY_PATH=$RUNNER_TEMP/zstd-1.5.7/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
-      - name: Check current release proofs
-        working-directory: lean
-        run: |
-          lake exe generate_c --check
-          lake build
-          lake env leanchecker --fresh RegScript.Release
-          python3 -B check_source_changes.py
-          lake build RegScript.SLHSpec RegScript.Schnorr
-          python3 -B check_slh.py
-          python3 -B check_spends.py
-          python3 -B check_scheduled.py
-          python3 -B check_four_h.py
-      - name: Check Nano instruction plans against the release
-        working-directory: lean
-        run: |
-          lake build RegScript.Nano.Walk.{Bank,Batch,Fields,Hash,Payload,Sha}Checks
-          lake env lean --run CheckNanoDirectory.lean
-          lake env lean --run CheckNanoSites.lean
-          lake env lean --run CheckNanoTransaction.lean
       - name: Check compact Zstd and the P2MR transport
         run: |
           python3 -c 'from compression.zstd import zstd_version_info; assert zstd_version_info == (1, 5, 7)'
@@ -144,15 +127,10 @@ jobs:
           build/test-z16-scalar
           PYTHONPATH=demo python3 -B -m unittest studies.stark.zstd16.test_compact \
             test_p2mr_transport test_page_schedule test_register_validation test_basic_zstd
-          python3 -B lean/check_zstd.py
       - name: Compare the current native and reference interpreters
         run: |
           make -C interpreter check-native
           python3 -B demo/deque_signatures.py --transport
-      - name: Check current curve kernel extraction
-        run: |
-          python3 -B lean/generate_curve_kernels.py --check
-          sh interpreter/proofs/check_curve_extraction.sh
       - name: Cache the pinned SimplicityHL archive
         uses: actions/cache@v6
         with:
@@ -173,13 +151,62 @@ jobs:
           node --test web/editor/*.test.mjs
           node web/wasm/test.mjs build/pages/wasm
           node web/equivalents/test.mjs build/pages
+      - uses: ./.github/actions/release-lean
       - uses: actions/upload-pages-artifact@v4
         if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
         with:
           path: build/pages
+  # Both jobs reuse the build above. Replay and mutation tests always run.
+  source-mutations:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - *python
+      - &proof-tools
+        name: Install verification tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang elan llvm libzstd-dev libssl-dev libsecp256k1-dev pkg-config
+      - uses: ./.github/actions/release-lean
+      - name: Check source coverage and reject altered programs
+        working-directory: lean
+        run: python3 -B -u check_source_changes.py
+  release-checks:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - *python
+      - *proof-tools
+      - *zstd
+      - uses: ./.github/actions/release-lean
+      - name: Replay the release proofs in a fresh kernel
+        working-directory: lean
+        run: lake env leanchecker --fresh RegScript.Release
+      - name: Compare spends, schedules and codecs
+        working-directory: lean
+        run: |
+          lake build RegScript.SLHSpec RegScript.Schnorr
+          python3 -B check_slh.py
+          python3 -B check_spends.py
+          python3 -B check_scheduled.py
+          python3 -B check_four_h.py
+          python3 -B check_zstd.py
+      - name: Check Nano instruction plans against the release
+        working-directory: lean
+        run: |
+          lake build RegScript.Nano.Walk.{Bank,Batch,Fields,Hash,Payload,Sha}Checks
+          lake env lean --run CheckNanoDirectory.lean
+          lake env lean --run CheckNanoSites.lean
+          lake env lean --run CheckNanoTransaction.lean
+      - name: Check current curve kernel extraction
+        run: |
+          python3 -B lean/generate_curve_kernels.py --check
+          sh interpreter/proofs/check_curve_extraction.sh
   deploy:
     if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
-    needs: [build, historical-proof, rv64-helpers]
+    needs: [build, release-checks, source-mutations, historical-proof, rv64-helpers]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
