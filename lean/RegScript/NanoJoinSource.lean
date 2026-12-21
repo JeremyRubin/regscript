@@ -65,7 +65,7 @@ theorem joinSource (host : Host) (os : List Nat) (pc : Nat) (h x y shift out : U
           (joinResult a.1 b.1 shift.toNat out.toNat).bind (fun v =>
             (ReleaseMachine.write (h.toNat%16) v {b.2 with code:=[]}).map Prod.snd))) := by
   have fam : (ReleaseMachine.family h).val=4 := family
-  have op : execute false host os pc h=ReleaseMachine.joinBits false os.head? (h.toNat%16) := by simp [execute,fam,CSource.BaseExec.wire,baseTarget]
+  have op : execute host os pc h=ReleaseMachine.joinBits false os.head? (h.toNat%16) := by simp [execute,fam,CSource.BaseExec.wire,baseTarget]
   rw [ordinary,op]
   let start := {st with code:=[y,shift,out]}
   simp only [ReleaseMachine.joinBits,Bool.false_eq_true,if_false,readValue,CSource.ReleaseEffects.operand_eq,ReleaseWords.operand,CSource.ReleaseEffects.choose_eq,effects,bind,StateT.bind]

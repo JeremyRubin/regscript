@@ -46,7 +46,7 @@ theorem readSource (host : Host) (os : List Nat) (offset : Nat) (head width : UI
       (ReleaseMachine.write (head.toNat%16) (st.stream.take width.toNat) {st with code:=[],stream:=st.stream.drop width.toNat}).map Prod.snd
     else none := by
   have family_ : family head=0 := Fin.ext fam
-  have target : execute false host os offset head=baseTarget false host os.head? (head.toNat%16) .read := by
+  have target : execute host os offset head=baseTarget false host os.head? (head.toNat%16) .read := by
     unfold execute;rw [family_];rfl
   unfold ordinary
   rw [target]

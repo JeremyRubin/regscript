@@ -20,9 +20,9 @@ theorem framedPolicy {left : Option α} {r : α → Unit × State → Prop} {out
       v.2.code=[] ∧ out g v.2) :
     Option.Rel out left (ordinary host os pc h args st) := by
   rw [←sourceOrdinary_eq]
-  change Option.Rel out left (do let (_,t) ← (execute true host os pc h) {st with code:=args};guard t.code.isEmpty;pure t)
+  change Option.Rel out left (do let (_,t) ← (sourceExecute host os pc h) {st with code:=args};guard t.code.isEmpty;pure t)
   rw [finish]
-  simp only [execute,show (ReleaseMachine.family h).val=11 from family,if_true]
+  simp only [sourceExecute_route,show (ReleaseMachine.family h).val=11 from family,if_true]
   generalize ran : sourcePolicy host os pc (h.toNat%16) {st with code:=args}=res at related ⊢
   cases related with
   | none => exact .none

@@ -24,7 +24,7 @@ theorem vectorSource (host : ReleaseMachine.Host) (auth : host.context.sha256=Ha
         finishHash (h.toNat%16) ((Hash.sha256 v).take size.toNat) (Compute.blocks v.length+units q.1.length) 1 (Compute.blocks v.length) q.2
       else none := by
   have kind : (ReleaseMachine.family h).val=1 := family
-  have op : execute false host os off h=ReleaseMachine.hashVector false host os.head? (h.toNat%16) := by
+  have op : execute host os off h=ReleaseMachine.hashVector false host os.head? (h.toNat%16) := by
     simp [execute,kind,CSource.BaseExec.wire,baseTarget,CSource.HashExec.wire]
   rw [ReleaseMachine.ordinary,op]
   let current := {st with code:=count::tags}

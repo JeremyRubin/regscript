@@ -26,8 +26,10 @@ theorem reservedAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bo
     change (if (octet f pins).toNat≤255 then eval (next (octet f pins).toNat) f else none)=_
     rw [v,if_pos (by have := k.code.toNat_lt;omega)]
   erw [select _ _ byte]
-  have policy_ : ReleaseMachine.execute false host os offset h=policy host os offset (h.toNat%16) := by
-    unfold ReleaseMachine.execute;change (if h.toNat/16=11 then _ else _)=_;rw [if_pos family];rfl
+  have policy_ : ReleaseMachine.execute host os offset h=policy host os offset (h.toNat%16) := by
+    unfold ReleaseMachine.execute
+    change (if h.toNat / 16 = 11 then _ else _) = _
+    rw [if_pos family]
   rw [ReleaseMachine.ordinary,policy_]
   cases high <;> exact .some (framedCode i refs os f st old [])
 

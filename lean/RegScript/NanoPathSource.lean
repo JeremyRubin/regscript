@@ -160,7 +160,7 @@ theorem pathSource (host : Host) (os : List Nat) (off : Nat) (h a b mode packed 
         (ReleaseMachine.source os.head? b {x.2 with code:=[mode,packed,sel]}).bind fun y =>
           pathInput host os (h.toNat%16) mode packed sel x.1 y.1 {y.2 with code:=[]} := by
   have kind : (ReleaseMachine.family h).val=7 := family
-  have op : execute false host os off h=ReleaseMachine.path false Compute.path host os.head? (h.toNat%16) := by
+  have op : execute host os off h=ReleaseMachine.path false Compute.path host os.head? (h.toNat%16) := by
     simp [execute,kind,CSource.BaseExec.wire,baseTarget,CSource.HashExec.wire]
   rw [ReleaseMachine.ordinary,op]
   exact readPair os a b [mode,packed,sel] st fit (pathTail host os (h.toNat%16)) _ (fun x y u => pathTail_eq host os _ x y mode packed sel u)

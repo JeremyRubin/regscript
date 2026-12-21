@@ -40,14 +40,14 @@ theorem framedSignature {left : Option α} {r : α → Unit × State → Prop} {
     Option.Rel out left (ordinary host os pc h [flag] st) := by
   rw [←sourceOrdinary_eq]
   let op := sigHash true host os.head? (h.toNat%16)
-  have pick : execute true host os pc h=op := by
+  have pick : sourceExecute host os pc h=op := by
     have hf : (ReleaseMachine.family h).val=13 := family
     have route : CSource.BaseExec.route (ReleaseMachine.family h).val=.helper .sighash := by
       rw [CSource.BaseExec.route_eq];simp [CSource.BaseExec.wire,hf]
-    simp only [execute,hf,if_neg (by decide : ¬13=11),if_true]
+    simp only [sourceExecute_route,hf,if_neg (by decide : ¬13=11)]
     change baseTarget true host os.head? (h.toNat%16) (CSource.BaseExec.route 13)=op
     rw [←hf,route];rfl
-  change Option.Rel out left (framed (execute true host os pc h) [flag] st)
+  change Option.Rel out left (framed (sourceExecute host os pc h) [flag] st)
   rw [pick]
   change Option.Rel out left (do let (_,t) ← op {st with code:=[flag]};guard t.code.isEmpty;pure t)
   change Option.Rel r left (op {st with code:=[flag]}) at related

@@ -31,7 +31,7 @@ theorem sumSource (host : Host) (os : List Nat) (pc : Nat) (h sel p w : UInt8) (
             (CSource.ReleaseFieldOps.fixed (total a.1 p) w.toNat).bind fun v => (ReleaseMachine.write (h.toNat%16) v paid).map Prod.snd
         else none := by
   have fam : (ReleaseMachine.family h).val=10 := family_
-  have op : execute false host os pc h=ReleaseMachine.sumAbs false os.head? (h.toNat%16) := by
+  have op : execute host os pc h=ReleaseMachine.sumAbs false os.head? (h.toNat%16) := by
     simp [execute,fam,CSource.BaseExec.wire,baseTarget]
   rw [ordinary,op]
   let start := {st with code:=[p,w]}

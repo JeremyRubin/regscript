@@ -177,8 +177,8 @@ private theorem baseExecution (host : Host) (ord : Option Nat) (dst : Nat) (arm 
   | read | reject => simp only [baseTarget,ReleaseEffects.choose_eq,effectCode,effectTake,effectWrite];fuel_steps
 attribute [local simp] baseExecution policyExecution
 private theorem executeBound (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) :
-    Bounded (execute false host ords offset head) := by
-  simp only [execute,Bool.false_eq_true,if_false];fuel_steps
+    Bounded (execute host ords offset head) := by
+  unfold execute; fuel_steps
 
 attribute [local semireducible] Bounded
 

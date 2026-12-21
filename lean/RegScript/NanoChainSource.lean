@@ -94,7 +94,7 @@ theorem chainSource (host : Host) (os : List Nat) (off : Nat) (h a b stop packed
         (ReleaseMachine.source os.head? b {x.2 with code:=stop::packed::count::tags}).bind fun y =>
           chainInput host os (h.toNat%16) stop packed x.1 y.1 {y.2 with code:=count::tags} := by
   have kind : (ReleaseMachine.family h).val=14 := family
-  have op : execute false host os off h=ReleaseMachine.chain false Compute.chain host os.head? (h.toNat%16) := by
+  have op : execute host os off h=ReleaseMachine.chain false Compute.chain host os.head? (h.toNat%16) := by
     simp [execute,kind,CSource.BaseExec.wire,baseTarget,CSource.HashExec.wire]
   rw [ReleaseMachine.ordinary,op]
   exact readPair os a b (stop::packed::count::tags) st fit (chainTail host os (h.toNat%16)) _ (fun x y u => chainTail_eq host os _ x y stop packed count tags u)

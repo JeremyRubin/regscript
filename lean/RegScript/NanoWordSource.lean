@@ -9,8 +9,10 @@ theorem numberSource (compact : Bool) (host : Host) (os : List Nat) (off : Nat) 
     (group : h.toNat/16=11) :
     ordinary host os off h [if compact then 43 else 42] st=numberResult compact (h.toNat%16) st := by
   let dst := h.toNat%16
-  have route : execute false host os off h=policy host os off dst := by
-    unfold execute;change (if h.toNat/16=11 then _ else _)=_;rw [if_pos group];rfl
+  have route : execute host os off h=policy host os off dst := by
+    unfold execute
+    change (if h.toNat / 16 = 11 then _ else _) = _
+    rw [if_pos group]
   rw [ordinary,route]
   cases compact with
   | false =>

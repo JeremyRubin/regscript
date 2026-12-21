@@ -50,8 +50,10 @@ theorem literalSource (inline : Bool) (host : Host) (os : List Nat) (off : Nat) 
     ordinary host os off h ((if inline then 0 else 1)::args) st=
       literal inline (h.toNat%16) (if inline then args else st.stream) st := by
   let dst := h.toNat%16
-  have route : execute false host os off h=policy host os off dst := by
-    unfold execute;change (if h.toNat/16=11 then _ else _)=_;rw [if_pos family_];rfl
+  have route : execute host os off h=policy host os off dst := by
+    unfold execute
+    change (if h.toNat / 16 = 11 then _ else _) = _
+    rw [if_pos family_]
   unfold ordinary
   rw [route]
   have min_ (a b : Nat) : min a b=a ↔ a≤b := by omega

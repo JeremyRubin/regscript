@@ -27,7 +27,7 @@ theorem sliceSource (host : Host) (os : List Nat) (pc : Nat) (h flags start widt
         (WalkMeter.chargeState {a.2 with code:=[]} (units out.toNat) 0).bind fun paid =>
           (ReleaseMachine.write (h.toNat%16) bs paid).map Prod.snd := by
   have fam : (ReleaseMachine.family h).val=3 := header
-  have op : execute false host os pc h=ReleaseMachine.slice false os.head? (h.toNat%16) := by simp [execute,fam,CSource.BaseExec.wire,baseTarget]
+  have op : execute host os pc h=ReleaseMachine.slice false os.head? (h.toNat%16) := by simp [execute,fam,CSource.BaseExec.wire,baseTarget]
   rw [ordinary,op]
   let src := {st with code:=[start,width,out]}
   have lift_ {α} (v : Option α) (s : State) : (liftM v : Op α) s=v.map (fun a => (a,s)) := by cases v <;>rfl

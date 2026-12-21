@@ -58,7 +58,7 @@ theorem sourceFrame (host : ReleaseMachine.Host) (os : List Nat) (off : Nat) (h 
   let start := {st with code:=r.wire}
   let dst := (h.toNat%16).toUInt8
   let ord := os.head?
-  have opcode : execute false host os off h=verifyEqual false ord (h.toNat%16) := by
+  have opcode : execute host os off h=verifyEqual false ord (h.toNat%16) := by
     simp [execute,family,CSource.BaseExec.wire,baseTarget,ord]
   have definition : verifyEqual false ord (h.toNat%16)=
       (do let a ← ReleaseMachine.source ord dst; let b ← readOther ord; debit (VM.units (max a.length b.length)); guard (a==b) : Op Unit) := by

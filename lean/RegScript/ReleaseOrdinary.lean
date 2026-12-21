@@ -272,13 +272,21 @@ def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) :
 def family (head : UInt8) : Fin 16 :=
   ⟨head.toNat / 16, by have bound := head.toNat_lt; omega⟩
 
-def execute (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) : Op Unit := do
+def execute (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) : Op Unit :=
   let dst := head.toNat % 16
   let op := family head
-  if op.val = 11 then
-    if fromC then sourcePolicy host ords offset dst else policy host ords offset dst
-  else
-    baseTarget fromC host ords.head? dst (if fromC then CSource.BaseExec.route op else CSource.BaseExec.wire op)
+  if op.val = 11 then policy host ords offset dst
+  else baseTarget false host ords.head? dst (BaseExec.wire op)
+
+def sourceExecute (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) : Op Unit :=
+  HeaderProgram.ordinary head (sourcePolicy host ords offset)
+    (fun op dst => baseTarget true host ords.head? dst (BaseExec.route op))
+
+theorem sourceExecute_route (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) :
+    sourceExecute host ords offset head =
+      if (family head).val = 11 then sourcePolicy host ords offset (head.toNat % 16)
+      else baseTarget true host ords.head? (head.toNat % 16) (BaseExec.route (family head)) :=
+  HeaderProgram.ordinary_eq head _ _
 
 def framed (f : Op Unit) (args : Bytes) (s : State) : Option State := do
   let (_, next) ← f.run {s with code := args}
@@ -286,10 +294,10 @@ def framed (f : Op Unit) (args : Bytes) (s : State) : Option State := do
   return next
 
 def ordinary (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) :=
-  framed (execute false host ords offset head)
+  framed (execute host ords offset head)
 
 def sourceOrdinary (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) :=
-  framed (execute true host ords offset head)
+  framed (sourceExecute host ords offset head)
 
 attribute [local irreducible] Price.run Price.pad CSource.Compute.code
 
@@ -396,6 +404,6 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
           sliceOut_eq, digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, VerifyEqual.selector, VerifyEqual.cost_eq,
           VerifyEqual.equalBytes_eq,
           ValueConcat.measure_eq, ValueConcat.cost_eq, ValueConcat.output_eq]
-  simp [sourceOrdinary, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, targets]
+  simp [sourceOrdinary, sourceExecute_route, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, targets]
 
 end RegScript.ReleaseMachine

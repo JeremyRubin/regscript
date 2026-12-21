@@ -69,9 +69,9 @@ def base (host : Host) (ord : Option Nat) (dst : Nat) (t : BaseExec.Target) :
       · simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte] using (failAction (ctx := ctx) (α := Unit))
 
 def execute (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) :
-    Action ctx (ReleaseMachine.execute true host ords off head) := by
-  unfold ReleaseMachine.execute
-  dsimp only [↓reduceIte]
+    Action ctx (ReleaseMachine.sourceExecute host ords off head) := by
+  unfold ReleaseMachine.sourceExecute HeaderProgram.ordinary
+  dsimp only
   split
   · exact policy _ _ _ _
   · exact base _ _ _ _
@@ -87,7 +87,7 @@ theorem ordinary_eq (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) (
     (ordinary host ords off head args m).map view = ReleaseMachine.sourceOrdinary host ords off head args (view m) := by
   have correct := (execute host ords off head).correct {m with code := args}
   unfold ordinary ReleaseMachine.sourceOrdinary ReleaseMachine.framed
-  change _ = ((ReleaseMachine.execute true host ords off head) (view {m with code := args})).bind _
+  change _ = ((ReleaseMachine.sourceExecute host ords off head) (view {m with code := args})).bind _
   rw [←correct]
   cases result : (execute host ords off head).run {m with code := args} with
   | none => rfl

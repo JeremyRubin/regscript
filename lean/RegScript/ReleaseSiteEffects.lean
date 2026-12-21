@@ -28,7 +28,7 @@ theorem ordinary_site (host : ReleaseMachine.Host) (other : List Nat → Nat →
   rw [ReleaseMachine.sourceOrdinary_eq,ReleaseMachine.sourceOrdinary_eq]
   unfold ReleaseMachine.ordinary ReleaseMachine.execute
   by_cases pol : (ReleaseMachine.family h).val = 11
-  · simp only [pol, if_true, Bool.false_eq_true,if_false]
+  · simp only [pol, if_true]
     funext s
     cases args with
     | nil => rfl
@@ -43,7 +43,7 @@ theorem ordinary_site (host : ReleaseMachine.Host) (other : List Nat → Nat →
           bind,pure,Option.bind_some,if_true,sel]
       · simp only [ReleaseMachine.framed,ReleaseMachine.policy,StateT.run,StateT.bind,ReleaseMachine.codeByte,
           bind,pure,Option.bind_some,yes,if_false,sameArm]
-  · simp only [pol,if_false,Bool.false_eq_true,sameBase]
+  · simp only [pol,if_false,sameBase]
 
 def Agrees (a b : List Nat → Nat → Option Nat) (os : List Nat) (pc : Nat) : Atom → Prop
   | .ordinary h args => asks h args → a os pc = b os pc
