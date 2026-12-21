@@ -1,4 +1,4 @@
-import RegScript.NanoLiteralSource
+import RegScript.Nano.Segments.LiteralSource
 
 set_option maxRecDepth 4096
 

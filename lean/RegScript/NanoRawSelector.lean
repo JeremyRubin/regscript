@@ -1,4 +1,4 @@
-import RegScript.NanoTransactionRoute
+import RegScript.Nano.Transaction.Route
 import RegScript.NanoTransactionInstallation
 import RegScript.NanoTransactionSelector
 

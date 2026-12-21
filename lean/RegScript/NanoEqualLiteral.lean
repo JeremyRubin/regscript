@@ -1,4 +1,4 @@
-import RegScript.NanoEqualRows
+import RegScript.Nano.Values.EqualRows
 import RegScript.NanoEqualSource
 
 set_option maxRecDepth 8192

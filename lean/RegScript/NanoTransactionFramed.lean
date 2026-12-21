@@ -1,5 +1,5 @@
 import RegScript.Nano.Transaction.Trace
-import RegScript.NanoMountedLocated
+import RegScript.Nano.Mounted.Located
 
 namespace RegScript.NanoBase.WalkTransaction
 open ReleaseMachine CandidateProbe OperandFrame VM

@@ -1,4 +1,4 @@
-import RegScript.NanoTransactionRoute
+import RegScript.Nano.Transaction.Route
 
 namespace RegScript.NanoBase.RawSpend
 open ReleaseControl VM

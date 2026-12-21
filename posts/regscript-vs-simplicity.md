@@ -53,6 +53,6 @@ digests, read the same witness bytes, and charge the same work. The proof
 covers both sources for the first node, the optional leaf hash, each
 parent hash, and rejection if the witness runs out of sibling hashes.
 [All-input receipt theorem](../lean/RegScript/NanoProgramReceipt.lean) ·
-[PATH instruction proof](../lean/RegScript/NanoPathAtom.lean) ·
+[PATH instruction proof](../lean/RegScript/Nano/Path/Atom.lean) ·
 [Running the specification of a RegScript spend](running-regscript-base.md) ·
 [RegScript Base operation inventory](../studies/regscript-base.md)

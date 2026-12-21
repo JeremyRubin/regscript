@@ -1,4 +1,4 @@
-import RegScript.NanoEncodingAtom
+import RegScript.Nano.Values.EncodingAtom
 import RegScript.NanoEncodingReject
 
 set_option maxRecDepth 8192

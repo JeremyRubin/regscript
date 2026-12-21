@@ -207,8 +207,8 @@ Lean checks both ways of getting the starting value. The spend fails if
 the witness ends before the value or a sibling is complete. On success,
 both verifiers leave the same root, unread bytes, and work balance for
 the next instruction.
-[Operand selection](../lean/RegScript/NanoPathChoice.lean) ·
-[Witness and register node proofs](../lean/RegScript/NanoPathNode.lean)
+[Operand selection](../lean/RegScript/Nano/Path/Choice.lean) ·
+[Witness and register node proofs](../lean/RegScript/Nano/Path/Node.lean)
 
 `PATH` completed the proof that every instruction reached by the scan
 behaves the same in Base and NanoBase. Lean matches the two verifiers

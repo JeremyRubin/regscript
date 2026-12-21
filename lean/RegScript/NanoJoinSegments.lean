@@ -1,7 +1,7 @@
 import RegScript.Nano.Segments.GatherAll
-import RegScript.NanoFieldCharge
-import RegScript.NanoDigitsSource
-import RegScript.NanoFieldRows
+import RegScript.Nano.Values.FieldCharge
+import RegScript.Nano.Values.DigitsSource
+import RegScript.Nano.Values.FieldRows
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.WalkHashOps

@@ -1,6 +1,6 @@
 import RegScript.NanoTransactionInstallation
 import RegScript.NanoTransactionFramed
-import RegScript.NanoTransactionRoute
+import RegScript.Nano.Transaction.Route
 
 set_option maxHeartbeats 800000
 namespace RegScript.NanoBase.RawSpend

@@ -1,4 +1,4 @@
-import RegScript.NanoTransactionRoute
+import RegScript.Nano.Transaction.Route
 import RegScript.NanoTransactionFramed
 
 set_option maxRecDepth 8192

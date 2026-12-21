@@ -1,5 +1,5 @@
 import RegScript.Nano.Meter.MeteredOperand
-import RegScript.NanoEncodingSource
+import RegScript.Nano.Values.EncodingSource
 
 namespace RegScript.NanoBase.WalkEncoding
 open ReleaseMachine OperandFrame

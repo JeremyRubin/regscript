@@ -1,9 +1,9 @@
-import RegScript.NanoPayloadCursor
+import RegScript.Nano.Payload.Cursor
 import RegScript.NanoPayloadWrite
 import RegScript.Nano.Control.AtomBytes
 import RegScript.Nano.Mounted.Depth
 
-import RegScript.NanoReadSource
+import RegScript.Nano.Segments.ReadSource
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 700000

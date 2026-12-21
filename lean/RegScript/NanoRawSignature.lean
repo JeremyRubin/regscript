@@ -1,7 +1,7 @@
 import RegScript.NanoSignatureWitness
 import RegScript.Nano.Mounted.Signature
 import RegScript.NanoSignatureCompletion
-import RegScript.NanoTransactionRoute
+import RegScript.Nano.Transaction.Route
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.RawSpend

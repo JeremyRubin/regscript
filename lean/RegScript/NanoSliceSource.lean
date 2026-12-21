@@ -1,5 +1,5 @@
-import RegScript.NanoDigitsSource
-import RegScript.NanoFieldDigits
+import RegScript.Nano.Values.DigitsSource
+import RegScript.Nano.Values.FieldDigits
 
 namespace RegScript.NanoBase.WalkFields
 open ReleaseMachine OperandFrame VM

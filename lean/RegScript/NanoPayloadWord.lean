@@ -1,4 +1,4 @@
-import RegScript.NanoLiteralSource
+import RegScript.Nano.Segments.LiteralSource
 import RegScript.Nano.Transaction.TimelockNumber
 import RegScript.CValueSlice
 

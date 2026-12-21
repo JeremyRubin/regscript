@@ -1,5 +1,5 @@
 import RegScript.NanoJoinSegments
-import RegScript.NanoGatherCount
+import RegScript.Nano.Segments.GatherCount
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1000000
