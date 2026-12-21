@@ -64,17 +64,15 @@ def main (args : List String) : IO Unit := do
   let files := [
     ("../interpreter/internal.h", [("units", unitsC), ("debit", debitC)]),
     ("../interpreter/verify.c", Verifier.regions Verifier.Walk.programs ++
+      Verifier.regions Verifier.Routine.programs ++ Verifier.regions Verifier.Batch.programs ++
       [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)]),
-    ("../interpreter/deque_program.inc", Verifier.regions Verifier.Batch.programs),
-    ("../interpreter/routines.inc", Verifier.regions Verifier.Routine.programs),
     ("../interpreter/workspace.c", Verifier.regions Verifier.Workspace.programs),
     ("../interpreter/memory.c", Verifier.regions Verifier.Stack.programs ++ [
       ("rs_take", rsTakeC), ("rs_byte", rsByteC), ("rs_uleb32", uleb32C), ("rs_compact", rsCompactC),
       ("cell_is_resident", cellIsResidentC), ("read_cell", readCellC),
       ("rs_source", rsSourceC), ("rs_operand", rsOperandC), ("write_cell", writeCellC),
       ("push", pushC), ("rs_write_value", rsWriteValueC), ("append_segment", appendSegmentC),
-      ("rs_segments", rsSegmentsC), ("rs_select_site", rsSelectSiteC)]),
-    ("../interpreter/deques.inc", [
+      ("rs_segments", rsSegmentsC), ("rs_select_site", rsSelectSiteC),
       ("deque_index", dequeIndexC), ("deque_slot", dequeSlotC), ("deque_value", dequeValueC),
       ("deque_store", dequeStoreC), ("deque_push", dequePushC), ("deque_pop", dequePopC),
       ("rs_deque_peek", rsDequePeekC), ("deque_read", dequeReadC), ("deque_source", dequeSourceC),

@@ -2,7 +2,7 @@
 
 The [generator](GenerateC.lean) writes all **117 verifier functions**
 from the six [core translation units](../interpreter/Makefile), including
-their local headers and included bodies, and all **31 functions** and
+two helpers in [internal.h](../interpreter/internal.h), and all **31 functions** and
 **seven sequence tables** in [the compact decoder](../p2mr-program-compression/z16.c).
 The committed C builds without Lean. Platform selection, record layouts,
 headers and the optional host backends remain separate.
@@ -821,10 +821,10 @@ currently targets LP64.
 
 | Production file | Program and independent tree check |
 | --- | --- |
-| [verify.c](../interpreter/verify.c) | [Driver](RegScript/Verifier/Programs/Walk.lean) · [Trees](RegScript/Verifier/Source/Walk.lean) · [Literal bounds](RegScript/CSourcePolicyRead.lean) · [Repeat charge](RegScript/CSourceCharge.lean) |
-| [deque_program.inc](../interpreter/deque_program.inc) and [routines.inc](../interpreter/routines.inc) | [Directory and batch programs](RegScript/Verifier/Programs/Batch.lean) · [Trees](RegScript/Verifier/Source/Batch.lean) · [Routine programs](RegScript/Verifier/Programs/Routine.lean) · [Trees](RegScript/Verifier/Source/Routine.lean) |
+| [verify.c](../interpreter/verify.c) control flow | [Driver](RegScript/Verifier/Programs/Walk.lean) · [Trees](RegScript/Verifier/Source/Walk.lean) · [Literal bounds](RegScript/CSourcePolicyRead.lean) · [Repeat charge](RegScript/CSourceCharge.lean) |
+| [verify.c](../interpreter/verify.c) routines and batches | [Directory and batch programs](RegScript/Verifier/Programs/Batch.lean) · [Trees](RegScript/Verifier/Source/Batch.lean) · [Routine programs](RegScript/Verifier/Programs/Routine.lean) · [Trees](RegScript/Verifier/Source/Routine.lean) |
 | [workspace.c](../interpreter/workspace.c) and [internal.h](../interpreter/internal.h) | [Allocator](RegScript/Verifier/Programs/Workspace.lean) · [Trees](RegScript/Verifier/Source/Workspace.lean) · [Charging](RegScript/ChargePrograms.lean) · [Trees](RegScript/ChargeTrees.lean) |
-| [memory.c](../interpreter/memory.c) and [deques.inc](../interpreter/deques.inc) | [Stack](RegScript/Verifier/Source/Stack.lean) · [Cells](RegScript/CellTrees.lean) · [Segments](RegScript/MemoryTrees.lean) · [Operands](RegScript/OperandTrees.lean) · [Bank storage](RegScript/DequeTrees.lean) · [Bank operations](RegScript/DequeOpTrees.lean) |
+| [memory.c](../interpreter/memory.c) | [Stack](RegScript/Verifier/Source/Stack.lean) · [Cells](RegScript/CellTrees.lean) · [Segments](RegScript/MemoryTrees.lean) · [Operands](RegScript/OperandTrees.lean) · [Bank storage](RegScript/DequeTrees.lean) · [Bank operations](RegScript/DequeOpTrees.lean) |
 | [values.c](../interpreter/values.c) | [Programs](RegScript/Verifier/Programs/Value.lean) · [Trees](RegScript/Verifier/Source/Value.lean) |
 | [policy.c](../interpreter/policy.c) | [Programs](RegScript/Verifier/Programs/Policy.lean) · [Trees](RegScript/Verifier/Source/Policy.lean) |
 | [hash.c](../interpreter/hash.c) | [Programs](RegScript/Verifier/Programs/Hash.lean) · [Trees](RegScript/Verifier/Source/Hash.lean) · [Pricing](RegScript/HashPricing.lean) · [Trees](RegScript/HashPricingTrees.lean) |
@@ -833,9 +833,9 @@ Count imports by translation unit and function name. Both
 `values.c` and `z16.c` define `field`. The former extracts up to eight bits
 from a span in [the value reader](RegScript/CSource/Value/Field.lean).
 The latter consumes high bits of a word in [the sequence reader](RegScript/ZstdSequences.lean).
-Counting the included bodies with their translation units gives 37
-functions in `verify.c`, 30 in `memory.c`, 6 in `workspace.c`, 11 in
-`values.c`, 16 in `policy.c`, 17 in `hash.c` and 31 in `z16.c`.
+The verifier has 35 functions in `verify.c`, 30 in `memory.c`, 6 in
+`workspace.c`, 11 in `values.c`, 16 in `policy.c`, 17 in `hash.c` and
+two shared helpers in `internal.h`. The decoder has 31 in `z16.c`.
 Each has a `cTree!` import.
 
 The release theorem applies to the declared leaf. For example the
@@ -1894,7 +1894,7 @@ surrounding bytes unchanged.
 
 Can the cursor store invalidate a pointer from `rs_deque_peek`?
 The [argument transfer](RegScript/CSource/Batch/Transfer.lean)
-follows the order in [`batch_argument`](../interpreter/deque_program.inc).
+follows the order in [`batch_argument`](../interpreter/verify.c).
 
 1. Save the bank pointer and length. Update the age at the selected
    cursor. [`borrow_saved`](RegScript/CSource/Batch/Borrow.lean)
@@ -2357,7 +2357,7 @@ Adding that to the oldest slot gives 4, which wraps to slot 0. The
 destination therefore begins at the bank's base address. At age 3,
 C rejects before reading the source register or charging for the copy.
 
-Lean imports all eleven functions in [deques.inc](../interpreter/deques.inc).
+Lean imports all eleven deque functions in [memory.c](../interpreter/memory.c).
 [BankSource](RegScript/BankSource.lean) checks
 the two instruction functions and the shared descriptors in both
 translation units. [BankStorageSource](RegScript/BankStorageSource.lean)

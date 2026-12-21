@@ -34,9 +34,6 @@ $(BUILD):
 $(BUILD)/%.o: %.c $(HEADERS) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -fPIC -c $< -o "$@"
 
-$(BUILD)/verify.o: routines.inc deque_program.inc
-$(BUILD)/memory.o: deques.inc
-
 $(HASH_CELLS): hash_cells.h
 
 $(BUILD)/libregister_script.a: $(OBJECTS) Makefile
@@ -62,7 +59,7 @@ $(BUILD)/regscript_bench: benchmark.c ../web/wasm/one_input_host.h $(NATIVE) $(B
 $(BUILD)/workspace_test: workspace_test.c $(HASH_CELLS) $(BUILD)/libregister_script.a $(HEADERS) hash_cells.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< "$(HASH_CELLS)" "$(BUILD)/libregister_script.a" -o "$@"
 
-$(BUILD)/bank_allocation_test: bank_allocation_test.c verify.c routines.inc deque_program.inc \
+$(BUILD)/bank_allocation_test: bank_allocation_test.c verify.c \
         $(HEADERS) $(filter-out $(BUILD)/verify.o,$(OBJECTS))
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< $(filter %.o,$^) -o "$@"
 
