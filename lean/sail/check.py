@@ -1,0 +1,84 @@
+"""Check the RV64 instruction and image proofs with the project's Lean toolchain."""
+
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+LEAN = Path(__file__).resolve().parents[1]
+BUILD = LEAN.parent / "build" / "sail"
+# The Sail runtime revision comes from LeanRV64D's lake-manifest.json.
+SOURCES = {
+    "LeanRV64D": ("https://github.com/opencompl/sail-riscv-lean.git",
+                  "11d8fa212a60c05dcc9fe5db925dd4d06dad65b5"),
+    "Sail": ("https://github.com/rems-project/lean-sail.git",
+             "079463134b9c50450b8393e1566a09fc492a34d9"),
+}
+
+
+def fetch():
+    for package, (url, rev) in SOURCES.items():
+        repo = BUILD / package
+        if not repo.exists():
+            subprocess.run(["git", "init", "--bare", "-q", repo], check=True)
+        if subprocess.run(["git", "cat-file", "-e", rev], cwd=repo).returncode:
+            subprocess.run(["git", "fetch", "--no-tags", "--depth=1", url, rev],
+                           cwd=repo, check=True)
+
+
+def source(module):
+    package = module.split(".")[0]
+    rev = SOURCES[package][1]
+    path = module.replace(".", "/") + ".lean"
+    return subprocess.check_output(["git", "--no-replace-objects", "cat-file",
+                                    "blob", f"{rev}:{path}"], cwd=BUILD / package)
+
+
+def slice_instructions():
+    """Retain whole generated declarations and their original namespace opens."""
+    src = source("LeanRV64D.InstsEnd")
+    start = src.index(b"set_option maxHeartbeats")
+    stop = src.index(b"noncomputable def encdec_backwards ")
+    result = b"import LeanRV64D.Arithmetic\nimport LeanRV64D.BaseInsts\n\n" + src[start:stop]
+    for op in ("UTYPE", "SHIFTIWOP", "SHIFTIOP", "RTYPEW", "RTYPE", "MUL",
+               "JALR", "JAL", "ITYPE", "DIV", "BTYPE", "ADDIW"):
+        start = src.index(b"\ndef execute_" + op.encode() + b" ") + 1
+        stop = src.index(b"\n\n", start)
+        result += src[start:stop + 2]
+    return result
+
+
+def check(work):
+    # Lean sees only these freshly built modules and its standard library.
+    def compile_module(name, data):
+        path = work / (name.replace(".", "/") + ".lean")
+        if path.with_suffix(".olean").exists():
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        for dep in re.findall(rb"^import ((?:Sail|LeanRV64D)\b[\w.]*)", data, re.MULTILINE):
+            module = dep.decode()
+            compile_module(module, source(module))
+        print(f"Checking {name}", flush=True)
+        subprocess.run(["lean", "-j2", "--tstack=400000", f"--root={work}",
+                        "-o", path.with_suffix(".olean"), path], cwd=LEAN,
+                       env={**os.environ, "LEAN_PATH": str(work)}, check=True)
+
+    compile_module("RegScript.RV64", (LEAN / "RegScript/RV64.lean").read_bytes())
+    compile_module("SailSlice", slice_instructions())
+    compile_module("SailBridge", (LEAN / "sail/SailBridge.lean").read_bytes())
+
+    for module in ("RVImage", "RVLeaves", "RVLinkedImages"):
+        compile_module(f"RegScript.{module}", (LEAN / f"RegScript/{module}.lean").read_bytes())
+    for folder in ("Load", "Reserve"):
+        compile_module(f"RegScript.RV.{folder}.Image",
+                       (LEAN / f"RegScript/RV/{folder}/Image.lean").read_bytes())
+    compile_module("SailImages", (LEAN / "sail/SailImages.lean").read_bytes())
+
+
+if __name__ == "__main__":
+    BUILD.mkdir(parents=True, exist_ok=True)
+    fetch()
+    with tempfile.TemporaryDirectory(dir=BUILD) as temp:
+        check(Path(temp))
