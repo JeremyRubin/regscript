@@ -88,8 +88,8 @@ def OperandStep.tree (op : OperandStep .span) : Tree :=
       .node "DeclStmt" [.node "VarDecl selector:uint8_t" []],
       .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool" [op.expr]]]]
 
-private def site : Tree := .node "MemberExpr ->site:uint32_t" [machine]
-private def position := arg "position" "uint32_t"
+private def site : Tree := .node "MemberExpr ->cached_position:uint32_t" [machine]
+private def position := readValue "uint32_t" (.node "DeclRefExpr VarDecl position:uint32_t" [])
 
 def SiteWrite.tree : SiteWrite → Tree
   | .setPosition => .node "BinaryOperator =:uint32_t" [site, position]
@@ -97,10 +97,8 @@ def SiteWrite.tree : SiteWrite → Tree
       .node "MemberExpr ->cached_flags:uint8_t" [machine], cast "uint8_t" (literal n.toNat)]
 
 def selectSiteTree (ops : List SiteWrite) : Tree :=
-  .node "FunctionDecl rs_select_site:void (Machine *, uint32_t)" [
-    .node "ParmVarDecl m:Machine *" [], .node "ParmVarDecl position:uint32_t" [],
-    .node "CompoundStmt" [.node "IfStmt" [
-      .node "BinaryOperator !=:int" [readValue "uint32_t" site, position],
-      .node "CompoundStmt" (ops.map SiteWrite.tree)]]]
+  .node "IfStmt" [
+    .node "BinaryOperator !=:int" [readValue "uint32_t" site, position],
+    .node "CompoundStmt" (ops.map SiteWrite.tree)]
 
 end RegScript.RestrictedC

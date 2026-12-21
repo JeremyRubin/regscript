@@ -7,7 +7,10 @@ import RegScript.NativeCache
 namespace RegScript.CSource.Sighash
 open Native VM
 
-def importedSelect := cTree! "memory.c" "rs_select_site" []
+/-- The cache comparison follows resolution of the instruction position. -/
+def importedSelect : Tree :=
+  let body := ValueOperand.handler "sighash" RestrictedC.Verifier.Value.importedSighash
+  (body.get (by rfl))[8]'(by decide)
 
 theorem select_site_source : Site.read importedSelect = some RestrictedC.selectSiteProgram :=
   (Site.read_iff _ _).mpr rfl
@@ -143,16 +146,24 @@ theorem lookup_view (host : HostDigest) (ctx : Context)
         split <;> rfl
   · simp [hi]
 
+/-- The operand reader is one byte past the header. The data field
+is the start of the reader's span within the full program. -/
+def headerOffset (r : Reader) := r.data.getD 0 + r.pos - 1
+
+def position (r : Reader) (operand : UInt8) :=
+  (codePosition (headerOffset r) operand).toUInt32
+
 /-- A successful call reports the advanced program reader, both work
 counters, the resident cache, and the result of the destination write.
 Failure discards the scratch machine as in the verifier. -/
 def call (write : Nat → Bytes → Option α) (host : HostDigest)
-    (dst : Nat) (memory : Bytes) (r : Reader) (w : Charge.Work)
+    (regs : Register → Bytes) (dst : Nat) (memory : Bytes) (r : Reader) (w : Charge.Work)
     (c : Cache) : Option (Reader × Charge.Work × Cache × α) := do
-  let (flag, rest) ← Reader.byte? memory r
+  let (operand, rest) ← Reader.byte? memory r
   let (ok, paid) ← Charge.debit program.cost w
   guard ok
-  let (digest, next) ← lookup host c flag
+  let flag ← hashType {registers := regs} operand
+  let (digest, next) ← lookup host (select c (position r operand)) flag
   let result ← write dst (digest.val.take program.width)
   return (rest, paid, next, result)
 
@@ -162,17 +173,18 @@ theorem call_eq (write : Nat → Bytes → Option α) (host : HostDigest)
     (ctx : Context)
     (faithful : ∀ site f,
       (host site f).map Subtype.val = ctx.sighash site.toNat f)
-    (dst : Nat) (memory : Bytes) (r : Reader) (w : Charge.Work)
+    (regs : Register → Bytes) (dst : Nat) (memory : Bytes) (r : Reader) (w : Charge.Work)
     (c : Cache) {sizeMax : Nat} (backed : r.Live memory sizeMax)
     (budget : w.spent.toNat + w.remaining.toNat < 2^32) :
-    (call write host dst memory r w c).map
+    (call write host regs dst memory r w c).map
         (fun (rest, paid, next, result) =>
           (rest.unread memory, paid.spent.toNat, paid.remaining.toNat,
            next.view, result)) =
       (do
-        let flag :: tail := r.unread memory | none
+        let operand :: tail := r.unread memory | none
         guard (25 ≤ w.remaining.toNat)
-        let (bytes, next) ← c.view.fetch ctx flag
+        let flag ← hashType {registers := regs} operand
+        let (bytes, next) ← (c.view.select (position r operand)).fetch ctx flag
         let result ← write dst bytes
         return (tail, w.spent.toNat + 25, w.remaining.toNat - 25,
                 next, result)) := by
@@ -186,22 +198,26 @@ theorem call_eq (write : Nat → Bytes → Option α) (host : HostDigest)
     cases byte : Reader.byte? memory r with
     | none => simp [byte] at reader
     | some pair =>
-      rcases pair with ⟨flag, rest⟩
+      rcases pair with ⟨operand, rest⟩
       obtain ⟨rfl, _, restEq⟩ :
-          flag = f ∧ rest.Live memory sizeMax ∧ rest.unread memory = tail :=
+          operand = f ∧ rest.Live memory sizeMax ∧ rest.unread memory = tail :=
         by simpa [byte] using reader
       simp only [call, byte, Option.bind_some, bind, pure]
       by_cases funded : 25 ≤ w.remaining.toNat
       · obtain ⟨paid, charge, spent, remaining⟩ :=
           Charge.debit_accounting w 25 budget funded
         simp only [Sighash.charge, charge, Option.bind_some, guard, funded, if_true, pure]
-        rw [← lookup_view host ctx faithful c]
-        cases digest : lookup host c flag with
+        cases resolved : hashType {registers := regs} operand with
         | none => rfl
-        | some v =>
-          rcases v with ⟨d, newCache⟩
-          simp only [Option.map_some, Option.bind_some, output]
-          cases write dst d.val <;> simp [restEq, spent, remaining]
+        | some flag =>
+          simp only [Option.bind_some]
+          rw [← select_view, ← lookup_view host ctx faithful]
+          cases digest : lookup host (select c (position r operand)) flag with
+          | none => rfl
+          | some v =>
+            rcases v with ⟨d, newCache⟩
+            simp only [Option.map_some, Option.bind_some, output]
+            cases write dst d.val <;> simp [restEq, spent, remaining]
       · simp [Sighash.charge, Charge.debit_eq, Nat.lt_of_not_ge funded, funded,
           guard, failure]
 
@@ -215,34 +231,39 @@ theorem native_call (host : HostDigest) (ctx : Context)
     (backed : r.Live memory sizeMax) (work : st.work = w.remaining.toNat)
     (budget : w.spent.toNat + w.remaining.toNat < 2^32) :
     let paid : Machine := {st with work := w.remaining.toNat - 25}
-    (call paid.write host (header.toNat % 16) memory r w c).map
+    (call paid.write host st.registers (header.toNat % 16) memory r w c).map
         (fun (rest, _, next, result) =>
           (rest.unread memory, result, next.view)) =
       (do
-        let flag :: tail := r.unread memory | none
-        let (result, next) ← c.view.sighash ctx st header flag
+        let operand :: tail := r.unread memory | none
+        let flag ← hashType {registers := st.registers} operand
+        let (result, next) ← (c.view.select (position r operand)).sighash ctx st header flag
         return (tail, result, next)) := by
   intro paid
   have eq := congrArg
     (Option.map (fun (rest, _, _, next, result) => (rest, result, next)))
-    (call_eq paid.write host ctx faithful (header.toNat % 16)
+    (call_eq paid.write host ctx faithful st.registers (header.toNat % 16)
       memory r w c backed budget)
   rw [Option.map_map] at eq
   refine eq.trans ?_
   cases r.unread memory with
   | nil => rfl
-  | cons flag tail =>
+  | cons operand tail =>
     by_cases funded : 25 ≤ w.remaining.toNat
     · simp only [DigestCache.sighash, Machine.debit, work, funded, guard,
         if_true, pure, bind, Option.bind_some]
-      cases c.view.fetch ctx flag with
+      cases resolved : hashType {registers := st.registers} operand with
       | none => rfl
-      | some v =>
-        rcases v with ⟨bytes, next⟩
+      | some flag =>
         simp only [Option.bind_some]
-        cases paid.write (header.toNat % 16) bytes with
+        cases (c.view.select (position r operand)).fetch ctx flag with
         | none => rfl
-        | some result => rfl
+        | some v =>
+          rcases v with ⟨bytes, next⟩
+          simp only [Option.bind_some]
+          cases paid.write (header.toNat % 16) bytes with
+          | none => rfl
+          | some result => rfl
     · simp [DigestCache.sighash, Machine.debit, work, funded, guard, failure]
 
 end RegScript.CSource.Sighash

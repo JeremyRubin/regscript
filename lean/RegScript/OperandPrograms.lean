@@ -127,12 +127,4 @@ def runSite (ops : List SiteWrite) (position site : UInt32) (flags : UInt8) : UI
       | .setFlags n => (s.1, n)) (site, flags)
   else (site, flags)
 
-private def SiteWrite.render : SiteWrite → String
-  | .setPosition => "        m->site = position;"
-  | .setFlags n => s!"        m->cached_flags = {n};"
-
-def rsSelectSiteC := String.intercalate "\n" (
-  ["void rs_select_site(Machine *m, uint32_t position)", "{", "    if (m->site != position) {"] ++
-  selectSiteProgram.map SiteWrite.render ++ ["    }", "}"])
-
 end RegScript.RestrictedC

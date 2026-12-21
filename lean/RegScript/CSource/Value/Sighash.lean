@@ -9,7 +9,7 @@ set_option maxRecDepth 8192
 
 private def read : Tree → Option Nat
   | .node "BinaryOperator ||:int" [flag,pay] => do
-    guard (readByte "flag" flag)
+    guard (readByte "operand" flag)
     size (← failedDebit pay)
   | _ => none
 
@@ -58,9 +58,9 @@ private def miss : Tree → Bool
   | .node "BinaryOperator ||:int" [.node "UnaryOperator !:int" [ptr],
       .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [fn,
         .node "ImplicitCastExpr LValueToRValue:void *" [.node "MemberExpr ->user:void *const" [v]],f,
-        .node "ImplicitCastExpr LValueToRValue:uint32_t" [.node "MemberExpr ->site:uint32_t" [m]],dst]]] =>
+        pos,dst]]] =>
     callback ptr && callback fn && verifier v && loaded "flag" "uint8_t" f &&
-      DirectoryLoop.machine m && slot dst
+      loaded "position" "uint32_t" pos && slot dst
   | _ => false
 
 private def flags : Tree → Bool
@@ -84,8 +84,8 @@ private def lookupBody : Tree → Option Unit
   | _ => none
 
 private def fields (tree : Tree) : Option Value.SighashSpec := do
-  let [.node "DeclStmt" [.node "VarDecl flag:uint8_t" []],check,
-       .node "DeclStmt" [.node "VarDecl index:unsigned int" []],select,cache,
+  let [.node "DeclStmt" [.node "VarDecl operand:uint8_t" []],check,_,_,
+       .node "DeclStmt" [.node "VarDecl index:unsigned int" []],select,_,_,_,cache,
        .node "ReturnStmt" [write]] ← handler "sighash" tree | none
   let cost ← read (← DirectoryLoop.reject check)
   let (small,first,last,bias) ← selectIndex select
