@@ -68,7 +68,7 @@ the machine allocates the memory regions from their declarations, and the walker
 reads operands and updates the meter on that same frame. Its terminal
 observation includes all 161 receipt bits. `RawSpend.spend_program`
 identifies the public raw spend with execution of this program.
-[Closed program](../lean/RegScript/NanoRawVerifier.lean) · [Wire inputs](../lean/RegScript/NanoRawSpend.lean)
+[Closed program](../lean/RegScript/Nano/Raw/Verifier.lean) · [Wire inputs](../lean/RegScript/Nano/Raw/Spend.lean)
 
 `RawSpend.verify_eq` proves that the raw scalar verifier and Base agree
 for every transaction, input index, witness, and starting budget. For
@@ -83,7 +83,7 @@ the C source model under its workspace and cleanup assumptions.
 [Original spend and terminal theorems](../lean/RegScript/NanoOriginalVerify.lean) ·
 [Mounted value and arithmetic instructions](../lean/RegScript/NanoMountedAtoms.lean) ·
 [The seven memory operations](../lean/RegScript/NanoNamedBankAtom.lean) ·
-[Initial array contents](../lean/RegScript/NanoFreshArray.lean) ·
+[Initial array contents](../lean/RegScript/Nano/Fresh/Array.lean) ·
 [Mounted sighash](../lean/RegScript/NanoMountedSignature.lean) ·
 [Terminal receipt circuit](../lean/RegScript/Nano/Receipt/FinalReceipt.lean) ·
 [Public receipt equivalence](../lean/RegScript/Nano/Receipt/ReceiptOutput.lean) ·

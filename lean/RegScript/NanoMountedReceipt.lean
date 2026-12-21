@@ -1,5 +1,5 @@
 import RegScript.NanoMountedTrace
-import RegScript.NanoRawReceipt
+import RegScript.Nano.Raw.Receipt
 import RegScript.Nano.Receipt.ReceiptOutput
 import RegScript.NanoOriginalDebit
 

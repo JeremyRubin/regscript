@@ -1,5 +1,5 @@
 import RegScript.NanoOriginalExecution
-import RegScript.NanoCryptoInit
+import RegScript.Nano.Hashing.CryptoInit
 
 namespace RegScript.NanoBase.MountedExecution
 open MountedSeed PresentedExecution OperandFrame

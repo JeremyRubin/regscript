@@ -1,4 +1,4 @@
-import RegScript.NanoMountedDirectory
+import RegScript.Nano.Mounted.Directory
 import RegScript.NanoMountedCursor
 import RegScript.ReleaseRepeatBounds
 

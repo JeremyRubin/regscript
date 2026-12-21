@@ -419,7 +419,7 @@ spent output, scans the code, sets up the memory regions, and runs the instructi
 It computes hashes, signature sites, and curve results within the program
 and returns the complete 161-bit receipt. Its basic operations include
 literals, NAND, sequences, branches, bounded loops, and rejection.
-[Raw verifier](RegScript/NanoRawVerifier.lean) · [Original inputs](RegScript/NanoRawSpend.lean) ·
+[Raw verifier](RegScript/Nano/Raw/Verifier.lean) · [Original inputs](RegScript/Nano/Raw/Spend.lean) ·
 [Bit evaluator](RegScript/Nano/Circuit/Machine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
 
 For the historical transport, `RawSpend.verify_eq` proves that scalar

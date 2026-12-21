@@ -1,6 +1,6 @@
 import RegScript.NanoMountedVerification
 import RegScript.NanoOriginalDebit
-import RegScript.NanoRawVerifier
+import RegScript.Nano.Raw.Verifier
 
 namespace RegScript.NanoBase.MountedTrace
 open PresentedExecution MountedSeed PresentedScan OperandFrame ReleaseControl TapeWalk

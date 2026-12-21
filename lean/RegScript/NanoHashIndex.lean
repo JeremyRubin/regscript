@@ -1,5 +1,5 @@
 import RegScript.NanoNodeHash
-import RegScript.NanoTapeInvocation
+import RegScript.Nano.Control.TapeInvocation
 import RegScript.CValueFields
 
 namespace RegScript.NanoBase.WalkHashOps

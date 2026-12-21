@@ -1,5 +1,5 @@
 import RegScript.NanoAtomBytes
-import RegScript.NanoRangePath
+import RegScript.Nano.Control.RangePath
 
 namespace RegScript.NanoBase.AtomPath
 open ProgramTokens ReleaseControl

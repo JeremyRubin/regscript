@@ -1,5 +1,5 @@
 import RegScript.NanoOriginalReceipt
-import RegScript.NanoRawEvaluation
+import RegScript.Nano.Raw.Evaluation
 import RegScript.Nano.Admission.Auth
 import RegScript.BaseModeProof
 

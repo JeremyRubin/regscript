@@ -1,4 +1,4 @@
-import RegScript.NanoCryptoInit
+import RegScript.Nano.Hashing.CryptoInit
 import RegScript.NanoSignatureState
 
 namespace RegScript.NanoBase.WalkTransaction

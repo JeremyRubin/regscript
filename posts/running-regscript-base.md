@@ -87,7 +87,7 @@ the state from the previous one. A branch can use its condition bit to
 select which arm's state to pass on. The closed NanoBase verifier uses
 the public input shape to set its storage and bounds. The transaction
 and witness bytes are still inputs to that program.
-[Closed bit-register program](../lean/RegScript/NanoRawVerifier.lean)
+[Closed bit-register program](../lean/RegScript/Nano/Raw/Verifier.lean)
 
 The Nano hash evaluator can compute the same NAND operation on 32
 pairs of bits with one word operation. Lean proves that the digest
@@ -128,7 +128,7 @@ to raw witnesses. Base and `--nano` also accept resident compact Zstd
 through the same C decoder. A register
 write records only the bits it updates. Lean checks that these evaluators
 follow the bit-level rules.
-[Integrated verifier](../lean/RegScript/Nano/Verifier.lean) · [Closed bit-register program](../lean/RegScript/NanoRawVerifier.lean)
+[Integrated verifier](../lean/RegScript/Nano/Verifier.lean) · [Closed bit-register program](../lean/RegScript/Nano/Raw/Verifier.lean)
 
 The scalar evaluator has its own timings. Even a one-byte `READ` must
 pass the scan, check the budget, write a register, and check for leftover
@@ -188,7 +188,7 @@ only runs once. Parsing the fixture still happens outside the timer.
 The native evaluator uses the scan to find instruction ranges, hashes
 bytes from the bit program, and runs curve arithmetic in machine words.
 Lean checks each shortcut against the bit program.
-[Raw evaluator](../lean/RegScript/NanoRawEvaluation.lean) · [Gate evaluator](../lean/RegScript/Nano/Circuit/SparseFrame.lean)
+[Raw evaluator](../lean/RegScript/Nano/Raw/Evaluation.lean) · [Gate evaluator](../lean/RegScript/Nano/Circuit/SparseFrame.lean)
 
 ## What the last instruction had to prove
 

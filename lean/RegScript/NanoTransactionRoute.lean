@@ -1,6 +1,6 @@
 import RegScript.NanoAtomBytes
 import RegScript.NanoArithmeticArm
-import RegScript.NanoRawVerifier
+import RegScript.Nano.Raw.Verifier
 import RegScript.NanoMountedLocated
 
 set_option maxRecDepth 8192

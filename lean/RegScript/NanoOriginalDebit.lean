@@ -1,4 +1,4 @@
-import RegScript.NanoOriginalAdmission
+import RegScript.Nano.Original.Admission
 import RegScript.Nano.Admission.EntryReceipt
 
 namespace RegScript.NanoBase.PresentedAdmission

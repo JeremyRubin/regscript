@@ -1,6 +1,6 @@
 import RegScript.NanoMountedSelector
 import RegScript.NanoMountedEffects
-import RegScript.NanoTapeCall
+import RegScript.Nano.Control.TapeCall
 
 namespace RegScript.NanoBase.TapeBytes
 open ProgramTokens ReleaseControl ControlBranch TapeWalk CandidateProbe

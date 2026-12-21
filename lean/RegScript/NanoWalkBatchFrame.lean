@@ -1,6 +1,6 @@
 import RegScript.Nano.Walk.Batch
 import RegScript.Nano.Control.TapeField
-import RegScript.NanoTapeInvocation
+import RegScript.Nano.Control.TapeInvocation
 
 namespace RegScript.NanoBase.WalkBatch
 open ControlBranch CandidateProbe ReleaseBatch

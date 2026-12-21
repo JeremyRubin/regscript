@@ -1,4 +1,4 @@
-import RegScript.NanoTapeRefinement
+import RegScript.Nano.Control.TapeRefinement
 import RegScript.Nano.Operand.Store
 
 namespace RegScript.NanoBase.CursorState

@@ -1,6 +1,6 @@
 import RegScript.NanoAtomBytes
 import RegScript.NanoMountedCondition
-import RegScript.NanoMountedRoutine
+import RegScript.Nano.Mounted.Routine
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace

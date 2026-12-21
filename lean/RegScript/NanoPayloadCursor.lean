@@ -1,5 +1,5 @@
 import RegScript.NanoMountedRow
-import RegScript.NanoOriginalAdmission
+import RegScript.Nano.Original.Admission
 import RegScript.Nano.Presented.Pins
 
 set_option maxRecDepth 8192

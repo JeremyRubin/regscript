@@ -1,4 +1,4 @@
-import RegScript.NanoRawVerifier
+import RegScript.Nano.Raw.Verifier
 import RegScript.NanoCryptoState
 
 set_option maxRecDepth 8192

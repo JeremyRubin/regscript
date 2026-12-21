@@ -1,6 +1,6 @@
 import RegScript.NanoTimelockOpcode
 import RegScript.NanoMeteredOperand
-import RegScript.NanoPresentedExecution
+import RegScript.Nano.Presented.Execution
 import RegScript.Nano.Control.LoopOrdinal
 
 namespace RegScript.NanoBase.WalkTransaction
