@@ -1,4 +1,4 @@
-import RegScript.NanoGatherAll
+import RegScript.Nano.Segments.GatherAll
 import RegScript.NanoFieldCharge
 import RegScript.NanoDigitsSource
 import RegScript.NanoFieldRows

@@ -1,5 +1,5 @@
 import RegScript.Nano.Program.FramedPolicy
-import RegScript.NanoOperandBounds
+import RegScript.Nano.Operand.Bounds
 import RegScript.Nano.Mounted.Row
 import RegScript.Nano.Meter.MeterCharge
 

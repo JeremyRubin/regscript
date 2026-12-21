@@ -1,5 +1,5 @@
 import RegScript.NanoVectorSource
-import RegScript.NanoGatherScalar
+import RegScript.Nano.Segments.GatherScalar
 import RegScript.Nano.Mounted.Row
 
 set_option maxRecDepth 8192

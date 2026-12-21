@@ -1,6 +1,6 @@
 import RegScript.NanoLocatedCommit
 import RegScript.NanoSiteInputs
-import RegScript.NanoMountedSite
+import RegScript.Nano.Mounted.Site
 
 namespace RegScript.NanoBase.WalkTransaction
 open ControlBranch CandidateProbe OperandFrame ReleaseMachine TransactionFields VM

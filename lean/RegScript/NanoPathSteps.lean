@@ -1,4 +1,4 @@
-import RegScript.NanoPathWorkspace
+import RegScript.Nano.Path.Workspace
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 800000

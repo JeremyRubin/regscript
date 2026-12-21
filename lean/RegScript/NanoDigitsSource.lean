@@ -1,6 +1,6 @@
 import RegScript.NanoLiteralSource
 import RegScript.Nano.Program.FramedPolicy
-import RegScript.NanoOperandBounds
+import RegScript.Nano.Operand.Bounds
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.WalkFields

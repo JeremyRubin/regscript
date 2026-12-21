@@ -81,7 +81,7 @@ the C source model under its workspace and cleanup assumptions.
 [All-input theorems](../lean/RegScript/NanoProgramReceipt.lean) ·
 [PATH instruction](../lean/RegScript/NanoPathAtom.lean) ·
 [Original spend and terminal theorems](../lean/RegScript/NanoOriginalVerify.lean) ·
-[Mounted value and arithmetic instructions](../lean/RegScript/NanoMountedAtoms.lean) ·
+[Mounted value and arithmetic instructions](../lean/RegScript/Nano/Mounted/Atoms.lean) ·
 [The seven memory operations](../lean/RegScript/NanoNamedBankAtom.lean) ·
 [Initial array contents](../lean/RegScript/Nano/Fresh/Array.lean) ·
 [Mounted sighash](../lean/RegScript/Nano/Mounted/Signature.lean) ·

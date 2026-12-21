@@ -1,4 +1,4 @@
-import RegScript.NanoTransactionTrace
+import RegScript.Nano.Transaction.Trace
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.RawSpend.TransactionArm

@@ -1,5 +1,5 @@
 import RegScript.NanoDoubleHashSource
-import RegScript.NanoSegmentEntry
+import RegScript.Nano.Segments.SegmentEntry
 
 namespace RegScript.NanoBase.WalkHashOps
 open VM ReleaseMachine MountedTrace

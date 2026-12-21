@@ -1,6 +1,6 @@
 import RegScript.NanoSiteSlots
 import RegScript.Nano.Control.TapeBytes
-import RegScript.NanoLocatedValue
+import RegScript.Nano.Control.LocatedValue
 import RegScript.Nano.Meter.MeterViews
 
 namespace RegScript.NanoBase.WalkSite

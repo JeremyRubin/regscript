@@ -1,4 +1,4 @@
-import RegScript.NanoTransactionContext
+import RegScript.Nano.Transaction.Context
 import RegScript.NanoOriginalContext
 import RegScript.NanoFundedSource
 

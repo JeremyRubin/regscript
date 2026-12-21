@@ -1,4 +1,4 @@
-import RegScript.NanoOperandBounds
+import RegScript.Nano.Operand.Bounds
 import RegScript.Nano.Program.FramedPolicy
 import RegScript.Nano.Meter.MeterCharge
 

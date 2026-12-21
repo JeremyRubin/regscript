@@ -1,5 +1,5 @@
 import RegScript.Nano.Mounted.Operand
-import RegScript.NanoOperandBounds
+import RegScript.Nano.Operand.Bounds
 import RegScript.Nano.Walk.Equal
 
 set_option maxRecDepth 8192

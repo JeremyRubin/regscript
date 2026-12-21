@@ -1,5 +1,5 @@
 import RegScript.Nano.Storage.CursorState
-import RegScript.NanoSiteLocated
+import RegScript.Nano.Site.Located
 
 namespace RegScript.NanoBase.WalkSite
 open CursorState OperandFrame TapeWalk TapeRefinement

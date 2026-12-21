@@ -1,6 +1,6 @@
 import RegScript.NanoPathFold
 import RegScript.NanoPathSource
-import RegScript.NanoHashPosition
+import RegScript.Nano.Hashing.HashPosition
 import RegScript.NanoPayloadCursor
 import RegScript.NanoPublishHash
 

@@ -1,8 +1,8 @@
 import RegScript.NanoOriginalVerify
-import RegScript.NanoMountedAtoms
+import RegScript.Nano.Mounted.Atoms
 import RegScript.NanoNamedBankAtom
 import RegScript.NanoMountedBatchAtom
-import RegScript.NanoBorrowedRegions
+import RegScript.Nano.Storage.BorrowedRegions
 import RegScript.NanoTransactionStep
 import RegScript.Nano.Mounted.Depth
 import RegScript.Nano.Mounted.AltPush

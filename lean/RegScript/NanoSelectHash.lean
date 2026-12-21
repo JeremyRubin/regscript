@@ -1,4 +1,4 @@
-import RegScript.NanoGatherScalar
+import RegScript.Nano.Segments.GatherScalar
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace

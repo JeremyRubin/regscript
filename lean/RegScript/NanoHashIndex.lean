@@ -1,4 +1,4 @@
-import RegScript.NanoNodeHash
+import RegScript.Nano.Hashing.NodeHash
 import RegScript.Nano.Control.TapeInvocation
 import RegScript.CValueFields
 

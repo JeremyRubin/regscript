@@ -1,4 +1,4 @@
-import RegScript.NanoLocatedValue
+import RegScript.Nano.Control.LocatedValue
 
 namespace RegScript.NanoBase.WalkTransaction
 open VM ReleaseMachine ControlBranch CandidateProbe OperandFrame

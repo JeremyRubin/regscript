@@ -1,4 +1,4 @@
-import RegScript.NanoBorrowedRegions
+import RegScript.Nano.Storage.BorrowedRegions
 import RegScript.Nano.Stack.StackStages
 import RegScript.NanoEqualRows
 import RegScript.NanoEncodingSource

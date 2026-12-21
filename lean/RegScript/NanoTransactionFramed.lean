@@ -1,4 +1,4 @@
-import RegScript.NanoTransactionTrace
+import RegScript.Nano.Transaction.Trace
 import RegScript.NanoMountedLocated
 
 namespace RegScript.NanoBase.WalkTransaction

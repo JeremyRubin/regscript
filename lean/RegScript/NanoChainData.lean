@@ -1,6 +1,6 @@
 import RegScript.NanoPublishHash
 import RegScript.NanoGatherCount
-import RegScript.NanoChainSteps
+import RegScript.Nano.Hashing.ChainSteps
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace

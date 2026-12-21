@@ -1,5 +1,5 @@
 import RegScript.NanoTransactionRoute
-import RegScript.NanoBorrowedRegions
+import RegScript.Nano.Storage.BorrowedRegions
 import RegScript.Nano.Mounted.Operand
 import RegScript.Nano.Mounted.Row
 

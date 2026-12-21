@@ -1,4 +1,4 @@
-import RegScript.NanoGatherAll
+import RegScript.Nano.Segments.GatherAll
 import RegScript.Nano.Control.AtomBytes
 
 namespace RegScript.NanoBase.MountedTrace

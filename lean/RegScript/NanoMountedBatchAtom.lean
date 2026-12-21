@@ -1,4 +1,4 @@
-import RegScript.NanoMountedBatchCall
+import RegScript.Nano.Mounted.BatchCall
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace

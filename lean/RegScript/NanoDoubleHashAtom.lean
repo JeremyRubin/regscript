@@ -1,7 +1,7 @@
 import RegScript.NanoTransactionRoute
-import RegScript.NanoTransactionTrace
-import RegScript.NanoHashWorkspace
-import RegScript.NanoNodeHash
+import RegScript.Nano.Transaction.Trace
+import RegScript.Nano.Hashing.HashWorkspace
+import RegScript.Nano.Hashing.NodeHash
 import RegScript.NanoDoubleHashSource
 import RegScript.Nano.Mounted.Depth
 
