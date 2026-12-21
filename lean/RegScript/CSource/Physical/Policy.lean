@@ -100,7 +100,7 @@ def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : Rele
 
 def policy (host : Host) (ords : List Nat) (offset dst : Nat) :
     Action ctx (ReleaseMachine.sourcePolicy host ords offset dst) := by
-  unfold ReleaseMachine.sourcePolicy ReleaseMachine.sourceSite
+  unfold ReleaseMachine.sourcePolicy HeaderProgram.policyCall ReleaseMachine.sourceSite
   normalizeOpcode
   repeat' first | exact site _ _ _ _ | exact policyArm _ _ _ _ _ | opcodeStep
 

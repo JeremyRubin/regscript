@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.Execution
 import RegScript.CSource.Site.Cache
 import RegScript.CSource.Site.Execution
 import RegScript.CSource.Policy.Arithmetic
@@ -208,8 +209,8 @@ def policy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit := do
 boundary handlers, and the source-linked byte and truth loops. -/
 def sourcePolicy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit := do
   let op ← (ReleaseEffects.words ords.head?).codeByte
-  if op = 0x1b then sourceSite host ords offset
-  else runArm true host ords op dst (ReleaseRoute.route op)
+  HeaderProgram.policyCall op dst (fun _ => sourceSite host ords offset)
+    (fun kind dest => runArm true host ords kind dest (ReleaseRoute.route kind))
 
 private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
     runArm true host ords op dst a = runArm false host ords op dst a := by
@@ -223,6 +224,7 @@ private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
 
 theorem sourcePolicy_eq (host : Host) (ords : List Nat) (offset dst : Nat) :
     sourcePolicy host ords offset dst = policy host ords offset dst := by
-  simp [sourcePolicy, sourceSite_eq, policy, ReleaseEffects.words_eq, effects, ReleaseRoute.route_eq, runArm_eq]
+  simp [sourcePolicy, HeaderProgram.policyCall_eq, sourceSite_eq, policy, ReleaseEffects.words_eq,
+    effects, ReleaseRoute.route_eq, runArm_eq]
 
 end RegScript.ReleaseMachine
