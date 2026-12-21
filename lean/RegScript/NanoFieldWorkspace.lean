@@ -1,7 +1,7 @@
 import RegScript.NanoTransactionRoute
 import RegScript.NanoBorrowedRegions
-import RegScript.NanoMountedOperand
-import RegScript.NanoMountedRow
+import RegScript.Nano.Mounted.Operand
+import RegScript.Nano.Mounted.Row
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace

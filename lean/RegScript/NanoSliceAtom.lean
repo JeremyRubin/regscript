@@ -1,6 +1,6 @@
 import RegScript.NanoSliceSource
 import RegScript.NanoFieldCharge
-import RegScript.NanoMountedDepth
+import RegScript.Nano.Mounted.Depth
 import RegScript.Nano.Control.AtomBytes
 import RegScript.NanoMountedEqual
 

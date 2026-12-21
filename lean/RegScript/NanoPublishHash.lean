@@ -1,6 +1,6 @@
 import RegScript.NanoVectorSource
 import RegScript.NanoGatherScalar
-import RegScript.NanoMountedRow
+import RegScript.Nano.Mounted.Row
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace

@@ -1,4 +1,4 @@
-import RegScript.NanoMeteredOperand
+import RegScript.Nano.Meter.MeteredOperand
 import RegScript.Nano.Mounted.Values
 import RegScript.Nano.Mounted.Meter
 import RegScript.Nano.Control.ConditionDecision

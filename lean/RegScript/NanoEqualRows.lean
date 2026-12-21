@@ -1,5 +1,5 @@
 import RegScript.NanoMountedEqual
-import RegScript.NanoMountedDepth
+import RegScript.Nano.Mounted.Depth
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.WalkEqual

@@ -1,6 +1,6 @@
 import RegScript.Nano.Bank.Read
-import RegScript.NanoStackDepth
-import RegScript.NanoRollRemoval
+import RegScript.Nano.Stack.StackDepth
+import RegScript.Nano.Stack.RollRemoval
 
 namespace RegScript.NanoBase.WalkStack
 open OperandFrame CandidateProbe ControlBranch ReleaseMachine

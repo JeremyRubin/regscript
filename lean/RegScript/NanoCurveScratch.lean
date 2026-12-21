@@ -1,5 +1,5 @@
 import RegScript.NanoCurveContext
-import RegScript.NanoMountedOperand
+import RegScript.Nano.Mounted.Operand
 import RegScript.NanoMountedEqual
 
 set_option maxRecDepth 8192

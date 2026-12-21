@@ -1,4 +1,4 @@
-import RegScript.NanoStackDepth
+import RegScript.Nano.Stack.StackDepth
 import RegScript.Nano.Meter.MeterCharge
 
 namespace RegScript.NanoBase.WalkStack

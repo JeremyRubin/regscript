@@ -1,4 +1,4 @@
-import RegScript.NanoMountedOperand
+import RegScript.Nano.Mounted.Operand
 import RegScript.NanoOperandBounds
 import RegScript.Nano.Walk.Equal
 

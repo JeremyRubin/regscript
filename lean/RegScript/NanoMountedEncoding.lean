@@ -1,5 +1,5 @@
 import RegScript.NanoBorrowedRegions
-import RegScript.NanoStackStages
+import RegScript.Nano.Stack.StackStages
 import RegScript.NanoEqualRows
 import RegScript.NanoEncodingSource
 

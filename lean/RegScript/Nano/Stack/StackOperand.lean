@@ -1,5 +1,5 @@
-import RegScript.NanoMountedDepth
-import RegScript.NanoMountedOperand
+import RegScript.Nano.Mounted.Depth
+import RegScript.Nano.Mounted.Operand
 
 namespace RegScript.NanoBase.MountedTrace
 open CandidateProbe OperandFrame TapeRefinement TapeWalk ControlBranch PresentedExecution ReleaseMachine

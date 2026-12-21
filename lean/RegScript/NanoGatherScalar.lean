@@ -1,6 +1,6 @@
 import RegScript.NanoHashPosition
 import RegScript.NanoPathWorkspace
-import RegScript.NanoMountedDepth
+import RegScript.Nano.Mounted.Depth
 import RegScript.NanoOperandBounds
 
 set_option maxRecDepth 8192

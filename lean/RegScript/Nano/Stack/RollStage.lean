@@ -1,6 +1,6 @@
-import RegScript.NanoStackPickWrite
-import RegScript.NanoStackPickPlan
-import RegScript.NanoMountedAltPush
+import RegScript.Nano.Stack.StackPickWrite
+import RegScript.Nano.Stack.StackPickPlan
+import RegScript.Nano.Mounted.AltPush
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace

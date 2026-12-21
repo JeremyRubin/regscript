@@ -1,4 +1,4 @@
-import RegScript.NanoValueWidths
+import RegScript.Nano.Values.ValueWidths
 
 namespace RegScript.NanoBase.TapeBytes
 open ReleaseControl VM

@@ -1,5 +1,5 @@
 import RegScript.NanoCurveRoute
-import RegScript.NanoStackStages
+import RegScript.Nano.Stack.StackStages
 import RegScript.Nano.Mounted.Meter
 
 namespace RegScript.NanoBase.WalkCurve

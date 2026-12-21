@@ -1,4 +1,4 @@
-import RegScript.NanoBankRemoval
+import RegScript.Nano.Bank.Removal
 
 namespace RegScript.NanoBase.OperandFrame.StoreFrame
 open ReleaseMachine CandidateProbe

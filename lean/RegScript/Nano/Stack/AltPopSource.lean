@@ -1,5 +1,5 @@
-import RegScript.NanoStackDepth
-import RegScript.NanoBankPopSource
+import RegScript.Nano.Stack.StackDepth
+import RegScript.Nano.Bank.PopSource
 
 namespace RegScript.NanoBase.WalkStack
 open ReleaseMachine

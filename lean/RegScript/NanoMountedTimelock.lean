@@ -1,5 +1,5 @@
 import RegScript.NanoTimelockOpcode
-import RegScript.NanoMeteredOperand
+import RegScript.Nano.Meter.MeteredOperand
 import RegScript.Nano.Presented.Execution
 import RegScript.Nano.Control.LoopOrdinal
 

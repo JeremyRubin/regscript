@@ -1,4 +1,4 @@
-import RegScript.NanoMountedRow
+import RegScript.Nano.Mounted.Row
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 700000

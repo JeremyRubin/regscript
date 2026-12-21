@@ -3,7 +3,7 @@ import RegScript.NanoTransactionTrace
 import RegScript.NanoHashWorkspace
 import RegScript.NanoNodeHash
 import RegScript.NanoDoubleHashSource
-import RegScript.NanoMountedDepth
+import RegScript.Nano.Mounted.Depth
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 900000

@@ -1,5 +1,5 @@
 import RegScript.NanoHashCharge
-import RegScript.NanoMountedRow
+import RegScript.Nano.Mounted.Row
 import RegScript.NanoOperandBounds
 import RegScript.Nano.Program.FramedPolicy
 

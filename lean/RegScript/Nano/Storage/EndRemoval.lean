@@ -1,4 +1,4 @@
-import RegScript.NanoRetiredAges
+import RegScript.Nano.Stack.RetiredAges
 import RegScript.Nano.Bank.PushEffect
 
 namespace RegScript.NanoBase.WalkBank

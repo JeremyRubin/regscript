@@ -1,5 +1,5 @@
 import RegScript.NanoSegmentAppend
-import RegScript.NanoRollRows
+import RegScript.Nano.Stack.RollRows
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.WalkSegments

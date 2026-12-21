@@ -1,6 +1,6 @@
 import RegScript.Nano.Program.FramedPolicy
 import RegScript.NanoOperandBounds
-import RegScript.NanoMountedRow
+import RegScript.Nano.Mounted.Row
 import RegScript.Nano.Meter.MeterCharge
 
 namespace RegScript.NanoBase.WalkCurve

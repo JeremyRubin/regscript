@@ -1,5 +1,5 @@
 import RegScript.NanoMountedEncoding
-import RegScript.NanoStackOperand
+import RegScript.Nano.Stack.StackOperand
 import RegScript.Nano.Control.AtomBytes
 
 set_option maxRecDepth 8192

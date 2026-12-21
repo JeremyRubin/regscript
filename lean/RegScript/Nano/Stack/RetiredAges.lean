@@ -1,4 +1,4 @@
-import RegScript.NanoBankRetire
+import RegScript.Nano.Bank.Retire
 
 namespace RegScript.NanoBase.WalkBank
 open OperandFrame

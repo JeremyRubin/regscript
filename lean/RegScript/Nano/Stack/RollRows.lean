@@ -1,5 +1,5 @@
-import RegScript.NanoTakenStore
-import RegScript.NanoEndRemoval
+import RegScript.Nano.Storage.TakenStore
+import RegScript.Nano.Storage.EndRemoval
 
 namespace RegScript.NanoBase.WalkBank
 open OperandFrame ControlBranch

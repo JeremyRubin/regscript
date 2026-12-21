@@ -1,5 +1,5 @@
-import RegScript.NanoBankPopSource
-import RegScript.NanoEndRemoval
+import RegScript.Nano.Bank.PopSource
+import RegScript.Nano.Storage.EndRemoval
 import RegScript.Nano.Bank.Read
 import RegScript.Nano.Bank.Selection
 

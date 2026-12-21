@@ -1,5 +1,5 @@
 import RegScript.NanoSegmentTrim
-import RegScript.NanoStackStages
+import RegScript.Nano.Stack.StackStages
 
 namespace RegScript.NanoBase.WalkSegments
 open OperandFrame CandidateProbe ReleaseMachine

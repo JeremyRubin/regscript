@@ -1,6 +1,6 @@
-import RegScript.NanoAltPopSource
-import RegScript.NanoAltPushSource
-import RegScript.NanoStackPickSource
+import RegScript.Nano.Stack.AltPopSource
+import RegScript.Nano.Stack.AltPushSource
+import RegScript.Nano.Stack.StackPickSource
 
 namespace RegScript.NanoBase.WalkBank.Checks
 open OperandFrame ControlBranch ReleaseMachine

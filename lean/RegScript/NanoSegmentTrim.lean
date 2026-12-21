@@ -1,5 +1,5 @@
 import RegScript.Nano.Walk.Segments
-import RegScript.NanoRollRows
+import RegScript.Nano.Stack.RollRows
 
 namespace RegScript.NanoBase.WalkSegments
 open OperandFrame ControlBranch CandidateProbe

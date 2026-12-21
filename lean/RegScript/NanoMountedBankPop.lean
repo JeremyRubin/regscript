@@ -1,5 +1,5 @@
 import RegScript.Nano.Mounted.BankRead
-import RegScript.NanoBankPopPlan
+import RegScript.Nano.Bank.PopPlan
 
 namespace RegScript.NanoBase.MountedTrace
 open CandidateProbe OperandFrame PresentedExecution TapeRefinement TapeWalk ControlBranch ReleaseMachine

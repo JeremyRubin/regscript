@@ -1,4 +1,4 @@
-import RegScript.NanoMeteredOperand
+import RegScript.Nano.Meter.MeteredOperand
 import RegScript.NanoEncodingSource
 
 namespace RegScript.NanoBase.WalkEncoding

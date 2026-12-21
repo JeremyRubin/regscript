@@ -1,5 +1,5 @@
 import RegScript.NanoCurveScratch
-import RegScript.NanoMountedRow
+import RegScript.Nano.Mounted.Row
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.RawSpend

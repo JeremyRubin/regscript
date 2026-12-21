@@ -1,5 +1,5 @@
-import RegScript.NanoMountedRow
-import RegScript.NanoStackWidth
+import RegScript.Nano.Mounted.Row
+import RegScript.Nano.Stack.StackWidth
 
 set_option maxRecDepth 8192
 

@@ -1,7 +1,7 @@
 import RegScript.NanoFieldCharge
 import RegScript.NanoFieldDigits
 import RegScript.NanoDigitsSource
-import RegScript.NanoMountedDepth
+import RegScript.Nano.Mounted.Depth
 import RegScript.Nano.Control.AtomBytes
 
 set_option maxRecDepth 8192

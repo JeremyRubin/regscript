@@ -1,7 +1,7 @@
-import RegScript.NanoStackStages
-import RegScript.NanoMountedDepth
-import RegScript.NanoAltPopSource
-import RegScript.NanoBankPopPlan
+import RegScript.Nano.Stack.StackStages
+import RegScript.Nano.Mounted.Depth
+import RegScript.Nano.Stack.AltPopSource
+import RegScript.Nano.Bank.PopPlan
 import RegScript.Nano.Mounted.Meter
 
 set_option maxRecDepth 8192

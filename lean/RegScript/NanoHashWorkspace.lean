@@ -1,6 +1,6 @@
 import RegScript.NanoHashRound
 import RegScript.NanoBorrowedRegions
-import RegScript.NanoMountedOperand
+import RegScript.Nano.Mounted.Operand
 import RegScript.NanoHashCharge
 
 set_option maxRecDepth 8192

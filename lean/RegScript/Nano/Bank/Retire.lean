@@ -1,4 +1,4 @@
-import RegScript.NanoBankRemoval
+import RegScript.Nano.Bank.Removal
 
 set_option maxRecDepth 8192
 

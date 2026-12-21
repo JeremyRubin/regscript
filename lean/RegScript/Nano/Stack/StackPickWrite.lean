@@ -1,4 +1,4 @@
-import RegScript.NanoStackPickSource
+import RegScript.Nano.Stack.StackPickSource
 import RegScript.Nano.Bank.PushEffect
 
 namespace RegScript.NanoBase.WalkStack

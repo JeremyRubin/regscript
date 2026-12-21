@@ -1,5 +1,5 @@
 import RegScript.NanoPayloadRoute
-import RegScript.NanoMountedDepth
+import RegScript.Nano.Mounted.Depth
 
 namespace RegScript.NanoBase.MountedTrace
 open CandidateProbe ControlBranch TapeWalk PresentedExecution ReleaseMachine

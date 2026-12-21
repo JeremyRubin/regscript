@@ -1,4 +1,4 @@
-import RegScript.NanoOperandCapture
+import RegScript.Nano.Operand.Capture
 import RegScript.Nano.Meter.MeterViews
 
 set_option maxRecDepth 8192

@@ -1,4 +1,4 @@
-import RegScript.NanoBatchVisits
+import RegScript.Nano.Batch.Visits
 
 namespace RegScript.NanoBase.WalkBatch
 open ControlBranch CandidateProbe

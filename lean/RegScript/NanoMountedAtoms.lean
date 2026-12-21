@@ -1,5 +1,5 @@
 import RegScript.NanoMountedNumbers
-import RegScript.NanoValueWidths
+import RegScript.Nano.Values.ValueWidths
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 450000

@@ -1,7 +1,7 @@
 import RegScript.NanoCurveWrite
 import RegScript.NanoSchnorrMode
 import RegScript.NanoSchnorrSource
-import RegScript.NanoStackStages
+import RegScript.Nano.Stack.StackStages
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 600000

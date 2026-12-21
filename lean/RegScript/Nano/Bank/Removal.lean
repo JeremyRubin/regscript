@@ -1,5 +1,5 @@
 import RegScript.Nano.Bank.Overwrite
-import RegScript.NanoPopRows
+import RegScript.Nano.Stack.PopRows
 
 namespace RegScript.NanoBase.OperandFrame.StoreFrame
 open ReleaseMachine CandidateProbe

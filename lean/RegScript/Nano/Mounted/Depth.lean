@@ -1,4 +1,4 @@
-import RegScript.NanoStackDepth
+import RegScript.Nano.Stack.StackDepth
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace

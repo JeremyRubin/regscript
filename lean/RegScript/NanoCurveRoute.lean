@@ -1,7 +1,7 @@
 import RegScript.NanoCurveContext
 import RegScript.NanoCurveLoad
 import RegScript.NanoTransactionRoute
-import RegScript.NanoMountedDepth
+import RegScript.Nano.Mounted.Depth
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.RawSpend

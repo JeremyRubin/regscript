@@ -1,4 +1,4 @@
-import RegScript.NanoRollRows
+import RegScript.Nano.Stack.RollRows
 
 namespace RegScript.NanoBase.WalkBank
 open OperandFrame ControlBranch

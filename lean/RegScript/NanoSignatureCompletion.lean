@@ -1,5 +1,5 @@
 import RegScript.NanoTransactionFramed
-import RegScript.NanoMountedRow
+import RegScript.Nano.Mounted.Row
 
 namespace RegScript.NanoBase.WalkTransaction
 open ReleaseMachine OperandFrame

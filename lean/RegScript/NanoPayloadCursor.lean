@@ -1,4 +1,4 @@
-import RegScript.NanoMountedRow
+import RegScript.Nano.Mounted.Row
 import RegScript.Nano.Original.Admission
 import RegScript.Nano.Presented.Pins
 

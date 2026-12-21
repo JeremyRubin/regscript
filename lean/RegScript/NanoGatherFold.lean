@@ -1,7 +1,7 @@
 import RegScript.NanoGatherScalar
 import RegScript.NanoSegmentFee
 import RegScript.NanoSegmentSource
-import RegScript.NanoStackDepth
+import RegScript.Nano.Stack.StackDepth
 import RegScript.Nano.Control.AtomBytes
 
 set_option maxRecDepth 8192

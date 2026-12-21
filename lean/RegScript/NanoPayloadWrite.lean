@@ -1,4 +1,4 @@
-import RegScript.NanoMountedRow
+import RegScript.Nano.Mounted.Row
 import RegScript.Nano.Bank.PeekSource
 import RegScript.Nano.Bank.Codec
 

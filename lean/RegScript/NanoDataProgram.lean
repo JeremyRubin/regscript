@@ -4,9 +4,9 @@ import RegScript.NanoNamedBankAtom
 import RegScript.NanoMountedBatchAtom
 import RegScript.NanoBorrowedRegions
 import RegScript.NanoTransactionStep
-import RegScript.NanoMountedDepth
-import RegScript.NanoMountedAltPush
-import RegScript.NanoMountedPick
+import RegScript.Nano.Mounted.Depth
+import RegScript.Nano.Mounted.AltPush
+import RegScript.Nano.Mounted.Pick
 import RegScript.NanoPathAtom
 import RegScript.NanoChainAtom
 import RegScript.NanoVectorAtom

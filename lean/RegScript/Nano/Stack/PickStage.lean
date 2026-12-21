@@ -1,4 +1,4 @@
-import RegScript.NanoRollStage
+import RegScript.Nano.Stack.RollStage
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace
