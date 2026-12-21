@@ -136,6 +136,134 @@ def check_uleb_store(root, env):
     source.write_text(original)
 
 
+def check_rv_images(directory, env):
+    """The same helper interfaces must reject different linked instructions."""
+    def reject(name, text, proofs, via=()):
+        root = directory / "Mutant"
+        image = root.joinpath(*name.split(".")).with_suffix(".lean")
+        image.parent.mkdir(parents=True, exist_ok=True)
+        image.write_text(text)
+        subprocess.run(["lean", "-o", image.with_suffix(".olean"), image],
+                       cwd=directory, env=env, check=True)
+
+        replacements = {name}
+
+        def redirect(module):
+            relative = Path(*module.split(".")).with_suffix(".lean")
+            proof = root / relative
+            proof.parent.mkdir(parents=True, exist_ok=True)
+            source = (LEAN / "RegScript" / relative).read_text()
+            updated = re.sub(r"^import RegScript\.([\w.]+)$",
+                             lambda m: f"import Mutant.{m[1]}" if m[1] in replacements else m[0],
+                             source, flags=re.MULTILINE)
+            if updated == source:
+                raise ValueError(f"{module} does not import a changed module")
+            proof.write_text(updated)
+            return proof
+
+        # Later instructions use the same image through these imports.
+        for module in via:
+            proof = redirect(module)
+            subprocess.run(["lean", "-o", proof.with_suffix(".olean"), proof],
+                           cwd=directory, env=env, check=True)
+            replacements.add(module)
+        for module, theorem in proofs:
+            expect_failure(redirect(module), theorem, env)
+
+    text = (LEAN / "RegScript/RV/Load/Image.lean").read_text()
+    # Reverse the empty-input branch before the 640-byte stack allocation.
+    text = change(text, "0x63, 0x88, 0x08, 0x08", "0x63, 0x98, 0x08, 0x08")
+    reject("RV.Load.Image", text, [("RV.Load.Entry", "entry")])
+
+    text = (LEAN / "RegScript/RV/Load/Image.lean").read_text()
+    # Invert the unsigned flat header length check at word 27.
+    text = change(text, "0x63, 0xe8, 0x58, 0x18", "0x63, 0xf8, 0x58, 0x18")
+    reject("RV.Load.Image", text, [("RV.Load.Width", "check_flat")],
+           via=("RV.Load.Entry", "RV.Load.Header"))
+
+    text = (LEAN / "RegScript/RV/Load/Image.lean").read_text()
+    # Reverse the count-minus-one limit check and the byte-one shortcut.
+    text = change(text, "0x63, 0xfa, 0xc3, 0x0c", "0x63, 0xea, 0xc3, 0x0c")
+    text = change(text, "0x63, 0xf6, 0xc5, 0x1a", "0x63, 0xe6, 0xc5, 0x1a")
+    # Read the second jump's high byte from the low byte's address,
+    # and require both final conditions instead of accepting either.
+    text = change(text, "0x83, 0x47, 0x37, 0x00", "0x83, 0x47, 0x27, 0x00")
+    text = change(text, "0x33, 0x65, 0xb5, 0x00", "0x33, 0x75, 0xb5, 0x00")
+    reject("RV.Load.Image", text,
+           [("RV.Load.Sizes", "extract_step"), ("RV.Load.Marker", "single_marker"),
+            ("RV.Load.JumpRead", "read_step"), ("RV.Load.Fourth", "final_step")],
+           via=("RV.Load.Entry", "RV.Load.Header", "RV.Load.Width", "RV.Load.Reject",
+                "RV.Load.Count", "RV.Load.Word"))
+
+    text = (LEAN / "RegScript/RVImage.lean").read_text()
+    # Read the second tape byte at offset two instead of one.
+    text = change(text, "0x03, 0x46, 0x16, 0x00", "0x03, 0x46, 0x26, 0x00")
+    # Change the first position store from SD to SW.
+    text = change(text, "0x23, 0x38, 0x05, 0x01", "0x23, 0x28, 0x05, 0x01")
+    reject("RVImage", text, [("RVSlot", "execute"), ("RVUlebExec", "execute")])
+
+    text = (LEAN / "RegScript/RVLeaves.lean").read_text()
+    # Store only a halfword of the remaining budget.
+    text = change(text, "0x23, 0x2a, 0xe5, 0x00", "0x23, 0x1a, 0xe5, 0x00")
+    # Return instead of transferring to the visitor in t1.
+    text = change(text, "0x67, 0x00, 0x03, 0x00", "0x67, 0x80, 0x00, 0x00")
+    # Shift the rounded prefix size by 10 instead of 11 when counting pages.
+    text = change(text, "0x1b, 0x57, 0xb7, 0x00", "0x1b, 0x57, 0xa7, 0x00")
+    # Truncate the incoming page number to a byte when installing its owner.
+    text = change(text, "0x23, 0x1c, 0xc7, 0x00", "0x23, 0x0c, 0xc7, 0x00")
+    # Decrement a repeat distance by two instead of one.
+    text = change(text, "0x1b, 0x05, 0xf5, 0xff", "0x1b, 0x05, 0xe5, 0xff")
+    reject("RVLeaves", text, [("RVOffset", "run_offset"),
+                             ("RVCharge", "debit_exec"), ("RVAdvance", "execute"),
+                             ("RVPrefixMachine", "execute"), ("RVDestination", "execute")])
+
+    text = (LEAN / "RegScript/RVLinkedImages.lean").read_text()
+    # Add four to skip_vector's first JALR displacement, skipping rs_take's entry.
+    text = change(text, "0xe7, 0x80, 0x40, 0x04", "0xe7, 0x80, 0x80, 0x04")
+    # ADDW computes a future source instead of subtracting the match distance.
+    text = change(text, "0x3b, 0x06, 0x95, 0x40", "0x3b, 0x06, 0x95, 0x00")
+    reject("RVLinkedImages", text, [("RVVector", "execute_start"),
+                                    ("RV.Match.Lookup", "sourceStart")])
+
+    text = (LEAN / "RegScript/RVLinkedImages.lean").read_text()
+    # Subtract the copied prefix at the return from the growth memcpy.
+    text = change(text, "0x3b, 0x8b, 0x6a, 0x01", "0x3b, 0x8b, 0x6a, 0x41")
+    # Store only the low half of the updated position.
+    text = change(text, "0x23, 0x24, 0xb9, 0x00", "0x23, 0x14, 0xb9, 0x00")
+    reject("RVLinkedImages", text, [("RV.Match.Grow", "growBranch"),
+                                    ("RV.Match.Advance", "advance_step")],
+           via=("RV.Match.Lookup", "RV.Match.Frame"))
+
+    text = (LEAN / "RegScript/RVLinkedImages.lean").read_text()
+    # At word 37 move only the visitor JALR link from ra to t0.
+    head, rest = text.split("def copyLiteralsBytes")
+    text = change(head, "0xe7, 0x00, 0x07, 0x00", "0xe7, 0x02, 0x07, 0x00")
+    text += "def copyLiteralsBytes" + rest
+    reject("RVLinkedImages", text, [("RV.Match.Visit", "visitor_step")],
+           via=("RV.Match.Lookup", "RV.Match.Frame", "RV.Match.Advance"))
+
+    text = (LEAN / "RegScript/RVLinkedImages.lean").read_text()
+    # Save ra at sp+48, where the next spill overwrites it.
+    text = change(text, "0x23, 0x3c, 0x11, 0x02", "0x23, 0x38, 0x11, 0x02")
+    # Read the next Huffman table entry by adding two to the LHU displacement.
+    text = change(text, "0x83, 0xdf, 0x0f, 0x40", "0x83, 0xdf, 0x2f, 0x40")
+    # Invert the unsigned branch that rejects a group exceeding the bit budget.
+    text = change(text, "0x63, 0xe2, 0xd3, 0x05", "0x63, 0xf2, 0xd3, 0x05")
+    reject("RVLinkedImages", text, [("RV.Copy.Frame", "prologue"),
+                                    ("RV.Copy.Symbol", "symbol_step"),
+                                    ("RV.Copy.Chunk", "reload_step")],
+           via=("RV.Copy.Image", "RV.Copy.Region"))
+
+    text = (LEAN / "RegScript/RVLinkedImages.lean").read_text()
+    # Reverse the initial zero-length branch in emit_literals.
+    text = change(text, "0x63, 0x82, 0x06, 0x56", "0x63, 0x92, 0x06, 0x56")
+    # Only the paged copy now reads from the next Huffman entry.
+    text = change(text, "0x03, 0x53, 0x03, 0x40", "0x03, 0x53, 0x23, 0x40")
+    reject("RVLinkedImages", text, [("RV.Emit.Frame", "begin_emit"),
+                                    ("RV.Emit.Rename", "checked")],
+           via=("RV.Copy.Image", "RV.Copy.Region", "RV.Emit.Image"))
+
+
 def change_handler(text, name, before, after):
     """Confine a mutation to one generated function, even for shared loops."""
     start = text.index(f"def {name} : Program :=")
@@ -788,10 +916,11 @@ def main():
         check_c(root, env, "CSourceCompute", "interpreter/hash.c",
                 ("units(revisits * parts, 8)", "units(revisits * parts, 4)", "declared_chain_source"))
         check_uleb_store(root, env)
+        check_rv_images(root / "lean", env)
         check_formals(root / "lean", env)
         check_public_entry(root / "lean", env)
         check_programs(root / "lean", env)
-    print("Rejected changed C trees, incorrect reader bounds and unchecked subtraction.")
+    print("Rejected changed C trees and RV64 images, incorrect reader bounds and unchecked subtraction.")
 
 
 if __name__ == "__main__":
