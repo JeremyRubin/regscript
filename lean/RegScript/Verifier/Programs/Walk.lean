@@ -53,9 +53,6 @@ private def callRsPolicyOp : Expr :=
 private def callRsReserveTransaction : Expr :=
   (.convert .function "_Bool (*)(uint32_t *, const RsComputeInput *, size_t, uint32_t *)"
     (.fn "rs_reserve_transaction" "_Bool (uint32_t *, const RsComputeInput *, size_t, uint32_t *)"))
-private def callRsSelectSite : Expr :=
-  (.convert .function "void (*)(Machine *, uint32_t)"
-    (.fn "rs_select_site" "void (Machine *, uint32_t)"))
 private def callRsSource : Expr :=
   (.convert .function "_Bool (*)(Machine *, uint8_t, RsSpan *)"
     (.fn "rs_source" "_Bool (Machine *, uint8_t, RsSpan *)"))
@@ -85,9 +82,6 @@ private def callScanDequeOp : Expr :=
 private def callScanPolicy : Expr :=
   (.convert .function "Outcome (*)(Reader *, unsigned int)"
     (.fn "scan_policy" "Outcome (Reader *, unsigned int)"))
-private def callSignatureSite : Expr :=
-  (.convert .function "_Bool (*)(Machine *, Reader *, RsSpan, uint32_t, const uint8_t *)"
-    (.fn "signature_site" "_Bool (Machine *, Reader *, RsSpan, uint32_t, const uint8_t *)"))
 private def callSkipLiteral : Expr :=
   (.convert .function "_Bool (*)(Reader *, uint64_t)"
     (.fn "skip_literal" "_Bool (Reader *, uint64_t)"))
@@ -102,14 +96,14 @@ private def callVerifyInput : Expr :=
   (.convert .function "_Bool (*)(RsWorkspace *, const RsVerifier *, const RsSpan *, size_t, size_t, const uint32_t *, RsResult *)"
     (.fn "verify_input" "_Bool (RsWorkspace *, const RsVerifier *, const RsSpan *, size_t, size_t, const uint32_t *, RsResult *)"))
 private def callWalk : Expr :=
-  (.convert .function "Outcome (*)(Machine *, RsSpan, _Bool, Layout *)"
-    (.fn "walk" "Outcome (Machine *, RsSpan, _Bool, Layout *)"))
+  (.convert .function "Outcome (*)(Machine *, RsSpan, _Bool)"
+    (.fn "walk" "Outcome (Machine *, RsSpan, _Bool)"))
 private def callWalkHeader : Expr :=
-  (.convert .function "Outcome (*)(Machine *, RsSpan, _Bool, Layout *, WalkState *)"
-    (.fn "walk_header" "Outcome (Machine *, RsSpan, _Bool, Layout *, WalkState *)"))
+  (.convert .function "Outcome (*)(Machine *, _Bool, WalkState *)"
+    (.fn "walk_header" "Outcome (Machine *, _Bool, WalkState *)"))
 private def callWalkStep : Expr :=
-  (.convert .function "Outcome (*)(Machine *, RsSpan, _Bool, Layout *, WalkState *)"
-    (.fn "walk_step" "Outcome (Machine *, RsSpan, _Bool, Layout *, WalkState *)"))
+  (.convert .function "Outcome (*)(Machine *, _Bool, WalkState *)"
+    (.fn "walk_step" "Outcome (Machine *, _Bool, WalkState *)"))
 
 def skipVector : Program :=
   let r : Expr := (.param "r" "Reader *")
@@ -258,22 +252,20 @@ def requiresZeroDestination : Program :=
                 (.label
                   (.enumVal "P_VERIFY")
                   (.label
-                    (.enumVal "P_SIGSITE")
+                    (.enumVal "P_TOALT")
                     (.label
-                      (.enumVal "P_TOALT")
+                      (.enumVal "P_LOADCURVE")
                       (.label
-                        (.enumVal "P_LOADCURVE")
+                        (.enumVal "P_ABS_HEIGHT")
                         (.label
-                          (.enumVal "P_ABS_HEIGHT")
+                          (.enumVal "P_REL_BLOCKS")
                           (.label
-                            (.enumVal "P_REL_BLOCKS")
+                            (.enumVal "P_ABS_TIME")
                             (.label
-                              (.enumVal "P_ABS_TIME")
+                              (.enumVal "P_REL_TIME512")
                               (.label
-                                (.enumVal "P_REL_TIME512")
-                                (.label
-                                  (.enumVal "P_RES1")
-                                  (.label (.enumVal "P_RES2") (.ret (.convert .truth b .yes))))))))))))),
+                                (.enumVal "P_RES1")
+                                (.label (.enumVal "P_RES2") (.ret (.convert .truth b .yes)))))))))))),
               (.fallback (.ret (.convert .truth b .no)))]))])⟩
 
 def isDequePolicyMarker : Program :=
@@ -299,13 +291,12 @@ def scanPolicy : Program :=
   let r : Expr := (.param "r" "Reader *")
   let width : Expr := (.var "width" w8)
   let n : Expr := (.var "n" w64)
-  let selector : Expr := (.var "selector" w8)
   let arity : Expr := (.var "arity" u)
   ⟨"scan_policy", "Outcome", "static ", [(.named "r" "Reader *"), (.named "kind" u)],
     (.block
       [
         (.declare [(.named "n" w64)]),
-        (.declare [(.named "width" w8), (.named "selector" w8)]),
+        (.declare [(.named "width" w8)]),
         (.declare [(.named "arity" u)]),
         (.switch
           (.load kind)
@@ -351,27 +342,6 @@ def scanPolicy : Program :=
                         (.convert .integral i
                           (.call b callRsCompact [(.load r), (.unary "&" "uint64_t *" n)]))
                         (.convert .integral i (.call b callSkipLiteral [(.load r), (.load n)])))
-                      (.enumVal "COMPLETE")
-                      (.enumVal "INVALID"))))),
-              (.label
-                (.enumVal "P_SIGSITE")
-                (.ret
-                  (.convert .integral "Outcome"
-                    (.cond i
-                      (.op "&&" i
-                        (.convert .integral i
-                          (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" selector)]))
-                        (.group
-                          (.op "||" i
-                            (.op "!=" i
-                              (.convert .integral i (.load selector))
-                              (.enumVal "SIGSITE_SAVE"))
-                            (.convert .integral i
-                              (.call b callRsTake
-                                [
-                                  (.load r),
-                                  (.convert .integral sz (.num 1 i)),
-                                  (.convert .nullPtr "RsSpan *" .null)])))))
                       (.enumVal "COMPLETE")
                       (.enumVal "INVALID"))))),
               (.label
@@ -476,151 +446,6 @@ def scanPolicy : Program :=
                     (.convert .nullPtr "RsSpan *" .null)]))
               (.enumVal "COMPLETE")
               (.enumVal "INVALID"))))])⟩
-
-def signatureSite : Program :=
-  let r : Expr := (.param "r" "Reader *")
-  let selector : Expr := (.var "selector" w8)
-  let save : Expr := (.var "save" b)
-  let dst : Expr := (.var "dst" w8)
-  let m : Expr := (.param "m" "Machine *")
-  let program : Expr := (.param "program" "RsSpan")
-  let offset : Expr := (.param "offset" w32)
-  let ordinals : Expr := (.param "ordinals" "const uint8_t *")
-  let layout : Expr := (.var "layout" "Layout")
-  let site : Expr := (.var "site" w32)
-  let vOut : Expr := (.var "out" "uint8_t[4]")
-  let value : Expr := (.var "value" "RsSpan")
-  let vI : Expr := (.var "i" sz)
-  ⟨"signature_site", b, "static ", [
-      (.named "m" "Machine *"),
-      (.named "r" "Reader *"),
-      (.named "program" "RsSpan"),
-      (.named "offset" w32),
-      (.mk "ordinals" "const uint8_t *" none (some "MAX_REPEAT") false)],
-    (.block
-      [
-        (.declare [(.named "selector" w8)]),
-        (.branch
-          (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" selector)]))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.declare [(.initialized "site" w32 (.convert .integral w32 (.num 0 i)))]),
-        (.branch
-          (.op "||" i
-            (.op "==" i (.convert .integral i (.load selector)) (.enumVal "SIGSITE_HERE"))
-            (.op "==" i (.convert .integral i (.load selector)) (.enumVal "SIGSITE_SAVE")))
-          (.block
-            [
-              (.declare [(.initialized "dst" w8 (.convert .integral w8 (.num 0 i)))]),
-              (.declare
-                [
-                  (.initialized "save" b
-                    (.convert .truth b
-                      (.op "==" i (.convert .integral i (.load selector)) (.enumVal "SIGSITE_SAVE"))))]),
-              (.branch
-                (.op "&&" i
-                  (.convert .integral i (.load save))
-                  (.group
-                    (.op "||" i
-                      (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" dst)]))
-                      (.op ">=" i (.convert .integral i (.load dst)) (.enumVal "RS_REGISTERS")))))
-                (.ret (.convert .truth b .no))
-                .absent),
-              (.branch
-                (.unary "!" i
-                  (.call b callDebit
-                    [
-                      (.load m),
-                      (.call sz callUnits
-                        [(.load (.dot "len" sz program)), (.convert .integral sz (.num 8 i))])]))
-                (.ret (.convert .truth b .no))
-                .absent),
-              (.declare
-                [
-                  (.initialized "layout" "Layout"
-                    (.init "Layout"
-                      [
-                        (.designator ".offset" (.load offset)),
-                        (.designator ".ordinals" (.load ordinals)),
-                        (.zero w64),
-                        (.zero w64),
-                        (.zero "uint64_t[4]"),
-                        (.zero "uint8_t[4]")]))]),
-              (.branch
-                (.op "||" i
-                  (.op "!=" i
-                    (.convert .integral u
-                      (.call "Outcome" callWalk
-                        [
-                          (.load m),
-                          (.load program),
-                          (.convert .truth b .yes),
-                          (.unary "&" "Layout *" layout)]))
-                    (.convert .integral u (.enumVal "COMPLETE")))
-                  (.op ">=" i
-                    (.load (.dot "result" w64 layout))
-                    (.convert .integral w64 (.maxVal 32))))
-                (.ret (.convert .truth b .no))
-                .absent),
-              (.eval (.op "=" w32 site (.cast .integral w32 (.load (.dot "result" w64 layout))))),
-              (.branch
-                (.load save)
-                (.block
-                  [
-                    (.declare
-                      [
-                        (.mk "out" "uint8_t[4]"
-                          (some
-                            (.init "uint8_t[4]"
-                              [
-                                (.cast .integral w8 (.group (.op ">>" w32 (.load site) (.num 24 i)))),
-                                (.cast .integral w8 (.group (.op ">>" w32 (.load site) (.num 16 i)))),
-                                (.cast .integral w8 (.group (.op ">>" w32 (.load site) (.num 8 i)))),
-                                (.cast .integral w8 (.load site))]))
-                          (some "")
-                          false)]),
-                    (.branch
-                      (.unary "!" i
-                        (.call b callRsWriteValue
-                          [
-                            (.load m),
-                            (.convert .integral u (.load dst)),
-                            (.load
-                              (.literal "RsSpan"
-                                (.init "RsSpan"
-                                  [
-                                    (.convert .noop "const uint8_t *"
-                                      (.convert .array "uint8_t *" vOut)),
-                                    (.sizeOfExpr (.group vOut))])))]))
-                      (.ret (.convert .truth b .no))
-                      .absent)])
-                .absent)])
-          (.block
-            [
-              (.declare [(.named "value" "RsSpan")]),
-              (.branch
-                (.op "||" i
-                  (.unary "!" i
-                    (.call b callRsSource
-                      [(.load m), (.load selector), (.unary "&" "RsSpan *" value)]))
-                  (.op ">" i (.load (.dot "len" sz value)) (.convert .integral sz (.num 4 i))))
-                (.ret (.convert .truth b .no))
-                .absent),
-              (.forLoop
-                (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
-                (.op "<" i (.load vI) (.load (.dot "len" sz value)))
-                (.unary "++" sz vI)
-                (.eval
-                  (.op "=" w32 site
-                    (.op "|" w32
-                      (.group (.op "<<" w32 (.load site) (.num 8 i)))
-                      (.convert .integral w32
-                        (.convert .unqual w8
-                          (.index "const uint8_t"
-                            (.load (.dot "data" "const uint8_t *" value))
-                            (.load vI))))))))])),
-        (.eval (.call "void" callRsSelectSite [(.load m), (.load site)])),
-        (.ret (.convert .truth b .yes))])⟩
 
 def enterRepeat : Program :=
   let r : Expr := (.param "r" "Reader *")
@@ -863,8 +688,6 @@ def walkHeader : Program :=
   let header : Expr := (.var "header" w8)
   let op : Expr := (.var "op" u)
   let dst : Expr := (.var "dst" u)
-  let layout : Expr := (.param "layout" "Layout *")
-  let position : Expr := (.var "position" w32)
   let scan : Expr := (.param "scan" b)
   let m : Expr := (.param "m" "Machine *")
   let lastOrdinal : Expr := (.var "last_ordinal" w8)
@@ -875,12 +698,9 @@ def walkHeader : Program :=
   let yesSize : Expr := (.var "yes_size" w64)
   let noSize : Expr := (.var "no_size" w64)
   let status : Expr := (.var "status" "Outcome")
-  let program : Expr := (.param "program" "RsSpan")
   ⟨"walk_header", "Outcome", "static inline ", [
       (.named "m" "Machine *"),
-      (.named "program" "RsSpan"),
       (.named "scan" b),
-      (.named "layout" "Layout *"),
       (.named "s" "WalkState *")],
     (.block
       [
@@ -913,28 +733,6 @@ def walkHeader : Program :=
                   (.load dst))))
             (.op "==" i (.convert .integral i (.load header)) (.hex 0xcf i)))
           (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER")))
-          .absent),
-        (.declare
-          [
-            (.initialized "position" w32
-              (.cast .integral w32
-                (.group
-                  (.op "-" sz (.load (.arrow "pos" sz (.load r))) (.convert .integral sz (.num 1 i))))))]),
-        (.branch
-          (.load layout)
-          (.block
-            [
-              (.branch
-                (.op "==" i (.load position) (.load (.arrow "offset" w32 (.load layout))))
-                (.eval
-                  (.op "=" w64
-                    (.arrow "result" w64 (.load layout))
-                    (.load (.arrow "next" w64 (.load layout)))))
-                .absent),
-              (.branch
-                (.op "!=" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))
-                (.eval (.unary "++" w64 (.arrow "next" w64 (.load layout))))
-                .absent)])
           .absent),
         (.branch
           (.unary "!" i (.load scan))
@@ -990,25 +788,6 @@ def walkHeader : Program :=
                     (.load lastOrdinal),
                     (.load length),
                     (.load scan)])),
-              (.branch
-                (.load layout)
-                (.block
-                  [
-                    (.eval
-                      (.op "=" w64
-                        (.index w64
-                          (.convert .array "uint64_t *"
-                            (.arrow "repeat_start" "uint64_t[4]" (.load layout)))
-                          (.load (.arrow "loops" u (.load s))))
-                        (.load (.arrow "next" w64 (.load layout))))),
-                    (.eval
-                      (.op "=" w8
-                        (.index w8
-                          (.convert .array "uint8_t *"
-                            (.arrow "last_ordinal" "uint8_t[4]" (.load layout)))
-                          (.load (.arrow "loops" u (.load s))))
-                        (.load lastOrdinal)))])
-                .absent),
               (.eval (.unary "++" u (.arrow "depth" u (.load s)))),
               (.eval (.unary "++" u (.arrow "loops" u (.load s))))])
           (.branch
@@ -1116,12 +895,6 @@ def walkHeader : Program :=
                                             (.load dst)]))))
                                   (.enumVal "COMPLETE")
                                   (.enumVal "INVALID"))))])
-                        .absent),
-                      (.branch
-                        (.op "&&" i
-                          (.convert .integral i (.load (.arrow "definition" b (.load s))))
-                          (.op "==" i (.convert .integral i (.load kind)) (.enumVal "P_SIGSITE")))
-                        (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
                         .absent)])
                   .absent),
                 (.branch
@@ -1187,28 +960,11 @@ def walkHeader : Program :=
                           (.ret (.load status))
                           .absent)])
                     (.branch
-                      (.op "==" i (.convert .integral i (.load kind)) (.enumVal "P_SIGSITE"))
-                      (.block
-                        [
-                          (.branch
-                            (.unary "!" i
-                              (.call b callSignatureSite
-                                [
-                                  (.load m),
-                                  (.load r),
-                                  (.load program),
-                                  (.load position),
-                                  (.convert .noop "const uint8_t *"
-                                    (.convert .array "uint8_t *"
-                                      (.arrow "ordinals" "uint8_t[4]" (.load s))))]))
-                            (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                            .absent)])
-                      (.branch
-                        (.unary "!" i
-                          (.call b callRsPolicyOp
-                            [(.load m), (.load r), (.convert .integral u (.load kind)), (.load dst)]))
-                        (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                        .absent))))])
+                      (.unary "!" i
+                        (.call b callRsPolicyOp
+                          [(.load m), (.load r), (.convert .integral u (.load kind)), (.load dst)]))
+                      (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
+                      .absent)))])
             (.branch
               (.load scan)
               (.block
@@ -1250,7 +1006,6 @@ def startWalk : Program := startHandler Driver.startBody
 def stepTest (x : Step.Test) : Expr :=
   let s : Expr := (.param "s" "WalkState *")
   let r : Expr := (.var "r" "Reader *")
-  let layout : Expr := (.param "layout" "Layout *")
   let m : Expr := (.param "m" "Machine *")
   let scan : Expr := (.param "scan" b)
   let f : Expr := (.var "f" "Frame *")
@@ -1271,15 +1026,6 @@ def stepTest (x : Step.Test) : Expr :=
             (.op "-" u (.load (.arrow "loops" u (.load s))) (.convert .integral u (.num 1 i))))),
         (.load m),
         (.load r)])
-  | .layout => (.load layout)
-  | .target =>
-    (.op "&&" i
-      (.op ">=" i
-        (.load (.arrow "offset" w32 (.load layout)))
-        (.op "-" w32
-          (.load (.arrow "resume" w32 (.load f)))
-          (.convert .integral w32 (.load (.arrow "repeat_len" w8 (.load f))))))
-      (.op "<" i (.load (.arrow "offset" w32 (.load layout))) (.load (.arrow "resume" w32 (.load f)))))
   | .execute => (.unary "!" i (.load scan))
   | .falseArm =>
     (.op "&&" i
@@ -1291,14 +1037,10 @@ def stepTest (x : Step.Test) : Expr :=
 def stepAction (x : Step.Action) : Stmt :=
   let s : Expr := (.param "s" "WalkState *")
   let r : Expr := (.var "r" "Reader *")
-  let layout : Expr := (.param "layout" "Layout *")
   let m : Expr := (.param "m" "Machine *")
   let scan : Expr := (.param "scan" b)
-  let program : Expr := (.param "program" "RsSpan")
   let outcome : Expr := (.var "outcome" "Outcome")
   let f : Expr := (.var "f" "Frame *")
-  let start : Expr := (.var "start" w64)
-  let body : Expr := (.var "body" w64)
   match x with
   | .reader =>
     (.declare
@@ -1308,7 +1050,7 @@ def stepAction (x : Step.Action) : Stmt :=
       [
         (.initialized "outcome" "Outcome"
           (.call "Outcome" callWalkHeader
-            [(.load m), (.load program), (.load scan), (.load layout), (.load s)]))])
+            [(.load m), (.load scan), (.load s)]))])
   | .returnHeader =>
     (.ret
       (.convert .integral "Outcome"
@@ -1329,48 +1071,6 @@ def stepAction (x : Step.Action) : Stmt :=
               (.convert .array "Frame *" (.arrow "frames" "Frame[36]" (.load s)))
               (.op "-" u (.load (.arrow "depth" u (.load s))) (.convert .integral u (.num 1 i))))))])
   | .decLoops => (.eval (.unary "--" u (.arrow "loops" u (.load s))))
-  | .start =>
-    (.declare
-      [
-        (.initialized "start" w64
-          (.load
-            (.index w64
-              (.convert .array "uint64_t *" (.arrow "repeat_start" "uint64_t[4]" (.load layout)))
-              (.load (.arrow "loops" u (.load s))))))])
-  | .width =>
-    (.declare
-      [
-        (.initialized "body" w64
-          (.op "-" w64 (.load (.arrow "next" w64 (.load layout))) (.load start)))])
-  | .addResult =>
-    (.eval
-      (.update "+=" w64 w64
-        (.arrow "result" w64 (.load layout))
-        (.op "*" w64
-          (.load body)
-          (.convert .integral w64
-            (.convert .unqual w8
-              (.index "const uint8_t"
-                (.load (.arrow "ordinals" "const uint8_t *" (.load layout)))
-                (.load (.arrow "loops" u (.load s)))))))))
-  | .next =>
-    (.eval
-      (.op "=" w64
-        (.arrow "next" w64 (.load layout))
-        (.op "+" w64
-          (.load start)
-          (.op "*" w64
-            (.load body)
-            (.convert .integral w64
-              (.group
-                (.op "+" i
-                  (.convert .integral i
-                    (.load
-                      (.index w8
-                        (.convert .array "uint8_t *"
-                          (.arrow "last_ordinal" "uint8_t[4]" (.load layout)))
-                        (.load (.arrow "loops" u (.load s))))))
-                  (.num 1 i))))))))
   | .inLoop =>
     (.eval
       (.op "=" b
@@ -1397,7 +1097,6 @@ def stepAction (x : Step.Action) : Stmt :=
 
 private def stepNote (x : Step.Action) : List Stmt :=
   let r : Expr := (.var "r" "Reader *")
-  let layout : Expr := (.param "layout" "Layout *")
   let m : Expr := (.param "m" "Machine *")
   let scan : Expr := (.param "scan" b)
   match x with
@@ -1405,16 +1104,13 @@ private def stepNote (x : Step.Action) : List Stmt :=
     [
       (.debug
         (.branch
-          (.op "&&" i
-            (.unary "!" i (.load layout))
-            (.convert .integral i
-              (.call b callRsDebugBefore
-                [
-                  (.convert .noop "const Machine *" (.load m)),
-                  (.load scan),
-                  (.op "+" "const uint8_t *"
-                    (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
-                    (.load (.arrow "pos" sz (.load r))))])))
+            (.call b callRsDebugBefore
+              [
+                (.convert .noop "const Machine *" (.load m)),
+                (.load scan),
+                (.op "+" "const uint8_t *"
+                  (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
+                  (.load (.arrow "pos" sz (.load r))))])
           (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
           .absent))]
   | .complete =>
@@ -1431,18 +1127,15 @@ def lowerStep : Step.Code → List Stmt
   | .act a => stepNote a ++ [stepAction a]
   | .seq x y => lowerStep x ++ lowerStep y
   | .single c a =>
-    let note := match c with
-      | .target => [(.comment "The single scan measures the first copy. Add the preceding copies for each loop containing the target.")]
-      | _ => []
-    note ++ [.branch (stepTest c) (stepAction a) .absent]
+    [.branch (stepTest c) (stepAction a) .absent]
   | .branch c x => [.branch (stepTest c) (.block (lowerStep x)) .absent]
   | .elseIf c x d y => [.branch (stepTest c) (.block (lowerStep x))
       (.branch (stepTest d) (.block (lowerStep y)) .absent)]
 
 def stepHandler (body : Step.Code) : Program :=
   ⟨"walk_step", "Outcome", "static inline ", [
-      .named "m" "Machine *", .named "program" "RsSpan", .named "scan" b,
-      .named "layout" "Layout *", .named "s" "WalkState *"],
+      .named "m" "Machine *", .named "scan" b,
+      .named "s" "WalkState *"],
     .block (lowerStep body)⟩
 
 def walkStep : Program := stepHandler Step.body
@@ -1459,12 +1152,10 @@ def driverHandler (loop : Driver.Loop) : Program :=
   let outcome : Expr := (.var "outcome" "Outcome")
   let m : Expr := (.param "m" "Machine *")
   let scan : Expr := (.param "scan" b)
-  let layout : Expr := (.param "layout" "Layout *")
   ⟨"walk", "Outcome", "static ", [
       (.named "m" "Machine *"),
       (.named "program" "RsSpan"),
-      (.named "scan" b),
-      (.named "layout" "Layout *")],
+      (.named "scan" b)],
     (.block
       [
         (.declare [(.named "s" "WalkState")]),
@@ -1478,9 +1169,7 @@ def driverHandler (loop : Driver.Loop) : Program :=
                   (.call "Outcome" callWalkStep
                     [
                       (.load m),
-                      (.load program),
                       (.load scan),
-                      (.load layout),
                       (.unary "&" "WalkState *" s)])))])
           (.op (if loop.repeatOnEqual then "==" else "!=") i
             (.convert .integral u (.load outcome))
@@ -1817,7 +1506,8 @@ def verifyInput : Program :=
                   (.designator ".free_head" (.convert .integral w16 (.maxVal 16))),
                   (.zero w8),
                   (.zero b),
-                  (.designator ".site" (.maxVal 32)),
+                  (.designator ".program_start" (.load (.dot "data" "const uint8_t *" program))),
+                  (.zero w32),
                   (.zero w8),
                   (.zero "uint8_t[7][32]"),
                   (.designator ".curve"
@@ -1908,8 +1598,7 @@ def verifyInput : Program :=
                             [
                               (.unary "&" "Machine *" m),
                               (.load program),
-                              (.convert .truth b .yes),
-                              (.convert .nullPtr "Layout *" .null)])))))]),
+                              (.convert .truth b .yes)])))))]),
               (.eval
                 (.op "=" b valid
                   (.convert .truth b
@@ -1958,8 +1647,7 @@ def verifyInput : Program :=
                                           [
                                             (.unary "&" "Machine *" m),
                                             (.load program),
-                                            (.convert .truth b .no),
-                                            (.convert .nullPtr "Layout *" .null)]))
+                                            (.convert .truth b .no)]))
                                       (.convert .integral u (.enumVal "COMPLETE")))))
                                 (.unary "!" i (.load (.dot "main_count" w16 m))))
                               (.unary "!" i (.load (.dot "alt_count" w16 m))))
@@ -2088,7 +1776,6 @@ def programs := [
   requiresZeroDestination,
   isDequePolicyMarker,
   scanPolicy,
-  signatureSite,
   enterRepeat,
   enterBranch,
   nextRepeat,

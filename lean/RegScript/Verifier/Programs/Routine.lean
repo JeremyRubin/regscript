@@ -53,13 +53,12 @@ private def callStartWalk : Expr :=
 private def callUnits : Expr :=
   (.convert .function "size_t (*)(size_t, size_t)" (.fn "units" "size_t (size_t, size_t)"))
 private def callWalkStep : Expr :=
-  (.convert .function "Outcome (*)(Machine *, RsSpan, _Bool, Layout *, WalkState *)"
-    (.fn "walk_step" "Outcome (Machine *, RsSpan, _Bool, Layout *, WalkState *)"))
+  (.convert .function "Outcome (*)(Machine *, _Bool, WalkState *)"
+    (.fn "walk_step" "Outcome (Machine *, _Bool, WalkState *)"))
 
 def scanRoutine : Program :=
   let s : Expr := (.var "s" "WalkState")
   let vDef : Expr := (.param "def" "Routine *")
-  let pos : Expr := (.var "pos" sz)
   let m : Expr := (.param "m" "Machine *")
   ⟨"scan_routine", b, "static ", [(.named "m" "Machine *"), (.named "def" "Routine *")],
     (.block
@@ -77,42 +76,13 @@ def scanRoutine : Program :=
               (.load (.dot "len" sz (.dot "bytes" "RsSpan" (.dot "reader" "Reader" s))))))
           (.block
             [
-              (.declare [(.initialized "pos" sz (.load (.dot "pos" sz (.dot "reader" "Reader" s))))]),
-              (.branch
-                (.op "&&" i
-                  (.op "&&" i
-                    (.op ">=" i
-                      (.op "-" sz
-                        (.load (.dot "len" sz (.dot "bytes" "RsSpan" (.dot "reader" "Reader" s))))
-                        (.load pos))
-                      (.convert .integral sz (.num 2 i)))
-                    (.op "==" i
-                      (.convert .integral i
-                        (.convert .unqual w8
-                          (.index "const uint8_t"
-                            (.load
-                              (.dot "data" "const uint8_t *" (.arrow "body" "RsSpan" (.load vDef))))
-                            (.load pos))))
-                      (.hex 0xb0 i)))
-                  (.op "==" i
-                    (.convert .integral i
-                      (.convert .unqual w8
-                        (.index "const uint8_t"
-                          (.load
-                            (.dot "data" "const uint8_t *" (.arrow "body" "RsSpan" (.load vDef))))
-                          (.op "+" sz (.load pos) (.convert .integral sz (.num 1 i))))))
-                    (.enumVal "P_SIGSITE")))
-                (.ret (.convert .truth b .no))
-                .absent),
               (.branch
                 (.op "!=" i
                   (.convert .integral u
                     (.call "Outcome" callWalkStep
                       [
                         (.load m),
-                        (.load (.arrow "body" "RsSpan" (.load vDef))),
                         (.convert .truth b .yes),
-                        (.convert .nullPtr "Layout *" .null),
                         (.unary "&" "WalkState *" s)]))
                   (.convert .integral u (.enumVal "WALK_MORE")))
                 (.ret (.convert .truth b .no))
@@ -396,9 +366,7 @@ def invokeRoutine : Program :=
                     (.call "Outcome" callWalkStep
                       [
                         (.load m),
-                        (.convert .unqual "RsSpan" (.arrow "body" "const RsSpan" (.load vDef))),
                         (.convert .truth b .no),
-                        (.convert .nullPtr "Layout *" .null),
                         (.unary "&" "WalkState *" s)]))
                   (.convert .integral u (.enumVal "WALK_MORE")))
                 (.ret (.convert .truth b .no))

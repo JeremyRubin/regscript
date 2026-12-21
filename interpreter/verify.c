@@ -827,8 +827,8 @@ static bool verify_input(RsWorkspace *w, const RsVerifier *v, const RsSpan *item
     if (remaining_ticks && (!declared || *remaining_ticks > RS_TICKS_PER_CU * RS_BLOCK_COMPUTE_LIMIT ||
             program.len > 16 * physical)) return false;
     if (!v->authenticate(v->user, program, control, annex)) return false;
-    Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .free_head = UINT16_MAX, .program_start = program.data,
-            .curve = {.id = 1, .width = 66}};
+    Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .free_head = UINT16_MAX,
+            .program_start = program.data, .curve = {.id = 1, .width = 66}};
     bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
     bool valid;
     if (declared) {
@@ -846,8 +846,8 @@ static bool verify_input(RsWorkspace *w, const RsVerifier *v, const RsSpan *item
         valid = status == SUCCESS_MARKER;
         if (status == COMPLETE) {
             memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
-            valid = (routines ? run_routines(&m, program, physical) : walk(&m, program, false) == COMPLETE) && !m.main_count && !m.alt_count &&
-                    m.stream.pos == m.stream.bytes.len;
+            valid = (routines ? run_routines(&m, program, physical) : walk(&m, program,
+                    false) == COMPLETE) && !m.main_count && !m.alt_count && m.stream.pos == m.stream.bytes.len;
         }
     }
     if (!rs_workspace_finish(w) || !valid) return false;

@@ -144,10 +144,12 @@ static bool verify_equal(Machine *m, Reader *r, unsigned dst)
 }
 /* END Lean: verify_equal */
 
+/* Position is relative to the complete program, even for a routine reader. */
+enum { CODEPOSITION = 0x40, REGISTER_TYPE = 0x10 };
+
 /* BEGIN Lean: sighash */
 static bool sighash(Machine *m, Reader *r, unsigned dst)
 {
-    enum { CODEPOSITION = 0x40, REGISTER_TYPE = 0x10 };
     uint8_t operand;
     if (!rs_byte(r, &operand) || !debit(m, 25)) return false;
     uint8_t flag = operand & ~CODEPOSITION;
@@ -160,7 +162,6 @@ static bool sighash(Machine *m, Reader *r, unsigned dst)
     if (flag <= 3) index = flag;
     else if (flag >= 0x81 && flag <= 0x83) index = flag - 0x81u + 4;
     else return false;
-    /* Readers within routines start at their body. Use the full program origin. */
     uint32_t position = UINT32_MAX;
     if (operand & CODEPOSITION) position = (uint32_t)(r->bytes.data + r->pos - 2 - m->program_start);
     if (m->cached_position != position) {

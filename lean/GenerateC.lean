@@ -72,7 +72,7 @@ def main (args : List String) : IO Unit := do
       ("cell_is_resident", cellIsResidentC), ("read_cell", readCellC),
       ("rs_source", rsSourceC), ("rs_operand", rsOperandC), ("write_cell", writeCellC),
       ("push", pushC), ("rs_write_value", rsWriteValueC), ("append_segment", appendSegmentC),
-      ("rs_segments", rsSegmentsC), ("rs_select_site", rsSelectSiteC),
+      ("rs_segments", rsSegmentsC),
       ("deque_index", dequeIndexC), ("deque_slot", dequeSlotC), ("deque_value", dequeValueC),
       ("deque_store", dequeStoreC), ("deque_push", dequePushC), ("deque_pop", dequePopC),
       ("rs_deque_peek", rsDequePeekC), ("deque_read", dequeReadC), ("deque_source", dequeSourceC),
