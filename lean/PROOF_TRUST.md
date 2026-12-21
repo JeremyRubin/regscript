@@ -724,6 +724,10 @@ named theorems when Lean checks the changed program.
 | Use OR between the CONST length read and payload skip | `PolicyScan.literal` |
 | Multiply the LOADCURVE width by five | `PolicyScan.curve` |
 | Skip the SIGSITE argument for the save selector | `PolicyScan.site` |
+| Route HERE as a scalar and test HERE for a destination | `SignatureSite.layout_eq` and `save_eq` |
+| Allow destination 15 and halve the charging divisor | `SignatureSite.register_eq` and `divisor_eq` |
+| Admit the reserved layout result and repeat a SAVE byte | `SignatureSite.representable` and `bytes_eq` |
+| Reject four scalar bytes and shift by seven | `SignatureSite.length_eq` and `append_eq` |
 | Give three-operand instructions two operands | `PolicyScan.fixed` |
 | Return COMPLETE for an unknown policy kind | `PolicyScan.marker` |
 | Admit one more repeat frame | `HeaderControl.loop_limit` |
@@ -1381,6 +1385,46 @@ can succeed only after the reader reaches its limit and the local stack
 returns to the saved caller depth. [`scanSource_eq`](RegScript/CSourceDeclaredPreflight.lean)
 and `callSource_eq` prove the existence of defined results before
 the caller projects them to acceptance or rejection.
+
+### What does SIGSITE do with four bytes?
+
+There are two distinct limits. A layout walk that returns
+`0xffffffff` fails. A scalar register containing `ff ff ff ff` selects
+that value. The scalar limit applies to the number of bytes, so adding
+a leading zero to that register causes rejection.
+
+[Lookup by name](RegScript/CSource/Site/Selection.lean) links
+`signature_site` to the [typed decoder](RegScript/CSource/Site/Decode.lean).
+The decoder checks the entire declaration, including the placement of
+helper calls, both arms and the common return. It recovers the selector
+tests, bounds, work divisor and byte operations. The
+[interpreter](RegScript/CSource/Site/Execution.lean) gives those
+operations their meaning.
+
+* HERE and SAVE charge once per eight bytes of the main program,
+  rounded up. Only SAVE reads a destination, which must be a register
+  from 0 through 14. The check precedes the charge. The nested scan
+  runs after the charge succeeds. SAVE writes the four big-endian
+  bytes before changing the site. `price_fits` separately checks the
+  C arithmetic on 32-bit and 64-bit `size_t` for main programs up to
+  4,000,000 bytes.
+* Every other selector goes through the operand service. The
+  [byte proof](RegScript/CSource/Site/Fields.lean) relates the shifted
+  word and bitwise OR to the [accumulator](RegScript/CSource/Site/Word.lean).
+  After at most four bytes the word equals the unsigned value, with
+  no wrap. An empty value selects zero.
+* On success both arms call [`rs_select_site`](RegScript/CSource/Memory/Site.lean).
+  The [cache proof](RegScript/CSource/Value/Cache.lean) checks that
+  a hit retains the mask and a different site clears it.
+
+[`sourceSite_eq`](RegScript/ReleasePolicy.lean) compares the imported
+operation with the reference for arbitrary layout replies. The
+[physical action](RegScript/CSource/Physical/Policy.lean) runs the
+decoded operations with the verifier's services. Review the mapping
+of fixed statement patterns to actions, including the correspondence
+between a failed nested walk and an absent reply. The
+[layout callback](RegScript/CSourceReleaseLayoutCallback.lean)
+separately connects the reply at a reached instruction to the walk.
 
 ### What does a segment read consume?
 
