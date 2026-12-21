@@ -167,6 +167,37 @@ and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialize
 The [review guide](PROOF_TRUST.md#compact-zstd) maps the remaining
 decoder functions to their models.
 
+### Finding the Nano proofs
+
+The modules live under `RegScript/Nano/`. Declarations keep the
+`RegScript.NanoBase` namespace. Start with the [integrated verifier](RegScript/Nano/Verifier.lean)
+for `--nano`. For the closed bit program, start with the
+[receipt theorem](RegScript/Nano/Program/Receipt.lean) and trace one
+instruction back to the input.
+
+| Question | Where to look |
+| --- | --- |
+| Which inputs reach the program? | [Original spend](RegScript/Nano/Raw/Spend.lean), [directory spans](RegScript/Nano/Directory/Spans.lean) and [scanner membership](RegScript/Nano/Program/Membership.lean) |
+| Which operations does a header select? | [Dispatch](RegScript/Nano/Presented/Walk.lean) combines instruction plans from `Walk/`. For example, follow a [bank instruction](RegScript/Nano/Walk/Bank.lean) into its [mounted read proof](RegScript/Nano/Mounted/BankRead.lean). |
+| Which bits can change? | [Register and bank layout](RegScript/Nano/Storage/StoreFrame.lean), [writes](RegScript/Nano/Storage/WriteSequence.lean) and [site cache](RegScript/Nano/Site/Cache.lean) |
+| How are the gates evaluated? | [Bit semantics](RegScript/Nano/Base.lean), [vector evaluator](RegScript/Nano/Circuit/Machine.lean) and [raw evaluation](RegScript/Nano/Raw/Evaluation.lean) |
+| Where is the historical codec? | [4HALF frame](RegScript/Nano/FourH/Frame.lean). The [release compact decoder](RegScript/ZstdABI.lean) has separate proofs. |
+
+From `lean/`, run the instruction examples and the three standalone
+comparisons with the release semantics.
+
+```sh
+lake build RegScript.Nano.Walk.{Bank,Batch,Fields,Hash,Payload,Sha}Checks
+lake env lean --run CheckNanoDirectory.lean
+lake env lean --run CheckNanoSites.lean
+lake env lean --run CheckNanoTransaction.lean
+```
+
+The [stack examples](RegScript/Nano/Walk/BankChecks.lean) exercise
+the standalone operations. On a declared leaf, policy bytes `0x16`
+through `0x1a` are success markers. [`noStackAtom`](RegScript/Nano/Stack/StackWidth.lean)
+proves the scanner cannot emit an ordinary operation for any of them.
+
 ### Checking the release proofs
 
 From `lean/`, build the [release target](RegScript/Release.lean),

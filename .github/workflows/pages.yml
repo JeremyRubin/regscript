@@ -99,6 +99,13 @@ jobs:
           python3 -B check_spends.py
           python3 -B check_scheduled.py
           python3 -B check_four_h.py
+      - name: Check Nano instruction plans against the release
+        working-directory: lean
+        run: |
+          lake build RegScript.Nano.Walk.{Bank,Batch,Fields,Hash,Payload,Sha}Checks
+          lake env lean --run CheckNanoDirectory.lean
+          lake env lean --run CheckNanoSites.lean
+          lake env lean --run CheckNanoTransaction.lean
       - name: Check compact Zstd and the P2MR transport
         run: |
           python3 -c 'from compression.zstd import zstd_version_info; assert zstd_version_info == (1, 5, 7)'
