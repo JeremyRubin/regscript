@@ -3,9 +3,8 @@
 ## Coverage of the current release
 
 **Proof scope.** The end-to-end results described below apply to
-revision `65981536`. The release interpreter and C source proofs still
-use the previous SIGSITE rules. They do not yet cover the new SIGHASH
-operands or the removal of SIGSITE.
+revision `65981536`. The revised proofs use the new SIGHASH operands.
+End-to-end verification of this revision is pending.
 
 Lean proves agreement on the `0xda` verdict, balance and work counters
 for raw, resident compact Zstd and scheduled P2 witnesses. For P2 the
@@ -97,12 +96,11 @@ handwritten interpretation. The following paths are relative to
 | `Walk/Repeat/` | [Typed memory](RegScript/CSource/Walk/Repeat/Memory.lean), [statement execution](RegScript/CSource/Walk/Repeat/IR.lean) and [caller slots](RegScript/CSource/Walk/RepeatSlots.lean) |
 | `Walk/` round trip | [Statement grouping](RegScript/CSource/Walk/Sequencing.lean), [reader inverse](RegScript/CSource/Walk/Inverse.lean) and [execution under regrouping](RegScript/CSource/Walk/Evaluation.lean) |
 | `Walk/` routines | [Selection by name](RegScript/CSource/Walk/RoutineCode.lean), [scan](RegScript/CSource/Walk/Measure.lean), [depth accounting](RegScript/CSource/Walk/Depth.lean), [call guards](RegScript/CSource/Walk/Call.lean) and [execution](RegScript/CSource/Walk/Invoke.lean) |
-| `Header/` | [Typed body](RegScript/CSource/Header/Arms.lean), [joint decoder](RegScript/CSource/Header/Program.lean), [marker expression](RegScript/CSource/Header/Operands.lean), [dispatch](RegScript/CSource/Header/Dispatch.lean), [site positions](RegScript/CSource/Header/Layout.lean) and [control frames](RegScript/CSource/Header/Control.lean) |
+| `Header/` | [Typed body](RegScript/CSource/Header/Arms.lean), [joint decoder](RegScript/CSource/Header/Program.lean), [marker expression](RegScript/CSource/Header/Operands.lean), [dispatch](RegScript/CSource/Header/Dispatch.lean) and [control frames](RegScript/CSource/Header/Control.lean) |
 | `Header/` calls and returns | [Typed arguments](RegScript/CSource/Header/Calls.lean), [return expressions](RegScript/CSource/Header/Outcome.lean), [ordinary scans](RegScript/CSource/Header/Results.lean), [execution arguments](RegScript/CSource/Header/Execution.lean) and [declared helper results](RegScript/CSource/Header/Completion.lean) |
 | `Header/` base scanner | [Lookup by name](RegScript/CSource/Header/BaseSelection.lean), [base switch](RegScript/CSource/Header/BaseSwitch.lean), [vector reads](RegScript/CSource/Header/BaseRead.lean) and [cursor agreement](RegScript/CSourceScanBase.lean) |
 | `Header/` policy scanner | [Guard predicates](RegScript/CSource/Header/Predicates.lean), [Clang switch](RegScript/CSource/Header/PolicySwitch.lean), [expression and statement evaluation](RegScript/CSource/Header/PolicyEval.lean), [symbolic paths](RegScript/CSource/Header/PolicyPaths.lean) and [live cursor agreement](RegScript/CSource/Header/PolicyAgreement.lean) |
-| `Site/` | [SIGSITE semantics](PROOF_TRUST.md#what-does-sigsite-do-with-four-bytes), [typed decoder](RegScript/CSource/Site/Decode.lean), [lookup](RegScript/CSource/Site/Selection.lean), [guards and byte order](RegScript/CSource/Site/Fields.lean), [word bound](RegScript/CSource/Site/Word.lean), [cache comparison](RegScript/CSource/Site/Cache.lean) and [execution](RegScript/CSource/Site/Execution.lean) |
-| `Site/Layout/` | [Counter updates](RegScript/CSource/Site/Layout/Header.lean), [traces](RegScript/CSource/Site/Layout/Trace.lean), [bounded query](RegScript/CSource/Site/Layout/Query.lean), [returned state](RegScript/CSource/Site/Layout/Driver.lean) and [borrowed ordinals](RegScript/CSource/Site/Layout/Callback.lean) |
+| `Site/` | [Cache selection](RegScript/CSource/Site/Cache.lean) and [position semantics](PROOF_TRUST.md#where-does-the-signing-position-come-from) |
 | `Header/` bank scanner | [Destination and return status](RegScript/CSource/Header/Bank.lean), [ID and age predicates](RegScript/CSource/Header/BankRead.lean) and [reader agreement](RegScript/CSourceBankScan.lean) |
 | `Header/` declared instructions | [Direct calls](RegScript/CSource/Header/Invoke.lean), [batches](RegScript/CSource/Header/Batch.lean) and [stack markers](RegScript/CSource/Header/Stack.lean) |
 | `ExecRange/` | [Admission and routine bounds](RegScript/ReleaseControl/Admission.lean), [dispatch](RegScript/CSource/ExecRange/Dispatch.lean), [execution step](RegScript/CSource/ExecRange/Step.lean), [live headers](RegScript/CSource/ExecRange/Header.lean), [branches](RegScript/CSource/ExecRange/Branch.lean), [repeats](RegScript/CSource/ExecRange/Repeat.lean) and [range induction](RegScript/CSource/ExecRange/Run.lean) |
@@ -258,7 +256,7 @@ to see the executable specification reject it.
 | Scheduled transactions | Admission uses authenticated declarations and the physical witness sizes. A successful transaction spends the full block reservation and accounts for every tick as spent or remaining. [Ordered inputs](RegScript/ReleasePool.lean) · [Combined theorem](RegScript/ScheduledPool.lean) |
 | C verifier | The standalone and pooled C models agree with the executable rules on acceptance and the five work counters for every witness. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
 | SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Zero-round example and proof](PROOF_TRUST.md#where-can-c-hash-pricing-disagree-with-natural-numbers) · [Charge bounds](RegScript/Compute.lean) |
-| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSource/Physical/Body.lean) · [Routine execution](RegScript/CSource/ExecRange/Declared.lean) · [Signature sites](RegScript/CSource/Physical/Site.lean) |
+| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the byte positions of ordinary instructions. [Arena and verifier body](RegScript/CSource/Physical/Body.lean) · [Routine execution](RegScript/CSource/ExecRange/Declared.lean) · [Directory spans](RegScript/Nano/Directory/Spans.lean) |
 | Compact Zstd | For every tagged item and physical size, the C decoder model and executable Lean decoder agree with the wire model on rejection, output bytes and the sequence trace. [Decoding](RegScript/ZstdNativeDecode.lean) · [Four C entry points](RegScript/ZstdABI.lean) · [Proof scope](../studies/stark/zstd16/README.md#what-lean-proves) |
 
 The memory region proof checks that `EMPTY` starts with zero live cells and
@@ -511,7 +509,7 @@ benchmark executables to replay CompactSize, a skipped repeat before
 a positioned SIGHASH, an explicit curve, and direct and batched calls
 over a shared memory region. The positioned case checks the digest
 against a witness and rejects the unpositioned digest. The Lean release
-and Nano interpreters still need the new position semantics.
+and Nano interpreters use the header offset for the positioned case.
 The harness prints a limit separately from a measured latency. The
 `--nano-hash` and `--nano-frame` flags isolate earlier substitutions.
 [Measurements and methodology](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
@@ -1100,8 +1098,8 @@ the signature or substituting an uncommitted success marker fails.
 The SLH checks cover the NIST ACVP fixtures and two Bitcoin spends.
 Incrementing the spending transaction’s locktime changes its real digest
 and causes both the independent SLH verifier and the host to reject its
-existing signature. The Pages build also checks signing at two loop
-indices and saving and restoring a signature site.
+existing signature. The Pages build also checks that two roles in a shared
+routine require distinct signatures.
 
 ## Compile the VM to C and measure verification
 

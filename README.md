@@ -111,7 +111,7 @@ to the same instruction must authorize different actions. The BIP
 
 The [SIGHASH receipt theorem](lean/RegScript/CSighashReceipt.lean)
 covers the new operands in a two-instruction program. The full release
-and Nano proofs still need migration.
+and Nano builds are pending verification.
 
 Lean compares the executable specification with a model of the C verifier
 for the `0xda` leaf at revision `65981536`. For every witness, both agree on whether the

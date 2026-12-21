@@ -1485,9 +1485,8 @@ choice of encoder on consensus.
 [Reference tests](demo/test_page_schedule.py) · [Funded examples](lean/check_scheduled.py)
 
 **Proof scope.** The end-to-end results described below apply to
-revision `65981536`. The release interpreter and C source proofs still
-use the previous SIGSITE rules. They do not yet cover the new SIGHASH
-operands or the removal of SIGSITE.
+revision `65981536`. The revised proofs use the new SIGHASH operands.
+End-to-end verification of this revision is pending.
 
 For the `0xda` leaf, Lean checks models of two C entry points against
 the executable specification. `rs_verify` verifies a standalone input,
