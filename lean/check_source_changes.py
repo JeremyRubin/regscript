@@ -826,8 +826,7 @@ def main():
         copyfile(LEAN / "lean-toolchain", root / "lean/lean-toolchain")
         env = dict(os.environ, LEAN_PATH=os.pathsep.join(
             [str(root / "lean"), str(LEAN / ".lake/build/lib/lean")]))
-        for pattern in ("interpreter/*.h", "interpreter/*.inc", "interpreter/*.c",
-                        "p2mr-program-compression/z16.[ch]"):
+        for pattern in ("interpreter/*.h", "interpreter/*.c", "p2mr-program-compression/z16.[ch]"):
             for path in ROOT.glob(pattern):
                 target = root / path.relative_to(ROOT)
                 target.parent.mkdir(exist_ok=True)
@@ -845,7 +844,7 @@ def main():
         check_c(root, env, "CSource/Dispatch/Base", "interpreter/internal.h",
                 ("OP_JOIN = 6", "OP_JOIN = 16", "route_eq"),
                 ("OP_PATH = 7", "OP_PATH = 17", "route_eq"))
-        check_c(root, env, "Verifier/Source/Batch", "interpreter/deque_program.inc",
+        check_c(root, env, "Verifier/Source/Batch", "interpreter/verify.c",
                 ("previous + delta", "previous - delta", "batch_argument_source"),
                 ("id >= arities.len", "id > arities.len", "batch_visit_source"),
                 ("i <= last", "i < last", "deque_batch_source"))
@@ -854,12 +853,12 @@ def main():
                  "workspace_type"))
         check_c(root, env, "CSourceReaderCore", "interpreter/internal.h",
                 ("size_t pos; } Reader;", "size_t pos; uint8_t extra; } Reader;", "cursor_type"))
-        check_c(root, env, "Deque", "interpreter/deques.inc",
+        check_c(root, env, "Deque", "interpreter/memory.c",
                 ("index < bank->capacity ?", "index <= bank->capacity ?", "index_source"))
-        check_c(root, env, "CSourceBankStorage", "interpreter/deques.inc",
+        check_c(root, env, "CSourceBankStorage", "interpreter/memory.c",
                 ("deque_index(bank, forward) * bank->stride",
                  "deque_index(bank, forward) * bank->width", "slot_source"))
-        check_c(root, env, "BankStorageSource", "interpreter/deques.inc",
+        check_c(root, env, "BankStorageSource", "interpreter/memory.c",
                 ("slot[1] << 8", "slot[1] << 7", "codec_source"),
                 ("if (oldest) bank->first = deque_index(bank, 1);",
                  "if (oldest) bank->first = deque_index(bank, 2);", "ring_read"))
@@ -873,13 +872,12 @@ def main():
                 ("0x30 && m->in_loop", "0x30 && !m->in_loop", "source_tree"),
                 ("rs_byte(r, &selector) && rs_source", "rs_byte(r, &selector) || rs_source", "operand_tree"),
                 ("push(m, false, value)", "push(m, true, value)", "write_tree"),
-                ("parts[(*used)++] = deque_value", "parts[++(*used)] = deque_value", "segments_tree"))
-        check_c(root, env, "CSourceMemoryLayout", "interpreter/deques.inc",
+                ("parts[(*used)++] = deque_value", "parts[++(*used)] = deque_value", "segments_tree"),
                 ("units(out->len, 8)", "units(out->len, 4)", "read_tree"),
                 ("mode == 6 ?", "mode == 7 ?", "bank_selector_tree"))
         check_c(root, env, "BankSource", "interpreter/internal.h",
                 ("capacity, first, count;", "capacity, count, first;", "descriptor_types"))
-        check_c(root, env, "BankSource", "interpreter/deques.inc",
+        check_c(root, env, "BankSource", "interpreter/memory.c",
                 ("age < target->count", "age <= target->count", "op_tree"))
         check_c(root, env, "CSourceDriver", "interpreter/verify.c",
                 ("WALK_MORE } Outcome;", "WALK_MORE = 3 } Outcome;", None))
