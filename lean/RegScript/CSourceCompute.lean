@@ -54,14 +54,35 @@ def code := (read source).get (by rw [recovered]; rfl)
 theorem code_eq : code = emitted :=
   Option.some.inj ((Option.some_get _).trans recovered)
 
+/-- Each actual parameter belongs to the formal in the same position
+in the imported declaration. Entries outside that list are initially
+zero, as in the local environment for the optional setup binding. -/
+def arguments : List Pricing.Arg → List Nat → Pricing.Arg → Nat
+  | name :: formals, value :: actuals, key =>
+    if name = key then value else arguments formals actuals key
+  | _, _, _ => 0
+
+/-- Keep the signature check independent of the generator. In particular,
+depth and leaf are both unsigned and some fees only use their sum. -/
+theorem signatures :
+    code.blocks.args = [.len] ∧
+    code.vector.args = [.length,.parts] ∧
+    code.chain.args = [.pre,.parts,.width,.size,.rounds] ∧
+    code.declaredChain.args = [.pre,.parts,.width,.size,.rounds] ∧
+    code.pathBlocks.args = [.preimage,.size,.depth,.leaf] ∧
+    code.path.args = [.logical,.depth,.leaf] ∧
+    code.declaredPath.args = [.preimage,.depth,.leaf] := by
+  rw [code_eq]
+  exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+
 /-- The padding helper calls only units. Its value cannot depend on
 the interpretation supplied for nested calls to blocks. -/
 theorem padding_eq (round : Nat → Nat → Nat) (nested : Nat → Nat) (len : Nat) :
-    code.blocks.run ⟨round,nested⟩ (fun _ => len) = round (len + 9) 64 := by
+    code.blocks.run ⟨round,nested⟩ (arguments code.blocks.args [len]) = round (len + 9) 64 := by
   rw [code_eq]
   rfl
 
-def blocks (len : Nat) := code.blocks.run ⟨Charge.sizeCode.eval,id⟩ (fun _ => len)
+def blocks (len : Nat) := code.blocks.run ⟨Charge.sizeCode.eval,id⟩ (arguments code.blocks.args [len])
 
 theorem blocks_eq (len : Nat) : blocks len = RegScript.Compute.blocks len := by
   rw [blocks,padding_eq,Charge.size_code]
@@ -74,56 +95,39 @@ theorem helpers_eq : helpers = Pricing.generated := by
   rw [helpers,Charge.size_code,pad]
   rfl
 
-def vectorArgs (len parts : Nat) : Pricing.Arg → Nat
-  | .length => len
-  | .parts => parts
-  | _ => 0
+private def call (p : Pricing.Program) (args : List Nat) :=
+  p.run helpers (arguments p.args args)
 
-def chainArgs (pre parts width size rounds : Nat) : Pricing.Arg → Nat
-  | .pre => pre
-  | .parts => parts
-  | .width => width
-  | .size => size
-  | .rounds => rounds
-  | _ => 0
-
-def pathArgs (preimage size depth leaf : Nat) : Pricing.Arg → Nat
-  | .preimage => preimage
-  | .size => size
-  | .depth => depth
-  | .leaf => leaf
-  | _ => 0
-
-def vector (len parts : Nat) := code.vector.run helpers (vectorArgs len parts)
+def vector (len parts : Nat) := call code.vector [len,parts]
 
 def chain (pre parts width size rounds : Nat) :=
-  code.declaredChain.run helpers (chainArgs pre parts width size rounds)
+  call code.declaredChain [pre,parts,width,size,rounds]
 
 def logical (preimage size depth leaf : Nat) :=
-  code.pathBlocks.run helpers (pathArgs preimage size depth leaf)
+  call code.pathBlocks [preimage,size,depth,leaf]
 
 def path (preimage depth leaf : Nat) :=
-  code.declaredPath.run helpers (pathArgs preimage 0 depth leaf)
+  call code.declaredPath [preimage,depth,leaf]
 
 theorem vector_eq (len parts : Nat) :
     vector len parts = RegScript.Compute.blocks len + (parts + 7) / 8 := by
-  rw [vector,code_eq,helpers_eq]
+  rw [vector,call,code_eq,helpers_eq]
   rfl
 
 theorem chain_eq (pre parts width size rounds : Nat) :
     chain pre parts width size rounds = RegScript.Compute.chain pre parts width size rounds := by
-  rw [chain,code_eq,helpers_eq]
+  rw [chain,call,code_eq,helpers_eq]
   cases rounds <;> rfl
 
 theorem logical_eq (preimage size depth leaf : Nat) :
     logical preimage size depth leaf =
       depth * RegScript.Compute.blocks preimage + leaf * RegScript.Compute.blocks (preimage - size) := by
-  rw [logical,code_eq,helpers_eq]
+  rw [logical,call,code_eq,helpers_eq]
   rfl
 
 theorem path_eq (preimage depth leaf : Nat) :
     path preimage depth leaf = RegScript.Compute.path preimage depth leaf := by
-  rw [path,code_eq,helpers_eq]
+  rw [path,call,code_eq,helpers_eq]
   rfl
 
 end RegScript.CSource.Compute

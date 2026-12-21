@@ -2,13 +2,13 @@ import RegScript.CSource.Charge.PriceBounds
 import RegScript.CSource.Hash.PathBounds
 
 namespace RegScript.CSource.Price
-open RestrictedC.Pricing (Program Arg PaddingExact generated)
+open RestrictedC.Pricing (Program PaddingExact generated)
 open Charge (SizeABI)
 
 attribute [local irreducible] Compute.code
 
 /-- The imported blocks body has no recursive calls. -/
-def pad (abi : SizeABI) (n : Nat) := Compute.code.blocks.word abi id (fun _ => n)
+def pad (abi : SizeABI) (n : Nat) := Compute.code.blocks.word abi id (Compute.arguments Compute.code.blocks.args [n])
 
 theorem pad_exact (abi : SizeABI) : PaddingExact (pad abi) := by
   intro n room
@@ -22,23 +22,24 @@ theorem pad_eq (abi : SizeABI) (n : Nat) (room : n ≤ 1024) :
     pad abi n = VM.blocks n :=
   pad_exact abi n (by omega)
 
-def run (abi : SizeABI) (p : Program) (args : Arg → Nat) :=
-  p.word abi (pad abi) args
+def run (abi : SizeABI) (p : Program) (args : List Nat) :=
+  p.word abi (pad abi) (Compute.arguments p.args args)
 
-theorem run_eq (abi : SizeABI) {p : Program} {args : Arg → Nat} (safe : p.safe args) :
-    run abi p args = p.run Compute.helpers args := by
+theorem run_eq (abi : SizeABI) {p : Program} {args : List Nat}
+    (safe : p.safe (Compute.arguments p.args args)) :
+    run abi p args = p.run Compute.helpers (Compute.arguments p.args args) := by
   rw [Compute.helpers_eq]
-  exact (p.exact abi (pad_exact abi) args safe).1
+  exact (p.exact abi (pad_exact abi) _ safe).1
 
 def vector (abi : SizeABI) (n count : Nat) :=
-  run abi Compute.code.vector (Compute.vectorArgs n count)
+  run abi Compute.code.vector [n,count]
 
 theorem vector_eq (abi : SizeABI) (n count : Nat) (len : n ≤ 1024) (parts : count ≤ 64) :
     vector abi n count = VM.blocks n + VM.units count :=
   (run_eq abi (vector_safe n count len parts)).trans (Compute.vector_eq n count)
 
 def chain (abi : SizeABI) (pre parts width size rounds : Nat) :=
-  run abi Compute.code.declaredChain (Compute.chainArgs pre parts width size rounds)
+  run abi Compute.code.declaredChain [pre,parts,width,size,rounds]
 
 theorem chain_eq (abi : SizeABI) (pre parts width size rounds : Nat)
     (space : pre + width + size ≤ 1024) (table : parts ≤ 62) (limit : rounds ≤ 255) :
@@ -47,7 +48,7 @@ theorem chain_eq (abi : SizeABI) (pre parts width size rounds : Nat)
     (Compute.chain_eq pre parts width size rounds)
 
 def logical (abi : SizeABI) (n size depth leaf : Nat) :=
-  run abi Compute.code.pathBlocks (Compute.pathArgs n size depth leaf)
+  run abi Compute.code.pathBlocks [n,size,depth,leaf]
 
 theorem logical_eq (abi : SizeABI) (n size depth leaf : Nat) (fits : size ≤ n)
     (space : n ≤ 4000000 + 80) (levels : depth ≤ 127) (flag : leaf ≤ 1) :
@@ -56,7 +57,7 @@ theorem logical_eq (abi : SizeABI) (n size depth leaf : Nat) (fits : size ≤ n)
     (Compute.logical_eq n size depth leaf)
 
 def path (abi : SizeABI) (n depth leaf : Nat) :=
-  run abi Compute.code.declaredPath (Compute.pathArgs n 0 depth leaf)
+  run abi Compute.code.declaredPath [n,depth,leaf]
 
 theorem path_eq (abi : SizeABI) (n depth leaf : Nat) (space : n ≤ 4000000 + 80)
     (levels : depth ≤ 127) (flag : leaf ≤ 1) :
@@ -73,7 +74,7 @@ theorem before_guard (abi : SizeABI) (pre : Nat) (packed mode : UInt8) (room : p
     let blocks := logical abi n size d f
     n < 2^32 ∧ blocks = d * VM.blocks n + f * VM.blocks (n - size) ∧
       blocks < 2^32 ∧ path abi n d f = RegScript.Compute.path n d f ∧
-      run abi Compute.code.path (workArgs blocks d f) =
+      run abi Compute.code.path [blocks,d,f] =
         1 + (2 + d + 7) / 8 + blocks + d + f := by
   intro size n d f blocks
   have small : size ≤ 32 := by rw [show size = _ from HashPath.size_eq packed]; omega

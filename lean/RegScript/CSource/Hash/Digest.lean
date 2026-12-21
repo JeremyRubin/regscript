@@ -94,7 +94,7 @@ theorem call_eq (ctx : Context) (alg : HashAlgorithm) (parts : List Bytes) :
     simp [canonical, guard, h, failure, Alternative.failure]
 
 def blocks (abi : Charge.SizeABI) (n : Nat) :=
-  Compute.code.blocks.run ⟨Charge.spanUnits abi,id⟩ (fun _ => n)
+  Compute.code.blocks.run ⟨Charge.spanUnits abi,id⟩ (Compute.arguments Compute.code.blocks.args [n])
 
 theorem blocks_eq (abi : Charge.SizeABI) (n : Nat) (len : n ≤ 1024) :
     blocks abi n = (n + 72) / 64 := by
