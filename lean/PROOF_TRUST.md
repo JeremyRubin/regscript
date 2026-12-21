@@ -340,8 +340,16 @@ It matches the complete group to exactly one supported action. The
 [policy](RegScript/CSource/Dispatch/Policy.lean) and
 [base and hash](RegScript/CSource/Dispatch/Base.lean) proofs then
 rebuild each function, including the default return. `switch_projection`
-checks the generator body and the function recovered from C under
-the release ABI. Dispatch takes a table carrying both checks.
+checks both the generator and the function recovered from C against
+an independent [declaration](RegScript/CSource/Dispatch/Switch.lean).
+Dispatch takes a table carrying both checks.
+
+The selector and destination are both unsigned. Exchanging their
+positions in a declaration leaves the function type and every
+statement intact. The caller still supplies the selector first.
+The [mutation tests](check_source_changes.py) regenerate C with that
+exchange in `rs_base_op`, `rs_hash_op` and `rs_policy_op`. Each import
+agrees with its generator, then fails the declaration check.
 
 Clang supplies each enum value from the header. `route_eq` compares
 the selected action with the wire specification for all 256 policy
@@ -411,6 +419,15 @@ release. The left side checks the following.
 | Five arithmetic routines | The full projected tree must match. The [interpreter](RegScript/CSource/Policy/Arithmetic.lean) takes the [parsed programs](RegScript/CSource/Policy/Code.lean) themselves as input. |
 | `rs_policy_op` | The full tree must match under the release ABI. The [switch proof](RegScript/CSource/Dispatch/Policy.lean) checks the routes separately. |
 
+The [inline operations](RegScript/CSource/Policy/Inline.lean)
+read the fee arguments and Boolean expressions from the same
+`rs_policy_op` declaration. The [physical evaluator](RegScript/CSource/Physical/Policy.lean)
+uses the recovered `put_bool` and `write_word` implementations.
+The fee proofs include the intermediate sum of two lengths, at
+most 1,040 bytes. A literal must pass its 520-byte guard before
+the conversion to `size_t`. The switch projection still determines
+the order of the reader calls, debit and write.
+
 For example, a key and a message are both `RsSpan` values. Swapping
 them passes C type checking. The [callback decoder](RegScript/CSource/Policy/Schnorr.lean)
 preserves which variable occupies each position. Regenerating
@@ -431,6 +448,31 @@ lookup requires the same ABI as the rest of the verifier.
 | [`word_boundary`](RegScript/CSource/Policy/Boundary.lean) | Clang represents the encoder's output parameter as a pointer. The [caller proof](RegScript/CSource/Policy/Conversions.lean) checks that its actual nine-byte array holds every signed or CompactSize output. |
 | [`timelock`](RegScript/CSource/Policy/Timelock.lean) | [Execution](RegScript/CSourceTimelockValue.lean) uses the decoded number width, time threshold and sequence fields. Both shift counts are below 32. |
 | [`load_curve`](RegScript/CSource/Policy/Load.lean) and [`schnorr`](RegScript/CSource/Policy/Schnorr.lean) | The explicit descriptor occupies at most 397 bytes. Both work estimates fit before the named overrides. The [provider contract](RegScript/CSourceCurves.lean) specifies what the host must return on reachable calls. |
+
+### Can EQUAL compare bytes after the first input goes stale?
+
+The [two-input proof](RegScript/CSource/Physical/Pair.lean) keeps the
+first operand as a span while reading the second. A bank read may
+charge the machine and change its counters. It preserves the register
+cells and the mapping from bank slots to bytes. `operand_retained`
+uses those facts to show that the first span stays live and resolves
+to exactly the bytes it named before the second read.
+
+The same proof covers the operand reads in `JOIN_BITS` and binary
+byte operations. In [`VERIFY_EQUAL`](RegScript/CSource/Physical/Compare.lean)
+the first span comes from a destination selector. The second may
+instead be an inline literal. Only that path reads a length byte,
+so the literal is at most 255 bytes. Both paths establish that the
+longer span fits the fixed-width fee calculation.
+
+[`compare_eq`](RegScript/CSource/Policy/Inline.lean) interprets the
+short-circuit expression in `P_EQUAL`. The interpreter deliberately
+refuses a zero-length `memcmp` and any comparison beyond either span.
+Different lengths return false before the call. Equal empty inputs
+return true without dereferencing either pointer. For equal nonzero
+lengths the requested prefixes are the whole operands. This uses
+the C library contract that `memcmp` returns zero exactly when all
+requested bytes match.
 
 ### Which curve reaches the signature callback?
 
@@ -2008,6 +2050,15 @@ removes the guard and regenerates C. Tree recovery and the
 natural-number equations still succeed. `declared_chain_safe` fails
 because zero rounds can now reach the subtraction.
 
+A declaration can also change the price without changing an expression.
+For example, `declared_chain_work(0, 0, 1, 32, 10)` costs 12 ticks.
+Exchanging the width and rounds parameters would charge 3. The
+[natural-number](RegScript/CSourceCompute.lean) and [fixed-width](RegScript/CSource/Charge/Hash.lean)
+interpreters both bind the caller's values to formals in the order
+read from C. `Compute.signatures` checks all seven parameter lists
+independently, including cases where exchanging two terms would
+preserve their sum.
+
 The [word interpreter](RegScript/CSource/Charge/Arithmetic.lean)
 uses the common type of each operation in the [tree](RegScript/HashPricingTrees.lean).
 It evaluates every initializer and only the selected conditional
@@ -2306,6 +2357,26 @@ call and a zero distance afterward. This comparison stops before
 literal and match copies. In particular, it does not specify which
 provisional bytes a paged C decoder may emit before reporting failure.
 
+### Can a failed size query write to the caller?
+
+[`Prefix.z16_size`](RegScript/Zstd/Prefix/Size.lean) parses both
+declarations under the recovered decoder layout. For every nullable
+input and destination, it proves the return value and the optional
+store together. A failed query performs no store. A successful query
+writes the size once. Checking that size alone cannot validate the
+compressed payload.
+
+The [interpreter](RegScript/Zstd/Prefix/Run.lean) distinguishes an
+unsupported or undefined operation from a C rejection. The [prefix
+proof](RegScript/Zstd/Prefix/Read.lean) rules out the former and
+checks the returned size, residual payload and nullable schedule.
+It covers truncated CompactSize values, nonminimal encodings and
+[unused schedule bits](RegScript/Zstd/Prefix/Tape.lean). Extended
+sizes run the recovered [little-endian readers](RegScript/Zstd/Prefix/Little.lean),
+including the nested call at `p + 2` in `le32`. The proof
+assumes backed spans whose lengths fit `size_t`, separate writable
+input and tape objects, and a writable destination when supplied.
+
 ### What does the decoder comparison establish?
 
 [`Native.decode_eq`](RegScript/ZstdNativeDecode.lean) compares the native
@@ -2320,7 +2391,7 @@ specifies its C loop. Review that loop and its indexing against the model.
 | `page_slot`, `destination`, `advance`, `emit_literals`, `emit_paged_match` | [Output](RegScript/ZstdNativeOutput.lean) runs the generated slot program described above. Inspect owner installation before reads, fragmentation and callback timing. |
 | `copy_match`, `copy_ends` | [Copying](RegScript/ZstdCopy.lean) uses the same thresholds in the C rendering and width choice. Inspect the fixed loop, addresses and `memcpy` preconditions. |
 | `take`, `le16`, `le32`, `floor_log2`, `start_bits`, `smaller` | [Primitives](RegScript/ZstdPrimitives.lean) model backed spans, byte order, bit positions and integer widths. |
-| `read_prefix`, `z16_size` | [Admission](RegScript/ZstdPrefix.lean) separates prefix acceptance from payload checks. The caller applies the expansion limit. |
+| `read_prefix`, `z16_size` | The [size query](RegScript/Zstd/Prefix/Size.lean) runs both parsed bodies and proves their agreement with [admission](RegScript/ZstdPrefix.lean). The caller applies the expansion limit. |
 | `read_field`, `build_fse`, `read_fse` | [Header reader](RegScript/ZstdHeader.lean) and [FSE tables](RegScript/ZstdNativeFse.lean) model buffered reads, normalized counts and placement. Check signed fields and shifts. |
 | `read_weights`, `read_huffman`, `read_literals`, `copy_literals` | [Entropy tables](RegScript/ZstdNativeEntropy.lean) and [literals](RegScript/ZstdLiterals.lean) cover weights, table writes, split requests and stream ends. The block model combines literal requests into one. |
 | `look`, `field`, `resolve_offset`, `sequence_table`, `compressed_block` | [Sequences](RegScript/ZstdSequences.lean) and the [native loop](RegScript/ZstdNativeSequences.lean) cover word reads, recent distances, table reuse and immediate copies. Check state updates on errors. |
