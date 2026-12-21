@@ -1,4 +1,4 @@
-import RegScript.NanoWalkFields
+import RegScript.Nano.Walk.Fields
 import RegScript.NanoWalkEqual
 import RegScript.CValueSlice
 

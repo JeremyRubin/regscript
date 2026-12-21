@@ -1,4 +1,4 @@
-import RegScript.NanoWalkFields
+import RegScript.Nano.Walk.Fields
 import RegScript.NanoBatchAge
 
 namespace RegScript.NanoBase.WalkSum

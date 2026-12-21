@@ -1,5 +1,5 @@
 import RegScript.Nano.Walk.Value
-import RegScript.NanoLiteralRow
+import RegScript.Nano.Segments.LiteralRow
 
 namespace RegScript.NanoBase.WalkEqual
 open OperandFrame CandidateProbe ControlBranch

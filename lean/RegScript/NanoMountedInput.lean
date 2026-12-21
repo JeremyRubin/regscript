@@ -1,6 +1,6 @@
 import RegScript.NanoRawSpend
-import RegScript.NanoWalkCurveState
-import RegScript.NanoWalkTransaction
+import RegScript.Nano.Walk.CurveState
+import RegScript.Nano.Walk.Transaction
 
 set_option maxRecDepth 8192
 

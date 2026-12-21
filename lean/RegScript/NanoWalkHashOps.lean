@@ -1,6 +1,6 @@
 import RegScript.NanoDigestEvaluation
 import RegScript.NanoWalkSegments
-import RegScript.NanoWalkPayload
+import RegScript.Nano.Walk.Payload
 
 namespace RegScript.NanoBase.WalkHashOps
 open OperandFrame ControlBranch

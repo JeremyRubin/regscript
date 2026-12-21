@@ -1,4 +1,4 @@
-import RegScript.NanoSignatureStreamProof
+import RegScript.Nano.Signature.StreamProof
 import RegScript.NanoSignatureBudget
 
 namespace RegScript.NanoBase.SignatureStream

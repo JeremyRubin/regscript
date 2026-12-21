@@ -1,4 +1,4 @@
-import RegScript.NanoWalkSite
+import RegScript.Nano.Walk.Site
 
 namespace RegScript.NanoBase.WalkSite
 open ControlBranch CandidateProbe TapeWalk ProgramTokens

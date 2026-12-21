@@ -1,5 +1,5 @@
 import RegScript.NanoFreshStore
-import RegScript.NanoOtherBank
+import RegScript.Nano.Stack.OtherBank
 import RegScript.Nano.Control.ControlBranch
 
 namespace RegScript.NanoBase.FreshBank

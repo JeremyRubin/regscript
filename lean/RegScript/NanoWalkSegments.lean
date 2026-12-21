@@ -1,4 +1,4 @@
-import RegScript.NanoWalkFields
+import RegScript.Nano.Walk.Fields
 
 namespace RegScript.NanoBase.WalkSegments
 open OperandFrame ControlBranch

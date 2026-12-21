@@ -1,4 +1,4 @@
-import RegScript.NanoStorePush
+import RegScript.Nano.Storage.StorePush
 
 namespace RegScript.NanoBase.WalkBank
 open OperandFrame ControlBranch ReleaseMachine

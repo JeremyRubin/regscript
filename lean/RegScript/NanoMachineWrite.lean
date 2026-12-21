@@ -1,5 +1,5 @@
-import RegScript.NanoPushedStore
-import RegScript.NanoStoreRegister
+import RegScript.Nano.Stack.PushedStore
+import RegScript.Nano.Storage.StoreRegister
 import RegScript.NanoWriteInsertion
 import RegScript.NanoWriteDestination
 

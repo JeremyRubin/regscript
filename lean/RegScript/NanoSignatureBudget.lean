@@ -1,4 +1,4 @@
-import RegScript.NanoSignatureStream
+import RegScript.Nano.Signature.Stream
 
 namespace RegScript.NanoBase.SignatureStream
 open SignatureTemplate TransactionFields

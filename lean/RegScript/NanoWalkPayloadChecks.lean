@@ -1,4 +1,4 @@
-import RegScript.NanoWalkPayload
+import RegScript.Nano.Walk.Payload
 import RegScript.NanoWalkMeter
 import RegScript.ReleaseOrdinary
 

@@ -1,7 +1,7 @@
 import RegScript.NanoTimelockOpcode
 import RegScript.NanoMeteredOperand
 import RegScript.NanoPresentedExecution
-import RegScript.NanoLoopOrdinal
+import RegScript.Nano.Control.LoopOrdinal
 
 namespace RegScript.NanoBase.WalkTransaction
 open ControlBranch CandidateProbe OperandFrame TransactionFields ReleaseMachine VM

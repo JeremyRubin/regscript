@@ -1,4 +1,4 @@
-import RegScript.NanoStoreRegister
+import RegScript.Nano.Storage.StoreRegister
 import RegScript.Nano.Walk.Bank
 
 set_option maxRecDepth 8192

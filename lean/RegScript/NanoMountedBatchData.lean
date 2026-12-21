@@ -1,7 +1,7 @@
 import RegScript.NanoBatchScope
 import RegScript.NanoBatchRegions
 import RegScript.NanoMountedValues
-import RegScript.NanoStoreRegister
+import RegScript.Nano.Storage.StoreRegister
 import RegScript.NanoWriteBounds
 
 set_option maxRecDepth 8192

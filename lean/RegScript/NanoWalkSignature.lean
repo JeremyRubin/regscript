@@ -1,6 +1,6 @@
-import RegScript.NanoWalkTransaction
+import RegScript.Nano.Walk.Transaction
 import RegScript.NanoSignatureSchedule
-import RegScript.NanoSignatureFrame
+import RegScript.Nano.Signature.Frame
 
 namespace RegScript.NanoBase.WalkTransaction
 open CandidateProbe TransactionFields SignatureTemplate ControlBranch OperandFrame

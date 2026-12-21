@@ -1,4 +1,4 @@
-import RegScript.NanoPushGeometry
+import RegScript.Nano.Stack.PushGeometry
 
 namespace RegScript.NanoBase.WalkBank
 open OperandFrame

@@ -1,4 +1,4 @@
-import RegScript.NanoPushedRows
+import RegScript.Nano.Stack.PushedRows
 
 namespace RegScript.NanoBase.OperandFrame
 open WalkBank

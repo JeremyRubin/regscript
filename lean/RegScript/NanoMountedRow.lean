@@ -1,5 +1,5 @@
 import RegScript.NanoMountedBankChange
-import RegScript.NanoWalkWrite
+import RegScript.Nano.Walk.Write
 import RegScript.NanoWriteBounds
 
 set_option maxRecDepth 8192

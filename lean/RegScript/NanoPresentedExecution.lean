@@ -3,7 +3,7 @@ import RegScript.NanoFreshArray
 import RegScript.NanoFreshOutside
 import RegScript.NanoPresentedWalk
 import RegScript.NanoReceiptStage
-import RegScript.NanoWalkPayload
+import RegScript.Nano.Walk.Payload
 import RegScript.NanoWalkHashOps
 import RegScript.NanoWalkSum
 

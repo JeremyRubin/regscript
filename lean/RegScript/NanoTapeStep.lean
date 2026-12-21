@@ -1,4 +1,4 @@
-import RegScript.NanoTapeWalk
+import RegScript.Nano.Control.TapeWalk
 import RegScript.Nano.Control.TokenWalk
 
 namespace RegScript.NanoBase.TapeStep

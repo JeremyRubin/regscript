@@ -1,4 +1,4 @@
-import RegScript.NanoPushedStore
+import RegScript.Nano.Stack.PushedStore
 
 namespace RegScript.NanoBase.OperandFrame.StoreFrame
 open ReleaseMachine

@@ -1,4 +1,4 @@
-import RegScript.NanoSiteCounter
+import RegScript.Nano.Site.Counter
 import RegScript.Nano.Operand.Route
 
 namespace RegScript.NanoBase.WalkSite

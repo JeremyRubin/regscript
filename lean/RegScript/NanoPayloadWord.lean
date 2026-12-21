@@ -1,5 +1,5 @@
 import RegScript.NanoLiteralSource
-import RegScript.NanoTimelockNumber
+import RegScript.Nano.Transaction.TimelockNumber
 import RegScript.CValueSlice
 
 set_option maxRecDepth 4096

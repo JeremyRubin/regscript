@@ -1,8 +1,8 @@
 import RegScript.NanoRawReceipt
 import RegScript.NanoOriginalScan
 import RegScript.NanoMountedWitness
-import RegScript.NanoWalkCurve
-import RegScript.NanoWalkSite
+import RegScript.Nano.Walk.Curve
+import RegScript.Nano.Walk.Site
 import RegScript.NanoCryptoInit
 
 namespace RegScript.NanoBase.RawSpend

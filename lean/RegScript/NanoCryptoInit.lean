@@ -1,5 +1,5 @@
-import RegScript.NanoWalkCurveState
-import RegScript.NanoWalkTransaction
+import RegScript.Nano.Walk.CurveState
+import RegScript.Nano.Walk.Transaction
 
 namespace RegScript.NanoBase
 namespace WalkTransaction

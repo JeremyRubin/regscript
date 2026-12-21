@@ -1,8 +1,8 @@
 import RegScript.Nano.Meter.Fee
 import RegScript.NanoPresentedScan
 import RegScript.NanoConditionFrame
-import RegScript.NanoRoutineTape
-import RegScript.NanoTapeWalk
+import RegScript.Nano.Control.RoutineTape
+import RegScript.Nano.Control.TapeWalk
 import RegScript.NanoWalkArithmetic
 import RegScript.Nano.Walk.Bank
 import RegScript.NanoWalkEqual

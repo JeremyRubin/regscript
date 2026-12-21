@@ -1,4 +1,4 @@
-import RegScript.NanoWalkCurve
+import RegScript.Nano.Walk.Curve
 
 namespace RegScript.NanoBase.WalkCurve
 open OperandFrame CandidateProbe

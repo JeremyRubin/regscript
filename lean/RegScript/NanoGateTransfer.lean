@@ -1,4 +1,4 @@
-import RegScript.NanoGateBranch
+import RegScript.Nano.Control.GateBranch
 import RegScript.Nano.Control.ControlBranch
 import RegScript.Nano.Program.PortProgram
 

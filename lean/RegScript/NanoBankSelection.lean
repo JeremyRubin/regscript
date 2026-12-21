@@ -1,4 +1,4 @@
-import RegScript.NanoPushedStore
+import RegScript.Nano.Stack.PushedStore
 import RegScript.Nano.Walk.Bank
 
 namespace RegScript.NanoBase.WalkBank
