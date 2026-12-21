@@ -1,4 +1,4 @@
-import RegScript.CSourceCurves
+import RegScript.CSource.Policy.Installed
 import RegScript.CSourceCharge
 import RegScript.CSourcePolicyRead
 
@@ -34,11 +34,6 @@ def Encoding.bytes : Encoding → Bytes
   | .secp => [0,0]
   | .p521 => [0,1]
   | .explicit width fields _ _ => width :: fields
-
-/-- Observe the domain tag and descriptor bytes installed in the C machine. -/
-def installed (arg : Curves.CurveArg) : Domain :=
-  if arg.id = 0 then .named 0 else if arg.id = 1 then .named 1
-  else .explicit arg.width arg.descriptor.tail
 
 theorem raw_explicit (provider : Curves.Provider) (program : Bytes) (r : Reader) (w : Charge.Work)
     {max : Nat} (live : r.Live program max) (width : UInt8) (fields tail : Bytes)
