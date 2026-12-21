@@ -105,7 +105,7 @@ private theorem operand_eq : operand = CSource.ReleaseEffects.operand := by
   rw [operand, choose_eq, CSource.ReleaseEffects.choose_eq, CSource.ReleaseEffects.operand_eq]
 
 specialize_service opInput from ReleaseMachine.input using operand_eq
-specialize_service opSelectSite from ReleaseMachine.selectSite using choose_eq, Registers.debit_eq
+specialize_service opSelectSite from ReleaseMachine.selectSite using effects_eq, Registers.debit_eq
 specialize_service opCurve from ReleaseMachine.curve using choose_eq, Registers.debit_eq, fetchCode_eq, readCompactCode_eq
 specialize_service opFinishSignature from ReleaseMachine.finishSignature using write_eq, Registers.debit_eq
 specialize_service opSignature from ReleaseMachine.signature using opFinishSignature_eq

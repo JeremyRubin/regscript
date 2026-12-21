@@ -29,7 +29,7 @@ theorem source_explicit (host : ReleaseMachine.Host) (ords : List Nat) (pc dst :
   have ordinary : ¬(tag=0xfe ∨ tag=0xff) := by rintro (rfl|rfl) <;> contradiction
   rw [sourcePolicy_eq]
   simp only [ReleaseMachine.policy,codeByte,head_,bind,StateT.bind,pure,Option.bind_some,if_true]
-  simp only [selectSite,CSource.ReleaseEffects.choose_eq,effects,codeByte,bind,StateT.bind,pure,Option.bind_some,if_neg ordinary]
+  simp only [selectSite,← CSource.Sighash.select_eq,effects,codeByte,bind,StateT.bind,pure,Option.bind_some,if_neg ordinary]
   apply congrArg _;funext v
   cases v with
   | mk xs t =>

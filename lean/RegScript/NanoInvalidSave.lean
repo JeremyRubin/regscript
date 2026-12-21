@@ -28,7 +28,7 @@ private theorem invalidSource (host : ReleaseMachine.Host) (os : List Nat) (off 
     sourcePolicy host os off dst {st with code:=[0x1b,0xfe,reg]}=none := by
   rw [sourcePolicy_eq]
   have invalid : ¬reg<15 := by change ¬reg.toNat<15;omega
-  simp [ReleaseMachine.policy,selectSite,CSource.ReleaseEffects.choose_eq,effects,codeByte,bind,StateT.bind,
+  simp [ReleaseMachine.policy,selectSite,effects,codeByte,bind,StateT.bind,
     pure,StateT.pure,guard,invalid,failure,StateT.failure]
 
 set_option maxRecDepth 8192 in

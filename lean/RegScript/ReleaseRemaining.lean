@@ -147,8 +147,8 @@ private theorem boundaryBound (ord : Option Nat) (op : UInt8) (dst : Nat) :
     Bounded (ReleaseWords.boundary (effects ord) op dst) := by
   unfold ReleaseWords.boundary ReleaseWords.operand;simp only [effectCode,effectTake,effectCompact,effectSource,effectDebit,effectWrite];fuel_steps
 private theorem siteBound (host : Host) (ords : List Nat) (pc : Nat) :
-    Bounded (selectSite false host ords pc) := by
-  simp only [selectSite,changeCache,ReleaseEffects.choose_eq,effectCode,effectSource,effectWrite];fuel_steps
+    Bounded (selectSite host ords pc) := by
+  simp only [selectSite,changeCache,effectCode,effectSource,effectWrite];fuel_steps
 private theorem curveBound (host : Host) : Bounded (curve false host) := by
   simp only [curve,setCurve,ReleaseEffects.choose_eq,ReleaseEffects.compactCode_eq,ReleaseEffects.takeCode_eq,effectCode];fuel_steps
 private theorem signatureBound (host : Host) (ords : List Nat) (dst : Nat) : Bounded (verifySchnorr false host ords dst) := by

@@ -17,7 +17,7 @@ theorem ordinary (host : Host) (ords : List Nat) (pc : Nat) (h k : UInt8) (args 
   have op : (family h).val=11 := policyHeader
   simp only [ReleaseMachine.ordinary,framed,execute,op,if_true]
   change finish ((codeByte {st with code:=k::args}).bind (fun q =>
-    (if q.1=0x1b then selectSite false host ords pc else
+    (if q.1=0x1b then selectSite host ords pc else
       runArm false host ords q.1 (h.toNat%16) (CSource.ReleaseRoute.wireArm q.1)) q.2))=_
   simp only [codeByte,pure,Option.bind_some,if_neg kind]
 

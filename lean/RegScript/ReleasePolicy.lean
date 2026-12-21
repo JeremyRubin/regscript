@@ -1,3 +1,4 @@
+import RegScript.CSource.Site.Cache
 import RegScript.CSource.Site.Execution
 import RegScript.CSource.Policy.Arithmetic
 import RegScript.CSource.Policy.Conversions
@@ -22,24 +23,24 @@ structure Host where
 
 def input (fromC : Bool) (ords : List Nat) := ReleaseEffects.operand fromC ords.head?
 
-def selectSite (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat) : Op Unit := do
-  let sel ← (ReleaseEffects.choose fromC ords.head?).codeByte
+def selectSite (host : Host) (ords : List Nat) (offset : Nat) : Op Unit := do
+  let sel ← (effects ords.head?).codeByte
   let v ← if sel = 0xfe ∨ sel = 0xff then do
     let dst ← if sel = 0xfe then do
-      let reg ← (ReleaseEffects.choose fromC ords.head?).codeByte
+      let reg ← (effects ords.head?).codeByte
       guard (reg < 15)
       pure reg.toNat
     else pure 0
     debit (units host.mainSize)
     let v ← liftM (host.siteAt ords offset)
     guard (v < 0xffffffff)
-    if sel = 0xfe then (ReleaseEffects.choose fromC ords.head?).write dst (bigEndian v 4)
+    if sel = 0xfe then (effects ords.head?).write dst (bigEndian v 4)
     pure v
   else do
-    let v ← (ReleaseEffects.choose fromC ords.head?).source sel
+    let v ← (effects ords.head?).source sel
     guard (v.length ≤ 4)
     pure (unsigned v)
-  changeCache fun cache => CSource.Sighash.select cache v.toUInt32
+  changeCache fun cache => cache.atSite v.toUInt32
 
 /-- Resolve the typed signature_site against the current reader and the
 layout walk for this invocation. -/
@@ -47,13 +48,13 @@ def sourceSite (host : Host) (ords : List Nat) (offset : Nat) : Op Unit :=
   SignatureSite.execute SignatureSite.selected ords.head? host.mainSize (fun _ => host.siteAt ords offset)
 
 theorem sourceSite_eq (host : Host) (ords : List Nat) (offset : Nat) :
-    sourceSite host ords offset = selectSite true host ords offset := by
+    sourceSite host ords offset = selectSite host ords offset := by
   have branch (p : Prop) [Decidable p] (a b : Op Nat) (k : Nat → Op Unit) :
       ((if p then a else b) >>= k) = (if p then a >>= k else b >>= k) := by split <;> rfl
   simp only [sourceSite,SignatureSite.selected_eq,SignatureSite.execute,SignatureSite.layout_eq,
     SignatureSite.save_eq,SignatureSite.register_eq,SignatureSite.price_eq,SignatureSite.finish_run,
-    SignatureSite.scalar_run,decide_eq_true_eq,selectSite,ReleaseEffects.choose,↓reduceIte,
-    bind_assoc,branch,pure_bind,ReleaseEffects.words]
+    SignatureSite.scalar_run,decide_eq_true_eq,selectSite,ReleaseEffects.words_eq,Sighash.select_eq,
+    bind_assoc,branch,pure_bind,effects]
 
 def curve (fromC : Bool) (host : Host) : Op Unit := do
   let w := (← (ReleaseEffects.choose fromC none).codeByte).toNat
@@ -200,7 +201,7 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
 
 def policy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit := do
   let op ← codeByte
-  if op = 0x1b then selectSite false host ords offset
+  if op = 0x1b then selectSite host ords offset
   else runArm false host ords op dst (ReleaseRoute.wireArm op)
 
 /-- Same concrete state, using the imported switch, C arithmetic and
@@ -222,6 +223,6 @@ private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
 
 theorem sourcePolicy_eq (host : Host) (ords : List Nat) (offset dst : Nat) :
     sourcePolicy host ords offset dst = policy host ords offset dst := by
-  simp [sourcePolicy, sourceSite_eq, policy, ReleaseEffects.words_eq, effects, selectSite, ReleaseRoute.route_eq, runArm_eq]
+  simp [sourcePolicy, sourceSite_eq, policy, ReleaseEffects.words_eq, effects, ReleaseRoute.route_eq, runArm_eq]
 
 end RegScript.ReleaseMachine

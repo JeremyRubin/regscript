@@ -37,8 +37,8 @@ theorem ordinary_site (host : ReleaseMachine.Host) (other : List Nat → Nat →
       by_cases yes : kind = 0x1b
       · subst kind
         have eq := whenAsked ⟨pol,rfl⟩
-        have sel : ReleaseMachine.selectSite false {host with siteAt := other} os pc =
-            ReleaseMachine.selectSite false host os pc := by simp only [ReleaseMachine.selectSite,eq]
+        have sel : ReleaseMachine.selectSite {host with siteAt := other} os pc =
+            ReleaseMachine.selectSite host os pc := by simp only [ReleaseMachine.selectSite,eq]
         simp only [ReleaseMachine.framed,ReleaseMachine.policy,StateT.run,StateT.bind,ReleaseMachine.codeByte,
           bind,pure,Option.bind_some,if_true,sel]
       · simp only [ReleaseMachine.framed,ReleaseMachine.policy,StateT.run,StateT.bind,ReleaseMachine.codeByte,

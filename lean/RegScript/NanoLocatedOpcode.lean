@@ -79,7 +79,7 @@ theorem located_source (host : ReleaseMachine.Host) (ords : List Nat) (pc dst : 
   | none =>
     simp only [locatedArgs,List.cons_append,List.nil_append] at head_
     simp only [ReleaseMachine.policy,codeByte,head_,bind,StateT.bind,pure,Option.bind_some,if_true]
-    simp only [selectSite,CSource.ReleaseEffects.choose_eq,effects,codeByte,bind,StateT.bind,pure,Option.bind_some]
+    simp only [selectSite,← CSource.Sighash.select_eq,effects,codeByte,bind,StateT.bind,pure,Option.bind_some]
     by_cases budget : units host.mainSize≤st.remaining
     · rw [if_pos budget]
       cases result : host.siteAt ords pc with
@@ -93,7 +93,7 @@ theorem located_source (host : ReleaseMachine.Host) (ords : List Nat) (pc dst : 
     have room : i.val.toUInt8<15 := by change i.val.toUInt8.toNat<15;rw [byte];exact i.isLt
     have different : i.val≠15 := by have := i.isLt;omega
     simp only [ReleaseMachine.policy,codeByte,head_,bind,StateT.bind,pure,Option.bind_some,if_true]
-    simp only [selectSite,CSource.ReleaseEffects.choose_eq,effects,codeByte,bind,StateT.bind,pure,Option.bind_some]
+    simp only [selectSite,← CSource.Sighash.select_eq,effects,codeByte,bind,StateT.bind,pure,Option.bind_some]
     by_cases budget : units host.mainSize≤st.remaining
     · rw [if_pos budget]
       cases result : host.siteAt ords pc with
