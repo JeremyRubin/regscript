@@ -338,6 +338,11 @@ private def paths :""")
             text = change(text, result, result.replace("INVALID", "SUCCESS_MARKER"))
             path_width = '(.designator "[OP_PATH]" (.convert .integral w8 (.num 5 i)))'
             text = change(text, path_width, path_width.replace("num 5", "num 4"))
+            repeat_op = '\n          (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))'
+            policy_op = '(.op "==" i (.load op) (.convert .integral u (.enumVal "OP_POLICY")))'
+            site_test = '(.op "==" i (.convert .integral i (.load kind)) (.enumVal "P_SIGSITE"))'
+            for test in (repeat_op, policy_op, site_test + ')\n', site_test + '\n'):
+                text = change(text, test, test.replace('==', '!='))
             repeat_marker = '(.op "&&" i\n                  (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))'
             text = change(text, repeat_marker, repeat_marker.replace("&&", "||"))
             batch_outcome = ('callDequeBatch [(.load m), (.load s), (.load scan)])))\n'
@@ -513,12 +518,13 @@ private def paths :""")
     compile_module("CSource/Header/Arms.lean")
     compile_module("CSource/Header/Calls.lean")
     expect_failure(scratch("CSource/Header/Layout.lean"), "count_eq", env, "record_eq")
-    expect_failure(scratch("CSource/Header/Dispatch.lean"), "split_eq", env, "marker_eq", "paid_eq")
+    expect_failure(scratch("CSource/Header/Dispatch.lean"), "split_eq", env,
+                   "repeat_eq", "policy_eq", "marker_eq", "paid_eq")
     expect_failure(scratch("CSource/Header/Batch.lean"), "allows_eq", env, "result_eq")
     expect_failure(scratch("CSource/Header/Invoke.lean"), "outside_eq", env, "arguments_eq", "result_eq")
     expect_failure(scratch("CSource/Header/Bank.lean"), "allowed", env, "arguments_eq", "result_eq")
     expect_failure(scratch("CSource/Header/Ordinary.lean"), "base_args", env,
-                   "policy_args", "base_result", "policy_result")
+                   "policy_args", "forbidden_eq", "site_eq", "base_result", "policy_result")
     expect_failure(scratch("CSource/Header/Control.lean"), "loop_limit", env,
                    "branch_limit", "too_long", "charge_eq", "loop_args", "branch_args")
     compile_module("CSource/Header/BaseRead.lean")
@@ -591,6 +597,8 @@ def check_programs(directory, env):
             # change can break the revisit proof.
             decrement = '(.unary "--" w16 (.arrow "visits_left" w16 (.load f)))'
             text = change(text, decrement, decrement.replace(".unary", ".post"))
+        if file.name == "OperandPrograms.lean":
+            text = change(text, "[.setPosition, .setFlags 0]", "[.setPosition, .setFlags 1]")
         if file.name == "ChargePrograms.lean":
             # Keep the generator's own reduction lemma consistent. The
             # independent fixed-width and release pricing proofs must fail.
@@ -614,11 +622,15 @@ def check_programs(directory, env):
 
     for module in ("ReaderPrograms", "ReaderTrees", "CSource/Memory/Uleb", "ReaderPrinter",
                    "ChargePrograms", "ChargeTrees", "CSource/Charge/Decode", "CSource/Charge/RoundTrip",
-                   "MemoryPrograms", "DequePrograms", "DequeOps", "HashPricing", "Verifier/Programs/Walk"):
+                   "OperandPrograms", "MemoryPrograms", "DequePrograms", "DequeOps", "HashPricing",
+                   "Verifier/Programs/Walk"):
         compile_module(module)
     generator = scratch(LEAN / "GenerateC.lean")
     subprocess.run(["lean", "--run", generator], cwd=directory, env=env, check=True)
     # All reimports must now succeed. Only the semantic proofs should fail.
+    compile_module("OperandTrees")
+    compile_module("CSource/Memory/Site")
+    expect_failure(scratch(LEAN / "RegScript/CSource/Value/Cache.lean"), "select_view", env)
     compile_module("Verifier/Source/Walk")
     expect_failure(scratch(LEAN / "RegScript/CSource/Walk/Repeat/IR.lean"), "last", env)
     expect_failure(scratch(LEAN / "RegScript/CSourceCharge.lean"), "spanUnits_exact", env,
