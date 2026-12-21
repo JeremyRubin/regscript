@@ -288,6 +288,25 @@ private def changed := (decode scan[0].program).get (by rfl)
 
 private def paths :""")
         if name == "Verifier/Programs/Walk.lean":
+            # Keep all eight changes parseable so that the word and
+            # control proofs, including each bound, fail independently.
+            start = text.index("def signatureSite : Program")
+            end = text.index("def enterRepeat : Program", start)
+            site = text[start:end]
+            site = change(site, '(.enumVal "SIGSITE_HERE")', '(.enumVal "SIGSITE_SAVE")')
+            save = '(.enumVal "SIGSITE_SAVE"))))])'
+            site = change(site, save, save.replace("SAVE", "HERE"))
+            reg = '(.op ">=" i (.convert .integral i (.load dst))'
+            site = change(site, reg, reg.replace(">=", ">"))
+            site = change(site, '(.convert .integral sz (.num 8 i))', '(.convert .integral sz (.num 4 i))')
+            limit = '(.op ">=" i\n                    (.load (.dot "result" w64 layout))'
+            site = change(site, limit, limit.replace(">=", ">"))
+            site = change(site, "(.num 24 i)", "(.num 16 i)")
+            site = change(site, '(.op ">" i (.load (.dot "len" sz value))',
+                          '(.op ">=" i (.load (.dot "len" sz value))')
+            site = change(site, '(.op "<<" w32 (.load site) (.num 8 i))',
+                          '(.op "<<" w32 (.load site) (.num 7 i))')
+            text = text[:start] + site + text[end:]
             length = ('(.op "&&" i\n                        (.convert .integral i\n'
                       '                          (.call b callRsCompact')
             text = change(text, length, length.replace("&&", "||"))
@@ -483,6 +502,9 @@ private def paths :""")
     expect_failure(scratch("CSource/Hash/Path.lean"), "inputs", env, "first", "rounds")
     expect_failure(scratch("CSource/Hash/Policy.lean"), "selection", env, "costs", "widths")
     compile_module("Verifier/Source/Walk.lean")
+    compile_module("CSource/Site/Decode.lean")
+    expect_failure(scratch("CSource/Site/Fields.lean"), "layout_eq", env, "save_eq",
+                   "register_eq", "divisor_eq", "representable", "bytes_eq", "length_eq", "append_eq")
     expect_failure(scratch("CSource/Header/PolicyPaths.lean"), "literal", env,
                    "marker", "fixed", "site", "curve")
     expect_failure(scratch("CSource/Walk/Driver.lean"), "initial_eq", env, "driver_eq")
