@@ -1,5 +1,5 @@
 import RegScript.CSource.Clang.Table
-import RegScript.Zstd.Recovery
+import RegScript.Zstd.Resolve
 
 namespace RegScript.Zstd.Recovery
 open CSource CSource.Clang RestrictedC
@@ -64,9 +64,24 @@ theorem portable_round_trip :
   rw [← portable_recovered,← Imported.trees]
   exact parse_all (List.forall_mem_append.mp read_imports).2
 
+/-- Parse the generated declaration and run the program recovered from
+the release translation unit, including its early return and stores. -/
+theorem resolve_offset (v : Offset) (noLit : Bool) (r : Recent)
+    (fits : v.val < 2^32) (valid : Resolve.Valid r) :
+    (do
+      let (true,p) ← readDeclaration resolveProgram.tree | none
+      Resolve.run v.val noLit r p) =
+        some ((resolve v noLit r).first, resolve v noLit r) := by
+  have mem : Resolve.imported ∈ imports := List.get_find?_mem _
+  have parsed : readDeclaration resolveProgram.tree = some (true,Resolve.imported.program) :=
+    read_imports _ (List.mem_append_left _ mem)
+  rw [parsed]
+  exact Resolve.run_eq v noLit r fits valid
+
 open Lean in
 run_cmd do
-  for name in [``Clang.readDeclaration_sound,``read_imports,``round_trip,``portable_round_trip] do
+  for name in [``Clang.readDeclaration_sound,``read_imports,``round_trip,``portable_round_trip,
+      ``resolve_offset,``Resolve.initial,``Resolve.step] do
     for ax in ← collectAxioms name do
       unless [``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "unexpected axiom {ax} in decoder parser proof {name}"
