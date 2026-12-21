@@ -30,56 +30,19 @@ private def locked (op : UInt8) (n : Nat) (l s : UInt32) (version : Int := 2) : 
 #guard ((policy context ⟨[],0,[]⟩ 0 15 [0x20,15,0,0]
   {registers := fun _ => [0x81], work := 1}).map Machine.stack) == some [[1],[0x82]]
 
-private def scalarSite (v : Bytes) : Option Nat :=
-  (policy context ⟨[],0,[]⟩ 0 0 [0x1b,3] { registers := fun _ => v }).map Machine.site
+private def digest (operand : UInt8) (source : Bytes := []) : Option Bytes := do
+  let ctx := {context with sighash := fun pos flag => some (pos.toUInt8 :: flag :: List.replicate 30 0)}
+  let st ← base ctx 37 none 0xd0 [operand] {work := 25, registers := fun _ => source}
+  return (st.registers 0).take 2
 
-example (a b c d : UInt8) : scalarSite [a,b,c,d] =
-    some (((a.toNat * 256 + b.toNat) * 256 + c.toNat) * 256 + d.toNat) := by
-  change some (unsigned [a,b,c,d]) = _
-  simp [unsigned]
-
-#guard scalarSite [] == some 0 && scalarSite [0xfe] == some 254
-#guard scalarSite [255,255,255,255] == some 0xffffffff
-#guard scalarSite [0,0,0,0,0] == none
-
-private def loopBytes (count : UInt8) (body : Bytes) : Bytes :=
-  [0x50, count - 1, UInt8.ofNat body.length] ++ body
-
-private def ifBytes (cond : UInt8) (yes no : Bytes) : Bytes :=
-  [0xb0,0x14,cond,UInt8.ofNat yes.length,UInt8.ofNat no.length] ++ yes ++ no
-
-private def compareSelf : Bytes := [0xc0,0]
-private def saveSite : Bytes := [0xb0,0x1b,0xfe,3]
-
-private def runSites (wire : Bytes) (work : Nat) : Option (Nat × Bytes × Nat) := do
-  let .program code := Wire.scan wire | none
-  let st ← execCode context (.start wire code) code {work}
-  return (st.site, st.registers 3, st.work)
-
--- Two outer iterations, each with ten slots. The IF takes four slots
--- including its unused false arm. The final inner iteration saves slot 19.
-private def nestedSites : Bytes :=
-  loopBytes 2 (ifBytes 0x11 compareSelf (compareSelf ++ compareSelf) ++
-    loopBytes 3 (compareSelf ++ saveSite))
-
-#guard runSites nestedSites 42 == some (19, [0,0,0,19], 0)
-#guard runSites nestedSites 41 == none
-
--- Build a skipped arm of width 255^4 + 4*255^3 + 6*255^2 + 3*255 + n.
--- The IF adds one slot. The next instruction can select fffffffe only.
-private def boundarySite (n : UInt8) : Bytes :=
-  let body := loopBytes 255 compareSelf ++ loopBytes 4 compareSelf
-  let body := loopBytes 255 body ++ loopBytes 6 compareSelf
-  let body := loopBytes 255 body ++ loopBytes 3 compareSelf
-  ifBytes 0x20 (loopBytes 255 body ++ loopBytes n compareSelf) [] ++ saveSite
-
-#guard (runSites (boundarySite 253) 100).map (fun (site, reg, _) => (site, reg)) ==
-  some (0xfffffffe, [255,255,255,254])
-#guard runSites (boundarySite 254) 100 == none
-#guard runSites (boundarySite 255) 100 == none
-
--- The saved register byte is data. Execution checks the destination.
-#guard evalLeaf context (ifBytes 0x20 [0xb0,0x1b,0xfe,0xf0] []) [] 1 == some (.normal 0)
-#guard evalLeaf context [0xb0,0x1b,0xfe,15] [] 100 == none
+#guard digest 0 == some [255, 0]
+#guard digest 0xc1 == some [37, 0x81]
+#guard digest 0x50 [3] == some [37, 3]
+#guard digest 0x1e [0x83] == some [255, 0x83]
+#guard digest 0x10 [] == none
+#guard digest 0x10 [0, 1] == none
+#guard digest 0x10 [0x40] == none
+#guard digest 0x1f == none
+#guard evalLeaf context [0xb0,0x1b] [] 0 == some .marker
 
 end RegScript.VM
