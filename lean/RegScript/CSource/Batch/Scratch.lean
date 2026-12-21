@@ -34,7 +34,7 @@ private theorem batch_fits {d : Directory} {defn : Bool} {loops : Nat}
   cases a with
   | ordinary | bank | call => simp [atom]
   | batch b =>
-    have r := ReleaseExecHeader.batch_wire _ _ _ _ _ _ _ got
+    have r := ReleaseControl.batch_wire _ _ _ _ _ _ _ got
     simp only [ReleaseBatch.read,bind,Option.bind_eq_some_iff] at r
     obtain ⟨⟨raw,tail'⟩,_,b',hb,eq⟩ := r
     cases eq

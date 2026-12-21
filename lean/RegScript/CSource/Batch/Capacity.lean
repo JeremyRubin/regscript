@@ -63,7 +63,7 @@ theorem replay_fits {d : Directory} {k loops : Nat} {h : UInt8} {tail rest : Byt
     (ok : frame (restricted d k) false loops h tail = some (.special (.batch b) rest)) :
     ∃ raw, ReleaseBatch.nativeRaw d.routines.length (tail.drop 1) = some (raw,rest) ∧
       raw.banks = b.banks ∧ raw.banks.length ≤ k ∧ BatchCursor.Named raw.arities :=
-  (batch_read (d := d) (k := k) (ReleaseExecHeader.batch_wire _ _ _ _ _ _ _ ok)).2
+  (batch_read (d := d) (k := k) (ReleaseControl.batch_wire _ _ _ _ _ _ _ ok)).2
 
 theorem scanned {d : Directory} {code : List Instr} {slots : Nat}
     (parsed : scan d false d.main = .code code) (fits : peak code ≤ slots) :

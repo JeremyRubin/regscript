@@ -1,4 +1,4 @@
-import RegScript.CSource.ExecRange.Admission
+import RegScript.ReleaseControl.Admission
 import RegScript.CSourceCharge
 import RegScript.CSourceReleaseHeader
 import RegScript.CSourceReleaseEffects
@@ -35,7 +35,7 @@ private theorem batch_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (
     batch e call ords ifs d tail s = ReleaseControl.runAtom e call ords ifs offset s (.batch b) := by
   unfold batch
   rw [ReleaseBatch.admitted_eq (batchEffects e call ords ifs) s
-    (batch_wire d definition loops h tail rest b got)]
+    (ReleaseControl.batch_wire d definition loops h tail rest b got)]
   change ((ReleaseBatch.execute (batchEffects e call ords ifs) b s).bind
     (fun result => some (result,rest))).map Prod.fst = _
   cases act : ReleaseBatch.execute (batchEffects e call ords ifs) b s <;>
@@ -106,7 +106,7 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
     cases atom with
     | ordinary head args => rfl
     | call id =>
-      have valid := call_bound d definition loops h tail rest id decoded
+      have valid := ReleaseControl.call_bound d definition loops h tail rest id decoded
       dsimp only
       rw [HeaderInvoke.finish_eq valid,Nat.add_sub_cancel]
       rfl

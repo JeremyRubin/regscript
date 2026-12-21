@@ -1,7 +1,6 @@
 import RegScript.ReleaseControl
 
-namespace RegScript.CSource.ReleaseExecHeader
-open ReleaseControl (Atom Frame Directory Bytes)
+namespace RegScript.ReleaseControl
 
 private theorem bank_shape {dst kind : Nat} {args : Bytes} {atom : Atom} {rest : Bytes}
     (ok : ReleaseControl.bankFrame dst kind args = some (.special atom rest)) :
@@ -75,4 +74,4 @@ theorem batch_wire (d : Directory) (definition : Bool) (loops : Nat)
       some (b,rest) :=
   admission d definition loops h tail rest _ got
 
-end RegScript.CSource.ReleaseExecHeader
+end RegScript.ReleaseControl

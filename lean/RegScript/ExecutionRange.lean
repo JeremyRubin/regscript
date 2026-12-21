@@ -68,7 +68,7 @@ theorem enter_projects
       intro paid _
       exact (calls _ _ _ _).bind (fun _ _ => .ret _)
     | batch b =>
-      have got := CSource.ReleaseExecHeader.batch_wire d definition loops h tail rest b parsed
+      have got := ReleaseControl.batch_wire d definition loops h tail rest b parsed
       refine Projects.bind (Projects.lift _) ?_
       intro paid _
       refine Projects.bind (batch_projects (e := batchEffects e plain ords ifs)

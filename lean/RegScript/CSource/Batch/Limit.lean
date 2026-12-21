@@ -42,7 +42,7 @@ private theorem bank_width (dst kind : Nat) (bs : Bytes) (f : Frame)
   cases f with
   | ordinary => rfl
   | special a r =>
-    cases a <;> first | rfl | exact False.elim (ReleaseExecHeader.bank_not_batch _ _ _ _ _ ok)
+    cases a <;> first | rfl | exact False.elim (ReleaseControl.bank_not_batch _ _ _ _ _ ok)
 
 theorem frameBound (d : Directory) (k loops : Nat) (h : UInt8) (tail : Bytes) (f : Frame)
     (ok : frame d false loops h tail = some f) :

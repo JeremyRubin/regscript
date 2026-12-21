@@ -1327,7 +1327,7 @@ A [direct call](RegScript/CSource/Header/Invoke.lean) checks the
 destination and definition flag before reading a ULEB32 ID. An ID
 equal to the routine count already fails. Scanning checks that bound
 and takes the short-circuit success path without calling the routine.
-During execution, [`call_bound`](RegScript/CSource/ExecRange/Admission.lean)
+During execution, [`call_bound`](RegScript/ReleaseControl/Admission.lean)
 supplies a proof that the ID names a slot. The call service receives
 that index and both live depths. `finish_eq` proves that the lookup
 is defined and the helper's reply is preserved. The index models
