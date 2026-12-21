@@ -112,7 +112,7 @@ def parse (program : Bytes) : Option (ReleaseDirectory.Directory × Nat) := do
   guard (!lt 255 count)
   let (lengths, wire) ← sizes count wire
   let (defs, main) ← bodies lengths wire
-  return (⟨header, slots, used, defs, main⟩, add header.banks count)
+  return (⟨header, slots, used, defs, main, positions (program.length-wire.length) lengths⟩, add header.banks count)
 
 theorem parse_eq : parse = ReleaseDirectory.parse := by
   funext bs

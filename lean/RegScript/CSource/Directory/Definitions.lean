@@ -109,7 +109,8 @@ private theorem bodies_from (scan : Bytes → Option α) {memory : Bytes} (sizes
 
 def definitions (scan : Bytes → Option α) (memory : Bytes) (n : Nat) (r : Reader) := do
   let (ns,body) ← sizes plan (Reader.word? memory) n 0 r
-  scanBodies scan memory ns body
+  let (routines,summaries,main) ← scanBodies scan memory ns body
+  return (routines,summaries,main,positions (memory.length-(body.wire memory).length) ns)
 
 /-- C rejects an initial alias as soon as it reads the first length.
 Even if a later read would fail, the reference parser cannot accept
@@ -120,14 +121,16 @@ theorem definitions_eq (scan : Bytes → Option α) (n : Nat) {memory : Bytes} {
       let (ns,body) ← lengths Header.readU32 n (r.wire memory)
       let (routines,main) ← splitBodies ns body
       let summaries ← routines.mapM scan
-      return (routines,summaries,main)) := by
+      return (routines,summaries,main,positions (memory.length-body.length) ns)) := by
   let finish := fun (p : List Nat × Wire) => do
     let (routines,main) ← splitBodies p.1 p.2
     let summaries ← routines.mapM scan
-    return (routines,summaries,main)
+    return (routines,summaries,main,positions (memory.length-p.2.length) p.1)
   unfold definitions
-  refine (sizes_bind live n 0 (g := finish) (fun ns _ h same =>
-    bodies_from scan ns h (same.trans span) [] (by simp))).trans ?_
+  refine (sizes_bind live n 0 (g := finish) (fun ns next h same => by
+    dsimp only [finish]
+    rw [bodies_from scan ns h (same.trans span) [] (by simp)]
+    simp only [bind,Option.bind_assoc,pure,Option.bind_some,List.head?_nil,Option.map_none])).trans ?_
   generalize r.wire memory = wire
   cases n with
   | zero => rfl

@@ -20,7 +20,7 @@ structure Plan where
 deriving DecidableEq, Repr
 
 def Plan.materialize (p : Plan) (wire : Wire) : ReleaseDirectory.Directory :=
-  ⟨p.header,p.banks,p.bankBytes,p.routines.map (·.bytes wire),p.main.bytes wire⟩
+  ⟨p.header,p.banks,p.bankBytes,p.routines.map (·.bytes wire),p.main.bytes wire,(p.main.start,p.routines.map Span.start)⟩
 
 /-- Positive lengths advance the physical cursor. An alias reuses the last
 resolved span; the suffix after the physical bodies belongs to main. -/
@@ -32,6 +32,26 @@ def split (limit start : Nat) (sizes : List Nat) (prev : Option Span := none) : 
     let span ← inheritBody n prev ⟨start,n⟩
     let (r,m) ← split limit (start+n) ns (some span)
     return (span::r,m)
+
+theorem split_positions {limit pc : Nat} {ns : List Nat} {prev : Option Span}
+    {rs : List Span} {main : Span} (ok : split limit pc ns prev = some (rs,main)) :
+    positions pc ns ((prev.map Span.start).getD 0) = (main.start,rs.map Span.start) := by
+  induction ns generalizing pc prev rs with
+  | nil => cases ok; rfl
+  | cons n ns ih =>
+    simp only [split,bind,Option.bind_eq_some_iff] at ok
+    obtain ⟨_,_,span,chosen,⟨rest,m⟩,rec,done⟩ := ok
+    cases done
+    have start : (if n = 0 then (prev.map Span.start).getD 0 else pc) = span.start := by
+      by_cases zero : n = 0
+      · simp [inheritBody,zero] at chosen
+        simp [zero,chosen]
+      · simp [inheritBody,zero] at chosen
+        simp [zero,←chosen]
+    have tail := ih rec
+    change positions (pc+n) ns span.start = _ at tail
+    rw [positions,start,tail]
+    rfl
 
 theorem split_eq (wire : Wire) (ns : List Nat) (start : Nat) (fits : start ≤ wire.length)
     (prev : Option Span := none) :
@@ -144,7 +164,11 @@ theorem parse_eq (wire : Wire) :
             | none => rw [win] at ref; rw [←ref]; rfl
             | some p =>
               obtain ⟨r,m⟩ := p; rw [win,Option.map_some] at ref
-              rw [←ref]; rfl
+              have starts : positions (wire.length-code.length) ns = (m.start,r.map Span.start) :=
+                split_positions win
+              rw [←ref]
+              simp only [Option.bind_some,pure,Option.map_some,starts,Plan.materialize]
+              <;> rfl
         · simp only [Option.bind_some,guard,good,if_false,failure,Option.bind_none,Option.map_none]
 
 end RegScript.NanoBase.DirectorySpans

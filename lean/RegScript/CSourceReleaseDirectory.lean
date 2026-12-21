@@ -23,8 +23,8 @@ def nativeAdmit (scan : Bytes → Option α) (budget : Nat) (program : Bytes) : 
   let (banks,used,r) ← readBanks program h.banks DequeBanks.plan.initialBytes r
   let (n,r) ← Reader.word? program r
   guard (n ≤ DequeRoutines.plan.limit ∧ n ≤ budget - h.banks)
-  let (routines,summaries,main) ← definitions scan program n r
-  return ⟨⟨h,banks,used,routines,main⟩,summaries,budget - h.banks - n⟩
+  let (routines,summaries,main,starts) ← definitions scan program n r
+  return ⟨⟨h,banks,used,routines,main,starts⟩,summaries,budget - h.banks - n⟩
 
 private theorem project (scan : Bytes → Option α) (budget : Nat) (program : Bytes) :
     nativeAdmit scan budget program = (do
@@ -36,7 +36,7 @@ private theorem project (scan : Bytes → Option α) (budget : Nat) (program : B
       let (ns,body) ← lengths Header.readU32 n wire
       let (routines,main) ← splitBodies ns body
       let summaries ← routines.mapM scan
-      return ⟨⟨h,banks,used,routines,main⟩,summaries,budget - h.banks - n⟩) := by
+      return ⟨⟨h,banks,used,routines,main,positions (program.length-body.length) ns⟩,summaries,budget - h.banks - n⟩) := by
   rw [nativeAdmit,DequeControl.start_eq,← Reader.start_wire program]
   apply DequeHeader.bind_eq (Reader.start_live program)
   intro h r live same
@@ -57,6 +57,7 @@ theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : B
     nativeAdmit scan budget program = admit scan budget program := by
   rw [project]
   unfold admit parse layout
+  simp only [List.length_map]
   simp only [bind, Option.bind_assoc]
   cases h : Compute.readHeader (program.map UInt8.toFin) with
   | none => rfl
