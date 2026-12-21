@@ -47,7 +47,7 @@ For example, follow `walk_header` through these files.
 | Which C gets compiled? | The [printer](RegScript/Verifier/Printer.lean) writes [`verify.c`](../interpreter/verify.c). |
 | Did Clang see the same operations and types? | [`Verifier/Source/Walk.lean`](RegScript/Verifier/Source/Walk.lean) compares Clang's output with an [independent projection](RegScript/Verifier/Trees.lean). |
 | Did we recover the same Lean program? | [`Verifier/Recovery.lean`](RegScript/Verifier/Recovery.lean) checks the [imported records](RegScript/Verifier/Imports.lean), including the storage class and name, against the normalized programs. [Specialized helpers](RegScript/Verifier/Helpers.lean) and the [decoder](RegScript/Zstd/Recovery.lean) compare projected trees. |
-| Does the kernel run the same parser as the importer? | [All release declarations](RegScript/CSource/Clang/Release.lean), [117 verifier functions in order](RegScript/Verifier/Parsing.lean) and [31 decoder functions plus the portable alternative](RegScript/Zstd/Parser.lean). |
+| Does the kernel run the same parser as the importer? | [All release declarations](RegScript/CSource/Clang/Release.lean), [verifier functions in order](RegScript/Verifier/Parsing.lean) and [31 decoder functions plus the portable alternative](RegScript/Zstd/Parser.lean). |
 | Which branches were recovered? | [`Header/Arms.lean`](RegScript/CSource/Header/Arms.lean) splits the typed body. [`Header/Program.lean`](RegScript/CSource/Header/Program.lean) checks that the entry selected by name yields the same branches. |
 | How do those operations behave? | Compare [operand reads](RegScript/CSourceReleaseHeader.lean) and [execution](RegScript/CSource/ExecRange/Dispatch.lean) with the independent [frame](RegScript/ReleaseControl.lean) and [replay](RegScript/ReleaseReplay.lean) models. |
 
@@ -373,7 +373,7 @@ rejects a call to that page. Skipping the call still passes.
 
 ### What the proof assumes
 
-All 117 core verifier functions and 31 compact decoder functions
+All 115 core verifier functions and 31 compact decoder functions
 come from Lean programs. The generator and the Clang tree checks
 are independent. The [reverse check](PROOF_TRUST.md#which-functions-come-back-as-lean-programs)
 reconstructs all 148 functions as typed Lean programs. The kernel
@@ -508,7 +508,10 @@ on the raw signed key-hash spend, including exact
 and insufficient funding and a changed signature. Run
 `python3 -B check_raw_boundaries.py --nano-raw` after building the
 benchmark executables to replay CompactSize, a skipped repeat before
-SIGSITE, an explicit curve, and direct and batched calls over a shared memory region.
+a positioned SIGHASH, an explicit curve, and direct and batched calls
+over a shared memory region. The positioned case checks the digest
+against a witness and rejects the unpositioned digest. The Lean release
+and Nano interpreters still need the new position semantics.
 The harness prints a limit separately from a measured latency. The
 `--nano-hash` and `--nano-frame` flags isolate earlier substitutions.
 [Measurements and methodology](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
