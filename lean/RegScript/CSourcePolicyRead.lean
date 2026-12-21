@@ -1,54 +1,40 @@
-import RegScript.CSourceReaderCore
+import RegScript.CSource.Memory.Payload
+import RegScript.CSource.Memory.CompactCursor
+import RegScript.CSource.Memory.Literal
 import RegScript.CSourceReleaseFrame
 
 namespace RegScript.CSource.PolicyRead
-open Wire ReleaseFrame
+open Wire ReleaseFrame RestrictedC
 
-private structure CompactCode where
-  marker : Nat
-  widthBase : Nat
-  stride : Nat
-  longLower : Nat
+def importedCompact := cTree! "memory.c" "rs_compact" []
 
-private def CompactCode.render (c : CompactCode) (lit64 : String → String) : String :=
-  String.intercalate "\n" [
-    "_Bool rs_compact(Reader *r, uint64_t *out) {", "    uint8_t marker;",
-    "    if (!rs_byte(r, &marker))", "        return 0;", s!"    if (marker < {c.marker}) \{",
-    "        *out = marker;", "        return 1;", "    }",
-    s!"    unsigned int width = {c.widthBase}U << (marker - {c.marker});",
-    "    RsSpan payload;", "    if (!rs_take(r, width, &payload))", "        return 0;",
-    "    uint64_t value = 0;", "    for (unsigned int i = 0; i < width; ++i)",
-    s!"        value |= (uint64_t)payload.data[i] << ({c.stride} * i);", "    *out = value;",
-    "    return value >= (width == 2 ? 253U : width == 4 ? " ++ lit64 (toString c.longLower) ++
-      " : " ++ lit64 "1" ++ " << 32);", "}"]
+/-- The target headers determine the width of size_t and the spelling
+of UINT64_C. Each alternative fixes all casts in the whole declaration. -/
+theorem compact_source : CompactRead.read importedCompact = some compactProgram := by
+  have matched : ∃ abi, importedCompact = compactProgram.tree abi := by
+    first | exact ⟨.ull, rfl⟩ | exact ⟨.ul, rfl⟩ | exact ⟨.ilp32, rfl⟩
+  obtain ⟨abi,h⟩ := matched
+  rw [h,CompactRead.round_trip]
 
-/-- The standard library may spell UINT64_C with UL or ULL, with optional
-parentheses around the literal. Both types implement the comparison here. -/
-private structure CompactBody (src : String) where
-  code : CompactCode
-  source : ["UL", "ULL"].any (fun suffix => [true, false].any fun parens =>
-    src == code.render (fun n => if parens then "(" ++ n ++ suffix ++ ")" else n ++ suffix)) = true
-
-private def imported : CompactBody (cMemoryFunction! "rs_compact") :=
-  ⟨⟨253, 2, 8, 65536⟩, by decide +kernel⟩
-
-private def readWidth (b : UInt8) := imported.code.widthBase <<< (b.toNat - imported.code.marker)
-private def lower (w : Nat) := if w = 2 then 253 else if w = 4 then imported.code.longLower else 1 <<< 32
-
-/-- The C loop from low address to high address, with a 64-bit accumulator. -/
-private def accumulate (i value : Nat) : Bytes → Nat
-  | [] => value
-  | b :: bs =>
-    accumulate (i+1) ((value ||| b.toNat <<< (imported.code.stride * i)) % 2^64) bs
+theorem compact_shifts (marker : UInt8) (long : compactProgram.marker ≤ marker.toNat) :
+    marker.toNat - compactProgram.marker < 32 ∧
+    compactProgram.width marker ≤ 8 ∧
+    ∀ i < compactProgram.width marker, compactProgram.stride * i < 64 := by
+  have byte := marker.toNat_lt
+  change 253 ≤ marker.toNat at long
+  change marker.toNat - 253 < 32 ∧ 2 <<< (marker.toNat - 253) ≤ 8 ∧
+    ∀ i < 2 <<< (marker.toNat - 253), 8 * i < 64
+  have cases : marker.toNat - 253 = 0 ∨ marker.toNat - 253 = 1 ∨ marker.toNat - 253 = 2 := by omega
+  rcases cases with h | h | h <;> rw [h] <;> decide +kernel
 
 private theorem shift_scale (i : Nat) : 2 ^ (8*i) = 256^i := by
   rw [Nat.pow_mul]
 
 private theorem accumulate_eq (bs : Bytes) (i value : Nat)
     (room : i + bs.length ≤ 8) (small : value < 256^i) :
-    accumulate i value bs = value + 256^i * VM.littleEndian bs := by
+    compactProgram.accumulate i value bs = value + 256^i * VM.littleEndian bs := by
   induction bs generalizing i value with
-  | nil => simp [accumulate, VM.littleEndian]
+  | nil => simp [CompactProgram.accumulate, VM.littleEndian]
   | cons b bs ih =>
     have bv := b.toNat_lt
     have shift : (value ||| b.toNat <<< (8*i)) = value + 256^i * b.toNat := by
@@ -62,7 +48,7 @@ private theorem accumulate_eq (bs : Bytes) (i value : Nat)
       omega
     have lim : value + 256^i * b.toNat < 2^64 :=
       Nat.lt_of_lt_of_le bound (Nat.pow_le_pow_right (n := 256) (by decide) (by simp at room; omega : i+1 ≤ 8))
-    change accumulate (i+1) ((value ||| b.toNat <<< (8*i)) % 2^64) bs = _
+    change compactProgram.accumulate (i+1) ((value ||| b.toNat <<< (8*i)) % 2^64) bs = _
     rw [shift, Nat.mod_eq_of_lt lim, ih _ _ (by simp at room; omega) bound]
     simp [VM.littleEndian, Nat.mul_add, Nat.pow_succ, Nat.mul_assoc, Nat.add_assoc]
 
@@ -71,13 +57,6 @@ private theorem skip_skip (r : Reader) (m n : Nat) :
 
 theorem byte_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax) :
     Reader.byte? memory r = (r.unread memory).head?.map (fun b => (b, r.skip 1)) := by
-  have steps {v : UInt8} {s : Reader} (read : Reader.byte? memory r = some (v,s)) : s = r.skip 1 := by
-    unfold Reader.byte? Reader.load at read
-    split at read
-    · change none = some (v,s) at read
-      contradiction
-    · simp_all +zetaDelta [Option.bind_eq_bind, Option.bind_eq_some_iff]
-      grind
   have spec := Reader.byte_spec h
   cases xs : r.unread memory with
   | nil =>
@@ -93,51 +72,67 @@ theorem byte_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memo
       obtain ⟨v,s⟩ := p
       rw [e] at spec
       cases spec with
-      | some pair => exact congrArg some (Prod.ext pair.1 (steps e))
+      | some pair => exact congrArg some (Prod.ext pair.1 (Reader.byte_next e))
 
 private theorem take_step (r : Reader) (n : Nat) :
     Reader.take? n r = if n ≤ r.len - r.pos then some (r.skip n) else none := by
   by_cases h : n ≤ r.len - r.pos <;> simp [Reader.take?, Reader.take_eq, h]
 
-/-- Obtain the bytes through the nonnull RsSpan output of rs_take. -/
-def payload (r : Reader) (memory : Bytes) (width : Nat) : Option (Bytes × Reader) := do
-  let (ok, next, span) := Reader.take width r (some ⟨none, 0⟩)
-  guard ok
-  let slice ← span
-  return ((memory.drop (slice.data.getD 0)).take slice.len, next)
+def executeCompact (memory : Bytes) (r : Reader) : Option CompactIR.Reply :=
+  ((Clang.read importedCompact).bind CompactIR.decode).bind (CompactIR.run memory r)
 
-theorem payload_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax)
-    (w : Nat) : payload r memory w = if w ≤ (r.unread memory).length then
-      some ((r.unread memory).take w, r.skip w) else none := by
-  rw [Reader.unread_length h]
-  by_cases fit : w ≤ r.len - r.pos <;> simp [payload, Reader.take_eq, fit, guard,
-    Reader.borrowed_bytes h, Option.bind_eq_bind, failure, Alternative.failure]
+/-- On EOF neither object changes. A short payload consumes only
+the marker. A complete payload is stored before minimality is tested. -/
+theorem compact_execute {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax) :
+    executeCompact memory r = some (CompactIR.expected memory r) := by
+  have source : Clang.read importedCompact = some CompactIR.code :=
+    Clang.Helpers.memory_read _ (List.getElem_mem (l := Clang.Helpers.memory) (n := 3) (by decide))
+  rw [executeCompact,source,Option.bind_some,CompactIR.decoded source compact_source,
+    Option.bind_some,CompactIR.run,CompactIR.expected,byte_step h]
+  have len := Reader.unread_length h
+  cases xs : r.unread memory with
+  | nil =>
+    rw [xs] at len
+    have endPos : r.pos = r.len := by have := h.cursor; simp at len; omega
+    rw [Reader.byte_eof _ _ _ endPos]
+    rfl
+  | cons tag tail =>
+    have read := byte_step h
+    rw [xs,List.head?_cons,Option.map_some] at read
+    have loaded : Reader.load memory r 0 = some (true,r.skip 1,tag) := by
+      simp [Reader.byte?,Option.bind_eq_some_iff] at read
+      grind
+    rw [loaded]
+    simp only [bind,Option.bind_some,List.head?_cons,Option.map_some,
+      Bool.not_true,Bool.false_eq_true,↓reduceIte,UInt8.toNat_toUInt64]
+    split
+    · rfl
+    · rename_i large
+      obtain ⟨shift,bound,_⟩ := compact_shifts tag (Nat.le_of_not_gt large)
+      rw [xs] at len
+      have live := Reader.skip_live h (n := 1) (by simp at len; omega)
+      apply CompactIR.long_eq live tag shift _ bound
+      rw [CompactProgram.width,Nat.shiftLeft_eq]
+      exact Nat.mul_pos (by decide) (Nat.pow_pos (by decide))
 
-/-- At the scanner's boolean interface failed CompactSize reads are terminal.
-The returned physical reader records the entire prefix on success. -/
-def compact? (memory : Bytes) (r : Reader) : Option (Nat × Reader) := do
-  let (tag, afterTag) ← Reader.byte? memory r
-  if tag.toNat < imported.code.marker then return (tag.toNat, afterTag)
-  let width := readWidth tag
-  let (bytes, next) ← payload afterTag memory width
-  let n := accumulate 0 0 bytes
-  guard (lower width ≤ n)
-  return (n, next)
+/-- Only successful reads reach the scanner continuation. -/
+def compact? (memory : Bytes) (r : Reader) : Option (Nat × Reader) :=
+  (executeCompact memory r).bind CompactIR.Reply.accept
 
 private theorem widths (tag : UInt8) (large : ¬ tag < 253) :
-    readWidth tag = (CPolicyFrame.fieldWidth tag).toNat ∧ readWidth tag ≤ 8 ∧
-      lower (readWidth tag) = (if tag = 253 then 253 else if tag = 254 then 65536 else 4294967296) := by
+    compactProgram.width tag = (CPolicyFrame.fieldWidth tag).toNat ∧ compactProgram.width tag ≤ 8 ∧
+      compactProgram.minimum.eval (compactProgram.width tag) = (if tag = 253 then 253 else if tag = 254 then 65536 else 4294967296) := by
   have table : ∀ i : Fin 256, ¬ i.val.toUInt8 < 253 →
-      readWidth i.val.toUInt8 = (CPolicyFrame.fieldWidth i.val.toUInt8).toNat ∧
-      readWidth i.val.toUInt8 ≤ 8 ∧ lower (readWidth i.val.toUInt8) =
+      compactProgram.width i.val.toUInt8 = (CPolicyFrame.fieldWidth i.val.toUInt8).toNat ∧
+      compactProgram.width i.val.toUInt8 ≤ 8 ∧ compactProgram.minimum.eval (compactProgram.width i.val.toUInt8) =
         (if i.val.toUInt8 = 253 then 253 else if i.val.toUInt8 = 254 then 65536 else 4294967296) := by
     decide +kernel
   simpa using table ⟨tag.toNat, tag.toNat_lt⟩ (by simpa using large)
 
 private theorem read_long (tag : UInt8) (tail : Bytes) (large : ¬tag < 253) :
-    VM.readCompact (tag :: tail) = if readWidth tag ≤ tail.length then
-      (if lower (readWidth tag) ≤ VM.littleEndian (tail.take (readWidth tag)) then
-        some (VM.littleEndian (tail.take (readWidth tag)), tail.drop (readWidth tag)) else none)
+    VM.readCompact (tag :: tail) = if compactProgram.width tag ≤ tail.length then
+      (if compactProgram.minimum.eval (compactProgram.width tag) ≤ VM.littleEndian (tail.take (compactProgram.width tag)) then
+        some (VM.littleEndian (tail.take (compactProgram.width tag)), tail.drop (compactProgram.width tag)) else none)
       else none := by
   obtain ⟨eqWidth, _, threshold⟩ := widths tag large
   rw [threshold, eqWidth]
@@ -152,7 +147,8 @@ A successful read advances by exactly the canonical encoding length. -/
 theorem compact_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax) :
     compact? memory r = (VM.readCompact (r.unread memory)).map fun p =>
       (p.1, r.skip (compactWidth p.1)) := by
-  unfold compact?
+  rw [compact?,compact_execute h,Option.bind_some,CompactIR.accept_eq]
+  unfold CompactProgram.run
   rw [byte_step h]
   cases xs : r.unread memory with
   | nil => rfl
@@ -176,35 +172,36 @@ theorem compact_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live m
     · have lt : tag.toNat < 253 := UInt8.lt_iff_toNat_lt.mp tiny
       simp [VM.readCompact, tiny, lt, width, CPolicyFrame.fieldWidth]
     · have ge : ¬ tag.toNat < 253 := fun lt => tiny (UInt8.lt_iff_toNat_lt.mpr lt)
-      simp only [ge, ↓reduceIte, payload_step after, tailEq]
+      simp only [ge, ↓reduceIte, Reader.payload_step after, tailEq]
       obtain ⟨eqWidth, limit, threshold⟩ := widths tag tiny
-      have fld : (tail.take (readWidth tag)).length ≤ 8 := Nat.le_trans (List.length_take_le _ _) limit
-      have digits := accumulate_eq (tail.take (readWidth tag)) 0 0 (by simpa only [Nat.zero_add] using fld) (by decide)
+      have fld : (tail.take (compactProgram.width tag)).length ≤ 8 := Nat.le_trans (List.length_take_le _ _) limit
+      have digits := accumulate_eq (tail.take (compactProgram.width tag)) 0 0 (by simpa only [Nat.zero_add] using fld) (by decide)
       simp only [Nat.zero_add, Nat.pow_zero, Nat.one_mul] at digits
       rw [read_long tag tail tiny]
-      have joined : (r.skip 1).skip (readWidth tag) = r.skip (1+width) := by rw [skip_skip, eqWidth]
-      by_cases fits : readWidth tag ≤ tail.length <;>
-        by_cases canon : lower (readWidth tag) ≤ VM.littleEndian (tail.take (readWidth tag)) <;>
-        simp [fits, digits, canon, guard, failure, Alternative.failure, joined]
+      have joined : (r.skip 1).skip (compactProgram.width tag) = r.skip (1+width) := by rw [skip_skip, eqWidth]
+      by_cases fits : compactProgram.width tag ≤ tail.length <;>
+        by_cases canon : compactProgram.minimum.eval (compactProgram.width tag) ≤ VM.littleEndian (tail.take (compactProgram.width tag)) <;>
+        simp [fits, show compactProgram.initial = 0 by rfl, digits, canon, guard, failure, Alternative.failure, joined]
 
 private def save : Nat := cEnumValue! "SIGSITE_SAVE"
 
-private structure LiteralGuard (src : String) where
-  inclusive : Bool
-  source : src = "static _Bool skip_literal(Reader *r, uint64_t len) {\n    return len " ++
-    (if inclusive then "<=" else "<") ++
-    " r->bytes.len - r->pos && rs_take(r, (size_t)len, ((void *)0));\n}"
+def importedLiteral := cTree! "verify.c" "skip_literal" []
 
-private def literalGuard : LiteralGuard (cFunction! "skip_literal") := ⟨true, by decide +kernel⟩
+theorem skip_literal_source : LiteralRead.read importedLiteral = some literalProgram := by
+  apply (LiteralRead.read_iff ..).mpr
+  first | exact ⟨false, rfl⟩ | exact ⟨true, rfl⟩
+
+def literalCode := (LiteralRead.read importedLiteral).get (by rw [skip_literal_source]; rfl)
+
+theorem literal_code : literalCode = literalProgram :=
+  Option.some.inj ((Option.some_get _).trans skip_literal_source)
 
 /-- The comparison precedes the size_t cast. Its successful branch fits in
 the remaining representable reader length on both size_t ABIs. -/
-private def skipLiteral (n : Nat) (r : Reader) :=
-  if (if literalGuard.inclusive then n ≤ r.len - r.pos else n < r.len - r.pos) then
-    Reader.take? n r else none
+private def skipLiteral (n : Nat) (r : Reader) := literalCode.eval n Reader.take? r
 
 private theorem skipLiteral_eq (n : Nat) (r : Reader) : skipLiteral n r = Reader.take? n r := by
-  by_cases fits : n ≤ r.len - r.pos <;> simp [skipLiteral, literalGuard, take_step, fits]
+  by_cases fits : n ≤ r.len - r.pos <;> simp [skipLiteral, literal_code, literalProgram, LiteralTest.eval, take_step, fits]
 
 inductive Outcome where
   | complete (next : Reader)
@@ -345,10 +342,7 @@ theorem ordinary_policy {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Liv
     (scan kind memory r).map (observed kind memory r) =
       CPolicyFrame.framed (scanPolicyFormat kind).toNat kind (r.unread memory) := by
   let shape := (scanPolicyFormat kind).toNat
-  have all : ∀ i : Fin 256, let k := (scanPolicyFormat i.val.toUInt8).toNat
-      k < 4 ∨ k = 4 ∨ k = 6 ∨ k = 7 ∨ k = 8 := by decide +kernel
-  have range : shape < 4 ∨ shape = 4 ∨ shape = 6 ∨ shape = 7 ∨ shape = 8 := by
-    simpa [shape] using all ⟨kind.toNat, kind.toNat_lt⟩
+  have range := formats kind
   rcases range with small | lit | curve | site | other
   · have group : shape = 0 ∨ shape = 1 ∨ shape = 2 ∨ shape = 3 := by omega
     have taken := take_fixed h kind 0 shape (Nat.zero_le _)

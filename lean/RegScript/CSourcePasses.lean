@@ -43,7 +43,7 @@ theorem scan_of_steps (wire : Bytes) (start : ι → σ) (step : σ → Status �
     (initial : R (start input) (Scan.initial wire)) :
     ∃ t, CallsWalk start step input (scanTag (PreflightResult.ofScan (scan wire)), t) := by
   obtain ⟨t, ran⟩ := scanTrace wire step R each _ initial (Scan.classify_eq wire)
-  exact ⟨t, _, production_eq, ran⟩
+  exact ⟨t, ran⟩
 
 def scanStart (wire : Bytes) (scratch : Scratch) : Scan.State :=
   ((startWalk wire scratch).scanView).get (by rw [(startWalk_initial wire scratch).1]; rfl)

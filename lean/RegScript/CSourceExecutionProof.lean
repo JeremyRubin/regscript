@@ -108,7 +108,7 @@ theorem callsWalk (engine : Engine μ) (slots : Driver.Scratch) (ctx : Context) 
   cases rel with
   | none =>
     obtain ⟨tag, t, trace, last⟩ := loop_trace engine ctx wire fallback ran (by simp)
-    exact ⟨tag, t, ⟨_, production_eq, trace⟩, last⟩
+    exact ⟨tag, t, trace, last⟩
   | @some x y same =>
     cases x with
     | fault | marker => contradiction
@@ -117,7 +117,7 @@ theorem callsWalk (engine : Engine μ) (slots : Driver.Scratch) (ctx : Context) 
         (by intro x h; cases h; exact ⟨_, rfl⟩)
       obtain ⟨last, eq⟩ := last
       cases eq
-      exact ⟨tag, t, ⟨_, production_eq, trace⟩, last, same⟩
+      exact ⟨tag, t, trace, last, same⟩
 
 /-- Read the unique result of the operational relation as a function for
 the public wrapper. The simulation theorem supplies termination and excludes

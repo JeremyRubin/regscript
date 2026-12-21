@@ -298,6 +298,6 @@ theorem callsWalk (wire : Bytes) (scratch : Driver.Scratch) (m : μ)
     ∃ t, CallsWalk (start wire scratch) (fun s => (step wire s).getD (fallback s)) m
       (scanTag (.ofScan (Wire.scan wire)), t) ∧ t.payload = m := by
   obtain ⟨t, ran, keep⟩ := run_eq wire scratch m size
-  exact ⟨t, ⟨_, production_eq, calls_of_run wire fallback _ ran⟩, keep⟩
+  exact ⟨t, calls_of_run wire fallback _ ran, keep⟩
 
 end RegScript.CSource.ScanPass

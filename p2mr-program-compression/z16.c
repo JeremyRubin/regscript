@@ -25,6 +25,7 @@ typedef struct {
     size_t n;
 } Input;
 
+/* BEGIN Lean: take */
 static const uint8_t *take(Input *in, size_t n)
 {
     if (n > in->n) return NULL;
@@ -33,28 +34,35 @@ static const uint8_t *take(Input *in, size_t n)
     in->n -= n;
     return p;
 }
+/* END Lean: take */
 
+/* BEGIN Lean: le16 */
 static uint32_t le16(const uint8_t *p)
 {
     return p[0] | ((uint32_t)p[1] << 8);
 }
+/* END Lean: le16 */
 
+/* BEGIN Lean: le32 */
 static uint32_t le32(const uint8_t *p)
 {
     return le16(p) | (le16(p + 2) << 16);
 }
+/* END Lean: le32 */
 
+/* BEGIN Lean: floor_log2 */
 static unsigned floor_log2(uint32_t x)
 {
     /* All callers pass a positive value. */
-#ifdef __GNUC__
-    return (unsigned)(sizeof(unsigned) * CHAR_BIT - 1) - (unsigned)__builtin_clz(x);
+#if defined(__GNUC__) && UINT_MAX == 0xffffffffu && !defined(Z16_FORCE_PORTABLE)
+    return 31u - (unsigned)__builtin_clz(x);
 #else
     unsigned n = 0;
     while (x >>= 1) ++n;
     return n;
 #endif
 }
+/* END Lean: floor_log2 */
 
 /* Huffman and sequence streams run backwards, starting immediately
  * below the final one bit. A stream is at most one block long. */
@@ -63,6 +71,7 @@ typedef struct {
     unsigned left;
 } Bits;
 
+/* BEGIN Lean: start_bits */
 static bool start_bits(Bits *b, Input in)
 {
     if (!in.n || !in.p[in.n - 1]) return false;
@@ -70,9 +79,11 @@ static bool start_bits(Bits *b, Input in)
     b->left = (unsigned)(in.n - 1) * 8 + floor_log2(in.p[in.n - 1]);
     return true;
 }
+/* END Lean: start_bits */
 
 /* Return the next 57 or more bits at the high end, zero-extended on
  * short input. The caller checks the number of bits actually used. */
+/* BEGIN Lean: look */
 Z16_INLINE uint64_t look(const Bits *b)
 {
     unsigned n = (b->left + 7) / 8;
@@ -87,15 +98,18 @@ Z16_INLINE uint64_t look(const Bits *b)
     }
     return word << ((0u - b->left) & 7);
 }
+/* END Lean: look */
 
 /* Splitting the shift also handles a zero-width field without shifting
  * by 64. Each individual field uses at most 17 bits. */
+/* BEGIN Lean: field */
 static unsigned field(uint64_t *word, unsigned width)
 {
     unsigned value = (unsigned)((*word >> 1) >> (63 - width));
     *word <<= width;
     return value;
 }
+/* END Lean: field */
 
 /* FSE distribution descriptions run forwards. Fields use at most 10
  * bits. These headers are immediately followed by another stream. */
@@ -104,6 +118,7 @@ typedef struct {
     unsigned bits, available;
 } Header;
 
+/* BEGIN Lean: read_field */
 static bool read_field(Header *h, unsigned width, unsigned *value)
 {
     while (h->available < width) {
@@ -117,9 +132,11 @@ static bool read_field(Header *h, unsigned width, unsigned *value)
     h->available -= width;
     return true;
 }
+/* END Lean: read_field */
 
 /* The frequencies sum to 2^log, counting -1 as one. The odd step
  * visits each state once. Low-probability symbols occupy the tail. */
+/* BEGIN Lean: build_fse */
 static void build_fse(Z16Entry *table, unsigned log, const int16_t *freq, unsigned count)
 {
     const unsigned size = 1u << log;
@@ -145,7 +162,9 @@ static void build_fse(Z16Entry *table, unsigned log, const int16_t *freq, unsign
         table[i].base = (uint16_t)((state << bits) - size);
     }
 }
+/* END Lean: build_fse */
 
+/* BEGIN Lean: read_fse */
 static bool read_fse(Input *in, Z16Entry *table, unsigned *log,
                      unsigned max_log, unsigned alphabet)
 {
@@ -186,7 +205,9 @@ static bool read_fse(Input *in, Z16Entry *table, unsigned *log,
     build_fse(table, *log, freq, count);
     return true;
 }
+/* END Lean: read_fse */
 
+/* BEGIN Lean: read_weights */
 static bool read_weights(Input in, uint8_t weights[256], unsigned *count)
 {
     Z16Entry table[64];
@@ -216,7 +237,9 @@ static bool read_weights(Input in, uint8_t weights[256], unsigned *count)
     }
     return false;
 }
+/* END Lean: read_weights */
 
+/* BEGIN Lean: read_huffman */
 static bool read_huffman(Input *in, uint16_t *table, unsigned *log)
 {
     const uint8_t *header = take(in, 1);
@@ -266,6 +289,7 @@ static bool read_huffman(Input *in, uint16_t *table, unsigned *log)
     }
     return true;
 }
+/* END Lean: read_huffman */
 
 typedef struct {
     Z16Workspace *work;
@@ -282,6 +306,7 @@ typedef struct {
     unsigned stream, segment, available;
 } Literals;
 
+/* BEGIN Lean: read_literals */
 static bool read_literals(Frame *f, Input *in, unsigned limit, Literals *lit)
 {
     if (!in->n) return false;
@@ -329,13 +354,17 @@ static bool read_literals(Frame *f, Input *in, unsigned limit, Literals *lit)
     return start_bits(&lit->streams[3], payload) &&
            (lit->left > 3 * lit->segment || !lit->streams[3].left);
 }
+/* END Lean: read_literals */
 
+/* BEGIN Lean: smaller */
 static unsigned smaller(unsigned a, unsigned b)
 {
     return a < b ? a : b;
 }
+/* END Lean: smaller */
 
 /* The caller checks the literal count and output capacity before copying. */
+/* BEGIN Lean: copy_literals */
 Z16_INLINE bool copy_literals(const Frame *f, Literals *lit, uint8_t *dst, unsigned n)
 {
     if (lit->kind == 0) {
@@ -377,6 +406,7 @@ Z16_INLINE bool copy_literals(const Frame *f, Literals *lit, uint8_t *dst, unsig
     }
     return true;
 }
+/* END Lean: copy_literals */
 
 /* The first 64 pages occupy their own slots. Later slots are packed
  * directly in the tape. Only the current owner of each slot is mutable. */
@@ -391,6 +421,7 @@ typedef struct {
     uint16_t *last_use;
 } Output;
 
+/* BEGIN Lean: page_slot */
 static unsigned page_slot(const Output *out, unsigned page)
 {
     if (page < SLOTS) return page;
@@ -399,7 +430,9 @@ static unsigned page_slot(const Output *out, unsigned page)
     unsigned word = (bit & 7) > 2 ? le16(p) : *p;
     return (word >> (bit & 7)) & 63;
 }
+/* END Lean: page_slot */
 
+/* BEGIN Lean: destination */
 static uint8_t *destination(Output *out)
 {
     if (out->pos % PAGE == 0) {
@@ -411,7 +444,9 @@ static uint8_t *destination(Output *out)
     }
     return out->current + out->pos % PAGE;
 }
+/* END Lean: destination */
 
+/* BEGIN Lean: advance */
 static void advance(Output *out, unsigned n)
 {
     unsigned start = out->pos & ~(PAGE - 1u);
@@ -420,7 +455,9 @@ static void advance(Output *out, unsigned n)
         out->visit(out->arg, start, out->current, out->pos - start);
     }
 }
+/* END Lean: advance */
 
+/* BEGIN Lean: emit_literals */
 static bool emit_literals(const Frame *f, Output *out, Literals *lit, unsigned length)
 {
     if (!length) return true;
@@ -437,15 +474,19 @@ static bool emit_literals(const Frame *f, Output *out, Literals *lit, unsigned l
     }
     return true;
 }
+/* END Lean: emit_literals */
 
 /* For width <= n <= 2 * width the two writes cover exactly n bytes.
  * Any shared bytes have the same source. Neither end needs padding. */
+/* BEGIN Lean: copy_ends */
 Z16_INLINE void copy_ends(uint8_t *dst, const uint8_t *src, unsigned n, unsigned width)
 {
     memcpy(dst, src, width);
     memcpy(dst + (n - width), src + (n - width), width);
 }
+/* END Lean: copy_ends */
 
+/* BEGIN Lean: copy_match */
 Z16_INLINE void copy_match(uint8_t *dst, const uint8_t *src, unsigned distance, unsigned n)
 {
     if (n <= distance && n <= 64 && n >= 2) {
@@ -466,7 +507,9 @@ Z16_INLINE void copy_match(uint8_t *dst, const uint8_t *src, unsigned distance, 
         done += chunk;
     }
 }
+/* END Lean: copy_match */
 
+/* BEGIN Lean: emit_paged_match */
 static bool emit_paged_match(Output *out, unsigned distance, unsigned length)
 {
     if (!distance || distance > out->pos || distance > P2_WINDOW) return false;
@@ -486,8 +529,10 @@ static bool emit_paged_match(Output *out, unsigned distance, unsigned length)
     }
     return true;
 }
+/* END Lean: emit_paged_match */
 
 /* Predefined distributions and additional bits from the educational decoder. */
+/* BEGIN Lean: sequence_arrays */
 static const int16_t LL_DEFAULT[36] = {
     4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1,  1,  2,  2,
     2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1, -1, -1, -1, -1};
@@ -516,7 +561,9 @@ static const uint8_t ML_BITS[53] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0,  0,  0,  0,  0,  0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0,  0,  0,  1,  1,  1, 1,
     2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+/* END Lean: sequence_arrays */
 
+/* BEGIN Lean: sequence_table */
 static bool sequence_table(Frame *f, Input *in, Z16Entry *table, unsigned type, unsigned mode)
 {
     static const unsigned alphabet[] = {36, 32, 53};
@@ -538,7 +585,9 @@ static bool sequence_table(Frame *f, Input *in, Z16Entry *table, unsigned type, 
     }
     return true;
 }
+/* END Lean: sequence_table */
 
+/* BEGIN Lean: resolve_offset */
 Z16_INLINE unsigned resolve_offset(unsigned value, bool no_literals, unsigned recent[3])
 {
     /* When no literals precede a match, codes 1..3 select the second,
@@ -556,7 +605,9 @@ Z16_INLINE unsigned resolve_offset(unsigned value, bool no_literals, unsigned re
     recent[0] = offset;
     return offset;
 }
+/* END Lean: resolve_offset */
 
+/* BEGIN Lean: compressed_block */
 static bool compressed_block(Frame *f, Input in, Output *out, unsigned limit)
 {
     Literals lit;
@@ -633,9 +684,11 @@ static bool compressed_block(Frame *f, Input in, Output *out, unsigned limit)
     }
     return b.left == 0 && emit_literals(f, out, &lit, lit.left);
 }
+/* END Lean: compressed_block */
 
 /* The output length determines both the schedule length and the block
  * layout. Read the shortest Bitcoin CompactSize and leave room for a tag. */
+/* BEGIN Lean: read_prefix */
 static unsigned read_prefix(Input *in, const uint8_t **tape)
 {
     if (!in->p || in->n >= MAX_BYTES) return 0;
@@ -657,7 +710,9 @@ static unsigned read_prefix(Input *in, const uint8_t **tape)
     if (!in->n || (!*tape && in->n > size)) return 0;
     return size;
 }
+/* END Lean: read_prefix */
 
+/* BEGIN Lean: z16_size */
 bool z16_size(const uint8_t *body, size_t body_size, size_t *decoded_size)
 {
     Input in = {body, body_size};
@@ -667,7 +722,9 @@ bool z16_size(const uint8_t *body, size_t body_size, size_t *decoded_size)
     *decoded_size = size;
     return true;
 }
+/* END Lean: z16_size */
 
+/* BEGIN Lean: decode */
 static bool decode(Z16Workspace *work, Input in, Output *out)
 {
     if (!work || !out->base || !out->size || read_prefix(&in, &out->tape) != out->size)
@@ -701,7 +758,9 @@ static bool decode(Z16Workspace *work, Input in, Output *out)
     }
     return false;
 }
+/* END Lean: decode */
 
+/* BEGIN Lean: z16_decode */
 bool z16_decode(Z16Workspace *work, const uint8_t *body, size_t body_size,
                 uint8_t *output, size_t decoded_size)
 {
@@ -709,7 +768,9 @@ bool z16_decode(Z16Workspace *work, const uint8_t *body, size_t body_size,
     Output out = {.base = output, .size = (unsigned)decoded_size};
     return decode(work, (Input){body, body_size}, &out);
 }
+/* END Lean: z16_decode */
 
+/* BEGIN Lean: z16_decode_p2 */
 bool z16_decode_p2(Z16Workspace *work, const uint8_t *body, size_t body_size,
                    uint8_t *slots, size_t decoded_size, Z16Page visit, void *arg)
 {
@@ -717,7 +778,9 @@ bool z16_decode_p2(Z16Workspace *work, const uint8_t *body, size_t body_size,
     Output out = {.base = slots, .size = (unsigned)decoded_size, .visit = visit, .arg = arg};
     return decode(work, (Input){body, body_size}, &out);
 }
+/* END Lean: z16_decode_p2 */
 
+/* BEGIN Lean: z16_plan */
 bool z16_plan(Z16Workspace *work, const uint8_t *body, size_t body_size,
               uint8_t *slots, size_t decoded_size, uint16_t *last_use)
 {
@@ -726,3 +789,4 @@ bool z16_plan(Z16Workspace *work, const uint8_t *body, size_t body_size,
     for (unsigned i = 0; i < (out.size + PAGE - 1) / PAGE; ++i) last_use[i] = (uint16_t)i;
     return decode(work, (Input){body, body_size}, &out);
 }
+/* END Lean: z16_plan */

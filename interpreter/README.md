@@ -8,6 +8,13 @@ before calling the pooled verifier. The core builds with the C standard
 library and accepts control paths at depths 0 through 128.
 [Public API](register_script.h) · [Register Script BIP](../register-script.md)
 
+The six core translation units and their local includes use
+[functions generated from Lean](../lean/README.md#generating-the-verifier-and-compact-decoder).
+Edit the corresponding programs before changing a marked region.
+The [proof review guide](../lean/PROOF_TRUST.md#resident-verifier)
+maps each file to its checks. The ordinary C build uses the committed
+sources and has no Lean runtime dependency.
+
 ## Building and testing
 
 Build the library and run the conformance suite from the repository root.

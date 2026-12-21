@@ -1,7 +1,9 @@
 import RegScript.CSourceMemoryServices
+import RegScript.CSourceReleaseReaders
 
 namespace RegScript.CSource.MemoryServices
 open VM ReleaseMachine
+open RestrictedC (segmentProgram SegmentProgram)
 
 /-- The C plural loop indexes the old live payload starting at the count
 left after the pop. The captured spans retain their order and contents. -/
@@ -19,12 +21,14 @@ theorem capture_eq (xs : List Bytes) (k : Nat) (enough : k ≤ xs.length) :
 /-- An index into the C parts[64] output must denote an allocated slot.
 Testing used == 64 rejects the first exhausted count. A count greater than
 64 has no valid address in the array either. -/
-private def nextSlot (used : Nat) : Option (Fin layout.val.limit) :=
-  if used = layout.val.limit then none
-  else if h : used < layout.val.limit then some ⟨used,h⟩ else none
+private def nextSlot (used : Nat) : Option (Fin 64) :=
+  if used = segmentCode.limit then none
+  else if h : used < segmentCode.limit then
+    some ⟨used,by rw [segment_code] at h; exact h⟩
+  else none
 
 private def addGroup (parts : List Bytes) (k : Nat) (b : Bank) : Option (List Bytes × List Bytes) := do
-  guard (parts.length+k ≤ layout.val.limit)
+  guard (parts.length+k ≤ segmentCode.limit)
   guard (k ≤ b.values.length)
   return (b.values.take (b.values.length-k), parts ++ capture b.values k)
 
@@ -33,19 +37,16 @@ private theorem addGroup_eq (parts : List Bytes) (k : Nat) (b : Bank) :
       guard (k ≤ b.values.length ∧ parts.length+k ≤ 64)
       return (b.values.take (b.values.length-k), parts ++ b.values.drop (b.values.length-k))) := by
   by_cases one : parts.length+k ≤ 64 <;> by_cases two : k ≤ b.values.length <;>
-    simp [addGroup, layout, one, two, guard, failure, capture_eq]
+    simp [addGroup, segment_code, segmentProgram, one, two, guard, failure, capture_eq]
 
-def append (ord : Option Nat) (parts : List Bytes) (sel : UInt8) : Op (List Bytes) := do
-  let i := sel.toNat
-  if layout.val.groupLo ≤ i ∧ i ≤ layout.val.groupHi then
-    let k := i - layout.val.groupLo + 1
-    let b ← bank 0
+def append (ord : Option Nat) (parts : List Bytes) (sel : UInt8) : Op (List Bytes) :=
+  segmentCode.append sel (fun id k => do
+    let b ← bank id
     let (rest, out) ← liftM (addGroup parts k b)
-    setBank 0 {b with values := rest}
-    return out
-  else
+    setBank id {b with values := rest}
+    return out) (do
     let _ ← liftM (nextSlot parts.length)
-    return parts ++ [← source ord sel]
+    return parts ++ [← source ord sel])
 
 private theorem addGroupStates (parts : List Bytes) (k : Nat) (b : Bank) :
     (do
@@ -60,36 +61,31 @@ private theorem addGroupStates (parts : List Bytes) (k : Nat) (b : Bank) :
 
 theorem append_eq (ord : Option Nat) (parts : List Bytes) (sel : UInt8) :
     append ord parts sel = appendSegment ord parts sel := by
-  unfold append appendSegment
+  rw [append, segment_code]
+  unfold SegmentProgram.append appendSegment
   by_cases group : 128 ≤ sel.toNat ∧ sel.toNat < 192
-  · have cGroup : layout.val.groupLo ≤ sel.toNat ∧ sel.toNat ≤ layout.val.groupHi := by
+  · have cGroup : segmentProgram.groupLo ≤ sel.toNat ∧ sel.toNat ≤ segmentProgram.groupHi := by
       change 128 ≤ sel.toNat ∧ sel.toNat ≤ 191; omega
-    have k : sel.toNat - layout.val.groupLo + 1 = sel.toNat-127 := by change sel.toNat-128+1 = _; omega
+    have k : sel.toNat - segmentProgram.groupLo + 1 = sel.toNat-127 := by change sel.toNat-128+1 = _; omega
     rw [if_pos cGroup, if_pos group, k]
-    simp only [addGroupStates]
-  · have cGroup : ¬(layout.val.groupLo ≤ sel.toNat ∧ sel.toNat ≤ layout.val.groupHi) := by
+    simp only [show segmentProgram.bank = 0 from rfl, addGroupStates]
+  · have cGroup : ¬(segmentProgram.groupLo ≤ sel.toNat ∧ sel.toNat ≤ segmentProgram.groupHi) := by
       change ¬(128 ≤ sel.toNat ∧ sel.toNat ≤ 191); omega
     rw [if_neg cGroup, if_neg group]
     simp only [source_eq]
     by_cases room : parts.length < 64
     · have ne : parts.length ≠ 64 := by omega
-      simp [nextSlot, layout, ne, room, guard]
+      simp [nextSlot, segment_code, segmentProgram, ne, room, guard]
       rfl
     · by_cases full : parts.length = 64 <;>
-        simp [nextSlot, layout, full, room, guard, failure] <;> rfl
+        simp [nextSlot, segment_code, segmentProgram, full, room, guard, failure] <;> rfl
 
-def segments (ord : Option Nat) : Op (List Bytes) := do
-  let count := (← codeByte).toNat
-  guard (count ≤ layout.val.limit)
-  debit ((count + (layout.val.unit-1))/layout.val.unit)
-  let parts ← (List.range count).foldlM (init := []) fun parts _ => do
-    let sel ← codeByte
-    append ord parts sel
-  debit ((parts.length + (layout.val.unit-1))/layout.val.unit)
-  return parts
+def segments (ord : Option Nat) : Op (List Bytes) :=
+  segmentCode.loop ReleaseReaders.codeByte debit (append ord)
 
 theorem segments_eq (ord : Option Nat) : segments ord = ReleaseMachine.segments ord := by
-  simp [segments, ReleaseMachine.segments, layout, append_eq, units]
-  rfl
+  have cost (n : Nat) : RestrictedC.unitsProgram.eval n 8 = units n := rfl
+  simp only [segments, segment_code, SegmentProgram.loop, segmentProgram, ReleaseReaders.codeByte_eq,
+    ReleaseMachine.segments, append_eq, cost]
 
 end RegScript.CSource.MemoryServices

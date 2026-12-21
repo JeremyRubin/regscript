@@ -1,6 +1,7 @@
 #include "internal.h"
 
 /* Extract 1..8 bits, most significant first. The caller checked the range. */
+/* BEGIN Lean: field */
 static uint8_t field(RsSpan data, size_t bit, unsigned width)
 {
     unsigned avail = 8 - bit % 8;
@@ -12,14 +13,15 @@ static uint8_t field(RsSpan data, size_t bit, unsigned width)
     }
     return (uint8_t)(value & ((1u << width) - 1));
 }
+/* END Lean: field */
 
+/* BEGIN Lean: slice */
 static bool slice(Machine *m, Reader *r, unsigned dst)
 {
     uint8_t flags, start, length, width, result[255];
     RsSpan value;
-    if (!rs_byte(r, &flags) || !rs_source(m, flags & 63, &value) ||
-        !rs_byte(r, &start) || !rs_byte(r, &length) || !rs_byte(r, &width) || !width)
-        return false;
+    if (!rs_byte(r, &flags) || !rs_source(m, flags & 63, &value) || !rs_byte(r, &start) ||
+            !rs_byte(r, &length) || !rs_byte(r, &width) || !width) return false;
     size_t offset = start;
     if (flags & 64) {
         if (!m->in_loop) return false;
@@ -28,8 +30,7 @@ static bool slice(Machine *m, Reader *r, unsigned dst)
     bool byte_mode = (flags & 128) != 0;
     size_t bits = byte_mode ? 8u * length : length;
     if (byte_mode) offset *= 8;
-    if (offset + bits > 8 * value.len || bits > 8u * width ||
-        !debit(m, units(width, 8))) return false;
+    if (offset + bits > 8 * value.len || bits > 8u * width || !debit(m, units(width, 8))) return false;
     size_t padding = width - units(bits, 8);
     memset(result, 0, padding);
     if (byte_mode) {
@@ -44,19 +45,22 @@ static bool slice(Machine *m, Reader *r, unsigned dst)
     }
     return rs_write_value(m, dst, (RsSpan){result, width});
 }
+/* END Lean: slice */
 
+/* BEGIN Lean: digits */
 static bool digits(Machine *m, Reader *r, unsigned dst)
 {
     RsSpan value;
     uint8_t offset, width, count, result[64];
     if (!rs_operand(m, r, &value) || !rs_byte(r, &offset) || !rs_byte(r, &width) ||
-        !rs_byte(r, &count) || width < 1 || width > 8 || count < 1 || count > 64 ||
-        offset + (size_t)width * count > 8 * value.len || !debit(m, count))
-        return false;
+            !rs_byte(r, &count) || width < 1 || width > 8 || count < 1 || count > 64 ||
+            offset + (size_t)width * count > 8 * value.len || !debit(m, count)) return false;
     for (unsigned i = 0; i < count; ++i) result[i] = field(value, offset + i * width, width);
     return rs_write_value(m, dst, (RsSpan){result, count});
 }
+/* END Lean: digits */
 
+/* BEGIN Lean: write_uint */
 static bool write_uint(Machine *m, unsigned dst, uint64_t value, unsigned width)
 {
     uint8_t out[8];
@@ -67,26 +71,32 @@ static bool write_uint(Machine *m, unsigned dst, uint64_t value, unsigned width)
     }
     return value == 0 && rs_write_value(m, dst, (RsSpan){out, width});
 }
+/* END Lean: write_uint */
 
+/* BEGIN Lean: read_uint */
 static uint64_t read_uint(RsSpan bytes)
 {
     uint64_t value = 0;
     for (size_t i = 0; i < bytes.len; ++i) value = (value << 8) | bytes.data[i];
     return value;
 }
+/* END Lean: read_uint */
 
+/* BEGIN Lean: join_bits */
 static bool join_bits(Machine *m, Reader *r, unsigned dst)
 {
     RsSpan high, low;
     uint8_t shift, width;
     if (!rs_operand(m, r, &high) || !rs_operand(m, r, &low) || high.len > 8 || low.len > 8 ||
-        !rs_byte(r, &shift) || !rs_byte(r, &width) || shift > 64) return false;
+            !rs_byte(r, &shift) || !rs_byte(r, &width) || shift > 64) return false;
     uint64_t a = read_uint(high), b = read_uint(low);
     if (shift == 64) return a == 0 && write_uint(m, dst, b, width);
     if (b >> shift || a > (UINT64_MAX >> shift)) return false;
     return write_uint(m, dst, (a << shift) | b, width);
 }
+/* END Lean: join_bits */
 
+/* BEGIN Lean: join */
 static bool join(Machine *m, Reader *r, unsigned dst)
 {
     RsSpan parts[64];
@@ -102,13 +112,15 @@ static bool join(Machine *m, Reader *r, unsigned dst)
     }
     return rs_write_value(m, dst, (RsSpan){out, total});
 }
+/* END Lean: join */
 
+/* BEGIN Lean: sum_abs */
 static bool sum_abs(Machine *m, Reader *r, unsigned dst)
 {
     RsSpan value;
     uint8_t pivot, width;
-    if (!rs_operand(m, r, &value) || !rs_byte(r, &pivot) || !rs_byte(r, &width) ||
-        value.len > 64 || !debit(m, value.len)) return false;
+    if (!rs_operand(m, r, &value) || !rs_byte(r, &pivot) || !rs_byte(r, &width) || value.len > 64 ||
+            !debit(m, value.len)) return false;
     unsigned sum = 0;
     for (size_t i = 0; i < value.len; ++i) {
         unsigned x = value.data[i];
@@ -116,7 +128,9 @@ static bool sum_abs(Machine *m, Reader *r, unsigned dst)
     }
     return write_uint(m, dst, sum, width);
 }
+/* END Lean: sum_abs */
 
+/* BEGIN Lean: verify_equal */
 static bool verify_equal(Machine *m, Reader *r, unsigned dst)
 {
     uint8_t selector, length;
@@ -125,10 +139,12 @@ static bool verify_equal(Machine *m, Reader *r, unsigned dst)
     if (selector == 255) {
         if (!rs_byte(r, &length) || !rs_take(r, length, &right)) return false;
     } else if (!rs_source(m, selector, &right)) return false;
-    return debit(m, units(left.len > right.len ? left.len : right.len, 8)) &&
-           left.len == right.len && (!left.len || !memcmp(left.data, right.data, left.len));
+    return debit(m, units(left.len > right.len ? left.len : right.len, 8)) && left.len == right.len &&
+            (!left.len || !memcmp(left.data, right.data, left.len));
 }
+/* END Lean: verify_equal */
 
+/* BEGIN Lean: sighash */
 static bool sighash(Machine *m, Reader *r, unsigned dst)
 {
     uint8_t flag;
@@ -138,27 +154,41 @@ static bool sighash(Machine *m, Reader *r, unsigned dst)
     else if (flag >= 0x81 && flag <= 0x83) index = flag - 0x81u + 4;
     else return false;
     if (!(m->cached_flags & (1u << index))) {
-        if (!m->v->sighash || !m->v->sighash(m->v->user, flag, m->site, m->digests[index]))
-            return false;
+        if (!m->v->sighash || !m->v->sighash(m->v->user, flag, m->site, m->digests[index])) return false;
         m->cached_flags |= (uint8_t)(1u << index);
     }
     return rs_write_value(m, dst, (RsSpan){m->digests[index], 32});
 }
+/* END Lean: sighash */
 
+/* BEGIN Lean: rs_base_op */
 bool rs_base_op(Machine *m, Reader *r, unsigned op, unsigned dst)
 {
     RsSpan data;
     uint8_t n;
     switch (op) {
-    case OP_READ: return rs_byte(r, &n) && n && rs_take(&m->stream, n, &data) && rs_write_value(m, dst, data);
-    case OP_HASH: case OP_PATH: case OP_CHAIN: return rs_hash_op(m, r, op, dst);
-    case OP_SLICE: return slice(m, r, dst);
-    case OP_JOIN_BITS: return join_bits(m, r, dst);
-    case OP_JOIN: return join(m, r, dst);
-    case OP_DIGITS: return digits(m, r, dst);
-    case OP_SUM_ABS: return sum_abs(m, r, dst);
-    case OP_VERIFY_EQUAL: return verify_equal(m, r, dst);
-    case OP_SIGHASH: return sighash(m, r, dst);
-    default: return false;
+    case OP_READ:
+        return rs_byte(r, &n) && n && rs_take(&m->stream, n, &data) && rs_write_value(m, dst, data);
+    case OP_HASH:
+    case OP_PATH:
+    case OP_CHAIN:
+        return rs_hash_op(m, r, op, dst);
+    case OP_SLICE:
+        return slice(m, r, dst);
+    case OP_JOIN_BITS:
+        return join_bits(m, r, dst);
+    case OP_JOIN:
+        return join(m, r, dst);
+    case OP_DIGITS:
+        return digits(m, r, dst);
+    case OP_SUM_ABS:
+        return sum_abs(m, r, dst);
+    case OP_VERIFY_EQUAL:
+        return verify_equal(m, r, dst);
+    case OP_SIGHASH:
+        return sighash(m, r, dst);
+    default:
+        return false;
     }
 }
+/* END Lean: rs_base_op */

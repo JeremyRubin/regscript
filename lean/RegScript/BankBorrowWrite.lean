@@ -6,7 +6,7 @@ open BankStorage CellWrite BankMemmove
 private theorem address_eq (m : Arena) (d : Descriptor) (i : Nat) :
     (borrowAt m d i).address =
       slotBase d.offset d.shape.stride (Deque.index d.first i d.shape.capacity) + payloadStart d.shape := by
-  by_cases fixed : d.shape.stride = d.shape.width <;> simp [borrowAt,payloadStart,fixed,DeclaredBanks.format]
+  by_cases fixed : d.shape.stride = d.shape.width <;> simp [borrowAt,payloadStart,fixed,DeclaredBanks.codec_eq, DeclaredBanks.format]
 
 theorem borrow_snapshot (m : BankMemmove.Memory) (origin : Pointer) (b : Borrow) :
     readBytes m (origin.add b.address) b.len = b.bytes (arena m origin) := by

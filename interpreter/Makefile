@@ -34,9 +34,6 @@ $(BUILD):
 $(BUILD)/%.o: %.c $(HEADERS) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -fPIC -c $< -o "$@"
 
-$(BUILD)/verify.o: routines.inc deque_program.inc
-$(BUILD)/memory.o: deques.inc
-
 $(HASH_CELLS): hash_cells.h
 
 $(BUILD)/libregister_script.a: $(OBJECTS) Makefile
@@ -62,8 +59,13 @@ $(BUILD)/regscript_bench: benchmark.c ../web/wasm/one_input_host.h $(NATIVE) $(B
 $(BUILD)/workspace_test: workspace_test.c $(HASH_CELLS) $(BUILD)/libregister_script.a $(HEADERS) hash_cells.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< "$(HASH_CELLS)" "$(BUILD)/libregister_script.a" -o "$@"
 
-check-workspace: $(BUILD)/workspace_test
-	"$<"
+$(BUILD)/bank_allocation_test: bank_allocation_test.c verify.c \
+        $(HEADERS) $(filter-out $(BUILD)/verify.o,$(OBJECTS))
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< $(filter %.o,$^) -o "$@"
+
+check-workspace: $(BUILD)/workspace_test $(BUILD)/bank_allocation_test
+	"$(BUILD)/workspace_test"
+	"$(BUILD)/bank_allocation_test"
 
 check: $(CHECK_LIBRARY) check-workspace
 	$(PYTHON) -B conformance.py "$<" $(CONFORMANCE_FLAGS)

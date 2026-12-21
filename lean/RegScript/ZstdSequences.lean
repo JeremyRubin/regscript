@@ -1,128 +1,75 @@
-import RegScript.ZstdSource
+import RegScript.BlockPrograms
+import RegScript.Zstd.Sequence.Codes
+import RegScript.Zstd.Tables
 import RegScript.ZstdNativeFse
 import RegScript.ZstdBounds
 import RegScript.ZstdWord
+import RegScript.WordBitTrees
 
 /-! Compact Zstd sequence sections. The three FSE tables and three recent
 distances persist across blocks. An empty section changes neither. A bad
 repeat distance of zero is rejected before it can become history. -/
 namespace RegScript.Zstd
 
--- Accept only complete decimal array initializers of the declared type.
-local elab "seqArray!" kind:str name:str : term => do
-  let body ← clangZ16 name.getString (← Lean.getFileName)
-  let [_, values] := body.splitOn " = {" | throwError "missing initializer"
-  let some xs := ((values.dropEnd 1).toString.splitOn ", ").mapM String.toInt?
-    | throwError "expected decimal integers"
-  unless body == "static const " ++ kind.getString ++ " " ++ name.getString ++
-      "[" ++ toString xs.length ++ "] = {" ++
-      String.intercalate ", " (xs.map toString) ++ "}" do
-    throwError "unexpected declaration of {name}"
-  if kind.getString == "int16_t" then return Lean.toExpr xs
-  if xs.any (· < 0) then throwError "negative length code"
-  return Lean.toExpr (xs.map Int.toNat)
+namespace Initializers
 
-def llDefault : List Int :=
-  [4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2,
-   2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1, -1, -1, -1, -1]
+def llDefault := seqArray! "int16_t" "LL_DEFAULT"
+def ofDefault := seqArray! "int16_t" "OF_DEFAULT"
+def mlDefault := seqArray! "int16_t" "ML_DEFAULT"
+def llBits := seqArray! "uint8_t" "LL_BITS"
+def mlBits := seqArray! "uint8_t" "ML_BITS"
+def llBase := seqArray! "uint32_t" "LL_BASE"
+def mlBase := seqArray! "uint32_t" "ML_BASE"
 
-theorem llDefault_source :
-    seqArray! "int16_t" "LL_DEFAULT" = llDefault := rfl
+end Initializers
 
-def ofDefault : List Int :=
-  [1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1,
-   1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1]
+theorem llDefault_source : Initializers.llDefault = llDefault := rfl
+theorem ofDefault_source : Initializers.ofDefault = ofDefault := rfl
+theorem mlDefault_source : Initializers.mlDefault = mlDefault := rfl
+theorem llBits_source : Initializers.llBits = llBits := rfl
+theorem mlBits_source : Initializers.mlBits = mlBits := rfl
+theorem llBase_source : Initializers.llBase = llBase := rfl
+theorem mlBase_source : Initializers.mlBase = mlBase := rfl
 
-theorem ofDefault_source :
-    seqArray! "int16_t" "OF_DEFAULT" = ofDefault := rfl
+namespace Native
 
-def mlDefault : List Int :=
-  [1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-   1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-   1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1]
+def distribution (code : RestrictedC.SeqCode) : List Int16 :=
+  let values := match code with
+    | .ll => Initializers.llDefault
+    | .off => Initializers.ofDefault
+    | .ml => Initializers.mlDefault
+  values.map Int16.ofInt
 
-theorem mlDefault_source :
-    seqArray! "int16_t" "ML_DEFAULT" = mlDefault := rfl
+def llBits := Initializers.llBits.map Nat.toUInt8
+def mlBits := Initializers.mlBits.map Nat.toUInt8
+def llBase := Initializers.llBase.map Nat.toUInt32
+def mlBase := Initializers.mlBase.map Nat.toUInt32
 
-def llBits : List Nat :=
-  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1,
-   1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+end Native
 
-theorem llBits_source :
-    seqArray! "uint8_t" "LL_BITS" = llBits := rfl
+/-- Reading back every typed initializer yields the wire code tables,
+including the negative FSE counts stored in signed shorts. -/
+theorem sequence_casts :
+    (Native.distribution .ll).map Int16.toInt = Wire.llDefault ∧
+    (Native.distribution .off).map Int16.toInt = Wire.ofDefault ∧
+    (Native.distribution .ml).map Int16.toInt = Wire.mlDefault ∧
+    Native.llBits.map UInt8.toNat = Wire.llBits ∧
+    Native.mlBits.map UInt8.toNat = Wire.mlBits ∧
+    Native.llBase.map UInt32.toNat = Wire.llBase ∧
+    Native.mlBase.map UInt32.toNat = Wire.mlBase := by
+  decide +kernel
 
-def mlBits : List Nat :=
-  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1,
-   2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+theorem look_source :
+    cTree! "../p2mr-program-compression/z16.c" "look" ["-D_FORTIFY_SOURCE=0"] =
+      RestrictedC.lookProgram.tree := rfl
 
-theorem mlBits_source :
-    seqArray! "uint8_t" "ML_BITS" = mlBits := rfl
+theorem field_source :
+    cTree! "../p2mr-program-compression/z16.c" "field" ["-D_FORTIFY_SOURCE=0"] =
+      RestrictedC.fieldProgram.tree := rfl
 
-def llBase : List Nat :=
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
-   12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 40,
-   48, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536]
-
-theorem llBase_source :
-    seqArray! "uint32_t" "LL_BASE" = llBase := rfl
-
-def mlBase : List Nat :=
-  [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-   17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
-   31, 32, 33, 34, 35, 37, 39, 41, 43, 47, 51, 59, 67, 83,
-   99, 131, 259, 515, 1027, 2051, 4099, 8195, 16387, 32771, 65539]
-
-theorem mlBase_source :
-    seqArray! "uint32_t" "ML_BASE" = mlBase := rfl
-
-theorem look_source : z16Function! "look" =
-    "static inline uint64_t look(const Bits *b) __attribute__((always_inline)) {
-    unsigned int n = (b->left + 7) / 8;
-    uint64_t word;
-    if (n >= 8) {
-        const uint8_t *p = b->base + n - 8;
-        word = le32(p) | ((uint64_t)le32(p + 4) << 32);
-    } else {
-        word = 0;
-        for (unsigned int i = 0; i < n; ++i)
-            word = (word >> 8) | ((uint64_t)b->base[i] << 56);
-    }
-    return word << ((0U - b->left) & 7);
-}" := rfl
-
-theorem field_source : z16Function! "field" =
-    "static unsigned int field(uint64_t *word, unsigned int width) {
-    unsigned int value = (unsigned int)((*word >> 1) >> (63 - width));
-    *word <<= width;
-    return value;
-}" := rfl
-
-theorem resolve_source : z16Function! "resolve_offset" =
-    "static inline unsigned int resolve_offset(unsigned int value, _Bool no_literals, unsigned int recent[3]) __attribute__((always_inline)) {
-    unsigned int index = 3, offset;
-    if (value <= 3) {
-        index = value - 1 + no_literals;
-        if (!index)
-            return recent[0];
-        offset = index == 3 ? recent[0] - 1 : recent[index];
-    } else {
-        offset = value - 3;
-    }
-    if (index > 1)
-        recent[2] = recent[1];
-    recent[1] = recent[0];
-    recent[0] = offset;
-    return offset;
-}" := rfl
-
-/-- Each length code follows the preceding code's entire range. -/
-private def bases (start : Nat) : List Nat → List Nat
-  | [] => []
-  | width :: rest => start :: bases (start + 2 ^ width) rest
-
-theorem llBase_eq : llBase = bases 0 llBits := by decide
-theorem mlBase_eq : mlBase = bases 3 mlBits := by decide
+theorem resolve_source :
+    cTree! "../p2mr-program-compression/z16.c" "resolve_offset" ["-D_FORTIFY_SOURCE=0"] =
+      RestrictedC.resolveProgram.tree := rfl
 
 structure Recent where
   first : Nat
@@ -134,12 +81,19 @@ abbrev Offset := { n : Nat // 0 < n }
 /-- C's index selects an old distance before the in-place shift. The
 returned distance is always the new first entry. -/
 def resolve (value : Offset) (noLit : Bool) (r : Recent) : Recent :=
-  let index := if value.val ≤ 3 then value.val - 1 + noLit.toNat else 3
-  if index = 0 then r else
-    let d := if value.val > 3 then value.val - 3
-             else if index = 3 then r.first - 1
-             else if index = 1 then r.second else r.third
-    ⟨d, r.first, if index > 1 then r.second else r.third⟩
+  let next := RestrictedC.resolveProgram.eval value.val noLit r.first r.second r.third
+  ⟨next.1, next.2.1, next.2.2⟩
+
+/-- Values 1..3 can produce index 3 only in the decrement arm. A
+zero result is allowed here and rejected before the next match. -/
+theorem resolve_bounds (value : Offset) (noLit : Bool) (r : Recent) (positive : 0 < r.first) :
+    let p := RestrictedC.resolveProgram
+    let i := p.index value.val noLit
+    (value.val ≤ p.repeats → p.firstCode ≤ value.val) ∧
+      (i ≠ p.repeats → i < 3) ∧ p.decrement ≤ r.first := by
+  have := value.property
+  by_cases old : value.val ≤ 3 <;> cases noLit <;>
+    simp [RestrictedC.resolveProgram, RestrictedC.OffsetProgram.index, old] <;> omega
 
 /-- Repeat codes select differently when no literals precede the match.
 A new distance pushes both older distances down one position. -/
@@ -158,7 +112,8 @@ theorem resolve_eq : resolve = wireResolve := by
   · cases noLit <;> rfl
   · cases noLit <;> rfl
   · cases noLit <;> rfl
-  · simp [resolve, wireResolve, Nat.not_le.mpr h, h, show v ≠ 1 by omega,
+  · simp [resolve, RestrictedC.resolveProgram, RestrictedC.OffsetProgram.eval,
+      RestrictedC.OffsetProgram.index, wireResolve, Nat.not_le.mpr h, show v ≠ 1 by omega,
       show v ≠ 2 by omega, show v ≠ 3 by omega]
 
 /-- Three consecutive fields share one availability check in the decoder.
@@ -195,16 +150,29 @@ private theorem shifted_field (word used skip width : Nat) :
       lookField word (used + skip) width := by
   simp only [lookField, Nat.shiftLeft_eq, Nat.mod_mul_mod, Nat.mul_assoc, Nat.pow_add]
 
+/-- Feed the updated word through all three calls. This also checks
+the left shift that is invisible when observing just one result. -/
+private def readThree (word a b c left : Nat) :=
+  let (x, afterA) := RestrictedC.fieldProgram.eval (word % 2^64) a
+  let (y, afterB) := RestrictedC.fieldProgram.eval afterA b
+  let (z, _) := RestrictedC.fieldProgram.eval afterB c
+  (x, y, z, left)
+
+private theorem readThree_eq (word a b c left : Nat) :
+    readThree word a b c left =
+      (lookField word 0 a, lookField word a b, lookField word (a+b) c, left) := by
+  simp only [readThree, lookField, RestrictedC.FieldProgram.eval, Nat.pow_zero, Nat.mul_one,
+    Nat.shiftLeft_eq, Nat.mod_mul_mod, Nat.mul_assoc, Nat.pow_add]
+
 /-- `left` counts the remaining bits after shifting out `used` bits.
 A fresh word starts with `used` equal to zero.
 The C state transition reloads only past the guaranteed 57 bits. -/
 def wordThree (input : ByteArray) (left used a b c : Nat) :
     Option (Nat × Nat × Nat × Nat) := do
   guard (a + b + c ≤ left)
-  let word := if used + (a + b + c) > 57 then look input left
+  let word := if used + (a + b + c) > RestrictedC.sequenceProgram.wordBits then look input left
               else (look input (left + used) <<< used) % 2^64
-  return (lookField word 0 a, lookField word a b, lookField word (a + b) c,
-          left - (a + b + c))
+  return readThree word a b c (left - (a + b + c))
 
 /-- Independent of the input and the preceding widths. Covers the
 initial 9+8+9 state bits, 17+16+16 extra bits, and the subsequent
@@ -212,13 +180,15 @@ initial 9+8+9 state bits, 17+16+16 extra bits, and the subsequent
 theorem wordThree_eq (input : ByteArray) (left used a b c : Nat) (fits : a + b + c ≤ 57) :
     wordThree input left used a b c = three bitRead input left a b c := by
   by_cases enough : a + b + c ≤ left
-  · simp only [wordThree, three, guard, if_pos enough]
-    split
-    · rw [lookField_eq _ _ _ _ (by omega) (by omega),
+  · simp only [wordThree, three, guard, if_pos enough, readThree_eq]
+    by_cases reload : used + (a + b + c) > RestrictedC.sequenceProgram.wordBits
+    · simp only [if_pos reload]
+      rw [lookField_eq _ _ _ _ (by omega) (by omega),
           lookField_eq _ _ _ _ (by omega) (by omega),
           lookField_eq _ _ _ _ (by omega) (by omega)]
       simp only [Nat.sub_zero, Nat.sub_sub]
-    · simp only [shifted_field]
+    · simp only [if_neg reload, shifted_field]
+      change ¬used + (a + b + c) > 57 at reload
       rw [lookField_eq _ _ _ _ (by omega) (by omega),
           lookField_eq _ _ _ _ (by omega) (by omega),
           lookField_eq _ _ _ _ (by omega) (by omega)]
@@ -297,8 +267,6 @@ structure SequenceOps where
   custom : ReadBits → ByteArray → Nat → Nat → Option (SeqTable × ByteArray)
   fields : ReadBits → ByteArray → Nat → Nat → Nat → Nat → Option (Nat × Nat × Nat × Nat)
   update : Offset → Bool → Recent → Recent
-  literalBases : List Nat
-  matchBases : List Nat
 
 def rleTable (symbol : Nat) : SeqTable :=
   ⟨⟨0, #[⟨0, symbol, 0⟩]⟩, by simp, by simp⟩
@@ -335,10 +303,10 @@ def seqStep (ops : SequenceOps) (read : ReadBits) (input : ByteArray)
   let m ← tables.ml.entries[st.ml]?
   guard (o.symbol ≤ 17)
   let (x, y, z, left) ← ops.fields read input left o.symbol
-    (← mlBits[m.symbol]?) (← llBits[l.symbol]?)
+    (← Wire.mlBits[m.symbol]?) (← Wire.llBits[l.symbol]?)
   let offset : Offset := ⟨2 ^ o.symbol + x, Nat.add_pos_left (Nat.pow_pos (by decide)) x⟩
-  let length := (← ops.matchBases[m.symbol]?) + y
-  let literals := (← ops.literalBases[l.symbol]?) + z
+  let length := (← Wire.mlBase[m.symbol]?) + y
+  let literals := (← Wire.llBase[l.symbol]?) + z
   guard (literals ≤ litLeft ∧ length ≤ room)
   let (st, left) ← if n = 0 then pure (st, left) else do
     let (a, b, c, left) ← ops.fields read input left l.bits m.bits o.bits
@@ -386,11 +354,11 @@ def seqHeader (ops : SequenceOps) (read : ReadBits) (input : ByteArray)
   let modes ← le input pos 1
   guard (modes % 4 = 0)
   let (ll, tail) ← seqTable ops read (input.extract (pos + 1) input.size)
-    (modes / 64) 36 9 6 llDefault (prior.tables.map Tables.ll)
+    (modes / 64) 36 9 6 Wire.llDefault (prior.tables.map Tables.ll)
   let (off, tail) ← seqTable ops read tail
-    (modes / 16 % 4) 32 8 5 ofDefault (prior.tables.map Tables.of)
+    (modes / 16 % 4) 32 8 5 Wire.ofDefault (prior.tables.map Tables.of)
   let (ml, tail) ← seqTable ops read tail
-    (modes / 4 % 4) 53 9 6 mlDefault (prior.tables.map Tables.ml)
+    (modes / 4 % 4) 53 9 6 Wire.mlDefault (prior.tables.map Tables.ml)
   let (l, o, m, left) ← ops.fields read tail (← startBits tail) ll.log off.log ml.log
   return some ⟨tail, ⟨ll, off, ml⟩, ⟨l, o, m⟩, left, count⟩
 
@@ -400,19 +368,17 @@ def readSequencesWith (ops : SequenceOps) (read : ReadBits) (input : ByteArray)
   seqLoop ops read stream.input stream.tables stream.states stream.left litCount (limit - litCount)
     prior.recent [] stream.count
 
-def seqOps : SequenceOps := ⟨seqBuild, seqCustom, three, resolve, llBase, mlBase⟩
+def seqOps : SequenceOps := ⟨seqBuild, seqCustom, three, resolve⟩
 
 def readSequences := readSequencesWith seqOps
 
-def wireReadSequences := readSequencesWith
-  ⟨wireBuild, wireCustom, wireThree, wireResolve, bases 0 llBits, bases 3 mlBits⟩
+def wireReadSequences := readSequencesWith ⟨wireBuild, wireCustom, wireThree, wireResolve⟩
 
 /-- Equality includes failures, sequence order, resolved distances and
 all history retained for later blocks. No validity hypothesis is needed
 on the bytes or the incoming history. -/
 theorem readSequences_eq : readSequences = wireReadSequences := by
-  rw [readSequences, seqOps, wireReadSequences, seqBuild_eq, seqCustom_eq, three_eq,
-    resolve_eq, llBase_eq, mlBase_eq]
+  rw [readSequences, seqOps, wireReadSequences, seqBuild_eq, seqCustom_eq, three_eq, resolve_eq]
 
 -- One zero-bit RLE step selects the second distance. A subsequent block
 -- reuses all three tables and inherited distances for two more steps.

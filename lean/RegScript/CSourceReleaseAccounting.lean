@@ -1,5 +1,5 @@
 import RegScript.CSourceReleaseVerifier
-import RegScript.CSourcePhysicalAccounting
+import RegScript.CSource.Physical.Accounting
 
 namespace RegScript.CSource.ReleaseVerifier
 open PooledEntry

@@ -1,36 +1,31 @@
-import RegScript.CSourceValueFields
+import RegScript.CSourceCharge
+import RegScript.CSource.Value.Digits
+import RegScript.CSource.Value.JoinBits
+import RegScript.CSource.Value.ReadProgram
+import RegScript.CSource.Value.Slice
+import RegScript.CSource.Value.Sum
+import RegScript.CSource.Value.WriteProgram
 
 namespace RegScript.CSource.ReleaseFieldOps
 open VM BaseValue
 
-/-- The C serializer fails if any high-order byte survives its width-bounded loop. -/
-def serialize (x : UInt64) (w : UInt8) : Option Bytes := do
-  guard (1 ≤ w.toNat ∧ w.toNat ≤ uintBody.val.1)
-  let (rest, bs) := uintLoop uintBody.val.2.toUInt64 w.toNat x
-  guard (rest = 0)
-  return bs
-
 def fixed (n width : Nat) : Option Bytes :=
   if 1 ≤ width ∧ width ≤ 8 ∧ n < 256^width then some (bigEndian n width) else none
 
-theorem serialize_eq (x : UInt64) (w : UInt8) : serialize x w = fixed x.toNat w.toNat := by
-  have loop := uintLoop_eq w.toNat x
-  have zero : (uintLoop 8 w.toNat x).1 = 0 ↔ x.toNat < 256^w.toNat := by
-    rw [← UInt64.toNat_inj, loop.1, UInt64.toNat_zero, Nat.div_eq_zero_iff]
-    simp
-  by_cases a : 1 ≤ w.toNat <;> by_cases b : w.toNat ≤ 8 <;> by_cases c : x.toNat < 256^w.toNat <;>
-    simp [serialize, fixed, uintBody, guard, zero, loop.2, a, b, c, failure]
+theorem serialize_eq (x : UInt64) (w : UInt8) :
+    WordStore.serialize x w = fixed x.toNat w.toNat := by
+  rw [WordStore.serialize_eq, WordWrite.run_eq, fixed]
 
 def sum (v : Bytes) (pivot w : UInt8) : Option Bytes :=
-  serialize (sumLoop v pivot).toUInt64 w
+  WordStore.serialize (sumLoop v pivot).toUInt64 w
 
 theorem sum_eq (v : Bytes) (pivot w : UInt8) (bound : v.length ≤ 64) :
     sum v pivot w = fixed (v.foldl (fun n x => n+(x.toNat-pivot.toNat)+(pivot.toNat-x.toNat)) 0) w.toNat := by
   simp [sum, serialize_eq, sumLoop_exact _ _ bound, absTotal, absTerm_correct, Nat.add_assoc]
 
 def joined (a b : Bytes) (shift w : UInt8) : Option Bytes := do
-  let v ← joinWord (readUint a) (readUint b) shift
-  serialize v w
+  let v ← joinWord (← WordLoop.operand a) (← WordLoop.operand b) shift
+  WordStore.serialize v w
 
 def joinedSpec (a b : Bytes) (shift width : Nat) : Option Bytes := do
   guard (shift ≤ 64 ∧ unsigned b < 2^shift)
@@ -38,12 +33,13 @@ def joinedSpec (a b : Bytes) (shift width : Nat) : Option Bytes := do
 
 theorem joined_eq (a b : Bytes) (shift w : UInt8) (ha : a.length ≤ 8) (hb : b.length ≤ 8) :
     joined a b shift w = joinedSpec a b shift.toNat w.toNat := by
-  rw [joined, joinWord_eq, readUint_eq _ ha, readUint_eq _ hb]
+  simp only [joined, WordLoop.operand_eq a ha, WordLoop.operand_eq b hb, bind, Option.bind_some]
+  rw [joinWord_eq, readUint_eq _ ha, readUint_eq _ hb]
   let x := unsigned a * 2^shift.toNat + unsigned b
   by_cases sh : shift.toNat ≤ 64 <;> by_cases lo : unsigned b < 2^shift.toNat
   all_goals try (solve | simp [joinedSpec, sh, lo, guard, failure, Option.bind])
   simp only [sh, lo, true_and, joinedSpec, guard, and_self, ↓reduceIte, bind, pure, Option.bind_some, Nat.shiftLeft_eq]
-  change ((if x < 2^64 then some x.toUInt64 else none).bind fun r => serialize r w) = fixed x w.toNat
+  change ((if x < 2^64 then some x.toUInt64 else none).bind fun r => WordStore.serialize r w) = fixed x w.toNat
   by_cases fits : x < 2^64
   · rw [if_pos fits, Option.bind_some, serialize_eq, UInt64.toNat_ofNat_of_lt' fits]
   · rw [if_neg fits, Option.bind_none, fixed]
@@ -51,6 +47,13 @@ theorem joined_eq (a b : Bytes) (shift w : UInt8) (ha : a.length ≤ 8) (hb : b.
     · have le := Nat.pow_le_pow_right (n := 256) (by decide) (show w.toNat ≤ 8 from by omega)
       omega
     · rfl
+
+def sliceCharge (w : UInt8) : Nat :=
+  Charge.spanUnits .word64 w.toNat ValueSlice.rules.chargeWidth
+
+theorem sliceCharge_eq (w : UInt8) : sliceCharge w = units w.toNat := by
+  rw [sliceCharge, ValueSlice.masks]
+  exact Charge.spanUnits_eq .word64 _ (by have := w.toNat_lt; omega)
 
 def slice (v : Bytes) (bytes : Bool) (start size width : Nat) : Bytes :=
   if bytes then byteOutput v start size width else bitOutput v start size width

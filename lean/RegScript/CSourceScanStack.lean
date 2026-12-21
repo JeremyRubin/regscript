@@ -1,4 +1,4 @@
-import RegScript.CSourceStepRepeat
+import RegScript.CSource.Walk.RepeatSlots
 import RegScript.CSourcePasses
 
 namespace RegScript.CSource.ScanStack

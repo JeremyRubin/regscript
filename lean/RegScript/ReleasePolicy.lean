@@ -1,11 +1,13 @@
-import RegScript.CSourceReleaseEffects
-import RegScript.CSourceReleaseArithmetic
-import RegScript.CSourceReleaseBoundary
-import RegScript.CSourceReleaseRoute
+import RegScript.CSource.Header.Execution
+import RegScript.CSource.Site.Cache
+import RegScript.CSource.Site.Execution
+import RegScript.CSource.Policy.Arithmetic
+import RegScript.CSource.Policy.Conversions
+import RegScript.CSource.Dispatch.Policy
 import RegScript.CSourceValueOperations
 import RegScript.CSourceTimelockValue
 import RegScript.CSourceCurves
-import RegScript.CSourceHashValue
+import RegScript.CSource.Hash.PolicyValue
 
 namespace RegScript.ReleaseMachine
 open VM CSource
@@ -20,26 +22,40 @@ structure Host where
   mainSize : Nat
   siteAt : List Nat → Nat → Option Nat
 
-def input (fromC : Bool) (ords : List Nat) := ReleaseWords.operand (ReleaseEffects.choose fromC ords.head?)
+def input (fromC : Bool) (ords : List Nat) := ReleaseEffects.operand fromC ords.head?
 
-def selectSite (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat) : Op Unit := do
-  let sel ← (ReleaseEffects.choose fromC ords.head?).codeByte
+def selectSite (host : Host) (ords : List Nat) (offset : Nat) : Op Unit := do
+  let sel ← (effects ords.head?).codeByte
   let v ← if sel = 0xfe ∨ sel = 0xff then do
     let dst ← if sel = 0xfe then do
-      let reg ← (ReleaseEffects.choose fromC ords.head?).codeByte
+      let reg ← (effects ords.head?).codeByte
       guard (reg < 15)
       pure reg.toNat
     else pure 0
     debit (units host.mainSize)
     let v ← liftM (host.siteAt ords offset)
     guard (v < 0xffffffff)
-    if sel = 0xfe then (ReleaseEffects.choose fromC ords.head?).write dst (bigEndian v 4)
+    if sel = 0xfe then (effects ords.head?).write dst (bigEndian v 4)
     pure v
   else do
-    let v ← (ReleaseEffects.choose fromC ords.head?).source sel
+    let v ← (effects ords.head?).source sel
     guard (v.length ≤ 4)
     pure (unsigned v)
-  changeCache fun cache => CSource.Sighash.select cache v.toUInt32
+  changeCache fun cache => cache.atSite v.toUInt32
+
+/-- Resolve the typed signature_site against the current reader and the
+layout walk for this invocation. -/
+def sourceSite (host : Host) (ords : List Nat) (offset : Nat) : Op Unit :=
+  SignatureSite.execute SignatureSite.selected ords.head? host.mainSize (fun _ => host.siteAt ords offset)
+
+theorem sourceSite_eq (host : Host) (ords : List Nat) (offset : Nat) :
+    sourceSite host ords offset = selectSite host ords offset := by
+  have branch (p : Prop) [Decidable p] (a b : Op Nat) (k : Nat → Op Unit) :
+      ((if p then a else b) >>= k) = (if p then a >>= k else b >>= k) := by split <;> rfl
+  simp only [sourceSite,SignatureSite.selected_eq,SignatureSite.execute,SignatureSite.layout_eq,
+    SignatureSite.save_eq,SignatureSite.register_eq,SignatureSite.price_eq,SignatureSite.finish_run,
+    SignatureSite.scalar_run,decide_eq_true_eq,selectSite,ReleaseEffects.words_eq,Sighash.select_eq,
+    bind_assoc,branch,pure_bind,effects]
 
 def curve (fromC : Bool) (host : Host) : Op Unit := do
   let w := (← (ReleaseEffects.choose fromC none).codeByte).toNat
@@ -102,29 +118,31 @@ private theorem bound_code (op : UInt8) (k : ReleaseBoundary.Op) (h : boundKind 
 
 def bytesOp (fromC : Bool) (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) : Op Unit := do
   let a ← input fromC ords
-  if k.binary then
+  if (if fromC then decide (k.code ≤ ByteValues.limit) else k.binary) then
     let b ← input fromC ords
-    debit (units (a.length + b.length))
+    debit (if fromC then ByteValues.cost (a.length + b.length) else units (a.length + b.length))
     (ReleaseEffects.choose fromC ords.head?).write dst (if fromC then ByteValues.output k.code (max a.length b.length) a b else k.output a b)
   else
-    debit (units a.length)
+    debit (if fromC then ByteValues.cost a.length else units a.length)
     (ReleaseEffects.choose fromC ords.head?).write dst (if fromC then ByteValues.output k.code a.length a [] else k.output a [])
 
 theorem bytesOp_eq (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) :
     bytesOp true ords dst k = bytesOp false ords dst k := by
   by_cases binary : k.binary = true
   · have eq (a b : Bytes) := ByteValues.byte_eq k a b (by simp [binary])
-    simp [bytesOp, input, binary, eq]
+    simp [bytesOp, input, ByteValues.binary_eq, ByteValues.cost_eq, binary, eq]
   · have eq (a : Bytes) := ByteValues.byte_eq k a [] (by simp)
-    simp [bytesOp, input, binary] <;> simp_all
+    simp [bytesOp, input, ByteValues.binary_eq, ByteValues.cost_eq, binary] <;> simp_all
 
 /-- The declared leaf disables the three legacy hash codes in its scanner.
 Only HASH256 reaches the policy hash arm in this release. -/
 def hash256 (fromC : Bool) (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
   let a ← input fromC ords
-  debit (policyHashWork 0x0e a.length)
+  let work := if fromC then PolicyExec.Hash.meter a.length
+    else ⟨policyHashWork 0x0e a.length,2,blocks a.length + 1⟩
+  debit work.ticks
   let bytes ← liftM (if fromC then PolicyExec.Hash.hash256 host.context a else hashValue host.context 0x0e a)
-  hashCount 2 (blocks a.length + 1)
+  hashCount work.calls work.blocks
   (ReleaseEffects.choose fromC ords.head?).write dst bytes
 
 private def lockMode : UInt8 → Option CTimelock.Mode
@@ -142,7 +160,7 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     else ReleaseWords.boundary (ReleaseEffects.choose fromC ords.head?) op dst
   | .byteop => do bytesOp fromC ords dst (← liftM (byteKind op))
   | .literal => do
-    let inline := op = 0x00
+    let inline := if fromC then ReleaseRoute.Test.constant.matchesKind op else op == 0x00
     let n := (← if inline then ReleaseEffects.compactCode fromC else (ReleaseEffects.choose fromC ords.head?).compactStream).toNat
     guard (n ≤ 520)
     debit (units n)
@@ -152,18 +170,9 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     let a ← input fromC ords
     debit (units a.length)
     (ReleaseEffects.choose fromC ords.head?).write dst a
-  | .depth => do (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.word (← bankCount 0))
-  | .stackAt => do
-    let n ← ReleaseWords.readNumber (ReleaseEffects.choose fromC ords.head?)
-    (ReleaseEffects.choose fromC ords.head?).write dst (← stackAt n.toNat (op == 0x18))
-  | .toAlt => do
-    let a ← input fromC ords
-    debit (units a.length)
-    push 1 false a
-  | .fromAlt => do
-    let a ← pop 1 false
-    debit (units a.length)
-    (ReleaseEffects.choose fromC ords.head?).write dst a
+  -- Declared headers intercept these as markers. A direct call into
+  -- the policy switch with nonnull deques also cannot succeed.
+  | .depth | .stackAt | .toAlt | .fromAlt => failure
   | .equal => do
     let a ← input fromC ords
     let b ← input fromC ords
@@ -174,12 +183,16 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     let b ← input fromC ords
     debit (units (a.length+b.length))
     let truth := if fromC then TruthValue.truth else scriptTruthy
-    (ReleaseEffects.choose fromC ords.head?).write dst (boolValue (if op = 0x08 then truth a && truth b else truth a || truth b))
+    let both := if fromC then ReleaseRoute.Test.conjunction.matchesKind op else op == 0x08
+    (ReleaseEffects.choose fromC ords.head?).write dst (boolValue (if both then truth a && truth b else truth a || truth b))
   | .unaryTruth => do
     let a ← input fromC ords
     debit (units a.length)
     let b := if fromC then TruthValue.truth a else scriptTruthy a
-    if op = 0x13 then guard b else (ReleaseEffects.choose fromC ords.head?).write dst (boolValue (if op = 0x0a then !b else b))
+    let verify := if fromC then ReleaseRoute.Test.verify.matchesKind op else op == 0x13
+    if verify then guard b else
+      let negate := if fromC then ReleaseRoute.Test.negate.matchesKind op else op == 0x0a
+      (ReleaseEffects.choose fromC ords.head?).write dst (boolValue (if negate then !b else b))
   | .timelock => do
     let a ← input fromC ords
     let mode ← liftM (lockMode op)
@@ -193,20 +206,23 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
 
 def policy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit := do
   let op ← codeByte
-  if op = 0x1b then selectSite false host ords offset
+  if op = 0x1b then selectSite host ords offset
   else runArm false host ords op dst (ReleaseRoute.wireArm op)
 
 /-- Same concrete state, using the imported switch, C arithmetic and
 boundary handlers, and the source-linked byte and truth loops. -/
 def sourcePolicy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit := do
   let op ← (ReleaseEffects.words ords.head?).codeByte
-  if op = 0x1b then selectSite true host ords offset
-  else runArm true host ords op dst (ReleaseRoute.route op)
+  HeaderProgram.policyCall op dst (fun _ => sourceSite host ords offset)
+    (fun kind dest => runArm true host ords kind dest (ReleaseRoute.route kind))
 
 private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
     runArm true host ords op dst a = runArm false host ords op dst a := by
   have tr : TruthValue.truth = scriptTruthy := funext TruthValue.truth_eq
-  cases a <;> simp [runArm, input, curve, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq, PolicyExec.Timelock.evaluate_eq, tr, hash256, PolicyExec.Hash.hash256_eq, verifySchnorr, signature_eq]
+  cases a <;> simp [runArm, ReleaseRoute.Test.matches_eq, ReleaseRoute.Test.wire,
+    input, curve, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq,
+    PolicyExec.Timelock.evaluate_eq, tr, hash256, PolicyExec.Hash.meter_eq, PolicyExec.Hash.hash256_eq,
+    verifySchnorr, signature_eq]
   cases h : boundKind op with
   | none => rfl
   | some k =>
@@ -215,6 +231,7 @@ private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
 
 theorem sourcePolicy_eq (host : Host) (ords : List Nat) (offset dst : Nat) :
     sourcePolicy host ords offset dst = policy host ords offset dst := by
-  simp [sourcePolicy, policy, ReleaseEffects.words_eq, effects, selectSite, ReleaseRoute.route_eq, runArm_eq]
+  simp [sourcePolicy, HeaderProgram.policyCall_eq, sourceSite_eq, policy, ReleaseEffects.words_eq,
+    effects, ReleaseRoute.route_eq, runArm_eq]
 
 end RegScript.ReleaseMachine

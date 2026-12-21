@@ -1,3 +1,4 @@
+import RegScript.EntryTrees
 import RegScript.ZstdPrimitives
 import RegScript.Zstd
 
@@ -7,58 +8,33 @@ namespace RegScript.Zstd.Native
 
 open WordEncoding (Byte unpackCompact readLE)
 
-theorem read_prefix_source : z16Function! "read_prefix" =
-"static unsigned int read_prefix(Input *in, const uint8_t **tape) {
-    if (!in->p || in->n >= MAX_BYTES)
-        return 0;
-    const uint8_t *tag = take(in, 1);
-    if (!tag || !*tag || *tag == 255)
-        return 0;
-    unsigned int size = *tag;
-    if (*tag >= 253) {
-        const uint8_t *p = take(in, *tag == 253 ? 2 : 4);
-        if (!p)
-            return 0;
-        size = *tag == 253 ? le16(p) : le32(p);
-        if (size < (*tag == 253 ? 253U : 65536U) || size > MAX_BYTES)
-            return 0;
-    }
-    *tape = ((void *)0);
-    if (size > SLOTS * PAGE) {
-        unsigned int bits = 6 * ((size + PAGE - 1) / PAGE - SLOTS);
-        *tape = take(in, (bits + 7) / 8);
-        if (!*tape || (bits % 8 && ((*tape)[bits / 8] >> (bits % 8))))
-            return 0;
-    }
-    if (!in->n || (!*tape && in->n > size))
-        return 0;
-    return size;
-}" := rfl
+open RestrictedC
 
-theorem z16_size_source : z16Function! "z16_size" =
-"_Bool z16_size(const uint8_t *body, size_t body_size, size_t *decoded_size) {
-    Input in = {body, body_size};
-    const uint8_t *tape;
-    unsigned int size = read_prefix(&in, &tape);
-    if (!size || !decoded_size)
-        return 0;
-    *decoded_size = size;
-    return 1;
-}" := rfl
+set_option maxRecDepth 8192 in
+theorem read_prefix_source :
+    ∃ narrow, cTree! "../p2mr-program-compression/z16.c" "read_prefix" ["-D_FORTIFY_SOURCE=0"] =
+      prefixProgram.tree narrow := by
+  first | exact ⟨false, rfl⟩ | exact ⟨true, rfl⟩
 
-private def length (body : List Byte) : Option (Nat × List Byte) := do
+set_option maxRecDepth 8192 in
+theorem z16_size_source :
+    ∃ narrow, cTree! "../p2mr-program-compression/z16.c" "z16_size" ["-D_FORTIFY_SOURCE=0"] =
+      sizeQuery.tree narrow := by
+  first | exact ⟨false, rfl⟩ | exact ⟨true, rfl⟩
+
+def extendedSize (form : ExtendedSize) (body : List Byte) : Option (Nat × List Byte) := do
+  let (size, tail) ← match form.load, body with
+    | .le16, a :: b :: rest => some (le16 a.toNat b.toNat, rest)
+    | .le32, a :: b :: c :: d :: rest => some (le32 a.toNat b.toNat c.toNat d.toNat, rest)
+    | _, _ => none
+  guard (form.minimum ≤ size)
+  return (size, tail)
+
+def prefixLength (body : List Byte) : Option (Nat × List Byte) := do
   let tag :: rest := body | none
-  if tag.toNat < 253 then return (tag.toNat, rest)
-  if tag.toNat = 253 then
-    let a :: b :: rest := rest | none
-    let size := le16 a.toNat b.toNat
-    guard (253 ≤ size)
-    return (size, rest)
-  guard (tag.toNat ≠ 255)
-  let a :: b :: c :: d :: rest := rest | none
-  let size := le32 a.toNat b.toNat c.toNat d.toNat
-  guard (65536 ≤ size)
-  return (size, rest)
+  guard (tag.toNat ≠ prefixProgram.forbidden)
+  if tag.toNat < prefixProgram.marker then return (tag.toNat, rest)
+  extendedSize (if tag.toNat = prefixProgram.marker then prefixProgram.short else prefixProgram.long) rest
 
 private def compact (body : List Byte) : Option (Nat × List Byte) := do
   let tag ← body.head?
@@ -89,14 +65,15 @@ private theorem load4 (a b c d : Byte) :
   have := a.isLt; have := b.isLt; have := c.isLt; have := d.isLt
   omega
 
-private theorem length_eq : length = compact := by
+private theorem length_eq : prefixLength = compact := by
   funext body
   cases body with
   | nil => rfl
   | cons tag rest =>
     have bound := tag.isLt
     by_cases short : tag.toNat < 253
-    · simp [length, compact, short, unpackCompact, BitVec.lt_def]
+    · simp [prefixLength, compact, prefixProgram, guard, short, unpackCompact, BitVec.lt_def,
+        show tag.toNat ≠ 255 by omega]
       omega
     have eq : tag = 253 ∨ tag = 254 ∨ tag = 255 := by
       simp only [← BitVec.toNat_inj]
@@ -105,13 +82,13 @@ private theorem length_eq : length = compact := by
     rcases eq with rfl | rfl | rfl
     · match rest with
       | a :: b :: bs =>
-        simp [length, compact, unpackCompact, guard, BitVec.le_def, load2]
+        simp [prefixLength, extendedSize, prefixProgram, compact, unpackCompact, guard, BitVec.le_def, load2]
         split <;> simp [load2] <;> rfl
       | [_] => rfl
       | [] => rfl
     · match rest with
       | a :: b :: c :: d :: bs =>
-        simp [length, compact, unpackCompact, guard, BitVec.lt_def, load4, ← Nat.succ_le_iff]
+        simp [prefixLength, extendedSize, prefixProgram, compact, unpackCompact, guard, BitVec.lt_def, load4, ← Nat.succ_le_iff]
         split <;> simp [load4] <;> rfl
       | [_,_,_] => rfl
       | [_,_] => rfl
@@ -124,22 +101,38 @@ private theorem length_eq : length = compact := by
       | [_] => rfl
       | [] => rfl
 
+/-- Before reading any padding bit, prove the byte index is in the
+requested tape and all page-count and byte-count arithmetic fits. -/
+theorem tape_bounds {size : Nat} (large : slots * page < size) (cap : size ≤ maximum) :
+    let bits := prefixProgram.tapeBits size slots page
+    let bytes := prefixProgram.tapeBytes bits
+    let unit := prefixProgram.byteBits
+    size + page < 2^32 ∧ 0 < page ∧ slots ≤ pageCount size page ∧
+      0 < unit ∧ bits + (unit - 1) < 2^32 ∧
+      (bits % unit ≠ 0 → bits / unit < bytes ∧ bits % unit < 32) := by
+  simp only [PrefixProgram.tapeBits, if_pos large, PrefixProgram.tapeBytes]
+  simp only [prefixProgram, slots, page, pageCount, maximum] at *
+  omega
+
 /-- C uses a null tape for resident data. For scheduled data it
 tests the high bits of the last schedule byte with a right shift. -/
-def readPrefix (body : List Byte) : Option Prefix := do
-  guard (body.length < maximum)
-  let (size, tail) ← length body
+def finishPrefix (size : Nat) (tail : List Byte) : Option Prefix := do
   guard (size ≠ 0 ∧ size ≤ maximum)
-  let bits := if slots * page < size then 6 * ((size + page - 1) / page - slots) else 0
-  let n := (bits + 7) / 8
+  let bits := prefixProgram.tapeBits size slots page
+  let n := prefixProgram.tapeBytes bits
   guard (n ≤ tail.length)
   let tape := tail.take n
-  if bits % 8 ≠ 0 then
-    let last ← tape[bits / 8]?
-    guard (last.toNat >>> (bits % 8) = 0)
+  if bits % prefixProgram.byteBits ≠ 0 then
+    let last ← tape[bits / prefixProgram.byteBits]?
+    guard (last.toNat >>> (bits % prefixProgram.byteBits) = 0)
   let payload := tail.drop n
   guard (payload.length ≠ 0 ∧ (size ≤ slots * page → payload.length ≤ size))
   return ⟨size, tape, payload⟩
+
+def readPrefix (body : List Byte) : Option Prefix := do
+  guard (body.length < maximum)
+  let (size, tail) ← prefixLength body
+  finishPrefix size tail
 
 /-- Enforce the witness requirements at the caller, outside z16_size. -/
 def admitted (body : List Byte) (physical : Nat) : Option Prefix := do
@@ -169,7 +162,7 @@ private theorem fromCompact_eq (body : List Byte) (physical : Nat) :
 theorem admitted_eq (body : List Byte) (physical : Nat) :
     admitted body physical = admit body physical := by
   rw [← fromCompact_eq]
-  unfold admitted readPrefix fromCompact
+  unfold admitted readPrefix finishPrefix fromCompact
   rw [length_eq]
   cases l : compact body with
   | none =>
@@ -177,12 +170,13 @@ theorem admitted_eq (body : List Byte) (physical : Nat) :
       simp [guard, h] <;> rfl
   | some data =>
     obtain ⟨size, tail⟩ := data
-    have bits : (if slots * page < size then 6 * ((size + page - 1) / page - slots) else 0)
-        = choiceBits size := by
+    have bits : prefixProgram.tapeBits size slots page = choiceBits size := by
+      unfold PrefixProgram.tapeBits pageCount prefixProgram
       split <;> simp only [page, slots, choiceBits] at * <;> omega
     apply Option.ext
     intro h
-    simp only [bits, bind, Option.bind_some]
+    simp only [bits, bind, Option.bind_some, PrefixProgram.tapeBytes,
+      show prefixProgram.byteBits = 8 by rfl, show (8 : Nat) - 1 = 7 by decide]
     by_cases rem : choiceBits size % 8 = 0 <;>
       simp [rem, guard, Option.bind_eq_some_iff, Nat.shiftRight_eq_div_pow,
         Nat.div_eq_zero_iff]

@@ -1,47 +1,26 @@
-import RegScript.CSourceFrontend
+import RegScript.CSource.Policy.Number
 import RegScript.CPolicyWord
 
 namespace RegScript.CSource.PolicyExec.Number
 open VM
 
-private structure Format where
-  maxWidth : Nat
-  magnitudeBytes : Nat
-  sign : Nat
-  shift : Nat
-
-private def Format.lines (f : Format) (one : String) := [
-  "static _Bool script_number(RsSpan v, uint64_t *out) {",
-  s!"    if (v.len > {f.maxWidth} || (v.len == {f.maxWidth} && (v.data[{f.magnitudeBytes}] & {f.sign-1})))",
-  "        return 0;",
-  s!"    _Bool negative = v.len && (v.data[v.len - 1] & {f.sign});",
-  "    uint64_t magnitude = 0;",
-  "    for (size_t i = 0; i < v.len && i < " ++ toString f.magnitudeBytes ++ "; ++i) {",
-  s!"        unsigned int mask = i + 1 == v.len ? {f.sign-1} : 255;",
-  s!"        magnitude |= (uint64_t)(v.data[i] & mask) << ({f.shift} * i);",
-  "    }",
-  "    if (magnitude > (" ++ one ++ " << 63) || (magnitude == (" ++ one ++ " << 63) && !negative))",
-  "        return 0;", "    *out = negative ? 0 - magnitude : magnitude;", "    return 1;", "}"]
-
-private def format : {f : Format // (["(1ULL)", "(1UL)", "1ULL", "1UL"].any (fun lit =>
-    cHandlerLines! "policy.c" "script_number" == f.lines lit)) = true} :=
-  ⟨⟨9,8,128,8⟩, by decide +kernel⟩
+open ScriptNumber (format)
 
 /-- Each C iteration deposits an eight-bit digit at its own position. The
 last byte removes the sign, and index eight never contributes magnitude. -/
 private def loop (i : Nat) (acc : UInt64) : Bytes → UInt64
   | [] => acc
   | b :: rest =>
-    if i < format.val.magnitudeBytes then
-      let mask : UInt8 := if rest.isEmpty then (format.val.sign-1).toUInt8 else 255
-      loop (i+1) (acc ||| ((b &&& mask).toUInt64 <<< (format.val.shift*i).toUInt64)) rest
+    if i < format.magnitudeBytes then
+      let mask : UInt8 := if rest.isEmpty then (format.sign-1).toUInt8 else 255
+      loop (i+1) (acc ||| ((b &&& mask).toUInt64 <<< (format.shift*i).toUInt64)) rest
     else acc
 
 def decode (bs : Bytes) : Option UInt64 :=
-  if bs.length > format.val.maxWidth || (bs.length == format.val.maxWidth &&
-      (bs[format.val.magnitudeBytes]?.getD 0 &&& (format.val.sign-1).toUInt8) != 0) then none
+  if bs.length > format.maxWidth || (bs.length == format.maxWidth &&
+      (bs[format.magnitudeBytes]?.getD 0 &&& (format.sign-1).toUInt8) != 0) then none
   else
-    let negative := (bs.getLast?.getD 0 &&& format.val.sign.toUInt8) != 0
+    let negative := (bs.getLast?.getD 0 &&& format.sign.toUInt8) != 0
     let m := loop 0 0 bs
     let sign : UInt64 := (1 : UInt64) <<< (63 : UInt64)
     if m > sign || (m == sign && !negative) then none else some (if negative then 0-m else m)
@@ -101,7 +80,7 @@ private theorem loop_nat (i : Nat) (a : UInt64) (bs : Bytes) (low : a.toNat < 2^
       change (if i < 8 then loop (i+1) next rest else a).toNat = _
       rw [if_pos used, ih _ _ bound, get, byte]
       simp [accumulate, used]
-    · simp [loop, accumulate, format, used]
+    · simp [loop, accumulate, ScriptNumber.geometry, used]
 
 local macro "magnitude_case" : tactic => `(tactic|
   (apply UInt64.toNat.inj
@@ -164,6 +143,6 @@ theorem decode_eq (bs : Bytes) : decode bs = CPolicyWord.decodeBits bs := by
     cases bs with
     | nil => rfl
     | cons _ more => finish_rest more short
-  · simp [decode, format, CPolicyWord.decodeBits, short, Nat.lt_of_not_ge short]
+  · simp [decode, ScriptNumber.geometry, CPolicyWord.decodeBits, short, Nat.lt_of_not_ge short]
 
 end RegScript.CSource.PolicyExec.Number

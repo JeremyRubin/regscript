@@ -85,7 +85,7 @@ private theorem checked (abi : Charge.SizeABI) (ctx : Context) (st : Machine) (o
     show pre.length + 2*width + 2*n = parent from rfl,
     show 1 + units (2+d) + d * (blocks parent + units 5) +
       (if f then blocks (parent-n) + units 4 else 0) = cost from rfl]
-  rw [leaf, show PathInput.limit.val = 1024 from rfl]
+  rw [leaf, show HashPath.rules.input.capacity = 1024 from rfl]
   simp only [guard, indexGuard, bind, pure, failure, Alternative.failure]
   by_cases fits : word.toNat < 256^width
   · simp only [fits, true_and, ↓reduceIte, Option.bind_some]

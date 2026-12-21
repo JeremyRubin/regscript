@@ -357,17 +357,21 @@ and all destination pages that read it. Every such value fits in
 
 ### Where the proof stops
 
-The [source importer](../../../lean/RegScript/ZstdSource.lean) uses
-Clang in C11 mode with libc fortification disabled. Lean checks the
-rendered declarations of all 31 functions in [`z16.c`](../../../p2mr-program-compression/z16.c),
-eight records and seven constant arrays. It accepts either placement
-of `always_inline` printed by Apple and upstream Clang. The checks
-cover the active Clang preprocessor branches. The portable alternative
-to the compiler builtin in `floor_log2` remains outside this check.
+Lean [generates the decoder](../../../lean/README.md#generating-the-verifier-and-compact-decoder)
+including the seven constant arrays. The [tree importer](../../../lean/RegScript/CSourceTree.lean)
+uses Clang in C11 mode with libc fortification disabled. The kernel
+checks all 31 functions in [`z16.c`](../../../p2mr-program-compression/z16.c)
+against the typed syntax predicted by the programs. Separate checks
+cover eight record declarations and the contents of the seven arrays.
 
-A change to a checked body requires reviewing its correspondence to
-the handwritten Lean operations. Clang supplies declarations and
-constants, while the mapping from statements to operations is trusted.
+The [slot reader](../../../lean/RegScript/ZstdNativeOutput.lean) proves
+both the slot value and the bounds of the selected load.
+[`floor_log2`](../../../lean/RegScript/HighBit.lean) has two checked
+builds. The builtin and the portable shift loop give the same answer
+on positive 32-bit inputs. Define `Z16_FORCE_PORTABLE` to test the loop.
+
+The [review guide](../../../lean/PROOF_TRUST.md#compact-zstd) identifies
+the remaining handwritten operations and the assumptions about C.
 The proof assumes separate, backed spans and a read-only page visitor
 that copies bytes before reuse. A caller discards partial output and
 provisional visits on failure. Applying the result to a binary relies
@@ -376,8 +380,11 @@ worst-case cycles remain outside the theorem.
 
 The [differential suite](../../../lean/check_zstd.py) checks the compiled
 decoder against Lean, including size queries and P2 match lifetimes.
-Scheduled VM reads require separate validation. The resident verifier
-rejects scheduled presentations.
+The [scheduled host](../../../lean/RegScript/Scheduled.lean) checks VM
+reads on the same tape during execution. The [lifetime proof](../../../lean/RegScript/ExecutionSchedule.lean)
+combines these reads and the match table and checks the effect of
+changing just the packed schedule. The resident C verifier still
+depends on the host for these checks.
 
 ## Boundaries of the experiment
 

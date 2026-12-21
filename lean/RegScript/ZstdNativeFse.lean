@@ -1,6 +1,6 @@
 import RegScript.ZstdEntropy
 import RegScript.ZstdHeader
-import RegScript.ZstdSource
+import RegScript.FseTrees
 
 /-! Correspondence for the FSE state and distribution loops of `z16.c`.
 The array iteration follows the Clang declarations. The parser validates
@@ -8,78 +8,47 @@ skipped symbols one field at a time, retaining the partial input byte. -/
 
 namespace RegScript.Zstd
 
-private def build_fse_decl := r#"static void build_fse(Z16Entry *table, unsigned int log, const int16_t *freq, unsigned int count) {
-    const unsigned int size = 1U << log;
-    unsigned int high = size, pos = 0;
-    uint16_t next[53];
-    for (unsigned int s = 0; s < count; ++s) {
-        if (freq[s] == -1)
-            table[--high].symbol = (uint8_t)s;
-        next[s] = freq[s] < 0 ? 1 : (uint16_t)freq[s];
-    }
-    const unsigned int step = (size >> 1) + (size >> 3) + 3;
-    for (unsigned int s = 0; s < count; ++s) {
-        for (int i = 0; i < freq[s]; ++i) {
-            table[pos].symbol = (uint8_t)s;
-            do {
-                pos = (pos + step) & (size - 1);
-            } while (pos >= high);
-        }
-    }
-    for (unsigned int i = 0; i < size; ++i) {
-        unsigned int state = next[table[i].symbol]++;
-        unsigned int bits = log - floor_log2(state);
-        table[i].bits = (uint8_t)bits;
-        table[i].base = (uint16_t)((state << bits) - size);
-    }
-}"#
+open RestrictedC
 
-private def read_fse_decl := r#"static _Bool read_fse(Input *in, Z16Entry *table, unsigned int *log, unsigned int max_log, unsigned int alphabet) {
-    Header h = {*in, 0, 0};
-    unsigned int low;
-    if (!read_field(&h, 4, &low) || low + 5 > max_log)
-        return 0;
-    *log = low + 5;
-    unsigned int remaining = 1U << *log;
-    int16_t freq[53] = {0};
-    unsigned int count = 0, nonzero = 0;
-    while (remaining)
-        {
-            if (count >= alphabet)
-                return 0;
-            unsigned int width = floor_log2(remaining + 1);
-            unsigned int threshold = (2U << width) - remaining - 2;
-            unsigned int value;
-            if (!read_field(&h, width, &value))
-                return 0;
-            if (value >= threshold) {
-                unsigned int extra;
-                if (!read_field(&h, 1, &extra))
-                    return 0;
-                if (extra)
-                    value += (1U << width) - threshold;
-            }
-            freq[count++] = (int16_t)((int)value - 1);
-            if (value != 1) {
-                remaining -= value ? value - 1 : 1;
-                ++nonzero;
-            } else {
-                unsigned int skip;
-                do {
-                    if (!read_field(&h, 2, &skip))
-                        return 0;
-                    count += skip;
-                    if (count >= alphabet)
-                        return 0;
-                } while (skip == 3);
-            }
-        }
-    if (nonzero < 2)
-        return 0;
-    *in = h.in;
-    build_fse(table, *log, freq, count);
-    return 1;
-}"#
+set_option maxRecDepth 4096 in
+theorem build_fse_source :
+    cTree! "../p2mr-program-compression/z16.c" "build_fse" ["-D_FORTIFY_SOURCE=0"] =
+      buildProgram.tree := rfl
+
+set_option maxRecDepth 4096 in
+theorem read_fse_source :
+    cTree! "../p2mr-program-compression/z16.c" "read_fse" ["-D_FORTIFY_SOURCE=0"] =
+      readProgram.tree buildProgram.capacity := rfl
+
+/-- The same local capacity backs the count array and the next-state
+counters. A count read on the live path fits the signed declaration. -/
+theorem freq_bounds {alphabet count remaining low : Nat}
+    (cap : alphabet ≤ 53) (valid : count < alphabet)
+    (live : 0 < remaining) (room : remaining ≤ 512)
+    (fits : low < ZstdFse.radix remaining) (extra : Bool) :
+    let n := (ZstdFse.readCount remaining low extra : Int) - (readProgram.countBias : Int)
+    count < buildProgram.capacity ∧ -1 ≤ n ∧ n ≤ 512 := by
+  have bound := ZstdFse.readCount_bound live fits extra
+  dsimp only [readProgram, buildProgram] at bound ⊢
+  omega
+
+private theorem walk_eq (log high pos left fuel : Nat) :
+    buildProgram.walk (2^log) high pos left fuel = ZstdFse.walk log high pos left fuel := by
+  induction fuel generalizing pos left with
+  | zero => rfl
+  | succ n ih =>
+    rw [FseBuilder.walk, ZstdFse.walk,
+      show buildProgram.advance (2^log) pos = ZstdFse.advance log pos by rfl]
+    by_cases h : pos < high
+    · simp [h, show ¬ pos ≥ high by omega, ih]
+    · simp [h, show pos ≥ high by omega, ih]
+
+private theorem fill_eq : buildProgram.fill = ZstdFse.fill := by
+  funext log positive rare
+  unfold FseBuilder.fill ZstdFse.fill
+  dsimp only
+  rw [Nat.shiftLeft_eq, Nat.one_mul, walk_eq]
+  rfl
 
 private def buildEntry (log s : Nat) (acc : Array Nat × Array Entry) :
     Option (ForInStep (Array Nat × Array Entry)) := do
@@ -131,7 +100,7 @@ theorem readFse_bound {read input maxLog alphabet table tail}
 symbol is placed below all earlier rare symbols by `table[--high]`. -/
 private def symbolWrites (xs : List (Int × Nat)) (pos rare : List Nat) : List Nat × List Nat :=
   xs.foldl (fun (p, r) (f, s) =>
-    (p ++ List.replicate f.toNat s, if f = -1 then s :: r else r)) (pos, rare)
+    (p ++ List.replicate f.toNat s, if f = -(buildProgram.rare : Int) then s :: r else r)) (pos, rare)
 
 private theorem writes_eq (xs : List (Int × Nat)) (pos rare : List Nat) :
     symbolWrites xs pos rare =
@@ -141,7 +110,7 @@ private theorem writes_eq (xs : List (Int × Nat)) (pos rare : List Nat) :
   | nil => simp [symbolWrites]
   | cons hd tl ih =>
     obtain ⟨f,s⟩ := hd
-    simp only [symbolWrites, List.foldl_cons] at ih ⊢
+    simp only [symbolWrites, buildProgram, Int.ofNat_one, List.foldl_cons] at ih ⊢
     by_cases small : f = -1 <;> simp [small, ih]
 
 /-- The C counter increment and shift. For valid frequencies, the initial
@@ -151,7 +120,7 @@ private def nativeAssemble (log : Nat) (freq : List Int) (positive rare slots : 
   let mut symbols := Array.replicate positive.length 0
   for (pos, s) in slots.zip positive do
     symbols := symbols.setIfInBounds pos s
-  let mut next := (freq.map (fun f => if f < 0 then 1 else f.toNat)).toArray
+  let mut next := (freq.map buildProgram.counter).toArray
   let mut entries := #[]
   for s in symbols ++ rare.toArray do
     let state ← next[s]?
@@ -163,11 +132,12 @@ private def nativeAssemble (log : Nat) (freq : List Int) (positive rare slots : 
 private theorem nativeAssemble_eq (log : Nat) (freq : List Int)
     (ok : freq.all (fun f => -1 ≤ f && f ≤ ZstdFse.size log)) :
     nativeAssemble log freq = assemble log freq := by
-  have eq : freq.map (fun f => if f < 0 then 1 else f.toNat) = freq.map Int.natAbs := by
+  have eq : freq.map buildProgram.counter = freq.map Int.natAbs := by
     apply List.map_congr_left
     intro f h
     have bound := List.all_eq_true.mp ok f h
     simp at bound
+    simp only [FseBuilder.counter, buildProgram]
     split <;> omega
   funext positive rare slots
   simp only [nativeAssemble, assemble, eq, Nat.shiftLeft_eq, Nat.one_mul, ZstdFse.size]
@@ -175,17 +145,18 @@ private theorem nativeAssemble_eq (log : Nat) (freq : List Int)
 def nativeBuildFse (log : Nat) (freq : List Int) : Option Table := do
   guard (5 ≤ log ∧ log ≤ 9)
   guard (freq.all (fun f => -1 ≤ f && f ≤ ZstdFse.size log))
-  guard (2 ≤ (freq.filter (· != 0)).length)
+  guard (readProgram.minLive ≤ (freq.filter (· != 0)).length)
   let (positive, rare) := symbolWrites freq.zipIdx [] []
   guard (positive.length + rare.length = ZstdFse.size log)
-  let slots ← ZstdFse.fill log positive.length rare.length
+  let slots ← buildProgram.fill log positive.length rare.length
   nativeAssemble log freq positive rare slots
 
-private theorem build_eq : nativeBuildFse = buildFse := by
+theorem nativeBuildFse_eq : nativeBuildFse = buildFse := by
   funext log freq
   by_cases ok : freq.all (fun f => -1 ≤ f && f ≤ ZstdFse.size log)
-  · simp only [nativeBuildFse, buildFse, buildWith, writes_eq, List.nil_append, List.append_nil,
+  · simp only [nativeBuildFse, fill_eq, readProgram, buildFse, buildWith, writes_eq, List.nil_append, List.append_nil,
       nativeAssemble_eq log freq ok]
+    rfl
   · simp [nativeBuildFse, buildFse, buildWith, guard, ok]
     rfl
 
@@ -216,26 +187,17 @@ private theorem getField_eq (input : ByteArray) (pos width : Nat) :
     simp [guard, ok, bad]
     rfl
 
-private def skipFields (input : ByteArray) (pos count alphabet : Nat) :
-    Nat → Option (Nat × Nat)
-  | 0 => none
-  | fuel + 1 => do
-    let (skip, next) ← getField input pos 2
-    guard (count + skip < alphabet)
-    if skip = 3 then
-      let (n, stop) ← skipFields input next (count + skip) alphabet fuel
-      return (skip + n, stop)
-    return (skip, next)
-
 private theorem skipFields_eq (input : ByteArray) (pos count alphabet fuel : Nat) :
-    skipFields input pos count alphabet fuel = (do
+    readProgram.skip (getField input) pos count alphabet fuel = (do
       let (n, stop) ← zeroRun bitRead input pos fuel
       guard (count + n < alphabet)
       return (n, stop)) := by
   induction fuel generalizing pos count with
   | zero => rfl
   | succ fuel ih =>
-    simp only [skipFields, zeroRun, getField_eq, bind, pure, Option.bind_assoc]
+    rw [FseReader.skip]
+    simp only [zeroRun, getField_eq, bind, pure, Option.bind_assoc,
+      show readProgram.skipBits = 2 by rfl, show readProgram.more = 3 by rfl]
     cases read : forward bitRead input pos 2 with
     | none => rfl
     | some skip =>
@@ -255,25 +217,15 @@ private theorem skipFields_eq (input : ByteArray) (pos count alphabet fuel : Nat
       · have small : skip < 3 := by omega
         simp [three, small]
 
-private def nextCount (input : ByteArray) (pos remaining : Nat) : Option (Nat × Nat) := do
-  let width := (remaining + 1).log2
-  let thresh := (2 <<< width) - remaining - 2
-  let (value, next) ← getField input pos width
-  if thresh ≤ value then
-    let (extra, stop) ← getField input next 1
-    let value := if extra ≠ 0 then value + ((1 <<< width) - thresh) else value
-    return (value, stop)
-  return (value, next)
-
 private theorem nextCount_eq (input : ByteArray) (pos remaining : Nat) :
-    nextCount input pos remaining = (do
+    readProgram.count (getField input) pos remaining = (do
       let width := (remaining + 1).log2
       let low ← forward bitRead input pos width
       let more := decide (ZstdFse.threshold remaining ≤ low)
       let extra ← if more then forward bitRead input (pos + width) 1 else some 0
       let stop := pos + width + more.toNat
       return (ZstdFse.readCount remaining low (extra != 0), stop)) := by
-  simp only [nextCount, Nat.shiftLeft_eq, getField_eq, Nat.one_mul, bind, pure,
+  simp only [FseReader.count, FseReader.width, FseReader.threshold, readProgram, Nat.shiftLeft_eq, getField_eq, Nat.one_mul, bind, pure,
     Option.bind_assoc, ZstdFse.readCount, ZstdFse.threshold, ZstdFse.radix]
   cases forward bitRead input pos (remaining + 1).log2 with
   | none => rfl
@@ -288,13 +240,13 @@ private def getCounts (input : ByteArray) (alphabet pos remaining : Nat)
   | fuel + 1 => do
     if remaining = 0 then return (counts.toList, (pos + 7)/8)
     guard (counts.size < alphabet)
-    let (value, next) ← nextCount input pos remaining
-    let counts := counts.push (Int.ofNat value - 1)
-    if value ≠ 1 then
-      let debit := if value = 0 then 1 else value - 1
+    let (value, next) ← readProgram.count (getField input) pos remaining
+    let counts := counts.push (Int.ofNat value - (readProgram.countBias : Int))
+    if value ≠ readProgram.countBias then
+      let debit := readProgram.debit value
       getCounts input alphabet next (remaining - debit) counts fuel
     else
-      let (skip, stop) ← skipFields input next counts.size alphabet alphabet
+      let (skip, stop) ← readProgram.skip (getField input) next counts.size alphabet alphabet
       getCounts input alphabet stop remaining (counts ++ Array.replicate skip 0) fuel
 
 private theorem getCounts_eq : getCounts = distribution bitRead := by
@@ -303,11 +255,12 @@ private theorem getCounts_eq : getCounts = distribution bitRead := by
   | zero => rfl
   | succ fuel ih =>
     have same (v : Nat) :
-        (if v = 0 then 1 else v - 1) = v - 1 + ZstdFse.tailSlot v := by
-      unfold ZstdFse.tailSlot
+        readProgram.debit v = v - 1 + ZstdFse.tailSlot v := by
+      simp only [FseReader.debit, readProgram, ZstdFse.tailSlot]
       split <;> omega
     simp only [getCounts, distribution, nextCount_eq, skipFields_eq, ih, bind, pure,
-      Option.bind_assoc, Option.bind_some, ne_eq, ite_not, same]
+      Option.bind_assoc, Option.bind_some, ne_eq, ite_not, same,
+      show readProgram.countBias = 1 by rfl, Int.ofNat_one]
     split
     · rfl
     congr 1
@@ -317,28 +270,16 @@ private theorem getCounts_eq : getCounts = distribution bitRead := by
     split <;> simp only [Option.bind_assoc, Option.bind_some]
 
 def nativeReadFse (input : ByteArray) (maxLog alphabet : Nat) : Option (Table × ByteArray) := do
-  let (low, next) ← getField input 0 4
-  let log := low + 5
+  let (low, next) ← getField input 0 readProgram.logBits
+  let log := low + readProgram.logBias
   guard (log ≤ maxLog)
   let (counts, stop) ← getCounts input alphabet next (1 <<< log) #[] (alphabet + 1)
   return (← nativeBuildFse log counts, input.extract stop input.size)
 
-private theorem read_eq : nativeReadFse = readFse wordRead := by
+theorem nativeReadFse_eq : nativeReadFse = readFse wordRead := by
   funext input maxLog alphabet
-  simp [nativeReadFse, readFse, readFseWith, getField_eq, getCounts_eq, build_eq,
-    wordRead_eq, Nat.shiftLeft_eq, ZstdFse.size, Option.bind_assoc]
-
-/-- Check complete declarations together with their all-input refinements.
-The native form includes direct table updates, Header refills, threshold
-branching and the rejection before each skipped run can overflow. -/
-theorem nativeFse_source :
-    z16Function! "build_fse" = build_fse_decl ∧
-    z16Function! "read_fse" = read_fse_decl ∧
-    nativeBuildFse = buildFse ∧ nativeReadFse = readFse wordRead :=
-  ⟨rfl, rfl, build_eq, read_eq⟩
-
-theorem nativeBuildFse_eq : nativeBuildFse = buildFse := nativeFse_source.2.2.1
-
-theorem nativeReadFse_eq : nativeReadFse = readFse wordRead := nativeFse_source.2.2.2
+  simp [nativeReadFse, readFse, readFseWith, getField_eq, getCounts_eq, nativeBuildFse_eq,
+    readProgram, wordRead_eq, Nat.shiftLeft_eq, ZstdFse.size, Option.bind_assoc]
+  rfl
 
 end RegScript.Zstd

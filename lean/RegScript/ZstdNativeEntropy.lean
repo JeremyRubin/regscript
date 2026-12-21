@@ -1,3 +1,4 @@
+import RegScript.EntropyTrees
 import RegScript.ZstdNativeFse
 
 /-! C weight decoding and construction of the compact Huffman table.
@@ -6,86 +7,18 @@ to its rank's first cell. Every subsequent write increases only that
 cursor. `rank_write` accounts for the resulting absolute addresses. -/
 namespace RegScript.Zstd
 
-private def read_weights_decl := r#"static _Bool read_weights(Input in, uint8_t weights[256], unsigned int *count) {
-    Z16Entry table[64];
-    unsigned int log;
-    Bits b;
-    if (!read_fse(&in, table, &log, 6, 12) || !start_bits(&b, in) || b.left < 2 * log)
-        return 0;
-    uint64_t word = look(&b);
-    unsigned int first = field(&word, log);
-    unsigned int second = field(&word, log);
-    b.left -= 2 * log;
-    for (unsigned int i = 0; i < 254; ++i) {
-        Z16Entry entry = table[first];
-        weights[i] = entry.symbol;
-        if (entry.bits > b.left) {
-            weights[i + 1] = table[second].symbol;
-            *count = i + 2;
-            return 1;
-        }
-        first = second;
-        word = look(&b);
-        second = entry.base + field(&word, entry.bits);
-        b.left -= entry.bits;
-    }
-    return 0;
-}"#
+open RestrictedC
 
-private def read_huffman_decl := r#"static _Bool read_huffman(Input *in, uint16_t *table, unsigned int *log) {
-    const uint8_t *header = take(in, 1);
-    if (!header)
-        return 0;
-    unsigned int count;
-    uint8_t weights[256];
-    if (*header >= 128) {
-        count = *header - 127;
-        const uint8_t *p = take(in, (count + 1) / 2);
-        if (!p)
-            return 0;
-        for (unsigned int i = 0; i < count; ++i)
-            weights[i] = i & 1 ? p[i / 2] & 15 : p[i / 2] >> 4;
-    } else {
-        Input encoded = {take(in, *header), *header};
-        if (!encoded.p || !read_weights(encoded, weights, &count))
-            return 0;
-    }
-    unsigned int total = 0, ranks[12] = {0};
-    for (unsigned int i = 0; i < count; ++i) {
-        unsigned int w = weights[i];
-        if (w > 11)
-            return 0;
-        if (w)
-            total += 1U << (w - 1);
-        ++ranks[w];
-    }
-    if (!total || total >= 2048)
-        return 0;
-    *log = floor_log2(total) + 1;
-    unsigned int rest = (1U << *log) - total;
-    if (rest & (rest - 1))
-        return 0;
-    unsigned int last = floor_log2(rest) + 1;
-    weights[count++] = (uint8_t)last;
-    ++ranks[last];
-    if (ranks[1] < 2 || (ranks[1] & 1))
-        return 0;
-    unsigned int pos = 0;
-    for (unsigned int w = 1; w <= *log; ++w) {
-        unsigned int n = ranks[w] << (w - 1);
-        ranks[w] = pos;
-        pos += n;
-    }
-    for (unsigned int i = 0; i < count; ++i) {
-        unsigned int w = weights[i];
-        if (!w)
-            continue;
-        uint16_t entry = (uint16_t)((i << 8) | (*log + 1 - w));
-        for (unsigned int n = 1U << (w - 1); n; --n)
-            table[ranks[w]++] = entry;
-    }
-    return 1;
-}"#
+set_option maxRecDepth 8192 in
+theorem read_weights_source :
+    cTree! "../p2mr-program-compression/z16.c" "read_weights" ["-D_FORTIFY_SOURCE=0"] =
+      weightsProgram.tree := rfl
+
+set_option maxRecDepth 8192 in
+theorem read_huffman_source :
+    ∃ narrow, cTree! "../p2mr-program-compression/z16.c" "read_huffman" ["-D_FORTIFY_SOURCE=0"] =
+      huffmanProgram.tree narrow := by
+  first | exact ⟨false, rfl⟩ | exact ⟨true, rfl⟩
 
 private def emitWeights (input : ByteArray) (table : Table)
     (left first second : Nat) (out : Array Nat) : Nat → Option (List Nat)
@@ -120,17 +53,18 @@ private theorem emitWeights_eq (input : ByteArray) (table : Table)
             (entry.base + bitRead input (left - entry.bits) entry.bits) n <;> simp
 
 private def nativeReadWeights (input : ByteArray) : Option (List Nat) := do
-  let (table, stream) ← nativeReadFse input 6 12
+  let (table, stream) ← nativeReadFse input weightsProgram.maxLog weightsProgram.alphabet
   let left ← startBits stream
-  guard (2 * table.log ≤ left)
+  guard (weightsProgram.initialBits table.log ≤ left)
   let word := look stream left
   let first := lookField word 0 table.log
   let second := lookField word table.log table.log
-  emitWeights stream table (left - 2 * table.log) first second #[] 254
+  emitWeights stream table (left - weightsProgram.initialBits table.log) first second #[] weightsProgram.rounds
 
 private theorem nativeReadWeights_eq : nativeReadWeights = readWeights buildFse wordRead := by
   funext input
   rw [nativeReadWeights, nativeReadFse_eq, readWeights, wordRead_eq]
+  simp only [WeightProgram.initialBits, WeightProgram.rounds, weightsProgram, Nat.reduceSub]
   unfold readFse
   cases tab : readFseWith buildFse bitRead input 6 12 with
   | none => rfl
@@ -271,7 +205,7 @@ private def tally (total : Nat) (ranks : Nat → Nat) :
     List Nat → Option (Nat × (Nat → Nat))
   | [] => some (total, ranks)
   | w :: ws => do
-    guard (w ≤ 11)
+    guard (w ≤ huffmanProgram.maxWeight)
     let total := if w = 0 then total else total + (1 <<< (w-1))
     tally total (fun v => ranks v + if w = v then 1 else 0) ws
 
@@ -284,14 +218,14 @@ private theorem tally_eq (total : Nat) (ranks : Nat → Nat) (ws : List Nat) :
   | cons w ws ih =>
     by_cases fit : w ≤ 11
     · by_cases all : ws.all (· ≤ 11)
-      · simp [tally, ih, guard, fit, all, weightSize, Nat.shiftLeft_eq, List.count_cons]
+      · simp [tally, huffmanProgram, ih, guard, fit, all, weightSize, Nat.shiftLeft_eq, List.count_cons]
         constructor
         · split <;> omega
         · funext v
           omega
-      · simp [tally, ih, fit, guard, all]
+      · simp [tally, huffmanProgram, ih, fit, guard, all]
         rfl
-    · simp [tally, fit, guard]
+    · simp [tally, huffmanProgram, fit, guard]
       rfl
 
 private theorem mask_power (n : Nat) (pos : n ≠ 0) :
@@ -305,13 +239,13 @@ private theorem mask_power (n : Nat) (pos : n ≠ 0) :
 
 private def tableFromWeights (weights : List Nat) : Option Huffman := do
   let (total, ranks) ← tally 0 (fun _ => 0) weights
-  guard (0 < total ∧ total < 2048)
+  guard (0 < total ∧ total < huffmanProgram.limit)
   let log := total.log2 + 1
   let rest := (1 <<< log) - total
   guard (rest &&& (rest - 1) = 0)
   let last := rest.log2 + 1
   let rank1 := ranks 1 + (if last = 1 then 1 else 0)
-  guard (2 ≤ rank1 ∧ rank1 &&& 1 = 0)
+  guard (huffmanProgram.minRank ≤ rank1 ∧ rank1 &&& 1 = 0)
   return ⟨log, nativeRuns log (weights ++ [last])⟩
 
 private theorem tableFromWeights_eq (weights : List Nat) :
@@ -330,29 +264,30 @@ private theorem tableFromWeights_eq (weights : List Nat) :
       return ⟨log, runs⟩) := by
   have valid (n : Nat) : 2^(n.log2 + 1) - n ≠ 0 := Nat.ne_of_gt (Nat.sub_pos_of_lt Nat.lt_log2_self)
   have parity (n : Nat) : n &&& 1 = n % 2 := Nat.and_two_pow_sub_one_eq_mod n 1
-  simp [tableFromWeights, tally_eq, Nat.shiftLeft_eq, mask_power _ (valid _), nativeRuns_eq,
+  simp [tableFromWeights, HuffmanProgram.limit, huffmanProgram, tally_eq, Nat.shiftLeft_eq, mask_power _ (valid _), nativeRuns_eq,
     parity, List.count_cons, Option.bind_assoc]
+  rfl
 
 def nativeReadHuffman (input : ByteArray) : Option (Huffman × ByteArray) := do
   let header ← le input 0 1
-  let (weights, size) ← if 128 ≤ header then do
-      let count := header - 127
-      let size := (count + 1) / 2
+  let (weights, size) ← if huffmanProgram.directAt ≤ header then do
+      let count := header - huffmanProgram.bias
+      let size := huffmanProgram.directBytes count
       let p ← slice input 1 size
-      let weights := (List.range count).map fun i =>
-        let b := byteAt p (i/2)
-        if i &&& 1 = 0 then b >>> 4 else b &&& 15
+      let weights := (List.range count).map fun i => huffmanProgram.directWeight (byteAt p) i
       pure (weights, size)
     else do
       let encoded ← slice input 1 header
       pure (← nativeReadWeights encoded, header)
   return (← tableFromWeights weights, input.extract (size + 1) input.size)
 
-private theorem huffman_eq : nativeReadHuffman = readHuffman buildFse wordRead := by
+theorem nativeReadHuffman_eq : nativeReadHuffman = readHuffman buildFse wordRead := by
   funext input
   have parity (n : Nat) : n &&& 1 = n % 2 := Nat.and_two_pow_sub_one_eq_mod n 1
   have nibble (n : Nat) : n &&& 15 = n % 16 := Nat.and_two_pow_sub_one_eq_mod n 4
   unfold nativeReadHuffman readHuffman
+  simp only [HuffmanProgram.directBytes, HuffmanProgram.directWeight,
+    HuffmanProgram.weightMask, HuffmanProgram.bias, huffmanProgram, Nat.reducePow, Nat.reduceSub]
   cases h : le input 0 1 with
   | none => rfl
   | some header =>
@@ -557,23 +492,10 @@ theorem nativeReadHuffman_filled {input tree data}
     apply table_filled _ built
     have byte : byteAt input 0 < 256 := UInt8.toNat_lt _
     simp [le, guard, little, Option.bind_eq_some_iff] at h
-    simp
+    simp [HuffmanProgram.bias, huffmanProgram] at *
     omega
   · simp [Option.bind_eq_some_iff] at ok
     obtain ⟨_, _, _, weights, _, built, rfl, _⟩ := ok
     exact table_filled (nativeReadWeights_length weights) built
-
-/-- Paired declaration and parser correspondence, including compressed
-weights, the omitted last weight, and exact placement of every rank. -/
-theorem nativeHuffman_source :
-    z16Function! "read_weights" = read_weights_decl ∧
-    z16Function! "read_huffman" = read_huffman_decl ∧
-    nativeReadWeights = readWeights buildFse wordRead ∧
-    (∀ {input tree data}, nativeReadHuffman input = some (tree, data) → Filled tree) ∧
-    nativeReadHuffman = readHuffman buildFse wordRead :=
-  ⟨rfl, rfl, nativeReadWeights_eq, nativeReadHuffman_filled, huffman_eq⟩
-
-theorem nativeReadHuffman_eq : nativeReadHuffman = readHuffman buildFse wordRead :=
-  nativeHuffman_source.2.2.2.2
 
 end RegScript.Zstd

@@ -42,6 +42,23 @@ class RegisterDequeTest(unittest.TestCase):
         with self.assertRaisesRegex(ScriptFailure, "full"):
             run(deque_program([(1, 3)], static_repeat(4, push)), b"abcd")
 
+    def test_move_pushes_a_borrowed_slot_across_wrap(self):
+        value = b"abcdefghi"
+        banks = [(MAX_ITEM + len(value), 2)]
+        # Drop the short first slot. MOVE must write its new length and
+        # copy the second slot without corrupting the borrowed value.
+        start = (policy_const(0, b"x") + bank_op(BankOp.PUSH, 0, 0)
+                 + policy_const(0, value) + bank_op(BankOp.PUSH, 0, 0)
+                 + bank_op(BankOp.POPFRONT, 0, 1))
+        move = policy_op(P.MOVE, STACK_DEST, bank_source(0, 0))
+        check = (bank_op(BankOp.POPFRONT, 0, 1) + verify(1, value)
+                 + bank_op(BankOp.POP, 0, 1) + verify(1, value))
+        result = run(deque_program(banks, start + move + check))
+        # MOVE costs one dispatch, two ticks for the bank read and two for the copy.
+        self.assertEqual(result.budget_spent, 38)
+        with self.assertRaisesRegex(ScriptFailure, "full"):
+            run(deque_program(banks, start + move + move))
+
     def test_indexed_write_preserves_count_and_neighbors_after_wrap(self):
         push = emit(Op.READ, 0, 1) + bank_op(BankOp.WRITE, 0, 0)
         prefix = static_repeat(4, push) + policy_const(2, word(1)) + policy_const(0, b"x")
@@ -258,6 +275,31 @@ class RegisterDequeTest(unittest.TestCase):
         code = (prefix + emit(Op.HASH, 1, 32, 1, 0) + verify(1, digest)
                 + policy_op(P.HASH256, 1, 0) + verify(1, sha256(digest).digest()))
         self.assertEqual(run(deque_program([], code)).hash_calls, 3)
+
+    def test_zero_round_chain_reuses_its_consumed_state_slot(self):
+        value = b"abcdefghi"
+        # Read the only slot as state, then remove it as a prefix segment.
+        # With start == end the output borrows that same slot on push.
+        chain = emit(Op.CHAIN, STACK_DEST, bank_source(0, 0), 0x11, 1,
+                     hash_widths(1, len(value)), 1, stack_items(1))
+        body = (policy_const(STACK_DEST, value) + chain
+                + bank_op(BankOp.POP, 0, 1) + verify(1, value))
+        result = run(deque_program([(MAX_ITEM + len(value), 1)], body))
+        self.assertEqual((result.hash_calls, result.hash_compression_blocks), (0, 0))
+
+    def test_zero_depth_path_only_hashes_a_flagged_leaf(self):
+        value = b"abcdefghijklmnop"
+        # Empty prefix, height zero and one-byte index zero.
+        leaf = sha256(b"\x00\x00" + value).digest()[:len(value)]
+        pop = bank_op(BankOp.POP, 0, 0)
+        for mode, expected, calls in ((0, value, 0), (0x80, leaf, 1)):
+            with self.subTest(mode=mode):
+                path = emit(Op.PATH, STACK_DEST, 0x20, 0x10, mode, hash_widths(1, len(value)),
+                            bank_source(0, 0))
+                body = (policy_const(STACK_DEST, value) + path
+                        + pop + verify(0, expected) + pop + verify(0, value))
+                result = run(deque_program([(MAX_ITEM + len(value), 2)], body))
+                self.assertEqual((result.hash_calls, result.hash_compression_blocks), (calls, calls))
 
     def test_addressed_hashes_charge_once_before_hashing(self):
         # Three full-preimage rounds, two prefix spans. The flagged PATH

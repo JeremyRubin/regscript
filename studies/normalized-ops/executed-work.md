@@ -122,7 +122,7 @@ These are separate upper bounds drawn from a shared balance. A forward
 site-numbering implementation can avoid a rescan, but any repeated
 traversal of skipped arms still needs coverage before replacing this
 charge. `READ` consumes the witness stream once. The physical block limit
-bounds that input traffic independently. [Deque implementation](../../interpreter/deques.inc) ·
+bounds that input traffic independently. [Deque implementation](../../interpreter/memory.c) ·
 [Batched calls](../../register-script.md#batched-calls)
 
 ## Measurements and signed spends

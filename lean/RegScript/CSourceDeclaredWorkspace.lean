@@ -1,103 +1,105 @@
-import RegScript.BatchScratch
+import RegScript.CSource.Batch.Scratch
 import RegScript.BankInit
+import RegScript.CSource.Directory.Control
 
 namespace RegScript.CSource.DeclaredWorkspace
 open BankStorage
-open Lean Elab Term
 
-private def wrapper := r#"static _Bool run_deque_program(Machine *m, RsSpan program) {
-    Reader reader = {program, 0};
-    Deques d = {0};
-    DequeRoutine defs[DEFINITION_COUNT];
-    m->deques = &d;
-    RsSpan main;
-    if (!deque_layout(m, &reader, &d.bank_bytes) || !deque_definitions(m, &reader, defs) || !rs_take(&reader, program.len - reader.pos, &main))
-        return 0;
-    Outcome status = walk(m, main, 1, NULL);
-    if (status != COMPLETE)
-        return status == SUCCESS_MARKER;
-    memset(m->w->length, 0, RS_REGISTERS * sizeof (m->w->length[0]));
-    size_t cursor_bytes = sizeof(uint32_t) * d.max_cursors;
-    size_t size = cursor_bytes + d.bank_bytes;
-    RsWorkspace *w = m->w;
-    size_t reserve = (size_t)(w->resident_slots - RS_REGISTERS) * w->cell_width;
-    uint8_t *owned = NULL;
-    uint8_t *storage = w->payload + RS_REGISTERS * w->cell_width;
-    if (d.has_arrays || size > reserve) {
-        owned = d.has_arrays ? calloc(1, size) : malloc(size);
-        if (!owned) {
-            w->error = RS_WORKSPACE_ALLOCATION;
-            return 0;
-        }
-        storage = owned;
-    }
-    d.ages = storage;
-    d.arena = storage + cursor_bytes;
-    _Bool ok = walk(m, main, 0, NULL) == COMPLETE && m->stream.pos == m->stream.bytes.len;
-    free(owned);
-    return ok;
-}"#
+-- Use the storage field proofs below without unfolding the release table.
+attribute [local irreducible] DequeControl.plan
 
-private def checkWrapper (file : String) : IO Nat := do
-  let original ← clangDefinition "run_deque_program" file "verify.c" #["-D_FORTIFY_SOURCE=0"]
-  let count ← clangEnum "MAX_ROUTINES" file
-  unless (original.replace "((void *)0)" "NULL") == (wrapper.replace "DEFINITION_COUNT" (toString count)) do
-    throw <| IO.userError s!"unsupported run_deque_program: {original}"
-  clangEnum "RS_REGISTERS" file
-
-elab "declaredRegisters!" : term => do return mkNatLit (← checkWrapper (← getFileName))
-
-private def registers : Nat := declaredRegisters!
+def layout := DequeControl.plan.storage
 
 /-- A backed resident workspace has the register cells followed by any
 preallocated stack cells. malloc supplies a fresh allocation if needed. -/
 structure Workspace where
   residentSlots : Nat
   cellWidth : Nat
+  width : cellWidth = 520
   resident : Arena
   malloc : Nat → Option Arena
 
-/-- Allocation failure is a host resource error. A successful environment
-supplies only allocations actually requested by bounded RegScript programs. -/
 def Workspace.available (w : Workspace) : Prop :=
   ∀ n ≤ 520000, 0 < n → ∃ m, w.malloc n = some m
 
-/-- calloc supplies a fresh zero allocation. The capacity check selects
-the shared workspace only for scripts that start with all banks empty. -/
-def Workspace.forBanks (w : Workspace) (banks : List ReleaseDirectory.Bank) : Workspace :=
-  if banks.any ReleaseDirectory.Bank.array then
-    {w with residentSlots := registers, malloc := fun n => (w.malloc n).map fun _ _ => 0}
-  else w
+def allocate (w : Workspace) (arrays : Bool) (n : Nat) : Option Arena :=
+  match layout.allocate arrays with
+  | .zero => (w.malloc n).map fun _ _ => 0
+  | .fresh => w.malloc n
 
-theorem Workspace.forBanks_available (w : Workspace) (banks : List ReleaseDirectory.Bank)
-    (ok : w.available) : (w.forBanks banks).available := by
-  intro n bound pos
-  obtain ⟨arena,got⟩ := ok n bound pos
-  cases h : banks.any ReleaseDirectory.Bank.array <;> simp [Workspace.forBanks,h,got]
+/-- Direct storage selection, including the separate array guard even
+when the resident cells have room. Allocation failure returns none. -/
+def backing (w : Workspace) (arrays : Bool) (cursors bankBytes : Nat) : Option Arena :=
+  let ages := layout.cursorWidth * cursors
+  let size := ages + bankBytes
+  let capacity := (w.residentSlots - layout.registers) * w.cellWidth
+  if layout.owns arrays (decide (size > capacity)) then
+    (allocate w arrays size).map fun m i => m (ages+i)
+  else some fun i => w.resident (layout.registers*w.cellWidth + ages+i)
 
-def reserve (w : Workspace) (cursors bankBytes : Nat) : Option Arena :=
-  let ageBytes := 4*cursors
-  let size := ageBytes + bankBytes
-  let reserveBytes := (w.residentSlots-registers)*w.cellWidth
-  if size > reserveBytes then
-    (w.malloc size).map fun m i => m (ageBytes+i)
-  else some fun i => w.resident (registers*w.cellWidth + ageBytes+i)
+theorem plan_bounds {bs : List ReleaseDirectory.Bank} {base last : Nat}
+    (plan : ReleaseDirectory.Plan base bs last) :
+    base ≤ last ∧ last ≤ 520000 ∧ (bs.any ReleaseDirectory.Bank.array → 0 < last) := by
+  induction bs generalizing base with
+  | nil => simp [ReleaseDirectory.Plan] at plan; simp [plan.1, plan.2]
+  | cons b bs ih =>
+    obtain ⟨off, admitted, rest⟩ := plan
+    obtain ⟨lo, hi, _⟩ := ih rest
+    have stride : 0 < b.stride := by
+      rw [← admitted.2.2.2.1]
+      exact Nat.add_pos_left admitted.1 _
+    have positive := Nat.mul_pos stride admitted.2.2.1
+    unfold ReleaseDirectory.Bank.endOffset at lo
+    exact ⟨by omega, hi, by intro; omega⟩
 
-theorem reserve_exists (w : Workspace) (available : w.available) {cs bytes : Nat}
-    (bounded : 4*cs + bytes ≤ 520000) : ∃ arena, reserve w cs bytes = some arena := by
-  dsimp only [reserve]
+private theorem backing_exists (w : Workspace) (available : w.available) {cs bytes : Nat}
+    {banks : List ReleaseDirectory.Bank} (plan : ReleaseDirectory.Plan 0 banks bytes)
+    (bounded : 4*cs + bytes ≤ 520000) :
+    ∃ arena, backing w (banks.any ReleaseDirectory.Bank.array) cs bytes = some arena := by
+  have owns : layout.owns = fun a b => a || b := DequeControl.owns_eq
+  have width : layout.cursorWidth = 4 := DequeControl.dimensions.2
+  simp only [backing, owns, width, Bool.or_eq_true, decide_eq_true_eq]
   split
   · rename_i more
-    obtain ⟨m,h⟩ := available _ bounded (by omega)
-    simp [h]
+    have pos : 0 < 4*cs + bytes := by
+      rcases more with flag | overflow
+      · have := (plan_bounds plan).2.2 flag
+        omega
+      · omega
+    obtain ⟨m,h⟩ := available _ bounded pos
+    cases choice : layout.allocate (banks.any ReleaseDirectory.Bank.array) <;> simp [allocate, choice, h]
   · exact ⟨_,rfl⟩
 
-/-- The source clears register lengths, then takes the shared or allocated
-arena. Each byte of that arena can have arbitrary prior contents. -/
+/-- For a live array the wrapper itself provides the zero bytes. The
+bank model need not repair an uninitialized allocation. -/
+theorem array_zero {w : Workspace} {cursors bytes : Nat} {arena : Arena}
+    (got : backing w true cursors bytes = some arena) : arena = fun _ => 0 := by
+  have owns : layout.owns true = fun _ => true := congrFun DequeControl.owns_eq true
+  have zero : layout.allocate true = .zero := congrFun DequeControl.allocate_eq true
+  simp [backing, owns, allocate, zero, Option.map_eq_some_iff] at got
+  obtain ⟨_, _, rfl⟩ := got
+  rfl
+
+/-- An array-backed table already has the bytes of a fresh table.
+The table projection cannot conceal a missing zero initialization. -/
+theorem backed_table {w : Workspace} {cursors bytes : Nat} {arena : Arena}
+    {banks : List ReleaseDirectory.Bank}
+    (good : backing w (banks.any ReleaseDirectory.Bank.array) cursors bytes = some arena) :
+    (⟨arena, banks.map DeclaredBanks.descriptor⟩ : DeclaredBanks.Table) =
+      DeclaredBanks.Table.fresh arena banks := by
+  unfold DeclaredBanks.Table.fresh
+  split
+  · rename_i arrays
+    rw [arrays] at good
+    rw [array_zero good]
+  · rfl
+
+/-- Start from the allocated bytes themselves. A deque-only program
+can safely reuse storage with arbitrary prior contents. -/
 def start (w : Workspace) (d : ReleaseDirectory.Directory) (code : List ReleaseControl.Instr)
     (stream : Bytes) (balance : Nat) : Option ReleaseMachine.State := do
-  let arena ← reserve (w.forBanks d.banks) (BatchScratch.peak code) d.bankBytes
-  let banks := DeclaredBanks.Table.fresh arena d.banks
+  let arena ← backing w (d.banks.any ReleaseDirectory.Bank.array) (BatchScratch.peak code) d.bankBytes
+  let banks : DeclaredBanks.Table := ⟨arena, d.banks.map DeclaredBanks.descriptor⟩
   return {banks := banks.view, stream, remaining := balance}
 
 theorem start_eq {program : Bytes} {d : ReleaseDirectory.Directory} {cost : Nat}
@@ -109,14 +111,9 @@ theorem start_eq {program : Bytes} {d : ReleaseDirectory.Directory} {cost : Nat}
   have bound := BatchScratch.scan_bound d false d.main.length 0 ⟨0,0⟩ d.main [] code scan
     (by simp [BatchScratch.peak])
   have plan := ReleaseDirectory.parse_plan admitted
-  have endOk : ∀ {bs : List ReleaseDirectory.Bank} {base last : Nat},
-      ReleaseDirectory.Plan base bs last → last ≤ 520000 := by
-    intro bs
-    induction bs with
-    | nil => exact fun h => h.2
-    | cons b bs ih => exact fun h => ih h.2.2
-  have ok := endOk plan
-  obtain ⟨arena,good⟩ := reserve_exists (w.forBanks d.banks) (w.forBanks_available d.banks available) (by omega : 4*BatchScratch.peak code+d.bankBytes ≤ 520000)
-  simp [start,good,DeclaredBanks.fresh_view]
+  have ok := (plan_bounds plan).2.1
+  obtain ⟨arena,good⟩ := backing_exists w available plan
+    (by omega : 4 * BatchScratch.peak code + d.bankBytes ≤ 520000)
+  simp [start, good, backed_table good, DeclaredBanks.fresh_view]
 
 end RegScript.CSource.DeclaredWorkspace

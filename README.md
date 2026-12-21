@@ -104,7 +104,8 @@ verifier and its correspondence proof cover resident execution.
 The reference host checks compact Zstd decoding and scheduled VM reads.
 [Release theorems and assumptions](lean/README.md#coverage-of-the-current-release) ·
 [Public verifier](lean/RegScript/CSourceReleaseVerifier.lean) ·
-[Decoder proofs](lean/RegScript/ZstdNativeDecode.lean)
+[Decoder proofs](lean/RegScript/ZstdNativeDecode.lean) ·
+[What the proofs trust](lean/PROOF_TRUST.md)
 
 The historical revision `e93dc658` includes a wallet proof that a
 key-hash spend requires a matching public key and signature over the

@@ -9,11 +9,14 @@ uses the [compact Zstd entry proof](../../lean/RegScript/ZstdABI.lean)
 to compare the C decoder model with the executable Lean decoder.
 Clang supplies the function bodies checked against the reviewed
 declarations. The mapping to Lean operations is handwritten.
-Scheduled VM reads remain outside the resident proof.
+For scheduled items the [combined proof](../../lean/RegScript/Scheduled.lean)
+adds host validation of the VM's execution reads. The C verifier
+itself still takes resident bytes.
 CI checks `RegScript.Release` with the Lean kernel,
 checks the generated curve kernels, and replays the published examples
 in both verifiers.
 [Proof targets and assumptions](../../lean/README.md#coverage-of-the-current-release) ·
+[Reviewing the C to Lean correspondence](../../lean/PROOF_TRUST.md) ·
 [Native checks](../README.md#building-and-testing)
 
 The flat-leaf checks compare operands, stack state, and instruction

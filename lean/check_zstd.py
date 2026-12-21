@@ -98,6 +98,16 @@ def cases():
     _, item, _ = basic
     yield "p2-local-evict-63", item[:6] + b"\x3f" + item[7:], program
 
+    # Choices 0, 1, 49. Page 66's six-bit slot starts at bit 12.
+    # Reading only the low byte gives 1, evicting page 65 during a match.
+    program = b"AB" * (67 * compact.PAGE_BYTES // 2)
+    blocks = (bytes.fromhex("5400001041420100fb3fde6101 3c0000000100fd1f7f81")
+              + bytes.fromhex("3c0000000100fd9f0740") * 6
+              + bytes.fromhex("3d0000000100fdd70320"))
+    prefix = bytes.fromhex("04 fe00180200")
+    yield "p2-slot-spans-bytes", prefix + bytes.fromhex("401003") + blocks, program
+    yield "p2-slot-evicts-source", prefix + bytes.fromhex("401000") + blocks, None
+
     # Reuse the Huffman tree and all three sequence tables after eight
     # run-length blocks. Swapping the compressed blocks would require
     # inheriting tables from the previous item.

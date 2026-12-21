@@ -20,8 +20,8 @@ integrated Nano evaluator (`--nano`) and the closed bit program behind
 whether the spend passes and how much work it uses, including hash
 calls. The theorems cover the whole spend, from matching the program
 to the output commitment through running its instructions.
-[Integrated Nano proof](../lean/RegScript/NanoVerifier.lean) ·
-[Closed bit program proof](../lean/RegScript/NanoProgramReceipt.lean)
+[Integrated Nano proof](../lean/RegScript/Nano/Verifier.lean) ·
+[Closed bit program proof](../lean/RegScript/Nano/Program/Receipt.lean)
 
 Lean also proves the same receipt equality for the source-linked C
 model under the workspace and host assumptions. Applying that result
@@ -79,7 +79,7 @@ first gate writes bit 2, which feeds two more gates. The last gate
 writes bit 5, which is one exactly when the inputs differ. This is the
 four-instruction XOR in NanoBase. A circuit draws the dependencies as
 wires. NanoBase records the same dependencies as numbered reads and
-writes. [NanoBase XOR and its Lean proof](../lean/RegScript/NanoBase.lean)
+writes. [NanoBase XOR and its Lean proof](../lean/RegScript/Nano/Base.lean)
 
 The same correspondence applies to larger computations. Wire a
 bounded loop as successive copies of its body, with each copy taking
@@ -87,13 +87,13 @@ the state from the previous one. A branch can use its condition bit to
 select which arm's state to pass on. The closed NanoBase verifier uses
 the public input shape to set its storage and bounds. The transaction
 and witness bytes are still inputs to that program.
-[Closed bit-register program](../lean/RegScript/NanoRawVerifier.lean)
+[Closed bit-register program](../lean/RegScript/Nano/Raw/Verifier.lean)
 
 The Nano hash evaluator can compute the same NAND operation on 32
 pairs of bits with one word operation. Lean proves that the digest
 agrees with Base SHA-256 for every message. Substituting the evaluator
 therefore preserves the verification receipt.
-[Word circuits](../lean/RegScript/NanoWord.lean) ·
+[Word circuits](../lean/RegScript/Nano/Values/Word.lean) ·
 [Digest substitution](../lean/RegScript/BaseMode.lean)
 
 ## How fast are the executable paths?
@@ -128,7 +128,7 @@ to raw witnesses. Base and `--nano` also accept resident compact Zstd
 through the same C decoder. A register
 write records only the bits it updates. Lean checks that these evaluators
 follow the bit-level rules.
-[Integrated verifier](../lean/RegScript/NanoVerifier.lean) · [Closed bit-register program](../lean/RegScript/NanoRawVerifier.lean)
+[Integrated verifier](../lean/RegScript/Nano/Verifier.lean) · [Closed bit-register program](../lean/RegScript/Nano/Raw/Verifier.lean)
 
 The scalar evaluator has its own timings. Even a one-byte `READ` must
 pass the scan, check the budget, write a register, and check for leftover
@@ -142,7 +142,7 @@ single-pass benchmark measured 14.470 ms for Base and 110 µs for C.
 All three returned the same seven receipt fields. The scalar evaluator
 now looks up bits by their storage addresses and can reuse the source
 frame when it copies bits between separate ranges.
-[Physical pin store](../lean/RegScript/NanoPinStore.lean) · [Scalar copies](../lean/RegScript/NanoCheckedLoad.lean)
+[Physical pin store](../lean/RegScript/Nano/Storage/PinStore.lean) · [Scalar copies](../lean/RegScript/Nano/Storage/CheckedLoad.lean)
 
 The following measurements predate the indexed frame implementation.
 
@@ -188,7 +188,7 @@ only runs once. Parsing the fixture still happens outside the timer.
 The native evaluator uses the scan to find instruction ranges, hashes
 bytes from the bit program, and runs curve arithmetic in machine words.
 Lean checks each shortcut against the bit program.
-[Raw evaluator](../lean/RegScript/NanoRawEvaluation.lean) · [Gate evaluator](../lean/RegScript/NanoSparseFrame.lean)
+[Raw evaluator](../lean/RegScript/Nano/Raw/Evaluation.lean) · [Gate evaluator](../lean/RegScript/Nano/Circuit/SparseFrame.lean)
 
 ## What the last instruction had to prove
 
@@ -207,8 +207,8 @@ Lean checks both ways of getting the starting value. The spend fails if
 the witness ends before the value or a sibling is complete. On success,
 both verifiers leave the same root, unread bytes, and work balance for
 the next instruction.
-[Operand selection](../lean/RegScript/NanoPathChoice.lean) ·
-[Witness and register node proofs](../lean/RegScript/NanoPathNode.lean)
+[Operand selection](../lean/RegScript/Nano/Path/Choice.lean) ·
+[Witness and register node proofs](../lean/RegScript/Nano/Path/Node.lean)
 
 `PATH` completed the proof that every instruction reached by the scan
 behaves the same in Base and NanoBase. Lean matches the two verifiers
@@ -221,7 +221,7 @@ the fast C verifier on the same inputs and compare all seven fields.
 covers the C source model under the workspace and cleanup assumptions.
 The Lean axiom reports include the native bit-vector decision procedure
 used to prove facts about words and circuits.
-[Read the theorem statements](../lean/RegScript/NanoProgramReceipt.lean) ·
+[Read the theorem statements](../lean/RegScript/Nano/Program/Receipt.lean) ·
 [Memory region and routine regression spends](../lean/check_raw_boundaries.py)
 
 To reproduce the comparison, run `python3 -B bench_modes.py --samples 5`

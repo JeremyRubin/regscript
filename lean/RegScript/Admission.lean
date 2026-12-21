@@ -1,5 +1,6 @@
 import RegScript.CSourceFrontend
 import RegScript.Compute
+import RegScript.Verifier.Programs.Walk
 
 /-! Admission operates on backed witness spans and already authenticated
 programs. The C driver checks lengths and parses the declaration before
@@ -7,7 +8,8 @@ accumulating an amount. Here each input denotes such a resolved operand. -/
 namespace RegScript.Admission
 
 open RegScript.Compute
-open Lean Elab Term
+open RestrictedC.Verifier
+open RestrictedC.Verifier.Reservation
 
 private def spanLimit : Nat := cEnumValue! "RS_MAX_WITNESS"
 private def cLimit : Nat := cEnumValue! "RS_BLOCK_COMPUTE_LIMIT"
@@ -42,69 +44,65 @@ theorem collect_fits {acc : Nat} {charges : List Nat}
     · split <;> simp [cLimit, spanLimit] at * <;> omega
     · exact fun c h => hc c (by simp [h])
 
-/-- Translate the checked accumulator and final balance updates of
-rs_reserve_transaction. Pointer validity and header decoding are separate.
-A change to the imported C driver invalidates this translation. -/
-private def reserveBody := r#"_Bool rs_reserve_transaction(uint32_t *block_remaining_cu, const RsComputeInput *inputs, size_t count, uint32_t *transaction_ticks) {
-    if (!block_remaining_cu || !transaction_ticks || (!inputs && count) || *block_remaining_cu > RS_BLOCK_COMPUTE_LIMIT)
-        return 0;
-    uint32_t total = 0;
-    _Bool participating = 0;
-    for (size_t i = 0; i < count; ++i) {
-        size_t physical = inputs[i].physical_witness_bytes;
-        if (physical > RS_MAX_WITNESS)
-            return 0;
-        uint32_t contribution = 4294967295U;
-        if (inputs[i].program) {
-            participating = 1;
-            RsSpan program = *inputs[i].program;
-            if (!program.data || program.len > RS_MAX_WITNESS || program.len > 16 * physical)
-                return 0;
-            Reader r = {program, 0};
-            unsigned int banks;
-            if (!read_deque_header(&r, &banks, &contribution))
-                return 0;
-        }
-        if (total <= RS_BLOCK_COMPUTE_LIMIT)
-            total += contribution == 4294967295U ? 164U + (uint32_t)physical : contribution;
-    }
-    if (!participating)
-        total = 0;
-    if (total > *block_remaining_cu)
-        return 0;
-    *block_remaining_cu -= total;
-    *transaction_ticks = RS_TICKS_PER_CU * total;
-    return 1;
-}"#
+/-- The same driver emits the complete declaration checked by Verifier.Source.Walk
+and executes the arithmetic below. The pointer, span and header guards
+precede the abstraction to a resolved Compute.Input. -/
+theorem reserve_driver : Walk.rsReserveTransaction = driver.program := rfl
 
-private def normalize (s : String) :=
-  (s.replace "(4294967295U)" "4294967295U").replace "(4294967295)" "4294967295U"
+private structure Accumulator where
+  total : Nat
+  seen : Bool
 
-elab "cReserve!" : term => do
-  let source ← RegScript.CSource.clangDefinition "rs_reserve_transaction" (← getFileName)
-  unless normalize source == reserveBody do throwError "unsupported transaction reservation driver: {source}"
-  elabTerm (← `(fun (remaining : Nat) (inputs : List Input) =>
-    let total := if inputs.any Input.participates then
-      collect cLimit 0 (inputs.map Input.contribution) else 0
-    if remaining ≤ cLimit ∧ total ≤ remaining then some (remaining-total, ticksPerCU*total)
-    else none)) none
+private def accumulate (d : Driver) (acc : Accumulator) (input : Input) : Accumulator :=
+  let (physical, declared, seen) := match input with
+    | .other bytes => (bytes, none, acc.seen)
+    | .register bytes amount => (bytes, amount, d.markSeen)
+  let charge := declared.getD (d.defaultBase + physical)
+  ⟨if acc.total ≤ cLimit then acc.total + charge else acc.total, seen⟩
+
+private theorem loop_eq (inputs : List Input) (acc : Accumulator) :
+    inputs.foldl (accumulate driver) acc =
+      ⟨collect cLimit acc.total (inputs.map Input.contribution),
+       acc.seen || inputs.any Input.participates⟩ := by
+  induction inputs generalizing acc with
+  | nil => simp [collect]
+  | cons head tail ih =>
+    rw [List.foldl_cons, ih]
+    cases head <;> simp [accumulate, driver, Input.contribution, Input.participates, collect]
+
+private def settle (seen : Bool) (total remaining ticks : Nat) :
+    List Settlement → Option (Nat × Nat)
+  | [] => some (remaining, ticks)
+  | .resetIfAbsent amount :: tail => settle seen (if seen then total else amount) remaining ticks tail
+  | .rejectOverdraft :: tail =>
+    if total > remaining then none else settle seen total remaining ticks tail
+  | .debit :: tail => settle seen total (remaining - total) ticks tail
+  | .storeTicks :: tail => settle seen total remaining (ticksPerCU * total) tail
+
+def reserve (remaining : Nat) (inputs : List Input) : Option (Nat × Nat) :=
+  if remaining > cLimit then none else
+  let acc := inputs.foldl (accumulate driver) ⟨driver.initialTotal, driver.initiallySeen⟩
+  settle acc.seen acc.total remaining 0 driver.settlement
 
 theorem reserve_eq (remaining : Nat) (inputs : List Input) :
-    cReserve! remaining inputs =
+    reserve remaining inputs =
       if remaining ≤ blockLimit ∧ reservation inputs ≤ remaining then
         some (remaining - reservation inputs, 4 * reservation inputs) else none := by
-  dsimp
   have sums := collect_exact_or_over cLimit 0 (inputs.map Input.contribution)
   simp only [Nat.zero_add, constants.2.1] at sums
-  unfold reservation
-  cases seen : inputs.any Input.participates
-  · simp [constants.2.1]
-  · simp only [if_true, constants.2.1, constants.2.2] at *
-    by_cases ok : remaining ≤ blockLimit ∧ (inputs.map Input.contribution).sum ≤ remaining
+  rw [reserve, loop_eq]
+  simp only [driver, settle, Bool.false_or, constants.2.1, constants.2.2, reservation]
+  by_cases high : remaining > blockLimit
+  · simp [high, Nat.not_le.mpr high]
+  simp only [if_neg high, Nat.le_of_not_gt high, true_and]
+  cases inputs.any Input.participates with
+  | false => simp
+  | true =>
+    by_cases fits : (inputs.map Input.contribution).sum ≤ remaining
     · have same : collect blockLimit 0 (inputs.map Input.contribution) =
           (inputs.map Input.contribution).sum := by omega
-      simp [ok, same]
-    · have over : ¬ (remaining ≤ blockLimit ∧ collect blockLimit 0 (inputs.map Input.contribution) ≤ remaining) := by omega
-      simp [ok, over]
+      simp [fits, same, Nat.not_lt.mpr fits]
+    · have over : remaining < collect blockLimit 0 (inputs.map Input.contribution) := by omega
+      simp [fits, over]
 
 end RegScript.Admission

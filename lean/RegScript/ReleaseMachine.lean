@@ -1,5 +1,5 @@
 import RegScript.BankStorage
-import RegScript.CSourceSighash
+import RegScript.CSource.Value.Cache
 import RegScript.ReleaseWords
 import RegScript.Wire
 
@@ -84,14 +84,6 @@ def peek (id age : Nat) : Op Bytes := do
 def readBank (id age : Nat) : Op Bytes := do
   let v ← peek id age
   debit (units v.length)
-  return v
-
-def stackAt (age : Nat) (remove : Bool) : Op Bytes := do
-  let v ← readBank 0 age
-  if remove then
-    let b ← bank 0
-    debit (age * units b.shape.stride)
-    setBank 0 {b with values := b.values.eraseIdx (b.values.length - 1 - age)}
   return v
 
 def source (ord : Option Nat) (selector : UInt8) : Op Bytes := do

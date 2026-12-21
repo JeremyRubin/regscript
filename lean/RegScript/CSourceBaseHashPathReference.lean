@@ -1,5 +1,5 @@
 import RegScript.CSourceBaseHashPathInput
-import RegScript.CSourceBaseHashPathRounds
+import RegScript.CSource.Hash.PathRounds
 
 namespace RegScript.CSource.HashExec.PathBody
 open VM MixedExec PolicyExec
@@ -24,7 +24,7 @@ def reference (abi : Charge.SizeABI) (ctx : Context) (vm : Machine) (ord : Optio
   guard (bs.length == n)
   guard (d*n ≤ stream.length)
   let parent := pre.length + 2*width + 2*n
-  guard (parent ≤ PathInput.limit.val)
+  guard (parent ≤ HashPath.rules.input.capacity)
   let paid ← vm.debit (PathInput.cost abi parent n d f)
   finishVM ctx {paid with stream := stream.drop (d*n)} dst pre (stream.take (d*n)) width n index.toNat d (f != 0) bs
 

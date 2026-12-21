@@ -1,3 +1,5 @@
+import RegScript.CSourceFrontend
+import RegScript.CSource.Policy.Timelock
 import RegScript.PolicyNumberMinimal
 import RegScript.CSourcePolicyExecNumber
 import RegScript.CSourcePolicyExecSign
@@ -6,46 +8,13 @@ import RegScript.CTimelock
 namespace RegScript.CSource.PolicyExec.Timelock
 open VM
 
-private structure Format where
-  bytes : Nat
-  magnitudeMask : Nat
-  signMask : Nat
-  signBit : Nat
-  threshold : Nat
-  version : Nat
-  disable : Nat
-  clock : Nat
-  unitsMask : Nat
-
-private def Format.lines (p : Format) (one one32 max32 : String) : List String := [
-  "static _Bool timelock(const RsVerifier *v, unsigned int mode, RsSpan param) {",
-  "    uint64_t amount;",
-  s!"    if (param.len > {p.bytes})", "        return 0;",
-  s!"    if (param.len && (param.data[param.len - 1] & {p.magnitudeMask}) == 0 && (param.len == 1 || !(param.data[param.len - 2] & {p.signMask})))",
-  "        return 0;",
-  s!"    if (!script_number(param, &amount) || (amount & ({one} << {p.signBit})))", "        return 0;",
-  "    uint32_t s = v->sequence;",
-  s!"    const uint32_t threshold = {p.threshold};",
-  "    switch (mode) {",
-  "      case P_ABS_HEIGHT:",
-  s!"        return s != {max32} && amount <= v->lock_time && v->lock_time < threshold;",
-  "      case P_ABS_TIME:",
-  s!"        return s != {max32} && threshold <= amount && amount <= v->lock_time;",
-  "      case P_REL_BLOCKS:",
-  "      case P_REL_TIME512:",
-  s!"        return v->version >= {p.version} && !(s & ({one32} << {p.disable})) && ((s >> {p.clock}) & 1) == (unsigned int)(mode == P_REL_TIME512) && amount <= (s & {p.unitsMask});",
-  "      default:", "        return 0;", "    }", "}"]
-
-private def format : {p : Format // ["(1ULL)", "(1UL)", "1ULL", "1UL"].any (fun one =>
-    ["(1U)", "1U"].any fun one32 => ["4294967295U", "(4294967295U)"].any fun max32 =>
-      cHandlerLines! "policy.c" "timelock" == p.lines one one32 max32) = true} :=
-  ⟨⟨5,127,128,63,500000000,2,31,22,65535⟩,by decide +kernel⟩
+open PolicyLock (format)
 
 private def minimal (bs : Bytes) :=
   match bs.reverse with
   | [] => true
-  | top :: rest => (top &&& format.val.magnitudeMask.toUInt8) != 0 ||
-      rest.head?.any (fun b => (b &&& format.val.signMask.toUInt8) != 0)
+  | top :: rest => (top &&& format.magnitudeMask.toUInt8) != 0 ||
+      rest.head?.any (fun b => (b &&& format.signMask.toUInt8) != 0)
 
 private theorem minimal_eq (bs : Bytes) : minimal bs = PolicyNumber.minimal bs := by
   have tab : ∀ i : Fin 256, ((i.val.toUInt8 &&& 127) != 0) = (i.val % 128 != 0) ∧
@@ -65,10 +34,10 @@ private theorem minimal_eq (bs : Bytes) : minimal bs = PolicyNumber.minimal bs :
       simp [high]
 
 def amount (bs : Bytes) : Option UInt64 := do
-  guard (bs.length ≤ format.val.bytes)
+  guard (bs.length ≤ format.bytes)
   guard (minimal bs)
   let w ← Number.decode bs
-  guard ((w &&& (1 <<< format.val.signBit.toUInt64)) = 0)
+  guard ((w &&& (1 <<< (63 : UInt64))) = 0)
   return w
 
 theorem amount_eq (bs : Bytes) : amount bs = CTimelock.amountBits bs := by
@@ -100,14 +69,14 @@ def version (ctx : Context) := (ctx.version % (2^32)).toNat.toUInt32
 
 def allows (kind : UInt8) (ctx : Context) (w : UInt64) :=
   if kind.toNat = cEnumValue! "P_ABS_HEIGHT" then
-    ctx.sequence != 0xffffffff && w ≤ ctx.lockTime.toUInt64 && ctx.lockTime < format.val.threshold.toUInt32
+    ctx.sequence != 0xffffffff && w ≤ ctx.lockTime.toUInt64 && ctx.lockTime < format.threshold.toUInt32
   else if kind.toNat = cEnumValue! "P_ABS_TIME" then
-    ctx.sequence != 0xffffffff && format.val.threshold.toUInt64 ≤ w && w ≤ ctx.lockTime.toUInt64
+    ctx.sequence != 0xffffffff && format.threshold.toUInt64 ≤ w && w ≤ ctx.lockTime.toUInt64
   else if kind.toNat = cEnumValue! "P_REL_BLOCKS" || kind.toNat = cEnumValue! "P_REL_TIME512" then
-    version ctx ≥ format.val.version.toUInt32 &&
-    (ctx.sequence &&& (1 <<< format.val.disable.toUInt32)) == 0 &&
-    ((ctx.sequence >>> format.val.clock.toUInt32) &&& 1) == (if kind.toNat = cEnumValue! "P_REL_TIME512" then 1 else 0) &&
-    w ≤ (ctx.sequence &&& format.val.unitsMask.toUInt32).toUInt64
+    version ctx ≥ format.version.toUInt32 &&
+    (ctx.sequence &&& (1 <<< format.disable.toUInt32)) == 0 &&
+    ((ctx.sequence >>> format.clock.toUInt32) &&& 1) == (if kind.toNat = cEnumValue! "P_REL_TIME512" then 1 else 0) &&
+    w ≤ (ctx.sequence &&& format.unitsMask.toUInt32).toUInt64
   else false
 
 private theorem fields (s : UInt32) :
@@ -137,7 +106,8 @@ theorem allows_eq (m : CTimelock.Mode) (ctx : Context) (w : UInt64) :
   have zero : ((ctx.sequence / 4194304 % 2) == 0) = (!((ctx.sequence / 4194304 % 2) == 1)) := by
     apply Bool.eq_iff_iff.mpr
     simp [← UInt32.toNat_inj, UInt32.toNat_mod,UInt32.toNat_div]
-  cases m <;> simp [CTimelock.Mode.op,allows,format,CTimelock.allowed,disable,bit,value,zero]
+  cases m <;> simp [CTimelock.Mode.op,allows,PolicyLock.boundary,PolicyLock.fields.1,PolicyLock.fields.2.1,
+    PolicyLock.fields.2.2.1,PolicyLock.fields.2.2.2,CTimelock.allowed,disable,bit,value,zero]
 
 def evaluate (mode : CTimelock.Mode) (ctx : Context) (bs : Bytes) : Option Unit := do
   let x ← amount bs

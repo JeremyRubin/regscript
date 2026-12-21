@@ -126,24 +126,11 @@ path = "../interpreter/widerepeat.h"
 [[lean_lib]]
 name = "RegScript"
 
-[[input_file]]
-name = "declaredBanksC"
-path = "../interpreter/deques.inc"
-
-[[input_file]]
-name = "declaredProgramC"
-path = "../interpreter/deque_program.inc"
-
-[[input_file]]
-name = "routinesC"
-path = "../interpreter/routines.inc"
-
 [[lean_lib]]
 name = "RegScriptReleaseSource"
 roots = ["RegScript.Admission", "RegScript.Header", "RegScript.PooledEntry",
   "RegScript.CSourceCompute", "RegScript.Deque", "RegScript.RoutineDepth"]
-needs = ["verifierC", "vmMemoryC", "declaredBanksC", "declaredProgramC", "routinesC",
-  "hashC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
+needs = ["verifierC", "vmMemoryC", "hashC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 
 [[input_file]]
 name = "transportCpp"
@@ -179,6 +166,7 @@ roots = [
   "RegScript.ZstdHeader",
   "RegScript.ZstdLayout",
   "RegScript.ZstdLiterals",
+  "RegScript.ZstdNativeBlock",
   "RegScript.ZstdNativeDecode",
   "RegScript.ZstdNativeEntropy",
   "RegScript.ZstdNativeFse",
@@ -186,6 +174,7 @@ roots = [
   "RegScript.ZstdNativeSequences",
   "RegScript.ZstdPrefix",
   "RegScript.ZstdPrimitives",
+  "RegScript.Zstd.Recovery",
   "RegScript.ZstdSequences",
 ]
 needs = ["compactZstdC", "compactZstdHeader"]
@@ -193,38 +182,57 @@ needs = ["compactZstdC", "compactZstdHeader"]
 [[lean_lib]]
 name = "RegScriptDeclaredSource"
 roots = [
+  "RegScript.BankSource",
+  "RegScript.BankStorageSource",
+  "RegScript.Verifier.Source.Batch",
+  "RegScript.Verifier.Source.Debug",
+  "RegScript.Verifier.Source.Hash",
+  "RegScript.Verifier.Source.Policy",
+  "RegScript.Verifier.Source.Routine",
+  "RegScript.Verifier.Source.Stack",
+  "RegScript.Verifier.Source.Value",
+  "RegScript.Verifier.Helpers", "RegScript.CSource.Memory.Imports",
+  "RegScript.Verifier.Imports",
+  "RegScript.Verifier.Source.Walk",
+  "RegScript.Verifier.Source.Workspace",
   "RegScript.CSourceBankScan",
   "RegScript.CSourceBankStorage",
-  "RegScript.CSourceBaseRoute",
-  "RegScript.CSourceByteCompare",
+  "RegScript.CSource.Dispatch.Base",
   "RegScript.CSourceDeclaredBankOps",
   "RegScript.CSourceDeclaredWorkspace",
-  "RegScript.CSourceHashAlgorithms",
-  "RegScript.CSourceHashValue",
+  "RegScript.CSourceDequeControl",
+  "RegScript.CSourceDequeHeader",
+  "RegScript.CSource.Hash.Algorithms",
+  "RegScript.CSource.Hash.PolicyValue",
+  "RegScript.CSource.Header.Dispatch",
+  "RegScript.CSource.Header.Ordinary",
+  "RegScript.CSource.Header.Predicates",
+  "RegScript.CSource.Header.PolicyEval",
+  "RegScript.CSource.Header.PolicySwitch",
+  "RegScript.CSource.Site.Decode",
   "RegScript.CSourceMemoryLayout",
   "RegScript.CSourceMemoryServices",
   "RegScript.CSourceReaderCore",
-  "RegScript.CSourceRegisterRead",
-  "RegScript.CSourceReleaseArithmetic",
-  "RegScript.CSourceReleaseBatch",
-  "RegScript.CSourceReleaseBoundary",
+  "RegScript.CSource.Policy.Arithmetic",
+  "RegScript.CSource.Batch.Execution",
+  "RegScript.CSource.Policy.Conversions",
   "RegScript.CSourceReleaseDirectory",
-  "RegScript.CSourceReleaseExecHeader",
-  "RegScript.CSourceReleaseExecStep",
+  "RegScript.CSource.ExecRange.Dispatch",
+  "RegScript.CSource.ExecRange.Step",
   "RegScript.CSourceReleaseFrame",
   "RegScript.CSourceReleaseHeader",
   "RegScript.CSourceReleasePublic",
-  "RegScript.CSourceReleaseRoute",
+  "RegScript.CSource.Dispatch.Policy",
+  "RegScript.CSourceReserve",
   "RegScript.CSourceScanEngine",
   "RegScript.CSourceTimelockValue",
-  "RegScript.CSourceValueFields",
   "RegScript.CSourceValueOperations",
-  "RegScript.CSourceWordBytes",
+  "RegScript.CSourceVerifierInput",
+  "RegScript.CSource.Policy.WordBytes",
   "RegScript.ReleaseBatch",
 ]
-needs = ["policyC", "verifierC", "vmMemoryC", "declaredBanksC", "declaredProgramC",
-  "routinesC", "workspaceC", "hashC", "valuesC", "vmInternalHeader",
-  "vmPublicHeader", "policyHeader"]
+needs = ["policyC", "verifierC", "vmMemoryC", "workspaceC", "hashC", "valuesC",
+  "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 
 [[lean_lib]]
 name = "RegScriptLookback"
@@ -252,7 +260,7 @@ roots = [
   "RegScript.CSourceBaseExec",
   "RegScript.CSourceBaseHashChain",
   "RegScript.CSourceBaseHashPathInput",
-  "RegScript.CSourceBaseHashPathRounds",
+  "RegScript.CSource.Hash.PathRounds",
   "RegScript.CSourceBaseHashVector",
   "RegScript.CSourceBaseValueDigits",
   "RegScript.CSourceBaseValueJoin",
@@ -264,7 +272,7 @@ roots = [
   "RegScript.CSourceCharge",
   "RegScript.CSourceCurves",
   "RegScript.CSourceDest",
-  "RegScript.CSourceDigest",
+  "RegScript.CSource.Hash.Digest",
   "RegScript.CSourceDriver",
   "RegScript.CSourceExecuteControlHeader",
   "RegScript.CSourceExecuteRoute",
@@ -286,15 +294,15 @@ roots = [
   "RegScript.CSourcePolicyRead",
   "RegScript.CSourcePolicyStackAt",
   "RegScript.CSourceReader",
-  "RegScript.CSourceRepeat",
+  "RegScript.CSource.Walk.Repeat",
   "RegScript.CSourceScanBase",
   "RegScript.CSourceScanControl",
   "RegScript.CSourceScanHeader",
   "RegScript.CSourceScanPass",
   "RegScript.CSourceSigSite",
   "RegScript.CSourceSigSiteLayout",
-  "RegScript.CSourceSighash",
-  "RegScript.CSourceStep",
+  "RegScript.CSource.Value.Cache",
+  "RegScript.CSource.Walk.Evaluation",
   "RegScript.CSourceVerify",
   "RegScript.CSourceVerifyEqual",
   "RegScript.CSourceWideRepeat",
@@ -303,8 +311,7 @@ roots = [
 ]
 needs = ["verifierC", "vmMemoryC", "workspaceC", "hashC", "hashCellsC",
   "hashCellsHeader", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader",
-  "policyHeader", "wideRepeatHeader", "declaredBanksC", "declaredProgramC",
-  "routinesC"]
+  "policyHeader", "wideRepeatHeader"]
 
 # This optional adapter proof reads declarations from the installed crypto headers.
 [[lean_lib]]
@@ -316,6 +323,10 @@ needs = ["nativeCurveC", "nativeCurveHeader", "vmPublicHeader", "curveKernelsHea
 name = "RegScriptNativeHash"
 roots = ["RegScript.CNativeHashChain"]
 needs = ["opensslHashC", "opensslHashHeader", "vmPublicHeader"]
+
+[[lean_exe]]
+name = "generate_c"
+root = "GenerateC"
 
 [[lean_exe]]
 name = "zstd_check"

@@ -1,3 +1,6 @@
+import RegScript.CSource.Header.BaseSwitch
+import RegScript.CSource.Clang.Import
+import RegScript.Verifier.Source.Walk
 import RegScript.CSourceReaderCore
 import RegScript.CScanBase
 import RegScript.Refinement
@@ -5,63 +8,49 @@ import RegScript.Refinement
 namespace RegScript.CSource.BaseScan
 open Wire
 
-private inductive VectorOp where
-  | skipPrefix | readCount | skipCount
+open RestrictedC.Verifier.Walk (importedSkipVector importedScanBase)
 
-private def VectorOp.render : VectorOp → String
-  | .skipPrefix => "rs_take(r, prefix, ((void *)0))"
-  | .readCount => "rs_byte(r, &count)"
-  | .skipCount => "rs_take(r, count, ((void *)0))"
+def code : String → Option Nat
+  | "OP_HASH" => some (cEnumValue! "OP_HASH")
+  | "OP_JOIN" => some (cEnumValue! "OP_JOIN")
+  | "OP_CHAIN" => some (cEnumValue! "OP_CHAIN")
+  | "OP_VERIFY_EQUAL" => some (cEnumValue! "OP_VERIFY_EQUAL")
+  | _ => none
 
-private def renderVector (ops : List VectorOp) := [
-  "static _Bool skip_vector(Reader *r, unsigned int prefix) {",
-  "    uint8_t count;",
-  "    return " ++ String.intercalate " && " (ops.map VectorOp.render) ++ ";", "}"]
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1500000
 
-private structure VectorBody (src : List String) where
-  ops : List VectorOp
-  source : src = renderVector ops
+/-- Compute the typed bodies once. The two round trips below check
+both proposals against the generator through the kernel parser. -/
+private def bodies : Option RestrictedC.Verifier.Program × Option RestrictedC.Verifier.Program := by
+  run_tac do
+    let goal ← Lean.Elab.Tactic.getMainGoal
+    goal.assign (Lean.toExpr (Clang.read importedSkipVector,Clang.read importedScanBase))
 
-private def importedVector : VectorBody (cFunctionLines! "skip_vector") :=
-  ⟨[.skipPrefix, .readCount, .skipCount], by decide +kernel⟩
+def vectorOps := (bodies.1.bind decodeVector).get (by rfl)
+def program := (bodies.2.bind (decode code)).get (by rfl)
 
-inductive Arm where
-  | vector (leading : Nat)
-  | equal (literalTag : UInt8)
+theorem vector_round_trip :
+    (Clang.read (RestrictedC.Verifier.Walk.skipVector.tree false)).bind decodeVector = some vectorOps := by
+  rw [← RestrictedC.Verifier.Walk.skip_vector_source,show Clang.read importedSkipVector = bodies.1 by rfl]
+  exact (Option.some_get _).symm
 
-private def Arm.render : Arm → String
-  | .vector leading => "skip_vector(r, " ++ toString leading ++ ")"
-  | .equal tag => "rs_byte(r, &selector) && (selector != " ++ toString tag.toNat ++
-    " || (rs_byte(r, &length) && rs_take(r, length, ((void *)0))))"
+theorem round_trip :
+    (Clang.read (RestrictedC.Verifier.Walk.scanBase.tree false)).bind (decode code) = some program := by
+  rw [← RestrictedC.Verifier.Walk.scan_base_source,show Clang.read importedScanBase = bodies.2 by rfl]
+  exact (Option.some_get _).symm
 
-private abbrev Label := String × Nat
-private abbrev Widths := List (Label × Nat)
-private abbrev Cases := List (Label × Arm)
+theorem widths : program.widths = [1,0,0,4,4,0,0,5,0,4,3,0,0,1,0,0] := by rfl
 
-private def renderBase (fixed : Widths) (cases : Cases) := [
-  "static Outcome scan_base(Reader *r, unsigned int op) {",
-  "    static const uint8_t fixed[16] = {" ++ String.intercalate ", "
-    (fixed.map fun (l,n) => "[" ++ l.1 ++ "] = " ++ toString n) ++ "};",
-  "    uint8_t selector, length;", "    _Bool ok;", "    switch (op) {"] ++
-  cases.flatMap (fun (l, arm) => ["      case " ++ l.1 ++ ":",
-    "        ok = " ++ arm.render ++ ";", "        break;"]) ++
-  ["      default:", "        ok = fixed[op] && rs_take(r, fixed[op], ((void *)0));",
-   "        break;", "    }", "    return ok ? COMPLETE : INVALID;", "}"]
+theorem vector_order : vectorOps = [.skipPrefix,.readCount,.skipCount] := by rfl
 
-private structure BaseSwitch (src : List String) where
-  fixed : Widths
-  cases : Cases
-  source : src = renderBase fixed cases
+theorem table_bound (header : UInt8) : header.toNat / 16 < program.widths.length := by
+  rw [widths]
+  change header.toNat / 16 < 16
+  have := header.toNat_lt
+  omega
 
-local macro "opLabel!" l:str : term => `(($l, cEnumValue! $l))
-
-private def importedBase : BaseSwitch (cFunctionLines! "scan_base") :=
-  ⟨[(opLabel! "OP_READ", 1), (opLabel! "OP_SLICE", 4), (opLabel! "OP_JOIN_BITS", 4),
-    (opLabel! "OP_PATH", 5), (opLabel! "OP_DIGITS", 4), (opLabel! "OP_SUM_ABS", 3),
-    (opLabel! "OP_SIGHASH", 1)],
-   [(opLabel! "OP_HASH", .vector 1), (opLabel! "OP_JOIN", .vector 0),
-    (opLabel! "OP_CHAIN", .vector 4), (opLabel! "OP_VERIFY_EQUAL", .equal 255)],
-   by decide +kernel⟩
+theorem result_eq (ok : Bool) : program.result ok = if ok then .complete else .invalid := by rfl
 
 /-- Reader calls made by these functions only skip a span or read one byte.
 A failed call terminates scanning of this input. -/
@@ -77,19 +66,13 @@ private def runVector (ops : Ops σ) (leading : Nat) :
   | .skipCount :: more, some n, r => (ops.take n.toNat r).bind (runVector ops leading more (some n))
   | .skipCount :: _, none, _ => none
 
-inductive Format where
-  | fixed (n : Nat) | special (arm : Arm)
-
 /-- Operand reads selected by the checked scan_base switch. -/
-def selected (family : Nat) : Format :=
-  match importedBase.cases.find? (fun (l,_) => l.2 == family) with
-  | some (_,arm) => .special arm
-  | none => .fixed (((importedBase.fixed.find? (fun (l,_) => l.2 == family)).map Prod.snd).getD 0)
+def selected (family : Nat) : Format := program.select family
 
-private def exec (ops : Ops σ) (fmt : Format) (r : σ) : Option σ := do
+private def exec (steps : List VectorOp) (ops : Ops σ) (fmt : Format) (r : σ) : Option σ := do
   match fmt with
   | .fixed n => if n = 0 then none else ops.take n r
-  | .special (.vector p) => runVector ops p importedVector.ops none r
+  | .special (.vector p) => runVector ops p steps none r
   | .special (.equal tag) =>
     let (b, next) ← ops.byte r
     if b != tag then return next
@@ -112,8 +95,9 @@ private theorem framed_take (n : Nat) (bs : Bytes) :
       show bs.length ≠ n from by omega]
 
 private theorem framed_vector (p : Nat) (bs : Bytes) :
-    framed bs (exec sliceOps (.special (.vector p)) bs) = vector p bs := by
-  unfold exec importedVector
+    framed bs (exec vectorOps sliceOps (.special (.vector p)) bs) = vector p bs := by
+  unfold exec
+  rw [vector_order]
   simp only [runVector, sliceOps, Option.bind_fun_some]
   by_cases enough : p < bs.length
   · have hp : p ≤ bs.length := by omega
@@ -134,7 +118,7 @@ private theorem framed_vector (p : Nat) (bs : Bytes) :
     · simp [hp, vector, miss, framed]
 
 private theorem framed_equal (bs : Bytes) :
-    framed bs (exec sliceOps (.special (.equal 255)) bs) =
+    framed bs (exec vectorOps sliceOps (.special (.equal 255)) bs) =
       (do let rhs :: tail := bs | none
           if rhs != 255 then fixed 1 bs else
             let n :: _ := tail | none
@@ -170,12 +154,12 @@ private theorem selected_atom (a : CScanBase.Atom) : selected a.family = atomFor
 the imported scanner determines the reference operand span and remainder. -/
 private theorem suffix_eq (atom : CScanBase.Atom) (header : UInt8) (bs : Bytes)
     (family : header.toNat / 16 = atom.family) (ordinary : header ≠ 0xcf) :
-    framed bs (exec sliceOps (selected atom.family) bs) = frame header bs := by
+    framed bs (exec vectorOps sliceOps (selected atom.family) bs) = frame header bs := by
   rw [selected_atom]
   cases atom <;> simp only [CScanBase.Atom.family] at family
   all_goals first
     | simpa [atomFormat, frame, family] using framed_vector _ bs
-    | (change framed bs (exec sliceOps (.special (.equal 255)) bs) = _
+    | (change framed bs (exec vectorOps sliceOps (.special (.equal 255)) bs) = _
        rw [framed_equal]
        cases bs with
        | nil => simp [frame, family, ordinary]
@@ -190,7 +174,7 @@ private def readerOps (memory : Bytes) : Ops Reader :=
 
 private theorem related {memory : Bytes} {max : Nat} {r : Reader} {bs : Bytes}
     (h : Aligned memory max r bs) (fmt : Format) :
-    Option.Rel (Aligned memory max) (exec (readerOps memory) fmt r) (exec sliceOps fmt bs) := by
+    Option.Rel (Aligned memory max) (exec vectorOps (readerOps memory) fmt r) (exec vectorOps sliceOps fmt bs) := by
   have take {s : Reader} {x : Bytes} (n : Nat) (aligned : Aligned memory max s x) :
       Option.Rel (Aligned memory max) ((readerOps memory).take n s) (sliceOps.take n x) := by
     rcases aligned with ⟨live, rfl⟩
@@ -208,7 +192,7 @@ private theorem related {memory : Bytes} {max : Nat} {r : Reader} {bs : Bytes}
   | special arm =>
     cases arm with
     | vector p =>
-      simp only [exec, importedVector, runVector, Option.bind_fun_some]
+      simp only [exec, vector_order, runVector, Option.bind_fun_some]
       apply Refinement.bind_related (take p h)
       intro s x hx
       apply Refinement.bind_related (byte hx)
@@ -232,7 +216,7 @@ private theorem related {memory : Bytes} {max : Nat} {r : Reader} {bs : Bytes}
 /-- Run the two imported C declarations using the production byte and span
 reader projections. The high nibble is the switch selector passed by walk_header. -/
 def scanBase (header : UInt8) (memory : Bytes) (r : Reader) : Option Reader :=
-  exec (readerOps memory) (selected (header.toNat / 16)) r
+  exec vectorOps (readerOps memory) (selected (header.toNat / 16)) r
 
 private theorem unread_map {memory : Bytes} {max : Nat} {x : Option Reader} {y : Option Bytes}
     (same : Option.Rel (Aligned memory max) x y) : x.map (Reader.unread · memory) = y := by
@@ -243,6 +227,19 @@ private theorem unread_map {memory : Bytes} {max : Nat} {x : Option Reader} {y :
 /-- Package a successful reader position as the decoded operand span. -/
 def scanBaseFrame (header : UInt8) (memory : Bytes) (r : Reader) : Option Frame :=
   framed (r.unread memory) ((scanBase header memory r).map (Reader.unread · memory))
+
+/-- Pass the decoded call sequence and switch directly to the cursor
+interpreter. The C return value is computed from the read outcome. -/
+def run (steps : List VectorOp) (sw : Switch) (header : UInt8) (memory : Bytes) (r : Reader) :
+    Driver.Status × Option Frame :=
+  let next := exec steps (readerOps memory) (sw.select (header.toNat / 16)) r
+  (sw.result next.isSome,framed (r.unread memory) (next.map (Reader.unread · memory)))
+
+theorem run_eq (h : UInt8) (mem : Bytes) (r : Reader) :
+    run vectorOps program h mem r =
+      (if (scanBaseFrame h mem r).isSome then .complete else .invalid,scanBaseFrame h mem r) := by
+  simp only [run,result_eq,scanBaseFrame,framed,Option.isSome_map]
+  rfl
 
 /-- Success exposes the exact operand bytes and unread remainder; a truncated
 read gives no frame. The result handles every ordinary base family over any

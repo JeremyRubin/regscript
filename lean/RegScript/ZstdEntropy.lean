@@ -1,5 +1,6 @@
 import RegScript.ZstdWord
 import RegScript.ZstdFse
+import RegScript.LiteralPrograms
 
 /-! FSE distributions and literal sections of compact Zstd. Each successful
 parser returns exactly the bytes following its section. All backward bit
@@ -162,15 +163,20 @@ def readHuffman (build : Build) (read : ReadBits) (input : ByteArray) :
 
 abbrev Prepare := List (Nat × Code) → Nat → Option Code
 
+open RestrictedC
+
 private def Code.pack (c : Code) : UInt16 :=
-  (c.symbol.toUInt16 <<< 8) ||| c.bits.toUInt16
+  huffmanProgram.pack c.symbol c.bits
 
 private def Code.unpack (p : UInt16) : Code :=
-  ⟨(p >>> 8).toUInt8, (p &&& 255).toUInt8⟩
+  let (symbol, bits) := huffmanProgram.unpack p
+  ⟨symbol, bits⟩
 
 private theorem Code.unpack_pack (c : Code) : Code.unpack c.pack = c := by
   cases c
-  simp only [pack, unpack, Code.mk.injEq]
+  simp only [pack, unpack, HuffmanProgram.pack, HuffmanProgram.unpack,
+    show huffmanProgram.symbolShift.toUInt16 = 8 from rfl,
+    show huffmanProgram.widthMask.toUInt16 = 255 from rfl, Code.mk.injEq]
   constructor <;> apply UInt8.eq_of_toBitVec_eq <;> apply BitVec.eq_of_getLsbD_eq <;>
     intro i hi <;> simp [BitVec.getLsbD_setWidth, hi]
   · simp [show 8 + i < 16 by omega, show ¬8 + i < 8 by omega, show i < 16 by omega]
@@ -217,11 +223,19 @@ def scalar (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
       scalar lookup log input (left - c.bits.toNat) (out.push c.symbol) n
     else none
 
+/-- The literal loop shifts the register after each code and indexes
+with one shift. The shared field reader splits this shift in two. -/
+private theorem copyIndex_eq (word used log : Nat) (small : log ≤ 11) :
+    copyProgram.index word used log = lookField word used log := by
+  simp only [LiteralCopy.index, copyProgram, lookField, FieldProgram.eval, FieldProgram.rest,
+    fieldProgram, Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← Nat.pow_add,
+    show 1 + (64 - 1 - log) = 64 - log by omega]
+
 private def chunk (lookup : Nat → Option Code) (log word left used : Nat)
     (out : ByteArray) : Nat → Option (Nat × ByteArray)
   | 0 => if used ≤ left then some (left - used, out) else none
   | n + 1 => do
-    let c ← lookup (lookField word used log)
+    let c ← lookup (copyProgram.index word used log)
     if c.bits.toNat ≤ 11 then
       chunk lookup log word left (used + c.bits.toNat) (out.push c.symbol) n
     else none
@@ -239,7 +253,7 @@ private theorem chunk_eq (lookup : Nat → Option Code) (log : Nat) (input : Byt
   | succ n ih =>
     have step (c : Code) (ok : c.bits.toNat ≤ 11) :=
       ih (used + c.bits.toNat) (out.push c.symbol) (by omega)
-    rw [chunk]
+    rw [chunk, copyIndex_eq _ _ log limit]
     by_cases valid : used ≤ left
     · have peek : lookField (look input left) used log = prefixAt input log (left - used) :=
         lookField_padded _ _ _ _ (by omega) valid
@@ -277,11 +291,11 @@ theorem scalar_append (lookup : Nat → Option Code) (log : Nat) (input : ByteAr
 
 def grouped (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
     (left : Nat) (out : ByteArray) (n : Nat) : Option (Nat × ByteArray) :=
-  if n ≤ 5 then chunk lookup log (look input left) left 0 out n else do
-    let (left, out) ← chunk lookup log (look input left) left 0 out 5
-    grouped lookup log input left out (n - 5)
+  if n ≤ copyProgram.chunk then chunk lookup log (look input left) left 0 out n else do
+    let (left, out) ← chunk lookup log (look input left) left 0 out copyProgram.chunk
+    grouped lookup log input left out (n - copyProgram.chunk)
 termination_by n
-decreasing_by omega
+decreasing_by simp only [copyProgram] at *; omega
 
 theorem grouped_eq (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
     (left : Nat) (out : ByteArray) (n : Nat) (limit : log ≤ 11) :
@@ -290,8 +304,10 @@ theorem grouped_eq (lookup : Nat → Option Code) (log : Nat) (input : ByteArray
   | ind n ih =>
     rw [grouped]
     split
-    · simp [chunk_eq lookup log input left 0 out n limit (by omega)]
-    · rw [chunk_eq _ _ _ _ _ _ _ limit (by omega), if_pos (Nat.zero_le _), Nat.sub_zero]
+    · simp only [copyProgram] at *
+      simp [chunk_eq lookup log input left 0 out n limit (by omega)]
+    · simp only [copyProgram] at *
+      rw [chunk_eq _ _ _ _ _ _ _ limit (by omega), if_pos (Nat.zero_le _), Nat.sub_zero]
       conv => rhs; rw [show n = 5 + (n - 5) by omega, scalar_append]
       cases scalar lookup log input left out 5 with
       | none => rfl

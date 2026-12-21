@@ -1,3 +1,7 @@
+import RegScript.CSource.Memory.Cursor
+import RegScript.HighBit
+import RegScript.WordBitTrees
+import RegScript.WordTrees
 import RegScript.ZstdLayout
 import RegScript.ZstdWord
 
@@ -5,48 +9,79 @@ import RegScript.ZstdWord
 and a cursor. No pointer into a temporary allocation escapes a call. -/
 namespace RegScript.Zstd.Native
 
-theorem take_source : z16Function! "take" =
-"static const uint8_t *take(Input *in, size_t n) {
-    if (n > in->n)
-        return ((void *)0);
-    const uint8_t *p = in->p;
-    in->p += n;
-    in->n -= n;
-    return p;
-}" := rfl
+open RestrictedC
 
-theorem le16_source : z16Function! "le16" =
-"static uint32_t le16(const uint8_t *p) {
-    return p[0] | ((uint32_t)p[1] << 8);
-}" := rfl
+def importedTake := cTree! "../p2mr-program-compression/z16.c" "take" ["-D_FORTIFY_SOURCE=0"]
 
-theorem le32_source : z16Function! "le32" =
-"static uint32_t le32(const uint8_t *p) {
-    return le16(p) | (le16(p + 2) << 16);
-}" := rfl
+theorem take_source : CSource.Cursor.read .input importedTake = some zstdTake :=
+  (CSource.Cursor.read_iff ..).mpr rfl
 
-theorem floor_log2_source : z16Function! "floor_log2" =
-"static unsigned int floor_log2(uint32_t x) {
-    return (unsigned int)(sizeof(unsigned int) * 8 - 1) - (unsigned int)__builtin_clz(x);
-}" := rfl
+def inputOps := (CSource.Cursor.read .input importedTake).get (by rw [take_source]; rfl)
 
-theorem start_bits_source : z16Function! "start_bits" =
-"static _Bool start_bits(Bits *b, Input in) {
-    if (!in.n || !in.p[in.n - 1])
-        return 0;
-    b->base = in.p;
-    b->left = (unsigned int)(in.n - 1) * 8 + floor_log2(in.p[in.n - 1]);
-    return 1;
-}" := rfl
+theorem input_ops : inputOps = zstdTake := Option.some.inj ((Option.some_get _).trans take_source)
 
-theorem smaller_source : z16Function! "smaller" =
-"static unsigned int smaller(unsigned int a, unsigned int b) {
-    return a < b ? a : b;
-}" := rfl
+theorem le16_source :
+    cTree! "../p2mr-program-compression/z16.c" "le16" ["-D_FORTIFY_SOURCE=0"] =
+      le16Program.tree "le16" := rfl
+
+theorem le32_source :
+    cTree! "../p2mr-program-compression/z16.c" "le32" ["-D_FORTIFY_SOURCE=0"] =
+      le32Program.tree "le32" := rfl
+
+/-- Check the preprocessed body including the types of the builtin,
+its argument and the two operands of the unsigned subtraction. -/
+def highBitTree (program : HighBit) : CSource.Tree :=
+  let x := CSource.Tree.node "DeclRefExpr ParmVarDecl x:uint32_t" []
+  let n := CSource.Tree.node "DeclRefExpr VarDecl n:unsigned int" []
+  let body : List CSource.Tree := match program with
+    | .subClz top =>
+      [.node "ReturnStmt" [
+        .node "BinaryOperator -:unsigned int" [
+          .node s!"IntegerLiteral {top}:unsigned int" [],
+          .node "CStyleCastExpr IntegralCast:unsigned int" [
+            .node "CallExpr:int" [
+              .node "ImplicitCastExpr BuiltinFnToFnPtr:int (*)(unsigned int)" [
+                .node "DeclRefExpr FunctionDecl __builtin_clz:<builtin fn type>" []],
+              .node "ImplicitCastExpr LValueToRValue:uint32_t" [x]]]]]]
+    | .countShifts initial amount =>
+      [.node "DeclStmt" [
+        .node "VarDecl n:unsigned int" [
+          .node "ImplicitCastExpr IntegralCast:unsigned int" [
+            .node s!"IntegerLiteral {initial}:int" []]]],
+       .node "WhileStmt" [
+         .node "CompoundAssignOperator >>=:uint32_t" [x, .node s!"IntegerLiteral {amount}:int" []],
+         .node "UnaryOperator ++:unsigned int" [n]],
+       .node "ReturnStmt" [.node "ImplicitCastExpr LValueToRValue:unsigned int" [n]]]
+  .node "FunctionDecl static floor_log2:unsigned int (uint32_t)" [
+    .node "ParmVarDecl x:uint32_t" [], .node "CompoundStmt" body]
+
+theorem floor_log2_source :
+    cTree! "../p2mr-program-compression/z16.c" "floor_log2" ["-D_FORTIFY_SOURCE=0"] =
+      highBitTree builtinLog2 := rfl
+
+theorem portable_floor_log2_source :
+    cTree! "../p2mr-program-compression/z16.c" "floor_log2"
+      ["-D_FORTIFY_SOURCE=0", "-DZ16_FORCE_PORTABLE"] =
+        highBitTree portableLog2 := rfl
+
+theorem start_bits_source :
+    cTree! "../p2mr-program-compression/z16.c" "start_bits" ["-D_FORTIFY_SOURCE=0"] =
+      startProgram.tree := rfl
+
+theorem smaller_source :
+    cTree! "../p2mr-program-compression/z16.c" "smaller" ["-D_FORTIFY_SOURCE=0"] =
+      smallerProgram.tree := rfl
+
+/-- Keep the remaining byte count observable even when the caller
+only needs the pointer and the next position. -/
+@[simp] theorem take_cursor (pos left n : Nat) :
+    runInput n inputOps pos left none =
+      if n > left then none else some (pos, pos+n, left-n) := by
+  simp [input_ops, runInput, zstdTake]
 
 def take (input : ByteArray) (pos n : Nat) : Option (ByteArray × Nat) :=
-  if n > input.size - pos then none
-  else some (input.extract pos (pos+n), pos+n)
+  (runInput n inputOps pos (input.size - pos) none).map fun (p, next, _) =>
+    (input.extract p (p+n), next)
 
 theorem take_eq (input : ByteArray) {pos : Nat} (n : Nat) (valid : pos ≤ input.size) :
     take input pos n = (slice input pos n).map (·, pos+n) := by
@@ -58,26 +93,47 @@ theorem take_eq (input : ByteArray) {pos : Nat} (n : Nat) (valid : pos ≤ input
 theorem take_size {input pos n bytes next} (valid : pos ≤ input.size)
     (ok : take input pos n = some (bytes,next)) :
     bytes.size = n ∧ next = pos+n ∧ next ≤ input.size := by
-  unfold take at ok
+  rw [take, take_cursor] at ok
   split at ok
   · contradiction
   · cases ok
     rw [ByteArray.size_extract]
     omega
 
-def le16 (a b : Nat) := a ||| (b <<< 8)
+def le16 (a b : Nat) := le16Program.eval fun | 0 => a | _ => b
 
-def le32 (a b c d : Nat) := le16 a b ||| (le16 c d <<< 16)
+def le32 (a b c d : Nat) := le32Program.eval fun | 0 => a | 1 => b | 2 => c | _ => d
 
 theorem le16_eq {a : Nat} (lo : a < 256) (b : Nat) : le16 a b = a + 256 * b := by
-  rw [le16, Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt (i := 8) lo, Nat.shiftLeft_eq]
+  change a ||| (b <<< 8) = _
+  rw [Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt (i := 8) lo, Nat.shiftLeft_eq]
+  omega
+
+theorem le16_lt {a b : Nat} (ha : a < 256) (hb : b < 256) : le16 a b < 2^16 := by
+  rw [le16_eq ha]
   omega
 
 theorem le32_eq {a b c : Nat} (ha : a < 256) (hb : b < 256) (hc : c < 256) (d : Nat) :
     le32 a b c d = a + 256*b + 65536*c + 16777216*d := by
-  have small : le16 a b < 2^16 := by rw [le16_eq ha]; omega
-  rw [le32, Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt small, le16_eq ha, le16_eq hc,
-    Nat.shiftLeft_eq]
+  change le16 a b ||| (le16 c d <<< 16) = _
+  rw [Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt (le16_lt ha hb), le16_eq ha,
+    le16_eq hc, Nat.shiftLeft_eq]
+  omega
+
+theorem le32_lt {a b c d : Nat} (ha : a < 256) (hb : b < 256) (hc : c < 256) (hd : d < 256) :
+    le32 a b c d < 2^32 := by
+  rw [le32_eq ha hb hc]
+  omega
+
+/-- The two wide calls from the backward bit reader use this contract. -/
+theorem le32_little (input : ByteArray) (i : Nat) :
+    le32 (byteAt input i) (byteAt input (i+1)) (byteAt input (i+2)) (byteAt input (i+3)) =
+      little input i 4 := by
+  have ha : byteAt input i < 256 := UInt8.toNat_lt _
+  have hb : byteAt input (i+1) < 256 := UInt8.toNat_lt _
+  have hc : byteAt input (i+2) < 256 := UInt8.toNat_lt _
+  rw [le32_eq ha hb hc]
+  simp [little, Nat.add_assoc]
   omega
 
 /-- For the three-byte block header C loads the high byte separately. -/
@@ -93,25 +149,28 @@ theorem header_eq (input : ByteArray) (pos : Nat) :
   simp only [little, show pos+1+1 = pos+2 by rfl]
   omega
 
-/-- For a positive unsigned 32-bit operand the leading zero count is
-the distance from its high set bit to bit 31. -/
-def floorLog2 (x : Nat) := 31 - (31 - x.log2)
+/-- On the caller's domain either checked path supplies the same value. -/
+def floorLog2 (x : Nat) := (builtinLog2.eval x).getD 0
 
 theorem floorLog2_eq {x : Nat} (pos : 0 < x) (bound : x < 2^32) :
     floorLog2 x = x.log2 := by
-  have := (Nat.log2_lt (by omega : x ≠ 0)).mpr bound
-  unfold floorLog2
-  omega
+  rw [floorLog2, (highBit_eq pos bound).1]
+  rfl
 
-def start (input : ByteArray) : Option Nat := do
-  guard (input.size ≠ 0)
-  let last ← input[input.size - 1]?
-  guard (last ≠ 0)
-  return (input.size - 1) * 8 + floorLog2 last.toNat
+def start := startProgram.eval floorLog2
+
+/-- A nonempty backed block makes the last-byte read and all bit
+positions representable in the unsigned cursor. -/
+theorem start_bounds {input : ByteArray} (ne : input.size ≠ 0) (limit : input.size ≤ 4000000) :
+    input.size - startProgram.tailBytes < input.size ∧
+    (input.size - startProgram.tailBytes) * startProgram.byteBits + 7 < 2^32 := by
+  simp only [startProgram]
+  omega
 
 theorem start_eq : start = startBits := by
   funext input
-  unfold start startBits
+  unfold start BitStart.eval startBits
+  simp only [startProgram]
   cases e : input[input.size - 1]? with
   | none =>
     by_cases h : input.size = 0 <;> simp [guard, h] <;> rfl
@@ -128,10 +187,10 @@ theorem start_eq : start = startBits := by
       have log := floorLog2_eq pos (by omega)
       simp [guard, size, zero, log, Nat.mul_comm]
 
-def smaller (a b : Nat) := if a < b then a else b
+def smaller := smallerProgram.eval
 
 theorem smaller_eq (a b : Nat) : smaller a b = min a b := by
-  unfold smaller
+  change (if a < b then a else b) = _
   split <;> omega
 
 end RegScript.Zstd.Native

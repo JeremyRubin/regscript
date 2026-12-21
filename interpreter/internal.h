@@ -77,13 +77,17 @@ struct RsExternalCells {
     void (*finish)(RsWorkspace *);
 };
 
+/* BEGIN Lean: units */
 static inline size_t units(size_t n, size_t width) { return (n + width - 1) / width; }
+/* END Lean: units */
+/* BEGIN Lean: debit */
 static inline bool debit(Machine *m, size_t n) {
     if (n > m->result.remaining) return false;
     m->result.remaining -= (uint32_t)n;
     m->result.spent += (uint32_t)n;
     return true;
 }
+/* END Lean: debit */
 bool rs_take(Reader *r, size_t n, RsSpan *out);
 bool rs_byte(Reader *r, uint8_t *out);
 bool rs_uleb32(Reader *r, uint32_t *out);

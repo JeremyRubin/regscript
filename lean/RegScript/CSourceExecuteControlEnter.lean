@@ -32,24 +32,22 @@ theorem Rep.counts {c : Step.State μ} {s : Native.Execute.State} (rep : Rep c s
 operand bytes. Branch arithmetic narrows split and resume to uint32_t. -/
 def enterBranch (c : Step.State μ) (start yes no : Nat) (takeYes : Bool) : Option (Step.State μ) := do
   let i ← wordIndex 36 c.depth
-  let split := (start + yes).toUInt32
-  let stop := (split.toNat + no).toUInt32
-  let frame : Frame := ⟨c.limit.toUInt32, stop, 0, 0, 0⟩
-  return ScanStack.push c i frame (if takeYes then start.toUInt64 else split.toUInt64)
-    (if takeYes then split.toUInt64 else stop.toUInt64) false
+  let (frame,pos,limit) ← FrameBranch.IR.install FrameBranch.code c.limit
+    start.toUInt64 yes.toUInt64 no.toUInt64 takeYes
+  return ScanStack.push c i frame pos limit false
 
 /-- enter_repeat saves the current ordinal before zeroing the next ordinal
 slot and machine ordinal. An empty active stack may contain arbitrary bytes. -/
 def enterRepeat (c : Step.State μ) (start : Nat) (count len : UInt8) : Option (Step.State μ) := do
   let i ← wordIndex 36 c.depth
   let j ← wordIndex 4 c.loops
-  let stop := (start + len.toNat).toUInt32
-  let f : Frame := ⟨c.limit.toUInt32, stop, c.ordinal, len, count.toUInt16 + 1⟩
-  let pushed := ScanStack.push c i f start.toUInt64 stop.toUInt64 true
+  let (f,cells) ← FrameRepeat.call ⟨start.toUInt64,count,len,false⟩
+    ⟨c.limit,c.ordinal,c.inLoop,c.slots.ordinals j⟩
+  let pushed := ScanStack.push c i f start.toUInt64 cells.limit true
   return {pushed with
-    slots.ordinals := fun k => if k = j then some 0 else c.slots.ordinals k
-    inLoop := true
-    ordinal := 0}
+    slots.ordinals := fun k => if k = j then cells.slot else c.slots.ordinals k
+    inLoop := cells.inLoop
+    ordinal := cells.ordinal}
 
 private theorem limit_cast {x : UInt64} (small : x.toNat < 2^32) :
     x.toUInt32.toUInt64 = x := by
@@ -81,6 +79,7 @@ theorem enterBranch_rep {c : Step.State μ} {s : Native.Execute.State} (rep : Re
     rw [← frameEq]
     unfold enterBranch
     rw [idx]
+    simp only [bind, Option.bind_some, pure, FrameBranch.code_eq, FrameBranch.IR.install_eq]
     refine ⟨_, rfl, rfl, ?_⟩
     let pc := if takeYes then start.toUInt64 else split.toUInt64
     let hi := if takeYes then split.toUInt64 else stop.toUInt64
@@ -130,8 +129,7 @@ theorem enterRepeat_rep {c : Step.State μ} {s : Native.Execute.State} (rep : Re
       simp [f, FrameEnd.FrameWords.view, stopEq, UInt16.toNat_add, Nat.mod_eq_of_lt (show count.toNat + 1 < 2^16 by have := count.toNat_lt; omega), UInt64.toNat_toUInt32, Nat.mod_eq_of_lt narrow]
     rw [← frameEq]
     unfold enterRepeat
-    rw [idx]
-    simp only [bind, Option.bind_some, ordIdx, pure]
+    simp only [idx, bind, Option.bind_some, ordIdx, FrameRepeat.active, pure]
     refine ⟨_, rfl, rfl, ?_⟩
     let p : Step.State μ := {ScanStack.push c i f start.toUInt64 stop.toUInt64 true with
       slots.ordinals := fun k => if k = j then some 0 else c.slots.ordinals k

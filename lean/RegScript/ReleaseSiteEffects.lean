@@ -28,7 +28,7 @@ theorem ordinary_site (host : ReleaseMachine.Host) (other : List Nat → Nat →
   rw [ReleaseMachine.sourceOrdinary_eq,ReleaseMachine.sourceOrdinary_eq]
   unfold ReleaseMachine.ordinary ReleaseMachine.execute
   by_cases pol : (ReleaseMachine.family h).val = 11
-  · simp only [pol, if_true, Bool.false_eq_true,if_false]
+  · simp only [pol, if_true]
     funext s
     cases args with
     | nil => rfl
@@ -37,13 +37,13 @@ theorem ordinary_site (host : ReleaseMachine.Host) (other : List Nat → Nat →
       by_cases yes : kind = 0x1b
       · subst kind
         have eq := whenAsked ⟨pol,rfl⟩
-        have sel : ReleaseMachine.selectSite false {host with siteAt := other} os pc =
-            ReleaseMachine.selectSite false host os pc := by simp only [ReleaseMachine.selectSite,eq]
+        have sel : ReleaseMachine.selectSite {host with siteAt := other} os pc =
+            ReleaseMachine.selectSite host os pc := by simp only [ReleaseMachine.selectSite,eq]
         simp only [ReleaseMachine.framed,ReleaseMachine.policy,StateT.run,StateT.bind,ReleaseMachine.codeByte,
           bind,pure,Option.bind_some,if_true,sel]
       · simp only [ReleaseMachine.framed,ReleaseMachine.policy,StateT.run,StateT.bind,ReleaseMachine.codeByte,
           bind,pure,Option.bind_some,yes,if_false,sameArm]
-  · simp only [pol,if_false,Bool.false_eq_true,sameBase]
+  · simp only [pol,if_false,sameBase]
 
 def Agrees (a b : List Nat → Nat → Option Nat) (os : List Nat) (pc : Nat) : Atom → Prop
   | .ordinary h args => asks h args → a os pc = b os pc
@@ -85,12 +85,12 @@ theorem Sites.exec {host : ReleaseMachine.Host} {other : List Nat → Nat → Op
   let q := ReleaseReplay.sourceEffects host
   change execList p call os ifs s xs = execList q call os ifs s xs
   induction cert generalizing ifs s with
-  | nil => rfl
+  | nil => simp only [execList]
   | @atom os pc a rest good _ ih =>
     have head (st : ReleaseMachine.State) : runAtom p call os ifs pc st a = runAtom q call os ifs pc st a := by
       cases a with
       | ordinary h args => exact congrFun (ordinary_site host other os pc h args good) st
-      | _ => rfl
+      | _ => simp only [runAtom] <;> rfl
     simp only [execList,execInstr]
     have ex : (p.debit 1 s).bind (fun u => runAtom p call os ifs pc (p.dispatch u) a) =
         (q.debit 1 s).bind (fun u => runAtom q call os ifs pc (q.dispatch u) a) := by simp only [head]; rfl
