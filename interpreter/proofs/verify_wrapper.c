@@ -45,13 +45,13 @@ static bool authenticate(void *user, RsSpan program, RsSpan control, RsSpan anne
 /* A pure scan and an arbitrary execution outcome isolate the public wrapper
    from the obligations of the byte walker. Both calls observe its actual
    machine initialization. */
-Outcome observe_walk(Machine *m, RsSpan program, bool scan, Layout *layout)
+Outcome observe_walk(Machine *m, RsSpan program, bool scan)
 {
     assert(authenticated && auth_ok && !finished && !executed);
-    assert(m->w == &workspace && m->v == &verifier && same_span(program, witness[1]) && !layout);
+    assert(m->w == &workspace && m->v == &verifier && same_span(program, witness[1]));
     assert(same_span(m->stream.bytes, witness[0]) && m->stream.pos == 0);
     assert(m->main_count == 0 && m->alt_count == 0 && m->used == 0 && m->free_head == UINT16_MAX);
-    assert(!m->in_loop && m->ordinal == 0 && m->site == UINT32_MAX && m->cached_flags == 0);
+    assert(!m->in_loop && m->ordinal == 0 && m->program_start == program.data && m->cached_flags == 0);
     assert(m->curve.id == 1 && m->curve.width == 66 && same_span(m->curve.descriptor, (RsSpan){0}));
     assert(same_result(m->result, (RsResult){.remaining = initial_work}));
     if (scan) {

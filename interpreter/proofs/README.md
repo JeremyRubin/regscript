@@ -2,6 +2,11 @@
 
 ## Current release
 
+**Proof scope.** The end-to-end results described below apply to
+revision `65981536`. The release interpreter and C source proofs still
+use the previous SIGSITE rules. They do not yet cover the new SIGHASH
+operands or the removal of SIGSITE.
+
 For the current `0xda` leaf, both C entry point models agree with the
 executable specification on whether a spend passes, the budget it leaves,
 and each work counter. The [resident theorem](../../lean/RegScript/BaseModeProof.lean)
@@ -25,7 +30,7 @@ memory context to null. The wrapper check covers the flat leaf and invalid
 Merkle paths. Run these checks from the current repository root.
 
 ```sh
-for family in operand operand_sequence read write segment_group policy_stack execute_header sigsite verify_wrapper
+for family in operand operand_sequence read write segment_group policy_stack execute_header verify_wrapper
 do
     sh "interpreter/proofs/check_${family}.sh" || exit 1
 done
@@ -83,7 +88,7 @@ covers the entire logical value.
 | ABS_HEIGHT, ABS_TIME, REL_BLOCKS, REL_TIME512 | Raw operands, selectors, dispatch, and all transaction versions, sequence numbers and locktimes. Both sides reject nonminimal, negative and overlong amounts. [Timelock checks](check_timelock.sh) |
 | RES1, RES2 | Both decoded instructions with arbitrary argument bytes and balances. [Reserved-op checks](check_policy_reserved.sh) |
 | IF, REPEAT | Branch selection, enclosing and selected byte ranges, charges, frame setup and next ordinal. The Lean control-flow theorem composes the decoded control rules over arbitrary bodies. [Frame checks](check_control.sh) · [Control theorem](../../lean/RegScript/ControlRefinement.lean) |
-| SIGSITE | All ordinary selectors and site byte widths, cache invalidation, HERE and SAVE with an explicit layout contract. A second check runs the actual layout walk across two nested loops and both branch arms with symbolic counts and active ordinals. [Site checks](check_sigsite.sh) · [Layout interface](check_sigsite_layout.sh) |
+| SIGSITE | All ordinary selectors and site byte widths, cache invalidation, HERE and SAVE with an explicit layout contract. A second check runs the actual layout walk across two nested loops and both branch arms with symbolic counts and active ordinals. See `check_sigsite.sh` and `check_sigsite_layout.sh` at `e93dc658`. |
 
 Shared checks cover every selector encoding, resident destination writes
 including overlapping source slices, and the debit routine. The segment checks cover selector expansion, stack release order and both

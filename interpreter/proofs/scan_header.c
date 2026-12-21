@@ -12,7 +12,7 @@ extern bool nondet_bool(void);
 
 typedef struct {
     uint32_t next, end, resume;
-    uint8_t repeat_len, copies;
+    uint8_t repeat_len;
     bool branch, loop;
 } Ranges;
 
@@ -68,7 +68,7 @@ static Outcome expected(const uint8_t *data, uint32_t pos, uint32_t end, uint8_t
         pos += 2;
         if (!regscript_span_fits(end, pos, len)) return INVALID;
         *out = (Ranges){.next = pos, .end = pos + len, .resume = pos + len,
-                        .loop = true, .repeat_len = len, .copies = data[pos - 2]};
+                        .loop = true, .repeat_len = len};
         return COMPLETE;
     } else {
         assert(pos < end);
@@ -95,7 +95,6 @@ static Outcome expected(const uint8_t *data, uint32_t pos, uint32_t end, uint8_t
                 if (id > 1) return SUCCESS_MARKER;
             }
             break;
-        case 7: needed = pos < end && data[pos] == 0xfe ? 2 : 1; break;
         case 8: return SUCCESS_MARKER;
         default: assert(action <= 7); needed = action - 4; break;
         }
@@ -137,32 +136,10 @@ int main(void)
     uint8_t saved = ((const uint8_t *)&m)[field];
     Ranges ranges;
     Outcome spec = expected(data, start + 1, end, header, action, ifs, loops, &ranges);
-    /* Compare layout and ordinary preflight on the same action and cursor.
-       Any previous slot must survive, except the slot of a new REPEAT. */
-    Layout layout;
-    __CPROVER_havoc_object(&layout);
-    uint8_t ordinals[MAX_REPEAT];
-    __CPROVER_havoc_object(&ordinals);
-    layout.ordinals = ordinals;
-    bool track = nondet_bool();
-    uint64_t next = layout.next, selected = layout.result;
-    uint32_t target = layout.offset;
-    unsigned slot = nondet_u8();
-    __CPROVER_assume(slot < MAX_REPEAT);
-    uint64_t base = layout.repeat_start[slot];
-    uint8_t copies = layout.last_ordinal[slot], ordinal = ordinals[slot];
-    Outcome actual = walk_header(&m, (RsSpan){data, end}, true, track ? &layout : NULL, &s);
+    Outcome actual = walk_header(&m, true, &s);
     assert(actual == spec && actual_reads == predicted_reads);
     assert(((const uint8_t *)&m)[field] == saved);
     if (actual == COMPLETE) {
-        if (track) {
-            assert(layout.offset == target && layout.ordinals == ordinals && ordinals[slot] == ordinal);
-            assert(layout.next == next + !ranges.loop);
-            assert(layout.result == (start == target ? next : selected));
-            bool pushed = ranges.loop && slot == loops;
-            assert(layout.repeat_start[slot] == (pushed ? next : base));
-            assert(layout.last_ordinal[slot] == (pushed ? ranges.copies : copies));
-        }
         assert(start < s.reader.pos && s.reader.pos <= s.reader.bytes.len && s.reader.bytes.len <= end);
         if (watched < depth) {
             Frame *kept = &s.frames[watched];

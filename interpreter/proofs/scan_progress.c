@@ -35,11 +35,11 @@ extern uint8_t *nondet_pointer(void);
 /* scan_header.c checks these effects on the actual decoder, including
  * preservation of every older frame. The induction allows all bounded
  * subdivisions and terminal results, independently of the byte values. */
-Outcome bounded_header(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
+Outcome bounded_header(Machine *m, bool scan, WalkState *s)
 {
-    (void)m; (void)program;
+    (void)m;
     Reader *r = &s->reader;
-    assert(scan && !layout && r->pos < r->bytes.len);
+    assert(scan && r->pos < r->bytes.len);
     if (nondet_bool()) return nondet_bool() ? INVALID : SUCCESS_MARKER;
     uint32_t cursor = nondet_u32();
     __CPROVER_assume(r->pos < cursor && cursor <= r->bytes.len);
@@ -62,7 +62,7 @@ Outcome bounded_header(Machine *m, RsSpan program, bool scan, Layout *layout, Wa
 int main(void)
 {
     size_t n = nondet_size();
-    __CPROVER_assume(n <= MAX_WITNESS);
+    __CPROVER_assume(n <= RS_MAX_WITNESS);
     uint8_t *bytes = nondet_pointer();
     RsSpan program = {bytes, n};
     WalkState s;
@@ -91,7 +91,7 @@ int main(void)
     size_t watched = nondet_size();
     __CPROVER_assume(watched < sizeof(m));
     unsigned char original = ((const unsigned char *)&m)[watched];
-    Outcome status = walk_step(&m, program, true, NULL, &s);
+    Outcome status = walk_step(&m, true, &s);
     assert(((const unsigned char *)&m)[watched] == original);
     if (status == WALK_MORE) {
         assert(s.depth <= FRAME_LIMIT);

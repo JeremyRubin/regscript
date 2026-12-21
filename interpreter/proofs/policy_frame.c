@@ -103,7 +103,7 @@ int main(void)
                 else pos = prefix_end;
             }
         }
-    } else if (shape == 7) needed = pos < end && bytes[pos] == SIGSITE_SAVE ? 2u : 1u;
+    }
     if (expected == COMPLETE && needed > end - pos) expected = INVALID;
     Reader r = {{bytes, end}, start};
     Outcome actual = dst && requires_zero_destination(kind) ? SUCCESS_MARKER : scan_policy(&r, kind);

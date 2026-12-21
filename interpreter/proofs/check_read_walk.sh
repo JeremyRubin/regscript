@@ -12,7 +12,7 @@ goto-cc -I "$(lean --print-prefix)/include" ../interpreter/proofs/read_walk.c \
 # Only the real READ, its count reader and its resident cell writer may run.
 # Fail-closed call assertions keep unrelated opcode loops out of the proof.
 model="$out/read"
-for handler in enter_repeat enter_branch scan_policy rs_policy_op signature_site \
+for handler in enter_repeat enter_branch scan_policy rs_policy_op \
     rs_hash_op slice join_bits join digits sum_abs verify_equal sighash; do
     goto-instrument --splice-call "$handler,other_family" "$model" "$out/$handler"
     model="$out/$handler"

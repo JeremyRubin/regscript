@@ -29,7 +29,6 @@ HANDLER_JOBS = {
     "timelock": "P_ABS_HEIGHT P_ABS_TIME P_REL_BLOCKS P_REL_TIME512",
     "policy_reserved": "P_RES1 P_RES2",
     "control": "P_IF OP_REPEAT",
-    "sigsite": "P_SIGSITE",
 }
 
 
