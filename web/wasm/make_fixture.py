@@ -68,8 +68,7 @@ GROUPS = [
     ]),
     ("Timelocks, cosigners and recovery", [
         ("register-script", [
-            ("signature-sites", "Repeat · two signature sites", "One key signs twice. SIGSITE here gives each loop iteration its own digest."),
-            ("signature-site-restore", "Signature sites · save and restore", "Save the current site in a register, verify a signature at site 9, then restore the saved site and verify the first signature again."),
+            ("signature-sites", "Two signature positions", "One key signs twice. Each SIGHASH commits to its own byte offset."),
             ("fips-abs-height", "SLH-DSA · minimum block height", "Require an absolute height of at least 1 before checking SLH-DSA."),
             ("fips-abs-time", "SLH-DSA · minimum timestamp", "Require an absolute time of at least 1,700,000,000 before checking SLH-DSA."),
             ("wots-2-of-3", "Winternitz and two of three cosigners", "Require the height lock, a WOTS signature and exactly two valid Schnorr cosignatures."),
@@ -143,7 +142,7 @@ def feature_tour():
     source = Path(__file__).with_name("feature-tour.reg").read_text()
     program = assemble_program(source)
     tx = spending_tx(program, (), bytes(36), 100000, txout(99000, b"\x51"), lock_time=1, sequence=1)
-    signature = bip340.schnorr_sign(tx.context.digest(program, 1), (1).to_bytes(32, "big"), bytes(32))
+    signature = bip340.schnorr_sign(tx.context.digest(program, 0xffffffff), (1).to_bytes(32, "big"), bytes(32))
     stream = bytes.fromhex("012a020000000301") + bytes(range(48)) + signature
     return dict(signed_sample({}, program, stream, tx, None), assembly=source)
 

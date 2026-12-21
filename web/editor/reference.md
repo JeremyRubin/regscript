@@ -298,7 +298,7 @@ selector list denotes either one scalar source or a group of entries from memory
 | Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
 | Double SHA-256 | `HASH256 dst src` |
 | Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS`, or `REL_TIME512`. |
-| Transaction signatures | `SIGSITE site`, `SIGSITE here [register]`, `SIGHASH dst type`, `BIP340SCHNORR dst key signature message` |
+| Transaction signatures | `SIGHASH dst type` (literal or one-byte register, optional `&#124;CODEPOSITION`), `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
 The historical flat-leaf editor also recognizes `RIPEMD160`, `SHA1`, and

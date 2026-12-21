@@ -73,7 +73,7 @@ assert.deepEqual(witnessPlacements(hashlock), [
   {bytes: 87, place: 2}, {bytes: 82, place: 1}, {bytes: 209, place: 3},
 ]);
 assert.deepEqual(witnessPlacements(catalog.find(({id}) => id === "feature-tour").sizes), [
-  {bytes: 576, place: 2}, {bytes: 479, place: 1}, {bytes: 1142, place: 3},
+  {bytes: 571, place: 2}, {bytes: 371, place: 1}, {bytes: 1046, place: 3},
 ]);
 assert.deepEqual(witnessPlacements([{witness: 16}, {witness: 20, taggedWitness: 16}, {witness: 17}]), [
   {bytes: 16, place: 1}, {bytes: 16, place: 1}, {bytes: 17, place: 3},

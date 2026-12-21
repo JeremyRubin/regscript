@@ -10,7 +10,7 @@ from curves.run import deque_spend
 from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from policy_spends import transaction
 from register_deque import BankOp, bank_op, call_routine, deque_program
-from register_fips205 import byte, emit, static_repeat
+from register_fips205 import emit
 from register_vm import Op, PolicyOp, DEQUE_LEAF_VERSION, policy_const, policy_op
 
 
@@ -34,8 +34,8 @@ def samples():
     secret = (3).to_bytes(32, "big")
     prefix = policy_op(PolicyOp.LOADCURVE, 0, 0, SECP256K1) + policy_const(0, bip340.pubkey_gen(secret))
 
-    def verify_signature(reg):
-        return (emit(Op.SIGHASH, 3, 0) + policy_op(PolicyOp.BIP340SCHNORR, 4, 0, reg, 3)
+    def verify_signature(reg, flag=0):
+        return (emit(Op.SIGHASH, 3, flag) + policy_op(PolicyOp.BIP340SCHNORR, 4, 0, reg, 3)
                 + policy_op(PolicyOp.VERIFY, 0, 4))
 
     # Fill the two slots with the committed keys, then verify in insertion order.
@@ -50,17 +50,13 @@ def samples():
     stream = b"".join(bip340.schnorr_sign(digest, sk, bytes(32)) for sk in secrets)
     yield "routine-two-signatures", signed_sample({}, program, stream, tx, None)
 
-    loop = static_repeat(2, policy_op(PolicyOp.SIGSITE, 0, 0xff),
-                         emit(Op.READ, 2, 64), verify_signature(2))
-    restore = (policy_op(PolicyOp.SIGSITE, 0, 0xfe, 1) + emit(Op.READ, 2, 64) + verify_signature(2)
-               + policy_op(PolicyOp.SIGSITE, 0, byte(9)) + emit(Op.READ, 5, 64) + verify_signature(5)
-               + policy_op(PolicyOp.SIGSITE, 0, 1) + verify_signature(2))
-    for name, code, sites in (("signature-sites", loop, (2, 7)), ("signature-site-restore", restore, (2, 9))):
-        program = deque_program([], prefix + code)
-        tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
-        stream = b"".join(bip340.schnorr_sign(tx.context.digest(program, site), secret, bytes(32))
-                          for site in sites)
-        yield name, signed_sample({}, program, stream, tx, None)
+    check = emit(Op.READ, 2, 64) + verify_signature(2, 0x40)
+    program = deque_program([], prefix + check * 2)
+    tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
+    first = len(program) - 2 * len(check) + len(emit(Op.READ, 2, 64))
+    stream = b"".join(bip340.schnorr_sign(tx.context.digest(program, pos), secret, bytes(32))
+                      for pos in (first, first + len(check)))
+    yield "signature-sites", signed_sample({}, program, stream, tx, None)
 
     # The policy tests generate fresh signing keys. Their public programs and
     # accepted witnesses are recorded so a Pages build only needs verification.

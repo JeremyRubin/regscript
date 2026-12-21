@@ -30,10 +30,10 @@ test("published signature programs round-trip through named assembly", async () 
 test("structured conditional, signed arithmetic destinations and curve ID use the specified bytes", () => {
     const source = [
         "LOADCURVE secp256k1;", "IF b1 {", "  MUL r1 stack r2 r3;",
-        "} ELSE {", "  TIMELOCK REL_BLOCKS r5;", "}", "SIGSITE b0;",
+        "} ELSE {", "  TIMELOCK REL_BLOCKS r5;", "}", "MOVE r0 b0;",
         "SIGHASH r7 SINGLE|ANYONECANPAY;", "BIP340SCHNORR r4 r0 r3 r7;", "VERIFY r4;"
     ].join("\n");
-    const bytes = "b0230000b014110503b1200f0203b01205b01b10d783b424000307b01304";
+    const bytes = "b0230000b014110503b1200f0203b01205b01510d783b424000307b01304";
     assert.equal(encode(source), bytes);
     assert.equal(decode(bytes), source);
 });
@@ -77,7 +77,7 @@ test("accidental success markers and malformed assembly get source line diagnost
 
 test("byte offsets map to original source lines through both arms and counted loops", () => {
     const source = ["# program", "", "IF b1 {", "  REPEAT(0..=3) {", "    READ r1 7;", "  }",
-        "} ELSE {", "  # alternate", "  RAW 0x0001d200;", "}", "SIGSITE b0;", "# done"].join("\r\n");
+        "} ELSE {", "  # alternate", "  RAW 0x0001d200;", "}", "MOVE r0 b0;", "# done"].join("\r\n");
     const {bytes, sourceLineAt} = assembleWithMap(source, flat);
     assert.deepEqual(bytes, assemble(source, flat));
     const expected = [3, 3, 3, 3, 3, 4, 4, 4, 5, 5, 9, 9, 9, 9, 11, 11, 11];
@@ -97,22 +97,23 @@ test("REPEAT stores the inclusive last ordinal", () => {
 
 test("source mapping includes extended IF lengths and skips zero-byte source lines", () => {
     const yes = "00".repeat(253);
-    const source = ["IF r1 {", "RAW 0x" + yes + ";", "} ELSE {", "RAW 0x;", "SIGSITE b0;", "}", "READ r0 16;"].join("\n");
+    const source = ["IF r1 {", "RAW 0x" + yes + ";", "} ELSE {", "RAW 0x;", "MOVE r0 b0;", "}", "READ r0 16;"].join("\n");
     const {bytes, sourceLineAt} = assembleWithMap(source, flat);
     assert.deepEqual(bytes, assemble(source, flat));
     assert.deepEqual([0, 6, 7, 259, 260, 261, 262, 263, 264, 265].map(sourceLineAt),
                      [1, 1, 2, 2, 5, 5, 5, 7, 7, null]);
 });
 
-test("scalar, current and saved signature sites round-trip", () => {
-    const source = "REPEAT(0..=2) {\n  SIGSITE here r1;\n  SIGSITE r1;\n}";
-    assert.equal(encode(source), "500207b01bfe01b01b01");
-    assert.equal(decode(encode(source)), source);
-    assert.equal(encode("SIGSITE here;"), "b01bff");
-    assert.equal(decode("b01bff"), "SIGSITE here;");
-    assert.throws(() => assemble("SIGSITE here stack;", flat), /Expected r0 through r14/);
-    assert.throws(() => decode("b01bfe"), /Truncated/);
-    assert.throws(() => assemble("SIGSITE;", flat), /Missing site/);
+test("SIGHASH operands round-trip in two bytes", () => {
+    for (const [operand, hex] of [["DEFAULT", "00"], ["r0", "10"], ["r14|CODEPOSITION", "5e"],
+        ["ALL|ANYONECANPAY|CODEPOSITION", "c1"]]) {
+        const source = `SIGHASH r0 ${operand};`;
+        assert.equal(encode(source), "d0" + hex);
+        assert.equal(decode("d0" + hex), source);
+    }
+    for (const operand of ["0x10", "r15", "0x40", "r1|ANYONECANPAY"])
+        assert.throws(() => encode(`SIGHASH r0 ${operand};`));
+    assert.throws(() => decode("d05f"), /Unassigned/);
 });
 
 const deque = 0xda;
@@ -158,7 +159,7 @@ test("declared bank operations, shared routine ordinal and fused selectors round
 test("deque directory, routine and selector diagnostics retain line and byte context", () => {
     for (const [source, line] of [
         ["MAIN", 1], ["EMPTY u0 b0[1]; MAIN {}", 1], ["EMPTY bytes520* b0[1000]; MAIN {}", 1],
-        ["ROUTINE f0 {} MAIN {}", 1], ["ROUTINE f0 {\nSIGSITE here; } MAIN {}", 2],
+        ["ROUTINE f0 {} MAIN {}", 1], ["ROUTINE f0 {\nSIGHASH r0 r15; } MAIN {}", 2],
         ["ROUTINE f0 {\nCALL f0; } MAIN {}", 2], ["MAIN {\nCALL f0; }", 2],
         ["\nIF r0 {} MAIN {}", 2], ["MAIN {}\nROUTINE f0 {}", 2],
         ["MAIN {\nSLICE BITS r0 b0[0] 0 4 PAD 1; }", 2],
@@ -170,7 +171,7 @@ test("deque directory, routine and selector diagnostics retain line and byte con
         ["80800000", /Nonminimal ULEB128/], ["00018000", /Nonminimal ULEB128/],
         ["000100", /Empty routine/], ["000101f0", /routine contains a SUCCESS/],
         ["0000b03f00", /undeclared routine/], ["000103b03f0000", /Invalid CALL/],
-        ["000103b01bff", /SIGSITE is forbidden/], ["0000bf60", /named register/],
+        ["000103b01bff", /routine contains a SUCCESS/], ["0000bf60", /named register/],
         ["0000b014100500b040ff8000", /Nonminimal ULEB128/]
     ]) assert.throws(() => disassemble(Buffer.from(hex, "hex"), deque), reason, hex);
     assert.doesNotThrow(() => assemble("EMPTY u4160 b0[1000]; MAIN {}", deque));

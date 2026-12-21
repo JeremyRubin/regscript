@@ -53,7 +53,6 @@ const descriptions = {
   "TIMELOCK ABS_TIME": "Require an absolute transaction lock measured in Unix time.",
   "TIMELOCK REL_BLOCKS": "Require a relative sequence lock measured in blocks.",
   "TIMELOCK REL_TIME512": "Require a relative sequence lock measured in 512-second units.",
-  SIGSITE: "Set the signature site from an unsigned source. Use here for this instruction’s index, with an optional register to save it.",
   LOADCURVE: "Select the elliptic curve for subsequent Schnorr checks.",
   REPEAT: "Run once for each index from zero through the last ordinal, inclusive. REPEAT(0..=34) runs 35 times.",
   IF: "Choose a branch using 01 for true or an empty value for false.",
@@ -90,11 +89,11 @@ const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`),
 const labels = {destination:"dst", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
-  pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site",
+  pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex",
   wordFormat:"format", bank:"region", age:"age", routine:"routine", routineId:"fN", initializer:"value",
   memoryType:"type", memorySlot:"bN[count]", binding:"cursor", argument:"[literal or cursor…]"};
 const operandTypes = {
-  destination:"reg|push(b0)", dest:"reg|push(b0)", register:"reg", siteRegister:"reg",
+  destination:"reg|push(b0)", dest:"reg|push(b0)", register:"reg",
   src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
@@ -102,7 +101,7 @@ const operandTypes = {
   age:"uint|reg|indexed age", initializer:'0|b""', memoryType:"uN|bytesW*", memorySlot:"bN[count]", computeUnits:"CU",
   literal:"hex", curveField:"hex", binding:"cursor:bN",
   argument:"hex|cursor", widths:"width pair", pathMode:"mode:depth",
-  hashType:"sighash flag", curve:"curve domain", site:"scalar|here",
+  hashType:"sighash flag", curve:"curve domain",
   wordFormat:"scriptnum|ule|ube", lockMode:"timelock mode",
 };
 const argumentNames = {
@@ -130,7 +129,6 @@ function signature(name) {
   if (name === "FILL") return "FILL(value) type bN[count];";
   if (name === "ROUTINE") return "ROUTINE fN { ... }";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
-  if (name === "SIGSITE") return "SIGSITE site or SIGSITE here [register]";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
   if (name.startsWith("TIMELOCK ")) return name + " amount";
   const fields = argumentNames[name] ?? grammar(name).map(field => labels[field]);
@@ -156,10 +154,8 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque
     case "range": return ["(0..=0)", "(0..=1)", "(0..=34)", "(0..=255)"];
     case "computeUnits": return /^\d+$/.test(prefix) ? [prefix + "CU"] : ["763CU"];
     case "register": return registers;
-    case "siteRegister": return registers;
     case "dest": case "destination": return [...registers, ...(deque ? (banks ? ["push(b0)"] : []) : ["stack"])];
     case "src": case "rhs": return scalar;
-    case "site": return ["here", ...scalar];
     case "vector": {
       const pop = deque ? "pop(b0):" : "pop:";
       const groups = deque && !banks ? [] : prefix.toLowerCase().startsWith(pop)
@@ -175,7 +171,10 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque
     case "pathMode": return ["leaf:1", "node:1"];
     case "lockMode": return timelocks;
     case "curve": return ["secp256k1", "P-521", "EXPLICIT"];
-    case "hashType": return sighashNames;
+    case "hashType": {
+      const types = [...sighashNames, ...registers];
+      return [...types, ...types.map(type => type + "|CODEPOSITION")];
+    }
     case "pad": return ["PAD"];
     case "sliceMode": return sliceModes.filter(mode => insideLoop || !mode.endsWith("[i]"));
     case "wordFormat": return wordFormats;
@@ -195,8 +194,6 @@ function operandHelp(field, name, arg) {
     case "initializer": return descriptions.FILL;
     case "memoryType": return "Use uN for a fixed width in bits or bytesW* for a maximum width in bytes.";
     case "memorySlot": return "Name the next memory region and give its positive capacity, such as b0[3].";
-    case "site": return "Choose an unsigned source or here for this instruction’s index.";
-    case "siteRegister": return "Choose r0–r14 to save the index as four big-endian bytes.";
     case "rhs": return "Choose a scalar source or type 0x followed by literal byte pairs.";
     case "src": return "Use a register, a byte constant (b0–b15), or a run of zeros (z0–z15).";
     case "vector": return "Add sources in order. Use a pop group to consume a suffix in oldest-first order.";
@@ -210,7 +207,7 @@ function operandHelp(field, name, arg) {
     case "pathMode": return "Use leaf:depth or node:depth with a depth from 0 to 127.";
     case "lockMode": return descriptions.TIMELOCK;
     case "curve": return "Choose a registered curve or supply an explicit domain.";
-    case "hashType": return "Choose the transaction signature hash mode.";
+    case "hashType": return "Choose a hash type or a one-byte register. Append |CODEPOSITION to commit to this header offset.";
     case "sliceMode": return "Choose bits or bytes. Indexed modes advance with the loop index.";
     case "wordFormat": return "Choose a minimal signed Script number, unsigned little-endian, or unsigned big-endian.";
     case "literal": return "Type 0x followed by pairs of hexadecimal digits.";
@@ -281,7 +278,7 @@ export function completionAt(text, caret, leafVersion) {
     }
     if (frames.at(-1) === "BATCH") return name === "INVOKE";
     if (memoryDeclarations.includes(name) || ["BUDGET", "MAIN", "ROUTINE", "INVOKE"].includes(name)) return false;
-    return !inRoutine || !["CALL", "SIGSITE", "BATCH"].includes(name);
+    return !inRoutine || !["CALL", "BATCH"].includes(name);
   }
   const choices = (values, describe) => values
     .filter(word => word.toUpperCase().startsWith(prefix.toUpperCase()))
@@ -327,10 +324,6 @@ export function completionAt(text, caret, leafVersion) {
   }
   let fields = grammar(name);
   let form = signature(name);
-  if (name === "SIGSITE" && words[1]?.toLowerCase() === "here") {
-    fields = ["site", "siteRegister"];
-    form = "SIGSITE here [register]";
-  }
   if (name === "LOADCURVE" && words[1]?.toUpperCase() === "EXPLICIT") {
     fields = ["curve", ...Array(6).fill("curveField")];
     form = "LOADCURVE EXPLICIT p a b Gx Gy n";
