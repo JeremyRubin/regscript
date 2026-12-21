@@ -1,4 +1,5 @@
 import RegScript.CSource.Physical.Policy
+import RegScript.CSource.Physical.Compare
 import RegScript.CSource.Physical.Chain
 import RegScript.CSource.Physical.Vector
 import RegScript.CSource.Physical.Path
@@ -21,15 +22,12 @@ def digits (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.digits tr
 def joinBits (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.joinBits true ord dst) := by
   unfold ReleaseMachine.joinBits ReleaseMachine.joinChecked
   normalizeOpcode
+  apply withPair ord
+  intro high low _ _
   opcodeSteps
 
 def sumAbs (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.sumAbs true ord dst) := by
   unfold ReleaseMachine.sumAbs
-  normalizeOpcode
-  opcodeSteps
-
-def verifyEqual (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.verifyEqual true ord dst) := by
-  unfold ReleaseMachine.verifyEqual
   normalizeOpcode
   opcodeSteps
 
