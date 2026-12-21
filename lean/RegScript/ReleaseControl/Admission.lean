@@ -1,4 +1,4 @@
-import RegScript.ReleaseControl
+import RegScript.ReleasePartitions
 
 namespace RegScript.ReleaseControl
 
@@ -21,18 +21,22 @@ theorem bank_not_batch (dst kind : Nat) (args : Bytes) (b : ReleaseBatch.Batch)
   obtain ⟨_,_,hit⟩ := bank_shape got
   contradiction
 
-private def admitted (d : Directory) (tail rest : Bytes) : Atom → Prop
+private def admitted (d : Directory) (h : UInt8) (tail rest : Bytes) : Atom → Prop
   | .call id => id < d.routines.length
   | .batch b => ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) (tail.drop 1) =
       some (b,rest)
-  | _ => True
+  | .bank dst kind id age =>
+    ∃ k bs, tail = k :: bs ∧ dst = h.toNat % 16 ∧ kind = k.toNat ∧
+      (0x40 ≤ kind ∧ kind ≤ 0xa6) ∧
+      bankFrame dst kind bs = some (.special (.bank dst kind id age) rest)
+  | .ordinary .. => False
 
 /-- One pass through the successful frame distinguishes both kinds of
 routine invocation from a bank access with a similar operand prefix. -/
 private theorem admission (d : Directory) (definition : Bool) (loops : Nat)
     (h : UInt8) (tail rest : Bytes) (a : Atom)
     (got : ReleaseControl.frame d definition loops h tail = some (.special a rest)) :
-    admitted d tail rest a := by
+    admitted d h tail rest a := by
   unfold ReleaseControl.frame at got
   split at got
   · simp [bind, Option.bind_eq_some_iff] at got
@@ -55,9 +59,34 @@ private theorem admission (d : Directory) (definition : Bool) (loops : Nat)
             · exact inside
             · simp [guard,inside,failure] at valid
           · split at got
-            · obtain ⟨_,_,rfl⟩ := bank_shape got
-              trivial
+            · rename_i range
+              obtain ⟨_,_,rfl⟩ := bank_shape got
+              exact ⟨k,args,rfl,rfl,rfl,by simpa using range,got⟩
             · split at got <;> simp [bind, Option.bind_eq_some_iff] at got
+
+/-- Only banks, batches and routine calls can use a special frame. -/
+theorem no_special_ordinary {d : Directory} {definition : Bool} {loops : Nat}
+    {h k : UInt8} {tail args rest : Bytes}
+    (got : ReleaseControl.frame d definition loops h tail = some (.special (.ordinary k args) rest)) :
+    False :=
+  admission d definition loops h tail rest _ got
+
+/-- The unread suffix fixes the exact extent of the operand span. -/
+theorem ordinary_bytes {d : Directory} {definition : Bool} {loops : Nat}
+    {h : UInt8} {tail args rest : Bytes}
+    (got : ReleaseControl.frame d definition loops h tail = some (.ordinary (.op args rest))) :
+    tail.take (tail.length - rest.length) = args := by
+  have part : tail = args ++ rest := ReleaseControl.frame_parts _ _ _ _ _ _ got
+  rw [part]
+  simp
+
+theorem bank_wire {d : Directory} {definition : Bool} {loops : Nat}
+    {h : UInt8} {tail rest : Bytes} {dst kind id age}
+    (got : frame d definition loops h tail = some (.special (.bank dst kind id age) rest)) :
+    ∃ k bs, tail = k :: bs ∧ dst = h.toNat % 16 ∧ kind = k.toNat ∧
+      (0x40 ≤ kind ∧ kind ≤ 0xa6) ∧
+      bankFrame dst kind bs = some (.special (.bank dst kind id age) rest) :=
+  admission d definition loops h tail rest _ got
 
 theorem call_bound (d : Directory) (definition : Bool) (loops : Nat)
     (h : UInt8) (tail rest : Bytes) (id : Nat)
