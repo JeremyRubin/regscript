@@ -2214,7 +2214,12 @@ returns to the saved caller depth. [`scanSource_eq`](RegScript/CSourceDeclaredPr
 and `callSource_eq` prove the existence of defined results before
 the caller projects them to acceptance or rejection.
 
-### What does SIGSITE do with four bytes?
+### How did SIGSITE handle four bytes at `65981536`?
+
+The current [SIGHASH rules](../register-script.md#transaction-signatures)
+derive the position at the instruction. The [receipt theorem](RegScript/CSighashReceipt.lean)
+checks both position modes for a SIGHASH at offset zero. The following
+layout and site results describe the earlier interpreter.
 
 There are two distinct limits. A layout walk that returns
 `0xffffffff` fails. A scalar register containing `ff ff ff ff` selects

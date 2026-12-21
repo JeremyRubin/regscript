@@ -418,8 +418,8 @@ the wide `REPEAT`. The decoder caps each block at 512 KiB and total
 expansion at 4,000,000 bytes. The larger per-block cap accommodates
 the diagnostic loop. The two-pass leaf meters each decode separately.
 The one-pass leaf expands a block once, scans it, and then executes it.
-Both experimental leaves omit `SIGSITE`, whose layout calculation
-can reference the entire program.
+Both experimental leaves omitted the former `SIGSITE` instruction,
+whose layout calculation could reference the entire program.
 [Streaming decoder](streaming_vm.inc) · [Replay](streaming_replay.py)
 
 The earlier timing round used interleaved batches on an Apple M4

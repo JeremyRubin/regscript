@@ -7,7 +7,7 @@ revision `65981536`. The release interpreter and C source proofs still
 use the previous SIGSITE rules. They do not yet cover the new SIGHASH
 operands or the removal of SIGSITE.
 
-For the current `0xda` leaf, both C entry point models agree with the
+For the `0xda` leaf at that revision, both C entry point models agree with the
 executable specification on whether a spend passes, the budget it leaves,
 and each work counter. The [resident theorem](../../lean/RegScript/BaseModeProof.lean)
 uses the [compact Zstd entry proof](../../lean/RegScript/ZstdABI.lean)
@@ -149,18 +149,18 @@ CBMC and Z3 check that short reads, leftover bytes and oversize envelopes
 all reject at either depth, for arbitrary stream contents and both literal
 bytes.
 
-The second template executes SIGHASH into register 0 and compares the
-result against a public 32-byte literal. With an authenticated envelope
-at depth zero or one, an empty stream and successful allocation, C accepts
-exactly when the flag is legal, the callback succeeds, and its digest equals
-the literal. A legal flag makes one request at site `UINT32_MAX`.
-Acceptance spends 31 and dispatches twice, leaving 793 at depth zero
-and 921 at depth one. Rejection clears every public counter.
-The native check quantifies independently over all
-256 flags, both callback outcomes and all bytes of the digest and literal.
-It executes the C handlers and checks both walker passes against their
-instruction boundaries. CBMC and CaDiCaL establish the source result.
-Lean separately checks the corresponding authenticated transaction theorem.
+The updated SIGHASH template compares the digest in register 0 with a
+32-byte literal. With an authenticated leaf at depth zero or one, an empty
+stream and successful allocation, it accepts exactly when the operand
+specifies an assigned literal type and the callback returns that literal.
+Register sources fail because the registers start empty. The callback
+receives the resolved type and position zero with `CODEPOSITION` (the
+first instruction), or `UINT32_MAX` without it. Acceptance spends 31
+and leaves 793 at depth zero or 921 at depth one.
+
+Lean checks the transaction receipt. Native replay covers all 256 operand
+bytes at both depths with matching, mismatching and failed callbacks.
+The full symbolic C receipt check remains pending.
 [C harness](sighash_receipt.c) · [Transaction theorem](../../lean/RegScript/CSighashReceipt.lean)
 
 ~~~sh
@@ -330,7 +330,7 @@ exploring infeasible instruction sequences.
 sh interpreter/proofs/check_ordinals.sh
 ```
 
-## Native ordinary-instruction dispatch
+## Native ordinary-instruction dispatch at `65981536`
 
 `CHeader.action_of_op` proves that every successfully framed ordinary
 instruction selects the base, policy or SIGSITE route. The source check

@@ -862,13 +862,18 @@ covers the other stream lengths through 4,000,000 at both depths. Lean proves th
 acceptance condition for every witness stream and budget.
 [Literal theorem](RegScript/CLiteralReceipt.lean)
 
-The SIGHASH template compares all 32 bytes of the callback result with
-the literal. For an authenticated leaf at depth zero or one with an empty
-stream, it accepts exactly when the flag is legal and the callback at the
-initial site succeeds with that literal. It spends 31 and leaves 793
-at depth zero or 921 at depth one.
-CBMC and CaDiCaL verify the C implementation for every flag and digest.
-Lean checks the corresponding transaction receipt separately.
+The updated SIGHASH template compares the digest in register 0 with a
+32-byte literal. With an authenticated leaf at depth zero or one, an empty
+stream and successful allocation, it accepts exactly when the operand
+specifies an assigned literal type and the callback returns that literal.
+Register sources fail because the registers start empty. The callback
+receives the resolved type and position zero with `CODEPOSITION` (the
+first instruction), or `UINT32_MAX` without it. Acceptance spends 31
+and leaves 793 at depth zero or 921 at depth one.
+
+Lean checks the transaction receipt. Native replay covers all 256 operand
+bytes at both depths with matching, mismatching and failed callbacks.
+The full symbolic C receipt check remains pending.
 [SIGHASH theorem](RegScript/CSighashReceipt.lean)
 
 **Every program and every witness stream** are covered by

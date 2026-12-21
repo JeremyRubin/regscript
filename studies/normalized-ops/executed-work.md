@@ -115,7 +115,7 @@ Zero rounds consume zero blocks. The other instructions have ratios at most
 | Dispatch and shared code | One per executed instruction and invocation, plus the callee's work. Charge actual `REPEAT` visits through their bodies. | At most 16 million dispatches. Skipped bodies consume entry scan work. |
 | Interior `TAKE` | `age × ceil(slot stride / 8)`, plus dispatch and value access | At most 128 MB of shifted slot bytes, including length fields. The four-million normalized rule allowed a loose 2.088 GB at 522 bytes per slot. |
 | `BATCH` | Each visit pays for cursor reset bytes, each invocation for dispatch, each argument for assignment and value bytes | At most eight reset or argument-copy bytes per corresponding tick. |
-| `SIGSITE here/save` | `ceil(main bytes / 8)` per executed lookup in the release | At most 128 MB of main rescans. Entry and rescans share the same ticks. |
+| `SIGSITE here/save` | `ceil(main bytes / 8)` per executed lookup in the earlier draft | At most 128 MB of main rescans. Entry and rescans share the same ticks. |
 | Native EC | Current curve-specific load and verification charges, including a verification that returns false | A named secp256k1 check consumes at least 200 ticks, named P-521 at least 3,000. Explicit domains pay by width. |
 
 These are separate upper bounds drawn from a shared balance. A forward
