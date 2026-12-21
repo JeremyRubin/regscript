@@ -13,8 +13,8 @@ private def bytesRead (family : Nat) (args : Bytes) : Nat :=
     (mode.toNat % 128 + (if node == 0xff then 1 else 0)) * (packed.toNat % 32 + 1)
   | _, _ => 0
 
-private theorem base_read_count (ctx : Context) (it : Option Nat) (header : UInt8)
-    (args : Bytes) (s t : Machine) (run : base ctx it header args s = some t) :
+private theorem base_read_count (ctx : Context) (pos : Nat) (it : Option Nat) (header : UInt8)
+    (args : Bytes) (s t : Machine) (run : base ctx pos it header args s = some t) :
     s.stream.length = t.stream.length + bytesRead (header.toNat / 16) args := by
   unfold base at run
   split at run
@@ -55,7 +55,7 @@ private theorem base_read_count (ctx : Context) (it : Option Nat) (header : UInt
       obtain ⟨_, _, _, _, _, debit, _, _, rfl⟩ := run
       rw [Machine.debit_stream debit]
   · simp only [bind, Option.bind_eq_some_iff] at run
-    obtain ⟨_, _, _, debit, _, _, _, _, write⟩ := run
+    obtain ⟨_, _, _, _, _, debit, _, _, _, _, write⟩ := run
     rw [Machine.write_stream write, Machine.debit_stream debit]
   · exact chain_stream_length run
   · contradiction
@@ -109,7 +109,7 @@ mutual
         simp only [execInstr, h, ↓reduceIte, bind, Option.bind_eq_some_iff] at run
         obtain ⟨paid, debit, effect⟩ := run
         rw [← Machine.debit_stream debit]
-        exact base_read_count _ _ _ _ _ _ effect
+        exact base_read_count _ _ _ _ _ _ _ effect
     | loop n len body =>
       simp only [instrReads, bind, pure, Option.bind_eq_some_iff, Option.some.injEq] at shape
       obtain ⟨k, hk, rfl⟩ := shape

@@ -22,7 +22,7 @@ theorem digits_eq (f : Operand.Fetch σ) (e : Env σ) (s : State σ) (sized : Op
     (wire : s.code.unread e.program = sel :: off :: width :: count :: tail) :
     Option.Rel (fun next vm => next.code.unread e.program = tail ∧ Valid e next sizeMax budget ∧
       view e next = vm) (digits f e s ord (header.toNat % 16))
-      (base e.ctx (ord.map UInt8.toNat) header [sel,off,width,count] (view e s)) := by
+      (base e.ctx 0 (ord.map UInt8.toNat) header [sel,off,width,count] (view e s)) := by
   obtain ⟨_, live₁, rest₁⟩ := advance good.1 wire
   obtain ⟨ro, live₂, rest₂⟩ := advance live₁ rest₁
   obtain ⟨rw', live₃, rest₃⟩ := advance live₂ rest₂

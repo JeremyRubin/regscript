@@ -151,7 +151,6 @@ def body (p : BytePins n) (len fmt : Nat) (k : Shape → Body n) : Body n :=
   | 4 => constBody p len k
   | 5 => if len=0 then .reject else arms (offset p 1) (len-1) k
   | 6 => curve p len k
-  | 7 => if len=0 then .reject else select (byteBits (p 0)) 0 fun b => fixed (1+len) (if b=254 then 3 else 2) k
   | 8 => k .marker
   | _ => fixed (1+len) (1+fmt) k
 
@@ -166,14 +165,6 @@ theorem body_eq (p : BytePins n) (kind : UInt8) (bs : List UInt8) (fmt : Nat) (k
     | cons cond sizes =>
       exact arms_eq _ _ _ _ _ _ (offset_eq p f (cond::sizes) enc 1)
   · exact curve_eq _ _ _ _ _ enc
-  · cases bs with
-    | nil => rfl
-    | cons b bs =>
-      rw [if_neg (by simp),select_byte _ _ b (enc 0 (by simp))]
-      by_cases eqn : b=254
-      · subst b; simpa only [UInt8.reduceToNat,if_true,Wire.CPolicyFrame.framed,List.head?_cons,beq_self_eq_true,List.length_cons,Nat.add_comm 1 (bs.length+1)] using fixed_eq (kind::254::bs) 3 k f
-      · have ne : b.toNat≠254 := by simpa [←UInt8.toNat_inj] using eqn
-        simpa [ne,eqn,Wire.CPolicyFrame.framed,Nat.add_comm 1 (bs.length+1)] using fixed_eq (kind::b::bs) 2 k f
   · rfl
   · simp only [Wire.CPolicyFrame.framed]
     simpa only [List.length_cons,Nat.add_comm 1 bs.length] using fixed_eq (kind::bs) (1+fmt) k f

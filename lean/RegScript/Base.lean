@@ -97,9 +97,21 @@ def path (ctx : Context) (iteration : Option Nat) (dst : Nat)
   let (root, final) ← pathLevels ctx pre width n 0 index depth node st
   final.write dst root
 
+/-- The modifier belongs to the instruction. Only the resulting type
+byte is supplied by a register, before any destination write. -/
+def hashType (st : Machine) (operand : UInt8) : Option UInt8 := do
+  let src := operand &&& 0xbf
+  if h : 0x10 ≤ src.toNat ∧ src.toNat < 0x1f then
+    let [t] := st.registers ⟨src.toNat - 16, by omega⟩ | none
+    return t
+  return src
+
+def codePosition (offset : Nat) (operand : UInt8) : Nat :=
+  if operand &&& 0x40 == 0 then 0xffffffff else offset
+
 /-- Execute the operands of one base instruction after its dispatch debit.
 The caller handles structured control and policy instructions. -/
-def base (ctx : Context) (iteration : Option Nat) (header : UInt8)
+def base (ctx : Context) (offset : Nat) (iteration : Option Nat) (header : UInt8)
     (args : Bytes) (st : Machine) : Option Machine := do
   let dst := header.toNat % 16
   match header.toNat / 16, args with
@@ -167,10 +179,11 @@ def base (ctx : Context) (iteration : Option Nat) (header : UInt8)
     let st ← st.debit (units (max left.length right.length))
     guard (left == right)
     return st
-  | 13, [t] =>
+  | 13, [operand] =>
+    let t ← hashType st operand
     guard ([0, 1, 2, 3, 0x81, 0x82, 0x83].contains t)
     let st ← st.debit 25
-    let digest ← ctx.sighash st.site t
+    let digest ← ctx.sighash (codePosition offset operand) t
     guard (digest.length == 32)
     st.write dst digest
   | 14, state :: start :: stop :: packed :: count :: selectors =>

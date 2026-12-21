@@ -44,7 +44,7 @@ mutual
       match i with
       | .op offset header args =>
         observe failure post (if header.toNat / 16 = 11 then
-          policy ctx frame offset (header.toNat % 16) args paid else base ctx frame.ordinals.head? header args paid)
+          policy ctx frame offset (header.toNat % 16) args paid else base ctx offset frame.ordinals.head? header args paid)
       | .branch sel yes no =>
         observe failure (fun v =>
           match v with

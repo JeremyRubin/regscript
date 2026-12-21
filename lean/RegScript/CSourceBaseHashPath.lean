@@ -19,7 +19,7 @@ theorem path_eq (e : Env σ) (s : State σ) (ord : Option UInt8)
     (tail : Bytes) {sizeMax budget : Nat} (good : Valid e s sizeMax budget) (small : budget < 2^32)
     (wire : s.code.unread e.program = p :: i :: mode :: packed :: sel :: tail) :
     Option.Rel (Post e tail sizeMax budget) (path e s ord (header.toNat % 16))
-      (VM.base e.ctx (ord.map UInt8.toNat) header [p,i,mode,packed,sel] (view e s)) := by
+      (VM.base e.ctx 0 (ord.map UInt8.toNat) header [p,i,mode,packed,sel] (view e s)) := by
   simp only [VM.base, family, PathBody.path_spec e.abi]
   apply inputs_eq e s ord true p i (mode :: packed :: sel :: tail) good wire
   intro r pre ix preBytes ixBytes endCode ready valid _ eqPre eqIx _ _ _

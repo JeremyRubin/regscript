@@ -119,7 +119,7 @@ theorem joinBits_base (ctx : Context) (iter : Option Nat) (header hs ls shift ou
     (op : header.toNat / 16 = 4) (left : st.source iter hs = some high)
     (right : st.source iter ls = some low) (hlen : high.length ≤ 8) (llen : low.length ≤ 8)
     (hval : unsigned high = hi.toNat) (lval : unsigned low = lo.toNat) :
-    base ctx iter header [hs,ls,shift,out] st =
+    base ctx 0 iter header [hs,ls,shift,out] st =
       if joinBitsFits hi lo shift out then
         st.write (header.toNat % 16) (bigEndian (joinBitsValue hi lo shift).toNat out.toNat)
       else none := by

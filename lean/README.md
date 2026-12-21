@@ -2,6 +2,11 @@
 
 ## Coverage of the current release
 
+**Proof scope.** The end-to-end results described below apply to
+revision `65981536`. The release interpreter and C source proofs still
+use the previous SIGSITE rules. They do not yet cover the new SIGHASH
+operands or the removal of SIGSITE.
+
 Lean proves agreement on the `0xda` verdict, balance and work counters
 for raw, resident compact Zstd and scheduled P2 witnesses. For P2 the
 source side combines the C decoder and resident verifier models with a

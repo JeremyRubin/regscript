@@ -60,7 +60,7 @@ private theorem branch_pop (ctx : Context) (wire : Bytes) (endArm stop hi : Nat)
 outer frames and machine state. The resulting native continuation handles
 that boundary or propagates the same failure as decoded execution. -/
 theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
-    (admitted : scan wire = .program root) (size : wire.length ≤ 4000000) (fuel pc hi : Nat) (fs : List Saved) (bytes : Bytes)
+    (_admitted : scan wire = .program root) (_size : wire.length ≤ 4000000) (fuel pc hi : Nat) (fs : List Saved) (bytes : Bytes)
     (code : List Instr) (parsed : scanRange fuel pc (ifs fs) (loops fs) bytes [] = .program code)
     (valid : pc ≤ hi) (bounded : hi ≤ wire.length) (view : rangeBytes wire pc hi = bytes)
     (ords : List Nat) (s : Machine) (interval : Interval root code ords) :
@@ -108,11 +108,10 @@ theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
           cases charged : s.debit 1 with
           | none => rfl
           | some paid =>
-            simp only [bind, Option.bind_some, Walker.stepWithSite_eq ctx wire root ords pc head args paid _
-              (Native.selectAt_eq wire root admitted size interval)]
+            simp only [bind, Option.bind_some, Walker.step_eq ctx wire root]
             cases action : (if head.toNat / 16 = 11 then
               policy ctx ⟨root, wire.length, ords⟩ pc (head.toNat % 16) args paid
-              else base ctx ords.head? head args paid) with
+              else base ctx pc ords.head? head args paid) with
             | none => rfl
             | some next =>
               exact ih _ _ _ _ _ decoded (by omega) bounded

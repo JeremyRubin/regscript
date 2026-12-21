@@ -69,9 +69,9 @@ theorem fromAction_eq (header : UInt8) (tail : Bytes) :
 
 private theorem format_range (kind : UInt8) :
     (CPolicyFrame.format kind).toNat ≤ 8 ∧
-    ((CPolicyFrame.format kind).toNat = 7 ↔ kind = 0x1b) := by
+    (CPolicyFrame.format kind).toNat ≠ 7 := by
   have all : ∀ i : Fin 256, (CPolicyFrame.format i.val.toUInt8).toNat ≤ 8 ∧
-      ((CPolicyFrame.format i.val.toUInt8).toNat = 7 ↔ i.val.toUInt8 = 0x1b) := by decide +kernel
+      (CPolicyFrame.format i.val.toUInt8).toNat ≠ 7 := by decide +kernel
   simpa using all ⟨kind.toNat, kind.toNat_lt⟩
 
 private theorem ordinary_format {kind : UInt8} {tail args rest : Bytes}
@@ -86,13 +86,12 @@ private theorem ordinary_format {kind : UInt8} {tail args rest : Bytes}
   · intro fmt; simp [fmt, CPolicyFrame.framed] at h
 
 /-- Every successfully framed ordinary opcode is in the execution routing
-check. Its tag selects base, policy or the dedicated SIGSITE handler. -/
+check. Its tag selects base or policy. -/
 theorem action_of_op (header : UInt8) (tail args rest : Bytes)
     (h : frame header tail = some (.op args rest)) :
     let tag := (action header (tail.headD 0) (!tail.isEmpty)).toNat
     (tag = 2 ∧ header.toNat / 16 ≠ 11) ∨
-      (4 ≤ tag ∧ tag ≤ 11 ∧ tag ≠ 9 ∧ header.toNat / 16 = 11 ∧
-        (tag = 11 ↔ tail.head? = some 0x1b)) := by
+      (4 ≤ tag ∧ tag ≤ 10 ∧ tag ≠ 9 ∧ header.toNat / 16 = 11) := by
   rw [← fromAction_eq] at h
   unfold fromAction at h
   simp only [action]
@@ -125,11 +124,10 @@ theorem action_of_op (header : UInt8) (tail args rest : Bytes)
         all_goals simp_all <;> split at sel <;> simp_all
       obtain ⟨family, rfl⟩ := classification
       have ⟨noIf, noMarker⟩ := ordinary_format h
-      have ⟨bound, sigsite⟩ := format_range kind
+      have ⟨bound, unused⟩ := format_range kind
       right
-      simp only [UInt16.toNat_add, UInt8.toNat_toUInt16, UInt16.reduceToNat, List.head?_cons,
-        Option.some.injEq]
-      rw [← sigsite, family]
+      simp only [UInt16.toNat_add, UInt8.toNat_toUInt16, UInt16.reduceToNat]
+      rw [family]
       omega
 
 end RegScript.Wire.CHeader

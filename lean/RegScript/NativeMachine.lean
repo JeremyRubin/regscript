@@ -20,7 +20,7 @@ structure Resident where
 namespace Resident
 
 def view (s : Resident) : Machine :=
-  s.store.view {stream := s.input.drop s.cursor, work := s.remaining, site := s.cache.site.toNat, curve := s.curve}
+  s.store.view {stream := s.input.drop s.cursor, work := s.remaining, curve := s.curve}
 
 structure Valid (s : Resident) (ctx : Context) (budget : UInt32) : Prop where
   ownership : ∃ free, s.store.Valid free
@@ -64,7 +64,7 @@ theorem write_view {s : Resident} {ctx : Context} {budget : UInt32} (h : s.Valid
     (dst : Nat) (bytes : Bytes) : (s.write dst bytes).map view = s.view.write dst bytes := by
   obtain ⟨free, owns⟩ := h.ownership
   simpa [write, Option.map_map, Function.comp_def, view] using
-    Store.write_eq owns dst bytes {stream := s.input.drop s.cursor, work := s.remaining, site := s.cache.site.toNat, curve := s.curve}
+    Store.write_eq owns dst bytes {stream := s.input.drop s.cursor, work := s.remaining, curve := s.curve}
 
 theorem write_valid {s t : Resident} {ctx : Context} {budget : UInt32} (h : s.Valid ctx budget)
     {dst : Nat} {v : Bytes} (ok : s.write dst v = some t) : t.Valid ctx budget := by
@@ -119,18 +119,20 @@ theorem read_step {s : Resident} {ctx : Context} {budget : UInt32} (h : s.Valid 
 
 /-- The SIGHASH body charges even on a cache hit and can push its digest
 into either a newly allocated or recycled stack cell. -/
-def sighash (s : Resident) (ctx : Context) (header flag : UInt8) : Option Resident := do
+private def fetchDigest (s : Resident) (ctx : Context) (header flag : UInt8) : Option Resident := do
   let paid ← s.debit 25
   let (bytes, cache) ← paid.cache.fetch ctx flag
   let written ← paid.write (header.toNat % 16) bytes
   return {written with cache}
 
-theorem sighash_body {s : Resident} {ctx : Context} {budget : UInt32} (h : s.Valid ctx budget)
-    (it : Option Nat) (header flag : UInt8) (family : header.toNat / 16 = 13) :
+private theorem fetchDigest_body {s : Resident} {ctx : Context} {budget : UInt32} (h : s.Valid ctx budget)
+    (pc : Nat) (it : Option Nat) (header operand flag : UInt8) (family : header.toNat / 16 = 13)
+    (resolved : hashType s.view operand = some flag)
+    (site : codePosition pc operand = s.cache.site.toNat) :
     Option.Rel (fun next logical => next.Valid ctx budget ∧ next.view = logical)
-      (s.sighash ctx header flag) (base ctx it header [flag] s.view) := by
-  rw [← DigestCache.sighash_eq h.cacheAgrees s.view rfl it header flag family]
-  simp only [sighash, DigestCache.sighash, ← debit_view]
+      (s.fetchDigest ctx header flag) (base ctx pc it header [operand] s.view) := by
+  rw [← DigestCache.sighash_eq h.cacheAgrees s.view pc it header operand flag family resolved site]
+  simp only [fetchDigest, DigestCache.sighash, ← debit_view]
   cases paid : s.debit 25 with
   | none => exact .none
   | some p =>
@@ -146,23 +148,36 @@ theorem sighash_body {s : Resident} {ctx : Context} {budget : UInt32} (h : s.Val
       | none => exact .none
       | some next =>
         have hv := write_valid ok out
-        have same : next.cache = s.cache := by
-          unfold write at out
-          cases store : p.store.write (header.toNat % 16) bytes <;> simp [store] at out
-          subst next
-          exact cache
-        have site : cache'.site = next.cache.site := same ▸ DigestCache.fetch_site got
-        apply Option.Rel.some
-        exact ⟨⟨hv.ownership, hv.cursorFits, hv.budgetEq, DigestCache.fetch_agrees h.cacheAgrees got⟩,
-          by simp [view, site]⟩
+        exact .some ⟨⟨hv.ownership, hv.cursorFits, hv.budgetEq, DigestCache.fetch_agrees h.cacheAgrees got⟩, rfl⟩
 
-def selectSite (s : Resident) (site : UInt32) := {s with cache := s.cache.select site}
+def sighash (s : Resident) (ctx : Context) (pc : Nat) (header operand : UInt8) : Option Resident := do
+  let flag ← hashType s.view operand
+  let cache := s.cache.select (codePosition pc operand).toUInt32
+  fetchDigest {s with cache} ctx header flag
 
-theorem selectSite_step {s : Resident} {ctx : Context} {budget : UInt32} (h : s.Valid ctx budget)
-    (site : UInt32) : (s.selectSite site).Valid ctx budget ∧
-    (s.selectSite site).view = {s.view with site := site.toNat} := by
-  refine ⟨⟨h.ownership, h.cursorFits, h.budgetEq, DigestCache.select_agrees h.cacheAgrees site⟩, ?_⟩
-  by_cases equal : site = s.cache.site <;> simp [selectSite, DigestCache.select, equal, view, Store.view]
+theorem sighash_body {s : Resident} {ctx : Context} {budget : UInt32} (h : s.Valid ctx budget)
+    (pc : Nat) (small : pc < 2^32) (it : Option Nat) (header operand : UInt8)
+    (family : header.toNat / 16 = 13) :
+    Option.Rel (fun next logical => next.Valid ctx budget ∧ next.view = logical)
+      (s.sighash ctx pc header operand) (base ctx pc it header [operand] s.view) := by
+  cases resolved : hashType s.view operand with
+  | none =>
+    rw [CCrypto.sighash_correct ctx pc it header operand s.view family]
+    simp only [sighash, resolved, bind, Option.bind_none]
+    exact .none
+  | some flag =>
+    let pos := codePosition pc operand
+    let next := {s with cache := s.cache.select pos.toUInt32}
+    have valid : next.Valid ctx budget :=
+      ⟨h.ownership, h.cursorFits, h.budgetEq, DigestCache.select_agrees h.cacheAgrees _⟩
+    have fits : pos < 2^32 := by unfold pos codePosition; split <;> omega
+    have key : next.cache.site = pos.toUInt32 := by
+      simp only [next, DigestCache.select]
+      split <;> simp_all only
+    simp only [sighash, resolved, bind, Option.bind_some]
+    apply fetchDigest_body valid pc it header operand flag family resolved
+    rw [key]
+    exact (Nat.mod_eq_of_lt fits).symm
 
 def finish (s : Resident) : Option VM.Result :=
   if s.cursor = s.input.length ∧ s.store.mainCount = 0 ∧ s.store.altCount = 0 then

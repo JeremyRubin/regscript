@@ -2,7 +2,7 @@ import RegScript.Common
 
 namespace RegScript.Wire
 
-/-- Ordinary instructions retain their absolute header offset for SIGSITE and
+/-- Ordinary instructions retain their absolute header offset for CODEPOSITION and
 their exact operand bytes for execution. Control bodies share their caller's VM. -/
 inductive Instr where
   | op (offset : Nat) (header : UInt8) (args : Bytes)
@@ -50,9 +50,9 @@ def vector (prefixBytes : Nat) (wire : Bytes) : Option Frame := do
 def policyFrame (header : UInt8) (wire : Bytes) : Option Frame := do
   let kind :: args := wire | none
   let k := kind.toNat
-  if k = 0x10 || k = 0x21 || k = 0x22 || k ≥ 0x2a then return .success
+  if k = 0x1b || k = 0x10 || k = 0x21 || k = 0x22 || k ≥ 0x2a then return .success
   if header != 0xb0 && ((0x11 ≤ k && k ≤ 0x14) || k = 0x19 ||
-      (0x1b ≤ k && k ≤ 0x1f) || k = 0x23) then return .success
+      (0x1c ≤ k && k ≤ 0x1f) || k = 0x23) then return .success
   match k with
   | 0x00 =>
     let (n, _) ← VM.readCompact args
@@ -71,7 +71,6 @@ def policyFrame (header : UInt8) (wire : Bytes) : Option Frame := do
       let (id, _) ← VM.readCompact descriptor
       if id > 1 then return .success
       fixed (2 + compactWidth id) wire
-  | 0x1b => fixed (if args.head? == some 0xfe then 3 else 2) wire
   | 0x01 | 0x16 | 0x1a => fixed 1 wire
   | 0x02 | 0x04 | 0x05 | 0x06 | 0x07 | 0x08 | 0x09
   | 0x25 | 0x26 | 0x27 => fixed 3 wire

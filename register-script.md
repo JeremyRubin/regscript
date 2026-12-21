@@ -649,8 +649,9 @@ by input, site and hash type.
 For example, two distinct `SIGHASH r3 DEFAULT|CODEPOSITION` instructions
 in one program commit to different offsets. A single instruction shared
 by two branches commits to the same offset on either path. To distinguish
-iterations, a program can hash the digest together with an iteration
-identifier and verify a signature on that message.
+callers or iterations, a program can hash the digest together with a
+program-defined caller label or iteration number and verify a signature
+on that message. The program must enforce the intended label or number.
 
 To require a Schnorr transaction signature, supply this digest as the
 message operand of `BIP340SCHNORR` and enforce the returned boolean
@@ -1409,6 +1410,11 @@ and [every transaction receipt](lean/RegScript/ScheduledTransactionRepack.lean)
 and both final balances are unchanged. This property imposes no
 choice of encoder on consensus.
 [Reference tests](demo/test_page_schedule.py) · [Funded examples](lean/check_scheduled.py)
+
+**Proof scope.** The end-to-end results described below apply to
+revision `65981536`. The release interpreter and C source proofs still
+use the previous SIGSITE rules. They do not yet cover the new SIGHASH
+operands or the removal of SIGSITE.
 
 For the `0xda` leaf, Lean checks models of two C entry points against
 the executable specification. `rs_verify` verifies a standalone input,

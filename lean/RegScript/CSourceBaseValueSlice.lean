@@ -66,7 +66,7 @@ theorem slice_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (header flags 
     (wire : s.code.unread e.program = flags :: start :: size :: width :: tail) :
     Option.Rel (fun next vm => next.code.unread e.program = tail ∧ Valid e next sizeMax budget ∧
       view e next = vm) (slice e s ord (header.toNat % 16))
-      (base e.ctx (ord.map UInt8.toNat) header [flags,start,size,width] (view e s)) := by
+      (base e.ctx 0 (ord.map UInt8.toNat) header [flags,start,size,width] (view e s)) := by
   obtain ⟨rf, live₁, rest₁⟩ := advance good.1 wire
   obtain ⟨rs, live₂, rest₂⟩ := advance live₁ rest₁
   obtain ⟨rn, live₃, rest₃⟩ := advance live₂ rest₂

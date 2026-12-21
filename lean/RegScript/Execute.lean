@@ -18,7 +18,7 @@ mutual
     match instr with
     | .op offset header args =>
       if header.toNat / 16 = 11 then policy ctx frame offset (header.toNat % 16) args paid
-      else base ctx frame.ordinals.head? header args paid
+      else base ctx offset frame.ordinals.head? header args paid
     | .branch sel yes no =>
       match ← paid.source frame.ordinals.head? sel with
       | [1] => execCode ctx frame yes paid

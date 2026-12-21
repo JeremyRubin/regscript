@@ -26,7 +26,7 @@ theorem verifyEqual_base (ctx : Context) (iteration : Option Nat) (header sel : 
       else rest = [] ∧ st.source iteration sel = some right)
     (asize : a.toNat = left.length) (bsize : b.toNat = right.length)
     (ca : a.toNat ≤ 520) (cb : b.toNat ≤ 520) :
-    base ctx iteration header (sel :: rest) st = (do
+    base ctx 0 iteration header (sel :: rest) st = (do
       let paid ← st.debit (equalCharge a b).toNat
       guard (left == right)
       return paid) := by
