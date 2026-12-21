@@ -30,8 +30,8 @@ In C the initial three loads precede the guard on the offset symbol. -/
 theorem access {t : Tables} {s : States} (valid : t.Valid) (indices : s.InRange t) :
     ∃ l o m, t.ll.entries[s.ll]? = some l ∧ t.of.entries[s.of]? = some o ∧
       t.ml.entries[s.ml]? = some m ∧ stored l = l ∧ stored o = o ∧ stored m = m ∧
-      l.symbol < llBits.length ∧ l.symbol < llBase.length ∧
-      m.symbol < mlBits.length ∧ m.symbol < mlBase.length ∧ o.symbol < 32 := by
+      l.symbol < Native.llBits.length ∧ l.symbol < Native.llBase.length ∧
+      m.symbol < Native.mlBits.length ∧ m.symbol < Native.mlBase.length ∧ o.symbol < 32 := by
   obtain ⟨l,hl,a⟩ := valid.1.start indices.1
   obtain ⟨o,ho,b⟩ := valid.2.1.start indices.2.1
   obtain ⟨m,hm,c⟩ := valid.2.2.start indices.2.2

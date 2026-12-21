@@ -52,8 +52,8 @@ theorem lookups {pages input origin c tail lit limit stream link initial n s rec
     t.ll.entries.size ≤ 512 ∧ t.of.entries.size ≤ 256 ∧ t.ml.entries.size ≤ 512 ∧
     ∃ l o m, t.ll.entries[s.ll]? = some l ∧ t.of.entries[s.of]? = some o ∧
       t.ml.entries[s.ml]? = some m ∧ stored l = l ∧ stored o = o ∧ stored m = m ∧
-      l.symbol < llBits.length ∧ l.symbol < llBase.length ∧
-      m.symbol < mlBits.length ∧ m.symbol < mlBase.length ∧ o.symbol < 32 := by
+      l.symbol < Native.llBits.length ∧ l.symbol < Native.llBase.length ∧
+      m.symbol < Native.mlBits.length ∧ m.symbol < Native.mlBase.length ∧ o.symbol < 32 := by
   obtain ⟨valid,indices⟩ := visit.valid start.valid.1 header
   obtain ⟨l,o,m⟩ := storage valid
   exact ⟨l,o,m,access valid indices⟩
