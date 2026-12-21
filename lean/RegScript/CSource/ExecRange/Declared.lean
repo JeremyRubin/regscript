@@ -1,3 +1,4 @@
+import RegScript.CSource.Walk.Result
 import RegScript.CSource.ExecRange.Invocation
 import RegScript.CSourceDeclaredBody
 import RegScript.CSource.Directory.Control
@@ -5,36 +6,6 @@ import RegScript.CSource.Directory.Control
 namespace RegScript.CSource.DeclaredWalk
 open ReleaseControl (Directory Effects Invoke)
 open Driver (Scratch)
-
-private theorem deterministic {step : σ → Driver.Status × σ} {l : Driver.Loop} {a : σ}
-    {u v : Driver.Status × σ} (first : Driver.Runs l step a u) (second : Driver.Runs l step a v) : u = v := by
-  induction first generalizing v with
-  | stop f done => cases second with
-    | stop g _ => grind
-    | again g more _ => grind
-  | again f more _ ih => cases second with
-    | stop g done => grind
-    | again g _ tail =>
-      obtain ⟨rfl,rfl⟩ := Prod.mk.inj (f.symm.trans g)
-      exact ih tail
-
-private theorem main_unique {step : σ → Option (Driver.Status × σ)} {s u v}
-    (first : Walk.Returned step s u) (second : Walk.Returned step s v) : u = v := by
-  cases u
-  cases v
-  simpa using deterministic first second
-
-/-- Observe only a return from the source loop. Its termination and the
-inaccessibility of an undefined step are proved on every reachable input. -/
-private noncomputable def result (p : α → Prop) : Option α := by
-  classical
-  exact if h : ∃ out,p out then some h.choose else none
-
-private theorem result_eq {p : α → Prop} {out : α} (h : p out)
-    (unique : ∀ y,p y → y = out) : result p = some out := by
-  classical
-  have yes : ∃ v,p v := ⟨out,h⟩
-  simp [result,yes,unique _ yes.choose_spec]
 
 /-- The C parameters are bounded by the caller's live stack. Extend the
 function to arbitrary mathematical depths by rejecting impossible callers
@@ -53,7 +24,7 @@ noncomputable def callSource (scratch : Scratch) (e : Effects σ) (d : Directory
     if fits defn.peak ords.length ifs then
       let step := ReleaseExecHeader.step e (fun _ _ _ _ => none) d true ords defn.bytes
       let start := RoutineCall.start defn.bytes scratch ords ifs s
-      result (RoutineCall.Runs (ifs+ords.length) step start)
+      Walk.result (RoutineCall.Runs (ifs+ords.length) step start)
     else some none
 
 noncomputable def call (scratch : Scratch) (e : Effects σ) (d : Directory) (defs : List DeclaredBody.Def) :
@@ -108,7 +79,7 @@ theorem callSource_eq (scratch : Scratch) (e : Effects σ) (d : Directory)
     · have walk := ExecRange.callRoutine e d defn.bytes defn.summary.code scratch ords ifs s size scan
         (by rw [peak] at fits; exact fits)
       simp only [bind,Option.map_some,Option.bind_some,DeclaredBody.Def.ofChecked,guard,fits_eq,fits,pure]
-      exact result_eq walk (fun _ other => RoutineCall.unique other walk)
+      exact Walk.result_eq walk (fun _ other => RoutineCall.unique other walk)
     · simp [guard,bind,fits_eq,fits,failure,DeclaredBody.Def.ofChecked]
 
 theorem call_eq (scratch : Scratch) (e : Effects σ) (d : Directory) (defs : List ReleaseReplay.Definition)
@@ -123,7 +94,7 @@ theorem call_eq (scratch : Scratch) (e : Effects σ) (d : Directory) (defs : Lis
 The ordinary interpreter view below keeps just the script result. -/
 noncomputable def mainUsing (scratch : Scratch) (d : Directory) (s : σ)
     (step : ExecRange.Transition σ) : Option (Option σ) := do
-  let (tag,t) ← result (Walk.Returned step (Walk.start d.main scratch s))
+  let (tag,t) ← Walk.result (Walk.Returned step (Walk.start d.main scratch s))
   return if DequeControl.plan.complete tag then some t.payload else none
 
 noncomputable def main (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
@@ -139,7 +110,7 @@ theorem mainUsing_eq (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
       some (ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s) := by
   obtain ⟨tag,t,trace,obs⟩ := ExecRange.mainWalk e call d d.main scratch s agree size scanned
   unfold mainUsing
-  rw [result_eq trace (fun _ other => main_unique other trace)]
+  rw [Walk.result_eq trace (fun _ other => Walk.Returned.unique other trace)]
   cases ans : ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s with
   | none => rw [ans] at obs; simp [DequeControl.complete_eq,obs]
   | some u => rw [ans] at obs; simp [DequeControl.complete_eq,obs.1,obs.2]
