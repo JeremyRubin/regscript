@@ -1,5 +1,5 @@
 import RegScript.CSource.Value.DigitLoop
-import RegScript.CSource.Memory.OperandSize
+import RegScript.CSource.Physical.Consume
 import RegScript.CSource.Physical.Lowering
 import RegScript.CSource.Physical.Result
 
@@ -69,67 +69,15 @@ private theorem checked_eq (dst : Nat) (v : Bytes) (small : v.length ≤ 520) :
       show ¬ ValueDigits.fits off.toNat width.toNat count.toNat v.length = true from ok]
     rfl
 
-private def load (m : Machine ctx) (x : ValueInput) : Option Bytes := do
-  if let .pointer p n := x then
-    let mem := m.cells.shared ctx.backing ctx.bankBytes m.table.arena
-    guard (p.offset + n ≤ mem.capacity p.block)
-  return m.value x
-
-private theorem load_eq {m : Machine ctx} {x : ValueInput} (live : m.live x) :
-    load m x = some (m.value x) := by
-  cases x with
-  | pointer p n =>
-    have valid := (ValueInput.pointer_valid m.fits m.bound live).1
-    change p.offset + n ≤
-      (m.cells.shared ctx.backing ctx.bankBytes m.table.arena).capacity p.block at valid
-    simp only [load,guard,if_pos valid]
-    rfl
-  | buffer _ | digest _ _ => rfl
-
 private def fillAndWrite (dst : Nat) (v : Bytes) (a : Args) : Action ctx (finish dst v a) :=
   bindAction (liftAction _) fun out => write dst out
-
-/-- Preserve the borrowed pointer across all reads and charging. A
-failed read, range check or debit stops before the first field load. -/
-private def action (ord : Option Nat) (dst : Nat) :
-    Action ctx (ReleaseWords.operand (ReleaseMachine.effects ord) >>= checked dst) where
-  run m := do
-    let (x,t) ← (operandInput ord).run m
-    let (a,u) ← (beforeLoop x.length).val.run t
-    let v ← load u x
-    (fillAndWrite dst v a).run u
-  correct m := by
-    change _ = (ReleaseWords.operand (ReleaseMachine.effects ord) (view m)).bind
-      (fun (v,s) => checked dst v s)
-    rw [← (operandInput ord).correct m]
-    dsimp only [bind]
-    cases first : (operandInput ord).run m with
-    | none => rfl
-    | some pair =>
-      obtain ⟨x,t⟩ := pair
-      have live := (operandInput ord).live m x t first
-      have small : (t.value x).length ≤ 520 := by
-        apply operand_size (ord := ord) (m := m) (t := t)
-        simp only [operand,Source.load,first,Option.map_some]
-      change _ = checked dst (t.value x) (view t)
-      rw [checked_eq dst _ small,← ValueInput.names_length live]
-      change _ = (prepare x.length (view t)).bind (fun (a,u) => finish dst (t.value x) a u)
-      rw [← (beforeLoop x.length).val.correct t]
-      dsimp only [Option.bind_some]
-      cases paid : (beforeLoop x.length).val.run t with
-      | none => rfl
-      | some result =>
-        obtain ⟨a,u⟩ := result
-        obtain ⟨cells,slots⟩ := (beforeLoop x.length).property t a u paid
-        obtain ⟨held,same⟩ := Machine.retained live cells slots
-        simp only [Option.map_some,Option.bind_some,load_eq held,same]
-        exact (fillAndWrite dst (t.value x) a).correct u
 
 end Digits
 
 def digits (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.digits true ord dst) := by
   unfold ReleaseMachine.digits
   normalizeOpcode
-  exact Digits.action ord dst
+  exact (operandInput ord).consume (fun h => operand_size h) Digits.beforeLoop
+    (Digits.fillAndWrite dst) (Digits.checked_eq dst)
 
 end RegScript.CSource.Physical
