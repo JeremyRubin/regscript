@@ -105,7 +105,6 @@ private theorem operand_eq : operand = CSource.ReleaseEffects.operand := by
   rw [operand, choose_eq, CSource.ReleaseEffects.choose_eq, CSource.ReleaseEffects.operand_eq]
 
 specialize_service opInput from ReleaseMachine.input using operand_eq
-specialize_service opSelectSite from ReleaseMachine.selectSite using effects_eq, Registers.debit_eq
 specialize_service opCurve from ReleaseMachine.curve using choose_eq, Registers.debit_eq, fetchCode_eq, readCompactCode_eq
 specialize_service opFinishSignature from ReleaseMachine.finishSignature using write_eq, Registers.debit_eq
 specialize_service opSignature from ReleaseMachine.signature using opFinishSignature_eq
@@ -121,7 +120,7 @@ theorem opBytesOp_eq : opBytesOp = ReleaseMachine.bytesOp := by
 specialize_service opHash256 from ReleaseMachine.hash256 using opInput_eq, choose_eq, Registers.debit_eq, hashCount_eq
 private theorem boundaryService : @Packing.boundary State = @ReleaseWords.boundary State := by rw [Packing.boundary_eq]
 specialize_service opRunArm from ReleaseMachine.runArm using opInput_eq, opCurve_eq, opVerifySchnorr_eq, opHash256_eq, opBytesOp_eq, choose_eq, arithService, cArithService, Opcode.truth_eq, equalService, ValueNumber.operand_eq, Registers.debit_eq, boundaryService, Packing.timelock_eq, fetchCode_eq, readCompactCode_eq
-specialize_service opPolicy from ReleaseMachine.policy using opSelectSite_eq, opRunArm_eq
+specialize_service opPolicy from ReleaseMachine.policy using opRunArm_eq
 specialize_service opReadValue from ReleaseMachine.readValue using operand_eq
 specialize_service opSlice from ReleaseMachine.slice using choose_eq, Fields.slice_eq, Registers.debit_eq
 specialize_service opDigits from ReleaseMachine.digits using opReadValue_eq, choose_eq, Fields.digits_eq, Registers.debit_eq

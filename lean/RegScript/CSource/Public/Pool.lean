@@ -61,7 +61,7 @@ theorem step (a : Allocator) (c : Cleanup) (ctx : Context) (tx : Host.Tx)
   intro input failure
   have h := publish_eq a c ticks input w bytes slots false
   have value : publishedResult ticks input = Scheduled.verify tx i.toUInt32 witness ticks :=
-    scheduled_result _ _ _ _ _ _ _ _
+    scheduled_result _ _ _ _ _ _ _
   have reset : (if input.isSome then failure else false) = failure := by
     unfold failure
     cases input <;> rfl
