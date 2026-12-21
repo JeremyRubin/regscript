@@ -1,4 +1,4 @@
-import RegScript.NanoRowTruth
+import RegScript.Nano.Values.RowTruth
 
 namespace RegScript.NanoBase.LogicRow
 open Std.Tactic.BVDecide CompiledMerkle ValueProgram

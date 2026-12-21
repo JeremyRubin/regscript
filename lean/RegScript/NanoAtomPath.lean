@@ -1,4 +1,4 @@
-import RegScript.NanoScanOffsets
+import RegScript.Nano.Scan.Offsets
 import RegScript.ReleaseSiteFocus
 
 namespace RegScript.NanoBase.AtomPath

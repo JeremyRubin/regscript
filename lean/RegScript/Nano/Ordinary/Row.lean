@@ -1,6 +1,6 @@
 import RegScript.Nano.Encoding.ByteALU
 import RegScript.Nano.Arithmetic.Charge
-import RegScript.NanoLogicRow
+import RegScript.Nano.Values.LogicRow
 
 namespace RegScript.NanoBase.OrdinaryRow
 open Std.Tactic.BVDecide ValueProgram VM.CPolicyBytes

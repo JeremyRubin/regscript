@@ -1,5 +1,5 @@
-import RegScript.NanoDigestEvaluation
-import RegScript.NanoWalkSegments
+import RegScript.Nano.Hashing.DigestEvaluation
+import RegScript.Nano.Walk.Segments
 import RegScript.Nano.Walk.Payload
 
 namespace RegScript.NanoBase.WalkHashOps

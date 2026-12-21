@@ -1,5 +1,5 @@
 import RegScript.Nano.Walk.Transaction
-import RegScript.NanoWalkMeter
+import RegScript.Nano.Walk.Meter
 import RegScript.ReleaseOrdinary
 
 open RegScript RegScript.NanoBase

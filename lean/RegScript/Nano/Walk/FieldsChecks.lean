@@ -1,5 +1,5 @@
-import RegScript.NanoWalkSum
-import RegScript.NanoWalkMeter
+import RegScript.Nano.Walk.Sum
+import RegScript.Nano.Walk.Meter
 import RegScript.ReleaseOrdinary
 
 namespace RegScript.NanoBase.WalkFields.Checks

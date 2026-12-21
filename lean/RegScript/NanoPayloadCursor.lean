@@ -1,6 +1,6 @@
 import RegScript.NanoMountedRow
 import RegScript.NanoOriginalAdmission
-import RegScript.NanoPresentedPins
+import RegScript.Nano.Presented.Pins
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 600000

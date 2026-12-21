@@ -1,6 +1,6 @@
 import RegScript.NanoScannedPolicy
 import RegScript.NanoOrdinaryRelease
-import RegScript.NanoWalkArithmetic
+import RegScript.Nano.Walk.Arithmetic
 import RegScript.CTimelock
 
 namespace RegScript.NanoBase.ScannedOperands

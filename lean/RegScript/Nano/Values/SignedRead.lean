@@ -1,5 +1,5 @@
-import RegScript.NanoSignedDigits
-import RegScript.NanoRowTruth
+import RegScript.Nano.Values.SignedDigits
+import RegScript.Nano.Values.RowTruth
 
 namespace RegScript.NanoBase.RowWord
 open Std.Tactic.BVDecide CompiledMerkle ValueProgram ShaMessage VM

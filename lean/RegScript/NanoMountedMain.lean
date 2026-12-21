@@ -1,6 +1,6 @@
 import RegScript.NanoMountedDirectory
 import RegScript.NanoTapeMain
-import RegScript.NanoPresentedWalk
+import RegScript.Nano.Presented.Walk
 
 namespace RegScript.NanoBase.MountedMain
 open ReleaseControl DirectorySpans TapeWalk TapeRefinement MountedScan TapeInvocation

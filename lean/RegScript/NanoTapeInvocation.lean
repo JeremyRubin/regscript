@@ -1,5 +1,5 @@
 import RegScript.NanoTapeRefinement
-import RegScript.NanoScanOffsets
+import RegScript.Nano.Scan.Offsets
 
 namespace RegScript.NanoBase.TapeInvocation
 open ReleaseControl ProgramTokens ControlBranch TapeWalk TapeRefinement

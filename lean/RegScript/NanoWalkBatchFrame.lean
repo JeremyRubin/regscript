@@ -1,5 +1,5 @@
-import RegScript.NanoWalkBatch
-import RegScript.NanoTapeField
+import RegScript.Nano.Walk.Batch
+import RegScript.Nano.Control.TapeField
 import RegScript.NanoTapeInvocation
 
 namespace RegScript.NanoBase.WalkBatch

@@ -1,4 +1,4 @@
-import RegScript.NanoRowWord
+import RegScript.Nano.Values.RowWord
 import RegScript.Nano.Values.ValueBytes
 
 namespace RegScript.NanoBase.RowWord

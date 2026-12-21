@@ -1,4 +1,4 @@
-import RegScript.NanoSignedRead
+import RegScript.Nano.Values.SignedRead
 
 namespace RegScript.NanoBase.RowEncoding
 open Std.Tactic.BVDecide CompiledMerkle ValueProgram ShaMessage RowWord

@@ -1,5 +1,5 @@
 import RegScript.Nano.Walk.Fields
-import RegScript.NanoWalkEqual
+import RegScript.Nano.Walk.Equal
 import RegScript.CValueSlice
 
 namespace RegScript.NanoBase.WalkFields

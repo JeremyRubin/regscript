@@ -1,4 +1,4 @@
-import RegScript.NanoScanInput
+import RegScript.Nano.Scan.Input
 
 namespace RegScript.NanoBase.ScanMachine
 open CandidateProbe ReleaseControl

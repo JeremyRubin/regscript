@@ -1,7 +1,7 @@
 import RegScript.NanoOrdinaryArguments
 import RegScript.NanoOrdinaryInstruction
 import RegScript.NanoSelectedValue
-import RegScript.NanoPresentedWalk
+import RegScript.Nano.Presented.Walk
 import RegScript.ReleaseOrdinary
 
 set_option maxRecDepth 16384

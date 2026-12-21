@@ -1,4 +1,4 @@
-import RegScript.NanoWalkSum
+import RegScript.Nano.Walk.Sum
 import RegScript.NanoFieldRows
 import RegScript.Nano.Storage.StoreEmbedding
 

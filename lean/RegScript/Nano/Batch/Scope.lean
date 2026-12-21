@@ -1,4 +1,4 @@
-import RegScript.NanoWalkBatch
+import RegScript.Nano.Walk.Batch
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.WalkBatch

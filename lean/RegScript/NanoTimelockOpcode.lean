@@ -1,5 +1,5 @@
 import RegScript.Nano.Walk.Transaction
-import RegScript.NanoWalkEqual
+import RegScript.Nano.Walk.Equal
 import RegScript.CSourceTimelockValue
 
 namespace RegScript.NanoBase.WalkTransaction

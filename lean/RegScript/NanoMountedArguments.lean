@@ -1,4 +1,4 @@
-import RegScript.NanoWalkArithmetic
+import RegScript.Nano.Walk.Arithmetic
 
 namespace RegScript.NanoBase.WalkArithmetic
 open ArithmeticCall OperandFrame CandidateProbe ReleaseMachine

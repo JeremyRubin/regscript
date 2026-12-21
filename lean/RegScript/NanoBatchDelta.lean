@@ -1,4 +1,4 @@
-import RegScript.NanoWalkBatch
+import RegScript.Nano.Walk.Batch
 
 namespace RegScript.NanoBase.WalkBatch
 open ControlBranch CandidateProbe OperandFrame

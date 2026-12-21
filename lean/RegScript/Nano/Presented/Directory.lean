@@ -1,4 +1,4 @@
-import RegScript.NanoPresentedPins
+import RegScript.Nano.Presented.Pins
 import RegScript.Nano.Directory.Machine
 import RegScript.Nano.Control.RecordLayout
 

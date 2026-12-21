@@ -1,4 +1,4 @@
-import RegScript.NanoWalkEncoding
+import RegScript.Nano.Walk.Encoding
 import RegScript.NanoLiteralSource
 import RegScript.NanoFramedPolicy
 import RegScript.NanoOperandBounds

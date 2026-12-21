@@ -1,5 +1,5 @@
 import RegScript.Nano.Walk.Fields
-import RegScript.NanoBatchAge
+import RegScript.Nano.Batch.Age
 
 namespace RegScript.NanoBase.WalkSum
 open OperandFrame ControlBranch Std.Tactic.BVDecide

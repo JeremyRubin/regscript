@@ -1,5 +1,5 @@
-import RegScript.NanoPresentedAdmission
-import RegScript.NanoScanRelative
+import RegScript.Nano.Presented.Admission
+import RegScript.Nano.Scan.Relative
 
 namespace RegScript.NanoBase.PresentedScan
 open CandidateProbe

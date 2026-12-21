@@ -1,5 +1,5 @@
 import RegScript.NanoHashRound
-import RegScript.NanoWalkEqual
+import RegScript.Nano.Walk.Equal
 import RegScript.Nano.Bank.Codec
 
 namespace RegScript.NanoBase.WalkHashOps

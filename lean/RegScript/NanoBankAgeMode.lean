@@ -1,5 +1,5 @@
 import RegScript.NanoBankAgeWord
-import RegScript.NanoTapeField
+import RegScript.Nano.Control.TapeField
 
 namespace RegScript.NanoBase.WalkBank
 open OperandFrame ReleaseMachine CandidateProbe ControlBranch

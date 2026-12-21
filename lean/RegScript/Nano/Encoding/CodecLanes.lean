@@ -1,5 +1,5 @@
-import RegScript.NanoRowEncoding
-import RegScript.NanoGateTransfer
+import RegScript.Nano.Values.RowEncoding
+import RegScript.Nano.Control.GateTransfer
 import RegScript.Nano.Encoding.Packing
 
 namespace RegScript.NanoBase.RowEncoding

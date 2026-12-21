@@ -1,5 +1,5 @@
-import RegScript.NanoWalkHashOps
-import RegScript.NanoWalkMeter
+import RegScript.Nano.Walk.HashOps
+import RegScript.Nano.Walk.Meter
 import RegScript.ReleaseOrdinary
 
 namespace RegScript.NanoBase.WalkHashOps.Checks

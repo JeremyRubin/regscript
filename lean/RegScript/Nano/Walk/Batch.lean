@@ -1,6 +1,6 @@
 import RegScript.Nano.Segments.LiteralRow
-import RegScript.NanoBatchAge
-import RegScript.NanoBatchDeltaWidth
+import RegScript.Nano.Batch.Age
+import RegScript.Nano.Batch.DeltaWidth
 import RegScript.Nano.Control.LoopOrdinal
 import RegScript.Nano.Batch.Frame
 import RegScript.Nano.Control.ControlBranch

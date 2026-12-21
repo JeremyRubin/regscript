@@ -1,4 +1,4 @@
-import RegScript.NanoBatchScope
+import RegScript.Nano.Batch.Scope
 import RegScript.NanoBatchRegions
 import RegScript.NanoMountedValues
 import RegScript.Nano.Storage.StoreRegister

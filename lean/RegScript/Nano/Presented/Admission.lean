@@ -1,4 +1,4 @@
-import RegScript.NanoPresentedDirectory
+import RegScript.Nano.Presented.Directory
 import RegScript.Nano.Program.PortProgram
 import RegScript.Nano.Admission.EntryReceipt
 

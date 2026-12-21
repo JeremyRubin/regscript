@@ -1,4 +1,4 @@
-import RegScript.NanoWalkSegments
+import RegScript.Nano.Walk.Segments
 import RegScript.NanoRollRows
 
 namespace RegScript.NanoBase.WalkSegments

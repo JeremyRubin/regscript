@@ -1,4 +1,4 @@
-import RegScript.NanoWalkHashOps
+import RegScript.Nano.Walk.HashOps
 import RegScript.NanoAtomBytes
 
 namespace RegScript.NanoBase.WalkHashOps

@@ -1,5 +1,5 @@
-import RegScript.NanoScanMachine
-import RegScript.NanoScanOffsets
+import RegScript.Nano.Scan.Machine
+import RegScript.Nano.Scan.Offsets
 
 namespace RegScript.NanoBase.ScanMachine
 open ReleaseControl

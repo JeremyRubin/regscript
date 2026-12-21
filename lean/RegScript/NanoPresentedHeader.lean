@@ -1,4 +1,4 @@
-import RegScript.NanoPresentedDirectory
+import RegScript.Nano.Presented.Directory
 
 namespace RegScript.NanoBase.PresentedFrame
 open CandidateProbe

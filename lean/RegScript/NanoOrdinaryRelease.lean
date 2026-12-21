@@ -1,4 +1,4 @@
-import RegScript.NanoWalkOrdinary
+import RegScript.Nano.Walk.Ordinary
 import RegScript.ReleasePolicy
 
 namespace RegScript.NanoBase.OrdinaryRow

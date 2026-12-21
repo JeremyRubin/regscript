@@ -1,5 +1,5 @@
 import RegScript.NanoCursorState
-import RegScript.NanoPresentedWalk
+import RegScript.Nano.Presented.Walk
 
 set_option maxRecDepth 8192
 

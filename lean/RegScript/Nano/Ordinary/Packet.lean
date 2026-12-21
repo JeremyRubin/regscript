@@ -1,4 +1,4 @@
-import RegScript.NanoOrdinaryRow
+import RegScript.Nano.Ordinary.Row
 import RegScript.Nano.Operand.Route
 import RegScript.Nano.Control.LocalCall
 

@@ -1,4 +1,4 @@
-import RegScript.NanoPresentedScan
+import RegScript.Nano.Presented.Scan
 import RegScript.NanoDirectoryRefinement
 import RegScript.NanoScanBounds
 import RegScript.NanoLiveWindow

@@ -1,4 +1,4 @@
-import RegScript.NanoOrdinaryPacket
+import RegScript.Nano.Ordinary.Packet
 import RegScript.Nano.Arithmetic.Call
 
 set_option maxRecDepth 8192

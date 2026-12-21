@@ -1,11 +1,11 @@
 import RegScript.NanoFreshEvaluation
 import RegScript.NanoFreshArray
 import RegScript.NanoFreshOutside
-import RegScript.NanoPresentedWalk
+import RegScript.Nano.Presented.Walk
 import RegScript.NanoReceiptStage
 import RegScript.Nano.Walk.Payload
-import RegScript.NanoWalkHashOps
-import RegScript.NanoWalkSum
+import RegScript.Nano.Walk.HashOps
+import RegScript.Nano.Walk.Sum
 
 namespace RegScript.NanoBase.PresentedExecution
 open OperandFrame CandidateProbe PooledEntry

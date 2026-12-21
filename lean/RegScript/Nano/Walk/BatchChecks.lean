@@ -1,4 +1,4 @@
-import RegScript.NanoBatchScope
+import RegScript.Nano.Batch.Scope
 
 namespace RegScript.NanoBase.WalkBatch.Checks
 open ControlBranch OperandFrame

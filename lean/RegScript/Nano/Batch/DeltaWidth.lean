@@ -1,4 +1,4 @@
-import RegScript.NanoTapeField
+import RegScript.Nano.Control.TapeField
 import RegScript.Nano.Encoding.UlebWidth
 
 namespace RegScript.NanoBase.BatchDeltaWidth

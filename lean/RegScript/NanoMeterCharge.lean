@@ -1,4 +1,4 @@
-import RegScript.NanoWalkMeterEvaluation
+import RegScript.Nano.Walk.MeterEvaluation
 
 namespace RegScript.NanoBase.WalkMeter
 open RegScript.ReleaseMachine ExecMeter

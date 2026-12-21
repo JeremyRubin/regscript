@@ -1,5 +1,5 @@
-import RegScript.NanoWalkSegments
-import RegScript.NanoWalkEqual
+import RegScript.Nano.Walk.Segments
+import RegScript.Nano.Walk.Equal
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.WalkSegments

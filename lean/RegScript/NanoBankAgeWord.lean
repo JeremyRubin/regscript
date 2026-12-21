@@ -1,5 +1,5 @@
 import RegScript.Nano.Walk.Bank
-import RegScript.NanoWalkEqual
+import RegScript.Nano.Walk.Equal
 import RegScript.SLHFields
 
 namespace RegScript.NanoBase.WalkBank

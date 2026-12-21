@@ -1,5 +1,5 @@
 import RegScript.Nano.Control.RecordTape
-import RegScript.NanoScanSpace
+import RegScript.Nano.Scan.Space
 
 namespace RegScript.NanoBase.ScanInput
 open ReleaseControl ProgramTokens CandidateProbe

@@ -1,16 +1,16 @@
 import RegScript.Nano.Meter.Fee
-import RegScript.NanoPresentedScan
-import RegScript.NanoConditionFrame
+import RegScript.Nano.Presented.Scan
+import RegScript.Nano.Control.ConditionFrame
 import RegScript.Nano.Control.RoutineTape
 import RegScript.Nano.Control.TapeWalk
-import RegScript.NanoWalkArithmetic
+import RegScript.Nano.Walk.Arithmetic
 import RegScript.Nano.Walk.Bank
-import RegScript.NanoWalkEqual
-import RegScript.NanoWalkEncoding
-import RegScript.NanoBatchScope
-import RegScript.NanoWalkMeterEvaluation
-import RegScript.NanoWalkOrdinary
-import RegScript.NanoWalkStack
+import RegScript.Nano.Walk.Equal
+import RegScript.Nano.Walk.Encoding
+import RegScript.Nano.Batch.Scope
+import RegScript.Nano.Walk.MeterEvaluation
+import RegScript.Nano.Walk.Ordinary
+import RegScript.Nano.Walk.Stack
 
 namespace RegScript.NanoBase.PresentedWalk
 open OperandFrame

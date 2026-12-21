@@ -1,6 +1,6 @@
 import RegScript.NanoMountedOperand
 import RegScript.NanoOperandBounds
-import RegScript.NanoWalkEqual
+import RegScript.Nano.Walk.Equal
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace

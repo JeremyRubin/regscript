@@ -1,4 +1,4 @@
-import RegScript.NanoWalkMeter
+import RegScript.Nano.Walk.Meter
 import RegScript.Nano.Control.ControlBranch
 
 namespace RegScript.NanoBase.WalkMeter

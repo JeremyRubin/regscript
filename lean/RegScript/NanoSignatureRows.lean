@@ -1,5 +1,5 @@
 import RegScript.NanoCurveLoad
-import RegScript.NanoWalkEqual
+import RegScript.Nano.Walk.Equal
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.WalkCurve

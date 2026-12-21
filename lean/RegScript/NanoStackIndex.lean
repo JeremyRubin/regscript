@@ -1,4 +1,4 @@
-import RegScript.NanoWalkStack
+import RegScript.Nano.Walk.Stack
 import RegScript.NanoBankAgeWord
 
 namespace RegScript.NanoBase.WalkStack

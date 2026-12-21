@@ -1,4 +1,4 @@
-import RegScript.NanoRowDigits
+import RegScript.Nano.Values.RowDigits
 
 namespace RegScript.NanoBase.RowWord
 open Std.Tactic.BVDecide CompiledMerkle ValueProgram ShaMessage VM

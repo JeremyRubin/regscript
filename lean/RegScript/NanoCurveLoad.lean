@@ -1,6 +1,6 @@
 import RegScript.NanoCurveSave
 import RegScript.NanoFramedPolicy
-import RegScript.NanoWalkMeter
+import RegScript.Nano.Walk.Meter
 
 namespace RegScript.NanoBase.WalkCurve
 open OperandFrame CandidateProbe ControlBranch ReleaseMachine

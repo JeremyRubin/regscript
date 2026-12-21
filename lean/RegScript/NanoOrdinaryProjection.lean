@@ -1,4 +1,4 @@
-import RegScript.NanoOrdinaryFrame
+import RegScript.Nano.Ordinary.Frame
 
 namespace RegScript.NanoBase.OrdinaryFrame
 open OperandFrame CandidateProbe

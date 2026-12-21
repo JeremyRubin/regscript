@@ -1,4 +1,4 @@
-import RegScript.NanoWalkOrdinary
+import RegScript.Nano.Walk.Ordinary
 import RegScript.NanoMountedArguments
 
 namespace RegScript.NanoBase.WalkOrdinary

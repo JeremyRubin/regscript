@@ -1,5 +1,5 @@
 import RegScript.NanoMountedArithmetic
-import RegScript.NanoPresentedWalk
+import RegScript.Nano.Presented.Walk
 
 set_option maxRecDepth 16384
 

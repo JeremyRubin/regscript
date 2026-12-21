@@ -1,4 +1,4 @@
-import RegScript.NanoScanRelative
+import RegScript.Nano.Scan.Relative
 
 namespace RegScript.NanoBase.LiveWindow
 open ReleaseControl ProgramTokens
