@@ -637,8 +637,9 @@ enters the BIP 341 signature message. Compute the digest as follows.
 TaggedHash("TapSighash", 00 || SigMsg(type, 1) || tapleaf_hash || 00 || LE32(site))
 ```
 
-Here each `00` is one zero byte, `LE32` encodes four little-endian
-bytes, and `SigMsg` is the BIP 341 common
+The leaf fixes the signature epoch at zero, `ext_flag` at one and
+the key version at zero. Neither operand can override these values.
+`LE32` encodes four little-endian bytes, and `SigMsg` is the BIP 341 common
 signature message for the spending transaction, spent outputs, current
 input and optional annex. If present, the annex commitment includes its
 CompactSize length.
