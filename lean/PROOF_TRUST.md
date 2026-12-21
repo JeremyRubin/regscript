@@ -350,6 +350,21 @@ change `P_MOVE`, `OP_JOIN` and `OP_PATH` while leaving the statements
 alone. Each change fails the routing proof. The meaning of an action
 still depends on its individual interpreter and effects proofs.
 
+### Can two opcodes in the same arm trade places?
+
+`P_BOOLAND` and `P_BOOLOR` share one arm. Swapping their enum values
+preserves the number of operands and the selected arm. With inputs
+`true` and `false`, the swap changes the result from `false` to `true`
+for byte `0x08`.
+
+[`Test.label_value`](RegScript/CSource/Dispatch/Policy.lean)
+looks up the label tested inside the arm in the case table imported
+from `policy.c`. [`runArm`](RegScript/ReleasePolicy.lean) uses the
+full C value to choose AND or OR. The same check covers the choice
+between inline bytes and witness bytes, the VERIFY guard and the
+NOT operation. The [mutation tests](check_source_changes.py)
+swap AND with OR and CONST with ARG. Each fails the label proof.
+
 ### How does the policy scanner know where to resume?
 
 The [header](RegScript/CSourceReleaseHeader.lean) first checks the
@@ -612,10 +627,16 @@ and the proof of `sourceOrdinary_eq`.
   specification checks the lengths later. `joinChecked_eq` covers
   arbitrary byte readers, including failure on either read. Failed
   execution exposes no intermediate reader state.
+* [`PACKCOMPACT`](RegScript/CSource/Policy/Conversions.lean) charges
+  for the encoded output. The `compact_buffer` proof bounds it by
+  nine bytes. The 64-bit `units` calculation therefore agrees with
+  the wire charge even when the ninth byte adds a second tick.
 * [`JOIN`](RegScript/CSource/Value/Join.lean) starts with arbitrary
   scratch bytes. `fill` proves that each copy preserves the remaining
-  suffix. The returned prefix is exactly the concatenation. The
-  [segment sum bound](RegScript/CSource/Value/Segments.lean) applies
+  suffix. The returned prefix is exactly the concatenation.
+  [Execution](RegScript/ReleaseOrdinary.lean) uses the 520-byte guard
+  to justify the 64-bit fee calculation with the recovered divisor.
+  The [segment sum bound](RegScript/CSource/Value/Segments.lean) applies
   before the final size check. [Physical segment reads](RegScript/CSource/Memory/SegmentSize.lean)
   return at most 64 spans of at most 520 bytes each. A plural selector
   takes its values from live bank slots. Every partial sum is at most
@@ -2226,6 +2247,27 @@ preceding transitions. The current sequence can fail.
 These bounds are for the native Lean model. They assume the typed
 workspace provides the declared arrays. The connection between the C
 loop and the model still needs review.
+
+### Which distances can a repeat code read?
+
+With no literals, offset code three means “previous distance minus
+one”. Evaluating both arms of the C conditional would read a fourth
+entry from a three-word array. The [interpreter](RegScript/Zstd/Resolve.lean)
+evaluates only the selected arm and checks each array access.
+`Resolve.run_eq` proves that the recovered `resolve_offset` body returns
+the expected distance and writes the expected three words. It covers
+positive 32-bit codes and 32-bit histories with a positive first entry.
+If the previous distance is one, the helper returns zero. The caller
+rejects that distance.
+
+[`Sequence.offsets`](RegScript/Zstd/Sequence/Blocks.lean) starts with
+the decoder's initial history. Each successful command passes its
+updated history to the next command, and each complete nonterminal
+block passes the history to its successor. The bounds hold on entry
+even if the command fails. For a successful command, the offset symbol
+and its extra bits give the recovered helper the exact code needed to
+reproduce the distance and next history. The proof requires no later
+copy to succeed. It leaves the C caller's error path to check.
 
 ### What does the decoder comparison establish?
 
