@@ -1,4 +1,4 @@
-import RegScript.CSourceByteCompare
+import RegScript.CSource.Value.Join
 import RegScript.CSourceBaseValueSegments
 import RegScript.CSourceBaseValueBounds
 
@@ -8,9 +8,9 @@ open VM MixedExec CellWrite
 def join (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) : Option (State σ) := do
   let (parts, done) ← Segments.call e s ord
   let length := Segments.totalLength e.abi parts
-  guard (length ≤ body.val)
+  guard (length ≤ 520)
   let paid ← pay done (Charge.spanUnits e.abi length 8)
-  put e paid done.code dst (copyParts parts)
+  put e paid done.code dst (ValueConcat.output parts (List.replicate 520 0))
 
 theorem join_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (header count : UInt8)
     (sels : Bytes) (family : header.toNat / 16 = 6) (tail : Bytes) {sizeMax budget : Nat}
@@ -31,7 +31,7 @@ theorem join_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (header count :
     obtain ⟨vs,vm⟩ := model
     obtain ⟨rfl, suffix, _, fresh, rfl⟩ := rel
     have bounds := Segments.bounds e s ord count sels good rhs
-    simp only [Option.bind_some, body, Segments.totalLength_eq e.abi parts bounds.1 bounds.2, copy_eq]
+    simp only [Option.bind_some, Segments.totalLength_eq e.abi parts bounds.1 bounds.2, ValueConcat.output_eq]
     by_cases fit : (parts.map List.length).sum ≤ 520
     · simp only [guard, fit, ↓reduceIte, pure, Option.bind_some, Charge.spanUnits_eq _ _ fit]
       have payLaw := pay_eq e done (units (parts.map List.length).sum) fresh small

@@ -1,3 +1,7 @@
+import RegScript.CSource.Frame.Branch
+import RegScript.CSource.Frame.Repeat
+import RegScript.CSource.Header.Control
+import RegScript.CSource.Walk.Main
 import RegScript.CSourceReaderCore
 import RegScript.CSourceScanStack
 import RegScript.CSourcePasses
@@ -13,45 +17,10 @@ structure Decoder where
   read : Nat → Bytes → Reader → Option Frame
   read_eq : ∀ d {r : Reader} {wire : Bytes} {max : Nat}, r.Live wire max → max < 2^32 →
     read d wire r = match r.unread wire with | [] => none | h::tail => grammar.read d h tail
+  bounded_body : ∀ {n h tail count body rest},
+    grammar.read n h tail = some (.loop count body rest) → body.length < 256
 
 variable (decoder : Decoder)
-
-private theorem enter_repeat_body : cFunctionLines! "enter_repeat" = [
-  "static void enter_repeat(Machine *m, Reader *r, Frame *f, uint8_t *ordinal, uint8_t last_ordinal, uint8_t length, _Bool scan) {",
-  "    uint32_t end = (uint32_t)(r->pos + length);",
-  "    *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = end, .outer_ordinal = m->ordinal, .repeat_len = length, .visits_left = scan ? 1 : (uint16_t)last_ordinal + 1};",
-  "    if (!scan) {",
-  "        *ordinal = 0;",
-  "        m->in_loop = 1;",
-  "        m->ordinal = 0;",
-  "    }",
-  "    r->bytes.len = end;",
-  "}"] := rfl
-
-private theorem enter_branch_body : cFunctionLines! "enter_branch" = [
-  "static _Bool enter_branch(Machine *m, Reader *r, Frame *f, uint8_t selector, uint64_t yes_size, uint64_t no_size, _Bool scan) {",
-  "    if (yes_size > r->bytes.len - r->pos)",
-  "        return 0;",
-  "    uint32_t split = (uint32_t)(r->pos + yes_size);",
-  "    if (no_size > r->bytes.len - split)",
-  "        return 0;",
-  "    uint32_t resume = (uint32_t)(split + no_size);",
-  "    _Bool enter_true = 1;",
-  "    if (!scan) {",
-  "        RsSpan condition;",
-  "        if (!rs_source(m, selector, &condition))",
-  "            return 0;",
-  "        if (!condition.len)",
-  "            enter_true = 0;",
-  "        else if (condition.len != 1 || condition.data[0] != 1)",
-  "            return 0;",
-  "    }",
-  "    *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = resume};",
-  "    if (!enter_true)",
-  "        r->pos = split;",
-  "    r->bytes.len = enter_true ? split : resume;",
-  "    return 1;",
-  "}"] := rfl
 
 def window (s : Step.State μ) : Reader :=
   ⟨⟨some 0, s.limit.toNat⟩, s.pos.toNat⟩
@@ -60,6 +29,40 @@ def enter (s : Step.State μ) (pc limit : Nat)
     (f : Execute.FrameEnd.FrameWords) (loop : Bool) : Option (Status × Step.State μ) := do
   let i ← wordIndex 36 s.depth
   return (.complete, ScanStack.push s i f pc.toUInt64 limit.toUInt64 loop)
+
+/-- The scan never reads or writes the ordinal slot. Pass an unknown
+slot to the helper and use the returned frame and reader limit. -/
+def enterRepeat (s : Step.State μ) (pc : Nat) (count : UInt8) (len : Nat) :
+    Option (Status × Step.State μ) := do
+  let (frame,cells) ← FrameRepeat.call ⟨pc.toUInt64,count,len.toUInt8,true⟩
+    ⟨s.limit,s.ordinal,s.inLoop,none⟩
+  enter s pc cells.limit.toNat frame true
+
+theorem enterRepeat_eq (s : Step.State μ) (pc : Nat) (count : UInt8) (len : Nat)
+    (short : len < 256) (fits : pc + len < 2^32) :
+    enterRepeat s pc count len = enter s pc (pc + len)
+      ⟨s.limit.toUInt32,(pc + len).toUInt32,s.ordinal,len.toUInt8,1⟩ true := by
+  rw [enterRepeat, FrameRepeat.scan _ _ _ _ short fits]
+  simp only [bind, Option.bind_some, UInt64.toNat_ofNat_of_lt' (show pc + len < 2^64 by omega)]
+
+def enterIf (s : Step.State μ) (pc yes no : Nat) : Option (Status × Step.State μ) := do
+  let first ← FrameBranch.IR.scan FrameBranch.code
+  let (frame,start,limit) ← FrameBranch.IR.install FrameBranch.code s.limit
+    pc.toUInt64 yes.toUInt64 no.toUInt64 first
+  let i ← wordIndex 36 s.depth
+  return (.complete, ScanStack.push s i frame start limit false)
+
+theorem enterIf_eq (s : Step.State μ) (pc yes no : Nat) :
+    enterIf s pc yes no = enter s pc (pc+yes).toUInt32.toNat
+      ⟨s.limit.toUInt32,(pc+yes+no).toUInt32,0,0,0⟩ false := by
+  have stop : ((pc+yes).toUInt32.toNat + no).toUInt32 = (pc+yes+no).toUInt32 := by
+    apply UInt32.toNat_inj.mp
+    simp <;> omega
+  have widen (x : UInt32) : x.toNat.toUInt64 = x.toUInt64 := by
+    apply UInt64.toNat_inj.mp
+    simp
+  simp only [enterIf, enter, FrameBranch.code_eq, FrameBranch.IR.scan_first,
+    FrameBranch.IR.install_eq, bind, Option.bind_some, pure, if_true, stop, widen]
 
 /-- Observe the reader and live frames at the next header. On a terminal
 return the caller can observe the status and VM payload, and its local
@@ -70,18 +73,12 @@ def transition (s : Step.State μ) (f : Option Frame) : Option (Status × Step.S
   | none => some (.invalid, s)
   | some .success => some (.marker, s)
   | some (.op args _) => some (.complete, {s with pos := s.pos + (1 + args.length).toUInt64})
-  | some (.loop _ body _) =>
-    if s.loops.toNat ≥ cEnumValue! "MAX_REPEAT" then some (.invalid, s)
-    else
-      let pc := s.pos.toNat + 3
-      let limit := pc + body.length
-      enter s pc limit ⟨s.limit.toUInt32, limit.toUInt32, s.ordinal, body.length.toUInt8, 1⟩ true
+  | some (.loop count body _) =>
+    if s.loops.toNat ≥ HeaderControl.loop.limit then some (.invalid, s)
+    else enterRepeat s (s.pos.toNat + 3) count body.length
   | some (.branch _ width yes no _) =>
-    if (s.depth - s.loops).toNat ≥ cEnumValue! "MAX_IF" then some (.invalid, s)
-    else
-      let pc := s.pos.toNat + width
-      let limit := pc + yes.length
-      enter s pc limit ⟨s.limit.toUInt32, (limit + no.length).toUInt32, 0, 0, 0⟩ false
+    if (s.depth - s.loops).toNat ≥ HeaderControl.branch.limit then some (.invalid, s)
+    else enterIf s (s.pos.toNat + width) yes.length no.length
 
 def header (wire : Bytes) (_mode : Mode) (s : Step.State μ) : Option (Status × Step.State μ) :=
   transition s (decoder.read s.loops.toNat wire (window s))
@@ -139,6 +136,8 @@ theorem step_inside {wire : Bytes} {c : Step.State μ} {s : Scan.State}
   change step decoder wire c = ((header decoder wire ⟨true, false⟩ c).map _) at ctl
   rw [header, rep.loops, raw] at ctl
   unfold transition at ctl
+  simp only [HeaderControl.loop_limit, HeaderControl.branch_limit,
+    enterIf_eq] at ctl
   cases windowBytes : rangeBytes wire s.pc s.limit with
   | nil => simp [windowBytes] at len; omega
   | cons h tail =>
@@ -177,6 +176,7 @@ theorem step_inside {wire : Bytes} {c : Step.State μ} {s : Scan.State}
           have room : s.frames.length < 36 := by omega
           let stop := c.pos.toNat + 3 + body.length
           have small : stop < 2^32 := by dsimp [stop]; rw [rep.pos]; omega
+          simp only [enterRepeat_eq c _ _ _ (decoder.bounded_body parsed) small] at ctl
           have lim : c.limit.toNat < 2^32 := by rw [rep.limit]; omega
           let f : Execute.FrameEnd.FrameWords := ⟨c.limit.toUInt32, stop.toUInt32, c.ordinal, body.length.toUInt8, 1⟩
           obtain ⟨t, entered, payload, next⟩ := enter_rep rep f true rfl (c.pos.toNat + 3) stop room
@@ -203,14 +203,17 @@ theorem step_inside {wire : Bytes} {c : Step.State μ} {s : Scan.State}
           let mid := pc + yes.length
           let stop := mid + no.length
           have small : stop < 2^32 := by dsimp [stop, mid, pc]; rw [rep.pos]; omega
+          have mid32 : mid < 2^32 := by dsimp [stop] at small; omega
           have hi : mid < 2^64 := by dsimp [stop] at small; omega
           have hp' : pc < 2^64 := by dsimp [mid] at hi; omega
           have lim : c.limit.toNat < 2^32 := by rw [rep.limit]; omega
           let f : Execute.FrameEnd.FrameWords := ⟨c.limit.toUInt32, stop.toUInt32, 0, 0, 0⟩
           obtain ⟨t, entered, payload, next⟩ := enter_rep rep f false rfl pc mid (by omega) hp' hi
           dsimp only [f, stop, mid, pc] at entered
+          dsimp only [mid, pc] at mid32
           refine ⟨t, ?_, ?_, payload⟩
-          · simpa only [depth, full, if_false, entered, Option.map_some, ↓reduceIte] using ctl
+          · simpa only [depth, full, if_false, UInt32.toNat_ofNat_of_lt' mid32, entered,
+              Option.map_some, ↓reduceIte] using ctl
           · change ScanStack.Rep t ⟨pc, mid, ⟨false, stop.toUInt32.toNat, c.limit.toUInt32.toNat⟩ :: _⟩ at next
             rw [UInt32.toNat_ofNat_of_lt' small, UInt64.toNat_toUInt32, Nat.mod_eq_of_lt lim] at next
             simpa only [stop, mid, pc, rep.limit, rep.pos] using next
@@ -262,19 +265,11 @@ private theorem run_simulates {wire : Bytes} (size : wire.length ≤ 4000000)
       obtain ⟨t, ended, keep⟩ := ih relation (decoder.grammar.valid_next safe hs) finished
       exact ⟨t, by simp [run, act, ended], keep.trans payload⟩
 
-/-- The initializer uses the imported start_walk and preserves arbitrary
-stale frame and ordinal storage. The null layout pointer is fixed by rs_verify. -/
-def start (wire : Bytes) (scratch : Driver.Scratch) (m : μ) : Step.State μ :=
-  let localState := startWalk wire scratch
-  ⟨localState.position, localState.program.length.toUInt64, localState.depth,
-   localState.loops, localState.slots, false, 0, ⟨0, fun _ => none, fun _ => none,
-     fun _ => none, 0, 0⟩, m⟩
-
 /-- Every reachable source scan finishes, including malformed input. The
 executable bound is derived from the physical number of bytes and frame
 depth. It imposes no additional instruction or nesting limit. -/
 theorem run_eq (wire : Bytes) (scratch : Driver.Scratch) (m : μ) (size : wire.length ≤ 4000000) :
-    ∃ t, run decoder wire (74 * wire.length + 2) (start wire scratch m) =
+    ∃ t, run decoder wire (74 * wire.length + 2) (Walk.start wire scratch m) =
       some (scanTag (decoder.grammar.part 0 0 wire), t) ∧ t.payload = m := by
   exact run_simulates decoder size _ (ScanStack.Rep.start _ _ rfl
     (UInt64.toNat_ofNat_of_lt' (by change wire.length < 2^64; omega)) rfl rfl)
@@ -282,22 +277,23 @@ theorem run_eq (wire : Bytes) (scratch : Driver.Scratch) (m : μ) (size : wire.l
 
 /-- Terminal tag and unchanged VM payload observed by the caller. -/
 def classify (wire : Bytes) (scratch : Driver.Scratch) (m : μ) : Status × μ :=
-  match run decoder wire (74 * wire.length + 2) (start wire scratch m) with
+  match run decoder wire (74 * wire.length + 2) (Walk.start wire scratch m) with
   | some (tag, t) => (tag, t.payload)
   | none => (.invalid, m)
 
 theorem classify_eq (wire : Bytes) (scratch : Driver.Scratch) (m : μ)
     (size : wire.length ≤ 4000000) :
     classify decoder wire scratch m = (scanTag (decoder.grammar.part 0 0 wire), m) := by
-  obtain ⟨t, ran, payload⟩ := run_eq decoder wire scratch m size
-  simp only [classify, ran, payload]
+  refine (run_eq decoder wire scratch m size).elim fun t h => ?_
+  unfold classify
+  rw [h.1]
+  exact congrArg (Prod.mk _) h.2
 
-/-- Relate the executable scan to the unbounded do/while declaration imported
-from C. The arbitrary fallback for an undefined step is unreachable in this
-trace because run returned a terminal tag. -/
-private theorem calls_of_run (wire : Bytes) (fallback : Step.State μ → Status × Step.State μ)
-    (fuel : Nat) {c final} (ended : run decoder wire fuel c = some final) :
-    Runs ⟨true, .more, .outcome⟩ (fun s => (step decoder wire s).getD (fallback s)) c final := by
+/-- Every finite scan that returns a tag realizes the unbounded C loop
+with the same final state. No missing step can witness INVALID. -/
+private theorem calls_of_run (wire : Bytes) (fuel : Nat) {c : Step.State μ} {final}
+    (ended : run decoder wire fuel c = some final) :
+    Walk.Returned (step decoder wire) c final := by
   induction fuel generalizing c with
   | zero => cases ended
   | succ fuel ih =>
@@ -308,18 +304,17 @@ private theorem calls_of_run (wire : Bytes) (fallback : Step.State μ → Status
       obtain ⟨tag, t⟩ := out
       rw [e] at ended
       cases tag with
-      | more => exact .again (tag := .more) (t := t) (by simp [e]) rfl (ih ended)
+      | more => exact .again (tag := .more) (Walk.advance_some e) rfl (ih ended)
       | invalid | marker | complete =>
         all_goals
           simp only [bind, Option.bind_some, reduceCtorEq, ↓reduceIte, pure, Option.some.injEq] at ended
           subst final
-          exact .stop (by simp [e]) rfl
+          exact .stop (Walk.advance_some e) rfl
 
-theorem callsWalk (wire : Bytes) (scratch : Driver.Scratch) (m : μ)
-    (fallback : Step.State μ → Status × Step.State μ) (size : wire.length ≤ 4000000) :
-    ∃ t, CallsWalk (start wire scratch) (fun s => (step decoder wire s).getD (fallback s)) m
+theorem callsWalk (wire : Bytes) (scratch : Driver.Scratch) (m : μ) (size : wire.length ≤ 4000000) :
+    ∃ t, Walk.Returned (step decoder wire) (Walk.start wire scratch m)
       (scanTag (decoder.grammar.part 0 0 wire), t) ∧ t.payload = m := by
   obtain ⟨t, ran, keep⟩ := run_eq decoder wire scratch m size
-  exact ⟨t, calls_of_run decoder wire fallback _ ran, keep⟩
+  exact ⟨t, calls_of_run decoder wire _ ran, keep⟩
 
 end RegScript.CSource.ScanEngine

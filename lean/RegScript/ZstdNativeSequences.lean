@@ -41,12 +41,13 @@ private def sequenceTable (input : ByteArray) (mode : Nat) (a : SeqAlphabet)
     guard (symbol < a.symbols)
     return (rleTable symbol, input.extract 1 input.size)
   | .predefined =>
-    return (← fromDefaults a.defaultLog a.code.distribution, input)
+    return (← fromDefaults a.defaultLog ((Native.distribution a.code).map Int16.toInt), input)
 
 private theorem sequenceTable_eq {mode : Nat} (ok : mode < 4)
     (input : ByteArray) (a : SeqAlphabet) (prior : Option SeqTable) :
     sequenceTable input mode a prior =
-      seqTable seqOps wordRead input mode a.symbols a.maxLog a.defaultLog a.code.distribution prior := by
+      seqTable seqOps wordRead input mode a.symbols a.maxLog a.defaultLog
+        ((Native.distribution a.code).map Int16.toInt) prior := by
   have h₁ : fromDefaults = seqBuild := buildChecked_eq nativeBuildFse_eq
   have h₂ : fromHeader = seqCustom wordRead := customChecked_eq nativeReadFse_eq
   unfold sequenceTable
@@ -72,7 +73,7 @@ private theorem readCount_eq (input : ByteArray) (head : Nat) :
       simp [readCount, SequenceProgram.extend, SequenceProgram.extraBytes, sequenceProgram,
         small, high, wide, Nat.shiftLeft_eq]
 
-private def nativeHeader (input : ByteArray) (litCount limit : Nat) (prior : SeqState) :
+def nativeHeader (input : ByteArray) (litCount limit : Nat) (prior : SeqState) :
     Option (Option SeqStream) := do
   guard (litCount ≤ limit)
   let head ← le input 0 1
@@ -118,7 +119,7 @@ private theorem bind_eq {α β} (o : Option α) (f g : α → Option β)
   | none => rfl
   | some a => exact same a h
 
-private theorem nativeHeader_eq (input : ByteArray) (litCount limit : Nat) (prior : SeqState) :
+theorem nativeHeader_eq (input : ByteArray) (litCount limit : Nat) (prior : SeqState) :
     nativeHeader input litCount limit prior = seqHeader seqOps wordRead input litCount limit prior := by
   simp only [nativeHeader, seqHeader, seqCount, readCount_eq, SequenceProgram.modes,
     sequenceProgram, tableProgram, SeqOrder.arrange, SeqOrder.restore, mode_mod, Nat.shiftRight_eq_div_pow,
@@ -136,28 +137,30 @@ private theorem nativeHeader_eq (input : ByteArray) (litCount limit : Nat) (prio
   apply bind_eq
   intro modes got
   have mode := mode_byte got
+  obtain ⟨ll, off, ml, _⟩ := sequence_casts
   simp only [sequenceTable_eq (show modes / 64 < 4 by omega),
     sequenceTable_eq (show modes / 16 % 4 < 4 by omega),
-    sequenceTable_eq (show modes / 4 % 4 < 4 by omega), word_initial]
+    sequenceTable_eq (show modes / 4 % 4 < 4 by omega), ll, off, ml, word_initial]
   rfl
 
 /-- Extra bits come first in OF/ML/LL order. The next-state fields
 use LL/ML/OF order and reuse the shifted word when 57 bits suffice. -/
-private def nativeStep (input : ByteArray) (tables : Tables) (st : States)
-    (left litLeft room : Nat) (recent : Recent) (n : Nat) : Option Command := do
+def nativeStepWith (update : Offset → Bool → Option (Nat × Recent))
+    (input : ByteArray) (tables : Tables) (st : States)
+    (left litLeft room n : Nat) : Option Command := do
   let l ← tables.ll.entries[st.ll]?
   let o ← tables.of.entries[st.of]?
   let m ← tables.ml.entries[st.ml]?
   guard (o.symbol ≤ sequenceProgram.maxOffsetBits)
-  let mb ← mlBits[m.symbol]?
-  let lb ← llBits[l.symbol]?
+  let mb ← Native.mlBits[m.symbol]?.map UInt8.toNat
+  let lb ← Native.llBits[l.symbol]?.map UInt8.toNat
   let (oa, ob, oc) := sequenceProgram.extra.arrange lb o.symbol mb
   let (a, b, c, left) ← wordThree input left 0 oa ob oc
   let (z, x, y) := sequenceProgram.extra.restore a b c
   let offset : Offset := ⟨(1 <<< o.symbol) + x, by
     rw [Nat.shiftLeft_eq, Nat.one_mul]; exact Nat.add_pos_left (Nat.two_pow_pos _) _⟩
-  let length := (← mlBase[m.symbol]?) + y
-  let literals := (← llBase[l.symbol]?) + z
+  let length := (← Native.mlBase[m.symbol]?.map UInt32.toNat) + y
+  let literals := (← Native.llBase[l.symbol]?.map UInt32.toNat) + z
   let used := oa + ob + oc
   guard (literals ≤ litLeft ∧ length ≤ room)
   let (st, left) ← if n = 0 then pure (st, left) else do
@@ -165,20 +168,33 @@ private def nativeStep (input : ByteArray) (tables : Tables) (st : States)
     let (x, y, z, left) ← wordThree input left used la lb lc
     let (a, b, c) := sequenceProgram.transition.restore x y z
     pure (⟨l.base + a, o.base + b, m.base + c⟩, left)
-  let recent := resolve offset (literals == 0) recent
-  guard (recent.first ≠ 0)
-  return ⟨st, left, recent, ⟨literals, length, recent.first⟩⟩
+  let (distance, recent) ← update offset (literals == 0)
+  guard (distance ≠ 0)
+  return ⟨st, left, recent, ⟨literals, length, distance⟩⟩
+
+def nativeStep (input : ByteArray) (tables : Tables) (st : States)
+    (left litLeft room : Nat) (recent : Recent) (n : Nat) : Option Command :=
+  nativeStepWith (fun offset noLit =>
+    let next := resolve offset noLit recent
+    some (next.first, next)) input tables st left litLeft room n
 
 private theorem word_eq (input : ByteArray) (left used a b c : Nat) (fits : a+b+c ≤ 57) :
     wordThree input left used a b c = seqOps.fields wordRead input left a b c := by
   rw [wordThree_eq _ _ _ _ _ _ fits, wordRead_eq]
   rfl
 
-private theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States)
-    (left litLeft room : Nat) (recent : Recent) (n : Nat) :
-    nativeStep input tables st left litLeft room recent n =
+/-- Only codes that fit in an unsigned word reach the helper. Verify its
+return value separately from the history it writes, including zero. -/
+theorem nativeStepWith_eq (input : ByteArray) (tables : Tables) (st : States)
+    (left litLeft room : Nat) (recent : Recent) (n : Nat)
+    (update : Offset → Bool → Option (Nat × Recent))
+    (agrees : ∀ v noLit, v.val < 2^32 →
+      update v noLit = some ((resolve v noLit recent).first, resolve v noLit recent)) :
+    nativeStepWith update input tables st left litLeft room n =
     seqStep seqOps wordRead input tables st left litLeft room recent n := by
-  simp only [nativeStep, seqStep, sequenceProgram, SeqOrder.arrange, SeqOrder.restore, bind]
+  obtain ⟨_, _, _, lb, mb, ll, ml⟩ := sequence_casts
+  simp only [nativeStepWith, seqStep, sequenceProgram, SeqOrder.arrange, SeqOrder.restore, bind,
+    ← List.getElem?_map, lb, mb, ll, ml]
   apply bind_eq
   intro l hl
   apply bind_eq
@@ -192,10 +208,10 @@ private theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States
   apply bind_eq
   intro lb hlb
   have mbBound : mb ≤ 16 :=
-    (List.all_eq_true.mp (show mlBits.all (· ≤ 16) = true by decide) mb
+    (List.all_eq_true.mp (show Wire.mlBits.all (· ≤ 16) = true by decide) mb
       (List.mem_of_getElem? hmb) |> of_decide_eq_true)
   have lbBound : lb ≤ 16 :=
-    (List.all_eq_true.mp (show llBits.all (· ≤ 16) = true by decide) lb
+    (List.all_eq_true.mp (show Wire.llBits.all (· ≤ 16) = true by decide) lb
       (List.mem_of_getElem? hlb) |> of_decide_eq_true)
   have obBound : o.symbol ≤ 17 := by
     change (guard (o.symbol ≤ 17) : Option Unit) = some u at allowed
@@ -207,7 +223,23 @@ private theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States
     omega
   simp only [word_eq _ _ _ _ _ _ (show o.symbol + mb + lb ≤ 57 by omega),
     word_eq _ _ _ _ _ _ fields, Nat.shiftLeft_eq, Nat.one_mul]
+  apply bind_eq
+  rintro ⟨x,y,z,k⟩ bits
+  have lo : x < 2^o.symbol := by
+    simp [seqOps, three, wordRead_eq, guard, Option.bind_eq_some_iff] at bits
+    obtain ⟨_,rfl,_,_,_⟩ := bits
+    exact bitRead_bound _ _ _
+  have hi : 2^o.symbol ≤ 131072 := Nat.pow_le_pow_right (by decide) obBound
+  have fits : 2^o.symbol + x < 2^32 := by omega
+  have update_eq := agrees ⟨2^o.symbol + x, Nat.add_pos_left (Nat.two_pow_pos _) _⟩
+  simp only [fun noLit => update_eq noLit fits, Option.bind_some]
   rfl
+
+theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States)
+    (left litLeft room : Nat) (recent : Recent) (n : Nat) :
+    nativeStep input tables st left litLeft room recent n =
+    seqStep seqOps wordRead input tables st left litLeft room recent n :=
+  nativeStepWith_eq input tables st left litLeft room recent n _ (fun _ _ _ => rfl)
 
 private def emitStep (copy : Copier) (pages : Placement) (lit out : Bytes) (i : Nat)
     (s : Sequence) : Option Bytes := do
@@ -257,9 +289,9 @@ private theorem emitStep_eq (pages : Placement) (lit out : Bytes) (i : Nat)
 private theorem commandBounds {input tables st left litLeft room recent n cmd}
     (ok : seqStep seqOps wordRead input tables st left litLeft room recent n = some cmd) :
     cmd.step.literals ≤ litLeft ∧ 3 ≤ cmd.step.length ∧ cmd.step.length ≤ room := by
-  have bases : ∀ i val : Nat, mlBase[i]? = some val → 3 ≤ val := by
+  have bases : ∀ i val : Nat, Wire.mlBase[i]? = some val → 3 ≤ val := by
     intro i val get
-    exact of_decide_eq_true (List.all_eq_true.mp (show mlBase.all (3 ≤ ·) = true by decide)
+    exact of_decide_eq_true (List.all_eq_true.mp (show Wire.mlBase.all (3 ≤ ·) = true by decide)
       val (List.mem_of_getElem? get))
   simp [seqStep, seqOps, guard, Option.bind_eq_some_iff] at ok
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, m, get, _, _, fits, rest⟩ := ok

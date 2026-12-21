@@ -26,7 +26,7 @@ private def normalizeBool (name : String) : String :=
   if name == "bool" || name.startsWith "bool " then "_Bool" ++ (name.drop 4).toString
   else name
 
-private def typeName (t : Json) : Except String String := do
+def clangType (t : Json) : Except String String := do
   let name := normalizeBool (← field t "qualType")
   if let .ok base := field t "desugaredQualType" then
     unless normalizeBool base == name || [
@@ -61,8 +61,8 @@ private def tag (j : Json) (kind ty : String) : Except String String := do
     let fixity := if ← j.getObjValAs? Bool "isPostfix" then "postfix " else ""
     return fixity ++ (← field j "opcode")
   | "CompoundAssignOperator" =>
-    let lhs ← typeName (← j.getObjVal? "computeLHSType")
-    let result ← typeName (← j.getObjVal? "computeResultType")
+    let lhs ← clangType (← j.getObjVal? "computeLHSType")
+    let result ← clangType (← j.getObjVal? "computeResultType")
     let op ← field j "opcode"
     return if lhs == ty && result == ty then op else s!"{op} [{lhs},{result}]"
   | "EnumDecl" => return (field j "name").toOption.getD ""
@@ -72,7 +72,7 @@ private def tag (j : Json) (kind ty : String) : Except String String := do
     let op ← field j "name"
     unless op == "sizeof" || op == "alignof" do throw s!"unsupported type operator {op}"
     if let .ok arg := j.getObjVal? "argType" then
-      return op ++ "(" ++ (← typeName arg) ++ ")"
+      return op ++ "(" ++ (← clangType arg) ++ ")"
     return op
   | "SwitchStmt" | "CaseStmt" | "DefaultStmt" => return ""
   | "BinaryOperator" => field j "opcode"
@@ -104,16 +104,41 @@ private partial def importTree (j : Json) : Except String Tree := do
   if kind == "ParenExpr" then
     let [x] := args | throw "unsupported parentheses"
     return x
-  let ty ← if obj.contains "type" then typeName (j.getObjValD "type") else pure ""
+  let ty ← if obj.contains "type" then clangType (j.getObjValD "type") else pure ""
   let payload ← tag j kind ty
   let head := if payload.isEmpty then kind else kind ++ " " ++ payload
   return .node (if ty.isEmpty then head else head ++ ":" ++ ty) args
 
+/-- Resolve the C translation unit relative to the Lean package of the
+calling proof. Mutation tests have their own toolchain file and C tree. -/
+def translationUnit (file unit : String) : IO System.FilePath := do
+  let here := System.FilePath.mk file
+  let here ← if ← here.pathExists then pure here
+    else Lean.findLean (← Lean.getSrcSearchPath) `RegScript.CSourceTree
+  let mut dir ← IO.FS.realPath here
+  repeat
+    let some parent := dir.parent | throw <| IO.userError s!"no Lean package for {here}"
+    dir := parent
+    if ← (dir / "lean-toolchain").pathExists then
+      return dir / ".." / "interpreter" / unit
+
 -- The filter can produce several consecutive JSON values, including
 -- forward declarations and declarations with longer names.
 open Std.Internal.Parsec in
-private def definition (name text : String) : Except String Tree := do
-  let decls ← (String.ws *> many Lean.Json.Parser.anyCore <* eof).run text
+def clangDeclarations (name file unit : String) (flags : Array String := #[]) : IO (Array Json) := do
+  let source ← translationUnit file unit
+  let clang := (← IO.getEnv "REGSCRIPT_CLANG").getD "/usr/bin/clang"
+  let p ← IO.Process.output {
+    cmd := clang
+    env := #[("DYLD_LIBRARY_PATH", none), ("DYLD_FALLBACK_LIBRARY_PATH", none)]
+    args := flags ++ #["-std=c11", "-fsyntax-only", "-Xclang", "-ast-dump=json",
+      "-Xclang", "-ast-dump-filter", "-Xclang", name, source.toString]}
+  unless p.exitCode == 0 do throw <| IO.userError s!"Clang failed to import {name}: {p.stderr}"
+  match (String.ws *> many Lean.Json.Parser.anyCore <* eof).run p.stdout with
+  | .ok decls => return decls
+  | .error msg => throw <| IO.userError s!"Clang failed to import {name}: {msg}"
+
+private def definition (name : String) (decls : Array Json) : Except String Tree := do
   let defs ← decls.filterM fun d => do
     unless (field d "kind").toOption == some "FunctionDecl" &&
         (field d "name").toOption == some name do return false
@@ -122,18 +147,7 @@ private def definition (name text : String) : Except String Tree := do
   importTree d
 
 def clangTree (name file unit : String) (flags : Array String := #[]) : IO Tree := do
-  let here := System.FilePath.mk file
-  let here ← if ← here.pathExists then pure here
-    else Lean.findLean (← Lean.getSrcSearchPath) `RegScript.CSourceTree
-  let source := here.parent.get! / ".." / ".." / "interpreter" / unit
-  let clang := (← IO.getEnv "REGSCRIPT_CLANG").getD "/usr/bin/clang"
-  let p ← IO.Process.output {
-    cmd := clang
-    env := #[("DYLD_LIBRARY_PATH", none), ("DYLD_FALLBACK_LIBRARY_PATH", none)]
-    args := flags ++ #["-std=c11", "-fsyntax-only", "-Xclang", "-ast-dump=json",
-      "-Xclang", "-ast-dump-filter", "-Xclang", name, source.toString]}
-  unless p.exitCode == 0 do throw <| IO.userError s!"Clang failed to import {name}: {p.stderr}"
-  match definition name p.stdout with
+  match definition name (← clangDeclarations name file unit flags) with
   | .ok tree => return tree
   | .error msg => throw <| IO.userError s!"Clang failed to import {name}: {msg}"
 

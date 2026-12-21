@@ -1,5 +1,5 @@
 import RegScript.CSourceBorrowedWrite
-import RegScript.CSourceSighash
+import RegScript.CSource.Value.Cache
 
 namespace RegScript.CSource.ResidentSighash
 open VM CellWrite BorrowedWrite

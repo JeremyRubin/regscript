@@ -1,4 +1,4 @@
-import RegScript.CSourceValueFields
+import RegScript.CSource.Value.Slice
 import RegScript.CSourceBaseValueDigits
 import RegScript.CValueSlice
 
@@ -46,7 +46,7 @@ private def ordinal (flags : UInt8) (ord : Option UInt8) : Option Nat :=
 
 def slice (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) : Option (State σ) := do
   let (flags, r) ← Reader.byte? e.program s.code
-  let v ← source e s ord (flags &&& sliceBody.val.toUInt8)
+  let v ← source e s ord (flags &&& ValueSlice.rules.selector)
   let (start, r) ← Reader.byte? e.program r
   let (size, r) ← Reader.byte? e.program r
   let (width, r) ← Reader.byte? e.program r
@@ -72,7 +72,7 @@ theorem slice_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (header flags 
   obtain ⟨rn, live₃, rest₃⟩ := advance live₂ rest₂
   obtain ⟨rw', live₄, rest₄⟩ := advance live₃ rest₃
   unfold slice
-  simp only [rf, bind, Option.bind_some, show sliceBody.val.toUInt8 = 63 from rfl, source_eq e s ord _ good]
+  simp only [rf, bind, Option.bind_some, show ValueSlice.rules.selector = 63 from rfl, source_eq e s ord _ good]
   cases lookup : (view e s).source (ord.map UInt8.toNat) (flags &&& 63) with
   | none => simp [base, family, lookup]
   | some v =>

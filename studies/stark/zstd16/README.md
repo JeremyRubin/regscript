@@ -380,8 +380,11 @@ worst-case cycles remain outside the theorem.
 
 The [differential suite](../../../lean/check_zstd.py) checks the compiled
 decoder against Lean, including size queries and P2 match lifetimes.
-Scheduled VM reads require separate validation. The resident verifier
-rejects scheduled presentations.
+The [scheduled host](../../../lean/RegScript/Scheduled.lean) checks VM
+reads on the same tape during execution. The [lifetime proof](../../../lean/RegScript/ExecutionSchedule.lean)
+combines these reads and the match table and checks the effect of
+changing just the packed schedule. The resident C verifier still
+depends on the host for these checks.
 
 ## Boundaries of the experiment
 

@@ -1,30 +1,12 @@
-import RegScript.CSourceFrontend
+import RegScript.CSource.Policy.Encode
 import RegScript.CPolicyEncode
 import RegScript.CSourcePolicyExecSign
 
 namespace RegScript.CSource.PolicyExec.Word
 open VM
 
-private structure Word where
-  capacity : Nat
-  signBit : Nat
-  shift : Nat
-  byteSign : Nat
-
-private def Word.lines (w : Word) (one : String) := [
-  s!"static size_t encode_script_number(uint8_t encoded[{w.capacity}], uint64_t bits) " ++ "{",
-  "    size_t n = 0;",
-  "    _Bool negative = (bits & (" ++ one ++ " << " ++ toString w.signBit ++ ")) != 0;",
-  "    uint64_t magnitude = negative ? 0 - bits : bits;",
-  s!"    for (; magnitude; magnitude >>= {w.shift})",
-  "        encoded[n++] = (uint8_t)magnitude;",
-  s!"    if (n && (encoded[n - 1] & {w.byteSign}))",
-  s!"        encoded[n++] = negative ? {w.byteSign} : 0;", "    else if (negative)",
-  s!"        encoded[n - 1] |= {w.byteSign};", "    return n;", "}"]
-
-private def word : {b : Word // ["(1ULL)", "(1UL)", "1ULL", "1UL"].any
-    (fun one => cHandlerLines! "policy.c" "encode_script_number" == b.lines one) = true} :=
-  ⟨⟨9, 63, 8, 128⟩, by decide +kernel⟩
+/-- Required capacity at both word_boundary call sites. -/
+def capacity := 9
 
 private def digits (shift : UInt64) : Nat → UInt64 → Option Bytes
   | 0, m => if m = 0 then some [] else none
@@ -33,16 +15,16 @@ private def digits (shift : UInt64) : Nat → UInt64 → Option Bytes
 /-- Reconstruct the output prefix and length returned by encode_script_number.
 The loop visits each little-endian magnitude byte in its allocated buffer. -/
 def encode (bits : UInt64) : Option Bytes := do
-  let w := word.val
-  let neg := bits &&& (1 <<< w.signBit.toUInt64) != 0
+  let w := ScriptEncode.rules
+  let neg := bits &&& (1 <<< (63 : UInt64)) != 0
   let magnitude := if neg then 0 - bits else bits
-  let bs ← digits w.shift.toUInt64 w.capacity magnitude
+  let bs ← digits w.shift.toUInt64 capacity magnitude
   let sign := w.byteSign.toUInt8
   match bs.reverse with
   | [] => if neg then none else some []
   | high :: rest =>
     if high &&& sign != 0 then
-      if bs.length < w.capacity then some (bs ++ [if neg then sign else 0]) else none
+      if bs.length < capacity then some (bs ++ [if neg then sign else 0]) else none
     else if neg then some (((high ||| sign) :: rest).reverse) else some bs
 
 def encodeBool (b : Bool) := encode (if b then 1 else 0)
@@ -111,6 +93,16 @@ private theorem signed_raw (n : Nat) (negative : Bool) (nz : n ≠ 0) :
 termination_by n
 decreasing_by omega
 
+/-- Every append in the magnitude loop is below capacity, even
+when another sign byte is required after the loop. -/
+theorem room (m : UInt64) :
+    ∃ bs, digits ScriptEncode.rules.shift.toUInt64 capacity m = some bs ∧
+      bs.length < capacity ∧ (m ≠ 0 → bs ≠ []) := by
+  have bound : m.toNat < 256^8 := m.toNat_lt
+  have fit := raw_size 8 m.toNat bound
+  refine ⟨raw m.toNat, digits_raw 9 m (by omega), by unfold capacity; omega, ?_⟩
+  exact fun h => raw_nonempty (by intro eq; exact h (UInt64.toNat.inj eq))
+
 /-- Every signed machine word fits the local buffer. The extra byte is
 available even when the eighth magnitude byte carries a high bit. -/
 theorem encode_eq (w : UInt64) : encode w = some (CPolicyEncode.encodeBits w) := by
@@ -137,8 +129,8 @@ theorem encode_eq (w : UInt64) : encode w = some (CPolicyEncode.encodeBits w) :=
         exact zero eq
     have signed := (signed_raw m.toNat negative nz).trans (CPolicyEncode.chunks_eq m negative)
     unfold encode
-    simp only [show word.val.signBit.toUInt64 = 63 from rfl, show word.val.capacity = 9 from rfl,
-      show word.val.shift.toUInt64 = 8 from rfl, show word.val.byteSign.toUInt8 = 128 from rfl, bind]
+    simp only [show ScriptEncode.rules.shift.toUInt64 = 8 from rfl,
+      show ScriptEncode.rules.byteSign.toUInt8 = 128 from rfl, capacity, bind]
     rw [neg, show (if negative then 0-w else w) = m from rfl, ds]
     simp only [Option.bind_some, CPolicyEncode.encodeBits, zero, ↓reduceIte]
     change _ = some (CPolicyEncode.chunks m negative)

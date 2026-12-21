@@ -54,33 +54,41 @@ def padding : Padding := ⟨9, 64⟩
 def Padding.run (p : Padding) (units : Nat → Nat → Nat) (len : Nat) :=
   units (len + p.extra) p.block
 
-def Expr.eval (env : Arg → Nat) : Expr → Nat
+/-- Calls are resolved by the caller. The verifier can supply the
+bodies recovered from the translation unit, including nested calls. -/
+structure Helpers where
+  units : Nat → Nat → Nat
+  blocks : Nat → Nat
+
+def generated : Helpers := ⟨unitsProgram.eval,padding.run unitsProgram.eval⟩
+
+def Op.eval (op : Op) (x y : Nat) : Nat :=
+  match op with
+  | .add => x + y
+  | .sub => x - y
+  | .mul => x * y
+  | .div => x / y
+  | .rem => x % y
+
+def Expr.eval (calls : Helpers) (env : Arg → Nat) : Expr → Nat
   | .var name => env name
   | .lit n => n
-  | .choose x a b => if env x = 0 then b.eval env else a.eval env
-  | .units n width => unitsProgram.eval (n.eval env) width
-  | .blocks n => padding.run unitsProgram.eval (n.eval env)
-  | .bin op l r =>
-    let x := l.eval env
-    let y := r.eval env
-    match op with
-    | .add => x + y
-    | .sub => x - y
-    | .mul => x * y
-    | .div => x / y
-    | .rem => x % y
+  | .choose x a b => if env x = 0 then b.eval calls env else a.eval calls env
+  | .units n width => calls.units (n.eval calls env) width
+  | .blocks n => calls.blocks (n.eval calls env)
+  | .bin op l r => op.eval (l.eval calls env) (r.eval calls env)
 
-def Program.run (p : Program) (env : Arg → Nat) :=
+def Program.run (p : Program) (calls : Helpers) (env : Arg → Nat) :=
   let locals := match p.bind with
     | none => env
-    | some (a, e) => fun v => if v == a then e.eval env else env v
-  p.result.eval locals
+    | some (a, e) => fun v => if v == a then e.eval calls env else env v
+  p.result.eval calls locals
 
 open Expr
-private def setup := bin .add (lit 1) (units (bin .add (var .parts) (lit 2)) 8)
+def setup := bin .add (lit 1) (units (bin .add (var .parts) (lit 2)) 8)
 private def chainArgs : List Arg := [.pre, .parts, .width, .size, .rounds]
-private def parent (n : Expr) := bin .add (bin .add n (var .width)) (var .size)
-private def pathSetup := bin .add (lit 1) (units (bin .add (lit 2) (var .depth)) 8)
+def parent (n : Expr) := bin .add (bin .add n (var .width)) (var .size)
+def pathSetup := bin .add (lit 1) (units (bin .add (lit 2) (var .depth)) 8)
 
 def blocksProgram : Program :=
   ⟨"blocks", [.len], none, units (bin .add (var .len) (lit padding.extra)) padding.block⟩

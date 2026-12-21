@@ -1,4 +1,4 @@
-import RegScript.DequeTrees
+import RegScript.CSource.Bank.Address
 import Std
 
 namespace RegScript.Deque
@@ -6,16 +6,24 @@ namespace RegScript.Deque
 /-! Addressing and overwrite semantics of the declared-bank leaf. The C caller
 admits positive-capacity banks of total byte stride at most 520,000. -/
 
+def importedIndex := cTree! "memory.c" "deque_index" []
+
 set_option maxRecDepth 4096 in
-theorem index_source :
-    cTree! "memory.c" "deque_index" [] = RestrictedC.indexProgram.tree := rfl
+theorem index_source : CSource.BankAddress.readIndex importedIndex = some RestrictedC.indexProgram :=
+  (CSource.BankAddress.index_iff _ _).mpr rfl
+
+def indexCode := (CSource.BankAddress.readIndex importedIndex).get (by rw [index_source]; rfl)
+
+theorem index_code : indexCode = RestrictedC.indexProgram :=
+  Option.some.inj ((Option.some_get _).trans index_source)
 
 def index (first forward capacity : Nat) :=
   if first + forward < capacity then first + forward else first + forward - capacity
 
 theorem physical_index (first forward capacity : UInt32) (hf : first.toNat < capacity.toNat)
     (ho : forward.toNat ≤ capacity.toNat) (hc : capacity.toNat ≤ 520000) :
-    (RestrictedC.indexProgram.eval first forward capacity).toNat = index first.toNat forward.toNat capacity.toNat := by
+    (indexCode.eval first forward capacity).toNat = index first.toNat forward.toNat capacity.toNat := by
+  rw [index_code]
   have exactAdd : (first + forward).toNat = first.toNat + forward.toNat :=
     by rw [UInt32.toNat_add, Nat.mod_eq_of_lt (by omega)]
   change (if first + forward < capacity then first + forward

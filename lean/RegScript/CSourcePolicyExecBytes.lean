@@ -6,9 +6,9 @@ open VM MixedExec ByteValues
 
 def byteOp (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UInt8) :=
   inputs e s ord (kind ≤ limit) fun a b next => do
-    let w ← pay (Charge.spanUnits e.abi (borrowLen a + borrowLen b) format.val.2) next.work
+    let w ← pay (Charge.spanUnits e.abi (borrowLen a + borrowLen b) PolicyBytes.rules.divisor) next.work
     let len := if borrowLen a > borrowLen b then borrowLen a else borrowLen b
-    guard (len ≤ format.val.1)
+    guard (len ≤ 520)
     writeBytes e {next with work := w} dst (output kind len (a.bytes next.cells.memory) (b.bytes next.cells.memory))
 
 theorem keepsByteOp (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UInt8) :
@@ -31,13 +31,13 @@ theorem byteOp_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat)
   rw [binary_eq]
   apply inputs_eq e s ord k.binary a b tail good wire
   intro code x y bx bys endCode valid vx vy ex ey boundX boundY unary
-  rw [borrowLen_eq vx, borrowLen_eq vy, ex, ey, show format.val.2 = 8 from rfl,
+  rw [borrowLen_eq vx, borrowLen_eq vy, ex, ey, show PolicyBytes.rules.divisor = 8 from rfl,
     spanUnits_pair _ _ (by omega)]
   apply relBind (pay_eq e {s with code} _ valid small)
   intro w vm h
   have n : (if bx.length > bys.length then bx.length else bys.length) = max bx.length bys.length := by
     split <;> omega
-  have bounded : max bx.length bys.length ≤ format.val.1 := by change _ ≤ 520; omega
+  have bounded : max bx.length bys.length ≤ 520 := by change _ ≤ 520; omega
   simp only [n, guard, bounded, ↓reduceIte, pure, bind, Option.bind_some, ← h.2, byte_eq k bx bys unary]
   simpa only [endCode] using writeBytes_eq e {s with code, work := w} dst (k.output bx bys) h.1
 

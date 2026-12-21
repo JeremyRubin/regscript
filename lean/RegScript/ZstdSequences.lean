@@ -1,5 +1,6 @@
 import RegScript.BlockPrograms
-import RegScript.ZstdSource
+import RegScript.Zstd.Sequence.Codes
+import RegScript.Zstd.Tables
 import RegScript.ZstdNativeFse
 import RegScript.ZstdBounds
 import RegScript.ZstdWord
@@ -10,40 +11,53 @@ distances persist across blocks. An empty section changes neither. A bad
 repeat distance of zero is rejected before it can become history. -/
 namespace RegScript.Zstd
 
--- Accept only complete decimal array initializers of the declared type.
-local elab "seqArray!" kind:str name:str : term => do
-  let body ← clangZ16 name.getString (← Lean.getFileName)
-  let [_, values] := body.splitOn " = {" | throwError "missing initializer"
-  let some xs := ((values.dropEnd 1).toString.splitOn ", ").mapM String.toInt?
-    | throwError "expected decimal integers"
-  unless body == "static const " ++ kind.getString ++ " " ++ name.getString ++
-      "[" ++ toString xs.length ++ "] = {" ++
-      String.intercalate ", " (xs.map toString) ++ "}" do
-    throwError "unexpected declaration of {name}"
-  if kind.getString == "int16_t" then return Lean.toExpr xs
-  if xs.any (· < 0) then throwError "negative length code"
-  return Lean.toExpr (xs.map Int.toNat)
+namespace Initializers
 
-theorem llDefault_source :
-    seqArray! "int16_t" "LL_DEFAULT" = llDefault := rfl
+def llDefault := seqArray! "int16_t" "LL_DEFAULT"
+def ofDefault := seqArray! "int16_t" "OF_DEFAULT"
+def mlDefault := seqArray! "int16_t" "ML_DEFAULT"
+def llBits := seqArray! "uint8_t" "LL_BITS"
+def mlBits := seqArray! "uint8_t" "ML_BITS"
+def llBase := seqArray! "uint32_t" "LL_BASE"
+def mlBase := seqArray! "uint32_t" "ML_BASE"
 
-theorem ofDefault_source :
-    seqArray! "int16_t" "OF_DEFAULT" = ofDefault := rfl
+end Initializers
 
-theorem mlDefault_source :
-    seqArray! "int16_t" "ML_DEFAULT" = mlDefault := rfl
+theorem llDefault_source : Initializers.llDefault = llDefault := rfl
+theorem ofDefault_source : Initializers.ofDefault = ofDefault := rfl
+theorem mlDefault_source : Initializers.mlDefault = mlDefault := rfl
+theorem llBits_source : Initializers.llBits = llBits := rfl
+theorem mlBits_source : Initializers.mlBits = mlBits := rfl
+theorem llBase_source : Initializers.llBase = llBase := rfl
+theorem mlBase_source : Initializers.mlBase = mlBase := rfl
 
-theorem llBits_source :
-    seqArray! "uint8_t" "LL_BITS" = llBits := rfl
+namespace Native
 
-theorem mlBits_source :
-    seqArray! "uint8_t" "ML_BITS" = mlBits := rfl
+def distribution (code : RestrictedC.SeqCode) : List Int16 :=
+  let values := match code with
+    | .ll => Initializers.llDefault
+    | .off => Initializers.ofDefault
+    | .ml => Initializers.mlDefault
+  values.map Int16.ofInt
 
-theorem llBase_source :
-    seqArray! "uint32_t" "LL_BASE" = llBase := rfl
+def llBits := Initializers.llBits.map Nat.toUInt8
+def mlBits := Initializers.mlBits.map Nat.toUInt8
+def llBase := Initializers.llBase.map Nat.toUInt32
+def mlBase := Initializers.mlBase.map Nat.toUInt32
 
-theorem mlBase_source :
-    seqArray! "uint32_t" "ML_BASE" = mlBase := rfl
+end Native
+
+/-- Reading back every typed initializer yields the wire code tables,
+including the negative FSE counts stored in signed shorts. -/
+theorem sequence_casts :
+    (Native.distribution .ll).map Int16.toInt = Wire.llDefault ∧
+    (Native.distribution .off).map Int16.toInt = Wire.ofDefault ∧
+    (Native.distribution .ml).map Int16.toInt = Wire.mlDefault ∧
+    Native.llBits.map UInt8.toNat = Wire.llBits ∧
+    Native.mlBits.map UInt8.toNat = Wire.mlBits ∧
+    Native.llBase.map UInt32.toNat = Wire.llBase ∧
+    Native.mlBase.map UInt32.toNat = Wire.mlBase := by
+  decide +kernel
 
 theorem look_source :
     cTree! "../p2mr-program-compression/z16.c" "look" ["-D_FORTIFY_SOURCE=0"] =
@@ -56,14 +70,6 @@ theorem field_source :
 theorem resolve_source :
     cTree! "../p2mr-program-compression/z16.c" "resolve_offset" ["-D_FORTIFY_SOURCE=0"] =
       RestrictedC.resolveProgram.tree := rfl
-
-/-- Each length code follows the preceding code's entire range. -/
-private def bases (start : Nat) : List Nat → List Nat
-  | [] => []
-  | width :: rest => start :: bases (start + 2 ^ width) rest
-
-theorem llBase_eq : llBase = bases 0 llBits := by decide
-theorem mlBase_eq : mlBase = bases 3 mlBits := by decide
 
 structure Recent where
   first : Nat
@@ -261,8 +267,6 @@ structure SequenceOps where
   custom : ReadBits → ByteArray → Nat → Nat → Option (SeqTable × ByteArray)
   fields : ReadBits → ByteArray → Nat → Nat → Nat → Nat → Option (Nat × Nat × Nat × Nat)
   update : Offset → Bool → Recent → Recent
-  literalBases : List Nat
-  matchBases : List Nat
 
 def rleTable (symbol : Nat) : SeqTable :=
   ⟨⟨0, #[⟨0, symbol, 0⟩]⟩, by simp, by simp⟩
@@ -299,10 +303,10 @@ def seqStep (ops : SequenceOps) (read : ReadBits) (input : ByteArray)
   let m ← tables.ml.entries[st.ml]?
   guard (o.symbol ≤ 17)
   let (x, y, z, left) ← ops.fields read input left o.symbol
-    (← mlBits[m.symbol]?) (← llBits[l.symbol]?)
+    (← Wire.mlBits[m.symbol]?) (← Wire.llBits[l.symbol]?)
   let offset : Offset := ⟨2 ^ o.symbol + x, Nat.add_pos_left (Nat.pow_pos (by decide)) x⟩
-  let length := (← ops.matchBases[m.symbol]?) + y
-  let literals := (← ops.literalBases[l.symbol]?) + z
+  let length := (← Wire.mlBase[m.symbol]?) + y
+  let literals := (← Wire.llBase[l.symbol]?) + z
   guard (literals ≤ litLeft ∧ length ≤ room)
   let (st, left) ← if n = 0 then pure (st, left) else do
     let (a, b, c, left) ← ops.fields read input left l.bits m.bits o.bits
@@ -350,11 +354,11 @@ def seqHeader (ops : SequenceOps) (read : ReadBits) (input : ByteArray)
   let modes ← le input pos 1
   guard (modes % 4 = 0)
   let (ll, tail) ← seqTable ops read (input.extract (pos + 1) input.size)
-    (modes / 64) 36 9 6 llDefault (prior.tables.map Tables.ll)
+    (modes / 64) 36 9 6 Wire.llDefault (prior.tables.map Tables.ll)
   let (off, tail) ← seqTable ops read tail
-    (modes / 16 % 4) 32 8 5 ofDefault (prior.tables.map Tables.of)
+    (modes / 16 % 4) 32 8 5 Wire.ofDefault (prior.tables.map Tables.of)
   let (ml, tail) ← seqTable ops read tail
-    (modes / 4 % 4) 53 9 6 mlDefault (prior.tables.map Tables.ml)
+    (modes / 4 % 4) 53 9 6 Wire.mlDefault (prior.tables.map Tables.ml)
   let (l, o, m, left) ← ops.fields read tail (← startBits tail) ll.log off.log ml.log
   return some ⟨tail, ⟨ll, off, ml⟩, ⟨l, o, m⟩, left, count⟩
 
@@ -364,19 +368,17 @@ def readSequencesWith (ops : SequenceOps) (read : ReadBits) (input : ByteArray)
   seqLoop ops read stream.input stream.tables stream.states stream.left litCount (limit - litCount)
     prior.recent [] stream.count
 
-def seqOps : SequenceOps := ⟨seqBuild, seqCustom, three, resolve, llBase, mlBase⟩
+def seqOps : SequenceOps := ⟨seqBuild, seqCustom, three, resolve⟩
 
 def readSequences := readSequencesWith seqOps
 
-def wireReadSequences := readSequencesWith
-  ⟨wireBuild, wireCustom, wireThree, wireResolve, bases 0 llBits, bases 3 mlBits⟩
+def wireReadSequences := readSequencesWith ⟨wireBuild, wireCustom, wireThree, wireResolve⟩
 
 /-- Equality includes failures, sequence order, resolved distances and
 all history retained for later blocks. No validity hypothesis is needed
 on the bytes or the incoming history. -/
 theorem readSequences_eq : readSequences = wireReadSequences := by
-  rw [readSequences, seqOps, wireReadSequences, seqBuild_eq, seqCustom_eq, three_eq,
-    resolve_eq, llBase_eq, mlBase_eq]
+  rw [readSequences, seqOps, wireReadSequences, seqBuild_eq, seqCustom_eq, three_eq, resolve_eq]
 
 -- One zero-bit RLE step selects the second distance. A subsequent block
 -- reuses all three tables and inherited distances for two more steps.

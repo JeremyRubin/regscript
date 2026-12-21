@@ -77,7 +77,7 @@ def CompactProgram.tree (p : CompactProgram) (abi : CompactABI) : Tree :=
       loop p.stride, store value,
       ret (.node "BinaryOperator >=:int" [value, p.minimum.tree ty])]]
 
-private def LiteralTest.expr (sameType : Bool) : LiteralTest → Tree
+def LiteralTest.expr (sameType : Bool) : LiteralTest → Tree
   | .fits =>
     let len := read "size_t" (.node "MemberExpr .len:size_t" [.node "MemberExpr ->bytes:RsSpan" [reader]])
     let pos := read "size_t" (.node "MemberExpr ->pos:size_t" [reader])

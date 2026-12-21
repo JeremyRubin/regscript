@@ -2,23 +2,242 @@
 
 ## Coverage of the current release
 
-Lean proves that the C source model and the executable specification
-give the same result on every witness for the resident `0xda` verifier,
-including compact Zstd presentations. Under the workspace and host
-assumptions below, they agree on acceptance, the work balance, and
-the operations they count. A witness that
-exhausts its budget in one verifier also fails in the other.
+Lean proves agreement on the `0xda` verdict, balance and work counters
+for raw, resident compact Zstd and scheduled P2 witnesses. For P2 the
+source side combines the C decoder and resident verifier models with a
+host check of execution reads. The executable specification performs
+those checks during execution. The workspace and host assumptions
+below apply to both single spends and transaction verification.
 
 The [proof review guide](PROOF_TRUST.md) traces the dependencies on
 Clang, handwritten semantics and host services. It shows which C
 helpers come from Lean and which still have handwritten models.
 
-To check the release proofs, run these commands from this directory:
+### Reviewing the release
+
+1. Start with the [public entry theorems](RegScript/CSource/Public/Release.lean).
+   Read their hypotheses alongside the [workspace and host requirements](#what-the-proof-assumes).
+   The last check in that file follows theorem bodies to make sure each
+   public proof actually uses the listed source lemmas.
+2. Pick one operation and trace it in both directions. The example below
+   follows a single function. [Batch replay](PROOF_TRUST.md#why-can-a-batch-safely-replay-its-payload)
+   shows how three functions must agree on one set of rules. Look for
+   both a tree equality and a theorem about execution on inputs.
+3. For an encoded witness, follow the [decoder entry points](RegScript/ZstdABI.lean)
+   into the [scheduled transaction proof](RegScript/CSource/Public/Transaction.lean).
+   Check which authentication and page reads the host supplies.
+4. [Rebuild and replay the proofs](#checking-the-release-proofs) and run
+   the mutation tests. The [linked RV64 proofs](#finding-the-rv64-proofs)
+   cover selected helpers. They leave the rest of the compiled binary
+   and the toolchain in the trust boundary.
+
+### Following a C function through Lean
+
+For a generated function, start with the [production file index](PROOF_TRUST.md#resident-verifier).
+For example, follow `walk_header` through these files.
+
+| Question | Where to look |
+| --- | --- |
+| Which statements should run? | [`Verifier/Programs/Walk.lean`](RegScript/Verifier/Programs/Walk.lean) defines `walkHeader` using the [shared language](RegScript/Verifier/IR.lean). |
+| Which C gets compiled? | The [printer](RegScript/Verifier/Printer.lean) writes [`verify.c`](../interpreter/verify.c). |
+| Did Clang see the same operations and types? | [`Verifier/Source/Walk.lean`](RegScript/Verifier/Source/Walk.lean) compares Clang's output with an [independent projection](RegScript/Verifier/Trees.lean). |
+| Did we recover the same Lean program? | [`Verifier/Recovery.lean`](RegScript/Verifier/Recovery.lean) checks the [imported records](RegScript/Verifier/Imports.lean), including the storage class and name, against the normalized programs. [Specialized helpers](RegScript/Verifier/Helpers.lean) and the [decoder](RegScript/Zstd/Recovery.lean) compare projected trees. |
+| Does the kernel run the same parser as the importer? | [All release declarations](RegScript/CSource/Clang/Release.lean), [117 verifier functions in order](RegScript/Verifier/Parsing.lean) and [31 decoder functions plus the portable alternative](RegScript/Zstd/Parser.lean). |
+| Which branches were recovered? | [`Header/Arms.lean`](RegScript/CSource/Header/Arms.lean) splits the typed body. [`Header/Program.lean`](RegScript/CSource/Header/Program.lean) checks that the entry selected by name yields the same branches. |
+| How do those operations behave? | Compare [operand reads](RegScript/CSourceReleaseHeader.lean) and [execution](RegScript/CSource/ExecRange/Dispatch.lean) with the independent [frame](RegScript/ReleaseControl.lean) and [replay](RegScript/ReleaseReplay.lean) models. |
+
+To see why the last step matters, follow [the policy scanner](PROOF_TRUST.md#how-does-the-policy-scanner-know-where-to-resume).
+With a width of two, `LOADCURVE` consumes twelve payload bytes.
+The [mutation test](check_source_changes.py) changes the multiplier
+in the generator from six to five. The new C still round trips.
+The [path proof](RegScript/CSource/Header/PolicyPaths.lean) fails
+because the scanner would resume two bytes early.
+
+### Finding the verifier source proofs
+
+Start at [the public observations](RegScript/CSource/Public/Release.lean)
+and follow the [source proof guide](PROOF_TRUST.md#what-runs-directly-from-the-imported-verifier).
+The [handler inventory](PROOF_TRUST.md#which-release-handlers-still-use-printed-c)
+explains which imports use Clang's JSON and where to review the
+handwritten interpretation. The following paths are relative to
+`RegScript/CSource/`.
+
+| Directory | What to review |
+| --- | --- |
+| `Clang/` | [Declarations](RegScript/CSource/Clang/Declarations.lean), [typed reader](RegScript/CSource/Clang/Verifier.lean), [checked imports](RegScript/CSource/Clang/Import.lean) and [normalization](RegScript/CSource/Clang/Canonical.lean) |
+| `Clang/` inverse checks | [Whole-tree reconstruction](RegScript/CSource/Clang/Inverse.lean) and [ABI-dependent handlers](RegScript/CSource/Clang/WordHandler.lean) |
+| `Clang/` parser proofs | [Tag decoding](RegScript/CSource/Clang/Tags.lean), [decimal literals](RegScript/CSource/Clang/Integer.lean), [one function](RegScript/CSource/Clang/Check.lean), [whole tables](RegScript/CSource/Clang/Table.lean) and [release inventory](RegScript/CSource/Clang/Release.lean) |
+| Verifier units | [Walk and routines](RegScript/CSource/Walk/Parser.lean), [batches](RegScript/CSource/Batch/Parser.lean), [memory](RegScript/CSource/Memory/Imports.lean), [banks and stack](RegScript/CSource/Memory/Parser.lean), [policy](RegScript/CSource/Policy/Parser.lean), [workspace](RegScript/CSource/Workspace/Parser.lean), [values](RegScript/CSource/Value/Parser.lean) and [hashing](RegScript/CSource/Hash/Parser.lean) |
+| `Dispatch/` | [Name table](RegScript/CSource/Dispatch/Table.lean), [declaration selection](RegScript/CSource/Dispatch/Resolution.lean), [lookup](RegScript/CSource/Dispatch/Lookup.lean), [generator correspondence](RegScript/CSource/Dispatch/Generator.lean), [reader agreement](RegScript/CSource/Dispatch/Agreement.lean), [switch recovery](RegScript/CSource/Dispatch/Switch.lean), [base and hash](RegScript/CSource/Dispatch/Base.lean) and [policy](RegScript/CSource/Dispatch/Policy.lean) |
+| `Workspace/` | [Six recovered functions](RegScript/CSource/Workspace/Recover.lean), [constructor](RegScript/CSource/Workspace/Allocation.lean), [payload bounds](RegScript/CSource/Workspace/Resident.lean), [register separation](RegScript/CSource/Workspace/Registers.lean), [bank error store](RegScript/CSource/Workspace/BankError.lean), [cleanup](RegScript/CSource/Workspace/Finish.lean) and [one-call lifetime](RegScript/CSource/Workspace/Lifetime.lean) |
+| `Workspace/` overflow | [Capacity selection](RegScript/CSource/Workspace/Growth.lean), [reallocation](RegScript/CSource/Workspace/Resize.lean), [cell access](RegScript/CSource/Workspace/Cell.lean), [lookup rule](RegScript/CSource/Workspace/Overflow.lean) and [borrowed cell preservation](RegScript/CSource/Workspace/Preservation.lean) |
+| `Physical/` | [Registers](RegScript/CSource/Physical/Registers.lean), [machine effects](RegScript/CSource/Physical/Effects.lean), [interpreter](RegScript/CSource/Physical/Interpreter.lean), [entry](RegScript/CSource/Physical/Body.lean), [allocation failure](RegScript/CSource/Physical/Demand.lean) and [accounting](RegScript/CSource/Physical/Accounting.lean) |
+| `Physical/` bank reads | [Shared block](RegScript/CSource/Physical/Arena.lean), [native slot](RegScript/CSource/Physical/Slot.lean), [peek and pop](RegScript/CSource/Physical/Read.lean), [group capture](RegScript/CSource/Physical/Capture.lean) and [segment assembly](RegScript/CSource/Physical/Segments.lean) |
+| `Physical/` bank writes | [Header and copy](RegScript/CSource/Physical/Store.lean), [push and replacement](RegScript/CSource/Physical/Publish.lean), [whole block](RegScript/CSource/Physical/Footprint.lean), [bank inputs](RegScript/CSource/Physical/Direct.lean) and [register separation](RegScript/CSource/Physical/Borrow.lean) |
+| `Physical/` operands | [Selector](RegScript/CSource/Physical/Source.lean), [borrowed values](RegScript/CSource/Physical/Value.lean), [destinations](RegScript/CSource/Physical/Write.lean) and [MOVE](RegScript/CSource/Physical/Forward.lean) |
+| `Physical/` value loops | [Delayed loads](RegScript/CSource/Physical/Consume.lean), [DIGITS](RegScript/CSource/Physical/Digits.lean), [SLICE](RegScript/CSource/Physical/Slice.lean) and [SUM_ABS](RegScript/CSource/Physical/Sum.lean) |
+| `Physical/` comparisons | [Two-input retention](RegScript/CSource/Physical/Pair.lean), [VERIFY_EQUAL](RegScript/CSource/Physical/Compare.lean) and [EQUAL](PROOF_TRUST.md#can-equal-compare-bytes-after-the-first-input-goes-stale) |
+| `Physical/` SIGHASH | [Digest array](RegScript/CSource/Physical/Digests.lean), [register and bank copies](RegScript/CSource/Physical/DigestCopy.lean) and [opcode execution](RegScript/CSource/Physical/Sighash.lean) |
+| `Physical/` saved spans | [Read effects](RegScript/CSource/Physical/Preserve.lean), [prefix segments](RegScript/CSource/Physical/Segments.lean), [saved or computed result](RegScript/CSource/Physical/Result.lean), [CHAIN](RegScript/CSource/Physical/Chain.lean) and [PATH](RegScript/CSource/Physical/Path.lean) |
+| `Physical/` register transfers | [Borrowed input](RegScript/CSource/Physical/Input.lean), [register to bank](RegScript/CSource/Physical/ToBank.lean), [bank to register](RegScript/CSource/Physical/FromBank.lean), [cell writer](RegScript/CSource/Physical/Receive.lean) and [direct vs staged writes](RegScript/CSource/Physical/Transfer.lean) |
+| `Public/` | [Entry lookup](RegScript/CSource/Public/Code.lean), [wrapper execution](RegScript/CSource/Public/Entries.lean) and [the call into `verify_input`](RegScript/CSource/Public/Input.lean), [host observations](RegScript/CSource/Public/Observation.lean) and [theorem audit](RegScript/CSource/Public/Release.lean) |
+| `Public/` workspace | [Physical call and cleanup](RegScript/CSource/Public/Respond.lean), [early exits](RegScript/CSource/Public/Failure.lean), [both public APIs](RegScript/CSource/Public/Resident.lean), [authentication and publication](RegScript/CSource/Public/Presentation.lean) and [transaction inputs](RegScript/CSource/Public/Transaction.lean) |
+| `Public/` transactions | [Ordered execution](RegScript/CSource/Public/Pool.lean) and [reservation through destruction](RegScript/CSource/Public/Settlement.lean) |
+| `Witness/` | [Sizing](RegScript/CSource/Witness/Start.lean), [leaf checks and authentication](RegScript/CSource/Witness/Authenticate.lean) |
+| `Declared/` | [Funding and deque arguments](RegScript/CSource/Declared/Run.lean), [result stores and return](RegScript/CSource/Declared/Return.lean) |
+| `Reserve/` | [Transaction input checks and settlement](RegScript/CSource/Reserve/Entry.lean), [standalone call](RegScript/CSource/Reserve/Single.lean), [authenticated records](RegScript/CSource/Reserve/Transaction.lean) |
+| `Directory/` | [Header reader](RegScript/CSource/Directory/Reader.lean), [bank table](RegScript/CSource/Directory/BankTable.lean), [placement](RegScript/CSource/Directory/Placement.lean), [routine lengths](RegScript/CSource/Directory/Lengths.lean) and [alias copies](RegScript/CSource/Directory/Definitions.lean) |
+| `Directory/` wrapper | [Call arguments](RegScript/CSource/Directory/Start.lean), [recovered plan](RegScript/CSource/Directory/Plan.lean), [walk decisions](RegScript/CSource/Directory/Control.lean), [storage choices](RegScript/CSource/Directory/Storage.lean) and [arithmetic bounds](RegScript/CSource/Directory/Bounds.lean) |
+| `Walk/` | [Selection by name](RegScript/CSource/Walk/Code.lean), [initialization and loop](RegScript/CSource/Walk/Driver.lean), [step decoder](RegScript/CSource/Walk/Step.lean), [evaluator](RegScript/CSource/Walk/Evaluation.lean) and [repeat helper](RegScript/CSource/Walk/Repeat.lean) |
+| `Walk/Repeat/` | [Typed memory](RegScript/CSource/Walk/Repeat/Memory.lean), [statement execution](RegScript/CSource/Walk/Repeat/IR.lean) and [caller slots](RegScript/CSource/Walk/RepeatSlots.lean) |
+| `Walk/` round trip | [Statement grouping](RegScript/CSource/Walk/Sequencing.lean), [reader inverse](RegScript/CSource/Walk/Inverse.lean) and [execution under regrouping](RegScript/CSource/Walk/Evaluation.lean) |
+| `Walk/` routines | [Selection by name](RegScript/CSource/Walk/RoutineCode.lean), [scan](RegScript/CSource/Walk/Measure.lean), [depth accounting](RegScript/CSource/Walk/Depth.lean), [call guards](RegScript/CSource/Walk/Call.lean) and [execution](RegScript/CSource/Walk/Invoke.lean) |
+| `Header/` | [Typed body](RegScript/CSource/Header/Arms.lean), [joint decoder](RegScript/CSource/Header/Program.lean), [marker expression](RegScript/CSource/Header/Operands.lean), [dispatch](RegScript/CSource/Header/Dispatch.lean), [site positions](RegScript/CSource/Header/Layout.lean) and [control frames](RegScript/CSource/Header/Control.lean) |
+| `Header/` calls and returns | [Typed arguments](RegScript/CSource/Header/Calls.lean), [return expressions](RegScript/CSource/Header/Outcome.lean), [ordinary scans](RegScript/CSource/Header/Results.lean), [execution arguments](RegScript/CSource/Header/Execution.lean) and [declared helper results](RegScript/CSource/Header/Completion.lean) |
+| `Header/` base scanner | [Lookup by name](RegScript/CSource/Header/BaseSelection.lean), [base switch](RegScript/CSource/Header/BaseSwitch.lean), [vector reads](RegScript/CSource/Header/BaseRead.lean) and [cursor agreement](RegScript/CSourceScanBase.lean) |
+| `Header/` policy scanner | [Guard predicates](RegScript/CSource/Header/Predicates.lean), [Clang switch](RegScript/CSource/Header/PolicySwitch.lean), [expression and statement evaluation](RegScript/CSource/Header/PolicyEval.lean), [symbolic paths](RegScript/CSource/Header/PolicyPaths.lean) and [live cursor agreement](RegScript/CSource/Header/PolicyAgreement.lean) |
+| `Site/` | [SIGSITE semantics](PROOF_TRUST.md#what-does-sigsite-do-with-four-bytes), [typed decoder](RegScript/CSource/Site/Decode.lean), [lookup](RegScript/CSource/Site/Selection.lean), [guards and byte order](RegScript/CSource/Site/Fields.lean), [word bound](RegScript/CSource/Site/Word.lean), [cache comparison](RegScript/CSource/Site/Cache.lean) and [execution](RegScript/CSource/Site/Execution.lean) |
+| `Site/Layout/` | [Counter updates](RegScript/CSource/Site/Layout/Header.lean), [traces](RegScript/CSource/Site/Layout/Trace.lean), [bounded query](RegScript/CSource/Site/Layout/Query.lean), [returned state](RegScript/CSource/Site/Layout/Driver.lean) and [borrowed ordinals](RegScript/CSource/Site/Layout/Callback.lean) |
+| `Header/` bank scanner | [Destination and return status](RegScript/CSource/Header/Bank.lean), [ID and age predicates](RegScript/CSource/Header/BankRead.lean) and [reader agreement](RegScript/CSourceBankScan.lean) |
+| `Header/` declared instructions | [Direct calls](RegScript/CSource/Header/Invoke.lean), [batches](RegScript/CSource/Header/Batch.lean) and [stack markers](RegScript/CSource/Header/Stack.lean) |
+| `ExecRange/` | [Admission and routine bounds](RegScript/ReleaseControl/Admission.lean), [dispatch](RegScript/CSource/ExecRange/Dispatch.lean), [execution step](RegScript/CSource/ExecRange/Step.lean), [live headers](RegScript/CSource/ExecRange/Header.lean), [branches](RegScript/CSource/ExecRange/Branch.lean), [repeats](RegScript/CSource/ExecRange/Repeat.lean) and [range induction](RegScript/CSource/ExecRange/Run.lean) |
+| `ExecRange/` callers | [Routine and main traces](RegScript/CSource/ExecRange/Invocation.lean), [returned states](RegScript/CSource/ExecRange/Declared.lean) and [interpreter comparison](RegScript/CSource/ExecRange/Projection.lean) |
+| `Batch/` | [Named imports](RegScript/CSource/Batch/Code.lean), [projection proofs](RegScript/CSource/Batch/Projection.lean), [joint decoder](RegScript/CSource/Batch/Decode.lean), [frame and argument reads](RegScript/CSource/Batch/Read.lean), [record scan](RegScript/CSource/Batch/Scan.lean) and [execution after admission](RegScript/CSource/Batch/Execution.lean) |
+| `Batch/` storage | [Peak update](RegScript/CSource/Batch/Peak.lean), [scan result](RegScript/CSource/Batch/Preflight.lean), [workspace](RegScript/CSource/Batch/Memory.lean), [exact request](RegScript/CSource/Batch/Request.lean), [allocation bounds](RegScript/CSource/Directory/Bounds.lean) and [cleanup](RegScript/CSource/Batch/Release.lean) |
+| `Batch/` execution | [Second pass capacity](RegScript/CSource/Batch/Capacity.lean), [bounded walk](RegScript/CSource/Batch/Walk.lean), [replay](RegScript/CSource/Batch/Replay.lean), [cursor bounds](RegScript/CSource/Batch/Footprint.lean), [live memory](RegScript/CSource/Physical/Shared.lean) and [combined replay](RegScript/CSource/Batch/Shared.lean) |
+| `Batch/` arguments | [Age arithmetic](RegScript/CSource/Batch/Age.lean), [saved pointer](RegScript/CSource/Batch/Borrow.lean), [register limit](RegScript/CSource/Batch/Destination.lean), [debit and write](RegScript/CSource/Batch/Transfer.lean) and [instruction services](RegScript/CSource/Batch/Services.lean) |
+| `Bank/` instructions | [Typed switch and age reader](RegScript/CSource/Bank/Decode.lean), [operand agreement](RegScript/CSource/Bank/Framing.lean), [age arithmetic](RegScript/CSource/Bank/Age.lean), [selector and debit](RegScript/CSource/Bank/Read.lean), [early rejection](RegScript/CSource/Bank/Write.lean) |
+| `Bank/` storage | [Index and offset](RegScript/CSource/Bank/Address.lean), [slot bounds](RegScript/CSource/Bank/Span.lean), [length and payload](RegScript/CSource/Bank/Codec.lean), [ring operations](RegScript/CSource/Bank/Ring.lean) |
+| `Bank/` allocation | [Descriptor bounds](RegScript/CSource/Bank/Extent.lean) and [native slot and payload bounds](RegScript/CSource/Bank/Backing.lean) |
+| `Memory/` cursors | [Statement order](RegScript/CSource/Memory/Cursor.lean), [Clang execution](RegScript/CSource/Memory/CursorIR.lean), [agreement with cursor operations](RegScript/CSource/Memory/CursorProof.lean) and [live reads](RegScript/CSourceReaderCore.lean) |
+| `Memory/` ULEB32 | [Reader inverse](RegScript/CSource/Memory/Uleb.lean), [Clang loop](RegScript/CSource/Memory/UlebIR.lean), [parser agreement](RegScript/CSource/Memory/UlebProof.lean), [32-bit arithmetic](RegScript/CSource/Memory/UlebWidth.lean) and [cursor and output](RegScript/CSource/Memory/UlebCursor.lean) |
+| `Memory/` CompactSize | [Reader inverse](RegScript/CSource/Memory/Compact.lean), [three C type layouts](RegScript/CSource/Memory/CompactIR.lean), [64-bit loop](RegScript/CSource/Memory/CompactRun.lean), [cursor and output](RegScript/CSource/Memory/CompactCursor.lean), [literal bounds](RegScript/CSource/Memory/Literal.lean) and [checked length cast](RegScript/CSource/Memory/LiteralIR.lean) |
+| `Memory/` fields | [Input spans](RegScript/CSource/Memory/Input.lean), [borrowed bytes](RegScript/CSource/Memory/Payload.lean) and [successive field reads](RegScript/CSource/Memory/Fields.lean) |
+| `Memory/` access | [Selector tables](RegScript/CSource/Memory/Source.lean), [operand read](RegScript/CSource/Memory/Operand.lean), [value length](RegScript/CSource/Memory/OperandSize.lean), [destinations](RegScript/CSource/Memory/Write.lean), [cell transfers](RegScript/CSource/Memory/Cells.lean) and [signature site writes](RegScript/CSource/Memory/Site.lean) |
+| `Memory/` segments | [Loop and append](RegScript/CSource/Memory/Segments.lean), [array and slot bounds](RegScript/CSource/Memory/Bounds.lean), [physical span sizes](RegScript/CSource/Memory/SegmentSize.lean), [consumed bytes and exact charges](RegScript/CSource/Memory/Consumption.lean) |
+| `Frame/` | [Repeat visits and ordinal stores](RegScript/CSource/Frame/Repeat.lean), [IF bounds, condition and selected range](RegScript/CSource/Frame/Branch.lean), [early depth checks](RegScript/CSource/Frame/Admission.lean) |
+| `Frame/` execution | [Repeat stores](RegScript/CSource/Frame/RepeatIR.lean), [branch expressions](RegScript/CSource/Frame/BranchIR.lean) and [both word ABIs](RegScript/CSource/Frame/BranchProof.lean) |
+| `Value/` recovery | [Literals and shifts](RegScript/CSource/Value/Inverse.lean), [kernel parser checks](RegScript/CSource/Value/Parser.lean) and [reader agreement](RegScript/CSource/Value/Agreement.lean) |
+| `Value/` integer readers | [Loop interpreter](RegScript/CSource/Value/ReadLoop.lean), [both execution proofs](RegScript/CSource/Value/ReadProgram.lean) and [caller guarantees](PROOF_TRUST.md#what-happens-when-an-integer-is-too-wide) |
+| `Value/` integer writers | [Descending stores](RegScript/CSource/Value/WriteLoop.lean), [both execution proofs](RegScript/CSource/Value/WriteProgram.lean) and [buffer guarantees](PROOF_TRUST.md#can-the-integer-writers-overwrite-neighboring-bytes) |
+| `Value/` bits | [Word reads](RegScript/CSource/Value/Read.lean) and [writes](RegScript/CSource/Value/Write.lean), [field access](RegScript/CSource/Value/Field.lean), [DIGITS](RegScript/CSource/Value/Digits.lean), [SLICE](RegScript/CSource/Value/Slice.lean) and [JOIN_BITS](RegScript/CSource/Value/JoinBits.lean) |
+| `Value/` operations | [Segment copies](RegScript/CSource/Value/Join.lean), [absolute differences](RegScript/CSource/Value/Sum.lean), [comparisons](RegScript/CSource/Value/Compare.lean), [SIGHASH decoder](RegScript/CSource/Value/Sighash.lean), [inverse](RegScript/CSource/Value/SighashRecovery.lean) and [signature hash cache](RegScript/CSource/Value/Cache.lean) |
+| `Hash/` recovery | [Shared fields](RegScript/Verifier/Programs/HashSpec.lean), [kernel parser checks](RegScript/CSource/Hash/Parser.lean), [reader agreement](RegScript/CSource/Hash/Agreement.lean) and [reconstruction guide](PROOF_TRUST.md#how-much-of-a-hash-handler-can-the-reader-reconstruct) |
+| `Hash/` helpers | [Counted loops](RegScript/CSource/Memory/Counted.lean), [span length](RegScript/CSource/Hash/Length.lean), [physical measurement](RegScript/CSource/Physical/Measured.lean), [digest provider](RegScript/CSource/Hash/Digest.lean) and [shared counter stores](RegScript/CSource/Hash/Scratch.lean) |
+| `Hash/` vectors | [Length and cost](RegScript/CSource/Hash/Vector.lean), [instruction decoder](RegScript/CSource/Hash/VectorCode.lean) and [physical execution](RegScript/CSource/Physical/Vector.lean) |
+| `Hash/` chains | [Admission](RegScript/CSource/Hash/Chain.lean), [call selection and host contract](RegScript/CSource/Hash/ChainCall.lean), [loop decoder](RegScript/CSource/Hash/Rounds.lean), [scratch buffers](RegScript/CSource/Hash/Portable.lean) and [loop proof](RegScript/CSource/Hash/ChainLoop.lean) |
+| `Hash/` paths | [Input checks](RegScript/CSource/Hash/PathInput.lean), [digest loop](RegScript/CSource/Hash/Path.lean), [index and sibling bounds](RegScript/CSource/Hash/PathBounds.lean) and [round proof](RegScript/CSource/Hash/PathRounds.lean) |
+| `Hash/` path execution | [Selected program](RegScript/CSource/Hash/PathCode.lean), [scratch bytes](RegScript/CSource/Hash/PathBuffers.lean), [single step](RegScript/CSource/Hash/PathStep.lean), [whole loop](RegScript/CSource/Hash/PathLoop.lean) and [physical result](RegScript/CSource/Physical/Path.lean) |
+| `Hash/` semantics | [Digest and chain algorithms](RegScript/CSource/Hash/Algorithms.lean), [policy switch](RegScript/CSource/Hash/Policy.lean), [policy widths and tariffs](RegScript/CSource/Hash/PolicyValue.lean), [digest buffers](RegScript/CSource/Hash/PolicyBuffers.lean) and [proof guide](PROOF_TRUST.md#what-do-hash-and-chain-read) |
+| `Policy/` recovery | [Shared fields](RegScript/Verifier/Programs/PolicySpec.lean), [sixteen lookup proofs](RegScript/CSource/Policy/Agreement.lean) and [proof guide](PROOF_TRUST.md#how-are-policy-operations-checked) |
+| `Policy/` | [Truth](RegScript/CSource/Policy/Truth.lean), [byte operations](RegScript/CSource/Policy/Bytes.lean) and [timelocks](RegScript/CSource/Policy/Timelock.lean) |
+| `Policy/` switch | [Routes and signatures](RegScript/CSource/Dispatch/Policy.lean), [inline charges and conditions](RegScript/CSource/Policy/Inline.lean) and [execution](RegScript/CSource/Physical/Policy.lean) |
+| `Policy/` words | [Signed input](RegScript/CSource/Policy/Number.lean), [signed output](RegScript/CSource/Policy/Encode.lean), [CompactSize](RegScript/CSource/Policy/Compact.lean) and [conversion switch](RegScript/CSource/Policy/Boundary.lean) |
+| `Policy/` word execution | [Unsigned recovery](RegScript/CSource/Policy/Unsigned.lean), [byte traversal](RegScript/CSource/Policy/WordBytes.lean) and [conversions](RegScript/CSource/Policy/Conversions.lean) |
+| `Policy/` arithmetic | [Parsed inputs](RegScript/CSource/Policy/Code.lean) and [arithmetic interpreter](RegScript/CSource/Policy/Arithmetic.lean) |
+| `Policy/` callbacks | [Descriptor construction](RegScript/CSource/Policy/Load.lean), [signature arguments and prices](RegScript/CSource/Policy/Schnorr.lean) and [host contract](RegScript/CSourceCurves.lean) |
+| `Charge/` | [Tree decoder](RegScript/CSource/Charge/Decode.lean), [round trips](RegScript/CSource/Charge/RoundTrip.lean), [counter updates](RegScript/CSourceCharge.lean) and [policy charges](RegScript/CSource/Policy/Work.lean) |
+| `Charge/` hash pricing | [Clang reader](RegScript/CSource/Charge/Price.lean), [argument order](RegScript/CSourceCompute.lean), [word interpreter](RegScript/CSource/Charge/Arithmetic.lean), [intermediate bounds](RegScript/CSource/Charge/PriceBounds.lean), [calls](RegScript/CSource/Charge/Hash.lean), [receipts](RegScript/CSource/Charge/Receipt.lean), [PATH pricing before the size check](RegScript/CSource/Charge/Path.lean) and [policy hashes](RegScript/CSource/Charge/PolicyHash.lean) |
+
+The [walk proof guide](PROOF_TRUST.md#what-happens-at-a-frame-boundary)
+follows one frame through the imported code and the release model.
+The [memory guide](PROOF_TRUST.md#what-does-a-segment-read-consume)
+works through a four-byte example and explains why `used == 64`
+is a sufficient check.
+The [bank guide](PROOF_TRUST.md#how-does-a-bank-write-reach-a-byte-range)
+follows an overwrite from the age selector to the destination bytes.
+The [value and hash guide](PROOF_TRUST.md#how-do-value-and-hash-operations-reach-execution)
+traces the decoded operands to their uses in ordinary execution.
+The [policy guide](PROOF_TRUST.md#how-are-policy-operations-checked)
+connects the eight handlers to the buffer bounds and host calls.
+
+For the compact decoder, start with the [interface](RegScript/ZstdSource.lean)
+and [record layouts](RegScript/ZstdLayout.lean). For admission, follow
+[`z16_size`](RegScript/Zstd/Prefix/Size.lean) through the [prefix
+reader](RegScript/Zstd/Prefix/Read.lean) to the [little-endian loads](RegScript/Zstd/Prefix/Little.lean)
+and [schedule checks](RegScript/Zstd/Prefix/Tape.lean). The [size query
+guide](PROOF_TRUST.md#can-a-failed-size-query-write-to-the-caller)
+explains which outputs are observable on failure.
+
+For payload decoding, follow the [initializer reader](RegScript/Zstd/Tables.lean) to the [sequence
+proofs](RegScript/ZstdSequences.lean). The [FSE guide](PROOF_TRUST.md#how-does-an-fse-header-become-a-table)
+connects the [header reader](RegScript/Zstd/Header/Table.lean) to the
+[table builder](RegScript/Zstd/Build/Table.lean) on success and
+explains when the caller can use the result. For table safety on rejected
+streams, start with [`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean)
+and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialized-table).
+The [review guide](PROOF_TRUST.md#compact-zstd) maps the remaining
+decoder functions to their models.
+
+### Finding the Nano proofs
+
+The modules live under `RegScript/Nano/`. Declarations keep the
+`RegScript.NanoBase` namespace. Start with the [integrated verifier](RegScript/Nano/Verifier.lean)
+for `--nano`. For the closed bit program, start with the
+[receipt theorem](RegScript/Nano/Program/Receipt.lean) and trace one
+instruction back to the input.
+
+| Question | Where to look |
+| --- | --- |
+| Which inputs reach the program? | [Original spend](RegScript/Nano/Raw/Spend.lean), [directory spans](RegScript/Nano/Directory/Spans.lean) and [scanner membership](RegScript/Nano/Program/Membership.lean) |
+| Which operations does a header select? | [Dispatch](RegScript/Nano/Presented/Walk.lean) combines instruction plans from `Walk/`. For example, follow a [bank instruction](RegScript/Nano/Walk/Bank.lean) into its [mounted read proof](RegScript/Nano/Mounted/BankRead.lean). |
+| Which bits can change? | [Register and bank layout](RegScript/Nano/Storage/StoreFrame.lean), [writes](RegScript/Nano/Storage/WriteSequence.lean) and [site cache](RegScript/Nano/Site/Cache.lean) |
+| How are the gates evaluated? | [Bit semantics](RegScript/Nano/Base.lean), [vector evaluator](RegScript/Nano/Circuit/Machine.lean) and [raw evaluation](RegScript/Nano/Raw/Evaluation.lean) |
+| Where is the historical codec? | [4HALF frame](RegScript/Nano/FourH/Frame.lean). The [release compact decoder](RegScript/ZstdABI.lean) has separate proofs. |
+
+From `lean/`, run the instruction examples and the three standalone
+comparisons with the release semantics.
 
 ```sh
-lake build
+lake build RegScript.Nano.Walk.{Bank,Batch,Fields,Hash,Payload,Sha}Checks
+lake env lean --run CheckNanoDirectory.lean
+lake env lean --run CheckNanoSites.lean
+lake env lean --run CheckNanoTransaction.lean
+```
+
+The [stack examples](RegScript/Nano/Walk/BankChecks.lean) exercise
+the standalone operations. On a declared leaf, policy bytes `0x16`
+through `0x1a` are success markers. [`noStackAtom`](RegScript/Nano/Stack/StackWidth.lean)
+proves the scanner cannot emit an ordinary operation for any of them.
+
+### Finding the RV64 proofs
+
+Start with the [release inventory](RegScript/RVProofs.lean) for the
+theorems required by the build. Under `RegScript/RV/` each directory
+groups the proofs for one linked helper. The shared instruction model
+and the [linked execution rules](RegScript/RVLinked.lean) live in
+`RegScript/`.
+
+| Directory | Entry point for review |
+| --- | --- |
+| `Reserve/` | [Check transaction reservation arguments](RegScript/RV/Reserve/Entry.lean), [select one item](RegScript/RV/Reserve/Item.lean), [advance](RegScript/RV/Reserve/Add.lean) and [return](RegScript/RV/Reserve/Return.lean) |
+| `Tree/` | [Read the Huffman weight header](RegScript/RV/Tree/Header.lean) and [unpack one direct weight](RegScript/RV/Tree/Nibble.lean) |
+| `Load/` | [Check all header widths](RegScript/RV/Load/Width.lean), [load flat sections](RegScript/RV/Load/Parsed.lean), [dispatch Huffman sections](RegScript/RV/Load/CodedInput.lean), [reject missing trees](RegScript/RV/Load/Tree.lean), [load four reused streams](RegScript/RV/Load/FourReuse.lean) and [follow raw, repeated and reused literals through paged emission](RegScript/RV/Load/Emit.lean) |
+| `Copy/` | [Copy a literal request to contiguous memory](RegScript/RV/Copy/Wire.lean) |
+| `Emit/` | [Emit into contiguous output](RegScript/RV/Emit/Wire.lean), [emit into pages](RegScript/RV/Emit/PagedWire.lean), or [follow a literal run with a match](RegScript/RV/Emit/Pair.lean) |
+| `Match/` | [Copy a match across pages and resume after callbacks](RegScript/RV/Match/Native.lean) |
+
+### Checking the release proofs
+
+From `lean/`, build the [release target](RegScript/Release.lean),
+check that the generated C is current and replay the proofs in Lean's
+kernel.
+
+```sh
+lake build RegScript.Release generate_c
+lake exe generate_c --check
 lake env leanchecker --fresh RegScript.Release
 ```
+
+The [mutation tests](check_source_changes.py) also change the generator
+and its tree projection together. Run `python3 -B check_source_changes.py`
+after the build to check the independent behavior proofs.
+
+`lake build` defaults to `RegScript.Release`. The older
+[`RegScript.lean`](RegScript.lean) imports fixtures for previous
+versions of the verifier, including the stack destination and policy
+scanners. Use the [matching historical checkout](#reproduce-the-previous-complete-c-source-theorem)
+to reproduce those comparisons.
 
 The two-instruction example reads seven bytes and checks that they spell
 `bitcoin`. It accepts with 995 of its 1,000 ticks left. Change one byte
@@ -27,12 +246,14 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
+| Linked RV64 helpers | [36 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. The host supplies `memcpy`, `memset` and the visitor. [Sail checks](sail/README.md) cover individual instruction cases. |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
 | Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
-| Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Reservation proof](RegScript/Admission.lean) |
+| Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Imported function](RegScript/CSource/Reserve/Entry.lean) · [Arithmetic](RegScript/Admission.lean) |
+| Scheduled transactions | Admission uses authenticated declarations and the physical witness sizes. A successful transaction spends the full block reservation and accounts for every tick as spent or remaining. [Ordered inputs](RegScript/ReleasePool.lean) · [Combined theorem](RegScript/ScheduledPool.lean) |
 | C verifier | The standalone and pooled C models agree with the executable rules on acceptance and the five work counters for every witness. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
-| SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
-| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Routine execution](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
+| SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Zero-round example and proof](PROOF_TRUST.md#where-can-c-hash-pricing-disagree-with-natural-numbers) · [Charge bounds](RegScript/Compute.lean) |
+| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSource/Physical/Body.lean) · [Routine execution](RegScript/CSource/ExecRange/Declared.lean) · [Signature sites](RegScript/CSource/Physical/Site.lean) |
 | Compact Zstd | For every tagged item and physical size, the C decoder model and executable Lean decoder agree with the wire model on rejection, output bytes and the sequence trace. [Decoding](RegScript/ZstdNativeDecode.lean) · [Four C entry points](RegScript/ZstdABI.lean) · [Proof scope](../studies/stark/zstd16/README.md#what-lean-proves) |
 
 The memory region proof checks that `EMPTY` starts with zero live cells and
@@ -43,8 +264,8 @@ fixed-width and variable-width values.
 
 ### What the verifier theorem compares
 
-The release C verifier and its transaction proof cover resident
-execution. `BaseMode.verifyWith_eq` allows any common decoder.
+The C verifier receives the decoded program in memory.
+`BaseMode.verifyWith_eq` allows any common decoder.
 `BaseMode.verifyZstd_eq` compares the [C entry model](RegScript/ZstdABI.lean)
 with the executable Lean decoder used by Base. The C caller checks the
 size, applies the expansion limit and supplies the output span. The
@@ -52,8 +273,24 @@ decoder reads the prefix again. Both paths agree with a wire model
 that reads individual bits and copies one byte at a time.
 `ReleaseHost.resolve_committed` requires the output commitment to match
 for each successful resolution, including a raw item beginning with
-`04`. Scheduled execution requires additional VM read checks.
-[Verifier proof](RegScript/BaseModeProof.lean) · [Authentication](RegScript/ReleaseHost.lean)
+`04`. [Resident proof](RegScript/BaseModeProof.lean) · [Authentication](RegScript/ReleaseHost.lean)
+
+For larger compact items, [`Scheduled.source_eq`](RegScript/Scheduled.lean)
+connects the size query, expansion check, paged decoding, authentication
+and execution. An instruction can reach an earlier page only if its
+slot still holds that page. The [execution proof](RegScript/ExecutionTrace.lean)
+relates the field checks to a forward buffer with arbitrary initial
+contents. A successful run reads the original program bytes in order.
+The CLI keeps the full decoded program, builds an expiry array once
+and checks the pages touched by each field.
+
+[`Scheduled.sourceTransaction_eq`](RegScript/ScheduledPool.lean) compares
+all outcomes from reservation through settlement. `transaction_iff`
+characterizes the ordered sequence of successful receipts.
+`conservation` proves that the ticks spent plus the final balance
+equal four times the reserved CU. The host supplies the ordered spent
+outputs and witnesses, identifies participating inputs, verifies other
+spends and enforces block weight. [Mixed spend tests](RegScript/ScheduledExamples.lean)
 
 The [GoodDecode proof](RegScript/GoodDecode.lean) for the historical
 LRU alternative takes a chronological list of frame IDs. For any positive reload tariff,
@@ -66,14 +303,21 @@ the final decoder position requiring each page. `feasible_iff` proves
 that a valid sequence of replacements exists exactly when the live
 pages fit at each arrival. `greedy_of_fits` constructs one by choosing
 the lowest available slot. `six_bit_tape` specializes this to 64 slots
-and one six-bit choice per subsequent page. This proof covers unpacked
-choices. Computing the lifetimes and packing the bits are tested in
-the Python reference. To check these two proofs from `lean/`, run
+and one six-bit choice per subsequent page. [Packing](RegScript/ZstdPack.lean)
+proves exact recovery of these choices and zero high padding.
+[`Trace.feasible_iff`](RegScript/ExecutionSchedule.lean) applies the
+criterion to the actual matches and execution reads. It holds for
+fixed P2 blocks which already decode with some schedule. The new
+schedule must satisfy both sets of reads. For a successful spend,
+[`transaction_repack`](RegScript/ScheduledTransactionRepack.lean)
+constructs a greedy replacement of the same length. If the changed
+item misses the raw commitment it preserves every transaction
+receipt and both balances. To check from `lean/`, run
 
 ```sh
-lake build RegScript.GoodDecode RegScript.PageSchedule
+lake build RegScript.GoodDecode RegScript.PageSchedule RegScript.ExecutionSchedule
 lake env leanchecker --fresh RegScript.GoodDecode
-lake env leanchecker --fresh RegScript.PageSchedule
+lake env leanchecker --fresh RegScript.ExecutionSchedule
 ```
 
 The [compact Zstd study](../studies/stark/zstd16/README.md#what-lean-proves)
@@ -112,29 +356,45 @@ The standalone verifier reserves work for one raw input. The pooled
 verifier receives the transaction’s balance, the decoded program, and
 the program item’s transmitted length. The transaction theorem checks
 the program against the spent output. It tries the raw bytes first and
-tries compact Zstd only if the raw bytes fail to match. The CLI accepts
-compact programs through 128 KiB using the
-[Lean decoder](RegScript/ZstdHost.lean). It rejects scheduled
-candidates because the resident VM does not track page reads.
-The [Python reference](../demo/register_validation.py) checks these spends.
-[Public observations](RegScript/CSourceReleaseVerifier.lean) ·
+tries compact Zstd only if the raw bytes fail to match. The default
+CLI uses [scheduled verification](RegScript/Scheduled.lean) above
+128 KiB for compressed programs. Raw programs of any admitted size
+have no schedule. The Nano modes retain their resident restrictions.
+The [funded tests](check_scheduled.py) change only the first choice
+on two presentations that decode to the same program. Evicting page 0
+rejects a call to that page. Skipping the call still passes.
+[Imported entries](RegScript/CSource/Public/Release.lean) · [Physical machine](RegScript/CSourceReleaseVerifier.lean) ·
 [Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleasePresented.lean)
 
 ### What the proof assumes
 
 All 117 core verifier functions and 31 compact decoder functions
 come from Lean programs. The generator and the Clang tree checks
-are independent. The [review guide](PROOF_TRUST.md) distinguishes
+are independent. The [reverse check](PROOF_TRUST.md#which-functions-come-back-as-lean-programs)
+reconstructs all 148 functions as typed Lean programs. The kernel
+[repeats the import](RegScript/CSource/Clang/Release.lean) on every
+record, including the portable alternative for `floor_log2`.
+The 81 bodies written in the shared verifier language match the
+normalized Lean records field by field. For 36 specialized helpers
+the reconstructed trees match the inputs to the individual proofs.
+The [decoder proof](RegScript/Zstd/Recovery.lean) compares all 31
+projections under a single `size_t` layout and checks both implementations
+of `floor_log2`. The [review guide](PROOF_TRUST.md) distinguishes
 proofs that evaluate the generated operations directly from proofs
 that model the behavior of a fixed sequence of C statements.
 
 The release tree checks target LP64. Some individual proofs also
-cover 32-bit `size_t`. The declared-leaf proof assumes a host
-with a resident register workspace. The caller supplies valid, separate
-buffers and any bounded storage the directory requests. The model covers
-authentication and cleanup failures. It assumes that the host supplies
-the specified transaction, hash, signature, and curve services, including
-any `CHAIN` accelerator.
+cover 32-bit `size_t`. The [fresh workspace proofs](RegScript/CSource/Public/Resident.lean)
+distinguish three outcomes. A failed constructor prevents the call.
+A failed bank allocation clears the outputs and sets the workspace
+error. Otherwise the verdict and counters agree with the ordinary
+interpreter, including on rejection. The [review guide](PROOF_TRUST.md#what-does-a-fresh-workspace-guarantee)
+describes when a workspace can retain an earlier error.
+
+The caller supplies the object layout, separate valid buffers and
+allocator replies. The comparisons that report only a receipt assume
+enough memory. The host supplies the specified transaction, hash,
+signature and curve services, including any `CHAIN` accelerator.
 
 Applying the result to a binary also relies on the compiler, C library,
 and selected crypto provider. External cell storage has its own proof
@@ -173,14 +433,32 @@ and `ticks` is the admitted transaction balance available at this input.
 JSON parsing errors terminate the process with an input error.
 [CLI](BaseRunner.lean) · [Resident modes](RegScript/Resident.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
 
-Pass `--nano` to use the integrated Nano verifier for the same JSON.
+Pass `--transaction` to [reserve and settle](RegScript/ScheduledPool.lean)
+a whole transaction. Replace `inputIndex`, `ticks` and the top-level
+`witness` with `blockRemaining` in CU. Give each input its own
+`witness` array and an explicit `regscript` boolean. For unrelated
+inputs, `[]` means a serialized empty stack and `null` means no
+witness field. The host supplies this classification and verifies all
+unrelated inputs. A transaction with any participating input must
+serialize every sibling stack.
+
+For the example above, set `blockRemaining` to 1000 and move the same
+witness into the input with `regscript` set to true. The reservation
+is 190 CU, leaving 810 CU in the block. The transaction starts with
+760 ticks. The single receipt spends 5, leaving a `balance` of 755.
+The runner lists `receipts` in participating input order.
+A failed transaction returns
+`{"ok":false}` without publishing partial receipts.
+[Signed example with three inputs](check_scheduled.py)
+
+Pass `--nano` to use the integrated Nano verifier for the single-input JSON.
 It checks the commitment, then runs Nano’s implementations of the scan,
 registers, memory regions, instructions, cryptography, and work accounting.
 `NanoBase.verifyWith_eq` proves the result agrees with Base for the same
 decoder on every transaction, witness, input index, and starting
 balance. The C theorem
 also assumes a resident workspace and successful cleanup.
-[Integrated entry](RegScript/NanoVerifier.lean) · [C-source theorem](RegScript/BaseModeProof.lean)
+[Integrated entry](RegScript/Nano/Verifier.lean) · [C-source theorem](RegScript/BaseModeProof.lean)
 
 Pass `--nano-raw` to run `RawSpend.verify` on raw inputs. The closed
 bit circuit still models the historical 4HALF decoder. The CLI accepts
@@ -192,8 +470,8 @@ spent output, scans the code, sets up the memory regions, and runs the instructi
 It computes hashes, signature sites, and curve results within the program
 and returns the complete 161-bit receipt. Its basic operations include
 literals, NAND, sequences, branches, bounded loops, and rejection.
-[Raw verifier](RegScript/NanoRawVerifier.lean) · [Original inputs](RegScript/NanoRawSpend.lean) ·
-[Bit evaluator](RegScript/NanoMachine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
+[Raw verifier](RegScript/Nano/Raw/Verifier.lean) · [Original inputs](RegScript/Nano/Raw/Spend.lean) ·
+[Bit evaluator](RegScript/Nano/Circuit/Machine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
 
 For the historical transport, `RawSpend.verify_eq` proves that scalar
 NanoBase and Base return the same receipt for every transaction, input
@@ -204,7 +482,7 @@ instruction proof for every reachable main and routine opcode, including
 PATH inside IF, REPEAT, CALL or BATCH. `RawSpend.cSource_eq` connects the
 same observation to the source-linked C entry with its workspace available
 and successful host finalization.
-[All-input theorems](RegScript/NanoProgramReceipt.lean) · [Scanner membership](RegScript/NanoProgramMembership.lean) · [PATH instruction](RegScript/NanoPathAtom.lean)
+[All-input theorems](RegScript/Nano/Program/Receipt.lean) · [Scanner membership](RegScript/Nano/Program/Membership.lean) · [PATH instruction](RegScript/Nano/Path/Atom.lean)
 
 From `lean/`, run `python3 -B bench_modes.py` for the authenticated
 integrated Nano, Base and regular C comparison. Add
@@ -218,7 +496,7 @@ The scalar evaluator keeps its bits in a tree indexed by storage address.
 A copy between separate ranges can share the source frame. A write
 replaces only the addressed bits. When the ranges overlap, the evaluator
 copies the bits in the same order as the gates.
-[Frame store](RegScript/NanoPinStore.lean) · [Scalar copies](RegScript/NanoCheckedLoad.lean)
+[Frame store](RegScript/Nano/Storage/PinStore.lean) · [Scalar copies](RegScript/Nano/Storage/CheckedLoad.lean)
 
 The normal `check_spends.py` run compares all seven raw receipt fields
 on the raw signed key-hash spend, including exact
@@ -697,6 +975,40 @@ the libcrypto and libsecp256k1 development headers available through pkg-config.
 builds with Lean and a host C11 Clang toolchain.
 [Native adapter theorem](RegScript/CNativeCurveAdapter.lean)
 
+### Checking the linked RV64 helpers
+
+The release build checks all 36 [linked entries](PROOF_TRUST.md#linked-rv64-helpers)
+without a cross compiler. To reproduce the [first two images](RegScript/RVImage.lean),
+[additional leaves](RegScript/RVLeaves.lean) and
+[callers with their callees](RegScript/RVLinkedImages.lean) from the committed C,
+use Clang 21.1.8 and LLD 21 with RISC-V support. From `lean/` run
+
+```sh
+python3 -B check_rv64.py --check
+lake build RegScript.Release
+```
+
+After an intentional change, omit `--check` to regenerate the byte
+lists. Inspect the changed instructions and recheck the proofs before
+committing. Keep compiler-specific rewrites in a separate definition
+and [prove agreement with the corresponding model](PROOF_TRUST.md#linked-rv64-helpers).
+
+For an independent execution check, run
+`python3 -B check_rv64_execution.py` with `unicorn==2.1.4` installed.
+The tests exercise every linked helper. The fixed-path checks compare
+ordered memory accesses and preserved registers and require a case
+reaching the stated instruction bound. The literal emitter tests compare
+the inlined copies with separate executions of `copy_literals`, including
+callback arguments, slot reuse and tentative writes after failure.
+The [mutation tests](check_source_changes.py)
+check that altered instructions break the expected proofs.
+
+CI also runs `python3 -B sail/check.py` in a separate job.
+The [Sail checks](sail/README.md) build pinned external Lean sources
+and compare arithmetic, branch and jump operations after decoding.
+They also re-encode every decoded word through Sail's encoder.
+The first run needs network access.
+
 ### Generating the verifier and compact decoder
 
 Find the marked region in [`GenerateC.lean`](GenerateC.lean) and edit
@@ -718,6 +1030,13 @@ build uses these sources directly and needs no Lean runtime. Use
 output without writing files. The [generator](GenerateC.lean)
 builds independently of any C imports, so a change to the program
 can be printed before the round-trip proofs succeed.
+
+When adding or moving a Clang import, list the module that reads the
+file in the appropriate library's `roots` in `lean/lakefile.toml`.
+Its `needs` list should cover the C source and included files. For
+example, `BankSource` and `BankStorageSource` both depend on
+[`memory.c`](../interpreter/memory.c) through `RegScriptDeclaredSource`. This lets Lake
+invalidate the imported trees after a C-only edit.
 
 ### Fixed-width curve extraction
 

@@ -510,6 +510,41 @@ def host_contract_tests(vm):
                 self.assertTrue(execute(program, verifier))
                 self.assertEqual(calls, [(0, 0xffffffff), (1, 0xffffffff), (0, 7), (1, 7)])
 
+        def test_sighash_rows_reach_registers_and_bank_zero(self):
+            from register_deque import BankOp, bank_op, deque_program
+            from register_fips205 import byte, emit
+            from register_vm import MAX_ITEM, Op, STACK_DEST
+
+            flags = (0, 1, 2, 3, 0x81, 0x82, 0x83)
+            calls = []
+
+            def row(flag, site):
+                return hashlib.sha256(bytes([flag]) + site.to_bytes(4, "little")).digest()
+
+            def sighash(_, flag, site, output):
+                calls.append((flag, site))
+                C.memmove(output, row(flag, site), 32)
+                return True
+
+            verifier = Verifier()
+            verifier.authenticate = Authenticate(lambda *_: True)
+            verifier.sighash = Sighash(sighash)
+            body = b""
+            for site in (7, 8):
+                select = policy_op(PolicyOp.SIGSITE, 0, byte(site))
+                body += select
+                # Re-selecting the same site must leave all seven rows live.
+                body += b"".join(emit(Op.SIGHASH, i, flag) for i, flag in enumerate(flags))
+                body += select
+                body += b"".join(emit(Op.SIGHASH, STACK_DEST, flag) for flag in flags)
+                for i, flag in reversed(list(enumerate(flags))):
+                    body += bank_op(BankOp.POP, 0, 7)
+                    body += emit(Op.VERIFY_EQUAL, 7, i)
+                    body += emit(Op.VERIFY_EQUAL, i, 0xff, 32) + row(flag, site)
+            program = deque_program([(MAX_ITEM + 32, len(flags))], body)
+            self.assertTrue(execute(program, verifier, control=b"\xdb"))
+            self.assertEqual(calls, [(flag, site) for site in (7, 8) for flag in flags])
+
         def test_schnorr_failure_cannot_be_negated(self):
             program = policy_const(0, (3).to_bytes(66, "big")) + policy_const(1, bytes(132))
             program += policy_const(2, bytes(32)) + policy_op(PolicyOp.BIP340SCHNORR, 0, 0, 1, 2)

@@ -1444,14 +1444,22 @@ implementations that rescan resident main code.
 
 ## Verification
 
-The [Lean proof](lean/RegScript/PageSchedule.lean) proves the capacity
-criterion and the greedy construction for any number of slots, then
-specializes it to six-bit choices. It starts with each page's last
-use. The [Python reference](demo/register_validation.py) checks the
-packed schedule against matches and actual VM reads. The [tests](demo/test_page_schedule.py)
-cover that boundary. The resident C verifier receives the decoded
-program. The host theorem covers resident Zstd decoding. Scheduled
-VM reads remain outside that theorem.
+The [Lean capacity proof](lean/RegScript/PageSchedule.lean) applies to
+any number of slots. For a fixed execution, the [trace proof](lean/RegScript/ExecutionTrace.lean)
+gives one sequence of reads that works for every schedule. A stale
+read can cause rejection. It cannot change a branch or the value of
+a register in a successful run. The [combined proof](lean/RegScript/ExecutionSchedule.lean)
+takes the later of each page's last match and execution use. For
+fixed P2 blocks that already decode, a successful execution with
+in-range reads fits exactly when the capacity criterion holds.
+
+[Repacking a successful spend](lean/RegScript/ScheduledRepack.lean)
+with the greedy choices preserves the physical witness size. Provided
+the replacement misses the raw commitment, the same leaf authenticates
+and [every transaction receipt](lean/RegScript/ScheduledTransactionRepack.lean)
+and both final balances are unchanged. This property imposes no
+choice of encoder on consensus.
+[Reference tests](demo/test_page_schedule.py) · [Funded examples](lean/check_scheduled.py)
 
 For the `0xda` leaf, Lean checks models of two C entry points against
 the executable specification. `rs_verify` verifies a standalone input,
@@ -1464,12 +1472,13 @@ success, the difference between the starting and returned tick balance
 equals the work reported. [Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
 [Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
 
-The reference host tries the raw commitment first and carries the
-original item length into pooled verification. Lean proves that the
-[resident C entry model](lean/RegScript/ZstdABI.lean) agrees with the
-executable Lean decoder on every item and physical size. The
-[transaction theorem](lean/RegScript/BaseModeProof.lean) carries that
-agreement through authentication and execution to the pooled result.
+The [host proof](lean/RegScript/Scheduled.lean) tries raw authentication
+first and carries the original item length into pooled verification.
+The C verifier takes decoded bytes in memory. For P2 the host checks
+execution reads separately. The [transaction proof](lean/RegScript/ScheduledPool.lean)
+uses authenticated declarations and physical witnesses to reserve
+work. Every successful transaction leaves exactly the reserved ticks
+less the sum of the input receipts. Unused ticks give no block refund.
 The source models assume backed, disjoint ABI objects, a resident
 workspace with available storage and matching host services.
 [Decoder verification](p2mr-program-compression.md#verification) ·

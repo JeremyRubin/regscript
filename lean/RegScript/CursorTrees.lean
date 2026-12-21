@@ -26,7 +26,7 @@ private def nullPointer : Tree := .node "ImplicitCastExpr NullToPointer:const ui
 private def ret (success : Bool) : Tree := .node "ReturnStmt" [
   .node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node s!"IntegerLiteral {success.toNat}:int" []]]
 
-private def CursorOp.tree : CursorOp k → Tree
+def CursorOp.tree : CursorOp k → Tree
   | .checkSpan => .node "IfStmt" [
       .node "BinaryOperator >:int" [n, .node "BinaryOperator -:size_t" [len, read "size_t" pos]],
       ret false]

@@ -1,5 +1,5 @@
-import RegScript.CSourcePhysicalSite
-import RegScript.PhysicalBatchCursor
+import RegScript.CSource.Physical.Site
+import RegScript.CSource.Batch.Services
 import RegScript.ReleasePresented
 
 /-! Source-level observations for the declared 0xda verifier. Both entries
@@ -10,21 +10,24 @@ open PooledEntry ReleasePublic
 
 structure Environment where
   workspace : DeclaredWorkspace.Workspace
-  cellWidth : workspace.cellWidth = 520
   residentSlots : 15 ≤ workspace.residentSlots ∧ workspace.residentSlots ≤ 1015
   order : BatchCursor.Order
   scratch : Driver.Scratch
   layoutScratch : Driver.Scratch
 
-noncomputable def body (env : Environment) (host : ReleaseMachine.Host) : ReceiptBody :=
-  fun e entry => PhysicalBody.run (PhysicalSite.engine env.layoutScratch) env.order env.workspace
-    env.scratch host e.decoded e.stream entry
+noncomputable def bodyIn (workspace : DeclaredWorkspace.Workspace) (order : BatchCursor.Order)
+    (scratch layoutScratch : Driver.Scratch) (host : ReleaseMachine.Host) : ReceiptBody :=
+  fun e entry => PhysicalBody.run (PhysicalSite.engine layoutScratch) order workspace
+    scratch host e.decoded e.stream entry
 
-private theorem body_eq (env : Environment) (available : env.workspace.available) (host : ReleaseMachine.Host) :
+noncomputable def body (env : Environment) (host : ReleaseMachine.Host) : ReceiptBody :=
+  bodyIn env.workspace env.order env.scratch env.layoutScratch host
+
+theorem body_eq (env : Environment) (available : env.workspace.available) (host : ReleaseMachine.Host) :
     BodyAgrees (body env host) host := by
   intro e entry size
   exact PhysicalBody.run_eq_of_main _ (PhysicalSite.main_agrees env.layoutScratch)
-    (fun _ _ _ => Physical.peek_bounded _) env.order env.workspace available env.scratch host _ _ entry size
+    (fun _ _ _ => Physical.cell_services _) env.order env.workspace available env.scratch host _ _ entry size
 
 noncomputable def pooled (env : Environment) (host : ReleaseMachine.Host) (auth : Auth)
     (finish : Bool) (items : List Bytes) (transmitted : Nat) (ticks : Option UInt32) : Observation :=

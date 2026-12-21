@@ -1,8 +1,8 @@
-import RegScript.CSourceHashValue
+import RegScript.CSource.Hash.PolicyValue
 import RegScript.CSourcePolicyExecCursor
 
 namespace RegScript.CSource.PolicyExec.Hash
-open VM MixedExec Digest
+open VM MixedExec Digest PolicyHash
 
 def call (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (op : UInt8) :=
   withOperand e.fetch e s ord fun value next => do
@@ -36,7 +36,7 @@ theorem call_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (k 
   rw [step]
   apply withOperand_eq e.fetch e s ord e.sized good wire
   intro code v bs endCode valid iv ex bound
-  have select : plan k.code = some (k.first,k.last) := by cases k <;> rfl
+  have select := choose k
   simp only [select, bind, Option.bind_some, borrowLen_eq iv, ex, Digest.blocks_eq e.abi bs.length (by omega)]
   generalize nEq : ((bs.length + 72) / 64) = n
   have cost :

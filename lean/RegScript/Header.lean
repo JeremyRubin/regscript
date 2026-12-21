@@ -1,7 +1,7 @@
 import RegScript.Compute
 import RegScript.CSourceFrontend
-import RegScript.ReaderTrees
-import RegScript.WalkPrograms
+import RegScript.CSource.Memory.Uleb
+import RegScript.Verifier.Programs.Walk
 
 namespace RegScript.Header
 open RegScript.Compute
@@ -62,7 +62,15 @@ theorem fifth_byte {acc b : Nat} (clear : acc < 2^28) :
 
 open RestrictedC
 
-theorem uleb_source : cTree! "memory.c" "rs_uleb32" [] = uleb32.tree := rfl
+def importedUleb := cTree! "memory.c" "rs_uleb32" []
+
+theorem uleb_source : CSource.UlebRead.read importedUleb = some uleb32 := by
+  rw [show importedUleb = uleb32.tree by rfl,CSource.UlebRead.round_trip]
+
+def ulebCode := (CSource.UlebRead.read importedUleb).get (by rw [uleb_source]; rfl)
+
+theorem uleb_code : ulebCode = uleb32 :=
+  Option.some.inj ((Option.some_get _).trans uleb_source)
 
 /-- The counted loop ends at the first shift over the limit. Its last
 increment cannot wrap and every shift is valid for uint32_t. -/
@@ -70,7 +78,7 @@ private theorem shift_bounds :
     uleb32.first ≤ uleb32.last ∧ 0 < uleb32.step ∧ uleb32.last < 32 ∧
     uleb32.last + uleb32.step < 2^32 := by decide +kernel
 
-def nativeU32 := uleb32.run
+def nativeU32 := ulebCode.run
 
 /-- Moving the fifth-byte width check to the end of the loop preserves
 the result for every wire string, including unterminated and overflowing integers. -/
@@ -165,6 +173,7 @@ def readU32 (wire : List Byte) :=
   (readUleb 5 wire).filter (fun p => p.1 < 2^32)
 
 theorem read_u32_eq (wire : List Byte) : nativeU32 wire = readU32 wire := by
+  rw [nativeU32,uleb_code]
   change uleb32.loop 5 0 0 wire = _
   rw [early_width 5 0 0 wire (by decide) (by decide), accumulate_eq 5 0 0 wire (by decide)]
   unfold readU32
@@ -185,6 +194,7 @@ theorem read_header_eq (wire : List Byte) : nativeHeader wire = readHeader wire 
   | nil => rfl
   | cons b tail =>
     have width : nativeU32 tail = read32 tail := by
+      rw [nativeU32,uleb_code]
       change uleb32.loop 5 0 0 tail = _
       rw [early_width 5 0 0 tail (by decide) (by decide)]
       unfold read32

@@ -1,0 +1,48 @@
+import RegScript.CSourceFrontend
+import RegScript.Verifier.Trees
+import RegScript.Verifier.Programs.Batch
+
+namespace RegScript.RestrictedC.Verifier.Batch
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1000000
+
+def importedCallDequeRoutine := cTree! "verify.c" "call_deque_routine" ["-D_FORTIFY_SOURCE=0"]
+
+theorem call_deque_routine_source : importedCallDequeRoutine = callDequeRoutine.tree false := rfl
+
+def importedArgument := cTree! "verify.c" "batch_argument" ["-D_FORTIFY_SOURCE=0"]
+
+theorem batch_argument_source : importedArgument = batchRules.argument.tree false := rfl
+
+def importedVisit := cTree! "verify.c" "batch_visit" ["-D_FORTIFY_SOURCE=0"]
+
+theorem batch_visit_source : importedVisit = batchRules.visit.tree false := rfl
+
+def importedFrame := cTree! "verify.c" "deque_batch" ["-D_FORTIFY_SOURCE=0"]
+
+theorem deque_batch_source : importedFrame = batchRules.frame.tree false := rfl
+
+def importedScanDequeRoutine := cTree! "verify.c" "scan_deque_routine" ["-D_FORTIFY_SOURCE=0"]
+
+theorem scan_deque_routine_source : importedScanDequeRoutine = scanDequeRoutine.tree false := rfl
+
+def importedLayout := cTree! "verify.c" "deque_layout" ["-D_FORTIFY_SOURCE=0"]
+def arenaBytes : Nat := cEnumValue! "RS_DEQUE_BYTES"
+def valueBytes : Nat := cEnumValue! "RS_VALUE_BYTES"
+def arrayFlag : Nat := cEnumValue! "RS_ARRAY_FLAG"
+
+theorem deque_layout_source :
+    importedLayout = directory.layout.tree false := rfl
+
+def importedDefinitions := cTree! "verify.c" "deque_definitions" ["-D_FORTIFY_SOURCE=0"]
+def maxRoutines : Nat := cEnumValue! "MAX_ROUTINES"
+
+theorem deque_definitions_source :
+    importedDefinitions = directory.definitions.tree false := rfl
+
+theorem run_deque_program_source :
+    cTree! "verify.c" "run_deque_program" ["-D_FORTIFY_SOURCE=0"] =
+      runDequeProgram.tree false := rfl
+
+end RegScript.RestrictedC.Verifier.Batch

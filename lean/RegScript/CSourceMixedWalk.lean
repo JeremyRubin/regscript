@@ -2,7 +2,7 @@ import RegScript.CSourceMixedExec
 import RegScript.CSourceSigSite
 import RegScript.CSourcePolicyExecFrame
 import RegScript.CSourceScanHeader
-import RegScript.CSourceStep
+import RegScript.CSource.Walk.Evaluation
 import RegScript.ScanPrefix
 
 namespace RegScript.CSource.MixedExec

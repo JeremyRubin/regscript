@@ -489,9 +489,18 @@ For every tagged item and physical size, [Lean](lean/RegScript/ZstdNativeDecode.
 proves that the C decoder model and the wire specification agree on
 rejection or on every output byte and the full sequence trace. That
 trace determines the [work bounds](lean/RegScript/ZstdDecode.lean) and
-[each page’s last match read](lean/RegScript/ZstdPlan.lean). The
-[placement proof](lean/RegScript/PageSchedule.lean) takes last uses
-covering both match and execution reads.
+[each page’s last match read](lean/RegScript/ZstdPlan.lean). For a
+fixed sequence of P2 blocks that decodes successfully, the [replacement
+proof](lean/RegScript/ZstdRetapeItem.lean) checks another well-formed
+tape of the same length. Either a match reads an evicted source and
+fails, or the decoder reproduces the same bytes and sequence trace.
+
+The [RegScript host](lean/RegScript/Scheduled.lean) also checks the
+actual execution reads. Their [last uses](lean/RegScript/ZstdReadPlan.lean)
+combine with the match table by taking the maximum for each page.
+The [placement proof](lean/RegScript/ExecutionSchedule.lean) relates
+these bounds to acceptance by the decoder and VM. The [packing proof](lean/RegScript/ZstdPack.lean)
+covers all six-bit choices and the final padding bits.
 
 The [entry point proofs](lean/RegScript/ZstdABI.lean) cover the size
 query, resident output, P2 page delivery and the match lifetime table.

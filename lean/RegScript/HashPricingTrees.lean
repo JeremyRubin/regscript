@@ -51,6 +51,15 @@ private def Expr.tree : Expr → Operand
       | .rem => "%"
     ⟨ty, .node s!"BinaryOperator {sym}:{ty}" [a.tree.as ty, b.tree.as ty]⟩
 
+/-- Use the same common type that determines the casts in the Clang tree. -/
+def Expr.bits (e : Expr) (sizeBits : Nat) : Nat :=
+  if e.tree.ty == "size_t" then sizeBits else 32
+
+theorem Expr.bits_ge (e : Expr) (sizeBits : Nat) (h : 32 ≤ sizeBits) :
+    32 ≤ e.bits sizeBits := by
+  unfold bits
+  split <;> omega
+
 def Program.tree (p : Program) : Tree :=
   let params := String.intercalate ", " (p.args.map Arg.ty)
   let decls := p.args.map fun a => Tree.node s!"ParmVarDecl {a.name}:{a.ty}" []

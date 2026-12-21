@@ -81,7 +81,7 @@ private def OperandStep.expr : OperandStep α → Tree
     .node "BinaryOperator &&:int" [cast "int" tag.expr,
       cast "int" (call "rs_source" "Machine *, uint8_t, RsSpan *" [machine, value, out])]
 
-def OperandStep.tree (op : OperandStep (List UInt8)) : Tree :=
+def OperandStep.tree (op : OperandStep .span) : Tree :=
   .node "FunctionDecl rs_operand:_Bool (Machine *, Reader *, RsSpan *)" [
     .node "ParmVarDecl m:Machine *" [], .node "ParmVarDecl r:Reader *" [],
     .node "ParmVarDecl out:RsSpan *" [], .node "CompoundStmt" [
@@ -91,7 +91,7 @@ def OperandStep.tree (op : OperandStep (List UInt8)) : Tree :=
 private def site : Tree := .node "MemberExpr ->site:uint32_t" [machine]
 private def position := arg "position" "uint32_t"
 
-private def SiteWrite.tree : SiteWrite → Tree
+def SiteWrite.tree : SiteWrite → Tree
   | .setPosition => .node "BinaryOperator =:uint32_t" [site, position]
   | .setFlags n => .node "BinaryOperator =:uint8_t" [
       .node "MemberExpr ->cached_flags:uint8_t" [machine], cast "uint8_t" (literal n.toNat)]

@@ -19,32 +19,58 @@ def sourceProgram : SourceProgram where
   zeros := 15
   rules := [.small 0x10 0x1f, .zeros 0x20 0x2f, .ordinal 0x30, .bank 0x40 0x7f]
 
-/-- Every borrowed immediate is in bounds. An ordinal outside a loop
-falls through to failure because it cannot be a bank selector. -/
-theorem source_ranges : ∀ rule ∈ sourceProgram.rules, match rule with
-    | .small lo hi => lo ≤ hi ∧ hi - lo < sourceProgram.small.length
-    | .zeros lo hi => lo ≤ hi ∧ hi - lo ≤ sourceProgram.zeros
-    | .ordinal tag => tag < 0x40
-    | .bank lo hi => 0x40 ≤ lo ∧ lo ≤ hi := by
-  simp [sourceProgram] <;> decide
+def SourceRule.fits (p : SourceProgram) : SourceRule → Prop
+  | .small lo hi => lo ≤ hi ∧ hi - lo < p.small.length
+  | .zeros lo hi => lo ≤ hi ∧ hi - lo ≤ p.zeros
+  | _ => True
+
+theorem source_ranges : ∀ rule ∈ sourceProgram.rules, rule.fits sourceProgram := by
+  simp [sourceProgram,SourceRule.fits] <;> decide
 
 inductive Borrow (registers : Nat) where
   | reg (r : Fin registers)
-  | bytes (bs : List UInt8)
+  | array (data : List UInt8) (offset count : Nat)
   | ordinal
   | bank
   | invalid
 
-/-- Delay the ordinal and deque checks until the access is performed.
-Only the register and constant cases need no execution context. -/
-def SourceProgram.route (p : SourceProgram) (registers : Nat) (sel : UInt8) : Borrow registers :=
+def Borrow.valid : Borrow registers → Prop
+  | .array data offset count => offset + count ≤ data.length
+  | _ => True
+
+/-- On declared leaves m->deques is nonnull. The ordinal condition
+is part of the branch and may fall through when outside a loop. -/
+def SourceRule.apply (p : SourceProgram) (i : Nat) (inLoop : Bool)
+    (rule : SourceRule) (next : Borrow registers) : Borrow registers :=
+  match rule with
+  | .small lo hi => if lo ≤ i ∧ i ≤ hi then .array p.small (i-lo) 1 else next
+  | .zeros lo hi => if lo ≤ i ∧ i ≤ hi then .array (List.replicate p.zeros 0) 0 (i-lo) else next
+  | .ordinal tag => if i = tag ∧ inLoop then .ordinal else next
+  | .bank lo hi => if lo ≤ i ∧ i ≤ hi then .bank else next
+
+def SourceProgram.route (p : SourceProgram) (registers : Nat) (sel : UInt8)
+    (inLoop : Bool) : Borrow registers :=
   let i := sel.toNat
   if h : i < registers then .reg ⟨i,h⟩
-  else p.rules.foldr (fun rule next => match rule with
-    | .small lo hi => if lo ≤ i ∧ i ≤ hi then .bytes ((p.small.drop (i-lo)).take 1) else next
-    | .zeros lo hi => if lo ≤ i ∧ i ≤ hi then .bytes ((List.replicate p.zeros 0).take (i-lo)) else next
-    | .ordinal tag => if i = tag then .ordinal else next
-    | .bank lo hi => if lo ≤ i ∧ i ≤ hi then .bank else next) .invalid
+  else p.rules.foldr (SourceRule.apply p i inLoop) .invalid
+
+theorem SourceProgram.route_valid (p : SourceProgram) (registers : Nat) (sel : UInt8) (inLoop : Bool)
+    (fits : ∀ rule ∈ p.rules, rule.fits p) : (p.route registers sel inLoop).valid := by
+  have safe (rules : List SourceRule) (ok : ∀ rule ∈ rules, rule.fits p) :
+      (rules.foldr (SourceRule.apply p sel.toNat inLoop) (.invalid : Borrow registers)).valid := by
+    induction rules with
+    | nil => trivial
+    | cons rule rest ih =>
+      have first := ok rule (.head _)
+      have later := ih (fun r h => ok r (.tail _ h))
+      rw [List.foldr_cons]
+      cases rule <;> simp only [SourceRule.fits] at first <;>
+        simp only [SourceRule.apply] <;> split
+      all_goals first | exact later | trivial | (simp [Borrow.valid]; omega)
+  simp only [route]
+  split
+  · trivial
+  · exact safe _ fits
 
 private def hex (n : Nat) := "0x" ++ (String.ofList (Nat.toDigits 16 n)).toLower
 
@@ -65,18 +91,20 @@ def rsSourceC := String.intercalate "\n" [
   "    " ++ String.intercalate "\n    else " (sourceProgram.rules.map SourceRule.render),
   "    else return false;", "    return true;", "}"]
 
-/-- The byte action supplies the selector used by the source action.
-Monadic bind propagates a failed read without an operand access. -/
-inductive OperandStep : Type → Type where
-  | read : OperandStep UInt8
-  | resolve (tag : OperandStep UInt8) : OperandStep (List UInt8)
+inductive OperandKind where
+  | selector | span
+
+/-- The read supplies the selector used by the resolver. A failed
+byte read short-circuits before any source access. -/
+inductive OperandStep : OperandKind → Type where
+  | read : OperandStep .selector
+  | resolve (tag : OperandStep .selector) : OperandStep .span
 
 def operandProgram := OperandStep.resolve .read
 
-def OperandStep.eval [Monad m] (byte : m UInt8) (source : UInt8 → m (List UInt8)) :
-    OperandStep α → m α
-  | .read => byte
-  | .resolve tag => tag.eval byte source >>= source
+def OperandStep.eval [Monad m] {α : Type} (byte : m UInt8) (source : UInt8 → m α) :
+    OperandStep .span → m α
+  | .resolve .read => byte >>= source
 
 private def OperandStep.render : OperandStep α → String
   | .read => "rs_byte(r, &selector)"

@@ -109,12 +109,9 @@ private theorem readBound (id age : Nat) : Bounded (readBank id age) := by
 
 attribute [local simp] peekBound pushBound popBound replaceBound readBound
 
-private theorem stackBound (age : Nat) (remove : Bool) : Bounded (stackAt age remove) := by
-  unfold stackAt setBank;fuel_steps
-
 private theorem sourceBound (ord : Option Nat) (sel : UInt8) : Bounded (source ord sel) := by
   unfold source;fuel_steps
-attribute [local simp] sourceBound stackBound
+attribute [local simp] sourceBound
 
 private theorem writeBound (dst : Nat) (value : Bytes) : Bounded (write dst value) := by
   unfold write;fuel_steps
@@ -137,7 +134,7 @@ private theorem effectDebit (o) : (effects o).debit=debit := rfl
 private theorem effectWrite (o) : (effects o).write=write := rfl
 
 private theorem readValueBound (ord : Option Nat) : Bounded (readValue false ord) := by
-  simp only [readValue,ReleaseWords.operand,ReleaseEffects.choose_eq,effectCode,effectSource];fuel_steps
+  simp only [readValue,ReleaseEffects.operand_eq,ReleaseWords.operand,effectCode,effectSource];fuel_steps
 private theorem inputBound (ords : List Nat) : Bounded (input false ords) := readValueBound ords.head?
 private theorem numberBound (ord : Option Nat) : Bounded (ReleaseWords.readNumber (effects ord)) := by
   unfold ReleaseWords.readNumber;simp only [effectCode,effectSource];fuel_steps
@@ -150,8 +147,8 @@ private theorem boundaryBound (ord : Option Nat) (op : UInt8) (dst : Nat) :
     Bounded (ReleaseWords.boundary (effects ord) op dst) := by
   unfold ReleaseWords.boundary ReleaseWords.operand;simp only [effectCode,effectTake,effectCompact,effectSource,effectDebit,effectWrite];fuel_steps
 private theorem siteBound (host : Host) (ords : List Nat) (pc : Nat) :
-    Bounded (selectSite false host ords pc) := by
-  simp only [selectSite,changeCache,ReleaseEffects.choose_eq,effectCode,effectSource,effectWrite];fuel_steps
+    Bounded (selectSite host ords pc) := by
+  simp only [selectSite,changeCache,effectCode,effectSource,effectWrite];fuel_steps
 private theorem curveBound (host : Host) : Bounded (curve false host) := by
   simp only [curve,setCurve,ReleaseEffects.choose_eq,ReleaseEffects.compactCode_eq,ReleaseEffects.takeCode_eq,effectCode];fuel_steps
 private theorem signatureBound (host : Host) (ords : List Nat) (dst : Nat) : Bounded (verifySchnorr false host ords dst) := by
@@ -174,14 +171,14 @@ private theorem baseExecution (host : Host) (ord : Option Nat) (dst : Nat) (arm 
     Bounded (baseTarget false host ord dst arm) := by
   cases arm with
   | helper k =>
-    cases k <;> simp only [baseTarget,hashVector,path,chain,slice,joinBits,digits,sumAbs,verifyEqual,sigHash,hashCount,
+    cases k <;> simp only [baseTarget,hashVector,path,chain,withIndex,slice,joinBits,digits,sumAbs,verifyEqual,sigHash,hashCount,
       getCache,changeCache,ReleaseEffects.choose_eq,ReleaseEffects.takeCode_eq,ReleaseEffects.segments_eq,effectCode,effectTake,effectSource,effectWrite,
       Bool.false_eq_true,if_false] <;> fuel_steps
   | read | reject => simp only [baseTarget,ReleaseEffects.choose_eq,effectCode,effectTake,effectWrite];fuel_steps
 attribute [local simp] baseExecution policyExecution
 private theorem executeBound (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) :
-    Bounded (execute false host ords offset head) := by
-  simp only [execute,Bool.false_eq_true,if_false];fuel_steps
+    Bounded (execute host ords offset head) := by
+  unfold execute; fuel_steps
 
 attribute [local semireducible] Bounded
 

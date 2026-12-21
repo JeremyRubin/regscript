@@ -1,39 +1,33 @@
+import RegScript.CSource.Memory.Fields
 import RegScript.CSourcePolicyRead
 import RegScript.ReleaseMachine
 
 namespace RegScript.CSource.ReleaseReaders
 open VM ReleaseMachine
 
-/-- Projecting the unread suffix permits each opcode to begin its model
-reader at zero. The source lemmas below also hold for a nonzero live C cursor. -/
-private def start (xs : Bytes) : Reader := ⟨⟨some 0,xs.length⟩,0⟩
-
-private theorem live (xs : Bytes) : (start xs).Live xs xs.length := by
-  constructor <;> simp [start]
-
-private theorem unread (xs : Bytes) : (start xs).unread xs = xs := by simp [Reader.unread, start]
+open Reader (start start_live start_unread)
 
 def payload (n : Nat) (xs : Bytes) : Option (Bytes × Bytes) :=
-  (PolicyRead.payload (start xs) xs n).map fun (bs,r) => (bs,r.unread xs)
+  (Reader.payload (start xs) xs n).map fun (bs,r) => (bs,r.unread xs)
 
 theorem payload_eq (n : Nat) (xs : Bytes) : payload n xs = Wire.span n xs := by
-  rw [payload, PolicyRead.payload_step (live xs), unread]
+  rw [payload, Reader.payload_step (start_live xs), start_unread]
   by_cases enough : n ≤ xs.length
-  · simp [enough, Wire.span, List.length_take, Nat.min_eq_left enough, Reader.unread_skip, unread]
+  · simp [enough, Wire.span, List.length_take, Nat.min_eq_left enough, Reader.unread_skip, start_unread]
   · simp [enough, Wire.span, List.length_take, Nat.min_eq_right (by omega : xs.length ≤ n), show xs.length ≠ n by omega]
 
 def byte (xs : Bytes) : Option (UInt8 × Bytes) :=
   (Reader.byte? xs (start xs)).map fun (v,r) => (v,r.unread xs)
 
 theorem byte_eq (xs : Bytes) : byte xs = (match xs with | [] => none | v::r => some (v,r)) := by
-  rw [byte, PolicyRead.byte_step (live xs), unread]
-  cases xs <;> simp [Reader.unread_skip, unread]
+  rw [byte, PolicyRead.byte_step (start_live xs), start_unread]
+  cases xs <;> simp [Reader.unread_skip, start_unread]
 
 def compact (xs : Bytes) : Option (Nat × Bytes) :=
   (PolicyRead.compact? xs (start xs)).map fun (n,r) => (n,r.unread xs)
 
 theorem compact_eq (xs : Bytes) : compact xs = readCompact xs := by
-  rw [compact, PolicyRead.compact_step (live xs), unread]
+  rw [compact, PolicyRead.compact_step (start_live xs), start_unread]
   cases xs with
   | nil => rfl
   | cons tag rest =>
@@ -42,7 +36,7 @@ theorem compact_eq (xs : Bytes) : compact xs = readCompact xs := by
     | some pair =>
       obtain ⟨n,tail⟩ := pair
       obtain ⟨len,suffix⟩ := Wire.CPolicyFrame.prefix_width tag rest tail n read
-      simp [Reader.unread_skip, unread, len, suffix, Nat.add_comm 1]
+      simp [Reader.unread_skip, start_unread, len, suffix, Nat.add_comm 1]
 
 def codeByte : Op UInt8 := fun s => do
   let (b,r) ← byte s.code

@@ -1,4 +1,4 @@
-import RegScript.NanoWalkSite
+import RegScript.Nano.Walk.Site
 import RegScript.ReleaseSite
 
 open RegScript RegScript.NanoBase

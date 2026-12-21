@@ -1,6 +1,6 @@
 import RegScript.CSourceFrontend
 import RegScript.Compute
-import RegScript.WalkPrograms
+import RegScript.Verifier.Programs.Walk
 
 /-! Admission operates on backed witness spans and already authenticated
 programs. The C driver checks lengths and parses the declaration before
@@ -44,7 +44,7 @@ theorem collect_fits {acc : Nat} {charges : List Nat}
     · split <;> simp [cLimit, spanLimit] at * <;> omega
     · exact fun c h => hc c (by simp [h])
 
-/-- The same driver emits the complete declaration checked by WalkSource
+/-- The same driver emits the complete declaration checked by Verifier.Source.Walk
 and executes the arithmetic below. The pointer, span and header guards
 precede the abstraction to a resolved Compute.Input. -/
 theorem reserve_driver : Walk.rsReserveTransaction = driver.program := rfl

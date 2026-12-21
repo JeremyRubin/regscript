@@ -12,7 +12,7 @@ private def cast (ty : String) (t : Tree) : Tree := .node ("ImplicitCastExpr Int
 private def returnBool (test : Tree) : Tree :=
   .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool" [test]]
 
-private def SizeExpr.tree : SizeExpr → Tree
+def SizeExpr.tree : SizeExpr → Tree
   | .length => arg "n" "size_t"
   | .width => arg "width" "size_t"
   | .lit n => cast "size_t" (literal n)
@@ -31,7 +31,7 @@ private def ChargeField.tree (f : ChargeField) : Tree :=
 
 /-- When size_t and uint32_t name the same type, the comparison needs
 no promotion and the explicit debit cast acts as a no-op. -/
-private def DebitStmt.tree (sameType : Bool) (s : DebitStmt) : Tree :=
+def DebitStmt.tree (sameType : Bool) (s : DebitStmt) : Tree :=
   let n := arg "n" "size_t"
   let kind := if sameType then "NoOp" else "IntegralCast"
   let amount := Tree.node s!"CStyleCastExpr {kind}:uint32_t" [n]
@@ -49,7 +49,7 @@ def debitTree (p : List DebitStmt) (sameType : Bool) : Tree :=
     .node "ParmVarDecl m:Machine *" [], .node "ParmVarDecl n:size_t" [],
     .node "CompoundStmt" (p.map (DebitStmt.tree sameType))]
 
-private def RepeatTest.tree : RepeatTest → Tree
+def RepeatTest.tree : RepeatTest → Tree
   | .nonempty => cast "int" (arg "length" "uint8_t")
   | .debitUnits width =>
     let units := Tree.node "CallExpr:size_t" [

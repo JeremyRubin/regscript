@@ -88,17 +88,17 @@ def readArg (cursors : Nat) : Bytes → optParam (Read Nat) u32 → Option (Arg 
       return (.literal value, rest)
     return (.fromBank (source.toNat-1) argument, rest)
 
-private def arguments (cursors : Nat) : Nat → Bytes → optParam (Read Nat) u32 → Option (List Arg × Bytes)
+def readArgs (cursors : Nat) : Nat → Bytes → optParam (Read Nat) u32 → Option (List Arg × Bytes)
   | 0, bs, _ => some ([], bs)
   | n+1, bs, readU32 => do
     let (arg, rest) ← readArg cursors bs readU32
-    let (tail, rest) ← arguments cursors n rest readU32
+    let (tail, rest) ← readArgs cursors n rest readU32
     return (arg :: tail, rest)
 
 def record (arities : Bytes) (cursors : Nat) (bs : Bytes) (readU32 : Read Nat := u32) : Option (Call × Bytes) := do
   let (id, bs) ← readU32 bs
   let count ← arities[id]?
-  let (args, rest) ← arguments cursors count.toNat bs readU32
+  let (args, rest) ← readArgs cursors count.toNat bs readU32
   return (⟨id, args⟩, rest)
 
 def records (arities : Bytes) (cursors : Nat) : Nat → Bytes → optParam (Read Nat) u32 → Option (List Call)
@@ -296,22 +296,22 @@ def wireArgs (e : Effects σ) (banks : Bytes) :
 
 private theorem wireArgs_eq (e : Effects σ) (banks : Bytes) (count dest : Nat)
     (wire suffix : Bytes) (args : List Arg) (ages : List Nat) (st : σ)
-    (parsed : arguments banks.length count wire = some (args, suffix)) :
+    (parsed : readArgs banks.length count wire = some (args, suffix)) :
     wireArgs e banks count dest wire ages st =
       (loadArgs e banks args dest ages st).map (fun p => (suffix, p)) := by
   induction count generalizing dest wire args ages st with
   | zero =>
-    simp [arguments] at parsed
+    simp [readArgs] at parsed
     obtain ⟨rfl, rfl⟩ := parsed
     rfl
   | succ count ih =>
-    simp only [arguments] at parsed
+    simp only [readArgs] at parsed
     cases ra : readArg banks.length wire with
     | none => simp [ra] at parsed
     | some pair =>
       obtain ⟨a, rest⟩ := pair
       simp only [ra, bind, Option.bind_some] at parsed
-      cases rs : arguments banks.length count rest with
+      cases rs : readArgs banks.length count rest with
       | none => simp [rs] at parsed
       | some pair =>
         obtain ⟨tail, fin⟩ := pair
@@ -354,7 +354,7 @@ private theorem visit_eq (e : Effects σ) (arities banks : Bytes) (ordinal fuel 
         cases ar : arities[id]? with
         | none => simp [idVal, ar] at parsed
         | some count =>
-          cases aa : arguments banks.length count.toNat rest with
+          cases aa : readArgs banks.length count.toNat rest with
           | none => simp [idVal, ar, aa] at parsed
           | some pair =>
             obtain ⟨args, next⟩ := pair

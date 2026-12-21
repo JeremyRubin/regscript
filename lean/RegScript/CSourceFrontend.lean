@@ -1,13 +1,10 @@
-import Lean
+import RegScript.CSource.Clang.Declarations
 
 namespace RegScript.CSource
 
 private def declarations (name file : String) (unit : String := "verify.c")
     (flags : Array String := #[]) : IO (List String) := do
-  let here := System.FilePath.mk file
-  let here ← if ← here.pathExists then pure here
-    else Lean.findLean (← Lean.getSrcSearchPath) `RegScript.CSourceFrontend
-  let source := here.parent.get! / ".." / ".." / "interpreter" / unit
+  let source ← translationUnit file unit
   -- Lake also ships a Clang for extracted Lean C. Use the host toolchain's headers.
   let clang := (← IO.getEnv "REGSCRIPT_CLANG").getD "/usr/bin/clang"
   let p ← IO.Process.output {
@@ -62,23 +59,7 @@ elab "cHandlerLines!" unit:str name:str : term => do
   let body ← clangDefinition name.getString (← Lean.getFileName) unit.getString
   return Lean.toExpr (body.splitOn "\n")
 
-/-- Read the decimal initializer of an enumeration member from Clang. -/
-def clangEnum (name file : String) (unit : String := "verify.c")
-    (flags : Array String := #[]) : IO Nat := do
-  let [decl] ← declarations name file unit flags
-    | throw <| IO.userError s!"expected one definition of {name}"
-  let some val := (decl.dropPrefix? (name ++ " = ")).bind (·.toString.toNat?)
-    | throw <| IO.userError s!"expected a decimal enumeration value for {name}"
-  return val
-
-private def enumValue (name : String) (unit : String := "verify.c")
-    (flags : Array String := #[]) : Lean.Elab.Term.TermElabM Lean.Expr := do
-  return Lean.mkNatLit (← clangEnum name (← Lean.getFileName) unit flags)
-
-/-- Import an explicit nonnegative decimal enumeration constant. Other
-initializer expressions require their own translation. -/
-elab "cEnumValue!" name:str : term => enumValue name.getString
-
-elab "cLZ4EnumValue!" name:str : term => enumValue name.getString lz4Unit lz4Flags
+elab "cLZ4EnumValue!" name:str : term => do
+  return Lean.mkNatLit (← clangEnum name.getString (← Lean.getFileName) lz4Unit lz4Flags)
 
 end RegScript.CSource

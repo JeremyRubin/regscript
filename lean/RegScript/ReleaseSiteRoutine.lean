@@ -1,41 +1,13 @@
 import RegScript.ReleaseSiteEffects
-import RegScript.ReleasePartitions
+import RegScript.ReleaseControl.Admission
 
 namespace RegScript.ReleaseSite
 open ReleaseControl
 
-private theorem bank_no_ordinary (dst kind : Nat) (bs : Bytes) (h : UInt8) (args rest : Bytes) :
-    bankFrame dst kind bs ≠ some (.special (.ordinary h args) rest) := by
-  by_cases valid : dst < 15
-  · by_cases ext : kind ≥ 0xa0
-    all_goals by_cases age : kind/16 = 4 || (kind = 0xa0 || kind = 166)
-    all_goals cases bs with
-    | nil => simp [bankFrame,guard,valid,ext,age]
-    | cons a xs => cases xs <;> simp [bankFrame,guard,valid,ext,age] <;>
-      split <;> simp [Option.bind_eq_some_iff]
-  · simp [bankFrame,guard,valid,failure]
-
 private theorem special_def {d : Directory} {loops h tail a rest}
     (read : frame d true loops h tail = some (.special a rest)) {p q os pc} : Agrees p q os pc a := by
   cases a with
-  | ordinary k args =>
-    exfalso
-    unfold frame at read
-    split at read
-    · simp [bind,Option.bind_eq_some_iff] at read
-    · cases tail with
-      | nil => cases read
-      | cons t ts =>
-        dsimp only at read
-        split at read
-        · cases read
-        split at read
-        · simp [guard,failure,bind] at read
-        split at read
-        · simp [guard,failure,bind] at read
-        split at read
-        · exact bank_no_ordinary _ _ _ _ _ _ read
-        split at read <;> simp [bind,Option.bind_eq_some_iff] at read
+  | ordinary k args => exact (ReleaseControl.no_special_ordinary read).elim
   | _ => trivial
 
 private theorem ordinary_def {d : Directory} {loops h tail args rest}

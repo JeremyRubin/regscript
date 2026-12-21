@@ -1,4 +1,4 @@
-import RegScript.CSourceByteCompare
+import RegScript.CSource.Value.Compare
 import RegScript.CSourceBaseExec
 import RegScript.CSourceOperand
 import RegScript.CSourceCharge
@@ -26,16 +26,16 @@ private theorem source_eq (f : Operand.Fetch σ) (d : Decoder σ) (sized : Opera
 private def right (f : Operand.Fetch σ) (l : Layout) (q : Dest.State σ) (ord : Option UInt8)
     (program : Bytes) (r : Reader) : Option (Bytes × Reader) := do
   let (selector, rest) ← Reader.byte? program r
-  if selector = imported.val.literal then do
+  if selector = VerifyEqual.program.marker then do
     let (length, rest) ← Reader.byte? program rest
-    PolicyRead.payload rest program length.toNat
+    Reader.payload rest program length.toNat
   else do
     let bytes ← source f l q ord selector
     return (bytes, rest)
 
 private def compare (abi : Charge.SizeABI) (w : Charge.Work) (left right : Bytes) : Option Charge.Work := do
   let n := if left.length > right.length then left.length else right.length
-  let (ok, paid) ← Charge.debit (Charge.spanUnits abi n imported.val.width) w
+  let (ok, paid) ← Charge.debit (Charge.spanUnits abi n VerifyEqual.program.width) w
   guard ok
   guard (left.length = right.length)
   guard (left.isEmpty || left.take left.length == right.take left.length)
@@ -73,7 +73,7 @@ private theorem finish_eq (abi : Charge.SizeABI) (left right : Bytes) (bounded :
   have charge := Charge.spanUnits_eq abi _ bounded
   unfold compare
   dsimp only
-  rw [cmp, show imported.val.width = 8 from rfl, charge]
+  rw [cmp, show VerifyEqual.program.width = 8 from rfl, charge]
   let cost := units (max left.length right.length)
   by_cases funds : cost ≤ w.remaining.toNat
   · obtain ⟨paid, charged, spent, remains⟩ := Charge.debit_accounting w cost budget funds
@@ -105,7 +105,7 @@ private theorem rhs (f : Operand.Fetch σ) (l : Layout) (q : Dest.State σ)
   unfold right
   rw [PolicyRead.byte_step backed, input]
   cases enc with
-  | selected sel small => simp [Encoding.bytes, imported, small, Option.map_eq_bind, Function.comp_def]
+  | selected sel small => simp [Encoding.bytes, VerifyEqual.selector, small, Option.map_eq_bind, Function.comp_def]
   | literal n v size =>
     have one : 1 ≤ r.len - r.pos := by rw [← Reader.unread_length backed, input]; simp [Encoding.bytes]
     have two : 2 ≤ r.len - r.pos := by rw [← Reader.unread_length backed, input]; simp [Encoding.bytes]
@@ -116,7 +116,7 @@ private theorem rhs (f : Operand.Fetch σ) (l : Layout) (q : Dest.State σ)
     rw [input] at rest1 rest2
     simp only [Encoding.bytes, List.cons_append, List.drop_succ_cons, List.drop_zero] at rest1 rest2
     have add (a b : Nat) : (r.skip a).skip b = r.skip (a + b) := by simp [Reader.skip, Nat.add_assoc]
-    simp [Encoding.bytes, imported, PolicyRead.byte_step r1, rest1, add, PolicyRead.payload_step r2,
+    simp [Encoding.bytes, VerifyEqual.selector, PolicyRead.byte_step r1, rest1, add, Reader.payload_step r2,
       rest2, ← size, Nat.add_comm, Nat.add_left_comm]
 
 theorem call_reader {abi : Charge.SizeABI} {f : Operand.Fetch σ} {l : Layout} {q : Dest.State σ}

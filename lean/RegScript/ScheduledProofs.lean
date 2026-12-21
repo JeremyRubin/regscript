@@ -1,0 +1,18 @@
+import Lean.Util.CollectAxioms
+import RegScript.ScheduledTransactionRepack
+import RegScript.ExecutionExamples
+import RegScript.ScheduledExamples
+
+/-! Check the release statements at each boundary, including properties
+that are stronger than equality of the two public observations. -/
+open Lean RegScript
+
+run_cmd do
+  for name in [``ReleaseTransport.authenticate_valid, ``ReleaseTransport.schedule_bounds,
+      ``ZstdTransport.native_eq, ``Zstd.PageRead.program_span, ``ExecutionReads.trace_exists,
+      ``ExecutionReads.Trace.physical, ``ExecutionReads.Trace.feasible_iff,
+      ``Scheduled.transaction_repack, ``Scheduled.resident, ``ReleasePool.register_at,
+      ``Scheduled.sourceTransaction_eq, ``Scheduled.transaction_iff, ``Scheduled.conservation] do
+    for ax in ← collectAxioms name do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
+        throwError "unexpected axiom {ax} in {name}"
