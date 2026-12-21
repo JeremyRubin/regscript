@@ -20,6 +20,7 @@ import RegScript.Nano.BaseXor
 import RegScript.WordEncoding
 import RegScript.Header
 import RegScript.ReaderBounds
+import RegScript.RVProofs
 import RegScript.Admission
 import RegScript.PooledEntry
 import RegScript.CSourceCompute
