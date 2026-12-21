@@ -582,7 +582,7 @@ private def paths :""")
     expect_failure(scratch("CSource/Directory/Lengths.lean"), "lookback_eq", env)
 
 
-def check_programs(directory, env):
+def program_mutants(directory, env, edit):
     # Redirect the generator and its consumers to the same edited programs.
     compiled = {}
 
@@ -592,6 +592,58 @@ def check_programs(directory, env):
         text = file.read_text()
         for module, mutant in compiled.items():
             text = text.replace(f"import RegScript.{module}\n", f"import Mutant.{mutant}\n")
+        path.write_text(edit(file, text))
+        return path
+
+    def compile_module(module):
+        path = scratch(LEAN / "RegScript" / f"{module}.lean")
+        subprocess.run(["lean", "-o", path.with_suffix(".olean"), path],
+                       cwd=directory, env=env, check=True)
+        compiled[module.replace("/", ".")] = path.stem
+
+    return scratch, compile_module
+
+
+def check_formals(directory, env):
+    """Swap same-typed parameters without changing any call or statement."""
+    switches = {"Value.lean": ("rsBaseOp", "op"), "Hash.lean": ("rsHashOp", "op"),
+                "Policy.lean": ("rsPolicyOp", "kind")}
+
+    def edit(file, text):
+        if file.parent.name == "Programs" and file.name in switches:
+            handler, selector = switches[file.name]
+            return change_handler(text, handler,
+                                  f'(.named "{selector}" u), (.named "dst" u)',
+                                  f'(.named "dst" u), (.named "{selector}" u)')
+        if file.name == "HashPricing.lean":
+            return change(text, '"declared_chain_work", chainArgs',
+                          '"declared_chain_work", [.pre, .parts, .rounds, .size, .width]')
+        return text
+
+    scratch, compile_module = program_mutants(directory, env, edit)
+    for module in ("HashPricing", "Verifier/Programs/Value", "Verifier/Programs/Hash",
+                   "Verifier/Programs/Policy"):
+        compile_module(module)
+    subprocess.run(["lean", "--run", scratch(LEAN / "GenerateC.lean")],
+                   cwd=directory, env=env, check=True)
+    # Recovery must still agree with the generator before the independent
+    # calling conventions reject the changed declarations.
+    compile_module("HashPricingTrees")
+    compile_module("CSource/Charge/Price")
+    expect_failure(scratch(LEAN / "RegScript/CSourceCompute.lean"), "signatures", env, "chain_eq")
+    for module in ("Verifier/Source/Value", "Verifier/Source/Hash", "Verifier/Source/Policy",
+                   "Verifier/Imports", "Verifier/Projection", "Verifier/Recovery",
+                   "CSource/Dispatch/Table", "CSource/Dispatch/Switch"):
+        compile_module(module)
+    dispatch = LEAN / "RegScript/CSource/Dispatch"
+    expect_failure(scratch(dispatch / "Base.lean"),
+                   "switch_projection : Recovered Value.rsBaseOp", env,
+                   "switch_projection : Recovered Hash.rsHashOp")
+    expect_failure(scratch(dispatch / "Policy.lean"), "switch_projection", env)
+
+
+def check_programs(directory, env):
+    def edit(file, text):
         if file == LEAN / "RegScript/Verifier/Programs/Walk.lean":
             # Run separately from the changed ordinal assignment. Either
             # change can break the revisit proof.
@@ -614,15 +666,9 @@ def check_programs(directory, env):
             # underflows in Nat, so C gets 5 where the model gets 4.
             text = change(text, "(.lit 2)",
                           "(.bin .sub (.lit 4) (.bin .sub (.lit 0) (.lit 1)))")
-        path.write_text(text)
-        return path
+        return text
 
-    def compile_module(module):
-        path = scratch(LEAN / "RegScript" / f"{module}.lean")
-        subprocess.run(["lean", "-o", path.with_suffix(".olean"), path],
-                       cwd=directory, env=env, check=True)
-        compiled[module.replace("/", ".")] = path.stem
-
+    scratch, compile_module = program_mutants(directory, env, edit)
     for module in ("BlockPrograms", "ReaderPrograms", "ReaderTrees", "CSource/Memory/Uleb", "ReaderPrinter",
                    "ChargePrograms", "ChargeTrees", "CSource/Charge/Decode", "CSource/Charge/RoundTrip",
                    "OperandPrograms", "MemoryPrograms", "DequePrograms", "DequeOps", "HashPricing",
@@ -742,6 +788,7 @@ def main():
         check_c(root, env, "CSourceCompute", "interpreter/hash.c",
                 ("units(revisits * parts, 8)", "units(revisits * parts, 4)", "declared_chain_source"))
         check_uleb_store(root, env)
+        check_formals(root / "lean", env)
         check_public_entry(root / "lean", env)
         check_programs(root / "lean", env)
     print("Rejected changed C trees, incorrect reader bounds and unchecked subtraction.")
