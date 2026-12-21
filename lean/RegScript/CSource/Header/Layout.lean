@@ -76,14 +76,14 @@ private def save : Stmt → Option (Layout → UInt64)
     value v
   | _ => none
 
-/-- The layout stores use the same repeat arm as the operand reader.
-Both saves precede the increments of the two frame indices. -/
+/-- Dispatch checks the repeat predicate and the scanner supplies its
+branch decision. Recover the separate counter test and the stores from
+that same arm. Both saves precede the frame index increments. -/
 def decode (a : HeaderArms.Arms) : Option Plan := do
   let .declare [⟨"r","Reader *",some (.unary "&" "Reader *" (.arrow "reader" "Reader" s)),none,false⟩]
     := a.readerDecl | none
   let .block [_,_,_,_,stores,depth,loops] := a.repeatBody | none
   guard (state s && fetch a.fetch && increment "depth" depth && increment "loops" loops)
-  guard (← repeatTest a.repeatTest)
   let (same,inc,get) ← update a.layout
   return ⟨← back a.position,same,inc,get,← save stores⟩
 

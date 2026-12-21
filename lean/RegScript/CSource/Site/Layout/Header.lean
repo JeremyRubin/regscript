@@ -1,4 +1,4 @@
-import RegScript.CSource.Header.Layout
+import RegScript.CSource.Header.Program
 import RegScript.CSourceLayoutFields
 import RegScript.CSourceReleaseScan
 
@@ -41,14 +41,16 @@ def observe [Add α] [Sub α] [Mul α] [OfNat α 1] [NatCast α] (wire : Bytes) 
 
 /-- At a continuing layout header the same scan frame is pushed as in the
 initial scan. The repeat base is saved before any body opcode is counted. -/
-def header (wire : Bytes) (mode : Mode) (c : Step.State μ) : Option (Status × Step.State μ) := do
-  let (tag, u) ← ScanEngine.header decoder wire mode c
+def header (wire : Bytes) (_mode : Mode) (c : Step.State μ) : Option (Status × Step.State μ) := do
+  let frame := (decoder).read c.loops.toNat wire (ScanEngine.window c)
+  let (tag, u) ← ScanEngine.transition c frame
   if tag ≠ .complete then return (tag,u)
-  match (decoder).read c.loops.toNat wire (ScanEngine.window c) with
+  let plan := HeaderProgram.selected.layout
+  match frame with
   | some (.loop n _ _) =>
     let j ← wordIndex 4 c.loops
-    return (tag,{u with layout := HeaderLayout.plan.record (HeaderLayout.plan.count c true) j n})
-  | _ => return (tag,{u with layout := HeaderLayout.plan.count c false})
+    return (tag,{u with layout := plan.record (plan.count c true) j n})
+  | _ => return (tag,{u with layout := plan.count c false})
 
 def step (wire : Bytes) (c : Step.State μ) :=
   Step.call ⟨true,true⟩ (withSourceRepeat (header d wire)) c
@@ -93,11 +95,10 @@ theorem step_inside {wire : Bytes} {target : UInt32} {ord : Fin 4 → Option UIn
   rw [ScanEngine.step, Step.call_header _ _ _ inside] at base
   have src := Step.call_header ⟨true,true⟩ (withSourceRepeat (header d wire)) c inside
   change step d wire c = ((header d wire ⟨true,true⟩ c).map _) at src
-  rw [header, decoded] at src
-  have same : ScanEngine.header decoder wire ⟨true,true⟩ c = ScanEngine.header decoder wire ⟨true,false⟩ c := rfl
-  rw [same] at src
+  rw [header, decoded, HeaderProgram.selected_eq] at src
+  dsimp only [HeaderProgram.program] at src
   change ((ScanEngine.header decoder wire ⟨true,false⟩ c).map _) = some (Status.more,u) at base
-  rw [ScanEngine.header, decoded] at base src
+  rw [ScanEngine.header, decoded] at base
   unfold ScanEngine.transition at base src
   simp only [HeaderControl.loop_limit, HeaderControl.branch_limit] at base src
   rw [Scan.Grammar.step, if_neg ne] at more
