@@ -220,6 +220,7 @@ roots = [
   "RegScript.CSource.Header.Predicates",
   "RegScript.CSource.Header.PolicyEval",
   "RegScript.CSource.Header.PolicySwitch",
+  "RegScript.CSource.Site.Decode",
   "RegScript.CSourceMemoryLayout",
   "RegScript.CSourceMemoryServices",
   "RegScript.CSourceReaderCore",

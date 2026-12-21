@@ -26,9 +26,9 @@ theorem scan_policy_source :
     cTree! "verify.c" "scan_policy" ["-D_FORTIFY_SOURCE=0"] =
       scanPolicy.tree false := rfl
 
-theorem signature_site_source :
-    cTree! "verify.c" "signature_site" ["-D_FORTIFY_SOURCE=0"] =
-      signatureSite.tree false := rfl
+def importedSignatureSite := cTree! "verify.c" "signature_site" ["-D_FORTIFY_SOURCE=0"]
+
+theorem signature_site_source : importedSignatureSite = signatureSite.tree false := rfl
 
 def importedEnterRepeat := cTree! "verify.c" "enter_repeat" ["-D_FORTIFY_SOURCE=0"]
 
