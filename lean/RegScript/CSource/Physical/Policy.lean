@@ -2,7 +2,7 @@ import RegScript.CSource.Hash.PolicyBuffers
 import RegScript.CSource.Physical.Lowering
 import RegScript.CSource.Physical.Forward
 import RegScript.CSource.Charge.PolicyHash
-import RegScript.CSource.Memory.OperandSize
+import RegScript.CSource.Physical.Pair
 import RegScript.CSource.Policy.Work
 import RegScript.CSourceReleaseCurve
 
@@ -91,13 +91,15 @@ def bytesOp (ords : List Nat) (dst : Nat) (kind : CPolicyBytes.Kind) :
     Action ctx (ReleaseMachine.bytesOp true ords dst kind) := by
   unfold ReleaseMachine.bytesOp
   normalizeOpcode
-  apply withOperand
-  intro a ha
-  split
-  · apply withOperand
-    intro b hb
+  by_cases binary : kind.code ≤ ByteValues.limit
+  · simp only [binary,decide_true,↓reduceIte]
+    apply withPair ords.head?
+    intro a b ha hb
     exact bindAction (byteDebit ha hb) fun _ => write _ _
-  · exact bindAction (byteDebit ha (Nat.zero_le 520)) fun _ => write _ _
+  · simp only [binary,decide_false,Bool.false_eq_true,↓reduceIte]
+    apply withOperand
+    intro a ha
+    exact bindAction (byteDebit ha (Nat.zero_le 520)) fun _ => write _ _
 
 private def finishHash (host : Host) (dst : Nat) (a : Bytes) (cost : PolicyExec.Hash.Charge) :
     Action ctx (do
@@ -123,9 +125,88 @@ def hash256 (host : Host) (ords : List Nat) (dst : Nat) :
   rw [← PolicyExec.Hash.wordMeter_eq .word64 a.length room]
   exact finishHash host dst a (PolicyExec.Hash.wordMeter .word64 a.length)
 
+private def writeBool (ord : Option Nat) (dst : Nat) (v : Bool) :
+    Action ctx (ReleaseMachine.write dst (boolValue v)) where
+  run := ReleaseArithmetic.putBool (words ord) dst v
+  correct := by rw [ReleaseArithmetic.putBool_eq]; exact (write dst _).correct
+
+private def writeSize (ord : Option Nat) (dst n : Nat) (room : n ≤ 520) :
+    Action ctx (ReleaseMachine.write dst (word n)) where
+  run := ReleaseArithmetic.put (words ord) dst (PolicyInline.size n)
+  correct := by
+    rw [ReleaseArithmetic.put_eq,PolicyInline.size_eq room]
+    exact (write dst _).correct
+
+/-- An unsupported expression or an unsafe read would yield none.
+The equation ties the executable result to the next logical effect. -/
+private def evaluated {α : Type} {x : α} {k : α → ReleaseMachine.Op Unit}
+    (result : Option α) (ok : result = some x) (next : ∀ y, Action ctx (k y)) :
+    Action ctx (k x) where
+  run m := result.bind fun y => (next y).run m
+  correct m := by rw [ok]; exact (next x).correct m
+
+private def finishTest (dst : Nat) : PolicyInline.Result → ReleaseMachine.Op Unit
+  | .verify ok => guard ok
+  | .write v => ReleaseMachine.write dst (boolValue v)
+
+private def test (ord : Option Nat) (op : UInt8) (dst : Nat) (a : Bytes) :
+    Action ctx (if ReleaseRoute.Test.verify.matchesKind op then guard (TruthValue.truth a)
+      else ReleaseMachine.write dst (boolValue (if ReleaseRoute.Test.negate.matchesKind op
+        then !(TruthValue.truth a) else TruthValue.truth a))) := by
+  have action := evaluated (ctx := ctx) (k := finishTest dst)
+    (PolicyInline.test op a) (PolicyInline.test_eq op a) fun
+      | .verify _ => guardAction _
+      | .write v => writeBool ord dst v
+  split <;> rename_i h <;> simp only [h,↓reduceIte] at action <;> exact action
+
+private def literal (n : Nat) {k : ReleaseMachine.Op Unit} (next : Action ctx k) :
+    Action ctx (do
+      guard (n ≤ 520)
+      ReleaseMachine.debit (units n)
+      k) := by
+  by_cases room : n ≤ 520
+  · rw [← PolicyInline.literal_fee .word64 room]
+    exact bindAction (guardAction _) fun _ => bindAction (debit _) fun _ => next
+  · refine ⟨failure, fun m => ?_⟩
+    simp [guard,room,StateT.bind,bind,failure]
+    rfl
+
 def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
     Action ctx (ReleaseMachine.runArm true host ords op dst a) := by
   cases a <;> unfold ReleaseMachine.runArm <;> try normalizeOpcode
+  case literal =>
+    split
+    · apply bindAction compactCode
+      intro n
+      apply literal n.toNat
+      opcodeSteps
+    · apply bindAction compactStream
+      intro n
+      apply literal n.toNat
+      opcodeSteps
+  case size =>
+    apply withOperand
+    intro a room
+    exact writeSize ords.head? dst a.length room
+  case equal =>
+    apply withPair ords.head?
+    intro a b ha hb
+    rw [← PolicyInline.equal_fee .word64 ha hb]
+    apply bindAction (debit _); intro _
+    exact evaluated (k := fun v => ReleaseMachine.write dst (boolValue v))
+      (PolicyInline.compareBytes a b) (PolicyInline.compare_eq a b) (writeBool ords.head? dst)
+  case binaryTruth =>
+    apply withPair ords.head?
+    intro a b ha hb
+    rw [← PolicyInline.binary_fee .word64 ha hb]
+    apply bindAction (debit _); intro _
+    exact evaluated (k := fun v => ReleaseMachine.write dst (boolValue v))
+      (PolicyInline.combine op a b) (PolicyInline.combine_eq op a b) (writeBool ords.head? dst)
+  case unaryTruth =>
+    apply withOperand
+    intro a ha
+    rw [← PolicyInline.unary_fee .word64 ha]
+    exact bindAction (debit _) fun _ => test ords.head? op dst a
   case move => exact move ords.head? dst
   case schnorr => exact schnorr host ords dst
   case loadCurve => exact curve host
