@@ -8,13 +8,6 @@ before calling the pooled verifier. The core builds with the C standard
 library and accepts control paths at depths 0 through 128.
 [Public API](register_script.h) · [Register Script BIP](../register-script.md)
 
-**Rebuild programs that used SIGSITE before funding them.** The old
-`b0 1b` instruction now signals success during the main program scan,
-even in a skipped branch. This can bypass later signature checks.
-Routine definitions reject success markers. Reassemble the intended
-policy with [SIGHASH](../register-script.md#op-sighash), regenerate
-the leaf commitment and sign the new digest.
-
 The six core translation units and their local includes use
 [functions generated from Lean](../lean/README.md#generating-the-verifier-and-compact-decoder).
 Edit the corresponding programs before changing a marked region.

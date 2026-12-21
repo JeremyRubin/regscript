@@ -1377,12 +1377,6 @@ be repeated at both checks.
 
 ## Backward Compatibility and Deployment
 
-**Migration from earlier drafts.** Reassemble and review programs before
-funding outputs. The former `SIGSITE` prefix `b0 1b` is now a SUCCESS
-marker. In main, even in an unselected branch, it can make the program
-succeed without checking any signatures. A routine containing a SUCCESS
-marker fails structural validation.
-
 This proposal gives an unassigned P2MR leaf version additional validation
 rules. P2MR validators that implement BIP 360 alone accept authenticated
 future leaf versions. Enforcing the new rules requires a soft fork.
@@ -1525,7 +1519,7 @@ item. Each row gives **main only**. Prefix it with `00 00` for the complete prog
 | `f0 b0 00 02` | Succeed at the first byte. |
 | `b0 0f 20 f0` | Succeed at `b0 0f`. The scan stops before `20 f0`. |
 | `b0 00 02 b0 0f` | Succeed after execution. The two literal bytes are data. |
-| `b0 1b ff b0 13 20` | Succeed at the unassigned `b0 1b` marker. The former `SIGSITE HERE` encoding skips the failing `VERIFY`. |
+| `b0 1b ff b0 13 20` | Succeed at the unassigned `b0 1b` marker without executing the failing `VERIFY`. |
 | `bf 10` | Succeed upon reading the reserved operation byte. |
 | `bf 21` | Succeed upon reading the reserved operation byte. |
 | `bf 20` | Fail during the scan. The multiplication operands are missing. |
