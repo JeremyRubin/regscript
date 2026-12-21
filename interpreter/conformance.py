@@ -503,11 +503,13 @@ def host_contract_tests(vm):
             verifier.authenticate = Authenticate(lambda *_: True)
             verifier.sighash = Sighash(sighash)
             reads = emit(Op.SIGHASH, 0, 0) + emit(Op.SIGHASH, 1, 1)
-            program = reads * 2 + emit(Op.SIGHASH, 0, 0x40) + emit(Op.SIGHASH, 1, 0x41)
+            # A positioned digest must never satisfy a later unpositioned request.
+            program = reads * 2 + emit(Op.SIGHASH, 0, 0x40) + emit(Op.SIGHASH, 1, 0x41) + reads
             for _ in range(2):
                 calls.clear()
                 self.assertTrue(execute(program, verifier))
-                self.assertEqual(calls, [(0, 0xffffffff), (1, 0xffffffff), (0, 8), (1, 10)])
+                self.assertEqual(calls, [(0, 0xffffffff), (1, 0xffffffff), (0, 8), (1, 10),
+                                         (0, 0xffffffff), (1, 0xffffffff)])
 
         def test_sighash_rows_reach_registers_and_bank_zero(self):
             from register_deque import BankOp, bank_op, deque_program
