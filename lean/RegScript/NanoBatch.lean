@@ -1,5 +1,5 @@
-import RegScript.NanoArithmetic
-import RegScript.NanoBank
+import RegScript.Nano.Arithmetic
+import RegScript.Nano.Bank
 import RegScript.ReleaseBatch
 
 namespace RegScript.NanoBase.Batch

@@ -1,4 +1,4 @@
-import RegScript.NanoBase
+import RegScript.Nano.Base
 import RegScript.Concrete
 import RegScript.Proof
 import RegScript.WireFuel

@@ -1,5 +1,5 @@
-import RegScript.NanoShaPadding
-import RegScript.NanoHeaderFacts
+import RegScript.Nano.Hashing.ShaPadding
+import RegScript.Nano.Admission.HeaderFacts
 
 namespace RegScript.NanoBase.SizedSha
 open Std.Tactic.BVDecide CompiledMerkle ShaMessage

@@ -1,6 +1,6 @@
 import RegScript.NanoMountedRow
 import RegScript.NanoBankPeekSource
-import RegScript.NanoBankCodec
+import RegScript.Nano.Bank.Codec
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 550000

@@ -1,5 +1,5 @@
 import RegScript.NanoLiveWindow
-import RegScript.NanoDirectorySpans
+import RegScript.Nano.Directory.Spans
 
 namespace RegScript.NanoBase.ScanDefinitions
 open ReleaseControl ProgramTokens DirectorySpans

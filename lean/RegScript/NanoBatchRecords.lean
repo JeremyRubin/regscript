@@ -1,4 +1,4 @@
-import RegScript.NanoScheduleGrammar
+import RegScript.Nano.Program.ScheduleGrammar
 
 namespace RegScript.NanoBase.WalkBatch
 open ReleaseBatch ScheduleGrammar ScheduleToken

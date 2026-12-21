@@ -1,5 +1,5 @@
 import RegScript.NanoCandidateProbe
-import RegScript.NanoFourHFrame
+import RegScript.Nano.FourH.Frame
 
 namespace RegScript.NanoBase.CandidatePorts
 open CandidateProbe Auth

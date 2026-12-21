@@ -1,8 +1,8 @@
 import RegScript.NanoBankInitialization
 import RegScript.ReleaseInterpreter
 import RegScript.NanoLayout
-import RegScript.NanoArithmetic
-import RegScript.NanoDirectory
+import RegScript.Nano.Arithmetic
+import RegScript.Nano.Directory
 import RegScript.NanoRecordTape
 import RegScript.NanoTokenWalk
 

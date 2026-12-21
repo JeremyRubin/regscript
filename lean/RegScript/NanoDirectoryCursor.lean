@@ -1,5 +1,5 @@
-import RegScript.NanoUlebPacket
-import RegScript.NanoWiring
+import RegScript.Nano.Encoding.UlebPacket
+import RegScript.Nano.Circuit.Wiring
 
 namespace RegScript.NanoBase.DirectoryCursor
 open Compile

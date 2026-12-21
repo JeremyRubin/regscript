@@ -1,4 +1,4 @@
-import RegScript.NanoArithmetic
+import RegScript.Nano.Arithmetic
 import RegScript.NanoSerialize
 import RegScript.ReleaseOrdinary
 

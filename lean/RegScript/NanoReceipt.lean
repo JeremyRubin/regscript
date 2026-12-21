@@ -1,5 +1,5 @@
 import Std.Tactic.BVDecide
-import RegScript.NanoCall
+import RegScript.Nano.Control.Call
 
 namespace RegScript.NanoBase.ReceiptProgram
 open Std.Tactic.BVDecide

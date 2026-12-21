@@ -1,5 +1,5 @@
 import RegScript.NanoOperandSource
-import RegScript.NanoUlebSelect
+import RegScript.Nano.Encoding.UlebSelect
 
 namespace RegScript.NanoBase.LiteralRow
 open OperandFrame

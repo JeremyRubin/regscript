@@ -1,4 +1,4 @@
-import RegScript.NanoArithmetic
+import RegScript.Nano.Arithmetic
 
 namespace RegScript.NanoBase.Multiply
 

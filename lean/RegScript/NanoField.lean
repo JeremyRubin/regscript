@@ -1,4 +1,4 @@
-import RegScript.NanoCurveRoot
+import RegScript.Nano.Curve.Root
 
 /-! Circuits for arithmetic on reduced residues. Composite moduli use
 the same representation as prime moduli. -/

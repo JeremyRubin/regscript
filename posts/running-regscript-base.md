@@ -79,7 +79,7 @@ first gate writes bit 2, which feeds two more gates. The last gate
 writes bit 5, which is one exactly when the inputs differ. This is the
 four-instruction XOR in NanoBase. A circuit draws the dependencies as
 wires. NanoBase records the same dependencies as numbered reads and
-writes. [NanoBase XOR and its Lean proof](../lean/RegScript/NanoBase.lean)
+writes. [NanoBase XOR and its Lean proof](../lean/RegScript/Nano/Base.lean)
 
 The same correspondence applies to larger computations. Wire a
 bounded loop as successive copies of its body, with each copy taking
@@ -93,7 +93,7 @@ The Nano hash evaluator can compute the same NAND operation on 32
 pairs of bits with one word operation. Lean proves that the digest
 agrees with Base SHA-256 for every message. Substituting the evaluator
 therefore preserves the verification receipt.
-[Word circuits](../lean/RegScript/NanoWord.lean) ·
+[Word circuits](../lean/RegScript/Nano/Values/Word.lean) ·
 [Digest substitution](../lean/RegScript/BaseMode.lean)
 
 ## How fast are the executable paths?

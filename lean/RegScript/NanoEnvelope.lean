@@ -1,5 +1,5 @@
 import RegScript.NanoCandidate
-import RegScript.NanoHeaderFacts
+import RegScript.Nano.Admission.HeaderFacts
 import RegScript.ReleaseHost
 
 namespace RegScript.NanoBase.CompiledEnvelope

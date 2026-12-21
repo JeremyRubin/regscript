@@ -1,7 +1,7 @@
-import RegScript.NanoFourHGroups
-import RegScript.NanoFourHKraft
+import RegScript.Nano.FourH.Groups
+import RegScript.Nano.FourH.Kraft
 import RegScript.FourHWire
-import RegScript.NanoArithmetic
+import RegScript.Nano.Arithmetic
 
 namespace RegScript.NanoBase.Huffman
 open FourHWire (Code)

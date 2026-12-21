@@ -1,4 +1,4 @@
-import RegScript.NanoShaMessage
+import RegScript.Nano.Hashing.ShaMessage
 
 namespace RegScript.NanoBase.Preimage
 open Std.Tactic.BVDecide ShaMessage

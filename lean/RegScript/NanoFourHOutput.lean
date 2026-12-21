@@ -1,5 +1,5 @@
-import RegScript.NanoFourHHistory
-import RegScript.NanoBank
+import RegScript.Nano.FourH.History
+import RegScript.Nano.Bank
 import RegScript.NanoSerialize
 import RegScript.FourH
 

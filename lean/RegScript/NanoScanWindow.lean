@@ -1,6 +1,6 @@
 import RegScript.NanoCompiledScan
-import RegScript.NanoCircuitWord
-import RegScript.NanoWiring
+import RegScript.Nano.Circuit.CircuitWord
+import RegScript.Nano.Circuit.Wiring
 
 namespace RegScript.NanoBase.ScanWindow
 open Std.Tactic.BVDecide CompiledScan Compile

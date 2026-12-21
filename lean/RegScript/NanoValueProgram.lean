@@ -1,6 +1,6 @@
-import RegScript.NanoBankCodec
+import RegScript.Nano.Bank.Codec
 import RegScript.NanoByteOutput
-import RegScript.NanoHeaderFacts
+import RegScript.Nano.Admission.HeaderFacts
 
 namespace RegScript.NanoBase.ValueProgram
 open Std.Tactic.BVDecide ShaMessage CompiledMerkle

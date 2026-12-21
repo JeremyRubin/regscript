@@ -1,7 +1,7 @@
 import RegScript.NanoSerialize
 import RegScript.NanoCompiledSig
-import RegScript.NanoBytes
-import RegScript.NanoWord
+import RegScript.Nano.Encoding.Bytes
+import RegScript.Nano.Values.Word
 import RegScript.Transaction
 
 namespace RegScript.NanoBase.Auth

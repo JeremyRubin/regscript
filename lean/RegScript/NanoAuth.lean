@@ -2,7 +2,7 @@ import RegScript.NanoCompiledBytes
 import RegScript.NanoPresentedFrame
 import RegScript.NanoAllSighash
 import RegScript.NanoHash
-import RegScript.NanoHeaderFacts
+import RegScript.Nano.Admission.HeaderFacts
 import RegScript.NanoTx
 import RegScript.NanoCandidateInput
 import RegScript.NanoFourH

@@ -1,5 +1,5 @@
 import RegScript.NanoFields
-import RegScript.NanoBytes
+import RegScript.Nano.Encoding.Bytes
 import RegScript.ReleaseHashRounds
 
 namespace RegScript.NanoBase.Rounds

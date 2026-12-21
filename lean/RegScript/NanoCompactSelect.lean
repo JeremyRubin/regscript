@@ -1,4 +1,4 @@
-import RegScript.NanoUlebSelect
+import RegScript.Nano.Encoding.UlebSelect
 import RegScript.Common
 
 namespace RegScript.NanoBase.CompactSelect

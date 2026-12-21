@@ -1,4 +1,4 @@
-import RegScript.NanoBankCodec
+import RegScript.Nano.Bank.Codec
 
 namespace RegScript.NanoBase.BankProgram
 open Compile

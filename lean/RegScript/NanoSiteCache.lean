@@ -1,5 +1,5 @@
 import RegScript.NanoOperandWrite
-import RegScript.NanoProduct
+import RegScript.Nano.Circuit.Product
 
 namespace RegScript.NanoBase.SiteCache
 open OperandFrame CandidateProbe

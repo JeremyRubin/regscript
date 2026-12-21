@@ -1,5 +1,5 @@
 import RegScript.NanoTapeField
-import RegScript.NanoUlebWidth
+import RegScript.Nano.Encoding.UlebWidth
 
 namespace RegScript.NanoBase.BatchDeltaWidth
 open ControlBranch CandidateProbe

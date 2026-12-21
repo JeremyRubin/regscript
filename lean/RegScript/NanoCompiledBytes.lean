@@ -1,4 +1,4 @@
-import RegScript.NanoCompile
+import RegScript.Nano.Circuit.Compile
 import RegScript.Model
 
 namespace RegScript.NanoBase.Auth.Buffer

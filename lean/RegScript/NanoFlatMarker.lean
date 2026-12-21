@@ -1,4 +1,4 @@
-import RegScript.NanoHeaderFacts
+import RegScript.Nano.Admission.HeaderFacts
 import RegScript.ReleaseInterpreter
 
 namespace RegScript.NanoBase.FlatMarker

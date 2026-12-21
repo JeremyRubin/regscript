@@ -2,7 +2,7 @@ import RegScript.NanoStoreFrame
 import RegScript.NanoDirectoryCompare
 import RegScript.NanoPortProgram
 import RegScript.NanoField
-import RegScript.NanoCurveRoot
+import RegScript.Nano.Curve.Root
 
 namespace RegScript.NanoBase.FreshBank
 open Std.Tactic.BVDecide CandidateProbe OperandFrame

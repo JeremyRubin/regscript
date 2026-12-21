@@ -1,4 +1,4 @@
-import RegScript.NanoSizedHeader
+import RegScript.Nano.Admission.SizedHeader
 
 namespace RegScript.NanoBase.SizedHeader
 open Std.Tactic.BVDecide ShaMessage SizedSha

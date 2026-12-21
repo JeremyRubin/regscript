@@ -1,5 +1,5 @@
 import RegScript.NanoInputFields
-import RegScript.NanoCompile
+import RegScript.Nano.Circuit.Compile
 import RegScript.NanoCandidateProbe
 import RegScript.Transaction
 

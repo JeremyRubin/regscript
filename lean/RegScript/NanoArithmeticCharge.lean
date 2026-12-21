@@ -1,6 +1,6 @@
 import RegScript.NanoExecMeter
 import RegScript.NanoField
-import RegScript.NanoHeaderFacts
+import RegScript.Nano.Admission.HeaderFacts
 
 namespace RegScript.NanoBase.ArithmeticCharge
 open Std.Tactic.BVDecide

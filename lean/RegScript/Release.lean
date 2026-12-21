@@ -15,8 +15,8 @@ import RegScript.NanoControlProgram
 import RegScript.NanoRawEvaluation
 import RegScript.NanoScanEvaluation
 import RegScript.NanoProgramReceipt
-import RegScript.NanoAddress
-import RegScript.NanoBaseXor
+import RegScript.Nano.Address
+import RegScript.Nano.BaseXor
 import RegScript.WordEncoding
 import RegScript.Header
 import RegScript.ReaderBounds

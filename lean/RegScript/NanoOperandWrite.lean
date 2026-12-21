@@ -1,6 +1,6 @@
 import RegScript.NanoOperandSource
 import RegScript.NanoLiveAges
-import RegScript.NanoFourHBook
+import RegScript.Nano.FourH.Book
 
 namespace RegScript.NanoBase.OperandFrame
 open Auth

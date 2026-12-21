@@ -1,6 +1,6 @@
 import RegScript.NanoEnvelope
 import RegScript.NanoScanWindow
-import RegScript.NanoFrame
+import RegScript.Nano.Control.Frame
 
 namespace RegScript.NanoBase.EnvelopeScan
 open Std.Tactic.BVDecide CompiledEnvelope CompiledScan ShaMessage

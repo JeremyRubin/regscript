@@ -1,4 +1,4 @@
-import RegScript.NanoProduct
+import RegScript.Nano.Circuit.Product
 
 namespace RegScript.NanoBase.Attempt
 

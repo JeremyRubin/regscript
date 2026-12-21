@@ -1,8 +1,8 @@
-import RegScript.NanoFourHFrame
-import RegScript.NanoFourHSymbol
+import RegScript.Nano.FourH.Frame
+import RegScript.Nano.FourH.Symbol
 import RegScript.NanoFourHFields
 import RegScript.NanoCompiledHeader
-import RegScript.NanoBytes
+import RegScript.Nano.Encoding.Bytes
 import RegScript.SpecializeService
 import RegScript.NanoFourHOutput
 import RegScript.NanoHuffman

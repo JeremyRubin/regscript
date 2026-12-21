@@ -1,5 +1,5 @@
-import RegScript.NanoCall
-import RegScript.NanoProduct
+import RegScript.Nano.Control.Call
+import RegScript.Nano.Circuit.Product
 import RegScript.ReleaseInterpreter
 
 namespace RegScript.NanoBase.ExecMeter

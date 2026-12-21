@@ -1,4 +1,4 @@
-import RegScript.NanoLink
+import RegScript.Nano.Control.Link
 import RegScript.NanoPinStore
 
 namespace RegScript.NanoBase

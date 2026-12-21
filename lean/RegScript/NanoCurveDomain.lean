@@ -1,5 +1,5 @@
 import Lean.Data.RArray
-import RegScript.NanoCircuit
+import RegScript.Nano.Circuit.Circuit
 import RegScript.SLHFields
 import RegScript.Policy
 

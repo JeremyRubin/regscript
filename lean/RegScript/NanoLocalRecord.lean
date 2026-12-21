@@ -1,6 +1,6 @@
 import RegScript.NanoRawToken
 import RegScript.NanoBatchWidth
-import RegScript.NanoBatchRecord
+import RegScript.Nano.Batch.Record
 import RegScript.NanoProgramTokens
 
 namespace RegScript.NanoBase.LocalRecord

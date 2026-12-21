@@ -1,7 +1,7 @@
 import RegScript.NanoReceipt
 import RegScript.NanoExecMeter
 import RegScript.NanoPortProgram
-import RegScript.NanoHeaderFacts
+import RegScript.Nano.Admission.HeaderFacts
 import RegScript.CSourceReleasePublic
 
 namespace RegScript.NanoBase.FinalReceipt

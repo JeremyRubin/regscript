@@ -1,4 +1,4 @@
-import RegScript.NanoBatchContext
+import RegScript.Nano.Batch.Context
 
 namespace RegScript.NanoBase.BatchWidth
 open BatchContext UlebSelect ReleaseBatch

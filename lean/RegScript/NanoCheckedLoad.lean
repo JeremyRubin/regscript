@@ -1,5 +1,5 @@
 import RegScript.NanoControlBranch
-import RegScript.NanoWiring
+import RegScript.Nano.Circuit.Wiring
 
 namespace RegScript.NanoBase.Layout
 

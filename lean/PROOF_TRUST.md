@@ -2260,7 +2260,7 @@ checks the main proof dependencies for unexpected axioms.
 implementations with a common resident decoder. `BaseMode.verifyNano_eq`
 adds the C model and its assumptions. The separate
 [`RawSpend.program_eq`](RegScript/NanoProgramReceipt.lean) proves the
-receipt of a [Lean bit program](RegScript/NanoBase.lean) against
+receipt of a [Lean bit program](RegScript/Nano/Base.lean) against
 [`BaseMode.verify`](RegScript/BaseMode.lean), which uses historical 4HALF.
 The [CLI](RegScript/Resident.lean) uses compact Zstd for integrated Nano
 and restricts the closed program to raw presentations.

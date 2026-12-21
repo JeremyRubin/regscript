@@ -1,4 +1,4 @@
-import RegScript.NanoCompile
+import RegScript.Nano.Circuit.Compile
 
 namespace RegScript.NanoBase.Auth
 open Compile

@@ -1,5 +1,5 @@
-import RegScript.NanoBytes
-import RegScript.NanoFrame
+import RegScript.Nano.Encoding.Bytes
+import RegScript.Nano.Control.Frame
 import RegScript.NanoHash
 import RegScript.ReleasePresented
 

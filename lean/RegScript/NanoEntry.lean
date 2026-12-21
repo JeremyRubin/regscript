@@ -1,5 +1,5 @@
 import Std.Tactic.BVDecide
-import RegScript.NanoCircuitWord
+import RegScript.Nano.Circuit.CircuitWord
 import RegScript.PooledEntry
 
 namespace RegScript.NanoBase.EntryProgram

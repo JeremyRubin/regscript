@@ -1,6 +1,6 @@
 import RegScript.NanoProgramFrame
 import RegScript.NanoCandidateProbe
-import RegScript.NanoWiring
+import RegScript.Nano.Circuit.Wiring
 
 namespace RegScript.NanoBase.WalkStream
 

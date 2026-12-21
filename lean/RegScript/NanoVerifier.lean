@@ -1,4 +1,4 @@
-import RegScript.NanoShaMessage
+import RegScript.Nano.Hashing.ShaMessage
 import RegScript.NanoAuth
 import RegScript.NanoPooled
 import RegScript.NanoControl

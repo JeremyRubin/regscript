@@ -420,7 +420,7 @@ It computes hashes, signature sites, and curve results within the program
 and returns the complete 161-bit receipt. Its basic operations include
 literals, NAND, sequences, branches, bounded loops, and rejection.
 [Raw verifier](RegScript/NanoRawVerifier.lean) · [Original inputs](RegScript/NanoRawSpend.lean) ·
-[Bit evaluator](RegScript/NanoMachine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
+[Bit evaluator](RegScript/Nano/Circuit/Machine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
 
 For the historical transport, `RawSpend.verify_eq` proves that scalar
 NanoBase and Base return the same receipt for every transaction, input

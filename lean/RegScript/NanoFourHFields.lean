@@ -1,4 +1,4 @@
-import RegScript.NanoFourHWordFrame
+import RegScript.Nano.FourH.WordFrame
 import RegScript.FourHNativeBits
 
 namespace RegScript.NanoBase.Auth.Fields

@@ -1,4 +1,4 @@
-import RegScript.NanoShaMessage
+import RegScript.Nano.Hashing.ShaMessage
 
 namespace RegScript.NanoBase.ByteOutput
 open Std.Tactic.BVDecide ShaMessage

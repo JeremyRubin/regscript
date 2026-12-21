@@ -1,14 +1,14 @@
 import RegScript.NanoBankArena
 import RegScript.NanoBankSlices
 import RegScript.NanoRounds
-import RegScript.NanoWire
+import RegScript.Nano.Encoding.Wire
 import RegScript.NanoPacking
 import RegScript.NanoFields
 import RegScript.NanoRegisters
 import RegScript.NanoArithmeticDispatch
 import RegScript.NanoByteALU
 import RegScript.SpecializeService
-import RegScript.NanoBank
+import RegScript.Nano.Bank
 import RegScript.ReleaseInterpreter
 
 namespace RegScript.NanoBase.Bank

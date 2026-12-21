@@ -1,7 +1,7 @@
 import RegScript.NanoProgramFrame
 import RegScript.NanoAttempt
 import RegScript.NanoCandidateProbe
-import RegScript.NanoWiring
+import RegScript.Nano.Circuit.Wiring
 
 namespace RegScript.NanoBase.RecordTape
 open ReleaseControl ProgramTokens ProgramFrame CandidateProbe

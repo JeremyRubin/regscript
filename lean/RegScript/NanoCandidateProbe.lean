@@ -1,5 +1,5 @@
 import RegScript.NanoCandidate
-import RegScript.NanoCall
+import RegScript.Nano.Control.Call
 
 namespace RegScript.NanoBase.CandidateProbe
 open Std.Tactic.BVDecide ShaMessage CompiledMerkle

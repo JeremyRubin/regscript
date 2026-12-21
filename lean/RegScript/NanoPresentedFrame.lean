@@ -1,7 +1,7 @@
 import RegScript.NanoCandidateHeader
 import RegScript.NanoCandidateInput
 import RegScript.NanoEnvelope
-import RegScript.NanoProduct
+import RegScript.Nano.Circuit.Product
 import RegScript.NanoEntry
 
 namespace RegScript.NanoBase.PresentedFrame

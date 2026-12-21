@@ -1,5 +1,5 @@
 import RegScript.NanoCandidateProbe
-import RegScript.NanoBankCodec
+import RegScript.Nano.Bank.Codec
 
 namespace RegScript.NanoBase.OperandFrame
 open CandidateProbe BankProgram

@@ -1,5 +1,5 @@
-import RegScript.NanoShaDigest
-import RegScript.NanoShaPadding
+import RegScript.Nano.Hashing.ShaDigest
+import RegScript.Nano.Hashing.ShaPadding
 import RegScript.NanoLocalCall
 import RegScript.NanoWalkValue
 import RegScript.NanoPortProgram

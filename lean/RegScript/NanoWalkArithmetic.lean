@@ -1,6 +1,6 @@
 import RegScript.NanoMeteredCall
 import RegScript.NanoRecordLayout
-import RegScript.NanoUlebSelect
+import RegScript.Nano.Encoding.UlebSelect
 
 namespace RegScript.NanoBase.WalkArithmetic
 open ArithmeticCall OperandFrame

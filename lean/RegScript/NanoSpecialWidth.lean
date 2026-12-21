@@ -1,5 +1,5 @@
-import RegScript.NanoCallFrame
-import RegScript.NanoUlebWidth
+import RegScript.Nano.Control.CallFrame
+import RegScript.Nano.Encoding.UlebWidth
 
 namespace RegScript.NanoBase.SpecialWidth
 open UlebSelect ReleaseControl

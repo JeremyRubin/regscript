@@ -1,5 +1,5 @@
 import RegScript.Hash
-import RegScript.NanoWord
+import RegScript.Nano.Values.Word
 
 namespace RegScript.NanoBase
 

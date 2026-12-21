@@ -1,4 +1,4 @@
-import RegScript.NanoCompile
+import RegScript.Nano.Circuit.Compile
 import RegScript.FourHNativeBits
 
 namespace RegScript.NanoBase.Auth.Transport

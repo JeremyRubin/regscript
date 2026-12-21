@@ -1,5 +1,5 @@
-import RegScript.NanoProduct
-import RegScript.NanoCompile
+import RegScript.Nano.Circuit.Product
+import RegScript.Nano.Circuit.Compile
 
 namespace RegScript.NanoBase.Layout
 

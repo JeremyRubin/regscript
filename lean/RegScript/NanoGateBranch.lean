@@ -1,5 +1,5 @@
-import RegScript.NanoCircuit
-import RegScript.NanoWiring
+import RegScript.Nano.Circuit.Circuit
+import RegScript.Nano.Circuit.Wiring
 
 namespace RegScript.NanoBase.GateBranch
 open Std.Sat Std.Tactic.BVDecide

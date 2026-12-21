@@ -1,4 +1,4 @@
-import RegScript.NanoDirectorySpans
+import RegScript.Nano.Directory.Spans
 import RegScript.ReleaseBatch
 
 namespace RegScript.NanoBase.DirectoryPosition

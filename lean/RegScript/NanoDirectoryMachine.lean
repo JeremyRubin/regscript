@@ -1,7 +1,7 @@
 import RegScript.NanoDirectoryFile
 import RegScript.NanoDirectoryCompare
-import RegScript.NanoDirectoryBank
-import RegScript.NanoProduct
+import RegScript.Nano.Directory.Bank
+import RegScript.Nano.Circuit.Product
 
 namespace RegScript.NanoBase.DirectoryMachine
 open Std.Tactic.BVDecide

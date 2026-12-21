@@ -1,6 +1,6 @@
 import RegScript.NanoHashRound
 import RegScript.NanoWalkEqual
-import RegScript.NanoBankCodec
+import RegScript.Nano.Bank.Codec
 
 namespace RegScript.NanoBase.WalkHashOps
 open OperandFrame ControlBranch CandidateProbe

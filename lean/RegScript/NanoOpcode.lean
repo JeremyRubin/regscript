@@ -1,7 +1,7 @@
-import RegScript.NanoCircuitWord
+import RegScript.Nano.Circuit.CircuitWord
 import RegScript.NanoValueALU
-import RegScript.NanoArithmetic
-import RegScript.NanoBytes
+import RegScript.Nano.Arithmetic
+import RegScript.Nano.Encoding.Bytes
 import RegScript.ReleaseWords
 import RegScript.CPolicyBytes
 

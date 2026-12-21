@@ -1,6 +1,6 @@
 import RegScript.NanoByteOutput
 import RegScript.NanoInputFields
-import RegScript.NanoCompiledMerkle
+import RegScript.Nano.Program.CompiledMerkle
 
 namespace RegScript.NanoBase.Candidate
 open Std.Tactic.BVDecide ShaMessage CompiledMerkle

@@ -1,5 +1,5 @@
 import RegScript.NanoProgramTokens
-import RegScript.NanoProduct
+import RegScript.Nano.Circuit.Product
 import RegScript.NanoRecordLayout
 import RegScript.NanoRecordPorts
 

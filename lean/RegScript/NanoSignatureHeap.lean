@@ -1,5 +1,5 @@
 import RegScript.NanoSignatureDispatch
-import RegScript.NanoProduct
+import RegScript.Nano.Circuit.Product
 
 namespace RegScript.NanoBase.SignatureHeap
 open TransactionFields SignatureTemplate SignatureFrame SignatureDispatch

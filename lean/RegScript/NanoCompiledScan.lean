@@ -1,8 +1,8 @@
-import RegScript.NanoCompile
+import RegScript.Nano.Circuit.Compile
 import RegScript.CPolicyFrame
-import RegScript.NanoFrame
+import RegScript.Nano.Control.Frame
 import RegScript.FrameGeometry
-import RegScript.NanoWiring
+import RegScript.Nano.Circuit.Wiring
 
 /-! Compile a bounded wire scan to a single bit-register body. Input rows
 hold bytes in reverse wire order. A second row bank stores the result of

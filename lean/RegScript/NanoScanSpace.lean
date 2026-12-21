@@ -1,4 +1,4 @@
-import RegScript.NanoDirectoryBank
+import RegScript.Nano.Directory.Bank
 import RegScript.NanoPinnedWord
 
 namespace RegScript.NanoBase.ScanSpace

@@ -1,5 +1,5 @@
 import RegScript.NanoDirectoryField
-import RegScript.NanoBankCodec
+import RegScript.Nano.Bank.Codec
 
 namespace RegScript.NanoBase.DirectoryRead
 open CandidateProbe

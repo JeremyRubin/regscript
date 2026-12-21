@@ -90,15 +90,15 @@ the C source model under its workspace and cleanup assumptions.
 [Witness-to-envelope theorem](../lean/RegScript/NanoPresentedFrame.lean) ·
 [Register and memory region representation](../lean/RegScript/NanoStoreFrame.lean) ·
 [Successive writes](../lean/RegScript/NanoWriteSequence.lean) ·
-[Historical 4HALF decoder](../lean/RegScript/NanoFourHFrame.lean) ·
+[Historical 4HALF decoder](../lean/RegScript/Nano/FourH/Frame.lean) ·
 [Structural scanner](../lean/RegScript/NanoProgramFrame.lean) ·
 [Early-success receipt](../lean/RegScript/NanoEarlyVerify.lean) ·
-[Memory region program](../lean/RegScript/NanoBankProgram.lean) ·
-[SHA-256](../lean/RegScript/NanoShaMessage.lean) ·
+[Memory region program](../lean/RegScript/Nano/Bank/Program.lean) ·
+[SHA-256](../lean/RegScript/Nano/Hashing/ShaMessage.lean) ·
 [Sighash flags and preimages](../lean/RegScript/NanoAllSighash.lean) ·
 [Complete Schnorr verifier](../lean/RegScript/NanoCurveSignature.lean) ·
 [Execution meter](../lean/RegScript/NanoExecMeter.lean) ·
-[Linked calls](../lean/RegScript/NanoCall.lean) ·
+[Linked calls](../lean/RegScript/Nano/Control/Call.lean) ·
 [Authenticated timing comparison](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
 
 ## Operation inventory

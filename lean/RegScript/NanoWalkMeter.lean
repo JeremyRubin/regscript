@@ -1,6 +1,6 @@
 import RegScript.NanoExecMeter
 import RegScript.NanoRecordLayout
-import RegScript.NanoWiring
+import RegScript.Nano.Circuit.Wiring
 
 namespace RegScript.NanoBase.WalkMeter
 open ExecMeter

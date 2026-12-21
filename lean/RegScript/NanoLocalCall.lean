@@ -1,4 +1,4 @@
-import RegScript.NanoCall
+import RegScript.Nano.Control.Call
 
 namespace RegScript.NanoBase.Circuit
 open Std.Tactic.BVDecide
