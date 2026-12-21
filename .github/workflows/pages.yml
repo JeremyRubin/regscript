@@ -153,9 +153,16 @@ jobs:
         run: |
           python3 -B lean/generate_curve_kernels.py --check
           sh interpreter/proofs/check_curve_extraction.sh
+      - name: Cache the pinned SimplicityHL archive
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/simc.tar.gz
+          key: simc-linux-x86_64-0.10.0
       - name: Install the Bitcoin-target SimplicityHL compiler
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/simc.tar.gz" https://github.com/BlockstreamResearch/SimplicityHL/releases/download/simplicityhl-0.10.0/simc-linux-x86_64.tar.gz
+          if [[ ! -f "$RUNNER_TEMP/simc.tar.gz" ]]; then
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/simc.tar.gz" https://github.com/BlockstreamResearch/SimplicityHL/releases/download/simplicityhl-0.10.0/simc-linux-x86_64.tar.gz
+          fi
           echo "37e55c8a023bd36e92108dd2f5f53ef496ced491ecc97c6b41a5534083b6ed15  $RUNNER_TEMP/simc.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/simc.tar.gz" -C "$RUNNER_TEMP" simc
           echo "SIMC=$RUNNER_TEMP/simc" >> "$GITHUB_ENV"
