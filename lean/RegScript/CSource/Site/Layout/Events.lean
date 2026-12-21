@@ -1,4 +1,4 @@
-import RegScript.CSourceReleaseLayoutTrace
+import RegScript.CSource.Site.Layout.Trace
 
 namespace RegScript.CSource.ReleaseLayout
 open Native ReleaseSite

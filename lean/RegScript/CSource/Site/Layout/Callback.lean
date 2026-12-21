@@ -1,4 +1,4 @@
-import RegScript.CSourceReleaseLayoutQuery
+import RegScript.CSource.Site.Layout.Query
 
 namespace RegScript.CSource.ReleaseLayout
 open ReleaseControl ReleaseSite

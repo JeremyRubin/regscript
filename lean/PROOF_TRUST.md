@@ -1364,10 +1364,10 @@ The fetch increments the byte position. The layout code subtracts one
 before testing the target offset and saves the current site number on
 a match. An ordinary header advances the site number. A repeat saves
 the current counter and last ordinal at the current loop index before
-the index increases. [`step_inside`](RegScript/CSourceReleaseLayoutHeader.lean)
+the index increases. [`step_inside`](RegScript/CSource/Site/Layout/Header.lean)
 relates the resulting layout to the abstract walk. It relies on the
 operand parser and frame entry model for the instruction kind, ordinal
-and new reader bounds. [`query_calls`](RegScript/CSourceReleaseLayoutDriver.lean)
+and new reader bounds. [`query_calls`](RegScript/CSource/Site/Layout/Driver.lean)
 gives a defined loop trace for each returned site.
 
 Routine calls have a different stopping rule. The [two routine
@@ -1423,7 +1423,7 @@ operation with the reference for arbitrary layout replies. The
 decoded operations with the verifier's services. Review the mapping
 of fixed statement patterns to actions, including the correspondence
 between a failed nested walk and an absent reply. The
-[layout callback](RegScript/CSourceReleaseLayoutCallback.lean)
+[layout callback](RegScript/CSource/Site/Layout/Callback.lean)
 separately connects the reply at a reached instruction to the walk.
 
 ### What does a segment read consume?
@@ -2004,7 +2004,7 @@ result can depend on several kinds of source check.
 | Code to inspect | What determines the model | What to review |
 | --- | --- | --- |
 | [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | The imported loops supply bank layout, initial counts, lengths and alias copies. The wrapper supplies both the storage guard and allocator choice. `reserve_table` checks the resulting bytes. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
-| [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSource/Physical/Site.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the C generator. The [evaluator](RegScript/CSource/Walk/Evaluation.lean) runs the recovered step body. | Review the interpretation of typed operations, the [layout walk](RegScript/CSourceReleaseLayoutDriver.lean), helper effects and slot backing. |
+| [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSource/Physical/Site.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the C generator. The [evaluator](RegScript/CSource/Walk/Evaluation.lean) runs the recovered step body. | Review the interpretation of typed operations, the [layout walk](RegScript/CSource/Site/Layout/Driver.lean), helper effects and slot backing. |
 | [Bank access](#how-does-a-bank-write-reach-a-byte-range) | The recovered instruction, selector, ring and slot programs determine which bytes are read or overwritten and when to debit. | Review the fixed statement semantics, pointer backing, initialized lengths and aliasing during a copy. |
 | [Batch calls](#why-can-a-batch-safely-replay-its-payload) | Three imported functions supply one rule set. `checked_eq` proves admission and `native_eq` relates the charges, argument reads and visits to the decoded schedule. | Review cursor backing, service effects, saved ordinals and the mapping of bank ages to live cells. |
 | [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | The [joint decoder](RegScript/CSource/Header/Program.lean) checks the imported header, including the [layout stores](RegScript/CSource/Header/Layout.lean) and all instruction arms. | Review the interpretation of fixed statement patterns, the physical reader, helper effects and the projection of discarded states. |

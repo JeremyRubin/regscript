@@ -1,4 +1,4 @@
-import RegScript.CSourceReleaseLayoutCallback
+import RegScript.CSource.Site.Layout.Callback
 
 namespace RegScript.CSource.ReleaseLayout
 open Driver

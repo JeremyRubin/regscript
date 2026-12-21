@@ -1,4 +1,4 @@
-import RegScript.CSourceReleaseLayoutEvents
+import RegScript.CSource.Site.Layout.Events
 
 namespace RegScript.CSource.ReleaseLayout
 open Native ReleaseControl ReleaseSite

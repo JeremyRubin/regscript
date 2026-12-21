@@ -1,4 +1,4 @@
-import RegScript.CSourceReleaseLayoutClose
+import RegScript.CSource.Site.Layout.Close
 import RegScript.ReleaseSiteIntervals
 
 namespace RegScript.CSource.ReleaseLayout
