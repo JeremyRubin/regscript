@@ -57,7 +57,7 @@ Q        = H(01 || p || P || E[0] || … || E[25])
 
 Fix the program, transaction, spent outputs and optional annex. Let
 `M` be the 32-byte `SIGHASH_DEFAULT` TapSighash for the current input
-and committed program with signature site `0xffffffff`. Reserve the
+and committed program with the unset position `0xffffffff`. Reserve the
 key as specified under Key retirement. After fixing `M`, the signer
 MUST privately sample fresh uniform 16-byte candidates for `R` until
 the following test passes.

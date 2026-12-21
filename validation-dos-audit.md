@@ -661,7 +661,7 @@ retained packed size and its peak decoding memory are different metrics.
 The following work remains before selecting activation parameters.
 
 1. Compare an independent implementation with the register draft and
-   its vectors, including branch boundaries, loops, signature sites,
+   its vectors, including branch boundaries, loops, SIGHASH offsets,
    termination and work charges.
 2. Exercise the complete validation entry point with commitment failure,
    late rejection, and mixed P2MR and ordinary inputs. Verify commitment
@@ -672,7 +672,7 @@ The following work remains before selecting activation parameters.
    same hardware as the baseline. Compare Schnorr, ordinary hashing and
    deep stack movement on tapscript with their register counterparts.
    Include register dispatch, branch selection, segment handling,
-   indexed hash rounds, and signature-site cache misses. Measure witness
+   indexed hash rounds, and SIGHASH cache misses across positions. Measure witness
    decoding and cold spent-output access for both. Publish results
    for slower supported hardware and multiple worker counts before
    selecting the tariff.

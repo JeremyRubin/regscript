@@ -649,10 +649,8 @@ by input, site and hash type.
 
 For example, two distinct `SIGHASH r3 DEFAULT|CODEPOSITION` instructions
 in one program commit to different offsets. A single instruction shared
-by two branches commits to the same offset on either path. To distinguish
-callers or iterations, a program can hash the digest together with a
-program-defined caller label or iteration number and verify a signature
-on that message. The program must enforce the intended label or number.
+by two branches commits to the same offset on either path. See
+[Separating signature messages](#separating-signature-messages) for a routine that distinguishes its callers.
 
 To require a Schnorr transaction signature, supply this digest as the
 message operand of `BIP340SCHNORR` and enforce the returned boolean
@@ -1327,7 +1325,63 @@ still account for the single `nLockTime` per transaction and `nSequence`
 per input when combining spending conditions.
 [Miniscript timelock type mixing](https://github.com/bitcoin/bips/blob/master/bip-0379.md#timelock-type-mixing)
 
+### Separating signature messages
+
+The TapLeaf hash already separates different leaves. Within one leaf,
+two checks using the same key and transaction digest can accept the same
+signature. Sometimes this is intentional. When each check needs its own
+authorization, the signer and verifier must agree on what distinguishes
+the messages.
+
+An earlier draft used `SIGSITE` to set a four-byte position for subsequent
+`SIGHASH` instructions. A program could supply a value, select the current
+instruction with `SIGSITE here`, or save that position for later use
+with `SIGSITE here r1`.
+The position counted instructions as if every repeat had been expanded.
+This distinguished iterations, but finding the position could require a
+walk over the entire main program. The walk was charged. Repeating it at
+many sites could still make the total work quadratic in program length.
+A shared routine also had to account for the position left by its caller.
+
+`SIGHASH` now makes the choice locally. Omitting `CODEPOSITION` gives
+the usual unset position. Adding it commits to the instruction's byte
+offset, which the interpreter already knows. No extra operand byte or
+layout walk is needed. A loop or two callers reaching the same instruction
+get the same position. Two different `SIGHASH` instructions in that
+routine retain distinct positions.
+
+For arbitrary separation, agree on a domain string and an unambiguous
+encoding of the context. For example, two calls to one routine can
+require different signatures from the same key. Main sets `r4` to the
+ASCII bytes `RS/role/v1` and `r5` to one byte, `01` before the first
+call and `02` before the second. With the key in `r0` and secp256k1
+selected, the routine executes
+
+```text
+READ r1 64;
+SIGHASH r2 DEFAULT;
+HASH r3 32 r4 r5 r2;
+BIP340SCHNORR r6 r0 r1 r3;
+VERIFY r6;
+```
+
+The signer signs `SHA256("RS/role/v1" || role || digest)` for each role.
+This is an application-defined message. It does not reproduce a legacy
+`SIGSITE` digest. The leaf still fixes the signature epoch and extension
+format. The same construction can use a fixed-width iteration counter
+or a transcript hash. Length-prefix variable-width fields, and derive
+or check the context in the program. An unchecked witness label could
+be repeated at both checks.
+[Complete two-role program](web/wasm/signature-labels.reg) ·
+[Signing example](web/wasm/policy_samples.py)
+
 ## Backward Compatibility and Deployment
+
+**Migration from earlier drafts.** Reassemble and review programs before
+funding outputs. The former `SIGSITE` prefix `b0 1b` is now a SUCCESS
+marker. In main, even in an unselected branch, it can make the program
+succeed without checking any signatures. A routine containing a SUCCESS
+marker fails structural validation.
 
 This proposal gives an unassigned P2MR leaf version additional validation
 rules. P2MR validators that implement BIP 360 alone accept authenticated
@@ -1471,6 +1525,7 @@ item. Each row gives **main only**. Prefix it with `00 00` for the complete prog
 | `f0 b0 00 02` | Succeed at the first byte. |
 | `b0 0f 20 f0` | Succeed at `b0 0f`. The scan stops before `20 f0`. |
 | `b0 00 02 b0 0f` | Succeed after execution. The two literal bytes are data. |
+| `b0 1b ff b0 13 20` | Succeed at the unassigned `b0 1b` marker. The former `SIGSITE HERE` encoding skips the failing `VERIFY`. |
 | `bf 10` | Succeed upon reading the reserved operation byte. |
 | `bf 21` | Succeed upon reading the reserved operation byte. |
 | `bf 20` | Fail during the scan. The multiplication operands are missing. |

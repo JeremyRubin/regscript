@@ -68,8 +68,8 @@ Place `pk` in the Register Script leaf before funding. The depth-one
 control path in the vectors contributes one 32-byte sibling to the
 witness. [Register leaf entry](register-script.md#entry-and-exit)
 
-The message `M` is the 32-byte output of Register Script `SIGHASH 0`
-at signature site `0xffffffff` for the spending transaction and
+The message `M` is the 32-byte output of `SIGHASH` with `DEFAULT`
+and the unset position `0xffffffff` for the spending transaction and
 executing leaf. This commits to the annex when one is present.
 [Transaction signatures](register-script.md#transaction-signatures)
 

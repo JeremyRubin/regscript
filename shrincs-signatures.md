@@ -98,8 +98,8 @@ b3003c <seed> <sl_root> 000a626974636f696e2d7478 <sf_root>
 ### Signing and witness
 
 Let `m` be the 32-byte result of Register Script `SIGHASH` for the
-selected leaf, hash type `0x00` (`SIGHASH_DEFAULT`) and initial
-signature site `0xffffffff`. Both programs compute `m` in the VM.
+selected leaf, hash type `0x00` (`SIGHASH_DEFAULT`) and unset
+code separator position `0xffffffff`. Both programs compute `m` in the VM.
 Sign `m` with the SHRINCS context consisting of the ten ASCII bytes
 `bitcoin-tx`. For the stateful path, SHRINCS binds `sl_root` into its
 contextualized message. For the stateless path, SHRINCS signs

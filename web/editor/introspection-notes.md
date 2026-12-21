@@ -80,11 +80,12 @@ hypothetical extensions to the
 | Current input index | Yes | — | — | Yes |
 | Spending transaction's scriptSigs | — | — | — | Hash if any are nonempty |
 | Executing leaf | Yes | Yes | — | — |
-| Annex and signature site | Yes | Yes | Yes | — |
+| Annex and code separator position | Yes | Yes | Yes | — |
 
 Here APO and APOAS mean BIP 118's `ANYPREVOUT` and
-`ANYPREVOUTANYSCRIPT`, using its code separator position as the signature
-site. `DEFAULT` binds the full input and output vectors, whose
+`ANYPREVOUTANYSCRIPT`. Register Script uses position `0xffffffff` unless
+`SIGHASH` specifies `|CODEPOSITION`, which selects that instruction's
+decoded byte offset. `DEFAULT` binds the full input and output vectors, whose
 serializations also determine their counts.
 [BIP 341](https://bitcoin.org/bip/341/#common-signature-message) ·
 [BIP 118](https://bitcoin.org/bip/118/#signature-message) ·
@@ -99,7 +100,7 @@ and scriptPubKey. APO still commits to the leaf, so
 embedding its expected digest in that leaf would create a hash cycle.
 An APOAS-style comparison can embed the digest because APOAS also omits
 the amount, scriptPubKey and leaf. This example uses BIP 118's exact
-`0xc1` digest, with key version `0x01`, no annex and site `0xffffffff`.
+`0xc1` digest, with key version `0x01`, no annex and position `0xffffffff`.
 [BIP 118 signature message and revisions](https://bitcoin.org/bip/118/#signature-message)
 
 ```text

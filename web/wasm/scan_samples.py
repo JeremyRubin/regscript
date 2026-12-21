@@ -12,6 +12,7 @@ LABELS = (
     "Success before malformed bytes",
     "Reserved operation byte 0x0f",
     "Reserved header inside a literal",
+    "Former SIGSITE encoding signals success",
     "Reserved operation byte 0x10",
     "Reserved operation byte 0x21",
     "Missing multiplication operands",
