@@ -61,7 +61,7 @@ describe what wallets and signers can do with those rules.
 
 | Draft | Layer | What it specifies |
 | --- | --- | --- |
-| [Scoped authorization delegation](scoped-authorization-delegation.md) | Consensus (soft fork) | An independent leaf through which an earlier input can authorize later inputs that select a matching subtree |
+| [Scoped authorization delegation](scoped-authorization-delegation.md) | Consensus (soft fork) | An earlier input can authorize later inputs by spending through the subtree they request. [BIP discussion](https://github.com/bitcoin/bips/pull/2435) |
 
 ### How the consensus proposals fit together
 

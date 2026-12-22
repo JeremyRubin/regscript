@@ -294,8 +294,20 @@ const authorized = verifyDelegation(delegation, "signed");
 assert.equal(authorized.ok, true, authorized.reason);
 assert.deepEqual(authorized.steps.map(({i, pending}) => [i, pending]), [[1, 1], [0, 0]]);
 for (const id of mutations.keys()) assert.equal(verifyDelegation(delegation, id).ok, false, id);
-for (const [i, sample] of delegation.scopeCases.entries())
-  assert.equal(verifyDelegation(delegation, i).ok, sample.valid, sample.notation);
+const scopeResults = new Map();
+for (const [i, sample] of delegation.scopeCases.entries()) {
+  const result = verifyDelegation(delegation, i);
+  assert.equal(result.ok, sample.valid, sample.notation);
+  scopeResults.set(sample.notation, result);
+}
+const emptyDelegate = scopeResults.get("B(E), E(B,T)").verified[1];
+assert.equal(emptyDelegate.target, authorized.verified[0].path[0]);
+assert.deepEqual(emptyDelegate.exports, emptyDelegate.path.slice(1));
+const rootDelegate = scopeResults.get("B(F,T), F(B,T)").verified[1];
+assert.equal(rootDelegate.target, rootDelegate.path.at(-1));
+assert.deepEqual(rootDelegate.exports, [rootDelegate.target]);
+assert.equal(scopeResults.get("E()").steps.length, 0, "an empty program requires a sibling before the scan");
+assert.equal(scopeResults.get("F()").steps[0].pending, 1, "a depth-zero root request has no earlier source");
 
 function local(program, stream = "") {
   return runner.run({program: hex(program), stream: hex(stream), leafVersion: 0xe8});
