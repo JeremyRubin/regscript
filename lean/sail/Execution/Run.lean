@@ -1,4 +1,5 @@
 import Execution.Control
+import SailImages
 import RegScript.RVLinked
 
 /-! A fetch and retirement relation for leaf images. The fetch witness

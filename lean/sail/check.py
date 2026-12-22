@@ -89,10 +89,12 @@ def check(work):
     for folder in ("Load", "Reserve"):
         compile_module(f"RegScript.RV.{folder}.Image",
                        (LEAN / f"RegScript/RV/{folder}/Image.lean").read_bytes())
+    for module in ("Audit", "Registers", "Control"):
+        compile_module(f"Execution.{module}", (LEAN / f"sail/Execution/{module}.lean").read_bytes())
     compile_module("SailImages", (LEAN / "sail/SailImages.lean").read_bytes())
     compile_module("RegScript.ChargePrograms", (LEAN / "RegScript/ChargePrograms.lean").read_bytes())
     compile_module("RegScript.RV.Charge.Units", (LEAN / "RegScript/RV/Charge/Units.lean").read_bytes())
-    for module in ("Audit", "Registers", "Control", "Run", "Rules", "Branches", "Leaves"):
+    for module in ("Run", "Rules", "Branches", "Leaves"):
         compile_module(f"Execution.{module}", (LEAN / f"sail/Execution/{module}.lean").read_bytes())
 
 

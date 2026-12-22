@@ -1,5 +1,5 @@
 import Lean.Util.CollectAxioms
-import LeanRV64D.PlatformConfig
+import Execution.Registers
 import RegScript.RV64
 import RegScript.RVImage
 import RegScript.RVLeaves
@@ -94,8 +94,6 @@ def toSail (pc : Nat) (ins : Insn) : Option instruction := do
   | .mul => return .MUL (← reg b, x, ← reg d, ⟨.Low, .Signed, .Signed⟩)
   | .divu => return .DIV (← reg b, x, ← reg d, true)
   | .illegal => none
-
-abbrev Cpu := SequentialState RegisterType trivialChoiceSource
 
 /-- The M-extension condition used below has a concrete witness. -/
 theorem mEnabled : ∃ s : Cpu, currentlyEnabled .Ext_M s = .ok true s := by

@@ -1,5 +1,4 @@
 import SailBridge
-import SailImages
 import Execution.Audit
 
 /-! Integer registers in the pinned Sail sequential state. The table only
@@ -9,6 +8,8 @@ namespace RegScript.RV64.SailProof
 open LeanRV64D LeanRV64D.Defs LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 
 noncomputable section
+
+abbrev Cpu := SequentialState RegisterType trivialChoiceSource
 
 abbrev Index := BitVec 5
 

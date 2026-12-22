@@ -83,7 +83,8 @@ private theorem Profile.zca (h : Profile s) : currentlyEnabled .Ext_Zca s = .ok 
   simp only [hartSupports]
   rfl
 
-theorem Profile.elp (h : Profile s) (a : regidx) : update_elp_state a s = .ok () s := by
+theorem Profile.cfi (h : Profile s) :
+    currentlyEnabled .Ext_Zicfilp s = .ok false s := by
   have csr : currentlyEnabled .Ext_Zicsr s = .ok true s := by
     rw [currentlyEnabled, hartSupports]
     rfl
@@ -91,11 +92,12 @@ theorem Profile.elp (h : Profile s) (a : regidx) : update_elp_state a s = .ok ()
     rw [get_xLPE]
     simp only [Bind.bind, EStateM.bind, read_of_get h.security]
     rfl
-  have cfi : currentlyEnabled .Ext_Zicfilp s = .ok false s := by
-    rw [currentlyEnabled]
-    simp only [Bind.bind, EStateM.bind, csr, read_of_get h.mode, lpe, hartSupports]
-    rfl
-  simp only [update_elp_state, Bind.bind, EStateM.bind, cfi]
+  rw [currentlyEnabled]
+  simp only [Bind.bind, EStateM.bind, csr, read_of_get h.mode, lpe, hartSupports]
+  rfl
+
+theorem Profile.elp (h : Profile s) (a : regidx) : update_elp_state a s = .ok () s := by
+  simp only [update_elp_state, Bind.bind, EStateM.bind, h.cfi]
   rfl
 
 theorem Profile.jump (h : Profile s) (t : Word) (aligned : t.toNat % 4 = 0) :
