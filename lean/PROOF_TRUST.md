@@ -207,7 +207,7 @@ the hash helpers assume the specified operand limits.
 | [`rs_reserve_transaction`](RegScript/RV/Reserve/Entry.lean) | 740 | 8 for null arguments, 12 for an excessive block balance | Reject bad pointers before any load and reject an excessive unsigned balance before stack allocation. |
 | [`skip_literal`](RegScript/RVLiteral.lean) | 108 | 17 | Reject an oversized literal or tail-call `rs_take` with a null output. |
 | [`skip_vector`](RegScript/RVVector.lean) | 216 | 56 | Skip the prefix, read the count through a stack local and skip the indicated payload. |
-| [`units`](RegScript/RVCharge.lean) | 16 | 4 | Round up for any positive divisor when the sum fits. |
+| [`units`](RegScript/RV/Charge/Units.lean) | 16 | 4 | Round up for any positive divisor when the sum fits. |
 | [`debit`](RegScript/RVCharge.lean) | 40 | 10 | Reject an underfunded charge or update both counters. |
 | [`charge_repeat`](RegScript/RVCharge.lean) | 56 | 12 | Reject zero before reading the budget, otherwise charge by length. |
 | [`blocks`](RegScript/RVPricing.lean) | 12 | 3 | Padded hash block count. |
