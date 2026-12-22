@@ -98,6 +98,14 @@ returns to the caller with the result in a0. The proof works for any
 sufficient fuel bound. An encoding round trip alone does not imply
 `Checked`.
 
+[`units_returns`](Execution/Leaves.lean) discharges the trace and
+instruction obligations for the four words of `units`. For positive
+`width` and `n + width < 2^64`, it proves a0 equals the
+[restricted C expression](../RegScript/ChargePrograms.lean)
+`(n + width - 1) / width`. It reuses the same
+[`call_units`](../RegScript/RV/Charge/Units.lean) as the release audit.
+See [Rules.lean](Execution/Rules.lean) for the local step proofs.
+
 ## Trust boundary
 
 [check.py](check.py) reads the pinned
