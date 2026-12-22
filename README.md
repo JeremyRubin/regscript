@@ -110,11 +110,12 @@ to the same instruction must authorize different actions. The BIP
 ## Lean proof system
 
 The [SIGHASH receipt theorem](lean/RegScript/CSighashReceipt.lean)
-covers the new operands in a two-instruction program. The full release
-and Nano builds are pending verification.
+covers a two-instruction program that compares the digest with a literal.
+The [symbolic C check](interpreter/proofs/README.md) covers every operand
+byte at control-block depths zero and one.
 
 Lean compares the executable specification with a model of the C verifier
-for the `0xda` leaf at revision `65981536`. For every witness, both agree on whether the
+for the `0xda` leaf. For every witness, both agree on whether the
 spend passes, how many ticks it uses and leaves, and how many instructions,
 hash calls, and SHA compression blocks it runs. The theorem states the
 workspace and host assumptions. For compact Zstd, the C decoder

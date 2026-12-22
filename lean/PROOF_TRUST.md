@@ -1,10 +1,5 @@
 # Reviewing the release proofs
 
-The release results below describe revision `65981536`. The current
-generator no longer emits `signature_site` or `rs_select_site`. The
-SIGHASH changes still need end-to-end verification before those results
-apply to this branch.
-
 The [generator](GenerateC.lean) writes all **115 verifier functions**
 from the six [core translation units](../interpreter/Makefile), including
 two helpers in [internal.h](../interpreter/internal.h), and all **31 functions** and

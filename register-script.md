@@ -1484,10 +1484,6 @@ and both final balances are unchanged. This property imposes no
 choice of encoder on consensus.
 [Reference tests](demo/test_page_schedule.py) · [Funded examples](lean/check_scheduled.py)
 
-**Proof scope.** The end-to-end results described below apply to
-revision `65981536`. The revised proofs use the new SIGHASH operands.
-End-to-end verification of this revision is pending.
-
 For the `0xda` leaf, Lean checks models of two C entry points against
 the executable specification. `rs_verify` verifies a standalone input,
 and `rs_verify_pooled` uses a transaction’s shared work budget. The

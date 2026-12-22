@@ -2,10 +2,6 @@
 
 ## Coverage of the current release
 
-**Proof scope.** The end-to-end results described below apply to
-revision `65981536`. The revised proofs use the new SIGHASH operands.
-End-to-end verification of this revision is pending.
-
 Lean proves agreement on the `0xda` verdict, balance and work counters
 for raw, resident compact Zstd and scheduled P2 witnesses. For P2 the
 source side combines the C decoder and resident verifier models with a

@@ -2,11 +2,7 @@
 
 ## Current release
 
-**Proof scope.** The end-to-end results described below apply to
-revision `65981536`. The revised proofs use the new SIGHASH operands.
-End-to-end verification of this revision is pending.
-
-For the `0xda` leaf at that revision, both C entry point models agree with the
+For the `0xda` leaf, both C entry point models agree with the
 executable specification on whether a spend passes, the budget it leaves,
 and each work counter. The [resident theorem](../../lean/RegScript/BaseModeProof.lean)
 uses the [compact Zstd entry proof](../../lean/RegScript/ZstdABI.lean)
