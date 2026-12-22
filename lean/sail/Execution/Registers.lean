@@ -98,6 +98,12 @@ theorem write_preserves (s : Cpu) (d : Index) (v : Word) {k : Register} (hk : Ou
   | zero => rfl
   | succ i => simp [setReg, Std.ExtDHashMap.get?_insert, hk i]
 
+theorem write_mem (s : Cpu) (d : Index) (v : Word) : (write s d v).mem = s.mem := by
+  unfold write
+  generalize d.toFin = i
+  change Fin 32 at i
+  cases i using Fin.cases <;> rfl
+
 theorem Gprs.write (h : Gprs s r) (d : Index) (v : Word) :
     Gprs (write s d v) (put r d.toNat v.toNat) := by
   obtain ⟨d⟩ := d

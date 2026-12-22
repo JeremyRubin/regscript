@@ -761,8 +761,11 @@ still have to trust the translation to constructors, the selected upstream
 definitions and their translation to Lean. The jump and encoding checks
 allow Sail's platform flag `sys_enable_experimental_extensions`. The
 [register proof](sail/Execution/Registers.lean) connects all integer
-register reads and writes to Sail's sequential state. PC updates,
-memory effects and simulation of entire traces against Sail remain open.
+register reads and writes to Sail's sequential state. The
+[leaf simulation](sail/Execution/Run.lean) connects PC updates and
+successful retirement to empty-transcript model runs under a separate
+per-instruction proof. Sail data-memory effects, traps and entire
+linked executions remain open.
 
 The caller supplies ABI arguments, valid aligned storage, the stated
 record layouts, disjoint regions where required and a valid return

@@ -80,6 +80,24 @@ including x0. A write updates exactly the selected writable register
 and leaves other state such as the PC and memory intact. These lemmas
 use the generated `rX_bits` and `wX_bits` accessors.
 
+## How are steps composed?
+
+[Control.lean](Execution/Control.lean) constructs a machine-mode RV64IM
+state with landing-pad checks disabled. It proves the M, Zca and Zicfilp
+queries needed here and tracks both PC registers through jumps and
+`tick_pc`. [Run.lean](Execution/Run.lean) defines a leaf execution.
+At each PC it selects a word from the immutable image, checks the model
+decode and Sail encoding at that state, sets up the four-byte fallthrough
+and retires a Sail handler. A failed handler cannot advance the proof.
+
+`simulate` lifts a successful empty-transcript model trace under a
+per-instruction `Checked` proof to this execution. It requires the image
+to fit at `0x10000`, a matching entry state and a four-byte-aligned return
+address. It preserves memory and the ABI's nonvolatile registers and
+returns to the caller with the result in a0. The proof works for any
+sufficient fuel bound. An encoding round trip alone does not imply
+`Checked`.
+
 ## Trust boundary
 
 [check.py](check.py) reads the pinned
@@ -87,7 +105,9 @@ use the generated `rX_bits` and `wX_bits` accessors.
 and its [Sail runtime](https://github.com/rems-project/lean-sail/tree/079463134b9c50450b8393e1566a09fc492a34d9)
 directly from Git objects. For the operation checks, the script selects
 twelve whole `execute_*` declarations from the large `InstsEnd.lean` module
-verbatim and retains their namespace opens. It narrows the imports to the
+verbatim and retains their namespace opens. It also takes the twelve
+matching dispatcher arms from `execute`. The restricted dispatcher
+rejects every other constructor. It narrows the imports to the
 unmodified arithmetic and base instruction modules and their dependencies.
 Reviewers must trust that selection, the resulting name resolution and
 the upstream translation of Sail to Lean.
@@ -99,7 +119,7 @@ conversion allow only standard Lean axioms (`propext`, `Classical.choice`,
 `sys_enable_experimental_extensions : Unit → Bool`, referenced by the
 encoder and by `jump_to`. The proofs impose no value on this flag.
 
-The operation equalities share Sail's control-transfer effects.
-Connecting the PC, simulating memory effects and proving whole-trace
-equivalence remain open. These checks alone cannot establish that the
+The fetch and retirement loop is handwritten. Hardware instruction
+fetch, Sail's full decoder, traps, data-memory operations and whole
+linked executions remain open. These checks alone cannot establish that the
 binary running on hardware implements the verifier.

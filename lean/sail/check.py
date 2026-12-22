@@ -41,12 +41,26 @@ def slice_instructions():
     start = src.index(b"set_option maxHeartbeats")
     stop = src.index(b"noncomputable def encdec_backwards ")
     result = b"import LeanRV64D.Arithmetic\nimport LeanRV64D.BaseInsts\n\n" + src[start:stop]
-    for op in ("UTYPE", "SHIFTIWOP", "SHIFTIOP", "RTYPEW", "RTYPE", "MUL",
-               "JALR", "JAL", "ITYPE", "DIV", "BTYPE", "ADDIW"):
+    families = ("UTYPE", "SHIFTIWOP", "SHIFTIOP", "RTYPEW", "RTYPE", "MUL",
+                "JALR", "JAL", "ITYPE", "DIV", "BTYPE", "ADDIW")
+    for op in families:
         start = src.index(b"\ndef execute_" + op.encode() + b" ") + 1
         stop = src.index(b"\n\n", start)
         result += src[start:stop + 2]
-    return result
+
+    # Keep the operand order from the upstream dispatcher. Fail closed
+    # if an arm moves, spans lines or no longer calls its own handler.
+    start = src.index(b"\ndef execute (merge_var : instruction)") + 1
+    dispatch = src[start:src.index(b"\n\n", start)].splitlines()
+    result += b"def execute_subset (merge_var : instruction) : SailM ExecutionResult := do\n"
+    result += b"  match merge_var with\n"
+    for op in families:
+        name = op.encode()
+        arm, = (line for line in dispatch if line.startswith(b"  | ." + name + b" "))
+        if b"=> (execute_" + name + b" " not in arm or not arm.endswith(b")"):
+            raise ValueError(f"unexpected Sail dispatcher arm for {op}")
+        result += arm + b"\n"
+    return result + b"  | _ => throw Error.Exit\n"
 
 
 def check(work):
@@ -66,6 +80,7 @@ def check(work):
                        env={**os.environ, "LEAN_PATH": str(work)}, check=True)
 
     compile_module("RegScript.RV64", (LEAN / "RegScript/RV64.lean").read_bytes())
+    compile_module("RegScript.RVLinked", (LEAN / "RegScript/RVLinked.lean").read_bytes())
     compile_module("SailSlice", slice_instructions())
     compile_module("SailBridge", (LEAN / "sail/SailBridge.lean").read_bytes())
 
@@ -75,7 +90,7 @@ def check(work):
         compile_module(f"RegScript.RV.{folder}.Image",
                        (LEAN / f"RegScript/RV/{folder}/Image.lean").read_bytes())
     compile_module("SailImages", (LEAN / "sail/SailImages.lean").read_bytes())
-    for module in ("Audit", "Registers", "Control"):
+    for module in ("Audit", "Registers", "Control", "Run"):
         compile_module(f"Execution.{module}", (LEAN / f"sail/Execution/{module}.lean").read_bytes())
 
 

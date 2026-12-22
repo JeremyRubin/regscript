@@ -142,6 +142,39 @@ private def AllEncoded : Nat → List Insn → List Nat → Prop
 def RoundTrips (loader : List Nat → Nat → List Insn) (bytes : List Nat) : Prop :=
   AllEncoded 0 (loader bytes 0) bytes
 
+/-- Select a little-endian word by its zero-based instruction index. -/
+def wordAt : List Nat → Nat → Option Nat
+  | a::b::c::d::_, 0 => some (a+b*256+c*65536+d*16777216)
+  | _::_::_::_::rest, n+1 => wordAt rest n
+  | _, _ => none
+
+private theorem AllEncoded.lookup {pc n : Nat} {code : List Insn} {bytes : List Nat}
+    {i : Insn} (ok : AllEncoded pc code bytes) (atPC : code[n]? = some i) :
+    ∃ w, wordAt bytes n = some w ∧ Encodes (pc+n) i w := by
+  induction n generalizing pc code bytes with
+  | zero =>
+    cases code with
+    | nil => simp at atPC
+    | cons a rest =>
+      obtain rfl := Option.some.inj atPC
+      match bytes with
+      | _::_::_::_::_ => exact ⟨_, rfl, ok.1⟩
+      | [] | [_] | [_,_] | [_,_,_] => exact False.elim ok
+  | succ n ih =>
+    cases code with
+    | nil => simp at atPC
+    | cons a rest =>
+      match bytes with
+      | _::_::_::_::bs =>
+        rw [wordAt, show pc + (n+1) = pc+1+n by omega]
+        exact ih (pc := pc+1) (code := rest) ok.2 atPC
+      | [] | [_] | [_,_] | [_,_,_] => exact False.elim ok
+
+theorem RoundTrips.lookup {loader : List Nat → Nat → List Insn} {bytes : List Nat}
+    {pc : Nat} {i : Insn} (ok : RoundTrips loader bytes) (atPC : (loader bytes 0)[pc]? = some i) :
+    ∃ w, wordAt bytes pc = some w ∧ Encodes pc i w := by
+  simpa only [Nat.zero_add] using AllEncoded.lookup ok atPC
+
 set_option maxHeartbeats 10000000
 set_option maxRecDepth 65536
 
