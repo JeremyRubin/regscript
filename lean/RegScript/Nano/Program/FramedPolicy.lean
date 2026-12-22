@@ -11,7 +11,7 @@ def finish (step : Option (Unit × State)) : Option State := do
 /-- The ordinary-frame rule consumes its kind byte before running the
 policy handler, then requires the handler to consume all operands. -/
 theorem ordinary (host : Host) (ords : List Nat) (pc : Nat) (h k : UInt8) (args : Bytes) (st : State)
-    (policyHeader : h.toNat/16=11) (_kind : k≠0x1b) :
+    (policyHeader : h.toNat/16=11) :
     ReleaseMachine.ordinary host ords pc h (k::args) st =
       finish (runArm false host ords k (h.toNat%16) (CSource.ReleaseRoute.wireArm k) {st with code:=args}) := by
   have op : (family h).val=11 := policyHeader

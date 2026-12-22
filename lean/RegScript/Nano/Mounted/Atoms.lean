@@ -34,14 +34,14 @@ private theorem operands3 (args : Bytes) (load : Nat → UInt8) (n : args.length
   | [a,b,c] => rw [pins 0 (by simp),pins 1 (by simp),pins 2 (by simp)]; rfl
   | [] | [_] | [_,_] | _::_::_::_::_ => simp at n
 
-private theorem siteIndependent (host : ReleaseMachine.Host) (os : List Nat) (pc offset : Nat) (h k : UInt8)
-    (args : Bytes) (st : ReleaseMachine.State) (hdr : h.toNat/16=11) (kind : k≠0x1b) :
+private theorem policyPositionIndependent (host : ReleaseMachine.Host) (os : List Nat) (pc offset : Nat) (h k : UInt8)
+    (args : Bytes) (st : ReleaseMachine.State) (hdr : h.toNat/16=11) :
     ReleaseMachine.sourceOrdinary host os pc h (k::args) st=ReleaseMachine.ordinary host os offset h (k::args) st := by
-  rw [ReleaseMachine.sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ hdr kind,
-    FramedPolicy.ordinary _ _ _ _ _ _ _ hdr kind]
+  rw [ReleaseMachine.sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ hdr,
+    FramedPolicy.ordinary _ _ _ _ _ _ _ hdr]
 
 /-- Execute the actual decoded atom from a bounded main or routine range,
-including the wire dispatcher, operand bytes and relative site offset. -/
+including the wire dispatcher, operand bytes and instruction offset. -/
 theorem ordinaryAtom (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
     (host : ReleaseMachine.Host) (op : OrdinaryRow.Op) (h : UInt8) (args : Bytes) (pc len w ifs offset : Nat)
     (ops : TapeWalk.Handlers (M s extra)) (defs : Bool) (call : Call (M s extra))
@@ -53,7 +53,7 @@ theorem ordinaryAtom (i : Input s extra) (refs os) (f : Frame (M s extra)) (st :
       (ControlBranch.eval (TapeWalk.atom (ports s extra) (PresentedWalk.arms s 64 cs (workspace extra) (by decide) ops) defs call pc w refs ifs) f)
       (ReleaseMachine.ordinary host os offset h (OrdinaryRow.opcode op::args) st) := by
   let k := OrdinaryRow.opcode op
-  have allowed : k.toNat<62 ∧ k≠0x1b := by
+  have allowed : k.toNat<62 := by
     cases op with
     | bytes b => cases b <;> decide
     | logic b => cases b <;> decide
@@ -63,7 +63,7 @@ theorem ordinaryAtom (i : Input s extra) (refs os) (f : Frame (M s extra)) (st :
   obtain ⟨hdr,kind,sel⟩ := fields h k args load pin
   simp only [List.length_cons] at count
   have wide := TapeBytes.ordinarySize _ _ _ _ _ _ _ h op args header token
-  rw [TapeBytes.policy _ _ _ _ _ _ _ _ f h k (by simpa only [load,Nat.add_zero] using hdr) kind header (.inl allowed.1)]
+  rw [TapeBytes.policy _ _ _ _ _ _ _ _ f h k (by simpa only [load,Nat.add_zero] using hdr) kind header (.inl allowed)]
   have arg : args=WalkOrdinary.operandBytes (PresentedWalk.ordinaryPorts s 64 cs (workspace extra)) op pc f [] := by
     change args=load 2::(if OrdinaryRow.binary op then [load 3] else [])
     cases two : OrdinaryRow.binary op <;> simp only [two,if_false,if_true,Bool.false_eq_true] at wide ⊢
@@ -71,7 +71,7 @@ theorem ordinaryAtom (i : Input s extra) (refs os) (f : Frame (M s extra)) (st :
       omega
     · apply operands2 args load _ sel
       omega
-  rw [←siteIndependent host os pc offset h k _ st header allowed.2,arg]
+  rw [←policyPositionIndependent host os pc offset h k _ st header,arg]
   exact ordinary i refs os f st host op h pc w ops start positioned header wide borrow
 
 theorem numericAtom (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
@@ -83,22 +83,21 @@ theorem numericAtom (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : 
     Option.Rel (holds i refs os)
       (ControlBranch.eval (TapeWalk.atom (ports s extra) (PresentedWalk.arms s 64 cs (workspace extra) (by decide) ops) defs call pc w refs ifs) f)
       (ReleaseMachine.ordinary host os offset h (k::args) st) := by
-  have allowed : k.toNat<62 ∧ k≠0x1b := by
-    have no : k.toNat≠27 := by rcases num with x|x|x|x|x <;> omega
-    exact ⟨by rcases num with x|x|x|x|x <;> omega,fun hk => no (hk ▸ rfl)⟩
+  have allowed : k.toNat<62 := by
+    rcases num with x|x|x|x|x <;> omega
   let load := fun j => octet f ((ports s extra).bytes (pc+j))
   obtain ⟨count,pin⟩ := ordinaryPins i refs os f st start token
   obtain ⟨hdr,kind,sel⟩ := fields h k args load pin
   simp only [List.length_cons] at count
   have wide := TapeBytes.numericSize _ _ _ _ _ _ _ h k args header num token
-  rw [TapeBytes.policy _ _ _ _ _ _ _ _ f h k (by simpa only [load,Nat.add_zero] using hdr) kind header (.inl allowed.1)]
+  rw [TapeBytes.policy _ _ _ _ _ _ _ _ f h k (by simpa only [load,Nat.add_zero] using hdr) kind header (.inl allowed)]
   have arg : args=WalkArithmetic.operands (WalkArithmetic.decoded (PresentedWalk.wire s) h k pc ((MountedSeed.scan s extra).get f)) [] := by
     by_cases mul : k=32
     · simp only [if_pos mul] at wide
       exact (operands3 args load (by omega) sel).trans (by simp only [WalkArithmetic.operands,WalkArithmetic.decoded,WalkArithmetic.selectors,if_pos mul];rfl)
     · simp only [if_neg mul] at wide
       exact (operands2 args load (by omega) sel).trans (by simp only [WalkArithmetic.operands,WalkArithmetic.decoded,WalkArithmetic.selectors,if_neg mul];rfl)
-  rw [←siteIndependent host os pc offset h k _ st header allowed.2,arg]
+  rw [←policyPositionIndependent host os pc offset h k _ st header,arg]
   exact arithmetic i refs os f st host k h num pc w ops start positioned header wide borrow
 
 end RegScript.NanoBase.MountedTrace

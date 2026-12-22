@@ -24,7 +24,7 @@ theorem wideCurveAtom (s : PresentedFrame.Shape) (tx : Host.Tx) (refs os)
   have bval : octet f ((ports s (TransactionArm.extra t)).bytes (pc+2))=b := bytes 2 (by simp)
   rw [rawExtensionRoute s t defs call pc count refs depth f h 35 fam (.inr (.inl rfl)) hd op,
     curveRoute t s h 35 pc count f fam (.inl rfl) op,if_pos rfl,WalkCurve.load,
-    WalkCurve.byteWord _ _ _ _ _ bval,if_neg (by omega),FramedPolicy.ordinary _ _ _ _ _ _ _ fam (by decide)]
+    WalkCurve.byteWord _ _ _ _ _ bval,if_neg (by omega),FramedPolicy.ordinary _ _ _ _ _ _ _ fam]
   change Option.Rel _ none (FramedPolicy.finish (ReleaseMachine.curve false host {st with code:=b::fields}))
   simp only [ReleaseMachine.curve,bind,StateT.bind,CSource.ReleaseEffects.choose_eq,ReleaseMachine.effects,ReleaseMachine.codeByte,
     pure,Option.bind_some,if_neg (by omega : ¬b.toNat=0),guard,if_neg (by omega : ¬b.toNat≤66)]
