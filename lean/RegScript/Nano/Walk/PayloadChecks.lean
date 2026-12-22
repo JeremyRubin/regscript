@@ -27,7 +27,7 @@ private def ports (len : Nat) : Ports Raw Total 1 2 :=
 
 private def host : ReleaseMachine.Host :=
   ⟨⟨id,id,id,fun _ _ _ _ => false,fun _ _ => none,0,0,0⟩,fun _ _ => false,
-    fun _ _ _ _ => none,0,fun _ _ => none⟩
+    fun _ _ _ _ => none⟩
 
 private def check (head : UInt8) (args stream : Bytes) (pos fuel : Nat) (stackWidth := 2) :=
   let st : State := { remaining := fuel, stream := stream.drop pos, banks := [⟨⟨stackWidth,2,false⟩,[]⟩] }

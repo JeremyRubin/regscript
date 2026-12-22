@@ -20,7 +20,7 @@ private def meter := fields.inside (Product.right 64 ExecMeter.Width)
 private def counters := store.inside (StoreFrame.counters 8 3)
 private def host : ReleaseMachine.Host :=
   ⟨⟨Hash.sha256,id,id,fun _ _ _ _ => false,fun _ _ => none,0,0,0⟩,fun _ _ => false,
-    fun _ _ _ _ => none,0,fun _ _ => none⟩
+    fun _ _ _ _ => none⟩
 
 private def check (head : UInt8) (args stream : Bytes) (regs : List Bytes) (stack : List Bytes) (fuel : Nat) :=
   let code := head::args
