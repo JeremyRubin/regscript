@@ -35,7 +35,7 @@ theorem accounted (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : 
     Accounted ticks (verify tx idx witness ticks) := by
   let w : DeclaredWorkspace.Workspace := ⟨15,520,rfl,fun _ => 0,fun _ => some (fun _ => 0)⟩
   let clear : Driver.Scratch := ⟨fun _ => none, fun _ => none⟩
-  let env : ReleaseVerifier.Environment := ⟨w,by decide +revert,.little,clear,clear⟩
+  let env : ReleaseVerifier.Environment := ⟨w,by decide +revert,.little,clear⟩
   have available : env.workspace.available := fun _ _ _ => ⟨_, rfl⟩
   unfold verify present
   cases tx.inputs[idx.toNat]? with
