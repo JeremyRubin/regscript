@@ -103,6 +103,89 @@ theorem divu_rule (vol : volatile d.toNat = true) :
         · decide
         · exact Nat.lt_of_le_of_lt (Nat.div_le_self _ _) x.isLt) (fun _ _ => rfl)
 
+theorem sub_rule (vol : volatile d.toNat = true) :
+    Correct pc (.RTYPE (.Regidx b, .Regidx a, .Regidx d, .SUB))
+      (.mk .sub d.toNat a.toNat b.toNat) :=
+  binary_rule (sub_eq (.Regidx a) (.Regidx b) (.Regidx d)) vol (by intro h; cases h)
+    (fun _ _ => Nat.mod_lt _ (by decide)) (fun _ _ => rfl)
+
+theorem mul_rule (vol : volatile d.toNat = true) :
+    Correct pc (.MUL (.Regidx b, .Regidx a, .Regidx d, ⟨.Low, .Signed, .Signed⟩))
+      (.mk .mul d.toNat a.toNat b.toNat) :=
+  binary_rule (mul_eq (.Regidx a) (.Regidx b) (.Regidx d)) vol (by intro h; cases h)
+    (fun _ _ => Nat.mod_lt _ (by decide)) (fun _ _ => rfl)
+
+theorem and_rule (vol : volatile d.toNat = true) :
+    Correct pc (.RTYPE (.Regidx b, .Regidx a, .Regidx d, .AND))
+      (.mk .and d.toNat a.toNat b.toNat) :=
+  binary_rule (and_eq (.Regidx a) (.Regidx b) (.Regidx d)) vol (by intro h; cases h)
+    (fun _ y => Nat.and_lt_two_pow _ y.isLt) (fun _ _ => rfl)
+
+theorem or_rule (vol : volatile d.toNat = true) :
+    Correct pc (.RTYPE (.Regidx b, .Regidx a, .Regidx d, .OR))
+      (.mk .or d.toNat a.toNat b.toNat) :=
+  binary_rule (or_eq (.Regidx a) (.Regidx b) (.Regidx d)) vol (by intro h; cases h)
+    (fun x y => Nat.or_lt_two_pow x.isLt y.isLt) (fun _ _ => rfl)
+
+theorem sltu_rule (vol : volatile d.toNat = true) :
+    Correct pc (.RTYPE (.Regidx b, .Regidx a, .Regidx d, .SLTU))
+      (.mk .sltu d.toNat a.toNat b.toNat) :=
+  binary_rule (sltu_eq (.Regidx a) (.Regidx b) (.Regidx d)) vol (by intro h; cases h)
+    (by intro x y; change sltu _ _ < _; unfold sltu; split <;> decide) (fun _ _ => rfl)
+
+theorem slli_rule {imm : BitVec 6} (vol : volatile d.toNat = true) :
+    Correct pc (.SHIFTIOP (imm, .Regidx a, .Regidx d, .SLLI))
+      (.mk .slli d.toNat a.toNat imm.toNat) :=
+  unary_rule (slli_eq (.Regidx a) (.Regidx d) imm) vol (by intro h; cases h)
+    (fun _ => Nat.mod_lt _ (by decide)) (fun _ _ => rfl)
+
+theorem srli_rule {imm : BitVec 6} (vol : volatile d.toNat = true) :
+    Correct pc (.SHIFTIOP (imm, .Regidx a, .Regidx d, .SRLI))
+      (.mk .srli d.toNat a.toNat imm.toNat) :=
+  unary_rule (srli_eq (.Regidx a) (.Regidx d) imm) vol (by intro h; cases h)
+    (fun x => Nat.lt_of_le_of_lt (Nat.shiftRight_le _ _) x.isLt) (fun _ _ => rfl)
+
+theorem andi_rule {imm : BitVec 12} (vol : volatile d.toNat = true) :
+    Correct pc (.ITYPE (imm, .Regidx a, .Regidx d, .ANDI))
+      (.mk .andi d.toNat a.toNat (sx 12 imm.toNat)) :=
+  unary_rule (andi_eq (.Regidx a) (.Regidx d) imm) vol (by intro h; cases h)
+    (fun x => Nat.lt_of_le_of_lt Nat.and_le_left x.isLt) (fun _ _ => rfl)
+
+private theorem sx_bound {n x : Nat} (bits : n ≤ 64) (bound : x < 2^n) :
+    sx n x < 2^64 := by
+  have h := Nat.pow_le_pow_right (by decide : 0 < 2) bits
+  unfold sx
+  split <;> omega
+
+theorem xori_rule {imm : BitVec 12} (vol : volatile d.toNat = true) :
+    Correct pc (.ITYPE (imm, .Regidx a, .Regidx d, .XORI))
+      (.mk .xori d.toNat a.toNat (sx 12 imm.toNat)) :=
+  unary_rule (xori_eq (.Regidx a) (.Regidx d) imm) vol (by intro h; cases h)
+    (fun x => Nat.xor_lt_two_pow x.isLt (sx_bound (by decide) imm.isLt)) (fun _ _ => rfl)
+
+theorem addiw_rule {imm : BitVec 12} (vol : volatile d.toNat = true) :
+    Correct pc (.ADDIW (imm, .Regidx a, .Regidx d))
+      (.mk .addiw d.toNat a.toNat (sx 12 imm.toNat)) :=
+  unary_rule (addiw_eq (.Regidx a) (.Regidx d) imm) vol (by intro h; cases h)
+    (fun _ => sx_bound (by decide) (Nat.mod_lt _ (by decide))) (fun _ _ => rfl)
+
+theorem srliw_rule {imm : BitVec 5} (vol : volatile d.toNat = true) :
+    Correct pc (.SHIFTIWOP (imm, .Regidx a, .Regidx d, .SRLIW))
+      (.mk .srliw d.toNat a.toNat imm.toNat) :=
+  unary_rule (srliw_eq (.Regidx a) (.Regidx d) imm) vol (by intro h; cases h)
+    (fun _ => sx_bound (by decide)
+      (Nat.lt_of_le_of_lt (Nat.shiftRight_le _ _) (Nat.mod_lt _ (by decide)))) (fun _ _ => rfl)
+
+theorem lui_rule {u : BitVec 20} (vol : volatile d.toNat = true) :
+    Correct pc (.UTYPE (u, .Regidx d, .LUI)) (.mk .lui d.toNat 0 (sx 32 (u.toNat * 4096))) where
+  effect {s r} h _ := by
+    have fits := sx_bound (n := 32) (x := u.toNat * 4096) (by decide) (by have := u.isLt; omega)
+    refine ⟨_, ?_, write_mem _ _ _, assignment h vol (by intro e; cases e) fits (fun _ => rfl)⟩
+    change execute_UTYPE u (.Regidx d) .LUI s = _
+    rw [lui_eq]
+    simp only [Bind.bind, EStateM.bind, write_eq]
+    rfl
+
 end
 
 run_cmd auditExecution (allowPlatform := true)

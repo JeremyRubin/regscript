@@ -98,13 +98,36 @@ returns to the caller with the result in a0. The proof works for any
 sufficient fuel bound. An encoding round trip alone does not imply
 `Checked`.
 
+### Which leaf images return?
+
+[Leaves.lean](Execution/Leaves.lean) checks **ten images with 143 words**
+that perform no data-memory accesses. `Leaf.returns` proves that each
+returns within its word count for any matching entry state and aligned
+return address. It compares the final result with the model and proves
+the ABI and memory guarantees above. `Leaf.transfer` also accepts a
+shorter bound from an existing model proof. [Rules.lean](Execution/Rules.lean)
+checks the data operations and return. [Branches.lean](Execution/Branches.lean)
+checks the fallthrough and taken paths at their linked byte addresses.
+
+| Image | Words | Conditional branch |
+| --- | ---: | --- |
+| `units` | 4 | |
+| `blocks` | 3 | |
+| `vectorWork` | 6 | |
+| `pathBlocks` | 14 | |
+| `pathWork` | 14 | |
+| `declaredPathWork` | 15 | |
+| `chainWork` | 21 | BEQ |
+| `declaredChainWork` | 26 | |
+| `smaller` | 3 | BLTU |
+| `floorLog2` | 37 | BGEU |
+
 [`units_returns`](Execution/Leaves.lean) discharges the trace and
 instruction obligations for the four words of `units`. For positive
 `width` and `n + width < 2^64`, it proves a0 equals the
 [restricted C expression](../RegScript/ChargePrograms.lean)
 `(n + width - 1) / width`. It reuses the same
 [`call_units`](../RegScript/RV/Charge/Units.lean) as the release audit.
-See [Rules.lean](Execution/Rules.lean) for the local step proofs.
 
 ## Trust boundary
 
@@ -122,7 +145,7 @@ the upstream translation of Sail to Lean.
 
 The checker audits theorem dependencies for axioms. Arithmetic and data
 conversion allow only standard Lean axioms (`propext`, `Classical.choice`,
-`Quot.sound`). The image, branch and jump checks also allow
+`Quot.sound`). The image, branch, jump and execution checks also allow
 [Sail's platform setting](https://github.com/opencompl/sail-riscv-lean/blob/11d8fa212a60c05dcc9fe5db925dd4d06dad65b5/LeanRV64D/RiscvExtras.lean#L41)
 `sys_enable_experimental_extensions : Unit → Bool`, referenced by the
 encoder and by `jump_to`. The proofs impose no value on this flag.

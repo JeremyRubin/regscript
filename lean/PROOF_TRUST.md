@@ -764,8 +764,12 @@ allow Sail's platform flag `sys_enable_experimental_extensions`. The
 register reads and writes to Sail's sequential state. The
 [leaf simulation](sail/Execution/Run.lean) connects PC updates and
 successful retirement to empty-transcript model runs under a separate
-per-instruction proof. Sail data-memory effects, traps and entire
-linked executions remain open.
+per-instruction proof. [Ten leaves](sail/Execution/Leaves.lean) have
+this proof and a termination proof for every register input. Each
+returns to an aligned caller with the same a0 and preserves memory
+and the nonvolatile registers. `units_returns` also imports the
+restricted C result. Sail data-memory effects, traps and entire linked
+executions remain open.
 
 The caller supplies ABI arguments, valid aligned storage, the stated
 record layouts, disjoint regions where required and a valid return
