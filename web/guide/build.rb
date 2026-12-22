@@ -87,6 +87,8 @@ class DraftGuide
   end
 
   def rewrite_links(node, source)
+    # Kramdown stores each footnote's content in its value, outside the child list.
+    rewrite_links(node.value, source) if node.type == :footnote
     attribute = { a: 'href', img: 'src' }[node.type]
     if attribute
       href = node.attr.fetch(attribute)
