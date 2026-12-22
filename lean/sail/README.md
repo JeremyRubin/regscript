@@ -15,7 +15,7 @@ code after a return.
 | Source of bytes | Decoder | Images | Words |
 | --- | --- | ---: | ---: |
 | [Original helpers](../RegScript/RVImage.lean) | `load` | 2 | 77 |
-| [Other leaf functions](../RegScript/RVLeaves.lean) | `load` | 26 | 546 |
+| [Other leaf functions](../RegScript/RVLeaves.lean) | `load` | 25 | 541 |
 | [Linked functions and callees](../RegScript/RVLinkedImages.lean) | `loadLinked` | 6 | 954 |
 | [Transaction reservation and readers](../RegScript/RV/Reserve/Image.lean) | `loadLinked` | 1 | 185 |
 | [Literal loader and entropy callees](../RegScript/RV/Load/Image.lean) | `loadLinked` | 1 | 1,078 |
@@ -70,6 +70,16 @@ clears bit zero of the computed target. Both jumps write the link register
 only after a successful jump. Separate lemmas check loaded data extension
 and the bit slices for stores.
 
+## How do register files correspond?
+
+[Registers.lean](Execution/Registers.lean) relates the model's natural
+numbers to the actual typed register map in Sail's sequential state.
+`installed` constructs a state for every choice of 31 unsigned 64-bit
+register values. `Gprs.read` and `Gprs.write` cover all 32 indices,
+including x0. A write updates exactly the selected writable register
+and leaves other state such as the PC and memory intact. These lemmas
+use the generated `rX_bits` and `wX_bits` accessors.
+
 ## Trust boundary
 
 [check.py](check.py) reads the pinned
@@ -89,7 +99,7 @@ conversion allow only standard Lean axioms (`propext`, `Classical.choice`,
 `sys_enable_experimental_extensions : Unit → Bool`, referenced by the
 encoder and by `jump_to`. The proofs impose no value on this flag.
 
-Both sides use Sail's register accessors and control-transfer effects.
-Mapping machine states, simulating memory effects and proving whole-trace
+The operation equalities share Sail's control-transfer effects.
+Connecting the PC, simulating memory effects and proving whole-trace
 equivalence remain open. These checks alone cannot establish that the
 binary running on hardware implements the verifier.

@@ -75,6 +75,8 @@ def check(work):
         compile_module(f"RegScript.RV.{folder}.Image",
                        (LEAN / f"RegScript/RV/{folder}/Image.lean").read_bytes())
     compile_module("SailImages", (LEAN / "sail/SailImages.lean").read_bytes())
+    for module in ("Audit", "Registers"):
+        compile_module(f"Execution.{module}", (LEAN / f"sail/Execution/{module}.lean").read_bytes())
 
 
 if __name__ == "__main__":
