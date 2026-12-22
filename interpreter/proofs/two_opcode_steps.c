@@ -28,7 +28,11 @@ static Outcome at(Machine *m, RsSpan program, bool scan, WalkState *s,
 
 Outcome checked_receipt_step(Machine *m, bool scan, WalkState *s)
 {
-    RsSpan program = {m->program_start, s->reader.bytes.len};
+    /* Keep the original scan span independent of the mutable cursor.
+       at() checks it against the reader before and after each step. */
+    static RsSpan program;
+    if (scan && !scan_step) program = s->reader.bytes;
+    assert(m->program_start == program.data);
     unsigned *calls = scan ? &scan_step : &run_step;
     unsigned step = (*calls)++;
     if (step == 0) return at(m, program, scan, s, 0, 2);

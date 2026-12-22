@@ -159,7 +159,9 @@ and leaves 793 at depth zero or 921 at depth one.
 
 Lean checks the transaction receipt. Native replay covers all 256 operand
 bytes at both depths with matching, mismatching and failed callbacks.
-The full symbolic C receipt check remains pending.
+CBMC checks the same receipt at both depths for an arbitrary operand,
+literal, digest and callback success bit. The harness saves the scan
+span and checks the cursor against it at every instruction boundary.
 [C harness](sighash_receipt.c) · [Transaction theorem](../../lean/RegScript/CSighashReceipt.lean)
 
 ~~~sh
@@ -329,17 +331,16 @@ exploring infeasible instruction sequences.
 sh interpreter/proofs/check_ordinals.sh
 ```
 
-## Native ordinary-instruction dispatch at `65981536`
+## Native ordinary-instruction dispatch
 
 `CHeader.action_of_op` proves that every successfully framed ordinary
-instruction selects the base, policy or SIGSITE route. The source check
+instruction selects the base or policy route. The source check
 runs the production `walk_header` at every physical offset inside an
 active range, with arbitrary machine data and sufficient counter headroom.
 Zero work rejects before the handler. Otherwise the caller charges one
 unit, increments dispatches and invokes precisely the selected handler.
-Base receives the reader after the header. Policy and SIGSITE receive it
-after the policy kind. SIGSITE also receives the whole original program,
-the absolute header offset and the active ordinal buffer.
+Base receives the reader after the header. Policy receives it after
+the policy kind. The harness checks dispatch with deques disabled.
 
 The handler contract supplies its boolean result and arbitrary successor
 machine and reader. The caller preserves those effects, continues on
