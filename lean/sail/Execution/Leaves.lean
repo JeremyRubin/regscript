@@ -89,7 +89,36 @@ theorem units_returns {s : Cpu} {r : Registers} (entry : Ready s r (ptr 0))
   rw [call, args] at trace
   exact units_leaf.transfer entry aligned trace
 
+/-- Classify images for the proof inventory only. The execution and
+termination proofs above do not rely on this classification. -/
+private def noDataAccess (bytes : List Nat) : Bool :=
+  (load bytes 0).all fun
+    | .mk .lb .. | .mk .lh .. | .mk .lw .. | .mk .ld ..
+    | .mk .lbu .. | .mk .lhu .. | .mk .lwu ..
+    | .mk .sb .. | .mk .sh .. | .mk .sw .. | .mk .sd .. => false
+    | _ => true
+
 end
+
+/- Follow the image inventory in SailImages, including new leaves. -/
+open Lean in
+run_cmd do
+  let env ← getEnv
+  let some idx := env.getModuleIdx? `SailImages | throwError "missing SailImages"
+  let proofs := env.constants.map₂.toList.map (·.2)
+  let mut count := 0
+  for decl in env.header.moduleData[idx.toNat]!.constants do
+    if decl.isTheorem && decl.type.isAppOfArity ``RoundTrips 2 &&
+        decl.type.getAppArgs[0]! == mkConst ``load then
+      let bytes := decl.type.getAppArgs[1]!
+      let required ← Elab.Command.liftTermElabM do
+        Meta.isDefEq (mkApp (mkConst ``noDataAccess) bytes) (mkConst ``Bool.true)
+      if required then
+        let expected := mkApp (mkConst ``Leaf) bytes
+        unless proofs.any (fun p => p.isTheorem && p.type == expected) do
+          throwError "missing Sail execution for {bytes}"
+        count := count + 1
+  logInfo m!"Checked termination and Sail execution for {count} RV64 leaves"
 
 run_cmd auditExecution (allowPlatform := true)
 

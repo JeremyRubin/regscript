@@ -116,8 +116,11 @@ sufficient fuel bound. An encoding round trip alone does not imply
 ### Which leaf images return?
 
 [Leaves.lean](Execution/Leaves.lean) checks **ten images with 143 words**
-that perform no data-memory accesses. `Leaf.returns` proves that each
-returns within its word count for any matching entry state and aligned
+that perform no data-memory accesses. A build check inspects all `load`
+theorems in the image inventory, classifies the model instructions and
+requires a `Leaf` theorem for every image without loads or stores.
+The classification only enforces coverage. `Leaf.returns` proves that
+each image returns within its word count for any matching entry state and aligned
 return address. It compares the final result with the model and proves
 the ABI and memory guarantees above. `Leaf.transfer` also accepts a
 shorter bound from an existing model proof. [Rules.lean](Execution/Rules.lean)
