@@ -84,7 +84,7 @@ def header (wire : Bytes) (_mode : Mode) (s : Step.State μ) : Option (Status ×
   transition s (decoder.read s.loops.toNat wire (window s))
 
 def step (wire : Bytes) (s : Step.State μ) :=
-  Step.call ⟨true, false⟩ (withSourceRepeat (header decoder wire)) s
+  Step.call ⟨true⟩ (withSourceRepeat (header decoder wire)) s
 
 theorem window_eq (wire : Bytes) (s : Step.State μ) :
     (window s).unread wire = rangeBytes wire s.pos.toNat s.limit.toNat := by simp [Reader.unread, window, rangeBytes]
@@ -132,8 +132,8 @@ theorem step_inside {wire : Bytes} {c : Step.State μ} {s : Scan.State}
     simp [rangeBytes, Nat.min_eq_left (show s.limit - s.pc ≤ wire.length - s.pc by omega)]
   unfold Agrees
   rw [Scan.Grammar.step, if_neg ne]
-  have ctl := Step.call_header ⟨true, false⟩ (withSourceRepeat (header decoder wire)) c inside
-  change step decoder wire c = ((header decoder wire ⟨true, false⟩ c).map _) at ctl
+  have ctl := Step.call_header ⟨true⟩ (withSourceRepeat (header decoder wire)) c inside
+  change step decoder wire c = ((header decoder wire ⟨true⟩ c).map _) at ctl
   rw [header, rep.loops, raw] at ctl
   unfold transition at ctl
   simp only [HeaderControl.loop_limit, HeaderControl.branch_limit,

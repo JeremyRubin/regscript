@@ -66,7 +66,7 @@ theorem pop {p c : Machine σ} (v : Visit p c i j start size ord 1)
     (atOrdinal : j.val = p.loops.toNat) (endPC : c.pos = c.limit)
     (fits : start+size ≤ lim) (narrow : lim < 2^32)
     (h : Step.Mode → Machine σ → Option (Status × Machine σ)) :
-    ∃ t, Step.call ⟨false,false⟩ (Step.withSourceRepeat h) c = some (.more,t) ∧
+    ∃ t, Step.call ⟨false⟩ (Step.withSourceRepeat h) c = some (.more,t) ∧
       t.pos.toNat = start+size ∧ Kept p t ∧ t.payload = c.payload := by
   let f := words p start size 1
   let counted := Step.counted c i f
@@ -81,8 +81,8 @@ theorem pop {p c : Machine σ} (v : Visit p c i j start size ord 1)
     change (if i = i then _ else _) = _; rw [if_pos rfl]
   obtain ⟨live,smaller,frameIdx⟩ := prior atFrame v.depth
   obtain ⟨_,shallower,ordIdx⟩ := prior atOrdinal v.loops
-  have stopped := Step.call_repeat_end ⟨false,false⟩ (Step.withSourceRepeat h) c counted i j f
-    {f with visits := f.visits-1} endPC live frameIdx ordIdx v.slot (by change (1 : UInt16) ≠ 0; decide) rfl
+  have stopped := Step.call_repeat_end ⟨false⟩ (Step.withSourceRepeat h) c counted i j f
+    {f with visits := f.visits-1} endPC live frameIdx ordIdx v.slot (by change (1 : UInt16) ≠ 0; decide)
     (Step.sourceNext_last c i j f v.slot rfl) newSlot
   have ends : p.limit.toNat < 2^32 := at_.endPC ▸ narrow
   refine ⟨t,stopped,by simp [t,f,words,Nat.mod_eq_of_lt (show start+size < 2^32 by omega)],?_,rfl⟩
@@ -100,14 +100,14 @@ theorem rewind {p c : Machine σ} (v : Visit p c i j start size ord (remaining+2
     (endPC : c.pos = c.limit) (narrow : start+size < 2^32) (width : size < 256)
     (byte : ord+1 < 256) (half : remaining+2 < 65536)
     (h : Step.Mode → Machine σ → Option (Status × Machine σ)) :
-    ∃ t, Step.call ⟨false,false⟩ (Step.withSourceRepeat h) c = some (.more,t) ∧
+    ∃ t, Step.call ⟨false⟩ (Step.withSourceRepeat h) c = some (.more,t) ∧
       t.pos.toNat = start ∧ Visit p t i j start size (ord+1) (remaining+1) ∧ t.payload = c.payload := by
   let f := words p start size (remaining+2)
   let t := Step.revisited c i j f ord.toUInt8
   obtain ⟨live,_,frameIdx⟩ := prior atFrame v.depth
   obtain ⟨_,_,ordIdx⟩ := prior atOrdinal v.loops
   have many : 1 < f.visits.toNat := by simp [f,words,Nat.mod_eq_of_lt half]
-  have advance := Step.call_repeat_again ⟨false,false⟩ (Step.withSourceRepeat h) c t i j f
+  have advance := Step.call_repeat_again ⟨false⟩ (Step.withSourceRepeat h) c t i j f
     endPC live frameIdx ordIdx v.slot (by intro z; simp [z] at many)
     (Step.sourceNext_again c i j f v.slot many ord.toUInt8 v.value)
   have sz : f.len.toUInt32.toNat = size := by simp [f,words,Nat.mod_eq_of_lt width]

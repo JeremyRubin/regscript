@@ -27,13 +27,20 @@ def writeDigest (host : Sighash.HostDigest) (flag : UInt8) (dst : Nat) :
       erw [Machine.forward_eq]
       exact (write dst (cache.slots i).val).correct {m with cache}
 
-def sigHash (host : ReleaseMachine.Host) (ord : Option Nat) (dst : Nat) :
-    Action ctx (ReleaseMachine.sigHash true host ord dst) := by
+def sigHash (host : ReleaseMachine.Host) (ord : Option Nat) (offset dst : Nat) :
+    Action ctx (ReleaseMachine.sigHash true host ord offset dst) := by
   unfold ReleaseMachine.sigHash
   normalizeOpcode
   apply bindAction codeByte
-  intro flag
+  intro operand
   apply bindAction (debit _)
+  intro _
+  apply bindAction (show Action ctx (get : ReleaseMachine.Op ReleaseMachine.State) from
+    ⟨fun m => some (view m,m),fun _ => rfl⟩)
+  intro st
+  apply bindAction (liftAction _)
+  intro flag
+  apply bindAction (changeCache _)
   intro _
   exact writeDigest _ flag dst
 

@@ -85,9 +85,9 @@ theorem step_end (wire : Bytes) (header : Step.Mode → Step.State μ → Option
     {s : Step.State μ} {t : Scan.State} (rep : Rep s t) (atEnd : s.pos = s.limit)
     (bound : Scan.loops t.frames ≤ 4) :
     match Scan.step wire t with
-    | .inl tag => ∃ u, Step.call ⟨true, false⟩ (withSourceRepeat header) s = some (scanTag tag, u) ∧
+    | .inl tag => ∃ u, Step.call ⟨true⟩ (withSourceRepeat header) s = some (scanTag tag, u) ∧
         u.payload = s.payload
-    | .inr next => ∃ u, Step.call ⟨true, false⟩ (withSourceRepeat header) s = some (.more, u) ∧
+    | .inr next => ∃ u, Step.call ⟨true⟩ (withSourceRepeat header) s = some (.more, u) ∧
         Rep u next ∧ u.payload = s.payload := by
   obtain ⟨pc, lim, fs⟩ := t
   obtain ⟨pos, limit, depth, loops, slots⟩ := rep
@@ -110,7 +110,7 @@ theorem step_end (wire : Bytes) (header : Step.Mode → Step.State μ → Option
     | false =>
       have noLoop : s.loops.toNat = Scan.loops fs := by simpa [Scan.loops, k] using loops
       have isIf : word.visits = 0 := by simpa [k] using visits
-      have act := Step.call_if ⟨true,false⟩ (withSourceRepeat header) s i word atEnd nonzero top atSlot isIf
+      have act := Step.call_if ⟨true⟩ (withSourceRepeat header) s i word atEnd nonzero top atSlot isIf
       by_cases inside : pc < f.resume
       · have phy : s.pos < word.resume.toUInt64 := by
           simpa [UInt64.lt_iff_toNat_lt, pos, resume] using inside

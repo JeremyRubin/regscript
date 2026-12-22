@@ -54,7 +54,8 @@ typedef struct {
     uint16_t main_count, alt_count, used, free_head;
     uint8_t ordinal;
     bool in_loop;
-    uint32_t site;
+    const uint8_t *program_start;
+    uint32_t cached_position;
     uint8_t cached_flags, digests[7][32];
     RsCurve curve;
     Deques *deques;
@@ -102,7 +103,6 @@ bool rs_alt_pop(Machine *m, RsSpan *out);
 bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg);
 /* The returned span is borrowed until the next deque mutation or VM exit. */
 bool rs_deque_peek(const Deques *d, unsigned id, uint64_t age, RsSpan *out);
-void rs_select_site(Machine *m, uint32_t position);
 bool rs_base_op(Machine *m, Reader *r, unsigned op, unsigned dst);
 bool rs_hash_op(Machine *m, Reader *r, unsigned op, unsigned dst);
 bool rs_policy_hash(Machine *m, unsigned kind, RsSpan value, unsigned dst);

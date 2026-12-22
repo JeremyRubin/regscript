@@ -93,12 +93,12 @@ theorem scan_repeat_pop (wire : Bytes) (rest : List Native.Scan.Saved)
       depth := s.depth - 1
       pos := f.resume.toUInt64
       limit := f.parentEnd.toUInt64}
-    call ⟨true, false⟩ (withSourceRepeat header) s = some (.more, t) ∧
+    call ⟨true⟩ (withSourceRepeat header) s = some (.more, t) ∧
     Native.Scan.step wire ⟨s.pos.toNat, s.limit.toNat, saved :: rest⟩ =
       .inr ⟨t.pos.toNat, t.limit.toNat, rest⟩ := by
   constructor
   · rw [call_repeat_end _ _ _ _ i j f {f with visits := f.visits - 1}
-      atEnd live top loopSlot slot (by simp [last]) rfl (sourceNext_last _ _ _ _ slot last)
+      atEnd live top loopSlot slot (by simp [last]) (sourceNext_last _ _ _ _ slot last)
       (by simp [counted, replaceSlot])]
     rfl
   · simp [Native.Scan.step, atEnd]
@@ -118,12 +118,12 @@ theorem execute_repeat_pop (ctx : VM.Context) (wire : Bytes) (st : VM.Machine) (
       limit := f.parentEnd.toUInt64
       inLoop := s.loops - 1 != 0
       ordinal := f.outer}
-    call ⟨false, false⟩ (withSourceRepeat header) s = some (.more, t) ∧
+    call ⟨false⟩ (withSourceRepeat header) s = some (.more, t) ∧
     executionStep ctx wire (⟨s.pos.toNat, s.limit.toNat, f.view :: rest, ids.map UInt8.toNat⟩, st) =
       some (.inr (⟨t.pos.toNat, t.limit.toNat, rest, ids.tail.map UInt8.toNat⟩, st)) := by
   constructor
   · rw [call_repeat_end _ _ _ _ i j f {f with visits := f.visits - 1}
-      atEnd live top loopSlot slot (by simp [last]) rfl (sourceNext_last _ _ _ _ slot last)
+      atEnd live top loopSlot slot (by simp [last]) (sourceNext_last _ _ _ _ slot last)
       (by simp [counted, replaceSlot])]
     rfl
   · rw [atEnd, FrameEnd.executionStep_resume ctx wire s.limit.toNat st f rest ids
@@ -141,7 +141,7 @@ theorem execute_repeat_again (ctx : VM.Context) (wire : Bytes) (st : VM.Machine)
     (more : 1 < f.visits.toNat) (value : s.slots.ordinals j = some ord)
     (bounded : f.len.toUInt32 ≤ f.resume) :
     let t := revisited s i j f ord
-    call ⟨false, false⟩ (withSourceRepeat header) s = some (.more, t) ∧
+    call ⟨false⟩ (withSourceRepeat header) s = some (.more, t) ∧
     executionStep ctx wire (⟨s.pos.toNat, s.limit.toNat, f.view :: rest, (ord :: tail).map UInt8.toNat⟩, st) =
       some (.inr (⟨t.pos.toNat, t.limit.toNat, {f with visits := f.visits - 1}.view :: rest,
         ((ord + 1) :: tail).map UInt8.toNat⟩, st)) := by

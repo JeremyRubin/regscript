@@ -63,10 +63,9 @@ private def enterRepeat : Stmt → Option (Expr × Expr)
     return (a,b)
   | _ => none
 
-/-- HeaderLayout decodes the intervening layout stores. -/
 def decodeRepeat : Stmt → Option RepeatPlan
   | .block [.declare [⟨"last_ordinal","uint8_t",none,none,false⟩,⟨"length","uint8_t",none,none,false⟩],
-      check,fee,enter,_,depth,loops] => do
+      check,fee,enter,depth,loops] => do
     let (full,x,y,len) ← checks check
     guard (readFailed "rs_byte" "uint8_t" "last_ordinal" x &&
       readFailed "rs_byte" "uint8_t" "length" y && increment "depth" depth && increment "loops" loops)

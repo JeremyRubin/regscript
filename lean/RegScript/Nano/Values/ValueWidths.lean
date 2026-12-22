@@ -39,11 +39,10 @@ private theorem classified (h k : UInt8) (input : Bytes)
       simp [ReleaseControl.policy,Wire.policyFrame,operandCount] <;> rfl
 
 theorem classify (d : Directory) (mode : Bool) (depth : Nat) (h k : UInt8) (rest : Bytes)
-    (hdr : h.toNat/16=11) (known : k.toNat<62 ∧ policyMarker k.toNat=false ∧ k≠27) :
+    (hdr : h.toNat/16=11) (known : k.toNat<62 ∧ policyMarker k.toNat=false) :
     frame d mode depth h (k::rest)=(ReleaseControl.policy h k rest).map Frame.ordinary := by
-  obtain ⟨small,live,e⟩ := known
-  have ne : k.toNat≠27 := fun yes => e (UInt8.toNat_inj.mp yes)
-  simp [frame,hdr,live,ne,show k.toNat≠62 by omega,show k.toNat≠63 by omega,show ¬64≤k.toNat by omega]
+  obtain ⟨small,live⟩ := known
+  simp [frame,hdr,live,show k.toNat≠62 by omega,show k.toNat≠63 by omega,show ¬64≤k.toNat by omega]
   cases ReleaseControl.policy h k rest <;> rfl
 
 private theorem policySize (d : Directory) (mode : Bool) (wire : Bytes) (pc len depth w : Nat) (h k : UInt8)
@@ -51,7 +50,7 @@ private theorem policySize (d : Directory) (mode : Bool) (wire : Bytes) (pc len 
     (kind : (∃ op : OrdinaryRow.Op,k=OrdinaryRow.opcode op) ∨ WalkArithmetic.handles k.toNat)
     (hit : ProgramTokens.source d mode wire pc len depth=.atom w (.ordinary h (k::args))) :
     w=1+operandCount k := by
-  have good : k.toNat<62 ∧ policyMarker k.toNat=false ∧ k≠27 := by
+  have good : k.toNat<62 ∧ policyMarker k.toNat=false := by
     rcases kind with ⟨op,rfl⟩|num
     · cases op with
       | bytes b => cases b <;> decide

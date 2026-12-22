@@ -421,13 +421,3 @@ bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count)
     return debit(m, units(used, 8));
 }
 /* END Lean: rs_segments */
-
-/* BEGIN Lean: rs_select_site */
-void rs_select_site(Machine *m, uint32_t position)
-{
-    if (m->site != position) {
-        m->site = position;
-        m->cached_flags = 0;
-    }
-}
-/* END Lean: rs_select_site */

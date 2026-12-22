@@ -93,9 +93,9 @@ theorem execute_standalone (a : Allocator) (c : Cleanup) (m : Machine) (w : Work
 can distinguish that case from ordinary rejection via the error query. -/
 theorem resident_pooled (a : Allocator) (fits : a.fits) (pre : UInt64)
     (s : Workspace.Storage) (c : Cleanup) (order : BatchCursor.Order)
-    (scratch layoutScratch : Driver.Scratch) (host : ReleaseMachine.Host) (auth : Auth)
+    (scratch : Driver.Scratch) (host : ReleaseMachine.Host) (auth : Auth)
     (items : List Bytes) (physical : Nat) (ticks : Option UInt32) (out : Option Receipt) :
-    let m : Machine := ⟨order,scratch,layoutScratch,host,none⟩
+    let m : Machine := ⟨order,scratch,host,none⟩
     let w := Workspace.backing s (15 + pre.toNat)
     let failure := pooledFailure m w auth items physical ticks
     let result := ReleasePublic.pooled ReleaseInterpreter.run m.host auth true items physical ticks
@@ -114,9 +114,9 @@ theorem resident_pooled (a : Allocator) (fits : a.fits) (pre : UInt64)
 
 theorem resident_standalone (a : Allocator) (fits : a.fits) (pre : UInt64)
     (s : Workspace.Storage) (c : Cleanup) (order : BatchCursor.Order)
-    (scratch layoutScratch : Driver.Scratch) (host : ReleaseMachine.Host) (auth : Auth)
+    (scratch : Driver.Scratch) (host : ReleaseMachine.Host) (auth : Auth)
     (items : List Bytes) (out : Option Receipt) (scope : standaloneScope items) :
-    let m : Machine := ⟨order,scratch,layoutScratch,host,none⟩
+    let m : Machine := ⟨order,scratch,host,none⟩
     let w := Workspace.backing s (15 + pre.toNat)
     let failure := failedRequest m w auth items 0 none
     let result := standalone budget ReleaseInterpreter.run m.host auth true items

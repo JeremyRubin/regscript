@@ -109,7 +109,7 @@ unless specified otherwise.
    length, and that many bytes of ordinary RegScript. Require a
    nonempty body and `A + R <= 15`. Scan every body, including unused
    definitions and both arms of an `IF`. Reject malformed bodies,
-   `SUCCESS` markers, `REPEAT` and `SIGSITE`. This version has a single
+   `SUCCESS` markers, `REPEAT` and the former `SIGSITE`. This version has a single
    outer repetition construct and uses the default signature site.
 2. Read schedule tokens through the end of the authenticated program.
    Token `2 + i` calls zero-based routine `i`. Read its `A` operands.

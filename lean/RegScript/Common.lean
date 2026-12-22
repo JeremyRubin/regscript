@@ -24,7 +24,6 @@ structure Machine where
   stack : List Bytes := []
   alt : List Bytes := []
   work : Nat := 0
-  site : Nat := 0xffffffff
   curve : Domain := .named 1
 
 def units (n : Nat) : Nat := (n + 7) / 8

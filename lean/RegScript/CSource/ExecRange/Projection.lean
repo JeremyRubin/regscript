@@ -24,7 +24,7 @@ theorem calls_project {view : σ → τ} {p : Effects σ} {q : Effects τ}
     · simp only [bind,Option.bind_some,guard,fit,pure]
       have scan := (checked_def d defn).1
       rw [raw_range _ _ _ _ scan,raw_range _ _ _ _ scan]
-      exact ReleaseControl.list_project eq (fun _ _ _ _ => rfl) _ _ _ _
+      exact ReleaseControl.list_project (eq.callee id) (fun _ _ _ _ => rfl) _ _ _ _
     · simp [guard,fit,failure,bind]
 
 /-- The actual main and nested C loops operate on the projected machine

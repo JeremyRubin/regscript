@@ -9,7 +9,7 @@ typedef struct { size_t size; RsSpan top_first[FIXTURE_CELLS]; } Stack;
 typedef struct {
     RsSpan registers[RS_REGISTERS], unread;
     Stack main, alt;
-    uint32_t work, site;
+    uint32_t work;
     RsCurve curve;
 } State;
 typedef struct {
@@ -77,7 +77,7 @@ static void check_case(const Case *c, uint32_t budget)
     RsWorkspace *w = rs_workspace_create_memory(FIXTURE_CELLS);
     assert(w != NULL);
     Machine m = {.w = w, .v = &v, .result.remaining = budget, .stream = {initial.unread, 0},
-                 .site = initial.site, .curve = initial.curve, .free_head = UINT16_MAX,
+                 .program_start = c->program.data, .curve = initial.curve, .free_head = UINT16_MAX,
                  .main_count = (uint16_t)initial.main.size, .alt_count = (uint16_t)initial.alt.size};
     for (unsigned i = 0; i < RS_REGISTERS; ++i) seed_cell(w, i, initial.registers[i]);
     for (unsigned i = 0; i < m.main_count; ++i) {
@@ -89,8 +89,8 @@ static void check_case(const Case *c, uint32_t budget)
         seed_cell(w, RS_REGISTERS + m.used++, initial.alt.top_first[i]);
     }
 
-    assert(walk(&m, c->program, true, NULL) == COMPLETE);
-    Outcome outcome = walk(&m, c->program, false, NULL);
+    assert(walk(&m, c->program, true) == COMPLETE);
+    Outcome outcome = walk(&m, c->program, false);
     assert(rs_workspace_error(w) == RS_WORKSPACE_OK);
     const State *s = &c->expected;
     assert(outcome == (budget >= c->cost ? COMPLETE : INVALID));
@@ -98,7 +98,7 @@ static void check_case(const Case *c, uint32_t budget)
         assert(m.result.remaining == budget - c->cost && m.result.spent == c->cost);
         assert(m.stream.pos <= m.stream.bytes.len);
         assert(same((RsSpan){m.stream.bytes.data + m.stream.pos, m.stream.bytes.len - m.stream.pos}, s->unread));
-        assert(m.site == s->site && m.curve.id == s->curve.id && m.curve.width == s->curve.width);
+        assert(m.curve.id == s->curve.id && m.curve.width == s->curve.width);
         assert(same(m.curve.descriptor, s->curve.descriptor));
         assert(m.main_count == s->main.size && m.alt_count == s->alt.size);
         for (unsigned i = 0; i < RS_REGISTERS; ++i) check_cell(w, i, s->registers[i]);

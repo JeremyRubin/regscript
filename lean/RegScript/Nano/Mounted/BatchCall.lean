@@ -42,7 +42,7 @@ theorem batchCall (i : Input s extra) (main : i.borrowed=none) (arms : Handlers 
     (regular : ProgramFrame.accepted (ReleaseControl.scan i.directory false i.directory.main)=some false)
     (refs os) (ifs : Nat) (limit : refs.length<RoutineDepth.repeatLimit ∧ ifs≤RoutineDepth.conditionalLimit)
     (leaf : ∀ span∈plan.routines,Operations (visitInput i) (mountedArms s extra arms) true span.start (fun _ _ _ => reject)
-      (TapeInvocation.relative span.start (MountedRelease.effects host i.directory)) (fun _ _ _ _ => none))
+      (TapeInvocation.relative span.start (MountedRelease.atBase host i.directory span.start)) (fun _ _ _ _ => none))
     (f : Frame (M s extra)) (st : ReleaseMachine.State) (id ord : Nat) (held : holds i refs os f st)
     (idOk : id<i.directory.routines.length) (current : Register.ordinal.read (batchPorts s extra) f=ord) :
     let slot := visitOrdinal (batchPorts s extra).scratch
@@ -64,6 +64,7 @@ theorem batchCall (i : Input s extra) (main : i.borrowed=none) (arms : Handlers 
     (toVisit i main refs os f st held ord current) records.2 report parsed ⟨by simp;omega,limit.2⟩
   · simpa only [←value] using found
   · simp only [←value]
+    rw [MountedRelease.callee_eq host _ _ _ value id inPlan]
     exact assemble v _ true plan.routines[id].start _ _ _ regular
       (chargedSteps v safe cond arms true plan.routines[id].start _ host _ (leaf _ (List.getElem_mem ..)))
 

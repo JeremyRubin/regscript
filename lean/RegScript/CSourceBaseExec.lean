@@ -58,7 +58,7 @@ theorem read_eq (other : Helper → Nat → State σ → Option (State σ))
       (fun next => (next.code.unread program, machine d l witness vm next)) =
     (do
       let n :: tail := s.code.unread program | none
-      let next ← base ctx iteration header [n] (machine d l witness vm s)
+      let next ← base ctx 0 iteration header [n] (machine d l witness vm s)
       return (tail, next)) := by
   have source := Reader.byte_spec code
   have dispatch : route 0 = .read := rfl

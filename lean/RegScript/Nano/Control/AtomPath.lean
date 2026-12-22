@@ -1,5 +1,4 @@
 import RegScript.Nano.Scan.Offsets
-import RegScript.ReleaseSiteFocus
 
 namespace RegScript.NanoBase.AtomPath
 open ReleaseControl ProgramTokens
@@ -11,14 +10,6 @@ inductive At (pc : Nat) (a : Atom) : List Nat → List Instr → Prop where
   | left {os yes} (sel no rest) : At pc a os yes → At pc a os (.branch sel yes no::rest)
   | right {os no} (sel yes rest) : At pc a os no → At pc a os (.branch sel yes no::rest)
   | loop {os xs} (last size tail ord) : At pc a os xs → At pc a (ord::os) (.loop last size xs::tail)
-
-theorem At.focus (h : At pc a os code) : ReleaseSite.Focus pc os code := by
-  induction h with
-  | here _ => exact .here ..
-  | tail _ _ ih => exact .tail _ ih
-  | left _ _ _ _ ih => exact .left _ _ _ ih
-  | right _ _ _ _ ih => exact .right _ _ _ ih
-  | loop _ _ _ _ _ ih => exact .loop _ _ _ _ ih
 
 theorem At.localize (base : Nat) (h : At pc a os xs) : At (pc-base) a os (ScanOffsets.code base xs) := by
   induction h with

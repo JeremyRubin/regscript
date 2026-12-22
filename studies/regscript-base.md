@@ -1,5 +1,8 @@
 # RegScript Base
 
+This study describes the verifier at `65981536`. For the replacement of
+`SIGSITE`, see [Why make position optional?](../register-script.md#why-make-position-optional).
+
 RegScript Base is a reference verifier you can run. Give it a transaction,
 the outputs it spends, an input index, the witness, and the available
 ticks. It checks the program commitment, runs the instructions, and

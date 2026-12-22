@@ -157,8 +157,10 @@ def main():
     signed = cases if args.nano_raw else [case for case in cases if case["name"] == "signed-key-hash"]
     check_base(signed, [raw_mode])
     raw = len(cases)
-    for name in ("fips-embedded", "signature-site-restore", "wct"):
-        case = next(case for case in cases if case["name"] == name)
+    by_name = {case["name"]: case for case in cases}
+    # Both CODEPOSITION signatures must still bind to decoded offsets.
+    for name in ("fips-embedded", "signature-sites", "wct"):
+        case = by_name[name]
         stream, program, *tail = map(bytes, case["witness"])
         item = encode_program(program)
         if item is None or len(item) >= len(program):

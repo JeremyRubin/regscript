@@ -61,7 +61,7 @@ theorem rawSchnorrSource (host : ReleaseMachine.Host) (os : List Nat) (offset : 
         (ReleaseMachine.source os.head? b {x.2 with code:=[c]}).bind fun y =>
           (ReleaseMachine.source os.head? c {y.2 with code:=[]}).bind fun z =>
             checkResult host (h.toNat%16) z.2 x.1 y.1 z.1 := by
-  rw [FramedPolicy.ordinary _ _ _ _ _ _ _ family (by decide)]
+  rw [FramedPolicy.ordinary _ _ _ _ _ _ _ family]
   change FramedPolicy.finish ((input false os {st with code:=[a,b,c]}).bind _)=_
   rw [flatFinish,input_eq _ _ _ _ rfl]
   cases first : ReleaseMachine.source os.head? a {st with code:=[b,c]} with

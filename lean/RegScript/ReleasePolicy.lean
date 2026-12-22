@@ -1,6 +1,6 @@
 import RegScript.CSource.Header.Execution
 import RegScript.CSource.Site.Cache
-import RegScript.CSource.Site.Execution
+import RegScript.CSourceReleaseEffects
 import RegScript.CSource.Policy.Arithmetic
 import RegScript.CSource.Policy.Conversions
 import RegScript.CSource.Dispatch.Policy
@@ -12,50 +12,13 @@ import RegScript.CSource.Hash.PolicyValue
 namespace RegScript.ReleaseMachine
 open VM CSource
 
-/-- Execution host and lexical SIGSITE layout. The ordinary verifier uses
-the main program layout for HERE and SAVE. Named and explicit curves can
-have different callback implementations. A callback failure aborts. -/
+/-- Named and explicit curves may have different callback implementations. -/
 structure Host where
   context : VM.Context
   domain : Nat → Bytes → Bool := VM.validDomain
   schnorr : VM.Domain → Bytes → Bytes → Bytes → Option Bool
-  mainSize : Nat
-  siteAt : List Nat → Nat → Option Nat
 
 def input (fromC : Bool) (ords : List Nat) := ReleaseEffects.operand fromC ords.head?
-
-def selectSite (host : Host) (ords : List Nat) (offset : Nat) : Op Unit := do
-  let sel ← (effects ords.head?).codeByte
-  let v ← if sel = 0xfe ∨ sel = 0xff then do
-    let dst ← if sel = 0xfe then do
-      let reg ← (effects ords.head?).codeByte
-      guard (reg < 15)
-      pure reg.toNat
-    else pure 0
-    debit (units host.mainSize)
-    let v ← liftM (host.siteAt ords offset)
-    guard (v < 0xffffffff)
-    if sel = 0xfe then (effects ords.head?).write dst (bigEndian v 4)
-    pure v
-  else do
-    let v ← (effects ords.head?).source sel
-    guard (v.length ≤ 4)
-    pure (unsigned v)
-  changeCache fun cache => cache.atSite v.toUInt32
-
-/-- Resolve the typed signature_site against the current reader and the
-layout walk for this invocation. -/
-def sourceSite (host : Host) (ords : List Nat) (offset : Nat) : Op Unit :=
-  SignatureSite.execute SignatureSite.selected ords.head? host.mainSize (fun _ => host.siteAt ords offset)
-
-theorem sourceSite_eq (host : Host) (ords : List Nat) (offset : Nat) :
-    sourceSite host ords offset = selectSite host ords offset := by
-  have branch (p : Prop) [Decidable p] (a b : Op Nat) (k : Nat → Op Unit) :
-      ((if p then a else b) >>= k) = (if p then a >>= k else b >>= k) := by split <;> rfl
-  simp only [sourceSite,SignatureSite.selected_eq,SignatureSite.execute,SignatureSite.layout_eq,
-    SignatureSite.save_eq,SignatureSite.register_eq,SignatureSite.price_eq,SignatureSite.finish_run,
-    SignatureSite.scalar_run,decide_eq_true_eq,selectSite,ReleaseEffects.words_eq,Sighash.select_eq,
-    bind_assoc,branch,pure_bind,effects]
 
 def curve (fromC : Bool) (host : Host) : Op Unit := do
   let w := (← (ReleaseEffects.choose fromC none).codeByte).toNat
@@ -204,16 +167,15 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
   | .schnorr => verifySchnorr fromC host ords dst
   | .reject => failure
 
-def policy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit := do
+def policy (host : Host) (ords : List Nat) (_offset dst : Nat) : Op Unit := do
   let op ← codeByte
-  if op = 0x1b then selectSite host ords offset
-  else runArm false host ords op dst (ReleaseRoute.wireArm op)
+  runArm false host ords op dst (ReleaseRoute.wireArm op)
 
 /-- Same concrete state, using the imported switch, C arithmetic and
 boundary handlers, and the source-linked byte and truth loops. -/
-def sourcePolicy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit := do
+def sourcePolicy (host : Host) (ords : List Nat) (_offset dst : Nat) : Op Unit := do
   let op ← (ReleaseEffects.words ords.head?).codeByte
-  HeaderProgram.policyCall op dst (fun _ => sourceSite host ords offset)
+  HeaderProgram.policyCall op dst
     (fun kind dest => runArm true host ords kind dest (ReleaseRoute.route kind))
 
 private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
@@ -231,7 +193,7 @@ private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
 
 theorem sourcePolicy_eq (host : Host) (ords : List Nat) (offset dst : Nat) :
     sourcePolicy host ords offset dst = policy host ords offset dst := by
-  simp [sourcePolicy, HeaderProgram.policyCall_eq, sourceSite_eq, policy, ReleaseEffects.words_eq,
+  simp [sourcePolicy, HeaderProgram.policyCall_eq, policy, ReleaseEffects.words_eq,
     effects, ReleaseRoute.route_eq, runArm_eq]
 
 end RegScript.ReleaseMachine

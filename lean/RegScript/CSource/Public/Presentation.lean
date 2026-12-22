@@ -17,7 +17,7 @@ def residentAuth (decoder : ReleaseHost.Decoder) : Authenticate := fun spent wit
 
 /-- Take the machine context and decoded program from the authenticated
 candidate. The transmitted length still belongs to the original item. -/
-def present (order : BatchCursor.Order) (scratch layoutScratch : Driver.Scratch)
+def present (order : BatchCursor.Order) (scratch : Driver.Scratch)
     (auth : Authenticate) (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) :
     Option Presentation := do
   let input ← tx.inputs[idx.toNat]?
@@ -25,19 +25,18 @@ def present (order : BatchCursor.Order) (scratch layoutScratch : Driver.Scratch)
   let stream :: item :: tail := witness | none
   let ctx := ReleaseHost.context tx idx input resolved.envelope
   let host : ReleaseMachine.Host := {
-    context := ctx, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg)
-    mainSize := 0, siteAt := fun _ _ => none }
-  return ⟨⟨order,scratch,layoutScratch,host,resolved.schedule⟩,
+    context := ctx, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
+  return ⟨⟨order,scratch,host,resolved.schedule⟩,
     stream :: resolved.envelope.program :: tail,item.length⟩
 
 def publishedResult (ticks : UInt32) : Option Presentation → Observation
   | none => ReleasePublic.zero
   | some p => ExecutionReads.pooled p.machine.schedule p.machine.host p.items p.transmitted ticks
 
-theorem resident_result (order : BatchCursor.Order) (scratch layoutScratch : Driver.Scratch)
+theorem resident_result (order : BatchCursor.Order) (scratch : Driver.Scratch)
     (decoder : ReleaseHost.Decoder) (tx : Host.Tx) (idx : UInt32)
     (witness : List Bytes) (ticks : UInt32) :
-    publishedResult ticks (present order scratch layoutScratch (residentAuth decoder) tx idx witness) =
+    publishedResult ticks (present order scratch (residentAuth decoder) tx idx witness) =
       BaseMode.verifyUsing decoder Hash.sha256 tx idx witness ticks := by
   unfold present BaseMode.verifyUsing BaseMode.verifyComparing ReleaseHost.presentedUsing
   cases tx.inputs[idx.toNat]? with
@@ -49,10 +48,10 @@ theorem resident_result (order : BatchCursor.Order) (scratch layoutScratch : Dri
     | some e =>
       rcases witness with _|⟨_,_|⟨_,_⟩⟩ <;> rfl
 
-theorem scheduled_result (order : BatchCursor.Order) (scratch layoutScratch : Driver.Scratch)
+theorem scheduled_result (order : BatchCursor.Order) (scratch : Driver.Scratch)
     (decoder : ZstdTransport.Decoder) (tx : Host.Tx) (idx : UInt32)
     (witness : List Bytes) (ticks : UInt32) :
-    publishedResult ticks (present order scratch layoutScratch
+    publishedResult ticks (present order scratch
       (ReleaseTransport.authenticate decoder) tx idx witness) =
       Scheduled.present decoder ExecutionReads.pooled tx idx witness ticks := by
   unfold present Scheduled.present

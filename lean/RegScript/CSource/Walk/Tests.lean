@@ -34,21 +34,6 @@ def frameWord (field : String) : Tree → Bool
     member == "MemberExpr ->" ++ field ++ ":uint32_t" && frameArg f
   | _ => false
 
-private def offset : Tree → Bool
-  | .node "ImplicitCastExpr LValueToRValue:uint32_t" [.node "MemberExpr ->offset:uint32_t" [q]] =>
-    layoutArg q
-  | _ => false
-
-/-- Match both ends of the half-open body interval and the promotion of
-the byte length before subtraction from the 32-bit resume position. -/
-private def interval : Tree → Tree → Bool
-  | .node "BinaryOperator >=:int" [a,.node "BinaryOperator -:uint32_t" [x,
-      .node "ImplicitCastExpr IntegralCast:uint32_t" [.node "ImplicitCastExpr LValueToRValue:uint8_t"
-        [.node "MemberExpr ->repeat_len:uint8_t" [f]]]]],
-    .node "BinaryOperator <:int" [b,y] =>
-    offset a && frameWord "resume" x && frameArg f && offset b && frameWord "resume" y
-  | _,_ => false
-
 private def falseArm : Tree → Tree → Bool
   | .node "ImplicitCastExpr IntegralCast:int" [flag],
     .node "BinaryOperator <:int" [.node "ImplicitCastExpr LValueToRValue:size_t" [p],
@@ -79,7 +64,7 @@ def stepTest : Tree → Option Step.Test
     guard (frameArg f)
     return .visits
   | .node "BinaryOperator &&:int" [x,y] =>
-    if interval x y then some .target else if falseArm x y then some .falseArm else none
-  | x => if layoutArg x then some .layout else if repeatCall x then some .again else none
+    if falseArm x y then some .falseArm else none
+  | x => if repeatCall x then some .again else none
 
 end RegScript.CSource.Walk

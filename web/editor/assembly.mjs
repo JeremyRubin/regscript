@@ -43,7 +43,7 @@ export const flatOnlyInstructions = [...legacyHashes.values(), "DEPTH", "PEEK", 
 
 for (const [number, name, fields] of [
     [17, "TIMELOCK ABS_HEIGHT", "src"], [18, "TIMELOCK REL_BLOCKS", "src"], [19, "VERIFY", "src"],
-    [25, "TOALT", "src"], [27, "SIGSITE", "site"], [28, "TIMELOCK ABS_TIME", "src"],
+    [25, "TOALT", "src"], [28, "TIMELOCK ABS_TIME", "src"],
     [29, "TIMELOCK REL_TIME512", "src"], [35, "LOADCURVE", "curve"]
 ]) define(11, number, name, null, fields);
 
@@ -164,11 +164,6 @@ function encodeField(type, tokens, looping, out, deque) {
     switch (type) {
     case "dest": out.push(register(token, true, deque)); break;
     case "src": out.push(source(token, looping, deque)); break;
-    case "site":
-        if (token.toLowerCase() !== "here") out.push(source(token, looping, deque));
-        else if (tokens.more) out.push(254, register(tokens.take("register"), false));
-        else out.push(255);
-        break;
     case "immediate": out.push(integer(token)); break;
     case "wordFormat": {
         const format = wordFormats.indexOf(token.toLowerCase());
@@ -216,11 +211,17 @@ function encodeField(type, tokens, looping, out, deque) {
         break;
     }
     case "hashType": {
-        const name = token.toUpperCase();
-        const value = [...SIGHASH].find(([, label]) => label === name)?.[0] ??
-            (/^(\d+|0x[\da-f]+)$/i.test(token) ? integer(token) : -1);
-        if (!SIGHASH.has(value)) invalid("Use DEFAULT, ALL, NONE, SINGLE, or an assigned ANYONECANPAY combination.");
-        out.push(value);
+        const positioned = /\|CODEPOSITION$/i.test(token);
+        const base = token.replace(/\|CODEPOSITION$/i, "");
+        const name = base.toUpperCase();
+        let value;
+        if (/^r\d+$/i.test(base)) value = 0x10 + register(base, false);
+        else {
+            value = [...SIGHASH].find(([, label]) => label === name)?.[0] ??
+                (/^(\d+|0x[\da-f]+)$/i.test(base) ? integer(base) : -1);
+            if (!SIGHASH.has(value)) invalid("Expected a SIGHASH type or named register.");
+        }
+        out.push(value | (positioned ? 0x40 : 0));
         break;
     }
     case "curve": {
@@ -243,7 +244,7 @@ function encodeInstruction(name, tokens, looping, out, deque) {
         if (!deque) invalid(`${name} requires a deque leaf.`);
         return encodeDequeInstruction(name, tokens, looping, out, deque);
     }
-    if (name === "SIGSITE" && deque?.routine) invalid("SIGSITE is forbidden in a routine.");
+
     if (deque && flatOnlyInstructions.includes(name)) invalid(`${name} has no instruction encoding in leaf 0xda.`);
     if (name === "RAW") { append(out, literal(tokens.take("hex bytes"), MAX_PROGRAM)); return; }
     if (name === "TIMELOCK") name += " " + tokens.take("mode").toUpperCase();
@@ -435,13 +436,6 @@ function decodeField(type, reader, loops, offset) {
     const value = type === "literal" ? reader.length() : reader.byte();
     switch (type) {
     case "src": return showSource(value, reader, loops);
-    case "site":
-        if (value === 254) {
-            const dst = reader.byte();
-            if (dst >= 15) reader.fail("SIGSITE here requires r0 through r14.");
-            return `here r${dst}`;
-        }
-        return value === 255 ? "here" : showSource(value, reader, loops);
     case "dest":
         if (value > 15) reader.fail("Invalid destination.");
         return value === 15 ? (reader.deque ? "push(b0)" : "stack") : `r${value}`;
@@ -481,9 +475,12 @@ function decodeField(type, reader, loops, offset) {
     case "literal":
         if (value > 520) reader.fail("CONST exceeds 520 bytes.");
         return hex(reader.take(value));
-    case "hashType":
-        if (!SIGHASH.has(value)) reader.fail("Unassigned SIGHASH type.");
-        return SIGHASH.get(value);
+    case "hashType": {
+        const base = value & ~0x40;
+        const type = base >= 0x10 && base <= 0x1e ? `r${base - 0x10}` : SIGHASH.get(base);
+        if (!type) reader.fail("Unassigned SIGHASH type.");
+        return type + (value & 0x40 ? "|CODEPOSITION" : "");
+    }
     case "curve": {
         if (value === 0) {
             const id = reader.compact();
@@ -525,7 +522,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
                 emit(decodeDequeInstruction(reader, operation, dst, loops || reader.deque.routine) + ";");
                 continue;
             }
-            if (operation === 0x1b && reader.deque.routine) reader.fail("SIGSITE is forbidden in a routine.");
+
         }
         if (family === 11 && operation === 0x14 && dst === 0) {
             if (conditionals === 32) reader.fail("More than 32 enclosing conditionals.");

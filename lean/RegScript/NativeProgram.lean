@@ -28,14 +28,14 @@ private theorem pay {s : Resident} {ctx : Context} {budget : UInt32} (h : s.Vali
   | none => exact .none
   | some next => exact .some ⟨debit_valid h result, rfl⟩
 
-private def digestAction (pc : Nat) (header flag : UInt8) (family : header.toNat / 16 = 13) :
+private def digestAction (pc : Nat) (small : pc < 2^32) (header flag : UInt8) (family : header.toNat / 16 = 13) :
     Action (op (.op pc header [flag])) where
-  run ctx _ s := (s.debit 1).bind fun p => p.sighash ctx header flag
+  run ctx _ s := (s.debit 1).bind fun p => p.sighash ctx pc header flag
   correct f h := by
     simp only [op, execInstr, family, Nat.reduceEqDiff, if_false]
     apply Refinement.bind_related (pay h 1)
     rintro p _ ⟨ok, rfl⟩
-    exact sighash_body ok f.ordinals.head? header flag family
+    exact sighash_body ok pc small f.ordinals.head? header flag family
 
 private def timelockAction (pc : Nat) (sel : UInt8) (mode : CTimelock.Mode) :
     Action (op (.op pc 0xb0 [mode.op, sel])) where
@@ -50,7 +50,8 @@ private def atom? (pc : Nat) (header : UInt8) (args : Bytes) : Option (Action (o
   | [byte] =>
     if h : header.toNat < 16 then
       some ⟨fun _ _ s => s.read header byte, fun f ok => read_step ok f pc header byte h⟩
-    else if h : header.toNat / 16 = 13 then some (digestAction pc header byte h)
+    else if h : header.toNat / 16 = 13 then
+      if small : pc < 2^32 then some (digestAction pc small header byte h) else none
     else if h : header.toNat / 16 = 11 then
       if k : byte = 0x1a then
         some ⟨fun _ _ s => (s.debit 1).bind fun p => p.fromAlt (header.toNat % 16),

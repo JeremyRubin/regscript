@@ -70,14 +70,5 @@ theorem policyMembership (h k : UInt8) (args : Bytes) (group : h.toNat/16=11) (f
     by_cases fit : w.toNat≤66
     · exact .explicitCurve h w fields group pos fit size
     · exact .wideCurve h w fields group (by omega)
-  | site eq value bytes =>
-    subst k
-    rcases bytes with ⟨rfl,operand⟩|rfl
-    · by_cases here_ : value=255
-      · subst value;exact .transaction (.here h group)
-      · have a : value.toNat≠254 := fun e => operand (UInt8.toNat_inj.mp e)
-        have b : value.toNat≠255 := fun e => here_ (UInt8.toNat_inj.mp e)
-        exact .transaction (.selectSite h value group (by have := value.toNat_lt;omega))
-    · exact .transaction (.save h value group)
 
 end RegScript.NanoBase.RawSpend

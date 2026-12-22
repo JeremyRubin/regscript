@@ -11,7 +11,7 @@ private def store : Tree → Option SiteWrite
   | _ => none
 
 private def stores : Tree → Option (List SiteWrite)
-  | .node _ [_,_,.node "CompoundStmt" [.node "IfStmt" [_,.node "CompoundStmt" body]]] =>
+  | .node "IfStmt" [_,.node "CompoundStmt" body] =>
     body.mapM store
   | _ => none
 

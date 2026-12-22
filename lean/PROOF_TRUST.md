@@ -1,6 +1,6 @@
 # Reviewing the release proofs
 
-The [generator](GenerateC.lean) writes all **117 verifier functions**
+The [generator](GenerateC.lean) writes all **115 verifier functions**
 from the six [core translation units](../interpreter/Makefile), including
 two helpers in [internal.h](../interpreter/internal.h), and all **31 functions** and
 **seven sequence tables** in [the compact decoder](../p2mr-program-compression/z16.c).
@@ -130,8 +130,8 @@ from `lean/` after `lake build`.
 
 ## Linked RV64 helpers
 
-**36 of the 148 generated functions have proofs about linked machine
-bytes.** This covers 18 of 117 verifier functions and 18 of 31 compact
+**35 of the 146 generated functions have proofs about linked machine
+bytes.** This covers 17 of 115 verifier functions and 18 of 31 compact
 Zstd functions. A function count gives no estimate of the fraction of
 the execution paths or code size covered. In particular, neither
 `rs_verify` nor `z16_decode_p2` has an end-to-end binary proof.
@@ -207,7 +207,6 @@ the hash helpers assume the specified operand limits.
 | [`rs_reserve_transaction`](RegScript/RV/Reserve/Entry.lean) | 740 | 8 for null arguments, 12 for an excessive block balance | Reject bad pointers before any load and reject an excessive unsigned balance before stack allocation. |
 | [`skip_literal`](RegScript/RVLiteral.lean) | 108 | 17 | Reject an oversized literal or tail-call `rs_take` with a null output. |
 | [`skip_vector`](RegScript/RVVector.lean) | 216 | 56 | Skip the prefix, read the count through a stack local and skip the indicated payload. |
-| [`rs_select_site`](RegScript/RVSite.lean) | 20 | 5 | Preserve a cache hit or update the site and clear the flags. |
 | [`units`](RegScript/RVCharge.lean) | 16 | 4 | Round up for any positive divisor when the sum fits. |
 | [`debit`](RegScript/RVCharge.lean) | 40 | 10 | Reject an underfunded charge or update both counters. |
 | [`charge_repeat`](RegScript/RVCharge.lean) | 56 | 12 | Reject zero before reading the budget, otherwise charge by length. |
@@ -751,7 +750,7 @@ The [separate Sail check](sail/README.md) proves correspondence for
 JAL, JALR and the arithmetic used to extend loads and slice stores.
 Both sides use Sail's register accessors and share its jump handling.
 The check also translates each decoded instruction to a Sail constructor
-and proves that Sail's encoder reproduces all 2,840 words in the 36 images.
+and proves that Sail's encoder reproduces all 2,835 words in the 35 images.
 This includes repeated copies of the same callee. For MUL and DIVU,
 the proof requires Sail's M-extension query to succeed, return true
 and preserve the state. `mEnabled` exhibits such a state.
@@ -846,7 +845,7 @@ the ordinary build.
 
 ### Which functions come back as Lean programs?
 
-Lean imports all **117 core verifier functions** and **31 compact
+Lean imports all **115 core verifier functions** and **31 compact
 decoder functions** as typed [`Verifier.Program` records](RegScript/Verifier/IR.lean).
 The [coverage test](check_source_changes.py) compares their names
 with the functions found by Clang, counting an included definition
@@ -1071,8 +1070,7 @@ The [evaluator](RegScript/CSource/Header/PolicyEval.lean) tracks which
 locals have values and which reader the next call receives. A failed
 read leaves no usable cursor. Only an INVALID return can finish that
 path. [The path proofs](RegScript/CSource/Header/PolicyPaths.lean)
-allow arbitrary reader replies. For example, `SIGSITE` reads a second
-byte only for the save selector. `LOADCURVE` with width zero reads a
+allow arbitrary reader replies. For example, `LOADCURVE` with width zero reads a
 CompactSize ID. An unknown ID returns a success marker with the reader
 past the entire ID.
 
@@ -1477,12 +1475,10 @@ named theorems when Lean checks the changed program.
 | Restore the reader limit from the frame's resume position | `Walk.body_eq` |
 | Use a postfix decrement for the remaining visits | `Repeat.IR.last` |
 | Exchange the source and destination of the ordinal increment | `Repeat.IR.revisit` |
-| Increment the site counter only on repeat headers | `HeaderLayout.count_eq` |
-| Save the selected site as the repeat base | `HeaderLayout.record_eq` |
 | Shift by three bits to select the opcode family | `HeaderDispatch.split_eq` |
 | Reverse the REPEAT and POLICY comparisons | `HeaderDispatch.repeat_eq` and `policy_eq` |
-| Reverse the SIGSITE ban in definitions and its execution test | `HeaderOrdinary.forbidden_eq` and `site_eq` |
-| Leave the first digest flag set on a site change | `Sighash.select_view` |
+| Change the header offset, register width check or cache reset | `sighash_source` |
+| Change the expected cache stores | `Sighash.select_site_source` |
 | Change AND to OR in the early REPEAT marker test | `HeaderDispatch.marker_eq` |
 | Debit two ticks for dispatch | `HeaderDispatch.paid_eq` |
 | Skip the vector prefix twice and ignore the count | `BaseScan.vector_order` |
@@ -1507,11 +1503,6 @@ named theorems when Lean checks the changed program.
 | Reverse the policy scan completion test | `HeaderOrdinary.policy_result` |
 | Use OR between the CONST length read and payload skip | `PolicyScan.literal` |
 | Multiply the LOADCURVE width by five | `PolicyScan.curve` |
-| Skip the SIGSITE argument for the save selector | `PolicyScan.site` |
-| Route HERE as a scalar and test HERE for a destination | `SignatureSite.layout_eq` and `save_eq` |
-| Allow destination 15 and halve the charging divisor | `SignatureSite.register_eq` and `divisor_eq` |
-| Admit the reserved layout result and repeat a SAVE byte | `SignatureSite.representable` and `bytes_eq` |
-| Reject four scalar bytes and shift by seven | `SignatureSite.length_eq` and `append_eq` |
 | Give three-operand instructions two operands | `PolicyScan.fixed` |
 | Return COMPLETE for an unknown policy kind | `PolicyScan.marker` |
 | Admit one more repeat frame | `HeaderControl.loop_limit` |
@@ -2073,14 +2064,12 @@ after the header, subtracting the unread length gives exactly
 takes that prefix of the original bytes and uses the header it read.
 A special frame can carry only a bank operation, batch or routine call.
 `no_special_ordinary` rules out a second source of ordinary headers.
-The [routine proof](RegScript/ReleaseSiteRoutine.lean) uses the same
-fact when excluding signature-site queries in definitions.
 
 After admission, [`ordinary`](RegScript/CSource/Header/Execution.lean)
 uses the imported family comparison to choose a handler. On the base
 arm it passes the two unsigned arguments in their recovered order.
 On the policy arm [`sourcePolicy`](RegScript/ReleasePolicy.lean) reads
-the kind and `policyCall` chooses between SIGSITE and `rs_policy_op`.
+the kind and `policyCall` routes it to `rs_policy_op`.
 For example, the prefix `b3 04` selects `P_ADD` (kind 4) and
 destination 3. Swapping the arguments would select `P_TRUTH` (kind 3)
 and destination 4.
@@ -2165,34 +2154,6 @@ is visible gives the same walk step, even with malformed lengths.
 The comparison omits the discarded cursor on rejection. The actual
 read traces can differ.
 
-For a signature-site query, the [layout projection](RegScript/CSource/Header/Layout.lean)
-reads the stores in `walk_header` that execute on a successful parse.
-The [layout walk](RegScript/CSource/Site/Layout/Header.lean) reads a
-single frame for both the scanner transition and the layout stores.
-The dispatch predicate determines whether the frame is a repeat.
-The separate comparison that controls the counter increment comes
-from the layout block itself.
-
-The fetch increments the byte position. The layout code subtracts one
-before testing the target offset and saves the current site number on
-a match. An ordinary header advances the site number. A repeat saves
-the current counter and last ordinal at the current loop index before
-the index increases. [`step_inside`](RegScript/CSource/Site/Layout/Header.lean)
-relates the resulting layout to the abstract walk. It relies on the
-operand parser and frame entry model for the instruction kind, ordinal
-and new reader bounds.
-
-The physical callback takes the layout result from the state returned
-by the imported `walk` loop. [`returned`](RegScript/CSource/Site/Layout/Driver.lean)
-distinguishes a missing execution from a returned failure. The
-[bounded query](RegScript/CSource/Site/Layout/Query.lean) constructs
-a witness. At each reached instruction, `query_calls` turns that witness
-into a completed loop trace. [Determinism](RegScript/CSource/Walk/Result.lean)
-fixes the returned state, just as it does for the main walk.
-[`callback_defined`](RegScript/CSource/Site/Layout/Callback.lean) rules
-out a missing execution before the callback exposes its answer. A
-successful walk can still produce a number too large for SIGSITE.
-
 Routine calls have a different stopping rule. The [two routine
 lookups](RegScript/CSource/Walk/RoutineCode.lean) select
 `scan_deque_routine` and `call_deque_routine` by name and recover
@@ -2209,48 +2170,22 @@ returns to the saved caller depth. [`scanSource_eq`](RegScript/CSourceDeclaredPr
 and `callSource_eq` prove the existence of defined results before
 the caller projects them to acceptance or rejection.
 
-### What does SIGSITE do with four bytes?
+### Where does the signing position come from?
 
-There are two distinct limits. A layout walk that returns
-`0xffffffff` fails. A scalar register containing `ff ff ff ff` selects
-that value. The scalar limit applies to the number of bytes, so adding
-a leading zero to that register causes rejection.
+[Directory spans](RegScript/Nano/Directory/Spans.lean) give each
+stored body its starting offset. An alias reuses the preceding span.
+[Execution](RegScript/ReleaseControl.lean) adds the current body’s
+start to each local opcode offset. A repeat visits the same offsets
+on every iteration. [CheckNanoSites](CheckNanoSites.lean) compares the
+directory spans with the offsets seen while executing calls and a repeat.
 
-[Lookup by name](RegScript/CSource/Site/Selection.lean) links
-`signature_site` to the [typed decoder](RegScript/CSource/Site/Decode.lean).
-The decoder checks the entire declaration, including the placement of
-helper calls, both arms and the common return. It recovers the selector
-tests, bounds, work divisor and byte operations. The
-[interpreter](RegScript/CSource/Site/Execution.lean) gives those
-operations their meaning.
-
-* HERE and SAVE charge once per eight bytes of the main program,
-  rounded up. Only SAVE reads a destination, which must be a register
-  from 0 through 14. The check precedes the charge. The nested scan
-  runs after the charge succeeds. SAVE writes the four big-endian
-  bytes before changing the site. `price_fits` separately checks the
-  C arithmetic on 32-bit and 64-bit `size_t` for main programs up to
-  4,000,000 bytes.
-* Every other selector goes through the operand service. The
-  [byte proof](RegScript/CSource/Site/Fields.lean) relates the shifted
-  word and bitwise OR to the [accumulator](RegScript/CSource/Site/Word.lean).
-  After at most four bytes the word equals the unsigned value, with
-  no wrap. An empty value selects zero.
-* On success both arms call [`rs_select_site`](RegScript/CSource/Memory/Site.lean).
-  The source runs the [imported stores](RegScript/CSource/Value/Cache.lean).
-  The [reference rule](RegScript/CSource/Site/Cache.lean) keeps the
-  cache on a hit and clears the mask on a site change. `select_eq`
-  proves equality of the complete records, including the seven digest
-  slots whose bytes survive invalidation.
-
-[`sourceSite_eq`](RegScript/ReleasePolicy.lean) compares the imported
-operation with the reference for arbitrary layout replies. The
-[physical action](RegScript/CSource/Physical/Policy.lean) runs the
-decoded operations with the verifier's services. Review the mapping
-of fixed statement patterns to actions, including the correspondence
-between a failed nested walk and an absent reply. The
-[layout callback](RegScript/CSource/Site/Layout/Callback.lean)
-separately connects the reply at a reached instruction to the walk.
+The [operand rule](RegScript/Base.lean) strips the position bit before
+resolving a literal or reading a one-byte register. The register supplies
+only the hash type. The [source handler](RegScript/Verifier/Source/Value.lean)
+uses the address of the header two bytes before the reader cursor when
+the bit is set and the unset value otherwise. The [cache](RegScript/CSource/Value/Cache.lean)
+keeps all seven rows when the position changes and clears their validity
+mask. Each miss fills only the requested row.
 
 ### What does a segment read consume?
 
@@ -2846,10 +2781,10 @@ result can depend on several kinds of source check.
 | Code to inspect | What determines the model | What to review |
 | --- | --- | --- |
 | [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | The imported loops supply bank layout, initial counts, lengths and alias copies. The wrapper supplies both the storage guard and allocator choice. `reserve_table` checks the resulting bytes. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
-| [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSource/Physical/Site.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the C generator. The [evaluator](RegScript/CSource/Walk/Evaluation.lean) runs the recovered step body. | Review the interpretation of typed operations, the [layout walk](RegScript/CSource/Site/Layout/Driver.lean), helper effects and slot backing. |
+| [Control flow](RegScript/CSourceDriver.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the C generator. The [evaluator](RegScript/CSource/Walk/Evaluation.lean) runs the recovered step body. | Review the interpretation of typed operations, helper effects and slot backing. |
 | [Bank access](#how-does-a-bank-write-reach-a-byte-range) | The recovered instruction, selector, ring and slot programs determine which bytes are read or overwritten and when to debit. | Review the fixed statement semantics, pointer backing, initialized lengths and aliasing during a copy. |
 | [Batch calls](#why-can-a-batch-safely-replay-its-payload) | Three imported functions supply one rule set. `checked_eq` proves admission and `native_eq` relates the charges, argument reads and visits to the decoded schedule. | Review cursor backing, service effects, saved ordinals and the mapping of bank ages to live cells. |
-| [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | The [joint decoder](RegScript/CSource/Header/Program.lean) checks the imported header, including the [layout stores](RegScript/CSource/Header/Layout.lean) and all instruction arms. | Review the interpretation of fixed statement patterns, the physical reader, helper effects and the projection of discarded states. |
+| [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | The [joint decoder](RegScript/CSource/Header/Program.lean) checks the imported header, including all instruction arms. | Review the interpretation of fixed statement patterns, the physical reader, helper effects and the projection of discarded states. |
 | [Frame entry](RegScript/CSourceExecuteControlEnter.lean) and [charging](RegScript/CSourceCharge.lean) | Imported trees supply the visit count, arm limits, condition check, fee expression and counter operations. | Review the frame and machine layouts, caller-provided storage and the correspondence between service arguments and live memory. |
 | [Base and hash routing](RegScript/CSource/Dispatch/Base.lean) | `switch_projection` checks both switch bodies. The routing proofs cover every four-bit selector. | Inspect the enum values, argument order and the effects of each helper. |
 | [Policy dispatch](RegScript/CSource/Dispatch/Policy.lean) | The typed switch supplies the labels and arm bodies. `route_eq` checks every byte. | The enum values come from the C headers. Each selected handler needs its own effects argument. |

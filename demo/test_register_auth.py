@@ -6,7 +6,7 @@ from curves.fixture_signer import bip340
 from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from inline_repeat import compact_size
 from register_auth import RegisterAuth
-from register_fips205 import byte, emit
+from register_fips205 import emit
 from register_policy import PolicyOp, TimelockMode
 from register_vm import Op, STACK_LEAF_VERSION, execute_register, policy_const, policy_op
 from script_vm import ScriptFailure
@@ -28,12 +28,12 @@ class RegisterAuthTest(unittest.TestCase):
         key, signature, message, valid = range(4)
         prefix = policy_op(PolicyOp.LOADCURVE, 0) + bytes((0, 0))  # secp256k1
         prefix += policy_const(key, bip340.pubkey_gen(secret)) + emit(Op.READ, signature, 64)
-        site = 7
+        site = len(prefix)
         cases = [(flag, SIBLING_HASH) for flag in (0, 1, 2, 3, 0x81, 0x82, 0x83)]
         for flag, sibling in [*cases, (0, None)]:
             with self.subTest(flag=flag, sibling=sibling):
                 code = b"".join((
-                    prefix, policy_op(PolicyOp.SIGSITE, 0, byte(site)), emit(Op.SIGHASH, message, flag),
+                    prefix, emit(Op.SIGHASH, message, flag | 0x40),
                     policy_op(PolicyOp.BIP340SCHNORR, valid, key, signature, message),
                     policy_op(PolicyOp.VERIFY, 0, valid),
                 ))
@@ -43,7 +43,7 @@ class RegisterAuthTest(unittest.TestCase):
                 sig = bip340.schnorr_sign(digest, secret, bytes(32))
                 result = execute_register(code, [sig], tx.control_block, sighash_context=tx.context,
                                           annex=self.annex)
-                self.assertEqual(result.budget_spent, 236)
+                self.assertEqual(result.budget_spent, 235)
                 if sibling is None:
                     self.assertEqual(tx.control_block, b"\xe9")
                     self.assertEqual(tx.output_program, tx.context.tapleaf_hash(code))
@@ -61,11 +61,7 @@ class RegisterAuthTest(unittest.TestCase):
         flag, site = 0x81, 257
         for position in (0xffffffff, site, 12, site):
             with self.subTest(position=position):
-                checker.select_site(position)
-                self.assertEqual(checker.digest(flag), self.tx.context.digest(self.program, position, flag))
-        for invalid in (-1, 1 << 32):
-            with self.assertRaises(ScriptFailure):
-                checker.select_site(invalid)
+                self.assertEqual(checker.digest(flag, position), self.tx.context.digest(self.program, position, flag))
 
     def test_invalid_transaction_hash_types_and_missing_single_output(self):
         for flag in (0x04, 0x80, 0xff):

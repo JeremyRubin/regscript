@@ -101,24 +101,22 @@ theorem chargedSteps (i : Input s extra) (safe : BorrowedSafe i) (testSafe : Con
     (arms : Handlers (M s extra)) (defn : Bool) (base : Nat) (call : Call (M s extra))
     (host : ReleaseMachine.Host) (invoke : ReleaseControl.Invoke ReleaseMachine.State) :
     let ops := PresentedWalk.arms s 64 cs (workspace extra) (by decide) (PresentedExecution.handlers s cs extra arms)
-    let e := TapeInvocation.relative base (MountedRelease.effects host i.directory)
+    let e := TapeInvocation.relative base (MountedRelease.atBase host i.directory base)
     Operations i ops defn base call e invoke → Steps i ops defn base call e invoke := by
   dsimp only
   intro primitives
   refine {toOperations := primitives, condition := ?condition_, dispatch := ?dispatch_, debit := ?debit_}
   case dispatch_ =>
     intro refs os f st h pc len at_
-    change Option.Rel _ (eval (PresentedWalk.costPlan s 64 cs (workspace extra) 1 1) f)
-      (((ReleaseInterpreter.effects host).debit 1 st).map (ReleaseInterpreter.effects host).dispatch)
-    rw [WalkMeter.dispatch_eq]
-    exact restrict (charge i safe refs os f st h 1 1 (by decide)) (fun _ _ result => ⟨result.1,result.2 base pc len at_⟩)
+    have paid := charge i safe refs os f st h 1 1 (by decide)
+    rw [← WalkMeter.dispatch_eq host] at paid
+    exact restrict paid (fun _ _ result => ⟨result.1,result.2 base pc len at_⟩)
   case debit_ =>
     intro refs os f st h pc len last w tok
-    change Option.Rel _ (eval (PresentedWalk.costPlan s 64 cs (workspace extra) ((w+7)/8) 0) f)
-      ((ReleaseInterpreter.effects host).debit ((w+7)/8) st)
-    rw [WalkMeter.repeat_eq]
     have width := (TapeBytes.repeatFields _ _ _ _ _ _ _ _ tok).2
-    exact restrict (charge i safe refs os f st h ((w+7)/8) 0 (by omega)) (fun _ _ result => result.1)
+    have paid := charge i safe refs os f st h ((w+7)/8) 0 (by omega)
+    rw [← WalkMeter.repeat_eq host] at paid
+    exact restrict paid (fun _ _ result => result.1)
 
   case condition_ =>
     intro refs os f st held pc len sel h y z pos token

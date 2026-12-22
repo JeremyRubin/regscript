@@ -26,12 +26,12 @@ private theorem run_visits (step : AtomStep) (fuel off : Nat) (ords : List Nat) 
 /-- A successfully scanned range runs the same instruction sequence from any
 machine state, then resumes exactly the supplied pending stack. -/
 theorem run_range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
-    (admitted : scan wire = .program root)
+    (_admitted : scan wire = .program root)
     (fuel off di dl : Nat) (bytes : Bytes) (code : List Instr)
     (parsed : scanRange fuel off di dl bytes [] = .program code)
     (ords : List Nat) (ts : List Task) (st : Machine) :
-    run decodeFrame (step ctx wire) (.range fuel off ords bytes :: ts) st =
-      (execCode ctx ⟨root, wire.length, ords⟩ code st).bind (run decodeFrame (step ctx wire) ts) := by
+    run decodeFrame (step ctx) (.range fuel off ords bytes :: ts) st =
+      (execCode ctx ⟨root, wire.length, ords⟩ code st).bind (run decodeFrame (step ctx) ts) := by
   induction fuel generalizing off di dl bytes code ords ts st with
   | zero =>
     cases bytes with
@@ -56,10 +56,10 @@ theorem run_range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
           cases charged : st.debit 1 with
           | none => rfl
           | some paid =>
-            simp only [bind, Option.bind, step_eq ctx wire root admitted]
+            simp only [bind, Option.bind, step_eq ctx wire root]
             cases next : (if header.toNat / 16 = 11 then
                 policy ctx ⟨root, wire.length, ords⟩ off (header.toNat % 16) args paid
-              else base ctx ords.head? header args paid) with
+              else base ctx off ords.head? header args paid) with
             | none => rfl
             | some s => exact ih _ _ _ _ _ hrest _ _ s
         | branch sel size yes no rest =>

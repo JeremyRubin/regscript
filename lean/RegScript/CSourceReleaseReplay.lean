@@ -22,7 +22,7 @@ def invoke (e : Effects σ) (d : Directory) (defs : List Definition) : Invoke σ
     let defn ← defs[id]?
     guard (defn.summary.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧
            defn.summary.peak.branches + ifs ≤ RoutineDepth.conditionalLimit)
-    range d true e (fun _ _ _ _ => none) defn.bytes.length 0 ⟨0,0⟩ defn.bytes ords ifs s
+    range d true (e.callee id) (fun _ _ _ _ => none) defn.bytes.length 0 ⟨0,0⟩ defn.bytes ords ifs s
 
 private theorem invoke_eq (e : Effects σ) (d : Directory) (defs : List Definition) :
     invoke e d defs = ReleaseControl.invoke e (defs.map Definition.summary) := by
@@ -45,7 +45,7 @@ private theorem invoke_eq (e : Effects σ) (d : Directory) (defs : List Definiti
       by_cases room : defn.summary.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧
                       defn.summary.peak.branches + ifs ≤ RoutineDepth.conditionalLimit
       · simp only [guard, room, pure, ← bodyEq]
-        exact (range_eq d true e _ _ _ _ _ [] body code ords ifs s).symm
+        exact (range_eq d true (e.callee id) _ _ _ _ _ [] body code ords ifs s).symm
       · simp [guard, room, failure]
 
 private theorem project (wire : Bytes) :
@@ -90,11 +90,8 @@ def body (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat)
   match scan d false d.main with
   | .invalid => none
   | .success => some start
-  | .code main =>
-    let code := layoutCode main
-    let siteAt := fun ords off => (VM.ExecFrame.mk code d.main.length ords).siteAt off
-    let lexical := {host with mainSize := d.main.length, siteAt}
-    let e := sourceEffects lexical
+  | .code _ =>
+    let e := (sourceEffects host).located d
     let final ← range d false e (invoke e d a.summaries) d.main.length 0 ⟨0,0⟩ d.main [] 0 start
     guard final.stream.isEmpty
     return final

@@ -13,7 +13,7 @@
  * same instruction to CBMC's simplifier on every continuing path. */
 #define CHECK_FIELD(field, expected) do { assert((field) == (expected)); (field) = (expected); } while (0)
 
-Outcome ordinal_step(Machine *m, RsSpan wire, bool scan, Layout *layout, WalkState *s)
+Outcome ordinal_step(Machine *m, bool scan, WalkState *s)
 {
     static unsigned scans, executions;
     static const uint8_t positions[] = {0, 3, 5, 7, 3, 5, 7, 7};
@@ -21,7 +21,7 @@ Outcome ordinal_step(Machine *m, RsSpan wire, bool scan, Layout *layout, WalkSta
     const unsigned last = scan ? 4 : 7;
     assert(n <= last);
     __CPROVER_assume(n <= last);
-    assert(layout == NULL && wire.len == 7 && s->reader.bytes.data == wire.data);
+    assert(s->reader.bytes.data == m->program_start);
     const unsigned pc = scan && n == last ? 7 : positions[n];
     const unsigned depth = n != 0 && n != last;
     CHECK_FIELD(s->reader.pos, pc);
@@ -36,5 +36,5 @@ Outcome ordinal_step(Machine *m, RsSpan wire, bool scan, Layout *layout, WalkSta
         CHECK_FIELD(f->visits_left, !scan && n < 4 ? 2 : 1);
         if (!scan) CHECK_FIELD(s->ordinals[0], n >= 4);
     }
-    return ordinal_real_step(m, wire, scan, layout, s);
+    return ordinal_real_step(m, scan, s);
 }

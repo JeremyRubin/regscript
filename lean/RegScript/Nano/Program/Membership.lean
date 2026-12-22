@@ -12,7 +12,7 @@ theorem dataOfCore (v : Funded) (core : ∀ h args,Core h args → DataAtom (.or
     have membership := scanned d false d.main code parsed pc op os path
     cases membership with
     | core h args form => exact .inl (core h args form)
-    | policy h k args g form allowed _ _ =>
+    | policy h k args g form allowed _ =>
       exact .inl (policyMembership h k args g form ⟨allowed.1,allowed.2.1,allowed.2.2.1⟩)
     | call id _ _ => exact .inr (.inl ⟨id,rfl⟩)
     | batch b _ _ _ _ => exact .inr (.inr ⟨b,rfl⟩)
@@ -21,7 +21,7 @@ theorem dataOfCore (v : Funded) (core : ∀ h args,Core h args → DataAtom (.or
     have membership := ScannedOperands.routine d wire rt parsed pc op os path
     cases membership with
     | core h args form => exact core h args form
-    | policy h k args g form allowed _ _ =>
+    | policy h k args g form allowed _ =>
       exact policyMembership h k args g form ⟨allowed.1,allowed.2.1,allowed.2.2.1⟩
     | call _ mode _ => contradiction
     | batch _ mode _ _ _ => contradiction

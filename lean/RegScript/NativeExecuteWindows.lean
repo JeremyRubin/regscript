@@ -135,7 +135,7 @@ theorem Windows.next {wire : Bytes} {s t : State} {ctx : Context} {st v : Machin
         | success => contradiction
         | op args rest =>
           dsimp only at ran
-          cases op : Walker.stepWithSite (Native.selectAt wire s.ordinals s.pc) ctx s.ordinals s.pc h args paid with
+          cases op : Walker.step ctx s.ordinals s.pc h args paid with
           | none => simp [op] at ran
           | some m =>
             rw [op] at ran

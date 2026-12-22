@@ -64,7 +64,6 @@ private def policy (p : Ports n) (args : BytePins n) (len loops : Nat) (header k
     if dst=0 then .branch p.mode .reject (SpecialWidth.call args p.zero p.routines len (fun w => k (.atom w)))
     else .reject
   else if 64≤v ∧ v≤166 then SpecialWidth.bank args dst v len (fun w => k (.atom w))
-  else if v=27 then .branch p.mode .reject (regular args len header kind k)
   else regular args len header kind k
 
 private theorem policy_eq (p : Ports n) (args : BytePins n) (header kind : UInt8) (bs : Bytes) (k : Shape → Body n)
@@ -120,9 +119,7 @@ private theorem policy_eq (p : Ports n) (args : BytePins n) (header kind : UInt8
         run (k (.atom (1+(bs.length+1-(bs.drop used).length)))) f
       congr 3; omega
   simp only [bank,if_false]
-  by_cases sig : kind.toNat=27
-  · cases mode <;> simp [sig,modeEq,run,regular_eq _ _ _ _ _ _ enc,shape,Option.bind_assoc]
-  · simp [sig,regular_eq _ _ _ _ _ _ enc,shape,Option.bind_assoc]
+  simp [regular_eq _ _ _ _ _ _ enc,shape,Option.bind_assoc]
 
 private def contextual (p : Ports n) (len loops : Nat) (batch : (Nat → Body n) → Body n) (k : Shape → Body n) : Body n :=
   select (byteBits (p.bytes 0)) 0 fun h =>

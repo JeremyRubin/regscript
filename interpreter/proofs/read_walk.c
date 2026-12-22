@@ -13,8 +13,8 @@ int main(void)
 {
     size_t program_size = nondet_size(), pc = nondet_size();
     size_t stream_size = nondet_size(), cursor = nondet_size();
-    __CPROVER_assume(pc <= program_size && program_size <= MAX_WITNESS);
-    __CPROVER_assume(cursor <= stream_size && stream_size <= MAX_WITNESS);
+    __CPROVER_assume(pc <= program_size && program_size <= RS_MAX_WITNESS);
+    __CPROVER_assume(cursor <= stream_size && stream_size <= RS_MAX_WITNESS);
     uint8_t *code = malloc(program_size), *stream = malloc(stream_size);
     uint8_t dst = nondet_u8() & 15, count = nondet_u8();
     __CPROVER_assume(dst < RS_REGISTERS);
@@ -51,7 +51,7 @@ int main(void)
     bool fits = left >= 2 && regscript_read_fits(work, stream_size - cursor, count);
     bool advance = scan ? left >= 2 : fits;
 
-    Outcome result = walk_step(&m, program, scan, NULL, &state);
+    Outcome result = walk_step(&m, scan, &state);
     assert(result == (!left ? COMPLETE : advance ? WALK_MORE : INVALID));
     if (pi < program_size) assert(code[pi] == old_code);
     if (si < stream_size) assert(stream[si] == old_stream);

@@ -38,7 +38,7 @@ def checked : List Tree :=
    CellWrite.importedResident,CellWrite.importedRead,MemoryServices.importedSource,
    MemoryServices.importedOperand,CellWrite.importedWrite,MemoryServices.importedPush,
    MemoryServices.importedWrite,MemoryServices.importedAppend,MemoryServices.importedSegments,
-   Sighash.importedSelect,Deque.importedIndex,DeclaredBanks.importedSlot,DeclaredBanks.importedValue,
+   Deque.importedIndex,DeclaredBanks.importedSlot,DeclaredBanks.importedValue,
    DeclaredBanks.importedStore,DeclaredBanks.importedPush,DeclaredBanks.importedPop,
    DeclaredBanks.importedPeek,MemoryServices.importedRead,MemoryServices.importedSelector,
    DeclaredBankOps.importedAge,DeclaredBankOps.importedOp,Compute.source.blocks,Compute.source.vector,

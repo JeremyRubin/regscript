@@ -60,11 +60,11 @@ private def callStartWalk : Expr :=
 private def callUnits : Expr :=
   (.convert .function "size_t (*)(size_t, size_t)" (.fn "units" "size_t (size_t, size_t)"))
 private def callWalk : Expr :=
-  (.convert .function "Outcome (*)(Machine *, RsSpan, _Bool, Layout *)"
-    (.fn "walk" "Outcome (Machine *, RsSpan, _Bool, Layout *)"))
+  (.convert .function "Outcome (*)(Machine *, RsSpan, _Bool)"
+    (.fn "walk" "Outcome (Machine *, RsSpan, _Bool)"))
 private def callWalkStep : Expr :=
-  (.convert .function "Outcome (*)(Machine *, RsSpan, _Bool, Layout *, WalkState *)"
-    (.fn "walk_step" "Outcome (Machine *, RsSpan, _Bool, Layout *, WalkState *)"))
+  (.convert .function "Outcome (*)(Machine *, _Bool, WalkState *)"
+    (.fn "walk_step" "Outcome (Machine *, _Bool, WalkState *)"))
 
 def callDequeRoutine : Program :=
   let vDef : Expr := (.param "def" "const DequeRoutine *")
@@ -116,9 +116,7 @@ def callDequeRoutine : Program :=
                     (.call "Outcome" callWalkStep
                       [
                         (.load m),
-                        (.convert .unqual "RsSpan" (.arrow "body" "const RsSpan" (.load vDef))),
                         (.convert .truth b .no),
-                        (.convert .nullPtr "Layout *" .null),
                         (.unary "&" "WalkState *" s)]))
                   (.convert .integral u (.enumVal "WALK_MORE")))
                 (.ret (.convert .truth b .no))
@@ -609,9 +607,7 @@ def scanDequeRoutine : Program :=
                     (.call "Outcome" callWalkStep
                       [
                         (.load m),
-                        (.load (.arrow "body" "RsSpan" (.load vDef))),
                         (.convert .truth b .yes),
-                        (.convert .nullPtr "Layout *" .null),
                         (.unary "&" "WalkState *" s)]))
                   (.convert .integral u (.enumVal "WALK_MORE")))
                 (.ret (.convert .truth b .no))
@@ -963,8 +959,7 @@ def runDequeProgram : Program :=
                 [
                   (.load m),
                   (.load main),
-                  (.convert .truth b .yes),
-                  (.convert .nullPtr "Layout *" .null)]))]),
+                  (.convert .truth b .yes)]))]),
         (.branch
           (.op "!=" i
             (.convert .integral u (.load status))
@@ -1065,8 +1060,7 @@ def runDequeProgram : Program :=
                         [
                           (.load m),
                           (.load main),
-                          (.convert .truth b .no),
-                          (.convert .nullPtr "Layout *" .null)]))
+                          (.convert .truth b .no)]))
                     (.convert .integral u (.enumVal "COMPLETE")))
                   (.op "==" i
                     (.load (.dot "pos" sz (.arrow "stream" "Reader" (.load m))))

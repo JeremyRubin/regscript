@@ -46,21 +46,6 @@ theorem fixed (svc : Services) (n : Nat) (small : n < 4) (r : Reader) :
   cases used : svc.take n r <;> rcases four with rfl | rfl | rfl | rfl <;>
     simp [paths,slot,run,finish,status,test,call,number,reply,used]
 
-theorem site (svc : Services) (r : Reader) :
-    arm svc 7 r = some (do
-      let (sel,next) ← svc.byte r
-      if sel.toNat != save then return .complete next
-      (svc.take 1 next).map Outcome.complete) := by
-  rw [arm,paths_eq]
-  cases read : svc.byte r with
-  | none => simp [paths,slot,run,finish,status,test,call,number,reply,read]
-  | some pair =>
-    obtain ⟨sel,next⟩ := pair
-    by_cases saved : sel.toNat = save
-    · cases used : svc.take 1 next <;>
-        simp [paths,slot,run,finish,status,test,call,number,reply,read,saved,used]
-    · simp [paths,slot,run,finish,status,test,call,number,reply,read,saved]
-
 theorem curve (svc : Services) (r : Reader) :
     arm svc 6 r = some (do
       let (width,next) ← svc.byte r

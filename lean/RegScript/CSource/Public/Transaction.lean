@@ -8,10 +8,10 @@ namespace RegScript.CSource.Public
 A denied reservation reports a host error distinct from a bad witness. -/
 theorem resident_transaction (a : Workspace.Allocator) (fits : a.fits) (pre : UInt64)
     (s : Workspace.Storage) (c : Workspace.Cleanup)
-    (order : BatchCursor.Order) (scratch layoutScratch : Driver.Scratch)
+    (order : BatchCursor.Order) (scratch : Driver.Scratch)
     (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :
-    let source := present order scratch layoutScratch (residentAuth Zstd.Native.resident) tx idx witness
-    let spec := present order scratch layoutScratch (residentAuth ZstdHost.decode) tx idx witness
+    let source := present order scratch (residentAuth Zstd.Native.resident) tx idx witness
+    let spec := present order scratch (residentAuth ZstdHost.decode) tx idx witness
     let failed := (presentationFailure (Workspace.backing s (15 + pre.toNat)) ticks spec).isSome
     Workspace.withMemory a pre s c (publish a c ticks source) =
       some (Workspace.expected a pre.toNat (if failed then ReleasePublic.zero else
@@ -23,12 +23,12 @@ theorem resident_transaction (a : Workspace.Allocator) (fits : a.fits) (pre : UI
 execution-read check before a physical reservation can be attempted. -/
 theorem scheduled_transaction (a : Workspace.Allocator) (fits : a.fits) (pre : UInt64)
     (s : Workspace.Storage) (c : Workspace.Cleanup)
-    (order : BatchCursor.Order) (scratch layoutScratch : Driver.Scratch)
+    (order : BatchCursor.Order) (scratch : Driver.Scratch)
     (initial : FourHNative.Memory) (tx : Host.Tx) (idx : UInt32)
     (witness : List Bytes) (ticks : UInt32) :
-    let source := present order scratch layoutScratch
+    let source := present order scratch
       (ReleaseTransport.authenticate (ZstdTransport.native initial)) tx idx witness
-    let spec := present order scratch layoutScratch
+    let spec := present order scratch
       (ReleaseTransport.authenticate ZstdTransport.decode) tx idx witness
     let failed := (presentationFailure (Workspace.backing s (15 + pre.toNat)) ticks spec).isSome
     Workspace.withMemory a pre s c (publish a c ticks source) =

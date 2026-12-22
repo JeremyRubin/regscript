@@ -64,13 +64,6 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned k, unsigned dst)
     return handler(m, r, pc + 2);
 }
 
-bool route_site(Machine *m, Reader *r, RsSpan leaf, uint32_t pos, const uint8_t ordinals[MAX_REPEAT])
-{
-    assert(action == 11 && leaf.data == program.data && leaf.len == program.len &&
-           pos == pc && ordinals == state.ordinals);
-    return handler(m, r, pc + 2);
-}
-
 int main(void)
 {
     uint32_t size = nondet_u32();
@@ -87,7 +80,7 @@ int main(void)
     action = regscript_header_action(header, kind, has_kind);
     /* IF has action 9. Unconditional policy markers have action 12. For
        LOADCURVE the ordinary call also covers arguments preflight rejects. */
-    __CPROVER_assume(action == 2 || (action >= 4 && action <= 11 && action != 9));
+    __CPROVER_assume(action == 2 || (action >= 4 && action <= 10 && action != 9));
 
     __CPROVER_havoc_object(&state);
     state.reader = (Reader){{bytes, end}, pc};
@@ -114,7 +107,7 @@ int main(void)
     old_workspace = ((uint8_t *)workspace)[wi];
     handler_ok = nondet_bool();
 
-    Outcome outcome = walk_header(&machine, program, false, NULL, &state);
+    Outcome outcome = walk_header(&machine, false, &state);
     assert(called == (work > 0));
     assert(outcome == (called && handler_ok ? COMPLETE : INVALID));
     if (called) {

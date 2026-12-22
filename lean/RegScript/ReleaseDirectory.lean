@@ -12,12 +12,23 @@ structure Bank where
   stride : Nat
 deriving DecidableEq, Repr
 
+/-- Main starts after the stored bodies. A zero length inherits the
+previous body's address, including through a chain of aliases. -/
+def positions (pc : Nat) (sizes : List Nat) (previous : Nat := 0) : Nat × List Nat :=
+  match sizes with
+  | [] => (pc,[])
+  | n::ns =>
+    let start := if n = 0 then previous else pc
+    let (main,rest) := positions (pc+n) ns start
+    (main,start::rest)
+
 structure Directory where
   header : Compute.Header
   banks : List Bank
   bankBytes : Nat
   routines : List Bytes
   main : Bytes
+  starts : Nat × List Nat
 deriving DecidableEq, Repr
 
 /-- The directory machine keeps the fill bit alongside the ten width bits. -/
@@ -79,13 +90,14 @@ def splitBodies (sizes : List Nat) (wire : Wire) (previous : Option Bytes := non
     return (body :: defs, main)
 
 def layout (wire : Wire) : Option (Directory × Nat) := do
+  let total := wire.length
   let (header, wire) ← Compute.readHeader wire
   let (banks, used, wire) ← bankTable Header.readU32 place header.banks 0 wire
   let (count, wire) ← Header.readU32 wire
   guard (count ≤ 255)
   let (sizes, wire) ← lengths Header.readU32 count wire
   let (routines, main) ← splitBodies sizes wire
-  return (⟨header, banks, used, routines, main⟩, header.banks + count)
+  return (⟨header, banks, used, routines, main, positions (total-wire.length) sizes⟩, header.banks + count)
 
 def parse (program : Bytes) := layout (program.map UInt8.toFin)
 

@@ -298,7 +298,7 @@ selector list denotes either one scalar source or a group of entries from memory
 | Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
 | Double SHA-256 | `HASH256 dst src` |
 | Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS`, or `REL_TIME512`. |
-| Transaction signatures | `SIGSITE site`, `SIGSITE here [register]`, `SIGHASH dst type`, `BIP340SCHNORR dst key signature message` |
+| Transaction signatures | `SIGHASH dst type` (literal or one-byte register, optional `&#124;CODEPOSITION`), `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
 The historical flat-leaf editor also recognizes `RIPEMD160`, `SHA1`, and
@@ -322,7 +322,16 @@ indexed forms the start advances by `i × length`. For `PATH`, use
 `leaf:depth` to hash the initial node, or `node:depth` to start with its
 given hash. The last operand can be `witness` to read the initial node from
 the stream. `SIGHASH` accepts `DEFAULT`, `ALL`, `NONE`, `SINGLE` and the
-last three with `|ANYONECANPAY`.
+last three with `|ANYONECANPAY`. A register such as `r2` can instead
+supply one assigned hash-type byte. The program must enforce any
+restrictions on a witness-supplied type.
+
+Append `|CODEPOSITION` to either form to commit to the byte offset of
+this instruction in the decoded program, including the directory.
+For example, `SIGHASH r2 r2|CODEPOSITION;` reads the type before
+overwriting `r2` with the digest. Repeats and calls reuse the offset.
+Without the suffix, the position is `0xffffffff`. To distinguish uses
+of a shared routine, see [Separating signature messages](../../register-script.md#separating-signature-messages).
 
 ## Control flow
 

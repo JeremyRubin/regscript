@@ -35,11 +35,11 @@ end RegScript.CSource.Driver
 namespace RegScript.CSource.Step
 
 inductive Test where
-  | hasHeader | empty | visits | again | layout | target | execute | falseArm
+  | hasHeader | empty | visits | again | execute | falseArm
 
 inductive Action where
-  | reader | header | returnHeader | complete | more | frame | decLoops | start | width
-  | addResult | next | inLoop | outer | falseLimit | pos | limit | decDepth
+  | reader | header | returnHeader | complete | more | frame | decLoops
+  | inLoop | outer | falseLimit | pos | limit | decDepth
 
 inductive Code where
   | act (action : Action)
@@ -57,9 +57,7 @@ def body : Code :=
   .act .frame >>.
   .elseIf .visits
     (.single .again .more >>. .act .decLoops >>.
-      .elseIf .layout
-        (.act .start >>. .act .width >>. .single .target .addResult >>. .act .next)
-        .execute (.act .inLoop >>. .act .outer))
+      .branch .execute (.act .inLoop >>. .act .outer))
     .falseArm (.act .falseLimit >>. .act .more) >>.
   .act .pos >>. .act .limit >>. .act .decDepth >>. .act .more
 

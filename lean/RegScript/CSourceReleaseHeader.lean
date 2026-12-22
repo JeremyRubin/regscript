@@ -48,31 +48,26 @@ private theorem afterPolicy_eq (h k : UInt8) {memory : Bytes} {r : Reader} {size
         PolicyRead.ordinary_policy live]
 
 private inductive Special where
-  | policyMarker | batch | call | bank | forbiddenSite | ordinary
+  | policyMarker | batch | call | bank | ordinary
 
-private def special (definition : Bool) (k : UInt8) : Special :=
+private def special (_definition : Bool) (k : UInt8) : Special :=
   if HeaderPredicate.marker k.toNat then .policyMarker
   else if k.toNat = cEnumValue! "RS_DEQUE_BATCH" then .batch
   else if k.toNat = cEnumValue! "RS_DEQUE_CALL" then .call
   else if fields.firstBank ≤ k.toNat && k.toNat ≤ fields.lastBank then .bank
-  else if HeaderOrdinary.policy.forbidden definition k.toNat then .forbiddenSite
   else .ordinary
 
-private def specialSpec (definition : Bool) (k : UInt8) : Special :=
+private def specialSpec (_definition : Bool) (k : UInt8) : Special :=
   if ReleaseControl.policyMarker k.toNat then .policyMarker
   else if k.toNat = 0x3e then .batch
   else if k.toNat = 0x3f then .call
   else if 0x40 ≤ k.toNat && k.toNat ≤ 0xa6 then .bank
-  else if definition && k.toNat = 0x1b then .forbiddenSite
   else .ordinary
 
 private theorem special_eq (definition : Bool) (k : UInt8) :
     special definition k = specialSpec definition k := by
   unfold special
-  have site : (k.toNat == 0x1b) = decide (k.toNat = 0x1b) := by
-    apply Bool.eq_iff_iff.mpr
-    simp
-  rw [HeaderPredicate.marker_eq,HeaderOrdinary.forbidden_eq,site]
+  rw [HeaderPredicate.marker_eq]
   rfl
 
 private def direct (dst : Nat) (definition : Bool) (count : Nat) (mem : Bytes) (r : Reader) :
@@ -96,7 +91,6 @@ private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (lo
     (h k : UInt8) (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame := do
   match special definition k with
   | .policyMarker => some (.ordinary .success)
-  | .forbiddenSite => none
   | .batch =>
     HeaderCompletion.scan HeaderBatch.plan.result do
       guard (HeaderBatch.plan.allows (dst h) definition loops)
@@ -200,6 +194,6 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
           · simp [call, HeaderInvoke.read_eq, Option.bind_assoc]
           · simp only [call, if_false]
             by_cases bank : 0x40 ≤ k.toNat && k.toNat ≤ 0xa6 <;>
-              by_cases site : definition && k.toNat = 0x1b <;> simp [bank, site]
+              simp [bank]
 
 end RegScript.CSource.ReleaseHeader

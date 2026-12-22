@@ -63,12 +63,13 @@ theorem sighashSlot_valid (flag : UInt8) :
       decide (sighashSlot (UInt8.ofNat i.val) < 7) := by decide +kernel
   simpa only [UInt8.ofNat_toNat] using table ⟨flag.toNat, flag.toNat_lt⟩
 
-theorem sighash_correct (ctx : Context) (iter : Option Nat) (header flag : UInt8) (st : Machine)
+theorem sighash_correct (ctx : Context) (offset : Nat) (iter : Option Nat) (header operand : UInt8) (st : Machine)
     (family : header.toNat / 16 = 13) :
-    base ctx iter header [flag] st = (do
+    base ctx offset iter header [operand] st = (do
+      let flag ← hashType st operand
       guard (sighashSlot flag < 7)
       let paid ← st.debit 25
-      let value ← ctx.sighash paid.site flag
+      let value ← ctx.sighash (codePosition offset operand) flag
       guard (value.length == 32)
       paid.write (header.toNat % 16) value) := by
   simp only [base, family, sighashSlot_valid, decide_eq_true_eq]

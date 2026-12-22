@@ -80,8 +80,6 @@ MAIN {
 
   # RAW embeds exact bytes. These three bytes encode MOVE r0 r0.
   RAW 0xb01500;
-  # Save this instruction’s signature site in r2. Each SIGHASH below uses it.
-  SIGSITE here r2;
   LOADCURVE P-521;
   # An explicit domain has six fields: p, a, b, Gx, Gy and n.
   LOADCURVE EXPLICIT 0x11 0x02 0x02 0x00 0x06 0x13;
@@ -90,9 +88,7 @@ MAIN {
   SIGHASH r7 ALL|ANYONECANPAY; SIGHASH r8 NONE|ANYONECANPAY;
   SIGHASH r9 SINGLE|ANYONECANPAY;
 
-  # Select site 1 for authorization. Open leaf zero with its 16-byte witness
-  # value and two siblings, then check the root committed by this script.
-  SIGSITE b1;
+  # Open leaf zero and check its root before authorizing the transaction.
   PATH r7 b2 b0 leaf:2 1:16 witness;
   VERIFY_EQUAL r7 0x6c5f8019e5a7dd1b3cc867c4c33017c6;
   LOADCURVE secp256k1;

@@ -127,8 +127,8 @@ invocation  = "INVOKE" routine-id {hex | cursor-argument} ";"
 ```
 
 `instruction` denotes a non-block form from the instruction tables,
-including memory operations and routine calls. `CALL`, `BATCH`, and
-`SIGSITE` belong in main. `INVOKE` belongs inside a `BATCH`. The
+including memory operations and routine calls. `CALL` and `BATCH`
+belong in main. `INVOKE` belongs inside a `BATCH`. The
 assembler accepts `RAW hex;` to insert bytes or supply a complete
 encoded program.
 
@@ -161,7 +161,7 @@ encoded program.
 | `width-pair` | `w:n` in decimal, with address width `w` in 1–8 and digest width `n` in 1–32, both in bytes. |
 | `path-mode` | `node:depth` or `leaf:depth`, with decimal depth in 0–127. |
 | `path-node` | A scalar containing the initial `n`-byte node, or `witness` to read that node from the stream. |
-| `hash-type` | A [signature hash type](#signatures-and-timelock-layouts), written as its name or assigned byte value in decimal or hexadecimal. |
+| `hash-type` | A [signature hash type](#signatures-and-timelock-layouts), given by name, numeric byte or register, optionally followed by `&#124;CODEPOSITION`. |
 | `curve-name` | `secp256k1` or `P-521`. |
 | `curve-field` | A big-endian hex literal of 1–66 bytes. All six fields in one explicit curve load must have the same length. |
 | `batch-binding` | A routine arity such as `f0:1` or a cursor binding such as `c0:b2`. |
@@ -200,7 +200,7 @@ work balances is exact.
 #### Entry and exit
 
 The machine starts with fifteen empty registers, the declared initial
-memory contents, curve P-521, and signature site `0xffffffff`.
+memory contents and curve P-521.
 Each register can hold one byte string of at most 520
 bytes. Reads start at the beginning of the witness stream and advance
 the cursor. Reading past the end or producing a value over 520 bytes
@@ -608,8 +608,6 @@ the parent address usable in an enclosing tree.
 | Assembly | Execution |
 | --- | --- |
 | <a id="op-sighash"></a>`SIGHASH (dst:dest) (type:hash-type)` | Return the 32-byte transaction signature digest for the selected hash type. |
-| `SIGSITE (site:scalar[0..4])` | Select the signature site from a scalar source. |
-| `SIGSITE here [(register:reg)]` | Select this instruction's index and optionally save it to a register. |
 | `LOADCURVE (curve:curve-name)` | Select the named curve. |
 | `LOADCURVE EXPLICIT (p:curve-field) (a:curve-field) (b:curve-field) (Gx:curve-field) (Gy:curve-field) (n:curve-field)` | Install six explicit parameters in `C`. Each assembly parameter is a hex literal and all six have the same byte width. |
 | `BIP340SCHNORR (dst:dest) (key:scalar[w]) (signature:scalar[2w]) (message:scalar[32])` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
@@ -621,53 +619,38 @@ signature algorithm for `LOADCURVE` and `BIP340SCHNORR`.
 
 `SIGHASH dst type` accepts `DEFAULT`, `ALL`, `NONE`, and
 `SINGLE`. The last three forms also accept the suffix
-`|ANYONECANPAY`. The type selects the fields committed to by the
-BIP 341 signature message. Compute the digest as follows.
+`|ANYONECANPAY`. Alternatively, read the type from a named register.
+Read the source before writing the destination, even when both name the
+same register. Require exactly one byte containing an assigned hash type.
+A program that accepts a witness-supplied type must enforce any restrictions
+it needs on the transaction fields covered by the signature.
+
+Either form accepts a final `|CODEPOSITION` suffix. Without it, `site` is
+`0xffffffff`. With it, `site` is the zero-based byte offset of this
+`SIGHASH` header from the start of the complete decoded program, including
+the directory and routine definitions. Use the same offset on every loop
+iteration and every invocation of a routine, including through `BATCH`.
+The suffix applies only to this instruction. Only the resolved hash type
+enters the BIP 341 signature message. Compute the digest as follows.
 
 ```text
 TaggedHash("TapSighash", 00 || SigMsg(type, 1) || tapleaf_hash || 00 || LE32(site))
 ```
 
-Here each `00` is one zero byte, `LE32` encodes four little-endian
-bytes, and `SigMsg` is the BIP 341 common
+The leaf fixes the signature epoch at zero, `ext_flag` at one and
+the key version at zero. Neither operand can override these values.
+`LE32` encodes four little-endian bytes, and `SigMsg` is the BIP 341 common
 signature message for the spending transaction, spent outputs, current
 input and optional annex. If present, the annex commitment includes its
 CompactSize length.
-A SINGLE type without a corresponding output fails. The initial site is
-`0xffffffff`. The most recently executed `SIGSITE` continues to apply
-after its enclosing loop or branch exits. Validators may cache digests
+A SINGLE type without a corresponding output fails. Validators may cache digests
 by input, site and hash type.
 [BIP 341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki)
 
-A scalar `SIGSITE` operand supplies up to four big-endian bytes.
-The empty string selects site zero and four `ff` bytes restore the
-initial site. The `here` form selects the instruction's index in the
-main program after expanding loops and including both conditional arms.
-It fails if the index is at least `0xffffffff`. With an optional
-destination register, it also writes that index as a four-byte
-big-endian value.
-
-The signed example below checks two signatures from the same key. The
-witness stream carries 64 bytes for site 2, then 64 bytes for site 7.
-
-```text
-MAIN {
-    LOADCURVE secp256k1;
-    CONST r0 0xf9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9;
-    REPEAT(0..=1) {
-        SIGSITE here;
-        READ r2 64;
-        SIGHASH r3 DEFAULT;
-        BIP340SCHNORR r4 r0 r2 r3;
-        VERIFY r4;
-    }
-}
-```
-
-To reuse a site after an intervening check, `SIGSITE here r1` saves
-the index as it selects it. A later `SIGSITE r1` restores the saved
-site. The save-and-restore vector checks a signature at site 2,
-a second at site 9, and the first signature again after restoring site 2.
+For example, two distinct `SIGHASH r3 DEFAULT|CODEPOSITION` instructions
+in one program commit to different offsets. A single instruction shared
+by two branches commits to the same offset on either path. See
+[Separating signature messages](#separating-signature-messages) for a routine that distinguishes its callers.
 
 To require a Schnorr transaction signature, supply this digest as the
 message operand of `BIP340SCHNORR` and enforce the returned boolean
@@ -979,8 +962,6 @@ bit 7 for `leaf` and clear it for `node`. The last field is
 | Assembly | Wire layout |
 | --- | --- |
 | `SIGHASH (dst:dest) (type:hash-type)` | `d0+dst type` |
-| `SIGSITE (site:scalar[0..4])` | `b0 1b scalar(site)` |
-| `SIGSITE here [(register:reg)]` | `b0 1b ff` or `b0 1b fe register` |
 | `LOADCURVE (curve:curve-name)` | `b0 23 00 CompactSize(id)` |
 | `LOADCURVE EXPLICIT (p:curve-field) (a:curve-field) (b:curve-field) (Gx:curve-field) (Gy:curve-field) (n:curve-field)` | `b0 23 width p a b Gx Gy n` |
 | `BIP340SCHNORR (dst:dest) (key:scalar[w]) (signature:scalar[2w]) (message:scalar[32])` | `b0+dst 24 scalar(key) scalar(signature) scalar(message)` |
@@ -992,12 +973,15 @@ bit 7 for `leaf` and clear it for `node`. The last field is
 `SIGHASH` encodes `DEFAULT`, `ALL`, `NONE` and `SINGLE` as
 `00`, `01`, `02` and `03`. The `ANYONECANPAY` variants of
 `ALL`, `NONE` and `SINGLE` encode as `81`, `82` and `83`.
-All other hash types fail on execution.
+For a register source, encode `r0` through `r14` as `10` through `1e`.
+Set bit `40` (hex) in the operand byte for `CODEPOSITION`. Clear that bit
+before interpreting the operand. A register value supplies only the hash
+type and is never decoded as another operand. Unassigned operands and
+invalid hash types fail on execution.
 
 `LOADCURVE secp256k1` selects ID 0, and `LOADCURVE P-521` selects
 ID 1. Encode a named curve with a zero width and its CompactSize ID.
 
-In `SIGSITE here register`, the register byte must be in `00–0e`.
 For `LOADCURVE EXPLICIT`, `width` is the byte length of each
 of the six equal-width fields. The curve BIP defines the descriptor
 constraints. [Curve encoding](register-curves.md#specification)
@@ -1017,6 +1001,8 @@ the 32-byte x-only public key committed in the leaf.
 | `b0 00 20 <32-byte key>` | `CONST r0 0x…;` with the key as a hex literal |
 | `01 40` | `READ r1 64;` |
 | `d2 00` | `SIGHASH r2 DEFAULT;` |
+| `d2 41` | `SIGHASH r2 ALL&#124;CODEPOSITION;` |
+| `d2 52` | `SIGHASH r2 r2&#124;CODEPOSITION;` |
 | `b3 24 00 01 02` | `BIP340SCHNORR r3 r0 r1 r2;` |
 | `b0 13 03` | `VERIFY r3;` |
 
@@ -1045,7 +1031,7 @@ declaration charge with no per-slot execution charge.
 Authenticate the program, read the directory, then scan routine
 bodies before main. Scan both arms of each conditional and one copy
 of each loop body. A routine body must scan successfully even if it
-is unused. A routine containing a SUCCESS marker, `SIGSITE`, `CALL`
+is unused. A routine containing a SUCCESS marker, `CALL`
 or `BATCH` fails validation, including in an unselected branch.
 Record each routine's maximum IF depth and loop depth for invocation.
 
@@ -1064,9 +1050,8 @@ Reject an unknown routine or cursor, an oversized literal,
 truncation or a noncanonical integer. The record bytes are operand
 data.
 
-Consume every extended age integer and the destination byte of
-`SIGSITE here register` during the scan, including in unselected
-branches. Check the destination value on execution.
+Consume every extended age integer during the scan, including in unselected
+branches.
 
 ##### Scan for SUCCESS
 
@@ -1078,8 +1063,8 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `20–2f`, `80–8f`, or `f0–ff` | None required | 48 headers in unused primary families |
 | `51–5f` or `cf` | None required | 16 unused headers in the `REPEAT` and `VERIFY_EQUAL` families |
-| `b0–bf` | `0c–0d`, `0f–10`, `16–1a`, `21–22`, `2f–3d`, or `a7–ff` | Unassigned operation bytes, each with all 16 destination encodings |
-| `b1–bf` | `11–14`, `1b–1f`, or `23` | 150 unused destination encodings of operations that require zero |
+| `b0–bf` | `0c–0d`, `0f–10`, `16–1b`, `21–22`, `2f–3d`, or `a7–ff` | Unassigned operation bytes, each with all 16 destination encodings |
+| `b1–bf` | `11–14`, `1c–1f`, or `23` | 135 unused destination encodings of operations that require zero |
 
 A marker in a routine definition fails validation. On reading a complete
 marker in main, stop scanning immediately. The remaining
@@ -1111,21 +1096,6 @@ and requires a scalar source byte. Even when that source byte is `f0`,
 the scan consumes it as an operand. The scan checks framing. Operand
 values, register and memory region contents, witness reads, and other execution
 requirements are checked only when an instruction executes.
-
-#### Signature site numbering
-
-Number instructions in wire order starting at zero. Replace each
-`REPEAT` with `last_ordinal + 1` copies of the body, recursively.
-The `REPEAT` header occupies no index. Each `IF` occupies one index,
-followed by its true arm and then its false arm. Both arms occupy
-indices regardless of execution. Each `CALL` or `BATCH` occupies
-one index. The directory, routine definitions, batch records,
-operands, and literals contribute no indices. A scan can count each
-loop body once and multiply by the repetition count. To locate an
-instruction in a loop, add the expanded body count times the
-current ordinal for each enclosing loop.
-The physical program limit and four nested loops bound the expanded
-instruction count below $4{,}000{,}000 \\cdot 256^4 < 2^{54}$.
 
 #### Work accounting
 
@@ -1178,7 +1148,6 @@ length `L` of those segments.
 | `SUM_ABS` | Source byte length |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
-| `SIGSITE here`, `SIGSITE here register` | `U(encoded main bytes)` |
 | `CONST`, `ARG`, `MOVE` | `U(value bytes)` |
 | `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `POP`, `POPFRONT`, and each inline memory source | `U(value bytes)` for each explicit operation or inline source |
 | `COUNT`, `CALL` | Zero beyond dispatch and instructions executed by the callee |
@@ -1191,7 +1160,7 @@ length `L` of those segments.
 | `MUL` | 1 for the full product, including both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
-| `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `TIMELOCK`, scalar `SIGSITE` | Zero |
+| `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `TIMELOCK` | Zero |
 
 The destination `push(b0)` and vector groups `pop(b0):N` pay the
 containing instruction's charges.
@@ -1271,8 +1240,7 @@ each intersected page once in increasing order is sufficient.
   once per entry. At each visit, read each invocation record including
   all arguments, then execute the resolved routine before the next
   record. Looking up a saved binding or returning generates no read.
-* Authentication, directory parsing, structural scans and the
-  `SIGSITE here` layout computation generate no execution reads.
+* Authentication, directory parsing, and structural scans generate no execution reads.
   Structural `SUCCESS` has no execution reads. It still requires a
   fully decoded, authenticated program and a valid schedule for
   all compression matches.
@@ -1357,6 +1325,80 @@ still account for the single `nLockTime` per transaction and `nSequence`
 per input when combining spending conditions.
 [Miniscript timelock type mixing](https://github.com/bitcoin/bips/blob/master/bip-0379.md#timelock-type-mixing)
 
+### Why make position optional?
+
+The TapLeaf hash already separates different leaves. Within one leaf,
+two checks using the same key and transaction digest can accept the same
+signature. Sometimes this is intentional. When each check needs its own
+authorization, the signer and verifier must agree on what distinguishes
+the messages.
+
+The [2019 Tapscript discussion](https://www.learnbitcoin.com/archive/t/2019/signing-checksig-position-in-tapscript)
+considered always signing the position of the signature check. This
+protects distinct checks by default, even when the author overlooks a
+reused key. It cannot distinguish two paths that join at one check.
+A last-executed `CODESEPARATOR` can mark those paths before they join,
+but a later separator overwrites that distinction. Accumulating all
+separator positions would make signers reconstruct the executed path.
+
+Register Script separates message construction from verification.
+A program can compute a digest once for several signers, or compute
+different digests in two branches and pass either to the same verifier.
+Binding the verification instruction would require changing how the
+verifier consumes an already constructed message. Always binding the
+`SIGHASH` instruction would prevent two independently written branches
+from requesting the same standard digest at different offsets.
+
+An earlier draft used `SIGSITE` to set a four-byte position for subsequent
+`SIGHASH` instructions. A program could supply a value, select the current
+instruction with `SIGSITE here`, or save that position for later use
+with `SIGSITE here r1`.
+The position counted instructions as if every repeat had been expanded.
+This distinguished iterations, but finding the position could require a
+walk over the entire main program. The walk was charged. Repeating it at
+many sites could still make the total work quadratic in program length.
+A shared routine also had to account for the position left by its caller.
+
+`SIGHASH` now makes the choice locally. Omitting `CODEPOSITION` gives
+the usual unset position. Adding it commits to the instruction's byte
+offset, which the interpreter already knows. No extra operand byte or
+layout walk is needed. A loop or two callers reaching the same instruction
+get the same position. Two different `SIGHASH` instructions in that
+routine retain distinct positions.
+
+The tradeoff is explicit. If a signature must authorize only one of two
+branches in a leaf, omitting the bit at both sites can let a signature
+move between them. Compute a positioned digest in each branch before
+they join, or bind the branch choice as described below. A caller
+position alone would collapse distinct sites in a callee and still
+would not distinguish repeated visits from one call site.
+
+### Separating signature messages
+
+For arbitrary separation, agree on a domain string and an unambiguous
+encoding of the context. For example, two calls to one routine can
+require different signatures from the same key. Main sets `r4` to the
+ASCII bytes `RS/role/v1` and `r5` to one byte, `01` before the first
+call and `02` before the second. With the key in `r0` and secp256k1
+selected, the routine executes
+
+```text
+READ r1 64;
+SIGHASH r2 DEFAULT;
+HASH r3 32 r4 r5 r2;
+BIP340SCHNORR r6 r0 r1 r3;
+VERIFY r6;
+```
+
+The signer signs `SHA256("RS/role/v1" || role || digest)` for each role.
+This application-defined message leaves the signature epoch and
+extension format fixed by the leaf. The same construction can use a fixed-width iteration counter
+or a transcript hash. Length-prefix variable-width fields, and derive
+or check the context in the program. An unchecked witness label could
+be repeated at both checks.
+[Complete two-role program](web/wasm/signature-labels.reg) ·
+[Signing example](web/wasm/policy_samples.py)
+
 ## Backward Compatibility and Deployment
 
 This proposal gives an unassigned P2MR leaf version additional validation
@@ -1423,25 +1465,6 @@ descriptors. A field crossing a page boundary can be consumed in
 parts before the next slot replacement. Decoder tables, retained
 values, directory data and scan scratch space are additional storage.
 
-#### Counting signature sites while decoding
-
-A running counter works in [main's wire order](#signature-site-numbering).
-For `IF false { CALL 0 }` followed by `SIGSITE here`, the site is 2.
-The skipped call still has index 1. A counter incremented only on
-dispatch would give 1. Entering a routine never advances this counter.
-
-A streaming reader can advance a layout cursor as main bytes pass,
-including skipped arms. Save the index at the instruction header.
-Count `CALL` and `BATCH` once each. For `REPEAT`, the base leaf can
-buffer the outermost loop body (at most 255 bytes including nested
-loops), compute the expanded body counts and apply the current
-ordinals on each visit. If the layout reader looks across a page
-boundary, stage that lookahead separately until execution advances
-the logical frontier. Cached bytes still undergo the ordinary page
-checks when executed. This avoids decoding the routine prefix again
-for each site. The existing `U(encoded main bytes)` charge covers
-implementations that rescan resident main code.
-
 ## Verification
 
 The [Lean capacity proof](lean/RegScript/PageSchedule.lean) applies to
@@ -1467,7 +1490,7 @@ and `rs_verify_pooled` uses a transaction’s shared work budget. The
 models agree on whether the spend passes and on all reported work counts.
 The proof follows the verifier as it checks the directory, scans both
 branches of conditionals, bounds routine depth, tracks `BATCH` cursors,
-repeats loop bodies, and counts positions for `SIGSITE`. On pooled
+and repeats loop bodies. On pooled
 success, the difference between the starting and returned tick balance
 equals the work reported. [Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
 [Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
@@ -1515,6 +1538,7 @@ item. Each row gives **main only**. Prefix it with `00 00` for the complete prog
 | `f0 b0 00 02` | Succeed at the first byte. |
 | `b0 0f 20 f0` | Succeed at `b0 0f`. The scan stops before `20 f0`. |
 | `b0 00 02 b0 0f` | Succeed after execution. The two literal bytes are data. |
+| `b0 1b ff b0 13 20` | Succeed at the unassigned `b0 1b` marker without executing the failing `VERIFY`. |
 | `bf 10` | Succeed upon reading the reserved operation byte. |
 | `bf 21` | Succeed upon reading the reserved operation byte. |
 | `bf 20` | Fail during the scan. The multiplication operands are missing. |
@@ -1623,7 +1647,7 @@ bodies retain their own wire encoding.
    count `A`, a result count `R`, a nonzero byte length and exactly that
    many body bytes. Require `A + R ≤ 15`. Structurally scan each body,
    including unused definitions and both arms of every `IF`. Any
-   `SUCCESS` marker or `SIGSITE` instruction fails the leaf. Record the
+   `SUCCESS` marker fails the leaf. Record the
    greatest number of simultaneously enclosing `REPEAT` instructions
    in each definition. The ordinary nesting limits apply.
 2. Begin with an empty ordered list of saved results. A schedule token

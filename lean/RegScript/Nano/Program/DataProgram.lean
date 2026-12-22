@@ -85,14 +85,10 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     (i : Input s (TransactionArm.extra (TransactionFields.shape tx))) (context : i.context=Context tx idx) (regions : BorrowedRegions i)
     (auth : PresentedFrame.observe s ((PresentedAdmission.authenticated s).get i.admission)=some v.layout.1)
     (inputStream : v.layout.1.stream=i.stream ∧ i.stream.length<2^64)
-    (directory : i.directory=v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin))
-    (report : DirectoryMachine.Reports (v.layout.1.program.map UInt8.toFin) v.layout.2.1.header (MountedScan.registers s i.admission) v.layout.2)
-    (parsed : DirectoryPosition.parse (v.layout.1.program.map UInt8.toFin)=some v.layout.2)
-    (callee : Bool) (origin : Nat) (main : callee=false → origin=v.layout.2.1.main.start)
+    (callee : Bool) (origin : Nat)
     (call : Call (TransactionArm.M (TransactionFields.shape tx) s)) (invoke : Invoke ReleaseMachine.State)
     (refs os) (f : Frame (TransactionArm.M (TransactionFields.shape tx) s)) (st : ReleaseMachine.State)
     (h : holds i refs os f st) (pc len w ifs) (op : Atom) (start : origin≤pc)
-    (ordered : callee=false → TapeRefinement.Ordered (ports s _) refs) (path : AtomPath.Located i.directory callee origin os pc op)
     (positioned : TapeRefinement.Positioned (ports s _) origin pc len os f)
     (tok : reader i pc len refs.length=.atom w op) (member : DataAtom op) :
     let sh := TransactionFields.shape tx
@@ -101,12 +97,10 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     Option.Rel (holds i refs os)
       (ControlBranch.eval (TapeWalk.atom (ports s extra) (PresentedWalk.arms s 64 cells (PresentedExecution.workspace extra)
         (by decide) ops) callee call pc w refs ifs) f)
-      (runAtom (TapeInvocation.relative origin (MountedRelease.effects (hostFor tx idx input v.layout.1) i.directory)) invoke os ifs pc st op) := by
+      (runAtom (TapeInvocation.relative origin (MountedRelease.atBase (hostFor tx idx input v.layout.1) i.directory origin)) invoke os ifs pc st op) := by
   let sh := TransactionFields.shape tx
   let ops := PresentedExecution.handlers s cells (TransactionArm.extra sh) (handlers sh s)
-  let d := i.directory
-  let body := match scan d false d.main with | .code c => c | _ => []
-  let host := {hostFor tx idx input v.layout.1 with mainSize:=d.main.length,siteAt:=fun ords offset => (VM.ExecFrame.mk (layoutCode body) d.main.length ords).siteAt offset}
+  let host := hostFor tx idx input v.layout.1
   cases member with
   | value op head args group =>
     exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok regions.rows
@@ -175,8 +169,8 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
   | fromAlt head args family =>
     exact (TapeBytes.noStackAtom _ _ _ _ _ _ _ head 26 args family (by decide) (by decide) tok).elim
   | transaction covered =>
-    exact transactionStep s tx idx input selected v.layout.1 i context auth v.layout.2.1 v.layout.2.2 directory report parsed
-      callee origin main call invoke refs os f st h pc len w ifs _ start ordered path positioned tok covered regions.transaction
+    exact transactionStep s tx idx input selected v.layout.1 i context auth
+      callee origin call invoke refs os f st h pc len w ifs _ start positioned tok covered regions.transaction
   | bank dst kind id age =>
     exact namedBankAtom _ ops callee call refs os f st h pc len w ifs dst kind id age positioned tok
       regions.store regions.meter
@@ -194,22 +188,22 @@ theorem data_instructions (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (se
   let d := v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin)
   let i : Input s ext := ⟨ad,d,stream,fits,Context tx idx,none⟩
   let main := BorrowedRegions.main i rfl
-  let one := dataStep s tx idx input selected v i rfl main authenticated inputStream rfl reported parsed
+  let one := dataStep s tx idx input selected v i rfl main authenticated inputStream
   have definition (borrow : Option (Layout 8 (M s ext))) (regions : BorrowedRegions {i with borrowed:=borrow}) (span : DirectorySpans.Span) :
       Operations {i with borrowed:=borrow} (mountedArms s ext (handlers t s)) true span.start (fun _ _ _ => reject)
-        (TapeInvocation.relative span.start (MountedRelease.effects (hostFor tx idx input v.layout.1) d)) (fun _ _ _ _ => none) := by
+        (TapeInvocation.relative span.start (MountedRelease.atBase (hostFor tx idx input v.layout.1) d span.start)) (fun _ _ _ _ => none) := by
     constructor
-    intro rs ords g state held at_ rest width a cond _ start ordered found pos token
+    intro rs ords g state held at_ rest width a cond _ start _ found pos token
     have membership : DataAtom a := by
       obtain ⟨wire,inDir,r,read,_,_,_,where_⟩ := found
       exact covered.2 wire inDir r read _ _ _ where_
-    exact dataStep s tx idx input selected v {i with borrowed:=borrow} rfl regions authenticated inputStream rfl reported parsed
-      true _ (by intro bad;contradiction) _ _ rs ords g state held at_ rest width cond a start ordered found pos token membership
+    exact dataStep s tx idx input selected v {i with borrowed:=borrow} rfl regions authenticated inputStream
+      true _ _ _ rs ords g state held at_ rest width cond a start pos token membership
   constructor
-  intro refs os f st h pc len w op ifs depth span ordered located positioned tok
+  intro refs os f st h pc len w op ifs depth span _ located positioned tok
   obtain ⟨body,scanned,leaf⟩ := located
   rcases covered.1 body scanned _ _ _ leaf with data | ⟨id,rfl⟩ | ⟨b,rfl⟩
-  · exact one false _ (fun _ => rfl) _ _ refs os f st h pc len w ifs op span ordered ⟨body,scanned,leaf⟩ positioned tok data
+  · exact one false _ _ _ refs os f st h pc len w ifs op span positioned tok data
   · exact mainCall i main.meter main.condition (handlers t s) (hostFor tx idx input v.layout.1) v.layout.1.program
       v.layout.2.1 v.layout.2.2 rfl reported parsed defs routines ordinary
       refs os f st h pc len w ifs id depth tok (fun span _ => definition none main span)

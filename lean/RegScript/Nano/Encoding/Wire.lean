@@ -67,17 +67,14 @@ private def framed (shape : Nat) (k : UInt8) (args : Bytes) : Option Wire.Frame 
       let (id, _) ← Compact.read desc
       if lt 1 id then return .success
       fixed (add 2 (compactWidth id)) wire
-  | 7 => fixed (if args.head?.any (fun b => byteEq b 0xfe) then 3 else 2) wire
   | 8 => some .success
   | n => fixed (add 1 n) wire
 
 private theorem framed_eq (shape : Nat) (k : UInt8) (args : Bytes) :
     framed shape k args = Wire.CPolicyFrame.framed shape k args := by
-  have head : args.head?.any (fun b => b == (0xfe : UInt8)) = (args.head? == some 0xfe) := by
-    cases args <;> rfl
   unfold framed Wire.CPolicyFrame.framed
   split <;> simp only [fixed_eq, span_eq, Compact.read_eq, add_eq, mul_eq, compactWidth_eq,
-    byteEq_eq, head, lt_eq, decide_eq_true_eq] <;> first | rfl | skip
+    byteEq_eq, lt_eq, decide_eq_true_eq] <;> first | rfl | skip
 
 private def opcodeBit (i : Fin 8) : Fin 18 := ⟨i,by omega⟩
 

@@ -6,15 +6,15 @@ namespace RegScript.NanoBase.PresentedWalk
 open ReleaseMachine OperandFrame WalkArithmetic WalkOrdinary
 
 private theorem ordinaryKind (op : OrdinaryRow.Op) :
-    CSource.ReleaseRoute.wireArm (OrdinaryRow.opcode op)=OrdinaryRow.arm op ∧ OrdinaryRow.opcode op≠0x1b := by
+    CSource.ReleaseRoute.wireArm (OrdinaryRow.opcode op)=OrdinaryRow.arm op := by
   cases op with
   | bytes k => cases k <;> decide
   | logic k => cases k <;> decide
   | _ => decide
 
 private theorem arithmeticKind (k : UInt8) (yes : handles k.toNat) :
-    CSource.ReleaseRoute.wireArm k=.arithmetic ∧ k≠0x1b := by
-  have all : ∀ b : Fin 256,handles b.val → CSource.ReleaseRoute.wireArm b.val.toUInt8=.arithmetic ∧ b.val.toUInt8≠0x1b := by
+    CSource.ReleaseRoute.wireArm k=.arithmetic := by
+  have all : ∀ b : Fin 256,handles b.val → CSource.ReleaseRoute.wireArm b.val.toUInt8=.arithmetic := by
     decide +kernel
   simpa using all ⟨k.toNat,k.toNat_lt⟩ yes
 
@@ -36,7 +36,7 @@ theorem sourceValues (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8�
     ⟨ArithmeticCall.preservedStore ready.store t rfl rfl,ready.counters,ready.ordinal⟩
   have step := policyOrdinary s bs cs extra short ops op h pc len f host t ords [] start fit bound rfl
   rw [if_pos width] at step
-  rw [sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ header (ordinaryKind op).2,(ordinaryKind op).1,←step]
+  rw [sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ header,ordinaryKind op,←step]
   exact (FramedPolicy.completed _ _ (fun _ => rfl)).symm
 
 theorem sourceArithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
@@ -52,8 +52,7 @@ theorem sourceArithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) (short :
   have start : Ready bs cs ((store s bs cs extra).get f) t ords.head? :=
     ⟨ArithmeticCall.preservedStore ready.store t rfl rfl,ready.counters,ready.ordinal⟩
   have step := policyArithmetic s bs cs extra short ops h k supported pc len f t ords.head? [] start bound width rfl
-  rw [sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ header (arithmeticKind k supported).2,
-    (arithmeticKind k supported).1]
+  rw [sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ header,arithmeticKind k supported]
   change _=FramedPolicy.finish (ReleaseWords.arithmetic (effects ords.head?) k (h.toNat%16) t)
   rw [←step]
   exact (FramedPolicy.completed _ _ (fun _ => rfl)).symm

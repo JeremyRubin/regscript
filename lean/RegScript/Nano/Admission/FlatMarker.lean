@@ -153,7 +153,7 @@ directory with no declarations, zero directory debit and an early
 success in main, irrespective of the suffix following the marker. -/
 theorem sound (bs : Bytes) (hdr : Compute.Header) (tail : List Compute.Byte)
     (ok : Compute.readHeader (bs.map UInt8.toFin) = some (hdr,tail)) (yes : accepts bs) :
-    ∃ main, let d : ReleaseDirectory.Directory := ⟨hdr,[],0,[],main⟩
+    ∃ main, let d : ReleaseDirectory.Directory := ⟨hdr,[],0,[],main,(bs.length-main.length,[])⟩
       ReleaseDirectory.parse bs = some (d,0) ∧ ReleaseControl.scan d false main = .success := by
   obtain ⟨banks,done⟩ := header bs hdr tail ok yes
   rcases tail with _|⟨c,_|⟨x,xs⟩⟩
@@ -166,7 +166,7 @@ theorem sound (bs : Bytes) (hdr : Compute.Header) (tail : List Compute.Byte)
       refine ⟨(x::xs).map UInt8.ofFin,?_,?_⟩
       · have count : Header.readU32 (0::x::xs) = some (0,x::xs) := rfl
         simp [ReleaseDirectory.parse,ReleaseDirectory.layout,ok,banks,ReleaseDirectory.bankTable,
-          count,ReleaseDirectory.lengths,ReleaseDirectory.splitBodies,ReleaseDirectory.bytes,guard]
+          count,ReleaseDirectory.lengths,ReleaseDirectory.splitBodies,ReleaseDirectory.bytes,ReleaseDirectory.positions,guard]
       · simp only [marker,Bool.or_eq_true,decide_eq_true_eq] at markerOk
         change (x.val/16 = 2 ∨ x.val/16 = 8) ∨ x.val/16 = 15 at markerOk
         rcases markerOk with (family|family)|family <;>

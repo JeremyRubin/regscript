@@ -1193,17 +1193,6 @@ def advance(vm, rng):
                     yield (RECORD, n), result, events
 
 
-def select_site(vm, rng):
-    for old in (0, 2**31-1, 2**31, 2**32-1):
-        for new in (old, old ^ 1, old ^ 2**31):
-            vm.mem_write(RECORD+76, pack("<IB", old, 127))
-            events = [(UC_MEM_READ, RECORD+76, 4, old)]
-            if new != old:
-                events.extend([(UC_MEM_WRITE, RECORD+76, 4, new),
-                               (UC_MEM_WRITE, RECORD+80, 1, 0)])
-            yield (RECORD, abi_word(new)), RECORD, events
-
-
 def charges(repeat):
     def cases(vm, rng):
         for n in (range(256) if repeat else (0, 1, 2**31, 2**32-1, 2**32, 2**64-1)):
@@ -1300,7 +1289,6 @@ if __name__ == "__main__":
     check_emit_literals()
     check_loaded_pages()
     execute("advance", 18, advance, Random(18))
-    execute("rsSelectSite", 5, select_site, Random(5))
     execute("debit", 10, charges(False), Random(10))
     execute("chargeRepeat", 12, charges(True), Random(12))
     check_prices()

@@ -85,7 +85,6 @@ theorem frameBound (d : Directory) (k loops : Nat) (h : UInt8) (tail : Bytes) (f
           · rw [if_pos bank,bank_width _ _ _ _ ok,if_pos (Nat.zero_le _)]
             exact ok
           · rw [if_neg bank]
-            simp only [Bool.false_and,Bool.false_eq_true,if_false] at ok ⊢
             simp only [bind,Option.bind_eq_some_iff] at ok
             obtain ⟨fr,got,eq⟩ := ok
             cases eq; simp [got,width]

@@ -21,7 +21,7 @@ private def dispatch (ctx : Context) (wire : Bytes) (s : State) (st : Machine)
       match CHeader.fromAction header tail with
       | none | some .success => none
       | some (.op args _) =>
-        let next ← Walker.stepWithSite (Native.selectAt wire s.ordinals s.pc) ctx
+        let next ← Walker.step ctx
           s.ordinals s.pc header args paid
         more {s with pc := s.pc + 1 + args.length} next
       | some (.loop count body _) =>
@@ -127,7 +127,7 @@ theorem executionStep_terminates (ctx : Context) (wire : Bytes) (s : State) (st 
         | success => rfl
         | op args rest =>
           simp only
-          cases body : Walker.stepWithSite (Native.selectAt wire s.ordinals s.pc) ctx
+          cases body : Walker.step ctx
               s.ordinals s.pc header args paid with
           | none => rfl
           | some next => exact op args rest frameEq next

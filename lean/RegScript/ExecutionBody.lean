@@ -3,7 +3,7 @@ import RegScript.ReleaseLocations
 import RegScript.CSourceReleaseReplay
 
 /-! Attach absolute code ranges to the release replay. Structural scans
-and the main SIGSITE layout calculation have no access to the reader. -/
+have no access to the reader. -/
 namespace RegScript.ExecutionReads
 open ReleaseControl
 open NanoBase.DirectorySpans (Plan)
@@ -15,7 +15,7 @@ def invoke (p : Plan) (d : Directory) (defs : List Definition)
   let loc ← original p.routines[id]?
   original (guard (defn.summary.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧
     defn.summary.peak.branches + ifs ≤ RoutineDepth.conditionalLimit))
-  range loc.start d true e (fun _ _ _ _ => none) (fun _ _ _ _ => original none)
+  range loc.start d true (e.callee id) (fun _ _ _ _ => none) (fun _ _ _ _ => original none)
     defn.bytes.length 0 ⟨0,0⟩ defn.bytes ords ifs s
 
 def execute (p : Plan) (d : Directory) (defs : List Definition)
@@ -34,11 +34,8 @@ def body (host : ReleaseMachine.Host) (program stream : Bytes)
   match scan d false d.main with
   | .invalid => original none
   | .success => pure start
-  | .code main =>
-    let code := layoutCode main
-    let siteAt := fun ords off => (VM.ExecFrame.mk code d.main.length ords).siteAt off
-    let lexical := {host with mainSize := d.main.length, siteAt}
-    let e := ReleaseReplay.sourceEffects lexical
+  | .code _ =>
+    let e := (ReleaseReplay.sourceEffects host).located d
     let final ← execute p d defs e start
     original (guard final.stream.isEmpty)
     return final
@@ -73,10 +70,8 @@ private theorem replay (host : ReleaseMachine.Host) (program stream : Bytes) (re
       match scan d false d.main with
       | .invalid => none
       | .success => some start
-      | .code main =>
-        let code := layoutCode main
-        let siteAt := fun ords off => (VM.ExecFrame.mk code d.main.length ords).siteAt off
-        let e := ReleaseReplay.sourceEffects {host with mainSize := d.main.length, siteAt}
+      | .code _ =>
+        let e := (ReleaseReplay.sourceEffects host).located d
         let final ← ReleaseReplay.range d false e (ReleaseReplay.invoke e d defs)
           d.main.length 0 ⟨0,0⟩ d.main [] 0 start
         guard final.stream.isEmpty
@@ -106,7 +101,7 @@ theorem body_projects (host : ReleaseMachine.Host) (program stream : Bytes)
   cases scan (ReleaseLocations.directory program p) false (ReleaseLocations.directory program p).main with
   | invalid => exact .lift _
   | success => exact .ret _
-  | code main =>
+  | code _ =>
     refine Projects.bind (range_projects (invoke_projects program p defs _ scanned)
       _ _ _ _ _ _ _ _ _ _) ?_
     intro final _

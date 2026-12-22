@@ -22,7 +22,7 @@ noncomputable def callSource (scratch : Scratch) (e : Effects σ) (d : Directory
   | none => some none
   | some defn =>
     if fits defn.peak ords.length ifs then
-      let step := ReleaseExecHeader.step e (fun _ _ _ _ => none) d true ords defn.bytes
+      let step := ReleaseExecHeader.step (e.callee id) (fun _ _ _ _ => none) d true ords defn.bytes
       let start := RoutineCall.start defn.bytes scratch ords ifs s
       Walk.result (RoutineCall.Runs (ifs+ords.length) step start)
     else some none
@@ -76,7 +76,7 @@ theorem callSource_eq (scratch : Scratch) (e : Effects σ) (d : Directory)
     obtain ⟨scan,peak⟩ := checked_def d defn
     by_cases fits : defn.summary.peak.loops+ords.length ≤ RoutineDepth.repeatLimit ∧
       defn.summary.peak.branches+ifs ≤ RoutineDepth.conditionalLimit
-    · have walk := ExecRange.callRoutine e d defn.bytes defn.summary.code scratch ords ifs s size scan
+    · have walk := ExecRange.callRoutine (e.callee id) d defn.bytes defn.summary.code scratch ords ifs s size scan
         (by rw [peak] at fits; exact fits)
       simp only [bind,Option.map_some,Option.bind_some,DeclaredBody.Def.ofChecked,guard,fits_eq,fits,pure]
       exact Walk.result_eq walk (fun _ other => RoutineCall.unique other walk)

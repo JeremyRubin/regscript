@@ -68,7 +68,7 @@ private theorem specialHeader (d : Directory) (mode : Bool) (depth : Nat) (h : U
       split at hit
       · obtain ⟨id,age,rfl⟩ := bank _ _ _ _ _ hit
         exact ⟨fam,rfl,k,rfl,rfl⟩
-      split at hit <;> first | contradiction | simp [Option.bind_eq_some_iff] at hit
+      simp [Option.bind_eq_some_iff] at hit
 
 /-- Recover the exact successful release frame at an ordinary token. -/
 theorem ordinaryFrame (d : Directory) (mode : Bool) (bytes : Bytes) (pc len depth w : Nat) (h : UInt8) (args : Bytes)
@@ -190,7 +190,7 @@ theorem bankPrefix (d : Directory) {mode : Bool} (bs : Bytes) (pc len depth w ds
       subst dst kind
       exact ⟨h,k,wire,rest,part,fam,rfl,rfl,bound.1,bound.2,
         raw,by simpa [Nat.add_comm,Nat.add_left_comm,Nat.add_assoc] using wid⟩
-    · split at raw <;> first | contradiction | simp [Option.bind_eq_some_iff] at raw
+    · simp [Option.bind_eq_some_iff] at raw
 
 theorem ordinary (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat) (refs : List (Ordinal m))
     (ifs : Nat) (f : Frame m) (h : UInt8) (header : octet f (p.bytes pc)=h) (family : h.toNat/16≠11) :

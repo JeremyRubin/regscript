@@ -18,9 +18,9 @@ def scanPolicyFormat (kind : UInt8) : UInt8 :=
   if kind.toNat = ifKind then 8 else expected kind
 
 theorem formats (kind : UInt8) : let k := (scanPolicyFormat kind).toNat
-    k < 4 ∨ k = 4 ∨ k = 6 ∨ k = 7 ∨ k = 8 := by
+    k < 4 ∨ k = 4 ∨ k = 6 ∨ k = 8 := by
   have all : ∀ i : Fin 256, let k := (scanPolicyFormat i.val.toUInt8).toNat
-      k < 4 ∨ k = 4 ∨ k = 6 ∨ k = 7 ∨ k = 8 := by decide +kernel
+      k < 4 ∨ k = 4 ∨ k = 6 ∨ k = 8 := by decide +kernel
   simpa using all ⟨kind.toNat,kind.toNat_lt⟩
 
 def shape (kind : UInt8) : UInt8 := if kind.toNat = ifKind then 5 else scanPolicyFormat kind

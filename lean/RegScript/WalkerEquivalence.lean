@@ -10,7 +10,7 @@ def evalLeaf (ctx : Context) (program stream : Bytes) (budget : Nat) : Option VM
   | .malformed => none
   | .marker => some .marker
   | .complete =>
-    (run Wire.decodeFrame (step ctx program) [.range program.length 0 [] program]
+    (run Wire.decodeFrame (step ctx) [.range program.length 0 [] program]
       { stream, work := budget }).bind finish
 
 /-- The byte walker and the tree evaluator are equal as functions, including
@@ -24,7 +24,7 @@ theorem evalLeaf_eq : evalLeaf = VM.evalLeaf := by
   | program code =>
     simp only [Wire.PreflightResult.ofScan]
     rw [run_range_eq ctx program code parsed program.length 0 0 0 program code parsed]
-    have done : run Wire.decodeFrame (step ctx program) [] = some := by
+    have done : run Wire.decodeFrame (step ctx) [] = some := by
       funext st
       rw [run]
     rw [done, Option.bind_fun_some]

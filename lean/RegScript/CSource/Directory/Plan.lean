@@ -40,13 +40,11 @@ structure Plan where
 
 private def walk (scan : Bool) : Tree → Bool
   | .node "CallExpr:Outcome" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:Outcome (*)(Machine *, RsSpan, _Bool, Layout *)"
-        [.node "DeclRefExpr FunctionDecl walk:Outcome (Machine *, RsSpan, _Bool, Layout *)" []],
+      .node "ImplicitCastExpr FunctionToPointerDecay:Outcome (*)(Machine *, RsSpan, _Bool)"
+        [.node "DeclRefExpr FunctionDecl walk:Outcome (Machine *, RsSpan, _Bool)" []],
       .node "ImplicitCastExpr LValueToRValue:Machine *" [.node "DeclRefExpr ParmVarDecl m:Machine *" []],
       .node "ImplicitCastExpr LValueToRValue:RsSpan" [.node "DeclRefExpr VarDecl main:RsSpan" []],
-      .node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node flag []],
-      .node "ImplicitCastExpr NullToPointer:Layout *" [.node "CStyleCastExpr NullToPointer:void *"
-        [.node "IntegerLiteral 0:int" []]]] =>
+      .node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node flag []]] =>
     flag == (if scan then "IntegerLiteral 1:int" else "IntegerLiteral 0:int")
   | _ => false
 

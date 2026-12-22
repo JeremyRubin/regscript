@@ -44,10 +44,7 @@ class TransactionValidationTests(unittest.TestCase):
         # routine exactly fill pages 0..63. Main first touches page 64.
         routine = policy_const(0, bytes(507)) * 255 + policy_const(0, bytes(494))
         for invoke in (call_routine(0), batch(1, [0], [], [(0, [])])):
-            # Even a skipped invocation occupies index 2. Neither the
-            # routine body nor a batch record adds an index to main.
-            main = (policy_arg(0) + policy_if(0, invoke) + policy_op(PolicyOp.SIGSITE, 0, 0xfe, 1)
-                    + emit(Op.VERIFY_EQUAL, 1, 0xff, 4) + (3).to_bytes(4, "big"))
+            main = policy_arg(0) + policy_if(0, invoke) + emit(Op.SIGHASH, 1, 0x40)
             code = deque_program([(1, 1)] * 4, main, routines=[routine])
             self.assertEqual(code[:1], ZSTD)
             self.assertEqual(len(code), WHOLE_LIMIT + len(main))

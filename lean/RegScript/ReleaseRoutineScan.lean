@@ -27,7 +27,7 @@ theorem scanRange_definition (d d' : Directory) (fuel : Nat) (depth : Depth) (of
     | cons h bs =>
       simp only [scanRange, frame_definition d d', ih]
 
-def emptyDirectory : Directory := ⟨⟨0, none⟩, [], 0, [], []⟩
+def emptyDirectory : Directory := ⟨⟨0, none⟩, [], 0, [], [], (0,[])⟩
 
 def scanDefinition : Bytes → Option Routine := routine emptyDirectory
 

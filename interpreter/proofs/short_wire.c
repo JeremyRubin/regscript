@@ -10,7 +10,7 @@ int main(void)
     uint8_t length = nondet_byte();
     __CPROVER_assume(length <= sizeof(bytes));
     Machine m = {0};
-    Outcome result = walk(&m, (RsSpan){bytes, length}, true, NULL);
+    Outcome result = walk(&m, (RsSpan){bytes, length}, true);
     uint8_t tag = result == INVALID ? 0 : result == COMPLETE ? 1 : 2;
     assert(tag == regscript_short_scan(length, bytes[0], bytes[1]));
 }

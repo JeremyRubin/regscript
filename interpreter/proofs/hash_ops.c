@@ -5,9 +5,11 @@
 
 /* Resolve the selected operand and observe the destination at the two
  * storage interfaces. Byte transport inside the opcode is production C. */
+#define rs_source unused_concrete_source
 #define rs_operand unused_concrete_operand
 #define rs_write_value unused_concrete_write
 #include "../memory.c"
+#undef rs_source
 #undef rs_operand
 #undef rs_write_value
 
@@ -32,11 +34,19 @@ static bool operand_ok, write_ok, host_ok, inner_ok;
 static void check_write_frame(void)
 {
 #ifdef CHECK_SIGHASH
-    if (!FRAME_FIELD(frame, cached_flags) && !FRAME_FIELD(frame, digests))
+    if (!FRAME_FIELD(frame, cached_position) && !FRAME_FIELD(frame, cached_flags) && !FRAME_FIELD(frame, digests))
 #else
     if (!FRAME_FIELD(frame, result.hash_calls) && !FRAME_FIELD(frame, result.hash_blocks))
 #endif
         check_machine(frame);
+}
+
+bool rs_source(Machine *m, uint8_t sel, RsSpan *value)
+{
+    assert(m == frame.machine && sel == selector);
+    check_machine(frame);
+    *value = operand;
+    return operand_ok;
 }
 
 bool rs_operand(Machine *m, Reader *r, RsSpan *value)
@@ -82,7 +92,7 @@ static bool digest(void *user, RsHash alg, const RsSpan *parts, size_t n, uint8_
 static bool sighash(void *user, uint8_t actual, uint32_t at, uint8_t out[32])
 {
     (void)user;
-    check_machine(frame);
+    check_write_frame();
     assert(actual == flag && at == site && calls == 0);
     for (unsigned i = 0; i < 32; ++i) out[i] = output[i];
     ++calls;
@@ -156,8 +166,23 @@ int main(void)
         __CPROVER_assume(flag > 3 && (flag < 0x81 || flag > 0x83));
 #endif
         uint8_t slot = regscript_sighash_slot(flag);
-        site = m.site;
-        uint8_t mask = m.cached_flags;
+#ifdef CACHE_FLAG
+        const bool indirect = SOURCE_REGISTER < RS_REGISTERS, positioned = POSITIONED;
+        selector = SOURCE_REGISTER;
+#else
+        bool indirect = nondet_bool(), positioned = nondet_bool();
+        selector = nondet_byte();
+        __CPROVER_assume(selector < RS_REGISTERS);
+#endif
+        operand_ok = nondet_bool();
+        uint8_t type = flag;
+        operand = (RsSpan){&type, nondet_byte()};
+        uint8_t raw = indirect ? 0x10 + selector : flag;
+        __CPROVER_assume(indirect || (!(raw & 0x40) && (raw < 0x10 || raw > 0x1e)));
+        uint8_t wire[] = {0, 0, 0xd0, raw | (positioned ? 0x40 : 0)};
+        m.program_start = wire;
+        site = positioned ? 2 : UINT32_MAX;
+        uint8_t mask = m.cached_position == site ? m.cached_flags : 0;
         bool cached = slot < 7 && (mask & (1u << slot));
         /* A populated cache entry represents this site's successful callback. */
         if (cached) {
@@ -168,14 +193,15 @@ int main(void)
         __CPROVER_assume(other < 7 && off < 32);
         uint8_t old = m.digests[other][off];
         expected_len = 32;
-        Reader args = {{&flag,1},0};
+        Reader args = {{wire + 2,2},1};
         frame = observe_machine(&m);
-        bool ready = work >= 26 && slot < 7;
+        bool ready = work >= 26 && slot < 7 && (!indirect || (operand_ok && operand.len == 1));
         bool ok = debit(&m, 1) && rs_base_op(&m, &args, OP_SIGHASH, dest);
         assert(ok == (ready && host_ok && write_ok));
         assert(calls == (unsigned)(ready && !cached) && writes == (unsigned)(ready && host_ok));
         if (ok) {
-            assert(args.pos == 1 && m.result.remaining == work - 26 && m.result.spent == spent + 26);
+            assert(m.cached_position == site);
+            assert(args.pos == 2 && m.result.remaining == work - 26 && m.result.spent == spent + 26);
             assert(m.cached_flags == (mask | (1u << slot)));
             assert(m.digests[other][off] == (other == slot ? output[off] : old));
             check_write_frame();

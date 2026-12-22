@@ -71,7 +71,6 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
     guard (id < d.routines.length)
     return .special (.call id) rest
   else if 0x40 ≤ kind && kind ≤ 0xa6 then bankFrame dst kind rest
-  else if definition && kind = 0x1b then none
   else return .ordinary (← policy header k rest)
 
 inductive Parsed where
@@ -134,19 +133,6 @@ mutual
     | i::is => traceInstr outer i ++ traceList outer is
 end
 
-mutual
-  /-- For SIGSITE, CALL, BATCH and individual bank operations each occupy
-  one instruction position. A called definition has no signature sites. -/
-  def layoutInstr : Instr → Wire.Instr
-    | .atom off (.ordinary hdr args) => .op off hdr args
-    | .atom off _ => .op off 0xb0 []
-    | .branch sel yes no => .branch sel (layoutCode yes) (layoutCode no)
-    | .loop last size body => .loop last size (layoutCode body)
-  def layoutCode : List Instr → List Wire.Instr
-    | [] => []
-    | i::is => layoutInstr i :: layoutCode is
-end
-
 structure Routine where
   code : List Instr
   peak : Depth
@@ -181,6 +167,17 @@ structure Effects (σ : Type) where
   peek : Nat → Nat → σ → Option Bytes
   ordinary : List Nat → Nat → UInt8 → Bytes → σ → Option σ
   bank : List Nat → Nat → Nat → Nat → Option (UInt8 × Nat) → σ → Option σ
+  routineOrdinary : Nat → List Nat → Nat → UInt8 → Bytes → σ → Option σ := fun _ => ordinary
+
+/-- Scanners report positions relative to the current body. Resolve each
+ordinary header against the start of its stored span. -/
+def Effects.located (e : Effects σ) (d : Directory) : Effects σ :=
+  {e with
+    ordinary := fun os pc => e.ordinary os (d.starts.1 + pc)
+    routineOrdinary := fun id os pc => e.ordinary os (d.starts.2[id]?.getD 0 + pc)}
+
+def Effects.callee (e : Effects σ) (id : Nat) : Effects σ :=
+  {e with ordinary := e.routineOrdinary id}
 
 abbrev Invoke (σ : Type) := List Nat → Nat → Nat → σ → Option σ
 
@@ -221,7 +218,7 @@ def invoke (e : Effects σ) (defs : List Routine) (ords : List Nat)
   let r ← defs[id]?
   guard (r.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧
          r.peak.branches + ifs ≤ RoutineDepth.conditionalLimit)
-  execList e (fun _ _ _ _ => none) ords ifs s r.code
+  execList (e.callee id) (fun _ _ _ _ => none) ords ifs s r.code
 
 /-- Execute admitted directory bytes, preserving early main SUCCESS without
 requiring clean witness exhaustion. Ordinary completion checks the stream. -/
@@ -233,6 +230,7 @@ def run (e : Effects σ) (finish : σ → Bool) (program : Bytes) (s : σ) : Opt
   | .invalid => none
   | .success => some s
   | .code main =>
+    let e := e.located d
     let final ← execList e (invoke e defs) [] 0 s main
     guard (finish final)
     return final

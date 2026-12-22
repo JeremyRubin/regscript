@@ -2,7 +2,7 @@
 
 ## Current release
 
-For the current `0xda` leaf, both C entry point models agree with the
+For the `0xda` leaf, both C entry point models agree with the
 executable specification on whether a spend passes, the budget it leaves,
 and each work counter. The [resident theorem](../../lean/RegScript/BaseModeProof.lean)
 uses the [compact Zstd entry proof](../../lean/RegScript/ZstdABI.lean)
@@ -25,7 +25,7 @@ memory context to null. The wrapper check covers the flat leaf and invalid
 Merkle paths. Run these checks from the current repository root.
 
 ```sh
-for family in operand operand_sequence read write segment_group policy_stack execute_header sigsite verify_wrapper
+for family in operand operand_sequence read write segment_group policy_stack execute_header verify_wrapper
 do
     sh "interpreter/proofs/check_${family}.sh" || exit 1
 done
@@ -83,7 +83,7 @@ covers the entire logical value.
 | ABS_HEIGHT, ABS_TIME, REL_BLOCKS, REL_TIME512 | Raw operands, selectors, dispatch, and all transaction versions, sequence numbers and locktimes. Both sides reject nonminimal, negative and overlong amounts. [Timelock checks](check_timelock.sh) |
 | RES1, RES2 | Both decoded instructions with arbitrary argument bytes and balances. [Reserved-op checks](check_policy_reserved.sh) |
 | IF, REPEAT | Branch selection, enclosing and selected byte ranges, charges, frame setup and next ordinal. The Lean control-flow theorem composes the decoded control rules over arbitrary bodies. [Frame checks](check_control.sh) · [Control theorem](../../lean/RegScript/ControlRefinement.lean) |
-| SIGSITE | All ordinary selectors and site byte widths, cache invalidation, HERE and SAVE with an explicit layout contract. A second check runs the actual layout walk across two nested loops and both branch arms with symbolic counts and active ordinals. [Site checks](check_sigsite.sh) · [Layout interface](check_sigsite_layout.sh) |
+| SIGSITE | All ordinary selectors and site byte widths, cache invalidation, HERE and SAVE with an explicit layout contract. A second check runs the actual layout walk across two nested loops and both branch arms with symbolic counts and active ordinals. See `check_sigsite.sh` and `check_sigsite_layout.sh` at `e93dc658`. |
 
 Shared checks cover every selector encoding, resident destination writes
 including overlapping source slices, and the debit routine. The segment checks cover selector expansion, stack release order and both
@@ -144,18 +144,20 @@ CBMC and Z3 check that short reads, leftover bytes and oversize envelopes
 all reject at either depth, for arbitrary stream contents and both literal
 bytes.
 
-The second template executes SIGHASH into register 0 and compares the
-result against a public 32-byte literal. With an authenticated envelope
-at depth zero or one, an empty stream and successful allocation, C accepts
-exactly when the flag is legal, the callback succeeds, and its digest equals
-the literal. A legal flag makes one request at site `UINT32_MAX`.
-Acceptance spends 31 and dispatches twice, leaving 793 at depth zero
-and 921 at depth one. Rejection clears every public counter.
-The native check quantifies independently over all
-256 flags, both callback outcomes and all bytes of the digest and literal.
-It executes the C handlers and checks both walker passes against their
-instruction boundaries. CBMC and CaDiCaL establish the source result.
-Lean separately checks the corresponding authenticated transaction theorem.
+The updated SIGHASH template compares the digest in register 0 with a
+32-byte literal. With an authenticated leaf at depth zero or one, an empty
+stream and successful allocation, it accepts exactly when the operand
+specifies an assigned literal type and the callback returns that literal.
+Register sources fail because the registers start empty. The callback
+receives the resolved type and position zero with `CODEPOSITION` (the
+first instruction), or `UINT32_MAX` without it. Acceptance spends 31
+and leaves 793 at depth zero or 921 at depth one.
+
+Lean checks the transaction receipt. Native replay covers all 256 operand
+bytes at both depths with matching, mismatching and failed callbacks.
+CBMC checks the same receipt at both depths for an arbitrary operand,
+literal, digest and callback success bit. The harness saves the scan
+span and checks the cursor against it at every instruction boundary.
 [C harness](sighash_receipt.c) · [Transaction theorem](../../lean/RegScript/CSighashReceipt.lean)
 
 ~~~sh
@@ -328,14 +330,13 @@ sh interpreter/proofs/check_ordinals.sh
 ## Native ordinary-instruction dispatch
 
 `CHeader.action_of_op` proves that every successfully framed ordinary
-instruction selects the base, policy or SIGSITE route. The source check
+instruction selects the base or policy route. The source check
 runs the production `walk_header` at every physical offset inside an
 active range, with arbitrary machine data and sufficient counter headroom.
 Zero work rejects before the handler. Otherwise the caller charges one
 unit, increments dispatches and invokes precisely the selected handler.
-Base receives the reader after the header. Policy and SIGSITE receive it
-after the policy kind. SIGSITE also receives the whole original program,
-the absolute header offset and the active ordinal buffer.
+Base receives the reader after the header. Policy receives it after
+the policy kind. The harness checks dispatch with deques disabled.
 
 The handler contract supplies its boolean result and arbitrary successor
 machine and reader. The caller preserves those effects, continues on

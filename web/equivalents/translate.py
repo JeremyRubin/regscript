@@ -56,16 +56,6 @@ def sections(statements):
     return groups
 
 
-def instruction_count(code):
-    total = 0
-    for op, args, yes, no in code:
-        if op == "REPEAT":
-            total += (1 + int(args[0])) * instruction_count(yes)
-        else:
-            total += 1 + instruction_count(yes) + instruction_count(no)
-    return total
-
-
 @dataclass
 class Phi:
     flag: Value
@@ -98,9 +88,7 @@ class Verifier:
         self.reg = dict.fromkeys((f"r{i}" for i in range(15)), literal(b""))
         self.stack = []
         self.alt = []
-        self.site = 0xFFFFFFFF
         self.curve = ["P-521"]
-        self.pc = 0
         self.messages = {}
         self.read_labels = read_labels or {}
 
@@ -183,7 +171,6 @@ class Verifier:
         self.reg[node] = ByteSlice(openings, (count - 1) * size, size)
         digits = slice_bits(self.b, digits, 0, 8 * count, count)
         self.stack.append(ChainBatch(prefix, digits, openings, count, int(end), counter, size))
-        self.pc += count * len(code)
         return True
 
     def base_five_pairs(self, count, code):
@@ -200,7 +187,6 @@ class Verifier:
         pairs = complementary_pairs(self.b, fields, count)
         self.stack.append(PackedCells(pairs, count))
         self.reg[reg] = slice_bits(self.b, pairs, (count - 1) * 16, 16, 2)
-        self.pc += count * len(code)
         return True
 
     def hash(self, values, width):
@@ -251,8 +237,6 @@ class Verifier:
         b, g = self.b, self.get
         instructions = iter(enumerate(code))
         for instruction, (op, args, yes, no) in instructions:
-            pos = self.pc
-            self.pc += op != "REPEAT"
             dst, *a = args
             if op == "REPEAT":
                 count = int(dst) + 1
@@ -260,7 +244,6 @@ class Verifier:
                     continue
                 if count == 12 and is_graph_walk(yes, code[instruction + 1:]):
                     self.reg["r7"] = self.graph_walk(count, yes)
-                    self.pc += count * instruction_count(yes)
                     continue
                 if count == 44 and is_ring_walk(yes, code[instruction + 1:]):
                     assert g("r1") == uint(16381, 8)
@@ -268,7 +251,6 @@ class Verifier:
                     self.reg["r5"], self.reg["r11"] = ring_walk(
                         b, g("r0"), g("r3"), g("r13"), g("r2"), g("r5"), g("r11"), proof,
                     )
-                    self.pc += count * instruction_count(yes)
                     continue
                 depth = fors_depth(count, yes, code[instruction + 1:])
                 if depth:
@@ -276,14 +258,12 @@ class Verifier:
                     ctx = sha_prefix(b, self.vector(digest_args[2:-1]))
                     proof = self.read(ProofArray(count, (1, depth), 16), "fors")
                     self.reg["r13"] = fors_public_key(b, g("r11"), g("r8"), proof, ctx, depth)
-                    self.pc += count * len(yes) + 1
                     continue
                 if is_hypertree(yes, code[instruction + 1:]):
                     proof = self.read(ProofArray(count, (35, 9), 16), "hypertree")
                     self.reg["r13"], self.reg["r10"] = hypertree(
                         b, g("r2"), g("r9"), g("r10"), g("r13"), proof, code[instruction + 1][0] == "HASH",
                     )
-                    self.pc += count * instruction_count(yes)
                     continue
                 previous = self.reg.get("i")
                 for i in range(int(dst) + 1):
@@ -299,7 +279,6 @@ class Verifier:
                 continue
             if op == "CALL":
                 self.execute(self.routines[int(dst[1:])])
-                self.pc = pos + 1
                 continue
             if op == "READ":
                 stem = self.read_labels.get(dst, "bytes")
@@ -315,13 +294,11 @@ class Verifier:
             elif op in ("CONST", "MOVE"):
                 v = g(a[0])
             elif op == "SIGHASH":
-                assert a == ["DEFAULT"]
-                v = TransactionDigest(self.site)
-            elif op == "SIGSITE":
-                self.site = pos if dst == "here" else int.from_bytes(g(dst).data, "big")
-                if a:
-                    self.reg[a[0]] = uint(self.site, 4)
-                continue
+                if a == ["DEFAULT"]:
+                    v = TransactionDigest(0xffffffff)
+                else:
+                    assert a[0] == "DEFAULT|CODEPOSITION"
+                    v = TransactionDigest(a[1])
             elif op == "LOADCURVE":
                 self.curve = args
                 continue
@@ -478,8 +455,8 @@ def tour_policy(body, main):
     # Computing SINGLE requires an output at the current input index.
     body.emit("single_output", None, [], "0x000001000000 OP_TX 0x004000000000 OP_TX OP_LESSTHAN OP_VERIFY",
               "assert!(jet::lt_32(jet::current_index(), jet::num_outputs()))")
-    site = next(i for i, node in enumerate(main) if node[:2] == ("SIGSITE", ["b1"]))
-    verifier.execute(main[site:])
+    path = next(i for i, node in enumerate(main) if node[:2] == ("PATH", ["r7", "b2", "b0", "leaf:2", "1:16", "witness"]))
+    verifier.execute(main[path:])
 
 
 def translate(statements, fixture, entry, witness_layout=None):

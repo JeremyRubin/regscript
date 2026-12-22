@@ -56,7 +56,7 @@ theorem vector_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (header width
     (wire : s.code.unread e.program = width :: count :: sels ++ tail) :
     Option.Rel (fun next vm => next.code.unread e.program = tail ∧ Valid e next sizeMax budget ∧
       view e next = vm) (vector e s ord (header.toNat % 16))
-      (base e.ctx (ord.map UInt8.toNat) header (width :: count :: sels) (view e s)) := by
+      (base e.ctx 0 (ord.map UInt8.toNat) header (width :: count :: sels) (view e s)) := by
   obtain ⟨read, live, rest⟩ := BaseValue.advance good.1 wire
   let next := {s with code := s.code.skip 1}
   have fresh : Valid e next sizeMax budget := ⟨live,good.2⟩

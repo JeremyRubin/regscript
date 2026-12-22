@@ -409,7 +409,7 @@ def check_public_entry(directory, env):
                           '(.call "void *" callMalloc [(.load size)])')
         if name == "CSource/Header/PolicyPaths.lean":
             # Reparse the regenerated switch without changing the reference
-            # services or the symbolic equations for the five path types.
+            # services or the symbolic equations for the four path types.
             text = text.replace("table.paths", "changed.paths")
             text = change(text, "private def paths :", """def scan := cPrograms! "verify.c" ["scan_policy"]
 check_clang_table scan 1 as scan_read
@@ -417,31 +417,10 @@ private def changed := (decode scan[0].program).get (by rfl)
 
 private def paths :""")
         if name == "Verifier/Programs/Walk.lean":
-            # Keep all eight changes parseable so that the word and
-            # control proofs, including each bound, fail independently.
-            start = text.index("def signatureSite : Program")
-            end = text.index("def enterRepeat : Program", start)
-            site = text[start:end]
-            site = change(site, '(.enumVal "SIGSITE_HERE")', '(.enumVal "SIGSITE_SAVE")')
-            save = '(.enumVal "SIGSITE_SAVE"))))])'
-            site = change(site, save, save.replace("SAVE", "HERE"))
-            reg = '(.op ">=" i (.convert .integral i (.load dst))'
-            site = change(site, reg, reg.replace(">=", ">"))
-            site = change(site, '(.convert .integral sz (.num 8 i))', '(.convert .integral sz (.num 4 i))')
-            limit = '(.op ">=" i\n                    (.load (.dot "result" w64 layout))'
-            site = change(site, limit, limit.replace(">=", ">"))
-            site = change(site, "(.num 24 i)", "(.num 16 i)")
-            site = change(site, '(.op ">" i (.load (.dot "len" sz value))',
-                          '(.op ">=" i (.load (.dot "len" sz value))')
-            site = change(site, '(.op "<<" w32 (.load site) (.num 8 i))',
-                          '(.op "<<" w32 (.load site) (.num 7 i))')
-            text = text[:start] + site + text[end:]
             length = ('(.op "&&" i\n                        (.convert .integral i\n'
                       '                          (.call b callRsCompact')
             text = change(text, length, length.replace("&&", "||"))
             text = change(text, '(.op "*" u (.num 6 u)', '(.op "*" u (.num 5 u)')
-            save = '(.op "!=" i\n                              (.convert .integral i (.load selector))'
-            text = change(text, save, save.replace("!=", "=="))
             three = '(.op "=" u arity (.convert .integral u (.num 3 i)))'
             text = change(text, three, three.replace("num 3", "num 2"))
             default = '(.fallback (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))))'
@@ -455,12 +434,6 @@ private def paths :""")
             text = change(text, shift, shift.replace("num 4", "num 3"))
             debit = '(.call b callDebit [(.load m), (.convert .integral sz (.num 1 i))])'
             text = change(text, debit, debit.replace("num 1", "num 2"))
-            count = '(.op "!=" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))'
-            text = change(text, count, count.replace("!=", "=="))
-            save = ('(.arrow "repeat_start" "uint64_t[4]" (.load layout)))\n'
-                    '                          (.load (.arrow "loops" u (.load s))))\n'
-                    '                        (.load (.arrow "next" w64 (.load layout)))')
-            text = change(text, save, save.replace('"next"', '"result"'))
             text = change(text, '(.convert .integral sz (.load count))',
                           '(.convert .integral sz (.load vPrefix))')
             result = '(.cond i (.convert .integral i (.load ok)) (.enumVal "COMPLETE") (.enumVal "INVALID"))'
@@ -469,9 +442,8 @@ private def paths :""")
             text = change(text, path_width, path_width.replace("num 5", "num 4"))
             repeat_op = '\n          (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))'
             policy_op = '(.op "==" i (.load op) (.convert .integral u (.enumVal "OP_POLICY")))'
-            site_test = '(.op "==" i (.convert .integral i (.load kind)) (.enumVal "P_SIGSITE"))'
-            for test in (repeat_op, policy_op, site_test + ')\n', site_test + '\n'):
-                text = change(text, test, test.replace('==', '!='))
+            for test in (repeat_op, policy_op):
+                text = change(text, test, test.replace("==", "!="))
             repeat_marker = '(.op "&&" i\n                  (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))'
             text = change(text, repeat_marker, repeat_marker.replace("&&", "||"))
             batch_outcome = ('callDequeBatch [(.load m), (.load s), (.load scan)])))\n'
@@ -496,7 +468,7 @@ private def paths :""")
             text = change(text, bank, '(.load dst), (.convert .integral u (.load kind))')
             text = change(text, 'callRsBaseOp [(.load m), (.load r), (.load op), (.load dst)]',
                           'callRsBaseOp [(.load m), (.load r), (.load dst), (.load op)]')
-            policy = 'callRsPolicyOp\n                            [(.load m), (.load r), '
+            policy = 'callRsPolicyOp\n                          [(.load m), (.load r), '
             promoted = '(.convert .integral u (.load kind))'
             text = change(text, policy + promoted + ', (.load dst)]',
                           policy + '(.load dst), ' + promoted + ']')
@@ -637,24 +609,20 @@ private def paths :""")
     expect_failure(scratch("CSource/Hash/Path.lean"), "inputs", env, "first", "rounds")
     expect_failure(scratch("CSource/Hash/Policy.lean"), "selection", env, "costs", "widths")
     compile_module("Verifier/Source/Walk.lean")
-    compile_module("CSource/Site/Decode.lean")
-    expect_failure(scratch("CSource/Site/Fields.lean"), "layout_eq", env, "save_eq",
-                   "register_eq", "divisor_eq", "representable", "bytes_eq", "length_eq", "append_eq")
     expect_failure(scratch("CSource/Header/PolicyPaths.lean"), "literal", env,
-                   "marker", "fixed", "site", "curve")
+                   "marker", "fixed", "curve")
     expect_failure(scratch("CSource/Walk/Driver.lean"), "initial_eq", env, "driver_eq")
     expect_failure(scratch("CSource/Walk/Step.lean"), "body_eq", env)
     expect_failure(scratch("CSource/Walk/Repeat/IR.lean"), "revisit", env)
     compile_module("CSource/Header/Arms.lean")
     compile_module("CSource/Header/Calls.lean")
-    expect_failure(scratch("CSource/Header/Layout.lean"), "count_eq", env, "record_eq")
     expect_failure(scratch("CSource/Header/Dispatch.lean"), "split_eq", env,
                    "repeat_eq", "policy_eq", "marker_eq", "paid_eq")
     expect_failure(scratch("CSource/Header/Batch.lean"), "allows_eq", env, "result_eq")
     expect_failure(scratch("CSource/Header/Invoke.lean"), "outside_eq", env, "arguments_eq", "result_eq")
     expect_failure(scratch("CSource/Header/Bank.lean"), "allowed", env, "arguments_eq", "result_eq")
     expect_failure(scratch("CSource/Header/Ordinary.lean"), "base_args", env,
-                   "policy_args", "forbidden_eq", "site_eq", "base_result", "policy_result")
+                   "policy_args", "base_result", "policy_result")
     expect_failure(scratch("CSource/Header/Control.lean"), "loop_limit", env,
                    "branch_limit", "too_long", "charge_eq", "loop_args", "branch_args")
     compile_module("CSource/Header/BaseRead.lean")
@@ -811,7 +779,7 @@ def check_programs(directory, env):
     expect_failure(scratch(LEAN / "RegScript/ZstdSequences.lean"), "sequence_casts", env)
     compile_module("OperandTrees")
     compile_module("CSource/Memory/Site")
-    expect_failure(scratch(LEAN / "RegScript/CSource/Value/Cache.lean"), "select_view", env)
+    expect_failure(scratch(LEAN / "RegScript/CSource/Value/Cache.lean"), "select_site_source", env)
     compile_module("Verifier/Source/Walk")
     expect_failure(scratch(LEAN / "RegScript/CSource/Walk/Repeat/IR.lean"), "last", env)
     expect_failure(scratch(LEAN / "RegScript/CSourceCharge.lean"), "spanUnits_exact", env,
@@ -847,6 +815,10 @@ def main():
         check_c(root, env, "CSource/Dispatch/Base", "interpreter/internal.h",
                 ("OP_JOIN = 6", "OP_JOIN = 16", "route_eq"),
                 ("OP_PATH = 7", "OP_PATH = 17", "route_eq"))
+        check_c(root, env, "Verifier/Source/Value", "interpreter/values.c",
+                ("r->pos - 2 - m->program_start", "r->pos - 1 - m->program_start", "sighash_source"),
+                ("m->cached_flags = 0;", "m->cached_flags = 1;", "sighash_source"),
+                ("value.len != 1) return false;", "value.len > 1) return false;", "sighash_source"))
         check_c(root, env, "Verifier/Source/Batch", "interpreter/verify.c",
                 ("previous + delta", "previous - delta", "batch_argument_source"),
                 ("id >= arities.len", "id > arities.len", "batch_visit_source"),
@@ -865,8 +837,6 @@ def main():
                 ("slot[1] << 8", "slot[1] << 7", "codec_source"),
                 ("if (oldest) bank->first = deque_index(bank, 1);",
                  "if (oldest) bank->first = deque_index(bank, 2);", "ring_read"))
-        check_c(root, env, "CSource/Value/Cache", "interpreter/memory.c",
-                ("m->cached_flags = 0;", "m->cached_flags = 1;", "select_site_source"))
         check_c(root, env, "CSourceWrite", "interpreter/memory.c",
                 ("slot < w->resident_slots;", "slot <= w->resident_slots;", "resident_source"),
                 ("if (len > w->cell_width)", "if (len >= w->cell_width)", "cells_source"),

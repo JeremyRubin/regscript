@@ -10,6 +10,7 @@ extern uint8_t regscript_sighash_slot(uint8_t);
 typedef struct {
     RsSpan program;
     uint8_t flag;
+    uint32_t position;
     const uint8_t *digest;
     bool host_ok;
     unsigned authentications, requests;
@@ -29,7 +30,7 @@ static bool sighash(void *user, uint8_t flag, uint32_t site, uint8_t out[32])
 {
     Host *h = user;
     assert(h->authentications == 1 && !h->requests);
-    assert(flag == h->flag && site == UINT32_MAX);
+    assert(flag == h->flag && site == h->position);
     ++h->requests;
     if (!h->host_ok) return false;
     memcpy(out, h->digest, 32);
@@ -50,8 +51,9 @@ int main(void)
     };
     uint8_t digest[32];
     __CPROVER_havoc_object(digest);
-    Host host = {.program = witness[1], .flag = flag, .digest = digest, .host_ok = nondet_bool()};
-    bool legal = regscript_sighash_slot(flag) < 7;
+    Host host = {.program = witness[1], .flag = flag & 0xbf,
+                 .position = flag & 0x40 ? 0 : UINT32_MAX, .digest = digest, .host_ok = nondet_bool()};
+    bool legal = regscript_sighash_slot(host.flag) < 7;
     uint8_t mismatch = 0;
     for (size_t i = 0; i < sizeof(digest); ++i) {
         mismatch |= program[sizeof(program) - sizeof(digest) + i] ^ digest[i];
@@ -69,4 +71,5 @@ int main(void)
     assert(result.dispatches == (expected ? 2u : 0u) && !result.hash_calls && !result.hash_blocks);
     assert(rs_workspace_error(workspace) == RS_WORKSPACE_OK);
     rs_workspace_destroy(workspace);
+    return 0;
 }

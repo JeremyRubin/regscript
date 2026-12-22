@@ -17,7 +17,7 @@ theorem pooled_receipt (env : Environment) (host : ReleaseMachine.Host) (auth : 
     rw [found] at accepted
     obtain ⟨framed,_,initial,entry,done,_⟩ := (success_iff _ _ _ _).mp accepted
     have entered := (entry_arithmetic (ReleasePublic.decoded_bounded framed) entry).2.2
-    exact (PhysicalBody.conserved (PhysicalSite.engine env.layoutScratch) env.order env.workspace env.scratch
+    exact (PhysicalBody.conserved Physical.engine env.order env.workspace env.scratch
       host input.decoded input.stream initial r (by have := ticks.toNat_lt; omega) done).trans entered
 
 end RegScript.CSource.ReleaseVerifier

@@ -15,7 +15,7 @@ theorem joinSource (host : Host) (os : List Nat) (pc : Nat) (h : UInt8) (args : 
     ordinary host os pc h args st=
       (limited os.head? 520 {st with code:=args}).bind (fun q => joinFinish (h.toNat%16) q.1 q.2) := by
   have fam : (ReleaseMachine.family h).val=6 := family
-  have op : execute host os pc h=baseTarget false host os.head? (h.toNat%16) (.helper .join) := by
+  have op : execute host os pc h=baseTarget false host os.head? pc (h.toNat%16) (.helper .join) := by
     simp [execute,fam,CSource.BaseExec.wire]
   rw [ordinary,op]
   simp only [baseTarget,CSource.ReleaseEffects.segments_eq,CSource.ReleaseEffects.choose_eq,effects,Bool.false_eq_true,if_false,bind,limited]

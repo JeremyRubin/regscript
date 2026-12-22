@@ -22,23 +22,33 @@ theorem scan_program (flag : UInt8) (literal : Bytes) (width : literal.length = 
   rfl
 
 /-- The constant embedded in the witness program pins the 32 bytes returned
-at the initial SIGHASH site. The host may fail and the flag is unrestricted. -/
+for either position mode. Register operands fail on the empty initial file. -/
 theorem leaf_iff (ctx : Context) (flag : UInt8) (literal stream : Bytes)
     (width : literal.length = 32) (budget left : Nat) :
     evalLeaf ctx (program flag literal) stream budget = some (.normal left) ↔
-      CCrypto.sighashSlot flag < 7 ∧ ctx.sighash 0xffffffff flag = some literal ∧
+      CCrypto.sighashSlot (flag &&& 0xbf) < 7 ∧
+      ctx.sighash (codePosition 0 flag) (flag &&& 0xbf) = some literal ∧
       stream = [] ∧ budget = left + spent := by
   refine (leafVC_iff ctx _ stream budget (· = some (.normal left))).symm.trans ?_
   rw [leafVC, scan_program flag literal width]
-  have valid : (CCrypto.sighashSlot flag < 7) ↔
-      flag = 0 ∨ flag = 1 ∨ flag = 2 ∨ flag = 3 ∨ flag = 129 ∨ flag = 130 ∨ flag = 131 := by
-    have h := congrArg (· = true) (CCrypto.sighashSlot_valid flag)
+  have valid : ∀ t : UInt8, (CCrypto.sighashSlot t < 7) ↔
+      t = 0 ∨ t = 1 ∨ t = 2 ∨ t = 3 ∨ t = 129 ∨ t = 130 ∨ t = 131 := by
+    intro t
+    have h := congrArg (· = true) (CCrypto.sighashSlot_valid t)
     simpa only [decide_eq_true_eq, List.contains_iff_mem, List.mem_cons, List.not_mem_nil,
       or_false] using Iff.of_eq h.symm
   simp only [codeVC, instrVC, reduceCtorEq]
+  by_cases reg : 16 ≤ (flag &&& 191).toNat ∧ (flag &&& 191).toNat < 31
+  · have bad : ¬ CCrypto.sighashSlot (flag &&& 191) < 7 := by
+      rw [valid]
+      generalize (flag &&& 191) = v at *
+      rintro (rfl|rfl|rfl|rfl|rfl|rfl|rfl) <;> contradiction
+    simp only [UInt8.toNat_and, UInt8.reduceToNat] at reg
+    simp [observe_bind, observe_debit, observe.eq_1, base, hashType, reg, bad]
+  simp only [UInt8.toNat_and, UInt8.reduceToNat] at reg
   simp [instrVC, observe_bind, observe_debit, observe_guard, observe.eq_2,
-    base, Machine.write, Machine.source, finish, width, units, spent, valid]
-  cases host : ctx.sighash 4294967295 flag with
+    base, hashType, reg, Machine.write, Machine.source, finish, width, units, spent, valid]
+  cases host : ctx.sighash (codePosition 0 flag) (flag &&& 191) with
   | none => simp [observe]
   | some bytes =>
     simp [observe]
@@ -47,9 +57,11 @@ theorem leaf_iff (ctx : Context) (flag : UInt8) (literal stream : Bytes)
 private theorem exact_leaf (ctx : Context) (flag : UInt8) (literal : Bytes) (width : literal.length = 32)
     (left : Nat) :
     evalLeaf ctx (program flag literal) [] (left + spent) =
-      if CCrypto.sighashSlot flag < 7 ∧ ctx.sighash 0xffffffff flag = some literal then
+      if CCrypto.sighashSlot (flag &&& 0xbf) < 7 ∧
+      ctx.sighash (codePosition 0 flag) (flag &&& 0xbf) = some literal then
         some (.normal left) else none := by
-  by_cases ok : CCrypto.sighashSlot flag < 7 ∧ ctx.sighash 0xffffffff flag = some literal
+  by_cases ok : CCrypto.sighashSlot (flag &&& 0xbf) < 7 ∧
+      ctx.sighash (codePosition 0 flag) (flag &&& 0xbf) = some literal
   · rw [if_pos ok]
     exact (leaf_iff ctx flag literal [] width _ left).mpr ⟨ok.1, ok.2, rfl, rfl⟩
   · rw [if_neg ok]
@@ -84,7 +96,8 @@ theorem checkInput_eq (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (flag :
       (Host.leafHash Hash.sha256 (program flag literal))) :
     let ctx := Host.leafContext tx input idx (program flag literal) none
     Host.checkInput tx idx (Host.leafWitness (program flag literal) [] (if depthOne then siblings else []) none) =
-      if CCrypto.sighashSlot flag < 7 ∧ ctx.sighash 0xffffffff flag = some literal then
+      if CCrypto.sighashSlot (flag &&& 0xbf) < 7 ∧
+      ctx.sighash (codePosition 0 flag) (flag &&& 0xbf) = some literal then
         some (.normal (remaining depthOne)) else none := by
   dsimp only
   rw [Host.checkInput_eq_leaf tx idx input _ [] _ none hi (by cases depthOne <;> decide) hc,

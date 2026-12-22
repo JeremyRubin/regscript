@@ -26,7 +26,9 @@ private def cases : List Case := [
   baseCase "JOIN" [0x64,2,0x80,4], baseCase "PATH" [0x74,4,1,0x82,0,0xff],
   baseCase "DIGITS" [0x94,4,1,3,4], baseCase "SUM_ABS" [0xa4,4,50,2],
   baseCase "VERIFY_EQUAL" [0xc4,0xff,2,0x23,0x81],
-  baseCase "SIGHASH" [0xd4,0x81], baseCase "CHAIN" [0xe4,0,1,5,0,1,4],
+  baseCase "SIGHASH" [0xd4,0x81], baseCase "SIGHASH" [0xd4,0xc1],
+  baseCase "SIGHASH" [0xd2,0x12], baseCase "SIGHASH" [0xd4,0x53],
+  baseCase "CHAIN" [0xe4,0,1,5,0,1,4],
   policyCase "CONST" 0 [3,4,5,6], policyCase "ARG" 1 [],
   policyCase "EQUAL" 2 [0,1], policyCase "TRUTH" 3 [4],
   policyCase "ADD" 4 [0,1], policyCase "SUB" 5 [2,1],
@@ -42,8 +44,6 @@ private def cases : List Case := [
   policyCase "MOVE" 0x15 [2], policyCase "DEPTH" 0x16 [],
   policyCase "PEEK" 0x17 [3], policyCase "TAKE" 0x18 [3] 15,
   policyCase "TOALT" 0x19 [4] 0, policyCase "FROMALT" 0x1a [] 15,
-  policyCase "SIGSITE" 0x1b [4] 0, policyCase "SIGSITE" 0x1b [0xff] 0,
-  policyCase "SIGSITE" 0x1b [0xfe,4] 0,
   { policyCase "ABS_TIME" 0x1c [8] 0 with lockTime := 500000001 },
   { policyCase "REL_TIME512" 0x1d [1] 0 with sequence := 0x40000a },
   policyCase "RES1" 0x1e [0xff] 0, policyCase "RES2" 0x1f [0xff] 0,
@@ -87,7 +87,7 @@ private def cState (st : Machine) : String :=
     | .named i => (Int.ofNat i.val, if i.val = 0 then 32 else 66, [])
     | .explicit w fields => (-1, w, (UInt8.ofNat w :: fields))
   cList [cList values, cSpan st.stream, cStack st.stack, cStack st.alt,
-    toString st.work, toString st.site ++ "u", cList [toString id, toString width, cSpan desc]]
+    toString st.work, cList [toString id, toString width, cSpan desc]]
 
 private def runCase (c : Case) (budget : Nat) : Option Machine := do
   let .program code := Wire.scan c.wire | none

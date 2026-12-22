@@ -52,7 +52,7 @@ theorem invoke (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
       let ops := PresentedWalk.arms s bs cs extra short handlers
       let base := p.routines[id.val].start
       EffectsAt pins ops true false (ProgramTokens.source d false (registers s a).bytes.toList) base
-        (fun _ _ _ => reject) (relative base e) (fun _ _ _ _ => none) rel (AtomPath.Located d true base)) :
+        (fun _ _ _ => reject) (relative base (e.callee id.val)) (fun _ _ _ _ => none) rel (AtomPath.Located d true base)) :
     Option.Rel (rel refs os) (run (ControlBranch.lower (TapeWalk.invoke (PresentedWalk.pins s bs cs extra)
       (PresentedWalk.arms s bs cs extra short handlers) refs ifs id)) f) (ReleaseControl.invoke e defs os ifs id initial) := by
   let d := p.materialize (live.map UInt8.toFin)

@@ -136,7 +136,7 @@ private def value (get : UInt8 → Option Bytes) : Encoding → Option Bytes
 
 private theorem logical (ctx : Context) (ord : Option UInt8) (header : UInt8)
     (family : header.toNat / 16 = 12) (enc : Encoding) (vm : Machine) :
-    base ctx (ord.map UInt8.toNat) header enc.bytes vm =
+    base ctx 0 (ord.map UInt8.toNat) header enc.bytes vm =
       (do
         let get := vm.source (ord.map UInt8.toNat)
         let left ← get (header.toNat % 16).toUInt8
@@ -163,7 +163,7 @@ theorem call_eq (abi : Charge.SizeABI) (f : Operand.Fetch σ) (d : Decoder σ) (
       out.2.spent.toNat + out.2.remaining.toNat = w.spent.toNat + w.remaining.toNat ∧
       {st with work := out.2.remaining.toNat} = m)
       (call abi f l q ord (header.toNat % 16) program r w)
-      (base ctx (ord.map UInt8.toNat) header enc.bytes st) := by
+      (base ctx 0 (ord.map UInt8.toNat) header enc.bytes st) := by
   intro st
   have physical := rhs f l q ord program r enc tail backed input
   change right f l q ord program r = (value (source f l q ord) enc).map _ at physical

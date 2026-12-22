@@ -2,7 +2,6 @@ import RegScript.Nano.Raw.Receipt
 import RegScript.Nano.Original.Scan
 import RegScript.Nano.Mounted.Witness
 import RegScript.Nano.Walk.Curve
-import RegScript.Nano.Walk.Site
 import RegScript.Nano.Hashing.CryptoInit
 
 namespace RegScript.NanoBase.RawSpend
@@ -33,12 +32,9 @@ def handlers (t : TransactionFields.Shape) (p : PresentedFrame.Shape) : TapeWalk
   let code := fun pc bit => ports.source.pin (ports.code pc bit)
   let leaf := fun i bit => src.pin (PresentedFrame.leafPin p i bit)
   let annex := fun i bit => src.pin (PresentedFrame.annexPin p i bit)
-  let word := fun row => (PresentedWalk.word p 64 cells w row).pin
-  let length := word DirectoryMachine.mainSize
-  let here := WalkSite.plan (PresentedWalk.pins p 64 cells w) (word DirectoryMachine.position) length
   let policy := WalkCurve.plan ports.store (curve t p) (by decide) ports.fee code (fun _ _ _ => WalkValue.fail)
   ⟨WalkTransaction.plan (s:=t) (ann:=p.annex) ports (cache t p) (transaction t p work) leaf annex
-    (by decide) length here policy⟩
+    (by decide) policy⟩
 
 /-- One closed scalar program per public wire shape. Instructions, bank
 declarations, byte offsets, signatures and hash results are all live

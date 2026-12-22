@@ -90,7 +90,7 @@ def run (ctx : Context) (wire : Bytes) (s : State) (st : Machine) : Option Machi
       match _hf : CHeader.fromAction header tail with
       | none | some .success => none
       | some (.op args _) =>
-        let next ← Walker.stepWithSite (Native.selectAt wire s.ordinals s.pc) ctx s.ordinals s.pc header args paid
+        let next ← Walker.step ctx s.ordinals s.pc header args paid
         run ctx wire {s with pc := s.pc + 1 + args.length} next
       | some (.loop count body _) =>
         guard (loops s.frames < 4 && body.length > 0)

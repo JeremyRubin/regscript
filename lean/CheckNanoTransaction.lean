@@ -35,7 +35,7 @@ private def check (t : Host.Tx) (ann : Option Bytes) (ops : List (UInt8 × Bytes
   let seq := (t.inputs[1]?.map (·.sequence)).getD 0
   let leaf := (List.range 32).map Nat.toUInt8
   let host : ReleaseMachine.Host := ⟨⟨Hash.sha256,id,id,fun _ _ _ _ => false,Host.sighash Hash.sha256 t 1 leaf ann,
-    t.lockTime,seq,t.version.toNat⟩,fun _ _ => false,fun _ _ _ _ => none,0,fun _ _ => none⟩
+    t.lockTime,seq,t.version.toNat⟩,fun _ _ => false,fun _ _ _ _ => none⟩
   let code := ops.flatMap (fun (h,as) => h::as)
   let fs := src.put (fun _ => false) fun i =>
     let b := i.val/8
@@ -46,8 +46,8 @@ private def check (t : Host.Tx) (ann : Option Bytes) (ops : List (UInt8 × Bytes
   let mut at_ := 0
   for (h,args) in ops do
     action := action.seq (WalkTransaction.plan (s:=s) (ann:=ann.map List.length) p work raw (fun i j => src.pin (wire (32+i.val) j))
-      (fun i j => src.pin (wire (64+i.val) j)) (by decide) (fun j => cursor.pin ⟨j.val,by omega⟩)
-      (fun _ _ => WalkValue.fail) (fun _ _ _ => WalkValue.fail) h at_ (1+args.length))
+      (fun i j => src.pin (wire (64+i.val) j)) (by decide)
+      (fun _ _ _ => WalkValue.fail) h at_ (1+args.length))
     expected := expected.bind (ReleaseMachine.ordinary host [] at_ h args)
     at_ := at_+1+args.length
   let hardware := (evalVector action (Vector.ofFn frame)).map fun vals =>
@@ -71,6 +71,9 @@ def main : IO Unit := do
   unless TxCheck.check t none [(0xd0,[0x82])] [] 24 do throw (IO.userError "sighash budget")
   for flag in ([0,1,2,3,129,130,131] : Bytes) do
     unless TxCheck.check t (some [0x50,1]) [(0xd0,[flag])] [] 100 do throw (IO.userError s!"signature mode {flag}")
-  unless TxCheck.check t none [(0xd0,[130]),(0xd0,[130]),(0xb0,[0x1b,1]),(0xd0,[130]),(0xb0,[0x1b,1])]
-    [1,0] 200 do throw (IO.userError "site change or cache hit")
-  IO.println "22 transaction opcode sequences matched release, including all seven flags, site changes and all four timelocks"
+  unless TxCheck.check t none [(0xd0,[130]),(0xd0,[130]),(0xd0,[0xc2]),(0xd0,[130])]
+    [] 200 do throw (IO.userError "position change or cache hit")
+  for v in ([[],[0],[1],[0x81],[0x40],[0,1]] : List Bytes) do
+    unless TxCheck.check t none [(0xd0,[1]),(0xd0,[0x51])] v 100 do
+      throw (IO.userError s!"positioned register hash type {v}")
+  IO.println "28 transaction opcode sequences matched release, including register types and position changes"

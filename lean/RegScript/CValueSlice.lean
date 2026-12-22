@@ -63,7 +63,7 @@ theorem slice_base (ctx : Context) (iter : Option Nat) (header flags start size 
     (st : Machine) (source : Bytes) (ordinal : Nat) (op : header.toNat / 16 = 3)
     (lookup : st.source iter (flags &&& 63) = some source)
     (indexed : (if flags.toNat &&& 64 != 0 then iter else some 0) = some ordinal) :
-    base ctx iter header [flags,start,size,out] st = (do
+    base ctx 0 iter header [flags,start,size,out] st = (do
       let unit := if flags.toNat ≥ 128 then 8 else 1
       let offset := (start.toNat + ordinal * size.toNat) * unit
       let bits := size.toNat * unit

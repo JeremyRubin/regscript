@@ -135,7 +135,7 @@ theorem chain_eq (e : MixedExec.Env σ) (s : MixedExec.State σ) (ord : Option U
     (wire : s.code.unread e.program = src :: addr :: stop :: packed :: count :: sels ++ tail) :
     Option.Rel (fun next vm => next.code.unread e.program = tail ∧ MixedExec.Valid e next sizeMax budget ∧
       MixedExec.view e next = vm) (chainWith (some (call sha)) e s ord (header.toNat % 16))
-      (base e.ctx (ord.map UInt8.toNat) header (src :: addr :: stop :: packed :: count :: sels) (MixedExec.view e s)) :=
+      (base e.ctx 0 (ord.map UInt8.toNat) header (src :: addr :: stop :: packed :: count :: sels) (MixedExec.view e s)) :=
   chainWith_eq _ e s ord _ _ _ _ _ _ _ family tail good small (faithful sha e.ctx law) size wire
 
 end RegScript.CSource.NativeHashChain

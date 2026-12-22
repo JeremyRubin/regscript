@@ -23,7 +23,7 @@ structure State where
   dispatched : Nat := 0
   hashCalls : Nat := 0
   hashBlocks : Nat := 0
-  cache : CSource.Sighash.Cache := ⟨0xffffffff, 0, fun _ => ⟨List.replicate 32 0, by simp⟩⟩
+  cache : CSource.Sighash.Cache := ⟨0, 0, fun _ => ⟨List.replicate 32 0, by simp⟩⟩
   curve : Domain := .named 1
 
 def State.site (s : State) : Nat := s.cache.site.toNat

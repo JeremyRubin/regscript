@@ -18,7 +18,7 @@ theorem join_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (header count :
     (wire : s.code.unread e.program = count :: sels ++ tail) :
     Option.Rel (fun next vm => next.code.unread e.program = tail ∧ Valid e next sizeMax budget ∧
       view e next = vm) (join e s ord (header.toNat % 16))
-      (base e.ctx (ord.map UInt8.toNat) header (count :: sels) (view e s)) := by
+      (base e.ctx 0 (ord.map UInt8.toNat) header (count :: sels) (view e s)) := by
   have read := Segments.call_eq e s ord count sels tail good small size wire
   simp only [join, base, family, bind]
   cases lhs : Segments.call e s ord <;> rw [lhs] at read

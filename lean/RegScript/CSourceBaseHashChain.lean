@@ -122,7 +122,7 @@ theorem chainWith_eq (backend : Option ChainHost) (e : Env σ) (s : State σ) (o
     (wire : s.code.unread e.program = src :: addr :: stop :: packed :: count :: sels ++ tail) :
     Option.Rel (fun next vm => next.code.unread e.program = tail ∧ Valid e next sizeMax budget ∧
       view e next = vm) (chainWith backend e s ord (header.toNat % 16))
-      (base e.ctx (ord.map UInt8.toNat) header (src :: addr :: stop :: packed :: count :: sels) (view e s)) := by
+      (base e.ctx 0 (ord.map UInt8.toNat) header (src :: addr :: stop :: packed :: count :: sels) (view e s)) := by
   obtain ⟨_, l₁,r₁⟩ := BaseValue.advance good.1 wire
   obtain ⟨_, l₂,r₂⟩ := BaseValue.advance l₁ r₁
   obtain ⟨rs,l₃,r₃⟩ := BaseValue.advance l₂ r₂
@@ -191,7 +191,7 @@ theorem chain_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (header src ad
     (wire : s.code.unread e.program = src :: addr :: stop :: packed :: count :: sels ++ tail) :
     Option.Rel (fun next vm => next.code.unread e.program = tail ∧ Valid e next sizeMax budget ∧
       view e next = vm) (chain e s ord (header.toNat % 16))
-      (base e.ctx (ord.map UInt8.toNat) header (src :: addr :: stop :: packed :: count :: sels) (view e s)) :=
+      (base e.ctx 0 (ord.map UInt8.toNat) header (src :: addr :: stop :: packed :: count :: sels) (view e s)) :=
   chainWith_eq none e s ord _ _ _ _ _ _ _ family tail good small (by intro h eq; contradiction) size wire
 
 theorem chainWith_len {backend : Option ChainHost} {e : Env σ} {s next : State σ} {ord : Option UInt8} {dst : Nat}

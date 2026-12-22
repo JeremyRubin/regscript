@@ -16,8 +16,8 @@ for depth in 0 1; do
 
     # Bound both byte comparisons at their full width, and both native walks at
     # two header visits plus the terminal visit. CBMC checks each loop bound.
-    cbmc --64 --external-sat-solver "$(lean --print-prefix)/bin/cadical" \
+    cbmc --arrays-uf-always --64 --object-bits 16 --external-sat-solver "$(lean --print-prefix)/bin/cadical" \
         --no-malloc-may-fail --unsigned-overflow-check --unwind 1 \
-        --unwindset walk.0:3,rs_verify.0:4,main.0:33,memcmp.0:33 --unwinding-assertions \
+        --unwindset walk.0:3,verify_input.0:4,main.0:33,memcmp.0:33 --unwinding-assertions \
         --slice-formula --drop-unused-functions "$out/checked"
 done

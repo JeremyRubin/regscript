@@ -823,6 +823,11 @@ structure SighashSpec where
 
 def SighashSpec.handler (spec : SighashSpec) : Program :=
   let r : Expr := (.param "r" "Reader *")
+  let operand : Expr := .var "operand" w8
+  let value : Expr := .var "value" "RsSpan"
+  let position : Expr := .var "position" w32
+  let reg : Expr := .enumVal "REGISTER_TYPE"
+  let modifier : Expr := .enumVal "CODEPOSITION"
   let flag : Expr := (.var "flag" w8)
   let m : Expr := (.param "m" "Machine *")
   let index : Expr := (.var "index" u)
@@ -830,12 +835,30 @@ def SighashSpec.handler (spec : SighashSpec) : Program :=
   ⟨"sighash", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
     (.block
       [
-        (.declare [(.named "flag" w8)]),
+        (.declare [(.named "operand" w8)]),
         (.branch
           (.op "||" i
-            (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" flag)]))
+            (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" operand)]))
             (.unary "!" i (.call b callDebit [(.load m), (.convert .integral sz (.num spec.cost i))])))
           (.ret (.convert .truth b .no))
+          .absent),
+        (.declare [(.initialized "flag" w8 (.convert .integral w8
+          (.op "&" i (.convert .integral i (.load operand)) (.unary "~" i modifier))))]),
+        (.branch
+          (.op "&&" i
+            (.op ">=" i (.convert .integral i (.load flag)) reg)
+            (.op "<" i (.convert .integral i (.load flag)) (.op "+" i reg (.enumVal "RS_REGISTERS"))))
+          (.block [
+            (.declare [(.named "value" "RsSpan")]),
+            (.branch
+              (.op "||" i
+                (.unary "!" i (.call b callRsSource [(.load m),
+                  (.convert .integral w8 (.op "-" i (.convert .integral i (.load flag)) reg)),
+                  (.unary "&" "RsSpan *" value)]))
+                (.op "!=" i (.load (.dot "len" sz value)) (.convert .integral sz (.num 1 i))))
+              (.ret (.convert .truth b .no)) .absent),
+            (.eval (.op "=" w8 flag (.convert .unqual w8
+              (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" value)) (.num 0 i)))))])
           .absent),
         (.declare [(.named "index" u)]),
         (.branch
@@ -851,6 +874,23 @@ def SighashSpec.handler (spec : SighashSpec) : Program :=
                   (.op "-" u (.convert .integral u (.load flag)) (.hex spec.largeFirst u))
                   (.convert .integral u (.num spec.bias i)))))
             (.ret (.convert .truth b .no)))),
+        (.declare [(.initialized "position" w32 (.maxVal 32))]),
+        (.branch
+          (.op "&" i (.convert .integral i (.load operand)) modifier)
+          (.eval (.op "=" w32 position (.cast .integral w32 (.group
+            (.op "-" "long"
+              (.op "-" "const uint8_t *"
+                (.op "+" "const uint8_t *"
+                  (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
+                  (.load (.arrow "pos" sz (.load r))))
+                (.num 2 i))
+              (.load (.arrow "program_start" "const uint8_t *" (.load m))))))))
+          .absent),
+        (.branch (.op "!=" i (.load (.arrow "cached_position" w32 (.load m))) (.load position))
+          (.block [
+            (.eval (.op "=" w32 (.arrow "cached_position" w32 (.load m)) (.load position))),
+            (.eval (.op "=" w8 (.arrow "cached_flags" w8 (.load m)) (.convert .integral w8 (.num 0 i))))])
+          .absent),
         (.branch
           (.unary "!" i
             (.group
@@ -875,7 +915,7 @@ def SighashSpec.handler (spec : SighashSpec) : Program :=
                           (.arrow "user" "void *const"
                             (.load (.arrow "v" "const RsVerifier *" (.load m))))),
                         (.load flag),
-                        (.load (.arrow "site" w32 (.load m))),
+                        (.load position),
                         (.convert .array "uint8_t *"
                           (.index "uint8_t[32]"
                             (.convert .array "uint8_t (*)[32]"

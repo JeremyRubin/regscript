@@ -13,7 +13,6 @@ import RegScript.RV.Load.Emit
 import RegScript.RVSlot
 import RegScript.RVUleb
 import RegScript.RVReaderCompact
-import RegScript.RVSite
 import RegScript.RVChargeMemory
 import RegScript.RVPricing
 import RegScript.RVZstd

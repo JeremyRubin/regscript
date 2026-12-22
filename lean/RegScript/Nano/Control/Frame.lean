@@ -110,11 +110,9 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
     | .call => CallFrame.read d.routines.length definition h rest
     | .bank => BankFrame.read h k rest
     | .policy =>
-      guard (!(definition && k.toNat = 0x1b))
       return .ordinary (← Framing.policy h k rest)
 
 @[local simp] private theorem zeroKind : ReleaseControl.policyMarker 0=false := rfl
-@[local simp] private theorem siteKind : ReleaseControl.policyMarker 27=false := rfl
 
 theorem frame_eq : frame = ReleaseControl.frame := by
   funext d definition loops h tail
@@ -128,9 +126,9 @@ theorem frame_eq : frame = ReleaseControl.frame := by
       · simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, marker]
       · by_cases batch : k.toNat = 62 <;> by_cases call : k.toNat = 63 <;>
           by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 166 <;>
-          cases definition <;> by_cases site : k.toNat = 27 <;>
+          cases definition <;>
           simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame,
-            marker, batch, call, bank, site, guard, zero, CallFrame.read_operands, Framing.policy_eq, BankFrame.read_eq, BatchRecord.scan_eq]
+            marker, batch, call, bank, guard, zero, CallFrame.read_operands, Framing.policy_eq, BankFrame.read_eq, BatchRecord.scan_eq]
   · simp [frame, route_eq, ReleaseControl.frame, fam, Framing.ordinary_eq _ _ fam]
 
 def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=

@@ -24,10 +24,10 @@ theorem scanBase_eq (h : UInt8) (mem : Bytes) (r : Reader) :
 def scanPolicy (k : UInt8) (mem : Bytes) (r : Reader) : Option Frame := do
   let result ← PolicyScan.execute (2^64-1) k mem r
   match result with
-  | none => observe policy.toHandler .invalid none
-  | some (.marker _) => observe policy.toHandler .marker none
+  | none => observe policy .invalid none
+  | some (.marker _) => observe policy .marker none
   | some (.complete next) =>
-    observe policy.toHandler .complete (some (PolicyRead.observed k mem r (.complete next)))
+    observe policy .complete (some (PolicyRead.observed k mem r (.complete next)))
 
 theorem scanPolicy_eq {mem : Bytes} {r : Reader} {sizeMax : Nat}
     (live : r.Live mem sizeMax) (narrow : sizeMax < 2^32) (k : UInt8) :

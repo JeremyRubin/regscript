@@ -72,7 +72,6 @@ private theorem release (d : Directory) (defn : Bool) (n : Nat) (h sel : UInt8) 
       · simp [Option.bind_eq_some_iff] at read
       split at read
       · exact False.elim (ReleaseControl.bankFrame_ne_ordinary _ _ _ _ read)
-      split at read <;> first | contradiction | skip
       simp [Option.bind_eq_some_iff] at read
       unfold ReleaseControl.policy at read
       split at read

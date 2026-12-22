@@ -4,7 +4,7 @@ import RegScript.CSource.Dispatch.Switch
 namespace RegScript.CSource.ReleaseRoute
 
 /-- The effects selected by the production rs_policy_op switch after the
-header has handled IF, SIGSITE and upgrade markers. -/
+header has handled IF and upgrade markers. -/
 inductive Arm where
   | literal | boundary | arithmetic | byteop | hash | equal | binaryTruth | unaryTruth
   | size | move | depth | stackAt | toAlt | fromAlt | timelock | reserved

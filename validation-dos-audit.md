@@ -336,12 +336,42 @@ in addition to dispatch. Each read advances the cursor.
 
 The entry scan visits both arms of a conditional in wire order and
 each encoded loop body once. A literal can be skipped by length. The
-entry scan adds at most one linear pass over the physical program bytes per
+entry scan adds at most one linear pass over the decoded program bytes per
 input, separate from the dispatch count. A streaming implementation
 needs at most 32 conditional levels and four loop levels of nested
 state. After the scan, only the selected arm executes and can consume
 witness data. [Register Script scan](register-script.md#scan-for-success) ·
 [Register interpreter](demo/register_vm.py)
+
+For the resident C walker, let $P$ be the decoded program length and
+$T$ the ticks debited during execution. **Control traversal takes
+$O(P + T)$ time.** The directory scanner visits each stored routine
+body once. An alias copies a descriptor. Scanning a call checks its ID
+without entering the routine. During execution, each instruction and
+each batch invocation pays a dispatch tick. A branch skips the unused
+arm by length. Closing a frame takes constant work, and each repeat or
+batch has at most 256 visits. The walker obtains a signature position
+by subtracting the program origin from the header address.
+[Walker and routine directory](interpreter/verify.c) ·
+[Position lookup](interpreter/values.c)
+
+Program length alone gives a different comparison. A routine containing
+$n$ ordinary instructions and $n$ calls to it can fit in $O(n)$ bytes.
+Completing all calls requires $n^2$ body dispatches and at least $n^2$
+ticks. With insufficient funding, execution stops at the failed debit.
+For example, a single routine of $n$ empty constants written to register
+zero, invoked by $n$ direct calls with a 100,000 CU contribution, gives
+the following receipts in both the C and Python interpreters.
+
+| $n$ | Decoded bytes | Dispatches | Ticks spent |
+|---:|---:|---:|---:|
+| 64 | 391 | 4,160 | 4,210 |
+| 128 | 775 | 16,512 | 16,610 |
+| 256 | 1,543 | 65,792 | 65,986 |
+
+The traversal bound excludes host callbacks, initial memory clearing
+and decoding. The [sighash assumptions](#commitment-checks-sighash-and-delegation)
+below describe the host work needed on cache misses.
 
 The RegScript leaf reads and replaces live entries by age using a
 ring index. Removing either endpoint updates the first index or count.
@@ -446,15 +476,12 @@ that spends them. The model receives these hashes already computed.
 Each `SIGHASH` pays 25 units plus one for the instruction, giving the
 615,384-request cap.
 
-The VM caches up to seven digests for the current signature site. The
-site starts at `0xffffffff`. `SIGSITE` sets it from an unsigned scalar
-or the expanded instruction index. Changing the site clears those cached
-digests, so returning to a previous site can require another hash.
-`SIGHASH` charges the full amount on a cache hit.
-`SIGSITE here`, with or without a register, can count the conceptual
-`REPEAT` expansion with one more scan of the encoded program and the
-same bounded control depth. Each invocation funds that scan at one
-work unit per eight program bytes rounded up.
+The VM fills one cache slot on first use of a hash type at the current
+position. Each `SIGHASH` requests at most one digest from the host.
+For example, `DEFAULT`, `ALL`, `DEFAULT` at the unset position require two
+requests. Changing to a header offset invalidates all seven slots,
+and returning to the unset position makes the next `DEFAULT` miss again.
+Each invocation pays the full charge even on a cache hit. Reading the offset takes constant time.
 `BIP340SCHNORR` consumes the supplied message directly. Stack Script can
 likewise use many code separators. Reuse transaction aggregates across
 sites and ensure P2MR selects the precomputation in the host validator.
@@ -636,7 +663,7 @@ retained packed size and its peak decoding memory are different metrics.
 The following work remains before selecting activation parameters.
 
 1. Compare an independent implementation with the register draft and
-   its vectors, including branch boundaries, loops, signature sites,
+   its vectors, including branch boundaries, loops, SIGHASH offsets,
    termination and work charges.
 2. Exercise the complete validation entry point with commitment failure,
    late rejection, and mixed P2MR and ordinary inputs. Verify commitment
@@ -647,7 +674,7 @@ The following work remains before selecting activation parameters.
    same hardware as the baseline. Compare Schnorr, ordinary hashing and
    deep stack movement on tapscript with their register counterparts.
    Include register dispatch, branch selection, segment handling,
-   indexed hash rounds, and signature-site cache misses. Measure witness
+   indexed hash rounds, and SIGHASH cache misses across positions. Measure witness
    decoding and cold spent-output access for both. Publish results
    for slower supported hardware and multiple worker counts before
    selecting the tariff.

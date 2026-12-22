@@ -1,7 +1,7 @@
 import RegScript.Nano.Control.AtomBytes
 import RegScript.Nano.Arithmetic.Arm
 import RegScript.Nano.Raw.Verifier
-import RegScript.Nano.Mounted.Located
+import RegScript.Nano.Mounted.Timelock
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.RawSpend
@@ -18,15 +18,14 @@ private theorem readPolicy (s : PresentedFrame.Shape) (cells extra : Nat)
     (op : UInt8) (h : UInt8) (family : h.toNat/16=11) (pc len : Nat) (f : Frame (PresentedExecution.Machine s cells extra))
     (next : Handlers (PresentedExecution.Machine s cells extra))
     (byte : octet f ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1))=op)
-    (used : (op=0x1b ∨ ∃ mode : CTimelock.Mode,op=mode.op) ∨ op=35 ∨ op=36) :
+    (used : (∃ mode : CTimelock.Mode,op=mode.op) ∨ op=35 ∨ op=36) :
     let chosen := PresentedExecution.handlers s cells extra next
     eval ((PresentedWalk.arms s 64 cells (PresentedExecution.workspace extra) (by decide) chosen).policy h op pc len) f=
       eval (next.ordinary h pc len) f := by
   let p := PresentedExecution.ports s cells extra
   have arithmetic : ¬WalkArithmetic.handles op.toNat ∧ ¬(44≤op.toNat ∧ op.toNat≤46) ∧
       WalkOrdinary.decode op.toNat=none ∧ ¬(22≤op.toNat ∧ op.toNat≤26) := by
-    rcases used with (rfl|⟨mode,rfl⟩)|rfl|rfl
-    · decide
+    rcases used with ⟨mode,rfl⟩|rfl|rfl
     · cases mode <;> decide
     · decide
     · decide
@@ -36,21 +35,20 @@ private theorem readPolicy (s : PresentedFrame.Shape) (cells extra : Nat)
   simp only [PresentedExecution.handlers,WalkHashOps.plan,family]
   change eval (.word ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
   rw [readByte _ op f _ byte]
-  have notHash : op.toNat≠14 := by rcases used with (rfl|⟨mode,rfl⟩)|rfl|rfl <;> first | decide | cases mode <;>decide
+  have notHash : op.toNat≠14 := by rcases used with ⟨mode,rfl⟩|rfl|rfl <;> first | decide | cases mode <;>decide
   simp only [if_neg notHash,WalkFields.plan,family,if_neg (by decide : ¬11=10),WalkPayload.plan]
   change eval (.word ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
   rw [readByte _ op f _ byte]
-  rcases used with (rfl|⟨mode,rfl⟩)|rfl|rfl
-  · rfl
+  rcases used with ⟨mode,rfl⟩|rfl|rfl
   · cases mode <;> rfl
   · rfl
   · rfl
 
 /-- Every dispatcher between the scanner and the raw transaction arm
-selects the same located, explicit, timelock or curve policy operation. -/
+selects the same timelock or curve policy operation. -/
 theorem rawExtensionRoute (s : PresentedFrame.Shape) (t : TransactionFields.Shape) (defs : Bool)
     (call : Call (Machine t s work)) (pc len : Nat) (refs : List (Ordinal _)) (ifs : Nat) (f : Frame (Machine t s work))
-    (h op : UInt8) (family : h.toNat/16=11) (used : (op=0x1b ∨ ∃ mode : CTimelock.Mode,op=mode.op) ∨ op=35 ∨ op=36) :
+    (h op : UInt8) (family : h.toNat/16=11) (used : (∃ mode : CTimelock.Mode,op=mode.op) ∨ op=35 ∨ op=36) :
     let extra := storage t work
     let tape := PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)
     let arm := PresentedWalk.arms s 64 cells (PresentedExecution.workspace extra) (by decide) (PresentedExecution.handlers s cells extra (handlers t s))
@@ -59,14 +57,14 @@ theorem rawExtensionRoute (s : PresentedFrame.Shape) (t : TransactionFields.Shap
   dsimp only
   intro hd sel
   rw [TapeBytes.policy _ _ _ _ _ _ _ _ _ _ _ hd sel family (by
-    rcases used with (rfl|⟨mode,rfl⟩)|rfl|rfl <;> first | decide | cases mode <;> decide)]
+    rcases used with ⟨mode,rfl⟩|rfl|rfl <;> first | decide | cases mode <;> decide)]
   exact readPolicy s cells _ op h family pc len f _ sel used
 
 /-- Every dispatcher between the scanner and the raw transaction arm
 selects the same located, explicit or timelock policy operation. -/
 theorem rawPolicyRoute (s : PresentedFrame.Shape) (t : TransactionFields.Shape) (defs : Bool)
     (call : Call (Machine t s work)) (pc len : Nat) (refs : List (Ordinal _)) (ifs : Nat) (f : Frame (Machine t s work))
-    (h op : UInt8) (family : h.toNat/16=11) (used : op=0x1b ∨ ∃ mode : CTimelock.Mode,op=mode.op) :
+    (h op : UInt8) (family : h.toNat/16=11) (used : ∃ mode : CTimelock.Mode,op=mode.op) :
     let extra := storage t work
     let tape := PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)
     let arm := PresentedWalk.arms s 64 cells (PresentedExecution.workspace extra) (by decide) (PresentedExecution.handlers s cells extra (handlers t s))

@@ -84,10 +84,38 @@ physical witness size for its default compute contribution.
 The separate [Wide REPEAT draft](register-script-widerepeat.md) adds a
 three-byte body length for loops that need more than 255 body bytes.
 
+## Signing at different positions
+
+`SIGHASH r2 DEFAULT|CODEPOSITION;` commits to this instruction's decoded
+byte offset. Calling the same routine twice reuses that offset. See
+[Separating signature messages](register-script.md#separating-signature-messages)
+and the [two-role example](web/wasm/signature-labels.reg) for how to bind
+each call to its own message.
+
+### Alternative designs
+
+In the [2019 Tapscript discussion](https://www.learnbitcoin.com/archive/t/2019/signing-checksig-position-in-tapscript),
+Russell O’Connor proposed signing the position of every signature check
+to prevent copying a signature between checks. In Register Script the
+program constructs the message before it verifies the signature. It can
+feed one digest to several checks or pass a digest into a shared routine.
+That makes `SIGHASH` the point where the program can choose whether to
+bind a location. The choice costs one bit in the existing operand.
+
+Use distinct leaves for separate spending paths, `CODEPOSITION` for
+distinct instructions in one leaf, and a checked label when two calls
+to the same instruction must authorize different actions. The BIP
+[compares the alternatives](register-script.md#why-make-position-optional).
+
 ## Lean proof system
 
+The [SIGHASH receipt theorem](lean/RegScript/CSighashReceipt.lean)
+covers a two-instruction program that compares the digest with a literal.
+The [symbolic C check](interpreter/proofs/README.md) covers every operand
+byte at control-block depths zero and one.
+
 Lean compares the executable specification with a model of the C verifier
-for the current `0xda` leaf. For every witness, both agree on whether the
+for the `0xda` leaf. For every witness, both agree on whether the
 spend passes, how many ticks it uses and leaves, and how many instructions,
 hash calls, and SHA compression blocks it runs. The theorem states the
 workspace and host assumptions. For compact Zstd, the C decoder

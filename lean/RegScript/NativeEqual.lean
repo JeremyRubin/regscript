@@ -55,10 +55,10 @@ private theorem compare_eq {ctx : Context} {budget : UInt32} {s : Resident} (h :
     | some next => exact .some ⟨debit_valid h paid, rfl⟩
   · simp [compareBytes, same, guard, failure]
 
-theorem verifyEqual_body {s : Resident} {ctx : Context} {budget : UInt32} (h : s.Valid ctx budget)
+theorem verifyEqual_body {s : Resident} {ctx : Context} {budget : UInt32} (h : s.Valid ctx budget) (pc : Nat)
     (it : Option Nat) (header : UInt8) (args : Bytes) (family : header.toNat / 16 = 12) :
     Option.Rel (fun n m => n.Valid ctx budget ∧ n.view = m)
-      (s.verifyEqual it header args) (base ctx it header args s.view) := by
+      (s.verifyEqual it header args) (base ctx pc it header args s.view) := by
   cases args with
   | nil => simp [verifyEqual, base, family]
   | cons sel rest =>
@@ -98,6 +98,6 @@ theorem verifyEqual_step {s : Resident} {ctx : Context} {budget : UInt32} (h : s
   simp only [execInstr, family, Nat.reduceEqDiff, if_false, ← debit_view]
   cases paid : s.debit 1 with
   | none => exact .none
-  | some p => exact verifyEqual_body (debit_valid h paid) _ _ _ family
+  | some p => exact verifyEqual_body (debit_valid h paid) pc _ _ _ family
 
 end RegScript.Native.Resident

@@ -83,9 +83,9 @@ whole stack, including all enclosing ordinals and the opaque payload. -/
 theorem step_end (ctx : VM.Context) (wire : Bytes) (st : VM.Machine)
     (header : Step.Mode → Step.State μ → Option (Status × Step.State μ))
     {s : Step.State μ} {t : Native.Execute.State} (rep : Rep s t) (atEnd : s.pos = s.limit) :
-    (Step.call ⟨false, false⟩ (withSourceRepeat header) s = some (.complete, s) ∧
+    (Step.call ⟨false⟩ (withSourceRepeat header) s = some (.complete, s) ∧
       executionStep ctx wire (t, st) = some (.inl st)) ∨
-    ∃ c next, Step.call ⟨false, false⟩ (withSourceRepeat header) s = some (.more, c) ∧
+    ∃ c next, Step.call ⟨false⟩ (withSourceRepeat header) s = some (.more, c) ∧
       executionStep ctx wire (t, st) = some (.inr (next, st)) ∧ Rep c next ∧ c.payload = s.payload := by
   cases rep with
   | @mk fs ids depth loops inLoop ordinal slots =>
@@ -100,7 +100,7 @@ theorem step_end (ctx : VM.Context) (wire : Bytes) (st : VM.Machine)
       have count : s.depth.toNat = i.val + 1 := by simpa [idx] using depth
       have nz : s.depth ≠ 0 := by intro z; simp [z] at count
       obtain ⟨dec, top⟩ := prior i count
-      have c := Step.call_if ⟨false,false⟩ (withSourceRepeat header) s i f atEnd nz top slot branch
+      have c := Step.call_if ⟨false⟩ (withSourceRepeat header) s i f atEnd nz top slot branch
       simp only [Bool.false_and, Bool.false_eq_true, if_false] at c
       have n := FrameEnd.executionStep_resume ctx wire s.limit.toNat st f fs ids
         (by simp [branch]) (by simp [branch])

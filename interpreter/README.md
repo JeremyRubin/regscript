@@ -139,11 +139,12 @@ The two transaction callbacks have distinct responsibilities.
   actual annex to the context subsequently used by `sighash`. A success marker
   can authorize the leaf only after this callback succeeds.
 - `sighash` computes TapSighash for the supplied flag and selected site
-  using the host's transaction and spent-output aggregates. The site starts
-  at `0xffffffff`. A script can select an explicit value or use the
-  expanded instruction index of a `SIGSITE here` instruction. The VM
-  caches up to seven digests at the current site. It invalidates that cache
-  when the site changes. The host also supplies the unsigned transaction
+  using the host's transaction and spent-output aggregates. The site is
+  `0xffffffff` or, with `CODEPOSITION`, the byte offset of the instruction
+  header in the entire decoded program. The VM calls the host once on
+  first use of a hash type and reuses that digest until the position
+  changes. Changing position invalidates all seven hash-type slots.
+  The host also supplies the unsigned transaction
   version, lock time and current input sequence for the four timelock modes.
 
 Set the remaining callbacks to the host’s cryptographic operations. An

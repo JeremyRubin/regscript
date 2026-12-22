@@ -28,7 +28,7 @@ theorem digits_base (ctx : Context) (iteration : Option Nat) (header sel start w
     (st : Machine) (source : Bytes) (bytes : UInt16)
     (op : header.toNat / 16 = 9) (lookup : st.source iteration sel = some source)
     (size : bytes.toNat = source.length) (cell : bytes.toNat ≤ 520) :
-    base ctx iteration header [sel,start,width,count] st = (do
+    base ctx 0 iteration header [sel,start,width,count] st = (do
       guard (digitsShape bytes start width count)
       let paid ← st.debit count.toNat
       paid.write (header.toNat % 16) ((List.range count.toNat).map (fun i =>
@@ -79,7 +79,7 @@ theorem absTotal_bound (source : Bytes) (pivot : UInt8) :
 theorem sumAbs_base (ctx : Context) (iteration : Option Nat) (header sel pivot out : UInt8)
     (st : Machine) (source : Bytes)
     (op : header.toNat / 16 = 10) (lookup : st.source iteration sel = some source) :
-    base ctx iteration header [sel,pivot,out] st = (do
+    base ctx 0 iteration header [sel,pivot,out] st = (do
       guard (source.length ≤ 64 && 1 ≤ out.toNat && out.toNat ≤ 8)
       let paid ← st.debit source.length
       let n := absTotal source pivot

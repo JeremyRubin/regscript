@@ -18,11 +18,11 @@ def readAt (st : Machine) (witness : Bytes) (pos dst : Nat) (count : UInt8) : Op
   guard (dst = 15 && st.stack.length + st.alt.length < 1000)
   return { st with stream := rest, stack := value :: st.stack }
 
-theorem readAt_eq (ctx : Context) (iteration : Option Nat) (st : Machine)
+theorem readAt_eq (ctx : Context) (offset : Nat) (iteration : Option Nat) (st : Machine)
     (witness : Bytes) (pos : Nat) (header count : UInt8)
     (valid : pos ≤ witness.length) (family : header.toNat / 16 = 0) :
     readAt st witness pos (header.toNat % 16) count =
-      base ctx iteration header [count] {st with stream := witness.drop pos} := by
+      base ctx offset iteration header [count] {st with stream := witness.drop pos} := by
   have cap : count.toNat ≤ 520 := by have := count.toNat_lt; omega
   have fits : count.toNat ≤ witness.length - pos ↔ pos + count.toNat ≤ witness.length := by omega
   by_cases empty : count = 0 <;>
@@ -109,9 +109,9 @@ private def verifyEqual (st : Machine) (iteration : Option Nat) (dst : Nat) :
       guard rest.isEmpty
       compare st left (← source st iteration sel)
 
-private theorem verifyEqual_eq (ctx : Context) (st : Machine) (iteration : Option Nat)
+private theorem verifyEqual_eq (ctx : Context) (offset : Nat) (st : Machine) (iteration : Option Nat)
     (header : UInt8) (args : Bytes) (family : header.toNat / 16 = 12) :
-    verifyEqual st iteration (header.toNat % 16) args = base ctx iteration header args st := by
+    verifyEqual st iteration (header.toNat % 16) args = base ctx offset iteration header args st := by
   cases args with
   | nil => simp [verifyEqual, base, family]
   | cons sel rest =>
@@ -119,7 +119,7 @@ private theorem verifyEqual_eq (ctx : Context) (st : Machine) (iteration : Optio
       simp [verifyEqual, base, family, source_eq, literal, compare_eq, guard, failure]
 
 /-- One base-family instruction after the common dispatch debit. -/
-def atom (ctx : Context) (iteration : Option Nat) (header : UInt8)
+def atom (ctx : Context) (offset : Nat) (iteration : Option Nat) (header : UInt8)
     (args : Bytes) (paid : Machine) : Option Machine :=
   let family := header.toNat / 16
   if family = 0 then
@@ -127,23 +127,23 @@ def atom (ctx : Context) (iteration : Option Nat) (header : UInt8)
     | [n] => readAt paid paid.stream 0 (header.toNat % 16) n
     | _ => none
   else if family = 12 then verifyEqual paid iteration (header.toNat % 16) args
-  else base ctx iteration header args paid
+  else base ctx offset iteration header args paid
 
-theorem atom_eq (ctx : Context) (iteration : Option Nat) (header : UInt8)
+theorem atom_eq (ctx : Context) (offset : Nat) (iteration : Option Nat) (header : UInt8)
     (args : Bytes) (paid : Machine) :
-    atom ctx iteration header args paid = base ctx iteration header args paid := by
+    atom ctx offset iteration header args paid = base ctx offset iteration header args paid := by
   by_cases readFamily : header.toNat / 16 = 0
   · simp only [atom, readFamily, if_true]
     cases args with
     | nil => simp [base, readFamily]
     | cons n tail =>
       cases tail with
-      | nil => simpa using readAt_eq ctx iteration paid paid.stream 0 header n
+      | nil => simpa using readAt_eq ctx offset iteration paid paid.stream 0 header n
                   (Nat.zero_le _) readFamily
       | cons => simp [base, readFamily]
   by_cases checkFamily : header.toNat / 16 = 12
   · simpa [atom, readFamily, checkFamily] using
-      verifyEqual_eq ctx paid iteration header args checkFamily
+      verifyEqual_eq ctx offset paid iteration header args checkFamily
   · simp [atom, readFamily, checkFamily]
 
 end RegScript.Walker

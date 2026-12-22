@@ -74,7 +74,7 @@ def definition(name, image):
 # Internal functions receive a linker-visible name without a C wrapper.
 # Each probe is compiled independently, so identical local names are safe.
 LEAVES = {
-    "interpreter/memory.c": ("rs_byte", "rs_take", "rs_compact", "rs_select_site"),
+    "interpreter/memory.c": ("rs_byte", "rs_take", "rs_compact"),
     "interpreter/verify.c": ("units", "debit", "charge_repeat"),
     "interpreter/hash.c": (
         "blocks", "vector_work", "path_blocks", "path_work", "declared_path_work",

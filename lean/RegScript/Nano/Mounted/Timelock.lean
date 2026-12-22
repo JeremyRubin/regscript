@@ -18,8 +18,6 @@ theorem mounted_lock (s : PresentedFrame.Shape) (cells extra : Nat) (tx : RegScr
     (work : Layout width (PresentedExecution.workspace extra)) (different : before raw work)
     {ann : Option Nat} (leaf : Fin 32 → BytePins (PresentedExecution.Machine s cells extra))
     (annex : Fin (ann.getD 0) → BytePins (PresentedExecution.Machine s cells extra))
-    (mainSize : Fin 32 → Fin (PresentedExecution.Machine s cells extra))
-    (here : Nat → Layout 32 (PresentedExecution.Machine s cells extra) → Plan (PresentedExecution.Machine s cells extra))
     (fallback : UInt8 → Nat → Nat → Plan (PresentedExecution.Machine s cells extra)) (h : UInt8) (family : h.toNat/16=11)
     (mode : CTimelock.Mode) (tag : UInt8) (pc : Nat) (f : Frame (PresentedExecution.Machine s cells extra))
     (host : ReleaseMachine.Host) (ords : List Nat) (dst : Nat) (offset : Nat) (st : State) (rest : Bytes)
@@ -40,7 +38,7 @@ theorem mounted_lock (s : PresentedFrame.Shape) (cells extra : Nat) (tx : RegScr
     Option.Rel (fun g (v : Unit × State) =>
       StoreHolds (StoreFrame.store 64 cells) (p.store.get g) v.2 ∧ meter.get g=charge v.2 ∧
       ∃ charged,MeterViews.Stable s 64 cells span f charged ∧ ∀ j,(valueRow w).localPin j=none → g j=charged j)
-      (run (lower (plan p w r leaf annex (by decide) mainSize here fallback h pc 3)) f)
+      (run (lower (plan p w r leaf annex (by decide) fallback h pc 3)) f)
       (ReleaseMachine.sourcePolicy host ords offset dst st) := by
   dsimp only
   intro encoded cmd sel rep ledger ord
@@ -57,7 +55,7 @@ theorem mounted_lock (s : PresentedFrame.Shape) (cells extra : Nat) (tx : RegScr
   have keepRaw : before r row := fun i => off_row w _ (embedding_before ext _ _ different i)
   have value := WalkValue.metered_source s 64 cells span (by decide) row f st' tag ords.head? rowFree
     (ArithmeticCall.preservedStore rep _ rfl rfl) ord ledger room
-  rw [correct,lock_gate _ _ _ _ _ _ _ _ _ _ _ _ _ _ family cmd sel,source_lock host ords offset dst st mode tag rest code_,WalkValue.source_bind]
+  rw [correct,lock_gate _ _ _ _ _ _ _ _ _ _ _ _ family cmd sel,source_lock host ords offset dst st mode tag rest code_,WalkValue.source_bind]
   erw [WalkValue.source_fee s 64 cells span p.store row (by decide) tag.toNat (.action .skip) f]
   apply LoopOrdinal.bind value
   intro g v agree

@@ -142,23 +142,21 @@ def sighash (c : DigestCache) (ctx : Context) (st : Machine) (header flag : UInt
   return (written, next)
 
 theorem sighash_eq {c : DigestCache} {ctx : Context} (ok : c.Agrees ctx)
-    (st : Machine) (site : st.site = c.site.toNat) (iteration : Option Nat) (header flag : UInt8)
-    (family : header.toNat / 16 = 13) :
-    (c.sighash ctx st header flag).map Prod.fst = base ctx iteration header [flag] st := by
-  rw [CCrypto.sighash_correct ctx iteration header flag st family]
+    (st : Machine) (offset : Nat) (iteration : Option Nat) (header operand flag : UInt8)
+    (family : header.toNat / 16 = 13) (resolved : hashType st operand = some flag)
+    (site : codePosition offset operand = c.site.toNat) :
+    (c.sighash ctx st header flag).map Prod.fst = base ctx offset iteration header [operand] st := by
+  rw [CCrypto.sighash_correct ctx offset iteration header operand st family, resolved, site]
+  simp only [bind, Option.bind_some]
   have fetched := c.fetch_eq ok flag
   by_cases valid : (slot flag).toNat < 7
   · have valid' : slot flag < 7 := valid
     simp only [valid, guard, if_true, pure, bind, Option.bind_some] at fetched
-    simp only [valid', guard, if_true, pure, bind, Option.bind_some]
+    simp only [valid', guard, if_true, pure, Option.bind_some]
     cases charge : st.debit 25 with
     | none => simp [sighash, charge]
     | some paid =>
-      have same : paid.site = c.site.toNat := by
-        unfold Machine.debit at charge
-        split at charge <;> cases charge
-        exact site
-      simp only [Option.bind_some, same]
+      simp only [Option.bind_some]
       cases host : ctx.sighash c.site.toNat flag with
       | none =>
         rw [host] at fetched

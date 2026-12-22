@@ -90,8 +90,7 @@ theorem sourceFrame (op : RowEncoding.Op) (host : Host) (os : List Nat) (off : N
     ordinary host os off h (opcode op::sel::format op) st=
       (ReleaseMachine.source os.head? sel {st with code:=format op}).bind
         (fun a => publish op (h.toNat%16) a.1 {a.2 with code:=[]}) := by
-  have kind : opcode op≠27 := by cases op <;> simp [opcode]
-  rw [FramedPolicy.ordinary _ _ _ _ _ _ _ family kind,releaseAction]
+  rw [FramedPolicy.ordinary _ _ _ _ _ _ _ family,releaseAction]
   let start := {st with code:=format op}
   let dst := h.toNat%16
   change FramedPolicy.finish ((ReleaseMachine.source os.head? sel start).bind (fun a =>

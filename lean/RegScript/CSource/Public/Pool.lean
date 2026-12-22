@@ -13,12 +13,11 @@ belong to the same workspace. -/
 structure Context where
   order : BatchCursor.Order
   scratch : Driver.Scratch
-  layoutScratch : Driver.Scratch
   after : Nat → Workspace.Storage
 
 def candidate (ctx : Context) (decode : ZstdTransport.Decoder)
     (tx : Host.Tx) (i : Nat) (witness : List Bytes) :=
-  present ctx.order ctx.scratch ctx.layoutScratch
+  present ctx.order ctx.scratch
     (ReleaseTransport.authenticate decode) tx i.toUInt32 witness
 
 /-- First denied request reachable in input order. An ordinary
@@ -62,7 +61,7 @@ theorem step (a : Allocator) (c : Cleanup) (ctx : Context) (tx : Host.Tx)
   intro input failure
   have h := publish_eq a c ticks input w bytes slots false
   have value : publishedResult ticks input = Scheduled.verify tx i.toUInt32 witness ticks :=
-    scheduled_result _ _ _ _ _ _ _ _
+    scheduled_result _ _ _ _ _ _ _
   have reset : (if input.isSome then failure else false) = failure := by
     unfold failure
     cases input <;> rfl

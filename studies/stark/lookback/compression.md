@@ -98,7 +98,10 @@ operands in ascending decoded offset order. For `IF` and `REPEAT`, read
 the control header and operand fields at entry. Read each selected body
 as it executes. Skipped bodies do not require execution reads. Branch
 targets and loop back edges are decoded offsets. This allows a loop to
-pay for the same compressed frame again after eviction. For
+pay for the same compressed frame again after eviction.
+
+The following rule applies only to the historical bytecode used in
+this study. The current leaf has no `SIGSITE` layout pass. For
 `SIGSITE here` and `SIGSITE here register`, make an additional forward
 visit to every decoded frame through the same logical slot. Charge the
 base signature-site debit using the decoded program length. The

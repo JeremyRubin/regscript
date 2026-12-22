@@ -1,4 +1,4 @@
-"""Replay authenticated bank, hash, word, signature-site and curve spends in each VM.
+"""Replay authenticated bank, hash, word, positioned SIGHASH and curve spends in each VM.
 
 Build regscript_bench with Lake and make bench in interpreter first. Pass
 --nano-raw to include the closed scalar program on original spend inputs.
@@ -14,7 +14,7 @@ from inline_repeat import compact_size
 from register_deque import deque_program
 from register_fips205 import LITERAL, emit
 from register_policy import PolicyOp, WordFormat, word
-from register_vm import DEQUE_LEAF_VERSION, SIGSITE_SAVE, Op, policy_arg, policy_if, policy_op
+from register_vm import DEQUE_LEAF_VERSION, Op, policy_arg, policy_if, policy_op
 from sample_common import signed_sample
 
 
@@ -29,12 +29,15 @@ def cases():
              + emit(Op.VERIFY_EQUAL, 3, LITERAL, len(expected), *expected))
     yield "compact-size-64", deque_program([], codec), word(value), word(value + 1)
 
-    # An empty argument selects the SAVE arm. A true argument reaches
-    # the empty REPEAT, which fails only when executed.
+    # The skipped REPEAT contributes its encoded length to the position.
     skipped = emit(Op.REPEAT, 0, 255, 0)
-    save = policy_op(PolicyOp.SIGSITE, 0, SIGSITE_SAVE, 0)
-    site = policy_arg(0) + policy_if(0, skipped, save)
-    yield "site-after-empty-repeat", deque_program([], site), b"\x00", b"\x01\x01"
+    digest = emit(Op.SIGHASH, 0, 0x40)
+    check = digest + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
+    program = deque_program([], policy_arg(0) + policy_if(0, skipped, check))
+    tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+    good = b"\x00" + tx.context.digest(program, len(program) - len(check))
+    yield "position-after-empty-repeat", program, good, b"\x00" + tx.context.digest(program, 0xffffffff)
+    yield "executed-empty-repeat", program, good, b"\x01\x01"
 
     # On this one-byte explicit domain, the witness (r=0,s=1) verifies
     # and (r=0,s=2) fails for x=0 and a 32-byte zero message.

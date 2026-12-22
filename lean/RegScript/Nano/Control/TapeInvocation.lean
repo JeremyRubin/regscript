@@ -4,7 +4,7 @@ import RegScript.Nano.Scan.Offsets
 namespace RegScript.NanoBase.TapeInvocation
 open ReleaseControl ProgramTokens ControlBranch TapeWalk TapeRefinement
 
-/-- The raw walker addresses the complete program. SIGSITE and other
+/-- The raw walker addresses the complete program. The
 ordinary release callbacks address bytes relative to the active body. -/
 def relative (base : Nat) (e : Effects σ) : Effects σ :=
   {e with ordinary := fun os pc => e.ordinary os (pc-base)}
@@ -79,7 +79,7 @@ theorem invoke (d : Directory) (program : Bytes) (p : Pins n m) (a : Arms m)
     (selected : defs[id.val]?=ReleaseControl.routine d ((program.drop pc).take len))
     (admitted : ProgramTokens.range (source d true program) true len pc len ⟨0,0⟩ []=.code code)
     (effects : EffectsAt p a true false (source d false program) pc (fun _ _ _ => reject)
-      (relative pc e) (fun _ _ _ _ => none) rel allow)
+      (relative pc (e.callee id.val)) (fun _ _ _ _ => none) rel allow)
     (scope : AtomPath.Covers allow os code) :
     Option.Rel (rel refs os) (run (lower (TapeWalk.invoke p a refs ifs id)) f)
       (ReleaseControl.invoke e defs os ifs id s) := by

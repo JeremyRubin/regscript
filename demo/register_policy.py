@@ -33,7 +33,6 @@ class PolicyOp(IntEnum):
     TAKE = 24
     TOALT = 25
     FROMALT = 26
-    SIGSITE = 27
     MUL = 0x20
     LOADCURVE = 0x23
     BIP340SCHNORR = 0x24

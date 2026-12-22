@@ -156,7 +156,7 @@ class RegisterDequeTest(unittest.TestCase):
         run(deque_program([], nest(call_routine(0), 2), routines=[nest(policy_const(0, b""), 2)]))
         with self.assertRaisesRegex(ScriptFailure, "nesting"):
             run(deque_program([], nest(call_routine(0), 3), routines=[nest(policy_const(0, b""), 2)]))
-        for invalid in (call_routine(0), b"\xf0", policy_op(P.SIGSITE, 0, 0xff)):
+        for invalid in (call_routine(0), b"\xf0"):
             with self.subTest(invalid=invalid.hex()), self.assertRaises(ScriptFailure):
                 run(deque_program([], b"\xf0", routines=[policy_if(0x20, invalid)]))
         with self.assertRaisesRegex(ScriptFailure, "routine call"):
@@ -204,13 +204,11 @@ class RegisterDequeTest(unittest.TestCase):
         main = static_repeat(2, schedule + verify(1, b"\x01") + check_outer)
         run(deque_program([], main, routines=[get_ordinal]), b"\x00\x01")
 
-    def test_batch_single_instruction_index_and_work(self):
+    def test_batch_work(self):
         schedule = batch(2, [1], [], [(0, [b"x"])])
         body = policy_const(1, b"")
         report = run(deque_program([], schedule, routines=[body]))
         self.assertEqual((report.decoded_positions, report.budget_spent), (5, 13))
-        site = policy_op(P.SIGSITE, 0, 0xfe, 1) + verify(1, (1).to_bytes(4, "big"))
-        run(deque_program([], schedule + site, routines=[body]))
 
     def test_batch_structural_validation_in_skipped_branches(self):
         # Any malformed operand or undeclared cursor is rejected before execution.
@@ -240,10 +238,13 @@ class RegisterDequeTest(unittest.TestCase):
         with self.assertRaisesRegex(ScriptFailure, "nesting limit"):
             run(deque_program([], batch(1, [0], [], [(0, [])]), routines=[deep]))
 
-    def test_signature_site_counts_main_only(self):
-        code = deque_program([], call_routine(0) + policy_op(P.SIGSITE, 0, 0xfe, 1)
-                             + verify(1, (1).to_bytes(4, "big")), routines=[policy_const(0, b"")])
-        run(code)
+    def test_sighash_uses_global_routine_offset(self):
+        check = emit(Op.SIGHASH, 0, 0x40) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
+        main = call_routine(0) + batch(1, [0], [], [(0, [])]) + check
+        code = deque_program([], main, routines=[check])
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+        routine = tx.context.digest(code, code.index(check))
+        run(code, routine * 2 + tx.context.digest(code, code.rindex(check)))
 
     def test_reserved_operations_are_versioned(self):
         # e8 still treats b0 40 as a complete SUCCESS marker with no age.
@@ -252,7 +253,7 @@ class RegisterDequeTest(unittest.TestCase):
             run(deque_program([], bytes.fromhex("b0 40")))
 
     def test_unassigned_policy_markers(self):
-        for kind in (0x0c, 0x0d, 0x0f, *range(0x16, 0x1b)):
+        for kind in (0x0c, 0x0d, 0x0f, *range(0x16, 0x1c)):
             for dst in range(16):
                 marker = bytes((0xb0 + dst, kind))
                 run(deque_program([], marker + b"\xb0"))

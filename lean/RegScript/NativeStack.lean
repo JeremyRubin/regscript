@@ -207,7 +207,7 @@ theorem fromAlt_body {s : Resident} {ctx : Context} {budget : UInt32} (h : s.Val
     have valid : p.Valid ctx budget :=
       ⟨⟨_, Store.popAlt_valid owns present⟩, h.cursorFits, h.budgetEq, h.cacheAgrees⟩
     have parts := Store.popAlt_view owns present
-      ({stream := s.input.drop s.cursor, work := s.remaining, site := s.cache.site.toNat, curve := s.curve} : Machine)
+      ({stream := s.input.drop s.cursor, work := s.remaining, curve := s.curve} : Machine)
     have hv : s.view.alt = v :: p.view.alt := parts.1
     simp only [fromAlt, present, guard, if_true, pure, bind, Option.bind_some, hv]
     change Option.Rel _ ((p.debit (units v.length)).bind _) _

@@ -84,7 +84,7 @@ theorem vector_after_segments (ctx : Context) (iter : Option Nat) (header n cnt 
     (family : header.toNat / 16 = 1) (width : 1 ≤ n.toNat ∧ n.toNat ≤ 32)
     (collected : segments st iter cnt sels = some (parts,next))
     (length : parts.flatten.length = len.toNat) (count : parts.length = k.toNat) :
-    base ctx iter header (n :: cnt :: sels) st = (do
+    base ctx 0 iter header (n :: cnt :: sels) st = (do
       guard (len.toNat ≤ 1024)
       let paid ← next.debit (vectorCost len k).toNat
       paid.write (header.toNat % 16) (← hashN ctx n.toNat parts.flatten)) := by

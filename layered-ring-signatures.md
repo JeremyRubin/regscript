@@ -79,7 +79,7 @@ with `floor(i/2)`, and hash at parent height `t` and index `i`.
 ### Transaction challenge
 
 Let `M` be the 32-byte Register Script `SIGHASH_DEFAULT` digest for
-the spending input, the committed program, the initial signature site
+the spending input, the committed program, the unset code separator position
 `0xffffffff` and the transaction's annex if present. The signer
 sets `R = PRF16(K, "LR8/randomizer/v1" || M)`. It searches unsigned
 counters `c` from zero through `2^32 − 1` until the following digest

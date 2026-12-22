@@ -2,13 +2,13 @@ import RegScript.Wire
 
 namespace RegScript.Wire.CPolicyFrame
 
-/-- Values 0 through 3 count fixed operands after the kind. 4 through 8
-identify CONST, IF, LOADCURVE, SIGSITE and unconditional success. -/
+/-- Values 0 through 3 count fixed operands after the kind. 4 through 6
+identify CONST, IF and LOADCURVE. 8 denotes unconditional success. -/
 @[export regscript_policy_format]
 def format (k : UInt8) : UInt8 :=
-  if k == 0x10 || k == 0x21 || k == 0x22 || k ≥ 0x2a then 8 else
+  if k == 0x1b || k == 0x10 || k == 0x21 || k == 0x22 || k ≥ 0x2a then 8 else
   match k with
-  | 0 => 4 | 0x14 => 5 | 0x23 => 6 | 0x1b => 7
+  | 0 => 4 | 0x14 => 5 | 0x23 => 6
   | 1 | 0x16 | 0x1a => 0
   | 2 | 4 | 5 | 6 | 7 | 8 | 9 | 0x25 | 0x26 | 0x27 => 2
   | 0x20 | 0x24 => 3
@@ -16,19 +16,19 @@ def format (k : UInt8) : UInt8 :=
 
 @[export regscript_policy_requires_zero]
 def requiresZero (k : UInt8) : Bool :=
-  (0x11 ≤ k && k ≤ 0x14) || k == 0x19 || (0x1b ≤ k && k ≤ 0x1f) || k == 0x23
+  (0x11 ≤ k && k ≤ 0x14) || k == 0x19 || (0x1c ≤ k && k ≤ 0x1f) || k == 0x23
 
 private def rawFormat (k : Nat) : Nat :=
-  if k = 0x10 || k = 0x21 || k = 0x22 || k ≥ 0x2a then 8 else
+  if k = 0x1b || k = 0x10 || k = 0x21 || k = 0x22 || k ≥ 0x2a then 8 else
   match k with
-  | 0 => 4 | 0x14 => 5 | 0x23 => 6 | 0x1b => 7
+  | 0 => 4 | 0x14 => 5 | 0x23 => 6
   | 1 | 0x16 | 0x1a => 0
   | 2 | 4 | 5 | 6 | 7 | 8 | 9 | 0x25 | 0x26 | 0x27 => 2
   | 0x20 | 0x24 => 3
   | _ => 1
 
 private def rawZero (k : Nat) : Bool :=
-  (0x11 ≤ k && k ≤ 0x14) || k = 0x19 || (0x1b ≤ k && k ≤ 0x1f) || k = 0x23
+  (0x11 ≤ k && k ≤ 0x14) || k = 0x19 || (0x1c ≤ k && k ≤ 0x1f) || k = 0x23
 
 private theorem tables (k : UInt8) :
     (format k).toNat = rawFormat k.toNat ∧ requiresZero k = rawZero k.toNat := by
@@ -59,7 +59,6 @@ def framed (shape : Nat) (kind : UInt8) (args : Bytes)
       let (id, _) ← readCompact desc
       if id > 1 then return .success
       fixed (2 + compactWidth id) wire
-  | 7 => fixed (if args.head? == some 0xfe then 3 else 2) wire
   | 8 => some .success
   | n => fixed (1 + n) wire
 

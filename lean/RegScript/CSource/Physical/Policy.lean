@@ -11,12 +11,6 @@ open VM
 open ReleaseMachine (Host)
 open ReleaseWords
 
-def site (p : SignatureSite.Plan) (ord : Option Nat) (size : Nat) (walk : Unit → Option Nat) :
-    Action ctx (SignatureSite.execute p ord size walk) := by
-  unfold SignatureSite.execute SignatureSite.finish SignatureSite.scalar
-  normalizeOpcode
-  opcodeSteps
-
 private def installCurve (c : StoredCurve) :
     Action ctx (ReleaseMachine.setCurve (CurveLoad.installed c.arg)) :=
   ⟨fun m => some ((),{m with curve := c}),fun _ => rfl⟩
@@ -220,8 +214,8 @@ def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : Rele
 
 def policy (host : Host) (ords : List Nat) (offset dst : Nat) :
     Action ctx (ReleaseMachine.sourcePolicy host ords offset dst) := by
-  unfold ReleaseMachine.sourcePolicy HeaderProgram.policyCall ReleaseMachine.sourceSite
+  unfold ReleaseMachine.sourcePolicy HeaderProgram.policyCall
   normalizeOpcode
-  repeat' first | exact site _ _ _ _ | exact policyArm _ _ _ _ _ | opcodeStep
+  repeat' first | exact policyArm _ _ _ _ _ | opcodeStep
 
 end RegScript.CSource.Physical

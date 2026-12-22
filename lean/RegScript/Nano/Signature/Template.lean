@@ -5,7 +5,7 @@ namespace RegScript.NanoBase.SignatureTemplate
 open TransactionFields Preimage
 
 /-- Signature-specific inputs are the authenticated leaf and annex and
-the current SIGSITE. All remaining fields alias the original transaction. -/
+the selected SIGHASH position. All remaining fields alias the original transaction. -/
 inductive Part (s : Shape) where
   | tx (key : Key s)
   | leaf | annex | site

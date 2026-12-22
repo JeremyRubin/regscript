@@ -19,10 +19,7 @@ def translated (host : ReleaseMachine.Host) (program stream : Bytes)
   | .invalid => none
   | .success => some start
   | .code main =>
-    let code := layoutCode main
-    let siteAt := fun ords offset => (VM.ExecFrame.mk code d.main.length ords).siteAt offset
-    let lexical := {host with mainSize := d.main.length, siteAt}
-    let e := {effects lexical with ordinary := sourceOrdinary lexical}
+    let e := Effects.located {effects host with ordinary := sourceOrdinary host} d
     let result ← execList e (invoke e a.summaries) [] 0 start main
     guard result.stream.isEmpty
     return result
