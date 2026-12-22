@@ -35,9 +35,8 @@ def source(module):
                                     "blob", f"{rev}:{path}"], cwd=BUILD / package)
 
 
-def slice_instructions():
+def slice_instructions(src):
     """Retain whole generated declarations and their original namespace opens."""
-    src = source("LeanRV64D.InstsEnd")
     start = src.index(b"set_option maxHeartbeats")
     stop = src.index(b"noncomputable def encdec_backwards ")
     result = b"import LeanRV64D.Arithmetic\nimport LeanRV64D.BaseInsts\n\n" + src[start:stop]
@@ -63,6 +62,29 @@ def slice_instructions():
     return result + b"  | _ => throw Error.Exit\n"
 
 
+def decoder_prefix(src):
+    """Retain every test in order through DIV, with an arbitrary fallback."""
+    imports = ("BaseInsts", "MextInsts", "ZaamoInsts", "ZicbopInsts", "ZihintntlTypes")
+    header = b"".join(b"import LeanRV64D." + name.encode() + b"\n" for name in imports)
+    start = src.index(b"set_option maxHeartbeats")
+    decl = src.index(b"noncomputable def encdec_backwards (arg_ : (BitVec 32)) : SailM instruction := do\n")
+    body = src.index(b"\n", decl) + 1
+    end = src.index(b"| none =>", src.index(b"(DIV\n", body)) + len(b"| none =>")
+    prefix = src[body:end]
+    if not src[end:].lstrip().startswith(b"(do\n") or not re.search(
+            rb"\| \.some result =>\s+\(pure result\)\s+\| none =>$", prefix):
+        raise ValueError("expected the fallback after the Sail DIV decoder")
+
+    # Expose the extension query for specialization proofs. The statement
+    # of Decodes supplies the actual upstream function. Only the final
+    # none arm is replaced, closing the enclosing do blocks.
+    depth = prefix.count(b"(") - prefix.count(b")")
+    return (header + src[start:decl] +
+            b"noncomputable def decode_through_div (currentlyEnabled : extension -> SailM Bool) "
+            b"(arg_ : BitVec 32) (rest : SailM instruction) : SailM instruction := do\n" +
+            prefix + b" rest" + b")" * depth + b"\n")
+
+
 def check(work):
     # Lean sees only these freshly built modules and its standard library.
     def compile_module(name, data):
@@ -81,7 +103,9 @@ def check(work):
 
     compile_module("RegScript.RV64", (LEAN / "RegScript/RV64.lean").read_bytes())
     compile_module("RegScript.RVLinked", (LEAN / "RegScript/RVLinked.lean").read_bytes())
-    compile_module("SailSlice", slice_instructions())
+    generated = source("LeanRV64D.InstsEnd")
+    compile_module("SailSlice", slice_instructions(generated))
+    compile_module("SailDecoder", decoder_prefix(generated))
     compile_module("SailBridge", (LEAN / "sail/SailBridge.lean").read_bytes())
 
     for module in ("RVImage", "RVLeaves", "RVLinkedImages"):
@@ -89,7 +113,7 @@ def check(work):
     for folder in ("Load", "Reserve"):
         compile_module(f"RegScript.RV.{folder}.Image",
                        (LEAN / f"RegScript/RV/{folder}/Image.lean").read_bytes())
-    for module in ("Audit", "Registers", "Control"):
+    for module in ("Audit", "Registers", "Control", "Decode"):
         compile_module(f"Execution.{module}", (LEAN / f"sail/Execution/{module}.lean").read_bytes())
     compile_module("SailImages", (LEAN / "sail/SailImages.lean").read_bytes())
     compile_module("RegScript.ChargePrograms", (LEAN / "RegScript/ChargePrograms.lean").read_bytes())

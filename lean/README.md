@@ -1013,9 +1013,9 @@ check that altered instructions break the expected proofs.
 CI also runs `python3 -B sail/check.py` in a separate job.
 The [Sail checks](sail/README.md) build pinned external Lean sources
 and compare arithmetic, branch and jump operations after decoding.
-They also re-encode every decoded word through Sail's encoder and
-prove the return value, return PC and ABI preservation against the
-RV64 model for ten leaf images.
+They also check both decoding and encoding for every committed image
+word and prove the return value, return PC and ABI preservation against
+the RV64 model for ten leaf images.
 The first run needs network access.
 
 ### Generating the verifier and compact decoder

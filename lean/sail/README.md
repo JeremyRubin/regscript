@@ -6,7 +6,7 @@ It caches Git objects in `build/sail` and recompiles the required modules
 in a fresh directory on every run. The initial fetch needs GitHub access.
 The normal Lake build has no additional dependencies.
 
-## Do the decoded instructions encode back to the linked bytes?
+## Does Sail decode the same instructions and reproduce the linked bytes?
 
 [SailImages.lean](SailImages.lean) proves a round trip for **2,835 instruction
 occurrences across 35 images**. It checks every word in order, including
@@ -37,12 +37,27 @@ of `misa`. The proof derives Zmmul availability from M. For all other words
 the theorem equates the encoder computation to returning the original word
 unconditionally.
 
-This verifies one direction on the named images. The reverse direction
-through Sail's decoder remains open, including decoding precedence between
-extensions and the handling of invalid encodings. The images exercise JAL
-with destination x0. The operation proof below also covers writing a JAL
-link to a nonzero register. The correspondence of each model operation
-to the Sail constructor in `toSail` needs review.
+For the other direction, [`Decodes`](Execution/Decode.lean) starts with
+only the raw word. The generated decoder must select the same constructor
+and operands on every state satisfying the RV64IM [profile](Execution/Control.lean)
+and leave the state unchanged. This checks the priority of earlier
+extension cases, including the hints. The proof specializes two early
+extension queries for speed. `early_eq` proves this specialization agrees
+with the original queries under three masks checked on each word.
+
+The full generated decoder is deeply nested. [The checker](check.py)
+takes the [initial segment through DIV](https://github.com/opencompl/sail-riscv-lean/blob/11d8fa212a60c05dcc9fe5db925dd4d06dad65b5/LeanRV64D/InstsEnd.lean#L278-L2279)
+in order and replaces the remaining `none` arm with a parameter. The
+proof quantifies over **every possible continuation**, including one that
+fails. A word that needs the remaining cases cannot satisfy the theorem.
+The generated body also takes the extension query as a parameter.
+`Decodes` supplies Sail's `currentlyEnabled`. Reviewers must check this
+extraction, its imports and name resolution. Lean does not compile the
+omitted suffix or prove a theorem about the extraction script.
+
+These checks concern the named words on this profile. They leave invalid
+encodings and other profiles open. The images exercise JAL with destination
+x0. The operation proof below also covers a nonzero link destination.
 
 ## Do the operations agree after decoding?
 
@@ -86,9 +101,9 @@ use the generated `rX_bits` and `wX_bits` accessors.
 state with landing-pad checks disabled. It proves the M, Zca and Zicfilp
 queries needed here and tracks both PC registers through jumps and
 `tick_pc`. [Run.lean](Execution/Run.lean) defines a leaf execution.
-At each PC it selects a word from the immutable image, checks the model
-decode and Sail encoding at that state, sets up the four-byte fallthrough
-and retires a Sail handler. A failed handler cannot advance the proof.
+At each PC it selects a word from the immutable image, confirms both
+directions at that Sail state, sets up the four-byte fallthrough and
+retires a Sail handler. A failed handler cannot advance the proof.
 
 `simulate` lifts a successful empty-transcript model trace under a
 per-instruction `Checked` proof to this execution. It requires the image
@@ -145,12 +160,12 @@ the upstream translation of Sail to Lean.
 
 The checker audits theorem dependencies for axioms. Arithmetic and data
 conversion allow only standard Lean axioms (`propext`, `Classical.choice`,
-`Quot.sound`). The image, branch, jump and execution checks also allow
+`Quot.sound`). The image, decoder, branch, jump and execution checks also allow
 [Sail's platform setting](https://github.com/opencompl/sail-riscv-lean/blob/11d8fa212a60c05dcc9fe5db925dd4d06dad65b5/LeanRV64D/RiscvExtras.lean#L41)
 `sys_enable_experimental_extensions : Unit → Bool`, referenced by the
 encoder and by `jump_to`. The proofs impose no value on this flag.
 
 The fetch and retirement loop is handwritten. Hardware instruction
-fetch, Sail's full decoder, traps, data-memory operations and whole
-linked executions remain open. These checks alone cannot establish that the
-binary running on hardware implements the verifier.
+fetch, traps, data-memory operations and whole linked executions remain
+open. These checks alone cannot establish that the binary running on
+hardware implements the verifier.

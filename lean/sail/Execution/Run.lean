@@ -3,8 +3,8 @@ import SailImages
 import RegScript.RVLinked
 
 /-! A fetch and retirement relation for leaf images. The fetch witness
-uses the existing decoder and also checks the encoding at the actual
-Sail state. Retirement uses the pinned handlers and PC effects. -/
+checks both directions at the actual Sail state, including decoding
+priority. Retirement uses the pinned handlers and PC effects. -/
 namespace RegScript.RV64.SailProof
 
 open LeanRV64D LeanRV64D.Defs LeanRV64D.Functions
@@ -18,7 +18,8 @@ def retInsn := Insn.mk .ret 0 0 0
 def Fetch (bytes : List Nat) (s : Cpu) (i : Insn) (op : instruction) : Prop :=
   ∃ pc w, address pc < 2^64 ∧ get_arch_pc () s = .ok (ptr pc) s ∧
     (load bytes 0)[pc]? = some i ∧ toSail pc i = some op ∧
-    wordAt bytes pc = some w ∧ encdec_forwards op s = .ok (BitVec.ofNat 32 w) s
+    wordAt bytes pc = some w ∧ encdec_forwards op s = .ok (BitVec.ofNat 32 w) s ∧
+    ∀ rest, decode_through_div currentlyEnabled (BitVec.ofNat 32 w) rest s = .ok op s
 
 def retire (op : instruction) : SailM ExecutionResult := do
   set_next_pc ((← get_arch_pc ()) + 4)
@@ -119,10 +120,12 @@ theorem simulate {bytes : List Nat} {fuel result : Nat}
       rw [atPC] at trace
       obtain ⟨op, decode, correct⟩ := Checked.lookup checked atPC
       rw [Nat.zero_add] at decode correct
-      obtain ⟨w, word, enc⟩ := encoded.lookup atPC
+      obtain ⟨w, word, enc, dec⟩ := encoded.lookup atPC
+      simp only [decode] at dec
       have bound := (List.getElem?_eq_some_iff.mp atPC).choose
       have fetch : Fetch bytes s i op := ⟨pc, w, by unfold address at *; omega,
-        read_of_get entry.here, atPC, decode, word, encode entry.toProfile enc decode⟩
+        read_of_get entry.here, atPC, decode, word, encode entry.toProfile enc decode,
+        fun rest => dec s rest entry.toProfile⟩
       obtain ⟨t, exec, mem, succ⟩ := correct.effect (entry.stage _) aligned
       unfold Successor at succ
       split at succ

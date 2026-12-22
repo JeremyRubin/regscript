@@ -1,5 +1,5 @@
 import Lean.Util.CollectAxioms
-import Execution.Registers
+import Execution.Decode
 import RegScript.RV64
 import RegScript.RVImage
 import RegScript.RVLeaves
@@ -7,8 +7,8 @@ import RegScript.RVLinkedImages
 import RegScript.RV.Load.Image
 import RegScript.RV.Reserve.Image
 
-/-! Re-encode the model's decoded instructions through the full upstream
-Sail encoder. No raw instruction bits are available to `toSail`. -/
+/-! Compare model instructions with Sail decoding and re-encoding.
+No raw instruction bits are available to `toSail`. -/
 namespace RegScript.RV64.SailProof
 
 noncomputable section
@@ -131,10 +131,15 @@ def Encodes (pc : Nat) (i : Insn) (w : Nat) : Prop :=
     | _ => encdec_forwards op = pure (BitVec.ofNat 32 w)
   | none => False
 
+def Agrees (pc : Nat) (i : Insn) (w : Nat) : Prop :=
+  Encodes pc i w ∧ match toSail pc i with
+    | some op => Decodes w op
+    | none => False
+
 private def AllEncoded : Nat → List Insn → List Nat → Prop
   | _, [], [] => True
   | pc, i::is, a::b::c::d::rest =>
-    Encodes pc i (a+b*256+c*65536+d*16777216) ∧ AllEncoded (pc+1) is rest
+    Agrees pc i (a+b*256+c*65536+d*16777216) ∧ AllEncoded (pc+1) is rest
   | _, _, _ => False
 
 def RoundTrips (loader : List Nat → Nat → List Insn) (bytes : List Nat) : Prop :=
@@ -148,7 +153,7 @@ def wordAt : List Nat → Nat → Option Nat
 
 private theorem AllEncoded.lookup {pc n : Nat} {code : List Insn} {bytes : List Nat}
     {i : Insn} (ok : AllEncoded pc code bytes) (atPC : code[n]? = some i) :
-    ∃ w, wordAt bytes n = some w ∧ Encodes (pc+n) i w := by
+    ∃ w, wordAt bytes n = some w ∧ Agrees (pc+n) i w := by
   induction n generalizing pc code bytes with
   | zero =>
     cases code with
@@ -170,7 +175,7 @@ private theorem AllEncoded.lookup {pc n : Nat} {code : List Insn} {bytes : List 
 
 theorem RoundTrips.lookup {loader : List Nat → Nat → List Insn} {bytes : List Nat}
     {pc : Nat} {i : Insn} (ok : RoundTrips loader bytes) (atPC : (loader bytes 0)[pc]? = some i) :
-    ∃ w, wordAt bytes pc = some w ∧ Encodes pc i w := by
+    ∃ w, wordAt bytes pc = some w ∧ Agrees pc i w := by
   simpa only [Nat.zero_add] using AllEncoded.lookup ok atPC
 
 set_option maxHeartbeats 10000000
@@ -181,6 +186,7 @@ macro "roundTrip" : tactic => `(tactic|
     | exact True.intro
     | apply And.intro
     | rfl
+    | checkDecode
     | (intro s m
        have z := zmmul_of_m s m
        unfold encdec_forwards
@@ -244,7 +250,7 @@ run_cmd do
         unless proofs.any (fun decl => decl.isTheorem && decl.type == expected) do
           throwError "missing round trip for {defn.name}"
         count := count + 1
-  logInfo m!"Checked {count} RV64 images against Sail's encoder"
+  logInfo m!"Checked {count} RV64 images against Sail decoding and encoding"
 
 /- The complete encoder imports the same platform flag as Sail's jumps. -/
 open Lean in

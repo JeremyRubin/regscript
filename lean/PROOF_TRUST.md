@@ -755,11 +755,13 @@ This includes repeated copies of the same callee. For MUL and DIVU,
 the proof requires Sail's M-extension query to succeed, return true
 and preserve the state. `mEnabled` exhibits such a state.
 
-This direction checks operand extraction and displacements. Establishing
-that Sail's decoder chooses the same constructor remains open. Reviewers
-still have to trust the translation to constructors, the selected upstream
-definitions and their translation to Lean. The jump and encoding checks
-allow Sail's platform flag `sys_enable_experimental_extensions`. The
+In reverse, [the decoder check](sail/Execution/Decode.lean) proves that
+each word selects the same constructor on the stated RV64IM profile.
+It runs the generated cases in order through DIV with an arbitrary
+continuation for the remaining cases. Reviewers must trust the source
+selection, name resolution and the upstream translation to Lean. The
+checks allow Sail's platform flag `sys_enable_experimental_extensions`.
+Invalid instruction handling and other profiles remain open. The
 [register proof](sail/Execution/Registers.lean) connects all integer
 register reads and writes to Sail's sequential state. The
 [leaf simulation](sail/Execution/Run.lean) connects PC updates and
