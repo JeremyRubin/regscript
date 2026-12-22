@@ -1,7 +1,6 @@
-"""P2MR path authentication and the proposed transaction-local delegation scan.
+"""Expose the exports and target of each raw P2MR proof for the delegation scan.
 
-The caller still validates each input's ordinary spending conditions. Depth-zero
-paths follow the spending rule assumed by the draft (bitcoin/bips#2388).
+The caller validates each input's ordinary spending conditions at every depth.
 """
 
 from collections.abc import Sequence
@@ -40,26 +39,30 @@ def input_authorization(spent_scriptpubkey: bytes, witness: Sequence[bytes],
     if path[-1] != spent_scriptpubkey[2:]:
         raise ScriptFailure("P2MR root mismatch")
 
-    if version != delegation_version or (payload and payload[0] > 128):
+    selector = payload[0] if payload else 0x00
+    if version != delegation_version or 0x81 <= selector <= 0xfe:
         return Authorization(tuple(path), None)
     if has_annex or len(witness) != 2:
         raise ScriptFailure("active delegation requires only the leaf and control block")
-    if not payload:
-        return Authorization((path[-1],), path[-1])
-    selector = payload[0]
-    scope = max(1, selector)
-    if scope >= len(path):
+
+    depth = len(path) - 1
+    if selector == 0x00:
+        if depth == 0:
+            raise ScriptFailure("sibling request requires positive depth")
+        return Authorization(tuple(path[1:]), control[1:33])
+
+    first_export_index = depth if selector == 0xff else selector
+    if first_export_index > depth:
         raise ScriptFailure("delegation selector exceeds path depth")
-    target = path[selector] if selector else control[1:33]
-    return Authorization(tuple(path[scope:]), target)
+    return Authorization(tuple(path[first_export_index:]), path[first_export_index])
 
 
 def check_delegations(inputs: Sequence[Authorization]) -> None:
     """Resolve earlier sources. Ordinary source validation remains the caller's job."""
-    pending = set()
+    unsatisfied_targets = set()
     for entry in reversed(inputs):
-        pending.difference_update(entry.exports)
+        unsatisfied_targets.difference_update(entry.exports)
         if entry.target is not None:
-            pending.add(entry.target)
-    if pending:
+            unsatisfied_targets.add(entry.target)
+    if unsatisfied_targets:
         raise ScriptFailure("delegation has no earlier source")

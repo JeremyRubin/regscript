@@ -23,6 +23,14 @@ def branch(left, right):
     return tagged_hash(b"TapBranch", b"".join(sorted((left, right))))
 
 
+def selected(version, script, *siblings):
+    root = leaf(version, script)
+    for sibling in siblings:
+        root = branch(root, sibling)
+    witness = [script, bytes([version | 1]) + b"".join(siblings)]
+    return input_authorization(P2MR + root, witness, VERSION)
+
+
 def digest(data):
     return sha256(data).digest()
 
@@ -116,23 +124,15 @@ class DelegationTest(unittest.TestCase):
         t = leaf(0xc0, b"\x51")
         r = branch(d, b)
 
-        def selected(version, script, *siblings, extra_args=()):
-            root = leaf(version, script)
-            for sibling in siblings:
-                root = branch(root, sibling)
-            witness = [*extra_args, script, bytes([version | 1]) + b"".join(siblings)]
-            return input_authorization(P2MR + root, witness, VERSION)
-
         signer = selected(0xc0, source_script)
         deleg = selected(VERSION, b"\x00", b)
         self.assertEqual((deleg.exports, deleg.target), ((r,), b))
         check_delegations([signer, deleg, selected(VERSION, b"\x00", r)])
         check_delegations([signer, deleg, deleg])
         check_delegations([selected(0xc0, source_script, a), selected(VERSION, b"\x01", b, t)])
-        for inputs in ([deleg, signer], [selected(0xc0, b"\x51", b), deleg],
-                       [signer, deleg, selected(VERSION, b"\x00", d)],
-                       [selected(0xc0, source_script, leaf(VERSION, b"")), selected(VERSION, b"", b, t)],
-                       [selected(VERSION, b"")]):
+        for inputs in ([signer, selected(VERSION, b"\x00", r)], [deleg, signer],
+                       [selected(0xc0, b"\x51", b), deleg],
+                       [signer, deleg, selected(VERSION, b"\x00", d)]):
             with self.subTest(inputs=inputs), self.assertRaisesRegex(ScriptFailure, "earlier source"):
                 check_delegations(inputs)
         for selector in (0, 1, 128):
@@ -144,10 +144,46 @@ class DelegationTest(unittest.TestCase):
         self.assertEqual(with_suffix.target, deleg.target)
         self.assertNotEqual(with_suffix.exports, deleg.exports)
         check_delegations([signer, with_suffix])
-        reserved = b"\x81reserved"
-        rh = leaf(VERSION, reserved)
-        reserved_source = input_authorization(P2MR + rh, [b"argument", reserved, b"\xeb", b"\x50"], VERSION)
-        self.assertEqual((reserved_source.exports, reserved_source.target), ((rh,), None))
-        check_delegations([reserved_source, selected(VERSION, b"\x00", rh)])
-        with self.assertRaisesRegex(ScriptFailure, "root mismatch"):
-            input_authorization(P2MR + b, [reserved, b"\xeb"], VERSION)
+
+    def test_empty_program_requests_sibling(self):
+        *_, witnesses = parse_fixture(published_vector()[0])
+        script = witnesses[0][1]
+        b, e, t = leaf(0xc0, script), leaf(VERSION, b""), leaf(0xc0, b"\x51")
+        empty = selected(VERSION, b"", b, t)
+        explicit = selected(VERSION, b"\x00", b, t)
+        parent = branch(e, b)
+        self.assertEqual(empty.target, b)
+        self.assertEqual(empty.exports, (parent, branch(parent, t)))
+        self.assertNotEqual(empty.exports, explicit.exports)
+        check_delegations([selected(0xc0, script, e), empty])
+        with self.assertRaisesRegex(ScriptFailure, "earlier source"):
+            check_delegations([selected(0xc0, b"\x51", b), empty])
+        with self.assertRaisesRegex(ScriptFailure, "positive depth"):
+            selected(VERSION, b"")
+
+    def test_root_selector_follows_outer_root(self):
+        *_, witnesses = parse_fixture(published_vector()[0])
+        script = witnesses[0][1]
+        b, t = leaf(0xc0, script), leaf(0xc0, b"\x51")
+        for program in (b"\xff", b"\xff\x42"):
+            with self.subTest(program=program):
+                f = leaf(VERSION, program)
+                root = branch(branch(f, b), t)
+                delegate = selected(VERSION, program, b, t)
+                self.assertEqual((delegate.exports, delegate.target), ((root,), root))
+                check_delegations([selected(0xc0, script, f, t), delegate])
+                with self.assertRaisesRegex(ScriptFailure, "earlier source"):
+                    check_delegations([selected(0xc0, script, f), delegate])
+                with self.assertRaisesRegex(ScriptFailure, "earlier source"):
+                    check_delegations([selected(VERSION, program)])
+
+    def test_reserved_selectors_export_the_leaf(self):
+        for reserved in (b"\x81reserved", b"\xfe"):
+            with self.subTest(reserved=reserved):
+                rh = leaf(VERSION, reserved)
+                witness = [b"argument", reserved, b"\xeb", b"\x50"]
+                source = input_authorization(P2MR + rh, witness, VERSION)
+                self.assertEqual((source.exports, source.target), ((rh,), None))
+                check_delegations([source, selected(VERSION, b"\x00", rh)])
+                with self.assertRaisesRegex(ScriptFailure, "root mismatch"):
+                    input_authorization(P2MR + bytes(32), witness, VERSION)

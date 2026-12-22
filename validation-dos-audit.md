@@ -488,19 +488,22 @@ sites and ensure P2MR selects the precomputation in the host validator.
 [Register digest cache](demo/register_auth.py) · [Signature context](demo/script_vm.py) · [BIP 341 common signature message](https://bips.dev/341/#common-signature-message) ·
 [Bitcoin Core transaction precomputation](https://github.com/bitcoin/bitcoin/blob/master/src/script/interpreter.cpp#L1322)
 
-**Delegation needs one backward pass.** At each input discard the
-commitments on its eligible selected-leaf-to-root path, then insert
-its own requirement if it actively delegates. Siblings can be targets.
-An unresolved requirement invalidates the transaction. Let `D <= P` be
-the number of active delegates. There are at most `P + M + D <= 125,000`
-set operations. Even allowing only four witness bytes per delegate gives
-`D <= floor(4,000,000 / (164+4)) = 23,809`, or at most 761,888 bytes
-of pending 32-byte keys before container overhead. A single working path
-has at most 129 hashes. Retaining all paths for parallel validation adds
-at most `32(P+M) <= 4,000,000` bytes of raw hashes plus metadata.
-The draft assumes the depth-zero change in PR 2388. These liberal upper
-bounds cover that assumption. [Backward resolution](scoped-authorization-delegation.md#backward-authorization-resolution) ·
-[Depth-zero change](https://github.com/bitcoin/bips/pull/2388)
+**Delegation needs one backward pass.** At each input, remove the
+targets it exports before adding its own request. Any target left at
+the end invalidates the transaction. When a delegation requests its
+first export, the scan can skip removing that hash because it would
+immediately add it back. Each input therefore makes at most one set
+operation per path hash, or `P + M` operations in total. The maximum
+ratio is 129 operations per 4,266 WU at depth 128, giving at most
+120,956 set operations per block.
+
+The fused scan stores only pending targets and constant working space
+for the current proof. Even failing scans need at most 23,529 distinct
+keys per block (752,928 bytes before table overhead). A validator that
+separates proof checking from delegation resolution can cache all path
+hashes in at most 3,870,592 bytes before metadata.
+[Backward resolution](scoped-authorization-delegation.md#backward-authorization-resolution) ·
+[Weight and memory bounds](scoped-authorization-delegation.md#witness-size-and-validation-cost)
 
 The operation count alone does not bound the cost per lookup. An ordered
 set gives a worst-case logarithmic bound per operation. A hash table

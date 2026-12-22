@@ -38,17 +38,17 @@ function authenticate({spentScriptHex, witness}, index) {
   }
   if ("5220" + path.at(-1) !== spentScriptHex)
     throw new Error(`Input ${index} does not match its spent output’s Merkle root.`);
-  const selector = payload[0];
-  const active = version === 0xea && (selector === undefined || selector <= 128);
-  let scope = 0, target = null;
+  const selector = payload[0] ?? 0x00;
+  const active = version === 0xea && (selector <= 0x80 || selector === 0xff);
+  let firstExport = 0, target = null;
   if (active) {
     if (end !== witness.length || end !== 2)
       throw new Error(`Input ${index} must contain only the delegation leaf and control block.`);
-    scope = selector === undefined ? path.length - 1 : Math.max(1, selector);
-    if (scope >= path.length) throw new Error(`Input ${index} needs more sibling hashes for this delegation rule.`);
-    target = selector === 0 ? hex(control.subarray(1, 33)) : path[scope];
+    firstExport = selector === 0xff ? path.length - 1 : Math.max(1, selector);
+    if (firstExport >= path.length) throw new Error(`Input ${index} needs more sibling hashes for this delegation rule.`);
+    target = selector === 0x00 ? hex(control.subarray(1, 33)) : path[firstExport];
   }
-  return {path, exports: path.slice(scope), target, spentScriptHex, witness};
+  return {path, exports: path.slice(firstExport), target, spentScriptHex, witness};
 }
 
 function sourceDigest(fixture, leaf) {
@@ -134,8 +134,11 @@ export function showDelegation(container, fixture) {
     const state = element("h2", result.ok ? "Accepted" : "Rejected");
     state.dataset.state = result.ok ? "accepted" : "rejected";
     report.replaceChildren(state, element("p", result.reason));
-    if (typeof selected === "number")
-      report.append(element("p", "These examples assume each input has passed its own spending rules."));
+    if (typeof selected === "number") {
+      const sample = fixture.scopeCases[selected];
+      if (!result.ok && !sample.valid) report.append(element("p", sample.reason));
+      report.append(element("p", "X(Y,Z) selects leaf X with siblings Y then Z. These cases assume valid source scripts."));
+    }
     if (result.steps.length) {
       const trace = element("ol");
       for (const step of result.steps) {
