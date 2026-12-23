@@ -98,6 +98,8 @@ class ProgramDirectory:
     cursor_banks: bytes
     routines: tuple
     main_start: int
+    arities: bytes
+    returns: tuple[int, ...]
 
     def allocate(self):
         if not self.regions:
@@ -114,31 +116,72 @@ class ProgramDirectory:
         return banks
 
 
+@dataclass(frozen=True)
+class Routine:
+    """An empty body shares the preceding definition, with an independent signature."""
+    body: bytes
+    arity: int = 0
+    returns: tuple[int, ...] = ()
+
+    def descriptor(self):
+        if not 0 <= self.arity <= 15:
+            raise ValueError("invalid routine arity")
+        if (any(not 0 <= r < 15 for r in self.returns)
+                or tuple(sorted(set(self.returns))) != self.returns):
+            raise ValueError("return registers must be strictly increasing")
+        size = len(self.body) << 4
+        if not self.returns and self.arity < 15:
+            return uint(size | self.arity)
+        count = len(self.returns)
+        prefix = uint(size | 15)
+        if count < 15 and self.returns == tuple(range(count)):
+            return prefix + bytes([count << 4 | self.arity])
+        mask = sum(1 << r for r in self.returns)
+        return prefix + bytes([0xf0 | self.arity]) + mask.to_bytes(2, "little")
+
+
+def _descriptor(reader):
+    size, tag = divmod(reader.routine_uint(), 16)
+    if tag < 15:
+        return size, tag, 0
+    count, arity = divmod(reader.byte(), 16)
+    if not count and arity < 15:
+        raise ScriptFailure("nonminimal routine descriptor")
+    if count < 15:
+        return size, arity, (1 << count) - 1
+    mask = int.from_bytes(reader.take(2), "little")
+    # Only the full 15-register prefix has no shorter count encoding.
+    if mask > 0x7fff or (mask != 0x7fff and not mask & (mask + 1)):
+        raise ScriptFailure("invalid routine return mask")
+    return size, arity, mask
+
+
 def read_directory(reader):
     """Validate every body range before the scanner can accept a marker."""
     count, routines, contribution = read_directory_header(reader)
     regions = tuple((reader.routine_uint(), reader.routine_uint()) for _ in range(count))
     cursor_banks = _cursor_banks(regions, ScriptFailure)
-    sizes = [reader.routine_uint() for _ in range(routines)]
-    if sizes and not sizes[0]:
+    descriptors = [_descriptor(reader) for _ in range(routines)]
+    if descriptors and not descriptors[0][0]:
         raise ScriptFailure("first routine cannot inherit a body")
     bodies = []
-    for size in sizes:
+    for size, _, _ in descriptors:
         bodies.append(reader.span(size) if size else bodies[-1])
-    return ProgramDirectory(contribution, regions, cursor_banks, tuple(bodies), reader.pos)
+    return ProgramDirectory(contribution, regions, cursor_banks, tuple(bodies), reader.pos,
+                            bytes(k for _, k, _ in descriptors), tuple(m for _, _, m in descriptors))
 
 
 def deque_program(regions, main, *, routines=(), contribution=None):
     regions, routines = tuple(regions), tuple(routines)
     prefix = bytearray(directory_header(len(regions), len(routines), contribution))
-    if routines and not routines[0]:
+    if routines and not routines[0].body:
         raise ValueError("first routine cannot inherit a body")
     _cursor_banks(regions, ValueError)
     for code, capacity in regions:
         prefix.extend(uint(code) + uint(capacity))
-    for body in routines:
-        prefix.extend(uint(len(body)))
-    return bytes(prefix) + b"".join(routines) + main
+    for routine in routines:
+        prefix.extend(routine.descriptor())
+    return bytes(prefix) + b"".join(r.body for r in routines) + main
 
 
 @dataclass(frozen=True)
@@ -190,32 +233,32 @@ def bank_source(bank, mode):
     return 0x40 + 8 * bank + mode
 
 
-def call_routine(number):
-    return bytes([0x5c, number])
+def _record(number, operands):
+    if not 0 <= number < 255 or len(operands) > 15:
+        raise ValueError("invalid routine ID or argument count")
+    record = bytearray([number])
+    for operand in operands:
+        if isinstance(operand, bytes):
+            if len(operand) > MAX_WIDTH:
+                raise ValueError("oversize call literal")
+            record.extend(b"\0" + uint(len(operand)) + operand)
+        elif isinstance(operand, Cursor):
+            record.extend(operand.encode())
+        else:
+            raise ValueError("invalid call argument")
+    return record
 
 
-def batch(visits, arities, records):
-    """Encode routine IDs and operands (literal bytes or Cursor)."""
-    arities = bytes(arities)
-    if not 1 <= visits <= 256 or len(arities) > 255 or any(a > 15 for a in arities):
-        raise ValueError("invalid batch directory")
-    payload = bytearray()
-    for routine_id, operands in records:
-        if not 0 <= routine_id < len(arities) or len(operands) != arities[routine_id]:
-            raise ValueError("invalid batch call")
-        payload.append(routine_id)
-        for operand in operands:
-            if isinstance(operand, bytes):
-                if len(operand) > MAX_WIDTH:
-                    raise ValueError("oversize batch literal")
-                payload.extend(b"\0" + uint(len(operand)) + operand)
-            elif isinstance(operand, Cursor):
-                payload.extend(operand.encode())
-            else:
-                raise ValueError("invalid batch operand")
+def call_routine(number, operands=(), *, restore=False):
+    return (b"\x5e" if restore else b"\x5c") + _record(number, operands)
+
+
+def batch(records):
+    """Each record uses its declared arity. Only an ID byte can end the batch."""
+    payload = b"".join(_record(number, operands) for number, operands in records)
     if not payload:
-        raise ValueError("empty batch payload")
-    return bytes((0x5d, visits - 1)) + uint(len(payload)) + arities + payload
+        raise ValueError("empty batch")
+    return b"\x5d" + payload + b"\xff"
 
 
 class DequeBank:

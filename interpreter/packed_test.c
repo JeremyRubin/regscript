@@ -22,17 +22,30 @@ static void check_directory(void)
             CHECK(r.pos == (compact ? 3u : 4u));
         }
     }
-    const uint8_t bodies[] = {1, 0, 1, 0xf0, 0xb0};
+    const uint8_t bodies[] = {0x11, 0x0f, 0xf2, 2, 0, 0x1f, 0x10, 0xf0, 0xb0};
     Reader r = {{bodies, sizeof(bodies)}, 0};
     DequeRoutine defs[3];
     CHECK(rs_directory_ranges(&r, defs, 3));
     CHECK(defs[0].body.data == defs[1].body.data && defs[1].body.len == 1);
-    CHECK(defs[2].body.data == bodies + 4 && r.pos == sizeof(bodies));
+    CHECK(defs[0].arity == 1 && !defs[0].returns);
+    CHECK(defs[1].arity == 2 && defs[1].returns == 2);
+    CHECK(defs[2].arity == 0 && defs[2].returns == 1);
+    CHECK(defs[2].body.data == bodies + 8 && r.pos == sizeof(bodies));
     r.pos = 0;
     --r.bytes.len;
     CHECK(!rs_directory_ranges(&r, defs, 3));
     r.pos = 1;
     CHECK(!rs_directory_ranges(&r, defs, 1));
+
+    for (unsigned mask = 0; mask <= UINT16_MAX; ++mask) {
+        uint8_t raw[] = {0x1f, 0xf0, mask, mask >> 8, 0xf0};
+        r = (Reader){{raw, sizeof(raw)}, 0};
+        bool minimal = mask < (1u << RS_REGISTERS);
+        for (unsigned n = 0; n < RS_REGISTERS; ++n)
+            if (mask == (1u << n) - 1) minimal = false;
+        CHECK(rs_directory_ranges(&r, defs, 1) == minimal);
+        if (minimal) CHECK(defs[0].returns == mask);
+    }
 }
 
 static void check_equality_literals(void)

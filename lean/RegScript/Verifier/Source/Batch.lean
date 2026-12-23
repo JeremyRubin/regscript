@@ -19,9 +19,9 @@ def importedVisit := cTree! "verify.c" "batch_visit" ["-D_FORTIFY_SOURCE=0"]
 
 theorem batch_visit_source : importedVisit = batchRules.visit.tree false := rfl
 
-def importedFrame := cTree! "verify.c" "deque_batch" ["-D_FORTIFY_SOURCE=0"]
+def importedFrame := cTree! "verify.c" "run_deque_main" ["-D_FORTIFY_SOURCE=0"]
 
-theorem deque_batch_source : importedFrame = batchRules.frame.tree false := rfl
+theorem run_deque_main_source : importedFrame = batchRules.frame.tree false := rfl
 
 def importedScanDequeRoutine := cTree! "verify.c" "scan_deque_routine" ["-D_FORTIFY_SOURCE=0"]
 

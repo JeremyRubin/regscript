@@ -73,7 +73,7 @@ assert.deepEqual(witnessPlacements(hashlock), [
   {bytes: 84, place: 2}, {bytes: 82, place: 1}, {bytes: 209, place: 3},
 ]);
 assert.deepEqual(witnessPlacements(catalog.find(({id}) => id === "feature-tour").sizes), [
-  {bytes: 875, place: 2}, {bytes: 401, place: 1}, {bytes: 1118, place: 3},
+  {bytes: 894, place: 2}, {bytes: 401, place: 1}, {bytes: 1118, place: 3},
 ]);
 assert.deepEqual(witnessPlacements([{witness: 16}, {witness: 20, taggedWitness: 16}, {witness: 17}]), [
   {bytes: 16, place: 1}, {bytes: 16, place: 1}, {bytes: 17, place: 3},
@@ -85,8 +85,8 @@ assert.deepEqual(benchmarks.map(({comparisonEligible, sizes}) => [
   sizes.map(size => size && [size.witness, size.taggedWitness]),
   witnessPlacements(sizes).map(placement => placement?.place ?? null),
 ]), [
-  [true, [[331393, 230733], [364201, 240341], null], [1, 2, null]],
-  [false, [[420118, 242487], [364201, 240341], null], [2, 1, null]],
+  [true, [[331152, 230742], [364201, 240341], null], [1, 2, null]],
+  [false, [[420217, 242509], [364201, 240341], null], [2, 1, null]],
 ]);
 assert.deepEqual(benchmarks[0].sizes.slice(0, 2).map(({framing, taggedFraming, witnessData}) => [
   framing, taggedFraming, witnessData,
@@ -142,7 +142,7 @@ for (const [id, bytes, argumentsBytes] of [
   ["introspection-vault-trigger", 498, 200],
   ["introspection-vault-withdraw", 255, 104],
   ["introspection-vault-recover", 258, 104],
-  ["introspection-matt-counter", 286, 73],
+  ["introspection-matt-counter", 287, 73],
   ["introspection-caboose-counter", 283, 112],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;

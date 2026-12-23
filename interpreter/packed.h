@@ -36,9 +36,25 @@ static inline bool rs_directory_header(Reader *r, RsDirectoryHeader *out)
 static inline bool rs_directory_ranges(Reader *r, DequeRoutine *defs, unsigned count)
 {
     for (unsigned i = 0; i < count; ++i) {
-        uint32_t size;
-        if (!rs_uleb32(r, &size) || (!i && !size)) return false;
-        defs[i].body.len = size;
+        uint32_t field;
+        if (!rs_uleb32(r, &field) || (!i && field < 16)) return false;
+        defs[i].body.len = field / 16;
+        defs[i].arity = field % 16;
+        defs[i].returns = 0;
+        if (defs[i].arity == 15) {
+            uint8_t ext;
+            if (!rs_byte(r, &ext) || ext < 15) return false;
+            defs[i].arity = ext % 16;
+            int results = ext / 16;
+            if (results < 15) defs[i].returns = (1 << results) - 1;
+            else {
+                uint8_t lo, hi;
+                if (!rs_byte(r, &lo) || !rs_byte(r, &hi)) return false;
+                int mask = lo + 256 * hi;
+                if (mask >= 32768 || (mask != 32767 && !(mask & (mask + 1)))) return false;
+                defs[i].returns = mask;
+            }
+        }
     }
     for (unsigned i = 0; i < count; ++i) {
         if (!defs[i].body.len) defs[i].body = defs[i - 1].body;

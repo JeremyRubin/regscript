@@ -220,8 +220,7 @@ typedef struct {
     bool definition;
 } WalkState;
 
-static bool call_deque_routine(Machine *m, const DequeRoutine *def, unsigned depth, unsigned loops);
-static bool deque_batch(Machine *m, WalkState *s, bool scan);
+static Outcome batch_visit(Machine *m, WalkState *s, unsigned header, bool scan, bool more);
 
 /* BEGIN Lean: scan_deque_op */
 static bool scan_deque_op(Machine *m, Reader *r, unsigned kind)
@@ -314,13 +313,7 @@ static Outcome packed_control(Machine *m, WalkState *s, unsigned header, bool sc
         ++s->depth;
         return COMPLETE;
     }
-    if (header == 0x5c) {
-        uint8_t id;
-        if (s->definition || !rs_byte(r, &id) || id >= m->deques->routine_count) return INVALID;
-        return scan || call_deque_routine(m, &m->deques->routines[id], s->depth, s->loops) ? COMPLETE : INVALID;
-    }
-    if (header == 0x5d) return !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s,
-            scan) ? COMPLETE : INVALID;
+    if (header >= 0x5c && header <= 0x5e) return batch_visit(m, s, header, scan, false);
     static const uint8_t effects[16] = {[2] = P_VERIFY, [5] = P_LOADCURVE, [6] = P_ABS_HEIGHT,
             [7] = P_REL_BLOCKS, [8] = P_ABS_TIME, [9] = P_REL_TIME512, [10] = P_RES1, [11] = P_RES2};
     unsigned kind = effects[header & 15];
@@ -650,23 +643,21 @@ static bool run_routines(Machine *m, RsSpan program, size_t physical)
 }
 /* END Lean: run_routines */
 
-/* UINT32_MAX denotes the physical-witness default; zero is a valid
- * declaration. Both admission and execution use this grammar. */
-/* Definitions share the caller's registers, banks and innermost ordinal.
- * Calls occur only in main. Callee frames start above the enclosing frames
- * and unwind only their own range. */
+/* Store the caller's bounded reader and keep the shared IF and REPEAT
+ * frames in place. Each nested target starts strictly earlier. */
 /* BEGIN Lean: call_deque_routine */
-static bool call_deque_routine(Machine *m, const DequeRoutine *def, unsigned depth, unsigned loops)
+static bool call_deque_routine(Machine *m, WalkState *s, const DequeRoutine *def, bool batch)
 {
-    if (def->repeats + loops > MAX_REPEAT || def->conditionals + (depth - loops) > MAX_IF) return false;
-    WalkState s;
-    start_walk(&s, def->body);
-    s.definition = true;
-    s.depth = depth;
-    s.loops = loops;
-    while (s.depth > depth || s.reader.pos < s.reader.bytes.len) {
-        if (walk_step(m, false, &s) != WALK_MORE) return false;
-    }
+    Deques *d = m->deques;
+    if (d->call_count >= d->routine_count || def->repeats + s->loops > MAX_REPEAT ||
+            def->conditionals + (s->depth - s->loops) > MAX_IF) return false;
+    ReturnFrame *saved = &d->returns[d->call_count++];
+    saved->start = (uint32_t)(s->reader.bytes.data - m->program_start);
+    saved->end = (uint32_t)s->reader.bytes.len;
+    saved->resume = (uint32_t)s->reader.pos;
+    saved->depth = (uint8_t)s->depth;
+    saved->batch = batch;
+    s->reader = (Reader){def->body, 0};
     return true;
 }
 /* END Lean: call_deque_routine */
@@ -691,54 +682,66 @@ static bool batch_argument(Machine *m, Reader *r, unsigned reg, bool scan)
 }
 /* END Lean: batch_argument */
 
+/* Scan the whole list or execute one record. A terminator is allowed
+ * only after a complete batch record. */
 /* BEGIN Lean: batch_visit */
-static bool batch_visit(Machine *m, const WalkState *s, RsSpan arities, RsSpan payload, bool scan)
-{
-    Reader r = {payload, 0};
-    while (r.pos < payload.len) {
-        uint8_t id;
-#ifdef RS_STEP_DEBUG
-        if (!scan && rs_debug_before(m, false, payload.data + r.pos)) return false;
-#endif
-        if (!rs_byte(&r, &id) || id >= arities.len) return false;
-        if (!scan) {
-            if (!debit(m, 1)) return false;
-            ++m->result.dispatches;
-        }
-        for (unsigned i = 0; i < arities.data[id]; ++i) if (!batch_argument(m, &r, i, scan)) return false;
-        if (!scan && !call_deque_routine(m, &m->deques->routines[id], s->depth + 1, s->loops + 1)) return false;
-    }
-    return true;
-}
-/* END Lean: batch_visit */
-
-/* BEGIN Lean: deque_batch */
-static bool deque_batch(Machine *m, WalkState *s, bool scan)
+static Outcome batch_visit(Machine *m, WalkState *s, unsigned header, bool scan, bool more)
 {
     Deques *d = m->deques;
     Reader *r = &s->reader;
-    uint32_t length;
-    uint8_t last;
-    RsSpan arities, payload;
-    if (!rs_byte(r, &last) || !rs_uleb32(r, &length) || !length || !rs_take(r,
-            d->routine_count, &arities) || !rs_take(r, length, &payload)) return false;
-    if (scan) {
-        for (size_t i = 0; i < arities.len; ++i) if (arities.data[i] > RS_REGISTERS) return false;
-        return batch_visit(m, s, arities, payload, true);
-    }
-    if (!debit(m, units(arities.len, 8))) return false;
-    bool in_loop = m->in_loop;
-    uint8_t ordinal = m->ordinal;
-    m->in_loop = true;
-    for (unsigned i = 0; i <= last; ++i) {
-        m->ordinal = (uint8_t)i;
-        if (!batch_visit(m, s, arities, payload, false)) return false;
-    }
-    m->in_loop = in_loop;
-    m->ordinal = ordinal;
-    return true;
+    bool batch = header == 0x5d;
+    bool restore = header == 0x5e;
+    if (restore && (s->definition || d->call_count)) return INVALID;
+    do {
+        uint8_t id;
+        if (!rs_byte(r, &id)) return INVALID;
+        if (more && id == 255) return COMPLETE;
+        if (id >= d->routine_count) return INVALID;
+        const DequeRoutine *def = &d->routines[id];
+        if (!scan && batch) {
+#ifdef RS_STEP_DEBUG
+            if (rs_debug_before(m, false, (r->bytes.data + r->pos) - 1)) return INVALID;
+#endif
+            if (!debit(m, 1)) return INVALID;
+            ++m->result.dispatches;
+        }
+        if (!scan && restore) d->preserve = 0x7fff ^ def->returns;
+        for (unsigned i = 0; i < def->arity; ++i) if (!batch_argument(m, r, i, scan)) return INVALID;
+        if (s->definition && def->body.data >= r->bytes.data) return SUCCESS_MARKER;
+        if (!scan) return call_deque_routine(m, s, def, batch) ? COMPLETE : INVALID;
+        more = true;
+    } while (batch);
+    return COMPLETE;
 }
-/* END Lean: deque_batch */
+/* END Lean: batch_visit */
+
+/* Unwind a call before resuming any enclosing IF or REPEAT. A nested
+ * CLOBBER call shares the register mapping until we return to main. */
+/* BEGIN Lean: run_deque_main */
+static bool run_deque_main(Machine *m, RsSpan main)
+{
+    ReturnFrame returns[MAX_ROUTINES];
+    RegisterShadow shadow;
+    Deques *d = m->deques;
+    d->returns = returns;
+    d->shadow = &shadow;
+    WalkState s;
+    start_walk(&s, main);
+    while (true) {
+        if (d->call_count && s.reader.pos == s.reader.bytes.len && s.depth == d->returns[d->call_count - 1].depth) {
+            const ReturnFrame *saved = &d->returns[--d->call_count];
+            s.reader.bytes.data = m->program_start + saved->start;
+            s.reader.bytes.len = saved->end;
+            s.reader.pos = saved->resume;
+            if (!d->call_count) d->dirty = d->preserve = 0;
+            if (saved->batch && batch_visit(m, &s, 0x5d, false, true) != COMPLETE) return false;
+        } else {
+            Outcome status = walk_step(m, false, &s);
+            if (status != WALK_MORE) return status == COMPLETE;
+        }
+    }
+}
+/* END Lean: run_deque_main */
 
 /* BEGIN Lean: scan_deque_routine */
 static Outcome scan_deque_routine(Machine *m, DequeRoutine *def)
@@ -814,7 +817,8 @@ static bool run_deque_program(Machine *m, RsSpan program)
     d.routines = defs;
     for (unsigned i = 0; i < d.routine_count; ++i) {
         if (i && defs[i].body.data == defs[i - 1].body.data) {
-            defs[i] = defs[i - 1];
+            defs[i].repeats = defs[i - 1].repeats;
+            defs[i].conditionals = defs[i - 1].conditionals;
             continue;
         }
         Outcome routine = scan_deque_routine(m, &defs[i]);
@@ -843,7 +847,7 @@ static bool run_deque_program(Machine *m, RsSpan program)
     d.ages = storage;
     if (cursor_bytes) memset(d.ages, 0, cursor_bytes);
     d.arena = storage + cursor_bytes;
-    bool ok = walk(m, main, false) == COMPLETE && m->stream.pos == m->stream.bytes.len;
+    bool ok = run_deque_main(m, main) && m->stream.pos == m->stream.bytes.len;
     free(owned);
     return ok;
 }

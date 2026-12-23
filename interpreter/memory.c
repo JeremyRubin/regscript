@@ -66,9 +66,16 @@ static bool cell_is_resident(const RsWorkspace *w, unsigned slot)
 }
 /* END Lean: cell_is_resident */
 
+/* In a declared layout only registers use this path. The first write
+ * to a preserved register makes its shadow readable for this call. */
 /* BEGIN Lean: read_cell */
 static bool read_cell(Machine *m, unsigned slot, RsSpan *out)
 {
+    if (m->deques && (m->deques->dirty & (1u << slot))) {
+        RegisterShadow *shadow = m->deques->shadow;
+        *out = (RsSpan){shadow->data[slot], shadow->length[slot]};
+        return true;
+    }
     RsWorkspace *w = m->w;
     const uint8_t *data = cell_is_resident(w, slot)
         ? w->payload + slot * w->cell_width
@@ -351,6 +358,13 @@ static void release_cell(Machine *m, uint16_t id)
 /* BEGIN Lean: write_cell */
 static bool write_cell(Machine *m, unsigned slot, RsSpan value)
 {
+    if (m->deques && (m->deques->preserve & (1u << slot))) {
+        RegisterShadow *shadow = m->deques->shadow;
+        if (value.len) memmove(shadow->data[slot], value.data, value.len);
+        shadow->length[slot] = (uint16_t)value.len;
+        m->deques->dirty |= 1u << slot;
+        return true;
+    }
     RsWorkspace *w = m->w;
     uint8_t *data;
     if (cell_is_resident(w, slot)) {

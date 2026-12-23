@@ -65,6 +65,39 @@ static void rejected(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
     CHECK(rs_workspace_error(w) == error);
 }
 
+/* A RESTORE with one argument and one non-prefix result spans all 255
+ * bodies. Every return except the last resumes a batch at its terminator.
+ * The declared arena fits in the one reserved cell. */
+static void deepest_call(RsWorkspace *w, const RsVerifier *v, RsSpan control)
+{
+    uint8_t program[1100] = {0x40, 255, 1, 1};
+    size_t end = 4;
+    memset(program + end, 0x30, 254);
+    end += 254;
+    const uint8_t last_and_first[] = {
+        0x3f, 0xf1, 2, 0, /* f254(r0) RETURNS (r1) */
+        0xb1, 0x15, 0     /* f0 copies r0 to r1 */
+    };
+    memcpy(program + end, last_and_first, sizeof(last_and_first));
+    end += sizeof(last_and_first);
+    for (unsigned i = 1; i < 255; ++i) {
+        program[end++] = 0x5d;
+        program[end++] = i - 1;
+        program[end++] = 0xff;
+    }
+    const uint8_t main[] = {
+        0x20, 1, 0x11, 0x5e, 254, 0, 1, 0x22,
+        0xc0, 0x81, 0x11, 0xc1, 0x81, 0x22
+    };
+    memcpy(program + end, main, sizeof(main));
+    end += sizeof(main);
+    RsSpan items[] = {{NULL, 0}, {program, end}, control};
+    RsResult result;
+    CHECK(rs_verify(w, v, items, 3, &result));
+    CHECK(result.dispatches == 5 + 2 * 254);
+    check_bank(0, false, true);
+}
+
 int main(void)
 {
     /* One bank of single-byte entries, no routines and an empty main. */
@@ -78,6 +111,7 @@ int main(void)
     RsVerifier v = {.authenticate = authenticate};
     RsWorkspace *w = rs_workspace_create_memory(1);
     CHECK(w);
+    deepest_call(w, &v, items[2]);
 
     uint32_t ticks = 100;
     rejected(w, &v, items, &ticks, RS_WORKSPACE_ALLOCATION);
@@ -114,16 +148,14 @@ int main(void)
     rejected(w, &v, items, &ticks, RS_WORKSPACE_OK);
     check_bank(521, false, true);
 
-    /* The first batch sets cursor 1 to age 1 on both visits. The second
+    /* Both batched calls set cursor 1 to age 1. The standalone call
      * moves it back to age 0, which would fail after an implicit reset.
      * Both declared cursors occupy space even though only one is used. */
     static const uint8_t batch[] = {
         9, 0x81, 0x50, 2,             /* one array, two cursors */
-        2, 0, 1,                      /* one routine, READ 1 */
-        0x5d, 1, 3, 1,
-        0, 4, 1,                      /* routine 0, cursor 1, absolute 1 */
-        0x5d, 0, 3, 1,
-        0, 3, 1                       /* routine 0, cursor 1, delta -1 */
+        0x21, 0, 1,                   /* one argument, READ 1 */
+        0x5d, 0, 4, 1, 0, 4, 1, 0xff,
+        0x5e, 0, 3, 1                 /* RESTORE, cursor 1, delta -1 */
     };
     static const uint8_t inputs[] = {0, 1, 2};
     items[0] = (RsSpan){inputs, sizeof(inputs)};
@@ -135,7 +167,9 @@ int main(void)
 
     allow = true;
     ticks = 100;
-    CHECK(rs_verify_pooled(w, &v, items, 3, items[1].len, &ticks, NULL));
+    RsResult receipt;
+    CHECK(rs_verify_pooled(w, &v, items, 3, items[1].len, &ticks, &receipt));
+    CHECK(receipt.dispatches == 7 && receipt.spent == 19 && ticks == 81);
     check_bank(10, true, true);
 
     items[0].len = 1;

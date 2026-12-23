@@ -135,15 +135,26 @@ static void check_deque_workspace(RsWorkspace *w, const RsVerifier *verifier)
 {
     static const uint8_t program[] = {
         9, 0x81, 0x20, 0xbc, 0xde, 0x1f,  /* 519,996 one-byte entries and one cursor. */
-        3, 0xc0, 0x81, 0x21,    /* Verify the byte supplied in r0. */
+        0x31, 0xc0, 0x81, 0x21, /* Verify the byte supplied in r0. */
         0x00, 1, 0xb0, 0x50, 0x01, 1, 0xb1, 0x50,
-        0x5d, 1, 3, 1,          /* Two visits, arity one. */
-        0, 2, 1                 /* Set cursor zero to age 1 on each visit. */
+        0x5d, 0, 2, 1, 0, 1, 0, 0xff,  /* Set c0 to age 1, then reuse it. */
+        0x5e, 0, 1, 0                  /* RESTORE through the same cursor. */
     };
     static const uint8_t control[] = {RS_REGISTER_LEAF_VERSION | 1};
     static const uint8_t input[] = {0x21, 0xff};
     const RsSpan items[] = {SPAN(input), SPAN(program), SPAN(control)};
     CHECK(rs_verify(w, verifier, items, 3, NULL));
+
+    /* Values longer than the hash workspace's inline width cross the
+     * shadow boundary. The caller keeps its old r0 and gets the new r1. */
+    static const uint8_t restore[] = {
+        8, 0x5f, 0xf0, 2, 0,     /* f0() RETURNS (r1) */
+        0, 33, 0xb1, 0x15, 0,    /* READ r0 then copy it to r1 */
+        0, 33, 0x5e, 0,          /* READ r0 then call f0 with RESTORE */
+        2, 33, 0xc0, 2, 2, 33, 0xc1, 2
+    };
+    const RsSpan call[] = {SPAN(stream), SPAN(restore), SPAN(control)};
+    CHECK(rs_verify(w, verifier, call, 3, NULL));
 }
 
 int main(void)

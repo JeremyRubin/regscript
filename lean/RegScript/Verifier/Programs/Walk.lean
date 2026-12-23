@@ -3,17 +3,15 @@ import RegScript.Verifier.Programs.Admission
 
 namespace RegScript.RestrictedC.Verifier.Walk
 
-private def callCallDequeRoutine : Expr :=
-  (.convert .function "_Bool (*)(Machine *, const DequeRoutine *, unsigned int, unsigned int)"
-    (.fn "call_deque_routine" "_Bool (Machine *, const DequeRoutine *, unsigned int, unsigned int)"))
+private def callBatchVisit : Expr :=
+  .convert .function "Outcome (*)(Machine *, WalkState *, unsigned int, _Bool, _Bool)"
+    (.fn "batch_visit" "Outcome (Machine *, WalkState *, unsigned int, _Bool, _Bool)")
+
 private def callChargeRepeat : Expr :=
   (.convert .function "_Bool (*)(Machine *, uint8_t)"
     (.fn "charge_repeat" "_Bool (Machine *, uint8_t)"))
 private def callDebit : Expr :=
   (.convert .function "_Bool (*)(Machine *, size_t)" (.fn "debit" "_Bool (Machine *, size_t)"))
-private def callDequeBatch : Expr :=
-  (.convert .function "_Bool (*)(Machine *, WalkState *, _Bool)"
-    (.fn "deque_batch" "_Bool (Machine *, WalkState *, _Bool)"))
 private def callEnterBranch : Expr :=
   (.convert .function "_Bool (*)(Machine *, Reader *, Frame *, uint8_t, uint64_t, uint64_t, _Bool)"
     (.fn "enter_branch" "_Bool (Machine *, Reader *, Frame *, uint8_t, uint64_t, uint64_t, _Bool)"))
@@ -983,7 +981,6 @@ def packedControl : Program :=
   let noSize : Expr := .var "no" w64
   let m : Expr := .param "m" "Machine *"
   let scan : Expr := .param "scan" b
-  let id : Expr := .var "id" w8
   let effects : Expr := .var "effects" "const uint8_t[16]"
   let kind : Expr := .var "kind" u
   ⟨"packed_control", "Outcome", "static ", [.named "m" "Machine *", .named "s" "WalkState *", .named "header" u, .named "scan" b],
@@ -1026,44 +1023,12 @@ def packedControl : Program :=
                 (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
               .eval (.unary "++" u (.arrow "depth" u (.load s))),
               .ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))]) .absent,
-        .branch (.op "==" i (.load header) (.convert .integral u (.hex 0x5c i)))
-          (.block
-            [
-              .declare [.named "id" w8],
-              .branch
-                (.op "||" i
-                  (.op "||" i (.convert .integral i (.load (.arrow "definition" b (.load s))))
-                    (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" id])))
-                  (.op ">=" i (.convert .integral u (.load id))
-                    (.load (.arrow "routine_count" u (.load (.arrow "deques" "Deques *" (.load m)))))))
-                (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
-              .ret
-                (.convert .integral "Outcome"
-                  (.cond i
-                    (.op "||" i (.convert .integral i (.load scan))
-                      (.convert .integral i
-                        (.call b callCallDequeRoutine
-                          [
-                            .load m,
-                            .unary "&" "const DequeRoutine *"
-                              (.index "const DequeRoutine"
-                                (.load
-                                  (.arrow "routines" "const DequeRoutine *"
-                                    (.load (.arrow "deques" "Deques *" (.load m)))))
-                                (.load id)),
-                            .load (.arrow "depth" u (.load s)),
-                            .load (.arrow "loops" u (.load s))])))
-                    (.enumVal "COMPLETE") (.enumVal "INVALID")))]) .absent,
-        .branch (.op "==" i (.load header) (.convert .integral u (.hex 0x5d i)))
-          (.ret
-            (.convert .integral "Outcome"
-              (.cond i
-                (.op "&&" i
-                  (.op "&&" i (.unary "!" i (.load (.arrow "definition" b (.load s))))
-                    (.op "<" i (.load (.arrow "loops" u (.load s)))
-                      (.convert .integral u (.enumVal "MAX_REPEAT"))))
-                  (.convert .integral i (.call b callDequeBatch [.load m, .load s, .load scan])))
-                (.enumVal "COMPLETE") (.enumVal "INVALID")))) .absent,
+        .branch
+          (.op "&&" i
+            (.op ">=" i (.load header) (.convert .integral u (.hex 0x5c i)))
+            (.op "<=" i (.load header) (.convert .integral u (.hex 0x5e i))))
+          (.ret (.call "Outcome" callBatchVisit
+            [.load m, .load s, .load header, .load scan, .convert .truth b .no])) .absent,
         .declare [effectTable],
         .declare
           [

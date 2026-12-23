@@ -179,7 +179,7 @@ memory slots and program-wide cursors combined. A fixed-width slot costs its
 width, a variable-width slot costs two bytes plus its maximum width,
 and a cursor costs four bytes. The directory fixes the cursor reserve
 before the scan. Each of the 255 possible cursors has a fixed region
-binding. Its age starts at zero and persists across calls and visits.
+binding. Its age starts at zero and persists across calls and returns.
 Region descriptors, bindings, routine spans, the register workspace
 and bounded control frames are additional.
 
@@ -257,10 +257,22 @@ Each pass uses one program cursor. Entering an `IF` or `REPEAT` saves the
 enclosing body's end and the offset at which to resume. Both offsets fit
 in 32 bits under the 4,000,000-byte witness limit. With at most 32
 conditionals and four loops, the walker reserves 36 frames (432 bytes on
-arm64). The entry scan and execution reuse the same control stack in
-successive calls. An instruction that requests its index uses one
-additional walker with the same frame bound to count the conceptual
-expansion. The program, stream, control block and annex are borrowed in both
-workspace modes. The figures above exclude C call frames, the caller's
-input storage, and crypto or storage backend internals.
+arm64). All active routines share those frames. A batch preserves the
+active loop ordinal and resumes at its next record after each return.
+
+Nested calls must target an earlier stored body. The execution loop
+can therefore keep all return positions in 255 fixed frames (4,080
+bytes on arm64), with constant native call depth. Aliases share the
+body and its nesting limits. Each ID keeps its own arity and result mask.
+
+Only main can request `RESTORE`. One scratch register file uses 7,830
+bytes for fifteen 520-byte values and their lengths. Result registers
+write through to the caller. Other registers read the caller's value
+until their first write, including argument assignment. Nested calls see
+the same working values. Returning to main clears two masks and leaves
+the scratch bytes inaccessible until overwritten.
+
+The program, stream, control block and annex are borrowed in both
+workspace modes. The workspace sizes above exclude native stack frames,
+the caller's input storage, and crypto or storage backend internals.
 [Control walker](verify.c)

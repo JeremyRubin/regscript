@@ -11,7 +11,7 @@ test("assembly labels keep their names and properties together", () => {
 });
 
 test("assembly distinguishes cursor names from deltas and literal arguments", () => {
-  const html = highlight("INVOKE f0 c0+=1 0xab;", "assembly");
+  const html = highlight("CALL f0 ARGS c0+=1 0xab CLOBBER;", "assembly");
   assert.match(html, /class="tok-reg">c0<\/span>\+=<span class="tok-literal">1</);
   assert.match(html, /class="tok-literal">0xab</);
 });

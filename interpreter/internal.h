@@ -37,7 +37,18 @@ typedef struct {
 typedef struct {
     RsSpan body;
     unsigned repeats, conditionals;
+    uint16_t returns;
+    uint8_t arity;
 } DequeRoutine;
+typedef struct {
+    uint32_t start, end, resume;
+    uint8_t depth;
+    bool batch;
+} ReturnFrame;
+typedef struct {
+    uint16_t length[RS_REGISTERS];
+    uint8_t data[RS_REGISTERS][RS_VALUE_BYTES];
+} RegisterShadow;
 typedef struct {
     DequeBank banks[RS_DEQUE_BANKS];
     bool has_arrays;
@@ -47,6 +58,10 @@ typedef struct {
     const DequeRoutine *routines;
     uint8_t *arena;
     uint8_t cursor_banks[255];
+    unsigned call_count;
+    ReturnFrame *returns;
+    RegisterShadow *shadow;
+    uint16_t preserve, dirty;
 } Deques;
 typedef struct {
     RsWorkspace *w;

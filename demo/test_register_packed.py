@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import unittest
 
-from register_deque import deque_program
+from register_deque import Routine, batch, deque_program
 from register_vm import scan_program
 from script_vm import ScriptFailure
 
@@ -22,7 +22,7 @@ def examples():
 class PackedScanTests(unittest.TestCase):
     def test_bip_examples(self):
         rows = list(examples())
-        self.assertEqual(len(rows), 89)
+        self.assertEqual(len(rows), 113)
         for code, result in rows:
             with self.subTest(program=code.hex()):
                 if result.startswith(("Reject", "Fail during the scan", "Fail at")):
@@ -48,17 +48,17 @@ class PackedScanTests(unittest.TestCase):
                         scan_program(code)
 
     def test_batch_high_ids(self):
-        main = bytes([0x5d, 0, 1]) + bytes(255) + bytes([254])
-        code = deque_program([], main, routines=[b"\x52\x11"] + [b""] * 254)
+        main = batch([(254, [])])
+        code = deque_program([], main, routines=[Routine(b"\x52\x11")] + [Routine(b"")] * 254)
         self.assertFalse(scan_program(code)[2])
         with self.assertRaises(ScriptFailure):
-            scan_program(code[:-1] + b"\xff")
+            scan_program(code[:-1])
 
     def test_depth_and_alias(self):
         body = b"\x52\x11"
         for _ in range(32):
             body = bytes([0x53, 0x11, len(body), 0]) + body
-        _, routines, marker = scan_program(deque_program([], b"", routines=[body, b""]))
+        _, routines, marker = scan_program(deque_program([], b"", routines=[Routine(body), Routine(b"")]))
         self.assertFalse(marker)
         self.assertEqual([r.if_depth for r in routines], [32, 32])
         with self.assertRaises(ScriptFailure):
@@ -92,7 +92,7 @@ class PackedExecutionTests(unittest.TestCase):
     def test_program_size_transition(self):
         from inline_repeat import compact_size
         for n in range(239, 244):
-            code = bytes.fromhex("08 03 b0 0b 0f 22") + bytes([n]) + bytes(n) + bytes.fromhex("5c 00 b1 2c 00")
+            code = bytes.fromhex("08 30 b0 0b 0f 22") + bytes([n]) + bytes(n) + bytes.fromhex("5c 00 b1 2c 00")
             self.assertEqual(run_packed(code).registers[1], compact_size(n + 12))
 
     def test_wide_program_slice(self):
@@ -189,7 +189,7 @@ class PackedReceiptTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertEqual(self.spend(bytes.fromhex("00 52 10 20 ff " + field)).decoded_positions, 0)
         # A marker in an uncalled routine stops scanning before malformed main.
-        code = deque_program([], b"\x20", routines=[bytes.fromhex("20 ff 07")])
+        code = deque_program([], b"\x20", routines=[Routine(bytes.fromhex("20 ff 07"))])
         self.assertEqual(self.spend(code).decoded_positions, 0)
         for field in ("", "fd 03 00", "fd fd", "ff 00"):
             with self.subTest(field=field), self.assertRaises(ScriptFailure):
@@ -200,11 +200,11 @@ class PackedReceiptTests(unittest.TestCase):
 
         # The routine reads the directory and its own first opcode.
         routine = program_slice(2, 0, 3)
-        code = deque_program([], bytes.fromhex("5c 00") + verify_equal(2, bytes.fromhex("08 04 32")),
-                             routines=[routine])
+        code = deque_program([], bytes.fromhex("5c 00") + verify_equal(2, bytes.fromhex("08 40 32")),
+                             routines=[Routine(routine)])
         self.assertEqual(self.spend(code).decoded_positions, 3)
         with self.assertRaises(ScriptFailure):
-            self.spend(deque_program([], bytes.fromhex("5c 00"), routines=[program_slice(2, 0, 9)]))
+            self.spend(deque_program([], bytes.fromhex("5c 00"), routines=[Routine(program_slice(2, 0, 9))]))
 
     def test_long_program_reads(self):
         from register_encoding import constant, program_slice, verify_equal

@@ -138,13 +138,13 @@ test("the default register leaf has a bank and routine directory", () => {
 
 test("declared bank operations, shared routine ordinal and fused selectors round-trip", () => {
     const source = [
-        "EMPTY u64 m0[6];", "EMPTY bytes32* m1[3];", "ROUTINE f0 {", "  MOVE r0 i;", "  BREAD r4 m0 2i+7;", "}",
+        "EMPTY u64 m0[6];", "EMPTY bytes32* m1[3];", "ROUTINE f0() RETURNS () {", "  MOVE r0 i;", "  BREAD r4 m0 2i+7;", "}",
         "MAIN {", "  PUSH m0 r1;", "  WRITE m1 r0;", "  BREAD r1 long:m0 long:5;",
         "  BREAD r2 m17 long:330;", "  POP r2 m0;", "  POPFRONT r3 m0;", "  COUNT r4 m0;",
-        "  REPEAT(0..=5) {", "    CALL f0;", "    ADD r5 m0[i] m1[oldest+i];", "  }",
+        "  REPEAT(0..=5) {", "    CALL f0 EXEC CLOBBER;", "    ADD r5 m0[i] m1[oldest+i];", "  }",
         "  JOIN r1 m1[0] m0[5];", "  BREAD r0 m1 r3;", "}"
     ].join("\n");
-    const bytes = Buffer.from("0a0806a8040306b01530b440d7" +
+    const bytes = Buffer.from("0a0806a8040360b01530b440d7" +
         "b160b051b1a000ff05b2a011ffca02b270b380b490" +
         "5005065c00b504464f61024845b041c3", "hex");
     assert.equal(disassemble(bytes, deque), source);
@@ -172,9 +172,9 @@ test("BREAD and BWRITE use compact immediate ages and preserve explicit long for
 test("deque directory, routine and selector diagnostics retain line and byte context", () => {
     for (const [source, line] of [
         ["MAIN", 1], ["EMPTY u0 m0[1]; MAIN {}", 1], ["EMPTY bytes520* m0[1000]; MAIN {}", 1],
-        ["ROUTINE f0 {} MAIN {}", 1], ["ROUTINE f0 {\nSIGHASH r0 r15; } MAIN {}", 2],
-        ["ROUTINE f0 {\nCALL f0; } MAIN {}", 2], ["MAIN {\nCALL f0; }", 2],
-        ["\nIF r0 {} MAIN {}", 2], ["MAIN {}\nROUTINE f0 {}", 2],
+        ["ROUTINE f0() RETURNS () {} MAIN {}", 1], ["ROUTINE f0() RETURNS () {\nSIGHASH r0 r15; } MAIN {}", 2],
+        ["ROUTINE f0() RETURNS () {\nCALL f0 EXEC CLOBBER; } MAIN {}", 2], ["MAIN {\nCALL f0 EXEC CLOBBER; }", 2],
+        ["\nIF r0 {} MAIN {}", 2], ["MAIN {}\nROUTINE f0() RETURNS () {}", 2],
         ["MAIN {\nSLICE BITS r0 m0[0] 0 4 PAD 1; }", 2],
         ["MAIN {\nBREAD stack b0 0; }", 2], ["MAIN {\nBREAD r0 b0 i+4; }", 2],
         ["MAIN {\nMOVE r0 m8[0]; }", 2], ["MAIN {\nMOVE r0 m0[6]; }", 2],
@@ -182,9 +182,9 @@ test("deque directory, routine and selector diagnostics retain line and byte con
     ]) assert.throws(() => assemble(source, deque), e => e instanceof AssemblyError && e.line === line, source);
     for (const [hex, reason] of [
         ["80800000", /Nonminimal ULEB128/], ["088000", /Nonminimal ULEB128/],
-        ["0800", /Empty routine/], ["100102f0", /Truncated routine/],
-        ["005c00", /undeclared routine/], ["08025c0000", /Invalid CALL/],
-        ["0801b0", /Truncated/], ["00bf60", /named register/],
+        ["0800", /Empty routine/], ["101020f0", /Truncated routine/],
+        ["005c00", /undeclared routine/], ["08205e0000", /RESTORE/],
+        ["0810b0", /Truncated/], ["00bf60", /named register/],
         ["0053100500b040ff8000", /Nonminimal ULEB128/]
     ]) assert.throws(() => disassemble(Buffer.from(hex, "hex"), deque), reason, hex);
     assert.doesNotThrow(() => assemble("EMPTY u4160 m0[1000]; MAIN {}", deque));
@@ -206,35 +206,39 @@ test("legacy hash instructions round-trip only in the historical flat leaf", () 
 test("unassigned policy bytes terminate the scan in either main or a routine", () => {
     for (const kind of [0x03, 0x0d, 0x0e, 0x0f, 0x13, 0x14, 0x18, 0x19, 0x1a, 0x23]) {
         const main = Uint8Array.of(0, 0xbf, kind, 0xb0);
-        assert.deepEqual(assemble(disassemble(main, deque), deque), main);
-        const routine = Uint8Array.of(16, 2, 1, 0xb0, kind, 0x53, 0xb0);
+        assert.throws(() => assemble(disassemble(main, deque), deque), /SUCCESS/);
+        const routine = Uint8Array.of(16, 32, 16, 0xb0, kind, 0x53, 0xb0);
         const source = disassemble(routine, deque);
         assert.match(source, /SUCCESS in routine f0/);
-        assert.deepEqual(assemble(source, deque), routine);
+        assert.throws(() => assemble(source, deque), /SUCCESS/);
     }
 });
 
-test("explicit raw leaves and main SUCCESS retain exact deque directory bytes", () => {
-    const malformed = "# invalid directory\nRAW 0x80;";
-    const {bytes, sourceLineAt} = assembleWithMap(malformed, deque);
-    assert.deepEqual([...bytes], [128]);
-    assert.equal(sourceLineAt(0), 2);
-    const marker = Buffer.from("0803b0150053110101f0ff", "hex");
-    const source = disassemble(marker, deque);
-    assert.match(source, /^ROUTINE f0 \{\n  MOVE r0 r0;\n\}\nMAIN \{\n  RAW /);
-    assert.deepEqual(Buffer.from(assemble(source, deque)), marker);
+test("final assembly checks RAW, skipped code and unused routines for scan failures and SUCCESS", () => {
+    assert.throws(() => assembleWithMap("# invalid directory\nRAW 0x80;"), /Line 2:.*Truncated/);
+    assert.deepEqual([...assemble("RAW 0x005211;")], [0, 0x52, 0x11]);
+    for (const hex of ["005f", "0830b0150053110101f0ff", "08205c005220", "1020005c015220",
+        "1020205c0152115220", "08305d00ff5220", "08205d00"]) {
+        const source = disassemble(Buffer.from(hex, "hex"));
+        assert.match(source, /SUCCESS/);
+        assert.throws(() => assemble(source), /SUCCESS/);
+    }
+    assert.throws(() => assemble("MAIN { IF b0 { RAW 0x5f; } }"), /SUCCESS/);
+    assert.throws(() => assemble("MAIN { RAW 0x5c; RAW 0x00; }"), /undeclared routine/);
+    assert.throws(() => assemble("ROUTINE f0() RETURNS () { RAW 0x5e00; } MAIN {}"), /RESTORE/);
+    assert.throws(() => disassemble(Buffer.from("08415c000001f0", "hex")), /Truncated/);
 });
 
-test("batch calls preserve framed records, signed cursor deltas and record offsets", () => {
-    const source = ["EMPTY u64 m0[4] CURSORS(c0);", "ROUTINE f0 {", "  PUSH m0 r0;", "}", "MAIN {", "  BATCH(0..=1, f0:1) {",
-        "    INVOKE f0 0x0000000000000001;", "    INVOKE f0 c0+=2;", "    INVOKE f0 c0-=1;",
-        "    INVOKE f0 c0;", "  }", "}"].join("\n");
-    const raw = Buffer.from("0988200402b0605d011401" + "0000080000000000000001" +
-                            "000104000101000100", "hex");
+test("batch calls preserve signed cursor deltas, record offsets and the terminator", () => {
+    const source = ["EMPTY u64 m0[4] CURSORS(c0);", "ROUTINE f0(r0) RETURNS () {", "  PUSH m0 r0;", "}", "MAIN {", "  BATCH {",
+        "    CALL f0 ARGS 0x0000000000000001 CLOBBER;", "    CALL f0 ARGS c0+=2 CLOBBER;", "    CALL f0 ARGS c0-=1 CLOBBER;",
+        "    CALL f0 ARGS c0 CLOBBER;", "  }", "}"].join("\n");
+    const raw = Buffer.from("0988200421b0605d" + "0000080000000000000001" +
+                            "000104000101000100ff", "hex");
     const {bytes, sourceLineAt} = assembleWithMap(source, deque);
     assert.deepEqual(Buffer.from(bytes), raw);
     assert.equal(disassemble(raw, deque), source);
-    assert.deepEqual([5, 7, 10, 11, 21, 22, 25, 28].map(sourceLineAt), [3, 6, 6, 7, 7, 8, 9, 10]);
+    assert.deepEqual([5, 7, 8, 18, 19, 22, 25, 28].map(sourceLineAt), [3, 6, 7, 7, 8, 9, 10, 11]);
     const spaced = source.replace("c0+=2", "c0 += 2").replace("c0-=1", "c0 -= 1");
     assert.deepEqual(assemble(spaced, deque), bytes);
     for (const delta of ["+=2147483647", "-=2147483648", "=4294967295"]) {
@@ -244,19 +248,19 @@ test("batch calls preserve framed records, signed cursor deltas and record offse
     for (const arg of ["c0+2", "c0-1", "++c0", "c0++", "c0=-1", "c0+=2147483648", "c0-=2147483649", "c0=4294967296"])
         assert.throws(() => assemble(source.replace("c0+=2", arg), deque), AssemblyError);
     for (const [original, replacement] of [
-        ["EMPTY u64 m0[4]", "EMPTY u4160 m0[1000]"], ["f0:1", "f0:16"],
-        ["f0:1", "f0:2"], ["CURSORS(c0)", ""],
-        ["INVOKE f0 c0-=1", "INVOKE f0 c1"], ["INVOKE f0 c0", "INVOKE f1 c0"], ["  }", ""]
+        ["EMPTY u64 m0[4]", "EMPTY u4160 m0[1000]"], ["f0(r0)", "f0(r1)"],
+        ["f0(r0)", "f0(r0, r1)"], ["CURSORS(c0)", ""],
+        ["CALL f0 ARGS c0-=1", "CALL f0 ARGS c1"], ["CALL f0 ARGS c0", "CALL f1 ARGS c0"], ["  }", ""]
     ]) assert.throws(() => assemble(source.replace(original, replacement), deque), AssemblyError);
-    assert.match(disassemble(Buffer.from("0801f0", "hex"), deque), /SUCCESS in routine f0/);
-    assert.throws(() => disassemble(Buffer.from("080201025d000301000080", "hex"), deque), /Truncated/);
+    assert.match(disassemble(Buffer.from("0810f0", "hex"), deque), /SUCCESS in routine f0/);
+    assert.throws(() => disassemble(Buffer.from("082101025d000080", "hex"), deque), /Truncated/);
 });
 
 test("one cursor directory serves routines, indexed reads and batch arguments", () => {
     const source = ["FILL(0) u8 m0[3] CURSORS(c0, c1);", 'FILL(z"") bytes1* m1[2] CURSORS(c2);',
-        "ROUTINE f0 {", "  BWRITE m0 c1=2 r1;", "}", "MAIN {", "  BREAD r2 m0 c1+=1;",
-        "  BATCH(0..=0, f0:2) {", "    INVOKE f0 c2=0 c0;", "  }", "}"].join("\n");
-    const raw = Buffer.from("0a81500389340206b1a600f80402b240f803025d0005020006000100", "hex");
+        "ROUTINE f0(r0, r1) RETURNS () {", "  BWRITE m0 c1=2 r1;", "}", "MAIN {", "  BREAD r2 m0 c1+=1;",
+        "  BATCH {", "    CALL f0 ARGS c2=0 c0 CLOBBER;", "  }", "}"].join("\n");
+    const raw = Buffer.from("0a81500389340262b1a600f80402b240f803025d0006000100ff", "hex");
     assert.deepEqual(Buffer.from(assemble(source)), raw);
     assert.equal(disassemble(raw), source);
     const spaced = source.replace("CURSORS(c0, c1)", "CURSORS ( c0 , c1 )").replace("c1=2", "c1 = 2");
@@ -269,7 +273,7 @@ test("one cursor directory serves routines, indexed reads and batch arguments", 
     for (const [wire, reason] of [
         ["00b040f80100", /cursor selector/], ["01812001b040f80000", /cursor selector/],
         ["0181200153100500b041f80100", /belongs to m0/], ["01812001b040f8810000", /Nonminimal/],
-        ["01812001b040f802", /Truncated/], ["080201025d000301000100", /cursor selector/]
+        ["01812001b040f802", /Truncated/], ["082101025d000100ff", /cursor selector/]
     ]) assert.throws(() => disassemble(Buffer.from(wire, "hex")), reason, wire);
 });
 
@@ -285,12 +289,12 @@ test("cursor counts cover the full ID range and share the memory limit", () => {
 });
 
 test("reflow preserves complete leaf bytes and maps to each mnemonic", () => {
-    const source = `EMPTY u128 m0[35]; ROUTINE f0 {
+    const source = `EMPTY u128 m0[35]; ROUTINE f0() RETURNS () {
         READ
            r1 16; PUSH m0 r1; }
-      MAIN {REPEAT ( 0 ..= 34 ) { CALL f0; }}`;
+      MAIN {REPEAT ( 0 ..= 34 ) { CALL f0 EXEC CLOBBER; }}`;
     const {bytes, sourceLineAt, sourceAt} = assembleWithMap(source);
-    assert.deepEqual(Buffer.from(bytes), Buffer.from("091023040110b1605022025c00", "hex"));
+    assert.deepEqual(Buffer.from(bytes), Buffer.from("091023400110b1605022025c00", "hex"));
     assert.deepEqual(Array.from(bytes, (_, i) => sourceLineAt(i)),
         [1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4]);
     const statement = sourceAt(7);
@@ -313,36 +317,69 @@ test("SLICE source units and optional padding preserve wire operands", () => {
 test("routine and register operands use distinct namespaces", () => {
     for (const source of [
         "ROUTINE r0 { MOVE r0 b1; } MAIN {}",
-        "ROUTINE f0 { MOVE r0 b1; } MAIN { CALL r0; }",
-        "ROUTINE f0 { MOVE r0 b1; } MAIN { BATCH(0..=0) { INVOKE r0; } }",
+        "ROUTINE f0() RETURNS () { MOVE r0 b1; } MAIN { CALL r0 EXEC CLOBBER; }",
+        "ROUTINE f0() RETURNS () { MOVE r0 b1; } MAIN { BATCH { CALL r0 EXEC CLOBBER; } }",
         "MAIN { MOVE f0 b1; }"
     ]) assert.throws(() => assemble(source), AssemblyError);
 });
 
-test("batch arity is local and unused nonzero wire entries survive disassembly", () => {
-    const source = `EMPTY u8 m0[1]; ROUTINE f0 { MOVE r0 r0; } ROUTINE f1 { MOVE r1 r1; }
-        MAIN { BATCH (0 ..= 1, f0:0, f1 : 2) { INVOKE f0; }
-               BATCH(0..=0, f0:1) { INVOKE f0 0xab; } }`;
+test("calls use the selected alias signature and preserve mixed batches", () => {
+    const source = `ROUTINE f0() RETURNS () {
+  MOVE r1 r0;
+}
+ROUTINE f1(r0) RETURNS (r1) = f0;
+ROUTINE f2() RETURNS (r0, r1) {
+  CALL f0 EXEC CLOBBER;
+  BATCH {
+    CALL f1 ARGS 0xff CLOBBER;
+    CALL f0 EXEC CLOBBER;
+  }
+}
+MAIN {
+  CALL f1 ARGS 0x02 RESTORE;
+  CALL f2 EXEC RESTORE;
+}`;
     const bytes = assemble(source);
-    assert.match(disassemble(bytes), /BATCH\(0\.\.=1, f0:0, f1:2\)/);
-    assert.deepEqual(assemble(disassemble(bytes)), bytes);
-    for (const bad of ["c0:m0", "f1:2, f1:2", ""]) {
-        assert.throws(() => assemble(source.replace("f1 : 2", bad)), AssemblyError);
+    assert.equal(Buffer.from(bytes).toString("hex"), "18300ff102009f0120b115005c005d010001ff00ff5e010001025e02");
+    assert.equal(disassemble(bytes), source);
+    for (const [from, to] of [
+        ["f0()", "f0"], ["RETURNS ()", ""], ["f1(r0)", "f1(r1)"], ["(r0, r1)", "(r1, r0)"],
+        ["(r0, r1)", "(r0, r0)"], ["(r0, r1)", "(r15)"], [" = f0;", " = f1;"],
+        ["EXEC CLOBBER", "EXEC RESTORE"], ["0xff CLOBBER", "0xff RESTORE"],
+        ["0xff CLOBBER", "CLOBBER"], ["0xff CLOBBER", "0xff 0x01 CLOBBER"],
+        ["EXEC CLOBBER", "ARGS CLOBBER"], ["ARGS 0x02", "EXEC"], ["EXEC RESTORE", "EXEC"],
+        ["EXEC RESTORE", "RESTORE"], ["BATCH {", "BATCH(0..=1) {"], ["BATCH {", "BATCH { BATCH {}"]
+    ]) assert.throws(() => assemble(source.replace(from, to)), AssemblyError, to);
+    for (const suffix of ["5dff", "5d00", "5d01ff", "5eff"])
+        assert.throws(() => disassemble(Buffer.from("08205211" + suffix, "hex")));
+});
+
+test("routine descriptors require canonical prefix counts and sparse masks", () => {
+    const all = Array.from({length:15}, (_, i) => "r" + i).join(", ");
+    for (const [parameters, results, descriptor] of [
+        ["", "", "20"], [all, "", "2f0f"], ["r0", "r0, r1", "2f21"],
+        ["r0, r1", "r0, r2", "2ff20500"], ["", all, "2ff0ff7f"]
+    ]) {
+        const source = `ROUTINE f0(${parameters}) RETURNS (${results}) { VERIFY b1; } MAIN {}`;
+        const wire = assemble(source);
+        assert.equal(Buffer.from(wire).toString("hex"), "08" + descriptor + "5211");
+        assert.deepEqual(assemble(disassemble(wire)), wire);
     }
-    assert.throws(() => assemble(source.replace("f0:0, ", "")), /Declare the arity/);
-    assert.throws(() => assemble(source.replace("INVOKE f0;", "INVOKE f0; INVOKE f0 0x00;")), AssemblyError);
+    for (const desc of ["2f0e", "2ff00300", "2ff00080", "2ff00000"])
+        assert.throws(() => assemble(`RAW 0x08${desc}5211;`), AssemblyError);
 });
 
-test("zero lengths reuse the previous body and preserve routine IDs", () => {
-    const source = "ROUTINE f0 { MOVE r0 r0; } ROUTINE f1 = f0; ROUTINE f2 = f1; MAIN { CALL f2; }";
+test("BATCH fits at full loop depth and CODEBLOCK includes the terminator", () => {
+    const source = `ROUTINE f0() RETURNS () { MOVE r0 i; } MAIN {
+        REPEAT(0..=1) { REPEAT(0..=1) { REPEAT(0..=1) { REPEAT(0..=1) {
+            CODEBLOCK @batch { BATCH { CALL f0 EXEC CLOBBER; } }
+        } } } }
+        SLICE BYTES r1 PROGRAM @batch;
+    }`;
     const wire = assemble(source);
-    assert.deepEqual(Array.from(wire.slice(0, 4)), [24, 3, 0, 0]);
-    assert.match(disassemble(wire), /ROUTINE f2 = f1;/);
+    assert.deepEqual([...wire.slice(-7)], [0x5d, 0, 255, 0x31, 0x8f, 17, 3]);
     assert.deepEqual(assemble(disassemble(wire)), wire);
-    assert.throws(() => assemble(source.replace("f2 = f1", "f2 = f0")), AssemblyError);
-    assert.throws(() => disassemble(Uint8Array.of(8, 0)), /routine/i);
 });
-
 
 test("four memory declarations preserve bank order and the wire width flags", () => {
     const source = ["EMPTY u8 m0[1];", "EMPTY bytes2* m1[2];", "FILL(0) u16 m2[3];",
@@ -377,10 +414,10 @@ test("packed controls and variable fields use the canonical short encodings", ()
 });
 
 test("extended counts and high routine IDs use one byte after the contribution", () => {
-    const routines = ["ROUTINE f0 { VERIFY b1; }"];
-    for (let i = 1; i <= 128; ++i) routines.push(`ROUTINE f${i} = f${i-1};`);
-    const wire = assemble(`BUDGET 128CU; ${routines.join(" ")} MAIN { CALL f128; }`);
-    assert.deepEqual([...wire.slice(0, 5)], [0xbf, 128, 1, 129, 2]);
+    const routines = ["ROUTINE f0() RETURNS () { VERIFY b1; }"];
+    for (let i = 1; i <= 128; ++i) routines.push(`ROUTINE f${i}() RETURNS () = f${i-1};`);
+    const wire = assemble(`BUDGET 128CU; ${routines.join(" ")} MAIN { CALL f128 EXEC CLOBBER; }`);
+    assert.deepEqual([...wire.slice(0, 5)], [0xbf, 128, 1, 129, 32]);
     assert.deepEqual([...wire.slice(-2)], [0x5c, 128]);
     assert.deepEqual(assemble(disassemble(wire)), wire);
 });
@@ -408,7 +445,7 @@ test("packed slice selectors, padding and program ranges round-trip", () => {
         assert.throws(() => assemble(`MAIN { VERIFY ${operand}; }`), /zero vector/);
 });
 
-test("SPECSTR packs named constants and preserves unassigned uint64 markers", () => {
+test("SPECSTR packs named constants and rejects unassigned uint64 markers", () => {
     const names = ["TapLeaf", "TapBranch", "TapSighash", "TapTweak", "BIP0340/challenge",
         "RegisterScript/BIP340SCHNORR/expand", "SLH128sPurePrefix"];
     for (const [id, name] of names.entries()) {
@@ -418,8 +455,8 @@ test("SPECSTR packs named constants and preserves unassigned uint64 markers", ()
         assert.equal(disassemble(wire), `MAIN {\n  SPECSTR r11 ${name};\n}`);
     }
     assert.match(disassemble(Uint8Array.of(0, 0x20, 255, 7)), /SUCCESS/);
-    const wire = assemble("MAIN { SPECSTR r0 0xffffffffffffffff; }");
-    assert.equal(Buffer.from(wire).toString("hex"), "0020" + "ff".repeat(10));
+    const wire = Buffer.from("0020" + "ff".repeat(10), "hex");
+    assert.throws(() => assemble("MAIN { SPECSTR r0 0xffffffffffffffff; }"), /SUCCESS/);
     assert.match(disassemble(wire), /SUCCESS/);
     assert.throws(() => assemble("MAIN { SPECSTR r0 18446744073709551616; }"), /uint64/);
     assert.throws(() => disassemble(Uint8Array.of(0, 0x20, 255, 253, 2, 0)), /Nonminimal/);
@@ -502,18 +539,18 @@ test("widening a forward reference can move another payload past 255", () => {
 });
 
 test("label offsets include the final routine directory and literal length", () => {
-    const source = `ROUTINE f0 { CONST r0 0x${"ab".repeat(253)} AS @bytes; }
+    const source = `ROUTINE f0() RETURNS () { CONST r0 0x${"ab".repeat(253)} AS @bytes; }
 MAIN { SLICE BYTES r1 PROGRAM @bytes 253; }`;
     assert.deepEqual(assemble(source), assemble(source.replace(" AS @bytes", "").replace("@bytes", "7")));
     for (const invalid of [
         "MAIN { SLICE BYTES r0 PROGRAM @absent 1; }",
         "MAIN { CONST r0 0x AS @1bad; }",
-        "ROUTINE f0 { CONST r0 0x AS @a; } MAIN { CONST r1 0x AS @a; }",
+        "ROUTINE f0() RETURNS () { CONST r0 0x AS @a; } MAIN { CONST r1 0x AS @a; }",
     ]) assert.throws(() => assemble(invalid), AssemblyError);
 });
 
 test("disassembly shares a payload label across partial and indexed reads", () => {
-    const program = assemble(`ROUTINE f0 { CONST r0 0xabcdef AS @word; }
+    const program = assemble(`ROUTINE f0() RETURNS () { CONST r0 0xabcdef AS @word; }
 MAIN {
   SLICE BYTES r0 PROGRAM @word 2;
   REPEAT(0..=1) { SLICE BYTES[i] r1 PROGRAM @word 1; }
@@ -546,7 +583,7 @@ test("a numeric forward reference may be the only byte-preserving spelling", () 
 });
 
 test("nested code blocks name encoded statements while the debugger maps their instructions", () => {
-    const source = `ROUTINE f0 {
+    const source = `ROUTINE f0() RETURNS () {
   CODEBLOCK @outer {
     CODEBLOCK @head { READ r0 1; }
     IF b1 { CONST r0 0x010203 AS @data; } ELSE { READ r1 2; }
@@ -561,18 +598,18 @@ MAIN {
   SLICE BYTES r5 PROGRAM @data;
 }`;
     const mapped = assembleWithMap(source);
-    assert.deepEqual(mapped.bytes, assemble(`ROUTINE f0 {
+    assert.deepEqual(mapped.bytes, assemble(`ROUTINE f0() RETURNS () {
       READ r0 1; IF b1 { CONST r0 0x010203; } ELSE { READ r1 2; }
     } MAIN {
-      SLICE BYTES r0 PROGRAM 2 13;
-      SLICE BYTES r1 PROGRAM 3 1;
-      SLICE BYTES r2 PROGRAM 10 2;
-      SLICE BYTES r3 PROGRAM 4 2;
-      SLICE BYTES r4 PROGRAM 0 2;
-      SLICE BYTES r5 PROGRAM 10 3;
+      SLICE BYTES r0 PROGRAM 3 13;
+      SLICE BYTES r1 PROGRAM 4 1;
+      SLICE BYTES r2 PROGRAM 11 2;
+      SLICE BYTES r3 PROGRAM 5 2;
+      SLICE BYTES r4 PROGRAM 0 3;
+      SLICE BYTES r5 PROGRAM 11 3;
     }`));
-    for (const [offset, line, text] of [[2, 3, "READ r0 1;"], [11, 4, "CONST r0 0x010203 AS @data;"],
-        [15, 8, "SLICE BYTES r0 PROGRAM @outer;"]]) {
+    for (const [offset, line, text] of [[3, 3, "READ r0 1;"], [12, 4, "CONST r0 0x010203 AS @data;"],
+        [16, 8, "SLICE BYTES r0 PROGRAM @outer;"]]) {
         const statement = mapped.sourceAt(offset);
         assert.equal(statement.line, line);
         assert.equal(source.slice(statement.from, statement.to), text);
@@ -599,18 +636,18 @@ test("large code blocks can be read in bounded pieces across instructions", () =
 });
 
 test("inferred widths converge even when a slice includes itself and grows the directory", () => {
-    const fill = "ab".repeat(121);
-    // The initially four-byte reference grows f0 from 127 to 129 bytes.
+    const fill = "ab";
+    // The initially four-byte reference grows f0 from 7 to 9 bytes.
     // Its wider directory moves @all by one and the reference adds two bytes to @all.
-    const bytes = assemble(`ROUTINE f0 {
+    const bytes = assemble(`ROUTINE f0() RETURNS () {
       CODEBLOCK @all { SLICE BYTES r0 PROGRAM @late; CONST r0 0x${fill}; }
     } MAIN {
       CODEBLOCK @late { CONST r1 0x${"cd".repeat(254)}; }
       SLICE BYTES r2 PROGRAM @all;
     }`);
-    assert.deepEqual(bytes, assemble(`ROUTINE f0 {
-      SLICE BYTES r0 PROGRAM 132 258; CONST r0 0x${fill};
-    } MAIN { CONST r1 0x${"cd".repeat(254)}; SLICE BYTES r2 PROGRAM 3 129; }`));
+    assert.deepEqual(bytes, assemble(`ROUTINE f0() RETURNS () {
+      SLICE BYTES r0 PROGRAM 12 258; CONST r0 0x${fill};
+    } MAIN { CONST r1 0x${"cd".repeat(254)}; SLICE BYTES r2 PROGRAM 3 9; }`));
     assert.deepEqual(assemble("MAIN { CODEBLOCK @self { SLICE BYTES r0 PROGRAM @self; } }"),
         Uint8Array.of(0, 0x30, 0x8f, 1, 4));
 });
@@ -619,7 +656,7 @@ test("code block definitions and relative slices reject ambiguous or invalid spa
     for (const statement of [
         "CODEBLOCK @a {}", "CODEBLOCK @bad-name { READ r0 1; }", "CODEBLOCK @a { RAW 0x; }",
         "CODEBLOCK @a { CONST r0 0x12 AS @a; }", "CODEBLOCK @a { CODEBLOCK @a { READ r0 1; } }",
-        "SLICE BYTES r0 PROGRAM @missing;", "BATCH(0..=0) { CODEBLOCK @a { INVOKE f0; } }",
+        "SLICE BYTES r0 PROGRAM @missing;", "BATCH { CODEBLOCK @a { CALL f0 EXEC CLOBBER; } }",
         "CODEBLOCK @big { CONST r0 0x" + "ab".repeat(520) + "; } SLICE BYTES r1 PROGRAM @big;"
     ]) assert.throws(() => assemble(`MAIN { ${statement} }`), AssemblyError);
     for (const expression of ["@a[1..1]", "@a[2..1]", "@a[1..3]", "@a[1..2] 1", "@a[1]",
@@ -669,7 +706,7 @@ test("disassembly wraps the entire IF for a read spanning both arms", () => {
 });
 
 test("the directory, cross-body reads and out-of-bounds reads stay numeric", () => {
-    const source = `ROUTINE f0 {
+    const source = `ROUTINE f0() RETURNS () {
   READ r0 1;
 }
 MAIN {

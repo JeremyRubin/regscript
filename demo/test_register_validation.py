@@ -9,7 +9,7 @@ from fips205_spend import make_p2mr_transaction
 from fixtures import VECTOR_DIR, load_vector
 from inline_repeat import read_compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program, relay_programs
-from register_deque import batch, call_routine, deque_program
+from register_deque import Routine, batch, call_routine, deque_program
 from register_encoding import branch, constant, load_builtin_curve, verify
 from register_fips205 import emit
 from register_validation import RegisterInput, verify_register_transaction
@@ -50,9 +50,9 @@ class TransactionValidationTests(unittest.TestCase):
         # The 12-byte directory and
         # routine exactly fill pages 0..63. Main first touches page 64.
         routine = constant(0, bytes(508)) * 255 + constant(0, bytes(496))
-        for invoke in (call_routine(0), batch(1, [0], [(0, [])])):
+        for invoke in (call_routine(0), batch([(0, [])]), call_routine(0, restore=True)):
             main = policy_arg(0) + policy_op(PolicyOp.SIZE, 1, 0) + branch(1, invoke) + emit(Op.SIGHASH, 1, 0x40)
-            code = deque_program([(1, 1)] * 4, main, routines=[routine])
+            code = deque_program([(1, 1)] * 4, main, routines=[Routine(routine)])
             self.assertEqual(len(code), WHOLE_LIMIT + len(main))
             annex = b"\x50" + bytes(8192)
             tx = make_p2mr_transaction(code, annex, leaf_version=DEQUE_LEAF_VERSION)

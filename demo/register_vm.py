@@ -316,51 +316,40 @@ def _cursor_index(selector, banks):
     return (selector - 1) // 2
 
 
-@dataclass
-class _Batch:
-    visits: int
-    arities: bytes
-    cursor_banks: bytes
-    start: int
-    end: int
-
-    @classmethod
-    def read(cls, reader, directory):
-        visits, size = reader.byte() + 1, reader.routine_uint()
-        arities = reader.take(len(directory.routines))
-        if not size or any(arity > STACK_DEST for arity in arities):
-            raise ScriptFailure("invalid batch directory")
-        return cls(visits, arities, directory.cursor_banks, *reader.span(size))
-
-    def walk(self, code, vm=None, ordinals=(), if_depth=0):
-        """Scan or run exactly one visit without retaining any payload records."""
-        reader = _Reader(code, self.start, self.end, vm.page_reads if vm is not None else None)
-        while reader.pos < reader.end:
-            number = reader.byte()
-            if number >= len(self.arities):
-                raise ScriptFailure("undefined batch routine")
-            if vm is not None:
-                vm.debit(1)
-                vm.dispatched += 1
-            for dest in range(self.arities[number]):
-                source, argument = reader.routine_uint(), reader.routine_uint()
-                if source == 0:
-                    if argument > MAX_ITEM:
-                        raise ScriptFailure("oversize batch literal")
-                    if vm is not None:
-                        value = reader.take(argument)
-                    else:
-                        reader.skip(argument)
-                else:
-                    cursor = _cursor_index(source, self.cursor_banks)
-                    if vm is not None:
-                        age = vm.cursor_age(cursor, source, argument)
-                        value = vm.bank(self.cursor_banks[cursor]).peek(age)
-                if vm is not None:
-                    vm.debit(1 + _units(len(value), 8))
-                    vm.registers[dest] = value
-            if vm is not None:
-                vm.run_routine(code, number, ordinals, if_depth)
+def _call_records(reader, directory, batched, vm=None):
+    """Yield each complete record before reading the next ID or terminator."""
+    number = reader.byte()
+    if batched and number == 255:
+        raise ScriptFailure("empty batch")
+    while True:
+        if number >= len(directory.routines):
+            raise ScriptFailure("undeclared routine")
+        if batched and vm is not None:
+            vm.debit(1)
+            vm.dispatched += 1
+        for dest in range(directory.arities[number]):
+            source, argument = reader.routine_uint(), reader.routine_uint()
+            if source == 0:
+                if argument > MAX_ITEM:
+                    raise ScriptFailure("oversize call literal")
+                if vm is None:
+                    reader.skip(argument)
+                    continue
+                value = reader.take(argument)
+            else:
+                cursor = _cursor_index(source, directory.cursor_banks)
+                if vm is None:
+                    continue
+                age = vm.cursor_age(cursor, source, argument)
+                value = vm.bank(directory.cursor_banks[cursor]).peek(age)
+            vm.debit(1 + _units(len(value), 8))
+            vm.registers[dest] = value
+        yield number
+        if not batched:
+            return
+        number = reader.byte()
+        if number == 255:
+            return
 
 
 def _hash_shape(reader):
@@ -473,16 +462,12 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0):
                 reader.skip(6 * width)
             elif reader.size() > 1:
                 return True
-        elif header in (0x5c, 0x5d):
-            if routine is not None:
-                raise ScriptFailure("routine invocation inside routine")
-            if header == 0x5c:
-                if reader.byte() >= len(directory.routines):
-                    raise ScriptFailure("undeclared routine")
-            else:
-                if loops >= MAX_REPEAT_DEPTH:
-                    raise ScriptFailure("batch exceeds loop nesting limit")
-                _Batch.read(reader, directory).walk(reader.data)
+        elif header in (0x5c, 0x5d, 0x5e):
+            if header == 0x5e and routine is not None:
+                raise ScriptFailure("RESTORE inside routine")
+            for number in _call_records(reader, directory, header == 0x5d):
+                if routine is not None and directory.routines[number][0] >= routine.start:
+                    return True
         elif family in (6, 14):
             if family == 14:
                 reader.skip(4)
@@ -1365,13 +1350,16 @@ class PackedMachine(_DequeMachine):
             super().policy_value(mode, 0, r, iteration)
         elif header in (0x5a, 0x5b):
             r.byte()
-        elif header == 0x5c:
-            self.run_routine(r.data, r.byte(), ordinals, if_depth)
-        elif header == 0x5d:
-            batch = _Batch.read(r, self.directory)
-            self.debit(_units(len(batch.arities), 8))
-            for visit in range(batch.visits):
-                batch.walk(r.data, self, (*ordinals, visit), if_depth)
+        elif header in (0x5c, 0x5d, 0x5e):
+            # Arguments are writes in the callee's frame. Only main can save one.
+            saved = self.registers.copy() if header == 0x5e else None
+            for number in _call_records(r, self.directory, header == 0x5d, self):
+                self.run_routine(r.data, number, ordinals, if_depth)
+                if saved is not None:
+                    mask = self.directory.returns[number]
+                    for i in range(STACK_DEST):
+                        if not (mask >> i) & 1:
+                            self.registers[i] = saved[i]
         else:
             raise ScriptFailure("unassigned control reached execution")
 

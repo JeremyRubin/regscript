@@ -13,7 +13,7 @@ def walk := cPrograms! "verify.c" [
   "packed_constant", "packed_control", "packed_instruction"]
 
 def batch := cPrograms! "verify.c" [
-  "call_deque_routine", "batch_argument", "batch_visit", "deque_batch",
+  "call_deque_routine", "batch_argument", "batch_visit", "run_deque_main",
   "scan_deque_routine", "deque_layout", "rs_directory_ranges", "run_deque_program"]
 
 def stack := cPrograms! "memory.c" [

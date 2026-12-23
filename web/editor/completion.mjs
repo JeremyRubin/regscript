@@ -64,12 +64,11 @@ const descriptions = {
   BUDGET: "Declare this input’s contribution to the shared transaction budget. Each compute unit funds four ticks.",
   EMPTY: "Declare memory with no live cells.",
   FILL: 'Start every cell live. Use FILL(0) for fixed-width cells or FILL(z"") for variable-width cells.',
-  ROUTINE: "Begin the next shared instruction body. Declare routine IDs in order from f0.",
+  ROUTINE: "List parameters from r0 in order, then RETURNS with the registers kept by RESTORE.",
   MAIN: "Begin execution after all routine definitions.",
   CODEBLOCK: "Name the encoded bytes of a group of statements for PROGRAM slices. The braces emit no bytes.",
-  BATCH: "Run the INVOKE list for each ordinal from zero through the last ordinal. Cursor ages persist across visits.",
-  INVOKE: "Inside BATCH, load literal or cursor arguments into r0, r1, and so on, then run the routine once.",
-  CALL: "Execute a declared routine using the current registers, memory, cursors and loop ordinal.",
+  BATCH: "Run a nonempty list of CLOBBER calls once in order. An enclosing REPEAT supplies the ordinal.",
+  CALL: "Use EXEC for zero parameters or ARGS for literals and cursors. End with CLOBBER or RESTORE.",
   BWRITE: "Replace a live entry with the register value. Age zero selects the newest entry.",
   BREAD: "Copy an entry into a register. Age zero selects the newest entry.",
   WRITE: "Append the register value, evicting the oldest entry if the memory region is full.",
@@ -98,7 +97,7 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
   stringId:"id", literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex",
   wordFormat:"format", bank:"region", age:"age", routine:"routine", routineId:"fN", initializer:"value",
-  memoryType:"type", memorySlot:"mN[count]", binding:"arity", argument:"[literal or cursor…]", label:"name"};
+  memoryType:"type", memorySlot:"mN[count]", argument:"argument", label:"name"};
 const operandTypes = {
   destination:"reg|push(m0)", dest:"reg|push(m0)", register:"reg",
   src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
@@ -106,7 +105,7 @@ const operandTypes = {
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
   bank:"mN", routine:"routine", routineId:"routine", label:"@label",
   age:"uint|reg|indexed age|cursor", initializer:'0|z""', memoryType:"uN|bytesW*", memorySlot:"mN[count]", computeUnits:"CU",
-  literal:"hex", curveField:"hex", binding:"routine:arity",
+  literal:"hex", curveField:"hex",
   argument:"hex|cursor", widths:"width pair", pathMode:"mode:depth",
   hashType:"sighash flag", curve:"curve domain", stringId:"name|uint64",
   wordFormat:"scriptnum|ule|ube", lockMode:"timelock mode",
@@ -133,11 +132,12 @@ function grammar(name) {
 function signature(name) {
   if (name === "SLICE") return "SLICE unit dst src start length [PAD resultBytes]";
   if (name === "BUDGET") return "BUDGET amountCU;";
-  if (name === "BATCH") return "BATCH(0..=N, fN:arity, …) { ... }";
+  if (name === "BATCH") return "BATCH { CALL fN ... CLOBBER; ... }";
+  if (name === "CALL") return "CALL fN (EXEC | ARGS ...) (CLOBBER | RESTORE);";
   if (name === "REPEAT") return "REPEAT(0..=N) { ... }";
   if (name === "EMPTY") return "EMPTY type mN[count] [CURSORS(cN, …)];";
   if (name === "FILL") return "FILL(value) type mN[count] [CURSORS(cN, …)];";
-  if (name === "ROUTINE") return "ROUTINE fN { ... }";
+  if (name === "ROUTINE") return "ROUTINE fN(r0, …) RETURNS (rN, …) { ... }";
   if (name === "CODEBLOCK") return "CODEBLOCK @name { ... }";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
@@ -255,20 +255,22 @@ export function completionAt(text, caret, leafVersion) {
   const input = text.slice(0, caret);
   if (/#[^\r\n]*$/.test(input) || text[caret] === "#") return null;
   const clean = input.replace(/#[^\r\n]*/g, comment => " ".repeat(comment.length));
-  const frames = [], cursorBanks = [];
-  let at = 0, banks = 0, routines = 0, main = false, budget = false, raw = false, closed = "";
+  const frames = [], cursorBanks = [], arities = [];
+  let at = 0, banks = 0, main = false, budget = false, raw = false, closed = "";
   for (const match of clean.matchAll(/[{};]/g)) {
     const statement = clean.slice(at, match.index).trimStart();
     const op = statement.match(/^\w+/)?.[0].toUpperCase();
+    if (op === "ROUTINE") {
+      const params = /^ROUTINE\s+f\d+\s*\(([^)]*)\)/i.exec(statement);
+      arities.push(params?.[1].match(/\br\d+\b/gi)?.length ?? 0);
+    }
     at = match.index + 1;
     closed = "";
     if (match[0] === "}") closed = frames.pop();
     else if (match[0] === "{") {
       frames.push(op);
-      if (op === "ROUTINE") routines++;
       if (op === "MAIN") main = true;
     } else if (!frames.length) {
-      if (op === "ROUTINE") routines++;
       if (memoryDeclarations.includes(op)) {
         for (const id of statement.matchAll(/\bc\d+\b/gi))
           if (id[0].toLowerCase() === "c" + cursorBanks.length) cursorBanks.push("m" + banks);
@@ -278,8 +280,9 @@ export function completionAt(text, caret, leafVersion) {
       if (op === "RAW") raw = true;
     }
   }
+  const routines = arities.length;
   const before = clean.slice(at);
-  const range = /^\s*(?:REPEAT|BATCH)\s*(\([^,)]*\)?)$/i.exec(before);
+  const range = /^\s*REPEAT\s*(\([^,)]*\)?)$/i.exec(before);
   const prefix = range ? range[1] : before.match(/[^\s,]*$/)[0];
   const start = caret - prefix.length;
   const end = caret + text.slice(caret).match(/^[^\s,#;{}(]*/)[0].length;
@@ -288,6 +291,8 @@ export function completionAt(text, caret, leafVersion) {
   const deque = leafVersion === undefined ? !!(banks || routines || budget || main ||
     /^\s*(?:EMPTY|FILL|BUDGET|MAIN|ROUTINE)\b/i.test(before)) : leafVersion === 0xda;
   const inRoutine = frames.includes("ROUTINE");
+  const inBatch = frames.at(-1) === "BATCH";
+  const targets = routines - Number(inRoutine);
   function available(name) {
     if (name === "ELSE") return closed === "IF";
     if (!deque) return name !== "CODEBLOCK" && !dequeInstructions.includes(name);
@@ -298,9 +303,9 @@ export function completionAt(text, caret, leafVersion) {
       if (memoryDeclarations.includes(name)) return !routines && banks < 64;
       return name === "MAIN" || (name === "ROUTINE" && routines < 255);
     }
-    if (frames.at(-1) === "BATCH") return name === "INVOKE";
-    if (memoryDeclarations.includes(name) || ["BUDGET", "MAIN", "ROUTINE", "INVOKE"].includes(name)) return false;
-    return !inRoutine || !["CALL", "BATCH"].includes(name);
+    if (inBatch) return name === "CALL" && targets > 0;
+    if (name === "CALL" || name === "BATCH") return targets > 0;
+    return !memoryDeclarations.includes(name) && !["BUDGET", "MAIN", "ROUTINE"].includes(name);
   }
   const choices = (values, describe) => values
     .filter(word => word.toUpperCase().startsWith(prefix.toUpperCase()))
@@ -312,10 +317,24 @@ export function completionAt(text, caret, leafVersion) {
       signature:signature("FILL"), typeHint:'value:0|z""', hint:descriptions.FILL,
       options:options.map(word => ({word, detail:word === "0" ? "Zero-filled fixed-width cell" : "Empty byte string"}))};
   }
-  const alias = /^\s*ROUTINE\s+f\d+\s*=\s*(\w*)$/i.exec(before);
+  const declaration = /^\s*ROUTINE\s+f\d+\s*\(([^)]*)\)(.*)$/i.exec(before);
+  const registerList = /^\s*ROUTINE\s+f\d+\s*(?:\([^)]*\)\s+RETURNS\s*)?\(((?:\s*r\d+\s*,)*)\s*(r\d*)?$/i.exec(before);
+  if (registerList && available("ROUTINE")) {
+    const part = registerList[2] ?? "";
+    const last = registerList[1].match(/\d+/g)?.at(-1);
+    const first = last === undefined ? 0 : Number(last) + 1;
+    const values = registers.slice(first, declaration ? undefined : first + 1);
+    return {start:caret - part.length, end:caret + text.slice(caret).match(/^\w*/)[0].length,
+      signature:signature("ROUTINE"), hint:descriptions.ROUTINE, typeHint:"register:r0–r14",
+      options:values.filter(word => word.startsWith(part.toLowerCase())).map(word => ({word}))};
+  }
+  if (declaration && available("ROUTINE") && /^\s+\w*$/.test(declaration[2]))
+    return {start, end, signature:signature("ROUTINE"), hint:descriptions.ROUTINE,
+      options:choices(["RETURNS"], () => "Declare which results survive RESTORE.")};
+  const alias = declaration && /^\s+RETURNS\s*\([^)]*\)\s*=\s*(\w*)$/i.exec(declaration[2]);
   if (alias && routines && available("ROUTINE")) {
     const target = `f${routines - 1}`;
-    return {start:caret - alias[1].length, end, signature:"ROUTINE fN = previous;",
+    return {start:caret - alias[1].length, end, signature:"ROUTINE fN(...) RETURNS (...) = previous;",
       hint:"Reuse the preceding routine body.", options:target.startsWith(alias[1].toLowerCase()) ?
         [{word:target, detail:"Previous routine"}] : []};
   }
@@ -332,17 +351,6 @@ export function completionAt(text, caret, leafVersion) {
         options:id < 255 && word.toUpperCase().startsWith(part.toUpperCase()) ? [{word}] : []};
     }
   }
-  const bindings = /^\s*BATCH\s*\([^)]*,/i.exec(before);
-  if (bindings && available("BATCH")) {
-    const values = [];
-    for (let id = 0; id < routines; id++) {
-      if (!bindings[0].toLowerCase().match(new RegExp(`,\\s*f${id}\\s*:`)))
-        for (let arity = 0; arity <= 15; arity++) values.push(`f${id}:${arity}`);
-    }
-    return {start, end:caret + text.slice(caret).match(/^[\w:]*/)[0].length,
-      signature:signature("BATCH"), hint:"Declare the argument count of each routine invoked in this batch.",
-      typeHint:"routine:arity", options:choices(values, () => "Routine argument count")};
-  }
   if (!words.length) {
     const allowed = mnemonics.filter(available);
     return {start, end, signature:"Instruction", hint:"Type a mnemonic or choose an instruction.",
@@ -358,6 +366,20 @@ export function completionAt(text, caret, leafVersion) {
   }
   let fields = grammar(name);
   let form = signature(name);
+  if (name === "CALL" && arg > 0) {
+    const id = /^f(\d+)$/i.exec(words[1]);
+    if (!id || Number(id[1]) >= targets) return null;
+    const arity = arities[Number(id[1])];
+    const entry = arity ? "ARGS" : "EXEC";
+    const modes = inRoutine || inBatch ? ["CLOBBER"] : ["CLOBBER", "RESTORE"];
+    form = ["CALL", words[1], entry, ...Array(arity).fill("hex|cursor"), modes.join("|")].join(" ") + ";";
+    if (arg === 1) return {start, end, signature:form, hint:descriptions.CALL,
+      options:choices([entry], () => arity ? "Supply " + arity + " arguments." : "Enter with the current registers.")};
+    if (words[2].toUpperCase() !== entry || arg > arity + 2) return null;
+    if (arg === arity + 2) return {start, end, signature:form, hint:descriptions.CALL,
+      options:choices(modes, mode => mode === "CLOBBER" ? "Keep all writes." : "Keep only the declared results.")};
+    fields = ["routine", "arguments", ...Array(arity).fill("argument")];
+  }
   if (name === "LOADCURVE" && words[1]?.toUpperCase() === "EXPLICIT") {
     fields = ["curve", ...Array(6).fill("curveField")];
     form = "LOADCURVE EXPLICIT p a b Gx Gy n";
@@ -378,7 +400,7 @@ export function completionAt(text, caret, leafVersion) {
       options:values.filter(word => word.startsWith(prefix)).map(word => ({word}))};
   }
   if (name === "SLICE" && arg === 6 && words[6]?.toUpperCase() !== "PAD") return null;
-  const field = fields[arg] ?? (["vector", "argument"].includes(fields.at(-1)) ? fields.at(-1) : undefined);
+  const field = fields[arg] ?? (fields.at(-1) === "vector" ? "vector" : undefined);
   if (!field) return null;
   let room = name === "CHAIN" ? 62 : 64;
   if (field === "vector") {
@@ -387,7 +409,7 @@ export function completionAt(text, caret, leafVersion) {
       room -= pop ? Number(pop[1]) : 1;
     }
   }
-  let options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque, deque && name !== "SLICE");
+  let options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, name === "CALL" ? targets : routines, deque, deque && name !== "SLICE");
   if (field === "age" || field === "argument") {
     const bank = words.at(-1).replace(/^long:/i, "").toLowerCase();
     const update = /^c\d+[+=-]/i.test(prefix);
@@ -410,7 +432,9 @@ export function completionAt(text, caret, leafVersion) {
 export function instructionTemplate(name) {
   if (name === "TIMELOCK") return "TIMELOCK ‹mode:timelock mode› ‹amount:scalar›;";
   if (name === "PAD") return "PAD ‹resultBytes:u8›";
-  if (name === "BATCH") return "BATCH(0..=‹last:u8›, ‹routine:fN›:‹arity:0–15›) { }";
+  if (name === "BATCH") return "BATCH { }";
+  if (name === "ROUTINE") return "ROUTINE ‹fN:routine›() RETURNS () { }";
+  if (name === "CALL") return "CALL ‹routine:fN› ‹entry:EXEC|ARGS …› ‹mode:CLOBBER|RESTORE›;";
   if (name === "REPEAT") return "REPEAT(0..=‹last:u8›) { }";
   const fields = name === "SLICE" ? grammar(name).slice(0, 5) : grammar(name);
   const holes = fields.map((field, i) => {

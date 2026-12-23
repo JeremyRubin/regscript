@@ -27,7 +27,7 @@ def replay(check):
         else:
             if result.startswith(("Fail", "Reject")):
                 raise AssertionError(code.hex())
-    if check.accepted + check.rejected != 89:
+    if check.accepted + check.rejected != 113:
         raise AssertionError("unexpected BIP vector count")
     print(f"BIP examples: {check.accepted} accepted, {check.rejected} rejected")
 

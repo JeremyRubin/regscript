@@ -153,7 +153,7 @@ scriptPubKey. [Selectors, checks and sizing assumptions](introspection-notes.md#
 
 ## Two ways to carry state
 
-- **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. Its program and other witness total 292 bytes. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
+- **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. Its program and other witness total 293 bytes. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
 - **State in a separate output.** An extra output, called a *caboose*, holds
   the counter in an `OP_RETURN` script. RegScript checks the parent
   transaction ID to verify the old value, then puts the incremented value

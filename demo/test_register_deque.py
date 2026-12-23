@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from fips205_spend import make_p2mr_transaction
 from register_deque import (
-    ARRAY_FLAG, CURSOR_UNIT, BankOp, Cursor, bank_op, bank_source, batch, call_routine, deque_program, uint,
+    ARRAY_FLAG, CURSOR_UNIT, BankOp, Cursor, Routine, bank_op, bank_source, batch, call_routine, deque_program, uint,
 )
 from register_fips205 import emit, static_repeat
 from register_policy import PolicyOp as P, word
@@ -147,7 +147,7 @@ class RegisterDequeTest(unittest.TestCase):
         write = policy_op(P.MOVE, 0, 0x30) + bank_op(BankOp.PUSH, 0, 0)
         read = bytes.fromhex("01 01") + emit(Op.VERIFY_EQUAL, 1, bank_source(0, 7))
         main = static_repeat(3, call_routine(0)) + static_repeat(3, call_routine(1))
-        code = deque_program([(1, 5)], main, routines=[write, read])
+        code = deque_program([(1, 5)], main, routines=[Routine(write), Routine(read)])
         run(code, bytes(range(3)))
 
         def nest(body, depth):
@@ -155,41 +155,47 @@ class RegisterDequeTest(unittest.TestCase):
                 body = static_repeat(1, body)
             return body
 
-        run(deque_program([], nest(call_routine(0), 2), routines=[nest(constant(0, b""), 2)]))
+        run(deque_program([], nest(call_routine(0), 2), routines=[Routine(nest(constant(0, b""), 2))]))
         with self.assertRaisesRegex(ScriptFailure, "nesting"):
-            run(deque_program([], nest(call_routine(0), 3), routines=[nest(constant(0, b""), 2)]))
-        run(deque_program([], b"\x52\x20", routines=[branch(0x20, b"\xf0")]))
-        for invalid in (call_routine(0), batch(1, [0], [(0, [])])):
-            with self.subTest(invalid=invalid.hex()), self.assertRaises(ScriptFailure):
-                run(deque_program([], b"\xf0", routines=[branch(0x20, invalid)]))
+            run(deque_program([], nest(call_routine(0), 3), routines=[Routine(nest(constant(0, b""), 2))]))
+        run(deque_program([], b"\x52\x20", routines=[Routine(branch(0x20, b"\xf0"))]))
+        for marker in (call_routine(0), batch([(0, [])])):
+            report = run(deque_program([], b"\x52\x20", routines=[Routine(branch(0x20, marker))]))
+            self.assertEqual(report.decoded_positions, 0)
+        with self.assertRaisesRegex(ScriptFailure, "RESTORE"):
+            run(deque_program([], b"\xf0", routines=[Routine(branch(0x20, call_routine(0, restore=True)))]))
         with self.assertRaisesRegex(ScriptFailure, "undeclared routine"):
             run(deque_program([], branch(0x20, call_routine(0))))
 
     def test_call_and_batch_combined_if_depth(self):
         body = branch(0x20, constant(0, b""))
-        for invoke in (call_routine(1), batch(1, [0, 0], [(1, [])])):
+        for invoke in (call_routine(1), batch([(1, [])]), call_routine(1, restore=True)):
             with self.subTest(invoke=invoke.hex()):
                 main = invoke
                 for _ in range(31):
                     main = branch(0x11, main)
-                run(deque_program([], main, routines=[body, b""]))
+                run(deque_program([], main, routines=[Routine(body), Routine(b"")]))
                 # The callee's second IF counts even inside its skipped arm.
                 with self.assertRaisesRegex(ScriptFailure, "nesting limit"):
-                    run(deque_program([], main, routines=[branch(0x20, body), b""]))
+                    run(deque_program([], main, routines=[Routine(branch(0x20, body)), Routine(b"")]))
 
-    def test_previous_routine_body_with_distinct_batch_arities(self):
+    def test_aliases_with_distinct_arities(self):
         body = verify(0, b"a") + verify(1, b"b")
-        calls = batch(1, [2, 1, 0, 1, 0], [
+        calls = batch([
             (0, [b"a", b"b"]), (1, [b"a"]), (2, []), (3, [b"x"]), (4, []),
         ])
         other = verify(0, b"x")
-        shared = deque_program([], calls, routines=[body, b"", b"", other, b""])
-        expanded = deque_program([], calls, routines=[body, body, body, other, other])
+        def encode(*bodies):
+            routines = [Routine(b, n) for b, n in zip(bodies, (2, 1, 0, 1, 0))]
+            return deque_program([], calls, routines=routines)
+
+        shared = encode(body, b"", b"", other, b"")
+        expanded = encode(body, body, body, other, other)
         self.assertEqual(len(expanded) - len(shared), 2 * len(body) + len(other))
         run(shared)
         run(expanded)
 
-    def test_program_cursor_persists_across_calls_and_visits(self):
+    def test_program_cursor_persists_across_calls_and_repeats(self):
         # Ages 0..4 hold edcba. A routine replaces d without advancing c0.
         push = emit(Op.READ, 0, 1) + bank_op(BankOp.PUSH, 0, 0)
         replace = constant(0, b"x") + bank_op(BankOp.BWRITE, 0, 0, Cursor(0))
@@ -197,20 +203,21 @@ class RegisterDequeTest(unittest.TestCase):
         main = (static_repeat(5, push)
                 + bank_op(BankOp.READ, 0, 0, Cursor(0, 1)) + verify(0, b"d")
                 + call_routine(0) + bank_op(BankOp.READ, 0, 0, 1) + verify(0, b"x")
-                + batch(2, [0, 1], [(1, [Cursor(0, 1)])])
-                + batch(1, [0, 2], [(1, [Cursor(0, 1), Cursor(0)])])
+                + static_repeat(2, batch([(1, [Cursor(0, 1)])]))
+                + call_routine(2, [Cursor(0, 1), Cursor(0)])
                 + verify(1, b"a") + bank_op(BankOp.READ, 0, 0, Cursor(0, -3)) + verify(0, b"x")
                 + bank_op(BankOp.READ, 0, 0, Cursor(1)) + verify(0, b"e"))
-        run(deque_program([(1 + 2 * CURSOR_UNIT, 5)], main, routines=[replace, check]), b"abcdecba")
+        routines = [Routine(replace), Routine(check, 1), Routine(b"", 2)]
+        run(deque_program([(1 + 2 * CURSOR_UNIT, 5)], main, routines=routines), b"abcdecba")
 
     def test_cursor_absolute_and_relative_access(self):
         # c254 uses a multibyte selector. Each visit explicitly starts at age 1.
         layout = [(1, 1), (1 + 255 * CURSOR_UNIT, 2)]
         push = emit(Op.READ, 0, 1) + bank_op(BankOp.PUSH, 1, 0)
-        calls = batch(3, [2], [(0, [Cursor(254, 1, absolute=True), Cursor(254, -1)])])
-        self.assertEqual(calls, bytes.fromhex("5d 02 07 02 00 fe 03 01 fd 03 01"))
-        checks = [verify(0, b"a") + verify(1, b"b")]
-        run(deque_program(layout, static_repeat(2, push) + calls, routines=checks), b"ab")
+        calls = batch([(0, [Cursor(254, 1, absolute=True), Cursor(254, -1)])])
+        self.assertEqual(calls, bytes.fromhex("5d 00 fe 03 01 fd 03 01 ff"))
+        checks = [Routine(verify(0, b"a") + verify(1, b"b"), 2)]
+        run(deque_program(layout, static_repeat(2, push) + static_repeat(3, calls), routines=checks), b"ab")
         for cursor in (Cursor(254, 1), Cursor(254, -1), Cursor(254, 0xffffffff, absolute=True)):
             read = bank_op(BankOp.READ, 1, 0, cursor)
             with self.assertRaisesRegex(ScriptFailure, "out of range"):
@@ -232,47 +239,53 @@ class RegisterDequeTest(unittest.TestCase):
                 run(deque_program(layout, branch(0x20, bad)))
         read = bank_op(BankOp.READ, 0, 0, Cursor(0))
         with self.assertRaisesRegex(ScriptFailure, "undeclared cursor"):
-            run(deque_program([], b"\xf0", routines=[read]))
+            run(deque_program([], b"\xf0", routines=[Routine(read)]))
 
-    def test_batch_restores_outer_ordinal(self):
+    def test_batch_inherits_outer_ordinal(self):
         get_ordinal = policy_op(P.MOVE, 1, 48)
-        schedule = batch(2, [0], [(0, [])])
-        check_outer = emit(Op.READ, 0, 1) + emit(Op.VERIFY_EQUAL, 0, 0x30)
-        main = static_repeat(2, schedule + verify(1, b"\x01") + check_outer)
-        run(deque_program([], main, routines=[get_ordinal]), b"\x00\x01")
+        schedule = batch([(0, [])])
+        check = emit(Op.READ, 0, 1) + verify(0, 1)
+        main = static_repeat(2, schedule + check)
+        run(deque_program([], main, routines=[Routine(get_ordinal)]), b"\x00\x01")
 
     def test_batch_work(self):
-        schedule = batch(2, [1], [(0, [b"x"])])
-        body = constant(1, b"")
-        report = run(deque_program([], schedule, routines=[body]))
-        self.assertEqual((report.decoded_positions, report.budget_spent), (5, 13))
+        records = [(0, [b"x"])] * 2
+        body = Routine(constant(1, b""), 1)
+        calls = call_routine(0, [b"x"]) * 2
+        for main, dispatches in ((batch(records), 5), (calls, 4)):
+            report = run(deque_program([], main, routines=[body]))
+            # Two entry ticks, one routine, two argument loads at two ticks each.
+            self.assertEqual((report.decoded_positions, report.budget_spent), (dispatches, 7 + dispatches))
 
     def test_batch_structural_validation_in_skipped_branches(self):
-        # Any malformed operand or undeclared cursor is rejected before execution.
-        for bad in ("5d 00 01 00", "5d 00 00 00", "5d 00 01 10 00", "5d 00 01 00 01",
-                    "5d 00 03 01 00 01 00", "5d 00 03 01 00 02 00",
-                    "5d 00 04 01 00 80 00 00", "5d 00 04 01 00 00 80 00", "5d 00 04 01 00 00 89 04"):
+        for bad in ("5d ff", "5d 01 ff", "5d 00", "5d 00 01 00 ff", "5d 00 00 00",
+                    "5d 00 80 00 00 ff", "5d 00 00 80 00 ff", "5d 00 00 89 04 ff"):
             with self.subTest(bad=bad), self.assertRaises(ScriptFailure):
-                run(deque_program([(1, 1)], branch(0x20, bytes.fromhex(bad)),
-                                  routines=[constant(0, b"")]))
-        calls = batch(1, [0], [(0, [])])
-        with self.assertRaisesRegex(ScriptFailure, "routine invocation"):
-            run(deque_program([], b"\xf0", routines=[calls]))
-        nested = calls
-        for _ in range(4):
-            nested = static_repeat(1, nested)
-        with self.assertRaisesRegex(ScriptFailure, "loop nesting"):
-            run(deque_program([], nested, routines=[constant(0, b"")]))
+                run(deque_program([], branch(0x20, bytes.fromhex(bad)), routines=[Routine(b"\x52\x11", 1)]))
+
+    def test_nested_call_depth(self):
+        # A batch adds no loop. Each call checks just the callee's local maximum.
+        calls = batch([(0, [])])
         deep = constant(0, b"")
         for _ in range(4):
             deep = static_repeat(1, deep)
+        routines = [Routine(deep), Routine(calls)]
+        run(deque_program([], call_routine(1), routines=routines))
         with self.assertRaisesRegex(ScriptFailure, "nesting limit"):
-            run(deque_program([], calls, routines=[deep]))
+            run(deque_program([], static_repeat(1, call_routine(1)), routines=routines))
+
+    def test_full_call_stack(self):
+        routines = [Routine(verify(0, b"a"))]
+        for i in range(254):
+            routines.append(Routine(batch([(i, [])]) if i % 2 else call_routine(i)))
+        main = constant(0, b"a") + call_routine(254, restore=True)
+        report = run(deque_program([], main, routines=routines))
+        self.assertEqual(report.decoded_positions, 1 + 255 + 127 + 1)
 
     def test_sighash_uses_global_routine_offset(self):
         check = emit(Op.SIGHASH, 0, 0x40) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
-        main = call_routine(0) + batch(1, [0], [(0, [])]) + check
-        code = deque_program([], main, routines=[check])
+        main = call_routine(0) + batch([(0, [])]) + check
+        code = deque_program([], main, routines=[Routine(check)])
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
         routine = tx.context.digest(code, code.index(check))
         run(code, routine * 2 + tx.context.digest(code, code.rindex(check)))
@@ -290,7 +303,7 @@ class RegisterDequeTest(unittest.TestCase):
                 run(deque_program([], marker + b"\xb0"))
                 run(deque_program([], branch(0x20, static_repeat(1, marker))), b"unused")
                 run(deque_program([], constant(0, marker) + verify(0, marker)))
-                self.assertEqual(run(deque_program([], b"\x52\x20", routines=[marker])).decoded_positions, 0)
+                self.assertEqual(run(deque_program([], b"\x52\x20", routines=[Routine(marker)])).decoded_positions, 0)
 
     def test_hash_programs_by_leaf_version(self):
         prefix = constant(0, b"abc")

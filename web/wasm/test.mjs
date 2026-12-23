@@ -33,6 +33,8 @@ function checkFeatureTour(assembly, input, finished) {
       assert.ok(assembly.includes("# " + name + " "), "feature tour explains " + name);
     else assert.ok(covered.has(name), "feature tour covers " + name);
   }
+  assert.deepEqual(modes("CALL", 1), new Set(["EXEC", "ARGS"]));
+  assert.deepEqual(new Set(operands("CALL").map(args => args.at(-1))), new Set(["CLOBBER", "RESTORE"]));
   assert.deepEqual(modes("FILL", 0), new Set(["0", 'z""']));
   assert.deepEqual(modes("REDUCE", 0), new Set(reductionModes));
   assert.deepEqual(modes("SPECSTR", 1), new Set(stringNames));
@@ -143,7 +145,8 @@ for (const {id} of scan) {
   let source;
   try { source = disassemble(program, leafVersion); }
   catch { source = "RAW 0x" + programHex + ";"; }
-  assert.deepEqual(assemble(source, leafVersion), program, id + " assembly round-trip");
+  if (expectedState === "accepted") assert.deepEqual(assemble(source, leafVersion), program, id);
+  if (expectedState === "reserved") assert.throws(() => assemble(source, leafVersion), /SUCCESS/, id);
   const input = {program, stream:hex(streamHex), leafVersion};
   const result = runner.run(input);
   const state = !result.ok ? "rejected" : result.successMarker ? "reserved" : "accepted";
@@ -195,11 +198,11 @@ assert.equal(idleRoutine.successMarker, false);
 
 // Replay the complete program in the draft through the default leaf entry.
 const wrapped = assemble(`EMPTY u8 m0[2];
-  ROUTINE f0 { WRITE m0 r0; }
+  ROUTINE f0() RETURNS () { WRITE m0 r0; }
   MAIN {
-    MOVE r0 b1; CALL f0;
-    MOVE r0 b2; CALL f0;
-    MOVE r0 b3; CALL f0;
+    MOVE r0 b1; CALL f0 EXEC CLOBBER;
+    MOVE r0 b2; CALL f0 EXEC CLOBBER;
+    MOVE r0 b3; CALL f0 EXEC CLOBBER;
     POPFRONT r1 m0; VERIFY_EQUAL r1 0x02;
   }`);
 const deque = {program: wrapped, stream: hex("")};
@@ -245,7 +248,7 @@ for (const name of stringNames) {
   assert.ok(result.ok && !result.successMarker, name);
   assert.equal(result.hashCalls, 0);
 }
-assert.ok(runner.run({program: hex("080320ff075220"), stream: hex("")}).successMarker);
+assert.ok(runner.run({program: hex("083020ff075220"), stream: hex("")}).successMarker);
 
 const arrays = {program: assemble("EMPTY u8 m0[1]; FILL(z\"\") bytes2* m1[2]; FILL(0) u16 m2[3]; MAIN { CONST r0 0xcafe; BWRITE m2 1 r0; }"), stream: hex("")};
 assert.deepEqual(runner.debug(arrays, 0).banks, [
@@ -253,22 +256,35 @@ assert.deepEqual(runner.debug(arrays, 0).banks, [
 ]);
 assert.deepEqual(runner.debug(arrays, "end").banks[2], {count: 3, newest: ["0000", "cafe", "0000"]});
 
-const batched = assemble("ROUTINE f0 { CONST r1 0x; } MAIN { BATCH(0..=1, f0:1) { INVOKE f0 0x78; } }", 0xda);
+const batched = assemble(`ROUTINE f0(r0) RETURNS () { CONST r1 0x; }
+  MAIN { REPEAT(0..=1) { BATCH { CALL f0 ARGS 0x78 CLOBBER; } } }`);
 const batchInput = {program: batched, stream: hex("")};
 const batchReceipt = runner.run(batchInput);
 assert.ok(batchReceipt.ok);
-assert.equal(batchReceipt.dispatches, 5);
-assert.equal(batchReceipt.spent, 11 + Math.ceil(batched.length / 8));
-const secondCall = runner.debug(batchInput, 3);
+assert.equal(batchReceipt.dispatches, 7);
+assert.equal(batchReceipt.spent, 13 + Math.ceil(batched.length / 8));
+const secondCall = runner.debug(batchInput, 5);
 assert.equal(secondCall.ordinal, 1);
 assert.equal(secondCall.registers[0], "78");
 
-// f0 advances the same write cursor through CALL and both visits of BATCH.
+// A nested call writes into the outer call's working registers. The
+// debugger sees those writes before RESTORE keeps just the declared result.
+const shadow = {stream: hex(""), program: assemble(`
+  ROUTINE f0() RETURNS () { MOVE r2 r0; MOVE r0 b3; }
+  ROUTINE f1(r0) RETURNS (r2) { CALL f0 EXEC CLOBBER; VERIFY_EQUAL r0 b3; }
+  MAIN { MOVE r0 b1; CALL f1 ARGS 0x02 RESTORE; VERIFY_EQUAL r0 b1; }
+`)};
+assert.deepEqual(runner.debug(shadow, 5).registers.slice(0, 3), ["03", "", "02"]);
+assert.deepEqual(runner.debug(shadow, "end").registers.slice(0, 3), ["01", "", "02"]);
+assert.ok(runner.run(shadow).ok);
+
+// Both IDs advance the same write cursor across the initial call and two loop iterations.
 const shared = assemble(`FILL(0) u8 m0[4] CURSORS(c0, c1);
-  ROUTINE f0 { BWRITE m0 c0+=1 r0; }
+  ROUTINE f0() RETURNS () { BWRITE m0 c0+=1 r0; }
+  ROUTINE f1(r0) RETURNS () = f0;
   MAIN {
-    MOVE r0 b1; CALL f0;
-    BATCH(0..=1, f0:1) { INVOKE f0 c1+=1; }
+    MOVE r0 b1; CALL f0 EXEC CLOBBER;
+    REPEAT(0..=1) { BATCH { CALL f1 ARGS c1+=1 CLOBBER; } }
     BREAD r1 m0 c0; VERIFY_EQUAL r1 b1;
     REPEAT(0..=1) { BREAD r2 m0 c0-=1; }
   }`);

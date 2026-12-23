@@ -114,25 +114,36 @@ memory-decl = "EMPTY" memory-type region-slots [cursors] ";"
             | "FILL" "(" empty-string ")" variable-type region-slots [cursors] ";"
 cursors     = "CURSORS" "(" cursor-id {"," cursor-id} ")"
 memory-type = fixed-type | variable-type
-routine     = "ROUTINE" routine-id block
-            | "ROUTINE" routine-id "=" previous-routine-id ";"
+routine     = "ROUTINE" routine-id reg-list "RETURNS" reg-list definition
+reg-list    = "(" [reg {"," reg}] ")"
+definition  = block | "=" previous-routine-id ";"
 block       = "{" {statement} "}"
 statement   = instruction ";"
             | "CODEBLOCK" label block
             | "IF" word-source block ["ELSE" block]
             | "REPEAT" "(" "0..=" last ")" block
+            | "CALL" routine-id arguments call-mode ";"
             | batch
-batch       = "BATCH" "(" "0..=" last {"," binding} ")"
-              "{" invocation {invocation} "}"
-binding     = routine-id ":" arity
-invocation  = "INVOKE" routine-id {hex | cursor-argument} ";"
+batch       = "BATCH" "{" batch-call {batch-call} "}"
+batch-call  = "CALL" routine-id arguments "CLOBBER" ";"
+arguments   = "EXEC" | "ARGS" argument {argument}
+argument    = hex | cursor-argument
+call-mode   = "CLOBBER" | "RESTORE"
 ```
 
-`instruction` denotes a non-block form from the instruction tables,
-including memory operations and routine calls. `CALL` and `BATCH`
-belong in main. `INVOKE` belongs inside a `BATCH`. The
-assembler accepts `RAW hex;` to insert bytes or supply a complete
+`instruction` denotes an ordinary instruction from the tables below.
+The grammar lists calls and block forms separately.
+See [Shared code](#shared-code) for calls inside routines.
+The assembler accepts `RAW hex;` to insert bytes or supply a complete
 encoded program.
+
+Before emitting a spending program, the assembler must run the
+[structural scan](#structural-scan) on the final bytes, including
+any `RAW` fragments. Reject a scan failure or any `SUCCESS` marker.
+This assembly rule also covers unused routines and unselected
+branches. A disassembler can still display such programs and identify
+the marker. The [consensus rule for `SUCCESS`](#scan-for-success)
+applies to the encoded program.
 
 | Token | Meaning |
 | --- | --- |
@@ -142,12 +153,13 @@ encoded program.
 | `dest` | A `reg` or `push(m0)`. The push requires a free slot in `m0`. |
 | `region-id` | A region ID `m0` through `m63` in the active layout. A memory instruction with both short and extended forms also accepts `long:mN` to request its extended form. |
 | `routine-id`, `cursor-id` | A declared routine `f0` through `f254` or a declared cursor `c0` through `c254`, respectively. IDs are zero-based decimal numbers. |
+| `previous-routine-id` | The immediately preceding routine ID. |
 | `region-slots` | A memory region ID followed by a positive decimal capacity in brackets, such as `m0[16]`. |
 | `fixed-type` | `u8` through `u4160`, in steps of eight bits. |
 | `variable-type` | `bytes1*` through `bytes520*`. |
 | `empty-string` | The initializer token `z""` for a variable-width memory region. |
 | `amount-CU` | A decimal number with the suffix `CU`, from `0CU` through `4000000CU`. |
-| `last`, `arity` | Last ordinal in 0–255 and number of routine arguments in 0–15, respectively. |
+| `last` | Last ordinal in 0–255. |
 | `cursor-argument` | A cursor ID such as `c0`, optionally followed by `=`, `+=` or `-=` and a nonnegative decimal integer. Absolute ages fit uint32 and signed deltas fit int32. |
 
 | Operand type | Accepted forms |
@@ -174,8 +186,7 @@ encoded program.
 | `string-id` | A name in the `SPECSTR` table or an unsigned 64-bit integer in decimal or hexadecimal. |
 | `curve-name` | `secp256k1` or `P-521`. |
 | `curve-field` | A big-endian hex literal of 1–66 bytes. All six fields in one explicit curve load must have the same length. |
-| `batch-binding` | A routine arity such as `f0:1`. |
-| `batch-arguments` | Zero or more hex literals of 0–520 bytes or cursor arguments. The number of arguments must match the routine’s batch arity. |
+| `argument` | A hex literal of 0–520 bytes or a `cursor-argument`. |
 
 A **scalar** is a single byte-string source. In assembly, `bN` names
 a one-byte constant and `mN` names a memory region. For example,
@@ -267,12 +278,12 @@ the entire execution.
 
 ```text
 FILL(0) u8 m0[3] CURSORS(c0, c1);
-ROUTINE f0 {
+ROUTINE f0() RETURNS () {
     BWRITE m0 c0+=1 r0;
 }
 MAIN {
     CONST r0 0x2a;
-    CALL f0;
+    CALL f0 EXEC CLOBBER;
     BREAD r1 m0 c0;
     VERIFY_EQUAL r1 0x2a;
     BREAD r1 m0 c1;
@@ -301,9 +312,9 @@ live count can leave a remembered age out of range. A subsequent
 assignment can bring it back into range before the access.
 
 Use cursor operands as ages in `BREAD` and `BWRITE` or as arguments
-to `INVOKE`. The memory instruction must name the cursor's declared
-region. Calls, returns, loop iterations and batch visits all share
-cursor state. Ordinary memory operations leave the numbers unchanged,
+to `CALL`. The memory instruction must name the cursor's declared
+region. Calls, returns and loop iterations all share cursor state.
+Ordinary memory operations leave the numbers unchanged,
 even when a push or pop changes which values they address.
 
 <a id="bank-instructions-and-operands"></a>
@@ -368,16 +379,56 @@ form, the assembler accepts `long:mN` to request the extended form.
 
 ##### Shared code
 
-`ROUTINE fN { … }` names a nonempty body. An alias such as
-`ROUTINE f1 = f0;` gives the immediately preceding body another
-ID. The new name has its own arity in each batch.
+`ROUTINE f0(r0, r1) RETURNS (r0, r2) { … }` declares a nonempty body.
+The first list names the registers that receive arguments. List them
+consecutively from `r0` through at most `r14`. Write `f0()` for no
+arguments. The assembler encodes only the length of this list, called
+the **arity**. Registers outside the list retain their values on entry.
 
-`CALL (routine:routine-id)` runs a declared routine and resumes
-main at the next instruction. A routine inherits the active ordinal and shares
-registers, memory, stream, signature context and work balance with
-its caller. Its loop context is restored on return. Programs pass
-arguments and results in the shared registers and memory. Routines
-have no private register file and cannot call other routines.
+An alias such as `ROUTINE f1(r0) RETURNS (r1) = f0;` gives the preceding
+body another ID with its own argument and result lists. In this example,
+`f1` takes one argument in `r0` and inherits the caller's `r1`.
+
+Every routine and alias must declare `RETURNS`. Write `RETURNS ()`
+to restore all registers on a `RESTORE` call. Otherwise list the
+registers to keep in strictly increasing order, as in `RETURNS (r0, r2)`.
+
+Every `CALL` specifies how to enter the routine and which register
+changes to keep on return.
+
+* For arity zero, use `EXEC`. For example, `CALL f0 EXEC CLOBBER;`
+  enters the routine with the caller's registers unchanged.
+* For positive arity `n`, use `ARGS` followed by exactly `n` arguments.
+  Evaluate them left to right and copy them to consecutive registers
+  starting at `r0` before entering the body.
+  A [cursor argument](#program-wide-cursors) updates the cursor and
+  reads the entry at the resulting age. Later arguments see earlier
+  cursor movements. For example, `CALL f1 ARGS c0 RESTORE;` puts the
+  entry at the current age of `c0` in `r0`.
+
+The final operand is mandatory.
+
+* `CLOBBER` leaves all register writes visible to the caller, including
+  argument assignments and writes by nested calls. It ignores the
+  target's return set.
+* `RESTORE` is allowed only on a standalone call in main. Save the
+  caller's registers before assigning arguments. On return keep the
+  final values of the called ID's declared result registers at their
+  original indices and restore every other register. An argument left
+  in a result register passes through to the caller. Nested calls
+  share the same working registers.
+
+Both forms share memory, cursors, witness stream, curve selection,
+signature context and work balance with the caller. The routine
+inherits the active loop ordinal, if any. On return, resume the
+caller at the next instruction with its loop context restored.
+
+Main can call any declared ID. An undeclared target or a `RESTORE`
+call inside a routine fails the scan. A routine can call an earlier
+stored body using `CLOBBER`, directly or in a batch. Compare body
+positions after resolving aliases. A `CLOBBER` call to the same body
+or a later one is a [structural `SUCCESS` marker](#scan-for-success),
+even in unused code.
 
 For example, this program appends three one-byte values to a memory region
 with two slots. The third write evicts the oldest value, so popping
@@ -385,54 +436,58 @@ the oldest surviving value gives `0x02`.
 
 ```text
 EMPTY u8 m0[2];
-ROUTINE f0 {
+ROUTINE f0() RETURNS () {
     WRITE m0 r0;
 }
 MAIN {
     MOVE r0 b1;
-    CALL f0;
+    CALL f0 EXEC CLOBBER;
     MOVE r0 b2;
-    CALL f0;
+    CALL f0 EXEC CLOBBER;
     MOVE r0 b3;
-    CALL f0;
+    CALL f0 EXEC CLOBBER;
     POPFRONT r1 m0;
     VERIFY_EQUAL r1 0x02;
 }
 ```
 
-##### Batched calls
-
-| Assembly | Execution |
-| --- | --- |
-| `BATCH(0..=(last:u8)[, (binding:batch-binding)…]) { … }` | Run the invocation list from ordinal zero through `last`. |
-| `INVOKE (routine:routine-id) (arguments:batch-arguments)` | Run the named routine with these arguments. |
-
-`BATCH` runs a list of routine invocations once per ordinal, from
-zero through `last` inclusive. It counts as one level of loop
-nesting and can appear inside an `IF` or `REPEAT` in main.
+The next program passes two values from `f0` to `f1` in `r0` and
+`r2`. Main keeps `0xcc` in `r1` across both calls. The first call
+uses `r1` for an argument and the second uses it for scratch space.
 
 ```text
-BATCH(0..=1, f0:1) {
-    INVOKE f0 0x01;
+ROUTINE f0(r0, r1) RETURNS (r0, r2) {
+    MOVE r2 r1;
+}
+ROUTINE f1() RETURNS (r0, r2) {
+    JOIN r1 r0 r2;
+    JOIN r2 r2 r0;
+    MOVE r0 r1;
+}
+MAIN {
+    CONST r1 0xcc;
+    CALL f0 ARGS 0x11 0x22 RESTORE;
+    CALL f1 EXEC RESTORE;
+    VERIFY_EQUAL r0 0x1122;
+    VERIFY_EQUAL r1 0xcc;
+    VERIFY_EQUAL r2 0x2211;
 }
 ```
 
-This batch calls a declared routine `f0` twice, placing `0x01` in
-`r0` each time. A binding such as `f0:1` declares the number of
-arguments for that routine. Every invoked routine must have an arity
-binding and each invocation must supply exactly that many operands.
+##### Batched calls
 
-An argument can read through a [program-wide cursor](#program-wide-cursors).
-Evaluate arguments left to right. For example, `INVOKE f1 c0=1 c0;`
-reads age 1 twice. Use `c0=0` as the first access of each visit
-when the sequence must restart at the newest entry.
+`BATCH` groups a nonempty sequence of `CLOBBER` calls. Execute each
+call once in order. Each call uses its target ID's arity and sees
+all changes from previous calls. A batch adds no loop level and
+leaves the active ordinal unchanged. To repeat the sequence, put
+the batch inside a `REPEAT`.
 
 In this example, `f0` writes its argument back to the same region.
 The region is full, so each write evicts the oldest entry.
 
 ```text
 EMPTY u8 m0[3] CURSORS(c0);
-ROUTINE f0 {
+ROUTINE f0(r0) RETURNS () {
     WRITE m0 r0;
 }
 MAIN {
@@ -442,10 +497,10 @@ MAIN {
     PUSH m0 r0;
     CONST r0 0x30;
     PUSH m0 r0;
-    BATCH(0..=0, f0:1) {
-        INVOKE f0 c0+=2;
-        INVOKE f0 c0;
-        INVOKE f0 c0-=1;
+    BATCH {
+        CALL f0 ARGS c0+=2 CLOBBER;
+        CALL f0 ARGS c0 CLOBBER;
+        CALL f0 ARGS c0-=1 CLOBBER;
     }
 }
 ```
@@ -456,16 +511,9 @@ MAIN {
 | `c0` | 2 | 2 | `0x20` | `0x20, 0x10, 0x30` |
 | `c0-=1` | 2 | 1 | `0x10` | `0x10, 0x20, 0x10` |
 
-The second invocation reads age 2 again. The first write changed
+The second call reads age 2 again. The first write changed
 which value was at that age. The cursor remembers the number 2
 across the write.
-
-Copy the arguments to `r0`, `r1`, … before entering the routine.
-Later arguments see earlier cursor movements. Later invocations
-see earlier writes and any cursor changes made by the callee.
-Registers, memory and cursor ages persist between visits. The
-callee inherits the batch ordinal. On exit restore the enclosing
-ordinal.
 
 #### Instructions
 
@@ -634,6 +682,7 @@ MAIN { SLICE BYTES r0 PROGRAM 0 5; }    # 00 30 8f 00 05
 after the length field. `CODEBLOCK @name { … }` names the encoded bytes of
 one or more complete statements in main or a routine. Blocks can nest.
 Wrapping an `IF`, `REPEAT` or `BATCH` includes its header and entire body.
+For a batch this includes the terminator.
 Names must be unique across the program. Both annotations emit zero bytes
 and have no effect on execution. A slice can read a
 literal even if that `CONST` never executes. For example, `@text`
@@ -1028,7 +1077,7 @@ header:byte
 if header & 128: contribution_CU:uint
 if (header & 127) >= 63: routine_count:byte
 (width_code:uint, slot_count:uint) × region_count
-body_size:uint × routine_count
+routine_descriptor × routine_count
 raw bodies in directory order
 main instruction bytes through end of program
 ```
@@ -1038,12 +1087,36 @@ The counts allow 0–64 region descriptors and 0–255 routines. IDs
 start at zero and follow directory order. Each slot count and the
 first routine size, if present, must be positive.
 
-The sum of the sizes must fit the bytes remaining after the size
-vector. A positive size consumes the next contiguous body. A zero size
-reuses the preceding ID's resolved body range and scan summary without
-consuming bytes. Consecutive zeros reuse the same body. Each ID has
-its own entry in the BATCH arity table. Main may be empty. The empty
-program encodes as `00`.
+##### Routine descriptors
+
+Each routine descriptor starts with `ULEB128(16 × body_size + tag)`.
+The upper bits give the stored body size in bytes. The low four bits
+select the rest of the descriptor.
+
+| Tag | Following fields | Meaning |
+| --- | --- | --- |
+| 0–14 | None | Arity equals the tag. No return registers. |
+| 15 | One byte `16 × count + arity` | Arity is 0–15. Decode the return set from `count` below. |
+
+For `count` in 0–14, return the first `count` registers starting at
+`r0`. A count of zero requires arity 15, since all smaller arities
+with no returns use the short form. For `count = 15`, read a two-byte
+little-endian mask. Bit `i` selects register number `i`, with bit zero
+selecting `r0`. Reject a set bit 15 or a mask equal to `(1 << n) − 1`
+for any `n` in 0–14. Returning all fifteen registers uses `ff 7f`.
+
+For example, a four-byte body taking two arguments has descriptor
+`42` with `RETURNS ()`, `4f 22` with `RETURNS (r0, r1)`, and
+`4f f2 05 00` with `RETURNS (r0, r2)`.
+
+Read all descriptors before the first body. The sum of the sizes
+must fit the remaining bytes. Each positive size consumes the next
+contiguous body. A zero size makes this ID an alias of the preceding
+ID, reusing its body range and scan summary. Consecutive aliases share
+one body. Each ID retains its own arity and return set. Main occupies
+the remaining bytes and may be empty. The empty program encodes as `00`.
+
+##### Memory descriptors
 
 | Assembly | Base width code | Range |
 | --- | --- | ---: |
@@ -1064,7 +1137,7 @@ Encode `cap` as the slot count. The
 [memory region and routine example](#shared-code) encodes as follows.
 
 ```text
-09 01 02  02  b0 50               # one memory region, one two-byte body
+09 01 02  20  b0 50               # one region, two-byte body, arity zero
 b0 15 11  5c 00                   # r0 = 01, call
 b0 15 12  5c 00                   # r0 = 02, call
 b0 15 13  5c 00                   # r0 = 03, call
@@ -1136,36 +1209,38 @@ fail on execution.
 | `r0` through `r14` | `c0–ce` | Unsigned eight-byte word in register `byte − 0xc0` |
 | `2i` or `2i+n` | `d0–ef` | `(byte − 0xd0) + 2i` |
 | `n` for 64–2,111 | `f0–f7` then one byte `x` | `64 + (byte − 0xf0) + 8 × x` |
-| Cursor operand | `f8` then `selector:uint argument:uint` | Resolve the nonzero cursor selector as for `INVOKE` below. |
+| Cursor operand | `f8` then `selector:uint argument:uint` | Resolve the nonzero cursor selector as for a call argument below. |
 | `n` above 2,111, or `long:n` | `ff` then ULEB128 | The following canonical uint32 |
 
 For example, ages 64, 71, 72 and 2,111 encode as `f0 00`, `f7 00`,
 `f0 01` and `f7 ff`. These bytes are operands of `BREAD` or `BWRITE`.
 
-`CALL fN;` encodes as `5c N`, where `N` is a single byte.
+##### Calls and batches
 
-In these layouts, integers marked `uint` use shortest-form uint32
-ULEB128. A byte is an unsigned octet.
+| Assembly | Wire layout |
+| --- | --- |
+| `CALL fN EXEC CLOBBER;` | `5c N` |
+| `CALL fN ARGS … CLOBBER;` | `5c N arguments` |
+| `CALL fN EXEC RESTORE;` | `5e N` |
+| `CALL fN ARGS … RESTORE;` | `5e N arguments` |
+| `BATCH { … }` | `5d record … ff` |
 
-```text
-5d
-last_ordinal:byte  payload_length:uint
-arity:byte × routine_count
-payload[payload_length]
-```
+A record consists of the one-byte routine ID `N` and exactly as many
+arguments as its directory entry specifies. Arity zero selects `EXEC`
+and consumes no argument bytes. A positive arity selects `ARGS`.
+Standalone calls prefix the record with `5c` or `5e`.
 
-The range supplies `last_ordinal`. The arity table holds one byte
-per declared routine, in ID order. The assembler uses zero for an
-omitted arity binding.
-Compute the payload length from the encoded invocation records.
+A batch contains one or more consecutive `CLOBBER` records, each
+omitting the `5c` prefix. Read `ff` as the terminator only where the
+next ID would begin. For example, if `f0` has arity zero and `f1` has
+arity one, `5d 00 01 00 01 ff 00 ff` calls `f0`, passes the literal
+`0xff` to `f1`, then calls `f0` again.
 
-Each `INVOKE` record begins with its one-byte routine ID, then
-one operand for each argument in that routine's arity. Each operand
-starts with two fields, `selector:uint` and `argument:uint`.
+Each argument starts with `selector:uint` and `argument:uint`.
 
 | Selector | Operand |
 | --- | --- |
-| 0 | Literal. Read `argument` more bytes, with length in 0–520. Only valid in `INVOKE`. |
+| 0 | Literal. Read `argument` more bytes, with length in 0–520. Only valid as a call argument. |
 | `2 × id + 1` | Relative cursor access. Decode `argument` as a zigzag delta. Even `n` means `n / 2` and odd `n` means `−(n + 1) / 2`. Zero reuses the current age. |
 | `2 × id + 2` | Absolute cursor access. Set cursor `id` to age `argument`. |
 
@@ -1394,8 +1469,11 @@ directory, including unused cursors. The directory determines the
 full reservation before the instruction scan.
 
 In either layout, a region cannot borrow another region's capacity.
-Descriptors, the fifteen registers and bounded control state are
-additional fixed costs.
+The directory, fifteen registers, one saved set of fifteen registers
+for `RESTORE` and bounded control state are additional fixed costs.
+At most 255 routine calls can be active. Every call from a routine
+enters a strictly earlier stored body, and only main can start a
+restoring call.
 
 The initial live values can use zero-backed allocation. Unused
 payload bytes need no initialization. Filling a memory region incurs its
@@ -1408,20 +1486,32 @@ program, validate the full directory including all routine ranges,
 and apply the program and directory charges. Scan each stored routine
 body once in directory order, including unused routines, then scan main.
 Scan both arms of each conditional and one copy of each loop body.
-Reject a `CALL` or `BATCH` reached by the scan in a routine, even in
-an unselected branch. Record each fully scanned routine's maximum IF
-depth and loop depth for invocation.
+Record each fully scanned body's maximum local IF and loop depths.
+Scan a call's operands without descending into its target.
 
 A memory operation with a register nibble of `f` (`bf 40` through
-`bf a6`) fails the scan. A `CALL` must name a declared routine.
-At runtime the callee's maximum depths plus the caller's active depths
-must fit 32 IFs and four loops. The same check applies to routines
-invoked by batches, counting the active batch as a loop.
+`bf a6`) fails the scan. Reject `5e` at an instruction boundary in
+a routine, even in an unselected branch.
 
-A `BATCH` encodes a nonempty payload and arities from 0 to 15.
-Scan records exactly to the end of the payload, including in skipped
-code. Reject an unknown routine, an oversized literal, truncation
-or a noncanonical integer. The record bytes are operand data.
+For standalone calls and each record in a batch, require a declared
+target ID and read its entire argument list. Reject truncated fields,
+nonminimal integers, oversized literals and undeclared cursors.
+The ID and argument bytes are operand data. For a batch, require at
+least one record and a terminator within the enclosing body unless
+the scan has already stopped at a [success marker](#scan-for-success).
+
+Main can call any declared ID. In a routine, compare the starting
+byte offsets of the two stored bodies after resolving aliases. A
+target whose body starts strictly before the caller's body is an
+ordinary call. A target at the same or a later offset is a `SUCCESS`
+marker. Apply this comparison immediately after scanning each
+complete record, including inside a skipped branch. All aliases of
+the calling body therefore give the same result.
+
+At each executed call, add the target body's local maxima to the
+currently active depths. Fail if either sum exceeds 32 IFs or four
+loops, respectively. Apply the check again at each nested call.
+Neither a call nor a batch adds an IF or loop level.
 
 For a memory age in `f0–f7`, consume one further byte. For `ff`,
 consume a shortest-form uint32 ULEB128. For `f8`, read two such
@@ -1439,7 +1529,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | First byte | Second byte | Reserved symbols |
 | --- | --- | --- |
 | `80–8f` or `f0–ff` | None required | 32 headers in two unused primary families |
-| `51`, `54`, `5e–5f`, or `cf` | None required | Five unused headers in families `5` and `c` |
+| `51`, `54`, `5f`, or `cf` | None required | Four unused headers in families `5` and `c` |
 | `b0–bf` | `03`, `0d–14`, `18–23`, `2f–3f`, `a7–af`, or `c0–ff` | 111 unassigned operations, each with all 16 low nibbles |
 
 On reading the first complete marker in a routine or main, stop the
@@ -1447,6 +1537,10 @@ scan and accept the whole leaf, even in an unused routine or unselected
 branch. All remaining code bytes may have any value, including later
 routines and main. No instructions execute and the normal exit checks
 do not apply. Any earlier failure still rejects the leaf.
+
+The same rule applies to a [complete call record](#structural-scan)
+that targets its own or a later stored body. In a batch the scan
+stops at that record, before reading the next ID or terminator.
 
 A complete four-byte `REDUCE` with mode code 6 through 15 also
 forms a marker. A truncated `REDUCE` fails the scan.
@@ -1480,8 +1574,8 @@ that both bodies fit. Scan the true body first, then the false body.
 For `REPEAT`, check that the declared body fits and scan it once,
 regardless of its last ordinal. Resume after the bodies unless the
 scan has terminated. On descent, at most 32 IFs and four loops may
-enclose the current position, including a `BATCH` at its entry.
-These limits also apply in unselected arms.
+enclose the current position. These limits also apply in unselected
+arms.
 
 For example, `f0` at an instruction boundary is a complete marker.
 In `52 f0` the scan consumes `f0` as the source of `VERIFY`. That
@@ -1545,7 +1639,9 @@ length `L` of those segments.
 | `SIGHASH` | 25 |
 | `CONST`, `SPECSTR`, `ARG`, `MOVE` | `U(value bytes)` |
 | `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `PUSHFRONT`, `POP` and `POPFRONT` | `U(value bytes)` |
-| `COUNT`, `CALL` | Zero beyond dispatch and instructions executed by the callee |
+| `COUNT` | Zero |
+| `CALL` | `1 + U(value bytes)` per argument, plus all executed callee instructions |
+| `BATCH` | Each record pays the full cost of a standalone `CALL`, including its dispatch |
 | `LOAD32` | 1 |
 | `LOADCOMPACT`, `PACKCOMPACT` | `U(CompactSize encoding bytes)` |
 | `UNPACK`, `PACK` | `U(max(input bytes, output bytes))` |
@@ -1567,10 +1663,11 @@ dispatch.
 The destination `push(m0)` and vector groups `pop(m0):N` pay the
 containing instruction's charges.
 
-For **BATCH**, debit `U(routine_count)` at entry in addition to the
-instruction's dispatch. Debit one tick per invocation record and
-`1 + U(value bytes)` per operand. Each record counts as a dispatch
-for execution counters. Routine instructions pay their usual charges.
+Both call modes pay the same prices. Charge each argument before
+writing its value. Returning and restoring registers have no separate
+charge. A batch pays one dispatch for its header and one per call
+record. Each of these counts as a dispatch for execution counters.
+Charge every executed call, including repeated calls to shared code.
 
 A signature digest cache hit does not change the charge. For the
 [empty program at depth zero](#witness-and-leaf-framing), a six-byte
@@ -1642,13 +1739,14 @@ each intersected page once in increasing order is sufficient.
   A backward read needs the source pages to remain live. A forward
   read can evict the page needed for the next instruction. Copy each
   part of the result before its page can expire.
-* For `CALL`, finish reading the call, execute the resolved routine
-  body at its original offsets and resume with the next instruction.
-  Aliases share body offsets.
-* For `BATCH`, visit its header including arities
-  once per entry. At each visit, read each invocation record including
-  all arguments, then execute the resolved routine before the next
-  record. Looking up a saved binding or returning generates no read.
+* For `CALL`, finish reading the record including its arguments,
+  execute the resolved routine body at its original offsets and resume
+  at the caller's next instruction. Apply this rule at every depth.
+  Aliases share body offsets. Looking up a descriptor, returning and
+  restoring registers generate no program reads.
+* For `BATCH`, visit the header, then read and execute each call
+  record as above. Visit the next ID or the `ff` terminator only after
+  the preceding call returns.
 * Authentication, directory parsing, and structural scans generate no execution reads.
   Structural `SUCCESS` has no execution reads. It still requires a
   fully decoded, authenticated program and a valid schedule for
@@ -1701,7 +1799,26 @@ need no destination, so each takes a single header in family `5`. The
 `SLICE` headers distinguish the four-byte and six-byte forms without
 inspecting the operands. Both `MUL` destinations fit in its header.
 A routine ID always fits in one byte, even when a program declares
-all 255 routines.
+all 255 routines. This leaves `ff` free to end a batch. Each batched
+call saves one opcode byte. The whole batch adds two bytes for its
+header and terminator, so three or more calls save space even if
+every call has a different target. A surrounding `REPEAT` can mix
+batches and standalone instructions.
+
+Each ID describes its inputs and outputs once. An ID with up to
+fourteen arguments and no results needs only the packed size and
+arity. Up to fourteen consecutive results starting at `r0` fit in
+the extra byte. A mask lets one routine pass values to the next in
+`r0` and `r2` while keeping the caller's `r1` live across both calls.
+Aliases can choose different results from the same computation.
+
+Strictly decreasing body positions rule out recursive calls and bound
+the return stack. A routine may still call an earlier body many times,
+so each visit pays for all the work it executes. A short `REPEAT` can
+call a routine that contains a long sequence of other calls. The
+routine inherits the loop's ordinal. Reserving calls to the same or
+later bodies as `SUCCESS` leaves room for a future soft fork to define
+other control flow.
 
 Declaring cursors beside their regions fixes each binding for main,
 routines and batches. A batch can resume a traversal or start one
@@ -1709,7 +1826,7 @@ with an absolute age on its first access. Packing the count into
 the width code leaves declarations without cursors unchanged. The
 first 63 cursor IDs use a one-byte selector in either mode.
 
-Of the 37 one-byte `SUCCESS` headers, 32 form two complete families,
+Of the 36 one-byte `SUCCESS` headers, 32 form two complete families,
 `80–8f` and `f0–ff`. Each leaves room for a future instruction to
 select any register or `push(m0)` in its first byte. Compared with
 a two-byte header, this saves one byte per encoded occurrence.
@@ -1750,11 +1867,11 @@ The reserved `SUCCESS` encodings let future soft forks assign
 instructions independently. If older nodes rejected a marker in a
 routine, a soft fork could never enable that instruction there.
 Scanning instruction boundaries preserves every byte value in literal
-data. Wallets should omit `SUCCESS` instructions from every branch of
-a tree they fund until the rules they rely on activate.
+data. Wallets should check every leaf they fund for `SUCCESS` markers,
+including call targets, until the rules they rely on activate.
 [BIP 342 upgrade mechanism](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#specification)
 
-For relay, a node that encounters an unassigned `SUCCESS` marker in
+For relay, a node that encounters any `SUCCESS` marker in
 a routine or main should treat the spend as nonstandard before attempting
 [program normalization](p2mr-program-compression.md#peer-policy).
 An upgraded node may execute instructions and require different
@@ -1903,9 +2020,18 @@ can require repeated decoding from the beginning even on valid
 spends. The logical checks still apply. Keep the scheduled pages
 or provide an equivalent work bound for adversarial inputs.
 
-Store routine ranges as offsets. Copy any values needed after a page
-can expire, including saved arities and explicit curve
-descriptors. A field crossing a page boundary can be consumed in
+Store routine ranges and return positions as offsets. A fixed stack
+of return positions can share the IF and loop storage across calls.
+Keep each ID's arity and decoded return mask in the directory.
+For `RESTORE`, writes to result registers can go directly to the
+caller. Redirect all other register writes, including argument loads,
+to one scratch register set. Read the caller's value until the first
+redirected write to that register, then read the scratch value.
+Ordinary nested calls use the same mapping. Discard the scratch
+values on return to main.
+
+Copy any values needed after a page can expire, including explicit
+curve descriptors. A field crossing a page boundary can be consumed in
 parts before the next slot replacement. Decoder tables, retained
 values, directory data and scan scratch space are additional storage.
 
@@ -1930,10 +2056,11 @@ choice of encoder on consensus.
 
 The [Lean interpreter](lean/RegScript/ReleaseInterpreter.lean) models
 program-wide cursor state. The [batch replay proof](lean/RegScript/ReleaseBatch.lean)
-compares replay of the encoded arguments with execution of a decoded
-schedule. The end-to-end proofs for `rs_verify` and `rs_verify_pooled`
-still use the earlier batch-local cursor storage model. They do not
-establish verifier equivalence for this revision.
+compares the earlier counted batches with their decoded schedules.
+The end-to-end proofs for `rs_verify` and `rs_verify_pooled` use the
+earlier batch-local cursor storage model. These results do not cover
+the revised descriptors, nested calls, register restoration or
+terminated batches.
 [Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
 [Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
 
@@ -2030,13 +2157,43 @@ unless the first byte sets bit 7.
 | --- | --- |
 | `00` | Empty program. |
 | `3f 00` | Reject the long encoding of two zero counts. |
-| `3f 08 02 00 00 00 00 00 00 00 52 11 5c 07` | Eight routines share `VERIFY b1;`. Main calls the last one. |
-| `10 01 01 f0 b0 52 20` | Succeed at `f0` in the unused first routine. Skip the incomplete instruction in the second routine and `VERIFY` in main. |
-| `08 01 b0 f0` | Fail at `b0` in the routine. Its operation byte cannot come from main. |
-| `10 01 01 f0` | Reject the directory before scanning `f0`. Only one byte remains for two routine bodies. |
+| `3f 08 20 00 00 00 00 00 00 00 52 11 5c 07` | Eight IDs share the body `VERIFY b1`. Main calls the last one. |
+| `08 00 f0` | Reject the alias. The first ID must supply a body. |
+| `08 2f 0f 52 11` | Succeed. Arity 15 with no returns requires the extra byte. |
+| `08 2f 0e 52 11` | Reject the extra byte. Arity 14 with no returns fits in `2e`. |
+| `08 2f f0 03 00 52 11` | Reject the mask. The prefix count 2 encodes the same returns in `2f 20`. |
+| `08 2f f0 ff 7f 52 11` | Succeed. Returning all fifteen registers requires the mask `7fff`. |
+| `08 2f f0 00 80 52 11` | Reject the mask. Bit 15 is set. |
+| `10 10 10 f0 b0 52 20` | Succeed at `f0` in the unused first routine. Skip the incomplete instruction in the second routine and `VERIFY` in main. |
+| `08 10 b0 f0` | Fail at `b0` in the routine. Its operation byte cannot come from main. |
+| `10 10 10 f0` | Reject the directory before scanning `f0`. Only one byte remains for two routine bodies. |
 | `00 d2 41` | The `SIGHASH` position is 1. |
 | `80 80 01 d2 41` | The contribution is 128 CU. The `SIGHASH` position is 3. |
-| `08 02 d2 41 5c 00 5c 00` | Both calls use the same `SIGHASH` at position 2. |
+| `08 20 d2 41 5c 00 5c 00` | Both calls use the same `SIGHASH` at position 2. |
+
+### Call and batch examples
+
+These complete programs use an empty witness stream.
+
+| Program bytes (hex) | Result |
+| --- | --- |
+| `10 30 20 b0 15 11 5c 00 5c 01 c0 11` | Succeed. Main calls `f1`, which calls the earlier `f0`. Both leave `01` in `r0`. |
+| `08 3f 11 b1 15 00 5e 00 00 01 02 c0 12 c1 80` | Succeed. `RESTORE` returns the argument in `r0` and restores `r1` to empty after the copy. |
+| `08 3f 11 b1 15 00 5c 00 00 01 02 c0 12 c1 12` | Succeed. `CLOBBER` leaves both the argument and the copy in place. |
+| `10 30 0f f1 02 00 b1 15 00 20 01 01 5e 01 00 01 02 c0 11 c1 12` | Succeed. Alias `f1` takes one argument and returns only `r1`. The caller recovers its pre-argument `01` in `r0` and receives `02` in `r1`. |
+| `10 60 2f f0 00 40 be 15 01 b1 15 12 5c 00 21 01 01 5e 01 ce 11 c1 11` | Succeed. Main calls `f1` with `EXEC RESTORE`. Nested `f0` copies `r1` to `r14` and overwrites `r1`. Returning from `f1` keeps the copy and restores `r1`. |
+| `08 20 5c 00 52 20` | Succeed at the self-call in the unused routine, before the failing `VERIFY`. |
+| `10 20 00 5c 01 52 20` | Succeed at the call to an alias of the same body. |
+| `10 20 20 5c 01 52 11 52 20` | Succeed at the call to a later body. |
+| `08 20 5c 01 f0` | Fail during the scan. ID 1 is undeclared. |
+| `08 41 5c 00 00 01 f0` | Fail during the scan. The self-call lacks its literal byte within the routine. |
+| `10 20 20 52 11 5e 00 f0` | Fail during the scan. A routine cannot use `RESTORE` even when calling an earlier body. |
+| `10 31 60 b1 15 00 5d 00 00 01 ff ff 5c 01 c1 81 ff` | Succeed. The batch in `f1` passes the literal `ff` to `f0`. The second `ff` ends the batch. |
+| `08 20 5d 00 52 20` | Succeed at the complete self-call record before the scan needs a batch terminator. |
+| `08 20 52 11 5d ff` | Fail during the scan. The batch is empty. |
+| `08 20 52 11 5d 00` | Fail during the scan. The batch lacks its terminator. |
+| `08 30 b0 15 30 5d 00 ff` | Fail on execution. The batch supplies no ordinal for `i`. |
+| `08 30 b0 15 30 50 01 03 5d 00 ff c0 11` | Succeed. The batched call sees the two enclosing `REPEAT` ordinals, 0 and 1. |
 
 ### Memory layout examples
 
@@ -2046,13 +2203,14 @@ Each row is a complete program with an empty witness stream.
 | --- | --- |
 | `80 80 08 50 03 05 50 f9 02 b0 60` | Succeed. Contribute 1,024 CU and push 4 × 250 empty strings to the default `m0`. Appending `b0 60` fails on push 1,001. |
 | `01 90 08 e8 07` | Reject the explicit layout. Its 1,000 variable-width slots require 522,000 bytes including lengths. |
-| `08 02 52 11 5d 00 01 00 00` | Succeed. Invoke `f0` once with no arguments and no cursors. |
-| `08 02 52 11 5d 00 03 01 00 01 00` | Fail during the scan. The default layout declares no `c0`. |
-| `09 81 30 bc de 1f 02 52 11 5d 00 03 01 00 01 00` | Succeed. The 519,996 live one-byte slots leave exactly four bytes for `c0`. Changing `bc` to `bd` exceeds the limit. |
-| `09 81 30 02 06 b0 a6 00 f8 01 02 b0 40 00 5c 00 b1 40 f8 01 01` | Succeed. The routine writes through `c0+=1`, then main reads through `c0-=1` at age zero. |
+| `08 20 52 11 5d 00 00 ff` | Succeed. The batch calls `f0` twice with no arguments. |
+| `08 21 52 11 5d 00 01 00 ff` | Fail during the scan. The default layout declares no `c0`. |
+| `09 81 30 bc de 1f 21 52 11 5d 00 01 00 ff` | Succeed. The 519,996 live one-byte slots leave exactly four bytes for `c0`. Changing `bc` to `bd` exceeds the limit. |
+| `09 81 30 02 60 b0 a6 00 f8 01 02 b0 40 00 5c 00 b1 40 f8 01 01` | Succeed. The routine writes through `c0+=1`, then main reads through `c0-=1` at age zero. |
+| `09 81 30 02 21 c0 10 5e 00 01 02 b1 40 f8 01 01 c0 80 c1 10` | Succeed. The argument advances `c0` to age one. `RESTORE` recovers the empty `r0` and leaves `c0` at one, so main can subtract one and read age zero. |
 | `01 81 f0 3f 01 b0 40 f8 fe 03 00` | Succeed. Set `c254` to age zero and read the only entry. |
 | `01 81 30 01 b0 40 f8 01 01` | Fail on execution. Subtracting one from age zero would underflow. |
-| `01 81 30 01 b0 40 f8 00 00 f0` | Fail during the scan. Selector zero is reserved for literals in `INVOKE`. |
+| `01 81 30 01 b0 40 f8 00 00 f0` | Fail during the scan. Selector zero is reserved for literal call arguments. |
 | `01 81 30 01 b0 a0 40 f8 01 00 f0` | Fail during the scan. The extended region byte differs from the binding. |
 | `01 81 30 01 b0 40 f8 81 00 00 f0` | Fail during the scan. The selector uses a redundant ULEB128 byte. |
 | `00 2f 01 11 20 01 22 b0 a2 40 b1 70 c1 81 11 b2 70 c2 81 22` | Succeed. Push `11` at the back and `22` at the front. Two back pops return `11` then `22`. |
@@ -2067,7 +2225,7 @@ These complete programs use an empty witness stream.
 | `00 bf 0b 0f b0 70 c0 88 00 00 00 00 00 00 00 10` | Succeed. Push the size to `m0`, pop it into `r0` and verify the 16-byte program length. |
 | `00 b0 15 0f` | Fail on execution. `MOVE` requires a scalar and `0f` is unassigned there. |
 
-For a routine shared across five states, concatenate `08 03 b0 0b 0f 22`,
+For a routine shared across five states, concatenate `08 30 b0 0b 0f 22`,
 a one-byte length `n`, `n` zero bytes and `5c 00 b1 2c 00`. Main
 loads the literal into `r2` and calls `f0`. The routine writes the
 program size to `r0`. Main then writes its CompactSize encoding to
@@ -2101,8 +2259,8 @@ Each row is a complete program with an empty witness stream.
 | --- | --- |
 | `00 2b ff 00 11 7f 0b 0b 00` | Hash two copies of the `TapLeaf` digest and the empty `r0` into `r1`. |
 | `00 20 ff 02 52 20` | Fail on execution. The assigned ID loads a value and `VERIFY` receives the empty string. |
-| `08 03 20 ff 07 52 20` | Succeed at unassigned ID 7 in the unused routine. |
-| `08 02 20 ff f0` | Fail during the scan. The routine ends before the ID. |
+| `08 30 20 ff 07 52 20` | Succeed at unassigned ID 7 in the unused routine. |
+| `08 20 20 ff f0` | Fail during the scan. The routine ends before the ID. |
 | `00 20 ff fd 03 00 f0` | Fail during the scan. ID 3 has a nonminimal encoding. |
 | `00 20 02 ff 03 52 20` | Fail on execution. Both `ff` and `03` are literal data. |
 
@@ -2118,9 +2276,10 @@ aggregates from the caller.
 [Policy values](demo/register_policy.py) · [Transaction checks](demo/register_auth.py)
 
 The playground replays the [scan vectors](#scan-vectors-for-the-revised-encoding)
-in both the WebAssembly interpreter and the debugger. Run
-`make -C interpreter check-packed` to compare the native interpreter
-with the Python reference on the current byte layouts.
+in both the WebAssembly interpreter and the debugger. The linked
+implementations still use the earlier routine and batch encodings.
+The [new call vectors](#call-and-batch-examples) specify the revised
+behavior for implementers.
 [Conformance cases](demo/test_register_packed.py) ·
 [Signed program sizes](studies/program-sizes.csv) ·
 [Native timings](studies/pricing/README.md#signed-transaction-replay)

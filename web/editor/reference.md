@@ -132,16 +132,16 @@ into `r0`. The routine appends that byte to `m0`.
 
 ```text
 EMPTY u8 m0[2];
-ROUTINE f0 {
+ROUTINE f0() RETURNS () {
   WRITE m0 r0;
 }
 MAIN {
   CONST r0 0x01;
-  CALL f0;
+  CALL f0 EXEC CLOBBER;
   CONST r0 0x02;
-  CALL f0;
+  CALL f0 EXEC CLOBBER;
   CONST r0 0x03;
-  CALL f0;
+  CALL f0 EXEC CLOBBER;
   POPFRONT r1 m0;
   VERIFY_EQUAL r1 0x02;
 }
@@ -224,9 +224,9 @@ cursor can read or replace it.
 
 ```text
 FILL(0) u8 m0[3] CURSORS(c0, c1);
-ROUTINE f0 { BWRITE m0 c0+=1 r0; }
+ROUTINE f0() RETURNS () { BWRITE m0 c0+=1 r0; }
 MAIN {
-  MOVE r0 b7; CALL f0;
+  MOVE r0 b7; CALL f0 EXEC CLOBBER;
   BREAD r1 m0 c0;
   VERIFY_EQUAL r1 b7;
   BREAD r2 m0 c1;
@@ -236,7 +236,7 @@ MAIN {
 
 The routine moves `c0` to age 1 **before** writing. Back in `MAIN`,
 the bare `c0` reads that same cell. Cursor `c1` still names age 0.
-Assignments work the same way in `BREAD`, `BWRITE` and `INVOKE`.
+Assignments work the same way in `BREAD`, `BWRITE` and `CALL` arguments.
 
 | Operand | Action before access |
 | --- | --- |
@@ -251,38 +251,46 @@ removing an entry can change which value has that age.
 
 ### Call shared code
 
-`CALL f0;` runs the routine once with the current registers and loop ordinal.
-The caller sees register and memory writes when the routine returns.
+Declare each routine’s parameters starting at `r0` and list its return
+registers in increasing order. A routine with no parameters uses
+`EXEC`. With parameters, use `ARGS` and supply one literal or cursor
+per parameter. For example, `CALL f1 ARGS c0=1 c0 CLOBBER;` reads
+age 1 twice, first into `r0` and then into `r1`.
 
-Use `BATCH` to run a list of routine calls several times. Write each call
-as `INVOKE fN operands…;` inside the block. The header gives the last
-visit index and each routine’s argument count, or **arity**. For example,
-`BATCH(0..=1, f0:2)` visits the calls twice and gives `f0` two arguments.
-Declare zero for a call that takes no arguments. An unused routine’s
-arity defaults to zero.
+The last word of every call controls which register changes survive.
 
-`INVOKE` reads arguments from left to right into registers starting
-at `r0`. For example, `INVOKE f1 c0=1 c0;` copies the same entry into
-`r0` and `r1`. The routine sees the current visit index as `i`.
+* `CLOBBER` keeps all writes, including the argument assignments.
+* `RESTORE` keeps the registers listed in `RETURNS`. All other registers
+  recover their values from before the arguments were assigned.
+  `RETURNS ()` restores them all. Use `RESTORE` on standalone calls
+  in `MAIN`. Both modes keep changes to memory and cursors.
 
-Declare `ROUTINE f2 = f1;` to give the previous body a second ID.
-The size field is zero, so the directory stores one body. Consecutive
-aliases inherit the same body. Each ID has its own batch arity.
+In the feature tour, step into `CALL f4 ARGS c0 RESTORE;`. The argument
+replaces `03` with `2a` in `r0`. Inside `f4`, `CALL f0 EXEC CLOBBER;`
+copies that byte to `r12`. On return to main, `RETURNS (r2, r12)` keeps
+the length and the byte. The caller gets `03` back in `r0`.
 
-In the feature tour, `BATCH(0..=1, f0:1, f1:2, f2:1)` runs the list
-twice. Cursor `c0` reads `m2`, which holds `0x03, 0x2a` newest first.
+Routines can call earlier bodies. A call to the same body, including
+an alias, or to a later body triggers `SUCCESS` during the structural
+scan. The assembler rejects these calls even in unused code.
+`ROUTINE f2(r0) RETURNS () = f1;` reuses the preceding body with a
+different parameter list. An alias can also have its own return list.
+
+`BATCH { … }` runs a nonempty list of `CLOBBER` calls once, in order.
+It inherits the active loop ordinal. In the tour, `REPEAT(0..=1)`
+runs the batch twice. Cursor `c0` reads `m2`, which holds `0x03, 0x2a` newest first.
 Cursor `c1` reads `m3`, which holds `0xb1, 0xa0`. Both cursors start
 the first visit at age zero.
 
-| Invocation | Ages after the reads (c0, c1) | Arguments passed |
+| Call | Ages after the reads (c0, c1) | Arguments passed |
 | --- | --- | --- |
-| `INVOKE f0 0xab;` | 0, 0 | `r0 = 0xab` |
-| `INVOKE f0 c0+=1;` | 1, 0 | `r0 = 0x2a` |
-| `INVOKE f1 c0 c1;` | 1, 0 | `r0 = 0x2a`, `r1 = 0xb1` |
-| `INVOKE f1 c0-=1 c1=1;` | 0, 1 | `r0 = 0x03`, `r1 = 0xa0` |
-| `INVOKE f2 0xff;` | 0, 1 | `r0 = 0xff`, with `r1` still `0xa0` |
+| `CALL f4 ARGS 0xab CLOBBER;` | 0, 0 | `r0 = 0xab` |
+| `CALL f4 ARGS c0+=1 CLOBBER;` | 1, 0 | `r0 = 0x2a` |
+| `CALL f1 ARGS c0 c1 CLOBBER;` | 1, 0 | `r0 = 0x2a`, `r1 = 0xb1` |
+| `CALL f1 ARGS c0-=1 c1=1 CLOBBER;` | 0, 1 | `r0 = 0x03`, `r1 = 0xa0` |
+| `CALL f2 ARGS 0xff CLOBBER;` | 0, 1 | `r0 = 0xff`, with `r1` still `0xa0` |
 
-On the second visit, `INVOKE f1 c0 c1;` now passes `0x2a` and `0xa0`,
+On the second visit, `CALL f1 ARGS c0 c1 CLOBBER;` now passes `0x2a` and `0xa0`,
 because `c1` kept age 1. The two visits leave the trace
 `2ab103a0ffa0 2aa003a0ffa0` in `r13`.
 [Batched calls](../../register-script.md#batched-calls)
@@ -320,7 +328,7 @@ End each instruction, memory declaration and budget declaration with a semicolon
 Braces delimit blocks. Statements can share a line or span several lines.
 Indentation is optional. Separate operands with whitespace or commas.
 `PUSH m0 r0;` appends to memory region zero. `MOVE r0 b0;` copies the
-byte `0x00` to register zero. `CALL f0;` names routine zero. Mnemonics and register names
+byte `0x00` to register zero. `CALL f0 EXEC CLOBBER;` names routine zero. Mnemonics and register names
 accept either case. Immediate sizes and counts accept decimal or hex.
 
 ## Instruction forms
@@ -454,4 +462,7 @@ nest, with at most four enclosing loops and 32 enclosing conditionals.
 `RAW 0x…` inserts exact program bytes for experiments with other encodings.
 A reserved SUCCESS marker at an instruction boundary can authorize the
 whole leaf during the structural scan, even inside an unselected branch.
-The named instructions emit assigned encodings.
+The assembler checks the final bytes, including `RAW` fragments, and
+rejects scan failures and `SUCCESS` markers. To inspect the effect of a
+marker, run an unedited example from **Structural scan vectors**. The
+playground runs those examples directly from their published bytes.

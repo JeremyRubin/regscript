@@ -72,7 +72,12 @@ function cancel() {
 function validate() {
   clearTimeout(pendingEdit);
   let error = "";
-  try { ({bytes:program, sourceAt} = assembleWithMap(source.value, exampleVersion(fixture))); }
+  // Scan examples include intentionally malformed programs. Replay their
+  // original bytes directly. Any edited source uses the spending assembler.
+  if (fixture?.expectedState && fixture.expectedState !== "accepted" && source.value === fixture.assembly) {
+    program = parseStream(fixture.programHex);
+    sourceAt = () => null;
+  } else try { ({bytes:program, sourceAt} = assembleWithMap(source.value, exampleVersion(fixture))); }
   catch (e) { program = sourceAt = null; error = e.message; }
   const programHex = program ? hex(program) : null;
   el("program-size").textContent = program ? `${pretty.format(program.length)} B bytecode` : "Assembly error";

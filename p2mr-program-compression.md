@@ -14,8 +14,9 @@
 
 A Pay-to-Merkle-Root (P2MR) output commits to a decoded program.
 A spender can supply it raw or in a restricted Zstandard encoding
-without changing its signature digest. The batched Recursive Stwo
-verifier shrinks from 106,484 bytes to 5,826 bytes including framing.
+without changing its signature digest. In a Recursive Stwo replay,
+the batched verifier shrank from 106,484 bytes to 5,826 bytes
+including framing.
 
 A validator can keep up to 128 KiB of decoded code. Smaller programs
 fit in that buffer. For larger compressed programs a witness-supplied
@@ -362,8 +363,9 @@ needs to run it to accept a compressed block.
 
 A node following this relay policy should decline to relay a transaction
 whose [RegScript scan](register-script.md#scan-for-success) stops at
-an unassigned `SUCCESS` marker. Do this before comparing canonical
-presentations. An older node can authenticate the program yet lack
+any `SUCCESS` marker, including a call to the same or a later routine
+body. Do this before comparing canonical presentations.
+An older node can authenticate the program yet lack
 the execution rules needed to reproduce an upgraded node's budget
 check or page choices. The upgraded node can now need pages that
 the old node would have overwritten. The old node should skip
@@ -434,11 +436,13 @@ bounds. Worst-case validation time still needs measurement.
 
 ### Compression measurements
 
-The [Recursive Stwo replay](studies/stark/deque_replay.py) verifies
-the same 224,896 bytes of proof and hints with two programs.
-[Batched calls](register-script.md#batched-calls) group invocations
-and encode changes in operand positions. Plain calls spell out
-individual loads and calls. Sizes include all framing. Times are
+The [Recursive Stwo replay](studies/stark/deque_replay.py) verified
+the same 224,896 bytes of proof and hints with two programs. These
+measurements used the earlier counted batch format with per-batch
+arities. The [revised call format](register-script.md#batched-calls)
+declares arities in the program directory and uses a separate loop
+for repetition. Plain calls in the study spelled out individual
+loads and calls. Sizes include all framing. Times are
 median decode times on a shared Apple M4, excluding authentication
 and execution.
 

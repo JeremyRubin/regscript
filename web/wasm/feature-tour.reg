@@ -9,18 +9,18 @@ EMPTY u8 m3[2] CURSORS(c1);
 FILL(0) u16 m4[3];         # Three live entries, each initialized to 0000
 FILL(0) u8 m5[2113];       # Exercise the short and long forms of an age
 
-ROUTINE f0 { MOVE r12 r0; }           # Remember one byte
-ROUTINE f1 {
-  MOVE r10 i;                         # Inherit the batch visit number
+ROUTINE f0() RETURNS () { MOVE r12 r0; }  # Remember one byte
+ROUTINE f1(r0, r1) RETURNS () {
+  MOVE r10 i;                         # Inherit the enclosing REPEAT ordinal
   BREAD r8 m3 c1; VERIFY_EQUAL r8 r1; # See the same cursor as the caller
   JOIN r13 r13 r0 r1;                 # Append a pair to the trace in r13
 }
-ROUTINE f2 = f1;                      # Same body. Zero additional body bytes.
+ROUTINE f2(r0) RETURNS () = f1;        # Same body, one argument. Keep the old r1.
 
 # Rebuild the TapLeaf preimage from the leaf version, length and program.
 # The first slice includes the directory and this routine. @tail includes
 # the call itself. Each read fits in 520 bytes even though the program is larger.
-ROUTINE f3 {
+ROUTINE f3() RETURNS (r14) {
   SPECSTR r5 TapLeaf;
   CONST r6 0xda;
   SIZE r7 PROGRAM;
@@ -28,6 +28,12 @@ ROUTINE f3 {
   SLICE BYTES r8 PROGRAM 0 @tail.start;
   SLICE BYTES r9 PROGRAM @tail;
   HASH r14 32 r5 r5 r6 r7 r8 r9;
+}
+
+# Keep the byte and its length. The nested call shares the working registers.
+ROUTINE f4(r0) RETURNS (r2, r12) {
+  CALL f0 EXEC CLOBBER;
+  SIZE r2 r12;
 }
 
 MAIN {
@@ -101,21 +107,25 @@ MAIN {
   BREAD r6 m5 64; VERIFY_EQUAL r6 b0;
 
   CODEBLOCK @tail {
-    # CALL passes the existing registers. Save 2a, then seed two queues.
-    CALL f0; PUSH m2 r12;
-    CONST r0 0x03; PUSH m2 r0;          # m2 newest first is 03, 2a
+    # Pass 2a in r0, keeping the caller's 03 in r0 on return.
+    PUSH m2 r0; CONST r0 0x03;
+    CALL f4 ARGS c0 RESTORE;
+    VERIFY_EQUAL r12 0x2a; VERIFY_EQUAL r2 0x0000000000000001;
+    PUSH m2 r0;                         # m2 newest first is 03, 2a
     CONST r0 0xa0; PUSH m3 r0;
     CONST r0 0xb1; PUSH m3 r0;          # m3 newest first is b1, a0
     MOVE r13 z"";
 
     # Both cursors started at age 0. They keep their ages between visits.
     # The aliases f1 and f2 share code but take different argument counts.
-    BATCH(0..=1, f0:1, f1:2, f2:1) {
-      INVOKE f0 0xab;         # A literal leaves both ages unchanged.
-      INVOKE f0 c0+=1;        # Move to age 1, then read 2a from m2.
-      INVOKE f1 c0 c1;        # Append 2a b1 on visit 0 and 2a a0 on visit 1.
-      INVOKE f1 c0-=1 c1=1;   # Move c0 back and set c1 to age 1. Append 03 a0.
-      INVOKE f2 0xff;         # Only r0 changes. Append ff and the old r1, a0.
+    REPEAT(0..=1) {
+      BATCH {
+        CALL f4 ARGS 0xab CLOBBER;        # Leave both ages unchanged.
+        CALL f4 ARGS c0+=1 CLOBBER;       # Save 2a at age 1.
+        CALL f1 ARGS c0 c1 CLOBBER;       # Append 2a b1, then 2a a0 on the next visit.
+        CALL f1 ARGS c0-=1 c1=1 CLOBBER;  # Append 03 a0.
+        CALL f2 ARGS 0xff CLOBBER;        # Append ff and the previous r1, a0.
+      }
     }
     VERIFY_EQUAL r10 b1;  # Last visit, numbered from zero
     VERIFY_EQUAL r12 0x2a;
@@ -150,7 +160,7 @@ MAIN {
     SPECSTR r9 RegisterScript/BIP340SCHNORR/expand;
     SPECSTR r10 SLH128sPurePrefix;
     SLICE BYTES r4 r10 0 2; VERIFY_EQUAL r4 0x001e;
-    CALL f3;  # Inspect r14 to see the full TapLeaf hash.
+    CALL f3 EXEC RESTORE;  # Inspect r14 to see the full TapLeaf hash.
 
     # RAW embeds the three bytes of MOVE r0 r0.
     RAW 0xb01500;

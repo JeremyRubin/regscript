@@ -361,14 +361,14 @@ program bytes, rounded up. Transaction weight measures block space.
 | Delayed withdrawal with APOAS (sketch, before input-count check) | 40 + 37 = 77 | 455 / 114 | — | — |
 | Vault recovery | 117 + 141 = 258 | 636 / 159 | 22 | 105 |
 | Vault recovery with indexed transaction reads (sketch) | 132 + 37 = 169 | 547 / 137 | — | — |
-| Counter with P2MR state leaf | 182 + 110 = 292 | 670 / 168 | 72 | 227 |
+| Counter with P2MR state leaf | 183 + 110 = 293 | 671 / 168 | 72 | 227 |
 | Counter with `OP_RETURN` caboose | 145 + 149 = 294 | 720 / 180 | 33 | 157 |
 
 The caboose reuses the contract script and checks one parent TXID.
-Its raw witness costs two more bytes than the P2MR state leaf, which
+Its raw witness costs one more byte than the P2MR state leaf, which
 calls the same routine to reconstruct two sorted Merkle roots.
 Adding the 12-byte `OP_RETURN` output costs another 48 weight units,
-so the caboose costs 50 more weight units for this transition.
+so the caboose costs 49 more weight units for this transition.
 
 ### Compact Zstd presentation
 
@@ -382,11 +382,11 @@ The withdrawal and recovery keep their raw programs.
 | Vault trigger | 309 | 259 | 498 |
 | Delayed withdrawal | 114 | 114 | 255 |
 | Vault recovery | 117 | 117 | 258 |
-| Counter with P2MR state leaf | 182 | 176 | 286 |
+| Counter with P2MR state leaf | 183 | 177 | 287 |
 | Counter with `OP_RETURN` caboose | 145 | 134 | 283 |
 
 The two selected vault witnesses total 753 bytes. The caboose saves
-three witness bytes over the state leaf with compression, but its
+four witness bytes over the state leaf with compression, but its
 additional output still costs 48 weight units.
 
 ### OP_VAULT and CTV

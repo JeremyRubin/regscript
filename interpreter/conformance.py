@@ -415,7 +415,7 @@ def host_contract_tests(vm):
         def test_declared_deque_example_and_workspace_reuse(self):
             from fips205_spend import make_p2mr_transaction
 
-            program = bytes.fromhex("09 01 02 02 b0 50 "
+            program = bytes.fromhex("09 01 02 20 b0 50 "
                                     "b0 15 11 5c 00 b0 15 12 5c 00 b0 15 13 5c 00 "
                                     "b1 80 c1 81 02")
             tx = make_p2mr_transaction(program, leaf_version=register_vm.DEQUE_LEAF_VERSION, sibling_hash=None)

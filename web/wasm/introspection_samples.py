@@ -188,7 +188,7 @@ CONST r12 0x{state_leaf_prefix.hex()};
 HASH r7 32 r11 r11 r12 r3;
 MOVE r8 r4;
 """
-    state_root = "ROUTINE f0 {\n" + indent((hash_state + TAPBRANCH).rstrip(), "  ") + "\n}\n\n"
+    state_root = "ROUTINE f0() RETURNS () {\n" + indent((hash_state + TAPBRANCH).rstrip(), "  ") + "\n}\n\n"
     source = state_root + main_source("""\
 # Read sha_prevouts, the input amount, this leaf hash and the counter.
 READ r0 32;
@@ -197,12 +197,12 @@ READ r4 32;
 READ r3 1;
 """ + DEDUCT_FEE + """\
 # Rebuild the spent root from the current counter and this leaf.
-CALL f0;
+CALL f0 EXEC CLOBBER;
 CONST r9 0x225220;
 HASH r2 32 r9 r7;
 """ + INCREMENT + """\
 # Keep this leaf and commit to the incremented counter.
-CALL f0;
+CALL f0 EXEC CLOBBER;
 """ + P2MR_TXOUT + bind_transaction())
     program = assemble_program(source)
     current = b"\x29"

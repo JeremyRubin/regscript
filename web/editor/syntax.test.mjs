@@ -14,8 +14,8 @@ test("separators and braces determine structure across lines and comments", () =
 
 test("declarations are consecutive, scoped and ordered", () => {
     for (const source of ["EMPTY u8 m1[1]; MAIN{}", "EMPTY u8 m0[1]; EMPTY u8 m0[1]; MAIN{}",
-        "ROUTINE f1{} MAIN{}", "ROUTINE f0{} EMPTY u8 m0[1]; MAIN{}", "MAIN{} READ r0 1;",
-        "MAIN{ROUTINE f0{}}", "MAIN{} MAIN{}", "RAW 0x; MAIN{}"]) {
+        "ROUTINE f1() RETURNS () {} MAIN{}", "ROUTINE f0() RETURNS () {} EMPTY u8 m0[1]; MAIN{}", "MAIN{} READ r0 1;",
+        "MAIN{ROUTINE f0() RETURNS () {}}", "MAIN{} MAIN{}", "RAW 0x; MAIN{}"]) {
         assert.throws(() => parseAssembly(source, true), /Line 1/);
     }
 });

@@ -10,7 +10,7 @@ from curves.fixture_signer import bip340
 from curves.run import deque_spend
 from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from policy_spends import transaction
-from register_deque import BankOp, bank_op, call_routine, deque_program
+from register_deque import BankOp, Routine, bank_op, call_routine, deque_program
 from register_encoding import constant, hash_segments, load_builtin_curve, verify, verify_equal
 from register_fips205 import emit
 from register_vm import Op, PolicyOp, DEQUE_LEAF_VERSION, policy_op
@@ -46,7 +46,7 @@ def samples():
                     for sk in secrets)
     body = bank_op(BankOp.POPFRONT, 0, 0) + emit(Op.READ, 2, 64) + verify_signature(2)
     main = load_builtin_curve(SECP256K1) + keys + call_routine(0) * 2
-    program = deque_program([(32, 2)], main, routines=[body])
+    program = deque_program([(32, 2)], main, routines=[Routine(body)])
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     digest = tx.context.digest(program, 0xffffffff)
     stream = b"".join(bip340.schnorr_sign(digest, sk, bytes(32)) for sk in secrets)
