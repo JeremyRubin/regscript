@@ -63,7 +63,9 @@ private def debit (x : Expr) := invoke "debit" [m,invoke "units" [x,.convert .in
 private def rejectStmt := Stmt.ret (boolVal .no)
 private def guardFail (cond : Expr) := Stmt.branch cond rejectStmt .absent
 private def failedPair := Expr.op "||" i (neg (operand left)) (neg (operand right))
-private def truth (x : Expr) := invoke "truth" [.load x]
+private def deques := Expr.load (.arrow "deques" "Deques *" m)
+private def truth (x : Expr) := invoke "truth"
+  [.load x, boolVal (.op "!=" i deques (.convert .bit "Deques *" .null))]
 private def truthPair (op : String) := Expr.op op i (intVal (truth left)) (intVal (truth right))
 private def chain (first : Expr) (rest : List Expr) :=
   Stmt.ret (boolVal (rest.foldl (fun acc x => .op "&&" i acc (intVal x)) (intVal first)))
@@ -100,7 +102,15 @@ private def Arm.code : Arm → List Stmt
     [guardFail (.op "||" i (neg (operand left)) (neg (debit (length left)))),
      .eval (.op "=" b value (truth left)), .branch (isOp Test.verify.label) (.ret (.load value)) .absent,
      putBool (boolVal (.cond i (isOp Test.negate.label) (neg (.load value)) (intVal (.load value))))]
-  | .size => [chain (operand left) [putWord (length left)]]
+  | .size =>
+    let pos := Expr.arrow "pos" sz r
+    let bytes := Expr.arrow "bytes" "RsSpan" r
+    let available := Expr.op "<" i (.load pos) (length bytes)
+    let selector := Expr.index "const uint8_t" (.load (.dot "data" "const uint8_t *" bytes)) (.load pos)
+    let program := Expr.op "==" i (intVal (.convert .unqual w8 selector)) (.hex 0x0f)
+    [.branch (.op "&&" i (.op "&&" i deques available) program)
+       (.block [.eval (.unary "++" sz pos), .ret (putWord (.load (.arrow "program_length" sz m)))]) .absent,
+     chain (operand left) [putWord (length left)]]
   | .move => [chain (operand left) [debit (length left),put left]]
   | .depth => [guardFail (.load (.arrow "deques" "Deques *" m)),
       .ret (putWord (.load (.arrow "main_count" w16 m)))]

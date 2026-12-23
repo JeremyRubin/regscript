@@ -36,14 +36,21 @@ private def readCode : Expr :=
   .convert .truth b ([Expr.load n,take,write].foldl
     (fun acc x => .op "&&" i acc (.convert .integral i x)) (.convert .integral i byte))
 
+private def byLayout (packed flat : Expr) : Expr :=
+  .convert .truth b (.cond i (.load (.arrow "deques" "Deques *" machine))
+    (.convert .integral i packed) (.convert .integral i flat))
+
 private def Arm.code : Arm → Expr
   | .read => readCode
   | .hash => invoke "rs_hash_op" [machine,reader,opcode,destination]
-  | .slice => invoke "slice" [machine,reader,destination]
+  | .slice => byLayout
+      (invoke "rs_packed_slice" [machine,reader,.convert .integral u (.enumVal "RS_SLICE_SHORT"),destination])
+      (invoke "slice" [machine,reader,destination])
   | .joinBits => invoke "join_bits" [machine,reader,destination]
   | .join => invoke "join" [machine,reader,destination]
   | .digits => invoke "digits" [machine,reader,destination]
-  | .sumAbs => invoke "sum_abs" [machine,reader,destination]
+  | .sumAbs => byLayout (invoke "reduce_bytes" [machine,reader,destination])
+      (invoke "sum_abs" [machine,reader,destination])
   | .verifyEqual => invoke "verify_equal" [machine,reader,destination]
   | .sighash => invoke "sighash" [machine,reader,destination]
 
