@@ -55,7 +55,9 @@ def write_search_index(site):
 
 def pin_runtime_assets(site):
     """Keep each demo, its proof source and runtime on the same cache generation."""
-    assets = sorted((*site.glob("*.lean"), site / "theme.js", *site.glob("*.mjs"), *site.glob("*.css"),
+    assets = sorted((*site.glob("*.lean"), site / "theme.js",
+                     site / "architecture.svg", site / "register-object.webp", site / "register-object.mp4",
+                     *site.glob("*.mjs"), *site.glob("*.css"), *(site / "fonts").iterdir(),
                      *(site / "editor").glob("*.mjs"), *(site / "wasm").iterdir(),
                      *(site / "equivalents").iterdir()))
     digest = sha256()
@@ -80,7 +82,10 @@ def main():
     with TemporaryDirectory(dir=BUILD) as temporary:
         site = Path(temporary) / "pages"
         for name in (
-            "icon.png", "icon.svg", "index.html", "playground.html", "proving-safety.html",
+            "icon.png", "icon.svg", "architecture.svg", "register-object.webp", "register-object.mp4", "music-box.mjs",
+            "index.html", "playground.html", "proving-safety.html",
+            "fonts/bodoni-moda.woff2", "fonts/bodoni-moda-italic.woff2",
+            "fonts/geist.woff2", "fonts/geist-mono.woff2", "fonts/OFL.txt",
             "style.css", "playground.css", "proving-safety.css", "safety-demo.mjs",
             "theme.js", "site-shell.mjs", "search.html", "search.mjs", "playground.mjs", "play-worker.mjs",
             "debugger.mjs", "completion.css", "editor/code-buffer.mjs", "editor/completion.mjs", "delegation.mjs",
