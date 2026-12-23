@@ -1537,16 +1537,10 @@ def headerRules : HeaderRules := ⟨127, 128, 32⟩
 
 def HeaderRules.sentinel (p : HeaderRules) := 2 ^ p.defaultBits - 1
 
-/-- The driver writes the default value before testing the high bit.
-On success the caller still needs at least one byte after the header. -/
-def HeaderRules.read (p : HeaderRules) (byte bankLimit chargeLimit : Nat)
-    (read32 : α → Option (Nat × α)) (rest : α) : Option (Nat × Nat × α) := do
-  let banks := byte &&& p.bankMask
-  if banks > bankLimit then none else
-    if byte &&& p.declaredBit = 0 then return (banks, p.sentinel, rest)
-    else do
-      let (n, tail) ← (read32 rest).filter (fun v => v.1 ≤ chargeLimit)
-      return (banks, n, tail)
+def HeaderRules.contribution (p : HeaderRules) (byte chargeLimit : Nat)
+    (read32 : α → Option (Nat × α)) (rest : α) : Option (Nat × α) :=
+  if byte &&& p.declaredBit = 0 then some (p.sentinel, rest)
+  else (read32 rest).filter (fun v => v.1 ≤ chargeLimit)
 
 def rsDirectoryHeader : Program :=
   let r : Expr := .param "r" "Reader *"

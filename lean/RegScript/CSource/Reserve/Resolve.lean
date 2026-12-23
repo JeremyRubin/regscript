@@ -20,27 +20,7 @@ def resolve (r : Record) : Option Input :=
 
 private theorem cap {bs tail : List Compute.Byte} {h : Compute.Header}
     (ok : Compute.readHeader bs = some (h,tail)) : ∀ n ∈ h.declared, n ≤ 4000000 := by
-  cases bs with
-  | nil => contradiction
-  | cons b bs =>
-    rw [Compute.readHeader] at ok
-    dsimp only at ok
-    split at ok
-    · contradiction
-    split at ok
-    · split at ok <;> cases ok
-      simp
-    cases u : Compute.readUleb 4 bs with
-    | none => rw [u] at ok; contradiction
-    | some pair =>
-      obtain ⟨n,t⟩ := pair
-      simp only [u, bind, Option.bind_some] at ok
-      split at ok
-      · contradiction
-      next allowed =>
-        cases ok
-        simp [Bool.or_eq_true, Compute.blockLimit] at allowed
-        simpa using allowed.1
+  exact (Compute.header_valid ok).2.2.1
 
 def raw : Input → Nat
   | .other _ => 4294967295

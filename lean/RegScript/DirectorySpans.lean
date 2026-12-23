@@ -22,19 +22,7 @@ private theorem uleb {fuel : Nat} {w tail : Wire} {n : Nat}
 
 private theorem header {w tail : Wire} {hd : Header} (h : readHeader w = some (hd,tail)) :
     tail.length ≤ w.length := by
-  cases w with
-  | nil => cases h
-  | cons b bs =>
-    simp only [readHeader] at h
-    split at h <;> try contradiction
-    split at h
-    · split at h <;> try contradiction
-      cases h; simp
-    · simp only [bind, Option.bind_eq_some_iff] at h
-      obtain ⟨⟨_,rest⟩,r,ok⟩ := h
-      split at ok <;> try contradiction
-      cases ok
-      exact Nat.le_trans (uleb r) (by simp)
+  exact Nat.le_of_lt (header_valid h).2.2.2
 
 private theorem u32 {w tail : Wire} {n : Nat} (h : Header.readU32 w = some (n,tail)) :
     tail.length ≤ w.length := by

@@ -31,15 +31,14 @@ private def reject : Tree → Option Tree
 
 private def header : Tree → Bool
   | .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Reader *, unsigned int *, uint32_t *)"
-        [.node "DeclRefExpr FunctionDecl read_deque_header:_Bool (Reader *, unsigned int *, uint32_t *)" []],
+      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Reader *, RsDirectoryHeader *)"
+        [.node "DeclRefExpr FunctionDecl rs_directory_header:_Bool (Reader *, RsDirectoryHeader *)" []],
       .node "UnaryOperator &:Reader *" [.node "DeclRefExpr VarDecl r:Reader" []],
-      .node "UnaryOperator &:unsigned int *" [.node "DeclRefExpr VarDecl banks:unsigned int" []],
-      .node "UnaryOperator &:uint32_t *" [.node "DeclRefExpr VarDecl contribution:uint32_t" []]]] => true
+      .node "UnaryOperator &:RsDirectoryHeader *" [.node "DeclRefExpr VarDecl header:RsDirectoryHeader" []]]] => true
   | _ => false
 
-/-- Require the checked program pointer to supply the reader, starting
-at byte zero, and bind both output pointers of the header call. -/
+/-- Start at byte zero of the checked program and charge the contribution
+from the same header that advanced the reader. -/
 private def iteration : List Tree → Option Step
   | [.node "DeclStmt" [.node "VarDecl physical:size_t" [loadSize]], badSize,
      .node "DeclStmt" [.node "VarDecl contribution:uint32_t" [sentinel]],
@@ -50,7 +49,10 @@ private def iteration : List Tree → Option Step
        .node "DeclStmt" [.node "VarDecl r:Reader" [.node "InitListExpr:Reader" [
          .node "ImplicitCastExpr LValueToRValue:RsSpan" [.node "DeclRefExpr VarDecl program:RsSpan" []],
          .node "ImplicitCastExpr IntegralCast:size_t" [.node "IntegerLiteral 0:int" []]]]],
-       .node "DeclStmt" [.node "VarDecl banks:unsigned int" []],call]],
+       .node "DeclStmt" [.node "VarDecl header:RsDirectoryHeader" []],call,
+       .node "BinaryOperator =:uint32_t" [.node "DeclRefExpr VarDecl contribution:uint32_t" [],
+         .node "ImplicitCastExpr LValueToRValue:uint32_t" [.node "MemberExpr .contribution:uint32_t"
+           [.node "DeclRefExpr VarDecl header:RsDirectoryHeader" []]]]]],
      .node "IfStmt" [accumulating,
        .node "CompoundAssignOperator += [unsigned int,unsigned int]:uint32_t"
          [.node "DeclRefExpr VarDecl total:uint32_t" [],amount]]] => do

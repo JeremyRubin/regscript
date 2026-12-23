@@ -34,26 +34,35 @@ private theorem digits_eq (fuel : Nat) (wire : Wire) :
         | none => rfl
         | some pair => obtain ⟨n,rest⟩ := pair; cases n <;> rfl
 
+private def counts (h : Nat) (amount : Option Nat) (tail : Wire) :
+    Option (Compute.Header × Wire) := do
+  if lt h 63 then
+    let (routines, regions) := divMod h 8
+    return (⟨regions, routines, amount⟩, tail)
+  let n :: rest := tail | none
+  let regions := sub h 63
+  guard (!lt regions 8 || !lt n.val 8 || (regions == 7 && n.val == 7))
+  return (⟨regions, n.val, amount⟩, rest)
+
+private theorem counts_eq : counts = Compute.readCounts := by
+  funext h amount tail
+  cases tail <;> simp [counts, Compute.readCounts, divMod_eq, guard, failure, or_assoc]
+
 def readHeader : Wire → Option (Compute.Header × Wire)
   | [] => none
   | b::tail => do
-    let (declared, banks) ← Uleb.decode (UInt8.ofFin b)
-    guard (!lt 64 banks)
-    if !declared then
-      if tail.isEmpty then none else some (⟨banks, none⟩, tail)
+    let (declared, h) ← Uleb.decode (UInt8.ofFin b)
+    if !declared then counts h none tail
     else
       let (amount, rest) ← digits 4 tail
-      if lt Compute.blockLimit amount || rest.isEmpty then none else some (⟨banks, some amount⟩, rest)
+      if lt Compute.blockLimit amount then none else counts h (some amount) rest
 
 theorem readHeader_eq : readHeader = Compute.readHeader := by
   funext wire
   cases wire with
   | nil => rfl
   | cons b tail =>
-    by_cases banks : b.val % 128 ≤ 64 <;> by_cases short : b.val < 128 <;>
-      simp [readHeader, Compute.readHeader, Uleb.decode_eq, digits_eq, guard, failure, banks, short,
-        show (128 ≤ b.val) ↔ ¬b.val < 128 by omega,
-        show (64 < b.val % 128) ↔ ¬b.val % 128 ≤ 64 by omega]
+    simp [readHeader, Compute.readHeader, Uleb.decode_eq, digits_eq, counts_eq]
 
 private def u32 (wire : Wire) : Option (Nat × Wire) :=
   (digits 5 wire).filter fun (n,_) => lt n (2^32)
