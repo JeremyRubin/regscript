@@ -9,6 +9,7 @@ open ReleaseControl
 The count is read from the indicated position in the committed bytes. -/
 inductive Core (h : UInt8) (args : Bytes) : Prop where
   | one (family : h.toNat/16=0 ∨ h.toNat/16=13) (width : args.length=1)
+  | literal (family : h.toNat/16=2) (shape : ReleaseConstantFields.Shape args)
   | slice (fields : ReleaseSliceFields.Fields) (family : h.toNat/16=3)
       (size : args.length=3) (decoded : ReleaseSliceFields.decode .short args=some fields)
   | fixed4 (family : h.toNat/16=4 ∨ h.toNat/16=9) (width : args.length=4)
@@ -64,11 +65,17 @@ private theorem equal (h : UInt8) (xs args rest : Bytes) (family : h.toNat/16=12
 when they appear in an unselected branch or a zero-count repeat. -/
 theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
     (p : (if h.toNat/16=1 then ReleaseHashFields.frame xs else
+        if h.toNat/16=2 then ReleaseConstantFields.frame xs else
         if h.toNat/16=3 then ReleaseSliceFields.frame .short [] xs else Wire.frame h xs)=some (.op args rest)) : Core h args := by
   split at p
   · obtain ⟨field,tail,tags,eq,shape⟩ := WalkHashOps.HashArgs.framed p
     exact .hash field tail tags (by assumption) shape eq
   rename_i otherHash
+  split at p
+  · rcases ReleaseConstantFields.scanned p with bad | ⟨_,_,eq,_,shape⟩
+    · contradiction
+    · cases eq; exact .literal (by assumption) shape
+  rename_i otherConstant
   split at p
   · obtain ⟨raw,_,fields,eq,_,size,decoded⟩ := ReleaseSliceFields.operands p
     cases eq

@@ -1,5 +1,6 @@
 import RegScript.CSource.Hash.Fields
 import RegScript.CSource.Value.SliceFields
+import RegScript.CSource.Value.ConstantFields
 import RegScript.CSource.Header.Program
 import RegScript.CSourceBankScan
 import RegScript.CSource.Header.Results
@@ -93,6 +94,7 @@ def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
       return .special (.batch batch) rest
   else if h = 0x53 then (ScanControl.branchWithPrefix 1 mem r).map .ordinary
   else if h.toNat / 16 = 1 then (HashFields.scan mem r).map .ordinary
+  else if h.toNat / 16 = 2 then (ConstantFields.scan mem r).map .ordinary
   else if h.toNat / 16 = 3 then (SliceFields.scan .short [] mem r).map .ordinary
   else match route h with
   | .marker => some (.ordinary .success)
@@ -149,6 +151,10 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
   · rw [if_pos hash,if_pos hash,HashFields.scan_eq live]
     cases ReleaseHashFields.frame (r.unread mem) <;> rfl
   rw [if_neg hash,if_neg hash]
+  by_cases constant : h.toNat / 16 = 2
+  · rw [if_pos constant,if_pos constant,ConstantFields.scan_eq live]
+    cases ReleaseConstantFields.frame (r.unread mem) <;> rfl
+  rw [if_neg constant,if_neg constant]
   by_cases slice : h.toNat / 16 = 3
   · rw [if_pos slice,if_pos slice,SliceFields.scan_eq _ _ live]
     cases ReleaseSliceFields.frame .short [] (r.unread mem) <;> rfl

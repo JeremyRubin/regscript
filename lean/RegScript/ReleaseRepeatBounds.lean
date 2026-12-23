@@ -14,6 +14,9 @@ theorem loop_operands (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) 
   · cases tail <;> simp [branch,Option.bind_eq_some_iff] at read
   by_cases hash : h.toNat / 16 = 1 <;> simp only [hash,if_true,if_false] at read
   · simp [ReleaseHashFields.frame,Wire.fixed,Option.bind_eq_some_iff] at read
+  by_cases constant : h.toNat / 16 = 2 <;> simp only [constant,if_true,if_false] at read
+  · simp [Option.bind_eq_some_iff] at read
+    rcases ReleaseConstantFields.scanned read with bad | ⟨_,_,bad,_⟩ <;> contradiction
   by_cases slice : h.toNat / 16 = 3 <;> simp only [slice,if_true,if_false] at read
   · simp [ReleaseSliceFields.frame,Option.bind_eq_some_iff] at read
   by_cases family : h.toNat / 16 != 11

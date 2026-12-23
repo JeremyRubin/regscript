@@ -164,7 +164,8 @@ private def action (i : Fin n) (family : Nat) : Decision (2*n+1) :=
   match family with
   | 0 | 13 => next i 1
   | 1 => packedHash i
-  | 2 | 8 | 15 => .value 2
+  | 2 => .value 3
+  | 8 | 15 => .value 2
   | 3 => shortSlice i
   | 4 | 9 => next i 4
   | 5 => lookup (inRow n i) 255 (fun h => if controlHeader h.toUInt8 then .value 3 else .value 2) (List.finRange 8).reverse 0
@@ -432,7 +433,7 @@ private theorem policy_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
     all_goals split <;> first | rfl | apply fixed_eq _ _ _ _ len
 
 private def framed (s : File (2*n+1)) (i : Fin n) (h : UInt8) (bs : List UInt8) : UInt8 :=
-  if h.toNat/16 = 11 then framedPolicy s i h bs else if controlHeader h then 3 else outcome s i (baseFrame h bs)
+  if h.toNat/16 = 11 then framedPolicy s i h bs else if h.toNat/16=2 ∨ controlHeader h then 3 else outcome s i (baseFrame h bs)
 
 /-- Each emitted transition consults the same suffix as the wire framer.
 A context-dependent header is handed back before any operand is consumed. -/
@@ -539,16 +540,18 @@ private theorem policy_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
               first | left; rfl | right; rfl | right; apply same
 
 private def headerTag (h : UInt8) (bs : List UInt8) : UInt8 :=
-  if h.toNat/16=11 then tagPolicy h bs else if controlHeader h then 3 else tagOf (baseFrame h bs)
+  if h.toNat/16=11 then tagPolicy h bs else if h.toNat/16=2 ∨ controlHeader h then 3 else tagOf (baseFrame h bs)
 
 private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat)
     (h : UInt8) (bs : List UInt8) :
     headerTag h bs = 3 ∨ headerTag h bs = observed (ReleaseControl.frame d mode loops h bs) := by
   by_cases pol : h.toNat/16 = 11
   · simpa [headerTag,pol] using policy_sound d mode loops h pol bs
-  · by_cases nested : controlHeader h
+  · by_cases constant : h.toNat/16=2
+    · simp [headerTag,constant]
+    by_cases nested : controlHeader h
     · simp [headerTag,nested,pol]
-    · simp only [headerTag,pol,if_false,nested]
+    · simp only [headerTag,pol,constant,if_false,nested,or_self]
       right
       unfold controlHeader at nested
       by_cases hash : h.toNat / 16 = 1
@@ -561,7 +564,7 @@ private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
         cases ReleaseSliceFields.frame .short [] bs with
         | none => rfl
         | some f => cases f <;> rfl
-      simp [baseFrame,hash,slice,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      simp [baseFrame,hash,constant,slice,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
       cases Wire.frame h bs with
       | none => rfl
       | some f => cases f <;> rfl
@@ -693,7 +696,8 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   match h.toNat >>> 4 with
   | 0 | 13 => advance 1 bs
   | 1 => tagOf (ReleaseHashFields.frame bs)
-  | 2 | 8 | 15 => 2
+  | 2 => 3
+  | 8 | 15 => 2
   | 3 => tagOf (ReleaseSliceFields.frame .short [] bs)
   | 4 | 9 => advance 4 bs
   | 5 => if controlHeader h then 3 else 2
@@ -1452,6 +1456,7 @@ private theorem mask_value (h : UInt8) (bs a r : List UInt8) (k : Nat) (op : geo
       simpa only [act,op] using follow
   · rename_i family
     simp only [family,if_false] at op
+    have constant : h.toNat/16 ≠ 2 := by intro eq; simp [baseFrame,eq,Wire.frame] at op
     by_cases nested : h = 80
     · subst h
       cases bs with
@@ -1464,7 +1469,7 @@ private theorem mask_value (h : UInt8) (bs a r : List UInt8) (k : Nat) (op : geo
           cases e : Wire.span size.toNat body <;> simp [e] at op
     · have normal : ¬controlHeader h := by
         rintro (rfl|rfl|rfl|rfl) <;> first | contradiction | cases op
-      simp [normal,op,follow]
+      simp [constant,normal,op,follow]
 
 private def widthBit (h : UInt8) (bs : List UInt8) (k : Nat) : Bool :=
   ((run (headerBody bs.length) (pack (bits (maskFile h bs k)))).map
@@ -1606,11 +1611,12 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
               rcases values with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
                 first | contradiction | (simp at act; subst w; simp [Wire.CPolicyFrame.framed,op])
   · simp [geometry,pol] at op
+    have constant : h.toNat/16 ≠ 2 := by intro eq; simp [baseFrame,eq,Wire.frame] at op
     have call : h ≠ 92 := by intro e; subst h; cases op
     have batch : h ≠ 93 := by intro e; subst h; cases op
     have cond : h ≠ 83 := by intro e; subst h; cases op
     by_cases hash : h.toNat/16 = 1 <;> by_cases slice : h.toNat/16 = 3 <;>
-      simp [baseFrame,hash,slice] at op <;> simp [ReleaseControl.frame,pol,op,call,batch,cond,hash,slice]
+      simp [baseFrame,hash,slice] at op <;> simp [ReleaseControl.frame,pol,op,call,batch,cond,hash,constant,slice]
 
 private def exactHeader (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if classify h bs = 1 then
@@ -1846,7 +1852,7 @@ theorem run_action (bytes : UlebSelect.BytePins m) (h : UInt8) (bs : List UInt8)
   split <;> rfl
 
 private theorem context_family (h : UInt8) (bs : List UInt8) (tag : classify h bs=3) :
-    controlHeader h ∨ h.toNat/16=11 := by
+    (h.toNat/16=2 ∨ controlHeader h) ∨ h.toNat/16=11 := by
   have fixed (n : Nat) : advance n bs ≠ 3 := by unfold advance; split <;> decide
   have vector (n : Nat) : vec n bs ≠ 3 := by
     unfold vec; split <;> first | decide | apply fixed
@@ -1859,20 +1865,20 @@ private theorem context_family (h : UInt8) (bs : List UInt8) (tag : classify h b
   have slice : tagOf (ReleaseSliceFields.frame .short [] bs) ≠ 3 := by
     rw [ReleaseSliceFields.scan_eq]
     split <;> first | solve | simp [tagOf] | split <;> simp [tagOf]
-  split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag) | exact False.elim (hash tag) | exact False.elim (slice tag) | contradiction | (right; assumption) | skip
-  · split at tag <;> first | (left; assumption) | contradiction
+  split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag) | exact False.elim (hash tag) | exact False.elim (slice tag) | contradiction | (right; assumption) | (left; left; assumption) | skip
+  · split at tag <;> first | (left; right; assumption) | contradiction
   · split at tag <;> first | contradiction | skip
     split at tag <;> first | contradiction | skip
     split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag)
 
-/-- All data-independent framing classes are exact. Only control headers and
+/-- All data-independent framing classes are exact. Only constants, control headers and
 the contextual policy family can reach the remaining continuation. -/
 theorem action_source (h : UInt8) (bs : List UInt8) (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) :
     match action h bs with
     | .invalid => ReleaseControl.frame d mode loops h bs = none
     | .marker => ReleaseControl.frame d mode loops h bs = some (.ordinary .success)
     | .ordinary w => ReleaseControl.frame d mode loops h bs = some (.ordinary (.op (bs.take w) (bs.drop w)))
-    | .context => controlHeader h ∨ h.toNat/16=11 := by
+    | .context => (h.toNat/16=2 ∨ controlHeader h) ∨ h.toNat/16=11 := by
   have bounds := tag_bound h bs
   have casesTag : headerTag h bs=0 ∨ headerTag h bs=1 ∨ headerTag h bs=2 ∨ headerTag h bs=3 := by
     simp only [← UInt8.toNat_inj,UInt8.reduceToNat]; omega

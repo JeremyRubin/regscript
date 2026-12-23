@@ -32,6 +32,10 @@ theorem coreMembership (h : UInt8) (args : Bytes) (form : Core h args) :
     rcases family with g|g
     · exact .read h k g
     · exact .transaction (.sighash h k g)
+  | literal family shape =>
+    cases shape with
+    | constant b rest plain => exact .constant h b rest family plain
+    | special id valid => exact .special h id family valid
   | slice fields family size decoded =>
     exact .slice h args (.short args fields family size decoded)
   | fixed4 family width =>

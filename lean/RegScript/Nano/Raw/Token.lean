@@ -1,4 +1,5 @@
 import RegScript.Nano.Program.CompiledScan
+import RegScript.Nano.Program.ConstantShape
 import RegScript.Nano.Program.SliceShape
 import RegScript.Nano.Program.SpecialWidth
 
@@ -90,7 +91,8 @@ private theorem policy_eq (args : BytePins n) (header kind : UInt8) (bs : Bytes)
 
 private def contextual (p : Ports n) (len loops : Nat) (batch : (Nat → Body n) → Body n) (k : Shape → Body n) : Body n :=
   select (byteBits (p.bytes 0)) 0 fun h =>
-    if h=80 then loopBody (offset p.bytes 1) len k
+    if h/16=2 then ConstantShape.body (offset p.bytes 1) len k
+    else if h=80 then loopBody (offset p.bytes 1) len k
     else if h=93 then
       if loops<RoutineDepth.repeatLimit then .branch p.mode .reject (batch (fun w => k (.atom w)))
       else .reject
@@ -127,7 +129,15 @@ theorem body_eq (p : Ports n) (h : UInt8) (tail : Bytes) (loops : Nat) (k : Shap
     change run (contextual p tail.length loops batch k) f = _
     rw [contextual,select_byte _ _ h (enc 0 (by simp))]
     have t : Encoded (offset p.bytes 1) f tail := offset_eq p.bytes f (h::tail) enc 1
-    rcases src with (rfl|rfl|rfl|rfl)|fam
+    by_cases constant : h.toNat/16=2
+    · have call : h ≠ 92 := by intro e; subst h; contradiction
+      have batchNe : h ≠ 93 := by intro e; subst h; contradiction
+      have cond : h ≠ 83 := by intro e; subst h; contradiction
+      simp [constant,ConstantShape.body_eq _ _ _ _ t,ReleaseControl.frame,call,batchNe,cond,
+        shape,Option.bind_assoc]
+    rw [if_neg constant]
+    rcases src with (bad|(rfl|rfl|rfl|rfl))|fam
+    · contradiction
     · exact loop_eq _ _ _ _ t d mode loops
     · cases tail with
       | nil => rfl

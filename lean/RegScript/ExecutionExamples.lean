@@ -78,6 +78,39 @@ private def run (slot : UInt8) (base : Nat) (main : Bytes) (stream : Bytes := []
 private def output (code : Bytes) (ticks : Nat := 100) : Option Bytes :=
   (ReleaseInterpreter.run host code [] ticks).map fun s => s.registers 0
 
+-- Literal bytes are opaque. The next offset counts the complete field.
+example (d : Directory) (definition : Bool) :
+    scan d definition [0x20,3,0x21,255,3,0x2b,255,0] =
+      .code [.atom 0 (.ordinary 0x20 [3,0x21,255,3]), .atom 5 (.ordinary 0x2b [255,0])] := by rfl
+
+example (d : Directory) :
+    scan d false [0x20,0,0x2f,255,253,253,0,0x20] = .success := by rfl
+
+example (d : Directory) :
+    scan d false [0x20,0,0x2f,255,253,3,0] = .invalid := by rfl
+
+set_option maxRecDepth 4096 in
+example (d : Directory) :
+    scan d false ([0x20,253,8,2] ++ List.replicate 520 0 ++ [0x21,0]) =
+      .code [.atom 0 (.ordinary 0x20 ([253,8,2] ++ List.replicate 520 0)),
+        .atom 524 (.ordinary 0x21 [0])] := by rfl
+
+-- Dispatch costs one tick. Each started eight-byte unit costs one more.
+#guard output [0,0x20,0] 1 == some []
+#guard output [0,0x20,3,0x21,255,3] 2 == some [0x21,255,3]
+#guard output [0,0x20,3,0x21,255,3] 1 == none
+#guard output [0,0x20,255,0] 5 == some (Hash.sha256 "TapLeaf".toUTF8.data.toList)
+#guard output [0,0x20,255,0] 4 == none
+#guard output [8,3,0x20,255,1,0x5c,0] 7 == some (Hash.sha256 "TapBranch".toUTF8.data.toList)
+#guard output [8,3,0x20,255,1,0x5c,0] 6 == none
+#guard output [0,0x20,255,2] 5 == some (Hash.sha256 "TapSighash".toUTF8.data.toList)
+#guard output ([0,0x20,252] ++ List.replicate 252 42) 33 == some (List.replicate 252 42)
+#guard output ([0,0x20,253,253,0] ++ List.replicate 253 42) 33 == some (List.replicate 253 42)
+#guard output ([0,0x20,253,252,0] ++ List.replicate 252 42) == none
+#guard output ([0,0x20,253,8,2] ++ List.replicate 520 42) 66 == some (List.replicate 520 42)
+#guard output ([0,0x20,253,8,2] ++ List.replicate 520 42) 65 == none
+#guard output ([0,0x20,253,9,2] ++ List.replicate 521 42) 1000 == none
+
 #guard output [0,0x30,0x8f,0,5] 2 == some [0,0x30,0x8f,0,5]
 #guard output [0,0x30,0x8f,0,5] 1 == none
 #guard output [0,0x30,0x8f,1,5] == none

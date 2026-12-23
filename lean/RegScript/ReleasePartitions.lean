@@ -105,6 +105,10 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
     obtain ⟨_,fixed,eq⟩ := Option.bind_eq_some_iff.mp hit
     cases eq
     exact fixed_parts _ _ _ fixed
+  by_cases constant : h.toNat / 16 = 2 <;> simp only [constant,if_true,if_false] at ok
+  · simp [Option.bind_eq_some_iff] at ok
+    obtain ⟨g,read,rfl⟩ := ok
+    exact ReleaseConstantFields.partitions read
   by_cases slice : h.toNat / 16 = 3 <;> simp only [slice,if_true,if_false] at ok
   · simp [Option.bind_eq_some_iff] at ok
     obtain ⟨g,read,rfl⟩ := ok

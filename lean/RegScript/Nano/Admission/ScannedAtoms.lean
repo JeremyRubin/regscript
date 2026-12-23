@@ -35,7 +35,7 @@ private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UI
   · cases input with
     | nil => simp [group] at hit
     | cons k input =>
-      simp only [group,bne_self_eq_false,Bool.false_eq_true,if_false,show ¬(11:Nat)=1 by decide,show ¬(11:Nat)=3 by decide] at hit
+      simp only [group,bne_self_eq_false,Bool.false_eq_true,if_false,show ¬(11:Nat)=1 by decide,show ¬(11:Nat)=2 by decide,show ¬(11:Nat)=3 by decide] at hit
       split at hit
       · cases hit
       rename_i live
@@ -49,7 +49,8 @@ private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UI
       exact .policy h k a group form ⟨by simpa using live,by simpa using bank⟩ dst
   · apply Admitted.core
     apply core h input args rest group
-    by_cases hash : h.toNat/16=1 <;> by_cases slice : h.toNat/16=3 <;> simpa [hash,slice,group,Option.bind_eq_some_iff] using hit
+    by_cases hash : h.toNat/16=1 <;> by_cases constant : h.toNat/16=2 <;>
+      by_cases slice : h.toNat/16=3 <;> simpa [hash,constant,slice,group,Option.bind_eq_some_iff] using hit
 
 /-- Every instruction that the physical scanner can expose has one of
 the exact decode forms. Malformed frames and early success markers
