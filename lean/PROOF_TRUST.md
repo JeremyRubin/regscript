@@ -1372,7 +1372,12 @@ and the proof of `sourceOrdinary_eq`.
   reads the authenticated decoded length before copying program bytes.
   [Execution checks](RegScript/Nano/Walk/FieldsChecks.lean) compare
   the resulting register and balance against the release interpreter.
-  The general mounted equivalence proof still needs migration.
+  The [mounted instruction proof](RegScript/Nano/Values/SliceAtom.lean)
+  covers short and extended slices under the admitted frame and
+  positioning invariants. [Program reads](RegScript/Nano/Values/ProgramSlice.lean)
+  require the directory input and retained envelope to describe the
+  same decoded leaf. [Evaluation](RegScript/Nano/Values/SliceValue.lean)
+  checks ordinal selection, charging, bounds and the destination write.
 * [`field`](RegScript/CSource/Value/Field.lean) reads the next byte
   only for a spanning field. For widths 1 through 8, the proof derives
   both address and shift bounds from the field fitting the input.
