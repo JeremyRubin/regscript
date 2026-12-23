@@ -21,14 +21,17 @@ NEON processes two 16-byte groups and three remaining bytes at length
 largest NEON median was the two-string squared distance. On the same
 input the compiler-vectorized version was faster (14.78 vs 21.18 ns).
 
-The proposed price includes 64 positions in dispatch and charges a
-tick for each further group of up to 64. The 520-byte case costs nine
-ticks. This allows for implementations without SIMD. For scale, the
-[earlier native spend study](../normalized-ops/executed-work.md)
-observed up to 20.88 ns per tick among its non-EC spends. That is a
-workload average. The kernel measurements exclude VM dispatch, selector
-resolution, debit, result encoding and storage. Full VM measurements
-on multiple CPUs are needed to calibrate the price.
+The draft charges one dispatch tick at every length. At four ticks per
+CU, a block reserving 4,000,000 CU has 16 million ticks. Multiplying
+the largest 520-byte medians by 16 million gives 0.34 s with NEON,
+0.57 s with compiler vectorization and 2.63 s with vectorization
+disabled. These projections allocate every tick to register reductions.
+Loops can reuse the same encoded instructions even without compression.
+
+Actual programs also pay for entry, loop control and any inline memory
+sources. The timings exclude VM dispatch, selector resolution, debit,
+result encoding and storage. These projections estimate kernel time
+only. Full VM measurements across CPUs remain necessary.
 
 ## Reproduce
 

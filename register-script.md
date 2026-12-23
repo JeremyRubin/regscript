@@ -1425,7 +1425,6 @@ length `L` of those segments.
 | `JOIN`, `SLICE` | `U(output bytes)` |
 | `REPEAT` | `U(body bytes)` each time execution enters the loop, plus all executed body instructions |
 | `DIGITS` | Number of digits |
-| `REDUCE` | `max(0, ceil(n/64) − 1)` for `n` bytes in `lhs`, in addition to any inline memory reads |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
 | `CONST`, `SPECSTR`, `ARG`, `MOVE` | `U(value bytes)` |
@@ -1441,7 +1440,7 @@ length `L` of those segments.
 | `MULADD` | 2 for the product, both additions and both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
-| `READ`, `JOIN_BITS`, both forms of `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `TIMELOCK` | Zero |
+| `READ`, `JOIN_BITS`, both forms of `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `REDUCE`, `IF`, `TIMELOCK` | Zero |
 
 The destination `push(m0)` and vector groups `pop(m0):N` pay the
 containing instruction's charges.
@@ -1547,10 +1546,10 @@ The 4,000,000 CU cap limits admitted execution to 16,000,000 ticks per
 block. Transaction-hash construction, decoding and ordinary Bitcoin
 validation have their own costs. [Measurements and limits](studies/normalized-ops/executed-work.md)
 
-The dispatch tick for `REDUCE` covers the first 64 byte pairs.
-Each additional group of up to 64 pairs costs one tick, for at most
-nine ticks before memory reads. This accounts for the cost of long
-inputs on machines without vector acceleration.
+The dispatch tick covers every `REDUCE` mode through 520 byte pairs.
+For example, `REDUCE L1 r0 r1 r2 8;` costs one tick at any valid
+length. As for other instructions, replacing `r1` with `m0[0]` adds
+the inline source charge, `U(n)` ticks for a value of `n` bytes.
 [Byte reduction measurements](studies/arithmetic/reduce.md)
 
 The named Schnorr prices include dispatch and cost 200 ticks for
