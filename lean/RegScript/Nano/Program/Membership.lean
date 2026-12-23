@@ -1,3 +1,4 @@
+import RegScript.Nano.Program.PolicyMembership
 import RegScript.Nano.Program.CoreMembership
 
 namespace RegScript.NanoBase.RawSpend

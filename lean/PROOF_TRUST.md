@@ -1359,6 +1359,12 @@ connects those rules to the executable specification. Follow the
 `fromC` branches in [ordinary execution](RegScript/ReleaseOrdinary.lean)
 and the proof of `sourceOrdinary_eq`.
 
+* The [constant handler](RegScript/ReleaseConstant.lean) distinguishes
+  inline CompactSize data from the SPECSTR escape. The [mounted proofs](RegScript/Nano/Mounted/Literal.lean)
+  check ordinary constants, the three executable tag ids and witness
+  arguments. These proofs start with a framed instruction. They do
+  not establish that the scanner admits family two or that the native
+  byte table matches the computed tag hashes.
 * The [packed SLICE scanner](RegScript/CSource/Value/SliceFields.lean)
   advances a bounded reader by three or four bytes after the opcode.
   The [field decoder](RegScript/ReleaseSliceFields.lean) checks width

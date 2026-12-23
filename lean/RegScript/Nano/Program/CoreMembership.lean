@@ -1,4 +1,4 @@
-import RegScript.Nano.Program.PolicyMembership
+import RegScript.Nano.Program.DataProgram
 import RegScript.Nano.Admission.ScannedAtoms
 
 namespace RegScript.NanoBase.RawSpend
@@ -32,10 +32,11 @@ theorem coreMembership (h : UInt8) (args : Bytes) (form : Core h args) :
     rcases family with g|g
     · exact .read h k g
     · exact .transaction (.sighash h k g)
+  | slice fields family size decoded =>
+    exact .slice h args (.short args fields family size decoded)
   | fixed4 family width =>
     obtain ⟨a,b,c,d,rfl⟩ := four args width
-    rcases family with g|g|g
-    · exact .slice h a b c d g
+    rcases family with g|g
     · exact .joinBits h a b c d g
     · exact .digits h a b c d g
   | sum g width =>
