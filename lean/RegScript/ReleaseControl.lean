@@ -55,28 +55,27 @@ def policy (header kind : UInt8) (args : Bytes) : Option Wire.Frame := do
     Wire.fixed n (kind::args)
   else Wire.policyFrame header (kind::args)
 
-/-- These policy bytes fail structural validation on the declared-bank leaf. -/
-def policyMarker (k : Nat) : Bool := k=12 || k=13 || k=15 || (22≤k && k≤26)
-
-@[simp] theorem call_live : policyMarker 63=false := rfl
-@[simp] theorem batch_live : policyMarker 62=false := rfl
+/-- Slice, product and bank operations take precedence over reserved ranges. -/
+def policyMarker (k : Nat) : Bool :=
+  !(k=0 || k=22 || k=23) && !(k=12 || (176≤k && k≤191)) &&
+    !(64≤k && k≤166) && (k=3 || (13≤k && k≤20) || (24≤k && k≤35) || 47≤k)
 
 def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
     (tail : Bytes) : Option Frame := do
+  if header = 0x5c then
+    guard (!definition)
+    let id :: rest := tail | none
+    guard (id.toNat < d.routines.length)
+    return .special (.call id.toNat) rest
+  if header = 0x5d then
+    guard (!definition ∧ loops < RoutineDepth.repeatLimit)
+    let (batch, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) tail
+    return .special (.batch batch) rest
   let dst := header.toNat % 16
   if header.toNat / 16 != 11 then return .ordinary (← Wire.frame header tail)
   let k :: rest := tail | none
   let kind := k.toNat
   if policyMarker kind then some (.ordinary .success)
-  else if kind = 0x3e then
-    guard (dst = 0 ∧ !definition ∧ loops < RoutineDepth.repeatLimit)
-    let (batch, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) rest
-    return .special (.batch batch) rest
-  else if kind = 0x3f then
-    guard (dst = 0 ∧ !definition)
-    let (id, rest) ← ReleaseBatch.u32 rest
-    guard (id < d.routines.length)
-    return .special (.call id) rest
   else if 0x40 ≤ kind && kind ≤ 0xa6 then bankFrame dst kind rest
   else return .ordinary (← policy header k rest)
 
