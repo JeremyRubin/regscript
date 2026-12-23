@@ -75,6 +75,19 @@ theorem scan_eq (form : Form) (pre wire : Bytes) :
     cases decode form (wire.take (size form)) <;> rfl
   · simp [frame,Wire.span,fits,show min (size form) wire.length ≠ size form by omega]
 
+theorem operands {form : Form} {pre wire : Bytes} {f : Wire.Frame}
+    (hit : frame form pre wire = some f) :
+    ∃ args rest fields, f = .op (pre ++ args) rest ∧ wire = args ++ rest ∧
+      args.length = size form ∧ decode form args = some fields := by
+  rw [scan_eq] at hit
+  split at hit <;> try contradiction
+  rename_i fits
+  split at hit <;> try contradiction
+  rename_i valid
+  cases hit
+  obtain ⟨fields,ok⟩ := Option.isSome_iff_exists.mp valid
+  exact ⟨_,_,fields,rfl,(List.take_append_drop _ _).symm,by simp [fits],ok⟩
+
 /-- The two immediates recover exactly the high 22 and low 10 bits,
 before adding any ordinal offset. -/
 theorem program_eq (indexed : Bool) (a b c d : UInt8) :
