@@ -1,3 +1,4 @@
+import RegScript.Packed
 import RegScript.Nano.Values.ValueNumber
 
 set_option maxRecDepth 12000
@@ -45,16 +46,25 @@ private def equal (x y : Word) : Bit := .un .not (Field.nonzero (.bin x .xor y))
 private def less (x y : Word) : Bit :=
   .extract 64 1 (.bin (Field.widen (.un .not x)) .add (Field.widen y))
 
+private def extend (x : Word) : BVExpr 128 := .append (.const 0#64) x rfl
+
+def fullProduct (a b : Word) : BVExpr 128 := .bin (extend a) .mul (extend b)
+
+/-- Both addends enter the low half. Carry propagation runs across
+the entire 128-bit sum before either output is selected. -/
+def mulAdd (a b c d : Word) : BVExpr 128 :=
+  .bin (.bin (fullProduct a b) .add (extend c)) .add (extend d)
+
+def productRows (total : BVExpr 128) : Outputs :=
+  ⟨word (.extract 0 64 total),some (word (.extract 64 64 total))⟩
+
 def alu (op : Kind) (x y : Word) : Outputs :=
   match op with
   | .add => ⟨word (.bin x .add y),none⟩
   | .sub => ⟨word (.bin x .add (.bin (.un .not y) .add (.const 1))),none⟩
   | .eq => ⟨boolean (equal x y),none⟩
   | .lt => ⟨boolean (less x y),none⟩
-  | .mul =>
-    let w := fun (v : Word) => (BVExpr.append (.const 0#64) v rfl : BVExpr 128)
-    let t := BVExpr.bin (w x) .mul (w y)
-    ⟨word (.extract 0 64 t),some (word (.extract 64 64 t))⟩
+  | .mul => productRows (fullProduct x y)
 
 def observe (a : BVExpr.Assignment) (out : Outputs) : Bytes × Option Bytes :=
   (read (out.lo.eval a),out.hi.map fun r => read (r.eval a))
@@ -72,6 +82,22 @@ private theorem wrap (z : Nat) : ReleaseWords.word (z%2^64) = ReleaseWords.word 
   have size : (VM.bigEndian z 8).length = 8 := by simp [VM.bigEndian]
   rw [size,VM.unsigned_bigEndian_mod] at h
   exact h
+
+theorem mulAdd_eq (a b c d : Word) (env : BVExpr.Assignment) :
+    ((mulAdd a b c d).eval env).toNat =
+      (a.eval env).toNat * (b.eval env).toNat + (c.eval env).toNat + (d.eval env).toNat := by
+  have fits := Packed.muladd_fits ⟨a.eval env⟩ ⟨b.eval env⟩ ⟨c.eval env⟩ ⟨d.eval env⟩
+  simp only [mulAdd,fullProduct,extend,BVExpr.eval_bin,BVBinOp.eval_add,BVBinOp.eval_mul,
+    BVExpr.eval_append,BVExpr.eval_const,BitVec.toNat_add,BitVec.toNat_mul,BitVec.toNat_append,
+    BitVec.toNat_zero,Nat.zero_shiftLeft,Nat.zero_or,Nat.mod_add_mod]
+  exact Nat.mod_eq_of_lt fits
+
+theorem productRows_eq (total : BVExpr 128) (env : BVExpr.Assignment) :
+    observe env (productRows total) =
+      (ReleaseWords.word (total.eval env).toNat,
+        some (ReleaseWords.word ((total.eval env).toNat / 2^64))) := by
+  simp only [observe,productRows,Option.map_some,word_eq,BVExpr.eval_extract,
+    BitVec.extractLsb'_toNat,Nat.shiftRight_eq_div_pow,Nat.pow_zero,Nat.div_one,wrap]
 
 private theorem equal_eq (x y : Word) (a : BVExpr.Assignment) :
     flag a (equal x y) = (UInt64.ofBitVec (x.eval a) == UInt64.ofBitVec (y.eval a)) := by
@@ -111,10 +137,9 @@ theorem alu_eq (op : Kind) (x y : Word) (a : BVExpr.Assignment) :
       simp only [BitVec.toNat_zero,Nat.zero_shiftLeft,Nat.zero_or]
       have bound := Nat.mul_lt_mul_of_lt_of_le (x.eval a).isLt (Nat.le_of_lt (y.eval a).isLt) (by decide)
       exact Nat.mod_eq_of_lt bound
-    simp only [observe,alu,expected,Option.map_some,word_eq,BVExpr.eval_extract,
-      BVExpr.eval_bin,BVBinOp.eval_mul,BVExpr.eval_const,BVExpr.eval_append]
-    change (ReleaseWords.word (t.extractLsb' 0 64).toNat,some (ReleaseWords.word (t.extractLsb' 64 64).toNat)) = _
-    simp only [BitVec.extractLsb'_toNat,Nat.shiftRight_eq_div_pow,Nat.pow_zero,Nat.div_one,val,wrap]
+    rw [alu,productRows_eq]
+    change (ReleaseWords.word t.toNat,some (ReleaseWords.word (t.toNat / 2^64))) = _
+    rw [val]
     rfl
 
 /-- Bit 8343 indicates success, bit 8342 enables the high write,
@@ -231,7 +256,7 @@ theorem instruction_eq (nx ny : Nat) (op sx sy : ByteExpr) (x y : Row) (a : BVEx
   cases hl : l.getLsbD 64 <;> cases hr : r.getLsbD 64 <;> rfl
 
 /-- Every writable arithmetic result is a live row, including the
-high word of MUL and the empty representation of Boolean false. -/
+high product word and the eight-byte representation of false. -/
 def livePacket (v : BitVec (1+(1+(Width+Width)))) :=
   v.getLsbD (1+(Width+Width))=true → v.getLsbD 0=true ∧ (v.getLsbD (Width+Width)=true → v.getLsbD Width=true)
 
@@ -264,6 +289,39 @@ private theorem packedLive (v : Row) (h : Option Row) (a : BVExpr.Assignment)
   | some x =>
     apply (parts (v.eval a) (x.eval a) 1).2
     exact ⟨lo,fun _ => hi x rfl⟩
+
+/-- ValueNumber places each validity flag immediately above its word.
+A failed fourth read suppresses both writes, just like a failed first. -/
+def mulAddPacket (a b c d : BVExpr 65) : Packet :=
+  let valid := fun (x : BVExpr 65) => BVExpr.extract 64 1 x
+  let low := fun (x : BVExpr 65) => BVExpr.extract 0 64 x
+  HeaderFacts.select (band (band (valid a) (valid b)) (band (valid c) (valid d)))
+    (pack (productRows (mulAdd (low a) (low b) (low c) (low d)))) (.const 0)
+
+theorem mulAddPacket_live (a b c d : BVExpr 65) (env : BVExpr.Assignment) :
+    livePacket ((mulAddPacket a b c d).eval env) := by
+  rw [mulAddPacket,HeaderFacts.select_eq]
+  split
+  · apply packedLive
+    · apply fixedLive
+    · intro r eq; cases eq; apply fixedLive
+  · simp [livePacket]
+
+theorem mulAddPacket_eq (a b c d : BVExpr 65) (env : BVExpr.Assignment) :
+    packet ((mulAddPacket a b c d).eval env) = (do
+      let x ← ValueNumber.decode (a.eval env)
+      let y ← ValueNumber.decode (b.eval env)
+      let z ← ValueNumber.decode (c.eval env)
+      let carry ← ValueNumber.decode (d.eval env)
+      let total := x.toNat*y.toNat + z.toNat + carry.toNat
+      return (ReleaseWords.word total, some (ReleaseWords.word (total / 2^64)))) := by
+  have take (v : BVExpr 65) : flag env (.extract 64 1 v) = (v.eval env).getLsbD 64 := by
+    simp only [flag,BVExpr.eval_extract,BitVec.getLsbD_extractLsb']; rfl
+  have zero : packet 0 = none := by simp [packet]
+  simp only [mulAddPacket,HeaderFacts.select_eq,band_eq,take,apply_ite packet,packet_pack,
+    productRows_eq,mulAdd_eq,BVExpr.eval_extract,BVExpr.eval_const,zero,ValueNumber.decode]
+  cases (a.eval env).getLsbD 64 <;> cases (b.eval env).getLsbD 64 <;>
+    cases (c.eval env).getLsbD 64 <;> cases (d.eval env).getLsbD 64 <;> rfl
 
 private theorem aluLive (kind : Kind) (x y : Word) (a : BVExpr.Assignment) :
     livePacket ((pack (alu kind x y)).eval a) := by
