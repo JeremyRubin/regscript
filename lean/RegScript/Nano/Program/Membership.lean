@@ -12,6 +12,7 @@ theorem dataOfCore (v : Funded) (core : ∀ h args,Core h args → DataAtom (.or
   · intro code parsed pc op os path
     have membership := scanned d false d.main code parsed pc op os path
     cases membership with
+    | effect h k args kind shape => exact .inl (effectMembership h k args kind shape)
     | core h args form => exact .inl (core h args form)
     | policy h k args g form allowed _ =>
       exact .inl (policyMembership h k args g form allowed.1)
@@ -21,6 +22,7 @@ theorem dataOfCore (v : Funded) (core : ∀ h args,Core h args → DataAtom (.or
   · intro wire _ rt parsed pc op os path
     have membership := ScannedOperands.routine d wire rt parsed pc op os path
     cases membership with
+    | effect h k args kind shape => exact effectMembership h k args kind shape
     | core h args form => exact core h args form
     | policy h k args g form allowed _ =>
       exact policyMembership h k args g form allowed.1

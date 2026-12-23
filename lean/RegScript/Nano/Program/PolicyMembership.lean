@@ -65,4 +65,25 @@ theorem curveMembership (args : Bytes) (form : Policy 35 args) :
   | fixed _ _ shape _ => exact (show ¬(format 35).toNat<4 by decide) shape |>.elim
   | boundary lo _ _ => exact (show ¬42≤(35:UInt8).toNat by decide) lo |>.elim
 
+/-- Dispatch the effect selected by the header with exactly the
+operands retained by the scanner. -/
+theorem effectMembership (h k : UInt8) (args : Bytes) (kind : ReleaseEffectFields.kind h=some k)
+    (shape : (k≠35 ∧ args.length=1) ∨ (k=35 ∧ Policy k args)) :
+    DataAtom (.ordinary h args) := by
+  rcases shape with ⟨plain,size⟩ | ⟨rfl,curve⟩
+  · obtain ⟨sel,rfl⟩ := oneByte args size
+    unfold ReleaseEffectFields.kind at kind
+    split at kind <;> cases kind
+    · exact .verify sel
+    · contradiction
+    · exact .transaction (.lock sel .height)
+    · exact .transaction (.lock sel .blocks)
+    · exact .transaction (.lock sel .time)
+    · exact .transaction (.lock sel .intervals)
+    · exact .reserved _ sel (.inl rfl)
+    · exact .reserved _ sel (.inr rfl)
+  · unfold ReleaseEffectFields.kind at kind
+    split at kind <;> cases kind
+    exact curveMembership args curve
+
 end RegScript.NanoBase.RawSpend
