@@ -12,6 +12,11 @@ inductive Decision where
 def decideScan (p : Plan) (s : Status) : Decision :=
   if p.stop s then (if p.early s then .succeed else .reject) else .execute
 
+theorem routine_decision (s : Status) :
+    (plan.routineStop s,plan.routineEarly s) = (decide (s ≠ .complete),decide (s = .marker)) := by
+  rw [plan_eq]
+  cases s <;> rfl
+
 theorem scan_eq (s : Status) :
     decideScan plan s = match s with
       | .complete => .execute

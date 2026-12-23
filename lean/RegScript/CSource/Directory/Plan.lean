@@ -32,6 +32,8 @@ register clear, cursor reservation and bank allocation. -/
 structure Plan where
   start : Nat
   storage : Storage
+  routineStop : Status → Bool
+  routineEarly : Status → Bool
   stop : Status → Bool
   early : Status → Bool
   complete : Status → Bool
@@ -46,6 +48,11 @@ private def walk (scan : Bool) : Tree → Bool
       .node "ImplicitCastExpr LValueToRValue:RsSpan" [.node "DeclRefExpr VarDecl main:RsSpan" []],
       .node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node flag []]] =>
     flag == (if scan then "IntegerLiteral 1:int" else "IntegerLiteral 0:int")
+  | _ => false
+
+private def routineStatus : Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:Outcome"
+      [.node "DeclRefExpr VarDecl routine:Outcome" []] => true
   | _ => false
 
 private def localStatus : Tree → Bool
@@ -84,13 +91,15 @@ def decode : Tree → Option Plan
       .node "ParmVarDecl m:Machine *" [], .node "ParmVarDecl program:RsSpan" [],
       .node "CompoundStmt" body] => do
     let (start,tail) ← decodeStart body
-    let .node "DeclStmt" [.node "VarDecl status:Outcome" [scan]] ::
+    let loop :: .node "DeclStmt" [.node "VarDecl status:Outcome" [scan]] ::
         .node "IfStmt" [stop,.node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
           [early]]] :: rest := tail | none
+    let (halt,result) ← routineTests loop
     guard (walk true scan)
     let storage ← decodeStorage registerCount (rest.take 10)
     let (complete,drained,release) ← finalTests (rest.drop 10)
-    return ⟨start,storage,← compareStatus localStatus stop,← compareStatus localStatus early,
+    return ⟨start,storage,← compareStatus routineStatus halt,← compareStatus routineStatus result,
+      ← compareStatus localStatus stop,← compareStatus localStatus early,
       complete,drained,release⟩
   | _ => none
 
