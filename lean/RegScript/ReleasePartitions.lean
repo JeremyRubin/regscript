@@ -21,33 +21,32 @@ private def BankSuffix (wire : Bytes) : Frame → Prop
 private theorem bank_suffix (dst kind : Nat) (wire : Bytes) (f : Frame)
     (ok : bankFrame dst kind wire = some f) :
     BankSuffix wire f := by
-  let parse (id : Nat) (bs : Bytes) : Option Frame := do
-    if kind / 16 = 4 || (kind = 0xa0 || kind = 166) then
-      let age :: tail := bs | none
-      if age = 0xff then
-        let (n, rest) ← ReleaseBatch.u32 tail
-        return .special (.bank dst kind id (some (age,n))) rest
-      return .special (.bank dst kind id (some (age,0))) tail
-    return .special (.bank dst kind id none) bs
-  have parsed (id : Nat) (bs : Bytes) (hs : bs <:+ wire) (h : parse id bs = some f) :
+  have parsed (id : Nat) (bs : Bytes) (hs : bs <:+ wire) (h : bankBody dst kind id bs ReleaseBatch.u32 = some f) :
       BankSuffix wire f := by
     by_cases read : kind / 16 = 4 || (kind = 0xa0 || kind = 166)
     · cases bs with
-      | nil => simp [parse, read] at h
+      | nil => simp [bankBody, read] at h
       | cons age tail =>
         have tailSuffix := (List.suffix_cons age tail).trans hs
+        by_cases packed : 240 ≤ age.toNat ∧ age.toNat ≤ 247
+        · cases tail with
+          | nil => simp [bankBody,read,packed] at h
+          | cons upper rest =>
+            simp [bankBody,read,packed] at h
+            subst f
+            exact (List.suffix_cons upper rest).trans tailSuffix
         by_cases big : age = 0xff
         · cases u : ReleaseBatch.u32 tail with
-          | none => simp [parse, read, big, u] at h
+          | none => simp [bankBody, read, big, u] at h
           | some pair =>
             obtain ⟨n, rest⟩ := pair
-            simp [parse, read, big, u] at h
+            simp [bankBody, read, big, u] at h
             subst f
             exact (ReleaseBatch.u32_suffix u).trans tailSuffix
-        · simp [parse, read, big] at h
+        · simp [bankBody, read, packed, big] at h
           subst f
           exact tailSuffix
-    · simp [parse, read] at h
+    · simp [bankBody, read] at h
       subst f
       exact hs
   by_cases reg : dst < 15
@@ -55,8 +54,8 @@ private theorem bank_suffix (dst kind : Nat) (wire : Bytes) (f : Frame)
     · cases wire with
       | nil => simp [bankFrame, reg, ext, guard] at ok
       | cons id bs =>
-        exact parsed id.toNat bs (List.suffix_cons id bs) (by cases bs <;> simpa [bankFrame, parse, reg, ext, guard] using ok)
-    · exact parsed (kind%16) wire (List.suffix_refl _) (by cases wire <;> simpa [bankFrame, parse, reg, ext, guard] using ok)
+        exact parsed id.toNat bs (List.suffix_cons id bs) (by cases bs <;> simpa [bankFrame, reg, ext, guard] using ok)
+    · exact parsed (kind%16) wire (List.suffix_refl _) (by cases wire <;> simpa [bankFrame, reg, ext, guard] using ok)
   · simp [bankFrame, reg, guard, failure] at ok
 
 theorem bankFrame_ne_ordinary (dst kind : Nat) (wire : Bytes) (f : Wire.Frame) :

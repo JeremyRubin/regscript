@@ -2,18 +2,35 @@ import RegScript.ReleasePartitions
 
 namespace RegScript.ReleaseControl
 
-private theorem bank_shape {dst kind : Nat} {args : Bytes} {atom : Atom} {rest : Bytes}
+theorem bank_shape {dst kind : Nat} {args : Bytes} {atom : Atom} {rest : Bytes}
     (ok : ReleaseControl.bankFrame dst kind args = some (.special atom rest)) :
     ∃ id age, atom = .bank dst kind id age := by
+  have shape (id : Nat) (bs : Bytes)
+      (parsed : bankBody dst kind id bs ReleaseBatch.u32 = some (.special atom rest)) :
+      ∃ id age, atom = .bank dst kind id age := by
+    simp only [bankBody] at parsed
+    split at parsed
+    · split at parsed
+      · split at parsed
+        · split at parsed <;> cases parsed
+          exact ⟨_,_,rfl⟩
+        · split at parsed
+          · simp only [bind,Option.bind_eq_some_iff] at parsed
+            obtain ⟨⟨_,_⟩,_,result⟩ := parsed
+            cases result
+            exact ⟨_,_,rfl⟩
+          · cases parsed
+            exact ⟨_,_,rfl⟩
+      · contradiction
+    · cases parsed
+      exact ⟨_,_,rfl⟩
   by_cases dstOk : dst < 15
-  · by_cases extended : kind ≥ 160
-    all_goals by_cases age : kind / 16 = 4 || (kind = 160 || kind = 166)
-    all_goals cases args with
-    | nil => simp [ReleaseControl.bankFrame,guard,dstOk,extended,age] at ok <;> grind
-    | cons x xs =>
-      cases xs <;> simp [ReleaseControl.bankFrame,guard,dstOk,extended,age] at ok
-      all_goals first | exact ⟨_,_,ok.1.symm⟩ | split at ok <;> simp [Option.bind_eq_some_iff] at ok <;> grind
-  · simp [ReleaseControl.bankFrame,guard,dstOk,failure] at ok
+  · by_cases ext : kind ≥ 160
+    · cases args with
+      | nil => simp [bankFrame,guard,dstOk,ext] at ok
+      | cons id bs => exact shape id.toNat bs (by simpa [bankFrame,guard,dstOk,ext] using ok)
+    · exact shape (kind%16) args (by simpa [bankFrame,guard,dstOk,ext] using ok)
+  · simp [bankFrame,guard,dstOk,failure] at ok
 
 theorem bank_not_batch (dst kind : Nat) (args : Bytes) (b : ReleaseBatch.Batch)
     (rest : Bytes) : ReleaseControl.bankFrame dst kind args ≠ some (.special (.batch b) rest) := by

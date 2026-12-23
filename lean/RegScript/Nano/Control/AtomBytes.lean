@@ -1,3 +1,4 @@
+import RegScript.ReleaseControl.Admission
 import RegScript.Nano.Mounted.Selector
 import RegScript.Nano.Mounted.Effects
 import RegScript.Nano.Control.TapeCall
@@ -13,35 +14,6 @@ private def special (d : Directory) (h : UInt8) (tail : Bytes) : Atom → Prop
 
 private theorem policyHeader (h : UInt8) (f : h.toNat/16=11) (dst : h.toNat%16=0) : h=176 :=
   UInt8.toNat_inj.mp (by change h.toNat=176;omega)
-
-private theorem bank (dst kind : Nat) (input : Bytes) (a : Atom) (suffix : Bytes)
-    (hit : bankFrame dst kind input=some (.special a suffix)) : ∃ id age,a=.bank dst kind id age := by
-  let parse (id : Nat) (bs : Bytes) : Option ReleaseControl.Frame := do
-    if kind/16=4 || (kind=160 || kind = 166) then
-      let age::bs := bs | none
-      if age=255 then
-        let (n,rest) ← ReleaseBatch.u32 bs
-        return .special (.bank dst kind id (some (age,n))) rest
-      return .special (.bank dst kind id (some (age,0))) bs
-    return .special (.bank dst kind id none) bs
-  have output (id : Nat) (bs : Bytes) (ok : parse id bs=some (.special a suffix)) :
-      ∃ id age,a=.bank dst kind id age := by
-    by_cases age : kind/16=4 || (kind=160 || kind = 166)
-    · cases bs with
-      | nil => simp [parse,age] at ok
-      | cons x xs =>
-        by_cases far : x=255
-        · simp [parse,age,far,Option.bind_eq_some_iff] at ok
-          grind
-        · simp [parse,age,far] at ok;grind
-    · simp [parse,age] at ok;grind
-  by_cases reg : dst<15
-  · by_cases ext : kind≥160
-    · cases input with
-      | nil => simp [bankFrame,reg,ext,guard] at hit
-      | cons id bs => exact output id.toNat bs (by cases bs <;> simpa [bankFrame,parse,reg,ext,guard] using hit)
-    · exact output (kind%16) input (by cases input <;> simpa [bankFrame,parse,reg,ext,guard] using hit)
-  · simp [bankFrame,reg,guard,failure] at hit
 
 private theorem specialHeader (d : Directory) (mode : Bool) (depth : Nat) (h : UInt8) (tail : Bytes) (a : Atom) (r : Bytes)
     (hit : frame d mode depth h tail=some (.special a r)) : special d h tail a := by
@@ -66,7 +38,7 @@ private theorem specialHeader (d : Directory) (mode : Bool) (depth : Nat) (h : U
         obtain ⟨⟨dst,_⟩,id,_,_,bound,rfl,_⟩ := hit
         exact ⟨policyHeader _ fam dst,congrArg some (UInt8.toNat_inj.mp call),bound⟩
       split at hit
-      · obtain ⟨id,age,rfl⟩ := bank _ _ _ _ _ hit
+      · obtain ⟨id,age,rfl⟩ := bank_shape hit
         exact ⟨fam,rfl,k,rfl,rfl⟩
       simp [Option.bind_eq_some_iff] at hit
 

@@ -1,3 +1,4 @@
+import RegScript.ReleasePartitions
 import RegScript.Nano.Control.DefinitionLocation
 import RegScript.Nano.Admission.ScannedPolicy
 
@@ -21,32 +22,6 @@ inductive Admitted (d : Directory) (mode : Bool) : Atom → Prop where
       (kindRange : 64≤kind ∧ kind≤166) (encoded : bankFrame dst kind wire=some (.special (.bank dst kind id age) rest)) :
       Admitted d mode (.bank dst kind id age)
 
-private theorem bankOrdinary (dst kind : Nat) (xs args rest : Bytes) :
-    bankFrame dst kind xs≠some (.ordinary (.op args rest)) := by
-  let parse (id : Nat) (bs : Bytes) : Option ReleaseControl.Frame := do
-    if kind/16=4 || (kind=160 || kind = 166) then
-      let age::bs := bs | none
-      if age=255 then
-        let (n,suffix) ← ReleaseBatch.u32 bs
-        return .special (.bank dst kind id (some (age,n))) suffix
-      return .special (.bank dst kind id (some (age,0))) bs
-    return .special (.bank dst kind id none) bs
-  have no (id : Nat) (bs : Bytes) : parse id bs≠some (.ordinary (.op args rest)) := by
-    by_cases age : kind/16=4 || (kind=160 || kind = 166)
-    · cases bs with
-      | nil => simp [parse,age]
-      | cons a bs =>
-        by_cases special : a=255 <;> simp [parse,age,special,Option.bind_eq_some_iff]
-    · simp [parse,age]
-  intro hit
-  by_cases dest : dst<15
-  · by_cases ext : kind≥160
-    · cases xs with
-      | nil => simp [bankFrame,dest,ext,guard] at hit
-      | cons b xs => exact no b.toNat xs (by cases xs <;> simp [bankFrame,dest,ext,guard,parse] at hit ⊢ <;> exact hit)
-    · exact no (kind%16) xs (by cases xs <;> simp [bankFrame,dest,ext,guard,parse] at hit ⊢ <;> exact hit)
-  · simp [bankFrame,dest,guard,failure] at hit
-
 private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UInt8) (input args rest : Bytes)
     (hit : frame d mode depth h input=some (.ordinary (.op args rest))) : Admitted d mode (.ordinary h args) := by
   by_cases group : h.toNat/16=11
@@ -64,7 +39,7 @@ private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UI
       · simp [guard,Option.bind_eq_some_iff] at hit
       rename_i call
       split at hit
-      · exact False.elim (bankOrdinary _ _ _ _ _ hit)
+      · exact False.elim (bankFrame_ne_ordinary _ _ _ _ hit)
       rename_i bank
       simp only [bind,Option.bind_eq_some_iff] at hit
       obtain ⟨shape,raw,out⟩ := hit
