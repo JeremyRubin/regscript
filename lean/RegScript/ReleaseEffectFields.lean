@@ -23,6 +23,10 @@ def frame (op : UInt8) (tail : Bytes) : Option Wire.Frame := do
   if id > 1 then return .success
   Wire.fixed (1+Wire.compactWidth id) tail
 
+def control (header : UInt8) (tail : Bytes) : Option Wire.Frame :=
+  match kind header with
+  | none => some .success
+  | some op => frame op tail
 example : frame 0x13 [0xf0,0x52] = some (.op [0xf0] [0x52]) := rfl
 example : frame 0x12 [] = none := rfl
 example : frame 0x23 [0,1,0x52] = some (.op [0,1] [0x52]) := rfl
