@@ -308,7 +308,7 @@ profile reaches that size with much more expensive cold signing.
 
 ### Other signature profiles
 
-The certified directory saves 416 signature bytes and 370 complete
+The certified directory saves 416 signature bytes and 373 complete
 witness bytes per spend in exchange for 360 KiB of reusable public
 enrollment data. The standard-signature
 reduction and the directory draft state their distinct assumptions.

@@ -118,26 +118,26 @@ program, control block and optional annex.
 
 ### Exact program
 
-Let `B` be the earlier 199-byte flat instruction body for `PK` produced by
-`stack_program(PK, indexed_digits=False)`. Its byte offsets are fixed for
-this directory template. [Body constructor](demo/register_fips205.py)
+The 225-byte program uses leaf version `0xda`. Its three-byte directory
+`01 10 23` declares 35 fixed 16-byte slots in memory region 0. The
+verifier runs six lower hypertree layers, hashes the directory leaf
+with its computed index and child root, and folds the nine-level
+SHA256 directory path with `PATH`.
 
-The 243-byte program uses leaf version `0xda`. Using zero-based half-open byte ranges, serialize `01 10 23 00 || B[0:49] || B[54:117] || 50 05 4d ||
-B[120:197] || 1d 20 03 10 0a 0d 7d 11 0a 09 7f 0d cd ff 20 || D`.
-This removes the unused public-root slice, runs six lower hypertree
-layers, hashes the directory leaf with its computed index and child
-root, and folds a nine-level SHA256 directory path with the existing
-serial `PATH`. The four-byte directory declares 35 fixed 16-byte values in memory region 0. The following 239-byte body uses the historical vector’s key and directory root.
+The complete program for the signed vector follows. To instantiate it
+for another descriptor, replace bytes `[19,51)` with
+`SHA256(seedpad || header)` and bytes `[193,225)` with `D`, counting
+from zero. [Program constructor](demo/register_fips205.py)
 
 ```text
-024003401120020203c1ff20ced759e99597edadb1f9f5046b08f77fd2bc6e76
-81a4a2b0df3cecff3c6ed5dc34820010100610d700112003060307181e040604
-01243908aa36083a08e709046b05021009130a500d103c48000c024c300c0c04
-7f0b0c8c6fff1d1007021009140a288d50054d6b06023009100a239c0d000420
-a00c0f0290000404036c020c0050220f30cc0001010610ef06000f6f020b301d
-1007023009110a28a26b0502300912247d0b0a096f0d3a093709043909003708
-1d2003100a0d7d110a097f0dcdff2075e4b85d7277b43358f25f48e8ee39262e
-8a6d86f7b294c8c55c309b3a4d20bf
+0110230240041005100320119f02040503c1a0e480952ecfbeb6fa4edac8b7b9
+81fd76d1f3869f4e39e41e5e083ae5fbda32270610d70011bf0604050307189d
+060401243938aa363a28e7096b05021009130a500d0f3c48000c4c300c0c047f
+0b0c8c6fff1def021009140a288d5005436e030230099c1afb00a00c0f019000
+13046c020c0050221130cc00010610ef06000f6f050e100a23301daf0e110a28
+a26b030e12247d0b0a096f0d3a293709393900371d7f100a0d7d110a097f0dcd
+a00c390713ccba2f643f031b6c36d7f438a9b539e7e1a0fde2cee2e67fa10d6d
+4d
 ```
 
 ## Security Considerations
@@ -186,8 +186,8 @@ format and makes no strong-unforgeability claim.
 
 The standard and directory templates now both fund every valid
 signature without an annex. The directory saves 416 signature bytes
-and adds 46 program bytes. Both streams have a three-byte length
-prefix, giving a net saving of **370 witness bytes per depth-one spend**.
+and adds 43 program bytes. Both streams have a three-byte length
+prefix, giving a net saving of **373 witness bytes per depth-one spend**.
 The earlier tariff rounded
 per selector and charged separately for handling each round. Funding
 every valid signature then took 11,620 and 10,102 witness bytes
@@ -251,20 +251,20 @@ witnesses to standard SLH-DSA verification remains open.
 | Depth-one spend | Standard scalar template | Directory template |
 | --- | ---: | ---: |
 | Signature on wire | 7,856 B | 7,440 B |
-| Program | 197 B | 243 B |
-| Witness funding all round counts, without annex | 8,220 B | 7,850 B |
+| Program | 182 B | 225 B |
+| Witness funding all round counts, without annex | 8,205 B | 7,832 B |
 
 For the directory template, let `R` count WOTS+ rounds in the six lower
-layers. Each chain has two prefix segments and hashes a 102-byte message.
-The verifier spends `3,505 + 2R + G` ticks, including 31 entry ticks.
-Here `G` sums `ceil(2 × max(r − 1, 0) / 8)` across the individual
+layers. Each chain has five prefix segments and hashes a 102-byte message.
+The verifier spends `3,297 + 2R + G` ticks, including 29 entry ticks.
+Here `G` sums `ceil(5 × max(r − 1, 0) / 8)` across the individual
 chain lengths `r`. At most 3,060 rounds and 210 chains of at most
-15 rounds give `G ≤ 840` and a bound of **10,465 ticks**.
-The raw program is the smaller presentation. Its 7,850-byte witness
-contributes 8,014 CU, or 32,056 ticks.
+15 rounds give `G ≤ 1,890` and a bound of **11,307 ticks**.
+The raw program is the smaller presentation. Its 7,832-byte witness
+contributes 7,996 CU, or 31,984 ticks.
 
-The signed vector opens subtree 118 without an annex. Its six lower layers
-execute 1,545 rounds on 200 nonempty chains, with `G = 414`, for **7,009 ticks**. Its public 704-byte certificate expands the compact signature to the standard 7,856 bytes. Run `python3 demo/deque_signatures.py compact-slh` to check the expansion and the funded spend. Generation screens fresh additional randomness before collecting one standard signature for each of the 512 directory indices.
+The signed vector opens subtree 510 without an annex. Its six lower layers
+execute 1,500 rounds on 190 nonempty chains, with `G = 898`, for **7,195 ticks**. Its public 704-byte certificate expands the compact signature to the standard 7,856 bytes. Run `python3 demo/deque_signatures.py compact-slh` to check the expansion and the funded spend. Generation screens fresh additional randomness before collecting one standard signature for each of the 512 directory indices.
 [Signed spend and selected certificate](demo/vectors/deque/compact-slh.json) ·
 [Historical full public archive](demo/vectors/compact_slh_catalog.bin) ·
 [Directory verification](demo/compact_slh_signatures.py)
