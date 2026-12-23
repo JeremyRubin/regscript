@@ -91,7 +91,7 @@ instruction or declaration and braces around a block.
 The instruction tables use `(name:type)` to show what each operand
 accepts. For example, `BREAD (dst:reg) (region:region-id) (age:entry-age)`
 takes a register, a memory region ID, and an age. Write
-`BREAD r3 b2 5;` in assembly. The parentheses around annotated
+`BREAD r3 m2 5;` in assembly. The parentheses around annotated
 operands and the annotations themselves are only part of the
 notation. Literal punctuation, such as the parentheses in
 `REPEAT(0..=3)`, is part of the assembly.
@@ -137,10 +137,10 @@ encoded program.
 | `hex` | `0x` followed by pairs of hexadecimal digits. Bare `0x` is the empty byte string. |
 | `u8`, `u16` | An unsigned number of 8 or 16 bits, respectively. Both accept decimal and hexadecimal. |
 | `reg` | One of `r0` through `r14`. |
-| `dest` | A `reg` or `push(b0)`. The push requires a free slot in `b0`. |
-| `region-id` | A region ID `b0` through `b63` in the active layout. A memory instruction with both short and extended forms also accepts `long:bN` to request its extended form. |
+| `dest` | A `reg` or `push(m0)`. The push requires a free slot in `m0`. |
+| `region-id` | A region ID `m0` through `m63` in the active layout. A memory instruction with both short and extended forms also accepts `long:mN` to request its extended form. |
 | `routine-id`, `cursor-id` | A declared routine `f0` through `f254` or a bound batch cursor `c0` through `c254`, respectively. IDs are zero-based decimal numbers. |
-| `region-slots` | A memory region ID followed by a positive decimal capacity in brackets, such as `b0[16]`. |
+| `region-slots` | A memory region ID followed by a positive decimal capacity in brackets, such as `m0[16]`. |
 | `fixed-type` | `u8` through `u4160`, in steps of eight bits. |
 | `variable-type` | `bytes1*` through `bytes520*`. |
 | `empty-string` | The initializer token `b""` for a variable-width memory region. |
@@ -158,7 +158,7 @@ encoded program.
 | `byte-unit` | `bytes` or `bytes[i]`. |
 | `label` | `@` followed by a case-sensitive name of ASCII letters, digits and underscores, beginning with a letter. |
 | `program-offset` | An unsigned 22-bit byte offset in decimal or hexadecimal, or a `label` on a `CONST` payload. |
-| `vector` | Zero or more scalar or `pop(b0):N` operands, with at most 64 expanded segments. |
+| `vector` | Zero or more scalar or `pop(m0):N` operands, with at most 64 expanded segments. |
 | `equality-source` | A scalar or a hex literal of 0–255 bytes. |
 | `word-format` | `scriptnum`, `ule` or `ube`. |
 | `width-pair` | `w:n` in decimal, with address width `w` in 1–8 and digest width `n` in 1–32, both in bytes. |
@@ -168,12 +168,13 @@ encoded program.
 | `string-id` | A name in the `SPECSTR` table or an unsigned 64-bit integer in decimal or hexadecimal. |
 | `curve-name` | `secp256k1` or `P-521`. |
 | `curve-field` | A big-endian hex literal of 1–66 bytes. All six fields in one explicit curve load must have the same length. |
-| `batch-binding` | A routine arity such as `f0:1` or a cursor binding such as `c0:b2`. |
+| `batch-binding` | A routine arity such as `f0:1` or a cursor binding such as `c0:m2`. |
 | `batch-arguments` | Zero or more hex literals of 0–520 bytes or cursor arguments. The number of arguments must match the routine’s batch arity. |
 
-A **scalar** is a single byte-string source. The meaning of `b0`
-depends on the operand position. For example, it is a constant in
-`MOVE r0 b0;` and the memory region ID in `PUSH b0 r0;`.
+A **scalar** is a single byte-string source. In assembly, `bN` names
+a one-byte constant and `mN` names a memory region. For example,
+`MOVE r0 b3; PUSH m0 r0;` appends the byte `03` to region `m0`.
+The scalar `m0[0]` then reads that byte.
 
 | Scalar operand | Value |
 | --- | --- |
@@ -181,15 +182,15 @@ depends on the operand position. For example, it is a constant in
 | `b0` through `b15` | One byte with the given value, from 0 to 15. |
 | `z0` through `z15` | The given number of zero bytes. |
 | `i` | The innermost active loop ordinal as one byte. |
-| `bN[0]` through `bN[5]` | The value at that age in memory region `N`. Age zero is the newest entry. |
-| `bN[i]` | The value at age `i` in memory region `N`. |
-| `bN[oldest+i]` | The value at age `count − 1 − i` in memory region `N`. Ordinal zero selects the oldest live entry. |
+| `mN[0]` through `mN[5]` | The value at that age in memory region `N`. Age zero is the newest entry. |
+| `mN[i]` | The value at age `i` in memory region `N`. |
+| `mN[oldest+i]` | The value at age `count − 1 − i` in memory region `N`. Ordinal zero selects the oldest live entry. |
 
 An ordinal source requires an active loop. A memory source requires
 a live entry in one of the first eight regions. A **vector** is a
-space-separated list of zero or more scalar or `pop(b0):N` operands.
+space-separated list of zero or more scalar or `pop(m0):N` operands.
 A scalar contributes one segment, even if it is empty. The operand
-`pop(b0):N` removes the newest `N` entries from region `b0` and
+`pop(m0):N` removes the newest `N` entries from region `m0` and
 contributes them in oldest-to-newest order. Resolve operands from
 left to right before writing the result. The expanded vector has
 at most 64 segments.
@@ -227,14 +228,14 @@ Region and routine IDs advance from zero in declaration order. Main
 may be empty. An optional `BUDGET` declaration comes first and
 specifies the input's compute contribution.
 
-With no memory declarations, the program has one empty region `b0`
+With no memory declarations, the program has one empty region `m0`
 with **1,000 slots**. Each slot can hold any register value, including
 the empty string and values up to 520 bytes. This default applies
 even when the program declares routines. It permits all ordinary
-memory operands, including `push(b0)`, inline reads and `pop(b0):N`.
+memory operands, including `push(m0)`, inline reads and `pop(m0):N`.
 
 The first memory declaration replaces the entire default layout.
-For example, `EMPTY u8 b0[2];` gives the program just two one-byte
+For example, `EMPTY u8 m0[2];` gives the program just two one-byte
 slots. A program that binds batch cursors must declare its layout.
 
 A memory region is a named sequence of live entries with a declared
@@ -269,7 +270,7 @@ position in the deque, regardless of when an entry was inserted.
 | `COUNT (dst:reg) (region:region-id)` | Write the live count as an eight-byte word. |
 
 Enforce width, fullness and age checks before exposing a result.
-The destination `push(b0)` appends like `PUSH b0`. A `PUSHFRONT`
+The destination `push(m0)` appends like `PUSH m0`. A `PUSHFRONT`
 into a region of count `n` gives the inserted value age `n` and
 preserves every existing age.
 
@@ -280,7 +281,7 @@ A full `WRITE` evicts the front entry, including one just inserted
 by `PUSHFRONT`. An eviction is permanent.
 
 To use a region as a fixed-size array, declare it with `FILL(0)`, for
-example `FILL(0) u16 b0[8];`. All eight cells start live and contain
+example `FILL(0) u16 m0[8];`. All eight cells start live and contain
 two zero bytes each. Use `BREAD` and `BWRITE` with ages 0–7 as the
 array indices. `BWRITE` replaces a value in place, so each age
 continues to identify the same cell. Use only indexed reads and writes
@@ -296,17 +297,17 @@ to preserve the array’s size and indexing.
 
 In a loop-relative age, `i` always means the innermost active loop’s
 ordinal. If the outer ordinal is 2 and the inner ordinal is 1,
-`BREAD r0 b0 i+3;` reads age 4. When the inner loop exits, `i`
+`BREAD r0 m0 i+3;` reads age 4. When the inner loop exits, `i`
 refers to the outer loop again.
 
 To use an outer ordinal as an age inside an inner loop, save it
 before entering the inner loop. For example, `ADD r4 i b0;` saves
-it as the eight-byte word that `BREAD r0 b0 r4;` expects. The
+it as the eight-byte word that `BREAD r0 m0 r4;` expects. The
 `b0` operand to `ADD` is the numeric constant zero.
 
 A loop-relative age requires an active loop. Every resolved age
 must be in the live range. For a memory instruction with a short
-form, the assembler accepts `long:bN` to request the extended form.
+form, the assembler accepts `long:mN` to request the extended form.
 
 ##### Shared code
 
@@ -326,9 +327,9 @@ with two slots. The third write evicts the oldest value, so popping
 the oldest surviving value gives `0x02`.
 
 ```text
-EMPTY u8 b0[2];
+EMPTY u8 m0[2];
 ROUTINE f0 {
-    WRITE b0 r0;
+    WRITE m0 r0;
 }
 MAIN {
     MOVE r0 b1;
@@ -337,7 +338,7 @@ MAIN {
     CALL f0;
     MOVE r0 b3;
     CALL f0;
-    POPFRONT r1 b0;
+    POPFRONT r1 m0;
     VERIFY_EQUAL r1 0x02;
 }
 ```
@@ -365,7 +366,7 @@ arguments for that routine. Every invoked routine must have an arity
 binding and each invocation must supply exactly that many operands.
 
 A cursor remembers the last age it read in one memory region. The
-binding `c0:b2` tells the batch to use `c0` for reads from `b2`.
+binding `c0:m2` tells the batch to use `c0` for reads from `m2`.
 Age zero is the newest entry. In an argument, `c0+2` moves two
 ages toward older entries, `c0-1` moves one age toward newer
 entries, and bare `c0` reads at the remembered age. Each move is
@@ -375,18 +376,18 @@ In this example, `f0` writes its argument back to the same region.
 The region is full, so each write evicts the oldest entry.
 
 ```text
-EMPTY u8 b0[3];
+EMPTY u8 m0[3];
 ROUTINE f0 {
-    WRITE b0 r0;
+    WRITE m0 r0;
 }
 MAIN {
     CONST r0 0x10;
-    PUSH b0 r0;
+    PUSH m0 r0;
     CONST r0 0x20;
-    PUSH b0 r0;
+    PUSH m0 r0;
     CONST r0 0x30;
-    PUSH b0 r0;
-    BATCH(0..=0, f0:1, c0:b0) {
+    PUSH m0 r0;
+    BATCH(0..=0, f0:1, c0:m0) {
         INVOKE f0 c0+2;
         INVOKE f0 c0;
         INVOKE f0 c0-1;
@@ -501,7 +502,7 @@ use `TRUTH` to get the canonical boolean required by `IF`.
 | `MOVE (dst:dest) (src:scalar)` | Copy the source value to the destination. |
 
 The fifteen named registers each hold one byte string. The destination
-`push(b0)` appends to `b0` in either memory layout. See
+`push(m0)` appends to `m0` in either memory layout. See
 [Memory instructions and operands](#memory-instructions-and-operands)
 for the other ways to read and write memory.
 
@@ -639,7 +640,7 @@ product $t=\mathrm{word}(a)\cdot\mathrm{word}(b)$. Write the word
 $\lfloor t/2^{64}\rfloor$ to `highDst`, then the word $t\bmod 2^{64}$
 to `lowDst`. Each write follows the ordinary destination rule.
 Naming the same register twice retains the low half. Two
-`push(b0)` destinations leave the low half as the newest entry.
+`push(m0)` destinations leave the low half as the newest entry.
 
 For example, multiplying the word represented by $-1$ by the word
 represented by $-1$ returns high $-2$ and low $1$. Multiplying $-1$ by
@@ -798,8 +799,8 @@ the bytes for every instruction. For example, the instruction
 
 In a wire layout such as `20+dst`, the entire expression is one byte.
 Add the destination number to hexadecimal `20`. A destination
-(`dst`) is `r0` through `r14` or `push(b0)`. The registers encode as
-`0` through `e`, and `push(b0)` encodes as `f`. A field restricted to
+(`dst`) is `r0` through `r14` or `push(m0)`. The registers encode as
+`0` through `e`, and `push(m0)` encodes as `f`. A field restricted to
 a register, such as `lhs` in `VERIFY_EQUAL`, accepts only `0` through
 `e`. Many families encode the whole opcode in the high four bits.
 Family `b` uses a second byte to select the operation. In family
@@ -889,10 +890,10 @@ program encodes as `00`.
 
 | Assembly | Width code | Range |
 | --- | --- | ---: |
-| `EMPTY uN bI[cap];` | `N/8` | 1–520 |
-| `EMPTY bytesW* bI[cap];` | `520 + W` | 521–1040 |
-| `FILL(0) uN bI[cap];` | `2048 + N/8` | 2049–2568 |
-| `FILL(b"") bytesW* bI[cap];` | `2568 + W` | 2569–3088 |
+| `EMPTY uN mI[cap];` | `N/8` | 1–520 |
+| `EMPTY bytesW* mI[cap];` | `520 + W` | 521–1040 |
+| `FILL(0) uN mI[cap];` | `2048 + N/8` | 2049–2568 |
+| `FILL(b"") bytesW* mI[cap];` | `2568 + W` | 2569–3088 |
 
 All other width codes fail. Encode `cap` as the slot count. The
 [memory region and routine example](#shared-code) encodes as follows.
@@ -917,7 +918,7 @@ execution.
 | `b0` through `b15` | `10–1f` | One byte with value 0 through 15 |
 | `z0` through `z15` | `20–2f` | A string of 0 through 15 zero bytes |
 | `i` | `30` | Innermost active loop ordinal as one unsigned byte |
-| `bN[age]`, `bN[i]`, or `bN[oldest+i]` | `40–7f` | Indexed value from memory region 0–7, with constant ages 0–5. See [Memory instructions and operands](#memory-instructions-and-operands). |
+| `mN[age]`, `mN[i]`, or `mN[oldest+i]` | `40–7f` | Indexed value from memory region 0–7, with constant ages 0–5. See [Memory instructions and operands](#memory-instructions-and-operands). |
 
 For memory selectors, `region = (selector − 0x40) div 8` and
 `mode = selector mod 8`. Modes 0–5 name the corresponding
@@ -928,7 +929,7 @@ A vector contains `q` selector bytes. In `JOIN` and `CHAIN`,
 `vector(segments)` gives `q` as one byte followed by the selectors.
 [`HASH`](#byte-strings-arithmetic-and-hashing) packs small counts
 with the digest width. Scalar selectors contribute one segment.
-Selectors `80–bf` encode `pop(b0):1` through `pop(b0):64`,
+Selectors `80–bf` encode `pop(m0):1` through `pop(m0):64`,
 respectively. On execution both `q` and the number of expanded
 segments must be in 0–64.
 
@@ -1371,7 +1372,7 @@ length `L` of those segments.
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
 | `READ`, `JOIN_BITS`, both forms of `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `TIMELOCK` | Zero |
 
-The destination `push(b0)` and vector groups `pop(b0):N` pay the
+The destination `push(m0)` and vector groups `pop(m0):N` pay the
 containing instruction's charges.
 
 For **BATCH**, debit `U(routine_count + cursor_count)` at entry and
@@ -1510,7 +1511,7 @@ execution.
 
 Of the 37 one-byte `SUCCESS` headers, 32 form two complete families,
 `80–8f` and `f0–ff`. Each leaves room for a future instruction to
-select any register or `push(b0)` in its first byte. Compared with
+select any register or `push(m0)` in its first byte. Compared with
 a two-byte header, this saves one byte per encoded occurrence.
 Family `b` has 110 unassigned operation bytes. The
 [wide loop proposal](register-script-widerepeat.md) uses the separate
@@ -1823,10 +1824,10 @@ Each row is a complete program with an empty witness stream.
 
 | Program bytes (hex) | Result |
 | --- | --- |
-| `80 80 08 50 03 05 50 f9 02 b0 60` | Succeed. Contribute 1,024 CU and push 4 × 250 empty strings to the default `b0`. Appending `b0 60` fails on push 1,001. |
+| `80 80 08 50 03 05 50 f9 02 b0 60` | Succeed. Contribute 1,024 CU and push 4 × 250 empty strings to the default `m0`. Appending `b0 60` fails on push 1,001. |
 | `01 90 08 e8 07` | Reject the explicit layout. Its 1,000 variable-width slots require 522,000 bytes including lengths. |
 | `08 02 52 11 5d 00 01 00 00 00` | Succeed. Invoke `f0` once with no arguments and no cursors. |
-| `08 02 52 11 5d 00 03 01 01 00 00 01 00` | Fail during the scan. Binding `c0:b0` requires an explicit layout. |
+| `08 02 52 11 5d 00 03 01 01 00 00 01 00` | Fail during the scan. Binding `c0:m0` requires an explicit layout. |
 | `09 81 10 bc de 1f 02 52 11 5d 00 03 01 01 00 00 01 00` | Succeed. The 519,996 live one-byte slots leave exactly four bytes for `c0`. Changing `bc` to `bd` exceeds the limit. |
 | `00 2f 01 11 20 01 22 b0 a2 40 b1 70 c1 81 11 b2 70 c2 81 22` | Succeed. Push `11` at the back and `22` at the front. Two back pops return `11` then `22`. |
 
@@ -1837,7 +1838,7 @@ These complete programs use an empty witness stream.
 | Program bytes (hex) | Result |
 | --- | --- |
 | `00 b0 0b 0f` | Succeed. Write `00 00 00 00 00 00 00 04` to `r0`. Charge one entry tick and one dispatch tick. |
-| `00 bf 0b 0f b0 70 c0 88 00 00 00 00 00 00 00 10` | Succeed. Push the size to `b0`, pop it into `r0` and verify the 16-byte program length. |
+| `00 bf 0b 0f b0 70 c0 88 00 00 00 00 00 00 00 10` | Succeed. Push the size to `m0`, pop it into `r0` and verify the 16-byte program length. |
 | `00 b0 15 0f` | Fail on execution. `MOVE` requires a scalar and `0f` is unassigned there. |
 
 For a routine shared across five states, concatenate `08 03 b0 0b 0f 22`,
