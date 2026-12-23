@@ -3,6 +3,7 @@
 from enum import IntEnum
 
 from inline_repeat import compact_size
+from register_policy import TimelockMode
 
 
 class Reduction(IntEnum):
@@ -89,3 +90,19 @@ def program_slice(dst, start, length, *, indexed=False):
     if max(start, length) <= 255:
         return bytes([_header(0x30, dst), 0xcf if indexed else 0x8f, start, length])
     return bytes([_header(0xb0, dst), 0x17 if indexed else 0x16]) + (start << 10 | length).to_bytes(4, "big")
+
+
+def branch(condition, yes, no=b""):
+    return bytes([0x53, condition]) + compact_size(len(yes)) + compact_size(len(no)) + yes + no
+
+
+def verify(source):
+    return bytes([0x52, source])
+
+
+def load_curve(slot, curve):
+    return bytes([0x55, slot, curve])
+
+
+def timelock(mode, source):
+    return bytes([0x56 + tuple(TimelockMode).index(mode), source])
