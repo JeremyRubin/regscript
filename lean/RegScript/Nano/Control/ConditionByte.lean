@@ -75,6 +75,23 @@ private theorem release (d : Directory) (defn : Bool) (n : Nat) (h sel : UInt8) 
     rcases ReleaseConstantFields.scanned read with bad | ⟨_,_,bad,_⟩ <;> contradiction
   by_cases slice : h.toNat / 16 = 3 <;> simp only [slice,if_true,if_false] at read
   · simp [ReleaseSliceFields.frame,Option.bind_eq_some_iff] at read
+  split at read
+  · simp [Option.bind_eq_some_iff] at read
+    unfold ReleaseEffectFields.control at read
+    split at read
+    · cases read
+    unfold ReleaseEffectFields.frame at read
+    split at read
+    · exact (fixed _ _ _ _ _ _ _ read).elim
+    split at read
+    · split at read
+      · exact (fixed _ _ _ _ _ _ _ read).elim
+      simp only [bind,Option.bind_eq_some_iff] at read
+      obtain ⟨⟨id,after⟩,_,hit⟩ := read
+      split at hit
+      · cases hit
+      exact (fixed _ _ _ _ _ _ _ hit).elim
+    · contradiction
   by_cases family : h.toNat/16 != 11
   · simp [family,Option.bind_eq_some_iff] at read
     exact False.elim (wire _ _ _ _ _ _ _ (by simpa using family) read)
