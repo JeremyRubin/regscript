@@ -122,11 +122,9 @@ private theorem sizes_suffix (count : Nat) (wire : Wire) (sizes : List Nat) (rem
 def parse (wire : Wire) : Option (Plan × Nat) := do
   let (hdr,rest) ← Compute.readHeader wire
   let (banks,used,data) ← bankTable Header.readU32 ReleaseDirectory.place hdr.banks 0 rest
-  let (n,ds) ← Header.readU32 data
-  guard (n≤255)
-  let (sizes,code) ← lengths Header.readU32 n ds
+  let (sizes,code) ← lengths Header.readU32 hdr.routines data
   let (spans,main) ← split wire.length (wire.length-code.length) sizes
-  return (⟨hdr,banks,used,spans,main⟩,hdr.banks+n)
+  return (⟨hdr,banks,used,spans,main⟩,hdr.banks+hdr.routines)
 
 theorem parse_eq (wire : Wire) :
     (parse wire).map (fun (p,cost) => (p.materialize wire,cost)) = ReleaseDirectory.layout wire := by
@@ -143,32 +141,24 @@ theorem parse_eq (wire : Wire) :
       obtain ⟨bs,used,data⟩ := b
       have second := (banks_suffix _ _ _ _ _ _ slots).trans first
       simp only [Option.bind_some]
-      cases count : Header.readU32 data with
+      cases sizes : lengths Header.readU32 h.routines data with
       | none => rfl
-      | some c =>
-        obtain ⟨n,ds⟩ := c
-        have third := (u32_suffix count).trans second
-        by_cases good : n≤255
-        · simp only [Option.bind_some,guard,good,if_true]
-          cases sizes : lengths Header.readU32 n ds with
-          | none => rfl
-          | some p =>
-            obtain ⟨ns,code⟩ := p
-            have suffix := (sizes_suffix n ds ns code sizes).trans third
-            have drop : wire.drop (wire.length-code.length)=code := by obtain ⟨pre,rfl⟩ := suffix; simp
-            have ref := split_eq wire ns (wire.length-code.length) (Nat.sub_le ..)
-            rw [drop] at ref
-            simp only [Option.map_none] at ref
-            simp only [Option.bind_some]
-            cases win : split wire.length (wire.length-code.length) ns with
-            | none => rw [win] at ref; rw [←ref]; rfl
-            | some p =>
-              obtain ⟨r,m⟩ := p; rw [win,Option.map_some] at ref
-              have starts : positions (wire.length-code.length) ns = (m.start,r.map Span.start) :=
-                split_positions win
-              rw [←ref]
-              simp only [Option.bind_some,pure,Option.map_some,starts,Plan.materialize]
-              <;> rfl
-        · simp only [Option.bind_some,guard,good,if_false,failure,Option.bind_none,Option.map_none]
+      | some p =>
+        obtain ⟨ns,code⟩ := p
+        have suffix := (sizes_suffix h.routines data ns code sizes).trans second
+        have drop : wire.drop (wire.length-code.length)=code := by obtain ⟨pre,rfl⟩ := suffix; simp
+        have ref := split_eq wire ns (wire.length-code.length) (Nat.sub_le ..)
+        rw [drop] at ref
+        simp only [Option.map_none] at ref
+        simp only [Option.bind_some]
+        cases win : split wire.length (wire.length-code.length) ns with
+        | none => rw [win] at ref; rw [←ref]; rfl
+        | some p =>
+          obtain ⟨r,m⟩ := p; rw [win,Option.map_some] at ref
+          have starts : positions (wire.length-code.length) ns = (m.start,r.map Span.start) :=
+            split_positions win
+          rw [←ref]
+          simp only [Option.bind_some,pure,Option.map_some,starts,Plan.materialize]
+          <;> rfl
 
 end RegScript.NanoBase.DirectorySpans
