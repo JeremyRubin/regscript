@@ -13,7 +13,7 @@ from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from page_schedule import PAGE_BYTES
 from register_auth import RegisterAuth
 from register_deque import ARRAY_FLAG, ARENA_BYTES, BATCH, BLOCK_COMPUTE_LIMIT, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
-from register_deque import read_directory
+from register_deque import read_directory, read_directory_header
 from register_encoding import ZERO_LENGTHS
 from register_policy import (
     PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word,
@@ -276,7 +276,7 @@ def transaction_reservation(inputs):
         if program is not None:
             if not isinstance(program, bytes) or len(program) > min(MAX_BLOCK_WEIGHT, 16 * physical):
                 raise ScriptFailure("invalid decoded register program size")
-            _, contribution = _deque_header(_Reader(program, 0, len(program)))
+            _, _, contribution = read_directory_header(_Reader(program, 0, len(program)))
             participating = True
         total += 164 + physical if contribution is None else contribution
         # A streaming host can release this decoded buffer before the next input.
@@ -1583,7 +1583,7 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
     else:
         budget = physical + 50 if research else register_work_budget(physical)
     try:
-        machine_type = _DequeMachine if version == DEQUE_LEAF_VERSION else _Machine
+        machine_type = PackedMachine if version == DEQUE_LEAF_VERSION else _Machine
         machine = machine_type(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
         if version == DEQUE_LEAF_VERSION:
             machine.page_reads = tuple(t for t in (schedule, plan) if t is not None)

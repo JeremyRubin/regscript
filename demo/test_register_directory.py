@@ -2,7 +2,7 @@
 
 import unittest
 
-from register_deque import directory_header, encode_program, read_directory, read_directory_header, uint
+from register_deque import directory_header, deque_program, read_directory, read_directory_header, uint
 from register_vm import _Reader
 from script_vm import ScriptFailure
 
@@ -48,7 +48,7 @@ class DirectoryTests(unittest.TestCase):
                 directory_header(*args)
 
     def test_default_layout(self):
-        raw = encode_program([], b"")
+        raw = deque_program([], b"")
         self.assertEqual(raw, bytes.fromhex("00"))
         directory = read_directory(_Reader(raw, 0, len(raw)))
         self.assertEqual(directory.cursor_bytes, 0)
@@ -60,7 +60,7 @@ class DirectoryTests(unittest.TestCase):
 
     def test_cursor_boundary(self):
         main = bytes.fromhex("5d 00 03 01 01 00 00 01 00")
-        raw = encode_program([(2049, 519996)], main, routines=[bytes.fromhex("52 11")])
+        raw = deque_program([(2049, 519996)], main, routines=[bytes.fromhex("52 11")])
         self.assertEqual(raw, bytes.fromhex("09 81 10 bc de 1f 02 52 11") + main)
         directory = read_directory(_Reader(raw, 0, len(raw)))
         self.assertEqual(directory.cursor_bytes, 4)
@@ -68,7 +68,7 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(raw[directory.main_start:], main)
 
     def test_shared_ranges(self):
-        raw = encode_program([], b"\x5c\x07", routines=[b"\x52\x11"] + [b""] * 7)
+        raw = deque_program([], b"\x5c\x07", routines=[b"\x52\x11"] + [b""] * 7)
         self.assertEqual(raw, bytes.fromhex("3f 08 02 00 00 00 00 00 00 00 52 11 5c 07"))
         directory = read_directory(_Reader(raw, 0, len(raw)))
         self.assertEqual(directory.routines, ((10, 12),) * 8)

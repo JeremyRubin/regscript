@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "demo"))
 
 from fips205_spend import make_p2mr_transaction
 from p2mr_transport import encode_program as compress, decode_program
-from register_deque import encode_program
+from register_deque import deque_program
 from register_encoding import Reduction, constant, hash_segments, reduce_bytes
 from register_fips205 import static_repeat
 from register_vm import DEQUE_LEAF_VERSION, PackedMachine
@@ -49,7 +49,7 @@ def measure(binary, name, n, source, instruction, samples):
     if source == "memory":
         setup += bytes.fromhex("b1 60 b0 60")
     body = static_repeat(256, instruction * 16)
-    code = encode_program([], setup + body, contribution=1_000_000)
+    code = deque_program([], setup + body, contribution=1_000_000)
     tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     leaf = tx.context.authenticate_leaf(code, tx.control_block)
     vm = PackedMachine([b""], tx.context, leaf, None, 4_000_000, research=False)

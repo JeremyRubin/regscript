@@ -116,7 +116,7 @@ def read_directory(reader):
                             tuple(bodies), reader.pos)
 
 
-def encode_program(regions, main, *, routines=(), contribution=None):
+def deque_program(regions, main, *, routines=(), contribution=None):
     regions, routines = tuple(regions), tuple(routines)
     prefix = bytearray(directory_header(len(regions), len(routines), contribution))
     if routines and not routines[0]:
@@ -128,27 +128,6 @@ def encode_program(regions, main, *, routines=(), contribution=None):
     for body in routines:
         prefix.extend(uint(len(body)))
     return bytes(prefix) + b"".join(routines) + main
-
-
-def deque_program(banks, main, *, routines=(), contribution=None):
-    """Encode (width code, slot count) declarations and the routine size vector."""
-    banks, routines = tuple(banks), tuple(routines)
-    if len(banks) > MAX_BANKS or len(routines) > 255 or (routines and not routines[0]):
-        raise ValueError("invalid deque program directory")
-    total = 0
-    prefix = bytearray([len(banks)])
-    if contribution is not None:
-        if type(contribution) is not int or not 0 <= contribution <= BLOCK_COMPUTE_LIMIT:
-            raise ValueError("invalid compute contribution")
-        prefix[0] |= 128
-        prefix.extend(uint(contribution))
-    for wire_code, capacity in banks:
-        total += _region_bytes(wire_code, capacity, ValueError)
-        prefix.extend(uint(wire_code) + uint(capacity))
-    if total > ARENA_BYTES:
-        raise ValueError("deque declarations exceed arena")
-    sizes = b"".join(uint(len(body)) for body in routines)
-    return bytes(prefix) + uint(len(routines)) + sizes + b"".join(routines) + main
 
 
 def bank_op(operation, bank, register, age=None, *, literal_age=None):
@@ -182,7 +161,7 @@ def bank_source(bank, mode):
 
 
 def call_routine(number):
-    return bytes([0xb0, CALL]) + uint(number)
+    return bytes([0x5c, number])
 
 
 def batch(visits, arities, cursor_banks, records):
@@ -195,7 +174,7 @@ def batch(visits, arities, cursor_banks, records):
     for routine_id, operands in records:
         if not 0 <= routine_id < len(arities) or len(operands) != arities[routine_id]:
             raise ValueError("invalid batch call")
-        payload.extend(uint(routine_id))
+        payload.append(routine_id)
         for operand in operands:
             if isinstance(operand, bytes):
                 if len(operand) > MAX_WIDTH:
@@ -208,8 +187,8 @@ def batch(visits, arities, cursor_banks, records):
                 payload.extend(bytes((cursor + 1,)) + uint((delta << 1) ^ (delta >> 31)))
     if not payload:
         raise ValueError("empty batch payload")
-    return (bytes((0xb0, BATCH, visits - 1)) + uint(len(payload)) + arities
-            + uint(len(cursor_banks)) + cursor_banks + payload)
+    return (bytes((0x5d, visits - 1)) + uint(len(payload)) + arities
+            + bytes([len(cursor_banks)]) + cursor_banks + payload)
 
 
 class DequeBank:

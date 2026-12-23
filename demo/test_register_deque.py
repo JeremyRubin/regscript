@@ -10,8 +10,9 @@ from register_fips205 import emit, static_repeat
 from register_policy import PolicyOp as P, word
 from register_vm import (
     DEQUE_LEAF_VERSION, MAX_ITEM, Op, STACK_DEST, STACK_LEAF_VERSION,
-    execute_register, hash_widths, policy_const, policy_if, policy_op, stack_items,
+    execute_register, hash_widths, policy_const as flat_const, policy_op, stack_items,
 )
+from register_encoding import branch, constant, hash_segments, verify_equal
 from script_vm import ScriptFailure
 
 
@@ -21,7 +22,7 @@ def run(code, payload=b"", version=DEQUE_LEAF_VERSION):
 
 
 def verify(register, value):
-    return emit(Op.VERIFY_EQUAL, register, 0xff, len(value)) + value
+    return verify_equal(register, value)
 
 
 class RegisterDequeTest(unittest.TestCase):
@@ -47,21 +48,21 @@ class RegisterDequeTest(unittest.TestCase):
         banks = [(MAX_ITEM + len(value), 2)]
         # Drop the short first slot. MOVE must write its new length and
         # copy the second slot without corrupting the borrowed value.
-        start = (policy_const(0, b"x") + bank_op(BankOp.PUSH, 0, 0)
-                 + policy_const(0, value) + bank_op(BankOp.PUSH, 0, 0)
+        start = (constant(0, b"x") + bank_op(BankOp.PUSH, 0, 0)
+                 + constant(0, value) + bank_op(BankOp.PUSH, 0, 0)
                  + bank_op(BankOp.POPFRONT, 0, 1))
         move = policy_op(P.MOVE, STACK_DEST, bank_source(0, 0))
         check = (bank_op(BankOp.POPFRONT, 0, 1) + verify(1, value)
                  + bank_op(BankOp.POP, 0, 1) + verify(1, value))
         result = run(deque_program(banks, start + move + check))
-        # MOVE costs one dispatch, two ticks for the bank read and two for the copy.
-        self.assertEqual(result.budget_spent, 38)
+        # MOVE costs one dispatch and two ticks for the copy.
+        self.assertEqual(result.budget_spent, 35)
         with self.assertRaisesRegex(ScriptFailure, "full"):
             run(deque_program(banks, start + move + move))
 
     def test_indexed_write_preserves_count_and_neighbors_after_wrap(self):
         push = emit(Op.READ, 0, 1) + bank_op(BankOp.WRITE, 0, 0)
-        prefix = static_repeat(4, push) + policy_const(2, word(1)) + policy_const(0, b"x")
+        prefix = static_repeat(4, push) + constant(2, word(1)) + constant(0, b"x")
         body = (prefix + bank_op(BankOp.BWRITE, 0, 0, 0xc2)
                 + bank_op(BankOp.COUNT, 0, 1) + verify(1, word(3))
                 + bank_op(BankOp.POPFRONT, 0, 1) + verify(1, b"b")
@@ -75,7 +76,7 @@ class RegisterDequeTest(unittest.TestCase):
 
     def test_indexed_write_uses_variable_slot_length(self):
         bank = 17
-        body = (policy_const(0, b"abc") + bank_op(BankOp.PUSH, bank, 0)
+        body = (constant(0, b"abc") + bank_op(BankOp.PUSH, bank, 0)
                 + bank_op(BankOp.BWRITE, bank, 1, literal_age=0)
                 + bank_op(BankOp.READ, bank, 2, 0) + verify(2, b"")
                 + bank_op(BankOp.BWRITE, bank, 0, 0) + bank_op(BankOp.READ, bank, 1, 0)
@@ -94,17 +95,16 @@ class RegisterDequeTest(unittest.TestCase):
             run(deque_program(declarations, push_arg), b"\5abcde")
         with self.assertRaisesRegex(ScriptFailure, "undeclared"):
             run(deque_program([], bank_op(BankOp.COUNT, 63, 0)))
-        run(deque_program([], policy_if(0x20, bank_op(BankOp.COUNT, 63, 0))))
+        run(deque_program([], branch(0x20, bank_op(BankOp.COUNT, 63, 0))))
 
     def test_inline_arithmetic_charges_and_word_width(self):
-        # One declaration plus one unit for each eight-byte store and each
-        # bank source in ADD, independent of sharing the same source twice.
+        # Both inline reads are covered by the ADD dispatch.
         src = bank_source(0, 0)
-        base = policy_const(0, word(5)) + bank_op(BankOp.WRITE, 0, 0)
+        base = constant(0, word(5)) + bank_op(BankOp.WRITE, 0, 0)
         result = run(deque_program([(8, 2)], base + policy_op(P.ADD, 1, src, src) + verify(1, word(10))))
-        self.assertEqual((result.decoded_positions, result.budget_spent), (4, 14))
+        self.assertEqual((result.decoded_positions, result.budget_spent), (4, 12))
         with self.assertRaisesRegex(ScriptFailure, "eight-byte word"):
-            run(deque_program([(521, 1)], policy_const(0, b"\5") + bank_op(BankOp.WRITE, 0, 0)
+            run(deque_program([(521, 1)], constant(0, b"\5") + bank_op(BankOp.WRITE, 0, 0)
                               + policy_op(P.ADD, 1, src, 0x10)))
 
     def test_width_bounds_and_header_scan(self):
@@ -114,8 +114,8 @@ class RegisterDequeTest(unittest.TestCase):
             uint(1) + uint(1040) + uint(1000) + b"\0",
             bytes.fromhex("01 80 00 01 00"), bytes.fromhex("01 00 01 00"),
             bytes.fromhex("00 01 00"), bytes.fromhex("00 02 02 02 b0 15"),
-            deque_program([], policy_if(0x20, bytes.fromhex("b0 40 ff 80 00"))),
-            deque_program([], policy_if(0x20, bytes.fromhex("bf 60"))),
+            deque_program([], branch(0x20, bytes.fromhex("b0 40 ff 80 00"))),
+            deque_program([], branch(0x20, bytes.fromhex("bf 60"))),
         ):
             with self.subTest(code=code.hex()), self.assertRaises(ScriptFailure):
                 run(code)
@@ -126,7 +126,7 @@ class RegisterDequeTest(unittest.TestCase):
                 + bank_op(BankOp.READ, 0, 1, 2) + verify(1, bytes(2))
                 + bank_op(BankOp.POPFRONT, 1, 1) + verify(1, b"")
                 + bank_op(BankOp.COUNT, 1, 1) + verify(1, word(1))
-                + policy_const(0, b"xy") + bank_op(BankOp.BWRITE, 0, 0, 1)
+                + constant(0, b"xy") + bank_op(BankOp.BWRITE, 0, 0, 1)
                 + bank_op(BankOp.READ, 0, 1, 1) + verify(1, b"xy")
                 + bank_op(BankOp.POP, 0, 1) + verify(1, bytes(2))
                 + bank_op(BankOp.PUSH, 0, 0) + bank_op(BankOp.COUNT, 2, 1) + verify(1, word(0)))
@@ -153,26 +153,27 @@ class RegisterDequeTest(unittest.TestCase):
                 body = static_repeat(1, body)
             return body
 
-        run(deque_program([], nest(call_routine(0), 2), routines=[nest(policy_const(0, b""), 2)]))
+        run(deque_program([], nest(call_routine(0), 2), routines=[nest(constant(0, b""), 2)]))
         with self.assertRaisesRegex(ScriptFailure, "nesting"):
-            run(deque_program([], nest(call_routine(0), 3), routines=[nest(policy_const(0, b""), 2)]))
-        for invalid in (call_routine(0), b"\xf0"):
+            run(deque_program([], nest(call_routine(0), 3), routines=[nest(constant(0, b""), 2)]))
+        run(deque_program([], b"\x52\x20", routines=[branch(0x20, b"\xf0")]))
+        for invalid in (call_routine(0), batch(1, [0], [], [(0, [])])):
             with self.subTest(invalid=invalid.hex()), self.assertRaises(ScriptFailure):
-                run(deque_program([], b"\xf0", routines=[policy_if(0x20, invalid)]))
-        with self.assertRaisesRegex(ScriptFailure, "routine call"):
-            run(deque_program([], policy_if(0x20, call_routine(0))))
+                run(deque_program([], b"\xf0", routines=[branch(0x20, invalid)]))
+        with self.assertRaisesRegex(ScriptFailure, "undeclared routine"):
+            run(deque_program([], branch(0x20, call_routine(0))))
 
     def test_call_and_batch_combined_if_depth(self):
-        body = policy_if(0x20, policy_const(0, b""))
+        body = branch(0x20, constant(0, b""))
         for invoke in (call_routine(1), batch(1, [0, 0], [], [(1, [])])):
             with self.subTest(invoke=invoke.hex()):
                 main = invoke
                 for _ in range(31):
-                    main = policy_if(0x11, main)
+                    main = branch(0x11, main)
                 run(deque_program([], main, routines=[body, b""]))
                 # The callee's second IF counts even inside its skipped arm.
                 with self.assertRaisesRegex(ScriptFailure, "nesting limit"):
-                    run(deque_program([], main, routines=[policy_if(0x20, body), b""]))
+                    run(deque_program([], main, routines=[branch(0x20, body), b""]))
 
     def test_previous_routine_body_with_distinct_batch_arities(self):
         body = verify(0, b"a") + verify(1, b"b")
@@ -206,33 +207,33 @@ class RegisterDequeTest(unittest.TestCase):
 
     def test_batch_work(self):
         schedule = batch(2, [1], [], [(0, [b"x"])])
-        body = policy_const(1, b"")
+        body = constant(1, b"")
         report = run(deque_program([], schedule, routines=[body]))
         self.assertEqual((report.decoded_positions, report.budget_spent), (5, 13))
 
     def test_batch_structural_validation_in_skipped_branches(self):
         # Any malformed operand or undeclared cursor is rejected before execution.
-        for bad in ("b1 3e 00 01 00 00 00", "b0 3e 00 00 00 00",
-                    "b0 3e 00 01 10 00 00", "b0 3e 00 01 00 00 01",
-                    "b0 3e 00 01 00 01 01 00", "b0 3e 00 03 01 00 00 01 00",
-                    "b0 3e 00 04 01 00 00 00 80 00", "b0 3e 00 04 01 00 00 00 89 04"):
+        for bad in ("5d 00 01 00 00", "5d 00 00 00 00",
+                    "5d 00 01 10 00 00", "5d 00 01 00 00 01",
+                    "5d 00 01 00 01 01 00", "5d 00 03 01 00 00 01 00",
+                    "5d 00 04 01 00 00 00 80 00", "5d 00 04 01 00 00 00 89 04"):
             with self.subTest(bad=bad), self.assertRaises(ScriptFailure):
-                run(deque_program([(1, 1)], policy_if(0x20, bytes.fromhex(bad)),
-                                  routines=[policy_const(0, b"")]))
+                run(deque_program([(1, 1)], branch(0x20, bytes.fromhex(bad)),
+                                  routines=[constant(0, b"")]))
         calls = batch(1, [0], [0], [(0, [])])
-        fits = deque_program([(1, 519996)], calls, routines=[policy_const(0, b"")])
+        fits = deque_program([(1, 519996)], calls, routines=[constant(0, b"")])
         run(fits)
         with self.assertRaisesRegex(ScriptFailure, "cursors exceed arena"):
-            run(deque_program([(1, 519997)], policy_if(0x20, calls),
-                              routines=[policy_const(0, b"")]))
-        with self.assertRaisesRegex(ScriptFailure, "invalid batch position"):
+            run(deque_program([(1, 519997)], branch(0x20, calls),
+                              routines=[constant(0, b"")]))
+        with self.assertRaisesRegex(ScriptFailure, "routine invocation"):
             run(deque_program([], b"\xf0", routines=[calls]))
         nested = batch(1, [0], [], [(0, [])])
         for _ in range(4):
             nested = static_repeat(1, nested)
-        with self.assertRaisesRegex(ScriptFailure, "invalid batch position"):
-            run(deque_program([], nested, routines=[policy_const(0, b"")]))
-        deep = policy_const(0, b"")
+        with self.assertRaisesRegex(ScriptFailure, "loop nesting"):
+            run(deque_program([], nested, routines=[constant(0, b"")]))
+        deep = constant(0, b"")
         for _ in range(4):
             deep = static_repeat(1, deep)
         with self.assertRaisesRegex(ScriptFailure, "nesting limit"):
@@ -253,28 +254,27 @@ class RegisterDequeTest(unittest.TestCase):
             run(deque_program([], bytes.fromhex("b0 40")))
 
     def test_unassigned_policy_markers(self):
-        for kind in (0x0c, 0x0d, 0x0f, *range(0x16, 0x1c)):
+        for kind in (3, *range(0x0d, 0x15), *range(0x18, 0x24)):
             for dst in range(16):
                 marker = bytes((0xb0 + dst, kind))
                 run(deque_program([], marker + b"\xb0"))
-                run(deque_program([], policy_if(0x20, static_repeat(1, marker))), b"unused")
-                run(deque_program([], policy_const(0, marker) + verify(0, marker)))
-                with self.assertRaises(ScriptFailure):
-                    run(deque_program([], b"", routines=[marker]))
+                run(deque_program([], branch(0x20, static_repeat(1, marker))), b"unused")
+                run(deque_program([], constant(0, marker) + verify(0, marker)))
+                self.assertEqual(run(deque_program([], b"\x52\x20", routines=[marker])).decoded_positions, 0)
 
     def test_hash_programs_by_leaf_version(self):
-        prefix = policy_const(0, b"abc")
+        prefix = constant(0, b"abc")
         for kind, hexdigest in (
             (0x0c, "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"),
             (0x0d, "a9993e364706816aba3e25717850c26c9cd0d89d"),
             (0x0f, "bb1be98c142444d7a56aa3981c3942a978e4dc33"),
         ):
             with self.subTest(kind=kind):
-                code = prefix + bytes((0xb1, kind, 0)) + verify(1, bytes.fromhex(hexdigest))
+                code = flat_const(0, b"abc") + bytes((0xb1, kind, 0, 0xc1, 255, 20)) + bytes.fromhex(hexdigest)
                 run(code, version=STACK_LEAF_VERSION)
         digest = sha256(b"abc").digest()
-        code = (prefix + emit(Op.HASH, 1, 32, 1, 0) + verify(1, digest)
-                + policy_op(P.HASH256, 1, 0) + verify(1, sha256(digest).digest()))
+        code = (prefix + hash_segments(1, 32, 0) + verify(1, digest)
+                + hash_segments(1, 32, 0) + hash_segments(1, 32, 1) + verify(1, sha256(digest).digest()))
         self.assertEqual(run(deque_program([], code)).hash_calls, 3)
 
     def test_zero_round_chain_reuses_its_consumed_state_slot(self):
@@ -283,7 +283,7 @@ class RegisterDequeTest(unittest.TestCase):
         # With start == end the output borrows that same slot on push.
         chain = emit(Op.CHAIN, STACK_DEST, bank_source(0, 0), 0x11, 1,
                      hash_widths(1, len(value)), 1, stack_items(1))
-        body = (policy_const(STACK_DEST, value) + chain
+        body = (constant(STACK_DEST, value) + chain
                 + bank_op(BankOp.POP, 0, 1) + verify(1, value))
         result = run(deque_program([(MAX_ITEM + len(value), 1)], body))
         self.assertEqual((result.hash_calls, result.hash_compression_blocks), (0, 0))
@@ -297,7 +297,7 @@ class RegisterDequeTest(unittest.TestCase):
             with self.subTest(mode=mode):
                 path = emit(Op.PATH, STACK_DEST, 0x20, 0x10, mode, hash_widths(1, len(value)),
                             bank_source(0, 0))
-                body = (policy_const(STACK_DEST, value) + path
+                body = (constant(STACK_DEST, value) + path
                         + pop + verify(0, expected) + pop + verify(0, value))
                 result = run(deque_program([(MAX_ITEM + len(value), 2)], body))
                 self.assertEqual((result.hash_calls, result.hash_compression_blocks), (calls, calls))

@@ -100,8 +100,8 @@ def verify(source):
     return bytes([0x52, source])
 
 
-def load_curve(slot, curve):
-    return bytes([0x55, slot, curve])
+def load_builtin_curve(curve):
+    return bytes([0x55, 0]) + compact_size(curve)
 
 
 def timelock(mode, source):

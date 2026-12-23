@@ -10,11 +10,12 @@ from fixtures import VECTOR_DIR, load_vector
 from inline_repeat import read_compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program, relay_programs
 from register_deque import batch, call_routine, deque_program
+from register_encoding import branch, constant, load_builtin_curve, verify
 from register_fips205 import emit
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import (
     BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, Op, PolicyOp,
-    policy_arg, policy_const, policy_if, policy_op,
+    policy_arg, policy_op,
 )
 from script_vm import ScriptFailure, serialize_witness, witness_size
 
@@ -39,14 +40,19 @@ class TransactionValidationTests(unittest.TestCase):
             verify_register_transaction([spending_input(code, stream=bytes(8192), item=stale)],
                                         BLOCK_COMPUTE_LIMIT)
 
+    def test_raw_directory_shares_zstd_prefix(self):
+        code = deque_program([(1, 1)] * 4, constant(0, b"x"))
+        self.assertEqual(code[:1], ZSTD)
+        _, (receipt,) = verify_register_transaction([spending_input(code)], BLOCK_COMPUTE_LIMIT)
+        self.assertEqual(receipt.decoded_positions, 1)
+
     def test_page_lifetime_depends_on_executed_arm(self):
-        # This raw program starts with 04. Its 13-byte directory and
+        # The 12-byte directory and
         # routine exactly fill pages 0..63. Main first touches page 64.
-        routine = policy_const(0, bytes(507)) * 255 + policy_const(0, bytes(494))
+        routine = constant(0, bytes(508)) * 255 + constant(0, bytes(496))
         for invoke in (call_routine(0), batch(1, [0], [], [(0, [])])):
-            main = policy_arg(0) + policy_if(0, invoke) + emit(Op.SIGHASH, 1, 0x40)
+            main = policy_arg(0) + policy_op(PolicyOp.SIZE, 1, 0) + branch(1, invoke) + emit(Op.SIGHASH, 1, 0x40)
             code = deque_program([(1, 1)] * 4, main, routines=[routine])
-            self.assertEqual(code[:1], ZSTD)
             self.assertEqual(len(code), WHOLE_LIMIT + len(main))
             annex = b"\x50" + bytes(8192)
             tx = make_p2mr_transaction(code, annex, leaf_version=DEQUE_LEAF_VERSION)
@@ -135,9 +141,9 @@ class TransactionValidationTests(unittest.TestCase):
 
     def test_signature_commits_to_both_inputs(self):
         secret = (1).to_bytes(32, "big")
-        body = (policy_op(PolicyOp.LOADCURVE, 0, 0, 0) + policy_const(0, bip340.pubkey_gen(secret))
+        body = (load_builtin_curve(0) + constant(0, bip340.pubkey_gen(secret))
                 + emit(Op.READ, 1, 64) + emit(Op.SIGHASH, 2, 0)
-                + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2) + policy_op(PolicyOp.VERIFY, 0, 3))
+                + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2) + verify(3))
         first = spending_input(deque_program([], body, contribution=0))
         second = spending_input(deque_program([], b"", contribution=64), index=1)
         contexts = [first.context, second.context]

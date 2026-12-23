@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import unittest
 
-from register_deque import encode_program
+from register_deque import deque_program
 from register_vm import scan_program
 from script_vm import ScriptFailure
 
@@ -49,7 +49,7 @@ class PackedScanTests(unittest.TestCase):
 
     def test_batch_high_ids(self):
         main = bytes([0x5d, 0, 1]) + bytes(255) + bytes([0, 254])
-        code = encode_program([], main, routines=[b"\x52\x11"] + [b""] * 254)
+        code = deque_program([], main, routines=[b"\x52\x11"] + [b""] * 254)
         self.assertFalse(scan_program(code)[2])
         with self.assertRaises(ScriptFailure):
             scan_program(code[:-1] + b"\xff")
@@ -58,11 +58,11 @@ class PackedScanTests(unittest.TestCase):
         body = b"\x52\x11"
         for _ in range(32):
             body = bytes([0x53, 0x11, len(body), 0]) + body
-        _, routines, marker = scan_program(encode_program([], b"", routines=[body, b""]))
+        _, routines, marker = scan_program(deque_program([], b"", routines=[body, b""]))
         self.assertFalse(marker)
         self.assertEqual([r.if_depth for r in routines], [32, 32])
         with self.assertRaises(ScriptFailure):
-            scan_program(encode_program([], bytes([0x53, 0x11, len(body), 0]) + body))
+            scan_program(deque_program([], bytes([0x53, 0x11, len(body), 0]) + body))
 
 
 def run_packed(code, payload=b"", budget=680):
@@ -149,7 +149,7 @@ class PackedSpendTests(unittest.TestCase):
     def test_slh_spend(self):
         from fips205_adapter import generate_keypair, has_slh_dsa, sign, verify
         from fips205_spend import make_p2mr_transaction
-        from register_fips205 import initial_stack, packed_verifier
+        from register_fips205 import initial_stack, deque_verifier
         from register_vm import DEQUE_LEAF_VERSION, PackedMachine
         from script_vm import witness_size
 
@@ -158,7 +158,7 @@ class PackedSpendTests(unittest.TestCase):
         private, public = generate_keypair()
         for opening in ("witness", "embedded", "reconstructed"):
             with self.subTest(opening=opening):
-                code = packed_verifier(public, opening=opening)
+                code = deque_verifier(public, opening=opening)
                 tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
                 message = tx.context.digest(code, 0xffffffff)
                 signature = sign(private, message)

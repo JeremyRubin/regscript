@@ -5,7 +5,7 @@ from hashlib import sha256
 
 from compact_fips205 import key_fields
 from register_deque import deque_program
-from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, policy_const, stack_items
+from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, stack_items
 
 ITERATION = 48
 BYTE_UNITS = 128
@@ -92,38 +92,10 @@ def stack_program(public_key, *, indexed_digits=False):
     return _program(public_key, wots, stack_results=True)
 
 
-def deque_verifier(public_key, *, prefix=b"", opening="witness"):
-    """Collect at most 35 fixed-size FORS roots or WOTS endpoints at a time."""
-    # Bank 0 holds the roots, freeing r14 for the common layer address.
-    chain_prefix = (Reg.ROOTS, byte(0), Reg.KEYPAIR, zeros(3), ITERATION)
-    wots = _stack_wots(False, chain_prefix)
-    body = _program(public_key, wots, stack_results=True, deque_layout=True, opening=opening)
-    return deque_program([(16, 35)], prefix + body)
-
-
-def _metadata(public_key, stack_results, split_header, opening):
+def _metadata(public_key, stack_results):
     r = Reg
-    if opening in ("embedded", "reconstructed"):
-        padded, header = key_fields(public_key)
-        load_pad = (policy_const(r.PADDED_SEED, padded) if opening == "embedded" else
-                    emit(Op.JOIN, r.PADDED_SEED, 5, r.SEED, *([zeros(12)] * 4)))
-        return b"".join((policy_const(r.SEED, header[:16]), load_pad,
-                         policy_const(r.PUBLIC_ROOT, header[16:32]),
-                         policy_const(r.HEADER, header[32:])))
-    if opening != "witness":
-        raise ValueError("unknown SLH opening")
     commitment = sha256(b"".join(key_fields(public_key))).digest()
     verify = emit(Op.VERIFY_EQUAL, r.INNER, LITERAL, len(commitment)) + commitment
-    if split_header:
-        # These reads reproduce the original two committed fields in order.
-        return b"".join((
-            emit(Op.READ, r.PADDED_SEED, 64),
-            emit(Op.READ, r.SEED, 16),
-            emit(Op.READ, r.PUBLIC_ROOT, 16),
-            emit(Op.READ, r.HEADER, 32),
-            emit(Op.HASH, r.INNER, 32, 4, r.PADDED_SEED, r.SEED, r.PUBLIC_ROOT, r.HEADER),
-            verify,
-        ))
     if stack_results:
         # Read the same commitment preimage in two pieces. The MGF seed
         # and public root still come from their original byte offsets.
@@ -146,7 +118,7 @@ def _metadata(public_key, stack_results, split_header, opening):
     ))
 
 
-def _program(public_key, wots, *, stack_results, deque_layout=False, opening="witness"):
+def _program(public_key, wots, *, stack_results):
     r = Reg
     if stack_results:
         # Stack-producing loops leave roots in ascending FIPS order.
@@ -163,18 +135,11 @@ def _program(public_key, wots, *, stack_results, deque_layout=False, opening="wi
         widths = (4, 16)
         lane_padding = ()
     address = (r.PADDED_SEED, ITERATION, r.TREE)
-    if deque_layout:
-        # Bank 0 holds the roots. Reuse r14 for the layer's address prefix
-        # before the WOTS loop replaces the outer ordinal with a chain index.
-        prefix = emit(Op.JOIN, r.ROOTS, len(address), *address)
-        address = (r.ROOTS,)
-        header = (r.SEED, r.PUBLIC_ROOT, r.HEADER)
-    else:
-        prefix = emit(Op.JOIN, r.PREFIX, 5 + len(lane_padding),
-                      *address, byte(0), r.KEYPAIR, *lane_padding)
-        header = (r.HEADER,)
+    prefix = emit(Op.JOIN, r.PREFIX, 5 + len(lane_padding),
+                  *address, byte(0), r.KEYPAIR, *lane_padding)
+    header = (r.HEADER,)
     return b"".join((
-        _metadata(public_key, stack_results, split_header=deque_layout, opening=opening),
+        _metadata(public_key, stack_results),
         emit(Op.READ, r.R, 16),
         emit(Op.SIGHASH, r.SIGHASH, 0),
         emit(Op.HASH, r.INNER, 32, 2 + len(header), r.R, *header, r.SIGHASH),
@@ -214,9 +179,8 @@ def initial_stack(signature, public_key):
     return (fields, *(signature[i:i + 16] for i in range(0, len(signature), 16)))
 
 
-def packed_verifier(public_key, *, prefix=b"", opening="witness"):
+def deque_verifier(public_key, *, prefix=b"", opening="witness"):
     """Compile the declared 35-slot SHA2-128s verifier for the packed leaf."""
-    from register_deque import encode_program
     from register_encoding import (
         Reduction, constant, digits, hash_segments, reduce_bytes, slice_value, verify_equal, zeros,
     )
@@ -275,4 +239,4 @@ def packed_verifier(public_key, *, prefix=b"", opening="witness"):
             slice_value(r.TREE, r.TREE, 0, 55, 8)),
         verify_equal(r.NODE, r.PUBLIC_ROOT),
     ))
-    return encode_program([(16, 35)], body)
+    return deque_program([(16, 35)], body)
