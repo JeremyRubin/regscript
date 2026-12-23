@@ -28,21 +28,23 @@ private def host : ReleaseMachine.Host where
   context := ⟨id, id, id, fun _ _ _ _ => false, fun _ _ => none, 0, 0, 0⟩
   schnorr := fun _ _ _ _ => none
 
-private def literal (n : Nat) : Bytes :=
-  [0xb0,0,253,n.toUInt8,(n/256).toUInt8] ++ List.replicate n 0
-
--- Make large uncalled routines out of valid CONST instructions.
+-- Fill unused routine bodies with JOINs. Leave room for a final
+-- two-byte instruction even when the requested length is 1 mod 66.
 private def padding (n : Nat) : Bytes :=
-  (List.replicate (n/512) (literal 507)).flatten ++ literal (n%512-5)
+  let k := (n-2)/66
+  let join := fun count : Nat => [0x60,count.toUInt8] ++ List.replicate count 0x11
+  let rest := n-66*k
+  (List.replicate k (join 64)).flatten ++
+    (if rest=67 then [0xb0,0x15,0x11] ++ join 62 else join (rest-2))
 
-/-- The ten-byte directory puts routine 0 and its alias 1 on page 0.
+/-- The nine-byte directory puts routine 0 and its alias 1 on page 0.
 Routine 3 starts on page 1. Padding routines 2 and 4 place main at
 the desired address. -/
 private def program (base : Nat) (main : Bytes) : Bytes :=
   let n := base-2051
-  let sizes : Bytes := [0,5,3,0,0xf3,15,3,(128+n%128).toUInt8,
+  let sizes : Bytes := [40,3,0,0xf4,15,3,(128+n%128).toUInt8,
     (128+n/128%128).toUInt8,(n/16384).toUInt8]
-  sizes ++ [0xb0,0,0] ++ padding 2035 ++ [0xb1,0,0] ++ padding n ++ main
+  sizes ++ [0xb0,0x15,0x11] ++ padding 2036 ++ [0xb1,0x15,0x11] ++ padding n ++ main
 
 private def run (slot : UInt8) (base : Nat) (main : Bytes) (stream : Bytes := []) :
     Option (Nat × Nat) := do
@@ -54,37 +56,39 @@ private def run (slot : UInt8) (base : Nat) (main : Bytes) (stream : Bytes := []
 
 -- The witness selects the call to alias 1. The same schedule
 -- accepts the skipped arm and rejects a call to an overwritten page.
-private def branch : Bytes := [0xb0,1,0xb0,0x14,0,3,0,0xb0,0x3f,1]
-#guard run 0 boundary branch [0] == some (2, 64)
-#guard run 0 boundary branch [1,1] == none
-#guard run 1 boundary branch [1,1] == some (4, 64)
+private def branch : Bytes := [0,8,0x53,0,2,0,0x5c,1]
+#guard run 0 boundary branch (List.replicate 8 0) == some (2, 64)
+#guard run 0 boundary branch (List.replicate 8 1) == none
+#guard run 1 boundary branch (List.replicate 8 1) == some (4, 64)
+#guard run 1 boundary branch (List.replicate 7 0 ++ [0x80]) == some (4, 64)
+#guard run 1 boundary ([0,1] ++ branch.drop 2) [1] == none
 
 -- Structural SUCCESS performs no execution reads.
 #guard run 0 boundary [0xf0] == some (0, 0)
 
 -- REPEAT's body straddles the eviction. Only the second iteration
 -- would read the evicted first byte.
-private def repeatBody (last : UInt8) : Bytes := [0x50,last,3,0xb1,0,0]
+private def repeatBody (last : UInt8) : Bytes := [0x50,last,3,0xb1,0x15,0x11]
 #guard run 63 (boundary-4) (repeatBody 0) == some (2, 64)
 #guard run 63 (boundary-4) (repeatBody 1) == none
 #guard run 0 (boundary-4) (repeatBody 1) == some (3, 64)
 
 -- BATCH has two zero-arity records. Each call happens before the
--- next record. At boundary-11 the first call needs page 0 just before
+-- next record. At boundary-10 the first call needs page 0 just before
 -- the second record evicts it. A second visit must reread record 0.
-private def batch (last : UInt8) : Bytes := [0xb0,0x3e,last,2,0,0,0,0,0,0,0,3]
-#guard run 0 (boundary-11) (batch 0) == some (5, 64)
-#guard run 0 (boundary-11) (batch 1) == none
-#guard run 63 (boundary-11) (batch 1) == none
+private def batch (last : UInt8) : Bytes := [0x5d,last,2,0,0,0,0,0,0,0,3]
+#guard run 0 (boundary-10) (batch 0) == some (5, 64)
+#guard run 0 (boundary-10) (batch 1) == none
+#guard run 63 (boundary-10) (batch 1) == none
 
 -- Move both records into page 64. The header on page 63 is read
 -- once, so revisiting the records needs no expired bytes.
-#guard run 63 (boundary-10) (batch 1) == some (9, 64)
+#guard run 63 (boundary-9) (batch 1) == some (9, 64)
 
 -- A record with one literal argument must finish reading the argument
 -- on page 64 before invoking routine 0.
-private def literalRecord : Bytes := [0xb0,0x3e,0,4,1,0,0,0,0,0,0,0,1,42]
-#guard run 0 (boundary-13) literalRecord == none
-#guard run 1 (boundary-13) literalRecord == some (3, 64)
+private def literalRecord : Bytes := [0x5d,0,4,1,0,0,0,0,0,0,0,1,42]
+#guard run 0 (boundary-12) literalRecord == none
+#guard run 1 (boundary-12) literalRecord == some (3, 64)
 
 end RegScript.ExecutionExamples

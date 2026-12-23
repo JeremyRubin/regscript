@@ -98,12 +98,9 @@ theorem range_eq (d : Directory) (definition : Bool) (e : Effects σ) (call : In
                       | none => simp [enter, execInstr, cost, read]
                       | some pair =>
                         obtain ⟨value, t⟩ := pair
-                        cases value with
-                        | nil => simp [enter, execInstr, cost, read, rEq, inner]
-                        | cons b bs =>
-                          cases bs with
-                          | cons hd tail => cases b <;> simp [enter, execInstr, cost, read]
-                          | nil =>
-                            by_cases one : b = 1 <;> simp [enter, execInstr, cost, read, one, lEq, inner]
+                        cases test : branchTruth cond value with
+                        | none => simp [enter, execInstr, cost, read, test]
+                        | some b => cases b <;>
+                            simp [enter, execInstr, cost, read, test, lEq, rEq, inner]
 
 end RegScript.ReleaseReplay

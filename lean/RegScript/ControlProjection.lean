@@ -57,15 +57,9 @@ mutual
     | branch sel yes no =>
       apply bindMap (pair view) _ (rel.source _ _ _)
       rintro ⟨v,st⟩
-      cases v with
-      | nil => exact list_project ords (ifs+1) st no
-      | cons v tail =>
-        cases tail with
-        | nil =>
-          by_cases one : v = 1
-          · subst v; exact list_project ords (ifs+1) st yes
-          · simp [one, pair]
-        | cons => by_cases one : v = 1 <;> simp [one,pair]
+      cases test : branchTruth sel v with
+      | none => simp [pair, test]
+      | some b => cases b <;> simp [pair, test, list_project]
     | loop last size body =>
       by_cases ok : 0 < size
       · simp only [guard,ok,if_true,bind,pure,Option.bind_some]

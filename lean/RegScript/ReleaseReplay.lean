@@ -21,10 +21,7 @@ def enter (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs offset : Na
     return .loop (← e.debit ((body.length+7)/8) s)
   | .ordinary (.branch cond _ _ _ _) =>
     let (value, s) ← e.source ords cond s
-    match value with
-    | [] => return .branch false s
-    | [1] => return .branch true s
-    | _ => none
+    return .branch (← branchTruth cond value) s
   | .ordinary .success => none
 
 /-- Execution reads the selected IF range and rereads a REPEAT body for

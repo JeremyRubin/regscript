@@ -102,6 +102,7 @@ theorem enter_fits (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs po
         simp only [Option.bind_eq_some_iff] at out
         obtain ⟨⟨value,u⟩,_,out⟩ := out
         dsimp only at out
-        split at out <;> cases out <;> trivial
+        obtain ⟨_,_,done_⟩ := out
+        cases done_; trivial
 
 end RegScript.CSource.ExecRange

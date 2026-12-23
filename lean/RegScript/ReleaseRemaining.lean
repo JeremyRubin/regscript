@@ -312,11 +312,10 @@ mutual
     | branch sel yes no =>
       obtain ⟨⟨value,v⟩,src,rest⟩ := Option.bind_eq_some_iff.mp ran
       have left := Nat.le_trans (ok.source os sel _ _ src) bound
-      dsimp only at rest
-      split at rest
-      · exact Nat.le_trans (listBound e ok call calls os (ifs+1) v no t rest) left
-      · exact Nat.le_trans (listBound e ok call calls os (ifs+1) v yes t rest) left
-      · contradiction
+      obtain ⟨choice,_,arm⟩ := Option.bind_eq_some_iff.mp rest
+      cases choice
+      · exact Nat.le_trans (listBound e ok call calls os (ifs+1) v no t arm) left
+      · exact Nat.le_trans (listBound e ok call calls os (ifs+1) v yes t arm) left
     | loop last len body =>
       obtain ⟨_,_,next⟩ := Option.bind_eq_some_iff.mp ran
       obtain ⟨v,fee,rest⟩ := Option.bind_eq_some_iff.mp next

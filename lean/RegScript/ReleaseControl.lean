@@ -209,6 +209,14 @@ def runAtom (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
       debit := e.debit, peek := e.peek, write := e.write, dispatch := e.dispatch,
       call := fun id ord => call (ord :: ords) ifs id } batch s
 
+/-- Register and bank conditions require words. Zero vectors are false
+at every length. Other sources are true if any byte is nonzero. -/
+def branchTruth (selector : UInt8) (xs : Bytes) : Option Bool :=
+  if (decide (selector.toNat < 15) || decide (selector.toNat ≥ 64)) && xs.length != 8
+  then none
+  else if decide (selector.toNat < 32) || decide (selector.toNat ≥ 48)
+  then some (xs.any (· != 0)) else some false
+
 mutual
   def execInstr (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
       (s : σ) (i : Instr) : Option σ := do
@@ -217,10 +225,8 @@ mutual
     | .atom offset a => runAtom e call ords ifs offset s a
     | .branch cond yes no =>
       let (value, s) ← e.source ords cond s
-      match value with
-      | [] => execList e call ords (ifs+1) s no
-      | [1] => execList e call ords (ifs+1) s yes
-      | _ => none
+      if ← branchTruth cond value then execList e call ords (ifs+1) s yes
+      else execList e call ords (ifs+1) s no
     | .loop last size body =>
       guard (size > 0)
       let s ← e.debit ((size+7)/8) s
