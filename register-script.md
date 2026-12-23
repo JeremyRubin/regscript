@@ -610,8 +610,8 @@ strings `z0` through `z15` each supply zero. The source `i` supplies
 the active loop ordinal. These immediate values produce eight-byte
 words.
 For an integer `x`, `word(x) = BE(x mod 2^64, 8)`. Byte operations and
-hashes consume these eight bytes directly. `LT` interprets its words
-as signed two's-complement values. `MUL` uses the unsigned bit patterns.
+hashes consume these eight bytes directly. `LT` and `MUL` interpret each
+word as an unsigned integer from 0 through $2^{64}-1$.
 
 Boolean conversion regards the empty string, all-zero strings and
 strings of zero bytes followed by `80` as false. All other strings are
@@ -630,8 +630,11 @@ boolean conversion is false.
 | `SUB (dst:dest) (a:word-source) (b:word-source)` | Return the difference `a − b` as a word, wrapping modulo $2^{64}$. |
 | `MUL (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source)` | Multiply two words and write both halves as specified below. |
 | `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | Return numerical equality. |
-| `LT (dst:dest) (a:word-source) (b:word-source)` | Return the result of testing `a < b` with signed words. |
+| `LT (dst:dest) (a:word-source) (b:word-source)` | Return `01` if `a < b` under unsigned ordering, otherwise the empty string. |
 | `SUM_ABS (dst:dest) (src:scalar[0..64]) (pivot:u8) (out:u8[1..8])` | For each unsigned byte `b` of `src`, sum `abs(pivot − b)`. Return the sum as `BE(sum,out)`. Require at most 64 source bytes and `1 ≤ out ≤ 8`. |
+
+For example, `SUB r0 b0 b1;` sets `r0` to $2^{64}-1$. Then
+`LT r1 b0 r0;` writes `01` and `LT r1 r0 b0;` writes the empty string.
 
 `MUL r0 r1 r2 r3;` multiplies `r2` by `r3` and writes the high
 half to `r1` and the low half to `r0`. Read both sources before
@@ -1536,9 +1539,10 @@ for memory operands. A historical trial used them to read a byte at the
 loop ordinal. [`READ`](#op-read)
 
 Wrapping addition and subtraction let a program perform arithmetic on
-machine words using the existing numeric instructions. A program that
-requires an exact signed sum must bound its operands or check for signed
-overflow. The full product lets a program propagate carries when
+machine words using the existing numeric instructions. After
+`ADD r2 r0 r1;`, `LT r3 r2 r0;` detects a carry. Before subtracting
+`r1` from `r0`, `LT r3 r0 r1;` detects a borrow.
+The full product lets a program propagate carries when
 multiplying multiword field elements. The standard 182-byte SLH-DSA
 program instead uses bit fields, hash chains and Merkle paths. The
 arithmetic study measures the two uses separately.
