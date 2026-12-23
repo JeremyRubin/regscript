@@ -109,19 +109,44 @@ private def readLiteral : Option Fee := do
       (.op "&&" "int" _ (.convert .integral "int" pay)) _) _))]] ← arm "P_CONST" | none
   readFee pay
 
-/-- The implicit conversion disappears when size_t is uint64_t. -/
-private def readSize : Option (Nat → UInt64) := do
-  let [.ret (.convert .truth "_Bool" (.op "&&" "int" _
-      (.convert .integral "int" (.call "_Bool" (.convert .function _ (.fn "write_word" _))
-        [.load (.param "m" "Machine *"),.load (.param "dst" "unsigned int"),arg]))))] ←
-    arm "P_SIZE" | none
-  let x := match arg with
-    | .convert .integral "uint64_t" v => v
-    | v => v
-  guard (len "a" x)
-  return Nat.toUInt64
+private def position : Expr → Bool
+  | .arrow "pos" "size_t" (.load (.param "r" "Reader *")) => true
+  | _ => false
 
-def size := readSize.get (by rfl)
+private def inputBytes : Expr → Bool
+  | .arrow "bytes" "RsSpan" (.load (.param "r" "Reader *")) => true
+  | _ => false
+
+private def widen : Expr → Expr
+  | .convert .integral "uint64_t" v => v
+  | v => v
+
+/-- The program selector is inspected only while a byte is available.
+Both paths promote a size_t to the word written to the destination. -/
+private def readSize : Option (Nat × (Nat → UInt64)) := do
+  let [.branch (.op "&&" "int"
+        (.op "&&" "int" (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
+          (.op "<" "int" (.load p) (.load (.dot "len" "size_t" span))))
+        (.op "==" "int" (.convert .integral "int" (.convert .unqual "uint8_t"
+          (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" bytes)) (.load q)))) (.num tag "int")))
+      (.block [.eval (.unary "++" "size_t" inc),.ret (.call "_Bool" (.convert .function _ (.fn "write_word" _))
+        [.load (.param "m" "Machine *"),.load (.param "dst" "unsigned int"),program])]) .absent,
+      .ret (.convert .truth "_Bool" (.op "&&" "int" _
+        (.convert .integral "int" (.call "_Bool" (.convert .function _ (.fn "write_word" _))
+          [.load (.param "m" "Machine *"),.load (.param "dst" "unsigned int"),arg]))))] ←
+    arm "P_SIZE" | none
+  guard (position p && position q && position inc && inputBytes span && inputBytes bytes)
+  let .load (.arrow "program_length" "size_t" (.load (.param "m" "Machine *"))) := widen program | none
+  guard (len "a" (widen arg))
+  return (tag,Nat.toUInt64)
+
+def sizeFields := readSize.get (by rfl)
+def size := sizeFields.2
+
+theorem program_size {n : Nat} (room : n ≤ Compute.blockLimit) :
+    sizeFields.1 = 15 ∧ (size n).toNat = n := by
+  change n ≤ 4000000 at room
+  exact ⟨rfl,Nat.mod_eq_of_lt (by omega : n < 2^64)⟩
 
 theorem size_eq {n : Nat} (room : n ≤ 520) : (size n).toNat = n := by
   change n.toUInt64.toNat = n
@@ -188,10 +213,14 @@ private def same (a b : Bytes) (n : Nat) : Option Bool := do
 private def evaluate (op : UInt8) (a b : Bytes) (value : Option Bool) : Expr → Option Bool
   | .convert .truth "_Bool" x | .convert .integral "int" x => evaluate op a b value x
   | .load (.var "value" "_Bool") => value
-  | .call "_Bool" (.convert .function _ (.fn "truth" _)) [.load (.var "a" "RsSpan")] =>
-    some (TruthValue.truth a)
-  | .call "_Bool" (.convert .function _ (.fn "truth" _)) [.load (.var "b" "RsSpan")] =>
-    some (TruthValue.truth b)
+  | .call "_Bool" (.convert .function "_Bool (*)(RsSpan, _Bool)" (.fn "truth" "_Bool (RsSpan, _Bool)"))
+      [.load (.var x "RsSpan"),.convert .truth "_Bool" (.op "!=" "int"
+        (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
+        (.convert .bit "Deques *" .null))] =>
+    match x with
+    | "a" => some (TruthValue.packed a)
+    | "b" => some (TruthValue.packed b)
+    | _ => none
   | .op "==" "int" (.load (.param "kind" "unsigned int"))
       (.convert .integral "unsigned int" (.enumVal label)) =>
     some (some op.toNat == ReleaseRoute.labelValue label)
@@ -232,11 +261,11 @@ def combine (op : UInt8) (a b : Bytes) := evaluate op a b none binary.value
 
 theorem combine_eq (op : UInt8) (a b : Bytes) :
     combine op a b = some (if ReleaseRoute.Test.conjunction.matchesKind op
-      then TruthValue.truth a && TruthValue.truth b else TruthValue.truth a || TruthValue.truth b) := by
+      then TruthValue.packed a && TruthValue.packed b else TruthValue.packed a || TruthValue.packed b) := by
   change (if ReleaseRoute.Test.conjunction.matchesKind op then
-    (if TruthValue.truth a then some (TruthValue.truth b) else some false)
-    else if TruthValue.truth a then some true else some (TruthValue.truth b)) = _
-  cases ReleaseRoute.Test.conjunction.matchesKind op <;> cases TruthValue.truth a <;> rfl
+    (if TruthValue.packed a then some (TruthValue.packed b) else some false)
+    else if TruthValue.packed a then some true else some (TruthValue.packed b)) = _
+  cases ReleaseRoute.Test.conjunction.matchesKind op <;> cases TruthValue.packed a <;> rfl
 
 inductive Result where
   | verify (ok : Bool)
@@ -248,12 +277,12 @@ def test (op : UInt8) (a : Bytes) : Option Result := do
   return .write (← evaluate op a [] (some v) unary.output)
 
 theorem test_eq (op : UInt8) (a : Bytes) :
-    test op a = some (if ReleaseRoute.Test.verify.matchesKind op then .verify (TruthValue.truth a)
+    test op a = some (if ReleaseRoute.Test.verify.matchesKind op then .verify (TruthValue.packed a)
       else .write (if ReleaseRoute.Test.negate.matchesKind op
-        then !(TruthValue.truth a) else TruthValue.truth a)) := by
-  change (if ReleaseRoute.Test.verify.matchesKind op then some (.verify (TruthValue.truth a))
+        then !(TruthValue.packed a) else TruthValue.packed a)) := by
+  change (if ReleaseRoute.Test.verify.matchesKind op then some (.verify (TruthValue.packed a))
     else (if ReleaseRoute.Test.negate.matchesKind op
-      then some (!(TruthValue.truth a)) else some (TruthValue.truth a)).bind (fun v => some (Result.write v))) = _
+      then some (!(TruthValue.packed a)) else some (TruthValue.packed a)).bind (fun v => some (Result.write v))) = _
   split <;> first | rfl | split <;> rfl
 
 end RegScript.CSource.PolicyInline
