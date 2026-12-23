@@ -29,28 +29,22 @@ private theorem getGuard (p : Prop) [Decidable p] (st : State) :
 
 private theorem bankSlot_eq (p : Inputs n cells) (f : Frame n) (st : State) (ord : Option Nat)
     (ok : Holds p f st ord) (id : Fin 8) (b : Bank) (yes : st.banks[id.val]? = some b) (age : Nat) :
-    ((bankSlot (p.bank id) age).eval f).bind (charged f st) = readBank id.val age st := by
+    ((bankSlot (p.bank id) age).eval f).bind (charged f st) = ReleaseMachine.peek id.val age st := by
   have bound := ok.room id b yes
-  have spec : readBank id.val age st = (b.values.reverse[age]?).bind (fun v =>
-      (debit (VM.units v.length) st).map (fun r => (v,r.2))) := by
-    simp only [readBank,ReleaseMachine.peek,bank,BankStorage.peek,bind,StateT.bind,yes,Option.bind_some,getLift,getPure,show (pure (b,st) : Option (Bank × State)) = some (b,st) from rfl]
-    cases b.values.reverse[age]? with
-    | none => rfl
-    | some v => simp only [Option.map_some,Option.bind_some]; cases debit (VM.units v.length) st <;> rfl
+  have spec : ReleaseMachine.peek id.val age st =
+      (b.values.reverse[age]?).bind (fun v => some (v,st)) := by
+    simp only [ReleaseMachine.peek,bank,BankStorage.peek,bind,StateT.bind,yes,Option.bind_some,
+      getLift,show (pure (b,st) : Option (Bank × State)) = some (b,st) from rfl]
+    cases b.values.reverse[age]? <;> rfl
   rw [spec]
   by_cases room : age < cells
   · let i : Fin cells := ⟨age,room⟩
     rw [bankSlot,dif_pos room,Route.eval,ok.occupied id b yes i]
     by_cases present : age < b.values.length
-    · have fit : number f (rowSize ((p.bank id).values i)) < 1024 := (CandidateProbe.bits _).isLt
-      have val := ok.payload id b yes i present
-      rw [if_pos (by simpa [i] using present),Route.eval,if_pos fit,Route.eval,Option.bind_some,
+    · have val := ok.payload id b yes i present
+      rw [if_pos (by simpa [i] using present),Route.eval,Option.bind_some,charged_free,
         getElem?_pos b.values.reverse age (by simpa using present),Option.bind_some]
-      dsimp only [i] at val
-      have amount : (VM.units (number f (rowSize ((p.bank id).values ⟨age,room⟩)))).toUInt64.toNat =
-          VM.units (number f (rowSize ((p.bank id).values ⟨age,room⟩))) := by
-        rw [UInt64.toNat_ofNat',Nat.mod_eq_of_lt (by dsimp only [i] at fit; unfold VM.units; omega)]
-      simp only [charged]; rw [amount,size_eq,val]
+      rw [val]
     · rw [if_neg (by simpa [i] using present), Route.eval,Option.bind_none,getElem?_neg _ _ (by simpa using present),Option.bind_none]
   · rw [bankSlot,dif_neg room,Route.eval,Option.bind_none,getElem?_neg _ _ (by simp; omega),Option.bind_none]
 
@@ -58,19 +52,19 @@ private def ordinalSpec (id mode : Nat) (ord : Option Nat) : Op Bytes := do
   let index ← liftM ord
   let b ← bank id
   guard (index < b.values.length)
-  readBank id (if mode=6 then index else b.values.length-1-index)
+  ReleaseMachine.peek id (if mode=6 then index else b.values.length-1-index)
 
 private theorem bankSource_eq (p : Inputs n cells) (f : Frame n) (st : State) (ord : Option Nat)
     (ok : Holds p f st ord) (id : Fin 8) (mode : Nat) :
     ((bankSource p id mode).eval f).bind (charged f st) =
-      if mode ≤ 5 then readBank id.val mode st else ordinalSpec id.val mode ord st := by
+      if mode ≤ 5 then ReleaseMachine.peek id.val mode st else ordinalSpec id.val mode ord st := by
   have presence := ok.installed id
   cases yes : st.banks[id.val]? with
   | none =>
     rw [yes] at presence
     simp only [bankSource,Route.eval,presence,Option.isSome_none,Bool.false_eq_true,if_false,Option.bind_none]
     split
-    · simp [readBank,ReleaseMachine.peek,bank,bind,StateT.bind,yes]
+    · simp [ReleaseMachine.peek,bank,bind,StateT.bind,yes]
     · cases ord <;> simp [ordinalSpec,bank,bind,StateT.bind,yes,getLift,getGuard]
   | some b =>
     rw [yes] at presence
@@ -110,7 +104,7 @@ theorem selector_eq (p : Inputs n cells) (f : Frame n) (st : State) (ord : Optio
   · simp only [if_pos small,Route.eval,Option.bind_some,charged_free,const_eq f [(sel.toNat-16).toUInt8] (by simp)]; rfl
   rw [if_neg small,if_neg small]
   by_cases zero : 32 ≤ sel.toNat ∧ sel.toNat < 48
-  · simp only [if_pos zero,Route.eval,Option.bind_some,charged_free,const_eq f (List.replicate (sel.toNat-32) 0) (by simp; omega)]; rfl
+  · simp only [if_pos zero,Route.eval,Option.bind_some,charged_free,const_eq f (List.replicate (RestrictedC.zeroLength sel.toNat) 0) (by simp; have := RestrictedC.zeroLength_bound sel.toNat; omega)]; rfl
   rw [if_neg zero,if_neg zero]
   by_cases ordinal : sel.toNat=48
   · rw [if_pos ordinal,if_pos ordinal,Route.eval]
