@@ -52,6 +52,14 @@ class DraftGuide
         %(<li><a href="#{href}">#{name}</a></li>)
       end
       write_page(destination.join('index.html'), relative.to_s, "<ul>#{entries.join}</ul>")
+    elsif path.extname == '.html'
+      # The standalone study also runs from disk without the site assets.
+      FileUtils.mkdir_p(destination.dirname)
+      base = @site.relative_path_from(destination.dirname).to_s + '/'
+      html = path.read.sub('<!-- site-head -->', site_head(base))
+      html.sub!('<!-- site-header -->', %(<rs-header base="#{base}" active="drafts"></rs-header>))
+      html.sub!('<!-- site-footer -->', %(<rs-footer base="#{base}"></rs-footer>))
+      destination.write(html)
     else
       FileUtils.mkdir_p(destination.dirname)
       FileUtils.cp(path, destination)
@@ -121,7 +129,7 @@ class DraftGuide
         %(#{indent}<a href="#{href}" data-definition="#{preview}">#{mnemonic}</a>)
       end
       node.type = :raw
-      node.value = "<pre><code>#{listing}</code></pre>"
+      node.value = %(<pre><code class="language-regscript">#{listing}</code></pre>)
     end
   end
 
@@ -132,29 +140,57 @@ class DraftGuide
     node.children.flat_map { |child| definition_links(child) }
   end
 
+  def document_header(doc)
+    first = doc.root.children.first
+    if first&.type == :codeblock && first.value.lstrip.start_with?('BIP: ')
+      fields = first.value.lines.to_h { |line| line.strip.split(': ', 2) }
+      title = fields.delete('Title')
+      doc.root.children.shift
+      details = fields.filter_map do |key, value|
+        next if value == '?'
+        %(<div><dt>#{CGI.escapeHTML(key)}</dt><dd>#{CGI.escapeHTML(value)}</dd></div>)
+      end
+      return [title, %(<dl class="bip-fields">#{details.join}</dl>)]
+    end
+
+    # The page supplies its own top-level heading; keep source heading
+    # anchors valid for links into supporting documents.
+    heading = doc.root.children.find { |node| node.type == :header && node.options[:level] == 1 }
+    return unless heading
+
+    heading.type = :html_element
+    heading.value = 'span'
+    heading.children = []
+    [heading.options.fetch(:raw_text), nil]
+  end
+
+  def contents(doc)
+    # Give implementers direct links into the specification, which can
+    # span dozens of screens even in a single draft.
+    specification = false
+    items = doc.root.children.filter_map do |node|
+      next unless node.type == :header
+      level = node.options[:level]
+      specification = node.attr['id'] == 'specification' if level == 2
+      next unless level == 2 || (level == 3 && specification)
+      id = CGI.escapeHTML(node.attr.fetch('id'))
+      label = CGI.escapeHTML(node.options.fetch(:raw_text))
+      %(<li><a#{' class="subsection"' if level == 3} href="##{id}">#{label}</a></li>)
+    end
+    return if items.empty?
+    %(<details class="guide-contents" open><summary>On this page</summary><ul>#{items.join}</ul></details>)
+  end
+
   def render_document(path, destination)
-    source = path.read
-    doc = Kramdown::Document.new(source, input: 'GFM', hard_wrap: false,
+    doc = Kramdown::Document.new(path.read, input: 'GFM', hard_wrap: false,
                                  syntax_highlighter: nil, math_engine: nil)
     rewrite_links(doc.root, path)
     link_assembly(doc) if doc.root.children.any? { |node| node.attr['class'] == 'language-regscript' }
-    first_heading = doc.root.children.find { |node| node.type == :header && node.options[:level] == 1 }
-    title = source[/^\s*Title: (.+)$/, 1] || first_heading&.options&.fetch(:raw_text) || path.basename.to_s
-    # The page supplies its own top-level heading; keep source heading
-    # anchors valid for links into supporting documents.
-    if first_heading && !source.match?(/^\s*Title: /)
-      first_heading.type = :html_element
-      first_heading.value = 'span'
-      first_heading.children = []
-    end
-    sections = doc.root.children.select { |node| node.type == :header && node.options[:level] == 2 }
-    items = sections.map do |node|
-      %(<li><a href="##{CGI.escapeHTML(node.attr.fetch('id'))}">#{CGI.escapeHTML(node.options.fetch(:raw_text))}</a></li>)
-    end
-    toc = %(<details class="draft-toc"><summary>Sections in this document</summary><ul>#{items.join}</ul></details>) unless items.empty?
+    title, metadata = document_header(doc)
     relative = path.relative_path_from(@source)
     edit_path = relative.each_filename.map { |part| CGI.escape(part).gsub('+', '%20') }.join('/')
-    edit_link = %(<a href="https://github.com/JeremyRubin/regscript/edit/main/#{edit_path}">Suggest an edit on GitHub</a>)
+    source_links = %(<a href="#{CGI.escapeHTML(destination.basename.to_s)}" download title="Download Markdown">Markdown ↓</a>
+                    <a href="https://github.com/JeremyRubin/regscript/edit/main/#{edit_path}">Edit on GitHub ↗</a>)
     doc_id = relative.sub_ext('').to_s
     examples = @examples[doc_id]
     example_links = if examples
@@ -163,22 +199,33 @@ class DraftGuide
         url = "#{playground}?example=#{CGI.escape(example.fetch('id'))}"
         %(<li><a href="#{url}">#{CGI.escapeHTML(example.fetch('label'))}</a></li>)
       end
-      %(<details class="draft-toc"><summary>Runnable examples</summary><ul>#{links.join}</ul></details>)
+      %(<details class="draft-examples"><summary>Runnable examples (#{links.size})</summary><ul>#{links.join}</ul></details>)
     end
     active = if doc_id.start_with?('posts/', 'web/editor/')
       'learn'
     else
       'drafts'
     end
-    write_page(destination.sub_ext('.html'), title, "#{toc}#{example_links}#{doc.to_html}", edit_link, active: active)
+    write_page(destination.sub_ext('.html'), title || path.basename.to_s, doc.to_html,
+               active: active, sidebar: "#{contents(doc)}#{example_links}", source_links: source_links, metadata: metadata)
   end
 
-  def write_page(destination, title, content, source_link = '', active: 'drafts')
+  def site_head(base)
+    <<~HTML
+      <link rel="icon" href="#{base}icon.svg" type="image/svg+xml">
+      <script src="#{base}theme.js"></script>
+      <link rel="stylesheet" href="#{base}style.css">
+      <script type="module" src="#{base}site-shell.mjs"></script>
+    HTML
+  end
+
+  def write_page(destination, title, content, active: 'drafts', sidebar: '', source_links: '', metadata: '')
     base = @site.relative_path_from(destination.dirname).to_s + '/'
     title = CGI.escapeHTML(title)
+    learn_index = destination == @site.join('posts/index.html')
     back_path, back_label =
-      if destination == @site.join('posts/index.html')
-        ['index.html', 'Register Script overview']
+      if learn_index
+        ['index.html', 'Overview']
       elsif active == 'learn'
         ['posts/index.html', 'Learn RegScript']
       else
@@ -191,17 +238,18 @@ class DraftGuide
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>#{title} · Register Script</title>
-        <link rel="icon" href="#{base}icon.svg" type="image/svg+xml">
-        <script src="#{base}theme.js"></script>
-        <link rel="stylesheet" href="#{base}style.css">
+        #{site_head(base)}
         <link rel="stylesheet" href="#{base}guide/guide.css">
-        <script type="module" src="#{base}site-shell.mjs"></script>
       </head>
       <body>
         <rs-header base="#{base}" active="#{active}"></rs-header>
-        <main class="draft-page" id="main">
-          <header class="draft-intro"><a href="#{base}#{back_path}">#{back_label}</a>
-          <h1>#{title}</h1>#{source_link}</header>
+        <main class="shell guide-layout#{' learn-index' if learn_index}" id="main" aria-labelledby="doc-title">
+          <header class="draft-intro">
+            <nav class="doc-links" aria-label="Document links"><a href="#{base}#{back_path}">← #{back_label}</a>#{source_links}</nav>
+            <h1 id="doc-title">#{title}</h1>
+            #{metadata}
+          </header>
+          <nav class="guide-sidebar" aria-label="Document navigation">#{sidebar}</nav>
           <div class="draft-body">#{content}</div>
         </main>
         <rs-footer base="#{base}"></rs-footer>

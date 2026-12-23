@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 80">
+  <g id="pages">
+    <path d="M70 68 12 50 0 56l70 22z"/>
+    <path d="M70 63 10 44V32l60 27z"/>
+    <path d="M70 54 19 31V16l51 34z"/>
+    <path d="M70 45 31 19V1l39 39z"/>
+  </g>
+  <use href="#pages" transform="translate(144) scale(-1 1)"/>
+</svg>

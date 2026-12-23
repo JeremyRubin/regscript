@@ -46,7 +46,10 @@ function paired(data) {
   return [...reg].map(([id, program]) => ({id, programs: [program, gsr.get(id)]}));
 }
 
-const ink = "#172b40", muted = "#506478", rail = "#e4ebf1", blue = "#2659aa", green = "#007565", plum = "#874683";
+// The guide supplies a live theme. Standalone SVGs keep their own palette.
+const paint = (name, fallback) => typeof document === "undefined" ? fallback : `var(--${name}, ${fallback})`;
+const ink = paint("ink", "#172b40"), muted = paint("muted", "#506478"), rail = paint("line", "#e4ebf1");
+const primary = paint("accent", "#2659aa"), secondary = paint("success", "#007565"), tertiary = paint("amber", "#874683");
 const fmt = n => n.toLocaleString("en-US", {maximumFractionDigits: 1});
 const esc = s => String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const text = (x, y, s, size = 15, fill = ink, weight = 400, anchor = "start") =>
@@ -61,14 +64,14 @@ function bar(x, y, width, fraction, color, height) {
 function svg(title, height, parts) {
   return `<svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 1120 ${height}" font-family="Arial, sans-serif">
 <title>${esc(title)}</title>
-${rect(0, 0, 1120, height, "#fff")}
+${rect(0, 0, 1120, height, paint("surface", "#fff"))}
 ${text(30, 46, title, 29, ink, 700)}
 ${parts.join("\n")}
 </svg>\n`;
 }
 
 function summary(pairs) {
-  const columns = [["4HALF", blue], ["Zstd-20", green], ["LZMA1-192KiB", plum]];
+  const columns = [["4HALF", primary], ["Zstd-20", secondary], ["LZMA1-192KiB", tertiary]];
   const parts = [text(30, 77, "Each spend has equal weight. Bars show the mean percentage saved within each size range. Raw counts as zero.", 17, muted)];
   let y = 125;
   for (const [i, lang] of names.entries()) {
@@ -103,24 +106,24 @@ function detail(pairs, codec, metric, sort) {
   for (const [b, label] of labels.entries()) {
     const group = pairs.filter(p => band(p.programs[sort].n) === b).sort((a, b) => a.programs[sort].n - b.programs[sort].n);
     if (!group.length) continue;
-    parts.push(rect(20, y, 1080, 35, "#eaf0f6") + text(30, y + 23, names[sort] + "  ·  " + label, 16, ink, 700));
+    parts.push(rect(20, y, 1080, 35, paint("tint", "#eaf0f6")) + text(30, y + 23, names[sort] + "  ·  " + label, 16, ink, 700));
     for (const [i, lang] of names.entries()) {
       const x = 290 + i * 405;
-      parts.push(text(x + 5, y + 23, lang, 16, i ? green : blue, 700)
+      parts.push(text(x + 5, y + 23, lang, 16, i ? secondary : primary, 700)
         + ["Raw B", "After B", "Saved", "Enc µs", "Dec ns"].map((s, j) =>
           right(x + [55, 124, 257, 329, 395][j], y + 57, s, 14, muted, 600)).join(""));
     }
     parts.push(text(30, y + 57, "Example", 14, muted, 600));
     y += 65;
     for (const [index, {id, programs}] of group.entries()) {
-      let row = (index % 2 ? rect(20, y, 1080, 29, "#f6f8fa") : "") + text(30, y + 20, id, 14);
+      let row = (index % 2 ? rect(20, y, 1080, 29, paint("paper", "#f6f8fa")) : "") + text(30, y + 20, id, 14);
       for (const [i, p] of programs.entries()) {
         const x = 290 + i * 405, m = p[codec], before = witness ? p.w : p.n;
         const after = witness ? m.physical : m.candidate;
         const saving = m.reason ? 0 : 1 - after / before;
-        const color = i ? green : blue;
+        const color = i ? secondary : primary;
         row += right(x + 55, y + 20, fmt(before), 14) +
-          right(x + 124, y + 20, m.reason || fmt(after), 14, m.reason === "limit" ? "#a44900" : m.reason ? muted : color, 600) +
+          right(x + 124, y + 20, m.reason || fmt(after), 14, m.reason === "limit" ? paint("amber", "#a44900") : m.reason ? muted : color, 600) +
           bar(x + 139, y + 10, 64, saving, color, 10) +
           right(x + 257, y + 20, saving ? fmt(100 * saving) + "%" : "0%", 14, saving ? ink : muted) +
           right(x + 329, y + 20, fmt(m.encode / 1000), 14) + right(x + 395, y + 20, fmt(m.decode), 14);
@@ -160,6 +163,6 @@ if (typeof document === "undefined") {
     el("status").textContent = `Showing ${shown.length} of ${pairs.length} paired spends. Each group uses the original program size.`;
     el("pairs").innerHTML = shown.length ? detail(shown, el("profile").value, el("metric").value, +el("sort").value) : "";
   }
-  document.querySelector("nav").addEventListener("input", render);
+  document.querySelector("main nav").addEventListener("input", render);
   render();
 }

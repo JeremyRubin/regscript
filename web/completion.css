@@ -1,29 +1,31 @@
 .assembly-completion {
-  background: var(--tint);
+  background: var(--surface);
   color: var(--ink);
-  border-block: 1px solid var(--line);
-  padding: .7rem 1rem;
+  border-inline: 1px solid var(--line);
+  padding: .85rem 1rem;
+  overflow-wrap: anywhere;
 }
 .assembly-completion p { margin: 0 0 .35rem; font-size: .9rem; }
 .assembly-completion p code { color: var(--strong); font: 600 .9rem var(--mono); }
 .assembly-completion ul {
   padding: 0; margin: .45rem 0; list-style: none;
   position: relative; overflow-y: auto; max-height: 8rem;
-  border: 1px solid var(--line); border-radius: .35rem; background: var(--surface);
+  border-block: 1px solid var(--line);
 }
 .assembly-completion li {
   display: flex; align-items: baseline; gap: .7rem; padding: .35rem .65rem; cursor: pointer;
   font-size: .87rem; line-height: 1.35;
 }
 .assembly-completion li:hover { background: var(--tint); }
-.assembly-completion li[aria-selected="true"] { background: var(--mint); box-shadow: inset 3px 0 var(--accent); }
-.assembly-completion li code { font: 600 .85rem var(--mono); }
+.assembly-completion li[aria-selected="true"] { background: var(--highlight); box-shadow: inset 3px 0 var(--accent); }
+.assembly-completion li code { font: 550 .85rem var(--mono); }
+.assembly-completion li[aria-selected="true"] code { color: var(--strong); }
 .assembly-completion li span,.completion-keys { color: var(--muted); }
 .completion-keys { font: .75rem var(--mono); }
 @media (max-width:550px) {
   .assembly-completion li { flex-wrap: wrap; gap: .15rem .55rem; }
 }
 .assembly-completion .operand-type {
-  color: var(--error); margin-inline-start: .75rem; font: 600 .85rem var(--mono);
+  color: var(--accent); margin-inline-start: .75rem; font: 550 .85rem var(--mono);
 }
-.tok-hole { color: var(--error); }
+.tok-hole { color: #ff9d9d; }

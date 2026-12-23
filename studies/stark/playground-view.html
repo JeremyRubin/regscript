@@ -3,21 +3,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Compression by example · RegScript and GSR</title>
+<!-- site-head -->
 <style>
   * { box-sizing: border-box }
-  body { margin: 0; background: #edf1f5; color: #172b40; font: 16px/1.45 system-ui,sans-serif }
-  main { max-width: 1160px; margin: auto; padding: 24px 16px }
-  nav { display: flex; gap: 10px; flex-wrap: wrap; padding: 12px 0; position: sticky; top: 0;
-        background: #edf1f5; z-index: 1 }
-  label { display: grid; gap: 4px; font-weight: 600; font-size: 13px; flex: 1 }
-  select, input { min-width: 160px; width: 100%; padding: 8px; border: 1px solid #a4b4c2; border-radius: 6px;
-                  background: white; font: 15px system-ui,sans-serif; color: inherit }
-  section { overflow-x: auto; background: white; border-radius: 10px; border: 1px solid #d3dee7 }
-  svg { display: block; width: 100%; min-width: 880px }
-  p { margin: 12px 0 }
-  @media (max-width: 640px) { nav { position: static } }
+  body { margin: 0; background: var(--paper, #f8f5ec); color: var(--ink, #201c16);
+         font: 1rem/1.55 var(--sans, system-ui, sans-serif) }
+  main { width: min(76rem, 92%); margin: auto; padding-block: clamp(2rem, 4vw, 3.5rem) }
+  main h1 { margin: .85rem 0 2rem }
+  main nav { display: flex; gap: 1rem; flex-wrap: wrap; padding-block: 1rem; margin-top: 1.5rem;
+             position: sticky; top: var(--header-height, 0); z-index: 1;
+             background: var(--paper, #f8f5ec); border-bottom: 1px solid var(--line, #d0c8b9) }
+  main label { display: grid; gap: .4rem; flex: 1 1 10rem; color: var(--accent, #942219);
+               font: 550 .75rem var(--mono, monospace); text-transform: uppercase; letter-spacing: .06em }
+  main select, main input { min-width: 0; width: 100%; padding: .55rem; border: 1px solid var(--rule, #766e5f);
+                            border-radius: 0; background: var(--surface, white); color: var(--ink, #201c16);
+                            font: .95rem var(--sans, system-ui, sans-serif) }
+  main section { overflow-x: auto; border-block: 1px solid var(--rule, #766e5f) }
+  main section:empty { display: none }
+  main svg { display: block; width: 100%; min-width: 880px }
+  main p:not(.eyebrow) { margin: 1rem 0; color: var(--muted, #655f55) }
+  @media (max-width: 48rem), (max-height: 30rem) { main nav { position: static } }
 </style>
-<main>
+<!-- site-header -->
+<main id="main" class="shell">
+  <p class="eyebrow">RegScript and GSR</p>
+  <h1>Compression by example</h1>
   <section id="bands" aria-label="Savings by program size" tabindex="0"></section>
   <nav aria-label="Compare individual examples">
     <label>Codec<select id="profile"></select></label>
@@ -34,5 +44,6 @@
   <p>GSR sizes project the translated scripts into P2MR. The timings cover warm codec calls.
     The 4HALF encoder includes Python and parser startup. All decoders run natively.</p>
 </main>
+<!-- site-footer -->
 <script type="module" src="playground-charts.mjs"></script>
 </html>

@@ -565,6 +565,7 @@ operand of arithmetic or bit slicing.
 | `HASH256 (dst:dest) (src:scalar)` | Return SHA256 of the 32-byte SHA256 digest of the source. |
 | `CHAIN (dst:dest) (state:scalar[n]) (start:scalar[0..8]) (end:u8) (widths:width-pair) (segments:vector)` | Apply an addressed hash chain as defined below. |
 | `PATH (dst:dest) (prefix:scalar) (index:scalar[0..8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | Fold an addressed binary Merkle path as defined below. |
+
 ###### Addressed hashing
 
 In assembly, write `w:n` as the address field width and digest width

@@ -38,6 +38,11 @@ request, so it can keep running while you rebuild. If the page looks out
 of date, check that the server is serving `build/pages/` from this checkout
 and that the build finished successfully.
 
+The site serves Latin variable fonts from Fontsource locally. The fonts
+come from version 5.3.1 of `@fontsource-variable/geist`,
+`@fontsource-variable/geist-mono` and `@fontsource-variable/bodoni-moda`
+(the optical size files). [SIL Open Font License](fonts/OFL.txt)
+
 ## GitHub Pages deployment
 
 The **Proposal site** workflow checks the Lean proofs and builds and tests
