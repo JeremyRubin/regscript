@@ -58,10 +58,18 @@ def gather (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤b
 
 def hashVector (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
     (charge : Charge m) (dst pc len : Nat) : Plan m :=
-  .word (code p (pc+1)) 32 fun size => if size=0 then WalkValue.fail else
-    gather p w short (pc+2) (pc+len) 1024 fun used parts =>
+  .word (code p (pc+1)) 255 fun field =>
+    let size := field%32+1
+    let count := field/32
+    let next : WalkSegments.Next m := fun used parts =>
       (charge (Compute.blocks used+VM.units parts) 1 (Compute.blocks used)).seq
         ((hash w size used prefixByte).seq (writeNode p w short dst))
+    if count=0 then gather p w short (pc+2) (pc+len) 1024 next
+    else if pc+2+count=pc+len then
+      (p.fee.plan (VM.units count)).seq
+        (WalkSegments.gather p.store ((data w).inside temp) ((data w).inside buffer)
+          short (code p) p.fee 1024 next count (pc+2) 0 0)
+    else WalkValue.fail
 
 def join (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst pc len : Nat) : Plan m :=
   gather p w short (pc+1) (pc+len) 520 fun used _ =>
