@@ -26,7 +26,7 @@ def result (op : Op) (x y : Bytes) : Bytes :=
   | .move | .verify => x
   | .size => ReleaseWords.word x.length
   | .bytes k => k.output x y
-  | .logic k => VM.boolValue (LogicRow.value k x y)
+  | .logic k => ReleaseWords.predicate (LogicRow.value k x y)
 
 theorem output_eq (op : Op) (x y : Row) (a : BVExpr.Assignment)
     (hx : (read (x.eval a)).length≤520) (hy : (read (y.eval a)).length≤520) :
