@@ -64,7 +64,7 @@ def main (args : List String) : IO Unit := do
   let files := [
     ("../interpreter/internal.h", [("units", unitsC), ("debit", debitC)]),
     ("../interpreter/verify.c", Verifier.regions Verifier.Walk.sourcePrograms ++
-      Verifier.regions Verifier.Routine.programs ++ Verifier.regions Verifier.Batch.programs ++
+      Verifier.regions Verifier.Routine.programs ++ Verifier.regions Verifier.Batch.sourcePrograms ++
       [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)]),
     ("../interpreter/workspace.c", Verifier.regions Verifier.Workspace.programs),
     ("../interpreter/memory.c", Verifier.regions Verifier.Stack.programs ++ [
@@ -80,7 +80,7 @@ def main (args : List String) : IO Unit := do
       ("deque_age", dequeAgeC), ("rs_deque_op", rsDequeOpC)]),
     ("../interpreter/values.c", Verifier.regions Verifier.Value.programs),
     ("../interpreter/policy.c", Verifier.regions Verifier.Policy.programs),
-    ("../interpreter/packed.h", Verifier.regions [Verifier.Walk.rsDirectoryHeader] ++
+    ("../interpreter/packed.h", Verifier.regions [Verifier.Walk.rsDirectoryHeader, Verifier.Batch.directory.ranges] ++
       Verifier.regions Verifier.Value.headerPrograms ++
       Verifier.regions Verifier.Policy.headerPrograms),
     ("../interpreter/hash.c", Pricing.regions ++ Verifier.regions Verifier.Hash.programs),

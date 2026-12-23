@@ -32,6 +32,7 @@ static inline bool rs_directory_header(Reader *r, RsDirectoryHeader *out)
 /* END Lean: rs_directory_header */
 
 /* Check every routine span before scanning for SUCCESS in any of them. */
+/* BEGIN Lean: rs_directory_ranges */
 static inline bool rs_directory_ranges(Reader *r, DequeRoutine *defs, unsigned count)
 {
     for (unsigned i = 0; i < count; ++i) {
@@ -45,6 +46,7 @@ static inline bool rs_directory_ranges(Reader *r, DequeRoutine *defs, unsigned c
     }
     return true;
 }
+/* END Lean: rs_directory_ranges */
 
 /* BEGIN Lean: rs_hash_fields */
 static inline bool rs_hash_fields(Reader *r, uint8_t *width, uint8_t *count)

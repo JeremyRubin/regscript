@@ -714,8 +714,8 @@ static bool deque_batch(Machine *m, WalkState *s, bool scan)
     uint8_t last, cursors;
     RsSpan arities, banks, payload;
     if (!rs_byte(r, &last) || !rs_uleb32(r, &length) || !length || !rs_take(r,
-            d->routine_count, &arities) || !rs_byte(r, &cursors) ||
-            !rs_take(r, cursors, &banks) || !rs_take(r, length, &payload)) return false;
+            d->routine_count, &arities) || !rs_byte(r, &cursors) || !rs_take(r, cursors,
+            &banks) || !rs_take(r, length, &payload)) return false;
     if (scan) {
         if (cursors > (RS_DEQUE_BYTES - d->bank_bytes) / sizeof(uint32_t)) return false;
         for (size_t i = 0; i < arities.len; ++i) if (arities.data[i] > RS_REGISTERS) return false;
@@ -770,7 +770,7 @@ static bool deque_layout(Machine *m, Reader *r, unsigned *size)
         d->count = 1;
         d->default_lengths = m->w->length + RS_REGISTERS;
         d->banks[0] = (DequeBank){.capacity = RS_STACK_LIMIT, .width = RS_VALUE_BYTES,
-                                 .stride = RS_VALUE_BYTES};
+                .stride = RS_VALUE_BYTES};
         *size = RS_DEQUE_BYTES;
         return true;
     }
@@ -803,9 +803,8 @@ static bool run_deque_program(Machine *m, RsSpan program)
     DequeRoutine defs[MAX_ROUTINES];
     m->deques = &d;
     RsSpan main;
-    if (!deque_layout(m, &reader, &d.bank_bytes) ||
-            !rs_directory_ranges(&reader, defs, d.routine_count) ||
-            !rs_take(&reader, program.len - reader.pos, &main)) return false;
+    if (!deque_layout(m, &reader, &d.bank_bytes) || !rs_directory_ranges(&reader, defs,
+            d.routine_count) || !rs_take(&reader, program.len - reader.pos, &main)) return false;
     d.routines = defs;
     for (unsigned i = 0; i < d.routine_count; ++i) {
         if (i && defs[i].body.data == defs[i - 1].body.data) {

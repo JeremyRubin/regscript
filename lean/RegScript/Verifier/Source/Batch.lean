@@ -35,11 +35,11 @@ def arrayFlag : Nat := cEnumValue! "RS_ARRAY_FLAG"
 theorem deque_layout_source :
     importedLayout = directory.layout.tree false := rfl
 
-def importedDefinitions := cTree! "verify.c" "deque_definitions" ["-D_FORTIFY_SOURCE=0"]
+def importedRanges := cTree! "verify.c" "rs_directory_ranges" ["-D_FORTIFY_SOURCE=0"]
 def maxRoutines : Nat := cEnumValue! "MAX_ROUTINES"
 
-theorem deque_definitions_source :
-    importedDefinitions = directory.definitions.tree false := rfl
+theorem rs_directory_ranges_source :
+    importedRanges = directory.ranges.tree false := rfl
 
 theorem run_deque_program_source :
     cTree! "verify.c" "run_deque_program" ["-D_FORTIFY_SOURCE=0"] =
