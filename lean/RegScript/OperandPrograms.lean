@@ -14,14 +14,24 @@ structure SourceProgram where
   zeros : Nat
   rules : List SourceRule
 
+/-- The low nibble indexes the packed leaf's static zero spans. -/
+def zeroLengths : List Nat := [0, 256, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 48, 64, 128]
+
+def zeroLength (i : Nat) : Nat :=
+  zeroLengths[i % 16]'(by change i % 16 < 16; omega)
+
+theorem zeroLength_bound (i : Nat) : zeroLength i ≤ 256 := by
+  have bound : ∀ j : Fin 16, zeroLengths[j.val]'j.isLt ≤ 256 := by decide
+  exact bound ⟨i % 16, by omega⟩
+
 def sourceProgram : SourceProgram where
   small := (List.range 16).map Nat.toUInt8
-  zeros := 15
+  zeros := 256
   rules := [.small 0x10 0x1f, .zeros 0x20 0x2f, .ordinal 0x30, .bank 0x40 0x7f]
 
 def SourceRule.fits (p : SourceProgram) : SourceRule → Prop
   | .small lo hi => lo ≤ hi ∧ hi - lo < p.small.length
-  | .zeros lo hi => lo ≤ hi ∧ hi - lo ≤ p.zeros
+  | .zeros lo hi => lo ≤ hi ∧ hi - lo ≤ p.zeros ∧ 256 ≤ p.zeros
   | _ => True
 
 theorem source_ranges : ∀ rule ∈ sourceProgram.rules, rule.fits sourceProgram := by
@@ -44,7 +54,7 @@ def SourceRule.apply (p : SourceProgram) (i : Nat) (inLoop : Bool)
     (rule : SourceRule) (next : Borrow registers) : Borrow registers :=
   match rule with
   | .small lo hi => if lo ≤ i ∧ i ≤ hi then .array p.small (i-lo) 1 else next
-  | .zeros lo hi => if lo ≤ i ∧ i ≤ hi then .array (List.replicate p.zeros 0) 0 (i-lo) else next
+  | .zeros lo hi => if lo ≤ i ∧ i ≤ hi then .array (List.replicate p.zeros 0) 0 (zeroLength i) else next
   | .ordinal tag => if i = tag ∧ inLoop then .ordinal else next
   | .bank lo hi => if lo ≤ i ∧ i ≤ hi then .bank else next
 
@@ -66,6 +76,7 @@ theorem SourceProgram.route_valid (p : SourceProgram) (registers : Nat) (sel : U
       rw [List.foldr_cons]
       cases rule <;> simp only [SourceRule.fits] at first <;>
         simp only [SourceRule.apply] <;> split
+      all_goals have bound := zeroLength_bound sel.toNat
       all_goals first | exact later | trivial | (simp [Borrow.valid]; omega)
   simp only [route]
   split
@@ -78,7 +89,7 @@ private def SourceRule.render : SourceRule → String
   | .small lo hi => s!"if (selector >= {hex lo} && selector <= {hex hi}) *out = (RsSpan)" ++
       "{small + (selector - " ++ hex lo ++ "), 1};"
   | .zeros lo hi => s!"if (selector >= {hex lo} && selector <= {hex hi}) *out = (RsSpan)" ++
-      "{zeros, selector - " ++ hex lo ++ "u};"
+      "{zeros, m->deques ? lengths[selector & 15] : selector - " ++ hex lo ++ "u};"
   | .ordinal tag => s!"if (selector == {hex tag} && m->in_loop) *out = (RsSpan)" ++ "{&m->ordinal, 1};"
   | .bank lo hi => s!"if (selector >= {hex lo} && selector <= {hex hi} && m->deques) " ++
       "return deque_source(m, selector, out);"
@@ -87,6 +98,7 @@ def rsSourceC := String.intercalate "\n" [
   "bool rs_source(Machine *m, uint8_t selector, RsSpan *out)", "{",
   "    static const uint8_t small[] = {" ++ String.intercalate ", " (sourceProgram.small.map toString) ++ "};",
   s!"    static const uint8_t zeros[{sourceProgram.zeros}] = " ++ "{0};",
+  "    static const uint16_t lengths[16] = {" ++ String.intercalate ", " (zeroLengths.map toString) ++ "};",
   "    if (selector < RS_REGISTERS) return read_cell(m, selector, out);",
   "    " ++ String.intercalate "\n    else " (sourceProgram.rules.map SourceRule.render),
   "    else return false;", "    return true;", "}"]

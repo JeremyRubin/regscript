@@ -89,18 +89,26 @@ def SegmentProgram.appendTree (p : SegmentProgram) (size32 : Bool) : Tree :=
       test (cmp "||" (cmp "==" (load size used) (asTy size (lit p.limit))) (neg src)) no,
       un "++" size used]], yes]
 
+def segmentsTree : Tree :=
+  let read := call "rs_byte" boolean ["Reader *","uint8_t *"]
+    [arg "r" "Reader *", un "&" "uint8_t *" (refVar "n" byte)]
+  let loop := call "rs_segment_list" boolean [machineTy,"Reader *",outTy,"size_t *",u]
+    [machine,arg "r" "Reader *",parts,arg "count" "size_t *",asTy u (var "n" byte)]
+  fn "rs_segments" boolean [("m",machineTy),("r","Reader *"),("parts",outTy),("count","size_t *")] [
+    .node "DeclStmt" [.node "VarDecl n:uint8_t" []],
+    ret (truth (cmp "&&" (asTy "int" read) (asTy "int" loop)))]
+
 def SegmentProgram.loopTree (p : SegmentProgram) : Tree :=
   let byteRead := fun name => call "rs_byte" boolean ["Reader *","uint8_t *"]
     [arg "r" "Reader *", un "&" "uint8_t *" (refVar name byte)]
-  let n := var "n" byte
+  let n := arg "n" u
   let append := call "append_segment" boolean [machineTy,byte,outTy,"size_t *"]
     [machine,var "selector" byte,parts,un "&" "size_t *" (refVar "used" size)]
-  fn "rs_segments" boolean [("m",machineTy),("r","Reader *"),("parts",outTy),("count","size_t *")] [
-    .node "DeclStmt" [.node "VarDecl n:uint8_t" []],
-    test (cmp "||" (cmp "||" (neg (byteRead "n")) (cmp ">" (asTy "int" n) (lit p.limit)))
+  fn "rs_segment_list" boolean [("m",machineTy),("r","Reader *"),("parts",outTy),("count","size_t *"),("n",u)] [
+    test (cmp "||" (cmp ">" n (asTy u (lit p.limit)))
       (neg (charge (asTy size n) p.unit))) no,
     decl "used" size (asTy size (lit 0)),
-    unsignedLoop "i" (asTy u n) (.node "CompoundStmt" [
+    unsignedLoop "i" n (.node "CompoundStmt" [
       .node "DeclStmt" [.node "VarDecl selector:uint8_t" []],
       test (cmp "||" (neg (byteRead "selector")) (neg append)) no]),
     bin "=" size (un "*" size (arg "count" "size_t *")) (var "used" size),

@@ -73,7 +73,9 @@ theorem write_code : writeCode = RestrictedC.writeProgram :=
   Option.some.inj ((Option.some_get _).trans write_tree)
 
 def importedAppend := cTree! "memory.c" "append_segment" []
-def importedSegments := cTree! "memory.c" "rs_segments" []
+theorem segments_wrapper : (cTree! "memory.c" "rs_segments" []) = RestrictedC.segmentsTree := rfl
+
+def importedSegments := cTree! "memory.c" "rs_segment_list" []
 
 theorem segments_tree :
     SegmentRead.read importedAppend importedSegments = some RestrictedC.segmentProgram := by

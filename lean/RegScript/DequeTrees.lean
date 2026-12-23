@@ -204,7 +204,7 @@ def BankSelector.tree (p : BankSelector) : Tree :=
   let n := var "count" word
   let ord := asTy word (getField machine "->ordinal" byte)
   let readAt := fun x =>
-    ret (call "deque_read" boolean [machineTy,u,wide,outTy] [machine,id,asTy wide x,out])
+    ret (call "rs_deque_peek" boolean [ro dTy,u,wide,outTy] [qual dTy deques,id,asTy wide x,out])
   fn "static deque_source" boolean [("m",machineTy), ("selector",byte), ("out",outTy)] [
     decl "id" u (bin ">>" u (bin "-" u sel (ulit p.base)) (lit p.shift)),
     decl "mode" u (bin "&" u sel (ulit p.mask)),

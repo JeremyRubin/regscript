@@ -228,10 +228,10 @@ def dequeSourceC :=
     "static bool deque_source(Machine *m, uint8_t selector, RsSpan *out)", "{",
     s!"    unsigned id = (selector - 0x{base}u) >> {p.shift};",
     s!"    unsigned mode = selector & {p.mask}u;",
-    s!"    if (mode <= {p.ageMax}) return deque_read(m, id, mode, out);",
+    s!"    if (mode <= {p.ageMax}) return rs_deque_peek(m->deques, id, mode, out);",
     "    if (!m->in_loop || id >= m->deques->count) return false;",
     "    uint32_t count = m->deques->banks[id].count;",
     "    if (m->ordinal >= count) return false;",
-    s!"    return deque_read(m, id, mode == {p.newest} ? m->ordinal : count - 1 - m->ordinal, out);", "}"]
+    s!"    return rs_deque_peek(m->deques, id, mode == {p.newest} ? m->ordinal : count - 1 - m->ordinal, out);", "}"]
 
 end RegScript.RestrictedC

@@ -87,7 +87,13 @@ def rsSegmentsC :=
   String.intercalate "\n" [
     s!"bool rs_segments(Machine *m, Reader *r, RsSpan parts[{p.limit}], size_t *count)", "{",
     "    uint8_t n;",
-    s!"    if (!rs_byte(r, &n) || n > {p.limit} || !debit(m, units(n, {p.unit}))) return false;",
+    "    return rs_byte(r, &n) && rs_segment_list(m, r, parts, count, n);", "}"]
+
+def rsSegmentListC :=
+  let p := segmentProgram
+  String.intercalate "\n" [
+    s!"bool rs_segment_list(Machine *m, Reader *r, RsSpan parts[{p.limit}], size_t *count, unsigned n)", "{",
+    s!"    if (n > {p.limit} || !debit(m, units(n, {p.unit}))) return false;",
     "    size_t used = 0;", "    for (unsigned i = 0; i < n; ++i) {",
     "        uint8_t selector;",
     "        if (!rs_byte(r, &selector) || !append_segment(m, selector, parts, &used)) return false;",

@@ -437,6 +437,7 @@ bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count)
 }
 /* END Lean: rs_segments */
 
+/* BEGIN Lean: rs_segment_list */
 bool rs_segment_list(Machine *m, Reader *r, RsSpan parts[64], size_t *count, unsigned n)
 {
     if (n > 64 || !debit(m, units(n, 8))) return false;
@@ -448,3 +449,4 @@ bool rs_segment_list(Machine *m, Reader *r, RsSpan parts[64], size_t *count, uns
     *count = used;
     return debit(m, units(used, 8));
 }
+/* END Lean: rs_segment_list */

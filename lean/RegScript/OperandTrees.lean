@@ -44,8 +44,14 @@ private def SourceRule.tree (p : SourceProgram) (size32 : Bool) (rule : SourceRu
       pointer "small" p.small.length, .node "BinaryOperator -:int" [promoted, literal lo]]
     .node "IfStmt" [inRange lo hi, storeSpan data one, next]
   | .zeros lo hi =>
-    let len := Tree.node "BinaryOperator -:unsigned int" [
+    let flat := Tree.node "BinaryOperator -:unsigned int" [
       cast "unsigned int" selector, .node s!"IntegerLiteral {lo}:unsigned int" []]
+    let deques := readValue "Deques *" (.node "MemberExpr ->deques:Deques *" [machine])
+    let length := readValue "uint16_t" (.node "ArraySubscriptExpr:const uint16_t" [
+      .node "ImplicitCastExpr ArrayToPointerDecay:const uint16_t *" [
+        .node "DeclRefExpr VarDecl lengths:const uint16_t[16]" []],
+      .node "BinaryOperator &:int" [promoted, literal 15]])
+    let len := Tree.node "ConditionalOperator:unsigned int" [deques, cast "unsigned int" length, flat]
     .node "IfStmt" [inRange lo hi,
       storeSpan (pointer "zeros" p.zeros) (if size32 then len else cast "size_t" len), next]
   | .ordinal n =>
@@ -67,6 +73,8 @@ def SourceProgram.tree (p : SourceProgram) (size32 : Bool) : Tree :=
       array "small" p.small.length (p.small.map fun b => cast "uint8_t" (literal b.toNat)),
       array "zeros" p.zeros [.node "ArrayFiller" [
         .node "ImplicitValueInitExpr:const uint8_t" [], cast "uint8_t" (literal 0)]],
+      .node "DeclStmt" [.node "VarDecl static lengths:const uint16_t[16]" [
+        .node "InitListExpr:const uint16_t[16]" (zeroLengths.map fun n => cast "uint16_t" (literal n))]],
       .node "IfStmt" [.node "BinaryOperator <:int" [
         promoted, .node "DeclRefExpr EnumConstantDecl RS_REGISTERS:int" []],
         .node "ReturnStmt" [call "read_cell" "Machine *, unsigned int, RsSpan *" [
