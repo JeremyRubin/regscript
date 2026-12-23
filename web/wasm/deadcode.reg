@@ -1,0 +1,10 @@
+MAIN {
+  READ r0 1;
+  VERIFY_EQUAL r0 0xaa;
+
+  # The five bytes below are stored as data. No second byte is read.
+  DEADCODE @check {
+    READ r1 1;
+    VERIFY_EQUAL r1 0xbb;
+  }
+}

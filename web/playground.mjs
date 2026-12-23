@@ -343,7 +343,7 @@ async function loadExample(id) {
   }
   el("encoding-scope").textContent = transaction ? "Totals for both input witnesses." :
     preset.kind === "scan" ? "Size of the example witness, even if the scan rejects it." :
-    preset.regscriptOnly ? "RegScript conformance vector for loading explicit curve parameters." :
+    preset.group === "Curve conformance" ? "RegScript conformance vector for loading explicit curve parameters." :
     "Sizes for the input that runs this program.";
   el("encoding-comparison-note").hidden = Boolean(preset.regscriptOnly);
   el("encoding-sizes").hidden = false;

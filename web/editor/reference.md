@@ -388,6 +388,8 @@ The names `TapLeaf`, `TapBranch`, `TapSighash`, `TapTweak`,
 tag digests. `SLH128sPurePrefix` supplies the literal prefix for pure
 SLH-DSA. Unassigned numeric IDs trigger `SUCCESS` during the scan.
 
+### Program labels and embedded bytes
+
 Use `AS @name` to name a literal payload or
 [`CODEBLOCK`](../../register-script.md#op-codeblock "Name the program bytes of the enclosed statements.")
 to name a run of complete statements. Labels are case-sensitive and
@@ -442,18 +444,37 @@ editor. It shows a possible `DEADCODE` spelling only when the
 instructions reassemble to exactly the same bytes in this context.
 The preview leaves the source, witness and execution unchanged.
 
-For code that already passes the scan, a successor can switch
-`IF z""` to `IF b1` by replacing a single selector byte. Both arms
-are always scanned. For opaque data, the successor can change the
-header so the same bytes become the `ELSE` body at the same offset.
-These two fragments each occupy nine bytes.
+### Try a second witness check
 
-| Assembly | Encoded fragment |
-| --- | --- |
-| `DATA @part 0x21012a;` | `53 20 05 00 20 03` **`21 01 2a`** |
-| `IF z"" { CONST r0 0x; } ELSE { CONST r1 0x2a; }` | `53 20 02 03 20 00` **`21 01 2a`** |
+Both programs below start by reading and checking `aa`. Compare
+their **Bytecode** tabs. Each program is 17 bytes long, and the
+last five bytes encode `READ r1 1; VERIFY_EQUAL r1 0xbb;`.
 
-The second form skips an empty literal and writes `2a` to `r1`.
+| Playground example | Six bytes before the check | Last five bytes | Required witness |
+| --- | --- | --- | --- |
+| [1. Store the check](../playground.html?example=deadcode) | `53 20 07 00 20 05` | `01 01 c1 81 bb` | `aa` |
+| [2. Activate the check](../playground.html?example=deadcode-active) | `53 20 02 05 20 00` | `01 01 c1 81 bb` | `aabb` |
+
+The first program skips a seven-byte `CONST` containing the check.
+Appending `bb` to the witness leaves one byte unread and fails.
+The second program skips a two-byte empty `CONST` and runs the
+five-byte `ELSE` arm. Removing `bb` makes its second read fail.
+
+In [3. Build the successor](../playground.html?example=deadcode-switch),
+step past `JOIN` in the debugger. Register `r5` now holds the second
+program, assembled from the original prefix, a replacement header and
+the five bytes at `@check`. The running program stays unchanged.
+In [4. Read opaque bytes](../playground.html?example=data-opaque),
+`SLICE` copies `f0 52 11` into `r1`. The scan skips the literal, so
+`f0` never signals `SUCCESS`.
+
+In [5. Toggle a scanned branch](../playground.html?example=deadcode-scanned),
+the same check sits inside an ordinary `IF`. Change `IF z""` to `IF b1`
+and set the witness to `aabb`. Only the selector byte changes, from
+`20` to `11`. Both arms are always scanned.
+For a `DATA` or `DEADCODE` payload, changing the selector alone would
+execute the `CONST`. The second example changes the lengths instead.
+
 For any payload size, check the width of the original true arm's
 CompactSize length. For widths of 1, 3 or 5 bytes, give the skipped
 `CONST` in the successor 0, 2 or 4 payload bytes, respectively.
@@ -461,6 +482,8 @@ This keeps the first byte of the new `ELSE` arm at the original
 offset without executing any padding. Check the successor for
 [`SUCCESS` markers](../../register-script.md#scan-for-success) when
 its scan can interpret the payload as instructions.
+
+### Slice widths, paths and signature hashes
 
 Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.
 

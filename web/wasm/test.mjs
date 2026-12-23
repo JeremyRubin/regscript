@@ -79,6 +79,39 @@ function checkNamedAssembly(name, program, leafVersion) {
   assert.deepEqual(assemble(source, leafVersion), program, name + " disassembly round-trip");
 }
 
+async function embeddedExample(name) {
+  const {assembly, leafVersion, streamHex} = await readFixture(name);
+  const program = assemble(assembly, leafVersion);
+  checkNamedAssembly(name, program, leafVersion);
+  const input = {program, leafVersion, stream: hex(streamHex)};
+  const finished = runner.debug(input, "end");
+  assert.equal(finished.state, "accepted", name);
+  return {input, registers: finished.registers};
+}
+
+const dormant = await embeddedExample("deadcode");
+const active = await embeddedExample("deadcode-active");
+const successor = await embeddedExample("deadcode-switch");
+const opaque = await embeddedExample("data-opaque");
+assert.equal(dormant.input.program.length, active.input.program.length);
+assert.deepEqual(dormant.input.program.slice(-5), active.input.program.slice(-5));
+assert.equal(runner.run({...dormant.input, stream: active.input.stream}).ok, false, "bb remains unread");
+assert.equal(runner.run({...active.input, stream: dormant.input.stream}).ok, false, "second read needs a byte");
+assert.equal(runner.run({...active.input, stream: hex("aacc")}).ok, false, "second check requires bb");
+assert.deepEqual(hex(successor.registers[5]), active.input.program, "JOIN constructs the active program");
+assert.equal(opaque.registers[1], "f05211", "SLICE reads the reserved byte as data");
+
+const scanned = await embeddedExample("deadcode-scanned");
+const {assembly: branch} = await readFixture("deadcode-scanned");
+const enabled = assemble(branch.replace('IF z""', 'IF b1'));
+const expected = scanned.input.program.slice();
+assert.equal(expected[7], 0x20);
+expected[7] = 0x11;
+assert.deepEqual(enabled, expected, "only the IF selector changes");
+assert.deepEqual(enabled.slice(-5), active.input.program.slice(-5));
+assert.equal(runner.run({...scanned.input, program: enabled}).ok, false);
+assert.equal(runner.run({...active.input, program: enabled}).ok, true);
+
 const signed = examples.filter(example => example.kind === "signed");
 for (const {id: name} of signed) {
   const fixture = await readFixture(name);
