@@ -78,10 +78,10 @@ theorem slice_size {program : Bytes} {d : Directory} {cost : Nat}
     (parsed : parse program = some (d,cost)) :
     ∀ body ∈ d.main :: d.routines, body.length ≤ program.length := by
   simp only [parse,layout,bind,Option.bind_eq_some_iff] at parsed
-  obtain ⟨⟨hd,w1⟩,h,⟨⟨bs,used,w2⟩,a,⟨⟨n,w3⟩,b,_,_,⟨⟨ns,w4⟩,c,⟨⟨defs,main⟩,e,eq⟩⟩⟩⟩⟩ := parsed
+  obtain ⟨⟨hd,w1⟩,h,⟨⟨bs,used,w2⟩,a,⟨⟨ns,w4⟩,c,⟨⟨defs,main⟩,e,eq⟩⟩⟩⟩ := parsed
   cases eq
   intro body mem
   apply slices_le _ _ none program.length _ (by simp) e body mem
-  simpa using Nat.le_trans (lengths_le _ _ c) (Nat.le_trans (u32 b) (Nat.le_trans (banks_le _ _ _ a) (header h)))
+  simpa using Nat.le_trans (lengths_le _ _ c) (Nat.le_trans (banks_le _ _ _ a) (header h))
 
 end RegScript.ReleaseDirectory

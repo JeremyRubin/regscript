@@ -93,11 +93,9 @@ def layout (wire : Wire) : Option (Directory × Nat) := do
   let total := wire.length
   let (header, wire) ← Compute.readHeader wire
   let (banks, used, wire) ← bankTable Header.readU32 place header.banks 0 wire
-  let (count, wire) ← Header.readU32 wire
-  guard (count ≤ 255)
-  let (sizes, wire) ← lengths Header.readU32 count wire
+  let (sizes, wire) ← lengths Header.readU32 header.routines wire
   let (routines, main) ← splitBodies sizes wire
-  return (⟨header, banks, used, routines, main, positions (total-wire.length) sizes⟩, header.banks + count)
+  return (⟨header, banks, used, routines, main, positions (total-wire.length) sizes⟩, header.banks + header.routines)
 
 def parse (program : Bytes) := layout (program.map UInt8.toFin)
 

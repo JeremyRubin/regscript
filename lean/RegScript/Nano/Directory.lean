@@ -117,14 +117,12 @@ private theorem bodies_eq (ns : List Nat) (wire : Wire) (prev : Option Bytes) :
 def parse (program : Bytes) : Option (ReleaseDirectory.Directory × Nat) := do
   let (header, wire) ← readHeader (program.map UInt8.toFin)
   let (slots, used, wire) ← banks header.banks 0 wire
-  let (count, wire) ← u32 wire
-  guard (!lt 255 count)
-  let (lengths, wire) ← sizes count wire
+  let (lengths, wire) ← sizes header.routines wire
   let (defs, main) ← bodies lengths wire
-  return (⟨header, slots, used, defs, main, positions (program.length-wire.length) lengths⟩, add header.banks count)
+  return (⟨header, slots, used, defs, main, positions (program.length-wire.length) lengths⟩, add header.banks header.routines)
 
 theorem parse_eq : parse = ReleaseDirectory.parse := by
   funext bs
-  simp [parse, ReleaseDirectory.parse, layout, readHeader_eq, banks_eq, u32_eq, sizes_eq, bodies_eq]
+  simp [parse, ReleaseDirectory.parse, layout, readHeader_eq, banks_eq, sizes_eq, bodies_eq]
 
 end RegScript.NanoBase.Directory

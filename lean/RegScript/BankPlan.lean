@@ -60,7 +60,7 @@ theorem bankTable_plan (read : Read) (n start : Nat) (wire : Wire) (bs : List Ba
 theorem parse_plan {program : List UInt8} {d : Directory} {cost : Nat}
     (ok : parse program = some (d,cost)) : Plan 0 d.banks d.bankBytes := by
   simp only [parse, layout, bind, Option.bind_eq_some_iff] at ok
-  obtain ⟨⟨h,w⟩,_,⟨⟨bs,used,w'⟩,table,⟨⟨n,w''⟩,_,⟨_,_,⟨⟨sizes,body⟩,_,⟨⟨defs,main⟩,_,eq⟩⟩⟩⟩⟩⟩ := ok
+  obtain ⟨⟨h,w⟩,_,⟨⟨bs,used,w'⟩,table,⟨⟨sizes,body⟩,_,⟨⟨defs,main⟩,_,eq⟩⟩⟩⟩ := ok
   rcases Option.some.inj eq with ⟨⟩
   exact bankTable_plan _ _ _ _ _ _ _ (by decide) table
 
