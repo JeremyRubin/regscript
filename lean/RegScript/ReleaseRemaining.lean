@@ -183,6 +183,22 @@ private theorem baseExecution (host : Host) (ord : Option Nat) (offset dst : Nat
       Bool.false_eq_true,if_false] <;> fuel_steps
   | read | reject => simp only [baseTarget,ReleaseEffects.choose_eq,effectCode,effectTake,effectWrite];fuel_steps
 attribute [local simp] baseExecution policyExecution
+private theorem specialStringBound (dst : Nat) : Bounded (specialString false dst) := by
+  simp only [specialString,ReleaseEffects.choose_eq,effectCode,ReleaseEffects.compactCode_eq,effectWrite]
+  fuel_steps
+
+private theorem constantBound (host : Host) (ords : List Nat) (dst : Nat) :
+    Bounded (constant false host ords dst) := by
+  have tag := specialStringBound dst
+  have literal := policyBound host ords 0 dst .literal
+  unfold Bounded at tag literal ⊢
+  intro s v t ran
+  unfold constant at ran
+  split at ran
+  · exact tag s v t ran
+  · exact literal s v t ran
+
+attribute [local simp] constantBound
 private theorem executeBound (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) :
     Bounded (execute host ords offset head) := by
   unfold execute; fuel_steps

@@ -139,7 +139,9 @@ specialize_service opHashVector from ReleaseMachine.hashVector using choose_eq, 
 specialize_service opChain from ReleaseMachine.chain using opReadValue_eq, choose_eq, chooseSegments_eq, Registers.debit_eq, hashCount_eq, Rounds.chain_eq
 specialize_service opPath from ReleaseMachine.path using opReadValue_eq, choose_eq, Registers.debit_eq, hashCount_eq, Rounds.path_eq
 specialize_service opBaseTarget from ReleaseMachine.baseTarget using opSlice_eq, opDigits_eq, opJoinBits_eq, opSumAbs_eq, opVerifyEqual_eq, opSigHash_eq, opHashVector_eq, opChain_eq, opPath_eq, choose_eq, chooseSegments_eq, Registers.debit_eq
-specialize_service opExecute from ReleaseMachine.execute using opPolicy_eq, opBaseTarget_eq
+specialize_service opSpecialString from ReleaseMachine.specialString using choose_eq, readCompactCode_eq, Registers.debit_eq
+specialize_service opConstant from ReleaseMachine.constant using opSpecialString_eq, opRunArm_eq
+specialize_service opExecute from ReleaseMachine.execute using opPolicy_eq, opBaseTarget_eq, opConstant_eq
 specialize_service opOrdinary from ReleaseMachine.ordinary using opExecute_eq
 specialize_service interpreterEffects from ReleaseInterpreter.effects using source_eq, write_eq, peekService_eq, opOrdinary_eq, bankOp_eq, Registers.debit_eq, Arithmetic.add_eq
 

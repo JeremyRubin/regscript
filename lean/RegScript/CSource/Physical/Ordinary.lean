@@ -54,13 +54,32 @@ def base (host : Host) (ord : Option Nat) (offset dst : Nat) (t : BaseExec.Targe
           | chain => simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte,↓reduceIte,route] using (chain (ctx := ctx) host none trivial ord dst)
       · simpa only [ReleaseMachine.baseTarget,size,↓reduceDIte] using (failAction (ctx := ctx) (α := Unit))
 
+def specialString (dst : Nat) : Action ctx (ReleaseMachine.specialString true dst) := by
+  unfold ReleaseMachine.specialString
+  normalizeOpcode
+  opcodeSteps
+
+def constant (host : Host) (ords : List Nat) (dst : Nat) :
+    Action ctx (ReleaseMachine.constant true host ords dst) where
+  run m := if m.code.head? = some 255 then (specialString dst).run m
+    else (policyArm host ords 0 dst .literal).run m
+  correct := by
+    intro m
+    unfold ReleaseMachine.constant
+    have code : (view m).code = m.code := rfl
+    by_cases escape : m.code.head? = some 255 <;> simp only [code,escape,↓reduceIte]
+    · exact (specialString dst).correct m
+    · exact (policyArm host ords 0 dst .literal).correct m
+
 def execute (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) :
     Action ctx (ReleaseMachine.sourceExecute host ords off head) := by
   unfold ReleaseMachine.sourceExecute HeaderProgram.ordinary
   dsimp only
   split
   · exact policy _ _ _ _
-  · exact base _ _ _ _ _
+  · split
+    · exact constant _ _ _
+    · exact base _ _ _ _ _
 
 def ordinary (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) (args : Bytes)
     (m : Machine ctx) : Option (Machine ctx) := do

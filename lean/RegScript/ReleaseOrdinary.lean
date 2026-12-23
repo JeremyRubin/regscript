@@ -1,7 +1,7 @@
 import RegScript.ReleaseHashFields
 import RegScript.CSource.Hash.Vector
 import RegScript.CSource.Value.Join
-import RegScript.ReleasePolicy
+import RegScript.ReleaseConstant
 import RegScript.ReleaseFieldOps
 import RegScript.ReleaseHashRounds
 import RegScript.CSource.Dispatch.Base
@@ -247,15 +247,18 @@ def execute (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) : Op U
   let dst := head.toNat % 16
   let op := family head
   if op.val = 11 then policy host ords offset dst
+  else if op.val = 2 then constant false host ords dst
   else baseTarget false host ords.head? offset dst (BaseExec.wire op)
 
 def sourceExecute (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) : Op Unit :=
   HeaderProgram.ordinary head (sourcePolicy host ords offset)
-    (fun op dst => baseTarget true host ords.head? offset dst (BaseExec.route op))
+    (fun op dst => if op = 2 then constant true host ords dst
+      else baseTarget true host ords.head? offset dst (BaseExec.route op))
 
 theorem sourceExecute_route (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) :
     sourceExecute host ords offset head =
       if (family head).val = 11 then sourcePolicy host ords offset (head.toNat % 16)
+      else if (family head).val = 2 then constant true host ords (head.toNat % 16)
       else baseTarget true host ords.head? offset (head.toNat % 16) (BaseExec.route (family head)) :=
   HeaderProgram.ordinary_eq head _ _
 
@@ -379,6 +382,6 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         simp [baseTarget, readValue, digits, joinBits, sumAbs, verifyEqual, sigHash, Sighash.select_eq, Sighash.charge, Sighash.output, fetch,
           digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, VerifyEqual.selector, VerifyEqual.cost_eq,
           VerifyEqual.equalBytes_eq]
-  simp [sourceOrdinary, sourceExecute_route, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, targets]
+  simp [sourceOrdinary, sourceExecute_route, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, constant_eq, targets]
 
 end RegScript.ReleaseMachine
