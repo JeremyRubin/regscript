@@ -41,9 +41,33 @@ theorem extended (field count : UInt8) (rest : List UInt8) (long : field.toNat <
     simp [read,bind,StateT.bind,byte,eq.1,eq.2,Nat.mod_eq_of_lt long,Nat.div_eq_of_lt long,
       guard,ok,failure,StateT.failure] <;> rfl
 
+def headerSize (count : Nat) := if 1 ≤ count ∧ count ≤ 7 then 1 else 2
+
+theorem consumed {wire tail : List UInt8} {width count : Nat}
+    (hit : read byte wire = some ((width,count),tail)) :
+    headerSize count ≤ wire.length ∧ tail = wire.drop (headerSize count) := by
+  cases wire with
+  | nil => contradiction
+  | cons field rest =>
+    by_cases short : 32 ≤ field.toNat
+    · rw [inline _ _ short] at hit
+      cases hit
+      have bound := field.toNat_lt
+      simp [headerSize,show 1 ≤ field.toNat / 32 ∧ field.toNat / 32 ≤ 7 by omega]
+    · have long := Nat.lt_of_not_ge short
+      cases rest with
+      | nil =>
+        have eq := (Prod.mk.inj (split_eq field)).2
+        simp [read,bind,StateT.bind,byte,eq,Nat.div_eq_of_lt long] at hit
+      | cons n xs =>
+        rw [extended _ _ _ long] at hit
+        split at hit <;> try contradiction
+        cases hit
+        simp [headerSize,show ¬(1 ≤ n.toNat ∧ n.toNat ≤ 7) by omega]
+
 def frame (wire : List UInt8) : Option Wire.Frame := do
   let ((_,count),_) ← read byte wire
-  Wire.fixed ((if 1 ≤ count ∧ count ≤ 7 then 1 else 2) + count) wire
+  Wire.fixed (headerSize count + count) wire
 
 theorem inline_frame (field : UInt8) (selectors rest : List UInt8)
     (short : 32 ≤ field.toNat) (size : selectors.length = field.toNat / 32) :
@@ -51,7 +75,7 @@ theorem inline_frame (field : UInt8) (selectors rest : List UInt8)
   have bound := field.toNat_lt
   have fits : 1 ≤ field.toNat / 32 ∧ field.toNat / 32 ≤ 7 := by omega
   rw [List.cons_append,frame,inline _ _ short]
-  simp only [bind,Option.bind_some,if_pos fits,Wire.fixed]
+  simp only [bind,Option.bind_some,headerSize,if_pos fits,Wire.fixed]
   rw [← List.cons_append,Wire.span_append _ _ _ (by simp [size,Nat.add_comm])]
   rfl
 
@@ -64,7 +88,7 @@ theorem extended_frame (field count : UInt8) (selectors rest : List UInt8)
   split
   · rename_i ok
     have large : ¬(1 ≤ count.toNat ∧ count.toNat ≤ 7) := by omega
-    simp only [bind,Option.bind_some,if_neg large,Wire.fixed]
+    simp only [bind,Option.bind_some,headerSize,if_neg large,Wire.fixed]
     rw [← List.cons_append,← List.cons_append,Wire.span_append _ _ _ (by simp; omega)]
     rfl
   · rfl
