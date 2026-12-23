@@ -210,3 +210,32 @@ the stream. The compact round trip is checked outside the timed loop.
 make -C interpreter bench
 python3 -B studies/pricing/packed.py interpreter/build/regscript_bench --stream
 ```
+
+### Signed transaction replay
+
+The [first run](signed.csv) and [repeat](signed-repeat.csv) cover all
+54 signed examples on Apple M4. The C transaction verifier authenticates
+each raw program and checks signatures with the native backend. Every
+iteration matched the Python balance, ticks, dispatches, hash calls and
+compression blocks. The two runs also agree with the browser fixture
+receipts. This benchmark excludes transport decompression.
+
+For each example, the first column of timings measures a single
+verification in a fresh process after workspace creation. The warm
+column measures repeated verification with the same workspace after
+one untimed pass. Each number is a median of five samples. The first
+pass includes lazy initialization and first touches of memory. Neither
+measurement controls CPU caches or background activity.
+
+The highest warm medians were 81.435 and 80.708 ns/tick, both for HTLC
+revocation. The highest first-pass medians were 417.355 and 357.724
+ns/tick. Repeated executions of a single example cannot bound the cost
+of a block containing unrelated programs.
+
+From the repository root with the WCT tree configured as for the
+[program size study](../program_sizes.py), run
+
+```sh
+make -C interpreter bench
+python3 -B studies/pricing/signed.py interpreter/build/regscript_bench
+```
