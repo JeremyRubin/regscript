@@ -24,7 +24,7 @@ def decode : Stmt → Option (Nat → Nat → Option Nat)
           reject .absent :: _ ::
         .eval (.update op "unsigned int" "unsigned int"
           (.arrow "cursor_count" "unsigned int" (.load (.var "d" "Deques *")))
-          (.load (.var "cursors" "unsigned int"))) :: _)), _, _] =>
+          (.load (.var "cursors" "unsigned int"))) :: _)), _] =>
     if !rejects reject then none else match op with
     | "+=" => some (fun count n => if n > limit - count then none else some (count + n))
     | "-=" => some (fun count n => if n > limit - count then none else some ((count + 2^32 - n) % 2^32))

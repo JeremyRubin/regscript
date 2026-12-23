@@ -14,8 +14,8 @@ def Admission.complete : Admission α → Option (Scanned α)
   | .marker _ _ => none
   | .ready a => some a
 
-def scanRows (scan : Bytes → Option α) (marker : Bytes → Bool)
-    (d : Directory) (n : Nat) : List Bytes → Option (Admission α)
+def scanRows (scan : σ → Option α) (marker : σ → Bool)
+    (d : Directory) (n : Nat) : List σ → Option (Admission α)
   | [] => some (.ready ⟨d,[],n⟩)
   | b::bs => match scan b with
     | none => if marker b then some (.marker d n) else none
@@ -29,18 +29,20 @@ def preflight (scan : Bytes → Option α) (marker : Bytes → Bool) (ticks : Na
   let layout ← nativeAdmit (fun _ => some ()) ticks program
   scanRows scan marker layout.directory layout.remaining layout.directory.routines
 
-theorem preflight_eq (scan : Bytes → Option α) (marker : Bytes → Bool) (ticks : Nat) (program : Bytes) :
-    preflight scan marker ticks program = (do
+private theorem withDirectory_eq (ticks : Nat) (program : Bytes)
+    (next : Directory → Nat → Option α) :
+    ((nativeAdmit (fun _ => some ()) ticks program).bind fun a =>
+      next a.directory a.remaining) = (do
       let (d,cost) ← parse program
       guard (cost ≤ ticks)
-      scanRows scan marker d (ticks-cost) d.routines) := by
+      next d (ticks-cost)) := by
   have unit (xs : List Bytes) : ∃ ys, xs.mapM (fun _ => some ()) = some ys := by
     induction xs with
     | nil => exact ⟨[],rfl⟩
     | cons x xs ih =>
       obtain ⟨ys,h⟩ := ih
       exact ⟨()::ys,by rw [List.mapM_cons,h];rfl⟩
-  rw [preflight,native_admit_eq,admit]
+  rw [native_admit_eq,admit]
   cases parse program with
   | none => rfl
   | some pair =>
@@ -48,6 +50,13 @@ theorem preflight_eq (scan : Bytes → Option α) (marker : Bytes → Bool) (tic
     obtain ⟨ys,h⟩ := unit d.routines
     simp only [bind,Option.bind_some,h]
     cases (guard (cost ≤ ticks) : Option Unit) <;> rfl
+
+theorem preflight_eq (scan : Bytes → Option α) (marker : Bytes → Bool) (ticks : Nat) (program : Bytes) :
+    preflight scan marker ticks program = (do
+      let (d,cost) ← parse program
+      guard (cost ≤ ticks)
+      scanRows scan marker d (ticks-cost) d.routines) := by
+  exact withDirectory_eq ticks program (fun d n => scanRows scan marker d n d.routines)
 
 theorem complete_eq (scan : Bytes → Option α) (marker : Bytes → Bool) (ticks : Nat) (program : Bytes) :
     (preflight scan marker ticks program).bind Admission.complete = nativeAdmit scan ticks program := by
@@ -80,8 +89,8 @@ def Admission.map (f : α → β) : Admission α → Admission β
   | .marker d n => .marker d n
   | .ready a => .ready ⟨a.directory,a.summaries.map f,a.remaining⟩
 
-theorem scanRows_ready {scan : Bytes → Option α} {marker : Bytes → Bool} {d : Directory}
-    {n : Nat} {xs : List Bytes} {a : Scanned α} (h : scanRows scan marker d n xs = some (.ready a)) :
+theorem scanRows_ready {scan : σ → Option α} {marker : σ → Bool} {d : Directory}
+    {n : Nat} {xs : List σ} {a : Scanned α} (h : scanRows scan marker d n xs = some (.ready a)) :
     a.directory = d ∧ a.remaining = n := by
   induction xs generalizing a with
   | nil => cases h;exact ⟨rfl,rfl⟩
@@ -94,8 +103,8 @@ theorem scanRows_ready {scan : Bytes → Option α} {marker : Bytes → Bool} {d
       | marker => contradiction
       | ready b => cases eq;exact ih (a := b) found
 
-theorem scanRows_map (f : α → β) (scan : Bytes → Option α) (marker : Bytes → Bool)
-    (target : Bytes → Option β) (stop : Bytes → Bool) (d : Directory) (n : Nat) (xs : List Bytes)
+theorem scanRows_map (f : α → β) (scan : σ → Option α) (marker : σ → Bool)
+    (target : σ → Option β) (stop : σ → Bool) (d : Directory) (n : Nat) (xs : List σ)
     (eq : ∀ x ∈ xs, (scan x).map f = target x) (same : ∀ x ∈ xs, marker x = stop x) :
     (scanRows scan marker d n xs).map (Admission.map f) = scanRows target stop d n xs := by
   induction xs with
@@ -110,10 +119,8 @@ theorem scanRows_map (f : α → β) (scan : Bytes → Option α) (marker : Byte
       | none => rfl
       | some a => cases a <;> rfl
 
-open ReleaseControl (emptyDirectory scanDefinition)
-
-def routineMarker (wire : Bytes) :=
-  match ReleaseControl.scan emptyDirectory true wire with
+def routineMarker (d : Directory) (body : Nat × Bytes) :=
+  match ReleaseControl.scan d (some body.1) body.2 with
   | .success => true
   | _ => false
 
@@ -121,24 +128,42 @@ def Admission.ofDefinitions (d : Directory) (n : Nat) : ReleaseControl.Definitio
   | .success => .marker d n
   | .ready defs => .ready ⟨d,defs,n⟩
 
-theorem scanRows_eq (d : Directory) (n : Nat) (xs : List Bytes) :
-    scanRows scanDefinition routineMarker d n xs =
-      (ReleaseControl.scanDefinitions ReleaseControl.summarize (fun b => ReleaseControl.scan d true b) xs).map
-        (Admission.ofDefinitions d n) := by
+theorem scanRows_eq (d : Directory) (n : Nat) (xs : List (Nat × Bytes)) :
+    scanRows (ReleaseControl.routine d) (routineMarker d) d n xs =
+      (ReleaseControl.scanDefinitions ReleaseControl.summarize
+        (fun b => ReleaseControl.scan d (some b.1) b.2) xs).map (Admission.ofDefinitions d n) := by
   induction xs with
   | nil => rfl
   | cons x xs ih =>
     rw [scanRows,ReleaseControl.scanDefinitions,ih]
-    have same : ReleaseControl.scan d true x = ReleaseControl.scan emptyDirectory true x := by
-      unfold ReleaseControl.scan
-      exact ReleaseControl.scanRange_definition ..
-    rw [same]
-    unfold scanDefinition ReleaseControl.routine ReleaseControl.routineUsing routineMarker
-    cases ReleaseControl.scan emptyDirectory true x with
+    unfold ReleaseControl.routine ReleaseControl.routineUsing routineMarker
+    cases ReleaseControl.scan d (some x.1) x.2 with
     | invalid | success => rfl
     | code code =>
-      cases ReleaseControl.scanDefinitions ReleaseControl.summarize (fun b => ReleaseControl.scan d true b) xs with
+      cases ReleaseControl.scanDefinitions ReleaseControl.summarize
+        (fun b => ReleaseControl.scan d (some b.1) b.2) xs with
       | none => rfl
       | some result => cases result <;> rfl
+
+/-- Nested calls use the resolved start of the stored body, including
+when a second signature refers to a previous definition. -/
+def programPreflight (ticks : Nat) (program : Bytes) : Option (Admission ReleaseControl.Routine) := do
+  let a ← nativeAdmit (fun _ => some ()) ticks program
+  let d := a.directory
+  scanRows (ReleaseControl.routine d) (routineMarker d) d a.remaining (d.starts.2.zip d.routines)
+
+theorem programPreflight_eq (ticks : Nat) (program : Bytes) :
+    programPreflight ticks program = (do
+      let (d,cost) ← parse program
+      guard (cost ≤ ticks)
+      let defs ← ReleaseControl.definitionsUsing ReleaseControl.frame d
+      return Admission.ofDefinitions d (ticks-cost) defs) := by
+  refine (withDirectory_eq ticks program (fun d n =>
+    scanRows (ReleaseControl.routine d) (routineMarker d) d n (d.starts.2.zip d.routines))).trans ?_
+  have mapped (x : Option ReleaseControl.Definitions) (d : Directory) (n : Nat) :
+      x.map (Admission.ofDefinitions d n) = (do
+        let defs ← x
+        return Admission.ofDefinitions d n defs) := by cases x <;> rfl
+  simp only [scanRows_eq,ReleaseControl.definitionsUsing,mapped]
 
 end RegScript.ReleaseDirectory

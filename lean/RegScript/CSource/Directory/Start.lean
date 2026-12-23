@@ -28,7 +28,9 @@ private def emptyDirectory : Tree → Bool
       .node "ImplicitValueInitExpr:unsigned int" [],.node "ImplicitValueInitExpr:uint16_t *" [],
       .node "ImplicitValueInitExpr:uint8_t *" [],
       .node "ImplicitValueInitExpr:const DequeRoutine *" [],.node "ImplicitValueInitExpr:uint8_t *" [],
-      .node "ImplicitValueInitExpr:uint8_t[255]" []]]] => true
+      .node "ImplicitValueInitExpr:uint8_t[255]" [],.node "ImplicitValueInitExpr:unsigned int" [],
+      .node "ImplicitValueInitExpr:ReturnFrame *" [],.node "ImplicitValueInitExpr:RegisterShadow *" [],
+      .node "ImplicitValueInitExpr:uint16_t" [],.node "ImplicitValueInitExpr:uint16_t" []]]] => true
   | _ => false
 
 private def localReader : Tree → Bool
@@ -70,16 +72,21 @@ private def descriptor (i : Tree) : Tree := .node "ArraySubscriptExpr:DequeRouti
 private def data (i : Tree) : Tree := .node "ImplicitCastExpr LValueToRValue:const uint8_t *"
   [.node "MemberExpr .data:const uint8_t *" [.node "MemberExpr .body:RsSpan" [descriptor i]]]
 
-/-- Repeated spans inherit the previous scan result without invoking
-the scanner again. The first row must always go through the scanner. -/
+private def copyDepth (name : String) (prev : Tree) : Tree → Bool
+  | .node "BinaryOperator =:unsigned int" [.node field [dst],
+      .node "ImplicitCastExpr LValueToRValue:unsigned int" [.node source [src]]] =>
+    field == "MemberExpr ." ++ name ++ ":unsigned int" && source == field &&
+      dst.same (descriptor index) && src.same (descriptor prev)
+  | _ => false
+
+/-- An alias inherits only the local depth maxima. It retains its own signature. -/
 private def inheritSpan : Tree → Bool
   | .node "IfStmt" [.node "BinaryOperator &&:int" [i,.node "BinaryOperator ==:int" [a,b]],
-      .node "CompoundStmt" [.node "BinaryOperator =:DequeRoutine" [dst,
-        .node "ImplicitCastExpr LValueToRValue:DequeRoutine" [src]],.node "ContinueStmt" []]] =>
+      .node "CompoundStmt" [loops,branches,.node "ContinueStmt" []]] =>
     let prev := Tree.node "BinaryOperator -:unsigned int" [index,
       .node "ImplicitCastExpr IntegralCast:unsigned int" [.node "IntegerLiteral 1:int" []]]
     i.same index && a.same (data index) && b.same (data prev) &&
-      dst.same (descriptor index) && src.same (descriptor prev)
+      copyDepth "repeats" prev loops && copyDepth "conditionals" prev branches
   | _ => false
 
 def routineTests : Tree → Option (Tree × Tree)

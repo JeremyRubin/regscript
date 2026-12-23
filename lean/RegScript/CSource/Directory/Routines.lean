@@ -49,20 +49,65 @@ private def length : Tree → Bool
   | .node "MemberExpr .len:size_t" [b] => body b
   | _ => false
 
+private def fieldDigit : Tree → Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:uint32_t" [.node "DeclRefExpr VarDecl field:uint32_t" []],
+    .node "ImplicitCastExpr IntegralCast:uint32_t" [.node "IntegerLiteral 16:int" []] => true
+  | _, _ => false
+
 private def zeroTest : Tree → Option (Nat → Bool)
   | .node "BinaryOperator ||:int" [read,.node "BinaryOperator &&:int" [
-      .node "UnaryOperator !:int" [i],
-      .node "UnaryOperator !:int" [.node "ImplicitCastExpr LValueToRValue:uint32_t"
-        [.node "DeclRefExpr VarDecl size:uint32_t" []]]]] => do
-    guard (readWord "size" read && routineIndex i)
+      .node "UnaryOperator !:int" [i],.node "BinaryOperator <:int" [field,digit]]] => do
+    guard (readWord "field" read && routineIndex i && fieldDigit field digit)
     return fun j => j == 0
   | _ => none
 
+theorem first_alias (field : Nat) : field < 16 ↔ field / 16 = 0 := by omega
+
+open RestrictedC.Verifier in
+/-- Check the signature stores as well as the length assignment. The
+extension has one canonical representation per arity and return set. -/
+private def signature : Tree :=
+  let slot := Expr.index "DequeRoutine" (.load (.param "defs" "DequeRoutine *")) (.load (.var "i" u))
+  let args := Expr.dot "arity" w8 slot
+  let byte := fun (name : String) => Expr.var name w8
+  let widen := fun (x : Expr) => Expr.convert .integral i (.load x)
+  let ext := widen (byte "ext")
+  let n := Expr.load (.var "results" i)
+  let mask := Expr.load (.var "mask" i)
+  let read := fun (name : String) => Expr.unary "!" i (.call b
+    (.convert .function "_Bool (*)(Reader *, uint8_t *)" (.fn "rs_byte" "_Bool (Reader *, uint8_t *)"))
+    [.load (.param "r" "Reader *"),.unary "&" "uint8_t *" (byte name)])
+  let fail := fun (x : Expr) => Stmt.branch x (.ret (.convert .truth b .no)) .absent
+  let store := fun (x : Expr) => Stmt.eval
+    (.op "=" w16 (.dot "returns" w16 slot) (.convert .integral w16 x))
+  let full := Stmt.block [
+    .declare [.named "lo" w8,.named "hi" w8],
+    fail (.op "||" i (read "lo") (read "hi")),
+    .declare [.initialized "mask" i (.op "+" i (widen (byte "lo"))
+      (.op "*" i (.num 256) (widen (byte "hi"))))],
+    fail (.op "||" i (.op ">=" i mask (.num 32768)) (.op "&&" i (.op "!=" i mask (.num 32767))
+      (.unary "!" i (.op "&" i mask (.op "+" i mask (.num 1)))))),
+    store mask]
+  let code := Stmt.block [
+    store (.num 0),
+    .branch (.op "==" i (widen args) (.num 15)) (.block [
+      .declare [.named "ext" w8],
+      fail (.op "||" i (read "ext") (.op "<" i ext (.num 15))),
+      .eval (.op "=" w8 args (.convert .integral w8 (.op "%" i ext (.num 16)))),
+      .declare [.initialized "results" i (.op "/" i ext (.num 16))],
+      .branch (.op "<" i n (.num 15))
+        (store (.op "-" i (.op "<<" i (.num 1) n) (.num 1))) full]) .absent]
+  code.tree .ullong false
+
 private def sizePass : List Tree → Option (Nat → Bool)
-  | [.node "DeclStmt" [.node "VarDecl size:uint32_t" []],check,
+  | [.node "DeclStmt" [.node "VarDecl field:uint32_t" []],check,
      .node "BinaryOperator =:size_t" [dest,.node "ImplicitCastExpr IntegralCast:size_t"
-       [.node "ImplicitCastExpr LValueToRValue:uint32_t" [.node "DeclRefExpr VarDecl size:uint32_t" []]]]] => do
-    guard (length dest)
+       [.node "BinaryOperator /:uint32_t" [x,digit]]],
+     .node "BinaryOperator =:uint8_t" [.node "MemberExpr .arity:uint8_t" [row],
+       .node "ImplicitCastExpr IntegralCast:uint8_t" [.node "BinaryOperator %:uint32_t" [y,base]]],
+     init,ext] => do
+    guard (length dest && entry row && fieldDigit x digit && fieldDigit y base &&
+      signature.same (.node "CompoundStmt" [init,ext]))
     zeroTest (← reject check)
   | _ => none
 

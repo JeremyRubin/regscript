@@ -1,5 +1,5 @@
 import RegScript.CSource.Batch.Peak
-import RegScript.CSource.Directory.Control
+import RegScript.CSource.Directory.CursorStorage
 import RegScript.CSource.Directory.Definitions
 import RegScript.CSource.Directory.BankTable
 import RegScript.CSource.Directory.Reader
@@ -43,12 +43,10 @@ def nativeAdmit (scan : Bytes → Option α) (budget : Nat) (program : Bytes) : 
   let (h,r) ← DequeHeader.atCursor DequeHeader.plan program r
   guard (h.banks + h.routines ≤ budget)
   let (banks,used,r) ← readBanks program h.banks DequeBanks.plan.initialBytes r
-  let n ← cursorSlots banks 0
-  guard (used + 4*n ≤ 520000)
-  let cost := h.banks + h.routines + (4*n+7)/8
-  guard (cost ≤ budget)
-  let (routines,summaries,main,starts) ← definitions scan program h.routines r
-  return ⟨⟨h,banks,used,routines,main,starts⟩,summaries,budget - cost⟩
+  let _ ← cursorSlots banks 0
+  let cost := h.banks + h.routines
+  let (routines,summaries,main,starts,arities,returns) ← definitions scan program h.routines r
+  return ⟨⟨h,banks,used,routines,main,starts,arities,returns⟩,summaries,budget - cost⟩
 
 private theorem project (scan : Bytes → Option α) (budget : Nat) (program : Bytes) :
     nativeAdmit scan budget program = (do
@@ -56,14 +54,15 @@ private theorem project (scan : Bytes → Option α) (budget : Nat) (program : B
       guard (h.banks + h.routines ≤ budget)
       let (banks,used,wire) ← bankTable Header.readU32 place h.banks 0 wire
       let n := (banks.map Bank.cursorCount).sum
-      guard (n ≤ 255 ∧ used + 4*n ≤ 520000)
-      let cost := h.banks + h.routines + (4*n+7)/8
-      guard (cost ≤ budget)
-      let (ns,body) ← lengths Header.readU32 h.routines wire
+      guard (n ≤ 255)
+      let cost := h.banks + h.routines
+      let (ds,body) ← lengths (descriptor Header.readU32 octet) h.routines wire
+      let ns := ds.map Descriptor.size
       let (routines,main) ← splitBodies ns body
       let summaries ← routines.mapM scan
-      return ⟨⟨h,banks,used,routines,main,positions (program.length-body.length) ns⟩,summaries,budget - cost⟩) := by
-  rw [nativeAdmit,DequeControl.start_eq,← Reader.start_wire program]
+      return ⟨⟨h,banks,used,routines,main,positions (program.length-body.length) ns,
+        ds.map Descriptor.arity,ds.map Descriptor.returns⟩,summaries,budget - cost⟩) := by
+  rw [nativeAdmit,DequeBanks.fields,DequeControl.start_eq,← Reader.start_wire program]
   apply DequeHeader.bind_eq (Reader.start_live program)
   intro h r live same
   dsimp only
@@ -74,7 +73,7 @@ private theorem project (scan : Bytes → Option α) (budget : Nat) (program : B
     dsimp only
     rw [cursorSlots_eq _ _ (by decide), Nat.zero_add]
     by_cases bound : (bs.map Bank.cursorCount).sum ≤ 255
-    · simp only [bound,↓reduceIte,true_and,definitions_eq scan h.routines valid (span.trans same),
+    · simp only [bound,↓reduceIte,definitions_eq scan h.routines valid (span.trans same),
         bind,Option.bind_assoc,pure,Option.bind_some]
     · simp [bound,failure]
   · simp [guard,enough,failure]
@@ -95,10 +94,6 @@ theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : B
     | some result =>
       obtain ⟨bs,used,wire⟩ := result
       by_cases enough : header.banks + header.routines ≤ budget
-      · by_cases full : header.banks + header.routines + (4*(bs.map Bank.cursorCount).sum+7)/8 ≤ budget
-        · simp [guard,enough,full]
-        · simp [guard,enough,full,failure]
-      · have full : ¬header.banks + header.routines + (4*(bs.map Bank.cursorCount).sum+7)/8 ≤ budget := by omega
-        simp [guard,enough,full,failure]
+        <;> simp [guard,enough,failure]
 
 end RegScript.ReleaseDirectory

@@ -54,9 +54,9 @@ private def cursorBytes : Tree → Bool
   | _ => false
 
 private def total : Tree → Bool
-  | .node "BinaryOperator +:size_t" [ages,.node "ImplicitCastExpr IntegralCast:size_t"
+  | .node "ImplicitCastExpr IntegralCast:size_t"
       [.node "ImplicitCastExpr LValueToRValue:unsigned int" [.node "MemberExpr .bank_bytes:unsigned int"
-        [.node "DeclRefExpr VarDecl d:Deques" []]]]] => cursorBytes ages
+        [.node "DeclRefExpr VarDecl d:Deques" []]]] => true
   | _ => false
 
 private def localWorkspace : Tree → Bool
@@ -137,8 +137,8 @@ private def storage : Tree → Bool
   | .node "ImplicitCastExpr LValueToRValue:uint8_t *" [.node "DeclRefExpr VarDecl storage:uint8_t *" []] => true
   | _ => false
 
-/-- Clear the entire prefix once, after installing its pointer. The
-guard and the byte count must both use the reserved cursor size. -/
+/-- Clear the declared ages once, after installing the workspace pointer.
+The guard and the byte count must both use the cursor byte length. -/
 private def clearCursors : Tree → Option Nat
   | .node "IfStmt" [guardBytes,.node "CallExpr:void *" [
       .node "ImplicitCastExpr FunctionToPointerDecay:void *(*)(void *, int, unsigned long)"
@@ -152,10 +152,11 @@ private def clearCursors : Tree → Option Nat
 
 private def install : Tree → Tree → Bool
   | .node "BinaryOperator =:uint8_t *" [.node "MemberExpr .ages:uint8_t *"
-      [.node "DeclRefExpr VarDecl d:Deques" []],x],
+      [.node "DeclRefExpr VarDecl d:Deques" []],
+      .node "CStyleCastExpr BitCast:uint8_t *" [.node "UnaryOperator &:uint16_t (*)[1000]"
+        [.node "MemberExpr ->order:uint16_t[1000]" [w]]]],
     .node "BinaryOperator =:uint8_t *" [.node "MemberExpr .arena:uint8_t *"
-      [.node "DeclRefExpr VarDecl d:Deques" []],.node "BinaryOperator +:uint8_t *" [y,offset]] =>
-    storage x && storage y && cursorBytes offset
+      [.node "DeclRefExpr VarDecl d:Deques" []],y] => localWorkspace w && storage y
   | _, _ => false
 
 def decodeStorage (registers : Nat) : List Tree → Option Storage

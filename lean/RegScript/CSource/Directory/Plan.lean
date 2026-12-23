@@ -28,7 +28,7 @@ private def freeSource (t : Tree) : Option FreeSource := do
   | _ => none
 
 /-- Decode the entire wrapper. The early return occurs before the
-register clear, cursor reservation and bank allocation. -/
+register clear, bank allocation and cursor initialization. -/
 structure Plan where
   start : Nat
   storage : Storage
@@ -40,14 +40,14 @@ structure Plan where
   drained : Bool → Bool
   release : FreeSource
 
-private def walk (scan : Bool) : Tree → Bool
+private def scanMain : Tree → Bool
   | .node "CallExpr:Outcome" [
       .node "ImplicitCastExpr FunctionToPointerDecay:Outcome (*)(Machine *, RsSpan, _Bool)"
         [.node "DeclRefExpr FunctionDecl walk:Outcome (Machine *, RsSpan, _Bool)" []],
       .node "ImplicitCastExpr LValueToRValue:Machine *" [.node "DeclRefExpr ParmVarDecl m:Machine *" []],
       .node "ImplicitCastExpr LValueToRValue:RsSpan" [.node "DeclRefExpr VarDecl main:RsSpan" []],
       .node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node flag []]] =>
-    flag == (if scan then "IntegerLiteral 1:int" else "IntegerLiteral 0:int")
+    flag == "IntegerLiteral 1:int"
   | _ => false
 
 private def routineStatus : Tree → Bool
@@ -77,13 +77,22 @@ private def exhaustion : Tree → Option (Bool → Bool)
     | _ => none
   | _ => none
 
+private def executeMain : Tree → Bool
+  | .node "ImplicitCastExpr IntegralCast:int" [.node "CallExpr:_Bool" [
+      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, RsSpan)"
+        [.node "DeclRefExpr FunctionDecl run_deque_main:_Bool (Machine *, RsSpan)" []],
+      .node "ImplicitCastExpr LValueToRValue:Machine *" [.node "DeclRefExpr ParmVarDecl m:Machine *" []],
+      .node "ImplicitCastExpr LValueToRValue:RsSpan" [.node "DeclRefExpr VarDecl main:RsSpan" []]]] => true
+  | _ => false
+
 private def finalTests : List Tree → Option ((Status → Bool) × (Bool → Bool) × FreeSource)
   | [.node "DeclStmt" [.node "VarDecl ok:_Bool" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
         [.node "BinaryOperator &&:int" [done,empty]]]],
      release,
      .node "ReturnStmt" [.node "ImplicitCastExpr LValueToRValue:_Bool"
        [.node "DeclRefExpr VarDecl ok:_Bool" []]]] => do
-    return (← compareStatus (walk false) done,← exhaustion empty,← freeSource release)
+    guard (executeMain done)
+    return (fun status => decide (status = .complete),← exhaustion empty,← freeSource release)
   | _ => none
 
 def decode : Tree → Option Plan
@@ -95,7 +104,7 @@ def decode : Tree → Option Plan
         .node "IfStmt" [stop,.node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
           [early]]] :: rest := tail | none
     let (halt,result) ← routineTests loop
-    guard (walk true scan)
+    guard (scanMain scan)
     let storage ← decodeStorage registerCount (rest.take 11)
     let (complete,drained,release) ← finalTests (rest.drop 11)
     return ⟨start,storage,← compareStatus routineStatus halt,← compareStatus routineStatus result,

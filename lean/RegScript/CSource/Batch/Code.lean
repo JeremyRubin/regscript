@@ -18,7 +18,7 @@ theorem row (i : Fin Release.batch.length) :
 
 theorem argument : Resolves "batch_argument" importedArgument := row ⟨1,by decide⟩
 theorem visit : Resolves "batch_visit" importedVisit := row ⟨2,by decide⟩
-theorem frame : Resolves "deque_batch" importedFrame := row ⟨3,by decide⟩
+theorem frame : Resolves "run_deque_main" importedFrame := row ⟨3,by decide⟩
 
 theorem layout : Resolves "deque_layout" importedLayout := row ⟨5,by decide⟩
 theorem run : Resolves "run_deque_program" importedRun := row ⟨7,by decide⟩

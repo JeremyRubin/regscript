@@ -108,9 +108,11 @@ private theorem bodies_from (scan : Bytes → Option α) {memory : Bytes} (sizes
     · simp [room,guard,failure]
 
 def definitions (scan : Bytes → Option α) (memory : Bytes) (n : Nat) (r : Reader) := do
-  let (ns,body) ← sizes plan (Reader.word? memory) n 0 r
+  let (ds,body) ← sizes plan (readDescriptor memory) n 0 r
+  let ns := ds.map Descriptor.size
   let (routines,summaries,main) ← scanBodies scan memory ns body
-  return (routines,summaries,main,positions (memory.length-(body.wire memory).length) ns)
+  return (routines,summaries,main,positions (memory.length-(body.wire memory).length) ns,
+    ds.map Descriptor.arity,ds.map Descriptor.returns)
 
 /-- C rejects an initial alias as soon as it reads the first length.
 Even if a later read would fail, the reference parser cannot accept
@@ -118,31 +120,35 @@ this case because the first body has no predecessor. -/
 theorem definitions_eq (scan : Bytes → Option α) (n : Nat) {memory : Bytes} {r : Reader}
     (live : r.Live memory memory.length) (span : r.toSpan = (Reader.start memory).toSpan) :
     definitions scan memory n r = (do
-      let (ns,body) ← lengths Header.readU32 n (r.wire memory)
+      let (ds,body) ← lengths (descriptor Header.readU32 octet) n (r.wire memory)
+      let ns := ds.map Descriptor.size
       let (routines,main) ← splitBodies ns body
       let summaries ← routines.mapM scan
-      return (routines,summaries,main,positions (memory.length-body.length) ns)) := by
-  let finish := fun (p : List Nat × Wire) => do
-    let (routines,main) ← splitBodies p.1 p.2
+      return (routines,summaries,main,positions (memory.length-body.length) ns,
+        ds.map Descriptor.arity,ds.map Descriptor.returns)) := by
+  let finish := fun (p : List Descriptor × Wire) => do
+    let ns := p.1.map Descriptor.size
+    let (routines,main) ← splitBodies ns p.2
     let summaries ← routines.mapM scan
-    return (routines,summaries,main,positions (memory.length-p.2.length) p.1)
+    return (routines,summaries,main,positions (memory.length-p.2.length) ns,
+      p.1.map Descriptor.arity,p.1.map Descriptor.returns)
   unfold definitions
   refine (sizes_bind live n 0 (g := finish) (fun ns next h same => by
     dsimp only [finish]
-    rw [bodies_from scan ns h (same.trans span) [] (by simp)]
+    rw [bodies_from scan (ns.map Descriptor.size) h (same.trans span) [] (by simp)]
     simp only [bind,Option.bind_assoc,pure,Option.bind_some,List.head?_nil,Option.map_none])).trans ?_
   generalize r.wire memory = wire
   cases n with
   | zero => rfl
   | succ n =>
     rw [sizes,lengths]
-    cases h : Header.readU32 wire with
+    cases h : descriptor Header.readU32 octet wire with
     | none => rfl
     | some pair =>
       obtain ⟨k,rest⟩ := pair
       simp only [bind,Option.bind_some,reject_eq,later_sizes _ _ _ _ (Nat.lt_succ_self 0)]
-      by_cases alias : k = 0
-      · cases tail : lengths Header.readU32 n rest with
+      by_cases alias : k.size = 0
+      · cases tail : lengths (descriptor Header.readU32 octet) n rest with
         | none => simp [alias,guard,failure]
         | some pair =>
           obtain ⟨ns,body⟩ := pair
