@@ -19,6 +19,23 @@ theorem loop_operands (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) 
     rcases ReleaseConstantFields.scanned read with bad | ⟨_,_,bad,_⟩ <;> contradiction
   by_cases slice : h.toNat / 16 = 3 <;> simp only [slice,if_true,if_false] at read
   · simp [ReleaseSliceFields.frame,Option.bind_eq_some_iff] at read
+  split at read
+  · simp [Option.bind_eq_some_iff] at read
+    unfold ReleaseEffectFields.control at read
+    split at read
+    · cases read
+    unfold ReleaseEffectFields.frame at read
+    split at read
+    · exact False.elim (CSource.ExecuteControl.never_fixed_loop _ _ _ _ _ read)
+    split at read
+    · split at read
+      · exact False.elim (CSource.ExecuteControl.never_fixed_loop _ _ _ _ _ read)
+      simp only [bind,Option.bind_eq_some_iff] at read
+      obtain ⟨⟨id,rest⟩,_,hit⟩ := read
+      split at hit
+      · cases hit
+      exact False.elim (CSource.ExecuteControl.never_fixed_loop _ _ _ _ _ hit)
+    · contradiction
   by_cases family : h.toNat / 16 != 11
   · simp [family, Option.bind_eq_some_iff] at read
     exact CSource.ExecuteControl.loop_operands read

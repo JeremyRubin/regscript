@@ -10,6 +10,9 @@ open AtomPath ProgramTokens ReleaseControl Wire.CPolicyFrame
 bounds and active directory that the scanner used when decoding them. -/
 inductive Admitted (d : Directory) (mode : Bool) : Atom → Prop where
   | core (h args) (form : Core h args) : Admitted d mode (.ordinary h args)
+  | effect (h k args) (kind : ReleaseEffectFields.kind h=some k)
+      (shape : (k≠35 ∧ args.length=1) ∨ (k=35 ∧ Policy k args)) :
+      Admitted d mode (.ordinary h args)
   | policy (h k args) (group : h.toNat/16=11) (form : Policy k args)
       (allowed : policyMarker k.toNat=false ∧ ¬(64≤k.toNat ∧ k.toNat≤166))
       (dst : (42≤k.toNat ∧ k.toNat≤46) ∨ h=176 ∨ requiresZero k=false) :
@@ -35,7 +38,8 @@ private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UI
   · cases input with
     | nil => simp [group] at hit
     | cons k input =>
-      simp only [group,bne_self_eq_false,Bool.false_eq_true,if_false,show ¬(11:Nat)=1 by decide,show ¬(11:Nat)=2 by decide,show ¬(11:Nat)=3 by decide] at hit
+      simp only [group,bne_self_eq_false,Bool.false_eq_true,if_false,show ¬(11:Nat)=1 by decide,show ¬(11:Nat)=2 by decide,show ¬(11:Nat)=3 by decide,
+        show ¬(11:Nat)=5 by decide,false_and] at hit
       split at hit
       · cases hit
       rename_i live
@@ -47,7 +51,13 @@ private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UI
       cases Option.some.inj out
       obtain ⟨a,rfl,form,dst⟩ := policyOperands h k input args rest raw
       exact .policy h k a group form ⟨by simpa using live,by simpa using bank⟩ dst
-  · apply Admitted.core
+  · by_cases effect : h.toNat/16=5 ∧ h≠80
+    · have family := effect.1
+      simp [family,effect.2,Option.bind_eq_some_iff] at hit
+      obtain ⟨k,kind,shape⟩ := effectOperands h input args rest hit
+      exact .effect h k args kind shape
+    rw [if_neg effect] at hit
+    apply Admitted.core
     apply core h input args rest group
     by_cases hash : h.toNat/16=1 <;> by_cases constant : h.toNat/16=2 <;>
       by_cases slice : h.toNat/16=3 <;> simpa [hash,constant,slice,group,Option.bind_eq_some_iff] using hit

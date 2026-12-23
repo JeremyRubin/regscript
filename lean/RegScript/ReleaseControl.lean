@@ -1,3 +1,4 @@
+import RegScript.ReleaseEffectFields
 import RegScript.ReleaseHashFields
 import RegScript.ReleaseProductFields
 import RegScript.ReleaseSliceFields
@@ -93,6 +94,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
   if header.toNat / 16 = 1 then return .ordinary (← ReleaseHashFields.frame tail)
   if header.toNat / 16 = 2 then return .ordinary (← ReleaseConstantFields.frame tail)
   if header.toNat / 16 = 3 then return .ordinary (← ReleaseSliceFields.frame .short [] tail)
+  if header.toNat / 16 = 5 ∧ header ≠ 0x50 then return .ordinary (← ReleaseEffectFields.control header tail)
   if header.toNat / 16 != 11 then return .ordinary (← Wire.frame header tail)
   let k :: rest := tail | none
   let kind := k.toNat

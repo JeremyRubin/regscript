@@ -112,9 +112,29 @@ private def shortSlice (i : Fin n) : Decision (2*n+1) :=
     lookup (inRow n ⟨i.val-0-1,by omega⟩) 7 check [7,5,4] 0
   else .value 0
 
+private def scalarEffect (h : UInt8) : Bool :=
+  (ReleaseEffectFields.kind h).isSome && h != 85
+
+private theorem effect_frame (h : UInt8) (bs : Bytes) (family : h.toNat/16=5)
+    (repeat_ : h ≠ 80) (curve : h ≠ 85) :
+    ReleaseEffectFields.control h bs =
+      if scalarEffect h then Wire.fixed 1 bs else Wire.frame h bs := by
+  have table : ∀ j : Fin 256, j.val.toUInt8 ≠ 85 →
+      ReleaseEffectFields.kind j.val.toUInt8 ≠ some 35 := by decide +kernel
+  have other : ReleaseEffectFields.kind h ≠ some 35 := by
+    simpa using table ⟨h.toNat,h.toNat_lt⟩ (by simpa using curve)
+  unfold ReleaseEffectFields.control scalarEffect
+  cases hit : ReleaseEffectFields.kind h with
+  | none => simp [Wire.frame,family,repeat_]
+  | some k =>
+    have plain : k ≠ 35 := fun eq => other (hit.trans (congrArg some eq))
+    unfold ReleaseEffectFields.frame
+    simp [plain,curve]
+
 private def baseFrame (h : UInt8) (bs : List UInt8) :=
   if h.toNat/16 = 1 then ReleaseHashFields.frame bs else
-  if h.toNat/16 = 3 then ReleaseSliceFields.frame .short [] bs else Wire.frame h bs
+  if h.toNat/16 = 3 then ReleaseSliceFields.frame .short [] bs else
+  if h.toNat/16 = 5 ∧ scalarEffect h then Wire.fixed 1 bs else Wire.frame h bs
 
 private theorem base_parts (h : UInt8) (bs a r : List UInt8) (ok : baseFrame h bs = some (.op a r)) :
     bs = a ++ r := by
@@ -125,6 +145,10 @@ private theorem base_parts (h : UInt8) (bs a r : List UInt8) (ok : baseFrame h b
   · obtain ⟨_,_,_,eq,part,_⟩ := ReleaseSliceFields.operands ok
     cases eq
     exact part
+  split at ok
+  · rw [Wire.CPolicyFrame.fixed_prefix] at ok
+    split at ok <;> cases ok
+    exact (List.take_append_drop ..).symm
   · exact Wire.frame_partitions h bs _ ok
 
 private inductive PolicyAction
@@ -157,7 +181,7 @@ private def policy (i : Fin n) : Decision (2*n+1) :=
     matchBits (inRow n i) [3,2,1,0] 0 (table true) (table false)
   else .value 0
 
-def controlHeader (h : UInt8) : Prop := h = 80 ∨ h = 83 ∨ h = 92 ∨ h = 93
+def controlHeader (h : UInt8) : Prop := h = 80 ∨ h = 83 ∨ h = 85 ∨ h = 92 ∨ h = 93
 
 instance (h : UInt8) : Decidable (controlHeader h) := by unfold controlHeader; infer_instance
 
@@ -169,7 +193,7 @@ private def action (i : Fin n) (family : Nat) : Decision (2*n+1) :=
   | 8 | 15 => .value 2
   | 3 => shortSlice i
   | 4 | 9 => next i 4
-  | 5 => lookup (inRow n i) 255 (fun h => if controlHeader h.toUInt8 then .value 3 else .value 2) (List.finRange 8).reverse 0
+  | 5 => lookup (inRow n i) 255 (fun h => if controlHeader h.toUInt8 then .value 3 else if scalarEffect h.toUInt8 then next i 1 else .value 2) (List.finRange 8).reverse 0
   | 6 => vector i 0
   | 7 => next i 5
   | 10 => next i 3
@@ -449,7 +473,7 @@ private theorem step_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
   have ve := fun p => vector_eq s i p bs len enc
   have tag15 := (tags h).2.2
   have normal (v : Nat) (hv : v ≠ 5) (hh : h.toNat/16 = v) : ¬controlHeader h := by
-    rintro (e|e|e|e) <;> rw [e] at hh <;> exact hv hh.symm
+    rintro (e|e|e|e|e) <;> rw [e] at hh <;> exact hv hh.symm
   have families : h.toNat/16=0 ∨ h.toNat/16=1 ∨ h.toNat/16=2 ∨ h.toNat/16=3 ∨
       h.toNat/16=4 ∨ h.toNat/16=5 ∨ h.toNat/16=6 ∨ h.toNat/16=7 ∨ h.toNat/16=8 ∨
       h.toNat/16=9 ∨ h.toNat/16=10 ∨ h.toNat/16=11 ∨ h.toNat/16=12 ∨
@@ -461,12 +485,12 @@ private theorem step_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
     | skip
   all_goals try (apply policy_eq _ _ _ len enc)
   · simp only [hf,action,lookup_eq,byteAddr,UInt8.ofNat_toNat]
-    change (if h.toNat ≤ 255 then answer s (if controlHeader h then .value 3 else .value 2) else 0) = _
+    change (if h.toNat ≤ 255 then answer s (if controlHeader h then .value 3 else if scalarEffect h then next i 1 else .value 2) else 0) = _
     rw [if_pos (by omega)]
     by_cases ctl : controlHeader h
     · simp [framed,hf,ctl,answer]
     · have ne : h ≠ 80 := fun eq => ctl (.inl eq)
-      simp [framed,baseFrame,Wire.frame,hf,ctl,ne,answer,outcome]
+      cases e : scalarEffect h <;> simp [framed,baseFrame,Wire.frame,hf,ctl,ne,e,answer,outcome,fixed]
   · have low : h.toNat%16 = 15 ↔ h = 207 := by
       rw [← UInt8.toNat_inj]
       change h.toNat%16=15 ↔ h.toNat=207
@@ -569,7 +593,16 @@ private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
         cases ReleaseSliceFields.frame .short [] bs with
         | none => rfl
         | some f => cases f <;> rfl
-      simp [baseFrame,hash,constant,slice,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      by_cases effect : h.toNat/16 = 5
+      · have ne : h ≠ 80 := by grind
+        have curve : h ≠ 85 := by grind
+        simp [baseFrame,ReleaseControl.frame,effect,ne,effect_frame h bs effect ne curve,
+          show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+        cases scalarEffect h <;> simp [Wire.frame,effect,ne,observed,tagOf]
+        cases Wire.fixed 1 bs with
+        | none => rfl
+        | some f => cases f <;> rfl
+      simp [baseFrame,hash,constant,slice,effect,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
       cases Wire.frame h bs with
       | none => rfl
       | some f => cases f <;> rfl
@@ -705,7 +738,7 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   | 8 | 15 => 2
   | 3 => tagOf (ReleaseSliceFields.frame .short [] bs)
   | 4 | 9 => advance 4 bs
-  | 5 => if controlHeader h then 3 else 2
+  | 5 => if controlHeader h then 3 else if scalarEffect h then advance 1 bs else 2
   | 6 => vec 0 bs
   | 7 => advance 5 bs
   | 10 => advance 3 bs
@@ -722,7 +755,7 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   rw [classify_eq]
   have bound := h.toNat_lt
   have normal (v : Nat) (hv : v ≠ 5) (hh : h.toNat/16 = v) : ¬controlHeader h := by
-    rintro (e|e|e|e) <;> rw [e] at hh <;> exact hv hh.symm
+    rintro (e|e|e|e|e) <;> rw [e] at hh <;> exact hv hh.symm
   have families : h.toNat/16=0 ∨ h.toNat/16=1 ∨ h.toNat/16=2 ∨ h.toNat/16=3 ∨
       h.toNat/16=4 ∨ h.toNat/16=5 ∨ h.toNat/16=6 ∨ h.toNat/16=7 ∨ h.toNat/16=8 ∨
       h.toNat/16=9 ∨ h.toNat/16=10 ∨ h.toNat/16=11 ∨ h.toNat/16=12 ∨
@@ -734,7 +767,7 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   · by_cases ctl : controlHeader h
     · simp [ctl]
     · have ne : h ≠ 80 := fun eq => ctl (.inl eq)
-      simp [ctl,ne,tagOf]
+      cases scalarEffect h <;> simp [ctl,ne,tagOf]
   · have hn := normal _ (by decide) hf
     by_cases mark : h=207 <;> simp [mark,hn,tagOf,show ¬controlHeader 207 by decide]
     cases bs with
@@ -1473,7 +1506,7 @@ private theorem mask_value (h : UInt8) (bs a r : List UInt8) (k : Nat) (op : geo
           change ((Wire.span size.toNat body).bind (fun p => some (Wire.Frame.loop count p.1 p.2))) = _ at op
           cases e : Wire.span size.toNat body <;> simp [e] at op
     · have normal : ¬controlHeader h := by
-        rintro (rfl|rfl|rfl|rfl) <;> first | contradiction | cases op
+        rintro (rfl|rfl|rfl|rfl|rfl) <;> first | contradiction | cases op
       simp [constant,normal,op,follow]
 
 private def widthBit (h : UInt8) (bs : List UInt8) (k : Nat) : Bool :=
@@ -1508,6 +1541,7 @@ private def selectedWidth (h : UInt8) (bs : List UInt8) : Nat :=
       | _ => 0
   else if h.toNat/16 = 1 then (hashWidth bs).getD 0
   else if h.toNat/16 = 3 then 3
+  else if h.toNat/16 = 5 ∧ scalarEffect h then 1
   else (Wire.CScanBase.operandWidth (h.toNat/16).toUInt8 (bs[0]?.getD 0) (bs[1]?.getD 0) (bs[4]?.getD 0)).toNat
 
 private theorem fixedWidth (w : Nat) (bs a r : List UInt8) (op : Wire.fixed w bs = some (.op a r)) : w = a.length := by
@@ -1544,8 +1578,13 @@ private theorem selectedWidth_eq (h : UInt8) (bs a r : List UInt8) (op : geometr
       cases eq
       simp [slice,size,ReleaseSliceFields.size]
     rw [if_neg slice] at op
+    by_cases scalar : h.toNat/16 = 5 ∧ scalarEffect h
+    · rw [if_pos scalar] at op
+      rw [if_neg ordinary,if_neg hash,if_neg slice,if_pos scalar]
+      exact fixedWidth _ _ _ _ op
+    rw [if_neg scalar] at op
     rw [← Wire.decodeFrame_eq] at op
-    simp only [ordinary,hash,slice,if_false]
+    simp only [ordinary,hash,slice,scalar,if_false]
     have notMark : h ≠ 207 := by intro eq; subst h; cases op
     simp only [Wire.decodeFrame,notMark,if_false] at op
     have byteBound := h.toNat_lt
@@ -1625,8 +1664,16 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
     have call : h ≠ 92 := by intro e; subst h; cases op
     have batch : h ≠ 93 := by intro e; subst h; cases op
     have cond : h ≠ 83 := by intro e; subst h; cases op
+    by_cases effect : h.toNat/16 = 5
+    · have curve : h ≠ 85 := by intro e; subst h; cases op
+      by_cases rep : h = 80
+      · subst h
+        change Wire.frame 80 bs = some (.op a r) at op
+        simp [ReleaseControl.frame,op]
+      simp [baseFrame,effect] at op
+      simp [ReleaseControl.frame,call,batch,cond,effect,rep,effect_frame h bs effect rep curve,op]
     by_cases hash : h.toNat/16 = 1 <;> by_cases slice : h.toNat/16 = 3 <;>
-      simp [baseFrame,hash,slice] at op <;> simp [ReleaseControl.frame,pol,op,call,batch,cond,hash,constant,slice]
+      simp [baseFrame,hash,slice,effect] at op <;> simp [ReleaseControl.frame,pol,op,call,batch,cond,hash,constant,slice,effect]
 
 private def exactHeader (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if classify h bs = 1 then
@@ -1876,7 +1923,9 @@ private theorem context_family (h : UInt8) (bs : List UInt8) (tag : classify h b
     rw [ReleaseSliceFields.scan_eq]
     split <;> first | solve | simp [tagOf] | split <;> simp [tagOf]
   split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag) | exact False.elim (hash tag) | exact False.elim (slice tag) | contradiction | (right; assumption) | (left; left; assumption) | skip
-  · split at tag <;> first | (left; right; assumption) | contradiction
+  · split at tag
+    · left; right; assumption
+    · split at tag <;> first | exact False.elim (fixed _ tag) | contradiction
   · split at tag <;> first | contradiction | skip
     split at tag <;> first | contradiction | skip
     split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag)

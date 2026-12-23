@@ -102,7 +102,9 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
   if h.toNat / 16 = 3 then return .ordinary (← ReleaseSliceFields.frame .short [] tail)
   let k := tail.headD 0
   match route h k with
-  | .ordinary => return .ordinary (← Framing.ordinary h tail)
+  | .ordinary =>
+    if h.toNat / 16 = 5 ∧ h ≠ 0x50 then return .ordinary (← ReleaseEffectFields.control h tail)
+    return .ordinary (← Framing.ordinary h tail)
   | .call => CallFrame.read d.routines.length definition tail
   | .batch =>
     guard (!definition ∧ Arithmetic.lt loops RoutineDepth.repeatLimit)

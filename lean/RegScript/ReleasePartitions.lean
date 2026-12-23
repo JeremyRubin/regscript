@@ -114,6 +114,24 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
     obtain ⟨g,read,rfl⟩ := ok
     obtain ⟨_,_,_,rfl,eq,_⟩ := ReleaseSliceFields.operands read
     exact eq
+  split at ok
+  · obtain ⟨g,read,eq⟩ := Option.bind_eq_some_iff.mp ok
+    cases eq
+    unfold ReleaseEffectFields.control at read
+    split at read
+    · cases read; trivial
+    unfold ReleaseEffectFields.frame at read
+    split at read
+    · exact fixed_parts _ _ _ read
+    split at read
+    · split at read
+      · exact fixed_parts _ _ _ read
+      simp only [bind,Option.bind_eq_some_iff] at read
+      obtain ⟨⟨id,rest⟩,_,hit⟩ := read
+      split at hit
+      · cases hit;trivial
+      exact fixed_parts _ _ _ hit
+    · contradiction
   by_cases family : h.toNat / 16 != 11
   · simp [family, Option.bind_eq_some_iff] at ok
     obtain ⟨g, framed, rfl⟩ := ok

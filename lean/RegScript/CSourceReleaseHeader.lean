@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.EffectScan
 import RegScript.CSource.Hash.Fields
 import RegScript.CSource.Value.SliceFields
 import RegScript.CSource.Value.ConstantFields
@@ -115,6 +116,7 @@ def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
   else if h.toNat / 16 = 1 then (HashFields.scan mem r).map .ordinary
   else if h.toNat / 16 = 2 then (ConstantFields.scan mem r).map .ordinary
   else if h.toNat / 16 = 3 then (SliceFields.scan .short [] mem r).map .ordinary
+  else if h.toNat / 16 = 5 ∧ h ≠ 0x50 then (HeaderEffects.scan h mem r).map .ordinary
   else match route h with
   | .marker => some (.ordinary .success)
   | .loop => (ScanControl.repeatFrame mem r).map .ordinary
@@ -178,6 +180,10 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
   · rw [if_pos slice,if_pos slice,SliceFields.scan_eq _ _ live]
     cases ReleaseSliceFields.frame .short [] (r.unread mem) <;> rfl
   rw [if_neg slice,if_neg slice]
+  by_cases effect : h.toNat / 16 = 5 ∧ h ≠ 0x50
+  · rw [if_pos effect,if_pos effect,HeaderEffects.scan_eq h live narrow]
+    cases ReleaseEffectFields.control h (r.unread mem) <;> rfl
+  rw [if_neg effect,if_neg effect]
   cases sel : route h <;> rw [sel] at spec
   case marker =>
     obtain hs | ⟨f, ne⟩ | eq := spec

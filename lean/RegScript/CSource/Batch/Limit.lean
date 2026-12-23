@@ -82,6 +82,12 @@ theorem frameBound (d : Directory) (k loops : Nat) (h : UInt8) (tail : Bytes) (f
   · simp only [bind,Option.bind_eq_some_iff] at ok
     obtain ⟨fr,read,eq⟩ := ok
     cases eq; simp [read,width]
+  by_cases effect : h.toNat / 16 = 5 ∧ h ≠ 0x50
+  · rw [if_pos effect] at ok ⊢
+    simp only [bind,Option.bind_eq_some_iff] at ok
+    obtain ⟨fr,read,eq⟩ := ok
+    cases eq; simp [read,width]
+  rw [if_neg effect] at ok ⊢
   by_cases base : h.toNat / 16 != 11
   · simp only [base,if_true] at ok ⊢
     simp only [bind,Option.bind_eq_some_iff] at ok
