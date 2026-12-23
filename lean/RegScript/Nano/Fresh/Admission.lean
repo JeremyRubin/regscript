@@ -50,7 +50,7 @@ private theorem bankBounds (wire : ReleaseDirectory.Wire) (plan : DirectorySpans
     (ok : DirectoryPosition.parse wire=some (plan,charge)) :
     plan.banks.length≤64 ∧ ∀ b∈plan.banks, Fits b := by
   simp only [DirectoryPosition.parse,DirectoryPosition.after,bind,Option.bind_eq_some_iff] at ok
-  obtain ⟨⟨hdr,rest⟩,header,⟨bs,used,pos⟩,table,⟨_,_⟩,_,_,_,⟨_,_⟩,_,⟨_,_⟩,_,eq⟩ := ok
+  obtain ⟨⟨hdr,rest⟩,header,⟨bs,used,pos⟩,table,⟨_,_⟩,_,⟨_,_⟩,_,eq⟩ := ok
   cases eq
   obtain ⟨count,room⟩ := allocated _ _ _ _ _ _ _ table
   exact ⟨count ▸ (PresentedFrame.header_bounds _ _ _ header).1,room⟩
