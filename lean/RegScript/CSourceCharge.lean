@@ -94,7 +94,7 @@ theorem machine_type : cStruct! "verify.c" "Machine" =
     [("w", "RsWorkspace *"), ("v", "const RsVerifier *"), ("result", "RsResult"),
      ("stream", "Reader"), ("main_count", "uint16_t"), ("alt_count", "uint16_t"),
      ("used", "uint16_t"), ("free_head", "uint16_t"), ("ordinal", "uint8_t"),
-     ("in_loop", "_Bool"), ("program_start", "const uint8_t *"),
+     ("in_loop", "_Bool"), ("program_start", "const uint8_t *"), ("program_length", "size_t"),
      ("cached_position", "uint32_t"), ("cached_flags", "uint8_t"),
      ("digests", "uint8_t[7][32]"), ("curve", "RsCurve"), ("deques", "Deques *")] := rfl
 
