@@ -1075,16 +1075,21 @@ a register, such as `lhs` in `VERIFY_EQUAL`, accepts only `0` through
 Family `b` uses a second byte to select the operation. In family
 `5`, the whole first byte selects the instruction.
 
-Wire layouts list fields in byte order. Literal byte values such as
-`52 03` are hexadecimal. Numbers in formulas are decimal unless
-prefixed with `0x`. A field occupies one byte unless its
-encoding specifies otherwise. CompactSize uses its shortest encoding.
-Operands and nested code ranges must fit inside the enclosing program
-or body.
+Wire layouts list fields in byte order. Literal bytes are hexadecimal.
+For example, `MOVE r0 b0;` encodes as `b0 15 10`. The first byte
+`b0` selects the instruction family and destination. The last byte
+`10` selects the assembly constant `b0`, whose value is one zero byte.
+Numbers in formulas are decimal unless prefixed with `0x`.
 
-In the listings, `ULEB128(x)` is a shortest-form unsigned LEB128
-in the uint32 range. The body length for a structured instruction
-is the number of encoded bytes in that body.
+A field occupies one byte unless its encoding specifies otherwise.
+Brackets mark a field that is present only under the stated condition,
+such as `[q]` in `HASH`. The notation `BE(x,n)` specifies exactly `n`
+big-endian bytes. `ULEB128(x)` encodes an unsigned 32-bit integer in
+shortest-form LEB128. CompactSize also uses its shortest encoding.
+
+The body length for a structured instruction counts the encoded bytes
+in that body. Operands and nested code ranges must fit inside the
+enclosing program or body.
 
 #### Witness and leaf framing
 
@@ -1136,16 +1141,15 @@ when both equal seven. For example, one region and one routine give
 Reject a longer encoding of a pair that fits the first form.
 
 ```text
-header:byte
-if header & 128: contribution_CU:uint
-if (header & 127) >= 63: routine_count:byte
-(width_code:uint, slot_count:uint) × region_count
+header
+if header & 128: ULEB128(contribution_CU)
+if (header & 127) >= 63: routine_count
+(ULEB128(width_code), ULEB128(slot_count)) × region_count
 routine_descriptor × routine_count
 raw bodies in directory order
 main instruction bytes through end of program
 ```
 
-A `uint` uses shortest-form unsigned LEB128 in the uint32 range.
 The counts allow 0–64 region descriptors and 0–255 routines. IDs
 start at zero and follow directory order. Each slot count and the
 first routine size, if present, must be positive.
@@ -1272,8 +1276,8 @@ fail on execution.
 | `r0` through `r14` | `c0–ce` | Unsigned eight-byte word in register `byte − 0xc0` |
 | `2i` or `2i+n` | `d0–ef` | `(byte − 0xd0) + 2i` |
 | `n` for 64–2,111 | `f0–f7` then one byte `x` | `64 + (byte − 0xf0) + 8 × x` |
-| Cursor operand | `f8` then `selector:uint argument:uint` | Resolve the nonzero cursor selector as for a call argument below. |
-| `n` above 2,111, or `long:n` | `ff` then ULEB128 | The following canonical uint32 |
+| Cursor operand | `f8 ULEB128(selector) ULEB128(argument)` | Resolve the nonzero cursor selector as for a call argument below. |
+| `n` above 2,111, or `long:n` | `ff ULEB128(n)` | The immediate age `n` |
 
 For example, ages 64, 71, 72 and 2,111 encode as `f0 00`, `f7 00`,
 `f0 01` and `f7 ff`. These bytes are operands of `BREAD` or `BWRITE`.
@@ -1299,7 +1303,7 @@ next ID would begin. For example, if `f0` has arity zero and `f1` has
 arity one, `5d 00 01 00 01 ff 00 ff` calls `f0`, passes the literal
 `0xff` to `f1`, then calls `f0` again.
 
-Each argument starts with `selector:uint` and `argument:uint`.
+Each argument starts with `ULEB128(selector) ULEB128(argument)`.
 
 | Selector | Operand |
 | --- | --- |
@@ -1360,9 +1364,9 @@ bytes. A zero length fails when the loop executes.
 | `SIZE (dst:dest) PROGRAM` | `b0+dst 0b 0f` |
 | `JOIN (dst:dest) (segments:vector)` | `60+dst vector(segments)` |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8<1..=255>)]` | `30+dst flags start length` or `b0+dst 00 flags start length out` |
-| `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | `30+dst flags start length` or `b0+dst op fields[4]` |
+| `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | `30+dst flags start length` or `b0+dst op BE(fields,4)` |
 | `JOIN_BITS (dst:dest) (high:scalar[0..=8]) (low:scalar[0..=8]) (shift:u8<0..=64>) (out:u8<1..=8>)` | `40+dst scalar(high) scalar(low) shift out` |
-| `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8<1..=8>) (count:u8<1..=64>)` | `90+dst fields[2] offset` |
+| `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8<1..=8>) (count:u8<1..=64>)` | `90+dst BE(fields,2) offset` |
 | `BYTEREV (dst:dest) (src:scalar)` | `b0+dst 29 scalar(src)` |
 | `XOR (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 25 scalar(a) scalar(b)` |
 | `AND (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 26 scalar(a) scalar(b)` |
@@ -1401,7 +1405,7 @@ before applying any loop ordinal.
 | `bytes[i]` | `cf` | `17` |
 
 Use four bytes exactly when both `start` and `length` fit in one
-byte each. Otherwise encode `fields` as `BE((start << 10) + length,4)`.
+byte each. In the six-byte form, set `fields = (start << 10) + length`.
 The high 22 bits hold `start` and the low 10 bits hold `length`.
 The scan checks the form. Execution checks the length and source
 bounds. For example, `SLICE BYTES r0 PROGRAM 256 520;` encodes as
