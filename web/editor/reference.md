@@ -345,6 +345,7 @@ from memory region 0.
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
 | Constants, copies | `CONST dst 0x… [AS @name]`, `DATA @name 0x…`, `MOVE dst src`, `SPECSTR dst id` |
+| Embedded instructions | `DEADCODE @name { … }` assembles the enclosed statements as a `DATA` payload. |
 | Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
 | Field extraction | `SLICE unit dst src start length [PAD resultBytes]`. Load a memory source into a register with `BREAD` first. |
 | Field composition | `JOIN_BITS dst high low shift outBytes` with a shift of 0–64 bits and an output of 1–8 bytes. |
@@ -429,6 +430,17 @@ that may have no meaning as instructions in the current program.
 `IF z"" { CONST r0 0x21012a AS @part; }`. Only the three payload
 bytes belong to `@part`. A skipped literal can exceed 520 bytes.
 Executing a `CONST` that large fails.
+
+When you know the instructions you want to embed, write
+`DEADCODE @part { CONST r1 0x2a; }` for the same bytes. The assembler
+checks the body using the surrounding declarations. The scan skips it
+along with the rest of the literal payload. A disassembler sees only
+the bytes and prints `DATA` with a generated name.
+
+In the playground, expand **View embedded bytes as code** below the
+editor. It shows a possible `DEADCODE` spelling only when the
+instructions reassemble to exactly the same bytes in this context.
+The preview leaves the source, witness and execution unchanged.
 
 For code that already passes the scan, a successor can switch
 `IF z""` to `IF b1` by replacing a single selector byte. Both arms

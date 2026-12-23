@@ -55,6 +55,10 @@ select { width: 100%; min-width: 0; padding: .42rem .65rem; border: 1px solid va
 .tok-literal { color: #ade2ce; }
 #bytecode { display: block; padding: 1rem; width: 100%; resize: none; overflow-wrap: anywhere; }
 .code-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .8rem; border-top: 1px solid var(--code-line); padding: .45rem 1rem; font: .77rem var(--mono); }
+#embedded-preview { background: var(--code-bar); color: var(--code-muted); border-top: 1px solid var(--code-line); font-size: .83rem; }
+#embedded-preview summary { color: var(--code-link); cursor: pointer; padding: .55rem 1rem; }
+#embedded-preview p { margin: 0; padding: 0 1rem .55rem; }
+#embedded-code { margin: 0; padding: .8rem 1rem; max-height: 18rem; overflow: auto; background: var(--code-bg); color: var(--code-text); font: .85rem/1.55 var(--mono); }
 .editor-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .65rem .25rem; }
 .editor-actions .button { padding: .5rem .8rem; }
 .quiet { border-color: transparent; background: none; font-weight: 520; }

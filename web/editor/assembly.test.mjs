@@ -623,6 +623,43 @@ test("only the exact skipped literal wrapper disassembles as DATA", () => {
     assert.equal(disassemble(bytes), "MAIN {\n  DATA @data_1 0x;\n  DATA @data_2 0xf0;\n}");
 });
 
+test("embedded previews preserve exact bytes and leave opaque payloads alone", () => {
+    const source = "MAIN { DATA @check 0x0101c181bb; DATA @raw 0xf05211; }";
+    const {bytes, embedded} = assembleWithMap(source);
+    const view = embedded[0].asCode();
+    assert.equal(view, "DEADCODE @check {\n  READ r1 1;\n  VERIFY_EQUAL r1 0xbb;\n}");
+    assert.deepEqual(assemble(source.replace("DATA @check 0x0101c181bb;", view)), bytes);
+    assert.equal(embedded[1].asCode(), null);
+    assert.deepEqual(bytes, assemble(source));
+    // Empty, truncated, reserved timelock, undeclared bank and missing loop ordinal.
+    for (const data of ["", "53", "5a80", "b061", "b01530"])
+        assert.equal(assembleWithMap(`MAIN { DATA @raw 0x${data}; }`).embedded[0].asCode(), null);
+});
+
+test("previews honor enclosing calls, cursors, loop ordinals and numeric offsets", () => {
+    const source = `EMPTY u64 m0[2] CURSORS(c0);
+ROUTINE f0(r0) RETURNS () { VERIFY r0; }
+MAIN {
+  REPEAT(0..=1) {
+    DEADCODE @part {
+      MOVE r1 i;
+      CALL f0 ARGS c0+=1 RESTORE;
+      SLICE BYTES r2 PROGRAM @part[..1];
+    }
+  }
+}`;
+    const {bytes, embedded} = assembleWithMap(source);
+    const [{start, asCode}] = embedded;
+    const view = asCode();
+    assert.ok(view.includes("CALL f0 ARGS c0+=1 RESTORE;"));
+    assert.ok(view.includes(`SLICE BYTES r2 PROGRAM ${start} 1;`));
+    assert.deepEqual(assemble(source.replace(/DEADCODE[^}]+}/, view)), bytes);
+    const call = "DATA @call 0x5c00;";
+    const contexts = assembleWithMap(`ROUTINE f0() RETURNS () { ${call} } MAIN { ${call.replace("@call", "@other")} }`);
+    assert.equal(contexts.embedded[0].asCode(), null);
+    assert.match(contexts.embedded[1].asCode(), /CALL f0 EXEC CLOBBER;/);
+});
+
 test("DATA follows label, conditional depth and enclosing body limits", () => {
     for (const body of ["DATA @a;", "DATA a 0x;", "DATA @a 0xf;", "DATA @a 0x 0x;",
         "DATA @a 0x; CONST r0 0x AS @a;", "BATCH { DATA @a 0x; }",
