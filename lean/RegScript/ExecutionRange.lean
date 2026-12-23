@@ -1,3 +1,4 @@
+import RegScript.ReleaseSlice
 import RegScript.ExecutionBatch
 import RegScript.CSource.ExecRange.Dispatch
 
@@ -21,6 +22,25 @@ def width (tail : Bytes) : Frame → Nat
   | .ordinary (.branch _ n ..) => n
   | .ordinary .success => 0
 
+/-- Read the entire instruction before following its absolute PROGRAM
+reference. A routine's base applies only to the instruction address. -/
+def fetch (start n : Nat) (h : UInt8) (ords : List Nat) (f : Frame) : Run Unit := do
+  read start n
+  if let .ordinary (.op args _) := f then
+    if let some (offset,len) := ReleaseSliceFields.programRead h args ords.head? then
+      read offset len
+
+theorem fetch_projects (start n : Nat) (h : UInt8) (ords : List Nat) (f : Frame) :
+    Projects (fetch start n h ords f) (some ()) := by
+  unfold fetch
+  apply Projects.bind (Projects.step _ _) (y := fun _ => some ())
+  intro _ _
+  split
+  · split
+    · exact Projects.step _ _
+    · exact Projects.ret _
+  · exact Projects.ret _
+
 def enter (d : Directory) (base : Nat) (e : Effects σ)
     (plain : ReleaseControl.Invoke σ) (call : Invoke σ) (ords : List Nat) (ifs pos : Nat) (h : UInt8) (tail : Bytes)
     (s : σ) (f : Frame) : Run (Action σ) :=
@@ -38,7 +58,7 @@ def enter (d : Directory) (base : Nat) (e : Effects σ)
     let paid ← original (e.debit 1 s)
     return .atom (← call ords ifs id (e.dispatch paid))
   | _ => do
-    read start n
+    fetch start n h ords f
     original (ReleaseReplay.enter e plain ords ifs pos h s f)
 
 variable {e : Effects σ}
@@ -53,13 +73,12 @@ theorem enter_projects
       (ReleaseReplay.enter e plain ords ifs pos h s f) := by
   cases f with
   | ordinary fr =>
-    cases fr <;>
-      (apply Projects.bind (Projects.step _ _) (y := fun _ => _)
-       exact fun _ _ => .lift _)
+    apply Projects.bind (fetch_projects _ _ _ _ _) (y := fun _ => _)
+    exact fun _ _ => .lift _
   | special a rest =>
     cases a with
     | ordinary | bank =>
-      apply Projects.bind (Projects.step _ _) (y := fun _ => _)
+      apply Projects.bind (fetch_projects _ _ _ _ _) (y := fun _ => _)
       exact fun _ _ => .lift _
     | call id =>
       apply Projects.bind (Projects.step _ _) (y := fun _ => _)

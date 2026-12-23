@@ -24,6 +24,24 @@ private def boundary := 64 * 2048
   watch 64 (boundary-1) 0 == some 64 &&
   watch 0 boundary 2 == none
 
+-- Fetching the last operand evicts page zero before the self-read.
+-- Slot one instead leaves the source available.
+private def backward := ExecutionReads.fetch (boundary-3) 4 0x30 []
+  (.ordinary (.op [0x8f,0,5] []))
+#guard backward (PageRead.span ⟨#[0]⟩ (boundary+1)) 0 == none
+#guard backward (PageRead.span ⟨#[1]⟩ (boundary+1)) 0 == some ((),64)
+
+-- A forward PROGRAM read reaches page 64 before the next instruction
+-- on page zero. The indexed form reaches it only at ordinal one.
+private def forward (kind : UInt8) (fields : Bytes) (ords : List Nat) : ExecutionReads.Run Unit := do
+  ExecutionReads.fetch 1 6 0xb0 ords (.ordinary (.op (kind::fields) []))
+  ExecutionReads.read 7 2
+#guard let watch := PageRead.span ⟨#[0]⟩ (boundary+1)
+  forward 0x16 [8,0,0,1] [] watch 0 == none &&
+  forward 0x17 [7,255,252,1] [0,1] watch 0 == some ((),63) &&
+  forward 0x17 [7,255,252,1] [1,0] watch 0 == none &&
+  forward 0 [0x8f,0,1,1] [] watch 0 == some ((),0)
+
 private def host : ReleaseMachine.Host where
   context := ⟨id, id, id, fun _ _ _ _ => false, fun _ _ => none, 0, 0, 0⟩
   schnorr := fun _ _ _ _ => none
