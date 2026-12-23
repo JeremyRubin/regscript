@@ -9,7 +9,7 @@ set_option maxHeartbeats 1800000
 
 /-- Recognize the machine's initial state in Clang field order.
 The declared driver requires these defaults, including zero result,
-empty stacks, the free-list sentinel, the program origin, an empty
+empty stacks, the free-list sentinel, the program origin and length, an empty
 digest cache and curve 1.
 Keep the reader source as an expression for evaluation at the call. -/
 private def machine : Tree → Option Tree
@@ -27,6 +27,8 @@ private def machine : Tree → Option Tree
       .node "ImplicitValueInitExpr:uint8_t" [], .node "ImplicitValueInitExpr:_Bool" [],
       .node "ImplicitCastExpr LValueToRValue:const uint8_t *" [
         .node "MemberExpr .data:const uint8_t *" [.node "DeclRefExpr VarDecl program:RsSpan" []]],
+      .node "ImplicitCastExpr LValueToRValue:size_t" [
+        .node "MemberExpr .len:size_t" [.node "DeclRefExpr VarDecl program:RsSpan" []]],
       .node "ImplicitValueInitExpr:uint32_t" [], .node "ImplicitValueInitExpr:uint8_t" [],
       .node "ImplicitValueInitExpr:uint8_t[7][32]" [],
       .node "InitListExpr:RsCurve" [.node "IntegerLiteral 1:int" [],
