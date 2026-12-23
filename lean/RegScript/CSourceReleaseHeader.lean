@@ -103,11 +103,33 @@ private theorem special_eq (k : UInt8) :
   rw [HeaderPredicate.marker_eq]
   rfl
 
-private def direct (definition : Bool) (count : Nat) (mem : Bytes) (r : Reader) :
-    Option ReleaseControl.Frame := do
-  let (id,next) ← HeaderInvoke.read definition count
-    (fun t => (Reader.byte? mem t).map fun (b,u) => (b.toNat,u)) r
-  HeaderCompletion.scan HeaderInvoke.plan.result (some (.special (.call id) (next.unread mem)))
+private def direct (d : ReleaseControl.Directory) (definition : Option Nat) (h : UInt8)
+    (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame := do
+  let (call,next) ← HeaderInvoke.read definition h d.routines.length
+    (BatchRead.record (ReleaseControl.arities d) d.cursorBanks.length mem r)
+  if ReleaseControl.callMarker d definition call.id then return .ordinary .success
+  let mask ← d.returns[call.id]?
+  let result := if h == 0x5e then some mask else none
+  HeaderCompletion.scan HeaderInvoke.plan.result
+    (some (.special (.call ⟨call,d.cursorBanks,result⟩) (next.unread mem)))
+
+private theorem direct_eq (d : ReleaseControl.Directory) (definition : Option Nat) (h : UInt8)
+    {r : Reader} {mem : Bytes} {max : Nat} (live : r.Live mem max) :
+    direct d definition h mem r =
+      ReleaseControl.directFrame d definition (h == 0x5e) (r.unread mem) := by
+  simp only [direct,HeaderInvoke.read_eq,ReleaseControl.directFrame,bind,Option.bind_assoc]
+  congr 1
+  funext _
+  apply BatchRead.record_bind live
+  intro call next valid
+  simp only [pure,Option.bind_some, HeaderCompletion.scan_eq HeaderInvoke.result_eq]
+
+private def batch (d : ReleaseControl.Directory) (definition : Option Nat)
+    (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame := do
+  match ← BatchRead.checked (ReleaseControl.arities d) d.cursorBanks
+      (ReleaseControl.callMarker d definition) mem r with
+  | .marker => return .ordinary .success
+  | .parsed b rest => return .special (.batch b) rest
 
 private def policyFrame (bindings : Bytes) (h k : UInt8) (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame := do
   match special k with
@@ -115,14 +137,10 @@ private def policyFrame (bindings : Bytes) (h k : UInt8) (mem : Bytes) (r : Read
   | .bank => BankScan.operands bindings (dst h) k.toNat mem r
   | .ordinary => return .ordinary (← afterPolicy h k mem r)
 
-def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
+def operands (d : ReleaseDirectory.Directory) (definition : Option Nat) (_loops : Nat)
     (h : UInt8) (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame :=
-  if h = 0x5c then direct definition d.routines.length mem r
-  else if h = 0x5d then
-    HeaderCompletion.scan HeaderBatch.plan.result do
-      guard (HeaderBatch.plan.allows definition loops)
-      let (batch, rest) ← BatchRead.checked d.routines.length d.cursorBanks mem r
-      return .special (.batch batch) rest
+  if HeaderInvoke.plan.direct h then direct d definition h mem r
+  else if HeaderBatch.plan.allows h then batch d definition mem r
   else if h = 0x53 then (ScanControl.branchWithPrefix 1 mem r).map .ordinary
   else if h.toNat / 16 = 1 then (HashFields.scan mem r).map .ordinary
   else if h.toNat / 16 = 2 then (ConstantFields.scan mem r).map .ordinary
@@ -156,28 +174,21 @@ private theorem families (h : UInt8) : family h (route h) := by
   simpa using table ⟨h.toNat, h.toNat_lt⟩
 
 /-- Calls and batches continue from the physical cursor after the header. Each successful arm returns the unread suffix for the next header. -/
-theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
+theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Option Nat) (loops : Nat)
     {r : Reader} {mem : Bytes} {max : Nat} (live : r.Live mem max) (narrow : max < 2^32)
     (h : UInt8) : operands d definition loops h mem r =
       ReleaseControl.frame d definition loops h (r.unread mem) := by
   have spec := families h
   unfold operands ReleaseControl.frame
-  by_cases call : h = 0x5c
-  · rw [if_pos call, if_pos call]
-    unfold direct
-    rw [HeaderInvoke.read_eq]
-    simp only [PolicyRead.byte_step live, HeaderCompletion.scan_eq HeaderInvoke.result_eq]
-    cases bs : r.unread mem with
-    | nil => cases definition <;> rfl
-    | cons id rest =>
-      have suffix : (r.skip 1).unread mem = rest := by rw [Reader.unread_skip, bs]; rfl
-      cases definition <;> by_cases ok : id.toNat < d.routines.length <;>
-        simp [guard, ok, suffix, failure]
-  rw [if_neg call, if_neg call]
-  by_cases batch : h = 0x5d
-  · rw [if_pos batch, if_pos batch, HeaderCompletion.scan_eq HeaderBatch.result_eq]
-    simp only [BatchRead.checked_eq live, guard, HeaderBatch.allows_eq]
-  rw [if_neg batch, if_neg batch]
+  simp only [HeaderInvoke.direct_eq,HeaderBatch.allows_eq]
+  by_cases isCall : h = 0x5c ∨ h = 0x5e
+  · rw [if_pos isCall,if_pos isCall,direct_eq d definition h live]
+  rw [if_neg isCall,if_neg isCall]
+  by_cases grouped : h = 0x5d
+  · rw [if_pos grouped,if_pos grouped]
+    simp only [batch,BatchRead.checked_eq live,ReleaseControl.batchFrame]
+    rfl
+  rw [if_neg grouped,if_neg grouped]
   by_cases conditional : h = 0x53
   · rw [if_pos conditional,if_pos conditional,ScanControl.branch_prefix_eq 1 live narrow]
     cases ReleaseControl.branch (r.unread mem) 1 <;> rfl

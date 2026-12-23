@@ -25,7 +25,7 @@ private def lower (packed : PackedArms.Arms) (a : HeaderArms.Arms) : Option Prog
   let dispatch ← HeaderDispatch.decode a packed
   return ⟨dispatch,← HeaderControl.decodeRepeat a.repeatBody,
     ← HeaderControl.decodeBranch a.branch,← HeaderOrdinary.decodeBase a.base,
-    ← HeaderOrdinary.decodePolicy a.kind a.policy,← HeaderBatch.decode packed.batch,
+    ← HeaderOrdinary.decodePolicy a.kind a.policy,← HeaderBatch.decode packed.call,
     ← HeaderInvoke.decode packed.call,← HeaderBank.decode packed.bank⟩
 
 def decode (header control policy : Option RestrictedC.Verifier.Program) := do

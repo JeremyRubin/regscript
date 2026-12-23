@@ -28,7 +28,7 @@ private def entry : Expr → Option (List (String × Nat))
 
 /-- Retain the designated indices, including gaps in the C table. -/
 def extract : Program → Option (List (String × Nat))
-  | ⟨"packed_control",_,_,_,.block [_,_,_,_,.declare [⟨"effects","const uint8_t[16]",
+  | ⟨"packed_control",_,_,_,.block [_,_,_,.declare [⟨"effects","const uint8_t[16]",
       some (.init "const uint8_t[16]" [.filling xs]),some "16",true⟩],_,_,_,_]⟩ =>
       (xs.mapM entry).map List.flatten
   | _ => none

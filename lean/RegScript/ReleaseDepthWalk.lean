@@ -14,22 +14,22 @@ def add (s : Scan.State) (pad : List Scan.Saved) : Scan.State := {s with frames 
 def inside (s : Scan.State) (pad : List Scan.Saved) : Prop :=
   Scan.loops (s.frames++pad) ≤ 4 ∧ Scan.ifs (s.frames++pad) ≤ 32
 
-private theorem reads (d : Directory) (fs extra : List Scan.Saved) (h : UInt8) (tail : Bytes) :
-    (ReleaseScan.grammar d true).read (Scan.loops (fs++extra)) h tail =
-      (ReleaseScan.grammar d true).read (Scan.loops fs) h tail := by
-  change ReleaseRange.physical d true _ h tail = ReleaseRange.physical d true _ h tail
+private theorem reads (d : Directory) (start : Nat) (fs extra : List Scan.Saved) (h : UInt8) (tail : Bytes) :
+    (ReleaseScan.grammar d (some start)).read (Scan.loops (fs++extra)) h tail =
+      (ReleaseScan.grammar d (some start)).read (Scan.loops fs) h tail := by
+  change ReleaseRange.physical d (some start) _ h tail = ReleaseRange.physical d (some start) _ h tail
   unfold ReleaseRange.physical
-  rw [frame_definition_depth d _ (Scan.loops fs)]
+  rw [frame_definition_depth d start _ (Scan.loops fs)]
 
 set_option linter.unusedSimpArgs false in
 /-- Starting with extra inert outer frames simulates an inherited floor until
 one of the two physical frame limits is exceeded. All frame ends and byte
 offsets within the routine stay identical during this comparison. -/
-theorem step_added (d : Directory) (wire : Bytes) (s n : Scan.State) (pad : List Scan.Saved)
-    (live : inside s pad) (go : (ReleaseScan.grammar d true).step wire s = .inr n) :
+theorem step_added (d : Directory) (start : Nat) (wire : Bytes) (s n : Scan.State) (pad : List Scan.Saved)
+    (live : inside s pad) (go : (ReleaseScan.grammar d (some start)).step wire s = .inr n) :
     edge n.limit n.frames = edge s.limit s.frames ∧
-    (inside n pad → (ReleaseScan.grammar d true).step wire (add s pad) = .inr (add n pad)) ∧
-    (¬inside n pad → (ReleaseScan.grammar d true).step wire (add s pad) = .inl .malformed) := by
+    (inside n pad → (ReleaseScan.grammar d (some start)).step wire (add s pad) = .inr (add n pad)) ∧
+    (¬inside n pad → (ReleaseScan.grammar d (some start)).step wire (add s pad) = .inl .malformed) := by
   obtain ⟨pc,lim,fs⟩ := s
   dsimp only at go live ⊢
   by_cases end_ : pc = lim
@@ -52,7 +52,7 @@ theorem step_added (d : Directory) (wire : Bytes) (s n : Scan.State) (pad : List
       rw [bytes] at go
       dsimp only at go ⊢
       rw [reads]
-      cases rd : (ReleaseScan.grammar d true).read (Scan.loops fs) h tail with
+      cases rd : (ReleaseScan.grammar d (some start)).read (Scan.loops fs) h tail with
       | none => rw [rd] at go; cases go
       | some f =>
         rw [rd] at go
@@ -129,15 +129,15 @@ private theorem represented {s : Scan.State} {c : Step.State μ} (rep : ScanStac
   change _ ↔ base.loops+Scan.loops s.frames ≤ 4 ∧ base.branches+Scan.ifs s.frames ≤ 32
   omega
 
-private theorem compare_trace (d : Directory) (wire : Bytes) (base : Depth) (size : wire.length ≤ 4000000)
+private theorem compare_trace (d : Directory) (start : Nat) (wire : Bytes) (base : Depth) (size : wire.length ≤ 4000000)
     {c : Step.State μ} {out}
-    (trace : RoutineWalk.Runs (ScanEngine.step (ReleaseScan.decoder d true) wire) c out) :
+    (trace : RoutineWalk.Runs (ScanEngine.step (ReleaseScan.decoder d (some start)) wire) c out) :
     ∀ (s : Scan.State) (visits : List Depth), out = some visits →
       ScanStack.Rep c s → Scan.Valid wire.length s → edge s.limit s.frames = wire.length →
       inside s (padding wire.length base) →
-      ((ReleaseScan.grammar d true).result wire (add s (padding wire.length base)) = .complete ↔
+      ((ReleaseScan.grammar d (some start)).result wire (add s (padding wire.length base)) = .complete ↔
         ∀ v ∈ visits, room base v) := by
-  let g := ReleaseScan.grammar d true
+  let g := ReleaseScan.grammar d (some start)
   let pad := padding wire.length base
   induction trace with
   | @done c stopped =>
@@ -161,7 +161,7 @@ private theorem compare_trace (d : Directory) (wire : Bytes) (base : Depth) (siz
     | none => cases eq
     | some rest =>
       cases eq
-      have same := ScanEngine.step_agrees (ReleaseScan.decoder d true) rep safe size
+      have same := ScanEngine.step_agrees (ReleaseScan.decoder d (some start)) rep safe size
       unfold ScanEngine.Agrees at same
       change (match g.step wire s with
         | .inl tag => _
@@ -177,7 +177,7 @@ private theorem compare_trace (d : Directory) (wire : Bytes) (base : Depth) (siz
         obtain ⟨u, call, nextRep, _⟩ := same
         rw [act] at call
         cases call
-        have advance := step_added d wire s n pad live go
+        have advance := step_added d start wire s n pad live go
         have kept := g.step_result wire (add s pad) safe.window.1 safe.window.2
         have window := represented nextRep base wire.length
         by_cases enough : inside n pad
@@ -194,23 +194,23 @@ private theorem initial_room (base : Depth) (wire : Bytes) (hl : base.loops ≤ 
     inside (Scan.initial wire) (padding wire.length base) := by
   simpa [inside, Scan.initial, loop_pad, if_pad] using And.intro hl hb
 
-private theorem part_complete (d : Directory) (base : Depth) (wire : Bytes) :
-    (ReleaseScan.grammar d true).part base.branches base.loops wire = .complete ↔
-      scanBytes d true wire.length base wire = .complete := by
-  have eq := ReleaseRange.scanFuel_eq d true wire.length base.branches base.loops wire
-  change ((ReleaseScan.grammar d true).part base.branches base.loops wire) =
-    ReleaseRange.status (scanBytes d true wire.length base wire) at eq
-  cases a : (ReleaseScan.grammar d true).part base.branches base.loops wire <;> rw [a] at eq <;>
-    cases b : scanBytes d true wire.length base wire <;> rw [b] at eq <;> simp_all [ReleaseRange.status]
+private theorem part_complete (d : Directory) (start : Nat) (base : Depth) (wire : Bytes) :
+    (ReleaseScan.grammar d (some start)).part base.branches base.loops wire = .complete ↔
+      scanBytes d (some start) wire.length base wire = .complete := by
+  have eq := ReleaseRange.scanFuel_eq d (some start) wire.length base.branches base.loops wire
+  change ((ReleaseScan.grammar d (some start)).part base.branches base.loops wire) =
+    ReleaseRange.status (scanBytes d (some start) wire.length base wire) at eq
+  cases a : (ReleaseScan.grammar d (some start)).part base.branches base.loops wire <;> rw [a] at eq <;>
+    cases b : scanBytes d (some start) wire.length base wire <;> rw [b] at eq <;> simp_all [ReleaseRange.status]
 
 /-- The C definition scanner's actual per-step depth maxima are exactly the
 maxima computed from the decoded body, including empty nested ranges. -/
-theorem maxima (d : Directory) (wire : Bytes) (scratch : Driver.Scratch) (m : μ)
-    (size : wire.length ≤ 4000000) (code : List ReleaseControl.Instr) (parsed : ReleaseControl.scan d true wire = .code code) :
-    ∃ visits, RoutineWalk.Runs (ScanEngine.step (ReleaseScan.decoder d true) wire)
+theorem maxima (d : Directory) (start : Nat) (wire : Bytes) (scratch : Driver.Scratch) (m : μ)
+    (size : wire.length ≤ 4000000) (code : List ReleaseControl.Instr) (parsed : ReleaseControl.scan d (some start) wire = .code code) :
+    ∃ visits, RoutineWalk.Runs (ScanEngine.step (ReleaseScan.decoder d (some start)) wire)
       (Walk.start wire scratch m) (some visits) ∧
       RoutineDepth.bounds visits = RoutineDepth.bounds (traceList ⟨0,0⟩ code) := by
-  obtain ⟨out, ran, admitted⟩ := RoutineWalk.scan d wire scratch m size
+  obtain ⟨out, ran, admitted⟩ := RoutineWalk.scan d start wire scratch m size
   rw [parsed] at admitted
   cases out with
   | none => cases admitted
@@ -223,16 +223,16 @@ theorem maxima (d : Directory) (wire : Bytes) (scratch : Driver.Scratch) (m : μ
     have fitsBoth (base : Depth) (hl : base.loops ≤ 4) (hb : base.branches ≤ 32) :
         (p.loops+base.loops ≤ 4 ∧ p.branches+base.branches ≤ 32) ↔
         (q.loops+base.loops ≤ 4 ∧ q.branches+base.branches ≤ 32) := by
-      have traced := compare_trace d wire base size ran (Scan.initial wire) visits rfl initial
+      have traced := compare_trace d start wire base size ran (Scan.initial wire) visits rfl initial
         (Scan.valid_initial wire) rfl (initial_room _ _ hl hb)
       rw [initial_result, part_complete] at traced
       exact (RoutineDepth.guard_iff base visits hl hb).trans
-        (traced.symm.trans (inherited_scan d wire code parsed base hl hb).symm)
+        (traced.symm.trans (inherited_scan d start wire code parsed base hl hb).symm)
     have zero : p.loops ≤ 4 ∧ p.branches ≤ 32 := by
-      have accepted := scanBytes_eq d true wire.length ⟨0,0⟩ 0 wire []
-      change _ = (ReleaseControl.scan d true wire).status at accepted
+      have accepted := scanBytes_eq d (some start) wire.length ⟨0,0⟩ 0 wire []
+      change _ = (ReleaseControl.scan d (some start) wire).status at accepted
       rw [parsed] at accepted
-      have pre := (inherited_scan d wire code parsed ⟨0,0⟩ (by decide) (by decide)).mpr accepted
+      have pre := (inherited_scan d start wire code parsed ⟨0,0⟩ (by decide) (by decide)).mpr accepted
       exact (fitsBoth ⟨0,0⟩ (by decide) (by decide)).mpr pre
     have zq := (fitsBoth ⟨0,0⟩ (by decide) (by decide)).mp zero
     change q.loops ≤ 4 ∧ q.branches ≤ 32 at zq

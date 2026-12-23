@@ -9,15 +9,6 @@ open CSource.BatchDecode (program program_eq)
 open RestrictedC (unitsProgram units_eval)
 open RestrictedC.Verifier.Batch (BatchRules DispatchStep batchRules)
 
-def nativeRaw (routines : Nat) := Reader.field (BatchRead.frame routines)
-
-theorem nativeRaw_eq (routines : Nat) (wire : Bytes) :
-    nativeRaw routines wire = readRaw routines wire := by
-  have h := BatchRead.frame_bind (Reader.start_live wire) routines
-    (f := fun p => some (p.1,p.2.unread wire)) (g := some) (fun _ _ _ => rfl)
-  rw [Reader.start_unread] at h
-  exact h.trans (by cases readRaw routines wire <;> rfl)
-
 def argument (cursors : Nat) := Reader.field (BatchRead.argument cursors)
 
 theorem argument_eq (cursors : Nat) (wire : Bytes) :
@@ -85,25 +76,45 @@ private theorem field_id (id : UInt8) (tail : Bytes) :
   rw [Reader.start_unread] at h
   exact h
 
+/-- The outer header has already paid for a standalone dispatch. Consume
+just one record and preserve the remaining bytes for the caller. -/
+def directArgs (e : Effects σ) (arities banks wire : Bytes) (st : σ) :
+    Option (Bytes × σ) := do
+  let (id,rest) ← Reader.field Reader.byte? wire
+  let arity ← arities[id.toNat]?
+  nativeArgs e banks (arity.toNat - program.firstRegister) program.firstRegister rest st
+
+theorem directArgs_eq (e : Effects σ) (st : σ) {as banks wire rest : Bytes} {c : Call}
+    (ok : record as banks.length wire = some (c,rest)) :
+    directArgs e as banks wire st = (loadArgs e banks c.arguments 0 st).map (rest,·) := by
+  cases wire with
+  | nil => contradiction
+  | cons id tail =>
+    simp only [record,bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq,
+      Prod.mk.injEq] at ok
+    obtain ⟨arity,found,args,_,parsed,rfl,rfl⟩ := ok
+    simp only [directArgs,field_id,bind,Option.bind_some,found,nativeArgs_eq,program_eq,
+      show batchRules.firstRegister = 0 from rfl,Nat.sub_zero]
+    exact wireArgs_eq e banks _ _ _ _ _ st parsed
+
 /-- Interleave each load and write with the next argument read. An
 empty argument list still dispatches before calling the routine. -/
-private def nativeVisit (e : Effects σ) (arities banks : Bytes) (ordinal : Nat) :
-    Nat → Bytes → σ → Option σ
-  | _, [], st => some st
-  | 0, _::_, _ => none
+private def nativeVisit (e : Effects σ) (arities banks : Bytes) :
+    Nat → Bytes → σ → Option (σ × Bytes)
+  | _, [], _ | 0, _::_, _ => none
   | fuel+1, b::bs, st => do
     let (id, rest) ← Reader.field Reader.byte? (b::bs)
+    if id = 255 then return (st,rest)
     let arity ← arities[id.toNat]?
     let st ← dispatch e st
     let (next, st) ← nativeArgs e banks (arity.toNat - program.firstRegister)
       program.firstRegister rest st
-    let st ← e.call id.toNat ordinal st
-    nativeVisit e arities banks ordinal fuel next st
+    let st ← e.call id.toNat st
+    nativeVisit e arities banks fuel next st
 
-private theorem nativeVisit_eq (e : Effects σ) (arities banks : Bytes) (ordinal fuel : Nat)
+private theorem nativeVisit_eq (e : Effects σ) (arities banks : Bytes) (fuel : Nat)
     (wire : Bytes) (st : σ) :
-    nativeVisit e arities banks ordinal fuel wire st =
-      wireVisit e arities banks ordinal fuel wire st := by
+    nativeVisit e arities banks fuel wire st = wireVisit e arities banks fuel wire st := by
   induction fuel generalizing wire st with
   | zero => cases wire <;> rfl
   | succ fuel ih =>
@@ -113,51 +124,42 @@ private theorem nativeVisit_eq (e : Effects σ) (arities banks : Bytes) (ordinal
       simp only [nativeVisit, wireVisit, field_id, dispatch_eq, nativeArgs_eq, program_eq,
         batchRules, Nat.sub_zero, bind, pure, Option.bind_assoc, Option.bind_some, ih]
 
-/-- Only the arities are charged here. The directory reserved and
-initialized all cursor storage before the first instruction. -/
-def nativeReplay (e : Effects σ) (arities banks wire : Bytes) (visits : Nat) (s : σ) : Option σ := do
-  let start ← e.debit (unitsProgram.eval arities.length program.tableUnit) s
-  (List.range' program.firstOrdinal visits).foldlM (fun state ordinal =>
-    nativeVisit e arities banks ordinal wire.length wire state) start
+/-- Once preflight has required a first record, replay through the terminator.
+Each invocation inherits the caller's lexical depths and loop ordinal. -/
+def replayFrame (e : Effects σ) (arities banks wire : Bytes) (st : σ) :=
+  nativeVisit e arities banks wire.length wire st
 
-theorem nativeReplay_eq (e : Effects σ) (arities banks wire : Bytes) (visits : Nat) (s : σ) :
-    nativeReplay e arities banks wire visits s = replay e arities banks wire visits s := by
-  simp only [nativeReplay, replay, nativeVisit_eq, program_eq, show batchRules.tableUnit = 8 from rfl,
-    show batchRules.firstOrdinal = 0 from rfl, List.range_eq_range', units8]
+theorem nativeReplay_eq (e : Effects σ) (arities banks wire : Bytes) (st : σ) :
+    replayFrame e arities banks wire st = replay e arities banks wire st :=
+  nativeVisit_eq e arities banks wire.length wire st
 
-/-- In execution mode deque_batch rereads only the frame metadata before
-streaming the payload. The scan arm has already checked the same bytes. -/
-def replayFrame (e : Effects σ) (routines : Nat) (banks wire : Bytes) (st : σ) :
-    Option (σ × Bytes) := do
-  let (raw,rest) ← nativeRaw routines wire
-  return (← nativeReplay e raw.arities banks raw.payload raw.visits st,rest)
+theorem admitted_eq (e : Effects σ) (st : σ) {as banks wire rest : Bytes}
+    {marker : Nat → Bool} {b : Batch}
+    (ok : read as banks marker wire = some (.parsed b rest)) :
+    replayFrame e as banks wire st = (execute e b st).map (·,rest) := by
+  rw [nativeReplay_eq]
+  exact replay_eq e st ok
 
-/-- The decoded frame pins both the body and its end. Replaying the raw
-payload needs no second table check or materialized list of calls. -/
-theorem admitted_eq (e : Effects σ) (st : σ) {routines : Nat}
-    {banks wire rest : Bytes} {b : Batch} (ok : read routines banks wire = some (b,rest)) :
-    replayFrame e routines banks wire st = (do return (← execute e b st,rest)) := by
-  simp only [read,bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq,Prod.mk.injEq] at ok
-  obtain ⟨raw,tail,frame,batch,admitted,rfl,rfl⟩ := ok
-  simp only [Raw.decode,bind,Option.bind_eq_some_iff,pure,Option.some.injEq] at admitted
-  obtain ⟨_,_,calls,parsed,rfl⟩ := admitted
-  let batch : Batch := ⟨raw.visits,banks,raw.arities,calls⟩
-  have replayed := replay_eq e batch raw.payload st parsed
-  simp only [batch] at replayed
-  simp only [replayFrame,nativeRaw_eq,frame,bind,Option.bind_some,nativeReplay_eq,replayed]
-
-/-- For all inputs the scan followed by execution agrees with the
-independent decoded schedule, including rejection before any effects. -/
-theorem native_eq (e : Effects σ) (routines : Nat) (banks wire : Bytes) (st : σ) :
-    (do let _ ← BatchRead.checked routines banks wire (Reader.start wire)
-        replayFrame e routines banks wire st) = (do
-      let (b,rest) ← read routines banks wire
-      return (← execute e b st,rest)) := by
+/-- A marker skips all effects. Otherwise a bounded byte reader followed by
+streaming replay agrees with preflight and execution of the decoded calls. -/
+theorem native_eq (e : Effects σ) (as banks : Bytes) (marker : Nat → Bool)
+    (wire : Bytes) (st : σ) :
+    (do match ← BatchRead.checked as banks marker wire (Reader.start wire) with
+        | .marker => return Result.marker
+        | .parsed _ _ =>
+          let (t,rest) ← replayFrame e as banks wire st
+          return Result.parsed t rest) = (do
+      match ← read as banks marker wire with
+      | .marker => return Result.marker
+      | .parsed b rest => return Result.parsed (← execute e b st) rest) := by
   rw [BatchRead.checked_eq (Reader.start_live wire),Reader.start_unread]
-  cases ok : read routines banks wire with
+  cases ok : read as banks marker wire with
   | none => rfl
-  | some pair =>
-    obtain ⟨b,rest⟩ := pair
-    exact admitted_eq e st ok
+  | some result =>
+    cases result with
+    | marker => rfl
+    | parsed b rest =>
+      simp only [bind,Option.bind_some,admitted_eq e st ok]
+      cases execute e b st <;> rfl
 
 end RegScript.ReleaseBatch

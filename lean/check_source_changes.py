@@ -395,13 +395,20 @@ def check_public_entry(directory, env):
             text = change(text, "shift := 1", "shift := 2")
             text = change(text, "dispatch := [.debit 1, .increment]",
                           "dispatch := [.increment, .debit 1]")
-            text = change(text, "tableUnit := 8", "tableUnit := 4")
+            text = change(text, "argumentUnit := 8", "argumentUnit := 4")
             text = change(text, "clearByte := 0", "clearByte := 1")
             marker = '(.load status))\n                (.convert .integral u (.enumVal "SUCCESS_MARKER"))'
             text = change(text, marker, marker.replace("SUCCESS_MARKER", "INVALID"))
             text = change(text, '(.enumVal "MAX_IF")', '(.enumVal "MAX_REPEAT")')
-            floor = '(.op ">" i (.load (.dot "depth" u s)) (.load depth))'
-            text = change(text, floor, floor.replace(">", ">="))
+            slots = '(.op ">=" i (.load (.arrow "call_count" u (.load d)))'
+            text = change(text, slots, slots.replace(">=", ">"))
+            batch = '(.load header) (.convert .integral u (.hex 0x5d i))'
+            text = change(text, batch, batch.replace("0x5d", "0x5e"))
+            bound = '(.op ">=" i (.convert .integral u (.load id))'
+            text = change(text, bound, bound.replace(">=", ">"))
+            result = ('(.call b callCallDequeRoutine [.load m, .load s, .load vDef, .load batch]))\n'
+                      '                      (.enumVal "COMPLETE")')
+            text = change(text, result, result.replace("COMPLETE", "INVALID"))
             count = '(.op "-" u (.load (.dot "depth" u s)) (.load (.dot "loops" u s)))'
             text = change(text, count, count.replace("-", "+"))
             peak = '(.op ">" i (.load conditionals) (.load (.arrow "conditionals" u (.load vDef))))'
@@ -452,19 +459,8 @@ private def paths :""")
                 text = change(text, test, test.replace("==", "!="))
             repeat_marker = '(.op "&&" i\n                  (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))'
             text = change(text, repeat_marker, repeat_marker.replace("&&", "||"))
-            batch_outcome = ('callDequeBatch [(.load m), (.load s), (.load scan)])))\n'
-                             '                              (.enumVal "COMPLETE")')
-            text = change(text, batch_outcome, batch_outcome.replace("COMPLETE", "INVALID"))
-            call_outcome = ('(.load (.arrow "loops" u (.load s)))])))\n'
-                            '                                  (.enumVal "COMPLETE")')
-            text = change(text, call_outcome, call_outcome.replace("COMPLETE", "INVALID"))
-            batch = '(.op "<" i\n                                    (.load (.arrow "loops" u (.load s)))'
-            text = change(text, batch, batch.replace("<", "<="))
-            bound = '(.op ">=" i\n                                  (.load id)'
-            text = change(text, bound, bound.replace(">=", ">"))
-            caller = ('(.load (.arrow "depth" u (.load s))),\n'
-                      '                                          (.load (.arrow "loops" u (.load s)))]')
-            text = change(text, caller, caller.replace('"depth"', '"loops"'))
+            restore = '(.op "<=" i (.load header) (.convert .integral u (.hex 0x5e i)))'
+            text = change(text, restore, restore.replace("0x5e", "0x5c"))
             reserved = ('(.op "==" i\n                                (.load dst)\n'
                         '                                (.convert .integral u (.enumVal "RS_REGISTERS"))')
             text = change(text, reserved, reserved.replace("==", "!="))
@@ -626,7 +622,7 @@ private def paths :""")
     expect_failure(scratch("CSource/Header/Dispatch.lean"), "split_eq", env,
                    "repeat_eq", "policy_eq", "marker_eq", "paid_eq")
     expect_failure(scratch("CSource/Header/Batch.lean"), "allows_eq", env, "result_eq")
-    expect_failure(scratch("CSource/Header/Invoke.lean"), "outside_eq", env, "arguments_eq", "result_eq")
+    expect_failure(scratch("CSource/Header/Invoke.lean"), "outside_eq", env, "result_eq")
     expect_failure(scratch("CSource/Header/Bank.lean"), "allowed", env, "arguments_eq", "result_eq")
     expect_failure(scratch("CSource/Header/Ordinary.lean"), "base_args", env,
                    "policy_args", "base_result", "policy_result")
@@ -674,9 +670,9 @@ private def paths :""")
     compile_module("CSource/Batch/Scan.lean")
     expect_failure(scratch("CSource/Batch/Age.lean"), "change_eq", env)
     expect_failure(scratch("CSource/Batch/Execution.lean"), "delta_eq", env,
-                   "dispatch_eq", "nativeReplay_eq")
+                   "dispatch_eq", "loadArgument_eq")
     expect_failure(scratch("CSource/Walk/Scan.lean"), "branch_eq", env, "conditionals_eq")
-    expect_failure(scratch("CSource/Walk/Call.lean"), "pending_eq", env, "allows_eq")
+    expect_failure(scratch("CSource/Walk/Call.lean"), "available", env, "allows_eq")
     compile_module("CSourceDequeControl.lean")
     compile_module("CSource/Directory/Plan.lean")
     expect_failure(scratch("CSource/Workspace/BankError.lean"), "bankError_eq", env)
@@ -832,8 +828,15 @@ def main():
                 ("code >> 12", "code >> 11", "deque_layout_source"),
                 ("memset(d.ages, 0, cursor_bytes)", "memset(d.ages, 1, cursor_bytes)",
                  "run_deque_program_source"),
-                ("id >= arities.len", "id > arities.len", "batch_visit_source"),
-                ("i <= last", "i < last", "deque_batch_source"))
+                ("id >= d->routine_count", "id > d->routine_count", "batch_visit_source"),
+                ("def->body.data >= r->bytes.data", "def->body.data > r->bytes.data", "batch_visit_source"),
+                ("0x7fff ^ def->returns", "0x7fff & def->returns", "batch_visit_source"),
+                ("more && id == 255", "more && id == 254", "batch_visit_source"),
+                ("d->call_count >= d->routine_count", "d->call_count > d->routine_count",
+                 "call_deque_routine_source"))
+        check_c(root, env, "Verifier/Source/Batch", "interpreter/packed.h",
+                ("ext < 15", "ext < 14", "rs_directory_ranges_source"),
+                ("mask >= 32768", "mask > 32768", "rs_directory_ranges_source"))
         check_c(root, env, "Verifier/Source/Workspace", "interpreter/internal.h",
                 ("unsigned resident_slots, cell_width;", "unsigned cell_width, resident_slots;",
                  "workspace_type"))

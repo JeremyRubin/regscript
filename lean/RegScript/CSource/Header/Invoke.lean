@@ -1,4 +1,4 @@
-import RegScript.CSource.Header.Packed
+import RegScript.CSource.Header.Batch
 import RegScript.CSource.Header.Completion
 import RegScript.CSource.Header.Calls
 
@@ -10,90 +10,96 @@ open Driver (Status)
 set_option maxRecDepth 8192
 
 structure Plan where
-  blocked : Bool → Bool
+  first : Nat
+  last : Nat
+  restore : Nat
   outside : Nat → Nat → Bool
   depth : Nat → Nat → Nat
   loops : Nat → Nat → Nat
   result : Bool → Status
 
-private def localId : Expr → Bool
-  | .load (.var "id" "uint8_t") => true
-  | _ => false
-
-private def deques : Expr → Bool
-  | .load (.arrow "deques" "Deques *" m) => machine m
-  | _ => false
-
 private def bounds : Expr → Option (Nat → Nat → Bool)
-  | .op op "int" (.convert .integral "unsigned int" id) (.load (.arrow "routine_count" "unsigned int" d)) => do
-    guard (localId id && deques d)
+  | .op op "int" (.convert .integral "unsigned int" (.load (.var "id" "uint8_t")))
+      (.load (.arrow "routine_count" "unsigned int" (.load (.var "d" "Deques *")))) =>
     match op with
-    | ">=" => return fun i n => decide (i ≥ n)
-    | ">" => return fun i n => decide (i > n)
+    | ">=" => some fun i n => decide (i ≥ n)
+    | ">" => some fun i n => decide (i > n)
     | _ => none
   | _ => none
 
-private def descriptor : Expr → Bool
-  | .unary "&" "const DequeRoutine *" (.index "const DequeRoutine"
-      (.load (.arrow "routines" "const DequeRoutine *" d)) id) => deques d && localId id
-  | _ => false
+/-- Standalone calls and batch records enter through one helper. Its
+restore guard precedes the ID read. The shared state parameter preserves
+both the caller's total depth and the number of loop frames. -/
+def decodeWith (visit arm : Stmt) : Option Plan := do
+  let shared ← HeaderBatch.decodeWith visit arm
+  let .block [_,_,_,.declare [⟨"restore","_Bool",some (.convert .truth "_Bool"
+        (.op "==" "int" (.load (.param "header" "unsigned int"))
+          (.convert .integral "unsigned int" (.hex restore "int")))),none,false⟩],gate,
+      .doLoop (.block [_,_,_,bound,_,_,_,_,_,.branch _ reply .absent,_]) _,_] := visit | none
+  let .op "&&" "int" (.convert .integral "int" (.load (.var "restore" "_Bool")))
+      (.group (.op "||" "int" (.convert .integral "int" flag)
+        (.load (.arrow "call_count" "unsigned int" (.load (.var "d" "Deques *")))))) ←
+    HeaderOutcome.reject gate | none
+  guard (definition flag)
+  let (test,result) ← HeaderOutcome.decision reply
+  let .convert .integral "int" (.call "_Bool"
+        (.convert .function "_Bool (*)(Machine *, WalkState *, const DequeRoutine *, _Bool)"
+          (.fn "call_deque_routine" "_Bool (Machine *, WalkState *, const DequeRoutine *, _Bool)"))
+        [m,s,.load (.var "def" "const DequeRoutine *"),.load (.var "batch" "_Bool")]) := test | none
+  guard (machine m && state s)
+  return ⟨shared.first, shared.last, restore, ← bounds (← HeaderOutcome.reject bound),
+    fun depth _ => depth, fun _ loops => loops, result⟩
 
-private def parameter (x : Expr) : Option (Nat → Nat → Nat) :=
-  if counter "depth" x then some fun depth _ => depth
-  else if counter "loops" x then some fun _ loops => loops
-  else none
-
-private def arguments : Expr → Option (Expr × Expr)
-  | .op "||" "int" (.convert .integral "int" flag)
-      (.convert .integral "int" (.call "_Bool"
-        (.convert .function "_Bool (*)(Machine *, const DequeRoutine *, unsigned int, unsigned int)"
-          (.fn "call_deque_routine" "_Bool (Machine *, const DequeRoutine *, unsigned int, unsigned int)"))
-        [m,r,a,b])) => do
-    guard (scan flag && machine m && descriptor r)
-    return (a,b)
-  | _ => none
-
-def decode : Stmt → Option Plan
-  | .branch (.op "==" "int" (.load (.param "header" "unsigned int"))
-      (.convert .integral "unsigned int" (.num 0x5c "int"))) (.block [.declare [⟨"id","uint8_t",none,none,false⟩],check,ret]) .absent => do
-    let .op "||" "int" (.op "||" "int" eligibility getId) limit ← HeaderOutcome.reject check | none
-    let .convert .integral "int" flag := eligibility | none
-    guard (definition flag && readFailed "rs_byte" "uint8_t" "id" getId)
-    let (test,result) ← HeaderOutcome.decision ret
-    let (a,b) ← arguments test
-    return ⟨fun isDef => isDef,← bounds limit,← parameter a,← parameter b,result⟩
-  | _ => none
+def decode := decodeWith RestrictedC.Verifier.Batch.batchRules.visit.body
 
 theorem decoded : (decode PackedArms.arms.call).isSome = true := by rfl
 def plan := (decode PackedArms.arms.call).get decoded
 
-/-- The ID is read only for an eligible call. The check against the
-routine count precedes even the scan-only success path. -/
-def read (isDef : Bool) (count : Nat) (readByte : α → Option (Nat × α)) (r : α) :
-    Option (Nat × α) := do
-  if plan.blocked isDef then none else
-    let (i,next) ← readByte r
-    if plan.outside i count then none else return (i,next)
+theorem recovered : decodeWith BatchDecode.program.visit.body PackedArms.arms.call = some plan := by
+  rw [BatchDecode.program_eq]
+  exact (Option.some_get decoded).symm
 
-theorem blocked_eq (isDef : Bool) :
-    plan.blocked isDef = isDef := by rfl
+def Plan.direct (p : Plan) (h : UInt8) := h.toNat == p.first || h.toNat == p.restore
+
+theorem direct_eq (h : UInt8) : plan.direct h = true ↔ h = 0x5c ∨ h = 0x5e := by
+  have f : ∀ j : Fin 256, plan.direct j.val.toUInt8 = true ↔
+      j.val.toUInt8 = 0x5c ∨ j.val.toUInt8 = 0x5e := by decide +kernel
+  simpa using f ⟨h.toNat,h.toNat_lt⟩
+
+def Plan.blocked (p : Plan) (h : UInt8) (isDef : Bool) : Bool :=
+  h.toNat == p.restore && isDef
+
+theorem blocked_eq (h : UInt8) (defn : Option Nat) :
+    (!plan.blocked h defn.isSome) = (!(h == 0x5e) || defn.isNone) := by
+  have f : ∀ j : Fin 256, (j.val.toUInt8.toNat == plan.restore) = (j.val.toUInt8 == 0x5e) := by
+    decide +kernel
+  have eq : (h.toNat == plan.restore) = (h == 0x5e) := by simpa using f ⟨h.toNat,h.toNat_lt⟩
+  cases defn <;> simp [Plan.blocked,eq]
 
 theorem outside_eq (i n : Nat) : plan.outside i n = true ↔ n ≤ i := by
   exact decide_eq_true_iff
 
-theorem read_eq (isDef : Bool) (count : Nat) (readByte : α → Option (Nat × α)) (r : α) :
-    read isDef count readByte r = (do
-      guard (!isDef)
-      let (i,next) ← readByte r
-      guard (i < count)
-      return (i,next)) := by
-  cases isDef <;>
-    simp [read,blocked_eq,guard,bind,failure]
-  cases readByte r with
+def read (defn : Option Nat) (h : UInt8) (count : Nat)
+    (readRecord : Option (ReleaseBatch.Call × α)) : Option (ReleaseBatch.Call × α) := do
+  guard (!plan.blocked h defn.isSome)
+  let (call,next) ← readRecord
+  if plan.outside call.id count then none else return (call,next)
+
+theorem read_eq (defn : Option Nat) (h : UInt8) (count : Nat)
+    (readRecord : Option (ReleaseBatch.Call × α)) :
+    read defn h count readRecord = (do
+      guard (!(h == 0x5e) || defn.isNone)
+      let (call,next) ← readRecord
+      guard (call.id < count)
+      return (call,next)) := by
+  simp only [read,blocked_eq,bind]
+  congr 1
+  funext _
+  cases readRecord with
   | none => rfl
   | some v =>
-    obtain ⟨i,t⟩ := v
-    by_cases valid : i < count <;> simp [outside_eq,valid,Nat.not_le.mpr,Nat.not_lt.mp]
+    obtain ⟨call,t⟩ := v
+    by_cases valid : call.id < count <;> simp [outside_eq,valid,Nat.not_le.mpr,Nat.not_lt.mp,guard,failure]
 
 theorem arguments_eq (depth loops : Nat) :
     (plan.depth depth loops,plan.loops depth loops) = (depth,loops) := by rfl

@@ -14,7 +14,7 @@ import RegScript.CSource.Header.Stack
 import RegScript.CSource.Memory.Consumption
 import RegScript.CSource.Memory.SegmentSize
 import RegScript.CSource.Memory.UlebCursor
-import RegScript.ReleaseBatch.Progress
+import RegScript.ReleaseCalls
 import RegScript.CSource.Batch.Footprint
 import RegScript.CSource.Batch.Shared
 import RegScript.CSource.Policy.Work
@@ -84,6 +84,8 @@ run_cmd do
       ``BatchCursor.reserve_bank, ``BatchCursor.reserve_table,
       ``DequeBanks.decode_layout, ``DequeBanks.round_trip, ``DequeBanks.descriptor, ``ReleaseDirectory.place_eq,
       ``DequeRoutines.decode_definitions, ``DequeRoutines.round_trip, ``DequeRoutines.alias_safe, ``ReleaseDirectory.alias_previous,
+      ``DequeRoutines.first_alias, ``DequeRoutines.descriptor_bind, ``ReleaseDirectory.cursor_storage,
+      ``ReleaseDirectory.programPreflight_eq,
       ``ReleaseDirectory.banks_bind, ``DequeRoutines.sizes_bind, ``ReleaseDirectory.definitions_eq,
       ``ReleaseDirectory.native_admit_eq, ``ReleaseDirectory.preflight_eq, ``ReleaseDirectory.complete_eq,
       ``ReleaseDirectory.scanRows_eq, ``ReleaseDirectory.scanRows_map, ``DeclaredBody.marker_eq,
@@ -139,6 +141,7 @@ run_cmd do
       ``PolicyInline.compare_eq, ``PolicyInline.combine_eq, ``PolicyInline.test_eq,
       ``HeaderArms.round_trip, ``HeaderProgram.read_iff, ``HeaderProgram.selected_ok,
       ``HeaderProgram.round_trip, ``HeaderProgram.imported, ``HeaderProgram.selected_eq,
+      ``HeaderInvoke.recovered, ``HeaderBatch.recovered, ``HeaderInvoke.direct_eq,
       ``HeaderInvoke.blocked_eq, ``HeaderInvoke.outside_eq, ``HeaderInvoke.result_eq,
       ``HeaderInvoke.read_eq, ``HeaderInvoke.finish_eq, ``HeaderBatch.allows_eq, ``HeaderBatch.result_eq,
       ``BankScan.read_iff, ``HeaderBankRead.round_trip, ``HeaderBankRead.fields, ``BankScan.selected,
@@ -321,10 +324,14 @@ run_cmd do
       ``BatchCode.row, ``Tree.literal_complete, ``BatchDecode.sound, ``BatchDecode.read_iff,
       ``BatchDecode.round_trip, ``BatchDecode.recovered,
       ``BatchDecode.release_iff, ``BatchDecode.selected_ok, ``BatchDecode.program_eq,
-      ``BatchRead.frame_bind, ``BatchRead.argument_bind, ``BatchRead.record_bind, ``BatchRead.scan_eq,
-      ``BatchRead.schedule_eq, ``BatchRead.validate_eq, ``BatchRead.checked_eq,
+      ``BatchRead.argument_bind, ``BatchRead.afterId_bind, ``BatchRead.record_bind,
+      ``BatchRead.scan_eq, ``BatchRead.checked_eq, ``ReleaseControl.call_wire, ``ReleaseControl.batch_wire,
+      ``ReleaseCalls.alias_marker, ``ReleaseCalls.call_descends, ``ReleaseCalls.batch_descends,
+      ``ReleaseCalls.shadow_start, ``ReleaseCalls.shadow_write, ``ReleaseCalls.shadow_return,
+      ``ReleaseCalls.batch_context, ``ReleaseCalls.restore_state, ``ReleaseCalls.restore_register,
+      ``RoutineCall.available, ``RoutineCall.saved_depth, ``RoutineCall.return_edge,
       ``ReleaseBatch.record_short, ``ReleaseBatch.records_fuel, ``ReleaseBatch.wireVisit_fuel,
-      ``ReleaseBatch.nativeRaw_eq, ``ReleaseBatch.argument_eq, ``ReleaseBatch.nativeReplay_eq,
+      ``ReleaseBatch.directArgs_eq, ``ReleaseBatch.argument_eq, ``ReleaseBatch.nativeReplay_eq,
       ``ReleaseBatch.admitted_eq, ``ReleaseBatch.native_eq,
       ``BatchAge.change_eq, ``BatchAge.age_eq, ``BatchAge.distance_eq, ``BatchAge.lossless,
       ``BatchAge.argument_bind, ``BatchCursor.load_eq, ``BatchCursor.load_inside,
@@ -406,6 +413,7 @@ run_cmd do
         ``Tree.literal_complete, ``BatchDecode.sound, ``BatchDecode.read_iff, ``BatchDecode.round_trip,
         ``BatchDecode.release_iff, ``BatchDecode.selected_ok, ``BatchDecode.program_eq,
         ``BatchPeak.round_trip, ``BatchPeak.update_eq, ``ReleaseBatch.nativeReplay_eq,
+        ``ReleaseControl.call_wire, ``ReleaseBatch.directArgs_eq, ``HeaderInvoke.direct_eq,
         ``DequeBanks.decode_layout, ``DequeBanks.round_trip, ``DequeBanks.fields,
         ``DequeRoutines.decode_definitions, ``DequeRoutines.round_trip, ``DequeRoutines.lookback_eq,
         ``DequeControl.round_trip, ``DequeControl.scan_eq, ``Dispatch.Resolves.select_ok,

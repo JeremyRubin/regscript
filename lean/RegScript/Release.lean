@@ -1,5 +1,6 @@
 import RegScript.Nano.Values.ReductionFold
 import RegScript.ReleaseReduction
+import RegScript.ReleaseCalls
 import RegScript.ReleaseDigitFields
 import RegScript.ReleaseEqualFields
 import RegScript.Packed

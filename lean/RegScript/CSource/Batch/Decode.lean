@@ -29,11 +29,6 @@ private def start : Tree → Option Nat
       .node "ImplicitCastExpr IntegralCast:unsigned int" [n]]] => Tree.literal "int" n
   | _ => none
 
-private def inclusive : Tree → Option Bool
-  | .node "BinaryOperator <=:int" _ => some true
-  | .node "BinaryOperator <:int" _ => some false
-  | _ => none
-
 /-- Recover the cursor representation from the saved word. The complete
 tree check below also requires this width for every offset, memcpy,
 capacity check and reset. -/
@@ -41,9 +36,9 @@ private def width : Tree → Option Nat
   | .node "DeclStmt" [.node "VarDecl previous:uint32_t" []] => some 32
   | _ => none
 
-/-- The age arithmetic moved to the shared cursor helper. The directory
-charges for the initial ages and the wrapper clears them once. -/
-private def fields (arg visit frame access layout run : Tree) : Option BatchRules := do
+/-- The shared cursor helper owns age arithmetic. The wrapper clears
+the active workspace ages once without a storage or tick debit. -/
+private def fields (arg visit _frame access _layout run : Tree) : Option BatchRules := do
   let .node _ [_,_,_,_,_,.node "CompoundStmt" [_,slot,_,_,_,_,adjust,_,_,_,_,_]] := access | none
   let .node "IfStmt" [_,.node "CompoundStmt" [word,_,delta,sign,_]] := adjust | none
   let .node "DeclStmt" [.node "VarDecl slot:unsigned int" [
@@ -54,9 +49,6 @@ private def fields (arg visit frame access layout run : Tree) : Option BatchRule
   let .node "IfStmt" [.node "BinaryOperator &:uint32_t" [_,.node _ [mask]],
     .node "BinaryOperator =:int64_t" [_,.node "BinaryOperator -:int64_t" [_,.node _ [bias]]]] :=
       sign | none
-  let .node _ [_,_,_,.node "CompoundStmt" [_,_,_,_,_,_,_,_,_,_,endLayout]] := layout | none
-  let .node "ReturnStmt" [.node _ [.node "BinaryOperator &&:int"
-    [_,.node _ [.node "CallExpr:_Bool" [_,_,initUnits]]]]] := endLayout | none
   let .node _ [_,_,.node "CompoundStmt" [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,reset,_,_,_,_]] :=
     run | none
   let .node "IfStmt" [_,.node "CallExpr:void *" [_,_,clear,_]] := reset | none
@@ -64,11 +56,9 @@ private def fields (arg visit frame access layout run : Tree) : Option BatchRule
   let .node "ReturnStmt" [.node _ [.node "BinaryOperator ||:int" [_,
     .node "BinaryOperator &&:int" [.node _ [.node "CallExpr:_Bool" [_,_,
       .node "BinaryOperator +:size_t" [.node _ [charge],units]]],_]]]] := result | none
-  let .node _ [_,_,_,_,_,.node "CompoundStmt" [_,.node "WhileStmt" [_,
-    .node "CompoundStmt" [_,_,.node "IfStmt" [_,.node "CompoundStmt" steps],
-      .node "ForStmt" [reg,_,_,_,_],_]],_]] := visit | none
-  let .node _ [_,_,_,.node "CompoundStmt" [_,_,_,_,_,_,_,table,_,_,_,loop,_,_,_]] := frame | none
-  let .node "ForStmt" [ordinal,_,bound,_,.node "CompoundStmt" [_,_]] := loop | none
+  let .node _ [_,_,_,_,_,.node "CompoundStmt" [_,_,_,_,_,.node "DoStmt" [
+    .node "CompoundStmt" [_,_,_,_,_,.node "IfStmt" [_,.node "CompoundStmt" steps],_,
+      .node "ForStmt" [reg,_,_,_,_],_,_,_],_],_]] := visit | none
   return {
     cursorLimitBits := 8
     cursorBits := ← width word
@@ -80,10 +70,6 @@ private def fields (arg visit frame access layout run : Tree) : Option BatchRule
     argumentUnit := ← unit units
     dispatch := ← steps.mapM dispatch
     firstRegister := ← start reg
-    tableUnit := ← unit (← amount table)
-    firstOrdinal := ← start ordinal
-    throughLast := ← inclusive bound
-    resetUnit := ← unit initUnits
     clearByte := ← Tree.literal "int" clear }
 
 /-- The projected fields have to regenerate every node in the three
@@ -137,21 +123,16 @@ private def extracted (p : BatchRules) : Option BatchRules := do
     argumentUnit := ← integer p.argumentUnit
     dispatch := ← (stepTrees p.dispatch).mapM dispatch
     firstRegister := ← integer p.firstRegister
-    tableUnit := ← integer p.tableUnit
-    firstOrdinal := ← integer p.firstOrdinal
-    throughLast := p.throughLast
-    resetUnit := ← integer p.resetUnit
     clearByte := ← integer p.clearByte }
 
 private theorem projection (p : BatchRules) (limit : p.cursorLimitBits = 8)
     (word : p.cursorBits = 32) :
     fields (p.argument.tree false) (p.visit.tree false) (p.frame.tree false)
       ((cursor p).tree false) ((directory.layoutWith p).tree false) (p.run.tree false) = extracted p := by
-  rcases p with ⟨bits,width,first,shift,mask,bias,base,unit,steps,reg,table,start,
-    inclusive,reset,clear⟩
+  rcases p with ⟨bits,width,first,shift,mask,bias,base,unit,steps,reg,clear⟩
   dsimp only at limit word
   subst bits width
-  cases inclusive <;> check_batch_projection
+  check_batch_projection
 
 /-- Exact inverse on generated typed trees with the supported cursor
 widths. The dispatch list and the literal values are arbitrary. This
@@ -176,7 +157,7 @@ theorem round_trip :
 theorem recovered :
     read importedArgument importedVisit importedFrame importedCursor importedLayout importedRun =
       some batchRules := by
-  rw [batch_argument_source,batch_visit_source,deque_batch_source,rs_cursor_source,
+  rw [batch_argument_source,batch_visit_source,run_deque_main_source,rs_cursor_source,
     deque_layout_source,run_deque_program_source]
   exact round_trip
 
@@ -186,7 +167,7 @@ theorem release_iff (arg visit frame access layout run : Tree) :
     read arg visit frame access layout run = some batchRules ↔
       Clang.read arg = Dispatch.lookup "batch_argument" ∧
       Clang.read visit = Dispatch.lookup "batch_visit" ∧
-      Clang.read frame = Dispatch.lookup "deque_batch" ∧
+      Clang.read frame = Dispatch.lookup "run_deque_main" ∧
       Clang.read access = Dispatch.lookup "rs_cursor" ∧
       Clang.read layout = Dispatch.lookup "deque_layout" ∧
       Clang.read run = Dispatch.lookup "run_deque_program" := by
@@ -194,17 +175,17 @@ theorem release_iff (arg visit frame access layout run : Tree) :
       BatchCode.cursor.iff,BatchCode.layout.iff,BatchCode.run.iff]
   constructor
   · intro ok
-    rw [batch_argument_source,batch_visit_source,deque_batch_source,rs_cursor_source,
+    rw [batch_argument_source,batch_visit_source,run_deque_main_source,rs_cursor_source,
       deque_layout_source,run_deque_program_source]
     exact sound ok
   · rintro ⟨rfl,rfl,rfl,rfl,rfl,rfl⟩
     exact recovered
 
-/-- Read every body contributing to cursor, ordinal and charging rules. -/
+/-- Read every body contributing to cursor initialization, calls and charging rules. -/
 def selected : Option BatchRules := do
   let arg ← Dispatch.lookup "batch_argument"
   let visit ← Dispatch.lookup "batch_visit"
-  let frame ← Dispatch.lookup "deque_batch"
+  let frame ← Dispatch.lookup "run_deque_main"
   let access ← Dispatch.lookup "rs_cursor"
   let layout ← Dispatch.lookup "deque_layout"
   let run ← Dispatch.lookup "run_deque_program"

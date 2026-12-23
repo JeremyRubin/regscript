@@ -10,7 +10,7 @@ private def blocked (s : Step.State μ) : Bytes → Bool
   | 0x53 :: _ => decide ((s.depth - s.loops).toNat ≥ HeaderControl.branch.limit)
   | _ => false
 
-private theorem repeat_full (d : ReleaseControl.Directory) (definition : Bool)
+private theorem repeat_full (d : ReleaseControl.Directory) (definition : Option Nat)
     (s : Step.State μ) (full : s.loops.toNat ≥ HeaderControl.loop.limit) (tail : Bytes) :
     ScanEngine.transition s (ReleaseRange.physical d definition s.loops.toNat 0x50 tail) =
       some (.invalid,s) := by
@@ -26,7 +26,7 @@ private theorem repeat_full (d : ReleaseControl.Directory) (definition : Bool)
       cases found : span len.toNat bytes <;>
         simp [Wire.frame,found,ScanEngine.transition,ReleaseControl.Frame.physical,full]
 
-private theorem branch_full (d : ReleaseControl.Directory) (definition : Bool)
+private theorem branch_full (d : ReleaseControl.Directory) (definition : Option Nat)
     (s : Step.State μ) (full : (s.depth - s.loops).toNat ≥ HeaderControl.branch.limit) (tail : Bytes) :
     ScanEngine.transition s (ReleaseRange.physical d definition s.loops.toNat 0x53 tail) =
       some (.invalid,s) := by
@@ -52,7 +52,7 @@ private theorem branch_full (d : ReleaseControl.Directory) (definition : Bool)
 
 /-- A guard-first observation of the header. The operand reader is
 called only after a frame has passed its depth check. -/
-def checkedHeader (d : ReleaseControl.Directory) (definition : Bool) (mem : Bytes)
+def checkedHeader (d : ReleaseControl.Directory) (definition : Option Nat) (mem : Bytes)
     (s : Step.State μ) : Option (Status × Step.State μ) :=
   let r := ScanEngine.window s
   if blocked s (r.unread mem) then some (.invalid,s)
@@ -61,7 +61,7 @@ def checkedHeader (d : ReleaseControl.Directory) (definition : Bool) (mem : Byte
 /-- The release scanner may decode immutable operands before checking
 depth. Even truncated or noncanonical lengths have the same terminal
 observation. The local reader on rejection is discarded. -/
-theorem checkedHeader_eq (d : ReleaseControl.Directory) (definition : Bool) (mem : Bytes)
+theorem checkedHeader_eq (d : ReleaseControl.Directory) (definition : Option Nat) (mem : Bytes)
     (s : Step.State μ) {max : Nat} (live : (ScanEngine.window s).Live mem max) (narrow : max < 2^32)
     (mode : Step.Mode) :
     checkedHeader d definition mem s = ScanEngine.header (decoder d definition) mem mode s := by
@@ -81,7 +81,7 @@ theorem checkedHeader_eq (d : ReleaseControl.Directory) (definition : Bool) (mem
 /-- Substitute the early check into an actual header step. The walk
 invariant supplies the physical cursor bounds. The result includes
 the walker's translation of COMPLETE to WALK_MORE. -/
-theorem checkedStep_eq (d : ReleaseControl.Directory) (definition : Bool)
+theorem checkedStep_eq (d : ReleaseControl.Directory) (definition : Option Nat)
     {mem : Bytes} {c : Step.State μ} {s : Native.Scan.State}
     (rep : ScanStack.Rep c s) (safe : Native.Scan.Valid mem.length s)
     (size : mem.length ≤ 4000000) (inside : c.pos ≠ c.limit) :

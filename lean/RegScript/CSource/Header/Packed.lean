@@ -10,7 +10,6 @@ set_option maxHeartbeats 4000000
 
 structure Arms where
   call : Stmt
-  batch : Stmt
   bankTest : Expr
   bank : Stmt
 deriving Lean.ToExpr
@@ -19,11 +18,11 @@ deriving Lean.ToExpr
 def extract : Program → Program → Option Arms
   | ⟨"packed_control","Outcome","static ",[⟨"m","Machine *",none,none,false⟩,
       ⟨"s","WalkState *",none,none,false⟩,⟨"header","unsigned int",none,none,false⟩,
-      ⟨"scan","_Bool",none,none,false⟩],.block [_,_,call,batch,_,_,_,_,_]⟩,
+      ⟨"scan","_Bool",none,none,false⟩],.block [_,_,call,_,_,_,_,_]⟩,
     ⟨"packed_policy","Outcome","static ",[⟨"m","Machine *",none,none,false⟩,
       ⟨"r","Reader *",none,none,false⟩,⟨"dst","unsigned int",none,none,false⟩,
       ⟨"scan","_Bool",none,none,false⟩],.block [_,_,_,_,.branch bankTest bank .absent,_,_,_]⟩ =>
-    some ⟨call,batch,bankTest,bank⟩
+    some ⟨call,bankTest,bank⟩
   | _,_ => none
 
 def read (ctrl policy : Tree) : Option Arms := do

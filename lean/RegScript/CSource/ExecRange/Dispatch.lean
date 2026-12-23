@@ -20,26 +20,24 @@ set_option linter.unusedSimpArgs false
 private def batchEffects (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat) :
     ReleaseBatch.Effects σ :=
   {debit := e.debit, peek := e.peek, move := e.move, write := e.write, dispatch := e.dispatch,
-   call := fun id o => call (o :: ords) ifs id}
+   call := call ords ifs}
 
 /-- Project the admitted batch call from its native byte replay. -/
 private def batch (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
     (d : Directory) (tail : Bytes) (s : σ) : Option σ :=
-  (ReleaseBatch.replayFrame (batchEffects e call ords ifs) d.routines.length d.cursorBanks
+  (ReleaseBatch.replayFrame (batchEffects e call ords ifs) (ReleaseControl.arities d) d.cursorBanks
     tail s).map Prod.fst
 
 private theorem batch_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
-    (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8) (tail rest : Bytes)
+    (d : Directory) (definition : Option Nat) (loops : Nat) (h : UInt8) (tail rest : Bytes)
     (b : ReleaseBatch.Batch) (s : σ)
     (got : ReleaseControl.frame d definition loops h tail = some (.special (.batch b) rest)) :
     batch e call ords ifs d tail s = ReleaseControl.runAtom e call ords ifs offset s (.batch b) := by
   unfold batch
   rw [ReleaseBatch.admitted_eq (batchEffects e call ords ifs) s
     (ReleaseControl.batch_wire d definition loops h tail rest b got)]
-  change ((ReleaseBatch.execute (batchEffects e call ords ifs) b s).bind
-    (fun result => some (result,rest))).map Prod.fst = _
   cases act : ReleaseBatch.execute (batchEffects e call ords ifs) b s <;>
-    simpa [ReleaseControl.runAtom, batchEffects] using act.symm
+    simp [ReleaseControl.runAtom, ReleaseControl.callEffects, batchEffects] at act ⊢ <;> exact act.symm
 
 /-- Operations supplied by the declared machine. The ordinary service
 executes the translated C opcode switch, with the current host callbacks
@@ -67,11 +65,16 @@ def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat
     (ifs pc : Nat) (header : UInt8) (tail : Bytes) (s : σ) (f : Frame) : Option (Action σ) := do
   let s ← HeaderProgram.selected.dispatch.paid e.debit e.dispatch s
   match f with
-  | .special (.call id) _ =>
+  | .special (.call dir) _ =>
     let depth := ifs + ords.length
-    let reply ← HeaderProgram.selected.call.finish d.routines.length id depth ords.length
-      (fun routine total repeats => call ords (total - repeats) routine.val s)
-    return .atom (← reply)
+    let (_,working) ← ReleaseBatch.directArgs (batchEffects e call ords ifs)
+      (ReleaseControl.arities d) d.cursorBanks tail s
+    let reply ← HeaderProgram.selected.call.finish d.routines.length dir.target.id depth ords.length
+      (fun routine total repeats => call ords (total - repeats) routine.val working)
+    let result ← reply
+    return .atom (match dir.restore with
+      | none => result
+      | some mask => e.restore mask s result)
   | .special (.bank ..) _ =>
     let k :: bytes := tail | none
     let dst := header.toNat &&& HeaderProgram.selected.dispatch.mask
@@ -93,7 +96,7 @@ def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat
     return .branch (← FrameBranch.IR.packedCondition FrameBranch.code selector value) changed
   | .ordinary .success => none
 
-theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Bool)
+theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Option Nat)
     (loops : Nat) (ords : List Nat) (ifs pc : Nat) (h : UInt8) (tail : Bytes) (s : σ)
     (f : Frame) (decoded : ReleaseControl.frame d definition loops h tail = some f) :
     execute e call d ords ifs pc h tail s f = ReleaseReplay.enter e call ords ifs pc h s f := by
@@ -111,8 +114,12 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
     | ordinary head args => exact (ReleaseControl.no_special_ordinary decoded).elim
     | call id =>
       have valid := ReleaseControl.call_bound d definition loops h tail rest id decoded
+      obtain ⟨banks,_,record⟩ := ReleaseControl.call_wire decoded
       dsimp only
-      rw [HeaderInvoke.finish_eq valid,Nat.add_sub_cancel]
+      simp only [ReleaseBatch.directArgs_eq _ _ record,Option.bind_map,Function.comp_apply,
+        HeaderInvoke.finish_eq valid,Nat.add_sub_cancel,ReleaseControl.runAtom,
+        ReleaseControl.runDirect,ReleaseControl.callEffects,batchEffects,
+        bind,Option.bind_assoc,Option.bind_some,pure,banks]
       rfl
     | bank dst kind id age =>
       obtain ⟨k,bs,rfl,rfl,rfl,range,parsed⟩ := ReleaseControl.bank_wire decoded
@@ -145,14 +152,14 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
 /-- Read the actual physical header, then obtain the payload effect and
 range decision. A marker is observed by the preceding structural pass
 before a body enters execution. -/
-def observe (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Bool)
+def observe (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Option Nat)
     (loops : Nat) (ords : List Nat) (ifs : Nat) (mem : Bytes) (r : Reader) (s : σ) :
     Option (Frame × Action σ) := do
   let (h,after) ← Reader.byte? mem r
   let f ← ReleaseHeader.operands d definition loops h mem after
   return (f, ← execute e call d ords ifs r.pos h (after.unread mem) s f)
 
-theorem observe_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Bool)
+theorem observe_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Option Nat)
     (loops : Nat) (ords : List Nat) (ifs : Nat) (mem : Bytes) (r : Reader) (s : σ)
     {max : Nat} (live : r.Live mem max) (narrow : max < 2^32) :
     observe e call d definition loops ords ifs mem r s =

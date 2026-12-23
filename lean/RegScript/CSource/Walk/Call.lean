@@ -1,16 +1,19 @@
 import RegScript.CSource.Walk.Routine
 import RegScript.Verifier.Source.Batch
 import RegScript.RoutineDepth
+import RegScript.CSource.Clang.Equality
 
 namespace RegScript.CSource.RoutineCall
 open RestrictedC.Verifier.Batch (importedCallDequeRoutine)
 open RoutineDepth (Frames repeatLimit conditionalLimit)
-open RoutineLoop (caller descriptor)
+open RoutineLoop (descriptor)
+open RestrictedC.Verifier.Batch (callDequeRoutine batchRules importedFrame)
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1600000
 
 structure Plan where
+  full : Nat → Nat → Bool
   repeats : Nat → Bool
   branches : Nat → Bool
   depth : UInt32 → UInt32 → UInt32
@@ -23,6 +26,17 @@ private def limit : Tree → Option Nat
   | .node "ImplicitCastExpr IntegralCast:unsigned int" [
       .node "DeclRefExpr EnumConstantDecl MAX_IF:int" []] => some conditionalLimit
   | _ => none
+
+private def caller (name : String) : Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:unsigned int" [.node field [s]] =>
+    field == "MemberExpr ->" ++ name ++ ":unsigned int" && Walk.stateArg s
+  | _ => false
+
+private def count (name : String) : Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:unsigned int" [.node field [
+      .node "ImplicitCastExpr LValueToRValue:Deques *" [.node "DeclRefExpr VarDecl d:Deques *" []]]] =>
+    field == "MemberExpr ->" ++ name ++ ":unsigned int"
+  | _ => false
 
 private def inherited : Tree → Bool
   | .node "BinaryOperator -:unsigned int" [a,b] => caller "depth" a && caller "loops" b
@@ -39,27 +53,40 @@ private def threshold (name : String) (count : Tree → Bool) : Tree → Option 
     | _ => none
   | _ => none
 
-private def store (name : String) : Tree → Option (UInt32 → UInt32 → UInt32)
-  | .node "BinaryOperator =:unsigned int" [.node field [.node "DeclRefExpr VarDecl s:WalkState" []],x] => do
-    guard (field == "MemberExpr ." ++ name ++ ":unsigned int")
-    if caller "depth" x then return fun depth _ => depth
-    else if caller "loops" x then return fun _ loops => loops
-    else none
+/-- The return stack is indexed by the number of active calls. The
+shared walk state retains all enclosing lexical frames. -/
+private def slots : Tree → Option (Nat → Nat → Bool)
+  | .node op [active,limit] => do
+    guard (count "call_count" active && count "routine_count" limit)
+    match op with
+    | "BinaryOperator >=:int" => return fun n k => decide (n ≥ k)
+    | "BinaryOperator >:int" => return fun n k => decide (n > k)
+    | _ => none
   | _ => none
 
-def decode : Tree → Option Plan
-  | .node "FunctionDecl static call_deque_routine:_Bool (Machine *, const DequeRoutine *, unsigned int, unsigned int)" [
-      .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl def:const DequeRoutine *" [],
-      .node "ParmVarDecl depth:unsigned int" [],.node "ParmVarDecl loops:unsigned int" [],
-      .node "CompoundStmt" [check,.node "DeclStmt" [.node "VarDecl s:WalkState" []],
-        start,flag,depth,loops,.node "WhileStmt" [test,.node "CompoundStmt" [step]],
-        .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
-          [.node "IntegerLiteral 1:int" []]]]] => do
-    let .node "BinaryOperator ||:int" [a,b] ← DirectoryLoop.reject check | none
-    guard (RoutineLoop.setup .execute start flag)
-    return ⟨← threshold "repeats" (caller "loops") a,← threshold "conditionals" inherited b,
-      ← store "depth" depth,← store "loops" loops,← RoutineLoop.decode .execute test step⟩
-  | _ => none
+/-- The caller step resumes only once its callee reaches the end at
+the saved depth. On the represented input range, inequality amounts
+to a strictly larger depth or a strictly smaller byte position. -/
+private def resume (frame : Tree) : Option RoutineLoop.Loop := do
+  guard (frame.same (batchRules.frame.tree false))
+  let .node _ [_,_,.node "CompoundStmt" [_,_,_,_,_,_,_,.node "WhileStmt" [_,
+    .node "CompoundStmt" [.node "IfStmt" [test,_,.node "CompoundStmt" [_,check]]]]]] := frame | none
+  let .node "BinaryOperator &&:int" [.node "BinaryOperator &&:int" [active,
+        .node "BinaryOperator ==:int" [_,_]],.node "BinaryOperator ==:int" [depth,_]] := test | none
+  guard (count "call_count" active && RoutineLoop.counter "depth" depth)
+  let .node "IfStmt" [.node "BinaryOperator !=:int" [_,_],_] := check | none
+  return ⟨fun floor depth pos limit => decide (depth > floor) || decide (pos < limit),
+          fun tag => tag != .more⟩
+
+def decode (t : Tree) : Option Plan := do
+  guard (t.same (callDequeRoutine.tree false))
+  let .node "FunctionDecl static call_deque_routine:_Bool (Machine *, WalkState *, const DequeRoutine *, _Bool)"
+    [_,_,_,_,.node "CompoundStmt" [_,check,_,_,_,_,_,_,_,_]] := t | none
+  let .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [space,a],b] ←
+    DirectoryLoop.reject check | none
+  return ⟨← slots space,← threshold "repeats" (caller "loops") a,
+    ← threshold "conditionals" inherited b, fun depth _ => depth,fun _ loops => loops,
+    ← resume importedFrame⟩
 
 theorem decoded : (decode importedCallDequeRoutine).isSome = true := by rfl
 
@@ -70,6 +97,17 @@ theorem round_trip :
   rw [← RestrictedC.Verifier.Batch.call_deque_routine_source]
   exact (Option.some_get decoded).symm
 
+theorem available (active count : Nat) :
+    plan.full active count = false ↔ active < count := by
+  change decide (active ≥ count) = false ↔ _
+  simp
+
+theorem saved_depth (loops ifs : Nat) (hl : loops ≤ repeatLimit) (hi : ifs ≤ conditionalLimit) :
+    (loops+ifs).toUInt8.toNat = loops+ifs := by
+  change loops ≤ 4 at hl
+  change ifs ≤ 32 at hi
+  exact UInt8.toNat_ofNat_of_lt' (by change loops+ifs < 2^8; omega)
+
 theorem stores (depth loops : UInt32) :
     plan.depth depth loops = depth ∧ plan.loops depth loops = loops := ⟨rfl,rfl⟩
 
@@ -77,6 +115,13 @@ theorem pending_eq (floor depth : Nat) (pos limit : UInt64) :
     plan.loop.pending floor depth pos limit = true ↔ floor < depth ∨ pos < limit := by
   change (decide (depth > floor) || decide (pos < limit)) = true ↔ _
   simp
+
+theorem return_edge (floor depth : Nat) (pos limit : UInt64)
+    (floored : floor ≤ depth) (bounded : pos ≤ limit) :
+    plan.loop.pending floor depth pos limit = false ↔ pos = limit ∧ depth = floor := by
+  rw [← Bool.not_eq_true,pending_eq,UInt64.lt_iff_toNat_lt,← UInt64.toNat_inj]
+  rw [UInt64.le_iff_toNat_le] at bounded
+  omega
 
 theorem reject_eq (tag : Driver.Status) : plan.loop.reject tag = false ↔ tag = .more := by
   cases tag <;> decide
