@@ -13,6 +13,7 @@ import RegScript.Verifier.Source.Policy
 import RegScript.Verifier.Source.Value
 import RegScript.Verifier.Source.Routine
 import RegScript.Verifier.Source.Stack
+import RegScript.Nano.Arithmetic.ProductSource
 import RegScript.Nano.Control.ControlProgram
 import RegScript.Nano.Raw.Evaluation
 import RegScript.Nano.Scan.Evaluation
