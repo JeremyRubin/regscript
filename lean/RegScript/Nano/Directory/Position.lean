@@ -94,6 +94,17 @@ theorem read_bound (wire : Wire) (pos v next : Nat) (h : read wire pos = some (v
   obtain ⟨⟨_,rest⟩,_,eq⟩ := Option.map_eq_some_iff.mp h
   cases eq; exact Nat.sub_le .. 
 
+theorem banks_bound (wire : Wire) (k used pos : Nat) (bs : List Bank) (arena next : Nat)
+    (ok : banks wire k used pos = some (bs,arena,next)) (fit : pos ≤ wire.length) :
+    next ≤ wire.length := by
+  induction k generalizing used pos bs arena next with
+  | zero => cases ok; exact fit
+  | succ k ih =>
+    simp only [banks,bind,Option.bind_eq_some_iff] at ok
+    obtain ⟨⟨_,_⟩,_,⟨_,_⟩,amount,_,_,⟨_,_,_⟩,rec,last⟩ := ok
+    cases last
+    exact ih _ _ _ _ _ rec (read_bound _ _ _ _ amount)
+
 theorem sizes_bound (wire : Wire) (k pos : Nat) (ns : List Nat) (next : Nat)
     (ok : sizes wire k pos=some (ns,next)) (fit : pos≤wire.length) : next≤wire.length := by
   induction k generalizing pos ns next with
@@ -105,11 +116,9 @@ theorem sizes_bound (wire : Wire) (k pos : Nat) (ns : List Nat) (next : Nat)
 
 def after (wire : Wire) (hdr : Compute.Header) (pos : Nat) : Option (Plan × Nat) := do
   let (bs,arena,pos) ← banks wire hdr.banks 0 pos
-  let (n,pos) ← read wire pos
-  guard (n≤255)
-  let (ns,pos) ← sizes wire n pos
+  let (ns,pos) ← sizes wire hdr.routines pos
   let (rs,main) ← DirectorySpans.split wire.length pos ns
-  return (⟨hdr,bs,arena,rs,main⟩,hdr.banks+n)
+  return (⟨hdr,bs,arena,rs,main⟩,hdr.banks+hdr.routines)
 
 def parse (wire : Wire) : Option (Plan × Nat) := do
   let (hdr,rest) ← Compute.readHeader wire
@@ -132,22 +141,14 @@ theorem parse_eq (wire : Wire) : parse wire=DirectorySpans.parse wire := by
     | some p =>
       obtain ⟨bs,a,i⟩ := p
       simp only [Option.bind_some,Option.map_some]
-      rw [←read_eq]
-      cases count : read wire i with
+      rw [←sizes_eq]
+      cases lengths_ : sizes wire hdr.routines i with
       | none => rfl
       | some p =>
-        obtain ⟨n,j⟩ := p
-        simp only [Option.bind_some,Option.map_some]
-        by_cases good : n≤255
-        · simp only [guard,good,if_true]
-          rw [←sizes_eq]
-          cases lengths_ : sizes wire n j with
-          | none => rfl
-          | some p =>
-            obtain ⟨ns,k⟩ := p
-            have small := sizes_bound wire n j ns k lengths_ (read_bound _ _ _ _ count)
-            simp only [Option.bind_some,Option.map_some,List.length_drop,Nat.sub_sub_self small]
-        · simp [good,guard,failure]
+        obtain ⟨ns,k⟩ := p
+        have fit := banks_bound _ _ _ _ _ _ _ b (Nat.sub_le ..)
+        have small := sizes_bound wire hdr.routines i ns k lengths_ fit
+        simp only [Option.bind_some,Option.map_some,List.length_drop,Nat.sub_sub_self small]
 
 theorem source (wire : Wire) :
     (parse wire).map (fun (p,k) => (p.materialize wire,k)) = ReleaseDirectory.layout wire := by
