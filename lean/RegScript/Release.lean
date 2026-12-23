@@ -1,3 +1,4 @@
+import RegScript.ReleaseDigitFields
 import RegScript.ReleaseEqualFields
 import RegScript.Packed
 import RegScript.CSource.Clang.Release
