@@ -1,5 +1,6 @@
 """Bytecode construction and bounded value storage for the deque leaf."""
 
+from dataclasses import dataclass
 from enum import IntEnum
 
 from script_vm import ScriptFailure
@@ -68,6 +69,67 @@ def read_directory_header(reader):
     return regions, routines, contribution
 
 
+def _region_bytes(code, capacity, failure):
+    width = code - ARRAY_FLAG if code >= ARRAY_FLAG else code
+    if not 1 <= width <= 2 * MAX_WIDTH or capacity < 1:
+        raise failure("invalid deque declaration")
+    stride = width if width <= MAX_WIDTH else width - MAX_WIDTH + 2
+    return stride * capacity
+
+
+@dataclass(frozen=True)
+class ProgramDirectory:
+    contribution: int | None
+    regions: tuple
+    cursor_bytes: int
+    routines: tuple
+    main_start: int
+
+    def allocate(self):
+        if not self.regions:
+            return [DequeBank(MAX_WIDTH, 1000, variable=True)]
+        banks = []
+        for code, capacity in self.regions:
+            array = code >= ARRAY_FLAG
+            width = code - ARRAY_FLAG if array else code
+            variable = width > MAX_WIDTH
+            if variable:
+                width -= MAX_WIDTH
+            banks.append(DequeBank(width, capacity, variable=variable, array=array))
+        return banks
+
+
+def read_directory(reader):
+    """Validate every body range before the scanner can accept a marker."""
+    count, routines, contribution = read_directory_header(reader)
+    regions = tuple((reader.routine_uint(), reader.routine_uint()) for _ in range(count))
+    used = sum(_region_bytes(code, capacity, ScriptFailure) for code, capacity in regions)
+    if used > ARENA_BYTES:
+        raise ScriptFailure("deque declarations exceed arena")
+    sizes = [reader.routine_uint() for _ in range(routines)]
+    if sizes and not sizes[0]:
+        raise ScriptFailure("first routine cannot inherit a body")
+    bodies = []
+    for size in sizes:
+        bodies.append(reader.span(size) if size else bodies[-1])
+    return ProgramDirectory(contribution, regions, ARENA_BYTES - used if regions else 0,
+                            tuple(bodies), reader.pos)
+
+
+def encode_program(regions, main, *, routines=(), contribution=None):
+    regions, routines = tuple(regions), tuple(routines)
+    prefix = bytearray(directory_header(len(regions), len(routines), contribution))
+    if routines and not routines[0]:
+        raise ValueError("first routine cannot inherit a body")
+    if sum(_region_bytes(code, capacity, ValueError) for code, capacity in regions) > ARENA_BYTES:
+        raise ValueError("deque declarations exceed arena")
+    for code, capacity in regions:
+        prefix.extend(uint(code) + uint(capacity))
+    for body in routines:
+        prefix.extend(uint(len(body)))
+    return bytes(prefix) + b"".join(routines) + main
+
+
 def deque_program(banks, main, *, routines=(), contribution=None):
     """Encode (width code, slot count) declarations and the routine size vector."""
     banks, routines = tuple(banks), tuple(routines)
@@ -81,11 +143,7 @@ def deque_program(banks, main, *, routines=(), contribution=None):
         prefix[0] |= 128
         prefix.extend(uint(contribution))
     for wire_code, capacity in banks:
-        code = wire_code - ARRAY_FLAG if wire_code >= ARRAY_FLAG else wire_code
-        if not 1 <= code <= 2 * MAX_WIDTH or capacity < 1:
-            raise ValueError("invalid deque declaration")
-        stride = code if code <= MAX_WIDTH else code - MAX_WIDTH + 2
-        total += stride * capacity
+        total += _region_bytes(wire_code, capacity, ValueError)
         prefix.extend(uint(wire_code) + uint(capacity))
     if total > ARENA_BYTES:
         raise ValueError("deque declarations exceed arena")

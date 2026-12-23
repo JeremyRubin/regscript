@@ -2,7 +2,7 @@
 
 import unittest
 
-from register_deque import directory_header, read_directory_header, uint
+from register_deque import directory_header, encode_program, read_directory, read_directory_header, uint
 from register_vm import _Reader
 from script_vm import ScriptFailure
 
@@ -46,3 +46,37 @@ class DirectoryTests(unittest.TestCase):
         for args in ((65, 0), (0, 256), (0, 0, 4_000_001)):
             with self.assertRaises(ValueError):
                 directory_header(*args)
+
+    def test_default_layout(self):
+        raw = encode_program([], b"")
+        self.assertEqual(raw, bytes.fromhex("00"))
+        directory = read_directory(_Reader(raw, 0, len(raw)))
+        self.assertEqual(directory.cursor_bytes, 0)
+        bank, = directory.allocate()
+        for _ in range(1000):
+            bank.push(bytes(520))
+        with self.assertRaises(ScriptFailure):
+            bank.push(b"")
+
+    def test_cursor_boundary(self):
+        main = bytes.fromhex("5d 00 03 01 01 00 00 01 00")
+        raw = encode_program([(2049, 519996)], main, routines=[bytes.fromhex("52 11")])
+        self.assertEqual(raw, bytes.fromhex("09 81 10 bc de 1f 02 52 11") + main)
+        directory = read_directory(_Reader(raw, 0, len(raw)))
+        self.assertEqual(directory.cursor_bytes, 4)
+        self.assertEqual(directory.allocate()[0].peek(519995), bytes(1))
+        self.assertEqual(raw[directory.main_start:], main)
+
+    def test_shared_ranges(self):
+        raw = encode_program([], b"\x5c\x07", routines=[b"\x52\x11"] + [b""] * 7)
+        self.assertEqual(raw, bytes.fromhex("3f 08 02 00 00 00 00 00 00 00 52 11 5c 07"))
+        directory = read_directory(_Reader(raw, 0, len(raw)))
+        self.assertEqual(directory.routines, ((10, 12),) * 8)
+        self.assertEqual(directory.main_start, 12)
+
+    def test_bad_directory_precedes_success(self):
+        for hex_bytes in ("10 01 01 f0", "08 00 f0", "01 90 08 e8 07 f0",
+                          "01 00 01 f0", "01 01 00 f0", "01 91 08 01 f0"):
+            raw = bytes.fromhex(hex_bytes)
+            with self.assertRaises(ScriptFailure):
+                read_directory(_Reader(raw, 0, len(raw)))
