@@ -12,11 +12,14 @@ from curves.fixture_signer import bip340
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program
+from policy_spends import transaction
 from register_deque import call_routine, deque_program
-from register_encoding import branch, constant, load_builtin_curve, verify
+from register_encoding import branch, constant, load_builtin_curve, timelock, verify
 from register_fips205 import emit
+from register_policy import TimelockMode
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg, policy_op
+from script_vm import encode_script_num
 
 
 ANNEX = b"\x50" + bytes(8192)  # Fund the 16x expansion limit.
@@ -26,6 +29,10 @@ REJECT = dict(ok=False, balance=0, spent=0, remaining=0, dispatches=0, hashCalls
 def funded(program, stream):
     """Use the reference VM's exact budget for both presentations of one leaf."""
     tx = make_p2mr_transaction(program, ANNEX, leaf_version=DEQUE_LEAF_VERSION)
+    return exact_budget(program, stream, tx)
+
+
+def exact_budget(program, stream, tx):
     case = receipt("scheduled", signed_sample({}, program, stream, tx, None))
     request = base_request(case)
     request["ticks"] = case["spent"]
@@ -53,7 +60,29 @@ def paged_program(main):
     return program
 
 
+def lock_cases():
+    for mode, amount, lock_time, sequence in (
+        (TimelockMode.ABS_HEIGHT, 2, 2, 0xfffffffe),
+        (TimelockMode.ABS_TIME, 500000001, 500000001, 0xfffffffe),
+        (TimelockMode.REL_BLOCKS, 2, 0, 2),
+        (TimelockMode.REL_TIME512, 2, 0, (1 << 22) | 2),
+    ):
+        # Opcode-looking operands of reserved effects must be skipped.
+        body = bytes.fromhex("5af05b52") + timelock(mode, 0) + verify(0x11)
+        program = deque_program([], constant(0, encode_script_num(amount)) + call_routine(0),
+                                routines=[body])
+        req, expected = exact_budget(program, b"", transaction(program, lock_time, sequence))
+        yield mode.name, req, expected
+        if lock_time:
+            early = req | {"lockTime": lock_time - 1}
+        else:
+            early = req | {"inputs": [req["inputs"][0] | {"sequence": sequence - 1}]}
+        yield mode.name + " below threshold", early, REJECT
+
+
 def cases():
+    yield from lock_cases()
+
     # With no routines, four banks give a raw header equal to the Zstd tag.
     tagged = deque_program([(1, 1)] * 4, verify(0x11))
     assert tagged.startswith(ZSTD)
