@@ -89,4 +89,38 @@ example : frame 0xce (255 :: 126 :: List.replicate 126 0) = none := by simp [fra
 example : frame 0xce (255 :: 127 :: List.replicate 126 0) = none := by simp [frame,span]
 example : frame 0xce [129] = none := by simp [frame,span]
 
+def width : Bytes → Option Nat
+  | [] => none
+  | tag :: tail =>
+    if tag = 255 then
+      match tail with
+      | [] => none
+      | n :: _ => if n.toNat < 127 then none else some (2 + n.toNat)
+    else some (1 + (tag.toNat - 128))
+
+theorem width_eq (h : UInt8) (bs : Bytes) :
+    frame h bs = if h = 207 then some .success else (width bs).bind (fun n => fixed n bs) := by
+  by_cases marker : h = 207
+  · simp [marker,frame]
+  cases bs with
+  | nil => simp [frame,marker,width]
+  | cons tag rest =>
+    by_cases escape : tag = 255
+    · subst tag
+      cases rest with
+      | nil => simp [frame,marker,width]
+      | cons n xs =>
+        by_cases short : n.toNat < 127
+        · simp [frame,marker,width,short]
+        simp only [frame,marker,if_false,width,if_true,short,Option.bind_some,fixed,
+          show ¬(255 : UInt8).toNat < 128 by decide,show 2+n.toNat=n.toNat+2 by omega,
+          span,List.take_succ_cons,List.drop_succ_cons,List.length_cons,Nat.succ.injEq]
+        split <;> simp [bind]
+    · by_cases low : tag.toNat < 128
+      · simp [frame,marker,width,escape,low,show tag.toNat-128=0 by omega,fixed,span]
+      simp only [frame,marker,if_false,width,escape,low,Option.bind_some,fixed,
+        show 1+(tag.toNat-128)=tag.toNat-128+1 by omega,span,List.take_succ_cons,
+        List.drop_succ_cons,List.length_cons,Nat.succ.injEq]
+      split <;> simp [bind]
+
 end RegScript.ReleaseEqualFields
