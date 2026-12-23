@@ -56,35 +56,22 @@ private def register (r : Register) :
     rw [File.input_eq,Option.map_some,Option.some.inj named]
     rfl
 
-private def bankInput (id age : Nat) : Source ctx (ReleaseMachine.readBank id age) where
-  run := MemoryServices.readCode.eval ValueInput.length
-    (fun m => (m.cells.bankInput ctx.backing ctx.bankBytes m.table id age).map (·,m))
-    (fun n => (debit n).run)
+private def bankInput (id age : Nat) : Source ctx (ReleaseMachine.peek id age) where
+  run m := (m.cells.bankInput ctx.backing ctx.bankBytes m.table id age).map (·,m)
   preserves := by
-    rw [MemoryServices.read_eval]
-    apply Preserves.bind
-    · intro m x t hit
-      obtain ⟨_,_,eq⟩ := Option.map_eq_some_iff.mp hit
-      cases eq
-      exact ⟨rfl,rfl⟩
-    · intro x
-      exact Preserves.bind (preserves_debit _) (fun _ => preserves_pure _)
+    intro m x t hit
+    obtain ⟨_,_,eq⟩ := Option.map_eq_some_iff.mp hit
+    cases eq
+    exact ⟨rfl,rfl⟩
   live m x t hit := by
-    simp only [MemoryServices.read_eval,StateT.bind,bind,Option.bind_eq_some_iff,
-      Option.map_eq_some_iff,debit] at hit
-    obtain ⟨_,⟨_,got,rfl⟩,_,⟨_,_,rfl⟩,eq⟩ := hit
+    obtain ⟨_,got,eq⟩ := Option.map_eq_some_iff.mp hit
     cases eq
     exact m.cells.bankInput_names ctx.backing m.valid m.fits m.bound got
   correct m := by
     have values := m.cells.bankInput_bytes ctx.backing m.valid m.fits m.bound id age
-    rw [← (readBank id age).correct m]
-    simp only [MemoryServices.read_eval,readBank,bindAction,peek,pureAction,debit,StateT.bind,bind,
-      m.cells.peek_eq ctx.backing m.valid m.fits m.bound,← values]
-    cases hit : m.cells.bankInput ctx.backing ctx.bankBytes m.table id age with
-    | none => rfl
-    | some x =>
-      simp only [Option.map_some,Option.bind_some,ValueInput.bytes_length]
-      cases m.balance.pay (units x.length) <;> rfl
+    rw [← (peek id age).correct m]
+    simp only [peek,m.cells.peek_eq ctx.backing m.valid m.fits m.bound,← values]
+    cases m.cells.bankInput ctx.backing ctx.bankBytes m.table id age <;> rfl
 
 def select (ord : Option Nat) (sel : UInt8) : Source ctx (ReleaseMachine.source ord sel) := by
   rw [← MemoryServices.source_eq]
@@ -95,7 +82,7 @@ def select (ord : Option Nat) (sel : UInt8) : Source ctx (ReleaseMachine.source 
   | ordinal => exact beforeSource (liftAction ord) (preserves_lift _) fun i => constant [i.toUInt8]
   | invalid => exact ⟨failure,(by intro _ _ _ h; cases h),(by intro _ _ _ h; cases h),fun _ => rfl⟩
   | bank id mode =>
-    simp only [RestrictedC.BankSelector.lookup,MemoryServices.read_eq]
+    simp only [RestrictedC.BankSelector.lookup]
     split
     · exact bankInput id mode
     · apply beforeSource (liftAction ord) (preserves_lift _)

@@ -24,14 +24,9 @@ private theorem sequence (a : Op α) (k : α → Op β) (s : State) :
     (a >>= k) s = (a s).bind (fun p => k p.1 p.2) := rfl
 
 private theorem bank_read_size (m : Machine ctx) {id age : Nat} {v : Bytes} {t : State}
-    (ok : ReleaseMachine.readBank id age (view m) = some (v,t)) : v.length ≤ 520 := by
-  rw [ReleaseMachine.readBank,sequence] at ok
-  obtain ⟨⟨_,_⟩,read,rest⟩ := Option.bind_eq_some_iff.mp ok
-  rw [sequence] at rest
-  obtain ⟨⟨_,_⟩,_,last⟩ := Option.bind_eq_some_iff.mp rest
-  cases last
-  rw [ReleaseMachine.peek,sequence] at read
-  obtain ⟨⟨b,_⟩,found,item⟩ := Option.bind_eq_some_iff.mp read
+    (ok : ReleaseMachine.peek id age (view m) = some (v,t)) : v.length ≤ 520 := by
+  rw [ReleaseMachine.peek,sequence] at ok
+  obtain ⟨⟨b,_⟩,found,item⟩ := Option.bind_eq_some_iff.mp ok
   unfold ReleaseMachine.bank at found
   obtain ⟨_,slot,eq⟩ := Option.bind_eq_some_iff.mp found
   cases eq
@@ -54,7 +49,7 @@ theorem source_value_size {ord : Option Nat} {sel : UInt8} (m : Machine ctx)
   split at h
   · cases h; simp
   split at h
-  · cases h; rw [List.length_replicate]; omega
+  · cases h; rw [List.length_replicate]; exact Nat.le_trans (RestrictedC.zeroLength_bound _) (by decide)
   split at h
   · rw [sequence] at h
     obtain ⟨⟨_,_⟩,_,last⟩ := Option.bind_eq_some_iff.mp h
