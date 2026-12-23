@@ -14,6 +14,7 @@ from inline_repeat import compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program
 from policy_spends import transaction
 from register_deque import call_routine, deque_program
+from register_encoding import Reduction, reduce_bytes
 from register_encoding import branch, constant, digits, load_builtin_curve, timelock, verify, verify_equal
 from register_fips205 import emit
 from register_policy import TimelockMode
@@ -117,7 +118,30 @@ def digit_cases():
     yield "digits short source", request | {"witness": [short, *request["witness"][1:]]}, REJECT
 
 
+def reduction_cases():
+    n = 520
+    stream = compact_size(n) + bytes([255]) * n
+    costs = set()
+    for mode, total in (
+        (Reduction.L1, n * 255),
+        (Reduction.L0, n),
+        (Reduction.L2SQ, n * 255**2),
+        (Reduction.LINF, 255),
+        (Reduction.DOT, n * 255**2),
+        (Reduction.HAMMING, n * 8),
+    ):
+        # DOT reads the input register twice. Other modes broadcast zero.
+        op = reduce_bytes(mode, 1, 0, 0, 4, broadcast=mode != Reduction.DOT)
+        body = policy_arg(0) + op + verify_equal(1, total.to_bytes(4, "big")) + verify(0x11)
+        request, expected = funded(deque_program([], body), stream)
+        costs.add(expected["spent"])
+        yield f"reduce {mode.name}", request, expected
+    assert len(costs) == 1
+    yield "reduce short budget", request | {"ticks": request["ticks"] - 1}, REJECT
+
+
 def cases():
+    yield from reduction_cases()
     yield from digit_cases()
     yield from equality_cases()
     yield from lock_cases()
