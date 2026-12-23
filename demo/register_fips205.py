@@ -212,3 +212,67 @@ def initial_stack(signature, public_key):
         raise ValueError("expected a 7,856-byte SHA2-128s signature")
     fields = b"".join(key_fields(public_key))
     return (fields, *(signature[i:i + 16] for i in range(0, len(signature), 16)))
+
+
+def packed_verifier(public_key, *, prefix=b"", opening="witness"):
+    """Compile the declared 35-slot SHA2-128s verifier for the packed leaf."""
+    from register_deque import encode_program
+    from register_encoding import (
+        Reduction, constant, digits, hash_segments, reduce_bytes, slice_value, verify_equal, zeros,
+    )
+
+    r = Reg
+    padded, header = key_fields(public_key)
+    if opening == "witness":
+        metadata = b"".join((
+            emit(Op.READ, r.PADDED_SEED, 64),
+            emit(Op.READ, r.SEED, 16),
+            emit(Op.READ, r.PUBLIC_ROOT, 16),
+            emit(Op.READ, r.HEADER, 32),
+            hash_segments(r.INNER, 32, r.PADDED_SEED, r.SEED, r.PUBLIC_ROOT, r.HEADER),
+            verify_equal(r.INNER, sha256(padded + header).digest()),
+        ))
+    elif opening in ("embedded", "reconstructed"):
+        load_pad = (constant(r.PADDED_SEED, padded) if opening == "embedded" else
+                    emit(Op.JOIN, r.PADDED_SEED, 2, r.SEED, zeros(48)))
+        metadata = b"".join((constant(r.SEED, header[:16]), load_pad,
+                             constant(r.PUBLIC_ROOT, header[16:32]),
+                             constant(r.HEADER, header[32:])))
+    else:
+        raise ValueError("unknown SLH opening")
+
+    widths = hash_widths(4, 16)
+    checksum = r.METADATA
+    wots = static_repeat(35,
+        slice_value(checksum, r.INDICES, 0, 1, byte_units=True, indexed=True),
+        emit(Op.READ, r.R, 16),
+        emit(Op.CHAIN, STACK_DEST, r.R, checksum, 15, widths, 5,
+             r.ROOTS, byte(0), r.KEYPAIR, zeros(3), ITERATION))
+    body = b"".join((
+        prefix, metadata, emit(Op.READ, r.R, 16), emit(Op.SIGHASH, r.SIGHASH, 0),
+        hash_segments(r.INNER, 32, r.R, r.SEED, r.PUBLIC_ROOT, r.HEADER, r.SIGHASH),
+        hash_segments(r.DIGEST, 30, r.R, r.SEED, r.INNER, zeros(4)),
+        slice_value(r.TREE, r.DIGEST, 170, 54, 8),
+        slice_value(r.KEYPAIR, r.DIGEST, 231, 9, 4),
+        emit(Op.JOIN, r.PREFIX, 5, r.PADDED_SEED, byte(0), r.TREE, byte(3), r.KEYPAIR),
+        static_repeat(14,
+            slice_value(r.INDICES, r.DIGEST, 0, 12, indexed=True),
+            emit(Op.JOIN_BITS, r.INDICES, ITERATION, r.INDICES, 12, 4),
+            emit(Op.PATH, STACK_DEST, r.PREFIX, r.INDICES, 128 + 12, widths, NEXT_ITEM)),
+        hash_segments(r.NODE, 16, r.PADDED_SEED, byte(0), r.TREE, byte(4), r.KEYPAIR,
+                      zeros(8), stack_items(14)),
+        static_repeat(7,
+            emit(Op.JOIN, r.ROOTS, 3, r.PADDED_SEED, ITERATION, r.TREE),
+            digits(r.INDICES, r.NODE, 0, 4, 32),
+            reduce_bytes(Reduction.L1, checksum, r.INDICES, 15, 2, broadcast=True),
+            digits(checksum, checksum, 4, 4, 3),
+            emit(Op.JOIN, r.INDICES, 2, r.INDICES, checksum),
+            wots,
+            hash_segments(r.NODE, 16, r.ROOTS, byte(1), r.KEYPAIR, zeros(8), stack_items(35)),
+            emit(Op.JOIN, r.PREFIX, 3, r.ROOTS, byte(2), zeros(4)),
+            emit(Op.PATH, r.NODE, r.PREFIX, r.KEYPAIR, 9, widths, r.NODE),
+            slice_value(r.KEYPAIR, r.TREE, 55, 9, 4),
+            slice_value(r.TREE, r.TREE, 0, 55, 8)),
+        verify_equal(r.NODE, r.PUBLIC_ROOT),
+    ))
+    return encode_program([(16, 35)], body)

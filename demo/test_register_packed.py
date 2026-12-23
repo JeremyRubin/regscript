@@ -143,3 +143,36 @@ class PackedEncodingTests(unittest.TestCase):
         body = digits(12, 13, 0, 4, 32) + reduce_bytes(Reduction.L1, 0, 12, 15, 2, broadcast=True)
         self.assertEqual(body, bytes.fromhex("9c 1a fb 00 a0 0c 0f 01"))
         self.assertEqual(run_packed(bytes.fromhex("00 0d 10") + body, bytes(16)).registers[0], b"\x01\xe0")
+
+
+class PackedSpendTests(unittest.TestCase):
+    def test_slh_spend(self):
+        from fips205_adapter import generate_keypair, has_slh_dsa, sign, verify
+        from fips205_spend import make_p2mr_transaction
+        from register_fips205 import initial_stack, packed_verifier
+        from register_vm import DEQUE_LEAF_VERSION, PackedMachine
+        from script_vm import witness_size
+
+        if not has_slh_dsa():
+            self.skipTest("OpenSSL SLH-DSA-SHA2-128s required")
+        private, public = generate_keypair()
+        for opening in ("witness", "embedded", "reconstructed"):
+            with self.subTest(opening=opening):
+                code = packed_verifier(public, opening=opening)
+                tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+                message = tx.context.digest(code, 0xffffffff)
+                signature = sign(private, message)
+                self.assertTrue(verify(public, message, signature))
+                stream = b"".join(initial_stack(signature, public)) if opening == "witness" else signature
+                size = witness_size((stream, code, tx.control_block))
+                if opening == "witness":
+                    self.assertEqual((len(code), size), (182, 8205))
+                leaf = tx.context.authenticate_leaf(code, tx.control_block)
+                budget = (size + 164) * 4
+                vm = PackedMachine([stream], tx.context, leaf, None, budget, research=False)
+                vm.execute(code)
+                if opening == "witness":
+                    self.assertLessEqual(budget - vm.budget, 13012)
+                altered = stream[:-1] + bytes([stream[-1] ^ 1])
+                with self.assertRaisesRegex(ScriptFailure, "equality"):
+                    PackedMachine([altered], tx.context, leaf, None, budget, research=False).execute(code)
