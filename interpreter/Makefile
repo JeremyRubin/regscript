@@ -7,7 +7,7 @@ CFLAGS ?= -O2
 CONFORMANCE_FLAGS ?=
 WARN = -std=c11 -Wall -Wextra -Wpedantic
 CORE = verify.c workspace.c memory.c values.c policy.c hash.c
-HEADERS = register_script.h internal.h policy.h
+HEADERS = register_script.h internal.h policy.h packed.h
 OBJECTS = $(CORE:%.c=$(BUILD)/%.o)
 HASH_CELLS = $(BUILD)/hash_cells.o
 CURVE_KERNELS = generated/curve_kernels.c
@@ -67,8 +67,9 @@ $(BUILD)/packed_test: packed_test.c packed.h $(HEADERS) $(BUILD)/libregister_scr
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< "$(BUILD)/libregister_script.a" -o "$@"
 
 .PHONY: check-packed
-check-packed: $(BUILD)/packed_test
+check-packed: $(BUILD)/packed_test $(CHECK_LIBRARY)
 	"$<"
+	$(PYTHON) -B packed_conformance.py "$(CHECK_LIBRARY)"
 
 check-workspace: $(BUILD)/workspace_test $(BUILD)/bank_allocation_test
 	"$(BUILD)/workspace_test"

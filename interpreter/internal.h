@@ -29,7 +29,7 @@ enum {
 };
 
 typedef struct { RsSpan bytes; size_t pos; } Reader;
-enum { RS_DEQUE_BANKS = 64, RS_ARRAY_FLAG = 2048, RS_DEQUE_BYTES = 520000, RS_DEQUE_BATCH = 0x3e, RS_DEQUE_CALL = 0x3f };
+enum { RS_DEQUE_BANKS = 64, RS_ARRAY_FLAG = 2048, RS_DEQUE_BYTES = 520000 };
 typedef struct {
     uint32_t offset, capacity, first, count;
     unsigned width, stride;
@@ -56,6 +56,7 @@ typedef struct {
     uint8_t ordinal;
     bool in_loop;
     const uint8_t *program_start;
+    size_t program_length;
     uint32_t cached_position;
     uint8_t cached_flags, digests[7][32];
     RsCurve curve;
@@ -97,6 +98,7 @@ bool rs_compact(Reader *r, uint64_t *out);
 bool rs_source(Machine *m, uint8_t selector, RsSpan *out);
 bool rs_operand(Machine *m, Reader *r, RsSpan *out);
 bool rs_write_value(Machine *m, unsigned dst, RsSpan value);
+bool rs_segment_list(Machine *m, Reader *r, RsSpan parts[64], size_t *count, unsigned n);
 bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count);
 bool rs_stack_at(Machine *m, size_t index, bool remove, RsSpan *out);
 bool rs_alt_push(Machine *m, RsSpan value);
@@ -107,5 +109,7 @@ bool rs_deque_peek(const Deques *d, unsigned id, uint64_t age, RsSpan *out);
 bool rs_base_op(Machine *m, Reader *r, unsigned op, unsigned dst);
 bool rs_hash_op(Machine *m, Reader *r, unsigned op, unsigned dst);
 bool rs_policy_hash(Machine *m, unsigned kind, RsSpan value, unsigned dst);
+bool rs_packed_product(Machine *m, Reader *r, unsigned op, unsigned dst);
+bool rs_packed_slice(Machine *m, Reader *r, unsigned form, unsigned dst);
 bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst);
 #endif

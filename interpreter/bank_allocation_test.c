@@ -68,11 +68,11 @@ static void rejected(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
 int main(void)
 {
     /* One bank of single-byte entries, no routines and an empty main. */
-    static const uint8_t exact[] = {1, 1, 0x88, 4, 0};       /* 520 bytes */
-    static const uint8_t over[] = {1, 1, 0x89, 4, 0};        /* 521 bytes */
-    static const uint8_t array[] = {1, 0x81, 0x10, 1, 0};    /* one live slot */
-    static const uint8_t read_one[] = {1, 1, 0x89, 4, 0, 0, 1};
-    static const uint8_t marker[] = {1, 1, 0x89, 4, 0, 0x20};
+    static const uint8_t exact[] = {1, 1, 0x88, 4};       /* 520 bytes */
+    static const uint8_t over[] = {1, 1, 0x89, 4};        /* 521 bytes */
+    static const uint8_t array[] = {1, 0x81, 0x10, 1};    /* one live slot */
+    static const uint8_t read_one[] = {1, 1, 0x89, 4, 0, 1};
+    static const uint8_t marker[] = {1, 1, 0x89, 4, 0xf0};
     static const uint8_t control[] = {RS_REGISTER_LEAF_VERSION | 1};
     RsSpan items[] = {{NULL, 0}, {over, sizeof(over)}, {control, sizeof(control)}};
     RsVerifier v = {.authenticate = authenticate};
@@ -119,11 +119,11 @@ int main(void)
      * batch follows so the last cursor count differs from the peak.
      * The pointer passed to free must precede the array by eight bytes. */
     static const uint8_t batch[] = {
-        1, 0x81, 0x10, 2,             /* one array */
-        1, 2, 0, 1,                   /* one routine, READ 1 */
-        0xb0, RS_DEQUE_BATCH, 1, 3, 1, 2, 0, 0,
+        9, 0x81, 0x10, 2,             /* one array */
+        2, 0, 1,                      /* one routine, READ 1 */
+        0x5d, 1, 3, 1, 2, 0, 0,
         0, 2, 2,                      /* routine 0, cursor 1, delta +1 */
-        0xb0, RS_DEQUE_BATCH, 0, 3, 1, 1, 0,
+        0x5d, 0, 3, 1, 1, 0,
         0, 1, 0                       /* routine 0, cursor 0, delta 0 */
     };
     static const uint8_t inputs[] = {0, 1, 2};

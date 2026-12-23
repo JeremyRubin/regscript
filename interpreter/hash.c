@@ -1,5 +1,6 @@
 #include "internal.h"
 #include "policy.h"
+#include "packed.h"
 
 /* Count padded message blocks even when an implementation reuses a midstate. */
 /* BEGIN Lean: blocks */
@@ -76,8 +77,12 @@ static bool hash_vector(Machine *m, Reader *r, unsigned dst)
     uint8_t width, out[32];
     RsSpan parts[64];
     size_t count;
-    if (!rs_byte(r, &width) || width == 0 || width > 32 || !rs_segments(m, r, parts,
-            &count)) return false;
+    if (m->deques) {
+        uint8_t selectors;
+        if (!rs_hash_fields(r, &width, &selectors) ||
+                !rs_segment_list(m, r, parts, &count, selectors)) return false;
+    } else if (!rs_byte(r, &width) || width == 0 || width > 32 ||
+            !rs_segments(m, r, parts, &count)) return false;
     size_t length = total_length(parts, count);
     if (length > 1024 || !debit(m, vector_work(length, count)) || !digest(m, RS_SHA256,
             parts, count, out)) return false;

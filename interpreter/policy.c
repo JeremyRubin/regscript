@@ -1,6 +1,7 @@
 /* Register Script policy instructions. */
 #include "internal.h"
 #include "policy.h"
+#include "packed.h"
 
 #define SIGN_BIT (UINT64_C(1) << 63)
 
@@ -38,6 +39,10 @@ static size_t encode_script_number(uint8_t encoded[9], uint64_t bits)
 /* BEGIN Lean: put_bool */
 static bool put_bool(Machine *m, unsigned dst, bool value)
 {
+    if (m->deques) {
+        uint8_t word[8] = {0, 0, 0, 0, 0, 0, 0, value};
+        return rs_write_value(m, dst, (RsSpan){word, sizeof(word)});
+    }
     uint8_t one = 1;
     return rs_write_value(m, dst, (RsSpan){&one, value ? 1u : 0u});
 }
@@ -144,6 +149,22 @@ static bool numeric_operand(Machine *m, Reader *r, uint64_t *out)
 }
 /* END Lean: numeric_operand */
 
+bool rs_packed_product(Machine *m, Reader *r, unsigned op, unsigned dst)
+{
+    uint8_t high = op & 15;
+    uint64_t a, b, c, d;
+    bool accumulate = op == 0x0c;
+    if (accumulate && (!rs_byte(r, &high) || high > 15)) return false;
+    if (!debit(m, accumulate ? 2 : 1) || !numeric_operand(m, r, &a) ||
+            !numeric_operand(m, r, &b)) return false;
+    RsProduct product = {a * b, product_high(a, b)};
+    if (accumulate) {
+        if (!numeric_operand(m, r, &c) || !numeric_operand(m, r, &d)) return false;
+        product = rs_accumulate(product, c, d);
+    }
+    return write_word(m, high, product.high) && write_word(m, dst, product.low);
+}
+
 /* BEGIN Lean: arithmetic */
 static bool arithmetic(Machine *m, Reader *r, unsigned kind, unsigned dst)
 {
@@ -159,7 +180,7 @@ static bool arithmetic(Machine *m, Reader *r, unsigned kind, unsigned dst)
     case P_NUMEQUAL:
         return put_bool(m, dst, x == y);
     case P_LT:
-        return put_bool(m, dst, (x ^ SIGN_BIT) < (y ^ SIGN_BIT));
+        return put_bool(m, dst, m->deques ? x < y : (x ^ SIGN_BIT) < (y ^ SIGN_BIT));
     case P_MUL:
         return write_word(m, high, product_high(x, y)) && write_word(m, dst, x * y);
     default:
@@ -169,10 +190,10 @@ static bool arithmetic(Machine *m, Reader *r, unsigned kind, unsigned dst)
 /* END Lean: arithmetic */
 
 /* BEGIN Lean: truth */
-static bool truth(RsSpan a)
+static bool truth(RsSpan a, bool packed)
 {
     for (size_t i = 0; i < a.len; ++i) {
-        if (a.data[i] && (i + 1 < a.len || a.data[i] != 0x80)) return true;
+        if (a.data[i] && (packed || i + 1 < a.len || a.data[i] != 0x80)) return true;
     }
     return false;
 }
@@ -327,16 +348,20 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
     case P_BOOLOR:
         if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b) || !debit(m, units(a.len + b.len,
                 8))) return false;
-        value = kind == P_BOOLAND ? truth(a) && truth(b) : truth(a) || truth(b);
+        value = kind == P_BOOLAND ? truth(a, m->deques != NULL) && truth(b, m->deques != NULL) : truth(a, m->deques != NULL) || truth(b, m->deques != NULL);
         return put_bool(m, dst, value);
     case P_TRUTH:
     case P_NOT:
     case P_VERIFY:
         if (!rs_operand(m, r, &a) || !debit(m, units(a.len, 8))) return false;
-        value = truth(a);
+        value = truth(a, m->deques != NULL);
         if (kind == P_VERIFY) return value;
         return put_bool(m, dst, kind == P_NOT ? !value : value);
     case P_SIZE:
+        if (m->deques && r->pos < r->bytes.len && r->bytes.data[r->pos] == 0x0f) {
+            ++r->pos;
+            return write_word(m, dst, m->program_length);
+        }
         return rs_operand(m, r, &a) && write_word(m, dst, a.len);
     case P_MOVE:
         return rs_operand(m, r, &a) && debit(m, units(a.len, 8)) && rs_write_value(m, dst, a);
