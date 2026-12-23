@@ -642,13 +642,19 @@ same digest. To compute the tagged hash of a preimage in `r0`, use
 two copies of the tag digest. An unassigned ID is a structural
 [`SUCCESS` marker](#scan-for-success).
 
-The format `scriptnum` is a minimal little-endian signed-magnitude
-Script number in the signed int64 range. The nine-byte encoding of the minimum is
-`00 00 00 00 00 00 00 80 80`. The formats `ule` and `ube` are unsigned little-endian and unsigned
-big-endian respectively. For both, `UNPACK`
-accepts zero through eight bytes including padding. `PACK` emits the
-shortest representation, with an empty string for zero. An unassigned format fails on execution. All three serialization
-instructions interpret their sources as byte strings.
+For `scriptnum`, `PACK` interprets the eight-byte big-endian word as
+a signed two's-complement integer and emits its minimal little-endian
+signed-magnitude Script number. `UNPACK` requires a minimal Script
+number in the signed 64-bit range and returns the corresponding
+two's-complement word. For example, eight `ff` bytes represent −1
+and pack to `81`. The minimum value, $-2^{63}$, packs to nine bytes
+`00 00 00 00 00 00 00 80 80`.
+
+The formats `ule` and `ube` use unsigned little-endian and big-endian
+encoding, respectively. For both, `UNPACK` accepts zero through eight
+bytes including padding. `PACK` emits the shortest representation,
+with an empty string for zero. An unassigned format fails on execution.
+`PACK`, `UNPACK` and `PACKCOMPACT` take their sources as byte strings.
 
 #### Control flow
 
@@ -989,15 +995,20 @@ bytes. The companion curve BIP specifies the supported domains and
 signature algorithm for `LOADCURVE` and `BIP340SCHNORR`.
 [Curve instructions](register-curves.md#specification)
 
-`SIGHASH dst type` accepts `DEFAULT`, `ALL`, `NONE`, and
-`SINGLE`. The last three forms also accept the suffix
-`|ANYONECANPAY`. Alternatively, read the type from a named register.
-Read the source before writing the destination, even when both name the
-same register. Require exactly one byte containing an assigned hash type.
-A program that accepts a witness-supplied type must enforce any restrictions
-it needs on the transaction fields covered by the signature.
+`SIGHASH` accepts a hash type by name, by number or from a register.
+The names are `DEFAULT`, `ALL`, `NONE` and `SINGLE`. The last three
+also accept the suffix `|ANYONECANPAY`. A number must be an
+[assigned hash type](#signatures-and-timelock-layouts) in decimal or
+hexadecimal. For example, `SIGHASH r2 0x01;` and `SIGHASH r2 ALL;`
+encode identically.
 
-Either form accepts a final `|CODEPOSITION` suffix. The vertical bar
+For a register source, require exactly one byte containing an assigned
+hash type. Read it before writing the destination, even when both
+operands name the same register. A program that accepts a
+witness-supplied type must enforce any restrictions it needs on the
+transaction fields covered by the signature.
+
+All three forms accept a final `|CODEPOSITION` suffix. The vertical bar
 is literal, as in `SIGHASH r2 ALL|CODEPOSITION;`. Without the suffix,
 `site` is `0xffffffff`. With it, `site` is the zero-based byte offset of this
 `SIGHASH` header from the start of the complete decoded program, including
@@ -2396,11 +2407,11 @@ for the signed examples.
 | Spending condition | Program bytes | Serialized witness bytes |
 | --- | ---: | ---: |
 | Standard SLH-DSA-SHA2-128s | 182 | 8,205 |
-| `TIMELOCK ABS_HEIGHT 1` and SLH-DSA-SHA2-128s | 184 | 8,207 |
-| `TIMELOCK ABS_TIME 1700000000` and SLH-DSA-SHA2-128s | 190 | 8,213 |
-| `TIMELOCK ABS_HEIGHT 1`, WOTS and exactly two of three Schnorr cosignatures | 232 | 850 |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS 2` and a SHA-256 hashlock | 183 | 672 (WOTS), 349 (recovery) |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 2` and a SHA-256 hashlock | 183 | 672 (WOTS), 349 (recovery) |
+| `TIMELOCK ABS_HEIGHT b1;` and SLH-DSA-SHA2-128s | 184 | 8,207 |
+| `CONST r0 0x00f15365; TIMELOCK ABS_TIME r0;` and SLH-DSA-SHA2-128s | 190 | 8,213 |
+| `TIMELOCK ABS_HEIGHT b1;`, WOTS and exactly two of three Schnorr cosignatures | 232 | 850 |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS b2;` and a SHA-256 hashlock | 183 | 672 (WOTS), 349 (recovery) |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 b2;` and a SHA-256 hashlock | 183 | 672 (WOTS), 349 (recovery) |
 
 The 182-byte SLH-DSA program costs at most 13,012 ticks. Relative to
 the 197-byte example, the entry charge falls from 25 to 23 ticks and
@@ -2417,15 +2428,16 @@ funds 33,484 ticks.
 The absolute-time example starts main with
 `20 04 00 f1 53 65 58 00`. The first six bytes load the timestamp
 1,700,000,000 into `r0` as a Script number. The final two bytes
-execute `TIMELOCK ABS_TIME r0`. The check accepts `nLockTime = 1700000000`
+execute `TIMELOCK ABS_TIME r0;`. The check accepts `nLockTime = 1700000000`
 and rejects `nLockTime = 1699999999` for a nonfinal input.
 
-The cosigner example selects secp256k1 and computes `SIGHASH DEFAULT`
-once for all three keys. It reads one length-prefixed signature slot per
-key in program order with `ARG`. An empty slot consists of a single
-`00` length byte and contributes zero. For each occupied slot the
-program requires `BIP340SCHNORR` to return true before counting the
-signature. Exactly two valid signatures satisfy the cosigner condition.
+The cosigner example selects secp256k1 and uses `SIGHASH` with
+`DEFAULT` once for all three keys. It reads one length-prefixed
+signature slot per key in program order with `ARG`. An empty slot
+consists of a single `00` length byte and contributes zero.
+For each occupied slot the program requires `BIP340SCHNORR` to
+return true before counting the signature. Exactly two valid
+signatures satisfy the cosigner condition.
 A third signature fails the count if valid and fails verification if
 invalid. The WOTS and SLH-DSA verifiers enforce root equality with
 `VERIFY_EQUAL`.
@@ -2440,7 +2452,7 @@ requires two 512-second intervals (1,024 seconds), with
 digest of a 32-byte preimage and the first 20 bytes of SHA-256 of the
 supplied x-only key.
 It reads the 64-byte signature directly and enforces `BIP340SCHNORR`
-on secp256k1 over the `SIGHASH DEFAULT` digest.
+on secp256k1 over the digest for the `DEFAULT` hash type.
 [Signed policy tests](demo/test_register_policy.py)
 
 A minimum threshold tests whether the verified signature count falls

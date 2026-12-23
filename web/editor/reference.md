@@ -359,8 +359,8 @@ from memory region 0.
 | Word conversion | `UNPACK dst src format`, `PACK dst src format`, `PACKCOMPACT dst src` |
 | Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
 | Program reads | `SIZE dst PROGRAM`, `SLICE BYTES dst PROGRAM start length`, `SLICE BYTES dst PROGRAM @name[lo..hi]` |
-| Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS`, or `REL_TIME512`. |
-| Transaction signatures | `SIGHASH dst type` (literal or one-byte register, optional `&#124;CODEPOSITION`), `BIP340SCHNORR dst key signature message` |
+| Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS` or `REL_TIME512`. Use a scalar Script number, as in `TIMELOCK REL_BLOCKS b2;`. |
+| Transaction signatures | `SIGHASH dst type` (name, number or one-byte register, optional `CODEPOSITION` suffix), `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
 The historical flat-leaf editor also recognizes `RIPEMD160`, `SHA1`, and
@@ -376,8 +376,10 @@ Arithmetic operands in registers occupy eight big-endian bytes. Arithmetic
 also accepts the numerical values of the byte, zero and ordinal selectors.
 `LOAD32` and `LOADCOMPACT` produce words. `PACK` and `UNPACK` name the
 external encoding with `scriptnum` (minimal signed Script number), `ule`
-(unsigned little-endian) or `ube` (unsigned big-endian). `PACKCOMPACT`
-writes CompactSize bytes to its destination.
+(unsigned little-endian) or `ube` (unsigned big-endian). With `scriptnum`,
+the word uses two's complement. For example, `SUB r0 b0 b1; PACK r1 r0 scriptnum;`
+packs the all-ones word as `81` (−1). `PACKCOMPACT` writes CompactSize
+bytes to its destination.
 
 `SPECSTR` loads a [32-byte constant](../../register-script.md#instructions).
 The names `TapLeaf`, `TapBranch`, `TapSighash`, `TapTweak`,
@@ -428,11 +430,12 @@ indexed forms the start advances by `i × length`. For `PATH`, use
 `leaf:depth` to hash the initial node, or `node:depth` to start with its
 given hash. The last operand can be `witness` to read the initial node from
 the stream. `SIGHASH` accepts `DEFAULT`, `ALL`, `NONE`, `SINGLE` and the
-last three with `|ANYONECANPAY`. A register such as `r2` can instead
-supply one assigned hash-type byte. The program must enforce any
-restrictions on a witness-supplied type.
+last three with `|ANYONECANPAY`. An assigned hash type can also be
+written as a decimal or hexadecimal number (`1` or `0x01` for `ALL`)
+or read from a register holding one byte. The program must enforce
+any restrictions on a witness-supplied type.
 
-Append `|CODEPOSITION` to either form to commit to the byte offset of
+Append `|CODEPOSITION` to any form to commit to the byte offset of
 this instruction in the decoded program, including the directory.
 For example, `SIGHASH r2 r2|CODEPOSITION;` reads the type before
 overwriting `r2` with the digest. Repeats and calls reuse the offset.
