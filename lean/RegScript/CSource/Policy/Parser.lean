@@ -7,6 +7,6 @@ set_option maxHeartbeats 8000000
 
 namespace RegScript.CSource.Clang.Release
 
-check_clang_table policy 16 as policy_read
+check_clang_table policy 18 as policy_read
 
 end RegScript.CSource.Clang.Release
