@@ -21,6 +21,8 @@ theorem indexedPlan (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSele
   obtain ⟨tag,payload,rfl,n,rfl,extra⟩ := enc
   let head := pc+(if kind<160 then 2 else 3)
   have tail : rest.length≤payload.length := by
+    split at extra
+    · obtain ⟨_,rfl,_⟩ := extra; simp
     by_cases extended : tag=255
     · rw [if_pos extended] at extra;exact (ReleaseBatch.u32_suffix extra).length_le
     · rw [if_neg extended] at extra;rw [extra.2];exact Nat.le_refl _
@@ -34,9 +36,15 @@ theorem indexedPlan (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSele
     rw [Nat.add_zero] at got
     exact got.trans rfl
   apply readAge_eq state bytes head (pc+w) n next f st ord tag rep first ordBound ordinal done_
+  · intro medium
+    rw [if_pos medium] at extra
+    obtain ⟨hi,rfl,rfl⟩ := extra
+    constructor
+    · simp only [List.length_cons] at span; omega
+    · exact (pin 1 (by simp)).trans (by simp [List.getElem_cons_succ])
   intro far
   have extended : tag=255 := UInt8.toNat_inj.mp far
-  rw [if_pos extended] at extra
+  rw [if_neg (by omega),if_pos extended] at extra
   let pins := fun j => bytes (head+1+j)
   let avail := pc+w-(head+1)
   have extent : avail=payload.length-rest.length := by dsimp only [avail];omega

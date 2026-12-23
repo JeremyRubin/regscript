@@ -5,48 +5,48 @@ set_option maxRecDepth 8192
 namespace RegScript.NanoBase.TapeBytes
 open ReleaseControl ProgramTokens
 
-/-- The age selector and optional ULEB distance consume exactly the
+/-- The age selector and optional high byte or ULEB distance consume exactly the
 prefix before the next opcode. Extended banks consume one explicit ID. -/
 def AgeFields (kind : Nat) (age : Option (UInt8 × Nat)) (wire rest : Bytes) : Prop :=
   if kind/16=4 ∨ kind=160 ∨ kind=166 then
     ∃ b payload,wire=b::payload ∧ ∃ n,age=some (b,n) ∧
-      if b=255 then ReleaseBatch.u32 payload=some (n,rest) else n=0 ∧ payload=rest
+      if 240≤b.toNat ∧ b.toNat≤247 then ∃ hi : UInt8, payload=hi::rest ∧ n=hi.toNat
+      else if b=255 then ReleaseBatch.u32 payload=some (n,rest) else n=0 ∧ payload=rest
   else age=none ∧ wire=rest
 
-private def parseAge (dst kind id : Nat) (wire : Bytes) : Option ReleaseControl.Frame := do
-  if kind/16=4 || (kind=160 || kind = 166) then
-    let age::bs := wire | none
-    if age=255 then
-      let (n,rest) ← ReleaseBatch.u32 bs
-      return .special (.bank dst kind id (some (age,n))) rest
-    return .special (.bank dst kind id (some (age,0))) bs
-  return .special (.bank dst kind id none) wire
-
 private theorem ageFields (dst kind selected id : Nat) (wire rest : Bytes) (age : Option (UInt8 × Nat))
-    (read : parseAge dst kind selected wire=some (.special (.bank dst kind id age) rest)) :
+    (read : bankBody dst kind selected wire ReleaseBatch.u32=some (.special (.bank dst kind id age) rest)) :
     id=selected ∧ AgeFields kind age wire rest := by
   by_cases aged : kind/16=4 ∨ kind=160 ∨ kind=166
   · have yes : (decide (kind/16=4) || (decide (kind=160) || decide (kind=166)))=true := by simpa using aged
     cases wire with
-    | nil => simp [parseAge,yes] at read
+    | nil => simp [bankBody,yes] at read
     | cons b bs =>
+      by_cases pair : 240≤b.toNat ∧ b.toNat≤247
+      · cases bs with
+        | nil => simp [bankBody,yes,pair] at read
+        | cons hi rest =>
+          simp [bankBody,yes,pair] at read
+          obtain ⟨⟨rfl,rfl⟩,rfl⟩ := read
+          rw [AgeFields,if_pos aged]
+          exact ⟨rfl,b,hi::rest,rfl,hi.toNat,rfl,by rw [if_pos pair]; exact ⟨hi,rfl,rfl⟩⟩
       by_cases far : b=255
       · cases raw : ReleaseBatch.u32 bs with
-        | none => simp [parseAge,yes,far,raw] at read
+        | none => simp [bankBody,yes,far,raw] at read
         | some pair =>
           obtain ⟨n,after⟩ := pair
-          simp [parseAge,yes,far,raw] at read
+          simp [bankBody,yes,far,raw] at read
           obtain ⟨⟨rfl,rfl⟩,rfl⟩ := read
           refine ⟨rfl,?_⟩
           rw [AgeFields,if_pos aged]
-          exact ⟨b,bs,rfl,n,by rw [far],by rw [if_pos far];exact raw⟩
-      · simp [parseAge,yes,far] at read
+          exact ⟨b,bs,rfl,n,by rw [far],by rw [if_neg pair,if_pos far];exact raw⟩
+      · simp [bankBody,yes,if_neg pair,far] at read
         obtain ⟨⟨rfl,rfl⟩,rfl⟩ := read
         refine ⟨rfl,?_⟩
         rw [AgeFields,if_pos aged]
-        exact ⟨b,bs,rfl,0,rfl,by simp [far]⟩
+        exact ⟨b,bs,rfl,0,rfl,by rw [if_neg pair,if_neg far];exact ⟨rfl,rfl⟩⟩
   · have no : (decide (kind/16=4) || (decide (kind=160) || decide (kind=166)))=false := by simpa using aged
-    simp [parseAge,no] at read
+    simp [bankBody,no] at read
     obtain ⟨⟨rfl,rfl⟩,rfl⟩ := read
     simp [AgeFields,aged]
 
@@ -58,18 +58,21 @@ theorem bankFields (dst kind id : Nat) (age : Option (UInt8 × Nat)) (wire rest 
   · refine ⟨reg,?_⟩
     by_cases short : kind<160
     · rw [if_pos short]
-      exact ageFields dst kind _ _ _ _ _ (by cases wire <;> simpa [bankFrame,parseAge,reg,guard,show ¬kind≥160 by omega] using ok)
+      exact ageFields dst kind _ _ _ _ _ (by cases wire <;> simpa [bankFrame,reg,guard,show ¬kind≥160 by omega] using ok)
     · rw [if_neg short]
       cases wire with
       | nil => simp [bankFrame,reg,guard,show kind≥160 by omega] at ok
       | cons b payload =>
-        exact ⟨b,payload,rfl,ageFields dst kind _ _ _ _ _ (by cases payload <;> simpa [bankFrame,parseAge,reg,guard,show kind≥160 by omega] using ok)⟩
+        exact ⟨b,payload,rfl,ageFields dst kind _ _ _ _ _ (by cases payload <;> simpa [bankFrame,reg,guard,show kind≥160 by omega] using ok)⟩
   · simp [bankFrame,reg,guard,failure] at ok
 
 theorem AgeFields.suffix (h : AgeFields kind age wire rest) : rest <:+ wire := by
   unfold AgeFields at h
   split at h
   · obtain ⟨b,tail,rfl,n,_,read⟩ := h
+    split at read
+    · obtain ⟨hi,rfl,_⟩ := read
+      exact (List.suffix_cons ..).trans (List.suffix_cons ..)
     split at read
     · exact (ReleaseBatch.u32_suffix read).trans (List.suffix_cons ..)
     · rw [←read.2];exact List.suffix_cons ..
