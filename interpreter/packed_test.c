@@ -35,6 +35,28 @@ static void check_directory(void)
     CHECK(!rs_directory_ranges(&r, defs, 1));
 }
 
+static void check_equality_literals(void)
+{
+    for (unsigned n = 0; n <= 255; ++n) {
+        uint8_t raw[258] = {255, n};
+        uint8_t tag;
+        RsSpan literal;
+        Reader r = {{raw, n + 2}, 0};
+        if (n < 127) {
+            CHECK(!rs_equality_field(&r, &tag, NULL));
+            raw[0] = 128 + n;
+        }
+        const size_t header = n < 127 ? 1 : 2;
+        raw[header + n] = 0xf0;
+        r = (Reader){{raw, header + n + 1}, 0};
+        CHECK(rs_equality_field(&r, &tag, &literal));
+        CHECK(literal.data == raw + header && literal.len == n);
+        CHECK(r.pos == header + n);
+        r = (Reader){{raw, header + n - 1}, 0};
+        CHECK(!rs_equality_field(&r, &tag, NULL));
+    }
+}
+
 static void check_fields(void)
 {
     for (unsigned tag = 0; tag < 256; ++tag) {
@@ -86,6 +108,7 @@ int main(void)
     check_directory();
     check_default_slots();
     check_fields();
+    check_equality_literals();
     const uint64_t max = UINT64_MAX;
     RsProduct value = rs_accumulate((RsProduct){1, max - 1}, max, max);
     CHECK(value.low == max && value.high == max);
