@@ -27,8 +27,23 @@ private def route (h : UInt8) : Route :=
   else if fields.isPolicy op then .policy
   else .base
 
+private def scanProduct (kind : UInt8) (memory : Bytes) (r : Reader) : Option Wire.Frame :=
+  let count := if kind = 12 then 5 else 2
+  (Reader.take? count r).map fun next =>
+    .op (kind :: (r.unread memory).take count) (next.unread memory)
+
+private theorem scanProduct_eq (kind : UInt8) {memory : Bytes} {r : Reader} {sizeMax : Nat}
+    (live : r.Live memory sizeMax) :
+    scanProduct kind memory r =
+      Wire.fixed (ReleaseProduct.width kind) (kind :: r.unread memory) := by
+  simp only [scanProduct,Reader.take?,Reader.take_eq,Wire.CPolicyFrame.fixed_prefix,
+    ReleaseProduct.width,Nat.add_comm 1,List.length_cons,List.take_succ_cons,List.drop_succ_cons,
+    Nat.add_le_add_iff_right,Reader.unread_length live]
+  by_cases room : (if kind = 12 then 5 else 2) ≤ r.len - r.pos <;> simp [room,Reader.unread_skip]
+
 private def afterPolicy (header k : UInt8) (memory : Bytes) (r : Reader) : Option Wire.Frame := do
   if let some form := ReleaseSliceFields.policyForm k then return ← SliceFields.scan form [k] memory r
+  if ReleaseProduct.handles k then return ← scanProduct k memory r
   if dst header != 0 && HeaderPredicate.requiresZero k.toNat then return .success
   if k.toNat = ReleaseFrame.ifKind then ScanControl.branchFrame memory r
   else HeaderOrdinary.scanPolicy k memory r
@@ -41,6 +56,10 @@ private theorem afterPolicy_eq (h k : UInt8) {memory : Bytes} {r : Reader} {size
   unfold afterPolicy ReleaseFrame.nativePolicy
   cases form : ReleaseSliceFields.policyForm k
   case some tag => exact SliceFields.scan_eq tag [k] live
+  by_cases product : ReleaseProduct.handles k
+  · rw [if_pos product,if_pos product]
+    exact scanProduct_eq k live
+  rw [if_neg product,if_neg product]
   rw [destination,HeaderPredicate.zero_eq]
   by_cases reserved : h != 0xb0 && Wire.CPolicyFrame.requiresZero k
   · simp [reserved]

@@ -113,6 +113,7 @@ private theorem classify_eq (k : UInt8) :
 
 def policy (h k : UInt8) (args : Bytes) : Option Wire.Frame :=
   if let some form := ReleaseSliceFields.policyForm k then ReleaseSliceFields.frame form [k] args else
+  if ReleaseProduct.handles k then fixed (ReleaseProduct.width k) (k::args) else
   if !lt k.toNat 0x2a && !lt 0x2e k.toNat then
     let n := if !lt 0x2b k.toNat then 1 else if byteEq k 0x2c then 2 else 3
     fixed n (k::args)

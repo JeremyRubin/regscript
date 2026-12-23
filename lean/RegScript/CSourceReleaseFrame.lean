@@ -31,6 +31,7 @@ theorem shape_eq (kind : UInt8) : shape kind = expected kind := by
 
 def nativePolicy (header kind : UInt8) (args : Bytes) : Option Frame :=
   if let some form := ReleaseSliceFields.policyForm kind then ReleaseSliceFields.frame form [kind] args else
+  if ReleaseProduct.handles kind then Wire.fixed (ReleaseProduct.width kind) (kind::args) else
   if header != 0xb0 && CPolicyFrame.requiresZero kind then some .success else
   CPolicyFrame.framed (shape kind).toNat kind args
 
@@ -38,6 +39,7 @@ theorem native_policy_eq (header kind : UInt8) (args : Bytes) :
     nativePolicy header kind args = ReleaseControl.policy header kind args := by
   unfold nativePolicy ReleaseControl.policy
   cases form : ReleaseSliceFields.policyForm kind <;> try rfl
+  by_cases product : ReleaseProduct.handles kind <;> simp only [product,if_true,if_false,Bool.false_eq_true]
   rw [shape_eq]
   by_cases word : 0x2a ≤ kind.toNat && kind.toNat ≤ 0x2e
   · have zero : CPolicyFrame.requiresZero kind = false := by

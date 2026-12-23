@@ -7,6 +7,6 @@ def handles (kind : UInt8) : Bool :=
 
 /-- The width includes the kind. Only MULADD needs a separate
 destination byte. Its range is checked during execution. -/
-def width (kind : UInt8) : Nat := if kind = 12 then 6 else 3
+def width (kind : UInt8) : Nat := 1 + (if kind = 12 then 5 else 2)
 
 end RegScript.ReleaseProduct

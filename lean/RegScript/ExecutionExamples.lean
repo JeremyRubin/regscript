@@ -100,6 +100,24 @@ private def run (slot : UInt8) (base : Nat) (main : Bytes) (stream : Bytes := []
 private def output (code : Bytes) (ticks : Nat := 100) : Option Bytes :=
   (ReleaseInterpreter.run host code [] ticks).map fun s => s.registers 0
 
+-- Neither product can consume a partial selector list. The scanner
+-- skips all selectors, including bytes that would be markers as headers.
+example (d : Directory) (mode : Bool) :
+    scan d mode [0xbf,0xb0] = .invalid := by rfl
+example (d : Directory) (mode : Bool) :
+    scan d mode [0xb0,12,1,0x12,0x13,0x14] = .invalid := by rfl
+example (d : Directory) (mode : Bool) :
+    scan d mode [0xbf,0xbf,0xff,0x80,0xb0,12,16,0xff,0xff,0xff,0xff] =
+      .code [.atom 0 (.ordinary 0xbf [0xbf,0xff,0x80]),
+        .atom 4 (.ordinary 0xb0 [12,16,0xff,0xff,0xff,0xff])] := by rfl
+
+#guard output [0,0xb0,0xb1,0x12,0x13] 2 == some (ReleaseWords.word 6)
+#guard output [0,0xb0,0xb1,0x12,0x13] 1 == none
+#guard output [0,0xb0,12,1,0x12,0x13,0x14,0x15] 3 == some (ReleaseWords.word 15)
+#guard output [0,0xb0,12,1,0x12,0x13,0x14,0x15] 2 == none
+#guard output [0,0xb0,12,16,0x12,0x13,0x14,0x15] == none
+#guard output [0,0xb0,12,16,0x12,0x13,0x14,0x15,0xff] == some []
+
 -- Literal bytes are opaque. The next offset counts the complete field.
 example (d : Directory) (definition : Bool) :
     scan d definition [0x20,3,0x21,255,3,0x2b,255,0] =

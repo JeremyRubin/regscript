@@ -135,6 +135,7 @@ private def policyAction (zero : Bool) (k : UInt8) : PolicyAction :=
   if ReleaseControl.policyMarker n then .marker
   else if 64 ≤ n && n ≤ 166 then .context
   else if (ReleaseSliceFields.policyForm k).isSome then .context
+  else if ReleaseProduct.handles k then .fixed (ReleaseProduct.width k)
   else if 42 ≤ n && n ≤ 46 then .fixed (if n ≤ 43 then 1 else if n = 44 then 2 else 3)
   else if !zero && Wire.CPolicyFrame.requiresZero k then .marker
   else match (Wire.CPolicyFrame.format k).toNat with
@@ -525,6 +526,10 @@ private theorem policy_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
       · cases form : ReleaseSliceFields.policyForm k
         case some => simp [extra,invalid]
         simp [extra,zero,invalid]
+        by_cases product : ReleaseProduct.handles k
+        · simp only [if_pos product]
+          right; apply same
+        simp only [if_neg product]
         by_cases ext : 42 ≤ k.toNat ∧ k.toNat ≤ 46
         · simp only [if_pos ext]
           right; apply same
@@ -1594,11 +1599,16 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
           cases form : ReleaseSliceFields.policyForm k
           case some => simp [policyAction,invalid,extra,form] at act
           simp [extra,invalid]
+          by_cases product : ReleaseProduct.handles k
+          · simp [policyAction,invalid,extra,form,product] at act
+            subst w
+            simp [product,op]
+          rw [if_neg product]
           by_cases ext : 42 ≤ k.toNat ∧ k.toNat ≤ 46
-          · simp [policyAction,invalid,extra,form,ext] at act
+          · simp [policyAction,invalid,extra,form,product,ext] at act
             subst w
             simp [ext,op]
-          · simp [policyAction,invalid,extra,form,ext,zero] at act
+          · simp [policyAction,invalid,extra,form,product,ext,zero] at act
             simp only [ext,if_false]
             by_cases mark : ¬h=176 ∧ Wire.CPolicyFrame.requiresZero k = true
             · simp [mark] at act

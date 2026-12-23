@@ -140,6 +140,8 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
         exact congrArg (k :: ·) eq
       split at ok
       · exact fixed_parts _ _ _ ok
+      split at ok
+      · exact fixed_parts _ _ _ ok
       · exact Wire.frame_partitions h _ _ (by simpa [Wire.frame, pol] using ok)
 
 end RegScript.ReleaseControl

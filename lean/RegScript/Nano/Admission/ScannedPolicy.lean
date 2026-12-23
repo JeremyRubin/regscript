@@ -10,7 +10,9 @@ inductive Policy (kind : UInt8) (args : Bytes) : Prop where
       (kindForm : ReleaseSliceFields.policyForm kind=some form)
       (size : args.length=ReleaseSliceFields.size form)
       (decoded : ReleaseSliceFields.decode form args=some fields)
-  | fixed (ordinary : ReleaseSliceFields.policyForm kind=none) (shape : (format kind).toNat<4) (size : args.length=(format kind).toNat)
+  | product (ordinary : ReleaseSliceFields.policyForm kind=none) (selected : ReleaseProduct.handles kind=true)
+      (size : args.length=if kind=12 then 5 else 2)
+  | fixed (ordinary : ReleaseSliceFields.policyForm kind=none) (plain : ReleaseProduct.handles kind=false) (shape : (format kind).toNat<4) (size : args.length=(format kind).toNat)
   | boundary (lo : 42≤kind.toNat) (hi : kind.toNat≤46)
       (size : args.length=if kind.toNat≤43 then 0 else if kind.toNat=44 then 1 else 2)
   | namedCurve (op : kind=35) (id : Fin 2) (data : args=[0,id.val.toUInt8])
@@ -71,6 +73,15 @@ theorem policyOperands (h k : UInt8) (input args rest : Bytes) (read : ReleaseCo
     | none => rfl
     | some form => exact (absent form tag).elim
   split at read
+  · rename_i selected
+    obtain ⟨eq,inside⟩ := fixedPolicy _ _ _ _ _ read
+    have free : ∀ i : Fin 256, ReleaseProduct.handles i.val.toUInt8=true →
+        requiresZero i.val.toUInt8=false := by decide +kernel
+    exact ⟨_,eq,.product ordinary selected (by simp [inside]),.inr (.inr
+      (by simpa using free k.toFin (by simpa using selected)))⟩
+  rename_i noProduct
+  have plain : ReleaseProduct.handles k=false := by simpa using noProduct
+  split at read
   · rename_i span
     simp only [Bool.and_eq_true,decide_eq_true_eq] at span
     let count := if k.toNat≤43 then 0 else if k.toNat=44 then 1 else 2
@@ -99,7 +110,7 @@ theorem policyOperands (h k : UInt8) (input args rest : Bytes) (read : ReleaseCo
         rcases choices with rfl|rfl|rfl|rfl <;> rfl
       rw [isFixed _ small] at read
       obtain ⟨eq,inside⟩ := fixedPolicy _ _ _ _ _ read
-      exact ⟨_,eq,.fixed ordinary small (by simp [inside];rfl)⟩
+      exact ⟨_,eq,.fixed ordinary plain small (by simp [inside];rfl)⟩
     · have zero := table.2.1 const_
       subst k
       contradiction

@@ -93,6 +93,8 @@ private theorem release (d : Directory) (defn : Bool) (n : Nat) (h sel : UInt8) 
       · simp [ReleaseSliceFields.frame,Option.bind_eq_some_iff] at read
       split at read
       · exact False.elim (fixed _ _ _ _ _ _ _ read)
+      split at read
+      · exact False.elim (fixed _ _ _ _ _ _ _ read)
       rw [Wire.CPolicyFrame.frame_eq] at read
       split at read
       · cases read

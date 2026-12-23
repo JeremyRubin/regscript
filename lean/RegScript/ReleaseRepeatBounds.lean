@@ -37,6 +37,8 @@ theorem loop_operands (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) 
       · simp [ReleaseSliceFields.frame,Option.bind_eq_some_iff] at read
       split at read
       · exact False.elim (CSource.ExecuteControl.never_fixed_loop _ _ _ _ _ read)
+      split at read
+      · exact False.elim (CSource.ExecuteControl.never_fixed_loop _ _ _ _ _ read)
       · exact CSource.ExecuteControl.loop_operands (header := h) (tail := k::bs)
           (by simpa [Wire.frame, pol] using read)
 

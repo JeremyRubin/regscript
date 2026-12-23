@@ -1,4 +1,5 @@
 import RegScript.ReleaseHashFields
+import RegScript.ReleaseProductFields
 import RegScript.ReleaseSliceFields
 import RegScript.ReleaseConstantFields
 import RegScript.ReleaseDirectory
@@ -55,6 +56,7 @@ def bankFrame (dst kind : Nat) (rest : Bytes)
 def policy (header kind : UInt8) (args : Bytes) : Option Wire.Frame := do
   if let some form := ReleaseSliceFields.policyForm kind then
     return ← ReleaseSliceFields.frame form [kind] args
+  if ReleaseProduct.handles kind then Wire.fixed (ReleaseProduct.width kind) (kind::args) else
   if 0x2a ≤ kind.toNat && kind.toNat ≤ 0x2e then
     let n := if kind.toNat ≤ 0x2b then 1 else if kind.toNat = 0x2c then 2 else 3
     Wire.fixed n (kind::args)
