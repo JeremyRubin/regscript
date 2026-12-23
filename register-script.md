@@ -135,7 +135,7 @@ encoded program.
 | Token | Meaning |
 | --- | --- |
 | `hex` | `0x` followed by pairs of hexadecimal digits. Bare `0x` is the empty byte string. |
-| `u8` | An unsigned number from 0 through 255, in decimal or hexadecimal. |
+| `u8`, `u16` | An unsigned number of 8 or 16 bits, respectively. Both accept decimal and hexadecimal. |
 | `reg` | One of `r0` through `r14`. |
 | `dest` | A `reg` or `push(b0)`. The push requires a free slot in `b0`. |
 | `region-id` | A region ID `b0` through `b63` in the active layout. A memory instruction with both short and extended forms also accepts `long:bN` to request its extended form. |
@@ -155,6 +155,9 @@ encoded program.
 | `word-source` | A scalar interpreted as an [eight-byte arithmetic word](#arithmetic-and-comparisons). Register and memory values must be exactly eight bytes. Small constants, zero strings and `i` supply words directly. |
 | `slice-source` | A scalar spelled as a register, a `bN` or `zN` constant, or `i`. Use `BREAD` to load a memory entry into a register before slicing it. |
 | `slice-unit` | `bits`, `bytes`, `bits[i]` or `bytes[i]`. The indexed forms require an active loop. |
+| `byte-unit` | `bytes` or `bytes[i]`. |
+| `label` | `@` followed by a case-sensitive name of ASCII letters, digits and underscores, beginning with a letter. |
+| `program-offset` | An unsigned 22-bit byte offset in decimal or hexadecimal, or a `label` on a `CONST` payload. |
 | `vector` | Zero or more scalar or `pop(b0):N` operands, with at most 64 expanded segments. |
 | `equality-source` | A scalar or a hex literal of 0–255 bytes. |
 | `word-format` | `scriptnum`, `ule` or `ube`. |
@@ -434,7 +437,7 @@ stated otherwise.
 
 | Assembly | Execution |
 | --- | --- |
-| <a id="op-const"></a>`CONST (dst:dest) (hex:hex[0..520])` | Store the literal bytes. The length is 0–520 bytes. |
+| <a id="op-const"></a>`CONST (dst:dest) (hex:hex[0..520]) [AS (name:label)]` | Store the literal bytes. The length is 0–520 bytes. |
 | <a id="op-read"></a>`READ (dst:dest) (count:u8[1..255])` | Read `count` bytes from the witness stream. Require `1 ≤ count ≤ 255`. |
 | `ARG (dst:dest)` | Read a CompactSize length in 0–520 from the witness stream, then read that many bytes. |
 | `LOAD32 (dst:dest)` | Read four witness bytes as an unsigned little-endian integer and return its eight-byte word. |
@@ -495,6 +498,7 @@ to add or remove entries.
 | `SIZE (dst:dest) (src:scalar)` | Return the byte length as an eight-byte word. |
 | `JOIN (dst:dest) (segments:vector)` | Concatenate the segments. Require at most 520 output bytes. |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8[1..255])]` | Extract a field from the source using the units and output width described below. |
+| `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:u16[1..520])` | Copy `length` bytes from the authenticated decoded program. |
 | `JOIN_BITS (dst:dest) (high:scalar[0..8]) (low:scalar[0..8]) (shift:u8[0..64]) (out:u8[1..8])` | Both sources have at most eight bytes. Return `BE((high << shift) + low,out)` using their unsigned values. Require `shift ≤ 64`, `low < 2^shift`, and `1 ≤ out ≤ 8`. |
 | `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8[1..8]) (count:u8[1..64])` | Read `count` consecutive unsigned `width`-bit fields of `src`, starting at bit `offset`. Return one byte per field, in order. Require `1 ≤ width ≤ 8`, `1 ≤ count ≤ 64`, and that the fields fit the source. |
 | `BYTEREV (dst:dest) (src:scalar)` | Reverse the order of bytes, preserving the bit order within each byte. |
@@ -505,17 +509,56 @@ to add or remove entries.
 | `EQUAL (dst:dest) (a:scalar) (b:scalar)` | Return the boolean result of comparing the byte strings. |
 | <a id="op-verify-equal"></a>`VERIFY_EQUAL (lhs:reg) (rhs:equality-source)` | Compare register `lhs` with a scalar source or a hex literal of up to 255 bytes. Fail on inequality. |
 
-For `SLICE`, `unit` is `bits`, `bytes`, `bits[i]` or `bytes[i]`.
-An indexed unit requires an active loop and adds its innermost
-ordinal times `length` to the starting offset. The source can be a
-register, small constant, zero string, or the ordinal. Use `BREAD`
-to bring a memory value into a register first. Extract the unsigned field at
-that offset with the given length, in the selected units. Return it
-in `out` big-endian bytes. Require the range to fit the source,
+For either `SLICE` source, an indexed unit requires an active loop.
+Add the innermost ordinal times `length` to `start` to get the
+effective offset. Without indexing, use `start` directly.
+
+For a scalar source, use a register, small constant, zero string or
+the ordinal. Use `BREAD` to bring a memory value into a register
+first. Extract the unsigned field at the effective offset with
+the given length, in the selected units. Return it in `out`
+big-endian bytes. Require the range to fit the source,
 `out ≥ 1`, and the field width to fit `out`. Without `PAD`, the
 assembler uses the number of bytes needed for the field width, with
 a minimum of one byte in bit mode. Use `PAD` for a zero-length slice
 in byte mode to request a nonzero output width.
+
+For `PROGRAM`, byte zero is the directory header, the same origin
+as for `SIGHASH` with `CODEPOSITION`. The range can include the
+directory, routines, main, literal data and the slice instruction
+itself. Witness framing, stream, control block, annex and compression
+data lie outside this address space. Only `SLICE` accepts `PROGRAM`,
+in byte units without `PAD`.
+
+On execution, require `1 ≤ length ≤ 520` and
+`offset + length ≤ D`, where `D` is the decoded program size and
+`offset` is the effective offset. Copy those bytes in order without
+advancing the witness cursor. The [execution page rules](#execution-page-reads)
+apply to the source range. For example, this five-byte program
+copies itself into `r0`.
+
+```text
+MAIN { SLICE BYTES r0 PROGRAM 0 5; }    # 00 30 8f 00 05
+```
+
+An assembler label on `CONST` names the offset immediately after
+the literal's length field. Names must be unique across the program.
+A reference encodes only the absolute offset. A slice can read a
+literal even if that `CONST` never executes. For example, `@text`
+below resolves to byte 7.
+
+```text
+MAIN {
+    IF z0 { CONST r0 0x616263 AS @text; }
+    SLICE BYTES r1 PROGRAM @text 3;
+    VERIFY_EQUAL r1 0x616263;
+}
+```
+
+To resolve labels, start with the shortest form allowed by each
+length. Recompute body sizes and label offsets, widening any short
+slice whose offset exceeds 255. Repeat until no form changes. Each
+slice can widen only once. Disassembly can use numeric offsets.
 
 `XOR`, `AND` and `OR` align their inputs at byte zero.
 Let `n = max(len(a), len(b))`. For each position `i` from zero to
@@ -939,7 +982,7 @@ byte.
 
 | Assembly | Wire layout |
 | --- | --- |
-| `CONST (dst:dest) (hex:hex[0..520])` | `20+dst CompactSize(len(hex)) hex` |
+| `CONST (dst:dest) (hex:hex[0..520]) [AS (name:label)]` | `20+dst CompactSize(len(hex)) hex` |
 | `READ (dst:dest) (count:u8[1..255])` | `00+dst count` |
 | `ARG (dst:dest)` | `b0+dst 01` |
 | `LOAD32 (dst:dest)` | `b0+dst 2a` |
@@ -969,6 +1012,7 @@ bytes. A zero length fails when the loop executes.
 | `SIZE (dst:dest) (src:scalar)` | `b0+dst 0b scalar(src)` |
 | `JOIN (dst:dest) (segments:vector)` | `60+dst vector(segments)` |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8[1..255])]` | `30+dst flags start length` or `b0+dst 00 flags start length out` |
+| `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:u16[1..520])` | `30+dst flags start length` or `b0+dst op fields[4]` |
 | `JOIN_BITS (dst:dest) (high:scalar[0..8]) (low:scalar[0..8]) (shift:u8[0..64]) (out:u8[1..8])` | `40+dst scalar(high) scalar(low) shift out` |
 | `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8[1..8]) (count:u8[1..64])` | `90+dst fields[2] offset` |
 | `BYTEREV (dst:dest) (src:scalar)` | `b0+dst 29 scalar(src)` |
@@ -993,7 +1037,22 @@ bytes. A zero length fails when the loop executes.
 | `CHAIN (dst:dest) (state:scalar[n]) (start:scalar[0..8]) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst scalar(state) scalar(start) end widths vector(segments)` |
 | `PATH (dst:dest) (prefix:scalar) (index:scalar[0..8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
 
-Both `SLICE` forms use bit 7 of `flags` for byte units when set and
+For `SLICE` with `PROGRAM`, select the encoding by the two immediates
+before applying any loop ordinal.
+
+| Unit | Four bytes, `flags` | Six bytes, `op` |
+| --- | --- | --- |
+| `bytes` | `8f` | `16` |
+| `bytes[i]` | `cf` | `17` |
+
+Use four bytes exactly when both `start` and `length` fit in one
+byte each. Otherwise encode `fields` as `BE((start << 10) + length,4)`.
+The high 22 bits hold `start` and the low 10 bits hold `length`.
+The scan checks the form. Execution checks the length and source
+bounds. For example, `SLICE BYTES r0 PROGRAM 256 520;` encodes as
+`b0 16 00 04 02 08`.
+
+For scalar `SLICE`, bit 7 of `flags` selects byte units when set and
 bit units when clear. Bit 6 selects indexed units when set. The
 default output width is `length` in byte mode and
 `max(1, ceil(length / 8))` in bit mode.
@@ -1004,12 +1063,12 @@ default output width is `length` in byte mode and
   whenever the width equals the default.
 * In the six-byte form, bits 0–5 hold the scalar selector and
   `out` gives the output width. Use this form for other register
-  widths and for every non-register source.
+  widths and for every other scalar source.
 
 An invalid source fails on execution. This includes register nibble
-`f` in the four-byte form and an unassigned scalar selector in the
-six-byte form. A zero-length byte slice needs a positive explicit
-width to succeed on execution.
+`f` with flags other than `8f` or `cf` in the four-byte form and an
+unassigned scalar selector in the six-byte scalar form. A zero-length
+scalar byte slice needs a positive explicit width to succeed.
 
 For `DIGITS`, read `fields` as a two-byte big-endian integer.
 The high seven bits give the source, the next six give the count
@@ -1162,7 +1221,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `80–8f` or `f0–ff` | None required | 32 headers in two unused primary families |
 | `51`, `54`, `5e–5f`, or `cf` | None required | Five unused headers in families `5` and `c` |
-| `b0–bf` | `0c–0d`, `0f–14`, `16–23`, `2f–3f`, `a7–af`, or `c0–ff` | 112 unassigned operations, each with all 16 low nibbles |
+| `b0–bf` | `0c–0d`, `0f–14`, `18–23`, `2f–3f`, `a7–af`, or `c0–ff` | 110 unassigned operations, each with all 16 low nibbles |
 
 On reading the first complete marker in a routine or main, stop the
 scan and accept the whole leaf, even in an unused routine or unselected
@@ -1188,7 +1247,8 @@ arm or unused routine.
 * `HASH` with a separate count byte in 1–7.
 * `VERIFY_EQUAL` with tag `ff` and a length below 127.
 * Four-byte `SLICE` with a nonzero width code that gives the default.
-* Six-byte `SLICE` with a register source in `00–0e` and an output
+* Six-byte `PROGRAM` slice with both immediates in 0–255.
+* Six-byte scalar `SLICE` with a register source in `00–0e` and an output
   width equal to the default, two, four or eight bytes.
 
 For `IF`, read the condition selector and both lengths and check
@@ -1343,7 +1403,12 @@ each intersected page once in increasing order is sufficient.
   selectors, length fields and literal bytes. For `IF`, visit both
   lengths and execute only the selected arm. For `REPEAT`, visit its
   header once per entry and execute its body once per iteration.
-  Skipping over a body generates no reads of that body.
+  Skipping a body generates no instruction reads from that body.
+* For a `PROGRAM` slice, finish reading the instruction, then visit
+  the source bytes in increasing offset order, even for cached data.
+  A backward read needs the source pages to remain live. A forward
+  read can evict the page needed for the next instruction. Copy each
+  part of the result before its page can expire.
 * For `CALL`, finish reading the call, execute the resolved routine
   body at its original offsets and resume with the next instruction.
   Aliases share body offsets.
@@ -1400,7 +1465,7 @@ Of the 37 one-byte `SUCCESS` headers, 32 form two complete families,
 `80–8f` and `f0–ff`. Each leaves room for a future instruction to
 select any register or `push(b0)` in its first byte. Compared with
 a two-byte header, this saves one byte per encoded occurrence.
-Family `b` has 112 unassigned operation bytes. The
+Family `b` has 110 unassigned operation bytes. The
 [wide loop proposal](register-script-widerepeat.md) uses the separate
 header `51`.
 
@@ -1717,6 +1782,24 @@ Each row is a complete program with an empty witness stream.
 | `08 02 52 11 5d 00 03 01 01 00 00 01 00` | Fail during the scan. Binding `c0:b0` requires an explicit layout. |
 | `09 81 10 bc de 1f 02 52 11 5d 00 03 01 01 00 00 01 00` | Succeed. The 519,996 live one-byte slots leave exactly four bytes for `c0`. Changing `bc` to `bd` exceeds the limit. |
 | `00 2f 01 11 20 01 22 b0 a2 40 b1 70 c1 81 11 b2 70 c2 81 22` | Succeed. Push `11` at the back and `22` at the front. Two back pops return `11` then `22`. |
+
+### Program slice examples
+
+These complete programs use an empty witness stream.
+
+| Program bytes (hex) | Result |
+| --- | --- |
+| `00 30 8f 00 05` | Succeed. The five bytes in `r0` are the whole program. |
+| `00 53 20 05 00 20 03 61 62 63 31 8f 07 03 c1 83 61 62 63` | Succeed. Read the skipped literal at offset 7. |
+| `00 50 01 04 30 cf 00 01 c0 81 50` | Succeed. Read `00` then `50` on the two iterations. |
+| `00 30 8f 01 05` | Fail on execution. The range extends past the program. |
+| `00 b0 16 00 00 00 05 f0` | Fail during the scan. Both immediates fit in one byte. |
+| `00 30 cf 00 01` | Fail on execution. Indexed access requires an active loop. |
+
+For a wide indexed example, start with `00 20 fd 08 02` and 520
+literal bytes. Append `50 01 06 b1 17 00 00 15 04`. The two visits
+copy 260 bytes each into `r1`, starting at offsets 5 and 265.
+The second range ends exactly at the loop header.
 
 ### Reference interpreter and fixtures at revision `6d32903a`
 
