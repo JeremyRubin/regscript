@@ -72,15 +72,16 @@ def Records (m : RAM) (f p : Nat) : List Item → Prop
 
 structure Loop (r s : Registers) (f p left acc : Nat) (seen : Bool) : Prop
     extends Active r s f where
-  sum : s 8 = acc
-  ptr : left ≠ 0 → s 9 = p+8
-  block : s 10 = r 10
-  count : s 12 = left
-  ticks : s 13 = r 13
-  flag : s 14 = seen.toNat
-  sentinel : s 18 = 2^64-1
-  limit : s 19 = blockLimit
-  cut : s 20 = blockLimit+1
-  banks : s 21 = 64
+  sum : s 20 = acc
+  ptr : left ≠ 0 → s 21 = p+8
+  block : s 9 = r 10
+  count : s 18 = left
+  ticks : s 8 = r 13
+  flag : s 10 = seen.toNat
+  sentinel : s 23 = 2^64-1
+  limit : s 25 = blockLimit
+  cut : s 26 = blockLimit+1
+  banks : s 22 = 63
+  seven : s 24 = 7
 
 end RegScript.RVReserve
