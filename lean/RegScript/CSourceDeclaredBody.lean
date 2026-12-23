@@ -44,7 +44,7 @@ def run (workspace : DeclaredWorkspace.Workspace) (scratch : Scratch) (host : Re
     let arena ← DeclaredWorkspace.backing workspace (d.banks.any ReleaseDirectory.Bank.array) cursors d.bankBytes
     let fresh : DeclaredBanks.Table := ⟨arena,d.banks.map DeclaredBanks.descriptor⟩
     let start : ReleaseMachine.State := {banks := fresh.view,stream,remaining := a.remaining}
-    let e := (ReleaseReplay.sourceEffects host).located d
+    let e := (ReleaseReplay.sourceEffects {host with program}).located d
     let out ← ReleaseReplay.range d false e (invoke e d a.summaries) d.main.length 0 ⟨0,0⟩ d.main [] 0 start
     guard out.stream.isEmpty
     return out

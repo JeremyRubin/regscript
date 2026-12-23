@@ -88,7 +88,7 @@ def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects St
   | .invalid => none
   | .success => some start
   | .code _ =>
-    let e := (services host).located d
+    let e := (services {host with program}).located d
     let result ← executeBytes e (invokeBytes e d defs) d false d.main [] 0 start
     guard result.stream.isEmpty
     return result

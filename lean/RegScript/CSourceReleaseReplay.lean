@@ -91,7 +91,7 @@ def body (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat)
   | .invalid => none
   | .success => some start
   | .code _ =>
-    let e := (sourceEffects host).located d
+    let e := (sourceEffects {host with program}).located d
     let final ← range d false e (invoke e d a.summaries) d.main.length 0 ⟨0,0⟩ d.main [] 0 start
     guard final.stream.isEmpty
     return final

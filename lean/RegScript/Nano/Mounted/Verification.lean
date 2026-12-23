@@ -21,7 +21,7 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
     (init : ∀ g, MountedExecution.enter s extra f=some g → context ((PresentedExecution.extension s RawSpend.cells extra).get g) (initial plan stream paid).cache (initial plan stream paid).curve)
     (steps : let d := plan.materialize (live.map UInt8.toFin)
       let i : Input s extra := ⟨a,d,stream,streamSize,context,none⟩
-      let e := MountedRelease.effects host d
+      let e := MountedRelease.effects {host with program := live} d
       let ops := PresentedWalk.arms s 64 RawSpend.cells (workspace extra) (by decide) (handlers s RawSpend.cells extra arms)
       ∀ defs, d.routines.mapM (ReleaseControl.routine d)=some defs →
         ProgramFrame.accepted (ReleaseControl.scan d false d.main)=some false →

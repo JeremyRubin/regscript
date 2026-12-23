@@ -25,7 +25,7 @@ def present (order : BatchCursor.Order) (scratch : Driver.Scratch)
   let stream :: item :: tail := witness | none
   let ctx := ReleaseHost.context tx idx input resolved.envelope
   let host : ReleaseMachine.Host := {
-    context := ctx, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
+    context := ctx, program := resolved.envelope.program, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
   return ⟨⟨order,scratch,host,resolved.schedule⟩,
     stream :: resolved.envelope.program :: tail,item.length⟩
 

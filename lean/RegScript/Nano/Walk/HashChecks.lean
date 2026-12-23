@@ -19,7 +19,7 @@ private def cursor := fields.inside (Product.left 64 ExecMeter.Width)
 private def meter := fields.inside (Product.right 64 ExecMeter.Width)
 private def counters := store.inside (StoreFrame.counters 8 3)
 private def host : ReleaseMachine.Host :=
-  ⟨⟨Hash.sha256,id,id,fun _ _ _ _ => false,fun _ _ => none,0,0,0⟩,fun _ _ => false,
+  ⟨⟨Hash.sha256,id,id,fun _ _ _ _ => false,fun _ _ => none,0,0,0⟩,[],fun _ _ => false,
     fun _ _ _ _ => none⟩
 
 private def check (head : UInt8) (args stream : Bytes) (regs : List Bytes) (stack : List Bytes) (fuel : Nat) :=
@@ -52,7 +52,7 @@ private def check (head : UInt8) (args stream : Bytes) (regs : List Bytes) (stac
 -- following short-bank operand must see the remainder.
 #guard check 96 [2,129,64] [] [[]] [[1],[2],[3]] 20
 #guard check 96 [1,130] [] [[]] [[1],[2]] 20
-#guard check 16 [7,2,129,64] [] [[]] [[1],[2],[3]] 20
+#guard check 16 [0x46,129,64] [] [[]] [[1],[2],[3]] 20
 #guard check 176 [14,0] [] [[0,1,2]] [] 5 && check 176 [14,0] [] [[0,1,2]] [] 3
 #guard check 224 [0,1,5,1,1,2] [] [[11,22],[3],[55,66]] [] 60
 #guard check 224 [0,1,3,1,0] [] [[11,22],[3]] [] 60

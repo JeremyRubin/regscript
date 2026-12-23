@@ -43,6 +43,7 @@ private def forward (kind : UInt8) (fields : Bytes) (ords : List Nat) : Executio
   forward 0 [0x8f,0,1,1] [] watch 0 == some ((),0)
 
 private def host : ReleaseMachine.Host where
+  program := []
   context := ⟨id, id, id, fun _ _ _ _ => false, fun _ _ => none, 0, 0, 0⟩
   schnorr := fun _ _ _ _ => none
 

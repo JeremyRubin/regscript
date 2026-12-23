@@ -349,10 +349,10 @@ theorem remaining_after_directory (host : Host) (live stream : Bytes) (available
     obtain ⟨_,_,ret⟩ := Option.bind_eq_some_iff.mp done_
     change some t=some s at ret
     cases Option.some.inj ret
-    apply listBound _ (locatedBound host d) _ _ [] 0 _ _ _ walk
+    apply listBound _ (locatedBound {host with program := live} d) _ _ [] 0 _ _ _ walk
     intro os ifs id u v invoked
     obtain ⟨r,_,more⟩ := Option.bind_eq_some_iff.mp invoked
     obtain ⟨_,_,exec⟩ := Option.bind_eq_some_iff.mp more
-    exact listBound _ (calleeBound host d id) _ (by intro _ _ _ _ _ h;contradiction) os ifs u r.code v exec
+    exact listBound _ (calleeBound {host with program := live} d id) _ (by intro _ _ _ _ _ h;contradiction) os ifs u r.code v exec
 
 end RegScript.ReleaseMachine

@@ -20,7 +20,7 @@ theorem originalFunded (script stream item control : Bytes) (annex : Option Byte
     (init : ∀ g, MountedExecution.enter s extra f=some g → context ((PresentedExecution.extension s RawSpend.cells extra).get g)
       (initial v.layout.2.1 stream v.paid).cache (initial v.layout.2.1 stream v.paid).curve)
     (ops : let d := v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin)
-      let e := MountedRelease.effects host d
+      let e := MountedRelease.effects {host with program := v.layout.1.program} d
       let a := PresentedWalk.arms s 64 RawSpend.cells (workspace extra) (by decide) (handlers s RawSpend.cells extra arms)
       ∀ (ad : Frame (PresentedAdmission.size s)) (same : stream.length=s.stream) defs,
         PresentedFrame.observe s ((PresentedAdmission.authenticated s).get ad)=some v.layout.1 →

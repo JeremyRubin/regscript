@@ -130,7 +130,7 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
     (checks : ∀ g st, rel [] [] g st →
       (readWord g (PresentedWalk.pins s 64 cs (workspace extra)).streamPosition.pin=s.stream ↔ st.stream.isEmpty=true))
     (effects : let d := plan.materialize (live.map UInt8.toFin)
-      let e := MountedRelease.effects host d
+      let e := MountedRelease.effects {host with program := live} d
       let pins := PresentedWalk.pins s 64 cs (workspace extra)
       let ops := PresentedWalk.arms s 64 cs (workspace extra) (by decide) (PresentedExecution.handlers s cs extra arms)
       ∀ defs, d.routines.mapM (ReleaseControl.routine d)=some defs →
@@ -140,7 +140,7 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
     Option.Rel (rel [] []) (run (PresentedExecution.execute s cs extra arms) f)
       (ReleaseInterpreter.run host live stream available) := by
   let d := plan.materialize (live.map UInt8.toFin)
-  let e := MountedRelease.effects host d
+  let e := MountedRelease.effects {host with program := live} d
   rw [←MountedRelease.release host live stream plan cost available parsed budget,←balance]
   change Option.Rel _ _ (MountedRelease.afterDirectory e d (initial plan stream paid))
   unfold MountedRelease.afterDirectory

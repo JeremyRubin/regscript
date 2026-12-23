@@ -19,7 +19,7 @@ private def meter := math.inside (Product.right WalkSum.width ExecMeter.Width)
 private def counters := store.inside (StoreFrame.counters 8 1)
 
 private def host : ReleaseMachine.Host :=
-  ⟨⟨id,id,id,fun _ _ _ _ => false,fun _ _ => none,0,0,0⟩,fun _ _ => false,
+  ⟨⟨id,id,id,fun _ _ _ _ => false,fun _ _ => none,0,0,0⟩,[],fun _ _ => false,
     fun _ _ _ _ => none⟩
 
 private def check (head : UInt8) (args : Bytes) (a b : Bytes) (ord : Option Nat) (ticks : Nat) :=

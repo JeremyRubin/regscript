@@ -15,6 +15,8 @@ open VM CSource
 /-- Named and explicit curves may have different callback implementations. -/
 structure Host where
   context : VM.Context
+  /-- The complete decoded leaf, shared by main and all callees. -/
+  program : Bytes
   domain : Nat → Bytes → Bool := VM.validDomain
   schnorr : VM.Domain → Bytes → Bytes → Bytes → Option Bool
 

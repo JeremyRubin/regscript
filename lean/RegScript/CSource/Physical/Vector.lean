@@ -112,6 +112,7 @@ theorem correct (host : Host) (ord : Option Nat) (dst : Nat) :
 truncation independently of the digest implementation. -/
 private def checkVector (args expected : Bytes) (ticks : Nat) : Bool :=
   let host : Host := {
+    program := []
     context := ⟨fun xs => (xs ++ List.replicate 32 0).take 32, id, id,
       fun _ _ _ _ => false, fun _ _ => none, 0, 0, 0⟩
     schnorr := fun _ _ _ _ => none }

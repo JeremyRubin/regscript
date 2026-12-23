@@ -35,7 +35,7 @@ def body (host : ReleaseMachine.Host) (program stream : Bytes)
   | .invalid => original none
   | .success => pure start
   | .code _ =>
-    let e := (ReleaseReplay.sourceEffects host).located d
+    let e := (ReleaseReplay.sourceEffects {host with program}).located d
     let final ← execute p d defs e start
     original (guard final.stream.isEmpty)
     return final
@@ -71,7 +71,7 @@ private theorem replay (host : ReleaseMachine.Host) (program stream : Bytes) (re
       | .invalid => none
       | .success => some start
       | .code _ =>
-        let e := (ReleaseReplay.sourceEffects host).located d
+        let e := (ReleaseReplay.sourceEffects {host with program}).located d
         let final ← ReleaseReplay.range d false e (ReleaseReplay.invoke e d defs)
           d.main.length 0 ⟨0,0⟩ d.main [] 0 start
         guard final.stream.isEmpty

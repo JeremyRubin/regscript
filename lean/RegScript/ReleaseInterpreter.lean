@@ -33,7 +33,7 @@ def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects St
   | .invalid => none
   | .success => some start
   | .code main =>
-    let e := (services host).located d
+    let e := (services {host with program}).located d
     let result ← ReleaseControl.execList e (ReleaseControl.invoke e defs) [] 0 start main
     guard result.stream.isEmpty
     return result

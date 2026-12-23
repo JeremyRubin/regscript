@@ -32,7 +32,7 @@ def afterDirectory (e : Effects State) (d : Directory) (s : State) : Option Stat
 theorem release (host : Host) (live stream : Bytes) (p : Plan) (cost remaining : Nat)
     (parsed : DirectoryPosition.parse (live.map UInt8.toFin)=some (p,cost)) (budget : cost≤remaining) :
     let d := p.materialize (live.map UInt8.toFin)
-    afterDirectory (effects host d) d {banks:=p.banks.map ReleaseInterpreter.freshBank,stream,remaining:=remaining-cost} =
+    afterDirectory (effects {host with program := live} d) d {banks:=p.banks.map ReleaseInterpreter.freshBank,stream,remaining:=remaining-cost} =
       ReleaseInterpreter.run host live stream remaining := by
   let d := p.materialize (live.map UInt8.toFin)
   have source : ReleaseDirectory.parse live=some (d,cost) := by

@@ -22,6 +22,6 @@ def execute (tx : Host.Tx) (idx : UInt32) (e : Envelope) (ticks : Nat) :
   let entry := Compute.entry e.program.length
   guard (entry ≤ ticks)
   let host : ReleaseMachine.Host := {
-    context := ctx, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
+    context := ctx, program := e.program, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
   ReleaseInterpreter.run host e.program e.stream (ticks-entry)
 end RegScript.ReleaseHost

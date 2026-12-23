@@ -73,7 +73,7 @@ noncomputable def report (engine : Engine) (order : BatchCursor.Order)
     (host : ReleaseMachine.Host) (program stream : Bytes) (entry : Receipt) : Option Report :=
   match h : ReleaseDirectory.nativeAdmit (DeclaredBody.definition scratch) entry.remaining.toNat program with
   | none => some (.done none)
-  | some a => stage engine order workspace scratch host stream entry a (shape h)
+  | some a => stage engine order workspace scratch {host with program} stream entry a (shape h)
 
 /-- Project the public receipt for clients that assume available storage. -/
 noncomputable def run (engine : Engine) (order : BatchCursor.Order)
@@ -158,6 +158,7 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (ops : Cell
         simp only [BatchCursor.release_eq alloc,Option.map_some,Option.bind_some,
           BatchCursor.reserve_table alloc]
         let d := a.directory
+        let host := {host with program}
         let ctx : Physical.Invocation := ⟨entry.remaining.toNat,backing,d.bankBytes⟩
         let e := @engine ctx d host
         let init := Physical.startIn ctx w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (shape h _) paid stream
@@ -168,6 +169,6 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (ops : Cell
         have project := model d host defs db scratch init mainSize code sc
         dsimp only at project
         rw [ds,DeclaredBody.invoke_eq,project]
-        simp [init,Physical.startIn_view,amount,d]
+        simp [init,Physical.startIn_view,amount,d,host]
 
 end RegScript.CSource.PhysicalBody
