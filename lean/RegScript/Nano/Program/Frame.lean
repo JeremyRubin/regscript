@@ -504,12 +504,15 @@ theorem scan_eq (d : Directory) (mode : Bool) (bs : Bytes) :
 
 private def fixture : Directory := ⟨⟨0,1,none⟩,[],0,[[]],[],(0,[0])⟩
 
-#guard match scan fixture false [0x50,0,3,0xb0,0x3f,0,0x60,1,9] with
-  | .code [.loop 0 3 [.atom 3 (.call 0)],.atom 6 (.ordinary 0x60 [1,9])] => true
+#guard match scan fixture false [0x50,0,2,0x5c,0,0x60,1,9] with
+  | .code [.loop 0 2 [.atom 3 (.call 0)],.atom 5 (.ordinary 0x60 [1,9])] => true
   | _ => false
-#guard match scan fixture false [0xb0,20,0,1,1,0x20,0xb0] with | .success => true | _ => false
-#guard match scan fixture true [0xb0,20,0,1,1,0x20,0xb0] with | .invalid => true | _ => false
-#guard match scan fixture false [0xb0,0x3f,1] with | .invalid => true | _ => false
+#guard match scan fixture false [0x53,0,1,1,0xf0,0xb0] with | .success => true | _ => false
+#guard match scan fixture true [0x53,0,1,1,0xf0,0xb0] with | .invalid => true | _ => false
+#guard match scan fixture false [0x53,0,2,2,0x5c,0,0x5c,0,0x5d,0,1,0,0,0,0x5c,0] with
+  | .code [.branch 0 [.atom 4 (.call 0)] [.atom 6 (.call 0)],.atom 8 (.batch _),.atom 14 (.call 0)] => true
+  | _ => false
+#guard match scan fixture false [0x5c,1] with | .invalid => true | _ => false
 #guard (run (body 1) (inputFrame 1 (fun _ _ _ => .marker) false)).any (fun f => f (stopPin 1))
 #guard (run (body 1) (inputFrame 1 (fun _ _ _ => .marker) true)).isNone
 

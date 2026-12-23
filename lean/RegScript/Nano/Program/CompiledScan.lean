@@ -714,8 +714,8 @@ theorem scan_eq (bytes : List UInt8) :
 
 #guard scan [0x00, 0x20] == .complete
 #guard scan [0xc0, 255, 2, 0x20] == .invalid
-#guard scan [0x60, 2, 0x50, 0xb0, 0x20, 0x00] == .success
-#guard scan [0x50, 0, 1, 0x20] == .needsContext
+#guard scan [0x60, 2, 0x50, 0xb0, 0xf0, 0x00] == .success
+#guard scan [0x50, 0, 1, 0xf0] == .needsContext
 #guard scan [0xb0, 62] == .success
 #guard scan [0xb0, 255, 0xb0] == .success
 #guard scan [0xb0, 42] == .complete
@@ -1206,17 +1206,17 @@ private def scanPacked (bs : List UInt8) (depth : Depth) : Result :=
   exact scan_eq bs depth
 
 #guard scan [0x50, 255, 0] ⟨1,0⟩ == .complete
-#guard scan [0x50, 0, 1, 0x20, 0xb0] ⟨1,0⟩ == .success
+#guard scan [0x50, 0, 1, 0xf0, 0xb0] ⟨1,0⟩ == .success
 #guard scan [0x50, 0, 2, 0x60, 1, 0x20] ⟨1,0⟩ == .invalid
 #guard scan [0x50, 0, 3, 0x50, 0, 0] ⟨1,0⟩ == .invalid
 #guard scan [0x50, 0, 3, 0x50, 0, 0] ⟨2,0⟩ == .complete
 #guard scan [0x50, 0, 2, 0x5c, 0] ⟨1,0⟩ == .needsContext
 
-#guard scan [0x53,0,1,1,0x20,0] ⟨0,1⟩ == .success
-#guard scan [0x53,0,0,1,0,0x20] ⟨0,1⟩ == .invalid
+#guard scan [0x53,0,1,1,0xf0,0] ⟨0,1⟩ == .success
+#guard scan [0x53,0,0,1,0,0xf0] ⟨0,1⟩ == .invalid
 #guard scan [0x53,0,0,0] ⟨0,0⟩ == .invalid
 #guard scan [0x53,0,253,0,0,0] ⟨0,1⟩ == .invalid
-#guard scan [0x53,0,0,0,0x20] ⟨0,1⟩ == .success
+#guard scan [0x53,0,0,0,0xf0] ⟨0,1⟩ == .success
 
 end Interval
 
