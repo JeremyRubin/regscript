@@ -307,9 +307,11 @@ selector list denotes either one scalar source or a group of entries from memory
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
 The historical flat-leaf editor also recognizes `RIPEMD160`, `SHA1`, and
-`HASH160`. In the current leaf (`0xda`), those headers are reserved
-`SUCCESS` markers. A marker in main or a routine accepts the spend as soon as the scan
-reaches it, even in an unused routine.
+`HASH160`. The proposed extension assigns them operation bytes `10`, `0d`
+and `0f`, respectively. All three are `SUCCESS` markers in the base
+leaf (`0xda`). The historical RIPEMD-160 byte `0c` now selects `MULADD`.
+A marker accepts the spend as soon as the scan reaches it, even in an
+unused routine.
 [Scan rules](../../register-script.md#scan-for-success) ·
 [Proposed legacy hash extension](../../register-script-legacy-hashes.md)
 

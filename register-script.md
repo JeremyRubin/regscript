@@ -1802,9 +1802,6 @@ values, directory data and scan scratch space are additional storage.
 
 ## Verification
 
-The linked interpreters, executable models and proofs cover the
-instruction encoding at revision `6d32903a`.
-
 The [Lean capacity proof](lean/RegScript/PageSchedule.lean) applies to
 any number of slots. For a fixed execution, the [trace proof](lean/RegScript/ExecutionTrace.lean)
 gives one sequence of reads that works for every schedule. A stale
@@ -1996,7 +1993,7 @@ Each row is a complete program with an empty witness stream.
 | `00 20 ff fd 03 00 f0` | Fail during the scan. ID 3 has a nonminimal encoding. |
 | `00 20 02 ff 03 52 20` | Fail on execution. Both `ff` and `03` are literal data. |
 
-### Reference interpreter and fixtures at revision `6d32903a`
+### Reference interpreter and fixtures
 
 The reference interpreter authenticates and scans the leaf, executes
 programs with no success marker, and reports the charged work. Its
@@ -2007,33 +2004,13 @@ aggregates from the caller.
 [Indexed hashing](demo/indexed_hash.py) ·
 [Policy values](demo/register_policy.py) · [Transaction checks](demo/register_auth.py)
 
-The following table documents the earlier encoding. The playground replays
-the [current scan vectors](#scan-vectors-for-the-revised-encoding).
-
-These scan vectors assume an authenticated `da` leaf with one empty stream
-item. Each row gives **main only**. Prefix it with `00 00` for the complete program.
-
-| Program bytes (hex) | Result |
-| --- | --- |
-| `b0 14 11 03 01 b0 13 20 f0` | Succeed. The false arm contains `SUCCESS`. The true arm's failing `VERIFY` never executes. |
-| `b0 00 01 f0 b0 13 20` | Fail during execution. The `f0` is a one-byte literal, and `VERIFY` receives the empty string. |
-| `b0 00 02 f0` | Fail during the scan. The two-byte literal is truncated. |
-| `f0 b0 00 02` | Succeed at the first byte. |
-| `b0 0f 20 f0` | Succeed at `b0 0f`. The scan stops before `20 f0`. |
-| `b0 00 02 b0 0f` | Succeed after execution. The two literal bytes are data. |
-| `b0 1b ff b0 13 20` | Succeed at the unassigned `b0 1b` marker without executing the failing `VERIFY`. |
-| `bf 10` | Succeed upon reading the reserved operation byte. |
-| `bf 21` | Succeed upon reading the reserved operation byte. |
-| `bf 20` | Fail during the scan. The multiplication operands are missing. |
-| `bf 23` | Succeed at the effect-only header with a nonzero destination. |
-| `b0 23 00 02` | Succeed at the unassigned curve ID 2. |
-| `b0 23 00 fd 02 00 f0` | Fail during the scan. The ID has a nonminimal CompactSize encoding. |
-| `bf 25 10` | Fail during the scan. The second `XOR` source is missing. |
-| `b0 25 11 13 c0 ff 01 02` | Succeed after execution. The XOR of the one-byte constants `01` and `03` is `02`. |
-| `bf` | Fail during the scan. The family `b` operation byte is missing. |
-| `5f` | Succeed at the one-byte marker. The assigned `REPEAT` header is `50`. |
-| `b1 13` | Succeed at the two-byte marker. The assigned `VERIFY` encoding uses destination zero. |
-| `b0 1e 80 b0 13 20` | Fail during execution. The reserved timelock consumes `80` as its operand and the subsequent `VERIFY` fails. |
+The playground replays the [scan vectors](#scan-vectors-for-the-revised-encoding)
+in both the WebAssembly interpreter and the debugger. Run
+`make -C interpreter check-packed` to compare the native interpreter
+with the Python reference on the current byte layouts.
+[Conformance cases](demo/test_register_packed.py) ·
+[Signed program sizes](studies/program-sizes.csv) ·
+[Native timings](studies/pricing/README.md#signed-transaction-replay)
 
 From the repository root, replay the 182-byte verifier with
 `python3 demo/register_stream.py --bip`. Its unpadded signed example
