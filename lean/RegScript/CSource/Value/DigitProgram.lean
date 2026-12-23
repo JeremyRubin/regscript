@@ -49,8 +49,41 @@ private def conditions : Expr → List Expr → Option (List Expr)
     return rest
   | _, _ => none
 
+/-- The packed fields encode width and count minus one. Match the
+promotions and assignments before interpreting them as unsigned bytes. -/
+private def packed : Stmt → Bool
+  | .block [
+      .declare [⟨"hi","uint8_t",none,none,false⟩,⟨"lo","uint8_t",none,none,false⟩],
+      .branch (.op "||" "int" (.op "||" "int" (.op "||" "int" hi lo) off)
+        (.unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Machine *, uint8_t, RsSpan *)"
+          (.fn "rs_source" "_Bool (Machine *, uint8_t, RsSpan *)"))
+          [.load (.param "m" "Machine *"),.convert .integral "uint8_t" (.op ">>" "int"
+            (.convert .integral "int" (.load (.var "hi" "uint8_t"))) (.num 1 "int")),
+            .unary "&" "RsSpan *" (.var "value" "RsSpan")])))
+        (.ret (.convert .truth "_Bool" (.num 0 "int"))) .absent,
+      .eval (.op "=" "uint8_t" (.var "count" "uint8_t") (.convert .integral "uint8_t"
+        (.op "+" "int" (.op "|" "int" (.op "<<" "int" (.op "&" "int"
+          (.convert .integral "int" (.load (.var "hi" "uint8_t"))) (.num 1 "int")) (.num 5 "int"))
+          (.op ">>" "int" (.convert .integral "int" (.load (.var "lo" "uint8_t"))) (.num 3 "int")))
+          (.num 1 "int")))),
+      .eval (.op "=" "uint8_t" (.var "width" "uint8_t") (.convert .integral "uint8_t"
+        (.op "+" "int" (.op "&" "int" (.convert .integral "int" (.load (.var "lo" "uint8_t")))
+          (.num 7 "int")) (.num 1 "int"))))] =>
+    reads "hi" hi && reads "lo" lo && reads "offset" off
+  | _ => false
+
+def unpack (hi lo offset : UInt8) : UInt8 × Args :=
+  (hi >>> 1,⟨offset,(lo &&& 7) + 1,(((hi &&& 1) <<< 5) ||| (lo >>> 3)) + 1⟩)
+
+theorem unpack_bounds (hi lo offset : UInt8) :
+    let (src,a) := unpack hi lo offset
+    src < 128 ∧ 1 ≤ a.width ∧ a.width ≤ 8 ∧ 1 ≤ a.count ∧ a.count ≤ 64 := by
+  simp only [unpack]
+  bv_decide
+
 structure Body where
   tests : List Expr
+  capacity : Expr
   price : Expr
   fill : Stmt
   length : Expr
@@ -61,7 +94,9 @@ private def parse (p : Program) : Option Body := do
   let .block [.declare [⟨"value","RsSpan",none,none,false⟩],
       .declare [⟨"offset","uint8_t",none,none,false⟩,⟨"width","uint8_t",none,none,false⟩,
         ⟨"count","uint8_t",none,none,false⟩,⟨"result","uint8_t[64]",none,none,false⟩],
-      .branch (.op "||" "int" tests (.unary "!" "int" (.call "_Bool"
+      .branch (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
+        fields (.branch tests (.ret (.convert .truth "_Bool" (.num 0 "int"))) .absent),
+      .branch (.op "||" "int" capacity (.unary "!" "int" (.call "_Bool"
         (.convert .function "_Bool (*)(Machine *, size_t)" (.fn "debit" "_Bool (Machine *, size_t)"))
         [.load (.param "m" "Machine *"),price])))
         (.ret (.convert .truth "_Bool" (.num 0 "int"))) .absent,
@@ -71,7 +106,8 @@ private def parse (p : Program) : Option Body := do
          .load (.literal "RsSpan" (.init "RsSpan" [
            .convert .noop "const uint8_t *" (.convert .array "uint8_t *" (.var "result" "uint8_t[64]")),
            length]))])] := p.body | none
-  return ⟨← conditions tests [],price,fill,length⟩
+  guard (packed fields)
+  return ⟨← conditions tests [capacity],capacity,price,fill,length⟩
 
 def body := (parse imported.val).get (by rfl)
 
@@ -131,5 +167,32 @@ theorem charge_eq (abi : Charge.SizeABI) (a : Args) {len : Nat} (small : len ≤
     decide_eq_true_eq,Args.fits,ValueDigits.fits_iff]
   repeat' split
   all_goals first | rfl | omega
+
+/-- Packed fields need only the common bit-capacity check. The
+range checks in the base path hold by construction. -/
+def packedCharge (abi : Charge.SizeABI) (hi lo offset : UInt8) (len : Nat) :=
+  check abi (unpack hi lo offset).2 len [body.capacity]
+
+theorem packedCharge_eq (abi : Charge.SizeABI) (hi lo offset : UInt8)
+    {len : Nat} (small : len ≤ 520) :
+    let a := (unpack hi lo offset).2
+    packedCharge abi hi lo offset len = some (if a.fits len then some a.count.toNat else none) := by
+  let a := (unpack hi lo offset).2
+  have bounds : 1 ≤ a.width ∧ a.width ≤ 8 ∧ 1 ≤ a.count ∧ a.count ≤ 64 :=
+    (unpack_bounds hi lo offset).2
+  simp only [UInt8.le_iff_toNat_le] at bounds
+  change 1 ≤ a.width.toNat ∧ a.width.toNat ≤ 8 ∧ 1 ≤ a.count.toNat ∧ a.count.toNat ≤ 64 at bounds
+  have w1 : ¬a.width.toNat < 1 := by omega
+  have w8 : ¬a.width.toNat > 8 := by omega
+  have c1 : ¬a.count.toNat < 1 := by omega
+  have c64 : ¬a.count.toNat > 64 := by omega
+  apply Eq.trans _ (charge_eq abi a small)
+  change packedCharge abi hi lo offset len =
+    (if decide (a.width.toNat < 1) then some none
+    else if decide (a.width.toNat > 8) then some none
+    else if decide (a.count.toNat < 1) then some none
+    else if decide (a.count.toNat > 64) then some none
+    else packedCharge abi hi lo offset len)
+  simp only [decide_eq_true_eq,w1,w8,c1,c64,if_false]
 
 end RegScript.CSource.DigitProgram
