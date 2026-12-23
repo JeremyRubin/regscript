@@ -12,7 +12,7 @@ from compact_zstd import restore
 from page_schedule import schedule_size
 from p2mr_transport import WHOLE_LIMIT, encode_program
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, reserve_transaction
+from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, reserve_transaction, scan_program
 from replay import upstream_fixture
 from routines.release_replay import Differential, TRANSCRIPT, check_invalid, check_transcript
 from script_vm import serialize_witness
@@ -33,6 +33,8 @@ def replay(vm, upstream, output, *, batched=True, diagnostic=None):
         profile = trace
     proof = b"".join(chunks)
     program, banks, cursors = compile_program(profile, batched=batched)
+    if scan_program(program)[2]:
+        raise ValueError("compiled verifier contains a success marker")
     tx = spend(program)
     plans = {}
     if len(program) > WHOLE_LIMIT:
@@ -59,7 +61,8 @@ def replay(vm, upstream, output, *, batched=True, diagnostic=None):
     transport = serialize_witness([proof, item, tx.control_block])
     base = 3 * len(tx.serialize())
     report = dict(raw_weight=base + len(tx.serialize(raw)), external_weight=base + len(tx.serialize(transport)),
-                  program_bytes=len(program), stream_bytes=len(stream), banks=banks, peak_cursor_bytes=4 * cursors,
+                  program_bytes=len(program), stream_bytes=len(stream), item_bytes=len(item),
+                  banks=banks, peak_cursor_bytes=4 * cursors,
                   declared_bytes=sum((w if w <= 520 else w - 518) * n for w, n in banks),
                   program_sha256=sha256(program).hexdigest(), stream_sha256=sha256(stream).hexdigest(),
                   proof_bytes=len(proof), proof_sha256=sha256(proof).hexdigest(),

@@ -9,14 +9,71 @@ from query_loop import query_blocks, match_queries
 from register_deque import BankOp, bank_op, batch, call_routine, deque_program, uint
 from register_fips205 import static_repeat
 from register_policy import word
-from register_vm import policy_const
+from register_encoding import branch, constant, hash_segments, slice_value, verify, verify_equal
+from register_vm import PolicyOp, policy_op
 from routines.compiler import Calls
 from routines.outline import emit_region, outline
-from stwo import P, PRIME, lift, optimize
+from routines.field_words import lower as lower_word
+from stwo import AUX, P, PRIME, TMP, lift, optimize
+
+
+def packed_step(step, args, dsts):
+    """Emit packed instructions for both scalar calls and outlined arithmetic."""
+    op = step.op
+    dst = dsts[0] if dsts else None
+    if op == "read_num":
+        return policy_op(PolicyOp.LOAD32, dst) + policy_op(PolicyOp.LT, TMP, dst, PRIME) + verify(TMP)
+    if op == "mul":
+        return policy_op(0xb0 + AUX, dst, *args)
+    if op == "bit":
+        return slice_value(dst, args[0], 63 - step.param, 1, 8)
+    if op == "low_bits":
+        return slice_value(dst, args[0], 64 - step.param, step.param, 8)
+    if op == "slice":
+        return slice_value(dst, args[0], step.param, step.outputs[0].limit, byte_units=True)
+    if op == "verify":
+        return verify(args[0])
+    if op in ("equal", "num_equal"):
+        # Numerical operands have already been normalized to eight-byte words.
+        return verify_equal(*args)
+    if op == "sha":
+        return hash_segments(dst, 32, *args)
+    if op == "ordered_hash":
+        flag, a, b = args
+        return branch(flag, hash_segments(dst, 32, b, a), hash_segments(dst, 32, a, b))
+    if op == "swap_if":
+        flag, a, b = args
+        x, y = dsts
+
+        def pair(left, right):
+            return policy_op(PolicyOp.MOVE, x, left) + policy_op(PolicyOp.MOVE, y, right)
+
+        return branch(flag, pair(b, a), pair(a, b))
+    if op == "subtract_if_ge":
+        a, b, flag = args
+        return branch(flag, policy_op(PolicyOp.SUB, dst, a, b), policy_op(PolicyOp.MOVE, dst, a))
+    if op == "loop_literal":
+        def select(start, end):
+            if end - start == 1:
+                return constant(dst, step.param[start])
+            mid = (start + end) // 2
+            return (constant(AUX, word(mid)) + policy_op(PolicyOp.LT, AUX, 0x30, AUX)
+                    + branch(AUX, select(start, mid), select(mid, end)))
+        return select(0, len(step.param))
+    if op in ("read", "uint_le", "hash_field", "unsigned_bytes", "bit_window", "mod",
+              "add", "sub", "lt", "le", "ge", "and", "not", "cat", "reverse"):
+        return lower_word(step, args, dsts, extract=slice_value, branch=branch)
+    raise ValueError(f"unsupported packed operation {op}")
 
 
 class Region(Calls):
     """Retain the register ABI chosen by the existing arithmetic outliner."""
+    lower = staticmethod(packed_step)
+
+    @staticmethod
+    def slice_bytes(dst, src, offset, size, *, indexed=False):
+        return slice_value(dst, src, offset, size, byte_units=True, indexed=indexed)
+
     def __init__(self):
         self.rows = []
 
@@ -32,10 +89,8 @@ def value_widths(steps):
 
     for step in steps:
         for value in step.outputs:
-            if value.kind == "num" or step.op == "bit_window":
+            if value.kind in ("num", "bool") or step.op == "bit_window":
                 span = (8, 8)
-            elif value.kind == "bool":
-                span = (0, 1)
             elif step.op == "hash_field":
                 span = (0, 9)
             elif step.op == "unsigned_bytes":
@@ -59,7 +114,7 @@ def value_widths(steps):
 
 def load_register(dst, operand):
     if isinstance(operand, bytes):
-        return policy_const(dst, operand)
+        return constant(dst, operand)
     bank, age = operand
     if age < 64:
         return bank_op(BankOp.READ, bank, dst, age)
@@ -141,8 +196,8 @@ class Banks:
 
 def routines(prefix):
     def frequent(counter, limit, used=()):
-        candidates = ((n * (len(b) - 3) - len(b), b) for b, n in counter.items()
-                      if len(b) > 3 and n > 1 and b not in used)
+        candidates = ((n * (len(b) - 2) - len(b), b) for b, n in counter.items()
+                      if len(b) > 2 and n > 1 and b not in used)
         return [b for savings, b in sorted(candidates, reverse=True)[:limit] if savings > 0]
 
     plain = frequent(Counter(body for _, body, _ in prefix), 74)
@@ -232,16 +287,16 @@ def compile_program(profile, *, batched=True):
     query, columns = match_queries(queries)
     exports = [v for choices in columns.values() for v in choices]
     # Regions 0 and 1 hold spills and staged returns in this leaf.
-    prefix, aliases = outline(prefix, exports, banks=True)
+    prefix, aliases = outline(prefix, exports, banks=True, emit=packed_step)
     columns = {v: tuple(aliases.get(x, x) for x in choices) for v, choices in columns.items()}
     for step in query:
         if step.op == "loop_literal":
             value, = step.outputs
             lengths = list(map(len, step.param))
             spans[value] = (8, 8) if value.kind == "num" else (min(lengths), max(lengths))
-    query, _ = outline(query, (), banks=True)
+    query, _ = outline(query, (), banks=True, emit=packed_step)
     setup, loop = Region(), Region()
-    setup.call(policy_const(PRIME, word(P)), (), ())
+    setup.call(constant(PRIME, word(P)), (), ())
     emit_region(setup, prefix, (v for choices in columns.values() for v in set(choices)))
     emit_region(loop, query)
     banks = Banks(spans)

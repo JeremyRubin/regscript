@@ -55,7 +55,11 @@ def check_invalid(vm, profile, program, chunks, make_spend=spend):
         except ScriptFailure as failure:
             expected = {"truncated stream": "witness stream exhausted",
                         "surplus stream byte": "unconsumed witness stream bytes"}
-            if str(failure) != expected.get(label, "register policy verification failed"):
+            reason = "register policy verification failed"
+            if tx.control_block[0] & 0xfe == register_vm.DEQUE_LEAF_VERSION:
+                # Packed range checks use VERIFY. Transcript comparisons use VERIFY_EQUAL.
+                reason = "verification failed" if label.startswith("field word ") else "register equality failed"
+            if str(failure) != expected.get(label, reason):
                 raise ValueError(f"unexpected reference rejection for {label}: {failure}") from failure
         else:
             raise ValueError(f"reference accepted {label}")

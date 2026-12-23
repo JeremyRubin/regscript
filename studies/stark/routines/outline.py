@@ -29,7 +29,7 @@ def operands(step):
     return step.inputs[:1] if step.op == "mod" else step.inputs
 
 
-def field_routine(steps, outputs, *, banks):
+def field_routine(steps, outputs, *, banks, emit=lower):
     """Use local registers and immutable stack slots until this trace returns."""
     arguments = {}
     defined = set()
@@ -88,7 +88,7 @@ def field_routine(steps, outputs, *, banks):
         # consumed input. An in-place reduction also avoids a redundant MOVE.
         inplace = step.op == "mod" and src[0] in REGISTERS and src[0] not in registers.values()
         reg = src[0] if inplace else available(inputs)
-        code.extend(lower(step, src, [reg]))
+        code.extend(emit(step, src, [reg]))
         result, = step.outputs
         if last.get(result, -1) > i:
             registers[result] = reg
@@ -110,7 +110,7 @@ def field_routine(steps, outputs, *, banks):
     return Step("field_routine", tuple(arguments), tuple(outputs), (bytes(code),), steps[0].trace)
 
 
-def outline(steps, exports, *, banks=False):
+def outline(steps, exports, *, banks=False, emit=lower):
     last = last_uses(steps, exports)
     result = []
     for _, group in groupby(enumerate(steps), key=lambda t: t[1].trace):
@@ -122,7 +122,7 @@ def outline(steps, exports, *, banks=False):
         # Component-wise arithmetic already compresses well as scalar calls.
         if {"mul", "sub"} <= ops <= FIELD_OPS:
             outputs = [v for step in trace for v in step.outputs if last.get(v, -1) > end]
-            routine = field_routine(trace, outputs, banks=banks)
+            routine = field_routine(trace, outputs, banks=banks, emit=emit)
             if routine is not None:
                 result.append(routine)
                 continue
