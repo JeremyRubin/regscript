@@ -1,5 +1,10 @@
 # Historical RegScript profiles
 
+Use this page to interpret older fixtures, including the
+[Recursive Stwo result-tape replay](stark/routines/release.md).
+The [current RegScript specification](../register-script.md#specification)
+defines the proposed leaf and its execution rules.
+
 The reference implementations replay two earlier experiments. Their
 control headers are `e9` for the flat `e8` leaf and `f7` for the
 result-tape `f6` leaf. Both have fifteen registers and two initially
@@ -62,8 +67,9 @@ that visit's local results. A routine body's length is bounded by its
 enclosing authenticated program and the physical witness limit. Each
 ordinary short `REPEAT` inside it retains its one-byte body length.
 
-For the historical result-tape program, debit one unit per definition and per executed
-schedule token. Each bound argument and each appended result costs
+For these work charges, `U(x) = ceil(x/8)`. Debit one unit per
+definition and per executed schedule token. Each bound argument and
+each appended result costs
 `U(value bytes)`. A selection additionally costs one unit per candidate.
 Each reset of all distance predictors costs `U(4 × sum of argument
 counts)`. Body instructions pay their ordinary charges. These rates

@@ -61,50 +61,81 @@ limit bounds the sum of those reservations.
 
 ## Specification
 
-[Language and execution](#language-and-execution) ·
+[Language and execution](#language-and-execution) · [Assembly](#assembly) ·
+[Tokens and operand types](#tokens-and-operand-types) ·
+[Execution rules](#execution-rules) · [Instructions](#instructions) ·
 [Encoding and operands](#encoding-and-operands) ·
 [Costing and static analysis](#costing-and-static-analysis)
 
 ### Language and execution
 
-The **witness stream** is one witness item containing the program’s
-input bytes in the order it reads them. In Tapscript, individual
-witness arguments become separate elements on the initial stack.
-In RegScript, the program reads fields from the stream into registers
-or memory. For example, `READ r1 64;` takes the next 64 bytes as one
-value. The stream needs no separate length prefix for that field.
-For a variable-length field, `ARG` reads a length followed by the
-value.
+Many spending rules repeat a small calculation over a long signature
+or proof. RegScript lets the program read the input in order, keep
+only the values it needs for the next step and encode the repeated
+calculation once. A validator can determine the program's memory
+layout before executing the first instruction.
 
-A RegScript program checks a spending rule and keeps intermediate
-values in registers and memory. It can name reusable routine bodies,
-choose a branch, and repeat a block a bounded number of times.
+The **witness stream** is one witness item containing the input bytes
+in the order the program reads them. The program chooses where each
+field ends. For a fixed-size field, `READ r0 32;` takes the next 32
+bytes and places them in register `r0`. For a variable-size field,
+`ARG r0;` reads a CompactSize length followed by that many bytes.
 
-#### Assembly grammar and tokens
+Suppose the stream contains three 32-byte fields `A`, `B` and `C`.
+The following program checks that `H(H(A || B) || C)` equals the
+digest in the last instruction, where `H` is SHA256 and `||` denotes
+concatenation.
 
-The assembler program accepts the syntax below. The consensus input
-is the encoded program. Mnemonics are case-insensitive.
-Whitespace separates tokens and can include newlines. A comment starts
-with `#` and ends at the next line. Use a semicolon after an
-instruction or declaration and braces around a block.
+```text
+MAIN {
+    READ r0 32;
+    REPEAT(0..=1) {
+        READ r1 32;
+        HASH r0 32 r0 r1;
+    }
+    VERIFY_EQUAL r0 0xa7f2fad943905535b10ccf63c832802ed84eaffb15e4fb6bee86a817c35eb833;
+}
+```
 
-The instruction tables use `(name:type)` to show what each operand
-accepts. For example, `BREAD (dst:reg) (region:region-id) (age:entry-age)`
-takes a register, a memory region ID, and an age. Write
-`BREAD r3 m2 5;` in assembly. The parentheses around annotated
-operands and the annotations themselves are only part of the
-notation. Literal punctuation, such as the parentheses in
-`REPEAT(0..=3)`, is part of the assembly.
+The first `READ` puts `A` in `r0`. The loop runs twice. On the first
+visit, `READ` puts `B` in `r1` and `HASH` replaces `r0` with the digest
+of `A || B`. On the second, `C` takes the place of `B` and the same
+`HASH` instruction combines the previous digest with `C`. The loop
+can process more fields using the same two registers.
 
-Square brackets around an operand or clause mark it optional, as
-in `[PAD (out:u8[1..255])]`. Inside a type, brackets specify a
-size or inclusive range. `u8[1..255]` restricts the numeric value,
-while `hex[0..520]` counts decoded bytes and `scalar[8]` requires
-the resolved value to be exactly eight bytes.
+A matching stream consists of 32 copies of `00`, then 32 of `01`,
+then 32 of `02`. A different digest fails `VERIFY_EQUAL`. An extra
+byte fails the [stream exhaustion check](#entry-and-exit).
 
-In the grammar below, quoted text is literal. Square brackets enclose
-an optional part, braces enclose a part that can repeat zero or more
-times, and `|` separates alternatives.
+Each of the fifteen registers holds a byte string. For larger
+collections, a program can use the default 1,000-slot queue or
+declare [memory regions](#declared-memory-and-shared-code) with
+their own widths and capacities. A [cursor](#program-wide-cursors)
+remembers how far back to read from the newest entry in a region.
+
+`IF` selects a branch. `REPEAT` gives a block a fixed iteration count.
+`CALL` lets several parts of a program share a [routine](#shared-code).
+Reusing code saves program bytes. Each execution of that code still
+draws on the transaction's [work budget](#work-accounting).
+
+### Assembly
+
+We first specify the abstract grammar of RegScript and the meaning
+of its instructions. [Encoding and operands](#encoding-and-operands)
+then defines the byte representation used for consensus.
+
+Write the optional `BUDGET` first, then any memory declarations and
+routines. The final block, `MAIN`, is the entry point. Enclose blocks
+in braces. Use a semicolon after each ordinary instruction, each
+`CALL` and each declaration without a body.
+
+Mnemonics are case-insensitive. Whitespace separates tokens and can
+include newlines. A comment starts with `#` and runs to the end of
+the line.
+
+Quoted text is literal. Square brackets enclose an optional part.
+Braces enclose a part that can repeat zero or more times, and `|`
+separates alternatives.
 
 ```text
 program     = [budget] {memory-decl} {routine} "MAIN" block
@@ -131,9 +162,11 @@ argument    = hex | cursor-argument
 call-mode   = "CLOBBER" | "RESTORE"
 ```
 
-`instruction` denotes an ordinary instruction from the tables below.
-The grammar lists calls and block forms separately.
-See [Shared code](#shared-code) for calls inside routines.
+`instruction` denotes an ordinary instruction from the
+[instruction tables](#instructions). The grammar lists calls and
+block forms separately. See [Shared code](#shared-code) for calls
+inside routines.
+
 The assembler accepts `RAW hex;` to insert bytes or supply a complete
 encoded program.
 
@@ -145,12 +178,19 @@ branches. A disassembler can still display such programs and identify
 the marker. The [consensus rule for `SUCCESS`](#scan-for-success)
 applies to the encoded program.
 
+### Tokens and operand types
+
+The [assembly grammar](#assembly) uses the following tokens for
+literals, names and declarations. For instruction arguments, see
+[operand types](#operand-types) and [scalar and vector sources](#scalar-and-vector-sources).
+
 | Token | Meaning |
 | --- | --- |
 | `hex` | `0x` followed by pairs of hexadecimal digits. Bare `0x` is the empty byte string. |
 | `u8`, `u16` | An unsigned number of 8 or 16 bits, respectively. Both accept decimal and hexadecimal. |
 | `reg` | One of `r0` through `r14`. |
 | `dest` | A `reg` or `push(m0)`. The push requires a free slot in `m0`. |
+| `label` | `@` followed by a case-sensitive name of ASCII letters, digits and underscores, beginning with a letter. |
 | `region-id` | A region ID `m0` through `m63` in the active layout. A memory instruction with both short and extended forms also accepts `long:mN` to request its extended form. |
 | `routine-id`, `cursor-id` | A declared routine `f0` through `f254` or a declared cursor `c0` through `c254`, respectively. IDs are zero-based decimal numbers. |
 | `previous-routine-id` | The immediately preceding routine ID. |
@@ -162,17 +202,34 @@ applies to the encoded program.
 | `last` | Last ordinal in 0–255. |
 | `cursor-argument` | A cursor ID such as `c0`, optionally followed by `=`, `+=` or `-=` and a nonnegative decimal integer. Absolute ages fit uint32 and signed deltas fit int32. |
 
+#### Reading the instruction tables
+
+The instruction tables use `(name:type)` to show what each operand
+accepts. For example, `BREAD (dst:reg) (region:region-id) (age:entry-age)`
+takes a register, a memory region ID, and an age. Write
+`BREAD r3 m2 5;` in assembly. The parentheses around annotated
+operands and the annotations themselves are only part of the
+notation. Literal punctuation, such as the parentheses in
+`REPEAT(0..=3)`, is part of the assembly.
+
+Square brackets around an operand or clause mark it optional, as
+in `[PAD (out:u8[1..255])]`. Inside a type, brackets specify a
+size or inclusive range. `u8[1..255]` restricts the numeric value,
+while `hex[0..520]` counts decoded bytes and `scalar[8]` requires
+the resolved value to be exactly eight bytes.
+
+#### Operand types
+
 | Operand type | Accepted forms |
 | --- | --- |
 | `entry-age` | An unsigned 32-bit immediate, a register holding an eight-byte word, a loop-relative form such as `i+2`, or a `cursor-argument`. See [memory ages](#memory-instructions-and-operands) for all forms and bounds. |
-| `scalar` | One byte-string source from the table below. |
+| `scalar` | One [byte-string source](#scalar-and-vector-sources). |
 | `word-source` | A scalar interpreted as an [eight-byte arithmetic word](#arithmetic-and-comparisons). Register and memory values must be exactly eight bytes. Small constants, the empty string literal, zero strings and `i` supply words directly. |
 | `reduction` | One of the six modes in [Byte reductions](#byte-reductions). |
 | `reduction-source` | A `u8` to repeat across all positions, or a `scalar` of exactly the same length as the left input. |
 | `slice-source` | A scalar spelled as a register, `bN`, `z""`, `zN` or `i`. Use `BREAD` to load a memory entry into a register before slicing it. |
 | `slice-unit` | `bits`, `bytes`, `bits[i]` or `bytes[i]`. The indexed forms require an active loop. |
 | `byte-unit` | `bytes` or `bytes[i]`. |
-| `label` | `@` followed by a case-sensitive name of ASCII letters, digits and underscores, beginning with a letter. |
 | `program-offset` | An unsigned 22-bit byte offset, a label naming its start, or a numeric label property. |
 | `program-length` | A byte count from 1 through 520, given as a number or a numeric label property. |
 | `program-range` | A label on a `CODEBLOCK` or `CONST` payload, optionally followed by a half-open byte range such as `[2..5]`. |
@@ -187,6 +244,8 @@ applies to the encoded program.
 | `curve-name` | `secp256k1` or `P-521`. |
 | `curve-field` | A big-endian hex literal of 1–66 bytes. All six fields in one explicit curve load must have the same length. |
 | `argument` | A hex literal of 0–520 bytes or a `cursor-argument`. |
+
+#### Scalar and vector sources
 
 A **scalar** is a single byte-string source. In assembly, `bN` names
 a one-byte constant and `mN` names a memory region. For example,
@@ -213,12 +272,11 @@ contributes them in oldest-to-newest order. Resolve operands from
 left to right before writing the result. The expanded vector has
 at most 64 segments.
 
-`||` concatenates byte strings. `BE(x,n)` encodes an unsigned integer
-as exactly `n` big-endian bytes and fails on overflow. Interpret
-unsigned byte strings as big-endian, with the empty string
-representing zero. Bit offsets count from the most significant bit of
-the first byte. Arithmetic on offsets, lengths, widths, counts and
-work balances is exact.
+### Execution rules
+
+The program directory determines the initial [memory layout](#declared-memory-and-shared-code)
+and which [routines](#shared-code) are available. All routines share
+the witness stream, memory regions, cursors and work budget with `MAIN`.
 
 #### Entry and exit
 
@@ -236,6 +294,15 @@ must be exhausted. Registers and memory can retain values.
 Use `VERIFY` or another checking instruction to enforce a condition
 computed by the program.
 [Witness and leaf framing](#witness-and-leaf-framing)
+
+#### Values and notation
+
+`||` concatenates byte strings. `BE(x,n)` encodes an unsigned integer
+as exactly `n` big-endian bytes and fails on overflow. Interpret
+unsigned byte strings as big-endian, with the empty string
+representing zero. Bit offsets count from the most significant bit of
+the first byte. Arithmetic on offsets, lengths, widths, counts and
+work balances is exact.
 
 <a id="declared-deques-and-shared-code"></a>
 
@@ -515,23 +582,23 @@ The second call reads age 2 again. The first write changed
 which value was at that age. The cursor remembers the number 2
 across the write.
 
-#### Instructions
+### Instructions
 
-The tables below define each instruction's operands and effect.
-See [operand types](#assembly-grammar-and-tokens) for the accepted
-forms. An instruction that returns a value writes it to `dst` unless
-stated otherwise.
+The tables below define each instruction's [operands](#operand-types)
+and effect. An instruction that returns a value writes it to `dst`
+unless stated otherwise.
 
 [Memory instructions](#memory-instructions-and-operands) ·
 [Routines and calls](#shared-code) · [Batches](#batched-calls) ·
 [Constants and witness reads](#constants-and-witness-reads) ·
-[Control flow](#control-flow) ·
+[Control flow](#control-flow) · [Registers and destinations](#registers-and-result-destinations) ·
 [Byte strings and bitwise operations](#byte-strings-and-bitwise-operations) ·
-[Arithmetic and comparisons](#arithmetic-and-comparisons) ·
+[Naming program bytes](#naming-program-bytes) ·
+[Arithmetic and comparisons](#arithmetic-and-comparisons) · [Byte reductions](#byte-reductions) ·
 [Hashing and Merkle paths](#hashing-and-merkle-paths) ·
 [Transaction signatures](#transaction-signatures) · [Timelocks](#timelocks)
 
-##### Constants and witness reads
+#### Constants and witness reads
 
 | Assembly | Execution |
 | --- | --- |
@@ -575,7 +642,7 @@ accepts zero through eight bytes including padding. `PACK` emits the
 shortest representation, with an empty string for zero. An unassigned format fails on execution. All three serialization
 instructions interpret their sources as byte strings.
 
-##### Control flow
+#### Control flow
 
 | Assembly | Execution |
 | --- | --- |
@@ -600,7 +667,7 @@ arbitrary byte string, use `NOT` and exchange the two arms. To keep
 the arms in order, use `BOOLOR r1 r0 z""` or two applications of
 `NOT` to convert the input to a boolean word.
 
-##### Registers and result destinations
+#### Registers and result destinations
 
 | Assembly | Execution |
 | --- | --- |
@@ -615,7 +682,7 @@ Use `COUNT` and `BREAD` to inspect a memory region, `BWRITE`
 to update a live entry, and `PUSH`, `PUSHFRONT`, `POP` or `POPFRONT`
 to add or remove entries.
 
-##### Byte strings and bitwise operations
+#### Byte strings and bitwise operations
 
 | Assembly | Execution |
 | --- | --- |
@@ -674,7 +741,7 @@ For example, this five-byte program copies itself into `r0`.
 MAIN { SLICE BYTES r0 PROGRAM 0 5; }    # 00 30 8f 00 05
 ```
 
-##### Naming program bytes
+#### Naming program bytes
 
 <a id="op-codeblock"></a>
 
@@ -750,7 +817,7 @@ For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
 
 `VERIFY_EQUAL` writes no result.
 
-##### Arithmetic and comparisons
+#### Arithmetic and comparisons
 
 `IF`, `ADD`, `SUB`, `MUL`, `MULADD`, `NUMEQUAL` and `LT` have
 numeric source positions. A named register in such a position must
@@ -813,7 +880,7 @@ For example, `MUL` with both inputs equal to $M$ returns high $M-1$
 and low $1$. `MULADD` with all four inputs equal to $M$ returns $M$
 in both halves.
 
-##### Byte reductions
+#### Byte reductions
 
 A small set of bytewise distances and products lets programs check
 digit sums, ranges and differences between strings.[^reductions]
@@ -851,7 +918,7 @@ does not fit the requested output width.
     bytes and `HAMMING` counts differing bits. `DOT` computes a weighted
     sum, including a sum over positions selected by a zero-one mask.
 
-##### Hashing and Merkle paths
+#### Hashing and Merkle paths
 
 | Assembly | Execution |
 | --- | --- |
@@ -863,7 +930,7 @@ For double SHA256, hash the full first digest. For example,
 `HASH r0 32 r1 r2; HASH r0 32 r0;` computes double SHA256 of
 `r1 || r2` without storing the concatenation.
 
-###### Addressed hashing
+##### Addressed hashing
 
 In assembly, write `w:n` as the address field width and digest width
 in bytes, for example `4:16`. Require `1 ≤ w ≤ 8` and
@@ -901,7 +968,7 @@ with `H(P || BE(h,w) || BE(index,w) || left || right)`. Return the final
 node. The index may retain high bits above the folded levels. This makes
 the parent address usable in an enclosing tree.
 
-##### Transaction signatures
+#### Transaction signatures
 
 | Assembly | Execution |
 | --- | --- |
@@ -961,7 +1028,7 @@ decide how to handle its empty slot before executing the check.
 [Curve verification](register-curves.md#signature-verification) ·
 [Signed secp256k1 example](web/wasm/policy_samples.py)
 
-##### Timelocks
+#### Timelocks
 
 Each assigned `TIMELOCK` mode takes one scalar source, `amount`. Decode
 `amount` as a minimally encoded nonnegative Script number of at most five
