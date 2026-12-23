@@ -69,54 +69,30 @@ limit bounds the sum of those reservations.
 
 ### Language and execution
 
-Many spending rules repeat a small calculation over a long signature
-or proof. RegScript lets the program read the input in order, keep
-only the values it needs for the next step and encode the repeated
-calculation once. A validator can determine the program's memory
-layout before executing the first instruction.
+RegScript lets wallets express spending rules as compact **programs**
+that nodes can run within fixed limits on memory and work. Consensus
+defines the available operations and their costs. A wallet can use
+those operations to implement a new signature verifier without
+changing the consensus rules.
 
-The **witness stream** is one witness item containing the input bytes
-in the order the program reads them. The program chooses where each
-field ends. For a fixed-size field, `READ r0 32;` takes the next 32
-bytes and places them in register `r0`. For a variable-size field,
-`ARG r0;` reads a CompactSize length followed by that many bytes.
+A P2MR output commits to a tree of programs, each describing one way
+to spend the coin. The spender reveals a program, proves it belongs
+to the tree and supplies a **witness stream** containing the data to
+check. For example, a program can use an embedded public key to
+verify a signature from the stream over a digest of the spending
+transaction.
 
-Suppose the stream contains three 32-byte fields `A`, `B` and `C`.
-The following program checks that `H(H(A || B) || C)` equals the
-digest in the last instruction, where `H` is SHA256 and `||` denotes
-concatenation.
+Reading the stream in order lets a program verify a long signature
+one piece at a time. A **register** is a named location for a single
+byte string, such as a running hash. A **memory region** holds a
+collection of byte strings. A node can determine the program's
+[memory layout](#declared-memory-and-shared-code) before execution.
 
-```text
-MAIN {
-    READ r0 32;
-    REPEAT(0..=1) {
-        READ r1 32;
-        HASH r0 32 r0 r1;
-    }
-    VERIFY_EQUAL r0 0xa7f2fad943905535b10ccf63c832802ed84eaffb15e4fb6bee86a817c35eb833;
-}
-```
-
-The first `READ` puts `A` in `r0`. The loop runs twice. On the first
-visit, `READ` puts `B` in `r1` and `HASH` replaces `r0` with the digest
-of `A || B`. On the second, `C` takes the place of `B` and the same
-`HASH` instruction combines the previous digest with `C`. The loop
-can process more fields using the same two registers.
-
-A matching stream consists of 32 copies of `00`, then 32 of `01`,
-then 32 of `02`. A different digest fails `VERIFY_EQUAL`. An extra
-byte fails the [stream exhaustion check](#entry-and-exit).
-
-Each of the fifteen registers holds a byte string. For larger
-collections, a program can use the default 1,000-slot queue or
-declare [memory regions](#declared-memory-and-shared-code) with
-their own widths and capacities. A [cursor](#program-wide-cursors)
-remembers how far back to read from the newest entry in a region.
-
-`IF` selects a branch. `REPEAT` gives a block a fixed iteration count.
-`CALL` lets several parts of a program share a [routine](#shared-code).
-Reusing code saves program bytes. Each execution of that code still
+A program can describe a repeated calculation once. Each repetition
 draws on the transaction's [work budget](#work-accounting).
+[Ordinary execution](#entry-and-exit) succeeds only if the program
+finishes within budget, passes every check and consumes the entire
+witness stream.
 
 ### Assembly
 
