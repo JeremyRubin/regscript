@@ -42,6 +42,11 @@ def externalCell := CellLimit.exceeds
 
 def readCellC := String.intercalate "\n" [
   "static bool read_cell(Machine *m, unsigned slot, RsSpan *out)", "{",
+  "    if (m->deques && (m->deques->dirty & (1u << slot))) {",
+  "        RegisterShadow *shadow = m->deques->shadow;",
+  "        *out = (RsSpan){shadow->data[slot], shadow->length[slot]};",
+  "        return true;",
+  "    }",
   "    RsWorkspace *w = m->w;",
   "    const uint8_t *data = cell_is_resident(w, slot)",
   "        ? w->payload + slot * w->cell_width",
@@ -71,6 +76,13 @@ private def CellStep.render : CellStep → List String
 
 def writeCellC := String.intercalate "\n" (
   ["static bool write_cell(Machine *m, unsigned slot, RsSpan value)", "{",
+  "    if (m->deques && (m->deques->preserve & (1u << slot))) {",
+  "        RegisterShadow *shadow = m->deques->shadow;",
+  "        if (value.len) memmove(shadow->data[slot], value.data, value.len);",
+  "        shadow->length[slot] = (uint16_t)value.len;",
+  "        m->deques->dirty |= 1u << slot;",
+  "        return true;",
+  "    }",
    "    RsWorkspace *w = m->w;", "    uint8_t *data;"] ++
   writeCellProgram.flatMap CellStep.render ++ ["}"])
 

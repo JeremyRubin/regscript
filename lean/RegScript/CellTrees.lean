@@ -35,18 +35,36 @@ private def CellLimit.tree (c : CellLimit) (size32 : Bool) (len : Tree) :=
   let op := match c with | .exceeds => ">" | .reaches => ">="
   cmp op len (if size32 then width else asTy size width)
 
+private def maskBit := bin "<<" u (ulit 1) slot
+private def scratch (mask : String) (steps : List Tree) :=
+  let ty := "RegisterShadow *"
+  test (cmp "&&" deques (bin "&" u (asTy u (getField deques mask "uint16_t")) maskBit))
+    (.node "CompoundStmt" (decl "shadow" ty (getField deques "->shadow" ty) :: steps ++ [yes]))
+
+private def shadow := var "shadow" "RegisterShadow *"
+private def shadowData : Tree :=
+  .node "ImplicitCastExpr ArrayToPointerDecay:uint8_t *" [
+    subscript "uint8_t[520]" (.node "ImplicitCastExpr ArrayToPointerDecay:uint8_t (*)[520]" [
+      field shadow "->data" "uint8_t[15][520]"]) slot]
+private def shadowLength :=
+  subscript "uint16_t" (.node "ImplicitCastExpr ArrayToPointerDecay:uint16_t *" [
+    field shadow "->length" "uint16_t[15]"]) slot
+private def returnSpan (bytes length : Tree) :=
+  bin "=" span (un "*" span out) (load span (.node "CompoundLiteralExpr:RsSpan" [
+    .node "InitListExpr:RsSpan" [bytes,length]]))
+
 def readCellTree (limit : CellLimit) (size32 : Bool) : Tree :=
   let data := var "data" cptr
   let len := var "len" size
   let overflow := load ptr (subscript ptr (getField w "->overflow" "uint8_t **") offset)
   let fetch := callback "fetch" "Machine *, const uint8_t *, size_t, RsSpan *" [machine,data,len,out]
   fn "static read_cell" boolean [("m",machineTy),("slot",u),("out",outTy)] [
+    scratch "->dirty" [returnSpan (qual ptr shadowData) (asTy size (load "uint16_t" shadowLength))],
     init, decl "data" cptr (qual ptr (.node "ConditionalOperator:uint8_t *" [
       asTy "int" resident,payload,overflow])),
     decl "len" size (asTy size (load "uint16_t" lengthAt)),
     test (limit.tree size32 len) (ret fetch),
-    bin "=" span (un "*" span out) (load span (.node "CompoundLiteralExpr:RsSpan" [
-      .node "InitListExpr:RsSpan" [data,len]])), yes]
+    returnSpan data len, yes]
 
 private def data := var "data" ptr
 private def len := getField (parm "value" span) ".len" size
@@ -67,6 +85,11 @@ def CellStep.tree (size32 : Bool) (name : SizeName) : CellStep → Tree
 
 def writeCellTree (steps : List CellStep) (size32 : Bool) (name : SizeName) : Tree :=
   fn "static write_cell" boolean [("m",machineTy),("slot",u),("value",span)]
-    ([init, .node "DeclStmt" [.node "VarDecl data:uint8_t *" []]] ++ steps.map (CellStep.tree size32 name))
+    ([scratch "->preserve" [
+        test len (moveBytes name shadowData (getField (parm "value" span) ".data" cptr) len),
+        bin "=" "uint16_t" shadowLength (cCast "uint16_t" len),
+        .node "CompoundAssignOperator |= [unsigned int,unsigned int]:uint16_t" [
+          field deques "->dirty" "uint16_t",maskBit]],
+      init, .node "DeclStmt" [.node "VarDecl data:uint8_t *" []]] ++ steps.map (CellStep.tree size32 name))
 
 end RegScript.RestrictedC
