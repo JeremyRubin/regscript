@@ -23,15 +23,16 @@ theorem word_eq (v : Word) (a : BVExpr.Assignment) :
   rfl
 
 def boolean (b : Bit) : Row :=
-  HeaderFacts.select b (ValueProgram.literal [1]) (ValueProgram.literal [])
+  HeaderFacts.select b (ValueProgram.literal (ReleaseWords.predicate true))
+    (ValueProgram.literal (ReleaseWords.predicate false))
 
 theorem boolean_eq (b : Bit) (a : BVExpr.Assignment) :
-    read ((boolean b).eval a) = VM.boolValue (flag a b) := by
+    read ((boolean b).eval a) = ReleaseWords.predicate (flag a b) := by
   rw [boolean,HeaderFacts.select_eq]
-  split <;> rename_i h <;> simpa [VM.boolValue,h] using (literal_eq _ a (by decide))
+  cases flag a b <;> exact literal_eq _ a (by decide)
 
 inductive Kind where
-  | add | sub | eq | signedLt | mul
+  | add | sub | eq | lt | mul
   deriving Repr, DecidableEq
 
 /-- Reserve the second result for MUL's high destination. Both rows
@@ -41,17 +42,15 @@ structure Outputs where
   hi : Option Row
 
 private def equal (x y : Word) : Bit := .un .not (Field.nonzero (.bin x .xor y))
-private def signedLess (x y : Word) : Bit :=
-  let a := BVExpr.bin x .xor (.const 0x8000000000000000)
-  let b := BVExpr.bin y .xor (.const 0x8000000000000000)
-  .extract 64 1 (.bin (Field.widen (.un .not a)) .add (Field.widen b))
+private def less (x y : Word) : Bit :=
+  .extract 64 1 (.bin (Field.widen (.un .not x)) .add (Field.widen y))
 
 def alu (op : Kind) (x y : Word) : Outputs :=
   match op with
   | .add => ⟨word (.bin x .add y),none⟩
   | .sub => ⟨word (.bin x .add (.bin (.un .not y) .add (.const 1))),none⟩
   | .eq => ⟨boolean (equal x y),none⟩
-  | .signedLt => ⟨boolean (signedLess x y),none⟩
+  | .lt => ⟨boolean (less x y),none⟩
   | .mul =>
     let w := fun (v : Word) => (BVExpr.append (.const 0#64) v rfl : BVExpr 128)
     let t := BVExpr.bin (w x) .mul (w y)
@@ -64,8 +63,8 @@ def expected (op : Kind) (x y : UInt64) : Bytes × Option Bytes :=
   match op with
   | .add => (ReleaseWords.word (x.toNat+y.toNat),none)
   | .sub => (ReleaseWords.word (x-y).toNat,none)
-  | .eq => (VM.boolValue (x == y),none)
-  | .signedLt => (VM.boolValue (x.toInt64 < y.toInt64),none)
+  | .eq => (ReleaseWords.predicate (x == y),none)
+  | .lt => (ReleaseWords.predicate (x < y),none)
   | .mul => (ReleaseWords.word (x.toNat*y.toNat),some (ReleaseWords.word (x.toNat*y.toNat / 2^64)))
 
 private theorem wrap (z : Nat) : ReleaseWords.word (z%2^64) = ReleaseWords.word z := by
@@ -87,9 +86,9 @@ private theorem equal_eq (x y : Word) (a : BVExpr.Assignment) :
     have h : UInt64.ofBitVec (x.eval a) ≠ UInt64.ofBitVec (y.eval a) := fun same => eq (congrArg UInt64.toBitVec same)
     rw [beq_eq_false_iff_ne.mpr h]; exact congrArg Bool.not (decide_eq_true hn)
 
-private theorem signedLess_eq (x y : Word) (a : BVExpr.Assignment) :
-    flag a (signedLess x y) = decide ((UInt64.ofBitVec (x.eval a)).toInt64 < (UInt64.ofBitVec (y.eval a)).toInt64) := by
-  change (((0#1 ++ ~~~(x.eval a ^^^ 0x8000000000000000))+(0#1 ++ (y.eval a ^^^ 0x8000000000000000))).extractLsb' 64 1).getLsbD 0 = _
+private theorem less_eq (x y : Word) (a : BVExpr.Assignment) :
+    flag a (less x y) = decide (UInt64.ofBitVec (x.eval a) < UInt64.ofBitVec (y.eval a)) := by
+  change (((0#1 ++ ~~~(x.eval a))+(0#1 ++ y.eval a)).extractLsb' 64 1).getLsbD 0 = _
   bv_decide
 
 theorem alu_eq (op : Kind) (x y : Word) (a : BVExpr.Assignment) :
@@ -103,7 +102,7 @@ theorem alu_eq (op : Kind) (x y : Word) (a : BVExpr.Assignment) :
     have sub (m n : BitVec 64) : m + (~~~n+1) = m-n := by bv_decide
     rw [sub]; rfl
   | eq => simp only [observe,alu,expected,Option.map_none,boolean_eq,equal_eq]
-  | signedLt => simp only [observe,alu,expected,Option.map_none,boolean_eq,signedLess_eq]
+  | lt => simp only [observe,alu,expected,Option.map_none,boolean_eq,less_eq]
   | mul =>
     let t := (0#64 ++ x.eval a)*(0#64 ++ y.eval a)
     have val : t.toNat = (x.eval a).toNat*(y.eval a).toNat := by
@@ -156,7 +155,7 @@ private theorem packet_pack (out : Outputs) (a : BVExpr.Assignment) :
     simp only [pack,observe,Option.isSome_none,Option.isSome_some,Option.getD_none,Option.getD_some,
       BVExpr.eval_append,BVExpr.eval_const,obs,Option.map_none,Option.map_some] <;> rfl
 
-def cases : List (UInt8 × Kind) := [(4,.add),(5,.sub),(6,.eq),(7,.signedLt),(0x20,.mul)]
+def cases : List (UInt8 × Kind) := [(4,.add),(5,.sub),(6,.eq),(7,.lt),(0x20,.mul)]
 
 private def route (op : ByteExpr) (x y : Word) : List (UInt8 × Kind) → Packet
   | [] => .const 0
@@ -173,12 +172,12 @@ theorem outcome_eq (op : UInt8) (x y : UInt64) : outcome op x y =
     | 4 => some (expected .add x y)
     | 5 => some (expected .sub x y)
     | 6 => some (expected .eq x y)
-    | 7 => some (expected .signedLt x y)
+    | 7 => some (expected .lt x y)
     | 0x20 => some (expected .mul x y)
     | _ => none) := by
   have route : ∀ i : Fin 256, lookup i.val.toUInt8 cases =
       (match i.val.toUInt8 with
-      | 4 => some .add | 5 => some .sub | 6 => some .eq | 7 => some .signedLt
+      | 4 => some .add | 5 => some .sub | 6 => some .eq | 7 => some .lt
       | 32 => some .mul | _ => none) := by decide +kernel
   have routed := route op.toFin
   simp at routed

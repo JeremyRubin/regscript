@@ -93,8 +93,8 @@ private theorem written (e : Effects σ) (dst high : Nat) (op : UInt8) (x y : UI
       (match op with
        | 4 => e.write dst (word (x.toNat+y.toNat))
        | 5 => e.write dst (word (x-y).toNat)
-       | 6 => e.write dst (VM.boolValue (x == y))
-       | 7 => e.write dst (VM.boolValue (x.toInt64 < y.toInt64))
+       | 6 => e.write dst (ReleaseWords.predicate (x == y))
+       | 7 => e.write dst (ReleaseWords.predicate (x < y))
        | 0x20 => do e.write high (word (x.toNat*y.toNat / 2^64)); e.write dst (word (x.toNat*y.toNat))
        | _ => failure) := by
   rw [ValueALU.outcome_eq]

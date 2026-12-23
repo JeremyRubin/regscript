@@ -21,6 +21,9 @@ structure Effects (σ : Type) where
 
 def word (n : Nat) : Bytes := bigEndian n 8
 
+/-- Packed predicates have the same width and byte order as numeric operands. -/
+def predicate (v : Bool) : Bytes := word (if v then 1 else 0)
+
 def operand (e : Effects σ) : Step σ Bytes := do e.source (← e.codeByte)
 
 def numeric (selector : UInt8) (bs : Bytes) : Option UInt64 := do
@@ -45,8 +48,8 @@ def arithmetic (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
   match op with
   | 4 => e.write dst (word (x.toNat + y.toNat))
   | 5 => e.write dst (word ((x - y).toNat))
-  | 6 => e.write dst (boolValue (x == y))
-  | 7 => e.write dst (boolValue (x.toInt64 < y.toInt64))
+  | 6 => e.write dst (predicate (x == y))
+  | 7 => e.write dst (predicate (x < y))
   | 0x20 =>
     let product := x.toNat * y.toNat
     e.write high (word (product / 2^64))
