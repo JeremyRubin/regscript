@@ -13,7 +13,7 @@ private theorem span_size (wire : Bytes) (pos lim : Nat) (bound : lim ≤ wire.l
 /-- Every preflight-complete range executes the exact production header and
 frame transitions up to its endpoint, under the actual inherited depth. The
 caller can start in the middle of a program with arbitrary lower scratch. -/
-theorem checked (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
+theorem checked (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Option Nat)
     (outer : List Nat) (wire : Bytes) {reader : Transition σ}
     (agree : OnFrame e call d defn outer wire reader) (floor : Nat) (size : wire.length ≤ 4000000) (fuel pos lim : Nat)
     (bs : Bytes) (ords : List Nat) (ifs : Nat) (a : Machine σ)

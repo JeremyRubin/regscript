@@ -17,7 +17,7 @@ theorem selected (kind : UInt8) :
       22 ≤ i.val ∧ i.val ≤ 26 := by decide +kernel
   simpa using all ⟨kind.toNat,kind.toNat_lt⟩
 
-theorem frame (d : Directory) (definition : Bool) (loops : Nat) (h kind : UInt8)
+theorem frame (d : Directory) (definition : Option Nat) (loops : Nat) (h kind : UInt8)
     (rest : List UInt8) (pol : h.toNat / 16 = 11) (old : stack (route kind)) (reserved : 24 ≤ kind.toNat) :
     ReleaseControl.frame d definition loops h (kind :: rest) = some (.ordinary .success) := by
   obtain ⟨_,hi⟩ := (selected kind).mp old
@@ -27,10 +27,11 @@ theorem frame (d : Directory) (definition : Bool) (loops : Nat) (h kind : UInt8)
   have a : h ≠ 0x5c := by intro e; subst h; contradiction
   have b : h ≠ 0x5d := by intro e; subst h; contradiction
   have c : h ≠ 0x53 := by intro e; subst h; contradiction
-  simp [ReleaseControl.frame,pol,marker,a,b,c]
+  have restore : h ≠ 0x5e := by intro e; subst h; contradiction
+  simp [ReleaseControl.frame,pol,marker,a,b,c,restore]
 
 /-- A marker ends either scan without reading the trailing bytes. -/
-theorem scan (d : Directory) (definition : Bool) (fuel offset : Nat) (depth : Depth)
+theorem scan (d : Directory) (definition : Option Nat) (fuel offset : Nat) (depth : Depth)
     (rev : List Instr) (h kind : UInt8) (rest : List UInt8)
     (pol : h.toNat / 16 = 11) (old : stack (route kind)) (reserved : 24 ≤ kind.toNat) :
     ReleaseControl.scanRange d definition (fuel+1) offset depth (h::kind::rest) rev =
@@ -39,7 +40,7 @@ theorem scan (d : Directory) (definition : Bool) (fuel offset : Nat) (depth : De
 
 /-- Even if invoked without preflight, the physical header cannot
 dispatch a stack operation, regardless of the supplied effects. -/
-theorem no_dispatch (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Bool)
+theorem no_dispatch (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Option Nat)
     (loops : Nat) (ords : List Nat) (ifs : Nat) (mem : List UInt8) (r : Reader) (s : σ)
     {max : Nat} (live : r.Live mem max) (narrow : max < 2^32)
     {h kind : UInt8} {rest : List UInt8} (wire : r.unread mem = h::kind::rest)

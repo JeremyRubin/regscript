@@ -30,7 +30,8 @@ private theorem callee_trace {floor : Nat} {step : Transition σ} {s out}
   | invalid act =>
     refine .fail ((test _).mpr (unguard act).1) (unguard act).2 ?_
     rw [RoutineCall.selected_eq]
-    rfl
+    have rejects : ∀ b : Bool, (b = false ↔ Driver.Status.invalid = .more) → b = true := by decide
+    exact rejects _ (RoutineCall.reject_eq .invalid)
   | @more c t out act path ih =>
     obtain ⟨pending,next⟩ := unguard act
     cases out with
@@ -56,9 +57,9 @@ private theorem main_trace {step : Transition σ} {s out}
     | some b =>
       exact fun close => .again (tag := .more) (Walk.advance_some (unguard act).2) rfl (ih close)
 
-theorem definition_range (e : Effects σ) (call : Invoke σ) (d : Directory) (fuel off : Nat)
+theorem definition_range (e : Effects σ) (call : Invoke σ) (d : Directory) (start fuel off : Nat)
     (a b : Depth) (bytes : Bytes) :
-    ReleaseReplay.range d true e call fuel off a bytes = ReleaseReplay.range d true e call fuel off b bytes := by
+    ReleaseReplay.range d (some start) e call fuel off a bytes = ReleaseReplay.range d (some start) e call fuel off b bytes := by
   induction fuel generalizing off a b bytes with
   | zero => cases bytes <;> rfl
   | succ fuel ih =>
@@ -66,8 +67,8 @@ theorem definition_range (e : Effects σ) (call : Invoke σ) (d : Directory) (fu
     | nil => rfl
     | cons h tail =>
       funext ords ifs s
-      simp only [ReleaseReplay.range, frame_definition_depth d a.loops b.loops]
-      cases frame d true b.loops h tail with
+      simp only [ReleaseReplay.range, frame_definition_depth d start a.loops b.loops]
+      cases frame d (some start) b.loops h tail with
       | none => rfl
       | some f =>
         simp only [bind, Option.bind_some]
@@ -91,21 +92,18 @@ theorem definition_range (e : Effects σ) (call : Invoke σ) (d : Directory) (fu
 
 /-- Each definition has fresh local scratch. Machine values and the caller's
 current ordinal are shared. The low frame and ordinal cells remain arbitrary. -/
-theorem callRoutine (e : Effects σ) (d : Directory) (wire : Bytes) (code : List Instr)
+theorem callRoutine (e : Effects σ) (call : Invoke σ) (d : Directory) (start : Nat) (wire : Bytes) (code : List Instr)
     (scratch : Scratch) (outer : List Nat) (ifs : Nat) (s : σ) (size : wire.length ≤ 4000000)
-    (r : scan d true wire = .code code)
+    (r : scan d (some start) wire = .code code)
     (fit : let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
       peak.loops+outer.length ≤ 4 ∧ peak.branches+ifs ≤ 32) :
-    let call : Invoke σ := fun _ _ _ _ => none
-    RoutineCall.Runs (ifs+outer.length) (step e call d true outer wire) (RoutineCall.start wire scratch outer ifs s)
-      (ReleaseReplay.range d true e call wire.length 0 ⟨0,0⟩ wire outer ifs s) := by
-  dsimp only
-  let call : Invoke σ := fun _ _ _ _ => none
+    RoutineCall.Runs (ifs+outer.length) (step e call d (some start) outer wire) (RoutineCall.start wire scratch outer ifs s)
+      (ReleaseReplay.range d (some start) e call wire.length 0 ⟨0,0⟩ wire outer ifs s) := by
   let c := RoutineCall.start wire scratch outer ifs s
   let depth : Depth := ⟨outer.length,ifs⟩
   have hl : outer.length ≤ 4 := Nat.le_trans (Nat.le_add_left _ _) fit.1
   have hb : ifs ≤ 32 := Nat.le_trans (Nat.le_add_left _ _) fit.2
-  have scanned := (inherited_scan d wire code r depth hl hb).mp fit
+  have scanned := (inherited_scan d start wire code r depth hl hb).mp fit
   have stored := RoutineCall.start_eq wire scratch outer ifs s
   have loops : c.loops.toNat = outer.length := by
     rw [show c = _ from stored]
@@ -116,12 +114,12 @@ theorem callRoutine (e : Effects σ) (d : Directory) (wire : Bytes) (code : List
   have loc : At outer outer ifs 0 wire.length c :=
     ⟨rfl, UInt64.toNat_ofNat_of_lt' (by change wire.length < 2^64; omega), loops, floor,
      activeOrds_inherited outer c loops, rfl, rfl⟩
-  have ran := checked e call d true outer wire (standard _ _ _ _ _ _)
+  have ran := checked e call d (some start) outer wire (standard _ _ _ _ _ _)
     (ifs+outer.length) size _ 0 wire.length wire outer ifs c loc
     (Nat.le_of_eq floor.symm) (Nat.zero_le _) (Nat.le_refl _) (by simp [Native.rangeBytes]) hl hb scanned
-  rw [definition_range e call d _ _ depth ⟨0,0⟩ wire] at ran
-  change Result _ c wire.length (ReleaseReplay.range d true e call wire.length 0 ⟨0,0⟩ wire outer ifs s) at ran
-  cases answer : ReleaseReplay.range d true e call wire.length 0 ⟨0,0⟩ wire outer ifs s with
+  rw [definition_range e call d start _ _ depth ⟨0,0⟩ wire] at ran
+  change Result _ c wire.length (ReleaseReplay.range d (some start) e call wire.length 0 ⟨0,0⟩ wire outer ifs s) at ran
+  cases answer : ReleaseReplay.range d (some start) e call wire.length 0 ⟨0,0⟩ wire outer ifs s with
   | none => rw [answer] at ran; exact callee_trace ran
   | some v =>
     rw [answer] at ran
@@ -134,12 +132,12 @@ theorem callRoutine (e : Effects σ) (d : Directory) (wire : Bytes) (code : List
 /-- The imported unbounded do/while's execution result, including its full
 machine state, after an admitted main preflight on any 4 MB-bounded program. -/
 theorem mainWalk (e : Effects σ) (call : Invoke σ) (d : Directory) (wire : Bytes) (scratch : Scratch) (s : σ)
-    {reader : Transition σ} (agree : OnFrame e call d false [] wire reader)
+    {reader : Transition σ} (agree : OnFrame e call d none [] wire reader)
     (size : wire.length ≤ 4000000)
-    (scanned : scanBytes d false wire.length ⟨0,0⟩ wire = .complete) :
+    (scanned : scanBytes d none wire.length ⟨0,0⟩ wire = .complete) :
     ∃ tag t, Walk.Returned (stepWith reader)
       (Walk.start wire scratch s) (tag,t) ∧
-      match ReleaseReplay.range d false e call wire.length 0 ⟨0,0⟩ wire [] 0 s with
+      match ReleaseReplay.range d none e call wire.length 0 ⟨0,0⟩ wire [] 0 s with
       | none => tag = .invalid
       | some u => tag = .complete ∧ t.payload = u := by
   let c := Walk.start wire scratch s
@@ -147,10 +145,10 @@ theorem mainWalk (e : Effects σ) (call : Invoke σ) (d : Directory) (wire : Byt
   have loc : At [] [] 0 0 wire.length c :=
     ⟨rfl,UInt64.toNat_ofNat_of_lt' (by change wire.length < 2^64; omega),rfl,rfl,
       activeOrds_inherited [] c rfl,rfl,rfl⟩
-  have ran := checked e call d false [] wire agree 0 size _ 0 wire.length wire [] 0 c loc
+  have ran := checked e call d none [] wire agree 0 size _ 0 wire.length wire [] 0 c loc
     (Nat.zero_le _) (Nat.zero_le _) (Nat.le_refl _) (by simp [Native.rangeBytes]) (by decide) (by decide) scanned
-  change Result (guarded 0 tr) c wire.length (ReleaseReplay.range d false e call wire.length 0 ⟨0,0⟩ wire [] 0 s) at ran
-  cases answer : ReleaseReplay.range d false e call wire.length 0 ⟨0,0⟩ wire [] 0 s with
+  change Result (guarded 0 tr) c wire.length (ReleaseReplay.range d none e call wire.length 0 ⟨0,0⟩ wire [] 0 s) at ran
+  cases answer : ReleaseReplay.range d none e call wire.length 0 ⟨0,0⟩ wire [] 0 s with
   | none =>
     rw [answer] at ran
     obtain ⟨t,loop⟩ := main_trace ran

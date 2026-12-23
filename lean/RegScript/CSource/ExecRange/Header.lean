@@ -6,21 +6,21 @@ open ReleaseExecHeader Driver ReleaseControl
 
 /-- A header reader only has to agree at the live frames reached
 after preflight. Agreement includes execution failures. -/
-def OnFrame (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
+def OnFrame (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Option Nat)
     (outer : List Nat) (wire : Bytes) (read : Transition σ) : Prop :=
   ∀ a h tail f, (ScanEngine.window a).Live wire 4000000 →
     (ScanEngine.window a).unread wire = h :: tail →
     frame d defn a.loops.toNat h tail = some f →
     read a = header e call d defn outer wire a
 
-theorem standard (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
+theorem standard (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Option Nat)
     (outer : List Nat) (wire : Bytes) :
     OnFrame e call d defn outer wire (header e call d defn outer wire) :=
   fun _ _ _ _ _ _ _ => rfl
 
 /-- The unread interval is the exact immutable argument slice observed
 by the header helper. Malformed operands and failed VM effects return INVALID. -/
-theorem headerAt (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
+theorem headerAt (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Option Nat)
     (outer ords : List Nat) (ifs pos limit : Nat) (wire tail : Bytes) (h : UInt8) (a : Machine σ)
     (at_ : At outer ords ifs pos limit a) (room : pos < limit) (bound : limit ≤ wire.length)
     (size : wire.length ≤ 4000000) (window : Native.rangeBytes wire pos limit = h::tail)
