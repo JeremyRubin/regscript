@@ -13,106 +13,107 @@
 </head>
 <body>
   <rs-header base="../" active="drafts"></rs-header>
-  <main class="guide-page" id="main">
+  <main class="shell guide-layout" id="main" aria-labelledby="doc-title">
     <header class="guide-intro">
-      <h1>RegScript draft BIPs</h1>
+      <p class="eyebrow">Proposal index</p>
+      <h1 id="doc-title">RegScript draft BIPs</h1>
       <p>Start with <a href="text/register-script.html">P2MR Register Script</a> to see how a wallet commits to a verifier and how a node runs it. The drafts below specify additional consensus rules and show how wallets can use them.</p>
       <p class="guide-status"><strong>Consensus (soft fork)</strong> means the proposal changes which spends a node accepts. <strong>Applications</strong> describes what a wallet or signer can do once the required rules activate. Leaf versions and work charges are provisional.</p>
     </header>
-    <div class="guide-layout">
-      <nav class="guide-contents" aria-label="On this page">
-        <strong>On this page</strong>
+    <nav class="guide-sidebar" aria-label="Document navigation">
+      <details class="guide-contents" open>
+        <summary>On this page</summary>
         <a href="#execution">Program execution and encoding</a>
         <a href="#signatures">Hashes and signature verification</a>
         <a href="#wallets">Wallet spending and recovery</a>
         <a href="#delegation">Sharing authorization</a>
-      </nav>
-      <div class="guide-body">
-        <section id="execution" aria-labelledby="execution-title">
-          <h2 id="execution-title">Program execution and encoding</h2>
-          <article id="register-script">
-            <h3><a href="text/register-script.html">P2MR Register Script</a></h3>
-            <small>Consensus (soft fork)</small>
-            <p>Defines a leaf version that lets wallets put hash-based signature verifiers in spending programs and gives nodes a shared transaction work budget.</p>
-          </article>
-          <article id="p2mr-program-compression">
-            <h3><a href="text/p2mr-program-compression.html">Compact Zstd for P2MR programs</a></h3>
-            <small>Consensus (soft fork)</small>
-            <p>Send the same committed program raw or compressed. Above 128 KiB, the witness specifies which 2 KiB pages to keep available.</p>
-          </article>
-          <article id="register-script-widerepeat">
-            <h3><a href="text/register-script-widerepeat.html">Wide REPEAT</a></h3>
-            <small>Consensus (soft fork)</small>
-            <p>With this separately activated extension, a node can execute a loop body longer than 255 bytes. The limit stays at 256 iterations.</p>
-          </article>
-        </section>
-        <section id="signatures" aria-labelledby="signatures-title">
-          <h2 id="signatures-title">Hashes and signature verification</h2>
-          <p>For node validation, see the base leaf’s curve instructions and the separate legacy hash proposal. For wallet signing schemes, start with <a href="#standard-slh">standard SLH-DSA</a>.</p>
-          <article id="register-curves">
-            <h3><a href="text/register-curves.html">Curve selection and Schnorr verification</a></h3>
-            <small>Consensus (soft fork)</small>
-            <p>Use a single Schnorr check for secp256k1, P-521 or explicit curve parameters. Named curves have their own work charges.</p>
-          </article>
-          <article id="register-script-legacy-hashes">
-            <h3><a href="text/register-script-legacy-hashes.html">Legacy Cryptographic Hashes for RegScript</a></h3>
-            <small>Consensus (soft fork)</small>
-            <p>Check existing RIPEMD-160, SHA-1 or HASH160 commitments, such as the public-key hash in a P2WPKH output.</p>
-          </article>
-          <article id="standard-slh">
-            <h3><a href="text/slh-dsa-sha2-128s-script.html">Standard SLH-DSA-SHA2-128s</a></h3>
-            <small>Applications</small>
-            <p>Verify a standard 7,856-byte post-quantum signature on the transaction digest with a 197-byte program.</p>
-          </article>
-          <article id="certified-directory">
-            <h3><a href="text/compact-slh-signatures.html">Certified subtree directory</a></h3>
-            <small>Applications</small>
-            <p>Enroll 512 subtrees before funding to save 416 signature bytes per spend. Keep the public archive to reconstruct standard signatures.</p>
-          </article>
-          <article id="one-time-winternitz">
-            <h3><a href="text/one-time-wots.html">One-time Winternitz</a></h3>
-            <small>Applications</small>
-            <p>Spend with a 584-byte witness by using a fresh key. Retire the key before signing, even if the transaction never confirms.</p>
-          </article>
-          <article id="succinct-code-trees">
-            <h3><a href="text/yukon-register-signatures.html">Succinct stateless signatures</a></h3>
-            <small>Applications</small>
-            <p>Check a 2,424-byte signature without keeping signing records. Building the trees is expensive and a concrete forgery bound remains open.</p>
-          </article>
-          <article id="grouped-code-trees">
-            <h3><a href="text/fast-wct-signatures.html">Grouped Winternitz code trees</a></h3>
-            <small>Applications</small>
-            <p>Compare two tree layouts. The five-layer version adds 494 signature bytes and cuts signing work from about 71 million to 3.04 million SHA-256 compressions on the recorded examples.</p>
-          </article>
-          <article id="layered-ring">
-            <h3><a href="text/layered-ring-signatures.html">Layered-ring signatures</a></h3>
-            <small>Applications</small>
-            <p>A 2,526-byte signature opens a route through a ring of hash chains. A safe number of signatures per key remains open.</p>
-          </article>
-        </section>
-        <section id="wallets" aria-labelledby="wallets-title">
-          <h2 id="wallets-title">Wallet spending and recovery</h2>
-          <p>After restoring a backup, a wallet may no longer know which one-time keys it has used. Both drafts give the wallet a second way to spend the same coin.</p>
-          <article id="two-branch">
-            <h3><a href="text/p2mr-hybrid-signatures.html">One-time spend with SLH-DSA recovery</a></h3>
-            <small>Applications</small>
-            <p>Use a 584-byte witness for the first spend. Keep an 8,220-byte standard SLH-DSA path for replacements or backup recovery.</p>
-          </article>
-          <article id="shrincs">
-            <h3><a href="text/shrincs-signatures.html">Two-path SHRINCS</a></h3>
-            <small>Applications</small>
-            <p>Use one of 256 stateful signing positions for a 937-byte witness. The 6,051-byte fallback still works if those positions run out or the wallet loses its records.</p>
-          </article>
-        </section>
-        <section id="delegation" aria-labelledby="delegation-title">
-          <h2 id="delegation-title">Sharing authorization</h2>
-          <article id="scoped-delegation">
-            <h3><a href="text/scoped-authorization-delegation.html">Scoped authorization delegation</a></h3>
-            <small>Consensus (soft fork)</small>
-            <p>Authorize several inputs with one signature. An empty delegation leaf requests its sibling and needs a 36-byte witness at depth one. <a href="https://github.com/bitcoin/bips/pull/2435">Discuss the BIP on GitHub</a>.</p>
-          </article>
-        </section>
-      </div>
+      </details>
+    </nav>
+    <div class="guide-body">
+      <section id="execution" aria-labelledby="execution-title">
+        <h2 id="execution-title">Program execution and encoding</h2>
+        <article id="register-script">
+          <h3><a href="text/register-script.html">P2MR Register Script</a></h3>
+          <small>Consensus (soft fork)</small>
+          <p>Defines a leaf version that lets wallets put hash-based signature verifiers in spending programs and gives nodes a shared transaction work budget.</p>
+        </article>
+        <article id="p2mr-program-compression">
+          <h3><a href="text/p2mr-program-compression.html">Compact Zstd for P2MR programs</a></h3>
+          <small>Consensus (soft fork)</small>
+          <p>Send the same committed program raw or compressed. Above 128 KiB, the witness specifies which 2 KiB pages to keep available.</p>
+        </article>
+        <article id="register-script-widerepeat">
+          <h3><a href="text/register-script-widerepeat.html">Wide REPEAT</a></h3>
+          <small>Consensus (soft fork)</small>
+          <p>With this separately activated extension, a node can execute a loop body longer than 255 bytes. The limit stays at 256 iterations.</p>
+        </article>
+      </section>
+      <section id="signatures" aria-labelledby="signatures-title">
+        <h2 id="signatures-title">Hashes and signature verification</h2>
+        <p>For node validation, see the base leaf’s curve instructions and the separate legacy hash proposal. For wallet signing schemes, start with <a href="#standard-slh">standard SLH-DSA</a>.</p>
+        <article id="register-curves">
+          <h3><a href="text/register-curves.html">Curve selection and Schnorr verification</a></h3>
+          <small>Consensus (soft fork)</small>
+          <p>Use a single Schnorr check for secp256k1, P-521 or explicit curve parameters. Named curves have their own work charges.</p>
+        </article>
+        <article id="register-script-legacy-hashes">
+          <h3><a href="text/register-script-legacy-hashes.html">Legacy Cryptographic Hashes for RegScript</a></h3>
+          <small>Consensus (soft fork)</small>
+          <p>Check existing RIPEMD-160, SHA-1 or HASH160 commitments, such as the public-key hash in a P2WPKH output.</p>
+        </article>
+        <article id="standard-slh">
+          <h3><a href="text/slh-dsa-sha2-128s-script.html">Standard SLH-DSA-SHA2-128s</a></h3>
+          <small>Applications</small>
+          <p>Verify a standard 7,856-byte post-quantum signature on the transaction digest with a 197-byte program.</p>
+        </article>
+        <article id="certified-directory">
+          <h3><a href="text/compact-slh-signatures.html">Certified subtree directory</a></h3>
+          <small>Applications</small>
+          <p>Enroll 512 subtrees before funding to save 416 signature bytes per spend. Keep the public archive to reconstruct standard signatures.</p>
+        </article>
+        <article id="one-time-winternitz">
+          <h3><a href="text/one-time-wots.html">One-time Winternitz</a></h3>
+          <small>Applications</small>
+          <p>Spend with a 584-byte witness by using a fresh key. Retire the key before signing, even if the transaction never confirms.</p>
+        </article>
+        <article id="succinct-code-trees">
+          <h3><a href="text/yukon-register-signatures.html">Succinct stateless signatures</a></h3>
+          <small>Applications</small>
+          <p>Check a 2,424-byte signature without keeping signing records. Building the trees is expensive and a concrete forgery bound remains open.</p>
+        </article>
+        <article id="grouped-code-trees">
+          <h3><a href="text/fast-wct-signatures.html">Grouped Winternitz code trees</a></h3>
+          <small>Applications</small>
+          <p>Compare two tree layouts. The five-layer version adds 494 signature bytes and cuts signing work from about 71 million to 3.04 million SHA-256 compressions on the recorded examples.</p>
+        </article>
+        <article id="layered-ring">
+          <h3><a href="text/layered-ring-signatures.html">Layered-ring signatures</a></h3>
+          <small>Applications</small>
+          <p>A 2,526-byte signature opens a route through a ring of hash chains. A safe number of signatures per key remains open.</p>
+        </article>
+      </section>
+      <section id="wallets" aria-labelledby="wallets-title">
+        <h2 id="wallets-title">Wallet spending and recovery</h2>
+        <p>After restoring a backup, a wallet may no longer know which one-time keys it has used. Both drafts give the wallet a second way to spend the same coin.</p>
+        <article id="two-branch">
+          <h3><a href="text/p2mr-hybrid-signatures.html">One-time spend with SLH-DSA recovery</a></h3>
+          <small>Applications</small>
+          <p>Use a 584-byte witness for the first spend. Keep an 8,220-byte standard SLH-DSA path for replacements or backup recovery.</p>
+        </article>
+        <article id="shrincs">
+          <h3><a href="text/shrincs-signatures.html">Two-path SHRINCS</a></h3>
+          <small>Applications</small>
+          <p>Use one of 256 stateful signing positions for a 937-byte witness. The 6,051-byte fallback still works if those positions run out or the wallet loses its records.</p>
+        </article>
+      </section>
+      <section id="delegation" aria-labelledby="delegation-title">
+        <h2 id="delegation-title">Sharing authorization</h2>
+        <article id="scoped-delegation">
+          <h3><a href="text/scoped-authorization-delegation.html">Scoped authorization delegation</a></h3>
+          <small>Consensus (soft fork)</small>
+          <p>Authorize several inputs with one signature. An empty delegation leaf requests its sibling and needs a 36-byte witness at depth one. <a href="https://github.com/bitcoin/bips/pull/2435">Discuss the BIP on GitHub</a>.</p>
+        </article>
+      </section>
     </div>
   </main>
   <rs-footer base="../"></rs-footer>

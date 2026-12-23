@@ -143,3 +143,64 @@ if (definitionLinks.length) {
   }, true);
   window.addEventListener("resize", hidePreview);
 }
+
+for (const heading of document.querySelectorAll(".draft-body :is(h2,h3,h4,h5,h6)[id], .guide-body h2[id]")) {
+  const anchor = document.createElement("a");
+  anchor.className = "permalink";
+  anchor.href = "#" + heading.id;
+  anchor.setAttribute("aria-label", "Link to " + heading.textContent);
+  heading.append(anchor);
+}
+
+for (const code of document.querySelectorAll('.draft-body pre > code[class^="language-"]:not(.language-text)')) {
+  const bar = document.createElement("div");
+  bar.className = "listing-bar";
+  bar.textContent = code.className.slice("language-".length);
+  code.parentElement.before(bar);
+  if (!navigator.clipboard) continue;
+
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "Copy";
+  copy.setAttribute("aria-live", "polite");
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      copy.textContent = "Copied";
+    } catch (error) {
+      if (error.name !== "NotAllowedError") throw error;
+      window.getSelection().selectAllChildren(code);
+      copy.textContent = "Selected";
+    }
+    setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+  });
+  bar.append(copy);
+}
+
+const contents = document.querySelector(".guide-contents");
+if (contents) {
+  const compact = matchMedia("(max-width: 56rem)");
+  function setLayout() {
+    contents.open = !compact.matches;
+  }
+  setLayout();
+  compact.addEventListener("change", setLayout);
+
+  const links = [...contents.querySelectorAll("a")];
+  const sections = links.map(link => document.getElementById(link.getAttribute("href").slice(1)));
+  const header = document.querySelector("rs-header");
+  let current;
+  function markSection() {
+    const top = Math.max(0, header.getBoundingClientRect().bottom) + 40;
+    const atEnd = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+    const index = atEnd ? links.length - 1 : sections.findLastIndex(section => section.getBoundingClientRect().top <= top);
+    const next = links[Math.max(0, index)];
+    if (current === next) return;
+    current?.removeAttribute("aria-current");
+    next.setAttribute("aria-current", "location");
+    current = next;
+  }
+  markSection();
+  window.addEventListener("scroll", markSection, {passive: true});
+  window.addEventListener("resize", markSection);
+}

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 80">
+  <path fill-rule="evenodd" d="M0 19 72 0l72 19-72 19z M51 19a21 6 0 1 0 42 0 21 6 0 1 0-42 0z"/>
+  <path id="leaf" d="M0 33l16-4 56 15 56-15 16 4-72 19z"/>
+  <use href="#leaf" y="14"/>
+  <use href="#leaf" y="28"/>
+</svg>

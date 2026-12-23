@@ -90,7 +90,8 @@ def main():
             "theme.js", "site-shell.mjs", "search.html", "search.mjs", "playground.mjs", "play-worker.mjs",
             "debugger.mjs", "completion.css", "editor/code-buffer.mjs", "editor/completion.mjs", "delegation.mjs",
             "witness-sizes.mjs", "size-comparison.html", "size-comparison.css", "size-comparison.mjs",
-            "guide/index.html", "guide/guide.css", "editor/assembly.mjs", "editor/syntax.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
+            "guide/index.html", "guide/guide.css", "guide/book.svg", "guide/leaves.svg",
+            "editor/assembly.mjs", "editor/syntax.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
         ):
             target = site / name
             target.parent.mkdir(parents=True, exist_ok=True)
