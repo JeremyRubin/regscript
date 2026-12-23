@@ -282,14 +282,15 @@ Each timing is the median of five samples of eight native verifications.
 | JOIN | 12 | 8.617 |
 | CHAIN | 12 | 28.292 |
 | PATH | 8 | 17.325 |
-| BATCH | 16 | 7.225 |
+| BATCH | 16 | 6.783 |
 
 The grouped HASH and JOIN cases include the pushes that replenish the
 queue. Both forms use one byte per segment. CHAIN ranges from zero to
 255 rounds, with up to 62 prefix segments. PATH varies the initial leaf
-hash and visits up to 127 levels. BATCH varies arity from zero to 15
-and resets up to 255 cursors per visit. Its byte column counts operand
-bytes per call. The 253- and 520-byte constants use unrolled programs,
+hash and visits up to 127 levels. The BATCH cases vary arity from zero
+to 15 and initialize up to 255 cursors once at program entry. All 256
+visits share those ages. The byte column counts operand bytes per call.
+The 253- and 520-byte constants use unrolled programs,
 so entry work includes every literal. These are whole-program rates.
 
 ```sh

@@ -42,7 +42,7 @@
       <div class="comparison-explanation-columns">
         <div>
           <h3>Where RegScript saves bytes</h3>
-          <p><code>CHAIN</code> and <code>PATH</code> express repeated hash steps directly. The Winternitz example uses a 584-byte RegScript witness and an 865-byte GSR witness. In batched Stwo, RegScript saves 163 bytes in proof length prefixes by carrying one stream, and its Zstd program is 9,485 bytes smaller. <a href="guide/text/register-script.html#addressed-hashing">Hash instructions</a> · <a href="guide/text/studies/stark/zstd16/README.html#why-the-batched-verifier-got-smaller">Stwo measurements</a></p>
+          <p><code>CHAIN</code> and <code>PATH</code> express repeated hash steps directly. The Winternitz example uses a 584-byte RegScript witness and an 865-byte GSR witness. In batched Stwo, RegScript saves 163 bytes in proof length prefixes by carrying one stream, and its Zstd program is 9,445 bytes smaller. <a href="guide/text/register-script.html#addressed-hashing">Hash instructions</a> · <a href="guide/text/studies/stark/zstd16/README.html#packed-stwo-replay">Stwo measurements</a></p>
           <h3>Where GSR saves bytes</h3>
           <p><code>OP_TX</code> gives GSR direct access to the spent amount, outputs, and other transaction fields. The RegScript vault trigger carries 104 bytes of input data to reconstruct the digest it checks with <code>SIGHASH DEFAULT</code>. Its tagged program is 12 bytes smaller, and GSR saves 91 bytes on the full witness. Short signature checks also favor GSR's dedicated <code>OP_CHECKSIG</code>. <a href="guide/text/web/editor/introspection-notes.html#reconstructing-the-transaction-digest">Digest reconstruction</a> · <a href="https://github.com/jmoik/bips/blob/gsr-drafts/bip-unknown-optx.md">GSR <code>OP_TX</code> draft</a></p>
           <h3>secp256-k1 Lightning</h3>
@@ -60,7 +60,7 @@
         </div>
       </div>
       <h3>Without <code>CHAIN</code> and <code>PATH</code></h3>
-      <p>RegScript still has the smallest full witness in these three replays when ordinary loops and <code>HASH</code> replace both opcodes. Batched Stwo also uses neither instruction and comes in at 230,693 bytes against GSR's 240,341. <a href="guide/text/studies/chain-path/README.html#full-witnesses-on-the-current-p2mr-layout">Ordinary-instruction controls</a> · <a href="guide/text/studies/chain-path/corpus-usage.csv">Stwo opcode inventory</a></p>
+      <p>RegScript still has the smallest full witness in these three replays when ordinary loops and <code>HASH</code> replace both opcodes. Batched Stwo also uses neither instruction and comes in at 230,733 bytes against GSR's 240,341. <a href="guide/text/studies/chain-path/README.html#full-witnesses-on-the-current-p2mr-layout">Ordinary-instruction controls</a> · <a href="guide/text/studies/chain-path/corpus-usage.csv">Stwo opcode inventory</a></p>
       <div class="comparison-scroll" role="region" aria-label="Full witness sizes without CHAIN and PATH" tabindex="0">
         <table class="opcode-comparison">
           <thead><tr><th scope="col">Workload</th><th scope="col">RegScript with opcodes</th><th scope="col">RegScript without opcodes</th><th scope="col">GSR</th><th scope="col">Simplicity</th></tr></thead>

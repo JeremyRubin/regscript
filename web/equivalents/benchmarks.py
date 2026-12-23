@@ -18,7 +18,7 @@ def stwo_witness(receipt, proof, proof_items, proof_prefixes):
 
 
 def stwo_benchmarks(studies):
-    with (studies / "stark/zstd16/sizes.csv").open(newline="") as source:
+    with (studies / "stark/zstd16/packed-sizes.csv").open(newline="") as source:
         receipts = {row["example"]: row for row in csv.DictReader(source) if row["corpus"] == "Stwo"}
     proof = json.loads((studies / "declared-deque-results.json").read_text())["stwo"]["batch"]["proof_bytes"]
     # The pinned GSR spend has 56 proof items, each with a three-byte length.
@@ -30,4 +30,4 @@ def stwo_benchmarks(studies):
     ):
         reg = stwo_witness(receipts[layout], proof, 1, len(compact_size(proof)))
         yield dict(label=label, group="Recursive Stwo", comparisonEligible=ranked, sizes=[reg, gsr, None],
-                   study="guide/text/studies/stark/zstd16/README.html#why-the-batched-verifier-got-smaller")
+                   study="guide/text/studies/stark/zstd16/README.html#packed-stwo-replay")

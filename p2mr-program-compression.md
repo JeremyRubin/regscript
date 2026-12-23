@@ -15,7 +15,7 @@
 A Pay-to-Merkle-Root (P2MR) output commits to a decoded program.
 A spender can supply it raw or in a restricted Zstandard encoding
 without changing its signature digest. The batched Recursive Stwo
-verifier shrinks from 106,540 bytes to 5,837 bytes including framing.
+verifier shrinks from 106,484 bytes to 5,826 bytes including framing.
 
 A validator can keep up to 128 KiB of decoded code. Smaller programs
 fit in that buffer. For larger compressed programs a witness-supplied
@@ -439,13 +439,13 @@ the same 224,896 bytes of proof and hints with two programs.
 [Batched calls](register-script.md#batched-calls) group invocations
 and encode changes in operand positions. Plain calls spell out
 individual loads and calls. Sizes include all framing. Times are
-median decode times on an Apple M4, excluding authentication and
-execution.
+median decode times on a shared Apple M4, excluding authentication
+and execution.
 
 | Layout | Decoded B | Program item B | Schedule B included | Witness B | Decode µs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Batched calls | 106,540 | 5,837 | 0 | 230,744 | 20.3 |
-| Plain calls | 195,209 | 17,580 | 24 | 242,487 | 92.5 |
+| Batched calls | 106,484 | 5,826 | 0 | 230,733 | 34.0 |
+| Plain calls | 195,209 | 17,580 | 24 | 242,487 | 174.4 |
 
 The batched program fits in the resident buffer. Plain calls need at
 most 56 of 64 slots for the combined match and execution reads.
