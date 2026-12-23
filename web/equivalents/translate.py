@@ -443,14 +443,7 @@ def tour_policy(body, main):
     for name, data in (("tagged_byte", b"\x01\x2a"), ("little_endian_two", b"\x02\x00\x00\x00"),
                        ("compact_three", b"\x03")):
         body.require(equal(body, verifier.read(len(data), name), literal(data)))
-    choice = verifier.read(1, "lock_unit")
-    _, _, height, time = next(node for node in main if node[:2] == ("IF", ["r12"]))
-    for name, arm in (("height_locks", height), ("time_locks", time)):
-        branch = Body(body.library, name)
-        Verifier(branch, []).execute(arm)
-        body.library.functions[name] = branch.finish()
-    body.emit("lock", None, [choice], "OP_1 OP_EQUAL OP_IF @height_locks OP_ELSE @time_locks OP_ENDIF",
-              f"match jet::eq_8({choice.name}, 1) {{ true => height_locks(), false => time_locks(), }}")
+    verifier.execute([node for node in main if node[0] == "TIMELOCK"])
     # Computing SINGLE requires an output at the current input index.
     body.emit("single_output", None, [], "0x000001000000 OP_TX 0x004000000000 OP_TX OP_LESSTHAN OP_VERIFY",
               "assert!(jet::lt_32(jet::current_index(), jet::num_outputs()))")

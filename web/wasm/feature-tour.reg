@@ -1,17 +1,33 @@
-# Choose Debug script, then Step to watch the registers as each instruction runs.
-# Then try “Two signatures, one routine” for key authorization or the vault
-# trigger under Transaction introspection to see a contract enforce its payout.
+# Choose Debug script, then Step. Follow the witness byte 2a through the tour.
+# At the end, r14 holds the TapLeaf hash of this very program.
 
 BUDGET 1000CU;
-EMPTY bytes32* m0[4];   # Variable-width scratch values
-FILL(z"") bytes32* m1[2]; # Two live cells, both empty byte strings
-EMPTY u8 m2[4];       # Source for cursor c0 in the batch below
-EMPTY u8 m3[2];       # Source for cursor c1
-FILL(0) u16 m4[3];      # Three live entries, each initialized to 0000
+EMPTY bytes32* m0[4];      # Variable-width scratch values
+FILL(z"") bytes32* m1[2];  # Two live cells, both empty byte strings
+EMPTY u8 m2[4];            # Source for cursor c0
+EMPTY u8 m3[2];            # Source for cursor c1
+FILL(0) u16 m4[3];         # Three live entries, each initialized to 0000
+FILL(0) u8 m5[2113];       # Exercise the short and long forms of an age
 
 ROUTINE f0 { MOVE r12 r0; }           # Remember one byte
-ROUTINE f1 { JOIN r13 r13 r0 r1; }    # Append a pair to the trace in r13
+ROUTINE f1 {
+  MOVE r10 i;                         # Inherit the batch visit number
+  JOIN r13 r13 r0 r1;                 # Append a pair to the trace in r13
+}
 ROUTINE f2 = f1;                      # Same body. Zero additional body bytes.
+
+# Rebuild the TapLeaf preimage from the leaf version, length and program.
+# The first slice includes the directory and this routine. @tail includes
+# the call itself. Each read fits in 520 bytes even though the program is larger.
+ROUTINE f3 {
+  SPECSTR r5 TapLeaf;
+  CONST r6 0xda;
+  SIZE r7 PROGRAM;
+  PACKCOMPACT r7 r7;
+  SLICE BYTES r8 PROGRAM 0 @tail.start;
+  SLICE BYTES r9 PROGRAM @tail;
+  HASH r14 32 r5 r5 r6 r7 r8 r9;
+}
 
 MAIN {
   # The witness begins with a length-prefixed 2a, LE32(2), and CompactSize(3).
@@ -30,72 +46,133 @@ MAIN {
   PACK r6 r6 ube; UNPACK r6 r6 ube;
   LT r7 r1 r2; NUMEQUAL r8 r6 b8;
   BOOLAND r7 r7 r8; NOT r8 r7; BOOLOR r7 r7 r8; VERIFY r7;
+  SUB r4 b0 b1; LT r5 b0 r4; VERIFY r5;  # 0 < 2^64 - 1
 
-  # Turn 2a into two nibbles, rejoin them, and inspect their distance from 0.
+  # Turn 2a into two nibbles and rejoin them. DIGITS returns the bytes 02 0a.
   SLICE BITS r1 r0 0 4; SLICE BITS r2 r0 4 4;
   JOIN_BITS r3 r1 r2 4 1; EQUAL r4 r3 r0; VERIFY r4;
-  DIGITS r3 r0 0 4 2; MOVE r11 r3; REDUCE L1 r4 r3 0 1;
+  DIGITS r3 r0 0 4 2; MOVE r11 r3;
+
+  # A numeric 0 repeats for both bytes. A register supplies a second vector.
+  REDUCE L1 r4 r3 0 1;       # 2 + 10 = 12
+  REDUCE L0 r5 r3 0 1;       # Two nonzero bytes
+  REDUCE L2SQ r6 r3 0 1;     # 4 + 100 = 104
+  REDUCE LINF r7 r3 0 1;     # Maximum byte = 10
+  REDUCE DOT r8 r3 r3 1;     # Same 104 by multiplication
+  REDUCE HAMMING r9 r3 z2 1; # Three set bits
+  JOIN r10 r4 r5 r6 r7 r8 r9; VERIFY_EQUAL r10 0x0c02680a6803;
   SLICE BYTES r4 r3 0 1 PAD 8; SIZE r5 r4; VERIFY_EQUAL r5 0x0000000000000008;
   XOR r4 r0 b1; AND r4 r4 r0; OR r4 r4 b1; INVERT r4 r4;
   BYTEREV r4 r3; JOIN r4 r3 r4;
 
-  # A bank can supply operands or collect results. Copy r0 through two banks.
+  # Each bN is one byte. Each zN is N zero bytes.
+  JOIN r5 b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15;
+  VERIFY_EQUAL r5 0x000102030405060708090a0b0c0d0e0f;
+  # Build the same 360 zero bytes in two ways.
+  JOIN r6 z"" b0 z2 z3 z4 z5 z6 z7 z8 z12 z16 z24 z32 z48 z64 z128;
+  JOIN r7 z256 z64 z32 z8; VERIFY_EQUAL r6 r7;
+
+  # A grouped pop takes the newest two entries in their original push order.
   MOVE push(m0) r0; COUNT r1 m0; BREAD r2 m0 0; POP r3 m0;
   PUSHFRONT m0 r0; POPFRONT r3 m0;
-  # Read an empty cell in m1, then replace and pop it.
-  BREAD r5 m1 0; VERIFY_EQUAL r5 0x;
-  BWRITE m1 0 r3; POP r3 m1; MOVE push(m0) r3; HASH r4 16 pop(m0):1;
-  BREAD r5 m4 1; VERIFY_EQUAL r5 0x0000;
-  CONST r5 0xcafe; BWRITE m4 1 r5; BREAD r5 m4 1; VERIFY_EQUAL r5 0xcafe;
-  SPECSTR r5 TapLeaf; CHAIN r6 r4 b0 2 1:16 b1;
+  BREAD r5 m1 0; VERIFY_EQUAL r5 z"";
+  BWRITE m1 0 r3; POP r3 m1;
+  MOVE push(m0) r3; MOVE push(m0) b1;
+  JOIN r4 pop(m0):2; VERIFY_EQUAL r4 0x2a01;
+  HASH r4 16 r4; CHAIN r6 r4 b0 2 1:16 b1;
 
-  # CALL passes the existing registers. Save 2a, then seed the two banks.
-  CALL f0; PUSH m2 r12;
-  CONST r0 0x03; PUSH m2 r0;          # m2 newest first: 03, 2a
-  CONST r0 0xa0; PUSH m3 r0;
-  CONST r0 0xb1; PUSH m3 r0;          # m3 newest first: b1, a0
-  MOVE r13 z"";
-
-  # Last ordinal 1 means two visits. In this batch f0 takes one argument,
-  # f1 takes two, and its alias f2 takes one. Cursor c0 reads m2 and c1 reads m3.
-  # Each cursor starts at age 0 (newest) on each visit. Reads leave entries in place.
-  BATCH(0..=1, f0:1, f1:2, f2:1, c0:m2, c1:m3) {
-    INVOKE f0 0xab;       # A literal passes ab directly. Both ages stay at 0.
-    INVOKE f0 c0+1;       # c0 moves to age 1: r0 = 2a. c1 stays at age 0.
-    INVOKE f1 c0 c1;      # Reuse both ages: append 2a b1.
-    INVOKE f1 c0-1 c1+1;  # c0 moves newer, c1 moves older: append 03 a0.
-    INVOKE f2 0xff;       # Load only r0. The same JOIN uses r1 = a0: append ff a0.
+  # Rebuild an edit from its header, payload and store instruction.
+  # The earlier COUNT left age 1 in r1. @word names just the two literal bytes.
+  BREAD r5 m4 r1; VERIFY_EQUAL r5 0x0000;
+  CODEBLOCK @edit {
+    CODEBLOCK @load { CONST r5 0xcafe AS @word; }
+    CODEBLOCK @put  { BWRITE m4 1 r5; }
   }
-  VERIFY_EQUAL r12 0x2a;
-  VERIFY_EQUAL r13 0x2ab103a0ffa02ab103a0ffa0;  # Same six bytes on each visit
-  WRITE m2 r0; COUNT r4 m2;
-  REPEAT(0..=1) {
-    BREAD r5 m2 i; MOVE r6 m2[oldest+i];
-    SLICE BYTES[i] r7 r11 0 1; SLICE BITS[i] r8 r11 0 1;
-    IF i { POP r10 m2; } ELSE { POPFRONT r10 m2; }
+  SLICE BYTES r6 PROGRAM @load[..2]; VERIFY_EQUAL r6 0x2502;
+  SLICE BYTES r7 PROGRAM @word; VERIFY_EQUAL r7 m4[1];
+  SLICE BYTES r8 PROGRAM @load.end @put.length;
+  JOIN r9 r6 r7 r8;
+  SLICE BYTES r10 PROGRAM @edit; VERIFY_EQUAL r10 r9;
+
+  # WRITE on a full region evicts the oldest entry and inserts at age 0.
+  BWRITE m5 2112 r0; BREAD r6 long:m5 2112; VERIFY_EQUAL r6 r0;
+  WRITE m5 r0; BREAD r6 m5 long:0; VERIFY_EQUAL r6 r0;
+  BREAD r6 m5 64; VERIFY_EQUAL r6 b0;
+
+  CODEBLOCK @tail {
+    # CALL passes the existing registers. Save 2a, then seed two queues.
+    CALL f0; PUSH m2 r12;
+    CONST r0 0x03; PUSH m2 r0;          # m2 newest first is 03, 2a
+    CONST r0 0xa0; PUSH m3 r0;
+    CONST r0 0xb1; PUSH m3 r0;          # m3 newest first is b1, a0
+    MOVE r13 z"";
+
+    # Two visits. Each cursor starts at age 0 on each visit.
+    # The aliases f1 and f2 share code but take different argument counts.
+    BATCH(0..=1, f0:1, f1:2, f2:1, c0:m2, c1:m3) {
+      INVOKE f0 0xab;       # A literal leaves both ages unchanged.
+      INVOKE f0 c0+1;       # Age 1 in m2 supplies 2a.
+      INVOKE f1 c0 c1;      # Reuse both ages and append 2a b1.
+      INVOKE f1 c0-1 c1+1;  # Move in opposite directions and append 03 a0.
+      INVOKE f2 0xff;       # Only r0 changes. Append ff and the old r1, a0.
+    }
+    VERIFY_EQUAL r10 b1;  # Last visit, numbered from zero
+    VERIFY_EQUAL r12 0x2a;
+    VERIFY_EQUAL r13 0x2ab103a0ffa02ab103a0ffa0;
+    WRITE m2 r0; COUNT r4 m2;
+    REPEAT(0..=1) {
+      BREAD r5 m2 i; VERIFY_EQUAL r5 m2[i]; MOVE r6 m2[oldest+i];
+      BREAD r7 m4 i+1; BREAD r8 m4 2-i; BREAD r9 m4 2i;
+      OR r7 r7 r8; VERIFY_EQUAL r7 0xcafe; VERIFY_EQUAL r9 z2;
+      SLICE BYTES[i] r7 PROGRAM @word[0..1];
+      SLICE BYTES[i] r8 r11 0 1; SLICE BITS[i] r9 r11 0 1;
+      IF i { VERIFY_EQUAL r7 0xfe; POP r10 m2; }
+      ELSE { VERIFY_EQUAL r7 0xca; POPFRONT r10 m2; }
+    }
+
+    # Check a minimum height and a relative delay of one block.
+    TIMELOCK ABS_HEIGHT b1;
+    TIMELOCK REL_BLOCKS b1;
+    # For a timestamp and a 512-second delay, replace both checks together.
+    # CONST r1 0x0065cd1d;
+    # TIMELOCK ABS_TIME r1;
+    # TIMELOCK REL_TIME512 b1;
+
+    # The first five constants below are tag digests. The last is a raw prefix.
+    SPECSTR r5 TapBranch;
+    SPECSTR r6 TapSighash;
+    SPECSTR r7 TapTweak;
+    SPECSTR r8 BIP0340/challenge;
+    SPECSTR r9 RegisterScript/BIP340SCHNORR/expand;
+    SPECSTR r10 SLH128sPurePrefix;
+    SLICE BYTES r4 r10 0 2; VERIFY_EQUAL r4 0x001e;
+    CALL f3;  # Inspect r14 to see the full TapLeaf hash.
+
+    # RAW embeds the three bytes of MOVE r0 r0.
+    RAW 0xb01500;
+    LOADCURVE P-521;
+    # An explicit domain has six fields, p, a, b, Gx, Gy and n.
+    LOADCURVE EXPLICIT 0x11 0x02 0x02 0x00 0x06 0x13;
+
+    # Compare commitment modes. Register r10 supplies the flag for ALL.
+    SIGHASH r4 ALL; SIGHASH r5 NONE; SIGHASH r6 SINGLE;
+    SIGHASH r7 ALL|ANYONECANPAY; SIGHASH r8 NONE|ANYONECANPAY;
+    SIGHASH r9 SINGLE|ANYONECANPAY;
+    MOVE r10 b1; SIGHASH r11 r10; VERIFY_EQUAL r11 r4;
+    SIGHASH r11 ALL|CODEPOSITION;
+    SIGHASH r12 r10|CODEPOSITION;
+    EQUAL r3 r11 r12; NOT r3 r3; VERIFY r3;  # Different byte positions
+
+    # Open leaf zero, then use its root as the right node in a second tree.
+    PATH r7 b2 b0 leaf:2 1:16 witness;
+    VERIFY_EQUAL r7 0x6c5f8019e5a7dd1b3cc867c4c33017c6;
+    PATH r8 b3 b1 node:1 1:16 r7;
+    VERIFY_EQUAL r8 0x5e794b96682722afad5483b27b8f07f6;
+
+    # Finish by verifying the transaction signature.
+    LOADCURVE secp256k1;
+    CONST r0 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798;
+    SIGHASH r2 DEFAULT;
+    READ r1 64; BIP340SCHNORR r3 r0 r1 r2; VERIFY r3;
   }
-
-  # Witness byte 01 selects height and block delay. Other byte values select
-  # timestamp and 512-second delay. The supplied transaction takes the first arm.
-  READ r12 1; EQUAL r12 r12 b1;
-  IF r12 { TIMELOCK ABS_HEIGHT b1; TIMELOCK REL_BLOCKS b1; }
-  ELSE { CONST r1 0x0065cd1d; TIMELOCK ABS_TIME r1; TIMELOCK REL_TIME512 b1; }
-
-  # RAW embeds exact bytes. These three bytes encode MOVE r0 r0.
-  RAW 0xb01500;
-  LOADCURVE P-521;
-  # An explicit domain has six fields: p, a, b, Gx, Gy and n.
-  LOADCURVE EXPLICIT 0x11 0x02 0x02 0x00 0x06 0x13;
-  # Inspect the message for each commitment mode. SINGLE needs a matching output.
-  SIGHASH r4 ALL; SIGHASH r5 NONE; SIGHASH r6 SINGLE;
-  SIGHASH r7 ALL|ANYONECANPAY; SIGHASH r8 NONE|ANYONECANPAY;
-  SIGHASH r9 SINGLE|ANYONECANPAY;
-
-  # Open leaf zero and check its root before authorizing the transaction.
-  PATH r7 b2 b0 leaf:2 1:16 witness;
-  VERIFY_EQUAL r7 0x6c5f8019e5a7dd1b3cc867c4c33017c6;
-  LOADCURVE secp256k1;
-  CONST r0 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798;
-  SIGHASH r2 DEFAULT;
-  READ r1 64; BIP340SCHNORR r3 r0 r1 r2; VERIFY r3;
 }

@@ -41,6 +41,23 @@ to `b"citcoin"` for the same change. Both versions read seven bytes and
 fail the digest check.
 [Run the hashlock](../playground.html?example=hashlock)
 
+## Follow the feature tour
+
+Open the [signed feature tour](../playground.html?example=feature-tour)
+and select **Debug script**. Step through `DIGITS` to see `2a` split
+into `02 0a`. The six `REDUCE` modes turn those bytes into the results
+collected in `r10`. In the batch, watch `r13` grow by six bytes on
+each visit as the cursors move through two queues.
+
+Choose **Finish** to inspect `r14`. Routine `f3` reads the program in
+two slices, starting at byte zero and at `@tail`. It hashes the complete
+TapLeaf preimage. This example has no sibling leaves, so that digest
+is also the root committed by the spent output.
+
+The signed transaction uses a minimum block height and a relative
+block delay. The comments show how the two checks would look for a
+timestamp and a delay in units of 512 seconds.
+
 ## Editing a program
 
 In the playground, type a mnemonic and press Tab to accept its completion.

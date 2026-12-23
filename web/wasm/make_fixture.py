@@ -144,7 +144,8 @@ def feature_tour():
     program = assemble_program(source)
     tx = spending_tx(program, (), bytes(36), 100000, txout(99000, b"\x51"), lock_time=1, sequence=1)
     signature = bip340.schnorr_sign(tx.context.digest(program, 0xffffffff), (1).to_bytes(32, "big"), bytes(32))
-    stream = bytes.fromhex("012a020000000301") + bytes(range(48)) + signature
+    # Three numbers, a leaf with two siblings, one outer sibling and the signature.
+    stream = bytes.fromhex("012a0200000003") + bytes(range(64)) + signature
     return dict(signed_sample({}, program, stream, tx, None), assembly=source)
 
 
@@ -166,7 +167,7 @@ def build(directory):
     ))
     write_json(directory / "feature-tour.json", feature_tour())
     entries = [dict(id="feature-tour", group="Getting started", doc="web/editor/reference", kind="signed",
-                    label="RegScript feature tour", description="Step through the instruction set in a signed spend."),
+                    label="RegScript feature tour", description="Follow 2a through the instructions, rebuild the program’s TapLeaf hash and verify a signed spend."),
                dict(id="hashlock", group="Getting started", doc="web/editor/reference", kind="local",
                     label="SHA-256 hashlock", description="A three-instruction program that checks the hash of seven bytes.")]
     for group, documents in GROUPS:

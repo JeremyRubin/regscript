@@ -4,7 +4,8 @@ import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {verifyDelegation, mutations} from "../delegation.mjs";
-import {assemble, disassemble, instructionNames, flatOnlyInstructions, sighashNames, stringNames} from "../editor/assembly.mjs";
+import {assemble, assembleWithMap, disassemble, instructionNames, flatOnlyInstructions, reductionModes,
+  sighashNames, sliceModes, stringNames, wordFormats, zeroSources} from "../editor/assembly.mjs";
 import {parseAssembly} from "../editor/syntax.mjs";
 import {createRunner} from "./runtime.mjs";
 
@@ -20,14 +21,51 @@ const readFixture = async name => JSON.parse(await readFile(join(directory, name
 const examples = await readFixture("examples");
 
 assert.equal(examples[0].id, "feature-tour");
-const tour = await readFixture(examples[0].id);
-const tourCode = parseAssembly(tour.assembly, true);
-const covered = new Set(tourCode.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
-for (const name of instructionNames.filter(name => !flatOnlyInstructions.includes(name)))
-  assert.ok(covered.has(name), "feature tour covers " + name);
-assert.deepEqual(new Set(tourCode.filter(({op}) => op === "FILL").map(({args}) => args[0])),
-  new Set(["0", 'z""']), "the feature tour covers both initializers");
-assert.deepEqual(new Set(tourCode.filter(x => x.op === "SIGHASH").map(x => x.args[1])), new Set(sighashNames));
+
+function checkFeatureTour(assembly, input, finished) {
+  const code = parseAssembly(assembly, true);
+  const operands = name => code.filter(s => s.op === name).map(s => s.args);
+  const modes = (name, field) => new Set(operands(name).map(args => args[field]));
+  const covered = new Set(code.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
+  for (const name of instructionNames.filter(name => !flatOnlyInstructions.includes(name))) {
+    // One transaction cannot use both height and timestamp lock units.
+    if (name === "TIMELOCK ABS_TIME" || name === "TIMELOCK REL_TIME512")
+      assert.ok(assembly.includes("# " + name + " "), "feature tour explains " + name);
+    else assert.ok(covered.has(name), "feature tour covers " + name);
+  }
+  assert.deepEqual(modes("FILL", 0), new Set(["0", 'z""']));
+  assert.deepEqual(modes("REDUCE", 0), new Set(reductionModes));
+  assert.deepEqual(modes("SPECSTR", 1), new Set(stringNames));
+  assert.deepEqual(modes("SLICE", 1), new Set(sliceModes));
+  assert.deepEqual(modes("PACK", 2), new Set(wordFormats));
+  assert.deepEqual(modes("UNPACK", 2), new Set(wordFormats));
+  assert.deepEqual(modes("LOADCURVE", 0), new Set(["secp256k1", "P-521", "EXPLICIT"]));
+  assert.deepEqual(new Set(operands("PATH").map(args => args[3].split(":")[0])), new Set(["leaf", "node"]));
+  const types = modes("SIGHASH", 1);
+  for (const flag of sighashNames) assert.ok(types.has(flag), "feature tour covers SIGHASH " + flag);
+  assert.ok([...types].some(flag => /^r\d+$/.test(flag)));
+  assert.ok([...types].some(flag => flag.endsWith("|CODEPOSITION")));
+  const tokens = new Set(code.flatMap(s => s.args));
+  for (let n = 0; n <= 15; n++) assert.ok(tokens.has("b" + n), "feature tour uses b" + n);
+  for (const value of zeroSources) assert.ok(tokens.has(value), "feature tour uses " + value);
+  assert.ok(code.some(s => s.codeBlocks));
+  assert.ok(operands("CONST").some(args => args[2] === "AS"));
+  assert.ok(operands("SIZE").some(args => args[1] === "PROGRAM"));
+  assert.ok(operands("SLICE").some(args => args[1] === "bytes[i]" && args[2] === "PROGRAM"));
+  // The tour reconstructs its own TapLeaf. With no siblings this is the output root.
+  assert.equal(input.context.spentScriptHex, "5220" + finished.registers[14]);
+
+  // Trace actual dispatches so a skipped instruction cannot satisfy coverage.
+  const {sourceAt} = assembleWithMap(assembly);
+  const visited = new Set();
+  for (let step = 0; step < finished.step; step++) {
+    const point = runner.debug(input, step);
+    visited.add(sourceAt(point.offset).from);
+  }
+  const structural = new Set(["BUDGET", "EMPTY", "FILL", "ROUTINE", "MAIN", "ELSE", "}"]);
+  for (const {op, from, line} of code)
+    if (!structural.has(op)) assert.ok(visited.has(from), `unvisited ${op} on tour line ${line}`);
+}
 
 const hashlock = await readFixture("hashlock");
 assert.ok(runner.run({program: assemble(hashlock.assembly, hashlock.leafVersion), stream: hex(hashlock.streamHex)}).ok,
@@ -62,6 +100,7 @@ for (const {id: name} of signed) {
   assert.equal(finished.phase, "exit");
   assert.equal(finished.step, result.dispatches);
   if (name === "feature-tour") {
+    checkFeatureTour(fixture.assembly, {program, stream, context: fixture.context}, finished);
     const initial = runner.debug({program, stream, context: fixture.context}, 0);
     assert.deepEqual(initial.banks[1], {count: 2, newest: ["", ""]});
     assert.deepEqual(finished.banks[1], {count: 1, newest: [""]});
