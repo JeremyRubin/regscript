@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.EffectScan
 import RegScript.Nano.Program.CompiledScan
 import RegScript.Nano.Program.ConstantShape
 import RegScript.Nano.Program.SliceShape
@@ -94,10 +95,29 @@ private theorem policy_eq (args : BytePins n) (header kind : UInt8) (bs : Bytes)
   simp only [bank,if_false]
   simp [regular_eq _ _ _ _ _ _ enc,shape,Option.bind_assoc]
 
+/-- The policy decoder includes the kind in its operand count.
+For LOADCURVE the opcode already supplies that kind. -/
+private def packed (k : Shape → Body n) : Shape → Body n
+  | .atom w => k (.atom (1+(w-2)))
+  | other => k other
+
+private theorem packed_eq (k : Shape → Body n) (fr : Wire.Frame) :
+    packed k (observe fr) = k (observe (CSource.HeaderEffects.operands fr)) := by
+  cases fr <;> simp [packed,observe,CSource.HeaderEffects.operands]
+  congr 3 <;> omega
+
+private theorem packedCurve_eq (p : BytePins n) (bs : Bytes) (k : Shape → Body n)
+    (f : Frame n) (enc : Encoded p f bs) :
+    run (PolicyShape.body p bs.length 6 (packed k)) f =
+      (ReleaseEffectFields.frame 35 bs).bind (fun w => run (k (observe w)) f) := by
+  rw [← CSource.HeaderEffects.curve,PolicyShape.body_eq p 35 bs 6 (packed k) f enc]
+  cases Wire.CPolicyFrame.framed 6 35 bs <;> simp [packed_eq]
+
 private def contextual (p : Ports n) (len loops : Nat) (batch : (Nat → Body n) → Body n) (k : Shape → Body n) : Body n :=
   select (byteBits (p.bytes 0)) 0 fun h =>
     if h/16=2 then ConstantShape.body (offset p.bytes 1) len k
     else if h=80 then loopBody (offset p.bytes 1) len k
+    else if h=85 then PolicyShape.body (offset p.bytes 1) len 6 (packed k)
     else if h=93 then
       if loops<RoutineDepth.repeatLimit then .branch p.mode .reject (batch (fun w => k (.atom w)))
       else .reject
@@ -141,7 +161,7 @@ theorem body_eq (p : Ports n) (h : UInt8) (tail : Bytes) (loops : Nat) (k : Shap
       simp [constant,ConstantShape.body_eq _ _ _ _ t,ReleaseControl.frame,call,batchNe,cond,
         shape,Option.bind_assoc]
     rw [if_neg constant]
-    rcases src with (bad|(rfl|rfl|rfl|rfl))|fam
+    rcases src with (bad|(rfl|rfl|rfl|rfl|rfl))|fam
     · contradiction
     · exact loop_eq _ _ _ _ t d mode loops
     · cases tail with
@@ -151,6 +171,10 @@ theorem body_eq (p : Ports n) (h : UInt8) (tail : Bytes) (loops : Nat) (k : Shap
         simp [ReleaseControl.frame,bind,pure]
         rw [arms_eq 1 _ cond sizes k f bounds]
         cases ReleaseControl.branch (cond::sizes) <;> rfl
+    · change run (PolicyShape.body _ _ 6 (packed k)) f = _
+      rw [packedCurve_eq _ _ _ _ t]
+      cases eq : ReleaseEffectFields.frame 35 tail <;>
+        simp [ReleaseControl.frame,ReleaseEffectFields.control,ReleaseEffectFields.kind,eq,shape]
     · cases mode with
       | true => simp [ReleaseControl.frame,run,modeEq,guard,failure]
       | false =>
@@ -169,7 +193,7 @@ theorem body_eq (p : Ports n) (h : UInt8) (tail : Bytes) (loops : Nat) (k : Shap
     · have c : h.toNat ≠ 92 := by omega
       have b : h.toNat ≠ 93 := by omega
       have i : h.toNat ≠ 83 := by omega
-      simp only [if_neg (show h.toNat ≠ 80 by omega),if_neg c,if_neg b,if_neg i]
+      simp only [if_neg (show h.toNat ≠ 80 by omega),if_neg (show h.toNat ≠ 85 by omega),if_neg c,if_neg b,if_neg i]
       cases tail with
       | nil =>
         have hc : h ≠ 92 := by intro e; subst h; contradiction

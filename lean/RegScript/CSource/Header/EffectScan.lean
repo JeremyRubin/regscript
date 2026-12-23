@@ -6,7 +6,7 @@ open Wire
 
 /-- The policy scanner reports the kind as part of its observed wire.
 Packed control supplies it from the header, leaving only operands. -/
-private def operands : Frame → Frame
+def operands : Frame → Frame
   | .op args rest => .op args.tail rest
   | other => other
 
@@ -26,7 +26,7 @@ private theorem format (h k : UInt8) (hit : ReleaseEffectFields.kind h = some k)
       (ReleaseFrame.scanPolicyFormat op).toNat = if op = 0x23 then 6 else 1 := by decide +kernel
   simpa [hit] using all ⟨h.toNat,h.toNat_lt⟩
 
-private theorem curve (tail : Bytes) :
+theorem curve (tail : Bytes) :
     (CPolicyFrame.framed 6 0x23 tail).map operands = ReleaseEffectFields.frame 0x23 tail := by
   cases tail with
   | nil => rfl
