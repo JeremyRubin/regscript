@@ -62,8 +62,8 @@ private def half := st [[1],[2]] true [55] 4
 #guard check (st [] true [] 0) 176 112 [] 0 && check (st [[1]] true [] 0) 176 112 [] 0
 #guard check (st [] false [1] 1) 176 96 [] 0 && check (st [] false [1,2] 1) 176 96 [] 0
 
--- The declared leaf treats these five bytes as success markers
--- (TapeBytes.noStackAtom). Exercise the standalone plans against
+-- The standalone stack plans use the old meanings of 0x16–0x1a.
+-- Exercise these plans against
 -- their own state transitions, including the post-removal write.
 private def stackStep (s : State) (ord : Option Nat) (dst : Nat) (kind : UInt8)
     (args : List UInt8) : Option State := do
