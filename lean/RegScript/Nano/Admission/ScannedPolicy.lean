@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.EffectScan
 import RegScript.Nano.Admission.ScannedCore
 import RegScript.CompactOperand
 
@@ -55,6 +56,24 @@ private theorem curveOperand (k : UInt8) (xs args rest : Bytes) (op : k=35)
       have enough : 6*w.toNat≤desc.length := by simp only [List.length_cons] at room;omega
       rw [show 2+6*w.toNat=6*w.toNat+2 by omega]
       exact ⟨_,rfl,.curve op w (desc.take (6*w.toNat)) (by by_cases zero : w.toNat=0;exact (empty (UInt8.toNat_inj.mp zero)).elim;omega) (by simp [enough]) rfl⟩
+
+theorem effectOperands (h : UInt8) (input args rest : Bytes)
+    (read : ReleaseEffectFields.control h input=some (.op args rest)) :
+    ∃ k, ReleaseEffectFields.kind h=some k ∧
+      ((k≠35 ∧ args.length=1) ∨ (k=35 ∧ Policy k args)) := by
+  unfold ReleaseEffectFields.control at read
+  split at read
+  · cases read
+  rename_i k hit
+  refine ⟨k,hit,?_⟩
+  by_cases curve : k=35
+  · subst k
+    obtain ⟨raw,parsed,rfl⟩ := CSource.HeaderEffects.curveOperands read
+    obtain ⟨bytes,rfl,form⟩ := curveOperand 35 input raw rest rfl parsed
+    exact .inr ⟨rfl,form⟩
+  · unfold ReleaseEffectFields.frame at read
+    rw [if_pos curve] at read
+    exact .inl ⟨curve,(fixed read).2.1⟩
 
 theorem policyOperands (h k : UInt8) (input args rest : Bytes) (read : ReleaseControl.policy h k input=some (.op args rest)) :
     ∃ bytes,args=k::bytes ∧ Policy k bytes ∧ ((42≤k.toNat ∧ k.toNat≤46) ∨ h=176 ∨ requiresZero k=false) := by

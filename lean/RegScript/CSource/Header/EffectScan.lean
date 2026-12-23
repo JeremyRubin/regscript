@@ -49,6 +49,15 @@ private theorem curve (tail : Bytes) :
       rw [show 2+6*w.toNat=1+6*w.toNat+1 by omega]
       exact fixed _ _ _
 
+theorem curveOperands {input args rest : Bytes}
+    (read : ReleaseEffectFields.frame 35 input = some (.op args rest)) :
+    ∃ raw, CPolicyFrame.framed 6 35 input = some (.op raw rest) ∧ raw.tail = args := by
+  rw [← curve] at read
+  obtain ⟨f,hit,eq⟩ := Option.map_eq_some_iff.mp read
+  cases f <;> simp [operands] at eq
+  obtain ⟨rfl,rfl⟩ := eq
+  exact ⟨_,hit,rfl⟩
+
 theorem scan_eq (h : UInt8) {mem : Bytes} {r : Reader} {max : Nat}
     (live : r.Live mem max) (narrow : max < 2^32) :
     scan h mem r = ReleaseEffectFields.control h (r.unread mem) := by
