@@ -10,12 +10,9 @@ inductive Policy (kind : UInt8) (args : Bytes) : Prop where
       (kindForm : ReleaseSliceFields.policyForm kind=some form)
       (size : args.length=ReleaseSliceFields.size form)
       (decoded : ReleaseSliceFields.decode form args=some fields)
-  | fixed (shape : (format kind).toNat<4) (size : args.length=(format kind).toNat)
+  | fixed (ordinary : ReleaseSliceFields.policyForm kind=none) (shape : (format kind).toNat<4) (size : args.length=(format kind).toNat)
   | boundary (lo : 42≤kind.toNat) (hi : kind.toNat≤46)
       (size : args.length=if kind.toNat≤43 then 0 else if kind.toNat=44 then 1 else 2)
-  | literal (op : kind=0) (n : Nat) (prefixBytes payload suffix : Bytes)
-      (compact : VM.readCompact (prefixBytes++payload++suffix)=some (n,payload++suffix))
-      (header : prefixBytes.length=Wire.compactWidth n) (width : payload.length=n) (data : args=prefixBytes++payload)
   | namedCurve (op : kind=35) (id : Fin 2) (data : args=[0,id.val.toUInt8])
   | curve (op : kind=35) (w : UInt8) (fields : Bytes) (positive : 0<w.toNat) (size : fields.length=6*w.toNat) (data : args=w::fields)
 
@@ -47,21 +44,6 @@ private theorem smallCompact (xs tail : Bytes) (n : Nat) (short : n<253) (read :
     · have long : (fieldWidth b).toNat≠0 := by
         unfold fieldWidth;rw [if_neg low];split <;> first | decide | split <;> decide
       omega
-
-private theorem constOperand (k : UInt8) (xs args rest : Bytes) (op : k=0)
-    (read : framed 4 k xs=some (.op args rest)) :
-    ∃ bytes,args=k::bytes ∧ Policy k bytes := by
-  simp only [framed,bind,Option.bind_eq_some_iff] at read
-  obtain ⟨⟨n,suffix⟩,parsed,body⟩ := read
-  rw [Nat.add_assoc] at body
-  obtain ⟨rfl,room⟩ := fixedPolicy (Wire.compactWidth n+n) k xs args rest body
-  obtain ⟨pre,width,eq⟩ := Wire.compact_prefix _ _ _ parsed
-  subst xs
-  have enough : n≤suffix.length := by simp only [List.length_append,width] at room;omega
-  have input : (pre++suffix).take (Wire.compactWidth n+n)=pre++suffix.take n := by
-    rw [←width,List.take_append];simp [List.take_of_length_le (by omega : pre.length≤pre.length+n)]
-  refine ⟨_,rfl,.literal op n pre (suffix.take n) (suffix.drop n) ?_ width (by simp [enough]) input⟩
-  simpa only [List.append_assoc,List.take_append_drop] using parsed
 
 private theorem curveOperand (k : UInt8) (xs args rest : Bytes) (op : k=35)
     (read : framed 6 k xs=some (.op args rest)) : ∃ bytes,args=k::bytes ∧ Policy k bytes := by
@@ -98,6 +80,11 @@ theorem policyOperands (h k : UInt8) (input args rest : Bytes) (read : ReleaseCo
         requiresZero i.val.toUInt8 = false := by decide +kernel
     exact ⟨raw,rfl,.slice form fields tag size decoded,.inr (.inr
       (by simpa using free k.toFin (by simp [tag])))⟩
+  rename_i _ absent
+  have ordinary : ReleaseSliceFields.policyForm k=none := by
+    cases tag : ReleaseSliceFields.policyForm k with
+    | none => rfl
+    | some form => exact (absent form tag).elim
   split at read
   · rename_i span
     simp only [Bool.and_eq_true,decide_eq_true_eq] at span
@@ -127,8 +114,10 @@ theorem policyOperands (h k : UInt8) (input args rest : Bytes) (read : ReleaseCo
         rcases choices with rfl|rfl|rfl|rfl <;> rfl
       rw [isFixed _ small] at read
       obtain ⟨eq,inside⟩ := fixedPolicy _ _ _ _ _ read
-      exact ⟨_,eq,.fixed small (by simp [inside];rfl)⟩
-    · exact constOperand k input args rest (table.2.1 const_) (const_ ▸ read)
+      exact ⟨_,eq,.fixed ordinary small (by simp [inside];rfl)⟩
+    · have zero := table.2.1 const_
+      subst k
+      contradiction
     · change framed fmt k input=some _ at read;rw [branch] at read
       simp only [framed,bind] at read
       split at read <;> first | contradiction | simp [Option.bind_eq_some_iff] at read
