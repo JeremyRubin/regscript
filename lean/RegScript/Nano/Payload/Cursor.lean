@@ -50,8 +50,9 @@ theorem witnessBytes (i : Input s extra) (e : ReleaseHost.Envelope) (auth : Pres
   obtain ⟨_,_,_,same⟩ := old.1.record
   let src := (PresentedAdmission.authenticated s).get i.admission
   have kept : (PresentedScan.authenticated s).get (p.source.get f)=src := by
-    change (PresentedAdmission.authenticated s).get ((PresentedScan.retained s).get ((MountedSeed.scan s extra).get f))=src
-    rw [same]
+    have source : p.source = MountedSeed.scan s extra := rfl
+    rw [source,PresentedScan.authenticated,Layout.inside_get]
+    exact congrArg (PresentedAdmission.authenticated s).get same
   let off : Fin s.stream := ⟨pos,bound⟩
   have bytes := (PresentedFrame.stream_eq s src e auth).trans wire
   have at_ : octet src (PresentedFrame.streamPin s off)=i.stream[pos] := by
