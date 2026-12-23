@@ -10,12 +10,12 @@ def checkResult (host : ReleaseMachine.Host) (dst : Nat) (st : State) (pk sig ms
   let (w,fee) := VM.schnorrParams st.curve
   if pk.length=w ∧ sig.length=2*w ∧ msg.length=32 then
     (WalkMeter.chargeState st fee 0).bind fun paid =>
-      (host.schnorr st.curve pk sig msg).bind fun v => (ReleaseMachine.write dst (VM.boolValue v) paid).map Prod.snd
+      (host.schnorr st.curve pk sig msg).bind fun v => (ReleaseMachine.write dst (ReleaseWords.predicate v) paid).map Prod.snd
   else none
 
 private theorem chargeWrite (dst cost : Nat) (st : State) (verdict : Unit → Option Bool) (empty : st.code=[]) :
     FramedPolicy.finish (finishSignature dst cost verdict st)=
-      (WalkMeter.chargeState st cost 0).bind (fun paid => (verdict ()).bind fun v => (ReleaseMachine.write dst (VM.boolValue v) paid).map Prod.snd) := by
+      (WalkMeter.chargeState st cost 0).bind (fun paid => (verdict ()).bind fun v => (ReleaseMachine.write dst (ReleaseWords.predicate v) paid).map Prod.snd) := by
   by_cases enough : cost≤st.remaining
   · let paid := WalkMeter.paid st cost 0
     have fee : debit cost st=some ((),paid) := by simp [debit,enough,paid,WalkMeter.paid]
@@ -25,8 +25,8 @@ private theorem chargeWrite (dst cost : Nat) (st : State) (verdict : Unit → Op
     cases check : verdict () with
     | none => rfl
     | some v =>
-      change FramedPolicy.finish (ReleaseMachine.write dst (VM.boolValue v) paid)=(ReleaseMachine.write dst (VM.boolValue v) paid).map Prod.snd
-      cases stored : ReleaseMachine.write dst (VM.boolValue v) paid with
+      change FramedPolicy.finish (ReleaseMachine.write dst (ReleaseWords.predicate v) paid)=(ReleaseMachine.write dst (ReleaseWords.predicate v) paid).map Prod.snd
+      cases stored : ReleaseMachine.write dst (ReleaseWords.predicate v) paid with
       | none => rfl
       | some q =>
         obtain ⟨u,next⟩ := q;cases u

@@ -25,7 +25,7 @@ def operandPins (r : Layout Width m) (n : Nat) (fit : n≤520) : List (Candidate
   List.ofFn fun i : Fin n => fun j => r.pin ⟨11+8*i.val+j.val,by have := i.isLt;have := j.isLt;change _<4171;omega⟩
 
 def boolean (r : Layout Width m) (v : Bool) : Body m :=
-  r.link (Product.constant (BankProgram.encodeValue 520 (VM.boolValue v)))
+  r.link (Product.constant (BankProgram.encodeValue 520 (ReleaseWords.predicate v)))
 
 def verify (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
     (fee : Nat → Body m) (dst : Nat) (sh : CurveSignature.Shape) (fields : List (CandidateProbe.BytePins m))
