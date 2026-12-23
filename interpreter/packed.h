@@ -3,6 +3,45 @@
 
 #include "internal.h"
 
+typedef struct {
+    unsigned regions, routines;
+    uint32_t contribution;
+} RsDirectoryHeader;
+
+static inline bool rs_directory_header(Reader *r, RsDirectoryHeader *out)
+{
+    uint8_t first, routines;
+    if (!rs_byte(r, &first)) return false;
+    out->contribution = UINT32_MAX;
+    if ((first & 128) && (!rs_uleb32(r, &out->contribution) ||
+            out->contribution > RS_BLOCK_COMPUTE_LIMIT)) return false;
+    unsigned counts = first & 127;
+    if (counts < 63) {
+        out->regions = counts & 7;
+        out->routines = counts >> 3;
+        return true;
+    }
+    if (!rs_byte(r, &routines)) return false;
+    out->regions = counts - 63;
+    out->routines = routines;
+    return out->regions >= 8 || routines >= 8 || (out->regions == 7 && routines == 7);
+}
+
+/* Check every routine span before scanning for SUCCESS in any of them. */
+static inline bool rs_directory_ranges(Reader *r, DequeRoutine *defs, unsigned count)
+{
+    for (unsigned i = 0; i < count; ++i) {
+        uint32_t size;
+        if (!rs_uleb32(r, &size) || (!i && !size)) return false;
+        defs[i].body.len = size;
+    }
+    for (unsigned i = 0; i < count; ++i) {
+        if (!defs[i].body.len) defs[i].body = defs[i - 1].body;
+        else if (!rs_take(r, defs[i].body.len, &defs[i].body)) return false;
+    }
+    return true;
+}
+
 /* Both addends have unit weight. The maximum exact result is 2^128-1. */
 typedef struct { uint64_t low, high; } RsProduct;
 

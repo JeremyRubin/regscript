@@ -63,8 +63,8 @@ $(BUILD)/bank_allocation_test: bank_allocation_test.c verify.c \
         $(HEADERS) $(filter-out $(BUILD)/verify.o,$(OBJECTS))
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< $(filter %.o,$^) -o "$@"
 
-$(BUILD)/packed_test: packed_test.c packed.h $(HEADERS) | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< -o "$@"
+$(BUILD)/packed_test: packed_test.c packed.h $(HEADERS) $(BUILD)/libregister_script.a | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< "$(BUILD)/libregister_script.a" -o "$@"
 
 .PHONY: check-packed
 check-packed: $(BUILD)/packed_test
