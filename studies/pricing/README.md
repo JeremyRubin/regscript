@@ -1,16 +1,41 @@
 # Register Script work pricing
 
+## Current packed leaf
+
+The [work schedule](../../register-script.md#work-accounting) charges
+a program against the transaction reservation. The following studies
+measure the default native build on Apple M4. Each uses complete
+verifications, including setup. An individual row reports the time
+per charged tick for that workload.
+
+| Workloads | Coverage |
+| ---: | --- |
+| [459](#packed-instruction-baseline) | Register and inline memory operations, arithmetic, cached signature digest and reductions |
+| [93](#packed-replay-and-additional-operations) | Word conversion, slices, digits, comparisons and queues |
+| [35](#stream-write-and-control-charges) | Stream loads, writes and control flow |
+| [69](#vector-traversal-indexed-hashing-and-batch-calls) | Constants, scalar and grouped vectors, hash loops, paths and batch calls |
+| [18](#indexed-reads-across-the-arena) | Memory access order and working sets up to 520,000 bytes |
+| [54](#signed-transaction-replay) | Signed transaction verification with native cryptography |
+
+The first five suites total 674 programs. Repeat runs and changes
+of hashing backend do not count as additional programs. The signed
+suite uses the same examples as the [size study](../program-sizes.csv).
+The results characterize this implementation and machine. They do
+not establish portable upper bounds.
+
+## Historical flat-leaf measurements
+
 The earlier flat-leaf price allowed a block’s worth of explicit
 8-byte curve checks to take **9.47 seconds** on the tested Apple M4.
 The revised price accounts for operand width, and the explicit backend
-uses fixed-capacity arithmetic. This study uses the old per-input
+uses fixed-capacity arithmetic. The historical study uses the old per-input
 budget of 656 units plus four per serialized witness byte. The current
 draft reserves work across the transaction.
 [Current work accounting](../../register-script.md#work-accounting) ·
 [Legacy hash extension](../../register-script-legacy-hashes.md) ·
 [Replay](replay.py)
 
-## Funding and charges
+### Funding and charges
 
 Each RegScript input carries at least 41 base bytes (164 WU) in its
 outpoint, empty scriptSig length and sequence. If its serialized witness
@@ -37,7 +62,7 @@ scalar bits in the verification. The named charges alone cap a block at
 80,000 secp256k1 checks or 5,333 P-521 checks before other debits.
 [Curve rules](../../register-curves.md) · [Fixed-capacity arithmetic](../../interpreter/explicit_curve.c)
 
-## Block-scale measurements
+### Block-scale measurements
 
 Feeding nearly 16 million units to the previous tariffs and their previous
 curve backend took 4.87 s for named secp256k1, 4.78 s for named P-521 and
@@ -83,7 +108,7 @@ late-reject workloads, commitment and sighash processing, and
 measurements on x86 and slower ARM cores.
 [Tapscript calibration](../../validation-dos-audit.md#worst-case-against-deployed-tapscript)
 
-## Signed spends
+### Signed spends
 
 | Signed spend | Previous weight | Current weight | Current work |
 | --- | ---: | ---: | ---: |

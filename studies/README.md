@@ -26,6 +26,11 @@ decoders against the original bytes. To reproduce the measurements
 from the repository root, run `python3 studies/program_sizes.py` with
 Python 3.14, Zstd 1.5.7 and the signed example dependencies.
 
+For the corresponding work charges, see the [packed leaf timing
+studies](pricing/README.md#current-packed-leaf). The signed replay
+checks the native receipt for each raw program. The [Lean replay](../lean/check_spends.py)
+also checks every smaller compact presentation against its own funding.
+
 ## Design studies
 
 | Design question | Study |
