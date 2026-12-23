@@ -699,6 +699,19 @@ to add or remove entries.
 | `EQUAL (dst:dest) (a:scalar) (b:scalar)` | Return the boolean result of comparing the byte strings. |
 | <a id="op-verify-equal"></a>`VERIFY_EQUAL (lhs:reg) (rhs:equality-source)` | Compare register `lhs` with a scalar source or a hex literal of up to 255 bytes. Fail on inequality. |
 
+`XOR`, `AND` and `OR` align their inputs at byte zero.
+Let `n = max(len(a), len(b))`. For each position `i` from zero to
+`n − 1`, use `00` for a missing input byte. The result has exactly
+`n` bytes, including any trailing zeroes. `INVERT` and `BYTEREV`
+preserve the input length. All five instructions operate directly on
+the raw bytes, including empty strings and values up to 520 bytes.
+For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
+`AND(f0 0f 00, 33)` returns `30 00 00`.
+[BIP 441 bitwise operations](https://github.com/bitcoin/bips/blob/master/bip-0441.mediawiki#bit-operation-opcodes) ·
+[GSR extended primitives](https://github.com/jmoik/bips/blob/0254e6b5728a657575c1015b79682279bb608914/bip-unknown-extended-primitives.md)
+
+`VERIFY_EQUAL` writes no result.
+
 `SIZE` and `SLICE` accept `PROGRAM` as a special source. It includes
 the directory, all stored routine bodies and main. Byte zero is the
 directory header, the same origin as for `SIGHASH` with `CODEPOSITION`.
@@ -800,19 +813,6 @@ statements in a `CODEBLOCK`. Relative ranges identify bytes within
 instructions. Overlapping reads can share a block. Directory reads,
 reads spanning multiple bodies and references that would change the
 encoded bytes on reassembly keep numeric operands.
-
-`XOR`, `AND` and `OR` align their inputs at byte zero.
-Let `n = max(len(a), len(b))`. For each position `i` from zero to
-`n − 1`, use `00` for a missing input byte. The result has exactly
-`n` bytes, including any trailing zeroes. `INVERT` and `BYTEREV`
-preserve the input length. All five instructions operate directly on
-the raw bytes, including empty strings and values up to 520 bytes.
-For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
-`AND(f0 0f 00, 33)` returns `30 00 00`.
-[BIP 441 bitwise operations](https://github.com/bitcoin/bips/blob/master/bip-0441.mediawiki#bit-operation-opcodes) ·
-[GSR extended primitives](https://github.com/jmoik/bips/blob/0254e6b5728a657575c1015b79682279bb608914/bip-unknown-extended-primitives.md)
-
-`VERIFY_EQUAL` writes no result.
 
 #### Arithmetic and comparisons
 
