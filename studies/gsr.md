@@ -152,16 +152,17 @@ valid signature of their respective profile without an annex.
 
 ## What carries over to the rest of the suite
 
-* **Standard FIPS 205.** Our published 199-byte program verifies standard
-  SLH-DSA-SHA2-128s, with a 7,856-byte signature and 8,222-byte witness.
+* **Standard FIPS 205.** The current 182-byte program verifies standard
+  SLH-DSA-SHA2-128s, with a 7,856-byte signature and 8,205-byte witness.
   SHRINCS stateless fallback signs a different transcript with different
   tree parameters. The GSR experiment establishes that stack code with
-  macros can implement the related SHRINCS construction. A GSR byte count
-  for the exact FIPS verifier remains unmeasured here. [FIPS verifier](../slh-dsa-sha2-128s-script.md) · [SHRINCS specification][scheme]
-* **One-time, succinct and hybrid schemes.** Our 580-byte hot path retires
+  macros can implement the related SHRINCS construction. The
+  [current comparison](../web/size-comparison.html) also measures the GSR
+  version of the exact FIPS verifier. [FIPS verifier](../slh-dsa-sha2-128s-script.md) · [SHRINCS specification][scheme]
+* **One-time, succinct and hybrid schemes.** Our 577-byte hot path retires
   the key after one signature. GSR's measured 1,069-byte SHRINCS hot path
   belongs to a 256-use stateful key with an authentication path. Our
-  2,682-byte stateless WCT witness, fast WCT variants and 3,157-byte RING
+  2,666-byte raw WCT witness, fast WCT variants and 3,128-byte raw RING
   witness make different signing-cost and security assumptions. Directory
   enrollment and scoped delegation change the key-management and
   multi-input costs independently of the choice of VM. [Suite sizes and lifetimes](../README.md#measured-sizes) ·

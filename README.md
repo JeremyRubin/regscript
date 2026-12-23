@@ -342,7 +342,8 @@ python3 -m unittest discover -s demo
 The vector replay checks the program against the assembler, reconstructs
 the input digest, verifies the Pure signature with a separate implementation,
 executes the leaf and checks the serialized witness hash. The recorded
-unpadded input spends **8,731 ticks including entry and 871 dispatched instructions**. Replay is offline.
+unpadded input executes **871 instructions and spends 8,470 ticks**
+including entry. Replay is offline.
 The guide lists the companion vectors and the OpenSSL prerequisite for
 optional fresh-signature tests. [Replay guide and vector provenance](demo/README.md)
 

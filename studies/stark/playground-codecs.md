@@ -7,6 +7,11 @@ GSR had the smaller witness in the other 15.** Starting with raw
 programs and then trying each of the nine codec profiles on both
 sides never changed the winner of a single pair.
 
+The measurements use the earlier playground fixtures at `abcaa579`.
+The [current SLH-DSA verifier](../../slh-dsa-sha2-128s-script.md) has a
+182-byte program and an 8,205-byte depth-one witness. See the
+[comparison grid](../../web/size-comparison.html) for current sizes.
+
 Compression percentages can obscure the result. In the Winternitz
 example, 4HALF cuts the GSR program from 2,130 to 380 bytes. RegScript
 already expresses the same check in 97 bytes and stays raw. Including
@@ -200,8 +205,8 @@ use all 76 inputs, including the repeats, before choosing raw.
 
 ## Reproduce
 
-Use Python, Node.js, a C++17 compiler and the development libraries for
-the [tested codec versions](p2-codecs.md#how-the-streams-were-checked).
+At revision `abcaa579`, use Python, Node.js, a C++17 compiler and the
+development libraries for the [tested codec versions](p2-codecs.md#how-the-streams-were-checked).
 From the repository root, run
 
 ```sh

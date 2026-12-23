@@ -88,7 +88,7 @@ standard-signature reconstruction.
 ### Signing, signature encoding and verification
 
 Use the transaction digest, Pure signing context, metadata fields
-and depth limits of the 197-byte base template. The register Script
+and depth limits of the 182-byte base template. The register Script
 draft specifies the leaf version, execution and work accounting.
 [Base template](slh-dsa-sha2-128s-script.md) · [Register Script](register-script.md)
 

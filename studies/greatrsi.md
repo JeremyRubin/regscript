@@ -20,8 +20,8 @@ It excludes transaction base bytes.
 | --- | ---: | ---: | ---: | ---: |
 | GreatRSI, radix 16 | 67 × 32 | 20,160 | 2,144 | 22,474, projected P2TR framing |
 | Historical Register Script, radix 16 | 67 × 32 | 101 | 2,144 | 2,316 without annex |
-| Register Script draft, radix 32 | 26 × 16 | 93 | 432 | 580 |
-| Register Script study, radix 64 | 22 × 16 | 93 | 368 | 516 |
+| Register Script draft, radix 32 | 26 × 16 | 90 | 432 | 577 |
+| Register Script study, radix 64 | 22 × 16 | 90 | 368 | 513 |
 
 We built GreatRSI with its pinned Lean version, 4.13.0-rc3, and generated
 a fresh key, program and signature for its README digest (`ab` repeated
@@ -34,7 +34,8 @@ still fits in one byte. GreatRSI takes the digest as a CLI argument.
 The local rows execute against a constructed P2MR transaction and use
 33-byte depth-one control blocks. [GreatRSI CLI and serialization][cli] ·
 [BIP 341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki#script-validation-rules) ·
-[One-time signed vectors](../demo/vectors/compact_wots_spends.json)
+[Radix-32 vector](../demo/vectors/compact_wots_deque_spend.json) ·
+[Radix-64 vector](../demo/vectors/deque/wots-0e.json)
 
 **Holding the signature size fixed** takes the witness from 22,474 to
 2,316 bytes, a factor of 9.7. GreatRSI emits 18,626 bytes just for
@@ -50,22 +51,22 @@ of the same one-time geometry. [GreatRSI builder][builder] ·
 The historical program and signed fixture are available with
 `git show 78774b3a:bip-pq-suite/demo/one_time_wots.py` and
 `git show 78774b3a:bip-pq-suite/demo/vectors/one_time_wots_spend.json`.
-Replaying the archived signature under today's draft consumed 1,324 work
+Replaying the archived signature under the historical tariff consumed 1,324 work
 units for 465 rounds and 61 nonempty chains. This program and its 2,176-byte stream occupy
 2,316 witness bytes without an annex.
-The current price for this program is 798 fixed units plus one per round
+The price in that replay was 798 fixed units plus one per round
 and one per nonempty chain. Its three checksum digits bound the round
 count at 990, so at most 1,855 units are needed and the witness funds
-2,887. The older tariff in the archived draft priced this differently.
+2,887. The original archived draft used a different tariff.
 [Current chain tariff](../register-script.md#work-accounting)
 
 **Changing the signature construction** takes the witness from 2,316 to
-580 bytes. The raw signature falls from 2,144 to 432 bytes. The draft
+577 bytes. The raw signature falls from 2,144 to 432 bytes. The draft
 uses a 16-byte randomizer, 26 addressed 16-byte states and a fixed digit
 sum that eliminates separate checksum chains. It averages 10,408
 randomizer trials per signature, then every valid signature costs 263
 chain rounds to verify. GreatRSI signs directly with a checksum and
-32-byte states. The 516-byte study raises the expected search to about
+32-byte states. The 513-byte study raises the expected search to about
 789 million trials. All three designs require retirement on the first
 signature, including a signature that never confirms. Concrete quantum
 and multi-key bounds for the compact profiles remain open.
@@ -96,17 +97,17 @@ GreatRSI's Lean model lets a reader compare a functional Merkle-root
 calculation with generated stack code and run both on the same leaves.
 Its theorem file includes unfinished proofs. Its signing CLI covers
 one-time Winternitz. The FIPS 205, WCT and RING figures below come
-from the P2MR suite. [Merkle builder and checks][merkle] ·
+from the P2MR suite and count raw programs. [Merkle builder and checks][merkle] ·
 [Proof development][theorems]
 
 | Application or experiment | Suite result and tradeoff |
 | --- | --- |
-| Standard SLH-DSA-SHA2-128s | A 199-byte program verifies the standard 7,856-byte Pure signature. Its 8,222-byte witness funds every valid signature without an annex. The standard's security claim covers up to 2⁶⁴ signed messages. [FIPS verifier](../slh-dsa-sha2-128s-script.md) · [Security argument](../fips205-reduction.md) |
-| Two-branch wallet and delegation | A fresh one-time key and reusable FIPS recovery key give 580- and 8,222-byte spending paths in one output. Independently, an earlier authorized input can cover later inputs that select a committed subtree. Each additional depth-one delegation witness uses 36 or 37 bytes for the empty or one-byte selector. [Hybrid](../p2mr-hybrid-signatures.md) · [Delegation and host assumptions](../scoped-authorization-delegation.md) |
-| Certified directory | Enrolling 360 KiB of reusable public data reduces the signature to 7,440 bytes and the required witness to 7,846. Enrollment uses 65,536 signatures from the parent key's allowance. [Directory](../compact-slh-signatures.md) |
-| Succinct and fast Winternitz code trees | The radix-128 succinct profile yields a 219-byte program and 2,682-byte witness. Grouped and cold-signing profiles yield 3,752- and 4,246-byte witnesses with different signing costs. The local profiles have open full-scheme forgery bounds. The accepted 2,844-byte Yukon result is a separate upstream signature and certificate. [Succinct profiles](../yukon-register-signatures.md) · [Fast profiles](../fast-wct-signatures.md) · [Lifetime analysis](../signature-lifetime-analysis.md) |
-| Layered RING | A 590-byte verifier and 2,526-byte signature give a 3,157-byte witness. Cold key generation and signing exceed the Yukon budgets. The proposed key lifetime remains unestablished. [RING](../layered-ring-signatures.md) |
-| Policy and classical ECC | The draft composes timelocks, hashlocks, Schnorr thresholds and recovery paths with the signature programs. Register Script verifies x-only Schnorr signatures on registered and explicit curves. The registered P-521 check costs 3,000 work units. Its funded signature example weighs 974 WU. [Policy](../register-script.md#signed-spending-policy-examples) · [Curve BIP](../register-curves.md) · [Signed spends](pricing/README.md#signed-spends) |
+| Standard SLH-DSA-SHA2-128s | A 182-byte program verifies the standard 7,856-byte Pure signature. Its 8,205-byte witness funds every valid signature without an annex. The standard's security claim covers up to 2⁶⁴ signed messages. [FIPS verifier](../slh-dsa-sha2-128s-script.md) · [Security argument](../fips205-reduction.md) |
+| Two-branch wallet and delegation | A fresh one-time key and reusable FIPS recovery key give 577- and 8,205-byte spending paths in one output. Independently, an earlier authorized input can cover later inputs that select a committed subtree. Each additional depth-one delegation witness uses 36 or 37 bytes for the empty or one-byte selector. [Hybrid](../p2mr-hybrid-signatures.md) · [Delegation and host assumptions](../scoped-authorization-delegation.md) |
+| Certified directory | Enrolling 360 KiB of reusable public data reduces the signature to 7,440 bytes and the required witness to 7,832 bytes. Enrollment uses 65,536 signatures from the parent key's allowance. [Directory](../compact-slh-signatures.md) |
+| Succinct and fast Winternitz code trees | The radix-128 succinct profile yields a 203-byte program and 2,666-byte witness. Grouped and cold-signing profiles yield 3,732- and 4,226-byte witnesses with different signing costs. The local profiles have open full-scheme forgery bounds. The accepted 2,844-byte Yukon result is a separate upstream signature and certificate. [Succinct profiles](../yukon-register-signatures.md) · [Fast profiles](../fast-wct-signatures.md) · [Lifetime analysis](../signature-lifetime-analysis.md) |
+| Layered RING | A 561-byte verifier and 2,526-byte signature give a 3,128-byte witness. Cold key generation and signing exceed the Yukon budgets. The proposed key lifetime remains unestablished. [RING](../layered-ring-signatures.md) |
+| Policy and classical ECC | The draft composes timelocks, hashlocks, Schnorr thresholds and recovery paths with the signature programs. Register Script verifies x-only Schnorr signatures on registered and explicit curves. The registered P-521 check costs 3,000 ticks. The signed transaction with the initial P-521 selection weighs 629 WU. [Policy](../register-script.md#signed-spending-policy-examples) · [Curve BIP](../register-curves.md) · [Signed spends](../register-curves.md#reference-implementation-and-test-vectors) |
 
 ## What the sizes establish about the VM
 
@@ -114,7 +115,7 @@ Our own FIPS experiments give a closer comparison between stack and
 register designs. For the **same 4,135-byte expanded stack program and
 public key**, static repeats took 387 bytes, local literal macros 326
 and prior-byte copies 330. The current register program verifies the
-same standard in 199 bytes. The compact stack variants already use
+same standard in 182 bytes. The compact stack variants already use
 addressed hashing and bit extraction. The 20,160-byte observation
 describes GreatRSI's particular unrolled generator. It provides no
 lower bound for stack Script, or for a different GSR compiler.
