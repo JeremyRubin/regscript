@@ -182,7 +182,7 @@ The scalar `m0[0]` then reads that byte.
 | --- | --- |
 | `r0` through `r14` | The contents of the named register. |
 | `b0` through `b15` | One byte with the given value, from 0 to 15. |
-| `z0` through `z15` | The given number of zero bytes. |
+| `z0`, `z2` through `z8`, `z12`, `z16`, `z24`, `z32`, `z48`, `z64`, `z128`, `z256` | The suffix gives the number of zero bytes. `z0` is empty. Use `b0` for one zero byte. |
 | `i` | The innermost active loop ordinal as one byte. |
 | `mN[0]` through `mN[5]` | The value at that age in memory region `N`. Age zero is the newest entry. |
 | `mN[i]` | The value at age `i` in memory region `N`. |
@@ -610,8 +610,8 @@ For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
 `IF`, `ADD`, `SUB`, `MUL`, `MULADD`, `NUMEQUAL` and `LT` have
 numeric source positions. A named register in such a position must
 contain exactly eight big-endian bytes, as must a memory value.
-The constants `b0` through `b15` supply 0 through 15. The zero
-strings `z0` through `z15` each supply zero. The source `i` supplies
+The constants `b0` through `b15` supply 0 through 15. Every `zN` constant
+supplies numeric zero regardless of its byte length. The source `i` supplies
 the active loop ordinal. These immediate values produce eight-byte
 words.
 For an integer `x`, `word(x) = BE(x mod 2^64, 8)`. Byte operations and
@@ -974,7 +974,11 @@ execution.
 | --- | --- | --- |
 | `r0` through `r14` | `00–0e` | Contents of the named register |
 | `b0` through `b15` | `10–1f` | One byte with value 0 through 15 |
-| `z0` through `z15` | `20–2f` | A string of 0 through 15 zero bytes |
+| `z0` | `20` | Empty string |
+| `z256` | `21` | 256 zero bytes |
+| `z2` through `z8` | `22–28` | 2 through 8 zero bytes, respectively |
+| `z12`, `z16`, `z24`, `z32` | `29–2c` | 12, 16, 24 or 32 zero bytes, respectively |
+| `z48`, `z64`, `z128` | `2d–2f` | 48, 64 or 128 zero bytes, respectively |
 | `i` | `30` | Innermost active loop ordinal as one unsigned byte |
 | `mN[age]`, `mN[i]`, or `mN[oldest+i]` | `40–7f` | Indexed value from memory region 0–7, with constant ages 0–5. See [Memory instructions and operands](#memory-instructions-and-operands). |
 
@@ -1883,6 +1887,9 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `b0 40 f0` | Fail during the scan. The second age byte is missing. |
 | `53 11 00 04 b0 40 f0 ff` | Succeed after execution. Both age bytes are data in the skipped arm. |
 | `54 52 20` | Succeed at the one-byte marker before reaching `VERIFY`. |
+| `b0 0b 21 c0 88 00 00 00 00 00 00 01 00` | Succeed. `SIZE r0 z256;` returns the word for 256. |
+| `60 02 2a 2c c0 2d` | Succeed. Joining `z16` and `z32` produces `z48`. |
+| `b0 04 21 2f c0 28` | Succeed. Adding `z256` and `z128` gives the eight-byte zero word. |
 | `2f 01 11 a0 40 40 00` | Succeed. With the directory prefix, charge one entry tick, two for `CONST` and one for `REDUCE`, totaling four ticks. |
 | `a0 22 ff 01 c0 82 01 fe` | Succeed. `L1` sums two distances of 255. |
 | `a0 22 ff 00` | Fail on execution. The sum 510 does not fit in one byte. |
