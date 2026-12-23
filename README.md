@@ -142,19 +142,20 @@ transaction digest. [Signed template walkthrough](https://jeremyrubin.github.io/
 
 ## Transaction introspection costs
 
-The current vault trigger and withdrawal total **1,113 witness bytes**.
+The vault trigger and withdrawal total **803 raw witness bytes**
+or **753 bytes** with compact Zstd on the trigger.
 The published Tapscript pair totals **316 bytes** for the corresponding
-inputs. Each cell below shows **program bytes + other witness bytes =
+inputs. Each cell below shows **raw program bytes + other witness bytes =
 total bytes**. The estimates for template digests use the earlier flat
 encoding.
 
 | Spend | RegScript today | Tapscript comparison | Flat template-digest projection |
 | --- | ---: | --- | --- |
-| Vault trigger | 533 + 246 = 779 | 41 + 170 = 211 with `OP_VAULT` | 451 + 246 = 697 for CTV, 479 + 246 = 725 for APOAS |
-| Delayed withdrawal | 186 + 148 = 334 | 37 + 68 = 105 with CSV and CTV | **40 + 37 = 77** with CTV, or with APOAS before an input-count check |
-| Vault recovery | 183 + 148 = 331 | 34 + 69 = 103 with `OP_VAULT_RECOVER` | 181 + 148 = 329, flat encoding |
-| Counter with state in the output commitment | 484 + 116 = 600 | 20 + 38 = 58 for a single-leaf CCV counter | — |
-| Counter with state in a second output | 215 + 149 = 364 | 446 + 239 = 685 for the published `OP_CAT` caboose | — |
+| Vault trigger | 309 + 239 = 548 | 41 + 170 = 211 with `OP_VAULT` | 451 + 246 = 697 for CTV, 479 + 246 = 725 for APOAS |
+| Delayed withdrawal | 114 + 141 = 255 | 37 + 68 = 105 with CSV and CTV | **40 + 37 = 77** with CTV, or with APOAS before an input-count check |
+| Vault recovery | 117 + 141 = 258 | 34 + 69 = 103 with `OP_VAULT_RECOVER` | 181 + 148 = 329, flat encoding |
+| Counter with state in the output commitment | 182 + 110 = 292 | 20 + 38 = 58 for a single-leaf CCV counter | — |
+| Counter with state in a second output | 145 + 149 = 294 | 446 + 239 = 685 for the published `OP_CAT` caboose | — |
 
 In the flat encoding, the CTV sketch would reduce the two spends from
 1,107 to 774 bytes. The withdrawal alone would save 28 bytes against

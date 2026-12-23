@@ -32,10 +32,11 @@ smaller in this comparison. [BIP 345](https://bitcoin.org/bip/345/)
 
 GSR's `OP_TX` reads the spent amount, outputs, and other transaction fields
 directly. The RegScript trigger still needs 104 bytes of input data in its
-witness. The tagged trigger program is **309 bytes** in RegScript and
-**410 bytes** in GSR. The P2MR full witnesses are **548** and **546 bytes**,
-respectively. The counter also shares its two state-root calculations
-through a routine. [Witness breakdown](../size-comparison.html) ·
+witness. With compact Zstd, the trigger program takes **259 bytes** in
+RegScript and **349 bytes** in GSR. The full P2MR witnesses take **498**
+and **485 bytes**, respectively. The RegScript withdrawal stays at 255
+bytes, bringing the pair to **753 bytes**.
+[Witness breakdown](../size-comparison.html) ·
 [GSR transaction introspection draft](https://github.com/bitcoin/bips/pull/2360)
 
 ## Script size and cost
@@ -132,6 +133,12 @@ TXGET r8 OUTPUT_AMOUNT b0;
 VERIFY_EQUAL r8 r6;
 ```
 
+With the current encoding and these proposed reads, the trigger would
+take an estimated **469 raw witness bytes**, the withdrawal **161** and
+recovery **159**. The trigger would still build the withdrawal leaf and
+hash the branch in script. The earlier flat CTV sketch below also assumes
+native path operations and a different withdrawal digest.
+
 | CTV vault sketch | Trigger program + other witness | Recovery program + other witness | Trigger + withdrawal total |
 | --- | ---: | ---: | ---: |
 | Path reuse with digest reconstruction | 330 + 246 = 576 | 181 + 148 = 329 | 653 |
@@ -174,8 +181,9 @@ is cached. [Hashing and budget breakdown](introspection-notes.md#pricing-the-op_
 
 ## The remaining cost is the trigger
 
-With direct field reads, the RegScript trigger and withdrawal total
-**502 bytes**, compared with **316** for the published Tapscript pair.
+In the earlier CTV sketch with direct field reads, the RegScript trigger
+and withdrawal total **502 bytes**, compared with **316** for the
+published Tapscript pair.
 The RegScript trigger still constructs the withdrawal template on chain.
 `OP_VAULT` takes the template hash from the witness and combines the tree
 update and value checks in one opcode. [BIP 345](https://bitcoin.org/bip/345/#op_vault-evaluation)

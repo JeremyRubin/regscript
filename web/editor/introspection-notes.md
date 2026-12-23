@@ -180,9 +180,10 @@ the trigger. The replacement encodes to 127 bytes for CTV and 155 for
 APOAS. These are byte estimates. The trigger commits to the proposed
 two-byte `SIGHASH` instruction as data.
 
-The same recovery leaf can compute the cold payout from the actual spent
-amount. Its 141 other witness bytes include the input data and the
-control path. With a fixed funded amount, a separate recovery design
+The recovery leaf computes the cold payout from the actual spent amount.
+The earlier flat fixture used 148 other witness bytes, including the
+input data and control path. The current fixture uses 141. With a
+fixed funded amount, a separate recovery design
 could use just `SIGHASH CTV` and `VERIFY_EQUAL`, for a 37-byte program
 and 37 other witness bytes at depth one. The original vault and pending
 output require different exact payout templates because the trigger
@@ -191,8 +192,8 @@ the transaction fee in this one-input, one-output design.
 
 ### Sizing the P2MR path operations
 
-The CTV trigger's 35-byte `CONST` supplies the recovery leaf hash. Its
-94-byte branch-hashing block sorts the replacement and recovery hashes
+In the earlier flat CTV sketch, a 35-byte `CONST` supplies the recovery
+leaf hash. A 94-byte block sorts the replacement and recovery hashes
 using `SLICE` and `LT`, then hashes them with the `TapBranch`
 tag. `PATH` adds height and parent-index fields and orders siblings by
 index. A P2MR branch hashes only the two children sorted by byte value.
@@ -292,9 +293,34 @@ TXGET r0 HAS_ANNEX;
 VERIFY_EQUAL r0 b0;
 ```
 
-After those 51 bytes, the four-byte `INPUT_AMOUNT` read supplies the
-same value to the existing fee arithmetic. The trigger builds its CTV
-withdrawal leaf and uses `GETP2MRPATH` and `TAPBRANCH` to compute the
+#### Current encoding with direct reads
+
+Using the [playground programs](../wasm/introspection_samples.py) and
+the proposed read widths, the six guards take 47 bytes. The withdrawal
+checks sequence 6 instead of `0xfffffffd`. Each program uses one directory
+byte, the guards, four bytes for `INPUT_AMOUNT` and 24 for the existing
+fee calculation. These estimates count raw bytes and assume no new digest
+or tree operations.
+
+| Spend | Estimated program bytes | Other witness bytes | Total bytes |
+| --- | ---: | ---: | ---: |
+| Vault trigger | 334 | 135 | 469 |
+| Delayed withdrawal | 124 | 37 | 161 |
+| Vault recovery | 122 | 37 | 159 |
+
+Recovery adds two indexed reads and two `VERIFY_EQUAL` instructions
+to compare the 34-byte script literal and the amount, for 46 more
+bytes. The withdrawal adds a two-byte relative timelock. The trigger
+uses 110 bytes to construct the revised withdrawal leaf, 80 to load
+the recovery hash and compute the branch, 20 to build and check the
+output and 48 to verify the hot-key signature.
+
+#### Earlier flat CTV sketch
+
+In the earlier encoding the guards took 51 bytes. The four-byte
+`INPUT_AMOUNT` read supplies the same value to the existing fee
+arithmetic. The trigger builds its CTV withdrawal leaf and uses
+`GETP2MRPATH` and `TAPBRANCH` to compute the
 pending root. It prefixes that root with `5220` to make the expected
 scriptPubKey. Recovery uses its fixed cold scriptPubKey. Each compares
 the actual script and amount of output zero directly. With several
