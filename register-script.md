@@ -185,19 +185,21 @@ of that type. For example, write `READ (dst:dest) (count:u8<1..=255>)`
 as `READ r0 1;`. In `REPEAT(0..=(last:u8)) { … }`, keep the outer
 parentheses and the braces, as in `REPEAT(0..=3) { READ r0 1; }`.
 
-Angle brackets bound a number. Square brackets after a type bound
-its length in bytes. A double underscore gives an exact byte length.
+Angle brackets bound a number. Square brackets after a type give
+the allowed byte lengths. A double underscore fixes the byte length
+of a resolved scalar.
 
 | Notation | What it requires |
 | --- | --- |
 | `u8<1..=255>` | A number from 1 through 255. `READ r0 0x10;` reads 16 bytes. |
-| `hex[0..=520]` | A hex literal that decodes to 0 through 520 bytes. `CONST r0 0x10;` stores one byte. |
+| `hex[0..=520]` | One of `hex[0]`, `hex[1]`, …, `hex[520]`, where `hex[n]` has exactly `n` decoded bytes. `CONST r0 0x10;` stores one byte. |
 | `scalar[0..=8]` | A source that resolves to 0 through 8 bytes. |
 | `scalar__8` | A source that resolves to exactly 8 bytes. |
 
-The range `0..=8` includes 8, as in `REPEAT(0..=8)`. The
-[program slice](#naming-program-bytes) `@data[0..8]` stops before
-byte 8.
+The range operator `..=` includes the upper bound, as in
+`REPEAT(0..=8)`. A [program slice](#naming-program-bytes) uses
+offsets with an exclusive end. For example, `@data[0..520]` selects
+the 520 bytes at offsets 0 through 519.
 
 For `scalar__n` in `CHAIN`, the digest width `n` comes from the pair
 `w:n`. Width checks use the bytes supplied by the source. For example,
