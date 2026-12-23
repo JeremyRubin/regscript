@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Integer
 import RegScript.CSource.Directory.Loop
 
 namespace RegScript.CSource.DequeControl
@@ -10,6 +11,7 @@ inductive Allocation where | zero | fresh
 structure Storage where
   registers : Nat
   cursorWidth : Nat
+  cursorFill : Nat
   owns : Bool → Bool → Bool
   allocate : Bool → Allocation
   onFailure : Tree
@@ -39,7 +41,7 @@ private def clear : Tree → Bool
 private def cursors : Tree → Option Nat
   | .node "BinaryOperator *:unsigned long" [.node ty [],
       .node "ImplicitCastExpr IntegralCast:unsigned long" [.node "ImplicitCastExpr LValueToRValue:unsigned int"
-        [.node "MemberExpr .max_cursors:unsigned int" [.node "DeclRefExpr VarDecl d:Deques" []]]]] =>
+        [.node "MemberExpr .cursor_count:unsigned int" [.node "DeclRefExpr VarDecl d:Deques" []]]]] =>
     match ty with
     | "UnaryExprOrTypeTraitExpr sizeof(uint32_t):unsigned long" => some 4
     | "UnaryExprOrTypeTraitExpr sizeof(uint16_t):unsigned long" => some 2
@@ -135,6 +137,19 @@ private def storage : Tree → Bool
   | .node "ImplicitCastExpr LValueToRValue:uint8_t *" [.node "DeclRefExpr VarDecl storage:uint8_t *" []] => true
   | _ => false
 
+/-- Clear the entire prefix once, after installing its pointer. The
+guard and the byte count must both use the reserved cursor size. -/
+private def clearCursors : Tree → Option Nat
+  | .node "IfStmt" [guardBytes,.node "CallExpr:void *" [
+      .node "ImplicitCastExpr FunctionToPointerDecay:void *(*)(void *, int, unsigned long)"
+        [.node "DeclRefExpr FunctionDecl memset:void *(void *, int, unsigned long)" []],
+      .node "ImplicitCastExpr BitCast:void *" [.node "ImplicitCastExpr LValueToRValue:uint8_t *"
+        [.node "MemberExpr .ages:uint8_t *" [.node "DeclRefExpr VarDecl d:Deques" []]]],
+      byte,n]] => do
+    guard (cursorBytes guardBytes && cursorBytes n)
+    Tree.literal "int" byte
+  | _ => none
+
 private def install : Tree → Tree → Bool
   | .node "BinaryOperator =:uint8_t *" [.node "MemberExpr .ages:uint8_t *"
       [.node "DeclRefExpr VarDecl d:Deques" []],x],
@@ -151,10 +166,10 @@ def decodeStorage (registers : Nat) : List Tree → Option Storage
      .node "DeclStmt" [.node "VarDecl owned:uint8_t *" [.node "ImplicitCastExpr NullToPointer:uint8_t *"
        [.node "CStyleCastExpr NullToPointer:void *" [.node "IntegerLiteral 0:int" []]]]],
      .node "DeclStmt" [.node "VarDecl storage:uint8_t *" [payload]],
-     .node "IfStmt" [test,.node "CompoundStmt" body],start,arena] => do
+     .node "IfStmt" [test,.node "CompoundStmt" body],start,fill,arena] => do
     guard (clear reset && total bytes && workspace w && resident capacity payload && install start arena)
     let (allocate,store) ← allocation body
-    return ⟨registers,← cursors ages,← condition test,allocate,store⟩
+    return ⟨registers,← cursors ages,← clearCursors fill,← condition test,allocate,store⟩
   | _ => none
 
 end RegScript.CSource.DequeControl

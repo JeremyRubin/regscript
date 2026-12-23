@@ -42,6 +42,8 @@ theorem dimensions : plan.storage.registers = 15 ∧ plan.storage.cursorWidth = 
   rw [plan_eq]
   exact ⟨rfl,rfl⟩
 
+theorem cursorFill_eq : plan.storage.cursorFill = 0 := by rw [plan_eq]; rfl
+
 theorem owns_eq : plan.storage.owns = fun arrays overflow => arrays || overflow := by rw [plan_eq]; rfl
 
 theorem allocate_eq : plan.storage.allocate = fun arrays =>

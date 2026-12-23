@@ -171,13 +171,69 @@ private def advance : Tree → Tree → Bool
     array a && d p && output dest && cap c && stride s
   | _, _ => false
 
+private def cursors := localValue "cursors" "unsigned int"
+
+private def cursorCount : Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:unsigned int" [.node "MemberExpr ->cursor_count:unsigned int" [p]] => d p
+  | _ => false
+
+/-- Bits 12 and above specify the cursor count. The low twelve bits
+alone determine the array flag and cell width. -/
+private def splitCode : Tree → Tree → Bool
+  | .node "BinaryOperator >>:uint32_t" [x,.node "IntegerLiteral 12:int" []],
+    .node "CompoundAssignOperator &=:uint32_t" [.node "DeclRefExpr VarDecl code:uint32_t" [],
+      .node "ImplicitCastExpr IntegralCast:uint32_t" [.node "IntegerLiteral 4095:int" []]] => code x
+  | _, _ => false
+
+private def cursorRoom : Tree → Bool
+  | .node "BinaryOperator >:int" [n,.node "BinaryOperator -:unsigned int"
+      [.node "ImplicitCastExpr IntegralCast:unsigned int" [.node "IntegerLiteral 255:int" []],base]] =>
+    cursors n && cursorCount base
+  | _ => false
+
+/-- The memset writes the current bank number into the new range.
+BatchPeak.update_eq separately checks the count update on this same row. -/
+private def bindCursors : Tree → Tree → Bool
+  | .node "CallExpr:void *" [
+      .node "ImplicitCastExpr FunctionToPointerDecay:void *(*)(void *, int, unsigned long)"
+        [.node "DeclRefExpr FunctionDecl memset:void *(void *, int, unsigned long)" []],
+      .node "ImplicitCastExpr BitCast:void *" [.node "BinaryOperator +:uint8_t *" [
+        .node "ImplicitCastExpr ArrayToPointerDecay:uint8_t *"
+          [.node "MemberExpr ->cursor_banks:uint8_t[255]" [p]],base]],
+      .node "ImplicitCastExpr IntegralCast:int" [i],.node "ImplicitCastExpr IntegralCast:unsigned long" [n]],
+    .node op [.node "MemberExpr ->cursor_count:unsigned int" [dest],amount] =>
+    d p && cursorCount base && index i && cursors n && d dest && cursors amount &&
+      (op == "CompoundAssignOperator +=:unsigned int" || op == "CompoundAssignOperator -=:unsigned int")
+  | _, _ => false
+
+private def cursorCharge : Tree → Tree → Bool
+  | .node "BinaryOperator *:unsigned long" [
+      .node "UnaryExprOrTypeTraitExpr sizeof(uint32_t):unsigned long" [],
+      .node "ImplicitCastExpr IntegralCast:unsigned long" [n]],
+    .node "BinaryOperator &&:int" [
+      .node "BinaryOperator <=:int" [bytes,.node "ImplicitCastExpr IntegralCast:size_t"
+        [.node "BinaryOperator -:unsigned int" [.node "ImplicitCastExpr IntegralCast:unsigned int"
+          [.node "DeclRefExpr EnumConstantDecl RS_DEQUE_BYTES:int" []],base]]],
+      .node "ImplicitCastExpr IntegralCast:int" [.node "CallExpr:_Bool" [
+        .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, size_t)"
+          [.node "DeclRefExpr FunctionDecl debit:_Bool (Machine *, size_t)" []],m,
+        .node "CallExpr:size_t" [
+          .node "ImplicitCastExpr FunctionToPointerDecay:size_t (*)(size_t, size_t)"
+            [.node "DeclRefExpr FunctionDecl units:size_t (size_t, size_t)" []],charged,
+          .node "ImplicitCastExpr IntegralCast:size_t" [.node "IntegerLiteral 8:int" []]]]]] =>
+    cursorCount n && localValue "cursor_bytes" "size_t" bytes && used base &&
+      machine m && localValue "cursor_bytes" "size_t" charged
+  | _, _ => false
+
 private def iteration (initial : Nat) : List Tree → Option Plan
   | [.node "DeclStmt" [.node "VarDecl code:uint32_t" [],.node "VarDecl cap:uint32_t" []],read,
+     .node "DeclStmt" [.node "VarDecl cursors:unsigned int" [bits]],mask,limit,fill,add,
      .node "DeclStmt" [.node "VarDecl array:_Bool" [test]],adjust,valid,
      .node "DeclStmt" [.node "VarDecl variable:_Bool" [vary]],
      .node "DeclStmt" [.node "VarDecl width:unsigned int" [w]],
      .node "DeclStmt" [.node "VarDecl stride:unsigned int" [s]],room,write,mark,update] => do
     guard (pair (← reject read) && advance mark update)
+    guard (splitCode bits mask && cursorRoom (← reject limit) && bindCursors fill add)
     let (valueBytes,lengthBytes) ← dimensions vary w s
     let (arrayCount,dequeCount) ← store write
     return ⟨initial,← flag test adjust,← ranges (← reject valid),valueBytes,lengthBytes,
@@ -195,8 +251,9 @@ def decode : Tree → Option Plan
         .node "DeclStmt" [.node "VarDecl count:unsigned int" [regions]],layout,
         .node "BinaryOperator =:unsigned int" [.node "MemberExpr ->count:unsigned int" [p],n],
         .node "BinaryOperator =:unsigned int" [dest,.node "ImplicitCastExpr IntegralCast:unsigned int" [init]],
-        loop,.node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
-          [.node "IntegerLiteral 1:int" []]]]] => do
+        loop,.node "DeclStmt" [.node "VarDecl cursor_bytes:size_t" [bytes]],
+        .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool" [charge]]]] => do
+    guard (cursorCharge bytes charge)
     guard (machine m && funding (← reject check) && d p && count "unsigned int" n && output dest)
     guard (d destCount && headerField "routines" routines && headerField "regions" regions && defaultLayout layout)
     iteration (← Tree.literal "int" init) (← counted "unsigned int" loop)

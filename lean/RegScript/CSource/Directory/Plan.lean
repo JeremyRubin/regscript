@@ -96,8 +96,8 @@ def decode : Tree → Option Plan
           [early]]] :: rest := tail | none
     let (halt,result) ← routineTests loop
     guard (walk true scan)
-    let storage ← decodeStorage registerCount (rest.take 10)
-    let (complete,drained,release) ← finalTests (rest.drop 10)
+    let storage ← decodeStorage registerCount (rest.take 11)
+    let (complete,drained,release) ← finalTests (rest.drop 11)
     return ⟨start,storage,← compareStatus routineStatus halt,← compareStatus routineStatus result,
       ← compareStatus localStatus stop,← compareStatus localStatus early,
       complete,drained,release⟩
