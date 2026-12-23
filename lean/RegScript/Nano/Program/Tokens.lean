@@ -1,3 +1,4 @@
+import RegScript.ReleasePartitions
 import RegScript.Nano.Program.CompiledScan
 
 namespace RegScript.NanoBase.ProgramTokens
@@ -53,45 +54,13 @@ private def parts (bs : Bytes) : ReleaseControl.Frame → Prop
   | .ordinary f => f.partitions bs
   | .special _ r => r <:+ bs
 
-private theorem fixed (m : Nat) (bs : Bytes) (f : Wire.Frame) (h : Wire.fixed m bs=some f) : f.partitions bs := by
-  simp [Wire.fixed,Wire.span,Option.bind_eq_some_iff] at h
-  obtain ⟨pre,r,ho,rfl⟩ := h
-  obtain ⟨_,rfl,rfl⟩ := ho
-  exact (List.take_append_drop ..).symm
-
 private theorem partition (d : Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : Bytes) (f : ReleaseControl.Frame)
     (ok : CompiledScan.read d mode loops h bs=some f) : parts bs f := by
   rw [CompiledScan.read_eq,Scanner.frame_eq] at ok
-  by_cases family : h.toNat/16=11
-  · cases bs with
-    | nil => simp [ReleaseControl.frame,family] at ok
-    | cons k rest =>
-      simp only [ReleaseControl.frame,family,bne_self_eq_false,Bool.false_eq_true,if_false] at ok
-      split at ok
-      · cases ok
-        trivial
-      split at ok
-      · simp only [bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq] at ok
-        obtain ⟨_,_,b,r,rawOK,rfl⟩ := ok
-        exact (ReleaseBatch.read_suffix rawOK).trans (List.suffix_cons k rest)
-      split at ok
-      · simp only [bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq] at ok
-        obtain ⟨_,_,id,r,field,_,_,rfl⟩ := ok
-        exact (ReleaseBatch.u32_suffix field).trans (List.suffix_cons k rest)
-      split at ok
-      · rw [← BankFrame.read_eq,BankFrame.read] at ok
-        obtain ⟨out,_,rfl⟩ := Option.map_eq_some_iff.mp ok
-        exact (List.drop_suffix _ _).trans (List.suffix_cons k rest)
-      simp only [bind,Option.bind_eq_some_iff,pure,Option.some.injEq] at ok
-      obtain ⟨wf,hf,rfl⟩ := ok
-      unfold ReleaseControl.policy at hf
-      split at hf
-      · exact fixed _ _ _ hf
-      · apply Wire.frame_partitions h (k::rest) wf
-        simpa [Wire.frame,family] using hf
-  · simp [ReleaseControl.frame,family,Option.bind_eq_some_iff] at ok
-    obtain ⟨wf,hf,rfl⟩ := ok
-    exact Wire.frame_partitions h bs wf hf
+  have bounds := ReleaseControl.frame_parts _ _ _ _ _ _ ok
+  cases f with
+  | ordinary => exact bounds
+  | special a r => exact ⟨_,bounds.symm⟩
 
 theorem special_suffix (d : Directory) (mode : Bool) (loops : Nat) (h : UInt8) (tail : Bytes) (a : Atom) (rest : Bytes)
     (read : Scanner.frame d mode loops h tail = some (.special a rest)) : rest <:+ tail :=

@@ -92,7 +92,7 @@ private inductive PolicyAction
 private def policyAction (zero : Bool) (k : UInt8) : PolicyAction :=
   let n := k.toNat
   if ReleaseControl.policyMarker n then .marker
-  else if n = 62 || n = 63 || (64 ≤ n && n ≤ 166) then .context
+  else if 64 ≤ n && n ≤ 166 then .context
   else if 42 ≤ n && n ≤ 46 then .fixed (if n ≤ 43 then 1 else if n = 44 then 2 else 3)
   else if !zero && Wire.CPolicyFrame.requiresZero k then .marker
   else match (Wire.CPolicyFrame.format k).toNat with
@@ -114,13 +114,17 @@ private def policy (i : Fin n) : Decision (2*n+1) :=
     matchBits (inRow n i) [3,2,1,0] 0 (table true) (table false)
   else .value 0
 
+def controlHeader (h : UInt8) : Prop := h = 80 ∨ h = 83 ∨ h = 92 ∨ h = 93
+
+instance (h : UInt8) : Decidable (controlHeader h) := by unfold controlHeader; infer_instance
+
 private def action (i : Fin n) (family : Nat) : Decision (2*n+1) :=
   match family with
   | 0 | 13 => next i 1
   | 1 => vector i 1
   | 2 | 8 | 15 => .value 2
   | 3 | 4 | 9 => next i 4
-  | 5 => matchBits (inRow n i) [3,2,1,0] 0 (.value 3) (.value 2)
+  | 5 => lookup (inRow n i) 255 (fun h => if controlHeader h.toUInt8 then .value 3 else .value 2) (List.finRange 8).reverse 0
   | 6 => vector i 0
   | 7 => next i 5
   | 10 => next i 3
@@ -295,7 +299,7 @@ private theorem policy_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
     all_goals split <;> first | rfl | apply fixed_eq _ _ _ _ len
 
 private def framed (s : File (2*n+1)) (i : Fin n) (h : UInt8) (bs : List UInt8) : UInt8 :=
-  if h.toNat/16 = 11 then framedPolicy s i h bs else if h = 80 then 3 else outcome s i (Wire.frame h bs)
+  if h.toNat/16 = 11 then framedPolicy s i h bs else if controlHeader h then 3 else outcome s i (Wire.frame h bs)
 
 /-- Each emitted transition consults the same suffix as the wire framer.
 A context-dependent header is handed back before any operand is consumed. -/
@@ -308,10 +312,9 @@ private theorem step_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
   change answer s (action i (h.toNat/16)) = framed s i h bs
   have fixed := fun width => fixed_eq s i width bs len
   have ve := fun p => vector_eq s i p bs len enc
-  have tag0 := (tags h).2.1
   have tag15 := (tags h).2.2
-  have normal (v : Nat) (hv : v ≠ 5) (hh : h.toNat/16 = v) : h ≠ 80 := by
-    intro eq; rw [eq] at hh; exact hv hh.symm
+  have normal (v : Nat) (hv : v ≠ 5) (hh : h.toNat/16 = v) : ¬controlHeader h := by
+    rintro (e|e|e|e) <;> rw [e] at hh <;> exact hv hh.symm
   have families : h.toNat/16=0 ∨ h.toNat/16=1 ∨ h.toNat/16=2 ∨ h.toNat/16=3 ∨
       h.toNat/16=4 ∨ h.toNat/16=5 ∨ h.toNat/16=6 ∨ h.toNat/16=7 ∨ h.toNat/16=8 ∨
       h.toNat/16=9 ∨ h.toNat/16=10 ∨ h.toNat/16=11 ∨ h.toNat/16=12 ∨
@@ -322,17 +325,13 @@ private theorem step_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
        simp [action, framed, Wire.frame, hf, hn, answer, outcome, fixed, ve])
     | skip
   all_goals try (apply policy_eq _ _ _ len enc)
-  · have low : h.toNat%16 = 0 ↔ h = 80 := by
-      rw [← UInt8.toNat_inj]
-      change h.toNat%16=0 ↔ h.toNat=80
-      omega
-    unfold tagMatch at tag0
-    simp only [hf,action,matchBits_eq]
-    change (if (([3,2,1,0] : List (Fin 8)).all fun i => h.toBitVec.getLsbD i.val == (0 : UInt8).toBitVec.getLsbD i.val) then _ else _) = _
-    rw [tag0]
-    by_cases eq : h = 80
-    · simp [framed,eq,answer]
-    · simp [framed,Wire.frame,hf,eq,answer,low,outcome]
+  · simp only [hf,action,lookup_eq,byteAddr,UInt8.ofNat_toNat]
+    change (if h.toNat ≤ 255 then answer s (if controlHeader h then .value 3 else .value 2) else 0) = _
+    rw [if_pos (by omega)]
+    by_cases ctl : controlHeader h
+    · simp [framed,hf,ctl,answer]
+    · have ne : h ≠ 80 := fun eq => ctl (.inl eq)
+      simp [framed,Wire.frame,hf,ctl,ne,answer,outcome]
   · have low : h.toNat%16 = 15 ↔ h = 207 := by
       rw [← UInt8.toNat_inj]
       change h.toNat%16=15 ↔ h.toNat=207
@@ -373,24 +372,23 @@ private def tagPolicy (h : UInt8) (bs : List UInt8) : UInt8 :=
 private theorem policy_sound (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat)
     (h : UInt8) (family : h.toNat/16=11) (bs : List UInt8) :
     tagPolicy h bs = 3 ∨ tagPolicy h bs = observed (ReleaseControl.frame d mode loops h bs) := by
+  have nc : h ≠ 0x5c := by intro e; subst h; contradiction
+  have nb : h ≠ 0x5d := by intro e; subst h; contradiction
+  have ni : h ≠ 0x53 := by intro e; subst h; contradiction
   cases bs with
-  | nil => simp [tagPolicy,ReleaseControl.frame,family,observed]
+  | nil => simp [tagPolicy,ReleaseControl.frame,family,observed,nc,nb,ni]
   | cons k rest =>
     have zero : (h.toNat%16=0) ↔ h = 176 := by rw [← UInt8.toNat_inj]; change _ ↔ h.toNat=176; omega
     have same (x : Option Wire.Frame) : tagOf x = observed (x.bind (fun f => some (.ordinary f))) := by
       cases x with
       | none => rfl
       | some f => cases f <;> rfl
-    simp only [tagPolicy,policyAction,ReleaseControl.frame,ReleaseControl.policy,family,Wire.CPolicyFrame.frame_eq]
+    simp only [tagPolicy,policyAction,ReleaseControl.frame,nc,nb,ni,if_false,ReleaseControl.policy,family,Wire.CPolicyFrame.frame_eq]
     by_cases invalid : ReleaseControl.policyMarker k.toNat = true
     · simp [invalid,observed]
-    · by_cases extra : k.toNat=62 ∨ k.toNat=63 ∨ 64 ≤ k.toNat ∧ k.toNat ≤ 166
-      · simp [invalid,extra,or_assoc]
-      · simp only [Bool.or_eq_true,decide_eq_true_eq,Bool.and_eq_true] at *
-        have nc : ¬k.toNat=62 := by omega
-        have nid : ¬k.toNat=63 := by omega
-        have nb : ¬(64 ≤ k.toNat ∧ k.toNat ≤ 166) := by omega
-        simp [nc,nid,nb,zero,invalid]
+    · by_cases extra : 64 ≤ k.toNat ∧ k.toNat ≤ 166
+      · simp [invalid,extra]
+      · simp [extra,zero,invalid]
         by_cases ext : 42 ≤ k.toNat ∧ k.toNat ≤ 46
         · simp only [if_pos ext]
           right; apply same
@@ -406,18 +404,19 @@ private theorem policy_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
               first | left; rfl | right; rfl | right; apply same
 
 private def headerTag (h : UInt8) (bs : List UInt8) : UInt8 :=
-  if h.toNat/16=11 then tagPolicy h bs else if h=80 then 3 else tagOf (Wire.frame h bs)
+  if h.toNat/16=11 then tagPolicy h bs else if controlHeader h then 3 else tagOf (Wire.frame h bs)
 
 private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat)
     (h : UInt8) (bs : List UInt8) :
     headerTag h bs = 3 ∨ headerTag h bs = observed (ReleaseControl.frame d mode loops h bs) := by
   by_cases pol : h.toNat/16 = 11
   · simpa [headerTag,pol] using policy_sound d mode loops h pol bs
-  · by_cases nested : h = 80
-    · simp [headerTag,nested]
+  · by_cases nested : controlHeader h
+    · simp [headerTag,nested,pol]
     · simp only [headerTag,pol,if_false,nested]
       right
-      simp [ReleaseControl.frame,pol]
+      unfold controlHeader at nested
+      simp [ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
       cases Wire.frame h bs with
       | none => rfl
       | some f => cases f <;> rfl
@@ -551,7 +550,7 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   | 1 => vec 1 bs
   | 2 | 8 | 15 => 2
   | 3 | 4 | 9 => advance 4 bs
-  | 5 => if byteEq h 80 then 3 else 2
+  | 5 => if controlHeader h then 3 else 2
   | 6 => vec 0 bs
   | 7 => advance 5 bs
   | 10 => advance 3 bs
@@ -567,8 +566,8 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   funext h bs
   rw [classify_eq]
   have bound := h.toNat_lt
-  have normal (v : Nat) (hv : v ≠ 5) (hh : h.toNat/16 = v) : h ≠ 80 := by
-    intro eq; rw [eq] at hh; exact hv hh.symm
+  have normal (v : Nat) (hv : v ≠ 5) (hh : h.toNat/16 = v) : ¬controlHeader h := by
+    rintro (e|e|e|e) <;> rw [e] at hh <;> exact hv hh.symm
   have families : h.toNat/16=0 ∨ h.toNat/16=1 ∨ h.toNat/16=2 ∨ h.toNat/16=3 ∨
       h.toNat/16=4 ∨ h.toNat/16=5 ∨ h.toNat/16=6 ∨ h.toNat/16=7 ∨ h.toNat/16=8 ∨
       h.toNat/16=9 ∨ h.toNat/16=10 ∨ h.toNat/16=11 ∨ h.toNat/16=12 ∨
@@ -577,9 +576,12 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   all_goals simp only [classifyPacked,Nat.shiftRight_eq_div_pow,show 2^4=16 by decide,hf,advance_eq,vec_eq,byteEq_eq,
     packedPolicy_eq,headerTag,Wire.frame]
   all_goals first | rfl | (have hn := normal _ (by decide) hf; simp [hn,tagOf]; done) | skip
-  · by_cases loop : h=80 <;> simp [loop,tagOf]
+  · by_cases ctl : controlHeader h
+    · simp [ctl]
+    · have ne : h ≠ 80 := fun eq => ctl (.inl eq)
+      simp [ctl,ne,tagOf]
   · have hn := normal _ (by decide) hf
-    by_cases mark : h=207 <;> simp [mark,hn,tagOf]
+    by_cases mark : h=207 <;> simp [mark,hn,tagOf,show ¬controlHeader 207 by decide]
     cases bs with
     | nil => rfl
     | cons a tail => by_cases eq : a = 255 <;> cases tail <;> simp [eq,Wire.vector]
@@ -606,10 +608,10 @@ private theorem repeatFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loo
       dsimp
       by_cases fits : size.toNat ≤ body.length
       · have whole : 2 + size.toNat ≤ body.length + 1 + 1 := by omega
-        simp [tagOf,Nat.min_eq_left fits,Nat.min_eq_left whole,guard,pure]
+        simp [tagOf,controlHeader,Nat.min_eq_left fits,Nat.min_eq_left whole,guard,pure]
       · have less : body.length < size.toNat := by omega
         have short : body.length+1+1 < 2+size.toNat := by omega
-        simp [tagOf,Nat.min_eq_right (Nat.le_of_lt less),Nat.min_eq_right (Nat.le_of_lt short),
+        simp [tagOf,controlHeader,Nat.min_eq_right (Nat.le_of_lt less),Nat.min_eq_right (Nat.le_of_lt short),
           Nat.ne_of_lt less,Nat.ne_of_lt short,guard,failure]
 
 /-- Terminal outcomes determine the actual parser result. A successful
@@ -714,7 +716,7 @@ theorem scan_eq (bytes : List UInt8) :
 #guard scan [0xc0, 255, 2, 0x20] == .invalid
 #guard scan [0x60, 2, 0x50, 0xb0, 0x20, 0x00] == .success
 #guard scan [0x50, 0, 1, 0x20] == .needsContext
-#guard scan [0xb0, 12] == .success
+#guard scan [0xb0, 62] == .success
 #guard scan [0xb0, 255, 0xb0] == .success
 #guard scan [0xb0, 42] == .complete
 
@@ -1026,30 +1028,30 @@ private theorem includeThen_eq (s : File r) (src : Fin r) (next : Decision r) :
   simpa [tagMatch,answer] using congrArg (fun p : Bool => if p then answer s next else s src) (all (s src).toFin)
 
 private def ifBranch (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) : Decision (rows n depth) :=
-  if len < 3 || level.branches = 0 then .value 0 else
-  let avail := len-3
-  compact (fun j => source n depth (start+3+j)) avail avail fun yes yw =>
-    compact (fun j => source n depth (start+3+yw+j)) (avail-yw) (avail-yw-yes) fun no nw =>
-      if 3+yw+nw+yes+no > len then .value 0 else
-      let body := start+3+yw+nw
+  if len < 2 || level.branches = 0 then .value 0 else
+  let avail := len-2
+  compact (fun j => source n depth (start+2+j)) avail avail fun yes yw =>
+    compact (fun j => source n depth (start+2+yw+j)) (avail-yw) (avail-yw-yes) fun no nw =>
+      if 2+yw+nw+yes+no > len then .value 0 else
+      let body := start+2+yw+nw
       let inside := {level with branches := level.branches-1}
       includeThen (cell n depth body yes inside)
         (followComplete (cell n depth (body+yes) no inside)
-          (cell n depth (body+yes+no) (len-3-yw-nw-yes-no) level))
+          (cell n depth (body+yes+no) (len-2-yw-nw-yes-no) level))
 
 private def ifValue (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) (s : File (rows n depth)) : UInt8 :=
-  if len < 3 || level.branches = 0 then 0 else Id.run do
-  let avail := len-3
-  let some (yes,yw) := parseCompact s (fun j => source n depth (start+3+j)) avail avail | return 0
-  let some (no,nw) := parseCompact s (fun j => source n depth (start+3+yw+j)) (avail-yw) (avail-yw-yes) | return 0
-  if 3+yw+nw+yes+no > len then return 0
-  let body := start+3+yw+nw
+  if len < 2 || level.branches = 0 then 0 else Id.run do
+  let avail := len-2
+  let some (yes,yw) := parseCompact s (fun j => source n depth (start+2+j)) avail avail | return 0
+  let some (no,nw) := parseCompact s (fun j => source n depth (start+2+yw+j)) (avail-yw) (avail-yw-yes) | return 0
+  if 2+yw+nw+yes+no > len then return 0
+  let body := start+2+yw+nw
   let inside := {level with branches := level.branches-1}
   let t := s (cell n depth body yes inside)
   if t ≠ 1 then return t
   let f := s (cell n depth (body+yes) no inside)
   if f ≠ 1 then return f
-  return s (cell n depth (body+yes+no) (len-3-yw-nw-yes-no) level)
+  return s (cell n depth (body+yes+no) (len-2-yw-nw-yes-no) level)
 
 private theorem ifBranch_eq (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) (s : File (rows n depth)) :
     answer s (ifBranch n depth start len level) = ifValue n depth start len level s := by
@@ -1057,12 +1059,12 @@ private theorem ifBranch_eq (n : Nat) (depth : Depth) (start len : Nat) (level :
   split
   · rfl
   · rw [compact_eq]
-    cases first : parseCompact s (fun j => source n depth (start+3+j)) (len-3) (len-3) with
+    cases first : parseCompact s (fun j => source n depth (start+2+j)) (len-2) (len-2) with
     | none => rfl
     | some p =>
       obtain ⟨yes,yw⟩ := p
       simp only [Option.map_some,Option.getD_some,compact_eq]
-      cases second : parseCompact s (fun j => source n depth (start+3+yw+j)) (len-3-yw) (len-3-yw-yes) with
+      cases second : parseCompact s (fun j => source n depth (start+2+yw+j)) (len-2-yw) (len-2-yw-yes) with
       | none => rfl
       | some p =>
         obtain ⟨no,nw⟩ := p
@@ -1075,10 +1077,8 @@ private def transition (n : Nat) (depth : Depth) (start len : Nat) (level : Dept
   | 0 => .value 1
   | j+1 =>
     let plain := rename (localRow n depth start (j+1) level) (step (headIndex j))
-    let policy := if j = 0 then plain else matchBits (source n depth (start+1)) (List.finRange 8) 20
-      (ifBranch n depth start (j+1) level) plain
     matchBits (source n depth start) (List.finRange 8) 80 (repeatBranch n depth start (j+1) level)
-      (matchBits (source n depth start) (List.finRange 8) 176 policy plain)
+      (matchBits (source n depth start) (List.finRange 8) 83 (ifBranch n depth start (j+1) level) plain)
 
 private def repeatValue (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) (s : File (rows n depth)) : UInt8 :=
   if len < 3 || level.loops = 0 then 0 else
@@ -1105,7 +1105,7 @@ private def value (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) (s
   match len with
   | 0 => 1
   | j+1 => if s (source n depth start) = 80 then repeatValue n depth start (j+1) level s
-    else if s (source n depth start) = 176 && j ≠ 0 && s (source n depth (start+1)) = 20 then
+    else if s (source n depth start) = 83 then
       ifValue n depth start (j+1) level s else plainValue n depth start j level s
 
 private theorem transition_eq (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) (s : File (rows n depth)) :
@@ -1136,10 +1136,7 @@ private theorem transition_eq (n : Nat) (depth : Depth) (start len : Nat) (level
         apply step_eq
         · simp [tail]
         · apply tail_encoded
-      simp only [matchByte,repeatBranch_eq,eqn,Bool.and_eq_true,decide_eq_true_eq]
-      by_cases a : s (source n depth start) = 80 <;> by_cases b : s (source n depth start) = 176 <;>
-        by_cases c : j = 0 <;> by_cases d : s (source n depth (start+1)) = 20 <;>
-        simp [a,b,c,d,matchByte,ifBranch_eq,eqn]
+      simp only [matchByte,repeatBranch_eq,ifBranch_eq,eqn]
 
 private structure Coord where
   start : Nat
@@ -1213,13 +1210,13 @@ private def scanPacked (bs : List UInt8) (depth : Depth) : Result :=
 #guard scan [0x50, 0, 2, 0x60, 1, 0x20] ⟨1,0⟩ == .invalid
 #guard scan [0x50, 0, 3, 0x50, 0, 0] ⟨1,0⟩ == .invalid
 #guard scan [0x50, 0, 3, 0x50, 0, 0] ⟨2,0⟩ == .complete
-#guard scan [0x50, 0, 2, 0xb0, 62] ⟨1,0⟩ == .needsContext
+#guard scan [0x50, 0, 2, 0x5c, 0] ⟨1,0⟩ == .needsContext
 
-#guard scan [0xb0,20,0,1,1,0x20,0] ⟨0,1⟩ == .success
-#guard scan [0xb0,20,0,0,1,0,0x20] ⟨0,1⟩ == .invalid
-#guard scan [0xb0,20,0,0,0] ⟨0,0⟩ == .invalid
-#guard scan [0xb0,20,0,253,0,0,0] ⟨0,1⟩ == .invalid
-#guard scan [0xb0,20,0,0,0,0x20] ⟨0,1⟩ == .success
+#guard scan [0x53,0,1,1,0x20,0] ⟨0,1⟩ == .success
+#guard scan [0x53,0,0,1,0,0x20] ⟨0,1⟩ == .invalid
+#guard scan [0x53,0,0,0] ⟨0,0⟩ == .invalid
+#guard scan [0x53,0,253,0,0,0] ⟨0,1⟩ == .invalid
+#guard scan [0x53,0,0,0,0x20] ⟨0,1⟩ == .success
 
 end Interval
 
@@ -1321,7 +1318,9 @@ private theorem mask_value (h : UInt8) (bs a r : List UInt8) (k : Nat) (op : geo
         | cons size body =>
           change ((Wire.span size.toNat body).bind (fun p => some (Wire.Frame.loop count p.1 p.2))) = _ at op
           cases e : Wire.span size.toNat body <;> simp [e] at op
-    · simp [nested,op,follow]
+    · have normal : ¬controlHeader h := by
+        rintro (rfl|rfl|rfl|rfl) <;> first | contradiction | cases op
+      simp [normal,op,follow]
 
 private def widthBit (h : UInt8) (bs : List UInt8) (k : Nat) : Bool :=
   ((run (headerBody bs.length) (pack (bits (maskFile h bs k)))).map
@@ -1412,7 +1411,10 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
     (bs a r : List UInt8) (op : geometry h bs = some (.op a r)) :
     ReleaseControl.frame d mode loops h bs = some (.ordinary (.op a r)) := by
   by_cases pol : h.toNat/16 = 11
-  · cases bs with
+  · have call : h ≠ 92 := by intro e; subst h; contradiction
+    have batch : h ≠ 93 := by intro e; subst h; contradiction
+    have cond : h ≠ 83 := by intro e; subst h; contradiction
+    cases bs with
     | nil => simp [geometry,pol] at op
     | cons k rest =>
       simp only [geometry,pol,if_true] at op
@@ -1421,18 +1423,15 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
       have zero : (h.toNat%16=0) ↔ h=176 := by rw [← UInt8.toNat_inj]; change _ ↔ h.toNat=176; omega
       by_cases invalid : ReleaseControl.policyMarker k.toNat = true
       · simp [policyAction,invalid] at act
-      · by_cases extra : k.toNat=62 ∨ k.toNat=63 ∨ 64 ≤ k.toNat ∧ k.toNat ≤ 166
-        · simp [policyAction,invalid,extra,or_assoc] at act
-        · have nc : ¬k.toNat=62 := by omega
-          have nid : ¬k.toNat=63 := by omega
-          have nb : ¬(64 ≤ k.toNat ∧ k.toNat ≤ 166) := by omega
-          simp only [ReleaseControl.frame,pol,ReleaseControl.policy,Wire.CPolicyFrame.frame_eq]
-          simp [nc,nid,nb,invalid]
+      · by_cases extra : 64 ≤ k.toNat ∧ k.toNat ≤ 166
+        · simp [policyAction,invalid,extra] at act
+        · simp only [ReleaseControl.frame,call,batch,cond,if_false,pol,ReleaseControl.policy,Wire.CPolicyFrame.frame_eq]
+          simp [extra,invalid]
           by_cases ext : 42 ≤ k.toNat ∧ k.toNat ≤ 46
-          · simp [policyAction,invalid,extra,ext,or_assoc] at act
+          · simp [policyAction,invalid,extra,ext] at act
             subst w
             simp [ext,op]
-          · simp [policyAction,invalid,extra,ext,zero,or_assoc] at act
+          · simp [policyAction,invalid,extra,ext,zero] at act
             simp only [ext,if_false]
             by_cases mark : ¬h=176 ∧ Wire.CPolicyFrame.requiresZero k = true
             · simp [mark] at act
@@ -1445,7 +1444,10 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
               rcases values with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
                 first | contradiction | (simp at act; subst w; simp [Wire.CPolicyFrame.framed,op])
   · simp [geometry,pol] at op
-    simp [ReleaseControl.frame,pol,op]
+    have call : h ≠ 92 := by intro e; subst h; cases op
+    have batch : h ≠ 93 := by intro e; subst h; cases op
+    have cond : h ≠ 83 := by intro e; subst h; cases op
+    simp [ReleaseControl.frame,pol,op,call,batch,cond]
 
 private def exactHeader (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if classify h bs = 1 then
@@ -1482,7 +1484,7 @@ private def ifFrame (cond : UInt8) (sizes : List UInt8) : Option ReleaseControl.
   let (f,bodies) ← Interval.readCompact more more.length
   let (yes,afterYes) ← Framing.span t bodies
   let (no,rest) ← Framing.span f afterYes
-  return .ordinary (.branch cond (3+Wire.compactWidth t+Wire.compactWidth f) yes no rest)
+  return .ordinary (.branch cond (2+Wire.compactWidth t+Wire.compactWidth f) yes no rest)
 
 private theorem after_le (bs rest : List UInt8) (v : Nat) (p : VM.readCompact bs = some (v,rest)) :
     rest.length ≤ bs.length := by
@@ -1490,20 +1492,20 @@ private theorem after_le (bs rest : List UInt8) (v : Nat) (p : VM.readCompact bs
   simp
 
 private theorem ifFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (cond : UInt8) (sizes : List UInt8) :
-    ifFrame cond sizes = Scanner.frame d mode loops 176 (20::cond::sizes) := by
+    ifFrame cond sizes = Scanner.frame d mode loops 83 (cond::sizes) := by
   rw [Scanner.frame_eq]
-  have frame : ReleaseControl.frame d mode loops 176 (20::cond::sizes) =
+  have frame : ReleaseControl.frame d mode loops 83 (cond::sizes) =
       (do let (t,more) ← VM.readCompact sizes
           let (f,bodies) ← VM.readCompact more
           let (yes,afterYes) ← Wire.span t bodies
           let (no,rest) ← Wire.span f afterYes
-          return ReleaseControl.Frame.ordinary (.branch cond (3+Wire.compactWidth t+Wire.compactWidth f) yes no rest)) := by
+          return ReleaseControl.Frame.ordinary (.branch cond (2+Wire.compactWidth t+Wire.compactWidth f) yes no rest)) := by
     cases mode <;> change (Option.bind (do
       let (t,more) ← VM.readCompact sizes
       let (f,bodies) ← VM.readCompact more
       let (yes,afterYes) ← Wire.span t bodies
       let (no,rest) ← Wire.span f afterYes
-      pure (Wire.Frame.branch cond (3+Wire.compactWidth t+Wire.compactWidth f) yes no rest)) (fun f => some (ReleaseControl.Frame.ordinary f))) = _ <;>
+      pure (Wire.Frame.branch cond (2+Wire.compactWidth t+Wire.compactWidth f) yes no rest)) (fun f => some (ReleaseControl.Frame.ordinary f))) = _ <;>
       simp [bind, Option.bind_assoc]
   rw [frame]
   simp only [ifFrame,Interval.readCompact_eq,Framing.span_eq]
@@ -1539,27 +1541,21 @@ private theorem ifFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loops :
 
 
 def read (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
-  if byteEq h 176 then
+  if byteEq h 83 then
     match bs with
-    | k::cond::sizes => if byteEq k 20 then ifFrame cond sizes else exactHeader d mode loops h bs
+    | cond::sizes => ifFrame cond sizes
     | _ => exactHeader d mode loops h bs
   else exactHeader d mode loops h bs
 
 theorem read_eq : read = Scanner.frame := by
   funext d mode loops h bs
   simp only [read,exactHeader_eq,byteEq_eq,beq_iff_eq]
-  by_cases pol : h = 176
+  by_cases cond : h = 83
   · subst h
     cases bs with
     | nil => rfl
-    | cons k tail =>
-      cases tail with
-      | nil => rfl
-      | cons cond sizes =>
-        by_cases isIf : k = 20
-        · subst k; exact ifFrame_eq d mode loops cond sizes
-        · simp [isIf]
-  · simp [pol]
+    | cons sel sizes => exact ifFrame_eq d mode loops sel sizes
+  · simp [cond]
 
 namespace HeaderChoice
 
@@ -1687,26 +1683,25 @@ theorem run_action (bytes : UlebSelect.BytePins m) (h : UInt8) (bs : List UInt8)
   split <;> rfl
 
 private theorem context_family (h : UInt8) (bs : List UInt8) (tag : classify h bs=3) :
-    h=80 ∨ h.toNat/16=11 := by
+    controlHeader h ∨ h.toNat/16=11 := by
   have fixed (n : Nat) : advance n bs ≠ 3 := by unfold advance; split <;> decide
   have vector (n : Nat) : vec n bs ≠ 3 := by
     unfold vec; split <;> first | decide | apply fixed
   simp only [classify_packed,classifyPacked,Nat.shiftRight_eq_div_pow,show 2^4=16 by decide] at tag
   split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag) | contradiction | (right; assumption) | skip
-  · simp only [byteEq_eq,beq_iff_eq] at tag
-    split at tag <;> first | (left; assumption) | contradiction
+  · split at tag <;> first | (left; assumption) | contradiction
   · split at tag <;> first | contradiction | skip
     split at tag <;> first | contradiction | skip
     split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag)
 
-/-- All data-independent framing classes are exact. Only REPEAT and
+/-- All data-independent framing classes are exact. Only control headers and
 the contextual policy family can reach the remaining continuation. -/
 theorem action_source (h : UInt8) (bs : List UInt8) (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) :
     match action h bs with
     | .invalid => ReleaseControl.frame d mode loops h bs = none
     | .marker => ReleaseControl.frame d mode loops h bs = some (.ordinary .success)
     | .ordinary w => ReleaseControl.frame d mode loops h bs = some (.ordinary (.op (bs.take w) (bs.drop w)))
-    | .context => h=80 ∨ h.toNat/16=11 := by
+    | .context => controlHeader h ∨ h.toNat/16=11 := by
   have bounds := tag_bound h bs
   have casesTag : headerTag h bs=0 ∨ headerTag h bs=1 ∨ headerTag h bs=2 ∨ headerTag h bs=3 := by
     simp only [← UInt8.toNat_inj,UInt8.reduceToNat]; omega

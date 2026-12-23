@@ -82,8 +82,21 @@ theorem route_eq (h k : UInt8) :
   · rw [policy_eq,finish]
   · exact finish _ _ _
 
+private def conditional (args : Bytes) : Option Wire.Frame := do
+  let cond :: sizes := args | none
+  let (t, sizes) ← Compact.read sizes
+  let (f, bodies) ← Compact.read sizes
+  let (yes, rest) ← Framing.span t bodies
+  let (no, rest) ← Framing.span f rest
+  return .branch cond (2 + Wire.compactWidth t + Wire.compactWidth f) yes no rest
+
+private theorem conditional_eq (args : Bytes) : conditional args = ReleaseControl.branch args := by
+  simp only [conditional,ReleaseControl.branch,Compact.read_eq,Framing.span_eq]
+  rfl
+
 def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
     (tail : Bytes) : Option ReleaseControl.Frame := do
+  if byteEq h 0x53 then return .ordinary (← conditional tail)
   let k := tail.headD 0
   match route h k with
   | .ordinary => return .ordinary (← Framing.ordinary h tail)
@@ -102,22 +115,24 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
 
 theorem frame_eq : frame = ReleaseControl.frame := by
   funext d definition loops h tail
+  by_cases cond : h = 0x53
+  · subst h; simp [frame,ReleaseControl.frame,byteEq_eq,conditional_eq]
   by_cases call : h = 0x5c
   · subst h
-    simp only [frame,route_eq,if_true]
+    simp only [frame,byteEq_eq,beq_iff_eq,cond,if_false,route_eq,if_true]
     exact CallFrame.read_eq d definition loops tail
   by_cases batch : h = 0x5d
   · subst h
-    simp [frame,route_eq,ReleaseControl.frame,BatchRecord.scan_eq]
+    simp [frame,byteEq_eq,route_eq,ReleaseControl.frame,BatchRecord.scan_eq]
   by_cases fam : h.toNat / 16 = 11
   · cases tail with
-    | nil => simp [frame,route_eq,call,batch,fam,kindRoute,ReleaseControl.frame,policyMarker]
+    | nil => simp [frame,byteEq_eq,cond,route_eq,call,batch,fam,kindRoute,ReleaseControl.frame,policyMarker]
     | cons k rest =>
       by_cases marker : ReleaseControl.policyMarker k.toNat = true <;>
         by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 166 <;>
-        simp [frame,route_eq,call,batch,fam,kindRoute,ReleaseControl.frame,marker,bank,
+        simp [frame,byteEq_eq,cond,route_eq,call,batch,fam,kindRoute,ReleaseControl.frame,marker,bank,
           Framing.policy_eq,BankFrame.read_eq]
-  · simp [frame,route_eq,call,batch,ReleaseControl.frame,fam,Framing.ordinary_eq _ _ fam]
+  · simp [frame,byteEq_eq,cond,route_eq,call,batch,ReleaseControl.frame,fam,Framing.ordinary_eq _ _ fam]
 
 def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=
   scanRange d definition wire.length 0 ⟨0,0⟩ wire [] frame
