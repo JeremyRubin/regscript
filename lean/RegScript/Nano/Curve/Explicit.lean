@@ -11,13 +11,12 @@ theorem cost_bound (w : Nat) (fit : w≤66) : cost w<2^32 := by
   have square := Nat.mul_le_mul b b
   unfold cost;rw [Nat.pow_two];omega
 
-theorem explicitSource (host : ReleaseMachine.Host) (os : List Nat) (offset : Nat) (h b : UInt8)
-    (st : State) (fields : Bytes) (fam : h.toNat/16=11)
+theorem explicitSource (host : ReleaseMachine.Host) (os : List Nat) (offset : Nat) (b : UInt8)
+    (st : State) (fields : Bytes)
     (pos : 0<b.toNat) (fit : b.toNat≤66) (extent : fields.length=6*b.toNat) (domain : host.domain=VM.validDomain) :
-    ReleaseMachine.ordinary host os offset h (35::b::fields) st=
+    ReleaseMachine.ordinary host os offset 85 (b::fields) st=
       (WalkMeter.chargeState {st with code:=[]} (cost b.toNat) 0).bind (fun g =>
         if VM.validDomain b.toNat fields then some {g with curve:=.explicit b.toNat fields} else none) := by
-  rw [FramedPolicy.ordinary _ _ _ _ 35 _ _ fam rfl rfl]
   change FramedPolicy.finish (ReleaseMachine.curve false host {st with code:=b::fields})=_
   have span : Wire.span (6*b.toNat) fields=some (fields,[]) := by simp [Wire.span,←extent]
   have nz : b.toNat≠0 := by omega

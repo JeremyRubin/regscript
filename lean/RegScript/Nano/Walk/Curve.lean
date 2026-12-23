@@ -13,12 +13,12 @@ def save (t : Layout width m) (code : UlebSelect.BytePins m) (pc w : Nat) (bound
     (fun i => .pin (code (pc+i.val/8) ⟨i.val%8,by omega⟩)) (List.finRange _)
 
 def load (t : Layout width m) (fee : Nat → Body m) (code : UlebSelect.BytePins m) (pc len : Nat) : Plan m :=
-  .word (code (pc+2)) 66 fun w =>
-    if w=0 then if len=4 then .word (code (pc+3)) 1 (fun id => .action (setMode t id)) else WalkValue.fail
-    else if ok : w≤66 ∧ len=3+6*w then
-      let raw := (List.range (6*w)).map fun j => code (pc+3+j)
+  .word (code (pc+1)) 66 fun w =>
+    if w=0 then if len=3 then .word (code (pc+2)) 1 (fun id => .action (setMode t id)) else WalkValue.fail
+    else if ok : w≤66 ∧ len=2+6*w then
+      let raw := (List.range (6*w)).map fun j => code (pc+2+j)
       (.action (fee (VM.units (1+6*w) + 4*(VM.units w)^2)) : Plan m).seq
-        ((.checked (CurvePorts.domain w raw .skip .reject) : Plan m).seq (.action ((save t code (pc+3) w ok.1).seq (setMode t (1+w)))))
+        ((.checked (CurvePorts.domain w raw .skip .reject) : Plan m).seq (.action ((save t code (pc+2) w ok.1).seq (setMode t (1+w)))))
     else WalkValue.fail
 
 def operandPins (r : Layout Width m) (n : Nat) (fit : n≤520) : List (CandidateProbe.BytePins m) :=
@@ -67,9 +67,9 @@ def plan (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8
     (fee : Nat → Body m) (code : UlebSelect.BytePins m) (next : UInt8 → Nat → Nat → Plan m)
     (h : UInt8) (pc len : Nat) : Plan m :=
   if h.toNat/16=11 then .word (code (pc+1)) 255 fun k =>
-    if k=0x23 then load t fee code pc len else if k=0x24 then
+    if k=0x24 then
       if len=5 then signature st t short fee code (h.toNat%16) pc else WalkValue.fail
     else next h pc len
-  else next h pc len
+  else if h=85 then load t fee code pc len else next h pc len
 
 end RegScript.NanoBase.WalkCurve

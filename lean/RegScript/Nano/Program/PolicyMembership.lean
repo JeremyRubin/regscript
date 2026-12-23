@@ -49,12 +49,20 @@ theorem policyMembership (h k : UInt8) (args : Bytes) (group : h.toNat/16=11) (f
       · exact .readNumber h false group
       · exact .readNumber h true group
     · exact .encoding h k args group (by omega) hi (width.trans (if_neg input))
-  | namedCurve eq id bytes =>
-    subst k;subst args;exact .namedCurve h id group
-  | curve eq w fields pos size bytes =>
-    subst k;subst args
+  | namedCurve eq _ _ | curve eq _ _ _ _ _ => subst k;contradiction
+
+theorem curveMembership (args : Bytes) (form : Policy 35 args) :
+    DataAtom (.ordinary 85 args) := by
+  cases form with
+  | namedCurve _ id bytes => subst args;exact .namedCurve id
+  | curve _ w fields pos size bytes =>
+    subst args
     by_cases fit : w.toNat≤66
-    · exact .explicitCurve h w fields group pos fit size
-    · exact .wideCurve h w fields group (by omega)
+    · exact .explicitCurve w fields pos fit size
+    · exact .wideCurve w fields (by omega)
+  | slice form fields selected _ _ => cases selected
+  | product _ selected _ => contradiction
+  | fixed _ _ shape _ => exact (show ¬(format 35).toNat<4 by decide) shape |>.elim
+  | boundary lo _ _ => exact (show ¬42≤(35:UInt8).toNat by decide) lo |>.elim
 
 end RegScript.NanoBase.RawSpend

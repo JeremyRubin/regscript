@@ -52,13 +52,13 @@ inductive DataAtom : Atom → Prop
       (width : args.length=if k.toNat=44 then 1 else 2) : DataAtom (.ordinary h (k::args))
   | hash256 (h sel : UInt8) (group : h.toNat/16=11) : DataAtom (.ordinary h [14,sel])
   | equal (h : UInt8) (rhs : WalkEqual.Right) (group : h.toNat/16=12) : DataAtom (.ordinary h rhs.wire)
-  | namedCurve (h : UInt8) (id : Fin 2) (group : h.toNat/16=11) : DataAtom (.ordinary h [35,0,id.val.toUInt8])
+  | namedCurve (id : Fin 2) : DataAtom (.ordinary 85 [0,id.val.toUInt8])
   | schnorr (h a b c : UInt8) (group : h.toNat/16=11) : DataAtom (.ordinary h [36,a,b,c])
-  | wideCurve (h b : UInt8) (fields : Bytes) (group : h.toNat/16=11) (big : 66<b.toNat) :
-    DataAtom (.ordinary h (35::b::fields))
-  | explicitCurve (h b : UInt8) (fields : Bytes) (group : h.toNat/16=11)
+  | wideCurve (b : UInt8) (fields : Bytes) (big : 66<b.toNat) :
+    DataAtom (.ordinary 85 (b::fields))
+  | explicitCurve (b : UInt8) (fields : Bytes)
       (positive : 0<b.toNat) (fit : b.toNat≤66) (extent : fields.length=6*b.toNat) :
-    DataAtom (.ordinary h (35::b::fields))
+    DataAtom (.ordinary 85 (b::fields))
   | argument (h : UInt8) (group : h.toNat/16=11) : DataAtom (.ordinary h [1])
   | constant (h b : UInt8) (rest : Bytes) (group : h.toNat/16=2) (plain : b≠255) :
     DataAtom (.ordinary h (b::rest))
@@ -140,18 +140,18 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
   | equal head rhs group =>
     exact WalkEqual.atomStep i ops callee call refs os f st h _ head rhs pc len w ifs _ positioned group tok
       regions.meter regions.arithmetic
-  | namedCurve head id group =>
-    exact namedCurveAtom s tx idx refs os i context f st h _ head id pc len w ifs _ callee call group tok
+  | namedCurve id =>
+    exact namedCurveAtom s tx idx refs os i context f st h _ id pc len w ifs _ callee call tok
       (fun slot borrow => (regions.transaction slot borrow).1)
   | schnorr head key sig msg group =>
     exact schnorrAtom s tx idx refs os i context f st h host (fun _ _ _ _ => rfl)
       head key sig msg pc len w ifs _ callee call group tok positioned (fun slot borrow =>
         ⟨(regions.transaction slot borrow).1,regions.store slot borrow⟩) regions.meter
-  | wideCurve head width fields group big =>
-    exact wideCurveAtom s tx refs os i f st h _ head width fields big pc len w ifs _ callee call group tok
-  | explicitCurve head width fields group positive fit extent =>
-    exact explicitCurveAtom s tx idx refs os i context f st h host rfl head width fields
-      positive fit extent pc len w ifs _ callee call group tok (fun slot borrow => (regions.transaction slot borrow).1) regions.meter
+  | wideCurve width fields big =>
+    exact wideCurveAtom s tx refs os i f st h _ width fields big pc len w ifs _ callee call tok
+  | explicitCurve width fields positive fit extent =>
+    exact explicitCurveAtom s tx idx refs os i context f st h host rfl width fields
+      positive fit extent pc len w ifs _ callee call tok (fun slot borrow => (regions.transaction slot borrow).1) regions.meter
   | argument head group =>
     exact argumentAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h host
       head pc len w ifs _ group tok regions.payload regions.meter

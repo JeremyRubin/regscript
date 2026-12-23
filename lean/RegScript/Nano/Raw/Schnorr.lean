@@ -54,8 +54,8 @@ theorem schnorrAtom (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (re
   have capture (g : Frame (TransactionArm.M t s)) (state : ReleaseMachine.State) (id : Fin 3)
       (have_ : holds i refs os g state) (here : Positioned (ports s extra) base pc len os g) (sel : UInt8) :=
     curveRead s tx idx refs os i ctx id g state have_ here sel safe (fun slot ok => (borrow slot ok).1)
-  rw [rawExtensionRoute s t defs call pc count refs depth f h 36 fam (.inr rfl) head_ kind,
-    curveRoute t s h 36 pc count f fam (.inr rfl) kind,if_neg (by decide : ¬(36:UInt8)=35),show count=5 from width,if_pos rfl,
+  rw [rawSchnorrRoute s t defs call pc count refs depth f h fam head_ kind,
+    curveRoute t s h pc count f fam kind,show count=5 from width,if_pos rfl,
     WalkCurve.rawSchnorrSource _ _ _ _ _ _ _ _ fam old.1.fits]
   change Option.Rel _ (eval (read 0 2 (read 1 3 (read 2 4 verify))) f) _
   rw [show eval (read 0 2 (read 1 3 (read 2 4 verify))) f=_ from load f 0 2 _ a first]
