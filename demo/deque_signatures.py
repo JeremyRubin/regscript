@@ -159,10 +159,10 @@ def one_time(name, nonce_search):
         profile = {"wots-27": golf_wots.FULL_SUM_27, "wots-28": golf_wots.FULL_SUM_28,
                    "wots-29": golf_wots.EXPLICIT_TAIL}[name]
         key = golf_wots.OneTimeKey(profile)
-        program = deque_program([(16, profile.lanes)], golf_wots.program(key.commitment, profile))
+        program = deque_program([(16, profile.lanes)], golf_wots.packed_program(key.commitment, profile))
         def sign(message):
             return key.public_seed + key.sign_once(message, nonce_search=nonce_search)
-        old = load_vector("golf_wots" + (f"_{lanes}" if lanes != 29 else "") + "_spend.json")
+        old = load_vector("golf_wots" + (f"_{profile.lanes}" if profile.lanes != 29 else "") + "_spend.json")
     else:
         profile = int(name[5:], 16)
         key = compact_wots.CompactKey(profile)

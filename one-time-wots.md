@@ -13,9 +13,9 @@
 ## Abstract
 
 A fresh Winternitz key gives a wallet one signing opportunity and a
-**584-byte** P2MR witness at depth one. The wallet must retire the key
+**577-byte** P2MR witness at depth one. The wallet must retire the key
 before signing, even if the transaction never confirms. The signer
-searches for a challenge with a fixed digit sum, so the 97-byte program
+searches for a challenge with a fixed digit sum, so the 90-byte program
 checks every valid 432-byte signature in exactly 263 chain steps.
 [Register Script](register-script.md)
 
@@ -85,29 +85,29 @@ as in key generation and require the resulting commitment to equal `Q`.
 
 Place the program at depth 0 through 128 in the P2MR tree. For the
 provisional register leaf version `da`, its TapLeaf hash is
-`TaggedHash("TapLeaf", 0xda || 0x61 || program)`. Replace byte
-offsets **65 through 96 inclusive** in the listing with the raw
+`TaggedHash("TapLeaf", 0xda || 0x5a || program)`. Replace byte
+offsets **58 through 89 inclusive** in the listing with the raw
 32-byte `Q` for the output. Offsets start at zero. All other bytes
 are fixed.
 
 ```text
-01 10 1a 00              # memory region 0: 26 fixed 16-byte slots, zero routines
+01 10 1a                 # memory region 0: 26 fixed 16-byte slots, zero routines
 00 10                    # READ r0, 16-byte public seed
 01 10                    # READ r1, 16-byte randomizer
 d2 00                    # SIGHASH r2, DEFAULT
-13 11 05 12 1d 00 01 02  # HASH r3, first 17 bytes of H(02 || p || P || R || M)
-93 03 00 05 1a           # DIGITS r3, 26 consecutive five-bit digits
-a4 03 00 02              # SUM_ABS r4, sum of digits as two big-endian bytes
-c4 ff 02 02 1f           # VERIFY_EQUAL r4, 543
+13 b0 12 1d 00 01 02     # HASH r3, first 17 bytes of H(02 || p || P || R || M)
+93 06 cc 00              # DIGITS r3, 26 consecutive five-bit digits
+a4 03 00 01              # REDUCE L1 r4, sum of digits as two big-endian bytes
+c4 82 02 1f              # VERIFY_EQUAL r4, 543
 65 03 10 1d 00           # JOIN r5, 00 || p || P
-50 19 0f                 # REPEAT 25, 15-byte body
-36 c3 00 01 01           #   SLICE r6, d[i]
+50 19 0e                 # REPEAT 25, 14-byte body
+36 c3 00 01              #   SLICE r6, d[i]
 07 10                    #   READ r7, 16-byte state
 ef 07 06 1f 0f 02 05 30  #   CHAIN to step 31 with prefix r5 || i, push endpoint
-17 20 04 11 1d 00 99     # HASH r7, H(01 || p || P || 26 endpoints)
-c7 ff 20                 # VERIFY_EQUAL r7, following 32-byte Q
-13 54 d3 78 d7 27 0c 76 d0 25 cf 30 9c b9 9d 2c
-28 a9 27 8f d2 cb 2d b3 27 7b 04 25 72 fe 6a b5
+17 9f 11 1d 00 99        # HASH r7, H(01 || p || P || 26 endpoints)
+c7 a0                    # VERIFY_EQUAL r7, following 32-byte Q
+b3 df 53 05 32 5f 81 8b c9 9f 06 a8 fc 60 8a 32
+cc d9 da 0b 07 ef 33 85 82 6f c9 dd 91 5c 5c 0b
 ```
 
 ### Witness and work
@@ -120,16 +120,16 @@ control block and optional annex as specified by Register Script.
 | --- | ---: |
 | Witness element count | 1 |
 | Stream item, including its three-byte length | 451 |
-| Program, including its length prefix | 98 |
+| Program, including its length prefix | 91 |
 | Control block, including its length prefix | 34 |
-| Total without annex | **584** |
+| Total without annex | **577** |
 
-Entry and fixed instructions cost 343 ticks. Every accepting spend
+Entry and fixed instructions cost 316 ticks. Every accepting spend
 executes `26 × 31 − 543 = 263` single-block rounds. Each two-segment
 chain adds `floor((r + 2) / 4)` ticks for repeated visits at length
-`r`. The total is at most `343 + 263 + floor((263+52)/4) = 684`
-ticks. The signed example uses 674 ticks of its 748-CU default
-contribution (2,992 ticks).
+`r`. The total is at most `316 + 263 + floor((263+52)/4) = 657`
+ticks. The signed example uses 647 ticks of its 741-CU default
+contribution (2,964 ticks).
 [Work accounting](register-script.md#work-accounting)
 
 ### Key retirement
@@ -210,13 +210,13 @@ wallet retires each one-time key. [Current interpreter proof scope](lean/README.
 ## Test Vector and Reference Implementation
 
 The signed vector uses the program and commitment
-printed above. Its public seed is `931237c50bc6a0c724c31a65314eca99`.
-The sibling of the selected leaf is the standard 197-byte verifier for
+printed above. Its public seed is `2f4d710a66edc965c24207329a2885e3`.
+The sibling of the selected leaf is the standard 182-byte verifier for
 FIPS public key `66fa1856f6acfdf29fbe2db6daa20c4a54da294848e6acb00e438458615eae25`.
 The transaction digest is
-`42e8c1844dbfc99db9a5162095ba3ddef660db4368f9da8e4d9ffddb7808c255`.
-The witness serializes to 584 bytes with SHA-256 digest
-`ecc9ffce6face7d757fe516a223a8b3974486747b8b79171b3b5e6c0f4db671e`.
+`e7f95483e140c2410bc5bcd707b040f2e9d2b267389db4a5a9d4a5bbb4075bd5`.
+The witness serializes to 577 bytes with SHA-256 digest
+`189c173384b827d5f2b62b149368f30b01283b6a7ed2fa88a244d9d976cadfc0`.
 
 Run `python3 demo/compact_wots.py` from the repository
 root to replay the vector. The reference signer reserves each key in

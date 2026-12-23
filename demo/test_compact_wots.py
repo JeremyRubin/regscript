@@ -63,8 +63,8 @@ class CompactWotsTests(unittest.TestCase):
         code = bytes.fromhex(" ".join(line.partition("#")[0] for line in listing.splitlines()))
         v = load_vector("compact_wots_deque_spend.json")
         self.assertEqual(code.hex(), v["program_hex"])
-        self.assertEqual(code[65:], bytes.fromhex(v["commitment_hex"]))
-        self.assertEqual(wots.deque_verifier(wots.P2MR_PROFILE, bytes(32)), code[:65] + bytes(32))
+        self.assertEqual(code[58:], bytes.fromhex(v["commitment_hex"]))
+        self.assertEqual(wots.deque_verifier(wots.P2MR_PROFILE, bytes(32)), code[:58] + bytes(32))
         for field in ("public_seed_hex", "sighash_hex", "witness_sha256"):
             self.assertIn(v[field], draft)
         self.assertIn(WOTS_VECTOR_RECOVERY_KEY.hex(), draft)
@@ -72,7 +72,8 @@ class CompactWotsTests(unittest.TestCase):
         result = wots.replay(v)
         self.assertEqual((result["program_bytes"], result["signature_bytes"], result["witness_bytes"],
                           result["annex_bytes"], result["work"], result["rounds"]),
-                         (97, 432, 584, 0, 674, 263))
+                         (90, 432, 577, 0, 647, 263))
+        self.assertEqual(wots.required_work(wots.P2MR_PROFILE), 657)
 
     def test_single_leaf_vector_round_trip(self):
         vector = wots.make_vector(4, sibling_hash=None)

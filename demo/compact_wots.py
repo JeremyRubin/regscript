@@ -219,7 +219,9 @@ def required_work(profile, *, leaf_version=DEQUE_LEAF_VERSION):
         return parameters.fixed_work + rounds
     size = len(deque_verifier(profile, bytes(32)))
     # Each lane revisits two segments for r-1 rounds: floor((r+2)/4).
-    return parameters.fixed_work + 1 + (size + 7) // 8 + rounds + (rounds + 2 * parameters.lanes) // 4
+    # Packed L1 has no per-digit charge. Include directory and entry ticks.
+    fixed = parameters.fixed_work - parameters.lanes + 1 + (size + 7) // 8
+    return fixed + rounds + (rounds + 2 * parameters.lanes) // 4
 
 
 def funded_transaction(profile, commitment, sibling_hash):

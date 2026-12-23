@@ -157,6 +157,38 @@ def program(commitment, profile=EXPLICIT_TAIL):
     ))
 
 
+def packed_program(commitment, profile):
+    import register_encoding as enc
+
+    if len(commitment) != 32:
+        raise ValueError("expected a 32-byte key commitment")
+    seed, nonce, sighash, digest, digits, total = range(6)
+    digit, state = (7, 8) if profile.separate_tail else (6, 7)
+    sum_digits = profile.lanes if profile.separate_tail else 32
+    suffix_code = b""
+    key_fields = [seed, total]
+    if profile.separate_tail:
+        tail = 6
+        suffix_code = enc.slice_value(tail, digest, 4 * profile.lanes, 12, 2)
+        key_fields.append(tail)
+    key_fields.append(stack_items(profile.lanes))
+    return b"".join((
+        emit(Op.READ, seed, N),
+        emit(Op.READ, nonce, N),
+        emit(Op.SIGHASH, sighash, 0),
+        enc.hash_segments(digest, N, sighash, nonce),
+        enc.digits(digits, digest, 0, 4, sum_digits),
+        enc.reduce_bytes(enc.Reduction.L1, total, digits, 0, 2, broadcast=True),
+        suffix_code,
+        static_repeat(profile.lanes,
+            enc.slice_value(digit, digits, 0, 1, byte_units=True, indexed=True),
+            emit(Op.READ, state, N),
+            emit(Op.CHAIN, STACK_DEST, state, digit, END, hash_widths(1, N), 2, seed, ITERATION)),
+        enc.hash_segments(state, 32, *key_fields),
+        enc.verify_equal(state, commitment),
+    ))
+
+
 def _record(profile, seed, commitment, signature, sibling):
     code = program(commitment, profile)
     tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION, sibling_hash=sibling)
