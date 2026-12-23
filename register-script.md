@@ -143,7 +143,7 @@ encoded program.
 | `region-slots` | A memory region ID followed by a positive decimal capacity in brackets, such as `m0[16]`. |
 | `fixed-type` | `u8` through `u4160`, in steps of eight bits. |
 | `variable-type` | `bytes1*` through `bytes520*`. |
-| `empty-string` | The initializer token `b""` for a variable-width memory region. |
+| `empty-string` | The initializer token `z""` for a variable-width memory region. |
 | `amount-CU` | A decimal number with the suffix `CU`, from `0CU` through `4000000CU`. |
 | `last`, `arity` | Last ordinal in 0–255 and number of routine arguments in 0–15, respectively. |
 | `cursor-argument` | A cursor ID with an optional signed decimal delta, such as `c0` or `c0-1`. The delta fits a signed 32-bit integer. |
@@ -251,7 +251,7 @@ bytes. The type and initializer determine which entries start live.
 | `EMPTY (type:fixed-type) (slots:region-slots);` | None. Each value has width `N/8` bytes. |
 | `EMPTY (type:variable-type) (slots:region-slots);` | None. Each value has at most `W` bytes. |
 | `FILL(0) (type:fixed-type) (slots:region-slots);` | All slots live, each with `N/8` zero bytes. |
-| `FILL(b"") (type:variable-type) (slots:region-slots);` | All slots live, each with the empty byte string. |
+| `FILL(z"") (type:variable-type) (slots:region-slots);` | All slots live, each with the empty byte string. |
 
 <a id="bank-instructions-and-operands"></a>
 
@@ -955,7 +955,7 @@ program encodes as `00`.
 | `EMPTY uN mI[cap];` | `N/8` | 1–520 |
 | `EMPTY bytesW* mI[cap];` | `520 + W` | 521–1040 |
 | `FILL(0) uN mI[cap];` | `2048 + N/8` | 2049–2568 |
-| `FILL(b"") bytesW* mI[cap];` | `2568 + W` | 2569–3088 |
+| `FILL(z"") bytesW* mI[cap];` | `2568 + W` | 2569–3088 |
 
 All other width codes fail. Encode `cap` as the slot count. The
 [memory region and routine example](#shared-code) encodes as follows.
