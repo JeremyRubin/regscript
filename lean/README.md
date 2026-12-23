@@ -2,12 +2,17 @@
 
 ## Coverage of the current release
 
-Lean proves agreement on the `0xda` verdict, balance and work counters
-for raw, resident compact Zstd and scheduled P2 witnesses. For P2 the
-source side combines the C decoder and resident verifier models with a
-host check of execution reads. The executable specification performs
-those checks during execution. The workspace and host assumptions
-below apply to both single spends and transaction verification.
+The current [interpreter](RegScript/ReleaseInterpreter.lean) initializes
+cursor ages once from the directory. The [directory proof](RegScript/CSourceReleaseDirectory.lean)
+checks the count, storage limit and entry charge. The [replay proof](RegScript/ReleaseBatch.lean)
+compares the decoded schedule with a second pass over the same bytes
+using the same cursor, memory and call services.
+
+The end-to-end verifier and Nano proofs described below still depend
+on the former per-batch cursor model. The physical storage and
+preflight proofs need to be updated before those results apply to the
+current wire format. The whole-source coverage check also stops at the
+handwritten reduction helpers in `interpreter/packed.h`.
 
 The [proof review guide](PROOF_TRUST.md) traces the dependencies on
 Clang, handwritten semantics and host services. It shows which C
@@ -21,7 +26,7 @@ helpers come from Lean and which still have handwritten models.
    public proof actually uses the listed source lemmas.
 2. Pick one operation and trace it in both directions. The example below
    follows a single function. [Batch replay](PROOF_TRUST.md#why-can-a-batch-safely-replay-its-payload)
-   shows how three functions must agree on one set of rules. Look for
+   shows how the directory, scanner and execution services interact. Look for
    both a tree equality and a theorem about execution on inputs.
 3. For an encoded witness, follow the [decoder entry points](RegScript/ZstdABI.lean)
    into the [scheduled transaction proof](RegScript/CSource/Public/Transaction.lean).
@@ -250,9 +255,9 @@ to see the executable specification reject it.
 | Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
 | Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Imported function](RegScript/CSource/Reserve/Entry.lean) · [Arithmetic](RegScript/Admission.lean) |
 | Scheduled transactions | Admission uses authenticated declarations and the physical witness sizes. A successful transaction spends the full block reservation and accounts for every tick as spent or remaining. [Ordered inputs](RegScript/ReleasePool.lean) · [Combined theorem](RegScript/ScheduledPool.lean) |
-| C verifier | The standalone and pooled C models agree with the executable rules on acceptance and the five work counters for every witness. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
+| C verifier | The earlier standalone and pooled proofs compare acceptance and five work counters. They still assume per-batch cursor storage. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
 | SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Zero-round example and proof](PROOF_TRUST.md#where-can-c-hash-pricing-disagree-with-natural-numbers) · [Charge bounds](RegScript/Compute.lean) |
-| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the byte positions of ordinary instructions. [Arena and verifier body](RegScript/CSource/Physical/Body.lean) · [Routine execution](RegScript/CSource/ExecRange/Declared.lean) · [Directory spans](RegScript/Nano/Directory/Spans.lean) |
+| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The older proof uses a per-batch maximum to place the cursor ages before the region slots. [Arena and verifier body](RegScript/CSource/Physical/Body.lean) · [Routine execution](RegScript/CSource/ExecRange/Declared.lean) · [Directory spans](RegScript/Nano/Directory/Spans.lean) |
 | Compact Zstd | For every tagged item and physical size, the C decoder model and executable Lean decoder agree with the wire model on rejection, output bytes and the sequence trace. [Decoding](RegScript/ZstdNativeDecode.lean) · [Four C entry points](RegScript/ZstdABI.lean) · [Proof scope](../studies/stark/zstd16/README.md#what-lean-proves) |
 
 The memory region proof checks that `EMPTY` starts with zero live cells and
@@ -367,15 +372,14 @@ rejects a call to that page. Skipping the call still passes.
 
 ### What the proof assumes
 
-All 115 core verifier functions and 31 compact decoder functions
-come from Lean programs. The generator and the Clang tree checks
-are independent. The [reverse check](PROOF_TRUST.md#which-functions-come-back-as-lean-programs)
-reconstructs all 148 functions as typed Lean programs. The kernel
-[repeats the import](RegScript/CSource/Clang/Release.lean) on every
+The generator and the Clang tree checks are independent.
+The [reverse check](PROOF_TRUST.md#which-functions-come-back-as-lean-programs)
+reconstructs the imported functions as typed Lean programs. The kernel
+[repeats the import](RegScript/CSource/Clang/Release.lean) on each
 record, including the portable alternative for `floor_log2`.
-The 81 bodies written in the shared verifier language match the
-normalized Lean records field by field. For 36 specialized helpers
-the reconstructed trees match the inputs to the individual proofs.
+The 91 shared-language bodies match the normalized Lean records
+field by field. For the 36 specialized helpers the reconstructed trees
+match the inputs to the individual proofs.
 The [decoder proof](RegScript/Zstd/Recovery.lean) compares all 31
 projections under a single `size_t` layout and checks both implementations
 of `floor_log2`. The [review guide](PROOF_TRUST.md) distinguishes
