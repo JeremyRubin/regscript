@@ -2,6 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {highlight} from "./code-buffer.mjs";
 
+test("assembly labels keep their names and properties together", () => {
+  const html = highlight("CODEBLOCK @READ { } # @notes\n@r1.length @data[1..4]", "assembly");
+  assert.match(html, /class="tok-reg">@READ</);
+  assert.match(html, /class="tok-comment"># @notes</);
+  assert.match(html, /class="tok-reg">@r1\.length</);
+  assert.match(html, /class="tok-reg">@data<\/span>\[/);
+});
+
 test("GSR comments preserve source text and cannot inject markup", () => {
   const html = highlight("OP_SHA256 0x0102 OP_CALLMACRO node # <img> & OP_DROP", "gsr");
   assert.equal(html, '<span class="tok-op">OP_SHA256</span> <span class="tok-literal">0x0102</span> ' +

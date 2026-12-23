@@ -66,6 +66,7 @@ const descriptions = {
   FILL: 'Start every cell live. Use FILL(0) for fixed-width cells or FILL(z"") for variable-width cells.',
   ROUTINE: "Begin the next shared instruction body. Declare routine IDs in order from f0.",
   MAIN: "Begin execution after all routine definitions.",
+  CODEBLOCK: "Name the encoded bytes of a group of statements for PROGRAM slices. The braces emit no bytes.",
   BATCH: "Run the INVOKE list for each ordinal from zero through the last ordinal. Cursor ages restart at zero each visit.",
   INVOKE: "Inside BATCH, load literal or cursor arguments into r0, r1, and so on, then run the routine once.",
   CALL: "Execute a declared routine using the current registers, memory and loop ordinal.",
@@ -87,6 +88,7 @@ export function instructionHelp(line) {
 }
 
 const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0]))];
+mnemonics.push("CODEBLOCK");
 const timelocks = instructionNames.filter(name => name.startsWith("TIMELOCK ")).map(name => name.split(" ")[1]);
 const registers = Array.from({length: 15}, (_, i) => `r${i}`);
 const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`)];
@@ -96,13 +98,13 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
   stringId:"tag", literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex",
   wordFormat:"format", bank:"region", age:"age", routine:"routine", routineId:"fN", initializer:"value",
-  memoryType:"type", memorySlot:"mN[count]", binding:"cursor", argument:"[literal or cursor…]"};
+  memoryType:"type", memorySlot:"mN[count]", binding:"cursor", argument:"[literal or cursor…]", label:"name"};
 const operandTypes = {
   destination:"reg|push(m0)", dest:"reg|push(m0)", register:"reg",
   src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
-  bank:"mN", routine:"routine", routineId:"routine",
+  bank:"mN", routine:"routine", routineId:"routine", label:"@label",
   age:"uint|reg|indexed age", initializer:'0|z""', memoryType:"uN|bytesW*", memorySlot:"mN[count]", computeUnits:"CU",
   literal:"hex", curveField:"hex", binding:"cursor:mN",
   argument:"hex|cursor", widths:"width pair", pathMode:"mode:depth",
@@ -122,7 +124,7 @@ const argumentNames = {
   MUL: ["lowDst", "highDst", "a", "b"],
   BIP340SCHNORR: ["dst", "publicKey", "signature", "message"],
 };
-const controlGrammar = {SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], REPEAT:["range"], IF:["src"], ELSE:[], RAW:["literal"], TIMELOCK:["lockMode"]};
+const controlGrammar = {SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], CODEBLOCK:["label"], REPEAT:["range"], IF:["src"], ELSE:[], RAW:["literal"], TIMELOCK:["lockMode"]};
 
 function grammar(name) {
   return Object.hasOwn(controlGrammar, name) ? controlGrammar[name] :
@@ -136,6 +138,7 @@ function signature(name) {
   if (name === "EMPTY") return "EMPTY type mN[count];";
   if (name === "FILL") return "FILL(value) type mN[count];";
   if (name === "ROUTINE") return "ROUTINE fN { ... }";
+  if (name === "CODEBLOCK") return "CODEBLOCK @name { ... }";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
   if (name.startsWith("TIMELOCK ")) return name + " amount";
@@ -203,6 +206,7 @@ function operandHelp(field, name, arg) {
     case "bank": return "Choose a declared memory region by its zero-based ID.";
     case "age": return "Choose an age from newest, a register holding a word, or a loop-relative age.";
     case "routine": return "Choose a declared routine by its zero-based ID.";
+    case "label": return "Use a unique case-sensitive label such as @body.";
     case "computeUnits": return "Use 0CU through 4000000CU. Each CU contributes four transaction ticks.";
     case "initializer": return descriptions.FILL;
     case "memoryType": return "Use uN for a fixed width in bits or bytesW* for a maximum width in bytes.";
@@ -281,7 +285,7 @@ export function completionAt(text, caret, leafVersion) {
   const inRoutine = frames.includes("ROUTINE");
   function available(name) {
     if (name === "ELSE") return closed === "IF";
-    if (!deque) return !dequeInstructions.includes(name);
+    if (!deque) return name !== "CODEBLOCK" && !dequeInstructions.includes(name);
     if (flatOnlyInstructions.includes(name) || raw) return false;
     if (!frames.length) {
       if (main) return false;
@@ -341,6 +345,21 @@ export function completionAt(text, caret, leafVersion) {
     fields = ["curve", ...Array(6).fill("curveField")];
     form = "LOADCURVE EXPLICIT p a b Gx Gy n";
   }
+  const byteSlice = deque && name === "SLICE" && /^bytes(?:\[i\])?$/i.test(words[1]);
+  if (byteSlice && words[3]?.toUpperCase() === "PROGRAM") {
+    if (arg > 4 || (arg === 4 && words[4].endsWith("]"))) return null;
+    // Forward references can name a code block or a literal in a later body.
+    const names = new Set();
+    for (const match of text.replace(/#[^\r\n]*/g, "").matchAll(/\b(?:CODEBLOCK|AS)[\s,]+(@[a-z]\w*)/gi))
+      names.add(match[1]);
+    const suffixes = prefix.includes(".") ? [".start", ".end", ".length"] : arg === 3 ? [""] : [".length"];
+    const values = [...names].flatMap(name => suffixes.map(suffix => name + suffix));
+    return {start, end, signature:"SLICE bytes dst PROGRAM @name | @name[lo..hi] | start length",
+      typeHint:arg === 3 ? "start:offset|@label" : "length:1–520",
+      hint:arg === 3 ? "Read a whole label, a byte range ending before hi, or an offset and length." :
+        "Read 1–520 bytes. Use @name.length for the size of a labeled span.",
+      options:values.filter(word => word.startsWith(prefix)).map(word => ({word}))};
+  }
   if (name === "SLICE" && arg === 6 && words[6]?.toUpperCase() !== "PAD") return null;
   const field = fields[arg] ?? (["vector", "argument"].includes(fields.at(-1)) ? fields.at(-1) : undefined);
   if (!field) return null;
@@ -352,6 +371,7 @@ export function completionAt(text, caret, leafVersion) {
     }
   }
   let options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque, deque && name !== "SLICE");
+  if (byteSlice && field === "src") options = [...options, "PROGRAM"];
   if (name === "FILL" && field === "memoryType") {
     const type = words[1] === "0" ? "u" : "bytes";
     options = options.filter(option => option.startsWith(type));
@@ -372,7 +392,7 @@ export function instructionTemplate(name) {
     return `‹${label}:${operandTypes[field] ?? field}›`;
   });
   if (name === "FILL") return `FILL(${holes[0]}) ${holes.slice(1).join(" ")};`;
-  const block = ["IF", "ELSE", "ROUTINE", "MAIN", "BATCH"].includes(name);
+  const block = ["IF", "ELSE", "ROUTINE", "MAIN", "BATCH", "CODEBLOCK"].includes(name);
   return [name, ...holes].join(" ") + (block ? " { }" : ";");
 }
 

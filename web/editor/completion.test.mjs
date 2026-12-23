@@ -105,6 +105,22 @@ test("operand hints distinguish slice destinations and memory region operands", 
   assert.equal(context("EMPTY u64 m0[1]; MAIN { PUSH ¦").typeHint, "region:mN");
 });
 
+test("code block suggestions follow statement scope and named PROGRAM slices", () => {
+  assert.equal(instructionTemplate("CODEBLOCK"), "CODEBLOCK ‹name:@label› { }");
+  assert.deepEqual(words(context("MAIN { CODEBLOCK @outer { codeb¦")), ["CODEBLOCK"]);
+  assert.deepEqual(words(context("ROUTINE f0 { codeb¦")), ["CODEBLOCK"]);
+  assert.deepEqual(words(context("MAIN { BATCH(0..=0) { codeb¦")), []);
+  assert.deepEqual(words(context("codeb¦")), []);
+  assert.deepEqual(words(context("MAIN { SLICE bits r0 pro¦")), []);
+  assert.deepEqual(words(context("MAIN { SLICE bytes r0 pro¦")), ["PROGRAM"]);
+  const src = "MAIN { CODEBLOCK @Body { CONST r0 0x01 AS @data; } # CODEBLOCK @ignored\nSLICE BYTES r1 PROGRAM ";
+  assert.deepEqual(words(context(src + "@¦; CODEBLOCK @body { READ r2 1; } }")), ["@Body", "@data", "@body"]);
+  assert.deepEqual(words(context(src + "@Body.¦")), ["@Body.start", "@Body.end", "@Body.length"]);
+  assert.deepEqual(words(context(src + "0 @d¦")), ["@data.length"]);
+  assert.equal(context(src + "@Body[1..] ¦"), null);
+  assert.equal(context(src + "0 4 ¦"), null);
+});
+
 test("inline holes advance within one statement and skipped operands remain editable", () => {
   let text = instructionTemplate("READ") + " " + instructionTemplate("VERIFY");
   const first = nextHole(text, 0);
