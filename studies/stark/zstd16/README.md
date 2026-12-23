@@ -8,15 +8,15 @@ program fits in the 128 KiB resident buffer. The plain program needs
 
 | Layout | Raw B | 4HALF item B | Framed Zstd item B | Compact item B | Compact witness B | Median decode µs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Batched | 106,484 | 5,905 | 5,833 | 5,826 | 230,733 | 34.0 |
-| Plain | 195,209 | 19,075 | 17,589 | 17,580 | 242,487 | 174.4 |
+| Batched | 106,243 | 5,904 | 5,838 | 5,831 | 230,738 | 22.5 |
+| Plain | 195,308 | 19,103 | 17,611 | 17,602 | 242,509 | 115.7 |
 
 Compared with the earlier encoding studied below, the batched program
-shrank by 813 raw bytes and grew by 40 compact bytes. The plain program
-shrank by 29,013 raw bytes and 68 compact bytes. Both packed programs
+shrank by 1,054 raw bytes and grew by 45 compact bytes. The plain program
+shrank by 28,914 raw bytes and 46 compact bytes. Both packed programs
 use the same level 20 encoder and libzstd 1.5.7. The C decoder timings
-exclude VM execution. Concurrent work on the Apple M4 varied between
-runs, so use the timing columns for comparisons within this run.
+exclude VM execution. Concurrent load varied between runs,
+so use the timing columns for comparisons within this run.
 
 [Sizes](packed-sizes.csv) · [Timings](packed-timings.csv) ·
 [Frame hashes and page lifetimes](../packed-codecs.csv)

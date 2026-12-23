@@ -190,7 +190,9 @@ Repeated visits to prefix segments are grouped once per chain.
 ## Measured sizes
 
 The main leaf, provisionally `0xda`, has fifteen registers. Its program
-can reserve up to 520,000 bytes for memory regions and [program-wide cursors](register-script.md#program-wide-cursors).
+can reserve up to 520,000 bytes for memory regions. Up to 255
+[program-wide cursors](register-script.md#program-wide-cursors)
+use separate storage and start at age zero for free.
 `EMPTY` starts a region with no live cells. `FILL` initializes all
 cells at entry. `BREAD` and `BWRITE` select an entry by how many
 newer entries are ahead of it. Routines share the same memory.
@@ -198,10 +200,10 @@ newer entries are ahead of it. Routines share the same memory.
 [Native memory bounds](interpreter/README.md#memory-bound)
 
 The Recursive Stwo example verifies a 224,896-byte proof and hints.
-The batched replay uses a **5,826-byte** compact Zstd item. Plain
-calls use a **17,580-byte** item including 24 bytes of slot choices.
+The batched replay uses a **5,831-byte** compact Zstd item. Plain
+calls use a **17,602-byte** item including 24 bytes of slot choices.
 Both sizes include the selector and decoded length. The respective
-witnesses occupy 230,733 and 242,487 bytes.
+witnesses occupy 230,738 and 242,509 bytes.
 [Transport measurements](p2mr-program-compression.md#compression-measurements) ·
 [Memory measurements](studies/declared-deque-results.md) · [Historical comparison](studies/stark/routines/release.md)
 

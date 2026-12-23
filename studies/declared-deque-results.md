@@ -15,25 +15,27 @@ The [current transport replay](../p2mr-program-compression.md#compression-measur
 uses compact Zstd. Both interpreters agree on the verifier's
 execution receipt and all 9,491 hash inputs. Both layouts reserve
 38,566 bytes for memory entries. The batched layout declares 22
-program-wide cursors (88 bytes). The scheduled plain-call item includes 24 bytes of
+program-wide cursors. Their 88 bytes of age storage are separate
+from the memory slots. The scheduled plain-call item includes 24 bytes of
 [page choices](stark/page-scheduling.md).
 
 | Layout | Decoded B | Item B | Witness B | Weight WU | Default CU | Executed ticks |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Batched | 106,484 | 5,826 | 230,733 | 231,111 | 230,897 | 711,186 |
-| Plain calls | 195,209 | 17,580 | 242,487 | 242,865 | 242,651 | 696,321 |
+| Batched | 106,243 | 5,831 | 230,738 | 231,116 | 230,902 | 711,129 |
+| Plain calls | 195,308 | 17,602 | 242,509 | 242,887 | 242,673 | 696,333 |
 
 The compiler shares cursor slots between setup and the repeated queries
 when the slots refer to the same region. Each query sets an absolute
 age on its first use of each cursor. Later reads can use signed deltas.
 The compiler always encodes age zero as an absolute access and also uses
 an absolute age when it fits in one byte and the delta would need more.
-It estimates each region’s address cost with level 20 Zstd and counts
-four bytes of storage for each additional cursor.
+The compiler estimates each region’s compressed operand size with
+level 20 Zstd, starting from the same ages as the encoder. Setup starts
+at zero. Query entry treats each cursor’s previous age as unknown.
 
-Compared with the earlier packed program using batch-local cursors,
-this program and compiler save 56 decoded bytes, 11 compact bytes and
-79 ticks. Cursor storage increases by 20 bytes.
+Compared with the preceding counted-batch encoding, the batched
+program saves 241 decoded bytes and 57 ticks. The compact item
+grows by five bytes.
 
 Use Python 3.14, libzstd 1.5.7 and the [pinned fixture](stark/README.md#reproduce).
 Each replay writes `spend.z16.hex` and its raw control `spend.hex`.

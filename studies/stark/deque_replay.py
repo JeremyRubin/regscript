@@ -62,7 +62,7 @@ def replay(vm, upstream, output, *, batched=True, diagnostic=None):
     base = 3 * len(tx.serialize())
     report = dict(raw_weight=base + len(tx.serialize(raw)), external_weight=base + len(tx.serialize(transport)),
                   program_bytes=len(program), stream_bytes=len(stream), item_bytes=len(item),
-                  banks=banks, peak_cursor_bytes=4 * cursors,
+                  banks=banks, cursor_count=cursors,
                   declared_bytes=sum((w if w <= 520 else w - 518) * n for w, n in banks),
                   program_sha256=sha256(program).hexdigest(), stream_sha256=sha256(stream).hexdigest(),
                   proof_bytes=len(proof), proof_sha256=sha256(proof).hexdigest(),

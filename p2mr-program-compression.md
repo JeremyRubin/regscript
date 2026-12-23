@@ -15,7 +15,7 @@
 A Pay-to-Merkle-Root (P2MR) output commits to a decoded program.
 A spender can supply it raw or in a restricted Zstandard encoding
 without changing its signature digest. In a Recursive Stwo replay,
-the batched verifier shrank from 106,484 bytes to 5,826 bytes
+the batched verifier shrank from 106,243 bytes to 5,831 bytes
 including framing.
 
 A validator can keep up to 128 KiB of decoded code. Smaller programs
@@ -437,19 +437,18 @@ bounds. Worst-case validation time still needs measurement.
 ### Compression measurements
 
 The [Recursive Stwo replay](studies/stark/deque_replay.py) verified
-the same 224,896 bytes of proof and hints with two programs. These
-measurements used the earlier counted batch format with per-batch
-arities. The [revised call format](register-script.md#batched-calls)
-declares arities in the program directory and uses a separate loop
-for repetition. Plain calls in the study spelled out individual
-loads and calls. Sizes include all framing. Times are
+the same 224,896 bytes of proof and hints with two programs. The
+[batched version](register-script.md#batched-calls) groups calls in
+setup and in a routine that handles one query. Main repeats that
+routine. The plain version spells out individual loads and calls.
+Sizes include all framing. Times are
 median decode times on a shared Apple M4, excluding authentication
 and execution.
 
 | Layout | Decoded B | Program item B | Schedule B included | Witness B | Decode µs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Batched calls | 106,484 | 5,826 | 0 | 230,733 | 34.0 |
-| Plain calls | 195,209 | 17,580 | 24 | 242,487 | 174.4 |
+| Batched calls | 106,243 | 5,831 | 0 | 230,738 | 22.5 |
+| Plain calls | 195,308 | 17,602 | 24 | 242,509 | 115.7 |
 
 The batched program fits in the resident buffer. Plain calls need at
 most 56 of 64 slots for the combined match and execution reads.

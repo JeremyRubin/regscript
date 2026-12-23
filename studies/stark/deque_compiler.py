@@ -6,7 +6,7 @@ from compression.zstd import compress
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demo"))
 from query_loop import query_blocks, match_queries
-from register_deque import CURSOR_UNIT, BankOp, Cursor, bank_op, batch, call_routine, deque_program
+from register_deque import CURSOR_UNIT, BankOp, Cursor, Routine, bank_op, batch, call_routine, deque_program
 from register_fips205 import static_repeat
 from register_policy import word
 from register_encoding import branch, constant, hash_segments, slice_value, verify, verify_equal
@@ -206,7 +206,7 @@ def routines(prefix):
     calls = {body: call_routine(i) for i, body in enumerate(bodies)}
     code = b"".join(calls.get(load + body + store, load + calls.get(body, body) + store)
                     for load, body, store in prefix)
-    return bodies, code
+    return [Routine(body) for body in bodies], code
 
 
 def explicit(parts):
@@ -222,40 +222,38 @@ def cursor_operand(index, age, previous):
     return Cursor(index, age - previous)
 
 
-def cursor_boundaries(samples):
-    # Estimate compressed addresses independently in each bank. A routine
-    # ID supplies calling context. Each extra cursor reserves four bytes.
+def cursor_boundaries(samples, initial):
+    # Estimate each bank's compressed operand stream using the same
+    # initial ages as the encoder.
     candidates = [(), *((n,) for n in (0, 2, 4, 8, 16, 24, 32, 64, 128, 256)),
                   (0, 16), (0, 64), (8, 64), (8, 256), (16, 128), (32, 256),
                   (32, 512), (0, 8, 64), (4, 16, 128)]
 
     def cost(boundaries):
-        previous = [0] * (len(boundaries) + 1)
+        previous = [initial] * (len(boundaries) + 1)
         data = bytearray()
-        for routine, age in samples:
+        for age in samples:
             cursor = sum(age > bound for bound in boundaries)
-            data.append(routine)
             data.extend(cursor_operand(cursor, age, previous[cursor]).encode())
             previous[cursor] = age
-        return len(compress(data, level=20)) + 4 * len(boundaries)
+        return len(compress(data, level=20))
 
     return min(candidates, key=cost)
 
 
-def cursor_bindings(region, routine_ids):
+def cursor_bindings(region, initial):
     """Pack the used age buckets of each bank into consecutive local cursor slots."""
     samples = defaultdict(list)
-    for inputs, body, stores in region:
-        routine = routine_ids[body + stores, len(inputs)]
+    for inputs, _, _ in region:
         for op in inputs:
             if not isinstance(op, bytes):
                 bank, age = op
-                samples[bank].append((routine, age))
+                samples[bank].append(age)
     bindings = {}
     for bank, values in samples.items():
-        boundaries = cursor_boundaries(values)
-        buckets = {age: sum(age > bound for bound in boundaries) for _, age in values}
-        counts = Counter(buckets[age] for _, age in values)
+        boundaries = cursor_boundaries(values, initial)
+        buckets = {age: sum(age > bound for bound in boundaries) for age in values}
+        counts = Counter(buckets[age] for age in values)
         slots = {k: i for i, (k, _) in enumerate(counts.most_common())}
         for age, bucket in buckets.items():
             bindings[bank, age] = (bank, slots[bucket])
@@ -267,15 +265,16 @@ def batches(prefix, stage, collect, query, visits):
     frequency = Counter((body + stores, len(inputs)) for region in regions for inputs, body, stores in region)
     definitions = [key for key, _ in frequency.most_common()]
     routine_ids = {key: i for i, key in enumerate(definitions)}
-    arities = [arity for _, arity in definitions]
+    bodies = [Routine(body, arity) for body, arity in definitions]
     # Reuse a slot across schedules only when it points to the same bank.
-    bindings = [cursor_bindings(region, routine_ids) for region in regions]
+    # Only the single-visit prefix can assume known initial ages.
+    initial = (0, None)
+    bindings = [cursor_bindings(region, age) for region, age in zip(regions, initial)]
     keys = sorted({key for table in bindings for key in table.values()})
     ids = {key: i for i, key in enumerate(keys)}
     code = bytearray()
     for index, (region, table) in enumerate(zip(regions, bindings)):
-        # Only the single-visit prefix can assume a known initial age.
-        previous = [None if index else 0] * len(keys)
+        previous = [initial[index]] * len(keys)
         records = []
         for inputs, body, stores in region:
             args = []
@@ -288,10 +287,15 @@ def batches(prefix, stage, collect, query, visits):
                     args.append(cursor_operand(c, age, previous[c]))
                     previous[c] = age
             records.append((routine_ids[body + stores, len(inputs)], args))
-        code.extend(batch(visits if index else 1, arities, records))
-        if not index:
+        if index:
+            # The query is larger than a REPEAT body. Its calls all target
+            # earlier routines and inherit the ordinal of this two-byte loop body.
+            code.extend(static_repeat(visits, call_routine(len(bodies))))
+            bodies.append(Routine(batch(records)))
+        else:
+            code.extend(batch(records))
             code.extend(stage)
-    return [body for body, _ in definitions], code, Counter(bank for bank, _ in keys)
+    return bodies, bytes(code), Counter(bank for bank, _ in keys)
 
 
 def compile_program(profile, *, batched=True):
@@ -322,7 +326,7 @@ def compile_program(profile, *, batched=True):
     else:
         bodies, main = routines(explicit(setup_code))
         main += stage + static_repeat(len(queries), call_routine(len(bodies)))
-        bodies.append(collect + b"".join(b"".join(parts) for parts in explicit(query_code)))
+        bodies.append(Routine(bytes(collect) + b"".join(b"".join(parts) for parts in explicit(query_code))))
         cursors = Counter()
     layout = [(width, banks.capacities[i]) for i, width in enumerate(banks.widths)]
     declarations = [(width + CURSOR_UNIT * cursors[i], n) for i, (width, n) in enumerate(layout)]

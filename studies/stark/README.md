@@ -1,11 +1,17 @@
 # Recursive Stwo in Register Script
 
 For the original 224,896-byte proof and hints, the current RegScript
-verifier uses a 106,484-byte program and a **5,826-byte** compact
+verifier uses a 106,243-byte program and a **5,831-byte** compact
 Zstd item. The GSR macro program for the same proof would use a
 15,271-byte item under the same framing. Both the C and Python
-RegScript interpreters verify the proof using 38,654 bytes for
-memory regions and cursors.
+RegScript interpreters verify the proof with 38,566 bytes of memory
+slots. The 22 cursors use separate fixed storage and start at age zero
+without an initialization charge.
+
+The batched verifier groups its setup calls in one `BATCH`. A second
+`BATCH` fills a zero-argument routine that handles one query. A short
+`REPEAT` in main calls this routine once per query and supplies the
+ordinal to the nested calls.
 [Current replays, timings, and memory](../declared-deque-results.md)
 
 The earlier result-tape verifier used a 74,720-byte program. The raw
