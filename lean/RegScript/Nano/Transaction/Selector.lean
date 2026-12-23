@@ -6,17 +6,17 @@ open ReleaseMachine VM CandidateProbe OperandFrame
 
 /-- Timelocks preserve the cache and pay for the source read. -/
 theorem selectorResult (s : State) (sel : UInt8) (mode : CTimelock.Mode)
-    (host : ReleaseMachine.Host) (os : List Nat) (offset dst : Nat) (v : Unit × State)
+    (host : ReleaseMachine.Host) (os : List Nat) (offset : Nat) (v : Unit × State)
     (banks cells : Nat) (short : 8≤banks) (frame : Frame (StoreFrame.size banks cells))
     (initial : WalkArithmetic.Ready banks cells frame s os.head?) (fit : StoreFrame.fits banks cells s)
     (bound : s.remaining<2^32)
-    (ran : sourcePolicy host os offset dst {s with code:=[mode.op,sel]}=some v) :
+    (ran : execute host os offset (lockHeader mode) {s with code:=[sel]}=some v) :
     v.2.code=[] ∧ v.2.remaining<2^32 ∧ StoreFrame.fits banks cells v.2 ∧ v.2.stream=s.stream ∧ v.2.curve=s.curve ∧
       v.2.cache=s.cache := by
   let st := {s with code:=[]}
   have current : WalkArithmetic.Ready banks cells frame st os.head? :=
     ⟨ArithmeticCall.preservedStore initial.store st rfl rfl,initial.counters,initial.ordinal⟩
-  rw [source_lock host os offset dst _ mode sel [] rfl] at ran
+  rw [source_lock host os offset _ mode sel [] rfl] at ran
   obtain ⟨⟨x,t⟩,read,checked⟩ := Option.bind_eq_some_iff.mp ran
   obtain ⟨fee,rfl⟩ := ConditionLoad.sourceFuel banks cells short frame st _ current sel x t read
   obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp checked

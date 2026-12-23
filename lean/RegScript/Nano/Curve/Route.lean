@@ -20,9 +20,7 @@ theorem curveRoute (t : Shape) (s : PresentedFrame.Shape) (h k : UInt8) (pc coun
       if count=5 then eval (WalkCurve.signature p.store t' (by decide) p.fee code (h.toNat%16) pc) f else none := by
   dsimp only
   rw [TransactionArm.selected]
-  rw [WalkTransaction.plan,if_neg (by omega),if_pos fam]
-  change eval (.word ((ports s (TransactionArm.extra t)).bytes (pc+1)) 255 _) f=_
-  rw [WalkCurve.byteWord _ _ _ _ _ sel,if_pos (by have := k.toNat_lt;omega)]
+  unfold WalkTransaction.plan;rw [if_neg (by omega),if_neg (by omega)]
   rcases op with rfl|rfl
   · change eval (TransactionArm.next t s h pc count) f=_
     rw [TransactionArm.next,WalkCurve.plan,if_pos fam]
@@ -52,7 +50,7 @@ theorem namedCurveAtom (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) 
   have op : octet f ((ports s extra).bytes (pc+1))=35 := bytes 1 (by simp)
   have zero : octet f ((ports s extra).bytes (pc+2))=0 := bytes 2 (by simp)
   have dom : octet f ((ports s extra).bytes (pc+3))=id.val.toUInt8 := bytes 3 (by simp)
-  rw [rawExtensionRoute s t defs call pc count refs depth f h 35 fam (.inr (.inl rfl)) head_ op,
+  rw [rawExtensionRoute s t defs call pc count refs depth f h 35 fam (.inl rfl) head_ op,
     curveRoute t s h 35 pc count f fam (.inl rfl) op,if_pos rfl,show count=4 from width,
     WalkCurve.namedLoad _ _ _ _ _ _ zero dom,WalkCurve.namedSource _ _ _ _ _ _ fam]
   apply Option.Rel.some

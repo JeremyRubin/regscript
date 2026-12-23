@@ -18,15 +18,14 @@ private theorem readPolicy (s : PresentedFrame.Shape) (cells extra : Nat)
     (op : UInt8) (h : UInt8) (family : h.toNat/16=11) (pc len : Nat) (f : Frame (PresentedExecution.Machine s cells extra))
     (next : Handlers (PresentedExecution.Machine s cells extra))
     (byte : octet f ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1))=op)
-    (used : (∃ mode : CTimelock.Mode,op=mode.op) ∨ op=35 ∨ op=36) :
+    (used : op=35 ∨ op=36) :
     let chosen := PresentedExecution.handlers s cells extra next
     eval ((PresentedWalk.arms s 64 cells (PresentedExecution.workspace extra) (by decide) chosen).policy h op pc len) f=
       eval (next.ordinary h pc len) f := by
   let p := PresentedExecution.ports s cells extra
   have arithmetic : ¬WalkArithmetic.handles op.toNat ∧ ¬(44≤op.toNat ∧ op.toNat≤46) ∧
       WalkOrdinary.decode op.toNat=none ∧ ¬(24≤op.toNat ∧ op.toNat≤26) := by
-    rcases used with ⟨mode,rfl⟩|rfl|rfl
-    · cases mode <;> decide
+    rcases used with rfl|rfl
     · decide
     · decide
   dsimp only
@@ -35,27 +34,26 @@ private theorem readPolicy (s : PresentedFrame.Shape) (cells extra : Nat)
   simp only [PresentedExecution.handlers,WalkHashOps.plan,family]
   change eval (.word ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
   rw [readByte _ op f _ byte]
-  have notHash : op.toNat≠14 := by rcases used with ⟨mode,rfl⟩|rfl|rfl <;> first | decide | cases mode <;>decide
+  have notHash : op.toNat≠14 := by rcases used with rfl|rfl <;> decide
   simp only [if_neg notHash,WalkFields.plan,family]
   change eval (.word ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
   rw [readByte _ op f _ byte]
   have other : ReleaseSliceFields.policyForm op = none := by
-    rcases used with ⟨mode,rfl⟩|rfl|rfl <;> first | rfl | cases mode <;> rfl
+    rcases used with rfl|rfl <;> rfl
   have plain : ReleaseProduct.handles op = false := by
-    rcases used with ⟨mode,rfl⟩|rfl|rfl <;> first | decide | cases mode <;> decide
+    rcases used with rfl|rfl <;> decide
   simp only [UInt8.ofNat_toNat,other,plain,Bool.false_eq_true,if_false,family,if_neg (by decide : ¬11=10),WalkPayload.plan]
   change eval (.word ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
   rw [readByte _ op f _ byte]
-  rcases used with ⟨mode,rfl⟩|rfl|rfl
-  · cases mode <;> rfl
+  rcases used with rfl|rfl
   · rfl
   · rfl
 
 /-- Every dispatcher between the scanner and the raw transaction arm
-selects the same timelock or curve policy operation. -/
+selects the same curve policy operation. -/
 theorem rawExtensionRoute (s : PresentedFrame.Shape) (t : TransactionFields.Shape) (defs : Bool)
     (call : Call (Machine t s work)) (pc len : Nat) (refs : List (Ordinal _)) (ifs : Nat) (f : Frame (Machine t s work))
-    (h op : UInt8) (family : h.toNat/16=11) (used : (∃ mode : CTimelock.Mode,op=mode.op) ∨ op=35 ∨ op=36) :
+    (h op : UInt8) (family : h.toNat/16=11) (used : op=35 ∨ op=36) :
     let extra := storage t work
     let tape := PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)
     let arm := PresentedWalk.arms s 64 cells (PresentedExecution.workspace extra) (by decide) (PresentedExecution.handlers s cells extra (handlers t s))
@@ -64,19 +62,29 @@ theorem rawExtensionRoute (s : PresentedFrame.Shape) (t : TransactionFields.Shap
   dsimp only
   intro hd sel
   rw [TapeBytes.policy _ _ _ _ _ _ _ _ _ _ _ hd sel family (by
-    rcases used with ⟨mode,rfl⟩|rfl|rfl <;> first | decide | cases mode <;> decide)]
+    rcases used with rfl|rfl <;> decide)]
   exact readPolicy s cells _ op h family pc len f _ sel used
 
-/-- Every dispatcher between the scanner and the raw transaction arm
-selects the same located, explicit or timelock policy operation. -/
-theorem rawPolicyRoute (s : PresentedFrame.Shape) (t : TransactionFields.Shape) (defs : Bool)
+/-- A packed lock or curve reaches the transaction dispatcher without
+reading a policy kind from the first operand. -/
+theorem rawPackedRoute (s : PresentedFrame.Shape) (t : TransactionFields.Shape) (defs : Bool)
     (call : Call (Machine t s work)) (pc len : Nat) (refs : List (Ordinal _)) (ifs : Nat) (f : Frame (Machine t s work))
-    (h op : UInt8) (family : h.toNat/16=11) (used : ∃ mode : CTimelock.Mode,op=mode.op) :
+    (h : UInt8) (used : h=85 ∨ ∃ mode, h=WalkTransaction.lockHeader mode) :
     let extra := storage t work
     let tape := PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)
     let arm := PresentedWalk.arms s 64 cells (PresentedExecution.workspace extra) (by decide) (PresentedExecution.handlers s cells extra (handlers t s))
-    octet f (tape.bytes pc)=h → octet f (tape.bytes (pc+1))=op →
-    eval (atom tape arm defs call pc len refs ifs) f=eval ((handlers t s).ordinary h pc len) f := rawExtensionRoute s t defs call pc len refs ifs f h op family (.inl used)
+    octet f (tape.bytes pc)=h →
+    eval (atom tape arm defs call pc len refs ifs) f=eval ((handlers t s).ordinary h pc len) f := by
+  dsimp only
+  intro hd
+  have valid : h.toNat/16≠11 ∧ h.toNat≠93 ∧ h.toNat≠92 := by
+    rcases used with rfl|⟨mode,rfl⟩
+    · decide
+    cases mode <;> decide
+  rw [TapeBytes.ordinary _ _ _ _ _ _ _ _ _ _ hd valid]
+  rcases used with rfl|⟨mode,rfl⟩
+  · rfl
+  cases mode <;> rfl
 
 /-- The base SIGHASH family bypasses the value, expression and hash
 opcode dispatchers and enters the raw transaction/cache body. -/

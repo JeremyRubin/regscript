@@ -22,7 +22,7 @@ theorem wideCurveAtom (s : PresentedFrame.Shape) (tx : Host.Tx) (refs os)
   have hd : octet f ((ports s (TransactionArm.extra t)).bytes pc)=h := bytes 0 (by simp)
   have op : octet f ((ports s (TransactionArm.extra t)).bytes (pc+1))=35 := bytes 1 (by simp)
   have bval : octet f ((ports s (TransactionArm.extra t)).bytes (pc+2))=b := bytes 2 (by simp)
-  rw [rawExtensionRoute s t defs call pc count refs depth f h 35 fam (.inr (.inl rfl)) hd op,
+  rw [rawExtensionRoute s t defs call pc count refs depth f h 35 fam (.inl rfl) hd op,
     curveRoute t s h 35 pc count f fam (.inl rfl) op,if_pos rfl,WalkCurve.load,
     WalkCurve.byteWord _ _ _ _ _ bval,if_neg (by omega),FramedPolicy.ordinary _ _ _ _ 35 _ _ fam rfl rfl]
   change Option.Rel _ none (FramedPolicy.finish (ReleaseMachine.curve false host {st with code:=b::fields}))

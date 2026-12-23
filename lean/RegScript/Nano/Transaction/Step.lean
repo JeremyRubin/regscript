@@ -40,10 +40,10 @@ theorem transactionStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32)
     rw [Nat.add_sub_of_le origin]
     exact signatureAtom s tx idx input active i ctx e authenticated refs os f st old base pc len count depth flag h family defs call token host
       (fun _ _ => rfl) borrow
-  | lock h sel mode family =>
-    change Option.Rel _ _ (ReleaseMachine.ordinary host os (base+(pc-base)) h [mode.op,sel] st)
+  | lock sel mode =>
+    change Option.Rel _ _ (ReleaseMachine.ordinary host os (base+(pc-base)) (lockHeader mode) [sel] st)
     rw [Nat.add_sub_of_le origin]
-    exact selectorAtom s tx idx input active i ctx refs os f st old base pc len count depth mode sel h family
+    exact selectorAtom s tx idx input active i ctx refs os f st old base pc len count depth mode sel
       defs call token pos host version rfl rfl borrow
 
 end RegScript.NanoBase.RawSpend

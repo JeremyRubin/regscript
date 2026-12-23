@@ -44,7 +44,7 @@ theorem explicitCurveAtom (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt3
   let sc := PresentedWalk.scanned s 64 cells span
   have apart : before sc c := outside_embedding ext _ sc (outside_embedding _ _ sc (PresentedWalk.scanned_extension s 64 cells span))
   have outside (j k) : c.localPin (code (pc+3+j) k)=none := apart ((PresentedWalk.wire s (pc+3+j)) k)
-  rw [rawExtensionRoute s t defs call pc count refs depth f h 35 fam (.inr (.inl rfl)) hd op,
+  rw [rawExtensionRoute s t defs call pc count refs depth f h 35 fam (.inl rfl) hd op,
     curveRoute t s h 35 pc count f fam (.inl rfl) op,if_pos rfl,size,
     WalkCurve.explicitLoad _ _ _ _ _ b pos fit bval outside,WalkCurve.explicitSource _ _ _ _ _ _ _ fam pos fit extent domain]
   have charged := charge i safe refs os f init (framedCode i refs os f st old []) fuel 0 (WalkCurve.cost_bound w fit)
