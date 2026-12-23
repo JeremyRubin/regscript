@@ -94,7 +94,7 @@ double SHA-256.
 Each main fragment writes a digest to `r0` in the proposed extension
 leaf. Prefix it with `00 00` for an empty memory region and routine directory,
 and supply an empty witness stream. With input `abc`, first load `r0`
-with `b0 00 03 61 62 63`, then select it with `00` in place of `20`.
+with `20 03 61 62 63`, then select it with `00` in place of `20`.
 
 | Main for empty input | Digest of empty input | Digest of ASCII `abc` |
 | --- | --- | --- |
