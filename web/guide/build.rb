@@ -52,6 +52,14 @@ class DraftGuide
         %(<li><a href="#{href}">#{name}</a></li>)
       end
       write_page(destination.join('index.html'), relative.to_s, "<ul>#{entries.join}</ul>")
+    elsif path.extname == '.html'
+      # The standalone study also runs from disk without the site assets.
+      FileUtils.mkdir_p(destination.dirname)
+      base = @site.relative_path_from(destination.dirname).to_s + '/'
+      html = path.read.sub('<!-- site-head -->', site_head(base))
+      html.sub!('<!-- site-header -->', %(<rs-header base="#{base}" active="drafts"></rs-header>))
+      html.sub!('<!-- site-footer -->', %(<rs-footer base="#{base}"></rs-footer>))
+      destination.write(html)
     else
       FileUtils.mkdir_p(destination.dirname)
       FileUtils.cp(path, destination)
@@ -202,6 +210,15 @@ class DraftGuide
                active: active, sidebar: "#{contents(doc)}#{example_links}", source_links: source_links, metadata: metadata)
   end
 
+  def site_head(base)
+    <<~HTML
+      <link rel="icon" href="#{base}icon.svg" type="image/svg+xml">
+      <script src="#{base}theme.js"></script>
+      <link rel="stylesheet" href="#{base}style.css">
+      <script type="module" src="#{base}site-shell.mjs"></script>
+    HTML
+  end
+
   def write_page(destination, title, content, active: 'drafts', sidebar: '', source_links: '', metadata: '')
     base = @site.relative_path_from(destination.dirname).to_s + '/'
     title = CGI.escapeHTML(title)
@@ -221,11 +238,8 @@ class DraftGuide
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>#{title} · Register Script</title>
-        <link rel="icon" href="#{base}icon.svg" type="image/svg+xml">
-        <script src="#{base}theme.js"></script>
-        <link rel="stylesheet" href="#{base}style.css">
+        #{site_head(base)}
         <link rel="stylesheet" href="#{base}guide/guide.css">
-        <script type="module" src="#{base}site-shell.mjs"></script>
       </head>
       <body>
         <rs-header base="#{base}" active="#{active}"></rs-header>
