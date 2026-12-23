@@ -70,6 +70,21 @@ private theorem fixed_parts (n : Nat) (tail : Bytes) (f : Wire.Frame)
 theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8) (tail : Bytes)
     (f : Frame) (ok : frame d definition loops h tail = some f) : (f.physical tail).partitions tail := by
   unfold frame at ok
+  by_cases call : h = 0x5c <;> simp only [call, if_true, if_false] at ok
+  · cases tail with
+    | nil => simp at ok
+    | cons id rest =>
+      simp [Option.bind_eq_some_iff] at ok
+      obtain ⟨_, _, rfl⟩ := ok
+      exact partition_suffix (List.suffix_cons id rest)
+  by_cases batch : h = 0x5d <;> simp only [batch, if_true, if_false] at ok
+  · cases rd : ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) tail with
+    | none => simp [rd] at ok
+    | some pair =>
+      obtain ⟨b, rest⟩ := pair
+      simp [rd, Option.bind_eq_some_iff] at ok
+      obtain ⟨_, rfl⟩ := ok
+      exact partition_suffix (ReleaseBatch.read_suffix rd)
   by_cases family : h.toNat / 16 != 11
   · simp [family, Option.bind_eq_some_iff] at ok
     obtain ⟨g, framed, rfl⟩ := ok
@@ -82,22 +97,6 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
       split at ok
       · cases ok
         trivial
-      split at ok
-      · cases rd : ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) bs with
-        | none => simp [rd] at ok
-        | some pair =>
-          obtain ⟨b, rest⟩ := pair
-          simp [rd, Option.bind_eq_some_iff] at ok
-          obtain ⟨_, rfl⟩ := ok
-          exact partition_suffix ((ReleaseBatch.read_suffix rd).trans (List.suffix_cons k bs))
-      split at ok
-      · cases rd : ReleaseBatch.u32 bs with
-        | none => simp [rd] at ok
-        | some pair =>
-          obtain ⟨n, rest⟩ := pair
-          simp [rd, Option.bind_eq_some_iff] at ok
-          obtain ⟨_, _, rfl⟩ := ok
-          exact partition_suffix ((ReleaseBatch.u32_suffix rd).trans (List.suffix_cons k bs))
       split at ok
       · have part := bank_suffix _ _ _ _ ok
         cases f with
