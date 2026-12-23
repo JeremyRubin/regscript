@@ -179,7 +179,7 @@ def initial_stack(signature, public_key):
     return (fields, *(signature[i:i + 16] for i in range(0, len(signature), 16)))
 
 
-def deque_verifier(public_key, *, prefix=b"", opening="witness"):
+def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=None):
     """Compile the declared 35-slot SHA2-128s verifier for the packed leaf."""
     from register_encoding import (
         Reduction, constant, digits, hash_segments, reduce_bytes, slice_value, verify_equal, zeros,
@@ -205,6 +205,19 @@ def deque_verifier(public_key, *, prefix=b"", opening="witness"):
     else:
         raise ValueError("unknown SLH opening")
 
+    layers = 7
+    check = verify_equal(r.NODE, r.PUBLIC_ROOT)
+    if directory_root is not None:
+        if len(directory_root) != 32:
+            raise ValueError("wrong directory root length")
+        # The directory authenticates the child of the omitted top layer.
+        layers -= 1
+        check = b"".join((
+            hash_segments(r.NODE, 32, byte(0), r.KEYPAIR, r.NODE),
+            emit(Op.PATH, r.NODE, byte(1), r.KEYPAIR, 9, hash_widths(4, 32), r.NODE),
+            verify_equal(r.NODE, directory_root),
+        ))
+
     widths = hash_widths(4, 16)
     checksum = r.METADATA
     wots = static_repeat(35,
@@ -225,7 +238,7 @@ def deque_verifier(public_key, *, prefix=b"", opening="witness"):
             emit(Op.PATH, STACK_DEST, r.PREFIX, r.INDICES, 128 + 12, widths, NEXT_ITEM)),
         hash_segments(r.NODE, 16, r.PADDED_SEED, byte(0), r.TREE, byte(4), r.KEYPAIR,
                       zeros(8), stack_items(14)),
-        static_repeat(7,
+        static_repeat(layers,
             emit(Op.JOIN, r.ROOTS, 3, r.PADDED_SEED, ITERATION, r.TREE),
             digits(r.INDICES, r.NODE, 0, 4, 32),
             reduce_bytes(Reduction.L1, checksum, r.INDICES, 15, 2, broadcast=True),
@@ -237,6 +250,6 @@ def deque_verifier(public_key, *, prefix=b"", opening="witness"):
             emit(Op.PATH, r.NODE, r.PREFIX, r.KEYPAIR, 9, widths, r.NODE),
             slice_value(r.KEYPAIR, r.TREE, 55, 9, 4),
             slice_value(r.TREE, r.TREE, 0, 55, 8)),
-        verify_equal(r.NODE, r.PUBLIC_ROOT),
+        check,
     ))
     return deque_program([(16, 35)], body)
