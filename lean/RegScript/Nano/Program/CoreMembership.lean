@@ -45,10 +45,9 @@ theorem coreMembership (h : UInt8) (args : Bytes) (form : Core h args) :
     obtain ⟨a,b,c,d,e,rfl⟩ := five args width
     exact .path h a b c d e g
   | equal g _ rhs eq => subst args;exact .equal h rhs g
+  | hash field tail tags family shape eq => subst args; exact .vector h field tail tags family shape
   | vector base count family at_ width =>
-    rcases family with ⟨g,rfl⟩|⟨g,rfl⟩|⟨g,rfl⟩
-    · rcases args with _|⟨a,_|⟨b,tail⟩⟩ <;> simp at at_
-      subst b;exact .vector h _ _ _ g (by simp only [List.length_cons] at width;omega)
+    rcases family with ⟨g,rfl⟩|⟨g,rfl⟩
     · rcases args with _|⟨b,tail⟩ <;> simp at at_
       subst b;exact .join _ _ _ g (by simp only [List.length_cons] at width;omega)
     · rcases args with _|⟨a,_|⟨b,_|⟨c,_|⟨d,_|⟨e,tail⟩⟩⟩⟩⟩ <;> simp at at_

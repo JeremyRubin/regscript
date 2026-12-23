@@ -35,8 +35,8 @@ inductive DataAtom : Atom → Prop
     DataAtom (.ordinary h (OrdinaryRow.opcode op::args))
   | numeric (h k : UInt8) (args : Bytes) (header : h.toNat/16=11) (kind : WalkArithmetic.handles k.toNat) :
     DataAtom (.ordinary h (k::args))
-  | vector (h size count : UInt8) (tags : Bytes) (group : h.toNat/16=1) (extent : count.toNat=tags.length) :
-    DataAtom (.ordinary h (size::count::tags))
+  | vector (h field : UInt8) (tail tags : Bytes) (group : h.toNat/16=1)
+      (shape : WalkHashOps.HashArgs field tail tags) : DataAtom (.ordinary h (field::tail))
   | path (h a b mode packed sel : UInt8) (group : h.toNat/16=7) : DataAtom (.ordinary h [a,b,mode,packed,sel])
   | chain (h a b stop packed count : UInt8) (tags : Bytes) (group : h.toNat/16=14) (extent : count.toNat=tags.length) :
     DataAtom (.ordinary h (a::b::stop::packed::count::tags))
@@ -106,9 +106,9 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok regions.rows
   | numeric head k args group valid =>
     exact numericAtom _ refs os f st _ head k valid args pc len w ifs _ ops callee call h positioned group tok regions.arithmetic
-  | vector head size count tags group extent =>
-    exact vectorAtom i regions (handlers sh s) callee call refs os f st h host rfl head size count tags pc len w ifs _
-      group extent positioned tok
+  | vector head field tail tags group shape =>
+    exact vectorAtom i regions (handlers sh s) callee call refs os f st h host rfl head field tail tags pc len w ifs _
+      group shape positioned tok
   | path head a b mode packed sel group =>
     exact pathAtom i regions (handlers sh s) callee call refs os f st h host rfl v.layout.1 auth inputStream.1 inputStream.2
       head a b mode packed sel pc len w ifs _ group positioned tok

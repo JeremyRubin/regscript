@@ -1,3 +1,4 @@
+import RegScript.Nano.Segments.HashArgs
 import RegScript.Nano.Values.EqualSource
 import RegScript.CPolicyFrame
 
@@ -11,7 +12,9 @@ inductive Core (h : UInt8) (args : Bytes) : Prop where
   | fixed4 (family : h.toNat/16=3 ∨ h.toNat/16=4 ∨ h.toNat/16=9) (width : args.length=4)
   | path (family : h.toNat/16=7) (width : args.length=5)
   | sum (family : h.toNat/16=10) (width : args.length=3)
-  | vector (base : Nat) (n : UInt8) (family : (h.toNat/16=1 ∧ base=1) ∨ (h.toNat/16=6 ∧ base=0) ∨
+  | hash (field : UInt8) (tail tags : Bytes) (family : h.toNat/16=1)
+      (shape : WalkHashOps.HashArgs field tail tags) (bytes : args=field::tail)
+  | vector (base : Nat) (n : UInt8) (family : (h.toNat/16=6 ∧ base=0) ∨
       (h.toNat/16=14 ∧ base=4)) (count : args[base]?=some n) (width : args.length=base+1+n.toNat)
   | equal (family : h.toNat/16=12) (dst : h≠207) (rhs : WalkEqual.Right) (bytes : args=rhs.wire)
 
@@ -58,14 +61,18 @@ private theorem equal (h : UInt8) (xs args rest : Bytes) (family : h.toNat/16=12
 /-- Markers and structured control never become ordinary atoms, even
 when they appear in an unselected branch or a zero-count repeat. -/
 theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
-    (p : Wire.frame h xs=some (.op args rest)) : Core h args := by
+    (p : (if h.toNat/16=1 then ReleaseHashFields.frame xs else Wire.frame h xs)=some (.op args rest)) : Core h args := by
+  split at p
+  · obtain ⟨field,tail,tags,eq,shape⟩ := WalkHashOps.HashArgs.framed p
+    exact .hash field tail tags (by assumption) shape eq
+  rename_i otherHash
   let family := h.toNat/16
   have bound : family<16 := by dsimp [family];have := h.toNat_lt;omega
   have group : family=0 ∨ family=1 ∨ family=2 ∨ family=3 ∨ family=4 ∨ family=5 ∨ family=6 ∨ family=7 ∨
       family=8 ∨ family=9 ∨ family=10 ∨ family=12 ∨ family=13 ∨ family=14 ∨ family=15 := by dsimp [family] at *;omega
   rcases group with g|g|g|g|g|g|g|g|g|g|g|g|g|g|g <;> change h.toNat/16=_ at g
   · simp only [Wire.frame,g] at p;exact .one (.inl g) (fixed p).2.1
-  · simp only [Wire.frame,g] at p;obtain ⟨n,a,b⟩ := vectorArgs _ _ _ _ p;exact .vector 1 n (.inl ⟨g,rfl⟩) a b
+  · contradiction
   · simp [Wire.frame,g] at p
   · simp only [Wire.frame,g] at p;exact .fixed4 (.inl g) (fixed p).2.1
   · simp only [Wire.frame,g] at p;exact .fixed4 (.inr (.inl g)) (fixed p).2.1
@@ -73,14 +80,14 @@ theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
     split at p <;> try (cases p;done)
     split at p <;> try (cases p;done)
     simp [Option.bind_eq_some_iff] at p
-  · simp only [Wire.frame,g] at p;obtain ⟨n,a,b⟩ := vectorArgs _ _ _ _ p;exact .vector 0 n (.inr (.inl ⟨g,rfl⟩)) a b
+  · simp only [Wire.frame,g] at p;obtain ⟨n,a,b⟩ := vectorArgs _ _ _ _ p;exact .vector 0 n (.inl ⟨g,rfl⟩) a b
   · simp only [Wire.frame,g] at p;exact .path g (fixed p).2.1
   · simp [Wire.frame,g] at p
   · simp only [Wire.frame,g] at p;exact .fixed4 (.inr (.inr g)) (fixed p).2.1
   · simp only [Wire.frame,g] at p;exact .sum g (fixed p).2.1
   · exact equal h xs args rest g p
   · simp only [Wire.frame,g] at p;exact .one (.inr g) (fixed p).2.1
-  · simp only [Wire.frame,g] at p;obtain ⟨n,a,b⟩ := vectorArgs _ _ _ _ p;exact .vector 4 n (.inr (.inr ⟨g,rfl⟩)) a b
+  · simp only [Wire.frame,g] at p;obtain ⟨n,a,b⟩ := vectorArgs _ _ _ _ p;exact .vector 4 n (.inr ⟨g,rfl⟩) a b
   · simp [Wire.frame,g] at p
 
 end RegScript.NanoBase.ScannedOperands

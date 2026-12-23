@@ -11,7 +11,7 @@ bounds and active directory that the scanner used when decoding them. -/
 inductive Admitted (d : Directory) (mode : Bool) : Atom → Prop where
   | core (h args) (form : Core h args) : Admitted d mode (.ordinary h args)
   | policy (h k args) (group : h.toNat/16=11) (form : Policy k args)
-      (allowed : k≠12 ∧ k≠13 ∧ k≠15 ∧ k≠62 ∧ k≠63 ∧ ¬(64≤k.toNat ∧ k.toNat≤166))
+      (allowed : policyMarker k.toNat=false ∧ ¬(64≤k.toNat ∧ k.toNat≤166))
       (dst : (42≤k.toNat ∧ k.toNat≤46) ∨ h=176 ∨ requiresZero k=false) :
       Admitted d mode (.ordinary h (k::args))
   | call (id : Nat) (main : mode=false) (target : id<d.routines.length) : Admitted d mode (.call id)
@@ -24,20 +24,21 @@ inductive Admitted (d : Directory) (mode : Bool) : Atom → Prop where
 
 private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UInt8) (input args rest : Bytes)
     (hit : frame d mode depth h input=some (.ordinary (.op args rest))) : Admitted d mode (.ordinary h args) := by
+  unfold frame at hit
+  by_cases call : h=92 <;> simp only [call,if_true,if_false] at hit
+  · cases input <;> simp [Option.bind_eq_some_iff] at hit
+  by_cases batch : h=93 <;> simp only [batch,if_true,if_false] at hit
+  · simp [Option.bind_eq_some_iff] at hit
+  by_cases cond : h=83 <;> simp only [cond,if_true,if_false] at hit
+  · cases input <;> simp [ReleaseControl.branch,Option.bind_eq_some_iff] at hit
   by_cases group : h.toNat/16=11
   · cases input with
-    | nil => simp [frame,group] at hit
+    | nil => simp [group] at hit
     | cons k input =>
-      simp only [frame,group,bne_self_eq_false,Bool.false_eq_true,if_false] at hit
+      simp only [group,bne_self_eq_false,Bool.false_eq_true,if_false,show ¬(11:Nat)=1 by decide] at hit
       split at hit
       · cases hit
       rename_i live
-      split at hit
-      · simp [guard,Option.bind_eq_some_iff] at hit
-      rename_i batch
-      split at hit
-      · simp [guard,Option.bind_eq_some_iff] at hit
-      rename_i call
       split at hit
       · exact False.elim (bankFrame_ne_ordinary _ _ _ _ hit)
       rename_i bank
@@ -45,12 +46,10 @@ private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UI
       obtain ⟨shape,raw,out⟩ := hit
       cases Option.some.inj out
       obtain ⟨a,rfl,form,dst⟩ := policyOperands h k input args rest raw
-      have allowed : k≠12 ∧ k≠13 ∧ k≠15 ∧ k≠62 ∧ k≠63 ∧ ¬(64≤k.toNat ∧ k.toNat≤166) := by
-        simp only [ReleaseControl.policyMarker,Bool.or_eq_true,decide_eq_true_eq,Bool.and_eq_true] at live bank
-        refine ⟨?_,?_,?_,?_,?_,by omega⟩ <;> intro eq <;> subst k <;> simp at *
-      exact .policy h k a group form allowed dst
-  · simp [frame,group,Option.bind_eq_some_iff] at hit
-    exact .core h args (core h input args rest group hit)
+      exact .policy h k a group form ⟨by simpa using live,by simpa using bank⟩ dst
+  · apply Admitted.core
+    apply core h input args rest group
+    by_cases hash : h.toNat/16=1 <;> simpa [hash,group,Option.bind_eq_some_iff] using hit
 
 /-- Every instruction that the physical scanner can expose has one of
 the exact decode forms. Malformed frames and early success markers
