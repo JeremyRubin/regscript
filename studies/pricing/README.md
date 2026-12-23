@@ -270,3 +270,25 @@ so entry work includes every literal. These are whole-program rates.
 ```sh
 python3 -B studies/pricing/packed.py interpreter/build/regscript_bench --traversal
 ```
+
+### Indexed reads across the arena
+
+The [arena run](packed-arena.csv) and [repeat](packed-arena-repeat.csv)
+compare 18 workloads on Apple M4. Each verification writes all 1,000
+cells, then reads 4,000 cells. Hot reads alternate between runs of
+ages 0 and 128. Sequential and shuffled reads visit each cell four
+times. Long-form ages keep the distribution of encoded lengths equal.
+Within each width the raw byte counts, dispatches and tick charges
+match across all three orders. The times include setup and scanning.
+
+At 520 bytes per cell the working set occupies all 520,000 arena
+bytes. The whole verification took 133.5–135.25 µs for hot reads,
+142.125–142.375 µs in order and 153.5–154.75 µs shuffled. Shuffling
+raised the measured time by about 15% over hot reads. The corresponding
+shuffled rates were 0.461 and 0.464 ns/tick. These measurements include
+the cost of copying values. They do not force cache eviction or measure
+a first read from external storage.
+
+```sh
+python3 -B studies/pricing/packed.py interpreter/build/regscript_bench --arena
+```

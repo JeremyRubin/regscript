@@ -3,6 +3,7 @@
 import argparse
 import csv
 from pathlib import Path
+from random import Random
 from statistics import median
 import subprocess
 import sys
@@ -160,6 +161,24 @@ def traversal_cases():
             yield "BATCH", 8 * arity, f"cursors={cursors}", code, b"", 513, ticks
 
 
+def arena_cases():
+    """Touch every fixed-width cell before comparing indexed read orders."""
+    # Keep the long-form age histogram identical in all three programs.
+    sequential = list(range(1000))
+    shuffled = sequential.copy()
+    Random(0).shuffle(shuffled)
+    hot = [0 if i < 128 else 128 for i in sequential]
+    for width in (1, 8, 64, 128, 256, 520):
+        setup = constant(0, bytes([0x55]) * width)
+        writes = b"".join(bank_op(BankOp.BWRITE, 0, 0, literal_age=i) for i in sequential)
+        for order, ages in (("hot", hot), ("sequential", sequential), ("shuffled", shuffled)):
+            reads = b"".join(bank_op(BankOp.READ, 0, 1, literal_age=i) for i in ages)
+            code = deque_program([(ARRAY_FLAG + width, 1000)], setup + writes + reads * 4,
+                                 contribution=1_000_000)
+            ticks = (len(code) + 7) // 8 + 1 + 5001 * (1 + (width + 7) // 8)
+            yield "BWRITE_BREAD", width, order, code, b"", 5001, ticks
+
+
 def time_program(binary, name, n, source, code, stream, dispatches, expected_ticks=None, *, samples):
     tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     leaf = tx.context.authenticate_leaf(code, tx.control_block)
@@ -188,6 +207,7 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--samples", type=int, default=5)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--arena", action="store_true", help="compare hot, sequential and shuffled cell reads")
     group.add_argument("--traversal", action="store_true", help="measure vectors, indexed hashes and batches")
     group.add_argument("--stream", action="store_true", help="measure stream reads, writes and control")
     group.add_argument("--supplement", action="store_true", help="measure packing, slices and queue operations")
@@ -195,7 +215,9 @@ if __name__ == "__main__":
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(("op", "bytes", "source", "raw", "compact", "dispatches", "ticks",
                      "ns_per_spend", "ns_per_dispatch", "ns_per_tick"))
-    if args.traversal:
+    if args.arena:
+        suite, benchmark = arena_cases, time_program
+    elif args.traversal:
         suite, benchmark = traversal_cases, time_program
     else:
         suite = stream_cases if args.stream else supplemental_cases if args.supplement else cases
