@@ -37,6 +37,37 @@ def uint(value):
     return bytes(result)
 
 
+def directory_header(regions, routines, contribution=None):
+    """Pack both counts unless the six-bit count field would reach 63."""
+    if not 0 <= regions <= MAX_BANKS or not 0 <= routines <= 255:
+        raise ValueError("invalid program counts")
+    short = regions < 8 and routines < 8 and (regions, routines) != (7, 7)
+    header = regions + 8 * routines if short else 63 + regions
+    prefix = bytearray([header])
+    if contribution is not None:
+        if type(contribution) is not int or not 0 <= contribution <= BLOCK_COMPUTE_LIMIT:
+            raise ValueError("invalid compute contribution")
+        prefix[0] |= 128
+        prefix.extend(uint(contribution))
+    if not short:
+        prefix.append(routines)
+    return bytes(prefix)
+
+
+def read_directory_header(reader):
+    header = reader.byte()
+    contribution = reader.routine_uint() if header & 128 else None
+    if contribution is not None and contribution > BLOCK_COMPUTE_LIMIT:
+        raise ScriptFailure("compute contribution exceeds block limit")
+    counts = header & 127
+    if counts < 63:
+        return counts & 7, counts >> 3, contribution
+    regions, routines = counts - 63, reader.byte()
+    if regions < 8 and routines < 8 and (regions, routines) != (7, 7):
+        raise ScriptFailure("nonminimal program counts")
+    return regions, routines, contribution
+
+
 def deque_program(banks, main, *, routines=(), contribution=None):
     """Encode (width code, slot count) declarations and the routine size vector."""
     banks, routines = tuple(banks), tuple(routines)
