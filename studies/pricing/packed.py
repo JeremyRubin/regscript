@@ -13,12 +13,12 @@ sys.path.insert(0, str(ROOT / "demo"))
 from fips205_spend import make_p2mr_transaction
 from p2mr_transport import encode_program as compress, decode_program
 from inline_repeat import compact_size
-from register_deque import BankOp, bank_op, call_routine, deque_program
+from register_deque import ARRAY_FLAG, BankOp, bank_op, batch, call_routine, deque_program
 from register_encoding import (Reduction, constant, digits, hash_segments, program_slice,
                                load_builtin_curve, reduce_bytes, slice_value, timelock, verify_equal, zeros)
 from register_fips205 import static_repeat
 from register_policy import PolicyOp, TimelockMode
-from register_vm import DEQUE_LEAF_VERSION, PackedMachine, policy_arg, policy_op
+from register_vm import DEQUE_LEAF_VERSION, PackedMachine, hash_widths, policy_arg, policy_op
 
 
 def cases():
@@ -97,14 +97,79 @@ def measure(binary, name, n, source, instruction, stream_item=b"", routines=(), 
     body = static_repeat(256, instruction * 16)
     code = deque_program([], setup + body, routines=routines, contribution=1_000_000)
     stream = stream_item * 4096
+    visits = 8192 if name in ("PUSH_POP", "PUSHFRONT_POPFRONT", "CALL_SIZE") else 4096
+    return time_program(binary, name, n, source, code, stream, visits + 3 + 2 * (source == "memory"),
+                        samples=samples)
+
+
+def traversal_cases():
+    """Calculate ticks independently from the BIP, including directory work."""
+    def units(n):
+        return (n + 7) // 8
+
+    def blocks(n):
+        return (n + 9 + 63) // 64
+
+    def loop(name, size, source, body, ticks, stream=b"", dispatches=1):
+        code = deque_program([], static_repeat(256, body), contribution=1_000_000)
+        total = units(len(code)) + 1 + units(len(body)) + 256 * ticks
+        return name, size, source, code, stream * 256, 1 + 256 * dispatches, total
+
+    for n in (0, 1, 8, 9, 64, 128, 252):
+        yield loop("CONST", n, "literal", constant(2, bytes(n)), 1 + units(n))
+
+    # Larger constants exceed the one-byte REPEAT body length.
+    for n in (253, 520):
+        code = deque_program([], constant(2, bytes(n)) * 64, contribution=1_000_000)
+        yield "CONST", n, "unrolled", code, b"", 64, units(len(code)) + 64 * (1 + units(n))
+
+    for count in (1, 7, 8, 9, 32, 64):
+        # One byte per segment. Group reads consume all pushes every visit.
+        for grouped in (False, True):
+            setup = bytes.fromhex("bf 15 10") * count if grouped else b""
+            selectors = [0x7f + count] if grouped else [0x10] * count
+            pushes = count if grouped else 0
+            source = "group" if grouped else "scalar"
+            common = 2 * pushes + 1 + units(len(selectors)) + units(count)
+            yield loop("HASH", count, source, setup + hash_segments(2, 32, *selectors),
+                       common + blocks(count) + units(count), dispatches=1 + pushes)
+            join = bytes([0x62, len(selectors), *selectors])
+            yield loop("JOIN", count, source, setup + join, common + units(count), dispatches=1 + pushes)
+
+    for rounds in (0, 1, 15, 255):
+        for count in (0, 8, 62):
+            body = bytes([0xe2, zeros(16), 0x10, rounds, hash_widths(1, 16), count] + [0x10] * count)
+            ticks = (2 + 2 * units(count) + units(count + 2) + rounds * blocks(count + 17)
+                     + units(max(0, rounds - 1) * count))
+            yield loop("CHAIN", count, f"rounds={rounds}", body, ticks)
+
+    for depth in (0, 1, 9, 127):
+        for leaf in (0, 1):
+            body = bytes([0x72, zeros(32), 0x10, 128 * leaf + depth, hash_widths(8, 16), zeros(16)])
+            ticks = 2 + units(2 + depth) + (depth + leaf) * (blocks(32 + 16 + 32) + 1)
+            yield loop("PATH", depth * 16, "leaf" if leaf else "node", body, ticks, bytes(depth * 16))
+
+    for arity in (0, 1, 8, 15):
+        for cursors in (0, 1, 15, 255):
+            values = [(i % cursors, 0) if cursors else bytes(8) for i in range(arity)]
+            schedule = batch(256, [arity], [0] * cursors, [(0, values)])
+            # One full fixed-width array supplies every cursor at age zero.
+            code = deque_program([(ARRAY_FLAG + 8, 1)], schedule, routines=[bytes.fromhex("b0 0b 00")],
+                                 contribution=1_000_000)
+            ticks = units(len(code)) + 2 + 1 + units(1 + cursors) + 256 * (units(4 * cursors) + 2 + 2 * arity)
+            yield "BATCH", 8 * arity, f"cursors={cursors}", code, b"", 513, ticks
+
+
+def time_program(binary, name, n, source, code, stream, dispatches, expected_ticks=None, *, samples):
     tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     leaf = tx.context.authenticate_leaf(code, tx.control_block)
     vm = PackedMachine([stream], tx.context, leaf, None, 4_000_000, research=False)
     vm.execute(code)
-    visits = 8192 if name in ("PUSH_POP", "PUSHFRONT_POPFRONT", "CALL_SIZE") else 4096
-    if vm.dispatched != visits + 3 + 2 * (source == "memory"):
+    if vm.dispatched != dispatches:
         raise AssertionError("unexpected dispatch count")
     ticks = 4_000_000 - vm.budget
+    if expected_ticks is not None and ticks != expected_ticks:
+        raise AssertionError(f"{name} {n} {source}: spent {ticks}, expected {expected_ticks}")
     fixture = "\n".join((code.hex(), stream.hex(), tx.control_block.hex(), "", bytes(32).hex(),
                          "2", "0", "0", "normal", str(vm.budget), "")).encode()
     item = compress(code)
@@ -123,12 +188,17 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--samples", type=int, default=5)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--traversal", action="store_true", help="measure vectors, indexed hashes and batches")
     group.add_argument("--stream", action="store_true", help="measure stream reads, writes and control")
     group.add_argument("--supplement", action="store_true", help="measure packing, slices and queue operations")
     args = parser.parse_args()
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(("op", "bytes", "source", "raw", "compact", "dispatches", "ticks",
                      "ns_per_spend", "ns_per_dispatch", "ns_per_tick"))
-    suite = stream_cases if args.stream else supplemental_cases if args.supplement else cases
+    if args.traversal:
+        suite, benchmark = traversal_cases, time_program
+    else:
+        suite = stream_cases if args.stream else supplemental_cases if args.supplement else cases
+        benchmark = measure
     for case in suite():
-        writer.writerow(measure(args.binary, *case, samples=args.samples))
+        writer.writerow(benchmark(args.binary, *case, samples=args.samples))

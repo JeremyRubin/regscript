@@ -239,3 +239,34 @@ From the repository root with the WCT tree configured as for the
 make -C interpreter bench
 python3 -B studies/pricing/signed.py interpreter/build/regscript_bench
 ```
+
+### Vector traversal, indexed hashing and batch calls
+
+The [first run](packed-traversal.csv) and [repeat](packed-traversal-repeat.csv)
+cover 69 programs on Apple M4. For each program the driver calculates
+the expected ticks from the [BIP formulas](../../register-script.md#work-accounting),
+including entry, directory and loop costs. It checks the Python receipt
+against that calculation and the native balance against Python. All 69
+programs agreed in both runs, including the dispatch counts in Python.
+Each timing is the median of five samples of eight native verifications.
+
+| Operation | Cases | Highest median ns/tick across both runs |
+| --- | ---: | ---: |
+| CONST | 9 | 8.654 |
+| HASH | 12 | 15.562 |
+| JOIN | 12 | 8.617 |
+| CHAIN | 12 | 28.292 |
+| PATH | 8 | 17.325 |
+| BATCH | 16 | 7.225 |
+
+The grouped HASH and JOIN cases include the pushes that replenish the
+queue. Both forms use one byte per segment. CHAIN ranges from zero to
+255 rounds, with up to 62 prefix segments. PATH varies the initial leaf
+hash and visits up to 127 levels. BATCH varies arity from zero to 15
+and resets up to 255 cursors per visit. Its byte column counts operand
+bytes per call. The 253- and 520-byte constants use unrolled programs,
+so entry work includes every literal. These are whole-program rates.
+
+```sh
+python3 -B studies/pricing/packed.py interpreter/build/regscript_bench --traversal
+```
