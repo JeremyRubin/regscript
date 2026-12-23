@@ -1,4 +1,4 @@
-import {stringNames, zeroSources, dequeInstructions, instructionNames, flatOnlyInstructions, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
+import {reductionModes, stringNames, zeroSources, dequeInstructions, instructionNames, flatOnlyInstructions, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
 import {memoryDeclarations} from "./syntax.mjs";
 
 const descriptions = {
@@ -9,6 +9,9 @@ const descriptions = {
   JOIN: "Join the selected byte strings in order.",
   PATH: "Read sibling hashes from the witness and compute the Merkle root of an addressed path.",
   DIGITS: "Split a bit field into fixed-width digits, returning one byte per digit.",
+  REDUCE: "Reduce paired bytes using a scalar source or a repeated literal byte.",
+  MULADD: "Write both halves of the unsigned product plus two addends.",
+  ACC: "Add both destination words to the unsigned product.",
   SUM_ABS: "Sum the distance of each source byte from the pivot.",
   VERIFY_EQUAL: "Compare the register’s bytes with the second value and reject if they differ.",
   SIGHASH: "Compute the transaction digest for the selected signature mode.",
@@ -111,6 +114,9 @@ const argumentNames = {
   CHAIN: ["dst", "state", "start", "end", "counterBytes:digestBytes", "[prefixSegments…]"],
   PATH: ["dst", "prefix", "index", "mode:depth", "counterBytes:digestBytes", "node"],
   DIGITS: ["dst", "src", "bitOffset", "bitWidth", "count"],
+  REDUCE: ["mode", "dst", "lhs", "rhs", "outBytes"],
+  MULADD: ["lowDst", "highDst", "a", "b", "c", "d"],
+  ACC: ["lo", "hi", "a", "b"],
   SUM_ABS: ["dst", "src", "pivot", "outBytes"],
   MUL: ["lowDst", "highDst", "a", "b"],
   BIP340SCHNORR: ["dst", "publicKey", "signature", "message"],
@@ -146,6 +152,8 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque
     }
   }
   switch (field) {
+    case "reduction": return reductionModes;
+    case "reductionSource": return [...scalar, "0", "255"];
     case "stringId": return stringNames;
     case "bank": return Array.from({length:banks}, (_, i) => `b${i}`);
     case "routine": return Array.from({length:routines}, (_, i) => `f${i}`);

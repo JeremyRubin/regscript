@@ -39,7 +39,7 @@ for (const [number, name, fields] of [
 
 const legacyHashes = new Map([[12, "RIPEMD160"], [13, "SHA1"], [15, "HASH160"]]);
 for (const [number, name] of legacyHashes) define(11, number, name, "destination", "src");
-export const flatOnlyInstructions = [...legacyHashes.values(), "TRUTH", "HASH256", "DEPTH", "PEEK", "TAKE", "TOALT", "FROMALT"];
+export const flatOnlyInstructions = [...legacyHashes.values(), "TRUTH", "HASH256", "SUM_ABS", "DEPTH", "PEEK", "TAKE", "TOALT", "FROMALT"];
 
 for (const [number, name, fields] of [
     [17, "TIMELOCK ABS_HEIGHT", "src"], [18, "TIMELOCK REL_BLOCKS", "src"], [19, "VERIFY", "src"],
@@ -54,7 +54,8 @@ const controls = new Map([
 const packedControls = new Map([...controls].map(([name, header]) => [header, NAMES.get(name)]));
 
 export const stringNames = ["TapLeaf", "TapBranch", "TapSighash"];
-export const dequeInstructions = ["SPECSTR", ...BANK_OPS, ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
+export const reductionModes = ["L1", "L0", "L2SQ", "LINF", "DOT", "HAMMING"];
+export const dequeInstructions = ["REDUCE", "MULADD", "ACC", "SPECSTR", ...BANK_OPS, ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
 export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE", "RAW"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
@@ -64,6 +65,9 @@ const SLICE = ["bits", "bits[i]", "bytes", "bytes[i]"];
 
 // The editor reads the same operand grammar used to encode instructions.
 export function operandGrammar(name) {
+    if (name === "REDUCE") return ["reduction", "destination", "src", "reductionSource", "immediate"];
+    if (name === "MULADD") return ["destination", "dest", "src", "src", "src", "src"];
+    if (name === "ACC") return ["register", "register", "src", "src"];
     if (name === "SPECSTR") return ["destination", "stringId"];
     if (name === "BWRITE") return ["bank", "age", "register"];
     if (name === "BREAD") return ["register", "bank", "age"];
@@ -286,6 +290,33 @@ function encodeSlice(dst, tokens, looping, out, deque) {
 }
 
 function encodeInstruction(name, tokens, looping, out, deque) {
+    if (deque && name === "REDUCE") {
+        const mode = reductionModes.indexOf(tokens.take("mode").toUpperCase());
+        if (mode < 0) invalid("Unknown reduction mode.");
+        const dst = register(tokens.take("destination"), true, deque);
+        const lhs = source(tokens.take("lhs"), looping, deque);
+        const rhs = tokens.take("rhs");
+        const scalar = !/^\d/.test(rhs);
+        const width = integer(tokens.take("output width"), 1, 8);
+        out.push(0xa0 + dst, lhs, scalar ? source(rhs, looping, deque) : integer(rhs),
+            (scalar ? 128 : 0) + mode * 8 + width - 1);
+        return;
+    }
+    if (deque && ["MUL", "MULADD", "ACC"].includes(name)) {
+        const lo = register(tokens.take("low destination"), name !== "ACC", deque);
+        const hi = register(tokens.take("high destination"), name !== "ACC", deque);
+        out.push(0xb0 + lo);
+        if (name === "MUL") out.push(0xb0 + hi);
+        else out.push(12, hi);
+        encodeField("src", tokens, looping, out, deque);
+        encodeField("src", tokens, looping, out, deque);
+        if (name === "ACC") out.push(lo, hi);
+        if (name === "MULADD") {
+            encodeField("src", tokens, looping, out, deque);
+            encodeField("src", tokens, looping, out, deque);
+        }
+        return;
+    }
     if (deque && name === "SPECSTR") {
         const dst = register(tokens.take("destination"), true, deque);
         const token = tokens.take("string ID");
@@ -312,6 +343,15 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     const spec = NAMES.get(name);
     if (!spec) invalid(`Unknown instruction "${name}".`);
     const dst = spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination", deque) : 0;
+    if (deque && name === "DIGITS") {
+        const src = source(tokens.take("source"), looping, deque);
+        const offset = integer(tokens.take("offset"));
+        const width = integer(tokens.take("width"), 1, 8);
+        const count = integer(tokens.take("count"), 1, 64);
+        const fields = src * 512 + (count - 1) * 8 + width - 1;
+        out.push(0x90 + dst, fields >>> 8, fields & 255, offset);
+        return;
+    }
     if (deque && name === "SLICE") return encodeSlice(dst, tokens, looping, out, deque);
     if (deque && name === "SIZE") {
         const src = tokens.take("source");
@@ -670,6 +710,33 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             emit(`RAW ${hex(reader.bytes.subarray(start, reader.pos))}; # reserved TIMELOCK mode`);
             continue;
         }
+        if (reader.deque && family === 9) {
+            const fields = reader.byte() * 256 + reader.byte();
+            const src = showSource(fields >>> 9, reader, loops);
+            const dstName = dst === 15 ? "push(b0)" : `r${dst}`;
+            emit(`DIGITS ${dstName} ${src} ${reader.byte()} ${1 + (fields & 7)} ${1 + (fields >>> 3 & 63)};`);
+            continue;
+        }
+        if (reader.deque && family === 10) {
+            const [left, right, flags] = reader.take(3);
+            const mode = reductionModes[flags >>> 3 & 15];
+            if (!mode) throw new Reserved(start);
+            const dstName = dst === 15 ? "push(b0)" : `r${dst}`;
+            const lhs = showSource(left, reader, loops);
+            const rhs = flags & 128 ? showSource(right, reader, loops) : right;
+            emit(`REDUCE ${mode} ${dstName} ${lhs} ${rhs} ${1 + (flags & 7)};`);
+            continue;
+        }
+        if (reader.deque && family === 11 && (operation === 12 || (operation & 0xf0) === 0xb0)) {
+            const name = operation === 12 ? "MULADD" : "MUL";
+            const hi = operation === 12 ? reader.byte() : operation & 15;
+            const words = [name, decodeField("dest", reader, loops, start, dst),
+                decodeField("dest", reader, loops, start, hi)];
+            for (const src of reader.take(operation === 12 ? 4 : 2)) words.push(showSource(src, reader, loops));
+            emit(words.join(" ") + ";");
+            continue;
+        }
+        if (reader.deque && family === 11 && operation === 32) throw new Reserved(start);
         if (reader.deque && (family === 3 || (family === 11 && [0, 0x16, 0x17].includes(operation)))) {
             emit(decodeSlice(reader, loops, operation, dst === 15 ? "push(b0)" : `r${dst}`));
             continue;

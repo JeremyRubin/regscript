@@ -372,3 +372,30 @@ test("SPECSTR packs named digests and preserves unassigned uint64 markers", () =
     assert.throws(() => assemble("MAIN { SPECSTR r0 18446744073709551616; }"), /uint64/);
     assert.throws(() => disassemble(Uint8Array.of(0, 0x20, 255, 253, 2, 0)), /Nonminimal/);
 });
+
+test("packed digit counts, reduction flags and product destinations round-trip", () => {
+    for (const [body, hex] of [
+        ["DIGITS r0 r1 255 8 64", "9003ffff"],
+        ["REDUCE L1 r0 r12 15 2", "a00c0f01"],
+        ["REDUCE L0 r0 r12 b15 1", "a00c1f88"],
+        ["REDUCE L2SQ r0 r1 255 4", "a001ff13"],
+        ["REDUCE LINF r0 r1 r2 1", "a0010298"],
+        ["REDUCE DOT r0 r1 r2 8", "a00102a7"],
+        ["REDUCE HAMMING r0 r1 0 2", "a0010029"],
+        ["MUL r0 r1 b1 b2", "b0b11112"],
+        ["MULADD r0 r1 b1 b2 r2 r3", "b00c0111120203"],
+        ["ACC r0 r1 b1 b2", "b00c0111120001"]
+    ]) {
+        const wire = assemble(`MAIN { ${body}; }`);
+        assert.equal(Buffer.from(wire).toString("hex"), "00" + hex);
+        const text = disassemble(wire);
+        assert.doesNotMatch(text, /RAW/);
+        assert.deepEqual(assemble(text), wire);
+    }
+    assert.match(disassemble(Buffer.from("00a0000030", "hex")), /SUCCESS/);
+    assert.throws(() => disassemble(Buffer.from("00a00000", "hex")), /Truncated/);
+    assert.throws(() => disassemble(Buffer.from("0020fffd00", "hex")), /Truncated/);
+    for (const body of ["DIGITS r0 r1 0 1 65", "REDUCE L1 r0 r1 0 9", "SUM_ABS r0 r1 0 1",
+        "ACC push(b0) r1 r2 r3"])
+        assert.throws(() => assemble(`MAIN { ${body}; }`), AssemblyError);
+});
