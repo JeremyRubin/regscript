@@ -35,10 +35,10 @@ private theorem arguments_bind {memory : Bytes} {sizeMax : Nat} {r : Reader}
 looking up bank contents or calling the routine. -/
 def record (arities : Bytes) (cursors : Nat) (memory : Bytes) (r : Reader) :
     Option (Call × Reader) := do
-  let (id,next) ← Reader.word? memory r
-  let count ← arities[id]?
+  let (id,next) ← Reader.byte? memory r
+  let count ← arities[id.toNat]?
   let (args,last) ← arguments cursors memory (count.toNat - program.firstRegister) next
-  return (⟨id,args⟩,last)
+  return (⟨id.toNat,args⟩,last)
 
 theorem record_bind {memory : Bytes} {sizeMax : Nat} {r : Reader} (live : r.Live memory sizeMax)
     (arities : Bytes) (cursors : Nat)
@@ -47,17 +47,19 @@ theorem record_bind {memory : Bytes} {sizeMax : Nat} {r : Reader} (live : r.Live
       f (call,next) = g (call,next.unread memory)) :
     (record arities cursors memory r >>= f) =
       (ReleaseBatch.record arities cursors (r.unread memory) >>= g) := by
-  simp only [record,ReleaseBatch.record,bind,Option.bind_assoc]
-  apply Reader.u32_bind live
+  simp only [record,bind,Option.bind_assoc]
+  refine (Reader.byte_bind live (g := fun p =>
+    ReleaseBatch.record arities cursors (p.1::p.2) >>= g) ?_).trans
+    (by cases r.unread memory <;> rfl)
   intro id t valid
-  dsimp only
-  cases arities[id]? with
+  simp only [ReleaseBatch.record,bind,Option.bind_assoc]
+  cases arities[id.toNat]? with
   | none => rfl
   | some n =>
     simp only [Option.bind_some,program_eq,show batchRules.firstRegister = 0 from rfl,Nat.sub_zero]
     apply arguments_bind valid
     intro args last ok
-    exact step ⟨id,args⟩ last ok
+    exact step ⟨id.toNat,args⟩ last ok
 
 def scan (arities : Bytes) (cursors : Nat) (memory : Bytes) : Nat → Reader → Option (List Call)
   | fuel, r => do
@@ -86,39 +88,34 @@ theorem scan_eq {memory : Bytes} {sizeMax : Nat} {r : Reader} (live : r.Live mem
       dsimp only
       rw [ih valid]
 
-def schedule (raw : Raw) :=
-  scan raw.arities raw.banks.length raw.payload raw.payload.length (Reader.start raw.payload)
+def schedule (banks : Bytes) (raw : Raw) :=
+  scan raw.arities banks.length raw.payload raw.payload.length (Reader.start raw.payload)
 
-theorem schedule_eq (raw : Raw) : schedule raw =
-    ReleaseBatch.records raw.arities raw.banks.length raw.payload.length raw.payload := by
+theorem schedule_eq (banks : Bytes) (raw : Raw) : schedule banks raw =
+    ReleaseBatch.records raw.arities banks.length raw.payload.length raw.payload := by
   rw [schedule,scan_eq (Reader.start_live raw.payload),Reader.start_unread]
 
-/-- Validate both tables before consulting arities or constructing the
-call schedule. A payload reader cannot continue into the next opcode. -/
-def validate (banks free : Nat) (raw : Raw) : Option Batch := do
-  guard (raw.banks.length ≤ free / program.cursorBytes)
+/-- The directory fixes the bindings. Only arities and the bounded
+payload remain to be checked here. -/
+def validate (banks : Bytes) (raw : Raw) : Option Batch := do
   guard (raw.arities.all (fun b => b.toNat ≤ DequeControl.registerCount))
-  guard (raw.banks.all (fun b => b.toNat < banks))
-  let calls ← schedule raw
-  return ⟨raw.visits,raw.banks,raw.arities,calls⟩
+  let calls ← schedule banks raw
+  return ⟨raw.visits,banks,raw.arities,calls⟩
 
-theorem validate_eq (banks free : Nat) (raw : Raw) :
-    validate banks free raw = raw.decode banks free := by
-  have room : raw.banks.length ≤ free/4 ↔ 4*raw.banks.length ≤ free := by
-    rw [Nat.le_div_iff_mul_le (by decide : 0 < 4),Nat.mul_comm]
-  simp only [validate,program_eq,show batchRules.cursorBytes = 4 from rfl,room,
-    show DequeControl.registerCount = 15 from rfl,schedule_eq,
+theorem validate_eq (banks : Bytes) (raw : Raw) :
+    validate banks raw = raw.decode banks := by
+  simp only [validate,show DequeControl.registerCount = 15 from rfl,schedule_eq,
     ReleaseBatch.Raw.decode]
 
-def checked (routines banks free : Nat) (memory : Bytes) (r : Reader) :
+def checked (routines : Nat) (banks memory : Bytes) (r : Reader) :
     Option (Batch × Bytes) := do
   let (raw,next) ← frame routines memory r
-  return (← validate banks free raw,next.unread memory)
+  return (← validate banks raw,next.unread memory)
 
 theorem checked_eq {memory : Bytes} {sizeMax : Nat} {r : Reader} (live : r.Live memory sizeMax)
-    (routines banks free : Nat) :
-    checked routines banks free memory r =
-      ReleaseBatch.read routines banks free (r.unread memory) := by
+    (routines : Nat) (banks : Bytes) :
+    checked routines banks memory r =
+      ReleaseBatch.read routines banks (r.unread memory) := by
   rw [checked,ReleaseBatch.read]
   apply frame_bind live routines
   intro raw next _

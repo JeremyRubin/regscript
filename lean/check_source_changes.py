@@ -342,6 +342,10 @@ def check_public_entry(directory, env):
             text = text.replace(f"import RegScript.{module}\n", f"import Mutant.{mutant}\n")
         text = text.replace("Verifier.Walk", "Verifier.Changed")
         text = text.replace("Verifier.Batch", "Verifier.ChangedBatch")
+        text = text.replace("Verifier.Stack", "Verifier.ChangedStack")
+        if name == "Verifier/Programs/Stack.lean":
+            text = text.replace("Batch.BatchRules", "ChangedBatch.BatchRules")
+            text = text.replace("Batch.batchRules", "ChangedBatch.batchRules")
         text = text.replace("Verifier.Value", "Verifier.ChangedValue")
         text = text.replace("Verifier.Hash", "Verifier.ChangedHash")
         text = text.replace("Verifier.Policy", "Verifier.ChangedPolicy")
@@ -386,13 +390,15 @@ def check_public_entry(directory, env):
                           'callFree [(.convert .bit "void *" (.load storage))]')
             text = change(text, '(.enumVal "RS_WORKSPACE_ALLOCATION")',
                           '(.enumVal "RS_WORKSPACE_OK")')
-            cursors = '(.op ">" i (.load cursors) (.load (.arrow "max_cursors" u (.load d))))'
-            text = change(text, cursors, cursors.replace(">", "<"))
+            cursors = '(.update "+=" u u (.arrow "cursor_count" u (.load d)) (.load cursors))'
+            text = change(text, cursors, cursors.replace("+=", "-="))
             text = change(text, "shift := 1", "shift := 2")
             text = change(text, "dispatch := [.debit 1, .increment]",
                           "dispatch := [.increment, .debit 1]")
+            text = change(text, "tableUnit := 8", "tableUnit := 4")
             text = change(text, "clearByte := 0", "clearByte := 1")
-            text = change(text, '(.enumVal "SUCCESS_MARKER")', '(.enumVal "INVALID")')
+            marker = '(.load status))\n                (.convert .integral u (.enumVal "SUCCESS_MARKER"))'
+            text = change(text, marker, marker.replace("SUCCESS_MARKER", "INVALID"))
             text = change(text, '(.enumVal "MAX_IF")', '(.enumVal "MAX_REPEAT")')
             floor = '(.op ">" i (.load (.dot "depth" u s)) (.load depth))'
             text = change(text, floor, floor.replace(">", ">="))
@@ -536,6 +542,7 @@ private def paths :""")
     compile_module("DequeOps.lean")
     compile_module("Verifier/Programs/Walk.lean")
     compile_module("Verifier/Programs/Batch.lean")
+    compile_module("Verifier/Programs/Stack.lean")
     compile_module("Verifier/Programs/Value.lean")
     compile_module("HashPricing.lean")
     compile_module("Verifier/Programs/Hash.lean")
@@ -653,6 +660,7 @@ private def paths :""")
     compile_module("CSource/Directory/Header.lean")
     expect_failure(scratch("CSource/Directory/Reader.lean"), "fields_eq", env)
     compile_module("Verifier/Source/Batch.lean")
+    compile_module("Verifier/Source/Stack.lean")
     # Rebuild the actual release table from the edited C. The batch
     # consumers must select the changed definitions by name.
     compile_module("Verifier/Imports.lean")
@@ -673,7 +681,7 @@ private def paths :""")
     compile_module("CSource/Directory/Plan.lean")
     expect_failure(scratch("CSource/Workspace/BankError.lean"), "bankError_eq", env)
     expect_failure(scratch("CSource/Directory/Control.lean"), "scan_eq", env,
-                   "owns_eq", "allocate_eq", "release_eq")
+                   "cursorFill_eq", "owns_eq", "allocate_eq", "release_eq")
     compile_module("CSource/Directory/Banks.lean")
     expect_failure(scratch("CSource/Directory/Placement.lean"), "fields", env)
     compile_module("CSource/Directory/Routines.lean")
@@ -820,7 +828,10 @@ def main():
                 ("m->cached_flags = 0;", "m->cached_flags = 1;", "sighash_source"),
                 ("value.len != 1) return false;", "value.len > 1) return false;", "sighash_source"))
         check_c(root, env, "Verifier/Source/Batch", "interpreter/verify.c",
-                ("previous + delta", "previous - delta", "batch_argument_source"),
+                ("scan ? NULL : &age", "scan ? &age : NULL", "batch_argument_source"),
+                ("code >> 12", "code >> 11", "deque_layout_source"),
+                ("memset(d.ages, 0, cursor_bytes)", "memset(d.ages, 1, cursor_bytes)",
+                 "run_deque_program_source"),
                 ("id >= arities.len", "id > arities.len", "batch_visit_source"),
                 ("i <= last", "i < last", "deque_batch_source"))
         check_c(root, env, "Verifier/Source/Workspace", "interpreter/internal.h",
@@ -865,6 +876,8 @@ def main():
                 ("len <= r->bytes.len - r->pos && rs_take",
                  "len < r->bytes.len - r->pos && rs_take", "skip_literal_source"))
         check_c(root, env, "Verifier/Source/Stack", "interpreter/memory.c",
+                ("previous + delta", "previous - delta", "rs_cursor_source"),
+                ("(selector - 1) / 2", "(selector - 1) / 3", "rs_cursor_source"),
                 ("return m->used++;", "return ++m->used;", "alloc_cell_source"))
         guard = "if (page < SLOTS)"
         z16 = "p2mr-program-compression/z16.c"
