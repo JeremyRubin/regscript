@@ -145,6 +145,97 @@ class PackedEncodingTests(unittest.TestCase):
         self.assertEqual(run_packed(bytes.fromhex("00 0d 10") + body, bytes(16)).registers[0], b"\x01\xe0")
 
 
+class PackedReceiptTests(unittest.TestCase):
+    """Use the public entry point so native conformance also checks the receipt."""
+
+    @staticmethod
+    def spend(code, ticks=None):
+        from fips205_spend import make_p2mr_transaction
+        from register_vm import DEQUE_LEAF_VERSION, execute_register
+
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+        return execute_register(code, [b""], tx.control_block, sighash_context=tx.context,
+                                compute_ticks=ticks)
+
+    def test_specstr_table(self):
+        from hashlib import sha256
+        from register_encoding import verify_equal
+
+        text = (Path(__file__).resolve().parents[1] / "register-script.md").read_text()
+        tags = re.findall(r"^\| (\d+) \| `(Tap\w+)` \| `([0-9a-f]{64})` \|$", text, re.M)
+        self.assertEqual([(int(i), name) for i, name, _ in tags],
+                         [(0, "TapLeaf"), (1, "TapBranch"), (2, "TapSighash")])
+        for index, name, value in tags:
+            with self.subTest(tag=name):
+                digest = sha256(name.encode("ascii")).digest()
+                self.assertEqual(digest.hex(), value)
+                load = bytes([0, 0x2b, 255, int(index)])
+                code = load + verify_equal(11, digest)
+                # Decode the leaf, dispatch twice and copy and compare 32 bytes.
+                ticks = (len(code) + 7) // 8 + 2 + 4 + 4
+                receipt = self.spend(code, ticks)
+                self.assertEqual((receipt.budget_remaining, receipt.decoded_positions,
+                                  receipt.hash_calls, receipt.hash_compression_blocks), (0, 2, 0, 0))
+                with self.assertRaises(ScriptFailure):
+                    self.spend(code, ticks - 1)
+                with self.assertRaises(ScriptFailure):
+                    self.spend(load + verify_equal(11, digest[::-1]))
+
+    def test_specstr_markers(self):
+        # A complete unknown id ends the scan even after a failing VERIFY.
+        for field in ("03", "fd fd 00", "ff ff ff ff ff ff ff ff ff"):
+            with self.subTest(field=field):
+                self.assertEqual(self.spend(bytes.fromhex("00 52 10 20 ff " + field)).decoded_positions, 0)
+        # A marker in an uncalled routine stops scanning before malformed main.
+        code = deque_program([], b"\x20", routines=[bytes.fromhex("20 ff 03")])
+        self.assertEqual(self.spend(code).decoded_positions, 0)
+        for field in ("", "fd 03 00", "fd fd", "ff 00"):
+            with self.subTest(field=field), self.assertRaises(ScriptFailure):
+                self.spend(bytes.fromhex("00 20 ff " + field))
+
+    def test_program_in_routine(self):
+        from register_encoding import program_slice, verify_equal
+
+        # The routine reads the directory and its own first opcode.
+        routine = program_slice(2, 0, 3)
+        code = deque_program([], bytes.fromhex("5c 00") + verify_equal(2, bytes.fromhex("08 04 32")),
+                             routines=[routine])
+        self.assertEqual(self.spend(code).decoded_positions, 3)
+        with self.assertRaises(ScriptFailure):
+            self.spend(deque_program([], bytes.fromhex("5c 00"), routines=[program_slice(2, 0, 9)]))
+
+    def test_long_program_reads(self):
+        from register_encoding import constant, program_slice, verify_equal
+
+        data = bytes(range(256)) * 2 + bytes(8)
+        load = bytes(1) + constant(0, data)
+        self.assertEqual(self.spend(load + program_slice(1, 5, 520) + verify_equal(1, 0)).decoded_positions, 3)
+        # The second iteration reads bytes 265 through 524 of the leaf.
+        body = program_slice(1, 5, 260, indexed=True)
+        repeat = bytes([0x50, 1, len(body)]) + body
+        code = load + repeat + constant(2, data[260:]) + verify_equal(1, 2)
+        self.assertEqual(self.spend(code).decoded_positions, 6)
+        with self.assertRaises(ScriptFailure):
+            self.spend(load + program_slice(1, 12, 520))
+
+    def test_muladd_write_order(self):
+        from register_encoding import constant, verify_equal
+
+        maximum = (1 << 64) - 1
+        load = b"\x00" + constant(0, maximum.to_bytes(8, "big"))
+        for high, c, d, addends in ((1, 0, 0, 2 * maximum), (1, 0x11, 0x12, 3), (0, 0x11, 0x12, 3)):
+            with self.subTest(high=high, c=c, d=d):
+                total = maximum ** 2 + addends
+                upper, lower = divmod(total, 1 << 64)
+                code = load + bytes([0xb0, 12, high, 0, 0, c, d])
+                code += verify_equal(0, lower.to_bytes(8, "big"))
+                if high:
+                    code += verify_equal(1, upper.to_bytes(8, "big"))
+                self.assertEqual(self.spend(code).decoded_positions, 3 + bool(high))
+        with self.assertRaises(ScriptFailure):
+            self.spend(load + bytes.fromhex("b0 0c 10 00 00 00 00"))
+
+
 class PackedSpendTests(unittest.TestCase):
     def test_slh_spend(self):
         from fips205_adapter import generate_keypair, has_slh_dsa, sign, verify
