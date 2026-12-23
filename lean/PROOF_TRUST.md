@@ -1359,6 +1359,14 @@ connects those rules to the executable specification. Follow the
 `fromC` branches in [ordinary execution](RegScript/ReleaseOrdinary.lean)
 and the proof of `sourceOrdinary_eq`.
 
+* The [packed SLICE scanner](RegScript/CSource/Value/SliceFields.lean)
+  advances a bounded reader by three or four bytes after the opcode.
+  The [field decoder](RegScript/ReleaseSliceFields.lean) checks width
+  minimality and proves that the long program encoding recovers its
+  22-bit start and 10-bit length. The [compiled scanner](RegScript/Nano/Program/CompiledScan.lean)
+  checks the short form. The [extended form checks](RegScript/Nano/Program/SliceShape.lean)
+  run in the contextual reader. These proofs cover framing. The
+  execution proofs below still use the earlier SLICE operand layout.
 * [`field`](RegScript/CSource/Value/Field.lean) reads the next byte
   only for a spanning field. For widths 1 through 8, the proof derives
   both address and shift bounds from the field fitting the input.

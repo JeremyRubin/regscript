@@ -98,14 +98,33 @@ private def packedHash (i : Fin n) : Decision (2*n+1) :=
       (fun c => if c = 0 then extendedHash i else next i (1+c)) [7,6,5] 0
   else .value 0
 
+/-- Only the unit bit, width code and length can cause a duplicate
+short SLICE encoding. Neither the selector nor the offset is read. -/
+private def shortValid (tag len : Nat) : Bool :=
+  tag % 4 == 0 || 2^(tag%4) != ReleaseSliceFields.inferred (tag/4*128) len
+
+private def shortSlice (i : Fin n) : Decision (2*n+1) :=
+  if fits : 2 < i.val then
+    let check (tag : Nat) :=
+      if tag % 4 = 0 then next i 3 else
+      lookup (inRow n ⟨i.val-2-1,by omega⟩) 255
+        (fun len => if shortValid tag len then next i 3 else .value 0) (List.finRange 8).reverse 0
+    lookup (inRow n ⟨i.val-0-1,by omega⟩) 7 check [7,5,4] 0
+  else .value 0
+
 private def baseFrame (h : UInt8) (bs : List UInt8) :=
-  if h.toNat/16 = 1 then ReleaseHashFields.frame bs else Wire.frame h bs
+  if h.toNat/16 = 1 then ReleaseHashFields.frame bs else
+  if h.toNat/16 = 3 then ReleaseSliceFields.frame .short [] bs else Wire.frame h bs
 
 private theorem base_parts (h : UInt8) (bs a r : List UInt8) (ok : baseFrame h bs = some (.op a r)) :
     bs = a ++ r := by
   unfold baseFrame at ok
   split at ok
   · exact ReleaseHashFields.partitions _ _ _ ok
+  split at ok
+  · obtain ⟨_,_,_,eq,part,_⟩ := ReleaseSliceFields.operands ok
+    cases eq
+    exact part
   · exact Wire.frame_partitions h bs _ ok
 
 private inductive PolicyAction
@@ -115,6 +134,7 @@ private def policyAction (zero : Bool) (k : UInt8) : PolicyAction :=
   let n := k.toNat
   if ReleaseControl.policyMarker n then .marker
   else if 64 ≤ n && n ≤ 166 then .context
+  else if (ReleaseSliceFields.policyForm k).isSome then .context
   else if 42 ≤ n && n ≤ 46 then .fixed (if n ≤ 43 then 1 else if n = 44 then 2 else 3)
   else if !zero && Wire.CPolicyFrame.requiresZero k then .marker
   else match (Wire.CPolicyFrame.format k).toNat with
@@ -145,7 +165,8 @@ private def action (i : Fin n) (family : Nat) : Decision (2*n+1) :=
   | 0 | 13 => next i 1
   | 1 => packedHash i
   | 2 | 8 | 15 => .value 2
-  | 3 | 4 | 9 => next i 4
+  | 3 => shortSlice i
+  | 4 | 9 => next i 4
   | 5 => lookup (inRow n i) 255 (fun h => if controlHeader h.toUInt8 then .value 3 else .value 2) (List.finRange 8).reverse 0
   | 6 => vector i 0
   | 7 => next i 5
@@ -228,6 +249,38 @@ private theorem fixed_eq (s : File (2*n+1)) (i : Fin n) (width : Nat) (bs : List
 
 private def Encoded (s : File (2*n+1)) (i : Fin n) (bs : List UInt8) :=
   ∀ j (h : j < i.val), bs[j]? = some (s (inRow n ⟨i.val-j-1,by omega⟩))
+
+private theorem shortSlice_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
+    (len : bs.length = i.val) (enc : Encoded s i bs) :
+    answer s (shortSlice i) = outcome s i (ReleaseSliceFields.frame .short [] bs) := by
+  rw [ReleaseSliceFields.scan_eq]
+  by_cases fits : 2 < i.val
+  · have room : 3 ≤ bs.length := by omega
+    obtain ⟨f,start,l,rest,rfl⟩ : ∃ f start l rest, bs=f::start::l::rest := by
+      match bs with
+      | [] | [_] | [_,_] => simp at room
+      | _::_::_::_ => exact ⟨_,_,_,_,rfl⟩
+    have first := Option.some.inj (enc 0 (by omega))
+    have third := Option.some.inj (enc 2 fits)
+    let tag := addr f [7,5,4] 0
+    have shape : tag ≤ 7 ∧ tag%4 = f.toNat/16%4 ∧ (128 ≤ tag/4*128 ↔ 128 ≤ f.toNat) := by
+      have all : ∀ j : Fin 256, let t := addr j.val.toUInt8 [7,5,4] 0
+          t ≤ 7 ∧ t%4 = j.val/16%4 ∧ (128 ≤ t/4*128 ↔ 128 ≤ j.val) := by decide +kernel
+      simpa [tag] using all f.toFin
+    unfold tag at shape
+    have live : l.toNat ≤ 255 := by have := l.toNat_lt; omega
+    simp only [shortSlice,dif_pos fits,lookup_eq,← first,if_pos shape.1,shape.2.1,
+      ReleaseSliceFields.size,List.take_succ_cons,List.take_zero,
+      ReleaseSliceFields.decode]
+    have advance := fixed_eq s i 3 (f::start::l::rest) len
+    rw [Wire.CPolicyFrame.fixed_prefix,if_pos room] at advance
+    by_cases zero : f.toNat/16%4=0
+    · simpa [zero,guard] using advance
+    · rw [if_neg zero,lookup_eq,byteAddr,← third,if_pos live]
+      by_cases dup : 2^(f.toNat/16%4) = (if f.toNat ≥ 128 then l.toNat else max 1 ((l.toNat+7)/8))
+      · simp [shortValid,shape.2.1,ReleaseSliceFields.inferred,shape.2.2,dup,zero,guard,failure,answer,outcome]
+      · simpa [shortValid,shape.2.1,ReleaseSliceFields.inferred,shape.2.2,dup,zero,guard] using advance
+  · simp [shortSlice,fits,ReleaseSliceFields.size,len,show ¬3 ≤ i.val by omega,outcome,answer]
 
 private def hashWidth (bs : List UInt8) : Option Nat := do
   let field :: tail := bs | none
@@ -402,7 +455,7 @@ private theorem step_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
   rcases families with hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf
   all_goals first
     | (have hn := normal _ (by decide) hf
-       simp [action, framed, baseFrame, packedHash_eq s i bs len enc, Wire.frame, hf, hn, answer, outcome, fixed, ve])
+       simp [action, framed, baseFrame, shortSlice_eq s i bs len enc, packedHash_eq s i bs len enc, Wire.frame, hf, hn, answer, outcome, fixed, ve])
     | skip
   all_goals try (apply policy_eq _ _ _ len enc)
   · simp only [hf,action,lookup_eq,byteAddr,UInt8.ofNat_toNat]
@@ -468,7 +521,9 @@ private theorem policy_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
     · simp [invalid,observed]
     · by_cases extra : 64 ≤ k.toNat ∧ k.toNat ≤ 166
       · simp [invalid,extra]
-      · simp [extra,zero,invalid]
+      · cases form : ReleaseSliceFields.policyForm k
+        case some => simp [extra,invalid]
+        simp [extra,zero,invalid]
         by_cases ext : 42 ≤ k.toNat ∧ k.toNat ≤ 46
         · simp only [if_pos ext]
           right; apply same
@@ -501,7 +556,12 @@ private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
         cases ReleaseHashFields.frame bs with
         | none => rfl
         | some f => cases f <;> rfl
-      simp [baseFrame,hash,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      by_cases slice : h.toNat / 16 = 3
+      · simp [baseFrame,slice,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+        cases ReleaseSliceFields.frame .short [] bs with
+        | none => rfl
+        | some f => cases f <;> rfl
+      simp [baseFrame,hash,slice,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
       cases Wire.frame h bs with
       | none => rfl
       | some f => cases f <;> rfl
@@ -634,7 +694,8 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   | 0 | 13 => advance 1 bs
   | 1 => tagOf (ReleaseHashFields.frame bs)
   | 2 | 8 | 15 => 2
-  | 3 | 4 | 9 => advance 4 bs
+  | 3 => tagOf (ReleaseSliceFields.frame .short [] bs)
+  | 4 | 9 => advance 4 bs
   | 5 => if controlHeader h then 3 else 2
   | 6 => vec 0 bs
   | 7 => advance 5 bs
@@ -1436,6 +1497,7 @@ private def selectedWidth (h : UInt8) (bs : List UInt8) : Nat :=
       | .fixed n => n
       | _ => 0
   else if h.toNat/16 = 1 then (hashWidth bs).getD 0
+  else if h.toNat/16 = 3 then 3
   else (Wire.CScanBase.operandWidth (h.toNat/16).toUInt8 (bs[0]?.getD 0) (bs[1]?.getD 0) (bs[4]?.getD 0)).toNat
 
 private theorem fixedWidth (w : Nat) (bs a r : List UInt8) (op : Wire.fixed w bs = some (.op a r)) : w = a.length := by
@@ -1466,8 +1528,14 @@ private theorem selectedWidth_eq (h : UInt8) (bs a r : List UInt8) (op : geometr
         simp only [eq,Option.bind_some] at op
         simpa [ordinary,hash,eq] using fixedWidth n bs a r op
     simp only [baseFrame,hash,if_false] at op
+    by_cases slice : h.toNat/16 = 3
+    · rw [if_pos slice] at op
+      obtain ⟨_,_,_,eq,_,size,_⟩ := ReleaseSliceFields.operands op
+      cases eq
+      simp [slice,size,ReleaseSliceFields.size]
+    rw [if_neg slice] at op
     rw [← Wire.decodeFrame_eq] at op
-    simp only [ordinary,hash,if_false]
+    simp only [ordinary,hash,slice,if_false]
     have notMark : h ≠ 207 := by intro eq; subst h; cases op
     simp only [Wire.decodeFrame,notMark,if_false] at op
     have byteBound := h.toNat_lt
@@ -1518,12 +1586,14 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
       · by_cases extra : 64 ≤ k.toNat ∧ k.toNat ≤ 166
         · simp [policyAction,invalid,extra] at act
         · simp only [ReleaseControl.frame,call,batch,cond,if_false,pol,ReleaseControl.policy,Wire.CPolicyFrame.frame_eq]
+          cases form : ReleaseSliceFields.policyForm k
+          case some => simp [policyAction,invalid,extra,form] at act
           simp [extra,invalid]
           by_cases ext : 42 ≤ k.toNat ∧ k.toNat ≤ 46
-          · simp [policyAction,invalid,extra,ext] at act
+          · simp [policyAction,invalid,extra,form,ext] at act
             subst w
             simp [ext,op]
-          · simp [policyAction,invalid,extra,ext,zero] at act
+          · simp [policyAction,invalid,extra,form,ext,zero] at act
             simp only [ext,if_false]
             by_cases mark : ¬h=176 ∧ Wire.CPolicyFrame.requiresZero k = true
             · simp [mark] at act
@@ -1539,8 +1609,8 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
     have call : h ≠ 92 := by intro e; subst h; cases op
     have batch : h ≠ 93 := by intro e; subst h; cases op
     have cond : h ≠ 83 := by intro e; subst h; cases op
-    by_cases hash : h.toNat/16 = 1 <;> simp [baseFrame,hash] at op <;>
-      simp [ReleaseControl.frame,pol,op,call,batch,cond,hash]
+    by_cases hash : h.toNat/16 = 1 <;> by_cases slice : h.toNat/16 = 3 <;>
+      simp [baseFrame,hash,slice] at op <;> simp [ReleaseControl.frame,pol,op,call,batch,cond,hash,slice]
 
 private def exactHeader (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if classify h bs = 1 then
@@ -1786,7 +1856,10 @@ private theorem context_family (h : UInt8) (bs : List UInt8) (tag : classify h b
     cases hashWidth bs with
     | none => exact (by decide : (0 : UInt8) ≠ 3)
     | some n => simpa only [advance_eq,Option.bind_some] using fixed n
-  split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag) | exact False.elim (hash tag) | contradiction | (right; assumption) | skip
+  have slice : tagOf (ReleaseSliceFields.frame .short [] bs) ≠ 3 := by
+    rw [ReleaseSliceFields.scan_eq]
+    split <;> first | solve | simp [tagOf] | split <;> simp [tagOf]
+  split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag) | exact False.elim (hash tag) | exact False.elim (slice tag) | contradiction | (right; assumption) | skip
   · split at tag <;> first | (left; assumption) | contradiction
   · split at tag <;> first | contradiction | skip
     split at tag <;> first | contradiction | skip

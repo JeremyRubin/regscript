@@ -105,6 +105,11 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
     obtain ⟨_,fixed,eq⟩ := Option.bind_eq_some_iff.mp hit
     cases eq
     exact fixed_parts _ _ _ fixed
+  by_cases slice : h.toNat / 16 = 3 <;> simp only [slice,if_true,if_false] at ok
+  · simp [Option.bind_eq_some_iff] at ok
+    obtain ⟨g,read,rfl⟩ := ok
+    obtain ⟨_,_,_,rfl,eq,_⟩ := ReleaseSliceFields.operands read
+    exact eq
   by_cases family : h.toNat / 16 != 11
   · simp [family, Option.bind_eq_some_iff] at ok
     obtain ⟨g, framed, rfl⟩ := ok
@@ -126,6 +131,9 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
       obtain ⟨a, ok, rfl⟩ := ok
       change a.partitions (k::bs)
       unfold policy at ok
+      split at ok
+      · obtain ⟨_,_,_,rfl,eq,_⟩ := ReleaseSliceFields.operands ok
+        exact congrArg (k :: ·) eq
       split at ok
       · exact fixed_parts _ _ _ ok
       · exact Wire.frame_partitions h _ _ (by simpa [Wire.frame, pol] using ok)

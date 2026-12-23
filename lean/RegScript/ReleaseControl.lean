@@ -1,4 +1,5 @@
 import RegScript.ReleaseHashFields
+import RegScript.ReleaseSliceFields
 import RegScript.ReleaseDirectory
 import RegScript.ReleaseBatch
 import RegScript.RoutineDepth
@@ -51,6 +52,8 @@ def bankFrame (dst kind : Nat) (rest : Bytes)
   bankBody dst kind id rest readU32
 
 def policy (header kind : UInt8) (args : Bytes) : Option Wire.Frame := do
+  if let some form := ReleaseSliceFields.policyForm kind then
+    return ← ReleaseSliceFields.frame form [kind] args
   if 0x2a ≤ kind.toNat && kind.toNat ≤ 0x2e then
     let n := if kind.toNat ≤ 0x2b then 1 else if kind.toNat = 0x2c then 2 else 3
     Wire.fixed n (kind::args)
@@ -85,6 +88,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
   if header = 0x53 then return .ordinary (← branch tail)
   let dst := header.toNat % 16
   if header.toNat / 16 = 1 then return .ordinary (← ReleaseHashFields.frame tail)
+  if header.toNat / 16 = 3 then return .ordinary (← ReleaseSliceFields.frame .short [] tail)
   if header.toNat / 16 != 11 then return .ordinary (← Wire.frame header tail)
   let k :: rest := tail | none
   let kind := k.toNat

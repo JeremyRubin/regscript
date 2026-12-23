@@ -1,4 +1,5 @@
 import RegScript.CSource.Hash.Fields
+import RegScript.CSource.Value.SliceFields
 import RegScript.CSource.Header.Program
 import RegScript.CSourceBankScan
 import RegScript.CSource.Header.Results
@@ -26,6 +27,7 @@ private def route (h : UInt8) : Route :=
   else .base
 
 private def afterPolicy (header k : UInt8) (memory : Bytes) (r : Reader) : Option Wire.Frame := do
+  if let some form := ReleaseSliceFields.policyForm k then return ← SliceFields.scan form [k] memory r
   if dst header != 0 && HeaderPredicate.requiresZero k.toNat then return .success
   if k.toNat = ReleaseFrame.ifKind then ScanControl.branchFrame memory r
   else HeaderOrdinary.scanPolicy k memory r
@@ -36,6 +38,8 @@ private theorem afterPolicy_eq (h k : UInt8) {memory : Bytes} {r : Reader} {size
     afterPolicy h k memory r = ReleaseControl.policy h k (r.unread memory) := by
   rw [← ReleaseFrame.native_policy_eq]
   unfold afterPolicy ReleaseFrame.nativePolicy
+  cases form : ReleaseSliceFields.policyForm k
+  case some tag => exact SliceFields.scan_eq tag [k] live
   rw [destination,HeaderPredicate.zero_eq]
   by_cases reserved : h != 0xb0 && Wire.CPolicyFrame.requiresZero k
   · simp [reserved]
@@ -89,6 +93,7 @@ def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
       return .special (.batch batch) rest
   else if h = 0x53 then (ScanControl.branchWithPrefix 1 mem r).map .ordinary
   else if h.toNat / 16 = 1 then (HashFields.scan mem r).map .ordinary
+  else if h.toNat / 16 = 3 then (SliceFields.scan .short [] mem r).map .ordinary
   else match route h with
   | .marker => some (.ordinary .success)
   | .loop => (ScanControl.repeatFrame mem r).map .ordinary
@@ -144,6 +149,10 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
   · rw [if_pos hash,if_pos hash,HashFields.scan_eq live]
     cases ReleaseHashFields.frame (r.unread mem) <;> rfl
   rw [if_neg hash,if_neg hash]
+  by_cases slice : h.toNat / 16 = 3
+  · rw [if_pos slice,if_pos slice,SliceFields.scan_eq _ _ live]
+    cases ReleaseSliceFields.frame .short [] (r.unread mem) <;> rfl
+  rw [if_neg slice,if_neg slice]
   cases sel : route h <;> rw [sel] at spec
   case marker =>
     obtain hs | ⟨f, ne⟩ | eq := spec
@@ -163,10 +172,10 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
     simp only [List.mem_cons, List.not_mem_nil, or_false] at op
     rcases op with f|f|f|f|f|f|f|f|f|f|f
     all_goals try exact False.elim (hash f)
+    all_goals try exact False.elim (slice f)
     all_goals
       first
       | rw [BaseScan.scanBase_frame live .read _ f ordinary]
-      | rw [BaseScan.scanBase_frame live .slice _ f ordinary]
       | rw [BaseScan.scanBase_frame live .joinBits _ f ordinary]
       | rw [BaseScan.scanBase_frame live .join _ f ordinary]
       | rw [BaseScan.scanBase_frame live .path _ f ordinary]

@@ -70,6 +70,8 @@ private theorem release (d : Directory) (defn : Bool) (n : Nat) (h sel : UInt8) 
       grind
   by_cases hash : h.toNat/16 = 1 <;> simp only [hash,if_true,if_false] at read
   · simp [ReleaseHashFields.frame,Wire.fixed,Option.bind_eq_some_iff] at read
+  by_cases slice : h.toNat / 16 = 3 <;> simp only [slice,if_true,if_false] at read
+  · simp [ReleaseSliceFields.frame,Option.bind_eq_some_iff] at read
   by_cases family : h.toNat/16 != 11
   · simp [family,Option.bind_eq_some_iff] at read
     exact False.elim (wire _ _ _ _ _ _ _ (by simpa using family) read)
@@ -84,6 +86,8 @@ private theorem release (d : Directory) (defn : Bool) (n : Nat) (h sel : UInt8) 
       · exact False.elim (ReleaseControl.bankFrame_ne_ordinary _ _ _ _ read)
       simp [Option.bind_eq_some_iff] at read
       unfold ReleaseControl.policy at read
+      split at read
+      · simp [ReleaseSliceFields.frame,Option.bind_eq_some_iff] at read
       split at read
       · exact False.elim (fixed _ _ _ _ _ _ _ read)
       rw [Wire.CPolicyFrame.frame_eq] at read

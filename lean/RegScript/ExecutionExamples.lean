@@ -66,6 +66,17 @@ private def branch : Bytes := [0,8,0x53,0,2,0,0x5c,1]
 -- Structural SUCCESS performs no execution reads.
 #guard run 0 boundary [0xf0] == some (0, 0)
 
+-- The marker must stand at the next instruction boundary. A marker
+-- inside an offset cannot bypass minimality or a truncated operand.
+#guard run 0 boundary [0x30,0x8f,0xf0,5,0xf0] == some (0, 0)
+#guard run 0 boundary [0x30,0x90,0xf0,2,0xf0] == none
+#guard run 0 boundary [0xb0,0,0x10,0xf0,0,1,0xf0] == some (0, 0)
+#guard run 0 boundary [0xb0,0,0,0xf0,0,1,0xf0] == none
+#guard run 0 boundary [0xb0,0x16,0,4,2,8,0xf0] == some (0, 0)
+#guard run 0 boundary [0xb0,0x17,0,0,0x15,0xf0,0xf0] == some (0, 0)
+#guard run 0 boundary [0xb0,0x16,0,3,0xfc,255,0xf0] == none
+#guard run 0 boundary [0xb0,0x17,0,0,0xf0] == none
+
 -- REPEAT's body straddles the eviction. Only the second iteration
 -- would read the evicted first byte.
 private def repeatBody (last : UInt8) : Bytes := [0x50,last,3,0xb1,0x15,0x11]

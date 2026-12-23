@@ -9,7 +9,9 @@ open ReleaseControl
 The count is read from the indicated position in the committed bytes. -/
 inductive Core (h : UInt8) (args : Bytes) : Prop where
   | one (family : h.toNat/16=0 ∨ h.toNat/16=13) (width : args.length=1)
-  | fixed4 (family : h.toNat/16=3 ∨ h.toNat/16=4 ∨ h.toNat/16=9) (width : args.length=4)
+  | slice (fields : ReleaseSliceFields.Fields) (family : h.toNat/16=3)
+      (size : args.length=3) (decoded : ReleaseSliceFields.decode .short args=some fields)
+  | fixed4 (family : h.toNat/16=4 ∨ h.toNat/16=9) (width : args.length=4)
   | path (family : h.toNat/16=7) (width : args.length=5)
   | sum (family : h.toNat/16=10) (width : args.length=3)
   | hash (field : UInt8) (tail tags : Bytes) (family : h.toNat/16=1)
@@ -61,11 +63,17 @@ private theorem equal (h : UInt8) (xs args rest : Bytes) (family : h.toNat/16=12
 /-- Markers and structured control never become ordinary atoms, even
 when they appear in an unselected branch or a zero-count repeat. -/
 theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
-    (p : (if h.toNat/16=1 then ReleaseHashFields.frame xs else Wire.frame h xs)=some (.op args rest)) : Core h args := by
+    (p : (if h.toNat/16=1 then ReleaseHashFields.frame xs else
+        if h.toNat/16=3 then ReleaseSliceFields.frame .short [] xs else Wire.frame h xs)=some (.op args rest)) : Core h args := by
   split at p
   · obtain ⟨field,tail,tags,eq,shape⟩ := WalkHashOps.HashArgs.framed p
     exact .hash field tail tags (by assumption) shape eq
   rename_i otherHash
+  split at p
+  · obtain ⟨raw,_,fields,eq,_,size,decoded⟩ := ReleaseSliceFields.operands p
+    cases eq
+    exact .slice fields (by assumption) size decoded
+  rename_i otherSlice
   let family := h.toNat/16
   have bound : family<16 := by dsimp [family];have := h.toNat_lt;omega
   have group : family=0 ∨ family=1 ∨ family=2 ∨ family=3 ∨ family=4 ∨ family=5 ∨ family=6 ∨ family=7 ∨
@@ -74,8 +82,8 @@ theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
   · simp only [Wire.frame,g] at p;exact .one (.inl g) (fixed p).2.1
   · contradiction
   · simp [Wire.frame,g] at p
+  · contradiction
   · simp only [Wire.frame,g] at p;exact .fixed4 (.inl g) (fixed p).2.1
-  · simp only [Wire.frame,g] at p;exact .fixed4 (.inr (.inl g)) (fixed p).2.1
   · simp only [Wire.frame,g,pure] at p
     split at p <;> try (cases p;done)
     split at p <;> try (cases p;done)
@@ -83,7 +91,7 @@ theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
   · simp only [Wire.frame,g] at p;obtain ⟨n,a,b⟩ := vectorArgs _ _ _ _ p;exact .vector 0 n (.inl ⟨g,rfl⟩) a b
   · simp only [Wire.frame,g] at p;exact .path g (fixed p).2.1
   · simp [Wire.frame,g] at p
-  · simp only [Wire.frame,g] at p;exact .fixed4 (.inr (.inr g)) (fixed p).2.1
+  · simp only [Wire.frame,g] at p;exact .fixed4 (.inr g) (fixed p).2.1
   · simp only [Wire.frame,g] at p;exact .sum g (fixed p).2.1
   · exact equal h xs args rest g p
   · simp only [Wire.frame,g] at p;exact .one (.inr g) (fixed p).2.1

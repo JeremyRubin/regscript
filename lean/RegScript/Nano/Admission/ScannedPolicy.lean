@@ -6,6 +6,10 @@ namespace RegScript.NanoBase.ScannedOperands
 open ReleaseControl Wire.CPolicyFrame
 
 inductive Policy (kind : UInt8) (args : Bytes) : Prop where
+  | slice (form : ReleaseSliceFields.Form) (fields : ReleaseSliceFields.Fields)
+      (kindForm : ReleaseSliceFields.policyForm kind=some form)
+      (size : args.length=ReleaseSliceFields.size form)
+      (decoded : ReleaseSliceFields.decode form args=some fields)
   | fixed (shape : (format kind).toNat<4) (size : args.length=(format kind).toNat)
   | boundary (lo : 42≤kind.toNat) (hi : kind.toNat≤46)
       (size : args.length=if kind.toNat≤43 then 0 else if kind.toNat=44 then 1 else 2)
@@ -86,6 +90,14 @@ private theorem curveOperand (k : UInt8) (xs args rest : Bytes) (op : k=35)
 theorem policyOperands (h k : UInt8) (input args rest : Bytes) (read : ReleaseControl.policy h k input=some (.op args rest)) :
     ∃ bytes,args=k::bytes ∧ Policy k bytes ∧ ((42≤k.toNat ∧ k.toNat≤46) ∨ h=176 ∨ requiresZero k=false) := by
   unfold ReleaseControl.policy at read
+  split at read
+  · rename_i form tag
+    obtain ⟨raw,_,fields,eq,_,size,decoded⟩ := ReleaseSliceFields.operands read
+    cases eq
+    have free : ∀ i : Fin 256, (ReleaseSliceFields.policyForm i.val.toUInt8).isSome →
+        requiresZero i.val.toUInt8 = false := by decide +kernel
+    exact ⟨raw,rfl,.slice form fields tag size decoded,.inr (.inr
+      (by simpa using free k.toFin (by simp [tag])))⟩
   split at read
   · rename_i span
     simp only [Bool.and_eq_true,decide_eq_true_eq] at span

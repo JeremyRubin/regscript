@@ -112,6 +112,7 @@ private theorem classify_eq (k : UInt8) :
   simpa using table k.toFin
 
 def policy (h k : UInt8) (args : Bytes) : Option Wire.Frame :=
+  if let some form := ReleaseSliceFields.policyForm k then ReleaseSliceFields.frame form [k] args else
   if !lt k.toNat 0x2a && !lt 0x2e k.toNat then
     let n := if !lt 0x2b k.toNat then 1 else if byteEq k 0x2c then 2 else 3
     fixed n (k::args)
@@ -121,7 +122,7 @@ def policy (h k : UInt8) (args : Bytes) : Option Wire.Frame :=
 
 theorem policy_eq : policy = ReleaseControl.policy := by
   funext h k args
-  simp [policy, classify_eq, ReleaseControl.policy, Wire.CPolicyFrame.frame_eq, framed_eq, fixed_eq,
+  cases form : ReleaseSliceFields.policyForm k <;> simp [policy, form, classify_eq, ReleaseControl.policy, Wire.CPolicyFrame.frame_eq, framed_eq, fixed_eq,
     byteEq_eq, show k = 0x2c ↔ k.toNat = 0x2c from UInt8.toNat_inj.symm]
 
 def ordinary (header : UInt8) (wire : Bytes) : Option Wire.Frame := do

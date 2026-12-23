@@ -1,5 +1,5 @@
 import RegScript.Nano.Program.CompiledScan
-import RegScript.Nano.Program.PolicyShape
+import RegScript.Nano.Program.SliceShape
 import RegScript.Nano.Program.SpecialWidth
 
 namespace RegScript.NanoBase.RawToken
@@ -37,6 +37,7 @@ private theorem loop_eq (p : BytePins n) (bs : Bytes) (k : Shape → Body n) (f 
 
 private def regular (p : BytePins n) (len : Nat) (header kind : UInt8) (k : Shape → Body n) : Body n :=
   let v := kind.toNat
+  if let some form := ReleaseSliceFields.policyForm kind then SliceShape.body p len form k else
   if 42≤v ∧ v≤46 then
     fixed (1+len) (if v≤43 then 1 else if v=44 then 2 else 3) k
   else if header != 176 && Wire.CPolicyFrame.requiresZero kind then k .marker
@@ -46,6 +47,8 @@ private theorem regular_eq (p : BytePins n) (header kind : UInt8) (bs : Bytes) (
     (enc : Encoded p f bs) : run (regular p bs.length header kind k) f =
       (ReleaseControl.policy header kind bs).bind (fun w => run (k (observe w)) f) := by
   simp only [regular,ReleaseControl.policy,Bool.and_eq_true,decide_eq_true_eq]
+  cases tag : ReleaseSliceFields.policyForm kind
+  case some form => exact SliceShape.body_eq _ _ _ _ _ _ enc tag
   by_cases extra : 42≤kind.toNat ∧ kind.toNat≤46
   · rw [if_pos extra,if_pos extra]
     simpa only [List.length_cons,Nat.add_comm 1 bs.length] using fixed_eq (kind::bs) _ k f
