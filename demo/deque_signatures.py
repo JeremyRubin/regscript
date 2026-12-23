@@ -14,6 +14,7 @@ import layered_ring_program
 import shrincs_spend
 import wct_compact
 import wct_fast
+import yukon_packed
 import yukon_portable
 import yukon_register
 import yukon_wct
@@ -118,8 +119,8 @@ def tree_spend(name, builder):
     elif name == "ring":
         main = layered_ring_program.program(field("ring_seed_hex"), field("upper_seed_hex"),
                                             field("upper_root_hex"), declared=True)
-    elif name == "yukon-graph":
-        main = yukon_register.program(field("commitment_hex"), declared=True)
+    elif name in ("yukon-graph", "yukon-fors"):
+        main = yukon_packed.program(field("commitment_hex"), graph=name == "yukon-graph")
     else:
         main = field("program_hex")
     program = deque_program(banks, main)
