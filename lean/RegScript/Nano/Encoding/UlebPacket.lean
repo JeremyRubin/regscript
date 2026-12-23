@@ -265,6 +265,13 @@ private theorem byteAt_eq (s : File) : byteAt (pack (bits s)) = s := by
 
 def inputFrame (bs : List UInt8) : Frame 56 := pack (bits (input bs))
 
+/-- Packed ages use all eight bits of the first row, without ULEB decoding. -/
+def firstByte (f : Frame 56) := byteAt f 0
+
+theorem firstByte_eq (bs : List UInt8) : firstByte (inputFrame bs) = bs.headD 0 := by
+  rw [firstByte,inputFrame,byteAt_eq]
+  cases bs <;> rfl
+
 theorem input_pin (bs : List UInt8) (j : Fin 56) : inputFrame bs j =
     (if j.val/8 < 5 then bs[j.val/8]?.getD 0 else if j.val/8 = 6 then
       (2^(min bs.length 5)-1).toUInt8 else 0).toBitVec.getLsbD (j.val%8) := by

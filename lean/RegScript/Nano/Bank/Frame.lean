@@ -70,7 +70,9 @@ private def action (extra age : Bool) : Body N :=
   let present : Fin 8 := if extra then 1 else 0
   let pick := if age then .branch (row 4 present)
     (select (byteBits (row ageRow)) 0 (fun v =>
-      if v = 255 then .seq (distance extra) (mark (4+idTag))
+      if 240 ≤ v ∧ v ≤ 247 then
+        .branch (row 4 (if extra then 2 else 1)) (mark (6+idTag)) .reject
+      else if v = 255 then .seq (distance extra) (mark (4+idTag))
       else mark (2+idTag))) .reject else mark idTag
   if extra then .branch (row 4 0) pick .reject else pick
 
@@ -81,7 +83,8 @@ def body : Body N :=
 private def present : List UInt8 → UInt8
   | [] => 0
   | [_] => 1
-  | _::_::_ => 3
+  | [_,_] => 3
+  | _::_::_::_ => 7
 
 private def data (h k : UInt8) (bs : List UInt8) (tag : UInt8 := 0) :=
   metadata h k (bs.headD 0) (bs[1]?.getD 0) (present bs) tag
@@ -104,7 +107,9 @@ def output (f : Frame N) : ReleaseControl.Atom × Nat :=
   | 2 => (.bank dst kind (kind%16) (some (a,0)),1)
   | 3 => (.bank dst kind a.toNat (some (b,0)),2)
   | 4 => (.bank dst kind (kind%16) (some (a,packetA.1)),1+packetA.2)
-  | _ => (.bank dst kind a.toNat (some (b,packetB.1)),2+packetB.2)
+  | 5 => (.bank dst kind a.toNat (some (b,packetB.1)),2+packetB.2)
+  | 6 => (.bank dst kind (kind%16) (some (a,(Packet.firstByte (A.get (D.get f))).toNat)),2)
+  | _ => (.bank dst kind a.toNat (some (b,(Packet.firstByte (B.get (D.get f))).toNat)),3)
 
 def read (h k : UInt8) (bs : List UInt8) : Option ReleaseControl.Frame :=
   (run body (inputFrame h k bs)).map fun f =>
@@ -122,7 +127,9 @@ private theorem observe (h k a b flags tag : UInt8) (x y : Frame 56) :
        | 2 => (.bank (h.toNat%16) k.toNat (k.toNat%16) (some (a,0)),1)
        | 3 => (.bank (h.toNat%16) k.toNat a.toNat (some (b,0)),2)
        | 4 => (.bank (h.toNat%16) k.toNat (k.toNat%16) (some (a,(Packet.output x).1)),1+(Packet.output x).2)
-       | _ => (.bank (h.toNat%16) k.toNat a.toNat (some (b,(Packet.output y).1)),2+(Packet.output y).2)) := by
+       | 5 => (.bank (h.toNat%16) k.toNat a.toNat (some (b,(Packet.output y).1)),2+(Packet.output y).2)
+       | 6 => (.bank (h.toNat%16) k.toNat (k.toNat%16) (some (a,(Packet.firstByte x).toNat)),2)
+       | _ => (.bank (h.toNat%16) k.toNat a.toNat (some (b,(Packet.firstByte y).toNat)),3)) := by
   simp only [output,byte_eq]
   change _ = _
   simp only [words,together,D,A,B,Product.right_get,Product.left_get]
@@ -145,7 +152,7 @@ private theorem entered (h k : UInt8) (bs : List UInt8) :
   split
   · simp only [run,Option.bind_some]; rw [select_byte _ _ _ kind]
   · rfl
-private def trace (h k a b flags : UInt8) (extra age : Bool) (x y : Option (Nat × Nat)) :
+private def trace (h k a b flags upperA upperB : UInt8) (extra age : Bool) (x y : Option (Nat × Nat)) :
     Option (ReleaseControl.Atom × Nat) := do
   let dst := h.toNat%16
   let kind := k.toNat
@@ -153,12 +160,18 @@ private def trace (h k a b flags : UInt8) (extra age : Bool) (x y : Option (Nat 
     guard (flags.toBitVec.getLsbD 0)
     if !age then return (.bank dst kind a.toNat none,1)
     guard (flags.toBitVec.getLsbD 1)
+    if 240 ≤ b.toNat ∧ b.toNat ≤ 247 then
+      guard (flags.toBitVec.getLsbD 2)
+      return (.bank dst kind a.toNat (some (b,upperB.toNat)),3)
     if b.toNat = 255 then
       let (v,w) ← y
       return (.bank dst kind a.toNat (some (b,v)),2+w)
     return (.bank dst kind a.toNat (some (b,0)),2)
   if !age then return (.bank dst kind (kind%16) none,0)
   guard (flags.toBitVec.getLsbD 0)
+  if 240 ≤ a.toNat ∧ a.toNat ≤ 247 then
+    guard (flags.toBitVec.getLsbD 1)
+    return (.bank dst kind (kind%16) (some (a,upperA.toNat)),2)
   if a.toNat = 255 then
     let (v,w) ← x
     return (.bank dst kind (kind%16) (some (a,v)),1+w)
@@ -166,12 +179,13 @@ private def trace (h k a b flags : UInt8) (extra age : Bool) (x y : Option (Nat 
 
 private theorem action_eq (h k a b flags : UInt8) (extra age : Bool) (x y : Frame 56) :
     (run (action extra age) (together (metadata h k a b flags 0) x y)).map output =
-      trace h k a b flags extra age ((run Packet.body x).map Packet.output) ((run Packet.body y).map Packet.output) := by
+      trace h k a b flags (Packet.firstByte x) (Packet.firstByte y) extra age ((run Packet.body x).map Packet.output) ((run Packet.body y).map Packet.output) := by
   let f := together (metadata h k a b flags 0) x y
   have ap (i : Fin 8) : f (row 2 i) = a.toBitVec.getLsbD i.val := by dsimp only [f]; rw [row_eq]; rfl
   have bp (i : Fin 8) : f (row 3 i) = b.toBitVec.getLsbD i.val := by dsimp only [f]; rw [row_eq]; rfl
   have pa : f (row 4 0) = flags.toBitVec.getLsbD 0 := by dsimp only [f]; rw [row_eq]; rfl
   have pb : f (row 4 1) = flags.toBitVec.getLsbD 1 := by dsimp only [f]; rw [row_eq]; rfl
+  have pc : f (row 4 2) = flags.toBitVec.getLsbD 2 := by dsimp only [f]; rw [row_eq]; rfl
   change (run (action extra age) f).map output = _
   cases extra <;> cases age <;> simp only [action,trace,run,pa,pb,if_false,if_true,Bool.not_false,Bool.not_true,
      Bool.false_eq_true,guard,bind,pure]
@@ -183,6 +197,11 @@ private theorem action_eq (h k a b flags : UInt8) (extra age : Bool) (x y : Fram
   all_goals try (rw [select_byte _ _ _ bp])
   all_goals first | (simp only [f,mark_eq,Option.map_some,observe]; rfl) | skip
   all_goals split
+  all_goals try (cases ec : flags.toBitVec.getLsbD 2 <;>
+    simp only [run,pb,pc,ec,Bool.false_eq_true,if_true,if_false,Option.bind_none,Option.bind_some,
+      Option.map_none] <;>
+    simp_all only [f,row_eq,words,if_true,mark_eq,Option.map_some,observe] <;> rfl)
+  all_goals split
   all_goals simp_all only [if_true,run,f,distance_eq,Option.bind_map,Function.comp_def]
   all_goals first | (simp only [mark_eq,Option.map_some,observe]; rfl) | skip
   all_goals cases hx : run Packet.body x <;> cases hy : run Packet.body y <;>
@@ -190,7 +209,8 @@ private theorem action_eq (h k a b flags : UInt8) (extra age : Bool) (x y : Fram
 
 private def modeled (h k : UInt8) (bs : List UInt8) := do
   guard (h.toNat%16 < 15)
-  let tok ← trace h k (bs.headD 0) (bs[1]?.getD 0) (present bs) (decide (160 ≤ k.toNat))
+  let tok ← trace h k (bs.headD 0) (bs[1]?.getD 0) (present bs)
+    ((bs.drop 1).headD 0) ((bs.drop 2).headD 0) (decide (160 ≤ k.toNat))
     (decide (k.toNat/16=4 ∨ k.toNat=160 ∨ k.toNat=166)) (taken (bs.drop 1)) (taken (bs.drop 2))
   return ReleaseControl.Frame.special tok.1 (bs.drop tok.2)
 
@@ -198,8 +218,9 @@ private theorem read_model (h k : UInt8) (bs : List UInt8) : read h k bs = model
   rw [read,← Function.comp_def (f := fun p : ReleaseControl.Atom × Nat => ReleaseControl.Frame.special p.1 (bs.drop p.2))
     (g := output),← Option.map_map,entered]
   by_cases valid : h.toNat%16 < 15
-  · simp only [valid,if_true,inputFrame,data,action_eq,Packet.source_cursor,modeled,taken,guard,pure,bind,Option.bind_some]
-    cases trace h k (bs.headD 0) (bs[1]?.getD 0) (present bs) (decide (160 ≤ k.toNat))
+  · simp only [valid,if_true,inputFrame,data,action_eq,Packet.firstByte_eq,Packet.source_cursor,modeled,taken,guard,pure,bind,Option.bind_some]
+    cases trace h k (bs.headD 0) (bs[1]?.getD 0) (present bs)
+      ((bs.drop 1).headD 0) ((bs.drop 2).headD 0) (decide (160 ≤ k.toNat))
       (decide (k.toNat/16=4 ∨ k.toNat=160 ∨ k.toNat=166))
       ((ReleaseBatch.u32 (bs.drop 1)).map fun p => (p.1,(bs.drop 1).length-p.2.length))
       ((ReleaseBatch.u32 (bs.drop 2)).map fun p => (p.1,(bs.drop 2).length-p.2.length)) <;> rfl
@@ -216,25 +237,25 @@ theorem read_eq (h k : UInt8) (bs : List UInt8) :
   rw [read_model]
   by_cases dst : h.toNat%16 < 15
   · by_cases ext : 160 ≤ k.toNat <;> by_cases age : k.toNat/16=4 ∨ k.toNat=160 ∨ k.toNat=166
-    all_goals cases bs with
-    | nil => simp [modeled,ReleaseControl.bankFrame,trace,dst,ext,age,present,guard,failure]
-    | cons a tail =>
-      cases tail with
-      | nil => by_cases escape : a=255 <;> simp [modeled,ReleaseControl.bankFrame,trace,taken,dst,ext,age,present,guard,failure,escape,
-          show (a.toNat=255) ↔ a=255 from @UInt8.toNat_inj a 255, show ReleaseBatch.u32 [] = none by rfl]
-      | cons b rest =>
-        by_cases ea : a=255 <;> by_cases eb : b=255 <;>
-          simp [modeled,ReleaseControl.bankFrame,trace,taken,dst,ext,age,present,guard,failure,ea,eb,
-            show (a.toNat=255) ↔ a=255 from @UInt8.toNat_inj a 255,show (b.toNat=255) ↔ b=255 from @UInt8.toNat_inj b 255]
-        all_goals
-          generalize val : ReleaseBatch.u32 _ = p
-          cases p with
-          | none => rfl
-          | some pair =>
-            obtain ⟨v,endBs⟩ := pair
-            have keep := skipped _ _ _ val
-            try simp only [List.length_cons] at keep
-            simp [Nat.add_comm 1,Nat.add_comm 2,List.drop_succ_cons,keep]
+    all_goals cases bs
+    all_goals try (rename_i a tail; cases tail)
+    all_goals try (rename_i b rest; cases rest)
+    all_goals
+      simp [modeled,ReleaseControl.bankFrame,ReleaseControl.bankBody,trace,taken,dst,ext,age,present,
+        guard,failure,← UInt8.toNat_inj,show ReleaseBatch.u32 [] = none by rfl]
+    all_goals
+      split <;> try rfl
+    all_goals
+      split <;> try rfl
+    all_goals
+      generalize val : ReleaseBatch.u32 _ = p
+      cases p with
+      | none => rfl
+      | some pair =>
+        obtain ⟨v,endBs⟩ := pair
+        have keep := skipped _ _ _ val
+        try simp only [List.length_cons,List.length_nil,Nat.zero_add] at keep
+        simp [Nat.add_comm 1,Nat.add_comm 2,List.drop_succ_cons,keep]
   · simp [modeled,ReleaseControl.bankFrame,dst,guard,failure]
 
 private def packed (h k : UInt8) (rest : List UInt8) :=
@@ -244,6 +265,10 @@ private def packed (h k : UInt8) (rest : List UInt8) :=
   funext h k rest
   simp only [read_eq,packed,Packet.read_eq]
 
+#guard (run body (inputFrame 0xb0 0x40 [0xf0,0,7])).map (fun f => (output f).2) == some 2
+#guard (run body (inputFrame 0xb0 0xa0 [8,0xf7,255,7])).map (fun f => (output f).2) == some 3
+#guard (run body (inputFrame 0xb0 0x40 [0xf0])).isNone
+#guard (run body (inputFrame 0xb0 0xa0 [8,0xf7])).isNone
 #guard (run body (inputFrame 0xb0 0x40 [255,128,1,7])).map (fun f => (output f).2) == some 3
 #guard (run body (inputFrame 0xb0 0xa0 [8,255,128,1,7])).map (fun f => (output f).2) == some 4
 #guard (run body (inputFrame 0xbf 0xa2 [8])).isNone
