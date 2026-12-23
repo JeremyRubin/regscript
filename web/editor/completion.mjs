@@ -1,4 +1,4 @@
-import {dequeInstructions, instructionNames, flatOnlyInstructions, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
+import {zeroSources, dequeInstructions, instructionNames, flatOnlyInstructions, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
 import {memoryDeclarations} from "./syntax.mjs";
 
 const descriptions = {
@@ -84,8 +84,8 @@ export function instructionHelp(line) {
 const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0]))];
 const timelocks = instructionNames.filter(name => name.startsWith("TIMELOCK ")).map(name => name.split(" ")[1]);
 const registers = Array.from({length: 15}, (_, i) => `r${i}`);
-const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`),
-  ...Array.from({length: 16}, (_, i) => `z${i}`)];
+const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`)];
+const flatZeros = Array.from({length: 16}, (_, i) => `z${i}`);
 const labels = {destination:"dst", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
@@ -136,7 +136,8 @@ function signature(name) {
 }
 
 function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque, bankSources) {
-  const scalar = insideLoop ? [...sources, "i"] : [...sources];
+  const scalar = [...sources, ...(deque ? zeroSources : flatZeros)];
+  if (insideLoop) scalar.push("i");
   if (bankSources && /^b/i.test(prefix)) {
     for (let id = 0; id < Math.min(banks, 8); ++id) {
       const ages = insideLoop ? [0, 1, 2, 3, 4, 5, "i", "oldest+i"] : [0, 1, 2, 3, 4, 5];
@@ -195,7 +196,7 @@ function operandHelp(field, name, arg) {
     case "memoryType": return "Use uN for a fixed width in bits or bytesW* for a maximum width in bytes.";
     case "memorySlot": return "Name the next memory region and give its positive capacity, such as b0[3].";
     case "rhs": return "Choose a scalar source or type 0x followed by literal byte pairs.";
-    case "src": return "Use a register, a byte constant (b0–b15), or a run of zeros (z0–z15).";
+    case "src": return "Use a register, a byte constant (b0–b15), or a zero vector.";
     case "vector": return "Add sources in order. Use a pop group to consume a suffix in oldest-first order.";
     case "node": return "Choose a scalar source or witness to read the node from the stream.";
     case "digestWidth": return "Enter the number of SHA-256 digest bytes to keep, from 1 to 32.";

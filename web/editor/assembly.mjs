@@ -57,6 +57,8 @@ export const dequeInstructions = [...BANK_OPS, ...memoryDeclarations, "BUDGET", 
 export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE", "RAW"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
+export const zeroSources = ['z""', "z256", "z2", "z3", "z4", "z5", "z6", "z7",
+    "z8", "z12", "z16", "z24", "z32", "z48", "z64", "z128"];
 const SLICE = ["bits", "bits[i]", "bytes", "bytes[i]"];
 
 // The editor reads the same operand grammar used to encode instructions.
@@ -124,6 +126,11 @@ function source(token, looping, deque) {
     if (token.toLowerCase() === "i") {
         if (!looping) invalid("The ordinal i requires an enclosing REPEAT.");
         return 48;
+    }
+    if (deque && /^z/i.test(token)) {
+        const index = zeroSources.indexOf(token.toLowerCase());
+        if (index < 0) invalid("Unknown zero vector. Use b0 for one zero byte.");
+        return 32 + index;
     }
     const constant = /^([bz])(\d+)$/i.exec(token);
     if (constant) return (constant[1].toLowerCase() === "b" ? 16 : 32) + integer(constant[2], 0, 15);
@@ -246,6 +253,36 @@ function encodeField(type, tokens, looping, out, deque) {
     }
 }
 
+function encodeSlice(dst, tokens, looping, out, deque) {
+    const mode = tokens.take("unit").toLowerCase();
+    const unit = SLICE.indexOf(mode);
+    if (unit < 0 || ((unit & 1) && !looping)) invalid("Invalid SLICE unit or loop context.");
+    const input = tokens.take("source");
+    if (input.toUpperCase() === "PROGRAM") {
+        const start = integer(tokens.take("start"), 0, 0x3fffff);
+        const length = integer(tokens.take("length"), 1, 520);
+        if (unit < 2 || integer(tokens.take("width"), 1, 520) !== length)
+            invalid("PROGRAM slices require bytes without padding.");
+        if (Math.max(start, length) <= 255) out.push(0x30 + dst, unit * 64 + 15, start, length);
+        else {
+            const field = start * 1024 + length;
+            out.push(0xb0 + dst, 0x16 + (unit & 1), field >>> 24, field >>> 16 & 255, field >>> 8 & 255, field & 255);
+        }
+        return;
+    }
+    const src = source(input, looping, deque);
+    if (src >= 64) invalid("Load a memory entry with BREAD before slicing it.");
+    const start = integer(tokens.take("start"));
+    const length = integer(tokens.take("length"));
+    const size = sliceWidth(mode, length);
+    const width = integer(tokens.take("width"), Math.max(1, size));
+    const flags = unit * 64 + src;
+    if (src < 15 && (width === size || [2, 4, 8].includes(width))) {
+        const pad = width === size ? 0 : Math.log2(width);
+        out.push(0x30 + dst, flags + 16 * pad, start, length);
+    } else out.push(0xb0 + dst, 0, flags, start, length, width);
+}
+
 function encodeInstruction(name, tokens, looping, out, deque) {
     if (BANK_OPS.includes(name) || name === "CALL") {
         if (!deque) invalid(`${name} requires a deque leaf.`);
@@ -258,6 +295,12 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     const spec = NAMES.get(name);
     if (!spec) invalid(`Unknown instruction "${name}".`);
     const dst = spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination", deque) : 0;
+    if (deque && name === "SLICE") return encodeSlice(dst, tokens, looping, out, deque);
+    if (deque && name === "SIZE") {
+        const src = tokens.take("source");
+        out.push(0xb0 + dst, 11, src.toUpperCase() === "PROGRAM" ? 15 : source(src, looping, deque));
+        return;
+    }
     if (deque && controls.has(name)) out.push(controls.get(name));
     else if (deque && name === "CONST") out.push(0x20 + dst);
     else {
@@ -438,7 +481,7 @@ class Reader {
 function showSource(value, reader, loops) {
     if (value < 15) return `r${value}`;
     if (value >= 16 && value <= 31) return `b${value - 16}`;
-    if (value >= 32 && value <= 47) return `z${value - 32}`;
+    if (value >= 32 && value <= 47) return reader.deque ? zeroSources[value - 32] : `z${value - 32}`;
     if (value === 48 && (loops || reader.deque?.routine)) return "i";
     if (reader.deque && value >= 0x40 && value < 0x80) {
         const mode = value & 7;
@@ -520,6 +563,39 @@ function decodeField(type, reader, loops, offset, value = type === "literal" ? r
     }
 }
 
+function decodeSlice(reader, loops, operation, dst) {
+    let mode, src, start, length, width;
+    if (operation === 0x16 || operation === 0x17) {
+        const field = reader.take(4).reduce((n, byte) => n * 256 + byte, 0);
+        mode = operation === 0x16 ? "bytes" : "bytes[i]";
+        src = "PROGRAM";
+        start = field >>> 10;
+        length = width = field & 1023;
+        if (Math.max(start, length) <= 255) reader.fail("Nonminimal PROGRAM slice.");
+        if (!length || length > 520) reader.fail("Invalid PROGRAM slice length.");
+    } else {
+        const flags = reader.byte();
+        mode = SLICE[flags >>> 6];
+        start = reader.byte();
+        length = reader.byte();
+        const size = sliceWidth(mode, length);
+        if (operation === 0) {
+            src = showSource(flags & 63, reader, loops);
+            width = reader.byte();
+            if ((flags & 63) < 15 && [size, 2, 4, 8].includes(width)) reader.fail("Nonminimal register slice.");
+        } else {
+            src = flags === 0x8f || flags === 0xcf ? "PROGRAM" : showSource(flags & 15, reader, loops);
+            const pad = flags >>> 4 & 3;
+            width = pad ? 1 << pad : size;
+            if (pad && width === size) reader.fail("Nonminimal slice width.");
+        }
+        if (!width || width < size) reader.fail("Invalid slice width.");
+    }
+    if (mode.endsWith("[i]") && !loops && !reader.deque.routine) reader.fail("Indexed SLICE outside REPEAT.");
+    const pad = width === sliceWidth(mode, length) ? "" : " PAD " + width;
+    return `SLICE ${mode.toUpperCase().replace("[I]", "[i]")} ${dst} ${src} ${start} ${length}${pad};`;
+}
+
 function decodeBlock(reader, lines, indent, loops, conditionals) {
     const emit = text => lines.push("  ".repeat(indent) + text);
     while (reader.pos < reader.end) {
@@ -577,16 +653,23 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             emit(`RAW ${hex(reader.bytes.subarray(start, reader.pos))}; # reserved TIMELOCK mode`);
             continue;
         }
+        if (reader.deque && (family === 3 || (family === 11 && [0, 0x16, 0x17].includes(operation)))) {
+            emit(decodeSlice(reader, loops, operation, dst === 15 ? "push(b0)" : `r${dst}`));
+            continue;
+        }
         const packed = reader.deque && packedControls.get(header);
         const spec = packed || (reader.deque && family === 2 ? NAMES.get("CONST") :
             (family === 11 ? POLICY : BASE).get(operation));
-        if (reader.deque && family === 11 && (operation === 0 || controls.has(spec?.name))) throw new Reserved(start);
+        if (reader.deque && family === 11 && controls.has(spec?.name)) throw new Reserved(start);
         if (reader.deque && family === 11 && flatOnlyInstructions.includes(spec?.name)) throw new Reserved(start);
         if (!spec || (!packed && !spec.destination && dst) || (spec.destination === "register" && dst === 15))
             throw new Reserved(start);
         const words = [spec.name];
         if (spec.destination) words.push(dst === 15 ? (reader.deque ? "push(b0)" : "stack") : `r${dst}`);
-        if (reader.deque && family === 1) {
+        if (reader.deque && spec.name === "SIZE") {
+            const selector = reader.byte();
+            words.push(selector === 15 ? "PROGRAM" : showSource(selector, reader, loops));
+        } else if (reader.deque && family === 1) {
             const field = reader.byte(), count = field >>> 5 || reader.byte();
             if (field < 32 && count > 0 && count < 8) reader.fail("Nonminimal hash selector count.");
             words.push(String(1 + (field & 31)));

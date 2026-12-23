@@ -336,3 +336,26 @@ test("extended counts and high routine IDs use one byte after the contribution",
     assert.deepEqual([...wire.slice(-2)], [0x5c, 128]);
     assert.deepEqual(assemble(disassemble(wire)), wire);
 });
+
+test("packed slice selectors, padding and program ranges round-trip", () => {
+    for (const [instruction, hex] of [
+        ["SLICE BYTES r2 r0 4 2", "32800402"],
+        ["SLICE BITS r2 r0 4 2 PAD 8", "32300402"],
+        ["SLICE BYTES r2 z256 0 1", "b200a1000101"],
+        ["SLICE BYTES r2 r1 0 4 PAD 6", "b20081000406"],
+        ["SLICE BYTES r0 PROGRAM 0 5", "308f0005"],
+        ["SLICE BYTES r0 PROGRAM 256 520", "b01600040208"],
+        ["SLICE BYTES r0 PROGRAM 4194303 520", "b016fffffe08"],
+        ["SIZE r0 PROGRAM", "b00b0f"],
+        ['JOIN r0 z"" b0 z2 z12 z32 z128 z256', "6007201022292c2f21"]
+    ]) {
+        const source = `MAIN {\n  ${instruction};\n}`;
+        const wire = assemble(source);
+        assert.equal(Buffer.from(wire).toString("hex"), "00" + hex);
+        assert.equal(disassemble(wire), source);
+    }
+    for (const hex of ["0030900002", "00b00080000404", "00b01600000005"])
+        assert.throws(() => disassemble(Buffer.from(hex, "hex")), /Nonminimal/);
+    for (const operand of ["z0", "z1", "z15"])
+        assert.throws(() => assemble(`MAIN { VERIFY ${operand}; }`), /zero vector/);
+});
