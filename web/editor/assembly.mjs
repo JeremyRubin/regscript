@@ -865,16 +865,19 @@ function encodeAge(token, looping, cursorBanks, bank) {
     }
     const extended = token.toLowerCase().startsWith("long:");
     const value = integer(extended ? token.slice(5) : token, 0, 0xffffffff);
-    return extended || value > 63 ? [0xff, ...uleb(value)] : [value];
+    if (extended || value > 2111) return [0xff, ...uleb(value)];
+    if (value < 64) return [value];
+    return [0xf0 + (value & 7), (value - 64) >> 3];
 }
 
 function decodeAge(reader, looping, bank) {
     const n = reader.byte();
     if (n < 64) return n;
+    if (n >= 0xf0 && n <= 0xf7) return 64 + (n - 0xf0) + 8 * reader.byte();
     if (n === 0xf8) return decodeCursor(reader, readUleb(reader), bank);
     if (n === 0xff) {
         const value = readUleb(reader);
-        return value < 64 ? `long:${value}` : value;
+        return value <= 2111 ? `long:${value}` : value;
     }
     if (n >= 0xc0 && n <= 0xce) return `r${n - 0xc0}`;
     if (!looping) reader.fail("Indexed BREAD requires a loop ordinal.");

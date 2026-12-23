@@ -140,7 +140,7 @@ test("declared bank operations, shared routine ordinal and fused selectors round
     const source = [
         "EMPTY u64 m0[6];", "EMPTY bytes32* m1[3];", "ROUTINE f0 {", "  MOVE r0 i;", "  BREAD r4 m0 2i+7;", "}",
         "MAIN {", "  PUSH m0 r1;", "  WRITE m1 r0;", "  BREAD r1 long:m0 long:5;",
-        "  BREAD r2 m17 330;", "  POP r2 m0;", "  POPFRONT r3 m0;", "  COUNT r4 m0;",
+        "  BREAD r2 m17 long:330;", "  POP r2 m0;", "  POPFRONT r3 m0;", "  COUNT r4 m0;",
         "  REPEAT(0..=5) {", "    CALL f0;", "    ADD r5 m0[i] m1[oldest+i];", "  }",
         "  JOIN r1 m1[0] m0[5];", "  BREAD r0 m1 r3;", "}"
     ].join("\n");
@@ -154,6 +154,19 @@ test("declared bank operations, shared routine ordinal and fused selectors round
                      [1, 3, 4, 4, 5, 5, 8, 8, 20]);
     assert.throws(() => assemble("PUSH m0 r1;", flat), /requires a deque leaf/);
     assert.throws(() => assemble("MOVE r0 m0[0];", flat), /requires a deque leaf/);
+});
+
+test("BREAD and BWRITE use compact immediate ages and preserve explicit long forms", () => {
+    for (const [age, wire] of [
+        [63, "3f"], [64, "f000"], [71, "f700"], [72, "f001"], [2111, "f7ff"], [2112, "ffc010"],
+        ["long:64", "ff40"], ["long:2111", "ffbf10"]
+    ]) {
+        const source = `MAIN {\n  BREAD r0 m0 ${age};\n  BWRITE m0 ${age} r1;\n}`;
+        const bytes = Buffer.from(`00b040${wire}b1a600${wire}`, "hex");
+        assert.deepEqual(Buffer.from(assemble(source)), bytes);
+        assert.equal(disassemble(bytes), source);
+    }
+    assert.throws(() => disassemble(Buffer.from("00b040f0", "hex")), /Truncated/);
 });
 
 test("deque directory, routine and selector diagnostics retain line and byte context", () => {
