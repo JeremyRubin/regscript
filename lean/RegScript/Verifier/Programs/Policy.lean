@@ -1719,6 +1719,61 @@ def rsPolicyOp : Program :=
                 (.ret (.call b callSchnorr [(.load m), (.load r), (.load dst)]))),
               (.fallback (.ret (.convert .truth b .no)))]))])⟩
 
+def accumulate : Program :=
+  let product : Expr := .param "product" "RsProduct"
+  let low : Expr := .dot "low" w64 product
+  let high : Expr := .dot "high" w64 product
+  let add := fun name =>
+    let value : Expr := .load (.param name w64)
+    [Stmt.eval (.update "+=" w64 w64 low value),
+     Stmt.eval (.update "+=" w64 w64 high
+       (.convert .integral w64 (.op "<" i (.load low) value)))]
+  ⟨"rs_accumulate", "RsProduct", "static inline ",
+    [.named "product" "RsProduct", .named "c" w64, .named "d" w64],
+    .block (add "c" ++ add "d" ++ [.ret (.load product)])⟩
+
+def packedProduct : Program :=
+  let m : Expr := .load (.param "m" "Machine *")
+  let r : Expr := .load (.param "r" "Reader *")
+  let op : Expr := .load (.param "op" u)
+  let high : Expr := .var "high" w8
+  let acc : Expr := .load (.var "accumulate" b)
+  let product : Expr := .var "product" "RsProduct"
+  let word := fun name => Expr.load (.var name w64)
+  let missing := fun name => Expr.unary "!" i (.call b callNumericOperand
+    [m, r, .unary "&" "uint64_t *" (.var name w64)])
+  let failIf := fun test => Stmt.branch test (.ret (.convert .truth b .no)) .absent
+  let write := fun dst field => Expr.convert .integral i (.call b callWriteWord
+    [m, dst, .load (.dot field w64 product)])
+  let callAcc : Expr := .convert .function "RsProduct (*)(RsProduct, uint64_t, uint64_t)"
+    (.fn "rs_accumulate" "RsProduct (RsProduct, uint64_t, uint64_t)")
+  ⟨"rs_packed_product", b, "",
+    [.named "m" "Machine *", .named "r" "Reader *", .named "op" u, .named "dst" u],
+    .block [
+      .declare [.initialized "high" w8 (.convert .integral w8
+        (.op "&" u op (.convert .integral u (.num 15 i))))],
+      .declare [.named "a" w64, .named "b" w64, .named "c" w64, .named "d" w64],
+      .declare [.initialized "accumulate" b (.convert .truth b
+        (.op "==" i op (.convert .integral u (.num 12 i))))],
+      failIf (.op "&&" i (.convert .integral i acc) (.group (.op "||" i
+        (.unary "!" i (.call b callRsByte [r, .unary "&" "uint8_t *" high]))
+        (.op ">" i (.convert .integral i (.load high)) (.num 15 i))))),
+      failIf (.op "||" i (.op "||" i
+        (.unary "!" i (.call b callDebit [m, .convert .integral sz
+          (.cond i (.convert .integral i acc) (.num 2 i) (.num 1 i))]))
+        (missing "a")) (missing "b")),
+      .declare [.initialized "product" "RsProduct" (.init "RsProduct"
+        [.op "*" w64 (word "a") (word "b"), .call w64 callProductHigh [word "a", word "b"]])],
+      .branch acc (.block [
+        failIf (.op "||" i (missing "c") (missing "d")),
+        .eval (.op "=" "RsProduct" product
+          (.call "RsProduct" callAcc [.load product, word "c", word "d"]))]) .absent,
+      .ret (.convert .truth b (.op "&&" i
+        (write (.convert .integral u (.load high)) "high")
+        (write (.load (.param "dst" u)) "low"))) ]⟩
+
+def headerPrograms := [accumulate]
+
 def programs := [
   scriptNumber,
   encodeScriptNumber,
@@ -1735,6 +1790,7 @@ def programs := [
   loadCurve,
   schnorr,
   timelock,
-  rsPolicyOp]
+  rsPolicyOp,
+  packedProduct]
 
 end RegScript.RestrictedC.Verifier.Policy

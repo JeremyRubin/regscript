@@ -149,14 +149,15 @@ static bool numeric_operand(Machine *m, Reader *r, uint64_t *out)
 }
 /* END Lean: numeric_operand */
 
+/* BEGIN Lean: rs_packed_product */
 bool rs_packed_product(Machine *m, Reader *r, unsigned op, unsigned dst)
 {
     uint8_t high = op & 15;
     uint64_t a, b, c, d;
-    bool accumulate = op == 0x0c;
+    bool accumulate = op == 12;
     if (accumulate && (!rs_byte(r, &high) || high > 15)) return false;
-    if (!debit(m, accumulate ? 2 : 1) || !numeric_operand(m, r, &a) ||
-            !numeric_operand(m, r, &b)) return false;
+    if (!debit(m, accumulate ? 2 : 1) || !numeric_operand(m, r, &a) || !numeric_operand(m,
+            r, &b)) return false;
     RsProduct product = {a * b, product_high(a, b)};
     if (accumulate) {
         if (!numeric_operand(m, r, &c) || !numeric_operand(m, r, &d)) return false;
@@ -164,6 +165,7 @@ bool rs_packed_product(Machine *m, Reader *r, unsigned op, unsigned dst)
     }
     return write_word(m, high, product.high) && write_word(m, dst, product.low);
 }
+/* END Lean: rs_packed_product */
 
 /* BEGIN Lean: arithmetic */
 static bool arithmetic(Machine *m, Reader *r, unsigned kind, unsigned dst)

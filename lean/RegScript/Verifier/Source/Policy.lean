@@ -96,4 +96,12 @@ theorem rs_policy_op_source :
       rsPolicyOp.tree false abi := by
   first | exact ⟨.ullong, rfl⟩ | exact ⟨.ulong, rfl⟩
 
+theorem packed_product_source :
+    cTree! "policy.c" "rs_packed_product" ["-D_FORTIFY_SOURCE=0"] =
+      packedProduct.tree false := rfl
+
+theorem accumulate_source :
+    cTree! "policy.c" "rs_accumulate" ["-D_FORTIFY_SOURCE=0"] =
+      accumulate.tree false := rfl
+
 end RegScript.RestrictedC.Verifier.Policy

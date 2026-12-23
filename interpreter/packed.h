@@ -104,6 +104,7 @@ static inline bool rs_slice_fields(Reader *r, unsigned form, RsSlice *out)
 /* Both addends have unit weight. The maximum exact result is 2^128-1. */
 typedef struct { uint64_t low, high; } RsProduct;
 
+/* BEGIN Lean: rs_accumulate */
 static inline RsProduct rs_accumulate(RsProduct product, uint64_t c, uint64_t d)
 {
     product.low += c;
@@ -112,6 +113,7 @@ static inline RsProduct rs_accumulate(RsProduct product, uint64_t c, uint64_t d)
     product.high += product.low < d;
     return product;
 }
+/* END Lean: rs_accumulate */
 
 static inline unsigned byte_distance(unsigned a, unsigned b)
 {
