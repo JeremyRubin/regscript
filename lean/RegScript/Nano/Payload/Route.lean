@@ -5,10 +5,10 @@ namespace RegScript.NanoBase.WalkPayload
 open CandidateProbe ControlBranch TapeWalk
 
 inductive Kind where
-  | argument | reserved1 | reserved2 | read32 | compact
+  | argument | read32 | compact
 
 def Kind.code : Kind → UInt8
-  | .argument => 1 | .reserved1 => 30 | .reserved2 => 31 | .read32 => 42 | .compact => 43
+  | .argument => 1 | .read32 => 42 | .compact => 43
 
 /-- The byte selected from the admitted code passes all the ordinary,
 arithmetic, stack and hash dispatchers before entering the payload arm. -/
