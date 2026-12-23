@@ -15,7 +15,7 @@
 A Pay-to-Merkle-Root (P2MR) output commits to a decoded program.
 A spender can supply it raw or in a restricted Zstandard encoding
 without changing its signature digest. The batched Recursive Stwo
-verifier shrinks from 107,297 bytes to 5,786 bytes including framing.
+verifier shrinks from 106,540 bytes to 5,837 bytes including framing.
 
 A validator can keep up to 128 KiB of decoded code. Smaller programs
 fit in that buffer. For larger compressed programs a witness-supplied
@@ -444,14 +444,15 @@ execution.
 
 | Layout | Decoded B | Program item B | Schedule B included | Witness B | Decode µs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Batched calls | 107,297 | 5,786 | 0 | 230,693 | 20.0 |
-| Plain calls | 224,222 | 17,648 | 35 | 242,555 | 90.1 |
+| Batched calls | 106,540 | 5,837 | 0 | 230,744 | 20.3 |
+| Plain calls | 195,209 | 17,580 | 24 | 242,487 | 92.5 |
 
-The batched program saves 394 item bytes by using the full resident
-buffer compared with a 16 KiB window. Plain calls need at most 61 of
-64 slots for the combined match and execution reads. Across the 76
-RegScript playground inputs, compact Zstd reduces 17 witnesses.
-The rest stay raw. [Decoder and corpus measurements](studies/stark/zstd16/README.md) ·
+The batched program fits in the resident buffer. Plain calls need at
+most 56 of 64 slots for the combined match and execution reads.
+[Packed replay measurements](studies/stark/zstd16/README.md#packed-stwo-replay)
+
+In the earlier 76-input RegScript playground study, compact Zstd
+reduced 17 witnesses. The rest stayed raw.
 [Per-input sizes](studies/stark/zstd16/sizes.csv) ·
 [Earlier codec study](studies/stark/4half.md)
 

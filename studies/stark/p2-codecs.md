@@ -1,5 +1,7 @@
 # Comparing codecs under the P2 page limit
 
+This study used the earlier instruction encoding. See the [packed replay](zstd16/README.md#packed-stwo-replay) for current sizes.
+
 Zstandard level 20 reduced the plain-call program item by **2,551 bytes**
 and took **71 µs** to decode on the test machine, compared with **150 µs**
 for 4HALF. That saves 13.4% of the item and 1.05% of the full witness.
@@ -158,14 +160,15 @@ From the repository root, set `$STWO` to the
 python3 -B studies/stark/check_codec_pages.py "$STWO"
 ```
 
-The [checker](check_codec_pages.py) recompiles both programs, verifies
+The [checker](check_codec_pages.py) now uses the [packed program histories](packed-codecs.csv).
+It recompiles both programs, verifies
 their digests, combines the recorded histories with fresh VM reads,
 packs the schedules and verifies the receipts and size accounting.
 It takes decoder histories and timings as measurements. It does not
 extract those histories again or time the codecs.
 
 To compare the default Zstd and 192 KiB LZMA1 stream digests with
-the CSV, use either replay's `program.bin` as `$PROGRAM`.
+the historical CSV, use the corresponding historical `program.bin` as `$PROGRAM`.
 
 ```sh
 zstd -qc --single-thread --ultra -20 --no-check "$PROGRAM" | shasum -a 256

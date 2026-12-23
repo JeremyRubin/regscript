@@ -2,7 +2,7 @@
 
 The original Recursive Stwo verifier in this study compresses to **5,866 bytes** in
 4HALF, down from 6,054 bytes for the earlier routine verifier. Both
-check the same 224,896 bytes of proof and hints. The RegScript program
+check the same 224,896 bytes of proof and hints. That earlier RegScript program
 reserves 36,379 bytes for memory entries and 72 bytes for 18
 cursors that track which entries to read. The C and Python interpreters
 both check the program commitment and run the proof through leaf `0xda`.
@@ -13,13 +13,15 @@ both check the program commitment and run the proof through leaf `0xda`.
 
 The [current transport replay](../p2mr-program-compression.md#compression-measurements)
 uses compact Zstd. Both interpreters agree on the verifier's
-execution receipt. The scheduled plain-call item includes 35 bytes of
+execution receipt and all 9,491 hash inputs. Both layouts reserve
+38,566 bytes for memory entries. The batched layout uses up to 17
+cursors (68 bytes). The scheduled plain-call item includes 24 bytes of
 [page choices](stark/page-scheduling.md).
 
 | Layout | Decoded B | Item B | Witness B | Weight WU | Default CU | Executed ticks |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Batched | 107,297 | 5,786 | 230,693 | 231,071 | 230,857 | 720,814 |
-| Plain calls | 224,222 | 17,648 | 242,555 | 242,933 | 242,719 | 709,312 |
+| Batched | 106,540 | 5,837 | 230,744 | 231,122 | 230,908 | 711,265 |
+| Plain calls | 195,209 | 17,580 | 242,487 | 242,865 | 242,651 | 696,321 |
 
 Use Python 3.14, libzstd 1.5.7 and the [pinned fixture](stark/README.md#reproduce).
 Each replay writes `spend.z16.hex` and its raw control `spend.hex`.

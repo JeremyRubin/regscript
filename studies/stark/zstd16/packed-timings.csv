@@ -1,0 +1,9 @@
+layout,decoder,p10_us,median_us,p90_us
+batch,4HALF,48.092,48.442,55.895
+batch,libzstd,15.322,15.421,17.023
+batch,libzstd-static,15.283,15.410,17.934
+batch,z16,20.142,20.270,23.666
+plain,4HALF,149.969,151.349,153.612
+plain,libzstd,72.962,73.102,73.391
+plain,libzstd-static,72.853,73.079,73.243
+plain,z16-P2,91.429,92.459,93.103

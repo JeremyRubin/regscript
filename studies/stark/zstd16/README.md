@@ -1,5 +1,35 @@
 # Compact Zstd for resident and scheduled programs
 
+## Packed Stwo replay
+
+The two verifiers check the same 224,896 proof bytes. The packed batched
+program fits in the 128 KiB resident buffer. The plain program needs
+24 bytes of page choices, included in the compact item.
+
+| Layout | Raw B | 4HALF item B | Framed Zstd item B | Compact item B | Compact witness B | Median decode µs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Batched | 106,540 | 5,932 | 5,844 | 5,837 | 230,744 | 20.3 |
+| Plain | 195,209 | 19,075 | 17,589 | 17,580 | 242,487 | 92.5 |
+
+Compared with the previous encoding, the batched program shrank by
+757 raw bytes and grew by 51 compact bytes. The plain program shrank
+by 29,013 raw bytes and 68 compact bytes. Both packed programs use
+the same level 20 encoder and libzstd 1.5.7. The C decoder timings
+were collected on an Apple M4 and exclude VM execution.
+
+[Sizes](packed-sizes.csv) · [Timings](packed-timings.csv) ·
+[Frame hashes and page lifetimes](../packed-codecs.csv)
+
+The resident Zstd row retains all 53 pages through the end of the block.
+The scheduled row uses the last match reads from `z16_plan`. Combining
+those reads with the execution trace requires at most 56 live slots.
+The 4HALF rows use match reads from the reference decoder.
+
+## Earlier encoding study
+
+The remaining sections describe the earlier program and site fixtures.
+The current benchmark uses the packed programs above.
+
 **When the whole program fits in memory, use it all as match history.**
 The 107,297-byte batched Stwo program fits in the 128 KiB output pool.
 Encoding it as one block saves 394 bytes over a 16 KiB window without

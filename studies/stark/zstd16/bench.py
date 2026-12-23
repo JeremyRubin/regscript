@@ -77,7 +77,7 @@ def compact_item(out, name, program, frame, tape=b"", plan=None):
 def stwo(upstream, out, parser, sizes):
     profile, chunks, _ = upstream_fixture(upstream)
     proof = b"".join(chunks)
-    with (STARK / "p2-codecs.csv").open(newline="") as f:
+    with (STARK / "packed-codecs.csv").open(newline="") as f:
         rows = {(r["layout"], r["codec"]): r for r in csv.DictReader(f)}
     for layout, digest in PROGRAMS.items():
         program, _, _ = compile_program(profile, batched=layout == "batch")
