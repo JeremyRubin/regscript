@@ -50,10 +50,13 @@ private def check (head : UInt8) (args stream : Bytes) (pos fuel : Nat) (stackWi
 
 #guard check 1 [2] [0,74,15] 1 0
 #guard check 1 [0] [] 0 2 && check 0 [3] [1,2] 0 3
-#guard check 176 [0,2,11,22] [] 0 1 && check 176 [0,2,11,22] [] 0 0
+#guard check 32 [2,11,22] [] 0 1 && check 32 [2,11,22] [] 0 0
+#guard check 32 [0] [] 0 0 && check 47 [2,11,22] [] 0 1
+#guard check 32 [255,0] [] 0 4 && check 32 [255,1] [] 0 4 && check 32 [255,2] [] 0 4
+#guard check 32 [255,0] [] 0 3 && check 32 [255] [] 0 4 && check 32 [255,0,0] [] 0 4
 #guard check 178 [1] [99,2,74,15] 1 1 && check 177 [1] [253,1,0,35] 0 1
 #guard check 191 [1] [2,74,15] 0 1 && check 191 [1] [1,74] 0 1
-#guard check 176 [0,253,0] [] 0 1 && check 176 [0,2,11] [] 0 1
+#guard check 32 [253,0] [] 0 1 && check 32 [2,11] [] 0 1
 #guard check 176 [30,123] [] 0 0 && check 176 [31] [] 0 0
 
 #guard check 176 [42] [88,1,2,3,4] 1 1 && check 176 [42] [1,2,3] 0 1

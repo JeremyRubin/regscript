@@ -1,3 +1,4 @@
+import RegScript.ReleaseConstant
 import RegScript.Nano.Segments.LiteralRow
 import RegScript.Nano.Walk.Value
 
@@ -60,11 +61,24 @@ def read (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (pc len : Nat) : Pl
   else WalkValue.fail
 
 def inline (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (pc len : Nat) : Plan m :=
-  if len<3 then WalkValue.fail else
-    .compact (fun j => byteAt p p.code (pc+2+j)) (len-2) (min 520 (len-3))
-      (fun count used => if 2+used+count=len then
-        (p.fee.plan (VM.units count)).seq (putRow p stack dst (LiteralRow.pins p.code (pc+2+used) count))
+  if len<2 then WalkValue.fail else
+    .compact (fun j => byteAt p p.code (pc+1+j)) (len-1) (min 520 (len-2))
+      (fun count used => if 1+used+count=len then
+        (p.fee.plan (VM.units count)).seq (putRow p stack dst (LiteralRow.pins p.code (pc+1+used) count))
         else WalkValue.fail) (fun _ => WalkValue.fail)
+
+/-- The only executable escapes have a one-byte canonical id.
+Larger ids terminate the scan before dispatch. -/
+def constantPlan (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (pc len : Nat) : Plan m :=
+  if len<2 then WalkValue.fail else
+  .word (byteAt p p.code (pc+1)) 255 fun first =>
+    if first=255 then
+      if len=3 then .word (byteAt p p.code (pc+2)) 2 fun id =>
+        match ReleaseMachine.specialStrings[id]? with
+        | some value => (p.fee.plan 4).seq (putRow p stack dst (OperandFrame.constant value))
+        | none => WalkValue.fail
+      else WalkValue.fail
+    else inline p stack dst pc len
 
 def argument (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (len : Nat) : Plan m :=
   if len=2 then seek p fun pos =>
@@ -101,8 +115,8 @@ def plan (p : Ports n m bs cs) (stack : 0<bs) (next : UInt8 → Nat → Nat → 
   let dst : Fin 16 := ⟨head.toNat%16,Nat.mod_lt _ (by decide)⟩
   match head.toNat/16 with
   | 0 => read p stack dst pc len
+  | 2 => constantPlan p stack dst pc len
   | 11 => .word (byteAt p p.code (pc+1)) 255 fun
-    | 0 => inline p stack dst pc len
     | 1 => argument p stack dst len
     | 42 => readWord p stack dst false len
     | 43 => readWord p stack dst true len
