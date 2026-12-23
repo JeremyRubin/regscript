@@ -491,3 +491,81 @@ test("a numeric forward reference may be the only byte-preserving spelling", () 
     assert.match(source, /PROGRAM 256 1;/);
     assert.deepEqual(assemble(source), wire);
 });
+
+test("nested code blocks name encoded statements while the debugger maps their instructions", () => {
+    const source = `ROUTINE f0 {
+  CODEBLOCK @outer {
+    CODEBLOCK @head { READ r0 1; }
+    IF b1 { CONST r0 0x010203 AS @data; } ELSE { READ r1 2; }
+  }
+}
+MAIN {
+  SLICE BYTES r0 PROGRAM @outer;
+  SLICE BYTES r1 PROGRAM @head[1..];
+  SLICE BYTES r2 PROGRAM @data[0 .. 2];
+  SLICE BYTES r3 PROGRAM @head.end @head.length;
+  SLICE BYTES r4 PROGRAM 0 @outer.start;
+  SLICE BYTES r5 PROGRAM @data;
+}`;
+    const mapped = assembleWithMap(source);
+    assert.deepEqual(mapped.bytes, assemble(`ROUTINE f0 {
+      READ r0 1; IF b1 { CONST r0 0x010203; } ELSE { READ r1 2; }
+    } MAIN {
+      SLICE BYTES r0 PROGRAM 2 13;
+      SLICE BYTES r1 PROGRAM 3 1;
+      SLICE BYTES r2 PROGRAM 10 2;
+      SLICE BYTES r3 PROGRAM 4 2;
+      SLICE BYTES r4 PROGRAM 0 2;
+      SLICE BYTES r5 PROGRAM 10 3;
+    }`));
+    for (const [offset, line, text] of [[2, 3, "READ r0 1;"], [11, 4, "CONST r0 0x010203 AS @data;"],
+        [15, 8, "SLICE BYTES r0 PROGRAM @outer;"]]) {
+        const statement = mapped.sourceAt(offset);
+        assert.equal(statement.line, line);
+        assert.equal(source.slice(statement.from, statement.to), text);
+    }
+});
+
+test("large code blocks can be read in bounded pieces across instructions", () => {
+    const data = "ab".repeat(520);
+    const bytes = assemble(`MAIN {
+      SLICE BYTES r1 PROGRAM @large[..520];
+      SLICE BYTES r2 PROGRAM @large[520..];
+      CODEBLOCK @large { CONST r0 0x${data}; }
+    }`);
+    assert.deepEqual(bytes, assemble(`MAIN {
+      SLICE BYTES r1 PROGRAM 13 520;
+      SLICE BYTES r2 PROGRAM 533 4;
+      CONST r0 0x${data};
+    }`));
+});
+
+test("inferred widths converge even when a slice includes itself and grows the directory", () => {
+    const fill = "ab".repeat(121);
+    // The initially four-byte reference grows f0 from 127 to 129 bytes.
+    // Its wider directory moves @all by one and the reference adds two bytes to @all.
+    const bytes = assemble(`ROUTINE f0 {
+      CODEBLOCK @all { SLICE BYTES r0 PROGRAM @late; CONST r0 0x${fill}; }
+    } MAIN {
+      CODEBLOCK @late { CONST r1 0x${"cd".repeat(254)}; }
+      SLICE BYTES r2 PROGRAM @all;
+    }`);
+    assert.deepEqual(bytes, assemble(`ROUTINE f0 {
+      SLICE BYTES r0 PROGRAM 132 258; CONST r0 0x${fill};
+    } MAIN { CONST r1 0x${"cd".repeat(254)}; SLICE BYTES r2 PROGRAM 3 129; }`));
+    assert.deepEqual(assemble("MAIN { CODEBLOCK @self { SLICE BYTES r0 PROGRAM @self; } }"),
+        Uint8Array.of(0, 0x30, 0x8f, 1, 4));
+});
+
+test("code block definitions and relative slices reject ambiguous or invalid spans", () => {
+    for (const statement of [
+        "CODEBLOCK @a {}", "CODEBLOCK @bad-name { READ r0 1; }", "CODEBLOCK @a { RAW 0x; }",
+        "CODEBLOCK @a { CONST r0 0x12 AS @a; }", "CODEBLOCK @a { CODEBLOCK @a { READ r0 1; } }",
+        "SLICE BYTES r0 PROGRAM @missing;", "BATCH(0..=0) { CODEBLOCK @a { INVOKE f0; } }",
+        "CODEBLOCK @big { CONST r0 0x" + "ab".repeat(520) + "; } SLICE BYTES r1 PROGRAM @big;"
+    ]) assert.throws(() => assemble(`MAIN { ${statement} }`), AssemblyError);
+    for (const expression of ["@a[1..1]", "@a[2..1]", "@a[1..3]", "@a[1..2] 1", "@a[1]",
+        "@a[-1..]", "@a 3", "@a.start", "@a.size 1", "@a @missing.length", "@a 1 PAD 1"])
+        assert.throws(() => assemble(`MAIN { CODEBLOCK @a { READ r0 1; }\nSLICE BYTES r1 PROGRAM ${expression}; }`),
+            error => error instanceof AssemblyError && error.line === 2);
+});

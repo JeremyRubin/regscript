@@ -301,7 +301,7 @@ selector list denotes either one scalar source or a group of entries from memory
 | Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b`, `MULADD lowDst highDst a b c d`, `ACC lowReg highReg a b` |
 | Word conversion | `UNPACK dst src format`, `PACK dst src format`, `PACKCOMPACT dst src` |
 | Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
-| Program reads | `SIZE dst PROGRAM`, `SLICE BYTES dst PROGRAM start length` |
+| Program reads | `SIZE dst PROGRAM`, `SLICE BYTES dst PROGRAM start length`, `SLICE BYTES dst PROGRAM @name[lo..hi]` |
 | Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS`, or `REL_TIME512`. |
 | Transaction signatures | `SIGHASH dst type` (literal or one-byte register, optional `&#124;CODEPOSITION`), `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
@@ -322,21 +322,34 @@ external encoding with `scriptnum` (minimal signed Script number), `ule`
 (unsigned little-endian) or `ube` (unsigned big-endian). `PACKCOMPACT`
 writes CompactSize bytes to its destination.
 
-Use a case-sensitive label to read a literal from the decoded program.
-The label points to the first payload byte, even inside a skipped block.
-The assembler resolves offsets after laying out all routines and main.
-The bytes preserve only the offset. Disassembly generates names such as
-`@label_1` for references to the start of a nonempty literal. Other
-offsets stay numeric, as do offsets that require numeric assembly
-to preserve the original bytes.
+Use `AS @name` to name a literal payload or `CODEBLOCK @name { … }`
+to name a run of complete statements. Labels are case-sensitive. They
+take no space in the program and work even in skipped code.
 
 ```regscript
 MAIN {
-  IF z"" { CONST r0 0x616263 AS @text; }
-  SLICE BYTES r1 PROGRAM @text 3;
+  IF z"" {
+    CODEBLOCK @data { CONST r0 0x616263 AS @text; }
+  }
+  SLICE BYTES r1 PROGRAM @text;
+  SLICE BYTES r2 PROGRAM @data[..2];
   VERIFY_EQUAL r1 0x616263;
+  VERIFY_EQUAL r2 0x2003;
 }
 ```
+
+Here `@text` selects the three literal bytes. `@data[..2]` selects
+the instruction header and length. You can nest code blocks and read
+overlapping parts of them. `@data[1..3]` starts at byte 1 and ends before
+byte 3. Each read must fit in 1–520 bytes. For a 700-byte block,
+use `@body[..520]` and `@body[520..]`.
+
+In the two-operand form, use `@name.start`, `@name.end` (exclusive)
+or `@name.length` for either number. The assembler calculates the final
+values across routines and main. The bytes store just the offset and
+length. Disassembly generates names such as `@label_1` for references
+to literal payloads and keeps numeric offsets when needed to preserve
+the original bytes.
 
 Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.
 

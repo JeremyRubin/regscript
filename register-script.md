@@ -117,6 +117,7 @@ routine     = "ROUTINE" routine-id block
             | "ROUTINE" routine-id "=" previous-routine-id ";"
 block       = "{" {statement} "}"
 statement   = instruction ";"
+            | "CODEBLOCK" label block
             | "IF" word-source block ["ELSE" block]
             | "REPEAT" "(" "0..=" last ")" block
             | batch
@@ -159,7 +160,9 @@ encoded program.
 | `slice-unit` | `bits`, `bytes`, `bits[i]` or `bytes[i]`. The indexed forms require an active loop. |
 | `byte-unit` | `bytes` or `bytes[i]`. |
 | `label` | `@` followed by a case-sensitive name of ASCII letters, digits and underscores, beginning with a letter. |
-| `program-offset` | An unsigned 22-bit byte offset in decimal or hexadecimal, or a `label` on a `CONST` payload. |
+| `program-offset` | An unsigned 22-bit byte offset, a label naming its start, or a numeric label property. |
+| `program-length` | A byte count from 1 through 520, given as a number or a numeric label property. |
+| `program-range` | A label on a `CODEBLOCK` or `CONST` payload, optionally followed by a half-open byte range such as `[2..5]`. |
 | `vector` | Zero or more scalar or `pop(m0):N` operands, with at most 64 expanded segments. |
 | `equality-source` | A scalar or a hex literal of 0–255 bytes. |
 | `word-format` | `scriptnum`, `ule` or `ube`. |
@@ -524,7 +527,8 @@ to add or remove entries.
 | `SIZE (dst:dest) PROGRAM` | Return `BE(D,8)`, where `D` is the byte length of the entire authenticated decoded program. |
 | `JOIN (dst:dest) (segments:vector)` | Concatenate the segments. Require at most 520 output bytes. |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8[1..255])]` | Extract a field from the source using the units and output width described below. |
-| `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:u16[1..520])` | Copy `length` bytes from the authenticated decoded program. |
+| `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | Copy `length` bytes from the authenticated decoded program. |
+| `SLICE (unit:byte-unit) (dst:dest) PROGRAM (range:program-range)` | Assemble the same instruction using the selected offset and length. |
 | `JOIN_BITS (dst:dest) (high:scalar[0..8]) (low:scalar[0..8]) (shift:u8[0..64]) (out:u8[1..8])` | Both sources have at most eight bytes. Return `BE((high << shift) + low,out)` using their unsigned values. Require `shift ≤ 64`, `low < 2^shift`, and `1 ≤ out ≤ 8`. |
 | `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8[1..8]) (count:u8[1..64])` | Read `count` consecutive unsigned `width`-bit fields of `src`, starting at bit `offset`. Return one byte per field, in order. Require `1 ≤ width ≤ 8`, `1 ≤ count ≤ 64`, and that the fields fit the source. |
 | `BYTEREV (dst:dest) (src:scalar)` | Reverse the order of bytes, preserving the bit order within each byte. |
@@ -574,9 +578,14 @@ For example, this five-byte program copies itself into `r0`.
 MAIN { SLICE BYTES r0 PROGRAM 0 5; }    # 00 30 8f 00 05
 ```
 
-`AS @name` is an assembly hint. It emits no bytes and names the offset
-immediately after the literal's length field. Names must be unique across
-the program. A reference encodes only the absolute offset. A slice can read a
+##### Naming program bytes
+
+`CONST … AS @name` names just the literal payload, beginning immediately
+after the length field. `CODEBLOCK @name { … }` names the encoded bytes of
+one or more complete statements in main or a routine. Blocks can nest.
+Wrapping an `IF`, `REPEAT` or `BATCH` includes its header and entire body.
+Names must be unique across the program. Both annotations emit zero bytes
+and have no effect on execution. A slice can read a
 literal even if that `CONST` never executes. For example, `@text`
 below resolves to byte 7.
 
@@ -588,10 +597,38 @@ MAIN {
 }
 ```
 
-To resolve labels, start with the shortest form allowed by each
-length. Recompute body sizes and label offsets, widening any short
-slice whose offset exceeds 255. Repeat until no form changes. Each
-slice can widen only once.
+Omit the length to read the entire named span. A relative range
+`@name[lo..hi]` starts at byte `lo` and stops before byte `hi`.
+Omitted bounds default to zero and the span's byte length. The bounds
+may fall inside instructions. Here `@step` names the five bytes
+`00 20 11 3f 00` and the second slice extracts the length operand of `READ`.
+
+```text
+MAIN {
+    CODEBLOCK @step {
+        READ r0 32;
+        HASH r1 32 r0;
+    }
+    SLICE BYTES r2 PROGRAM @step;
+    SLICE BYTES r3 PROGRAM @step[1..2];
+}
+```
+
+A block can exceed 520 bytes. Each named slice must select 1–520
+bytes within its span. For example, use `@body[..520]` and
+`@body[520..]` for a 700-byte block. With `bytes[i]`, the assembler
+checks the base range. The ordinary runtime rule checks each indexed
+read against the entire program.
+
+Either numeric operand can use `@name.start`, `@name.end` or
+`@name.length`. These give the absolute start, exclusive end and byte
+count. For example, `SLICE BYTES r0 PROGRAM 0 @step.start;` reads the
+prefix preceding `@step`, including the directory.
+
+To resolve labels, start with short references. Recompute body sizes
+and label boundaries, widening each short slice whose offset or length
+exceeds 255. Repeat until no form changes. Each slice can widen only
+once. Check range bounds against this final layout.
 
 Disassembly cannot recover the original names or distinguish a label
 reference from a numeric offset. The reference disassembler generates

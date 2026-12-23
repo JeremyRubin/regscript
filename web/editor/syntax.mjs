@@ -6,14 +6,14 @@ export class AssemblyError extends Error {
     }
 }
 
-const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "IF", "ELSE", "BATCH"]);
+const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "IF", "ELSE", "BATCH", "CODEBLOCK"]);
 const sections = new Set(["MAIN", "ROUTINE"]);
 export const memoryDeclarations = ["EMPTY", "FILL"];
 
 // Keep compound operands together while allowing whitespace around punctuation.
 function operands(text) {
     return text.trim().replace(/\b(push|pop)\s*\(\s*(m\d+)\s*\)/gi, "$1($2)").replace(/\s*([:+|\-])\s*/g, "$1")
-        .replace(/\s*\[\s*/g, "[").replace(/\s*\]/g, "]").split(/[\s,]+/).filter(Boolean);
+        .replace(/\s*\[\s*/g, "[").replace(/\s*\.\.\s*/g, "..").replace(/\s*\]/g, "]").split(/[\s,]+/).filter(Boolean);
 }
 
 // The assembler and the catalog translator consume the same statement stream.
@@ -36,7 +36,12 @@ export function parseAssembly(text, deque) {
             const open = stack.pop();
             if (!open) fail("Unexpected '}'.", line);
             closed = open.op;
-            if (!sections.has(closed)) records.push({op: "}", args: [], line});
+            if (closed === "CODEBLOCK") {
+                // Keep annotations off the instruction stream and the debugger's byte map.
+                if (open.first === records.length) fail("A CODEBLOCK must contain statements.", open.line);
+                const first = records[open.first];
+                (first.codeBlocks ??= []).push({name:open.name, end:records.length, line:open.line});
+            } else if (!sections.has(closed)) records.push({op: "}", args: [], line});
             continue;
         }
         if (token !== ";" && token !== "{") {
@@ -65,11 +70,22 @@ export function parseAssembly(text, deque) {
             args = [mapping[1], mapping[2]];
         }
         if (!alias && blocks.has(op) !== (token === "{")) fail(`Expected '${blocks.has(op) ? "{" : ";"}' after ${op}.`);
+        if (op === "CODEBLOCK") {
+            if (!deque || !stack.length || stack.at(-1).op === "BATCH" || args.length !== 1)
+                fail("Use CODEBLOCK @name { ... } around statements in a routine or MAIN.");
+            stack.push({op, name:args[0], line:start, first:records.length});
+            closed = "";
+            continue;
+        }
         if (op === "SLICE") {
             const [mode, dst, src, start, length, pad, width] = args;
-            if (![5, 7].includes(args.length) || (pad && pad.toUpperCase() !== "PAD"))
+            const program = deque && src?.toUpperCase() === "PROGRAM";
+            const span = program && args.length === 4 && start.startsWith("@");
+            if (program && pad) fail("PROGRAM slices do not support PAD.");
+            if (!span && (![5, 7].includes(args.length) || (pad && pad.toUpperCase() !== "PAD")))
                 fail("Use SLICE unit dst src start length [PAD resultBytes];");
-            args = [dst, mode.toLowerCase(), src, start, length, width ?? String(sliceWidth(mode, length))];
+            args = span ? [dst, mode.toLowerCase(), src, start] :
+                [dst, mode.toLowerCase(), src, start, length, width ?? String(sliceWidth(mode, length))];
         }
         if (op === "REPEAT" || op === "BATCH") {
             const header = /^\s*\((.*)\)\s*$/.exec(head[2]);

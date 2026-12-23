@@ -760,7 +760,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
         if (spec.destination) words.push(dst === 15 ? (reader.deque ? "push(m0)" : "stack") : `r${dst}`);
         if (reader.deque && family === 2) {
             const length = reader.length();
-            if (length) reader.deque.payloads.set(reader.pos, lines.length);
+            if (length) reader.deque.payloads.set(reader.pos, {line:lines.length, length});
             words.push(decodeField("literal", reader, loops, start, length));
         } else if (reader.deque && spec.name === "SIZE") {
             const selector = reader.byte();
@@ -901,52 +901,95 @@ function decodeDequeInstruction(reader, kind, dst, looping) {
     return BANK_OPS[op] + " " + args + (op === 0 ? " " + decodeAge(reader, looping) : "");
 }
 
+// A bare label names an entire byte range. Numeric properties can also
+// supply either of the two immediates in the ordinary offset/length form.
+function programRange(record, labels) {
+    const {args, line} = record;
+    function fail(detail) { throw new AssemblyError(line, detail); }
+    function label(name) {
+        const target = labels.get(name);
+        if (!target) fail(`Undefined label ${name}.`);
+        return target;
+    }
+    function number(token) {
+        const field = /^(@[A-Za-z]\w*)\.(start|end|length)$/.exec(token);
+        if (field) return label(field[1])[field[2]];
+        if (!/^(?:\d+|0x[\da-f]+)$/i.test(token) || !Number.isSafeInteger(Number(token)))
+            fail(`Invalid program range operand "${token}".`);
+        return Number(token);
+    }
+    const span = /^(@[A-Za-z]\w*)(?:\[([^.]*)\.\.([^.]*)\])?$/.exec(args[3]);
+    if (!span) {
+        if (!args[4]) fail("Use a label or a program offset and length.");
+        return {start:number(args[3]), length:number(args[4])};
+    }
+    const target = label(span[1]);
+    if (span[2] !== undefined && args[4]) fail("A byte range already specifies the length.");
+    const lo = span[2] ? number(span[2]) : 0;
+    const hi = args[4] ? number(args[4]) : span[3] ? number(span[3]) : target.length;
+    return {start:target.start + lo, length:hi - lo, outside:hi > target.length};
+}
+
 function assembleDeque(records, lineBytes, mapBytes) {
-    if (!records.some(({args}) => args.some(arg => arg.startsWith("@"))))
+    if (!records.some(({codeBlocks, args}) => codeBlocks || args.some(arg => arg.startsWith("@"))))
         return encodeDeque(records, lineBytes, mapBytes);
 
     const labels = new Map(), references = [];
+    function define(name, line, first, end, payload) {
+        if (!/^@[A-Za-z]\w*$/.test(name)) throw new AssemblyError(line, "Invalid program label.");
+        if (labels.has(name)) throw new AssemblyError(line, `Duplicate label ${name}.`);
+        labels.set(name, {first, endIndex:end, payload, line});
+    }
     const resolved = records.map((record, index) => {
-        const {op, args, line} = record;
+        const {op, args, line, codeBlocks} = record;
+        for (const block of codeBlocks ?? []) define(block.name, block.line, index, block.end);
         if (op === "CONST" && args.length === 4 && args[2].toUpperCase() === "AS") {
-            const name = args[3];
-            if (!/^@[A-Za-z][A-Za-z0-9_]*$/.test(name)) throw new AssemblyError(line, "Invalid CONST label.");
-            if (labels.has(name)) throw new AssemblyError(line, `Duplicate label ${name}.`);
-            labels.set(name, {index, length: (args[1].length - 2) / 2});
+            define(args[3], line, index, index + 1, (args[1].length - 2) / 2);
             return {...record, args: args.slice(0, 2)};
         }
-        if (op === "SLICE" && args[2].toUpperCase() === "PROGRAM" && args[3].startsWith("@")) {
-            references.push({index, name: args[3]});
-            const operands = args.slice();
-            operands[3] = "0";
-            return {...record, args: operands};
+        if (op === "SLICE" && args[2].toUpperCase() === "PROGRAM" && args.some(arg => arg.startsWith("@"))) {
+            references.push(index);
+            return {...record, args: [...args.slice(0, 3), "0", "1", "1"]};
         }
         return record;
     });
 
     // Start short. Widening can grow enclosing headers and move even
-    // earlier payloads when a routine length gains a directory byte.
-    const sizes = new Uint32Array(records.length);
+    // earlier targets when a routine length gains a directory byte.
+    const offsets = new Uint32Array(records.length + 1);
     let widened;
     do {
-        const bytes = encodeDeque(resolved, sizes);
-        let offset = bytes.length;
-        for (let i = sizes.length - 1; i >= 0; i--) {
-            const size = sizes[i];
-            sizes[i] = offset;
-            offset -= size;
+        offsets.fill(0);
+        const bytes = encodeDeque(resolved, offsets);
+        offsets[records.length] = bytes.length;
+        for (let i = records.length - 1; i >= 0; i--) offsets[i] = offsets[i + 1] - offsets[i];
+        for (const target of labels.values()) {
+            target.end = offsets[target.endIndex];
+            target.start = target.payload === undefined ? offsets[target.first] : target.end - target.payload;
+            target.length = target.end - target.start;
+            if (target.payload === undefined && !target.length)
+                throw new AssemblyError(target.line, "A CODEBLOCK must contain encoded bytes.");
         }
         widened = false;
-        for (const {index, name} of references) {
-            const target = labels.get(name);
-            if (!target) throw new AssemblyError(records[index].line, `Undefined label ${name}.`);
-            const start = sizes[target.index] - target.length;
+        for (const index of references) {
+            const {start, length} = programRange(records[index], labels);
             const args = resolved[index].args;
-            if (Number(args[3]) <= 255 && start > 255 && Number(args[4]) <= 255) widened = true;
-            args[3] = String(start);
+            if (args[3] === "0" && Math.max(start, length) > 255) {
+                args[3] = "256";
+                widened = true;
+            }
         }
-        sizes.fill(0);
     } while (widened);
+
+    // Only the final layout determines whether a requested range fits.
+    for (const index of references) {
+        const {start, length, outside} = programRange(records[index], labels);
+        if (outside || length < 1 || length > 520)
+            throw new AssemblyError(records[index].line, "Select 1–520 bytes within the labeled range.");
+        const args = resolved[index].args;
+        args[3] = String(start);
+        args[4] = args[5] = String(length);
+    }
     return encodeDeque(resolved, lineBytes, mapBytes);
 }
 
@@ -1027,11 +1070,11 @@ function labelSlices(bytes, lines, payloads, slices) {
     let mayShrink = false;
     for (const {line, start, length} of slices) {
         const target = payloads.get(start);
-        if (target === undefined) continue;
+        if (!target || length > target.length) continue;
         if (!names.has(start)) {
             const name = `@label_${names.size + 1}`;
             names.set(start, name);
-            labeled[target] = lines[target].slice(0, -1) + ` AS ${name};`;
+            labeled[target.line] = lines[target.line].slice(0, -1) + ` AS ${name};`;
         }
         labeled[line] = lines[line].replace(`PROGRAM ${start} `, `PROGRAM ${names.get(start)} `);
         if (start > 255 && length <= 255) mayShrink = true;
