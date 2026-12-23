@@ -108,3 +108,26 @@ native block-scale workloads above.
 ```sh
 python3 -B studies/pricing/replay.py --bench
 ```
+
+## Packed instruction baseline
+
+[459 resident workloads](packed-baseline.csv) cover scalar arithmetic,
+control, cached SIGHASH, byte operations, hashing and all six REDUCE
+modes. Each preauthenticated program repeats its target 4,096 times.
+The median of five batches of eight native verifications includes
+directory parsing, scanning, setup, dispatch, output writes and loop
+control. The workspace is reused. The harness checks the remaining
+balance against Python on every spend. Register and memory cases use
+hot operands. The recorded compact size includes the P2MR selector,
+excludes witness framing and requires a successful decoding round trip.
+
+The Apple ARM64 default build at 6c50c456 reached 434.8 ns/tick for
+520-byte register HAMMING and 37.2 ns/tick at 35 bytes. At 520 bytes,
+BREAD and BWRITE used about 0.24 ns/tick each. This spread warrants
+separate calibration of reduction and copy costs. The runs shared the
+machine with a Lean build. Repeat on an idle machine before pricing.
+
+```sh
+make -C interpreter bench
+python3 -B studies/pricing/packed.py interpreter/build/regscript_bench
+```
