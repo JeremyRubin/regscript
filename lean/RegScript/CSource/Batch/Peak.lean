@@ -14,10 +14,10 @@ def decode : Stmt → Option (Nat → Nat → Nat)
       .declare [⟨"d","Deques *",some (.load (.arrow "deques" "Deques *"
         (.load (.param "m" "Machine *")))),none,false⟩], _, _, _, _, _,
       .branch (.load (.param "scan" "_Bool")) (.block [_,_,_,
-        .branch (.op cmp "int" (.load (.var "cursors" "uint32_t"))
+        .branch (.op cmp "int" (.convert .integral "unsigned int" (.load (.var "cursors" "uint8_t")))
           (.load (.arrow "max_cursors" "unsigned int" (.load (.var "d" "Deques *")))))
           (.eval (.op "=" "unsigned int" (.arrow "max_cursors" "unsigned int"
-            (.load (.var "d" "Deques *"))) (.load (.var "cursors" "uint32_t")))) .absent,
+            (.load (.var "d" "Deques *"))) (.convert .integral "unsigned int" (.load (.var "cursors" "uint8_t"))))) .absent,
         .ret _]) .absent, _, _, _, _, _, _, _, _, _] =>
     match cmp with
     | ">" => some (fun high n => if n > high then n else high)

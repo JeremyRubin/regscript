@@ -57,14 +57,13 @@ private def fields (arg visit frame : Tree) : Option BatchRules := do
   let .node _ [_,_,_,_,_,_,.node "CompoundStmt" [_,.node "WhileStmt" [_,
     .node "CompoundStmt" [_,_,.node "IfStmt" [_,.node "CompoundStmt" steps],
       .node "ForStmt" [reg,_,_,_,_],_]],_]] := visit | none
-  let .node _ [_,_,_,.node "CompoundStmt" [_,_,_,_,_,header,_,table,_,_,_,_,loop,_,_,_]] :=
-    frame | none
-  let .node "IfStmt" [.node _ [.node _ [.node _ [_,.node "BinaryOperator >:int" [
-    _,.node "ImplicitCastExpr IntegralCast:uint32_t" [limit]]],_],_],_] := header | none
+  let .node _ [_,_,_,.node "CompoundStmt" [_,_,_,
+    .node "DeclStmt" [.node "VarDecl last:uint8_t" [],.node "VarDecl cursors:uint8_t" []],
+    _,_,_,table,_,_,_,_,loop,_,_,_]] := frame | none
   let .node "ForStmt" [ordinal,_,bound,_,.node "CompoundStmt" [_,reset,
     .node "IfStmt" [_,.node "CallExpr:void *" [_,_,clear,_]],_]] := loop | none
   return {
-    cursorLimitBits := ((← Tree.literal "int" limit) + 1).log2
+    cursorLimitBits := 8
     cursorBits := ← width word
     firstCursor := ← Tree.literal "int" base
     shift := ← Tree.literal "int" shift
