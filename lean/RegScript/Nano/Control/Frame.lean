@@ -100,6 +100,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
   if h.toNat / 16 = 1 then return .ordinary (← ReleaseHashFields.frame tail)
   if h.toNat / 16 = 2 then return .ordinary (← ReleaseConstantFields.frame tail)
   if h.toNat / 16 = 9 then return .ordinary (← Wire.fixed 3 tail)
+  if h.toNat / 16 = 10 then return .ordinary (← ReleaseReductionFields.frame tail)
   if h.toNat / 16 = 12 then return .ordinary (← ReleaseEqualFields.frame h tail)
   if h.toNat / 16 = 3 then return .ordinary (← ReleaseSliceFields.frame .short [] tail)
   let k := tail.headD 0

@@ -87,6 +87,7 @@ run_cmd do
       ``ReleaseDirectory.banks_bind, ``DequeRoutines.sizes_bind, ``ReleaseDirectory.definitions_eq,
       ``ReleaseDirectory.native_admit_eq, ``ReleaseDirectory.preflight_eq, ``ReleaseDirectory.complete_eq,
       ``ReleaseDirectory.scanRows_eq, ``ReleaseDirectory.scanRows_map, ``DeclaredBody.marker_eq,
+      ``ReductionFields.scan_eq, ``ReleaseReductionFields.partitions,
       ``ReleaseDirectory.admitted_marker, ``ReleaseDirectory.admitted_ready,
       ``Dispatch.lookup_generator, ``Dispatch.generator_iff,
       ``Walk.start_iff, ``Walk.driver_iff, ``Walk.step_iff, ``Step.run_recovered,

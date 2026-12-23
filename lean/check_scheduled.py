@@ -146,6 +146,8 @@ def routine_marker_cases():
     for name, marker in (
         ("header", b"\x80"),
         ("policy", bytes.fromhex("b003")),
+        ("reserved broadcast REDUCE", bytes.fromhex("a0ffff30")),
+        ("reserved vector REDUCE", bytes.fromhex("afffffff")),
         ("unassigned SPECSTR", bytes.fromhex("20ff03")),
         ("branch", branch(0, b"\xf0", b"\xb0")),
         ("repeat", bytes.fromhex("5000018f")),

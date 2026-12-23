@@ -1,3 +1,4 @@
+import RegScript.ReleaseReductionFields
 import RegScript.ReleaseEqualFields
 import RegScript.ReleaseEffectFields
 import RegScript.ReleaseHashFields
@@ -95,6 +96,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
   if header.toNat / 16 = 1 then return .ordinary (← ReleaseHashFields.frame tail)
   if header.toNat / 16 = 2 then return .ordinary (← ReleaseConstantFields.frame tail)
   if header.toNat / 16 = 9 then return .ordinary (← Wire.fixed 3 tail)
+  if header.toNat / 16 = 10 then return .ordinary (← ReleaseReductionFields.frame tail)
   if header.toNat / 16 = 12 then return .ordinary (← ReleaseEqualFields.frame header tail)
   if header.toNat / 16 = 3 then return .ordinary (← ReleaseSliceFields.frame .short [] tail)
   if header.toNat / 16 = 5 ∧ header ≠ 0x50 then return .ordinary (← ReleaseEffectFields.control header tail)

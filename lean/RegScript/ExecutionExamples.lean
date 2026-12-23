@@ -127,6 +127,14 @@ example (d : Directory) (mode : Bool) :
 #guard output [8,3,0x20,255,3,0xb0] 1 == some []
 #guard output [8,3,0x20,1,0x80,0xb0] 1 == none
 
+-- REDUCE needs both selectors and the entire flag byte. The last
+-- assigned mode still requires execution, including its source checks.
+#guard output [0,0xa0,0xff,0xff] == none
+#guard output [0,0xa0,0xff,0xff,0x2f,0xb0] == none
+#guard output [0,0xa0,0xff,0xff,0x30,0xb0] 0 == some []
+#guard output [8,4,0xa0,0xff,0xff,0xff,0xb0] 1 == some []
+#guard output [8,3,0xa0,0xff,0xff,0xff] 1 == none
+
 -- Literal bytes are opaque. The next offset counts the complete field.
 example (d : Directory) (definition : Bool) :
     scan d definition [0x20,3,0x21,255,3,0x2b,255,0] =

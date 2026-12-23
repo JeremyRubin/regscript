@@ -131,6 +131,14 @@ private theorem effect_frame (h : UInt8) (bs : Bytes) (family : h.toNat/16=5)
     unfold ReleaseEffectFields.frame
     simp [plain,curve]
 
+/-- The six assigned modes occupy three pairs. Only bits 6 through 4
+of the final byte matter after establishing that the entire frame fits. -/
+private def reduction (i : Fin n) : Decision (2*n+1) :=
+  if fits : 2 < i.val then
+    lookup (inRow n ⟨i.val-2-1,by omega⟩) 7
+      (fun pair => if pair < 3 then next i 3 else .value 2) [6,5,4] 0
+  else .value 0
+
 private def packedEqual (i : Fin n) : Decision (2*n+1) :=
   if fits : 0 < i.val then
     lookup (inRow n ⟨i.val-0-1,by omega⟩) 255 (fun tag =>
@@ -145,6 +153,7 @@ private def packedEqual (i : Fin n) : Decision (2*n+1) :=
 private def baseFrame (h : UInt8) (bs : List UInt8) :=
   if h.toNat/16 = 1 then ReleaseHashFields.frame bs else
   if h.toNat/16 = 9 then Wire.fixed 3 bs else
+  if h.toNat/16 = 10 then ReleaseReductionFields.frame bs else
   if h.toNat/16 = 12 then ReleaseEqualFields.frame h bs else
   if h.toNat/16 = 3 then ReleaseSliceFields.frame .short [] bs else
   if h.toNat/16 = 5 ∧ scalarEffect h then Wire.fixed 1 bs else Wire.frame h bs
@@ -158,6 +167,8 @@ private theorem base_parts (h : UInt8) (bs a r : List UInt8) (ok : baseFrame h b
   · rw [Wire.CPolicyFrame.fixed_prefix] at ok
     split at ok <;> cases ok
     exact (List.take_append_drop ..).symm
+  split at ok
+  · exact ReleaseReductionFields.partitions ok
   split at ok
   · exact ReleaseEqualFields.partitions ok
   split at ok
@@ -215,7 +226,8 @@ private def action (i : Fin n) (family : Nat) : Decision (2*n+1) :=
   | 5 => lookup (inRow n i) 255 (fun h => if controlHeader h.toUInt8 then .value 3 else if scalarEffect h.toUInt8 then next i 1 else .value 2) (List.finRange 8).reverse 0
   | 6 => vector i 0
   | 7 => next i 5
-  | 9 | 10 => next i 3
+  | 9 => next i 3
+  | 10 => reduction i
   | 11 => policy i
   | 12 =>
     matchBits (inRow n i) [3,2,1,0] 15 (.value 2) (packedEqual i)
@@ -291,6 +303,24 @@ private theorem fixed_eq (s : File (2*n+1)) (i : Fin n) (width : Nat) (bs : List
 
 private def Encoded (s : File (2*n+1)) (i : Fin n) (bs : List UInt8) :=
   ∀ j (h : j < i.val), bs[j]? = some (s (inRow n ⟨i.val-j-1,by omega⟩))
+
+private theorem reduction_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
+    (len : bs.length = i.val) (enc : Encoded s i bs) :
+    answer s (reduction i) = outcome s i (ReleaseReductionFields.frame bs) := by
+  match bs with
+  | [] | [_] | [_,_] => simp [reduction,← len,answer,outcome,ReleaseReductionFields.frame]
+  | x::y::flags::rest =>
+    have fits : 2 < i.val := by simp [← len]
+    have third := Option.some.inj (enc 2 fits)
+    have pairs : addr flags [6,5,4] 0 ≤ 7 ∧
+        (addr flags [6,5,4] 0 < 3 ↔ flags.toNat / 8 % 16 < 6) := by
+      have all : ∀ j : Fin 256, addr j.val.toUInt8 [6,5,4] 0 ≤ 7 ∧
+          (addr j.val.toUInt8 [6,5,4] 0 < 3 ↔ j.val / 8 % 16 < 6) := by decide +kernel
+      simpa using all flags.toFin
+    simp only [reduction,dif_pos fits,lookup_eq,← third,if_pos pairs.1,pairs.2,ReleaseReductionFields.frame]
+    split
+    · exact fixed_eq s i 3 (x::y::flags::rest) len
+    · rfl
 
 private theorem shortSlice_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
     (len : bs.length = i.val) (enc : Encoded s i bs) :
@@ -500,7 +530,7 @@ private theorem step_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
   rcases families with hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf
   all_goals first
     | (have hn := normal _ (by decide) hf
-       simp [action, framed, baseFrame, shortSlice_eq s i bs len enc, packedHash_eq s i bs len enc, Wire.frame, hf, hn, answer, outcome, fixed, ve])
+       simp [action, framed, baseFrame, reduction_eq s i bs len enc, shortSlice_eq s i bs len enc, packedHash_eq s i bs len enc, Wire.frame, hf, hn, answer, outcome, fixed, ve])
     | skip
   all_goals try (apply policy_eq _ _ _ len enc)
   · simp only [hf,action,lookup_eq,byteAddr,UInt8.ofNat_toNat]
@@ -608,6 +638,11 @@ private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
         cases Wire.fixed 3 bs with
         | none => rfl
         | some f => cases f <;> rfl
+      by_cases reduce : h.toNat / 16 = 10
+      · simp [baseFrame,reduce,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+        cases ReleaseReductionFields.frame bs with
+        | none => rfl
+        | some f => cases f <;> rfl
       by_cases equal : h.toNat / 16 = 12
       · simp [baseFrame,equal,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
         cases ReleaseEqualFields.frame h bs with
@@ -627,7 +662,7 @@ private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
         cases Wire.fixed 1 bs with
         | none => rfl
         | some f => cases f <;> rfl
-      simp [baseFrame,hash,constant,digits,equal,slice,effect,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      simp [baseFrame,hash,constant,digits,reduce,equal,slice,effect,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
       cases Wire.frame h bs with
       | none => rfl
       | some f => cases f <;> rfl
@@ -766,7 +801,8 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   | 5 => if controlHeader h then 3 else if scalarEffect h then advance 1 bs else 2
   | 6 => vec 0 bs
   | 7 => advance 5 bs
-  | 9 | 10 => advance 3 bs
+  | 9 => advance 3 bs
+  | 10 => tagOf (ReleaseReductionFields.frame bs)
   | 11 => packedPolicy h bs
   | 12 => tagOf (ReleaseEqualFields.frame h bs)
   | 14 => vec 4 bs
@@ -1567,6 +1603,7 @@ private def selectedWidth (h : UInt8) (bs : List UInt8) : Nat :=
       | _ => 0
   else if h.toNat/16 = 1 then (hashWidth bs).getD 0
   else if h.toNat/16 = 9 then 3
+  else if h.toNat/16 = 10 then 3
   else if h.toNat/16 = 12 then (ReleaseEqualFields.width bs).getD 0
   else if h.toNat/16 = 3 then 3
   else if h.toNat/16 = 5 ∧ scalarEffect h then 1
@@ -1605,6 +1642,11 @@ private theorem selectedWidth_eq (h : UInt8) (bs a r : List UInt8) (op : geometr
       rw [if_neg ordinary,if_neg hash,if_pos digits]
       exact fixedWidth _ _ _ _ op
     rw [if_neg digits] at op
+    by_cases reduce : h.toNat/16 = 10
+    · rw [if_pos reduce] at op
+      rw [if_neg ordinary,if_neg hash,if_neg digits,if_pos reduce]
+      exact (ReleaseReductionFields.width op).symm
+    rw [if_neg reduce] at op
     by_cases equal : h.toNat/16 = 12
     · rw [if_pos equal,ReleaseEqualFields.width_eq] at op
       by_cases marker : h = 207
@@ -1616,7 +1658,7 @@ private theorem selectedWidth_eq (h : UInt8) (bs a r : List UInt8) (op : geometr
         simp only [eq,Option.bind_some] at op
         simpa [ordinary,equal,eq] using fixedWidth k bs a r op
     rw [if_neg equal] at op
-    rw [if_neg ordinary,if_neg hash,if_neg digits,if_neg equal]
+    rw [if_neg ordinary,if_neg hash,if_neg digits,if_neg reduce,if_neg equal]
     by_cases slice : h.toNat/16 = 3
     · rw [if_pos slice] at op
       obtain ⟨_,_,_,eq,_,size,_⟩ := ReleaseSliceFields.operands op
@@ -1717,8 +1759,8 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
         simp [ReleaseControl.frame,op]
       simp [baseFrame,effect] at op
       simp [ReleaseControl.frame,call,batch,cond,effect,rep,effect_frame h bs effect rep curve,op]
-    by_cases hash : h.toNat/16 = 1 <;> by_cases digits : h.toNat/16 = 9 <;> by_cases equal : h.toNat/16 = 12 <;> by_cases slice : h.toNat/16 = 3 <;>
-      simp [baseFrame,hash,digits,equal,slice,effect] at op <;> simp [ReleaseControl.frame,pol,op,call,batch,cond,hash,constant,digits,equal,slice,effect]
+    by_cases hash : h.toNat/16 = 1 <;> by_cases digits : h.toNat/16 = 9 <;> by_cases reduce : h.toNat/16 = 10 <;> by_cases equal : h.toNat/16 = 12 <;> by_cases slice : h.toNat/16 = 3 <;>
+      simp [baseFrame,hash,digits,reduce,equal,slice,effect] at op <;> simp [ReleaseControl.frame,pol,op,call,batch,cond,hash,constant,digits,reduce,equal,slice,effect]
 
 private def exactHeader (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if classify h bs = 1 then
@@ -1964,10 +2006,13 @@ private theorem context_family (h : UInt8) (bs : List UInt8) (tag : classify h b
     cases hashWidth bs with
     | none => exact (by decide : (0 : UInt8) ≠ 3)
     | some n => simpa only [advance_eq,Option.bind_some] using fixed n
+  have red : tagOf (ReleaseReductionFields.frame bs) ≠ 3 := by
+    unfold ReleaseReductionFields.frame
+    split <;> first | solve | simp [tagOf] | split <;> simp [tagOf]
   have slice : tagOf (ReleaseSliceFields.frame .short [] bs) ≠ 3 := by
     rw [ReleaseSliceFields.scan_eq]
     split <;> first | solve | simp [tagOf] | split <;> simp [tagOf]
-  split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag) | exact False.elim (hash tag) | exact False.elim (slice tag) | contradiction | (right; assumption) | (left; left; assumption) | skip
+  split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag) | exact False.elim (hash tag) | exact False.elim (slice tag) | exact False.elim (red tag) | contradiction | (right; assumption) | (left; left; assumption) | skip
   · split at tag
     · left; right; assumption
     · split at tag <;> first | exact False.elim (fixed _ tag) | contradiction

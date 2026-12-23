@@ -45,6 +45,7 @@ theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
     (p : (if h.toNat/16=1 then ReleaseHashFields.frame xs else
         if h.toNat/16=2 then ReleaseConstantFields.frame xs else
         if h.toNat/16=9 then Wire.fixed 3 xs else
+        if h.toNat/16=10 then ReleaseReductionFields.frame xs else
         if h.toNat/16=12 then ReleaseEqualFields.frame h xs else
         if h.toNat/16=3 then ReleaseSliceFields.frame .short [] xs else Wire.frame h xs)=some (.op args rest)) : Core h args := by
   split at p
@@ -59,6 +60,9 @@ theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
   split at p
   · exact .digits (by assumption) (fixed p).2.1
   rename_i otherDigits
+  split at p
+  · exact .reduction (by assumption) (ReleaseReductionFields.width p)
+  rename_i otherReduction
   split at p
   · have dst : h ≠ 207 := by intro e; subst h; simp [ReleaseEqualFields.frame] at p
     rcases ReleaseEqualFields.scanned p with bad | ⟨rhs,_,eq,_⟩
@@ -88,7 +92,7 @@ theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
   · simp only [Wire.frame,g] at p;exact .path g (fixed p).2.1
   · simp [Wire.frame,g] at p
   · contradiction
-  · simp only [Wire.frame,g] at p;exact .reduction g (fixed p).2.1
+  · contradiction
   · contradiction
   · simp only [Wire.frame,g] at p;exact .one (.inr g) (fixed p).2.1
   · simp only [Wire.frame,g] at p;obtain ⟨n,a,b⟩ := vectorArgs _ _ _ _ p;exact .vector 4 n (.inr ⟨g,rfl⟩) a b

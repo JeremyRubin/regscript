@@ -35,6 +35,8 @@ private theorem specialHeader (d : Directory) (mode : Bool) (depth : Nat) (h : U
   · simp [Option.bind_eq_some_iff] at hit
   by_cases digits : h.toNat/16 = 9 <;> simp only [digits,if_true,if_false] at hit
   · simp [Option.bind_eq_some_iff] at hit
+  by_cases reduction : h.toNat/16 = 10 <;> simp only [reduction,if_true,if_false] at hit
+  · simp [Option.bind_eq_some_iff] at hit
   by_cases equal : h.toNat/16 = 12 <;> simp only [equal,if_true,if_false] at hit
   · simp [Option.bind_eq_some_iff] at hit
   by_cases slice : h.toNat/16 = 3 <;> simp only [slice,if_true,if_false] at hit

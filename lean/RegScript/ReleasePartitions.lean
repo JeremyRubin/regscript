@@ -115,6 +115,10 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
     rw [Wire.CPolicyFrame.fixed_prefix] at read
     split at read <;> cases read
     exact (List.take_append_drop ..).symm
+  by_cases reduction : h.toNat / 16 = 10 <;> simp only [reduction,if_true,if_false] at ok
+  · simp [Option.bind_eq_some_iff] at ok
+    obtain ⟨g,read,rfl⟩ := ok
+    exact ReleaseReductionFields.partitions read
   by_cases equal : h.toNat / 16 = 12 <;> simp only [equal,if_true,if_false] at ok
   · simp [Option.bind_eq_some_iff] at ok
     obtain ⟨g,read,rfl⟩ := ok

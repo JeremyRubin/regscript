@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.ReductionFields
 import RegScript.CSource.Value.EqualFields
 import RegScript.CSource.Header.EffectScan
 import RegScript.CSource.Hash.Fields
@@ -126,6 +127,7 @@ def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
   else if h.toNat / 16 = 1 then (HashFields.scan mem r).map .ordinary
   else if h.toNat / 16 = 2 then (ConstantFields.scan mem r).map .ordinary
   else if h.toNat / 16 = 9 then (scanDigits mem r).map .ordinary
+  else if h.toNat / 16 = 10 then (ReductionFields.scan mem r).map .ordinary
   else if h.toNat / 16 = 12 then (EqualFields.scan h mem r).map .ordinary
   else if h.toNat / 16 = 3 then (SliceFields.scan .short [] mem r).map .ordinary
   else if h.toNat / 16 = 5 ∧ h ≠ 0x50 then (HeaderEffects.scan h mem r).map .ordinary
@@ -192,6 +194,10 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
   · rw [if_pos digits,if_pos digits,scanDigits_eq live]
     cases Wire.fixed 3 (r.unread mem) <;> rfl
   rw [if_neg digits,if_neg digits]
+  by_cases reduction : h.toNat / 16 = 10
+  · rw [if_pos reduction,if_pos reduction,ReductionFields.scan_eq live]
+    cases ReleaseReductionFields.frame (r.unread mem) <;> rfl
+  rw [if_neg reduction,if_neg reduction]
   by_cases equal : h.toNat / 16 = 12
   · rw [if_pos equal,if_pos equal,EqualFields.scan_eq h live]
     cases ReleaseEqualFields.frame h (r.unread mem) <;> rfl

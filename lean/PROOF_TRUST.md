@@ -1432,7 +1432,11 @@ and the proof of `sourceOrdinary_eq`.
   Both sides of the refinement share the Lean decoder and offset
   calculation. This proof does not independently derive those steps
   from the native execution helper.
-* [`REDUCE`](RegScript/CSource/Physical/Reduction.lean) selects a
+* The [`REDUCE` scanner](RegScript/CSource/Value/ReductionFields.lean)
+  agrees with the [release parser](RegScript/ReleaseReductionFields.lean)
+  on both selectors and the mode byte. Truncation fails before a reserved
+  mode can signal success. The
+  [execution model](RegScript/CSource/Physical/Reduction.lean) selects a
   broadcast byte or a second operand of equal length. The
   [handler proof](RegScript/CSource/Value/Reduction.lean) checks the
   imported dispatch and flag decoding. The physical and release
