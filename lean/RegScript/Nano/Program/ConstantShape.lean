@@ -8,7 +8,7 @@ before taking the marker continuation. Assigned IDs occupy one byte. -/
 def body (p : BytePins n) (len : Nat) (k : Shape → Body n) : Body n :=
   if len=0 then .reject else
   select (byteBits (p 0)) 0 fun tag =>
-    if tag=255 then CompactSelect.body (offset p 1) (len-1) 2
+    if tag=255 then CompactSelect.body (offset p 1) (len-1) ReleaseConstantFields.lastID
       (fun _ _ => k (.atom 3)) (fun _ => k .marker)
     else CompactSelect.body p len len
       (fun size width => fixed len (width+size) k) (fun _ => .reject)
@@ -29,7 +29,7 @@ theorem body_eq (p : BytePins n) (bs : List UInt8) (k : Shape → Body n)
       | none => rfl
       | some pair =>
         obtain ⟨id,_⟩ := pair
-        by_cases marker : 2<id <;> simp [marker,observe]
+        by_cases marker : ReleaseConstantFields.lastID<id <;> simp [marker,observe]
     · have plain : b.toNat≠255 := fun e => escape (UInt8.toNat_inj.mp e)
       rw [if_neg plain,if_neg escape,CompactSelect.body_eq _ _ _ _ _ _ enc]
       cases h : VM.readCompact (b::tail) with

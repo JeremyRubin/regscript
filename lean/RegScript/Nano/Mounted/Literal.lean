@@ -166,12 +166,12 @@ theorem specialAtom (i : Input s extra)
     (st : ReleaseMachine.State) (old : holds i refs os f st) (host : ReleaseMachine.Host)
     (h id : UInt8) (pc len w ifs offset : Nat) (family : h.toNat/16=2)
     (tok : reader i pc len refs.length=.atom w (.ordinary h [255,id]))
-    (valid : id.toNat≤2) (borrow : PayloadSafe i) (safe : BorrowedSafe i) :
+    (valid : id.toNat≤ReleaseConstantFields.lastID) (borrow : PayloadSafe i) (safe : BorrowedSafe i) :
     Option.Rel (holds i refs os) (eval (atom (ports s extra)
       (PresentedWalk.arms s 64 cs (workspace extra) (by decide) (PresentedExecution.handlers s cs extra ops)) defs call pc w refs ifs) f)
       (ReleaseMachine.ordinary host os offset h [255,id] st) := by
   let dst : Fin 16 := ⟨h.toNat%16,Nat.mod_lt _ (by decide)⟩
-  obtain ⟨v,value,length⟩ := WalkPayload.tagValue id valid
+  obtain ⟨v,value,length⟩ := WalkPayload.specialValue id valid
   obtain ⟨size,bytes⟩ := ordinaryPins i refs os f st old tok
   have header : octet f ((ports s extra).bytes pc)=h := bytes 0 (by simp)
   have escape : octet f ((ports s extra).bytes (pc+1))=255 := bytes 1 (by simp)
@@ -183,7 +183,7 @@ theorem specialAtom (i : Input s extra)
     if_neg (by decide : ¬3<2)]
   erw [TapeInvocation.selectWord _ 255 255 _ f (congrArg UInt8.toNat escape) (by decide)]
   simp only [if_true]
-  erw [TapeInvocation.selectWord _ 2 id.toNat _ f (congrArg UInt8.toNat tag) valid]
+  erw [TapeInvocation.selectWord _ ReleaseConstantFields.lastID id.toNat _ f (congrArg UInt8.toNat tag) valid]
   simp only [value,eval]
   apply payloadFee i refs os f {st with code:=[]} (framedCode i refs os f st old []) safe 4 (by decide)
   intro g t held _

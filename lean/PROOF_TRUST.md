@@ -1372,11 +1372,12 @@ and the proof of `sourceOrdinary_eq`.
   The [bounded reader](RegScript/CSource/Value/ConstantFields.lean)
   preserves the exact operand bytes and suffix. The [compiled reader](RegScript/Nano/Program/ConstantShape.lean)
   checks the entire ID before reporting a marker. The [mounted proofs](RegScript/Nano/Mounted/Literal.lean)
-  cover ordinary constants, the three assigned IDs and witness arguments.
-  The [tag table proof](RegScript/CSource/Value/ConstantTags.lean)
+  cover ordinary constants, the seven assigned IDs and witness arguments.
+  The [string table proof](RegScript/CSource/Value/ConstantTags.lean)
   reads the static initializer in the [checked C body](RegScript/Verifier/Source/PackedWalk.lean).
-  The kernel verifies all three rows against the SHA256 digests of
-  the tag names in ID order.
+  The kernel checks the first six rows against the SHA256 digests of
+  the tag names in ID order. It checks the last row against the raw
+  SLH-DSA prefix, including its mode byte and context length.
   The [execution checks](RegScript/ExecutionExamples.lean) exercise
   literal lengths through 520 and assigned IDs in main and a routine.
   The [directory scan](RegScript/CSource/Directory/Preflight.lean)

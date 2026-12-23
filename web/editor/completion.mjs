@@ -16,7 +16,7 @@ const descriptions = {
   VERIFY_EQUAL: "Compare the register’s bytes with the second value and reject if they differ.",
   SIGHASH: "Compute the transaction digest for the selected signature mode.",
   CHAIN: "Run the addressed SHA-256 chain from its starting counter up to the end counter.",
-  SPECSTR: "Load the SHA-256 digest of a named tag.",
+  SPECSTR: "Load a 32-byte tag digest or the raw SLH-DSA message prefix.",
   CONST: "Write literal bytes from the program to the destination.",
   ARG: "Read a CompactSize length and then that many bytes from the witness stream.",
   EQUAL: "Return true if the two byte strings match exactly.",
@@ -95,7 +95,7 @@ const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`)];
 const flatZeros = Array.from({length: 16}, (_, i) => `z${i}`);
 const labels = {destination:"dst", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
-  stringId:"tag", literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
+  stringId:"id", literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex",
   wordFormat:"format", bank:"region", age:"age", routine:"routine", routineId:"fN", initializer:"value",
   memoryType:"type", memorySlot:"mN[count]", binding:"cursor", argument:"[literal or cursor…]", label:"name"};
@@ -108,7 +108,7 @@ const operandTypes = {
   age:"uint|reg|indexed age", initializer:'0|z""', memoryType:"uN|bytesW*", memorySlot:"mN[count]", computeUnits:"CU",
   literal:"hex", curveField:"hex", binding:"cursor:mN",
   argument:"hex|cursor", widths:"width pair", pathMode:"mode:depth",
-  hashType:"sighash flag", curve:"curve domain",
+  hashType:"sighash flag", curve:"curve domain", stringId:"name|uint64",
   wordFormat:"scriptnum|ule|ube", lockMode:"timelock mode",
 };
 const argumentNames = {

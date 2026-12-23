@@ -455,15 +455,21 @@ stated otherwise.
 | `UNPACK (dst:dest) (src:scalar) (format:word-format)` | Decode bytes in the selected format and return an eight-byte word. |
 | `PACK (dst:dest) (src:scalar[8]) (format:word-format)` | Require an eight-byte value and serialize it in the selected format. |
 
-Each assigned `SPECSTR` value is the 32-byte SHA256 digest of the
-exact ASCII name in the table, without a terminator. Implementations
-can store the three digests as constants.
+Each assigned `SPECSTR` loads a 32-byte constant. IDs 0 through 5
+give the SHA256 digest of the exact ASCII name in the table, without a
+terminator. ID 6 gives the two bytes `00 1e` followed by the 30 ASCII
+bytes `Bitcoin/P2MR/SLH-DSA-SHA2-128s`. This is the literal
+[pure SLH-DSA message prefix](slh-dsa-sha2-128s-script.md#key-and-leaf-commitment).
 
 | ID | Name | Value (hex) |
 | --- | --- | --- |
 | 0 | `TapLeaf` | `aeea8fdc4208983105734b58081d1e2638d35f1cb54008d4d357ca03be78e9ee` |
 | 1 | `TapBranch` | `1941a1f2e56eb95fa2a9f194be5c01f7216f33ed82b091463490d05bf516a015` |
 | 2 | `TapSighash` | `f40a48df4b2a70c8b4924bf2654661ed3d95fd66a313eb87237597c628e4a031` |
+| 3 | `TapTweak` | `e80fe1639c9ca050e3af1b39c143c63e429cbceb15d940fbb5c5a1f4af57c5e9` |
+| 4 | `BIP0340/challenge` | `7bb52d7a9fef58323eb1bf7a407db382d2f3f2d81bb1224f49fe518f6d48d37c` |
+| 5 | `RegisterScript/BIP340SCHNORR/expand` | `7acd81ac18e223ca8d38b0292507a73741164a877c2572a8fd358e77d0ed0e06` |
+| 6 | `SLH128sPurePrefix` | `001e426974636f696e2f50324d522f534c482d4453412d534841322d31323873` |
 
 For example, `SPECSTR r11 TapLeaf;` and `SPECSTR r11 0;` load the
 same digest. To compute the tagged hash of a preimage in `r0`, use
@@ -2032,7 +2038,7 @@ Each row is a complete program with an empty witness stream.
 | --- | --- |
 | `00 2b ff 00 11 7f 0b 0b 00` | Hash two copies of the `TapLeaf` digest and the empty `r0` into `r1`. |
 | `00 20 ff 02 52 20` | Fail on execution. The assigned ID loads a value and `VERIFY` receives the empty string. |
-| `08 03 20 ff 03 52 20` | Succeed at unassigned ID 3 in the unused routine. |
+| `08 03 20 ff 07 52 20` | Succeed at unassigned ID 7 in the unused routine. |
 | `08 02 20 ff f0` | Fail during the scan. The routine ends before the ID. |
 | `00 20 ff fd 03 00 f0` | Fail during the scan. ID 3 has a nonminimal encoding. |
 | `00 20 02 ff 03 52 20` | Fail on execution. Both `ff` and `03` are literal data. |

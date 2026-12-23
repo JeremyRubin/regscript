@@ -476,7 +476,7 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0):
         elif family == 2:
             if reader.pos < reader.end and reader.data[reader.pos] == 255:
                 reader.skip(1)
-                if reader.size() > 2:
+                if reader.size() >= len(_SPECIAL_STRINGS):
                     return True
             else:
                 reader.skip(reader.size())
@@ -1253,7 +1253,10 @@ class _DequeMachine(_Machine):
 
 
 _ZERO_STRINGS = tuple(map(bytes, ZERO_LENGTHS))
-_TAGS = tuple(sha256(tag).digest() for tag in (b"TapLeaf", b"TapBranch", b"TapSighash"))
+_SPECIAL_STRINGS = tuple(sha256(tag).digest() for tag in (
+    b"TapLeaf", b"TapBranch", b"TapSighash", b"TapTweak", b"BIP0340/challenge",
+    b"RegisterScript/BIP340SCHNORR/expand",
+)) + (b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s",)
 
 
 def _reduce_bytes(left, right, mode, width):
@@ -1412,7 +1415,7 @@ class PackedMachine(_DequeMachine):
             if r.data[r.pos] == 255:
                 r.byte()
                 self.debit(4)
-                return _TAGS[r.size()]
+                return _SPECIAL_STRINGS[r.size()]
             return super().policy_value(PolicyOp.CONST, dst, r, iteration)
         if op == 3:
             return self.slice_value(r, iteration)

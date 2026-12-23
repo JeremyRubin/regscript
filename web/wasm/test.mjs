@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {verifyDelegation, mutations} from "../delegation.mjs";
-import {assemble, disassemble, instructionNames, flatOnlyInstructions, sighashNames} from "../editor/assembly.mjs";
+import {assemble, disassemble, instructionNames, flatOnlyInstructions, sighashNames, stringNames} from "../editor/assembly.mjs";
 import {parseAssembly} from "../editor/syntax.mjs";
 import {createRunner} from "./runtime.mjs";
 
@@ -181,6 +181,17 @@ const labeled = assemble(`MAIN {
 const copied = runner.run({program: labeled, stream: hex("")});
 assert.ok(copied.ok && !copied.successMarker);
 assert.equal(copied.dispatches, 3);
+
+for (const name of stringNames) {
+  const expected = name === "SLH128sPurePrefix"
+    ? Buffer.from("\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s").toString("hex")
+    : createHash("sha256").update(name).digest("hex");
+  const program = assemble(`MAIN { SPECSTR r1 ${name}; VERIFY_EQUAL r1 0x${expected}; }`);
+  const result = runner.run({program, stream: hex("")});
+  assert.ok(result.ok && !result.successMarker, name);
+  assert.equal(result.hashCalls, 0);
+}
+assert.ok(runner.run({program: hex("080320ff075220"), stream: hex("")}).successMarker);
 
 const arrays = {program: assemble("EMPTY u8 m0[1]; FILL(z\"\") bytes2* m1[2]; FILL(0) u16 m2[3]; MAIN { CONST r0 0xcafe; BWRITE m2 1 r0; }"), stream: hex("")};
 assert.deepEqual(runner.debug(arrays, 0).banks, [

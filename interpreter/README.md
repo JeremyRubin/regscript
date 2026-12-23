@@ -15,6 +15,12 @@ The [proof review guide](../lean/PROOF_TRUST.md#resident-verifier)
 maps each file to its checks. The ordinary C build uses the committed
 sources and has no Lean runtime dependency.
 
+The [SPECSTR lookup](../register-script.md#instructions) copies a
+precomputed 32-byte value. The [table proof](../lean/RegScript/CSource/Value/ConstantTags.lean)
+checks the C initializer against six SHA256 tag digests and the literal
+SLH-DSA prefix. The first unassigned ID, 7, ends the structural scan
+with SUCCESS.
+
 ## Building and testing
 
 Build the library and run the conformance suite from the repository root.

@@ -53,7 +53,8 @@ const controls = new Map([
 ]);
 const packedControls = new Map([...controls].map(([name, header]) => [header, NAMES.get(name)]));
 
-export const stringNames = ["TapLeaf", "TapBranch", "TapSighash"];
+export const stringNames = ["TapLeaf", "TapBranch", "TapSighash", "TapTweak", "BIP0340/challenge",
+    "RegisterScript/BIP340SCHNORR/expand", "SLH128sPurePrefix"];
 export const reductionModes = ["L1", "L0", "L2SQ", "LINF", "DOT", "HAMMING"];
 export const dequeInstructions = ["REDUCE", "MULADD", "ACC", "SPECSTR", ...BANK_OPS, ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
 export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE", "RAW"];

@@ -124,7 +124,8 @@ example (d : Directory) (mode : Bool) :
 #guard output [16,1,1,0x80,0xb0,0xb0] 1 == none
 #guard output [16,1,1,0xb0,0x80,0xb0] 2 == none
 #guard output [16,1,3,0x80,0xb0] 2 == none
-#guard output [8,3,0x20,255,3,0xb0] 1 == some []
+#guard output [8,3,0x20,255,6,0xb0] 1 == none
+#guard output [8,3,0x20,255,7,0xb0] 1 == some []
 #guard output [8,3,0x20,1,0x80,0xb0] 1 == none
 
 -- REDUCE needs both selectors and the entire flag byte. The last
@@ -137,8 +138,8 @@ example (d : Directory) (mode : Bool) :
 
 -- Literal bytes are opaque. The next offset counts the complete field.
 example (d : Directory) (definition : Bool) :
-    scan d definition [0x20,3,0x21,255,3,0x2b,255,0] =
-      .code [.atom 0 (.ordinary 0x20 [3,0x21,255,3]), .atom 5 (.ordinary 0x2b [255,0])] := by rfl
+    scan d definition [0x20,3,0x21,255,7,0x2b,255,0] =
+      .code [.atom 0 (.ordinary 0x20 [3,0x21,255,7]), .atom 5 (.ordinary 0x2b [255,0])] := by rfl
 
 example (d : Directory) :
     scan d false [0x20,0,0x2f,255,253,253,0,0x20] = .success := by rfl
@@ -154,13 +155,18 @@ example (d : Directory) :
 
 -- Dispatch costs one tick. Each started eight-byte unit costs one more.
 #guard output [0,0x20,0] 1 == some []
-#guard output [0,0x20,3,0x21,255,3] 2 == some [0x21,255,3]
-#guard output [0,0x20,3,0x21,255,3] 1 == none
+#guard output [0,0x20,3,0x21,255,7] 2 == some [0x21,255,7]
+#guard output [0,0x20,3,0x21,255,7] 1 == none
 #guard output [0,0x20,255,0] 5 == some (Hash.sha256 "TapLeaf".toUTF8.data.toList)
 #guard output [0,0x20,255,0] 4 == none
 #guard output [8,3,0x20,255,1,0x5c,0] 7 == some (Hash.sha256 "TapBranch".toUTF8.data.toList)
 #guard output [8,3,0x20,255,1,0x5c,0] 6 == none
 #guard output [0,0x20,255,2] 5 == some (Hash.sha256 "TapSighash".toUTF8.data.toList)
+#guard output [0,0x20,255,3] 5 == some (Hash.sha256 "TapTweak".toUTF8.data.toList)
+#guard output [0,0x20,255,4] 5 == some (Hash.sha256 "BIP0340/challenge".toUTF8.data.toList)
+#guard output [0,0x20,255,5] 5 == some (Hash.sha256 "RegisterScript/BIP340SCHNORR/expand".toUTF8.data.toList)
+#guard output [0,0x20,255,6] 5 == some (0 :: 30 :: "Bitcoin/P2MR/SLH-DSA-SHA2-128s".toUTF8.data.toList)
+#guard output [0,0x20,255,6] 4 == none
 #guard output ([0,0x20,252] ++ List.replicate 252 42) 33 == some (List.replicate 252 42)
 #guard output ([0,0x20,253,253,0] ++ List.replicate 253 42) 33 == some (List.replicate 253 42)
 #guard output ([0,0x20,253,252,0] ++ List.replicate 252 42) == none

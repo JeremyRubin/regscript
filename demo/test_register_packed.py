@@ -162,15 +162,17 @@ class PackedReceiptTests(unittest.TestCase):
         from register_encoding import verify_equal
 
         text = (Path(__file__).resolve().parents[1] / "register-script.md").read_text()
-        tags = re.findall(r"^\| (\d+) \| `(Tap\w+)` \| `([0-9a-f]{64})` \|$", text, re.M)
-        self.assertEqual([(int(i), name) for i, name, _ in tags],
-                         [(0, "TapLeaf"), (1, "TapBranch"), (2, "TapSighash")])
-        for index, name, value in tags:
-            with self.subTest(tag=name):
-                digest = sha256(name.encode("ascii")).digest()
-                self.assertEqual(digest.hex(), value)
+        rows = re.findall(r"^\| (\d+) \| `([\w/]+)` \| `([0-9a-f]{64})` \|$", text, re.M)
+        names = ["TapLeaf", "TapBranch", "TapSighash", "TapTweak", "BIP0340/challenge",
+                 "RegisterScript/BIP340SCHNORR/expand", "SLH128sPurePrefix"]
+        self.assertEqual([(int(i), name) for i, name, _ in rows], list(enumerate(names)))
+        for index, name, value in rows:
+            with self.subTest(name=name):
+                expected = (b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s" if name == "SLH128sPurePrefix"
+                            else sha256(name.encode("ascii")).digest())
+                self.assertEqual(expected.hex(), value)
                 load = bytes([0, 0x2b, 255, int(index)])
-                code = load + verify_equal(11, digest)
+                code = load + verify_equal(11, expected)
                 # Decode the leaf, dispatch twice and copy and compare 32 bytes.
                 ticks = (len(code) + 7) // 8 + 2 + 4 + 4
                 receipt = self.spend(code, ticks)
@@ -179,15 +181,15 @@ class PackedReceiptTests(unittest.TestCase):
                 with self.assertRaises(ScriptFailure):
                     self.spend(code, ticks - 1)
                 with self.assertRaises(ScriptFailure):
-                    self.spend(load + verify_equal(11, digest[::-1]))
+                    self.spend(load + verify_equal(11, expected[::-1]))
 
     def test_specstr_markers(self):
         # A complete unknown id ends the scan even after a failing VERIFY.
-        for field in ("03", "fd fd 00", "ff ff ff ff ff ff ff ff ff"):
+        for field in ("07", "fd fd 00", "ff ff ff ff ff ff ff ff ff"):
             with self.subTest(field=field):
                 self.assertEqual(self.spend(bytes.fromhex("00 52 10 20 ff " + field)).decoded_positions, 0)
         # A marker in an uncalled routine stops scanning before malformed main.
-        code = deque_program([], b"\x20", routines=[bytes.fromhex("20 ff 03")])
+        code = deque_program([], b"\x20", routines=[bytes.fromhex("20 ff 07")])
         self.assertEqual(self.spend(code).decoded_positions, 0)
         for field in ("", "fd 03 00", "fd fd", "ff 00"):
             with self.subTest(field=field), self.assertRaises(ScriptFailure):

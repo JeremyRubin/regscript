@@ -826,8 +826,8 @@ def packedPolicy : Program :=
                   [.load m, .load r, .convert .integral u (.load kind), .load dst]))
               (.enumVal "COMPLETE") (.enumVal "INVALID")))]⟩
 
-/-- Tag hashes for TapLeaf, TapBranch and TapSighash, in SPECSTR order. -/
-private def tagHashes : List (List Nat) :=
+/-- In SPECSTR order, six tag hashes followed by the raw SLH-DSA prefix. -/
+private def stringBytes : List (List Nat) :=
   [[0xae, 0xea, 0x8f, 0xdc, 0x42, 0x08, 0x98, 0x31,
     0x05, 0x73, 0x4b, 0x58, 0x08, 0x1d, 0x1e, 0x26,
     0x38, 0xd3, 0x5f, 0x1c, 0xb5, 0x40, 0x08, 0xd4,
@@ -839,13 +839,29 @@ private def tagHashes : List (List Nat) :=
    [0xf4, 0x0a, 0x48, 0xdf, 0x4b, 0x2a, 0x70, 0xc8,
     0xb4, 0x92, 0x4b, 0xf2, 0x65, 0x46, 0x61, 0xed,
     0x3d, 0x95, 0xfd, 0x66, 0xa3, 0x13, 0xeb, 0x87,
-    0x23, 0x75, 0x97, 0xc6, 0x28, 0xe4, 0xa0, 0x31]]
+    0x23, 0x75, 0x97, 0xc6, 0x28, 0xe4, 0xa0, 0x31],
+   [0xe8, 0x0f, 0xe1, 0x63, 0x9c, 0x9c, 0xa0, 0x50,
+    0xe3, 0xaf, 0x1b, 0x39, 0xc1, 0x43, 0xc6, 0x3e,
+    0x42, 0x9c, 0xbc, 0xeb, 0x15, 0xd9, 0x40, 0xfb,
+    0xb5, 0xc5, 0xa1, 0xf4, 0xaf, 0x57, 0xc5, 0xe9],
+   [0x7b, 0xb5, 0x2d, 0x7a, 0x9f, 0xef, 0x58, 0x32,
+    0x3e, 0xb1, 0xbf, 0x7a, 0x40, 0x7d, 0xb3, 0x82,
+    0xd2, 0xf3, 0xf2, 0xd8, 0x1b, 0xb1, 0x22, 0x4f,
+    0x49, 0xfe, 0x51, 0x8f, 0x6d, 0x48, 0xd3, 0x7c],
+   [0x7a, 0xcd, 0x81, 0xac, 0x18, 0xe2, 0x23, 0xca,
+    0x8d, 0x38, 0xb0, 0x29, 0x25, 0x07, 0xa7, 0x37,
+    0x41, 0x16, 0x4a, 0x87, 0x7c, 0x25, 0x72, 0xa8,
+    0xfd, 0x35, 0x8e, 0x77, 0xd0, 0xed, 0x0e, 0x06],
+   [0x00, 0x1e, 0x42, 0x69, 0x74, 0x63, 0x6f, 0x69,
+    0x6e, 0x2f, 0x50, 0x32, 0x4d, 0x52, 0x2f, 0x53,
+    0x4c, 0x48, 0x2d, 0x44, 0x53, 0x41, 0x2d, 0x53,
+    0x48, 0x41, 0x32, 0x2d, 0x31, 0x32, 0x38, 0x73]]
 
-private def tagTable : Binding :=
+private def stringTable : Binding :=
   let row := fun bytes => Expr.init "const uint8_t[32]"
     (List.map (fun byte => .convert .integral w8 (.hex byte i)) bytes)
-  ⟨"tags", "const uint8_t[3][32]",
-    some (.init "const uint8_t[3][32]" (tagHashes.map row)), some "3][32", true⟩
+  ⟨"strings", "const uint8_t[7][32]",
+    some (.init "const uint8_t[7][32]" (stringBytes.map row)), some "7][32", true⟩
 
 private def effectTable : Binding :=
   let unused := Expr.zero "const uint8_t"
@@ -861,7 +877,7 @@ def packedConstant : Program :=
   let m : Expr := .param "m" "Machine *"
   let dst : Expr := .param "dst" u
   let id : Expr := .var "id" w64
-  let tags : Expr := .var "tags" "const uint8_t[3][32]"
+  let strings : Expr := .var "strings" "const uint8_t[7][32]"
   ⟨"packed_constant", "Outcome", "static ", [.named "m" "Machine *", .named "r" "Reader *", .named "dst" u, .named "scan" b],
     .block
       [
@@ -893,10 +909,10 @@ def packedConstant : Program :=
         .declare [.named "id" w64],
         .branch (.unary "!" i (.call b callRsCompact [.load r, .unary "&" "uint64_t *" id]))
           (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
-        .branch (.op ">" i (.load id) (.convert .integral w64 (.num 2 i)))
+        .branch (.op ">" i (.load id) (.convert .integral w64 (.num (stringBytes.length - 1) i)))
           (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
         .branch (.load scan) (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))) .absent,
-        .declare [tagTable],
+        .declare [stringTable],
         .ret
           (.convert .integral "Outcome"
             (.cond i
@@ -914,7 +930,7 @@ def packedConstant : Program :=
                             [
                               .convert .array "const uint8_t *"
                                 (.index "const uint8_t[32]"
-                                  (.convert .array "const uint8_t (*)[32]" tags)
+                                  (.convert .array "const uint8_t (*)[32]" strings)
                                   (.load id)),
                               .convert .integral sz (.num 32 i)]))])))
               (.enumVal "COMPLETE") (.enumVal "INVALID")))]⟩

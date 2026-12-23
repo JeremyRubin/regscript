@@ -322,6 +322,12 @@ external encoding with `scriptnum` (minimal signed Script number), `ule`
 (unsigned little-endian) or `ube` (unsigned big-endian). `PACKCOMPACT`
 writes CompactSize bytes to its destination.
 
+`SPECSTR` loads a [32-byte constant](../../register-script.md#instructions).
+The names `TapLeaf`, `TapBranch`, `TapSighash`, `TapTweak`,
+`BIP0340/challenge` and `RegisterScript/BIP340SCHNORR/expand` select
+tag digests. `SLH128sPurePrefix` supplies the literal prefix for pure
+SLH-DSA. Unassigned numeric IDs trigger `SUCCESS` during the scan.
+
 Use `AS @name` to name a literal payload or `CODEBLOCK @name { … }`
 to name a run of complete statements. Labels are case-sensitive. They
 take no space in the program and work even in skipped code.

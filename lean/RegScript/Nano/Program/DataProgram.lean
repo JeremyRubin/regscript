@@ -63,7 +63,7 @@ inductive DataAtom : Atom → Prop
   | argument (h : UInt8) (group : h.toNat/16=11) : DataAtom (.ordinary h [1])
   | constant (h b : UInt8) (rest : Bytes) (group : h.toNat/16=2) (plain : b≠255) :
     DataAtom (.ordinary h (b::rest))
-  | special (h id : UInt8) (group : h.toNat/16=2) (valid : id.toNat≤2) :
+  | special (h id : UInt8) (group : h.toNat/16=2) (valid : id.toNat≤ReleaseConstantFields.lastID) :
     DataAtom (.ordinary h [255,id])
   | readNumber (h : UInt8) (compact : Bool) (group : h.toNat/16=11) :
     DataAtom (.ordinary h [if compact then 43 else 42])

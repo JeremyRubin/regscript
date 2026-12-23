@@ -360,12 +360,16 @@ test("packed slice selectors, padding and program ranges round-trip", () => {
         assert.throws(() => assemble(`MAIN { VERIFY ${operand}; }`), /zero vector/);
 });
 
-test("SPECSTR packs named digests and preserves unassigned uint64 markers", () => {
-    for (const [id, name] of ["TapLeaf", "TapBranch", "TapSighash"].entries()) {
+test("SPECSTR packs named constants and preserves unassigned uint64 markers", () => {
+    const names = ["TapLeaf", "TapBranch", "TapSighash", "TapTweak", "BIP0340/challenge",
+        "RegisterScript/BIP340SCHNORR/expand", "SLH128sPurePrefix"];
+    for (const [id, name] of names.entries()) {
         const wire = Uint8Array.of(0, 0x2b, 255, id);
         assert.deepEqual(assemble(`MAIN { SPECSTR r11 ${id}; }`), wire);
+        assert.deepEqual(assemble(`MAIN { SPECSTR r11 ${name}; }`), wire);
         assert.equal(disassemble(wire), `MAIN {\n  SPECSTR r11 ${name};\n}`);
     }
+    assert.match(disassemble(Uint8Array.of(0, 0x20, 255, 7)), /SUCCESS/);
     const wire = assemble("MAIN { SPECSTR r0 0xffffffffffffffff; }");
     assert.equal(Buffer.from(wire).toString("hex"), "0020" + "ff".repeat(10));
     assert.match(disassemble(wire), /SUCCESS/);

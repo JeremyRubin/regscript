@@ -8,7 +8,7 @@ def scan (memory : List UInt8) (r : Reader) : Option Frame := do
   let (tag,afterTag) ← Reader.byte? memory r
   if tag = 255 then
     let (id,next) ← compact? memory afterTag
-    if id > 2 then return .success
+    if id > ReleaseConstantFields.lastID then return .success
     return .op [255,id.toUInt8] (next.unread memory)
   let (n,_) ← compact? memory r
   let width := compactWidth n + n

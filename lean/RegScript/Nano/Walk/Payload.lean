@@ -67,13 +67,13 @@ def inline (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (pc len : Nat) : 
         (p.fee.plan (VM.units count)).seq (putRow p stack dst (LiteralRow.pins p.code (pc+1+used) count))
         else WalkValue.fail) (fun _ => WalkValue.fail)
 
-/-- The only executable escapes have a one-byte canonical id.
-Larger ids terminate the scan before dispatch. -/
+/-- The only executable escapes have a one-byte canonical ID.
+Larger IDs terminate the scan before dispatch. -/
 def constantPlan (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (pc len : Nat) : Plan m :=
   if len<2 then WalkValue.fail else
   .word (byteAt p p.code (pc+1)) 255 fun first =>
     if first=255 then
-      if len=3 then .word (byteAt p p.code (pc+2)) 2 fun id =>
+      if len=3 then .word (byteAt p p.code (pc+2)) ReleaseConstantFields.lastID fun id =>
         match ReleaseMachine.specialStrings[id]? with
         | some value => (p.fee.plan 4).seq (putRow p stack dst (OperandFrame.constant value))
         | none => WalkValue.fail
