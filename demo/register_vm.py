@@ -1237,8 +1237,7 @@ class PackedMachine(_DequeMachine):
     def execute(self, code):
         self.directory, self.routines, success = scan_program(code)
         count = len(self.directory.cursor_banks)
-        self.debit(_units(len(code), 8) + len(self.directory.regions) + len(self.directory.routines)
-                   + _units(4 * count, 8))
+        self.debit(_units(len(code), 8) + len(self.directory.regions) + len(self.directory.routines))
         if success:
             return
         self.banks = self.directory.allocate()

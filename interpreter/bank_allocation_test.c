@@ -122,6 +122,23 @@ int main(void)
     CHECK(rs_workspace_error(w) == RS_WORKSPACE_OK);
     check_bank(0, false, true); /* free(NULL) */
 
+    /* All 255 cursors fit beside the 520-byte bank. Only the header and
+     * the single bank declaration cost ticks. */
+    static const uint8_t cursors[] = {1, 0x81, 0xe0, 0x3f, 0x88, 4};
+    items[1] = (RsSpan){cursors, sizeof(cursors)};
+    RsResult receipt;
+    ticks = 2;
+    CHECK(rs_verify_pooled(w, &v, items, 3, items[1].len, &ticks, &receipt));
+    CHECK(!receipt.dispatches && receipt.spent == 2 && !ticks);
+    check_bank(0, false, true);
+
+    /* The default queue declares no cursor, even on a reused workspace. */
+    static const uint8_t no_cursor[] = {8, 0x21, 0x52, 0x11, 0x5d, 0, 1, 0, 0xff};
+    items[1] = (RsSpan){no_cursor, sizeof(no_cursor)};
+    ticks = 100;
+    rejected(w, &v, items, &ticks, RS_WORKSPACE_OK);
+    check_bank(0, false, false);
+
     items[1] = (RsSpan){array, sizeof(array)};
     ticks = 100;
     rejected(w, &v, items, &ticks, RS_WORKSPACE_ALLOCATION);
@@ -148,13 +165,13 @@ int main(void)
     rejected(w, &v, items, &ticks, RS_WORKSPACE_OK);
     check_bank(521, false, true);
 
-    /* Both batched calls set cursor 1 to age 1. The standalone call
+    /* The batch advances cursor 1 then sets it to age 1. The standalone call
      * moves it back to age 0, which would fail after an implicit reset.
-     * Both declared cursors occupy space even though only one is used. */
+     * The allocation and ticks include only the two live array slots. */
     static const uint8_t batch[] = {
         9, 0x81, 0x50, 2,             /* one array, two cursors */
         0x21, 0, 1,                   /* one argument, READ 1 */
-        0x5d, 0, 4, 1, 0, 4, 1, 0xff,
+        0x5d, 0, 3, 2, 0, 4, 1, 0xff,
         0x5e, 0, 3, 1                 /* RESTORE, cursor 1, delta -1 */
     };
     static const uint8_t inputs[] = {0, 1, 2};
@@ -163,19 +180,23 @@ int main(void)
     allow = false;
     ticks = 100;
     rejected(w, &v, items, &ticks, RS_WORKSPACE_ALLOCATION);
-    check_bank(10, true, false);
+    check_bank(2, true, false);
 
     allow = true;
     ticks = 100;
-    RsResult receipt;
     CHECK(rs_verify_pooled(w, &v, items, 3, items[1].len, &ticks, &receipt));
-    CHECK(receipt.dispatches == 7 && receipt.spent == 19 && ticks == 81);
-    check_bank(10, true, true);
+    CHECK(receipt.dispatches == 7 && receipt.spent == 18 && ticks == 82);
+    check_bank(2, true, true);
 
     items[0].len = 1;
     ticks = 100;
     rejected(w, &v, items, &ticks, RS_WORKSPACE_OK);
-    check_bank(10, true, true);
+    check_bank(2, true, true);
+
+    /* The failed run left c1 at one. Reusing the workspace starts at zero. */
+    items[0].len = sizeof(inputs);
+    CHECK(rs_verify(w, &v, items, 3, NULL));
+    check_bank(2, true, true);
 
     items[0] = (RsSpan){NULL, 0};
     items[1] = (RsSpan){marker, sizeof(marker)};

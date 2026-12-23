@@ -84,7 +84,7 @@ def _cursor_banks(regions, failure):
         if not 1 <= width <= 2 * MAX_WIDTH or capacity < 1:
             raise failure("invalid deque declaration")
         stride = width if width <= MAX_WIDTH else width - MAX_WIDTH + 2
-        used += stride * capacity + 4 * count
+        used += stride * capacity
         if used > ARENA_BYTES:
             raise failure("deque declarations exceed arena")
         banks.extend(bytes([bank]) * count)

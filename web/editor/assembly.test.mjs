@@ -248,7 +248,7 @@ test("batch calls preserve signed cursor deltas, record offsets and the terminat
     for (const arg of ["c0+2", "c0-1", "++c0", "c0++", "c0=-1", "c0+=2147483648", "c0-=2147483649", "c0=4294967296"])
         assert.throws(() => assemble(source.replace("c0+=2", arg), deque), AssemblyError);
     for (const [original, replacement] of [
-        ["EMPTY u64 m0[4]", "EMPTY u4160 m0[1000]"], ["f0(r0)", "f0(r1)"],
+        ["EMPTY u64 m0[4]", "EMPTY u4160 m0[1001]"], ["f0(r0)", "f0(r1)"],
         ["f0(r0)", "f0(r0, r1)"], ["CURSORS(c0)", ""],
         ["CALL f0 ARGS c0-=1", "CALL f0 ARGS c1"], ["CALL f0 ARGS c0", "CALL f1 ARGS c0"], ["  }", ""]
     ]) assert.throws(() => assemble(source.replace(original, replacement), deque), AssemblyError);
@@ -277,13 +277,13 @@ test("one cursor directory serves routines, indexed reads and batch arguments", 
     ]) assert.throws(() => disassemble(Buffer.from(wire, "hex")), reason, wire);
 });
 
-test("cursor counts cover the full ID range and share the memory limit", () => {
+test("all 255 cursors fit alongside the full memory allowance", () => {
     const names = Array.from({length:255}, (_, i) => "c" + i).join(", ");
-    const source = `EMPTY u8 m0[518980] CURSORS(${names});\nMAIN {\n  BREAD r1 m0 c254;\n  BWRITE m0 c254=0 r1;\n}`;
+    const source = `EMPTY u8 m0[520000] CURSORS(${names});\nMAIN {\n  BREAD r1 m0 c254;\n  BWRITE m0 c254=0 r1;\n}`;
     const bytes = assemble(source);
     assert.equal(disassemble(bytes), source);
     assert.equal(Buffer.from(bytes.slice(-13)).toString("hex"), "b140f8fd0300b1a600f8fe0300");
-    assert.throws(() => assemble(source.replace("518980", "518981")), /520,000/);
+    assert.throws(() => assemble(source.replace("520000", "520001")), /520,000/);
     assert.throws(() => assemble(source.replace("c254)", "c254, c255)")), /255 cursors/);
     assert.throws(() => disassemble(Buffer.from("0181804001", "hex")), /255 cursors/);
 });

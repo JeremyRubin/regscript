@@ -1463,10 +1463,9 @@ maximum width plus two bytes for its length. Reject a sum over
 **520,000 bytes**. For example, an explicit `bytes520*` region
 can hold at most 996 slots.
 
-Each cursor reserves four bytes for its unsigned age. Require
-`region_slot_bytes + 4 × cursor_count ≤ 520,000` for the entire
-directory, including unused cursors. The directory determines the
-full reservation before the instruction scan.
+Cursor ages use separate fixed storage. The limit of 255 cursors
+bounds this storage at 1,020 bytes even when the regions use all
+520,000 bytes. Each declared cursor starts at age zero.
 
 In either layout, a region cannot borrow another region's capacity.
 The directory, fifteen registers, one saved set of fifteen registers
@@ -1606,9 +1605,9 @@ Debit the shared balance in ticks, with no per-input rounding. Each
 participating input pays `ceil(D/8)` once for its authenticated decoded
 program of `D` bytes, including a program that reaches structural
 `SUCCESS`. Debit one tick per encoded region descriptor and per routine
-while reading the directory. Charge `ceil(4 × cursor_count / 8)`
-once for the whole directory, including on structural `SUCCESS`.
-The default layout has no descriptor or cursor charge.
+while reading the directory. Initializing cursors costs no ticks.
+Their encoded declarations are included in `D`. The default layout
+has no region descriptor charge.
 Debit one tick per executed instruction, including each executed
 `REPEAT`, `CALL` and `IF`. An unaffordable debit fails the transaction
 before the priced operation. Unused ticks expire with the transaction.

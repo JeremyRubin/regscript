@@ -225,11 +225,12 @@ class RegisterDequeTest(unittest.TestCase):
         with self.assertRaisesRegex(ScriptFailure, "out of range"):
             run(deque_program(layout, bank_op(BankOp.READ, 1, 0, Cursor(0))))
 
-    def test_cursor_scan_and_entry_charge(self):
+    def test_cursor_scan_and_free_initialization(self):
         layout = [(1 + CURSOR_UNIT, 1), (1 + 2 * CURSOR_UNIT, 1)]
-        # Three cursors cost two ticks at entry even when a marker stops the scan.
         program = deque_program(layout, b"\xf0")
-        self.assertEqual(run(program).budget_spent, (len(program) + 7) // 8 + 2 + 2)
+        self.assertEqual(run(program).budget_spent, (len(program) + 7) // 8 + 2)
+        full = deque_program([(ARRAY_FLAG + 1 + 255 * CURSOR_UNIT, 520000)], b"")
+        self.assertEqual(run(full).budget_spent, (len(full) + 7) // 8 + 1)
         for bad in (bank_op(BankOp.READ, 1, 1, Cursor(0)),
                     bank_op(BankOp.BWRITE, 0, 1, Cursor(1)),
                     bank_op(BankOp.READ, 1, 1, Cursor(3)),

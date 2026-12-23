@@ -219,8 +219,9 @@ with a list of operands.
 
 Declare cursors on the regions they access. Number them consecutively
 from `c0` through at most `c254` across the whole program. Each cursor
-starts at age zero. An `EMPTY` region needs a live entry before a
-cursor can read or replace it.
+starts at age zero. Cursors use none of the 520,000 bytes available
+for memory slots. Initializing them costs no extra ticks. An `EMPTY`
+region needs a live entry before a cursor can read or replace it.
 
 ```text
 FILL(0) u8 m0[3] CURSORS(c0, c1);

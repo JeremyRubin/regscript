@@ -175,13 +175,17 @@ their bytes match a registered curve.
 ## Memory bound
 
 A RegScript program may use at most **520,000 bytes** for its
-memory slots and program-wide cursors combined. A fixed-width slot costs its
-width, a variable-width slot costs two bytes plus its maximum width,
-and a cursor costs four bytes. The directory fixes the cursor reserve
-before the scan. Each of the 255 possible cursors has a fixed region
-binding. Its age starts at zero and persists across calls and returns.
-Region descriptors, bindings, routine spans, the register workspace
-and bounded control frames are additional.
+memory slots. A fixed-width slot costs its width. A variable-width slot
+costs two bytes plus its maximum width. Region descriptors, cursor state,
+routine spans, the register workspace and bounded control frames are
+additional.
+
+Each of the 255 possible cursors has a fixed region binding and a
+four-byte age. Their ages reuse up to 1,020 bytes of the workspace's
+2,000-byte stack order array, which declared layouts leave unused.
+Before execution, the interpreter clears the declared ages to zero
+even on a reused workspace. Initialization costs no ticks. Ages persist
+across calls and returns.
 
 Programs containing only `EMPTY` declarations reuse the
 resident reserve when it covers the declared bytes. With a smaller
@@ -200,8 +204,8 @@ Measure the layout change with the same integer loads first, then test
 whether a native word-load path improves it. Record validation time
 and check that both layouts return the same receipts.
 
-Eight-byte alignment needs at most seven padding bytes per memory region start,
-including the first start after the cursors. A host arena for 64 memory regions
+Eight-byte alignment needs at most seven padding bytes per memory region start.
+A host arena for 64 memory regions
 could reserve 520,448 bytes to fit the full 520,000-byte limit plus
 padding. The extra 448 bytes are about 0.09% of a full-size arena.
 Compare keeping that allowance in each full-size reusable workspace

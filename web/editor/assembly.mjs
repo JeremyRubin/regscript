@@ -1058,7 +1058,7 @@ function encodeDeque(records, lineBytes, mapBytes) {
         if (filled && args[0] !== (variable ? 'z""' : "0"))
             throw new AssemblyError(line, variable ? 'Use FILL(z"") with a variable-width type.' : "Use FILL(0) with a fixed-width type.");
         const capacity = Number(slot.slice(slot.indexOf("[") + 1, -1));
-        bankBytes += (width + (variable ? 2 : 0)) * capacity + 4 * cursorCount;
+        bankBytes += (width + (variable ? 2 : 0)) * capacity;
         if (!capacity || bankBytes > 520000)
             throw new AssemblyError(line, "Invalid memory region dimensions or total storage exceeds 520,000 bytes.");
         for (let i = 0; i < cursorCount; ++i) cursorBanks.push(id);
@@ -1190,7 +1190,7 @@ function disassembleDeque(bytes, checking = false) {
         const filled = word >= 2048, code = filled ? word - 2048 : word;
         const variable = code > 520;
         const width = variable ? code - 520 : code;
-        total += capacity * (width + (variable ? 2 : 0)) + 4 * cursorCount;
+        total += capacity * (width + (variable ? 2 : 0));
         if (!width || width > 520 || !capacity || total > 520000) reader.fail("Invalid memory region dimensions.");
         const init = filled ? (variable ? 'FILL(z"")' : "FILL(0)") : "EMPTY";
         const type = variable ? `bytes${width}*` : `u${width * 8}`;

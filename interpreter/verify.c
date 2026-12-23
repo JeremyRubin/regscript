@@ -799,10 +799,13 @@ static bool deque_layout(Machine *m, Reader *r, unsigned *size)
         if (array) d->has_arrays = true;
         *size += cap * stride;
     }
-    size_t cursor_bytes = sizeof(uint32_t) * d->cursor_count;
-    return cursor_bytes <= RS_DEQUE_BYTES - *size && debit(m, units(cursor_bytes, 8));
+    return true;
 }
 /* END Lean: deque_layout */
+
+/* Declared layouts never use the legacy stack order. */
+_Static_assert(sizeof(((RsWorkspace *)0)->order) >= 255 * sizeof(uint32_t),
+        "stack order must hold every cursor age");
 
 /* BEGIN Lean: run_deque_program */
 static bool run_deque_program(Machine *m, RsSpan program)
@@ -830,7 +833,7 @@ static bool run_deque_program(Machine *m, RsSpan program)
     /* Banks replace the stacks for this entire leaf. Reuse the resident stack cells after
      * the named registers whenever the arena fits. */
     size_t cursor_bytes = sizeof(uint32_t) * d.cursor_count;
-    size_t size = cursor_bytes + d.bank_bytes;
+    size_t size = d.bank_bytes;
     RsWorkspace *w = m->w;
     size_t reserve = (size_t)(w->resident_slots - RS_REGISTERS) * w->cell_width;
     uint8_t *owned = NULL;
@@ -844,9 +847,9 @@ static bool run_deque_program(Machine *m, RsSpan program)
         }
         storage = owned;
     }
-    d.ages = storage;
+    d.ages = (uint8_t *)&w->order;
     if (cursor_bytes) memset(d.ages, 0, cursor_bytes);
-    d.arena = storage + cursor_bytes;
+    d.arena = storage;
     bool ok = run_deque_main(m, main) && m->stream.pos == m->stream.bytes.len;
     free(owned);
     return ok;

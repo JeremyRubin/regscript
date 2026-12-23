@@ -278,6 +278,13 @@ assert.deepEqual(runner.debug(shadow, 5).registers.slice(0, 3), ["03", "", "02"]
 assert.deepEqual(runner.debug(shadow, "end").registers.slice(0, 3), ["01", "", "02"]);
 assert.ok(runner.run(shadow).ok);
 
+// Even the full cursor set leaves all slot bytes available and adds no entry charge.
+const cursorNames = Array.from({length: 255}, (_, i) => "c" + i);
+const fullArena = assemble(`EMPTY u8 m0[520000] CURSORS(${cursorNames.join(", ")}); MAIN {}`);
+const fullReceipt = runner.run({program: fullArena, stream: hex("")});
+assert.ok(fullReceipt.ok);
+assert.equal(fullReceipt.spent, 1 + Math.ceil(fullArena.length / 8));
+
 // Both IDs advance the same write cursor across the initial call and two loop iterations.
 const shared = assemble(`FILL(0) u8 m0[4] CURSORS(c0, c1);
   ROUTINE f0() RETURNS () { BWRITE m0 c0+=1 r0; }

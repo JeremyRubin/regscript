@@ -163,7 +163,6 @@ structure BatchRules where
   argumentUnit : Nat
   dispatch : List DispatchStep
   firstRegister : Nat
-  resetUnit : Nat
   clearByte : Nat
 
 def batchRules : BatchRules where
@@ -177,7 +176,6 @@ def batchRules : BatchRules where
   argumentUnit := 8
   dispatch := [.debit 1, .increment]
   firstRegister := 0
-  resetUnit := 8
   clearByte := 0
 
 def BatchRules.maxCursors (p : BatchRules) := 2 ^ p.cursorLimitBits - 1
@@ -583,7 +581,6 @@ def DirectoryRules.layoutWith (directory : DirectoryRules) (rules : BatchRules) 
   let vVariable : Expr := (.var "variable" b)
   let width : Expr := (.var "width" u)
   let stride : Expr := (.var "stride" u)
-  let cursorBytes : Expr := (.var "cursor_bytes" sz)
   ⟨"deque_layout", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "size" "unsigned int *")],
     (.block
       [
@@ -742,26 +739,7 @@ def DirectoryRules.layoutWith (directory : DirectoryRules) (rules : BatchRules) 
                 .absent),
               (.eval
                 (.update "+=" u u (.unary "*" u (.load size)) (.op "*" u (.load cap) (.load stride))))])),
-        (.declare
-          [
-            (.initialized "cursor_bytes" sz
-              (.op "*" "unsigned long"
-                (.sizeOfTy rules.cursorType)
-                (.convert .integral "unsigned long" (.load (.arrow "cursor_count" u (.load d))))))]),
-        (.ret
-          (.convert .truth b
-            (.op "&&" i
-              (.op "<=" i
-                (.load cursorBytes)
-                (.convert .integral sz
-                  (.op "-" u
-                    (.convert .integral u (.enumVal "RS_DEQUE_BYTES"))
-                    (.load (.unary "*" u (.load size))))))
-              (.convert .integral i
-                (.call b callDebit
-                  [
-                    (.load m),
-                    (.call sz callUnits [(.load cursorBytes), (.convert .integral sz (.num rules.resetUnit i))])])))))])⟩
+        (.ret (.convert .truth b .yes))])⟩
 
 def DirectoryRules.layout (directory : DirectoryRules) := directory.layoutWith batchRules
 
@@ -1007,10 +985,7 @@ def BatchRules.run (rules : BatchRules) : Program :=
               (.op "*" "unsigned long"
                 (.sizeOfTy rules.cursorType)
                 (.convert .integral "unsigned long" (.load (.dot "cursor_count" u d)))))]),
-        (.declare
-          [
-            (.initialized "size" sz
-              (.op "+" sz (.load cursorBytes) (.convert .integral sz (.load (.dot "bank_bytes" u d)))))]),
+        (.declare [(.initialized "size" sz (.convert .integral sz (.load (.dot "bank_bytes" u d))))]),
         (.declare [(.initialized "w" "RsWorkspace *" (.load (.arrow "w" "RsWorkspace *" (.load m))))]),
         (.declare
           [
@@ -1058,7 +1033,10 @@ def BatchRules.run (rules : BatchRules) : Program :=
                 .absent),
               (.eval (.op "=" "uint8_t *" storage (.load owned)))])
           .absent),
-        (.eval (.op "=" "uint8_t *" (.dot "ages" "uint8_t *" d) (.load storage))),
+        (.eval
+          (.op "=" "uint8_t *" (.dot "ages" "uint8_t *" d)
+            (.cast .bit "uint8_t *"
+              (.unary "&" "uint16_t (*)[1000]" (.arrow "order" "uint16_t[1000]" (.load w)))))),
         (.branch
           (.load cursorBytes)
           (.eval
@@ -1068,10 +1046,7 @@ def BatchRules.run (rules : BatchRules) : Program :=
                 (.num rules.clearByte i),
                 (.load cursorBytes)]))
           .absent),
-        (.eval
-          (.op "=" "uint8_t *"
-            (.dot "arena" "uint8_t *" d)
-            (.op "+" "uint8_t *" (.load storage) (.load cursorBytes)))),
+        (.eval (.op "=" "uint8_t *" (.dot "arena" "uint8_t *" d) (.load storage))),
         (.declare
           [
             (.initialized "ok" b

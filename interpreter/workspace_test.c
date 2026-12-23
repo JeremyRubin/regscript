@@ -134,15 +134,17 @@ static void expect_failure(RsWorkspace *w, const RsVerifier *v, RsSpan code, RsS
 static void check_deque_workspace(RsWorkspace *w, const RsVerifier *verifier)
 {
     static const uint8_t program[] = {
-        9, 0x81, 0x20, 0xbc, 0xde, 0x1f,  /* 519,996 one-byte entries and one cursor. */
+        9, 0x81, 0xe0, 0x3f, 0xc0, 0xde, 0x1f,  /* 520,000 one-byte entries and 255 cursors. */
         0x31, 0xc0, 0x81, 0x21, /* Verify the byte supplied in r0. */
         0x00, 1, 0xb0, 0x50, 0x01, 1, 0xb1, 0x50,
-        0x5d, 0, 2, 1, 0, 1, 0, 0xff,  /* Set c0 to age 1, then reuse it. */
-        0x5e, 0, 1, 0                  /* RESTORE through the same cursor. */
+        0x5d, 0, 0xfd, 3, 2, 0, 0xfd, 3, 0, 0xff,  /* Advance c254 by 1, then reuse it. */
+        0x5e, 0, 0xfd, 3, 0             /* RESTORE through the same cursor. */
     };
     static const uint8_t control[] = {RS_REGISTER_LEAF_VERSION | 1};
     static const uint8_t input[] = {0x21, 0xff};
     const RsSpan items[] = {SPAN(input), SPAN(program), SPAN(control)};
+    CHECK(rs_verify(w, verifier, items, 3, NULL));
+    /* Only two entries are live. An unreset c254 would advance to age 2. */
     CHECK(rs_verify(w, verifier, items, 3, NULL));
 
     /* Values longer than the hash workspace's inline width cross the

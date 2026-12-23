@@ -60,15 +60,15 @@ class DirectoryTests(unittest.TestCase):
 
     def test_cursor_boundary(self):
         main = bytes.fromhex("5d 00 01 00 ff")
-        raw = deque_program([(2049 + CURSOR_UNIT, 519996)], main, routines=[Routine(bytes.fromhex("52 11"), 1)])
-        self.assertEqual(raw, bytes.fromhex("09 81 30 bc de 1f 21 52 11") + main)
+        raw = deque_program([(2049 + 255 * CURSOR_UNIT, 520000)], main, routines=[Routine(bytes.fromhex("52 11"), 1)])
+        self.assertEqual(raw, bytes.fromhex("09 81 f0 3f c0 de 1f 21 52 11") + main)
         directory = read_directory(_Reader(raw, 0, len(raw)))
-        self.assertEqual(directory.cursor_banks, b"\0")
-        self.assertEqual(directory.allocate()[0].peek(519995), bytes(1))
+        self.assertEqual(directory.cursor_banks, bytes(255))
+        self.assertEqual(directory.allocate()[0].peek(519999), bytes(1))
         self.assertEqual(raw[directory.main_start:], main)
 
     def test_cursor_limits_precede_success(self):
-        for regions in ([(1 + CURSOR_UNIT, 519997)], [(1 + 256 * CURSOR_UNIT, 1)],
+        for regions in ([(1 + CURSOR_UNIT, 520001)], [(1 + 256 * CURSOR_UNIT, 1)],
                         [(1 + 255 * CURSOR_UNIT, 1), (1 + CURSOR_UNIT, 1)]):
             with self.assertRaises(ValueError):
                 deque_program(regions, b"\xf0")

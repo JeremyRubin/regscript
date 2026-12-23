@@ -85,7 +85,7 @@ assert.deepEqual(benchmarks.map(({comparisonEligible, sizes}) => [
   sizes.map(size => size && [size.witness, size.taggedWitness]),
   witnessPlacements(sizes).map(placement => placement?.place ?? null),
 ]), [
-  [true, [[331152, 230742], [364201, 240341], null], [1, 2, null]],
+  [true, [[331152, 230738], [364201, 240341], null], [1, 2, null]],
   [false, [[420217, 242509], [364201, 240341], null], [2, 1, null]],
 ]);
 assert.deepEqual(benchmarks[0].sizes.slice(0, 2).map(({framing, taggedFraming, witnessData}) => [
