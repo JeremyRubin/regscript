@@ -12,11 +12,13 @@ sys.path.insert(0, str(ROOT / "demo"))
 
 from fips205_spend import make_p2mr_transaction
 from p2mr_transport import encode_program as compress, decode_program
-from register_deque import deque_program
+from inline_repeat import compact_size
+from register_deque import BankOp, bank_op, call_routine, deque_program
 from register_encoding import (Reduction, constant, digits, hash_segments, program_slice,
-                               reduce_bytes, slice_value, verify_equal)
+                               load_builtin_curve, reduce_bytes, slice_value, timelock, verify_equal, zeros)
 from register_fips205 import static_repeat
-from register_vm import DEQUE_LEAF_VERSION, PackedMachine
+from register_policy import PolicyOp, TimelockMode
+from register_vm import DEQUE_LEAF_VERSION, PackedMachine, policy_arg, policy_op
 
 
 def cases():
@@ -68,7 +70,24 @@ def supplemental_cases():
         yield "PUSHFRONT_POPFRONT", n, "memory", bytes.fromhex("b0 a2 40 b2 80")
 
 
-def measure(binary, name, n, source, instruction, samples):
+def stream_cases():
+    for n in (1, 8, 35, 64, 128, 252, 253, 255, 520):
+        value = bytes(i % 256 for i in range(n))
+        if n < 256:
+            yield "READ", n, "stream", bytes([2, n]), value
+        yield "ARG", n, "stream", policy_arg(2), compact_size(n) + value
+        yield "WRITE", n, "memory", bank_op(BankOp.WRITE, 0, 0)
+    yield "LOAD32", 4, "stream", policy_op(PolicyOp.LOAD32, 2), bytes(4)
+    for value in (252, 253, 65536, 2**32):
+        data = compact_size(value)
+        yield "LOADCOMPACT", len(data), "stream", policy_op(PolicyOp.LOADCOMPACT, 2), data
+    yield "JOIN_BITS", 8, "register", bytes([0x42, 0, zeros(8), 0, 8])
+    yield "LOADCURVE", 1, "literal", load_builtin_curve(0)
+    yield "TIMELOCK", 0, "literal", timelock(TimelockMode.ABS_HEIGHT, zeros(0))
+    yield "CALL_SIZE", 8, "register", call_routine(0), b"", (bytes.fromhex("b2 0b 00"),)
+
+
+def measure(binary, name, n, source, instruction, stream_item=b"", routines=(), *, samples):
     data = bytes((i * 37 + 5) % 256 for i in range(n))
     if name == "NOT_ZERO":
         data = bytes(n)
@@ -76,16 +95,17 @@ def measure(binary, name, n, source, instruction, samples):
     if source == "memory":
         setup += bytes.fromhex("b1 60 b0 60")
     body = static_repeat(256, instruction * 16)
-    code = deque_program([], setup + body, contribution=1_000_000)
+    code = deque_program([], setup + body, routines=routines, contribution=1_000_000)
+    stream = stream_item * 4096
     tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     leaf = tx.context.authenticate_leaf(code, tx.control_block)
-    vm = PackedMachine([b""], tx.context, leaf, None, 4_000_000, research=False)
+    vm = PackedMachine([stream], tx.context, leaf, None, 4_000_000, research=False)
     vm.execute(code)
-    visits = 8192 if name in ("PUSH_POP", "PUSHFRONT_POPFRONT") else 4096
+    visits = 8192 if name in ("PUSH_POP", "PUSHFRONT_POPFRONT", "CALL_SIZE") else 4096
     if vm.dispatched != visits + 3 + 2 * (source == "memory"):
         raise AssertionError("unexpected dispatch count")
     ticks = 4_000_000 - vm.budget
-    fixture = "\n".join((code.hex(), "", tx.control_block.hex(), "", bytes(32).hex(),
+    fixture = "\n".join((code.hex(), stream.hex(), tx.control_block.hex(), "", bytes(32).hex(),
                          "2", "0", "0", "normal", str(vm.budget), "")).encode()
     item = compress(code)
     if item is not None and decode_program(item, len(code)) != code:
@@ -102,10 +122,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--samples", type=int, default=5)
-    parser.add_argument("--supplement", action="store_true", help="measure packing, slices and queue operations")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--stream", action="store_true", help="measure stream reads, writes and control")
+    group.add_argument("--supplement", action="store_true", help="measure packing, slices and queue operations")
     args = parser.parse_args()
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(("op", "bytes", "source", "raw", "compact", "dispatches", "ticks",
                      "ns_per_spend", "ns_per_dispatch", "ns_per_tick"))
-    for case in supplemental_cases() if args.supplement else cases():
-        writer.writerow(measure(args.binary, *case, args.samples))
+    suite = stream_cases if args.stream else supplemental_cases if args.supplement else cases
+    for case in suite():
+        writer.writerow(measure(args.binary, *case, samples=args.samples))

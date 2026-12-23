@@ -179,3 +179,34 @@ The largest additional median was 13.663 ns/tick for SIZE PROGRAM.
 The gap between charged copies and reductions persists with hot data.
 Testing cold bank access and other CPU architectures remains necessary
 before using these measurements to set a portable price.
+
+### Stream, write and control charges
+
+The [stream run](packed-stream.csv) and [repeat](packed-stream-repeat.csv)
+add 35 workloads on an Apple M4 using the default ARM64 build. Each
+program repeats the target 4,096 times. Each CALL executes a one-opcode
+SIZE routine. The two runs agreed on raw and compact lengths, dispatch
+counts and ticks for every case. Every timed verification checked the
+balance against Python. The same median-of-five protocol applies.
+
+| Workload | First run, ns/tick | Repeat, ns/tick |
+| --- | ---: | ---: |
+| READ 1 byte | 17.180 | 11.433 |
+| READ 255 bytes | 9.028 | 8.969 |
+| ARG 520 bytes | 0.247 | 0.253 |
+| WRITE 520 bytes | 0.262 | 0.261 |
+| JOIN_BITS | 16.758 | 16.394 |
+| CALL and SIZE | 7.795 | 8.039 |
+
+The one-byte READ varied most among the entries shown. The larger
+reads used sequential input. The 520-byte WRITE cycled through
+the default queue. Neither run measures cold random access.
+LOADCOMPACT covers all four encoding widths. For stream loads, the
+bytes column gives the encoded field length including any prefix for
+LOADCOMPACT and the payload length for ARG. Program sizes exclude
+the stream. The compact round trip is checked outside the timed loop.
+
+```sh
+make -C interpreter bench
+python3 -B studies/pricing/packed.py interpreter/build/regscript_bench --stream
+```
