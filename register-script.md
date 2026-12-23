@@ -165,6 +165,7 @@ encoded program.
 | `path-mode` | `node:depth` or `leaf:depth`, with decimal depth in 0–127. |
 | `path-node` | A scalar containing the initial `n`-byte node, or `witness` to read that node from the stream. |
 | `hash-type` | A [signature hash type](#signatures-and-timelock-layouts), given by name, numeric byte or register, optionally followed by `&#124;CODEPOSITION`. |
+| `string-id` | A name in the `SPECSTR` table or an unsigned 64-bit integer in decimal or hexadecimal. |
 | `curve-name` | `secp256k1` or `P-521`. |
 | `curve-field` | A big-endian hex literal of 1–66 bytes. All six fields in one explicit curve load must have the same length. |
 | `batch-binding` | A routine arity such as `f0:1` or a cursor binding such as `c0:b2`. |
@@ -438,6 +439,7 @@ stated otherwise.
 | Assembly | Execution |
 | --- | --- |
 | <a id="op-const"></a>`CONST (dst:dest) (hex:hex[0..520]) [AS (name:label)]` | Store the literal bytes. The length is 0–520 bytes. |
+| `SPECSTR (dst:dest) (id:string-id)` | Store the byte string assigned to `id`. |
 | <a id="op-read"></a>`READ (dst:dest) (count:u8[1..255])` | Read `count` bytes from the witness stream. Require `1 ≤ count ≤ 255`. |
 | `ARG (dst:dest)` | Read a CompactSize length in 0–520 from the witness stream, then read that many bytes. |
 | `LOAD32 (dst:dest)` | Read four witness bytes as an unsigned little-endian integer and return its eight-byte word. |
@@ -445,6 +447,22 @@ stated otherwise.
 | `PACKCOMPACT (dst:dest) (src:scalar[8])` | Require an eight-byte value. Serialize its unsigned value in shortest-form CompactSize. |
 | `UNPACK (dst:dest) (src:scalar) (format:word-format)` | Decode bytes in the selected format and return an eight-byte word. |
 | `PACK (dst:dest) (src:scalar[8]) (format:word-format)` | Require an eight-byte value and serialize it in the selected format. |
+
+Each assigned `SPECSTR` value is the 32-byte SHA256 digest of the
+exact ASCII name in the table, without a terminator. Implementations
+can store the three digests as constants.
+
+| ID | Name | Value (hex) |
+| --- | --- | --- |
+| 0 | `TapLeaf` | `aeea8fdc4208983105734b58081d1e2638d35f1cb54008d4d357ca03be78e9ee` |
+| 1 | `TapBranch` | `1941a1f2e56eb95fa2a9f194be5c01f7216f33ed82b091463490d05bf516a015` |
+| 2 | `TapSighash` | `f40a48df4b2a70c8b4924bf2654661ed3d95fd66a313eb87237597c628e4a031` |
+
+For example, `SPECSTR r11 TapLeaf;` and `SPECSTR r11 0;` load the
+same digest. To compute the tagged hash of a preimage in `r0`, use
+`HASH r1 32 r11 r11 r0;`. The two occurrences of `r11` supply the
+two copies of the tag digest. An unassigned ID is a structural
+[`SUCCESS` marker](#scan-for-success).
 
 The format `scriptnum` is a minimal little-endian signed-magnitude
 Script number in the signed int64 range. The nine-byte encoding of the minimum is
@@ -983,6 +1001,7 @@ byte.
 | Assembly | Wire layout |
 | --- | --- |
 | `CONST (dst:dest) (hex:hex[0..520]) [AS (name:label)]` | `20+dst CompactSize(len(hex)) hex` |
+| `SPECSTR (dst:dest) (id:string-id)` | `20+dst ff CompactSize(id)` |
 | `READ (dst:dest) (count:u8[1..255])` | `00+dst count` |
 | `ARG (dst:dest)` | `b0+dst 01` |
 | `LOAD32 (dst:dest)` | `b0+dst 2a` |
@@ -995,8 +1014,14 @@ byte.
 | `VERIFY (src:scalar)` | `52 scalar(src)` |
 | `MOVE (dst:dest) (src:scalar)` | `b0+dst 15 scalar(src)` |
 
-For `CONST`, the length counts only decoded literal bytes. In
-`PACK` and `UNPACK`, the format byte is `00` for `scriptnum`,
+For family `2`, inspect the byte after the header. If it is `ff`,
+consume it and read a shortest-form CompactSize ID for `SPECSTR`.
+For example, `2b ff 00` loads the `TapLeaf` digest into `r11`.
+Otherwise that byte starts the CompactSize length of a `CONST`
+literal. The length counts only the literal bytes. No length in
+0–520 uses a CompactSize prefix of `ff`.
+
+In `PACK` and `UNPACK`, the format byte is `00` for `scriptnum`,
 `01` for `ule`, and `02` for `ube`. Other formats fail on
 execution.
 
@@ -1229,10 +1254,12 @@ branch. All remaining code bytes may have any value, including later
 routines and main. No instructions execute and the normal exit checks
 do not apply. Any earlier failure still rejects the leaf.
 
-An unassigned curve ID in `55 00 CompactSize(id)` is also a complete
-marker. A nonzero width after `55` frames exactly six fields of that
-width as data. If a family `b` header is the final byte of a code
-body, the missing operation byte causes the scan to fail.
+An unassigned ID in `SPECSTR` or a numbered `LOADCURVE` also forms
+a marker. Read the entire shortest-form CompactSize ID first.
+A missing, truncated or nonminimal ID fails the scan. A nonzero
+width after `55` frames exactly six fields of that width as data.
+If a family `b` header is the final byte of a code body, the
+missing operation byte causes the scan to fail.
 
 For every preceding instruction, use its wire layout to locate the
 next boundary. Consume fixed-width operands, vector selector bytes
@@ -1318,7 +1345,7 @@ length `L` of those segments.
 | `SUM_ABS` | Source byte length |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
-| `CONST`, `ARG`, `MOVE` | `U(value bytes)` |
+| `CONST`, `SPECSTR`, `ARG`, `MOVE` | `U(value bytes)` |
 | `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `PUSHFRONT`, `POP`, `POPFRONT`, and each inline memory source | `U(value bytes)` for each explicit operation or inline source |
 | `COUNT`, `CALL` | Zero beyond dispatch and instructions executed by the callee |
 | `LOAD32` | 1 |
@@ -1453,9 +1480,10 @@ the signed secp256k1 example weighs 530 WU without an annex. Its default P-521 e
 
 ### Instruction and witness layout
 
-`CONST` uses a full family so that one byte selects both the operation
-and its destination. Instructions such as `VERIFY` and `CALL` need no
-destination, so each takes a single header in family `5`. The
+Family `2` encodes the destination in the first byte. Loading a named
+tag digest with `SPECSTR` takes three bytes, saving 31 bytes over a
+32-byte `CONST` literal. Instructions such as `VERIFY` and `CALL`
+need no destination, so each takes a single header in family `5`. The
 `SLICE` headers distinguish the four-byte and six-byte forms without
 inspecting the operands. Both `MUL` destinations fit in its header.
 A routine ID always fits in one byte, even when a program declares
@@ -1800,6 +1828,19 @@ For a wide indexed example, start with `00 20 fd 08 02` and 520
 literal bytes. Append `50 01 06 b1 17 00 00 15 04`. The two visits
 copy 260 bytes each into `r1`, starting at offsets 5 and 265.
 The second range ends exactly at the loop header.
+
+### Special string examples
+
+Each row is a complete program with an empty witness stream.
+
+| Program bytes (hex) | Result |
+| --- | --- |
+| `00 2b ff 00 11 7f 0b 0b 00` | Hash two copies of the `TapLeaf` digest and the empty `r0` into `r1`. |
+| `00 20 ff 02 52 20` | Fail on execution. The assigned ID loads a value and `VERIFY` receives the empty string. |
+| `08 03 20 ff 03 52 20` | Succeed at unassigned ID 3 in the unused routine. |
+| `08 02 20 ff f0` | Fail during the scan. The routine ends before the ID. |
+| `00 20 ff fd 03 00 f0` | Fail during the scan. ID 3 has a nonminimal encoding. |
+| `00 20 02 ff 03 52 20` | Fail on execution. Both `ff` and `03` are literal data. |
 
 ### Reference interpreter and fixtures at revision `6d32903a`
 
