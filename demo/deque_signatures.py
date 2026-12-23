@@ -10,7 +10,7 @@ import compact_slh_signatures as slh
 import compact_wots
 import golf_wots
 import layered_ring
-import layered_ring_program
+import layered_ring_packed
 import shrincs_packed
 import wct_compact
 import wct_fast
@@ -117,8 +117,8 @@ def tree_spend(name, builder):
     elif name == "wct5":
         main = yukon_wct.program(field("commitment_hex"), packed=True)
     elif name == "ring":
-        main = layered_ring_program.program(field("ring_seed_hex"), field("upper_seed_hex"),
-                                            field("upper_root_hex"), declared=True)
+        main = layered_ring_packed.program(field("ring_seed_hex"), field("upper_seed_hex"),
+                                            field("upper_root_hex"))
     elif name in ("yukon-graph", "yukon-fors"):
         main = yukon_packed.program(field("commitment_hex"), graph=name == "yukon-graph")
     else:

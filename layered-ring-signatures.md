@@ -16,7 +16,7 @@ A **2,526-byte** signature opens a route through a ring of hash chains
 and proves that the ring belongs to a single public key. Two tall
 Winternitz trees keep that proof short. Rebuilding them from the secret
 costs over 94 million chain rounds per signature. At depth one, the
-**3,165-byte** witness funds every valid route without an annex. A
+**3,128-byte** witness funds every valid route without an annex. A
 safe signing limit for the proposed profile remains open.
 [Register Script](register-script.md)
 
@@ -206,38 +206,37 @@ require `child = Q`. Verification only tests the supplied counters.
 
 ### Script
 
-Place the program at depth 0 through 128 in the P2MR tree. Prepend the seven bytes `02 98 04 2b 05 01 00` to the instruction body below. Memory region 0 reserves 43 variable slots of at most 16 bytes. Memory region 1 holds a single fixed five-byte position. The two memory regions reserve 779 bytes in total.
+Place the program at depth 0 through 128 in the P2MR tree. Prepend the six bytes `02 98 04 2b 05 01` to the instruction body below. Memory region 0 reserves 43 variable slots of at most 16 bytes. Memory region 1 holds a single fixed five-byte position. The two memory regions reserve 779 bytes in total.
 Replace the four placeholders below with the corresponding raw 16-byte
-values. Their zero-based offsets in the complete program are 26 for `<ring_seed>`
-(`S`), 173 for `<ring_domain>` (`B`), 470 for `<upper_seed>`
-(`U`) and 582 for `<upper_root>` (`Q`). Decode the other lines
+values. Their zero-based offsets in the complete program are 24 for `<ring_seed>`
+(`S`), 160 for `<ring_domain>` (`B`), 440 for `<upper_seed>`
+(`U`) and 545 for `<upper_root>` (`Q`). Decode the other lines
 as hexadecimal in order. The provisional Register Script version is
 `da` and its TapLeaf hash is
-`TaggedHash("TapLeaf", da || fd5602 || program)`, where `fd5602`
-is the CompactSize encoding of 598. [Register entry and exit](register-script.md#entry-and-exit)
+`TaggedHash("TapLeaf", da || fd3102 || program)`, where `fd3102`
+is the CompactSize encoding of 561. [Register entry and exit](register-script.md#entry-and-exit)
 
 ```text
-b100204c52382f6368616c6c656e67652f7631
+21204c52382f6368616c6c656e67652f7631
 <ring_seed>
-02100304d400102004010203043200002004b22d0201b50008000000000cba28
-ccb2070205b01302310020210536004108013700490601440706080833004f30
-0650040bbc15305004054f0c30080250110e36407b0508b6040630b640c6b660
-6c019150081238cc000404ab080008bb051c0b4f080b08056d0188620198b161
-b00010
+02100304d400109f0102030432000020b22d02012508000000000cba28ccb207
+02055202310020213600410837004906440706080833004f3050040bbc153050
+04054f0c30080250110d36707b05b6040630b640c6b6606c019150081138cc00
+04ab080007bb051c0b4f080b08056d0188620198b1612010
 <ring_domain>
-600200010502b52d0501b100080000000000003ffdb7070501b01307b82e0500
-b200581425284a1097212e025f04be097c12f825f00be317c62f8c1f1b3e363c
-6f38e131c5238d071d0e3a1c7438e831d323a907550eaa1d543aa835532aa915
-552aaa15572aae155f2abe157f2afe15ff2bfe17ff2ffe1fff00010b103e8d00
-0101eb0b0e040f031100081b10041200080b502b733743000101b70307eb0b10
-040f04130030080c103ecd01010136c2000208b014072828b5050506b7070510
-b014070400b5040501b82e0500ec0c0e040f04130030081b1006140030080c0b
-b9040506b7070901b014070004b9050901b92e0900ec0c0e040f04130030091b
-1006140030080b0cc504600215007b00040e2f0bb171b00010
+600200010502b52d050121080000000000003ffdb70705015207b82e05002258
+1425284a1097212e025f04be097c12f825f00be317c62f8c1f1b3e363c6f38e1
+31c5238d071d0e3a1c7438e831d323a907550eaa1d543aa835532aa915552aaa
+15572aae155f2abe157f2afe15ff2bfe17ff2ffe1fff00010b103e8d0001eb0b
+0e040f031100081b8f1200080b502b6837730001eb0b10040f04130030080c10
+3ecd010136f2000253072626b7070506b505050653070400b5040501b82e0500
+ec0c0e040f04130030081bcf140030080c0bb9040506b707090153070004b905
+0901b92e0900ec0c0e040f04130030091bcf140030080b0cc504600215007b00
+040e2f0bb1712010
 <upper_seed>
-50015a3201171103310100170563051e00302301640314030205041610041304
-0b059606000420a7060002c7ff020140501f0f38c60001010910ef09080f0f02
-04301b100315049fb7063011b0140706067b0302104f0b7b0302114f0bcbff10
+50015432011711b1000100170563051e0030230164031403020504168f13040b
+05960cfb00a7060001c7820140501f0e38c600010910ef09080f0f0204301b6f
+15049fb7063011530706067b0302104f0b7b0302114f0bcb90
 <upper_root>
 ```
 
@@ -257,8 +256,8 @@ repeated field, elements appear in the order specified above.
 | | **Total** | **2,526** |
 
 The first witness item contains the complete 2,526-byte signature.
-The depth-one witness without an annex occupies 3,165 bytes, comprising
-one count byte, 2,529 serialized stream bytes, 601 serialized program
+The depth-one witness without an annex occupies 3,128 bytes, comprising
+one count byte, 2,529 serialized stream bytes, 564 serialized program
 bytes and 34 serialized control-block bytes. The signer must fix any
 optional annex before signing because the transaction digest covers it.
 
@@ -266,13 +265,14 @@ The nine depth blocks require 72 steps to finish the disclosed ring
 states. The known child takes another four steps at each of the 44 ring
 heights. Each upper opening requires `32 × 15 − 320 = 160` steps.
 Across both upper openings and the ring, verification executes 568 chain
-rounds. The original bound of 3,288 ticks included the parent hashes and
-index adjustments. Entry adds 75 ticks for the 598-byte program. All
-chain prefixes fit within one partial SHA block and use at most four
-segments, so their total revisit charge is at most 568 more ticks. The
-18 named reads and 18 explicit pushes add at most 72 ticks. The resulting **4,003-tick bound** covers every accepted route. The raw
-witness contributes 3,329 CU. The 555-byte compact Zstd item reduces the
-witness to 3,122 bytes, contributing 3,286 CU or 13,144 ticks.
+rounds. Counting these rounds, entry and all fixed charges gives
+3,160 ticks before index adjustments and chain revisits. Each of the
+44 heights can add one dispatch for modular wraparound. A zero parent
+index saves one SHA256 block. With at most four prefix segments, a
+chain of `r` rounds adds at most `floor(r/2)` revisit ticks. The total
+is at most **3,488 ticks** (`3160 + 44 + 284`).
+The raw witness contributes 3,292 CU. The 537-byte compact Zstd item
+reduces the witness to 3,104 bytes, contributing 3,268 CU or 13,072 ticks.
 [Register work accounting](register-script.md#work-accounting)
 
 ## Rationale
@@ -330,9 +330,8 @@ ordinary program for that leaf version. [BIP 360](https://github.com/bitcoin/bip
 
 The application tests check the ring offsets, compiled template,
 signed witness and work receipt, and exercise rejection of altered
-openings. Lean replays the signed fixed-word RING example against its
-transaction and checks the execution counters. The declared-leaf
-verifier theorem covers its compiled program.
+openings. The Lean replay covers the earlier fixed-word example. The packed
+program and its counters still require a separate proof.
 [Interpreter theorem](register-script.md#verification) ·
 [Lean spend replay](lean/check_spends.py) · [RING tests](demo/test_layered_ring.py)
 
@@ -341,7 +340,10 @@ verifier theorem covers its compiled program.
 The signed depth-one vector uses ring seed
 `a237a359d0dbfadd99b7f3cd6e8def67`, upper seed
 `6a4baf3152878f872733bf862a1c7a47` and upper root
-`87f06aef1511878a6984540e46a7f414`. Its TapLeaf hash is `ee89d93b27852929f313a91bd179b670814a87b99dbfc309d7f8a77c141834eb`. The transaction digest is `cd0af8bd672524d10f9d615cb7c568807767b233e6925f124f74e5a6b2dbaca6`. The signed spend uses 3,582 ticks and its wtxid is `b89a9d7d7d56712ae22cb55776427d010b8dc2feb582639cda5c66be45fb73ae`.
+`87f06aef1511878a6984540e46a7f414`. Its TapLeaf hash is `a17f9c031e03df7d610a60ca51b4f8559f245c89ebb325b099aec2178bf7a8b9`.
+The transaction digest is `1236b6c5704d76c362e7db7b721ad008378420a4cc1fb815c9ea0f983b7ae987`.
+The signed spend uses 3,385 ticks and its wtxid is
+`8c957207d8e4c9acf2553e54e7d48c0dce53baeda85cbf30cf28fa9e5c4e0d61`.
 
 Run `python3 demo/deque_signatures.py ring` to replay the signed spend and `python3 demo/deque_signatures.py --generate ring` to regenerate it. The earlier flat verifier and its route counters are retained in the benchmark.
-[Signed vector](demo/vectors/deque/ring.json) · [Flat-leaf benchmark](demo/vectors/layered_ring_spend.json) · [Compiler](demo/layered_ring_program.py) · [Signer](demo/layered_ring_signer.py)
+[Signed vector](demo/vectors/deque/ring.json) · [Flat-leaf benchmark](demo/vectors/layered_ring_spend.json) · [Compiler](demo/layered_ring_packed.py) · [Signer](demo/layered_ring_signer.py)
