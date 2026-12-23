@@ -1,3 +1,4 @@
+import RegScript.Nano.Mounted.ProductAtom
 import RegScript.Nano.Original.Verify
 import RegScript.Nano.Mounted.Atoms
 import RegScript.Nano.Stack.NamedBankAtom
@@ -33,6 +34,9 @@ inductive DataAtom : Atom → Prop
     DataAtom (.ordinary h (OrdinaryRow.opcode op::args))
   | numeric (h k : UInt8) (args : Bytes) (header : h.toNat/16=11) (kind : WalkArithmetic.handles k.toNat) :
     DataAtom (.ordinary h (k::args))
+  | product (h k : UInt8) (args : Bytes) (group : h.toNat/16=11)
+      (ordinary : ReleaseSliceFields.policyForm k=none) (selected : ReleaseProduct.handles k=true)
+      (size : args.length=if k=12 then 5 else 2) : DataAtom (.ordinary h (k::args))
   | vector (h field : UInt8) (tail tags : Bytes) (group : h.toNat/16=1)
       (shape : WalkHashOps.HashArgs field tail tags) : DataAtom (.ordinary h (field::tail))
   | path (h a b mode packed sel : UInt8) (group : h.toNat/16=7) : DataAtom (.ordinary h [a,b,mode,packed,sel])
@@ -103,6 +107,9 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok regions.rows
   | numeric head k args group valid =>
     exact numericAtom _ refs os f st _ head k valid args pc len w ifs _ ops callee call h positioned group tok regions.arithmetic
+  | product head k args group other selected size =>
+    exact productAtom i regions (handlers sh s) callee call refs os f st h host head k args pc len w ifs _
+      group other selected size positioned tok
   | vector head field tail tags group shape =>
     exact vectorAtom i regions (handlers sh s) callee call refs os f st h host rfl head field tail tags pc len w ifs _
       group shape positioned tok

@@ -20,31 +20,19 @@ private theorem threeBytes (xs : Bytes) (width : xs.length=3) : ∃ a b c,xs=[a,
       exact ⟨a,b,c,rfl⟩
 
 theorem policyMembership (h k : UInt8) (args : Bytes) (group : h.toNat/16=11) (form : Policy k args)
-    (allowed : k≠12 ∧ k≠13 ∧ k≠15) : DataAtom (.ordinary h (k::args)) := by
+    (live : policyMarker k.toNat=false) : DataAtom (.ordinary h (k::args)) := by
   cases form with
-  | fixed shape width =>
-    cases fixedOpcode k shape allowed.1 allowed.2.1 allowed.2.2 with
+  | slice form fields selected size decoded =>
+    exact .slice h (k::args) (.extended k args form fields group selected size decoded)
+  | product ordinary selected size => exact .product h k args group ordinary selected size
+  | fixed ordinary plain shape width =>
+    cases fixedOpcode k live ordinary plain shape with
     | value op code => subst k;exact .value op h args group
     | arithmetic valid => exact .numeric h k args group valid
     | argument eq =>
       subst k;have empty := List.length_eq_zero_iff.mp (show args.length=0 from width)
-      exact .literal h false args group (fun _ => empty)
-    | hash eq =>
-      subst k;obtain ⟨a,rfl⟩ := oneByte args width;exact .hash256 h a group
-    | timelock mode eq =>
-      subst k
-      have len : args.length=1 := width.trans (by cases mode <;> rfl)
-      obtain ⟨a,rfl⟩ := oneByte args len
-      exact .transaction (.lock h a mode group)
-    | depth eq => subst k;exact .depth h args group
-    | pick take eq => subst k;exact .pick h take args group
-    | toAlt eq => subst k;exact .toAlt h args group
-    | fromAlt eq => subst k;exact .fromAlt h args group
-    | reserved high eq =>
-      subst k
-      have len : args.length=1 := width.trans (by cases high <;> rfl)
-      obtain ⟨a,rfl⟩ := oneByte args len
-      exact .reserved h a high group
+      subst args
+      exact .argument h group
     | schnorr eq =>
       subst k
       obtain ⟨a,b,c,rfl⟩ := threeBytes args width
@@ -61,8 +49,6 @@ theorem policyMembership (h k : UInt8) (args : Bytes) (group : h.toNat/16=11) (f
       · exact .readNumber h false group
       · exact .readNumber h true group
     · exact .encoding h k args group (by omega) hi (width.trans (if_neg input))
-  | literal eq _ _ _ _ _ _ _ _ =>
-    subst k;exact .literal h true args group (by intro impossible;contradiction)
   | namedCurve eq id bytes =>
     subst k;subst args;exact .namedCurve h id group
   | curve eq w fields pos size bytes =>

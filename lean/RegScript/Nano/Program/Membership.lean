@@ -14,7 +14,7 @@ theorem dataOfCore (v : Funded) (core : ∀ h args,Core h args → DataAtom (.or
     cases membership with
     | core h args form => exact .inl (core h args form)
     | policy h k args g form allowed _ =>
-      exact .inl (policyMembership h k args g form ⟨allowed.1,allowed.2.1,allowed.2.2.1⟩)
+      exact .inl (policyMembership h k args g form allowed.1)
     | call id _ _ => exact .inr (.inl ⟨id,rfl⟩)
     | batch b _ _ _ _ => exact .inr (.inr ⟨b,rfl⟩)
     | bank dst kind id age _ _ _ _ => exact .inl (.bank dst kind id age)
@@ -23,7 +23,7 @@ theorem dataOfCore (v : Funded) (core : ∀ h args,Core h args → DataAtom (.or
     cases membership with
     | core h args form => exact core h args form
     | policy h k args g form allowed _ =>
-      exact policyMembership h k args g form ⟨allowed.1,allowed.2.1,allowed.2.2.1⟩
+      exact policyMembership h k args g form allowed.1
     | call _ mode _ => contradiction
     | batch _ mode _ _ _ => contradiction
     | bank dst kind id age _ _ _ _ => exact .bank dst kind id age
