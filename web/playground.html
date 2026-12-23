@@ -16,38 +16,36 @@
 <body>
   <rs-header active="playground"></rs-header>
   <main id="main" class="shell workbench">
-    <header class="work-head"><p class="eyebrow">Browser interpreter</p><h1>Script playground</h1><p class="lead">Replay an example spend or test your own script in the browser.</p></header>
-    <div class="preset-bar">
-      <label for="example">Example</label>
-      <select id="example" disabled><option>Loading examples…</option></select>
-      <div class="preset-details">
-        <span id="example-description" role="status"></span>
-        <a id="example-draft" hidden>Read the draft</a>
-      </div>
-    </div>
+    <header class="work-head"><h1>Script playground</h1><p class="lead">Replay an example spend or test your own script in the browser.</p></header>
     <div id="script-panel">
-    <section class="context-card run-context" aria-labelledby="context-label">
-      <div>
+    <div class="setup-bar">
+      <div class="preset-bar">
+        <label for="example">Example</label>
+        <select id="example" disabled><option>Loading examples…</option></select>
+        <div class="preset-details">
+          <span id="example-description" role="status"></span>
+          <a id="example-draft" hidden>Read the draft</a>
+        </div>
+      </div>
+      <section class="run-context" aria-labelledby="context-label">
         <label class="field-label" id="context-label" for="context">Transaction to test</label>
         <select id="context" aria-describedby="context-help" disabled>
           <option value="fixed">Replay example transaction</option>
           <option value="local">Local test transaction</option>
         </select>
-      </div>
-      <div>
         <p id="context-help" aria-live="polite"></p>
-        <button id="use-local" class="button" type="button" hidden>Switch to local test transaction</button>
-      </div>
-    </section>
+        <button id="use-local" class="button" type="button" hidden>Use local transaction</button>
+      </section>
+    </div>
     <div class="desk">
       <section class="editor-card" aria-label="Script editor">
         <div class="editor-bar"><div class="views" role="group" aria-label="Editor view">
           <button id="transaction-tab" aria-pressed="false" type="button" hidden>Transaction</button>
           <button id="assembly-tab" aria-pressed="true" type="button">RegScript</button>
           <button id="byte-tab" aria-pressed="false" type="button">Bytecode</button>
-          <button id="gsr-tab" aria-pressed="false" type="button">GSR Equivalent</button>
-          <button id="simplicity-tab" aria-pressed="false" type="button">Simplicity Equivalent</button>
-        </div><div class="file-actions" id="file-actions"><button type="button" class="small-action" id="complete" title="Show assembly suggestions (Ctrl+Space)" disabled>Suggestions</button><button type="button" class="small-action" id="copy">Copy</button><button type="button" class="small-action" id="save">Save file</button></div></div>
+          <button id="gsr-tab" aria-pressed="false" type="button" title="GSR Equivalent">GSR</button>
+          <button id="simplicity-tab" aria-pressed="false" type="button" title="Simplicity Equivalent">Simplicity</button>
+        </div><div class="file-actions" id="file-actions"><button type="button" class="small-action" id="complete" title="Show assembly suggestions (Ctrl+Space)" disabled>Suggestions</button><button type="button" class="small-action" id="copy">Copy</button><button type="button" class="small-action" id="save" title="Save file">Save</button></div></div>
         <section id="delegation-panel" class="context-card" aria-label="Delegation example" hidden></section>
         <div id="assembly-pane" class="code-editor">
           <pre class="gutter" aria-hidden="true"><span></span></pre>

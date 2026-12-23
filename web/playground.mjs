@@ -102,11 +102,11 @@ function updateContext(programHex) {
   if (fixture && context.value === "fixed") {
     commitmentChanged = programHex !== null && programHex !== fixture.programHex;
     help = commitmentChanged
-      ? "The example output expects the original program bytes. Switch to a local test transaction to run your edited program."
-      : "Replay the original program with the example transaction. You can edit the witness bytes here.";
+      ? "The example transaction commits to the original program. Use a local transaction for edits."
+      : "Uses the original program and transaction. Witness bytes can be edited.";
   } else if (fixture) {
-    help = "Test your current program in a new transaction with one input and one output.";
-    if (fixture.context) help += " Signatures and checks tied to the original transaction may fail.";
+    help = "Runs your program in a new transaction with one input and one output.";
+    if (fixture.context) help += " Signatures tied to the example transaction may fail.";
   }
   if (contextHelp.textContent !== help) contextHelp.textContent = help;
   useLocal.hidden = !commitmentChanged;
