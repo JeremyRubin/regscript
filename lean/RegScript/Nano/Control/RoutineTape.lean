@@ -8,25 +8,11 @@ same frame in main mode at every inherited loop depth. CALL and BATCH
 cannot supply a successful definition-mode frame. -/
 private theorem allowed (d : Directory) (inner outer : Nat) (h : UInt8) (bs : Bytes) (t : ReleaseControl.Frame)
     (ok : ReleaseControl.frame d true inner h bs=some t) : ReleaseControl.frame d false outer h bs=some t := by
-  by_cases policy : h.toNat/16=11
-  · cases bs with
-    | nil => simp [ReleaseControl.frame,policy] at ok
-    | cons k tail =>
-      simp only [ReleaseControl.frame,policy,bne_self_eq_false,Bool.false_eq_true,if_false] at ok ⊢
-      split at ok <;> rename_i invalid
-      · simpa only [invalid,if_true] using ok
-      rw [if_neg invalid]
-      split at ok <;> rename_i batch
-      · simp [guard,bind,failure] at ok
-      rw [if_neg batch]
-      split at ok <;> rename_i call
-      · simp [guard,bind,failure] at ok
-      rw [if_neg call]
-      split at ok <;> rename_i bank
-      · simpa [bank] using ok
-      rw [if_neg bank]
-      exact ok
-  · simpa [ReleaseControl.frame,policy] using ok
+  by_cases call : h = 0x5c
+  · simp [ReleaseControl.frame,call,guard,failure] at ok
+  by_cases batch : h = 0x5d
+  · simp [ReleaseControl.frame,batch,guard,failure] at ok
+  simpa only [ReleaseControl.frame,call,batch,if_false] using ok
 
 theorem token_eq (d : Directory) (bs : Bytes) (pc len inner outer : Nat)
     (valid : source d true bs pc len inner ≠ .invalid) :

@@ -7,7 +7,7 @@ open Wire Driver
 A reserved destination or an earlier success marker still takes priority. -/
 private def blocked (s : Step.State μ) : Bytes → Bool
   | 0x50 :: _ => decide (s.loops.toNat ≥ HeaderControl.loop.limit)
-  | 0xb0 :: 0x14 :: _ => decide ((s.depth - s.loops).toNat ≥ HeaderControl.branch.limit)
+  | 0x53 :: _ => decide ((s.depth - s.loops).toNat ≥ HeaderControl.branch.limit)
   | _ => false
 
 private theorem repeat_full (d : ReleaseControl.Directory) (definition : Bool)
@@ -28,16 +28,16 @@ private theorem repeat_full (d : ReleaseControl.Directory) (definition : Bool)
 
 private theorem branch_full (d : ReleaseControl.Directory) (definition : Bool)
     (s : Step.State μ) (full : (s.depth - s.loops).toNat ≥ HeaderControl.branch.limit) (tail : Bytes) :
-    ScanEngine.transition s (ReleaseRange.physical d definition s.loops.toNat 0xb0 (0x14 :: tail)) =
+    ScanEngine.transition s (ReleaseRange.physical d definition s.loops.toNat 0x53 tail) =
       some (.invalid,s) := by
-  have step : ReleaseControl.frame d definition s.loops.toNat 0xb0 (0x14 :: tail) =
-      (do return .ordinary (← Wire.policyFrame 0xb0 (0x14 :: tail))) := by
+  have step : ReleaseControl.frame d definition s.loops.toNat 0x53 tail =
+      (do return .ordinary (← ReleaseControl.branch tail)) := by
     cases definition <;> rfl
   rw [ReleaseRange.physical,step]
   cases tail with
   | nil => rfl
   | cons selector sizes =>
-    cases parsed : Wire.policyFrame 0xb0 (0x14 :: selector :: sizes) with
+    cases parsed : ReleaseControl.branch (selector :: sizes) with
     | none => rfl
     | some f =>
       change (do
@@ -45,7 +45,7 @@ private theorem branch_full (d : ReleaseControl.Directory) (definition : Bool)
         let (n, bodies) ← VM.readCompact rest
         let (yes, next) ← span t bodies
         let (no, tail) ← span n next
-        return Frame.branch selector (3 + compactWidth t + compactWidth n) yes no tail) = some f at parsed
+        return Frame.branch selector (2 + compactWidth t + compactWidth n) yes no tail) = some f at parsed
       simp only [bind,Option.bind_eq_some_iff,pure,Option.some.injEq] at parsed
       obtain ⟨⟨t,rest⟩,_,⟨n,bodies⟩,_,⟨yes,next⟩,_,⟨no,tail⟩,_,rfl⟩ := parsed
       simp [ScanEngine.transition,ReleaseControl.Frame.physical,full]
