@@ -29,6 +29,8 @@ private theorem specialHeader (d : Directory) (mode : Bool) (depth : Nat) (h : U
     exact batch
   by_cases cond : h=83 <;> simp only [cond,if_true,if_false] at hit
   · simp [Option.bind_eq_some_iff] at hit
+  by_cases hash : h.toNat/16 = 1 <;> simp only [hash,if_true,if_false] at hit
+  · simp [Option.bind_eq_some_iff] at hit
   by_cases family : h.toNat/16 != 11
   · simp [family,Option.bind_eq_some_iff] at hit
   · have fam : h.toNat/16=11 := by simpa using family
