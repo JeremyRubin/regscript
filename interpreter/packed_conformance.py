@@ -6,6 +6,8 @@ import sys
 
 from conformance import Differential
 from fips205_adapter import generate_keypair, has_slh_dsa, sign
+from register_deque import deque_program
+from register_encoding import constant, digits, verify, verify_equal
 from register_fips205 import initial_stack, deque_verifier
 from fips205_spend import make_p2mr_transaction
 from register_vm import DEQUE_LEAF_VERSION
@@ -28,6 +30,26 @@ def replay(check):
     if check.accepted + check.rejected != 83:
         raise AssertionError("unexpected BIP vector count")
     print(f"BIP examples: {check.accepted} accepted, {check.rejected} rejected")
+
+
+def digit_fields(check):
+    # At offset 255, even 64 full bytes fit in this 768-bit source.
+    value = bytes(range(96))
+    word = int.from_bytes(value, "big")
+    for count in range(1, 65):
+        for width in range(1, 9):
+            offset = (count * 11 + width * 7) % 256
+            end = 8 * len(value) - offset
+            mask = (1 << width) - 1
+            expected = bytes((word >> (end - i * width)) & mask for i in range(1, count + 1))
+            code = deque_program([], constant(3, value) + digits(0, 3, offset, width, count)
+                                 + verify_equal(0, expected) + verify(0x11))
+            tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+            receipt = check.execute(code, [b""], tx.control_block, sighash_context=tx.context,
+                                    compute_ticks=680)
+            if receipt.decoded_positions != 4:
+                raise AssertionError((count, width, offset, receipt))
+    print("DIGITS matched all 512 count and width combinations")
 
 
 def signed_examples(check):
@@ -55,4 +77,5 @@ def signed_examples(check):
 if __name__ == "__main__":
     with closing(Differential(Path(sys.argv[1]), False, False)) as check:
         replay(check)
+        digit_fields(check)
         signed_examples(check)
