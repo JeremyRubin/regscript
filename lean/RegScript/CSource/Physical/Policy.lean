@@ -120,7 +120,7 @@ def hash256 (host : Host) (ords : List Nat) (dst : Nat) :
   exact finishHash host dst a (PolicyExec.Hash.wordMeter .word64 a.length)
 
 private def writeBool (ord : Option Nat) (dst : Nat) (v : Bool) :
-    Action ctx (ReleaseMachine.write dst (boolValue v)) where
+    Action ctx (ReleaseMachine.write dst (ReleaseWords.predicate v)) where
   run := ReleaseArithmetic.putBool (words ord) dst v
   correct := by rw [ReleaseArithmetic.putBool_eq]; exact (write dst _).correct
 
@@ -141,12 +141,12 @@ private def evaluated {α : Type} {x : α} {k : α → ReleaseMachine.Op Unit}
 
 private def finishTest (dst : Nat) : PolicyInline.Result → ReleaseMachine.Op Unit
   | .verify ok => guard ok
-  | .write v => ReleaseMachine.write dst (boolValue v)
+  | .write v => ReleaseMachine.write dst (ReleaseWords.predicate v)
 
 private def test (ord : Option Nat) (op : UInt8) (dst : Nat) (a : Bytes) :
-    Action ctx (if ReleaseRoute.Test.verify.matchesKind op then guard (TruthValue.truth a)
-      else ReleaseMachine.write dst (boolValue (if ReleaseRoute.Test.negate.matchesKind op
-        then !(TruthValue.truth a) else TruthValue.truth a))) := by
+    Action ctx (if ReleaseRoute.Test.verify.matchesKind op then guard (TruthValue.packed a)
+      else ReleaseMachine.write dst (ReleaseWords.predicate (if ReleaseRoute.Test.negate.matchesKind op
+        then !(TruthValue.packed a) else TruthValue.packed a))) := by
   have action := evaluated (ctx := ctx) (k := finishTest dst)
     (PolicyInline.test op a) (PolicyInline.test_eq op a) fun
       | .verify _ => guardAction _
@@ -187,14 +187,14 @@ def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : Rele
     intro a b ha hb
     rw [← PolicyInline.equal_fee .word64 ha hb]
     apply bindAction (debit _); intro _
-    exact evaluated (k := fun v => ReleaseMachine.write dst (boolValue v))
+    exact evaluated (k := fun v => ReleaseMachine.write dst (ReleaseWords.predicate v))
       (PolicyInline.compareBytes a b) (PolicyInline.compare_eq a b) (writeBool ords.head? dst)
   case binaryTruth =>
     apply withPair ords.head?
     intro a b ha hb
     rw [← PolicyInline.binary_fee .word64 ha hb]
     apply bindAction (debit _); intro _
-    exact evaluated (k := fun v => ReleaseMachine.write dst (boolValue v))
+    exact evaluated (k := fun v => ReleaseMachine.write dst (ReleaseWords.predicate v))
       (PolicyInline.combine op a b) (PolicyInline.combine_eq op a b) (writeBool ords.head? dst)
   case unaryTruth =>
     apply withOperand
