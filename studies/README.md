@@ -38,6 +38,7 @@ also checks every smaller compact presentation against its own funding.
 | Can a smaller register language define the opcode semantics? | [RegScript Base and C equivalence](regscript-base.md) |
 | Which primitives can express the complete FIPS verifier, and how large are the resulting spends? | [Opcode and program comparison](opcode-design-space.md) |
 | How small can the verifier get in compressed stack Script? | [Compact stack programs and signed transactions](compact-fips205.md) |
+| How did the flat and result-tape leaves work? | [Historical RegScript profiles](historical-profiles.md) |
 | What changes when operations can name registers? | [Batched register verifier](register-leaf-experiment.md) |
 | How much do sequential reads and local storage save? | [Witness layout and locals](witness-stream-and-locals.md) |
 | How do scalar loops compare with vector instructions? | [Scalar chains, vector maps and the indexed-byte experiment](chain-vectorization.md) |
