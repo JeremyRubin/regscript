@@ -42,6 +42,7 @@ typedef struct {
     DequeBank banks[RS_DEQUE_BANKS];
     bool has_arrays;
     unsigned count, routine_count, bank_bytes, max_cursors;
+    uint16_t *default_lengths;
     uint8_t *ages;
     const DequeRoutine *routines;
     uint8_t *arena;

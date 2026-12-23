@@ -59,9 +59,32 @@ static void check_fields(void)
     CHECK(!rs_slice_fields(&r, RS_SLICE_SHORT, &field));
 }
 
+static void check_default_slots(void)
+{
+    static uint8_t arena[RS_DEQUE_BYTES];
+    uint16_t lengths[RS_STACK_LIMIT];
+    Deques d = {.count = 1, .arena = arena, .default_lengths = lengths};
+    d.banks[0] = (DequeBank){.capacity = RS_STACK_LIMIT, .width = RS_VALUE_BYTES,
+                            .stride = RS_VALUE_BYTES, .first = RS_STACK_LIMIT - 1};
+    Machine m = {.deques = &d};
+    uint8_t bytes[RS_VALUE_BYTES] = {0x71};
+    for (unsigned i = 0; i < RS_STACK_LIMIT; ++i) {
+        size_t length = i % (RS_VALUE_BYTES + 1);
+        CHECK(rs_write_value(&m, RS_REGISTERS, (RsSpan){bytes, length}));
+    }
+    CHECK(!rs_write_value(&m, RS_REGISTERS, (RsSpan){NULL, 0}));
+    for (unsigned i = 0; i < RS_STACK_LIMIT; ++i) {
+        RsSpan value;
+        CHECK(rs_deque_peek(&d, 0, RS_STACK_LIMIT - i - 1, &value));
+        CHECK(value.len == i % (RS_VALUE_BYTES + 1));
+        CHECK(!value.len || !memcmp(bytes, value.data, value.len));
+    }
+}
+
 int main(void)
 {
     check_directory();
+    check_default_slots();
     check_fields();
     const uint64_t max = UINT64_MAX;
     RsProduct value = rs_accumulate((RsProduct){1, max - 1}, max, max);

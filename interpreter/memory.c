@@ -101,6 +101,8 @@ static uint8_t *deque_slot(const Deques *d, const DequeBank *bank, uint32_t forw
 static RsSpan deque_value(const Deques *d, const DequeBank *bank, uint32_t forward)
 {
     const uint8_t *slot = deque_slot(d, bank, forward);
+    if (d->default_lengths)
+        return (RsSpan){slot, d->default_lengths[deque_index(bank, forward)]};
     if (bank->stride == bank->width) return (RsSpan){slot, bank->width};
     size_t size = (unsigned)slot[0] | ((unsigned)slot[1] << 8);
     return (RsSpan){slot + 2, size};
@@ -110,10 +112,12 @@ static RsSpan deque_value(const Deques *d, const DequeBank *bank, uint32_t forwa
 /* BEGIN Lean: deque_store */
 static bool deque_store(Deques *d, DequeBank *bank, uint32_t forward, RsSpan value)
 {
-    bool fixed = bank->stride == bank->width;
+    bool fixed = !d->default_lengths && bank->stride == bank->width;
     if (value.len > bank->width || (fixed && value.len != bank->width)) return false;
     uint8_t *slot = deque_slot(d, bank, forward);
-    if (!fixed) {
+    if (d->default_lengths) {
+        d->default_lengths[deque_index(bank, forward)] = (uint16_t)value.len;
+    } else if (!fixed) {
         slot[0] = (uint8_t)value.len;
         slot[1] = (uint8_t)(value.len >> 8);
         slot += 2;
