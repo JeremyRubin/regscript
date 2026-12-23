@@ -5,14 +5,13 @@ open ReleaseMachine
 
 private theorem getLift (x : Option α) (st : State) :
     (liftM x : Op α) st=x.map (fun v => (v,st)) := by cases x <;> rfl
-private theorem getPure (x : α) (st : State) : (pure x : Op α) st=some (x,st) := rfl
 private theorem getGuard (p : Prop) [Decidable p] (st : State) :
     (guard p : Op Unit) st=if p then some ((),st) else none := by by_cases ok : p <;> simp [guard,ok] <;> rfl
 
-private theorem readBound (st : State) (valid : StoreFrame.fits bs cs st) (id age : Nat)
-    (v : Bytes) (t : State) (got : readBank id age st=some (v,t)) : v.length≤520 ∧ t={st with remaining:=t.remaining} := by
+private theorem peekBound (st : State) (valid : StoreFrame.fits bs cs st) (id age : Nat)
+    (v : Bytes) (t : State) (got : peek id age st=some (v,t)) : v.length≤520 ∧ t={st with remaining:=t.remaining} := by
   have bankStep : bank id st=(st.banks[id]?).map (fun b => (b,st)) := by cases h : st.banks[id]? <;> simp [bank,h]
-  simp only [readBank,peek,bind,StateT.bind,bankStep] at got
+  simp only [peek,bind,StateT.bind,bankStep] at got
   cases selected : st.banks[id]? with
   | none => simp [selected] at got
   | some b =>
@@ -21,10 +20,9 @@ private theorem readBound (st : State) (valid : StoreFrame.fits bs cs st) (id ag
     cases seen : BankStorage.peek b.values age with
     | none => simp [seen,getLift] at got
     | some x =>
-      simp only [seen,getLift,Option.map_some,Option.bind_some] at got
-      simp only [debit] at got
-      split at got <;> simp_all only [Option.bind_none,Option.bind_some,reduceCtorEq,getPure,Option.some.injEq,Prod.mk.injEq]
-      obtain ⟨rfl,rfl⟩ := got
+      simp only [seen,getLift,Option.map_some,Option.some.injEq,Prod.mk.injEq] at got
+      obtain ⟨valEq,stateEq⟩ := got
+      subst v t
       simp only [StoreFrame.fits,StoreFrame.validBank,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true] at valid
       have bmem : b∈st.banks := List.mem_of_getElem? selected
       have xmem : x∈b.values.reverse := List.mem_of_getElem? seen
@@ -45,26 +43,26 @@ theorem sourceResult (st : State) (valid : StoreFrame.fits bs cs st) (ord : Opti
   split at got
   · cases got;simp
   split at got
-  · cases got;simp;omega
+  · cases got; simp; exact Nat.le_trans (RestrictedC.zeroLength_bound _) (by decide)
   split at got
   · cases ord <;> cases got;simp
   · simp only [getGuard,bind,StateT.bind] at got
     split at got <;> try contradiction
     simp only [Option.bind_some] at got
     split at got
-    · exact readBound st valid _ _ v t got
+    · exact peekBound st valid _ _ v t got
     · cases ord with
       | none => contradiction
       | some n =>
         let id := (sel.toNat-64)/8
         change ((bank id st).bind (fun q => ((guard (n<q.1.values.length) : Op Unit) q.2).bind
-          (fun z => readBank id (if sel.toNat%8=6 then n else q.1.values.length-1-n) z.2)))=some (v,t) at got
+          (fun z => peek id (if sel.toNat%8=6 then n else q.1.values.length-1-n) z.2)))=some (v,t) at got
         cases found : st.banks[id]? with
         | none => simp [bank,found] at got
         | some b =>
           have chosen : bank id st=some (b,st) := by simp [bank,found]
           rw [chosen,Option.bind_some,getGuard] at got
           split at got <;> try contradiction
-          exact readBound st valid _ _ v t got
+          exact peekBound st valid _ _ v t got
 
 end RegScript.NanoBase.OperandFrame

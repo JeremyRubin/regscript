@@ -35,7 +35,7 @@ def pushFront (id : Nat) (value : Bytes) : Op Unit := do
 for the value it obtains; WRITE, PUSH and POP pay for the moved value. -/
 def bankOp (ord : Option Nat) (dst kind id : Nat) (age : Option (UInt8 × Nat)) : Op Unit := do
   guard (dst < 15)
-  let front := kind = 0xa2 ∧ id &&& 64 ≠ 0
+  let front := kind == 0xa2 && (id &&& 64) != 0
   let id := if front then id &&& 0xbf else id
   let n ← bankCount id
   let op := if front then 7 else if kind < 0xa0 then (kind-0x40)/16 else kind-0xa0

@@ -37,7 +37,7 @@ specialize_service peekService from ReleaseMachine.peek using BankProgram.peek_e
 specialize_service pushService from ReleaseMachine.push using BankProgram.push_eq, getBank_eq, putBank_eq
 specialize_service popService from ReleaseMachine.pop using BankProgram.pop_eq, getBank_eq, putBank_eq
 specialize_service readBank from ReleaseMachine.readBank using peekService_eq, Registers.debit_eq
-specialize_service source from ReleaseMachine.source using readBank_eq, getBank_eq, Registers.readState_eq
+specialize_service source from ReleaseMachine.source using peekService_eq, getBank_eq, Registers.readState_eq
 def write (dst : Nat) (v : Bytes) : Op Unit := do
   if dst = 15 then pushService 0 false v
   else
@@ -56,7 +56,8 @@ theorem write_eq : write = ReleaseMachine.write := by
     · simp [write, ReleaseMachine.write, stack, reg, guard, failure]; rfl
 specialize_service bankAge from ReleaseMachine.bankAge using source_eq
 specialize_service replaceService from ReleaseMachine.replace using getBank_eq, putBank_eq
-specialize_service bankOp from ReleaseMachine.bankOp using replaceService_eq, bankAge_eq, count_eq, readBank_eq, write_eq, source_eq, pushService_eq, popService_eq, Registers.debit_eq
+specialize_service frontService from ReleaseMachine.pushFront using getBank_eq, putBank_eq
+specialize_service bankOp from ReleaseMachine.bankOp using frontService_eq, replaceService_eq, bankAge_eq, count_eq, readBank_eq, write_eq, source_eq, pushService_eq, popService_eq, Registers.debit_eq
 
 specialize_service appendSegment from ReleaseMachine.appendSegment using source_eq, getBank_eq, putBank_eq, BankProgram.take_eq, BankProgram.drop_eq
 specialize_service segments from ReleaseMachine.segments using appendSegment_eq, Registers.debit_eq
