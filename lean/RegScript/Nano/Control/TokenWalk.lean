@@ -41,7 +41,7 @@ def execute (rd : Reader) (e : Effects σ) (call : Invoke σ) :
       guard (d.branches<RoutineDepth.conditionalLimit)
       let (v,s) ← e.source ords cond s
       let inner := {d with branches:=d.branches+1}
-      let yes ← ValueTest.choose v
+      let yes ← ValueTest.choose cond v
       let s ← if yes then execute rd e call fuel (pc+h) y inner ords (ifs+1) s
         else execute rd e call fuel (pc+h+y) no inner ords (ifs+1) s
       execute rd e call fuel (pc+h+y+no) (len+1-h-y-no) d ords ifs s
@@ -127,12 +127,9 @@ private theorem trace (rd : Reader) (mode : Bool) (e : Effects σ) (call : Invok
             congr 1
             funext pair
             obtain ⟨v,st⟩ := pair
-            cases v with
-            | nil => simp [np,inner,ValueTest.choose_eq,ValueTest.canonical]
-            | cons b bs =>
-              cases bs with
-              | nil => by_cases one : b=1 <;> simp [one,yp,inner,ValueTest.choose_eq,ValueTest.canonical]
-              | cons c cs => simp [ValueTest.choose_eq,ValueTest.canonical]
+            cases test : branchTruth cond v with
+            | none => simp [ValueTest.choose_eq,test]
+            | some b => cases b <;> simp [np,yp,inner,ValueTest.choose_eq,test]
 
 theorem execute_eq (rd : Reader) (mode : Bool) (e : Effects σ) (call : Invoke σ)
     (fuel pc len : Nat) (d : Depth) (code : List Instr)

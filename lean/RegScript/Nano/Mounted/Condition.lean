@@ -43,14 +43,14 @@ private theorem updated (i : Input s extra) (safe : ConditionSafe i) (arms : Han
       cursor ▸ h.1.atStream,cursor ▸ h.1.stream,ext ▸ h.1.context,zero.trans h.1.overflow⟩,bindings,h.2.2⟩
 
 /-- The IF arm reads the exact scanned selector from the active raw
-interval and returns the canonical branch decision and complete state. -/
+interval and returns the numeric branch decision and complete state. -/
 theorem condition (i : Input s extra) (safe : ConditionSafe i) (arms : Handlers (M s extra)) (refs os)
     (f : Frame (M s extra)) (st : ReleaseMachine.State) (h : holds i refs os f st)
     (pc len : Nat) (sel : UInt8) (hdr y z : Nat) (pos : Positioned (ports s extra) origin pc len os f)
     (tok : reader i pc len refs.length=.branch sel hdr y z) :
     let ops := PresentedWalk.arms s 64 cs (workspace extra) (by decide) arms
     Option.Rel (fun g (v : Bool × ReleaseMachine.State) => holds i refs os g v.2 ∧ g (ports s extra).condition=v.1)
-      (run (ops.loadCondition (pc+1)) f) (do let (value,t) ← ReleaseMachine.source os.head? sel st;return (←ValueTest.choose value,t)) := by
+      (run (ops.loadCondition (pc+1)) f) (do let (value,t) ← ReleaseMachine.source os.head? sel st;return (←ValueTest.choose sel value,t)) := by
   let w := workspace extra
   let ops := PresentedWalk.arms s 64 cs w (by decide) arms
   let p := ports s extra
@@ -77,7 +77,7 @@ theorem condition (i : Input s extra) (safe : ConditionSafe i) (arms : Handlers 
     obtain ⟨line,t⟩ := pair
     obtain ⟨fee,rfl⟩ := ConditionLoad.sourceFuel 64 cs (by decide) (machine.get f) st os.head? held sel line t src
     rw [src,Option.bind_some] at obs
-    cases chosen : ValueTest.choose line with
+    cases chosen : ValueTest.choose sel line with
     | none =>
       simp only [bind,Option.bind_some,chosen,Option.bind_none]
       rw [chosen,Option.map_none] at obs

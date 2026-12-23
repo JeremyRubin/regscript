@@ -2145,11 +2145,15 @@ the new ordinal to zero. Widening before addition permits 256 visits.
 The [IF initializer](RegScript/CSource/Frame/Branch.lean) checks each
 arm against the remaining window before narrowing its end. Its decoder
 accepts the two supported Clang representations of `size_t` promotion.
-During execution only an empty condition and the single byte `01` are
-valid. Scanning enters the first arm without reading the condition.
+Scanning enters the first arm without reading the condition. Packed
+execution requires eight bytes for register and bank conditions. Zero
+vectors select the false arm. For other valid operands, any nonzero
+byte selects the true arm. The [mounted circuit](RegScript/Nano/Control/ConditionFrame.lean)
+copies the selector from instruction byte one and tests the live bytes
+using the [same rule](RegScript/Nano/Values/ValueTest.lean).
 C checks depth before reading operands. The [scanner model](RegScript/CSourceScanEngine.lean)
 can inspect immutable operands first. [`checkedStep_eq`](RegScript/CSource/Frame/Admission.lean)
-proves that checking depth as soon as the `50` or `b0 14` prefix
+proves that checking depth as soon as the `50` or `53` prefix
 is visible gives the same walk step, even with malformed lengths.
 The comparison omits the discarded cursor on rejection. The actual
 read traces can differ.

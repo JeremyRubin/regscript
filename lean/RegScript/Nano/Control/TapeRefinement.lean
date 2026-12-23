@@ -9,7 +9,7 @@ abbrev Relation m σ := Ordinals m → List Nat → Frame m → σ → Prop
 
 private def test (e : Effects σ) (ords : List Nat) (cond : UInt8) (s : σ) := do
   let (v,t) ← e.source ords cond s
-  return (← ValueTest.choose v,t)
+  return (← ValueTest.choose cond v,t)
 
 private def charged (e : Effects σ) (s : σ) := (e.debit 1 s).map e.dispatch
 
@@ -112,7 +112,7 @@ private theorem step_eq (rd : Reader) (e : Effects σ) (call : Invoke σ) (fuel 
       · simp only [next,ok,if_true,guard,pure,bind,Option.bind_some,test,Option.bind_assoc]
         cases src : e.source os c (e.dispatch t) with
         | none => rfl
-        | some pair => obtain ⟨line,u⟩ := pair; cases q : ValueTest.choose line <;> simp [q,step]
+        | some pair => obtain ⟨line,u⟩ := pair; cases q : ValueTest.choose c line <;> simp [q,step]
       · simp [next,guard,ok,failure]
 
 private theorem changeRel {a : Option α} {b : Option β} (r : α → β → Prop) (r' : α → β → Prop)
