@@ -153,6 +153,8 @@ encoded program.
 | `entry-age` | An unsigned 32-bit immediate, a register holding an eight-byte word, or a loop-relative form such as `i+2`. See [memory ages](#memory-instructions-and-operands) for all forms and bounds. |
 | `scalar` | One byte-string source from the table below. |
 | `word-source` | A scalar interpreted as an [eight-byte arithmetic word](#arithmetic-and-comparisons). Register and memory values must be exactly eight bytes. Small constants, zero strings and `i` supply words directly. |
+| `reduction` | One of the six modes in [Byte reductions](#byte-reductions). |
+| `reduction-source` | A `u8` to repeat across all positions, or a `scalar` of exactly the same length as the left input. |
 | `slice-source` | A scalar spelled as a register, a `bN` or `zN` constant, or `i`. Use `BREAD` to load a memory entry into a register before slicing it. |
 | `slice-unit` | `bits`, `bytes`, `bits[i]` or `bytes[i]`. The indexed forms require an active loop. |
 | `byte-unit` | `bytes` or `bytes[i]`. |
@@ -638,7 +640,6 @@ true. These results can feed arithmetic, `IF` and `VERIFY` directly.
 | `ACC (lo:reg) (hi:reg) (a:word-source) (b:word-source)` | Assembly shorthand for `MULADD lo hi a b lo hi`. |
 | `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | Return numerical equality. |
 | `LT (dst:dest) (a:word-source) (b:word-source)` | Return `word(1)` if `a < b` under unsigned ordering, otherwise `word(0)`. |
-| `SUM_ABS (dst:dest) (src:scalar[0..64]) (pivot:u8) (out:u8[1..8])` | For each unsigned byte `b` of `src`, sum `abs(pivot − b)`. Return the sum as `BE(sum,out)`. Require at most 64 source bytes and `1 ≤ out ≤ 8`. |
 
 For example, `SUB r0 b0 b1;` sets `r0` to $2^{64}-1$. Then
 `LT r1 b0 r0;` writes `word(1)` and `LT r1 r0 b0;` writes `word(0)`.
@@ -666,6 +667,44 @@ word and the outgoing carry, respectively.
 For example, `MUL` with both inputs equal to $M$ returns high $M-1$
 and low $1$. `MULADD` with all four inputs equal to $M$ returns $M$
 in both halves.
+
+##### Byte reductions
+
+A small set of bytewise distances and products lets programs check
+digit sums, ranges and differences between strings.[^reductions]
+
+| Assembly | Execution |
+| --- | --- |
+| `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..520]) (rhs:reduction-source) (out:u8[1..8])` | Reduce the paired bytes as specified below and return `BE(result,out)`. |
+
+Read `lhs` as a string of $n$ unsigned bytes, $0 \le n \le 520$.
+Pair each byte $x$ with the immediate byte $y$ or with the byte $y$
+at the same position in `rhs`. A scalar `rhs` must have exactly $n$
+bytes, even when it contains a single byte. For example, `15` repeats
+the value 15 while `b15` supplies a one-byte string.
+
+| Mode | Code | Result over all pairs | Maximum at 520 bytes |
+| --- | ---: | --- | ---: |
+| `L1` | 0 | Sum of absolute differences | 132,600 |
+| `L0` | 1 | Count of positions where $x \ne y$ | 520 |
+| `L2SQ` | 2 | Sum of $(x-y)^2$ | 33,813,000 |
+| `LINF` | 3 | Maximum absolute difference | 255 |
+| `DOT` | 4 | Sum of $x \times y$ | 33,813,000 |
+| `HAMMING` | 5 | Total number of set bits in the bytewise XOR | 4,160 |
+
+Every mode returns zero for empty inputs. Compute the result exactly.
+Even the largest possible sum, $520 \times 255^2 = 33{,}813{,}000$,
+fits in an unsigned 32-bit integer. Execution fails if the result
+does not fit the requested output width.
+
+[^reductions]: With an immediate zero, `L1` sums bytes, `L0` counts
+    nonzero bytes, `L2SQ` sums squares, `LINF` finds the maximum and
+    `HAMMING` counts set bits. With 255, `LINF` gives 255 minus the
+    minimum of a nonempty string. For base-16 digits, `REDUCE L1 r0 r1 15 2;`
+    sums the complements for a Winternitz checksum. With two strings,
+    `L1` measures their sum of absolute differences, `L0` counts differing
+    bytes and `HAMMING` counts differing bits. `DOT` computes a weighted
+    sum, including a sum over positions selected by a zero-one mask.
 
 ##### Hashing and Merkle paths
 
@@ -1085,11 +1124,16 @@ bytes. A zero length fails when the loop executes.
 | `MULADD (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source) (c:word-source) (d:word-source)` | `b0+lowDst 0c highDst scalar(a) scalar(b) scalar(c) scalar(d)` |
 | `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 06 scalar(a) scalar(b)` |
 | `LT (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 07 scalar(a) scalar(b)` |
-| `SUM_ABS (dst:dest) (src:scalar[0..64]) (pivot:u8) (out:u8[1..8])` | `a0+dst scalar(src) pivot out` |
+| `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..520]) (rhs:reduction-source) (out:u8[1..8])` | `a0+dst scalar(lhs) rhs mode_width` |
 | `HASH (dst:dest) (n:u8[1..32]) (segments:vector)` | `10+dst width_count [q] selectors` |
 | `HASH256 (dst:dest) (src:scalar)` | `b0+dst 0e scalar(src)` |
 | `CHAIN (dst:dest) (state:scalar[n]) (start:scalar[0..8]) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst scalar(state) scalar(start) end widths vector(segments)` |
 | `PATH (dst:dest) (prefix:scalar) (index:scalar[0..8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
+
+For `REDUCE`, bit 7 of `mode_width` is zero for a literal `rhs` byte
+and one for `scalar(rhs)`. Bits 6–3 give the reduction code and bits
+2–0 give `out − 1`. For example, `REDUCE L1 r0 r12 15 2;` encodes as
+`a0 0c 0f 01`. `REDUCE DOT r0 r1 r2 8;` encodes as `a0 01 02 a7`.
 
 Only `SIZE` interprets the source byte `0f` as `PROGRAM`. It remains
 unassigned as a scalar selector.
@@ -1290,6 +1334,9 @@ branch. All remaining code bytes may have any value, including later
 routines and main. No instructions execute and the normal exit checks
 do not apply. Any earlier failure still rejects the leaf.
 
+A complete four-byte `REDUCE` with mode code 6 through 15 also
+forms a marker. A truncated `REDUCE` fails the scan.
+
 An unassigned ID in `SPECSTR` or a numbered `LOADCURVE` also forms
 a marker. Read the entire shortest-form CompactSize ID first.
 A missing, truncated or nonminimal ID fails the scan. A nonzero
@@ -1378,7 +1425,7 @@ length `L` of those segments.
 | `JOIN`, `SLICE` | `U(output bytes)` |
 | `REPEAT` | `U(body bytes)` each time execution enters the loop, plus all executed body instructions |
 | `DIGITS` | Number of digits |
-| `SUM_ABS` | Source byte length |
+| `REDUCE` | `max(0, ceil(n/64) − 1)` for `n` bytes in `lhs`, in addition to any inline memory reads |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
 | `CONST`, `SPECSTR`, `ARG`, `MOVE` | `U(value bytes)` |
@@ -1499,6 +1546,12 @@ compute its verifier requires independently of the transport choice.
 The 4,000,000 CU cap limits admitted execution to 16,000,000 ticks per
 block. Transaction-hash construction, decoding and ordinary Bitcoin
 validation have their own costs. [Measurements and limits](studies/normalized-ops/executed-work.md)
+
+The dispatch tick for `REDUCE` covers the first 64 byte pairs.
+Each additional group of up to 64 pairs costs one tick, for at most
+nine ticks before memory reads. This accounts for the cost of long
+inputs on machines without vector acceleration.
+[Byte reduction measurements](studies/arithmetic/reduce.md)
 
 The named Schnorr prices include dispatch and cost 200 ticks for
 secp256k1 and 3,000 for P-521. Those prices limit a block to 80,000 or
@@ -1822,6 +1875,14 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `b0 40 f0` | Fail during the scan. The second age byte is missing. |
 | `53 11 00 04 b0 40 f0 ff` | Succeed after execution. Both age bytes are data in the skipped arm. |
 | `54 52 20` | Succeed at the one-byte marker before reaching `VERIFY`. |
+| `a0 22 ff 01 c0 82 01 fe` | Succeed. `L1` sums two distances of 255. |
+| `a0 22 ff 00` | Fail on execution. The sum 510 does not fit in one byte. |
+| `a0 22 11 80` | Fail on execution. The one-byte string `b1` cannot pair with `z2`. |
+| `a0 20 20 98 c0 10` | Succeed. `LINF` of two empty inputs gives a single zero byte. |
+| `20 02 01 03 21 02 02 01 a2 00 01 88 c2 12 a2 00 01 a8 c2 13` | Succeed. Two bytes and three bits differ. |
+| `20 02 01 03 a1 00 01 10 c1 14 a1 00 00 a0 c1 1a` | Succeed. The squared distance from 1 is 4 and the dot product with itself is 10. |
+| `a0 20 00 30 52 20` | Succeed at reserved reduction code 6 before the failing `VERIFY`. |
+| `a0 20 f0` | Fail during the scan. The final mode and width byte is missing. |
 | `b0 03` | Succeed at the unassigned operation byte. |
 | `53 12 00 02 52 20` | Succeed. The immediate `b2` selects the empty true arm. |
 | `20 01 80 53 00 00 00` | Fail on execution. The register holds one byte instead of eight. |
@@ -1983,15 +2044,16 @@ The linked program listings and signatures use the preceding encoding.
 | WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS 2` and a SHA-256 hashlock | 183 | 672 (WOTS), 349 (recovery) |
 | WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 2` and a SHA-256 hashlock | 183 | 672 (WOTS), 349 (recovery) |
 
-The 182-byte SLH-DSA program costs at most 13,236 ticks. Relative to
+The 182-byte SLH-DSA program costs at most 13,012 ticks. Relative to
 the 197-byte example, the entry charge falls from 25 to 23 ticks and
 the charge for entering the outer hypertree loop falls from 10 to
-9 ticks as its body shrinks from 73 to 67 bytes.
+9 ticks as its body shrinks from 73 to 67 bytes. The seven 32-byte
+checksum reductions now cost one dispatch each, saving 224 ticks.
 
 Starting main with `56 11` adds `TIMELOCK ABS_HEIGHT b1;`.
 The header `56` selects absolute height and `11` selects the one-byte
 constant with value 1. The extra dispatch raises the upper bound for
-a valid signature to 13,237 ticks. The 8,207-byte witness
+a valid signature to 13,013 ticks. The 8,207-byte witness
 funds 33,484 ticks.
 
 The absolute-time example starts main with
