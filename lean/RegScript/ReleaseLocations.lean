@@ -96,7 +96,7 @@ structure Valid (program : Bytes) (p : Plan) : Prop where
 theorem parse_valid {program : Bytes} {p : Plan} {cost : Nat}
     (ok : parse program = some (p,cost)) : Valid program p := by
   simp only [parse, NanoBase.DirectorySpans.parse, bind, Option.bind_eq_some_iff] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨rs, m⟩, parts, done⟩ := ok
+  obtain ⟨_, _, _, _, _, _, ⟨rs, m⟩, parts, done⟩ := ok
   cases done
   obtain ⟨_, endAt, within⟩ := partition (Nat.sub_le ..) (by simp) parts
   exact ⟨by simpa using endAt, within⟩
