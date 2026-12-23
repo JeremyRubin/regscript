@@ -79,23 +79,25 @@ class TransactionValidationTests(unittest.TestCase):
                                             plans=plans), (code,))
 
     def test_same_signature_raw_and_zstd(self):
-        vector = load_vector("deque/wct.json")
-        code = bytes.fromhex(vector["program"])
-        stream = bytes.fromhex(vector["stream"])
-        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
-                                   sibling_hash=bytes.fromhex(vector["sibling"]), output_scriptpubkey=None)
-        for item in (code, encode_program(code)):
-            with self.subTest(item_bytes=len(item)):
-                entry = RegisterInput(tx.context, (stream, item, tx.control_block))
-                cu = 164 + witness_size(entry.witness)
-                left, (receipt,) = verify_register_transaction((entry,), cu)
-                self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining),
-                                 (0, 3017, 4 * cu - 3017))
-                with self.assertRaisesRegex(ScriptFailure, "block compute"):
-                    verify_register_transaction((entry,), cu - 1)
-                changed = bytes([stream[0] ^ 1]) + stream[1:]
-                with self.assertRaises(ScriptFailure):
-                    verify_register_transaction((replace(entry, witness=(changed, *entry.witness[1:])),), cu)
+        for profile, ticks in (("wct", 2958), ("wct-radix64", 2092), ("wct5", 2602),
+                               ("wct-fast", 2852), ("wct-cold", 4381)):
+            vector = load_vector(f"deque/{profile}.json")
+            code = bytes.fromhex(vector["program"])
+            stream = bytes.fromhex(vector["stream"])
+            tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
+                                       sibling_hash=bytes.fromhex(vector["sibling"]), output_scriptpubkey=None)
+            for item in (code, encode_program(code)):
+                with self.subTest(profile=profile, item_bytes=len(item)):
+                    entry = RegisterInput(tx.context, (stream, item, tx.control_block))
+                    cu = 164 + witness_size(entry.witness)
+                    left, (receipt,) = verify_register_transaction((entry,), cu)
+                    self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining),
+                                     (0, ticks, 4 * cu - ticks))
+                    with self.assertRaisesRegex(ScriptFailure, "block compute"):
+                        verify_register_transaction((entry,), cu - 1)
+                    changed = bytes([stream[0] ^ 1]) + stream[1:]
+                    with self.assertRaises(ScriptFailure):
+                        verify_register_transaction((replace(entry, witness=(changed, *entry.witness[1:])),), cu)
 
     def test_funded_finney_zstd_transaction(self):
         raw = (VECTOR_DIR / "finney_zstd.tx").read_bytes()

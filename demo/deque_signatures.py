@@ -107,7 +107,15 @@ def tree_spend(name, builder):
     old = load_vector(filename + ".json")
     def field(key):
         return bytes.fromhex(old[key])
-    if name == "ring":
+    if name in ("wct", "wct-radix64"):
+        profile = wct_compact.RADIX128 if name == "wct" else wct_compact.TREE
+        main = wct_compact.program(field("public_seed_hex"), field("public_root_hex"), profile, packed=True)
+    elif name in ("wct-fast", "wct-cold"):
+        profile = wct_fast.GROUPED if name == "wct-fast" else wct_fast.COLD_SIGN
+        main = wct_fast.program(field("public_key_hex"), profile, packed=True)
+    elif name == "wct5":
+        main = yukon_wct.program(field("commitment_hex"), packed=True)
+    elif name == "ring":
         main = layered_ring_program.program(field("ring_seed_hex"), field("upper_seed_hex"),
                                             field("upper_root_hex"), declared=True)
     elif name == "yukon-graph":
@@ -116,7 +124,6 @@ def tree_spend(name, builder):
         main = field("program_hex")
     program = deque_program(banks, main)
     if name in ("wct", "wct-radix64"):
-        profile = wct_compact.RADIX128 if name == "wct" else wct_compact.TREE
         key, seed = wct_compact.keys(field("test_master_hex"), profile)
         heap = wct_compact.build_tree(builder, key, seed, 1, 0, "all", profile)
         if heap[16:32] != field("public_root_hex"):
@@ -124,7 +131,6 @@ def tree_spend(name, builder):
         def sign(message):
             return wct_compact.sign(builder, key, seed, heap, message, profile)
     elif name in ("wct-fast", "wct-cold"):
-        profile = wct_fast.GROUPED if name == "wct-fast" else wct_fast.COLD_SIGN
         def sign(message):
             return wct_fast.sign(field("test_master_hex"), message, profile,
                                  builder=builder if name == "wct-fast" else None)
