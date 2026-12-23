@@ -1,4 +1,4 @@
-import {zeroSources, dequeInstructions, instructionNames, flatOnlyInstructions, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
+import {stringNames, zeroSources, dequeInstructions, instructionNames, flatOnlyInstructions, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
 import {memoryDeclarations} from "./syntax.mjs";
 
 const descriptions = {
@@ -13,6 +13,7 @@ const descriptions = {
   VERIFY_EQUAL: "Compare the register’s bytes with the second value and reject if they differ.",
   SIGHASH: "Compute the transaction digest for the selected signature mode.",
   CHAIN: "Run the addressed SHA-256 chain from its starting counter up to the end counter.",
+  SPECSTR: "Load the SHA-256 digest of a named tag.",
   CONST: "Write literal bytes from the program to the destination.",
   ARG: "Read a CompactSize length and then that many bytes from the witness stream.",
   EQUAL: "Return true if the two byte strings match exactly.",
@@ -88,7 +89,7 @@ const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`)];
 const flatZeros = Array.from({length: 16}, (_, i) => `z${i}`);
 const labels = {destination:"dst", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
-  literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
+  stringId:"tag", literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex",
   wordFormat:"format", bank:"region", age:"age", routine:"routine", routineId:"fN", initializer:"value",
   memoryType:"type", memorySlot:"bN[count]", binding:"cursor", argument:"[literal or cursor…]"};
@@ -145,6 +146,7 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque
     }
   }
   switch (field) {
+    case "stringId": return stringNames;
     case "bank": return Array.from({length:banks}, (_, i) => `b${i}`);
     case "routine": return Array.from({length:routines}, (_, i) => `f${i}`);
     case "age": return ["0", ...registers, ...(insideLoop ? ["i", "i+1", "1-i", "2i"] : [])];

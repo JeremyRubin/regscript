@@ -53,7 +53,8 @@ const controls = new Map([
 ]);
 const packedControls = new Map([...controls].map(([name, header]) => [header, NAMES.get(name)]));
 
-export const dequeInstructions = [...BANK_OPS, ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
+export const stringNames = ["TapLeaf", "TapBranch", "TapSighash"];
+export const dequeInstructions = ["SPECSTR", ...BANK_OPS, ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
 export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE", "RAW"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
@@ -63,6 +64,7 @@ const SLICE = ["bits", "bits[i]", "bytes", "bytes[i]"];
 
 // The editor reads the same operand grammar used to encode instructions.
 export function operandGrammar(name) {
+    if (name === "SPECSTR") return ["destination", "stringId"];
     if (name === "BWRITE") return ["bank", "age", "register"];
     if (name === "BREAD") return ["register", "bank", "age"];
     if (name === "PUSH" || name === "WRITE") return ["bank", "register"];
@@ -284,6 +286,21 @@ function encodeSlice(dst, tokens, looping, out, deque) {
 }
 
 function encodeInstruction(name, tokens, looping, out, deque) {
+    if (deque && name === "SPECSTR") {
+        const dst = register(tokens.take("destination"), true, deque);
+        const token = tokens.take("string ID");
+        const named = stringNames.indexOf(token);
+        if (named < 0 && !/^(?:\d+|0x[\da-f]+)$/i.test(token)) invalid("Unknown SPECSTR name.");
+        const id = BigInt(named < 0 ? token : named);
+        if (id >= 1n << 64n) invalid("SPECSTR ID exceeds uint64.");
+        out.push(0x20 + dst, 255);
+        if (id <= 0xffffffffn) out.push(...compact(Number(id)));
+        else {
+            out.push(255);
+            for (let i = 0n; i < 64n; i += 8n) out.push(Number((id >> i) & 255n));
+        }
+        return;
+    }
     if (BANK_OPS.includes(name) || name === "CALL") {
         if (!deque) invalid(`${name} requires a deque leaf.`);
         return encodeDequeInstruction(name, tokens, looping, out, deque);
@@ -655,6 +672,13 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
         }
         if (reader.deque && (family === 3 || (family === 11 && [0, 0x16, 0x17].includes(operation)))) {
             emit(decodeSlice(reader, loops, operation, dst === 15 ? "push(b0)" : `r${dst}`));
+            continue;
+        }
+        if (reader.deque && family === 2 && reader.bytes[reader.pos] === 255) {
+            reader.byte();
+            const id = reader.compact();
+            if (id >= stringNames.length) throw new Reserved(start);
+            emit(`SPECSTR ${dst === 15 ? "push(b0)" : "r" + dst} ${stringNames[id]};`);
             continue;
         }
         const packed = reader.deque && packedControls.get(header);
