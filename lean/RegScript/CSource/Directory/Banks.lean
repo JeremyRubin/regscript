@@ -42,13 +42,62 @@ private def used : Tree → Bool
   | .node "ImplicitCastExpr LValueToRValue:unsigned int" [x] => output x
   | _ => false
 
+private def headerField (field : String) : Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:unsigned int" [.node name
+      [.node "DeclRefExpr VarDecl header:RsDirectoryHeader" []]] =>
+    name == "MemberExpr ." ++ field ++ ":unsigned int"
+  | _ => false
+
 private def funding : Tree → Bool
   | .node "BinaryOperator ||:int" [.node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Reader *, unsigned int *, uint32_t *)"
-        [.node "DeclRefExpr FunctionDecl read_deque_header:_Bool (Reader *, unsigned int *, uint32_t *)" []],r,
-      .node "UnaryOperator &:unsigned int *" [.node "DeclRefExpr VarDecl count:unsigned int" []],
-      .node "UnaryOperator &:uint32_t *" [.node "DeclRefExpr VarDecl contribution:uint32_t" []]]],debit] =>
-    reader r && debitCount "unsigned int" debit
+      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Reader *, RsDirectoryHeader *)"
+        [.node "DeclRefExpr FunctionDecl rs_directory_header:_Bool (Reader *, RsDirectoryHeader *)" []],r,
+      .node "UnaryOperator &:RsDirectoryHeader *" [.node "DeclRefExpr VarDecl header:RsDirectoryHeader" []]]],
+      .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
+        .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, size_t)"
+          [.node "DeclRefExpr FunctionDecl debit:_Bool (Machine *, size_t)" []],m,
+        .node "ImplicitCastExpr IntegralCast:size_t" [.node "BinaryOperator +:unsigned int" [a,b]]]]] =>
+    reader r && machine m && headerField "regions" a && headerField "routines" b
+  | _ => false
+
+theorem default_dimensions :
+    (cEnumValue! "RS_REGISTERS") + (cEnumValue! "RS_STACK_LIMIT") = 1015 ∧
+    (cEnumValue! "RS_STACK_LIMIT") = 1000 ∧ valueBytes = 520 ∧
+    (cEnumValue! "RS_STACK_LIMIT") * valueBytes = arenaBytes := by decide
+
+private def lengths : Tree → Bool
+  | .node "BinaryOperator =:uint16_t *" [.node "MemberExpr ->default_lengths:uint16_t *" [dest],
+      .node "BinaryOperator +:uint16_t *" [
+        .node "ImplicitCastExpr ArrayToPointerDecay:uint16_t *" [
+          .node "MemberExpr ->length:uint16_t[1015]" [.node "ImplicitCastExpr LValueToRValue:RsWorkspace *"
+            [.node "MemberExpr ->w:RsWorkspace *" [m]]]],
+        .node "DeclRefExpr EnumConstantDecl RS_REGISTERS:int" []]] => d dest && machine m
+  | _ => false
+
+private def queue : Tree → Bool
+  | .node "BinaryOperator =:DequeBank" [
+      .node "ArraySubscriptExpr:DequeBank" [.node "ImplicitCastExpr ArrayToPointerDecay:DequeBank *"
+        [.node "MemberExpr ->banks:DequeBank[64]" [dest]],.node "IntegerLiteral 0:int" []],
+      .node "ImplicitCastExpr LValueToRValue:DequeBank" [.node "CompoundLiteralExpr:DequeBank"
+        [.node "InitListExpr:DequeBank" [
+          .node "ImplicitValueInitExpr:uint32_t" [],
+          .node "ImplicitCastExpr IntegralCast:uint32_t" [.node "DeclRefExpr EnumConstantDecl RS_STACK_LIMIT:int" []],
+          .node "ImplicitValueInitExpr:uint32_t" [],.node "ImplicitValueInitExpr:uint32_t" [],
+          .node "ImplicitCastExpr IntegralCast:unsigned int" [.node "DeclRefExpr EnumConstantDecl RS_VALUE_BYTES:int" []],
+          .node "ImplicitCastExpr IntegralCast:unsigned int" [.node "DeclRefExpr EnumConstantDecl RS_VALUE_BYTES:int" []]
+        ]]]] => d dest
+  | _ => false
+
+/-- No descriptors means one empty queue. Lengths follow the registers
+in workspace memory, leaving the entire arena available for payload. -/
+private def defaultLayout : Tree → Bool
+  | .node "IfStmt" [.node "UnaryOperator !:int" [n],.node "CompoundStmt" [
+      .node "BinaryOperator =:unsigned int" [.node "MemberExpr ->count:unsigned int" [dest],
+        .node "ImplicitCastExpr IntegralCast:unsigned int" [.node "IntegerLiteral 1:int" []]],
+      lengthsStore,bankStore,.node "BinaryOperator =:unsigned int" [size,
+        .node "ImplicitCastExpr IntegralCast:unsigned int" [.node "DeclRefExpr EnumConstantDecl RS_DEQUE_BYTES:int" []]],
+      .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node "IntegerLiteral 1:int" []]]]] =>
+    count "unsigned int" n && d dest && lengths lengthsStore && queue bankStore && output size
   | _ => false
 
 private def pair : Tree → Bool
@@ -141,13 +190,15 @@ def decode : Tree → Option Plan
       .node "ParmVarDecl size:unsigned int *" [],.node "CompoundStmt" [
         .node "DeclStmt" [.node "VarDecl d:Deques *" [.node "ImplicitCastExpr LValueToRValue:Deques *"
           [.node "MemberExpr ->deques:Deques *" [m]]]],
-        .node "DeclStmt" [.node "VarDecl count:unsigned int" []],
-        .node "DeclStmt" [.node "VarDecl contribution:uint32_t" []],check,
+        .node "DeclStmt" [.node "VarDecl header:RsDirectoryHeader" []],check,
+        .node "BinaryOperator =:unsigned int" [.node "MemberExpr ->routine_count:unsigned int" [destCount],routines],
+        .node "DeclStmt" [.node "VarDecl count:unsigned int" [regions]],layout,
         .node "BinaryOperator =:unsigned int" [.node "MemberExpr ->count:unsigned int" [p],n],
         .node "BinaryOperator =:unsigned int" [dest,.node "ImplicitCastExpr IntegralCast:unsigned int" [init]],
         loop,.node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
           [.node "IntegerLiteral 1:int" []]]]] => do
     guard (machine m && funding (← reject check) && d p && count "unsigned int" n && output dest)
+    guard (d destCount && headerField "routines" routines && headerField "regions" regions && defaultLayout layout)
     iteration (← Tree.literal "int" init) (← counted "unsigned int" loop)
   | _ => none
 
