@@ -114,7 +114,7 @@ class TransactionValidationTests(unittest.TestCase):
             witness.append(raw[pos:pos + size])
             pos += size
         proof, item, control = witness
-        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2448, 46429))
+        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2352, 46333))
         code = decode_program(item, witness_size(witness))
         self.assertEqual(encode_program(code), item)
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
@@ -124,7 +124,8 @@ class TransactionValidationTests(unittest.TestCase):
 
         entry = RegisterInput(tx.context, tuple(witness))
         left, (receipt,) = verify_register_transaction((entry,), 62000)
-        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 244706, 3294))
+        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 167409, 80591))
+        self.assertEqual((receipt.decoded_positions, receipt.hash_calls), (82527, 827))
         changed = bytearray(proof)
         changed[95] ^= 1  # Low byte of the signature scalar.
         with self.assertRaisesRegex(ScriptFailure, "register equality failed"):
