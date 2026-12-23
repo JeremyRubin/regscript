@@ -88,10 +88,12 @@ of serialized witness. Assembly errors identify the source line.
 Select **Debug script** to pause before the first instruction. **Step** runs
 the highlighted instruction and shows the registers, memory regions, witness bytes
 read, and remaining budget. **Back** revisits the previous step, which can
-be another visit to the same line inside a loop. **Finish** runs the rest
-of the example. Expand a register value to see all its bytes. Each memory region
-shows its live count, the ages of any [cursors](editor/reference.md#remember-an-age-with-a-cursor)
-declared on it and up to its three newest entries.
+be another visit to the same line inside a loop. **Run 1/s** advances one
+step per second until you select **Pause** or execution ends. **Finish** runs
+the rest of the example immediately. Expand a register value to see all its
+bytes. Each memory region shows its live count, the ages of any
+[cursors](editor/reference.md#remember-an-age-with-a-cursor) declared on it
+and up to its three newest entries.
 
 The debugger replays the C verifier to revisit a step. Changing the program,
 witness, or transaction closes the current debugging session.

@@ -121,6 +121,7 @@ select { width: 100%; min-width: 0; padding: .42rem .65rem; border: 1px solid va
 #debug-help { font-size: .93rem; line-height: 1.5; color: var(--muted); }
 .debug-controls { flex-wrap: wrap; margin: .55rem 0 .65rem; }
 .debug-controls .button { padding: .38rem .7rem; font-size: .9rem; }
+#debug-play { min-width: 5.8rem; }
 .debug-controls .button:disabled { cursor: default; opacity: .45; }
 .debug-stats { margin-top: .75rem; border-top: 1px solid var(--line); }
 .debug-card h3 { margin: .85rem 0 .35rem; font-size: 1rem; }
