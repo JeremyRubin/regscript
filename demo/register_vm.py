@@ -13,6 +13,7 @@ from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from page_schedule import PAGE_BYTES
 from register_auth import RegisterAuth
 from register_deque import ARRAY_FLAG, ARENA_BYTES, BATCH, BLOCK_COMPUTE_LIMIT, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
+from register_deque import read_directory
 from register_policy import (
     PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
@@ -335,6 +336,8 @@ class _Batch:
             raise ScriptFailure("undeclared batch cursor bank")
         return cls(visits, arities, banks, *reader.span(size))
 
+    read_number = _Reader.routine_uint
+
     def walk(self, code, vm=None, ordinals=(), if_depth=0):
         """Scan or run exactly one visit without retaining any payload records."""
         reader = _Reader(code, self.start, self.end, vm.page_reads if vm is not None else None)
@@ -342,7 +345,7 @@ class _Batch:
             vm.debit(_units(4 * len(self.banks), 8))
             ages = array("I", [0]) * len(self.banks)
         while reader.pos < reader.end:
-            number = reader.routine_uint()
+            number = type(self).read_number(reader)
             if number >= len(self.arities):
                 raise ScriptFailure("undefined batch routine")
             if vm is not None:
@@ -371,6 +374,187 @@ class _Batch:
                     vm.registers[dest] = value
             if vm is not None:
                 vm.run_routine(code, number, ordinals, if_depth)
+
+
+class _PackedBatch(_Batch):
+    read_number = _Reader.byte
+
+    @classmethod
+    def read(cls, reader, directory):
+        visits, size = reader.byte() + 1, reader.routine_uint()
+        arities = reader.take(len(directory.routines))
+        count = reader.byte()
+        if not size or any(arity > STACK_DEST for arity in arities):
+            raise ScriptFailure("invalid batch directory")
+        if 4 * count > directory.cursor_bytes:
+            raise ScriptFailure("batch cursors exceed arena")
+        banks = reader.take(count)
+        if any(bank >= len(directory.regions) for bank in banks):
+            raise ScriptFailure("undeclared batch cursor bank")
+        return cls(visits, arities, banks, *reader.span(size))
+
+
+def _hash_shape(reader):
+    field = reader.byte()
+    count = field >> 5
+    if not count:
+        count = reader.byte()
+        if 1 <= count <= 7:
+            raise ScriptFailure("nonminimal hash selector count")
+    return (field & 31) + 1, count
+
+
+def _equality_source(reader):
+    tag = reader.byte()
+    if tag < 128:
+        return tag
+    size = tag - 128
+    if tag == 255:
+        size = reader.byte()
+        if size < 127:
+            raise ScriptFailure("nonminimal equality literal")
+    return reader.take(size)
+
+
+def _slice_fields(reader, op=None):
+    if op in (0x16, 0x17):
+        fields = int.from_bytes(reader.take(4), "big")
+        start, length = divmod(fields, 1024)
+        if max(start, length) <= 255:
+            raise ScriptFailure("nonminimal program slice")
+        return 0x8f if op == 0x16 else 0xcf, start, length, length
+    flags, start, length = reader.take(3)
+    default = length if flags & 128 else max(1, _units(length, 8))
+    if op is None:
+        width = (flags >> 4) & 3
+        out = 1 << width if width else default
+        if width and out == default:
+            raise ScriptFailure("nonminimal slice width")
+    else:
+        out = reader.byte()
+        if (flags & 63) < 15 and out in (default, 2, 4, 8):
+            raise ScriptFailure("nonminimal register slice")
+    return flags, start, length, out
+
+
+def _scan_memory(reader, dst, op):
+    if dst == STACK_DEST:
+        raise ScriptFailure("memory instruction requires a register")
+    if op >= 0xa0:
+        reader.skip(1)
+    if op < 0x50 or op in (0xa0, 0xa6):
+        age = reader.byte()
+        if 0xf0 <= age <= 0xf7:
+            reader.skip(1)
+        elif age == 0xff:
+            reader.routine_uint()
+
+
+# Fixed operand counts after the two-byte family b header.
+_PACKED_OPERANDS = {
+    1: 0, 2: 2, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 9: 2, 10: 1, 11: 1, 12: 5,
+    0x15: 1, 0x24: 3, 0x25: 2, 0x26: 2, 0x27: 2, 0x28: 1, 0x29: 1,
+    0x2a: 0, 0x2b: 0, 0x2c: 1, 0x2d: 2, 0x2e: 2,
+}
+
+
+def _scan_packed(reader, directory, routine=None, loops=0, branches=0):
+    if loops > MAX_REPEAT_DEPTH or branches > MAX_IF_DEPTH:
+        raise ScriptFailure("control nesting limit")
+    if routine is not None:
+        routine.repeat_depth = max(routine.repeat_depth, loops)
+        routine.if_depth = max(routine.if_depth, branches)
+    while reader.pos < reader.end:
+        header = reader.byte()
+        family, dst = divmod(header, 16)
+        if family == 0 or family == 13 or header == 0x52 or 0x56 <= header <= 0x5b:
+            reader.skip(1)
+        elif family == 1:
+            _, count = _hash_shape(reader)
+            reader.skip(count)
+        elif family == 2:
+            if reader.pos < reader.end and reader.data[reader.pos] == 255:
+                reader.skip(1)
+                if reader.size() > 2:
+                    return True
+            else:
+                reader.skip(reader.size())
+        elif family == 3:
+            _slice_fields(reader)
+        elif family == 4:
+            reader.skip(4)
+        elif header == 0x50:
+            reader.skip(1)
+            body = _Reader(reader.data, *reader.span(reader.byte()))
+            if _scan_packed(body, directory, routine, loops + 1, branches):
+                return True
+        elif header == 0x53:
+            reader.skip(1)
+            for start, end in reader.branches():
+                body = _Reader(reader.data, start, end)
+                if _scan_packed(body, directory, routine, loops, branches + 1):
+                    return True
+        elif header == 0x55:
+            width = reader.byte()
+            if width:
+                reader.skip(6 * width)
+            elif reader.size() > 1:
+                return True
+        elif header in (0x5c, 0x5d):
+            if routine is not None:
+                raise ScriptFailure("routine invocation inside routine")
+            if header == 0x5c:
+                if reader.byte() >= len(directory.routines):
+                    raise ScriptFailure("undeclared routine")
+            else:
+                if loops >= MAX_REPEAT_DEPTH:
+                    raise ScriptFailure("batch exceeds loop nesting limit")
+                _PackedBatch.read(reader, directory).walk(reader.data)
+        elif family in (6, 14):
+            if family == 14:
+                reader.skip(4)
+            reader.skip(reader.byte())
+        elif family == 7:
+            reader.skip(5)
+        elif family == 9:
+            reader.skip(3)
+        elif family == 10:
+            reader.skip(2)
+            if ((reader.byte() >> 3) & 15) >= 6:
+                return True
+        elif family == 11:
+            op = reader.byte()
+            if op in (0, 0x16, 0x17):
+                _slice_fields(reader, op)
+            elif 0x40 <= op <= 0xa6:
+                _scan_memory(reader, dst, op)
+            elif 0xb0 <= op <= 0xbf:
+                reader.skip(2)
+            elif op in _PACKED_OPERANDS:
+                reader.skip(_PACKED_OPERANDS[op])
+            else:
+                return True
+        elif family == 12 and dst != STACK_DEST:
+            _equality_source(reader)
+        else:
+            return True
+    return False
+
+
+def scan_program(code):
+    """Return directory, routine depth summaries and structural SUCCESS."""
+    reader = _Reader(code, 0, len(code))
+    directory = read_directory(reader)
+    routines = []
+    for start, end in directory.routines:
+        if routines and routines[-1].start == start:
+            routines.append(routines[-1])
+            continue
+        routine = _Routine(0, 0, start, end)
+        if _scan_packed(_Reader(code, start, end), directory, routine):
+            return directory, routines, True
+        routines.append(routine)
+    return directory, routines, _scan_packed(reader, directory)
 
 
 def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,
