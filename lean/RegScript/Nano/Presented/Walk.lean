@@ -292,7 +292,7 @@ def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : Ta
         (fun j i => (scanned s bs cs extra).pin (wire s j i)) (h.toNat%16) k.toNat pc len
     else match WalkOrdinary.decode k.toNat with
       | some op => WalkOrdinary.plan rows short (store_work s bs cs extra) op h pc len
-      | none => if 22≤k.toNat ∧ k.toNat≤26 then stack (h.toNat%16) k.toNat pc len else a.ordinary h pc len
+      | none => if 24≤k.toNat ∧ k.toNat≤26 then stack (h.toNat%16) k.toNat pc len else a.ordinary h pc len
   let bank := WalkBank.plan (store s bs cs extra) (fun j i => (scanned s bs cs extra).pin (wire s j i))
     (fun fuel => cost s bs cs extra fuel 0)
   let batch := batchPorts s bs cs extra

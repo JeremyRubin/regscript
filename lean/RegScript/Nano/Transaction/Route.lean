@@ -24,7 +24,7 @@ private theorem readPolicy (s : PresentedFrame.Shape) (cells extra : Nat)
       eval (next.ordinary h pc len) f := by
   let p := PresentedExecution.ports s cells extra
   have arithmetic : ¬WalkArithmetic.handles op.toNat ∧ ¬(44≤op.toNat ∧ op.toNat≤46) ∧
-      WalkOrdinary.decode op.toNat=none ∧ ¬(22≤op.toNat ∧ op.toNat≤26) := by
+      WalkOrdinary.decode op.toNat=none ∧ ¬(24≤op.toNat ∧ op.toNat≤26) := by
     rcases used with ⟨mode,rfl⟩|rfl|rfl
     · cases mode <;> decide
     · decide
