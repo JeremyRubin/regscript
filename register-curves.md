@@ -51,7 +51,8 @@ encoding, CompactSize, booleans and dispatch charges follow the base BIP.
 Each input starts with its own curve register `C` holding registry ID 1.
 Only an executed load replaces it. Its value persists across conditionals
 and loop iterations, including across routine calls. The three signature operands are scalar source
-selectors. The header destination receives the boolean result.
+selectors. The header destination receives the eight-byte boolean
+word, `word(1)` for a valid signature and `word(0)` for false.
 
 ### Load and structural scan
 

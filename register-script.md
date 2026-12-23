@@ -117,7 +117,7 @@ routine     = "ROUTINE" routine-id block
             | "ROUTINE" routine-id "=" previous-routine-id ";"
 block       = "{" {statement} "}"
 statement   = instruction ";"
-            | "IF" scalar block ["ELSE" block]
+            | "IF" word-source block ["ELSE" block]
             | "REPEAT" "(" "0..=" last ")" block
             | batch
 batch       = "BATCH" "(" "0..=" last {"," binding} ")"
@@ -477,7 +477,7 @@ instructions interpret their sources as byte strings.
 
 | Assembly | Execution |
 | --- | --- |
-| `IF (condition:scalar) { … } [ELSE { … }]` | Execute the true body for the single byte `01`, or the false body for the empty string. Any other condition fails. |
+| `IF (condition:word-source) { … } [ELSE { … }]` | Execute the true body for a nonzero word and the false body for zero. |
 | `REPEAT(0..=(last:u8)) { … }` | Execute the body at each ordinal from zero through `last`, inclusive. At most four loops may be active. On return the enclosing ordinal applies again. |
 | `VERIFY (src:scalar)` | Fail if boolean conversion returns false. |
 
@@ -492,8 +492,11 @@ selected body executes. Empty bodies are permitted. On completion,
 execution continues immediately after both bodies. At most 32
 conditionals may be active, independently of the loop limit.
 
-`REPEAT` and `VERIFY` write no result. To branch on a byte string,
-use `TRUTH` to get the canonical boolean required by `IF`.
+`REPEAT` and `VERIFY` write no result. A comparison, loop ordinal
+or `SLICE` with `PAD 8` can feed `IF` directly. To branch on an
+arbitrary byte string, use `NOT` and exchange the two arms. To keep
+the arms in order, use `BOOLOR r1 r0 z0` or two applications of
+`NOT` to convert the input to a boolean word.
 
 ##### Registers and result destinations
 
@@ -602,7 +605,7 @@ For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
 
 ##### Arithmetic and comparisons
 
-`ADD`, `SUB`, `MUL`, `NUMEQUAL` and `LT` have
+`IF`, `ADD`, `SUB`, `MUL`, `NUMEQUAL` and `LT` have
 numeric source positions. A named register in such a position must
 contain exactly eight big-endian bytes, as must a memory value.
 The constants `b0` through `b15` supply 0 through 15. The zero
@@ -613,16 +616,18 @@ For an integer `x`, `word(x) = BE(x mod 2^64, 8)`. Byte operations and
 hashes consume these eight bytes directly. `LT` and `MUL` interpret each
 word as an unsigned integer from 0 through $2^{64}-1$.
 
-Boolean conversion regards the empty string, all-zero strings and
-strings of zero bytes followed by `80` as false. All other strings are
-true. Boolean results are the empty string or the single byte `01`.
-For a numerical nonzero test use `NUMEQUAL` against zero followed by
-`NOT`. For example the word for 128 ends in `80` and its byte-string
-boolean conversion is false.
+`NOT`, `BOOLAND`, `BOOLOR` and `VERIFY` accept arbitrary byte strings.
+A string is true if it contains any nonzero byte. Empty and all-zero
+strings are false. Both the single byte `80` and the word for 128 are
+true under this conversion. Only the latter is a valid register input
+to `IF`. The `scriptnum` codec retains its own minimal encoding rules.
+
+`EQUAL`, `NUMEQUAL`, `LT`, `NOT`, `BOOLAND`, `BOOLOR` and
+`BIP340SCHNORR` write exactly `word(0)` for false or `word(1)` for
+true. These results can feed arithmetic, `IF` and `VERIFY` directly.
 
 | Assembly | Execution |
 | --- | --- |
-| `TRUTH (dst:dest) (src:scalar)` | Return the boolean conversion of the source. |
 | `BOOLAND (dst:dest) (a:scalar) (b:scalar)` | Convert both inputs to booleans and return their logical AND. |
 | `BOOLOR (dst:dest) (a:scalar) (b:scalar)` | Convert both inputs to booleans and return their logical OR. |
 | `NOT (dst:dest) (src:scalar)` | Convert the input to a boolean and negate it. |
@@ -630,11 +635,11 @@ boolean conversion is false.
 | `SUB (dst:dest) (a:word-source) (b:word-source)` | Return the difference `a − b` as a word, wrapping modulo $2^{64}$. |
 | `MUL (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source)` | Multiply two words and write both halves as specified below. |
 | `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | Return numerical equality. |
-| `LT (dst:dest) (a:word-source) (b:word-source)` | Return `01` if `a < b` under unsigned ordering, otherwise the empty string. |
+| `LT (dst:dest) (a:word-source) (b:word-source)` | Return `word(1)` if `a < b` under unsigned ordering, otherwise `word(0)`. |
 | `SUM_ABS (dst:dest) (src:scalar[0..64]) (pivot:u8) (out:u8[1..8])` | For each unsigned byte `b` of `src`, sum `abs(pivot − b)`. Return the sum as `BE(sum,out)`. Require at most 64 source bytes and `1 ≤ out ≤ 8`. |
 
 For example, `SUB r0 b0 b1;` sets `r0` to $2^{64}-1$. Then
-`LT r1 b0 r0;` writes `01` and `LT r1 r0 b0;` writes the empty string.
+`LT r1 b0 r0;` writes `word(1)` and `LT r1 r0 b0;` writes `word(0)`.
 
 `MUL r0 r1 r2 r3;` multiplies `r2` by `r3` and writes the high
 half to `r1` and the low half to `r0`. Read both sources before
@@ -1021,7 +1026,7 @@ byte.
 | `PACKCOMPACT (dst:dest) (src:scalar[8])` | `b0+dst 2c scalar(src)` |
 | `UNPACK (dst:dest) (src:scalar) (format:word-format)` | `b0+dst 2d scalar(src) format` |
 | `PACK (dst:dest) (src:scalar[8]) (format:word-format)` | `b0+dst 2e scalar(src) format` |
-| `IF (condition:scalar) { … } [ELSE { … }]` | `53 scalar(condition) CompactSize(t) CompactSize(f) true_body false_body` |
+| `IF (condition:word-source) { … } [ELSE { … }]` | `53 scalar(condition) CompactSize(t) CompactSize(f) true_body false_body` |
 | `REPEAT(0..=(last:u8)) { … }` | `50 last length body` |
 | `VERIFY (src:scalar)` | `52 scalar(src)` |
 | `MOVE (dst:dest) (src:scalar)` | `b0+dst 15 scalar(src)` |
@@ -1060,7 +1065,6 @@ bytes. A zero length fails when the loop executes.
 | `INVERT (dst:dest) (src:scalar)` | `b0+dst 28 scalar(src)` |
 | `EQUAL (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 02 scalar(a) scalar(b)` |
 | `VERIFY_EQUAL (lhs:reg) (rhs:equality-source)` | `c0+lhs tag [length] [literal]` |
-| `TRUTH (dst:dest) (src:scalar)` | `b0+dst 03 scalar(src)` |
 | `BOOLAND (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 08 scalar(a) scalar(b)` |
 | `BOOLOR (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 09 scalar(a) scalar(b)` |
 | `NOT (dst:dest) (src:scalar)` | `b0+dst 0a scalar(src)` |
@@ -1262,7 +1266,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `80–8f` or `f0–ff` | None required | 32 headers in two unused primary families |
 | `51`, `54`, `5e–5f`, or `cf` | None required | Five unused headers in families `5` and `c` |
-| `b0–bf` | `0c–0d`, `0f–14`, `18–23`, `2f–3f`, `a7–af`, or `c0–ff` | 110 unassigned operations, each with all 16 low nibbles |
+| `b0–bf` | `03`, `0c–0d`, `0f–14`, `18–23`, `2f–3f`, `a7–af`, or `c0–ff` | 111 unassigned operations, each with all 16 low nibbles |
 
 On reading the first complete marker in a routine or main, stop the
 scan and accept the whole leaf, even in an unused routine or unselected
@@ -1367,7 +1371,7 @@ length `L` of those segments.
 | `LOAD32` | 1 |
 | `LOADCOMPACT`, `PACKCOMPACT` | `U(CompactSize encoding bytes)` |
 | `UNPACK`, `PACK` | `U(max(input bytes, output bytes))` |
-| `TRUTH`, `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | `U(sum of operand byte lengths)` |
+| `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | `U(sum of operand byte lengths)` |
 | `XOR`, `AND`, `OR`, `INVERT`, `BYTEREV` | `U(sum of operand byte lengths)`, charged before producing the result |
 | `HASH256` | `1 + B(input bytes) + 1 + B(32)` |
 | `MUL` | 1 for the full product, including both writes |
@@ -1516,7 +1520,7 @@ Of the 37 one-byte `SUCCESS` headers, 32 form two complete families,
 `80–8f` and `f0–ff`. Each leaves room for a future instruction to
 select any register or `push(m0)` in its first byte. Compared with
 a two-byte header, this saves one byte per encoded occurrence.
-Family `b` has 110 unassigned operation bytes. The
+Family `b` has 111 unassigned operation bytes. The
 [wide loop proposal](register-script-widerepeat.md) uses the separate
 header `51`.
 
@@ -1796,6 +1800,12 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `b0 40 f0` | Fail during the scan. The second age byte is missing. |
 | `53 11 00 04 b0 40 f0 ff` | Succeed after execution. Both age bytes are data in the skipped arm. |
 | `54 52 20` | Succeed at the one-byte marker before reaching `VERIFY`. |
+| `b0 03` | Succeed at the unassigned operation byte. |
+| `53 12 00 02 52 20` | Succeed. The immediate `b2` selects the empty true arm. |
+| `20 01 80 53 00 00 00` | Fail on execution. The register holds one byte instead of eight. |
+| `20 01 80 52 00` | Succeed. The byte `80` passes `VERIFY`. |
+| `b0 02 11 11 c0 88 00 00 00 00 00 00 00 01` | Succeed. Equal inputs produce the eight-byte word for one. |
+| `b0 07 11 10 c0 28` | Succeed. The false result of `1 < 0` equals `z8`. |
 | `bf 23` | Succeed at an unassigned operation in family `b`. |
 | `bf 40 00 f0` | Fail during the scan. A memory operation requires a named register. |
 | `55 00 02` | Succeed at the unassigned curve ID 2. |
@@ -1948,8 +1958,8 @@ The linked program listings and signatures use the preceding encoding.
 | `TIMELOCK ABS_HEIGHT 1` and SLH-DSA-SHA2-128s | 184 | 8,207 |
 | `TIMELOCK ABS_TIME 1700000000` and SLH-DSA-SHA2-128s | 190 | 8,213 |
 | `TIMELOCK ABS_HEIGHT 1`, WOTS and exactly two of three Schnorr cosignatures | 232 | 850 |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS 2` and a SHA-256 hashlock | 178 | 667 (WOTS), 344 (recovery) |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 2` and a SHA-256 hashlock | 178 | 667 (WOTS), 344 (recovery) |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS 2` and a SHA-256 hashlock | 183 | 672 (WOTS), 349 (recovery) |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 2` and a SHA-256 hashlock | 183 | 672 (WOTS), 349 (recovery) |
 
 The 182-byte SLH-DSA program costs at most 13,236 ticks. Relative to
 the 197-byte example, the entry charge falls from 25 to 23 ticks and
@@ -1978,8 +1988,10 @@ A third signature fails the count if valid and fails verification if
 invalid. The WOTS and SLH-DSA verifiers enforce root equality with
 `VERIFY_EQUAL`.
 
-In both recovery examples the WOTS branch can spend immediately. On
-the Schnorr branch, `57 12` requires two
+Both recovery examples use `SIZE` to branch on the length of the
+selector read by `ARG`. An empty selector chooses Schnorr recovery.
+The immediate WOTS branch uses `VERIFY_EQUAL` to require exactly
+the single byte `01`. On the Schnorr branch, `57 12` requires two
 blocks, with `nSequence = 0x00000002` in the signed spend. `59 12`
 requires two 512-second intervals (1,024 seconds), with
 `nSequence = 0x00400002`. Each recovery branch also checks the SHA-256
