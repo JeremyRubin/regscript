@@ -142,6 +142,16 @@ export function parseAssembly(text, deque) {
         }
         closed = "";
         const record = {op, args, line: start, from, to: match.index + 1};
+        if (op === "DATA") {
+            if (!deque || args.length !== 2 || !args[0].startsWith("@"))
+                fail("Use DATA @name 0x...; in a routine or MAIN.");
+            // Both instructions map to the directive. Use the normal IF depth,
+            // body length and CONST payload label rules.
+            records.push({...record, op:"IF", args:['z""']},
+                         {...record, op:"CONST", args:["r0", args[1], "AS", args[0]]},
+                         {...record, op:"}", args:[]});
+            continue;
+        }
         if (signature) record.signature = signature;
         if (declaration) {
             const ids = declaration[1].split(",");

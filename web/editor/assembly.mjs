@@ -210,8 +210,10 @@ function encodeField(type, tokens, looping, out, deque) {
         }
         break;
     case "literal": {
-        const data = literal(token, 520);
-        out.push(...compact(data.length), ...data);
+        // A skipped CONST can carry more bytes than an executed one can store.
+        const data = literal(token, deque ? MAX_PROGRAM : 520);
+        out.push(...compact(data.length));
+        append(out, data);
         break;
     }
     case "slice": {
@@ -597,9 +599,11 @@ function decodeField(type, reader, loops, offset, value = type === "literal" ? r
         }
         return value === 255 ? hex(reader.take(reader.byte())) : showSource(value, reader, loops);
     }
-    case "literal":
-        if (value > 520) reader.fail("CONST exceeds 520 bytes.");
-        return hex(reader.take(value));
+    case "literal": {
+        if (!reader.deque && value > 520) reader.fail("CONST exceeds 520 bytes.");
+        const data = reader.take(value);
+        return reader.deque?.checking ? "" : hex(data);
+    }
     case "hashType": {
         const base = value & ~0x40;
         const type = base >= 0x10 && base <= 0x1e ? `r${base - 0x10}` : SIGHASH.get(base);

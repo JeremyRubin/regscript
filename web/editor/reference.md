@@ -311,7 +311,7 @@ because `c1` kept age 1. The two visits leave the trace
 | `mN[A]` | Read age `A` from region `mN`. Choose `N` from 0–7 and `A` from 0–5. Age 0 is the newest. |
 | `mN[i]`, `mN[oldest+i]` | In memory regions 0–7, read `i` positions from the newest or oldest live entry, respectively. |
 | `pop(m0):N` | Consume the newest `N` entries from `m0`, in order from oldest to newest. |
-| `0x…` | Literal bytes for `CONST` and `VERIFY_EQUAL`. `0x` is empty. |
+| `0x…` | Literal bytes for `CONST`, `DATA` and `VERIFY_EQUAL`. `0x` is empty. |
 | `#` | Comment through the end of the line. |
 
 Use `BREAD` for a higher region number or an older entry. For
@@ -344,7 +344,7 @@ from memory region 0.
 | Operation | Assembly |
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
-| Constants, copies | `CONST dst 0x… [AS @name]`, `MOVE dst src`, `SPECSTR dst id` |
+| Constants, copies | `CONST dst 0x… [AS @name]`, `DATA @name 0x…`, `MOVE dst src`, `SPECSTR dst id` |
 | Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
 | Field extraction | `SLICE unit dst src start length [PAD resultBytes]`. Load a memory source into a register with `BREAD` first. |
 | Field composition | `JOIN_BITS dst high low shift outBytes` with a shift of 0–64 bits and an output of 1–8 bytes. |
@@ -422,6 +422,33 @@ payloads or groups of statements. A read that starts inside an
 instruction can use a relative range within the block. Directory
 reads and slices spanning bodies stay numeric, as do any references
 whose generated labels would change the program bytes.
+
+Use [`DATA`](../../register-script.md#embedding-data) to embed bytes
+that may have no meaning as instructions in the current program.
+`DATA @part 0x21012a;` expands to
+`IF z"" { CONST r0 0x21012a AS @part; }`. Only the three payload
+bytes belong to `@part`. A skipped literal can exceed 520 bytes.
+Executing a `CONST` that large fails.
+
+For code that already passes the scan, a successor can switch
+`IF z""` to `IF b1` by replacing a single selector byte. Both arms
+are always scanned. For opaque data, the successor can change the
+header so the same bytes become the `ELSE` body at the same offset.
+These two fragments each occupy nine bytes.
+
+| Assembly | Encoded fragment |
+| --- | --- |
+| `DATA @part 0x21012a;` | `53 20 05 00 20 03` **`21 01 2a`** |
+| `IF z"" { CONST r0 0x; } ELSE { CONST r1 0x2a; }` | `53 20 02 03 20 00` **`21 01 2a`** |
+
+The second form skips an empty literal and writes `2a` to `r1`.
+For any payload size, check the width of the original true arm's
+CompactSize length. For widths of 1, 3 or 5 bytes, give the skipped
+`CONST` in the successor 0, 2 or 4 payload bytes, respectively.
+This keeps the first byte of the new `ELSE` arm at the original
+offset without executing any padding. Check the successor for
+[`SUCCESS` markers](../../register-script.md#scan-for-success) when
+its scan can interpret the payload as instructions.
 
 Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.
 
