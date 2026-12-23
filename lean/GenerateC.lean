@@ -80,7 +80,8 @@ def main (args : List String) : IO Unit := do
       ("deque_age", dequeAgeC), ("rs_deque_op", rsDequeOpC)]),
     ("../interpreter/values.c", Verifier.regions Verifier.Value.programs),
     ("../interpreter/policy.c", Verifier.regions Verifier.Policy.programs),
-    ("../interpreter/packed.h", Verifier.regions Verifier.Policy.headerPrograms),
+    ("../interpreter/packed.h", Verifier.regions Verifier.Value.headerPrograms ++
+      Verifier.regions Verifier.Policy.headerPrograms),
     ("../interpreter/hash.c", Pricing.regions ++ Verifier.regions Verifier.Hash.programs),
     ("../p2mr-program-compression/z16.c", [
       ("take", zstdTakeC), ("le16", le16C), ("le32", le32C), ("floor_log2", floorLog2C),

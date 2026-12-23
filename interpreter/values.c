@@ -48,6 +48,7 @@ static bool slice(Machine *m, Reader *r, unsigned dst)
 }
 /* END Lean: slice */
 
+/* BEGIN Lean: rs_packed_slice */
 bool rs_packed_slice(Machine *m, Reader *r, unsigned form, unsigned dst)
 {
     RsSlice spec;
@@ -81,6 +82,7 @@ bool rs_packed_slice(Machine *m, Reader *r, unsigned form, unsigned dst)
     }
     return rs_write_value(m, dst, (RsSpan){result, spec.width});
 }
+/* END Lean: rs_packed_slice */
 
 /* BEGIN Lean: digits */
 static bool digits(Machine *m, Reader *r, unsigned dst)
@@ -155,6 +157,7 @@ static bool join(Machine *m, Reader *r, unsigned dst)
 }
 /* END Lean: join */
 
+/* BEGIN Lean: reduce_bytes */
 static bool reduce_bytes(Machine *m, Reader *r, unsigned dst)
 {
     RsSpan left, right = {0};
@@ -164,6 +167,7 @@ static bool reduce_bytes(Machine *m, Reader *r, unsigned dst)
     unsigned mode = (flags >> 3) & 15;
     return mode < 6 && write_uint(m, dst, rs_reduce(mode, left, right.data, source), (flags & 7) + 1);
 }
+/* END Lean: reduce_bytes */
 
 /* BEGIN Lean: sum_abs */
 static bool sum_abs(Machine *m, Reader *r, unsigned dst)

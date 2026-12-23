@@ -12,7 +12,8 @@ namespace RegScript.CSource.Clang.Release
 open RestrictedC.Verifier
 
 def generators := Walk.programs ++ Batch.programs ++ Routine.programs ++ Workspace.programs ++
-  Stack.programs ++ Value.programs ++ Policy.programs ++ Policy.headerPrograms ++
+  Stack.programs ++ Value.programs ++ Value.headerPrograms ++
+  Policy.programs ++ Policy.headerPrograms ++
   Hash.programs
 
 set_option maxRecDepth 16384 in
