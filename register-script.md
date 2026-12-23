@@ -204,16 +204,16 @@ work balances is exact.
 #### Entry and exit
 
 The machine starts with fifteen empty registers, the initial memory
-contents of the selected layout and curve P-521.
-Each register can hold one byte string of at most 520
-bytes. Reads start at the beginning of the witness stream and advance
-the cursor. Reading past the end or producing a value over 520 bytes
-fails.
+contents of the selected layout and curve P-521. Each register can
+hold one byte string of at most 520 bytes. Witness reads start at the
+beginning of the stream and advance its cursor. Reading past the end
+or producing a value over 520 bytes fails.
 
-After authentication and the structural scan, the machine executes
-`MAIN`. A failed check, invalid operand, unavailable value, or
-unaffordable charge rejects the spend. At ordinary exit, the witness
-stream must be exhausted. Registers and memory can retain values.
+After authentication, if the [structural scan](#structural-scan)
+finishes without a `SUCCESS` marker or error, execute `MAIN`.
+A failed check, invalid operand, unavailable value or unaffordable
+charge rejects the spend. At ordinary exit, the witness stream
+must be exhausted. Registers and memory can retain values.
 Use `VERIFY` or another checking instruction to enforce a condition
 computed by the program.
 [Witness and leaf framing](#witness-and-leaf-framing)
@@ -405,8 +405,8 @@ which value was at that age. The cursor remembers the number 2
 across the write.
 
 Cursor bindings belong to one `BATCH`. IDs are consecutive from zero
-in each batch, with up to 255 cursors. Two batches can bind `c0` to different
-regions. A batch with no cursors can use either memory layout.
+in each batch, with up to 255 cursors. Two batches can bind `c0`
+to different regions. A batch with no cursors can use either layout.
 Several cursors can refer to the same region and remember different
 ages. Reset all cursor ages to zero at the start of each visit.
 For each cursor operand, add its signed delta using exact arithmetic.
@@ -551,9 +551,9 @@ in byte units without `PAD`.
 On execution, require `1 ≤ length ≤ 520` and
 `offset + length ≤ D`, where `D` is the decoded program size and
 `offset` is the effective offset. Copy those bytes in order without
-advancing the witness cursor. The [execution page rules](#execution-page-reads)
-apply to the source range. For example, this five-byte program
-copies itself into `r0`.
+advancing the witness cursor. Apply the
+[execution page rules](#execution-page-reads) to the source range.
+For example, this five-byte program copies itself into `r0`.
 
 ```text
 MAIN { SLICE BYTES r0 PROGRAM 0 5; }    # 00 30 8f 00 05
@@ -784,8 +784,8 @@ the bytes for every instruction. For example, the instruction
 
 | Bytes | Meaning |
 | --- | --- |
-| `23` | The high four bits select `CONST`. The low four bits select register `r3`. |
-| `04` | The length of the literal in bytes, encoded as CompactSize. The assembler computes it from `0xdeadbeef`. |
+| `23` | The high four bits select the family shared by `CONST` and `SPECSTR`. The low four bits select register `r3`. |
+| `04` | This byte selects `CONST` and gives the CompactSize length of the four-byte literal. |
 | `de ad be ef` | The literal bytes stored in `r3`. |
 
 In a wire layout such as `20+dst`, the entire expression is one byte.
@@ -844,8 +844,8 @@ size. Admission can read this field before parsing the declarations.
 
 Let `h` be the low seven bits of the first byte. They encode the two
 counts as follows. The region count includes only explicit descriptors.
-A count of zero selects the default layout and consumes no descriptor
-bytes. The routine sizes follow immediately.
+A region count of zero selects the default layout and omits all
+region descriptors.
 
 | Value of `h` (decimal) | Region count | Routine count |
 | --- | --- | --- |
@@ -1188,10 +1188,10 @@ cursor storage.
 
 For an explicit layout, sum `slot_count × bytes_per_slot` over the
 region descriptors to get `region_slot_bytes`. A fixed-width slot
-reserves its width in bytes.
-A variable-width slot reserves its maximum width plus two bytes for
-its length. Reject a sum over **520,000 bytes**. For example, an
-explicit `bytes520*` region can hold at most 996 slots.
+reserves its width in bytes. A variable-width slot reserves its
+maximum width plus two bytes for its length. Reject a sum over
+**520,000 bytes**. For example, an explicit `bytes520*` region
+can hold at most 996 slots.
 
 Each cursor stores a four-byte unsigned age. For every `BATCH` reached
 by the scan, require `region_slot_bytes + 4 × cursor_count ≤ 520,000`
@@ -1317,10 +1317,10 @@ program of `D` bytes, including a program that reaches structural
 `SUCCESS`. Debit one tick per encoded region descriptor and per routine
 while reading the directory. The default layout has no descriptor charge.
 Debit one tick per executed instruction, including each executed
-`REPEAT`, `CALL` and `IF`. An unaffordable
-debit fails the transaction before the priced operation. Unused ticks
-expire with the transaction. The entire reservation counts against the
-block limit. Future opcodes in this leaf draw on the same balance.
+`REPEAT`, `CALL` and `IF`. An unaffordable debit fails the transaction
+before the priced operation. Unused ticks expire with the transaction.
+The entire reservation counts against the block limit. Future opcodes
+in this leaf draw on the same balance.
 
 Use `U(x) = ceil(x/8)`, with `U(0) = 0`. For a SHA256 message of `x`
 bytes use `B(x) = ceil((x + 9)/64)`. All debits below **add** to
@@ -1488,6 +1488,11 @@ need no destination, so each takes a single header in family `5`. The
 inspecting the operands. Both `MUL` destinations fit in its header.
 A routine ID always fits in one byte, even when a program declares
 all 255 routines.
+
+Cursor ages reset on each visit. Keeping the bindings in each `BATCH`
+lets batches that read different regions reuse both the cursor IDs
+and the space for their ages. The scan finds the largest table before
+execution.
 
 Of the 37 one-byte `SUCCESS` headers, 32 form two complete families,
 `80–8f` and `f0–ff`. Each leaves room for a future instruction to
