@@ -70,6 +70,14 @@ theorem condition_eq (abi : WordABI) (xs : List UInt8) :
       by_cases h : x = 1 <;> simp [h,one,guard]
     | cons => simp [guard]
 
+theorem packedCondition_eq (abi : WordABI) (selector : UInt8) (xs : List UInt8) :
+    packedCondition (code abi) selector xs =
+      if (decide (selector.toNat < 15) || decide (selector.toNat ≥ 64)) && xs.length != 8
+      then none
+      else if decide (selector.toNat < 32) || decide (selector.toNat ≥ 48)
+      then some (xs.any (· != 0)) else some false := by
+  cases abi <;> rfl
+
 theorem install_eq (abi : WordABI) (parent : UInt64) (start yesSize noSize : Nat) (takeYes : Bool) :
     let mid := (start + yesSize).toUInt32
     let stop := (mid.toNat + noSize).toUInt32

@@ -125,13 +125,47 @@ private def bad (xs : List UInt8) : Expr → Option Bool
   | _ => none
 
 def condition (code : Code) (xs : List UInt8) : Option Bool := do
+  let .branch (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
+      _ legacy := code.condition | none
   let init ← bool code.initial
   let .branch (.unary "!" "int" (.load (.dot "len" "size_t" (.var "condition" "RsSpan"))))
-    (.eval (.op "=" "_Bool" (.var "enter_true" "_Bool") empty)) check := code.condition | none
+    (.eval (.op "=" "_Bool" (.var "enter_true" "_Bool") empty)) check := legacy | none
   if xs.isEmpty then bool empty
   else
     guard (!(← bad xs (← rejecting check)))
     return init
+
+private def outside (i : Nat) : Expr → Option Bool
+  | .op "||" "int"
+      (.op "<" "int" (.convert .integral "int" (.load (.param "selector" "uint8_t"))) (.num lo "int"))
+      (.op ">=" "int" (.convert .integral "int" (.load (.param "selector" "uint8_t"))) (.num hi "int")) =>
+    some (decide (i < lo) || decide (i ≥ hi))
+  | _ => none
+
+private def byteLoop (xs : List UInt8) : Stmt → Option Bool
+  | .block [.forLoop
+      (.declare [⟨"i","size_t",some (.convert .integral "size_t" (.num 0 "int")),none,false⟩])
+      (.op "<" "int" (.load (.var "i" "size_t"))
+        (.load (.dot "len" "size_t" (.var "condition" "RsSpan"))))
+      (.unary "++" "size_t" (.var "i" "size_t"))
+      (.eval (.update "|=" "_Bool" "int" (.var "enter_true" "_Bool")
+        (.op "!=" "int" (.convert .integral "int" (.convert .unqual "uint8_t"
+          (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" (.var "condition" "RsSpan")))
+            (.load (.var "i" "size_t"))))) (.num 0 "int"))))] =>
+    some (xs.any (· != 0))
+  | _ => none
+
+def packedCondition (code : Code) (selector : UInt8) (xs : List UInt8) : Option Bool := do
+  let .branch (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
+      (.block [check,.eval (.op "=" "_Bool" (.var "enter_true" "_Bool") init),
+        .branch test loop .absent]) _ := code.condition | none
+  let .op "&&" "int" strict size ← rejecting check | none
+  let needsWord ← outside selector.toNat strict
+  let invalid ← bad xs size
+  if needsWord && invalid then none
+  let initial ← bool init
+  if ← outside selector.toNat test then return initial || (← byteLoop xs loop)
+  return initial
 
 def scan (code : Code) := bool code.initial
 
