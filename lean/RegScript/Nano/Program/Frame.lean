@@ -502,7 +502,7 @@ theorem scan_eq (d : Directory) (mode : Bool) (bs : Bytes) :
     scan d mode bs = ReleaseControl.scan d mode bs Scanner.frame := by
   rw [scan_packed,ProgramTokens.scan_eq]
 
-private def fixture : Directory := ⟨⟨0,none⟩,[],0,[[]],[],(0,[0])⟩
+private def fixture : Directory := ⟨⟨0,1,none⟩,[],0,[[]],[],(0,[0])⟩
 
 #guard match scan fixture false [0x50,0,3,0xb0,0x3f,0,0x60,1,9] with
   | .code [.loop 0 3 [.atom 3 (.call 0)],.atom 6 (.ordinary 0x60 [1,9])] => true
