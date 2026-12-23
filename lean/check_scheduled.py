@@ -13,7 +13,7 @@ from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program
 from policy_spends import transaction
-from register_deque import call_routine, deque_program
+from register_deque import Routine, call_routine, deque_program
 from register_encoding import Reduction, reduce_bytes
 from register_encoding import branch, constant, digits, load_builtin_curve, timelock, verify, verify_equal
 from register_fips205 import emit
@@ -56,7 +56,7 @@ def choose(item, program, slot):
 def paged_program(main):
     # Routine 0 is on page 0. The unused routine places main on page 64.
     padding = constant(1, bytes(508)) * 255 + constant(1, bytes(493))
-    program = deque_program([(1, 1)] * 4, main, routines=[constant(0, b""), padding])
+    program = deque_program([(1, 1)] * 4, main, routines=[Routine(constant(0, b"")), Routine(padding)])
     assert len(program) == WHOLE_LIMIT + len(main)
     return program
 
@@ -71,7 +71,7 @@ def lock_cases():
         # Opcode-looking operands of reserved effects must be skipped.
         body = bytes.fromhex("5af05b52") + timelock(mode, 0) + verify(0x11)
         program = deque_program([], constant(0, encode_script_num(amount)) + call_routine(0),
-                                routines=[body])
+                                routines=[Routine(body)])
         req, expected = exact_budget(program, b"", transaction(program, lock_time, sequence))
         yield mode.name, req, expected
         if lock_time:
@@ -86,7 +86,7 @@ def equality_cases():
         # A marker in the payload must never terminate the scanner.
         value = bytes([0xf0]) * size
         body = verify_equal(0, value) + verify_equal(0, 0) + verify(0x11)
-        program = deque_program([], policy_arg(0) + call_routine(0), routines=[body])
+        program = deque_program([], policy_arg(0) + call_routine(0), routines=[Routine(body)])
         stream = compact_size(size) + value
         request, expected = funded(program, stream)
         yield f"equality literal {size}", request, expected
@@ -111,7 +111,7 @@ def digit_cases():
     bits = int.from_bytes(value, "big")
     fields = bytes((bits >> shift) & 31 for shift in range(160, -1, -5))
     body = digits(1, 2, 3, 5, 33) + verify_equal(1, fields)
-    program = deque_program([], policy_arg(2) + call_routine(0), routines=[body])
+    program = deque_program([], policy_arg(2) + call_routine(0), routines=[Routine(body)])
     request, expected = funded(program, compact_size(len(value)) + value)
     yield "digits exact bit extent", request, expected
     short = (compact_size(len(value) - 1) + value[:-1]).hex()
@@ -153,7 +153,7 @@ def routine_marker_cases():
         ("repeat", bytes.fromhex("5000018f")),
     ):
         routines = [constant(0, b"\xf0"), b"", marker, b"\xb0"]
-        program = deque_program([], b"\xb0", routines=routines)
+        program = deque_program([], b"\xb0", routines=map(Routine, routines))
         request, expected = funded(program, b"\x01")
         assert expected["spent"] == (len(program) + 7) // 8 + len(routines)
         assert expected["dispatches"] == 0

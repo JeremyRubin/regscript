@@ -23,7 +23,7 @@ from p2mr_transport import encode_program
 from register_vm import DEQUE_LEAF_VERSION, Op, TICKS_PER_CU, transaction_reservation
 from script_vm import witness_size
 from fips205_spend import make_p2mr_transaction
-from register_deque import ARRAY_FLAG, BankOp, bank_op, call_routine, deque_program
+from register_deque import ARRAY_FLAG, BankOp, Routine, bank_op, call_routine, deque_program
 from register_encoding import verify_equal
 from register_fips205 import emit
 from sample_common import signed_sample
@@ -148,14 +148,14 @@ def main():
                    lightning_samples(), introspection_samples())]
     for header in ("bf1a", "bf0f"):
         # Four banks give a raw leaf the compact Zstd selector byte.
-        program = deque_program([(1, 2)] * 4, bytes.fromhex(header), routines=(emit(Op.READ, 0, 1),))
+        program = deque_program([(1, 2)] * 4, bytes.fromhex(header), routines=(Routine(emit(Op.READ, 0, 1)),))
         tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
         marker = receipt("early-bank-and-routine-" + header, signed_sample({}, program, b"unused", tx, 7))
         check_base([marker], [modes[0], raw_mode], check_index=True)
     read = deque_program([], emit(Op.READ, 0, 1))
     tx = make_p2mr_transaction(read, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     ordinary = receipt("read-byte", signed_sample({}, read, b"Z", tx, 2))
-    shared = deque_program([], call_routine(2), routines=[emit(Op.READ, 0, 1), b"", b""])
+    shared = deque_program([], call_routine(2), routines=[Routine(emit(Op.READ, 0, 1)), Routine(b""), Routine(b"")])
     tx = make_p2mr_transaction(shared, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     alias = receipt("read-through-alias", signed_sample({}, shared, b"Z", tx, None))
     # Both entry shapes are live before the first opcode. Overwrite an

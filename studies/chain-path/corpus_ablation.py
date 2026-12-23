@@ -19,7 +19,7 @@ from packing import Encoders
 import compact_wots as wots
 import register_vm as vm
 from fips205_spend import make_p2mr_transaction
-from register_deque import BankOp, bank_op, call_routine, deque_program
+from register_deque import BankOp, Routine, bank_op, call_routine, deque_program
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, byte, emit, static_repeat, zeros
 from register_policy import PolicyOp as P
 from register_vm import Op, hash_widths, policy_const, policy_if, policy_op
@@ -99,7 +99,7 @@ def finney_plain(fixture, table_heights=True):
     assert list(sites.values()).count(8) == 1 and list(sites.values()).count(16) == 48
     chunks.append(code[start:])
     routines = [path_routine(depth, table_heights) for depth in (8, 16)]
-    return deque_program(banks, b"".join(chunks), routines=routines)
+    return deque_program(banks, b"".join(chunks), routines=map(Routine, routines))
 
 
 def measure(fixture, program, encoders, message):

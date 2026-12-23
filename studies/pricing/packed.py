@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "demo"))
 from fips205_spend import make_p2mr_transaction
 from p2mr_transport import encode_program as compress, decode_program
 from inline_repeat import compact_size
-from register_deque import ARRAY_FLAG, CURSOR_UNIT, BankOp, Cursor, bank_op, batch, call_routine, deque_program
+from register_deque import ARRAY_FLAG, BankOp, CURSOR_UNIT, Cursor, Routine, bank_op, batch, call_routine, deque_program
 from register_encoding import (Reduction, constant, digits, hash_segments, program_slice,
                                load_builtin_curve, reduce_bytes, slice_value, timelock, verify_equal, zeros)
 from register_fips205 import static_repeat
@@ -85,7 +85,7 @@ def stream_cases():
     yield "JOIN_BITS", 8, "register", bytes([0x42, 0, zeros(8), 0, 8])
     yield "LOADCURVE", 1, "literal", load_builtin_curve(0)
     yield "TIMELOCK", 0, "literal", timelock(TimelockMode.ABS_HEIGHT, zeros(0))
-    yield "CALL_SIZE", 8, "register", call_routine(0), b"", (bytes.fromhex("b2 0b 00"),)
+    yield "CALL_SIZE", 8, "register", call_routine(0), b"", (Routine(bytes.fromhex("b2 0b 00")),)
 
 
 def measure(binary, name, n, source, instruction, stream_item=b"", routines=(), *, samples):
@@ -153,13 +153,14 @@ def traversal_cases():
     for arity in (0, 1, 8, 15):
         for cursors in (0, 1, 15, 255):
             values = [Cursor(i % cursors) if cursors else bytes(8) for i in range(arity)]
-            schedule = batch(256, [arity], [(0, values)])
+            calls = batch([(0, values)])
+            schedule = static_repeat(256, calls)
             # One full fixed-width array supplies every cursor at age zero.
             layout = [(ARRAY_FLAG + 8 + cursors * CURSOR_UNIT, 1)]
-            code = deque_program(layout, schedule, routines=[bytes.fromhex("b0 0b 00")],
+            code = deque_program(layout, schedule, routines=[Routine(bytes.fromhex("b0 0b 00"), arity)],
                                  contribution=1_000_000)
-            ticks = units(len(code)) + 2 + units(4 * cursors) + 1 + units(1) + 256 * (2 + 2 * arity)
-            yield "BATCH", 8 * arity, f"cursors={cursors}", code, b"", 513, ticks
+            ticks = units(len(code)) + 2 + 1 + units(len(calls)) + 256 * (3 + 2 * arity)
+            yield "BATCH", 8 * arity, f"cursors={cursors}", code, b"", 769, ticks
 
 
 def arena_cases():

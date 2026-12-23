@@ -13,7 +13,7 @@ import compact_wots as wots
 from fips205_spend import make_p2mr_transaction
 from fixture import application_fixture
 from packing import Encoders
-from register_deque import BankOp, bank_op, bank_source, call_routine, deque_program
+from register_deque import BankOp, Routine, bank_op, bank_source, call_routine, deque_program
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, byte, emit, static_repeat
 import register_vm as vm
 from register_vm import Op, PolicyOp as P, hash_widths, policy_const, policy_if, policy_op
@@ -76,7 +76,7 @@ def compile_wots(original, strategy, *, control=False):
         assert main.count(native) == 1
         main = main.replace(native, setup + static_repeat(16, read_digit, read_state, body,
                                                          bank_op(BankOp.PUSH, 0, state)))
-    return deque_program(banks, main, routines=routines)
+    return deque_program(banks, main, routines=map(Routine, routines))
 
 
 def check_digits(strategy):
