@@ -19,13 +19,13 @@ set_option linter.unusedSimpArgs false
 
 private def batchEffects (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat) :
     ReleaseBatch.Effects σ :=
-  {debit := e.debit, peek := e.peek, write := e.write, dispatch := e.dispatch,
+  {debit := e.debit, peek := e.peek, move := e.move, write := e.write, dispatch := e.dispatch,
    call := fun id o => call (o :: ords) ifs id}
 
 /-- Project the admitted batch call from its native byte replay. -/
 private def batch (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
     (d : Directory) (tail : Bytes) (s : σ) : Option σ :=
-  (ReleaseBatch.replayFrame (batchEffects e call ords ifs) d.routines.length
+  (ReleaseBatch.replayFrame (batchEffects e call ords ifs) d.routines.length d.cursorBanks
     tail s).map Prod.fst
 
 private theorem batch_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
@@ -76,7 +76,7 @@ def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat
     let k :: bytes := tail | none
     let dst := header.toNat &&& HeaderProgram.selected.dispatch.mask
     let (op,dest) := HeaderProgram.selected.bank.arguments k.toNat dst
-    let .special (.bank _ _ id age) _ ← DeclaredBankOps.executionOperands dest op bytes | none
+    let .special (.bank _ _ id age) _ ← DeclaredBankOps.executionOperands d.cursorBanks dest op bytes | none
     return .atom (← HeaderCompletion.execute HeaderProgram.selected.bank.result
       (e.bank ords dest op id age s))
   | .special (.batch _) _ =>
