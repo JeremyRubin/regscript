@@ -18,10 +18,10 @@ private def BankSuffix (wire : Bytes) : Frame → Prop
   | .ordinary _ => False
   | .special _ rest => rest <:+ wire
 
-private theorem bank_suffix (dst kind : Nat) (wire : Bytes) (f : Frame)
-    (ok : bankFrame dst kind wire = some f) :
+private theorem bank_suffix {bindings : Bytes} (dst kind : Nat) (wire : Bytes) (f : Frame)
+    (ok : bankFrame bindings dst kind wire = some f) :
     BankSuffix wire f := by
-  have parsed (id : Nat) (bs : Bytes) (hs : bs <:+ wire) (h : bankBody dst kind id bs ReleaseBatch.u32 = some f) :
+  have parsed (id : Nat) (bs : Bytes) (hs : bs <:+ wire) (h : bankBody bindings dst kind id bs ReleaseBatch.u32 = some f) :
       BankSuffix wire f := by
     by_cases read : kind / 16 = 4 || (kind = 0xa0 || kind = 166)
     · cases bs with
@@ -35,6 +35,18 @@ private theorem bank_suffix (dst kind : Nat) (wire : Bytes) (f : Frame)
             simp [bankBody,read,packed] at h
             subst f
             exact (List.suffix_cons upper rest).trans tailSuffix
+        by_cases cursor : age = 0xf8
+        · cases r1 : ReleaseBatch.u32 tail with
+          | none => simp [bankBody,read,cursor,r1] at h
+          | some pair =>
+            obtain ⟨selector,mid⟩ := pair
+            cases r2 : ReleaseBatch.u32 mid with
+            | none => simp [bankBody,read,cursor,r1,r2] at h
+            | some pair =>
+              obtain ⟨arg,rest⟩ := pair
+              simp [bankBody,read,cursor,r1,r2,Option.bind_eq_some_iff] at h
+              obtain ⟨_,rfl⟩ := h
+              exact (ReleaseBatch.u32_suffix r2).trans ((ReleaseBatch.u32_suffix r1).trans tailSuffix)
         by_cases big : age = 0xff
         · cases u : ReleaseBatch.u32 tail with
           | none => simp [bankBody, read, big, u] at h
@@ -43,7 +55,7 @@ private theorem bank_suffix (dst kind : Nat) (wire : Bytes) (f : Frame)
             simp [bankBody, read, big, u] at h
             subst f
             exact (ReleaseBatch.u32_suffix u).trans tailSuffix
-        · simp [bankBody, read, packed, big] at h
+        · simp [bankBody, read, packed, cursor, big] at h
           subst f
           exact tailSuffix
     · simp [bankBody, read] at h
@@ -58,8 +70,8 @@ private theorem bank_suffix (dst kind : Nat) (wire : Bytes) (f : Frame)
     · exact parsed (kind%16) wire (List.suffix_refl _) (by cases wire <;> simpa [bankFrame, reg, ext, guard] using ok)
   · simp [bankFrame, reg, guard, failure] at ok
 
-theorem bankFrame_ne_ordinary (dst kind : Nat) (wire : Bytes) (f : Wire.Frame) :
-    bankFrame dst kind wire ≠ some (.ordinary f) := fun h => bank_suffix dst kind wire _ h
+theorem bankFrame_ne_ordinary {bindings : Bytes} (dst kind : Nat) (wire : Bytes) (f : Wire.Frame) :
+    bankFrame bindings dst kind wire ≠ some (.ordinary f) := fun h => bank_suffix dst kind wire _ h
 
 private theorem fixed_parts (n : Nat) (tail : Bytes) (f : Wire.Frame)
     (ok : Wire.fixed n tail = some f) : f.partitions tail := by
@@ -78,7 +90,7 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
       obtain ⟨_, _, rfl⟩ := ok
       exact partition_suffix (List.suffix_cons id rest)
   by_cases batch : h = 0x5d <;> simp only [batch, if_true, if_false] at ok
-  · cases rd : ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) tail with
+  · cases rd : ReleaseBatch.read d.routines.length d.cursorBanks tail with
     | none => simp [rd] at ok
     | some pair =>
       obtain ⟨b, rest⟩ := pair

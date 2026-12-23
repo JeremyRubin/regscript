@@ -1,4 +1,5 @@
 import RegScript.ReleaseMachine
+import RegScript.ReleaseControl
 
 namespace RegScript.ReleaseMachine
 
@@ -21,6 +22,21 @@ def bankAge (ord : Option Nat) (operand : UInt8) (extended : Nat) : Op Nat := do
   guard (0xd0 ≤ n ∧ n < 0xf0)
   return n-0xd0+2*ordinal
 
+/-- The directory scan has checked the binding. The following access
+checks the resolved age against the live count, even for a bare read. -/
+def moveCursor (selector n : Nat) : Op Nat := do
+  let slot := (selector-1)/2
+  let ages := (← get).ages
+  let previous ← liftM ages[slot]?
+  let next := if selector % 2 = 1 then ReleaseBatch.nextAge previous n else (n : Int)
+  guard (0 ≤ next)
+  modify fun s => {s with ages := ages.set slot next.toNat}
+  return next.toNat
+
+def resolveAge (ord : Option Nat) : ReleaseControl.BankAge → Op Nat
+  | .indexed operand extended => bankAge ord operand extended
+  | .cursor selector argument => moveCursor selector argument
+
 def replace (id age : Nat) (value : Bytes) : Op Unit := do
   let b ← bank id
   guard (age < b.values.length ∧ b.shape.accepts value)
@@ -33,7 +49,7 @@ def pushFront (id : Nat) (value : Bytes) : Op Unit := do
 
 /-- Short and extended bank kinds have the same operations. READ pays
 for the value it obtains; WRITE, PUSH and POP pay for the moved value. -/
-def bankOp (ord : Option Nat) (dst kind id : Nat) (age : Option (UInt8 × Nat)) : Op Unit := do
+def bankOp (ord : Option Nat) (dst kind id : Nat) (age : Option ReleaseControl.BankAge) : Op Unit := do
   guard (dst < 15)
   let front := kind == 0xa2 && (id &&& 64) != 0
   let id := if front then id &&& 0xbf else id
@@ -41,8 +57,7 @@ def bankOp (ord : Option Nat) (dst kind id : Nat) (age : Option (UInt8 × Nat)) 
   let op := if front then 7 else if kind < 0xa0 then (kind-0x40)/16 else kind-0xa0
   match op with
   | 0 =>
-    let (operand, extended) ← liftM age
-    let distance ← bankAge ord operand extended
+    let distance ← resolveAge ord (← liftM age)
     write dst (← readBank id distance)
   | 1 | 2 =>
     let value ← source ord dst.toUInt8
@@ -55,8 +70,7 @@ def bankOp (ord : Option Nat) (dst kind id : Nat) (age : Option (UInt8 × Nat)) 
   | 5 =>
     write dst (ReleaseWords.word n.toUInt32.toNat)
   | 6 =>
-    let (operand, extended) ← liftM age
-    let distance ← bankAge ord operand extended
+    let distance ← resolveAge ord (← liftM age)
     let value ← source ord dst.toUInt8
     debit (VM.units value.length)
     replace id distance value

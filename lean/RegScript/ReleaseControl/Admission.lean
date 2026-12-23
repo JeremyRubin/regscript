@@ -2,11 +2,11 @@ import RegScript.ReleasePartitions
 
 namespace RegScript.ReleaseControl
 
-theorem bank_shape {dst kind : Nat} {args : Bytes} {atom : Atom} {rest : Bytes}
-    (ok : ReleaseControl.bankFrame dst kind args = some (.special atom rest)) :
+theorem bank_shape {bindings : Bytes} {dst kind : Nat} {args : Bytes} {atom : Atom} {rest : Bytes}
+    (ok : ReleaseControl.bankFrame bindings dst kind args = some (.special atom rest)) :
     ∃ id age, atom = .bank dst kind id age := by
   have shape (id : Nat) (bs : Bytes)
-      (parsed : bankBody dst kind id bs ReleaseBatch.u32 = some (.special atom rest)) :
+      (parsed : bankBody bindings dst kind id bs ReleaseBatch.u32 = some (.special atom rest)) :
       ∃ id age, atom = .bank dst kind id age := by
     simp only [bankBody] at parsed
     split at parsed
@@ -16,11 +16,16 @@ theorem bank_shape {dst kind : Nat} {args : Bytes} {atom : Atom} {rest : Bytes}
           exact ⟨_,_,rfl⟩
         · split at parsed
           · simp only [bind,Option.bind_eq_some_iff] at parsed
-            obtain ⟨⟨_,_⟩,_,result⟩ := parsed
+            obtain ⟨⟨_,_⟩,_,⟨_,_⟩,_,_,_,result⟩ := parsed
             cases result
             exact ⟨_,_,rfl⟩
-          · cases parsed
-            exact ⟨_,_,rfl⟩
+          · split at parsed
+            · simp only [bind,Option.bind_eq_some_iff] at parsed
+              obtain ⟨⟨_,_⟩,_,result⟩ := parsed
+              cases result
+              exact ⟨_,_,rfl⟩
+            · cases parsed
+              exact ⟨_,_,rfl⟩
       · contradiction
     · cases parsed
       exact ⟨_,_,rfl⟩
@@ -32,20 +37,20 @@ theorem bank_shape {dst kind : Nat} {args : Bytes} {atom : Atom} {rest : Bytes}
     · exact shape (kind%16) args (by simpa [bankFrame,guard,dstOk,ext] using ok)
   · simp [bankFrame,guard,dstOk,failure] at ok
 
-theorem bank_not_batch (dst kind : Nat) (args : Bytes) (b : ReleaseBatch.Batch)
-    (rest : Bytes) : ReleaseControl.bankFrame dst kind args ≠ some (.special (.batch b) rest) := by
+theorem bank_not_batch {bindings : Bytes} (dst kind : Nat) (args : Bytes) (b : ReleaseBatch.Batch)
+    (rest : Bytes) : ReleaseControl.bankFrame bindings dst kind args ≠ some (.special (.batch b) rest) := by
   intro got
   obtain ⟨_,_,hit⟩ := bank_shape got
   contradiction
 
 private def admitted (d : Directory) (h : UInt8) (tail rest : Bytes) : Atom → Prop
   | .call id => id < d.routines.length
-  | .batch b => ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) tail =
+  | .batch b => ReleaseBatch.read d.routines.length d.cursorBanks tail =
       some (b,rest)
   | .bank dst kind id age =>
     ∃ k bs, tail = k :: bs ∧ dst = h.toNat % 16 ∧ kind = k.toNat ∧
       (0x40 ≤ kind ∧ kind ≤ 0xa6) ∧
-      bankFrame dst kind bs = some (.special (.bank dst kind id age) rest)
+      bankFrame d.cursorBanks dst kind bs = some (.special (.bank dst kind id age) rest)
   | .ordinary .. => False
 
 /-- One pass through the successful frame distinguishes both kinds of
@@ -107,7 +112,7 @@ theorem bank_wire {d : Directory} {definition : Bool} {loops : Nat}
     (got : frame d definition loops h tail = some (.special (.bank dst kind id age) rest)) :
     ∃ k bs, tail = k :: bs ∧ dst = h.toNat % 16 ∧ kind = k.toNat ∧
       (0x40 ≤ kind ∧ kind ≤ 0xa6) ∧
-      bankFrame dst kind bs = some (.special (.bank dst kind id age) rest) :=
+      bankFrame d.cursorBanks dst kind bs = some (.special (.bank dst kind id age) rest) :=
   admission d definition loops h tail rest _ got
 
 theorem call_bound (d : Directory) (definition : Bool) (loops : Nat)
@@ -121,7 +126,7 @@ The execution replay can therefore reuse the immutable C payload. -/
 theorem batch_wire (d : Directory) (definition : Bool) (loops : Nat)
     (h : UInt8) (tail rest : Bytes) (b : ReleaseBatch.Batch)
     (got : ReleaseControl.frame d definition loops h tail = some (.special (.batch b) rest)) :
-    ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) tail =
+    ReleaseBatch.read d.routines.length d.cursorBanks tail =
       some (b,rest) :=
   admission d definition loops h tail rest _ got
 

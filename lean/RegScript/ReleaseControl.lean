@@ -16,9 +16,14 @@ abbrev Bytes := List UInt8
 abbrev Directory := ReleaseDirectory.Directory
 abbrev Depth := RoutineDepth.Frames
 
+inductive BankAge where
+  | indexed (operand : UInt8) (extension : Nat)
+  | cursor (selector argument : Nat)
+deriving Repr, DecidableEq
+
 inductive Atom where
   | ordinary (header : UInt8) (arguments : Bytes)
-  | bank (dst kind id : Nat) (age : Option (UInt8 × Nat))
+  | bank (dst kind id : Nat) (age : Option BankAge)
   | call (id : Nat)
   | batch (schedule : ReleaseBatch.Batch)
 deriving Repr
@@ -33,20 +38,25 @@ inductive Frame where
   | ordinary (framed : Wire.Frame)
   | special (atom : Atom) (rest : Bytes)
 
-def bankBody (dst kind id : Nat) (rest : Bytes)
+def bankBody (bindings : Bytes) (dst kind id : Nat) (rest : Bytes)
     (readU32 : Bytes → Option (Nat × Bytes)) : Option Frame := do
   if kind / 16 = 4 || (kind = 0xa0 || kind = 166) then
     let age :: bs := rest | none
     if 0xf0 ≤ age.toNat ∧ age.toNat ≤ 0xf7 then
       let upper :: bs := bs | none
-      return .special (.bank dst kind id (some (age, upper.toNat))) bs
+      return .special (.bank dst kind id (some (.indexed age upper.toNat))) bs
+    if age = 0xf8 then
+      let (selector, bs) ← readU32 bs
+      let (argument, bs) ← readU32 bs
+      guard (selector ≠ 0 ∧ bindings[(selector-1)/2]? = some id.toUInt8)
+      return .special (.bank dst kind id (some (.cursor selector argument))) bs
     if age = 0xff then
       let (distance, bs) ← readU32 bs
-      return .special (.bank dst kind id (some (age, distance))) bs
-    return .special (.bank dst kind id (some (age, 0))) bs
+      return .special (.bank dst kind id (some (.indexed age distance))) bs
+    return .special (.bank dst kind id (some (.indexed age 0))) bs
   return .special (.bank dst kind id none) rest
 
-def bankFrame (dst kind : Nat) (rest : Bytes)
+def bankFrame (bindings : Bytes) (dst kind : Nat) (rest : Bytes)
     (readU32 : Bytes → Option (Nat × Bytes) := ReleaseBatch.u32) : Option Frame := do
   guard (dst < 15)
   let (id, rest) ← if kind ≥ 0xa0 then
@@ -54,7 +64,7 @@ def bankFrame (dst kind : Nat) (rest : Bytes)
     | [] => none
     | i::bs => some (i.toNat, bs)
     else some (kind % 16, rest)
-  bankBody dst kind id rest readU32
+  bankBody bindings dst kind id rest readU32
 
 def policy (header kind : UInt8) (args : Bytes) : Option Wire.Frame := do
   if let some form := ReleaseSliceFields.policyForm kind then
@@ -89,7 +99,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
     return .special (.call id.toNat) rest
   if header = 0x5d then
     guard (!definition ∧ loops < RoutineDepth.repeatLimit)
-    let (batch, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) tail
+    let (batch, rest) ← ReleaseBatch.read d.routines.length d.cursorBanks tail
     return .special (.batch batch) rest
   if header = 0x53 then return .ordinary (← branch tail)
   let dst := header.toNat % 16
@@ -104,7 +114,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
   let k :: rest := tail | none
   let kind := k.toNat
   if policyMarker kind then some (.ordinary .success)
-  else if 0x40 ≤ kind && kind ≤ 0xa6 then bankFrame dst kind rest
+  else if 0x40 ≤ kind && kind ≤ 0xa6 then bankFrame d.cursorBanks dst kind rest
   else return .ordinary (← policy header k rest)
 
 inductive Parsed where
@@ -199,8 +209,9 @@ structure Effects (σ : Type) where
   source : List Nat → UInt8 → σ → Option (Bytes × σ)
   write : Nat → Bytes → σ → Option σ
   peek : Nat → Nat → σ → Option Bytes
+  move : Nat → Nat → σ → Option (Nat × σ)
   ordinary : List Nat → Nat → UInt8 → Bytes → σ → Option σ
-  bank : List Nat → Nat → Nat → Nat → Option (UInt8 × Nat) → σ → Option σ
+  bank : List Nat → Nat → Nat → Nat → Option BankAge → σ → Option σ
   routineOrdinary : Nat → List Nat → Nat → UInt8 → Bytes → σ → Option σ := fun _ => ordinary
 
 /-- Scanners report positions relative to the current body. Resolve each
@@ -221,7 +232,7 @@ def runAtom (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
   | .bank dst kind id age => e.bank ords dst kind id age s
   | .call id => call ords ifs id s
   | .batch batch => ReleaseBatch.execute {
-      debit := e.debit, peek := e.peek, write := e.write, dispatch := e.dispatch,
+      debit := e.debit, peek := e.peek, move := e.move, write := e.write, dispatch := e.dispatch,
       call := fun id ord => call (ord :: ords) ifs id } batch s
 
 /-- Register and bank conditions require words. Zero vectors are false

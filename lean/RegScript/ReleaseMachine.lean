@@ -18,6 +18,7 @@ structure Bank where
 structure State where
   registers : Register → Bytes := fun _ => []
   banks : List Bank := []
+  ages : List Nat := []
   stream : Bytes := []
   code : Bytes := []
   remaining : Nat := 0

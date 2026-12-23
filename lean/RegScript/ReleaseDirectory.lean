@@ -10,6 +10,7 @@ structure Bank where
   capacity : Nat
   widthWord : Nat
   stride : Nat
+  cursorCount : Nat
 deriving DecidableEq, Repr
 
 /-- Main starts after the stored bodies. A zero length inherits the
@@ -37,6 +38,10 @@ def Bank.array (b : Bank) := b.widthWord.testBit 10
 def Bank.count (b : Bank) := if b.array then b.capacity else 0
 def Bank.variable (b : Bank) : Bool := b.width != b.stride
 
+/-- Cursor numbers run consecutively across the explicit memory descriptors. -/
+def Directory.cursorBanks (d : Directory) : Bytes :=
+  d.banks.zipIdx.flatMap fun (b,id) => List.replicate b.cursorCount id.toUInt8
+
 def Bank.zeroValue (b : Bank) : Bytes := if b.variable then [] else List.replicate b.width 0
 
 def Bank.initialValues (b : Bank) := List.replicate b.count b.zeroValue
@@ -51,10 +56,12 @@ def placeBank (used code cap : Nat) (array : Bool) : Option Bank := do
   let width := if code ≤ 520 then code else code - 520
   let stride := if code ≤ 520 then width else width + 2
   guard (used + cap * stride ≤ 520000)
-  return ⟨used, cap, width + (if array then 1024 else 0), stride⟩
+  return ⟨used, cap, width + (if array then 1024 else 0), stride, 0⟩
 
 def place (used code cap : Nat) : Option Bank :=
-  placeBank used (if code ≥ 2048 then code-2048 else code) cap (code ≥ 2048)
+  let base := code % 4096
+  (placeBank used (if base ≥ 2048 then base-2048 else base) cap (base ≥ 2048)).map
+    fun b => {b with cursorCount := code / 4096}
 
 def bankTable (read : Read) (make : Place) :
     Nat → Nat → Wire → Option (List Bank × Nat × Wire)
@@ -93,9 +100,11 @@ def layout (wire : Wire) : Option (Directory × Nat) := do
   let total := wire.length
   let (header, wire) ← Compute.readHeader wire
   let (banks, used, wire) ← bankTable Header.readU32 place header.banks 0 wire
+  let cursors := (banks.map Bank.cursorCount).sum
+  guard (cursors ≤ 255 ∧ used + 4*cursors ≤ 520000)
   let (sizes, wire) ← lengths Header.readU32 header.routines wire
   let (routines, main) ← splitBodies sizes wire
-  return (⟨header, banks, used, routines, main, positions (total-wire.length) sizes⟩, header.banks + header.routines)
+  return (⟨header, banks, used, routines, main, positions (total-wire.length) sizes⟩, header.banks + header.routines + (4*cursors+7)/8)
 
 def parse (program : Bytes) := layout (program.map UInt8.toFin)
 

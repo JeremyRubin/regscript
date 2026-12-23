@@ -127,8 +127,14 @@ private theorem segmentsBound (ord : Option Nat) : Bounded (segments ord) := by 
 private theorem bankCountBound (id : Nat) : Bounded (bankCount id) := by unfold bankCount;fuel_steps
 private theorem bankAgeBound (ord : Option Nat) (op : UInt8) (n : Nat) : Bounded (bankAge ord op n) := by
   unfold bankAge;fuel_steps
-attribute [local simp] segmentsBound bankCountBound bankAgeBound
-private theorem bankOpBound (ord : Option Nat) (dst kind id : Nat) (age : Option (UInt8 × Nat)) :
+private theorem moveCursorBound (selector n : Nat) : Bounded (moveCursor selector n) := by
+  unfold moveCursor;fuel_steps
+private theorem resolveAgeBound (ord : Option Nat) (age : ReleaseControl.BankAge) : Bounded (resolveAge ord age) := by
+  cases age with
+  | indexed op n => exact bankAgeBound ord op n
+  | cursor selector n => exact moveCursorBound selector n
+attribute [local simp] segmentsBound bankCountBound resolveAgeBound
+private theorem bankOpBound (ord : Option Nat) (dst kind id : Nat) (age : Option ReleaseControl.BankAge) :
     Bounded (bankOp ord dst kind id age) := by unfold bankOp;fuel_steps
 
 private theorem effectCode (o) : (effects o).codeByte=codeByte := rfl
@@ -232,6 +238,7 @@ private structure Budget (e : ReleaseControl.Effects State) where
   dispatch : ∀ s,(e.dispatch s).remaining≤s.remaining
   source : ∀ os h s,Post (fun t => t.2.remaining≤s.remaining) (e.source os h s)
   write : ∀ d bs s,Post (fun t => t.remaining≤s.remaining) (e.write d bs s)
+  move : ∀ selector n s,Post (fun t => t.2.remaining≤s.remaining) (e.move selector n s)
   ordinary : ∀ os pc h bs s,Post (fun t => t.remaining≤s.remaining) (e.ordinary os pc h bs s)
   bank : ∀ os d k id age s,Post (fun t => t.remaining≤s.remaining) (e.bank os d k id age s)
 
@@ -240,17 +247,18 @@ private theorem effectsBound (host : Host) : Budget (ReleaseInterpreter.effects 
       Post (fun t => t.remaining≤s.remaining) ((op s).map Prod.snd) := by
     intro t ran;obtain ⟨⟨_,u⟩,ok,rfl⟩ := Option.map_eq_some_iff.mp ran;exact bound s () u ok
   exact ⟨fun n => sndBound _ (debitBound n),fun _ => Nat.le_refl _,fun os h s x => sourceBound os.head? h s x.1 x.2,
-    fun d bs => sndBound _ (writeBound d bs),ordinaryBound host,fun os d k id age => sndBound _ (bankOpBound os.head? d k id age)⟩
+    fun d bs => sndBound _ (writeBound d bs),fun selector n s x => moveCursorBound selector n s x.1 x.2,
+    ordinaryBound host,fun os d k id age => sndBound _ (bankOpBound os.head? d k id age)⟩
 
 private theorem locatedBound (host : Host) (d : ReleaseControl.Directory) :
     Budget ((ReleaseInterpreter.effects host).located d) := by
   have b := effectsBound host
-  exact ⟨b.debit,b.dispatch,b.source,b.write,fun os pc => b.ordinary os (d.starts.1+pc),b.bank⟩
+  exact ⟨b.debit,b.dispatch,b.source,b.write,b.move,fun os pc => b.ordinary os (d.starts.1+pc),b.bank⟩
 
 private theorem calleeBound (host : Host) (d : ReleaseControl.Directory) (id : Nat) :
     Budget (((ReleaseInterpreter.effects host).located d).callee id) := by
   have b := effectsBound host
-  exact ⟨b.debit,b.dispatch,b.source,b.write,
+  exact ⟨b.debit,b.dispatch,b.source,b.write,b.move,
     fun os pc => b.ordinary os (d.starts.2[id]?.getD 0+pc),b.bank⟩
 
 private abbrev Calls (call : ReleaseControl.Invoke State) := ∀ os ifs id s,
@@ -260,59 +268,53 @@ private theorem batchBound (e : ReleaseBatch.Effects State)
     (debit : ∀ n s,Post (fun t => t.remaining≤s.remaining) (e.debit n s))
     (dispatch : ∀ s,(e.dispatch s).remaining≤s.remaining)
     (write : ∀ d bs s,Post (fun t => t.remaining≤s.remaining) (e.write d bs s))
+    (move : ∀ selector n s,Post (fun t => t.2.remaining≤s.remaining) (e.move selector n s))
     (call : ∀ id ord s,Post (fun t => t.remaining≤s.remaining) (e.call id ord s)) (b : ReleaseBatch.Batch) (s : State) :
     Post (fun t => t.remaining≤s.remaining) (ReleaseBatch.execute e b s) := by
-  have load (banks : Bytes) (d : Nat) (ages : List Nat) (st : State) (a : ReleaseBatch.Arg) :
-      Post (fun p => p.2.remaining≤st.remaining) (ReleaseBatch.load e banks d ages st a) := by
+  have load (banks : Bytes) (d : Nat) (st : State) (a : ReleaseBatch.Arg) :
+      Post (fun p => p.remaining≤st.remaining) (ReleaseBatch.load e banks d st a) := by
     intro p ran
-    have finish (value : Bytes) (cursors : List Nat)
-        (ok : (do let u ← e.debit (1+(value.length+7)/8) st
-                  let t ← e.write d value u
-                  return (cursors,t))=some p) : p.2.remaining≤st.remaining := by
-      obtain ⟨u,paid,tail⟩ := Option.bind_eq_some_iff.mp ok
-      obtain ⟨t,wrote,ret⟩ := Option.bind_eq_some_iff.mp tail
-      cases ret
+    have finish (value : Bytes) (u : State)
+        (ok : (do let v ← e.debit (1+(value.length+7)/8) u
+                  e.write d value v)=some p) : p.remaining≤u.remaining := by
+      obtain ⟨v,paid,wrote⟩ := Option.bind_eq_some_iff.mp ok
       exact Nat.le_trans (write _ _ _ _ wrote) (debit _ _ _ paid)
     cases a with
-    | literal value => exact finish value ages ran
-    | fromBank slot n =>
+    | literal value => exact finish value st ran
+    | fromBank selector n =>
       obtain ⟨id,_,next⟩ := Option.bind_eq_some_iff.mp ran
-      obtain ⟨old,_,next⟩ := Option.bind_eq_some_iff.mp next
-      obtain ⟨_,_,next⟩ := Option.bind_eq_some_iff.mp next
-      obtain ⟨value,_,done_⟩ := Option.bind_eq_some_iff.mp next
-      exact finish value _ done_
-  have args (banks : Bytes) (as : List ReleaseBatch.Arg) (d : Nat) (ages : List Nat) (st : State) :
-      Post (fun p => p.2.remaining≤st.remaining) (ReleaseBatch.loadArgs e banks as d ages st) := by
-    induction as generalizing d ages st with
+      obtain ⟨⟨age,t⟩,moved,next⟩ := Option.bind_eq_some_iff.mp next
+      obtain ⟨value,_,rest⟩ := Option.bind_eq_some_iff.mp next
+      exact Nat.le_trans (finish value t rest) (move selector n st _ moved)
+  have args (banks : Bytes) (as : List ReleaseBatch.Arg) (d : Nat) (st : State) :
+      Post (fun p => p.remaining≤st.remaining) (ReleaseBatch.loadArgs e banks as d st) := by
+    induction as generalizing d st with
     | nil => intro p ran;cases ran;exact Nat.le_refl _
     | cons a as ih =>
       intro p ran
-      obtain ⟨⟨c,u⟩,one,rest⟩ := Option.bind_eq_some_iff.mp ran
-      exact Nat.le_trans (ih _ _ _ _ rest) (load _ _ _ _ _ _ one)
-  have invoked (banks : Bytes) (o : Nat) (r : ReleaseBatch.Call) (ages : List Nat) (st : State) :
-      Post (fun p => p.2.remaining≤st.remaining) (ReleaseBatch.invoke e banks o r ages st) := by
+      obtain ⟨u,one,rest⟩ := Option.bind_eq_some_iff.mp ran
+      exact Nat.le_trans (ih _ _ _ rest) (load _ _ _ _ _ one)
+  have invoked (banks : Bytes) (o : Nat) (r : ReleaseBatch.Call) (st : State) :
+      Post (fun p => p.remaining≤st.remaining) (ReleaseBatch.invoke e banks o r st) := by
     intro p ran
     obtain ⟨u,paid,more⟩ := Option.bind_eq_some_iff.mp ran
-    obtain ⟨⟨c,v⟩,loaded,final⟩ := Option.bind_eq_some_iff.mp more
-    obtain ⟨t,called,ret⟩ := Option.bind_eq_some_iff.mp final
-    cases ret
-    exact Nat.le_trans (call _ _ _ _ called) (Nat.le_trans (args _ _ _ _ _ _ loaded)
+    obtain ⟨v,loaded,called⟩ := Option.bind_eq_some_iff.mp more
+    exact Nat.le_trans (call _ _ _ _ called) (Nat.le_trans (args _ _ _ _ _ loaded)
       (Nat.le_trans (dispatch _) (debit _ _ _ paid)))
-  have visited (banks : Bytes) (o : Nat) (rs : List ReleaseBatch.Call) (ages : List Nat) (st : State) :
-      Post (fun t => t.remaining≤st.remaining) (ReleaseBatch.visit e banks o rs ages st) := by
-    induction rs generalizing ages st with
+  have visited (banks : Bytes) (o : Nat) (rs : List ReleaseBatch.Call) (st : State) :
+      Post (fun t => t.remaining≤st.remaining) (ReleaseBatch.visit e banks o rs st) := by
+    induction rs generalizing st with
     | nil => intro t done_;cases done_;exact Nat.le_refl _
     | cons r rs ih =>
       intro t done_
-      obtain ⟨⟨c,u⟩,one,rest⟩ := Option.bind_eq_some_iff.mp done_
-      exact Nat.le_trans (ih c u t rest) (invoked _ _ _ ages st _ one)
+      obtain ⟨u,one,rest⟩ := Option.bind_eq_some_iff.mp done_
+      exact Nat.le_trans (ih u t rest) (invoked _ _ _ st _ one)
   intro t done_
   unfold ReleaseBatch.execute at done_
   obtain ⟨u,paid,folded⟩ := Option.bind_eq_some_iff.mp done_
   apply foldPost _ _ (fun x : State => x.remaining≤s.remaining) _ u (debit _ _ _ paid) t folded
   intro v ord bound t ran
-  obtain ⟨w,charge,steps⟩ := Option.bind_eq_some_iff.mp ran
-  exact Nat.le_trans (visited _ _ _ _ _ _ steps) (Nat.le_trans (debit _ _ _ charge) bound)
+  exact Nat.le_trans (visited _ _ _ _ _ ran) bound
 
 private theorem atomBound (e : ReleaseControl.Effects State) (ok : Budget e)
     (call : ReleaseControl.Invoke State) (calls : Calls call) (os : List Nat) (ifs pc : Nat)
@@ -321,7 +323,7 @@ private theorem atomBound (e : ReleaseControl.Effects State) (ok : Budget e)
   | ordinary h args => exact ok.ordinary os pc h args s
   | bank d k id age => exact ok.bank os d k id age s
   | call => exact calls os ifs _ s
-  | batch => exact batchBound _ ok.debit ok.dispatch ok.write (fun id ord => calls (ord::os) ifs id) _ s
+  | batch => exact batchBound _ ok.debit ok.dispatch ok.write ok.move (fun id ord => calls (ord::os) ifs id) _ s
 
 mutual
   private theorem instrBound (e : ReleaseControl.Effects State) (ok : Budget e) (call : ReleaseControl.Invoke State)

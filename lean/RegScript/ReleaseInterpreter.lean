@@ -13,6 +13,7 @@ def effects (host : ReleaseMachine.Host) : ReleaseControl.Effects State where
   dispatch := fun s => {s with dispatched := s.dispatched + 1}
   source := fun ords sel => source ords.head? sel
   write := fun dst value => modifyState (write dst value)
+  move := moveCursor
   peek := fun id age s => (peek id age s).map Prod.fst
   ordinary := ordinary host
   bank := fun ords dst kind id age => modifyState (bankOp ords.head? dst kind id age)
@@ -27,7 +28,11 @@ def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects St
     (reader : ReleaseControl.FrameReader) (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) : Option State := do
   let (d, cost) ← ReleaseDirectory.parse program
   guard (cost ≤ remaining)
-  let start : State := {banks := d.banks.map freshBank, stream, remaining := remaining-cost}
+  let start : State := {
+    banks := d.banks.map freshBank
+    ages := List.replicate d.cursorBanks.length 0
+    stream
+    remaining := remaining-cost }
   let .ready defs ← ReleaseControl.definitionsUsing reader d | some start
   match ReleaseControl.scan d false d.main reader with
   | .invalid => none
