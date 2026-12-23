@@ -249,28 +249,38 @@ bytes. The type and initializer determine which entries start live.
 
 ##### Memory instructions and operands
 
+A region is a deque. Its back is the newest entry (age zero) and
+its front is the oldest (age `count − 1`). These names describe
+position in the deque, regardless of when an entry was inserted.
+
 | Assembly | Execution |
 | --- | --- |
 | `BREAD (dst:reg) (region:region-id) (age:entry-age)` | Copy the live entry at that age into `dst`. |
 | `BWRITE (region:region-id) (age:entry-age) (src:reg)` | Replace the live entry at that age, preserving count and order. |
-| `PUSH (region:region-id) (src:reg)` | Append the value. Fail if the memory region is full. |
+| `PUSH (region:region-id) (src:reg)` | Append at the back. Fail if full. |
+| `PUSHFRONT (region:region-id) (src:reg)` | Insert at the front. Fail if full. |
 | `WRITE (region:region-id) (src:reg)` | Append the value, discarding the oldest entry first if the memory region is full. |
 | `POP (dst:reg) (region:region-id)` | Remove the newest entry and write it to `dst`. Fail on an empty memory region. |
 | `POPFRONT (dst:reg) (region:region-id)` | Remove the oldest entry and write it to `dst`. Fail on an empty memory region. |
 | `COUNT (dst:reg) (region:region-id)` | Write the live count as an eight-byte word. |
 
 Enforce width, fullness and age checks before exposing a result.
-An eviction is permanent, including after a subsequent pop.
-The destination `push(b0)` uses the same
-append and capacity rules as `PUSH b0`. Use a memory instruction
-to write to any other region.
+The destination `push(b0)` appends like `PUSH b0`. A `PUSHFRONT`
+into a region of count `n` gives the inserted value age `n` and
+preserves every existing age.
+
+A program can use `PUSH` and `POP` at one end and `PUSHFRONT` and
+`POPFRONT` at the other. Both ends share one count and capacity.
+Either pop can remove the last entry, whichever end supplied it.
+A full `WRITE` evicts the front entry, including one just inserted
+by `PUSHFRONT`. An eviction is permanent.
 
 To use a region as a fixed-size array, declare it with `FILL(0)`, for
 example `FILL(0) u16 b0[8];`. All eight cells start live and contain
 two zero bytes each. Use `BREAD` and `BWRITE` with ages 0–7 as the
 array indices. `BWRITE` replaces a value in place, so each age
-continues to identify the same cell. Avoid `PUSH`, `WRITE`, `POP`
-and `POPFRONT` on the region to preserve its size and indexing.
+continues to identify the same cell. Use only indexed reads and writes
+to preserve the array’s size and indexing.
 
 | Assembly age | Value |
 | --- | --- |
@@ -475,8 +485,8 @@ The fifteen named registers each hold one byte string. The destination
 for the other ways to read and write memory.
 
 Use `COUNT` and `BREAD` to inspect a memory region, `BWRITE`
-to update a live entry, and `PUSH`, `POP` or `POPFRONT` to change
-its live endpoints.
+to update a live entry, and `PUSH`, `PUSHFRONT`, `POP` or `POPFRONT`
+to add or remove entries.
 
 ##### Byte strings and bitwise operations
 
@@ -858,14 +868,18 @@ segments must be in 0–64.
 #### Memory, routine, and batch layouts
 
 The register number is in the low four bits of the first byte.
-Short memory region forms add a memory region number in 0–15 to the base operation
-byte. Extended forms store the memory region number in its own byte.
+Short forms add a region number in 0–15 to the base operation
+byte. In extended forms the low six bits of the region byte select
+the region. For operation `a2`, bit 6 selects the front when set
+and the back when clear. Any other high bit set in an extended
+region byte fails on execution.
 
 | Assembly | Short wire layout | Extended wire layout |
 | --- | --- | --- |
 | `BREAD (dst:reg) (region:region-id) (age:entry-age)` | `b0+dst 40+region age` | `b0+dst a0 region age` |
 | `WRITE (region:region-id) (src:reg)` | `b0+src 50+region` | `b0+src a1 region` |
 | `PUSH (region:region-id) (src:reg)` | `b0+src 60+region` | `b0+src a2 region` |
+| `PUSHFRONT (region:region-id) (src:reg)` | — | `b0+src a2 40+region` |
 | `POP (dst:reg) (region:region-id)` | `b0+dst 70+region` | `b0+dst a3 region` |
 | `POPFRONT (dst:reg) (region:region-id)` | `b0+dst 80+region` | `b0+dst a4 region` |
 | `COUNT (dst:reg) (region:region-id)` | `b0+dst 90+region` | `b0+dst a5 region` |
@@ -1245,7 +1259,7 @@ length `L` of those segments.
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
 | `CONST`, `ARG`, `MOVE` | `U(value bytes)` |
-| `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `POP`, `POPFRONT`, and each inline memory source | `U(value bytes)` for each explicit operation or inline source |
+| `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `PUSHFRONT`, `POP`, `POPFRONT`, and each inline memory source | `U(value bytes)` for each explicit operation or inline source |
 | `COUNT`, `CALL` | Zero beyond dispatch and instructions executed by the callee |
 | `LOAD32` | 1 |
 | `LOADCOMPACT`, `PACKCOMPACT` | `U(CompactSize encoding bytes)` |
@@ -1702,6 +1716,7 @@ Each row is a complete program with an empty witness stream.
 | `08 02 52 11 5d 00 01 00 00 00` | Succeed. Invoke `f0` once with no arguments and no cursors. |
 | `08 02 52 11 5d 00 03 01 01 00 00 01 00` | Fail during the scan. Binding `c0:b0` requires an explicit layout. |
 | `09 81 10 bc de 1f 02 52 11 5d 00 03 01 01 00 00 01 00` | Succeed. The 519,996 live one-byte slots leave exactly four bytes for `c0`. Changing `bc` to `bd` exceeds the limit. |
+| `00 2f 01 11 20 01 22 b0 a2 40 b1 70 c1 81 11 b2 70 c2 81 22` | Succeed. Push `11` at the back and `22` at the front. Two back pops return `11` then `22`. |
 
 ### Reference interpreter and fixtures at revision `6d32903a`
 
