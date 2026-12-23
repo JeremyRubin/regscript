@@ -67,7 +67,8 @@ theorem call_eq (p : BytePins n) (zero : Fin n) (count : Fin 35 → Fin n) (bs :
 
 private def age (p : BytePins n) (base len : Nat) (k : Nat → Body n) : Body n :=
   if len=0 then .reject else select (byteBits (p 0)) 0 fun b =>
-    if b=255 then UlebWidth.compile (shift p 1) (len-1) 32 true (fun w => k (base+1+w)) 5
+    if 240 ≤ b ∧ b ≤ 247 then (if len < 2 then .reject else k (base+2))
+    else if b=255 then UlebWidth.compile (shift p 1) (len-1) 32 true (fun w => k (base+1+w)) 5
     else k (base+1)
 
 private theorem age_eq (p : BytePins n) (base : Nat) (bs : Bytes) (k : Nat → Body n) (f : Frame n) (enc : Encoded p f bs) :
@@ -75,7 +76,8 @@ private theorem age_eq (p : BytePins n) (base : Nat) (bs : Bytes) (k : Nat → B
       match bs with
       | [] => none
       | b::tail =>
-        if b=255 then (ReleaseBatch.u32 tail).bind (fun q => run (k (base+1+(tail.length-q.2.length))) f)
+        if 240 ≤ b.toNat ∧ b.toNat ≤ 247 then (if tail.isEmpty then none else run (k (base+2)) f)
+        else if b=255 then (ReleaseBatch.u32 tail).bind (fun q => run (k (base+1+(tail.length-q.2.length))) f)
         else run (k (base+1)) f := by
   cases bs with
   | nil => rfl
@@ -83,10 +85,14 @@ private theorem age_eq (p : BytePins n) (base : Nat) (bs : Bytes) (k : Nat → B
     have rest : Encoded (shift p 1) f tail := dropped p f (b::tail) enc 1
     rw [age,if_neg (by simp),select_byte _ _ b (enc 0 (by simp))]
     by_cases tag : b=255
-    · subst b; simpa only [UInt8.reduceToNat,if_true,List.length_cons,Nat.add_sub_cancel] using
+    · subst b
+      have wide : ¬(240 ≤ (255 : Nat) ∧ 255 ≤ 247) := by decide
+      simpa only [UInt8.reduceToNat,wide,if_false,if_true,List.length_cons,Nat.add_sub_cancel] using
         UlebWidth.eq_source _ tail (fun w => k (base+1+w)) f rest
     · have ne : b.toNat≠255 := by simpa [←UInt8.toNat_inj] using tag
-      simp [tag,ne]
+      by_cases packed : 240 ≤ b.toNat ∧ b.toNat ≤ 247 <;>
+        cases tail <;> simp [tag,ne,packed,run]
+      rw [if_neg (by omega)]
 
 def bank (p : BytePins n) (dst kind len : Nat) (k : Nat → Body n) : Body n :=
   if 15≤dst then .reject else
@@ -102,18 +108,24 @@ theorem bank_eq (p : BytePins n) (dst kind : Nat) (bs : Bytes) (k : Nat → Body
   · simp [bank,bankFrame,out,show ¬dst<15 by omega,guard,failure,run]
   have dstOk : dst<15 := by omega
   have simple (base : Nat) (wire : Bytes) (port : BytePins n) (valid : Encoded port f wire)
-      (pre : Nat) (plen : bs.length=pre+wire.length) (bsz : base=2+pre) :
+      (pre id : Nat) (plen : bs.length=pre+wire.length) (bsz : base=2+pre)
+      (aged : kind/16=4 ∨ kind=160 ∨ kind=166) :
       run (age port base wire.length k) f =
-        ((do let b::t := wire | none
-             if b=255 then
-               let (_,tail) ← ReleaseBatch.u32 t
-               return tail
-             else return t) : Option Bytes).bind (fun tail => run (k (2+(bs.length-tail.length))) f) := by
+        (bankBody dst kind id wire ReleaseBatch.u32).bind fun sf => match sf with
+          | .special _ tail => run (k (2+(bs.length-tail.length))) f | _ => none := by
     rw [age_eq _ _ _ _ _ valid]
+    simp only [bankBody, Bool.or_eq_true, decide_eq_true_eq, aged, if_true]
     cases wire with
     | nil => rfl
     | cons b t =>
       simp only [List.length_cons] at plen
+      by_cases packed : 240 ≤ b.toNat ∧ b.toNat ≤ 247
+      · cases t with
+        | nil => simp [packed]
+        | cons upper tail =>
+          simp only [List.length_cons] at plen
+          simp [packed, show base+2 = 2+(bs.length-tail.length) by omega]
+      simp only [packed, if_false]
       by_cases escaped : b=255
       · simp only [escaped,if_true,bind,pure]
         cases h : ReleaseBatch.u32 t with
@@ -133,21 +145,13 @@ theorem bank_eq (p : BytePins n) (dst kind : Nat) (bs : Bytes) (k : Nat → Body
       have tailEnc : Encoded (shift p 1) f tail := dropped p f (id::tail) enc 1
       by_cases aged : kind/16=4 ∨ kind=160 ∨ kind=166
       · simp only [ext,if_true,List.length_cons,Nat.not_lt.mpr (by omega : 1≤tail.length+1),if_false,
-          Nat.add_sub_cancel,aged,Bool.or_eq_true,decide_eq_true_eq]
-        have take := simple 3 tail (shift p 1) tailEnc 1 (by simp; omega) rfl
-        rw [take]
-        cases tail with
-        | nil => rfl
-        | cons b t => by_cases esc : b=255 <;> simp [esc,bind,Option.bind_assoc]
-      · simp [ext,aged,Bool.or_eq_true]
+          Nat.add_sub_cancel,aged]
+        exact simple 3 tail (shift p 1) tailEnc 1 id.toNat (by simp; omega) rfl aged
+      · simp [ext,aged,bankBody,Bool.or_eq_true]
   · have same : Encoded (shift p 0) f bs := by intro j hi bit; simpa [shift] using enc j hi bit
     by_cases aged : kind/16=4 ∨ kind=160 ∨ kind=166
-    · simp only [ext,if_false,Nat.not_lt_zero,Nat.sub_zero,aged,if_true,Bool.or_eq_true,decide_eq_true_eq]
-      have take := simple 2 bs (shift p 0) same 0 (by simp) rfl
-      rw [take]
-      cases bs with
-      | nil => rfl
-      | cons b t => by_cases esc : b=255 <;> simp [esc,bind,Option.bind_assoc]
-    · simp [ext,aged,Bool.or_eq_true]
+    · simp only [ext,if_false,Nat.not_lt_zero,Nat.sub_zero,aged,if_true]
+      exact simple 2 bs (shift p 0) same 0 (kind%16) (by simp) rfl aged
+    · simp [ext,aged,bankBody,Bool.or_eq_true]
 
 end RegScript.NanoBase.SpecialWidth
