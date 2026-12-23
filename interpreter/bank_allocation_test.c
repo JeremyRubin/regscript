@@ -114,17 +114,16 @@ int main(void)
     rejected(w, &v, items, &ticks, RS_WORKSPACE_OK);
     check_bank(521, false, true);
 
-    /* The first batch advances its last cursor from 0 to 1 on each visit.
-     * Without the reset, the second visit would read age 2. A narrower
-     * batch follows so the last cursor count differs from the peak.
-     * The pointer passed to free must precede the array by eight bytes. */
+    /* The first batch sets cursor 1 to age 1 on both visits. The second
+     * moves it back to age 0, which would fail after an implicit reset.
+     * Both declared cursors occupy space even though only one is used. */
     static const uint8_t batch[] = {
-        9, 0x81, 0x10, 2,             /* one array */
+        9, 0x81, 0x50, 2,             /* one array, two cursors */
         2, 0, 1,                      /* one routine, READ 1 */
-        0x5d, 1, 3, 1, 2, 0, 0,
-        0, 2, 2,                      /* routine 0, cursor 1, delta +1 */
-        0x5d, 0, 3, 1, 1, 0,
-        0, 1, 0                       /* routine 0, cursor 0, delta 0 */
+        0x5d, 1, 3, 1,
+        0, 4, 1,                      /* routine 0, cursor 1, absolute 1 */
+        0x5d, 0, 3, 1,
+        0, 3, 1                       /* routine 0, cursor 1, delta -1 */
     };
     static const uint8_t inputs[] = {0, 1, 2};
     items[0] = (RsSpan){inputs, sizeof(inputs)};

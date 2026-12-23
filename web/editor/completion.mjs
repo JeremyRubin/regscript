@@ -67,9 +67,9 @@ const descriptions = {
   ROUTINE: "Begin the next shared instruction body. Declare routine IDs in order from f0.",
   MAIN: "Begin execution after all routine definitions.",
   CODEBLOCK: "Name the encoded bytes of a group of statements for PROGRAM slices. The braces emit no bytes.",
-  BATCH: "Run the INVOKE list for each ordinal from zero through the last ordinal. Cursor ages restart at zero each visit.",
+  BATCH: "Run the INVOKE list for each ordinal from zero through the last ordinal. Cursor ages persist across visits.",
   INVOKE: "Inside BATCH, load literal or cursor arguments into r0, r1, and so on, then run the routine once.",
-  CALL: "Execute a declared routine using the current registers, memory and loop ordinal.",
+  CALL: "Execute a declared routine using the current registers, memory, cursors and loop ordinal.",
   BWRITE: "Replace a live entry with the register value. Age zero selects the newest entry.",
   BREAD: "Copy an entry into a register. Age zero selects the newest entry.",
   WRITE: "Append the register value, evicting the oldest entry if the memory region is full.",
@@ -98,15 +98,15 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
   stringId:"id", literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex",
   wordFormat:"format", bank:"region", age:"age", routine:"routine", routineId:"fN", initializer:"value",
-  memoryType:"type", memorySlot:"mN[count]", binding:"cursor", argument:"[literal or cursor…]", label:"name"};
+  memoryType:"type", memorySlot:"mN[count]", binding:"arity", argument:"[literal or cursor…]", label:"name"};
 const operandTypes = {
   destination:"reg|push(m0)", dest:"reg|push(m0)", register:"reg",
   src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
   bank:"mN", routine:"routine", routineId:"routine", label:"@label",
-  age:"uint|reg|indexed age", initializer:'0|z""', memoryType:"uN|bytesW*", memorySlot:"mN[count]", computeUnits:"CU",
-  literal:"hex", curveField:"hex", binding:"cursor:mN",
+  age:"uint|reg|indexed age|cursor", initializer:'0|z""', memoryType:"uN|bytesW*", memorySlot:"mN[count]", computeUnits:"CU",
+  literal:"hex", curveField:"hex", binding:"routine:arity",
   argument:"hex|cursor", widths:"width pair", pathMode:"mode:depth",
   hashType:"sighash flag", curve:"curve domain", stringId:"name|uint64",
   wordFormat:"scriptnum|ule|ube", lockMode:"timelock mode",
@@ -133,10 +133,10 @@ function grammar(name) {
 function signature(name) {
   if (name === "SLICE") return "SLICE unit dst src start length [PAD resultBytes]";
   if (name === "BUDGET") return "BUDGET amountCU;";
-  if (name === "BATCH") return "BATCH(0..=N, fN:arity, c0:mN, …) { ... }";
+  if (name === "BATCH") return "BATCH(0..=N, fN:arity, …) { ... }";
   if (name === "REPEAT") return "REPEAT(0..=N) { ... }";
-  if (name === "EMPTY") return "EMPTY type mN[count];";
-  if (name === "FILL") return "FILL(value) type mN[count];";
+  if (name === "EMPTY") return "EMPTY type mN[count] [CURSORS(cN, …)];";
+  if (name === "FILL") return "FILL(value) type mN[count] [CURSORS(cN, …)];";
   if (name === "ROUTINE") return "ROUTINE fN { ... }";
   if (name === "CODEBLOCK") return "CODEBLOCK @name { ... }";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
@@ -202,9 +202,9 @@ function operandHelp(field, name, arg) {
   switch (field) {
     case "dest": case "destination": return "Choose r0–r14 to store the result, or push(m0) to append it to memory.";
     case "register": return "Choose a named register from r0 through r14.";
-    case "argument": return "Use a hex literal or a cursor. c0 reads the current age. Before reading, c0+=1 moves one entry older and c0-=1 moves one newer.";
+    case "argument": return "Use a hex literal or a cursor. c0 keeps its age. c0=0, c0+=1 and c0-=1 update it before reading.";
     case "bank": return "Choose a declared memory region by its zero-based ID.";
-    case "age": return "Choose an age from newest, a register holding a word, or a loop-relative age.";
+    case "age": return "Use a number, register, indexed age or cursor declared on this region. Cursor assignments take effect before access.";
     case "routine": return "Choose a declared routine by its zero-based ID.";
     case "label": return "Use a unique case-sensitive label such as @body.";
     case "computeUnits": return "Use 0CU through 4000000CU. Each CU contributes four transaction ticks.";
@@ -255,10 +255,11 @@ export function completionAt(text, caret, leafVersion) {
   const input = text.slice(0, caret);
   if (/#[^\r\n]*$/.test(input) || text[caret] === "#") return null;
   const clean = input.replace(/#[^\r\n]*/g, comment => " ".repeat(comment.length));
-  const frames = [];
+  const frames = [], cursorBanks = [];
   let at = 0, banks = 0, routines = 0, main = false, budget = false, raw = false, closed = "";
   for (const match of clean.matchAll(/[{};]/g)) {
-    const op = clean.slice(at, match.index).trimStart().match(/^\w+/)?.[0].toUpperCase();
+    const statement = clean.slice(at, match.index).trimStart();
+    const op = statement.match(/^\w+/)?.[0].toUpperCase();
     at = match.index + 1;
     closed = "";
     if (match[0] === "}") closed = frames.pop();
@@ -268,7 +269,11 @@ export function completionAt(text, caret, leafVersion) {
       if (op === "MAIN") main = true;
     } else if (!frames.length) {
       if (op === "ROUTINE") routines++;
-      if (memoryDeclarations.includes(op)) banks++;
+      if (memoryDeclarations.includes(op)) {
+        for (const id of statement.matchAll(/\bc\d+\b/gi))
+          if (id[0].toLowerCase() === "c" + cursorBanks.length) cursorBanks.push("m" + banks);
+        banks++;
+      }
       if (op === "BUDGET") budget = true;
       if (op === "RAW") raw = true;
     }
@@ -314,17 +319,29 @@ export function completionAt(text, caret, leafVersion) {
       hint:"Reuse the preceding routine body.", options:target.startsWith(alias[1].toLowerCase()) ?
         [{word:target, detail:"Previous routine"}] : []};
   }
+  const memory = words[0]?.toUpperCase();
+  if (memoryDeclarations.includes(memory) && available(memory)) {
+    const list = /\]\s+CURSORS\s*\(((?:\s*c\d+\s*,)*)\s*(c\d*)?$/i.exec(before);
+    if (list || /\]\s+\w*$/.test(before)) {
+      const id = cursorBanks.length + (list?.[1].match(/,/g) ?? []).length;
+      const word = list ? "c" + id : `CURSORS(c${id})`;
+      const part = list ? list[2] ?? "" : prefix;
+      return {start:caret - part.length, end:caret + text.slice(caret).match(/^\w*/)[0].length,
+        signature:signature(memory), typeHint:"cursor:c0–c254",
+        hint:"Declare consecutive cursors for this region. Each starts at age zero and keeps its age across calls and loops.",
+        options:id < 255 && word.toUpperCase().startsWith(part.toUpperCase()) ? [{word}] : []};
+    }
+  }
   const bindings = /^\s*BATCH\s*\([^)]*,/i.exec(before);
   if (bindings && available("BATCH")) {
-    const cursor = (bindings[0].match(/,\s*c\d+\s*:/gi) ?? []).length;
-    const values = Array.from({length:banks}, (_, id) => `c${cursor}:m${id}`);
+    const values = [];
     for (let id = 0; id < routines; id++) {
       if (!bindings[0].toLowerCase().match(new RegExp(`,\\s*f${id}\\s*:`)))
         for (let arity = 0; arity <= 15; arity++) values.push(`f${id}:${arity}`);
     }
     return {start, end:caret + text.slice(caret).match(/^[\w:]*/)[0].length,
-      signature:signature("BATCH"), hint:"Declare a routine arity or bind the next cursor to a memory region.",
-      typeHint:"routine:arity | cursor:mN", options:choices(values, word => word.startsWith("f") ? "Routine argument count" : "Cursor binding")};
+      signature:signature("BATCH"), hint:"Declare the argument count of each routine invoked in this batch.",
+      typeHint:"routine:arity", options:choices(values, () => "Routine argument count")};
   }
   if (!words.length) {
     const allowed = mnemonics.filter(available);
@@ -371,6 +388,15 @@ export function completionAt(text, caret, leafVersion) {
     }
   }
   let options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque, deque && name !== "SLICE");
+  if (field === "age" || field === "argument") {
+    const bank = words.at(-1).replace(/^long:/i, "").toLowerCase();
+    const update = /^c\d+[+=-]/i.test(prefix);
+    for (const [id, region] of cursorBanks.entries()) {
+      if (field === "age" && bank !== region) continue;
+      if (update) options.push(`c${id}=0`, `c${id}+=1`, `c${id}-=1`);
+      else options.push("c" + id);
+    }
+  }
   if (byteSlice && field === "src") options = [...options, "PROGRAM"];
   if (name === "FILL" && field === "memoryType") {
     const type = words[1] === "0" ? "u" : "bytes";

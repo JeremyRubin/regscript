@@ -66,13 +66,18 @@ private def hx (n : Nat) := "0x" ++ (String.ofList (Nat.toDigits 16 n)).toLower
 def dequeAgeC :=
   let p := bankOpProgram
   String.intercalate "\n" [
-    "static bool deque_age(Machine *m, Reader *r, uint8_t operand, uint64_t *age)", "{",
+    "static bool deque_age(Machine *m, Reader *r, unsigned bank, uint8_t operand, uint64_t *age)", "{",
     "    if (operand < " ++ hx p.ordinal ++ ") {",
     "        *age = operand;",
     "    } else if (operand >= " ++ hx p.doubleEnd ++ " && operand <= " ++ hx (p.doubleEnd+7) ++ ") {",
     "        uint8_t upper;",
     "        if (!rs_byte(r, &upper)) return false;",
     s!"        *age = {p.ordinal}u + (operand - {hx p.doubleEnd}u) + 8u * upper;",
+    "    } else if (operand == 0xf8) {",
+    "        uint32_t selector, n;",
+    "        unsigned bound;",
+    "        return rs_uleb32(r, &selector) && rs_uleb32(r, &n) &&",
+    "               rs_cursor(m->deques, selector, n, &bound, age) && bound == bank;",
     "    } else if (operand == " ++ hx p.escaped ++ ") {",
     "        uint32_t extended;",
     "        if (!rs_uleb32(r, &extended)) return false;",
@@ -120,7 +125,7 @@ def rsDequeOpC :=
     "    switch (op) {",
     "    case READ: case BWRITE: {",
     "        uint8_t operand;", "        uint64_t age;",
-    "        if (!rs_byte(r, &operand) || !deque_age(m, r, operand, &age)) return false;",
+    "        if (!rs_byte(r, &operand) || !deque_age(m, r, bank, operand, &age)) return false;",
     "        if (op == READ) return deque_read(m, bank, age, &value) && rs_write_value(m, reg, value);",
     "        DequeBank *target = &d->banks[bank];",
     s!"        return age < target->count && read_cell(m, reg, &value) && debit(m, units(value.len, {p.unit})) &&",

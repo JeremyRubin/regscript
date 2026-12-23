@@ -182,8 +182,33 @@ static bool deque_source(Machine *m, uint8_t selector, RsSpan *out)
 }
 /* END Lean: deque_source */
 
+/* During the scan the binding exists but the age arena does not. */
+/* BEGIN Lean: rs_cursor */
+bool rs_cursor(Deques *d, uint32_t selector, uint32_t n, unsigned *bank, uint64_t *age)
+{
+    if (!selector || selector > 2 * d->cursor_count) return false;
+    unsigned slot = (selector - 1) / 2;
+    *bank = d->cursor_banks[slot];
+    if (!age) return true;
+    uint8_t *position = d->ages + sizeof(uint32_t) * slot;
+    int64_t next = n;
+    if (selector & 1) {
+        uint32_t previous;
+        memcpy(&previous, position, sizeof(previous));
+        int64_t delta = n >> 1;
+        if (n & 1) delta = -delta - 1;
+        next = previous + delta;
+    }
+    if (next < 0 || next >= d->banks[*bank].count) return false;
+    uint32_t live = (uint32_t)next;
+    memcpy(position, &live, sizeof(live));
+    *age = live;
+    return true;
+}
+/* END Lean: rs_cursor */
+
 /* BEGIN Lean: deque_age */
-static bool deque_age(Machine *m, Reader *r, uint8_t operand, uint64_t *age)
+static bool deque_age(Machine *m, Reader *r, unsigned bank, uint8_t operand, uint64_t *age)
 {
     if (operand < 0x40) {
         *age = operand;
@@ -191,6 +216,11 @@ static bool deque_age(Machine *m, Reader *r, uint8_t operand, uint64_t *age)
         uint8_t upper;
         if (!rs_byte(r, &upper)) return false;
         *age = 64u + (operand - 0xf0u) + 8u * upper;
+    } else if (operand == 0xf8) {
+        uint32_t selector, n;
+        unsigned bound;
+        return rs_uleb32(r, &selector) && rs_uleb32(r, &n) &&
+               rs_cursor(m->deques, selector, n, &bound, age) && bound == bank;
     } else if (operand == 0xff) {
         uint32_t extended;
         if (!rs_uleb32(r, &extended)) return false;
@@ -241,7 +271,7 @@ bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg)
     case READ: case BWRITE: {
         uint8_t operand;
         uint64_t age;
-        if (!rs_byte(r, &operand) || !deque_age(m, r, operand, &age)) return false;
+        if (!rs_byte(r, &operand) || !deque_age(m, r, bank, operand, &age)) return false;
         if (op == READ) return deque_read(m, bank, age, &value) && rs_write_value(m, reg, value);
         DequeBank *target = &d->banks[bank];
         return age < target->count && read_cell(m, reg, &value) && debit(m, units(value.len, 8)) &&

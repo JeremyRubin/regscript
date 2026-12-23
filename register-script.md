@@ -109,9 +109,10 @@ times, and `|` separates alternatives.
 ```text
 program     = [budget] {memory-decl} {routine} "MAIN" block
 budget      = "BUDGET" amount-CU ";"
-memory-decl = "EMPTY" memory-type region-slots ";"
-            | "FILL(0)" fixed-type region-slots ";"
-            | "FILL" "(" empty-string ")" variable-type region-slots ";"
+memory-decl = "EMPTY" memory-type region-slots [cursors] ";"
+            | "FILL(0)" fixed-type region-slots [cursors] ";"
+            | "FILL" "(" empty-string ")" variable-type region-slots [cursors] ";"
+cursors     = "CURSORS" "(" cursor-id {"," cursor-id} ")"
 memory-type = fixed-type | variable-type
 routine     = "ROUTINE" routine-id block
             | "ROUTINE" routine-id "=" previous-routine-id ";"
@@ -123,7 +124,7 @@ statement   = instruction ";"
             | batch
 batch       = "BATCH" "(" "0..=" last {"," binding} ")"
               "{" invocation {invocation} "}"
-binding     = routine-id ":" arity | cursor-id ":" region-id
+binding     = routine-id ":" arity
 invocation  = "INVOKE" routine-id {hex | cursor-argument} ";"
 ```
 
@@ -140,18 +141,18 @@ encoded program.
 | `reg` | One of `r0` through `r14`. |
 | `dest` | A `reg` or `push(m0)`. The push requires a free slot in `m0`. |
 | `region-id` | A region ID `m0` through `m63` in the active layout. A memory instruction with both short and extended forms also accepts `long:mN` to request its extended form. |
-| `routine-id`, `cursor-id` | A declared routine `f0` through `f254` or a bound batch cursor `c0` through `c254`, respectively. IDs are zero-based decimal numbers. |
+| `routine-id`, `cursor-id` | A declared routine `f0` through `f254` or a declared cursor `c0` through `c254`, respectively. IDs are zero-based decimal numbers. |
 | `region-slots` | A memory region ID followed by a positive decimal capacity in brackets, such as `m0[16]`. |
 | `fixed-type` | `u8` through `u4160`, in steps of eight bits. |
 | `variable-type` | `bytes1*` through `bytes520*`. |
 | `empty-string` | The initializer token `z""` for a variable-width memory region. |
 | `amount-CU` | A decimal number with the suffix `CU`, from `0CU` through `4000000CU`. |
 | `last`, `arity` | Last ordinal in 0–255 and number of routine arguments in 0–15, respectively. |
-| `cursor-argument` | A cursor ID alone or followed by `+=` or `-=` and a nonnegative decimal integer, as in `c0`, `c0+=2` or `c0-=1`. The resulting delta must fit a signed 32-bit integer. |
+| `cursor-argument` | A cursor ID such as `c0`, optionally followed by `=`, `+=` or `-=` and a nonnegative decimal integer. Absolute ages fit uint32 and signed deltas fit int32. |
 
 | Operand type | Accepted forms |
 | --- | --- |
-| `entry-age` | An unsigned 32-bit immediate, a register holding an eight-byte word, or a loop-relative form such as `i+2`. See [memory ages](#memory-instructions-and-operands) for all forms and bounds. |
+| `entry-age` | An unsigned 32-bit immediate, a register holding an eight-byte word, a loop-relative form such as `i+2`, or a `cursor-argument`. See [memory ages](#memory-instructions-and-operands) for all forms and bounds. |
 | `scalar` | One byte-string source from the table below. |
 | `word-source` | A scalar interpreted as an [eight-byte arithmetic word](#arithmetic-and-comparisons). Register and memory values must be exactly eight bytes. Small constants, the empty string literal, zero strings and `i` supply words directly. |
 | `reduction` | One of the six modes in [Byte reductions](#byte-reductions). |
@@ -173,7 +174,7 @@ encoded program.
 | `string-id` | A name in the `SPECSTR` table or an unsigned 64-bit integer in decimal or hexadecimal. |
 | `curve-name` | `secp256k1` or `P-521`. |
 | `curve-field` | A big-endian hex literal of 1–66 bytes. All six fields in one explicit curve load must have the same length. |
-| `batch-binding` | A routine arity such as `f0:1` or a cursor binding such as `c0:m2`. |
+| `batch-binding` | A routine arity such as `f0:1`. |
 | `batch-arguments` | Zero or more hex literals of 0–520 bytes or cursor arguments. The number of arguments must match the routine’s batch arity. |
 
 A **scalar** is a single byte-string source. In assembly, `bN` names
@@ -242,7 +243,7 @@ memory operands, including `push(m0)`, inline reads and `pop(m0):N`.
 
 The first memory declaration replaces the entire default layout.
 For example, `EMPTY u8 m0[2];` gives the program just two one-byte
-slots. A program that binds batch cursors must declare its layout.
+slots. Only explicitly declared regions can have cursors.
 
 A memory region is a named sequence of live entries with a declared
 capacity. A fixed-width entry occupies exactly the declared width.
@@ -255,6 +256,55 @@ bytes. The type and initializer determine which entries start live.
 | `EMPTY (type:variable-type) (slots:region-slots);` | None. Each value has at most `W` bytes. |
 | `FILL(0) (type:fixed-type) (slots:region-slots);` | All slots live, each with `N/8` zero bytes. |
 | `FILL(z"") (type:variable-type) (slots:region-slots);` | All slots live, each with the empty byte string. |
+
+##### Program-wide cursors
+
+Any declaration above can include `CURSORS(...)` before the final
+semicolon to name one or more positions in that region. Number
+cursors consecutively from `c0` through at most `c254` across the
+whole directory. Each cursor belongs to its declared region for
+the entire execution.
+
+```text
+FILL(0) u8 m0[3] CURSORS(c0, c1);
+ROUTINE f0 {
+    BWRITE m0 c0+=1 r0;
+}
+MAIN {
+    CONST r0 0x2a;
+    CALL f0;
+    BREAD r1 m0 c0;
+    VERIFY_EQUAL r1 0x2a;
+    BREAD r1 m0 c1;
+    VERIFY_EQUAL r1 0x00;
+}
+```
+
+Each cursor holds an **age**, the number of entries between its
+position and the newest entry. Initialize all ages to zero once at
+program entry. In this example the call moves `c0` to age 1 and
+writes there. Main reads back the same entry. The independent
+cursor `c1` still reads age 0.
+
+| Operand | Age used for the access and remembered afterwards |
+| --- | --- |
+| `c0` | Current age |
+| `c0=17` | Age 17, regardless of the previous age |
+| `c0+=2` | Current age plus two, toward older entries |
+| `c0-=1` | Current age minus one, toward newer entries |
+
+Apply the assignment **before** the read or write. Use exact
+arithmetic. The resulting age must be nonnegative and below the
+region's current live count. An empty region may declare cursors,
+but accessing one fails until an entry is live. A change in the
+live count can leave a remembered age out of range. A subsequent
+assignment can bring it back into range before the access.
+
+Use cursor operands as ages in `BREAD` and `BWRITE` or as arguments
+to `INVOKE`. The memory instruction must name the cursor's declared
+region. Calls, returns, loop iterations and batch visits all share
+cursor state. Ordinary memory operations leave the numbers unchanged,
+even when a push or pop changes which values they address.
 
 <a id="bank-instructions-and-operands"></a>
 
@@ -300,6 +350,7 @@ to preserve the array’s size and indexing.
 | `n-i` | `n` minus the active ordinal, with `n` in 0–63. |
 | `r0` through `r14` | The register's unsigned eight-byte word. |
 | `2i` or `2i+n` | Twice the active ordinal plus an offset in 0–31. |
+| `cN`, `cN=n`, `cN+=n` or `cN-=n` | The resulting [cursor age](#program-wide-cursors). |
 
 In a loop-relative age, `i` always means the innermost active loop’s
 ordinal. If the outer ordinal is 2 and the inner ordinal is 1,
@@ -371,19 +422,16 @@ This batch calls a declared routine `f0` twice, placing `0x01` in
 arguments for that routine. Every invoked routine must have an arity
 binding and each invocation must supply exactly that many operands.
 
-A cursor remembers the last age it read in one memory region. The
-binding `c0:m2` tells the batch to use `c0` for reads from `m2`.
-Age zero is the newest entry. A bare `c0` reads at the remembered
-age. An assignment updates the age **before** reading. For example,
-`c0+=2` moves two entries toward the oldest and `c0-=1` moves one
-entry toward the newest.
-Ordinary memory reads and writes leave cursor ages unchanged.
+An argument can read through a [program-wide cursor](#program-wide-cursors).
+Evaluate arguments left to right. For example, `INVOKE f1 c0=1 c0;`
+reads age 1 twice. Use `c0=0` as the first access of each visit
+when the sequence must restart at the newest entry.
 
 In this example, `f0` writes its argument back to the same region.
 The region is full, so each write evicts the oldest entry.
 
 ```text
-EMPTY u8 m0[3];
+EMPTY u8 m0[3] CURSORS(c0);
 ROUTINE f0 {
     WRITE m0 r0;
 }
@@ -394,7 +442,7 @@ MAIN {
     PUSH m0 r0;
     CONST r0 0x30;
     PUSH m0 r0;
-    BATCH(0..=0, f0:1, c0:m0) {
+    BATCH(0..=0, f0:1) {
         INVOKE f0 c0+=2;
         INVOKE f0 c0;
         INVOKE f0 c0-=1;
@@ -412,19 +460,12 @@ The second invocation reads age 2 again. The first write changed
 which value was at that age. The cursor remembers the number 2
 across the write.
 
-Cursor bindings belong to one `BATCH`. IDs are consecutive from zero
-in each batch, with up to 255 cursors. Two batches can bind `c0`
-to different regions. A batch with no cursors can use either layout.
-Several cursors can refer to the same region and remember different
-ages. Reset all cursor ages to zero at the start of each visit.
-Process arguments from left to right. For each cursor operand, add
-its signed delta (zero for a bare cursor) using exact arithmetic.
-A negative result or a result at or above the region’s live count
-fails execution. Cursor ages never wrap. Remember the new age and
-read the entry at that age. Assign the arguments to `r0`, `r1`, …
-before entering the routine. Later invocations see earlier writes.
-Registers and memory persist between visits. The callee inherits
-the batch ordinal. On exit restore the enclosing ordinal.
+Copy the arguments to `r0`, `r1`, … before entering the routine.
+Later arguments see earlier cursor movements. Later invocations
+see earlier writes and any cursor changes made by the callee.
+Registers, memory and cursor ages persist between visits. The
+callee inherits the batch ordinal. On exit restore the enclosing
+ordinal.
 
 #### Instructions
 
@@ -1004,14 +1045,22 @@ consuming bytes. Consecutive zeros reuse the same body. Each ID has
 its own entry in the BATCH arity table. Main may be empty. The empty
 program encodes as `00`.
 
-| Assembly | Width code | Range |
+| Assembly | Base width code | Range |
 | --- | --- | ---: |
 | `EMPTY uN mI[cap];` | `N/8` | 1–520 |
 | `EMPTY bytesW* mI[cap];` | `520 + W` | 521–1040 |
 | `FILL(0) uN mI[cap];` | `2048 + N/8` | 2049–2568 |
 | `FILL(z"") bytesW* mI[cap];` | `2568 + W` | 2569–3088 |
 
-All other width codes fail. Encode `cap` as the slot count. The
+For a region declaring `k` cursors, encode
+`width_code = base_width_code + 4096 × k`. The low twelve bits must
+match a base code in the table. The remaining bits give `k`.
+Reject more than 255 cursors in total. For example,
+`FILL(0) u8 m0[3] CURSORS(c0, c1);` encodes its descriptor as
+`81 50 03` (width code 10,241 and three slots). Regions without
+cursors use the base code directly.
+
+Encode `cap` as the slot count. The
 [memory region and routine example](#shared-code) encodes as follows.
 
 ```text
@@ -1062,7 +1111,8 @@ Short forms add a region number in 0–15 to the base operation
 byte. In extended forms the low six bits of the region byte select
 the region. For operation `a2`, bit 6 selects the front when set
 and the back when clear. Any other high bit set in an extended
-region byte fails on execution.
+region byte fails on execution. For a cursor access the scan already
+requires the entire region byte to equal the cursor’s region ID.
 
 | Assembly | Short wire layout | Extended wire layout |
 | --- | --- | --- |
@@ -1086,6 +1136,7 @@ fail on execution.
 | `r0` through `r14` | `c0–ce` | Unsigned eight-byte word in register `byte − 0xc0` |
 | `2i` or `2i+n` | `d0–ef` | `(byte − 0xd0) + 2i` |
 | `n` for 64–2,111 | `f0–f7` then one byte `x` | `64 + (byte − 0xf0) + 8 × x` |
+| Cursor operand | `f8` then `selector:uint argument:uint` | Resolve the nonzero cursor selector as for `INVOKE` below. |
 | `n` above 2,111, or `long:n` | `ff` then ULEB128 | The following canonical uint32 |
 
 For example, ages 64, 71, 72 and 2,111 encode as `f0 00`, `f7 00`,
@@ -1093,30 +1144,34 @@ For example, ages 64, 71, 72 and 2,111 encode as `f0 00`, `f7 00`,
 
 `CALL fN;` encodes as `5c N`, where `N` is a single byte.
 
-In the `BATCH` layout, integers marked `uint` use shortest-form uint32
+In these layouts, integers marked `uint` use shortest-form uint32
 ULEB128. A byte is an unsigned octet.
 
 ```text
 5d
 last_ordinal:byte  payload_length:uint
 arity:byte × routine_count
-cursor_count:byte  region_id:byte × cursor_count
 payload[payload_length]
 ```
 
 The range supplies `last_ordinal`. The arity table holds one byte
 per declared routine, in ID order. The assembler uses zero for an
-omitted binding. The cursor table holds memory region IDs in cursor order.
+omitted arity binding.
 Compute the payload length from the encoded invocation records.
 
 Each `INVOKE` record begins with its one-byte routine ID, then
-one operand for each argument in that routine's arity. The argument
-encodings are as follows.
+one operand for each argument in that routine's arity. Each operand
+starts with two fields, `selector:uint` and `argument:uint`.
 
-| Selector byte | Operand |
+| Selector | Operand |
 | --- | --- |
-| `00` | Read a `uint` length in 0–520 and that many literal bytes. |
-| `01–ff` | Select cursor `selector − 1` and read a `uint` zigzag delta. Even `n` means `n / 2`. Odd `n` means `−(n + 1) / 2`. |
+| 0 | Literal. Read `argument` more bytes, with length in 0–520. Only valid in `INVOKE`. |
+| `2 × id + 1` | Relative cursor access. Decode `argument` as a zigzag delta. Even `n` means `n / 2` and odd `n` means `−(n + 1) / 2`. Zero reuses the current age. |
+| `2 × id + 2` | Absolute cursor access. Set cursor `id` to age `argument`. |
+
+For example, `c0`, `c0+=1`, `c0-=1` and `c0=0` encode as
+`01 00`, `01 02`, `01 01` and `02 00`, respectively. The same
+pairs follow the age byte `f8` in memory instructions.
 
 #### Instruction byte layouts
 
@@ -1324,8 +1379,7 @@ the 32-byte x-only public key committed in the leaf.
 #### Storage reservation
 
 The default layout reserves 520,000 payload bytes and 2,000 bytes
-of fixed metadata for the 1,000 two-byte lengths. It has no batch
-cursor storage.
+of fixed metadata for the 1,000 two-byte lengths. It has no cursor storage.
 
 For an explicit layout, sum `slot_count × bytes_per_slot` over the
 region descriptors to get `region_slot_bytes`. A fixed-width slot
@@ -1334,10 +1388,10 @@ maximum width plus two bytes for its length. Reject a sum over
 **520,000 bytes**. For example, an explicit `bytes520*` region
 can hold at most 996 slots.
 
-Each cursor stores a four-byte unsigned age. For every `BATCH` reached
-by the scan, require `region_slot_bytes + 4 × cursor_count ≤ 520,000`
-in an explicit layout. Only one batch can be active at a time. Reserve
-space before execution for the largest cursor count seen by the scan.
+Each cursor reserves four bytes for its unsigned age. Require
+`region_slot_bytes + 4 × cursor_count ≤ 520,000` for the entire
+directory, including unused cursors. The directory determines the
+full reservation before the instruction scan.
 
 In either layout, a region cannot borrow another region's capacity.
 Descriptors, the fifteen registers and bounded control state are
@@ -1364,18 +1418,17 @@ At runtime the callee's maximum depths plus the caller's active depths
 must fit 32 IFs and four loops. The same check applies to routines
 invoked by batches, counting the active batch as a loop.
 
-A `BATCH` encodes a nonempty payload, arities from 0 to 15, at most
-255 cursors and an explicitly declared region for each cursor. Reject
-a nonzero `cursor_count` with the default layout, even in skipped code
-or when no record uses the cursor. Scan the records exactly to the
-end of the payload, including in skipped code.
-Reject an unknown routine or cursor, an oversized literal,
-truncation or a noncanonical integer. The record bytes are operand
-data.
+A `BATCH` encodes a nonempty payload and arities from 0 to 15.
+Scan records exactly to the end of the payload, including in skipped
+code. Reject an unknown routine, an oversized literal, truncation
+or a noncanonical integer. The record bytes are operand data.
 
 For a memory age in `f0–f7`, consume one further byte. For `ff`,
-consume a shortest-form uint32 ULEB128. Both rules apply in
-unselected branches.
+consume a shortest-form uint32 ULEB128. For `f8`, read two such
+integers and require a nonzero selector bound to the instruction's
+region. In every cursor operand, including in skipped branches
+and unused routines, reject an undeclared ID. The scan neither
+moves cursors nor checks live ages.
 
 ##### Scan for SUCCESS
 
@@ -1459,7 +1512,9 @@ Debit the shared balance in ticks, with no per-input rounding. Each
 participating input pays `ceil(D/8)` once for its authenticated decoded
 program of `D` bytes, including a program that reaches structural
 `SUCCESS`. Debit one tick per encoded region descriptor and per routine
-while reading the directory. The default layout has no descriptor charge.
+while reading the directory. Charge `ceil(4 × cursor_count / 8)`
+once for the whole directory, including on structural `SUCCESS`.
+The default layout has no descriptor or cursor charge.
 Debit one tick per executed instruction, including each executed
 `REPEAT`, `CALL` and `IF`. An unaffordable debit fails the transaction
 before the priced operation. Unused ticks expire with the transaction.
@@ -1512,9 +1567,8 @@ dispatch.
 The destination `push(m0)` and vector groups `pop(m0):N` pay the
 containing instruction's charges.
 
-For **BATCH**, debit `U(routine_count + cursor_count)` at entry and
-`U(4 × cursor_count)` per visit, in addition to the instruction's
-dispatch. Debit one tick per invocation record and
+For **BATCH**, debit `U(routine_count)` at entry in addition to the
+instruction's dispatch. Debit one tick per invocation record and
 `1 + U(value bytes)` per operand. Each record counts as a dispatch
 for execution counters. Routine instructions pay their usual charges.
 
@@ -1591,7 +1645,7 @@ each intersected page once in increasing order is sufficient.
 * For `CALL`, finish reading the call, execute the resolved routine
   body at its original offsets and resume with the next instruction.
   Aliases share body offsets.
-* For `BATCH`, visit its header including arities and cursor bindings
+* For `BATCH`, visit its header including arities
   once per entry. At each visit, read each invocation record including
   all arguments, then execute the resolved routine before the next
   record. Looking up a saved binding or returning generates no read.
@@ -1649,10 +1703,11 @@ inspecting the operands. Both `MUL` destinations fit in its header.
 A routine ID always fits in one byte, even when a program declares
 all 255 routines.
 
-Cursor ages reset on each visit. Keeping the bindings in each `BATCH`
-lets batches that read different regions reuse both the cursor IDs
-and the space for their ages. The scan finds the largest table before
-execution.
+Declaring cursors beside their regions fixes each binding for main,
+routines and batches. A batch can resume a traversal or start one
+with an absolute age on its first access. Packing the count into
+the width code leaves declarations without cursors unchanged. The
+first 63 cursor IDs use a one-byte selector in either mode.
 
 Of the 37 one-byte `SUCCESS` headers, 32 form two complete families,
 `80–8f` and `f0–ff`. Each leaves room for a future instruction to
@@ -1849,7 +1904,7 @@ spends. The logical checks still apply. Keep the scheduled pages
 or provide an equivalent work bound for adversarial inputs.
 
 Store routine ranges as offsets. Copy any values needed after a page
-can expire, including saved batch bindings and explicit curve
+can expire, including saved arities and explicit curve
 descriptors. A field crossing a page boundary can be consumed in
 parts before the next slot replacement. Decoder tables, retained
 values, directory data and scan scratch space are additional storage.
@@ -1873,15 +1928,13 @@ and both final balances are unchanged. This property imposes no
 choice of encoder on consensus.
 [Reference tests](demo/test_page_schedule.py) · [Funded examples](lean/check_scheduled.py)
 
-For the `0xda` leaf, Lean checks models of two C entry points against
-the executable specification. `rs_verify` verifies a standalone input,
-and `rs_verify_pooled` uses a transaction’s shared work budget. The
-models agree on whether the spend passes and on all reported work counts.
-The proof follows the verifier as it checks the directory, scans both
-branches of conditionals, bounds routine depth, tracks `BATCH` cursors,
-and repeats loop bodies. On pooled
-success, the difference between the starting and returned tick balance
-equals the work reported. [Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
+The [Lean interpreter](lean/RegScript/ReleaseInterpreter.lean) models
+program-wide cursor state. The [batch replay proof](lean/RegScript/ReleaseBatch.lean)
+compares replay of the encoded arguments with execution of a decoded
+schedule. The end-to-end proofs for `rs_verify` and `rs_verify_pooled`
+still use the earlier batch-local cursor storage model. They do not
+establish verifier equivalence for this revision.
+[Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
 [Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
 
 The [host proof](lean/RegScript/Scheduled.lean) tries raw authentication
@@ -1993,9 +2046,15 @@ Each row is a complete program with an empty witness stream.
 | --- | --- |
 | `80 80 08 50 03 05 50 f9 02 b0 60` | Succeed. Contribute 1,024 CU and push 4 × 250 empty strings to the default `m0`. Appending `b0 60` fails on push 1,001. |
 | `01 90 08 e8 07` | Reject the explicit layout. Its 1,000 variable-width slots require 522,000 bytes including lengths. |
-| `08 02 52 11 5d 00 01 00 00 00` | Succeed. Invoke `f0` once with no arguments and no cursors. |
-| `08 02 52 11 5d 00 03 01 01 00 00 01 00` | Fail during the scan. Binding `c0:m0` requires an explicit layout. |
-| `09 81 10 bc de 1f 02 52 11 5d 00 03 01 01 00 00 01 00` | Succeed. The 519,996 live one-byte slots leave exactly four bytes for `c0`. Changing `bc` to `bd` exceeds the limit. |
+| `08 02 52 11 5d 00 01 00 00` | Succeed. Invoke `f0` once with no arguments and no cursors. |
+| `08 02 52 11 5d 00 03 01 00 01 00` | Fail during the scan. The default layout declares no `c0`. |
+| `09 81 30 bc de 1f 02 52 11 5d 00 03 01 00 01 00` | Succeed. The 519,996 live one-byte slots leave exactly four bytes for `c0`. Changing `bc` to `bd` exceeds the limit. |
+| `09 81 30 02 06 b0 a6 00 f8 01 02 b0 40 00 5c 00 b1 40 f8 01 01` | Succeed. The routine writes through `c0+=1`, then main reads through `c0-=1` at age zero. |
+| `01 81 f0 3f 01 b0 40 f8 fe 03 00` | Succeed. Set `c254` to age zero and read the only entry. |
+| `01 81 30 01 b0 40 f8 01 01` | Fail on execution. Subtracting one from age zero would underflow. |
+| `01 81 30 01 b0 40 f8 00 00 f0` | Fail during the scan. Selector zero is reserved for literals in `INVOKE`. |
+| `01 81 30 01 b0 a0 40 f8 01 00 f0` | Fail during the scan. The extended region byte differs from the binding. |
+| `01 81 30 01 b0 40 f8 81 00 00 f0` | Fail during the scan. The selector uses a redundant ULEB128 byte. |
 | `00 2f 01 11 20 01 22 b0 a2 40 b1 70 c1 81 11 b2 70 c2 81 22` | Succeed. Push `11` at the back and `22` at the front. Two back pops return `11` then `22`. |
 
 ### Program size examples

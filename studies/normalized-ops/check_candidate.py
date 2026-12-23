@@ -18,7 +18,7 @@ from register_vm import Op, policy_const, policy_if, policy_op
 
 def check_sites(vm, condition, expected_sites):
     call = call_routine(0)
-    schedule = batch(2, [0], [], [(0, [])])
+    schedule = batch(2, [0], [(0, [])])
     save = policy_op(PolicyOp.SIGSITE, 0, 0xfe, 1)
     here = policy_op(PolicyOp.SIGSITE, 0, 0xff)
     digest = emit(Op.SIGHASH, 8, 0)

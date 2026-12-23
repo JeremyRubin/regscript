@@ -224,15 +224,21 @@ static bool call_deque_routine(Machine *m, const DequeRoutine *def, unsigned dep
 static bool deque_batch(Machine *m, WalkState *s, bool scan);
 
 /* BEGIN Lean: scan_deque_op */
-static bool scan_deque_op(Reader *r, unsigned kind)
+static bool scan_deque_op(Machine *m, Reader *r, unsigned kind)
 {
-    if (kind >= 0xa0 && !rs_take(r, 1, NULL)) return false;
-    /* explicit bank ID */
+    uint8_t bank = kind & 15;
+    if (kind >= 0xa0 && !rs_byte(r, &bank)) return false;
     if ((kind >> 4) != 4 && kind != 0xa0 && kind != 0xa6) return true;
     uint8_t age;
     uint32_t distance;
     if (!rs_byte(r, &age)) return false;
     if (age >= 0xf0 && age <= 0xf7) return rs_take(r, 1, NULL);
+    if (age == 0xf8) {
+        unsigned bound;
+        uint32_t selector;
+        return rs_uleb32(r, &selector) && rs_uleb32(r, &distance) && rs_cursor(m->deques,
+                selector, distance, &bound, NULL) && bound == bank;
+    }
     return age != 0xff || rs_uleb32(r, &distance);
 }
 /* END Lean: scan_deque_op */
@@ -287,7 +293,7 @@ static Outcome packed_policy(Machine *m, Reader *r, unsigned dst, bool scan)
             NULL) : rs_packed_product(m, r, kind, dst)) ? COMPLETE : INVALID;
     if (kind >= 0x40 && kind <= 0xa6) {
         if (dst == RS_REGISTERS) return INVALID;
-        return (scan ? scan_deque_op(r, kind) : rs_deque_op(m, r, kind, dst)) ? COMPLETE : INVALID;
+        return (scan ? scan_deque_op(m, r, kind) : rs_deque_op(m, r, kind, dst)) ? COMPLETE : INVALID;
     }
     if (kind == 3 || (kind >= 0xd && kind <= 0x14) || (kind >= 0x18 && kind <= 0x23) || kind >= 0x2f) return SUCCESS_MARKER;
     if (scan) return scan_policy(r, kind);
@@ -665,37 +671,28 @@ static bool call_deque_routine(Machine *m, const DequeRoutine *def, unsigned dep
 }
 /* END Lean: call_deque_routine */
 
-/* Each operand names immutable program bytes or a previously written bank
- * slot. Loading earlier arguments cannot change a later operand's value. */
+/* Register writes cannot invalidate argument sources. Each cursor
+ * movement is visible to subsequent arguments, including in this call. */
 /* BEGIN Lean: batch_argument */
-static bool batch_argument(Machine *m, Reader *r, RsSpan banks, unsigned reg, bool scan)
+static bool batch_argument(Machine *m, Reader *r, unsigned reg, bool scan)
 {
-    uint8_t source;
-    uint32_t n;
-    if (!rs_byte(r, &source) || source > banks.len || !rs_uleb32(r, &n)) return false;
+    uint32_t source, n;
+    if (!rs_uleb32(r, &source) || !rs_uleb32(r, &n)) return false;
     RsSpan value;
     if (source == 0) {
         if (n > RS_VALUE_BYTES || !rs_take(r, n, &value)) return false;
-    } else if (!scan) {
-        unsigned slot = source - 1;
-        uint8_t *cursor = m->deques->ages + sizeof(uint32_t) * slot;
-        uint32_t previous;
-        memcpy(&previous, cursor, sizeof(previous));
-        int64_t delta = n >> 1;
-        if (n & 1) delta = -delta - 1;
-        int64_t age = previous + delta;
-        if (age < 0 || !rs_deque_peek(m->deques, banks.data[slot], (uint64_t)age, &value)) return false;
-        /* A live slot is always within the 520,000-byte arena. */
-        previous = (uint32_t)age;
-        memcpy(cursor, &previous, sizeof(previous));
+    } else {
+        unsigned bank;
+        uint64_t age;
+        if (!rs_cursor(m->deques, source, n, &bank, scan ? NULL : &age)) return false;
+        if (!scan && !rs_deque_peek(m->deques, bank, age, &value)) return false;
     }
     return scan || (debit(m, 1 + units(value.len, 8)) && rs_write_value(m, reg, value));
 }
 /* END Lean: batch_argument */
 
 /* BEGIN Lean: batch_visit */
-static bool batch_visit(Machine *m, const WalkState *s, RsSpan arities, RsSpan banks, RsSpan payload,
-        bool scan)
+static bool batch_visit(Machine *m, const WalkState *s, RsSpan arities, RsSpan payload, bool scan)
 {
     Reader r = {payload, 0};
     while (r.pos < payload.len) {
@@ -708,8 +705,7 @@ static bool batch_visit(Machine *m, const WalkState *s, RsSpan arities, RsSpan b
             if (!debit(m, 1)) return false;
             ++m->result.dispatches;
         }
-        for (unsigned i = 0; i < arities.data[id]; ++i) if (!batch_argument(m, &r, banks, i,
-                scan)) return false;
+        for (unsigned i = 0; i < arities.data[id]; ++i) if (!batch_argument(m, &r, i, scan)) return false;
         if (!scan && !call_deque_routine(m, &m->deques->routines[id], s->depth + 1, s->loops + 1)) return false;
     }
     return true;
@@ -722,28 +718,21 @@ static bool deque_batch(Machine *m, WalkState *s, bool scan)
     Deques *d = m->deques;
     Reader *r = &s->reader;
     uint32_t length;
-    uint8_t last, cursors;
-    RsSpan arities, banks, payload;
+    uint8_t last;
+    RsSpan arities, payload;
     if (!rs_byte(r, &last) || !rs_uleb32(r, &length) || !length || !rs_take(r,
-            d->routine_count, &arities) || !rs_byte(r, &cursors) || !rs_take(r, cursors,
-            &banks) || !rs_take(r, length, &payload)) return false;
+            d->routine_count, &arities) || !rs_take(r, length, &payload)) return false;
     if (scan) {
-        if (cursors > (RS_DEQUE_BYTES - d->bank_bytes) / sizeof(uint32_t)) return false;
         for (size_t i = 0; i < arities.len; ++i) if (arities.data[i] > RS_REGISTERS) return false;
-        for (size_t i = 0; i < banks.len; ++i) if (banks.data[i] >= d->count) return false;
-        if (cursors > d->max_cursors) d->max_cursors = cursors;
-        return batch_visit(m, s, arities, banks, payload, true);
+        return batch_visit(m, s, arities, payload, true);
     }
-    if (!debit(m, units(arities.len + banks.len, 8))) return false;
+    if (!debit(m, units(arities.len, 8))) return false;
     bool in_loop = m->in_loop;
     uint8_t ordinal = m->ordinal;
-    size_t cursor_bytes = sizeof(uint32_t) * cursors;
     m->in_loop = true;
     for (unsigned i = 0; i <= last; ++i) {
         m->ordinal = (uint8_t)i;
-        if (!debit(m, units(cursor_bytes, 8))) return false;
-        if (cursors) memset(d->ages, 0, cursor_bytes);
-        if (!batch_visit(m, s, arities, banks, payload, false)) return false;
+        if (!batch_visit(m, s, arities, payload, false)) return false;
     }
     m->in_loop = in_loop;
     m->ordinal = ordinal;
@@ -790,6 +779,11 @@ static bool deque_layout(Machine *m, Reader *r, unsigned *size)
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t code, cap;
         if (!rs_uleb32(r, &code) || !rs_uleb32(r, &cap) || !cap) return false;
+        unsigned cursors = code >> 12;
+        code &= 0xfff;
+        if (cursors > 255 - d->cursor_count) return false;
+        memset(d->cursor_banks + d->cursor_count, i, cursors);
+        d->cursor_count += cursors;
         bool array = code >= RS_ARRAY_FLAG;
         if (array) code -= RS_ARRAY_FLAG;
         if (!code || code > 2 * RS_VALUE_BYTES) return false;
@@ -802,7 +796,8 @@ static bool deque_layout(Machine *m, Reader *r, unsigned *size)
         if (array) d->has_arrays = true;
         *size += cap * stride;
     }
-    return true;
+    size_t cursor_bytes = sizeof(uint32_t) * d->cursor_count;
+    return cursor_bytes <= RS_DEQUE_BYTES - *size && debit(m, units(cursor_bytes, 8));
 }
 /* END Lean: deque_layout */
 
@@ -830,7 +825,7 @@ static bool run_deque_program(Machine *m, RsSpan program)
     memset(m->w->length, 0, RS_REGISTERS * sizeof(m->w->length[0]));
     /* Banks replace the stacks for this entire leaf. Reuse the resident stack cells after
      * the named registers whenever the arena fits. */
-    size_t cursor_bytes = sizeof(uint32_t) * d.max_cursors;
+    size_t cursor_bytes = sizeof(uint32_t) * d.cursor_count;
     size_t size = cursor_bytes + d.bank_bytes;
     RsWorkspace *w = m->w;
     size_t reserve = (size_t)(w->resident_slots - RS_REGISTERS) * w->cell_width;
@@ -846,6 +841,7 @@ static bool run_deque_program(Machine *m, RsSpan program)
         storage = owned;
     }
     d.ages = storage;
+    if (cursor_bytes) memset(d.ages, 0, cursor_bytes);
     d.arena = storage + cursor_bytes;
     bool ok = walk(m, main, false) == COMPLETE && m->stream.pos == m->stream.bytes.len;
     free(owned);

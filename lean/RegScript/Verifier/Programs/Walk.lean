@@ -74,9 +74,12 @@ private def callRunRoutines : Expr :=
 private def callScanBase : Expr :=
   (.convert .function "Outcome (*)(Reader *, unsigned int)"
     (.fn "scan_base" "Outcome (Reader *, unsigned int)"))
+private def callRsCursor : Expr :=
+  (.convert .function "_Bool (*)(Deques *, uint32_t, uint32_t, unsigned int *, uint64_t *)"
+    (.fn "rs_cursor" "_Bool (Deques *, uint32_t, uint32_t, unsigned int *, uint64_t *)"))
 private def callScanDequeOp : Expr :=
-  (.convert .function "_Bool (*)(Reader *, unsigned int)"
-    (.fn "scan_deque_op" "_Bool (Reader *, unsigned int)"))
+  (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int)"
+    (.fn "scan_deque_op" "_Bool (Machine *, Reader *, unsigned int)"))
 private def callScanPolicy : Expr :=
   (.convert .function "Outcome (*)(Reader *, unsigned int)"
     (.fn "scan_policy" "Outcome (Reader *, unsigned int)"))
@@ -658,20 +661,25 @@ def nextRepeat : Program :=
 def scanDequeOp : Program :=
   let kind : Expr := (.param "kind" u)
   let r : Expr := (.param "r" "Reader *")
+  let bank : Expr := (.var "bank" w8)
   let age : Expr := (.var "age" w8)
+  let selector : Expr := (.var "selector" w32)
   let distance : Expr := (.var "distance" w32)
-  ⟨"scan_deque_op", b, "static ", [(.named "r" "Reader *"), (.named "kind" u)],
+  let m : Expr := (.param "m" "Machine *")
+  let bound : Expr := (.var "bound" u)
+  ⟨"scan_deque_op", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "kind" u)],
     (.block
       [
+        (.declare
+          [
+            (.initialized "bank" w8
+              (.convert .integral w8 (.op "&" u (.load kind) (.convert .integral u (.num 15 i)))))]),
         (.branch
           (.op "&&" i
             (.op ">=" i (.load kind) (.convert .integral u (.hex 0xa0 i)))
-            (.unary "!" i
-              (.call b callRsTake
-                [(.load r), (.convert .integral sz (.num 1 i)), (.convert .nullPtr "RsSpan *" .null)])))
+            (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" bank)])))
           (.ret (.convert .truth b .no))
           .absent),
-        (.comment "explicit bank ID"),
         (.branch
           (.op "&&" i
             (.op "&&" i
@@ -684,18 +692,49 @@ def scanDequeOp : Program :=
           .absent),
         (.declare [(.named "age" w8)]),
         (.declare [(.named "distance" w32)]),
-        (.branch (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" age]))
-          (.ret (.convert .truth b .no)) .absent),
-        (.branch (.op "&&" i
-          (.op ">=" i (.convert .integral i (.load age)) (.hex 0xf0 i))
-          (.op "<=" i (.convert .integral i (.load age)) (.hex 0xf7 i)))
-          (.ret (.call b callRsTake
-            [.load r, .convert .integral sz (.num 1 i), .convert .nullPtr "RsSpan *" .null])) .absent),
-        (.ret (.convert .truth b
-          (.op "||" i
-            (.op "!=" i (.convert .integral i (.load age)) (.hex 0xff i))
-            (.convert .integral i
-              (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" distance)])))))])⟩
+        (.branch
+          (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" age)]))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.branch
+          (.op "&&" i
+            (.op ">=" i (.convert .integral i (.load age)) (.hex 0xf0 i))
+            (.op "<=" i (.convert .integral i (.load age)) (.hex 0xf7 i)))
+          (.ret
+            (.call b callRsTake
+              [(.load r), (.convert .integral sz (.num 1 i)), (.convert .nullPtr "RsSpan *" .null)]))
+          .absent),
+        (.branch
+          (.op "==" i (.convert .integral i (.load age)) (.hex 0xf8 i))
+          (.block
+            [
+              (.declare [(.named "bound" u)]),
+              (.declare [(.named "selector" w32)]),
+              (.ret
+                (.convert .truth b
+                  (.op "&&" i
+                    (.op "&&" i
+                      (.op "&&" i
+                        (.convert .integral i
+                          (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" selector)]))
+                        (.convert .integral i
+                          (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" distance)])))
+                      (.convert .integral i
+                        (.call b callRsCursor
+                          [
+                            (.load (.arrow "deques" "Deques *" (.load m))),
+                            (.load selector),
+                            (.load distance),
+                            (.unary "&" "unsigned int *" bound),
+                            (.convert .nullPtr "uint64_t *" .null)])))
+                    (.op "==" i (.load bound) (.convert .integral u (.load bank))))))])
+          .absent),
+        (.ret
+          (.convert .truth b
+            (.op "||" i
+              (.op "!=" i (.convert .integral i (.load age)) (.hex 0xff i))
+              (.convert .integral i
+                (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" distance)])))))])⟩
 
 private def callRsSliceFields : Expr :=
   .convert .function "_Bool (*)(Reader *, unsigned int, RsSlice *)"
@@ -798,7 +837,7 @@ def packedPolicy : Program :=
                   (.cond i
                     (.group (.cond i (.convert .integral i (.load scan))
                       (.convert .integral i
-                        (.call b callScanDequeOp [.load r, .convert .integral u (.load kind)]))
+                        (.call b callScanDequeOp [.load m, .load r, .convert .integral u (.load kind)]))
                       (.convert .integral i
                         (.call b callRsDequeOp
                           [.load m, .load r, .convert .integral u (.load kind), .load dst]))))

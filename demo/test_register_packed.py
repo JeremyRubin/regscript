@@ -22,7 +22,7 @@ def examples():
 class PackedScanTests(unittest.TestCase):
     def test_bip_examples(self):
         rows = list(examples())
-        self.assertEqual(len(rows), 83)
+        self.assertEqual(len(rows), 89)
         for code, result in rows:
             with self.subTest(program=code.hex()):
                 if result.startswith(("Reject", "Fail during the scan", "Fail at")):
@@ -48,7 +48,7 @@ class PackedScanTests(unittest.TestCase):
                         scan_program(code)
 
     def test_batch_high_ids(self):
-        main = bytes([0x5d, 0, 1]) + bytes(255) + bytes([0, 254])
+        main = bytes([0x5d, 0, 1]) + bytes(255) + bytes([254])
         code = deque_program([], main, routines=[b"\x52\x11"] + [b""] * 254)
         self.assertFalse(scan_program(code)[2])
         with self.assertRaises(ScriptFailure):

@@ -7,11 +7,13 @@ from script_vm import ScriptFailure
 
 
 MAX_BANKS = 64
+MAX_CURSORS = 255
 ARRAY_FLAG = 2048
+CURSOR_UNIT = 4096
+CURSOR_AGE = 0xf8
 ARENA_BYTES = 520_000
 MAX_WIDTH = 520
 BLOCK_COMPUTE_LIMIT = 4_000_000
-BATCH = 0x3e
 CALL = 0x3f
 EXTENDED = 0xa0
 
@@ -69,19 +71,31 @@ def read_directory_header(reader):
     return regions, routines, contribution
 
 
-def _region_bytes(code, capacity, failure):
-    width = code - ARRAY_FLAG if code >= ARRAY_FLAG else code
-    if not 1 <= width <= 2 * MAX_WIDTH or capacity < 1:
-        raise failure("invalid deque declaration")
-    stride = width if width <= MAX_WIDTH else width - MAX_WIDTH + 2
-    return stride * capacity
+def _cursor_banks(regions, failure):
+    """Validate the whole arena and assign consecutive cursors in region order."""
+    banks = bytearray()
+    used = 0
+    for bank, (code, capacity) in enumerate(regions):
+        count, width = divmod(code, CURSOR_UNIT)
+        if not 0 <= count <= MAX_CURSORS - len(banks):
+            raise failure("too many cursors")
+        if width >= ARRAY_FLAG:
+            width -= ARRAY_FLAG
+        if not 1 <= width <= 2 * MAX_WIDTH or capacity < 1:
+            raise failure("invalid deque declaration")
+        stride = width if width <= MAX_WIDTH else width - MAX_WIDTH + 2
+        used += stride * capacity + 4 * count
+        if used > ARENA_BYTES:
+            raise failure("deque declarations exceed arena")
+        banks.extend(bytes([bank]) * count)
+    return bytes(banks)
 
 
 @dataclass(frozen=True)
 class ProgramDirectory:
     contribution: int | None
     regions: tuple
-    cursor_bytes: int
+    cursor_banks: bytes
     routines: tuple
     main_start: int
 
@@ -90,6 +104,7 @@ class ProgramDirectory:
             return [DequeBank(MAX_WIDTH, 1000, variable=True)]
         banks = []
         for code, capacity in self.regions:
+            code %= CURSOR_UNIT
             array = code >= ARRAY_FLAG
             width = code - ARRAY_FLAG if array else code
             variable = width > MAX_WIDTH
@@ -103,17 +118,14 @@ def read_directory(reader):
     """Validate every body range before the scanner can accept a marker."""
     count, routines, contribution = read_directory_header(reader)
     regions = tuple((reader.routine_uint(), reader.routine_uint()) for _ in range(count))
-    used = sum(_region_bytes(code, capacity, ScriptFailure) for code, capacity in regions)
-    if used > ARENA_BYTES:
-        raise ScriptFailure("deque declarations exceed arena")
+    cursor_banks = _cursor_banks(regions, ScriptFailure)
     sizes = [reader.routine_uint() for _ in range(routines)]
     if sizes and not sizes[0]:
         raise ScriptFailure("first routine cannot inherit a body")
     bodies = []
     for size in sizes:
         bodies.append(reader.span(size) if size else bodies[-1])
-    return ProgramDirectory(contribution, regions, ARENA_BYTES - used if regions else 0,
-                            tuple(bodies), reader.pos)
+    return ProgramDirectory(contribution, regions, cursor_banks, tuple(bodies), reader.pos)
 
 
 def deque_program(regions, main, *, routines=(), contribution=None):
@@ -121,8 +133,7 @@ def deque_program(regions, main, *, routines=(), contribution=None):
     prefix = bytearray(directory_header(len(regions), len(routines), contribution))
     if routines and not routines[0]:
         raise ValueError("first routine cannot inherit a body")
-    if sum(_region_bytes(code, capacity, ValueError) for code, capacity in regions) > ARENA_BYTES:
-        raise ValueError("deque declarations exceed arena")
+    _cursor_banks(regions, ValueError)
     for code, capacity in regions:
         prefix.extend(uint(code) + uint(capacity))
     for body in routines:
@@ -130,12 +141,29 @@ def deque_program(regions, main, *, routines=(), contribution=None):
     return bytes(prefix) + b"".join(routines) + main
 
 
+@dataclass(frozen=True)
+class Cursor:
+    """Adjust by a signed delta or set an absolute age before accessing the entry."""
+    index: int
+    value: int = 0
+    absolute: bool = False
+
+    def encode(self):
+        if not 0 <= self.index < MAX_CURSORS:
+            raise ValueError("invalid cursor index")
+        if self.absolute:
+            return uint(2 * self.index + 2) + uint(self.value)
+        if not -(1 << 31) <= self.value < 1 << 31:
+            raise ValueError("invalid cursor delta")
+        return uint(2 * self.index + 1) + uint((self.value << 1) ^ (self.value >> 31))
+
+
 def bank_op(operation, bank, register, age=None, *, literal_age=None):
-    """For BREAD or BWRITE, give an age-mode byte or a literal age of arbitrary uint32 size."""
+    """BREAD and BWRITE accept an age-mode byte, a Cursor or a uint32 literal age."""
     operation = BankOp(operation)
     if not 0 <= bank < MAX_BANKS or not 0 <= register < 15:
         raise ValueError("invalid deque bank or register")
-    if age is not None and not 0 <= age < 0xff:
+    if age is not None and not isinstance(age, Cursor) and not 0 <= age < 0xff:
         raise ValueError("invalid short age operand")
     if operation in (BankOp.READ, BankOp.BWRITE):
         if (age is None) == (literal_age is None):
@@ -151,6 +179,8 @@ def bank_op(operation, bank, register, age=None, *, literal_age=None):
     result = bytes((0xb0 + register, *code))
     if literal_age is not None:
         return result + b"\xff" + uint(literal_age)
+    if isinstance(age, Cursor):
+        return result + bytes([CURSOR_AGE]) + age.encode()
     return result + bytes([age]) if age is not None else result
 
 
@@ -164,11 +194,10 @@ def call_routine(number):
     return bytes([0x5c, number])
 
 
-def batch(visits, arities, cursor_banks, records):
-    """Encode routine IDs and operands (literal bytes or (cursor index, signed delta))."""
-    arities, cursor_banks = bytes(arities), bytes(cursor_banks)
-    if (not 1 <= visits <= 256 or len(arities) > 255 or any(a > 15 for a in arities)
-            or len(cursor_banks) > 255 or any(b >= MAX_BANKS for b in cursor_banks)):
+def batch(visits, arities, records):
+    """Encode routine IDs and operands (literal bytes or Cursor)."""
+    arities = bytes(arities)
+    if not 1 <= visits <= 256 or len(arities) > 255 or any(a > 15 for a in arities):
         raise ValueError("invalid batch directory")
     payload = bytearray()
     for routine_id, operands in records:
@@ -180,15 +209,13 @@ def batch(visits, arities, cursor_banks, records):
                 if len(operand) > MAX_WIDTH:
                     raise ValueError("oversize batch literal")
                 payload.extend(b"\0" + uint(len(operand)) + operand)
+            elif isinstance(operand, Cursor):
+                payload.extend(operand.encode())
             else:
-                cursor, delta = operand
-                if not 0 <= cursor < len(cursor_banks):
-                    raise ValueError("undefined batch cursor")
-                payload.extend(bytes((cursor + 1,)) + uint((delta << 1) ^ (delta >> 31)))
+                raise ValueError("invalid batch operand")
     if not payload:
         raise ValueError("empty batch payload")
-    return (bytes((0x5d, visits - 1)) + uint(len(payload)) + arities
-            + bytes([len(cursor_banks)]) + cursor_banks + payload)
+    return bytes((0x5d, visits - 1)) + uint(len(payload)) + arities + payload
 
 
 class DequeBank:

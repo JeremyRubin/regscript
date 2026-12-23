@@ -175,11 +175,13 @@ their bytes match a registered curve.
 ## Memory bound
 
 A RegScript program may use at most **520,000 bytes** for its
-memory slots and batch cursors combined. A fixed-width slot costs its
+memory slots and program-wide cursors combined. A fixed-width slot costs its
 width, a variable-width slot costs two bytes plus its maximum width,
-and a cursor costs four bytes. The largest batch determines the cursor
-reserve. Memory region descriptors, routine spans, the register workspace and
-bounded control frames are additional.
+and a cursor costs four bytes. The directory fixes the cursor reserve
+before the scan. Each of the 255 possible cursors has a fixed region
+binding. Its age starts at zero and persists across calls and visits.
+Region descriptors, bindings, routine spans, the register workspace
+and bounded control frames are additional.
 
 Programs containing only `EMPTY` declarations reuse the
 resident reserve when it covers the declared bytes. With a smaller

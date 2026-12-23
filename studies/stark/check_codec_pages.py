@@ -14,7 +14,7 @@ from script_vm import witness_size
 
 
 PROGRAMS = {
-    "batch": "193aa76607841c174f71348006c4b20b7e9e5b64f18abcd126b32e47b5b011b4",
+    "batch": "eac44d42170b5a9975f43a297a922679307c2e1af31121a9346a82bf14bf6a85",
     "plain": "81a399e8f240090da8339f56379e21cb4a385ba955b7a711358d55ad77451bac",
 }
 

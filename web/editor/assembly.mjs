@@ -392,32 +392,24 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                 if (!deque || deque.routine || loops === 4)
                     invalid("BATCH requires main and an available REPEAT level.");
                 const last = integer(tokens.take("last ordinal"));
-                const banks = [], arities = Array(deque.count).fill(null);
+                const arities = Array(deque.count).fill(null);
                 while (tokens.more) {
-                    const binding = tokens.take("batch binding").toLowerCase();
-                    const match = /^(c|f)(0|[1-9]\d*):(m(?:0|[1-9]\d*)|\d+)$/.exec(binding);
-                    if (!match) invalid("Use a cursor binding such as c0:m2 or a routine arity such as f0:1.");
-                    const id = Number(match[2]);
-                    if (match[1] === "c") {
-                        if (id !== banks.length) invalid(`Expected cursor c${banks.length}.`);
-                        banks.push(directoryId(match[3], "m", 63));
-                    } else {
-                        if (id >= arities.length || arities[id] !== null) invalid("Invalid or duplicate routine binding.");
-                        arities[id] = integer(match[3], 0, 15);
-                    }
+                    const match = /^f(0|[1-9]\d*):(\d+)$/i.exec(tokens.take("routine arity"));
+                    if (!match) invalid("Use a routine arity such as f0:1. Declare cursors on memory regions.");
+                    const id = Number(match[1]);
+                    if (id >= arities.length || arities[id] !== null) invalid("Invalid or duplicate routine binding.");
+                    arities[id] = integer(match[2], 0, 15);
                 }
                 const payload = [], header = i;
                 while (records[++i].op !== "}") {
                     const {op, args} = records[i];
                     if (op !== "INVOKE") invalid("Expected INVOKE inside BATCH.");
                     const start = payload.length;
-                    encodeInvocation(args, arities, banks.length, payload);
+                    encodeInvocation(args, arities, deque.cursorBanks, payload);
                     if (bodySizes) bodySizes[i] = payload.length - start;
                 }
-                checkBatchTables(deque, arities, banks);
                 if (!payload.length) invalid("A BATCH needs at least one INVOKE.");
-                const bytes = [0x5d, last, ...uleb(payload.length), ...arities.map(n => n ?? 0),
-                               banks.length, ...banks];
+                const bytes = [0x5d, last, ...uleb(payload.length), ...arities.map(n => n ?? 0)];
                 if (bodySizes) bodySizes[header] = bytes.length;
                 append(out, bytes);
                 append(out, payload);
@@ -836,7 +828,33 @@ function readUleb(reader) {
     reader.fail("ULEB128 exceeds uint32.");
 }
 
-function encodeAge(token, looping) {
+// INVOKE and indexed memory instructions use the same cursor fields.
+// Selector zero is reserved for INVOKE literals.
+function encodeCursor(token, cursorBanks, bank) {
+    const match = /^c(0|[1-9]\d*)(?:([+-]?=)(\d+))?$/i.exec(token);
+    if (!match) invalid("Use a cursor such as c0, c0+=1, c0-=1 or c0=17.");
+    const id = integer(match[1], 0, 254);
+    if (id >= cursorBanks.length) invalid(`Undeclared cursor c${id}.`);
+    if (bank !== undefined && cursorBanks[id] !== bank) invalid(`Cursor c${id} belongs to m${cursorBanks[id]}.`);
+    if (match[2] === "=") return [...uleb(2 * id + 2), ...uleb(integer(match[3], 0, 0xffffffff))];
+    const negative = match[2] === "-=";
+    const distance = integer(match[3] ?? "0", 0, negative ? 2147483648 : 2147483647);
+    return [...uleb(2 * id + 1), ...uleb(distance && negative ? distance * 2 - 1 : distance * 2)];
+}
+
+function decodeCursor(reader, selector, bank) {
+    const id = Math.floor((selector - 1) / 2);
+    const {cursorBanks} = reader.deque;
+    if (!selector || id >= cursorBanks.length) reader.fail("Invalid cursor selector.");
+    if (bank !== undefined && cursorBanks[id] !== bank) reader.fail(`Cursor c${id} belongs to m${cursorBanks[id]}.`);
+    const n = readUleb(reader);
+    if (selector % 2 === 0) return `c${id}=${n}`;
+    const delta = n % 2 ? "-=" + (n + 1) / 2 : "+=" + n / 2;
+    return `c${id}${n ? delta : ""}`;
+}
+
+function encodeAge(token, looping, cursorBanks, bank) {
+    if (/^c/i.test(token)) return [0xf8, ...encodeCursor(token, cursorBanks, bank)];
     if (/^r\d+$/i.test(token)) return [0xc0 + register(token, false)];
     const indexed = /^(?:i(?:\+(\d+))?|(\d+)-i|2i(?:\+(\d+))?)$/i.exec(token);
     if (indexed) {
@@ -850,9 +868,10 @@ function encodeAge(token, looping) {
     return extended || value > 63 ? [0xff, ...uleb(value)] : [value];
 }
 
-function decodeAge(reader, looping) {
+function decodeAge(reader, looping, bank) {
     const n = reader.byte();
     if (n < 64) return n;
+    if (n === 0xf8) return decodeCursor(reader, readUleb(reader), bank);
     if (n === 0xff) {
         const value = readUleb(reader);
         return value < 64 ? `long:${value}` : value;
@@ -881,7 +900,7 @@ function encodeDequeInstruction(name, tokens, looping, out, context) {
     }
     if (name === "BWRITE") {
         const id = directoryId(tokens.take("memory region"), "m", 63);
-        const age = encodeAge(tokens.take("age"), looping);
+        const age = encodeAge(tokens.take("age"), looping, context.cursorBanks, id);
         const src = register(tokens.take("source register"), false);
         out.push(0xb0 + src, 0xa6, id, ...age);
         return;
@@ -898,7 +917,7 @@ function encodeDequeInstruction(name, tokens, looping, out, context) {
     if (name === "PUSHFRONT") out.push(0xa2, 64 + id);
     else if (id >= 16 || extended) out.push(0xa0 + op, id);
     else out.push(0x40 + 16 * op + id);
-    if (!op) out.push(...encodeAge(tokens.take("age"), looping));
+    if (!op) out.push(...encodeAge(tokens.take("age"), looping, context.cursorBanks, id));
 }
 
 function decodeDequeInstruction(reader, kind, dst, looping) {
@@ -908,10 +927,10 @@ function decodeDequeInstruction(reader, kind, dst, looping) {
     const id = extended ? reader.byte() : kind & 15;
     if (op === 2 && id >= 64 && id < 128) return `PUSHFRONT m${id - 64} r${dst}`;
     if (id >= 64) reader.fail("Memory region ID exceeds 63.");
-    if (op === 6) return `BWRITE m${id} ${decodeAge(reader, looping)} r${dst}`;
+    if (op === 6) return `BWRITE m${id} ${decodeAge(reader, looping, id)} r${dst}`;
     const bank = extended && id < 16 ? `long:m${id}` : `m${id}`;
     const args = op === 1 || op === 2 ? `${bank} r${dst}` : `r${dst} ${bank}`;
-    return BANK_OPS[op] + " " + args + (op === 0 ? " " + decodeAge(reader, looping) : "");
+    return BANK_OPS[op] + " " + args + (op === 0 ? " " + decodeAge(reader, looping, id) : "");
 }
 
 // A bare label names an entire byte range. Numeric properties can also
@@ -1008,7 +1027,7 @@ function assembleDeque(records, lineBytes, mapBytes) {
 
 function encodeDeque(records, lineBytes, mapBytes) {
     if (records[0].op === "RAW") return assembleBody(records, lineBytes);
-    const directory = [], routines = [], bodies = [];
+    const directory = [], routines = [], bodies = [], cursorBanks = [];
     const banks = records.filter(record => memoryDeclarations.includes(record.op));
     const hasBudget = records[0].op === "BUDGET";
     let bankBytes = 0;
@@ -1032,8 +1051,8 @@ function encodeDeque(records, lineBytes, mapBytes) {
         emit(records[0], uleb(Number(amount[1])));
     }
     if (!short) emit(records[routines[0] ?? main], [routines.length]);
-    for (const bank of banks) {
-        const {op, args, line} = bank;
+    for (const [id, bank] of banks.entries()) {
+        const {op, args, line, cursorCount = 0} = bank;
         const filled = op === "FILL";
         const [type, slot] = filled ? args.slice(1) : args;
         const variable = /^bytes(\d+)\*$/i.exec(type);
@@ -1044,10 +1063,12 @@ function encodeDeque(records, lineBytes, mapBytes) {
         if (filled && args[0] !== (variable ? 'z""' : "0"))
             throw new AssemblyError(line, variable ? 'Use FILL(z"") with a variable-width type.' : "Use FILL(0) with a fixed-width type.");
         const capacity = Number(slot.slice(slot.indexOf("[") + 1, -1));
-        bankBytes += (width + (variable ? 2 : 0)) * capacity;
+        bankBytes += (width + (variable ? 2 : 0)) * capacity + 4 * cursorCount;
         if (!capacity || bankBytes > 520000)
             throw new AssemblyError(line, "Invalid memory region dimensions or total storage exceeds 520,000 bytes.");
-        emit(bank, [...uleb(width + (variable ? 520 : 0) + (filled ? 2048 : 0)), ...uleb(capacity)]);
+        for (let i = 0; i < cursorCount; ++i) cursorBanks.push(id);
+        const code = width + (variable ? 520 : 0) + (filled ? 2048 : 0) + cursorCount * 4096;
+        emit(bank, [...uleb(code), ...uleb(capacity)]);
     }
     const sections = [...routines, main];
     let length = 0;
@@ -1058,7 +1079,7 @@ function encodeDeque(records, lineBytes, mapBytes) {
             continue;
         }
         const body = assembleBody(records, lineBytes, index + 1, sections[i + 1] ?? records.length,
-            {routine, count: routines.length, bankCount: banks.length, bankBytes});
+            {routine, count: routines.length, cursorBanks});
         if (routine) {
             if (!body.length) throw new AssemblyError(records[index].line, "A routine body must be nonempty.");
             emit(records[index], uleb(body.length));
@@ -1164,18 +1185,26 @@ function disassembleDeque(bytes) {
     const count = counts < 63 ? counts >>> 3 : reader.byte();
     if (counts >= 63 && banks < 8 && count < 8 && !(banks === 7 && count === 7))
         reader.fail("Nonminimal program counts.");
-    const declarations = [];
+    const declarations = [], cursorBanks = [];
     let total = 0;
     for (let i = 0; i < banks; ++i) {
-        const word = readUleb(reader), capacity = readUleb(reader);
+        const descriptor = readUleb(reader), capacity = readUleb(reader);
+        const cursorCount = Math.floor(descriptor / 4096), word = descriptor % 4096;
+        if (cursorBanks.length + cursorCount > 255) reader.fail("More than 255 cursors.");
         const filled = word >= 2048, code = filled ? word - 2048 : word;
         const variable = code > 520;
         const width = variable ? code - 520 : code;
-        total += capacity * (width + (variable ? 2 : 0));
+        total += capacity * (width + (variable ? 2 : 0)) + 4 * cursorCount;
         if (!width || width > 520 || !capacity || total > 520000) reader.fail("Invalid memory region dimensions.");
         const init = filled ? (variable ? 'FILL(z"")' : "FILL(0)") : "EMPTY";
         const type = variable ? `bytes${width}*` : `u${width * 8}`;
-        declarations.push(`${init} ${type} m${i}[${capacity}];`);
+        const names = [];
+        for (let j = 0; j < cursorCount; ++j) {
+            names.push("c" + cursorBanks.length);
+            cursorBanks.push(i);
+        }
+        const clause = cursorCount ? ` CURSORS(${names.join(", ")})` : "";
+        declarations.push(`${init} ${type} m${i}[${capacity}]${clause};`);
     }
     const sizes = Array.from({length: count}, () => readUleb(reader));
     if (sizes.reduce((total, n) => total + n, 0) > reader.end - reader.pos)
@@ -1190,7 +1219,7 @@ function disassembleDeque(bytes) {
             continue;
         }
         const body = reader.child(size);
-        body.deque = {routine: true, count, statements, slices};
+        body.deque = {routine: true, count, cursorBanks, statements, slices};
         lines.push(`ROUTINE f${id} {`);
         try {
             decodeBlock(body, lines, 1, 0, 0);
@@ -1205,7 +1234,7 @@ RAW ${hex(bytes)};`;
     lines.push("MAIN {");
     const mainLine = lines.length;
     const start = reader.pos;
-    reader.deque = {routine: false, count, bankCount: banks, bankBytes: total, statements, slices};
+    reader.deque = {routine: false, count, cursorBanks, statements, slices};
     try {
         decodeBlock(reader, lines, 1, 0, 0);
     } catch (error) {
@@ -1218,16 +1247,7 @@ RAW ${hex(bytes)};`;
     return slices.length ? labelSlices(bytes, lines, statements, slices) : lines.join("\n");
 }
 
-function checkBatchTables(context, arities, cursors) {
-    if (arities.length !== context.count || arities.some(n => n > 15))
-        invalid("The BATCH needs an arity from 0 through 15 for each routine.");
-    if (cursors.length > 255 || cursors.some(bank => bank >= context.bankCount))
-        invalid("BATCH cursors must name declared memory regions.");
-    if (context.bankBytes + 4 * cursors.length > 520000)
-        invalid("Memory slots and BATCH cursors exceed 520,000 bytes.");
-}
-
-function encodeInvocation(args, arities, cursors, payload) {
+function encodeInvocation(args, arities, cursorBanks, payload) {
     const tokens = new Tokens(args);
     const id = directoryId(tokens.take("routine ID"), "f", 254);
     if (id >= arities.length) invalid("INVOKE references an undeclared routine.");
@@ -1241,14 +1261,7 @@ function encodeInvocation(args, arities, cursors, payload) {
             const value = literal(arg, 520);
             append(payload, [0, ...uleb(value.length), ...value]);
         } else {
-            const match = /^c(\d+)(?:([+-])=(\d+))?$/i.exec(arg);
-            if (!match) invalid("Use a hex literal or a cursor such as c0, c0+=1 or c0-=1.");
-            const cursor = integer(match[1], 0, 254);
-            if (cursor >= cursors) invalid("INVOKE references an undeclared cursor.");
-            const negative = match[2] === "-";
-            const distance = integer(match[3] ?? "0", 0, negative ? 2147483648 : 2147483647);
-            const delta = distance && negative ? distance * 2 - 1 : distance * 2;
-            append(payload, [cursor + 1, ...uleb(delta)]);
+            append(payload, encodeCursor(arg, cursorBanks));
         }
     }
 }
@@ -1256,10 +1269,7 @@ function encodeInvocation(args, arities, cursors, payload) {
 function decodeBatch(reader, lines, indent) {
     const last = reader.byte(), size = readUleb(reader);
     const arities = reader.take(reader.deque.count);
-    const cursors = reader.take(reader.byte());
-    try {
-        checkBatchTables(reader.deque, arities, cursors);
-    } catch (error) { reader.fail(error.message); }
+    if (arities.some(n => n > 15)) reader.fail("The BATCH needs an arity from 0 through 15 for each routine.");
     if (!size) reader.fail("Empty BATCH payload.");
     const data = reader.child(size);
     const pad = "  ".repeat(indent);
@@ -1271,22 +1281,18 @@ function decodeBatch(reader, lines, indent) {
         used.add(id);
         const args = [];
         for (let j = 0; j < arities[id]; ++j) {
-            const cursor = data.byte(), n = readUleb(data);
-            if (!cursor) {
+            const selector = readUleb(data);
+            if (!selector) {
+                const n = readUleb(data);
                 if (n > 520) data.fail("INVOKE literal exceeds 520 bytes.");
                 args.push(hex(data.take(n)));
-            } else {
-                if (cursor > cursors.length) data.fail("INVOKE references an undeclared cursor.");
-                const delta = n % 2 ? "-=" + (n + 1) / 2 : "+=" + n / 2;
-                args.push(`c${cursor - 1}${n ? delta : ""}`);
-            }
+            } else args.push(decodeCursor(data, selector));
         }
         lines.push(pad + "  " + ["INVOKE", `f${id}`, ...args].join(" ") + ";");
     }
     const bindings = [];
     for (const [id, count] of arities.entries())
         if (count || used.has(id)) bindings.push(`f${id}:${count}`);
-    for (const [id, bank] of cursors.entries()) bindings.push(`c${id}:m${bank}`);
     lines[header] = pad + "BATCH(" + [`0..=${last}`, ...bindings].join(", ") + ") {";
     lines.push(pad + "}");
 }

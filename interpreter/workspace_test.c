@@ -134,11 +134,11 @@ static void expect_failure(RsWorkspace *w, const RsVerifier *v, RsSpan code, RsS
 static void check_deque_workspace(RsWorkspace *w, const RsVerifier *verifier)
 {
     static const uint8_t program[] = {
-        9, 1, 0xbc, 0xde, 0x1f,       /* 519,996 one-byte entries, leaving one cursor. */
+        9, 0x81, 0x20, 0xbc, 0xde, 0x1f,  /* 519,996 one-byte entries and one cursor. */
         3, 0xc0, 0x81, 0x21,    /* Verify the byte supplied in r0. */
         0x00, 1, 0xb0, 0x50, 0x01, 1, 0xb1, 0x50,
-        0x5d, 1, 3, 1, 1, 0,   /* Two visits, arity one, cursor on bank zero. */
-        0, 1, 2                       /* Routine zero, cursor zero, age delta +1. */
+        0x5d, 1, 3, 1,          /* Two visits, arity one. */
+        0, 2, 1                 /* Set cursor zero to age 1 on each visit. */
     };
     static const uint8_t control[] = {RS_REGISTER_LEAF_VERSION | 1};
     static const uint8_t input[] = {0x21, 0xff};

@@ -46,8 +46,8 @@ private def writeUnit : Tree → Option Nat
   | _ => none
 
 private def operands (age op : Tree) : Option BankOpProgram := do
-  let .node _ [_,_,_,_,.node "CompoundStmt" [first,_]] := age | none
-  let .node "IfStmt" [.node "BinaryOperator <:int" [_,ordinal],_,.node "IfStmt" [_,_,esc]] := first | none
+  let .node _ [_,_,_,_,_,.node "CompoundStmt" [first,_]] := age | none
+  let .node "IfStmt" [.node "BinaryOperator <:int" [_,ordinal],_,.node "IfStmt" [_,_,.node "IfStmt" [_,_,esc]]] := first | none
   let .node "IfStmt" [.node "BinaryOperator ==:int" [_,escaped],_,cell] := esc | none
   let .node "IfStmt" [.node "BinaryOperator &&:int" [.node "BinaryOperator >=:int" [_,reg],_],
     .node "CompoundStmt" [_,_,_,.node "ForStmt" [_,_,.node "BinaryOperator <:int" [_,

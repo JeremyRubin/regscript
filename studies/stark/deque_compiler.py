@@ -2,11 +2,11 @@
 from collections import Counter, defaultdict
 from pathlib import Path
 import sys
-from zlib import compress
+from compression.zstd import compress
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demo"))
 from query_loop import query_blocks, match_queries
-from register_deque import BankOp, bank_op, batch, call_routine, deque_program, uint
+from register_deque import CURSOR_UNIT, BankOp, Cursor, bank_op, batch, call_routine, deque_program
 from register_fips205 import static_repeat
 from register_policy import word
 from register_encoding import branch, constant, hash_segments, slice_value, verify, verify_equal
@@ -214,10 +214,17 @@ def explicit(parts):
             for inputs, body, stores in parts]
 
 
+def cursor_operand(index, age, previous):
+    # Give the common newest entry a stable spelling. Also take an absolute
+    # byte when the corresponding signed delta needs more than one byte.
+    if previous is None or age == 0 or (age < 128 and not -64 <= age - previous < 64):
+        return Cursor(index, age, absolute=True)
+    return Cursor(index, age - previous)
+
+
 def cursor_boundaries(samples):
-    # Estimate the cost of address deltas independently in each bank. The
-    # argument position gives the estimator local calling context. Only the
-    # selected cursors and their literal deltas appear in the program.
+    # Estimate compressed addresses independently in each bank. A routine
+    # ID supplies calling context. Each extra cursor reserves four bytes.
     candidates = [(), *((n,) for n in (0, 2, 4, 8, 16, 24, 32, 64, 128, 256)),
                   (0, 16), (0, 64), (8, 64), (8, 256), (16, 128), (32, 256),
                   (32, 512), (0, 8, 64), (4, 16, 128)]
@@ -225,15 +232,34 @@ def cursor_boundaries(samples):
     def cost(boundaries):
         previous = [0] * (len(boundaries) + 1)
         data = bytearray()
-        for argument, age in samples:
+        for routine, age in samples:
             cursor = sum(age > bound for bound in boundaries)
-            delta = age - previous[cursor]
+            data.append(routine)
+            data.extend(cursor_operand(cursor, age, previous[cursor]).encode())
             previous[cursor] = age
-            data.extend((argument, cursor))
-            data.extend(uint(2 * delta if delta >= 0 else -2 * delta - 1))
-        return len(compress(data, 9)) + len(boundaries)
+        return len(compress(data, level=20)) + 4 * len(boundaries)
 
     return min(candidates, key=cost)
+
+
+def cursor_bindings(region, routine_ids):
+    """Pack the used age buckets of each bank into consecutive local cursor slots."""
+    samples = defaultdict(list)
+    for inputs, body, stores in region:
+        routine = routine_ids[body + stores, len(inputs)]
+        for op in inputs:
+            if not isinstance(op, bytes):
+                bank, age = op
+                samples[bank].append((routine, age))
+    bindings = {}
+    for bank, values in samples.items():
+        boundaries = cursor_boundaries(values)
+        buckets = {age: sum(age > bound for bound in boundaries) for _, age in values}
+        counts = Counter(buckets[age] for _, age in values)
+        slots = {k: i for i, (k, _) in enumerate(counts.most_common())}
+        for age, bucket in buckets.items():
+            bindings[bank, age] = (bank, slots[bucket])
+    return bindings
 
 
 def batches(prefix, stage, collect, query, visits):
@@ -242,25 +268,14 @@ def batches(prefix, stage, collect, query, visits):
     definitions = [key for key, _ in frequency.most_common()]
     routine_ids = {key: i for i, key in enumerate(definitions)}
     arities = [arity for _, arity in definitions]
-    cursor_counts = []
+    # Reuse a slot across schedules only when it points to the same bank.
+    bindings = [cursor_bindings(region, routine_ids) for region in regions]
+    keys = sorted({key for table in bindings for key in table.values()})
+    ids = {key: i for i, key in enumerate(keys)}
     code = bytearray()
-    for index, region in enumerate(regions):
-        samples = defaultdict(list)
-        for inputs, _, _ in region:
-            for argument, op in enumerate(inputs):
-                if not isinstance(op, bytes):
-                    bank, age = op
-                    samples[bank].append((argument, age))
-        boundaries = {bank: cursor_boundaries(values) for bank, values in samples.items()}
-
-        def cursor(operand):
-            bank, age = operand
-            return bank, sum(age > bound for bound in boundaries[bank])
-
-        counts = Counter(cursor(op) for inputs, _, _ in region for op in inputs if not isinstance(op, bytes))
-        keys = [key for key, _ in counts.most_common()]
-        ids = {key: i for i, key in enumerate(keys)}
-        previous = [0] * len(keys)
+    for index, (region, table) in enumerate(zip(regions, bindings)):
+        # Only the single-visit prefix can assume a known initial age.
+        previous = [None if index else 0] * len(keys)
         records = []
         for inputs, body, stores in region:
             args = []
@@ -268,16 +283,15 @@ def batches(prefix, stage, collect, query, visits):
                 if isinstance(op, bytes):
                     args.append(op)
                 else:
-                    c = ids[cursor(op)]
+                    c = ids[table[op]]
                     age = op[1]
-                    args.append((c, age - previous[c]))
+                    args.append(cursor_operand(c, age, previous[c]))
                     previous[c] = age
             records.append((routine_ids[body + stores, len(inputs)], args))
-        code.extend(batch(visits if index else 1, arities, [key[0] for key in keys], records))
-        cursor_counts.append(len(keys))
+        code.extend(batch(visits if index else 1, arities, records))
         if not index:
             code.extend(stage)
-    return [body for body, _ in definitions], code, max(cursor_counts)
+    return [body for body, _ in definitions], code, Counter(bank for bank, _ in keys)
 
 
 def compile_program(profile, *, batched=True):
@@ -309,6 +323,7 @@ def compile_program(profile, *, batched=True):
         bodies, main = routines(explicit(setup_code))
         main += stage + static_repeat(len(queries), call_routine(len(bodies)))
         bodies.append(collect + b"".join(b"".join(parts) for parts in explicit(query_code)))
-        cursors = 0
+        cursors = Counter()
     layout = [(width, banks.capacities[i]) for i, width in enumerate(banks.widths)]
-    return deque_program(layout, main, routines=bodies), layout, cursors
+    declarations = [(width + CURSOR_UNIT * cursors[i], n) for i, (width, n) in enumerate(layout)]
+    return deque_program(declarations, main, routines=bodies), layout, sum(cursors.values())

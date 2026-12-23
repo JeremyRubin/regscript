@@ -4,14 +4,15 @@
 BUDGET 1000CU;
 EMPTY bytes32* m0[4];      # Variable-width scratch values
 FILL(z"") bytes32* m1[2];  # Two live cells, both empty byte strings
-EMPTY u8 m2[4];            # Source for cursor c0
-EMPTY u8 m3[2];            # Source for cursor c1
+EMPTY u8 m2[4] CURSORS(c0);
+EMPTY u8 m3[2] CURSORS(c1);
 FILL(0) u16 m4[3];         # Three live entries, each initialized to 0000
 FILL(0) u8 m5[2113];       # Exercise the short and long forms of an age
 
 ROUTINE f0 { MOVE r12 r0; }           # Remember one byte
 ROUTINE f1 {
   MOVE r10 i;                         # Inherit the batch visit number
+  BREAD r8 m3 c1; VERIFY_EQUAL r8 r1; # See the same cursor as the caller
   JOIN r13 r13 r0 r1;                 # Append a pair to the trace in r13
 }
 ROUTINE f2 = f1;                      # Same body. Zero additional body bytes.
@@ -107,18 +108,21 @@ MAIN {
     CONST r0 0xb1; PUSH m3 r0;          # m3 newest first is b1, a0
     MOVE r13 z"";
 
-    # Two visits. Each cursor starts at age 0 on each visit.
+    # Both cursors started at age 0. They keep their ages between visits.
     # The aliases f1 and f2 share code but take different argument counts.
-    BATCH(0..=1, f0:1, f1:2, f2:1, c0:m2, c1:m3) {
+    BATCH(0..=1, f0:1, f1:2, f2:1) {
       INVOKE f0 0xab;         # A literal leaves both ages unchanged.
       INVOKE f0 c0+=1;        # Move to age 1, then read 2a from m2.
-      INVOKE f1 c0 c1;        # Reuse both ages and append 2a b1.
-      INVOKE f1 c0-=1 c1+=1;  # Move in opposite directions and append 03 a0.
+      INVOKE f1 c0 c1;        # Append 2a b1 on visit 0 and 2a a0 on visit 1.
+      INVOKE f1 c0-=1 c1=1;   # Move c0 back and set c1 to age 1. Append 03 a0.
       INVOKE f2 0xff;         # Only r0 changes. Append ff and the old r1, a0.
     }
     VERIFY_EQUAL r10 b1;  # Last visit, numbered from zero
     VERIFY_EQUAL r12 0x2a;
-    VERIFY_EQUAL r13 0x2ab103a0ffa02ab103a0ffa0;
+    VERIFY_EQUAL r13 0x2ab103a0ffa02aa003a0ffa0;
+    BREAD r8 m3 c1;           # Still at age 1 after the batch
+    BWRITE m2 c0+=1 r8;       # Advance from age 0 before replacing 2a with a0
+    VERIFY_EQUAL r8 m2[1];
     WRITE m2 r0; COUNT r4 m2;
     REPEAT(0..=1) {
       BREAD r5 m2 i; VERIFY_EQUAL r5 m2[i]; MOVE r6 m2[oldest+i];

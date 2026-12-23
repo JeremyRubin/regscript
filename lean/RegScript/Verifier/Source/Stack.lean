@@ -26,4 +26,8 @@ theorem rs_stack_at_source :
     cTree! "memory.c" "rs_stack_at" ["-D_FORTIFY_SOURCE=0"] =
       rsStackAt.tree false := rfl
 
+def importedCursor := cTree! "memory.c" "rs_cursor" ["-D_FORTIFY_SOURCE=0"]
+
+theorem rs_cursor_source : importedCursor = rsCursor.tree false := rfl
+
 end RegScript.RestrictedC.Verifier.Stack

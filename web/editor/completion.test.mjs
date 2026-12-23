@@ -132,9 +132,23 @@ test("inline holes advance within one statement and skipped operands remain edit
   assert.throws(() => assemble("MAIN { READ _ 1; }"), /unfinished operand/);
 });
 
-test("batch headers offer the next cursor and preserve the closing parenthesis", () => {
-  const model = context("EMPTY u8 m0[1]; MAIN { BATCH(0..=1, c0:m0, c1:¦) { } }");
-  assert.deepEqual(words(model), ["c1:m0"]);
-  assert.equal(model.end - model.start, 3);
+test("batch headers offer only routine arities and preserve the closing parenthesis", () => {
+  const model = context("ROUTINE f0 { MOVE r0 r0; } MAIN { BATCH(0..=1, f0:12¦) { } }");
+  assert.deepEqual(words(model), ["f0:12"]);
+  assert.equal(model.end - model.start, 5);
+  assert.deepEqual(words(context("EMPTY u8 m0[1]; MAIN { BATCH(0..=0, c¦)")), []);
   assert.equal(instructionTemplate("BATCH"), "BATCH(0..=‹last:u8›, ‹routine:fN›:‹arity:0–15›) { }");
+});
+
+test("memory declarations offer the next cursor and operations use its declared region", () => {
+  const first = "EMPTY u8 m0[2] CURSORS(c0, c1); ";
+  assert.deepEqual(words(context(first + "FILL(0) u8 m1[3] cur¦")), ["CURSORS(c2)"]);
+  const next = context(first + "FILL(0) u8 m1[3] CURSORS(c2, c¦);");
+  assert.deepEqual(words(next), ["c3"]);
+  assert.equal(next.end - next.start, 1);
+  const source = first + "FILL(0) u8 m1[3] CURSORS(c2); ";
+  assert.deepEqual(words(context(source + "ROUTINE f0 { BREAD r0 long:m0 c¦")), ["c0", "c1"]);
+  assert.deepEqual(words(context(source + "MAIN { BWRITE m1 c¦")), ["c2"]);
+  assert.deepEqual(words(context(source + "MAIN { BWRITE m1 c2+¦")), ["c2+=1"]);
+  assert.deepEqual(words(context(source + "MAIN { BATCH(0..=1, f0:1) { INVOKE f0 c¦")), ["c0", "c1", "c2"]);
 });

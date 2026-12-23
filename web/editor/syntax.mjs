@@ -12,7 +12,7 @@ export const memoryDeclarations = ["EMPTY", "FILL"];
 
 // Keep compound operands together while allowing whitespace around punctuation.
 function operands(text) {
-    return text.trim().replace(/\b(push|pop)\s*\(\s*(m\d+)\s*\)/gi, "$1($2)").replace(/\s*([+-]=?|[:|])\s*/g, "$1")
+    return text.trim().replace(/\b(push|pop)\s*\(\s*(m\d+)\s*\)/gi, "$1($2)").replace(/\s*([+-]=?|[:|=])\s*/g, "$1")
         .replace(/\s*\[\s*/g, "[").replace(/\s*\.\.\s*/g, "..").replace(/\s*\]/g, "]").split(/[\s,]+/).filter(Boolean);
 }
 
@@ -25,7 +25,7 @@ export function sliceWidth(mode, length) {
 export function parseAssembly(text, deque) {
     const records = [], stack = [];
     let words = [], line = 1, start = 1, from = 0, closed = "";
-    let banks = 0, routines = 0, main = false, budget = false, raw = false;
+    let banks = 0, cursors = 0, routines = 0, main = false, budget = false, raw = false;
     function fail(detail, at = start) { throw new AssemblyError(at, detail); }
     for (const match of text.matchAll(/#[^\r\n]*|\r\n|[\r\n]|[^\s#;{}]+|[;{}]/g)) {
         const token = match[0];
@@ -54,11 +54,13 @@ export function parseAssembly(text, deque) {
         const head = /^(\w+)\b(.*)$/.exec(statement);
         if (!head) fail("Expected a statement.", statement ? start : line);
         const op = head[1].toUpperCase();
-        let args = operands(head[2]);
+        const declaration = memoryDeclarations.includes(op) && /\s+CURSORS\s*\(([^()]*)\)$/i.exec(head[2]);
+        const body = declaration ? head[2].slice(0, declaration.index) : head[2];
+        let args = operands(body);
         if (args.includes("_") || statement.includes("‹"))
             fail(`Fill the unfinished operand in ${op}.`);
         if (op === "FILL") {
-            const initializer = /^\s*\(\s*(0|z"")\s*\)\s+(.+)$/i.exec(head[2]);
+            const initializer = /^\s*\(\s*(0|z"")\s*\)\s+(.+)$/i.exec(body);
             if (!initializer) fail('Use FILL(0) for fixed-width cells or FILL(z"") for variable-width cells.');
             args = [initializer[1].toLowerCase(), ...operands(initializer[2])];
         }
@@ -127,6 +129,15 @@ export function parseAssembly(text, deque) {
         }
         closed = "";
         const record = {op, args, line: start, from, to: match.index + 1};
+        if (declaration) {
+            const ids = declaration[1].split(",");
+            for (const id of ids) {
+                if (cursors === 255) fail("Declare at most 255 cursors.");
+                if (id.trim().toLowerCase() !== "c" + cursors) fail("Expected cursor c" + cursors + ".");
+                cursors++;
+            }
+            record.cursorCount = ids.length;
+        }
         records.push(record);
         if (token === "{") stack.push(record);
     }

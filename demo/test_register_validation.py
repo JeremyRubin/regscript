@@ -50,7 +50,7 @@ class TransactionValidationTests(unittest.TestCase):
         # The 12-byte directory and
         # routine exactly fill pages 0..63. Main first touches page 64.
         routine = constant(0, bytes(508)) * 255 + constant(0, bytes(496))
-        for invoke in (call_routine(0), batch(1, [0], [], [(0, [])])):
+        for invoke in (call_routine(0), batch(1, [0], [(0, [])])):
             main = policy_arg(0) + policy_op(PolicyOp.SIZE, 1, 0) + branch(1, invoke) + emit(Op.SIGHASH, 1, 0x40)
             code = deque_program([(1, 1)] * 4, main, routines=[routine])
             self.assertEqual(len(code), WHOLE_LIMIT + len(main))

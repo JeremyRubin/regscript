@@ -12,8 +12,10 @@ from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from page_schedule import PAGE_BYTES
 from register_auth import RegisterAuth
-from register_deque import ARRAY_FLAG, ARENA_BYTES, BATCH, BLOCK_COMPUTE_LIMIT, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
-from register_deque import read_directory, read_directory_header
+from register_deque import (
+    ARRAY_FLAG, ARENA_BYTES, BLOCK_COMPUTE_LIMIT, CALL, CURSOR_AGE, EXTENDED, MAX_BANKS,
+    BankOp, DequeBank, read_directory, read_directory_header,
+)
 from register_encoding import ZERO_LENGTHS
 from register_policy import (
     PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word,
@@ -308,52 +310,40 @@ class _Routine:
     if_depth: int = 0
 
 
-@dataclass
-class _DequeLayout:
-    routine_count: int
-    bank_count: int
-    free_bytes: int
+def _cursor_index(selector, banks):
+    if not 1 <= selector <= 2 * len(banks):
+        raise ScriptFailure("undeclared cursor")
+    return (selector - 1) // 2
 
 
 @dataclass
 class _Batch:
     visits: int
     arities: bytes
-    banks: bytes
+    cursor_banks: bytes
     start: int
     end: int
 
     @classmethod
     def read(cls, reader, directory):
         visits, size = reader.byte() + 1, reader.routine_uint()
-        arities = reader.take(directory.routine_count)
-        count = reader.routine_uint()
-        if not size or any(arity > STACK_DEST for arity in arities) or count > 255:
+        arities = reader.take(len(directory.routines))
+        if not size or any(arity > STACK_DEST for arity in arities):
             raise ScriptFailure("invalid batch directory")
-        if 4 * count > directory.free_bytes:
-            raise ScriptFailure("batch cursors exceed arena")
-        banks = reader.take(count)
-        if any(bank >= directory.bank_count for bank in banks):
-            raise ScriptFailure("undeclared batch cursor bank")
-        return cls(visits, arities, banks, *reader.span(size))
-
-    read_number = _Reader.routine_uint
+        return cls(visits, arities, directory.cursor_banks, *reader.span(size))
 
     def walk(self, code, vm=None, ordinals=(), if_depth=0):
         """Scan or run exactly one visit without retaining any payload records."""
         reader = _Reader(code, self.start, self.end, vm.page_reads if vm is not None else None)
-        if vm is not None:
-            vm.debit(_units(4 * len(self.banks), 8))
-            ages = array("I", [0]) * len(self.banks)
         while reader.pos < reader.end:
-            number = type(self).read_number(reader)
+            number = reader.byte()
             if number >= len(self.arities):
                 raise ScriptFailure("undefined batch routine")
             if vm is not None:
                 vm.debit(1)
                 vm.dispatched += 1
             for dest in range(self.arities[number]):
-                source, argument = reader.byte(), reader.routine_uint()
+                source, argument = reader.routine_uint(), reader.routine_uint()
                 if source == 0:
                     if argument > MAX_ITEM:
                         raise ScriptFailure("oversize batch literal")
@@ -362,37 +352,15 @@ class _Batch:
                     else:
                         reader.skip(argument)
                 else:
-                    cursor = source - 1
-                    if cursor >= len(self.banks):
-                        raise ScriptFailure("undefined batch cursor")
+                    cursor = _cursor_index(source, self.cursor_banks)
                     if vm is not None:
-                        delta = (argument >> 1) ^ -(argument & 1)
-                        age = ages[cursor] + delta
-                        value = vm.bank(self.banks[cursor]).peek(age)
-                        ages[cursor] = age
+                        age = vm.cursor_age(cursor, source, argument)
+                        value = vm.bank(self.cursor_banks[cursor]).peek(age)
                 if vm is not None:
                     vm.debit(1 + _units(len(value), 8))
                     vm.registers[dest] = value
             if vm is not None:
                 vm.run_routine(code, number, ordinals, if_depth)
-
-
-class _PackedBatch(_Batch):
-    read_number = _Reader.byte
-
-    @classmethod
-    def read(cls, reader, directory):
-        visits, size = reader.byte() + 1, reader.routine_uint()
-        arities = reader.take(len(directory.routines))
-        count = reader.byte()
-        if not size or any(arity > STACK_DEST for arity in arities):
-            raise ScriptFailure("invalid batch directory")
-        if 4 * count > directory.cursor_bytes:
-            raise ScriptFailure("batch cursors exceed arena")
-        banks = reader.take(count)
-        if any(bank >= len(directory.regions) for bank in banks):
-            raise ScriptFailure("undeclared batch cursor bank")
-        return cls(visits, arities, banks, *reader.span(size))
 
 
 def _hash_shape(reader):
@@ -438,15 +406,19 @@ def _slice_fields(reader, op=None):
     return flags, start, length, out
 
 
-def _scan_memory(reader, dst, op):
+def _scan_memory(reader, dst, op, cursor_banks):
     if dst == STACK_DEST:
         raise ScriptFailure("memory instruction requires a register")
-    if op >= 0xa0:
-        reader.skip(1)
+    bank = reader.byte() if op >= 0xa0 else op & 15
     if op < 0x50 or op in (0xa0, 0xa6):
         age = reader.byte()
         if 0xf0 <= age <= 0xf7:
             reader.skip(1)
+        elif age == CURSOR_AGE:
+            cursor = _cursor_index(reader.routine_uint(), cursor_banks)
+            if cursor_banks[cursor] != bank:
+                raise ScriptFailure("cursor bound to a different region")
+            reader.routine_uint()
         elif age == 0xff:
             reader.routine_uint()
 
@@ -510,7 +482,7 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0):
             else:
                 if loops >= MAX_REPEAT_DEPTH:
                     raise ScriptFailure("batch exceeds loop nesting limit")
-                _PackedBatch.read(reader, directory).walk(reader.data)
+                _Batch.read(reader, directory).walk(reader.data)
         elif family in (6, 14):
             if family == 14:
                 reader.skip(4)
@@ -528,7 +500,7 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0):
             if op in (0, 0x16, 0x17):
                 _slice_fields(reader, op)
             elif 0x40 <= op <= 0xa6:
-                _scan_memory(reader, dst, op)
+                _scan_memory(reader, dst, op, directory.cursor_banks)
             elif 0xb0 <= op <= 0xbf:
                 reader.skip(2)
             elif op in _PACKED_OPERANDS:
@@ -559,7 +531,7 @@ def scan_program(code):
 
 
 def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,
-                  deque_layout=None):
+                  deque_routines=None):
     """Scan instruction boundaries in wire order without reading VM state."""
     reader = _Reader(code, start, end)
     while reader.pos < reader.end:
@@ -582,22 +554,17 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,
             body = reader.span(reader.byte())
             if routine is not None:
                 routine.repeat_depth = max(routine.repeat_depth, repeat_depth + 1)
-            if _scan_success(code, *body, repeat_depth + 1, if_depth, routine, deque_layout):
+            if _scan_success(code, *body, repeat_depth + 1, if_depth, routine, deque_routines):
                 return True
         elif op == Op.POLICY:
             kind = reader.byte()
-            if deque_layout is not None and kind in DEQUE_POLICY_MARKERS:
+            if deque_routines is not None and kind in DEQUE_POLICY_MARKERS:
                 return True
-            if deque_layout is not None and kind == BATCH:
-                if header != 0xb0 or routine is not None or repeat_depth >= MAX_REPEAT_DEPTH:
-                    raise ScriptFailure("invalid batch position")
-                _Batch.read(reader, deque_layout).walk(code)
-                continue
-            if deque_layout is not None and kind == CALL:
-                if header != 0xb0 or routine is not None or reader.routine_uint() >= deque_layout.routine_count:
+            if deque_routines is not None and kind == CALL:
+                if header != 0xb0 or routine is not None or reader.routine_uint() >= deque_routines:
                     raise ScriptFailure("invalid deque routine call")
                 continue
-            if deque_layout is not None and BankOp.READ <= kind <= BankOp.BWRITE:
+            if deque_routines is not None and BankOp.READ <= kind <= BankOp.BWRITE:
                 if header == 0xbf:
                     raise ScriptFailure("deque operation requires a named register")
                 if kind >= EXTENDED:
@@ -622,7 +589,7 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,
                 if routine is not None:
                     routine.if_depth = max(routine.if_depth, if_depth + 1)
                 for branch in reader.branches():
-                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, routine, deque_layout):
+                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, routine, deque_routines):
                         return True
             elif kind in _POLICY_OPERAND_BYTES:
                 reader.skip(_POLICY_OPERAND_BYTES[kind])
@@ -957,14 +924,8 @@ class _Machine:
                 result = self.auth.digest(flag, position if operand & CODEPOSITION else 0xffffffff)
             elif op == Op.POLICY and self.stack is not None:
                 kind = r.byte()
-                if self.context.leaf_version == DEQUE_LEAF_VERSION and kind in (CALL, BATCH):
-                    if kind == CALL:
-                        self.run_routine(code, r.routine_uint(), ordinals, if_depth)
-                    else:
-                        batch = _Batch.read(r, self.directory)
-                        self.debit(_units(len(batch.arities) + len(batch.banks), 8))
-                        for visit in range(batch.visits):
-                            batch.walk(code, self, (*ordinals, visit), if_depth)
+                if self.context.leaf_version == DEQUE_LEAF_VERSION and kind == CALL:
+                    self.run_routine(code, r.routine_uint(), ordinals, if_depth)
                     continue
                 if kind == PolicyOp.IF:
                     if dst or if_depth >= MAX_IF_DEPTH:
@@ -1128,7 +1089,6 @@ class _DequeMachine(_Machine):
         if count > 255:
             raise ScriptFailure("too many deque routines")
         self.debit(count)
-        self.directory = _DequeLayout(count, len(self.banks), ARENA_BYTES - used)
         sizes = [reader.routine_uint() for _ in range(count)]
         self.routines = []
         for size in sizes:
@@ -1139,11 +1099,11 @@ class _DequeMachine(_Machine):
                 continue
             start, end = reader.span(size)
             routine = _Routine(0, 0, start, end)
-            if _scan_success(code, start, end, routine=routine, deque_layout=self.directory):
+            if _scan_success(code, start, end, routine=routine, deque_routines=count):
                 raise ScriptFailure("invalid deque routine definition")
             self.routines.append(routine)
         main_start = reader.pos
-        if not _scan_success(code, main_start, len(code), deque_layout=self.directory):
+        if not _scan_success(code, main_start, len(code), deque_routines=count):
             self.run(code, main_start, len(code))
             self.finish()
 
@@ -1191,6 +1151,10 @@ class _DequeMachine(_Machine):
             return mode
         if self.packed and 0xf0 <= mode <= 0xf7:
             return 64 + mode - 0xf0 + 8 * reader.byte()
+        if self.packed and mode == CURSOR_AGE:
+            selector = reader.routine_uint()
+            cursor = _cursor_index(selector, self.directory.cursor_banks)
+            return self.cursor_age(cursor, selector, reader.routine_uint())
         if mode == 0xff:
             return reader.routine_uint()
         if 0xc0 <= mode < 0xcf:
@@ -1287,12 +1251,24 @@ class PackedMachine(_DequeMachine):
 
     def execute(self, code):
         self.directory, self.routines, success = scan_program(code)
-        self.debit(_units(len(code), 8) + len(self.directory.regions) + len(self.directory.routines))
+        count = len(self.directory.cursor_banks)
+        self.debit(_units(len(code), 8) + len(self.directory.regions) + len(self.directory.routines)
+                   + _units(4 * count, 8))
         if success:
             return
         self.banks = self.directory.allocate()
+        self.ages = array("I", [0]) * count
         self.run(code, self.directory.main_start, len(code))
         self.finish()
+
+    def cursor_age(self, cursor, selector, argument):
+        age = argument
+        if selector & 1:
+            age = self.ages[cursor] + ((argument >> 1) ^ -(argument & 1))
+        if not 0 <= age < self.bank(self.directory.cursor_banks[cursor]).count:
+            raise ScriptFailure("cursor age out of range")
+        self.ages[cursor] = age
+        return age
 
     def source(self, selector, iteration):
         if 0x20 <= selector < 0x30:
@@ -1392,8 +1368,8 @@ class PackedMachine(_DequeMachine):
         elif header == 0x5c:
             self.run_routine(r.data, r.byte(), ordinals, if_depth)
         elif header == 0x5d:
-            batch = _PackedBatch.read(r, self.directory)
-            self.debit(_units(len(batch.arities) + len(batch.banks), 8))
+            batch = _Batch.read(r, self.directory)
+            self.debit(_units(len(batch.arities), 8))
             for visit in range(batch.visits):
                 batch.walk(r.data, self, (*ordinals, visit), if_depth)
         else:

@@ -41,11 +41,12 @@ typedef struct {
 typedef struct {
     DequeBank banks[RS_DEQUE_BANKS];
     bool has_arrays;
-    unsigned count, routine_count, bank_bytes, max_cursors;
+    unsigned count, routine_count, bank_bytes, cursor_count;
     uint16_t *default_lengths;
     uint8_t *ages;
     const DequeRoutine *routines;
     uint8_t *arena;
+    uint8_t cursor_banks[255];
 } Deques;
 typedef struct {
     RsWorkspace *w;
@@ -104,6 +105,8 @@ bool rs_stack_at(Machine *m, size_t index, bool remove, RsSpan *out);
 bool rs_alt_push(Machine *m, RsSpan value);
 bool rs_alt_pop(Machine *m, RsSpan *out);
 bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg);
+/* With no age output, validate the binding without accessing live state. */
+bool rs_cursor(Deques *d, uint32_t selector, uint32_t n, unsigned *bank, uint64_t *age);
 /* The returned span is borrowed until the next deque mutation or VM exit. */
 bool rs_deque_peek(const Deques *d, unsigned id, uint64_t age, RsSpan *out);
 bool rs_base_op(Machine *m, Reader *r, unsigned op, unsigned dst);

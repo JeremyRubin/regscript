@@ -213,30 +213,62 @@ test("explicit raw leaves and main SUCCESS retain exact deque directory bytes", 
 });
 
 test("batch calls preserve framed records, signed cursor deltas and record offsets", () => {
-    const source = ["EMPTY u64 m0[4];", "ROUTINE f0 {", "  PUSH m0 r0;", "}", "MAIN {", "  BATCH(0..=1, f0:1, c0:m0) {",
+    const source = ["EMPTY u64 m0[4] CURSORS(c0);", "ROUTINE f0 {", "  PUSH m0 r0;", "}", "MAIN {", "  BATCH(0..=1, f0:1) {",
         "    INVOKE f0 0x0000000000000001;", "    INVOKE f0 c0+=2;", "    INVOKE f0 c0-=1;",
         "    INVOKE f0 c0;", "  }", "}"].join("\n");
-    const raw = Buffer.from("09080402b0605d0114010100" + "0000080000000000000001" +
+    const raw = Buffer.from("0988200402b0605d011401" + "0000080000000000000001" +
                             "000104000101000100", "hex");
     const {bytes, sourceLineAt} = assembleWithMap(source, deque);
     assert.deepEqual(Buffer.from(bytes), raw);
     assert.equal(disassemble(raw, deque), source);
-    assert.deepEqual([4, 6, 11, 12, 22, 23, 26, 29].map(sourceLineAt), [3, 6, 6, 7, 7, 8, 9, 10]);
+    assert.deepEqual([5, 7, 10, 11, 21, 22, 25, 28].map(sourceLineAt), [3, 6, 6, 7, 7, 8, 9, 10]);
     const spaced = source.replace("c0+=2", "c0 += 2").replace("c0-=1", "c0 -= 1");
     assert.deepEqual(assemble(spaced, deque), bytes);
-    for (const delta of ["+=2147483647", "-=2147483648"]) {
+    for (const delta of ["+=2147483647", "-=2147483648", "=4294967295"]) {
         const edge = source.replace("c0+=2", "c0" + delta);
         assert.equal(disassemble(assemble(edge, deque), deque), edge);
     }
-    for (const arg of ["c0+2", "c0-1", "++c0", "c0++", "c0=1", "c0+=2147483648", "c0-=2147483649"])
+    for (const arg of ["c0+2", "c0-1", "++c0", "c0++", "c0=-1", "c0+=2147483648", "c0-=2147483649", "c0=4294967296"])
         assert.throws(() => assemble(source.replace("c0+=2", arg), deque), AssemblyError);
     for (const [original, replacement] of [
-        ["EMPTY u64 m0[4]", "EMPTY u4160 m0[1000]"], ["c0:m0", "f0:16, c0:m0"],
-        ["c0:m0", "f0:2, c0:m0"], ["c0:m0", "c0:m1"],
+        ["EMPTY u64 m0[4]", "EMPTY u4160 m0[1000]"], ["f0:1", "f0:16"],
+        ["f0:1", "f0:2"], ["CURSORS(c0)", ""],
         ["INVOKE f0 c0-=1", "INVOKE f0 c1"], ["INVOKE f0 c0", "INVOKE f1 c0"], ["  }", ""]
     ]) assert.throws(() => assemble(source.replace(original, replacement), deque), AssemblyError);
     assert.match(disassemble(Buffer.from("0801f0", "hex"), deque), /SUCCESS in routine f0/);
-    assert.throws(() => disassemble(Buffer.from("080201025d00030100000080", "hex"), deque), /Truncated/);
+    assert.throws(() => disassemble(Buffer.from("080201025d000301000080", "hex"), deque), /Truncated/);
+});
+
+test("one cursor directory serves routines, indexed reads and batch arguments", () => {
+    const source = ["FILL(0) u8 m0[3] CURSORS(c0, c1);", 'FILL(z"") bytes1* m1[2] CURSORS(c2);',
+        "ROUTINE f0 {", "  BWRITE m0 c1=2 r1;", "}", "MAIN {", "  BREAD r2 m0 c1+=1;",
+        "  BATCH(0..=0, f0:2) {", "    INVOKE f0 c2=0 c0;", "  }", "}"].join("\n");
+    const raw = Buffer.from("0a81500389340206b1a600f80402b240f803025d0005020006000100", "hex");
+    assert.deepEqual(Buffer.from(assemble(source)), raw);
+    assert.equal(disassemble(raw), source);
+    const spaced = source.replace("CURSORS(c0, c1)", "CURSORS ( c0 , c1 )").replace("c1=2", "c1 = 2");
+    assert.deepEqual(Buffer.from(assemble(spaced)), raw);
+    for (const [before, after] of [
+        ["c0, c1", ""], ["c0, c1", "c0, c0"], ["c0, c1", "c0, c2"], ["(c2)", "(c0)"],
+        ["m0 c1=2", "m0 c2=2"], ["c1+=1", "c2"], ["c1+=1", "c3"]
+    ]) assert.throws(() => assemble(source.replace(before, after)), AssemblyError);
+    assert.throws(() => assemble("MAIN { IF b0 { BREAD r0 m0 c0; } }"), /Undeclared cursor/);
+    for (const [wire, reason] of [
+        ["00b040f80100", /cursor selector/], ["01812001b040f80000", /cursor selector/],
+        ["0181200153100500b041f80100", /belongs to m0/], ["01812001b040f8810000", /Nonminimal/],
+        ["01812001b040f802", /Truncated/], ["080201025d000301000100", /cursor selector/]
+    ]) assert.throws(() => disassemble(Buffer.from(wire, "hex")), reason, wire);
+});
+
+test("cursor counts cover the full ID range and share the memory limit", () => {
+    const names = Array.from({length:255}, (_, i) => "c" + i).join(", ");
+    const source = `EMPTY u8 m0[518980] CURSORS(${names});\nMAIN {\n  BREAD r1 m0 c254;\n  BWRITE m0 c254=0 r1;\n}`;
+    const bytes = assemble(source);
+    assert.equal(disassemble(bytes), source);
+    assert.equal(Buffer.from(bytes.slice(-13)).toString("hex"), "b140f8fd0300b1a600f8fe0300");
+    assert.throws(() => assemble(source.replace("518980", "518981")), /520,000/);
+    assert.throws(() => assemble(source.replace("c254)", "c254, c255)")), /255 cursors/);
+    assert.throws(() => disassemble(Buffer.from("0181804001", "hex")), /255 cursors/);
 });
 
 test("reflow preserves complete leaf bytes and maps to each mnemonic", () => {
@@ -276,13 +308,13 @@ test("routine and register operands use distinct namespaces", () => {
 
 test("batch arity is local and unused nonzero wire entries survive disassembly", () => {
     const source = `EMPTY u8 m0[1]; ROUTINE f0 { MOVE r0 r0; } ROUTINE f1 { MOVE r1 r1; }
-        MAIN { BATCH (0 ..= 1, f0:0, c0 : m0, f1:2) { INVOKE f0; }
+        MAIN { BATCH (0 ..= 1, f0:0, f1 : 2) { INVOKE f0; }
                BATCH(0..=0, f0:1) { INVOKE f0 0xab; } }`;
     const bytes = assemble(source);
-    assert.match(disassemble(bytes), /BATCH\(0\.\.=1, f0:0, f1:2, c0:m0\)/);
+    assert.match(disassemble(bytes), /BATCH\(0\.\.=1, f0:0, f1:2\)/);
     assert.deepEqual(assemble(disassemble(bytes)), bytes);
-    for (const bad of ["c1:m0", "c0:m0, c0:m0", "c0:m1", "f1:2, f1:2", ""]) {
-        assert.throws(() => assemble(source.replace("c0 : m0, f1:2", bad)), AssemblyError);
+    for (const bad of ["c0:m0", "f1:2, f1:2", ""]) {
+        assert.throws(() => assemble(source.replace("f1 : 2", bad)), AssemblyError);
     }
     assert.throws(() => assemble(source.replace("f0:0, ", "")), /Declare the arity/);
     assert.throws(() => assemble(source.replace("INVOKE f0;", "INVOKE f0; INVOKE f0 0x00;")), AssemblyError);

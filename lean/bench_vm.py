@@ -16,19 +16,18 @@ from sample_common import signed_sample
 from fips205_spend import make_p2mr_transaction
 from register_encoding import hash_segments, verify_equal
 from register_fips205 import ITERATION, LITERAL, byte, emit, static_repeat
-from register_deque import BankOp, bank_op, batch, call_routine, deque_program
+from register_deque import CURSOR_UNIT, BankOp, Cursor, bank_op, batch, call_routine, deque_program
 from register_vm import Op, STACK_LEAF_VERSION, hash_widths
 from policy_samples import samples as policy_samples
 from wct_samples import samples as wct_samples
 
 
 def call_batch_bank():
-    # Each direct call stores a witness byte. Both BATCH visits reset the
-    # cursor and pass the same pair of deque values to routine 1.
+    # Explicitly position the cursor on the older byte at each visit.
     push = emit(Op.READ, 0, 1) + bank_op(BankOp.PUSH, 0, 0)
     checks = verify_equal(0, b"a") + verify_equal(1, b"b")
-    schedule = batch(2, [0, 2], [0], [(1, [(0, 1), (0, -1)])])
-    return deque_program([(1, 2)], call_routine(0) * 2 + schedule, routines=[push, checks])
+    schedule = batch(2, [0, 2], [(1, [Cursor(0, 1, absolute=True), Cursor(0, -1)])])
+    return deque_program([(1 + CURSOR_UNIT, 2)], call_routine(0) * 2 + schedule, routines=[push, checks])
 
 
 def hash_chain_path():

@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "demo"))
 from fips205_spend import make_p2mr_transaction
 from p2mr_transport import encode_program as compress, decode_program
 from inline_repeat import compact_size
-from register_deque import ARRAY_FLAG, BankOp, bank_op, batch, call_routine, deque_program
+from register_deque import ARRAY_FLAG, CURSOR_UNIT, BankOp, Cursor, bank_op, batch, call_routine, deque_program
 from register_encoding import (Reduction, constant, digits, hash_segments, program_slice,
                                load_builtin_curve, reduce_bytes, slice_value, timelock, verify_equal, zeros)
 from register_fips205 import static_repeat
@@ -152,12 +152,13 @@ def traversal_cases():
 
     for arity in (0, 1, 8, 15):
         for cursors in (0, 1, 15, 255):
-            values = [(i % cursors, 0) if cursors else bytes(8) for i in range(arity)]
-            schedule = batch(256, [arity], [0] * cursors, [(0, values)])
+            values = [Cursor(i % cursors) if cursors else bytes(8) for i in range(arity)]
+            schedule = batch(256, [arity], [(0, values)])
             # One full fixed-width array supplies every cursor at age zero.
-            code = deque_program([(ARRAY_FLAG + 8, 1)], schedule, routines=[bytes.fromhex("b0 0b 00")],
+            layout = [(ARRAY_FLAG + 8 + cursors * CURSOR_UNIT, 1)]
+            code = deque_program(layout, schedule, routines=[bytes.fromhex("b0 0b 00")],
                                  contribution=1_000_000)
-            ticks = units(len(code)) + 2 + 1 + units(1 + cursors) + 256 * (units(4 * cursors) + 2 + 2 * arity)
+            ticks = units(len(code)) + 2 + units(4 * cursors) + 1 + units(1) + 256 * (2 + 2 * arity)
             yield "BATCH", 8 * arity, f"cursors={cursors}", code, b"", 513, ticks
 
 

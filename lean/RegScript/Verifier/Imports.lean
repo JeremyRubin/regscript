@@ -17,7 +17,7 @@ def batch := cPrograms! "verify.c" [
   "scan_deque_routine", "deque_layout", "rs_directory_ranges", "run_deque_program"]
 
 def stack := cPrograms! "memory.c" [
-  "alloc_cell", "release_cell", "rs_alt_push", "rs_alt_pop", "rs_stack_at"]
+  "alloc_cell", "release_cell", "rs_alt_push", "rs_alt_pop", "rs_stack_at", "rs_cursor"]
 
 def routine := cPrograms! "verify.c" [
   "scan_routine", "append_result", "earlier_result", "invoke_routine", "run_schedule",

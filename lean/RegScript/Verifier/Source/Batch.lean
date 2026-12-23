@@ -41,8 +41,8 @@ def maxRoutines : Nat := cEnumValue! "MAX_ROUTINES"
 theorem rs_directory_ranges_source :
     importedRanges = directory.ranges.tree false := rfl
 
-theorem run_deque_program_source :
-    cTree! "verify.c" "run_deque_program" ["-D_FORTIFY_SOURCE=0"] =
-      runDequeProgram.tree false := rfl
+def importedRun := cTree! "verify.c" "run_deque_program" ["-D_FORTIFY_SOURCE=0"]
+
+theorem run_deque_program_source : importedRun = runDequeProgram.tree false := rfl
 
 end RegScript.RestrictedC.Verifier.Batch
