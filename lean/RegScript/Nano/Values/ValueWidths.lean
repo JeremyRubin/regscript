@@ -38,11 +38,14 @@ private theorem classified (h k : UInt8) (input : Bytes)
   · rcases nums k a with rfl|rfl|rfl|rfl|rfl <;>
       simp [ReleaseControl.policy,Wire.policyFrame,operandCount] <;> rfl
 
-theorem classify (d : Directory) (mode : Bool) (depth : Nat) (h k : UInt8) (rest : Bytes)
-    (hdr : h.toNat/16=11) (known : k.toNat<62 ∧ policyMarker k.toNat=false) :
-    frame d mode depth h (k::rest)=(ReleaseControl.policy h k rest).map Frame.ordinary := by
-  obtain ⟨small,live⟩ := known
-  simp [frame,hdr,live,show k.toNat≠62 by omega,show k.toNat≠63 by omega,show ¬64≤k.toNat by omega]
+private theorem classify (d : Directory) (mode : Bool) (depth : Nat) (h k : UInt8) (rest : Bytes)
+    (hdr : h.toNat/16=11) (small : k.toNat<64) :
+    frame d mode depth h (k::rest) = if policyMarker k.toNat then some (.ordinary .success)
+      else (ReleaseControl.policy h k rest).map Frame.ordinary := by
+  have call : h ≠ 92 := by intro e; subst h; contradiction
+  have batch : h ≠ 93 := by intro e; subst h; contradiction
+  have cond : h ≠ 83 := by intro e; subst h; contradiction
+  simp [frame,hdr,call,batch,cond,show ¬64≤k.toNat by omega]
   cases ReleaseControl.policy h k rest <;> rfl
 
 private theorem policySize (d : Directory) (mode : Bool) (wire : Bytes) (pc len depth w : Nat) (h k : UInt8)
@@ -50,7 +53,7 @@ private theorem policySize (d : Directory) (mode : Bool) (wire : Bytes) (pc len 
     (kind : (∃ op : OrdinaryRow.Op,k=OrdinaryRow.opcode op) ∨ WalkArithmetic.handles k.toNat)
     (hit : ProgramTokens.source d mode wire pc len depth=.atom w (.ordinary h (k::args))) :
     w=1+operandCount k := by
-  have good : k.toNat<62 ∧ policyMarker k.toNat=false := by
+  have small : k.toNat<64 := by
     rcases kind with ⟨op,rfl⟩|num
     · cases op with
       | bytes b => cases b <;> decide
@@ -58,10 +61,10 @@ private theorem policySize (d : Directory) (mode : Bool) (wire : Bytes) (pc len 
       | _ => decide
     · rcases nums k num with rfl|rfl|rfl|rfl|rfl <;> decide
   obtain ⟨width,rest,split_⟩ := ordinaryPrefix d mode wire pc len depth w h (k::args) hit
-  have read : CompiledScan.read d mode depth h (k::(args++rest))=
-      (ReleaseControl.policy h k (args++rest)).map Frame.ordinary := by
-    rw [CompiledScan.read_eq,Scanner.frame_eq,classify d mode depth h k _ header good]
-  simp only [ProgramTokens.source,split_,List.cons_append,read,classified h k (args++rest) kind] at hit
+  simp only [ProgramTokens.source,split_,List.cons_append,CompiledScan.read_eq,Scanner.frame_eq,
+    classify d mode depth h k _ header small,classified h k (args++rest) kind] at hit
+  split at hit
+  · contradiction
   split at hit
   · contradiction
   · cases v : Wire.fixed (operandCount k) (k::(args++rest)) with
