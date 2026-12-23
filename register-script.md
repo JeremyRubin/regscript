@@ -1772,8 +1772,8 @@ spends one entry tick and leaves 679 ticks.
 
 For **CHAIN**, let `p` be the number of expanded prefix segments, `P`
 their total byte length, `w` the counter width, `n` the digest width and
-`r = end − start`. After operand validation debit the following once in
-addition to the vector, source and dispatch charges.
+`r = end − start`. After validating the operands, debit the following
+once in addition to dispatch and vector traversal.
 
 ```text
 1 + U(p + 2) + r × B(P + w + n) + U(max(r − 1, 0) × p)
@@ -1786,7 +1786,7 @@ state on each round.
 
 For **PATH**, `P` is the byte length of the single prefix operand,
 `d` is the depth, and `f` is one if the initial leaf is hashed or zero
-otherwise. In addition to source and dispatch charges, debit
+otherwise. In addition to dispatch, debit the following once.
 
 ```text
 1 + U(2 + d) + (d + f) × (B(P + 2×w + 2×n) + 1)
