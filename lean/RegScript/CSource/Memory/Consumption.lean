@@ -25,12 +25,10 @@ private theorem found {id : Nat} {s t : State} {b : Bank} (ok : bank id s = some
   rfl
 
 private theorem bank_cost {id age : Nat} {s t : State} {v : Bytes}
-    (ok : readBank id age s = some (v,t)) :
-    s.code = t.code ∧ s.remaining = t.remaining + units v.length := by
-  unfold readBank at ok
-  obtain ⟨w,u,peeked,rest⟩ := seq ok
-  unfold peek at peeked
-  obtain ⟨b,z,h,lifted⟩ := seq peeked
+    (ok : peek id age s = some (v,t)) :
+    s.code = t.code ∧ s.remaining = t.remaining := by
+  unfold peek at ok
+  obtain ⟨b,z,h,lifted⟩ := seq ok
   have same := found h
   subst z
   cases looked : BankStorage.peek b.values age with
@@ -38,39 +36,31 @@ private theorem bank_cost {id age : Nat} {s t : State} {v : Bytes}
   | some value =>
     rw [looked] at lifted
     cases lifted
-    obtain ⟨_,_,payment,result⟩ := seq rest
-    cases result
-    exact (paid payment).symm
-
-/-- Only single-value bank reads debit the borrowed payload here.
-A plural selector pays for its expanded spans in the final debit. -/
-def payloadCost (sel : UInt8) (v : Bytes) : Nat :=
-  if 64 ≤ sel.toNat ∧ sel.toNat < 128 then units v.length else 0
+    exact ⟨rfl,rfl⟩
 
 private theorem source_cost {ord : Option Nat} {sel : UInt8} {s t : State} {v : Bytes}
     (ok : ReleaseMachine.source ord sel s = some (v,t)) :
-    s.code = t.code ∧ s.remaining = t.remaining + payloadCost sel v := by
+    s.code = t.code ∧ s.remaining = t.remaining := by
   unfold ReleaseMachine.source at ok
   dsimp only at ok
   split at ok
   · cases ok
-    simp [payloadCost,show ¬(64 ≤ sel.toNat ∧ sel.toNat < 128) by omega]
+    exact ⟨rfl,rfl⟩
   split at ok
   · cases ok
-    simp [payloadCost,show ¬(64 ≤ sel.toNat ∧ sel.toNat < 128) by omega]
+    exact ⟨rfl,rfl⟩
   split at ok
   · cases ok
-    simp [payloadCost,show ¬(64 ≤ sel.toNat ∧ sel.toNat < 128) by omega]
+    exact ⟨rfl,rfl⟩
   split at ok
   · cases ord with
     | none => cases ok
-    | some => cases ok; simp [payloadCost, *]
+    | some => cases ok; exact ⟨rfl,rfl⟩
   obtain ⟨_,_,valid,rest⟩ := seq ok
   unfold guard at valid
   split at valid
   · rename_i good
     cases valid
-    rw [payloadCost,if_pos good]
     split at rest
     · exact bank_cost rest
     obtain ⟨i,u,lifted,rest⟩ := seq rest
@@ -90,15 +80,10 @@ private theorem source_cost {ord : Option Nat} {sel : UInt8} {s t : State} {v : 
 def spanCount (sel : UInt8) : Nat :=
   if 128 ≤ sel.toNat ∧ sel.toNat < 192 then sel.toNat - 127 else 1
 
-def payloadDebits : List UInt8 → List Bytes → Nat
-  | [], _ => 0
-  | sel :: tail, vs =>
-    payloadCost sel (vs.headD []) + payloadDebits tail (vs.drop (spanCount sel))
-
 private theorem added {ord : Option Nat} {sel : UInt8} {parts out : List Bytes} {s t : State}
     (ok : append ord parts sel s = some (out,t)) :
     ∃ vs, out = parts ++ vs ∧ vs.length = spanCount sel ∧ s.code = t.code ∧
-      s.remaining = t.remaining + payloadCost sel (vs.headD []) := by
+      s.remaining = t.remaining := by
   rw [append_eq] at ok
   unfold appendSegment at ok
   dsimp only at ok
@@ -113,10 +98,8 @@ private theorem added {ord : Option Nat} {sel : UInt8} {parts out : List Bytes} 
     · rename_i fits
       cases room
       cases update
-      refine ⟨_,rfl,?_,rfl,?_⟩
+      refine ⟨_,rfl,?_,rfl,rfl⟩
       · rw [List.length_drop,Nat.sub_sub_self fits.1,spanCount,if_pos plural]
-      · rw [payloadCost,if_neg (by omega)]
-        rfl
     · cases room
   · rename_i single
     obtain ⟨_,_,room,read⟩ := seq ok
@@ -144,7 +127,7 @@ private theorem consumed {ord : Option Nat} {iterations : List Nat}
     (ok : collect ord iterations parts s = some (out,t)) :
     ∃ selectors vs, s.code = selectors ++ t.code ∧ selectors.length = iterations.length ∧
       out = parts ++ vs ∧ vs.length = (selectors.map spanCount).sum ∧
-      s.remaining = t.remaining + payloadDebits selectors vs := by
+      s.remaining = t.remaining := by
   induction iterations generalizing s parts with
   | nil =>
     cases ok
@@ -156,28 +139,18 @@ private theorem consumed {ord : Option Nat} {iterations : List Nat}
     obtain ⟨bytes,funds⟩ := next_byte read
     obtain ⟨group,rfl,width,unread,fee⟩ := added add
     obtain ⟨sels,vs,tail,count,result,size,cost⟩ := ih later
-    have nonempty : group ≠ [] := by
-      intro h
-      rw [h,List.length_nil,spanCount] at width
-      split at width <;> omega
     refine ⟨sel::sels,group ++ vs,?_,by simp [count],by rw [result,List.append_assoc],?_,?_⟩
     · rw [bytes,unread,tail]; rfl
     · simp [width,size]
-    · have first : (group ++ vs).headD [] = group.headD [] := by
-        cases group with
-        | nil => contradiction
-        | cons => rfl
-      rw [funds,fee,cost,payloadDebits,first,←width,List.drop_left]
-      omega
+    · rw [funds,fee,cost]
 
-/-- A successful segment read consumes exactly one count byte and
-that many selectors. The remaining charge is determined by the two
-span counts and the lengths of individually addressed bank values. -/
+/-- Selectors and expanded spans are metered by count. Borrowed
+bank values do not incur a length-dependent payload debit. -/
 def accounts (s t : State) (vs : List Bytes) : Prop :=
   ∃ (n : UInt8) (sels : List UInt8), s.code = n :: (sels ++ t.code) ∧
     sels.length = n.toNat ∧ n.toNat ≤ vs.length ∧ vs.length ≤ 64 ∧
     vs.length = (sels.map spanCount).sum ∧
-    s.remaining = t.remaining + units n.toNat + payloadDebits sels vs + units vs.length
+    s.remaining = t.remaining + units n.toNat + units vs.length
 
 theorem consumption {ord : Option Nat} {s t : State} {vs : List Bytes}
     (ok : segments ord s = some (vs,t)) : accounts s t vs := by
