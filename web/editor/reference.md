@@ -47,7 +47,8 @@ Open the [signed feature tour](../playground.html?example=feature-tour)
 and select **Debug script**. Step through `DIGITS` to see `2a` split
 into `02 0a`. The six `REDUCE` modes turn those bytes into the results
 collected in `r10`. In the batch, watch `r13` grow by six bytes on
-each visit as the cursors move through two queues.
+each visit. The debugger shows each cursor’s age beside its region
+in **Memory**. Notice that `c1` starts the second visit at age 1.
 
 Choose **Finish** to inspect `r14`. Routine `f3` reads the program in
 two slices, starting at byte zero and at `@tail`. It hashes the complete
@@ -97,7 +98,7 @@ append values as it runs. `FILL` makes every cell readable at entry.
 
 Without declarations, `m0` is an empty queue for up to 1,000 values of
 up to 520 bytes each. Explicit declarations replace this layout.
-Batch cursors require explicit memory declarations.
+Declare a region explicitly to give it cursors.
 
 Declare memory regions in order starting at `m0`, then routines
 starting at `f0`. Use each ID once and keep the IDs consecutive.
@@ -214,6 +215,40 @@ use a memory instruction. The shorthand `push(m0)` sends a result to
 `m0`, and `pop(m0):N` takes its newest `N` entries for an instruction
 with a list of operands.
 
+### Remember an age with a cursor
+
+Declare cursors on the regions they access. Number them consecutively
+from `c0` through at most `c254` across the whole program. Each cursor
+starts at age zero. An `EMPTY` region needs a live entry before a
+cursor can read or replace it.
+
+```text
+FILL(0) u8 m0[3] CURSORS(c0, c1);
+ROUTINE f0 { BWRITE m0 c0+=1 r0; }
+MAIN {
+  MOVE r0 b7; CALL f0;
+  BREAD r1 m0 c0;
+  VERIFY_EQUAL r1 b7;
+  BREAD r2 m0 c1;
+  VERIFY_EQUAL r2 b0;
+}
+```
+
+The routine moves `c0` to age 1 **before** writing. Back in `MAIN`,
+the bare `c0` reads that same cell. Cursor `c1` still names age 0.
+Assignments work the same way in `BREAD`, `BWRITE` and `INVOKE`.
+
+| Operand | Action before access |
+| --- | --- |
+| `c0` | Keep the current age. |
+| `c0+=2` | Move two entries toward the oldest. |
+| `c0-=1` | Move one entry toward the newest. |
+| `c0=0` | Set the age to zero, regardless of the previous position. |
+
+The resulting age must name a live entry. A cursor keeps its age
+across routine calls, loop iterations and batches. Appending or
+removing an entry can change which value has that age.
+
 ### Call shared code
 
 `CALL f0;` runs the routine once with the current registers and loop ordinal.
@@ -226,43 +261,31 @@ visit index and each routine’s argument count, or **arity**. For example,
 Declare zero for a call that takes no arguments. An unused routine’s
 arity defaults to zero.
 
-Each call copies its arguments into registers starting at `r0`. The
-routine sees the current visit index as `i`. Use a cursor such as
-`c0:mN` in the header to read arguments from memory region `mN`.
+`INVOKE` reads arguments from left to right into registers starting
+at `r0`. For example, `INVOKE f1 c0=1 c0;` copies the same entry into
+`r0` and `r1`. The routine sees the current visit index as `i`.
 
 Declare `ROUTINE f2 = f1;` to give the previous body a second ID.
 The size field is zero, so the directory stores one body. Consecutive
 aliases inherit the same body. Each ID has its own batch arity.
 
-In the feature tour, `BATCH(0..=1, f0:1, f1:2, f2:1, c0:m2, c1:m3)` runs its list twice.
-Each invocation of `f0` supplies one argument and each invocation of `f1` supplies two.
-Cursor bindings start at `c0` and proceed in order. A batch using only literal
-arguments can omit cursor bindings, as in `BATCH(0..=1, f0:1)`.
-
-Think of a cursor as a remembered **age**, counted back from the
-newest entry. With `c0:m2`, the cursor always reads from `m2`.
-Each batch visit resets every cursor to age zero.
-
-`INVOKE` reads arguments from left to right. Apply each assignment
-**before** reading. Starting at age zero, `INVOKE f1 c0+=1 c0;`
-reads age 1 twice. A bare `c0` keeps the current age. Use `c0-=1`
-to move back toward the newest entry and read age zero.
-
-Reading copies the entry into an argument register and leaves the
-original in memory. Ordinary memory reads and writes leave the cursor
-age unchanged. Appending a value can change which entry has that age.
-[Single-cursor example](../../register-script.md#batched-calls)
-
-With `m2` holding `0x03, 0x2a` and `m3` holding `0xb1, 0xa0` (newest first),
-each visit starts with both ages at zero and proceeds as follows.
+In the feature tour, `BATCH(0..=1, f0:1, f1:2, f2:1)` runs the list
+twice. Cursor `c0` reads `m2`, which holds `0x03, 0x2a` newest first.
+Cursor `c1` reads `m3`, which holds `0xb1, 0xa0`. Both cursors start
+the first visit at age zero.
 
 | Invocation | Ages after the reads (c0, c1) | Arguments passed |
 | --- | --- | --- |
 | `INVOKE f0 0xab;` | 0, 0 | `r0 = 0xab` |
 | `INVOKE f0 c0+=1;` | 1, 0 | `r0 = 0x2a` |
 | `INVOKE f1 c0 c1;` | 1, 0 | `r0 = 0x2a`, `r1 = 0xb1` |
-| `INVOKE f1 c0-=1 c1+=1;` | 0, 1 | `r0 = 0x03`, `r1 = 0xa0` |
+| `INVOKE f1 c0-=1 c1=1;` | 0, 1 | `r0 = 0x03`, `r1 = 0xa0` |
 | `INVOKE f2 0xff;` | 0, 1 | `r0 = 0xff`, with `r1` still `0xa0` |
+
+On the second visit, `INVOKE f1 c0 c1;` now passes `0x2a` and `0xa0`,
+because `c1` kept age 1. The two visits leave the trace
+`2ab103a0ffa0 2aa003a0ffa0` in `r13`.
+[Batched calls](../../register-script.md#batched-calls)
 
 ## Operands
 
@@ -271,6 +294,7 @@ each visit starts with both ages at zero and proceeds as follows.
 | `r0` through `r14` | Read or write a named register. All start empty. |
 | `push(m0)` | Append an instruction's result to `m0`. |
 | `mN` as a region ID | The memory region declared with that ID. |
+| `cN` | A cursor bound to a region by its `CURSORS(...)` declaration. |
 | `b0` through `b15` in a scalar-source position | A single byte of value 0 through 15. |
 | `z""` | The empty byte string. |
 | `z2` through `z8`, `z12`, `z16`, `z24`, `z32`, `z48`, `z64`, `z128`, `z256` | The indicated number of zero bytes. Use `b0` for one zero byte. |

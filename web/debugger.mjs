@@ -34,11 +34,11 @@ function renderRegisters(registers, prior) {
   el("debug-registers").replaceChildren(...(rows.length ? rows : [element("p", "All 15 registers are empty.", "debug-empty")]));
 }
 
-function storageGroup(name, count, top, bank) {
+function storageGroup(name, count, top, cursors) {
   const label = count > top.length ? `${name} · newest ${top.length} of ${count}` : `${name} · ${count}`;
-  const rows = top.map((value, n) => cellRow(bank ? `age ${n}` : (n ? `−${n}` : "Top"), value));
+  const rows = top.map((value, n) => cellRow(cursors ? `age ${n}` : (n ? `−${n}` : "Top"), value));
   const group = element("div");
-  group.append(element("p", label, "debug-stack"), ...rows);
+  group.append(element("p", [label, ...(cursors ?? [])].join(" · "), "debug-stack"), ...rows);
   return group;
 }
 
@@ -86,10 +86,11 @@ export function createDebugger(highlightLine) {
       el("debug-loop").textContent = point.ordinal;
       renderRegisters(point.registers, prior && point.step === prior.step + 1 ? prior.registers : undefined);
       el("debug-storage-title").textContent = point.deque ? "Memory" : "Stacks";
+      const cursors = point.banks.map(() => []);
+      point.cursors.forEach(({bank, age}, id) => cursors[bank].push(`c${id} at age ${age}`));
       const groups = point.deque
-        ? point.banks.map(({count, newest}, id) => storageGroup(`b${id}`, count, newest, true))
-        : [storageGroup("Main", point.mainDepth, point.mainTop, false),
-           storageGroup("Alternate", point.altDepth, point.altTop, false)];
+        ? point.banks.map(({count, newest}, id) => storageGroup(`m${id}`, count, newest, cursors[id]))
+        : [storageGroup("Main", point.mainDepth, point.mainTop), storageGroup("Alternate", point.altDepth, point.altTop)];
       el("debug-storage").replaceChildren(...(groups.length ? groups : [element("p", "No memory declared.", "debug-empty")]));
     }
     controls(false);

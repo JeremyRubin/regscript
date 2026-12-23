@@ -102,6 +102,9 @@ for (const {id: name} of signed) {
   if (name === "feature-tour") {
     checkFeatureTour(fixture.assembly, {program, stream, context: fixture.context}, finished);
     const initial = runner.debug({program, stream, context: fixture.context}, 0);
+    assert.deepEqual(initial.cursors, [{bank: 2, age: 0}, {bank: 3, age: 0}]);
+    assert.deepEqual(finished.cursors, [{bank: 2, age: 1}, {bank: 3, age: 1}]);
+    assert.equal(finished.registers[13], "2ab103a0ffa02aa003a0ffa0");
     assert.deepEqual(initial.banks[1], {count: 2, newest: ["", ""]});
     assert.deepEqual(finished.banks[1], {count: 1, newest: [""]});
   }
@@ -259,6 +262,22 @@ assert.equal(batchReceipt.spent, 11 + Math.ceil(batched.length / 8));
 const secondCall = runner.debug(batchInput, 3);
 assert.equal(secondCall.ordinal, 1);
 assert.equal(secondCall.registers[0], "78");
+
+// f0 advances the same write cursor through CALL and both visits of BATCH.
+const shared = assemble(`FILL(0) u8 m0[4] CURSORS(c0, c1);
+  ROUTINE f0 { BWRITE m0 c0+=1 r0; }
+  MAIN {
+    MOVE r0 b1; CALL f0;
+    BATCH(0..=1, f0:1) { INVOKE f0 c1+=1; }
+    BREAD r1 m0 c0; VERIFY_EQUAL r1 b1;
+    REPEAT(0..=1) { BREAD r2 m0 c0-=1; }
+  }`);
+const sharedInput = {program: shared, stream: hex("")};
+const sharedEnd = runner.debug(sharedInput, "end");
+assert.equal(sharedEnd.state, "accepted");
+assert.deepEqual(sharedEnd.banks[0].newest, ["00", "01", "01"]);
+assert.deepEqual(sharedEnd.cursors, [{bank: 0, age: 1}, {bank: 0, age: 2}]);
+assert.deepEqual(runner.debug(sharedInput, 0).cursors, [{bank: 0, age: 0}, {bank: 0, age: 0}]);
 
 // At input index zero, SINGLE still hashes output zero when a caboose is appended.
 const scopes = assemble("SIGHASH r0 DEFAULT; SIGHASH r1 SINGLE;", 0xe8);

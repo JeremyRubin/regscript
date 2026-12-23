@@ -9,16 +9,22 @@ typedef struct {
 } BankPreview;
 
 typedef struct {
+    uint32_t bank, age;
+} CursorPreview;
+
+typedef struct {
     uint32_t phase, offset, previous_offset, step;
     RsResult counters;
-    uint32_t cursor, main_depth, alt_depth, ordinal, bank_count;
+    uint32_t cursor, main_depth, alt_depth, ordinal, bank_count, cursor_count;
     RsSpan registers[RS_REGISTERS], main_top[STACK_PREVIEW], alt_top[STACK_PREVIEW];
     BankPreview banks[RS_DEQUE_BANKS];
+    CursorPreview cursors[255];
 } Snapshot;
 
-_Static_assert(offsetof(Snapshot, registers) == 14 * sizeof(uint32_t), "snapshot header ABI");
+_Static_assert(offsetof(Snapshot, registers) == 15 * sizeof(uint32_t), "snapshot header ABI");
 _Static_assert(sizeof(RsSpan) == 2 * sizeof(uint32_t), "wasm32 span ABI");
 _Static_assert(sizeof(BankPreview) == 7 * sizeof(uint32_t), "bank preview ABI");
+_Static_assert(RS_DEQUE_BANKS == 64 && sizeof(CursorPreview) == 2 * sizeof(uint32_t), "cursor preview ABI");
 
 static Snapshot snapshot;
 static int32_t stop_at = -1;
@@ -58,6 +64,12 @@ static void capture(const Machine *m)
     for (unsigned i = 0; i < RS_REGISTERS; ++i)
         snapshot.registers[i] = cell(w, i);
     if (m->deques) {
+        snapshot.cursor_count = m->deques->cursor_count;
+        for (unsigned id = 0; id < snapshot.cursor_count; ++id) {
+            CursorPreview *cursor = &snapshot.cursors[id];
+            cursor->bank = m->deques->cursor_banks[id];
+            memcpy(&cursor->age, m->deques->ages + id * sizeof(uint32_t), sizeof(uint32_t));
+        }
         snapshot.bank_count = m->deques->count;
         for (unsigned bank = 0; bank < snapshot.bank_count; ++bank) {
             BankPreview *preview = &snapshot.banks[bank];
