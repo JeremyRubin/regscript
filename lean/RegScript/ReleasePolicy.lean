@@ -2,7 +2,7 @@ import RegScript.ReleaseSliceExecution
 import RegScript.CSource.Header.Execution
 import RegScript.CSource.Site.Cache
 import RegScript.CSourceReleaseEffects
-import RegScript.CSource.Policy.Arithmetic
+import RegScript.ReleaseProduct
 import RegScript.CSource.Policy.Conversions
 import RegScript.CSource.Dispatch.Policy
 import RegScript.CSourceValueOperations
@@ -174,6 +174,8 @@ def policy (host : Host) (ords : List Nat) (_offset dst : Nat) : Op Unit := do
   let op ← codeByte
   if let some form := ReleaseSliceFields.policyForm op then
     return ← slice false host.program form ords.head? dst
+  if ReleaseProduct.handles op then
+    return ← ReleaseProduct.execute (effects ords.head?) op dst
   runArm false host ords op dst (ReleaseRoute.wireArm op)
 
 /-- Same concrete state, using the imported switch, C arithmetic and
@@ -182,6 +184,8 @@ def sourcePolicy (host : Host) (ords : List Nat) (_offset dst : Nat) : Op Unit :
   let op ← (ReleaseEffects.words ords.head?).codeByte
   if let some form := ReleaseSliceFields.policyForm op then
     return ← slice true host.program form ords.head? dst
+  if ReleaseProduct.handles op then
+    return ← ReleaseProduct.source (ReleaseEffects.words ords.head?) op dst
   HeaderProgram.policyCall op dst
     (fun kind dest => runArm true host ords kind dest (ReleaseRoute.route kind))
 
@@ -200,7 +204,7 @@ private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
 
 theorem sourcePolicy_eq (host : Host) (ords : List Nat) (offset dst : Nat) :
     sourcePolicy host ords offset dst = policy host ords offset dst := by
-  simp [sourcePolicy, slice_eq, HeaderProgram.policyCall_eq, policy, ReleaseEffects.words_eq,
+  simp [sourcePolicy, ReleaseProduct.source_eq, slice_eq, HeaderProgram.policyCall_eq, policy, ReleaseEffects.words_eq,
     effects, ReleaseRoute.route_eq, runArm_eq]
 
 end RegScript.ReleaseMachine

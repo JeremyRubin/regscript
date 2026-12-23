@@ -47,6 +47,28 @@ private def host : ReleaseMachine.Host where
   context := ⟨id, id, id, fun _ _ _ _ => false, fun _ _ => none, 0, 0, 0⟩
   schnorr := fun _ _ _ _ => none
 
+-- The framed handler starts after the one-tick dispatch charge.
+private def product (head : UInt8) (args : Bytes) (ticks : Nat) : Option ReleaseMachine.State :=
+  ReleaseMachine.sourceOrdinary host [] 0 head args
+    { registers := fun r => if r.val = 0 then List.replicate 8 255 else []
+      remaining := ticks
+      banks := [⟨⟨8,2,false⟩,[]⟩] }
+
+-- Both additions carry. The original r0 is used three times before
+-- either destination is written.
+#guard (product 0xb0 [12,1,0,0x11,0,0] 2).any fun s =>
+  s.remaining == 0 && s.registers 0 == ReleaseWords.word (2^64-3) &&
+    s.registers 1 == ReleaseWords.word 2
+#guard (product 0xb0 [12,1,0,0x11,0,0] 1).isNone
+#guard (product 0xb0 [12,16,0,0x11,0,0] 2).isNone
+#guard (product 0xb0 [12,1,0,0x11,0,1] 2).isNone
+#guard (product 0xb0 [12,1,0,0,0,0] 2).any fun s =>
+  s.registers 0 == List.replicate 8 255 && s.registers 1 == List.replicate 8 255
+#guard (product 0xb0 [0xb0,0,0x12] 1).any fun s =>
+  s.remaining == 0 && s.registers 0 == ReleaseWords.word (2^64-2)
+#guard (product 0xbf [0xbf,0,0x12] 1).any fun s =>
+  s.banks.map (·.values) == [[ReleaseWords.word 1,ReleaseWords.word (2^64-2)]]
+
 -- Fill unused routine bodies with JOINs. Leave room for a final
 -- two-byte instruction even when the requested length is 1 mod 66.
 private def padding (n : Nat) : Bytes :=

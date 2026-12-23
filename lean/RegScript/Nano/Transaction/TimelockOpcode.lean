@@ -100,7 +100,8 @@ theorem source_lock (host : ReleaseMachine.Host) (ords : List Nat) (pc dst : Nat
   simp only [ReleaseMachine.policy,ReleaseMachine.codeByte,code,bind,StateT.bind,pure,Option.bind_some]
   have arm : CSource.ReleaseRoute.wireArm mode.op = .timelock := by cases mode <;> rfl
   have other : ReleaseSliceFields.policyForm mode.op = none := by cases mode <;> rfl
-  rw [arm,other]
+  have plain : ReleaseProduct.handles mode.op = false := by cases mode <;> rfl
+  simp only [arm,other,plain,Bool.false_eq_true,if_false]
   have input_ : ReleaseMachine.input false ords {st with code:=sel::rest} =
       ReleaseMachine.source ords.head? sel {st with code:=rest} := rfl
   have stage (v : Bytes × ReleaseMachine.State) : (do

@@ -49,7 +49,7 @@ theorem explicitLoad (t : Layout width m) (fee : Nat → Body m) (code : UlebSel
 theorem namedSource (host : ReleaseMachine.Host) (os : List Nat) (pc : Nat) (h : UInt8) (st : State) (id : Fin 2)
     (hdr : h.toNat/16=11) : ReleaseMachine.ordinary host os pc h [35,0,id.val.toUInt8] st=
       some {st with code:=[],curve:=.named id} := by
-  rw [FramedPolicy.ordinary _ _ _ _ 35 _ _ hdr rfl]
+  rw [FramedPolicy.ordinary _ _ _ _ 35 _ _ hdr rfl rfl]
   have pair : id=0 ∨ id=1 := by have := id.isLt;apply Or.imp (fun e => Fin.ext e) (fun e => Fin.ext e);omega
   rcases pair with rfl|rfl <;>rfl
 

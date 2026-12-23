@@ -170,7 +170,11 @@ private theorem sliceBound (program : Bytes) (form : ReleaseSliceFields.Form) (o
   simp only [slice,ReleaseEffects.choose_eq,ReleaseEffects.takeCode_eq,effectSource,effectWrite,
     Bool.false_eq_true,if_false]
   fuel_steps
-attribute [local simp] policyBound sliceBound
+private theorem productBound (ord : Option Nat) (kind : UInt8) (dst : Nat) :
+    Bounded (ReleaseProduct.execute (effects ord) kind dst) := by
+  simp only [ReleaseProduct.execute,ReleaseProduct.store,effectCode,effectDebit,effectWrite]
+  fuel_steps
+attribute [local simp] policyBound sliceBound productBound
 private theorem policyExecution (host : Host) (ords : List Nat) (offset dst : Nat) : Bounded (policy host ords offset dst) := by
   unfold policy;fuel_steps
 

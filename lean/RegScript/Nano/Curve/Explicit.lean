@@ -17,7 +17,7 @@ theorem explicitSource (host : ReleaseMachine.Host) (os : List Nat) (offset : Na
     ReleaseMachine.ordinary host os offset h (35::b::fields) st=
       (WalkMeter.chargeState {st with code:=[]} (cost b.toNat) 0).bind (fun g =>
         if VM.validDomain b.toNat fields then some {g with curve:=.explicit b.toNat fields} else none) := by
-  rw [FramedPolicy.ordinary _ _ _ _ 35 _ _ fam rfl]
+  rw [FramedPolicy.ordinary _ _ _ _ 35 _ _ fam rfl rfl]
   change FramedPolicy.finish (ReleaseMachine.curve false host {st with code:=b::fields})=_
   have span : Wire.span (6*b.toNat) fields=some (fields,[]) := by simp [Wire.span,←extent]
   have nz : b.toNat≠0 := by omega

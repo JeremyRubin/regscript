@@ -128,7 +128,7 @@ specialize_service opHash256 from ReleaseMachine.hash256 using opInput_eq, choos
 private theorem boundaryService : @Packing.boundary State = @ReleaseWords.boundary State := by rw [Packing.boundary_eq]
 specialize_service opRunArm from ReleaseMachine.runArm using opInput_eq, opCurve_eq, opVerifySchnorr_eq, opHash256_eq, opBytesOp_eq, choose_eq, arithService, cArithService, Opcode.truth_eq, equalService, ValueNumber.operand_eq, Registers.debit_eq, boundaryService, Packing.timelock_eq, fetchCode_eq, readCompactCode_eq
 specialize_service opSlice from ReleaseMachine.slice using choose_eq, Fields.slice_eq, Registers.debit_eq, fetchCode_eq
-specialize_service opPolicy from ReleaseMachine.policy using opRunArm_eq, opSlice_eq
+specialize_service opPolicy from ReleaseMachine.policy using opRunArm_eq, opSlice_eq, effects_eq
 specialize_service opReadValue from ReleaseMachine.readValue using operand_eq
 specialize_service opDigits from ReleaseMachine.digits using opReadValue_eq, choose_eq, Fields.digits_eq, Registers.debit_eq
 specialize_service opJoinBits from ReleaseMachine.joinBits using opReadValue_eq, choose_eq, Fields.join_eq

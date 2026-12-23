@@ -41,7 +41,12 @@ theorem sourceValues (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8�
     | bytes k => cases k <;> rfl
     | logic k => cases k <;> rfl
     | _ => rfl
-  rw [sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ header other,ordinaryKind op,←step]
+  have plain : ReleaseProduct.handles (OrdinaryRow.opcode op) = false := by
+    cases op with
+    | bytes k => cases k <;> rfl
+    | logic k => cases k <;> rfl
+    | _ => rfl
+  rw [sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ header other plain,ordinaryKind op,←step]
   exact (FramedPolicy.completed _ _ (fun _ => rfl)).symm
 
 theorem sourceArithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
@@ -61,7 +66,11 @@ theorem sourceArithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) (short :
     have all : ∀ b : Fin 256,handles b.val → ReleaseSliceFields.policyForm b.val.toUInt8 = none := by
       decide +kernel
     simpa using all ⟨k.toNat,k.toNat_lt⟩ supported
-  rw [sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ header other,arithmeticKind k supported]
+  have plain : ReleaseProduct.handles k = false := by
+    have all : ∀ b : Fin 256,handles b.val → ReleaseProduct.handles b.val.toUInt8 = false := by
+      decide +kernel
+    simpa using all ⟨k.toNat,k.toNat_lt⟩ supported
+  rw [sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ header other plain,arithmeticKind k supported]
   change _=FramedPolicy.finish (ReleaseWords.arithmetic (effects ords.head?) k (h.toNat%16) t)
   rw [←step]
   exact (FramedPolicy.completed _ _ (fun _ => rfl)).symm

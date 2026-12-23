@@ -1216,13 +1216,19 @@ The [five records](RegScript/CSource/Policy/Code.lean) come from
 `numeric_operand`, `write_word`, `put_bool`, `product_high` and
 `arithmetic`. Each carries a proof that the imported source parses
 to that record and that release lookup selects it by name.
-For instance, after preprocessing, the signed comparison contains
-a typed shift of one by 63. The [evaluator](RegScript/CSource/Policy/Arithmetic.lean)
-checks the type of the XOR, the shift and the literal together.
-It also evaluates the explicit 32-bit truncations in the high
-product. `execute_eq` covers all 256 selectors, failed services and
-aliased destinations. The interpreter still assigns meaning to
-these C operations by hand.
+The [evaluator](RegScript/CSource/Policy/Arithmetic.lean) selects
+the unsigned comparison for declared memory and evaluates the
+explicit 32-bit truncations in the high product. `execute_eq`
+covers all 256 selectors, failed services and aliased destinations.
+
+The [packed product proof](RegScript/ReleaseProduct.lean) uses the
+same operand reader, high product and word writer. It proves that
+both carries in `MULADD` produce the exact unsigned result and that
+the source model and release handler write identical words in
+high-then-low order. The [source checks](RegScript/Verifier/Source/Policy.lean)
+compare the typed bodies of `rs_packed_product` and `rs_accumulate`
+with the Clang imports. The order of calls and the carry operations
+in the model are specified by hand.
 
 ### Can a value reader lose information about the code?
 

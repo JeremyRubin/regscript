@@ -213,10 +213,16 @@ def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : Rele
     exact fun _ => hash256 host ords dst
   all_goals opcodeSteps
 
+def product (ord : Option Nat) (kind : UInt8) (dst : Nat) :
+    Action ctx (ReleaseProduct.source (ReleaseMachine.effects ord) kind dst) := by
+  simp only [ReleaseProduct.source,ReleaseProduct.put,ReleaseArithmetic.read_eq,ReleaseArithmetic.put_eq]
+  normalizeOpcode
+  opcodeSteps
+
 def policy (host : Host) (ords : List Nat) (offset dst : Nat) :
     Action ctx (ReleaseMachine.sourcePolicy host ords offset dst) := by
   unfold ReleaseMachine.sourcePolicy HeaderProgram.policyCall
   normalizeOpcode
-  repeat' first | exact slice _ _ _ _ | exact policyArm _ _ _ _ _ | opcodeStep
+  repeat' first | exact slice _ _ _ _ | exact product _ _ _ | exact policyArm _ _ _ _ _ | opcodeStep
 
 end RegScript.CSource.Physical
