@@ -1368,8 +1368,11 @@ and the proof of `sourceOrdinary_eq`.
   run in the contextual reader. The [release interpreter](RegScript/ReleaseSliceExecution.lean)
   uses the same field decoder for execution. Main and routines read
   PROGRAM at absolute offsets in the decoded leaf. The [read schedule](RegScript/ExecutionRange.lean)
-  visits the instruction before the source range. The mounted circuit
-  still uses the earlier SLICE operand layout.
+  visits the instruction before the source range. The [mounted circuit](RegScript/Nano/Walk/Fields.lean)
+  reads the authenticated decoded length before copying program bytes.
+  [Execution checks](RegScript/Nano/Walk/FieldsChecks.lean) compare
+  the resulting register and balance against the release interpreter.
+  The general mounted equivalence proof still needs migration.
 * [`field`](RegScript/CSource/Value/Field.lean) reads the next byte
   only for a spanning field. For widths 1 through 8, the proof derives
   both address and shift bounds from the field fitting the input.

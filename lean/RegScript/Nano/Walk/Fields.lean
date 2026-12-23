@@ -1,5 +1,5 @@
-import RegScript.Nano.Walk.Value
-import RegScript.Nano.Segments.LiteralRow
+import RegScript.ReleaseSliceFields
+import RegScript.Nano.Walk.Payload
 
 namespace RegScript.NanoBase.WalkFields
 open OperandFrame ControlBranch
@@ -50,21 +50,47 @@ def emit (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8
     (dst : Nat) (map : RowSource (Width+Width)) : Plan m :=
   ((inputs t).loadPlan (output t) map).seq (WalkValue.write st (output t) (by omega) dst)
 
+/-- The decoded length can be smaller than the backing pin array. -/
+def programSlice (p : WalkPayload.Ports n m bs cs) (stack : 0<bs)
+    (length : Fin 64 → Fin m) (capacity : Nat) (dst : Fin 16) (start count : Nat) : Plan m :=
+  .word length capacity fun available =>
+    if start + count ≤ available then WalkPayload.putRow p stack dst (LiteralRow.pins p.code start count)
+    else WalkValue.fail
+
+/-- Resolve the ordinal before charging. PROGRAM reads use the authenticated
+leaf length and scalar reads use the selected value's length. -/
 def slice (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
-    (fee : Fee m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
-  .word (code (pc+1)) 255 fun flags =>
-    let a := (inputs t).inside left
-    WalkValue.source st a short fee (flags%64) (.word (rowSize a.pin) 520 fun size =>
-      .word (code (pc+2)) 255 fun start => .word (code (pc+3)) 255 fun len => .word (code (pc+4)) 255 fun out =>
-        let unit := if flags≥128 then 8 else 1
-        let take := fun ord =>
-          let offset := (start+ord*len)*unit
-          let bits := len*unit
-          if out>0 ∧ bits≤8*out ∧ offset+bits≤8*size then
-            (fee.plan (VM.units out)).seq (emit st t short dst (sliced size offset bits out))
-          else WalkValue.fail
-        if flags%128≥64 then .branch (st.pin (StoreFrame.ordinalPresent bs cs))
-          (.word (st.pin ∘ StoreFrame.ordinal bs cs) 255 take) WalkValue.fail else take 0)
+    (fee : Fee m) (program : Fin 16 → Nat → Nat → Plan m) (dst : Fin 16)
+    (spec : ReleaseSliceFields.Fields) : Plan m :=
+  let take := fun (ord : Nat) =>
+    let start := spec.start + ord * spec.length
+    if 0 < spec.width ∧ spec.width ≤ 520 then
+      (fee.plan (VM.units spec.width)).seq (
+        if spec.program then program dst start spec.length
+        else if spec.width ≤ 255 then
+          let a := (inputs t).inside left
+          WalkValue.source st a short fee spec.selector.toNat (.word (rowSize a.pin) 520 fun size =>
+            let unit := if spec.bytes then 8 else 1
+            let offset := start * unit
+            let bits := spec.length * unit
+            if bits ≤ 8*spec.width ∧ offset+bits ≤ 8*size then
+              emit st t short dst.val (sliced size offset bits spec.width)
+            else WalkValue.fail)
+        else WalkValue.fail)
+    else WalkValue.fail
+  if spec.indexed then .branch (st.pin (StoreFrame.ordinalPresent bs cs))
+    (.word (st.pin ∘ StoreFrame.ordinal bs cs) 255 take) WalkValue.fail else take 0
+
+def sliceFields (code : UlebSelect.BytePins m) (pc : Nat) (form : ReleaseSliceFields.Form)
+    (next : ReleaseSliceFields.Fields → Plan m) : Plan m :=
+  let decode := fun raw => match ReleaseSliceFields.decode form raw with
+    | some spec => next spec
+    | none => WalkValue.fail
+  .word (code pc) 255 fun a => .word (code (pc+1)) 255 fun b =>
+    .word (code (pc+2)) 255 fun c =>
+      let triple := [a.toUInt8,b.toUInt8,c.toUInt8]
+      if ReleaseSliceFields.size form = 3 then decode triple
+      else .word (code (pc+3)) 255 fun d => decode (triple ++ [d.toUInt8])
 
 def splitDigits (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
     (fee : Fee m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
@@ -88,11 +114,18 @@ def joinBits (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short
             (emit st t short dst (joined asize bsize shift out)))))
 
 def plan (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
-    (fee : Fee m) (code : UlebSelect.BytePins m) (next : UInt8 → Nat → Nat → Plan m)
+    (fee : Fee m) (code : UlebSelect.BytePins m) (program : Fin 16 → Nat → Nat → Plan m)
+    (next : UInt8 → Nat → Nat → Plan m)
     (h : UInt8) (pc len : Nat) : Plan m :=
   let dst := h.toNat%16
   match h.toNat/16 with
-  | 3 => if len=5 then slice st t short fee code dst pc else WalkValue.fail
+  | 3 => if len=4 then sliceFields code (pc+1) .short
+      (slice st t short fee program ⟨dst,Nat.mod_lt _ (by decide)⟩) else WalkValue.fail
+  | 11 => .word (code (pc+1)) 255 fun kind =>
+      match ReleaseSliceFields.policyForm kind.toUInt8 with
+      | some form => if len=6 then sliceFields code (pc+2) form
+          (slice st t short fee program ⟨dst,Nat.mod_lt _ (by decide)⟩) else WalkValue.fail
+      | none => next h pc len
   | 4 => if len=5 then joinBits st t short fee code dst pc else WalkValue.fail
   | 9 => if len=5 then splitDigits st t short fee code dst pc else WalkValue.fail
   | _ => next h pc len

@@ -137,7 +137,10 @@ def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Han
   let next := WalkPayload.plan p (by decide) arms.ordinary
   let next := fun (h : UInt8) pc len => if h.toNat/16=10 then
     WalkSum.plan p.source p.code p.store p.scratch sum (by decide) p.fee h pc len else next h pc len
-  let fields := WalkFields.plan p.store fields (by decide) p.fee (fun off i => p.source.pin (p.code off i)) next
+  let length := fun i => p.source.pin ((PresentedScan.authenticated s).pin (PresentedFrame.programLengthPin s i))
+  let program := WalkFields.programSlice p (by decide) length (PresentedDirectory.capacity s)
+  let fields := WalkFields.plan p.store fields (by decide) p.fee
+    (fun off i => p.source.pin (p.code off i)) program next
   let charge := fun (fuel calls blocks : Nat) => PresentedWalk.chargePlan s 64 cells w ⟨fuel.toUInt32,0,calls.toUInt32,blocks.toUInt32⟩
   (⟨WalkHashOps.plan p hashing (by decide) charge fields⟩ : TapeWalk.Handlers _)
 
