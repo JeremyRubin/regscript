@@ -514,6 +514,7 @@ to add or remove entries.
 | Assembly | Execution |
 | --- | --- |
 | `SIZE (dst:dest) (src:scalar)` | Return the byte length as an eight-byte word. |
+| `SIZE (dst:dest) PROGRAM` | Return `BE(D,8)`, where `D` is the byte length of the entire authenticated decoded program. |
 | `JOIN (dst:dest) (segments:vector)` | Concatenate the segments. Require at most 520 output bytes. |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8[1..255])]` | Extract a field from the source using the units and output width described below. |
 | `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:u16[1..520])` | Copy `length` bytes from the authenticated decoded program. |
@@ -526,6 +527,20 @@ to add or remove entries.
 | `INVERT (dst:dest) (src:scalar)` | XOR each byte with `ff`. |
 | `EQUAL (dst:dest) (a:scalar) (b:scalar)` | Return the boolean result of comparing the byte strings. |
 | <a id="op-verify-equal"></a>`VERIFY_EQUAL (lhs:reg) (rhs:equality-source)` | Compare register `lhs` with a scalar source or a hex literal of up to 255 bytes. Fail on inequality. |
+
+`SIZE` and `SLICE` accept `PROGRAM` as a special source. It includes
+the directory, all stored routine bodies and main. Byte zero is the
+directory header, the same origin as for `SIGHASH` with `CODEPOSITION`.
+Witness framing, stream, control block, annex and compression data
+lie outside this address space. Neither operation on `PROGRAM`
+advances the witness cursor.
+
+`SIZE r0 PROGRAM;` returns the same length in a routine as in main.
+A routine shared across programs of different sizes can use
+`PACKCOMPACT r1 r0;` to obtain the length field for the current
+TapLeaf preimage. To construct a successor, first adjust the size
+for all bytes removed and inserted, including any changes to internal
+length fields, then apply `PACKCOMPACT` to the new size.
 
 For either `SLICE` source, an indexed unit requires an active loop.
 Add the innermost ordinal times `length` to `start` to get the
@@ -541,18 +556,11 @@ assembler uses the number of bytes needed for the field width, with
 a minimum of one byte in bit mode. Use `PAD` for a zero-length slice
 in byte mode to request a nonzero output width.
 
-For `PROGRAM`, byte zero is the directory header, the same origin
-as for `SIGHASH` with `CODEPOSITION`. The range can include the
-directory, routines, main, literal data and the slice instruction
-itself. Witness framing, stream, control block, annex and compression
-data lie outside this address space. Only `SLICE` accepts `PROGRAM`,
-in byte units without `PAD`.
-
-On execution, require `1 ≤ length ≤ 520` and
-`offset + length ≤ D`, where `D` is the decoded program size and
-`offset` is the effective offset. Copy those bytes in order without
-advancing the witness cursor. Apply the
+A `PROGRAM` slice uses byte units without `PAD`. On execution,
+require `1 ≤ length ≤ 520` and `offset + length ≤ D`, where `offset`
+is the effective offset. Copy the bytes in order, applying the
 [execution page rules](#execution-page-reads) to the source range.
+The range can include literal data and the slice instruction itself.
 For example, this five-byte program copies itself into `r0`.
 
 ```text
@@ -1035,6 +1043,7 @@ bytes. A zero length fails when the loop executes.
 | Assembly | Wire layout |
 | --- | --- |
 | `SIZE (dst:dest) (src:scalar)` | `b0+dst 0b scalar(src)` |
+| `SIZE (dst:dest) PROGRAM` | `b0+dst 0b 0f` |
 | `JOIN (dst:dest) (segments:vector)` | `60+dst vector(segments)` |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8[1..255])]` | `30+dst flags start length` or `b0+dst 00 flags start length out` |
 | `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:u16[1..520])` | `30+dst flags start length` or `b0+dst op fields[4]` |
@@ -1061,6 +1070,9 @@ bytes. A zero length fails when the loop executes.
 | `HASH256 (dst:dest) (src:scalar)` | `b0+dst 0e scalar(src)` |
 | `CHAIN (dst:dest) (state:scalar[n]) (start:scalar[0..8]) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst scalar(state) scalar(start) end widths vector(segments)` |
 | `PATH (dst:dest) (prefix:scalar) (index:scalar[0..8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
+
+Only `SIZE` interprets the source byte `0f` as `PROGRAM`. It remains
+unassigned as a scalar selector.
 
 For `SLICE` with `PROGRAM`, select the encoding by the two immediates
 before applying any loop ordinal.
@@ -1357,7 +1369,7 @@ length `L` of those segments.
 | `MUL` | 1 for the full product, including both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
-| `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `TIMELOCK` | Zero |
+| `READ`, `JOIN_BITS`, both forms of `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `TIMELOCK` | Zero |
 
 The destination `push(b0)` and vector groups `pop(b0):N` pay the
 containing instruction's charges.
@@ -1431,6 +1443,8 @@ each intersected page once in increasing order is sufficient.
   lengths and execute only the selected arm. For `REPEAT`, visit its
   header once per entry and execute its body once per iteration.
   Skipping a body generates no instruction reads from that body.
+* `SIZE` with `PROGRAM` uses the authenticated length `D`. Only the
+  three instruction bytes generate execution reads.
 * For a `PROGRAM` slice, finish reading the instruction, then visit
   the source bytes in increasing offset order, even for cached data.
   A backward read needs the source pages to remain live. A forward
@@ -1815,6 +1829,24 @@ Each row is a complete program with an empty witness stream.
 | `08 02 52 11 5d 00 03 01 01 00 00 01 00` | Fail during the scan. Binding `c0:b0` requires an explicit layout. |
 | `09 81 10 bc de 1f 02 52 11 5d 00 03 01 01 00 00 01 00` | Succeed. The 519,996 live one-byte slots leave exactly four bytes for `c0`. Changing `bc` to `bd` exceeds the limit. |
 | `00 2f 01 11 20 01 22 b0 a2 40 b1 70 c1 81 11 b2 70 c2 81 22` | Succeed. Push `11` at the back and `22` at the front. Two back pops return `11` then `22`. |
+
+### Program size examples
+
+These complete programs use an empty witness stream.
+
+| Program bytes (hex) | Result |
+| --- | --- |
+| `00 b0 0b 0f` | Succeed. Write `00 00 00 00 00 00 00 04` to `r0`. Charge one entry tick and one dispatch tick. |
+| `00 bf 0b 0f b0 70 c0 88 00 00 00 00 00 00 00 10` | Succeed. Push the size to `b0`, pop it into `r0` and verify the 16-byte program length. |
+| `00 b0 15 0f` | Fail on execution. `MOVE` requires a scalar and `0f` is unassigned there. |
+
+For a routine shared across five states, concatenate `08 03 b0 0b 0f 22`,
+a one-byte length `n`, `n` zero bytes and `5c 00 b1 2c 00`. Main
+loads the literal into `r2` and calls `f0`. The routine writes the
+program size to `r0`. Main then writes its CompactSize encoding to
+`r1`. For `n` from 239 through 243 the decoded lengths are 251
+through 255 bytes. The routine bytes stay fixed. As the program
+grows from 252 to 253 bytes, `r1` changes from `fc` to `fd fd 00`.
 
 ### Program slice examples
 
