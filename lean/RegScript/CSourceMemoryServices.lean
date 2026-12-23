@@ -29,7 +29,7 @@ def key (sel : UInt8) (inLoop : Bool) : Selector :=
   let i := sel.toNat
   if h : i < 15 then .reg ⟨i,h⟩
   else if 16 ≤ i ∧ i < 32 then .bytes [(i-16).toUInt8]
-  else if 32 ≤ i ∧ i < 48 then .bytes (List.replicate (i-32) 0)
+  else if 32 ≤ i ∧ i < 48 then .bytes (List.replicate (RestrictedC.zeroLength i) 0)
   else if i = 48 ∧ inLoop then .ordinal
   else if 64 ≤ i ∧ i < 128 then .bank ((i-64)/8) (i%8) else .invalid
 
@@ -60,7 +60,7 @@ def source (ord : Option Nat) (sel : UInt8) : Op Bytes := do
   | .ordinal => return [(← liftM ord).toUInt8]
   | .invalid => failure
   | .bank id mode =>
-    bankSelector.lookup mode (liftM ord) (bankCount id) (read id)
+    bankSelector.lookup mode (liftM ord) (bankCount id) (peek id)
 
 theorem source_eq (ord : Option Nat) (sel : UInt8) :
     source ord sel = ReleaseMachine.source ord sel := by
@@ -76,7 +76,7 @@ theorem source_eq (ord : Option Nat) (sel : UInt8) :
   by_cases valid : 64 ≤ i ∧ i < 128 <;>
     simp [source, decode_eq, key, ReleaseMachine.source, show sel.toNat = i from rfl,
       reg, small, zero, ordinal, valid, selector_code, RestrictedC.selectorProgram, RestrictedC.BankSelector.lookup,
-      bankCount, read_eq, guard, failure] <;> rfl
+      bankCount, guard, failure] <;> rfl
 
 def operand (e : Effects σ) : Step σ Bytes :=
   operandCode.eval e.codeByte e.source
