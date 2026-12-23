@@ -178,12 +178,14 @@ def build(directory):
                     label="RegScript feature tour", description="Follow 2a through the instructions, rebuild the program’s TapLeaf hash and verify a signed spend."),
                dict(id="hashlock", group="Getting started", doc="web/editor/reference", kind="local",
                     label="SHA-256 hashlock", description="A three-instruction program that checks the hash of seven bytes.")]
-    for key, stream, label, description in EMBEDDED_EXAMPLES:
-        source = Path(__file__).with_name(key + ".reg").read_text()
-        write_json(directory / (key + ".json"), dict(assembly=source, streamHex=stream, leafVersion=DEQUE_LEAF_VERSION))
-        entries.append(dict(id=key, group="Embedded programs", doc="web/editor/reference", kind="local",
-                            label=label, description=description, regscriptOnly=True))
     for group, documents in GROUPS:
+        if group == "Transaction introspection":
+            for key, stream, label, description in EMBEDDED_EXAMPLES:
+                source = Path(__file__).with_name(key + ".reg").read_text()
+                write_json(directory / (key + ".json"),
+                           dict(assembly=source, streamHex=stream, leafVersion=DEQUE_LEAF_VERSION))
+                entries.append(dict(id=key, group="Embedded programs", doc="web/editor/reference", kind="local",
+                                    label=label, description=description, regscriptOnly=True))
         for doc, examples in documents:
             for key, label, description in examples:
                 write_json(directory / (key + ".json"), fixtures.pop(key))
