@@ -499,10 +499,10 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0):
     return False
 
 
-def scan_program(code):
+def scan_program(code, *, debit=None):
     """Return directory, routine depth summaries and structural SUCCESS."""
     reader = _Reader(code, 0, len(code))
-    directory = read_directory(reader)
+    directory = read_directory(reader, debit=debit)
     routines = []
     for start, end in directory.routines:
         if routines and routines[-1].start == start:
@@ -1235,13 +1235,12 @@ class PackedMachine(_DequeMachine):
     packed = True
 
     def execute(self, code):
-        self.directory, self.routines, success = scan_program(code)
-        count = len(self.directory.cursor_banks)
-        self.debit(_units(len(code), 8) + len(self.directory.regions) + len(self.directory.routines))
+        self.debit(_units(len(code), 8))
+        self.directory, self.routines, success = scan_program(code, debit=self.debit)
         if success:
             return
         self.banks = self.directory.allocate()
-        self.ages = array("I", [0]) * count
+        self.ages = array("I", [0]) * len(self.directory.cursor_banks)
         self.run(code, self.directory.main_start, len(code))
         self.finish()
 

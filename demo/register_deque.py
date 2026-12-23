@@ -156,9 +156,11 @@ def _descriptor(reader):
     return size, arity, mask
 
 
-def read_directory(reader):
+def read_directory(reader, *, debit=None):
     """Validate every body range before the scanner can accept a marker."""
     count, routines, contribution = read_directory_header(reader)
+    if debit is not None:
+        debit(count + routines)
     regions = tuple((reader.routine_uint(), reader.routine_uint()) for _ in range(count))
     cursor_banks = _cursor_banks(regions, ScriptFailure)
     descriptors = [_descriptor(reader) for _ in range(routines)]

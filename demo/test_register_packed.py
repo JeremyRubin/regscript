@@ -157,6 +157,14 @@ class PackedReceiptTests(unittest.TestCase):
         return execute_register(code, [b""], tx.control_block, sighash_context=tx.context,
                                 compute_ticks=ticks)
 
+    def test_entry_and_directory_charged_before_body_scan(self):
+        # One tick each for entry, the region and the malformed routine.
+        code = deque_program([(1, 1)], b"", routines=[Routine(b"\xb0")])
+        with self.assertRaisesRegex(ScriptFailure, "work budget exhausted"):
+            self.spend(code, 2)
+        with self.assertRaisesRegex(ScriptFailure, "missing operand"):
+            self.spend(code, 3)
+
     def test_specstr_table(self):
         from hashlib import sha256
         from register_encoding import verify_equal
