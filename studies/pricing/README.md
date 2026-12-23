@@ -142,3 +142,40 @@ and paired operands and all modes, the largest medians were 36.9
 ns/tick at 35 bytes and 52.0 ns/tick at 520 bytes. The vector path
 reads full 16-byte groups, then uses the scalar loop for the tail.
 These figures do not bound portable builds or cold memory traffic.
+
+### Packed replay and additional operations
+
+The [repeat run](packed-repeat.csv) and [93 additional cases](packed-supplement.csv)
+used the same ARM64 build settings after the Lean build finished. The
+459 original programs matched the NEON run in raw bytes, compact bytes,
+dispatches and ticks. All 552 cases checked native balances against
+Python. Run the two groups separately from the repository root.
+
+```sh
+make -C interpreter bench
+python3 -B studies/pricing/packed.py interpreter/build/regscript_bench
+python3 -B studies/pricing/packed.py interpreter/build/regscript_bench --supplement
+```
+
+The additional cases cover the three word formats, CompactSize packing,
+program reads, byte and bit slices, digit extraction, equality, all-zero
+boolean inputs and both ends of a queue. The bytes column gives the size
+of each setup value. Bit slices start at bit one and take up to 255 bits.
+DIGITS reads up to 64 eight-bit fields. Queue pairs perform 4,096
+insertions and 4,096 removals so occupancy stays bounded. Their times
+per dispatch average both operations. All reported times include setup.
+
+| Operation on 520-byte inputs | Source | ns/dispatch | ns/tick |
+| --- | --- | ---: | ---: |
+| HAMMING | Register | 35.01 | 32.785 |
+| NOT on all zeros | Register | 164.46 | 2.491 |
+| BREAD | Memory | 15.09 | 0.229 |
+| BWRITE | Memory | 15.27 | 0.231 |
+| PUSHFRONT and POPFRONT | Memory | 17.74 | 0.269 |
+
+The largest median in the repeat run was 46.203 ns/tick for the
+520-byte LINF reduction with a memory source and a broadcast byte.
+The largest additional median was 13.663 ns/tick for SIZE PROGRAM.
+The gap between charged copies and reductions persists with hot data.
+Testing cold bank access and other CPU architectures remains necessary
+before using these measurements to set a portable price.

@@ -13,7 +13,8 @@ sys.path.insert(0, str(ROOT / "demo"))
 from fips205_spend import make_p2mr_transaction
 from p2mr_transport import encode_program as compress, decode_program
 from register_deque import deque_program
-from register_encoding import Reduction, constant, hash_segments, reduce_bytes
+from register_encoding import (Reduction, constant, digits, hash_segments, program_slice,
+                               reduce_bytes, slice_value, verify_equal)
 from register_fips205 import static_repeat
 from register_vm import DEQUE_LEAF_VERSION, PackedMachine
 
@@ -43,8 +44,34 @@ def cases():
         yield "BWRITE", n, "memory", bytes.fromhex("b0 a6 00 00")
 
 
+def supplemental_cases():
+    yield "SIZE_PROGRAM", 8, "program", bytes.fromhex("b2 0b 0f")
+    yield "SPECSTR", 8, "literal", bytes.fromhex("22 ff 00")
+    yield "VERIFY", 8, "register", bytes.fromhex("52 00")
+    yield "PACKCOMPACT", 8, "register", bytes.fromhex("b2 2c 00")
+    yield "COUNT", 8, "memory", bytes.fromhex("b2 90")
+    for fmt, label in enumerate(("scriptnum", "ule", "ube")):
+        for source, src in (("register", 0), ("memory", 64)):
+            yield "PACK_" + label, 8, source, bytes([0xb2, 0x2e, src, fmt])
+            yield "UNPACK_" + label, 8, source, bytes([0xb2, 0x2d, src, fmt])
+    for n in (1, 8, 35, 64, 128, 255, 520):
+        yield "SLICE_PROGRAM", n, "program", program_slice(2, 0, n)
+        if n <= 255:
+            yield "SLICE_BYTES", n, "register", slice_value(2, 0, 0, n, byte_units=True)
+        yield "SLICE_BITS", n, "register", slice_value(2, 0, 1, min(255, 8*n - 1))
+        for source, src in (("register", 0), ("memory", 64)):
+            yield "DIGITS", n, source, digits(2, src, 0, 8, min(n, 64))
+            yield "VERIFY_EQUAL", n, source, verify_equal(0, src)
+            yield "NOT_ZERO", n, source, bytes([0xb2, 10, src])
+        # Pair each insertion with a removal to keep occupancy constant.
+        yield "PUSH_POP", n, "memory", bytes.fromhex("b0 60 b2 70")
+        yield "PUSHFRONT_POPFRONT", n, "memory", bytes.fromhex("b0 a2 40 b2 80")
+
+
 def measure(binary, name, n, source, instruction, samples):
     data = bytes((i * 37 + 5) % 256 for i in range(n))
+    if name == "NOT_ZERO":
+        data = bytes(n)
     setup = constant(0, data) + constant(1, data[::-1])
     if source == "memory":
         setup += bytes.fromhex("b1 60 b0 60")
@@ -54,7 +81,8 @@ def measure(binary, name, n, source, instruction, samples):
     leaf = tx.context.authenticate_leaf(code, tx.control_block)
     vm = PackedMachine([b""], tx.context, leaf, None, 4_000_000, research=False)
     vm.execute(code)
-    if vm.dispatched != 4099 + 2 * (source == "memory"):
+    visits = 8192 if name in ("PUSH_POP", "PUSHFRONT_POPFRONT") else 4096
+    if vm.dispatched != visits + 3 + 2 * (source == "memory"):
         raise AssertionError("unexpected dispatch count")
     ticks = 4_000_000 - vm.budget
     fixture = "\n".join((code.hex(), "", tx.control_block.hex(), "", bytes(32).hex(),
@@ -74,9 +102,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--samples", type=int, default=5)
+    parser.add_argument("--supplement", action="store_true", help="measure packing, slices and queue operations")
     args = parser.parse_args()
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(("op", "bytes", "source", "raw", "compact", "dispatches", "ticks",
                      "ns_per_spend", "ns_per_dispatch", "ns_per_tick"))
-    for case in cases():
+    for case in supplemental_cases() if args.supplement else cases():
         writer.writerow(measure(args.binary, *case, args.samples))
