@@ -34,8 +34,11 @@ function positionLine(reveal) {
   const style = getComputedStyle(source);
   const height = parseFloat(style.lineHeight);
   const top = parseFloat(style.paddingTop) + (debugLine - 1) * height;
-  if (reveal && (top < source.scrollTop || top + height > source.scrollTop + source.clientHeight)) {
-    source.scrollTop = Math.max(0, top - source.clientHeight / 3);
+  if (reveal) {
+    const margin = 2 * height;
+    if (top < source.scrollTop) source.scrollTop = Math.max(0, top - margin);
+    else if (top + height > source.scrollTop + source.clientHeight)
+      source.scrollTop = top + height + margin - source.clientHeight;
   }
   const marker = el("debug-line");
   marker.style.height = height + "px";

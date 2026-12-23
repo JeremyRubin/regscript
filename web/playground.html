@@ -91,15 +91,15 @@
         </section>
         <section id="debug-panel" class="debug-card" aria-label="Step-by-step debugger" hidden>
           <div class="debug-heading"><p class="field-label">Debugger</p><button type="button" id="debug-close" aria-label="Close debugger">Close</button></div>
-          <h2 id="debug-status" aria-live="polite"></h2>
-          <p id="debug-location" aria-live="polite"></p>
-          <code id="debug-instruction" hidden></code>
-          <p id="debug-help"></p>
           <div class="debug-controls" role="group" aria-label="Debugger controls">
             <button id="debug-prev" class="button" type="button" disabled>Back</button>
             <button id="debug-next" class="button primary" type="button" disabled>Step</button>
             <button id="debug-finish" class="button" type="button" disabled>Finish</button>
           </div>
+          <h2 id="debug-status" aria-live="polite"></h2>
+          <p id="debug-location" aria-live="polite"></p>
+          <code id="debug-instruction" hidden></code>
+          <p id="debug-help"></p>
           <p id="debug-last"></p>
           <div id="debug-state" hidden>
             <dl class="result-stats debug-stats">
