@@ -33,6 +33,12 @@ const hashlock = await readFixture("hashlock");
 assert.ok(runner.run({program: assemble(hashlock.assembly, hashlock.leafVersion), stream: hex(hashlock.streamHex)}).ok,
   "the published playground hashlock accepts its witness");
 
+function checkNamedAssembly(name, program, leafVersion) {
+  const source = disassemble(program, leafVersion);
+  assert.doesNotMatch(source, /\bRAW\b/, name + " has a named instruction for every opcode");
+  assert.deepEqual(assemble(source, leafVersion), program, name + " disassembly round-trip");
+}
+
 const signed = examples.filter(example => example.kind === "signed");
 for (const {id: name} of signed) {
   const fixture = await readFixture(name);
@@ -41,7 +47,9 @@ for (const {id: name} of signed) {
     assert.ok(program.length < 200, name + " exceeds 199 script bytes");
   const leafVersion = parseInt(fixture.context.controlHex.slice(0, 2), 16) & 0xfe;
   assert.equal(leafVersion, 0xda, name + " spends the declared-bank leaf");
-  assert.deepEqual(assemble(fixture.assembly ?? disassemble(program, leafVersion), leafVersion), program, name + " assembly round-trip");
+  checkNamedAssembly(name, program, leafVersion);
+  if (fixture.assembly)
+    assert.deepEqual(assemble(fixture.assembly, leafVersion), program, name + " published assembly");
   const stream = hex(fixture.streamHex);
   const execute = (updates = {}) => runner.run({program, stream, context: fixture.context, ...updates});
   const result = execute();
@@ -251,6 +259,7 @@ const introspection = new Map();
 for (const {id} of examples.filter(example => example.kind === "introspection")) {
   const fixture = await readFixture(id);
   const input = {program: hex(fixture.programHex), stream: hex(fixture.streamHex), context: fixture.context};
+  checkNamedAssembly(id, input.program, 0xda);
   assert.deepEqual(assemble(fixture.assembly, 0xda), input.program, id + " published assembly");
   const result = runner.run(input);
   assert.ok(result.ok && !result.successMarker, id);
