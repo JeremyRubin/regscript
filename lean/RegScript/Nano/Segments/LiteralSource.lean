@@ -1,7 +1,7 @@
 import RegScript.Nano.Segments.ReadSource
 import RegScript.Nano.Payload.Compact
 import RegScript.FrameGeometry
-import RegScript.Nano.Meter.MeterCharge
+import RegScript.Nano.Segments.FrameResult
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 600000
@@ -30,19 +30,6 @@ def literal (inline : Bool) (dst : Nat) (input : Bytes) (st : State) : Option St
   let paid ← WalkMeter.chargeState {st with code:=[]} (VM.units n) 0
   let advanced := if inline then paid else {paid with stream:=rest.drop n}
   return (← ReleaseMachine.write dst (rest.take n) advanced).2
-
-/-- Writes preserve the instruction suffix used by frame closure. -/
-theorem frameResult (dst : Nat) (v : Bytes) (st : State) :
-    ((ReleaseMachine.write dst v st).bind fun x => (if x.2.code.isEmpty=true then some () else none).bind fun _ => some x.2)=
-      if st.code.isEmpty then (ReleaseMachine.write dst v st).bind (fun pair => some pair.2) else none := by
-  cases wrote : ReleaseMachine.write dst v st with
-  | none => simp
-  | some pair =>
-    obtain ⟨⟨⟩,t⟩ := pair
-    have fields := congrArg State.code (MountedTrace.writeFields _ _ _ _ wrote)
-    have held : t.code=st.code := fields
-    simp only [Option.bind_some,held]
-    split <;> rfl
 
 set_option linter.unusedSimpArgs false in
 theorem literalSource (inline : Bool) (host : Host) (os : List Nat) (off : Nat) (h : UInt8) (args : Bytes) (st : State)

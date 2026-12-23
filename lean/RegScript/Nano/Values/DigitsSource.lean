@@ -1,4 +1,4 @@
-import RegScript.Nano.Segments.LiteralSource
+import RegScript.Nano.Segments.FrameResult
 import RegScript.Nano.Program.FramedPolicy
 import RegScript.Nano.Operand.Bounds
 
