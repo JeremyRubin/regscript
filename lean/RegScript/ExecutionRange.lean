@@ -31,7 +31,7 @@ def enter (d : Directory) (base : Nat) (e : Effects σ)
     let paid ← original (e.debit 1 s)
     let services := batchEffects e plain ords ifs
     let u ← batch services (fun id ord => call (ord::ords) ifs id)
-      d.routines.length start n (tail.drop 1) (e.dispatch paid)
+      d.routines.length start n tail (e.dispatch paid)
     return .atom u
   | .special (.call id) _ => do
     read start n

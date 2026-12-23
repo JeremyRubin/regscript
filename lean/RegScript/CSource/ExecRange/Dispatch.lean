@@ -26,7 +26,7 @@ private def batchEffects (e : Effects σ) (call : Invoke σ) (ords : List Nat) (
 private def batch (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
     (d : Directory) (tail : Bytes) (s : σ) : Option σ :=
   (ReleaseBatch.replayFrame (batchEffects e call ords ifs) d.routines.length
-    (tail.drop 1) s).map Prod.fst
+    tail s).map Prod.fst
 
 private theorem batch_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
     (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8) (tail rest : Bytes)

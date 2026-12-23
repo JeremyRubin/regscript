@@ -6,6 +6,10 @@ namespace RegScript.ReleaseControl
 theorem loop_operands (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) (tail body rest : Bytes)
     (read : frame d defn n h tail = some (.ordinary (.loop count body rest))) : tail.head?=some count ∧ body.length < 256 := by
   unfold frame at read
+  by_cases call : h = 0x5c <;> simp only [call, if_true, if_false] at read
+  · cases tail <;> simp [Option.bind_eq_some_iff] at read
+  by_cases batch : h = 0x5d <;> simp only [batch, if_true, if_false] at read
+  · simp [Option.bind_eq_some_iff] at read
   by_cases family : h.toNat / 16 != 11
   · simp [family, Option.bind_eq_some_iff] at read
     exact CSource.ExecuteControl.loop_operands read
@@ -16,10 +20,6 @@ theorem loop_operands (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) 
       simp only [family, Bool.false_eq_true, if_false] at read
       split at read
       · cases read
-      split at read
-      · simp [Option.bind_eq_some_iff] at read
-      split at read
-      · simp [Option.bind_eq_some_iff] at read
       split at read
       · exact False.elim (bankFrame_ne_ordinary _ _ _ _ read)
       simp [Option.bind_eq_some_iff] at read

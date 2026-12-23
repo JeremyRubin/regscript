@@ -40,28 +40,18 @@ theorem frame_read {d : Directory} {k loops : Nat} {h : UInt8} {tail : Bytes} {f
     (ok : frame (restricted d k) false loops h tail = some f) :
     frame d false loops h tail = some f := by
   unfold frame at ok ⊢
-  split at ok <;> rename_i base
-  · rw [if_pos base]; exact ok
-  rw [if_neg base]
-  cases tail with
-  | nil => cases ok
-  | cons kind args =>
-    dsimp only at ok ⊢
-    split at ok <;> rename_i marker
-    · rw [if_pos marker]; exact ok
-    rw [if_neg marker]
-    split at ok <;> rename_i batch
-    · rw [if_pos batch]
-      simp only [bind,Option.bind_eq_some_iff] at ok ⊢
-      obtain ⟨u,test,⟨b,rest⟩,read,eq⟩ := ok
-      exact ⟨u,test,(b,rest),(batch_read (d := d) (k := k) read).1,eq⟩
-    rw [if_neg batch]
-    exact ok
+  by_cases call : h = 0x5c <;> simp only [call, if_true, if_false] at ok ⊢
+  · exact ok
+  by_cases batch : h = 0x5d <;> simp only [batch, if_true, if_false] at ok ⊢
+  · simp only [bind,Option.bind_eq_some_iff] at ok ⊢
+    obtain ⟨u,test,⟨b,rest⟩,read,eq⟩ := ok
+    exact ⟨u,test,(b,rest),(batch_read (d := d) (k := k) read).1,eq⟩
+  exact ok
 
 theorem replay_fits {d : Directory} {k loops : Nat} {h : UInt8} {tail rest : Bytes}
     {b : ReleaseBatch.Batch}
     (ok : frame (restricted d k) false loops h tail = some (.special (.batch b) rest)) :
-    ∃ raw, ReleaseBatch.nativeRaw d.routines.length (tail.drop 1) = some (raw,rest) ∧
+    ∃ raw, ReleaseBatch.nativeRaw d.routines.length tail = some (raw,rest) ∧
       raw.banks = b.banks ∧ raw.banks.length ≤ k ∧ BatchCursor.Named raw.arities :=
   (batch_read (d := d) (k := k) (ReleaseControl.batch_wire _ _ _ _ _ _ _ ok)).2
 

@@ -48,6 +48,24 @@ theorem frameBound (d : Directory) (k loops : Nat) (h : UInt8) (tail : Bytes) (f
     (ok : frame d false loops h tail = some f) :
     frame (restricted d k) false loops h tail = if width f ≤ k then some f else none := by
   unfold frame at ok ⊢
+  by_cases call : h = 0x5c <;> simp only [call, if_true, if_false] at ok ⊢
+  · have same : width f = 0 := by
+      cases tail with
+      | nil => simp at ok
+      | cons id rest =>
+        simp [Option.bind_eq_some_iff] at ok
+        obtain ⟨_,_,rfl⟩ := ok
+        rfl
+    rw [same,if_pos (Nat.zero_le _)]
+    exact ok
+  by_cases batch : h = 0x5d <;> simp only [batch, if_true, if_false] at ok ⊢
+  · simp only [bind,Option.bind_eq_some_iff] at ok
+    obtain ⟨u,guarded,⟨b,rest⟩,got,eq⟩ := ok
+    cases eq
+    simp only [guarded,bind,Option.bind_some,restricted]
+    rw [show 520000-(520000-min (520000-d.bankBytes) (4*k)) = min (520000-d.bankBytes) (4*k) from available d k,
+      readBound _ _ _ _ _ _ _ got]
+    by_cases cap : b.banks.length ≤ k <;> simp [width,atom,cap]
   by_cases base : h.toNat / 16 != 11
   · simp only [base,if_true] at ok ⊢
     simp only [bind,Option.bind_eq_some_iff] at ok
@@ -63,31 +81,13 @@ theorem frameBound (d : Directory) (k loops : Nat) (h : UInt8) (tail : Bytes) (f
         cases ok
         simp [width]
       rw [if_neg policyMarker]
-      split at ok <;> rename_i batch
-      · rw [if_pos batch]
+      split at ok <;> rename_i bank
+      · rw [if_pos bank,bank_width _ _ _ _ ok,if_pos (Nat.zero_le _)]
+        exact ok
+      · rw [if_neg bank]
         simp only [bind,Option.bind_eq_some_iff] at ok
-        obtain ⟨u,guarded,⟨b,rest⟩,got,eq⟩ := ok
-        cases eq
-        simp only [guarded,bind,Option.bind_some,restricted]
-        rw [show 520000-(520000-min (520000-d.bankBytes) (4*k)) = min (520000-d.bankBytes) (4*k) from available d k,
-          readBound _ _ _ _ _ _ _ got]
-        by_cases cap : b.banks.length ≤ k <;> simp [width,atom,cap]
-      · rw [if_neg batch]
-        split at ok <;> rename_i call
-        · rw [if_pos call]
-          have same : width f = 0 := by
-            simp only [bind,Option.bind_eq_some_iff] at ok
-            obtain ⟨_,_,⟨id,rest⟩,_,_,_,eq⟩ := ok; cases eq; rfl
-          rw [same,if_pos (Nat.zero_le _)]
-          exact ok
-        · rw [if_neg call]
-          split at ok <;> rename_i bank
-          · rw [if_pos bank,bank_width _ _ _ _ ok,if_pos (Nat.zero_le _)]
-            exact ok
-          · rw [if_neg bank]
-            simp only [bind,Option.bind_eq_some_iff] at ok
-            obtain ⟨fr,got,eq⟩ := ok
-            cases eq; simp [got,width]
+        obtain ⟨fr,got,eq⟩ := ok
+        cases eq; simp [got,width]
 
 theorem rangeBound (d : Directory) (k fuel off : Nat) (depth : Depth) (wire : Bytes)
     (rev code : List Instr) (ok : scanRange d false fuel off depth wire rev = .code code) :
