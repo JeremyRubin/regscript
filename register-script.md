@@ -1606,6 +1606,58 @@ outputs and checks transaction and block validity.
 
 ## Reference Implementation and Test Vectors
 
+### Scan vectors for the revised encoding
+
+Assume an authenticated `da` leaf with one empty stream item.
+Each row gives **main only**. Prefix it with `00` for the complete program.
+
+| Program bytes (hex) | Result |
+| --- | --- |
+| `53 11 02 01 52 20 f0` | Succeed. The false arm contains `SUCCESS`. The true arm's failing `VERIFY` never executes. |
+| `20 01 f0 52 20` | Fail during execution. The `f0` is a one-byte literal, and `VERIFY` receives the empty string. |
+| `20 02 f0` | Fail during the scan. The two-byte literal is truncated. |
+| `f0 20 02` | Succeed at the first byte. |
+| `20 02 b0 0f` | Succeed after execution. The two literal bytes are data. |
+| `10 1f 00` | Succeed after execution. Hash the empty vector. |
+| `10 1f` | Fail during the scan. The separate selector count is missing. |
+| `10 3f f0` | Fail during execution. The single selector `f0` is unassigned. |
+| `10 1f 01 00 f0` | Fail during the scan. A count of one must be packed into `width_count`. |
+| `c0 80` | Succeed after execution. The empty register matches the empty literal. |
+| `53 11 00 04 c0 ff 01 f0` | Fail during the scan. The skipped arm uses a nonminimal literal length. |
+| `30 00 00 00 c0 81 00` | Succeed after execution. A zero-bit slice of `r0` gives one zero byte. |
+| `30 80 00 00` | Fail during execution. The inferred byte width is zero. |
+| `30 90 00 02 f0` | Fail during the scan. The two-byte width equals the default. |
+| `b0 00 00 00 00 01 f0` | Fail during the scan. The short register form can encode this slice. |
+| `b0 00 10 00 01 01 c0 81 00` | Succeed after execution. Slice one bit from the one-byte constant zero. |
+| `90 20 04 00 c0 81 00` | Succeed after execution. Extract one five-bit digit from the one-byte constant zero. |
+| `b0 b1 12 13 c0 88 00 00 00 00 00 00 00 06 c1 28` | Succeed after execution. Multiply two by three and check both eight-byte halves. |
+| `bf b0` | Fail during the scan. Both source bytes of `MUL` are missing. |
+| `b0 40 f0` | Fail during the scan. The second age byte is missing. |
+| `53 11 00 04 b0 40 f0 ff` | Succeed after execution. Both age bytes are data in the skipped arm. |
+| `54 52 20` | Succeed at the one-byte marker before reaching `VERIFY`. |
+| `bf 23` | Succeed at an unassigned operation in family `b`. |
+| `bf 40 00 f0` | Fail during the scan. A memory operation requires a named register. |
+| `55 00 02` | Succeed at the unassigned curve ID 2. |
+| `55 00 fd 02 00 f0` | Fail during the scan. The ID has a nonminimal CompactSize encoding. |
+| `b0 25 11 13 c0 81 02` | Succeed after execution. The XOR of the one-byte constants `01` and `03` is `02`. |
+| `b0 13` | Succeed at the two-byte marker. |
+| `5c 00 f0` | Fail during the scan. The empty directory declares no routine `f0`. |
+| `5a 80 52 20` | Fail during execution. The reserved timelock consumes `80` as its operand and the subsequent `VERIFY` fails. |
+
+### Directory and position examples
+
+These rows give **complete programs**. Assume the default contribution
+unless the first byte sets bit 7.
+
+| Program bytes (hex) | Result |
+| --- | --- |
+| `00` | Empty program. |
+| `3f 00` | Reject the long encoding of two zero counts. |
+| `3f 08 02 00 00 00 00 00 00 00 52 11 5c 07` | Eight routines share `VERIFY b1;`. Main calls the last one. |
+| `00 d2 41` | The `SIGHASH` position is 1. |
+| `80 80 01 d2 41` | The contribution is 128 CU. The `SIGHASH` position is 3. |
+| `08 02 d2 41 5c 00 5c 00` | Both calls use the same `SIGHASH` at position 2. |
+
 ### Reference interpreter and fixtures at revision `6d32903a`
 
 The reference interpreter authenticates and scans the leaf, executes
