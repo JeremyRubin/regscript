@@ -7,7 +7,8 @@ from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
 from register_vm import STACK_LEAF_VERSION, execute_register
 from script_vm import ScriptFailure
-from shrincs_spend import branches, replay, stateful_program, stateless_program
+from shrincs_spend import branches, replay
+from shrincs_packed import stateful_program, stateless_program
 from witness_stream import pack_stream
 
 
@@ -24,7 +25,7 @@ class ShrincsSpendTests(unittest.TestCase):
 
     def test_specified_byte_templates(self):
         draft = (Path(__file__).resolve().parents[1] / "shrincs-signatures.md").read_text()
-        policies = (("stateful", stateful_program(self.public_key, declared=True)),
+        policies = (("stateful", stateful_program(self.public_key)),
                     ("stateless", stateless_program(self.public_key)))
         for name, code in policies:
             section = draft.split(f"**{name.capitalize()} program ", 1)[1]

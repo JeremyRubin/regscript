@@ -11,7 +11,7 @@ import compact_wots
 import golf_wots
 import layered_ring
 import layered_ring_program
-import shrincs_spend
+import shrincs_packed
 import wct_compact
 import wct_fast
 import yukon_packed
@@ -204,10 +204,10 @@ def shrincs(reference_path):
     reference = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(reference)
     # A separate fixture key keeps the stateful leaf index unique to this spend.
-    seed = sha256(b"SHRINCS named banks / secret").digest() + sha256(b"SHRINCS named banks / seed").digest()[:16]
+    seed = sha256(b"SHRINCS packed leaf / secret").digest() + sha256(b"SHRINCS packed leaf / seed").digest()[:16]
     secret, public = reference.shrincs_keygen(seed, bytes([1, 8]))
-    policies = [deque_program([(16, 32)], shrincs_spend.stateful_program(public, declared=True)),
-                deque_program([(16, 35)], shrincs_spend.stateless_program(public))]
+    policies = [deque_program([(16, 32)], shrincs_packed.stateful_program(public)),
+                deque_program([(16, 35)], shrincs_packed.stateless_program(public))]
     for i, name in enumerate(("shrincs-stateful", "shrincs-stateless")):
         sibling = tapleaf(policies[1 - i])
         def sign(message):
