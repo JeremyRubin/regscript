@@ -1,3 +1,4 @@
+import RegScript.Nano.Walk.Product
 import RegScript.ReleaseSliceFields
 import RegScript.Nano.Walk.Payload
 
@@ -113,7 +114,8 @@ def joinBits (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short
           zeroAbove (inputs t) left asize (8*out-shift) (zeroAbove (inputs t) right bsize (min shift (8*out))
             (emit st t short dst (joined asize bsize shift out)))))
 
-def plan (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
+def plan (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m)
+    (product : Layout ProductALU.width m) (short : 8≤bs)
     (fee : Fee m) (code : UlebSelect.BytePins m) (program : Fin 16 → Nat → Nat → Plan m)
     (next : UInt8 → Nat → Nat → Plan m)
     (h : UInt8) (pc len : Nat) : Plan m :=
@@ -125,7 +127,8 @@ def plan (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8
       match ReleaseSliceFields.policyForm kind.toUInt8 with
       | some form => if len=6 then sliceFields code (pc+2) form
           (slice st t short fee program ⟨dst,Nat.mod_lt _ (by decide)⟩) else WalkValue.fail
-      | none => next h pc len
+      | none => if ReleaseProduct.handles kind.toUInt8 then
+          ProductALU.plan st product short fee code dst kind.toUInt8 pc len else next h pc len
   | 4 => if len=5 then joinBits st t short fee code dst pc else WalkValue.fail
   | 9 => if len=5 then splitDigits st t short fee code dst pc else WalkValue.fail
   | _ => next h pc len

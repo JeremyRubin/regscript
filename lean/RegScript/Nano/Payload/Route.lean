@@ -41,6 +41,7 @@ theorem route (s : PresentedFrame.Shape) (cs extra : Nat) (next : Handlers (Pres
   change eval (.word ((PresentedWalk.pins s 64 cs (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
   rw [selected _ _ k]
   have other : ReleaseSliceFields.policyForm kind.code = none := by cases kind <;> rfl
-  simp only [UInt8.ofNat_toNat,other,if_neg (by decide : ¬11=10)]
+  have plain : ReleaseProduct.handles kind.code = false := by cases kind <;> decide
+  simp only [UInt8.ofNat_toNat,other,plain,Bool.false_eq_true,if_false,if_neg (by decide : ¬11=10)]
 
 end RegScript.NanoBase.WalkPayload

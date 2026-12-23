@@ -11,7 +11,7 @@ namespace RegScript.NanoBase.PresentedExecution
 open OperandFrame CandidateProbe PooledEntry
 
 abbrev fieldWork := WalkFields.width+WalkSum.width
-private abbrev active := max fieldWork WalkHashOps.width
+private abbrev active := max (max fieldWork WalkHashOps.width) ProductALU.width
 private abbrev shared := max FreshBank.count active
 abbrev workspace (extra : Nat) := shared+extra
 abbrev Machine (s : PresentedFrame.Shape) (cells extra : Nat) := PresentedWalk.size s 64 cells (workspace extra)
@@ -105,10 +105,14 @@ private def streamWire (s : PresentedFrame.Shape) (pc : Nat) (i : Fin 8) :=
 private def live (s : PresentedFrame.Shape) (cells extra : Nat) :=
   let w := workspace extra
   ((PresentedWalk.extension s 64 cells w).inside (Product.left shared extra)).inside
-    (Layout.slice 0 (by simpa using Nat.le_max_right FreshBank.count active) : Layout active shared)
+    (Layout.slice 0 (by simpa only [Nat.zero_add] using Nat.le_max_right FreshBank.count active) : Layout active shared)
+
+def productArea (s : PresentedFrame.Shape) (cells extra : Nat) :=
+  (live s cells extra).inside (Layout.slice 0 (by
+    simpa only [Nat.zero_add] using Nat.le_max_right (max fieldWork WalkHashOps.width) ProductALU.width) : Layout ProductALU.width active)
 
 def numbers (s : PresentedFrame.Shape) (cells extra : Nat) :=
-  (live s cells extra).inside (Layout.slice 0 (by simpa using Nat.le_max_left fieldWork WalkHashOps.width) : Layout fieldWork active)
+  (live s cells extra).inside (Layout.slice 0 (by simpa only [Nat.zero_add] using Nat.le_trans (Nat.le_max_left fieldWork WalkHashOps.width) (Nat.le_max_left _ ProductALU.width)) : Layout fieldWork active)
 
 def fieldArea (s : PresentedFrame.Shape) (cells extra : Nat) :=
   (numbers s cells extra).inside (Product.left WalkFields.width WalkSum.width)
@@ -126,7 +130,7 @@ def ports (s : PresentedFrame.Shape) (cells extra : Nat) : WalkPayload.Ports (Pr
     streamWire s,s.stream,PresentedWalk.streamPosition s 64 cells w,store,scratch,fee⟩
 
 def hashWork (s : PresentedFrame.Shape) (cells extra : Nat) :=
-  (live s cells extra).inside (Layout.slice 0 (by simpa using Nat.le_max_right fieldWork WalkHashOps.width) : Layout WalkHashOps.width active)
+  (live s cells extra).inside (Layout.slice 0 (by simpa only [Nat.zero_add] using Nat.le_trans (Nat.le_max_right fieldWork WalkHashOps.width) (Nat.le_max_left _ ProductALU.width)) : Layout WalkHashOps.width active)
 
 def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :=
   let w := workspace extra
@@ -139,7 +143,7 @@ def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Han
     WalkSum.plan p.source p.code p.store p.scratch sum (by decide) p.fee h pc len else next h pc len
   let length := fun i => p.source.pin ((PresentedScan.authenticated s).pin (PresentedFrame.programLengthPin s i))
   let program := WalkFields.programSlice p (by decide) length (PresentedDirectory.capacity s)
-  let fields := WalkFields.plan p.store fields (by decide) p.fee
+  let fields := WalkFields.plan p.store fields (productArea s cells extra) (by decide) p.fee
     (fun off i => p.source.pin (p.code off i)) program next
   let charge := fun (fuel calls blocks : Nat) => PresentedWalk.chargePlan s 64 cells w ⟨fuel.toUInt32,0,calls.toUInt32,blocks.toUInt32⟩
   (⟨WalkHashOps.plan p hashing (by decide) charge fields⟩ : TapeWalk.Handlers _)

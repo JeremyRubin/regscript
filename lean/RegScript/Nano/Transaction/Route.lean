@@ -41,7 +41,9 @@ private theorem readPolicy (s : PresentedFrame.Shape) (cells extra : Nat)
   rw [readByte _ op f _ byte]
   have other : ReleaseSliceFields.policyForm op = none := by
     rcases used with ⟨mode,rfl⟩|rfl|rfl <;> first | rfl | cases mode <;> rfl
-  simp only [UInt8.ofNat_toNat,other,family,if_neg (by decide : ¬11=10),WalkPayload.plan]
+  have plain : ReleaseProduct.handles op = false := by
+    rcases used with ⟨mode,rfl⟩|rfl|rfl <;> first | decide | cases mode <;> decide
+  simp only [UInt8.ofNat_toNat,other,plain,Bool.false_eq_true,if_false,family,if_neg (by decide : ¬11=10),WalkPayload.plan]
   change eval (.word ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
   rw [readByte _ op f _ byte]
   rcases used with ⟨mode,rfl⟩|rfl|rfl
