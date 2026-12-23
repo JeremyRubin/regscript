@@ -188,11 +188,28 @@ operands and the annotations themselves are only part of the
 notation. Literal punctuation, such as the parentheses in
 `REPEAT(0..=3)`, is part of the assembly.
 
-Square brackets around an operand or clause mark it optional, as
-in `[PAD (out:u8[1..255])]`. Inside a type, brackets specify a
-size or inclusive range. `u8[1..255]` restricts the numeric value,
-while `hex[0..520]` counts decoded bytes and `scalar[8]` requires
-the resolved value to be exactly eight bytes.
+Angle brackets bound a number. Square brackets after a type bound
+its length in bytes. A double underscore gives an exact byte length.
+
+| Notation | What it requires |
+| --- | --- |
+| `u8<1..=255>` | A number from 1 through 255. |
+| `hex[0..=520]` | A hex literal that decodes to 0 through 520 bytes. |
+| `scalar[0..=8]` | A source that resolves to 0 through 8 bytes. |
+| `scalar__8` | A source that resolves to exactly 8 bytes. |
+
+The range `0..=8` includes 8, as in `REPEAT(0..=8)`. The
+[program slice](#naming-program-bytes) `@data[0..8]` stops before
+byte 8.
+
+For `scalar__n` in `CHAIN`, the digest width `n` comes from the pair
+`w:n`. Width checks use the bytes supplied by the source. For example,
+`b1` supplies one byte, so it fails the `scalar__8` check in
+`PACKCOMPACT`. As a `word-source` in `ADD`, it supplies the word for 1.
+
+Square brackets around a whole clause mark it optional. For
+`[PAD (out:u8<1..=255>)]`, omit the clause or write `PAD` followed
+by a number from 1 through 255.
 
 #### Operand types
 
@@ -578,15 +595,15 @@ unless stated otherwise.
 
 | Assembly | Execution |
 | --- | --- |
-| <a id="op-const"></a>`CONST (dst:dest) (hex:hex[0..520]) [AS (name:label)]` | Store the literal bytes. The length is 0–520 bytes. |
+| <a id="op-const"></a>`CONST (dst:dest) (data:hex[0..=520]) [AS (name:label)]` | Store the literal bytes. The length is 0–520 bytes. |
 | `SPECSTR (dst:dest) (id:string-id)` | Store the byte string assigned to `id`. |
-| <a id="op-read"></a>`READ (dst:dest) (count:u8[1..255])` | Read `count` bytes from the witness stream. Require `1 ≤ count ≤ 255`. |
+| <a id="op-read"></a>`READ (dst:dest) (count:u8<1..=255>)` | Read `count` bytes from the witness stream. Require `1 ≤ count ≤ 255`. |
 | `ARG (dst:dest)` | Read a CompactSize length in 0–520 from the witness stream, then read that many bytes. |
 | `LOAD32 (dst:dest)` | Read four witness bytes as an unsigned little-endian integer and return its eight-byte word. |
 | `LOADCOMPACT (dst:dest)` | Read a shortest-form CompactSize integer from the witness and return its eight-byte word. All uint64 values are allowed. |
-| `PACKCOMPACT (dst:dest) (src:scalar[8])` | Require an eight-byte value. Serialize its unsigned value in shortest-form CompactSize. |
+| `PACKCOMPACT (dst:dest) (src:scalar__8)` | Require an eight-byte value. Serialize its unsigned value in shortest-form CompactSize. |
 | `UNPACK (dst:dest) (src:scalar) (format:word-format)` | Decode bytes in the selected format and return an eight-byte word. |
-| `PACK (dst:dest) (src:scalar[8]) (format:word-format)` | Require an eight-byte value and serialize it in the selected format. |
+| `PACK (dst:dest) (src:scalar__8) (format:word-format)` | Require an eight-byte value and serialize it in the selected format. |
 
 Each assigned `SPECSTR` loads a 32-byte constant. IDs 0 through 5
 give the SHA256 digest of the exact ASCII name in the table, without a
@@ -665,11 +682,11 @@ to add or remove entries.
 | `SIZE (dst:dest) (src:scalar)` | Return the byte length as an eight-byte word. |
 | `SIZE (dst:dest) PROGRAM` | Return `BE(D,8)`, where `D` is the byte length of the entire authenticated decoded program. |
 | `JOIN (dst:dest) (segments:vector)` | Concatenate the segments. Require at most 520 output bytes. |
-| `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8[1..255])]` | Extract a field from the source using the units and output width described below. |
+| `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8<1..=255>)]` | Extract a field from the source using the units and output width described below. |
 | <a id="op-slice"></a>`SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | Copy `length` bytes from the authenticated decoded program. |
 | `SLICE (unit:byte-unit) (dst:dest) PROGRAM (range:program-range)` | Assemble the same instruction using the selected offset and length. |
-| `JOIN_BITS (dst:dest) (high:scalar[0..8]) (low:scalar[0..8]) (shift:u8[0..64]) (out:u8[1..8])` | Both sources have at most eight bytes. Return `BE((high << shift) + low,out)` using their unsigned values. Require `shift ≤ 64`, `low < 2^shift`, and `1 ≤ out ≤ 8`. |
-| `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8[1..8]) (count:u8[1..64])` | Read `count` consecutive unsigned `width`-bit fields of `src`, starting at bit `offset`. Return one byte per field, in order. Require `1 ≤ width ≤ 8`, `1 ≤ count ≤ 64`, and that the fields fit the source. |
+| `JOIN_BITS (dst:dest) (high:scalar[0..=8]) (low:scalar[0..=8]) (shift:u8<0..=64>) (out:u8<1..=8>)` | Both sources have at most eight bytes. Return `BE((high << shift) + low,out)` using their unsigned values. Require `shift ≤ 64`, `low < 2^shift`, and `1 ≤ out ≤ 8`. |
+| `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8<1..=8>) (count:u8<1..=64>)` | Read `count` consecutive unsigned `width`-bit fields of `src`, starting at bit `offset`. Return one byte per field, in order. Require `1 ≤ width ≤ 8`, `1 ≤ count ≤ 64`, and that the fields fit the source. |
 | `BYTEREV (dst:dest) (src:scalar)` | Reverse the order of bytes, preserving the bit order within each byte. |
 | `XOR (dst:dest) (a:scalar) (b:scalar)` | Apply bitwise XOR as described below. |
 | `AND (dst:dest) (a:scalar) (b:scalar)` | Apply bitwise AND as described below. |
@@ -863,7 +880,7 @@ digit sums, ranges and differences between strings.[^reductions]
 
 | Assembly | Execution |
 | --- | --- |
-| `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..520]) (rhs:reduction-source) (out:u8[1..8])` | Reduce the paired bytes as specified below and return `BE(result,out)`. |
+| `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..=520]) (rhs:reduction-source) (out:u8<1..=8>)` | Reduce the paired bytes as specified below and return `BE(result,out)`. |
 
 Read `lhs` as a string of $n$ unsigned bytes, $0 \le n \le 520$.
 Pair each byte $x$ with the immediate byte $y$ or with the byte $y$
@@ -898,9 +915,9 @@ does not fit the requested output width.
 
 | Assembly | Execution |
 | --- | --- |
-| <a id="op-hash"></a>`HASH (dst:dest) (n:u8[1..32]) (segments:vector)` | Hash the concatenated segments with SHA256 and return the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
-| `CHAIN (dst:dest) (state:scalar[n]) (start:scalar[0..8]) (end:u8) (widths:width-pair) (segments:vector)` | Apply an addressed hash chain as defined below. |
-| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | Fold an addressed binary Merkle path as defined below. |
+| <a id="op-hash"></a>`HASH (dst:dest) (n:u8<1..=32>) (segments:vector)` | Hash the concatenated segments with SHA256 and return the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
+| `CHAIN (dst:dest) (state:scalar__n) (start:scalar[0..=8]) (end:u8) (widths:width-pair) (segments:vector)` | Apply an addressed hash chain as defined below. |
+| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | Fold an addressed binary Merkle path as defined below. |
 
 For double SHA256, hash the full first digest. For example,
 `HASH r0 32 r1 r2; HASH r0 32 r0;` computes double SHA256 of
@@ -951,7 +968,7 @@ the parent address usable in an enclosing tree.
 | <a id="op-sighash"></a>`SIGHASH (dst:dest) (type:hash-type)` | Return the 32-byte transaction signature digest for the selected hash type. |
 | `LOADCURVE (curve:curve-name)` | Select the named curve. |
 | `LOADCURVE EXPLICIT (p:curve-field) (a:curve-field) (b:curve-field) (Gx:curve-field) (Gy:curve-field) (n:curve-field)` | Install six explicit parameters in `C`. Each assembly parameter is a hex literal and all six have the same byte width. |
-| `BIP340SCHNORR (dst:dest) (key:scalar[w]) (signature:scalar[2w]) (message:scalar[32])` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
+| `BIP340SCHNORR (dst:dest) (key:scalar__w) (signature:scalar__2w) (message:scalar__32)` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
 
 In these signatures, `w` is the selected curve’s coordinate width in
 bytes. The companion curve BIP specifies the supported domains and
@@ -1013,10 +1030,10 @@ executing input's `nSequence`, both unsigned 32-bit integers.
 
 | Assembly | Execution |
 | --- | --- |
-| `TIMELOCK ABS_HEIGHT (amount:scalar[0..5])` | `amount ≤ L < 500000000` (block height) |
-| `TIMELOCK REL_BLOCKS (amount:scalar[0..5])` | Bit 22 of `S` is clear and `amount ≤ (S & 0xffff)` (blocks) |
-| `TIMELOCK ABS_TIME (amount:scalar[0..5])` | `500000000 ≤ amount ≤ L` (Unix timestamp in seconds) |
-| `TIMELOCK REL_TIME512 (amount:scalar[0..5])` | Bit 22 of `S` is set and `amount ≤ (S & 0xffff)` (512-second intervals) |
+| `TIMELOCK ABS_HEIGHT (amount:scalar[0..=5])` | `amount ≤ L < 500000000` (block height) |
+| `TIMELOCK REL_BLOCKS (amount:scalar[0..=5])` | Bit 22 of `S` is clear and `amount ≤ (S & 0xffff)` (blocks) |
+| `TIMELOCK ABS_TIME (amount:scalar[0..=5])` | `500000000 ≤ amount ≤ L` (Unix timestamp in seconds) |
+| `TIMELOCK REL_TIME512 (amount:scalar[0..=5])` | Bit 22 of `S` is set and `amount ≤ (S & 0xffff)` (512-second intervals) |
 
 Both absolute modes require `S ≠ 0xffffffff`. Both relative modes require
 transaction version ≥ 2, interpreted as an unsigned 32-bit integer,
@@ -1302,15 +1319,15 @@ byte.
 
 | Assembly | Wire layout |
 | --- | --- |
-| `CONST (dst:dest) (hex:hex[0..520]) [AS (name:label)]` | `20+dst CompactSize(len(hex)) hex` |
+| `CONST (dst:dest) (data:hex[0..=520]) [AS (name:label)]` | `20+dst CompactSize(len(data)) data` |
 | `SPECSTR (dst:dest) (id:string-id)` | `20+dst ff CompactSize(id)` |
-| `READ (dst:dest) (count:u8[1..255])` | `00+dst count` |
+| `READ (dst:dest) (count:u8<1..=255>)` | `00+dst count` |
 | `ARG (dst:dest)` | `b0+dst 01` |
 | `LOAD32 (dst:dest)` | `b0+dst 2a` |
 | `LOADCOMPACT (dst:dest)` | `b0+dst 2b` |
-| `PACKCOMPACT (dst:dest) (src:scalar[8])` | `b0+dst 2c scalar(src)` |
+| `PACKCOMPACT (dst:dest) (src:scalar__8)` | `b0+dst 2c scalar(src)` |
 | `UNPACK (dst:dest) (src:scalar) (format:word-format)` | `b0+dst 2d scalar(src) format` |
-| `PACK (dst:dest) (src:scalar[8]) (format:word-format)` | `b0+dst 2e scalar(src) format` |
+| `PACK (dst:dest) (src:scalar__8) (format:word-format)` | `b0+dst 2e scalar(src) format` |
 | `IF (condition:word-source) { … } [ELSE { … }]` | `53 scalar(condition) CompactSize(t) CompactSize(f) true_body false_body` |
 | `REPEAT(0..=(last:u8)) { … }` | `50 last length body` |
 | `VERIFY (src:scalar)` | `52 scalar(src)` |
@@ -1339,10 +1356,10 @@ bytes. A zero length fails when the loop executes.
 | `SIZE (dst:dest) (src:scalar)` | `b0+dst 0b scalar(src)` |
 | `SIZE (dst:dest) PROGRAM` | `b0+dst 0b 0f` |
 | `JOIN (dst:dest) (segments:vector)` | `60+dst vector(segments)` |
-| `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8[1..255])]` | `30+dst flags start length` or `b0+dst 00 flags start length out` |
+| `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8<1..=255>)]` | `30+dst flags start length` or `b0+dst 00 flags start length out` |
 | `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | `30+dst flags start length` or `b0+dst op fields[4]` |
-| `JOIN_BITS (dst:dest) (high:scalar[0..8]) (low:scalar[0..8]) (shift:u8[0..64]) (out:u8[1..8])` | `40+dst scalar(high) scalar(low) shift out` |
-| `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8[1..8]) (count:u8[1..64])` | `90+dst fields[2] offset` |
+| `JOIN_BITS (dst:dest) (high:scalar[0..=8]) (low:scalar[0..=8]) (shift:u8<0..=64>) (out:u8<1..=8>)` | `40+dst scalar(high) scalar(low) shift out` |
+| `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8<1..=8>) (count:u8<1..=64>)` | `90+dst fields[2] offset` |
 | `BYTEREV (dst:dest) (src:scalar)` | `b0+dst 29 scalar(src)` |
 | `XOR (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 25 scalar(a) scalar(b)` |
 | `AND (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 26 scalar(a) scalar(b)` |
@@ -1359,10 +1376,10 @@ bytes. A zero length fails when the loop executes.
 | `MULADD (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source) (c:word-source) (d:word-source)` | `b0+lowDst 0c highDst scalar(a) scalar(b) scalar(c) scalar(d)` |
 | `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 06 scalar(a) scalar(b)` |
 | `LT (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 07 scalar(a) scalar(b)` |
-| `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..520]) (rhs:reduction-source) (out:u8[1..8])` | `a0+dst scalar(lhs) rhs mode_width` |
-| `HASH (dst:dest) (n:u8[1..32]) (segments:vector)` | `10+dst width_count [q] selectors` |
-| `CHAIN (dst:dest) (state:scalar[n]) (start:scalar[0..8]) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst scalar(state) scalar(start) end widths vector(segments)` |
-| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
+| `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..=520]) (rhs:reduction-source) (out:u8<1..=8>)` | `a0+dst scalar(lhs) rhs mode_width` |
+| `HASH (dst:dest) (n:u8<1..=32>) (segments:vector)` | `10+dst width_count [q] selectors` |
+| `CHAIN (dst:dest) (state:scalar__n) (start:scalar[0..=8]) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst scalar(state) scalar(start) end widths vector(segments)` |
+| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
 
 For `REDUCE`, bit 7 of `mode_width` is zero for a literal `rhs` byte
 and one for `scalar(rhs)`. Bits 6–3 give the reduction code and bits
@@ -1450,11 +1467,11 @@ bit 7 for `leaf` and clear it for `node`. The last field is
 | `SIGHASH (dst:dest) (type:hash-type)` | `d0+dst type` |
 | `LOADCURVE (curve:curve-name)` | `55 00 CompactSize(id)` |
 | `LOADCURVE EXPLICIT (p:curve-field) (a:curve-field) (b:curve-field) (Gx:curve-field) (Gy:curve-field) (n:curve-field)` | `55 width p a b Gx Gy n` |
-| `BIP340SCHNORR (dst:dest) (key:scalar[w]) (signature:scalar[2w]) (message:scalar[32])` | `b0+dst 24 scalar(key) scalar(signature) scalar(message)` |
-| `TIMELOCK ABS_HEIGHT (amount:scalar[0..5])` | `56 scalar(amount)` |
-| `TIMELOCK REL_BLOCKS (amount:scalar[0..5])` | `57 scalar(amount)` |
-| `TIMELOCK ABS_TIME (amount:scalar[0..5])` | `58 scalar(amount)` |
-| `TIMELOCK REL_TIME512 (amount:scalar[0..5])` | `59 scalar(amount)` |
+| `BIP340SCHNORR (dst:dest) (key:scalar__w) (signature:scalar__2w) (message:scalar__32)` | `b0+dst 24 scalar(key) scalar(signature) scalar(message)` |
+| `TIMELOCK ABS_HEIGHT (amount:scalar[0..=5])` | `56 scalar(amount)` |
+| `TIMELOCK REL_BLOCKS (amount:scalar[0..=5])` | `57 scalar(amount)` |
+| `TIMELOCK ABS_TIME (amount:scalar[0..=5])` | `58 scalar(amount)` |
+| `TIMELOCK REL_TIME512 (amount:scalar[0..=5])` | `59 scalar(amount)` |
 
 `SIGHASH` encodes `DEFAULT`, `ALL`, `NONE` and `SINGLE` as
 `00`, `01`, `02` and `03`. The `ANYONECANPAY` variants of
