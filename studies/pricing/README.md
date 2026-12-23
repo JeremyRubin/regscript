@@ -131,3 +131,14 @@ machine with a Lean build. Repeat on an idle machine before pricing.
 make -C interpreter bench
 python3 -B studies/pricing/packed.py interpreter/build/regscript_bench
 ```
+
+### AArch64 vectorized reductions
+
+The [NEON replay](packed-neon.csv) uses the same 459 programs and
+default compiler flags. Every raw size, compact size, dispatch count
+and tick count matched the baseline. Register HAMMING at 520 bytes
+fell from 434.8 to 34.4 ns/tick. Across both source types, literal
+and paired operands and all modes, the largest medians were 36.9
+ns/tick at 35 bytes and 52.0 ns/tick at 520 bytes. The vector path
+reads full 16-byte groups, then uses the scalar loop for the tail.
+These figures do not bound portable builds or cold memory traffic.

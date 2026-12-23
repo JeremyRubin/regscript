@@ -2,6 +2,9 @@
 #define REGISTER_SCRIPT_PACKED_H
 
 #include "internal.h"
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 
 typedef struct {
     unsigned regions, routines;
@@ -129,6 +132,34 @@ static inline uint32_t rs_reduce(unsigned mode, RsSpan lhs, const uint8_t *rhs, 
 {
     uint32_t result = 0;
     const uint8_t *x = lhs.data;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+    /* Widen each group before accumulation. Two 255^2 products
+     * would already overflow a 16-bit lane. */
+    if (lhs.len >= 16) {
+        uint32x4_t sums = vdupq_n_u32(0);
+        uint8x16_t maxima = vdupq_n_u8(0);
+        do {
+            uint8x16_t a = vld1q_u8(x);
+            uint8x16_t b = rhs ? vld1q_u8(rhs) : vdupq_n_u8(pivot);
+            uint8x16_t d = vabdq_u8(a, b);
+            if (mode == 3) {
+                maxima = vmaxq_u8(maxima, d);
+            } else if (mode == 2 || mode == 4) {
+                if (mode == 2) a = b = d;
+                sums = vpadalq_u16(sums, vmull_u8(vget_low_u8(a), vget_low_u8(b)));
+                sums = vpadalq_u16(sums, vmull_high_u8(a, b));
+            } else {
+                if (mode == 1) d = vshrq_n_u8(vmvnq_u8(vceqq_u8(a, b)), 7);
+                if (mode == 5) d = vcntq_u8(veorq_u8(a, b));
+                sums = vpadalq_u16(sums, vpaddlq_u8(d));
+            }
+            x += 16;
+            if (rhs) rhs += 16;
+            lhs.len -= 16;
+        } while (lhs.len >= 16);
+        result = mode == 3 ? vmaxvq_u8(maxima) : vaddvq_u32(sums);
+    }
+#endif
     switch (mode) {
     case 0:
         for (size_t i = 0; i < lhs.len; ++i)
