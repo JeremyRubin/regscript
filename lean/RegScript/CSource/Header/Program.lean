@@ -75,7 +75,8 @@ theorem selected_ok : selectedProgram = some program := by
     (Dispatch.generator_iff (Walk.generated packedControl ⟨19,by decide⟩ rfl) _).mpr rfl
   have policy : Clang.read (packedPolicy.tree false) = Dispatch.lookup "packed_policy" :=
     (Dispatch.generator_iff (Walk.generated packedPolicy ⟨3,by decide⟩ rfl) _).mpr rfl
-  rw [selectedProgram,← (read_iff _).mpr rfl,walk_header_source,← control,← policy,round_trip]
+  rw [selectedProgram,← (read_iff _).mpr rfl,← control,← policy,
+    ← packed_control_source,← packed_policy_source,imported]
 
 def selected := selectedProgram.get (Option.isSome_of_eq_some selected_ok)
 

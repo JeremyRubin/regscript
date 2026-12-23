@@ -1120,7 +1120,7 @@ lookup requires the same ABI as the rest of the verifier.
 
 | C operation | What the Lean checks establish |
 | --- | --- |
-| [`truth`](RegScript/CSource/Policy/Truth.lean) and [`byteop`](RegScript/CSource/Policy/Bytes.lean) | [Truth and byte results](RegScript/CSourceValueOperations.lean) use the recovered sign mask, reverse offset, padding and binary operators. The price uses the sum of input lengths. The loop writes within 520 bytes for admitted operands. |
+| [`truth`](RegScript/CSource/Policy/Truth.lean) and [`byteop`](RegScript/CSource/Policy/Bytes.lean) | [Packed truth](RegScript/CSourceValueOperations.lean) accepts any nonzero byte, including `0x80`. [Predicates](RegScript/ReleaseWords.lean) write eight-byte zero or one. The separate flat-script proof uses the sign mask. Byte operations check the reverse offset, padding and binary operators within the 520-byte limit. |
 | [`script_number`](RegScript/CSource/Policy/Number.lean) and [`encode_script_number`](RegScript/CSource/Policy/Encode.lean) | The [reader](RegScript/CSourcePolicyExecNumber.lean) uses at most eight magnitude bytes and shifts by less than 64 bits. The [writer](RegScript/CSourcePolicyExecWord.lean) reserves space for a possible sign byte. |
 | [`word_boundary`](RegScript/CSource/Policy/Boundary.lean) | Clang represents the encoder's output parameter as a pointer. The [caller proof](RegScript/CSource/Policy/Conversions.lean) checks that its actual nine-byte array holds every signed or CompactSize output. |
 | [`timelock`](RegScript/CSource/Policy/Timelock.lean) | [Execution](RegScript/CSourceTimelockValue.lean) uses the decoded number width, time threshold and sequence fields. Both shift counts are below 32. |
@@ -2292,6 +2292,15 @@ Adding that to the oldest slot gives 4, which wraps to slot 0. The
 destination therefore begins at the bank's base address. At age 3,
 C rejects before reading the source register or charging for the copy.
 
+For `PUSHFRONT`, bit 6 of the extended PUSH label selects the front
+and bit 7 remains part of the bank ID. For example, `0x41` selects
+bank 1 and `0xc1` selects 129, outside the 64-bank limit. The
+[mounted store](RegScript/Nano/Bank/Front.lean) indexes rows by age.
+A successful prepend writes the old live count as the new oldest
+age and increments the count. All previous ages retain their values.
+The [instruction proof](RegScript/Nano/Mounted/BankPush.lean) covers
+unavailable banks, full banks, width checks and the copy debit.
+
 Lean imports all eleven deque functions in [memory.c](../interpreter/memory.c).
 [BankSource](RegScript/BankSource.lean) checks
 the two instruction functions and the shared descriptors in both
@@ -2448,9 +2457,14 @@ give a sum of at most 33,280. Each intermediate LP64 addition is
 exact, even when the handler later rejects the preimage.
 
 [`hash_vector`](RegScript/CSource/Physical/Vector.lean) executes the
-operations recovered from the typed body. Zero width and width above
-32 fail before segment reads. An oversized preimage fails before
-debit. A successful digest precedes the two separate receipt updates
+packed branch recovered from the typed body. The [field reader](RegScript/ReleaseHashFields.lean)
+adds one to the low five bits to obtain a width from 1 through 32.
+The high three bits give an inline selector count from 1 through 7.
+Zero requests a second byte, which must be zero or greater than 7.
+The [bounded scanner](RegScript/CSource/Hash/Fields.lean) checks the
+selector extent. Execution passes the count directly to the segment
+loop and checks both selector and expanded span limits. An oversized
+preimage fails before the digest debit, after the segment debits. A successful digest precedes the two separate receipt updates
 and the write of the requested prefix. [`Digest.digest`](RegScript/CSource/Hash/Digest.lean)
 checks the null test and the arguments loaded on the call path. A
 missing provider returns false. The release proofs supply a provider
