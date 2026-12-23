@@ -1,0 +1,91 @@
+"""Canonical instruction encoders for the packed RegScript leaf."""
+
+from enum import IntEnum
+
+from inline_repeat import compact_size
+
+
+class Reduction(IntEnum):
+    L1 = 0
+    L0 = 1
+    L2SQ = 2
+    LINF = 3
+    DOT = 4
+    HAMMING = 5
+
+
+ZERO_LENGTHS = (0, 256, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 48, 64, 128)
+
+
+def zeros(length):
+    return 0x10 if length == 1 else 0x20 + ZERO_LENGTHS.index(length)
+
+
+def _header(base, dst):
+    if not 0 <= dst < 16:
+        raise ValueError("invalid destination")
+    return base + dst
+
+
+def constant(dst, data):
+    if len(data) > 520:
+        raise ValueError("constant exceeds 520 bytes")
+    return bytes([_header(0x20, dst)]) + compact_size(len(data)) + data
+
+
+def verify_equal(lhs, rhs):
+    if not 0 <= lhs < 15:
+        raise ValueError("equality requires a register")
+    header = bytes([0xc0 + lhs])
+    if isinstance(rhs, bytes):
+        n = len(rhs)
+        return header + (bytes([128 + n]) if n < 127 else bytes([255, n])) + rhs
+    if not 0 <= rhs < 128:
+        raise ValueError("invalid equality source")
+    return header + bytes([rhs])
+
+
+def hash_segments(dst, width, *segments):
+    if not 1 <= width <= 32 or len(segments) > 64:
+        raise ValueError("invalid hash width or selector count")
+    n = len(segments)
+    fields = [32 * n + width - 1] if 1 <= n <= 7 else [width - 1, n]
+    return bytes([_header(0x10, dst), *fields, *segments])
+
+
+def digits(dst, src, offset, width, count):
+    if not 0 <= src < 128 or not 1 <= width <= 8 or not 1 <= count <= 64:
+        raise ValueError("invalid digit fields")
+    fields = src << 9 | (count - 1) << 3 | (width - 1)
+    return bytes([_header(0x90, dst), fields >> 8, fields & 255, offset])
+
+
+def reduce_bytes(mode, dst, lhs, rhs, out, *, broadcast):
+    if not 1 <= out <= 8:
+        raise ValueError("invalid reduction width")
+    flags = (0 if broadcast else 128) | (Reduction(mode) << 3) | (out - 1)
+    return bytes([_header(0xa0, dst), lhs, rhs, flags])
+
+
+def slice_value(dst, src, start, length, out=None, *, byte_units=False, indexed=False):
+    if not (0 <= src < 15 or 16 <= src <= 48):
+        raise ValueError("invalid slice source")
+    flags = src | (128 if byte_units else 0) | (64 if indexed else 0)
+    default = length if byte_units else max(1, (length + 7) // 8)
+    if out is None:
+        out = default
+    if not 1 <= out <= 255 or out < default:
+        raise ValueError("invalid slice width")
+    if src < 15 and (out == default or out in (2, 4, 8)):
+        if out != default:
+            flags |= (out.bit_length() - 1) << 4
+        return bytes([_header(0x30, dst), flags, start, length])
+    return bytes([_header(0xb0, dst), 0, flags, start, length, out])
+
+
+def program_slice(dst, start, length, *, indexed=False):
+    if not 0 <= start < 1 << 22 or not 1 <= length <= 520:
+        raise ValueError("invalid program range")
+    if max(start, length) <= 255:
+        return bytes([_header(0x30, dst), 0xcf if indexed else 0x8f, start, length])
+    return bytes([_header(0xb0, dst), 0x17 if indexed else 0x16]) + (start << 10 | length).to_bytes(4, "big")

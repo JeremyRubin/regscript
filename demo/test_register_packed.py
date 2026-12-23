@@ -111,3 +111,35 @@ class PackedExecutionTests(unittest.TestCase):
         self.assertEqual(run_packed(code, budget=4).budget, 0)
         with self.assertRaises(ScriptFailure):
             run_packed(code, budget=3)
+
+
+class PackedEncodingTests(unittest.TestCase):
+    def test_constants_and_equality(self):
+        from register_encoding import constant, verify_equal, zeros
+        for size in (0, 1, 126, 127, 252, 253, 255):
+            value = bytes([0xf0]) * size
+            run_packed(bytes(1) + constant(1, value) + verify_equal(1, value))
+        for size in (0, 1, *range(2, 9), 12, 16, 24, 32, 48, 64, 128, 256):
+            run_packed(bytes(1) + constant(1, bytes(size)) + verify_equal(1, zeros(size)))
+
+    def test_hash_counts(self):
+        from hashlib import sha256
+        from register_encoding import hash_segments
+        for count in (0, 1, 7, 8, 64):
+            code = bytes(1) + hash_segments(0, 23, *([0x11] * count))
+            self.assertEqual(run_packed(code).registers[0], sha256(bytes([1]) * count).digest()[:23])
+
+    def test_slices(self):
+        from register_encoding import program_slice, slice_value
+        self.assertEqual(program_slice(0, 0, 5), bytes.fromhex("30 8f 00 05"))
+        self.assertEqual(program_slice(0, 256, 520), bytes.fromhex("b0 16 00 04 02 08"))
+        for width, expected in ((1, 4), (2, 4), (3, 6), (4, 4), (8, 4), (9, 6)):
+            body = slice_value(1, 0, 0, 0, width)
+            self.assertEqual(len(body), expected)
+            self.assertEqual(run_packed(bytes(1) + body).registers[1], bytes(width))
+
+    def test_digits_and_reduction(self):
+        from register_encoding import Reduction, digits, reduce_bytes
+        body = digits(12, 13, 0, 4, 32) + reduce_bytes(Reduction.L1, 0, 12, 15, 2, broadcast=True)
+        self.assertEqual(body, bytes.fromhex("9c 1a fb 00 a0 0c 0f 01"))
+        self.assertEqual(run_packed(bytes.fromhex("00 0d 10") + body, bytes(16)).registers[0], b"\x01\xe0")

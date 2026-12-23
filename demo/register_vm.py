@@ -14,6 +14,7 @@ from page_schedule import PAGE_BYTES
 from register_auth import RegisterAuth
 from register_deque import ARRAY_FLAG, ARENA_BYTES, BATCH, BLOCK_COMPUTE_LIMIT, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
 from register_deque import read_directory
+from register_encoding import ZERO_LENGTHS
 from register_policy import (
     PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
@@ -1251,8 +1252,7 @@ class _DequeMachine(_Machine):
         return super().policy_value(kind, dst, reader, iteration)
 
 
-_ZERO_LENGTHS = (0, 256, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 48, 64, 128)
-_ZERO_STRINGS = tuple(map(bytes, _ZERO_LENGTHS))
+_ZERO_STRINGS = tuple(map(bytes, ZERO_LENGTHS))
 _TAGS = tuple(sha256(tag).digest() for tag in (b"TapLeaf", b"TapBranch", b"TapSighash"))
 
 
