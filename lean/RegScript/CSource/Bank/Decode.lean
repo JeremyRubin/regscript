@@ -20,6 +20,7 @@ private def tag : Tree → Option BankTag
   | .node "EnumConstantDecl POPFRONT:int" [] => some .popFront
   | .node "EnumConstantDecl COUNT:int" [] => some .count
   | .node "EnumConstantDecl BWRITE:int" [] => some .bwrite
+  | .node "EnumConstantDecl PUSHFRONT:int" [] => some .pushFront
   | _ => none
 
 private def countByte : Tree → Option (Option Nat)
@@ -46,7 +47,7 @@ private def writeUnit : Tree → Option Nat
 
 private def operands (age op : Tree) : Option BankOpProgram := do
   let .node _ [_,_,_,_,.node "CompoundStmt" [first,_]] := age | none
-  let .node "IfStmt" [.node "BinaryOperator <:int" [_,ordinal],_,esc] := first | none
+  let .node "IfStmt" [.node "BinaryOperator <:int" [_,ordinal],_,.node "IfStmt" [_,_,esc]] := first | none
   let .node "IfStmt" [.node "BinaryOperator ==:int" [_,escaped],_,cell] := esc | none
   let .node "IfStmt" [.node "BinaryOperator &&:int" [.node "BinaryOperator >=:int" [_,reg],_],
     .node "CompoundStmt" [_,_,_,.node "ForStmt" [_,_,.node "BinaryOperator <:int" [_,
@@ -57,7 +58,7 @@ private def operands (age op : Tree) : Option BankOpProgram := do
   let .node "IfStmt" [.node "BinaryOperator &&:int" [.node "BinaryOperator >=:int" [_,lo],
     .node "BinaryOperator <:int" [_,hi]],_,_] := last | none
   let .node _ [_,_,_,_,.node "CompoundStmt" [.node "DeclStmt" [.node "EnumDecl" tags],_,address,
-    _,_,_,.node "SwitchStmt" [_,.node "CompoundStmt" [indexed,_,_,count,_]]]] := op | none
+    _,_,_,.node "SwitchStmt" [_,.node "CompoundStmt" [indexed,_,_,_,count,_]]]] := op | none
   let .node "IfStmt" [.node "BinaryOperator <:int" [_,
     .node "ImplicitCastExpr IntegralCast:unsigned int" [extended]],.node "CompoundStmt" [
       .node "BinaryOperator =:unsigned int" [_,.node "BinaryOperator >>:unsigned int" [_,shift]],
