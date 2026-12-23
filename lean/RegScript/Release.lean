@@ -1,3 +1,4 @@
+import RegScript.Packed
 import RegScript.CSource.Clang.Release
 import RegScript.BaseModeProof
 import RegScript.Verifier.Source.Walk
