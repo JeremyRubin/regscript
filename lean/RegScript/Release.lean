@@ -1,3 +1,4 @@
+import RegScript.ReleaseEqualFields
 import RegScript.Packed
 import RegScript.CSource.Clang.Release
 import RegScript.CSource.Value.ConstantTags
