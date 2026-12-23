@@ -109,10 +109,10 @@ private def direct (definition : Bool) (count : Nat) (mem : Bytes) (r : Reader) 
     (fun t => (Reader.byte? mem t).map fun (b,u) => (b.toNat,u)) r
   HeaderCompletion.scan HeaderInvoke.plan.result (some (.special (.call id) (next.unread mem)))
 
-private def policyFrame (h k : UInt8) (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame := do
+private def policyFrame (bindings : Bytes) (h k : UInt8) (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame := do
   match special k with
   | .policyMarker => some (.ordinary .success)
-  | .bank => BankScan.operands (dst h) k.toNat mem r
+  | .bank => BankScan.operands bindings (dst h) k.toNat mem r
   | .ordinary => return .ordinary (← afterPolicy h k mem r)
 
 def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
@@ -121,7 +121,7 @@ def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
   else if h = 0x5d then
     HeaderCompletion.scan HeaderBatch.plan.result do
       guard (HeaderBatch.plan.allows definition loops)
-      let (batch, rest) ← BatchRead.checked d.routines.length d.banks.length (520000-d.bankBytes) mem r
+      let (batch, rest) ← BatchRead.checked d.routines.length d.cursorBanks mem r
       return .special (.batch batch) rest
   else if h = 0x53 then (ScanControl.branchWithPrefix 1 mem r).map .ordinary
   else if h.toNat / 16 = 1 then (HashFields.scan mem r).map .ordinary
@@ -137,7 +137,7 @@ def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
   | .base => (HeaderOrdinary.scanBase h mem r).map .ordinary
   | .policy => do
     let (k, args) ← Reader.byte? mem r
-    policyFrame h k mem args
+    policyFrame d.cursorBanks h k mem args
 
 private def family (h : UInt8) : Route → Prop
   | .marker => h.toNat / 16 ∈ [2, 8, 15] ∨ (h.toNat / 16 = 5 ∧ h ≠ 0x50) ∨ h = 0xcf

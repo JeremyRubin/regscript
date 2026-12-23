@@ -22,8 +22,9 @@ private def reserved : Expr → Option (Nat → Nat → Bool)
   | _ => none
 
 private def scanCall : Expr → Bool
-  | .convert .integral "int" (.call "_Bool" (.convert .function "_Bool (*)(Reader *, unsigned int)"
-      (.fn "scan_deque_op" "_Bool (Reader *, unsigned int)")) [r,k]) => (match r with | .load (.param "r" "Reader *") => true | _ => false) && kindArg k
+  | .convert .integral "int" (.call "_Bool" (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int)"
+      (.fn "scan_deque_op" "_Bool (Machine *, Reader *, unsigned int)")) [m,r,k]) =>
+    machine m && (match r with | .load (.param "r" "Reader *") => true | _ => false) && kindArg k
   | _ => false
 
 private def execute : Expr → Option (Nat → Nat → Nat × Nat)

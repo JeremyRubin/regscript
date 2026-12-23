@@ -45,22 +45,27 @@ theorem age_kinds (kind : Nat) (low : 64 ≤ kind) (high : kind ≤ 166) :
 
 /-- Project the bytes requested by the execution switch. The machine
 can stop sooner on an invalid bank, a bad register, or an unpaid debit. -/
-def executionOperands (dst kind : Nat) (wire : Bytes) : Option Frame := do
+def executionOperands (bindings : Bytes) (dst kind : Nat) (wire : Bytes) : Option Frame := do
   guard (dst < 15)
   let (id,tail) ← address kind wire
   if needsAge program.tags[(opcode32 kind.toUInt32).toNat]? then
     let (age,rest) ← ReleaseReaders.byte tail
     if program.doubleEnd ≤ age.toNat ∧ age.toNat ≤ program.doubleEnd + 7 then
       let (upper,rest) ← ReleaseReaders.byte rest
-      return .special (.bank dst kind id (some (age,upper.toNat))) rest
+      return .special (.bank dst kind id (some (.indexed age upper.toNat))) rest
+    if age = 0xf8 then
+      let (selector,rest) ← Reader.field Reader.word? rest
+      let (argument,rest) ← Reader.field Reader.word? rest
+      guard (selector ≠ 0 ∧ bindings[(selector-1)/2]? = some id.toUInt8)
+      return .special (.bank dst kind id (some (.cursor selector argument))) rest
     if age.toNat = program.escaped then
       let (n,rest) ← Reader.field Reader.word? rest
-      return .special (.bank dst kind id (some (age,n))) rest
-    return .special (.bank dst kind id (some (age,0))) rest
+      return .special (.bank dst kind id (some (.indexed age n))) rest
+    return .special (.bank dst kind id (some (.indexed age 0))) rest
   return .special (.bank dst kind id none) tail
 
-theorem executionOperands_eq (dst kind : Nat) (wire : Bytes) (low : 64 ≤ kind) (high : kind ≤ 166) :
-    executionOperands dst kind wire = bankFrame dst kind wire := by
+theorem executionOperands_eq {bindings : Bytes} (dst kind : Nat) (wire : Bytes) (low : 64 ≤ kind) (high : kind ≤ 166) :
+    executionOperands bindings dst kind wire = bankFrame bindings dst kind wire := by
   unfold executionOperands bankFrame
   have width : kind.toUInt32.toNat = kind := by
     exact UInt32.toNat_ofNat_of_lt' (by change kind < 2^32; omega)

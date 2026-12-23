@@ -47,14 +47,29 @@ theorem age_preserves {ord : Option Nat} {operand : UInt8} {ext a : Nat} {s t : 
     repeat' first | split at h | cases h
     all_goals rfl
 
+/-- Resolving a cursor can update ages, while the live count used by
+the early and late write guards stays the same. -/
+theorem resolve_banks {ord : Option Nat} {arg : ReleaseControl.BankAge} {a : Nat} {s t : State}
+    (h : resolveAge ord arg s = some (a,t)) : t.banks = s.banks := by
+  cases arg with
+  | indexed operand ext => exact congrArg State.banks (age_preserves h)
+  | cursor selector n =>
+    have state : (get : Op State) s = some (s,s) := rfl
+    simp only [resolveAge, moveCursor, bind_run, state, Option.bind_some] at h
+    cases slot : s.ages[(selector-1)/2]? with
+    | none => rw [slot] at h; contradiction
+    | some old =>
+      simp only [slot, lift_some, Option.bind_some, guard] at h
+      repeat' first | split at h | cases h
+      all_goals rfl
+
 /-- C tests the age before reading or debiting. On the rejected path
 the release evaluator discards the balance change along with the state. -/
-theorem write_guard (ord : Option Nat) (dst id : Nat) (arg : Option (UInt8 × Nat)) :
+theorem write_guard (ord : Option Nat) (dst id : Nat) (arg : Option ReleaseControl.BankAge) :
     (do
       guard (dst < 15)
       let n ← bankCount id
-      let (operand,ext) ← liftM arg
-      let a ← bankAge ord operand ext
+      let a ← resolveAge ord (← liftM arg)
       guard (a < n)
       let v ← source ord dst.toUInt8
       debit (units v.length)
@@ -62,8 +77,7 @@ theorem write_guard (ord : Option Nat) (dst id : Nat) (arg : Option (UInt8 × Na
     (do
       guard (dst < 15)
       let _ ← bankCount id
-      let (operand,ext) ← liftM arg
-      let a ← bankAge ord operand ext
+      let a ← resolveAge ord (← liftM arg)
       let v ← source ord dst.toUInt8
       debit (units v.length)
       ReleaseMachine.replace id a v : Op Unit) := by
@@ -73,23 +87,22 @@ theorem write_guard (ord : Option Nat) (dst id : Nat) (arg : Option (UInt8 × Na
     cases arg with
     | none => rfl
     | some arg =>
-      obtain ⟨b,x⟩ := arg
       simp only [bind_run, count_run, lift_some]
       cases found : s.banks[id]? with
       | none => rfl
       | some target =>
         simp only [Option.bind_some]
-        cases ran : bankAge ord b x s with
+        cases ran : resolveAge ord arg s with
         | none => rfl
         | some res =>
           obtain ⟨a,t⟩ := res
-          cases age_preserves ran
+          have kept := resolve_banks ran
           simp only [Option.bind_some]
           by_cases fits : a < target.values.length
           · simp only [fits, ↓reduceIte]; rfl
           simp only [fits, ↓reduceIte, read_register _ _ valid, Option.bind_some,
             debit, ReleaseMachine.replace, bind_run, bank, guard]
-          split <;> simp [found, fits, fail_run]
+          split <;> simp [kept, found, fits, fail_run]
   · simp only [guard, valid, ↓reduceIte]; rfl
 
 /-- The short-circuit test also justifies the narrowing cast and both

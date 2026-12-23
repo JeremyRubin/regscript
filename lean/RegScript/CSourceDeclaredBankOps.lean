@@ -74,9 +74,19 @@ private theorem countWord_eq (n : UInt32) : bankOpProgram.countWord n = ReleaseW
     exact Nat.lt_of_lt_of_le bound (Nat.pow_le_pow_right (by decide) h)
   simp [BankOpProgram.countWord, bankOpProgram, ReleaseWords.word, bigEndian, List.range_succ, shift]
 
-/-- The header has consumed the optional bank ID, byte age, and (for
-0xff) ULEB32. This switch starts at the C bank-count guard. -/
-def bankOp (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) : Op Unit := do
+def resolve (ord : Option Nat) : ReleaseControl.BankAge → Op Nat
+  | .indexed operand ext => age ord operand ext
+  | .cursor selector n => moveCursor selector n
+
+theorem resolve_eq (ord : Option Nat) : resolve ord = resolveAge ord := by
+  funext arg
+  cases arg with
+  | indexed operand ext => exact age_eq ord operand ext
+  | cursor => rfl
+
+/-- Framing consumed the optional bank ID and age fields. This switch
+starts at the C bank-count guard and uses the shared cursor service. -/
+def bankOp (ord : Option Nat) (dst kind id : Nat) (arg : Option ReleaseControl.BankAge) : Op Unit := do
   guard (dst < 15)
   let front := kind == 0xa2 && (id &&& 64) != 0
   let id := if front then id &&& 0xbf else id
@@ -84,8 +94,7 @@ def bankOp (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) 
   let tag := program.tags[if front then 7 else program.opcode kind]?
   match tag with
   | some .read =>
-    let (operand,extended) ← liftM arg
-    let a ← age ord operand extended
+    let a ← resolve ord (← liftM arg)
     MemoryServices.write dst (← MemoryServices.read id a)
   | some .write | some .push =>
     let v ← MemoryServices.source ord dst.toUInt8
@@ -97,8 +106,7 @@ def bankOp (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) 
     MemoryServices.write dst v
   | some .count => MemoryServices.write dst (program.countWord n.toUInt32)
   | some .bwrite =>
-    let (operand,extended) ← liftM arg
-    let a ← age ord operand extended
+    let a ← resolve ord (← liftM arg)
     guard (a < n)
     let v ← MemoryServices.source ord dst.toUInt8
     debit (RestrictedC.unitsProgram.eval v.length program.unit)
@@ -109,13 +117,13 @@ def bankOp (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) 
     pushFront id v
   | none => failure
 
-theorem bankOp_eq (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) :
+theorem bankOp_eq (ord : Option Nat) (dst kind id : Nat) (arg : Option ReleaseControl.BankAge) :
     bankOp ord dst kind id arg = ReleaseMachine.bankOp ord dst kind id arg := by
   have opcode : bankOpProgram.opcode kind =
       (if kind < 0xa0 then (kind-0x40)/16 else kind-0xa0) := by
     simp [BankOpProgram.opcode, bankOpProgram, Nat.shiftRight_eq_div_pow]
   have cost (n : Nat) : RestrictedC.unitsProgram.eval n bankOpProgram.unit = units n := rfl
-  simp only [bankOp, ReleaseMachine.bankOp, program_eq, opcode, countWord_eq, age_eq, cost,
+  simp only [bankOp, ReleaseMachine.bankOp, program_eq, opcode, countWord_eq, resolve_eq, cost,
     MemoryServices.read_eq, MemoryServices.source_eq, MemoryServices.write_eq]
   generalize (if kind == 0xa2 && (id &&& 64) != 0 then 7 else
     if kind < 0xa0 then (kind-0x40)/16 else kind-0xa0) = op
