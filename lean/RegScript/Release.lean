@@ -14,6 +14,7 @@ import RegScript.Verifier.Source.Value
 import RegScript.Verifier.Source.Routine
 import RegScript.Verifier.Source.Stack
 import RegScript.Nano.Mounted.ProductPlan
+import RegScript.CSource.Header.Effects
 import RegScript.Nano.Control.ControlProgram
 import RegScript.Nano.Raw.Evaluation
 import RegScript.Nano.Scan.Evaluation
