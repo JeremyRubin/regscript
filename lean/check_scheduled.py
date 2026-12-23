@@ -14,7 +14,7 @@ from inline_repeat import compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program
 from policy_spends import transaction
 from register_deque import call_routine, deque_program
-from register_encoding import branch, constant, load_builtin_curve, timelock, verify
+from register_encoding import branch, constant, load_builtin_curve, timelock, verify, verify_equal
 from register_fips205 import emit
 from register_policy import TimelockMode
 from register_validation import RegisterInput, verify_register_transaction
@@ -80,7 +80,22 @@ def lock_cases():
         yield mode.name + " below threshold", early, REJECT
 
 
+def equality_cases():
+    for size in (0, 1, 126, 127, 255):
+        # A marker in the payload must never terminate the scanner.
+        value = bytes([0xf0]) * size
+        body = verify_equal(0, value) + verify_equal(0, 0) + verify(0x11)
+        program = deque_program([], policy_arg(0) + call_routine(0), routines=[body])
+        stream = compact_size(size) + value
+        request, expected = funded(program, stream)
+        yield f"equality literal {size}", request, expected
+        if size:
+            wrong = (stream[:-1] + b"\x00").hex()
+            yield f"equality mismatch {size}", request | {"witness": [wrong, *request["witness"][1:]]}, REJECT
+
+
 def cases():
+    yield from equality_cases()
     yield from lock_cases()
 
     # With no routines, four banks give a raw header equal to the Zstd tag.
