@@ -14,7 +14,7 @@ from inline_repeat import compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program
 from policy_spends import transaction
 from register_deque import call_routine, deque_program
-from register_encoding import branch, constant, load_builtin_curve, timelock, verify, verify_equal
+from register_encoding import branch, constant, digits, load_builtin_curve, timelock, verify, verify_equal
 from register_fips205 import emit
 from register_policy import TimelockMode
 from register_validation import RegisterInput, verify_register_transaction
@@ -94,7 +94,31 @@ def equality_cases():
             yield f"equality mismatch {size}", request | {"witness": [wrong, *request["witness"][1:]]}, REJECT
 
 
+def digit_cases():
+    # The high count bit shares the selector byte. Keep all other work fixed.
+    stream = b"\x40" + bytes(range(64))
+    for count in (1, 32, 33, 64):
+        program = deque_program([], policy_arg(0) + digits(1, 0, 0, 8, count) + verify(0x11))
+        request, expected = funded(program, stream)
+        assert expected["spent"] == 14 + count
+        yield f"digits count {count}", request, expected
+    yield "digits short budget", request | {"ticks": request["ticks"] - 1}, REJECT
+
+    # 3 + 33 * 5 bits exactly fills the source. The first field starts
+    # within a byte and later fields straddle byte boundaries.
+    value = bytes(range(21))
+    bits = int.from_bytes(value, "big")
+    fields = bytes((bits >> shift) & 31 for shift in range(160, -1, -5))
+    body = digits(1, 2, 3, 5, 33) + verify_equal(1, fields)
+    program = deque_program([], policy_arg(2) + call_routine(0), routines=[body])
+    request, expected = funded(program, compact_size(len(value)) + value)
+    yield "digits exact bit extent", request, expected
+    short = (compact_size(len(value) - 1) + value[:-1]).hex()
+    yield "digits short source", request | {"witness": [short, *request["witness"][1:]]}, REJECT
+
+
 def cases():
+    yield from digit_cases()
     yield from equality_cases()
     yield from lock_cases()
 
