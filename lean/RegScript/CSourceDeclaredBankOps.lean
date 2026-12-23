@@ -78,7 +78,7 @@ private theorem countWord_eq (n : UInt32) : bankOpProgram.countWord n = ReleaseW
 0xff) ULEB32. This switch starts at the C bank-count guard. -/
 def bankOp (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) : Op Unit := do
   guard (dst < 15)
-  let front := kind = 0xa2 ∧ id &&& 64 ≠ 0
+  let front := kind == 0xa2 && (id &&& 64) != 0
   let id := if front then id &&& 0xbf else id
   let n ← bankCount id
   let tag := program.tags[if front then 7 else program.opcode kind]?
@@ -117,9 +117,9 @@ theorem bankOp_eq (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 ×
   have cost (n : Nat) : RestrictedC.unitsProgram.eval n bankOpProgram.unit = units n := rfl
   simp only [bankOp, ReleaseMachine.bankOp, program_eq, opcode, countWord_eq, age_eq, cost,
     MemoryServices.read_eq, MemoryServices.source_eq, MemoryServices.write_eq]
-  generalize (if kind = 0xa2 ∧ id &&& 64 ≠ 0 then 7 else
+  generalize (if kind == 0xa2 && (id &&& 64) != 0 then 7 else
     if kind < 0xa0 then (kind-0x40)/16 else kind-0xa0) = op
-  generalize (if kind = 0xa2 ∧ id &&& 64 ≠ 0 then id &&& 0xbf else id) = bankId
+  generalize (if kind == 0xa2 && (id &&& 64) != 0 then id &&& 0xbf else id) = bankId
   iterate 6 (cases op <;> first | rfl | rename_i op)
   cases op
   · exact write_guard ord dst bankId arg

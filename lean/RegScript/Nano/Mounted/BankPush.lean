@@ -38,7 +38,7 @@ theorem pushAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) 
     let bid : Fin 64 := ⟨id,bounded⟩
     let x := st.registers r
     rw [WalkBank.pushPlan state bytes fee bid r pc w _ overwrite f st v start.1.values seen,
-      WalkBank.push_source id v r st kind os.head? age code seen]
+      WalkBank.push_source id v r st kind os.head? age code bounded seen]
     by_cases accepted : (v.shape.accepts x && (overwrite || v.values.length<v.shape.capacity))=true
     · rw [if_pos accepted,if_pos accepted]
       have fit := start.1.fits
