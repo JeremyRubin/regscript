@@ -25,8 +25,9 @@ this extension activates, `51` is `WIDEREPEAT` at every instruction
 boundary in a Register Script program.
 
 Before activation, a base scan that reaches `51` at an instruction
-boundary in main accepts immediately. After activation, the verifier
-checks the loop’s length and contents and applies its execution rules.
+boundary in a routine or main accepts the whole leaf immediately.
+After activation, the verifier checks the loop’s length and contents
+and applies its execution rules.
 Wallets must wait for activation before relying on a wide loop for
 authorization.
 

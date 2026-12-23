@@ -57,9 +57,9 @@ selectors. The header destination receives the boolean result.
 
 For a numbered load, read an unsigned 64-bit CompactSize in its shortest
 encoding. An unassigned ID is a `SUCCESS` marker. When the scan finds
-one in main, it accepts the leaf immediately, even inside a branch or
-loop body. When it finds one in a routine, it rejects the leaf. Reject
-a malformed CompactSize when the scan reaches it.
+one in a routine or main, it accepts the whole leaf immediately, even
+in an unused routine, an unselected branch or a loop body. Reject a
+malformed CompactSize when the scan reaches it.
 An executed load of an assigned ID selects that entry and its charge.
 Wallets must treat reserved encodings and IDs as unavailable.
 The host still authenticates the selected leaf and enforces its outer

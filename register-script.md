@@ -1089,12 +1089,14 @@ declaration charge with no per-slot execution charge.
 
 #### Structural scan
 
-Authenticate the program, read the directory, then scan routine
-bodies before main. Scan both arms of each conditional and one copy
-of each loop body. A routine body must scan successfully even if it
-is unused. A routine containing a SUCCESS marker, `CALL`
-or `BATCH` fails validation, including in an unselected branch.
-Record each routine's maximum IF depth and loop depth for invocation.
+Before scanning instructions, decode and authenticate the entire
+program, validate the full directory including all routine ranges,
+and apply the program and directory charges. Scan each stored routine
+body once in directory order, including unused routines, then scan main.
+Scan both arms of each conditional and one copy of each loop body.
+Reject a `CALL` or `BATCH` reached by the scan in a routine, even in
+an unselected branch. Record each fully scanned routine's maximum IF
+depth and loop depth for invocation.
 
 A memory operation with a register nibble of `f` (`bf 40` through
 `bf a6`) fails the scan. A `CALL` must name a declared routine.
@@ -1125,14 +1127,16 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | `51`, `54`, `5e–5f`, or `cf` | None required | Five unused headers in families `5` and `c` |
 | `b0–bf` | `0c–0d`, `0f–14`, `16–23`, `2f–3f`, `a7–af`, or `c0–ff` | 112 unassigned operations, each with all 16 low nibbles |
 
-A marker in a routine definition fails validation. On reading a complete
-marker in main, stop scanning immediately. The remaining
-bytes may have any value. No instructions execute, and the normal exit
-checks do not apply. An unassigned curve ID in `55 00 CompactSize(id)`
-is also a complete marker, including in an unselected body. A nonzero
-width after `55` frames exactly six fields of that width as data. If
-a family `b` header is the final byte of a code body, the missing
-operation byte causes the scan to fail.
+On reading the first complete marker in a routine or main, stop the
+scan and accept the whole leaf, even in an unused routine or unselected
+branch. All remaining code bytes may have any value, including later
+routines and main. No instructions execute and the normal exit checks
+do not apply. Any earlier failure still rejects the leaf.
+
+An unassigned curve ID in `55 00 CompactSize(id)` is also a complete
+marker. A nonzero width after `55` frames exactly six fields of that
+width as data. If a family `b` header is the final byte of a code
+body, the missing operation byte causes the scan to fail.
 
 For every preceding instruction, use its wire layout to locate the
 next boundary. Consume fixed-width operands, vector selector bytes
@@ -1390,13 +1394,15 @@ arithmetic study measures the two uses separately.
 [Arithmetic measurements](studies/arithmetic/README.md)
 
 The reserved `SUCCESS` encodings let future soft forks assign
-instructions independently. Scanning instruction boundaries preserves every
-byte value in literal data. Wallets should omit `SUCCESS` instructions from
-every branch of a tree they fund until the rules they rely on activate.
+instructions independently. If older nodes rejected a marker in a
+routine, a soft fork could never enable that instruction there.
+Scanning instruction boundaries preserves every byte value in literal
+data. Wallets should omit `SUCCESS` instructions from every branch of
+a tree they fund until the rules they rely on activate.
 [BIP 342 upgrade mechanism](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#specification)
 
 For relay, a node that encounters an unassigned `SUCCESS` marker in
-main should treat the spend as nonstandard before attempting
+a routine or main should treat the spend as nonstandard before attempting
 [program normalization](p2mr-program-compression.md#peer-policy).
 An upgraded node may execute instructions and require different
 pages where the older node stops at the marker. Its canonical
@@ -1654,6 +1660,9 @@ unless the first byte sets bit 7.
 | `00` | Empty program. |
 | `3f 00` | Reject the long encoding of two zero counts. |
 | `3f 08 02 00 00 00 00 00 00 00 52 11 5c 07` | Eight routines share `VERIFY b1;`. Main calls the last one. |
+| `10 01 01 f0 b0 52 20` | Succeed at `f0` in the unused first routine. Skip the incomplete instruction in the second routine and `VERIFY` in main. |
+| `08 01 b0 f0` | Fail at `b0` in the routine. Its operation byte cannot come from main. |
+| `10 01 01 f0` | Reject the directory before scanning `f0`. Only one byte remains for two routine bodies. |
 | `00 d2 41` | The `SIGHASH` position is 1. |
 | `80 80 01 d2 41` | The contribution is 128 CU. The `SIGHASH` position is 3. |
 | `08 02 d2 41 5c 00 5c 00` | Both calls use the same `SIGHASH` at position 2. |
