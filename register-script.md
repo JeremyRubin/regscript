@@ -605,7 +605,7 @@ For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
 
 ##### Arithmetic and comparisons
 
-`IF`, `ADD`, `SUB`, `MUL`, `NUMEQUAL` and `LT` have
+`IF`, `ADD`, `SUB`, `MUL`, `MULADD`, `NUMEQUAL` and `LT` have
 numeric source positions. A named register in such a position must
 contain exactly eight big-endian bytes, as must a memory value.
 The constants `b0` through `b15` supply 0 through 15. The zero
@@ -613,8 +613,8 @@ strings `z0` through `z15` each supply zero. The source `i` supplies
 the active loop ordinal. These immediate values produce eight-byte
 words.
 For an integer `x`, `word(x) = BE(x mod 2^64, 8)`. Byte operations and
-hashes consume these eight bytes directly. `LT` and `MUL` interpret each
-word as an unsigned integer from 0 through $2^{64}-1$.
+hashes consume these eight bytes directly. `LT`, `MUL` and `MULADD`
+interpret each word as an unsigned integer from 0 through $2^{64}-1$.
 
 `NOT`, `BOOLAND`, `BOOLOR` and `VERIFY` accept arbitrary byte strings.
 A string is true if it contains any nonzero byte. Empty and all-zero
@@ -633,7 +633,9 @@ true. These results can feed arithmetic, `IF` and `VERIFY` directly.
 | `NOT (dst:dest) (src:scalar)` | Convert the input to a boolean and negate it. |
 | `ADD (dst:dest) (a:word-source) (b:word-source)` | Return the sum as a word, wrapping modulo $2^{64}$. |
 | `SUB (dst:dest) (a:word-source) (b:word-source)` | Return the difference `a − b` as a word, wrapping modulo $2^{64}$. |
-| `MUL (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source)` | Multiply two words and write both halves as specified below. |
+| `MUL (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source)` | Write both halves of `a × b`. |
+| `MULADD (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source) (c:word-source) (d:word-source)` | Write both halves of `a × b + c + d`. |
+| `ACC (lo:reg) (hi:reg) (a:word-source) (b:word-source)` | Assembly shorthand for `MULADD lo hi a b lo hi`. |
 | `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | Return numerical equality. |
 | `LT (dst:dest) (a:word-source) (b:word-source)` | Return `word(1)` if `a < b` under unsigned ordering, otherwise `word(0)`. |
 | `SUM_ABS (dst:dest) (src:scalar[0..64]) (pivot:u8) (out:u8[1..8])` | For each unsigned byte `b` of `src`, sum `abs(pivot − b)`. Return the sum as `BE(sum,out)`. Require at most 64 source bytes and `1 ≤ out ≤ 8`. |
@@ -641,20 +643,29 @@ true. These results can feed arithmetic, `IF` and `VERIFY` directly.
 For example, `SUB r0 b0 b1;` sets `r0` to $2^{64}-1$. Then
 `LT r1 b0 r0;` writes `word(1)` and `LT r1 r0 b0;` writes `word(0)`.
 
-`MUL r0 r1 r2 r3;` multiplies `r2` by `r3` and writes the high
-half to `r1` and the low half to `r0`. Read both sources before
-writing either destination. Compute the exact unsigned
-product $t=\mathrm{word}(a)\cdot\mathrm{word}(b)$. Write the word
-$\lfloor t/2^{64}\rfloor$ to `highDst`, then the word $t\bmod 2^{64}$
-to `lowDst`. Each write follows the ordinary destination rule.
+`MULADD` computes the exact unsigned integer $t = a \times b + c + d$.
+Both addends have weight one. With $M = 2^{64}-1$, the largest
+possible result is $M^2 + 2M = 2^{128}-1$.
+
+Read all sources in operand order before writing either destination.
+Let $h = \lfloor t/2^{64}\rfloor$. Write `word(h)` to `highDst`,
+then `word(t)` to `lowDst`. Each write follows the ordinary destination rule.
 Naming the same register twice retains the low half. Two
 `push(m0)` destinations leave the low half as the newest entry.
 
-For example, multiplying the word represented by $-1$ by the word
-represented by $-1$ returns high $-2$ and low $1$. Multiplying $-1$ by
-$2$ returns high `00 00 00 00 00 00 00 01` and low
-`ff ff ff ff ff ff ff fe`. Either half can immediately serve as an
-operand of arithmetic or bit slicing.
+`MUL` and `ADD` have compact encodings for special cases of this
+calculation. `MUL` sets both addends to zero and writes both halves.
+`ADD` computes $1 \times a + b + 0$ and writes only the low half,
+so `ADD push(m0) r0 r1;` pushes exactly one word.
+
+`ACC r0 r1 r2 r3;` adds the old values of `r0` and `r1` to the
+product of `r2` and `r3`. For example, `r0` can hold a partial sum
+and `r1` an incoming carry. The result replaces them with the low
+word and the outgoing carry, respectively.
+
+For example, `MUL` with both inputs equal to $M$ returns high $M-1$
+and low $1$. `MULADD` with all four inputs equal to $M$ returns $M$
+in both halves.
 
 ##### Hashing and Merkle paths
 
@@ -1071,6 +1082,7 @@ bytes. A zero length fails when the loop executes.
 | `ADD (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 04 scalar(a) scalar(b)` |
 | `SUB (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 05 scalar(a) scalar(b)` |
 | `MUL (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source)` | `b0+lowDst b0+highDst scalar(a) scalar(b)` |
+| `MULADD (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source) (c:word-source) (d:word-source)` | `b0+lowDst 0c highDst scalar(a) scalar(b) scalar(c) scalar(d)` |
 | `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 06 scalar(a) scalar(b)` |
 | `LT (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 07 scalar(a) scalar(b)` |
 | `SUM_ABS (dst:dest) (src:scalar[0..64]) (pivot:u8) (out:u8[1..8])` | `a0+dst scalar(src) pivot out` |
@@ -1142,6 +1154,10 @@ Each group uses one selector. For example, `HASH r1 32 r0;` encodes as
 For `MUL`, the low nibbles of the first and second bytes select
 the low and high destinations, respectively. For example,
 `MUL r2 r3 r0 r1;` encodes as `b2 b3 00 01`.
+
+For `MULADD`, the third byte gives `highDst`. Values outside `00–0f`
+fail on execution. `ACC r0 r1 r2 r3;` expands to
+`MULADD r0 r1 r2 r3 r0 r1;` and encodes as `b0 0c 01 02 03 00 01`.
 
 For `CHAIN` and `PATH`, the packed `widths` byte gives the byte
 widths `w = 1 + (widths >> 5)` and `n = 1 + (widths & 31)`.
@@ -1266,7 +1282,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `80–8f` or `f0–ff` | None required | 32 headers in two unused primary families |
 | `51`, `54`, `5e–5f`, or `cf` | None required | Five unused headers in families `5` and `c` |
-| `b0–bf` | `03`, `0c–0d`, `0f–14`, `18–23`, `2f–3f`, `a7–af`, or `c0–ff` | 111 unassigned operations, each with all 16 low nibbles |
+| `b0–bf` | `03`, `0d`, `0f–14`, `18–23`, `2f–3f`, `a7–af`, or `c0–ff` | 110 unassigned operations, each with all 16 low nibbles |
 
 On reading the first complete marker in a routine or main, stop the
 scan and accept the whole leaf, even in an unused routine or unselected
@@ -1375,6 +1391,7 @@ length `L` of those segments.
 | `XOR`, `AND`, `OR`, `INVERT`, `BYTEREV` | `U(sum of operand byte lengths)`, charged before producing the result |
 | `HASH256` | `1 + B(input bytes) + 1 + B(32)` |
 | `MUL` | 1 for the full product, including both writes |
+| `MULADD` | 2 for the product, both additions and both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
 | `READ`, `JOIN_BITS`, both forms of `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `TIMELOCK` | Zero |
@@ -1520,7 +1537,7 @@ Of the 37 one-byte `SUCCESS` headers, 32 form two complete families,
 `80–8f` and `f0–ff`. Each leaves room for a future instruction to
 select any register or `push(m0)` in its first byte. Compared with
 a two-byte header, this saves one byte per encoded occurrence.
-Family `b` has 111 unassigned operation bytes. The
+Family `b` has 110 unassigned operation bytes. The
 [wide loop proposal](register-script-widerepeat.md) uses the separate
 header `51`.
 
@@ -1546,8 +1563,9 @@ Wrapping addition and subtraction let a program perform arithmetic on
 machine words using the existing numeric instructions. After
 `ADD r2 r0 r1;`, `LT r3 r2 r0;` detects a carry. Before subtracting
 `r1` from `r0`, `LT r3 r0 r1;` detects a borrow.
-The full product lets a program propagate carries when
-multiplying multiword field elements. The standard 182-byte SLH-DSA
+`MULADD` combines a limb product, a partial sum and a carry in one
+instruction. `MUL` saves three bytes when both addends are zero.
+The standard 182-byte SLH-DSA
 program instead uses bit fields, hash chains and Merkle paths. The
 arithmetic study measures the two uses separately.
 [Arithmetic measurements](studies/arithmetic/README.md)
@@ -1796,6 +1814,10 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `b0 00 10 00 01 01 c0 81 00` | Succeed after execution. Slice one bit from the one-byte constant zero. |
 | `90 20 04 00 c0 81 00` | Succeed after execution. Extract one five-bit digit from the one-byte constant zero. |
 | `b0 b1 12 13 c0 88 00 00 00 00 00 00 00 06 c1 28` | Succeed after execution. Multiply two by three and check both eight-byte halves. |
+| `b0 05 10 11 b0 0c 01 00 00 00 00 c0 88 ff ff ff ff ff ff ff ff c1 00` | Succeed. All four inputs are the maximum word. Both outputs equal that word. |
+| `b0 0c 00 12 13 14 15 c0 88 00 00 00 00 00 00 00 0f` | Succeed. Both destinations are `r0`, so the low word of `2 × 3 + 4 + 5` remains. |
+| `b0 0c f0 10 10 10 10` | Fail on execution. The high destination byte `f0` is invalid. |
+| `b0 0c 01 12 13 14` | Fail during the scan. The fourth source of `MULADD` is missing. |
 | `bf b0` | Fail during the scan. Both source bytes of `MUL` are missing. |
 | `b0 40 f0` | Fail during the scan. The second age byte is missing. |
 | `53 11 00 04 b0 40 f0 ff` | Succeed after execution. Both age bytes are data in the skipped arm. |
