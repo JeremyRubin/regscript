@@ -165,6 +165,20 @@ class PackedReceiptTests(unittest.TestCase):
         with self.assertRaisesRegex(ScriptFailure, "missing operand"):
             self.spend(code, 3)
 
+    def test_oversized_literals_in_skipped_code(self):
+        from register_encoding import branch
+
+        # CONST uses CompactSize. A literal CALL argument uses ULEB128.
+        payload = bytes(521)
+        const = bytes.fromhex("20 fd 09 02") + payload
+        call = bytes.fromhex("5c 00 00 89 04") + payload
+        self.assertEqual(self.spend(deque_program([], branch(0x10, const))).decoded_positions, 1)
+        with self.assertRaisesRegex(ScriptFailure, "oversized register constant"):
+            self.spend(deque_program([], branch(0x11, const)))
+        skipped = deque_program([], branch(0x10, call), routines=[Routine(b"\x52\x11", 1)])
+        with self.assertRaisesRegex(ScriptFailure, "oversize call literal"):
+            self.spend(skipped)
+
     def test_specstr_table(self):
         from hashlib import sha256
         from register_encoding import verify_equal

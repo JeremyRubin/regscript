@@ -1563,7 +1563,8 @@ a routine, even in an unselected branch.
 
 For standalone calls and each record in a batch, require a declared
 target ID and read its entire argument list. Reject truncated fields,
-nonminimal integers, oversized literals and undeclared cursors.
+nonminimal integers, literal arguments longer than 520 bytes and
+undeclared cursors.
 The ID and argument bytes are operand data. For a batch, require at
 least one record and a terminator within the enclosing body unless
 the scan has already stopped at a [success marker](#scan-for-success).
@@ -1624,8 +1625,14 @@ For every preceding instruction, use its wire layout to locate the
 next boundary. Consume fixed-width operands, vector selector bytes
 and length-prefixed literals as data. CompactSize lengths
 must use their shortest encoding. Each operand and code body must fit
-within its enclosing byte range. A truncated field or an out-of-bounds
-length fails validation at that point.
+within its enclosing byte range. A truncated field or a length that
+extends past the end of the enclosing body fails the scan.
+
+For `CONST`, the scan checks the length encoding and skips the entire
+payload. Execution enforces the 520-byte value limit. For example,
+a complete 521-byte `CONST` in an unselected arm passes the scan.
+A 521-byte literal argument to a [call](#calls-and-batches) in the
+same arm fails the scan.
 
 The scan rejects these nonminimal encodings even in an unselected
 arm or unused routine.
