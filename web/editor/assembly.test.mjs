@@ -528,11 +528,74 @@ test("published program labels resolve inside skipped blocks", async () => {
     const examples = Array.from(draft.matchAll(/^```text\n([\s\S]*?)^```/gm), m => m[1])
         .filter(body => /\bMAIN\s*\{/.test(body));
     assert.ok(examples.some(body => body.includes("AS @text")));
+    assert.ok(examples.some(body => body.includes("DATA @fragment")));
     for (const source of examples) {
         const bytes = assemble(source);
         assert.deepEqual(assemble(disassemble(bytes)), bytes);
         if (source.includes("AS @text"))
             assert.equal(Buffer.from(bytes).toString("hex"), "00532005002003616263318f0703c183616263");
+    }
+});
+
+test("DATA labels only the opaque payload and maps the expansion to one statement", () => {
+    const source = `MAIN {
+  SLICE BYTES r1 PROGRAM @part;
+  DATA @part 0xf05211;
+  VERIFY_EQUAL r1 0xf05211;
+}`;
+    const {bytes, sourceAt} = assembleWithMap(source);
+    assert.equal(Buffer.from(bytes).toString("hex"), "00318f0b03532005002003f05211c183f05211");
+    assert.deepEqual(bytes, assemble(source.replace("DATA @part 0xf05211;", 'IF z"" { CONST r0 0xf05211 AS @part; }')));
+    for (const offset of [5, 9, 11, 13]) {
+        const statement = sourceAt(offset);
+        assert.equal(source.slice(statement.from, statement.to), "DATA @part 0xf05211;");
+    }
+    assert.equal(sourceAt(14).line, 4);
+    assert.throws(() => assemble('MAIN { IF z"" { RAW 0xf0; } }'), /SUCCESS/);
+    assert.deepEqual(assemble("MAIN { DATA @empty 0x; }"), assemble('MAIN { IF z"" { CONST r0 0x; } }'));
+});
+
+test("DATA can exceed one value and round-trips through chunked PROGRAM slices", () => {
+    const payload = "f0".repeat(520) + "ff";
+    const src = `ROUTINE f0() RETURNS () { DATA @body 0x${payload}; }
+MAIN {
+  SLICE BYTES r1 PROGRAM @body[..520];
+  SLICE BYTES r2 PROGRAM @body[520..];
+}`;
+    const bytes = assemble(src);
+    const text = disassemble(bytes);
+    assert.match(text, /PROGRAM @label_1\[0\.\.520\];/);
+    assert.match(text, /PROGRAM @label_1\[520\.\.521\];/);
+    assert.deepEqual(assemble(text), bytes);
+    assert.throws(() => assemble(src.replace("@body[..520]", "@body")), /520/);
+    assert.throws(() => assemble(`ROUTINE f0(r0) RETURNS () { VERIFY b1; }
+        MAIN { CALL f0 ARGS 0x${payload} CLOBBER; }`), /520/);
+    assert.throws(() => assemble("CONST r0 0x" + payload + ";", flat), /520/);
+});
+
+test("DATA follows label, conditional depth and enclosing body limits", () => {
+    for (const body of ["DATA @a;", "DATA a 0x;", "DATA @a 0xf;", "DATA @a 0x 0x;",
+        "DATA @a 0x; CONST r0 0x AS @a;", "BATCH { DATA @a 0x; }",
+        `REPEAT(0..=0) { DATA @a 0x${"00".repeat(250)}; }`])
+        assert.throws(() => assemble(`MAIN { ${body} }`), AssemblyError);
+    const nested = n => 'MAIN { ' + 'IF b1 { '.repeat(n) + 'DATA @a 0x;' + ' }'.repeat(n + 1);
+    assert.doesNotThrow(() => assemble(nested(31)));
+    assert.throws(() => assemble(nested(32)), /32 IF/);
+});
+
+test("a successor can expose DATA as code without moving the payload", () => {
+    const embedded = assemble("MAIN { DATA @part 0x21012a; }");
+    const active = assemble('MAIN { IF z"" { CONST r0 0x; } ELSE { CONST r1 0x2a; } }');
+    assert.equal(Buffer.from(embedded).toString("hex"), "0053200500200321012a");
+    assert.equal(Buffer.from(active).toString("hex"), "0053200203200021012a");
+
+    // The original arm grows to a three- or five-byte length before the literal does.
+    for (const [size, skip] of [[250, 0], [252, 2], [254, 2], [65530, 2], [65532, 4], [65536, 4]]) {
+        const payload = "5211".repeat(size / 2); // VERIFY b1
+        const data = assemble(`MAIN { DATA @part 0x${payload}; }`);
+        const next = assemble(`MAIN { IF z"" { CONST r0 0x${"00".repeat(skip)}; } ELSE { RAW 0x${payload}; } }`);
+        assert.equal(data.length, next.length);
+        assert.deepEqual(next.subarray(-size), data.subarray(-size));
     }
 });
 
