@@ -110,33 +110,36 @@ private def restore (a : Alu) (s : Registers) (k : Nat) :=
     dispatch code.length (jalrTarget (t 1) 0) t
       (execute a code k)) spills s
 
+theorem leave {r s : Registers} {f result : Nat} (k : Nat)
+    (layout : Stack r f) (active : Active r s f) (value : s 10 = result) :
+    (execute rv code (k+15) 27 s).reaches (Spill.loads r f spills) (Returned r result) := by
+  have step (a : Alu) : execute a code (k+15) 27 s = restore a s k := by rfl
+  have room := layout.room
+  have add : rv.plus f 160 = r 2 := (Nat.mod_eq_of_lt room).trans layout.stack.symm
+  rw [step]
+  rw [restore, active.sp, add]
+  have valid : ∀ x ∈ spills, x.2 < 160 := by decide +kernel
+  refine Spill.restore_eq room (fun x hx => ⟨valid x hx, layout.fits _⟩) ?_
+  refine return_to_caller (s := put (Spill.reset r spills s) 2 (r 2))
+    layout.ret ?_ (by exact value) _
+  intro i hi
+  by_cases sp : i = 2
+  · simp [put, sp]
+  rw [put, if_neg sp]
+  apply Spill.reset_eq
+  by_cases other : fixed i
+  · exact .inl (active.keep i other hi)
+  right
+  simp [volatile] at hi
+  simp [spills]
+  unfold fixed at other
+  omega
+
 theorem finish {r s : Registers} {f : Nat} {m after : RAM} {answer : Option (Nat × Nat)}
     (k : Nat) (layout : Stack r f) (active : Active r s f)
     (frame : Frame r (output r m answer) f after) (value : s 10 = answer.isSome.toNat) :
     Done r m f answer ((execute rv code (k+15) 27 s).drive after) := by
-  have step (a : Alu) : execute a code (k+15) 27 s = restore a s k := by rfl
-  have room := layout.room
-  have add : rv.plus f 160 = r 2 := (Nat.mod_eq_of_lt room).trans layout.stack.symm
-  have trace : (restore rv s k).reaches (Spill.loads r f spills) (Returned r answer.isSome.toNat) := by
-    rw [restore, active.sp, add]
-    have valid : ∀ x ∈ spills, x.2 < 160 := by decide +kernel
-    refine Spill.restore_eq room (fun x hx => ⟨valid x hx, layout.fits _⟩) ?_
-    refine return_to_caller (s := put (Spill.reset r spills s) 2 (r 2))
-      layout.ret ?_ (by exact value) _
-    intro i hi
-    by_cases sp : i = 2
-    · simp [put, sp]
-    rw [put, if_neg sp]
-    apply Spill.reset_eq
-    by_cases other : fixed i
-    · exact .inl (active.keep i other hi)
-    right
-    simp [volatile] at hi
-    simp [spills]
-    unfold fixed at other
-    omega
-  obtain ⟨done, mem⟩ := reaches_drive trace frame.restores
-  rw [step]
+  obtain ⟨done, mem⟩ := reaches_drive (leave k layout active value) frame.restores
   refine ⟨done, ?_⟩
   rw [mem]
   exact frame.outside

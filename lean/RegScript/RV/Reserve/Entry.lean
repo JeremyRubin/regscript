@@ -70,14 +70,14 @@ private def firstArgs (r : Registers) (f : Nat) :=
 
 private def args (r : Registers) (f : Nat) := put (put (firstArgs r f) 8 (r 13)) 18 (r 12)
 
-private theorem checks {r : Registers} {f : Nat} (stack : Stack r f) (k : Nat) (m : RAM) :
-    (linked reserveBytes (k+22) r).drive m =
+private theorem branches {r : Registers} {f : Nat} (stack : Stack r f) (k : Nat) :
+    execute rv code (k+8) 14 (put r 2 f) =
       (if r 10 = 0 then execute rv code (k+5) 27 (firstArgs r f) else
        if r 13 = 0 then execute rv code (k+3) 27 (put (firstArgs r f) 8 (r 13)) else
        if r 11 ≠ 0 then execute rv code (k+1) 22 (args r f) else
        if r 12 ≠ 0 then execute rv code k 26 (args r f) else
-         execute rv code k 22 (args r f)).drive (savedRam r f m) := by
-  rw [allocate stack (k+8),start rv _ k]
+         execute rv code k 22 (args r f)) := by
+  rw [start rv _ k]
   dsimp only
   have plus (i : Nat) : rv.plus (r i) 0 = r i := (Nat.mod_eq_of_lt (by simpa using stack.fits i :
     r i+0 < 2^64)).trans (Nat.add_zero _)
@@ -85,6 +85,15 @@ private theorem checks {r : Registers} {f : Nat} (stack : Stack r f) (k : Nat) (
     show put r 2 f 11 = r 11 from rfl, show put r 2 f 12 = r 12 from rfl,
     plus 10,plus 12,plus 13]
   rfl
+
+private theorem checks {r : Registers} {f : Nat} (stack : Stack r f) (k : Nat) (m : RAM) :
+    (linked reserveBytes (k+22) r).drive m =
+      (if r 10 = 0 then execute rv code (k+5) 27 (firstArgs r f) else
+       if r 13 = 0 then execute rv code (k+3) 27 (put (firstArgs r f) 8 (r 13)) else
+       if r 11 ≠ 0 then execute rv code (k+1) 22 (args r f) else
+       if r 12 ≠ 0 then execute rv code k 26 (args r f) else
+         execute rv code k 22 (args r f)).drive (savedRam r f m) := by
+  rw [allocate stack (k+8),branches stack k]
 
 private theorem firstActive (r : Registers) (f : Nat) : Active r (firstArgs r f) f :=
   ((active_sp r f).change (by unfold fixed; omega)).change (by unfold fixed; omega)
@@ -94,7 +103,7 @@ private theorem argsActive (r : Registers) (f : Nat) : Active r (args r f) f :=
 
 /-- Invalid arguments return through the shared epilogue without
 reading the balance or touching any memory outside the frame. -/
-theorem call_null {r : Registers} {f : Nat} (k : Nat) (m : RAM) (stack : Stack r f)
+theorem drive_null {r : Registers} {f : Nat} (k : Nat) (m : RAM) (stack : Stack r f)
     (bad : badArgs r) : Done r m f none ((linked reserveBytes (k+38) r).drive m) := by
   rw [checks stack (k+16)]
   have frame := savedFrame stack m
@@ -108,6 +117,52 @@ theorem call_null {r : Registers} {f : Nat} (k : Nat) (m : RAM) (stack : Stack r
   rw [if_neg (by omega : ¬r 11 ≠ 0), if_pos (by omega : r 12 ≠ 0)]
   refine reject stack frame ?_ (by omega)
   exact argsActive r f
+
+private theorem enter_trace {r : Registers} {f : Nat} (k : Nat) (stack : Stack r f)
+    {rest : List Event} {post : Trace → Prop}
+    (go : (execute rv code k 14 (put r 2 f)).reaches rest post) :
+    (linked reserveBytes (k+14) r).reaches (Spill.saves r f spills ++ rest) post := by
+  change (execute rv code (k+14) 0 r).reaches _ _
+  rw [prologue]
+  dsimp only
+  have sub : rv.plus (r 2) (2^64-160) = f := by
+    change (r 2 + (2^64-160)) % 2^64 = f
+    rw [stack.stack]; have := stack.room; omega
+  rw [sub]
+  exact Spill.save_eq (fields := spills) stack.room (by decide +kernel) go
+
+private theorem null_branch {r : Registers} (bad : badArgs r)
+    (P : Trace → Prop) (a b c d e : Trace) (ha : P a) (hb : P b) (hd : P d) :
+    P (if r 10 = 0 then a else if r 13 = 0 then b else
+       if r 11 ≠ 0 then c else if r 12 ≠ 0 then d else e) := by
+  unfold badArgs at bad
+  split
+  · exact ha
+  split
+  · exact hb
+  rw [if_neg (by omega : ¬r 11 ≠ 0),if_pos (by omega : r 12 ≠ 0)]
+  exact hd
+
+private theorem clear (a : Alu) (s : Registers) (k : Nat) :
+    execute a code (k+1) 26 s = execute a code k 27 (put s 10 (a.plus 0 0)) := by rfl
+
+private theorem return_zero {r s : Registers} {f : Nat} (j : Nat) (fuel : 15 ≤ j)
+    (stack : Stack r f) (active : Active r s f) (zero : s 10 = 0) :
+    (execute rv code j 27 s).reaches (Spill.loads r f spills) (Returned r 0) := by
+  rw [show j=j-15+15 by omega]
+  exact leave (j-15) stack active zero
+
+/-- Null arguments cause exactly the frame saves and restores. -/
+theorem call_null {r : Registers} {f : Nat} (k : Nat) (stack : Stack r f) (bad : badArgs r) :
+    (linked reserveBytes (k+38) r).reaches
+      (Spill.saves r f spills ++ Spill.loads r f spills) (Returned r 0) := by
+  apply enter_trace (k+24) stack
+  rw [branches stack (k+16)]
+  refine null_branch bad (fun t => t.reaches (Spill.loads r f spills) (Returned r 0)) _ _ _ _ _ ?_ ?_ ?_
+  · exact return_zero _ (by omega) stack (firstActive r f) rfl
+  · exact return_zero _ (by omega) stack ((firstActive r f).change (by unfold fixed; omega)) rfl
+  · rw [clear rv _ (k+15)]
+    exact leave k stack ((argsActive r f).change (by unfold fixed; omega)) rfl
 
 private theorem balance_step (a : Alu) (s : Registers) (k : Nat) :
     execute a code (k+4) 22 s =
