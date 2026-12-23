@@ -12,7 +12,7 @@ export const memoryDeclarations = ["EMPTY", "FILL"];
 
 // Keep compound operands together while allowing whitespace around punctuation.
 function operands(text) {
-    return text.trim().replace(/\b(push|pop)\s*\(\s*(b\d+)\s*\)/gi, "$1($2)").replace(/\s*([:+|\-])\s*/g, "$1")
+    return text.trim().replace(/\b(push|pop)\s*\(\s*(m\d+)\s*\)/gi, "$1($2)").replace(/\s*([:+|\-])\s*/g, "$1")
         .replace(/\s*\[\s*/g, "[").replace(/\s*\]/g, "]").split(/[\s,]+/).filter(Boolean);
 }
 
@@ -53,8 +53,8 @@ export function parseAssembly(text, deque) {
         if (args.includes("_") || statement.includes("‹"))
             fail(`Fill the unfinished operand in ${op}.`);
         if (op === "FILL") {
-            const initializer = /^\s*\(\s*(0|b"")\s*\)\s+(.+)$/i.exec(head[2]);
-            if (!initializer) fail('Use FILL(0) for fixed-width cells or FILL(b"") for variable-width cells.');
+            const initializer = /^\s*\(\s*(0|z"")\s*\)\s+(.+)$/i.exec(head[2]);
+            if (!initializer) fail('Use FILL(0) for fixed-width cells or FILL(z"") for variable-width cells.');
             args = [initializer[1].toLowerCase(), ...operands(initializer[2])];
         }
         const alias = op === "ROUTINE" && token === ";";
@@ -89,9 +89,9 @@ export function parseAssembly(text, deque) {
                 if (banks === 64) fail("Declare at most 64 memory regions.");
                 if (routines) fail("Declare all memory before routines.");
                 const dimensions = op === "FILL" ? args.slice(1) : args;
-                if (dimensions.length !== 2 || !new RegExp(`^b${banks}\\[\\d+\\]$`, "i").test(dimensions[1])) {
+                if (dimensions.length !== 2 || !new RegExp(`^m${banks}\\[\\d+\\]$`, "i").test(dimensions[1])) {
                     const form = op === "FILL" ? `FILL(${args[0]})` : "EMPTY";
-                    fail(`Expected ${form} type b${banks}[count];`);
+                    fail(`Expected ${form} type m${banks}[count];`);
                 }
                 banks++;
             } else if (op === "ROUTINE") {

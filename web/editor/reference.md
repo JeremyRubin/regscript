@@ -53,7 +53,7 @@ Inputs contribute work to a budget shared across the transaction. Use
 
 ```text
 BUDGET 763CU;
-EMPTY u128 b0[16];
+EMPTY u128 m0[16];
 MAIN {}
 ```
 
@@ -68,17 +68,21 @@ the name, type, capacity, and initial contents.
 
 | Declaration | When `MAIN` starts |
 | --- | --- |
-| `EMPTY u16 b0[3];` | No live cells. Each value must be two bytes. |
-| `FILL(0) u16 b1[3];` | Three live cells, each holding `0x0000`. |
-| `EMPTY bytes2* b2[3];` | No live cells. Each value can be zero to two bytes. |
-| `FILL(b"") bytes2* b3[3];` | Three live cells, each holding an empty byte string. |
+| `EMPTY u16 m0[3];` | No live cells. Each value must be two bytes. |
+| `FILL(0) u16 m1[3];` | Three live cells, each holding `0x0000`. |
+| `EMPTY bytes2* m2[3];` | No live cells. Each value can be zero to two bytes. |
+| `FILL(z"") bytes2* m3[3];` | Three live cells, each holding an empty byte string. |
 
 `uN` sets the exact width in bits, from `u8` through `u4160` in steps
 of eight. `bytesW*` sets a maximum width in bytes, from 1 through 520.
 The number in brackets gives the capacity. `EMPTY` lets the program
 append values as it runs. `FILL` makes every cell readable at entry.
 
-Declare memory regions in order starting at `b0`, then routines
+Without declarations, `m0` is an empty queue for up to 1,000 values of
+up to 520 bytes each. Explicit declarations replace this layout.
+Batch cursors require explicit memory declarations.
+
+Declare memory regions in order starting at `m0`, then routines
 starting at `f0`. Use each ID once and keep the IDs consecutive.
 Execution starts at `MAIN`. The assembler works out the encoded
 sizes and offsets.
@@ -104,14 +108,14 @@ a free slot.
 
 ### Evict the oldest value
 
-This program declares one memory region, `b0`. Each
+This program declares one memory region, `m0`. Each
 [`CONST`](../../register-script.md#op-const) loads a one-byte hex literal
-into `r0`. The routine appends that byte to `b0`.
+into `r0`. The routine appends that byte to `m0`.
 
 ```text
-EMPTY u8 b0[2];
+EMPTY u8 m0[2];
 ROUTINE f0 {
-  WRITE b0 r0;
+  WRITE m0 r0;
 }
 MAIN {
   CONST r0 0x01;
@@ -120,13 +124,13 @@ MAIN {
   CALL f0;
   CONST r0 0x03;
   CALL f0;
-  POPFRONT r1 b0;
+  POPFRONT r1 m0;
   VERIFY_EQUAL r1 0x02;
 }
 ```
 
 The third `WRITE` drops `0x01` to make room for `0x03`. `POPFRONT` takes
-the oldest remaining byte, `0x02`, and leaves `0x03` in `b0`.
+the oldest remaining byte, `0x02`, and leaves `0x03` in `m0`.
 
 The Python example models `WRITE`. Appending to a full `deque(maxlen=2)`
 drops its oldest entry. The Python function receives the byte as an
@@ -135,62 +139,62 @@ argument. The RegScript routine reads it from the caller’s `r0`.
 ```python
 from collections import deque
 
-b0 = deque(maxlen=2)
+m0 = deque(maxlen=2)
 
 def f0(value):
-    b0.append(value)
+    m0.append(value)
 
 for r0 in (b"\x01", b"\x02", b"\x03"):
     f0(r0)
 
-r1 = b0.popleft()
+r1 = m0.popleft()
 assert r1 == b"\x02"
 ```
 
-Replace `WRITE b0 r0;` with `PUSH b0 r0;` to see the third call reject
+Replace `WRITE m0 r0;` with `PUSH m0 r0;` to see the third call reject
 the spend. In Python, model `PUSH` by raising an error when
-`len(b0) == b0.maxlen`, before calling `append`.
+`len(m0) == m0.maxlen`, before calling `append`.
 
 ### Replace a value by age
 
 An entry’s **age** is the number of newer entries. Age 0 is the newest,
-which `POP` removes. `BREAD r1 b0 2;` copies the third newest entry into
-`r1`. `BWRITE b0 2 r1;` replaces that entry in place. `COUNT r1 b0;`
+which `POP` removes. `BREAD r1 m0 2;` copies the third newest entry into
+`r1`. `BWRITE m0 2 r1;` replaces that entry in place. `COUNT r1 m0;`
 writes the number of entries into `r1` as an eight-byte word.
 
 ```text
-FILL(0) u16 b0[3];
+FILL(0) u16 m0[3];
 MAIN {
-  BREAD r2 b0 1;
+  BREAD r2 m0 1;
   VERIFY_EQUAL r2 0x0000;
   CONST r1 0xcafe;
-  BWRITE b0 1 r1;
-  BREAD r2 b0 1;
+  BWRITE m0 1 r1;
+  BREAD r2 m0 1;
   VERIFY_EQUAL r2 0xcafe;
 }
 ```
 
 The region starts with three two-byte zeros. The program replaces
 the middle entry. Python counts from the end with negative indices, so
-age 0 is `b0[-1]` and age 1 is `b0[-2]`.
+age 0 is `m0[-1]` and age 1 is `m0[-2]`.
 
 ```python
-b0 = [b"\x00\x00"] * 3
-r2 = b0[-2]
+m0 = [b"\x00\x00"] * 3
+r2 = m0[-2]
 assert r2 == b"\x00\x00"
 
 r1 = b"\xca\xfe"
-b0[-2] = r1
-r2 = b0[-2]
+m0[-2] = r1
+r2 = m0[-2]
 assert r2 == b"\xca\xfe"
 ```
 
-`FILL(b"")` initializes every slot of a variable-width region to
+`FILL(z"")` initializes every slot of a variable-width region to
 the empty byte string.
 `BREAD` and `BWRITE` require an existing entry at the requested age.
 To write a result to a specific region, save it in a register, then
-use a memory instruction. The shorthand `push(b0)` sends a result to
-`b0`, and `pop(b0):N` takes its newest `N` entries for an instruction
+use a memory instruction. The shorthand `push(m0)` sends a result to
+`m0`, and `pop(m0):N` takes its newest `N` entries for an instruction
 with a list of operands.
 
 ### Call shared code
@@ -207,18 +211,18 @@ arity defaults to zero.
 
 Each call copies its arguments into registers starting at `r0`. The
 routine sees the current visit index as `i`. Use a cursor such as
-`c0:bN` in the header to read arguments from memory region `bN`.
+`c0:mN` in the header to read arguments from memory region `mN`.
 
 Declare `ROUTINE f2 = f1;` to give the previous body a second ID.
 The size field is zero, so the directory stores one body. Consecutive
 aliases inherit the same body. Each ID has its own batch arity.
 
-In the feature tour, `BATCH(0..=1, f0:1, f1:2, f2:1, c0:b2, c1:b3)` runs its list twice.
+In the feature tour, `BATCH(0..=1, f0:1, f1:2, f2:1, c0:m2, c1:m3)` runs its list twice.
 Each invocation of `f0` supplies one argument and each invocation of `f1` supplies two.
 Cursor bindings start at `c0` and proceed in order. A batch using only literal
 arguments can omit cursor bindings, as in `BATCH(0..=1, f0:1)`.
 Think of a cursor as a remembered **age**, counted back from the
-newest entry. With `c0:b2`, the cursor always reads from `b2`.
+newest entry. With `c0:m2`, the cursor always reads from `m2`.
 If `c0` last read age 1, then `c0+2` reads age 3 and remembers
 3. A bare `c0` now reads age 3 again. A negative delta moves toward
 newer entries. Each batch visit resets every cursor to age zero.
@@ -227,7 +231,7 @@ original in memory. If a routine appends a new value, the ages
 are relative to the new contents. The cursor keeps its number.
 [Single-cursor example](../../register-script.md#batched-calls)
 
-With `b2` holding `0x03, 0x2a` and `b3` holding `0xb1, 0xa0` (newest first),
+With `m2` holding `0x03, 0x2a` and `m3` holding `0xb1, 0xa0` (newest first),
 each visit starts with both ages at zero and proceeds as follows.
 
 | Invocation | Ages after the reads (c0, c1) | Arguments passed |
@@ -243,23 +247,24 @@ each visit starts with both ages at zero and proceeds as follows.
 | Notation | Meaning |
 | --- | --- |
 | `r0` through `r14` | Read or write a named register. All start empty. |
-| `push(b0)` | Append an instruction's result to `b0`. |
-| `bN` as a region ID | The memory region declared with that ID. |
+| `push(m0)` | Append an instruction's result to `m0`. |
+| `mN` as a region ID | The memory region declared with that ID. |
 | `b0` through `b15` in a scalar-source position | A single byte of value 0 through 15. |
-| `z0` through `z15` | A string of 0 through 15 zero bytes. `z0` is empty. |
+| `z""` | The empty byte string. |
+| `z2` through `z8`, `z12`, `z16`, `z24`, `z32`, `z48`, `z64`, `z128`, `z256` | The indicated number of zero bytes. Use `b0` for one zero byte. |
 | `i` | The innermost loop's zero-based ordinal, encoded in one byte. |
-| `bN[A]` | Read age `A` from region `bN`. Choose `N` from 0–7 and `A` from 0–5. Age 0 is the newest. |
-| `bN[i]`, `bN[oldest+i]` | In memory regions 0–7, read `i` positions from the newest or oldest live entry, respectively. |
-| `pop(b0):N` | Consume the newest `N` entries from `b0`, in order from oldest to newest. |
+| `mN[A]` | Read age `A` from region `mN`. Choose `N` from 0–7 and `A` from 0–5. Age 0 is the newest. |
+| `mN[i]`, `mN[oldest+i]` | In memory regions 0–7, read `i` positions from the newest or oldest live entry, respectively. |
+| `pop(m0):N` | Consume the newest `N` entries from `m0`, in order from oldest to newest. |
 | `0x…` | Literal bytes for `CONST` and `VERIFY_EQUAL`. `0x` is empty. |
 | `#` | Comment through the end of the line. |
 
 Use `BREAD` for a higher region number or an older entry. For
-example, `BREAD r1 b0 7;` copies the eighth-newest entry in `b0`
+example, `BREAD r1 m0 7;` copies the eighth-newest entry in `m0`
 if it holds that many.
 [Memory instructions](../../register-script.md#memory-instructions-and-operands)
 
-The circular layout makes `pop(b0):N` cheap. The interpreter lowers
+The circular layout makes `pop(m0):N` cheap. The interpreter lowers
 the live count once and passes a view of each selected entry to the
 instruction. The remaining entries stay in place. The work charge counts
 the selected entries and the operations the instruction performs on them.
@@ -268,14 +273,13 @@ the selected entries and the operations the instruction performs on them.
 End each instruction, memory declaration and budget declaration with a semicolon.
 Braces delimit blocks. Statements can share a line or span several lines.
 Indentation is optional. Separate operands with whitespace or commas.
-The operand position determines the meaning of a bare ID. In
-`PUSH b0 r0;`, `b0` names memory region zero. In `MOVE r0 b0;`, it means the
-byte `0x00`. `CALL f0;` names routine zero. Mnemonics and register names
+`PUSH m0 r0;` appends to memory region zero. `MOVE r0 b0;` copies the
+byte `0x00` to register zero. `CALL f0;` names routine zero. Mnemonics and register names
 accept either case. Immediate sizes and counts accept decimal or hex.
 
 ## Instruction forms
 
-In the forms below, `dst` means a register or `push(b0)`. A scalar source may
+In the forms below, `dst` means a register or `push(m0)`. A scalar source may
 be a register, a `bN` or `zN` constant, or `i`. The assembler emits vector
 counts, literal lengths and block lengths. Each byte of a vector's encoded
 selector list denotes either one scalar source or a group of entries from memory region 0.
@@ -283,28 +287,29 @@ selector list denotes either one scalar source or a group of entries from memory
 | Operation | Assembly |
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
-| Constants, copies | `CONST dst 0x…`, `MOVE dst src` |
+| Constants, copies | `CONST dst 0x…`, `MOVE dst src`, `SPECSTR dst id` |
 | Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
 | Field extraction | `SLICE unit dst src start length [PAD resultBytes]` |
 | Field composition | `JOIN_BITS dst high low shift outBytes` |
-| Digit operations | `DIGITS dst src bitOffset bitWidth count`, `SUM_ABS dst src pivot outBytes` |
+| Digit operations | `DIGITS dst src bitOffset bitWidth count` |
+| Byte reductions | `REDUCE mode dst lhs rhs outBytes` with `L1`, `L0`, `L2SQ`, `LINF`, `DOT` or `HAMMING`. Supply an equal-length source or a decimal byte to repeat. |
 | Hash chain | `CHAIN dst state start end counterBytes:digestBytes [prefixSegments…]` |
 | Merkle path | `PATH dst prefix index mode:depth counterBytes:digestBytes node` |
 | Validation | `VERIFY src`, `VERIFY_EQUAL register src`, `VERIFY_EQUAL register 0x…` |
-| Memory | `COUNT dst region`, `BREAD dst region age`, `BWRITE region age src`, `PUSH region src`, `WRITE region src`, `POP dst region`, `POPFRONT dst region` |
-| Comparisons and booleans | `EQUAL`, `NUMEQUAL`, `LT`, `BOOLAND`, `BOOLOR` take `dst a b`. `TRUTH` and `NOT` take `dst src`. |
-| Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b` |
+| Memory | `COUNT dst region`, `BREAD dst region age`, `BWRITE region age src`, `PUSH region src`, `PUSHFRONT region src`, `WRITE region src`, `POP dst region`, `POPFRONT dst region` |
+| Comparisons and booleans | `EQUAL`, `NUMEQUAL`, `LT`, `BOOLAND`, `BOOLOR` take `dst a b`. `NOT` takes `dst src`. |
+| Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b`, `MULADD lowDst highDst a b c d`, `ACC lowReg highReg a b` |
 | Word conversion | `UNPACK dst src format`, `PACK dst src format`, `PACKCOMPACT dst src` |
 | Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
-| Double SHA-256 | `HASH256 dst src` |
+| Program reads | `SIZE dst PROGRAM`, `SLICE BYTES dst PROGRAM start length` |
 | Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS`, or `REL_TIME512`. |
 | Transaction signatures | `SIGHASH dst type` (literal or one-byte register, optional `&#124;CODEPOSITION`), `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
 The historical flat-leaf editor also recognizes `RIPEMD160`, `SHA1`, and
 `HASH160`. In the current leaf (`0xda`), those headers are reserved
-`SUCCESS` markers. A marker in main accepts the spend as soon as the scan
-reaches it. A marker in a routine rejects the spend.
+`SUCCESS` markers. A marker in main or a routine accepts the spend as soon as the scan
+reaches it, even in an unused routine.
 [Scan rules](../../register-script.md#scan-for-success) ·
 [Proposed legacy hash extension](../../register-script-legacy-hashes.md)
 
@@ -339,7 +344,7 @@ of a shared routine, see [Separating signature messages](../../register-script.m
 REPEAT(0..=34) {
   SLICE BYTES[i] r0 r12 0 1;
   READ r6 16;
-  CHAIN push(b0) r6 r0 15 4:16 r11 i;
+  CHAIN push(m0) r6 r0 15 4:16 r11 i;
 }
 ```
 
@@ -349,8 +354,11 @@ reads a chain state from the witness and pushes its endpoint onto memory region 
 The body is encoded once. The outer program supplies the digit register
 `r12` and the address prefix in `r11`.
 
-Write a conditional as `IF src { ... } ELSE { ... }`. The false arm is optional. The true arm
-requires the single byte `01`, the false arm the empty string. Blocks may
+Write a conditional as `IF src { ... } ELSE { ... }`. The false arm is optional. Any nonzero word selects
+the true arm. Register and memory word operands must be exactly eight
+bytes. Arithmetic and `LT` use unsigned 64-bit words. Predicates return
+eight-byte zero or one. Byte tests such as `VERIFY` accept any string
+containing a nonzero byte, including `80`. Blocks may
 nest, with at most four enclosing loops and 32 enclosing conditionals.
 
 `RAW 0x…` inserts exact program bytes for experiments with other encodings.

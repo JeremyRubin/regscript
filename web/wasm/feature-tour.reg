@@ -3,11 +3,11 @@
 # trigger under Transaction introspection to see a contract enforce its payout.
 
 BUDGET 1000CU;
-EMPTY bytes32* b0[4];   # Variable-width scratch values
-FILL(b"") bytes32* b1[2]; # Two live cells, both empty byte strings
-EMPTY u8 b2[4];       # Source for cursor c0 in the batch below
-EMPTY u8 b3[2];       # Source for cursor c1
-FILL(0) u16 b4[3];      # Three live entries, each initialized to 0000
+EMPTY bytes32* m0[4];   # Variable-width scratch values
+FILL(z"") bytes32* m1[2]; # Two live cells, both empty byte strings
+EMPTY u8 m2[4];       # Source for cursor c0 in the batch below
+EMPTY u8 m3[2];       # Source for cursor c1
+FILL(0) u16 m4[3];      # Three live entries, each initialized to 0000
 
 ROUTINE f0 { MOVE r12 r0; }           # Remember one byte
 ROUTINE f1 { JOIN r13 r13 r0 r1; }    # Append a pair to the trace in r13
@@ -22,6 +22,9 @@ MAIN {
 
   # Compute (2 + 3 - 1) × 2. MUL writes the low and high words separately.
   ADD r3 r1 r2; SUB r3 r3 b1; MUL r4 r5 r3 r1;
+  MULADD r6 r7 r1 r2 b1 b1;
+  ACC r6 r7 r1 r2;
+  VERIFY_EQUAL r6 0x000000000000000e;
   PACK r6 r4 ule; UNPACK r6 r6 ule;
   PACK r6 r6 scriptnum; UNPACK r6 r6 scriptnum;
   PACK r6 r6 ube; UNPACK r6 r6 ube;
@@ -31,31 +34,32 @@ MAIN {
   # Turn 2a into two nibbles, rejoin them, and inspect their distance from 0.
   SLICE BITS r1 r0 0 4; SLICE BITS r2 r0 4 4;
   JOIN_BITS r3 r1 r2 4 1; EQUAL r4 r3 r0; VERIFY r4;
-  DIGITS r3 r0 0 4 2; MOVE r11 r3; SUM_ABS r4 r3 0 1;
+  DIGITS r3 r0 0 4 2; MOVE r11 r3; REDUCE L1 r4 r3 0 1;
   SLICE BYTES r4 r3 0 1 PAD 8; SIZE r5 r4; VERIFY_EQUAL r5 0x0000000000000008;
   XOR r4 r0 b1; AND r4 r4 r0; OR r4 r4 b1; INVERT r4 r4;
   BYTEREV r4 r3; JOIN r4 r3 r4;
 
   # A bank can supply operands or collect results. Copy r0 through two banks.
-  MOVE push(b0) r0; COUNT r1 b0; BREAD r2 b0 0; POP r3 b0;
-  # Read an empty cell in b1, then replace and pop it.
-  BREAD r5 b1 0; VERIFY_EQUAL r5 0x;
-  BWRITE b1 0 r3; POP r3 b1; MOVE push(b0) r3; HASH r4 16 pop(b0):1;
-  BREAD r5 b4 1; VERIFY_EQUAL r5 0x0000;
-  CONST r5 0xcafe; BWRITE b4 1 r5; BREAD r5 b4 1; VERIFY_EQUAL r5 0xcafe;
-  HASH256 r5 r4; CHAIN r6 r4 b0 2 1:16 b1;
+  MOVE push(m0) r0; COUNT r1 m0; BREAD r2 m0 0; POP r3 m0;
+  PUSHFRONT m0 r0; POPFRONT r3 m0;
+  # Read an empty cell in m1, then replace and pop it.
+  BREAD r5 m1 0; VERIFY_EQUAL r5 0x;
+  BWRITE m1 0 r3; POP r3 m1; MOVE push(m0) r3; HASH r4 16 pop(m0):1;
+  BREAD r5 m4 1; VERIFY_EQUAL r5 0x0000;
+  CONST r5 0xcafe; BWRITE m4 1 r5; BREAD r5 m4 1; VERIFY_EQUAL r5 0xcafe;
+  SPECSTR r5 TapLeaf; CHAIN r6 r4 b0 2 1:16 b1;
 
   # CALL passes the existing registers. Save 2a, then seed the two banks.
-  CALL f0; PUSH b2 r12;
-  CONST r0 0x03; PUSH b2 r0;          # b2 newest first: 03, 2a
-  CONST r0 0xa0; PUSH b3 r0;
-  CONST r0 0xb1; PUSH b3 r0;          # b3 newest first: b1, a0
-  MOVE r13 z0;
+  CALL f0; PUSH m2 r12;
+  CONST r0 0x03; PUSH m2 r0;          # m2 newest first: 03, 2a
+  CONST r0 0xa0; PUSH m3 r0;
+  CONST r0 0xb1; PUSH m3 r0;          # m3 newest first: b1, a0
+  MOVE r13 z"";
 
   # Last ordinal 1 means two visits. In this batch f0 takes one argument,
-  # f1 takes two, and its alias f2 takes one. Cursor c0 reads b2 and c1 reads b3.
+  # f1 takes two, and its alias f2 takes one. Cursor c0 reads m2 and c1 reads m3.
   # Each cursor starts at age 0 (newest) on each visit. Reads leave entries in place.
-  BATCH(0..=1, f0:1, f1:2, f2:1, c0:b2, c1:b3) {
+  BATCH(0..=1, f0:1, f1:2, f2:1, c0:m2, c1:m3) {
     INVOKE f0 0xab;       # A literal passes ab directly. Both ages stay at 0.
     INVOKE f0 c0+1;       # c0 moves to age 1: r0 = 2a. c1 stays at age 0.
     INVOKE f1 c0 c1;      # Reuse both ages: append 2a b1.
@@ -64,12 +68,11 @@ MAIN {
   }
   VERIFY_EQUAL r12 0x2a;
   VERIFY_EQUAL r13 0x2ab103a0ffa02ab103a0ffa0;  # Same six bytes on each visit
-  WRITE b2 r0; COUNT r4 b2;
+  WRITE m2 r0; COUNT r4 m2;
   REPEAT(0..=1) {
-    BREAD r5 b2 i; MOVE r6 b2[oldest+i];
+    BREAD r5 m2 i; MOVE r6 m2[oldest+i];
     SLICE BYTES[i] r7 r11 0 1; SLICE BITS[i] r8 r11 0 1;
-    TRUTH r9 i;
-    IF r9 { POP r10 b2; } ELSE { POPFRONT r10 b2; }
+    IF i { POP r10 m2; } ELSE { POPFRONT r10 m2; }
   }
 
   # Witness byte 01 selects height and block delay. Other byte values select
