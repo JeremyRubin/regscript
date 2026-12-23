@@ -444,6 +444,9 @@ test("widening a forward reference can move another payload past 255", () => {
     assert.equal(mapped.sourceLineAt(262), 6);
     assert.equal(mapped.bytes[259], 0x11);
     assert.equal(mapped.bytes[262], 0x22);
+    const text = disassemble(mapped.bytes);
+    assert.match(text, /CONST r4 0x22 AS @label_1;/);
+    assert.deepEqual(assemble(text), mapped.bytes);
 });
 
 test("label offsets include the final routine directory and literal length", () => {
@@ -455,4 +458,36 @@ MAIN { SLICE BYTES r1 PROGRAM @bytes 253; }`;
         "MAIN { CONST r0 0x AS @1bad; }",
         "ROUTINE f0 { CONST r0 0x AS @a; } MAIN { CONST r1 0x AS @a; }",
     ]) assert.throws(() => assemble(invalid), AssemblyError);
+});
+
+test("disassembly names shared CONST starts and leaves unrelated offsets numeric", () => {
+    const program = assemble(`ROUTINE f0 { CONST r0 0xabcdef AS @word; }
+MAIN {
+  SLICE BYTES r0 PROGRAM @word 2;
+  REPEAT(0..=1) { SLICE BYTES[i] r1 PROGRAM @word 1; }
+  SLICE BYTES r2 PROGRAM 5 1;
+  SLICE BYTES r3 PROGRAM @more 1;
+  IF z"" { CONST r4 0x42 AS @more; CONST r5 0x42 AS @unused; }
+}`);
+    const source = disassemble(program);
+    assert.match(source, /CONST r0 0xabcdef AS @label_1;/);
+    assert.equal(source.match(/PROGRAM @label_1 /g).length, 2);
+    assert.match(source, /PROGRAM 5 1;/);
+    assert.match(source, /PROGRAM @label_2 1;/);
+    assert.match(source, /CONST r4 0x42 AS @label_2;/);
+    assert.match(source, /CONST r5 0x42;/);
+    assert.deepEqual(assemble(source), program);
+});
+
+test("a numeric forward reference may be the only byte-preserving spelling", () => {
+    // A short slice would move the payload back to byte 254.
+    const wire = assemble(`MAIN {
+  SLICE BYTES r0 PROGRAM 256 1;
+  CONST r1 0x${"00".repeat(245)};
+  CONST r2 0xab;
+}`);
+    assert.equal(wire[256], 0xab);
+    const source = disassemble(wire);
+    assert.match(source, /PROGRAM 256 1;/);
+    assert.deepEqual(assemble(source), wire);
 });

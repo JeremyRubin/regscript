@@ -325,7 +325,10 @@ writes CompactSize bytes to its destination.
 Use a case-sensitive label to read a literal from the decoded program.
 The label points to the first payload byte, even inside a skipped block.
 The assembler resolves offsets after laying out all routines and main.
-Disassembly shows the numeric offset.
+The bytes preserve only the offset. Disassembly generates names such as
+`@label_1` for references to the start of a nonempty literal. Other
+offsets stay numeric, as do offsets that require numeric assembly
+to preserve the original bytes.
 
 ```regscript
 MAIN {

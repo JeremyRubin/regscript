@@ -620,7 +620,7 @@ function decodeField(type, reader, loops, offset, value = type === "literal" ? r
     }
 }
 
-function decodeSlice(reader, loops, operation, dst) {
+function decodeSlice(reader, loops, operation, dst, line) {
     let mode, src, start, length, width;
     if (operation === 0x16 || operation === 0x17) {
         const field = reader.take(4).reduce((n, byte) => n * 256 + byte, 0);
@@ -649,6 +649,7 @@ function decodeSlice(reader, loops, operation, dst) {
         if (!width || width < size) reader.fail("Invalid slice width.");
     }
     if (mode.endsWith("[i]") && !loops && !reader.deque.routine) reader.fail("Indexed SLICE outside REPEAT.");
+    if (src === "PROGRAM") reader.deque.slices.push({line, start, length});
     const pad = width === sliceWidth(mode, length) ? "" : " PAD " + width;
     return `SLICE ${mode.toUpperCase().replace("[I]", "[i]")} ${dst} ${src} ${start} ${length}${pad};`;
 }
@@ -738,7 +739,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
         }
         if (reader.deque && family === 11 && operation === 32) throw new Reserved(start);
         if (reader.deque && (family === 3 || (family === 11 && [0, 0x16, 0x17].includes(operation)))) {
-            emit(decodeSlice(reader, loops, operation, dst === 15 ? "push(m0)" : `r${dst}`));
+            emit(decodeSlice(reader, loops, operation, dst === 15 ? "push(m0)" : `r${dst}`, lines.length));
             continue;
         }
         if (reader.deque && family === 2 && reader.bytes[reader.pos] === 255) {
@@ -757,7 +758,11 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             throw new Reserved(start);
         const words = [spec.name];
         if (spec.destination) words.push(dst === 15 ? (reader.deque ? "push(m0)" : "stack") : `r${dst}`);
-        if (reader.deque && spec.name === "SIZE") {
+        if (reader.deque && family === 2) {
+            const length = reader.length();
+            if (length) reader.deque.payloads.set(reader.pos, lines.length);
+            words.push(decodeField("literal", reader, loops, start, length));
+        } else if (reader.deque && spec.name === "SIZE") {
             const selector = reader.byte();
             words.push(selector === 15 ? "PROGRAM" : showSource(selector, reader, loops));
         } else if (reader.deque && family === 1) {
@@ -1014,6 +1019,33 @@ function encodeDeque(records, lineBytes, mapBytes) {
     return bytes;
 }
 
+// Only a PROGRAM offset landing on a literal payload gives us evidence
+// for a label. Number targets by first reference, including forward reads.
+function labelSlices(bytes, lines, payloads, slices) {
+    const names = new Map();
+    const labeled = lines.slice();
+    let mayShrink = false;
+    for (const {line, start, length} of slices) {
+        const target = payloads.get(start);
+        if (target === undefined) continue;
+        if (!names.has(start)) {
+            const name = `@label_${names.size + 1}`;
+            names.set(start, name);
+            labeled[target] = lines[target].slice(0, -1) + ` AS ${name};`;
+        }
+        labeled[line] = lines[line].replace(`PROGRAM ${start} `, `PROGRAM ${names.get(start)} `);
+        if (start > 255 && length <= 255) mayShrink = true;
+    }
+    const source = labeled.join("\n");
+    // A wide forward slice can itself push its target beyond byte 255.
+    // Starting layout from short references may then pick a different program.
+    if (mayShrink) {
+        const rebuilt = assemble(source);
+        if (rebuilt.length !== bytes.length || rebuilt.some((b, i) => b !== bytes[i])) return lines.join("\n");
+    }
+    return source;
+}
+
 function disassembleDeque(bytes) {
     const reader = new Reader(bytes);
     const header = reader.byte(), counts = header & 0x7f;
@@ -1041,6 +1073,7 @@ function disassembleDeque(bytes) {
         reader.fail("Truncated routine body.");
     const lines = cu === null ? [] : [`BUDGET ${cu}CU;`];
     lines.push(...declarations);
+    const payloads = new Map(), slices = [];
     for (const [id, size] of sizes.entries()) {
         if (!size) {
             if (!id) reader.fail("Empty routine: the first ID cannot inherit a body.");
@@ -1048,7 +1081,7 @@ function disassembleDeque(bytes) {
             continue;
         }
         const body = reader.child(size);
-        body.deque = {routine: true, count};
+        body.deque = {routine: true, count, payloads, slices};
         lines.push(`ROUTINE f${id} {`);
         try {
             decodeBlock(body, lines, 1, 0, 0);
@@ -1061,17 +1094,19 @@ RAW ${hex(bytes)};`;
         lines.push("}");
     }
     lines.push("MAIN {");
-    const bodyLines = [];
+    const mainLine = lines.length;
     const start = reader.pos;
-    reader.deque = {routine: false, count, bankCount: banks, bankBytes: total};
+    reader.deque = {routine: false, count, bankCount: banks, bankBytes: total, payloads, slices};
     try {
-        decodeBlock(reader, bodyLines, 1, 0, 0);
+        decodeBlock(reader, lines, 1, 0, 0);
     } catch (error) {
         if (!(error instanceof Reserved)) throw error;
         // Preserve the whole main, as the marker may occur inside a counted body.
+        lines.length = mainLine;
         return lines.join("\n") + `\n  RAW ${hex(bytes.subarray(start))}; # SUCCESS at byte ${error.offset}\n}`;
     }
-    return lines.concat(bodyLines, "}").join("\n");
+    lines.push("}");
+    return slices.length ? labelSlices(bytes, lines, payloads, slices) : lines.join("\n");
 }
 
 function checkBatchTables(context, arities, cursors) {

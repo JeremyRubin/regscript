@@ -574,9 +574,9 @@ For example, this five-byte program copies itself into `r0`.
 MAIN { SLICE BYTES r0 PROGRAM 0 5; }    # 00 30 8f 00 05
 ```
 
-An assembler label on `CONST` names the offset immediately after
-the literal's length field. Names must be unique across the program.
-A reference encodes only the absolute offset. A slice can read a
+`AS @name` is an assembly hint. It emits no bytes and names the offset
+immediately after the literal's length field. Names must be unique across
+the program. A reference encodes only the absolute offset. A slice can read a
 literal even if that `CONST` never executes. For example, `@text`
 below resolves to byte 7.
 
@@ -591,7 +591,14 @@ MAIN {
 To resolve labels, start with the shortest form allowed by each
 length. Recompute body sizes and label offsets, widening any short
 slice whose offset exceeds 255. Repeat until no form changes. Each
-slice can widen only once. Disassembly can use numeric offsets.
+slice can widen only once.
+
+Disassembly cannot recover the original names or distinguish a label
+reference from a numeric offset. The reference disassembler generates
+names such as `@label_1` for slice offsets that coincide with the start
+of a nonempty `CONST` payload. It reuses the name for the same offset
+and keeps numeric offsets elsewhere. If resolving the generated names
+would change the encoded program, it keeps the numeric form.
 
 `XOR`, `AND` and `OR` align their inputs at byte zero.
 Let `n = max(len(a), len(b))`. For each position `i` from zero to
