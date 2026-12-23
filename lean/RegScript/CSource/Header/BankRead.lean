@@ -1,5 +1,5 @@
 import RegScript.CSource.Header.BaseRead
-import RegScript.Verifier.Source.Walk
+import RegScript.Verifier.Source.BankScan
 
 namespace RegScript.CSource.HeaderBankRead
 open RestrictedC.Verifier (Expr Program)
@@ -10,6 +10,7 @@ set_option maxRecDepth 8192
 structure Rules where
   explicitId : Nat → Bool
   immediate : Nat → Bool
+  upperByte : UInt8 → Bool
   shortAge : UInt8 → Bool
 
 /-- The kind argument is a promoted byte. Each comparison is unsigned.
@@ -41,13 +42,21 @@ private def explicit : Expr → Option (Nat → Bool)
          .convert .nullPtr "RsSpan *" .null])) => predicate condition
   | _ => none
 
+private def upperByte : Expr → Option (UInt8 → Bool)
+  | .op "&&" "int"
+      (.op ">=" "int" (.convert .integral "int" (.load (.var "age" "uint8_t"))) (.num lo "int"))
+      (.op "<=" "int" (.convert .integral "int" (.load (.var "age" "uint8_t"))) (.num hi "int")) => do
+    guard (lo ≤ hi && hi < 256)
+    return fun age => decide (lo ≤ age.toNat ∧ age.toNat ≤ hi)
+  | _ => none
+
 private def ageTest : Expr → Option (UInt8 → Bool)
-  | .op "&&" "int" read (.op "||" "int"
+  | .op "||" "int"
       (.op "!=" "int" (.convert .integral "int" (.load (.var "age" "uint8_t"))) (.num n "int"))
       (.convert .integral "int" (.call "_Bool" (.convert .function "_Bool (*)(Reader *, uint32_t *)"
         (.fn "rs_uleb32" "_Bool (Reader *, uint32_t *)"))
-        [.load (.param "r" "Reader *"),.unary "&" "uint32_t *" (.var "distance" "uint32_t")]))) => do
-    guard (BaseScan.byteRead "age" read && n < 2^31)
+        [.load (.param "r" "Reader *"),.unary "&" "uint32_t *" (.var "distance" "uint32_t")])) => do
+    guard (n < 2^31)
     return fun age => age.toNat != n
   | _ => none
 
@@ -57,8 +66,12 @@ def decode : Program → Option Rules
         .branch plain (.ret (.convert .truth "_Bool" (.num 1 "int"))) .absent,
         .declare [⟨"age","uint8_t",none,none,false⟩],
         .declare [⟨"distance","uint32_t",none,none,false⟩],
-        .ret (.convert .truth "_Bool" result)]⟩ =>
-    return ⟨← explicit check,← predicate plain,← ageTest result⟩
+        .branch (.unary "!" "int" read) (.ret (.convert .truth "_Bool" (.num 0 "int"))) .absent,
+        .branch upper (.ret take) .absent,
+        .ret (.convert .truth "_Bool" result)]⟩ => do
+    guard (BaseScan.byteRead "age" (.convert .integral "int" read))
+    let .num 1 "int" ← BaseScan.skipLength (.convert .integral "int" take) | none
+    return ⟨← explicit check,← predicate plain,← upperByte upper,← ageTest result⟩
   | _ => none
 
 def rules := ((Clang.read importedScanDequeOp).bind decode).get (by rfl)
@@ -71,6 +84,7 @@ theorem round_trip :
 /-- The explicit ID threshold and the two individual age exceptions
 are separate tests in C. The first exception coincides with the threshold. -/
 theorem fields : rules = ⟨fun k => decide (k ≥ 160),
-    fun k => (k >>> 4) != 4 && k != 160 && k != 166,fun age => age.toNat != 255⟩ := by rfl
+    fun k => (k >>> 4) != 4 && k != 160 && k != 166,
+    fun age => decide (240 ≤ age.toNat ∧ age.toNat ≤ 247),fun age => age.toNat != 255⟩ := by rfl
 
 end RegScript.CSource.HeaderBankRead

@@ -1,5 +1,4 @@
-import RegScript.Verifier.Trees
-import RegScript.Verifier.Programs.Walk
+import RegScript.Verifier.Source.BankScan
 
 namespace RegScript.RestrictedC.Verifier.Walk
 
@@ -38,10 +37,6 @@ theorem enter_branch_source : ∃ abi, importedEnterBranch = enterBranch.tree fa
 def importedNextRepeat := cTree! "verify.c" "next_repeat" ["-D_FORTIFY_SOURCE=0"]
 
 theorem next_repeat_source : importedNextRepeat = nextRepeat.tree false := rfl
-
-def importedScanDequeOp := cTree! "verify.c" "scan_deque_op" ["-D_FORTIFY_SOURCE=0"]
-
-theorem scan_deque_op_source : importedScanDequeOp = scanDequeOp.tree false := rfl
 
 def importedWalkHeader := cTree! "verify.c" "walk_header" ["-D_FORTIFY_SOURCE=0"]
 

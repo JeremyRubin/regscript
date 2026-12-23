@@ -672,15 +672,18 @@ def scanDequeOp : Program :=
           .absent),
         (.declare [(.named "age" w8)]),
         (.declare [(.named "distance" w32)]),
-        (.ret
-          (.convert .truth b
-            (.op "&&" i
-              (.convert .integral i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" age)]))
-              (.group
-                (.op "||" i
-                  (.op "!=" i (.convert .integral i (.load age)) (.hex 0xff i))
-                  (.convert .integral i
-                    (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" distance)])))))))])⟩
+        (.branch (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" age]))
+          (.ret (.convert .truth b .no)) .absent),
+        (.branch (.op "&&" i
+          (.op ">=" i (.convert .integral i (.load age)) (.hex 0xf0 i))
+          (.op "<=" i (.convert .integral i (.load age)) (.hex 0xf7 i)))
+          (.ret (.call b callRsTake
+            [.load r, .convert .integral sz (.num 1 i), .convert .nullPtr "RsSpan *" .null])) .absent),
+        (.ret (.convert .truth b
+          (.op "||" i
+            (.op "!=" i (.convert .integral i (.load age)) (.hex 0xff i))
+            (.convert .integral i
+              (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" distance)])))))])⟩
 
 def walkHeader : Program :=
   let s : Expr := (.param "s" "WalkState *")
