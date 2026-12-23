@@ -53,7 +53,7 @@ theorem ordinaryAtom (i : Input s extra) (refs os) (f : Frame (M s extra)) (st :
       (ControlBranch.eval (TapeWalk.atom (ports s extra) (PresentedWalk.arms s 64 cs (workspace extra) (by decide) ops) defs call pc w refs ifs) f)
       (ReleaseMachine.ordinary host os offset h (OrdinaryRow.opcode op::args) st) := by
   let k := OrdinaryRow.opcode op
-  have allowed : k.toNat<62 := by
+  have allowed : k.toNat<64 := by
     cases op with
     | bytes b => cases b <;> decide
     | logic b => cases b <;> decide
@@ -83,7 +83,7 @@ theorem numericAtom (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : 
     Option.Rel (holds i refs os)
       (ControlBranch.eval (TapeWalk.atom (ports s extra) (PresentedWalk.arms s 64 cs (workspace extra) (by decide) ops) defs call pc w refs ifs) f)
       (ReleaseMachine.ordinary host os offset h (k::args) st) := by
-  have allowed : k.toNat<62 := by
+  have allowed : k.toNat<64 := by
     rcases num with x|x|x|x|x <;> omega
   let load := fun j => octet f ((ports s extra).bytes (pc+j))
   obtain ⟨count,pin⟩ := ordinaryPins i refs os f st start token
