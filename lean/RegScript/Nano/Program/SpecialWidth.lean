@@ -9,61 +9,38 @@ private theorem dropped (p : BytePins n) (f : Frame n) (bs : Bytes) (h : Encoded
     Encoded (shift p off) f (bs.drop off) := by
   intro j hj b; rw [List.getElem_drop]; exact h _ (by simp at hj; omega) _
 
-private def valuePin (p : BytePins n) (zero : Fin n) (w : Nat) (i : Fin 35) : Fin n :=
-  if i.val/7<w then p (i.val/7) ⟨i.val%7,by omega⟩ else zero
+private def idPin (p : BytePins n) (zero : Fin n) (i : Fin 35) : Fin n :=
+  if bit : i.val < 8 then p 0 ⟨i.val,bit⟩ else zero
 
-private theorem digitBit (bs : Bytes) (i : Nat) :
-    (UlebWidth.number bs).testBit i =
-      match bs[i/7]? with | none => false | some b => b.toNat.testBit (i%7) := by
-  induction bs generalizing i with
-  | nil => simp [UlebWidth.number]
-  | cons b bs ih =>
-    change (b.toNat%128+2^7*UlebWidth.number bs).testBit i=_
-    rw [Nat.add_comm,Nat.testBit_two_pow_mul_add _ (Nat.mod_lt _ (by decide : 0<128))]
-    by_cases low : i<7
-    · simp only [low,if_true,Nat.div_eq_of_lt low,List.getElem?_cons_zero,Nat.mod_eq_of_lt low]
-      rw [Nat.testBit_mod_two_pow]
-      simp [low]
-    · have pos : i/7=(i-7)/7+1 := by omega
-      simp only [low,if_false,ih,pos,List.getElem?_cons_succ]
-      rw [show (i-7)%7=i%7 by omega]
-
-private theorem pin_eq (p : BytePins n) (zero : Fin n) (f : Frame n) (bs rest : Bytes) (v : Nat)
-    (enc : Encoded p f bs) (z : f zero=false) (ok : ReleaseBatch.u32 bs=some (v,rest)) (i : Fin 35) :
-    f (valuePin p zero (bs.length-rest.length) i)=v.testBit i.val := by
-  have digits := (UlebWidth.width_eq ok).1
-  rw [← digits,digitBit]
-  by_cases within : i.val/7<bs.length-rest.length
-  · have fit : i.val/7<(bs.take (bs.length-rest.length)).length := by simp; omega
-    simp only [valuePin,within,if_true,List.getElem?_eq_getElem fit,List.getElem_take]
-    exact enc _ (by omega) _
-  · simp [valuePin,within,z]
-
-/-- Both the normalized routine id and the saturated directory count
-are read without branching on numeric id values. -/
+/-- The ID is a byte even when its high bit is set. The count port is
+shared with the directory, so the remaining comparison bits are zero. -/
 def call (p : BytePins n) (zero : Fin n) (count : Fin 35 → Fin n) (len : Nat) (k : Nat → Body n) :=
-  UlebWidth.compile p len 32 true (fun w =>
-    .seq (CallFrame.compare (valuePin p zero w) count 35 (Nat.le_refl _)) (k (2+w))) 5
+  if len = 0 then Body.reject else
+    .seq (CallFrame.compare (idPin p zero) count 35 (Nat.le_refl _)) (k 2)
 
 theorem call_eq (p : BytePins n) (zero : Fin n) (count : Fin 35 → Fin n) (bs : Bytes) (k : Nat → Body n)
     (f : Frame n) (routines : Nat) (enc : Encoded p f bs) (z : f zero=false)
     (dir : ∀ i, f (count i)=(min routines (2^32)).testBit i.val) :
     run (call p zero count bs.length k) f =
-      (ReleaseBatch.u32 bs).bind (fun t => if t.1<routines then run (k (2+(bs.length-t.2.length))) f else none) := by
-  rw [call,UlebWidth.eq_source _ _ _ _ enc]
-  cases ok : ReleaseBatch.u32 bs with
-  | none => rfl
-  | some pair =>
-    rcases pair with ⟨v,tail⟩
-    have small : v<2^32 := by
-      unfold ReleaseBatch.u32 at ok
-      cases one : ReleaseBatch.readDigits 5 bs with
-      | none => simp [one] at ok
-      | some x => simp [one,Option.filter] at ok; obtain ⟨h,rfl⟩ := ok; exact h
-    simp only [Option.bind_some,run,CallFrame.compare_eq _ _ _ _ _ _ _ (pin_eq _ _ _ _ _ _ enc z ok) dir,
-      Nat.mod_eq_of_lt (show v<2^35 by omega),Nat.mod_eq_of_lt (show min routines (2^32)<2^35 by omega)]
-    have rel : v<min routines (2^32) ↔ v<routines := by omega
-    by_cases h : v<routines <;> simp [rel,h]
+      match bs with
+      | [] => none
+      | id::_ => if id.toNat < routines then run (k 2) f else none := by
+  cases bs with
+  | nil => rfl
+  | cons id rest =>
+    have idBits : ∀ i, f (idPin p zero i) = id.toNat.testBit i.val := by
+      intro i
+      unfold idPin
+      split
+      · exact enc 0 (by simp) _
+      · rw [z]
+        exact (Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (show id.toNat < 2^8 from id.toNat_lt)
+          (Nat.pow_le_pow_right (by decide) (by omega)))).symm
+    have small := id.toNat_lt
+    have valid : id.toNat % 2^35 < min routines (2^32) % 2^35 ↔ id.toNat < routines := by omega
+    simp only [call,List.length_cons,Nat.succ_ne_zero,if_false,run,
+      CallFrame.compare_eq _ _ _ _ _ _ _ idBits dir,valid]
+    split <;> rfl
 
 private def age (p : BytePins n) (base len : Nat) (k : Nat → Body n) : Body n :=
   if len=0 then .reject else select (byteBits (p 0)) 0 fun b =>

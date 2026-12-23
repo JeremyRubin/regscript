@@ -76,11 +76,11 @@ private def emit (n : Nat) (s : Shape) : Body (width n) := (result n).link (Prod
 coordinate. Only its bound and nesting level enter the circuit. -/
 def body (n pc len loops : Nat) : Body (width n) :=
   let l := min len (n-pc)
-  LocalRecord.body (ports n pc) (src n) l loops (liveCount n (l-2)) (temp n (l-2) (by dsimp [l]; omega)) (emit n)
+  LocalRecord.body (ports n pc) (src n) l loops (liveCount n (l-1)) (temp n (l-1) (by dsimp [l]; omega)) (emit n)
 
-private theorem length_eq (n pc loops a b : Nat) (ha : a-2≤n) (hb : b-2≤n) (same : a=b) :
-    LocalRecord.body (ports n pc) (src n) a loops (liveCount n (a-2)) (temp n (a-2) ha) (emit n) =
-    LocalRecord.body (ports n pc) (src n) b loops (liveCount n (b-2)) (temp n (b-2) hb) (emit n) := by
+private theorem length_eq (n pc loops a b : Nat) (ha : a-1≤n) (hb : b-1≤n) (same : a=b) :
+    LocalRecord.body (ports n pc) (src n) a loops (liveCount n (a-1)) (temp n (a-1) ha) (emit n) =
+    LocalRecord.body (ports n pc) (src n) b loops (liveCount n (b-1)) (temp n (b-1) hb) (emit n) := by
   subst b; rfl
 
 def output (n : Nat) := (result n).get
@@ -90,7 +90,7 @@ theorem body_eq (d : Directory) (mode : Bool) (bs : Bytes) (pc len loops : Nat) 
       (LocalRecord.geometry (source d mode bs pc len loops)).map (fun g => encode bs.length (some g)) := by
   let n := bs.length
   let wire := (bs.drop pc).take len
-  let cap := wire.length-2
+  let cap := wire.length-1
   have room : cap≤n := by simp [cap,wire,n]; omega
   let bank := BatchRecord.clampWord d.banks.length 256 (by decide)
   let free := BatchRecord.clampWord (520000-d.bankBytes) 1020 (by decide)

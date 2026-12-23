@@ -52,61 +52,25 @@ private theorem regular_eq (p : BytePins n) (header kind : UInt8) (bs : Bytes) (
   · simp only [if_neg extra,Wire.CPolicyFrame.frame_eq,Bool.and_eq_true]
     split <;> first | rfl | exact PolicyShape.body_eq _ _ _ _ _ _ enc
 
-private def policy (p : Ports n) (args : BytePins n) (len loops : Nat) (header kind : UInt8)
-    (batch : (Nat → Body n) → Body n) (k : Shape → Body n) : Body n :=
+private def policy (args : BytePins n) (len : Nat) (header kind : UInt8)
+    (k : Shape → Body n) : Body n :=
   let v := kind.toNat
-  let dst := header.toNat%16
   if ReleaseControl.policyMarker v then k .marker
-  else if v=62 then
-    if dst=0 ∧ loops<RoutineDepth.repeatLimit then .branch p.mode .reject (batch (fun w => k (.atom w)))
-    else .reject
-  else if v=63 then
-    if dst=0 then .branch p.mode .reject (SpecialWidth.call args p.zero p.routines len (fun w => k (.atom w)))
-    else .reject
-  else if 64≤v ∧ v≤166 then SpecialWidth.bank args dst v len (fun w => k (.atom w))
+  else if 64≤v ∧ v≤166 then SpecialWidth.bank args (header.toNat%16) v len (fun w => k (.atom w))
   else regular args len header kind k
 
-private theorem policy_eq (p : Ports n) (args : BytePins n) (header kind : UInt8) (bs : Bytes) (k : Shape → Body n)
-    (f : Frame n) (enc : Encoded args f bs) (d : Directory) (mode : Bool) (loops : Nat) (fam : header.toNat/16=11)
-    (modeEq : f p.mode=mode) (zero : f p.zero=false) (dir : ∀ i, f (p.routines i)=(min d.routines.length (2^32)).testBit i.val)
-    (batch : (Nat → Body n) → Body n)
-    (batchEq : ∀ next, run (batch next) f = (ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) bs).bind
-      (fun q => run (next (2+(bs.length-q.2.length))) f)) :
-    run (policy p args bs.length loops header kind batch k) f =
+private theorem policy_eq (args : BytePins n) (header kind : UInt8) (bs : Bytes) (k : Shape → Body n)
+    (f : Frame n) (enc : Encoded args f bs) (d : Directory) (mode : Bool) (loops : Nat) (fam : header.toNat/16=11) :
+    run (policy args bs.length header kind k) f =
       (ReleaseControl.frame d mode loops header (kind::bs)).bind (fun x => run (k (shape (kind::bs) x)) f) := by
-  simp only [policy,ReleaseControl.frame,fam,bne_self_eq_false,Bool.false_eq_true,if_false,
+  have c : header ≠ 92 := by intro e; subst header; contradiction
+  have b : header ≠ 93 := by intro e; subst header; contradiction
+  have i : header ≠ 83 := by intro e; subst header; contradiction
+  simp only [policy,ReleaseControl.frame,c,b,i,fam,bne_self_eq_false,Bool.false_eq_true,if_false,
     decide_eq_true_eq,Bool.and_eq_true,bind,pure]
   by_cases invalid : ReleaseControl.policyMarker kind.toNat = true
   · simp [invalid,shape,observe]
   rw [if_neg invalid,if_neg invalid]
-  by_cases isBatch : kind.toNat=62
-  · simp only [isBatch,if_true]
-    by_cases permitted : header.toNat%16=0 ∧ loops<RoutineDepth.repeatLimit
-    · cases mode with
-      | true => simp [permitted.1,permitted.2,guard,failure,run,modeEq]
-      | false =>
-        cases br : ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) bs with
-        | none => simp [permitted.1,permitted.2,guard,run,modeEq,batchEq,br]
-        | some q =>
-          have le := (ReleaseBatch.read_suffix br).length_le
-          simp [permitted.1,permitted.2,guard,run,modeEq,batchEq,br,shape,
-            show 1+(bs.length+1-q.2.length)=2+(bs.length-q.2.length) by omega]
-    · cases mode <;> simp [permitted,guard,failure,run]
-  simp only [isBatch,if_false]
-  by_cases isCall : kind.toNat=63
-  · simp only [isCall,if_true]
-    by_cases dst : header.toNat%16=0
-    · cases mode with
-      | true => simp [dst,modeEq,run,guard,failure]
-      | false =>
-        cases u : ReleaseBatch.u32 bs with
-        | none => simp [dst,modeEq,run,guard,SpecialWidth.call_eq _ _ _ _ _ _ _ enc zero dir,u]
-        | some q =>
-          have le := (ReleaseBatch.u32_suffix u).length_le
-          by_cases ok : q.1<d.routines.length <;> simp [dst,modeEq,run,guard,SpecialWidth.call_eq _ _ _ _ _ _ _ enc zero dir,u,
-            ok,shape,failure,show 1+(bs.length+1-q.2.length)=2+(bs.length-q.2.length) by omega]
-    · simp [dst,guard,failure,run]
-  simp only [isCall,if_false]
   by_cases bank : 64≤kind.toNat ∧ kind.toNat≤166
   · rw [if_pos bank,if_pos bank,SpecialWidth.bank_eq _ _ _ _ _ _ enc,← BankFrame.read_eq header kind bs,BankFrame.read]
     cases result : run BankFrame.body (BankFrame.inputFrame header kind bs) with
@@ -123,9 +87,16 @@ private theorem policy_eq (p : Ports n) (args : BytePins n) (header kind : UInt8
 
 private def contextual (p : Ports n) (len loops : Nat) (batch : (Nat → Body n) → Body n) (k : Shape → Body n) : Body n :=
   select (byteBits (p.bytes 0)) 0 fun h =>
-    if h=80 then loopBody (offset p.bytes 1) len k else if len=0 then .reject else
-    select (byteBits (p.bytes 1)) 0 fun kind =>
-      policy p (offset p.bytes 2) (len-1) loops h.toUInt8 kind.toUInt8 batch k
+    if h=80 then loopBody (offset p.bytes 1) len k
+    else if h=93 then
+      if loops<RoutineDepth.repeatLimit then .branch p.mode .reject (batch (fun w => k (.atom w)))
+      else .reject
+    else if h=92 then .branch p.mode .reject
+      (SpecialWidth.call (offset p.bytes 1) p.zero p.routines len (fun w => k (.atom w)))
+    else if len=0 then .reject
+    else if h=83 then arms 1 (offset p.bytes 2) (len-1) k
+    else select (byteBits (p.bytes 1)) 0 fun kind =>
+      policy (offset p.bytes 2) (len-1) h.toUInt8 kind.toUInt8 k
 
 def body (p : Ports n) (len loops : Nat) (batch : (Nat → Body n) → Body n) (k : Shape → Body n) :=
   CompiledScan.HeaderChoice.body len p.bytes .reject (k .marker) (fun w => k (.atom (1+min w len))) (contextual p len loops batch k)
@@ -134,8 +105,8 @@ theorem body_eq (p : Ports n) (h : UInt8) (tail : Bytes) (loops : Nat) (k : Shap
     (d : Directory) (mode : Bool) (f : Frame n) (enc : Encoded p.bytes f (h::tail))
     (modeEq : f p.mode=mode) (zero : f p.zero=false) (dir : ∀ i, f (p.routines i)=(min d.routines.length (2^32)).testBit i.val)
     (batch : (Nat → Body n) → Body n)
-    (batchEq : ∀ next, run (batch next) f = (ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) (tail.drop 1)).bind
-      (fun q => run (next (2+((tail.drop 1).length-q.2.length))) f)) :
+    (batchEq : ∀ next, run (batch next) f = (ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) tail).bind
+      (fun q => run (next (1+(tail.length-q.2.length))) f)) :
     run (body p tail.length loops batch k) f =
       (ReleaseControl.frame d mode loops h tail).bind (fun x => run (k (shape tail x)) f) := by
   let next : CompiledScan.HeaderChoice.Action → Body n
@@ -153,17 +124,44 @@ theorem body_eq (p : Ports n) (h : UInt8) (tail : Bytes) (loops : Nat) (k : Shap
     change run (contextual p tail.length loops batch k) f = _
     rw [contextual,select_byte _ _ h (enc 0 (by simp))]
     have t : Encoded (offset p.bytes 1) f tail := offset_eq p.bytes f (h::tail) enc 1
-    by_cases repeatOp : h=80
-    · subst h; exact loop_eq _ _ _ _ t d mode loops
-    · have ne : h.toNat≠80 := by simpa [←UInt8.toNat_inj] using repeatOp
-      have fam := src.resolve_left repeatOp
-      rw [if_neg ne]
+    rcases src with (rfl|rfl|rfl|rfl)|fam
+    · exact loop_eq _ _ _ _ t d mode loops
+    · cases tail with
+      | nil => rfl
+      | cons cond sizes =>
+        have bounds : Encoded (offset p.bytes 2) f sizes := offset_eq p.bytes f (83::cond::sizes) enc 2
+        simp [ReleaseControl.frame,bind,pure]
+        rw [arms_eq 1 _ cond sizes k f bounds]
+        cases ReleaseControl.branch (cond::sizes) <;> rfl
+    · cases mode with
+      | true => simp [ReleaseControl.frame,run,modeEq,guard,failure]
+      | false =>
+        have sel := SpecialWidth.call_eq _ _ _ _ (fun w => k (.atom w)) f _ t zero dir
+        simp [run,modeEq,sel]
+        cases tail with
+        | nil => rfl
+        | cons id rest =>
+          by_cases ok : id.toNat < d.routines.length <;>
+            simp [ReleaseControl.frame,guard,ok,shape,failure]
+    · by_cases room : loops < RoutineDepth.repeatLimit
+      · cases mode with
+        | true => simp [ReleaseControl.frame,room,guard,failure,modeEq,run]
+        | false => simp [ReleaseControl.frame,room,guard,modeEq,run,batchEq,shape,Option.bind_assoc]
+      · cases mode <;> simp [ReleaseControl.frame,room,guard,failure,run]
+    · have c : h.toNat ≠ 92 := by omega
+      have b : h.toNat ≠ 93 := by omega
+      have i : h.toNat ≠ 83 := by omega
+      simp only [if_neg (show h.toNat ≠ 80 by omega),if_neg c,if_neg b,if_neg i]
       cases tail with
-      | nil => simp [ReleaseControl.frame,fam,run]
+      | nil =>
+        have hc : h ≠ 92 := by intro e; subst h; contradiction
+        have hb : h ≠ 93 := by intro e; subst h; contradiction
+        have hi : h ≠ 83 := by intro e; subst h; contradiction
+        simp [ReleaseControl.frame,hc,hb,hi,fam,run]
       | cons kind rest =>
         have bounds : Encoded (offset p.bytes 2) f rest := offset_eq p.bytes f (h::kind::rest) enc 2
         rw [if_neg (by simp),select_byte _ _ kind (enc 1 (by simp))]
         simpa only [List.length_cons,Nat.add_sub_cancel,UInt8.ofNat_toNat] using
-          policy_eq p _ h kind rest k f bounds d mode loops fam modeEq zero dir batch batchEq
+          policy_eq _ h kind rest k f bounds d mode loops fam
 
 end RegScript.NanoBase.RawToken
