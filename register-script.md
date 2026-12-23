@@ -2035,10 +2035,10 @@ item. Each row gives **main only**. Prefix it with `00 00` for the complete prog
 | `b1 13` | Succeed at the two-byte marker. The assigned `VERIFY` encoding uses destination zero. |
 | `b0 1e 80 b0 13 20` | Fail during execution. The reserved timelock consumes `80` as its operand and the subsequent `VERIFY` fails. |
 
-From the repository root, replay the preceding draft's 197-byte verifier with
+From the repository root, replay the 182-byte verifier with
 `python3 demo/register_stream.py --bip`. Its unpadded signed example
-uses an 8,220-byte witness. Its 871 instructions plus entry spend 8,731 ticks
-and leave 24,805 ticks under its default reservation.
+uses an 8,205-byte witness. Its 871 instructions plus entry spend 8,470 ticks
+and leave 25,006 ticks under its default reservation.
 [Signed vector](demo/vectors/fips205_deque_spend.json) ·
 [Authenticated memory region and routine cases](demo/test_register_deque.py)
 
@@ -2048,9 +2048,8 @@ These depth-one policies combine [timelocks](#timelocks), branching and
 Schnorr signatures with the standard SLH-DSA-SHA2-128s verifier or a
 26-chain, radix-32 one-time Winternitz (WOTS) verifier with digit sum 543. Each witness
 includes the stream, program and control block and funds execution
-without an annex. The table gives the sizes under the revised encoding,
-keeping the stream and control block lengths of the signed examples.
-The linked program listings and signatures use the preceding encoding.
+without an annex. The table gives the program and serialized witness sizes
+for the signed examples.
 [SLH-DSA verifier](slh-dsa-sha2-128s-script.md) ·
 [One-time Winternitz verifier](one-time-wots.md)
 
@@ -2113,7 +2112,7 @@ named `PUSH` and `POP`. Descriptor translation, witness
 synthesis and Miniscript type and satisfaction analysis remain
 compiler work. [Miniscript policy fragments](https://github.com/bitcoin/bips/blob/master/bip-0379.md#translation-table)
 
-Run the preceding draft's signed spends from the repository root with
+Run the signed policy tests from the repository root with
 `python3 -m unittest discover -s demo -p test_register_policy.py`.
 
 
