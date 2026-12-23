@@ -109,9 +109,10 @@ Mnemonics are case-insensitive. Whitespace separates tokens and can
 include newlines. A comment starts with `#` and runs to the end of
 the line.
 
-Quoted text is literal. Square brackets enclose an optional part.
-Braces enclose a part that can repeat zero or more times, and `|`
-separates alternatives.
+In the grammar below, quoted text is literal. Outside quotes,
+square brackets mark an optional part, braces mark zero or more
+repetitions and `|` separates alternatives. For example, the rule
+for `block` puts zero or more statements between literal braces.
 
 ```text
 program     = [budget] {memory-decl} {routine} "MAIN" block
@@ -163,7 +164,6 @@ literals, names and declarations. For instruction arguments, see
 | Token | Meaning |
 | --- | --- |
 | `hex` | `0x` followed by pairs of hexadecimal digits. Bare `0x` is the empty byte string. |
-| `u8`, `u16` | An unsigned number of 8 or 16 bits, respectively. Both accept decimal and hexadecimal. |
 | `reg` | One of `r0` through `r14`. |
 | `dest` | A `reg` or `push(m0)`. The push requires a free slot in `m0`. |
 | `label` | `@` followed by a case-sensitive name of ASCII letters, digits and underscores, beginning with a letter. |
@@ -171,8 +171,8 @@ literals, names and declarations. For instruction arguments, see
 | `routine-id`, `cursor-id` | A declared routine `f0` through `f254` or a declared cursor `c0` through `c254`, respectively. IDs are zero-based decimal numbers. |
 | `previous-routine-id` | The immediately preceding routine ID. |
 | `region-slots` | A memory region ID followed by a positive decimal capacity in brackets, such as `m0[16]`. |
-| `fixed-type` | `u8` through `u4160`, in steps of eight bits. |
-| `variable-type` | `bytes1*` through `bytes520*`. |
+| `fixed-type` | `uN` declares exactly `N` bits per entry, from `u8` through `u4160` in steps of eight bits. |
+| `variable-type` | `bytesW*` declares at most `W` bytes per entry, from `bytes1*` through `bytes520*`. |
 | `empty-string` | The initializer token `z""` for a variable-width memory region. |
 | `amount-CU` | A decimal number with the suffix `CU`, from `0CU` through `4000000CU`. |
 | `last` | Last ordinal in 0–255. |
@@ -180,21 +180,18 @@ literals, names and declarations. For instruction arguments, see
 
 #### Reading the instruction tables
 
-The instruction tables use `(name:type)` to show what each operand
-accepts. For example, `BREAD (dst:reg) (region:region-id) (age:entry-age)`
-takes a register, a memory region ID, and an age. Write
-`BREAD r3 m2 5;` in assembly. The parentheses around annotated
-operands and the annotations themselves are only part of the
-notation. Literal punctuation, such as the parentheses in
-`REPEAT(0..=3)`, is part of the assembly.
+In an instruction table, replace each `(name:type)` with an operand
+of that type. For example, write `READ (dst:dest) (count:u8<1..=255>)`
+as `READ r0 1;`. In `REPEAT(0..=(last:u8)) { … }`, keep the outer
+parentheses and the braces, as in `REPEAT(0..=3) { READ r0 1; }`.
 
 Angle brackets bound a number. Square brackets after a type bound
 its length in bytes. A double underscore gives an exact byte length.
 
 | Notation | What it requires |
 | --- | --- |
-| `u8<1..=255>` | A number from 1 through 255. |
-| `hex[0..=520]` | A hex literal that decodes to 0 through 520 bytes. |
+| `u8<1..=255>` | A number from 1 through 255. `READ r0 0x10;` reads 16 bytes. |
+| `hex[0..=520]` | A hex literal that decodes to 0 through 520 bytes. `CONST r0 0x10;` stores one byte. |
 | `scalar[0..=8]` | A source that resolves to 0 through 8 bytes. |
 | `scalar__8` | A source that resolves to exactly 8 bytes. |
 
@@ -209,12 +206,14 @@ For `scalar__n` in `CHAIN`, the digest width `n` comes from the pair
 
 Square brackets around a whole clause mark it optional. For
 `[PAD (out:u8<1..=255>)]`, omit the clause or write `PAD` followed
-by a number from 1 through 255.
+by a number from 1 through 255. Brackets within an assembly operand
+such as `bytes[i]`, `m0[2]` or `@data[0..8]` are literal.
 
 #### Operand types
 
 | Operand type | Accepted forms |
 | --- | --- |
+| `u8` | An unsigned number from 0 through 255 in decimal or hexadecimal. |
 | `entry-age` | An unsigned 32-bit immediate, a register holding an eight-byte word, a loop-relative form such as `i+2`, or a `cursor-argument`. See [memory ages](#memory-instructions-and-operands) for all forms and bounds. |
 | `scalar` | One [byte-string source](#scalar-and-vector-sources). |
 | `word-source` | A scalar interpreted as an [eight-byte arithmetic word](#arithmetic-and-comparisons). Register and memory values must be exactly eight bytes. Small constants, the empty string literal, zero strings and `i` supply words directly. |
@@ -225,14 +224,14 @@ by a number from 1 through 255.
 | `byte-unit` | `bytes` or `bytes[i]`. |
 | `program-offset` | An unsigned 22-bit byte offset, a label naming its start, or a numeric label property. |
 | `program-length` | A byte count from 1 through 520, given as a number or a numeric label property. |
-| `program-range` | A label on a `CODEBLOCK` or `CONST` payload, optionally followed by a half-open byte range such as `[2..5]`. |
+| `program-range` | A label on a `CODEBLOCK` or `CONST` payload, optionally followed by a half-open byte range. For example, `@data[2..5]` selects bytes 2, 3 and 4. |
 | `vector` | Zero or more scalar or `pop(m0):N` operands, with at most 64 expanded segments. |
 | `equality-source` | A scalar or a hex literal of 0–255 bytes. |
 | `word-format` | `scriptnum`, `ule` or `ube`. |
 | `width-pair` | `w:n` in decimal, with address width `w` in 1–8 and digest width `n` in 1–32, both in bytes. |
 | `path-mode` | `node:depth` or `leaf:depth`, with decimal depth in 0–127. |
 | `path-node` | A scalar containing the initial `n`-byte node, or `witness` to read that node from the stream. |
-| `hash-type` | A [signature hash type](#signatures-and-timelock-layouts), given by name, numeric byte or register, optionally followed by `&#124;CODEPOSITION`. |
+| `hash-type` | A [signature hash type](#signatures-and-timelock-layouts) given by name, numeric byte or register, with an optional [`CODEPOSITION` suffix](#transaction-signatures). |
 | `string-id` | A name in the `SPECSTR` table or an unsigned 64-bit integer in decimal or hexadecimal. |
 | `curve-name` | `secp256k1` or `P-521`. |
 | `curve-field` | A big-endian hex literal of 1–66 bytes. All six fields in one explicit curve load must have the same length. |
@@ -313,8 +312,11 @@ even when the program declares routines. It permits all ordinary
 memory operands, including `push(m0)`, inline reads and `pop(m0):N`.
 
 The first memory declaration replaces the entire default layout.
-For example, `EMPTY u8 m0[2];` gives the program just two one-byte
-slots. Only explicitly declared regions can have cursors.
+Only explicitly declared regions can have cursors.
+
+In `FILL(0) u8 m0[3];`, the brackets give the capacity. The region
+has three one-byte slots. In `MOVE r0 m0[2];`, the brackets give
+the age. Here age 2 selects the oldest of the three entries.
 
 A memory region is a named sequence of live entries with a declared
 capacity. A fixed-width entry occupies exactly the declared width.
@@ -983,8 +985,9 @@ same register. Require exactly one byte containing an assigned hash type.
 A program that accepts a witness-supplied type must enforce any restrictions
 it needs on the transaction fields covered by the signature.
 
-Either form accepts a final `|CODEPOSITION` suffix. Without it, `site` is
-`0xffffffff`. With it, `site` is the zero-based byte offset of this
+Either form accepts a final `|CODEPOSITION` suffix. The vertical bar
+is literal, as in `SIGHASH r2 ALL|CODEPOSITION;`. Without the suffix,
+`site` is `0xffffffff`. With it, `site` is the zero-based byte offset of this
 `SIGHASH` header from the start of the complete decoded program, including
 the directory and routine definitions. Use the same offset on every loop
 iteration and every invocation of a routine, including through `BATCH`.
