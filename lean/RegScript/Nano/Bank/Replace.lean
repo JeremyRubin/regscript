@@ -52,7 +52,7 @@ private theorem copyReplace (reg slot : Layout Width m) (apart : before reg slot
   funext i
   by_cases h : i=live <;> simp [occupiedRow,h,Source.read]
 
-private theorem withWidth_eq (length width : Fin 10 → Fin m) (varPin : Fin m) (next : Nat → Plan m)
+theorem withWidth_eq (length width : Fin 10 → Fin m) (varPin : Fin m) (next : Nat → Plan m)
     (shape : BankStorage.Shape) (x : Bytes) (f : Frame m)
     (len : number f length=x.length) (size : number f width=shape.width)
     (flag : f varPin=shape.isVariable) (bound : shape.width≤520) :

@@ -6,7 +6,7 @@ open OperandFrame ControlBranch ReleaseMachine
 private theorem word (pins : Fin k → Fin m) (cap : Nat) (next : Nat → Plan m) (f : Frame m) :
     eval (.word pins cap next) f=if number f pins≤cap then eval (next (number f pins)) f else none := rfl
 
-private theorem publish (count : Layout 64 m) (src : Layout Width m) (rs : List (Layout Width m)) (used : Nat)
+theorem publish (count : Layout 64 m) (src : Layout Width m) (rs : List (Layout Width m)) (used : Nat)
     (fee : Body m) (f : Frame m) (off : (src::rs).Pairwise before) :
     eval (match rs with
       | [] => (.action .reject : Plan m)

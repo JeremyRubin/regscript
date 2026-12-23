@@ -91,19 +91,30 @@ theorem select (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.By
     (h k : UInt8) (pc width id : Nat) (f : Frame m) (dest : h.toNat%16<15)
     (kind : 64≤k.toNat ∧ k.toNat≤166)
     (operand : if k.toNat<160 then id=k.toNat%16 else 3≤width ∧ (octet f (bytes (pc+2))).toNat=id) :
-    eval (plan state bytes fee h k pc width) f=eval (use state bytes fee
-      (state.inside ((StoreFrame.store bs cs).register ⟨h.toNat%16,dest⟩)) (family k.toNat) pc width (k.toNat<160) id) f := by
+    let reg := state.inside ((StoreFrame.store bs cs).register ⟨h.toNat%16,dest⟩)
+    eval (plan state bytes fee h k pc width) f=
+      if front k.toNat id then eval (use state bytes fee reg 7 pc width false (id &&& 0xbf)) f
+      else eval (use state bytes fee reg (family k.toNat) pc width (k.toNat<160) id) f := by
+  intro reg
   by_cases short : k.toNat<160
   · rw [if_pos short] at operand
     subst id
-    simp [plan,dest,family,short,show ¬ k.toNat<64 by omega,show ¬166<k.toNat by omega]
+    simp [plan,dest,family,short,reg,front,show k.toNat≠162 by omega,show ¬ k.toNat<64 by omega,show ¬166<k.toNat by omega]
   · rw [if_neg short] at operand
     have numeric : TapeInvocation.readWord f (bytes (pc+2))=id := operand.2
     simp only [plan,dest,dif_pos,show ¬(k.toNat<64 ∨ 166<k.toNat) by omega,if_false,
       short,decide_false,show ¬width<3 by omega,family]
-    by_cases inRange : id≤bs-1
-    · exact TapeInvocation.selectWord _ _ _ _ _ numeric inRange
-    · have beyond : ¬id<bs := by omega
+    by_cases inRange : id≤(if k.toNat=162 then 255 else bs-1)
+    · rw [TapeInvocation.selectWord _ _ _ _ _ numeric inRange]
+      split <;> rfl
+    · have other : k.toNat≠162 := by
+        intro eq
+        have limit := (octet f (bytes (pc+2))).toNat_lt
+        rw [if_pos eq] at inRange
+        omega
+      rw [if_neg other] at inRange
+      have beyond : ¬id<bs := by omega
+      simp only [other,if_false,front,beq_eq_false_iff_ne.mpr other,Bool.false_and,Bool.false_eq_true]
       change (if TapeInvocation.readWord f (bytes (pc+2))≤bs-1 then _ else none)=_
       rw [numeric,if_neg inRange,use,dif_neg beyond];rfl
 
@@ -130,7 +141,10 @@ theorem namedBank (i : Input s extra) (arms : Handlers (M s extra)) (defs : Bool
       (∀ j (ok : j<wire.length),octet f (bytes (pc+(if kind<160 then 2 else 3)+j))=wire[j]) ∧
       w=(if kind<160 then 2 else 3)+wire.length-rest.length ∧
       eval (atom p ops defs call pc w refs ifs) f =
-        eval (WalkBank.use state bytes fee (state.inside ((StoreFrame.store 64 cs).register ⟨dst,valid⟩))
+        if WalkBank.front kind id then
+          eval (WalkBank.use state bytes fee (state.inside ((StoreFrame.store 64 cs).register ⟨dst,valid⟩))
+            7 pc w false (id &&& 0xbf)) f
+        else eval (WalkBank.use state bytes fee (state.inside ((StoreFrame.store 64 cs).register ⟨dst,valid⟩))
           (WalkBank.family kind) pc w (kind<160) id) f := by
   obtain ⟨h,k,data,rest,part,fam,rfl,rfl,lo,hi,raw,extent⟩ := TapeBytes.bankPrefix _ _ _ _ _ _ _ _ _ _ tok
   obtain ⟨valid,label⟩ := TapeBytes.bankFields _ _ _ _ _ _ raw

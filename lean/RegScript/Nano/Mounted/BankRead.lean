@@ -77,6 +77,7 @@ theorem bankReadAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bo
     (pc len w ifs dst kind id : Nat) (age : Option (UInt8 × Nat))
     (positioned : Positioned (ports s extra) origin pc len os f) (tok : reader i pc len refs.length=.atom w (.bank dst kind id age))
     (code : WalkBank.family kind=0)
+    (normal : WalkBank.front kind id = false)
     (borrow : ∀ slot,i.borrowed=some slot → before slot (MountedSeed.store s extra)) (safe : BorrowedSafe i) :
     Option.Rel (holds i refs os)
       (eval (atom (ports s extra) (PresentedWalk.arms s 64 cs (workspace extra) (by decide) ops) defs call pc w refs ifs) f)
@@ -85,12 +86,13 @@ theorem bankReadAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bo
   let bytes := (ports s extra).bytes
   let fee := fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0
   obtain ⟨valid,wire,rest,field,pin,width,route⟩ := namedBank i ops defs call refs os f st start pc len w ifs dst kind id age tok
-  rw [route,code]
+  rw [route,if_neg (by simp [normal]),code]
   let r : Fin 15 := ⟨dst,valid⟩
   let reg := state.inside ((StoreFrame.store 64 cs).register r)
   cases has : st.banks[id]? with
   | none =>
-    rw [WalkBank.use_missing state bytes fee reg _ pc w _ id f st start.1.values has,missingBank _ _ _ _ _ _ valid has]
+    rw [WalkBank.use_missing state bytes fee reg _ pc w _ id f st start.1.values has,
+      missingBank st dst kind id os.head? age valid (by simpa [normal] using has)]
     exact .none
   | some v =>
     let bid : Fin 64 := ⟨id,Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp has).1 (bankCountBound _ _ st start.1.fits)⟩

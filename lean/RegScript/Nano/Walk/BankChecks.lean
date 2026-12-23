@@ -53,6 +53,10 @@ private def half := st [[1],[2]] true [55] 4
 -- Extended labels select bank one for all six operations.
 #guard check full 176 160 [1,1] 1 && check full 176 161 [1] 1 && check half 176 162 [1] 1
 #guard check half 176 163 [1] 1 && check half 176 164 [1] 1 && check full 176 165 [1] 1
+-- PUSHFRONT preserves age zero and rejects full banks and high-bit aliases.
+#guard check half 176 162 [65] 1 && check full 176 162 [65] 1 && check half 176 162 [193] 1
+#guard check (st [] false [1,2] 1) 176 162 [64] 0 && check (st [] false [1] 1) 176 162 [64] 0
+#guard check (st [] true [1] 0) 176 162 [64] 0 && check half 176 165 [65] 1
 -- Literal, escaped uint32, big-endian register, and the three ordinal
 -- forms address the same newest-first cells as the release semantics.
 #guard check full 176 64 [2] 0 && check full 176 64 [255,2] 0 && check full 176 64 [193] 0
