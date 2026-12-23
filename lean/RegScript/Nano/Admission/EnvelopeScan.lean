@@ -20,7 +20,7 @@ def observe (annex : Bool) (w : Sizes) (start count : Nat) (depth : ReleaseContr
   let (v,status) := ScanWindow.output (circuit annex w) count depth f
   (read annex w (payload (InputFields.field w)).length v).bind fun e => inside start count e status
 
-private theorem span (annex : Bool) (w : Sizes) (total : Nat) (v : BitVec (1+(37+8*total)))
+private theorem span (annex : Bool) (w : Sizes) (total : Nat) (v : BitVec (1+(45+8*total)))
     (e : ReleaseHost.Envelope) (start count : Nat) (ok : read annex w total v = some e)
     (room : start+count ≤ e.program.length) :
     (ScanWindow.bytes v (offset w start) count).toList = (e.program.drop start).take count := by
@@ -59,7 +59,7 @@ theorem body_eq (annex : Bool) (vs : Fields UInt8) (start count : Nat) (depth : 
   let expr := CompiledEnvelope.output annex w (InputFields.field w)
   let v := expr.eval a
   let total := (payload (InputFields.field w)).length
-  let combine := fun (pair : BitVec (1+(37+8*total)) × Result) =>
+  let combine := fun (pair : BitVec (1+(45+8*total)) × Result) =>
     (read annex w total pair.1).bind fun e => inside start count e pair.2
   have outputResult := ScanWindow.body_eq expr (offset w start) count depth a
   change (run (body annex w start count depth) (ScanWindow.input (circuit annex w) count depth a)).map

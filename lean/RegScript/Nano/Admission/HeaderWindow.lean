@@ -15,7 +15,7 @@ theorem bounded (wire : List Compute.Byte) :
   have head := HeaderFacts.expression_eq (xs.take 6) a
   have input := congrArg (fun w => (Compute.readHeader w).map Prod.fst) (congrArg (List.take 6) bytes)
   rw [← List.map_take] at input
-  exact (input.symm.trans head.symm).trans ((congrArg (fun e : BVExpr 37 => HeaderFacts.decode (e.eval a))
+  exact (input.symm.trans head.symm).trans ((congrArg (fun e : BVExpr 45 => HeaderFacts.decode (e.eval a))
     (prefix_suffices xs)).trans (full.trans (congrArg (fun w => (Compute.readHeader w).map Prod.fst) bytes)))
 
 private theorem pairResult {α β : Type} (fields : Option α) (parsed : Option (α × β))
@@ -35,7 +35,7 @@ theorem receipt_eq (xs : List ByteExpr) (len : Length) (a : BVExpr.Assignment) :
     let wire := (xs.map fun x => (byte a x).toFin).take (len.eval a).toNat
     (HeaderFacts.decode (h.eval a)).map (fun hdr => (hdr,((cursor h).eval a).toNat)) =
       ((Compute.readHeader wire).map Prod.fst).map (fun hdr => (hdr,consumed hdr)) :=
-  pairResult _ _ _ _ (header_eq xs len a) (fun hdr tail h info =>
-    cursor_eq (header xs len) a hdr h (tail_eq _ hdr tail info).2)
+  pairResult _ _ _ _ (header_eq xs len a) (fun hdr _ h info =>
+    cursor_eq (header xs len) a hdr h (Compute.header_valid info).2.2.1)
 
 end RegScript.NanoBase.SizedHeader

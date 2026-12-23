@@ -14,7 +14,7 @@ private def source := (BVExpr.var 0 : BVExpr 80)
 private def raw := List.ofFn fun i : Fin 6 => BVExpr.extract (8*i.val) 8 source
 private def len := BVExpr.extract 48 32 source
 
-def expression : BVExpr 69 :=
+def expression : BVExpr 77 :=
   let header := SizedHeader.header raw len
   .append header (SizedHeader.cursor header) rfl
 
@@ -26,7 +26,7 @@ private def assign (p : Ports n) (f : Frame n) : BVExpr.Assignment :=
   .leaf ⟨bits (fun i => f (pin p i))⟩
 
 def body (p : Ports n) (src : Layout n frame) (scratch : Layout (Circuit.wordProgram expression).size frame)
-    (out : Layout 69 frame) : Body frame := PinnedWord.body (pin p) expression src scratch out
+    (out : Layout 77 frame) : Body frame := PinnedWord.body (pin p) expression src scratch out
 
 private theorem extract_eq (p : Ports n) (f : Frame n) (base k : Nat) (fit : base+k ≤ 80)
     (i : Fin k) :
@@ -56,13 +56,13 @@ private theorem sources (p : Ports n) (f : Frame n) :
     rw [bits_at _ ⟨i,hi⟩]
     simpa [len,pin,show ¬48+i<48 by omega] using extract_eq p f 48 32 (by decide) ⟨i,hi⟩
 
-def observe (out : Layout 69 n) (f : Frame n) : Option (Compute.Header × Nat) :=
+def observe (out : Layout 77 n) (f : Frame n) : Option (Compute.Header × Nat) :=
   let v := bits (out.get f)
-  (HeaderFacts.decode (v.extractLsb' 32 37)).map fun hdr => (hdr,(v.extractLsb' 0 32).toNat)
+  (HeaderFacts.decode (v.extractLsb' 32 45)).map fun hdr => (hdr,(v.extractLsb' 0 32).toNat)
 
 /-- The source buffer may have a dirty suffix beyond the live length. -/
 theorem body_eq (p : Ports n) (src : Layout n frame) (scratch : Layout (Circuit.wordProgram expression).size frame)
-    (out : Layout 69 frame) (f : Frame frame)
+    (out : Layout 77 frame) (f : Frame frame)
     (apart : ∀ i, scratch.localPin (src.pin i) = none) (offOut : ∀ i, out.localPin (scratch.pin i) = none) :
     let bytes := (List.ofFn fun i => octet (src.get f) (p.bytes i)).map UInt8.toFin
     let wire := bytes.take (bits fun i => src.get f (p.length i)).toNat
@@ -87,7 +87,7 @@ theorem body_eq (p : Ports n) (src : Layout n frame) (scratch : Layout (Circuit.
 /-- The body uses the checked candidate's first six byte lanes and its
 live length. Its result describes the entire selected program. -/
 theorem selected (p : Ports n) (src : Layout n frame) (scratch : Layout (Circuit.wordProgram expression).size frame)
-    (out : Layout 69 frame) (f : Frame frame) (program : Bytes)
+    (out : Layout 77 frame) (f : Frame frame) (program : Bytes)
     (apart : ∀ i, scratch.localPin (src.pin i) = none) (offOut : ∀ i, out.localPin (scratch.pin i) = none)
     (length : (bits fun i => src.get f (p.length i)).toNat = program.length)
     (first : ∀ i : Fin 6, ∀ hi : i.val < program.length, octet (src.get f) (p.bytes i) = program[i.val]) :
