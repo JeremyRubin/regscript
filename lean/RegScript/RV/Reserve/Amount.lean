@@ -1,3 +1,4 @@
+import RegScript.RV.Reserve.Counts
 import RegScript.RV.Reserve.Lead
 
 namespace RegScript.RVReserve
@@ -6,42 +7,12 @@ open RV64 Compute
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-def amount (wire : List Byte) := (readHeader wire).map (·.1.declared)
-
-def declared (tail : List Byte) : Option (Option Nat) := do
-  let (n, rest) ← Header.readU32 tail
-  if n ≤ blockLimit ∧ ¬rest.isEmpty then some (some n) else none
-
 private theorem flags : ∀ b : Byte,
     (rv.signedKey (rv.left b.val 56) < rv.signedKey 0 ↔ ¬b.val < 128) ∧
     (b.val &&& 128 = 0 ↔ b.val < 128) := by decide +kernel
 
 theorem negative (b : Byte) :
     rv.signedKey (rv.left b.val 56) < rv.signedKey 0 ↔ ¬b.val < 128 := (flags b).1
-
-/-- Project out the contribution, retaining the distinction between
-a missing declaration and a rejected header. -/
-theorem amount_eq (b : Byte) (tail : List Byte) :
-    amount (b :: tail) = if 64 < b.val%128 then none else
-      if b.val < 128 then (if tail.isEmpty then none else some none) else declared tail := by
-  by_cases bad : 64 < b.val%128
-  · simp [amount, readHeader, bad]
-  by_cases low : b.val < 128
-  · cases tail <;> simp [amount, readHeader, bad, low]
-  rw [amount, ← Header.read_header_eq]
-  open RestrictedC.Verifier.Walk in
-    simp only [Header.nativeHeader, HeaderRules.read, headerRules, Header.read_u32_eq, (flags b).2,
-      show b.val &&& 127 = b.val%128 from Nat.and_two_pow_sub_one_eq_mod _ 7,
-      gt_iff_lt, bad, low, if_false, declared]
-  cases ok : Header.readU32 tail with
-  | none => rfl
-  | some pair =>
-    obtain ⟨n, rest⟩ := pair
-    by_cases cap : n ≤ blockLimit
-    · have ne : n ≠ 2^32-1 := by unfold blockLimit at cap; omega
-      cases rest <;> simp [-Option.map_eq_some_iff, Option.filter_some, blockLimit, RestrictedC.Verifier.Walk.HeaderRules.sentinel,
-        show n ≤ 4000000 from cap, show n ≠ 4294967295 from ne] <;> rfl
-    · simp [Option.filter_some, cap, show ¬n ≤ 4000000 from cap]
 
 def raw (value : Option Nat) := value.getD (2^64-1)
 
