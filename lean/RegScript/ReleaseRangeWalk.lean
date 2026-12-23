@@ -6,11 +6,11 @@ open Wire
 
 /-- The source header returns a raw marker even in a routine. Its caller
 checks the final status of definition preflight separately. -/
-def physical (dir : ReleaseControl.Directory) (definition : Bool) (loops : Nat) (h : UInt8)
+def physical (dir : ReleaseControl.Directory) (definition : Option Nat) (loops : Nat) (h : UInt8)
     (tail : Bytes) : Option Frame :=
   (ReleaseControl.frame dir definition loops h tail).map (·.physical tail)
 
-theorem partition (dir : ReleaseControl.Directory) (definition : Bool) (loops : Nat) (h : UInt8)
+theorem partition (dir : ReleaseControl.Directory) (definition : Option Nat) (loops : Nat) (h : UInt8)
     (tail : Bytes) (f : Frame) (ok : physical dir definition loops h tail = some f) :
     f.partitions tail := by
   unfold physical at ok
@@ -23,7 +23,7 @@ theorem partition (dir : ReleaseControl.Directory) (definition : Bool) (loops : 
 
 
 section
-variable (dir : ReleaseControl.Directory) (definition : Bool)
+variable (dir : ReleaseControl.Directory) (definition : Option Nat)
 
 def scanFuel : Nat → Nat → Nat → Bytes → PreflightResult
   | _, _, _, [] => .complete

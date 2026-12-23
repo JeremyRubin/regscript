@@ -79,24 +79,47 @@ private theorem fixed_parts (n : Nat) (tail : Bytes) (f : Wire.Frame)
   split at ok <;> cases ok
   exact (List.take_append_drop n tail).symm
 
-theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8) (tail : Bytes)
+theorem direct_shape {d : Directory} {definition : Option Nat} {restore : Bool}
+    {tail : Bytes} {f : Frame} (got : directFrame d definition restore tail = some f) :
+    f = .ordinary .success ∨ ∃ dir rest, f = .special (.call dir) rest ∧
+      dir.target.id < d.routines.length ∧ dir.banks = d.cursorBanks ∧
+      callMarker d definition dir.target.id = false ∧
+      ReleaseBatch.record (arities d) d.cursorBanks.length tail = some (dir.target,rest) := by
+  simp only [directFrame,bind,Option.bind_eq_some_iff,Prod.exists] at got
+  obtain ⟨_,_,call,rest,read,_,valid,h⟩ := got
+  split at h
+  · left; cases h; rfl
+  · obtain ⟨mask,_,result⟩ := Option.bind_eq_some_iff.mp h
+    cases result
+    right
+    refine ⟨_,_,rfl,?_,rfl,?_,read⟩
+    case refine_2 => simp_all only [Bool.not_eq_true]
+    unfold guard at valid
+    split at valid
+    · assumption
+    · contradiction
+
+theorem batch_shape {d : Directory} {definition : Option Nat}
+    {tail : Bytes} {f : Frame} (got : batchFrame d definition tail = some f) :
+    f = .ordinary .success ∨ ∃ b rest, f = .special (.batch b) rest ∧
+      ReleaseBatch.read (arities d) d.cursorBanks (callMarker d definition) tail =
+        some (.parsed b rest) := by
+  obtain ⟨result,read,hit⟩ := Option.bind_eq_some_iff.mp got
+  cases result with
+  | marker => cases hit; exact .inl rfl
+  | parsed batch rest => cases hit; exact .inr ⟨_,_,rfl,read⟩
+
+theorem frame_parts (d : Directory) (definition : Option Nat) (loops : Nat) (h : UInt8) (tail : Bytes)
     (f : Frame) (ok : frame d definition loops h tail = some f) : (f.physical tail).partitions tail := by
   unfold frame at ok
-  by_cases call : h = 0x5c <;> simp only [call, if_true, if_false] at ok
-  · cases tail with
-    | nil => simp at ok
-    | cons id rest =>
-      simp [Option.bind_eq_some_iff] at ok
-      obtain ⟨_, _, rfl⟩ := ok
-      exact partition_suffix (List.suffix_cons id rest)
+  by_cases call : h = 0x5c ∨ h = 0x5e <;> simp only [call, if_true, if_false] at ok
+  · rcases direct_shape ok with rfl | ⟨dir,rest,rfl,_,_,_,got⟩
+    · trivial
+    · exact partition_suffix (ReleaseBatch.record_suffix got)
   by_cases batch : h = 0x5d <;> simp only [batch, if_true, if_false] at ok
-  · cases rd : ReleaseBatch.read d.routines.length d.cursorBanks tail with
-    | none => simp [rd] at ok
-    | some pair =>
-      obtain ⟨b, rest⟩ := pair
-      simp [rd, Option.bind_eq_some_iff] at ok
-      obtain ⟨_, rfl⟩ := ok
-      exact partition_suffix (ReleaseBatch.read_suffix rd)
+  · rcases batch_shape ok with rfl | ⟨b,rest,rfl,got⟩
+    · trivial
+    · exact partition_suffix (ReleaseBatch.read_suffix got)
   by_cases conditional : h = 0x53 <;> simp only [conditional, if_true, if_false] at ok
   · cases tail with
     | nil => cases ok

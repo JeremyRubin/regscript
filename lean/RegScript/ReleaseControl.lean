@@ -21,10 +21,16 @@ inductive BankAge where
   | cursor (selector argument : Nat)
 deriving Repr, DecidableEq
 
+structure Direct where
+  target : ReleaseBatch.Call
+  banks : Bytes
+  restore : Option Nat
+deriving Repr
+
 inductive Atom where
   | ordinary (header : UInt8) (arguments : Bytes)
   | bank (dst kind id : Nat) (age : Option BankAge)
-  | call (id : Nat)
+  | call (direct : Direct)
   | batch (schedule : ReleaseBatch.Batch)
 deriving Repr
 
@@ -90,17 +96,33 @@ def branch (args : Bytes) (prefixBytes : Nat := 1) : Option Wire.Frame := do
   let (no, rest) ← Wire.span f rest
   return .branch cond (prefixBytes + 1 + Wire.compactWidth t + Wire.compactWidth f) yes no rest
 
-def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
+/-- Compare stored offsets, never declaration IDs. Aliases of the current
+body are markers even when the referenced ID is smaller. -/
+def callMarker (d : Directory) (definition : Option Nat) (id : Nat) : Bool :=
+  match definition with
+  | none => false
+  | some start => (d.starts.2[id]?).any (start ≤ ·)
+
+def arities (d : Directory) : Bytes := d.arities.map Nat.toUInt8
+
+def directFrame (d : Directory) (definition : Option Nat) (restore : Bool)
     (tail : Bytes) : Option Frame := do
-  if header = 0x5c then
-    guard (!definition)
-    let id :: rest := tail | none
-    guard (id.toNat < d.routines.length)
-    return .special (.call id.toNat) rest
-  if header = 0x5d then
-    guard (!definition ∧ loops < RoutineDepth.repeatLimit)
-    let (batch, rest) ← ReleaseBatch.read d.routines.length d.cursorBanks tail
-    return .special (.batch batch) rest
+  guard (!restore || definition.isNone)
+  let (call, rest) ← ReleaseBatch.record (arities d) d.cursorBanks.length tail
+  guard (call.id < d.routines.length)
+  if callMarker d definition call.id then return .ordinary .success
+  let mask ← d.returns[call.id]?
+  return .special (.call ⟨call, d.cursorBanks, if restore then some mask else none⟩) rest
+
+def batchFrame (d : Directory) (definition : Option Nat) (tail : Bytes) : Option Frame := do
+  match ← ReleaseBatch.read (arities d) d.cursorBanks (callMarker d definition) tail with
+  | .marker => return .ordinary .success
+  | .parsed batch rest => return .special (.batch batch) rest
+
+def frame (d : Directory) (definition : Option Nat) (_loops : Nat) (header : UInt8)
+    (tail : Bytes) : Option Frame :=
+  if header = 0x5c ∨ header = 0x5e then directFrame d definition (header == 0x5e) tail else
+  if header = 0x5d then batchFrame d definition tail else do
   if header = 0x53 then return .ordinary (← branch tail)
   let dst := header.toNat % 16
   if header.toNat / 16 = 1 then return .ordinary (← ReleaseHashFields.frame tail)
@@ -123,12 +145,12 @@ inductive Parsed where
   | code (body : List Instr)
 deriving Repr
 
-abbrev FrameReader := Directory → Bool → Nat → UInt8 → Bytes → Option Frame
+abbrev FrameReader := Directory → Option Nat → Nat → UInt8 → Bytes → Option Frame
 
 /-- Both IF arms are framed and scanned in wire order. A marker terminates
 the scan in either a definition or main. The fuel
 counts remaining header bytes along a path through this bounded traversal. -/
-def scanRange (d : Directory) (definition : Bool) :
+def scanRange (d : Directory) (definition : Option Nat) :
     Nat → Nat → Depth → Bytes → List Instr → optParam FrameReader frame → Parsed
   | _, _, _, [], rev, _ => .code rev.reverse
   | 0, _, _, _::_, _, _ => .invalid
@@ -158,7 +180,7 @@ def scanRange (d : Directory) (definition : Bool) :
         | other => other
       | other => other
 
-def scan (d : Directory) (definition : Bool) (wire : Bytes) (reader : FrameReader := frame) : Parsed :=
+def scan (d : Directory) (definition : Option Nat) (wire : Bytes) (reader : FrameReader := frame) : Parsed :=
   scanRange d definition wire.length 0 ⟨0,0⟩ wire [] reader
 
 mutual
@@ -182,8 +204,8 @@ structure Routine where
   peak : Depth
 deriving Repr
 
-def routineUsing (reader : FrameReader) (d : Directory) (body : Bytes) : Option Routine := do
-  let .code code := scan d true body reader | none
+def routineUsing (reader : FrameReader) (d : Directory) (body : Nat × Bytes) : Option Routine := do
+  let .code code := scan d (some body.1) body.2 reader | none
   return ⟨code, RoutineDepth.bounds (traceList ⟨0,0⟩ code)⟩
 
 abbrev routine := routineUsing frame
@@ -212,6 +234,7 @@ structure Effects (σ : Type) where
   move : Nat → Nat → σ → Option (Nat × σ)
   ordinary : List Nat → Nat → UInt8 → Bytes → σ → Option σ
   bank : List Nat → Nat → Nat → Nat → Option BankAge → σ → Option σ
+  restore : Nat → σ → σ → σ
   routineOrdinary : Nat → List Nat → Nat → UInt8 → Bytes → σ → Option σ := fun _ => ordinary
 
 /-- Scanners report positions relative to the current body. Resolve each
@@ -226,14 +249,27 @@ def Effects.callee (e : Effects σ) (id : Nat) : Effects σ :=
 
 abbrev Invoke (σ : Type) := List Nat → Nat → Nat → σ → Option σ
 
+def callEffects (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat) :
+    ReleaseBatch.Effects σ :=
+  { debit := e.debit, peek := e.peek, move := e.move, write := e.write, dispatch := e.dispatch,
+    call := call ords ifs }
+
+/-- The standalone header has paid dispatch. Keep the pre-argument state
+available to RESTORE while arguments and nested calls modify working state. -/
+def runDirect (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
+    (s : σ) (d : Direct) : Option σ := do
+  let working ← ReleaseBatch.loadArgs (callEffects e call ords ifs) d.banks d.target.arguments 0 s
+  let result ← call ords ifs d.target.id working
+  return match d.restore with
+    | none => result
+    | some mask => e.restore mask s result
+
 def runAtom (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
     (offset : Nat) (s : σ) : Atom → Option σ
   | .ordinary hdr args => e.ordinary ords offset hdr args s
   | .bank dst kind id age => e.bank ords dst kind id age s
-  | .call id => call ords ifs id s
-  | .batch batch => ReleaseBatch.execute {
-      debit := e.debit, peek := e.peek, move := e.move, write := e.write, dispatch := e.dispatch,
-      call := fun id ord => call (ord :: ords) ifs id } batch s
+  | .call direct => runDirect e call ords ifs s direct
+  | .batch batch => ReleaseBatch.execute (callEffects e call ords ifs) batch s
 
 /-- Register and bank conditions require words. Zero vectors are false
 at every length. Other sources are true if any byte is nonzero. -/
@@ -264,11 +300,17 @@ mutual
     | s, i::is => do execList e call ords ifs (← execInstr e call ords ifs s i) is
 end
 
-def invoke (e : Effects σ) (defs : List Routine) (ords : List Nat)
-    (ifs id : Nat) (s : σ) : Option σ := do
-  let r ← defs[id]?
-  guard (r.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧
-         r.peak.branches + ifs ≤ RoutineDepth.conditionalLimit)
-  execList (e.callee id) (fun _ _ _ _ => none) ords ifs s r.code
+/-- The scan requires each nested call to select an earlier stored
+body. The number of IDs bounds active calls, independently of siblings. -/
+def invokeFuel (e : Effects σ) (defs : List Routine) : Nat → Invoke σ
+  | 0, _, _, _, _ => none
+  | fuel+1, ords, ifs, id, s => do
+    let r ← defs[id]?
+    guard (r.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧
+           r.peak.branches + ifs ≤ RoutineDepth.conditionalLimit)
+    execList (e.callee id) (invokeFuel e defs fuel) ords ifs s r.code
+
+def invoke (e : Effects σ) (defs : List Routine) : Invoke σ :=
+  invokeFuel e defs defs.length
 
 end RegScript.ReleaseControl

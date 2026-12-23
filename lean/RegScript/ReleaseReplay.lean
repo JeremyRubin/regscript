@@ -26,7 +26,7 @@ def enter (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs offset : Na
 
 /-- Execution reads the selected IF range and rereads a REPEAT body for
 every visit. An offset always refers to the immutable enclosing program. -/
-def range (d : Directory) (definition : Bool) (e : Effects σ) (call : Invoke σ) :
+def range (d : Directory) (definition : Option Nat) (e : Effects σ) (call : Invoke σ) :
     Nat → Nat → Depth → Bytes → List Nat → Nat → σ → Option σ
   | _, _, _, [], _, _, s => some s
   | 0, _, _, _::_, _, _, _ => none

@@ -22,7 +22,7 @@ private theorem exec_snoc (e : Effects σ) (call : Invoke σ) (ords : List Nat) 
 /-- Executing a successfully scanned range directly from bytes agrees with
 executing the instruction tree, for every register/bank state and ordinal.
 The reversed prefix is the caller's partial scan accumulator. -/
-theorem range_eq (d : Directory) (definition : Bool) (e : Effects σ) (call : Invoke σ)
+theorem range_eq (d : Directory) (definition : Option Nat) (e : Effects σ) (call : Invoke σ)
     (fuel pos : Nat) (depth : Depth) (wire : Bytes) (rev code : List Instr)
     (parsed : scanRange d definition fuel pos depth wire rev = .code code)
     (ords : List Nat) (ifs : Nat) (s : σ) :

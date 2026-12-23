@@ -30,6 +30,8 @@ structure Directory where
   routines : List Bytes
   main : Bytes
   starts : Nat × List Nat
+  arities : List Nat
+  returns : List Nat
 deriving DecidableEq, Repr
 
 /-- The directory machine keeps the fill bit alongside the ten width bits. -/
@@ -73,7 +75,35 @@ def bankTable (read : Read) (make : Place) :
     let (banks, endOffset, rest) ← bankTable read make count (used + cap*bank.stride) wire
     return (bank :: banks, endOffset, rest)
 
-def lengths (read : Read) : Nat → Wire → Option (List Nat × Wire)
+structure Descriptor where
+  size : Nat
+  arity : Nat
+  returns : Nat
+deriving DecidableEq, Repr
+
+def octet : Read
+  | [] => none
+  | b::bs => some (b.val,bs)
+
+/-- Only tag 15 has an extension. Prefix masks with fewer than fifteen
+results must use the count form, including the empty result set. -/
+def descriptor (word byte : σ → Option (Nat × σ)) (r : σ) : Option (Descriptor × σ) := do
+  let (field,r) ← word r
+  let size := field / 16
+  let tag := field % 16
+  if tag ≠ 15 then return (⟨size,tag,0⟩,r)
+  let (ext,r) ← byte r
+  let arity := ext % 16
+  let count := ext / 16
+  guard (count ≠ 0 ∨ arity = 15)
+  if count ≠ 15 then return (⟨size,arity,2^count - 1⟩,r)
+  let (lo,r) ← byte r
+  let (hi,r) ← byte r
+  let mask := lo + 256*hi
+  guard (mask < 32768 ∧ (mask = 32767 ∨ mask &&& (mask+1) ≠ 0))
+  return (⟨size,arity,mask⟩,r)
+
+def lengths (read : Wire → Option (α × Wire)) : Nat → Wire → Option (List α × Wire)
   | 0, wire => some ([], wire)
   | count+1, wire => do
     let (n, wire) ← read wire
@@ -101,10 +131,13 @@ def layout (wire : Wire) : Option (Directory × Nat) := do
   let (header, wire) ← Compute.readHeader wire
   let (banks, used, wire) ← bankTable Header.readU32 place header.banks 0 wire
   let cursors := (banks.map Bank.cursorCount).sum
-  guard (cursors ≤ 255 ∧ used + 4*cursors ≤ 520000)
-  let (sizes, wire) ← lengths Header.readU32 header.routines wire
+  guard (cursors ≤ 255)
+  let (entries, wire) ← lengths (descriptor Header.readU32 octet) header.routines wire
+  let sizes := entries.map Descriptor.size
   let (routines, main) ← splitBodies sizes wire
-  return (⟨header, banks, used, routines, main, positions (total-wire.length) sizes⟩, header.banks + header.routines + (4*cursors+7)/8)
+  return (⟨header, banks, used, routines, main, positions (total-wire.length) sizes,
+    entries.map Descriptor.arity, entries.map Descriptor.returns⟩,
+    header.banks + header.routines)
 
 def parse (program : Bytes) := layout (program.map UInt8.toFin)
 

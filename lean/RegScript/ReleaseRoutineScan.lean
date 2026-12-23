@@ -2,31 +2,37 @@ import RegScript.ReleaseScan
 
 namespace RegScript.ReleaseControl
 
-/-- Callee bodies cannot dispatch either CALL or BATCH. The remaining frame
-grammar has no dependency on the outer directory, so definitions can be
-scanned while their spans are still being read. -/
-theorem frame_definition (d d' : Directory) (depth : Nat) (h : UInt8) (bs : Bytes) :
-    frame d true depth h bs = frame d' true depth h bs := by
-  by_cases call : h = 0x5c <;> by_cases batch : h = 0x5d <;>
-    simp [frame, call, batch, guard, failure]
+/-- Routine preflight reads the call signatures and stored offsets, plus
+the cursor bindings. It never needs the target bodies, main or bank contents. -/
+structure SameScan (d d' : Directory) : Prop where
+  count : d.routines.length = d'.routines.length
+  cursors : d.cursorBanks = d'.cursorBanks
+  arguments : d.arities = d'.arities
+  results : d.returns = d'.returns
+  starts : d.starts.2 = d'.starts.2
 
-theorem scanRange_definition (d d' : Directory) (fuel : Nat) (depth : Depth) (off : Nat)
-    (wire : Bytes) (rev : List Instr) :
-    scanRange d true fuel off depth wire rev = scanRange d' true fuel off depth wire rev := by
+theorem frame_definition (d d' : Directory) (same : SameScan d d') (start depth : Nat)
+    (h : UInt8) (bs : Bytes) :
+    frame d (some start) depth h bs = frame d' (some start) depth h bs := by
+  have markers : callMarker d (some start) = callMarker d' (some start) := by
+    funext id; simp only [callMarker,same.starts]
+  simp only [frame, directFrame, batchFrame, arities, markers, same.count, same.cursors,
+    same.arguments, same.results]
+
+theorem scanRange_definition (d d' : Directory) (same : SameScan d d') (start fuel : Nat)
+    (depth : Depth) (off : Nat) (wire : Bytes) (rev : List Instr) :
+    scanRange d (some start) fuel off depth wire rev =
+      scanRange d' (some start) fuel off depth wire rev := by
   induction fuel generalizing depth off wire rev with
   | zero => cases wire <;> rfl
   | succ fuel ih =>
     cases wire with
     | nil => rfl
-    | cons h bs =>
-      simp only [scanRange, frame_definition d d', ih]
+    | cons h bs => simp only [scanRange, frame_definition d d' same, ih]
 
-def emptyDirectory : Directory := ⟨⟨0, 0, none⟩, [], 0, [], [], (0,[])⟩
-
-def scanDefinition : Bytes → Option Routine := routine emptyDirectory
-
-theorem routine_independent (d : Directory) : routine d = scanDefinition := by
+theorem routine_independent (d d' : Directory) (same : SameScan d d') :
+    routine d = routine d' := by
   funext body
-  simp only [routine, routineUsing, scanDefinition, scan, scanRange_definition d emptyDirectory]
+  simp only [routine, routineUsing, scan, scanRange_definition d d' same]
 
 end RegScript.ReleaseControl

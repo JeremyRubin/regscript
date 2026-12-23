@@ -15,11 +15,20 @@ def effects (host : ReleaseMachine.Host) : ReleaseControl.Effects State where
   write := fun dst value => modifyState (write dst value)
   move := moveCursor
   peek := fun id age s => (peek id age s).map Prod.fst
+  restore := fun mask saved result =>
+    {result with registers := fun r =>
+      if mask.testBit r.val then result.registers r else saved.registers r}
   ordinary := ordinary host
   bank := fun ords dst kind id age => modifyState (bankOp ords.head? dst kind id age)
 
 def freshBank (b : ReleaseDirectory.Bank) : Bank :=
   ⟨⟨b.width, b.capacity, b.variable⟩, b.initialValues⟩
+
+/-- An empty descriptor table selects the implicit variable-width queue.
+Its lengths live outside the arena. It costs no descriptor ticks. -/
+def initialBanks : List ReleaseDirectory.Bank → List Bank
+  | [] => [⟨⟨520, 1000, true⟩, []⟩]
+  | banks => banks.map freshBank
 
 /-- Body execution starts after the pooled entry charge. Each declaration
 supplies its initial live count. The structural scan settles early success before
@@ -29,12 +38,12 @@ def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects St
   let (d, cost) ← ReleaseDirectory.parse program
   guard (cost ≤ remaining)
   let start : State := {
-    banks := d.banks.map freshBank
+    banks := initialBanks d.banks
     ages := List.replicate d.cursorBanks.length 0
     stream
     remaining := remaining-cost }
   let .ready defs ← ReleaseControl.definitionsUsing reader d | some start
-  match ReleaseControl.scan d false d.main reader with
+  match ReleaseControl.scan d none d.main reader with
   | .invalid => none
   | .success => some start
   | .code main =>

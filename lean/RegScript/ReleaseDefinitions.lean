@@ -15,7 +15,7 @@ def Definitions.prepend (r : Routine) : Definitions → Definitions
 def summarize (code : List Instr) : Routine :=
   ⟨code, RoutineDepth.bounds (traceList ⟨0,0⟩ code)⟩
 
-def scanDefinitions (compile : List Instr → Routine) (read : Bytes → Parsed) : List Bytes → Option Definitions
+def scanDefinitions (compile : List Instr → Routine) (read : Nat × Bytes → Parsed) : List (Nat × Bytes) → Option Definitions
   | [] => some (.ready [])
   | body::rest =>
     match read body with
@@ -26,32 +26,32 @@ def scanDefinitions (compile : List Instr → Routine) (read : Bytes → Parsed)
         (Definitions.prepend (compile code))
 
 def definitionsUsing (reader : FrameReader) (d : Directory) :=
-  scanDefinitions summarize (fun body => scan d true body reader) d.routines
+  scanDefinitions summarize (fun body => scan d (some body.1) body.2 reader) (d.starts.2.zip d.routines)
 
 def Definitions.code : Definitions → Option (List Routine)
   | .success => none
   | .ready rs => some rs
 
-theorem definitions_code (reader : FrameReader) (d : Directory) (xs : List Bytes) :
-    (scanDefinitions summarize (fun body => scan d true body reader) xs).bind Definitions.code =
+theorem definitions_code (reader : FrameReader) (d : Directory) (xs : List (Nat × Bytes)) :
+    (scanDefinitions summarize (fun body => scan d (some body.1) body.2 reader) xs).bind Definitions.code =
       xs.mapM (routineUsing reader d) := by
   induction xs with
   | nil => rfl
   | cons x xs ih =>
     rw [scanDefinitions,List.mapM_cons,← ih]
-    cases h : scan d true x reader with
+    cases h : scan d (some x.1) x.2 reader with
     | invalid | success => simp [routineUsing,h,Definitions.code]
     | code code =>
       simp only [routineUsing,h]
-      cases scanDefinitions summarize (fun body => scan d true body reader) xs with
+      cases scanDefinitions summarize (fun body => scan d (some body.1) body.2 reader) xs with
       | none => rfl
       | some result => cases result <;> rfl
 
-theorem ready_iff (reader : FrameReader) (d : Directory) (xs : List Bytes) (defs : List Routine) :
-    scanDefinitions summarize (fun body => scan d true body reader) xs = some (.ready defs) ↔
+theorem ready_iff (reader : FrameReader) (d : Directory) (xs : List (Nat × Bytes)) (defs : List Routine) :
+    scanDefinitions summarize (fun body => scan d (some body.1) body.2 reader) xs = some (.ready defs) ↔
       xs.mapM (routineUsing reader d) = some defs := by
   rw [← definitions_code]
-  cases scanDefinitions summarize (fun body => scan d true body reader) xs with
+  cases scanDefinitions summarize (fun body => scan d (some body.1) body.2 reader) xs with
   | none => simp
   | some result => cases result <;> simp [Definitions.code]
 
@@ -61,7 +61,7 @@ def run (e : Effects σ) (finish : σ → Bool) (program : Bytes) (s : σ) : Opt
   let (d, cost) ← ReleaseDirectory.parse program
   let s ← e.debit cost s
   let .ready defs ← definitionsUsing frame d | some s
-  match scan d false d.main with
+  match scan d none d.main with
   | .invalid => none
   | .success => some s
   | .code main =>

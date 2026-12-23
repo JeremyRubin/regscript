@@ -71,7 +71,6 @@ structure Call where
 deriving DecidableEq, Repr
 
 structure Batch where
-  visits : Nat
   banks : Bytes
   arities : Bytes
   records : List Call
@@ -101,91 +100,112 @@ def record (arities : Bytes) (cursors : Nat) : Bytes → optParam (Read Nat) u32
     let (args, rest) ← readArgs cursors count.toNat bs readU32
     return (⟨id.toNat, args⟩, rest)
 
-def records (arities : Bytes) (cursors : Nat) : Nat → Bytes → optParam (Read Nat) u32 → Option (List Call)
-  | _, [], _ => some []
-  | 0, _::_, _ => none
-  | fuel+1, b::bs, readU32 => do
-    let (call, rest) ← record arities cursors (b::bs) readU32
-    return call :: (← records arities cursors fuel rest readU32)
+theorem arg_suffix (count : Nat) (bs t : Bytes) (a : Arg) (h : readArg count bs=some (a,t)) :
+    t <:+ bs := by
+  simp only [readArg,bind,Option.bind_eq_some_iff,Prod.exists] at h
+  obtain ⟨selector,tail,hs,v,r,hv,h⟩ := h
+  have suff := (u32_suffix hv).trans (u32_suffix hs)
+  split at h <;> simp only [Option.bind_eq_some_iff,Prod.exists] at h
+  · obtain ⟨_,_,value,_,taken,_,rfl⟩ := h
+    change (if v≤r.length then some (r.take v,r.drop v) else none) = some (value,t) at taken
+    split at taken <;> cases taken
+    exact (List.drop_suffix _ _).trans suff
+  · obtain ⟨_,_,_,rfl⟩ := h
+    exact suff
 
-structure Raw where
-  visits : Nat
-  arities : Bytes
-  payload : Bytes
+theorem args_suffix (count k : Nat) (bs t : Bytes) (as : List Arg) (ok : readArgs count k bs=some (as,t)) :
+    t <:+ bs := by
+  induction k generalizing bs t as with
+  | zero => cases ok; simp
+  | succ k ih =>
+    simp only [readArgs,bind,Option.bind_eq_some_iff,Prod.exists] at ok
+    obtain ⟨a,r,one,xs,rest,more,_,rfl⟩ := ok
+    exact (ih r _ xs more).trans (arg_suffix count bs r a one)
+
+
+theorem record_suffix {as : Bytes} {c : Nat} {bs t : Bytes} {x : Call}
+    (h : record as c bs = some (x,t)) : t <:+ bs := by
+  cases bs with
+  | nil => contradiction
+  | cons id bs =>
+    simp only [record,bind,Option.bind_eq_some_iff,Prod.exists] at h
+    obtain ⟨_,_,_,_,doneArgs,_,rfl⟩ := h
+    exact (args_suffix _ _ _ _ _ doneArgs).trans (List.suffix_cons id bs)
+
+/-- A structural marker is reported immediately after reading that record.
+Its enclosing batch need not have a terminator. -/
+inductive Result (α : Type) where
+  | marker
+  | parsed (value : α) (rest : Bytes)
 deriving Repr
 
-/-- The arity table and bounded payload share the enclosing instruction cursor. -/
-def readRaw (routines : Nat) : Bytes → optParam (Read Nat) u32 → Option (Raw × Bytes)
-  | [], _ => none
-  | last::rest, readU32 => do
-    let (size, rest) ← readU32 rest
-    guard (size > 0)
-    let (arities, rest) ← take routines rest
-    let (payload, rest) ← take size rest
-    return (⟨last.toNat+1, arities, payload⟩, rest)
+def prepend (c : Call) : Result (List Call) → Result (List Call)
+  | .marker => .marker
+  | .parsed calls rest => .parsed (c :: calls) rest
 
-def Raw.decode (raw : Raw) (banks : Bytes) (readU32 : Read Nat := u32) : Option Batch := do
-  guard (raw.arities.all (fun b => b.toNat ≤ 15))
-  let schedule ← records raw.arities banks.length raw.payload.length raw.payload readU32
-  return ⟨raw.visits, banks, raw.arities, schedule⟩
+def records (arities : Bytes) (cursors : Nat) (marker : Nat → Bool) :
+    Nat → Bytes → Option (Result (List Call))
+  | _, [] | 0, _::_ => none
+  | fuel+1, id::bs => do
+    if id = 255 then return .parsed [] bs
+    let (call, next) ← record arities cursors (id::bs)
+    if marker call.id then return .marker
+    return prepend call (← records arities cursors marker fuel next)
 
-def read (routines : Nat) (banks bs : Bytes) (readU32 : Read Nat := u32) : Option (Batch × Bytes) := do
-  let (raw, rest) ← readRaw routines bs readU32
-  return (← raw.decode banks readU32, rest)
+def finish (arities banks : Bytes) : Result (List Call) → Option (Result Batch)
+  | .marker => some .marker
+  | .parsed [] _ => none
+  | .parsed (c::cs) rest => some (.parsed ⟨banks,arities,c::cs⟩ rest)
 
-/-- The full batch metadata and payload occupy one contiguous prefix. -/
-theorem read_suffix {routines : Nat} {banks wire rest : Bytes} {b : Batch}
-    (ok : read routines banks wire = some (b, rest)) : rest <:+ wire := by
-  unfold read at ok
-  cases raw : readRaw routines wire with
-  | none => simp [raw] at ok
-  | some pair =>
-    obtain ⟨frame, tail⟩ := pair
-    simp [raw, Option.bind_eq_some_iff] at ok
-    obtain ⟨_, _, _, rfl⟩ := ok
+def read (arities banks : Bytes) (marker : Nat → Bool) (wire : Bytes) :
+    Option (Result Batch) :=
+  records arities banks.length marker wire.length wire >>= finish arities banks
+
+theorem records_suffix {arities : Bytes} {cursors : Nat} {marker : Nat → Bool} {fuel : Nat}
+    {wire rest : Bytes} {calls : List Call}
+    (ok : records arities cursors marker fuel wire = some (.parsed calls rest)) : rest <:+ wire := by
+  induction fuel generalizing wire calls with
+  | zero => cases wire <;> contradiction
+  | succ fuel ih =>
     cases wire with
     | nil => contradiction
-    | cons last bs =>
-      simp only [readRaw, bind, pure, Option.bind_eq_some_iff, Prod.exists, Option.some.injEq,
-        Prod.mk.injEq] at raw
-      obtain ⟨size, b1, h1, _, _, _, b2, h2, _, b3, h3, _, rfl⟩ := raw
-      exact (take_suffix h3).trans ((take_suffix h2).trans ((u32_suffix h1).trans (List.suffix_cons last bs)))
+    | cons id bs =>
+      rw [records] at ok
+      split at ok
+      · cases ok; exact List.suffix_cons _ _
+      simp only [bind,Option.bind_eq_some_iff,Prod.exists] at ok
+      obtain ⟨call,next,got,h⟩ := ok
+      split at h
+      · cases h
+      obtain ⟨parsed,read,hit⟩ := Option.bind_eq_some_iff.mp h
+      cases parsed with
+      | marker => cases hit
+      | parsed cs suffix =>
+        cases hit
+        exact (ih read).trans (record_suffix got)
 
-/-- An admitted BATCH visits at least one record. Even a zero-arity
-routine consumes its routine ID from the positive-length payload. -/
-theorem read_nonempty {routines : Nat} {banks wire rest : Bytes} {b : Batch}
-    (ok : read routines banks wire=some (b,rest)) : 0<b.visits ∧ b.records≠[] := by
-  unfold read at ok
-  cases got : readRaw routines wire with
-  | none => simp [got] at ok
-  | some pair =>
-    obtain ⟨raw,tail⟩ := pair
-    have spans : 0<raw.visits ∧ raw.payload≠[] := by
-      cases wire with
-      | nil => contradiction
-      | cons last bs =>
-        simp only [readRaw,bind,pure,Option.bind_eq_some_iff,Prod.exists,Option.some.injEq,Prod.mk.injEq] at got
-        obtain ⟨size,_,_,one,positive,_,_,_,suffix,remaining,end_,rfl,_⟩ := got
-        have valid : 0<size := by unfold guard at positive;split at positive <;> first | assumption | contradiction
-        refine ⟨Nat.zero_lt_succ _,?_⟩
-        simp only [take] at end_
-        split at end_ <;> first | contradiction | skip
-        cases end_
-        intro empty
-        have nothing := congrArg List.length empty
-        simp only [List.length_take,List.length_nil] at nothing
-        omega
-    simp only [got,bind,Option.bind_some,Option.bind_eq_some_iff,pure,Option.some.injEq,Prod.mk.injEq] at ok
-    obtain ⟨x,checked,rfl,_⟩ := ok
-    simp only [Raw.decode,bind,Option.bind_eq_some_iff,pure,Option.some.injEq] at checked
-    obtain ⟨_,_,schedule,read,rfl⟩ := checked
-    refine ⟨spans.1,?_⟩
-    cases eq : raw.payload with
-    | nil => exact False.elim (spans.2 eq)
-    | cons v vs =>
-      simp only [eq,List.length_cons,records,bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq] at read
-      obtain ⟨_,_,_,_,_,rfl⟩ := read
-      simp
+/-- One or more full records followed by ff consume a contiguous prefix. -/
+theorem read_records {as banks wire rest : Bytes} {marker : Nat → Bool} {b : Batch}
+    (ok : read as banks marker wire = some (.parsed b rest)) :
+    b.arities = as ∧ b.banks = banks ∧ b.records ≠ [] ∧
+    records as banks.length marker wire.length wire = some (.parsed b.records rest) := by
+  obtain ⟨result,parsed,final⟩ := Option.bind_eq_some_iff.mp ok
+  cases result with
+  | marker => cases final
+  | parsed calls suffix =>
+    cases calls with
+    | nil => contradiction
+    | cons c cs =>
+      cases final
+      exact ⟨rfl,rfl,List.cons_ne_nil _ _,parsed⟩
+
+theorem read_suffix {as banks wire rest : Bytes} {marker : Nat → Bool} {b : Batch}
+    (ok : read as banks marker wire = some (.parsed b rest)) : rest <:+ wire :=
+  records_suffix (read_records ok).2.2.2
+
+theorem read_nonempty {as banks wire rest : Bytes} {marker : Nat → Bool} {b : Batch}
+    (ok : read as banks marker wire = some (.parsed b rest)) : b.records ≠ [] :=
+  (read_records ok).2.2.1
 
 private def asFin (p : Nat × Bytes) := (p.1, p.2.map UInt8.toFin)
 
@@ -208,7 +228,7 @@ private theorem digits_eq (fuel : Nat) (bs : Bytes) :
           obtain ⟨high, suffix⟩ := pair
           cases high <;> simp [guard,asFin]
 
-/-- Batch length, selector and argument field reads have exactly
+/-- Call selector and argument field reads have exactly
 the same failure or the same unread suffix as the production ULEB32 loop. -/
 theorem u32_native (bs : Bytes) : (u32 bs).map asFin = Header.nativeU32 (bs.map UInt8.toFin) := by
   rw [Header.read_u32_eq]
@@ -239,7 +259,7 @@ structure Effects (σ : Type) where
   peek : Nat → Nat → σ → Option Bytes
   write : Nat → Bytes → σ → Option σ
   dispatch : σ → σ
-  call : Nat → Nat → σ → Option σ
+  call : Nat → σ → Option σ
 
 def load (e : Effects σ) (banks : Bytes) (dest : Nat) (st : σ) (a : Arg) : Option σ := do
   let (value, st) : Bytes × σ ← match a with
@@ -258,19 +278,19 @@ def loadArgs (e : Effects σ) (banks : Bytes) : List Arg → Nat → σ → Opti
     let st ← load e banks dest st a
     loadArgs e banks rest (dest+1) st
 
-def invoke (e : Effects σ) (banks : Bytes) (ordinal : Nat) (call : Call) (st : σ) : Option σ := do
+def invoke (e : Effects σ) (banks : Bytes) (call : Call) (st : σ) : Option σ := do
   let charged ← e.debit 1 st
   let st ← loadArgs e banks call.arguments 0 (e.dispatch charged)
-  e.call call.id ordinal st
+  e.call call.id st
 
 /-- Execute the decoded record vector once, charging and calling in order. -/
-def visit (e : Effects σ) (banks : Bytes) (ordinal : Nat)
+def visit (e : Effects σ) (banks : Bytes)
     (calls : List Call) (st : σ) : Option σ := do
   match calls with
   | [] => return st
   | call::tail =>
-    let st ← invoke e banks ordinal call st
-    visit e banks ordinal tail st
+    let st ← invoke e banks call st
+    visit e banks tail st
 
 /-- Each argument sees all prior cursor movements. A cursor operand
 repositions before the bank read, then the value is written to its register. -/
@@ -281,7 +301,7 @@ def wireArgs (e : Effects σ) (banks : Bytes) : Nat → Nat → Bytes → σ →
     let st ← load e banks dest st a
     wireArgs e banks count (dest+1) rest st
 
-private theorem wireArgs_eq (e : Effects σ) (banks : Bytes) (count dest : Nat)
+theorem wireArgs_eq (e : Effects σ) (banks : Bytes) (count dest : Nat)
     (wire suffix : Bytes) (args : List Arg) (st : σ)
     (parsed : readArgs banks.length count wire = some (args, suffix)) :
     wireArgs e banks count dest wire st =
@@ -309,93 +329,82 @@ private theorem wireArgs_eq (e : Effects σ) (banks : Bytes) (count dest : Nat)
         | none => rfl
         | some p => exact ih _ _ _ _ rs
 
-/-- Native execution streams bytes on every visit. Record dispatch occurs
-before the first argument write, even for a zero-arity routine. -/
-def wireVisit (e : Effects σ) (arities banks : Bytes) (ordinal : Nat) :
-    Nat → Bytes → σ → Option σ
-  | _, [], st => some st
-  | 0, _::_, _ => none
+/-- A streaming replay stops at the first terminator in ID position. -/
+def wireVisit (e : Effects σ) (arities banks : Bytes) :
+    Nat → Bytes → σ → Option (σ × Bytes)
+  | _, [], _ | 0, _::_, _ => none
   | fuel+1, id::bs, st => do
+    if id = 255 then return (st,bs)
     let count ← arities[id.toNat]?
     let charged ← e.debit 1 st
     let (next, st) ← wireArgs e banks count.toNat 0 bs (e.dispatch charged)
-    let st ← e.call id.toNat ordinal st
-    wireVisit e arities banks ordinal fuel next st
+    let st ← e.call id.toNat st
+    wireVisit e arities banks fuel next st
 
-private theorem visit_eq (e : Effects σ) (arities banks : Bytes) (ordinal fuel : Nat)
-    (wire : Bytes) (calls : List Call) (st : σ)
-    (parsed : records arities banks.length fuel wire = some calls) :
-    wireVisit e arities banks ordinal fuel wire st = visit e banks ordinal calls st := by
+theorem visit_eq (e : Effects σ) (arities banks : Bytes) (marker : Nat → Bool) (fuel : Nat)
+    (wire rest : Bytes) (calls : List Call) (st : σ)
+    (parsed : records arities banks.length marker fuel wire = some (.parsed calls rest)) :
+    wireVisit e arities banks fuel wire st = (visit e banks calls st).map (·,rest) := by
   induction fuel generalizing wire calls st with
-  | zero => cases wire <;> simp [records] at parsed <;> subst_vars <;> rfl
+  | zero => cases wire <;> contradiction
   | succ fuel ih =>
     cases wire with
-    | nil => simp [records] at parsed; subst_vars; rfl
+    | nil => contradiction
     | cons b bs =>
-      simp only [records, record] at parsed
-      cases ar : arities[b.toNat]? with
-      | none => simp [ar] at parsed
-      | some count =>
-        cases aa : readArgs banks.length count.toNat bs with
-        | none => simp [ar, aa] at parsed
-        | some pair =>
-          obtain ⟨args, next⟩ := pair
-          cases tail : records arities banks.length fuel next with
-          | none => simp [ar, aa, tail] at parsed
-          | some cs =>
-            simp [ar, aa, tail] at parsed
-            subst calls
-            simp only [wireVisit, ar, visit, invoke, bind, Option.bind_some]
-            cases d : e.debit 1 st with
-            | none => rfl
-            | some charged =>
-              simp only [Option.bind_some, wireArgs_eq e _ _ _ _ _ _ _ aa]
-              cases v : loadArgs e banks args 0 (e.dispatch charged) with
-              | none => rfl
-              | some p =>
-                cases c : e.call b.toNat ordinal p with
-                | none => simp [c]
-                | some st' => simpa [c] using ih _ _ st' tail
+      rw [records] at parsed
+      split at parsed
+      · rename_i end_
+        cases parsed
+        rw [wireVisit, if_pos end_]
+        rfl
+      rename_i more
+      simp only [record,bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq,
+        Prod.mk.injEq] at parsed
+      obtain ⟨_,_,⟨arity,ar,args,next,aa,rfl,rfl⟩,tail⟩ := parsed
+      split at tail
+      · cases tail
+      obtain ⟨result,got,hit⟩ := Option.bind_eq_some_iff.mp tail
+      cases result with
+      | marker => cases hit
+      | parsed cs suffix =>
+        cases hit
+        simp only [wireVisit, more, if_false, ar, visit, invoke, bind, Option.bind_some]
+        cases d : e.debit 1 st with
+        | none => rfl
+        | some charged =>
+          simp only [Option.bind_some, wireArgs_eq e _ _ _ _ _ _ _ aa]
+          cases v : loadArgs e banks args 0 (e.dispatch charged) with
+          | none => rfl
+          | some p =>
+            cases c : e.call b.toNat p with
+            | none => simp [c]
+            | some st' => simpa [c] using ih _ _ st' got
 
-def execute (e : Effects σ) (b : Batch) (st : σ) : Option σ := do
-  let start ← e.debit ((b.arities.length+7)/8) st
-  (List.range b.visits).foldlM (fun state ordinal => visit e b.banks ordinal b.records state) start
+def execute (e : Effects σ) (b : Batch) (st : σ) : Option σ :=
+  visit e b.banks b.records st
 
-/-- A routine that forbids nested calls rejects every admitted BATCH,
-including failures before the first invocation. -/
-theorem disabled (e : Effects σ) (b : Batch) (st : σ) (used : 0<b.visits ∧ b.records≠[])
-    (off : ∀ id ord s,e.call id ord s=none) : execute e b st=none := by
-  have firstRecord (banks : Bytes) (ord : Nat) (r : Call) (rs : List Call) (t : σ) :
-      visit e banks ord (r::rs) t=none := by
+theorem disabled (e : Effects σ) (b : Batch) (st : σ) (used : b.records ≠ [])
+    (off : ∀ id s,e.call id s=none) : execute e b st=none := by
+  unfold execute
+  cases cs : b.records with
+  | nil => exact False.elim (used cs)
+  | cons r rs =>
     simp only [visit,invoke,off,bind]
-    cases e.debit 1 t with
+    cases e.debit 1 st with
     | none => rfl
     | some paid =>
       simp only [Option.bind_some]
-      cases loadArgs e banks r.arguments 0 (e.dispatch paid) <;> rfl
-  obtain ⟨visits,banks,arity,calls⟩ := b
-  cases visits with
-  | zero => exact False.elim (Nat.not_lt_zero _ used.1)
-  | succ visits =>
-    cases calls with
-    | nil => exact False.elim (used.2 rfl)
-    | cons r rs =>
-      simp only [execute,List.range_succ_eq_map,List.foldlM_cons,bind]
-      cases e.debit ((arity.length+7)/8) st with
-      | none => rfl
-      | some charged => simp [firstRecord]
+      cases loadArgs e b.banks r.arguments 0 (e.dispatch paid) <;> rfl
 
-/-- Every replay visits the same bytes with the previous visit's state. -/
-def replay (e : Effects σ) (arities banks wire : Bytes) (visits : Nat) (s : σ) : Option σ := do
-  let start ← e.debit ((arities.length+7)/8) s
-  (List.range visits).foldlM (fun state ordinal => wireVisit e arities banks ordinal wire.length wire state) start
+def replay (e : Effects σ) (arities banks wire : Bytes) (s : σ) :=
+  wireVisit e arities banks wire.length wire s
 
-/-- All BATCH charges, dispatches, ordinals, register writes and callee effects
-agree for a preflighted payload, including failure partway through any visit. -/
-theorem replay_eq (e : Effects σ) (b : Batch) (wire : Bytes) (s : σ)
-    (parsed : records b.arities b.banks.length wire.length wire = some b.records) :
-    replay e b.arities b.banks wire b.visits s = execute e b s := by
-  unfold replay execute
-  simp only [visit_eq e _ _ _ _ _ _ _ parsed]
+/-- An admitted batch replays with the same effects and unread suffix,
+including failures in argument loads, debits and nested routine calls. -/
+theorem replay_eq (e : Effects σ) (st : σ) {as banks wire rest : Bytes}
+    {marker : Nat → Bool} {b : Batch} (ok : read as banks marker wire = some (.parsed b rest)) :
+    replay e as banks wire st = (execute e b st).map (·,rest) := by
+  obtain ⟨rfl,rfl,_,parsed⟩ := read_records ok
+  exact visit_eq e _ _ _ _ _ _ _ _ parsed
 
 end RegScript.ReleaseBatch

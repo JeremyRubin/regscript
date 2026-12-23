@@ -131,7 +131,12 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     guard (n ≤ 520)
     debit (units n)
     (ReleaseEffects.choose fromC ords.head?).write dst (← if inline then ReleaseEffects.takeCode fromC n else (ReleaseEffects.choose fromC ords.head?).takeStream n)
-  | .size => do (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.word (← input fromC ords).length)
+  | .size => do
+    let io := ReleaseEffects.choose fromC ords.head?
+    let sel ← io.codeByte
+    let n ← if sel = 0x0f then pure host.program.length else do
+      pure (← io.source sel).length
+    io.write dst (ReleaseWords.word n)
   | .move => do
     let a ← input fromC ords
     debit (units a.length)
