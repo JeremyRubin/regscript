@@ -137,8 +137,8 @@ encoded program.
 | `hex` | `0x` followed by pairs of hexadecimal digits. Bare `0x` is the empty byte string. |
 | `u8` | An unsigned number from 0 through 255, in decimal or hexadecimal. |
 | `reg` | One of `r0` through `r14`. |
-| `dest` | A `reg` or `push(b0)`. The push requires a free slot in the declared region `b0`. |
-| `region-id` | A declared region ID `b0` through `b63`. A memory instruction with both short and extended forms also accepts `long:bN` to request its extended form. |
+| `dest` | A `reg` or `push(b0)`. The push requires a free slot in `b0`. |
+| `region-id` | A region ID `b0` through `b63` in the active layout. A memory instruction with both short and extended forms also accepts `long:bN` to request its extended form. |
 | `routine-id`, `cursor-id` | A declared routine `f0` through `f254` or a bound batch cursor `c0` through `c254`, respectively. IDs are zero-based decimal numbers. |
 | `region-slots` | A memory region ID followed by a positive decimal capacity in brackets, such as `b0[16]`. |
 | `fixed-type` | `u8` through `u4160`, in steps of eight bits. |
@@ -182,7 +182,7 @@ depends on the operand position. For example, it is a constant in
 | `bN[oldest+i]` | The value at age `count − 1 − i` in memory region `N`. Ordinal zero selects the oldest live entry. |
 
 An ordinal source requires an active loop. A memory source requires
-a declared region in 0–7 and a live entry. A **vector** is a
+a live entry in one of the first eight regions. A **vector** is a
 space-separated list of zero or more scalar or `pop(b0):N` operands.
 A scalar contributes one segment, even if it is empty. The operand
 `pop(b0):N` removes the newest `N` entries from region `b0` and
@@ -199,8 +199,8 @@ work balances is exact.
 
 #### Entry and exit
 
-The machine starts with fifteen empty registers, the declared initial
-memory contents and curve P-521.
+The machine starts with fifteen empty registers, the initial memory
+contents of the selected layout and curve P-521.
 Each register can hold one byte string of at most 520
 bytes. Reads start at the beginning of the witness stream and advance
 the cursor. Reading past the end or producing a value over 520 bytes
@@ -222,6 +222,16 @@ Declare up to 64 memory regions followed by up to 255 routines.
 Region and routine IDs advance from zero in declaration order. Main
 may be empty. An optional `BUDGET` declaration comes first and
 specifies the input's compute contribution.
+
+With no memory declarations, the program has one empty region `b0`
+with **1,000 slots**. Each slot can hold any register value, including
+the empty string and values up to 520 bytes. This default applies
+even when the program declares routines. It permits all ordinary
+memory operands, including `push(b0)`, inline reads and `pop(b0):N`.
+
+The first memory declaration replaces the entire default layout.
+For example, `EMPTY u8 b0[2];` gives the program just two one-byte
+slots. A program that binds batch cursors must declare its layout.
 
 A memory region is a named sequence of live entries with a declared
 capacity. A fixed-width entry occupies exactly the declared width.
@@ -380,7 +390,9 @@ The second invocation reads age 2 again. The first write changed
 which value was at that age. The cursor remembers the number 2
 across the write.
 
-Cursor IDs are consecutive from zero, with up to 255 cursors.
+Cursor bindings belong to one `BATCH`. IDs are consecutive from zero
+in each batch, with up to 255 cursors. Two batches can bind `c0` to different
+regions. A batch with no cursors can use either memory layout.
 Several cursors can refer to the same region and remember different
 ages. Reset all cursor ages to zero at the start of each visit.
 For each cursor operand, add its signed delta using exact arithmetic.
@@ -457,9 +469,8 @@ use `TRUTH` to get the canonical boolean required by `IF`.
 | --- | --- |
 | `MOVE (dst:dest) (src:scalar)` | Copy the source value to the destination. |
 
-The fifteen named registers each hold one byte string. Declare
-memory regions to collect multiple values. The destination
-`push(b0)` appends to `b0`. See
+The fifteen named registers each hold one byte string. The destination
+`push(b0)` appends to `b0` in either memory layout. See
 [Memory instructions and operands](#memory-instructions-and-operands)
 for the other ways to read and write memory.
 
@@ -761,7 +772,9 @@ that byte. When clear, calculate the default from the physical witness
 size. Admission can read this field before parsing the declarations.
 
 Let `h` be the low seven bits of the first byte. They encode the two
-counts as follows.
+counts as follows. The region count includes only explicit descriptors.
+A count of zero selects the default layout and consumes no descriptor
+bytes. The routine sizes follow immediately.
 
 | Value of `h` (decimal) | Region count | Routine count |
 | --- | --- | --- |
@@ -784,9 +797,9 @@ main instruction bytes through end of program
 ```
 
 A `uint` uses shortest-form unsigned LEB128 in the uint32 range.
-The counts allow 0–64 regions and 0–255 routines. IDs start at zero
-and follow directory order. Each slot count and the first routine
-size, if present, must be positive.
+The counts allow 0–64 region descriptors and 0–255 routines. IDs
+start at zero and follow directory order. Each slot count and the
+first routine size, if present, must be positive.
 
 The sum of the sizes must fit the bytes remaining after the size
 vector. A positive size consumes the next contiguous body. A zero size
@@ -1059,7 +1072,7 @@ the 32-byte x-only public key committed in the leaf.
 
 | Program bytes (hex) | Assembly or directory field |
 | --- | --- |
-| `00` | No memory regions or routines |
+| `00` | Default memory layout and no routines |
 | `55 00 00` | `LOADCURVE secp256k1;` |
 | `20 20 <32-byte key>` | `CONST r0 0x…;` with the key as a hex literal |
 | `01 40` | `READ r1 64;` |
@@ -1071,17 +1084,25 @@ the 32-byte x-only public key committed in the leaf.
 
 #### Storage reservation
 
-Sum `slot_count × bytes_per_slot` across the declared memory regions. A
-fixed-width slot reserves its width in bytes. A variable-width slot
-reserves its maximum width plus two bytes for its length. The sum
-must be at most **520,000 bytes**. A memory region cannot borrow spare capacity
-from another memory region. Descriptors, the fifteen registers and bounded
-control state are additional fixed costs.
+The default layout reserves 520,000 payload bytes and 2,000 bytes
+of fixed metadata for the 1,000 two-byte lengths. It has no batch
+cursor storage.
 
-For every batch reached by the scan, require
-`region_slot_bytes + 4 × cursor_count ≤ 520,000`. Each cursor
-stores an unsigned four-byte age. The largest cursor table in the
-scanned main determines the reservation. Batches reuse that memory.
+For an explicit layout, sum `slot_count × bytes_per_slot` over the
+region descriptors to get `region_slot_bytes`. A fixed-width slot
+reserves its width in bytes.
+A variable-width slot reserves its maximum width plus two bytes for
+its length. Reject a sum over **520,000 bytes**. For example, an
+explicit `bytes520*` region can hold at most 996 slots.
+
+Each cursor stores a four-byte unsigned age. For every `BATCH` reached
+by the scan, require `region_slot_bytes + 4 × cursor_count ≤ 520,000`
+in an explicit layout. Only one batch can be active at a time. Reserve
+space before execution for the largest cursor count seen by the scan.
+
+In either layout, a region cannot borrow another region's capacity.
+Descriptors, the fifteen registers and bounded control state are
+additional fixed costs.
 
 The initial live values can use zero-backed allocation. Unused
 payload bytes need no initialization. Filling a memory region incurs its
@@ -1105,8 +1126,10 @@ must fit 32 IFs and four loops. The same check applies to routines
 invoked by batches, counting the active batch as a loop.
 
 A `BATCH` encodes a nonempty payload, arities from 0 to 15, at most
-255 cursors and a declared memory region for each cursor. Scan its records
-exactly to the end of the payload, including in skipped code.
+255 cursors and an explicitly declared region for each cursor. Reject
+a nonzero `cursor_count` with the default layout, even in skipped code
+or when no record uses the cursor. Scan the records exactly to the
+end of the payload, including in skipped code.
 Reject an unknown routine or cursor, an oversized literal,
 truncation or a noncanonical integer. The record bytes are operand
 data.
@@ -1190,9 +1213,10 @@ Initialize one transaction balance to **four ticks per reserved CU**.
 Debit the shared balance in ticks, with no per-input rounding. Each
 participating input pays `ceil(D/8)` once for its authenticated decoded
 program of `D` bytes, including a program that reaches structural
-`SUCCESS`. Debit one tick per declared memory region and per routine while
-reading the directory. Debit one tick per executed instruction,
-including each executed `REPEAT`, `CALL` and `IF`. An unaffordable
+`SUCCESS`. Debit one tick per encoded region descriptor and per routine
+while reading the directory. The default layout has no descriptor charge.
+Debit one tick per executed instruction, including each executed
+`REPEAT`, `CALL` and `IF`. An unaffordable
 debit fails the transaction before the priced operation. Unused ticks
 expire with the transaction. The entire reservation counts against the
 block limit. Future opcodes in this leaf draw on the same balance.
@@ -1666,6 +1690,18 @@ unless the first byte sets bit 7.
 | `00 d2 41` | The `SIGHASH` position is 1. |
 | `80 80 01 d2 41` | The contribution is 128 CU. The `SIGHASH` position is 3. |
 | `08 02 d2 41 5c 00 5c 00` | Both calls use the same `SIGHASH` at position 2. |
+
+### Memory layout examples
+
+Each row is a complete program with an empty witness stream.
+
+| Program bytes (hex) | Result |
+| --- | --- |
+| `80 80 08 50 03 05 50 f9 02 b0 60` | Succeed. Contribute 1,024 CU and push 4 × 250 empty strings to the default `b0`. Appending `b0 60` fails on push 1,001. |
+| `01 90 08 e8 07` | Reject the explicit layout. Its 1,000 variable-width slots require 522,000 bytes including lengths. |
+| `08 02 52 11 5d 00 01 00 00 00` | Succeed. Invoke `f0` once with no arguments and no cursors. |
+| `08 02 52 11 5d 00 03 01 01 00 00 01 00` | Fail during the scan. Binding `c0:b0` requires an explicit layout. |
+| `09 81 10 bc de 1f 02 52 11 5d 00 03 01 01 00 00 01 00` | Succeed. The 519,996 live one-byte slots leave exactly four bytes for `c0`. Changing `bc` to `bd` exceeds the limit. |
 
 ### Reference interpreter and fixtures at revision `6d32903a`
 

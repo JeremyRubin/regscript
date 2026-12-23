@@ -223,10 +223,11 @@ fixed and use the raw program in each witness.
 | P-521, explicit parameters | 481 | 132 | 80,271 | 20,068 | 1,030 WU |
 | Finney-384, explicit parameters | 354 | 96 | 30,511 | 7,628 | 867 WU |
 
-Each program declares zero memory regions and zero routines. The named secp256k1
-spend uses the default contribution. The other five commit their compute
-in the directory. All six omit the annex. The initial P-521 example
-has a 251-byte witness and leaves two ticks from its 763 CU reservation.
+Each program uses the default memory layout and declares no routines.
+The named secp256k1 spend uses the default contribution. The other
+five commit their compute in the directory. All six omit the annex.
+The initial P-521 example has a 251-byte witness and leaves two ticks
+from its 763 CU reservation.
 
 The signed browser examples use the preceding draft's bytecode. From
 `demo`, run `python3 -B -m curves.run default-p521` to sign and
