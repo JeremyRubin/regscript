@@ -79,7 +79,11 @@ def execute (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) :
   · exact policy _ _ _ _
   · split
     · exact constant _ _ _
-    · exact base _ _ _ _ _
+    · split
+      · split
+        · exact policyArm _ _ _ _ _
+        · exact failAction
+      · exact base _ _ _ _ _
 
 def ordinary (host : Host) (ords : List Nat) (off : Nat) (head : UInt8) (args : Bytes)
     (m : Machine ctx) : Option (Machine ctx) := do

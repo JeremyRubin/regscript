@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.Effects
 import RegScript.ReleaseHashFields
 import RegScript.CSource.Hash.Vector
 import RegScript.CSource.Value.Join
@@ -248,17 +249,29 @@ def execute (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) : Op U
   let op := family head
   if op.val = 11 then policy host ords offset dst
   else if op.val = 2 then constant false host ords dst
+  else if op.val = 5 then
+    match ReleaseEffectFields.kind head with
+    | some k => runArm false host ords k 0 (ReleaseRoute.wireArm k)
+    | none => failure
   else baseTarget false host ords.head? offset dst (BaseExec.wire op)
 
 def sourceExecute (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) : Op Unit :=
   HeaderProgram.ordinary head (sourcePolicy host ords offset)
     (fun op dst => if op = 2 then constant true host ords dst
+      else if op = 5 then
+        match HeaderEffects.kind head with
+        | some k => runArm true host ords k 0 (ReleaseRoute.route k)
+        | none => failure
       else baseTarget true host ords.head? offset dst (BaseExec.route op))
 
 theorem sourceExecute_route (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) :
     sourceExecute host ords offset head =
       if (family head).val = 11 then sourcePolicy host ords offset (head.toNat % 16)
       else if (family head).val = 2 then constant true host ords (head.toNat % 16)
+      else if (family head).val = 5 then
+        match HeaderEffects.kind head with
+        | some k => runArm true host ords k 0 (ReleaseRoute.route k)
+        | none => failure
       else baseTarget true host ords.head? offset (head.toNat % 16) (BaseExec.route (family head)) :=
   HeaderProgram.ordinary_eq head _ _
 
@@ -382,6 +395,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         simp [baseTarget, readValue, digits, joinBits, sumAbs, verifyEqual, sigHash, Sighash.select_eq, Sighash.charge, Sighash.output, fetch,
           digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, VerifyEqual.selector, VerifyEqual.cost_eq,
           VerifyEqual.equalBytes_eq]
-  simp [sourceOrdinary, sourceExecute_route, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, constant_eq, targets]
+  simp [sourceOrdinary, sourceExecute_route, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, constant_eq, targets,
+    HeaderEffects.kind_eq,ReleaseRoute.route_eq,runArm_eq]
 
 end RegScript.ReleaseMachine

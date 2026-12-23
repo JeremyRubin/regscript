@@ -189,7 +189,7 @@ def sourcePolicy (host : Host) (ords : List Nat) (_offset dst : Nat) : Op Unit :
   HeaderProgram.policyCall op dst
     (fun kind dest => runArm true host ords kind dest (ReleaseRoute.route kind))
 
-private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
+theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
     runArm true host ords op dst a = runArm false host ords op dst a := by
   have tr : TruthValue.packed = ReleaseWords.truth := funext TruthValue.packed_eq
   cases a <;> simp [runArm, ReleaseRoute.Test.matches_eq, ReleaseRoute.Test.wire,
