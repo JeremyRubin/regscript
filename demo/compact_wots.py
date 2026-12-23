@@ -169,10 +169,39 @@ def program(profile, commitment):
     ))
 
 
+def packed_program(profile, commitment):
+    import register_encoding as enc
+
+    p = _parameters(profile)
+    lanes = p.lanes
+    if len(commitment) != 32:
+        raise ValueError("expected a 32-byte public commitment")
+    seed, nonce, sighash, digits, total, prefix, digit, state = range(8)
+    hash_bytes = (p.digit_bits * lanes + 7) // 8
+    split = enc.digits(digits, digits, 0, p.digit_bits, lanes) if p.digit_bits != 8 else b""
+    return b"".join((
+        emit(Op.READ, seed, N),
+        emit(Op.READ, nonce, N),
+        emit(Op.SIGHASH, sighash, 0),
+        enc.hash_segments(digits, hash_bytes, byte(2), byte(profile), seed, nonce, sighash),
+        split,
+        enc.reduce_bytes(enc.Reduction.L1, total, digits, 0, 2, broadcast=True),
+        enc.verify_equal(total, target_sum(profile).to_bytes(2, "big")),
+        emit(Op.JOIN, prefix, 3, byte(0), byte(profile), seed),
+        static_repeat(lanes,
+            enc.slice_value(digit, digits, 0, 1, byte_units=True, indexed=True),
+            emit(Op.READ, state, N),
+            emit(Op.CHAIN, STACK_DEST, state, digit, (1 << p.digit_bits) - 1, hash_widths(1, N),
+                 2, prefix, ITERATION)),
+        enc.hash_segments(state, 32, byte(1), byte(profile), seed, stack_items(lanes)),
+        enc.verify_equal(state, commitment),
+    ))
+
+
 def deque_verifier(profile, commitment):
     """Each chain contributes one fixed-size endpoint to the commitment hash."""
     # The 16-lane radix-256 profile fits 695 CU for every accepted digit sum.
-    return deque_program([(N, _parameters(profile).lanes)], program(profile, commitment),
+    return deque_program([(N, _parameters(profile).lanes)], packed_program(profile, commitment),
                          contribution=695 if profile == 8 else None)
 
 

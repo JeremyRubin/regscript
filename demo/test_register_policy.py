@@ -13,9 +13,10 @@ from policy_spends import argument, fips_program, recovery_program, threshold_pr
 from register_deque import deque_program
 from register_policy import TimelockMode
 from register_stream import FIPS_MAX_WORK, witness_stream as fips_stream
+from register_encoding import timelock
 from register_vm import (
     register_witness_for_work, DEQUE_LEAF_VERSION, execute_register,
-    policy_arg, timelock,
+    policy_arg,
 )
 from script_vm import ScriptFailure, encode_script_num, witness_size
 from witness_stream import pack_stream
@@ -29,10 +30,10 @@ def signing_context(code, annex, lock_time):
 class RegisterPolicyTest(unittest.TestCase):
     def test_timelock_wire_modes_with_witness_amount(self):
         for mode, wire, amount, lock_time, sequence in (
-            (TimelockMode.ABS_HEIGHT, "b01100", 1, 1, 0xfffffffe),
-            (TimelockMode.ABS_TIME, "b01c00", 0xffffffff, 0xffffffff, 0xfffffffe),
-            (TimelockMode.REL_BLOCKS, "b01200", 1, 0, 1),
-            (TimelockMode.REL_TIME512, "b01d00", 1, 0, (1 << 22) | 1),
+            (TimelockMode.ABS_HEIGHT, "5600", 1, 1, 0xfffffffe),
+            (TimelockMode.ABS_TIME, "5800", 0xffffffff, 0xffffffff, 0xfffffffe),
+            (TimelockMode.REL_BLOCKS, "5700", 1, 0, 1),
+            (TimelockMode.REL_TIME512, "5900", 1, 0, (1 << 22) | 1),
         ):
             with self.subTest(mode=mode):
                 instruction = timelock(mode, 0)
@@ -53,8 +54,8 @@ class RegisterPolicyTest(unittest.TestCase):
         timestamp = 1_700_000_000
         # TIMELOCK costs one dispatch. Loading the four timestamp bytes costs two more units.
         for mode, threshold, prefix_work, code_bytes, witness_bytes in (
-            (TimelockMode.ABS_HEIGHT, 1, 1, 200, 8223),
-            (TimelockMode.ABS_TIME, timestamp, 3, 207, 8230),
+            (TimelockMode.ABS_HEIGHT, 1, 1, 184, 8207),
+            (TimelockMode.ABS_TIME, timestamp, 3, 190, 8213),
         ):
             with self.subTest(threshold=threshold):
                 code = fips_program(public, mode, threshold)
@@ -80,7 +81,7 @@ class RegisterPolicyTest(unittest.TestCase):
         key = wots.CompactKey(wots.P2MR_PROFILE)
         secrets = [n.to_bytes(32, "big") for n in (1, 2, 3)]
         code = threshold_program(key, [bip340.pubkey_gen(secret) for secret in secrets])
-        self.assertEqual(len(code), 246)
+        self.assertEqual(len(code), 232)
         ctx, control = signing_context(code, None, lock_time=1)
         digest = ctx.digest(code, 0xffffffff)
         proof = key.public_seed + key.sign_once(digest)
@@ -94,7 +95,7 @@ class RegisterPolicyTest(unittest.TestCase):
         for present in ((0, 1), (0, 2), (1, 2)):
             with self.subTest(present=present):
                 slots = [sig if i in present else b"" for i, sig in enumerate(signatures)]
-                self.assertEqual(spend(proof, slots), 864)
+                self.assertEqual(spend(proof, slots), 850)
         a, b, c = signatures
         for slots in ((b"", b"", b""), (b"", b, b""), (a, b, c),
                       (a, b, bytes(64)), (a, b, a), (a, b, b"\x00")):
@@ -114,7 +115,7 @@ class RegisterPolicyTest(unittest.TestCase):
         signer = bip340.pubkey_gen(secret)
         preimage = bytes(range(32))
         code = recovery_program(key, signer, preimage, mode)
-        self.assertEqual(len(code), 193)
+        self.assertEqual(len(code), 183)
         ctx, control = signing_context(code, None, lock_time=0)
 
         def with_sequence(number):
@@ -135,8 +136,11 @@ class RegisterPolicyTest(unittest.TestCase):
         sig = bip340.schnorr_sign(mature.digest(code, 0xffffffff), secret, bytes(32))
 
         # The WOTS branch reads no recovery fields and imposes no delay.
-        self.assertEqual(spend(early, argument(b"\x01") + proof), 682)
-        self.assertEqual(spend(mature, argument(b"") + preimage + signer + sig), 359)
+        self.assertEqual(spend(early, argument(b"\x01") + proof), 672)
+        for selector in (b"\x00", b"\x02", b"\x80", b"\x01\x00"):
+            with self.subTest(selector=selector), self.assertRaises(ScriptFailure):
+                spend(early, argument(selector) + proof)
+        self.assertEqual(spend(mature, argument(b"") + preimage + signer + sig), 349)
         with self.assertRaisesRegex(ScriptFailure, "timelock"):
             spend(early, argument(b"") + preimage + signer + early_sig)
         with self.assertRaises(ScriptFailure):

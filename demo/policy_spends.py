@@ -11,15 +11,16 @@ import fips205_adapter
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from register_deque import deque_program
-from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, LITERAL, byte, deque_verifier, emit, static_repeat, zeros
+from register_fips205 import byte, deque_verifier, emit, static_repeat
 from register_policy import TimelockMode
 from register_stream import witness_stream as fips_stream
-from register_vm import (DEQUE_LEAF_VERSION, Op, PolicyOp, execute_register, policy_arg, policy_const,
-                         policy_if, policy_op, timelock)
+from register_encoding import (branch, constant, hash_segments, load_builtin_curve, slice_value, timelock,
+                               verify, verify_equal, zeros)
+from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, execute_register, policy_arg, policy_op
 from script_vm import encode_script_num, serialize_witness
 
 
-LOAD_SECP256K1 = policy_op(PolicyOp.LOADCURVE, 0, 0, SECP256K1)
+LOAD_SECP256K1 = load_builtin_curve(SECP256K1)
 
 
 def argument(value):
@@ -32,22 +33,22 @@ def threshold_2_of_3(public_keys):
     signature, key, valid, total, digest, omitted = range(6)
     check_supplied = b"".join((
         policy_op(PolicyOp.BIP340SCHNORR, valid, key, signature, digest),
-        policy_op(PolicyOp.VERIFY, 0, valid),
+        verify(valid),
         policy_op(PolicyOp.ADD, total, total, byte(1)),
     ))
     return b"".join((
         LOAD_SECP256K1,
         emit(Op.SIGHASH, digest, 0),
         policy_op(PolicyOp.MOVE, total, zeros(8)),
-        policy_const(6, b"".join(public_keys)),
+        constant(6, b"".join(public_keys)),
         static_repeat(3,
-            emit(Op.SLICE, key, BYTE_UNITS | INDEX_BY_ITERATION | 6, 0, 32, 32),
+            slice_value(key, 6, 0, 32, byte_units=True, indexed=True),
             policy_arg(signature),
             policy_op(PolicyOp.EQUAL, omitted, signature, zeros(0)),
-            policy_if(omitted, b"", check_supplied),
+            branch(omitted, b"", check_supplied),
         ),
         policy_op(PolicyOp.NUMEQUAL, valid, total, byte(2)),
-        policy_op(PolicyOp.VERIFY, 0, valid),
+        verify(valid),
     ))
 
 
@@ -58,31 +59,32 @@ def recovery_program(key, signer, preimage, mode):
     schnorr_with_hashlock = b"".join((
         timelock(mode, byte(2)),
         emit(Op.READ, value, 32),
-        emit(Op.HASH, value, 32, 1, value),
-        emit(Op.VERIFY_EQUAL, value, LITERAL, 32) + expected,
+        hash_segments(value, 32, value),
+        verify_equal(value, expected),
         emit(Op.READ, public_key, 32),
-        emit(Op.HASH, value, 20, 1, public_key),
-        emit(Op.VERIFY_EQUAL, value, LITERAL, 20) + signer_hash,
+        hash_segments(value, 20, public_key),
+        verify_equal(value, signer_hash),
         emit(Op.READ, signature, 64),
         LOAD_SECP256K1,
         emit(Op.SIGHASH, value, 0),
         policy_op(PolicyOp.BIP340SCHNORR, valid, public_key, signature, value),
-        policy_op(PolicyOp.VERIFY, 0, valid),
+        verify(valid),
     ))
-    immediate_wots = wots.program(key.profile, key.commitment)
-    body = policy_arg(selector) + policy_if(selector, immediate_wots, schnorr_with_hashlock)
+    immediate_wots = wots.packed_program(key.profile, key.commitment)
+    body = (policy_arg(selector) + policy_op(PolicyOp.SIZE, value, selector)
+            + branch(value, verify_equal(selector, byte(1)) + immediate_wots, schnorr_with_hashlock))
     return deque_program([(16, 26)], body)
 
 
 def threshold_program(key, public_keys):
-    body = (timelock(TimelockMode.ABS_HEIGHT, byte(1)) + wots.program(key.profile, key.commitment)
+    body = (timelock(TimelockMode.ABS_HEIGHT, byte(1)) + wots.packed_program(key.profile, key.commitment)
             + threshold_2_of_3(public_keys))
     return deque_program([(16, 26)], body)
 
 
 def fips_program(public, mode, amount):
     prefix = (timelock(mode, byte(amount)) if 1 <= amount < 16
-              else policy_const(0, encode_script_num(amount)) + timelock(mode, 0))
+              else constant(0, encode_script_num(amount)) + timelock(mode, 0))
     return deque_verifier(public, prefix=prefix)
 
 
