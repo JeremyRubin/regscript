@@ -348,7 +348,8 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
     case P_BOOLOR:
         if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b) || !debit(m, units(a.len + b.len,
                 8))) return false;
-        value = kind == P_BOOLAND ? truth(a, m->deques != NULL) && truth(b, m->deques != NULL) : truth(a, m->deques != NULL) || truth(b, m->deques != NULL);
+        value = kind == P_BOOLAND ? truth(a, m->deques != NULL) && truth(b, m->deques != NULL) : truth(a,
+                m->deques != NULL) || truth(b, m->deques != NULL);
         return put_bool(m, dst, value);
     case P_TRUTH:
     case P_NOT:
@@ -358,7 +359,7 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
         if (kind == P_VERIFY) return value;
         return put_bool(m, dst, kind == P_NOT ? !value : value);
     case P_SIZE:
-        if (m->deques && r->pos < r->bytes.len && r->bytes.data[r->pos] == 0x0f) {
+        if (m->deques && r->pos < r->bytes.len && r->bytes.data[r->pos] == 0xf) {
             ++r->pos;
             return write_word(m, dst, m->program_length);
         }

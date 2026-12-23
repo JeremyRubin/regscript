@@ -72,7 +72,7 @@ private def callTimelock : Expr :=
   (.convert .function "_Bool (*)(const RsVerifier *, unsigned int, RsSpan)"
     (.fn "timelock" "_Bool (const RsVerifier *, unsigned int, RsSpan)"))
 private def callTruth : Expr :=
-  (.convert .function "_Bool (*)(RsSpan)" (.fn "truth" "_Bool (RsSpan)"))
+  (.convert .function "_Bool (*)(RsSpan, _Bool)" (.fn "truth" "_Bool (RsSpan, _Bool)"))
 private def callUnits : Expr :=
   (.convert .function "size_t (*)(size_t, size_t)" (.fn "units" "size_t (size_t, size_t)"))
 private def callWordBoundary : Expr :=
@@ -234,9 +234,19 @@ def putBool : Program :=
   let dst : Expr := (.param "dst" u)
   let one : Expr := (.var "one" w8)
   let value : Expr := (.param "value" b)
+  let word := Expr.var "word" "uint8_t[8]"
+  let bytes := List.replicate 7 (Expr.convert .integral w8 (.num 0 i)) ++
+    [.convert .integral w8 (.load value)]
   ⟨"put_bool", b, "static ", [(.named "m" "Machine *"), (.named "dst" u), (.named "value" b)],
     (.block
       [
+        (.branch (.load (.arrow "deques" "Deques *" (.load m)))
+          (.block [
+            .declare [.mk "word" "uint8_t[8]" (some (.init "uint8_t[8]" bytes)) (some "8") false],
+            .ret (.call b callRsWriteValue [.load m, .load dst,
+              .load (.literal "RsSpan" (.init "RsSpan" [
+                .convert .noop "const uint8_t *" (.convert .array "uint8_t *" word),
+                .sizeOfExpr (.group word)]))])]) .absent),
         (.declare [(.initialized "one" w8 (.convert .integral w8 (.num 1 i)))]),
         (.ret
           (.call b callRsWriteValue
@@ -745,9 +755,11 @@ def arithmetic : Program :=
                       (.load m),
                       (.load dst),
                       (.convert .truth b
-                        (.op "<" i
-                          (.group (.op "^" "unsigned long long" (.load x) .signBit))
-                          (.group (.op "^" "unsigned long long" (.load y) .signBit))))]))),
+                        (.cond i (.load (.arrow "deques" "Deques *" (.load m)))
+                          (.op "<" i (.load x) (.load y))
+                          (.op "<" i
+                            (.group (.op "^" "unsigned long long" (.load x) .signBit))
+                            (.group (.op "^" "unsigned long long" (.load y) .signBit)))))]))),
               (.label
                 (.enumVal "P_MUL")
                 (.ret
@@ -767,7 +779,7 @@ def arithmetic : Program :=
 def truthHandler (sign : UInt8) : Program :=
   let vI : Expr := (.var "i" sz)
   let a : Expr := (.param "a" "RsSpan")
-  ⟨"truth", b, "static ", [(.named "a" "RsSpan")],
+  ⟨"truth", b, "static ", [(.named "a" "RsSpan"), (.named "packed" b)],
     (.block
       [
         (.forLoop
@@ -783,9 +795,10 @@ def truthHandler (sign : UInt8) : Program :=
                       (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" a)) (.load vI))))
                   (.group
                     (.op "||" i
-                      (.op "<" i
-                        (.op "+" sz (.load vI) (.convert .integral sz (.num 1 i)))
-                        (.load (.dot "len" sz a)))
+                      (.op "||" i (.convert .integral i (.load (.param "packed" b)))
+                        (.op "<" i
+                          (.op "+" sz (.load vI) (.convert .integral sz (.num 1 i)))
+                          (.load (.dot "len" sz a))))
                       (.op "!=" i
                         (.convert .integral i
                           (.convert .unqual w8
@@ -1355,6 +1368,11 @@ def rsPolicyOp : Program :=
   let dst : Expr := (.param "dst" u)
   let vB : Expr := (.var "b" "RsSpan")
   let value : Expr := (.var "value" b)
+  let deques := Expr.load (.arrow "deques" "Deques *" (.load m))
+  let position := Expr.arrow "pos" sz (.load r)
+  let inputBytes := Expr.arrow "bytes" "RsSpan" (.load r)
+  let test := fun x => Expr.call b callTruth [.load x,
+    .convert .truth b (.op "!=" i deques (.convert .bit "Deques *" .null))]
   ⟨"rs_policy_op", b, "", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "kind" u), (.named "dst" u)],
     (.block
       [
@@ -1526,11 +1544,11 @@ def rsPolicyOp : Program :=
                     (.cond i
                       (.op "==" i (.load kind) (.convert .integral u (.enumVal "P_BOOLAND")))
                       (.op "&&" i
-                        (.convert .integral i (.call b callTruth [(.load a)]))
-                        (.convert .integral i (.call b callTruth [(.load vB)])))
+                        (.convert .integral i (test a))
+                        (.convert .integral i (test vB)))
                       (.op "||" i
-                        (.convert .integral i (.call b callTruth [(.load a)]))
-                        (.convert .integral i (.call b callTruth [(.load vB)]))))))),
+                        (.convert .integral i (test a))
+                        (.convert .integral i (test vB))))))),
               (.ret (.call b callPutBool [(.load m), (.load dst), (.load value)])),
               (.label
                 (.enumVal "P_TRUTH")
@@ -1550,7 +1568,7 @@ def rsPolicyOp : Program :=
                                 [(.load (.dot "len" sz a)), (.convert .integral sz (.num 8 i))])])))
                       (.ret (.convert .truth b .no))
                       .absent)))),
-              (.eval (.op "=" b value (.call b callTruth [(.load a)]))),
+              (.eval (.op "=" b value (test a))),
               (.branch
                 (.op "==" i (.load kind) (.convert .integral u (.enumVal "P_VERIFY")))
                 (.ret (.load value))
@@ -1567,14 +1585,23 @@ def rsPolicyOp : Program :=
                         (.convert .integral i (.load value))))])),
               (.label
                 (.enumVal "P_SIZE")
-                (.ret
+                (.branch (.op "&&" i
+                  (.op "&&" i deques (.op "<" i (.load position) (.load (.dot "len" sz inputBytes))))
+                  (.op "==" i (.convert .integral i (.convert .unqual w8
+                    (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" inputBytes))
+                      (.load position)))) (.hex 0x0f i)))
+                  (.block [.eval (.unary "++" sz position),
+                    .ret (.call b callWriteWord [.load m, .load dst,
+                      .convert .integral w64 (.load (.arrow "program_length" sz (.load m)))])])
+                  .absent)),
+              (.ret
                   (.convert .truth b
                     (.op "&&" i
                       (.convert .integral i
                         (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" a)]))
                       (.convert .integral i
                         (.call b callWriteWord
-                          [(.load m), (.load dst), (.convert .integral w64 (.load (.dot "len" sz a)))])))))),
+                          [(.load m), (.load dst), (.convert .integral w64 (.load (.dot "len" sz a)))]))))),
               (.label
                 (.enumVal "P_MOVE")
                 (.ret
