@@ -82,4 +82,32 @@ theorem truth_eq (x : Row) (a : BVExpr.Assignment) (fit : (read (x.eval a)).leng
   rw [allZero_eq,bytes_eq,padSpec _ fit]
   simp [ReleaseWords.truth]
 
+/-- A raw ten-bit length can exceed the physical row. Reads beyond
+the last payload byte extract only zeros, so the same test still works. -/
+theorem any_eq (x : Row) (a : BVExpr.Assignment) :
+    flag a (truth x) = (read (x.eval a)).any (· != 0) := by
+  let xs := read (x.eval a)
+  have pad : padded xs = padded (xs.take 520) := by
+    unfold padded
+    apply congrArg
+    funext i
+    simp [i.isLt]
+  have tail : (xs.drop 520).any (· != 0) = false := by
+    rw [List.any_eq_false]
+    intro b mem
+    obtain ⟨i,hi,rfl⟩ := List.getElem_of_mem mem
+    rw [List.getElem_drop]
+    have zero : (x.eval a).extractLsb' (11+8*(520+i)) 8 = 0 := by
+      apply BitVec.eq_of_getLsbD_eq
+      intro j hj
+      rw [BitVec.getLsbD_extractLsb',BitVec.getLsbD_of_ge _ _ (by change 4171 ≤ _; omega)]
+      simp
+    simp [xs,ValueProgram.read,zero]
+  have take : xs.any (· != 0) = (xs.take 520).any (· != 0) := by
+    conv => lhs; rw [← List.take_append_drop 520 xs,List.any_append,tail,Bool.or_false]
+  simp only [truth,flag,BVExpr.eval_un,BVUnOp.eval_not,BitVec.getLsbD_not]
+  change (!(flag a (allZero (bytes x)))) = xs.any (· != 0)
+  rw [allZero_eq,bytes_eq,pad,padSpec _ (by simp [Nat.min_le_left]),take,List.any_eq_not_all_not]
+  simp [bne]
+
 end RegScript.NanoBase.RowTruth
