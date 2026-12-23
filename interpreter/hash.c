@@ -79,10 +79,10 @@ static bool hash_vector(Machine *m, Reader *r, unsigned dst)
     size_t count;
     if (m->deques) {
         uint8_t selectors;
-        if (!rs_hash_fields(r, &width, &selectors) ||
-                !rs_segment_list(m, r, parts, &count, selectors)) return false;
-    } else if (!rs_byte(r, &width) || width == 0 || width > 32 ||
-            !rs_segments(m, r, parts, &count)) return false;
+        if (!rs_hash_fields(r, &width, &selectors) || !rs_segment_list(m, r, parts, &count,
+                selectors)) return false;
+    } else if (!rs_byte(r, &width) || width == 0 || width > 32 || !rs_segments(m, r, parts,
+            &count)) return false;
     size_t length = total_length(parts, count);
     if (length > 1024 || !debit(m, vector_work(length, count)) || !digest(m, RS_SHA256,
             parts, count, out)) return false;

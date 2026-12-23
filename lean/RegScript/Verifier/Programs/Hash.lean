@@ -141,22 +141,36 @@ def hashVectorHandler (maxWidth maxBytes : Nat) : Program :=
         (.declare [(.named "width" w8), (.mk "out" "uint8_t[32]" none (some "32") false)]),
         (.declare [(.mk "parts" "RsSpan[64]" none (some "64") false)]),
         (.declare [(.named "count" sz)]),
-        (.branch
-          (.op "||" i
+        (.branch (.load (.arrow "deques" "Deques *" (.load m)))
+          (.block [
+            .declare [.named "selectors" w8],
+            .branch (.op "||" i
+              (.unary "!" i (.call b
+                (.convert .function "_Bool (*)(Reader *, uint8_t *, uint8_t *)"
+                  (.fn "rs_hash_fields" "_Bool (Reader *, uint8_t *, uint8_t *)"))
+                [.load r, .unary "&" "uint8_t *" width, .unary "&" "uint8_t *" (.var "selectors" w8)]))
+              (.unary "!" i (.call b
+                (.convert .function "_Bool (*)(Machine *, Reader *, RsSpan *, size_t *, unsigned int)"
+                  (.fn "rs_segment_list" "_Bool (Machine *, Reader *, RsSpan *, size_t *, unsigned int)"))
+                [.load m, .load r, .convert .array "RsSpan *" parts, .unary "&" "size_t *" count,
+                 .convert .integral u (.load (.var "selectors" w8))])))
+              (.ret (.convert .truth b .no)) .absent])
+          (.branch
             (.op "||" i
               (.op "||" i
-                (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" width)]))
-                (.op "==" i (.convert .integral i (.load width)) (.num 0 i)))
-              (.op ">" i (.convert .integral i (.load width)) (.num maxWidth i)))
-            (.unary "!" i
-              (.call b callRsSegments
-                [
-                  (.load m),
-                  (.load r),
-                  (.convert .array "RsSpan *" parts),
-                  (.unary "&" "size_t *" count)])))
-          (.ret (.convert .truth b .no))
-          .absent),
+                (.op "||" i
+                  (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" width)]))
+                  (.op "==" i (.convert .integral i (.load width)) (.num 0 i)))
+                (.op ">" i (.convert .integral i (.load width)) (.num maxWidth i)))
+              (.unary "!" i
+                (.call b callRsSegments
+                  [
+                    (.load m),
+                    (.load r),
+                    (.convert .array "RsSpan *" parts),
+                    (.unary "&" "size_t *" count)])))
+            (.ret (.convert .truth b .no))
+            .absent)),
         (.declare
           [
             (.initialized "length" sz
