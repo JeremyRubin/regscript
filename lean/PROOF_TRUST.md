@@ -1379,7 +1379,14 @@ and the proof of `sourceOrdinary_eq`.
   the tag names in ID order.
   The [execution checks](RegScript/ExecutionExamples.lean) exercise
   literal lengths through 520 and assigned IDs in main and a routine.
-  Propagating a marker from a routine to the whole leaf remains open.
+  The [directory scan](RegScript/CSource/Directory/Preflight.lean)
+  checks all declared ranges before inspecting any routine body.
+  The first malformed instruction or marker ends the scan. A marker
+  retains the entry and directory charges, skips the remaining
+  routines and main, and bypasses witness exhaustion. The
+  [mounted scan](RegScript/Nano/Mounted/Directory.lean) proves the same
+  stopping rule for the bounded record table. Only a complete scan
+  needs to supply a main instruction table to the execution pass.
 * The [packed SLICE scanner](RegScript/CSource/Value/SliceFields.lean)
   advances a bounded reader by three or four bytes after the opcode.
   The [field decoder](RegScript/ReleaseSliceFields.lean) checks width

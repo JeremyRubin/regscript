@@ -104,7 +104,7 @@ theorem scan (d : ReleaseControl.Directory) (wire : Bytes) (scratch : Scratch) (
     rfl rfl) (Scan.valid_initial wire) (decoder.grammar.classify_part wire)
   refine ⟨out, trace, ok.trans ?_⟩
   have eq := ReleaseScan.root_part d true wire
-  change ReleaseRange.observed true (decoder.grammar.part 0 0 wire) = _ at eq
+  change (decoder.grammar.part 0 0 wire) = _ at eq
   cases h : decoder.grammar.part 0 0 wire <;> rw [h] at eq <;>
     cases k : (ReleaseControl.scan d true wire).status <;> rw [k] at eq <;> first | rfl | contradiction
 

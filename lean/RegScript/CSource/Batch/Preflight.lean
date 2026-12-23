@@ -198,7 +198,7 @@ private theorem observed (scratch : Driver.Scratch) (d : Directory) (size : d.ma
 theorem preflight_status (scratch : Driver.Scratch) (d : Directory) (size : d.main.length ≤ 4000000) :
     ∃ n, preflight scratch d = some (DeclaredBody.classify scratch d,n) := by
   obtain ⟨n,h,_⟩ := observed scratch d size
-  exact ⟨n,by simpa [DeclaredBody.classify,ScanEngine.classify_eq _ _ _ _ size,ReleaseScan.decoder] using h⟩
+  exact ⟨n,by simpa [DeclaredBody.classify,DeclaredBody.scanStatus,ScanEngine.classify_eq _ _ _ _ size,ReleaseScan.decoder] using h⟩
 
 theorem preflight_trace (scratch : Driver.Scratch) (d : Directory) (size : d.main.length ≤ 4000000) :
     ∃ n t, preflight scratch d = some (DeclaredBody.classify scratch d,n) ∧
@@ -211,14 +211,12 @@ theorem preflight_trace (scratch : Driver.Scratch) (d : Directory) (size : d.mai
 theorem preflight_eq (scratch : Driver.Scratch) (d : Directory) (code : List ReleaseControl.Instr)
     (size : d.main.length ≤ 4000000) (parsed : ReleaseControl.scan d false d.main = .code code) :
     preflight scratch d = some (.complete,peak code) := by
-  have neutral (s : PreflightResult) : ReleaseRange.observed false s = s := by cases s <;> rfl
   have finished := ReleaseScan.root_part d false d.main
-  rw [neutral,parsed] at finished
+  rw [parsed] at finished
   change (ReleaseScan.grammar d false).part 0 0 d.main = .complete at finished
   obtain ⟨n,actual,caps⟩ := observed scratch d size
   have both (k : Nat) : n ≤ k ↔ peak code ≤ k := by
     have eq := ReleaseRange.scanFuel_eq (restricted d k) false d.main.length 0 0 d.main
-    rw [neutral] at eq
     have lim := rangeBound d k d.main.length 0 ⟨0,0⟩ d.main [] code parsed
     simp only [peak,Nat.zero_le,true_and] at lim
     rw [caps finished k]

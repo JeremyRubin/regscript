@@ -114,7 +114,7 @@ deriving Repr
 abbrev FrameReader := Directory → Bool → Nat → UInt8 → Bytes → Option Frame
 
 /-- Both IF arms are framed and scanned in wire order. A marker terminates
-main immediately. In a definition it invalidates the directory. The fuel
+the scan in either a definition or main. The fuel
 counts remaining header bytes along a path through this bounded traversal. -/
 def scanRange (d : Directory) (definition : Bool) :
     Nat → Nat → Depth → Bytes → List Instr → optParam FrameReader frame → Parsed
@@ -123,7 +123,7 @@ def scanRange (d : Directory) (definition : Bool) :
   | fuel+1, offset, depth, header::tail, rev, readFrame =>
     match readFrame d definition depth.loops header tail with
     | none => .invalid
-    | some (.ordinary .success) => if definition then .invalid else .success
+    | some (.ordinary .success) => .success
     | some (.special a rest) =>
       scanRange d definition fuel (offset+1+tail.length-rest.length) depth rest (.atom offset a::rev) readFrame
     | some (.ordinary (.op args rest)) =>
@@ -257,20 +257,5 @@ def invoke (e : Effects σ) (defs : List Routine) (ords : List Nat)
   guard (r.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧
          r.peak.branches + ifs ≤ RoutineDepth.conditionalLimit)
   execList (e.callee id) (fun _ _ _ _ => none) ords ifs s r.code
-
-/-- Execute admitted directory bytes, preserving early main SUCCESS without
-requiring clean witness exhaustion. Ordinary completion checks the stream. -/
-def run (e : Effects σ) (finish : σ → Bool) (program : Bytes) (s : σ) : Option σ := do
-  let (d, cost) ← ReleaseDirectory.parse program
-  let s ← e.debit cost s
-  let defs ← d.routines.mapM (routine d)
-  match scan d false d.main with
-  | .invalid => none
-  | .success => some s
-  | .code main =>
-    let e := e.located d
-    let final ← execList e (invoke e defs) [] 0 s main
-    guard (finish final)
-    return final
 
 end RegScript.ReleaseControl

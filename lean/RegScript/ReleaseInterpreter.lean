@@ -1,4 +1,4 @@
-import RegScript.ReleaseControl
+import RegScript.ReleaseDefinitions
 import RegScript.ReleaseBankOps
 import RegScript.ReleaseOrdinary
 
@@ -28,7 +28,7 @@ def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects St
   let (d, cost) ← ReleaseDirectory.parse program
   guard (cost ≤ remaining)
   let start : State := {banks := d.banks.map freshBank, stream, remaining := remaining-cost}
-  let defs ← d.routines.mapM (ReleaseControl.routineUsing reader d)
+  let .ready defs ← ReleaseControl.definitionsUsing reader d | some start
   match ReleaseControl.scan d false d.main reader with
   | .invalid => none
   | .success => some start

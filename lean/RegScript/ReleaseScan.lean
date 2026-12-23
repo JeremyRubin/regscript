@@ -20,7 +20,7 @@ def scanBytes (d : Directory) (definition : Bool) : Nat → Depth → Bytes → 
   | fuel+1, depth, header::tail =>
     match frame d definition depth.loops header tail with
     | none => .invalid
-    | some (.ordinary .success) => if definition then .invalid else .marker
+    | some (.ordinary .success) => .marker
     | some (.special _ rest) | some (.ordinary (.op _ rest)) =>
       scanBytes d definition fuel depth rest
     | some (.ordinary (.loop _ body rest)) =>

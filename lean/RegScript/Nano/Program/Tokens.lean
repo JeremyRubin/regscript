@@ -33,7 +33,7 @@ def range (read : Reader) (mode : Bool) : Nat → Nat → Nat → Depth → List
   | fuel+1,start,n+1,depth,rev =>
     match read start (n+1) depth.loops with
     | .invalid => .invalid
-    | .marker => if mode then .invalid else .success
+    | .marker => .success
     | .atom w a => range read mode fuel (start+w) (n+1-w) depth (.atom start a::rev)
     | .loop last size =>
       if depth.loops≥RoutineDepth.repeatLimit then .invalid else

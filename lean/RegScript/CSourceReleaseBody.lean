@@ -1,4 +1,4 @@
-import RegScript.CSourceReleaseDirectory
+import RegScript.CSource.Directory.Preflight
 import RegScript.ReleaseRoutineScan
 import RegScript.ReleaseInterpreter
 import RegScript.PooledEntry
@@ -12,18 +12,20 @@ debits, streamed definition scans and translated ordinary instruction arms.
 Framing, bank storage and the enclosing execution walk are structured. -/
 def translated (host : ReleaseMachine.Host) (program stream : Bytes)
     (remaining : Nat) : Option State := do
-  let a ← ReleaseDirectory.nativeAdmit scanDefinition remaining program
-  let d := a.directory
-  let start : State := {banks := d.banks.map freshBank, stream, remaining := a.remaining}
-  match scan d false d.main with
-  | .invalid => none
-  | .success => some start
-  | .code main =>
-    let host := {host with program}
-    let e := Effects.located {effects host with ordinary := sourceOrdinary host} d
-    let result ← execList e (invoke e a.summaries) [] 0 start main
-    guard result.stream.isEmpty
-    return result
+  match ← ReleaseDirectory.preflight scanDefinition ReleaseDirectory.routineMarker remaining program with
+  | .marker d left => return {banks := d.banks.map ReleaseInterpreter.freshBank,stream,remaining := left}
+  | .ready a =>
+    let d := a.directory
+    let start : State := {banks := d.banks.map freshBank, stream, remaining := a.remaining}
+    match scan d false d.main with
+    | .invalid => none
+    | .success => some start
+    | .code main =>
+      let host := {host with program}
+      let e := Effects.located {effects host with ordinary := sourceOrdinary host} d
+      let result ← execList e (invoke e a.summaries) [] 0 start main
+      guard result.stream.isEmpty
+      return result
 
 /-- This equality holds on every byte string, including malformed directories,
 callee or main failures, an early SUCCESS and a partially exhausted budget. -/
@@ -33,21 +35,20 @@ theorem translated_eq (host : ReleaseMachine.Host) (program stream : Bytes) (rem
     funext ords offset h
     exact sourceOrdinary_eq host ords offset h
   unfold translated run runUsing runWithEffects
-  rw [ReleaseDirectory.native_admit_eq]
-  unfold ReleaseDirectory.admit
+  rw [ReleaseDirectory.preflight_eq]
   cases p : ReleaseDirectory.parse program with
   | none => rfl
   | some pair =>
     obtain ⟨d, cost⟩ := pair
     simp only [bind, Option.bind_some]
-    rw [show routineUsing frame d = scanDefinition from routine_independent d]
     by_cases enough : cost ≤ remaining
     · simp only [guard, enough, if_true, pure, Option.bind_some]
-      cases defs : d.routines.mapM scanDefinition with
+      rw [ReleaseDirectory.scanRows_eq]
+      unfold definitionsUsing
+      cases defs : scanDefinitions summarize (fun b => scan d true b) d.routines with
       | none => rfl
       | some routines =>
-        simp only [Option.bind_some, ops]
-        rfl
+        cases routines <;> simp only [Option.map_some,Option.bind_some,ops] <;> rfl
     · simp [guard, enough, failure]
 
 /-- Project the machine counters into the public pooled receipt. Failed

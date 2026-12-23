@@ -1,3 +1,4 @@
+import RegScript.CSource.Directory.Terminal
 import RegScript.CSourceAdmittedRanges
 import RegScript.CSource.ExecRange.Projection
 import RegScript.CSource.Physical.Receipt
@@ -71,9 +72,13 @@ noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : Decla
 noncomputable def report (engine : Engine) (order : BatchCursor.Order)
     (workspace : DeclaredWorkspace.Workspace) (scratch : Driver.Scratch)
     (host : ReleaseMachine.Host) (program stream : Bytes) (entry : Receipt) : Option Report :=
-  match h : ReleaseDirectory.nativeAdmit (DeclaredBody.definition scratch) entry.remaining.toNat program with
+  match h : ReleaseDirectory.preflight (DeclaredBody.definition scratch) (DeclaredBody.marker scratch) entry.remaining.toNat program with
   | none => some (.done none)
-  | some a => stage engine order workspace scratch {host with program} stream entry a (shape h)
+  | some (.marker _ left) => do
+    let paid ← (PhysicalReceipt.initial entry.remaining).pay (entry.remaining.toNat-left)
+    return .done (some (PhysicalReceipt.early entry paid))
+  | some (.ready a) => stage engine order workspace scratch {host with program} stream entry a
+      (shape (ReleaseDirectory.admitted_ready h))
 
 /-- Project the public receipt for clients that assume available storage. -/
 noncomputable def run (engine : Engine) (order : BatchCursor.Order)
@@ -132,8 +137,14 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (ops : Cell
   split
   · rename_i h
     rw [h]; rfl
-  · rename_i a h
-    conv => rhs; rw [h]
+  · rename_i dir left h
+    obtain ⟨paid,hp,amount⟩ := paid_at entry left (ReleaseDirectory.admitted_marker h)
+    rw [h,hp]
+    simp only [bind,pure,Option.bind_some,Option.map_some,Report.receipt]
+    rw [PhysicalReceipt.early_eq entry paid (dir.banks.map ReleaseInterpreter.freshBank) stream,amount]
+  · rename_i a proof
+    have h := ReleaseDirectory.admitted_ready proof
+    conv => rhs; rw [proof]
     simp only [bind,Option.bind_some]
     obtain ⟨cost,parsed,funded,remaining,_⟩ := DeclaredBody.admission_of_native h
     obtain ⟨defs,ds,db⟩ := DeclaredBody.admission_defs h size

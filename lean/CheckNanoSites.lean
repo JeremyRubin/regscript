@@ -1,5 +1,5 @@
 import RegScript.Nano.Directory.Spans
-import RegScript.ReleaseControl
+import RegScript.ReleaseDefinitions
 import RegScript.Base
 
 open RegScript RegScript.NanoBase

@@ -29,13 +29,12 @@ theorem frame (d : Directory) (definition : Bool) (loops : Nat) (h kind : UInt8)
   have c : h ≠ 0x53 := by intro e; subst h; contradiction
   simp [ReleaseControl.frame,pol,marker,a,b,c]
 
-/-- The main scan short circuits. Routine definitions cannot contain
-a success marker. In neither case do the trailing bytes matter. -/
+/-- A marker ends either scan without reading the trailing bytes. -/
 theorem scan (d : Directory) (definition : Bool) (fuel offset : Nat) (depth : Depth)
     (rev : List Instr) (h kind : UInt8) (rest : List UInt8)
     (pol : h.toNat / 16 = 11) (old : stack (route kind)) (reserved : 24 ≤ kind.toNat) :
     ReleaseControl.scanRange d definition (fuel+1) offset depth (h::kind::rest) rev =
-      if definition then Parsed.invalid else Parsed.success := by
+      Parsed.success := by
   rw [ReleaseControl.scanRange,frame d definition depth.loops h kind rest pol old reserved]
 
 /-- Even if invoked without preflight, the physical header cannot

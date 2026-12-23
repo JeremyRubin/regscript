@@ -21,13 +21,6 @@ theorem partition (dir : ReleaseControl.Directory) (definition : Bool) (loops : 
     subst f
     exact ReleaseControl.frame_parts _ _ _ _ _ _ p
 
-def observed (definition : Bool) : PreflightResult → PreflightResult
-  | .marker => if definition then .malformed else .marker
-  | r => r
-
-private theorem observe_continue (definition : Bool) (a b : PreflightResult) :
-    observed definition (a.continueWith b) = (observed definition a).continueWith (observed definition b) := by
-  cases definition <;> cases a <;> rfl
 
 section
 variable (dir : ReleaseControl.Directory) (definition : Bool)
@@ -54,7 +47,7 @@ def status : ReleaseControl.Status → PreflightResult
   | .complete => .complete
 
 theorem scanFuel_eq (fuel i d : Nat) (wire : Bytes) :
-    observed definition (scanFuel dir definition fuel i d wire) =
+    (scanFuel dir definition fuel i d wire) =
       status (ReleaseControl.scanBytes dir definition fuel ⟨d,i⟩ wire) := by
   induction fuel generalizing i d wire with
   | zero => cases wire <;> rfl
@@ -74,15 +67,15 @@ theorem scanFuel_eq (fuel i d : Nat) (wire : Bytes) :
           | op args rest => exact ih _ _ _
           | loop last body rest =>
             simp only [Option.map_some, ReleaseControl.Frame.physical]
-            change observed definition (if d ≥ 4 then _ else _) = status (if d ≥ 4 then _ else _)
+            change (if d ≥ 4 then _ else _) = status (if d ≥ 4 then _ else _)
             split <;> first | rfl | skip
-            rw [observe_continue, ih, ih]
+            rw [ih, ih]
             cases ReleaseControl.scanBytes dir definition fuel ⟨d+1,i⟩ body <;> rfl
           | branch cond n yes no rest =>
             simp only [Option.map_some, ReleaseControl.Frame.physical]
-            change observed definition (if i ≥ 32 then _ else _) = status (if i ≥ 32 then _ else _)
+            change (if i ≥ 32 then _ else _) = status (if i ≥ 32 then _ else _)
             split <;> first | rfl | skip
-            rw [observe_continue, observe_continue, ih, ih, ih]
+            rw [ih, ih, ih]
             cases ReleaseControl.scanBytes dir definition fuel ⟨d,i+1⟩ yes <;>
               cases ReleaseControl.scanBytes dir definition fuel ⟨d,i+1⟩ no <;> rfl
 

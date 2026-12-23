@@ -39,7 +39,7 @@ theorem batchCall (i : Input s extra) (main : i.borrowed=none) (arms : Handlers 
     (report : DirectoryMachine.Reports (live.map UInt8.toFin) plan.header (registers s i.admission) (plan,cost))
     (parsed : DirectoryPosition.parse (live.map UInt8.toFin)=some (plan,cost))
     (defs : List Routine) (found : i.directory.routines.mapM (ReleaseControl.routine i.directory)=some defs)
-    (regular : ProgramFrame.accepted (ReleaseControl.scan i.directory false i.directory.main)=some false)
+    (regular : ScanDefinitions.decision i.directory=some false)
     (refs os) (ifs : Nat) (limit : refs.length<RoutineDepth.repeatLimit ∧ ifs≤RoutineDepth.conditionalLimit)
     (leaf : ∀ span∈plan.routines,Operations (visitInput i) (mountedArms s extra arms) true span.start (fun _ _ _ => reject)
       (TapeInvocation.relative span.start (MountedRelease.atBase host i.directory span.start)) (fun _ _ _ _ => none))

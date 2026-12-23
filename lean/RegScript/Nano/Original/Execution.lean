@@ -25,7 +25,7 @@ theorem originalFunded (script stream item control : Bytes) (annex : Option Byte
       ∀ (ad : Frame (PresentedAdmission.size s)) (same : stream.length=s.stream) defs,
         PresentedFrame.observe s ((PresentedAdmission.authenticated s).get ad)=some v.layout.1 →
         DirectoryMachine.Reports (v.layout.1.program.map UInt8.toFin) v.layout.2.1.header (MountedScan.registers s ad) v.layout.2 →
-        d.routines.mapM (ReleaseControl.routine d)=some defs → ProgramFrame.accepted (ReleaseControl.scan d false d.main)=some false →
+        d.routines.mapM (ReleaseControl.routine d)=some defs → ScanDefinitions.decision d=some false →
         Operations (⟨ad,d,stream,same,context,none⟩ : Input s extra) a false v.layout.2.1.main.start
           (TapeWalk.invoke (ports s extra) a) (TapeInvocation.relative v.layout.2.1.main.start e) (ReleaseControl.invoke e defs)) :
     ∃ pre, PooledEntry.atEntry v.layout.1.program.length ticks=some pre ∧

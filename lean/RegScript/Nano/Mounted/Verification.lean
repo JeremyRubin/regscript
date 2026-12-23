@@ -24,7 +24,7 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
       let e := MountedRelease.effects {host with program := live} d
       let ops := PresentedWalk.arms s 64 RawSpend.cells (workspace extra) (by decide) (handlers s RawSpend.cells extra arms)
       ∀ defs, d.routines.mapM (ReleaseControl.routine d)=some defs →
-        ProgramFrame.accepted (ReleaseControl.scan d false d.main)=some false →
+        ScanDefinitions.decision d=some false →
         Operations i ops false plan.main.start (TapeWalk.invoke (ports s extra) ops) (TapeInvocation.relative plan.main.start e) (ReleaseControl.invoke e defs)) :
     let i : Input s extra := ⟨a,plan.materialize (live.map UInt8.toFin),stream,streamSize,context,none⟩
     Option.Rel (holds i [] []) (run (PresentedExecution.execute s RawSpend.cells extra arms) f)

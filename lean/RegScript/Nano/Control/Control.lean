@@ -83,7 +83,7 @@ def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects St
   let (d, cost) ← Directory.parse program
   guard (!lt remaining cost)
   let start : State := {banks := d.banks.map BankArena.fresh, stream, remaining := sub remaining cost}
-  let defs ← d.routines.mapM (routine d)
+  let .ready defs ← scanDefinitions (fun code => ⟨code, Layout.peaks ⟨0,0⟩ ⟨0,0⟩ code⟩) (scan d true) d.routines | some start
   match scan d false d.main with
   | .invalid => none
   | .success => some start
@@ -102,14 +102,22 @@ theorem runWithEffects_eq (services : ReleaseMachine.Host → ReleaseControl.Eff
   funext pair
   rcases pair with ⟨d,cost⟩
   simp only [lt_eq,sub_eq]
-  rw [← routine_eq]
-  cases parsed : d.routines.mapM (routine d) with
+  have read : scan d true = fun body => ReleaseControl.scan d true body Scanner.frame := by
+    funext body; exact scan_eq ..
+  simp only [Layout.peaks_eq,read,definitionsUsing]
+  rw [show (fun code => Routine.mk code (RoutineDepth.bounds (traceList ⟨0,0⟩ code))) = summarize from rfl]
+  cases parsed : scanDefinitions summarize (fun body => ReleaseControl.scan d true body Scanner.frame) d.routines with
   | none => simp
-  | some defs =>
-    cases framed : scan d false d.main with
-    | invalid | success => simp [← scan_eq,framed]
-    | code main =>
-      simp [← scan_eq,framed,executeBytes_eq _ _ _ _ _ _ framed,
-        invokeBytes_eq _ _ _ parsed]
+  | some result =>
+    cases result with
+    | success => simp
+    | ready defs =>
+      have found := (ready_iff Scanner.frame d d.routines defs).mp parsed
+      rw [← routine_eq] at found
+      cases framed : scan d false d.main with
+      | invalid | success => simp [← scan_eq,framed]
+      | code main =>
+        simp [← scan_eq,framed,executeBytes_eq _ _ _ _ _ _ framed,
+          invokeBytes_eq _ _ _ found]
 
 end RegScript.NanoBase.Control

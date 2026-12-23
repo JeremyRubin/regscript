@@ -35,7 +35,6 @@ private def pin (n start len loops : Nat) (r : Fin 4) (i : Fin (bits n)) : Fin (
 
 private def status (mode stop : Bool) : Frame 2 := fun i => if i=0 then mode else stop
 private def state (n : Nat) (rd : Reader) (mode stop : Bool) := Product.pack (values n rd) (status mode stop)
-private def modePin (n : Nat) := (Product.right (rows n) 2).pin 0
 def stopPin (n : Nat) := (Product.right (rows n) 2).pin 1
 
 private theorem stored (x : Fin a → Frame b) (r : Fin a) (i : Fin b) : pack x (wire r i) = x r i :=
@@ -87,16 +86,17 @@ private theorem select_eq (rd : Reader) (n start len loops : Nat) (mode stop : B
   rw [selectField,choose_eq _ _ _ _ _ _ _ _ (fun i => pin_eq _ _ _ _ _ _ _ _ i pc inLen deep)]
   simp [Nat.mod_eq_of_lt fits]
 
-private def marked (n : Nat) : Body (size n) := .branch (modePin n) .reject ((Product.right (rows n) 2).link (Product.constant (status false true)))
+private def marked (n : Nat) : Body (size n) :=
+  (Product.right (rows n) 2).link (.literal 1 true)
 private def continueWith (n : Nat) (a b : Body (size n)) := a.seq (.branch (stopPin n) .skip b)
 
 private theorem marked_eq (n : Nat) (rd : Reader) (mode : Bool) :
-    run (marked n) (state n rd mode false) = if mode then none else some (state n rd mode true) := by
-  have test : state n rd mode false (modePin n) = mode := by simp [state,modePin,status]
-  rw [marked,run,test]
-  cases mode with
-  | true => rfl
-  | false => simp [state,Product.run_right]
+    run (marked n) (state n rd mode false) = some (state n rd mode true) := by
+  have changed : (fun i : Fin 2 => if i=1 then true else status mode false i) = status mode true := by
+    funext i
+    have : i=0 ∨ i=1 := by omega
+    rcases this with rfl|rfl <;> rfl
+  simp only [marked,state,Product.run_right,run,Option.map_some,changed]
 
 private inductive Outcome where | invalid | marker | code
 private def observed : Parsed → Outcome
@@ -119,10 +119,10 @@ private theorem continue_eq (rd : Reader) (n : Nat) (mode : Bool) (a b : Body (s
 private abbrev Builder n := Nat → Nat → Depth → Body (size n)
 private abbrev Prior := Nat → Nat → Depth → Outcome
 
-private def evalOne (prev : Prior) (rd : Reader) (mode : Bool) (start len : Nat) (depth : Depth) : Outcome :=
+private def evalOne (prev : Prior) (rd : Reader) (start len : Nat) (depth : Depth) : Outcome :=
   match rd start len depth.loops with
   | .invalid => .invalid
-  | .marker => if mode then .invalid else .marker
+  | .marker => .marker
   | .atom w _ => prev (start+w) (len-w) depth
   | .loop _ w =>
     if depth.loops≥RoutineDepth.repeatLimit then .invalid else
@@ -169,7 +169,7 @@ private theorem buildOne_eq (rd : Reader) (safe : Safe rd) (n : Nat) (mode : Boo
     (within : start+len≤n) (deep : d.loops≤RoutineDepth.repeatLimit) (branches : d.branches≤RoutineDepth.conditionalLimit) (prev : Builder n) (val : Prior)
     (ih : ∀ pc l (dep : Depth), pc+l≤n → dep.loops≤RoutineDepth.repeatLimit → dep.branches≤RoutineDepth.conditionalLimit →
       run (prev pc l dep) (state n rd mode false) = effect n rd mode (val pc l dep)) :
-    run (buildOne n prev start len d) (state n rd mode false) = effect n rd mode (evalOne val rd mode start len d) := by
+    run (buildOne n prev start len d) (state n rd mode false) = effect n rd mode (evalOne val rd start len d) := by
   have ok := safe start len d.loops
   have ⟨hn,h4⟩ := limit n
   have select (r : Fin 4) (cap) (k) (fits : field (rd start len d.loops) r < 2^(bits n)) :=
@@ -228,7 +228,7 @@ private theorem buildOne_eq (rd : Reader) (safe : Safe rd) (n : Nat) (mode : Boo
 
 private def evaluate (rd : Reader) (mode : Bool) : Nat → Prior
   | 0 => fun _ len _ => if len=0 then .code else .invalid
-  | fuel+1 => fun pc len d => if len=0 then .code else evalOne (evaluate rd mode fuel) rd mode pc len d
+  | fuel+1 => fun pc len d => if len=0 then .code else evalOne (evaluate rd mode fuel) rd pc len d
 
 private theorem followed (p : Parsed) (cont : List Instr → Parsed) (y : Outcome)
     (h : ∀ xs, observed (cont xs)=y) :
@@ -514,13 +514,13 @@ private def fixture : Directory := ⟨⟨0,1,none⟩,[],0,[[]],[],(0,[0])⟩
   | .code [.loop 0 2 [.atom 3 (.call 0)],.atom 5 (.ordinary 0x60 [1,9])] => true
   | _ => false
 #guard match scan fixture false [0x53,0,1,1,0xf0,0xb0] with | .success => true | _ => false
-#guard match scan fixture true [0x53,0,1,1,0xf0,0xb0] with | .invalid => true | _ => false
+#guard match scan fixture true [0x53,0,1,1,0xf0,0xb0] with | .success => true | _ => false
 #guard match scan fixture false [0x53,0,2,2,0x5c,0,0x5c,0,0x5d,0,1,0,0,0,0x5c,0] with
   | .code [.branch 0 [.atom 4 (.call 0)] [.atom 6 (.call 0)],.atom 8 (.batch _),.atom 14 (.call 0)] => true
   | _ => false
 #guard match scan fixture false [0x5c,1] with | .invalid => true | _ => false
 #guard (run (body 1) (inputFrame 1 (fun _ _ _ => .marker) false)).any (fun f => f (stopPin 1))
-#guard (run (body 1) (inputFrame 1 (fun _ _ _ => .marker) true)).isNone
+#guard (run (body 1) (inputFrame 1 (fun _ _ _ => .marker) true)).any (fun f => f (stopPin 1))
 
 
 structure Coord (n : Nat) where

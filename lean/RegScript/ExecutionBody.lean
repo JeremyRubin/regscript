@@ -28,17 +28,22 @@ def body (host : ReleaseMachine.Host) (program stream : Bytes)
   let (p, charge) ← original (ReleaseLocations.parse program)
   let d := ReleaseLocations.directory program p
   original (guard (charge ≤ remaining))
-  let defs ← original (d.routines.mapM ReleaseReplay.definition)
-  let start : ReleaseMachine.State := {
-    banks := d.banks.map ReleaseInterpreter.freshBank, stream, remaining := remaining-charge }
-  match scan d false d.main with
-  | .invalid => original none
-  | .success => pure start
-  | .code _ =>
-    let e := (ReleaseReplay.sourceEffects {host with program}).located d
-    let final ← execute p d defs e start
-    original (guard final.stream.isEmpty)
-    return final
+  match ← original (ReleaseDirectory.scanRows ReleaseReplay.definition ReleaseDirectory.routineMarker
+      d (remaining-charge) d.routines) with
+  | .marker dir left => return {banks := dir.banks.map ReleaseInterpreter.freshBank,stream,remaining := left}
+  | .ready a =>
+    let d := a.directory
+    let defs := a.summaries
+    let start : ReleaseMachine.State := {
+      banks := d.banks.map ReleaseInterpreter.freshBank, stream, remaining := a.remaining }
+    match scan d false d.main with
+    | .invalid => original none
+    | .success => pure start
+    | .code _ =>
+      let e := (ReleaseReplay.sourceEffects {host with program}).located d
+      let final ← execute p d defs e start
+      original (guard final.stream.isEmpty)
+      return final
 
 theorem invoke_projects (program : Bytes) (p : Plan)
     (defs : List Definition) (e : Effects σ)
@@ -64,26 +69,47 @@ private theorem replay (host : ReleaseMachine.Host) (program stream : Bytes) (re
       let (p, charge) ← ReleaseLocations.parse program
       let d := ReleaseLocations.directory program p
       guard (charge ≤ remaining)
-      let defs ← d.routines.mapM ReleaseReplay.definition
-      let start : ReleaseMachine.State := {
-        banks := d.banks.map ReleaseInterpreter.freshBank, stream, remaining := remaining-charge }
-      match scan d false d.main with
-      | .invalid => none
-      | .success => some start
-      | .code _ =>
-        let e := (ReleaseReplay.sourceEffects {host with program}).located d
-        let final ← ReleaseReplay.range d false e (ReleaseReplay.invoke e d defs)
-          d.main.length 0 ⟨0,0⟩ d.main [] 0 start
-        guard final.stream.isEmpty
-        return final) := by
-  rw [← ReleaseReplay.body_eq, ReleaseReplay.body, ReleaseDirectory.native_admit_eq,
-    ReleaseDirectory.admit, ← ReleaseLocations.parse_eq]
+      match ← ReleaseDirectory.scanRows ReleaseReplay.definition ReleaseDirectory.routineMarker
+          d (remaining-charge) d.routines with
+      | .marker dir left => return {banks := dir.banks.map ReleaseInterpreter.freshBank,stream,remaining := left}
+      | .ready a =>
+        let d := a.directory
+        let defs := a.summaries
+        let start : ReleaseMachine.State := {
+          banks := d.banks.map ReleaseInterpreter.freshBank, stream, remaining := a.remaining }
+        match scan d false d.main with
+        | .invalid => none
+        | .success => some start
+        | .code _ =>
+          let e := (ReleaseReplay.sourceEffects {host with program}).located d
+          let final ← ReleaseReplay.range d false e (ReleaseReplay.invoke e d defs)
+            d.main.length 0 ⟨0,0⟩ d.main [] 0 start
+          guard final.stream.isEmpty
+          return final) := by
+  rw [← ReleaseReplay.body_eq, ReleaseReplay.body, ReleaseDirectory.preflight_eq, ← ReleaseLocations.parse_eq]
   cases h : ReleaseLocations.parse program with
   | none => rfl
   | some pair =>
     obtain ⟨p, charge⟩ := pair
     simp only [Option.map_some, bind, Option.bind_some, Option.bind_assoc]
     rfl
+
+private theorem rowsReady {d : Directory} {n : Nat} {xs : List Bytes}
+    {a : ReleaseDirectory.Scanned Definition}
+    (ok : ReleaseDirectory.scanRows ReleaseReplay.definition ReleaseDirectory.routineMarker d n xs =
+      some (.ready a)) : xs.mapM ReleaseReplay.definition = some a.summaries := by
+  induction xs generalizing a with
+  | nil => cases ok;rfl
+  | cons b bs ih =>
+    rw [ReleaseDirectory.scanRows] at ok
+    rw [List.mapM_cons]
+    split at ok
+    · split at ok <;> cases ok
+    · rename_i row read
+      obtain ⟨result,found,eq⟩ := Option.map_eq_some_iff.mp ok
+      cases result with
+      | marker => cases eq
+      | ready next => cases eq;rw [read,ih found];rfl
 
 /-- Erasing a total reader recovers every interpreter outcome. With
 page checks enabled, success still implies exactly the same full state. -/
@@ -96,15 +122,21 @@ theorem body_projects (host : ReleaseMachine.Host) (program stream : Bytes)
   refine Projects.bind (Projects.lift _) ?_
   intro _ _
   refine Projects.bind (Projects.lift _) ?_
-  intro defs scanned
-  dsimp only
-  cases scan (ReleaseLocations.directory program p) false (ReleaseLocations.directory program p).main with
-  | invalid => exact .lift _
-  | success => exact .ret _
-  | code _ =>
-    refine Projects.bind (range_projects (invoke_projects program p defs _ scanned)
-      _ _ _ _ _ _ _ _ _ _) ?_
-    intro final _
-    exact Projects.bind (Projects.lift _) (fun _ _ => .ret _)
+  intro admission scanned
+  cases admission with
+  | marker => exact .ret _
+  | ready a =>
+    have defs := rowsReady scanned
+    have dir := (ReleaseDirectory.scanRows_ready scanned).1
+    dsimp only
+    rw [dir]
+    cases scan (ReleaseLocations.directory program p) false (ReleaseLocations.directory program p).main with
+    | invalid => exact .lift _
+    | success => exact .ret _
+    | code _ =>
+      refine Projects.bind (range_projects (invoke_projects program p a.summaries _ defs)
+        _ _ _ _ _ _ _ _ _ _) ?_
+      intro final _
+      exact Projects.bind (Projects.lift _) (fun _ _ => .ret _)
 
 end RegScript.ExecutionReads

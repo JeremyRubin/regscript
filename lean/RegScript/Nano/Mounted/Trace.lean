@@ -23,7 +23,7 @@ def streamAt (s : PresentedFrame.Shape) (extra : Nat) (f : Frame (M s extra)) :=
   (bits ((ports s extra).streamPosition.get f)).toNat
 
 structure State (i : Input s extra) (f : Frame (M s extra)) (st : ReleaseMachine.State) : Prop where
-  record : ∃ early, ProgramFrame.accepted (ReleaseControl.scan i.directory false i.directory.main)=some early ∧
+  record : ∃ early, ScanDefinitions.decision i.directory=some early ∧
     MountedDirectory.Result s i.admission i.directory ((MountedSeed.scan s extra).get f) early
   values : StoreHolds (StoreFrame.store 64 cs) ((MountedSeed.store s extra).get f) st
   fits : StoreFrame.fits 64 cs st
@@ -43,7 +43,7 @@ private theorem zeroBits (n : Nat) : bits (fun _ : Fin n => false)=0 := by
   rw [bits_at _ ⟨j,h⟩];simp
 
 theorem start (i : Input s extra) (p : DirectorySpans.Plan) (paid : PooledEntry.Receipt) (f : Frame (M s extra))
-    (early : Bool) (scan : ProgramFrame.accepted (ReleaseControl.scan i.directory false i.directory.main)=some early)
+    (early : Bool) (scan : ScanDefinitions.decision i.directory=some early)
     (ready : MountedDirectory.Result s i.admission i.directory ((MountedSeed.scan s extra).get f) early)
     (initial : MountedSeed.Initially s extra p i.stream paid f)
     (context : i.context ((PresentedExecution.extension s cs extra).get f) (MountedSeed.initial p i.stream paid).cache (MountedSeed.initial p i.stream paid).curve) :

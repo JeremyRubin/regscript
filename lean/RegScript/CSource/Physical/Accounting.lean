@@ -18,6 +18,11 @@ theorem conserved (engine : Engine) (order : BatchCursor.Order) (workspace : Dec
   unfold run report at ran
   split at ran
   · cases ran
+  · rename_i dir left h
+    obtain ⟨paid,hp,_⟩ := paid_at initial left (ReleaseDirectory.admitted_marker h)
+    rw [hp] at ran
+    cases ran
+    exact charged initial paid fits
   · simp only [stage] at ran
     split at ran
     · rename_i paid scan _ _

@@ -20,7 +20,7 @@ theorem callee_eq (host : Host) (d : Directory) (p : Plan) (wire : ReleaseDirect
   <;> rfl
 
 def afterDirectory (e : Effects State) (d : Directory) (s : State) : Option State := do
-  let defs ← d.routines.mapM (routine d)
+  let .ready defs ← definitionsUsing frame d | some s
   match scan d false d.main with
   | .invalid => none
   | .success => some s
@@ -44,10 +44,11 @@ theorem release (host : Host) (live stream : Bytes) (p : Plan) (cost remaining :
   have debit : (guard (cost≤remaining) : Option Unit)=some () := by simp [guard,budget]
   change _=(guard (cost≤remaining) : Option Unit).bind _
   rw [debit,Option.bind_some]
-  change (d.routines.mapM (routine d)).bind _=(d.routines.mapM (routine d)).bind _
-  apply congrArg ((d.routines.mapM (routine d)).bind)
-  funext defs
-  cases main : scan d false d.main with
-  | invalid | success => rfl
-  | code c => rfl
+  change (definitionsUsing frame d).bind _=(definitionsUsing frame d).bind _
+  apply congrArg ((definitionsUsing frame d).bind)
+  funext result
+  cases result with
+  | success => rfl
+  | ready defs => cases scan d false d.main <;> rfl
+
 end RegScript.NanoBase.MountedRelease

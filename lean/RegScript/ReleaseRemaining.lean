@@ -367,6 +367,9 @@ theorem remaining_after_directory (host : Host) (live stream : Bytes) (available
   rw [parsed,Option.bind_some] at ran
   obtain ⟨_,_,rest⟩ := Option.bind_eq_some_iff.mp ran
   obtain ⟨defs,_,rest⟩ := Option.bind_eq_some_iff.mp rest
+  obtain _ | ⟨defs⟩ := defs
+  · cases rest;exact Nat.le_refl _
+  dsimp only at rest
   split at rest
   · contradiction
   · cases rest;exact Nat.le_refl _

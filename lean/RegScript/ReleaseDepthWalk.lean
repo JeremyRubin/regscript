@@ -198,10 +198,10 @@ private theorem part_complete (d : Directory) (base : Depth) (wire : Bytes) :
     (ReleaseScan.grammar d true).part base.branches base.loops wire = .complete ↔
       scanBytes d true wire.length base wire = .complete := by
   have eq := ReleaseRange.scanFuel_eq d true wire.length base.branches base.loops wire
-  change ReleaseRange.observed true ((ReleaseScan.grammar d true).part base.branches base.loops wire) =
+  change ((ReleaseScan.grammar d true).part base.branches base.loops wire) =
     ReleaseRange.status (scanBytes d true wire.length base wire) at eq
   cases a : (ReleaseScan.grammar d true).part base.branches base.loops wire <;> rw [a] at eq <;>
-    cases b : scanBytes d true wire.length base wire <;> rw [b] at eq <;> simp_all [ReleaseRange.observed, ReleaseRange.status]
+    cases b : scanBytes d true wire.length base wire <;> rw [b] at eq <;> simp_all [ReleaseRange.status]
 
 /-- The C definition scanner's actual per-step depth maxima are exactly the
 maxima computed from the decoded body, including empty nested ranges. -/

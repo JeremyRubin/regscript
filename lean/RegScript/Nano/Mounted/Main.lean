@@ -25,7 +25,7 @@ private theorem marker (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame
     (a : Frame (PresentedAdmission.size s)) (d : Directory) (early : Bool)
     (ready : MountedDirectory.Result s a d ((PresentedWalk.scanned s bs cs extra).get f) early) :
     f ((PresentedWalk.pins s bs cs extra).main.pin (ProgramFrame.stopPin (cap s)))=early :=
-  (congrFun ready.1 (ProgramFrame.stopPin (cap s))).trans (ProgramFrame.checked_stop ..)
+  ready.stop
 end
 
 /-- The mounted walker's initial cursor and marker come from the checked

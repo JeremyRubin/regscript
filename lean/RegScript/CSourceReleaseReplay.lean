@@ -53,14 +53,6 @@ private theorem project (wire : Bytes) :
   unfold definition
   split <;> symm <;> assumption
 
-private theorem summarize (wires : List Bytes) :
-    (wires.mapM definition).map (List.map Definition.summary) = wires.mapM scanDefinition := by
-  induction wires with
-  | nil => rfl
-  | cons head tail ih =>
-    rw [List.mapM_cons, List.mapM_cons, ← project head, ← ih]
-    cases definition head <;> cases tail.mapM definition <;> rfl
-
 def sourceEffects (lexical : ReleaseMachine.Host) : Effects ReleaseMachine.State :=
   {ReleaseInterpreter.effects lexical with
     ordinary := ReleaseMachine.sourceOrdinary lexical
@@ -83,39 +75,46 @@ services. All executed ranges, including each callee selected by BATCH, are
 replayed from bytes at their own absolute offsets. -/
 def body (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) :
     Option ReleaseMachine.State := do
-  let a ← ReleaseDirectory.nativeAdmit definition remaining program
-  let d := a.directory
-  let start : ReleaseMachine.State :=
-    {banks := d.banks.map ReleaseInterpreter.freshBank, stream, remaining := a.remaining}
-  match scan d false d.main with
-  | .invalid => none
-  | .success => some start
-  | .code _ =>
-    let e := (sourceEffects {host with program}).located d
-    let final ← range d false e (invoke e d a.summaries) d.main.length 0 ⟨0,0⟩ d.main [] 0 start
-    guard final.stream.isEmpty
-    return final
+  match ← ReleaseDirectory.preflight definition ReleaseDirectory.routineMarker remaining program with
+  | .marker d left => return {banks := d.banks.map ReleaseInterpreter.freshBank,stream,remaining := left}
+  | .ready a =>
+    let d := a.directory
+    let start : ReleaseMachine.State :=
+      {banks := d.banks.map ReleaseInterpreter.freshBank, stream, remaining := a.remaining}
+    match scan d false d.main with
+    | .invalid => none
+    | .success => some start
+    | .code _ =>
+      let e := (sourceEffects {host with program}).located d
+      let final ← range d false e (invoke e d a.summaries) d.main.length 0 ⟨0,0⟩ d.main [] 0 start
+      guard final.stream.isEmpty
+      return final
 
 theorem body_eq (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) :
     body host program stream remaining = ReleaseInterpreter.run host program stream remaining := by
   rw [← ReleaseInterpreter.translated_eq]
   unfold body ReleaseInterpreter.translated
-  simp only [ReleaseDirectory.native_admit_eq, ReleaseDirectory.admit]
+  simp only [ReleaseDirectory.preflight_eq]
   cases dir : ReleaseDirectory.parse program with
   | none => rfl
   | some pair =>
     obtain ⟨d, charge⟩ := pair
     by_cases room : charge ≤ remaining
     · simp only [guard, room, if_true, bind, pure, Option.bind_some]
-      rw [← summarize d.routines]
-      cases defs : d.routines.mapM definition with
+      rw [← ReleaseDirectory.scanRows_map Definition.summary definition ReleaseDirectory.routineMarker
+        scanDefinition ReleaseDirectory.routineMarker d (remaining-charge) d.routines
+        (fun b _ => project b) (fun _ _ => rfl)]
+      cases defs : ReleaseDirectory.scanRows definition ReleaseDirectory.routineMarker d (remaining-charge) d.routines with
       | none => rfl
-      | some ds =>
-        simp only [Option.bind_some, Option.map_some]
-        cases main : scan d false d.main with
-        | invalid | success => rfl
-        | code code =>
-          simp only [sourceEffects_eq, invoke_eq, root_range d _ _ code main]
+      | some admission =>
+        cases admission with
+        | marker => rfl
+        | ready ds =>
+          simp only [Option.bind_some, Option.map_some,ReleaseDirectory.Admission.map]
+          cases main : scan ds.directory false ds.directory.main with
+          | invalid | success => rfl
+          | code code =>
+            simp only [sourceEffects_eq, invoke_eq, root_range ds.directory _ _ code main]
     · simp [guard, room, failure, bind]
 
 end RegScript.ReleaseReplay

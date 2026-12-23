@@ -59,9 +59,7 @@ theorem terminal_receipt_eq (tx : Host.Tx) (idx : UInt32) (stream item control :
   have same := Option.some.inj (found.symm.trans selected)
   subst picked
   intro ad sameLength defs authenticated reported parsed scanned
-  have ordinary : MountedTerminal.decision (v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin))=some false := by
-    unfold MountedTerminal.decision
-    rw [parsed,Option.bind_some,scanned]
+  have ordinary : MountedTerminal.decision (v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin))=some false := scanned
   unfold terminal at answer
   rw [paid] at answer
   change (match MountedTerminal.decision _ with

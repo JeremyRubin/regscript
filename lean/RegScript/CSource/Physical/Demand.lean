@@ -52,22 +52,28 @@ theorem report_eq (engine : Engine) (model : MainAgrees engine) (ops : CellServi
           (ReleaseInterpreter.bodyReceipt entry))) := by
   rw [← run_eq_of_main engine model ops order (BatchCursor.supplied w)
     (BatchCursor.supplied_available w) scratch host program stream entry size,
-    denied_native scratch _ _ _ size, run]
+    denied_native scratch _ _ _ size,
+    ← ReleaseDirectory.complete_eq _ (DeclaredBody.marker scratch), run]
   unfold report
   split
   · rename_i h
     rw [h]
     rfl
-  · rename_i a h
-    have after := congrArg (fun x : Option (ReleaseDirectory.Scanned Def) =>
-      x.bind fun y => deniedIn w y.directory) h
-    rw [after]
+  · rename_i dir left h
+    obtain ⟨paid,hp,_⟩ := paid_at entry left (ReleaseDirectory.admitted_marker h)
+    rw [h,hp];rfl
+  · rename_i a proof
+    have h := ReleaseDirectory.admitted_ready proof
+    have projected := congrArg (fun x : Option (ReleaseDirectory.Admission Def) =>
+      x.bind ReleaseDirectory.Admission.complete) proof
+    rw [projected]
+    simp only [Option.bind_some,ReleaseDirectory.Admission.complete]
     obtain ⟨cost,parsed,paid,remaining,_⟩ := DeclaredBody.admission_of_native h
     have mainSize := Nat.le_trans (ReleaseDirectory.slice_size parsed a.directory.main (by simp)) size
     obtain ⟨n,ran⟩ := BatchScratch.preflight_status scratch a.directory mainSize
     obtain ⟨funded,hp,_⟩ := paid_at entry a.remaining (by omega)
     simp only [stage,hp,ran,DequeControl.scan_eq,DeclaredBody.classify_eq _ _ mainSize,
-      Option.bind_some,deniedIn]
+      deniedIn]
     cases sc : ReleaseControl.scan a.directory false a.directory.main with
     | success | invalid => rfl
     | code code =>

@@ -46,7 +46,7 @@ theorem mainCall (i : Input s extra) (safe : BorrowedSafe i) (conditionSafe : Co
     (report : DirectoryMachine.Reports (live.map UInt8.toFin) plan.header (registers s i.admission) (plan,cost))
     (parsed : DirectoryPosition.parse (live.map UInt8.toFin)=some (plan,cost))
     (defs : List Routine) (found : i.directory.routines.mapM (ReleaseControl.routine i.directory)=some defs)
-    (regular : ProgramFrame.accepted (ReleaseControl.scan i.directory false i.directory.main)=some false)
+    (regular : ScanDefinitions.decision i.directory=some false)
     (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (h : holds i refs os f st)
     (pc len w ifs id : Nat) (limit : refs.length≤RoutineDepth.repeatLimit ∧ ifs≤RoutineDepth.conditionalLimit)
     (tok : reader i pc len refs.length=.atom w (.call id))

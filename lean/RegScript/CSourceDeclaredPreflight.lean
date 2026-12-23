@@ -55,14 +55,35 @@ theorem definition_eq (scratch : Scratch) (wire : Bytes) (size : wire.length ≤
   rw [definition, scanSource_eq scratch wire size]
   rfl
 
+def scanStatus (scratch : Scratch) (d : Directory) (definition : Bool) (wire : Bytes) : Driver.Status :=
+  (ScanEngine.classify (ReleaseScan.decoder d definition) wire scratch ()).1
+
+theorem scanStatus_eq (scratch : Scratch) (d : Directory) (definition : Bool) (wire : Bytes)
+    (size : wire.length ≤ 4000000) :
+    scanStatus scratch d definition wire = Driver.scanTag (ReleaseRange.status (scan d definition wire).status) := by
+  simp [scanStatus,ScanEngine.classify_eq _ _ _ _ size,ReleaseScan.decoder,ReleaseScan.root_part]
+
+private def isMarker : Driver.Status → Bool
+  | .marker => true
+  | _ => false
+
+def marker (scratch : Scratch) (wire : Bytes) : Bool :=
+  isMarker (scanStatus scratch emptyDirectory true wire)
+
+private theorem marker_result (x : Parsed) :
+    isMarker (Driver.scanTag (ReleaseRange.status x.status)) =
+      match x with | .success => true | _ => false := by cases x <;> rfl
+
+theorem marker_eq (scratch : Scratch) (wire : Bytes) (size : wire.length ≤ 4000000) :
+    marker scratch wire = ReleaseDirectory.routineMarker wire :=
+  (congrArg isMarker (scanStatus_eq scratch emptyDirectory true wire size)).trans
+    (marker_result (scan emptyDirectory true wire))
+
 def classify (scratch : Scratch) (d : Directory) : Driver.Status :=
-  (ScanEngine.classify (ReleaseScan.decoder d false) d.main scratch ()).1
+  scanStatus scratch d false d.main
 
 theorem classify_eq (scratch : Scratch) (d : Directory) (size : d.main.length ≤ 4000000) :
-    classify scratch d = Driver.scanTag (ReleaseRange.status (scan d false d.main).status) := by
-  have h := ReleaseScan.root_part d false d.main
-  have obs (s : Wire.PreflightResult) : ReleaseRange.observed false s = s := by cases s <;> rfl
-  rw [obs] at h
-  simp [classify,ScanEngine.classify_eq _ _ _ _ size,ReleaseScan.decoder,h]
+    classify scratch d = Driver.scanTag (ReleaseRange.status (scan d false d.main).status) :=
+  scanStatus_eq scratch d false d.main size
 
 end RegScript.CSource.DeclaredBody

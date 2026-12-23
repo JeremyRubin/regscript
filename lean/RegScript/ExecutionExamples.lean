@@ -118,6 +118,15 @@ example (d : Directory) (mode : Bool) :
 #guard output [0,0xb0,12,16,0x12,0x13,0x14,0x15] == none
 #guard output [0,0xb0,12,16,0x12,0x13,0x14,0x15,0xff] == some []
 
+-- The directory is paid and all spans must fit before a routine marker
+-- can skip malformed trailing code. Earlier scan errors still reject.
+#guard output [16,1,1,0x80,0xb0,0xb0] 2 == some []
+#guard output [16,1,1,0x80,0xb0,0xb0] 1 == none
+#guard output [16,1,1,0xb0,0x80,0xb0] 2 == none
+#guard output [16,1,3,0x80,0xb0] 2 == none
+#guard output [8,3,0x20,255,3,0xb0] 1 == some []
+#guard output [8,3,0x20,1,0x80,0xb0] 1 == none
+
 -- Literal bytes are opaque. The next offset counts the complete field.
 example (d : Directory) (definition : Bool) :
     scan d definition [0x20,3,0x21,255,3,0x2b,255,0] =

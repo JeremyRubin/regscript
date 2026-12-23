@@ -30,7 +30,7 @@ structure Steps (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origin
 loop ordinals all come from the same physical frame as the operands. -/
 theorem assemble (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origin : Nat)
     (call : Call (M s extra)) (e : Effects ReleaseMachine.State) (invoke : Invoke ReleaseMachine.State)
-    (ordinary : ProgramFrame.accepted (ReleaseControl.scan i.directory false i.directory.main)=some false)
+    (ordinary : ScanDefinitions.decision i.directory=some false)
     (steps : Steps i a defs origin call e invoke) :
     EffectsAt (ports s extra) a defs false (reader i) origin call e invoke (holds i) (AtomPath.Located i.directory defs origin) where
   safe pc len depth := source_fits i.directory false _ pc len depth
