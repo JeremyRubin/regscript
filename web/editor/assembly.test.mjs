@@ -123,16 +123,16 @@ test("the default register leaf has a bank and routine directory", () => {
         const asm = `BUDGET ${cu}CU;\nEMPTY u128 b0[16];\nMAIN {\n}`;
         assert.equal(disassemble(assemble(asm)), asm);
     }
-    assert.deepEqual([...assemble("BUDGET 695CU; EMPTY u128 b0[16]; MAIN {}")], [0x81, 0xb7, 5, 16, 16, 0]);
+    assert.deepEqual([...assemble("BUDGET 695CU; EMPTY u128 b0[16]; MAIN {}")], [0x81, 0xb7, 5, 16, 16]);
     for (const invalid of ["BUDGET 4000001CU;", "BUDGET 763;", "BUDGET 763CU extra;", "BUDGET -1CU;",
         "BUDGET 0CU; BUDGET 1CU;", "EMPTY u8 b0[1]; BUDGET 763CU;"]) {
         assert.throws(() => assemble(invalid + " MAIN {}"), AssemblyError);
     }
     const mapped = assembleWithMap("BUDGET 763CU;\nMAIN {\n  READ r2 64; }");
-    assert.deepEqual([0, 1, 2, 3, 4].map(mapped.sourceLineAt), [1, 1, 1, 2, 3]);
-    assert.deepEqual([...assemble("MAIN {}")], [0, 0]);
-    assert.equal(disassemble(Uint8Array.of(0, 0)), "MAIN {\n}");
-    assert.equal(assembleWithMap("MAIN {}").sourceLineAt(1), 1);
+    assert.deepEqual([0, 1, 2, 3, 4].map(mapped.sourceLineAt), [1, 1, 1, 3, 3]);
+    assert.deepEqual([...assemble("MAIN {}")], [0]);
+    assert.equal(disassemble(Uint8Array.of(0)), "MAIN {\n}");
+    assert.equal(assembleWithMap("MAIN {}").sourceLineAt(0), 1);
     assert.throws(() => assemble("READ r0 1;"), /Expected a declaration or MAIN/);
 });
 
@@ -144,14 +144,14 @@ test("declared bank operations, shared routine ordinal and fused selectors round
         "  REPEAT(0..=5) {", "    CALL f0;", "    ADD r5 b0[i] b1[oldest+i];", "  }",
         "  JOIN r1 b1[0] b0[5];", "  BREAD r0 b1 r3;", "}"
     ].join("\n");
-    const bytes = Buffer.from("020806a804030106b01530b440d7" +
+    const bytes = Buffer.from("0a0806a8040306b01530b440d7" +
         "b160b051b1a000ff05b2a011ffca02b270b380b490" +
-        "500507b03f00b504464f61024845b041c3", "hex");
+        "5005065c00b504464f61024845b041c3", "hex");
     assert.equal(disassemble(bytes, deque), source);
     const result = assembleWithMap(source, deque);
     assert.deepEqual(Buffer.from(result.bytes), bytes);
-    assert.deepEqual([0, 6, 7, 8, 10, 11, 13, 14, 15, bytes.length-1].map(result.sourceLineAt),
-                     [1, 3, 3, 4, 4, 5, 5, 8, 8, 20]);
+    assert.deepEqual([0, 6, 7, 9, 10, 12, 13, 14, bytes.length-1].map(result.sourceLineAt),
+                     [1, 3, 4, 4, 5, 5, 8, 8, 20]);
     assert.throws(() => assemble("PUSH b0 r1;", flat), /requires a deque leaf/);
     assert.throws(() => assemble("MOVE r0 b0[0];", flat), /requires a deque leaf/);
 });
@@ -168,11 +168,11 @@ test("deque directory, routine and selector diagnostics retain line and byte con
         ["RAW 0x01;\nMAIN {}", 2]
     ]) assert.throws(() => assemble(source, deque), e => e instanceof AssemblyError && e.line === line, source);
     for (const [hex, reason] of [
-        ["80800000", /Nonminimal ULEB128/], ["00018000", /Nonminimal ULEB128/],
-        ["000100", /Empty routine/], ["000101f0", /routine contains a SUCCESS/],
-        ["0000b03f00", /undeclared routine/], ["000103b03f0000", /Invalid CALL/],
-        ["000103b01bff", /routine contains a SUCCESS/], ["0000bf60", /named register/],
-        ["0000b014100500b040ff8000", /Nonminimal ULEB128/]
+        ["80800000", /Nonminimal ULEB128/], ["088000", /Nonminimal ULEB128/],
+        ["0800", /Empty routine/], ["100102f0", /Truncated routine/],
+        ["005c00", /undeclared routine/], ["08025c0000", /Invalid CALL/],
+        ["0801b0", /Truncated/], ["00bf60", /named register/],
+        ["0053100500b040ff8000", /Nonminimal ULEB128/]
     ]) assert.throws(() => disassemble(Buffer.from(hex, "hex"), deque), reason, hex);
     assert.doesNotThrow(() => assemble("EMPTY u4160 b0[1000]; MAIN {}", deque));
     assert.doesNotThrow(() => assemble("EMPTY bytes518* b0[1000]; MAIN {}", deque));
@@ -187,14 +187,17 @@ test("legacy hash instructions round-trip only in the historical flat leaf", () 
         assert.throws(() => assemble("MAIN { " + instruction + " }", deque), /no instruction encoding/);
     }
     const hash256 = "MAIN {\n  HASH256 r1 r0;\n}";
-    assert.equal(disassemble(assemble(hash256)), hash256);
+    assert.throws(() => assemble(hash256), /no instruction encoding/);
 });
 
-test("unassigned policy bytes terminate main and invalidate a routine", () => {
-    for (const kind of [0x0c, 0x0d, 0x0f, 0x16, 0x17, 0x18, 0x19, 0x1a]) {
-        const main = Uint8Array.of(0, 0, 0xbf, kind, 0xb0);
+test("unassigned policy bytes terminate the scan in either main or a routine", () => {
+    for (const kind of [0x03, 0x0d, 0x0e, 0x0f, 0x13, 0x14, 0x18, 0x19, 0x1a, 0x23]) {
+        const main = Uint8Array.of(0, 0xbf, kind, 0xb0);
         assert.deepEqual(assemble(disassemble(main, deque), deque), main);
-        assert.throws(() => disassemble(Uint8Array.of(0, 1, 2, 0xb0, kind), deque), /SUCCESS/);
+        const routine = Uint8Array.of(16, 2, 1, 0xb0, kind, 0x53, 0xb0);
+        const source = disassemble(routine, deque);
+        assert.match(source, /SUCCESS in routine f0/);
+        assert.deepEqual(assemble(source, deque), routine);
     }
 });
 
@@ -203,7 +206,7 @@ test("explicit raw leaves and main SUCCESS retain exact deque directory bytes", 
     const {bytes, sourceLineAt} = assembleWithMap(malformed, deque);
     assert.deepEqual([...bytes], [128]);
     assert.equal(sourceLineAt(0), 2);
-    const marker = Buffer.from("000103b01500b014110101f0ff", "hex");
+    const marker = Buffer.from("0803b0150053110101f0ff", "hex");
     const source = disassemble(marker, deque);
     assert.match(source, /^ROUTINE f0 \{\n  MOVE r0 r0;\n\}\nMAIN \{\n  RAW /);
     assert.deepEqual(Buffer.from(assemble(source, deque)), marker);
@@ -213,12 +216,12 @@ test("batch calls preserve framed records, signed cursor deltas and record offse
     const source = ["EMPTY u64 b0[4];", "ROUTINE f0 {", "  PUSH b0 r0;", "}", "MAIN {", "  BATCH(0..=1, f0:1, c0:b0) {",
         "    INVOKE f0 0x0000000000000001;", "    INVOKE f0 c0+2;", "    INVOKE f0 c0-1;",
         "    INVOKE f0 c0;", "  }", "}"].join("\n");
-    const raw = Buffer.from("0108040102b060b03e0114010100" + "0000080000000000000001" +
+    const raw = Buffer.from("09080402b0605d0114010100" + "0000080000000000000001" +
                             "000104000101000100", "hex");
     const {bytes, sourceLineAt} = assembleWithMap(source, deque);
     assert.deepEqual(Buffer.from(bytes), raw);
     assert.equal(disassemble(raw, deque), source);
-    assert.deepEqual([5, 7, 13, 14, 24, 25, 28, 31].map(sourceLineAt), [3, 6, 6, 7, 7, 8, 9, 10]);
+    assert.deepEqual([4, 6, 11, 12, 22, 23, 26, 29].map(sourceLineAt), [3, 6, 6, 7, 7, 8, 9, 10]);
     for (const delta of ["+2147483647", "-2147483648"]) {
         const edge = source.replace("c0+2", "c0" + delta);
         assert.equal(disassemble(assemble(edge, deque), deque), edge);
@@ -229,8 +232,8 @@ test("batch calls preserve framed records, signed cursor deltas and record offse
         ["INVOKE f0 c0-1", "INVOKE f0 c1"], ["INVOKE f0 c0", "INVOKE f1 c0"],
         ["INVOKE f0 c0-1", "INVOKE f0 c0-2147483649"], ["  }", ""]
     ]) assert.throws(() => assemble(source.replace(original, replacement), deque), AssemblyError);
-    assert.throws(() => disassemble(Buffer.from("000101f0", "hex"), deque), /routine/);
-    assert.throws(() => disassemble(Buffer.from("0001020102b03e00030100000080", "hex"), deque), /Truncated/);
+    assert.match(disassemble(Buffer.from("0801f0", "hex"), deque), /SUCCESS in routine f0/);
+    assert.throws(() => disassemble(Buffer.from("080201025d00030100000080", "hex"), deque), /Truncated/);
 });
 
 test("reflow preserves complete leaf bytes and maps to each mnemonic", () => {
@@ -239,9 +242,9 @@ test("reflow preserves complete leaf bytes and maps to each mnemonic", () => {
            r1 16; PUSH b0 r1; }
       MAIN {REPEAT ( 0 ..= 34 ) { CALL f0; }}`;
     const {bytes, sourceLineAt, sourceAt} = assembleWithMap(source);
-    assert.deepEqual(Buffer.from(bytes), Buffer.from("01102301040110b160502203b03f00", "hex"));
+    assert.deepEqual(Buffer.from(bytes), Buffer.from("091023040110b1605022025c00", "hex"));
     assert.deepEqual(Array.from(bytes, (_, i) => sourceLineAt(i)),
-        [1, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4]);
+        [1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4]);
     const statement = sourceAt(7);
     assert.equal(source.slice(statement.from, statement.to), "PUSH b0 r1;");
     assert.deepEqual(assemble(disassemble(bytes)), bytes);
@@ -285,18 +288,18 @@ test("batch arity is local and unused nonzero wire entries survive disassembly",
 test("zero lengths reuse the previous body and preserve routine IDs", () => {
     const source = "ROUTINE f0 { MOVE r0 r0; } ROUTINE f1 = f0; ROUTINE f2 = f1; MAIN { CALL f2; }";
     const wire = assemble(source);
-    assert.deepEqual(Array.from(wire.slice(0, 5)), [0, 3, 3, 0, 0]);
+    assert.deepEqual(Array.from(wire.slice(0, 4)), [24, 3, 0, 0]);
     assert.match(disassemble(wire), /ROUTINE f2 = f1;/);
     assert.deepEqual(assemble(disassemble(wire)), wire);
     assert.throws(() => assemble(source.replace("f2 = f1", "f2 = f0")), AssemblyError);
-    assert.throws(() => disassemble(Uint8Array.of(0, 1, 0)), /routine/i);
+    assert.throws(() => disassemble(Uint8Array.of(8, 0)), /routine/i);
 });
 
 
 test("four memory declarations preserve bank order and the wire width flags", () => {
     const source = ["EMPTY u8 b0[1];", "EMPTY bytes2* b1[2];", "FILL(0) u16 b2[3];",
         'FILL(b"") bytes2* b3[2];', "MAIN {", "  BWRITE b2 1 r0;", "}"].join("\n");
-    const raw = Buffer.from("0401018a04028210038a140200b0a60201", "hex");
+    const raw = Buffer.from("0401018a04028210038a1402b0a60201", "hex");
     assert.deepEqual(Buffer.from(assemble(source, deque)), raw);
     assert.equal(disassemble(raw, deque), source);
     const spaced = source.replace('FILL(b"") bytes2* b3[2]', 'FILL ( b"" ) bytes2* b3 [ 2 ]');
@@ -305,4 +308,31 @@ test("four memory declarations preserve bank order and the wire width flags", ()
         "FILL(1) u8 b0[1];", 'FILL(b"") u8 b0[1];', "FILL(0) bytes1* b0[1];"]) {
         assert.throws(() => assemble(declaration + " MAIN {}", deque), AssemblyError);
     }
+});
+
+test("packed controls and variable fields use the canonical short encodings", () => {
+    for (const [body, hex] of [
+        ["LOADCURVE secp256k1; VERIFY r2;", "5500005202"],
+        ["IF r1 { TIMELOCK REL_BLOCKS b2; }", "530102005712"],
+        ["CONST r0 0xab; HASH r1 32 r0; VERIFY_EQUAL r1 0x1234;", "2001ab113f00c1821234"],
+        ["HASH r0 1 r0 r1 r2 r3 r4 r5 r6;", "10e000010203040506"],
+        ["HASH r0 1 r0 r1 r2 r3 r4 r5 r6 r7;", "1000080001020304050607"],
+        ["VERIFY_EQUAL r0 0x" + "ab".repeat(126) + ";", "c0fe" + "ab".repeat(126)],
+        ["VERIFY_EQUAL r0 0x" + "ab".repeat(127) + ";", "c0ff7f" + "ab".repeat(127)]
+    ]) {
+        const wire = assemble("MAIN { " + body + " }");
+        assert.equal(Buffer.from(wire).toString("hex"), "00" + hex);
+        assert.deepEqual(assemble(disassemble(wire)), wire);
+    }
+    for (const hex of ["00101f0100", "00c0ff0100", "3f01"])
+        assert.throws(() => disassemble(Buffer.from(hex, "hex")), /Nonminimal/);
+});
+
+test("extended counts and high routine IDs use one byte after the contribution", () => {
+    const routines = ["ROUTINE f0 { VERIFY b1; }"];
+    for (let i = 1; i <= 128; ++i) routines.push(`ROUTINE f${i} = f${i-1};`);
+    const wire = assemble(`BUDGET 128CU; ${routines.join(" ")} MAIN { CALL f128; }`);
+    assert.deepEqual([...wire.slice(0, 5)], [0xbf, 128, 1, 129, 2]);
+    assert.deepEqual([...wire.slice(-2)], [0x5c, 128]);
+    assert.deepEqual(assemble(disassemble(wire)), wire);
 });

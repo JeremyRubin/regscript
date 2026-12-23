@@ -39,13 +39,19 @@ for (const [number, name, fields] of [
 
 const legacyHashes = new Map([[12, "RIPEMD160"], [13, "SHA1"], [15, "HASH160"]]);
 for (const [number, name] of legacyHashes) define(11, number, name, "destination", "src");
-export const flatOnlyInstructions = [...legacyHashes.values(), "DEPTH", "PEEK", "TAKE", "TOALT", "FROMALT"];
+export const flatOnlyInstructions = [...legacyHashes.values(), "TRUTH", "HASH256", "DEPTH", "PEEK", "TAKE", "TOALT", "FROMALT"];
 
 for (const [number, name, fields] of [
     [17, "TIMELOCK ABS_HEIGHT", "src"], [18, "TIMELOCK REL_BLOCKS", "src"], [19, "VERIFY", "src"],
     [25, "TOALT", "src"], [28, "TIMELOCK ABS_TIME", "src"],
     [29, "TIMELOCK REL_TIME512", "src"], [35, "LOADCURVE", "curve"]
 ]) define(11, number, name, null, fields);
+
+const controls = new Map([
+    ["VERIFY", 0x52], ["LOADCURVE", 0x55], ["TIMELOCK ABS_HEIGHT", 0x56],
+    ["TIMELOCK REL_BLOCKS", 0x57], ["TIMELOCK ABS_TIME", 0x58], ["TIMELOCK REL_TIME512", 0x59]
+]);
+const packedControls = new Map([...controls].map(([name, header]) => [header, NAMES.get(name)]));
 
 export const dequeInstructions = [...BANK_OPS, ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
 export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE", "RAW"];
@@ -181,7 +187,8 @@ function encodeField(type, tokens, looping, out, deque) {
         }
         {
             const data = literal(token, 255);
-            out.push(255, data.length, ...data);
+            if (deque && data.length < 127) out.push(128 + data.length, ...data);
+            else out.push(255, data.length, ...data);
         }
         break;
     case "literal": {
@@ -251,8 +258,21 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     const spec = NAMES.get(name);
     if (!spec) invalid(`Unknown instruction "${name}".`);
     const dst = spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination", deque) : 0;
-    out.push(spec.family * 16 + dst);
-    if (spec.family === 11) out.push(spec.number);
+    if (deque && controls.has(name)) out.push(controls.get(name));
+    else if (deque && name === "CONST") out.push(0x20 + dst);
+    else {
+        out.push(spec.family * 16 + dst);
+        if (spec.family === 11) out.push(spec.number);
+    }
+    if (deque && name === "HASH") {
+        const width = integer(tokens.take("digestWidth"), 1, 32);
+        const vector = [];
+        encodeField("vector", tokens, looping, vector, deque);
+        const count = vector[0];
+        if (count && count < 8) out.push(count * 32 + width - 1, ...vector.slice(1));
+        else out.push(width - 1, ...vector);
+        return;
+    }
     for (const field of spec.fields) encodeField(field, tokens, looping, out, deque);
 }
 
@@ -295,8 +315,8 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                 }
                 checkBatchTables(deque, arities, banks);
                 if (!payload.length) invalid("A BATCH needs at least one INVOKE.");
-                const bytes = [0xb0, 0x3e, last, ...uleb(payload.length), ...arities.map(n => n ?? 0),
-                               ...uleb(banks.length), ...banks];
+                const bytes = [0x5d, last, ...uleb(payload.length), ...arities.map(n => n ?? 0),
+                               banks.length, ...banks];
                 if (bodySizes) bodySizes[header] = bytes.length;
                 append(out, bytes);
                 append(out, payload);
@@ -323,7 +343,7 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                     parent.push(0x50, frame.argument, frame.body.length);
                     loops--;
                 } else {
-                    parent.push(0xb0, 0x14, frame.argument, ...compact(frame.body.length),
+                    parent.push(...(deque ? [0x53] : [0xb0, 0x14]), frame.argument, ...compact(frame.body.length),
                         ...compact(frame.otherwise?.length ?? 0));
                     conditionals--;
                 }
@@ -432,8 +452,7 @@ class Reserved extends Error {
     constructor(offset) { super("Reserved SUCCESS encoding"); this.offset = offset; }
 }
 
-function decodeField(type, reader, loops, offset) {
-    const value = type === "literal" ? reader.length() : reader.byte();
+function decodeField(type, reader, loops, offset, value = type === "literal" ? reader.length() : reader.byte()) {
     switch (type) {
     case "src": return showSource(value, reader, loops);
     case "dest":
@@ -471,7 +490,14 @@ function decodeField(type, reader, loops, offset) {
     case "widths": return `${1 + (value >>> 5)}:${1 + (value & 31)}`;
     case "pathMode": return `${value & 128 ? "leaf" : "node"}:${value & 127}`;
     case "node": return value === 255 ? "witness" : showSource(value, reader, loops);
-    case "rhs": return value === 255 ? hex(reader.take(reader.byte())) : showSource(value, reader, loops);
+    case "rhs": {
+        if (reader.deque && value >= 128) {
+            const size = value === 255 ? reader.byte() : value - 128;
+            if (value === 255 && size < 127) reader.fail("Nonminimal equality literal.");
+            return hex(reader.take(size));
+        }
+        return value === 255 ? hex(reader.take(reader.byte())) : showSource(value, reader, loops);
+    }
     case "literal":
         if (value > 520) reader.fail("CONST exceeds 520 bytes.");
         return hex(reader.take(value));
@@ -512,19 +538,25 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             continue;
         }
         const operation = family === 11 ? reader.byte() : family;
-        if (family === 11 && reader.deque) {
-            if (operation === 0x3e) {
-                if (dst || reader.deque.routine || loops === 4) reader.fail("Invalid BATCH context or header.");
+        if (reader.deque) {
+            if (header === 0x5d) {
+                if (reader.deque.routine || loops === 4) reader.fail("Invalid BATCH context or header.");
                 decodeBatch(reader, lines, indent);
                 continue;
             }
-            if (operation === 0x3f || (operation >= 0x40 && operation <= 0xa6)) {
+            if (header === 0x5c) {
+                if (reader.deque.routine) reader.fail("Invalid CALL context.");
+                const id = reader.byte();
+                if (id >= reader.deque.count) reader.fail("CALL references an undeclared routine.");
+                emit(`CALL f${id};`);
+                continue;
+            }
+            if (family === 11 && operation >= 0x40 && operation <= 0xa6) {
                 emit(decodeDequeInstruction(reader, operation, dst, loops || reader.deque.routine) + ";");
                 continue;
             }
-
         }
-        if (family === 11 && operation === 0x14 && dst === 0) {
+        if (reader.deque ? header === 0x53 : family === 11 && operation === 0x14 && dst === 0) {
             if (conditionals === 32) reader.fail("More than 32 enclosing conditionals.");
             const condition = showSource(reader.byte(), reader, loops);
             const yesLength = reader.length();
@@ -540,18 +572,27 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             emit("}");
             continue;
         }
-        if (family === 11 && (operation === 0x1e || operation === 0x1f) && dst === 0) {
+        if (reader.deque ? header === 0x5a || header === 0x5b : family === 11 && (operation === 0x1e || operation === 0x1f) && dst === 0) {
             reader.byte();
             emit(`RAW ${hex(reader.bytes.subarray(start, reader.pos))}; # reserved TIMELOCK mode`);
             continue;
         }
-        const spec = (family === 11 ? POLICY : BASE).get(operation);
+        const packed = reader.deque && packedControls.get(header);
+        const spec = packed || (reader.deque && family === 2 ? NAMES.get("CONST") :
+            (family === 11 ? POLICY : BASE).get(operation));
+        if (reader.deque && family === 11 && (operation === 0 || controls.has(spec?.name))) throw new Reserved(start);
         if (reader.deque && family === 11 && flatOnlyInstructions.includes(spec?.name)) throw new Reserved(start);
-        if (!spec || (!spec.destination && dst) || (spec.destination === "register" && dst === 15))
+        if (!spec || (!packed && !spec.destination && dst) || (spec.destination === "register" && dst === 15))
             throw new Reserved(start);
         const words = [spec.name];
         if (spec.destination) words.push(dst === 15 ? (reader.deque ? "push(b0)" : "stack") : `r${dst}`);
-        for (const field of spec.fields) {
+        if (reader.deque && family === 1) {
+            const field = reader.byte(), count = field >>> 5 || reader.byte();
+            if (field < 32 && count > 0 && count < 8) reader.fail("Nonminimal hash selector count.");
+            words.push(String(1 + (field & 31)));
+            const parts = decodeField("vector", reader, loops, start, count);
+            if (parts) words.push(parts);
+        } else for (const field of spec.fields) {
             const text = decodeField(field, reader, loops, start);
             if (text) words.push(text);
         }
@@ -643,7 +684,7 @@ function encodeDequeInstruction(name, tokens, looping, out, context) {
         if (context.routine) invalid("CALL is forbidden in a routine.");
         const id = directoryId(tokens.take("routine ID"), "f", 254);
         if (id >= context.count) invalid("CALL references an undeclared routine.");
-        out.push(0xb0, 0x3f, ...uleb(id));
+        out.push(0x5c, id);
         return;
     }
     if (name === "BWRITE") {
@@ -668,12 +709,6 @@ function encodeDequeInstruction(name, tokens, looping, out, context) {
 }
 
 function decodeDequeInstruction(reader, kind, dst, looping) {
-    if (kind === 0x3f) {
-        if (dst || reader.deque.routine) reader.fail("Invalid CALL context or header.");
-        const id = readUleb(reader);
-        if (id >= reader.deque.count) reader.fail("CALL references an undeclared routine.");
-        return `CALL f${id}`;
-    }
     if (dst === 15) reader.fail("Deque instructions require a named register.");
     const extended = kind >= 0xa0;
     const op = extended ? kind - 0xa0 : (kind - 0x40) >> 4;
@@ -695,7 +730,14 @@ function assembleDeque(records, lineBytes, mapBytes) {
         directory.push(...bytes);
         mapBytes?.(record, bytes.length);
     }
-    emit(records[0], [banks.length | (hasBudget ? 0x80 : 0)]);
+    let main;
+    for (const [index, record] of records.entries()) {
+        if (record.op === "ROUTINE") routines.push(index);
+        if (record.op === "MAIN") main = index;
+    }
+    const short = banks.length < 8 && routines.length < 8 && !(banks.length === 7 && routines.length === 7);
+    const counts = short ? banks.length + 8 * routines.length : 63 + banks.length;
+    emit(records[0], [counts | (hasBudget ? 0x80 : 0)]);
     if (hasBudget) {
         const {args, line} = records[0];
         const amount = /^(\d+)CU$/i.exec(args[0]);
@@ -703,6 +745,7 @@ function assembleDeque(records, lineBytes, mapBytes) {
             throw new AssemblyError(line, "Use BUDGET with an amount from 0CU through 4000000CU.");
         emit(records[0], uleb(Number(amount[1])));
     }
+    if (!short) emit(records[routines[0] ?? main], [routines.length]);
     for (const bank of banks) {
         const {op, args, line} = bank;
         const filled = op === "FILL";
@@ -720,12 +763,6 @@ function assembleDeque(records, lineBytes, mapBytes) {
             throw new AssemblyError(line, "Invalid memory region dimensions or total storage exceeds 520,000 bytes.");
         emit(bank, [...uleb(width + (variable ? 520 : 0) + (filled ? 2048 : 0)), ...uleb(capacity)]);
     }
-    let main;
-    for (const [index, record] of records.entries()) {
-        if (record.op === "ROUTINE") routines.push(index);
-        if (record.op === "MAIN") main = index;
-    }
-    emit(records[routines[0] ?? main], uleb(routines.length));
     const sections = [...routines, main];
     let length = 0;
     for (const [i, index] of sections.entries()) {
@@ -754,10 +791,13 @@ function assembleDeque(records, lineBytes, mapBytes) {
 
 function disassembleDeque(bytes) {
     const reader = new Reader(bytes);
-    const header = reader.byte(), banks = header & 0x7f;
+    const header = reader.byte(), counts = header & 0x7f;
     const cu = header & 0x80 ? readUleb(reader) : null;
     if (cu !== null && cu > 4000000) reader.fail("Contribution exceeds the block compute limit.");
-    if (banks > 64) reader.fail("Too many declared memory regions.");
+    const banks = counts < 63 ? counts & 7 : counts - 63;
+    const count = counts < 63 ? counts >>> 3 : reader.byte();
+    if (counts >= 63 && banks < 8 && count < 8 && !(banks === 7 && count === 7))
+        reader.fail("Nonminimal program counts.");
     const declarations = [];
     let total = 0;
     for (let i = 0; i < banks; ++i) {
@@ -771,9 +811,9 @@ function disassembleDeque(bytes) {
         const type = variable ? `bytes${width}*` : `u${width * 8}`;
         declarations.push(`${init} ${type} b${i}[${capacity}];`);
     }
-    const count = readUleb(reader);
-    if (count > 255) reader.fail("Too many declared routines.");
     const sizes = Array.from({length: count}, () => readUleb(reader));
+    if (sizes.reduce((total, n) => total + n, 0) > reader.end - reader.pos)
+        reader.fail("Truncated routine body.");
     const lines = cu === null ? [] : [`BUDGET ${cu}CU;`];
     lines.push(...declarations);
     for (const [id, size] of sizes.entries()) {
@@ -789,7 +829,9 @@ function disassembleDeque(bytes) {
             decodeBlock(body, lines, 1, 0, 0);
         } catch (error) {
             if (!(error instanceof Reserved)) throw error;
-            body.fail("A routine contains a SUCCESS marker.");
+            // A routine marker stops the whole scan. Later bodies may be arbitrary bytes.
+            return `# SUCCESS in routine f${id} at byte ${error.offset}
+RAW ${hex(bytes)};`;
         }
         lines.push("}");
     }
@@ -823,7 +865,7 @@ function encodeInvocation(args, arities, cursors, payload) {
     const count = args.length - 1;
     if (arities[id] === null) invalid(`Declare the arity of f${id} in the BATCH header.`);
     if (arities[id] !== count) invalid(`Expected ${arities[id]} arguments for f${id}, received ${count}.`);
-    append(payload, uleb(id));
+    payload.push(id);
     for (let i = 0; i < arities[id]; ++i) {
         const arg = tokens.take("literal or cursor");
         if (arg.toLowerCase().startsWith("0x")) {
@@ -845,7 +887,7 @@ function encodeInvocation(args, arities, cursors, payload) {
 function decodeBatch(reader, lines, indent) {
     const last = reader.byte(), size = readUleb(reader);
     const arities = reader.take(reader.deque.count);
-    const cursors = reader.take(readUleb(reader));
+    const cursors = reader.take(reader.byte());
     try {
         checkBatchTables(reader.deque, arities, cursors);
     } catch (error) { reader.fail(error.message); }
@@ -855,7 +897,7 @@ function decodeBatch(reader, lines, indent) {
     const header = lines.length, used = new Set();
     lines.push("");
     while (data.pos < data.end) {
-        const id = readUleb(data);
+        const id = data.byte();
         if (id >= arities.length) data.fail("INVOKE references an undeclared routine.");
         used.add(id);
         const args = [];
