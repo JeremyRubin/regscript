@@ -136,8 +136,8 @@ argument or a record. Arguments and callees mutate the persistent store
 before the following record reads it. -/
 def plan (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (pc width : Nat)
     (call : Nat → Layout 8 m → Plan m) : Plan m :=
-  let first := pc+2
-  let available := width-2
+  let first := pc+1
+  let available := width-1
   if available=0 then stop else
   u32 p (first+1) (available-1) available fun size sw =>
     if size=0 then stop else .word p.routines (min available 255) fun routines =>

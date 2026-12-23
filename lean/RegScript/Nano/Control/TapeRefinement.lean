@@ -58,7 +58,7 @@ structure EffectsAt (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader)
   condition : ∀ refs ords f s, rel refs ords f s → ∀ pc len c h y z,
     Positioned p origin pc len ords f → rd pc len refs.length=.branch c h y z →
     Option.Rel (fun g (v : Bool × σ) => rel refs ords g v.2 ∧ g p.condition=v.1)
-      (run (a.loadCondition (pc+2)) f) (test e ords c s)
+      (run (a.loadCondition (pc+1)) f) (test e ords c s)
   count : ∀ refs ords f s, rel refs ords f s → ∀ pc len last w, rd pc len refs.length=.loop last w →
     CandidateProbe.octet f (p.bytes (pc+1))=last
   keep : ∀ refs ords f s (room : refs.length<RoutineDepth.repeatLimit) v, rel refs ords f s →

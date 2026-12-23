@@ -32,12 +32,12 @@ pins on which the gate program selected its continuation. -/
 theorem framed (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
     (pc width routines banks free : Nat) (wire rest : Bytes) (b : Batch) (f : Frame m)
     (decoded : ReleaseBatch.read routines banks free wire=some (b,rest))
-    (extent : width=2+wire.length-rest.length) (small : routines≤255)
+    (extent : width=1+wire.length-rest.length) (small : routines≤255)
     (count : TapeInvocation.readWord f p.routines=routines)
-    (pins : ∀ j (ok : j<wire.length),octet f (getByte p (pc+2+j))=wire[j]) :
+    (pins : ∀ j (ok : j<wire.length),octet f (getByte p (pc+1+j))=wire[j]) :
     ∃ v,BatchFrame.plan routines wire=some v ∧
       (BatchFrame.unpack routines wire v).1.decode banks free=some b ∧
-      eval (plan p fee pc width call) f=eval (replay p fee call (pc+2) routines v) f := by
+      eval (plan p fee pc width call) f=eval (replay p fee call (pc+1) routines v) f := by
   unfold ReleaseBatch.read at decoded
   rw [←BatchFrame.source] at decoded
   cases chosen : BatchFrame.plan routines wire with
@@ -56,7 +56,7 @@ theorem framed (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat 
       rw [←tail]
       simp only [BatchFrame.unpack,List.length_drop]
       dsimp only [consumed,atByte];omega
-    have full : width=2+consumed := by omega
+    have full : width=1+consumed := by omega
     have arRoom : routines≤min consumed 255 := by dsimp [consumed,atByte];omega
     have firstField : UlebSelect.bounded (wire.drop 1) wire.length=some (sz,sw) := by simpa using size
     obtain ⟨suffix,sread,used,_⟩ := field firstField
@@ -64,14 +64,14 @@ theorem framed (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat 
     have cRoom : c≤min consumed 255 := by dsimp [consumed,atByte];omega
     have pos : 0<sz := by omega
     have sizeFits : sz≤consumed := by dsimp [consumed];omega
-    rw [plan,full,show 2+consumed-2=consumed by omega,if_neg (by dsimp [consumed,atByte];omega)]
-    change eval (.uleb (fun j => getByte p (pc+2+1+j)) (consumed-1) consumed _) f=_
-    rw [select p (pc+2) 1 wire suffix sz consumed (consumed-1) f _ sread sizeFits (by rw [←used];dsimp [consumed,atByte];omega)
+    rw [plan,full,show 1+consumed-1=consumed by omega,if_neg (by dsimp [consumed,atByte];omega)]
+    change eval (.uleb (fun j => getByte p (pc+1+1+j)) (consumed-1) consumed _) f=_
+    rw [select p (pc+1) 1 wire suffix sz consumed (consumed-1) f _ sread sizeFits (by rw [←used];dsimp [consumed,atByte];omega)
       (by simp;omega) pins,←used,if_neg (by omega),TapeInvocation.selectWord _ _ _ _ _ count arRoom]
     have atFits : atByte≤consumed := by dsimp [consumed];omega
     rw [if_neg (Nat.not_lt_of_ge atFits)]
-    change eval (.uleb (fun j => getByte p (pc+2+atByte+j)) (consumed-atByte) (min consumed 255) _) f=_
-    rw [select p (pc+2) atByte wire end_ c (min consumed 255) (consumed-atByte) f _ cread cRoom
+    change eval (.uleb (fun j => getByte p (pc+1+atByte+j)) (consumed-atByte) (min consumed 255) _) f=_
+    rw [select p (pc+1) atByte wire end_ c (min consumed 255) (consumed-atByte) f _ cread cRoom
       (by rw [←used'];dsimp [consumed];omega) (by simp;omega) pins,←used',if_pos rfl]
 
 end RegScript.NanoBase.WalkBatch

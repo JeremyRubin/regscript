@@ -5,12 +5,12 @@ namespace RegScript.NanoBase.MountedTrace
 open ReleaseControl PresentedExecution TapeWalk TapeRefinement ControlBranch WalkBatch CandidateProbe MountedScan
 private abbrev cs := RawSpend.cells
 
-private theorem wireSection (code wire : Bytes) (pc len : Nat) (slice : (code.drop pc).take len=176::62::wire) :
-    Section code (pc+2) wire := by
+private theorem wireSection (code wire : Bytes) (pc len : Nat) (slice : (code.drop pc).take len=93::wire) :
+    Section code (pc+1) wire := by
   have extent := congrArg List.length slice
   simp only [List.length_take,List.length_drop,List.length_cons] at extent
   have pcOk : pc≤code.length := by omega
-  refine ⟨code.take pc++[176,62],(code.drop pc).drop len,by simp [Nat.min_eq_left pcOk],?_⟩
+  refine ⟨code.take pc++[93],(code.drop pc).drop len,by simp [Nat.min_eq_left pcOk],?_⟩
   calc
     code = code.take pc++(code.drop pc).take len++(code.drop pc).drop len := by rw [List.append_assoc,List.take_append_drop,List.take_append_drop]
     _ = _ := by rw [slice];simp [List.append_assoc]

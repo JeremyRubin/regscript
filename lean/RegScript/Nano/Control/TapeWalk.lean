@@ -146,12 +146,12 @@ abbrev Range m := Nat → Nat → Nat → List (Ordinal m) → Nat → Plan m
 def atom (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m)
     (pc width : Nat) (ords : List (Ordinal m)) (ifs : Nat) : Plan m :=
   .word (p.bytes pc) 255 fun header =>
-    if header/16=11 then .word (p.bytes (pc+1)) 255 fun kind =>
-      if kind=62 then if defs then reject else a.batch pc width (fun id ord => call (.index ord::ords) ifs id)
-      else if kind=63 then if defs then reject else
-        .uleb (fun j => p.bytes (pc+2+j)) (width-2) 254 fun id used =>
-          if used+2=width then call ords ifs id else reject
-      else if 64≤kind ∧ kind≤166 then a.bank header.toUInt8 kind.toUInt8 pc width
+    if header=93 then if defs then reject else
+      a.batch pc width (fun id ord => call (.index ord::ords) ifs id)
+    else if header=92 then if defs then reject else
+      .word (p.bytes (pc+1)) 254 (call ords ifs)
+    else if header/16=11 then .word (p.bytes (pc+1)) 255 fun kind =>
+      if 64≤kind ∧ kind≤166 then a.bank header.toUInt8 kind.toUInt8 pc width
       else a.policy header.toUInt8 kind.toUInt8 pc width
     else a.ordinary header.toUInt8 pc width
 
@@ -177,7 +177,7 @@ def one (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (prev : Range 
       if ifs≥RoutineDepth.conditionalLimit then reject else
       .word (field 1) len fun h => if h=0 then reject else
       .word (field 2) (len-h) fun yes => .word (field 3) (len-h-yes) fun no =>
-        series [a.dispatch,.checked (a.conditionStep (pc+2)),
+        series [a.dispatch,.checked (a.conditionStep (pc+1)),
           .branch p.condition (prev origin (pc+h) yes ords (ifs+1)) (prev origin (pc+h+yes) no ords (ifs+1)),
           prev origin (pc+h+yes+no) (len-h-yes-no) ords ifs]
     | _ => reject))

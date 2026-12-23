@@ -8,16 +8,27 @@ open ProgramTokens ReleaseControl ControlBranch TapeWalk CandidateProbe
 
 private def special (d : Directory) (h : UInt8) (tail : Bytes) : Atom → Prop
   | .ordinary .. => False
-  | .call id => h=176 ∧ tail.head?=some 63 ∧ id<d.routines.length
-  | .batch _ => h=176 ∧ tail.head?=some 62
+  | .call id => h=92 ∧ id<d.routines.length
+  | .batch _ => h=93
   | .bank dst kind _ _ => h.toNat/16=11 ∧ dst=h.toNat%16 ∧ ∃ k,tail.head?=some k ∧ kind=k.toNat
-
-private theorem policyHeader (h : UInt8) (f : h.toNat/16=11) (dst : h.toNat%16=0) : h=176 :=
-  UInt8.toNat_inj.mp (by change h.toNat=176;omega)
 
 private theorem specialHeader (d : Directory) (mode : Bool) (depth : Nat) (h : UInt8) (tail : Bytes) (a : Atom) (r : Bytes)
     (hit : frame d mode depth h tail=some (.special a r)) : special d h tail a := by
+  have original := hit
   unfold frame at hit
+  by_cases call : h=92 <;> simp only [call,if_true,if_false] at hit
+  · cases tail with
+    | nil => simp at hit
+    | cons v rest =>
+      simp [Option.bind_eq_some_iff] at hit
+      obtain ⟨_,_,rfl,_⟩ := hit
+      exact ⟨call,call_bound _ _ _ _ _ _ _ original⟩
+  by_cases batch : h=93 <;> simp only [batch,if_true,if_false] at hit
+  · simp [Option.bind_eq_some_iff] at hit
+    obtain ⟨_,_,_,_,rfl,_⟩ := hit
+    exact batch
+  by_cases cond : h=83 <;> simp only [cond,if_true,if_false] at hit
+  · simp [Option.bind_eq_some_iff] at hit
   by_cases family : h.toNat/16 != 11
   · simp [family,Option.bind_eq_some_iff] at hit
   · have fam : h.toNat/16=11 := by simpa using family
@@ -27,16 +38,6 @@ private theorem specialHeader (d : Directory) (mode : Bool) (depth : Nat) (h : U
       simp only [family,Bool.false_eq_true,if_false] at hit
       split at hit
       · cases hit
-      split at hit
-      · rename_i batch
-        simp [Option.bind_eq_some_iff,guard] at hit
-        obtain ⟨⟨dst,_,_⟩,_,_,_,rfl,_⟩ := hit
-        exact ⟨policyHeader _ fam dst,congrArg some (UInt8.toNat_inj.mp batch)⟩
-      split at hit
-      · rename_i call
-        simp [Option.bind_eq_some_iff,guard] at hit
-        obtain ⟨⟨dst,_⟩,id,_,_,bound,rfl,_⟩ := hit
-        exact ⟨policyHeader _ fam dst,congrArg some (UInt8.toNat_inj.mp call),bound⟩
       split at hit
       · obtain ⟨id,age,rfl⟩ := bank_shape hit
         exact ⟨fam,rfl,k,rfl,rfl⟩
@@ -104,39 +105,26 @@ theorem invokeMode (d : Directory) (mode : Bool) (bs : Bytes) (pc len depth w : 
   | false => rfl
   | true =>
     rcases kind with ⟨id,rfl⟩|⟨b,rfl⟩
-    · obtain ⟨_,tail,_,_,raw,_,rfl,head,_⟩ := specialPrefix d true bs pc len depth w (.call id) (by intro _ _ h;cases h) hit
-      cases tail with
-      | nil => contradiction
-      | cons k data => cases head;simp [frame,guard,failure] at raw
-    · obtain ⟨_,tail,_,_,raw,_,rfl,head⟩ := specialPrefix d true bs pc len depth w (.batch b) (by intro _ _ h;cases h) hit
-      cases tail with
-      | nil => contradiction
-      | cons k data => cases head;simp [frame,guard,failure] at raw
+    · obtain ⟨_,_,_,_,raw,_,rfl,_⟩ := specialPrefix d true bs pc len depth w (.call id) (by intro _ _ h;cases h) hit
+      simp [frame,guard,failure] at raw
+    · obtain ⟨_,_,_,_,raw,_,rfl⟩ := specialPrefix d true bs pc len depth w (.batch b) (by intro _ _ h;cases h) hit
+      simp [frame,guard,failure] at raw
 
 theorem callPrefix (d : Directory) (bs : Bytes) (pc len depth w id : Nat)
     (hit : source d false bs pc len depth=.atom w (.call id)) :
-    id<d.routines.length ∧ ∃ wire,(bs.drop pc).take len=176::63::wire := by
-  obtain ⟨h,tail,_,part,_,_,hdr,kind,valid⟩ := specialPrefix d false bs pc len depth w (.call id) (by intro _ _ eq;cases eq) hit
-  subst h
-  cases tail with
-  | nil => contradiction
-  | cons k wire => cases kind;exact ⟨valid,wire,part⟩
+    id<d.routines.length ∧ ∃ wire,(bs.drop pc).take len=92::wire := by
+  obtain ⟨_,tail,_,part,_,_,rfl,valid⟩ := specialPrefix d false bs pc len depth w (.call id) (by intro _ _ eq;cases eq) hit
+  exact ⟨valid,tail,part⟩
 
 theorem batchPrefix (d : Directory) (bs : Bytes) (pc len depth w : Nat) (b : ReleaseBatch.Batch)
     (hit : source d false bs pc len depth=.atom w (.batch b)) :
-    ∃ wire rest,(bs.drop pc).take len=176::62::wire ∧
+    ∃ wire rest,(bs.drop pc).take len=93::wire ∧
       ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) wire=some (b,rest) ∧
-      w=2+wire.length-rest.length ∧ depth<RoutineDepth.repeatLimit := by
-  obtain ⟨h,tail,rest,part,raw,size,hdr,kind⟩ := specialPrefix d false bs pc len depth w (.batch b) (by intro _ _ eq;cases eq) hit
-  subst h
-  cases tail with
-  | nil => contradiction
-  | cons k wire =>
-    cases kind
-    have framed := raw
-    simp [frame,guard,Option.bind_eq_some_iff] at framed
-    obtain ⟨bound,read⟩ := framed
-    exact ⟨wire,rest,part,read,by simpa [Nat.add_comm,Nat.add_left_comm,Nat.add_assoc] using size,bound⟩
+      w=1+wire.length-rest.length ∧ depth<RoutineDepth.repeatLimit := by
+  obtain ⟨_,tail,rest,part,raw,size,rfl⟩ := specialPrefix d false bs pc len depth w (.batch b) (by intro _ _ eq;cases eq) hit
+  refine ⟨tail,rest,part,batch_wire _ _ _ _ _ _ _ raw,size,?_⟩
+  apply Classical.byContradiction; intro above
+  simp [frame,guard,above,failure] at raw
 
 theorem bankPrefix (d : Directory) {mode : Bool} (bs : Bytes) (pc len depth w dst kind id : Nat) (age : Option (UInt8 × Nat))
     (hit : source d mode bs pc len depth=.atom w (.bank dst kind id age)) :
@@ -145,74 +133,53 @@ theorem bankPrefix (d : Directory) {mode : Bool} (bs : Bytes) (pc len depth w ds
       w=2+wire.length-rest.length := by
   obtain ⟨h,tail,rest,part,raw,wid,fam,dest,k,head,code⟩ :=
     specialPrefix d mode bs pc len depth w (.bank dst kind id age) (by intro _ _ eq;cases eq) hit
-  cases tail with
-  | nil => contradiction
-  | cons k' wire =>
-    cases head
-    simp only [frame,show (h.toNat/16!=11)=false by simp [fam],Bool.false_eq_true,if_false] at raw
-    split at raw
-    · cases raw
-    split at raw
-    · simp [guard,Option.bind_eq_some_iff] at raw
-    split at raw
-    · simp [guard,Option.bind_eq_some_iff] at raw
-    split at raw
-    · rename_i bound
-      simp only [Bool.and_eq_true,decide_eq_true_eq] at bound
-      subst dst kind
-      exact ⟨h,k,wire,rest,part,fam,rfl,rfl,bound.1,bound.2,
-        raw,by simpa [Nat.add_comm,Nat.add_left_comm,Nat.add_assoc] using wid⟩
-    · simp [Option.bind_eq_some_iff] at raw
+  obtain ⟨tag,wire,rfl,_,eq,bound,bank⟩ := bank_wire raw
+  exact ⟨h,tag,wire,rest,part,fam,dest,eq,bound.1,bound.2,bank,
+    by simpa [Nat.add_comm,Nat.add_left_comm,Nat.add_assoc] using wid⟩
 
 theorem ordinary (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat) (refs : List (Ordinal m))
-    (ifs : Nat) (f : Frame m) (h : UInt8) (header : octet f (p.bytes pc)=h) (family : h.toNat/16≠11) :
+    (ifs : Nat) (f : Frame m) (h : UInt8) (header : octet f (p.bytes pc)=h) (family : h.toNat/16≠11 ∧ h.toNat≠93 ∧ h.toNat≠92) :
     eval (atom p a defs call pc w refs ifs) f=eval (a.ordinary h pc w) f := by
-  rw [atom,TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat header) (by have := h.toNat_lt;omega),if_neg family]
+  rw [atom,TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat header) (by have := h.toNat_lt;omega),
+    if_neg family.2.1,if_neg family.2.2,if_neg family.1]
   simp
-
-theorem policy (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat) (refs : List (Ordinal m))
-    (ifs : Nat) (f : Frame m) (h k : UInt8) (header : octet f (p.bytes pc)=h) (kind : octet f (p.bytes (pc+1))=k)
-    (family : h.toNat/16=11) (code : k.toNat<62 ∨ 166<k.toNat) :
-    eval (atom p a defs call pc w refs ifs) f=eval (a.policy h k pc w) f := by
-  rw [atom,TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat header) (by have := h.toNat_lt;omega),if_pos family,
-      TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat kind) (by have := k.toNat_lt;omega)]
-  simp [show k.toNat≠62 by omega,show k.toNat≠63 by omega,show ¬(64≤k.toNat ∧ k.toNat≤166) by omega]
-
-private def selected (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat)
-    (refs : List (Ordinal m)) (ifs : Nat) (p : Pins n m) (h k : UInt8) : Plan m :=
-  if k.toNat=62 then if defs then reject else a.batch pc w (fun id ord => call (.index ord::refs) ifs id)
-  else if k.toNat=63 then if defs then reject else
-    .uleb (fun j => p.bytes (pc+2+j)) (w-2) 254 fun id used => if used+2=w then call refs ifs id else reject
-  else if 64≤k.toNat ∧ k.toNat≤166 then a.bank h k pc w else a.policy h k pc w
 
 private theorem selected_eq (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat)
     (refs : List (Ordinal m)) (ifs : Nat) (f : Frame m) (h k : UInt8) (fam : h.toNat/16=11)
     (physical : octet f (p.bytes pc)=h ∧ octet f (p.bytes (pc+1))=k) :
-    eval (atom p a defs call pc w refs ifs) f=eval (selected a defs call pc w refs ifs p h k) f := by
-  rw [atom,TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat physical.1) (by have := h.toNat_lt;omega),if_pos fam,
+    eval (atom p a defs call pc w refs ifs) f =
+      eval (if 64≤k.toNat ∧ k.toNat≤166 then a.bank h k pc w else a.policy h k pc w) f := by
+  rw [atom,TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat physical.1) (by have := h.toNat_lt;omega),
+      if_neg (by omega),if_neg (by omega),if_pos fam,
       TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat physical.2) (by have := k.toNat_lt;omega)]
-  simp [selected]
+  simp
+
+theorem policy (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat) (refs : List (Ordinal m))
+    (ifs : Nat) (f : Frame m) (h k : UInt8) (header : octet f (p.bytes pc)=h) (kind : octet f (p.bytes (pc+1))=k)
+    (family : h.toNat/16=11) (code : k.toNat<64 ∨ 166<k.toNat) :
+    eval (atom p a defs call pc w refs ifs) f=eval (a.policy h k pc w) f := by
+  rw [selected_eq _ _ _ _ _ _ _ _ _ _ _ family ⟨header,kind⟩,if_neg (by omega)]
 
 theorem named (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat)
     (refs : List (Ordinal m)) (ifs : Nat) (f : Frame m) (h k : UInt8) (fam : h.toNat/16=11)
     (bound : 64≤k.toNat ∧ k.toNat≤166) (physical : octet f (p.bytes pc)=h ∧ octet f (p.bytes (pc+1))=k) :
     eval (atom p a defs call pc w refs ifs) f=eval (a.bank h k pc w) f := by
   rw [selected_eq _ _ _ _ _ _ _ _ _ _ _ fam physical]
-  simp [selected,show k.toNat≠62 by omega,show k.toNat≠63 by omega,bound]
+  rw [if_pos bound]
 
 theorem batch (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat)
     (refs : List (Ordinal m)) (ifs : Nat) (f : Frame m)
-    (physical : octet f (p.bytes pc)=176 ∧ octet f (p.bytes (pc+1))=62) :
+    (physical : octet f (p.bytes pc)=93) :
     eval (atom p a defs call pc w refs ifs) f=
       if defs then none else eval (a.batch pc w (fun id ord => call (.index ord::refs) ifs id)) f := by
-  rw [selected_eq _ _ _ _ _ _ _ _ _ _ _ (by decide) physical]
+  rw [atom,TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat physical) (by decide)]
   cases defs <;> rfl
 
 theorem nestedCall (p : Pins n m) (a : Arms m) (call : Call m) (pc w : Nat)
     (refs : List (Ordinal m)) (ifs : Nat) (f : Frame m)
-    (physical : octet f (p.bytes pc)=176 ∧ octet f (p.bytes (pc+1))=63) :
+    (physical : octet f (p.bytes pc)=92) :
     eval (atom p a true call pc w refs ifs) f=none := by
-  rw [selected_eq _ _ _ _ _ _ _ _ _ _ _ (by decide) physical];rfl
+  rw [atom,TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat physical) (by decide)];rfl
 
 end RegScript.NanoBase.TapeBytes
 

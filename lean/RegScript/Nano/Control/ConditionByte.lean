@@ -9,15 +9,11 @@ private theorem fixed (n : Nat) (wire : Bytes) (sel : UInt8) (h : Nat) (yes no r
   split <;> simp
 
 private theorem policy (shape : Nat) (kind cond : UInt8) (args : Bytes) (width : Nat) (yes no rest : Bytes)
-    (hit : Wire.CPolicyFrame.framed shape kind args=some (.branch cond width yes no rest)) : args.head?=some cond := by
+    (hit : Wire.CPolicyFrame.framed shape kind args=some (.branch cond width yes no rest)) : shape = 5 := by
   unfold Wire.CPolicyFrame.framed at hit
   split at hit <;> first | exact False.elim (fixed _ _ _ _ _ _ _ hit) | contradiction | skip
   · cases rc : VM.readCompact args <;> simp [rc,fixed] at hit
-  · cases args with
-    | nil => contradiction
-    | cons sel sizes =>
-      simp [Option.bind_eq_some_iff] at hit
-      grind
+  · rfl
   · cases args with
     | nil => contradiction
     | cons width args =>
@@ -36,53 +32,71 @@ private theorem policy (shape : Nat) (kind cond : UInt8) (args : Bytes) (width :
   · cases hit
 
 private theorem wire (h sel : UInt8) (tail : Bytes) (width : Nat) (yes no rest : Bytes)
-    (hit : Wire.frame h tail=some (.branch sel width yes no rest)) : tail[1]?=some sel := by
-  rw [←Wire.CHeader.fromAction_eq] at hit
-  unfold Wire.CHeader.fromAction at hit
-  split at hit
-  · contradiction
-  · cases hit
-  · exact False.elim (fixed _ _ _ _ _ _ _ hit)
-  · cases tail with
-    | nil => contradiction
-    | cons n tail =>
+    (family : h.toNat/16 ≠ 11)
+    (hit : Wire.frame h tail=some (.branch sel width yes no rest)) : False := by
+  have vector (n : Nat) : Wire.vector n tail ≠ some (.branch sel width yes no rest) := by
+    unfold Wire.vector
+    split <;> first | exact fixed _ _ _ _ _ _ _ | simp
+  unfold Wire.frame at hit
+  dsimp only at hit
+  split at hit <;> first | contradiction | exact fixed _ _ _ _ _ _ _ hit | exact vector _ hit | (solve | cases hit) | skip
+  · split at hit
+    · cases hit
+    rcases tail with _ | ⟨_,_ | ⟨_,_⟩⟩ <;> simp [Option.bind_eq_some_iff] at hit
+  · split at hit
+    · cases hit
+    cases tail with
+    | nil => cases hit
+    | cons rhs tail =>
+      dsimp only at hit
+      split at hit
+      · exact fixed _ _ _ _ _ _ _ hit
       cases tail with
-      | nil => contradiction
-      | cons len data => simp [Option.bind_eq_some_iff] at hit
-  · cases tail with
-    | nil => contradiction
-    | cons k args => simpa [List.head?_eq_getElem?] using policy _ _ _ _ _ _ _ _ hit
+      | nil => cases hit
+      | cons => exact fixed _ _ _ _ _ _ _ hit
 
 private theorem release (d : Directory) (defn : Bool) (n : Nat) (h sel : UInt8) (tail : Bytes) (width : Nat) (yes no rest : Bytes)
-    (read : frame d defn n h tail=some (.ordinary (.branch sel width yes no rest))) : tail[1]?=some sel := by
+    (read : frame d defn n h tail=some (.ordinary (.branch sel width yes no rest))) : tail[0]?=some sel := by
   unfold frame at read
+  by_cases call : h = 92 <;> simp only [call,if_true,if_false] at read
+  · cases tail <;> simp [Option.bind_eq_some_iff] at read
+  by_cases batch : h = 93 <;> simp only [batch,if_true,if_false] at read
+  · simp [Option.bind_eq_some_iff] at read
+  by_cases cond : h = 83 <;> simp only [cond,if_true,if_false] at read
+  · cases tail with
+    | nil => cases read
+    | cons =>
+      simp [branch,Option.bind_eq_some_iff] at read
+      grind
   by_cases family : h.toNat/16 != 11
   · simp [family,Option.bind_eq_some_iff] at read
-    exact wire _ _ _ _ _ _ _ read
-  · have pol : h.toNat/16=11 := by simpa using family
-    cases tail with
-    | nil => simp [family] at read
-    | cons k args =>
-      simp only [family,Bool.false_eq_true,if_false] at read
-      split at read
-      · cases read
-      split at read
-      · simp [Option.bind_eq_some_iff] at read
-      split at read
-      · simp [Option.bind_eq_some_iff] at read
+    exact False.elim (wire _ _ _ _ _ _ _ (by simpa using family) read)
+  cases tail with
+  | nil => simp [family] at read
+  | cons k args =>
+    simp only [family,Bool.false_eq_true,if_false] at read
+    split at read
+    · cases read
+    · rename_i live
       split at read
       · exact False.elim (ReleaseControl.bankFrame_ne_ordinary _ _ _ _ read)
       simp [Option.bind_eq_some_iff] at read
       unfold ReleaseControl.policy at read
       split at read
       · exact False.elim (fixed _ _ _ _ _ _ _ read)
-      · exact wire h sel (k::args) _ _ _ _ (by simpa [Wire.frame,pol] using read)
+      rw [Wire.CPolicyFrame.frame_eq] at read
+      split at read
+      · cases read
+      have fmt := policy _ _ _ _ _ _ _ _ read
+      have table : ∀ i : Fin 256, (Wire.CPolicyFrame.format i.val.toUInt8).toNat=5 →
+          ReleaseControl.policyMarker i.val = true := by decide +kernel
+      exact False.elim (live (by simpa using table k.toFin (by simpa using fmt)))
 
 /-- Every scanned IF obtains its conditional source selector from
-exactly the third physical program byte in its own interval. -/
+exactly the second physical program byte in its own interval. -/
 theorem conditionByte (d : Directory) (mode : Bool) (bytes : Bytes) (pc len depth : Nat) (c : UInt8) (h y z : Nat)
-    (hit : source d mode bytes pc len depth=.branch c h y z) : bytes[pc+2]?=some c := by
-  have local_ : ((bytes.drop pc).take len)[2]?=some c := by
+    (hit : source d mode bytes pc len depth=.branch c h y z) : bytes[pc+1]?=some c := by
+  have local_ : ((bytes.drop pc).take len)[1]?=some c := by
     cases part : (bytes.drop pc).take len with
     | nil => simp [source,part] at hit
     | cons hdr tail =>

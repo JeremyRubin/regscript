@@ -19,7 +19,7 @@ structure Steps (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origin
   condition : ∀ refs os f st, holds i refs os f st → ∀ pc len c h y z,
     Positioned (ports s extra) origin pc len os f → reader i pc len refs.length=.branch c h y z →
     Option.Rel (fun g (v : Bool × ReleaseMachine.State) => holds i refs os g v.2 ∧ g (ports s extra).condition=v.1)
-      (run (a.loadCondition (pc+2)) f) (do let (value,t) ← e.source os c st;return (← ValueTest.choose value,t))
+      (run (a.loadCondition (pc+1)) f) (do let (value,t) ← e.source os c st;return (← ValueTest.choose value,t))
   dispatch : ∀ refs os f st, holds i refs os f st → ∀ pc len, Positioned (ports s extra) origin pc len os f →
     Option.Rel (fun g t => holds i refs os g t ∧ Positioned (ports s extra) origin pc len os g)
       (eval a.dispatch f) ((e.debit 1 st).map e.dispatch)

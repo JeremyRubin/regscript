@@ -24,7 +24,7 @@ theorem nestedCall (i : Input s extra) (ops : Arms (M s extra)) (e : Effects Rel
       (runAtom e (fun _ _ _ _ => none) os ifs pc st (.call id)) := by
   obtain ⟨_,wire,part⟩ := TapeBytes.callPrefix _ _ _ _ _ _ _ tok
   have pins := wirePins i refs os f st h pc len _ part
-  rw [TapeBytes.nestedCall (ports s extra) ops _ pc w refs ifs f ⟨pins 0 (by simp),pins 1 (by simp)⟩]
+  rw [TapeBytes.nestedCall (ports s extra) ops _ pc w refs ifs f (pins 0 (by simp))]
   exact .none
 
 theorem nestedBatch (i : Input s extra) (ops : Arms (M s extra)) (e : Effects ReleaseMachine.State)
@@ -34,7 +34,7 @@ theorem nestedBatch (i : Input s extra) (ops : Arms (M s extra)) (e : Effects Re
       (runAtom e (fun _ _ _ _ => none) os ifs pc st (.batch b)) := by
   obtain ⟨wire,rest,part,decoded,_,_⟩ := TapeBytes.batchPrefix _ _ _ _ _ _ _ tok
   have pins := wirePins i refs os f st h pc len _ part
-  rw [TapeBytes.batch (ports s extra) ops true _ pc w refs ifs f ⟨pins 0 (by simp),pins 1 (by simp)⟩,if_pos rfl,runAtom,
+  rw [TapeBytes.batch (ports s extra) ops true _ pc w refs ifs f (pins 0 (by simp)),if_pos rfl,runAtom,
       ReleaseBatch.disabled _ _ _ (ReleaseBatch.read_nonempty decoded) (by intros;rfl)]
   exact .none
 
