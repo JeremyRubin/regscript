@@ -1,4 +1,4 @@
-import RegScript.Nano.Values.ReductionStep
+import RegScript.Nano.Values.ReductionFold
 import RegScript.ReleaseReduction
 import RegScript.ReleaseDigitFields
 import RegScript.ReleaseEqualFields
