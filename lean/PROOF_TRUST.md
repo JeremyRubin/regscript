@@ -1365,6 +1365,10 @@ and the proof of `sourceOrdinary_eq`.
   preserves the exact operand bytes and suffix. The [compiled reader](RegScript/Nano/Program/ConstantShape.lean)
   checks the entire ID before reporting a marker. The [mounted proofs](RegScript/Nano/Mounted/Literal.lean)
   cover ordinary constants, the three assigned IDs and witness arguments.
+  The [tag table proof](RegScript/CSource/Value/ConstantTags.lean)
+  reads the static initializer in the [checked C body](RegScript/Verifier/Source/PackedWalk.lean).
+  The kernel verifies all three rows against the SHA256 digests of
+  the tag names in ID order.
   The [execution checks](RegScript/ExecutionExamples.lean) exercise
   literal lengths through 520 and assigned IDs in main and a routine.
   Propagating a marker from a routine to the whole leaf remains open.

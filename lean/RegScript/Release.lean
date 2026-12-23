@@ -1,5 +1,6 @@
 import RegScript.Packed
 import RegScript.CSource.Clang.Release
+import RegScript.CSource.Value.ConstantTags
 import RegScript.BaseModeProof
 import RegScript.Verifier.Source.Walk
 import RegScript.CSource.Public.Release
