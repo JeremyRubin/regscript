@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.SumLoop
 import Lean.Util.CollectAxioms
 import Lean.Util.FoldConsts
 import RegScript.BankMoves
@@ -126,7 +127,7 @@ run_cmd do
       ``DigitProgram.charge_eq, ``DigitProgram.fill_eq, ``DigitProgram.output_eq,
       ``Physical.slice, ``Physical.Slice.operation_eq, ``Physical.Slice.checked_eq, ``ReleaseMachine.slice_eq,
       ``SliceBuffer.imported, ``SliceBuffer.loop_eq, ``SliceBuffer.fill_eq, ``SliceBuffer.output_eq,
-      ``Physical.sumAbs, ``Physical.Sum.run_eq, ``Physical.Sum.correct,
+      ``Physical.reduceBytes, ``Reduction.imported, ``Reduction.fields_eq, ``Reduction.output_eq,
       ``SumLoop.imported, ``SumLoop.accumulate_eq, ``SumLoop.checked_eq,
       ``Physical.withInputs, ``Physical.Compare.operation_eq, ``Physical.Compare.price,
       ``Physical.withPair, ``Physical.operand_retained, ``PolicyInline.imported,
@@ -415,8 +416,8 @@ run_cmd do
         ``DigitProgram.charge_eq, ``DigitProgram.fill_eq, ``DigitProgram.output_eq,
         ``Physical.slice, ``Physical.Slice.operation_eq, ``Physical.Slice.checked_eq, ``ReleaseMachine.slice_eq,
         ``SliceBuffer.imported, ``SliceBuffer.loop_eq, ``SliceBuffer.fill_eq, ``SliceBuffer.output_eq,
-        ``Physical.sumAbs, ``Physical.Sum.run_eq, ``Physical.Sum.correct,
-        ``SumLoop.imported, ``SumLoop.accumulate_eq, ``SumLoop.checked_eq,
+        ``Physical.reduceBytes, ``Reduction.imported, ``Reduction.fields_eq, ``Reduction.output_eq,
+        ``ReleaseReduction.writeResult_eq, ``ReleaseReduction.bounded, ``ReleaseReduction.fold_bound,
         ``Physical.withInputs, ``Physical.Compare.operation_eq, ``Physical.Compare.price,
         ``Physical.withPair, ``Physical.operand_retained, ``PolicyInline.imported,
         ``PolicyInline.equal_fee, ``PolicyInline.binary_fee, ``PolicyInline.unary_fee,
@@ -474,7 +475,7 @@ run_cmd do
         ``WordStore.write_uint, ``WordStore.put_be, ``ReleaseHashRounds.leaf_eq,
         ``RestrictedC.Verifier.Value.join_bits_source, ``ValueJoin.decoded,
         ``RestrictedC.Verifier.Value.join_source, ``ValueConcat.decoded, ``ValueConcat.charged,
-        ``RestrictedC.Verifier.Value.sum_abs_source, ``ValueSum.decoded,
+        ``RestrictedC.Verifier.Value.reduce_bytes_source, ``ReleaseReduction.reduce,
         ``RestrictedC.Verifier.Value.verify_equal_source, ``VerifyEqual.decoded,
         ``RestrictedC.Verifier.Value.sighash_source,
         ``Sighash.decoded, ``Sighash.lookup_eq, ``Physical.sigHash, ``Physical.writeDigest,

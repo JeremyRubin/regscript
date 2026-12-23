@@ -30,7 +30,7 @@ theorem numberTemporary (s : PresentedFrame.Shape) (extra : Nat) : Temporary s e
 theorem fieldTemporary (s : PresentedFrame.Shape) (extra : Nat) : Temporary s extra (fieldArea s cs extra) :=
   (numberTemporary ..).inside _
 
-theorem sumTemporary (s : PresentedFrame.Shape) (extra : Nat) : Temporary s extra (sumArea s cs extra) :=
+theorem reductionTemporary (s : PresentedFrame.Shape) (extra : Nat) : Temporary s extra (reductionArea s cs extra) :=
   (numberTemporary ..).inside _
 
 theorem Temporary.store {p : Layout k (M s extra)} (tmp : Temporary s extra p) :

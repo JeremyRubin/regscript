@@ -1,3 +1,4 @@
+import RegScript.ReleaseReductionOutput
 import RegScript.ReleaseDigitFields
 import RegScript.CSource.Header.Effects
 import RegScript.ReleaseHashFields
@@ -94,28 +95,16 @@ def joinBits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
     let w ← io.codeByte
     io.write dst (← liftM (joinOut false high low shift w))
 
-def sumOut (fromC : Bool) (v : Bytes) (pivot w : UInt8) : Option Bytes := do
-  guard (v.length ≤ 64)
-  if fromC then CSource.ReleaseFieldOps.sum v pivot w
-  else
-    CSource.ReleaseFieldOps.fixed (v.foldl (fun n x => n+(x.toNat-pivot.toNat)+(pivot.toNat-x.toNat)) 0) w.toNat
-
-theorem sumOut_eq (v : Bytes) (pivot w : UInt8) :
-    sumOut true v pivot w = sumOut false v pivot w := by
-  unfold sumOut
-  simp only [guard, Bool.false_eq_true, ↓reduceIte]
-  split
-  · rename_i h
-    rw [CSource.ReleaseFieldOps.sum_eq v pivot w h]
-  · rfl
-
-def sumAbs (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let v ← readValue fromC ord
-  let pivot ← (ReleaseEffects.choose fromC ord).codeByte
-  let w ← (ReleaseEffects.choose fromC ord).codeByte
-  guard (v.length ≤ (if fromC then ValueSum.program.bound else 64))
-  debit v.length
-  (ReleaseEffects.choose fromC ord).write dst (← liftM (sumOut fromC v pivot w))
+def reduceBytes (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
+  let ops := ReleaseEffects.choose fromC ord
+  let lhs ← ops.codeByte
+  let rhs ← ops.codeByte
+  let flags ← ops.codeByte
+  let left ← ops.source lhs
+  let readRight := if flags.toNat < 128 then pure [] else ops.source rhs
+  let right ← readRight
+  let result ← liftM (ReleaseReduction.output rhs flags left right)
+  ops.write dst result
 
 def verifyEqual (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let a ← (ReleaseEffects.choose fromC ord).source dst.toUInt8
@@ -242,7 +231,7 @@ def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (offset dst : Nat
     let out := if fromC then ValueConcat.output parts (List.replicate 520 0) else parts.flatten
     (ReleaseEffects.choose fromC ord).write dst out
   | .helper .digits => digits fromC ord dst
-  | .helper .sumAbs => sumAbs fromC ord dst
+  | .helper .sumAbs => reduceBytes fromC ord dst
   | .helper .verifyEqual => verifyEqual fromC ord dst
   | .helper .sighash => sigHash fromC host ord offset dst
   | .reject => failure
@@ -398,8 +387,8 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         rw [ValueConcat.charged _ fits, ValueConcat.cost_eq]
       | slice => exact slice_eq ..
       | digits | joinBits | sumAbs | verifyEqual | sighash =>
-        simp [baseTarget, readValue, digits, joinBits, sumAbs, verifyEqual, sigHash, Sighash.select_eq, Sighash.charge, Sighash.output, fetch,
-          digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, VerifyEqual.selector, VerifyEqual.cost_eq,
+        simp [baseTarget, readValue, digits, joinBits, reduceBytes, verifyEqual, sigHash, Sighash.select_eq, Sighash.charge, Sighash.output, fetch,
+          digitsOut_eq, joinChecked_eq, VerifyEqual.selector, VerifyEqual.cost_eq,
           VerifyEqual.equalBytes_eq]
   simp [sourceOrdinary, sourceExecute_route, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, constant_eq, targets,
     HeaderEffects.kind_eq,ReleaseRoute.route_eq,runArm_eq]

@@ -13,7 +13,7 @@ import RegScript.Nano.Hashing.DoubleHashAtom
 import RegScript.Nano.Values.EqualAtom
 import RegScript.Nano.Values.EncodingBoundary
 import RegScript.Nano.Values.DigitsAtom
-import RegScript.Nano.Values.SumAtom
+import RegScript.Nano.Values.ReductionAtom
 import RegScript.Nano.Values.JoinAtom
 import RegScript.Nano.Values.SliceAtom
 import RegScript.Nano.Values.JoinBitsAtom
@@ -47,7 +47,7 @@ inductive DataAtom : Atom → Prop
   | joinBits (h x y shift out : UInt8) (group : h.toNat/16=4) : DataAtom (.ordinary h [x,y,shift,out])
   | join (h count : UInt8) (tags : Bytes) (group : h.toNat/16=6) (extent : count.toNat=tags.length) :
     DataAtom (.ordinary h (count::tags))
-  | sum (h sel pivot out : UInt8) (group : h.toNat/16=10) : DataAtom (.ordinary h [sel,pivot,out])
+  | reduction (h lhs rhs flags : UInt8) (group : h.toNat/16=10) : DataAtom (.ordinary h [lhs,rhs,flags])
   | digits (h hi lo off : UInt8) (group : h.toNat/16=9) : DataAtom (.ordinary h [hi,lo,off])
   | encoding (h k : UInt8) (args : Bytes) (group : h.toNat/16=11) (lo : 44≤k.toNat) (hi : k.toNat≤46)
       (width : args.length=if k.toNat=44 then 1 else 2) : DataAtom (.ordinary h (k::args))
@@ -135,8 +135,8 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
       group positioned tok
   | join head count tags group extent =>
     exact joinAtom i regions (handlers sh s) callee call refs os f st h host head count tags pc len w ifs _ group extent positioned tok
-  | sum head sel pivot out group =>
-    exact sumAtom i regions (handlers sh s) callee call refs os f st h host head sel pivot out pc len w ifs _ group positioned tok
+  | reduction head lhs rhs flags group =>
+    exact reductionAtom i regions (handlers sh s) callee call refs os f st h host head lhs rhs flags pc len w ifs _ group positioned tok
   | digits head hi lo off group =>
     exact digitsAtom i regions (handlers sh s) callee call refs os f st h _ head hi lo off pc len w ifs _
       group positioned tok

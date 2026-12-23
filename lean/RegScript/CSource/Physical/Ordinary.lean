@@ -2,7 +2,7 @@ import RegScript.CSource.Physical.Policy
 import RegScript.CSource.Physical.Compare
 import RegScript.CSource.Physical.Digits
 import RegScript.CSource.Physical.Slice
-import RegScript.CSource.Physical.Sum
+import RegScript.CSource.Physical.Reduction
 import RegScript.CSource.Physical.Chain
 import RegScript.CSource.Physical.Vector
 import RegScript.CSource.Physical.Path
@@ -36,7 +36,7 @@ def base (host : Host) (ord : Option Nat) (offset dst : Nat) (t : BaseExec.Targe
     | slice => exact slice _ _ _ _
     | digits => exact digits _ _
     | joinBits => exact joinBits _ _
-    | sumAbs => exact sumAbs _ _
+    | sumAbs => exact reduceBytes _ _
     | verifyEqual => exact verifyEqual _ _
     | sighash => exact sigHash _ _ _ _
     | join =>

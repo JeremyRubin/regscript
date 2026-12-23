@@ -132,13 +132,13 @@ specialize_service opPolicy from ReleaseMachine.policy using opRunArm_eq, opSlic
 specialize_service opReadValue from ReleaseMachine.readValue using operand_eq
 specialize_service opDigits from ReleaseMachine.digits using choose_eq, Fields.digits_eq, Registers.debit_eq
 specialize_service opJoinBits from ReleaseMachine.joinBits using opReadValue_eq, choose_eq, Fields.join_eq
-specialize_service opSumAbs from ReleaseMachine.sumAbs using opReadValue_eq, choose_eq, Fields.sumAbs_eq, Registers.debit_eq
+specialize_service opReduce from ReleaseMachine.reduceBytes using choose_eq, Fields.reduction_eq
 specialize_service opVerifyEqual from ReleaseMachine.verifyEqual using choose_eq, equalService, Registers.debit_eq, fetchCode_eq
 specialize_service opSigHash from ReleaseMachine.sigHash using choose_eq, Registers.debit_eq
 specialize_service opHashVector from ReleaseMachine.hashVector using choose_eq, chooseSegmentList_eq, Registers.debit_eq, hashCount_eq
 specialize_service opChain from ReleaseMachine.chain using opReadValue_eq, choose_eq, chooseSegments_eq, Registers.debit_eq, hashCount_eq, Rounds.chain_eq
 specialize_service opPath from ReleaseMachine.path using opReadValue_eq, choose_eq, Registers.debit_eq, hashCount_eq, Rounds.path_eq
-specialize_service opBaseTarget from ReleaseMachine.baseTarget using opSlice_eq, opDigits_eq, opJoinBits_eq, opSumAbs_eq, opVerifyEqual_eq, opSigHash_eq, opHashVector_eq, opChain_eq, opPath_eq, choose_eq, chooseSegments_eq, Registers.debit_eq
+specialize_service opBaseTarget from ReleaseMachine.baseTarget using opSlice_eq, opDigits_eq, opJoinBits_eq, opReduce_eq, opVerifyEqual_eq, opSigHash_eq, opHashVector_eq, opChain_eq, opPath_eq, choose_eq, chooseSegments_eq, Registers.debit_eq
 specialize_service opSpecialString from ReleaseMachine.specialString using choose_eq, readCompactCode_eq, Registers.debit_eq
 specialize_service opConstant from ReleaseMachine.constant using opSpecialString_eq, opRunArm_eq
 specialize_service opExecute from ReleaseMachine.execute using opPolicy_eq, opBaseTarget_eq, opConstant_eq, opRunArm_eq

@@ -44,9 +44,9 @@ theorem coreMembership (h : UInt8) (args : Bytes) (form : Core h args) :
   | digits g width =>
     obtain ⟨a,b,c,rfl⟩ := three args width
     exact .digits h a b c g
-  | sum g width =>
+  | reduction g width =>
     obtain ⟨a,b,c,rfl⟩ := three args width
-    exact .sum h a b c g
+    exact .reduction h a b c g
   | path g width =>
     obtain ⟨a,b,c,d,e,rfl⟩ := five args width
     exact .path h a b c d e g

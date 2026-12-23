@@ -15,7 +15,7 @@ inductive Core (h : UInt8) (args : Bytes) : Prop where
   | joinBits (family : h.toNat/16=4) (width : args.length=4)
   | digits (family : h.toNat/16=9) (width : args.length=3)
   | path (family : h.toNat/16=7) (width : args.length=5)
-  | sum (family : h.toNat/16=10) (width : args.length=3)
+  | reduction (family : h.toNat/16=10) (width : args.length=3)
   | hash (field : UInt8) (tail tags : Bytes) (family : h.toNat/16=1)
       (shape : WalkHashOps.HashArgs field tail tags) (bytes : args=field::tail)
   | vector (base : Nat) (n : UInt8) (family : (h.toNat/16=6 ∧ base=0) ∨
@@ -88,7 +88,7 @@ theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
   · simp only [Wire.frame,g] at p;exact .path g (fixed p).2.1
   · simp [Wire.frame,g] at p
   · contradiction
-  · simp only [Wire.frame,g] at p;exact .sum g (fixed p).2.1
+  · simp only [Wire.frame,g] at p;exact .reduction g (fixed p).2.1
   · contradiction
   · simp only [Wire.frame,g] at p;exact .one (.inr g) (fixed p).2.1
   · simp only [Wire.frame,g] at p;obtain ⟨n,a,b⟩ := vectorArgs _ _ _ _ p;exact .vector 4 n (.inr ⟨g,rfl⟩) a b

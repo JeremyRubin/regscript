@@ -1349,7 +1349,7 @@ distinguish the two contracts.
   the loop. A nonzero remainder after the loop prevents the call to
   `rs_write_value`. On success the outgoing span is independent of
   every initial scratch byte. The [release handlers](RegScript/ReleaseFieldOps.lean)
-  use that span for `JOIN_BITS` and `SUM_ABS`. Destination writes
+  use that span for `JOIN_BITS` and `REDUCE`. Destination writes
   are a separate operation.
 * `put_be` writes into its caller's buffer. `PATH` supplies the
   eight-byte bound for the [initial leaf](RegScript/ReleaseHashRounds.lean)
@@ -1425,11 +1425,14 @@ and the proof of `sourceOrdinary_eq`.
   Both sides of the refinement share the Lean decoder and offset
   calculation. This proof does not independently derive those steps
   from the native execution helper.
-* [`SUM_ABS`](RegScript/CSource/Physical/Sum.lean) runs the recovered
-  guard in order. It rejects lengths above 64 before the debit and
-  delays the payload load until after payment. The
-  [accumulator](RegScript/CSource/Value/SumLoop.lean) passes the
-  sum to the checked word writer, which can still reject the width.
+* [`REDUCE`](RegScript/CSource/Physical/Reduction.lean) selects a
+  broadcast byte or a second operand of equal length. The
+  [handler proof](RegScript/CSource/Value/Reduction.lean) checks the
+  imported dispatch and flag decoding. The physical and release
+  models share the reduction arithmetic. The
+  [output proof](RegScript/ReleaseReductionOutput.lean) establishes
+  checked serialization of the bounded result. This does not verify
+  the native SIMD implementation of `rs_reduce`.
 * [`JOIN_BITS`](RegScript/CSource/Value/JoinBits.lean) rejects an
   oversized operand before fetching the shift and width. The
   specification checks the lengths later. `joinChecked_eq` covers

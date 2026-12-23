@@ -1,4 +1,4 @@
-import RegScript.Nano.Walk.Sum
+import RegScript.Nano.Walk.Reduction
 import RegScript.Nano.Walk.Meter
 import RegScript.ReleaseOrdinary
 
@@ -6,7 +6,7 @@ namespace RegScript.NanoBase.WalkFields.Checks
 open OperandFrame ReleaseMachine ControlBranch
 
 private abbrev Grid := StoreFrame.size 8 1
-private abbrev FieldWork := WalkFields.width+(WalkSum.width+ExecMeter.Width)
+private abbrev FieldWork := WalkFields.width+(WalkReduction.width+ExecMeter.Width)
 private abbrev Tail := FieldWork + ProductALU.width
 private abbrev Capacity := 526
 private abbrev Pins := 64 + Capacity*8
@@ -16,10 +16,10 @@ private def store := rest.inside (Product.left Grid Tail)
 private def work := rest.inside (Product.right Grid Tail)
 private def more := work.inside (Product.left FieldWork ProductALU.width)
 private def product := work.inside (Product.right FieldWork ProductALU.width)
-private def fields := more.inside (Product.left WalkFields.width (WalkSum.width+ExecMeter.Width))
-private def math := more.inside (Product.right WalkFields.width (WalkSum.width+ExecMeter.Width))
-private def sum := math.inside (Product.left WalkSum.width ExecMeter.Width)
-private def meter := math.inside (Product.right WalkSum.width ExecMeter.Width)
+private def fields := more.inside (Product.left WalkFields.width (WalkReduction.width+ExecMeter.Width))
+private def math := more.inside (Product.right WalkFields.width (WalkReduction.width+ExecMeter.Width))
+private def reductionScratch := math.inside (Product.left WalkReduction.width ExecMeter.Width)
+private def meter := math.inside (Product.right WalkReduction.width ExecMeter.Width)
 private def counters := store.inside (StoreFrame.counters 8 1)
 
 private def host : ReleaseMachine.Host :=
@@ -42,8 +42,7 @@ private def check (head : UInt8) (args : Bytes) (a b : Bytes) (ord : Option Nat)
   let ports : WalkPayload.Ports Pins _ 8 1 := ⟨src,wire,wire,0,length,store,output fields,fee⟩
   let program := programSlice ports (by decide) length.pin Capacity
   let leaf := if head.toNat/16=10 then
-    WalkSum.plan src wire store
-      (fields.inside (Product.right (Width+Width) Width)) sum (by decide) fee head 0 code.length
+    WalkReduction.plan bytes store fields reductionScratch (by decide) fee head 0 code.length
     else plan store fields product (by decide) fee bytes program (fun _ _ _ => .action .reject) head 0 code.length
   let result := evalVector leaf
     (Vector.ofFn f)
@@ -73,9 +72,11 @@ private def check (head : UInt8) (args : Bytes) (a b : Bytes) (ord : Option Nat)
 #guard check 64 [0,1,7,1] [9] [1] none 0 && check 64 [0,1,1,2] [1] [2] none 0
 #guard check 64 [0,1,64,8] [] [8] none 0 && check 64 [0,1,64,8] [1] [] none 0
 
-#guard check 160 [0,77,2] [3,77,200] [] none 3 && check 160 [0,77,2] [3,77,200] [] none 2
-#guard check 160 [0,0,1] [255,1] [] none 2 && check 160 [0,0,2] [255,1] [] none 2
-#guard check 160 [0,8,8] [] [] none 0 && check 160 [0,8,0] [] [] none 0
-#guard check 160 [0,0,2] (List.replicate 64 255) [] none 64 && check 160 [0,0,2] (List.replicate 65 1) [] none 99
+#guard check 160 [0,77,1] [3,77,200] [] none 0 && check 160 [0,1,139] [3,4] [5,6] none 0
+#guard check 160 [0,0,0] [255,1] [] none 0 && check 160 [0,0,1] [255,1] [] none 0
+#guard check 160 [0,1,147] [1] [2] none 0 && check 160 [0,1,155] [1] [2] none 0
+#guard check 160 [0,1,163] [1] [2] none 0 && check 160 [0,1,171] [1] [2] none 0
+#guard check 160 [0,1,128] [1] [] none 0 && check 160 [0,8,7] [] [] none 0
+#guard check 160 [0,0,48] [1] [] none 0 && check 160 [0,0,1] (List.replicate 65 1) [] none 0
 
 end RegScript.NanoBase.WalkFields.Checks
