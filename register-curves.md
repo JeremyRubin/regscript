@@ -15,7 +15,7 @@
 One Schnorr instruction can check signatures on secp256k1, NIST P-521,
 or a curve whose parameters appear in the committed program. The check
 takes the public key’s x-coordinate and a 32-byte message. The fixed-key
-P-521 example uses an 83-byte program and a 132-byte signature. It costs
+P-521 example uses an 82-byte program and a 132-byte signature. It costs
 3,050 ticks with the named curve. The same check with explicit P-521
 parameters costs 80,271 ticks under the generic arithmetic tariff.
 
@@ -216,17 +216,17 @@ fixed and use the raw program in each witness.
 
 | Depth-one spend | Program bytes | Signature bytes | Ticks spent | Contribution, CU | Transaction weight |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| secp256k1, ID 0 | 50 | 64 | 242 | 315 (default) | 529 WU |
-| secp256k1, explicit parameters | 243 | 64 | 10,147 | 2,537 | 722 WU |
-| P-521, initial selection | 83 | 132 | 3,050 | 763 | 630 WU |
-| P-521, ID 1 | 86 | 132 | 3,051 | 763 | 633 WU |
-| P-521, explicit parameters | 482 | 132 | 80,271 | 20,068 | 1,031 WU |
-| Finney-384, explicit parameters | 355 | 96 | 30,511 | 7,628 | 868 WU |
+| secp256k1, ID 0 | 49 | 64 | 242 | 314 (default) | 528 WU |
+| secp256k1, explicit parameters | 242 | 64 | 10,147 | 2,537 | 721 WU |
+| P-521, initial selection | 82 | 132 | 3,050 | 763 | 629 WU |
+| P-521, ID 1 | 85 | 132 | 3,051 | 763 | 632 WU |
+| P-521, explicit parameters | 481 | 132 | 80,271 | 20,068 | 1,030 WU |
+| Finney-384, explicit parameters | 354 | 96 | 30,511 | 7,628 | 867 WU |
 
 Each program declares zero memory regions and zero routines. The named secp256k1
 spend uses the default contribution. The other five commit their compute
 in the directory. All six omit the annex. The initial P-521 example
-has a 252-byte witness and leaves two ticks from its 763 CU reservation.
+has a 251-byte witness and leaves two ticks from its 763 CU reservation.
 
 The signed browser examples use the preceding draft's bytecode. From
 `demo`, run `python3 -B -m curves.run default-p521` to sign and

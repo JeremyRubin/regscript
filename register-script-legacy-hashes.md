@@ -92,7 +92,7 @@ double SHA-256.
 ## Test vectors
 
 Each main fragment writes a digest to `r0` in the proposed extension
-leaf. Prefix it with `00 00` for an empty memory region and routine directory,
+leaf. Prefix it with `00` for an empty directory,
 and supply an empty witness stream. With input `abc`, first load `r0`
 with `20 03 61 62 63`, then select it with `00` in place of `20`.
 
