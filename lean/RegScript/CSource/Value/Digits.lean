@@ -29,8 +29,8 @@ private def capacity : Tree → Option Nat
     size n
   | _ => none
 
-private def checks : Tree → Option Value.DigitsSpec
-  | .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [limits,cap],pay] => do
+private def checks (limits : Tree) : Tree → Option Value.DigitsSpec
+  | .node "BinaryOperator ||:int" [cap,pay] => do
     let (widths,n₁,n₂) ← range "count" limits
     let (input,w₁,w₂) ← range "width" widths
     guard (reads input && extent "count" (← failedDebit pay))
@@ -62,9 +62,9 @@ private def extract (tree : Tree) : Option Value.DigitsSpec := do
   let [.node "DeclStmt" [.node "VarDecl value:RsSpan" []],
        .node "DeclStmt" [.node "VarDecl offset:uint8_t" [],.node "VarDecl width:uint8_t" [],
          .node "VarDecl count:uint8_t" [],.node "VarDecl result:uint8_t[64]" []],
-       test,fill,.node "ReturnStmt" [write]] ← handler "digits" tree | none
+       .node "IfStmt" [_,_,flat],test,fill,.node "ReturnStmt" [write]] ← handler "digits" tree | none
   guard (loop fill && extent "count" (← writeSpan (array "result" 64) write))
-  checks (← DirectoryLoop.reject test)
+  checks (← DirectoryLoop.reject flat) (← DirectoryLoop.reject test)
 
 def decode := decodeHandler extract Value.DigitsSpec.handler
 

@@ -89,8 +89,8 @@ static bool digits(Machine *m, Reader *r, unsigned dst)
     uint8_t offset, width, count, result[64];
     if (m->deques) {
         uint8_t hi, lo;
-        if (!rs_byte(r, &hi) || !rs_byte(r, &lo) || !rs_byte(r, &offset) ||
-                !rs_source(m, hi >> 1, &value)) return false;
+        if (!rs_byte(r, &hi) || !rs_byte(r, &lo) || !rs_byte(r, &offset) || !rs_source(m, hi >> 1,
+                &value)) return false;
         count = (((hi & 1) << 5) | (lo >> 3)) + 1;
         width = (lo & 7) + 1;
     } else if (!rs_operand(m, r, &value) || !rs_byte(r, &offset) || !rs_byte(r, &width) ||
