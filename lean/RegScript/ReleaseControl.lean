@@ -60,6 +60,16 @@ def policyMarker (k : Nat) : Bool :=
   !(k=0 || k=22 || k=23) && !(k=12 || (176≤k && k≤191)) &&
     !(64≤k && k≤166) && (k=3 || (13≤k && k≤20) || (24≤k && k≤35) || 47≤k)
 
+/-- The header width includes the opcode prefix and selector before
+the two CompactSize fields. Packed IF uses a single header byte. -/
+def branch (args : Bytes) (prefixBytes : Nat := 1) : Option Wire.Frame := do
+  let cond :: sizes := args | none
+  let (t, sizes) ← VM.readCompact sizes
+  let (f, bodies) ← VM.readCompact sizes
+  let (yes, rest) ← Wire.span t bodies
+  let (no, rest) ← Wire.span f rest
+  return .branch cond (prefixBytes + 1 + Wire.compactWidth t + Wire.compactWidth f) yes no rest
+
 def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
     (tail : Bytes) : Option Frame := do
   if header = 0x5c then
@@ -71,6 +81,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
     guard (!definition ∧ loops < RoutineDepth.repeatLimit)
     let (batch, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) tail
     return .special (.batch batch) rest
+  if header = 0x53 then return .ordinary (← branch tail)
   let dst := header.toNat % 16
   if header.toNat / 16 != 11 then return .ordinary (← Wire.frame header tail)
   let k :: rest := tail | none

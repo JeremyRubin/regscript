@@ -86,6 +86,7 @@ def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
       guard (HeaderBatch.plan.allows definition loops)
       let (batch, rest) ← BatchRead.checked d.routines.length d.banks.length (520000-d.bankBytes) mem r
       return .special (.batch batch) rest
+  else if h = 0x53 then (ScanControl.branchWithPrefix 1 mem r).map .ordinary
   else match route h with
   | .marker => some (.ordinary .success)
   | .loop => (ScanControl.repeatFrame mem r).map .ordinary
@@ -133,6 +134,10 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
   · rw [if_pos batch, if_pos batch, HeaderCompletion.scan_eq HeaderBatch.result_eq]
     simp only [BatchRead.checked_eq live, guard, HeaderBatch.allows_eq]
   rw [if_neg batch, if_neg batch]
+  by_cases conditional : h = 0x53
+  · rw [if_pos conditional,if_pos conditional,ScanControl.branch_prefix_eq 1 live narrow]
+    cases ReleaseControl.branch (r.unread mem) 1 <;> rfl
+  rw [if_neg conditional,if_neg conditional]
   cases sel : route h <;> rw [sel] at spec
   case marker =>
     obtain hs | ⟨f, ne⟩ | eq := spec

@@ -66,6 +66,10 @@ theorem frameBound (d : Directory) (k loops : Nat) (h : UInt8) (tail : Bytes) (f
     rw [show 520000-(520000-min (520000-d.bankBytes) (4*k)) = min (520000-d.bankBytes) (4*k) from available d k,
       readBound _ _ _ _ _ _ _ got]
     by_cases cap : b.banks.length ≤ k <;> simp [width,atom,cap]
+  by_cases cond : h = 0x53 <;> simp only [cond,if_true,if_false] at ok ⊢
+  · simp only [bind,Option.bind_eq_some_iff] at ok
+    obtain ⟨fr,read,eq⟩ := ok
+    cases eq; simp [read,width]
   by_cases base : h.toNat / 16 != 11
   · simp only [base,if_true] at ok ⊢
     simp only [bind,Option.bind_eq_some_iff] at ok

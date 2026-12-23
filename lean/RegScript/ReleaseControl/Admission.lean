@@ -69,6 +69,8 @@ private theorem admission (d : Directory) (definition : Bool) (loops : Nat)
     obtain ⟨_,_,⟨b,after⟩,read,hit⟩ := got
     cases hit
     exact read
+  by_cases cond : h = 0x53 <;> simp only [cond,if_true,if_false] at got
+  · simp [Option.bind_eq_some_iff] at got
   split at got
   · simp [bind, Option.bind_eq_some_iff] at got
   · cases tail with

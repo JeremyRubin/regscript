@@ -10,6 +10,8 @@ theorem loop_operands (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) 
   · cases tail <;> simp [Option.bind_eq_some_iff] at read
   by_cases batch : h = 0x5d <;> simp only [batch, if_true, if_false] at read
   · simp [Option.bind_eq_some_iff] at read
+  by_cases cond : h = 0x53 <;> simp only [cond,if_true,if_false] at read
+  · cases tail <;> simp [branch,Option.bind_eq_some_iff] at read
   by_cases family : h.toNat / 16 != 11
   · simp [family, Option.bind_eq_some_iff] at read
     exact CSource.ExecuteControl.loop_operands read

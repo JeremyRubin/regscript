@@ -85,6 +85,20 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
       simp [rd, Option.bind_eq_some_iff] at ok
       obtain ⟨_, rfl⟩ := ok
       exact partition_suffix (ReleaseBatch.read_suffix rd)
+  by_cases conditional : h = 0x53 <;> simp only [conditional, if_true, if_false] at ok
+  · cases tail with
+    | nil => cases ok
+    | cons cond lengths =>
+      simp [branch,Option.bind_eq_some_iff] at ok
+      obtain ⟨_,⟨t,afterT,ht,fLen,bodies,hf,yes,afterYes,hy,no,rest,hn,rfl⟩,rfl⟩ := ok
+      obtain ⟨tp,tw,rfl⟩ := Wire.compact_prefix _ _ _ ht
+      obtain ⟨fp,fw,rfl⟩ := Wire.compact_prefix _ _ _ hf
+      refine ⟨cond :: tp ++ fp, ?_, ?_⟩
+      · simp; omega
+      · simp [Wire.span] at hy hn
+        obtain ⟨_,rfl,rfl⟩ := hy
+        obtain ⟨_,rfl,rfl⟩ := hn
+        simp [-List.drop_drop]
   by_cases family : h.toNat / 16 != 11
   · simp [family, Option.bind_eq_some_iff] at ok
     obtain ⟨g, framed, rfl⟩ := ok
