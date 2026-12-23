@@ -12,7 +12,8 @@ private def routineFields := [("body","RsSpan"), ("repeats","unsigned int"),
 
 private def dequeFields := [("banks","DequeBank[64]"), ("has_arrays","_Bool"),
   ("count","unsigned int"), ("routine_count","unsigned int"), ("bank_bytes","unsigned int"),
-  ("max_cursors","unsigned int"), ("ages","uint8_t *"), ("routines","const DequeRoutine *"),
+  ("max_cursors","unsigned int"), ("default_lengths","uint16_t *"),
+  ("ages","uint8_t *"), ("routines","const DequeRoutine *"),
   ("arena","uint8_t *")]
 
 /-- The two translation units share the descriptors populated by the
