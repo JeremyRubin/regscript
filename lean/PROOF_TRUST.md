@@ -1365,24 +1365,30 @@ and the proof of `sourceOrdinary_eq`.
   minimality and proves that the long program encoding recovers its
   22-bit start and 10-bit length. The [compiled scanner](RegScript/Nano/Program/CompiledScan.lean)
   checks the short form. The [extended form checks](RegScript/Nano/Program/SliceShape.lean)
-  run in the contextual reader. These proofs cover framing. The
-  execution proofs below still use the earlier SLICE operand layout.
+  run in the contextual reader. The [release interpreter](RegScript/ReleaseSliceExecution.lean)
+  uses the same field decoder for execution. Main and routines read
+  PROGRAM at absolute offsets in the decoded leaf. The [read schedule](RegScript/ExecutionRange.lean)
+  visits the instruction before the source range. The mounted circuit
+  still uses the earlier SLICE operand layout.
 * [`field`](RegScript/CSource/Value/Field.lean) reads the next byte
   only for a spanning field. For widths 1 through 8, the proof derives
   both address and shift bounds from the field fitting the input.
   [`DIGITS`](RegScript/CSource/Value/Digits.lean) and
   [`SLICE`](RegScript/CSource/Value/Slice.lean) use this reader.
-* [`DIGITS`](RegScript/CSource/Physical/Digits.lean) and
-  [`SLICE`](RegScript/CSource/Physical/Slice.lean) keep the input
-  span across the remaining header reads and the debit.
+* [`DIGITS`](RegScript/CSource/Physical/Digits.lean) keeps the input span across the remaining header reads and the debit.
   [`Source.consume`](RegScript/CSource/Physical/Consume.lean) proves
   that the later load sees the same bytes, even if the destination
   will overwrite them. The [digit loop](RegScript/CSource/Value/DigitLoop.lean)
   and [slice stores](RegScript/CSource/Value/SliceOutput.lean) start
   from arbitrary scratch bytes. Each returns exactly the initialized
   prefix and preserves the rest of the buffer. A zero-length byte
-  slice skips both pointer calculations. The SLICE wrapper still
-  spells out the header reads, indexed start and validity test.
+  slice skips both pointer calculations.
+* The [physical SLICE action](RegScript/CSource/Physical/Slice.lean)
+  pays for the output before loading the scalar input. PROGRAM reads
+  bypass scalar scratch and write the bounded subrange directly.
+  Both sides of the refinement share the Lean decoder and offset
+  calculation. This proof does not independently derive those steps
+  from the native execution helper.
 * [`SUM_ABS`](RegScript/CSource/Physical/Sum.lean) runs the recovered
   guard in order. It rejects lengths above 64 before the debit and
   delays the payload load until after payment. The

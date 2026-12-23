@@ -1,3 +1,4 @@
+import RegScript.CSource.Physical.Slice
 import RegScript.CSource.Hash.PolicyBuffers
 import RegScript.CSource.Physical.Lowering
 import RegScript.CSource.Physical.Forward
@@ -216,6 +217,6 @@ def policy (host : Host) (ords : List Nat) (offset dst : Nat) :
     Action ctx (ReleaseMachine.sourcePolicy host ords offset dst) := by
   unfold ReleaseMachine.sourcePolicy HeaderProgram.policyCall
   normalizeOpcode
-  repeat' first | exact policyArm _ _ _ _ _ | opcodeStep
+  repeat' first | exact slice _ _ _ _ | exact policyArm _ _ _ _ _ | opcodeStep
 
 end RegScript.CSource.Physical

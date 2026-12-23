@@ -1,4 +1,3 @@
-import RegScript.ReleaseSliceExecution
 import RegScript.ReleaseHashFields
 import RegScript.CSource.Hash.Vector
 import RegScript.CSource.Value.Join
@@ -14,19 +13,6 @@ namespace RegScript.ReleaseMachine
 open VM CSource
 
 def readValue (fromC : Bool) (ord : Option Nat) : Op Bytes := ReleaseEffects.operand fromC ord
-
-def slice (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let flags ← (ReleaseEffects.choose fromC ord).codeByte
-  let v ← (ReleaseEffects.choose fromC ord).source (flags &&& (if fromC then ValueSlice.rules.selector else 63))
-  let start := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
-  let len := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
-  let out ← (ReleaseEffects.choose fromC ord).codeByte
-  let indexed := if fromC then ValueSlice.rules.indexed else 64
-  let iter ← if flags &&& indexed != 0 then liftM ord else pure 0
-  let bytes := if fromC then ValueSlice.bytes flags else decide (flags ≥ 128)
-  let result ← liftM (sliceOut fromC v bytes (start + iter*len) len out.toNat)
-  debit (if fromC then ReleaseFieldOps.sliceCharge out else units out.toNat)
-  (ReleaseEffects.choose fromC ord).write dst result
 
 def digitsOut (fromC : Bool) (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) : Option Bytes := do
   if fromC then guard (ValueDigits.fits off w.toNat n v.length)
@@ -239,7 +225,7 @@ def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (offset dst : Nat
       | some .chain => chain fromC (if fromC then Price.chain .word64 else Compute.chain) host ord dst
       | none => failure
     else failure
-  | .helper .slice => slice fromC ord dst
+  | .helper .slice => slice fromC host.program .short ord dst
   | .helper .joinBits => joinBits fromC ord dst
   | .helper .join => do
     let parts ← ReleaseEffects.segments fromC ord
@@ -388,10 +374,10 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         apply bind_same; intro parts
         apply after_guard; intro fits
         rw [ValueConcat.charged _ fits, ValueConcat.cost_eq]
-      | slice | digits | joinBits | sumAbs | verifyEqual | sighash =>
-        simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, Sighash.select_eq, Sighash.charge, Sighash.output, fetch,
-          ValueSlice.masks, ValueSlice.bytes_eq, ReleaseFieldOps.sliceCharge_eq,
-          sliceOut_eq, digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, VerifyEqual.selector, VerifyEqual.cost_eq,
+      | slice => exact slice_eq ..
+      | digits | joinBits | sumAbs | verifyEqual | sighash =>
+        simp [baseTarget, readValue, digits, joinBits, sumAbs, verifyEqual, sigHash, Sighash.select_eq, Sighash.charge, Sighash.output, fetch,
+          digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, VerifyEqual.selector, VerifyEqual.cost_eq,
           VerifyEqual.equalBytes_eq]
   simp [sourceOrdinary, sourceExecute_route, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, targets]
 

@@ -33,7 +33,7 @@ def base (host : Host) (ord : Option Nat) (offset dst : Nat) (t : BaseExec.Targe
   | reject => exact failAction
   | helper helper =>
     cases helper with
-    | slice => exact slice _ _
+    | slice => exact slice _ _ _ _
     | digits => exact digits _ _
     | joinBits => exact joinBits _ _
     | sumAbs => exact sumAbs _ _

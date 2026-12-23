@@ -24,4 +24,28 @@ theorem sliceOut_eq (v : Bytes) (bytes : Bool) (start len out : Nat) :
     simp only [sliceOut, guard, good, ↓reduceIte]
     rfl
 
+/-- PROGRAM addresses the whole decoded leaf. The only narrowing to
+one byte is for a scalar result that fits the scalar scratch buffer. -/
+def slice (fromC : Bool) (program : Bytes) (form : ReleaseSliceFields.Form)
+    (ord : Option Nat) (dst : Nat) : Op Unit := do
+  let raw ← ReleaseEffects.takeCode fromC (ReleaseSliceFields.size form)
+  let spec ← liftM (ReleaseSliceFields.decode form raw)
+  let start ← liftM (spec.offset ord)
+  guard (0 < spec.width ∧ spec.width ≤ 520)
+  if spec.program then
+    debit (units spec.width)
+    guard (start + spec.length ≤ program.length)
+    (ReleaseEffects.choose fromC ord).write dst ((program.drop start).take spec.length)
+  else
+    guard (spec.width ≤ 255)
+    let width := spec.width.toUInt8
+    debit (if fromC then ReleaseFieldOps.sliceCharge width else units width.toNat)
+    let v ← (ReleaseEffects.choose fromC ord).source spec.selector
+    let out ← liftM (sliceOut fromC v spec.bytes start spec.length width.toNat)
+    (ReleaseEffects.choose fromC ord).write dst out
+
+theorem slice_eq (program : Bytes) (form : ReleaseSliceFields.Form) (ord : Option Nat) (dst : Nat) :
+    slice true program form ord dst = slice false program form ord dst := by
+  simp [slice,ReleaseFieldOps.sliceCharge_eq,sliceOut_eq]
+
 end RegScript.ReleaseMachine

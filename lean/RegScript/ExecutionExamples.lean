@@ -73,6 +73,33 @@ private def run (slot : UInt8) (base : Nat) (main : Bytes) (stream : Bytes := []
   let (s,f) ← ExecutionReads.body host code stream 1000000 watch 0
   return (s.dispatched, f)
 
+-- The host supplies no program bytes. Main and callees must both see
+-- the full leaf, including its directory.
+private def output (code : Bytes) (ticks : Nat := 100) : Option Bytes :=
+  (ReleaseInterpreter.run host code [] ticks).map fun s => s.registers 0
+
+#guard output [0,0x30,0x8f,0,5] 2 == some [0,0x30,0x8f,0,5]
+#guard output [0,0x30,0x8f,0,5] 1 == none
+#guard output [0,0x30,0x8f,1,5] == none
+#guard output [8,4,0x30,0x8f,0,8,0x5c,0] == some [8,4,0x30,0x8f,0,8,0x5c,0]
+#guard output [0,0x30,0xcf,0,1] == none
+#guard output [0,0x50,1,4,0x30,0xcf,0,1] == some [0x50]
+#guard output [0,0x30,0x8f,1,1,0x30,0,0,4] == some [3]
+#guard output [0,0x30,0x8f,1,1,0x30,0x10,0,4] == some [0,3]
+#guard output [0,0x30,0x8f,1,1,0xb0,0,0,0,4,3] == some [0,0,3]
+
+private def longLeaf := [8,128,2] ++ padding 256 ++ [0xb0,0x16,0,4,0,2]
+#guard output longLeaf == some ((longLeaf.drop 256).take 2)
+
+-- Both byte ranges fit in the leaf. Only 520 fits the destination.
+private def wideLeaf (lo : UInt8) : Bytes :=
+  [8,136,4] ++ padding 520 ++ [0xb0,0x16,0,0,2,lo]
+#guard output (wideLeaf 8) 1000 == some ((wideLeaf 8).take 520)
+#guard output (wideLeaf 9) 1000 == none
+
+#guard run 0 boundary [0x30,0x8f,0,5] == none
+#guard run 1 boundary [0x30,0x8f,0,5] == some (1,64)
+
 -- The witness selects the call to alias 1. The same schedule
 -- accepts the skipped arm and rejects a call to an overwritten page.
 private def branch : Bytes := [0,8,0x53,0,2,0,0x5c,1]

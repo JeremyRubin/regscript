@@ -165,7 +165,12 @@ private theorem policyBound (host : Host) (ords : List Nat) (op : UInt8) (dst : 
     Bounded (runArm false host ords op dst arm) := by
   cases arm <;> simp only [runArm,Bool.false_eq_true,if_false,ReleaseEffects.choose_eq,ReleaseEffects.takeCode_eq,
     ReleaseEffects.compactCode_eq,effectCode,effectTake,effectCompact,effectWrite] <;> fuel_steps
-attribute [local simp] policyBound
+private theorem sliceBound (program : Bytes) (form : ReleaseSliceFields.Form) (ord : Option Nat) (dst : Nat) :
+    Bounded (slice false program form ord dst) := by
+  simp only [slice,ReleaseEffects.choose_eq,ReleaseEffects.takeCode_eq,effectSource,effectWrite,
+    Bool.false_eq_true,if_false]
+  fuel_steps
+attribute [local simp] policyBound sliceBound
 private theorem policyExecution (host : Host) (ords : List Nat) (offset dst : Nat) : Bounded (policy host ords offset dst) := by
   unfold policy;fuel_steps
 
@@ -173,7 +178,7 @@ private theorem baseExecution (host : Host) (ord : Option Nat) (offset dst : Nat
     Bounded (baseTarget false host ord offset dst arm) := by
   cases arm with
   | helper k =>
-    cases k <;> simp only [baseTarget,hashVector,ReleaseHashFields.read,ReleaseEffects.segmentList_eq,path,chain,withIndex,slice,joinBits,digits,sumAbs,verifyEqual,sigHash,hashCount,
+    cases k <;> simp only [baseTarget,hashVector,ReleaseHashFields.read,ReleaseEffects.segmentList_eq,path,chain,withIndex,joinBits,digits,sumAbs,verifyEqual,sigHash,hashCount,
       getCache,changeCache,ReleaseEffects.choose_eq,ReleaseEffects.takeCode_eq,ReleaseEffects.segments_eq,effectCode,effectTake,effectSource,effectWrite,
       Bool.false_eq_true,if_false] <;> fuel_steps
   | read | reject => simp only [baseTarget,ReleaseEffects.choose_eq,effectCode,effectTake,effectWrite];fuel_steps
