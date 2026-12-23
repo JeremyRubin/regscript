@@ -711,9 +711,12 @@ does not fit the requested output width.
 | Assembly | Execution |
 | --- | --- |
 | <a id="op-hash"></a>`HASH (dst:dest) (n:u8[1..32]) (segments:vector)` | Hash the concatenated segments with SHA256 and return the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
-| `HASH256 (dst:dest) (src:scalar)` | Return SHA256 of the 32-byte SHA256 digest of the source. |
 | `CHAIN (dst:dest) (state:scalar[n]) (start:scalar[0..8]) (end:u8) (widths:width-pair) (segments:vector)` | Apply an addressed hash chain as defined below. |
 | `PATH (dst:dest) (prefix:scalar) (index:scalar[0..8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | Fold an addressed binary Merkle path as defined below. |
+
+For double SHA256, hash the full first digest. For example,
+`HASH r0 32 r1 r2; HASH r0 32 r0;` computes double SHA256 of
+`r1 || r2` without storing the concatenation.
 
 ###### Addressed hashing
 
@@ -1130,7 +1133,6 @@ bytes. A zero length fails when the loop executes.
 | `LT (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 07 scalar(a) scalar(b)` |
 | `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..520]) (rhs:reduction-source) (out:u8[1..8])` | `a0+dst scalar(lhs) rhs mode_width` |
 | `HASH (dst:dest) (n:u8[1..32]) (segments:vector)` | `10+dst width_count [q] selectors` |
-| `HASH256 (dst:dest) (src:scalar)` | `b0+dst 0e scalar(src)` |
 | `CHAIN (dst:dest) (state:scalar[n]) (start:scalar[0..8]) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst scalar(state) scalar(start) end widths vector(segments)` |
 | `PATH (dst:dest) (prefix:scalar) (index:scalar[0..8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
 
@@ -1330,7 +1332,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `80–8f` or `f0–ff` | None required | 32 headers in two unused primary families |
 | `51`, `54`, `5e–5f`, or `cf` | None required | Five unused headers in families `5` and `c` |
-| `b0–bf` | `03`, `0d`, `0f–14`, `18–23`, `2f–3f`, `a7–af`, or `c0–ff` | 110 unassigned operations, each with all 16 low nibbles |
+| `b0–bf` | `03`, `0d–14`, `18–23`, `2f–3f`, `a7–af`, or `c0–ff` | 111 unassigned operations, each with all 16 low nibbles |
 
 On reading the first complete marker in a routine or main, stop the
 scan and accept the whole leaf, even in an unused routine or unselected
@@ -1439,7 +1441,6 @@ length `L` of those segments.
 | `UNPACK`, `PACK` | `U(max(input bytes, output bytes))` |
 | `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | `U(sum of operand byte lengths)` |
 | `XOR`, `AND`, `OR`, `INVERT`, `BYTEREV` | `U(sum of operand byte lengths)`, charged before producing the result |
-| `HASH256` | `1 + B(input bytes) + 1 + B(32)` |
 | `MUL` | 1 for the full product, including both writes |
 | `MULADD` | 2 for the product, both additions and both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
@@ -1602,7 +1603,7 @@ Of the 37 one-byte `SUCCESS` headers, 32 form two complete families,
 `80–8f` and `f0–ff`. Each leaves room for a future instruction to
 select any register or `push(m0)` in its first byte. Compared with
 a two-byte header, this saves one byte per encoded occurrence.
-Family `b` has 110 unassigned operation bytes. The
+Family `b` has 111 unassigned operation bytes. The
 [wide loop proposal](register-script-widerepeat.md) uses the separate
 header `51`.
 
@@ -1900,6 +1901,7 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `a0 20 00 30 52 20` | Succeed at reserved reduction code 6 before the failing `VERIFY`. |
 | `a0 20 f0` | Fail during the scan. The final mode and width byte is missing. |
 | `b0 03` | Succeed at the unassigned operation byte. |
+| `bf 0e` | Succeed at the unassigned operation byte. No source selector is required. |
 | `53 12 00 02 52 20` | Succeed. The immediate `b2` selects the empty true arm. |
 | `20 01 80 53 00 00 00` | Fail on execution. The register holds one byte instead of eight. |
 | `20 01 80 52 00` | Succeed. The byte `80` passes `VERIFY`. |
