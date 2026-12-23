@@ -1428,7 +1428,7 @@ length `L` of those segments.
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
 | `CONST`, `SPECSTR`, `ARG`, `MOVE` | `U(value bytes)` |
-| `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `PUSHFRONT`, `POP`, `POPFRONT`, and each inline memory source | `U(value bytes)` for each explicit operation or inline source |
+| `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `PUSHFRONT`, `POP` and `POPFRONT` | `U(value bytes)` |
 | `COUNT`, `CALL` | Zero beyond dispatch and instructions executed by the callee |
 | `LOAD32` | 1 |
 | `LOADCOMPACT`, `PACKCOMPACT` | `U(CompactSize encoding bytes)` |
@@ -1441,6 +1441,13 @@ length `L` of those segments.
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
 | `READ`, `JOIN_BITS`, both forms of `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `REDUCE`, `IF`, `TIMELOCK` | Zero |
+
+An inline memory selector (`40–7f`) costs the same as a register
+selector. Resolving it adds no ticks. The instruction's own charges
+and any vector traversal charges still apply. For example,
+`REDUCE L1 r0 m0[0] m0[1] 8;` costs one tick even for two 520-byte
+inputs. An explicit `BREAD` of one such value costs 66 ticks including
+dispatch.
 
 The destination `push(m0)` and vector groups `pop(m0):N` pay the
 containing instruction's charges.
@@ -1546,10 +1553,12 @@ The 4,000,000 CU cap limits admitted execution to 16,000,000 ticks per
 block. Transaction-hash construction, decoding and ordinary Bitcoin
 validation have their own costs. [Measurements and limits](studies/normalized-ops/executed-work.md)
 
+An instruction can read an inline source directly from its memory
+slot without copying it into a register. A memory entry used as a
+word must contain eight bytes, with no address alignment requirement. Implementations
+can decode the bytes in big-endian order at any slot offset.
+
 The dispatch tick covers every `REDUCE` mode through 520 byte pairs.
-For example, `REDUCE L1 r0 r1 r2 8;` costs one tick at any valid
-length. As for other instructions, replacing `r1` with `m0[0]` adds
-the inline source charge, `U(n)` ticks for a value of `n` bytes.
 [Byte reduction measurements](studies/arithmetic/reduce.md)
 
 The named Schnorr prices include dispatch and cost 200 ticks for
@@ -1874,6 +1883,7 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `b0 40 f0` | Fail during the scan. The second age byte is missing. |
 | `53 11 00 04 b0 40 f0 ff` | Succeed after execution. Both age bytes are data in the skipped arm. |
 | `54 52 20` | Succeed at the one-byte marker before reaching `VERIFY`. |
+| `2f 01 11 a0 40 40 00` | Succeed. With the directory prefix, charge one entry tick, two for `CONST` and one for `REDUCE`, totaling four ticks. |
 | `a0 22 ff 01 c0 82 01 fe` | Succeed. `L1` sums two distances of 255. |
 | `a0 22 ff 00` | Fail on execution. The sum 510 does not fit in one byte. |
 | `a0 22 11 80` | Fail on execution. The one-byte string `b1` cannot pair with `z2`. |

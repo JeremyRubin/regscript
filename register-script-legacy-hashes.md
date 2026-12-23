@@ -50,8 +50,7 @@ destination, and failure rules.
 | `bD 0f a` | `HASH160 a` | RIPEMD-160 of the 32 raw bytes of SHA-256 of `a` | `1 + B(L) + 1 + B(32) + 1` |
 
 Here `B(L) = ceil((L + 9)/64)` counts padded compression blocks.
-Add the base
-dispatch unit and any inline memory source charge. For an empty operand
+Add the base dispatch unit. For an empty operand
 selected with `20` and a register destination, the total charges are 4,
 3 and 6 units respectively. [Base work accounting](register-script.md#work-accounting)
 

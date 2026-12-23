@@ -28,8 +28,8 @@ the largest 520-byte medians by 16 million gives 0.34 s with NEON,
 disabled. These projections allocate every tick to register reductions.
 Loops can reuse the same encoded instructions even without compression.
 
-Actual programs also pay for entry, loop control and any inline memory
-sources. The timings exclude VM dispatch, selector resolution, debit,
+Actual programs also pay for entry and loop control. Inline memory
+sources cost the same as registers. The timings exclude VM dispatch, selector resolution, debit,
 result encoding and storage. These projections estimate kernel time
 only. Full VM measurements across CPUs remain necessary.
 
