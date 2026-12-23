@@ -18,40 +18,49 @@ theorem paidWrite (dst cost : Nat) (v : Bytes) (st : State) :
       failure,WalkPayload.frameResult,List.isEmpty_nil,Nat.add_zero]
   all_goals first | rfl | exact bind_pure_comp (m:=Option) Prod.snd _
 
-set_option linter.unusedSimpArgs false in
-/-- DIGITS reads one ordinary selector, then consumes the start, field
-width and count bytes and pays one unit for each emitted digit. -/
-theorem digitsSource (host : Host) (os : List Nat) (pc : Nat) (h sel off width count : UInt8) (st : State)
+/-- Decode the packed selector and dimensions before looking up the
+source. Each emitted digit costs one unit. -/
+theorem digitsSource (host : Host) (os : List Nat) (pc : Nat) (h hi lo off : UInt8) (st : State)
     (family_ : h.toNat/16=9) (fit : StoreFrame.fits bs cs st) :
-    ordinary host os pc h [sel,off,width,count] st=
-      (ReleaseMachine.source os.head? sel {st with code:=[off,width,count]}).bind fun a =>
-        if 0<width.toNat ∧ width.toNat≤8 ∧ 0<count.toNat ∧ count.toNat≤64 ∧ off.toNat+width.toNat*count.toNat≤8*a.1.length then
-          (WalkMeter.chargeState {a.2 with code:=[]} count.toNat 0).bind fun t =>
-            (ReleaseMachine.write (h.toNat%16) (splitValue a.1 off.toNat width.toNat count.toNat) t).map Prod.snd
+    let fields := ReleaseDigitFields.decode hi lo
+    let width := fields.width
+    let count := fields.count
+    ordinary host os pc h [hi,lo,off] st=
+      (ReleaseMachine.source os.head? fields.source {st with code:=[]}).bind fun a =>
+        if off.toNat+width.toNat*count≤8*a.1.length then
+          (WalkMeter.chargeState {a.2 with code:=[]} count 0).bind fun t =>
+            (ReleaseMachine.write (h.toNat%16) (splitValue a.1 off.toNat width.toNat count) t).map Prod.snd
         else none := by
+  intro fields width count
+  let sel := fields.source
+  obtain ⟨_,cl,ch,wl,wh⟩ := ReleaseDigitFields.bounds hi lo
+  change 1 ≤ count at cl
+  change count ≤ 64 at ch
+  change 1 ≤ width.toNat at wl
+  change width.toNat ≤ 8 at wh
   have fam : (ReleaseMachine.family h).val=9 := family_
   have op : execute host os pc h=ReleaseMachine.digits false os.head? (h.toNat%16) := by
     simp [execute,fam,CSource.BaseExec.wire,baseTarget]
   rw [ordinary,op]
-  let start := {st with code:=[off,width,count]}
+  let start := {st with code:=[]}
   have lifted {α} (v : Option α) (s : State) : (liftM v : Op α) s=v.map (fun a => (a,s)) := by cases v <;> rfl
-  simp only [ReleaseMachine.digits,readValue,CSource.ReleaseEffects.operand_eq,ReleaseWords.operand,CSource.ReleaseEffects.choose_eq,effects,bind,StateT.bind]
+  simp only [ReleaseMachine.digits,CSource.ReleaseEffects.choose_eq,effects,bind]
   change FramedPolicy.finish ((ReleaseMachine.source os.head? sel start).bind _)=_
   cases src : ReleaseMachine.source os.head? sel start with
   | none => rfl
   | some pair =>
     obtain ⟨x,t⟩ := pair
-    have code : t.code=[off,width,count] := congrArg State.code (sourceResult start fit os.head? sel x t src).2
-    simp only [Option.bind_some,StateT.bind,codeByte,code,pure,lifted]
-    change FramedPolicy.finish (((digitsOut false x off.toNat width count.toNat).map (fun v => (v,{t with code:=[]}))).bind (fun p => ((do debit count.toNat; ReleaseMachine.write (h.toNat%16) p.1) : Op Unit) p.2))=_
-    by_cases ok : 0<width.toNat ∧ width.toNat≤8 ∧ 0<count.toNat ∧ count.toNat≤64 ∧ off.toNat+width.toNat*count.toNat≤8*x.length
-    · have result : digitsOut false x off.toNat width count.toNat=some (splitValue x off.toNat width.toNat count.toNat) := by
-        simp [digitsOut,splitValue,guard,show 1≤width.toNat from ok.1, show 1≤count.toNat from ok.2.2.1,ok]
+    have code : t.code=[] := congrArg State.code (sourceResult start fit os.head? sel x t src).2
+    have empty : {t with code:=[]} = t := by cases t; simp_all
+    simp only [Option.bind_some,StateT.bind,lifted]
+    change FramedPolicy.finish (((digitsOut false x off.toNat width count).map (fun v => (v,t))).bind (fun p => ((do debit count; ReleaseMachine.write (h.toNat%16) p.1) : Op Unit) p.2))=_
+    by_cases ok : off.toNat+width.toNat*count≤8*x.length
+    · have result : digitsOut false x off.toNat width count=some (splitValue x off.toNat width.toNat count) := by
+        simp [digitsOut,splitValue,guard,wl,wh,cl,ch,ok]
       simp only [result,Option.map_some,Option.bind_some,if_pos ok]
-      exact paidWrite _ _ _ t
-    · have bad : ¬(1≤width.toNat ∧ width.toNat≤8 ∧ 1≤count.toNat ∧ count.toNat≤64 ∧ off.toNat+width.toNat*count.toNat≤8*x.length) := ok
-      have failed : digitsOut false x off.toNat width count.toNat=none := by
-        unfold digitsOut; simp only [guard,if_neg bad]; rfl
+      simpa only [empty] using paidWrite (h.toNat%16) count (splitValue x off.toNat width.toNat count) t
+    · have failed : digitsOut false x off.toNat width count=none := by
+        simp [digitsOut,guard,ok,failure]
       rw [failed,if_neg ok];rfl
 
 end RegScript.NanoBase.WalkFields

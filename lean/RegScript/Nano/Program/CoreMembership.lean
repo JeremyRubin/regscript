@@ -38,11 +38,12 @@ theorem coreMembership (h : UInt8) (args : Bytes) (form : Core h args) :
     | special id valid => exact .special h id family valid
   | slice fields family size decoded =>
     exact .slice h args (.short args fields family size decoded)
-  | fixed4 family width =>
+  | joinBits g width =>
     obtain ⟨a,b,c,d,rfl⟩ := four args width
-    rcases family with g|g
-    · exact .joinBits h a b c d g
-    · exact .digits h a b c d g
+    exact .joinBits h a b c d g
+  | digits g width =>
+    obtain ⟨a,b,c,rfl⟩ := three args width
+    exact .digits h a b c g
   | sum g width =>
     obtain ⟨a,b,c,rfl⟩ := three args width
     exact .sum h a b c g

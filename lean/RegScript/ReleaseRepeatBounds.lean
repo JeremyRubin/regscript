@@ -17,6 +17,8 @@ theorem loop_operands (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) 
   by_cases constant : h.toNat / 16 = 2 <;> simp only [constant,if_true,if_false] at read
   · simp [Option.bind_eq_some_iff] at read
     rcases ReleaseConstantFields.scanned read with bad | ⟨_,_,bad,_⟩ <;> contradiction
+  by_cases digits : h.toNat / 16 = 9 <;> simp only [digits,if_true,if_false] at read
+  · simp [Wire.fixed,Option.bind_eq_some_iff] at read
   by_cases equal : h.toNat / 16 = 12 <;> simp only [equal,if_true,if_false] at read
   · simp [Option.bind_eq_some_iff] at read
     rcases ReleaseEqualFields.scanned read with bad | ⟨_,_,bad,_⟩ <;> contradiction

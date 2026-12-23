@@ -29,6 +29,15 @@ private def route (h : UInt8) : Route :=
   else if fields.isPolicy op then .policy
   else .base
 
+private def scanDigits (memory : Bytes) (r : Reader) : Option Wire.Frame :=
+  (Reader.take? 3 r).map fun next => .op ((r.unread memory).take 3) (next.unread memory)
+
+private theorem scanDigits_eq {memory : Bytes} {r : Reader} {sizeMax : Nat}
+    (live : r.Live memory sizeMax) :
+    scanDigits memory r = Wire.fixed 3 (r.unread memory) := by
+  simp only [scanDigits,Reader.take?,Reader.take_eq,Wire.CPolicyFrame.fixed_prefix,Reader.unread_length live]
+  by_cases room : 3 ≤ r.len - r.pos <;> simp [room,Reader.unread_skip]
+
 private def scanProduct (kind : UInt8) (memory : Bytes) (r : Reader) : Option Wire.Frame :=
   let count := if kind = 12 then 5 else 2
   (Reader.take? count r).map fun next =>
@@ -116,6 +125,7 @@ def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
   else if h = 0x53 then (ScanControl.branchWithPrefix 1 mem r).map .ordinary
   else if h.toNat / 16 = 1 then (HashFields.scan mem r).map .ordinary
   else if h.toNat / 16 = 2 then (ConstantFields.scan mem r).map .ordinary
+  else if h.toNat / 16 = 9 then (scanDigits mem r).map .ordinary
   else if h.toNat / 16 = 12 then (EqualFields.scan h mem r).map .ordinary
   else if h.toNat / 16 = 3 then (SliceFields.scan .short [] mem r).map .ordinary
   else if h.toNat / 16 = 5 ∧ h ≠ 0x50 then (HeaderEffects.scan h mem r).map .ordinary
@@ -178,6 +188,10 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
   · rw [if_pos constant,if_pos constant,ConstantFields.scan_eq live]
     cases ReleaseConstantFields.frame (r.unread mem) <;> rfl
   rw [if_neg constant,if_neg constant]
+  by_cases digits : h.toNat / 16 = 9
+  · rw [if_pos digits,if_pos digits,scanDigits_eq live]
+    cases Wire.fixed 3 (r.unread mem) <;> rfl
+  rw [if_neg digits,if_neg digits]
   by_cases equal : h.toNat / 16 = 12
   · rw [if_pos equal,if_pos equal,EqualFields.scan_eq h live]
     cases ReleaseEqualFields.frame h (r.unread mem) <;> rfl

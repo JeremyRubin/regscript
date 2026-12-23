@@ -1137,10 +1137,12 @@ to exactly the bytes it named before the second read.
 
 The same proof covers the operand reads in `JOIN_BITS` and binary
 byte operations. In [`VERIFY_EQUAL`](RegScript/CSource/Physical/Compare.lean)
-the first span comes from a destination selector. The second may
-instead be an inline literal. Only that path reads a length byte,
-so the literal is at most 255 bytes. Both paths establish that the
-longer span fits the fixed-width fee calculation.
+the first span comes from a register. The [right operand](RegScript/ReleaseEqualFields.lean)
+uses tags below 128 for selectors and tags 128 through 254 for
+literals of length 0 through 126. Only tag 255 reads a length byte.
+The [bounded reader](RegScript/CSource/Value/EqualFields.lean) rejects
+escaped lengths below 127 during scanning. All three execution paths
+preserve the first span and bound the longer span for the fee calculation.
 
 [`compare_eq`](RegScript/CSource/Policy/Inline.lean) interprets the
 short-circuit expression in `P_EQUAL`. The interpreter deliberately
@@ -1402,7 +1404,14 @@ and the proof of `sourceOrdinary_eq`.
   both address and shift bounds from the field fitting the input.
   [`DIGITS`](RegScript/CSource/Value/Digits.lean) and
   [`SLICE`](RegScript/CSource/Value/Slice.lean) use this reader.
-* [`DIGITS`](RegScript/CSource/Physical/Digits.lean) keeps the input span across the remaining header reads and the debit.
+* [`DIGITS`](RegScript/CSource/Physical/Digits.lean) reads two packed
+  bytes and the bit offset before selecting the input span. The
+  [field proof](RegScript/ReleaseDigitFields.lean) relates big-endian
+  decoding to bytewise extraction and bounds the width and count.
+  The [mounted plan](RegScript/Nano/Values/DigitsAtom.lean) and the
+  physical action share this decoder. The bytewise identity does
+  not independently derive the decoder from the native helper.
+  The debit charges one tick per output digit.
   [`Source.consume`](RegScript/CSource/Physical/Consume.lean) proves
   that the later load sees the same bytes, even if the destination
   will overwrite them. The [digit loop](RegScript/CSource/Value/DigitLoop.lean)

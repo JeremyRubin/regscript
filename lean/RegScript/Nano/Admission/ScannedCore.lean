@@ -12,7 +12,8 @@ inductive Core (h : UInt8) (args : Bytes) : Prop where
   | literal (family : h.toNat/16=2) (shape : ReleaseConstantFields.Shape args)
   | slice (fields : ReleaseSliceFields.Fields) (family : h.toNat/16=3)
       (size : args.length=3) (decoded : ReleaseSliceFields.decode .short args=some fields)
-  | fixed4 (family : h.toNat/16=4 ∨ h.toNat/16=9) (width : args.length=4)
+  | joinBits (family : h.toNat/16=4) (width : args.length=4)
+  | digits (family : h.toNat/16=9) (width : args.length=3)
   | path (family : h.toNat/16=7) (width : args.length=5)
   | sum (family : h.toNat/16=10) (width : args.length=3)
   | hash (field : UInt8) (tail tags : Bytes) (family : h.toNat/16=1)
@@ -43,6 +44,7 @@ when they appear in an unselected branch or a zero-count repeat. -/
 theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
     (p : (if h.toNat/16=1 then ReleaseHashFields.frame xs else
         if h.toNat/16=2 then ReleaseConstantFields.frame xs else
+        if h.toNat/16=9 then Wire.fixed 3 xs else
         if h.toNat/16=12 then ReleaseEqualFields.frame h xs else
         if h.toNat/16=3 then ReleaseSliceFields.frame .short [] xs else Wire.frame h xs)=some (.op args rest)) : Core h args := by
   split at p
@@ -54,6 +56,9 @@ theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
     · contradiction
     · cases eq; exact .literal (by assumption) shape
   rename_i otherConstant
+  split at p
+  · exact .digits (by assumption) (fixed p).2.1
+  rename_i otherDigits
   split at p
   · have dst : h ≠ 207 := by intro e; subst h; simp [ReleaseEqualFields.frame] at p
     rcases ReleaseEqualFields.scanned p with bad | ⟨rhs,_,eq,_⟩
@@ -74,7 +79,7 @@ theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
   · contradiction
   · simp [Wire.frame,g] at p
   · contradiction
-  · simp only [Wire.frame,g] at p;exact .fixed4 (.inl g) (fixed p).2.1
+  · simp only [Wire.frame,g] at p;exact .joinBits g (fixed p).2.1
   · simp only [Wire.frame,g,pure] at p
     split at p <;> try (cases p;done)
     split at p <;> try (cases p;done)
@@ -82,7 +87,7 @@ theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
   · simp only [Wire.frame,g] at p;obtain ⟨n,a,b⟩ := vectorArgs _ _ _ _ p;exact .vector 0 n (.inl ⟨g,rfl⟩) a b
   · simp only [Wire.frame,g] at p;exact .path g (fixed p).2.1
   · simp [Wire.frame,g] at p
-  · simp only [Wire.frame,g] at p;exact .fixed4 (.inr g) (fixed p).2.1
+  · contradiction
   · simp only [Wire.frame,g] at p;exact .sum g (fixed p).2.1
   · contradiction
   · simp only [Wire.frame,g] at p;exact .one (.inr g) (fixed p).2.1

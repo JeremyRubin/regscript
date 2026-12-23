@@ -78,6 +78,10 @@ theorem frameBound (d : Directory) (k loops : Nat) (h : UInt8) (tail : Bytes) (f
   · simp only [bind,Option.bind_eq_some_iff] at ok
     obtain ⟨fr,read,eq⟩ := ok
     cases eq; simp [read,width]
+  by_cases digits : h.toNat / 16 = 9 <;> simp only [digits,if_true,if_false] at ok ⊢
+  · simp only [bind,Option.bind_eq_some_iff] at ok
+    obtain ⟨fr,read,eq⟩ := ok
+    cases eq; simp [read,width]
   by_cases equal : h.toNat / 16 = 12 <;> simp only [equal,if_true,if_false] at ok ⊢
   · simp only [bind,Option.bind_eq_some_iff] at ok
     obtain ⟨fr,read,eq⟩ := ok

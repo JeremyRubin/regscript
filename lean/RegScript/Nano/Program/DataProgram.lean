@@ -48,7 +48,7 @@ inductive DataAtom : Atom → Prop
   | join (h count : UInt8) (tags : Bytes) (group : h.toNat/16=6) (extent : count.toNat=tags.length) :
     DataAtom (.ordinary h (count::tags))
   | sum (h sel pivot out : UInt8) (group : h.toNat/16=10) : DataAtom (.ordinary h [sel,pivot,out])
-  | digits (h sel off bits count : UInt8) (group : h.toNat/16=9) : DataAtom (.ordinary h [sel,off,bits,count])
+  | digits (h hi lo off : UInt8) (group : h.toNat/16=9) : DataAtom (.ordinary h [hi,lo,off])
   | encoding (h k : UInt8) (args : Bytes) (group : h.toNat/16=11) (lo : 44≤k.toNat) (hi : k.toNat≤46)
       (width : args.length=if k.toNat=44 then 1 else 2) : DataAtom (.ordinary h (k::args))
   | hash256 (h sel : UInt8) (group : h.toNat/16=11) : DataAtom (.ordinary h [14,sel])
@@ -137,8 +137,8 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     exact joinAtom i regions (handlers sh s) callee call refs os f st h host head count tags pc len w ifs _ group extent positioned tok
   | sum head sel pivot out group =>
     exact sumAtom i regions (handlers sh s) callee call refs os f st h host head sel pivot out pc len w ifs _ group positioned tok
-  | digits head sel off bits count group =>
-    exact digitsAtom i regions (handlers sh s) callee call refs os f st h _ head sel off bits count pc len w ifs _
+  | digits head hi lo off group =>
+    exact digitsAtom i regions (handlers sh s) callee call refs os f st h _ head hi lo off pc len w ifs _
       group positioned tok
   | encoding head k args group lo hi width =>
     exact WalkEncoding.scannedAtom i ops callee call refs os f st h regions _ head k args pc len w ifs _ positioned group lo hi width tok

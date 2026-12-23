@@ -1,3 +1,4 @@
+import RegScript.ReleaseDigitFields
 import RegScript.CSource.Header.Effects
 import RegScript.ReleaseHashFields
 import RegScript.CSource.Hash.Vector
@@ -31,13 +32,17 @@ theorem digitsOut_eq (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) :
   · rfl
 
 def digits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let v ← readValue fromC ord
-  let offset := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
-  let w ← (ReleaseEffects.choose fromC ord).codeByte
-  let n := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+  let ops := ReleaseEffects.choose fromC ord
+  let hi ← ops.codeByte
+  let lo ← ops.codeByte
+  let offset := (← ops.codeByte).toNat
+  let fields := ReleaseDigitFields.decode hi lo
+  let v ← ops.source fields.source
+  let w := fields.width
+  let n := fields.count
   let out ← liftM (digitsOut fromC v offset w n)
   debit n
-  (ReleaseEffects.choose fromC ord).write dst out
+  ops.write dst out
 
 def joinOut (fromC : Bool) (a b : Bytes) (shift width : UInt8) : Option Bytes := do
   guard (a.length ≤ 8 ∧ b.length ≤ 8)

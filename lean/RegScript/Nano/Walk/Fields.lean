@@ -1,3 +1,4 @@
+import RegScript.ReleaseDigitFields
 import RegScript.Nano.Walk.Product
 import RegScript.ReleaseSliceFields
 import RegScript.Nano.Walk.Payload
@@ -96,10 +97,13 @@ def sliceFields (code : UlebSelect.BytePins m) (pc : Nat) (form : ReleaseSliceFi
 def splitDigits (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
     (fee : Fee m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
   let a := (inputs t).inside left
-  .word (code (pc+1)) 255 fun sel =>
-    WalkValue.source st a short fee sel (.word (rowSize a.pin) 520 fun size =>
-      .word (code (pc+2)) 255 fun off => .word (code (pc+3)) 8 fun bits => .word (code (pc+4)) 64 fun n =>
-        if 0<bits ∧ 0<n ∧ off+bits*n≤8*size then
+  .word (code (pc+1)) 255 fun hi => .word (code (pc+2)) 255 fun lo =>
+    let fields := ReleaseDigitFields.decode hi.toUInt8 lo.toUInt8
+    let bits := fields.width.toNat
+    let n := fields.count
+    WalkValue.source st a short fee fields.source.toNat (.word (rowSize a.pin) 520 fun size =>
+      .word (code (pc+3)) 255 fun off =>
+        if off+bits*n≤8*size then
           (fee.plan n).seq (emit st t short dst (digits size off bits n)) else WalkValue.fail)
 
 def joinBits (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
@@ -130,7 +134,7 @@ def plan (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m)
       | none => if ReleaseProduct.handles kind.toUInt8 then
           ProductALU.plan st product short fee code dst kind.toUInt8 pc len else next h pc len
   | 4 => if len=5 then joinBits st t short fee code dst pc else WalkValue.fail
-  | 9 => if len=5 then splitDigits st t short fee code dst pc else WalkValue.fail
+  | 9 => if len=4 then splitDigits st t short fee code dst pc else WalkValue.fail
   | _ => next h pc len
 
 end RegScript.NanoBase.WalkFields

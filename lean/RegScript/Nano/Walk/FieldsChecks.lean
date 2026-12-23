@@ -6,13 +6,16 @@ namespace RegScript.NanoBase.WalkFields.Checks
 open OperandFrame ReleaseMachine ControlBranch
 
 private abbrev Grid := StoreFrame.size 8 1
-private abbrev Tail := WalkFields.width+(WalkSum.width+ExecMeter.Width)
+private abbrev FieldWork := WalkFields.width+(WalkSum.width+ExecMeter.Width)
+private abbrev Tail := FieldWork + ProductALU.width
 private abbrev Capacity := 526
 private abbrev Pins := 64 + Capacity*8
 private def src := Product.left Pins (Grid+Tail)
 private def rest := Product.right Pins (Grid+Tail)
 private def store := rest.inside (Product.left Grid Tail)
-private def more := rest.inside (Product.right Grid Tail)
+private def work := rest.inside (Product.right Grid Tail)
+private def more := work.inside (Product.left FieldWork ProductALU.width)
+private def product := work.inside (Product.right FieldWork ProductALU.width)
 private def fields := more.inside (Product.left WalkFields.width (WalkSum.width+ExecMeter.Width))
 private def math := more.inside (Product.right WalkFields.width (WalkSum.width+ExecMeter.Width))
 private def sum := math.inside (Product.left WalkSum.width ExecMeter.Width)
@@ -41,7 +44,7 @@ private def check (head : UInt8) (args : Bytes) (a b : Bytes) (ord : Option Nat)
   let leaf := if head.toNat/16=10 then
     WalkSum.plan src wire store
       (fields.inside (Product.right (Width+Width) Width)) sum (by decide) fee head 0 code.length
-    else plan store fields (by decide) fee bytes program (fun _ _ _ => .action .reject) head 0 code.length
+    else plan store fields product (by decide) fee bytes program (fun _ _ _ => .action .reject) head 0 code.length
   let result := evalVector leaf
     (Vector.ofFn f)
   let observed := result.map fun v =>
@@ -62,8 +65,10 @@ private def check (head : UInt8) (args : Bytes) (a b : Bytes) (ord : Option Nat)
 #guard check 176 [0x17,0,4,0,1] [] [] (some 1) 1 (List.replicate 250 0 ++ [77,88])
 #guard check 176 [0x16,0,0,2,8] [] [] none 65 (List.replicate 520 77)
 #guard check 176 [0x16,0,0,2,9] [] [] none 66 (List.replicate 520 77)
-#guard check 144 [0,1,3,4] [239,119] [] none 4 && check 144 [0,1,3,4] [239,119] [] none 3
-#guard check 144 [0,0,9,1] [0,0] [] none 7 && check 144 [0,8,8,1] [17] [] none 7
+#guard check 144 [0,26,1] [239,119] [] none 4 && check 144 [0,26,1] [239,119] [] none 3
+#guard check 144 [2,7,0] [] [17] none 1 && check 144 [0,7,8] [17] [] none 1
+#guard check 144 [1,4,3] (List.range 21 |>.map Nat.toUInt8) [] none 33
+#guard check 144 [1,255,0] (List.replicate 64 255) [] none 64
 #guard check 64 [0,1,5,2] [9] [23] none 0 && check 64 [0,1,0,1] [9] [0] none 0
 #guard check 64 [0,1,7,1] [9] [1] none 0 && check 64 [0,1,1,2] [1] [2] none 0
 #guard check 64 [0,1,64,8] [] [8] none 0 && check 64 [0,1,64,8] [1] [] none 0

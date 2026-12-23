@@ -144,6 +144,7 @@ private def packedEqual (i : Fin n) : Decision (2*n+1) :=
 
 private def baseFrame (h : UInt8) (bs : List UInt8) :=
   if h.toNat/16 = 1 then ReleaseHashFields.frame bs else
+  if h.toNat/16 = 9 then Wire.fixed 3 bs else
   if h.toNat/16 = 12 then ReleaseEqualFields.frame h bs else
   if h.toNat/16 = 3 then ReleaseSliceFields.frame .short [] bs else
   if h.toNat/16 = 5 ∧ scalarEffect h then Wire.fixed 1 bs else Wire.frame h bs
@@ -153,6 +154,10 @@ private theorem base_parts (h : UInt8) (bs a r : List UInt8) (ok : baseFrame h b
   unfold baseFrame at ok
   split at ok
   · exact ReleaseHashFields.partitions _ _ _ ok
+  split at ok
+  · rw [Wire.CPolicyFrame.fixed_prefix] at ok
+    split at ok <;> cases ok
+    exact (List.take_append_drop ..).symm
   split at ok
   · exact ReleaseEqualFields.partitions ok
   split at ok
@@ -206,11 +211,11 @@ private def action (i : Fin n) (family : Nat) : Decision (2*n+1) :=
   | 2 => .value 3
   | 8 | 15 => .value 2
   | 3 => shortSlice i
-  | 4 | 9 => next i 4
+  | 4 => next i 4
   | 5 => lookup (inRow n i) 255 (fun h => if controlHeader h.toUInt8 then .value 3 else if scalarEffect h.toUInt8 then next i 1 else .value 2) (List.finRange 8).reverse 0
   | 6 => vector i 0
   | 7 => next i 5
-  | 10 => next i 3
+  | 9 | 10 => next i 3
   | 11 => policy i
   | 12 =>
     matchBits (inRow n i) [3,2,1,0] 15 (.value 2) (packedEqual i)
@@ -598,6 +603,11 @@ private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
         cases ReleaseHashFields.frame bs with
         | none => rfl
         | some f => cases f <;> rfl
+      by_cases digits : h.toNat / 16 = 9
+      · simp [baseFrame,digits,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+        cases Wire.fixed 3 bs with
+        | none => rfl
+        | some f => cases f <;> rfl
       by_cases equal : h.toNat / 16 = 12
       · simp [baseFrame,equal,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
         cases ReleaseEqualFields.frame h bs with
@@ -617,7 +627,7 @@ private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
         cases Wire.fixed 1 bs with
         | none => rfl
         | some f => cases f <;> rfl
-      simp [baseFrame,hash,constant,equal,slice,effect,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      simp [baseFrame,hash,constant,digits,equal,slice,effect,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
       cases Wire.frame h bs with
       | none => rfl
       | some f => cases f <;> rfl
@@ -752,11 +762,11 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   | 2 => 3
   | 8 | 15 => 2
   | 3 => tagOf (ReleaseSliceFields.frame .short [] bs)
-  | 4 | 9 => advance 4 bs
+  | 4 => advance 4 bs
   | 5 => if controlHeader h then 3 else if scalarEffect h then advance 1 bs else 2
   | 6 => vec 0 bs
   | 7 => advance 5 bs
-  | 10 => advance 3 bs
+  | 9 | 10 => advance 3 bs
   | 11 => packedPolicy h bs
   | 12 => tagOf (ReleaseEqualFields.frame h bs)
   | 14 => vec 4 bs
@@ -780,6 +790,7 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
     · simp [ctl]
     · have ne : h ≠ 80 := fun eq => ctl (.inl eq)
       cases scalarEffect h <;> simp [ctl,ne,tagOf]
+
 /-- REPEAT carries a count followed by a length-prefixed body. -/
 private def repeatFrame (bs : List UInt8) : Option ReleaseControl.Frame := do
   let count::size::body := bs | none
@@ -905,6 +916,9 @@ theorem scan_eq (bytes : List UInt8) :
   simp only [scan,program_eq,Option.map_some,Option.getD_some]
 
 #guard scan [0x00, 0x20] == .complete
+#guard scan [0x90, 0xff, 0xff] == .invalid
+#guard scan [0x90, 0xff, 0xff, 0xf0] == .complete
+#guard scan [0x90, 0, 0, 0, 0xf0] == .success
 #guard scan [0xc0, 127] == .complete
 #guard scan [0xc0, 128] == .complete
 #guard scan [0xc0, 129, 0xf0] == .complete
@@ -1552,6 +1566,7 @@ private def selectedWidth (h : UInt8) (bs : List UInt8) : Nat :=
       | .fixed n => n
       | _ => 0
   else if h.toNat/16 = 1 then (hashWidth bs).getD 0
+  else if h.toNat/16 = 9 then 3
   else if h.toNat/16 = 12 then (ReleaseEqualFields.width bs).getD 0
   else if h.toNat/16 = 3 then 3
   else if h.toNat/16 = 5 ∧ scalarEffect h then 1
@@ -1585,6 +1600,11 @@ private theorem selectedWidth_eq (h : UInt8) (bs a r : List UInt8) (op : geometr
         simp only [eq,Option.bind_some] at op
         simpa [ordinary,hash,eq] using fixedWidth n bs a r op
     simp only [baseFrame,hash,if_false] at op
+    by_cases digits : h.toNat/16 = 9
+    · rw [if_pos digits] at op
+      rw [if_neg ordinary,if_neg hash,if_pos digits]
+      exact fixedWidth _ _ _ _ op
+    rw [if_neg digits] at op
     by_cases equal : h.toNat/16 = 12
     · rw [if_pos equal,ReleaseEqualFields.width_eq] at op
       by_cases marker : h = 207
@@ -1596,7 +1616,7 @@ private theorem selectedWidth_eq (h : UInt8) (bs a r : List UInt8) (op : geometr
         simp only [eq,Option.bind_some] at op
         simpa [ordinary,equal,eq] using fixedWidth k bs a r op
     rw [if_neg equal] at op
-    rw [if_neg ordinary,if_neg hash,if_neg equal]
+    rw [if_neg ordinary,if_neg hash,if_neg digits,if_neg equal]
     by_cases slice : h.toNat/16 = 3
     · rw [if_pos slice] at op
       obtain ⟨_,_,_,eq,_,size,_⟩ := ReleaseSliceFields.operands op
@@ -1697,8 +1717,8 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
         simp [ReleaseControl.frame,op]
       simp [baseFrame,effect] at op
       simp [ReleaseControl.frame,call,batch,cond,effect,rep,effect_frame h bs effect rep curve,op]
-    by_cases hash : h.toNat/16 = 1 <;> by_cases equal : h.toNat/16 = 12 <;> by_cases slice : h.toNat/16 = 3 <;>
-      simp [baseFrame,hash,equal,slice,effect] at op <;> simp [ReleaseControl.frame,pol,op,call,batch,cond,hash,constant,equal,slice,effect]
+    by_cases hash : h.toNat/16 = 1 <;> by_cases digits : h.toNat/16 = 9 <;> by_cases equal : h.toNat/16 = 12 <;> by_cases slice : h.toNat/16 = 3 <;>
+      simp [baseFrame,hash,digits,equal,slice,effect] at op <;> simp [ReleaseControl.frame,pol,op,call,batch,cond,hash,constant,digits,equal,slice,effect]
 
 private def exactHeader (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if classify h bs = 1 then
