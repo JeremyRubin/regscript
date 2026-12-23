@@ -11,6 +11,7 @@ from fixtures import load_vector
 from register_vm import register_witness_for_work, STACK_LEAF_VERSION, execute_register
 from script_vm import ScriptFailure, serialize_witness
 from witness_stream import pack_stream
+import yukon_packed
 import yukon_portable as fors
 import yukon_register as graph
 import yukon_wct as wct
@@ -30,10 +31,15 @@ class YukonGraphTest(unittest.TestCase):
         draft = Path(__file__).resolve().parents[1] / "yukon-register-signatures.md"
         prefixes = re.findall(r"```text\n([0-9a-f\n]+)```", draft.read_text())
         self.assertEqual(len(prefixes), 3)
-        for prefix, profile, program in zip(prefixes, (wct, fors, graph),
-                                            (wct.program, fors.program, lambda c: graph.program(c, declared=True))):
+        profiles = (("wct5", wct, "01 10 1a"), ("yukon-fors", fors, "01 10 16"),
+                    ("yukon-graph", graph, "02 10 16 04 0c"))
+        for prefix, (name, profile, directory) in zip(prefixes, profiles, strict=True):
             commitment = bytes.fromhex(load_vector(profile.VECTOR)["commitment_hex"])
-            self.assertEqual(bytes.fromhex(prefix) + commitment, program(commitment))
+            body = bytes.fromhex(prefix) + commitment
+            compiled = (wct.program(commitment, packed=True) if profile is wct else
+                        yukon_packed.program(commitment, graph=profile is graph))
+            self.assertEqual(body, compiled)
+            self.assertEqual(bytes.fromhex(directory) + body, bytes.fromhex(load_vector(f"deque/{name}.json")["program"]))
 
     def test_signed_transaction(self):
         checked = graph.replay(self.vector)

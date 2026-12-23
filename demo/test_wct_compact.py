@@ -40,7 +40,9 @@ class CompactSpendTest(TestCase):
         draft = Path(__file__).resolve().parents[1] / "yukon-register-signatures.md"
         template, = re.findall(r"```text\n([0-9a-f]+\n<s>\n[0-9a-f\n]+<top_root>)\n```", draft.read_text())
         script = template.replace("<s>", self.seed.hex()).replace("<top_root>", self.root.hex())
-        self.assertEqual(bytes.fromhex(script), self.program)
+        body = bytes.fromhex(script)
+        self.assertEqual(body, wct.program(self.seed, self.root, packed=True))
+        self.assertEqual(bytes.fromhex("01 10 16") + body, bytes.fromhex(load_vector("deque/wct-radix64.json")["program"]))
 
     def test_radix128_signed_profile(self):
         record = load_vector(wct.RADIX128_VECTOR)
@@ -52,10 +54,11 @@ class CompactSpendTest(TestCase):
         draft = (Path(__file__).resolve().parents[1] / "yukon-register-signatures.md").read_text()
         offsets, = re.findall(r"^\| Zero-based byte offset \| (.*) \|$", draft, re.M)
         replacements, = re.findall(r"^\| Radix-128 byte \(hex\) \| (.*) \|$", draft, re.M)
-        expected = bytearray(wct.program(seed, root))
+        expected = bytearray(wct.program(seed, root, packed=True))
         for offset, value in zip(offsets.split(" | "), replacements.split(" | "), strict=True):
             expected[int(offset)] = int(value, 16)
-        self.assertEqual(code, expected)
+        self.assertEqual(wct.program(seed, root, wct.RADIX128, packed=True), expected)
+        self.assertEqual(bytes.fromhex("01 10 13") + expected, bytes.fromhex(load_vector("deque/wct.json")["program"]))
         master = bytes.fromhex(record["test_master_hex"])
         self.assertEqual(seed, hmac.digest(master, b"Bitcoin/P2MR/WCT-compact/radix128/v2/public", "sha256")[:16])
 
