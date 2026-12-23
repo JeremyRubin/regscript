@@ -13,9 +13,10 @@ from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program
 from register_deque import call_routine, deque_program
+from register_encoding import branch, constant, load_builtin_curve, verify
 from register_fips205 import emit
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg, policy_const, policy_if, policy_op
+from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg, policy_op
 
 
 ANNEX = b"\x50" + bytes(8192)  # Fund the 16x expansion limit.
@@ -45,16 +46,21 @@ def choose(item, program, slot):
 
 
 def paged_program(main):
-    # Four banks also make raw authentication start with the Zstd tag.
     # Routine 0 is on page 0. The unused routine places main on page 64.
-    padding = policy_const(1, bytes(507)) * 255 + policy_const(1, bytes(490))
-    program = deque_program([(1, 1)] * 4, main, routines=[policy_const(0, b""), padding])
-    assert program.startswith(ZSTD) and len(program) == WHOLE_LIMIT + len(main)
+    padding = constant(1, bytes(508)) * 255 + constant(1, bytes(493))
+    program = deque_program([(1, 1)] * 4, main, routines=[constant(0, b""), padding])
+    assert len(program) == WHOLE_LIMIT + len(main)
     return program
 
 
 def cases():
-    program = paged_program(policy_arg(0) + policy_if(0, call_routine(0)))
+    # With no routines, four banks give a raw header equal to the Zstd tag.
+    tagged = deque_program([(1, 1)] * 4, verify(0x11))
+    assert tagged.startswith(ZSTD)
+    raw, expected = funded(tagged, b"")
+    yield "tagged raw program", raw, expected
+
+    program = paged_program(policy_arg(0) + branch(0, call_routine(0)))
     item = encode_program(program)
     keep = choose(item, program, 1)
     evict = choose(item, program, 0)
@@ -62,8 +68,8 @@ def cases():
     for encoded in (keep, evict):
         assert decode_program(encoded, len(encoded) + len(ANNEX)) == program
 
-    call, ok = funded(program, b"\x01\x01")
-    skip, skipped = funded(program, b"\x00")
+    call, ok = funded(program, b"\x08" + (1).to_bytes(8, "little"))
+    skip, skipped = funded(program, b"\x08" + bytes(8))
     yield "raw call", call, ok
     yield "scheduled call", present(call, keep), ok
     yield "expired callee", present(call, evict), REJECT
@@ -93,10 +99,10 @@ def cases():
 def transaction_cases():
     """A zero declaration, a serialized empty sibling and a signed P2 input."""
     secret = (1).to_bytes(32, "big")
-    main = (call_routine(0) + policy_op(PolicyOp.LOADCURVE, 0, 0, 0)
-            + policy_const(0, bip340.pubkey_gen(secret)) + emit(Op.READ, 1, 64)
+    main = (call_routine(0) + load_builtin_curve(0)
+            + constant(0, bip340.pubkey_gen(secret)) + emit(Op.READ, 1, 64)
             + emit(Op.SIGHASH, 2, 0) + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2)
-            + policy_op(PolicyOp.VERIFY, 0, 3))
+            + verify(3))
     program = paged_program(main)
     item = choose(encode_program(program), program, 1)
     zero = deque_program([], b"", contribution=0)
