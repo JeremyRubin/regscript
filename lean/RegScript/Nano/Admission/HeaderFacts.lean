@@ -75,14 +75,14 @@ private def uleb : (k : Nat) → List ByteExpr → Number (7*k)
     let next := uleb k xs
     let ext :=  more x
     let top := select ext next.val (.const 0)
-    ⟨select ext (band next.ok (inv (zero next.val))) (.const (BitVec.ofBool (!xs.isEmpty))),
+    ⟨select ext (band next.ok (inv (zero next.val))) (.const 1),
       .append top (low x) (by simp [Nat.mul_succ])⟩
 
 private def decoded (a : BVExpr.Assignment) (r : Number w) : Option Nat :=
   if flag a r.ok then some ((r.val.eval a).toNat) else none
 
-private def withRest (x : Option (Nat × List Compute.Byte)) :=
-  x.bind fun (v,rest) => if rest.isEmpty then none else some v
+private def amountOnly (x : Option (Nat × List Compute.Byte)) :=
+  x.map Prod.fst
 
 private theorem flag_select (a : BVExpr.Assignment) (p x y : Bit) :
     flag a (select p x y) = if flag a p then flag a x else flag a y := by
@@ -92,11 +92,11 @@ private theorem flag_select (a : BVExpr.Assignment) (p x y : Bit) :
 
 private theorem uleb_step (k : Nat) (x : ByteExpr) (xs : List ByteExpr) (a : BVExpr.Assignment) :
     decoded a (uleb (k+1) (x::xs)) =
-      if (byte a x).toNat < 128 then (if xs.isEmpty then none else some (byte a x).toNat)
+      if (byte a x).toNat < 128 then some (byte a x).toNat
       else (decoded a (uleb k xs)).bind fun n =>
         if n = 0 then none else some ((byte a x).toNat-128 + 128*n) := by
   have parts := byte_parts a x
-  have yes (b : Bool) : flag a (.const (BitVec.ofBool b)) = b := by cases b <;> simp [flag]
+  have yes : flag a (.const 1) = true := by simp [flag]
   simp only [uleb, decoded, flag_select, yes, band_eq, inv_eq, zero_eq, select_eq, BVExpr.eval_const,
     BVExpr.eval_append, BitVec.toNat_append, parts.1, parts.2, decide_eq_true_eq]
   by_cases short : (byte a x).toNat < 128
@@ -108,35 +108,25 @@ private theorem uleb_step (k : Nat) (x : ByteExpr) (xs : List ByteExpr) (a : BVE
       simp [short, Nat.le_of_not_lt short, z, loweq, Nat.shiftLeft_eq, Nat.mul_comm, Nat.add_comm]
 
 private theorem eval_uleb (k : Nat) (xs : List ByteExpr) (a : BVExpr.Assignment) :
-    decoded a (uleb k xs) = withRest (Compute.readUleb k (xs.map fun x => (byte a x).toFin)) := by
+    decoded a (uleb k xs) = amountOnly (Compute.readUleb k (xs.map fun x => (byte a x).toFin)) := by
   induction k generalizing xs with
-  | zero => simp [uleb, decoded, withRest, flag, Compute.readUleb]
+  | zero => simp [uleb, decoded, amountOnly, flag, Compute.readUleb]
   | succ k ih =>
     cases xs with
-    | nil => simp [uleb, decoded, withRest, flag, Compute.readUleb]
+    | nil => simp [uleb, decoded, amountOnly, flag, Compute.readUleb]
     | cons x xs =>
       rw [uleb_step, ih]
       simp only [List.map_cons, Compute.readUleb, UInt8.toFin_val]
       split
-      · simp [withRest]
+      · simp [amountOnly]
       · cases Compute.readUleb k (xs.map fun x => (byte a x).toFin) with
         | none => rfl
         | some pair =>
           obtain ⟨n,rest⟩ := pair
-          cases n <;> cases rest <;> rfl
-
-private def banksOK (x : BVExpr 7) : Bit :=
-  inv (.extract 7 1 (.bin (.append (.const 0#1) x rfl : BVExpr 8) .add (.const 63)))
+          cases n <;> rfl
 
 private def amountOK (x : BVExpr 28) : Bit :=
   inv (.extract 28 1 (.bin (.append (.const 0#1) x rfl : BVExpr 29) .add (.const 264435455)))
-
-private theorem banks_eq (a : BVExpr.Assignment) (x : BVExpr 7) :
-    flag a (banksOK x) = decide ((x.eval a).toNat ≤ 64) := by
-  rw [banksOK, inv_eq]
-  change _ = (x.eval a).ule 64
-  simp only [flag, BVExpr.eval_extract, BVExpr.eval_bin, BVExpr.eval_append, BVExpr.eval_const, BVBinOp.eval_add]
-  bv_decide
 
 private theorem amount_eq (a : BVExpr.Assignment) (x : BVExpr 28) :
     flag a (amountOK x) = decide ((x.eval a).toNat ≤ Compute.blockLimit) := by
@@ -145,57 +135,169 @@ private theorem amount_eq (a : BVExpr.Assignment) (x : BVExpr 28) :
   simp only [flag, BVExpr.eval_extract, BVExpr.eval_bin, BVExpr.eval_append, BVExpr.eval_const, BVBinOp.eval_add]
   bv_decide
 
+/-- Bit eight distinguishes an absent routine byte from a present zero. -/
+private def peek : List ByteExpr → BVExpr 9
+  | [] => .const 0
+  | x::_ => .append (.const 1#1) x rfl
+
+private def following : Nat → List ByteExpr → BVExpr 9
+  | 0, _ | _+1, [] => .const 0
+  | k+1, x::xs => select (more x) (following k xs) (peek xs)
+
+private def nextByte : List Compute.Byte → BitVec 9
+  | [] => 0
+  | x::_ => 1#1 ++ (UInt8.ofFin x).toBitVec
+
+private theorem peek_eq (xs : List ByteExpr) (a : BVExpr.Assignment) :
+    (peek xs).eval a = nextByte (xs.map fun x => (byte a x).toFin) := by
+  cases xs <;> rfl
+
+private theorem following_eq (k : Nat) (xs : List ByteExpr) (a : BVExpr.Assignment)
+    {n : Nat} {rest : List Compute.Byte}
+    (ok : Compute.readUleb k (xs.map fun x => (byte a x).toFin) = some (n,rest)) :
+    (following k xs).eval a = nextByte rest := by
+  induction k generalizing xs n with
+  | zero => contradiction
+  | succ k ih =>
+    cases xs with
+    | nil => contradiction
+    | cons x xs =>
+      rw [following, select_eq, (byte_parts a x).1]
+      simp only [List.map_cons,Compute.readUleb,UInt8.toFin_val] at ok
+      split at ok
+      · rename_i short
+        cases ok
+        simpa [Nat.not_le_of_gt short] using peek_eq xs a
+      · rename_i long
+        simp only [Nat.le_of_not_lt long,decide_true,if_true]
+        simp only [bind, Option.bind_eq_some_iff] at ok
+        obtain ⟨⟨v,t⟩,read,last⟩ := ok
+        split at last <;> cases last
+        exact ih xs read
+
+/-- The carry from adding 65 distinguishes codes 63 through 127. -/
+def extended (code : BVExpr 7) : Bit :=
+  .extract 7 1 (.bin (.append (.const 0#1) code rfl : BVExpr 8) .add (.const 65))
+
+theorem extended_eq (a : BVExpr.Assignment) (code : BVExpr 7) :
+    flag a (extended code) = decide (63 ≤ (code.eval a).toNat) := by
+  change _ = (63#7).ule (code.eval a)
+  simp only [extended, flag, BVExpr.eval_extract, BVExpr.eval_bin, BVExpr.eval_append,
+    BVExpr.eval_const, BVBinOp.eval_add]
+  bv_decide
+
+private def canonical (code : BVExpr 7) (n : ByteExpr) : Bit :=
+  let large : Bit := .extract 7 1 (.bin (.append (.const 0#1) code rfl : BVExpr 8) .add (.const 57))
+  let many := inv (zero (.extract 3 5 n))
+  let both := band (same (.append (.const 0#1) code rfl) (literal 70)) (same n (literal 7))
+  .bin (.bin large .or many) .or both
+
+private theorem canonical_eq (a : BVExpr.Assignment) (code : BVExpr 7) (n : ByteExpr) :
+    flag a (canonical code n) = decide (71 ≤ (code.eval a).toNat ∨ 8 ≤ (n.eval a).toNat ∨
+      ((code.eval a).toNat = 70 ∧ (n.eval a).toNat = 7)) := by
+  have bor (x y : Bit) : flag a (.bin x .or y) = (flag a x || flag a y) := by simp [flag]
+  rw [canonical,bor,bor,inv_eq,zero_eq,band_eq,same_eq,same_eq]
+  have large : flag a (.extract 7 1 (.bin (.append (.const 0#1) code rfl : BVExpr 8) .add (.const 57))) =
+      decide (71 ≤ (code.eval a).toNat) := by
+    change _ = (71#7).ule (code.eval a)
+    simp only [flag, BVExpr.eval_extract, BVExpr.eval_bin, BVExpr.eval_append, BVExpr.eval_const, BVBinOp.eval_add]
+    bv_decide
+  rw [large]
+  apply Bool.eq_iff_iff.mpr
+  simp [byte, literal, ← UInt8.toNat_inj, or_assoc, Nat.shiftRight_eq_div_pow]
+  have app : (0#1 ++ code.eval a).toNat = (code.eval a).toNat := by
+    rw [BitVec.toNat_append]; simp
+  rw [app, show (70 : UInt8).toNat = 70 by rfl, show (7 : UInt8).toNat = 7 by rfl]
+  have := (n.eval a).isLt
+  omega
+
 structure Pins where
   accepted : Bit
   hasDeclared : Bit
-  banks : BVExpr 7
+  code : BVExpr 7
   amount : BVExpr 28
+  extra : ByteExpr
+
+private def validCounts (code : BVExpr 7) (next : BVExpr 9) :=
+  select (extended code) (band (.extract 8 1 next) (canonical code (.extract 0 8 next))) (.const 1)
 
 def pins : List ByteExpr → Pins
-  | [] => ⟨.const 0, .const 0, .const 0, .const 0⟩
+  | [] => ⟨.const 0, .const 0, .const 0, .const 0, .const 0⟩
   | x::xs =>
     let n := uleb 4 xs
     let marked := more x
-    let ok := select marked (band n.ok (amountOK n.val)) (.const (BitVec.ofBool (!xs.isEmpty)))
-    ⟨band (banksOK (low x)) ok, marked, low x, n.val⟩
+    let next := select marked (following 4 xs) (peek xs)
+    let ok := select marked (band n.ok (amountOK n.val)) (.const 1)
+    ⟨band ok (validCounts (low x) next), marked, low x, n.val, .extract 0 8 next⟩
+
+def fields (code extra : Nat) (amount : Option Nat) : Compute.Header :=
+  if code < 63 then ⟨code%8,code/8,amount⟩ else ⟨code-63,extra,amount⟩
 
 private def readPins (a : BVExpr.Assignment) (f : Pins) : Option Compute.Header :=
   if flag a f.accepted then
-    some ⟨(f.banks.eval a).toNat, if flag a f.hasDeclared then some (f.amount.eval a).toNat else none⟩
+    some (fields (f.code.eval a).toNat (f.extra.eval a).toNat
+      (if flag a f.hasDeclared then some (f.amount.eval a).toNat else none))
   else none
 
-private theorem digits_ok (a : BVExpr.Assignment) (n : Number 28) (banks : Nat) :
-    (if flag a (band n.ok (amountOK n.val)) then some (⟨banks,some (n.val.eval a).toNat⟩ : Compute.Header) else none) =
-      (decoded a n).bind (fun k => if k ≤ Compute.blockLimit then some ⟨banks,some k⟩ else none) := by
-  rw [band_eq, amount_eq, decoded]
-  cases flag a n.ok <;> by_cases (n.val.eval a).toNat ≤ Compute.blockLimit <;> simp_all
+private theorem counts_eq (a : BVExpr.Assignment) (code : BVExpr 7) (next : BVExpr 9)
+    (rest : List Compute.Byte) (amount : Option Nat) (eq : next.eval a = nextByte rest) :
+    (if flag a (validCounts code next) then
+      some (fields (code.eval a).toNat ((BVExpr.extract 0 8 next).eval a).toNat amount)
+    else none) = (Compute.readCounts (code.eval a).toNat amount rest).map Prod.fst := by
+  rw [validCounts,flag_select,extended_eq,band_eq,canonical_eq]
+  by_cases short : (code.eval a).toNat < 63
+  · simp [short, Nat.not_le_of_gt short, fields, Compute.readCounts, flag]
+  cases rest with
+  | nil => simp [short,Nat.le_of_not_lt short,Compute.readCounts,flag,eq,nextByte]
+  | cons b bs =>
+    have present : flag a (.extract 8 1 next) = true := by
+      rw [flag,BVExpr.eval_extract,eq,nextByte]
+      exact (show ∀ x : BitVec 8, ((1#1 ++ x).extractLsb' 8 1).getLsbD 0 = true by bv_decide) _
+    have val : ((BVExpr.extract 0 8 next).eval a).toNat = b.val := by
+      rw [BVExpr.eval_extract,eq,nextByte]
+      change ((1#1 ++ (UInt8.ofFin b).toBitVec).extractLsb' 0 8).toNat = _
+      rw [show ∀ x : BitVec 8, (1#1 ++ x).extractLsb' 0 8 = x by bv_decide]
+      rfl
+    rw [present,val]
+    simp [short,Nat.le_of_not_lt short, Compute.readCounts, fields,guard,failure,
+      show (8 ≤ (code.eval a).toNat-63) ↔ 71 ≤ (code.eval a).toNat by omega,
+      show ((code.eval a).toNat-63 = 7) ↔ (code.eval a).toNat = 70 by omega]
+    split <;> rfl
 
 theorem pins_eq (xs : List ByteExpr) (a : BVExpr.Assignment) :
     readPins a (pins xs) = (Compute.readHeader (xs.map fun x => (byte a x).toFin)).map Prod.fst := by
   cases xs with
-  | nil => simp [pins, readPins, flag, Compute.readHeader]
+  | nil => simp [pins,readPins,flag,Compute.readHeader]
   | cons x xs =>
     have bp := byte_parts a x
-    have small := banks_eq a (low x)
-    rw [bp.2] at small
-    have valid (b : Bool) : flag a (.const (BitVec.ofBool b)) = b := by cases b <;> simp [flag]
+    have top := eval_uleb 4 xs a
+    have yes : flag a (.const 1) = true := by simp [flag]
     simp only [pins, readPins, List.map_cons, Compute.readHeader, UInt8.toFin_val, band_eq, flag_select,
-      small, bp.1, bp.2, valid, decide_eq_true_eq]
-    by_cases bank : (byte a x).toNat%128 ≤ 64
-    · by_cases short : (byte a x).toNat < 128
-      · simp [bank, Nat.not_lt_of_ge bank, short, Nat.not_le_of_gt short]
-        cases xs <;> rfl
-      · simp only [bank, decide_true, Bool.true_and, Nat.not_lt_of_ge bank, if_false, short,
-          Nat.le_of_not_lt short, if_true, decide_true]
-        rw [← band_eq, digits_ok, eval_uleb]
-        generalize Compute.readUleb 4 (xs.map fun x => (byte a x).toFin) = digits
-        cases digits with
-        | none => rfl
-        | some pair =>
-          obtain ⟨n,rest⟩ := pair
-          by_cases bound : n ≤ Compute.blockLimit <;> cases rest <;>
-            simp [withRest, bound, Nat.not_lt_of_ge, Nat.lt_of_not_ge]
-    · simp [bank, Nat.lt_of_not_ge bank]
+      bp.1, decide_eq_true_eq, ← bp.2]
+    by_cases short : (byte a x).toNat < 128
+    · have suffix : (select (more x) (following 4 xs) (peek xs)).eval a =
+          nextByte (xs.map fun x => (byte a x).toFin) := by
+        rw [select_eq,bp.1,if_neg (by simp [Nat.not_le_of_gt short]),peek_eq]
+      simp only [Nat.not_le_of_gt short,if_false,yes,Bool.true_and,short,if_true]
+      exact counts_eq a _ _ _ _ suffix
+    simp only [Nat.le_of_not_lt short,if_true,short,if_false,amount_eq]
+    cases read : Compute.readUleb 4 (xs.map fun x => (byte a x).toFin) with
+    | none =>
+      rw [read] at top
+      simp [decoded,amountOnly] at top
+      simp [top]
+    | some pair =>
+      obtain ⟨v,rest⟩ := pair
+      rw [read] at top
+      simp [decoded,amountOnly] at top
+      have suffix : (select (more x) (following 4 xs) (peek xs)).eval a = nextByte rest := by
+        rw [select_eq,bp.1,if_pos (by simp [Nat.le_of_not_lt short])]
+        exact following_eq _ _ _ read
+      simp only [top.1,top.2,Bool.true_and,bind,Option.bind_some]
+      by_cases cap : v ≤ Compute.blockLimit
+      · simp only [cap,decide_true,Bool.true_and,Nat.not_lt_of_ge cap,if_false]
+        exact counts_eq a _ _ _ _ suffix
+      · simp [cap,Nat.lt_of_not_ge cap]
 
 theorem valid_eq (xs : List ByteExpr) (a : BVExpr.Assignment) :
     flag a (pins xs).accepted = (Compute.readHeader (xs.map fun x => (byte a x).toFin)).isSome := by
@@ -203,28 +305,54 @@ theorem valid_eq (xs : List ByteExpr) (a : BVExpr.Assignment) :
   unfold readPins at h
   cases ha : flag a (pins xs).accepted <;> simpa [ha] using h
 
-/-- Bit 36 marks a valid header, bit 35 a declared budget, bits 28..34
-carry the bank count and the low 28 bits carry the canonical ULEB. -/
-def expression (bs : List ByteExpr) : BVExpr 37 :=
-  let f := pins bs
-  .append f.accepted (.append f.hasDeclared (.append f.banks f.amount rfl) rfl) rfl
+private def regionCount (code : BVExpr 7) : BVExpr 7 :=
+  select (extended code) (.bin code .add (.const 65))
+    (.append (.const 0#4) (.extract 0 3 code) rfl)
 
-def decode (v : BitVec 37) : Option Compute.Header :=
-  if v.getLsbD 36 then some ⟨(v.extractLsb' 28 7).toNat,
+private def routineCount (code : BVExpr 7) (extra : ByteExpr) : ByteExpr :=
+  select (extended code) extra (.append (.const 0#4) (.extract 3 4 code) rfl)
+
+private theorem fields_eq (a : BVExpr.Assignment) (code : BVExpr 7) (extra : ByteExpr)
+    (amount : Option Nat) :
+    (⟨((regionCount code).eval a).toNat, ((routineCount code extra).eval a).toNat, amount⟩ : Compute.Header) =
+      fields (code.eval a).toNat (extra.eval a).toNat amount := by
+  have bound := (code.eval a).isLt
+  simp only [regionCount,routineCount,select_eq,extended_eq,decide_eq_true_eq,fields]
+  by_cases short : (code.eval a).toNat < 63
+  · simp only [short,if_true,Nat.not_le_of_gt short,if_false,BVExpr.eval_append,BVExpr.eval_const,
+      BVExpr.eval_extract,BitVec.toNat_append,BitVec.toNat_zero,Nat.zero_shiftLeft,Nat.zero_or,
+      BitVec.extractLsb'_toNat,Nat.shiftRight_eq_div_pow,Compute.Header.mk.injEq]
+    simp only [and_true]
+    omega
+  · simp only [short,if_false,Nat.le_of_not_lt short,if_true,BVExpr.eval_bin,BVBinOp.eval_add,
+      BVExpr.eval_const,BitVec.toNat_add,Compute.Header.mk.injEq]
+    change ((code.eval a).toNat + 65) % 128 = _ ∧ _ ∧ _
+    exact ⟨by omega,trivial,trivial⟩
+
+/-- Bits 37..44 hold the routine count and bits 28..34 hold the region count.
+Bits 36 and 35 mark success and an explicit contribution respectively. -/
+def expression (bs : List ByteExpr) : BVExpr 45 :=
+  let f := pins bs
+  .append (routineCount f.code f.extra) (.append f.accepted (.append f.hasDeclared
+    (.append (regionCount f.code) f.amount rfl) rfl) rfl) rfl
+
+def decode (v : BitVec 45) : Option Compute.Header :=
+  if v.getLsbD 36 then some ⟨(v.extractLsb' 28 7).toNat, (v.extractLsb' 37 8).toNat,
     if v.getLsbD 35 then some (v.extractLsb' 0 28).toNat else none⟩ else none
 
 theorem expression_eq (xs : List ByteExpr) (a : BVExpr.Assignment) :
     decode ((expression xs).eval a) = (Compute.readHeader (xs.map fun x => (byte a x).toFin)).map Prod.fst := by
   rw [← pins_eq]
   simp only [decode, expression, readPins, BVExpr.eval_append, flag]
-  have top (b c : BitVec 1) (k : BitVec 7) (n : BitVec 28) :
-      (b ++ (c ++ (k ++ n))).getLsbD 36 = b.getLsbD 0 ∧
-      (b ++ (c ++ (k ++ n))).getLsbD 35 = c.getLsbD 0 ∧
-      (b ++ (c ++ (k ++ n))).extractLsb' 28 7 = k ∧
-      (b ++ (c ++ (k ++ n))).extractLsb' 0 28 = n := by bv_decide
-  obtain ⟨vb,vc,vk,vn⟩ := top ((pins xs).accepted.eval a) ((pins xs).hasDeclared.eval a)
-    ((pins xs).banks.eval a) ((pins xs).amount.eval a)
-  rw [vb,vc,vk,vn]
+  have top (r : BitVec 8) (b c : BitVec 1) (k : BitVec 7) (n : BitVec 28) :
+      (r ++ (b ++ (c ++ (k ++ n)))).getLsbD 36 = b.getLsbD 0 ∧
+      (r ++ (b ++ (c ++ (k ++ n)))).getLsbD 35 = c.getLsbD 0 ∧
+      (r ++ (b ++ (c ++ (k ++ n)))).extractLsb' 28 7 = k ∧
+      (r ++ (b ++ (c ++ (k ++ n)))).extractLsb' 37 8 = r ∧
+      (r ++ (b ++ (c ++ (k ++ n)))).extractLsb' 0 28 = n := by bv_decide
+  obtain ⟨vb,vc,vk,vr,vn⟩ := top ((routineCount (pins xs).code (pins xs).extra).eval a) ((pins xs).accepted.eval a)
+    ((pins xs).hasDeclared.eval a) ((regionCount (pins xs).code).eval a) ((pins xs).amount.eval a)
+  rw [vb,vc,vk,vr,vn,fields_eq]
   rfl
 
 def circuit (n : Nat) := Circuit.wordProgram (expression (symbolic n))
