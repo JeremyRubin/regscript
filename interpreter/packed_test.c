@@ -35,9 +35,34 @@ static void check_directory(void)
     CHECK(!rs_directory_ranges(&r, defs, 1));
 }
 
+static void check_fields(void)
+{
+    for (unsigned tag = 0; tag < 256; ++tag) {
+        uint8_t raw[257] = {tag, 127};
+        Reader r = {{raw, sizeof(raw)}, 0};
+        uint8_t t, width, count;
+        RsSpan literal;
+        CHECK(rs_equality_field(&r, &t, &literal));
+        CHECK(t == tag && r.pos == (tag < 128 ? 1 : tag == 255 ? 129 : tag - 127));
+        r.pos = 0;
+        CHECK(rs_hash_fields(&r, &width, &count));
+        CHECK(width == tag % 32 + 1 && count == (tag < 32 ? 127 : tag >> 5));
+    }
+    const uint8_t data[] = {0x8f, 0, 5, 0x90, 0, 2, 0, 0, 0x15, 4, 0, 0, 0, 1};
+    Reader r = {{data, sizeof(data)}, 0};
+    RsSlice field;
+    CHECK(rs_slice_fields(&r, RS_SLICE_SHORT, &field) && field.program && field.length == 5);
+    CHECK(!rs_slice_fields(&r, RS_SLICE_SHORT, &field));
+    CHECK(rs_slice_fields(&r, RS_SLICE_INDEXED, &field) && field.indexed &&
+          field.program && field.start == 5 && field.length == 260);
+    CHECK(!rs_slice_fields(&r, RS_SLICE_SCALAR, &field));
+    CHECK(!rs_slice_fields(&r, RS_SLICE_SHORT, &field));
+}
+
 int main(void)
 {
     check_directory();
+    check_fields();
     const uint64_t max = UINT64_MAX;
     RsProduct value = rs_accumulate((RsProduct){1, max - 1}, max, max);
     CHECK(value.low == max && value.high == max);

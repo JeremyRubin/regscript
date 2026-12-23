@@ -42,6 +42,62 @@ static inline bool rs_directory_ranges(Reader *r, DequeRoutine *defs, unsigned c
     return true;
 }
 
+static inline bool rs_hash_fields(Reader *r, uint8_t *width, uint8_t *count)
+{
+    uint8_t field;
+    if (!rs_byte(r, &field)) return false;
+    *width = (field & 31) + 1;
+    *count = field >> 5;
+    if (*count) return true;
+    return rs_byte(r, count) && (*count == 0 || *count > 7);
+}
+
+static inline bool rs_equality_field(Reader *r, uint8_t *tag, RsSpan *literal)
+{
+    if (!rs_byte(r, tag)) return false;
+    if (*tag < 128) return true;
+    uint8_t length = *tag - 128;
+    if (*tag == 255 && (!rs_byte(r, &length) || length < 127)) return false;
+    return rs_take(r, length, literal);
+}
+
+typedef struct {
+    uint32_t start, length, width;
+    uint8_t selector;
+    bool program, indexed, bytes;
+} RsSlice;
+
+enum { RS_SLICE_SHORT = 0x30, RS_SLICE_SCALAR = 0, RS_SLICE_PROGRAM = 0x16, RS_SLICE_INDEXED = 0x17 };
+
+static inline bool rs_slice_fields(Reader *r, unsigned form, RsSlice *out)
+{
+    RsSpan raw;
+    if (form == RS_SLICE_PROGRAM || form == RS_SLICE_INDEXED) {
+        if (!rs_take(r, 4, &raw)) return false;
+        uint32_t field = 0;
+        for (unsigned i = 0; i < 4; ++i) field = (field << 8) | raw.data[i];
+        *out = (RsSlice){.start = field >> 10, .length = field & 1023, .width = field & 1023,
+                .program = true, .indexed = form == RS_SLICE_INDEXED, .bytes = true};
+        return out->start > 255 || out->length > 255;
+    }
+    bool compact = form == RS_SLICE_SHORT;
+    if (!rs_take(r, compact ? 3 : 4, &raw)) return false;
+    unsigned flags = raw.data[0], length = raw.data[2];
+    unsigned inferred = flags & 128 ? length : length ? (length + 7) / 8 : 1;
+    *out = (RsSlice){.start = raw.data[1], .length = length,
+            .selector = flags & (compact ? 15 : 63),
+            .program = compact && (flags == 0x8f || flags == 0xcf),
+            .indexed = (flags & 64) != 0, .bytes = (flags & 128) != 0};
+    if (compact) {
+        unsigned code = (flags >> 4) & 3;
+        out->width = code ? 1u << code : inferred;
+        return !code || out->width != inferred;
+    }
+    out->width = raw.data[3];
+    return out->selector >= 15 || (out->width != inferred && out->width != 2 &&
+            out->width != 4 && out->width != 8);
+}
+
 /* Both addends have unit weight. The maximum exact result is 2^128-1. */
 typedef struct { uint64_t low, high; } RsProduct;
 
