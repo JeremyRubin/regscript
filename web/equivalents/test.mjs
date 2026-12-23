@@ -93,6 +93,28 @@ assert.deepEqual(benchmarks[0].sizes.slice(0, 2).map(({framing, taggedFraming, w
 ]), [[12, 10, 224897], [175, 173, 224897]]);
 
 const fips = catalog.find(entry => entry.id === "fips").sizes;
+
+// The static summaries and the interactive table describe the same signed spends.
+const pageText = async path => (await readFile(join(process.argv[2], path), "utf8"))
+  .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+const [home, guide, proof, comparison] = await Promise.all(
+  ["index.html", "guide/index.html", "proving-safety.html", "size-comparison.html"].map(pageText));
+const grouped = n => n.toLocaleString("en-US");
+assert.ok(home.includes(`${fips[0].script} B`));
+assert.ok(home.includes(`${grouped(fips[0].witness)}-byte witness`));
+assert.ok(guide.includes(`${fips[0].script}-byte program`));
+assert.ok(proof.includes(`${fips[0].script}-byte verifier`));
+for (const id of ["hybrid-wots", "hybrid-fips"]) {
+  const [reg] = catalog.find(entry => entry.id === id).sizes;
+  assert.ok(home.includes(`${grouped(reg.witness)} B witness`), id);
+  assert.ok(guide.includes(`${grouped(reg.witness)}-byte`), id);
+}
+for (const [id, label] of [["fips", "SLH-DSA-SHA2-128s"], ["wots-04", "Winternitz 0x04"], ["wots-08", "Winternitz 0x08"]]) {
+  const [reg, gsr, sim] = witnessPlacements(catalog.find(entry => entry.id === id).sizes);
+  const row = `${label} ${grouped(reg.bytes)} B [0-9,]+ B ${grouped(gsr.bytes)} B ${grouped(sim.bytes)} B`;
+  assert.match(comparison, new RegExp(row), id);
+}
+
 assert.deepEqual(fips.slice(1).map(({script, taggedProgram}) => [script, taggedProgram]), [
   [2597, 726],  // GSR, including its macro definitions and calls.
   [5107, 4519], // Compiled Simplicity program.
