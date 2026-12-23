@@ -24,6 +24,7 @@ from register_vm import DEQUE_LEAF_VERSION, Op, TICKS_PER_CU, transaction_reserv
 from script_vm import witness_size
 from fips205_spend import make_p2mr_transaction
 from register_deque import ARRAY_FLAG, BankOp, bank_op, call_routine, deque_program
+from register_encoding import verify_equal
 from register_fips205 import emit
 from sample_common import signed_sample
 
@@ -115,6 +116,23 @@ def check_base(cases, modes, check_index=False):
         print(f"{mode} matched {len(checks)} public verification receipts.")
 
 
+def compact_cases(cases):
+    """Replay every smaller compact presentation with its own reservation."""
+    for case in cases:
+        name = case["name"]
+        stream, program, *tail = map(bytes, case["witness"])
+        item = encode_program(program)
+        if item is None or len(item) >= len(program):
+            continue
+        witness = [stream, item, *tail]
+        physical = witness_size(witness)
+        ticks = TICKS_PER_CU * transaction_reservation([(physical, program)])
+        if ticks < case["spent"]:
+            raise ValueError(f"{name}: encoded spend exceeds its reservation")
+        yield {**case, "name": "Zstd " + name, "witness": list(map(list, witness)),
+               "witnessBytes": physical, "remaining": ticks - case["spent"]}
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--nano-raw", action="store_true", help="also run every signed fixture through the closed raw evaluator")
@@ -143,11 +161,11 @@ def main():
     # Both entry shapes are live before the first opcode. Overwrite an
     # interior fixed-width cell and keep the adjacent value unchanged.
     array = deque_program([(ARRAY_FLAG + 2, 3), (ARRAY_FLAG + 522, 2)], b"".join((
-        bank_op(BankOp.READ, 0, 0, 1), emit(Op.VERIFY_EQUAL, 0, 0xff, 2, 0, 0),
-        bank_op(BankOp.READ, 1, 0, 1), emit(Op.VERIFY_EQUAL, 0, 0xff, 0),
+        bank_op(BankOp.READ, 0, 0, 1), verify_equal(0, bytes(2)),
+        bank_op(BankOp.READ, 1, 0, 1), verify_equal(0, b""),
         emit(Op.READ, 0, 2), bank_op(BankOp.BWRITE, 0, 0, 1),
-        bank_op(BankOp.READ, 0, 1, 1), emit(Op.VERIFY_EQUAL, 1, 0),
-        bank_op(BankOp.READ, 0, 1, 0), emit(Op.VERIFY_EQUAL, 1, 0xff, 2, 0, 0),
+        bank_op(BankOp.READ, 0, 1, 1), verify_equal(1, 0),
+        bank_op(BankOp.READ, 0, 1, 0), verify_equal(1, bytes(2)),
     )))
     tx = make_p2mr_transaction(array, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     initialized = receipt("zero-filled-array", signed_sample({}, array, b"xy", tx, None))
@@ -157,21 +175,10 @@ def main():
     signed = cases if args.nano_raw else [case for case in cases if case["name"] == "signed-key-hash"]
     check_base(signed, [raw_mode])
     raw = len(cases)
-    by_name = {case["name"]: case for case in cases}
-    # Both CODEPOSITION signatures must still bind to decoded offsets.
-    for name in ("fips-embedded", "signature-sites", "wct"):
-        case = by_name[name]
-        stream, program, *tail = map(bytes, case["witness"])
-        item = encode_program(program)
-        if item is None or len(item) >= len(program):
-            raise ValueError(f"{name}: expected a smaller compact Zstd presentation")
-        witness = [stream, item, *tail]
-        physical = witness_size(witness)
-        ticks = TICKS_PER_CU * transaction_reservation([(physical, program)])
-        if ticks < case["spent"]:
-            raise ValueError(f"{name}: encoded spend exceeds its reservation")
-        cases.append({**case, "name": "Zstd " + name, "witness": list(map(list, witness)),
-                      "witnessBytes": physical, "remaining": ticks - case["spent"]})
+    compact = list(compact_cases(cases))
+    if not {"Zstd fips-embedded", "Zstd wct"} <= {case["name"] for case in compact}:
+        raise ValueError("Missing compact SLH-DSA or WCT coverage")
+    cases.extend(compact)
     check_base(cases, modes)
     lines = "".join(json.dumps(case) + "\n" for case in cases)
     subprocess.run([ROOT / ".lake/build/bin/replay_spends"], input=lines, text=True, cwd=ROOT, check=True)

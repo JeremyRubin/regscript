@@ -529,8 +529,9 @@ separate malformed Huffman headers. With a generated Stwo fixture, run
 to check its 5,867-byte tagged item against the original program.
 [Wire differential](check_four_h.py)
 
-Lean checks the program commitment and runs 54 one-input examples plus
-three signed compact Zstd presentations. It computes the BIP 341
+Lean checks the program commitment and runs 54 one-input examples.
+It also replays every smaller compact Zstd presentation (14 in the
+[current measurements](../studies/program-sizes.csv)). It computes the BIP 341
 digest and the budget for the serialized witness, then compares ticks
 left, instructions executed, hash calls, and SHA compression blocks with
 the expected results. The counter example checks commitments to two
