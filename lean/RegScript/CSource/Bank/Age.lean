@@ -9,6 +9,8 @@ promoted values. The expressions with unsigned constants evaluate in
 def wordAge (ord : Option UInt8) (operand : UInt8) (extended : UInt32) : Op UInt64 := do
   let n := operand.toNat
   if n < 64 then return operand.toUInt64
+  if 240 ≤ n ∧ n ≤ 247 then
+    return (64 + (operand.toUInt32 - 240) + 8 * extended.toUInt8.toUInt32).toUInt64
   if n = 255 then return extended.toUInt64
   if 192 ≤ n ∧ n < 207 then
     let word ← MemoryServices.source (ord.map UInt8.toNat) (n-192).toUInt8
@@ -48,6 +50,14 @@ theorem word_age (ord : Option UInt8) (operand : UInt8) (extended : UInt32) :
   simp only [wordAge, bankAge]
   split
   · simp
+  split
+  · have enough : (240 : UInt32) ≤ operand.toUInt32 := by
+      simp [UInt32.le_iff_toNat_le]; omega
+    rw [← bind_pure_comp, pure_bind, UInt32.toNat_toUInt64, UInt32.toNat_add, UInt32.toNat_add,
+      UInt32.toNat_sub_of_le _ _ enough, UInt32.toNat_mul, UInt8.toNat_toUInt32, UInt8.toNat_toUInt32]
+    simp [UInt32.toNat_toUInt8]
+    congr 1
+    exact Nat.mod_eq_of_lt (by omega)
   split
   · simp
   split

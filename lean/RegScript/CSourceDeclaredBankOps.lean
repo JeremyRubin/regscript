@@ -51,12 +51,14 @@ theorem age_eq (ord : Option Nat) (operand : UInt8) (extra : Nat) :
   let n := operand.toNat
   by_cases small : n < 64
   · simp [bankOpProgram, show operand.toNat = n from rfl, small]
+  by_cases packed : 240 ≤ n ∧ n ≤ 247
+  · simp [bankOpProgram, show operand.toNat = n from rfl, small, packed]
   by_cases escaped : n = 255
   · simp [bankOpProgram, show operand.toNat = n from rfl, escaped]
   by_cases reg : 192 ≤ n ∧ n < 207
-  · simp [bankOpProgram, show operand.toNat = n from rfl, small, escaped, reg, MemoryServices.source_eq,
+  · simp [bankOpProgram, show operand.toNat = n from rfl, small, packed, escaped, reg, MemoryServices.source_eq,
       liftedMagnitude]
-  simp only [bankOpProgram, show operand.toNat = n from rfl, small, escaped, reg, ↓reduceIte]
+  simp only [bankOpProgram, show operand.toNat = n from rfl, small, packed, escaped, reg, ↓reduceIte]
   congr 1
   funext i
   by_cases lo : n-128 < i
@@ -99,6 +101,10 @@ def bankOp (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) 
     let v ← MemoryServices.source ord dst.toUInt8
     debit (RestrictedC.unitsProgram.eval v.length program.unit)
     ReleaseMachine.replace id a v
+  | some .pushFront =>
+    let v ← MemoryServices.source ord dst.toUInt8
+    debit (RestrictedC.unitsProgram.eval v.length program.unit)
+    pushFront id v
   | none => failure
 
 theorem bankOp_eq (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) :
@@ -113,7 +119,8 @@ theorem bankOp_eq (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 ×
   iterate 6 (cases op <;> first | rfl | rename_i op)
   cases op
   · exact write_guard ord dst id arg
-  · rfl
+  · rename_i rest
+    cases rest <;> rfl
 
 theorem count_is_exact (len : Nat) (bounded : len ≤ 520000) : len.toUInt32.toNat = len :=
   UInt32.toNat_ofNat_of_lt' (by change len < 4294967296; omega)

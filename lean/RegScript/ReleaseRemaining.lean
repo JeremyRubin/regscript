@@ -99,6 +99,8 @@ local macro "fuel_steps" : tactic => `(tactic|
     | intro x)
 private theorem peekBound (id age : Nat) : Bounded (peek id age) := by unfold peek;fuel_steps
 private theorem pushBound (id : Nat) (over : Bool) (v : Bytes) : Bounded (push id over v) := by unfold push setBank;fuel_steps
+private theorem pushFrontBound (id : Nat) (v : Bytes) : Bounded (pushFront id v) := by
+  unfold pushFront setBank;fuel_steps
 private theorem popBound (id : Nat) (o : Bool) : Bounded (pop id o) := by unfold pop setBank;fuel_steps
 private theorem replaceBound (id age : Nat) (v : Bytes) : Bounded (replace id age v) := by
   unfold replace setBank;fuel_steps
@@ -107,7 +109,7 @@ private theorem readBound (id age : Nat) : Bounded (readBank id age) := by
   unfold readBank
   apply bindBound _ _ (peekBound id age);intro;fuel_steps
 
-attribute [local simp] peekBound pushBound popBound replaceBound readBound
+attribute [local simp] peekBound pushBound pushFrontBound popBound replaceBound readBound
 
 private theorem sourceBound (ord : Option Nat) (sel : UInt8) : Bounded (source ord sel) := by
   unfold source;fuel_steps

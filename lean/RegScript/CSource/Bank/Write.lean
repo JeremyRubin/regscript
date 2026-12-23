@@ -31,6 +31,8 @@ theorem age_preserves {ord : Option Nat} {operand : UInt8} {ext a : Nat} {s t : 
   split at h
   · cases h; rfl
   split at h
+  · cases h; rfl
+  split at h
   · rw [bind_run, read_register _ _ (by omega)] at h
     simp only [Option.bind_some, bind_run] at h
     unfold guard at h

@@ -49,6 +49,8 @@ def BankOpProgram.countWord (p : BankOpProgram) (n : UInt32) : List UInt8 :=
 def BankOpProgram.age [Monad m] [Alternative m] (p : BankOpProgram) (registers : Nat)
     (ordinal : m Nat) (value : UInt8 → m Nat) (n extended : Nat) : m Nat := do
   if n < p.ordinal then return n
+  if p.doubleEnd ≤ n ∧ n ≤ p.doubleEnd + 7 then
+    return p.ordinal + (n-p.doubleEnd) + 8 * extended.toUInt8.toNat
   if n = p.escaped then return extended
   if p.reg ≤ n ∧ n < p.reg + registers then value (n-p.reg).toUInt8
   else

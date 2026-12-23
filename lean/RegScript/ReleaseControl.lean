@@ -26,6 +26,12 @@ inductive Frame where
   | ordinary (framed : Wire.Frame)
   | special (atom : Atom) (rest : Bytes)
 
+/-- Kind 0xa7 is internal to the framed instruction. The wire encodes
+front insertion with bit six of an extended PUSH bank byte. -/
+def immediateBank (dst kind id : Nat) : Atom :=
+  if kind = 0xa2 ∧ id &&& 64 ≠ 0 then .bank dst 0xa7 (id &&& 0xbf) none
+  else .bank dst kind id none
+
 def bankFrame (dst kind : Nat) (rest : Bytes)
     (readU32 : Bytes → Option (Nat × Bytes) := ReleaseBatch.u32) : Option Frame := do
   guard (dst < 15)
@@ -36,11 +42,14 @@ def bankFrame (dst kind : Nat) (rest : Bytes)
     else some (kind % 16, rest)
   if kind / 16 = 4 || (kind = 0xa0 || kind = 166) then
     let age :: bs := rest | none
+    if 0xf0 ≤ age.toNat ∧ age.toNat ≤ 0xf7 then
+      let upper :: bs := bs | none
+      return .special (.bank dst kind id (some (age, upper.toNat))) bs
     if age = 0xff then
       let (distance, bs) ← readU32 bs
       return .special (.bank dst kind id (some (age, distance))) bs
     return .special (.bank dst kind id (some (age, 0))) bs
-  return .special (.bank dst kind id none) rest
+  return .special (immediateBank dst kind id) rest
 
 def policy (header kind : UInt8) (args : Bytes) : Option Wire.Frame := do
   if 0x2a ≤ kind.toNat && kind.toNat ≤ 0x2e then
