@@ -51,6 +51,9 @@ def readAge (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.ByteP
     (start limit : Nat) (read : Nat → Plan m) : Plan m :=
   .word (bytes start) 255 fun mode =>
     if mode<64 then read mode
+    else if 240≤mode ∧ mode≤247 then
+      if start+2=limit then .word (bytes (start+1)) 255 fun hi => read (64+(mode-240)+8*hi)
+      else fail
     else if mode=255 then .uleb (fun j => bytes (start+1+j)) (limit-(start+1)) (cs-1)
       (fun age w => if start+1+w=limit then read age else fail)
     else if reg : 192≤mode ∧ mode<207 then

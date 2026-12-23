@@ -11,7 +11,9 @@ def relativeAge (ord : Nat) (tag : Nat) : Option Nat :=
 
 def selectedAge (regs : Fin 15 → Bytes) (ord : Option Nat) (tag : UInt8) (far : Nat) : Option Nat :=
   let n := tag.toNat
-  if n<64 then some n else if n=255 then some far
+  if n<64 then some n
+  else if 240≤n ∧ n≤247 then some (64+(n-240)+8*far.toUInt8.toNat)
+  else if n=255 then some far
   else if valid : 192≤n ∧ n<207 then
     let v := regs ⟨n-192,by omega⟩
     if v.length=8 then some (VM.unsigned v) else none
@@ -29,6 +31,9 @@ theorem sourceAge (st : State) (ord : Option Nat) (tag : UInt8) (far : Nat) :
   by_cases small : n<64
   · simp only [if_pos small];rfl
   rw [if_neg small,if_neg small]
+  by_cases medium : 240≤n ∧ n≤247
+  · simp only [if_pos medium]; rfl
+  rw [if_neg medium,if_neg medium]
   by_cases escaped : n=255
   · simp only [if_pos escaped];rfl
   rw [if_neg escaped,if_neg escaped]

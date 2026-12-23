@@ -39,6 +39,8 @@ theorem readAge_eq (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelec
     (bounds : ∀ n,ord=some n → n<256)
     (ordinal : (if state.get f (StoreFrame.ordinalPresent bs cs) then some (number f fun j => state.pin (StoreFrame.ordinal bs cs j)) else none)=ord)
     (outside : ∀ age,cs-1<age → eval (next age) f=none)
+    (medium : 240≤tag.toNat ∧ tag.toNat≤247 →
+      start+2=stop ∧ octet f (bytes (start+1))=far.toUInt8)
     (escaped : tag.toNat=255 → eval (.uleb (fun j => bytes (start+1+j)) (stop-(start+1)) (cs-1)
       (fun v w => if start+1+w=stop then next v else .action .reject)) f=eval (next far) f) :
     eval (readAge state bytes start stop next) f=(selectedAge st.registers ord tag far).bind (fun v => eval (next v) f) := by
@@ -49,6 +51,12 @@ theorem readAge_eq (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelec
   by_cases small : n<64
   · rw [if_pos small,if_pos small];rfl
   · rw [if_neg small,if_neg small]
+    by_cases pair : 240≤n ∧ n≤247
+    · obtain ⟨end_,high⟩ := medium pair
+      have value : number f (bytes (start+1))=far.toUInt8.toNat := congrArg UInt8.toNat high
+      rw [if_pos pair,if_pos pair,if_pos end_,word,value,if_pos (by have := far.toUInt8.toNat_lt;omega)]
+      rfl
+    rw [if_neg pair,if_neg pair]
     by_cases far_ : n=255
     · rw [if_pos far_,if_pos far_]
       exact escaped far_
