@@ -236,11 +236,22 @@ def check_reservation():
     reserve([(1, b"\0"*17)], None)
     reserve([(1, b"\0"*16)], 165)
     reserve([(9, b"\x80\x00\x01")], 0, 0)
-    reserve([(3, b"\x40\x01"), (7, None), (4, b"\xc0\x80\x01\x01")], 466)
+    reserve([(3, b"\x09"), (7, None), (4, b"\xc0\x80\x01\x08")], 466)
     reserve([(8, None), (7, b"\x80\x01\x00")], None, 172)
     reserve([(8, None), (7, b"\x80\x01\x00")], 173, 173)
     reserve([(10, b"\x80\x80\x92\xf4\x01\x01")], limit)
-    for malformed in (b"", b"\0", b"\x41\x01", b"\xc1\x00\x01", b"\x80\x01",
+    # Reservation ends at the header, even when no program bytes follow.
+    # Extended counts must have no equivalent packed representation.
+    for flag, declaration, cost in ((0, b"", 174), (128, b"\x80\x01", 128)):
+        for code in range(128):
+            prefix = bytes([flag | code]) + declaration
+            reserve([(10, prefix)], cost if code < 63 else None)
+            if code >= 63:
+                banks = code - 63
+                for routines in (0, 6, 7, 8, 255):
+                    packed = banks < 8 and routines < 8 and (banks, routines) != (7, 7)
+                    reserve([(10, prefix + bytes([routines]))], None if packed else cost)
+    for malformed in (b"", b"\x41\x01", b"\xc1\x00\x01", b"\x80",
                       b"\x80\x80", b"\x80\x81\x00\x01", b"\x80\x81\x92\xf4\x01\x01",
                       b"\x80\xff\xff\xff\xff\x0f\x01", b"\x80\x80\x80\x80\x80\x10\x01"):
         reserve([(10, malformed)], None)

@@ -6,16 +6,6 @@ open RV64 Compute
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-def Outside (f : Nat) (m after : RAM) : Prop :=
-  ∀ p, p < f ∨ f+128 ≤ p → after p = m p
-
-theorem Scratch.outside {f : Nat} {m after : RAM} (sc : Scratch f m after) :
-    Outside f m after := fun p h => sc p (by omega)
-
-theorem Outside.read {f addr n : Nat} {m after : RAM} (same : Outside f m after)
-    (sep : Apart f addr n) : readLE after n addr = readLE m n addr :=
-  read_same _ _ fun p _ _ => same p (by unfold Apart at sep; omega)
-
 theorem Backed.transfer {f src : Nat} {m after : RAM} {wire : List Byte}
     (data : Backed m f src wire) (same : Outside f m after) : Backed after f src wire := by
   refine ⟨data.endPtr, data.away, ?_⟩
