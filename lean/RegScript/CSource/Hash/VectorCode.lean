@@ -8,6 +8,8 @@ open RestrictedC.Verifier Clang
 /-- In a guard of the form if (a || b) return false, success requires
 both subexpressions to be false, with a evaluated first. -/
 inductive Instruction where
+  | hashFields
+  | segmentList
   | readWidth
   | rejectWidth (n : Nat)
   | limitWidth (n : Nat)
@@ -49,6 +51,18 @@ private def output : Expr → Bool
   | _ => false
 
 private def failed : Expr → Option Instruction
+  | .call "_Bool" (.convert .function "_Bool (*)(Reader *, uint8_t *, uint8_t *)"
+      (.fn "rs_hash_fields" "_Bool (Reader *, uint8_t *, uint8_t *)"))
+      [r,.unary "&" "uint8_t *" (.var "width" "uint8_t"),
+       .unary "&" "uint8_t *" (.var "selectors" "uint8_t")] => do
+    guard (reader r)
+    return .hashFields
+  | .call "_Bool" (.convert .function "_Bool (*)(Machine *, Reader *, RsSpan *, size_t *, unsigned int)"
+      (.fn "rs_segment_list" "_Bool (Machine *, Reader *, RsSpan *, size_t *, unsigned int)"))
+      [m,r,p,.unary "&" "size_t *" (.var "count" "size_t"),
+       .convert .integral "unsigned int" (.load (.var "selectors" "uint8_t"))] => do
+    guard (machine m && reader r && array p)
+    return .segmentList
   | .call "_Bool" (.convert .function "_Bool (*)(Reader *, uint8_t *)"
       (.fn "rs_byte" "_Bool (Reader *, uint8_t *)"))
       [r,.unary "&" "uint8_t *" (.var "width" "uint8_t")] => do
@@ -112,12 +126,17 @@ private def writes : Stmt → Bool
     machine m && output out
   | _ => false
 
-def read (p : Program) : Option (List Instruction) := do
+def read (packed : Bool) (p : Program) : Option (List Instruction) := do
   let [⟨"m","Machine *",none,none,false⟩,⟨"r","Reader *",none,none,false⟩,
        ⟨"dst","unsigned int",none,none,false⟩] := p.params | none
   let .block (.declare [⟨"width","uint8_t",none,none,false⟩,⟨"out","uint8_t[32]",none,none,false⟩] ::
       .declare [⟨"parts","RsSpan[64]",none,none,false⟩] ::
-      .declare [⟨"count","size_t",none,none,false⟩] :: body) := p.body | none
+      .declare [⟨"count","size_t",none,none,false⟩] ::
+      .branch (.load (.arrow "deques" "Deques *" m))
+        (.block [.declare [⟨"selectors","uint8_t",none,none,false⟩],packedCheck])
+        flatCheck :: tail) := p.body | none
+  guard (machine m)
+  let body := (if packed then packedCheck else flatCheck) :: tail
   let last :: rest := body.reverse | none
   guard (writes last)
   return (← rest.reverse.mapM statement).flatten ++ [.write]
@@ -129,9 +148,16 @@ theorem program : Clang.read Hash.importedHashVector = Dispatch.lookup "hash_vec
   Release.hash_read _ (List.getElem_mem (l := Release.hash) (n := 2) (by decide))
 
 theorem imported :
-    (Clang.read Hash.importedHashVector).bind read =
+    (Clang.read Hash.importedHashVector).bind (read false) =
       some [.readWidth,.rejectWidth 0,.limitWidth 32,.segments,.total,
         .limitLength 1024,.debit,.digest,.increment,.tally,.write] := by
+  rw [program]
+  rfl
+
+theorem packed_imported :
+    (Clang.read Hash.importedHashVector).bind (read true) =
+      some [.hashFields,.segmentList,.total,.limitLength 1024,
+        .debit,.digest,.increment,.tally,.write] := by
   rw [program]
   rfl
 

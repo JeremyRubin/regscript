@@ -62,7 +62,7 @@ private def eval (host : Host) (ord : Option Nat) (dst : Nat) :
   | _, _ => failure
 
 def run (host : Host) (ord : Option Nat) (dst : Nat) : Step (Machine ctx) Unit :=
-  let code := (Dispatch.lookup "hash_vector").bind VectorCode.read
+  let code := (Dispatch.lookup "hash_vector").bind (VectorCode.read false)
   eval host ord dst (code.get (by simp only [code,← VectorCode.program,VectorCode.imported]; rfl)) {}
 
 private def effects (host : Host) (ord : Option Nat) (dst : Nat) : ReleaseMachine.Op Unit := do
