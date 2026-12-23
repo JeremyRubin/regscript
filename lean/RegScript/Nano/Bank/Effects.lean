@@ -60,7 +60,8 @@ specialize_service frontService from ReleaseMachine.pushFront using getBank_eq, 
 specialize_service bankOp from ReleaseMachine.bankOp using frontService_eq, replaceService_eq, bankAge_eq, count_eq, readBank_eq, write_eq, source_eq, pushService_eq, popService_eq, Registers.debit_eq
 
 specialize_service appendSegment from ReleaseMachine.appendSegment using source_eq, getBank_eq, putBank_eq, BankProgram.take_eq, BankProgram.drop_eq
-specialize_service segments from ReleaseMachine.segments using appendSegment_eq, Registers.debit_eq
+specialize_service segmentList from ReleaseMachine.segmentList using appendSegment_eq, Registers.debit_eq
+specialize_service segments from ReleaseMachine.segments using segmentList_eq
 specialize_service takeCode from ReleaseMachine.takeCode using Framing.span_eq
 specialize_service takeStream from ReleaseMachine.takeStream using Framing.span_eq
 specialize_service compactCode from ReleaseMachine.compactCode using Compact.read_eq

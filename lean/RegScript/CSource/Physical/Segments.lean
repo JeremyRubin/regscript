@@ -115,9 +115,8 @@ private theorem fold_preserves (f : α → β → ReleaseMachine.Op α) (get : �
   | nil => exact preserves_pure _
   | cons b bs ih => exact preserves_bind (keep a b) ih
 
-def segments (ord : Option Nat) : Action ctx (ReleaseMachine.segments ord) := by
-  unfold ReleaseMachine.segments
-  apply bindAction codeByte; intro count
+def segmentList (ord : Option Nat) (count : Nat) : Action ctx (ReleaseMachine.segmentList ord count) := by
+  unfold ReleaseMachine.segmentList
   apply bindAction (guardAction _); intro _
   apply bindAction (debit _); intro _
   apply bindAction (foldAction _ (fun parts _ =>
@@ -125,9 +124,9 @@ def segments (ord : Option Nat) : Action ctx (ReleaseMachine.segments ord) := by
   intro parts
   exact bindAction (debit _) fun _ => pureAction parts
 
-theorem preserves_segments (ord : Option Nat) : Preserves (segments (ctx := ctx) ord).run := by
-  unfold segments
-  apply preserves_bind preserves_byte; intro n
+theorem preserves_segmentList (ord : Option Nat) (n : Nat) :
+    Preserves (segmentList (ctx := ctx) ord n).run := by
+  unfold segmentList
   apply preserves_bind (preserves_guard _); intro _
   apply preserves_bind (preserves_debit _); intro _
   apply preserves_bind
@@ -136,5 +135,11 @@ theorem preserves_segments (ord : Option Nat) : Preserves (segments (ctx := ctx)
     exact preserves_bind preserves_byte (fun sel => (append ord parts sel).property)
   · intro _
     exact preserves_bind (preserves_debit _) (fun _ => preserves_pure _)
+
+def segments (ord : Option Nat) : Action ctx (ReleaseMachine.segments ord) :=
+  bindAction codeByte fun n => segmentList ord n.toNat
+
+theorem preserves_segments (ord : Option Nat) : Preserves (segments (ctx := ctx) ord).run :=
+  preserves_bind preserves_byte fun n => preserves_segmentList ord n.toNat
 
 end RegScript.CSource.Physical

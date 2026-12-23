@@ -29,7 +29,7 @@ theorem segments_read (ord : Option Nat) : segments ord=(do
     let parts ← readParts ord count []
     debit (units parts.length)
     return parts) := by
-  simp only [ReleaseMachine.segments,fold_eq,List.length_range]
+  simp only [ReleaseMachine.segments,ReleaseMachine.segmentList,fold_eq,List.length_range]
 
 theorem single_eq (ord : Option Nat) (ps : List Bytes) (sel : UInt8) (st : State)
     (single : ¬(128≤sel.toNat ∧ sel.toNat<192)) : appendSegment ord ps sel st=

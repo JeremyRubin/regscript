@@ -48,15 +48,18 @@ def SegmentProgram.append (p : SegmentProgram) (sel : UInt8)
   if p.groupLo ≤ i ∧ i ≤ p.groupHi then group p.bank (i - p.groupLo + 1)
   else one
 
-def SegmentProgram.loop [Monad m] [Alternative m] (p : SegmentProgram)
+def SegmentProgram.list [Monad m] [Alternative m] (p : SegmentProgram) (n : Nat)
     (read : m UInt8) (debit : Nat → m Unit) (append : List α → UInt8 → m (List α)) : m (List α) := do
-  let n := (← read).toNat
   guard (n ≤ p.limit)
   debit (unitsProgram.eval n p.unit)
   let parts ← (List.range n).foldlM (init := []) fun parts _ => do
     append parts (← read)
   debit (unitsProgram.eval parts.length p.unit)
   return parts
+
+def SegmentProgram.loop [Monad m] [Alternative m] (p : SegmentProgram)
+    (read : m UInt8) (debit : Nat → m Unit) (append : List α → UInt8 → m (List α)) : m (List α) := do
+  p.list (← read).toNat read debit append
 
 private def hx (n : Nat) := "0x" ++ (String.ofList (Nat.toDigits 16 n)).toLower
 

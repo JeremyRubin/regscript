@@ -120,6 +120,9 @@ private theorem writeBound (dst : Nat) (value : Bytes) : Bounded (write dst valu
 private theorem segmentBound (ord : Option Nat) (parts : List Bytes) (sel : UInt8) :
     Bounded (appendSegment ord parts sel) := by unfold appendSegment setBank;fuel_steps
 attribute [local simp] writeBound segmentBound
+private theorem segmentListBound (ord : Option Nat) (n : Nat) :
+    Bounded (segmentList ord n) := by unfold segmentList;fuel_steps
+attribute [local simp] segmentListBound
 private theorem segmentsBound (ord : Option Nat) : Bounded (segments ord) := by unfold segments;fuel_steps
 private theorem bankCountBound (id : Nat) : Bounded (bankCount id) := by unfold bankCount;fuel_steps
 private theorem bankAgeBound (ord : Option Nat) (op : UInt8) (n : Nat) : Bounded (bankAge ord op n) := by

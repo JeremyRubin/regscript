@@ -132,8 +132,7 @@ def appendSegment (ord : Option Nat) (parts : List Bytes) (sel : UInt8) : Op (Li
     guard (parts.length < 64)
     return parts ++ [← source ord sel]
 
-def segments (ord : Option Nat) : Op (List Bytes) := do
-  let count := (← codeByte).toNat
+def segmentList (ord : Option Nat) (count : Nat) : Op (List Bytes) := do
   guard (count ≤ 64)
   debit (units count)
   let parts ← (List.range count).foldlM (init := []) fun parts _ => do
@@ -141,5 +140,8 @@ def segments (ord : Option Nat) : Op (List Bytes) := do
     appendSegment ord parts sel
   debit (units parts.length)
   return parts
+
+def segments (ord : Option Nat) : Op (List Bytes) := do
+  segmentList ord (← codeByte).toNat
 
 end RegScript.ReleaseMachine

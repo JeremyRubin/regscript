@@ -156,6 +156,7 @@ theorem consumption {ord : Option Nat} {s t : State} {vs : List Bytes}
     (ok : segments ord s = some (vs,t)) : accounts s t vs := by
   rw [segments_loop] at ok
   obtain ⟨n,u,read,rest⟩ := seq ok
+  rw [segmentList_loop] at rest
   obtain ⟨head,same⟩ := next_byte read
   obtain ⟨_,_,valid,loop⟩ := seq rest
   unfold guard at valid

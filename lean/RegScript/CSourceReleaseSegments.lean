@@ -80,12 +80,20 @@ theorem append_eq (ord : Option Nat) (parts : List Bytes) (sel : UInt8) :
     · by_cases full : parts.length = 64 <;>
         simp [nextSlot, segment_code, segmentProgram, full, room, guard, failure] <;> rfl
 
+def segmentList (ord : Option Nat) (count : Nat) : Op (List Bytes) :=
+  segmentCode.list count ReleaseReaders.codeByte debit (append ord)
+
+theorem segmentList_eq (ord : Option Nat) (count : Nat) :
+    segmentList ord count = ReleaseMachine.segmentList ord count := by
+  have cost (n : Nat) : RestrictedC.unitsProgram.eval n 8 = units n := rfl
+  simp only [segmentList, segment_code, SegmentProgram.list, segmentProgram, ReleaseReaders.codeByte_eq,
+    ReleaseMachine.segmentList, append_eq, cost]
+
 def segments (ord : Option Nat) : Op (List Bytes) :=
   segmentCode.loop ReleaseReaders.codeByte debit (append ord)
 
 theorem segments_eq (ord : Option Nat) : segments ord = ReleaseMachine.segments ord := by
-  have cost (n : Nat) : RestrictedC.unitsProgram.eval n 8 = units n := rfl
-  simp only [segments, segment_code, SegmentProgram.loop, segmentProgram, ReleaseReaders.codeByte_eq,
-    ReleaseMachine.segments, append_eq, cost]
+  change (do segmentList ord (← ReleaseReaders.codeByte).toNat) = _
+  simp only [ReleaseReaders.codeByte_eq,segmentList_eq,ReleaseMachine.segments]
 
 end RegScript.CSource.MemoryServices
