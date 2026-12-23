@@ -11,13 +11,13 @@ typedef struct {
     uint32_t contribution;
 } RsDirectoryHeader;
 
+/* BEGIN Lean: rs_directory_header */
 static inline bool rs_directory_header(Reader *r, RsDirectoryHeader *out)
 {
     uint8_t first, routines;
     if (!rs_byte(r, &first)) return false;
     out->contribution = UINT32_MAX;
-    if ((first & 128) && (!rs_uleb32(r, &out->contribution) ||
-            out->contribution > RS_BLOCK_COMPUTE_LIMIT)) return false;
+    if ((first & 128) && (!rs_uleb32(r, &out->contribution) || out->contribution > RS_BLOCK_COMPUTE_LIMIT)) return false;
     unsigned counts = first & 127;
     if (counts < 63) {
         out->regions = counts & 7;
@@ -29,6 +29,7 @@ static inline bool rs_directory_header(Reader *r, RsDirectoryHeader *out)
     out->routines = routines;
     return out->regions >= 8 || routines >= 8 || (out->regions == 7 && routines == 7);
 }
+/* END Lean: rs_directory_header */
 
 /* Check every routine span before scanning for SUCCESS in any of them. */
 static inline bool rs_directory_ranges(Reader *r, DequeRoutine *defs, unsigned count)

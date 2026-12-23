@@ -497,6 +497,7 @@ def enterBranch : Program :=
   let m : Expr := (.param "m" "Machine *")
   let selector : Expr := (.param "selector" w8)
   let condition : Expr := (.var "condition" "RsSpan")
+  let idx : Expr := .var "i" sz
   let enterTrue : Expr := (.var "enter_true" b)
   let f : Expr := (.param "f" "Frame *")
   let resume : Expr := (.var "resume" w32)
@@ -553,21 +554,52 @@ def enterBranch : Program :=
                     [(.load m), (.load selector), (.unary "&" "RsSpan *" condition)]))
                 (.ret (.convert .truth b .no))
                 .absent),
-              (.branch
-                (.unary "!" i (.load (.dot "len" sz condition)))
-                (.eval (.op "=" b enterTrue (.convert .truth b .no)))
+              .branch (.load (.arrow "deques" "Deques *" (.load m)))
+                (.block
+                  [
+                    .branch
+                      (.op "&&" i
+                        (.group
+                          (.op "||" i
+                            (.op "<" i (.convert .integral i (.load selector)) (.num 15 i))
+                            (.op ">=" i (.convert .integral i (.load selector)) (.hex 0x40 i))))
+                        (.op "!=" i (.load (.dot "len" sz condition))
+                          (.convert .integral sz (.num 8 i))))
+                      (.ret (.convert .truth b .no)) .absent,
+                    .eval (.op "=" b enterTrue (.convert .truth b .no)),
+                    .branch
+                      (.op "||" i (.op "<" i (.convert .integral i (.load selector)) (.hex 0x20 i))
+                        (.op ">=" i (.convert .integral i (.load selector)) (.hex 0x30 i)))
+                      (.block
+                        [
+                          .forLoop
+                            (.declare [.initialized "i" sz (.convert .integral sz (.num 0 i))])
+                            (.op "<" i (.load idx) (.load (.dot "len" sz condition)))
+                            (.unary "++" sz idx)
+                            (.eval
+                              (.update "|=" b i enterTrue
+                                (.op "!=" i
+                                    (.convert .integral i
+                                      (.convert .unqual w8
+                                        (.index "const uint8_t"
+                                          (.load (.dot "data" "const uint8_t *" condition))
+                                          (.load idx))))
+                                    (.num 0 i))))]) .absent])
                 (.branch
-                  (.op "||" i
-                    (.op "!=" i (.load (.dot "len" sz condition)) (.convert .integral sz (.num 1 i)))
-                    (.op "!=" i
-                      (.convert .integral i
-                        (.convert .unqual w8
-                          (.index "const uint8_t"
-                            (.load (.dot "data" "const uint8_t *" condition))
-                            (.num 0 i))))
-                      (.num 1 i)))
-                  (.ret (.convert .truth b .no))
-                  .absent))])
+                  (.unary "!" i (.load (.dot "len" sz condition)))
+                  (.eval (.op "=" b enterTrue (.convert .truth b .no)))
+                  (.branch
+                    (.op "||" i
+                      (.op "!=" i (.load (.dot "len" sz condition)) (.convert .integral sz (.num 1 i)))
+                      (.op "!=" i
+                        (.convert .integral i
+                          (.convert .unqual w8
+                            (.index "const uint8_t"
+                              (.load (.dot "data" "const uint8_t *" condition))
+                              (.num 0 i))))
+                        (.num 1 i)))
+                    (.ret (.convert .truth b .no))
+                    .absent))])
           .absent),
         (.eval
           (.op "=" "Frame"
@@ -1516,46 +1548,60 @@ def HeaderRules.read (p : HeaderRules) (byte bankLimit chargeLimit : Nat)
       let (n, tail) ← (read32 rest).filter (fun v => v.1 ≤ chargeLimit)
       return (banks, n, tail)
 
-def readDequeHeader : Program :=
-  let r : Expr := (.param "r" "Reader *")
-  let header : Expr := (.var "header" w8)
-  let banks : Expr := (.param "banks" "unsigned int *")
-  let contribution : Expr := (.param "contribution" "uint32_t *")
-  ⟨"read_deque_header", b, "static ", [(.named "r" "Reader *"), (.named "banks" "unsigned int *"), (.named "contribution" "uint32_t *")],
-    (.block
+def rsDirectoryHeader : Program :=
+  let r : Expr := .param "r" "Reader *"
+  let first : Expr := .var "first" w8
+  let out : Expr := .param "out" "RsDirectoryHeader *"
+  let counts : Expr := .var "counts" u
+  let routines : Expr := .var "routines" w8
+  ⟨"rs_directory_header", b, "static inline ", [.named "r" "Reader *", .named "out" "RsDirectoryHeader *"],
+    .block
       [
-        (.declare [(.named "header" w8)]),
-        (.branch
-          (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" header)]))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.eval
-          (.op "=" u
-            (.unary "*" u (.load banks))
-            (.op "&" u (.convert .integral u (.load header)) (.num headerRules.bankMask u)))),
-        (.eval (.op "=" w32 (.unary "*" w32 (.load contribution)) (.maxVal headerRules.defaultBits))),
-        (.branch
-          (.op ">" i
-            (.load (.unary "*" u (.load banks)))
-            (.convert .integral u (.enumVal "RS_DEQUE_BANKS")))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.branch
-          (.op "&&" i
-            (.group (.op "&" u (.convert .integral u (.load header)) (.num headerRules.declaredBit u)))
+        .declare [.named "first" w8, .named "routines" w8],
+        .branch (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" first]))
+          (.ret (.convert .truth b .no)) .absent,
+        .eval (.op "=" w32 (.arrow "contribution" w32 (.load out)) (.maxVal headerRules.defaultBits)),
+        .branch
+          (.op "&&" i (.group (.op "&" i (.convert .integral i (.load first)) (.num headerRules.declaredBit i)))
             (.group
               (.op "||" i
-                (.unary "!" i (.call b callRsUleb32 [(.load r), (.load contribution)]))
-                (.op ">" i
-                  (.load (.unary "*" w32 (.load contribution)))
+                (.unary "!" i
+                  (.call b callRsUleb32
+                    [.load r, .unary "&" "uint32_t *" (.arrow "contribution" w32 (.load out))]))
+                (.op ">" i (.load (.arrow "contribution" w32 (.load out)))
                   (.convert .integral w32 (.enumVal "RS_BLOCK_COMPUTE_LIMIT"))))))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.ret
+          (.ret (.convert .truth b .no)) .absent,
+        .declare
+          [
+            .initialized "counts" u
+              (.convert .integral u (.op "&" i (.convert .integral i (.load first)) (.num headerRules.bankMask i)))],
+        .branch (.op "<" i (.load counts) (.convert .integral u (.num 63 i)))
+          (.block
+            [
+              .eval
+                (.op "=" u (.arrow "regions" u (.load out))
+                  (.op "&" u (.load counts) (.convert .integral u (.num 7 i)))),
+              .eval
+                (.op "=" u (.arrow "routines" u (.load out)) (.op ">>" u (.load counts) (.num 3 i))),
+              .ret (.convert .truth b .yes)]) .absent,
+        .branch (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" routines]))
+          (.ret (.convert .truth b .no)) .absent,
+        .eval
+          (.op "=" u (.arrow "regions" u (.load out))
+            (.op "-" u (.load counts) (.convert .integral u (.num 63 i)))),
+        .eval (.op "=" u (.arrow "routines" u (.load out)) (.convert .integral u (.load routines))),
+        .ret
           (.convert .truth b
-            (.op "<" i
-              (.load (.arrow "pos" sz (.load r)))
-              (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))))))])⟩
+            (.op "||" i
+              (.op "||" i
+                (.op ">=" i (.load (.arrow "regions" u (.load out)))
+                  (.convert .integral u (.num 8 i)))
+                (.op ">=" i (.convert .integral i (.load routines)) (.num 8 i)))
+              (.group
+                (.op "&&" i
+                  (.op "==" i (.load (.arrow "regions" u (.load out)))
+                    (.convert .integral u (.num 7 i)))
+                  (.op "==" i (.convert .integral i (.load routines)) (.num 7 i))))))]⟩
 
 def rsReserveTransaction : Program := Reservation.driver.program
 
@@ -1823,6 +1869,7 @@ def verifyInput : Program :=
                   (.zero w8),
                   (.zero b),
                   (.designator ".program_start" (.load (.dot "data" "const uint8_t *" program))),
+                  (.designator ".program_length" (.load (.dot "len" sz program))),
                   (.zero w32),
                   (.zero w8),
                   (.zero "uint8_t[7][32]"),
@@ -2100,7 +2147,7 @@ def programs := [
   startWalk,
   walkStep,
   walk,
-  readDequeHeader,
+  rsDirectoryHeader,
   rsReserveTransaction,
   verifyInput,
   rsVerify,
@@ -2108,5 +2155,7 @@ def programs := [
   packedConstant,
   packedControl,
   packedInstruction]
+
+def sourcePrograms := programs.filter (·.name != rsDirectoryHeader.name)
 
 end RegScript.RestrictedC.Verifier.Walk

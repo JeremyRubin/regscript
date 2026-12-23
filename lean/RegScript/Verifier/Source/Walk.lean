@@ -46,9 +46,9 @@ def importedWalk := cTree! "verify.c" "walk" ["-D_FORTIFY_SOURCE=0"]
 
 theorem walk_source : importedWalk = walk.tree false := rfl
 
-theorem read_deque_header_source :
-    cTree! "verify.c" "read_deque_header" ["-D_FORTIFY_SOURCE=0"] =
-      readDequeHeader.tree false := rfl
+theorem rs_directory_header_source :
+    cTree! "verify.c" "rs_directory_header" ["-D_FORTIFY_SOURCE=0"] =
+      rsDirectoryHeader.tree false := rfl
 
 theorem rs_reserve_transaction_source :
     cTree! "verify.c" "rs_reserve_transaction" ["-D_FORTIFY_SOURCE=0"] =

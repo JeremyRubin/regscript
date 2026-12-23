@@ -905,7 +905,8 @@ static bool verify_input(RsWorkspace *w, const RsVerifier *v, const RsSpan *item
             program.len > 16 * physical)) return false;
     if (!v->authenticate(v->user, program, control, annex)) return false;
     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .free_head = UINT16_MAX,
-            .program_start = program.data, .program_length = program.len, .curve = {.id = 1, .width = 66}};
+            .program_start = program.data, .program_length = program.len, .curve = {.id = 1,
+            .width = 66}};
     bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
     bool valid;
     if (declared) {

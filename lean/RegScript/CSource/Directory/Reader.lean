@@ -114,7 +114,7 @@ theorem read_eq (program : Bytes) :
   exact same.trans (by cases Compute.readHeader (program.map UInt8.toFin) <;> rfl)
 
 theorem round_trip (program : Bytes) :
-    (decode (RestrictedC.Verifier.Walk.readDequeHeader.tree false)).map (fun p => execute p program) =
+    (decode (RestrictedC.Verifier.Walk.rsDirectoryHeader.tree false)).map (fun p => execute p program) =
       some (read program) := by
   rw [← source_eq, show decode source = some plan from (Option.some_get decoded).symm]
   rfl
