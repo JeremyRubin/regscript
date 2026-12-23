@@ -334,24 +334,26 @@ accept either case. Immediate sizes and counts accept decimal or hex.
 
 ## Instruction forms
 
-In the forms below, `dst` means a register or `push(m0)`. A scalar source may
-be a register, a `bN` or `zN` constant, or `i`. The assembler emits vector
-counts, literal lengths and block lengths. Each byte of a vector's encoded
-selector list denotes either one scalar source or a group of entries from memory region 0.
+In the forms below, `reg` means a named register and `dst` accepts
+either a register or `push(m0)`. A scalar source can be a register,
+a `bN` or `zN` constant, `z""`, `i` or an inline memory read. The
+assembler emits vector counts, literal lengths and block lengths.
+Each vector selector denotes one scalar source or a group of entries
+from memory region 0.
 
 | Operation | Assembly |
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
 | Constants, copies | `CONST dst 0x… [AS @name]`, `MOVE dst src`, `SPECSTR dst id` |
 | Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
-| Field extraction | `SLICE unit dst src start length [PAD resultBytes]` |
-| Field composition | `JOIN_BITS dst high low shift outBytes` |
+| Field extraction | `SLICE unit dst src start length [PAD resultBytes]`. Load a memory source into a register with `BREAD` first. |
+| Field composition | `JOIN_BITS dst high low shift outBytes` with a shift of 0–64 bits and an output of 1–8 bytes. |
 | Digit operations | `DIGITS dst src bitOffset bitWidth count` |
-| Byte reductions | `REDUCE mode dst lhs rhs outBytes` with `L1`, `L0`, `L2SQ`, `LINF`, `DOT` or `HAMMING`. Supply an equal-length source or a decimal byte to repeat. |
+| Byte reductions | `REDUCE mode dst lhs rhs outBytes` with `L1`, `L0`, `L2SQ`, `LINF`, `DOT` or `HAMMING`. Supply an equal-length source or a numeric byte to repeat. |
 | Hash chain | `CHAIN dst state start end counterBytes:digestBytes [prefixSegments…]` |
 | Merkle path | `PATH dst prefix index mode:depth counterBytes:digestBytes node` |
-| Validation | `VERIFY src`, `VERIFY_EQUAL register src`, `VERIFY_EQUAL register 0x…` |
-| Memory | `COUNT dst region`, `BREAD dst region age`, `BWRITE region age src`, `PUSH region src`, `PUSHFRONT region src`, `WRITE region src`, `POP dst region`, `POPFRONT dst region` |
+| Validation | `VERIFY src`, `VERIFY_EQUAL reg src`, `VERIFY_EQUAL reg 0x…` |
+| Memory | `COUNT reg region`, `BREAD reg region age`, `BWRITE region age reg`, `PUSH region reg`, `PUSHFRONT region reg`, `WRITE region reg`, `POP reg region`, `POPFRONT reg region` |
 | Comparisons and booleans | `EQUAL`, `NUMEQUAL`, `LT`, `BOOLAND`, `BOOLOR` take `dst a b`. `NOT` takes `dst src`. |
 | Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b`, `MULADD lowDst highDst a b c d`, `ACC lowReg highReg a b` |
 | Word conversion | `UNPACK dst src format`, `PACK dst src format`, `PACKCOMPACT dst src` |
@@ -460,10 +462,13 @@ eight-byte zero or one. Byte tests such as `VERIFY` accept any string
 containing a nonzero byte, including `80`. Blocks may
 nest, with at most four enclosing loops and 32 enclosing conditionals.
 
-`RAW 0x…` inserts exact program bytes for experiments with other encodings.
+The playground provides `RAW 0x…;` as a tool outside the RegScript
+grammar. It can insert a fragment or supply a whole encoded program.
 A reserved SUCCESS marker at an instruction boundary can authorize the
 whole leaf during the structural scan, even inside an unselected branch.
 The assembler checks the final bytes, including `RAW` fragments, and
-rejects scan failures and `SUCCESS` markers. To inspect the effect of a
-marker, run an unedited example from **Structural scan vectors**. The
-playground runs those examples directly from their published bytes.
+rejects scan failures and `SUCCESS` markers. It also rejects some
+encodings that pass the scan, such as an invalid scalar selector in
+a skipped branch. To inspect the effect of a marker, run an unedited
+example from **Structural scan vectors**. The playground runs those
+examples directly from their published bytes.

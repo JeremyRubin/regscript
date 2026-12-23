@@ -105,9 +105,9 @@ routines. The final block, `MAIN`, is the entry point. Enclose blocks
 in braces. Use a semicolon after each ordinary instruction, each
 `CALL` and each declaration without a body.
 
-Mnemonics are case-insensitive. Whitespace separates tokens and can
-include newlines. A comment starts with `#` and runs to the end of
-the line.
+Mnemonics and register names are case-insensitive. Whitespace
+separates tokens and can include newlines. A comment starts with
+`#` and runs to the end of the line.
 
 In the grammar below, quoted text is literal. Outside quotes,
 square brackets mark an optional part, braces mark zero or more
@@ -118,18 +118,19 @@ for `block` puts zero or more statements between literal braces.
 program     = [budget] {memory-decl} {routine} "MAIN" block
 budget      = "BUDGET" amount-CU ";"
 memory-decl = "EMPTY" memory-type region-slots [cursors] ";"
-            | "FILL(0)" fixed-type region-slots [cursors] ";"
+            | "FILL" "(" "0" ")" fixed-type region-slots [cursors] ";"
             | "FILL" "(" empty-string ")" variable-type region-slots [cursors] ";"
 cursors     = "CURSORS" "(" cursor-id {"," cursor-id} ")"
 memory-type = fixed-type | variable-type
 routine     = "ROUTINE" routine-id reg-list "RETURNS" reg-list definition
 reg-list    = "(" [reg {"," reg}] ")"
-definition  = block | "=" previous-routine-id ";"
+definition  = nonempty | "=" previous-routine-id ";"
 block       = "{" {statement} "}"
+nonempty    = "{" statement {statement} "}"
 statement   = instruction ";"
-            | "CODEBLOCK" label block
+            | "CODEBLOCK" label nonempty
             | "IF" word-source block ["ELSE" block]
-            | "REPEAT" "(" "0..=" last ")" block
+            | "REPEAT" "(" "0..=" last ")" nonempty
             | "CALL" routine-id arguments call-mode ";"
             | batch
 batch       = "BATCH" "{" batch-call {batch-call} "}"
@@ -139,21 +140,24 @@ argument    = hex | cursor-argument
 call-mode   = "CLOBBER" | "RESTORE"
 ```
 
-`instruction` denotes an ordinary instruction from the
-[instruction tables](#instructions). The grammar lists calls and
-block forms separately. See [Shared code](#shared-code) for calls
-inside routines.
-
-The assembler accepts `RAW hex;` to insert bytes or supply a complete
-encoded program.
+The `nonempty` rule requires at least one statement in a routine
+body, `CODEBLOCK` or `REPEAT`. The `MAIN` block and either arm of
+an `IF` can be empty. The `instruction` rule covers ordinary
+instructions from the [instruction tables](#instructions). The
+grammar lists calls and block forms separately. See
+[Shared code](#shared-code) for calls inside routines.
 
 Before emitting a spending program, the assembler must run the
-[structural scan](#structural-scan) on the final bytes, including
-any `RAW` fragments. Reject a scan failure or any `SUCCESS` marker.
-This assembly rule also covers unused routines and unselected
-branches. A disassembler can still display such programs and identify
-the marker. The [consensus rule for `SUCCESS`](#scan-for-success)
-applies to the encoded program.
+[structural scan](#structural-scan) on the final bytes. Reject a
+scan failure or any `SUCCESS` marker, including in unused routines
+and unselected branches. A disassembler can still display such
+programs and identify the marker. The [consensus rule for
+`SUCCESS`](#scan-for-success) applies to the encoded program.
+
+The playground provides `RAW hex;` as a tool for inserting bytes or
+supplying an entire encoded program. This directive is outside the
+RegScript grammar. The playground checks the final bytes and can
+apply stricter diagnostics than the consensus scan.
 
 ### Tokens and operand types
 
@@ -316,6 +320,12 @@ memory operands, including `push(m0)`, inline reads and `pop(m0):N`.
 The first memory declaration replaces the entire default layout.
 Only explicitly declared regions can have cursors.
 
+The assembler checks direct and inline memory operands against the
+active layout, including in unused routines and unselected arms.
+For encoded programs, a reference to an undeclared region fails
+on execution. The [structural scan](#structural-scan) also checks
+cursor bindings before execution.
+
 In `FILL(0) u8 m0[3];`, the brackets give the capacity. The region
 has three one-byte slots. In `MOVE r0 m0[2];`, the brackets give
 the age. Here age 2 selects the oldest of the three entries.
@@ -460,8 +470,9 @@ registers to keep in strictly increasing order, as in `RETURNS (r0, r2)`.
 Every `CALL` specifies how to enter the routine and which register
 changes to keep on return.
 
-* For arity zero, use `EXEC`. For example, `CALL f0 EXEC CLOBBER;`
-  enters the routine with the caller's registers unchanged.
+* For arity zero, use `EXEC`. Given `ROUTINE f2() RETURNS () { … }`,
+  `CALL f2 EXEC CLOBBER;` enters the routine with the caller's
+  registers unchanged.
 * For positive arity `n`, use `ARGS` followed by exactly `n` arguments.
   Evaluate them left to right and copy them to consecutive registers
   starting at `r0` before entering the body.
@@ -653,10 +664,9 @@ assembler accepts loop bodies of 1–255 bytes. The loop exits
 after the visit at `last` without incrementing the ordinal.
 [Optional wide body extension](register-script-widerepeat.md)
 
-Only the
-selected body executes. Empty bodies are permitted. On completion,
-execution continues immediately after both bodies. At most 32
-conditionals may be active, independently of the loop limit.
+For `IF`, either arm may be empty. Execute only the selected arm
+and continue immediately after both arms. At most 32 conditionals
+may be active, independently of the loop limit.
 
 `REPEAT` and `VERIFY` write no result. A comparison, loop ordinal
 or `SLICE` with `PAD 8` can feed `IF` directly. To branch on an
