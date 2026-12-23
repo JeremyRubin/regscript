@@ -86,6 +86,28 @@ private def vector (i : Fin n) (prefixLen : Nat) : Decision (2*n+1) :=
     lookup r (i.val-prefixLen-1) (fun x => next i (prefixLen+1+x)) (List.finRange 8).reverse 0
   else .value 0
 
+private def extendedHash (i : Fin n) : Decision (2*n+1) :=
+  if fits : 1 < i.val then
+    lookup (inRow n ⟨i.val-1-1,by omega⟩) 255
+      (fun c => if c = 0 ∨ 7 < c then next i (2+c) else .value 0) (List.finRange 8).reverse 0
+  else .value 0
+
+private def packedHash (i : Fin n) : Decision (2*n+1) :=
+  if fits : 0 < i.val then
+    lookup (inRow n ⟨i.val-0-1,by omega⟩) 7
+      (fun c => if c = 0 then extendedHash i else next i (1+c)) [7,6,5] 0
+  else .value 0
+
+private def baseFrame (h : UInt8) (bs : List UInt8) :=
+  if h.toNat/16 = 1 then ReleaseHashFields.frame bs else Wire.frame h bs
+
+private theorem base_parts (h : UInt8) (bs a r : List UInt8) (ok : baseFrame h bs = some (.op a r)) :
+    bs = a ++ r := by
+  unfold baseFrame at ok
+  split at ok
+  · exact ReleaseHashFields.partitions _ _ _ ok
+  · exact Wire.frame_partitions h bs _ ok
+
 private inductive PolicyAction
   | invalid | marker | context | fixed (bytes : Nat)
 
@@ -121,7 +143,7 @@ instance (h : UInt8) : Decidable (controlHeader h) := by unfold controlHeader; i
 private def action (i : Fin n) (family : Nat) : Decision (2*n+1) :=
   match family with
   | 0 | 13 => next i 1
-  | 1 => vector i 1
+  | 1 => packedHash i
   | 2 | 8 | 15 => .value 2
   | 3 | 4 | 9 => next i 4
   | 5 => lookup (inRow n i) 255 (fun h => if controlHeader h.toUInt8 then .value 3 else .value 2) (List.finRange 8).reverse 0
@@ -206,6 +228,64 @@ private theorem fixed_eq (s : File (2*n+1)) (i : Fin n) (width : Nat) (bs : List
 
 private def Encoded (s : File (2*n+1)) (i : Fin n) (bs : List UInt8) :=
   ∀ j (h : j < i.val), bs[j]? = some (s (inRow n ⟨i.val-j-1,by omega⟩))
+
+private def hashWidth (bs : List UInt8) : Option Nat := do
+  let field :: tail := bs | none
+  let n := field.toNat / 32
+  if n = 0 then
+    let count :: _ := tail | none
+    if count.toNat = 0 ∨ 7 < count.toNat then some (2+count.toNat) else none
+  else some (1+n)
+
+private theorem hashWidth_eq (bs : List UInt8) :
+    ReleaseHashFields.frame bs = (hashWidth bs).bind (fun n => Wire.fixed n bs) := by
+  cases bs with
+  | nil => rfl
+  | cons field tail =>
+    unfold ReleaseHashFields.frame
+    by_cases short : 32 ≤ field.toNat
+    · have bound := field.toNat_lt
+      rw [ReleaseHashFields.inline _ _ short]
+      simp [hashWidth,show field.toNat / 32 ≠ 0 by omega,ReleaseHashFields.headerSize,
+        show 1 ≤ field.toNat / 32 ∧ field.toNat / 32 ≤ 7 by omega]
+    · have long := Nat.lt_of_not_ge short
+      cases tail with
+      | nil =>
+        have eq := (Prod.mk.inj (ReleaseHashFields.split_eq field)).2
+        simp [hashWidth,ReleaseHashFields.read,bind,StateT.bind,ReleaseHashFields.byte,eq,Nat.div_eq_of_lt long]
+      | cons c rest =>
+        rw [ReleaseHashFields.extended _ _ _ long]
+        split
+        · simp [hashWidth,Nat.div_eq_of_lt long,ReleaseHashFields.headerSize,
+            show ¬(1 ≤ c.toNat ∧ c.toNat ≤ 7) by omega, *]
+        · simp [hashWidth,Nat.div_eq_of_lt long, *]
+
+private theorem packedHash_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
+    (len : bs.length = i.val) (enc : Encoded s i bs) :
+    answer s (packedHash i) = outcome s i (ReleaseHashFields.frame bs) := by
+  have high (b : UInt8) : addr b [7,6,5] 0 = b.toNat / 32 := by
+    have all : ∀ j : Fin 256, addr j.val.toUInt8 [7,6,5] 0 = j.val/32 := by decide +kernel
+    simpa using all b.toFin
+  rw [hashWidth_eq]
+  cases bs with
+  | nil => simp [packedHash,← len,answer,hashWidth,outcome]
+  | cons field tail =>
+    have one : 0 < i.val := by simp [← len]
+    have first := Option.some.inj (enc 0 one)
+    have bound := field.toNat_lt
+    simp only [packedHash,dif_pos one,lookup_eq,high,← first,if_pos (by omega : field.toNat/32 ≤ 7),hashWidth]
+    split
+    · cases tail with
+      | nil =>
+        have small : ¬1 < i.val := by simp [← len]
+        simp [extendedHash,small,answer,outcome]
+      | cons c rest =>
+        have two : 1 < i.val := by simp [← len]
+        have second := Option.some.inj (enc 1 two)
+        have limit := c.toNat_lt
+        simp only [extendedHash,dif_pos two,lookup_eq,byteAddr,← second,if_pos (by omega : c.toNat ≤ 255)]
+        split <;> first | exact fixed_eq _ _ _ _ len | rfl
+    · exact fixed_eq _ _ _ _ len
 
 private theorem vector_eq (s : File (2*n+1)) (i : Fin n) (p : Nat) (bs : List UInt8)
     (len : bs.length = i.val) (enc : Encoded s i bs) :
@@ -299,7 +379,7 @@ private theorem policy_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
     all_goals split <;> first | rfl | apply fixed_eq _ _ _ _ len
 
 private def framed (s : File (2*n+1)) (i : Fin n) (h : UInt8) (bs : List UInt8) : UInt8 :=
-  if h.toNat/16 = 11 then framedPolicy s i h bs else if controlHeader h then 3 else outcome s i (Wire.frame h bs)
+  if h.toNat/16 = 11 then framedPolicy s i h bs else if controlHeader h then 3 else outcome s i (baseFrame h bs)
 
 /-- Each emitted transition consults the same suffix as the wire framer.
 A context-dependent header is handed back before any operand is consumed. -/
@@ -322,7 +402,7 @@ private theorem step_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
   rcases families with hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf
   all_goals first
     | (have hn := normal _ (by decide) hf
-       simp [action, framed, Wire.frame, hf, hn, answer, outcome, fixed, ve])
+       simp [action, framed, baseFrame, packedHash_eq s i bs len enc, Wire.frame, hf, hn, answer, outcome, fixed, ve])
     | skip
   all_goals try (apply policy_eq _ _ _ len enc)
   · simp only [hf,action,lookup_eq,byteAddr,UInt8.ofNat_toNat]
@@ -331,7 +411,7 @@ private theorem step_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
     by_cases ctl : controlHeader h
     · simp [framed,hf,ctl,answer]
     · have ne : h ≠ 80 := fun eq => ctl (.inl eq)
-      simp [framed,Wire.frame,hf,ctl,ne,answer,outcome]
+      simp [framed,baseFrame,Wire.frame,hf,ctl,ne,answer,outcome]
   · have low : h.toNat%16 = 15 ↔ h = 207 := by
       rw [← UInt8.toNat_inj]
       change h.toNat%16=15 ↔ h.toNat=207
@@ -404,7 +484,7 @@ private theorem policy_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
               first | left; rfl | right; rfl | right; apply same
 
 private def headerTag (h : UInt8) (bs : List UInt8) : UInt8 :=
-  if h.toNat/16=11 then tagPolicy h bs else if controlHeader h then 3 else tagOf (Wire.frame h bs)
+  if h.toNat/16=11 then tagPolicy h bs else if controlHeader h then 3 else tagOf (baseFrame h bs)
 
 private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat)
     (h : UInt8) (bs : List UInt8) :
@@ -416,7 +496,12 @@ private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
     · simp only [headerTag,pol,if_false,nested]
       right
       unfold controlHeader at nested
-      simp [ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      by_cases hash : h.toNat / 16 = 1
+      · simp [baseFrame,ReleaseControl.frame,hash,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+        cases ReleaseHashFields.frame bs with
+        | none => rfl
+        | some f => cases f <;> rfl
+      simp [baseFrame,hash,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
       cases Wire.frame h bs with
       | none => rfl
       | some f => cases f <;> rfl
@@ -472,7 +557,7 @@ private theorem framed_at_head (h : UInt8) (bs : List UInt8) :
     · rfl
     · apply outcome_at_head
       intro a r ok
-      have geom := Wire.frame_partitions h bs (.op a r) ok
+      have geom := base_parts h bs a r ok
       change bs = a++r at geom
       simp [geom]
 
@@ -547,7 +632,7 @@ private theorem packedPolicy_eq (h : UInt8) (bs : List UInt8) :
 def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   match h.toNat >>> 4 with
   | 0 | 13 => advance 1 bs
-  | 1 => vec 1 bs
+  | 1 => tagOf (ReleaseHashFields.frame bs)
   | 2 | 8 | 15 => 2
   | 3 | 4 | 9 => advance 4 bs
   | 5 => if controlHeader h then 3 else 2
@@ -574,7 +659,7 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
       h.toNat/16=13 ∨ h.toNat/16=14 ∨ h.toNat/16=15 := by omega
   rcases families with hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf
   all_goals simp only [classifyPacked,Nat.shiftRight_eq_div_pow,show 2^4=16 by decide,hf,advance_eq,vec_eq,byteEq_eq,
-    packedPolicy_eq,headerTag,Wire.frame]
+    packedPolicy_eq,headerTag,baseFrame,Wire.frame]
   all_goals first | rfl | (have hn := normal _ (by decide) hf; simp [hn,tagOf]; done) | skip
   · by_cases ctl : controlHeader h
     · simp [ctl]
@@ -586,12 +671,10 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
     | nil => rfl
     | cons a tail => by_cases eq : a = 255 <;> cases tail <;> simp [eq,Wire.vector]
 
-/-- The REPEAT operand prefix has the same two-byte length convention
-as the ordinary family-1 vector. Its compiled extent check establishes
-both splice positions before the AST is constructed. -/
+/-- REPEAT carries a count followed by a length-prefixed body. -/
 private def repeatFrame (bs : List UInt8) : Option ReleaseControl.Frame := do
   let count::size::body := bs | none
-  guard (classify 16 bs = 1)
+  guard (classify 96 (size::body) = 1)
   return .ordinary (.loop count (body.take size.toNat) (body.drop size.toNat))
 
 private theorem repeatFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (bs : List UInt8) :
@@ -603,14 +686,14 @@ private theorem repeatFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loo
     cases rest with
     | nil => rfl
     | cons size body =>
-      simp only [repeatFrame,classify_eq,headerTag,Wire.frame,Wire.vector,Wire.fixed,Wire.span,
+      simp only [repeatFrame,classify_eq,headerTag,baseFrame,Wire.frame,Wire.vector,Wire.fixed,Wire.span,
         ReleaseControl.frame]
       dsimp
       by_cases fits : size.toNat ≤ body.length
-      · have whole : 2 + size.toNat ≤ body.length + 1 + 1 := by omega
+      · have whole : 1 + size.toNat ≤ body.length + 1 := by omega
         simp [tagOf,controlHeader,Nat.min_eq_left fits,Nat.min_eq_left whole,guard,pure]
       · have less : body.length < size.toNat := by omega
-        have short : body.length+1+1 < 2+size.toNat := by omega
+        have short : body.length+1 < 1+size.toNat := by omega
         simp [tagOf,controlHeader,Nat.min_eq_right (Nat.le_of_lt less),Nat.min_eq_right (Nat.le_of_lt short),
           Nat.ne_of_lt less,Nat.ne_of_lt short,guard,failure]
 
@@ -1230,7 +1313,7 @@ private def geometry (h : UInt8) (bs : List UInt8) : Option Wire.Frame :=
     | k::_ => match policyAction (decide (h.toNat%16=0)) k with
       | .fixed w => Wire.fixed w bs
       | _ => none
-  else Wire.frame h bs
+  else baseFrame h bs
 
 private theorem isOp {f : Option Wire.Frame} (eq : tagOf f = 1) :
     ∃ a r, f = some (.op a r) := by
@@ -1267,7 +1350,7 @@ private theorem parts (h : UInt8) (bs a r : List UInt8) (p : geometry h bs = som
       split at p <;> first | contradiction | skip
       cases p
       exact (List.take_append_drop ..).symm
-  · exact Wire.frame_partitions h bs _ p
+  · exact base_parts h bs a r p
 
 private def maskFile (h : UInt8) (bs : List UInt8) (k : Nat) : File (2*(bs.length+1)+1) := fun r =>
   if r.val ≤ bs.length then headFile h bs r else
@@ -1352,6 +1435,7 @@ private def selectedWidth (h : UInt8) (bs : List UInt8) : Nat :=
     | k::_ => match policyAction (decide (h.toNat%16=0)) k with
       | .fixed n => n
       | _ => 0
+  else if h.toNat/16 = 1 then (hashWidth bs).getD 0
   else (Wire.CScanBase.operandWidth (h.toNat/16).toUInt8 (bs[0]?.getD 0) (bs[1]?.getD 0) (bs[4]?.getD 0)).toNat
 
 private theorem fixedWidth (w : Nat) (bs a r : List UInt8) (op : Wire.fixed w bs = some (.op a r)) : w = a.length := by
@@ -1374,8 +1458,16 @@ private theorem selectedWidth_eq (h : UInt8) (bs a r : List UInt8) (op : geometr
       cases act : policyAction (decide (h.toNat%16=0)) k <;>
         simp only [act] at op ⊢ <;> first | contradiction | exact fixedWidth _ _ _ _ op
   · rename_i ordinary
+    by_cases hash : h.toNat/16 = 1
+    · simp only [baseFrame,hash,if_true,hashWidth_eq] at op
+      cases eq : hashWidth bs with
+      | none => simp [eq] at op
+      | some n =>
+        simp only [eq,Option.bind_some] at op
+        simpa [ordinary,hash,eq] using fixedWidth n bs a r op
+    simp only [baseFrame,hash,if_false] at op
     rw [← Wire.decodeFrame_eq] at op
-    simp only [ordinary,if_false]
+    simp only [ordinary,hash,if_false]
     have notMark : h ≠ 207 := by intro eq; subst h; cases op
     simp only [Wire.decodeFrame,notMark,if_false] at op
     have byteBound := h.toNat_lt
@@ -1447,7 +1539,8 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
     have call : h ≠ 92 := by intro e; subst h; cases op
     have batch : h ≠ 93 := by intro e; subst h; cases op
     have cond : h ≠ 83 := by intro e; subst h; cases op
-    simp [ReleaseControl.frame,pol,op,call,batch,cond]
+    by_cases hash : h.toNat/16 = 1 <;> simp [baseFrame,hash] at op <;>
+      simp [ReleaseControl.frame,pol,op,call,batch,cond,hash]
 
 private def exactHeader (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if classify h bs = 1 then
@@ -1688,7 +1781,12 @@ private theorem context_family (h : UInt8) (bs : List UInt8) (tag : classify h b
   have vector (n : Nat) : vec n bs ≠ 3 := by
     unfold vec; split <;> first | decide | apply fixed
   simp only [classify_packed,classifyPacked,Nat.shiftRight_eq_div_pow,show 2^4=16 by decide] at tag
-  split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag) | contradiction | (right; assumption) | skip
+  have hash : tagOf (ReleaseHashFields.frame bs) ≠ 3 := by
+    rw [hashWidth_eq]
+    cases hashWidth bs with
+    | none => exact (by decide : (0 : UInt8) ≠ 3)
+    | some n => simpa only [advance_eq,Option.bind_some] using fixed n
+  split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag) | exact False.elim (hash tag) | contradiction | (right; assumption) | skip
   · split at tag <;> first | (left; assumption) | contradiction
   · split at tag <;> first | contradiction | skip
     split at tag <;> first | contradiction | skip

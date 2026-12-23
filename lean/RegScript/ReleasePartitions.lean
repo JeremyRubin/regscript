@@ -99,6 +99,12 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
         obtain ⟨_,rfl,rfl⟩ := hy
         obtain ⟨_,rfl,rfl⟩ := hn
         simp [-List.drop_drop]
+  by_cases hash : h.toNat / 16 = 1 <;> simp only [hash,if_true,if_false] at ok
+  · simp only [ReleaseHashFields.frame,bind,Option.bind_assoc] at ok
+    obtain ⟨_,_,hit⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨_,fixed,eq⟩ := Option.bind_eq_some_iff.mp hit
+    cases eq
+    exact fixed_parts _ _ _ fixed
   by_cases family : h.toNat / 16 != 11
   · simp [family, Option.bind_eq_some_iff] at ok
     obtain ⟨g, framed, rfl⟩ := ok

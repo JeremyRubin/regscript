@@ -504,6 +504,12 @@ theorem scan_eq (d : Directory) (mode : Bool) (bs : Bytes) :
 
 private def fixture : Directory := ⟨⟨0,1,none⟩,[],0,[[]],[],(0,[0])⟩
 
+#guard match scan fixture false [0x10,0x3f,0xf0,0x11,0,0,0x12,31,8,0,1,2,3,4,5,6,7,0x5c,0] with
+  | .code [.atom 0 (.ordinary 0x10 [0x3f,0xf0]),.atom 3 (.ordinary 0x11 [0,0]),
+      .atom 6 (.ordinary 0x12 [31,8,0,1,2,3,4,5,6,7]),.atom 17 (.call 0)] => true
+  | _ => false
+#guard match scan fixture false [0x10,31,1,0xf0] with | .invalid => true | _ => false
+#guard match scan fixture false [0x10,0xe0,0,1,2,3,4,5] with | .invalid => true | _ => false
 #guard match scan fixture false [0x50,0,2,0x5c,0,0x60,1,9] with
   | .code [.loop 0 2 [.atom 3 (.call 0)],.atom 5 (.ordinary 0x60 [1,9])] => true
   | _ => false

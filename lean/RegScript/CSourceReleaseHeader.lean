@@ -1,3 +1,4 @@
+import RegScript.CSource.Hash.Fields
 import RegScript.CSource.Header.Program
 import RegScript.CSourceBankScan
 import RegScript.CSource.Header.Results
@@ -87,6 +88,7 @@ def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
       let (batch, rest) ← BatchRead.checked d.routines.length d.banks.length (520000-d.bankBytes) mem r
       return .special (.batch batch) rest
   else if h = 0x53 then (ScanControl.branchWithPrefix 1 mem r).map .ordinary
+  else if h.toNat / 16 = 1 then (HashFields.scan mem r).map .ordinary
   else match route h with
   | .marker => some (.ordinary .success)
   | .loop => (ScanControl.repeatFrame mem r).map .ordinary
@@ -138,6 +140,10 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
   · rw [if_pos conditional,if_pos conditional,ScanControl.branch_prefix_eq 1 live narrow]
     cases ReleaseControl.branch (r.unread mem) 1 <;> rfl
   rw [if_neg conditional,if_neg conditional]
+  by_cases hash : h.toNat / 16 = 1
+  · rw [if_pos hash,if_pos hash,HashFields.scan_eq live]
+    cases ReleaseHashFields.frame (r.unread mem) <;> rfl
+  rw [if_neg hash,if_neg hash]
   cases sel : route h <;> rw [sel] at spec
   case marker =>
     obtain hs | ⟨f, ne⟩ | eq := spec
@@ -156,10 +162,10 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
     obtain ⟨ordinary, op⟩ := spec
     simp only [List.mem_cons, List.not_mem_nil, or_false] at op
     rcases op with f|f|f|f|f|f|f|f|f|f|f
+    all_goals try exact False.elim (hash f)
     all_goals
       first
       | rw [BaseScan.scanBase_frame live .read _ f ordinary]
-      | rw [BaseScan.scanBase_frame live .hash _ f ordinary]
       | rw [BaseScan.scanBase_frame live .slice _ f ordinary]
       | rw [BaseScan.scanBase_frame live .joinBits _ f ordinary]
       | rw [BaseScan.scanBase_frame live .join _ f ordinary]

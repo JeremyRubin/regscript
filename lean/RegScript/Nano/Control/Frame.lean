@@ -97,6 +97,7 @@ private theorem conditional_eq (args : Bytes) : conditional args = ReleaseContro
 def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
     (tail : Bytes) : Option ReleaseControl.Frame := do
   if byteEq h 0x53 then return .ordinary (← conditional tail)
+  if h.toNat / 16 = 1 then return .ordinary (← ReleaseHashFields.frame tail)
   let k := tail.headD 0
   match route h k with
   | .ordinary => return .ordinary (← Framing.ordinary h tail)
@@ -132,7 +133,8 @@ theorem frame_eq : frame = ReleaseControl.frame := by
         by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 166 <;>
         simp [frame,byteEq_eq,cond,route_eq,call,batch,fam,kindRoute,ReleaseControl.frame,marker,bank,
           Framing.policy_eq,BankFrame.read_eq]
-  · simp [frame,byteEq_eq,cond,route_eq,call,batch,ReleaseControl.frame,fam,Framing.ordinary_eq _ _ fam]
+  · by_cases hash : h.toNat / 16 = 1 <;>
+      simp [frame,byteEq_eq,cond,route_eq,call,batch,ReleaseControl.frame,fam,hash,Framing.ordinary_eq _ _ fam]
 
 def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=
   scanRange d definition wire.length 0 ⟨0,0⟩ wire [] frame
