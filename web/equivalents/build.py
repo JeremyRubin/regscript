@@ -18,23 +18,24 @@ from sizes import measure
 
 
 def scan(fixture):
-    program = fixture["programHex"][4:]
+    program = fixture["programHex"][2:]
     state = fixture["expectedState"]
     if state == "reserved":
         script, code = "OP_SUCCESS79", "()"
-    elif program == "b00001f0b01320":
+    elif program == "2001f05220":
         script, code = "0xf0 OP_DROP OP_0 OP_VERIFY", "let literal: u8 = 0xf0;\n    assert!(false);"
-    elif program == "b01e80b01320":
+    elif program == "5a805220":
         script, code = "OP_NOP OP_0 OP_VERIFY", "assert!(false);"
     elif state == "rejected":
         script, code = "OP_RETURN", "panic!()"
-    elif program == "b0251113c0ff0102":
+    elif program == "b0251113c08102":
         script = "0x01 0x03 OP_XOR 0x02 OP_EQUAL"
         code = "assert!(jet::eq_8(jet::xor_8(0x01, 0x03), 0x02));"
-    elif program == "b00002b00f":
+    elif program == "2002b00f":
         script, code = "0xb00f OP_DROP OP_TRUE", "let literal: u16 = 0xb00f;"
     else:
-        raise ValueError("Missing translation of executed scan vector " + program)
+        # A constant true script would hide the operations being tested.
+        return {}
     note = f"{fixture['label']}\nRegScript bytes: {program}\n{fixture['description']}"
     return dict(
         gsr="".join("# " + line + "\n" for line in note.splitlines()) + "\n" + script + "\n",
@@ -106,6 +107,8 @@ def build(site):
             source = {}
         elif entry["kind"] == "scan":
             source = scan(fixture)
+            if not source:
+                entry["regscriptOnly"] = True
         elif entry["kind"] == "transaction":
             assert id_ == "delegation"
             source = delegation(fixture)

@@ -202,14 +202,7 @@ def word_op(b, op, a, c):
     x, y = a.name, c.name
     operands = "OP_BYTEREV OP_SWAP OP_BYTEREV OP_SWAP"
     if op == "lt":
-        sign = "0x8000000000000000"
-        return b.emit(
-            "less",
-            BOOL,
-            [a, c],
-            f"{push(bytes.fromhex(sign[2:]))} OP_XOR OP_SWAP {sign} OP_XOR OP_SWAP {operands} OP_LESSTHAN",
-            f"jet::lt_64(jet::xor_64({x}, {sign}), jet::xor_64({y}, {sign}))",
-        )
+        return b.emit("less", BOOL, [a, c], operands + " OP_LESSTHAN", f"jet::lt_64({x}, {y})")
     if op == "le":
         return b.emit("at_most", BOOL, [a, c], operands + " OP_LESSTHANOREQUAL", f"jet::le_64({x}, {y})")
     jet = "add" if op == "add" else "subtract"

@@ -112,9 +112,8 @@ class Verifier:
         if v.width == BOOL:
             return v
         if v.data is not None:
-            return bool_const(self.b, v.data not in (b"", b"\x00", b"\x80"))
-        # Dynamic byte conditions in these programs are single extracted bits.
-        return equal(self.b, v, uint(1, v.width))
+            return bool_const(self.b, any(v.data))
+        return negate(self.b, equal(self.b, v, uint(0, v.width)))
 
     def get(self, t):
         if t in self.reg:
@@ -124,6 +123,8 @@ class Verifier:
             return literal(bytes.fromhex(t[2:]))
         if t.startswith("b"):
             return uint(int(t[1:]), 1)
+        if t == 'z""':
+            return literal(b"")
         if t.startswith("z"):
             return literal(bytes(int(t[1:])))
         raise ValueError(f"Unknown source {t}")
@@ -131,7 +132,7 @@ class Verifier:
     def vector(self, tokens):
         parts = []
         for t in tokens:
-            if t.startswith("pop(b0):"):
+            if t.startswith("pop(m0):"):
                 n = int(t[8:])
                 items = []
                 while n > 0:
@@ -157,7 +158,7 @@ class Verifier:
         digit, mode, source, *window = take
         node, node_size = read
         dst, opening, start, end, widths, *prefix = run
-        if (mode != "bytes[i]" or window != ["0", "1", "1"] or [dst, opening, start] != ["push(b0)", node, digit]
+        if (mode != "bytes[i]" or window != ["0", "1", "1"] or [dst, opening, start] != ["push(m0)", node, digit]
                 or len({source, node, digit}) != 3 or prefix[-1:] != ["i"]
                 or {node, digit, "i"}.intersection(prefix[:-1])):
             return False
@@ -179,7 +180,7 @@ class Verifier:
         (_, take, _, _), (_, add, _, _), (_, read, _, _), (_, push, _, _) = code
         reg, mode, src, start, bits, width = take
         if (reg == src or mode != "bits[i]" or [bits, width] != ["5", "8"]
-                or add != [reg, reg, "i"] or read != [reg, "b0", reg] or push != ["b0", reg]
+                or add != [reg, reg, "i"] or read != [reg, "m0", reg] or push != ["m0", reg]
                 or self.stack != [literal(bytes((q, r))) for q in range(5) for r in range(5)]):
             return False
         # The bank age skips earlier results, then counts down from (4, 4).
@@ -221,8 +222,9 @@ class Verifier:
 
     def branch(self, cond, yes, no):
         if cond.data is not None:
-            self.execute(yes if cond.data == b"\x01" else no)
+            self.execute(yes if any(cond.data) else no)
             return
+        cond = self.flag(cond)
         original = self.reg.copy()
         self.execute(yes)
         yes_regs = self.reg
@@ -345,8 +347,6 @@ class Verifier:
                 continue
             elif op == "HASH":
                 v = self.hash(self.vector(a[1:]), int(a[0]))
-            elif op == "HASH256":
-                v = digest(b, [digest(b, [g(a[0])])])
             elif op == "JOIN":
                 v = join(b, self.vector(a))
             elif op == "SLICE":
@@ -373,7 +373,8 @@ class Verifier:
                 v = permute(b, f"join_bits_{shift}_{width}", [hi, lo], bits, script)
             elif op == "DIGITS":
                 v = digits(b, g(a[0]), *map(int, a[1:]))
-            elif op == "SUM_ABS":
+            elif op == "REDUCE" and dst == "L1":
+                dst, *a = a
                 v = sum_distances(b, g(a[0]), *map(int, a[1:]))
             elif op == "CHAIN":
                 state, start = map(g, a[:2])
@@ -419,19 +420,17 @@ class Verifier:
                     v = ring_address(b, val)
             elif op == "SIZE":
                 v = uint(g(a[0]).width, 8)
-            elif op == "TRUTH":
-                v = self.flag(g(a[0]))
             elif op == "NOT":
                 v = negate(b, self.flag(g(a[0])))
             elif op == "PUSH":
-                {"b0": self.stack, "b1": self.alt}[dst].append(g(a[0]))
+                {"m0": self.stack, "m1": self.alt}[dst].append(g(a[0]))
                 continue
             elif op in ("POP", "POPFRONT"):
-                bank = {"b0": self.stack, "b1": self.alt}[a[0]]
+                bank = {"m0": self.stack, "m1": self.alt}[a[0]]
                 v = bank.pop(-1 if op == "POP" else 0)
             else:
                 raise ValueError(f"Untranslated instruction {op}")
-            if dst == "push(b0)":
+            if dst == "push(m0)":
                 self.stack.append(v)
             else:
                 self.reg[dst] = v
@@ -464,10 +463,15 @@ def translate(statements, fixture, entry, witness_layout=None):
         return covenant(entry, fixture["policy"])
     library = Library()
     *routines, main = sections(statements)
-    if main[0][0] == "ARG" and main[1][0] == "IF":
-        assert len(main) == 2
+    if [node[:2] for node in main] == [
+        ("ARG", ["r0"]), ("SIZE", ["r1", "r0"]), ("IF", ["r1"]),
+    ]:
+        one_time, recovery = main[2][2:]
+        # The translated selector is a boolean. The nonempty branch
+        # explicitly verifies the canonical true byte in the original.
+        assert one_time[0][:2] == ("VERIFY_EQUAL", ["r0", "b1"])
         calls = []
-        for name, code in zip(("one_time", "recovery"), main[1][2:]):
+        for name, code in (("one_time", one_time[1:]), ("recovery", recovery)):
             body = Body(library, name)
             Verifier(body, routines).execute(code)
             library.functions[name] = body.finish()
