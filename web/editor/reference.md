@@ -238,14 +238,19 @@ In the feature tour, `BATCH(0..=1, f0:1, f1:2, f2:1, c0:m2, c1:m3)` runs its lis
 Each invocation of `f0` supplies one argument and each invocation of `f1` supplies two.
 Cursor bindings start at `c0` and proceed in order. A batch using only literal
 arguments can omit cursor bindings, as in `BATCH(0..=1, f0:1)`.
+
 Think of a cursor as a remembered **age**, counted back from the
 newest entry. With `c0:m2`, the cursor always reads from `m2`.
-If `c0` last read age 1, then `c0+2` reads age 3 and remembers
-3. A bare `c0` now reads age 3 again. A negative delta moves toward
-newer entries. Each batch visit resets every cursor to age zero.
+Each batch visit resets every cursor to age zero.
+
+`INVOKE` reads arguments from left to right. Apply each assignment
+**before** reading. Starting at age zero, `INVOKE f1 c0+=1 c0;`
+reads age 1 twice. A bare `c0` keeps the current age. Use `c0-=1`
+to move back toward the newest entry and read age zero.
+
 Reading copies the entry into an argument register and leaves the
-original in memory. If a routine appends a new value, the ages
-are relative to the new contents. The cursor keeps its number.
+original in memory. Ordinary memory reads and writes leave the cursor
+age unchanged. Appending a value can change which entry has that age.
 [Single-cursor example](../../register-script.md#batched-calls)
 
 With `m2` holding `0x03, 0x2a` and `m3` holding `0xb1, 0xa0` (newest first),
@@ -254,9 +259,9 @@ each visit starts with both ages at zero and proceeds as follows.
 | Invocation | Ages after the reads (c0, c1) | Arguments passed |
 | --- | --- | --- |
 | `INVOKE f0 0xab;` | 0, 0 | `r0 = 0xab` |
-| `INVOKE f0 c0+1;` | 1, 0 | `r0 = 0x2a` |
+| `INVOKE f0 c0+=1;` | 1, 0 | `r0 = 0x2a` |
 | `INVOKE f1 c0 c1;` | 1, 0 | `r0 = 0x2a`, `r1 = 0xb1` |
-| `INVOKE f1 c0-1 c1+1;` | 0, 1 | `r0 = 0x03`, `r1 = 0xa0` |
+| `INVOKE f1 c0-=1 c1+=1;` | 0, 1 | `r0 = 0x03`, `r1 = 0xa0` |
 | `INVOKE f2 0xff;` | 0, 1 | `r0 = 0xff`, with `r1` still `0xa0` |
 
 ## Operands

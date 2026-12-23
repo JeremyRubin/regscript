@@ -110,11 +110,11 @@ MAIN {
     # Two visits. Each cursor starts at age 0 on each visit.
     # The aliases f1 and f2 share code but take different argument counts.
     BATCH(0..=1, f0:1, f1:2, f2:1, c0:m2, c1:m3) {
-      INVOKE f0 0xab;       # A literal leaves both ages unchanged.
-      INVOKE f0 c0+1;       # Age 1 in m2 supplies 2a.
-      INVOKE f1 c0 c1;      # Reuse both ages and append 2a b1.
-      INVOKE f1 c0-1 c1+1;  # Move in opposite directions and append 03 a0.
-      INVOKE f2 0xff;       # Only r0 changes. Append ff and the old r1, a0.
+      INVOKE f0 0xab;         # A literal leaves both ages unchanged.
+      INVOKE f0 c0+=1;        # Move to age 1, then read 2a from m2.
+      INVOKE f1 c0 c1;        # Reuse both ages and append 2a b1.
+      INVOKE f1 c0-=1 c1+=1;  # Move in opposite directions and append 03 a0.
+      INVOKE f2 0xff;         # Only r0 changes. Append ff and the old r1, a0.
     }
     VERIFY_EQUAL r10 b1;  # Last visit, numbered from zero
     VERIFY_EQUAL r12 0x2a;

@@ -1241,8 +1241,8 @@ function encodeInvocation(args, arities, cursors, payload) {
             const value = literal(arg, 520);
             append(payload, [0, ...uleb(value.length), ...value]);
         } else {
-            const match = /^c(\d+)(?:([+-])(\d+))?$/i.exec(arg);
-            if (!match) invalid("Use a literal or a cursor with a signed age delta, such as c0-1.");
+            const match = /^c(\d+)(?:([+-])=(\d+))?$/i.exec(arg);
+            if (!match) invalid("Use a hex literal or a cursor such as c0, c0+=1 or c0-=1.");
             const cursor = integer(match[1], 0, 254);
             if (cursor >= cursors) invalid("INVOKE references an undeclared cursor.");
             const negative = match[2] === "-";
@@ -1277,7 +1277,7 @@ function decodeBatch(reader, lines, indent) {
                 args.push(hex(data.take(n)));
             } else {
                 if (cursor > cursors.length) data.fail("INVOKE references an undeclared cursor.");
-                const delta = n % 2 ? "-" + (Math.floor(n / 2) + 1) : "+" + n / 2;
+                const delta = n % 2 ? "-=" + (n + 1) / 2 : "+=" + n / 2;
                 args.push(`c${cursor - 1}${n ? delta : ""}`);
             }
         }

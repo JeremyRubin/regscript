@@ -12,7 +12,7 @@ export const memoryDeclarations = ["EMPTY", "FILL"];
 
 // Keep compound operands together while allowing whitespace around punctuation.
 function operands(text) {
-    return text.trim().replace(/\b(push|pop)\s*\(\s*(m\d+)\s*\)/gi, "$1($2)").replace(/\s*([:+|\-])\s*/g, "$1")
+    return text.trim().replace(/\b(push|pop)\s*\(\s*(m\d+)\s*\)/gi, "$1($2)").replace(/\s*([+-]=?|[:|])\s*/g, "$1")
         .replace(/\s*\[\s*/g, "[").replace(/\s*\.\.\s*/g, "..").replace(/\s*\]/g, "]").split(/[\s,]+/).filter(Boolean);
 }
 

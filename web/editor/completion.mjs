@@ -202,7 +202,7 @@ function operandHelp(field, name, arg) {
   switch (field) {
     case "dest": case "destination": return "Choose r0–r14 to store the result, or push(m0) to append it to memory.";
     case "register": return "Choose a named register from r0 through r14.";
-    case "argument": return "Enter a hex literal or a cursor and its signed age delta, such as c0+3.";
+    case "argument": return "Use a hex literal or a cursor. c0 reads the current age. Before reading, c0+=1 moves one entry older and c0-=1 moves one newer.";
     case "bank": return "Choose a declared memory region by its zero-based ID.";
     case "age": return "Choose an age from newest, a register holding a word, or a loop-relative age.";
     case "routine": return "Choose a declared routine by its zero-based ID.";

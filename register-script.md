@@ -147,7 +147,7 @@ encoded program.
 | `empty-string` | The initializer token `z""` for a variable-width memory region. |
 | `amount-CU` | A decimal number with the suffix `CU`, from `0CU` through `4000000CU`. |
 | `last`, `arity` | Last ordinal in 0–255 and number of routine arguments in 0–15, respectively. |
-| `cursor-argument` | A cursor ID with an optional signed decimal delta, such as `c0` or `c0-1`. The delta fits a signed 32-bit integer. |
+| `cursor-argument` | A cursor ID alone or followed by `+=` or `-=` and a nonnegative decimal integer, as in `c0`, `c0+=2` or `c0-=1`. The resulting delta must fit a signed 32-bit integer. |
 
 | Operand type | Accepted forms |
 | --- | --- |
@@ -373,10 +373,11 @@ binding and each invocation must supply exactly that many operands.
 
 A cursor remembers the last age it read in one memory region. The
 binding `c0:m2` tells the batch to use `c0` for reads from `m2`.
-Age zero is the newest entry. In an argument, `c0+2` moves two
-ages toward older entries, `c0-1` moves one age toward newer
-entries, and bare `c0` reads at the remembered age. Each move is
-relative to the previous read through that cursor.
+Age zero is the newest entry. A bare `c0` reads at the remembered
+age. An assignment updates the age **before** reading. For example,
+`c0+=2` moves two entries toward the oldest and `c0-=1` moves one
+entry toward the newest.
+Ordinary memory reads and writes leave cursor ages unchanged.
 
 In this example, `f0` writes its argument back to the same region.
 The region is full, so each write evicts the oldest entry.
@@ -394,18 +395,18 @@ MAIN {
     CONST r0 0x30;
     PUSH m0 r0;
     BATCH(0..=0, f0:1, c0:m0) {
-        INVOKE f0 c0+2;
+        INVOKE f0 c0+=2;
         INVOKE f0 c0;
-        INVOKE f0 c0-1;
+        INVOKE f0 c0-=1;
     }
 }
 ```
 
 | Argument | Age before | Age after | Value passed in `r0` | Contents after `WRITE`, newest first |
 | --- | ---: | ---: | --- | --- |
-| `c0+2` | 0 | 2 | `0x10` | `0x10, 0x30, 0x20` |
+| `c0+=2` | 0 | 2 | `0x10` | `0x10, 0x30, 0x20` |
 | `c0` | 2 | 2 | `0x20` | `0x20, 0x10, 0x30` |
-| `c0-1` | 2 | 1 | `0x10` | `0x10, 0x20, 0x10` |
+| `c0-=1` | 2 | 1 | `0x10` | `0x10, 0x20, 0x10` |
 
 The second invocation reads age 2 again. The first write changed
 which value was at that age. The cursor remembers the number 2
@@ -416,14 +417,14 @@ in each batch, with up to 255 cursors. Two batches can bind `c0`
 to different regions. A batch with no cursors can use either layout.
 Several cursors can refer to the same region and remember different
 ages. Reset all cursor ages to zero at the start of each visit.
-For each cursor operand, add its signed delta using exact arithmetic.
+Process arguments from left to right. For each cursor operand, add
+its signed delta (zero for a bare cursor) using exact arithmetic.
 A negative result or a result at or above the region’s live count
-fails execution. Cursor ages never wrap. Copy the value at the new
-age and remember that age. Process arguments in order and
-assign them to `r0`, `r1`, … before entering the routine. Later
-invocations see earlier writes. Registers and memory persist between
-visits. The callee inherits the batch ordinal. On exit restore the
-enclosing ordinal.
+fails execution. Cursor ages never wrap. Remember the new age and
+read the entry at that age. Assign the arguments to `r0`, `r1`, …
+before entering the routine. Later invocations see earlier writes.
+Registers and memory persist between visits. The callee inherits
+the batch ordinal. On exit restore the enclosing ordinal.
 
 #### Instructions
 

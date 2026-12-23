@@ -214,7 +214,7 @@ test("explicit raw leaves and main SUCCESS retain exact deque directory bytes", 
 
 test("batch calls preserve framed records, signed cursor deltas and record offsets", () => {
     const source = ["EMPTY u64 m0[4];", "ROUTINE f0 {", "  PUSH m0 r0;", "}", "MAIN {", "  BATCH(0..=1, f0:1, c0:m0) {",
-        "    INVOKE f0 0x0000000000000001;", "    INVOKE f0 c0+2;", "    INVOKE f0 c0-1;",
+        "    INVOKE f0 0x0000000000000001;", "    INVOKE f0 c0+=2;", "    INVOKE f0 c0-=1;",
         "    INVOKE f0 c0;", "  }", "}"].join("\n");
     const raw = Buffer.from("09080402b0605d0114010100" + "0000080000000000000001" +
                             "000104000101000100", "hex");
@@ -222,15 +222,18 @@ test("batch calls preserve framed records, signed cursor deltas and record offse
     assert.deepEqual(Buffer.from(bytes), raw);
     assert.equal(disassemble(raw, deque), source);
     assert.deepEqual([4, 6, 11, 12, 22, 23, 26, 29].map(sourceLineAt), [3, 6, 6, 7, 7, 8, 9, 10]);
-    for (const delta of ["+2147483647", "-2147483648"]) {
-        const edge = source.replace("c0+2", "c0" + delta);
+    const spaced = source.replace("c0+=2", "c0 += 2").replace("c0-=1", "c0 -= 1");
+    assert.deepEqual(assemble(spaced, deque), bytes);
+    for (const delta of ["+=2147483647", "-=2147483648"]) {
+        const edge = source.replace("c0+=2", "c0" + delta);
         assert.equal(disassemble(assemble(edge, deque), deque), edge);
     }
+    for (const arg of ["c0+2", "c0-1", "++c0", "c0++", "c0=1", "c0+=2147483648", "c0-=2147483649"])
+        assert.throws(() => assemble(source.replace("c0+=2", arg), deque), AssemblyError);
     for (const [original, replacement] of [
         ["EMPTY u64 m0[4]", "EMPTY u4160 m0[1000]"], ["c0:m0", "f0:16, c0:m0"],
         ["c0:m0", "f0:2, c0:m0"], ["c0:m0", "c0:m1"],
-        ["INVOKE f0 c0-1", "INVOKE f0 c1"], ["INVOKE f0 c0", "INVOKE f1 c0"],
-        ["INVOKE f0 c0-1", "INVOKE f0 c0-2147483649"], ["  }", ""]
+        ["INVOKE f0 c0-=1", "INVOKE f0 c1"], ["INVOKE f0 c0", "INVOKE f1 c0"], ["  }", ""]
     ]) assert.throws(() => assemble(source.replace(original, replacement), deque), AssemblyError);
     assert.match(disassemble(Buffer.from("0801f0", "hex"), deque), /SUCCESS in routine f0/);
     assert.throws(() => disassemble(Buffer.from("080201025d00030100000080", "hex"), deque), /Truncated/);
