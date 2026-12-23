@@ -224,7 +224,7 @@ class DequeBank:
         self.head = 0
         self.count = capacity if array else 0
 
-    def push(self, value, *, overwrite=False):
+    def push(self, value, *, overwrite=False, front=False):
         size = len(value)
         if size > self.width or (not self.variable and size != self.width):
             raise ScriptFailure("deque value has wrong width")
@@ -235,6 +235,8 @@ class DequeBank:
             self.head = (self.head + 1) % self.capacity
         else:
             self.count += 1
+        if front:
+            self.head = slot = (self.head - 1) % self.capacity
         self._store(slot * self.stride, value)
 
     def replace(self, age, value):

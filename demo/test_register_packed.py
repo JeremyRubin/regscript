@@ -63,3 +63,51 @@ class PackedScanTests(unittest.TestCase):
         self.assertEqual([r.if_depth for r in routines], [32, 32])
         with self.assertRaises(ScriptFailure):
             scan_program(encode_program([], bytes([0x53, 0x11, len(body), 0]) + body))
+
+
+def run_packed(code, payload=b"", budget=680):
+    from fips205_spend import make_p2mr_transaction
+    from register_vm import DEQUE_LEAF_VERSION, PackedMachine
+
+    tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+    leaf = tx.context.authenticate_leaf(code, tx.control_block)
+    vm = PackedMachine([payload], tx.context, leaf, None, budget, research=False)
+    vm.execute(code)
+    return vm
+
+
+class PackedExecutionTests(unittest.TestCase):
+    def test_examples(self):
+        for code, result in examples():
+            with self.subTest(program=code.hex()):
+                budget = 4096 if code.startswith(bytes.fromhex("80 80 08")) else 680
+                if result.startswith(("Fail", "Reject")):
+                    with self.assertRaises(ScriptFailure):
+                        run_packed(code, budget=budget)
+                else:
+                    vm = run_packed(code, budget=budget)
+                    if result.startswith("Succeed at") or "false arm contains" in result:
+                        self.assertEqual(vm.dispatched, 0)
+
+    def test_program_size_transition(self):
+        from inline_repeat import compact_size
+        for n in range(239, 244):
+            code = bytes.fromhex("08 03 b0 0b 0f 22") + bytes([n]) + bytes(n) + bytes.fromhex("5c 00 b1 2c 00")
+            self.assertEqual(run_packed(code).registers[1], compact_size(n + 12))
+
+    def test_wide_program_slice(self):
+        body = bytes(range(256)) * 2 + bytes(8)
+        code = bytes.fromhex("00 20 fd 08 02") + body + bytes.fromhex("50 01 06 b1 17 00 00 15 04")
+        self.assertEqual(run_packed(code).registers[1], body[260:])
+
+    def test_reduction_limits(self):
+        for mode, maximum in enumerate((132600, 520, 33813000, 255, 33813000, 4160)):
+            data = bytes([255 if mode == 4 else 0]) * 520
+            code = bytes.fromhex("00 20 fd 08 02") + data + bytes([0xa1, 0, 255, 8 * mode + 3])
+            self.assertEqual(run_packed(code).registers[1], maximum.to_bytes(4, "big"))
+
+    def test_inline_price(self):
+        code = bytes.fromhex("00 2f 01 11 a0 40 40 00")
+        self.assertEqual(run_packed(code, budget=4).budget, 0)
+        with self.assertRaises(ScriptFailure):
+            run_packed(code, budget=3)
