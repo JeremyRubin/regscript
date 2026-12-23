@@ -1,3 +1,4 @@
+import RegScript.BankFront
 import RegScript.BankIsolation
 
 namespace RegScript.CSource.DeclaredBanks
@@ -297,5 +298,64 @@ theorem table_replace_valid (t : Table) (id age : Nat) (x : Bytes) (valid : t.va
       · exact sane y old
       · exact accepted.2
     · rw [if_neg accepted] at obs; contradiction
+
+def prepend (d : Descriptor) (r : Resident) (v : Bytes) : Resident :=
+  let p := previous r.first d.shape.capacity
+  let old := project r.arena d.offset d.shape.stride p
+  ⟨replaceSlot r.arena d.offset d.shape.stride p (put d.shape old v),p,r.count+1⟩
+
+private theorem prepend_ring (d : Descriptor) (r : Resident) (v : Bytes)
+    (fits : d.shape.accepts v) :
+    (prepend d r v).view d.offset d.shape = (r.view d.offset d.shape).prepend d.shape v := by
+  simp only [prepend,Resident.view,Ring.prepend,put_eq,
+    store_refines r.arena d.offset (previous r.first d.shape.capacity) d.shape v fits]
+
+def Table.pushFront (t : Table) (id : Nat) (v : Bytes) :=
+  t.update id fun d r =>
+    if r.count < d.shape.capacity ∧ d.shape.accepts v then some ((),prepend d r v) else none
+
+private theorem prepend_framed (t : Table) (d : Descriptor) (v : Bytes)
+    (valid : (d.ring t.arena).valid d.shape) :
+    Framed d t.arena (prepend d (d.resident t.arena) v).arena :=
+  replace_framed _ _ _ _ (previous_lt valid.1)
+
+theorem table_pushFront (t : Table) (id : Nat) (v : Bytes) (valid : t.valid) :
+    (t.pushFront id v).map (fun (u,next) => (u,next.view)) =
+      updateView t.view id (fun b => if b.values.length < b.shape.capacity ∧ b.shape.accepts v
+        then some ((),v :: b.values) else none) := by
+  apply update_eq _ _ valid
+  · intro d found
+    have good := (selectedGood _ valid found).1
+    unfold Descriptor.ring at good
+    have count : ((d.resident t.arena).view d.offset d.shape).count = (d.resident t.arena).count := rfl
+    simp only [Descriptor.view,Descriptor.ring,length_view,count]
+    split
+    · rename_i accepted
+      simp only [Option.map_some,prepend_ring _ _ _ accepted.2,
+        prepend_view _ _ _ good accepted.1 accepted.2]
+    · rfl
+  · intro d u r found stored
+    split at stored
+    · cases stored
+      exact prepend_framed _ _ _ (selectedGood _ valid found).1
+    · cases stored
+
+theorem table_pushFront_valid (t : Table) (id : Nat) (v : Bytes)
+    (valid : t.valid) {u : Unit} {next : Table} (ok : t.pushFront id v = some (u,next)) :
+    next.valid := by
+  apply update_valid t id valid _ _ ok
+  intro d u r found stored
+  obtain ⟨bounds,sane⟩ := selectedGood _ valid found
+  split at stored
+  · rename_i accepted
+    cases stored
+    refine ⟨prepend_framed _ _ _ bounds,?_⟩
+    rw [prepend_ring _ _ _ accepted.2]
+    refine ⟨⟨previous_lt bounds.1,accepted.1,bounds.2.2⟩,?_⟩
+    unfold Descriptor.ring at bounds
+    unfold Ring.sane
+    rw [prepend_view _ _ _ bounds accepted.1 accepted.2]
+    exact List.forall_mem_cons.mpr ⟨accepted.2,sane⟩
+  · cases stored
 
 end RegScript.CSource.DeclaredBanks

@@ -45,6 +45,18 @@ theorem push_sim (q : Storage) (s : ReleaseMachine.State) (id : Nat) (ow : Bool)
       simp [updateView,ReleaseMachine.push,ReleaseMachine.bank,Storage.view,StateT.bind,bind,found,out,
         ReleaseMachine.setBank] <;> rfl
 
+theorem pushFront_sim (q : Storage) (s : ReleaseMachine.State) (id : Nat) (v : Bytes)
+    (valid : q.table.valid) :
+    observe s (install q (q.table.pushFront id v)) = ReleaseMachine.pushFront id v (q.view s) := by
+  rw [observe_install,table_pushFront _ _ _ valid]
+  cases found : q.table.view[id]? with
+  | none =>
+    simp [updateView,ReleaseMachine.pushFront,ReleaseMachine.bank,Storage.view,StateT.bind,bind,found]
+  | some b =>
+    by_cases ok : b.values.length < b.shape.capacity ∧ b.shape.accepts v <;>
+      simp [updateView,ReleaseMachine.pushFront,ReleaseMachine.bank,Storage.view,StateT.bind,bind,
+        found,ReleaseMachine.setBank,guard,ok,failure] <;> rfl
+
 theorem replace_sim (q : Storage) (s : ReleaseMachine.State) (id age : Nat) (x : Bytes)
     (valid : q.table.valid) :
     observe s (install q (q.table.replace id age x)) = ReleaseMachine.replace id age x (q.view s) := by
