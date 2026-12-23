@@ -489,7 +489,7 @@ instructions interpret their sources as byte strings.
 
 | Assembly | Execution |
 | --- | --- |
-| `IF (condition:word-source) { … } [ELSE { … }]` | Execute the true body for a nonzero word and the false body for zero. |
+| <a id="op-if"></a>`IF (condition:word-source) { … } [ELSE { … }]` | Execute the true body for a nonzero word and the false body for zero. |
 | `REPEAT(0..=(last:u8)) { … }` | Execute the body at each ordinal from zero through `last`, inclusive. At most four loops may be active. On return the enclosing ordinal applies again. |
 | `VERIFY (src:scalar)` | Fail if boolean conversion returns false. |
 
@@ -533,7 +533,7 @@ to add or remove entries.
 | `SIZE (dst:dest) PROGRAM` | Return `BE(D,8)`, where `D` is the byte length of the entire authenticated decoded program. |
 | `JOIN (dst:dest) (segments:vector)` | Concatenate the segments. Require at most 520 output bytes. |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8[1..255])]` | Extract a field from the source using the units and output width described below. |
-| `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | Copy `length` bytes from the authenticated decoded program. |
+| <a id="op-slice"></a>`SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | Copy `length` bytes from the authenticated decoded program. |
 | `SLICE (unit:byte-unit) (dst:dest) PROGRAM (range:program-range)` | Assemble the same instruction using the selected offset and length. |
 | `JOIN_BITS (dst:dest) (high:scalar[0..8]) (low:scalar[0..8]) (shift:u8[0..64]) (out:u8[1..8])` | Both sources have at most eight bytes. Return `BE((high << shift) + low,out)` using their unsigned values. Require `shift ≤ 64`, `low < 2^shift`, and `1 ≤ out ≤ 8`. |
 | `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8[1..8]) (count:u8[1..64])` | Read `count` consecutive unsigned `width`-bit fields of `src`, starting at bit `offset`. Return one byte per field, in order. Require `1 ≤ width ≤ 8`, `1 ≤ count ≤ 64`, and that the fields fit the source. |
@@ -586,6 +586,8 @@ MAIN { SLICE BYTES r0 PROGRAM 0 5; }    # 00 30 8f 00 05
 
 ##### Naming program bytes
 
+<a id="op-codeblock"></a>
+
 `CONST … AS @name` names just the literal payload, beginning immediately
 after the length field. `CODEBLOCK @name { … }` names the encoded bytes of
 one or more complete statements in main or a routine. Blocks can nest.
@@ -636,12 +638,13 @@ and label boundaries, widening each short slice whose offset or length
 exceeds 255. Repeat until no form changes. Each slice can widen only
 once. Check range bounds against this final layout.
 
-Disassembly cannot recover the original names or distinguish a label
-reference from a numeric offset. The reference disassembler generates
-names such as `@label_1` for slice offsets that coincide with the start
-of a nonempty `CONST` payload. It reuses the name for the same offset
-and keeps numeric offsets elsewhere. If resolving the generated names
-would change the encoded program, it keeps the numeric form.
+The bytes preserve only the offset and length. The reference
+disassembler generates names such as `@label_1` in order of first
+reference. It can name a literal payload with `AS` or wrap complete
+statements in a `CODEBLOCK`. Relative ranges identify bytes within
+instructions. Overlapping reads can share a block. Directory reads,
+reads spanning multiple bodies and references that would change the
+encoded bytes on reassembly keep numeric operands.
 
 `XOR`, `AND` and `OR` align their inputs at byte zero.
 Let `n = max(len(a), len(b))`. For each position `i` from zero to
@@ -1163,7 +1166,7 @@ bytes. A zero length fails when the loop executes.
 | `SIZE (dst:dest) PROGRAM` | `b0+dst 0b 0f` |
 | `JOIN (dst:dest) (segments:vector)` | `60+dst vector(segments)` |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8[1..255])]` | `30+dst flags start length` or `b0+dst 00 flags start length out` |
-| `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:u16[1..520])` | `30+dst flags start length` or `b0+dst op fields[4]` |
+| `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | `30+dst flags start length` or `b0+dst op fields[4]` |
 | `JOIN_BITS (dst:dest) (high:scalar[0..8]) (low:scalar[0..8]) (shift:u8[0..64]) (out:u8[1..8])` | `40+dst scalar(high) scalar(low) shift out` |
 | `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8[1..8]) (count:u8[1..64])` | `90+dst fields[2] offset` |
 | `BYTEREV (dst:dest) (src:scalar)` | `b0+dst 29 scalar(src)` |

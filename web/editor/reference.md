@@ -328,9 +328,14 @@ The names `TapLeaf`, `TapBranch`, `TapSighash`, `TapTweak`,
 tag digests. `SLH128sPurePrefix` supplies the literal prefix for pure
 SLH-DSA. Unassigned numeric IDs trigger `SUCCESS` during the scan.
 
-Use `AS @name` to name a literal payload or `CODEBLOCK @name { … }`
-to name a run of complete statements. Labels are case-sensitive. They
-take no space in the program and work even in skipped code.
+Use `AS @name` to name a literal payload or
+[`CODEBLOCK`](../../register-script.md#op-codeblock "Name the program bytes of the enclosed statements.")
+to name a run of complete statements. Labels are case-sensitive and
+take no space in the program. In this example,
+[`IF`](../../register-script.md#op-if "Execute the body when the condition is nonzero.")
+skips the block, yet
+[`SLICE`](../../register-script.md#op-slice "Copy bytes from the decoded program.")
+can still read its bytes.
 
 ```regscript
 MAIN {
@@ -353,9 +358,11 @@ use `@body[..520]` and `@body[520..]`.
 In the two-operand form, use `@name.start`, `@name.end` (exclusive)
 or `@name.length` for either number. The assembler calculates the final
 values across routines and main. The bytes store just the offset and
-length. Disassembly generates names such as `@label_1` for references
-to literal payloads and keeps numeric offsets when needed to preserve
-the original bytes.
+length. Disassembly generates names such as `@label_1` for literal
+payloads or groups of statements. A read that starts inside an
+instruction can use a relative range within the block. Directory
+reads and slices spanning bodies stay numeric, as do any references
+whose generated labels would change the program bytes.
 
 Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.
 

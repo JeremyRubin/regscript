@@ -182,6 +182,18 @@ const copied = runner.run({program: labeled, stream: hex("")});
 assert.ok(copied.ok && !copied.successMarker);
 assert.equal(copied.dispatches, 3);
 
+const block = assemble(`MAIN {
+  IF z"" { CODEBLOCK @data { CONST r0 0x616263 AS @text; } }
+  SLICE BYTES r1 PROGRAM @text;
+  SLICE BYTES r2 PROGRAM @data[..2];
+  VERIFY_EQUAL r1 0x616263;
+  VERIFY_EQUAL r2 0x2003;
+}`);
+assert.deepEqual(assemble(disassemble(block)), block);
+const blockResult = runner.run({program: block, stream: hex("")});
+assert.ok(blockResult.ok && !blockResult.successMarker);
+assert.equal(blockResult.dispatches, 5);
+
 for (const name of stringNames) {
   const expected = name === "SLH128sPurePrefix"
     ? Buffer.from("\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s").toString("hex")

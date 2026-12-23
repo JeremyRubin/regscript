@@ -464,7 +464,7 @@ MAIN { SLICE BYTES r1 PROGRAM @bytes 253; }`;
     ]) assert.throws(() => assemble(invalid), AssemblyError);
 });
 
-test("disassembly names shared CONST starts and leaves unrelated offsets numeric", () => {
+test("disassembly shares a payload label across partial and indexed reads", () => {
     const program = assemble(`ROUTINE f0 { CONST r0 0xabcdef AS @word; }
 MAIN {
   SLICE BYTES r0 PROGRAM @word 2;
@@ -475,9 +475,10 @@ MAIN {
 }`);
     const source = disassemble(program);
     assert.match(source, /CONST r0 0xabcdef AS @label_1;/);
-    assert.equal(source.match(/PROGRAM @label_1 /g).length, 2);
-    assert.match(source, /PROGRAM 5 1;/);
-    assert.match(source, /PROGRAM @label_2 1;/);
+    assert.match(source, /PROGRAM @label_1\[0\.\.2\];/);
+    assert.match(source, /PROGRAM @label_1\[0\.\.1\];/);
+    assert.match(source, /PROGRAM @label_1\[1\.\.2\];/);
+    assert.match(source, /PROGRAM @label_2;/);
     assert.match(source, /CONST r4 0x42 AS @label_2;/);
     assert.match(source, /CONST r5 0x42;/);
     assert.deepEqual(assemble(source), program);
@@ -542,6 +543,11 @@ test("large code blocks can be read in bounded pieces across instructions", () =
       SLICE BYTES r2 PROGRAM 533 4;
       CONST r0 0x${data};
     }`));
+    const source = disassemble(bytes);
+    assert.match(source, /CODEBLOCK @label_1/);
+    assert.match(source, /PROGRAM @label_1\[0\.\.520\];/);
+    assert.match(source, /PROGRAM @label_1\[520\.\.524\];/);
+    assert.deepEqual(assemble(source), bytes);
 });
 
 test("inferred widths converge even when a slice includes itself and grows the directory", () => {
@@ -572,4 +578,80 @@ test("code block definitions and relative slices reject ambiguous or invalid spa
         "@a[-1..]", "@a 3", "@a.start", "@a.size 1", "@a @missing.length", "@a 1 PAD 1"])
         assert.throws(() => assemble(`MAIN { CODEBLOCK @a { READ r0 1; }\nSLICE BYTES r1 PROGRAM ${expression}; }`),
             error => error instanceof AssemblyError && error.line === 2);
+});
+
+test("overlapping program reads share a block of complete statements", () => {
+    const bytes = assemble(`MAIN {
+  READ r0 1;
+  READ r1 2;
+  READ r2 3;
+  SLICE BYTES r3 PROGRAM 1 4;
+  SLICE BYTES r4 PROGRAM 4 3;
+  SLICE BYTES r5 PROGRAM 1 6;
+}`);
+    const source = disassemble(bytes);
+    assert.equal(source, `MAIN {
+  CODEBLOCK @label_1 {
+    READ r0 1;
+    READ r1 2;
+    READ r2 3;
+  }
+  SLICE BYTES r3 PROGRAM @label_1[0..4];
+  SLICE BYTES r4 PROGRAM @label_1[3..6];
+  SLICE BYTES r5 PROGRAM @label_1;
+}`);
+    assert.deepEqual(assemble(source), bytes);
+});
+
+test("disassembly wraps the entire IF for a read spanning both arms", () => {
+    const source = `MAIN {
+  CODEBLOCK @label_2 {
+    IF b1 {
+      CODEBLOCK @label_1 {
+        READ r0 32;
+      }
+    } ELSE {
+      HASH r1 32 r0;
+    }
+  }
+  SLICE BYTES r1 PROGRAM @label_1;
+  SLICE BYTES r2 PROGRAM @label_2[5..8];
+}`;
+    assert.equal(disassemble(assemble(source)), source);
+});
+
+test("the directory, cross-body reads and out-of-bounds reads stay numeric", () => {
+    const source = `ROUTINE f0 {
+  READ r0 1;
+}
+MAIN {
+  SLICE BYTES r1 PROGRAM 1 2;
+  SLICE BYTES r2 PROGRAM 3 2;
+  SLICE BYTES r3 PROGRAM 15 2;
+}`;
+    assert.equal(disassemble(assemble(source)), source);
+});
+
+test("a wide slice including itself can force its own length over 255", () => {
+    const bytes = assemble(`MAIN {
+      SLICE BYTES r0 PROGRAM 1 256;
+      CONST r0 0x${"42".repeat(248)};
+    }`);
+    const source = disassemble(bytes);
+    assert.match(source, /PROGRAM 1 256;/);
+    assert.deepEqual(assemble(source), bytes);
+});
+
+test("a read inside a wide slice survives a shorter candidate losing the target byte", () => {
+    // Label resolution would put the payload at 254 and shorten the
+    // first SLICE to four bytes, removing its sixth byte from the block.
+    const bytes = assemble(`MAIN {
+      SLICE BYTES r0 PROGRAM 256 1;
+      SLICE BYTES r1 PROGRAM 6 1;
+      CONST r2 0x${"00".repeat(241)};
+      CONST r3 0x12;
+    }`);
+    const source = disassemble(bytes);
+    assert.match(source, /PROGRAM 6 1;/);
+    assert.deepEqual(assemble(source), bytes);
 });

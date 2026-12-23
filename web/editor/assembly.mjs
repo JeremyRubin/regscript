@@ -655,10 +655,22 @@ function decodeSlice(reader, loops, operation, dst, line) {
     return `SLICE ${mode.toUpperCase().replace("[I]", "[i]")} ${dst} ${src} ${start} ${length}${pad};`;
 }
 
-function decodeBlock(reader, lines, indent, loops, conditionals) {
+function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) {
     const emit = text => lines.push("  ".repeat(indent) + text);
-    while (reader.pos < reader.end) {
+    const scope = {start:reader.pos, end:reader.end, parent};
+    let statement;
+    for (;;) {
+        // The next sibling starts after every child of the previous statement.
+        if (statement) {
+            statement.end = reader.pos;
+            statement.after = lines.length;
+        }
+        if (reader.pos === reader.end) break;
         const start = reader.pos;
+        if (reader.deque) {
+            statement = {start, line:lines.length, scope};
+            reader.deque.statements.push(statement);
+        }
         const header = reader.byte();
         const family = header >>> 4;
         const dst = header & 15;
@@ -668,7 +680,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             const length = reader.byte();
             if (!length) reader.fail("Invalid REPEAT body size.");
             emit(`REPEAT(0..=${lastOrdinal}) {`);
-            decodeBlock(reader.child(length), lines, indent + 1, loops + 1, conditionals);
+            decodeBlock(reader.child(length), lines, indent + 1, loops + 1, conditionals, statement);
             emit("}");
             continue;
         }
@@ -699,10 +711,10 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             const yes = reader.child(yesLength);
             const no = reader.child(noLength);
             emit(`IF ${condition} {`);
-            decodeBlock(yes, lines, indent + 1, loops, conditionals + 1);
+            decodeBlock(yes, lines, indent + 1, loops, conditionals + 1, statement);
             if (noLength) {
                 emit("} ELSE {");
-                decodeBlock(no, lines, indent + 1, loops, conditionals + 1);
+                decodeBlock(no, lines, indent + 1, loops, conditionals + 1, statement);
             }
             emit("}");
             continue;
@@ -761,7 +773,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
         if (spec.destination) words.push(dst === 15 ? (reader.deque ? "push(m0)" : "stack") : `r${dst}`);
         if (reader.deque && family === 2) {
             const length = reader.length();
-            if (length) reader.deque.payloads.set(reader.pos, {line:lines.length, length});
+            if (length) statement.payload = {line:lines.length, start:reader.pos, end:reader.pos + length};
             words.push(decodeField("literal", reader, loops, start, length));
         } else if (reader.deque && spec.name === "SIZE") {
             const selector = reader.byte();
@@ -1063,29 +1075,82 @@ function encodeDeque(records, lineBytes, mapBytes) {
     return bytes;
 }
 
-// Only a PROGRAM offset landing on a literal payload gives us evidence
-// for a label. Number targets by first reference, including forward reads.
-function labelSlices(bytes, lines, payloads, slices) {
-    const names = new Map();
-    const labeled = lines.slice();
-    let mayShrink = false;
-    for (const {line, start, length} of slices) {
-        const target = payloads.get(start);
-        if (!target || length > target.length) continue;
-        if (!names.has(start)) {
-            const name = `@label_${names.size + 1}`;
-            names.set(start, name);
-            labeled[target.line] = lines[target.line].slice(0, -1) + ` AS ${name};`;
+// Find the statement containing a byte. Climb out of arms and loops
+// until the entire requested range fits in one list of sibling statements.
+function coveringStatement(statements, offset, start, end) {
+    let low = 0, high = statements.length;
+    while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (statements[mid].start <= offset) low = mid + 1;
+        else high = mid;
+    }
+    let target = statements[low - 1];
+    while (target && (start < target.scope.start || end > target.scope.end)) target = target.scope.parent;
+    return target;
+}
+
+function labelSlices(bytes, lines, statements, slices) {
+    const blocks = [];
+    // Overlapping groups of siblings share one label. Reads within a
+    // child scope can still have their own nested block or literal label.
+    for (const slice of [...slices].sort((a, b) => a.start - b.start)) {
+        const {start, length} = slice;
+        const end = start + length;
+        const first = coveringStatement(statements, start, start, end);
+        if (!first) continue; // Directory, multiple bodies or outside the program.
+        let block = first.scope.lastBlock;
+        if (block && end <= block.end) {
+            slice.target = block;
+            continue;
         }
-        labeled[line] = lines[line].replace(`PROGRAM ${start} `, `PROGRAM ${names.get(start)} `);
-        if (start > 255 && length <= 255) mayShrink = true;
+        if (first.payload && start >= first.payload.start && end <= first.payload.end) {
+            slice.target = first.payload;
+            continue;
+        }
+        const last = coveringStatement(statements, end - 1, start, end);
+        if (!block || first.start >= block.end) {
+            block = {start:first.start, line:first.line, end:last.end, after:last.after};
+            first.scope.lastBlock = block;
+            blocks.push(block);
+        } else if (last.end > block.end) {
+            block.end = last.end;
+            block.after = last.after;
+        }
+        slice.target = block;
+    }
+
+    const labeled = lines.slice();
+    let count = 0, mayShrink = false;
+    for (const {line, start, length, target} of slices) {
+        if (!target) continue;
+        if (!target.name) {
+            target.name = `@label_${++count}`;
+            if (target.after === undefined)
+                labeled[target.line] = lines[target.line].slice(0, -1) + ` AS ${target.name};`;
+        }
+        const lo = start - target.start, hi = lo + length;
+        const range = !lo && start + length === target.end ? "" : `[${lo}..${hi}]`;
+        labeled[line] = lines[line].replace(`PROGRAM ${start} ${length};`, `PROGRAM ${target.name}${range};`);
+        if (start > 255 || length > 255) mayShrink = true;
+    }
+    // Indent enclosing blocks first, even if a child was referenced earlier.
+    for (const {line, after, name} of blocks.sort((a, b) => a.line - b.line)) {
+        const indent = labeled[line].match(/^ */)[0];
+        for (let i = line; i < after; i++) labeled[i] = "  " + labeled[i];
+        labeled[line] = `${indent}CODEBLOCK ${name} {\n` + labeled[line];
+        labeled[after - 1] += `\n${indent}}`;
     }
     const source = labeled.join("\n");
-    // A wide forward slice can itself push its target beyond byte 255.
-    // Starting layout from short references may then pick a different program.
+    // A wide slice can itself push a label or length beyond 255. The
+    // shortest layout might then give different bytes or a shorter span.
     if (mayShrink) {
-        const rebuilt = assemble(source);
-        if (rebuilt.length !== bytes.length || rebuilt.some((b, i) => b !== bytes[i])) return lines.join("\n");
+        try {
+            const rebuilt = assemble(source);
+            if (rebuilt.length !== bytes.length || rebuilt.some((b, i) => b !== bytes[i])) return lines.join("\n");
+        } catch (error) {
+            if (!(error instanceof AssemblyError)) throw error;
+            return lines.join("\n");
+        }
     }
     return source;
 }
@@ -1117,7 +1182,7 @@ function disassembleDeque(bytes) {
         reader.fail("Truncated routine body.");
     const lines = cu === null ? [] : [`BUDGET ${cu}CU;`];
     lines.push(...declarations);
-    const payloads = new Map(), slices = [];
+    const statements = [], slices = [];
     for (const [id, size] of sizes.entries()) {
         if (!size) {
             if (!id) reader.fail("Empty routine: the first ID cannot inherit a body.");
@@ -1125,7 +1190,7 @@ function disassembleDeque(bytes) {
             continue;
         }
         const body = reader.child(size);
-        body.deque = {routine: true, count, payloads, slices};
+        body.deque = {routine: true, count, statements, slices};
         lines.push(`ROUTINE f${id} {`);
         try {
             decodeBlock(body, lines, 1, 0, 0);
@@ -1140,7 +1205,7 @@ RAW ${hex(bytes)};`;
     lines.push("MAIN {");
     const mainLine = lines.length;
     const start = reader.pos;
-    reader.deque = {routine: false, count, bankCount: banks, bankBytes: total, payloads, slices};
+    reader.deque = {routine: false, count, bankCount: banks, bankBytes: total, statements, slices};
     try {
         decodeBlock(reader, lines, 1, 0, 0);
     } catch (error) {
@@ -1150,7 +1215,7 @@ RAW ${hex(bytes)};`;
         return lines.join("\n") + `\n  RAW ${hex(bytes.subarray(start))}; # SUCCESS at byte ${error.offset}\n}`;
     }
     lines.push("}");
-    return slices.length ? labelSlices(bytes, lines, payloads, slices) : lines.join("\n");
+    return slices.length ? labelSlices(bytes, lines, statements, slices) : lines.join("\n");
 }
 
 function checkBatchTables(context, arities, cursors) {
