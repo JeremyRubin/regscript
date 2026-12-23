@@ -21,8 +21,13 @@ theorem replace_source (id : Nat) (v : Bank) (dst : Fin 15) (st : State) (kind :
         else none := by
   have count : bankCount id st=some (v.values.length,st) := by
     simp [bankCount,bank,StateT.bind,bind,has];rfl
+  have ordinary : (kind == 0xa2) = false := by
+    apply beq_eq_false_iff_ne.mpr
+    intro eq
+    subst kind
+    contradiction
   unfold family at op
-  simp only [bankOp,dst.isLt,guard,if_true,bind,StateT.bind,pure,StateT.pure,Option.bind_some,count,op]
+  simp only [bankOp,ordinary,Bool.false_and,Bool.false_eq_true,if_false,dst.isLt,guard,if_true,bind,StateT.bind,pure,StateT.pure,Option.bind_some,count,op]
   cases age with
   | none => rfl
   | some pair =>

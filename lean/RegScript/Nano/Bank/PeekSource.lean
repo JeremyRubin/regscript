@@ -36,7 +36,12 @@ theorem peek_source (id : Nat) (v : Bank) (dst : Fin 15) (st : State) (kind : Na
   have count : bankCount id st=some (v.values.length,st) := by
     change ((bank id st).bind fun q => some (q.1.values.length,q.2))=_
     rw [show bank id st=some (v,st) by simp [bank,has]];rfl
-  simp only [bankOp,dst.isLt,guard,if_true,bind,StateT.bind,pure,StateT.pure,Option.bind_some,count,op]
+  have ordinary : (kind == 0xa2) = false := by
+    apply beq_eq_false_iff_ne.mpr
+    intro eq
+    subst kind
+    contradiction
+  simp only [bankOp,ordinary,Bool.false_and,Bool.false_eq_true,if_false,dst.isLt,guard,if_true,bind,StateT.bind,pure,StateT.pure,Option.bind_some,count,op]
   cases age with
   | none => rfl
   | some item =>
