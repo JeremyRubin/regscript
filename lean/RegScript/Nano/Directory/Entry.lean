@@ -98,6 +98,7 @@ structure BankChange (w : ReleaseDirectory.Wire) (s : Registers cap) (i : Fin 64
   cursor : val t position = res.2.2
   used : val t arena = res.2.1
   count : t.word banks = s.word banks
+  routineCount : t.word routines = s.word routines
   slot : descriptorAt t i=res.1
   other : ∀ j, j≠i → descriptorAt t j=descriptorAt s j
 
@@ -149,11 +150,12 @@ theorem bank_source (s : Registers cap) (w : ReleaseDirectory.Wire) (i : Fin 64)
           simp only [b,a,descriptor_field _ _ (show position.val<9 by decide),
             descriptor_field _ _ (show code.val<9 by decide),descriptor_field _ _ (show slots.val<9 by decide)]
         simp only [Option.map_some,Option.bind_some,endEq]
-        refine .some ⟨input_,?_,?_,?_,?_,?_⟩
+        refine .some ⟨input_,?_,?_,?_,?_,?_,?_⟩
         · exact (congrArg BitVec.toNat (preserved position (by decide) (by decide))).trans numbers.2.2.2.1
         · change (BitVec.ofNat 32 endPos).toNat=endPos
           exact Nat.mod_eq_of_lt (by unfold endPos; omega)
         · exact (preserved banks (by decide) (by decide)).trans numbers.2.2.2.2
+        · exact (preserved routines (by decide) (by decide)).trans (by rfl)
         · exact current b i row endPos (off ▸ (s.word arena).isLt) (capacity ▸ kfit) (by omega) (by omega)
         · intro j ne; exact (different b i j row endPos ne).trans (oldFields j)
 

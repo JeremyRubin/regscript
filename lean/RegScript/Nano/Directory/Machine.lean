@@ -667,7 +667,6 @@ private theorem finalWords (st : DirectoryFile.State cap rows) :
 
 def parseRows (st : DirectoryFile.State cap rows) := do
   let s ← counted banks (min (cap/2) 64) (fun i => bankStep (i.castLE (Nat.min_le_right ..))) (st.set arena 0)
-  let s ← fieldStep routines s
   let s ← counted routines (min cap 255) (fun i => sizeStep (i.castLE (Nat.min_le_right ..))) s
   let s ← counted routines (min cap 255) (fun i => spanStep (i.castLE (Nat.min_le_right ..))) s
   return finish s
@@ -679,7 +678,6 @@ def directoryOp (cap : Nat) : Op cap :=
   let rl := min cap 255
   DirectoryCode.list [clearOp cap arena (by decide),
     tableOp cap banks bl (by dsimp [bl];omega) (fun i => bankOp cap (i.castLE (Nat.min_le_right ..))),
-    readOp cap routines (by decide),
     tableOp cap routines rl (by dsimp [rl];omega) (fun i => lengthOp cap (i.castLE (Nat.min_le_right ..))),
     tableOp cap routines rl (by dsimp [rl];omega) (fun i => spanOp cap (i.castLE (Nat.min_le_right ..))),
     u32Op cap diff (by unfold work; omega) live position mainSize (by decide),
@@ -703,7 +701,6 @@ theorem directoryOp_eq (cap : Nat) (st : DirectoryFile.State cap rows) :
   unfold parseRows
   rw [banks_ (st.set arena 0)]
   apply congrArg ((counted banks bl (fun i => bankStep (pass i)) (st.set arena 0)).bind)
-  funext s; apply congrArg ((fieldStep routines s).bind)
   funext t; rw [lengths_ t]; apply congrArg ((counted routines rl (fun i => sizeStep (fn i)) t).bind)
   funext u; rw [spans_ u]; apply congrArg ((counted routines rl (fun i => spanStep (fn i)) u).bind)
   funext v; exact finalWords v
