@@ -2007,8 +2007,8 @@ aggregates from the caller.
 [Indexed hashing](demo/indexed_hash.py) ·
 [Policy values](demo/register_policy.py) · [Transaction checks](demo/register_auth.py)
 
-The playground replays the following table under the earlier encoding.
-Its headers and results apply only to that revision.
+The following table documents the earlier encoding. The playground replays
+the [current scan vectors](#scan-vectors-for-the-revised-encoding).
 
 These scan vectors assume an authenticated `da` leaf with one empty stream
 item. Each row gives **main only**. Prefix it with `00 00` for the complete program.

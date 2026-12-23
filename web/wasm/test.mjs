@@ -26,7 +26,7 @@ const covered = new Set(tourCode.map(({op, args}) => op === "TIMELOCK" ? op + " 
 for (const name of instructionNames.filter(name => !flatOnlyInstructions.includes(name)))
   assert.ok(covered.has(name), "feature tour covers " + name);
 assert.deepEqual(new Set(tourCode.filter(({op}) => op === "FILL").map(({args}) => args[0])),
-  new Set(["0", 'b""']), "the feature tour covers both initializers");
+  new Set(["0", 'z""']), "the feature tour covers both initializers");
 assert.deepEqual(new Set(tourCode.filter(x => x.op === "SIGHASH").map(x => x.args[1])), new Set(sighashNames));
 
 const hashlock = await readFixture("hashlock");
@@ -144,7 +144,14 @@ assert.equal(idleRoutine.dispatches, 0);
 assert.equal(idleRoutine.successMarker, false);
 
 // Replay the complete program in the draft through the default leaf entry.
-const wrapped = hex("0101020102b050b01511b03f00b01512b03f00b01513b03f00b180c1ff0102");
+const wrapped = assemble(`EMPTY u8 m0[2];
+  ROUTINE f0 { WRITE m0 r0; }
+  MAIN {
+    MOVE r0 b1; CALL f0;
+    MOVE r0 b2; CALL f0;
+    MOVE r0 b3; CALL f0;
+    POPFRONT r1 m0; VERIFY_EQUAL r1 0x02;
+  }`);
 const deque = {program: wrapped, stream: hex("")};
 const receipt = runner.run(deque);
 assert.ok(receipt.ok);
@@ -155,10 +162,10 @@ const after = runner.debug(deque, "end");
 assert.deepEqual(after.banks, [{count: 1, newest: ["03"]}]);
 assert.equal(after.registers[1], "02");
 assert.equal(runner.debug({...deque, stream: hex("01")}, "end").reason, "Program ended with unread witness bytes.");
-assert.equal(runner.run({program: hex("0000"), stream: hex("")}).successMarker, false);
-assert.equal(runner.run({program: hex("0000f0"), stream: hex("")}).successMarker, true);
+assert.equal(runner.run({program: hex("00"), stream: hex("")}).successMarker, false);
+assert.equal(runner.run({program: hex("00f0"), stream: hex("")}).successMarker, true);
 
-const arrays = {program: assemble("EMPTY u8 b0[1]; FILL(b\"\") bytes2* b1[2]; FILL(0) u16 b2[3]; MAIN { CONST r0 0xcafe; BWRITE b2 1 r0; }"), stream: hex("")};
+const arrays = {program: assemble("EMPTY u8 m0[1]; FILL(z\"\") bytes2* m1[2]; FILL(0) u16 m2[3]; MAIN { CONST r0 0xcafe; BWRITE m2 1 r0; }"), stream: hex("")};
 assert.deepEqual(runner.debug(arrays, 0).banks, [
   {count: 0, newest: []}, {count: 2, newest: ["", ""]}, {count: 3, newest: ["0000", "0000", "0000"]},
 ]);
@@ -217,19 +224,19 @@ function failedAt(input, opcode) {
 }
 const wrongPreimage = lightningInput(success);
 wrongPreimage.stream[0] ^= 1;
-failedAt(wrongPreimage, "c0ff"); // VERIFY_EQUAL with the payment hash.
+failedAt(wrongPreimage, "c0a0"); // VERIFY_EQUAL with the payment hash.
 const missingSignature = lightningInput(timeout);
 missingSignature.stream = missingSignature.stream.slice(0, 64);
 failedAt(missingSignature, "0040"); // The second READ of a 64-byte signature.
 const wrongSecondSignature = lightningInput(timeout);
 wrongSecondSignature.stream[127] ^= 1;
-failedAt(wrongSecondSignature, "c011");
+failedAt(wrongSecondSignature, "5200");
 const earlyTimeout = lightningInput(timeout);
 earlyTimeout.context.lockTime--;
-failedAt(earlyTimeout, "b011");
+failedAt(earlyTimeout, "56");
 const earlySweep = lightningInput(delayed);
 earlySweep.context.sequence--;
-failedAt(earlySweep, "b012");
+failedAt(earlySweep, "57");
 
 const introspection = new Map();
 for (const {id} of examples.filter(example => example.kind === "introspection")) {
@@ -256,12 +263,12 @@ for (const {context} of [withdraw, recover]) {
   assert.equal(context.spentScriptHex, triggerTx.outputHex.slice(18));
 }
 assert.equal(triggerTx.controlHex, withdraw.context.controlHex, "the recovery leaf survives the trigger");
-failedAt({...withdraw, context: {...withdraw.context, sequence: withdraw.context.sequence - 1}}, "b012");
+failedAt({...withdraw, context: {...withdraw.context, sequence: withdraw.context.sequence - 1}}, "57");
 failedAt({...withdraw, context: {...withdraw.context, sequence: withdraw.context.sequence + 1}}, "ce0d");
 
 const wrongSignature = trigger.stream.slice();
 wrongSignature[wrongSignature.length - 1] ^= 1;
-failedAt({...trigger, stream: wrongSignature}, "ca11");
+failedAt({...trigger, stream: wrongSignature}, "520a");
 const redirected = recover.context.outputHex.slice(0, -2) + "00";
 failedAt({...recover, context: {...recover.context, outputHex: redirected}}, "ce0d");
 // The digest still authenticates both prehashed openings.
@@ -314,8 +321,7 @@ assert.equal(local("f0").successMarker, true);
 assert.equal(local("0001", "ab").ok, true);
 assert.equal(local("0001", "").ok, false);
 assert.equal(local("", "ab").ok, false);
-// These headers invoke hash callbacks in the flat leaf and are SUCCESS
-// markers in the declared-bank leaf.
+// Historical flat leaves use host hash callbacks.
 for (const [kind, expected] of [
   [0x0d, "a9993e364706816aba3e25717850c26c9cd0d89d"],
   [0x0c, "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"],
@@ -323,11 +329,13 @@ for (const [kind, expected] of [
 ]) {
   const program = "0003b1" + kind.toString(16).padStart(2, "0") + "00c1ff14" + expected;
   assert.ok(local(program, "616263").ok);
-  const result = runner.run({program: hex("0000" + program), stream: hex("616263"), leafVersion: 0xda});
+}
+// The current leaf reserves the former SHA1, HASH256 and HASH160 headers.
+// The old RIPEMD160 operation byte now encodes MULADD.
+for (const kind of [0x0d, 0x0e, 0x0f, 0x10]) {
+  const result = runner.run({program: hex("00b1" + kind.toString(16).padStart(2, "0")), stream: hex(""), leafVersion: 0xda});
   assert.ok(result.ok && result.successMarker);
 }
-const doubleHash = "00000003b10e00c1ff20" + hash(hash(Buffer.from("abc"))).toString("hex");
-assert.ok(runner.run({program: hex(doubleHash), stream: hex("616263"), leafVersion: 0xda}).ok);
 // The explicit-domain schedule is defined even over a composite modulus.
 const ringDomain = "b023010f0001000107";  // p=15, a=0, b=1, G=(0,1), n=7
 const ringCheck = "00020120b224100001b01302";
