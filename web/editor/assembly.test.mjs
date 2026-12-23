@@ -140,12 +140,12 @@ test("declared bank operations, shared routine ordinal and fused selectors round
     const source = [
         "EMPTY u64 m0[6];", "EMPTY bytes32* m1[3];", "ROUTINE f0() RETURNS () {", "  MOVE r0 i;", "  BREAD r4 m0 2i+7;", "}",
         "MAIN {", "  PUSH m0 r1;", "  WRITE m1 r0;", "  BREAD r1 long:m0 long:5;",
-        "  BREAD r2 m17 long:330;", "  POP r2 m0;", "  POPFRONT r3 m0;", "  COUNT r4 m0;",
+        "  BREAD r2 long:m1 long:330;", "  POP r2 m0;", "  POPFRONT r3 m0;", "  COUNT r4 m0;",
         "  REPEAT(0..=5) {", "    CALL f0 EXEC CLOBBER;", "    ADD r5 m0[i] m1[oldest+i];", "  }",
         "  JOIN r1 m1[0] m0[5];", "  BREAD r0 m1 r3;", "}"
     ].join("\n");
     const bytes = Buffer.from("0a0806a8040360b01530b440d7" +
-        "b160b051b1a000ff05b2a011ffca02b270b380b490" +
+        "b160b051b1a000ff05b2a001ffca02b270b380b490" +
         "5005065c00b504464f61024845b041c3", "hex");
     assert.equal(disassemble(bytes, deque), source);
     const result = assembleWithMap(source, deque);
@@ -489,13 +489,32 @@ test("packed digit counts, reduction flags and product destinations round-trip",
         assert.throws(() => assemble(`MAIN { ${body}; }`), AssemblyError);
 });
 
+test("JOIN_BITS bounds the shift and output width in assembly", () => {
+    const join = fields => assemble(`MAIN { JOIN_BITS r0 b0 b0 ${fields}; }`);
+    assert.deepEqual([...join("0 1")], [0, 0x40, 0x10, 0x10, 0, 1]);
+    assert.deepEqual([...join("64 8")], [0, 0x40, 0x10, 0x10, 64, 8]);
+    for (const fields of ["65 8", "0 0", "0 9"]) assert.throws(() => join(fields), AssemblyError);
+});
+
 test("front insertion shares the extended PUSH opcode", () => {
+    const regions = Array.from({length:64}, (_, i) => `EMPTY u8 m${i}[1];`).join(" ");
     for (const id of [0, 15, 16, 63]) {
-        const bytes = assemble(`MAIN { PUSHFRONT m${id} r2; }`);
-        assert.deepEqual([...bytes], [0, 0xb2, 0xa2, 64 + id]);
+        const bytes = assemble(`${regions} MAIN { PUSHFRONT m${id} r2; }`);
+        assert.deepEqual([...bytes.slice(-3)], [0xb2, 0xa2, 64 + id]);
         assert.deepEqual(assemble(disassemble(bytes)), bytes);
     }
     assert.throws(() => disassemble(Uint8Array.of(0, 0xb2, 0xa2, 128)), /region ID exceeds 63/);
+});
+
+test("direct and inline memory operands require a region in the active layout", () => {
+    for (const body of ["COUNT r0 m1", "BREAD r1 long:m1 0", "BWRITE m1 0 r0", "MOVE r0 m1[0]"])
+        assert.throws(() => assemble(`MAIN { ${body}; }`), /Undeclared memory region m1/);
+    const regions = Array.from({length:18}, (_, i) => `EMPTY u8 m${i}[1];`).join(" ");
+    const bytes = assemble(`${regions} MAIN { BREAD r2 m17 long:330; }`);
+    assert.deepEqual([...bytes.slice(-6)], [0xb2, 0xa0, 17, 0xff, 0xca, 2]);
+    assert.deepEqual(assemble(disassemble(bytes)), bytes);
+    assert.throws(() => assemble(`${regions} ROUTINE f0() RETURNS () { PUSH m18 r1; } MAIN {}`),
+        /Undeclared memory region m18/);
 });
 
 test("memory identifiers are distinct from byte constants", () => {

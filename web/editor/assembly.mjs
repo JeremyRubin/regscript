@@ -119,11 +119,16 @@ function register(token, allowStack, deque = null) {
     return integer(match[1], 0, 14);
 }
 
+function requireRegion(context, id) {
+    if (id >= context.bankCount) invalid(`Undeclared memory region m${id}.`);
+}
+
 function source(token, looping, deque) {
     const bank = /^m(\d+)\[(\d+|i|oldest\+i)\]$/i.exec(token);
     if (bank) {
         if (!deque) invalid("A memory source requires a deque leaf.");
         const id = integer(bank[1], 0, 7);
+        requireRegion(deque, id);
         const age = bank[2].toLowerCase();
         if ((age === "i" || age === "oldest+i") && !looping)
             invalid("An indexed memory source requires a loop ordinal.");
@@ -363,6 +368,11 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     else {
         out.push(spec.family * 16 + dst);
         if (spec.family === 11) out.push(spec.number);
+    }
+    if (deque && name === "JOIN_BITS") {
+        out.push(source(tokens.take("high"), looping, deque), source(tokens.take("low"), looping, deque),
+            integer(tokens.take("shift"), 0, 64), integer(tokens.take("output width"), 1, 8));
+        return;
     }
     if (deque && name === "HASH") {
         const width = integer(tokens.take("digestWidth"), 1, 32);
@@ -895,6 +905,7 @@ function directoryId(token, prefix, limit) {
 function encodeDequeInstruction(name, tokens, looping, out, context) {
     if (name === "BWRITE") {
         const id = directoryId(tokens.take("memory region"), "m", 63);
+        requireRegion(context, id);
         const age = encodeAge(tokens.take("age"), looping, context.cursorBanks, id);
         const src = register(tokens.take("source register"), false);
         out.push(0xb0 + src, 0xa6, id, ...age);
@@ -908,6 +919,7 @@ function encodeDequeInstruction(name, tokens, looping, out, context) {
     const token = append ? first : second;
     const extended = token.toLowerCase().startsWith("long:");
     const id = directoryId(extended ? token.slice(5) : token, "m", 63);
+    requireRegion(context, id);
     out.push(0xb0 + dst);
     if (name === "PUSHFRONT") out.push(0xa2, 64 + id);
     else if (id >= 16 || extended) out.push(0xa0 + op, id);
@@ -1075,7 +1087,7 @@ function encodeDeque(records, lineBytes, mapBytes) {
             continue;
         }
         const body = assembleBody(records, lineBytes, index + 1, sections[i + 1] ?? records.length,
-            {routine, signatures, cursorBanks});
+            {routine, signatures, cursorBanks, bankCount: banks.length || 1});
         if (routine) {
             if (!body.length) throw new AssemblyError(records[index].line, "A routine body must be nonempty.");
             emit(records[index], encodeDescriptor(body.length, signatures[i]));
