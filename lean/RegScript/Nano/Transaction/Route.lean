@@ -36,7 +36,12 @@ private theorem readPolicy (s : PresentedFrame.Shape) (cells extra : Nat)
   change eval (.word ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
   rw [readByte _ op f _ byte]
   have notHash : op.toNat≠14 := by rcases used with ⟨mode,rfl⟩|rfl|rfl <;> first | decide | cases mode <;>decide
-  simp only [if_neg notHash,WalkFields.plan,family,if_neg (by decide : ¬11=10),WalkPayload.plan]
+  simp only [if_neg notHash,WalkFields.plan,family]
+  change eval (.word ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
+  rw [readByte _ op f _ byte]
+  have other : ReleaseSliceFields.policyForm op = none := by
+    rcases used with ⟨mode,rfl⟩|rfl|rfl <;> first | rfl | cases mode <;> rfl
+  simp only [UInt8.ofNat_toNat,other,family,if_neg (by decide : ¬11=10),WalkPayload.plan]
   change eval (.word ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
   rw [readByte _ op f _ byte]
   rcases used with ⟨mode,rfl⟩|rfl|rfl
