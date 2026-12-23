@@ -1,5 +1,5 @@
 import RegScript.Nano.Admission.ScannedCore
-import RegScript.FrameGeometry
+import RegScript.CompactOperand
 
 set_option maxRecDepth 4096
 namespace RegScript.NanoBase.ScannedOperands
@@ -30,21 +30,6 @@ private theorem fixedPolicy (n : Nat) (k : UInt8) (xs args rest : Bytes)
   rw [Nat.add_comm 1]
   exact ⟨rfl,by simp only [List.length_cons] at fit;omega⟩
 
-private theorem smallCompact (xs tail : Bytes) (n : Nat) (short : n<253) (read : VM.readCompact xs=some (n,tail)) :
-    xs=n.toUInt8::tail := by
-  cases xs with
-  | nil => contradiction
-  | cons b bs =>
-    have shape := (Wire.CPolicyFrame.prefix_width b bs tail n read).1
-    rw [Wire.compactWidth,if_pos short] at shape
-    by_cases low : b<253
-    · simp [VM.readCompact,low] at read
-      obtain ⟨rfl,rfl⟩ := read
-      simp
-    · have long : (fieldWidth b).toNat≠0 := by
-        unfold fieldWidth;rw [if_neg low];split <;> first | decide | split <;> decide
-      omega
-
 private theorem curveOperand (k : UInt8) (xs args rest : Bytes) (op : k=35)
     (read : framed 6 k xs=some (.op args rest)) : ∃ bytes,args=k::bytes ∧ Policy k bytes := by
   cases xs with
@@ -58,7 +43,7 @@ private theorem curveOperand (k : UInt8) (xs args rest : Bytes) (op : k=35)
       · rw [if_neg (by omega)] at shape
         have wid : Wire.compactWidth id=1 := by rw [Wire.compactWidth,if_pos (by omega)]
         rw [wid] at shape
-        rw [smallCompact desc tail id (by omega) parsed] at shape
+        rw [Wire.smallCompact desc tail id (by omega) parsed] at shape
         obtain ⟨size,_,_⟩ := fixed shape
         exact ⟨[0,id.toUInt8],size,.namedCurve op ⟨id,by omega⟩ rfl⟩
       · rw [if_pos (by omega)] at shape;cases shape
