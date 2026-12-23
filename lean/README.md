@@ -516,7 +516,8 @@ Run these commands from `lean/`. The spend check uses Python 3.14
 with `compression.zstd` and Node.js to produce the transaction fixtures.
 
 ```sh
-lake build RegScript.Release RegScript.SLHSpec RegScript.Schnorr
+lake build RegScript.Release RegScript.SLHSpec RegScript.Schnorr regscript_base
+python3 -B check_scheduled.py
 python3 -B check_slh.py
 python3 -B check_spends.py
 python3 -B check_four_h.py

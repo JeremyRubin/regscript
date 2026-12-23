@@ -12,9 +12,10 @@ from bench_vm import LEAN, ROOT, call_batch_bank, encode_transaction, hash_chain
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from register_deque import deque_program
-from register_fips205 import LITERAL, emit
+from register_encoding import branch, verify, verify_equal
+from register_fips205 import emit
 from register_policy import PolicyOp, WordFormat, word
-from register_vm import DEQUE_LEAF_VERSION, Op, policy_arg, policy_if, policy_op
+from register_vm import DEQUE_LEAF_VERSION, Op, policy_arg, policy_op
 from sample_common import signed_sample
 
 
@@ -26,14 +27,14 @@ def cases():
              + policy_op(PolicyOp.PACK, 1, 0, fmt)
              + policy_op(PolicyOp.UNPACK, 2, 1, fmt)
              + policy_op(PolicyOp.PACKCOMPACT, 3, 2)
-             + emit(Op.VERIFY_EQUAL, 3, LITERAL, len(expected), *expected))
+             + verify_equal(3, expected))
     yield "compact-size-64", deque_program([], codec), word(value), word(value + 1)
 
     # The skipped REPEAT contributes its encoded length to the position.
     skipped = emit(Op.REPEAT, 0, 255, 0)
     digest = emit(Op.SIGHASH, 0, 0x40)
     check = digest + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
-    program = deque_program([], policy_arg(0) + policy_if(0, skipped, check))
+    program = deque_program([], policy_arg(0) + policy_op(PolicyOp.SIZE, 0, 0) + branch(0, skipped, check))
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     good = b"\x00" + tx.context.digest(program, len(program) - len(check))
     yield "position-after-empty-repeat", program, good, b"\x00" + tx.context.digest(program, 0xffffffff)
@@ -41,10 +42,10 @@ def cases():
 
     # On this one-byte explicit domain, the witness (r=0,s=1) verifies
     # and (r=0,s=2) fails for x=0 and a 32-byte zero message.
-    schnorr = (policy_op(PolicyOp.LOADCURVE, 0, 1, 15, 0, 1, 0, 1, 7)
+    schnorr = (bytes([0x55, 1, 15, 0, 1, 0, 1, 7])
                + emit(Op.READ, 0, 1) + emit(Op.READ, 1, 2) + emit(Op.READ, 2, 32)
                + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2)
-               + policy_op(PolicyOp.VERIFY, 0, 3))
+               + verify(3))
     yield "explicit-curve", deque_program([], schnorr), bytes((0, 0, 1)) + bytes(32), bytes((0, 0, 2)) + bytes(32)
 
     program, siblings = hash_chain_path()
