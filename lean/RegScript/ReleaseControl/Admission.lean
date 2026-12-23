@@ -73,6 +73,8 @@ private theorem admission (d : Directory) (definition : Bool) (loops : Nat)
   · simp [Option.bind_eq_some_iff] at got
   split at got
   · simp [bind, Option.bind_eq_some_iff] at got
+  split at got
+  · simp [bind, Option.bind_eq_some_iff] at got
   · cases tail with
     | nil => contradiction
     | cons k args =>
