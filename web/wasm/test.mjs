@@ -165,6 +165,15 @@ assert.equal(runner.debug({...deque, stream: hex("01")}, "end").reason, "Program
 assert.equal(runner.run({program: hex("00"), stream: hex("")}).successMarker, false);
 assert.equal(runner.run({program: hex("00f0"), stream: hex("")}).successMarker, true);
 
+const labeled = assemble(`MAIN {
+  IF z"" { CONST r0 0x616263 AS @text; }
+  SLICE BYTES r1 PROGRAM @text 3;
+  VERIFY_EQUAL r1 0x616263;
+}`);
+const copied = runner.run({program: labeled, stream: hex("")});
+assert.ok(copied.ok && !copied.successMarker);
+assert.equal(copied.dispatches, 3);
+
 const arrays = {program: assemble("EMPTY u8 m0[1]; FILL(z\"\") bytes2* m1[2]; FILL(0) u16 m2[3]; MAIN { CONST r0 0xcafe; BWRITE m2 1 r0; }"), stream: hex("")};
 assert.deepEqual(runner.debug(arrays, 0).banks, [
   {count: 0, newest: []}, {count: 2, newest: ["", ""]}, {count: 3, newest: ["0000", "0000", "0000"]},

@@ -414,3 +414,45 @@ test("memory identifiers are distinct from byte constants", () => {
         assert.throws(() => assemble(`MAIN { ${body}; }`), AssemblyError);
     }
 });
+
+test("published program labels resolve inside skipped blocks", async () => {
+    const draft = await readFile(new URL("../../register-script.md", import.meta.url), "utf8");
+    const examples = Array.from(draft.matchAll(/^```text\n([\s\S]*?)^```/gm), m => m[1])
+        .filter(body => /\bMAIN\s*\{/.test(body));
+    assert.ok(examples.some(body => body.includes("AS @text")));
+    for (const source of examples) {
+        const bytes = assemble(source);
+        assert.deepEqual(assemble(disassemble(bytes)), bytes);
+        if (source.includes("AS @text"))
+            assert.equal(Buffer.from(bytes).toString("hex"), "00532005002003616263318f0703c183616263");
+    }
+});
+
+test("widening a forward reference can move another payload past 255", () => {
+    const source = `MAIN {
+  SLICE BYTES r0 PROGRAM @End 1;
+  SLICE BYTES r1 PROGRAM @end 1;
+  CONST r2 0x${"00".repeat(242)};
+  CONST r3 0x11 AS @end;
+  CONST r4 0x22 AS @End;
+}`;
+    // The first layout puts @end at 255 and @End at 258.
+    const mapped = assembleWithMap(source);
+    assert.deepEqual(mapped.bytes, assemble(source.replace("@End", "262").replace("@end", "259")
+        .replaceAll(/ AS @\w+/g, "")));
+    assert.equal(mapped.sourceLineAt(259), 5);
+    assert.equal(mapped.sourceLineAt(262), 6);
+    assert.equal(mapped.bytes[259], 0x11);
+    assert.equal(mapped.bytes[262], 0x22);
+});
+
+test("label offsets include the final routine directory and literal length", () => {
+    const source = `ROUTINE f0 { CONST r0 0x${"ab".repeat(253)} AS @bytes; }
+MAIN { SLICE BYTES r1 PROGRAM @bytes 253; }`;
+    assert.deepEqual(assemble(source), assemble(source.replace(" AS @bytes", "").replace("@bytes", "7")));
+    for (const invalid of [
+        "MAIN { SLICE BYTES r0 PROGRAM @absent 1; }",
+        "MAIN { CONST r0 0x AS @1bad; }",
+        "ROUTINE f0 { CONST r0 0x AS @a; } MAIN { CONST r1 0x AS @a; }",
+    ]) assert.throws(() => assemble(invalid), AssemblyError);
+});

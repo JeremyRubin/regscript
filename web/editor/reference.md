@@ -287,7 +287,7 @@ selector list denotes either one scalar source or a group of entries from memory
 | Operation | Assembly |
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
-| Constants, copies | `CONST dst 0x…`, `MOVE dst src`, `SPECSTR dst id` |
+| Constants, copies | `CONST dst 0x… [AS @name]`, `MOVE dst src`, `SPECSTR dst id` |
 | Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
 | Field extraction | `SLICE unit dst src start length [PAD resultBytes]` |
 | Field composition | `JOIN_BITS dst high low shift outBytes` |
@@ -321,6 +321,19 @@ also accepts the numerical values of the byte, zero and ordinal selectors.
 external encoding with `scriptnum` (minimal signed Script number), `ule`
 (unsigned little-endian) or `ube` (unsigned big-endian). `PACKCOMPACT`
 writes CompactSize bytes to its destination.
+
+Use a case-sensitive label to read a literal from the decoded program.
+The label points to the first payload byte, even inside a skipped block.
+The assembler resolves offsets after laying out all routines and main.
+Disassembly shows the numeric offset.
+
+```regscript
+MAIN {
+  IF z"" { CONST r0 0x616263 AS @text; }
+  SLICE BYTES r1 PROGRAM @text 3;
+  VERIFY_EQUAL r1 0x616263;
+}
+```
 
 Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.
 

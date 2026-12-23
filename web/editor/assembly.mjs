@@ -897,6 +897,55 @@ function decodeDequeInstruction(reader, kind, dst, looping) {
 }
 
 function assembleDeque(records, lineBytes, mapBytes) {
+    if (!records.some(({args}) => args.some(arg => arg.startsWith("@"))))
+        return encodeDeque(records, lineBytes, mapBytes);
+
+    const labels = new Map(), references = [];
+    const resolved = records.map((record, index) => {
+        const {op, args, line} = record;
+        if (op === "CONST" && args.length === 4 && args[2].toUpperCase() === "AS") {
+            const name = args[3];
+            if (!/^@[A-Za-z][A-Za-z0-9_]*$/.test(name)) throw new AssemblyError(line, "Invalid CONST label.");
+            if (labels.has(name)) throw new AssemblyError(line, `Duplicate label ${name}.`);
+            labels.set(name, {index, length: (args[1].length - 2) / 2});
+            return {...record, args: args.slice(0, 2)};
+        }
+        if (op === "SLICE" && args[2].toUpperCase() === "PROGRAM" && args[3].startsWith("@")) {
+            references.push({index, name: args[3]});
+            const operands = args.slice();
+            operands[3] = "0";
+            return {...record, args: operands};
+        }
+        return record;
+    });
+
+    // Start short. Widening can grow enclosing headers and move even
+    // earlier payloads when a routine length gains a directory byte.
+    const sizes = new Uint32Array(records.length);
+    let widened;
+    do {
+        const bytes = encodeDeque(resolved, sizes);
+        let offset = bytes.length;
+        for (let i = sizes.length - 1; i >= 0; i--) {
+            const size = sizes[i];
+            sizes[i] = offset;
+            offset -= size;
+        }
+        widened = false;
+        for (const {index, name} of references) {
+            const target = labels.get(name);
+            if (!target) throw new AssemblyError(records[index].line, `Undefined label ${name}.`);
+            const start = sizes[target.index] - target.length;
+            const args = resolved[index].args;
+            if (Number(args[3]) <= 255 && start > 255 && Number(args[4]) <= 255) widened = true;
+            args[3] = String(start);
+        }
+        sizes.fill(0);
+    } while (widened);
+    return encodeDeque(resolved, lineBytes, mapBytes);
+}
+
+function encodeDeque(records, lineBytes, mapBytes) {
     if (records[0].op === "RAW") return assembleBody(records, lineBytes);
     const directory = [], routines = [], bodies = [];
     const banks = records.filter(record => memoryDeclarations.includes(record.op));
