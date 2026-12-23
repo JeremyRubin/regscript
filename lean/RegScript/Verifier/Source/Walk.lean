@@ -1,4 +1,4 @@
-import RegScript.Verifier.Source.BankScan
+import RegScript.Verifier.Source.PackedWalk
 
 namespace RegScript.RestrictedC.Verifier.Walk
 
@@ -17,10 +17,6 @@ def importedRequiresZeroDestination := cTree! "verify.c" "requires_zero_destinat
 
 theorem requires_zero_destination_source : importedRequiresZeroDestination = requiresZeroDestination.tree false := rfl
 
-def importedIsDequePolicyMarker := cTree! "verify.c" "is_deque_policy_marker" ["-D_FORTIFY_SOURCE=0"]
-
-theorem is_deque_policy_marker_source : importedIsDequePolicyMarker = isDequePolicyMarker.tree false := rfl
-
 theorem scan_policy_source :
     cTree! "verify.c" "scan_policy" ["-D_FORTIFY_SOURCE=0"] =
       scanPolicy.tree false := rfl
@@ -37,10 +33,6 @@ theorem enter_branch_source : ∃ abi, importedEnterBranch = enterBranch.tree fa
 def importedNextRepeat := cTree! "verify.c" "next_repeat" ["-D_FORTIFY_SOURCE=0"]
 
 theorem next_repeat_source : importedNextRepeat = nextRepeat.tree false := rfl
-
-def importedWalkHeader := cTree! "verify.c" "walk_header" ["-D_FORTIFY_SOURCE=0"]
-
-theorem walk_header_source : importedWalkHeader = walkHeader.tree false := rfl
 
 def importedStartWalk := cTree! "verify.c" "start_walk" ["-D_FORTIFY_SOURCE=0"]
 

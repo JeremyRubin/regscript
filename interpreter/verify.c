@@ -237,6 +237,8 @@ static bool scan_deque_op(Reader *r, unsigned kind)
 }
 /* END Lean: scan_deque_op */
 
+/* SPECSTR tags in order: TapLeaf, TapBranch, TapSighash. */
+/* BEGIN Lean: packed_constant */
 static Outcome packed_constant(Machine *m, Reader *r, unsigned dst, bool scan)
 {
     if (r->pos == r->bytes.len) return INVALID;
@@ -249,78 +251,69 @@ static Outcome packed_constant(Machine *m, Reader *r, unsigned dst, bool scan)
     if (!rs_compact(r, &id)) return INVALID;
     if (id > 2) return SUCCESS_MARKER;
     if (scan) return COMPLETE;
-    static const uint8_t tags[3][32] = {
-        /* TapLeaf */
-        {0xae, 0xea, 0x8f, 0xdc, 0x42, 0x08, 0x98, 0x31,
-         0x05, 0x73, 0x4b, 0x58, 0x08, 0x1d, 0x1e, 0x26,
-         0x38, 0xd3, 0x5f, 0x1c, 0xb5, 0x40, 0x08, 0xd4,
-         0xd3, 0x57, 0xca, 0x03, 0xbe, 0x78, 0xe9, 0xee},
-        /* TapBranch */
-        {0x19, 0x41, 0xa1, 0xf2, 0xe5, 0x6e, 0xb9, 0x5f,
-         0xa2, 0xa9, 0xf1, 0x94, 0xbe, 0x5c, 0x01, 0xf7,
-         0x21, 0x6f, 0x33, 0xed, 0x82, 0xb0, 0x91, 0x46,
-         0x34, 0x90, 0xd0, 0x5b, 0xf5, 0x16, 0xa0, 0x15},
-        /* TapSighash */
-        {0xf4, 0x0a, 0x48, 0xdf, 0x4b, 0x2a, 0x70, 0xc8,
-         0xb4, 0x92, 0x4b, 0xf2, 0x65, 0x46, 0x61, 0xed,
-         0x3d, 0x95, 0xfd, 0x66, 0xa3, 0x13, 0xeb, 0x87,
-         0x23, 0x75, 0x97, 0xc6, 0x28, 0xe4, 0xa0, 0x31},
-    };
+    static const uint8_t tags[3][32] = {{0xae, 0xea, 0x8f, 0xdc, 0x42, 0x8, 0x98, 0x31, 0x5,
+            0x73, 0x4b, 0x58, 0x8, 0x1d, 0x1e, 0x26, 0x38, 0xd3, 0x5f, 0x1c, 0xb5, 0x40,
+            0x8, 0xd4, 0xd3, 0x57, 0xca, 0x3, 0xbe, 0x78, 0xe9, 0xee}, {0x19, 0x41, 0xa1,
+            0xf2, 0xe5, 0x6e, 0xb9, 0x5f, 0xa2, 0xa9, 0xf1, 0x94, 0xbe, 0x5c, 0x1, 0xf7,
+            0x21, 0x6f, 0x33, 0xed, 0x82, 0xb0, 0x91, 0x46, 0x34, 0x90, 0xd0, 0x5b, 0xf5,
+            0x16, 0xa0, 0x15}, {0xf4, 0xa, 0x48, 0xdf, 0x4b, 0x2a, 0x70, 0xc8, 0xb4, 0x92,
+            0x4b, 0xf2, 0x65, 0x46, 0x61, 0xed, 0x3d, 0x95, 0xfd, 0x66, 0xa3, 0x13, 0xeb,
+            0x87, 0x23, 0x75, 0x97, 0xc6, 0x28, 0xe4, 0xa0, 0x31}};
     return debit(m, 4) && rs_write_value(m, dst, (RsSpan){tags[id], 32}) ? COMPLETE : INVALID;
 }
+/* END Lean: packed_constant */
 
+/* BEGIN Lean: packed_policy */
 static Outcome packed_policy(Machine *m, Reader *r, unsigned dst, bool scan)
 {
     uint8_t kind;
     if (!rs_byte(r, &kind)) return INVALID;
     if (kind == 0 || kind == 0x16 || kind == 0x17) {
         RsSlice slice;
-        return (scan ? rs_slice_fields(r, kind, &slice) : rs_packed_slice(m, r, kind, dst))
-                ? COMPLETE : INVALID;
+        return (scan ? rs_slice_fields(r, kind, &slice) : rs_packed_slice(m, r, kind, dst)) ? COMPLETE : INVALID;
     }
-    if (kind == 0x0c || (kind >= 0xb0 && kind <= 0xbf))
-        return (scan ? rs_take(r, kind == 0x0c ? 5 : 2, NULL) : rs_packed_product(m, r, kind, dst))
-                ? COMPLETE : INVALID;
+    if (kind == 0xc || (kind >= 0xb0 && kind <= 0xbf)) return (scan ? rs_take(r, kind == 0xc ? 5 : 2,
+            NULL) : rs_packed_product(m, r, kind, dst)) ? COMPLETE : INVALID;
     if (kind >= 0x40 && kind <= 0xa6) {
         if (dst == RS_REGISTERS) return INVALID;
         return (scan ? scan_deque_op(r, kind) : rs_deque_op(m, r, kind, dst)) ? COMPLETE : INVALID;
     }
-    if (kind == 3 || (kind >= 0x0d && kind <= 0x14) || (kind >= 0x18 && kind <= 0x23) ||
-            kind >= 0x2f) return SUCCESS_MARKER;
+    if (kind == 3 || (kind >= 0xd && kind <= 0x14) || (kind >= 0x18 && kind <= 0x23) || kind >= 0x2f) return SUCCESS_MARKER;
     if (scan) return scan_policy(r, kind);
     return rs_policy_op(m, r, kind, dst) ? COMPLETE : INVALID;
 }
+/* END Lean: packed_policy */
 
+/* BEGIN Lean: packed_control */
 static Outcome packed_control(Machine *m, WalkState *s, unsigned header, bool scan)
 {
     Reader *r = &s->reader;
     if (header == 0x53) {
         uint8_t selector;
         uint64_t yes, no;
-        if (s->depth - s->loops >= MAX_IF || !rs_byte(r, &selector) ||
-                !rs_compact(r, &yes) || !rs_compact(r, &no) ||
-                !enter_branch(m, r, &s->frames[s->depth], selector, yes, no, scan)) return INVALID;
+        if ((s->depth - s->loops) >= MAX_IF || !rs_byte(r, &selector) || !rs_compact(r,
+                &yes) || !rs_compact(r, &no) || !enter_branch(m, r, &s->frames[s->depth],
+                selector, yes, no, scan)) return INVALID;
         ++s->depth;
         return COMPLETE;
     }
     if (header == 0x5c) {
         uint8_t id;
         if (s->definition || !rs_byte(r, &id) || id >= m->deques->routine_count) return INVALID;
-        return scan || call_deque_routine(m, &m->deques->routines[id], s->depth, s->loops)
-                ? COMPLETE : INVALID;
+        return scan || call_deque_routine(m, &m->deques->routines[id], s->depth, s->loops) ? COMPLETE : INVALID;
     }
-    if (header == 0x5d)
-        return !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan) ? COMPLETE : INVALID;
-    static const uint8_t effects[16] = {
-        [2] = P_VERIFY, [5] = P_LOADCURVE, [6] = P_ABS_HEIGHT, [7] = P_REL_BLOCKS,
-        [8] = P_ABS_TIME, [9] = P_REL_TIME512, [10] = P_RES1, [11] = P_RES2
-    };
+    if (header == 0x5d) return !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s,
+            scan) ? COMPLETE : INVALID;
+    static const uint8_t effects[16] = {[2] = P_VERIFY, [5] = P_LOADCURVE, [6] = P_ABS_HEIGHT,
+            [7] = P_REL_BLOCKS, [8] = P_ABS_TIME, [9] = P_REL_TIME512, [10] = P_RES1, [11] = P_RES2};
     unsigned kind = effects[header & 15];
     if (!kind) return SUCCESS_MARKER;
     if (scan) return scan_policy(r, kind);
     return rs_policy_op(m, r, kind, 0) ? COMPLETE : INVALID;
 }
+/* END Lean: packed_control */
 
+/* BEGIN Lean: packed_instruction */
 static Outcome packed_instruction(Machine *m, WalkState *s, uint8_t header, bool scan)
 {
     Reader *r = &s->reader;
@@ -348,6 +341,7 @@ static Outcome packed_instruction(Machine *m, WalkState *s, uint8_t header, bool
         return scan_base(r, op);
     }
 }
+/* END Lean: packed_instruction */
 
 /* The active range has a header. COMPLETE resumes the walk at the updated
  * cursor; INVALID and SUCCESS_MARKER terminate the whole pass. */
@@ -357,8 +351,7 @@ static inline Outcome walk_header(Machine *m, bool scan, WalkState *s)
     Reader *r = &s->reader;
     uint8_t header = r->bytes.data[r->pos++];
     unsigned op = header >> 4, dst = header & 15;
-    if (!m->deques && (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst) ||
-            header == 0xcf)) return SUCCESS_MARKER;
+    if (!m->deques && (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst) || header == 0xcf)) return SUCCESS_MARKER;
     if (!scan) {
         if (!debit(m, 1)) return INVALID;
         ++m->result.dispatches;
@@ -367,7 +360,7 @@ static inline Outcome walk_header(Machine *m, bool scan, WalkState *s)
     if (op == OP_REPEAT) {
         uint8_t last_ordinal, length;
         if (s->loops >= MAX_REPEAT || !rs_byte(r, &last_ordinal) || !rs_byte(r, &length) ||
-                length > r->bytes.len - r->pos) return INVALID;
+                length > (r->bytes.len - r->pos)) return INVALID;
         if (!scan && !charge_repeat(m, length)) return INVALID;
         enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], last_ordinal, length, scan);
         ++s->depth;
@@ -379,7 +372,7 @@ static inline Outcome walk_header(Machine *m, bool scan, WalkState *s)
         if (kind == P_IF) {
             uint8_t selector;
             uint64_t yes_size, no_size;
-            if (s->depth - s->loops >= MAX_IF || !rs_byte(r, &selector) || !rs_compact(r,
+            if ((s->depth - s->loops) >= MAX_IF || !rs_byte(r, &selector) || !rs_compact(r,
                     &yes_size) || !rs_compact(r, &no_size)) return INVALID;
             if (!enter_branch(m, r, &s->frames[s->depth], selector, yes_size, no_size,
                     scan)) return INVALID;
