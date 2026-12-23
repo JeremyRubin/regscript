@@ -96,10 +96,11 @@ theorem atomStep (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) 
     simpa only [tape,MountedTrace.ports,PresentedWalk.pins,src,MountedSeed.scan,pins] using haveByte
   cases r with
   | selected sel legal =>
-    have encoded : octet g (tape.bytes (pc+1))=sel := (tapeByte _).trans (wire 1 (by simp [Right.wire]))
+    have encoded : octet g (tape.bytes (pc+1))=sel := (tapeByte _).trans (wire 1 (by simp [ReleaseEqualFields.Right.wire]))
     rw [byteWord (pins (pc+1)) sel _ _ (atPins _ _ encoded)]
-    have low : sel.toNat≠255 := fun h => legal (UInt8.toNat_inj.mp h)
-    simp only [low,if_false,Right.wire,List.length_cons,List.length_nil,if_true,Right.read]
+    have low : sel.toNat≠255 := by omega
+    have scalar : ¬sel.toNat ≥ 128 := by omega
+    simp only [low,scalar,if_false,ReleaseEqualFields.Right.wire,List.length_cons,List.length_nil,if_true,Right.read]
     rw [WalkValue.source_bind]
     apply stepBind (capture true g {t with code:=[]} (framedCode i refs os g t held []) position sel)
     rintro z ⟨y,u⟩ _ selected ⟨rv,final,bill2,stable2,keep2⟩
@@ -108,24 +109,7 @@ theorem atomStep (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) 
     exact answer z u final x y ((congrArg (BankProgram.decodeRow 520) leftValue).trans lv) rv bound
       (sourceResult {t with code:=[]} held.1.fits os.head? sel y u selected).1
   | literal n ys width =>
-    have marker : octet g (tape.bytes (pc+1))=255 := (tapeByte _).trans (wire 1 (by simp [Right.wire]))
-    have count : octet g (tape.bytes (pc+2))=n := (tapeByte _).trans (wire 2 (by simp [Right.wire]))
     have fit : ys.length≤520 := by have := n.toNat_lt;omega
-    have wireBytes (j) (inside : j<ys.length) : octet (src.get g) (PresentedWalk.wire s (pc+3+j))=ys[j] := by
-      have raw := wire (j+3) (by simp [Right.wire];omega)
-      have v : octet f (tape.bytes (pc+(j+3)))=ys[j] := raw.trans (by rfl)
-      have seen := atPins (pc+(j+3)) _ ((tapeByte _).trans v)
-      rw [show pc+3+j=pc+(j+3) by omega]
-      change (⟨bits (fun b => g (pins (pc+(j+3)) b))⟩ : UInt8)=_
-      exact seen
-    rw [byteWord (pins (pc+1)) 255 _ _ (atPins _ _ marker)]
-    have ff : (255 : UInt8).toNat=255 := by decide
-    have long : ¬(1+(Right.literal n ys width).wire.length<3) := by simp [Right.wire];omega
-    have full : 3+n.toNat=1+(Right.literal n ys width).wire.length := by simp [Right.wire];omega
-    rw [ff,if_pos rfl,if_neg long,byteWord (pins (pc+2)) n _ _ (atPins _ _ count),if_pos full,←width]
-    simp only [Right.read,Option.bind_some]
-    simp only [eval]
-    rw [loadLiteral src (PresentedWalk.wire s) right g _ ys fit (rowOutside true (PresentedWalk.scanned_arithmetic s 64 cs ws)) wireBytes,Option.bind_some]
     let z := right.put g (BankProgram.encodeValue 520 ys)
     have rb : valueOf right z=ys := by
       change BankProgram.decodeRow 520 (right.get (right.put g _))=_
@@ -133,7 +117,51 @@ theorem atomStep (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) 
     have leftValue : left.get z=left.get g := funext fun j => by
       have disjoint : right.localPin (left.pin j)=none := separateRows s extra j
       simp only [z,Layout.get,Layout.put,disjoint]
-    exact answer z {t with code:=[]} (putRow i refs os g _ (framedCode i refs os g t held []) true _ borrow) x ys
+    have ready := answer z {t with code:=[]} (putRow i refs os g _ (framedCode i refs os g t held []) true (BankProgram.encodeValue 520 ys) borrow) x ys
       ((congrArg (BankProgram.decodeRow 520) leftValue).trans lv) rb bound fit
+    by_cases short : n.toNat < 127
+    · let tagByte := (128 + n.toNat).toUInt8
+      have cast : tagByte.toNat = 128 + n.toNat :=
+        UInt8.toNat_ofNat_of_lt' (by change _ < 256; omega)
+      have marker : octet g (tape.bytes (pc+1))=tagByte :=
+        (tapeByte _).trans ((wire 1 (by simp [ReleaseEqualFields.Right.wire,short])).trans (by simp [ReleaseEqualFields.Right.wire,short,tagByte]))
+      have wireBytes (j) (inside : j<ys.length) : octet (src.get g) (PresentedWalk.wire s (pc+2+j))=ys[j] := by
+        have raw := wire (j+2) (by simp [ReleaseEqualFields.Right.wire,short];omega)
+        have v : octet f (tape.bytes (pc+(j+2)))=ys[j] := raw.trans (by simp [ReleaseEqualFields.Right.wire,short])
+        have seen := atPins (pc+(j+2)) _ ((tapeByte _).trans v)
+        rw [show pc+2+j=pc+(j+2) by omega]
+        change (⟨bits (fun b => g (pins (pc+(j+2)) b))⟩ : UInt8)=_
+        exact seen
+      rw [byteWord (pins (pc+1)) tagByte _ _ (atPins _ _ marker),cast,
+        if_neg (by omega : 128+n.toNat ≠ 255),if_pos (by omega : 128+n.toNat ≥ 128),
+        show 128+n.toNat-128=n.toNat by omega]
+      have full : 2+n.toNat=1+(ReleaseEqualFields.Right.literal n ys width).wire.length := by simp [ReleaseEqualFields.Right.wire,short];omega
+      rw [if_pos full,←width]
+      simp only [Right.read,Option.bind_some]
+      simp only [eval]
+      rw [loadLiteral src (PresentedWalk.wire s) right g _ ys fit (rowOutside true (PresentedWalk.scanned_arithmetic s 64 cs ws)) wireBytes,Option.bind_some]
+      exact ready
+    · have marker : octet g (tape.bytes (pc+1))=255 :=
+        (tapeByte _).trans ((wire 1 (by simp [ReleaseEqualFields.Right.wire,short])).trans
+          (by simp [ReleaseEqualFields.Right.wire,short]))
+      have count : octet g (tape.bytes (pc+2))=n :=
+        (tapeByte _).trans ((wire 2 (by simp [ReleaseEqualFields.Right.wire,short])).trans
+          (by simp [ReleaseEqualFields.Right.wire,short]))
+      have wireBytes (j) (inside : j<ys.length) : octet (src.get g) (PresentedWalk.wire s (pc+3+j))=ys[j] := by
+        have raw := wire (j+3) (by simp [ReleaseEqualFields.Right.wire,short];omega)
+        have v : octet f (tape.bytes (pc+(j+3)))=ys[j] := raw.trans (by simp [ReleaseEqualFields.Right.wire,short])
+        have seen := atPins (pc+(j+3)) _ ((tapeByte _).trans v)
+        rw [show pc+3+j=pc+(j+3) by omega]
+        change (⟨bits (fun b => g (pins (pc+(j+3)) b))⟩ : UInt8)=_
+        exact seen
+      rw [byteWord (pins (pc+1)) 255 _ _ (atPins _ _ marker)]
+      have ff : (255 : UInt8).toNat=255 := by decide
+      have long : ¬(1+(ReleaseEqualFields.Right.literal n ys width).wire.length<3) := by simp [ReleaseEqualFields.Right.wire,short];omega
+      have full : 3+n.toNat=1+(ReleaseEqualFields.Right.literal n ys width).wire.length := by simp [ReleaseEqualFields.Right.wire,short];omega
+      rw [ff,if_pos rfl,if_neg long,byteWord (pins (pc+2)) n _ _ (atPins _ _ count),if_pos full,←width]
+      simp only [Right.read,Option.bind_some]
+      simp only [eval]
+      rw [loadLiteral src (PresentedWalk.wire s) right g _ ys fit (rowOutside true (PresentedWalk.scanned_arithmetic s 64 cs ws)) wireBytes,Option.bind_some]
+      exact ready
 
 end RegScript.NanoBase.WalkEqual

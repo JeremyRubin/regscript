@@ -38,34 +38,12 @@ private theorem vectorArgs (base : Nat) (xs args rest : Bytes) (p : Wire.vector 
     obtain ⟨rfl,length,_⟩ := fixed p
     exact ⟨n,by rw [List.getElem?_take_of_lt (by omega)];exact count,length⟩
 
-private theorem equal (h : UInt8) (xs args rest : Bytes) (family : h.toNat/16=12)
-    (p : Wire.frame h xs=some (.op args rest)) : Core h args := by
-  simp only [Wire.frame,family,pure] at p
-  split at p <;> try (cases p;done)
-  rename_i dst
-  cases xs with
-  | nil => contradiction
-  | cons b xs =>
-    by_cases lit : b=255
-    · subst b
-      cases xs with
-      | nil => contradiction
-      | cons n xs =>
-        change Wire.fixed (2+n.toNat) (255::n::xs)=some (.op args rest) at p
-        obtain ⟨rfl,_,bound⟩ := fixed p
-        have fits : n.toNat≤xs.length := by simp only [List.length_cons] at bound;omega
-        refine .equal family dst (.literal n (xs.take n.toNat) (by simp [fits])) ?_
-        rw [show 2+n.toNat=n.toNat+2 by omega];rfl
-    · have byte : (b != 255)=true := by simp [lit]
-      simp only [byte,if_true] at p
-      obtain ⟨rfl,_,_⟩ := fixed p
-      exact .equal family dst (.selected b lit) rfl
-
 /-- Markers and structured control never become ordinary atoms, even
 when they appear in an unselected branch or a zero-count repeat. -/
 theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
     (p : (if h.toNat/16=1 then ReleaseHashFields.frame xs else
         if h.toNat/16=2 then ReleaseConstantFields.frame xs else
+        if h.toNat/16=12 then ReleaseEqualFields.frame h xs else
         if h.toNat/16=3 then ReleaseSliceFields.frame .short [] xs else Wire.frame h xs)=some (.op args rest)) : Core h args := by
   split at p
   · obtain ⟨field,tail,tags,eq,shape⟩ := WalkHashOps.HashArgs.framed p
@@ -76,6 +54,12 @@ theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
     · contradiction
     · cases eq; exact .literal (by assumption) shape
   rename_i otherConstant
+  split at p
+  · have dst : h ≠ 207 := by intro e; subst h; simp [ReleaseEqualFields.frame] at p
+    rcases ReleaseEqualFields.scanned p with bad | ⟨rhs,_,eq,_⟩
+    · contradiction
+    · cases eq; exact .equal (by assumption) dst rhs rfl
+  rename_i otherEqual
   split at p
   · obtain ⟨raw,_,fields,eq,_,size,decoded⟩ := ReleaseSliceFields.operands p
     cases eq
@@ -100,7 +84,7 @@ theorem core (h : UInt8) (xs args rest : Bytes) (other : h.toNat/16≠11)
   · simp [Wire.frame,g] at p
   · simp only [Wire.frame,g] at p;exact .fixed4 (.inr g) (fixed p).2.1
   · simp only [Wire.frame,g] at p;exact .sum g (fixed p).2.1
-  · exact equal h xs args rest g p
+  · contradiction
   · simp only [Wire.frame,g] at p;exact .one (.inr g) (fixed p).2.1
   · simp only [Wire.frame,g] at p;obtain ⟨n,a,b⟩ := vectorArgs _ _ _ _ p;exact .vector 4 n (.inr ⟨g,rfl⟩) a b
   · simp [Wire.frame,g] at p

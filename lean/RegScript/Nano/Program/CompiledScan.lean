@@ -131,8 +131,20 @@ private theorem effect_frame (h : UInt8) (bs : Bytes) (family : h.toNat/16=5)
     unfold ReleaseEffectFields.frame
     simp [plain,curve]
 
+private def packedEqual (i : Fin n) : Decision (2*n+1) :=
+  if fits : 0 < i.val then
+    lookup (inRow n ⟨i.val-0-1,by omega⟩) 255 (fun tag =>
+      if tag = 255 then
+        if two : 1 < i.val then
+          lookup (inRow n ⟨i.val-1-1,by omega⟩) 255
+            (fun k => if k < 127 then .value 0 else next i (2+k)) (List.finRange 8).reverse 0
+        else .value 0
+      else next i (1+(tag-128))) (List.finRange 8).reverse 0
+  else .value 0
+
 private def baseFrame (h : UInt8) (bs : List UInt8) :=
   if h.toNat/16 = 1 then ReleaseHashFields.frame bs else
+  if h.toNat/16 = 12 then ReleaseEqualFields.frame h bs else
   if h.toNat/16 = 3 then ReleaseSliceFields.frame .short [] bs else
   if h.toNat/16 = 5 ∧ scalarEffect h then Wire.fixed 1 bs else Wire.frame h bs
 
@@ -141,6 +153,8 @@ private theorem base_parts (h : UInt8) (bs a r : List UInt8) (ok : baseFrame h b
   unfold baseFrame at ok
   split at ok
   · exact ReleaseHashFields.partitions _ _ _ ok
+  split at ok
+  · exact ReleaseEqualFields.partitions ok
   split at ok
   · obtain ⟨_,_,_,eq,part,_⟩ := ReleaseSliceFields.operands ok
     cases eq
@@ -199,10 +213,7 @@ private def action (i : Fin n) (family : Nat) : Decision (2*n+1) :=
   | 10 => next i 3
   | 11 => policy i
   | 12 =>
-    let eqOp := if has : 0 < i.val then
-      matchBits (inRow n ⟨i.val-1,by omega⟩) (List.finRange 8) 255 (vector i 1) (next i 1)
-      else .value 0
-    matchBits (inRow n i) [3,2,1,0] 15 (.value 2) eqOp
+    matchBits (inRow n i) [3,2,1,0] 15 (.value 2) (packedEqual i)
   | 14 => vector i 4
   | _ => .value 0
 
@@ -398,32 +409,35 @@ private theorem tags (h : UInt8) :
 
 private theorem eqFrame (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
     (len : bs.length = i.val) (enc : Encoded s i bs) :
-    answer s (if h : 0 < i.val then
-      matchBits (inRow n ⟨i.val-1,by omega⟩) (List.finRange 8) 255 (vector i 1) (next i 1) else .value 0) =
-    outcome s i (do
-      let rhs::rest := bs | none
-      if rhs != 255 then Wire.fixed 1 bs
-      else
-        let k::_ := rest | none
-        Wire.fixed (2+k.toNat) bs) := by
+    answer s (packedEqual i) =
+      outcome s i ((ReleaseEqualFields.width bs).bind (fun k => Wire.fixed k bs)) := by
   cases bs with
-  | nil =>
-    have z : i.val = 0 := by simpa using len.symm
-    simp [z,answer,outcome]
-  | cons b rest =>
-    have pos : 0 < i.val := by simp at len; omega
-    have found := enc 0 pos
-    have first : s (inRow n ⟨i.val-1,by omega⟩) = b := by simpa using found.symm
-    rw [dif_pos pos, matchBits_eq, first]
-    have matchFF := (tags b).1
-    unfold tagMatch at matchFF
-    rw [matchFF]
-    by_cases last : b = 255
-    · subst b
-      simp only [decide_true,if_true,bne_self_eq_false,Bool.false_eq_true,if_false]
-      rw [vector_eq s i 1 (255::rest) len enc]
-      cases rest <;> rfl
-    · simpa [last] using fixed_eq s i 1 (b::rest) len
+  | nil => simp [packedEqual,← len,answer,outcome,ReleaseEqualFields.width]
+  | cons tag rest =>
+    have one : 0 < i.val := by simp [← len]
+    have first := Option.some.inj (enc 0 one)
+    have bound := tag.toNat_lt
+    simp only [packedEqual,dif_pos one,lookup_eq,byteAddr,← first,
+      if_pos (by omega : tag.toNat ≤ 255),ReleaseEqualFields.width]
+    clear first
+    by_cases escape : tag = 255
+    · subst tag
+      simp only [show (255 : UInt8).toNat=255 by decide,if_true]
+      cases rest with
+      | nil =>
+        have small : ¬1 < i.val := by simp [← len]
+        simp [small,answer,outcome]
+      | cons c xs =>
+        have two : 1 < i.val := by simp [← len]
+        have second := Option.some.inj (enc 1 two)
+        have limit := c.toNat_lt
+        simp only [dif_pos two,lookup_eq,byteAddr,← second,if_pos (by omega : c.toNat ≤ 255)]
+        split
+        · rfl
+        · exact fixed_eq s i (2+c.toNat) (255::c::xs) len
+    · have ne : tag.toNat ≠ 255 := fun eq => escape (UInt8.toNat_inj.mp eq)
+      simp only [escape,ne,if_false,Option.bind_some]
+      exact fixed_eq s i (1+(tag.toNat-128)) (tag::rest) len
 
 /-- The main-program policy rules that are independent of directory state
 and operand payloads. Other cases are returned to the contextual framer. -/
@@ -500,12 +514,8 @@ private theorem step_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
     change (if (([3,2,1,0] : List (Fin 8)).all fun i => h.toBitVec.getLsbD i.val == (15 : UInt8).toBitVec.getLsbD i.val) then _ else _) = _
     rw [tag15]
     by_cases eq : h = 207
-    · simp [eq,answer]
-    · simp [eq,low,outcome,eqFrame s i bs len enc]
-      cases bs with
-      | nil => rfl
-      | cons rhs tail =>
-        by_cases lit : rhs = 255 <;> cases tail <;> simp [lit]
+    · simp [eq,answer,ReleaseEqualFields.frame]
+    · simp [eq,low,outcome,ReleaseEqualFields.width_eq,eqFrame s i bs len enc]
 
 private def observed : Option ReleaseControl.Frame → UInt8
   | none => 0
@@ -588,6 +598,11 @@ private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
         cases ReleaseHashFields.frame bs with
         | none => rfl
         | some f => cases f <;> rfl
+      by_cases equal : h.toNat / 16 = 12
+      · simp [baseFrame,equal,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+        cases ReleaseEqualFields.frame h bs with
+        | none => rfl
+        | some f => cases f <;> rfl
       by_cases slice : h.toNat / 16 = 3
       · simp [baseFrame,slice,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
         cases ReleaseSliceFields.frame .short [] bs with
@@ -602,7 +617,7 @@ private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
         cases Wire.fixed 1 bs with
         | none => rfl
         | some f => cases f <;> rfl
-      simp [baseFrame,hash,constant,slice,effect,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      simp [baseFrame,hash,constant,equal,slice,effect,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
       cases Wire.frame h bs with
       | none => rfl
       | some f => cases f <;> rfl
@@ -743,10 +758,7 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   | 7 => advance 5 bs
   | 10 => advance 3 bs
   | 11 => packedPolicy h bs
-  | 12 => if byteEq h 207 then 2 else
-    match bs with
-    | [] => 0
-    | a::_ => if byteEq a 255 then vec 1 bs else advance 1 bs
+  | 12 => tagOf (ReleaseEqualFields.frame h bs)
   | 14 => vec 4 bs
   | _ => 0
 
@@ -761,19 +773,13 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
       h.toNat/16=9 ∨ h.toNat/16=10 ∨ h.toNat/16=11 ∨ h.toNat/16=12 ∨
       h.toNat/16=13 ∨ h.toNat/16=14 ∨ h.toNat/16=15 := by omega
   rcases families with hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf
-  all_goals simp only [classifyPacked,Nat.shiftRight_eq_div_pow,show 2^4=16 by decide,hf,advance_eq,vec_eq,byteEq_eq,
+  all_goals simp only [classifyPacked,Nat.shiftRight_eq_div_pow,show 2^4=16 by decide,hf,advance_eq,vec_eq,
     packedPolicy_eq,headerTag,baseFrame,Wire.frame]
   all_goals first | rfl | (have hn := normal _ (by decide) hf; simp [hn,tagOf]; done) | skip
   · by_cases ctl : controlHeader h
     · simp [ctl]
     · have ne : h ≠ 80 := fun eq => ctl (.inl eq)
       cases scalarEffect h <;> simp [ctl,ne,tagOf]
-  · have hn := normal _ (by decide) hf
-    by_cases mark : h=207 <;> simp [mark,hn,tagOf,show ¬controlHeader 207 by decide]
-    cases bs with
-    | nil => rfl
-    | cons a tail => by_cases eq : a = 255 <;> cases tail <;> simp [eq,Wire.vector]
-
 /-- REPEAT carries a count followed by a length-prefixed body. -/
 private def repeatFrame (bs : List UInt8) : Option ReleaseControl.Frame := do
   let count::size::body := bs | none
@@ -899,7 +905,13 @@ theorem scan_eq (bytes : List UInt8) :
   simp only [scan,program_eq,Option.map_some,Option.getD_some]
 
 #guard scan [0x00, 0x20] == .complete
-#guard scan [0xc0, 255, 2, 0x20] == .invalid
+#guard scan [0xc0, 127] == .complete
+#guard scan [0xc0, 128] == .complete
+#guard scan [0xc0, 129, 0xf0] == .complete
+#guard scan [0xc0, 129, 0xf0, 0xf0] == .success
+#guard scan [0xc0, 130, 0xf0] == .invalid
+#guard scan [0xc0, 255, 1, 0xf0] == .invalid
+#guard scan [0xcf] == .success
 #guard scan [0x60, 2, 0x50, 0xb0, 0xf0, 0x00] == .success
 #guard scan [0x50, 0, 1, 0xf0] == .needsContext
 #guard scan [0xb0, 62] == .success
@@ -1540,6 +1552,7 @@ private def selectedWidth (h : UInt8) (bs : List UInt8) : Nat :=
       | .fixed n => n
       | _ => 0
   else if h.toNat/16 = 1 then (hashWidth bs).getD 0
+  else if h.toNat/16 = 12 then (ReleaseEqualFields.width bs).getD 0
   else if h.toNat/16 = 3 then 3
   else if h.toNat/16 = 5 ∧ scalarEffect h then 1
   else (Wire.CScanBase.operandWidth (h.toNat/16).toUInt8 (bs[0]?.getD 0) (bs[1]?.getD 0) (bs[4]?.getD 0)).toNat
@@ -1572,6 +1585,18 @@ private theorem selectedWidth_eq (h : UInt8) (bs a r : List UInt8) (op : geometr
         simp only [eq,Option.bind_some] at op
         simpa [ordinary,hash,eq] using fixedWidth n bs a r op
     simp only [baseFrame,hash,if_false] at op
+    by_cases equal : h.toNat/16 = 12
+    · rw [if_pos equal,ReleaseEqualFields.width_eq] at op
+      by_cases marker : h = 207
+      · rw [if_pos marker] at op; cases op
+      rw [if_neg marker] at op
+      cases eq : ReleaseEqualFields.width bs with
+      | none => simp [eq] at op
+      | some k =>
+        simp only [eq,Option.bind_some] at op
+        simpa [ordinary,equal,eq] using fixedWidth k bs a r op
+    rw [if_neg equal] at op
+    rw [if_neg ordinary,if_neg hash,if_neg equal]
     by_cases slice : h.toNat/16 = 3
     · rw [if_pos slice] at op
       obtain ⟨_,_,_,eq,_,size,_⟩ := ReleaseSliceFields.operands op
@@ -1580,11 +1605,11 @@ private theorem selectedWidth_eq (h : UInt8) (bs a r : List UInt8) (op : geometr
     rw [if_neg slice] at op
     by_cases scalar : h.toNat/16 = 5 ∧ scalarEffect h
     · rw [if_pos scalar] at op
-      rw [if_neg ordinary,if_neg hash,if_neg slice,if_pos scalar]
+      rw [if_neg slice,if_pos scalar]
       exact fixedWidth _ _ _ _ op
     rw [if_neg scalar] at op
     rw [← Wire.decodeFrame_eq] at op
-    simp only [ordinary,hash,slice,scalar,if_false]
+    simp only [slice,scalar,if_false]
     have notMark : h ≠ 207 := by intro eq; subst h; cases op
     simp only [Wire.decodeFrame,notMark,if_false] at op
     have byteBound := h.toNat_lt
@@ -1672,8 +1697,8 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
         simp [ReleaseControl.frame,op]
       simp [baseFrame,effect] at op
       simp [ReleaseControl.frame,call,batch,cond,effect,rep,effect_frame h bs effect rep curve,op]
-    by_cases hash : h.toNat/16 = 1 <;> by_cases slice : h.toNat/16 = 3 <;>
-      simp [baseFrame,hash,slice,effect] at op <;> simp [ReleaseControl.frame,pol,op,call,batch,cond,hash,constant,slice,effect]
+    by_cases hash : h.toNat/16 = 1 <;> by_cases equal : h.toNat/16 = 12 <;> by_cases slice : h.toNat/16 = 3 <;>
+      simp [baseFrame,hash,equal,slice,effect] at op <;> simp [ReleaseControl.frame,pol,op,call,batch,cond,hash,constant,equal,slice,effect]
 
 private def exactHeader (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if classify h bs = 1 then
@@ -1926,9 +1951,15 @@ private theorem context_family (h : UInt8) (bs : List UInt8) (tag : classify h b
   · split at tag
     · left; right; assumption
     · split at tag <;> first | exact False.elim (fixed _ tag) | contradiction
-  · split at tag <;> first | contradiction | skip
-    split at tag <;> first | contradiction | skip
-    split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag)
+  · rw [ReleaseEqualFields.width_eq] at tag
+    split at tag
+    · contradiction
+    cases eq : ReleaseEqualFields.width bs with
+    | none => simp [eq,tagOf] at tag
+    | some k =>
+      simp only [eq,Option.bind_some] at tag
+      rw [← advance_eq] at tag
+      exact False.elim (fixed k tag)
 
 /-- All data-independent framing classes are exact. Only constants, control headers and
 the contextual policy family can reach the remaining continuation. -/

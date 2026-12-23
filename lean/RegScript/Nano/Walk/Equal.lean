@@ -95,7 +95,7 @@ theorem finish_eq (left right : Layout Width m) (fee : Nat → Body m) (f : Fram
       rfl
 
 /-- The low header nibble is a source. The right side is either a
-second selector or exactly the inline byte count after marker 0xff. -/
+second selector, a short literal, or an escaped literal of 127–255 bytes. -/
 def plan (state : Layout (StoreFrame.size bs cs) m) (short : 8≤bs) (src : Layout n m) (code : UlebSelect.BytePins n)
     (left right : Layout Width m) (fee : Nat → Body m) (dst pc len : Nat) : Plan m :=
   let wire := fun pc i => src.pin (code pc i)
@@ -106,6 +106,10 @@ def plan (state : Layout (StoreFrame.size bs cs) m) (short : 8≤bs) (src : Layo
         if 3+count=len then
           (Plan.action (src.load right (LiteralRow.pins code (pc+3) count) (List.finRange Width))).seq done_
         else WalkValue.fail)
+    else if selector ≥ 128 then
+      if 2+(selector-128)=len then
+        (Plan.action (src.load right (LiteralRow.pins code (pc+2) (selector-128)) (List.finRange Width))).seq done_
+      else WalkValue.fail
     else if len=2 then WalkValue.source state right short fee selector done_ else WalkValue.fail)
 
 end RegScript.NanoBase.WalkEqual

@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.EqualFields
 import RegScript.CSource.Header.EffectScan
 import RegScript.CSource.Hash.Fields
 import RegScript.CSource.Value.SliceFields
@@ -115,6 +116,7 @@ def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
   else if h = 0x53 then (ScanControl.branchWithPrefix 1 mem r).map .ordinary
   else if h.toNat / 16 = 1 then (HashFields.scan mem r).map .ordinary
   else if h.toNat / 16 = 2 then (ConstantFields.scan mem r).map .ordinary
+  else if h.toNat / 16 = 12 then (EqualFields.scan h mem r).map .ordinary
   else if h.toNat / 16 = 3 then (SliceFields.scan .short [] mem r).map .ordinary
   else if h.toNat / 16 = 5 ∧ h ≠ 0x50 then (HeaderEffects.scan h mem r).map .ordinary
   else match route h with
@@ -176,6 +178,10 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
   · rw [if_pos constant,if_pos constant,ConstantFields.scan_eq live]
     cases ReleaseConstantFields.frame (r.unread mem) <;> rfl
   rw [if_neg constant,if_neg constant]
+  by_cases equal : h.toNat / 16 = 12
+  · rw [if_pos equal,if_pos equal,EqualFields.scan_eq h live]
+    cases ReleaseEqualFields.frame h (r.unread mem) <;> rfl
+  rw [if_neg equal,if_neg equal]
   by_cases slice : h.toNat / 16 = 3
   · rw [if_pos slice,if_pos slice,SliceFields.scan_eq _ _ live]
     cases ReleaseSliceFields.frame .short [] (r.unread mem) <;> rfl

@@ -118,6 +118,7 @@ def verifyEqual (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let marker := if fromC then VerifyEqual.program.marker else 0xff
   let b ← if sel = marker then do
     ReleaseEffects.takeCode fromC (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+  else if sel.toNat ≥ 128 then ReleaseEffects.takeCode fromC (sel.toNat - 128)
   else (ReleaseEffects.choose fromC ord).source sel
   debit (if fromC then VerifyEqual.cost a.length b.length else units (max a.length b.length))
   guard (if fromC then CSource.VerifyEqual.equalBytes a b else a == b)

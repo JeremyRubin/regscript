@@ -17,8 +17,8 @@ private def beforeByte {next : UInt8 → ReleaseMachine.Op Bytes}
   obtain ⟨⟨i,u⟩,_,got⟩ := Option.bind_eq_some_iff.mp hit
   exact (read i).property.2 got
 
-private def inlineBytes (len : UInt8) :
-    {r : Action ctx (ReleaseMachine.takeCode len.toNat) // Preserves r.run ∧ Bounded r} := by
+private def inlineBytes (len : Nat) (bound : len ≤ 255) :
+    {r : Action ctx (ReleaseMachine.takeCode len) // Preserves r.run ∧ Bounded r} := by
   refine ⟨takeCode _,?_,?_⟩
   · intro m v t hit
     obtain ⟨_,_,eq⟩ := Option.map_eq_some_iff.mp hit
@@ -29,9 +29,8 @@ private def inlineBytes (len : UInt8) :
     split at hit
     · rename_i size
       cases hit
-      change (m.code.take len.toNat).length ≤ 520
+      change (m.code.take len).length ≤ 520
       rw [size]
-      have := len.toNat_lt
       omega
     · cases hit
 
@@ -47,10 +46,11 @@ def right (ord : Option Nat) : ReleaseMachine.Op Bytes := do
   let sel ← ReleaseMachine.codeByte
   if sel = VerifyEqual.program.marker then
     ReleaseMachine.takeCode (← ReleaseMachine.codeByte).toNat
+  else if sel.toNat ≥ 128 then ReleaseMachine.takeCode (sel.toNat - 128)
   else ReleaseMachine.source ord sel
 
-/-- Only the immediate branch consumes a second byte. Neither kind
-of right operand can invalidate the left operand's backing storage. -/
+/-- Only escaped literals read a length byte. All three paths preserve
+the backing storage of the left operand. -/
 def readRight (ord : Option Nat) :
     {r : Action ctx (right ord) // Preserves r.run ∧ Bounded r} := by
   unfold right
@@ -58,9 +58,13 @@ def readRight (ord : Option Nat) :
   intro sel
   by_cases immediate : sel = VerifyEqual.program.marker
   · rw [if_pos immediate]
-    exact beforeByte inlineBytes
+    exact beforeByte fun n => inlineBytes n.toNat (by have := n.toNat_lt; omega)
   · rw [if_neg immediate]
-    exact selected ord sel
+    by_cases high : sel.toNat ≥ 128
+    · rw [if_pos high]
+      exact inlineBytes _ (by have := sel.toNat_lt; omega)
+    · rw [if_neg high]
+      exact selected ord sel
 
 theorem price {a b : Nat} (ha : a ≤ 520) (hb : b ≤ 520) :
     Charge.spanUnits .word64 (max a b) VerifyEqual.program.width = VerifyEqual.cost a b := by
@@ -80,7 +84,8 @@ theorem operation_eq (ord : Option Nat) (dst : Nat) :
   simp only [bind_assoc]
   apply bind_same; intro a
   apply bind_same; intro sel
-  split <;> first | rfl | simp only [bind_assoc]
+  by_cases escape : sel = VerifyEqual.program.marker <;> by_cases high : sel.toNat ≥ 128 <;>
+    simp only [escape,high,if_true,if_false,bind_assoc]
 
 def run (ord : Option Nat) (dst : Nat) : Action ctx (operation ord dst) := by
   unfold operation
