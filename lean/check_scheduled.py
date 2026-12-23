@@ -140,7 +140,27 @@ def reduction_cases():
     yield "reduce short budget", request | {"ticks": request["ticks"] - 1}, REJECT
 
 
+def routine_marker_cases():
+    # A malformed later routine and main are unreachable even with a
+    # nonempty witness stream. All directory entries are still paid for.
+    for name, marker in (
+        ("header", b"\x80"),
+        ("policy", bytes.fromhex("b003")),
+        ("unassigned SPECSTR", bytes.fromhex("20ff03")),
+        ("branch", branch(0, b"\xf0", b"\xb0")),
+        ("repeat", bytes.fromhex("5000018f")),
+    ):
+        routines = [constant(0, b"\xf0"), b"", marker, b"\xb0"]
+        program = deque_program([], b"\xb0", routines=routines)
+        request, expected = funded(program, b"\x01")
+        assert expected["spent"] == (len(program) + 7) // 8 + len(routines)
+        assert expected["dispatches"] == 0
+        yield f"routine marker {name}", request, expected
+    yield "routine marker short budget", request | {"ticks": request["ticks"] - 1}, REJECT
+
+
 def cases():
+    yield from routine_marker_cases()
     yield from reduction_cases()
     yield from digit_cases()
     yield from equality_cases()
