@@ -281,7 +281,11 @@ def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : Ta
     exact outside _ _ _ (fun i => slots ((Product.left OperandFrame.Width 64).pin i))
   let simple (h : UInt8) (pc len : Nat) := if h.toNat/16=12 then
     WalkEqual.plan (store s bs cs extra) short (scanned s bs cs extra) (wire s) row other
-      (fun amount => cost s bs cs extra amount 0) (h.toNat%16) pc len else a.ordinary h pc len
+      (fun amount => cost s bs cs extra amount 0) (h.toNat%16) pc len else
+    match h.toNat/16 with
+    | 5 => if h=82 then WalkOrdinary.verify rows short (store_work s bs cs extra) pc len
+      else a.ordinary h pc len
+    | _ => a.ordinary h pc len
   let stack := WalkStack.plan (store s bs cs extra) row short
     (fun j i => (scanned s bs cs extra).pin (wire s j i)) (fun fuel => cost s bs cs extra fuel 0)
   let policy (h k : UInt8) (pc len : Nat) : ControlBranch.Plan (size s bs cs extra) :=

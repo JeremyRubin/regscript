@@ -30,6 +30,7 @@ open MountedTrace PresentedScan ReleaseControl TapeWalk OperandFrame
 /-- Decoded register, arithmetic, bank and transaction instructions
 whose mounted execution preserves the scalar/source machine relation. -/
 inductive DataAtom : Atom → Prop
+  | verify (arg : UInt8) : DataAtom (.ordinary 82 [arg])
   | value (op : OrdinaryRow.Op) (h : UInt8) (args : Bytes) (header : h.toNat/16=11) :
     DataAtom (.ordinary h (OrdinaryRow.opcode op::args))
   | numeric (h k : UInt8) (args : Bytes) (header : h.toNat/16=11) (kind : WalkArithmetic.handles k.toNat) :
@@ -103,6 +104,13 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
   let ops := PresentedExecution.handlers s cells (TransactionArm.extra sh) (handlers sh s)
   let host := hostFor tx idx input v.layout.1
   cases member with
+  | verify arg =>
+    obtain ⟨size,pins⟩ := ordinaryPins i refs os f st h tok
+    have header := pins 0 (by simp)
+    simp only [Nat.add_zero] at header
+    dsimp only
+    rw [TapeBytes.ordinary _ _ _ _ _ _ _ _ _ 82 header (by decide),size]
+    exact verifyRow i refs os f st host pc (origin+(pc-origin)) arg h positioned (pins 1 (by simp)) regions.rows
   | value op head args group =>
     exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok regions.rows
   | numeric head k args group valid =>

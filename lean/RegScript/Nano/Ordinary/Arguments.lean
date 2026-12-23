@@ -73,7 +73,7 @@ theorem prepare_eq (p : Ports n m bs cs) (off : before p.source p.store) (op : O
   have x (f : Frame m) : run (load p 1 (pc+2)) f=some (save p 1 (raw p (pc+2) f) f) := loaded p off 1 _ _
   have y (f : Frame m) : run (load p 2 (pc+3)) f=some (save p 2 (raw p (pc+3) f) f) := loaded p off 2 _ _
   have same (i : Fin 5) (v : Frame 8) (pc : Nat) : raw p pc (save p i v f)=raw p pc f := by unfold raw;rw [saveSource p off]
-  unfold prepare prepared
+  unfold prepare prepareAt prepared
   simp only [run,x,Option.bind_some]
   by_cases two : OrdinaryRow.binary op=true
   · simp only [two,if_true,y,Option.bind_some,Layout.link_eq,Product.constant_eq,Option.map_some,same];rfl

@@ -54,10 +54,13 @@ def load (p : Ports n m bs cs) (slot : Fin 16) (pc : Nat) :=
   p.source.load (p.store.inside (StoreFrame.instructionLayout bs cs slot))
     (fun i => .pin (p.wire pc i)) (List.finRange 8)
 
-def prepare (p : Ports n m bs cs) (op : Op) (h : UInt8) (pc : Nat) :=
-  (load p 1 (pc+2)).seq ((if binary op then load p 2 (pc+3) else .skip).seq
+def prepareAt (p : Ports n m bs cs) (op : Op) (h : UInt8) (first second : Nat) :=
+  (load p 1 first).seq ((if binary op then load p 2 second else .skip).seq
     ((p.store.inside (StoreFrame.instructionLayout bs cs 3)).link
       (Product.constant (fun i => (h.toNat%16).testBit i.val))))
+
+def prepare (p : Ports n m bs cs) (op : Op) (h : UInt8) (pc : Nat) :=
+  prepareAt p op h (pc+2) (pc+3)
 
 def selected (op : Op) (temp : Layout width m) : Layout (OrdinaryFrame.width op) m :=
   temp.inside (.slice 0 (by simpa using fits op))
@@ -78,21 +81,32 @@ theorem body_eq (p : Ports n m bs cs) (short : 8≤bs)
       else none := by
   by_cases fits : len=(if binary op then 4 else 3) <;> simp only [body,fits,if_true,if_false,run]
 
+private def rowPlan (p : Ports n m bs cs) (short : 8≤bs) (free : before p.store p.temp)
+    (op : Op) (setup : Body m) : ControlBranch.Plan m :=
+    let apart : before p.store (selected op p.temp) := by
+      intro i;simp [selected,Layout.inside,free i]
+    .seq (.action setup) (.checked
+      ⟨fun _ => OrdinaryFrame.body op bs cs short p.store (selected op p.temp),
+       OrdinaryFrame.execute op bs cs short p.store (selected op p.temp) apart,fun _ => rfl,none,by simp⟩)
+
+/-- VERIFY carries a selector immediately after the header and has
+no destination. The second operand slot is unused. -/
+def verify (p : Ports n m bs cs) (short : 8≤bs) (free : before p.store p.temp)
+    (pc len : Nat) : ControlBranch.Plan m :=
+  if len=2 then rowPlan p short free .verify (prepareAt p .verify 0 (pc+1) 0)
+  else .action .reject
+
 /-- Dispatch already selected the policy byte. Evaluate the reached
 gate program without expanding the routes of unrelated opcodes. -/
 def plan (p : Ports n m bs cs) (short : 8≤bs) (free : before p.store p.temp)
     (op : Op) (h : UInt8) (pc len : Nat) : ControlBranch.Plan m :=
   if len=(if binary op then 4 else 3) then
-    let apart : before p.store (selected op p.temp) := by
-      intro i;simp [selected,Layout.inside,free i]
-    .seq (.action (prepare p op h pc)) (.checked
-      ⟨fun _ => OrdinaryFrame.body op bs cs short p.store (selected op p.temp),
-       OrdinaryFrame.execute op bs cs short p.store (selected op p.temp) apart,fun _ => rfl,none,by simp⟩)
+    rowPlan p short free op (prepare p op h pc)
   else .action .reject
 
 theorem plan_eq (p : Ports n m bs cs) (short : 8≤bs) (free : before p.store p.temp)
     (op : Op) (h : UInt8) (pc len : Nat) :
     ControlBranch.lower (plan p short free op h pc len) = body p short op h pc len := by
-  by_cases fits : len=(if binary op then 4 else 3) <;> simp only [plan,body,fits,if_true,if_false,ControlBranch.lower]
+  by_cases fits : len=(if binary op then 4 else 3) <;> simp only [plan,rowPlan,body,fits,if_true,if_false,ControlBranch.lower]
 
 end RegScript.NanoBase.WalkOrdinary
