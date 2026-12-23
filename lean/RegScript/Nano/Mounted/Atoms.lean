@@ -37,8 +37,9 @@ private theorem operands3 (args : Bytes) (load : Nat → UInt8) (n : args.length
 private theorem policyPositionIndependent (host : ReleaseMachine.Host) (os : List Nat) (pc offset : Nat) (h k : UInt8)
     (args : Bytes) (st : ReleaseMachine.State) (hdr : h.toNat/16=11) :
     ReleaseMachine.sourceOrdinary host os pc h (k::args) st=ReleaseMachine.ordinary host os offset h (k::args) st := by
-  rw [ReleaseMachine.sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ hdr,
-    FramedPolicy.ordinary _ _ _ _ _ _ _ hdr]
+  have family : (ReleaseMachine.family h).val=11 := hdr
+  simp only [ReleaseMachine.sourceOrdinary_eq,ReleaseMachine.ordinary,ReleaseMachine.execute,family,if_true]
+  rfl
 
 /-- Execute the actual decoded atom from a bounded main or routine range,
 including the wire dispatcher, operand bytes and instruction offset. -/

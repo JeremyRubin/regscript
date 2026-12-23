@@ -25,7 +25,7 @@ theorem invalidSource (pack : Bool) (host : Host) (os : List Nat) (off : Nat) (h
       (got : ReleaseMachine.source os.head? sel {s with code:=[fmt]}=some (x,t)) (good : StoreFrame.fits bs cs s) :
       t.code=[fmt] := congrArg State.code (sourceResult {s with code:=[fmt]} good os.head? sel x t got).2
   have liftNone {α : Type} (s : State) : (liftM (none : Option α) : ReleaseMachine.Op α) s=none := rfl
-  rw [FramedPolicy.ordinary host os off h kind [sel,fmt] st group,route]
+  rw [FramedPolicy.ordinary host os off h kind [sel,fmt] st group (by cases pack <;> rfl),route]
   cases pack <;>
     simp only [kind,if_true,Bool.false_eq_true,if_false,ReleaseWords.boundary,ReleaseWords.operand,e,effects,
       bind,StateT.bind,codeByte,pure,Option.bind_some]
