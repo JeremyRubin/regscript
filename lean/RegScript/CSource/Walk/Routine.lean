@@ -75,16 +75,29 @@ structure Loop where
   pending : Nat → Nat → UInt64 → UInt64 → Bool
   reject : Driver.Status → Bool
 
-def decode (pass : Pass) (test check : Tree) : Option Loop := do
+def decodeTest (pass : Pass) (test : Tree) (reject : Driver.Status → Bool) : Option Loop := do
   let .node op [left,right] := test | none
   let frames ← above pass left
   let bytes ← unread right
-  let reject ← compareStatus (stepCall (mode pass)) (← DirectoryLoop.reject check)
   match op with
   | "BinaryOperator ||:int" =>
     return ⟨fun floor depth pos limit => frames floor depth || bytes pos limit,reject⟩
   | "BinaryOperator &&:int" =>
     return ⟨fun floor depth pos limit => frames floor depth && bytes pos limit,reject⟩
   | _ => none
+
+def decode (pass : Pass) (test check : Tree) : Option Loop := do
+  decodeTest pass test (← compareStatus (stepCall (mode pass)) (← DirectoryLoop.reject check))
+
+private def localStatus : Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:Outcome" [.node "DeclRefExpr VarDecl status:Outcome" []] => true
+  | _ => false
+
+/-- The scanner propagates the exact step outcome on early return. -/
+def decodeScan (test step check : Tree) : Option Loop := do
+  guard (stepCall (mode .scan) step)
+  let .node "IfStmt" [cond,.node "ReturnStmt" [result]] := check | none
+  guard (localStatus result)
+  decodeTest .scan test (← compareStatus localStatus cond)
 
 end RegScript.CSource.RoutineLoop
