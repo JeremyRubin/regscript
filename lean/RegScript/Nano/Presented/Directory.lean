@@ -22,12 +22,12 @@ private theorem gather_eq (dst : Layout w m) (lanes : Fin w → Source n) (a : F
     simp [Layout.inside,Product.left,Product.right,Layout.slice,Nat.not_le_of_gt i.isLt]
   rw [gather,Layout.load_all _ _ apart,Product.left_get,Layout.inside_put,Product.right_get,Product.right_put]
 
-private theorem groups (a : Frame n) (b : Frame m) (d : Layout w m) (r t u : Layout 32 m)
-    (bs : Fin w → Source n) (l p c : Fin 32 → Source n) :
-    run (.seq (gather d bs) (.seq (gather r l) (.seq (gather t p) (gather u c)))) (Product.pack a b) =
-      some (Product.pack a (u.put (t.put (r.put (d.put b (fun i => (bs i).read a))
-        (fun i => (l i).read a)) (fun i => (p i).read a)) (fun i => (c i).read a))) := by
-  rw [run,gather_eq,Option.bind_some,run,gather_eq,Option.bind_some,run,gather_eq,Option.bind_some,gather_eq]
+private theorem groups (a : Frame n) (b : Frame m) (d : Layout w m) (r t u v : Layout 32 m)
+    (bs : Fin w → Source n) (l p c q : Fin 32 → Source n) :
+    run (.seq (gather d bs) (.seq (gather r l) (.seq (gather t p) (.seq (gather u c) (gather v q))))) (Product.pack a b) =
+      some (Product.pack a (v.put (u.put (t.put (r.put (d.put b (fun i => (bs i).read a))
+        (fun i => (l i).read a)) (fun i => (p i).read a)) (fun i => (c i).read a)) (fun i => (q i).read a))) := by
+  rw [run,gather_eq,Option.bind_some,run,gather_eq,Option.bind_some,run,gather_eq,Option.bind_some,run,gather_eq,Option.bind_some,gather_eq]
 
 private theorem joined (first : Body n) (valid : Fin n) (bridge : Body (n+m)) (last : Body m)
     (seed : Frame n → Frame m → Frame m)
@@ -54,28 +54,34 @@ private def cursorLane (s : PresentedFrame.Shape) (i : Fin 32) : Source (Present
 private def bankLane (s : PresentedFrame.Shape) (i : Fin 32) : Source (PresentedFrame.size s) :=
   if h : i.val < 7 then .pin (PresentedFrame.headerPin s ⟨28+i.val,by omega⟩) else .literal false
 
+private def routineLane (s : PresentedFrame.Shape) (i : Fin 32) : Source (PresentedFrame.size s) :=
+  if h : i.val < 8 then .pin (PresentedFrame.headerPin s ⟨37+i.val,by omega⟩) else .literal false
+
 private def copyInputs (s : PresentedFrame.Shape) : Body (size s) :=
   let c := capacity s
   .seq (gather (DirectoryMachine.bytes c) (byteLane s))
     (.seq (gather (DirectoryMachine.words c DirectoryMachine.live) (lengthLane s))
       (.seq (gather (DirectoryMachine.words c DirectoryMachine.position) (cursorLane s))
-        (gather (DirectoryMachine.words c DirectoryMachine.banks) (bankLane s))))
+        (.seq (gather (DirectoryMachine.words c DirectoryMachine.banks) (bankLane s))
+          (gather (DirectoryMachine.words c DirectoryMachine.routines) (routineLane s)))))
 
 def seeded (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.size s)) (f : Frame (DirectoryMachine.size (capacity s))) :=
   let c := capacity s
   let bs := (DirectoryMachine.bytes c).put f (fun i => (byteLane s i).read a)
   let live := (DirectoryMachine.words c DirectoryMachine.live).put bs (fun i => (lengthLane s i).read a)
   let pos := (DirectoryMachine.words c DirectoryMachine.position).put live (fun i => (cursorLane s i).read a)
-  (DirectoryMachine.words c DirectoryMachine.banks).put pos (fun i => (bankLane s i).read a)
+  let banks := (DirectoryMachine.words c DirectoryMachine.banks).put pos (fun i => (bankLane s i).read a)
+  (DirectoryMachine.words c DirectoryMachine.routines).put banks (fun i => (routineLane s i).read a)
 
 private def byteBuffer (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.size s)) (b : Frame (DirectoryMachine.size (capacity s))) :=
   (DirectoryMachine.bytes (capacity s)).put b (fun i => (byteLane s i).read a)
 
 theorem seeded_state (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.size s)) (b : Frame (DirectoryMachine.size (capacity s))) :
     DirectoryMachine.state (capacity s) (seeded s a b) =
-      ((((DirectoryMachine.state (capacity s) (byteBuffer s a b)).set DirectoryMachine.live
+      (((((DirectoryMachine.state (capacity s) (byteBuffer s a b)).set DirectoryMachine.live
         (bits (fun i => (lengthLane s i).read a))).set DirectoryMachine.position (bits (fun i => (cursorLane s i).read a))).set
-        DirectoryMachine.banks (bits (fun i => (bankLane s i).read a))) := by
+        DirectoryMachine.banks (bits (fun i => (bankLane s i).read a))).set
+        DirectoryMachine.routines (bits (fun i => (routineLane s i).read a))) := by
   let c := capacity s
   let p := DirectoryMachine.file c
   let bytes := byteBuffer s a b
@@ -86,9 +92,12 @@ theorem seeded_state (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.size 
   have three := DirectoryFile.view_put p cursor DirectoryMachine.banks (fun i => (bankLane s i).read a)
   change DirectoryMachine.state c size = _ at one
   change DirectoryMachine.state c cursor = (DirectoryMachine.state c size).set _ _ at two
-  change DirectoryMachine.state c (seeded s a b) = (DirectoryMachine.state c cursor).set _ _ at three
-  rw [two,one] at three
-  exact three
+  let banks := (DirectoryMachine.words c DirectoryMachine.banks).put cursor (fun i => (bankLane s i).read a)
+  have four := DirectoryFile.view_put p banks DirectoryMachine.routines (fun i => (routineLane s i).read a)
+  change DirectoryMachine.state c banks = (DirectoryMachine.state c cursor).set _ _ at three
+  change DirectoryMachine.state c (seeded s a b) = (DirectoryMachine.state c banks).set _ _ at four
+  rw [three,two,one] at four
+  exact four
 
 private theorem lengthWord (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.size s)) (e : ReleaseHost.Envelope)
     (selected : PresentedFrame.observe s a=some e) :
@@ -110,7 +119,8 @@ theorem live_program (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.size 
   have small : e.program.length<2^32 := by
     have bound : capacity s ≤ 4000000 := Nat.min_le_left ..; omega
   constructor
-  · simp only [DirectoryFile.State.set,show DirectoryMachine.live≠DirectoryMachine.banks by decide,
+  · simp only [DirectoryFile.State.set,show DirectoryMachine.live≠DirectoryMachine.routines by decide,
+      show DirectoryMachine.live≠DirectoryMachine.banks by decide,
       show DirectoryMachine.live≠DirectoryMachine.position by decide,if_false,if_true,
       BitVec.toNat_ofNat,Nat.mod_eq_of_lt small]
   · let state := DirectoryMachine.state (capacity s) (byteBuffer s a b)
@@ -153,22 +163,38 @@ private theorem bankWord (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.s
     exact (bits_at (fun i => a (PresentedFrame.headerPin s i)) ⟨28+i,by omega⟩).symm
   · simp [bankLane,low,Source.read]
 
+private theorem routineWord (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.size s)) :
+    bits (fun i => (routineLane s i).read a) = BitVec.ofNat 32 (((bits (fun i => a (PresentedFrame.headerPin s i))).extractLsb' 37 8).toNat) := by
+  let h := bits (fun i => a (PresentedFrame.headerPin s i))
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [bits_at _ ⟨i,hi⟩,BitVec.getLsbD_ofNat]
+  change (routineLane s ⟨i,hi⟩).read a = (_ && (h.extractLsb' 37 8).getLsbD i)
+  rw [BitVec.getLsbD_extractLsb']
+  by_cases low : i<8
+  · simp only [routineLane,low,dif_pos,Source.read,hi,decide_true,Bool.true_and]
+    exact (bits_at (fun i => a (PresentedFrame.headerPin s i)) ⟨37+i,by omega⟩).symm
+  · simp [routineLane,low,Source.read]
+
 theorem start_eq (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.size s)) (b : Frame (DirectoryMachine.size (capacity s)))
     (h : Compute.Header) (pos : Nat)
     (field : (HeaderFacts.decode (bits fun i => a (PresentedFrame.headerPin s i))).map
       (fun hdr => (hdr,(bits fun i => a (PresentedFrame.directoryPin s i)).toNat)) = some (h,pos)) :
     let st := DirectoryMachine.state (capacity s) (seeded s a b)
-    (st.word DirectoryMachine.banks).toNat=h.banks ∧ (st.word DirectoryMachine.position).toNat=pos := by
+    (st.word DirectoryMachine.banks).toNat=h.banks ∧ (st.word DirectoryMachine.routines).toNat=h.routines ∧
+    (st.word DirectoryMachine.position).toNat=pos := by
   let hdr := bits (fun i => a (PresentedFrame.headerPin s i))
   unfold HeaderFacts.decode at field
   change (if hdr.getLsbD 36 then some _ else none).map _ = some (h,pos) at field
   split at field
   · cases field
-    rw [seeded_state,bankWord]
+    rw [seeded_state,bankWord,routineWord]
     have room : (hdr.extractLsb' 28 7).toNat<2^32 := by have := (hdr.extractLsb' 28 7).isLt; omega
-    simp only [DirectoryFile.State.set,show DirectoryMachine.position≠DirectoryMachine.banks by decide,if_false,if_true,
+    have fit : (hdr.extractLsb' 37 8).toNat<2^32 := by have := (hdr.extractLsb' 37 8).isLt; omega
+    simp only [DirectoryFile.State.set,show DirectoryMachine.banks≠DirectoryMachine.routines by decide,
+      show DirectoryMachine.position≠DirectoryMachine.routines by decide,show DirectoryMachine.position≠DirectoryMachine.banks by decide,if_false,if_true,
       BitVec.toNat_ofNat]
-    exact ⟨Nat.mod_eq_of_lt room,rfl⟩
+    exact ⟨Nat.mod_eq_of_lt room,Nat.mod_eq_of_lt fit,rfl⟩
   · contradiction
 
 private theorem candidate_bound (item path script : List UInt8) (paid : Nat) (chosen : Candidate.Selected)
@@ -215,7 +241,8 @@ private theorem copy_eq (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.si
     run (copyInputs s) (Product.pack a b) = some (Product.pack a (seeded s a b)) :=
   groups a b (DirectoryMachine.bytes _) (DirectoryMachine.words _ DirectoryMachine.live)
     (DirectoryMachine.words _ DirectoryMachine.position) (DirectoryMachine.words _ DirectoryMachine.banks)
-    (byteLane s) (lengthLane s) (cursorLane s) (bankLane s)
+    (DirectoryMachine.words _ DirectoryMachine.routines)
+    (byteLane s) (lengthLane s) (cursorLane s) (bankLane s) (routineLane s)
 
 /-- The raw/4HALF selector and the directory share physical pins.
 The external input contains only the original witness and spent script. -/

@@ -36,7 +36,7 @@ theorem input_layout (script stream item control : List UInt8) (annex : Option (
         change (run (PresentedFrame.body s) input).bind _ = _; rw [ran]; exact view
       have fit := capacity_eq _ _ _ _ _ e ok
       obtain ⟨h,rest,read,metadata⟩ := PresentedFrame.header_source _ _ _ _ _ a e ran view
-      obtain ⟨count,pos⟩ := start_eq s a scratch h _ metadata
+      obtain ⟨count,routineCount,pos⟩ := start_eq s a scratch h _ metadata
       obtain ⟨banks_,offset⟩ := PresentedFrame.header_bounds _ _ _ read
       obtain ⟨live_,bytes_⟩ := live_program s a scratch e view fit
       let st := state (capacity s) (seeded s a scratch)
@@ -45,7 +45,7 @@ theorem input_layout (script stream item control : List UInt8) (annex : Option (
         rw [show (st.word live).toNat=e.program.length from live_,bytes_]
       have occupied : val st live ≤ capacity s := by rw [show val st live=e.program.length from live_]; exact fit
       have start : val st position=(e.program.map UInt8.toFin).length-rest.length := pos.trans offset
-      have source := body_release (seeded s a scratch) h occupied count banks_ (by
+      have source := body_release (seeded s a scratch) h occupied count routineCount (Compute.header_valid read).2.1 banks_ (by
         change val st position≤(wire st).length; rw [data,start]; exact Nat.sub_le ..)
       change Option.Rel _ _ (DirectoryPosition.after (wire st) h (val st position)) at source
       rw [data,start] at source

@@ -19,7 +19,7 @@ def leafPin (s : Shape) (i : Fin 32) (j : Fin 8) : Fin (size s) :=
 def directoryPin (s : Shape) (i : Fin 32) : Fin (size s) :=
   (Product.left _ (rows s*8)).pin ((CandidateHeader.out s.candidate).pin ⟨i.val,by have := i.isLt; omega⟩)
 
-def headerPin (s : Shape) (i : Fin 37) : Fin (size s) :=
+def headerPin (s : Shape) (i : Fin 45) : Fin (size s) :=
   (Product.left _ (rows s*8)).pin ((CandidateHeader.out s.candidate).pin ⟨32+i.val,by have := i.isLt; omega⟩)
 
 def streamPin (s : Shape) (i : Fin s.stream) (j : Fin 8) : Fin (size s) :=
@@ -82,7 +82,7 @@ theorem metadata (s : Shape) (f : Frame (size s)) :
       (fun hdr => (hdr,(bits (fun i => f (directoryPin s i))).toNat)) =
       HeaderPorts.observe (CandidateHeader.out s.candidate) (before s f) := by
   let raw := bits ((CandidateHeader.out s.candidate).get (before s f))
-  have slice_ (offset width : Nat) (fit : offset+width ≤ 69) :
+  have slice_ (offset width : Nat) (fit : offset+width ≤ 77) :
       (raw.extractLsb' offset width) =
         bits fun (i : Fin width) => (CandidateHeader.out s.candidate).get (before s f)
           ⟨offset+i.val,by have := i.isLt; omega⟩ := by
@@ -91,10 +91,10 @@ theorem metadata (s : Shape) (f : Frame (size s)) :
     simp only [BitVec.getLsbD_extractLsb',hi,decide_true,Bool.true_and]
     rw [bits_at _ ⟨i,hi⟩]
     exact bits_at _ ⟨_,by omega⟩
-  have hdr := slice_ 32 37 (by decide)
+  have hdr := slice_ 32 45 (by decide)
   have pos := slice_ 0 32 (by decide)
   unfold HeaderPorts.observe
-  change _ = (HeaderFacts.decode (raw.extractLsb' 32 37)).map (fun h => (h,(raw.extractLsb' 0 32).toNat))
+  change _ = (HeaderFacts.decode (raw.extractLsb' 32 45)).map (fun h => (h,(raw.extractLsb' 0 32).toNat))
   rw [hdr,pos]
   rfl
 
