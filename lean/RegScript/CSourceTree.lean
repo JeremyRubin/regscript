@@ -23,6 +23,7 @@ private def children (j : Json) : Except String (Array Json) := do
 -- Normalize boolean results and parameters without touching identifiers.
 private def normalizeBool (name : String) : String :=
   let name := ((name.replace ", bool," ", _Bool,").replace "(bool," "(_Bool,").replace ", bool)" ", _Bool)"
+  let name := name.replace ", bool *" ", _Bool *"
   if name == "bool" || name.startsWith "bool " then "_Bool" ++ (name.drop 4).toString
   else name
 
