@@ -129,6 +129,7 @@ block       = "{" {statement} "}"
 nonempty    = "{" statement {statement} "}"
 statement   = instruction ";"
             | "DATA" label hex ";"
+            | "DEADCODE" label nonempty
             | "CODEBLOCK" label nonempty
             | "IF" word-source block ["ELSE" block]
             | "REPEAT" "(" "0..=" last ")" nonempty
@@ -142,7 +143,7 @@ call-mode   = "CLOBBER" | "RESTORE"
 ```
 
 The `nonempty` rule requires at least one statement in a routine
-body, `CODEBLOCK` or `REPEAT`. The `MAIN` block and either arm of
+body, `CODEBLOCK`, `DEADCODE` or `REPEAT`. The `MAIN` block and either arm of
 an `IF` can be empty. The `instruction` rule covers ordinary
 instructions from the [instruction tables](#instructions). The
 grammar lists calls and block forms separately. See
@@ -231,7 +232,7 @@ such as `bytes[i]`, `m0[2]` or `@data[0..8]` are literal.
 | `byte-unit` | `bytes` or `bytes[i]`. |
 | `program-offset` | An unsigned 22-bit byte offset, a label naming its start, or a numeric label property. |
 | `program-length` | A byte count from 1 through 520, given as a number or a numeric label property. |
-| `program-range` | A label on a `CODEBLOCK`, `CONST` payload or `DATA` payload, optionally followed by a half-open byte range. For example, `@data[2..5]` selects bytes 2, 3 and 4. |
+| `program-range` | A label on a `CODEBLOCK` or the payload of `CONST`, `DATA` or `DEADCODE`, optionally followed by a half-open byte range. For example, `@data[2..5]` selects bytes 2, 3 and 4. |
 | `vector` | Zero or more scalar or `pop(m0):N` operands, with at most 64 expanded segments. |
 | `equality-source` | A scalar or a hex literal of 0–255 bytes. |
 | `word-format` | `scriptnum`, `ule` or `ube`. |
@@ -837,7 +838,7 @@ encoded bytes on reassembly keep numeric operands.
 `IF z"" { CONST r0 0x… AS @name; }`. The label covers only the
 literal bytes. The expansion counts as an ordinary `IF` for nesting,
 size and work limits. Reaching it costs one dispatch tick and leaves
-`r0` unchanged. Disassembly can show the expanded instructions.
+`r0` unchanged.
 
 For example, a program can carry a fragment of a successor program
 and copy it with `SLICE BYTES`. The current program need not be able
@@ -857,8 +858,34 @@ MAIN {
 The payload must fit in its enclosing body and the program. It can
 exceed 520 bytes because each read copies only the selected range.
 For a 700-byte payload, read `@fragment[..520]` and `@fragment[520..]`.
-If a successor places these bytes at instruction boundaries, its own
-scan interprets them as code.
+
+`DEADCODE @name { … }` lets the author write the payload as instructions.
+The assembler encodes the statements using the surrounding declarations
+and final program offsets, then embeds those bytes exactly as `DATA`.
+For example, the following program reads just one witness byte. The
+second check occupies five bytes, equivalent to `DATA @check 0x0101c181bb;`.
+
+```text
+MAIN {
+    READ r0 1;
+    VERIFY_EQUAL r0 0xaa;
+    DEADCODE @check {
+        READ r1 1;
+        VERIFY_EQUAL r1 0xbb;
+    }
+}
+```
+
+The reference assembler checks the enclosed instructions in their
+original context. The current program's scan skips the entire payload.
+By contrast, wrapping instructions in a `CODEBLOCK` inside `IF z""`
+leaves them visible to the scan. A successor that exposes the bytes
+as instructions must pass its own scan. Offsets in the copied bytes
+still refer to their original numeric positions.
+
+The bytes do not record the author's choice of directive or label.
+The reference disassembler shows this exact skipped literal pattern
+as `DATA` with generated names such as `@data_1`.
 
 #### Arithmetic and comparisons
 

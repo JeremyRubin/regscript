@@ -529,6 +529,7 @@ test("published program labels resolve inside skipped blocks", async () => {
         .filter(body => /\bMAIN\s*\{/.test(body));
     assert.ok(examples.some(body => body.includes("AS @text")));
     assert.ok(examples.some(body => body.includes("DATA @fragment")));
+    assert.ok(examples.some(body => body.includes("DEADCODE @check")));
     for (const source of examples) {
         const bytes = assemble(source);
         assert.deepEqual(assemble(disassemble(bytes)), bytes);
@@ -564,13 +565,62 @@ MAIN {
 }`;
     const bytes = assemble(src);
     const text = disassemble(bytes);
-    assert.match(text, /PROGRAM @label_1\[0\.\.520\];/);
-    assert.match(text, /PROGRAM @label_1\[520\.\.521\];/);
+    assert.match(text, /PROGRAM @data_1\[0\.\.520\];/);
+    assert.match(text, /PROGRAM @data_1\[520\.\.521\];/);
     assert.deepEqual(assemble(text), bytes);
     assert.throws(() => assemble(src.replace("@body[..520]", "@body")), /520/);
     assert.throws(() => assemble(`ROUTINE f0(r0) RETURNS () { VERIFY b1; }
         MAIN { CALL f0 ARGS 0x${payload} CLOBBER; }`), /520/);
     assert.throws(() => assemble("CONST r0 0x" + payload + ";", flat), /520/);
+});
+
+test("DEADCODE assembles instructions inside DATA and preserves their source positions", () => {
+    const block = `DEADCODE @check {
+    READ r1 1;
+    VERIFY_EQUAL r1 0xbb;
+  }`;
+    const source = `MAIN {
+  SLICE BYTES r2 PROGRAM @check;
+  ${block}
+}`;
+    const {bytes, sourceLineAt} = assembleWithMap(source);
+    assert.deepEqual(bytes, assemble(source.replace(block, "DATA @check 0x0101c181bb;")));
+    assert.deepEqual([5, 10, 11, 13].map(sourceLineAt), [3, 3, 4, 5]);
+    const text = disassemble(bytes);
+    assert.match(text, /PROGRAM @data_1;\n  DATA @data_1 0x0101c181bb;/);
+    assert.deepEqual(assemble(text), bytes);
+});
+
+test("DEADCODE uses the surrounding layout and checks code before embedding it", () => {
+    const source = `ROUTINE f0() RETURNS () { VERIFY b1; }
+MAIN {
+  DEADCODE @body { CALL f0 EXEC CLOBBER; SLICE BYTES r1 PROGRAM @late; }
+  CONST r0 0x${"ab".repeat(255)};
+  CONST r2 0xff AS @late;
+  SLICE BYTES r3 PROGRAM @body;
+}`;
+    const bytes = assemble(source);
+    const text = disassemble(bytes);
+    assert.match(text, /DATA @data_1 0x5c00/);
+    assert.deepEqual(assemble(text), bytes);
+    for (const body of ["DEADCODE @a {}", "DEADCODE @a { RAW 0xf0; }",
+        "DEADCODE @a { RAW 0x53; }", "DEADCODE @a { DATA @a 0x; }",
+        "DEADCODE @a { VERIFY b1; } ELSE {}", "BATCH { DEADCODE @a { VERIFY b1; } }"])
+        assert.throws(() => assemble(`MAIN { ${body} }`), AssemblyError);
+    assert.throws(() => assemble("ROUTINE f0() RETURNS () { DEADCODE @a { CALL f0 EXEC CLOBBER; } } MAIN {}"), /SUCCESS/);
+});
+
+test("only the exact skipped literal wrapper disassembles as DATA", () => {
+    for (const body of ['IF z"" { CONST r1 0x01; }', 'IF z"" { SPECSTR r0 0; }',
+        'IF b1 { CONST r0 0x; }', 'IF z"" { CONST r0 0x; VERIFY b1; }',
+        'IF z"" { CONST r0 0x; } ELSE { VERIFY b1; }']) {
+        const bytes = assemble(`MAIN { ${body} }`);
+        const text = disassemble(bytes);
+        assert.doesNotMatch(text, /DATA/);
+        assert.deepEqual(assemble(text), bytes);
+    }
+    const bytes = assemble('MAIN { DATA @x 0x; IF z"" { CONST r0 0xf0; } }');
+    assert.equal(disassemble(bytes), "MAIN {\n  DATA @data_1 0x;\n  DATA @data_2 0xf0;\n}");
 });
 
 test("DATA follows label, conditional depth and enclosing body limits", () => {

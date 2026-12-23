@@ -67,6 +67,7 @@ const descriptions = {
   ROUTINE: "List parameters from r0 in order, then RETURNS with the registers kept by RESTORE.",
   MAIN: "Begin execution after all routine definitions.",
   CODEBLOCK: "Name the encoded bytes of a group of statements for PROGRAM slices. The braces emit no bytes.",
+  DEADCODE: "Assemble the enclosed instructions as a DATA payload. The current program skips them during scanning and execution.",
   DATA: "Embed bytes in a skipped CONST. The label covers only the payload for PROGRAM slices.",
   BATCH: "Run a nonempty list of CLOBBER calls once in order. An enclosing REPEAT supplies the ordinal.",
   CALL: "Use EXEC for zero parameters or ARGS for literals and cursors. End with CLOBBER or RESTORE.",
@@ -87,7 +88,8 @@ export function instructionHelp(line) {
   return Object.hasOwn(descriptions, key) ? descriptions[key] : "";
 }
 
-const directives = ["CODEBLOCK", "DATA"];
+const labeledBlocks = ["CODEBLOCK", "DEADCODE"];
+const directives = [...labeledBlocks, "DATA"];
 const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0])), ...directives];
 const timelocks = instructionNames.filter(name => name.startsWith("TIMELOCK ")).map(name => name.split(" ")[1]);
 const registers = Array.from({length: 15}, (_, i) => `r${i}`);
@@ -125,9 +127,10 @@ const argumentNames = {
   MUL: ["lowDst", "highDst", "a", "b"],
   BIP340SCHNORR: ["dst", "publicKey", "signature", "message"],
 };
-const controlGrammar = {SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], CODEBLOCK:["label"], DATA:["label","literal"], REPEAT:["range"], IF:["src"], ELSE:[], RAW:["literal"], TIMELOCK:["lockMode"]};
+const controlGrammar = {SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], DATA:["label","literal"], REPEAT:["range"], IF:["src"], ELSE:[], RAW:["literal"], TIMELOCK:["lockMode"]};
 
 function grammar(name) {
+  if (labeledBlocks.includes(name)) return ["label"];
   return Object.hasOwn(controlGrammar, name) ? controlGrammar[name] :
     operandGrammar(name).flatMap(field => field === "slice" ? ["sliceMode", "src"] : [field]);
 }
@@ -140,7 +143,7 @@ function signature(name) {
   if (name === "EMPTY") return "EMPTY type mN[count] [CURSORS(cN, …)];";
   if (name === "FILL") return "FILL(value) type mN[count] [CURSORS(cN, …)];";
   if (name === "ROUTINE") return "ROUTINE fN(r0, …) RETURNS (rN, …) { ... }";
-  if (name === "CODEBLOCK") return "CODEBLOCK @name { ... }";
+  if (labeledBlocks.includes(name)) return name + " @name { ... }";
   if (name === "DATA") return "DATA @name hex;";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
@@ -394,7 +397,7 @@ export function completionAt(text, caret, leafVersion) {
     if (arg > 4 || (arg === 4 && words[4].endsWith("]"))) return null;
     // Forward references can name a code block or a literal in a later body.
     const names = new Set();
-    for (const match of text.replace(/#[^\r\n]*/g, "").matchAll(/\b(?:CODEBLOCK|DATA|AS)[\s,]+(@[a-z]\w*)/gi))
+    for (const match of text.replace(/#[^\r\n]*/g, "").matchAll(/\b(?:CODEBLOCK|DEADCODE|DATA|AS)[\s,]+(@[a-z]\w*)/gi))
       names.add(match[1]);
     const suffixes = prefix.includes(".") ? [".start", ".end", ".length"] : arg === 3 ? [""] : [".length"];
     const values = [...names].flatMap(name => suffixes.map(suffix => name + suffix));
@@ -447,7 +450,7 @@ export function instructionTemplate(name) {
     return `‹${label}:${operandTypes[field] ?? field}›`;
   });
   if (name === "FILL") return `FILL(${holes[0]}) ${holes.slice(1).join(" ")};`;
-  const block = ["IF", "ELSE", "ROUTINE", "MAIN", "BATCH", "CODEBLOCK"].includes(name);
+  const block = ["IF", "ELSE", "ROUTINE", "MAIN", "BATCH", ...labeledBlocks].includes(name);
   return [name, ...holes].join(" ") + (block ? " { }" : ";");
 }
 

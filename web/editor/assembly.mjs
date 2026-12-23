@@ -411,13 +411,13 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                 }
                 out.push(0xff);
                 if (bodySizes) bodySizes[i] = 1;
-            } else if (name === "REPEAT" || name === "IF") {
+            } else if (name === "REPEAT" || name === "IF" || name === "DEADCODE") {
                 let argument;
                 if (name === "REPEAT") {
                     argument = integer(tokens.take("last repeat ordinal"), 0, 255);
                     if (++loops > 4) invalid("Only four REPEAT blocks may nest.");
                 } else {
-                    argument = source(tokens.take("condition"), loops || deque?.routine, deque);
+                    argument = name === "DEADCODE" ? 0x20 : source(tokens.take("condition"), loops || deque?.routine, deque);
                     if (++conditionals > 32) invalid("Only 32 IF blocks may nest.");
                 }
                 frames.push({name, argument, index: i, body: []});
@@ -434,8 +434,10 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                     parent.push(0x50, frame.argument, frame.body.length);
                     loops--;
                 } else {
-                    parent.push(...(deque ? [0x53] : [0xb0, 0x14]), frame.argument, ...compact(frame.body.length),
-                        ...compact(frame.otherwise?.length ?? 0));
+                    // DEADCODE embeds the assembled body as the payload of a skipped CONST r0.
+                    const prefix = frame.name === "DEADCODE" ? [0x20, ...compact(frame.body.length)] : [];
+                    parent.push(...(deque ? [0x53] : [0xb0, 0x14]), frame.argument,
+                        ...compact(prefix.length + frame.body.length), ...compact(frame.otherwise?.length ?? 0), ...prefix);
                     conditionals--;
                 }
                 if (bodySizes) bodySizes[frame.index] = parent.length - headerStart;
@@ -485,7 +487,7 @@ export function assembleWithMap(sourceText, leafVersion = REGISTER_LEAF) {
     if (leafVersion === REGISTER_LEAF) {
         // RAW fragments can cross source statement boundaries. Check the final wire bytes.
         try {
-            disassembleDeque(bytes, true);
+            disassembleDeque(bytes, sourceAt);
         } catch (error) {
             if (!Number.isInteger(error.offset)) throw error;
             const statement = sourceAt(Math.min(error.offset, bytes.length - 1));
@@ -657,6 +659,15 @@ function decodeSlice(reader, loops, operation, dst, line) {
     return `SLICE ${mode.toUpperCase().replace("[I]", "[i]")} ${dst} ${src} ${start} ${length}${pad};`;
 }
 
+// Recognize only an entire CONST r0 arm. The ff escape introduces SPECSTR.
+function dataPayload(arm) {
+    const {bytes, pos, end, deque} = arm;
+    if (end - pos < 2 || bytes[pos] !== 0x20 || bytes[pos + 1] === 0xff) return null;
+    const payload = new Reader(bytes, pos + 1, end, deque);
+    const length = payload.length();
+    return length === end - payload.pos ? payload : null;
+}
+
 function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) {
     const emit = text => { if (!reader.deque?.checking) lines.push("  ".repeat(indent) + text); };
     const scope = {start:reader.pos, end:reader.end, parent};
@@ -716,6 +727,20 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             const noLength = reader.length();
             const yes = reader.child(yesLength);
             const no = reader.child(noLength);
+            const payload = reader.deque && condition === 'z""' && !noLength && dataPayload(yes);
+            if (payload) {
+                const {deque, pos, end} = payload;
+                if (deque.checking) {
+                    // Only explicitly assembled instructions get this extra tooling check.
+                    if (deque.sourceAt(start)?.op === "DEADCODE")
+                        decodeBlock(payload, lines, indent + 1, loops, conditionals + 1);
+                } else {
+                    const name = `@data_${++deque.data.count}`;
+                    statement.payload = {name, start:pos, end};
+                    emit(`DATA ${name} ${hex(payload.bytes.subarray(pos, end))};`);
+                }
+                continue;
+            }
             emit(`IF ${condition} {`);
             decodeBlock(yes, lines, indent + 1, loops, conditionals + 1, statement);
             if (noLength) {
@@ -1011,7 +1036,7 @@ function assembleDeque(records, lineBytes, mapBytes) {
             target.start = target.payload === undefined ? offsets[target.first] : target.end - target.payload;
             target.length = target.end - target.start;
             if (target.payload === undefined && !target.length)
-                throw new AssemblyError(target.line, "A CODEBLOCK must contain encoded bytes.");
+                throw new AssemblyError(target.line, "A labeled block must contain encoded bytes.");
         }
         widened = false;
         for (const index of references) {
@@ -1188,7 +1213,7 @@ function labelSlices(bytes, lines, statements, slices) {
     return source;
 }
 
-function disassembleDeque(bytes, checking = false) {
+function disassembleDeque(bytes, sourceAt = null) {
     const reader = new Reader(bytes);
     const header = reader.byte(), counts = header & 0x7f;
     const cu = header & 0x80 ? readUleb(reader) : null;
@@ -1224,7 +1249,9 @@ function disassembleDeque(bytes, checking = false) {
         reader.fail("Truncated routine body.");
     const lines = cu === null ? [] : [`BUDGET ${cu}CU;`];
     lines.push(...declarations);
-    const context = {signatures, cursorBanks, checking, statements: checking ? null : [], slices: checking ? null : []};
+    const checking = Boolean(sourceAt);
+    const context = {signatures, cursorBanks, checking, sourceAt, data: {count: 0},
+        statements: checking ? null : [], slices: checking ? null : []};
     for (const [id, {size, arity, returns}] of signatures.entries()) {
         const params = Array.from({length: arity}, (_, i) => "r" + i);
         const results = [];

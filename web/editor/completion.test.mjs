@@ -132,6 +132,18 @@ test("DATA completion names a literal payload for forward PROGRAM references", (
   assert.deepEqual(words(context(src)), ["@Blob"]);
 });
 
+test("DEADCODE offers a named block and exposes its payload to PROGRAM slices", () => {
+  assert.deepEqual(words(context("MAIN { dead¦")), ["DEADCODE"]);
+  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { dead¦")), ["DEADCODE"]);
+  assert.deepEqual(words(context("MAIN { BATCH { dead¦")), []);
+  assert.deepEqual(words(context("dead¦")), []);
+  assert.equal(instructionTemplate("DEADCODE"), "DEADCODE ‹name:@label› { }");
+  assert.equal(context("MAIN { DEADCODE @¦").signature, "DEADCODE @name { ... }");
+  assert.match(instructionHelp("DEADCODE @check {"), /DATA payload/);
+  const src = "MAIN { SLICE BYTES r0 PROGRAM @¦; DEADCODE @check { READ r1 1; } }";
+  assert.deepEqual(words(context(src)), ["@check"]);
+});
+
 test("inline holes advance within one statement and skipped operands remain editable", () => {
   let text = instructionTemplate("READ") + " " + instructionTemplate("VERIFY");
   const first = nextHole(text, 0);
