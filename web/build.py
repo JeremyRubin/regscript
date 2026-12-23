@@ -21,14 +21,23 @@ class SearchText(HTMLParser):
         self.region = None
         self.title = []
         self.main = []
+        self.front_matter = []
 
     def handle_starttag(self, tag, attrs):
         if tag in ("title", "main"):
             self.region = tag
+        elif self.region == "main" and tag in ("nav", "details", "div"):
+            name = dict(attrs).get("class")
+            if (tag, name) in (("nav", "doc-links"), ("details", "guide-contents")):
+                self.region = tag
+            elif name == "draft-body":
+                # Prefer excerpts from the article. Keep draft metadata and
+                # runnable example names searchable after the article text.
+                self.front_matter, self.main = self.main, []
 
     def handle_endtag(self, tag):
         if tag == self.region:
-            self.region = None
+            self.region = "main" if tag in ("nav", "details") else None
 
     def handle_data(self, data):
         if self.region == "title":
@@ -48,7 +57,7 @@ def write_search_index(site):
         entries.append({
             "url": page.relative_to(site).as_posix(),
             "title": "".join(parser.title).removesuffix(" · Register Script"),
-            "body": " ".join(" ".join(parser.main).split()),
+            "body": " ".join(" ".join(parser.main + parser.front_matter).split()),
         })
     (site / "search-index.json").write_text(json.dumps(entries, ensure_ascii=False))
 

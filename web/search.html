@@ -13,11 +13,13 @@
 <body>
   <rs-header active="search"></rs-header>
   <main class="shell search-page" id="main">
+    <p class="eyebrow">Site index</p>
     <h1>Search the site</h1>
     <form role="search" action="search.html">
-      <input type="search" name="q" aria-label="Search the site" placeholder="Keyword or opcode">
-      <button>Search</button>
+      <input autofocus type="search" name="q" aria-label="Search the site" placeholder="Keyword or opcode">
+      <button class="button primary">Search</button>
     </form>
+    <p id="suggestions">Try <a href="?q=hashlock">hashlock</a>, <a href="?q=witness">witness</a> or <a href="?q=REPEAT">REPEAT</a>.</p>
     <noscript>Enable JavaScript to search the site.</noscript>
     <p id="status" role="status"></p>
     <ol id="results"></ol>
