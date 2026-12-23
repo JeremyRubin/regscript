@@ -45,7 +45,7 @@ destination, and failure rules.
 
 | Encoding | Instruction | Result | Additional work units |
 | --- | --- | --- | --- |
-| `bD 0c a` | `RIPEMD160 a` | RIPEMD-160 of `a` | `1 + B(L) + ceil(B(L)/4)` |
+| `bD 10 a` | `RIPEMD160 a` | RIPEMD-160 of `a` | `1 + B(L) + ceil(B(L)/4)` |
 | `bD 0d a` | `SHA1 a` | SHA-1 of `a` | `1 + B(L)` |
 | `bD 0f a` | `HASH160 a` | RIPEMD-160 of the 32 raw bytes of SHA-256 of `a` | `1 + B(L) + 1 + B(32) + 1` |
 
@@ -97,7 +97,7 @@ with `20 03 61 62 63`, then select it with `00` in place of `20`.
 
 | Main for empty input | Digest of empty input | Digest of ASCII `abc` |
 | --- | --- | --- |
-| `b0 0c 20` | `9c1185a5c5e9fc54612808977ee8f548b2258d31` | `8eb208f7e05d987a9b044a8e98c6b087f15a0bfc` |
+| `b0 10 20` | `9c1185a5c5e9fc54612808977ee8f548b2258d31` | `8eb208f7e05d987a9b044a8e98c6b087f15a0bfc` |
 | `b0 0d 20` | `da39a3ee5e6b4b0d3255bfef95601890afd80709` | `a9993e364706816aba3e25717850c26c9cd0d89d` |
 | `b0 0f 20` | `b472a266d0bd89c13706a4132ccfb16f7c3b9fcb` | `bb1be98c142444d7a56aa3981c3942a978e4dc33` |
 
