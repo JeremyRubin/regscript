@@ -161,6 +161,20 @@ private theorem update_view (m : Machine ctx) (out : Option (α × Table))
   | none => rfl
   | some pair => cases pair; rfl
 
+def Machine.pushFrontInput (m : Machine ctx) (id : Nat)
+    (x : ResidentRegisters.ValueInput) {v : Bytes} (names : x.names m.cells ctx.backing m.table v) :
+    Option (Unit × Machine ctx) :=
+  update m (m.cells.pushFront ctx.backing ctx.bankBytes m.table id x) fun _ _ h => by
+    rw [m.cells.pushFront_eq ctx.backing m.valid m.fits m.bound id names] at h
+    exact ⟨table_pushFront_valid _ _ _ m.valid h,update_fits m.fits h⟩
+
+theorem Machine.pushFrontInput_eq (m : Machine ctx) (id : Nat)
+    (x : ResidentRegisters.ValueInput) {v : Bytes} (names : x.names m.cells ctx.backing m.table v) :
+    (m.pushFrontInput id x names).map (fun (u,z) => (u,view z)) =
+      ReleaseMachine.pushFront id v (view m) := by
+  rw [Machine.pushFrontInput,update_view,m.cells.pushFront_eq ctx.backing m.valid m.fits m.bound id names]
+  exact pushFront_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id v m.valid
+
 def Machine.pushInput (m : Machine ctx) (id : Nat) (ow : Bool)
     (x : ResidentRegisters.ValueInput) {v : Bytes} (names : x.names m.cells ctx.backing m.table v) :
     Option (Unit × Machine ctx) :=

@@ -45,6 +45,14 @@ private def fromRegister (r : Register) (ord : Option Nat) (unit : Nat)
     | none => rfl
     | some paid => exact correct {m with balance := paid} _ (borrowed_names m r)
 
+def pushFrontRegister (ord : Option Nat) (r : Register) (unit id : Nat) :
+    Action ctx (do
+      let v ← ReleaseMachine.source ord r.val.toUInt8
+      ReleaseMachine.debit (RestrictedC.unitsProgram.eval v.length unit)
+      ReleaseMachine.pushFront id v) :=
+  fromRegister r ord unit (ReleaseMachine.pushFront id)
+    (fun m => m.pushFrontInput id) (fun m => m.pushFrontInput_eq id)
+
 def pushRegister (ord : Option Nat) (r : Register) (unit id : Nat) (ow : Bool) :
     Action ctx (do
       let v ← ReleaseMachine.source ord r.val.toUInt8

@@ -48,6 +48,46 @@ theorem File.push_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
     · simp only [pushDenied,Descriptor.resident] at ok
       simp [pushDenied,guard,ok,failure]
 
+private theorem input_accepts (d : Descriptor) {f : File} {b : BatchCursor.Storage}
+    {x : ValueInput} {v : Bytes} (names : x.names f b t v) :
+    (!RestrictedC.SlotCodec.reject d.shape.stride d.shape.width x.length) = d.shape.accepts v := by
+  cases var : d.shape.isVariable <;> by_cases fits : v.length ≤ d.shape.width <;>
+    simp [ValueInput.names_length names,RestrictedC.SlotCodec.reject,Shape.stride,
+      Shape.accepts,bne_eq,var,fits,Nat.not_lt_of_ge,Nat.lt_of_not_ge]
+
+/-- The last forward slot is the predecessor of the old first slot.
+Address it before publishing the new descriptor. -/
+def File.pushFront (f : File) (b : BatchCursor.Storage) (bankBytes : Nat) (t : Table)
+    (id : Nat) (x : ValueInput) : Option (Unit × Table) :=
+  t.update id fun d r =>
+    if r.count < d.shape.capacity ∧ !RestrictedC.SlotCodec.reject d.shape.stride d.shape.width x.length then
+      let a := f.storeInput b bankBytes r.arena d (d.shape.capacity-1) x
+      some ((),⟨a,previous r.first d.shape.capacity,r.count+1⟩)
+    else none
+
+theorem File.pushFront_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
+    (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000) (id : Nat) {x : ValueInput} {v : Bytes}
+    (names : x.names f b t v) :
+    f.pushFront b bankBytes t id x = t.pushFront id v := by
+  unfold File.pushFront Table.pushFront Table.update
+  cases selected : t.banks[id]? with
+  | none => rfl
+  | some d =>
+    have member := List.mem_iff_getElem?.mpr ⟨id,selected⟩
+    have first : d.first < d.shape.capacity := (valid.1 d member).1.1
+    have live : d.shape.capacity-1 ≤ d.shape.capacity := by omega
+    have slot : Deque.index d.first (d.shape.capacity-1) d.shape.capacity =
+        previous d.first d.shape.capacity := by
+      unfold Deque.index previous
+      split <;> split <;> omega
+    simp only [bind,Option.bind_some,input_accepts d names,Descriptor.resident]
+    by_cases ok : d.count < d.shape.capacity ∧ d.shape.accepts v
+    · have size := of_decide_eq_true (Bool.and_eq_true_iff.mp ok.2).1
+      rw [f.storeInput_eq b valid fits bound member live names size,
+        f.store_eq b valid fits bound member live size]
+      simp [slot,prepend,ok]
+    · simp [ok]
+
 theorem File.replace_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
     (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000) (id age : Nat) {x : ValueInput} {v : Bytes}
     (names : x.names f b t v) :
@@ -58,11 +98,7 @@ theorem File.replace_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
   | some d =>
     have member := List.mem_iff_getElem?.mpr ⟨id,selected⟩
     simp only [bind,Option.bind_some,putAge,Descriptor.resident]
-    have accepts : (!RestrictedC.SlotCodec.reject d.shape.stride d.shape.width x.length) = d.shape.accepts v := by
-      cases var : d.shape.isVariable <;> by_cases fits : v.length ≤ d.shape.width <;>
-        simp [ValueInput.names_length names,RestrictedC.SlotCodec.reject,Shape.stride,
-          Shape.accepts,bne_eq,var,fits,Nat.not_lt_of_ge,Nat.lt_of_not_ge]
-    simp only [accepts]
+    simp only [input_accepts d names]
     by_cases ok : age < d.count ∧ d.shape.accepts v
     · have live : ring.peek.eval d.count age ≤ d.shape.capacity := by
         simp only [ring_eq,RestrictedC.ringProgram,RestrictedC.RingPosition.eval]
