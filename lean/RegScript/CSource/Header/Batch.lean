@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.Packed
 import RegScript.CSource.Header.Calls
 import RegScript.RoutineDepth
 
@@ -8,25 +9,22 @@ open HeaderCall
 set_option maxRecDepth 8192
 
 structure Plan where
-  allows : Nat → Bool → Nat → Bool
+  allows : Bool → Nat → Bool
   result : Bool → Driver.Status
 
-private def condition : Expr → Option (Nat → Bool → Nat → Bool)
+private def condition : Expr → Option (Bool → Nat → Bool)
   | .op "&&" "int" x y => do
     let a ← condition x
     let b ← condition y
-    return fun d flag n => a d flag n && b d flag n
-  | .unary "!" "int" dst@(.load (.var ..)) => do
-    guard (word "dst" dst)
-    return fun d _ _ => d == 0
+    return fun flag n => a flag n && b flag n
   | .unary "!" "int" flag => do
     guard (definition flag)
-    return fun _ isDef _ => !isDef
+    return fun isDef _ => !isDef
   | .op op "int" n (.convert .integral "unsigned int" (.enumVal "MAX_REPEAT")) => do
     guard (counter "loops" n)
     match op with
-    | "<" => return fun _ _ loops => decide (loops < RoutineDepth.repeatLimit)
-    | "<=" => return fun _ _ loops => decide (loops ≤ RoutineDepth.repeatLimit)
+    | "<" => return fun _ loops => decide (loops < RoutineDepth.repeatLimit)
+    | "<=" => return fun _ loops => decide (loops ≤ RoutineDepth.repeatLimit)
     | _ => none
   | _ => none
 
@@ -38,20 +36,20 @@ private def service : Expr → Bool
   | _ => false
 
 def decode : Stmt → Option Plan
-  | .branch kind ret .absent => do
-    guard (kindIs "RS_DEQUE_BATCH" kind)
+  | .branch (.op "==" "int" (.load (.param "header" "unsigned int"))
+      (.convert .integral "unsigned int" (.num 0x5d "int"))) ret .absent => do
     let (.op "&&" "int" test call,result) ← HeaderOutcome.decision ret | none
     guard (service call)
     return ⟨← condition test,result⟩
   | _ => none
 
-theorem decoded : (decode HeaderArms.arms.batch).isSome = true := by rfl
-def plan := (decode HeaderArms.arms.batch).get decoded
+theorem decoded : (decode PackedArms.arms.batch).isSome = true := by rfl
+def plan := (decode PackedArms.arms.batch).get decoded
 
-theorem allows_eq (dst : Nat) (isDef : Bool) (loops : Nat) :
-    plan.allows dst isDef loops = true ↔ dst = 0 ∧ !isDef ∧ loops < RoutineDepth.repeatLimit := by
-  change (dst == 0 && !isDef && decide (loops < RoutineDepth.repeatLimit)) = true ↔ _
-  simp [and_assoc]
+theorem allows_eq (isDef : Bool) (loops : Nat) :
+    plan.allows isDef loops = true ↔ !isDef ∧ loops < RoutineDepth.repeatLimit := by
+  change (!isDef && decide (loops < RoutineDepth.repeatLimit)) = true ↔ _
+  simp
 
 theorem result_eq (ok : Bool) : plan.result ok = if ok then .complete else .invalid := by rfl
 

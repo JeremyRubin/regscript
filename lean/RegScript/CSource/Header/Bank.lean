@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.Packed
 import RegScript.CSource.Header.Calls
 
 namespace RegScript.CSource.HeaderBank
@@ -13,7 +14,7 @@ structure Plan where
 
 private def reserved : Expr → Option (Nat → Nat → Bool)
   | .op op "int" dst (.convert .integral "unsigned int" (.enumVal "RS_REGISTERS")) => do
-    guard (word "dst" dst)
+    let .load (.param "dst" "unsigned int") := dst | none
     match op with
     | "==" => return fun d n => d == n
     | "!=" => return fun d n => d != n
@@ -22,15 +23,17 @@ private def reserved : Expr → Option (Nat → Nat → Bool)
 
 private def scanCall : Expr → Bool
   | .convert .integral "int" (.call "_Bool" (.convert .function "_Bool (*)(Reader *, unsigned int)"
-      (.fn "scan_deque_op" "_Bool (Reader *, unsigned int)")) [r,k]) => reader r && kindArg k
+      (.fn "scan_deque_op" "_Bool (Reader *, unsigned int)")) [r,k]) => (match r with | .load (.param "r" "Reader *") => true | _ => false) && kindArg k
   | _ => false
 
 private def execute : Expr → Option (Nat → Nat → Nat × Nat)
   | .convert .integral "int" (.call "_Bool"
       (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int, unsigned int)"
         (.fn "rs_deque_op" "_Bool (Machine *, Reader *, unsigned int, unsigned int)")) [m,r,a,b]) => do
-    guard (machine m && reader r)
-    parameters kindArg a b
+    let .load (.param "r" "Reader *") := r | none
+    let .load (.param "dst" "unsigned int") := b | none
+    guard (machine m && kindArg a)
+    return fun kind dst => (kind,dst)
   | _ => none
 
 def decode : Stmt → Option Plan
@@ -42,8 +45,8 @@ def decode : Stmt → Option Plan
     return ⟨rejects,← execute executing,result⟩
   | _ => none
 
-theorem decoded : (decode HeaderArms.arms.bank).isSome = true := by rfl
-def plan := (decode HeaderArms.arms.bank).get decoded
+theorem decoded : (decode PackedArms.arms.bank).isSome = true := by rfl
+def plan := (decode PackedArms.arms.bank).get decoded
 
 /-- C tests equality to the reserved value. Equivalence with the
 register range test depends on the destination coming from a nibble. -/
