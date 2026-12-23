@@ -152,10 +152,10 @@ encoded program.
 | --- | --- |
 | `entry-age` | An unsigned 32-bit immediate, a register holding an eight-byte word, or a loop-relative form such as `i+2`. See [memory ages](#memory-instructions-and-operands) for all forms and bounds. |
 | `scalar` | One byte-string source from the table below. |
-| `word-source` | A scalar interpreted as an [eight-byte arithmetic word](#arithmetic-and-comparisons). Register and memory values must be exactly eight bytes. Small constants, zero strings and `i` supply words directly. |
+| `word-source` | A scalar interpreted as an [eight-byte arithmetic word](#arithmetic-and-comparisons). Register and memory values must be exactly eight bytes. Small constants, the empty string literal, zero strings and `i` supply words directly. |
 | `reduction` | One of the six modes in [Byte reductions](#byte-reductions). |
 | `reduction-source` | A `u8` to repeat across all positions, or a `scalar` of exactly the same length as the left input. |
-| `slice-source` | A scalar spelled as a register, a `bN` or `zN` constant, or `i`. Use `BREAD` to load a memory entry into a register before slicing it. |
+| `slice-source` | A scalar spelled as a register, `bN`, `z""`, `zN` or `i`. Use `BREAD` to load a memory entry into a register before slicing it. |
 | `slice-unit` | `bits`, `bytes`, `bits[i]` or `bytes[i]`. The indexed forms require an active loop. |
 | `byte-unit` | `bytes` or `bytes[i]`. |
 | `label` | `@` followed by a case-sensitive name of ASCII letters, digits and underscores, beginning with a letter. |
@@ -182,7 +182,8 @@ The scalar `m0[0]` then reads that byte.
 | --- | --- |
 | `r0` through `r14` | The contents of the named register. |
 | `b0` through `b15` | One byte with the given value, from 0 to 15. |
-| `z0`, `z2` through `z8`, `z12`, `z16`, `z24`, `z32`, `z48`, `z64`, `z128`, `z256` | The suffix gives the number of zero bytes. `z0` is empty. Use `b0` for one zero byte. |
+| `z""` | The empty byte string. |
+| `z2` through `z8`, `z12`, `z16`, `z24`, `z32`, `z48`, `z64`, `z128`, `z256` | The suffix gives the number of zero bytes. Use `b0` for one zero byte. |
 | `i` | The innermost active loop ordinal as one byte. |
 | `mN[0]` through `mN[5]` | The value at that age in memory region `N`. Age zero is the newest entry. |
 | `mN[i]` | The value at age `i` in memory region `N`. |
@@ -497,7 +498,7 @@ conditionals may be active, independently of the loop limit.
 `REPEAT` and `VERIFY` write no result. A comparison, loop ordinal
 or `SLICE` with `PAD 8` can feed `IF` directly. To branch on an
 arbitrary byte string, use `NOT` and exchange the two arms. To keep
-the arms in order, use `BOOLOR r1 r0 z0` or two applications of
+the arms in order, use `BOOLOR r1 r0 z""` or two applications of
 `NOT` to convert the input to a boolean word.
 
 ##### Registers and result destinations
@@ -552,7 +553,7 @@ For either `SLICE` source, an indexed unit requires an active loop.
 Add the innermost ordinal times `length` to `start` to get the
 effective offset. Without indexing, use `start` directly.
 
-For a scalar source, use a register, small constant, zero string or
+For a scalar source, use a register, small constant, empty string literal, zero string or
 the ordinal. Use `BREAD` to bring a memory value into a register
 first. Extract the unsigned field at the effective offset with
 the given length, in the selected units. Return it in `out`
@@ -581,7 +582,7 @@ below resolves to byte 7.
 
 ```text
 MAIN {
-    IF z0 { CONST r0 0x616263 AS @text; }
+    IF z"" { CONST r0 0x616263 AS @text; }
     SLICE BYTES r1 PROGRAM @text 3;
     VERIFY_EQUAL r1 0x616263;
 }
@@ -610,8 +611,8 @@ For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
 `IF`, `ADD`, `SUB`, `MUL`, `MULADD`, `NUMEQUAL` and `LT` have
 numeric source positions. A named register in such a position must
 contain exactly eight big-endian bytes, as must a memory value.
-The constants `b0` through `b15` supply 0 through 15. Every `zN` constant
-supplies numeric zero regardless of its byte length. The source `i` supplies
+The constants `b0` through `b15` supply 0 through 15. Both `z""` and every
+`zN` constant supply numeric zero. The source `i` supplies
 the active loop ordinal. These immediate values produce eight-byte
 words.
 For an integer `x`, `word(x) = BE(x mod 2^64, 8)`. Byte operations and
@@ -977,7 +978,7 @@ execution.
 | --- | --- | --- |
 | `r0` through `r14` | `00–0e` | Contents of the named register |
 | `b0` through `b15` | `10–1f` | One byte with value 0 through 15 |
-| `z0` | `20` | Empty string |
+| `z""` | `20` | Empty string |
 | `z256` | `21` | 256 zero bytes |
 | `z2` through `z8` | `22–28` | 2 through 8 zero bytes, respectively |
 | `z12`, `z16`, `z24`, `z32` | `29–2c` | 12, 16, 24 or 32 zero bytes, respectively |
