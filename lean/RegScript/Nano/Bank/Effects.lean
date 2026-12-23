@@ -85,6 +85,11 @@ theorem choose_eq : choose = CSource.ReleaseEffects.choose := by
   funext fromC ord
   rw [CSource.ReleaseEffects.choose_eq, choose, effects_eq]
 
+def chooseSegmentList (_ : Bool) := segmentList
+theorem chooseSegmentList_eq : chooseSegmentList = CSource.ReleaseEffects.segmentList := by
+  funext fromC ord n
+  rw [CSource.ReleaseEffects.segmentList_eq, chooseSegmentList, segmentList_eq]
+
 def chooseSegments (_ : Bool) := segments
 theorem chooseSegments_eq : chooseSegments = CSource.ReleaseEffects.segments := by
   funext fromC ord
@@ -130,7 +135,7 @@ specialize_service opJoinBits from ReleaseMachine.joinBits using opReadValue_eq,
 specialize_service opSumAbs from ReleaseMachine.sumAbs using opReadValue_eq, choose_eq, Fields.sumAbs_eq, Registers.debit_eq
 specialize_service opVerifyEqual from ReleaseMachine.verifyEqual using choose_eq, equalService, Registers.debit_eq, fetchCode_eq
 specialize_service opSigHash from ReleaseMachine.sigHash using choose_eq, Registers.debit_eq
-specialize_service opHashVector from ReleaseMachine.hashVector using choose_eq, chooseSegments_eq, Registers.debit_eq, hashCount_eq
+specialize_service opHashVector from ReleaseMachine.hashVector using choose_eq, chooseSegmentList_eq, Registers.debit_eq, hashCount_eq
 specialize_service opChain from ReleaseMachine.chain using opReadValue_eq, choose_eq, chooseSegments_eq, Registers.debit_eq, hashCount_eq, Rounds.chain_eq
 specialize_service opPath from ReleaseMachine.path using opReadValue_eq, choose_eq, Registers.debit_eq, hashCount_eq, Rounds.path_eq
 specialize_service opBaseTarget from ReleaseMachine.baseTarget using opSlice_eq, opDigits_eq, opJoinBits_eq, opSumAbs_eq, opVerifyEqual_eq, opSigHash_eq, opHashVector_eq, opChain_eq, opPath_eq, choose_eq, chooseSegments_eq, Registers.debit_eq

@@ -1,3 +1,4 @@
+import RegScript.ReleaseHashFields
 import RegScript.CSource.Hash.Vector
 import RegScript.CSource.Value.Join
 import RegScript.ReleasePolicy
@@ -170,9 +171,8 @@ def sigHash (fromC : Bool) (host : Host) (ord : Option Nat) (offset dst : Nat) :
   (ReleaseEffects.choose fromC ord).write dst bytes
 
 def hashVector (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let w := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
-  guard (1 ≤ w ∧ w ≤ (if fromC then HashVector.rules.maxWidth else 32))
-  let v ← ReleaseEffects.segments fromC ord
+  let (w,count) ← ReleaseHashFields.read (ReleaseEffects.choose fromC ord).codeByte
+  let v ← ReleaseEffects.segmentList fromC ord count
   let n := if fromC then HashVector.totalLength v else v.flatten.length
   guard (n ≤ (if fromC then HashVector.rules.maxBytes else 1024))
   debit (if fromC then Price.vector .word64 n v.length else blocks n + units v.length)
@@ -316,26 +316,25 @@ private theorem after_guard {p : Prop} [Decidable p] {left right : Unit → Op �
   · exact h (by assumption)
   · rfl
 
-private theorem after_segments {ord : Option Nat} {left right : List Bytes → Op β}
+private theorem after_segmentList {n : Nat} {ord : Option Nat} {left right : List Bytes → Op β}
     (h : ∀ v, v.length ≤ 64 → left v = right v) :
-    (segments ord >>= left) = (segments ord >>= right) := by
+    (segmentList ord n >>= left) = (segmentList ord n >>= right) := by
   funext s
-  rw [← MemoryServices.segments_eq]
-  change ((MemoryServices.segments ord s).bind fun p => left p.1 p.2) =
-    ((MemoryServices.segments ord s).bind fun p => right p.1 p.2)
-  cases read : MemoryServices.segments ord s with
+  rw [← MemoryServices.segmentList_eq]
+  change ((MemoryServices.segmentList ord n s).bind fun p => left p.1 p.2) =
+    ((MemoryServices.segmentList ord n s).bind fun p => right p.1 p.2)
+  cases read : MemoryServices.segmentList ord n s with
   | none => rfl
   | some p =>
     obtain ⟨v,t⟩ := p
-    simp only [Option.bind_some,h v (MemoryServices.segments_bound read)]
+    simp only [Option.bind_some,h v (MemoryServices.segmentList_bound read)]
 
 theorem sourceVector_eq (host : Host) (ord : Option Nat) (dst : Nat) :
     hashVector true host ord dst = hashVector false host ord dst := by
-  simp only [hashVector, ReleaseEffects.choose_eq, ReleaseEffects.segments_eq, HashVector.limits,
+  simp only [hashVector, ReleaseEffects.choose_eq, ReleaseEffects.segmentList_eq, HashVector.limits,
     HashVector.total_eq, HashExec.digestN_eq, Bool.false_eq_true, ↓reduceIte]
-  apply bind_same; intro w
-  apply bind_same; intro _
-  apply after_segments; intro v count
+  apply bind_same; rintro ⟨w,n⟩
+  apply after_segmentList; intro v count
   apply after_guard; intro len
   rw [Price.vector_eq _ _ _ len count, Price.pad_eq _ _ len]
 

@@ -79,7 +79,7 @@ theorem chain_result (host : Host) (callback : Option ChainCall.Provider)
       ReleaseMachine.write dst (result.getD state)) := by
   simp only [ReleaseMachine.chain,ReleaseMachine.readValue,ReleaseMachine.withIndex,
     ReleaseEffects.operand_eq,ReleaseEffects.choose_eq,ReleaseEffects.segments_eq,
-    ReleaseMachine.effects,chainResult,measuredSegments,↓reduceIte,bind_assoc,pure_bind]
+    ReleaseMachine.effects,chainResult,measuredSegments,measureParts,↓reduceIte,bind_assoc,pure_bind]
   apply bind_same; intro state
   apply bind_same; intro start
   apply bind_same; intro stop

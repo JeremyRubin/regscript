@@ -43,6 +43,13 @@ def compactCode (fromC : Bool) : Op UInt64 :=
 @[simp] theorem compactCode_eq (fromC : Bool) : compactCode fromC = ReleaseMachine.compactCode := by
   cases fromC <;> simp [compactCode, ReleaseReaders.compactCode_eq]
 
+def segmentList (fromC : Bool) (ord : Option Nat) (count : Nat) : Op (List Bytes) :=
+  if fromC then MemoryServices.segmentList ord count else ReleaseMachine.segmentList ord count
+
+@[simp] theorem segmentList_eq (fromC : Bool) (ord : Option Nat) (count : Nat) :
+    segmentList fromC ord count = ReleaseMachine.segmentList ord count := by
+  cases fromC <;> simp [segmentList, MemoryServices.segmentList_eq]
+
 def segments (fromC : Bool) (ord : Option Nat) : Op (List Bytes) :=
   if fromC then MemoryServices.segments ord else ReleaseMachine.segments ord
 
