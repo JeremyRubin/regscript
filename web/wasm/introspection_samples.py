@@ -25,10 +25,6 @@ def le_amount(amount):
     return amount.to_bytes(8, "little")
 
 
-def tag_prefix(tag):
-    return sha256(tag).digest().hex()
-
-
 def main_source(body):
     return "MAIN {\n" + indent(body.rstrip(), "  ") + "\n}"
 
@@ -47,7 +43,7 @@ CONST r7 0x{FEE.to_bytes(2, 'big').hex()};
 UNPACK r7 r7 ube;
 BYTEREV r6 r1;
 LT r11 r7 r6;
-VERIFY_EQUAL r11 b1;
+VERIFY r11;
 SUB r6 r6 r7;
 BYTEREV r6 r6;
 """
@@ -63,7 +59,7 @@ def bind_transaction(sequence=SEQUENCE):
 # r5 is SHA256 of the complete output vector. Spend type 2 forbids an annex.
 HASH r1 32 r1;
 {sequence_hash}
-CONST r11 0x{tag_prefix(b'TapSighash')};
+SPECSTR r11 TapSighash;
 INVERT r13 z4;
 HASH r13 32 r11 r11 z2 b2 z7 r0 r1 r2 r3 r5 b2 z4 r4 b0 r13;
 SIGHASH r14 DEFAULT;
@@ -71,25 +67,23 @@ VERIFY_EQUAL r14 r13;
 """
 
 
-TAPBRANCH = f"""\
-# Subtract corresponding unsigned 4-byte chunks until they differ.
-# Their difference fits in a signed word and gives the lexicographic order.
-MOVE r9 b1;
-REPEAT(0..=7) {{
-  IF r9 {{
+TAPBRANCH = """\
+# Compare unsigned chunks in order and stop updating at the first difference.
+NUMEQUAL r9 b1 b1;
+REPEAT(0..=7) {
+  IF r9 {
     SLICE BYTES[i] r11 r7 0 4 PAD 8;
     SLICE BYTES[i] r12 r8 0 4 PAD 8;
-    SUB r10 r11 r12;
-    NUMEQUAL r9 r10 b0;
-  }}
-}}
-LT r10 r10 b0;
-CONST r11 0x{tag_prefix(b'TapBranch')};
-IF r10 {{
+    LT r10 r11 r12;
+    NUMEQUAL r9 r11 r12;
+  }
+}
+SPECSTR r11 TapBranch;
+IF r10 {
   HASH r7 32 r11 r11 r7 r8;
-}} ELSE {{
+} ELSE {
   HASH r7 32 r11 r11 r8 r7;
-}}
+}
 """
 
 INCREMENT = """\
@@ -142,14 +136,15 @@ HASH r5 32 r6 r9 r8;
     withdraw_source = payout_source(payout, DELAY)
     withdraw = assemble_program(withdraw_source)
     # The first instruction is CONST r8 followed by the 32-byte payout key.
-    assert withdraw.startswith(bytes.fromhex("0000b80020") + payout)
-    leaf_header = bytes([DEQUE_LEAF_VERSION]) + compact_size(len(withdraw)) + withdraw[:5]
+    prefix, key, suffix = withdraw.partition(payout)
+    assert key == payout and prefix == bytes.fromhex("002820")
+    leaf_header = bytes([DEQUE_LEAF_VERSION]) + compact_size(len(withdraw)) + prefix
     trigger_source = main_source(READ_INPUT + DEDUCT_FEE + f"""\
 # Read the chosen payout key and insert it into the delayed leaf template.
 READ r10 32;
-CONST r11 0x{tag_prefix(b'TapLeaf')};
+SPECSTR r11 TapLeaf;
 CONST r12 0x{leaf_header.hex()};
-CONST r13 0x{withdraw[37:].hex()};
+CONST r13 0x{suffix.hex()};
 HASH r7 32 r11 r11 r12 r10 r13;
 # Keep the same recovery leaf in the new tree.
 CONST r8 0x{recovery_leaf.hex()};
@@ -159,7 +154,7 @@ LOADCURVE secp256k1;
 CONST r8 0x{bip340.pubkey_gen(HOT_KEY).hex()};
 READ r9 64;
 BIP340SCHNORR r10 r8 r9 r14;
-VERIFY_EQUAL r10 b1;
+VERIFY r10;
 """)
     trigger = assemble_program(trigger_source)
     pending = b"\x52\x20" + branch(tapleaf(withdraw), recovery_leaf)
@@ -169,7 +164,7 @@ VERIFY_EQUAL r10 b1;
     yield "introspection-vault-trigger", sample(
         trigger_source, trigger, trigger_tx,
         input_opening(trigger, trigger_tx) + payout + signature,
-        leafPrefix=leaf_header.hex(), leafSuffix=withdraw[37:].hex(), recoveryLeaf=recovery_leaf.hex(),
+        leafPrefix=leaf_header.hex(), leafSuffix=suffix.hex(), recoveryLeaf=recovery_leaf.hex(),
         hotKey=bip340.pubkey_gen(HOT_KEY).hex(),
     )
 
@@ -185,10 +180,10 @@ VERIFY_EQUAL r10 b1;
 
 def matt_counter():
     # VERIFY b0 always fails. A following CONST commits to the one-byte state.
-    state_program_prefix = bytes.fromhex("0000b01310b00001")
+    state_program_prefix = bytes.fromhex("0052102001")
     state_leaf_prefix = bytes([DEQUE_LEAF_VERSION, len(state_program_prefix) + 1]) + state_program_prefix
     hash_state = f"""\
-CONST r11 0x{tag_prefix(b'TapLeaf')};
+SPECSTR r11 TapLeaf;
 CONST r12 0x{state_leaf_prefix.hex()};
 HASH r7 32 r11 r11 r12 r3;
 MOVE r8 r4;
@@ -231,7 +226,8 @@ READ r3 1;
 CONST r11 0xfdffffff02;
 CONST r8 0x0000000000000000036a01;
 JOIN r0 b2 z3 b1 r9 b0 r11 r1 r2 r8 r3 z4;
-HASH256 r0 r0;
+HASH r0 32 r0;
+HASH r0 32 r0;
 HASH r0 32 r0 z4;
 """ + DEDUCT_FEE + INCREMENT + """\
 # Recreate the same contract script and put the new counter in output one.
@@ -239,7 +235,7 @@ HASH r5 32 r6 r2 r8 r3;
 HASH r2 32 r2;
 """ + bind_transaction())
     program = assemble_program(source)
-    sibling = tapleaf(bytes.fromhex("0000b01310"))  # A second, always-failing leaf.
+    sibling = tapleaf(bytes.fromhex("005210"))  # A second, always-failing leaf.
     contract = b"\x52\x20" + branch(tapleaf(program), sibling)
     parent = spending_tx(program, (sibling,), FUNDING_OUTPOINT, AMOUNT + FEE, txout(AMOUNT, contract),
                          additional_outputs=(txout(0, b"\x6a\x01\x29"),))
