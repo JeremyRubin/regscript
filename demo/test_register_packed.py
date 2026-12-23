@@ -22,7 +22,7 @@ def examples():
 class PackedScanTests(unittest.TestCase):
     def test_bip_examples(self):
         rows = list(examples())
-        self.assertEqual(len(rows), 113)
+        self.assertEqual(len(rows), 114)
         for code, result in rows:
             with self.subTest(program=code.hex()):
                 if result.startswith(("Reject", "Fail during the scan", "Fail at")):

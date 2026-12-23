@@ -81,9 +81,10 @@ typedef enum {
 /* Reserve space for the registers and prealloc stack cells (0..1000).
  * Additional cells are allocated on demand and freed when rs_verify returns.
  * A full reserve covers ordinary VM execution. Routine schedules also
- * allocate a result tape of at most 4,000,000 bytes. Deque leaves
- * reuse the reserved stack cells for their declared bank/cursor arena,
- * or allocate the arena once if it exceeds the reserve (520,000 B max).
+ * allocate a result tape of at most 4,000,000 bytes. Deque leaves store
+ * cursor ages separately in the workspace. Their slot arena (520,000 B
+ * max) reuses reserved stack cells unless it exceeds the reserve or a
+ * filled region requires fresh zero backing.
  * Returns NULL for invalid arguments or allocation failure. Allocate one
  * workspace per concurrent or nested verification. */
 RsWorkspace *rs_workspace_create_memory(size_t prealloc);

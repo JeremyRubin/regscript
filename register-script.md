@@ -355,11 +355,11 @@ MAIN {
 }
 ```
 
-Each cursor holds an **age**, the number of entries between its
-position and the newest entry. Initialize all ages to zero once at
-program entry. In this example the call moves `c0` to age 1 and
-writes there. Main reads back the same entry. The independent
-cursor `c1` still reads age 0.
+An entry's **age** is the number of newer entries in its region.
+Each cursor stores an age, initialized to zero once at program entry.
+In this example the call moves `c0` to age 1 and writes there. Main
+reads back the same entry. The independent cursor `c1` still reads
+age 0.
 
 | Operand | Age used for the access and remembered afterwards |
 | --- | --- |
@@ -2278,7 +2278,8 @@ Each row is a complete program with an empty witness stream.
 | `01 90 08 e8 07` | Reject the explicit layout. Its 1,000 variable-width slots require 522,000 bytes including lengths. |
 | `08 20 52 11 5d 00 00 ff` | Succeed. The batch calls `f0` twice with no arguments. |
 | `08 21 52 11 5d 00 01 00 ff` | Fail during the scan. The default layout declares no `c0`. |
-| `09 81 30 bc de 1f 21 52 11 5d 00 01 00 ff` | Succeed. The 519,996 live one-byte slots leave exactly four bytes for `c0`. Changing `bc` to `bd` exceeds the limit. |
+| `09 81 30 c0 de 1f 21 52 11 5d 00 01 00 ff` | Succeed. The 520,000 one-byte slots fill the arena. The call reads through `c0`, whose age uses separate storage. |
+| `09 81 30 c1 de 1f 21 52 11 5d 00 01 00 ff` | Reject the directory. The 520,001 one-byte slots exceed the arena by one byte. |
 | `09 81 30 02 60 b0 a6 00 f8 01 02 b0 40 00 5c 00 b1 40 f8 01 01` | Succeed. The routine writes through `c0+=1`, then main reads through `c0-=1` at age zero. |
 | `09 81 30 02 21 c0 10 5e 00 01 02 b1 40 f8 01 01 c0 80 c1 10` | Succeed. The argument advances `c0` to age one. `RESTORE` recovers the empty `r0` and leaves `c0` at one, so main can subtract one and read age zero. |
 | `01 81 f0 3f 01 b0 40 f8 fe 03 00` | Succeed. Set `c254` to age zero and read the only entry. |
