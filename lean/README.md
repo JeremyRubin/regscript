@@ -2,17 +2,37 @@
 
 ## Coverage of the current release
 
-The current [interpreter](RegScript/ReleaseInterpreter.lean) initializes
-cursor ages once from the directory. The [directory proof](RegScript/CSourceReleaseDirectory.lean)
-checks the count, storage limit and entry charge. The [replay proof](RegScript/ReleaseBatch.lean)
-compares the decoded schedule with a second pass over the same bytes
-using the same cursor, memory and call services.
+The [interpreter](RegScript/ReleaseInterpreter.lean) creates an implicit
+1,000-cell queue when the directory declares no memory. Up to 255
+cursor ages live in a separate workspace. They start at zero, use no
+arena space and incur no initialization ticks.
 
-The end-to-end verifier and Nano proofs described below still depend
-on the former per-batch cursor model. The physical storage and
-preflight proofs need to be updated before those results apply to the
-current wire format. The whole-source coverage check also stops at the
-handwritten reduction helpers in `interpreter/packed.h`.
+The [call checks](RegScript/ReleaseCalls.lean) cover alias signatures,
+descending calls, register restoration and the loop context inherited
+by each record. The [replay proof](RegScript/ReleaseBatch.lean)
+compares execution of the decoded records with streaming the original
+bytes again, using the same cursor, memory and call services.
+The [budget proof](RegScript/ReleaseRemaining.lean) covers nested calls.
+The [directory preflight proof](RegScript/CSource/Directory/Preflight.lean)
+checks the order of body scans and the remaining budget. The
+[cursor storage proof](RegScript/CSource/Directory/CursorStorage.lean)
+establishes separate limits for age storage and memory slots.
+
+From `lean/`, check the call model and its C reader dependencies with
+
+```sh
+lake build RegScript.ReleaseCalls RegScript.ReleaseRemaining \
+  RegScript.ReleaseReplayCorrect RegScript.ReleaseDepthWalk \
+  RegScript.CSource.Directory.Terminal RegScript.CSource.ExecRange.Step \
+  RegScript.CSource.Frame.Admission RegScript.CSource.Walk.Call
+lake exe generate_c --check
+```
+
+The end-to-end verifier and Nano proofs below still depend on the
+earlier call format and per-batch cursor storage. Their physical
+storage and preflight proofs do not yet cover the current release.
+The whole-source coverage check also stops at the handwritten
+reduction helpers in `interpreter/packed.h`.
 
 The [proof review guide](PROOF_TRUST.md) traces the dependencies on
 Clang, handwritten semantics and host services. It shows which C

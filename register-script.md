@@ -2054,12 +2054,17 @@ choice of encoder on consensus.
 [Reference tests](demo/test_page_schedule.py) · [Funded examples](lean/check_scheduled.py)
 
 The [Lean interpreter](lean/RegScript/ReleaseInterpreter.lean) models
-program-wide cursor state. The [batch replay proof](lean/RegScript/ReleaseBatch.lean)
-compares the earlier counted batches with their decoded schedules.
-The end-to-end proofs for `rs_verify` and `rs_verify_pooled` use the
-earlier batch-local cursor storage model. These results do not cover
-the revised descriptors, nested calls, register restoration or
-terminated batches.
+directory signatures, nested calls and program-wide cursors. The
+[call proofs](lean/RegScript/ReleaseCalls.lean) cover the target order,
+register restoration and inherited loop context. The
+[batch replay proof](lean/RegScript/ReleaseBatch.lean) compares a second
+pass over the records with execution of the decoded list. The
+[storage bound](lean/RegScript/CSource/Directory/CursorStorage.lean)
+accounts for cursor ages separately from memory slots.
+
+The earlier end-to-end proofs for `rs_verify` and `rs_verify_pooled`
+still assume batch-local cursors and the previous call format.
+See [current proof coverage](lean/README.md#coverage-of-the-current-release).
 [Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
 [Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
 
@@ -2275,10 +2280,10 @@ aggregates from the caller.
 [Policy values](demo/register_policy.py) · [Transaction checks](demo/register_auth.py)
 
 The playground replays the [scan vectors](#scan-vectors-for-the-revised-encoding)
-in both the WebAssembly interpreter and the debugger. The linked
-implementations still use the earlier routine and batch encodings.
-The [new call vectors](#call-and-batch-examples) specify the revised
-behavior for implementers.
+in both the WebAssembly interpreter and the debugger. Run
+`make -C interpreter check-packed` to check these vectors and the
+[call examples](#call-and-batch-examples) against the C and Python
+interpreters.
 [Conformance cases](demo/test_register_packed.py) ·
 [Signed program sizes](studies/program-sizes.csv) ·
 [Native timings](studies/pricing/README.md#signed-transaction-replay)

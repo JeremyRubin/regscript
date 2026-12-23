@@ -1,10 +1,10 @@
 # Reviewing the release proofs
 
-The current cursor model shares one age array across the program.
-[Batch replay](#why-can-a-batch-safely-replay-its-payload) describes the
-updated checks and where the older physical storage proofs still apply.
-See the [coverage notes](README.md#coverage-of-the-current-release)
-before relying on the entry theorems for this revision.
+The current model checks [routine calls](RegScript/ReleaseCalls.lean)
+and [batch replay](#why-can-a-batch-safely-replay-its-payload)
+with one cursor array for the entire program. The
+[coverage notes](README.md#coverage-of-the-current-release)
+identify the older entry proofs that still assume per-batch storage.
 
 The [generator](GenerateC.lean) writes **127 verifier functions**
 from the six [core translation units](../interpreter/Makefile), including
@@ -1556,15 +1556,15 @@ named theorems when Lean checks the changed program.
 | Remove the zero-round guard from `declared_chain_work` | `declared_chain_safe` |
 | Read four bytes for `OP_PATH` | `BaseScan.widths` and `selected_atom` |
 | Return a success marker after a failed base read | `BaseScan.result_eq` |
-| Allow a batch at the repeat limit | `HeaderBatch.allows_eq` |
+| Read the restore header as a batch | `HeaderBatch.allows_eq` |
 | Return INVALID after a successful batch | `HeaderBatch.result_eq` |
 | Subtract the declared cursor count from the running total | `BatchPeak.update_eq` |
 | Shift an encoded age delta by two bits | `change_eq` and `delta_eq` |
 | Count a batch dispatch before paying for it | `dispatch_eq` |
-| Charge for the arity table in units of four bytes | `nativeReplay_eq` |
+| Charge for argument copies in units of four bytes | `loadArgument_eq` |
 | Fill the age array with byte `01` at entry | `cursorFill_eq` |
 | Admit a direct call with ID equal to the routine count | `HeaderInvoke.outside_eq` |
-| Pass the loop count in place of total depth | `HeaderInvoke.arguments_eq` |
+| Allow a call to its own stored body | `batch_visit_source` |
 | Return INVALID after a successful call | `HeaderInvoke.result_eq` |
 | Reject every bank destination except the reserved one | `HeaderBank.allowed` |
 | Exchange bank kind and destination | `HeaderBank.arguments_eq` |
@@ -1603,7 +1603,7 @@ named theorems when Lean checks the changed program.
 | Exchange the selected arm limits | `FrameBranch.IR.install_eq` |
 | Keep the smallest IF depth seen during the routine scan | `RoutineScan.branch_eq` |
 | Add loop depth when computing the number of IF frames | `RoutineScan.conditionals_eq` |
-| Continue a routine at the caller's frame depth | `RoutineCall.pending_eq` |
+| Admit one more call than the return stack can hold | `RoutineCall.available` |
 | Use the repeat limit for IF frames | `RoutineCall.allows_eq` |
 | Shift the word reader by four bits and cap hash indices at four bytes | `WordRead.byte_step` and `shared` |
 | Shift the word writer by four bits and the address writer by one | `WordWrite.shared` and `byte_step` |
@@ -1833,7 +1833,7 @@ physical cursor throughout while the specification consumes a list.
 The [wrapper plan](RegScript/CSource/Directory/Plan.lean), [bank
 layout](RegScript/CSource/Directory/Banks.lean) and [routine
 directory](RegScript/CSource/Directory/Routines.lean) come from looking
-up `run_deque_program`, `deque_layout` and `deque_definitions` in the
+up `run_deque_program`, `deque_layout` and `rs_directory_ranges` in the
 same table. Each `round_trip` ties the selected plan to the generated
 function. With 64 bank slots, `decode_layout` recovers arbitrary initial
 byte counts, width ranges and length prefixes and both choices of initial
@@ -1841,10 +1841,14 @@ occupancy. [`fields`](RegScript/CSource/Directory/Placement.lean) checks
 the actual release values.
 
 [The wrapper](RegScript/CSource/Directory/Start.lean) binds both
-directory calls to the same reader, initially at zero. It passes the
-address of `d.bank_bytes` to `deque_layout` and the local descriptor
-array to `deque_definitions`. Only after both succeed does it take all
-remaining bytes as the main program.
+directory calls to the same reader, initially at zero. It passes the bank state to `deque_layout` and
+the local descriptor array to `rs_directory_ranges`. Only after both
+succeed does it take all remaining bytes as the main program.
+
+The [cursor storage proof](RegScript/CSource/Directory/CursorStorage.lean)
+shows that four bytes per declared age fit in the stack order array.
+It checks the zero fill, the independent 520,000-byte bank limit and
+the entry charge of one tick per region and routine descriptor.
 
 [The imported bank loop](RegScript/CSource/Directory/Banks.lean)
 reads the capacity and width code, removes the array flag, and checks
@@ -1859,11 +1863,12 @@ zeros even when the resident cells have room.
 
 ### How does an alias reuse a scan?
 
-[The imported `deque_definitions`](RegScript/CSource/Directory/Routines.lean)
-reads the count and charges it before either loop. The first loop
-writes one length per entry. [`sizes_bind`](RegScript/CSource/Directory/Lengths.lean)
-connects the position after the last length to the start of the body
-area. A zero in position zero fails immediately.
+[The first loop](RegScript/CSource/Directory/Routines.lean) reads the
+packed length and arity, followed by the optional result count or mask.
+[`descriptor_bind`](RegScript/CSource/Directory/Descriptor.lean) compares
+these reads with the wire parser. [`sizes_bind`](RegScript/CSource/Directory/Lengths.lean)
+connects the position after the last descriptor to the start of the
+body area. A zero length in position zero fails immediately.
 
 For loops starting at zero, `decode_definitions` recovers the alias
 distance from the subtraction for every decimal operand. The separate
@@ -1872,49 +1877,65 @@ For a zero at position `i`, [`alias_safe`](RegScript/CSource/Directory/Lengths.l
 proves that the subtraction in `defs[i - 1]` cannot wrap and the index
 lies in the completed prefix. This holds even when a later scan fails.
 
-The second loop copies the entire descriptor and continues on a zero.
+The second loop copies only the previous body span for a zero length.
+The [scan loop](RegScript/CSource/Directory/Start.lean) reuses its two
+depth maxima. Each alias keeps its own arity and return mask.
 [`alias_previous` and `definitions_eq`](RegScript/CSource/Directory/Definitions.lean)
-show that this gives the same spans, scan summaries and unread suffix
-as splitting the directory and scanning every body. The proof works for
-chains of aliases. It assumes the same deterministic scan service on
-both sides. The reader and descriptor arrays must be backed and disjoint.
+compare the spans, deterministic body summaries and unread suffix with
+a scan of every entry. [`programPreflight_eq`](RegScript/CSource/Directory/Preflight.lean)
+compares the directory reader and ordered scan with the executable
+model, using each resolved body start to check nested call order.
+The reader and descriptor arrays must be backed and disjoint.
 
 ### Why can a batch safely replay its payload?
 
-The [directory](RegScript/CSourceReleaseDirectory.lean) fixes every
-cursor’s region and the size of the age array before instruction
-scanning begins. The [batch decoder](RegScript/CSource/Batch/Decode.lean)
-checks the typed trees for the frame, visit and argument functions,
-the shared cursor helper, the directory layout and program entry.
-The [count proof](RegScript/CSource/Batch/Peak.lean) checks addition
-of the cursor counts, with a limit of 255 across all regions.
+The [directory](RegScript/CSourceReleaseDirectory.lean) fixes the arity
+and return mask of each routine ID, including aliases. It also fixes
+each cursor’s region. The [count proof](RegScript/CSource/Batch/Peak.lean)
+checks that at most 255 cursors span all regions. The interpreter
+initializes their ages once, outside the memory arena, at no tick cost.
 
-`BATCH` borrows a byte per routine for the arities and a bounded span
-for the invocation records. Each record starts with a one-byte routine
-ID. Each argument begins with two canonical uint32 fields. A literal
-then consumes exactly its declared length. The scan checks cursor IDs
-against the directory. It never consults or modifies live ages.
-The [progress proof](RegScript/ReleaseBatch/Progress.lean) bounds the
-number of records by the payload length, including zero-arity calls.
+A `BATCH` contains one or more records followed by `ff`. The first
+byte of each record selects a directory entry. Each argument begins
+with two canonical uint32 fields. A literal then consumes exactly
+its declared length, including any `ff` bytes. The scan checks cursor
+IDs without consulting live ages. The [progress proof](RegScript/ReleaseBatch/Progress.lean)
+bounds the number of records by the payload length, even at arity zero.
+
+The [call checks](RegScript/ReleaseCalls.lean) compare stored body
+offsets. A complete self-call or forward call in a routine ends the
+scan successfully. Every record reached during ordinary execution in
+a routine therefore enters a lower body. Calls inherit the enclosing
+ordinal and branch depth. Only a standalone call in main can request
+`RESTORE`. The caller saves registers before loading arguments.
+On return, the invoked ID’s mask selects the registers to keep from
+the callee. The rest of the machine state comes from the callee.
+
+The [register shadow proof](RegScript/ReleaseShadow.lean) models the
+two register arrays, the complement of the return mask and the dirty
+bits. It starts with arbitrary scratch contents. Each write preserves
+the callee’s view and leaves the base registers equal to the result of
+applying `RESTORE` at that point. The proof works at the value level.
+The backing pointers and the ordering of stores in C still require
+separate justification.
 
 In the [executable specification](RegScript/ReleaseBatch.lean),
-`replay_eq` compares streaming the payload again with executing its
-decoded list of calls. The comparison includes failures. Both paths use
-the same services for moving a cursor, reading a bank, debiting work,
-writing a register and calling a routine. Each visit receives the state
-left by its predecessor. A routine may change an age between records.
+`replay_eq` compares streaming the same bytes with executing the
+decoded calls. The comparison includes failures and any unread
+suffix. Both paths use the same services for moving a cursor, reading
+a bank, debiting work, writing a register and calling a routine. Each
+record receives the state left by its predecessor.
 
-This result assumes the service implementations. It does not by
-itself establish that the C pointers implement those services. The
-[preflight](RegScript/CSource/Batch/Preflight.lean),
+The [decoder](RegScript/CSource/Batch/Decode.lean) checks the typed
+trees for the call driver, record and argument functions, shared
+cursor helper, directory layout and program entry. This result does
+not establish that the C pointers implement the abstract services.
+The older [preflight](RegScript/CSource/Batch/Preflight.lean),
 [capacity](RegScript/CSource/Batch/Capacity.lean) and
 [shared storage](RegScript/CSource/Batch/Shared.lean) proofs still
-derive a peak from batch-local tables and assume a reset per visit.
-For the new layout, the corresponding invariant must preserve all
-declared ages across calls, returns and visits. The four bytes for
-cursor `i` occupy offsets `4*i` through `4*i+3` before the region
-storage. The [allocation test](../interpreter/bank_allocation_test.c)
-checks that a second batch can use the age left by the first.
+assume a per-batch cursor peak and reset. Their replacement needs
+to preserve ages across calls, returns and records and connect the
+physical register stores to the shadow model.
 
 ### What happens at a frame boundary?
 
@@ -2718,8 +2739,15 @@ operators and calls, and the host digest contract.
 
 ### How does the physical machine compare with the specification?
 
-[`run_deque_program`](RegScript/CSource/Directory/Control.lean) has
-two calls to `walk`. The [physical body](RegScript/CSource/Physical/Body.lean)
+The current [wrapper](RegScript/CSource/Directory/Plan.lean) scans
+main with `walk`, clears the declared ages in the stack order array and
+executes with `run_deque_main`. Its allocation request covers the memory
+slots alone. [`cursor_storage`](RegScript/CSource/Directory/CursorStorage.lean)
+establishes the separate bounds.
+
+**Earlier physical model.** The proofs below use the former layout,
+where the cursor prefix and bank slots shared one allocation.
+The [physical body](RegScript/CSource/Physical/Body.lean)
 uses the imported tests to decide whether a scan returns early,
 rejects, or proceeds to allocation. The [main walk](RegScript/CSource/ExecRange/Declared.lean)
 uses the completion test on the execution status. On completion the
