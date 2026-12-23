@@ -1,3 +1,4 @@
+import RegScript.ReleaseWords
 import RegScript.Nano.Values.ValueBytes
 
 set_option maxRecDepth 8192
@@ -71,41 +72,14 @@ private theorem padSpec (xs : Bytes) (fit : xs.length≤520) :
     · rw [List.getElem_append_right (Nat.le_of_not_gt live),List.getElem?_eq_none (Nat.le_of_not_gt live)]
       simp
 
-/-- Bitcoin negative zero has only the high bit of the final byte set.
-Read that byte first in the reversed live row and check all others. -/
-def truth (x : Row) : Bit :=
-  let r := ValueBytes.reverse x
-  let head := ValueBytes.get r 0
-  let exempt := BVExpr.bin (same head (.const 0)) .or (same head (.const 128))
-  .un .not (band exempt (allZero ((bytes r).drop 1)))
-
-private theorem script (xs : Bytes) :
-    scriptTruthy xs = !((xs.reverse[0]?.getD 0 == 0 || xs.reverse[0]?.getD 0 == 128) && (xs.reverse.drop 1).all (· == 0)) := by
-  unfold scriptTruthy
-  rw [←List.all_reverse (l:=xs)]
-  cases xs.reverse with
-  | nil => rfl
-  | cons b bs =>
-    by_cases h : b=128
-    · subst b;simp
-    · simp [h,List.all_cons,beq_eq_false_iff_ne.mpr h]
-
-private theorem dropZero (xs : Bytes) (fit : xs.length≤520) :
-    ((padded xs).drop 1).all (· == 0) = (xs.drop 1).all (· == 0) := by
-  rw [padSpec xs fit]
-  cases xs with
-  | nil => simp
-  | cons b bs => simp
+/-- Zero padding preserves the packed nonzero-byte test. -/
+def truth (x : Row) : Bit := .un .not (allZero (bytes x))
 
 theorem truth_eq (x : Row) (a : BVExpr.Assignment) (fit : (read (x.eval a)).length≤520) :
-    flag a (truth x)=scriptTruthy (read (x.eval a)) := by
-  let r := ValueBytes.reverse x
-  have rev : read (r.eval a)=(read (x.eval a)).reverse := ValueBytes.reverse_eq x a fit
+    flag a (truth x)=ReleaseWords.truth (read (x.eval a)) := by
   simp only [truth,flag,BVExpr.eval_un,BVUnOp.eval_not,BitVec.getLsbD_not]
-  change (!(flag a (band _ _))) = _
-  rw [band_eq,allZero_eq,List.map_drop,bytes_eq,dropZero _ (rev ▸ (by simpa using fit))]
-  have either (p q : Bit) : flag a (.bin p .or q) = (flag a p || flag a q) := by simp [flag]
-  rw [either,same_eq,same_eq,ValueBytes.get_eq,show byte a (.const 0)=0 from rfl,show byte a (.const 128)=128 from rfl,rev,script]
-  rfl
+  change (!(flag a (allZero (bytes x)))) = _
+  rw [allZero_eq,bytes_eq,padSpec _ fit]
+  simp [ReleaseWords.truth]
 
 end RegScript.NanoBase.RowTruth

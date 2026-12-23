@@ -4,27 +4,25 @@ namespace RegScript.NanoBase.LogicRow
 open Std.Tactic.BVDecide CompiledMerkle ValueProgram
 
 inductive Op where
-  | equal | and | or | truth | not
+  | equal | and | or | not
 
 def binary : Op → Bool
   | .equal | .and | .or => true
-  | .truth | .not => false
+  | .not => false
 
 def test (k : Op) (x y : Row) : Bit :=
   match k with
   | .equal => RowTruth.equalRows x y
   | .and => band (RowTruth.truth x) (RowTruth.truth y)
   | .or => .bin (RowTruth.truth x) .or (RowTruth.truth y)
-  | .truth => RowTruth.truth x
   | .not => .un .not (RowTruth.truth x)
 
 def value (k : Op) (x y : Bytes) : Bool :=
   match k with
   | .equal => x==y
-  | .and => scriptTruthy x && scriptTruthy y
-  | .or => scriptTruthy x || scriptTruthy y
-  | .truth => scriptTruthy x
-  | .not => !(scriptTruthy x)
+  | .and => ReleaseWords.truth x && ReleaseWords.truth y
+  | .or => ReleaseWords.truth x || ReleaseWords.truth y
+  | .not => !(ReleaseWords.truth x)
 
 theorem test_eq (k : Op) (x y : Row) (a : BVExpr.Assignment)
     (hx : (read (x.eval a)).length≤520) (hy : (read (y.eval a)).length≤520) :

@@ -3,9 +3,8 @@ import RegScript.SLHFields
 
 /-! Release numeric semantics. Instructions read code and stream bytes, charge
 ticks and access registers or banks through the machine's ordinary services.
-The state is parametric so an inline bank operand can charge before the next
-operand is read, and a result destination can push instead of replacing a
-register. Failure short-circuits the continuation. -/
+Inline bank reads preserve the state. A result destination can push
+instead of replacing a register. Failure short-circuits the continuation. -/
 namespace RegScript.ReleaseWords
 open VM
 
@@ -20,6 +19,9 @@ structure Effects (σ : Type) where
   write : Nat → Bytes → Step σ Unit
 
 def word (n : Nat) : Bytes := bigEndian n 8
+
+/-- Packed byte predicates treat every nonzero byte, including 0x80, as true. -/
+def truth (xs : Bytes) := !(xs.all (· == 0))
 
 /-- Packed predicates have the same width and byte order as numeric operands. -/
 def predicate (v : Bool) : Bytes := word (if v then 1 else 0)

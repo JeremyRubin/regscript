@@ -107,7 +107,7 @@ def validates : Op → Row → BVExpr 129 → BVExpr 129
   | _, _, paid => paid
 
 def valid : Op → Bytes → Bool
-  | .verify, x => scriptTruthy x
+  | .verify, x => ReleaseWords.truth x
   | _, _ => true
 
 theorem validates_eq (op : Op) (x : Row) (paid : BVExpr 129) (a : BVExpr.Assignment)

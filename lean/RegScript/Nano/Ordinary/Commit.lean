@@ -140,6 +140,6 @@ theorem publish_eq (op : Op) (st : State) (dst : Nat) (x y : Bytes) (l r : Nat) 
     | some t =>
       obtain ⟨_,t⟩ := t
       cases op <;> simp only [writes,valid,if_true,Bool.false_eq_true,if_false,Option.bind_some] <;> try rfl
-      by_cases ok : scriptTruthy x=true <;> simp only [guard,ok,↓reduceIte] <;> rfl
+      by_cases ok : ReleaseWords.truth x=true <;> simp only [guard,ok,↓reduceIte] <;> rfl
 
 end RegScript.NanoBase.OrdinaryRow

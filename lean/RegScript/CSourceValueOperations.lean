@@ -62,6 +62,17 @@ end RegScript.CSource.ByteValues
 namespace RegScript.CSource.TruthValue
 open VM
 
+/-- With the packed flag set the sign-bit exception is unreachable. -/
+def packed (xs : Bytes) := xs.any (· != 0)
+
+theorem packed_eq (xs : Bytes) : packed xs = !(xs.all (· == 0)) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [packed,List.any_cons,List.all_cons,Bool.not_and,bne] at *
+    rw [ih]
+
+
 def truth : Bytes → Bool
   | [] => false
   | x :: xs => (x != 0 && (!xs.isEmpty || x != PolicyTruth.sign)) || truth xs

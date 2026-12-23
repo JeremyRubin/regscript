@@ -26,21 +26,11 @@ theorem byteOutput_eq : byteOutput = VM.CPolicyBytes.Kind.output := by
   all_goals congr 1 <;> funext x <;> try funext y
   all_goals simp only [xorByte, xor32_eq, andByte, orByte, notByte, nand32] <;> bv_decide
 
-def truth (v : Bytes) : Bool :=
-  let zero := fun b => byteEq b 0
-  !(v.all zero || match v.reverse with
-    | last :: tail => byteEq last 128 && tail.all zero
-    | [] => false)
+def truth (v : Bytes) : Bool := !(v.all fun b => byteEq b 0)
 
-theorem truth_eq : truth = scriptTruthy := by
+theorem truth_eq : truth = ReleaseWords.truth := by
   funext v
-  simp only [truth, byteEq_eq, scriptTruthy]
-  cases v.reverse with
-  | nil => rfl
-  | cons x xs =>
-    by_cases h : x = 128
-    · subst x; rfl
-    · simp [h, beq_eq_false_iff_ne.mpr h]
+  simp only [truth,byteEq_eq,ReleaseWords.truth]
 
 open ReleaseWords
 

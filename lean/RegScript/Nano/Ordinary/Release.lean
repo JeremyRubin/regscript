@@ -6,7 +6,7 @@ open ReleaseMachine VM CSource
 
 def opcode : Op → UInt8
   | .move => 21 | .size => 11 | .verify => 19 | .bytes k => k.code
-  | .logic .equal => 2 | .logic .and => 8 | .logic .or => 9 | .logic .truth => 3 | .logic .not => 10
+  | .logic .equal => 2 | .logic .and => 8 | .logic .or => 9 | .logic .not => 10
 
 def arm : Op → CSource.ReleaseRoute.Arm
   | .move => .move | .size => .size | .verify => .unaryTruth | .bytes _ => .byteop

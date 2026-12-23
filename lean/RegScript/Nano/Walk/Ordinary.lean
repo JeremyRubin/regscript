@@ -9,7 +9,7 @@ namespace RegScript.NanoBase.WalkOrdinary
 open OperandFrame OrdinaryRow
 
 def decode : Nat → Option Op
-  | 0x02 => some (.logic .equal) | 0x03 => some (.logic .truth)
+  | 0x02 => some (.logic .equal)
   | 0x08 => some (.logic .and) | 0x09 => some (.logic .or) | 0x0a => some (.logic .not)
   | 0x13 => some .verify
   | 0x0b => some .size | 0x15 => some .move
@@ -17,7 +17,7 @@ def decode : Nat → Option Op
   | 0x28 => some (.bytes .invert) | 0x29 => some (.bytes .reverse) | _ => none
 
 private def all : List Op := [.move,.size,.verify,.bytes .xor,.bytes .and,.bytes .or,.bytes .invert,.bytes .reverse,
-  .logic .equal,.logic .truth,.logic .not,.logic .and,.logic .or]
+  .logic .equal,.logic .not,.logic .and,.logic .or]
 
 /-- Unary and binary leaves reuse the same scratch pins. -/
 private def capacity := (all.map OrdinaryFrame.width).foldr max 0
