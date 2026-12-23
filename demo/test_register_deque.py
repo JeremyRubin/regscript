@@ -185,6 +185,7 @@ class RegisterDequeTest(unittest.TestCase):
             (0, [b"a", b"b"]), (1, [b"a"]), (2, []), (3, [b"x"]), (4, []),
         ])
         other = verify(0, b"x")
+
         def encode(*bodies):
             routines = [Routine(b, n) for b, n in zip(bodies, (2, 1, 0, 1, 0))]
             return deque_program([], calls, routines=routines)
@@ -194,6 +195,19 @@ class RegisterDequeTest(unittest.TestCase):
         self.assertEqual(len(expanded) - len(shared), 2 * len(body) + len(other))
         run(shared)
         run(expanded)
+
+    def test_restore_uses_the_called_signature(self):
+        # Both IDs call the same nested writer. Only the indicated result
+        # survives each call, including writes made while loading arguments.
+        writer = policy_op(P.MOVE, 14, 0) + constant(1, b"scratch")
+        routines = [Routine(writer), Routine(call_routine(0), 1, (14,)), Routine(b"", 1, (0,))]
+        first, second = bytes(range(33)), b"return"
+        main = (constant(0, b"saved") + constant(1, b"caller")
+                + call_routine(1, [first], restore=True)
+                + verify(0, b"saved") + verify(1, b"caller") + verify(14, first)
+                + call_routine(2, [second], restore=True)
+                + verify(0, second) + verify(1, b"caller") + verify(14, first))
+        run(deque_program([], main, routines=routines))
 
     def test_program_cursor_persists_across_calls_and_repeats(self):
         # Ages 0..4 hold edcba. A routine replaces d without advancing c0.
