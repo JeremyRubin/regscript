@@ -1,4 +1,5 @@
 import RegScript.Nano.Control.ConditionDecision
+import RegScript.Nano.Storage.AgeWrites
 
 namespace RegScript.NanoBase.ConditionLoad
 open OperandFrame PresentedWalk WalkArithmetic TapeWalk
@@ -45,6 +46,32 @@ private theorem keptStore (bs cs : Nat) (short : 8≤bs) (machine : Layout (Stor
 set_option allowUnsafeReducibility true
 attribute [local irreducible] PresentedScan.size StoreFrame.size MeteredCall.Size ConditionFrame.scratchWidth
   PresentedWalk.store PresentedWalk.test PresentedWalk.scanned PresentedWalk.condition
+
+/-- Loading and testing a branch selector leaves the program-wide
+cursor words intact, including on the path that writes counters. -/
+theorem ages (s : PresentedFrame.Shape) (bs cs w pc : Nat) (short : 8≤bs) (arms : Handlers (size s bs cs w))
+    (f g : Frame (size s bs cs w)) (ran : run ((PresentedWalk.arms s bs cs w short arms).loadCondition pc) f=some g) :
+    (StoreFrame.ageFile bs cs).get ((store s bs cs w).get g) =
+      (StoreFrame.ageFile bs cs).get ((store s bs cs w).get f) := by
+  let machine := store s bs cs w
+  let work := test s bs cs w
+  let mid := placed s bs cs w pc f
+  have off := before_symm work machine (test_store s bs cs w)
+  rw [conditionRun] at ran
+  funext i
+  let j := (StoreFrame.ageFile bs cs).pin i
+  have flag : machine.pin j ≠ condition s bs cs w := by
+    rw [←conditionSlot]
+    exact distinct _ machine (before_symm _ _ (controlField_store s bs cs w 160 1 (by decide))) j
+  have clear := before_symm _ _ (StoreFrame.age_counters bs cs) i
+  have kept := ConditionFrame.outside bs cs short machine work _ mid g off ran (machine.pin j)
+    (off j) (by simp [embedding,machine.read_pin,j,clear]) flag
+  change g (machine.pin j) = f (machine.pin j)
+  rw [kept]
+  have safe : (StoreFrame.instructionLayout bs cs 1).localPin j = none :=
+    StoreFrame.age_argument bs cs 1 i
+  change (machine.inside _).put f _ (machine.pin j) = _
+  simp [Layout.put,Layout.inside,machine.read_pin,safe]
 
 theorem values (s : PresentedFrame.Shape) (bs cs w pc : Nat) (short : 8≤bs) (arms : Handlers (size s bs cs w))
     (f g : Frame (size s bs cs w)) (st : ReleaseMachine.State) (os : Option Nat) (held : Ready bs cs ((store s bs cs w).get f) st os)
