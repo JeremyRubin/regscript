@@ -71,10 +71,10 @@ theorem preflightDecision.metered {answers : Tests}
   rfl
 
 theorem MeteredRange.finish {track : Prop} {answers : Tests}
-    (ops : MeteredRange answers [] 0 dir.main cost ticks)
-    (before : AtRange text domain s v caller pc site start owner program dir.routines.length addr
-      bytes (mainReader dir) [] [] [] m work calls)
-    (parsed : ReleaseDirectory.parse program = some (dir,fee))
+    (ops : MeteredRange answers [] 0 bs cost ticks)
+    (before : AtRange text domain s v caller pc site start owner program count addr
+      bytes cur [] [] [] m work calls)
+    (head : cur.rest program = bs)
     (entry : DequeCaller domain v caller pc)
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
@@ -87,13 +87,13 @@ theorem MeteredRange.finish {track : Prop} {answers : Tests}
         (k < v 10 ∨ (v 10+28 ≤ k ∧ k < v 10+36) ∨ v 10+360 ≤ k) → a k = m k) ∧
       (cost ≤ work.remaining.toNat → ExecBudget v a (bodyCost work cost) (calls+ticks.toUInt32)) := by
   have result := ops.execute before code linked entry space
-    (by simp) rfl (mainReader.unread parsed) reads idle
+    (by simp) rfl head reads idle
   unfold ChargedRun at result
   split at result
   · rename_i funded
     obtain ⟨z, kept, ⟨next, _⟩, _⟩ := result
     obtain ⟨b, budget, _, writes, done⟩ :=
-      next.complete code.finish entry rfl rfl (kept.stream entry stream)
+      next.complete code.finish entry rfl before.2.level (kept.stream entry stream)
     refine ⟨b, by simpa [funded] using done, ?_, fun _ => budget⟩
     intro k stack machine
     exact (writes k (by omega)).trans (kept k (by omega) (by omega) (by omega) (by omega))
@@ -132,7 +132,8 @@ theorem MainEntry.metered
   have data : LiveFrames v a (mainReader dir) [] [] :=
     ⟨rfl, ⟨walk.2.driver.depth, shared.loops, trivial, trivial, ordinal.trans outer⟩,
       shared.definition, rfl, by decide, by decide, fun h => False.elim (h rfl)⟩
-  obtain ⟨z, done, _⟩ := ops.finish ⟨walk, data⟩ parsed input.toDequeCaller code linked space
+  obtain ⟨z, done, _⟩ := ops.finish ⟨walk, data⟩ (mainReader.unread parsed)
+    input.toDequeCaller code linked space
     RangeInputs.immediate (fun h => h.elim) stream
   exact ⟨z, done⟩
 

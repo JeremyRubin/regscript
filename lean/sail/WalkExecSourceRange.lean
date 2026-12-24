@@ -88,7 +88,8 @@ theorem MainEntry.sources
   | metered paid =>
     rw [preflightDecision.metered decision parsed paid remaining services host model
       (.sources (mainState dir stream (work.remaining.toNat-fee)))]
-    obtain ⟨z, done, same, receipt⟩ := paid.finish before parsed input.toDequeCaller code linked stack
+    obtain ⟨z, done, same, receipt⟩ := paid.finish before (mainReader.unread parsed)
+      input.toDequeCaller code linked stack
       (RangeInputs.sources input.toDequeCaller blocks reads) (fun _ _ => idle) live
     have preserve : CallerBytes v workspace width owner (storageBytes dir) m z := by
       intro k byte other
