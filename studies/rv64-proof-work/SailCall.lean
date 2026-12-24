@@ -5,7 +5,7 @@ import WalkScan
 import WalkLoopScan
 import WalkLoopRun
 import BaseScan
-import WalkScanExit
+import WalkOrdinary
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -446,6 +446,20 @@ theorem walk_scan_exit : WalkBatch.ScanExit text walkStart := by
   · intro w; rfl
   · intro op w; rfl
   · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_constants {domain : Nat → Prop} {v : Registers} {m : RAM}
+    (rom : Link.Rodata domain dataAddress rodata m)
+    (stack : dataAddress+rodata.length ≤ v 2-256 ∨ v 2 ≤ dataAddress)
+    (cursor : dataAddress+rodata.length ≤ v 12+16 ∨ v 12+24 ≤ dataAddress) :
+    WalkBatch.Constants domain v dataAddress rodata m :=
+  ⟨rom, by decide +kernel, stack, cursor⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_ordinary : WalkBatch.Ordinary text rodata dataAddress walkStart baseSite :=
+  ⟨base_scan, walk_scan_exit, fun _ => rfl, ordinary_base_call⟩
 
 end
 
