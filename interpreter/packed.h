@@ -139,21 +139,26 @@ static inline RsProduct rs_accumulate(RsProduct product, uint64_t c, uint64_t d)
 }
 /* END Lean: rs_accumulate */
 
+/* BEGIN Lean: byte_distance */
 static inline unsigned byte_distance(unsigned a, unsigned b)
 {
     return a < b ? b - a : a - b;
 }
+/* END Lean: byte_distance */
 
+/* BEGIN Lean: byte_popcount */
 static inline unsigned byte_popcount(unsigned x)
 {
     x -= (x >> 1) & 0x55;
     x = (x & 0x33) + ((x >> 2) & 0x33);
     return (x + (x >> 4)) & 15;
 }
+/* END Lean: byte_popcount */
 
 /* A vector rhs was length-checked by the operand reader. An immediate
  * uses a null vector pointer, including when the input length is zero.
  * Each sum is bounded by 520 * 255^2. Keep mode dispatch outside the loop. */
+/* BEGIN Lean: rs_reduce */
 static inline uint32_t rs_reduce(unsigned mode, RsSpan lhs, const uint8_t *rhs, uint8_t pivot)
 {
     uint32_t result = 0;
@@ -188,12 +193,10 @@ static inline uint32_t rs_reduce(unsigned mode, RsSpan lhs, const uint8_t *rhs, 
 #endif
     switch (mode) {
     case 0:
-        for (size_t i = 0; i < lhs.len; ++i)
-            result += byte_distance(x[i], rhs ? rhs[i] : pivot);
+        for (size_t i = 0; i < lhs.len; ++i) result += byte_distance(x[i], rhs ? rhs[i] : pivot);
         break;
     case 1:
-        for (size_t i = 0; i < lhs.len; ++i)
-            result += x[i] != (rhs ? rhs[i] : pivot);
+        for (size_t i = 0; i < lhs.len; ++i) result += x[i] != (rhs ? rhs[i] : pivot);
         break;
     case 2:
         for (size_t i = 0; i < lhs.len; ++i) {
@@ -208,15 +211,14 @@ static inline uint32_t rs_reduce(unsigned mode, RsSpan lhs, const uint8_t *rhs, 
         }
         break;
     case 4:
-        for (size_t i = 0; i < lhs.len; ++i)
-            result += (unsigned)x[i] * (rhs ? rhs[i] : pivot);
+        for (size_t i = 0; i < lhs.len; ++i) result += (unsigned)x[i] * (rhs ? rhs[i] : pivot);
         break;
     case 5:
-        for (size_t i = 0; i < lhs.len; ++i)
-            result += byte_popcount(x[i] ^ (rhs ? rhs[i] : pivot));
+        for (size_t i = 0; i < lhs.len; ++i) result += byte_popcount(x[i] ^ (rhs ? rhs[i] : pivot));
         break;
     }
     return result;
 }
+/* END Lean: rs_reduce */
 
 #endif
