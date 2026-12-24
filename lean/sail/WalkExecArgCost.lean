@@ -23,16 +23,32 @@ def literalCost : List Bytes → Nat
   | [] => 0
   | v::vs => VM.units v.length + 1 + literalCost vs
 
-theorem LiteralEffects.short (model : LiteralEffects effects)
+def LoadBalance (budget fee : Nat) : Option ReleaseMachine.State → Prop
+  | none => budget < fee
+  | some final => budget = fee + final.remaining
+
+theorem LoadBalance.before {budget charged after fee : Nat} {result : Option ReleaseMachine.State}
+    (paid : budget = charged + after) (out : LoadBalance after fee result) :
+    LoadBalance budget (charged + fee) result := by
+  cases result <;> simp only [LoadBalance] at * <;> omega
+
+theorem LoadBalance.exhausted {budget fee : Nat} {result : Option ReleaseMachine.State}
+    (out : LoadBalance budget fee result) (limit : budget ≤ fee) :
+    ∀ final, result = some final → final.remaining = 0 := by
+  rintro final rfl
+  rw [LoadBalance] at out
+  omega
+
+theorem LiteralEffects.balance (model : LiteralEffects effects)
     (read : readArgs banks.length count bs = some (values.map Arg.literal, rest))
     (limit : index + count ≤ 15) (balance : st.remaining = work.remaining.toNat) :
-    loadArgs effects banks (values.map Arg.literal) index st = none ↔
-      st.remaining < literalCost values := by
+    LoadBalance st.remaining (literalCost values)
+      (loadArgs effects banks (values.map Arg.literal) index st) := by
   induction count generalizing index bs st values work with
   | zero =>
     simp [readArgs] at read
     obtain ⟨rfl, rfl⟩ := read
-    simp [loadArgs, literalCost]
+    simp [loadArgs, literalCost, LoadBalance]
   | succ count ih =>
     cases values with
     | nil => simp [readArgs, Option.bind_eq_some_iff] at read
@@ -41,24 +57,25 @@ theorem LiteralEffects.short (model : LiteralEffects effects)
       obtain ⟨_, _, _, _, small, _⟩ := readLiteral one
       simp only [List.map_cons, loadArgs, bind, model.load (index := index) balance (by omega) small, literalCost]
       split
-      · exact iff_of_true rfl (by omega)
+      · rw [Option.bind_none, LoadBalance]; omega
       rename_i paid
-      rw [Option.bind_some, ih (index := index+1) more (by omega)
-        (loadedLiteral.balance (value := v) (index := index) balance (Nat.lt_of_not_ge paid))]
-      change (st.remaining - (VM.units v.length+1) < _) ↔ _
+      rw [Option.bind_some]
+      refine LoadBalance.before ?_ (ih (index := index+1) more (by omega)
+        (loadedLiteral.balance (value := v) (index := index) balance (Nat.lt_of_not_ge paid)))
+      simp only [loadedLiteral]
       omega
 
 def firstCost (cost : Nat) (b : UInt8) (values : List Bytes) :=
   cost + 1 + (if b = 0x5d then 1 else 0) + literalCost values
 
-theorem LiteralEffects.shortFirst (model : LiteralEffects effects)
+theorem LiteralEffects.firstBalance (model : LiteralEffects effects)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (values.map Arg.literal, rest))
     (funded : cost < work.remaining.toNat) :
-    recordArgs effects dir.cursorBanks b (values.map Arg.literal)
-      (dispatchState (mainState dir stream (work.remaining.toNat-cost))) = none ↔
-        work.remaining.toNat < firstCost cost b values := by
+    LoadBalance work.remaining.toNat (firstCost cost b values)
+      (recordArgs effects dir.cursorBanks b (values.map Arg.literal)
+        (dispatchState (mainState dir stream (work.remaining.toNat-cost)))) := by
   have balance := dispatchState.balance (mainState.balance (dir := dir) (stream := stream)
     (Nat.le_of_lt funded)) (bodyCost.funded funded)
   have limit : 0 + arity.toNat ≤ 15 := by simpa using inputLimit parsed inputs
@@ -68,15 +85,16 @@ theorem LiteralEffects.shortFirst (model : LiteralEffects effects)
     split
     · rename_i empty
       have last : work.remaining.toNat - cost - 1 = 0 := empty.2
-      exact iff_of_true rfl (by omega)
+      rw [LoadBalance]; omega
     rename_i paid
     have remaining : work.remaining.toNat - cost - 1 ≠ 0 := fun h => paid ⟨batch, h⟩
-    rw [model.short read limit (dispatchState.balance balance
-      (fun h => remaining (balance.trans h)))]
-    change work.remaining.toNat - cost - 1 - 1 < _ ↔ _
+    refine LoadBalance.before ?_ (model.balance read limit (dispatchState.balance balance
+      (fun h => remaining (balance.trans h))))
+    simp only [dispatchState, mainState]
     omega
-  rw [if_neg (fun h => batch h.1), if_neg batch, if_neg batch, model.short read limit balance]
-  change work.remaining.toNat - cost - 1 < _ ↔ _
+  rw [if_neg batch, if_neg (fun h => batch h.1), if_neg batch]
+  refine LoadBalance.before ?_ (model.balance read limit balance)
+  simp only [dispatchState, mainState]
   omega
 
 end Preflight
