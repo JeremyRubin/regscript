@@ -5,6 +5,7 @@ import InputPrefixReject
 import InputPrefixMemoryLayout
 import InputReceiptBytes
 import WalkExecEarlyResult
+import WalkExecProgramBytes
 import VerifierFirstCall
 import VerifierReserved
 import VerifierMetered
@@ -369,6 +370,34 @@ def PooledAnswer (domain : Nat → Prop) (s : Cpu) (r : Registers)
       (result = none → Input.ZeroReceipt r a) ∧
       (r 16 ≠ 0 → ∀ receipt, result = some receipt → readReceipt a (r 16) = receipt)
 
+/-- Project the actual return register, balance and optional receipt onto
+    the caller-visible release observation, including every failure word. -/
+theorem PooledAnswer.observation {domain : Nat → Prop} {s : Cpu} {r : Registers}
+    {e : PooledEntry.Input} {ticks : UInt32} {svc : PooledEntry.Services}
+    (answer : PooledAnswer domain s r (PooledEntry.verifyInput e ticks svc)) :
+    let expected := PooledEntry.pooled e ticks svc
+    ∃ fuel t regs a, Link.Runs text fuel s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
+      Preserved r regs ∧ regs 10 = expected.ok.toNat ∧ Covers t a domain ∧
+      readLE a 4 (r 15) = expected.balance.toNat ∧
+      (r 16 ≠ 0 → readReceipt a (r 16) = expected.result) := by
+  obtain ⟨fuel, t, regs, a, run, ready, held, bit, ram, balance, failed, copied⟩ := answer
+  unfold PooledEntry.pooled
+  cases done : PooledEntry.verifyInput e ticks svc with
+  | none =>
+    rw [done] at bit balance failed
+    refine ⟨fuel, t, regs, a, run, ready, held, bit, ram, balance, ?_⟩
+    intro present
+    have zero := (failed rfl).words present
+    have first := zero 0 (by decide)
+    rw [Nat.add_zero] at first
+    unfold readReceipt
+    rw [first, zero 4 (by decide), zero 8 (by decide),
+      zero 12 (by decide), zero 16 (by decide)]
+    rfl
+  | some receipt =>
+    rw [done] at bit balance
+    exact ⟨fuel, t, regs, a, run, ready, held, bit, ram, balance, fun h => copied h receipt done⟩
+
 open Verifier.Pooled in
 /-- Use the deque result after free. Compare the balance and the optional
     public output all the way through both returns. The input and pooled
@@ -567,6 +596,10 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
 def SupportedMain (program : List UInt8) (ticks : UInt32) :=
   ∀ dir, preflightDecision program (Input.entryWork program.length ticks) = .inr dir →
     SourceRange (initialTest dir) [] 0 dir.main
+
+theorem SupportedMain.ofBytes {program : List UInt8} {ticks : UInt32}
+    (checked : programBytes program = true) : SupportedMain program ticks :=
+  programBytes.sound checked
 
 /-- Compare the real pooled entry, including its receipt construction.
     Authentication and workspace finalization are the observed outcomes.
@@ -914,6 +947,8 @@ theorem release_reserved_call {domain : Nat → Prop} {caller : Registers} {s : 
 end
 
 #print axioms release_receipt
+#print axioms PooledAnswer.observation
+#print axioms SupportedMain.ofBytes
 #print axioms pooled_after_deque
 #print axioms pooled_source_return
 #print axioms pooled_sources
