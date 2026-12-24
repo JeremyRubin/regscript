@@ -6,6 +6,7 @@ import InputPrefixMemoryLayout
 import InputReceiptBytes
 import WalkExecEarlyResult
 import WalkExecProgramBytes
+import WalkExecSpent
 import VerifierFirstCall
 import VerifierReserved
 import VerifierMetered
@@ -302,6 +303,14 @@ theorem release_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     ReleaseInterpreter.effects host
       ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
 
+/-- Require a main proof only if the first dispatch can be funded.
+    With no ticks left an empty main can succeed, while any nonempty
+    main must fail its first dispatch debit. -/
+def FundedMain (program : List UInt8) (work : CSource.Charge.Work)
+    (dir : ReleaseControl.Directory) :=
+  ∀ fee, ReleaseDirectory.parse program = some (dir, fee) → fee < work.remaining.toNat →
+    SourceRange (initialTest dir) [] 0 dir.main
+
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
@@ -324,7 +333,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-704 ∨
       dequeView caller 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
-    (ops : SourceRange (initialTest dir) [] 0 dir.main)
+    (ops : FundedMain program work dir)
     (remaining : length = pos + stream.length)
     (host : ReleaseMachine.Host) :
     let v := dequeView caller
@@ -334,11 +343,25 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
           (fun p => FreshSources domain v p dir (caller 11) program.length
             dataAddress rodata.length workspace slots width) m work
           (ReleaseInterpreter.run host program stream
-            work.remaining.toNat)) s :=
-  deque_sources entry ram input space header apart stack decision base counters outer
-    inactive gap endPtr ops remaining
-    ReleaseInterpreter.effects host
-      ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
+            work.remaining.toNat)) s := by
+  obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
+  by_cases stop : fee = work.remaining.toNat ∧ dir.main ≠ []
+  · rw [stop.1] at parsed
+    have failed : ReleaseInterpreter.run host program stream work.remaining.toNat = none :=
+      preflightDecision.depleted decision stop.2 parsed ReleaseInterpreter.effects noWork host stream
+    rw [failed]
+    apply (deque_main entry ram input space header).map
+    intro back run
+    exact run.finishSources input space header apart decision parsed base counters outer inactive
+      (SourceExecution.spent exec_finish walk_debit input.toDequeCaller stop.2)
+  have range : SourceRange (initialTest dir) [] 0 dir.main := by
+    by_cases empty : dir.main = []
+    · rw [empty]
+      exact .metered .nil
+    exact ops fee parsed (Nat.lt_of_le_of_ne enough (fun eq => stop ⟨eq, empty⟩))
+  exact deque_sources entry ram input space header apart stack decision base counters outer
+    inactive gap endPtr range remaining ReleaseInterpreter.effects host
+    ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
@@ -527,7 +550,7 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     (gap : p+workspaceSize slots width ≤ dequeView w 2-704 ∨ base+544 ≤ p)
     (endPtr : p+(4080+15*width) < 2^64)
     (supported : ∀ dir, preflightDecision program ⟨entry.spent, entry.remaining⟩ = .inr dir →
-      SourceRange (initialTest dir) [] 0 dir.main)
+      FundedMain program ⟨entry.spent, entry.remaining⟩ dir)
     (remaining : length = pos + stream.length)
     (machine : w 10 = base+64)
     (zero : readLE m 4 (w 10+24) = 0) (calls : readLE m 4 (w 10+28) = 0)
@@ -594,12 +617,12 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
 
 /-- A scan that returns directly needs no main execution witness. -/
 def SupportedMain (program : List UInt8) (ticks : UInt32) :=
-  ∀ dir, preflightDecision program (Input.entryWork program.length ticks) = .inr dir →
-    SourceRange (initialTest dir) [] 0 dir.main
+  let work := Input.entryWork program.length ticks
+  ∀ dir, preflightDecision program work = .inr dir → FundedMain program work dir
 
 theorem SupportedMain.ofBytes {program : List UInt8} {ticks : UInt32}
     (checked : programBytes program = true) : SupportedMain program ticks :=
-  programBytes.sound checked
+  fun dir live _ _ _ => programBytes.sound checked dir live
 
 /-- Compare the real pooled entry, including its receipt construction.
     Authentication and workspace finalization are the observed outcomes.
