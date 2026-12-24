@@ -2159,11 +2159,11 @@ pass over the records with execution of the decoded list. The
 [storage bound](lean/RegScript/CSource/Directory/CursorStorage.lean)
 accounts for cursor ages separately from memory slots.
 
-The earlier end-to-end proofs for `rs_verify` and `rs_verify_pooled`
-still assume batch-local cursors and the previous call format.
-See [current proof coverage](lean/README.md#coverage-of-the-current-release).
-[Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
-[Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
+The [verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean)
+compare the source models of `rs_verify` and `rs_verify_pooled` with
+the interpreter, including [receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean).
+The [coverage notes](lean/README.md#coverage-of-the-current-release)
+describe the checks and their assumptions.
 
 The [host proof](lean/RegScript/Scheduled.lean) tries raw authentication
 first and carries the original item length into pooled verification.

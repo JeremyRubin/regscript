@@ -18,21 +18,33 @@ checks the order of body scans and the remaining budget. The
 [cursor storage proof](RegScript/CSource/Directory/CursorStorage.lean)
 establishes separate limits for age storage and memory slots.
 
-From `lean/`, check the call model and its C reader dependencies with
+The [physical replay](RegScript/CSource/Batch/Walk.lean) checks that
+the scanner and execution use the same cursor bindings and argument
+registers. The [allocation proof](RegScript/CSource/Directory/Bounds.lean)
+bounds the bank request separately from the workspace ages. The
+[default queue](RegScript/CSourceDeclaredWorkspace.lean) keeps its
+length words in the workspace.
+
+The [Nano instruction proof](RegScript/Nano/Program/DataProgram.lean)
+covers main and the stored routines by induction on the remaining
+call depth. [Direct and batched calls](RegScript/Nano/Mounted/BatchAtom.lean)
+use the same directory and cursor file. [SIZE PROGRAM](RegScript/Nano/Values/SizeProgram.lean)
+reads the authenticated program length. The [receipt proof](RegScript/Nano/Program/Receipt.lean)
+compares all seven outputs with the release verifier.
+
+Run the following checks from `lean/` to rebuild and replay the release.
 
 ```sh
-lake build RegScript.ReleaseCalls RegScript.ReleaseRemaining \
-  RegScript.ReleaseReplayCorrect RegScript.ReleaseDepthWalk \
-  RegScript.CSource.Directory.Terminal RegScript.CSource.ExecRange.Step \
-  RegScript.CSource.Frame.Admission RegScript.CSource.Walk.Call
 lake exe generate_c --check
+lake build RegScript.Release
+lake env leanchecker --fresh RegScript.Release
+python3 -B -u check_source_changes.py
 ```
 
-The end-to-end verifier and Nano proofs below still depend on the
-earlier call format and per-batch cursor storage. Their physical
-storage and preflight proofs do not yet cover the current release.
-The whole-source coverage check also stops at the handwritten
-reduction helpers in `interpreter/packed.h`.
+The [reduction checks](RegScript/Verifier/Reduction.lean) recover the
+portable helpers from Clang and compare the complete generated source
+including the optional NEON loop. The SIMD arithmetic remains outside
+the semantic proof.
 
 The [proof review guide](PROOF_TRUST.md) traces the dependencies on
 Clang, handwritten semantics and host services. It shows which C
@@ -127,7 +139,7 @@ handwritten interpretation. The following paths are relative to
 | `ExecRange/` | [Admission and routine bounds](RegScript/ReleaseControl/Admission.lean), [dispatch](RegScript/CSource/ExecRange/Dispatch.lean), [execution step](RegScript/CSource/ExecRange/Step.lean), [live headers](RegScript/CSource/ExecRange/Header.lean), [branches](RegScript/CSource/ExecRange/Branch.lean), [repeats](RegScript/CSource/ExecRange/Repeat.lean) and [range induction](RegScript/CSource/ExecRange/Run.lean) |
 | `ExecRange/` callers | [Routine and main traces](RegScript/CSource/ExecRange/Invocation.lean), [returned states](RegScript/CSource/ExecRange/Declared.lean) and [interpreter comparison](RegScript/CSource/ExecRange/Projection.lean) |
 | `Batch/` | [Named imports](RegScript/CSource/Batch/Code.lean), [projection proofs](RegScript/CSource/Batch/Projection.lean), [joint decoder](RegScript/CSource/Batch/Decode.lean), [frame and argument reads](RegScript/CSource/Batch/Read.lean), [record scan](RegScript/CSource/Batch/Scan.lean) and [execution after admission](RegScript/CSource/Batch/Execution.lean) |
-| `Batch/` storage | [Peak update](RegScript/CSource/Batch/Peak.lean), [scan result](RegScript/CSource/Batch/Preflight.lean), [workspace](RegScript/CSource/Batch/Memory.lean), [exact request](RegScript/CSource/Batch/Request.lean), [allocation bounds](RegScript/CSource/Directory/Bounds.lean) and [cleanup](RegScript/CSource/Batch/Release.lean) |
+| `Batch/` storage | [Directory cursor count](RegScript/CSource/Batch/Peak.lean), [scan result](RegScript/CSource/Batch/Preflight.lean), [workspace](RegScript/CSource/Batch/Memory.lean), [exact request](RegScript/CSource/Batch/Request.lean), [allocation bounds](RegScript/CSource/Directory/Bounds.lean) and [cleanup](RegScript/CSource/Batch/Release.lean) |
 | `Batch/` execution | [Second pass capacity](RegScript/CSource/Batch/Capacity.lean), [bounded walk](RegScript/CSource/Batch/Walk.lean), [replay](RegScript/CSource/Batch/Replay.lean), [cursor bounds](RegScript/CSource/Batch/Footprint.lean), [live memory](RegScript/CSource/Physical/Shared.lean) and [combined replay](RegScript/CSource/Batch/Shared.lean) |
 | `Batch/` arguments | [Age arithmetic](RegScript/CSource/Batch/Age.lean), [saved pointer](RegScript/CSource/Batch/Borrow.lean), [register limit](RegScript/CSource/Batch/Destination.lean), [debit and write](RegScript/CSource/Batch/Transfer.lean) and [instruction services](RegScript/CSource/Batch/Services.lean) |
 | `Bank/` instructions | [Typed switch and age reader](RegScript/CSource/Bank/Decode.lean), [operand agreement](RegScript/CSource/Bank/Framing.lean), [age arithmetic](RegScript/CSource/Bank/Age.lean), [selector and debit](RegScript/CSource/Bank/Read.lean), [early rejection](RegScript/CSource/Bank/Write.lean) |
@@ -205,7 +217,7 @@ instruction back to the input.
 | --- | --- |
 | Which inputs reach the program? | [Original spend](RegScript/Nano/Raw/Spend.lean), [directory spans](RegScript/Nano/Directory/Spans.lean) and [scanner membership](RegScript/Nano/Program/Membership.lean) |
 | Which operations does a header select? | [Dispatch](RegScript/Nano/Presented/Walk.lean) combines instruction plans from `Walk/`. For example, follow a [bank instruction](RegScript/Nano/Walk/Bank.lean) into its [mounted read proof](RegScript/Nano/Mounted/BankRead.lean). |
-| Which bits can change? | [Register and bank layout](RegScript/Nano/Storage/StoreFrame.lean), [writes](RegScript/Nano/Storage/WriteSequence.lean) and [site cache](RegScript/Nano/Site/Cache.lean) |
+| Which bits can change? | [Register, bank and cursor layout](RegScript/Nano/Storage/StoreFrame.lean), [writes](RegScript/Nano/Storage/WriteSequence.lean) and [site cache](RegScript/Nano/Site/Cache.lean) |
 | How are the gates evaluated? | [Bit semantics](RegScript/Nano/Base.lean), [vector evaluator](RegScript/Nano/Circuit/Machine.lean) and [raw evaluation](RegScript/Nano/Raw/Evaluation.lean) |
 | Where is the historical codec? | [4HALF frame](RegScript/Nano/FourH/Frame.lean). The [release compact decoder](RegScript/ZstdABI.lean) has separate proofs. |
 
@@ -275,9 +287,9 @@ to see the executable specification reject it.
 | Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
 | Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Imported function](RegScript/CSource/Reserve/Entry.lean) · [Arithmetic](RegScript/Admission.lean) |
 | Scheduled transactions | Admission uses authenticated declarations and the physical witness sizes. A successful transaction spends the full block reservation and accounts for every tick as spent or remaining. [Ordered inputs](RegScript/ReleasePool.lean) · [Combined theorem](RegScript/ScheduledPool.lean) |
-| C verifier | The earlier standalone and pooled proofs compare acceptance and five work counters. They still assume per-batch cursor storage. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
+| C verifier | The standalone and pooled proofs compare acceptance and five work counters using the same cursor workspace throughout execution. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
 | SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Zero-round example and proof](PROOF_TRUST.md#where-can-c-hash-pricing-disagree-with-natural-numbers) · [Charge bounds](RegScript/Compute.lean) |
-| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The older proof uses a per-batch maximum to place the cursor ages before the region slots. [Arena and verifier body](RegScript/CSource/Physical/Body.lean) · [Routine execution](RegScript/CSource/ExecRange/Declared.lean) · [Directory spans](RegScript/Nano/Directory/Spans.lean) |
+| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The directory fixes the cursor bindings and the stored body addresses for nested calls. [Arena and verifier body](RegScript/CSource/Physical/Body.lean) · [Routine execution](RegScript/CSource/ExecRange/Declared.lean) · [Directory spans](RegScript/Nano/Directory/Spans.lean) |
 | Compact Zstd | For every tagged item and physical size, the C decoder model and executable Lean decoder agree with the wire model on rejection, output bytes and the sequence trace. [Decoding](RegScript/ZstdNativeDecode.lean) · [Four C entry points](RegScript/ZstdABI.lean) · [Proof scope](../studies/stark/zstd16/README.md#what-lean-proves) |
 
 The memory region proof checks that `EMPTY` starts with zero live cells and
