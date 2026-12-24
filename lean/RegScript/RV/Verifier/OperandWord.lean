@@ -14,7 +14,7 @@ set_option maxHeartbeats 1500000
 def word32 (bs : List UInt8) : Option (Nat × List UInt8) :=
   (RegScript.Header.readU32 (bs.map UInt8.toFin)).map fun q => (q.1, q.2.map UInt8.ofFin)
 
-variable {rd p n dst k : Nat} {m a : RAM} {bs : List UInt8}
+variable {rd p n dst stop k : Nat} {m a : RAM} {bs : List UInt8}
 
 theorem fin_bytes (h : OperandReader rd p n m bs) (i : Nat) (b : Byte)
     (found : (bs.map UInt8.toFin)[i]? = some b) :
@@ -28,10 +28,12 @@ theorem drop_bytes (bs : List UInt8) (k : Nat) :
   rw [← List.map_drop, List.map_map]
   exact List.map_id _
 
-theorem word_cursor (h : OperandReader rd p n m bs) (count : k ≤ bs.length)
-    (away : dst+4 ≤ rd ∨ rd+24 ≤ dst) (other : dst+4 ≤ p ∨ p+n ≤ dst)
+/-- Recover the unread suffix from the final cursor, even if the
+callee also updated an unrelated range such as a stack frame. -/
+theorem after_read (h : OperandReader rd p n m bs) (count : k ≤ bs.length)
+    (away : stop ≤ rd ∨ rd+24 ≤ dst) (other : stop ≤ p ∨ p+n ≤ dst)
     (index : readLE a 8 (rd+16) = n-bs.length+k)
-    (same : ∀ i, (i < rd+16 ∨ rd+24 ≤ i) → (i < dst ∨ dst+4 ≤ i) → a i = m i) :
+    (same : ∀ i, (i < rd+16 ∨ rd+24 ≤ i) → (i < dst ∨ stop ≤ i) → a i = m i) :
     OperandReader rd p n a (bs.drop k) := by
   have next := h.skip count
   have := h.remaining

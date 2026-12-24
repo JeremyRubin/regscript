@@ -25,7 +25,8 @@ theorem operand_word {image : List Nat} {base : Nat} (leaf : Link.Leaf image bas
     let parsed := OperandReader.word32 bs
     ∃ w a, Preserved v w ∧ w 10 = (if parsed.isSome then 1 else 0) ∧
       Link.AtPC image domain s (fuel+54) pc w a ∧
-      (∀ i, (i < rd+16 ∨ rd+24 ≤ i) → (i < dst ∨ dst+4 ≤ i) → a i = m i) ∧
+      readLE a 8 (rd+16) = n-bs.length + consumedDigits (bs.map UInt8.toFin) ∧
+      (∀ i, (i < rd+16 ∨ rd+24 ≤ i) → (parsed = none ∨ i < dst ∨ dst+4 ≤ i) → a i = m i) ∧
       ∀ x rest, parsed = some (x,rest) → OperandReader rd p n a rest ∧ readLE a 4 dst = x := by
   let wire := bs.map UInt8.toFin
   have total : n-bs.length+wire.length = n := by
@@ -43,8 +44,8 @@ theorem operand_word {image : List Nat} {base : Nat} (leaf : Link.Leaf image bas
   rw [reader, output] at done index word keep
   have eq : (OperandReader.word32 bs).isSome = (RegScript.Header.readU32 wire).isSome :=
     Option.isSome_map
-  refine ⟨w, _, abi, by rw [eq]; exact value, ⟨u, steps.append run, done⟩,
-    fun i lo hi => keep i lo (Or.inr hi), ?_⟩
+  refine ⟨w, _, abi, by rw [eq]; exact value, ⟨u, steps.append run, done⟩, index,
+    fun i lo hi => keep i lo (hi.imp_left (by simp [OperandReader.word32, wire])), ?_⟩
   intro x rest ok
   obtain ⟨⟨k, tail⟩, parsed, pair⟩ := Option.map_eq_some_iff.mp ok
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj pair
@@ -54,7 +55,7 @@ theorem operand_word {image : List Nat} {base : Nat} (leaf : Link.Leaf image bas
     rw [show wire.length = bs.length from List.length_map _]
     omega
   rw [suffix, show wire = bs.map UInt8.toFin by rfl, OperandReader.drop_bytes]
-  exact ⟨h.word_cursor count away other index (fun i lo hi => keep i lo (Or.inr hi)), written⟩
+  exact ⟨h.after_read count away other index (fun i lo hi => keep i lo (Or.inr hi)), written⟩
 
 end
 
