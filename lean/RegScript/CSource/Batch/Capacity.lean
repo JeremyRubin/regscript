@@ -1,63 +1,27 @@
-import RegScript.CSource.Batch.Limit
 import RegScript.CSource.Batch.Destination
 import RegScript.CSource.Batch.Execution
+import RegScript.ReleaseControl.Admission
 
 namespace RegScript.CSource.BatchScratch
 open ReleaseControl
 
-/-- A batch read under the restricted cursor budget is the same
-read with the ordinary budget. Its second pass sees exactly the
-same id table and payload boundary. -/
-private theorem batch_read {d : Directory} {k : Nat} {wire rest : Bytes} {b : ReleaseBatch.Batch}
-    (ok : ReleaseBatch.read d.routines.length d.banks.length
-      (520000 - (restricted d k).bankBytes) wire = some (b,rest)) :
-    ReleaseBatch.read d.routines.length d.banks.length (520000 - d.bankBytes) wire = some (b,rest) ∧
-    ∃ raw, ReleaseBatch.nativeRaw d.routines.length wire = some (raw,rest) ∧
-      raw.banks = b.banks ∧ raw.banks.length ≤ k ∧ BatchCursor.Named raw.arities := by
-  simp only [ReleaseBatch.read,bind,Option.bind_eq_some_iff] at ok
-  obtain ⟨⟨raw,rem⟩,found,b',decoded,eq⟩ := ok
-  cases eq
-  simp only [ReleaseBatch.Raw.decode,bind,Option.bind_eq_some_iff] at decoded
-  obtain ⟨_,room,_,ar,_,ids,items,recs,eq⟩ := decoded
-  cases eq
-  have space : 4 * raw.banks.length ≤ 520000 - (restricted d k).bankBytes := by
-    apply Classical.byContradiction
-    intro h
-    simp [guard,h,failure] at room
-  unfold restricted at space
-  dsimp only at space
-  have enough : 4 * raw.banks.length ≤ 520000 - d.bankBytes := by omega
-  have named : BatchCursor.Named raw.arities := by
-    by_cases h : raw.arities.all (fun b => b.toNat ≤ 15) = true
-    · simpa [BatchCursor.Named,List.all_eq_true] using h
-    · simp [guard,h,failure] at ar
-  refine ⟨?_,raw,by rw [ReleaseBatch.nativeRaw_eq,found],rfl,by omega,named⟩
-  simp only [ReleaseBatch.read,found,ReleaseBatch.Raw.decode,bind,Option.bind_some,
-    enough,ar,ids,recs]
-  rfl
+/-- The scan and replay select the same program-wide cursor and arity
+tables, including for batches in routine bodies. -/
+theorem replay_fits {d : Directory} {definition : Option Nat} {loops slots : Nat}
+    {h : UInt8} {wire rest : Bytes} {b : ReleaseBatch.Batch}
+    (read : frame d definition loops h wire = some (.special (.batch b) rest))
+    (fits : d.cursorBanks.length ≤ slots) (named : BatchCursor.Named (arities d)) :
+    b.banks = d.cursorBanks ∧ b.arities = arities d ∧
+      b.banks.length ≤ slots ∧ BatchCursor.Named b.arities := by
+  obtain ⟨sizes,banks,_⟩ := ReleaseBatch.read_records (batch_wire _ _ _ _ _ _ _ read)
+  exact ⟨banks,sizes,by rw [banks]; exact fits,by rw [sizes]; exact named⟩
 
-theorem frame_read {d : Directory} {k loops : Nat} {h : UInt8} {tail : Bytes} {f : Frame}
-    (ok : frame (restricted d k) false loops h tail = some f) :
-    frame d false loops h tail = some f := by
-  unfold frame at ok ⊢
-  by_cases call : h = 0x5c <;> simp only [call, if_true, if_false] at ok ⊢
-  · exact ok
-  by_cases batch : h = 0x5d <;> simp only [batch, if_true, if_false] at ok ⊢
-  · simp only [bind,Option.bind_eq_some_iff] at ok ⊢
-    obtain ⟨u,test,⟨b,rest⟩,read,eq⟩ := ok
-    exact ⟨u,test,(b,rest),(batch_read (d := d) (k := k) read).1,eq⟩
-  exact ok
-
-theorem replay_fits {d : Directory} {k loops : Nat} {h : UInt8} {tail rest : Bytes}
-    {b : ReleaseBatch.Batch}
-    (ok : frame (restricted d k) false loops h tail = some (.special (.batch b) rest)) :
-    ∃ raw, ReleaseBatch.nativeRaw d.routines.length tail = some (raw,rest) ∧
-      raw.banks = b.banks ∧ raw.banks.length ≤ k ∧ BatchCursor.Named raw.arities :=
-  (batch_read (d := d) (k := k) (ReleaseControl.batch_wire _ _ _ _ _ _ _ ok)).2
-
-theorem scanned {d : Directory} {code : List Instr} {slots : Nat}
-    (parsed : scan d false d.main = .code code) (fits : peak code ≤ slots) :
-    scanBytes (restricted d slots) false d.main.length ⟨0,0⟩ d.main = .complete :=
-  ((rangeBound d slots d.main.length 0 ⟨0,0⟩ d.main [] code parsed).mpr fits).2
+theorem scanned {d : Directory} {code : List Instr}
+    (parsed : scan d none d.main = .code code) :
+    scanBytes d none d.main.length ⟨0,0⟩ d.main = .complete := by
+  have status := scanBytes_eq d none d.main.length ⟨0,0⟩ 0 d.main []
+  change _ = (scan d none d.main).status at status
+  rw [parsed] at status
+  exact status
 
 end RegScript.CSource.BatchScratch
