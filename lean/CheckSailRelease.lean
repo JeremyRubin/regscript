@@ -1,5 +1,6 @@
 import RegScript.ReleaseInterpreter
 import VerifierBankLayout
+import VerifierPayment
 
 /-! Instantiate the standalone Sail proofs with the same services and
   main result as the Lake release build. The input condition includes
@@ -80,8 +81,32 @@ theorem deque_run {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     exact run.noWork exec_finish walk_debit input space separate decision empty
       ((closed d decision).resolve_left empty) ReleaseInterpreter.effects noWork host stream
 
+/- Use the actual release services for every literal debit and write.
+    The invoked routine is downstream of this result. -/
+open ReleaseBatch in
+theorem release_literals {domain : Nat → Prop} {v w caller : Registers} {s : Cpu} {m : RAM}
+    {pc backPC fuel workspace width p len : Nat} {id arity : UInt8}
+    {work : CSource.Charge.Work} {calls : UInt32} {bs rest banks : Bytes}
+    {values : List Bytes} {st : ReleaseMachine.State}
+    (visit : Writer v w) (entry : DequeCaller domain v caller pc)
+    (space : ArgSpace domain v workspace width p len)
+    (state : ArgState domain v w m workspace width p len id arity work calls bs st)
+    (args : Batch.Arguments text domain s batchId w backPC (poolBase v) fuel m (row v id.toNat) arity)
+    (read : readArgs banks.length arity.toNat bs = some (values.map Arg.literal, rest))
+    (positive : arity.toNat ≠ 0) (limit : arity.toNat ≤ 15)
+    (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width)
+    (host : ReleaseMachine.Host) (invoke : ReleaseControl.Invoke ReleaseMachine.State)
+    (ords : List Nat) (ifs : Nat) :
+    let effects := ReleaseControl.callEffects (ReleaseInterpreter.effects host) invoke ords ifs
+    Link.ThroughMoves text domain
+      (ArgPost text domain batchId v w backPC m workspace width p len id arity work calls 0 rest
+        (loadArgs effects banks (values.map Arg.literal) 0 st)) s :=
+  batch_literals visit entry space state args read
+    ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩ positive limit capacity
+
 end
 
+#print axioms release_literals
 #print axioms deque_run
 run_cmd auditExecution (allowPlatform := true)
 
