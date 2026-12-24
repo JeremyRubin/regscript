@@ -452,6 +452,18 @@ theorem pooled_source_return {domain : Nat → Prop} {s : Cpu} {r w : Registers}
   exact pooled_after_deque (answer := answer) entry machine zero calls blocks
     deque words (frame.keep preserved.stack) fixed pointer data
 
+def PooledExecution (domain : Nat → Prop) (s : Cpu) (r w : Registers) (m : RAM)
+    (base p slots width : Nat) (program : List UInt8) (dir : ReleaseControl.Directory)
+    (entry : PooledEntry.Receipt) (result : Option PooledEntry.Receipt) :=
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites (dequeView w) a (arenaReference (dequeView w) w m program
+        ⟨entry.spent, entry.remaining⟩) ∧
+        Input.PooledPaths domain back a base p slots width dir
+          (fun owner => FreshSources domain (dequeView w) owner dir (w 11) program.length
+            dataAddress rodata.length p slots width)
+          (fun cpu => PooledAnswer domain cpu r none)
+          (fun cpu owner => PooledFree domain cpu r w base p owner result)) s
+
 open Verifier.Pooled in
 /-- Check both verdicts from deque entry out through the pooled wrapper.
     A null allocation or failed workspace check still returns false. -/
@@ -480,16 +492,9 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     (workspace : readLE m 8 (base+32) = p)
     (overflow : readLE m 8 (p+4072) = 0) (external : readLE m 8 p = 0) :
     let answer := ReleaseInterpreter.run host program stream entry.remaining.toNat
-    Link.ThroughFills text domain (fun back =>
-      ∃ a, LocalWrites (dequeView w) a (arenaReference (dequeView w) w m program
-        ⟨entry.spent, entry.remaining⟩) ∧
-        Input.PooledPaths domain back a base p slots width dir
-          (fun owner => FreshSources domain (dequeView w) owner dir (w 11) program.length
-            dataAddress rodata.length p slots width)
-          (fun cpu => PooledAnswer domain cpu r none)
-          (fun cpu owner => PooledFree domain cpu r w base p owner
-            (if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry)
-             else none))) s := by
+    PooledExecution domain s r w m base p slots width program dir entry
+      (if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry)
+       else none) := by
   have top := input.top.trans fixed.sp
   have low := input.low
   have room := space.headerSize
