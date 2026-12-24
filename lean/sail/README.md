@@ -362,6 +362,28 @@ disjoint from the stack and cursor.
 
 ## Which parts of packed preflight run together?
 
+[`directory_code.preflight`](VerifierPreflight.lean) starts after bank
+decoding, at `0x10b18` for a nonempty routine directory in the release
+image. A zero count bypasses both descriptor loops. The proof needs a
+valid [header and bank prefix](WalkDescriptorPlan.lean), a matching
+[reader and registers](WalkDescriptorEntry.lean), and the
+[bank fields and program image](WalkDescriptorImage.lean).
+
+The [descriptor proof](WalkDescriptorDecode.lean) runs the linked
+ULEB32 and byte calls, including EOF and malformed encodings. It
+checks [extended arities](WalkDescriptorExtended.lean), [short return
+masks](WalkDescriptorPrefix.lean) and [explicit masks](WalkDescriptorMask.lean).
+The [peeled first row](WalkDescriptorLeading.lean) rejects a leading
+alias before reading the extension. This early check preserves the
+result of parsing the entire directory. [Later rows](WalkDescriptorRun.lean)
+can reuse a body but have independent signatures.
+
+[`directory_code.reject`](WalkDescriptorScan.lean) proves that a failed
+parse after the bank prefix returns false. A successful parse reaches
+the [span and scan proof](WalkSpanScan.lean). Both the parse rejection
+and [early scan return](WalkDescriptorScan.lean) need the saved caller
+frame. Neither assumes a table of decoded descriptors.
+
 [`span_preflight`](VerifierPreflight.lean) starts in `run_deque_program`
 after the descriptor pass. In the release image the first instruction
 is `0x10c40` with routines or `0x10ca8` without them. It assumes a
@@ -408,7 +430,7 @@ throughout the scans from the initial fields and the bounds on
 writes. [The early return proof](WalkSpanReturn.lean) additionally
 needs the [saved ABI frame](WalkDirectoryReturn.lean) and follows
 the status comparison through both stack adjustments and the return.
-Header, bank and descriptor decoding before this entry and execution
+The machine steps supplying the header and bank prefix and execution
 after complete preflight remain separate obligations.
 
 ## How far does the packed main scan run?

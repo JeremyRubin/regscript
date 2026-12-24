@@ -263,9 +263,15 @@ The following paths have proofs of execution for their stated inputs.
   selected bank before returning. Scan mode bypasses the age arena.
   This obligation covers one framing step. Constructing the directory
   and executing the selected operation are separate proof obligations.
-* [Packed preflight](sail/VerifierPreflight.lean) starts with a
-  successful [location parse](RegScript/ReleaseLocations.lean) and
-  [raw widths and arities in memory](sail/WalkSpanScan.lean). It
+* [Packed preflight](sail/VerifierPreflight.lean) starts after
+  [header and bank parsing](sail/WalkDescriptorPlan.lean). The
+  [combined theorem](sail/WalkDescriptorScan.lean) assumes matching
+  reader state, registers, program, constants and bank data. It
+  [decodes the descriptors](sail/WalkDescriptorLeading.lean) and
+  [derives the size and signature fields](sail/WalkDescriptorImage.lean).
+  A failed [location parse](RegScript/ReleaseLocations.lean) from
+  this point [returns false](sail/WalkDescriptorReject.lean) given
+  a saved caller frame. On success the [body loop](sail/WalkSpanScan.lean)
   resolves aliases, calls the linked reader for fresh bodies and
   main, and [derives the scanner inputs](sail/WalkDirectoryImage.lean).
   The [failed split](sail/WalkSpanReject.lean) proof requires the

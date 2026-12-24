@@ -111,8 +111,15 @@ supports the early return proof given a saved caller frame.
 the same proof back to the [body loop](../../lean/sail/WalkSpanStep.lean).
 Both layouts check the inlined alias copy, two calls to the linked
 `rs_take` and the [rejection path](../../lean/sail/WalkSpanReject.lean)
-for a truncated body. The input still includes the raw widths and
-arities produced by the preceding descriptor pass.
+for a truncated body.
+
+[`directory_code.preflight`](../../lean/sail/WalkDescriptorScan.lean)
+also checks the [descriptor pass](../../lean/sail/WalkDescriptorLeading.lean).
+The compiler peeled the first iteration. Both copies use the same
+[four call sequences](../../lean/sail/WalkDescriptorCalls.lean).
+Both layouts check each call, the first-width guard, the two return
+mask formats and the rejection branches. This proof starts after the
+bank table and derives the widths and arities from the reader.
 
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`
