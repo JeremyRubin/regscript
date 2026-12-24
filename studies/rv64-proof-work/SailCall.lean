@@ -2,7 +2,7 @@ import Checked
 import ReplayImage
 import BatchExecute
 import WalkScan
-import WalkEnd
+import WalkStack
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -207,6 +207,13 @@ theorem walk_end : WalkBatch.EndCode code walkStart := by
   constructor
   · intro op w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_stack : WalkBatch.Locate code walkStart := by
+  constructor
+  intro op w
+  rfl
 
 end
 
