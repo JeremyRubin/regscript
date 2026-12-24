@@ -34,6 +34,10 @@ variable {cost ticks rest more depth : Nat} {policy take : Nat}
 variable {dir : ReleaseControl.Directory} {stream : List UInt8}
   {workspace slots storage length fee : Nat}
 
+def meteredState (dir : ReleaseControl.Directory) (stream : List UInt8)
+    (work : Work) (fee cost ticks : Nat) :=
+  {mainState dir stream (work.remaining.toNat-fee-cost) with dispatched := ticks}
+
 theorem preflightDecision.metered {answers : Tests}
     (live : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
@@ -43,22 +47,28 @@ theorem preflightDecision.metered {answers : Tests}
     (model : MeteredEffects ((services {host with program}).located dir))
     (agrees : MatchesTests answers (mainState dir stream (work.remaining.toNat-fee))) :
     (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
-      work.remaining.toNat).isSome =
-      decide (cost ≤ (bodyCost work fee).remaining.toNat ∧ pos = length) := by
+      work.remaining.toNat) =
+      if cost ≤ (bodyCost work fee).remaining.toNat ∧ pos = length then
+        some (meteredState dir stream work fee cost ticks)
+      else none := by
   obtain ⟨_, defs, main, valid, enough, ready, scan⟩ := preflightDecision.complete live
   rw [parsed] at valid
   cases valid
   let e := (services {host with program}).located dir
-  rw [preflightDecision.accept live parsed ready scan services host stream]
+  unfold ReleaseInterpreter.runWithEffects
+  simp only [parsed, bind, Option.bind_some, guard, enough, ↓reduceIte, pure, ready, scan]
   rw [ReleaseReplay.range_eq dir none e _ dir.main.length 0 ⟨0,0⟩ dir.main [] main scan]
   simp only [ReleaseControl.execList, List.reverse_nil, Option.bind_some]
-  rw [ops.range model none _ (Nat.le_refl _) ⟨rfl, agrees⟩, meteredCost,
-    mainState.balance enough]
+  erw [ops.range model none _ (Nat.le_refl _) ⟨rfl, agrees⟩, meteredCost]
+  rw [bodyCost.remaining enough]
   split
   · rename_i funded
-    cases stream <;> simp [funded, mainState, remaining]
+    change cost ≤ work.remaining.toNat-fee at funded
+    cases stream <;> simp [funded, meteredState, mainState, remaining, failure]
   rename_i short
-  simp [short]
+  change ¬cost ≤ work.remaining.toNat-fee at short
+  rw [if_neg (fun h => short h.1)]
+  rfl
 
 theorem MeteredRange.finish {track : Prop} {answers : Tests}
     (ops : MeteredRange answers [] 0 dir.main cost ticks)
@@ -116,6 +126,8 @@ theorem MainEntry.metered
           work.remaining.toNat).isSome := by
   obtain ⟨_, _, _, parsed, _⟩ := preflightDecision.complete decision
   rw [preflightDecision.metered decision parsed ops remaining services host model (MatchesTests.immediate _)]
+  rw [apply_ite Option.isSome]
+  simp only [Option.isSome_some, Option.isSome_none]
   apply run.finish input arena apart decision parsed base counters
   intro back a owner calls walk stream shared ordinal
   have data : LiveFrames v a (mainReader dir) [] [] :=

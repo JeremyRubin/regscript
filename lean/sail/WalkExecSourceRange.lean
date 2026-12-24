@@ -86,7 +86,8 @@ theorem MainEntry.sources
   cases ops with
   | metered paid =>
     rw [preflightDecision.metered decision parsed paid remaining services host model
-      (.sources (mainState dir stream (work.remaining.toNat-fee)))]
+      (.sources (mainState dir stream (work.remaining.toNat-fee))), apply_ite Option.isSome]
+    simp only [Option.isSome_some, Option.isSome_none]
     obtain ⟨z, done, _⟩ := paid.finish before parsed input.toDequeCaller code linked stack
       (RangeInputs.sources input.toDequeCaller blocks reads) (fun _ _ => idle) live
     exact ⟨z, done⟩
