@@ -133,6 +133,16 @@ pass and scans. Both layouts check the transfers to the external
 `memset` and the continuations from its [host contract](../../lean/sail/Link/Fill.lean).
 The result stops at the caller on early return or just before execution.
 
+[`deque_arena`](../../lean/sail/VerifierBankLayout.lean) extends this
+proof to the [storage decision](../../lean/sail/WalkArenaSelect.lean).
+Both layouts check the register clear, resident payload address,
+allocator targets and arguments. [`deque_allocate`](../../lean/sail/VerifierBankLayout.lean)
+checks return from either allocator. A null result writes the workspace
+error and returns false. [Success](../../lean/sail/WalkArenaStorage.lean)
+reaches cursor setup. The [host model](../../lean/sail/WalkArenaAllocation.lean)
+covers allocator results on the mapped domain. Freshness of successful
+allocations remains a host responsibility.
+
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`
 call locates a candidate in the reordered image. Both layouts check

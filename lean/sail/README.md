@@ -375,8 +375,9 @@ including truncated programs and explicit bank tables.
 * A malformed program or failed debit returns false. A preflight
   success marker returns true. Both restore the caller's saved registers.
 * A complete scan reaches `0x10df4` with the frame live. The
-  [outcome](WalkLayoutOutcome.lean) records the depth summaries
-  for the definitions. Execution after this point remains open.
+  [outcome](WalkLayoutOutcome.lean) retains the depth summaries and
+  [directory in RAM](WalkRuntimeDirectory.lean), including the program
+  addresses, routine spans, return masks, cursor bindings and bank rows.
 
 The ELF imports `memset` at `0x40004`. [ThroughFills](Link/Fill.lean)
 requires a Sail run to the import, a mapped destination and a checked
@@ -384,6 +385,30 @@ return address. The proof continues for every ABI-preserving return
 with the specified bytes filled. A [concrete witness](Link/Fill.lean)
 shows such returns exist. The external library instructions are
 outside the proof.
+
+[`deque_arena`](VerifierBankLayout.lean) extends the same entry proof
+with a [mapped workspace](WalkArenaWorkspace.lean). Its slot count
+includes 15 registers and up to 1000 preallocated stack cells.
+The cell width may be 1 through 520 bytes. After a complete scan
+the verifier [clears the 30 length bytes](WalkArenaClear.lean).
+The [storage choice](WalkArenaSelect.lean) follows from the directory
+and workspace header. The omitted table requires 520000 payload bytes.
+
+| Bank layout | Linked behavior |
+| --- | --- |
+| Any array | Request `calloc(1, size)` even if the workspace has room |
+| No arrays and `size ≤ preallocated cells × cell width` | Use the payload just beyond the named registers and keep a null owner |
+| No arrays and too little space | Request `malloc(size)` |
+
+[`deque_allocate`](VerifierBankLayout.lean) follows both allocator
+links. A [null result](WalkArenaFailure.lean) sets the workspace error
+and returns false. [Successful paths](WalkArenaStorage.lean) reach
+`0x11014` with the storage and owner pointers. The
+[host contract](WalkArenaAllocation.lean) allows arbitrary initial
+bytes from malloc and requires zeros from calloc. It gives each
+return a [concrete Sail witness](Link/Host.lean). The caller must
+supply fresh mapped storage for later use and show separation from
+the live frame. The libc bodies and execution loop remain open.
 
 [`header_preflight`](VerifierBankLayout.lean) starts at `0x10824` in
 the release image, just after the caller installs the deque pointer.

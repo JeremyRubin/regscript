@@ -271,7 +271,24 @@ The following paths have proofs of execution for their stated inputs.
   [declared bank loop](sail/WalkExplicitRun.lean) proves the early
   cursor check, the division guard and the memory state needed
   by descriptor parsing. [The composed proof](sail/WalkDequePreflight.lean)
-  reaches a Boolean return or the start of execution.
+  reaches a Boolean return or the start of execution. At the latter
+  boundary the [live directory](sail/WalkRuntimeDirectory.lean)
+  retains the original bytes and addresses, bank records, spans,
+  cursor bindings and return masks.
+* [`deque_arena`](sail/VerifierBankLayout.lean) also requires a
+  [workspace](sail/WalkArenaWorkspace.lean) separate from the stack
+  and machine, with the specified resident slot count and cell width.
+  It checks the register-length clear, the [capacity calculation](sail/WalkArenaCapacity.lean)
+  and the [choice](sail/WalkArenaSelect.lean) between resident storage,
+  malloc and calloc. [`deque_allocate`](sail/VerifierBankLayout.lean)
+  checks both allocator continuations including the error store and
+  caller return on failure. The [host model](sail/WalkArenaAllocation.lean)
+  allows any 64-bit return and arbitrary malloc contents. It requires
+  calloc to clear the allocated bytes. A [finite map witness](sail/Link/Host.lean)
+  realizes the return on the existing mapped domain. Before using
+  new storage the caller must establish mapping, address bounds and
+  freshness. [Spill preservation](sail/WalkArenaStorage.lean) uses
+  separation from the stack. Allocator internals remain trusted.
 * The initial clear and the cursor fills use the ELF's external
   `memset`. [ThroughFills](sail/Link/Fill.lean) checks the actual
   transfers, range and link. It quantifies over ABI-preserving
