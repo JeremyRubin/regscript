@@ -2,6 +2,7 @@ import WalkExecAllOrdinarySteps
 import WalkExecAllBank
 import WalkExecAllBase
 import WalkExecAllEffect
+import WalkExecAllConstant
 
 /-! Ordinary packed operations enter their linked bodies with the
   operand reader positioned after the kind byte. The scanner gives
@@ -33,7 +34,7 @@ structure OrdinaryBodies (e : Main) (data : Payload) (effects : ReleaseControl.E
     BaseStep e data effects defs basePC k pos b args rest
   constant : ∀ {k pos b args rest}, handler b = 78 → b.toNat / 16 = 2 →
     ReleaseConstantFields.frame (args ++ rest) = some (.op args rest) →
-    ReleaseConstantFields.Shape args → OrdinaryStep e data effects defs k pos b args rest
+    ReleaseConstantFields.Shape args → ConstantBody e data effects defs policyPC k pos b args rest
   effect : ∀ {k pos b kind args rest}, handler b = 226 → Effect.handles b →
     ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
     ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
@@ -69,15 +70,18 @@ private theorem PackedBody.step
 theorem OrdinaryBodies.other
     (bodies : OrdinaryBodies e data effects defs base policy slice product)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
-    (dispatch : BaseDispatch e.text e.bytes e.addr e.start base) (room : 1728 ≤ e.v 2)
+    (dispatch : BaseDispatch e.text e.bytes e.addr e.start base)
+    (constant : ConstantCode e.text e.start policy) (room : 1728 ≤ e.v 2)
     (address : e.addr = 0x1b078)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
     OrdinaryOther e data effects defs := by
-  refine ⟨?_, bodies.constant, ?_, ?_, ?_, ?_⟩
+  constructor
   · intro k pos b args rest go fields
     exact BaseStep.paid (bodies.base go fields) dispatch entry room go fields
+  · intro k pos b args rest go family read shape
+    exact ConstantBody.step (bodies.constant go family read shape) constant entry space go family shape
   · intro k pos b kind args rest go family assigned verify reserved read
     exact EffectBody.step (bodies.effect go family assigned verify reserved read)
       control entry space family assigned

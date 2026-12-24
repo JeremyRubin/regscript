@@ -3,6 +3,7 @@ import WalkExecAllOrdinaryBodies
 import WalkExecAllMove
 import VerifierReplay
 import VerifierExecBaseEntry
+import WalkExecConstantLinked
 import VerifierPushRoute
 import WalkExecAllPush
 
@@ -92,7 +93,7 @@ theorem Remaining.handlers
     exact PushBody.step bodies.push ctrl rfl linked.control linked.move linked.linked linked.access
       push_route env.stack push
   refine Cells.handlers ctrl linked.control linked.branch meter parsed ⟨?_, ?_⟩
-  · exact fun read => core.step (bodies.ordinary.other linked.control exec_base_dispatch
+  · exact fun read => core.step (bodies.ordinary.other linked.control exec_base_dispatch exec_constant
       env.room rfl linked.packed entry env.stack) read
   exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
