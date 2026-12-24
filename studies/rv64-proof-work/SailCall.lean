@@ -18,7 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
-import WalkExecRun
+import WalkExecEmptyPaths
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1252,6 +1252,43 @@ theorem deque_main {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       MainEntry text domain back (dequeView caller) caller pc m routineScanSite walkStart
         program dataAddress rodata workspace slots width work) s :=
   deque_start.main layout_code arena_start exec_code entry ram input space data
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem exec_exit : WalkBatch.Preflight.ExecExit code routineScanSite := by
+  constructor
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem exec_finish : WalkBatch.Preflight.ExecFinish text routineScanSite walkStart :=
+  ⟨replay_image, walk_entry, walk_pop, walk_end, exec_exit, deque_exit⟩
+
+open WalkBatch.Preflight in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_empty {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width length pos : Nat} {program : List UInt8}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (data : ArenaHeader m workspace slots width)
+    (decision : preflightDecision program work = .inr dir) (empty : dir.main = [])
+    (stream : StreamCounters (dequeView caller) m length pos) :
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites (dequeView caller) a (arenaReference (dequeView caller) caller m program work) ∧
+        EmptyPaths text domain back (dequeView caller) caller pc a routineScanSite workspace
+          slots width dir (decide (pos = length))) s :=
+  (deque_main entry ram input space data).map
+    (fun _ run => run.empty exec_finish input space decision empty stream)
 
 end
 
