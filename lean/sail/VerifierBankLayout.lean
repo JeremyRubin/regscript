@@ -1,5 +1,5 @@
 import VerifierPreflight
-import WalkExplicitTestCode
+import WalkExplicitPlaceCode
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -109,6 +109,16 @@ theorem layout_test : WalkBatch.Preflight.BankTest code routineScanSite := by
   · intro op w; rfl
   · decide +kernel
   · rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem layout_placement : WalkBatch.Preflight.BankPlacement code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 
