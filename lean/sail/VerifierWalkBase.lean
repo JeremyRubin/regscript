@@ -1,6 +1,6 @@
 import VerifierWalk
 import WalkShared
-import WalkTake
+import WalkSpecial
 
 /-! Link the base operand paths of walk_step to the release scanner. -/
 namespace RegScript.RV64.SailProof
@@ -71,6 +71,11 @@ theorem walk_take : WalkBatch.TailTake text walkStart baseSite.take := by
   refine ⟨walk_scan_exit, base_scan.take, ?_, ?_⟩
   · intro op w; rfl
   · decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_digits : WalkBatch.Digits text walkStart baseSite.take :=
+  ⟨walk_take, fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)
 

@@ -6,7 +6,7 @@ import WalkLoopScan
 import WalkLoopRun
 import BaseScan
 import WalkShared
-import WalkTake
+import WalkSpecial
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -489,6 +489,11 @@ theorem walk_take : WalkBatch.TailTake text walkStart baseSite.take := by
   refine ⟨walk_scan_exit, base_scan.take, ?_, ?_⟩
   · intro op w; rfl
   · decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_digits : WalkBatch.Digits text walkStart baseSite.take :=
+  ⟨walk_take, fun _ _ => rfl⟩
 
 end
 
