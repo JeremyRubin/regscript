@@ -83,11 +83,11 @@ theorem Instruction.store
   let z := PolicyOp.Move.charged t a cur.len (sel::bs) work p 1
   let out := CellWrite.residentRAM (CellWrite.saved u z) workspace width (b.toNat % 16) p 1
   have cellWrites : CellWrites v workspace width (b.toNat % 16) out z :=
-    .resident space.room (by omega)
+    .resident space.room (by omega) arena.widthBound.1
   have read : ReadStep v z m := fun k stack pos fee =>
     (paid k stack pos fee).trans (kind k (by omega) pos)
   have saved : WalkSpills v out a := fun k h =>
-    (cellWrites.spills small arena space k h).trans (spills k h)
+    (cellWrites.spills small space k h).trans (spills k h)
   have done := cellWrites.executed small arena entry space apart charged
   obtain ⟨frames', idle'⟩ := cellWrites.live small arena entry space
     (live.read (f := (cur.afterId program).afterId program) entry read rfl)
@@ -97,10 +97,10 @@ theorem Instruction.store
   intro back copied
   have status := frame.verifyStatus code.effect saved copied.returned
   have loop := status.more code.driver.status code.driver.image
-  refine ⟨out, (cellWrites.store small arena.widthBound.1).trans read.range.store,
+  refine ⟨out, (cellWrites.store small).trans read.range.store,
     ⟨loop.nested code.driver entry done deep, frames'⟩, ?_, idle'⟩
   exact cellWrites.registers small arena space entry old (read.ordinary entry ordinary)
-    copied.length copied.bytes
+    arena.widthBound.1 copied.length copied.bytes
 
 end
 

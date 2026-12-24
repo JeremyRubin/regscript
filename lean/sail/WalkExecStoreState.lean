@@ -34,13 +34,13 @@ theorem CellWrites.executed (same : CellWrites v workspace width index a m)
   have tables := apart.rom
   unfold AwayFromWorkspace workspaceSize at input tables
   have data := state.driver.data
-  have stack := fun k => same.stack (k := k) small arena space
+  have stack := fun k => same.stack (k := k) small space
   have machine := fun k => same.machine (k := k) small arena entry
   have kept : DriverData domain v a origin program count := by
     refine ⟨data.bytes.keep ?_, (read_same _ _ ?_).trans data.programBase,
       (read_same _ _ ?_).trans data.pool, data.directory.fits, data.directory.small,
       (read_same _ _ ?_).trans data.directory.size, data.directory.mapped⟩
-    · exact fun k lo hi => same.keep small arena.widthBound.1 (by omega) (by omega) (by omega)
+    · exact fun k lo hi => same.keep small (by omega) (by omega) (by omega)
     · exact fun k lo hi => machine k (by omega) (by omega)
     · exact fun k lo hi => machine k (by omega) (by omega)
     unfold poolBase
@@ -60,7 +60,7 @@ theorem CellWrites.executed (same : CellWrites v workspace width index a m)
   · exact fun k lo hi => stack k (by omega) (by omega)
   · exact fun k lo hi => stack k (by omega) (by omega)
   · exact fun k lo hi => stack k (by omega) (by omega)
-  exact fun k lo hi => same.keep small arena.widthBound.1 (by omega) (by omega) (by omega)
+  exact fun k lo hi => same.keep small (by omega) (by omega) (by omega)
 
 theorem CellWrites.live (same : CellWrites v workspace width index a m)
     (small : index < 15) (arena : ArenaSpace domain v workspace slots width)
@@ -68,7 +68,7 @@ theorem CellWrites.live (same : CellWrites v workspace width index a m)
     (space : MoveSpace domain v origin size romSize workspace width)
     (data : LiveFrames v m cur frames ids) (idle : Inactive v m ids) :
     LiveFrames v a cur frames ids ∧ Inactive v a ids := by
-  have stack := fun k => same.stack (k := k) small arena space
+  have stack := fun k => same.stack (k := k) small space
   have active : readLE a 1 (v 10+73) = readLE m 1 (v 10+73) :=
     read_same _ _ fun k lo hi => same.machine small arena entry (by omega) (by omega)
   refine ⟨⟨data.level, data.stack.keep data.small data.limited ?_,

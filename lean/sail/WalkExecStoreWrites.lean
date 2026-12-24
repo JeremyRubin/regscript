@@ -36,8 +36,8 @@ theorem StoreWrites.trans (last : StoreWrites v workspace width z a)
     (last k sp pos fee flags lengths payload).trans (first k sp pos fee flags lengths payload)
 
 theorem CellWrites.store (same : CellWrites v workspace width index a m)
-    (small : index < 15) (positive : 0 < width) : StoreWrites v workspace width a m :=
-  fun k sp _ _ _ lengths payload => same.keep small positive (by omega) lengths payload
+    (small : index < 15) : StoreWrites v workspace width a m :=
+  fun k sp _ _ _ lengths payload => same.keep small (by omega) lengths payload
 
 theorem StoreWrites.machine (same : StoreWrites v workspace width a m)
     (arena : ArenaSpace domain v workspace slots width) (entry : DequeCaller domain v caller pc)

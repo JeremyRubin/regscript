@@ -1,6 +1,6 @@
 import WalkExecStoreCell
 
-/-! After a one-byte resident MOVE, every other register still
+/-! After a resident MOVE, every other register still
   reads its previous value, including any live shadow values. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
@@ -24,7 +24,7 @@ private theorem disjointCells {i j : Nat} (ordered : i < j) :
 
 theorem CellWrites.other {i : Nat} {flag : Bool} {value : Bytes}
     (same : CellWrites v workspace width index a m)
-    (small : index < 15) (arena : ArenaSpace domain v workspace slots width)
+    (small : index < 15)
     (space : MoveSpace domain v origin size romSize workspace width)
     (slot : SlotValue v m workspace width i flag value) (valid : i < 15) (other : i ≠ index) :
     SlotValue v a workspace width i flag value := by
@@ -32,7 +32,6 @@ theorem CellWrites.other {i : Nat} {flag : Bool} {value : Bytes}
   · have bound := CellWrite.residentBound (width := width) valid
     have gap := space.cells
     have := space.room
-    have := arena.widthBound.1
     have fits : value.length ≤ width := slot.fits
     apply slot.keep
     · intro k lo hi
@@ -48,23 +47,23 @@ theorem CellWrites.other {i : Nat} {flag : Bool} {value : Bytes}
   apply slot.keep
   · intro k lo hi
     simp only [regLength, ↓reduceIte] at lo hi
-    exact same.stack small arena space (by omega) (by omega)
+    exact same.stack small space (by omega) (by omega)
   intro k lo hi
   simp only [regBytes, ↓reduceIte, CellWrite.payload] at lo hi
-  exact same.stack small arena space (by omega) (by omega)
+  exact same.stack small space (by omega) (by omega)
 
-theorem CellWrites.registers {x : UInt8}
+theorem CellWrites.registers {value : Bytes}
     (same : CellWrites v workspace width index a m)
     (small : index < 15) (arena : ArenaSpace domain v workspace slots width)
     (space : MoveSpace domain v origin size romSize workspace width)
     (entry : DequeCaller domain v caller pc) (regs : CallRegisters v m workspace width file)
-    (ordinary : ordinarySlot v m index)
-    (length : readLE a 2 (workspace+2016+2 * index) = [x].length)
-    (data : ∀ i b, [x][i]? = some b → a (CellWrite.residentPtr workspace width index + i) = b) :
-    CallRegisters v a workspace width (fun r => if r.val = index then [x] else file r) := by
+    (ordinary : ordinarySlot v m index) (fits : value.length ≤ width)
+    (length : readLE a 2 (workspace+2016+2 * index) = value.length)
+    (data : ∀ i b, value[i]? = some b → a (CellWrite.residentPtr workspace width index + i) = b) :
+    CallRegisters v a workspace width (fun r => if r.val = index then value else file r) := by
   have gap := space.cells
   have := space.room
-  have stack := fun k => same.stack (k := k) small arena space
+  have stack := fun k => same.stack (k := k) small space
   have machine := fun k => same.machine (k := k) small arena entry
   have flags : readLE a 2 (v 2+10056) = readLE m 2 (v 2+10056) :=
     read_same _ _ fun k lo hi => stack k (by omega) (by omega)
@@ -76,7 +75,7 @@ theorem CellWrites.registers {x : UInt8}
   · exact fun k lo hi => machine k (by omega) (by omega)
   · exact fun k lo hi => stack k (by omega) (by omega)
   · exact fun k lo hi => machine k (by omega) (by omega)
-  · exact fun k lo hi => same.keep small arena.widthBound.1 (by omega) (by omega) (by omega)
+  · exact fun k lo hi => same.keep small (by omega) (by omega) (by omega)
   · intro r
     unfold ordinarySlot dirtyBit
     rw [flags, dirty]
@@ -87,10 +86,10 @@ theorem CellWrites.registers {x : UInt8}
   · rename_i hit
     subst index
     rw [regs.view.clean r ordinary]
-    refine ⟨arena.widthBound.1, length, ?_⟩
+    refine ⟨fits, length, ?_⟩
     intro i b found
     simp [regBytes, readLE, data i b found]
-  exact same.other small arena space (regs.view.live r) r.isLt (by assumption)
+  exact same.other small space (regs.view.live r) r.isLt (by assumption)
 
 end
 
