@@ -17,13 +17,14 @@ variable {domain : Nat → Prop} {m : RAM}
   {bs : List UInt8}
 
 def Cleared (domain : Nat → Prop) (m : RAM) (storage size : Nat) :=
-  Mapped domain size storage ∧ ∀ k, storage ≤ k → k < storage+size → m k = 0
+  storage+size < 2^64 ∧ Mapped domain size storage ∧ ∀ k, storage ≤ k → k < storage+size → m k = 0
 
-theorem Placement.initialValue (placed : Placement b size) (small : storage+size < 2^64)
+theorem Placement.initialValue (placed : Placement b size)
     (cleared : Cleared domain m storage size)
     (away : out+16 ≤ storage ∨ storage+size ≤ out)
     (valid : index < b.capacity) :
     Stored domain m out 0 index (slotPtr storage b index) b b.zeroValue := by
+  obtain ⟨small, cleared⟩ := cleared
   obtain ⟨lo, hi⟩ := placed.slot (storage := storage) valid
   by_cases fixed : b.stride = b.width
   · rw [show b.zeroValue = List.replicate b.width 0 by
@@ -56,7 +57,7 @@ theorem Placement.initialValue (placed : Placement b size) (small : storage+size
   · intro i x found; simp at found
   simp only [List.length_nil]; omega
 
-theorem Placement.fresh (placed : Placement b size) (small : storage+size < 2^64)
+theorem Placement.fresh (placed : Placement b size)
     (cleared : b.array = true → lengths = 0 ∧ Cleared domain m storage size)
     (away : out+16 ≤ storage ∨ storage+size ≤ out)
     (data : Row domain m row storage b 0 b.count) :
@@ -76,7 +77,7 @@ theorem Placement.fresh (placed : Placement b size) (small : storage+size < 2^64
     split at pos <;> simp_all
   obtain ⟨rfl, zero⟩ := cleared array
   have live := Nat.lt_of_lt_of_le pos placed.count
-  exact placed.initialValue small zero away (wrapped.small placed.capacity live)
+  exact placed.initialValue zero away (wrapped.small placed.capacity live)
 
 end
 
