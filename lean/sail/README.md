@@ -265,6 +265,54 @@ instruction locations in this link. They let the reader proofs above
 run with the verifier's own branch targets. They do not assume that
 a matching function name implies a matching implementation.
 
+### Which pooled checks precede the deque?
+
+[`pooled_control`](../CheckSailRelease.lean) starts at instruction
+offset 110 in `verify_input`. The witness loop has supplied the physical
+size, decoded span, control, optional annex, stream descriptor and
+saved arguments. The proof assumes the [caller stack](InputPooled.lean),
+[memory layout](InputDebitLayout.lean) and mapped public destinations.
+It uses the stream length because this main subset reads no stream bytes.
+
+* For admissible inputs, the [control checks](InputAuthLeaf.lean)
+  read the `0xdb` tag and the [gate](InputAuthGate.lean) checks the
+  16,000,000 tick cap and 16-fold expansion bound. The [indirect
+  call](InputAuthRun.lean) delivers the verifier context and all three
+  spans. The bytes at those addresses agree with the release input.
+* The [callback contract](InputCallback.lean) allows either Boolean
+  reply. It requires the ABI and all mapped bytes to survive. A false
+  reply returns immediately. On true, [initialization](InputSetupRun.lean)
+  reaches the imported `memset` and fills in the machine and stream.
+* The [program debit](InputDebitRun.lean) compares `ceil(bytes / 8)`
+  with the unsigned balance. Equality funds the program with zero
+  ticks left. On a shortfall the verifier runs workspace cleanup
+  and returns false. Otherwise it stores both work words and calls
+  the deque with the decoded pointer and byte count.
+* [`pooled_program`](../CheckSailRelease.lean) compares these outcomes
+  with `PooledEntry.verifyInput`. Funded execution uses the
+  [source subset](#how-far-does-execution-agree-with-the-release-interpreter)
+  and the same allocation, fill and free contracts as `pooled_sources`.
+
+[`pooled_invalid`](../CheckSailRelease.lean) assumes earlier sizing and
+annex checks passed. A [bad control length or non-declared tag](InputControl.lean),
+high tick balance or excessive expansion returns false with zero balance.
+This case needs no host reply or directory scan.
+
+### Where does direct compact Zstd execution stop?
+
+The [linked wrapper](ZstdEntry.lean) rejects requests above 128 KiB.
+For a positive in-range request with nonnull work and output pointers,
+the proof follows the external clear, both stack frames and the
+[prefix reader](ZstdPrefix.lean). A [size mismatch](ZstdMismatch.lean)
+returns false through both frames. A matching prefix implies a null
+page tape and reaches [`compressed_block`](ZstdInvoke.lean).
+
+The [post-block proof](ZstdAfterBlock.lean) starts at the block return
+with preserved ABI registers and live frame bytes. A successful block
+also has to report exactly the requested output position. The block
+body, the paged path and the connection to the pooled verifier remain
+open.
+
 ## How does packed batch dispatch use a reader?
 
 The [batch ID proof](BatchId.lean) starts at word 2799 of the
@@ -578,6 +626,16 @@ from new storage. The host must preserve live caller memory over
 On the last path a supplied output gets the entire release receipt.
 The false paths make no claim about the caller's output bytes.
 The earlier code that clears them is outside this theorem.
+
+The separate [MOVE handler proof](PolicyDataLiteral.lean) starts
+at policy entry with kind 21. The [release binding](PolicyDataBound.lean)
+covers all selectors 16 through 31 and destinations 0 through 14
+with a clear preservation bit. With no work the handler fails.
+Otherwise it charges one unit and writes the selected byte and
+length one under the `memmove` contract. The policy and cell frames
+need 624 and 64 bytes respectively below policy entry. Including the
+walker's 80 bytes brings that depth to 768 bytes, above the 704 used
+by the current source theorem. MOVE is still outside that theorem.
 
 [VERIFY](WalkExecVerifyRun.lean) reads a selector with the shared
 [operand reader](SourceOperand.lean). The policy handler charges

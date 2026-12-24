@@ -172,9 +172,33 @@ The following paths have proofs of execution for their stated inputs.
   `free` must preserve the spill area, receipt, live caller bytes and
   workspace fields used at return. A [null allocation](sail/InputAllocation.lean)
   bypasses `free` and returns false with zero balance. The comparison
-  starts after authentication and the program debit. Public entry,
-  the failure output buffer, overflow cleanup and external providers
-  remain open.
+  starts after authentication and the program debit.
+* [`pooled_control` and `pooled_invalid`](CheckSailRelease.lean) start at
+  the control check inside `verify_input`. The [witness state](sail/InputAuth.lean)
+  already contains the measured physical size and selected spans.
+  The proofs assume the earlier sizing and annex checks succeeded.
+  They compare control, budget and expansion failures with admission.
+  On admissible inputs the [callback](sail/InputCallback.lean) gets the
+  mapped program, control and annex bytes. Both host replies are covered,
+  assuming ABI preservation and unchanged mapped memory. No claim is
+  made about the host's choice. The [initialization](sail/InputSetupRun.lean)
+  uses the external clear contract. The [debit](sail/InputDebitRun.lean)
+  supplies the deque inputs or returns failure. The comparison uses
+  `PooledEntry.verifyInput` with the observed reply and workspace status.
+  It requires the source subset for funded execution, a resident workspace
+  and the declared [stack and data bounds](sail/InputDebitLayout.lean).
+  Public entry through witness processing, the failure output buffer,
+  overflow cleanup and external providers remain open.
+* [Literal MOVE](sail/PolicyDataLiteral.lean) covers an empty budget
+  and a funded one-byte write to an ordinary resident register at
+  policy entry, with an external `memmove` contract. The traversal
+  and receipt comparison still exclude MOVE.
+* [Direct compact Zstd](sail/ZstdInvoke.lean) reaches the block call
+  on a matching prefix for positive requests up to 128 KiB with
+  nonnull work and output. A [mismatch](sail/ZstdMismatch.lean)
+  returns false. The [continuation](sail/ZstdAfterBlock.lean)
+  assumes an ABI-preserving block return and intact live frame bytes.
+  The block's execution and paged decoder are still open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
   reads. [Embedding](sail/VerifierLeaf.lean) checks all four bodies
@@ -513,9 +537,10 @@ device accesses are modeled.
 
 ## Linked RV64 helpers
 
-**35 of the 161 generated functions have proofs about linked machine
-bytes.** This covers 17 generated verifier functions and 18 of 31 compact
-Zstd functions. A function count gives no estimate of the fraction of
+The helper inventory below covers **35 of the 161 generated functions**,
+including 17 generated verifier functions and 18 of 31 compact Zstd
+functions. It counts the helper proofs separately from the linked Sail
+paths above. A function count gives no estimate of the fraction of
 the execution paths or code size covered. In particular, neither
 `rs_verify` nor `z16_decode_p2` has an end-to-end binary proof.
 
