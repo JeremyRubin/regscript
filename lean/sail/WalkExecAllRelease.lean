@@ -5,7 +5,8 @@ import VerifierReplay
 import WalkExecAllBaseLinked
 import WalkExecConstantLinked
 import VerifierPushRoute
-import WalkExecAllPush
+import WalkExecAllPushBody
+import VerifierPush
 
 /-! Bind the full-state replay to the linked release. The outstanding
   hypotheses concern individual handlers, with no program-specific
@@ -27,10 +28,9 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
   {services : ReleaseMachine.Host → ReleaseControl.Effects State} {host : ReleaseMachine.Host}
 
 /-- The remaining opcode bodies. All control movement, early exits,
-    ordinary register copies, VERIFY and reserved effects are linked. -/
+    MOVE destinations, VERIFY and reserved effects are linked. -/
 structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
-  push : PushBody e lengths storage effects defs 6361 4184
   ordinary : OrdinaryBodies e (Cells e lengths storage) effects defs releaseBaseSites 6361 4964 6065
   special : SpecialBodies e lengths storage effects defs batchId 3453
 
@@ -92,11 +92,14 @@ theorem Remaining.handlers
     · exact PaidStep.move520 (e := e) (k := k) (defs := defs) (pos := pos)
         (sel := sel) (rest := rest) (lengths := lengths) (storage := storage) rfl linked.control linked.move linked.linked linked.access entry
         env.stack env.arena env.gap env.endPtr env.apart copy resident family dst
-    have push : b = 0xbf := UInt8.toNat_inj.mp (show b.toNat = 191 by omega)
+    have last : b = 0xbf := UInt8.toNat_inj.mp (show b.toNat = 191 by omega)
     subst b
-    exact PushBody.step bodies.push ctrl rfl linked.control linked.move linked.linked linked.access
-      push_route env.stack env.arena env.gap env.endPtr
-      (show 0x1b3cc ≤ 0x1b078+rodata.length by decide +kernel) push
+    have rom : 0x1b3cc ≤ 0x1b078+rodata.length := by decide +kernel
+    have bank : PushBody e lengths storage effects defs 6361 4184 :=
+      PushBody.run (e := e) rfl rom linked.control linked.linked push_code entry env.stack
+        env.arena env.apart env.gap
+    exact bank.step ctrl rfl linked.control linked.move linked.linked linked.access
+      push_route env.stack env.arena env.gap env.endPtr rom push
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
   · exact fun read => core.step (bodies.ordinary.other linked.control releaseBaseLinks exec_constant
       env.room rfl linked.packed entry env.stack) read
