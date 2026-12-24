@@ -1,4 +1,5 @@
 import SailTruth
+import InputFinish
 import ExecPolicyVerifyCode
 import WalkExecReservedResult
 import WalkExecSingleMain
@@ -10,6 +11,30 @@ namespace RegScript.RV64.SailProof
 open CSource Replay WalkBatch.Preflight
 
 noncomputable section
+
+def inputStart : Nat :=
+  ((Replay.proposed.find? fun t => t.pc == 19).map Transfer.dest).getD 0
+
+def workspaceStart : Nat :=
+  ((Replay.proposed.find? fun t => t.pc == inputStart+287).map Transfer.dest).getD 0
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_calls :
+    Replay.callTarget code 19 = some (address inputStart) ∧
+    Replay.callTarget code (inputStart+280) = some (address (routineScanSite-365)) := by
+  decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_finish : Input.FinishCode code inputStart workspaceStart := by
+  constructor
+  · exact ⟨fun _ _ => rfl, fun _ _ => rfl, by decide +kernel⟩
+  · constructor <;> intro op w <;> rfl
+  · constructor
+    · constructor <;> intro op w <;> rfl
+    · intro op w; rfl
+    · intro op w; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
