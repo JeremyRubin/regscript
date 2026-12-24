@@ -23,28 +23,35 @@ variable {domain : Nat → Prop} {v caller : Registers} {s : Cpu} {m : RAM}
   {l : Site} {b id : UInt8} {calls : UInt32} {peak : RoutineDepth.Frames}
   {effects : ReleaseBatch.Effects ReleaseMachine.State} {values : List Bytes}
 
-def RejectedMoves (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Registers)
-    (pc site owner : Nat) :=
+def MovesResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Registers)
+    (pc site owner : Nat) (ok : Bool) :=
   Link.ThroughMoves text domain (fun back =>
-    ∃ a, ThroughFree text domain back v caller pc a site owner false) s
+    ∃ a, ThroughFree text domain back v caller pc a site owner ok) s
 
-theorem RecordResult.reject {post : RAM → Work → UInt32 → Prop}
+theorem RecordResult.finish {ok : Bool} {post : RAM → Work → UInt32 → Prop}
     (run : RecordResult text domain s v caller pc m site owner work calls b id post)
-    (step : ∀ a paid number, (b = 0x5d → work.remaining.toNat ≠ 0) → post a paid number →
-      RejectedMoves text domain s v caller pc site owner) :
-    RejectedMoves text domain s v caller pc site owner := by
+    (entry : DequeCaller domain v caller pc)
+    (failed : b = 0x5d → work.remaining.toNat = 0 → ok = false)
+    (step : ∀ a paid number, (b = 0x5d → work.remaining.toNat ≠ 0) → KeepsStream v a m →
+      post a paid number →
+      MovesResult text domain s v caller pc site owner ok) :
+    MovesResult text domain s v caller pc site owner ok := by
   unfold RecordResult at run
   dsimp only at run
   split at run
-  · split at run
-    · exact .done ⟨m, run.2⟩
+  · rename_i batch
+    split at run
+    · rename_i empty
+      rw [failed batch empty]
+      exact .done ⟨m, run.2⟩
     rename_i funded
-    exact step _ _ _ (fun _ => funded) run.2.2
+    refine step _ _ _ (fun _ => funded) ?_ run.2.2
+    exact fun {_ _} h => h.keep fun k lo hi => Batch.update_outside _ _ _ _ k (by omega)
   rename_i direct
   have single : b = 0x5d → work.remaining.toNat ≠ 0 := fun h => (direct h).elim
   split at run
-  · exact step _ _ _ single run.2.2
-  exact step _ _ _ single run.2
+  · exact step _ _ _ single (preserveWrites.stream entry) run.2.2
+  exact step _ _ _ single (fun {_ _} h => h) run.2
 
 theorem FirstLiteralCall.reject
     (run : FirstLiteralCall text domain s v caller pc m site start owner l program dir addr bytes
@@ -55,11 +62,11 @@ theorem FirstLiteralCall.reject
     (exhausted : ∀ final, recordArgs effects dir.cursorBanks b (values.map Arg.literal)
       (dispatchState (mainState dir stream (work.remaining.toNat-cost))) = some final →
       final.remaining = 0) :
-    RejectedMoves text domain s v caller pc site owner := by
+    MovesResult text domain s v caller pc site owner false := by
   obtain ⟨_, _, _, _, _, _, _, result⟩ := run
   rw [if_neg (fun h => h.2 rfl)] at result
-  apply RecordResult.reject result
-  intro a paid number room moves
+  apply RecordResult.finish result entry (fun _ _ => rfl)
+  intro a paid number room _ moves
   have balance := dispatchState.balance (mainState.balance (dir := dir) (stream := stream)
     (Nat.le_of_lt funded)) (bodyCost.funded funded)
   have paid : ¬ (b = 0x5d ∧
@@ -75,14 +82,14 @@ theorem FirstLiteralCall.reject
     obtain ⟨_, _, credit, _, _, entered⟩ := out
     exact entered.depleted code debitCode entry nonempty (credit.symm.trans (exhausted _ rfl))
 
-def RejectedCall (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Registers)
+def ReturnedCall (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Registers)
     (pc : Nat) (m : RAM) (site workspace slots width : Nat) (program : Bytes)
-    (dir : ReleaseControl.Directory) (addr : Nat) (bytes : List Nat) :=
+    (dir : ReleaseControl.Directory) (addr : Nat) (bytes : List Nat) (ok : Bool) :=
   AfterStorage text domain s caller pc m site workspace slots width dir
     (fun p => FreshRegisters v p (storageBytes dir) (caller 11) program.length addr bytes.length
       workspace slots width)
     (fun back _ owner _ => Link.ThroughFills text domain
-      (fun state => RejectedMoves text domain state v caller pc site owner) back)
+      (fun state => MovesResult text domain state v caller pc site owner ok) back)
 
 theorem FirstCallPaths.reject
     (run : FirstCallPaths text domain s v caller pc m site start workspace slots width l program dir
@@ -93,7 +100,7 @@ theorem FirstCallPaths.reject
     (exhausted : ∀ final, recordArgs effects dir.cursorBanks b (values.map Arg.literal)
       (dispatchState (mainState dir stream (work.remaining.toNat-cost))) = some final →
       final.remaining = 0) :
-    RejectedCall text domain s v caller pc m site workspace slots width program dir addr bytes := by
+    ReturnedCall text domain s v caller pc m site workspace slots width program dir addr bytes false := by
   apply AfterStorage.map run
   intro back a owner storage fills
   exact fills.map fun _ result => result.reject funded code debitCode entry nonempty exhausted

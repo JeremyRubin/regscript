@@ -191,8 +191,8 @@ theorem release_short_call {domain : Nat → Prop} {caller : Registers} {s : Cpu
     (short : work.remaining.toNat ≤ firstCost cost b values) :
     ReleaseInterpreter.run host program stream work.remaining.toNat = none ∧
       Link.ThroughFills text domain (fun back =>
-        ∃ a, RejectedCall text domain back (dequeView caller) caller pc a routineScanSite
-          workspace slots width program dir dataAddress rodata) s := by
+        ∃ a, ReturnedCall text domain back (dequeView caller) caller pc a routineScanSite
+          workspace slots width program dir dataAddress rodata false) s := by
   obtain ⟨defs, first, wire, defn, ready, body, summary, compiled⟩ :=
     preflightDecision.target decision parsed inputs
   have effects : LiteralEffects (mainEffects host program dir defs) :=
