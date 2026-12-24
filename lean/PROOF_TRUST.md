@@ -341,11 +341,23 @@ The following paths have proofs of execution for their stated inputs.
   and [all three bank layouts](sail/SourceSlotRead.lean). In
   addition to the register assumptions, it requires the loop flag
   to be clear outside loops and a [bank view](sail/WalkExecBankView.lean)
-  valid after control writes for an output pair in scratch.
+  valid after range writes for an output pair in scratch.
   This relates the live descriptor count, cursor, pointers, lengths
   and payloads to the current release values. It places no content
   requirement on dead slots. The proof carries both views through
   a successful branch and follows missing values to cleanup.
+* [`release_sources`](CheckSailRelease.lean) checks a complete
+  metered main with defined initial bank conditions. It derives
+  the [initial rows](sail/WalkExecBankRows.lean) from preflight
+  and the bank plan, including the implicit empty queue. The
+  [allocator contract](sail/WalkExecBankAllocate.lean) requires
+  fresh space disjoint from workspace, stack, machine, constants
+  and program. Initially live arrays need mapped zeroed bytes
+  with a representable end pointer. Both those arrays and the
+  workspace must avoid the 704-byte policy scratch. The register
+  area end pointer must fit. The initial ordinal and loop flag
+  are zero. The proof compares the Boolean result and retains
+  the separate null allocation path.
 * [`deque_launch` and `deque_dispatch`](sail/VerifierBankLayout.lean)
   check the initialized execution state and first funded jump. Launch
   requires the original machine program base to match the caller's

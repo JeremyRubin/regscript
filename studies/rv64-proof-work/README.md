@@ -182,8 +182,11 @@ register blocks used by the [source proof](../../lean/sail/SourceRead.lean).
 The [nested control proof](../../lean/sail/WalkExecMeteredMain.lean)
 uses a zero initial outer ordinal and checks entry, rewind and
 final frame restoration. IF can select a different arm on each
-visit using a literal, zero span or active ordinal. The
-[worked examples](../../lean/sail/README.md#how-far-does-execution-agree-with-the-release-interpreter)
+visit using a literal, zero span or active ordinal. Both layouts
+also instantiate [bank-conditioned main execution](../../lean/sail/WalkExecSourceRange.lean).
+The [array example](../../lean/sail/WalkExecSourceExamples.lean)
+checks a full wire program with fixed and loop-relative ages.
+The [worked examples](../../lean/sail/README.md#how-far-does-execution-agree-with-the-release-interpreter)
 show why work and dispatch counts differ.
 
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)

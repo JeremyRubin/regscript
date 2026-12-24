@@ -496,8 +496,7 @@ a [live bank view](WalkExecBankView.lean) that survives changes
 to scratch, frames, metering and ordinal bytes. Outside loops the
 activation byte must be zero. Success preserves both views and
 the enclosing ordinal. Missing values, bad lengths and exhaustion
-lead to cleanup. The complete-main theorem above still uses only
-defined immediate conditions.
+lead to cleanup.
 
 [Bank selectors](SourceBankRead.lean) use three bits for the bank
 and three for the mode. Modes zero through five are ages from the
@@ -511,6 +510,31 @@ the index with a 32-bit addition and reversing it again with a
 length table, a fixed width and a two-byte length prefix.
 An IF over a bank requires eight bytes and tests whether any
 byte is nonzero.
+
+[`release_sources`](../CheckSailRelease.lean) checks a complete
+metered main using [initial register and bank values](WalkExecSourceMain.lean).
+The [preflight proof](WalkRuntimeBanks.lean) distinguishes a null
+length-table pointer for explicit banks from the separate table
+for the implicit queue. [Storage setup](WalkExecBankSetup.lean)
+derives the view from the parsed bank plan, the actual rows and
+the allocator contract. Every explicit array begins with all slots
+live. A fixed-width array contains zero-filled values. A variable
+array contains empty values. Other queues and registers start empty.
+
+The [range proof](WalkExecSourceRange.lean) carries the views across
+RES1, RES2, IF and REPEAT. Its witness still requires a defined
+result on every visited IF. With these initial values an eight-byte
+fixed array can supply a false condition. A register read or a
+missing element fails the test. The one-step proof covers those
+failures. General bank and register writes remain open.
+
+The [bank example](WalkExecSourceExamples.lean) starts with the
+wire bytes `01 88 10 03`, admitting one array of three eight-byte
+elements. Its three-visit loop tests modes six and seven on every
+visit, running RES1 and skipping RES2. A final IF tests age two.
+Admission costs one unit. The loop header costs three, each visit
+costs three and the final IF costs one. The main takes **13 work
+units and 11 dispatches**.
 
 The [checked examples](WalkExecMeteredExamples.lean) use main bytes
 after admission. For `50 02 06 53 30 02 00 5a 00 5b 00` the
