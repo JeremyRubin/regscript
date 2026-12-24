@@ -38,7 +38,11 @@ theorem Layout.route (code : Layout text start l) (entry : Ready s v (ptr start)
   have bound := bindings.pool.fits
   have pointer := bindings.pointer
   rw [h.args.1] at field bound pointer
-  have loaded := code.push.fetch code.image top h input bound field pointer pool scan
+  have read := code.push.readHeader code.image top h input bound field pointer
+  rw [if_neg pool] at read
+  have loaded := code.push.mode code.image read
+  have mode : fetched v p len d b bs 11 = 1 := scan
+  rw [if_pos (show fetched v p len d b bs 11 ≠ 0 by rw [mode]; decide)] at loaded
   have group : fetched v p len d b bs 14 = 5 := by
     have value (op : Alu) (w : Registers) (x y z : Nat) :
         splitHeader op w p x y b.toNat z 14 = op.right b.toNat 4 := rfl

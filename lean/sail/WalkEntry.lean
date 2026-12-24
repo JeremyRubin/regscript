@@ -114,13 +114,13 @@ def fetched (v : Registers) (p len d : Nat) (b : UInt8) (bs : List UInt8) :=
   let pos := len-(b::bs).length
   splitHeader rv (opened v len pos) p (pos+1) (p+pos) b.toNat d
 
-theorem Entry.fetch (code : Entry (loadLinked text 0) start) (image : Link.Image text)
+theorem Entry.readHeader (code : Entry (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s 10 (start+43) (opened v len (len-(b::bs).length)) (saved v m))
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m (b::bs))
     (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) (pool : d ≠ 0)
-    (scan : v 11 = 1) :
-    Link.AtPC text domain s 20 (start+63) (fetched v p len d b bs) (consumed v len b bs m) := by
+    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) :
+    Link.AtPC text domain s 19 (if d = 0 then start+99 else start+52)
+      (fetched v p len d b bs) (consumed v len b bs m) := by
   have r := h.keep input
   have := r.fits
   have := r.remaining
@@ -131,29 +131,32 @@ theorem Entry.fetch (code : Entry (loadLinked text 0) start) (image : Link.Image
   have active : n < len := by unfold n; simp only [List.length_cons] at *; omega
   have byte : readLE (consumed v len b bs m) 1 (p+n) = b.toNat :=
     (read_disjoint _ _ _ _ _ _ (by omega)).trans r.head
-  have load : Link.AtPC text domain s 19 (start+52) (fetched v p len d b bs)
-      (consumed v len b bs m) := by
-    apply hit.then_segment image (k := 9) (by decide)
-    rw [code.read]
-    have fields : opened v len n 12 = v 12 ∧ opened v len n 16 = n ∧
-        opened v len n 18 = v 10 := ⟨rfl, rfl, rfl⟩
-    rw [fields.1, fields.2.1, fields.2.2,
-      show rv.plus (v 12) 0 = v 12 from Nat.mod_eq_of_lt (h.fits 12),
-      show rv.plus (v 12) 16 = v 12+16 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus n 1 = n+1 from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.load (fun i lo hi => h.header i lo (by omega)) r.data ?_
-    dsimp only
-    rw [show rv.plus p n = p+n from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (p+n) 0 = p+n from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.store rfl ?_
-    refine Link.Reaches.load (fun i lo hi => h.program i (by omega) (by omega)) byte ?_
-    refine Link.Reaches.load field pointer ?_
-    rw [if_neg pool]
-    exact Link.Reaches.tail _ _ _ _
-  have next := code.scan (fetched v p len d b bs)
-  have arg : fetched v p len d b bs 11 = v 11 := rfl
-  rw [if_pos (by rw [arg, scan]; decide)] at next
+  apply hit.then_segment image (k := 9) (by decide)
+  rw [code.read]
+  have fields : opened v len n 12 = v 12 ∧ opened v len n 16 = n ∧
+      opened v len n 18 = v 10 := ⟨rfl, rfl, rfl⟩
+  rw [fields.1, fields.2.1, fields.2.2,
+    show rv.plus (v 12) 0 = v 12 from Nat.mod_eq_of_lt (h.fits 12),
+    show rv.plus (v 12) 16 = v 12+16 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus n 1 = n+1 from Nat.mod_eq_of_lt (by omega)]
+  refine Link.Reaches.load (fun i lo hi => h.header i lo (by omega)) r.data ?_
+  dsimp only
+  rw [show rv.plus p n = p+n from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (p+n) 0 = p+n from Nat.mod_eq_of_lt (by omega)]
+  refine Link.Reaches.store rfl ?_
+  refine Link.Reaches.load (fun i lo hi => h.program i (by omega) (by omega)) byte ?_
+  refine Link.Reaches.load field pointer ?_
+  split <;> exact Link.Reaches.tail _ _ _ _
+
+theorem Entry.mode (code : Entry (loadLinked text 0) start) (image : Link.Image text)
+    (load : Link.AtPC text domain s 19 (start+52) w m) :
+    Link.AtPC text domain s 20 (if w 11 ≠ 0 then start+63 else start+53) w m := by
+  have next := code.scan w
+  by_cases scan : w 11 ≠ 0
+  · rw [if_pos scan] at next ⊢
+    exact load.then_tail image (by decide) next
+  rw [if_neg scan] at next ⊢
   exact load.then_tail image (by decide) next
 
 end
