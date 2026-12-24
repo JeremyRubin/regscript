@@ -54,9 +54,6 @@ theorem ExactReads.sources
   exact ⟨_, BankView.branchSource (view.keep change) current access space entry endPtr args call,
     rfl⟩
 
-def initialTest (dir : ReleaseControl.Directory) :=
-  testSource (fun _ => []) (ReleaseInterpreter.initialBanks dir.banks)
-
 end Preflight
 
 end

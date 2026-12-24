@@ -22,7 +22,7 @@ variable {program stream bs : Bytes} {work : CSource.Charge.Work}
   {e : ReleaseControl.Effects ReleaseMachine.State}
   {call : ReleaseControl.Invoke ReleaseMachine.State}
 
-theorem MeteredRange.range {ords : List Nat} {answers : UInt8 → Option Nat → Option Bool}
+theorem MeteredRange.range {ords : List Nat} {answers : Tests}
     (ops : MeteredRange answers ords depth bs cost ticks)
     (model : MeteredEffects e) (definition : Option Nat) (d : ReleaseControl.Depth)
     (room : bs.length ≤ fuel) (data : MeteredState answers st) :
@@ -72,7 +72,7 @@ theorem MeteredRange.range {ords : List Nat} {answers : UInt8 → Option Nat →
         simp only [BranchPrefix.tail, List.length_drop]
         omega
       rw [ReleaseReplay.range, read.frame]
-      simp only [bind, Option.bind_some, model.branch ords depth (data.agrees selected),
+      simp only [bind, Option.bind_some, model.branch ords depth (data.agrees.branch selected),
         Option.map_eq_bind, Option.bind_assoc, Function.comp_def]
       apply meteredCost.bind data
       intro u h

@@ -20,7 +20,7 @@ variable {program stream bs : Bytes} {work : CSource.Charge.Work}
   {st : ReleaseMachine.State} {depth cost ticks rest more pos fuel : Nat}
   {e : ReleaseControl.Effects ReleaseMachine.State}
   {call : ReleaseControl.Invoke ReleaseMachine.State}
-  {answers : UInt8 → Option Nat → Option Bool}
+  {answers : Tests}
 
 theorem RejectedRange.range {ords : List Nat}
     (ops : RejectedRange answers ords depth bs)
@@ -36,7 +36,8 @@ theorem RejectedRange.range {ords : List Nat}
         (st := st) (sel := sel) ords depth pos read
       have failed : condition st ords sel = none := by
         change testSource st.registers st.banks sel ords.head? = none
-        rwa [data.exactReads]
+        rw [← data.exactReads] at missing
+        exact missing
       rw [read.frame, Option.bind_some, failed, Option.map_none, ite_self] at denied
       rw [ReleaseReplay.range, read.frame]
       simp only [bind, Option.bind_some, denied, Option.bind_none]
@@ -57,7 +58,7 @@ theorem RejectedRange.range {ords : List Nat}
       have inner : (x.arm yes).length ≤ fuel := by
         cases yes <;> simp [BranchPrefix.arm] <;> omega
       rw [ReleaseReplay.range, read.frame]
-      simp only [bind, Option.bind_some, model.branch ords depth (data.metered.agrees selected),
+      simp only [bind, Option.bind_some, model.branch ords depth (data.metered.agrees.branch selected),
         Option.map_eq_bind, Option.bind_assoc, Function.comp_def]
       apply meteredCost.reject data
       intro u h
@@ -72,7 +73,7 @@ theorem RejectedRange.range {ords : List Nat}
       have inner : (x.arm yes).length ≤ fuel := by
         cases yes <;> simp [BranchPrefix.arm] <;> omega
       rw [ReleaseReplay.range, read.frame]
-      simp only [bind, Option.bind_some, model.branch ords depth (data.metered.agrees selected),
+      simp only [bind, Option.bind_some, model.branch ords depth (data.metered.agrees.branch selected),
         Option.map_eq_bind, Option.bind_assoc, Function.comp_def]
       apply meteredCost.reject data
       intro u h

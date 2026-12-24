@@ -34,14 +34,14 @@ variable {cost ticks rest more depth : Nat} {policy take : Nat}
 variable {dir : ReleaseControl.Directory} {stream : List UInt8}
   {workspace slots storage length fee : Nat}
 
-theorem preflightDecision.metered {answers : UInt8 → Option Nat → Option Bool}
+theorem preflightDecision.metered {answers : Tests}
     (live : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
     (ops : MeteredRange answers [] 0 dir.main cost ticks) (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)
     (model : MeteredEffects ((services {host with program}).located dir))
-    (agrees : Agrees answers (mainState dir stream (work.remaining.toNat-fee))) :
+    (agrees : MatchesTests answers (mainState dir stream (work.remaining.toNat-fee))) :
     (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
       work.remaining.toNat).isSome =
       decide (cost ≤ (bodyCost work fee).remaining.toNat ∧ pos = length) := by
@@ -60,7 +60,7 @@ theorem preflightDecision.metered {answers : UInt8 → Option Nat → Option Boo
   rename_i short
   simp [short]
 
-theorem MeteredRange.finish {answers : UInt8 → Option Nat → Option Bool}
+theorem MeteredRange.finish {answers : Tests}
     (ops : MeteredRange answers [] 0 dir.main cost ticks)
     (before : AtRange text domain s v caller pc site start owner program dir.routines.length addr
       bytes (mainReader dir) [] [] [] m work calls)
@@ -69,7 +69,7 @@ theorem MeteredRange.finish {answers : UInt8 → Option Nat → Option Bool}
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
     (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
-    (reads : RangeReads text domain v m answers) (stream : StreamCounters v m length pos) :
+    (reads : RangeReads text domain v m answers.branch) (stream : StreamCounters v m length pos) :
     ∃ a, ThroughFree text domain s v caller pc a site owner
       (decide (cost ≤ work.remaining.toNat ∧ pos = length)) := by
   have result := ops.execute (track := False) before code linked entry space
@@ -92,7 +92,7 @@ theorem MainEntry.metered
     (decision : preflightDecision program work = .inr dir)
     (base : readLE m 8 (v 10+80) = caller 11) (counters : StreamCounters v m length pos)
     (outer : readLE m 1 (v 10+72) = 0)
-    (ops : MeteredRange Conditional.outcome [] 0 dir.main cost ticks) (remaining : length = pos + stream.length)
+    (ops : MeteredRange Tests.immediate [] 0 dir.main cost ticks) (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)
     (model : MeteredEffects ((services {host with program}).located dir))
@@ -105,7 +105,7 @@ theorem MainEntry.metered
         (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
           work.remaining.toNat).isSome := by
   obtain ⟨_, _, _, parsed, _⟩ := preflightDecision.complete decision
-  rw [preflightDecision.metered decision parsed ops remaining services host model (Agrees.immediate _)]
+  rw [preflightDecision.metered decision parsed ops remaining services host model (MatchesTests.immediate _)]
   apply run.finish input arena apart decision parsed base counters
   intro back a owner calls walk stream shared ordinal
   have data : LiveFrames v a (mainReader dir) [] [] :=

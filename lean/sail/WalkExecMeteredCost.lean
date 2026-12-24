@@ -28,12 +28,12 @@ def meteredCost (cost ticks : Nat) (st : ReleaseMachine.State) : Option ReleaseM
     some {st with remaining := st.remaining-cost, dispatched := st.dispatched+ticks}
   else none
 
-structure MeteredState (answers : UInt8 → Option Nat → Option Bool)
+structure MeteredState (answers : Tests)
     (st : ReleaseMachine.State) : Prop where
   clean : st.code = []
-  agrees : Agrees answers st
+  agrees : MatchesTests answers st
 
-variable {answers : UInt8 → Option Nat → Option Bool}
+variable {answers : Tests}
 
 theorem meteredCost.bind (data : MeteredState answers st)
     {run : ReleaseMachine.State → Option ReleaseMachine.State}
@@ -43,7 +43,7 @@ theorem meteredCost.bind (data : MeteredState answers st)
   split
   · rename_i funded
     rw [Option.bind_some, later {st with
-      remaining := st.remaining-cost, dispatched := st.dispatched+ticks} ⟨data.clean, data.agrees⟩, meteredCost]
+      remaining := st.remaining-cost, dispatched := st.dispatched+ticks} ⟨data.clean, ⟨data.agrees.branch, data.agrees.verify⟩⟩, meteredCost]
     simp only [show rest ≤ st.remaining-cost ↔ cost+rest ≤ st.remaining by omega,
       Nat.sub_sub, Nat.add_assoc]
   rw [Option.bind_none, if_neg (by omega)]

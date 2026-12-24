@@ -21,15 +21,15 @@ variable {program stream bs : Bytes} {work : CSource.Charge.Work}
   {st : ReleaseMachine.State} {depth cost ticks rest more pos fuel : Nat}
   {e : ReleaseControl.Effects ReleaseMachine.State}
   {call : ReleaseControl.Invoke ReleaseMachine.State}
-  {answers : UInt8 → Option Nat → Option Bool}
+  {answers : Tests}
 
-structure ExactState (answers : UInt8 → Option Nat → Option Bool)
+structure ExactState (answers : Tests)
     (st : ReleaseMachine.State) : Prop where
   clean : st.code = []
-  exactReads : testSource st.registers st.banks = answers
+  exactReads : Tests.sources st.registers st.banks = answers
 
 theorem ExactState.metered (data : ExactState answers st) : MeteredState answers st :=
-  ⟨data.clean, fun selected => by rw [data.exactReads]; exact selected⟩
+  ⟨data.clean, by rw [← data.exactReads]; exact .sources st⟩
 
 theorem meteredCost.reject (data : ExactState answers st)
     {run : ReleaseMachine.State → Option ReleaseMachine.State}

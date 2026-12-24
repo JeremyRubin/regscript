@@ -31,7 +31,7 @@ variable {ticks fee policy take reader : Nat} {l : Site} {stream : List UInt8}
 open CSource.Charge
 
 /-- A witness need only reach the first error. -/
-inductive SourceRange (answers : UInt8 → Option Nat → Option Bool) (ids : List Nat)
+inductive SourceRange (answers : Tests) (ids : List Nat)
     (depth : Nat) (bs : List UInt8) : Prop where
   | metered {cost ticks : Nat} : MeteredRange answers ids depth bs cost ticks →
       SourceRange answers ids depth bs
@@ -77,14 +77,15 @@ theorem MainEntry.sources
           workspace slots width)
         (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
           work.remaining.toNat).isSome := by
-  obtain ⟨_, _, _, parsed, _⟩ := preflightDecision.complete decision
+  obtain ⟨fee, _, _, parsed, _⟩ := preflightDecision.complete decision
   apply run.finishSources input space header apart decision parsed base counters outer inactive
   intro calls back a owner lengths storage before regs banks live idle
   have reads : ExactReads text domain v a (fun _ => []) (initialBanks dir.banks) :=
     ExactReads.sources input.toDequeCaller space gap endPtr regs banks
   cases ops with
   | metered paid =>
-    rw [preflightDecision.metered decision parsed paid remaining services host model (fun h => h)]
+    rw [preflightDecision.metered decision parsed paid remaining services host model
+      (.sources (mainState dir stream (work.remaining.toNat-fee)))]
     exact paid.finish before parsed input.toDequeCaller code linked stack reads.defined live
   | rejected bad =>
     rw [preflightDecision.rejected decision bad services host stream model]

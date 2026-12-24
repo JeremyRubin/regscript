@@ -26,10 +26,10 @@ variable {l : Site} {sel : UInt8} {left right mid stop pos compact source : Nat}
   {yes : Bool} {rest body : List UInt8} {z : RAM}
 open ReleaseBatch
 variable {policy take depth cost ticks : Nat} {file : Register → Bytes}
-  {banks : List ReleaseMachine.Bank} {answers : UInt8 → Option Nat → Option Bool}
+  {banks : List ReleaseMachine.Bank} {answers : Tests}
 
 theorem RejectedRange.execute
-    (ops : RejectedRange (testSource file banks) ids depth bs)
+    (ops : RejectedRange (Tests.sources file banks) ids depth bs)
     (before : AtRange text domain s v caller pc site start owner program count addr bytes
       cur fs frames ids m work calls)
     (code : ControlCode text bytes addr site start l policy take reader)

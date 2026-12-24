@@ -28,7 +28,7 @@ theorem deque_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (base : readLE m 8 (dequeView caller 10+80) = caller 11)
     (counters : StreamCounters (dequeView caller) m length pos)
     (outer : readLE m 1 (dequeView caller 10+72) = 0)
-    (ops : MeteredRange WalkBatch.Conditional.outcome [] 0 dir.main cost ticks)
+    (ops : MeteredRange Tests.immediate [] 0 dir.main cost ticks)
     (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)

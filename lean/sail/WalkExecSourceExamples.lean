@@ -33,8 +33,8 @@ private theorem oneVisit (i : Nat) (bound : i ≤ 2) :
     ⟨⟨[2,0x5a,0,0x53,0x47,2,0,0x5b,0], rfl, rfl⟩, by decide⟩
   have second : BranchPrefix.Read ⟨2,0,[0x5b,0]⟩ [2,0,0x5b,0] :=
     ⟨⟨[0,0x5b,0], rfl, rfl⟩, by decide⟩
-  have results : initialTest bankExample 0x46 (some i) = some false ∧
-      initialTest bankExample 0x47 (some i) = some false := by
+  have results : (initialTest bankExample).branch 0x46 (some i) = some false ∧
+      (initialTest bankExample).branch 0x47 (some i) = some false := by
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> decide +kernel
   exact .branch (yes := false) (by decide) first results.1 (.pair (.inl rfl) .nil)
     (.branch (yes := false) (by decide) second results.2 .nil .nil)
@@ -44,8 +44,8 @@ example : MeteredRange (initialTest bankExample) [] 0 bankExample.main 13 11 := 
   exact .loop (x := ⟨2,12,loopBytes ++ fixedBytes⟩) (fees := fun _ => 3) (dispatches := fun _ => 3)
     (by decide) rfl (by decide) oneVisit (.branch (yes := false) (by decide) last rfl .nil .nil)
 
-example : initialTest bankExample 0x46 none = none ∧
-    initialTest bankExample 0x47 (some 3) = none ∧ initialTest bankExample 0x43 none = none := by
+example : (initialTest bankExample).branch 0x46 none = none ∧
+    (initialTest bankExample).branch 0x47 (some 3) = none ∧ (initialTest bankExample).branch 0x43 none = none := by
   decide +kernel
 
 private def truncatedBank : ReleaseControl.Directory :=

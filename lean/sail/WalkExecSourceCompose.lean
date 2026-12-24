@@ -13,7 +13,7 @@ set_option maxHeartbeats 1200000
 
 namespace Preflight
 
-variable {answers : UInt8 → Option Nat → Option Bool} {ids : List Nat} {depth : Nat}
+variable {answers : Tests} {ids : List Nat} {depth : Nat}
   {bs : List UInt8} {op arg sel : UInt8}
 
 theorem SourceRange.pair (kind : IsReserved op) (tail : SourceRange answers ids depth bs) :
@@ -26,7 +26,7 @@ theorem SourceRange.branch {x : BranchPrefix} (room : depth < 32) (read : x.Read
     (arms : ∀ yes, SourceRange answers ids (depth+1) (x.arm yes))
     (tail : SourceRange answers ids depth x.tail) :
     SourceRange answers ids depth (0x53::sel::bs) := by
-  cases selected : answers sel ids.head? with
+  cases selected : answers.branch sel ids.head? with
   | none => exact .rejected (.invalid room read selected)
   | some yes =>
     cases arms yes with

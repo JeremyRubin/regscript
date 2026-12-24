@@ -13,7 +13,7 @@ set_option maxHeartbeats 1200000
 
 namespace Preflight
 
-variable {answers : UInt8 → Option Nat → Option Bool} {ids : List Nat} {depth : Nat}
+variable {answers : Tests} {ids : List Nat} {depth : Nat}
   {bs : List UInt8} {op arg sel : UInt8}
 
 def branchPrefix (sizes : List UInt8) : Option BranchPrefix := do

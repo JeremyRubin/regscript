@@ -1,5 +1,6 @@
 import WalkExecRepeatVisits
 import WalkExecBranchRun
+import WalkExecTests
 
 /-! Compute an exact budget for reserved instructions, IF and
   REPEAT. Only the selected arm contributes to a visit. The work threshold includes a width charge at each loop
@@ -31,7 +32,7 @@ variable {origin : Nat}
 variable {cost ticks rest more depth : Nat} {policy take : Nat}
   {p q : RAM → Work → UInt32 → Prop}
 
-inductive MeteredRange (answers : UInt8 → Option Nat → Option Bool) : List Nat → Nat → List UInt8 → Nat → Nat → Prop where
+inductive MeteredRange (answers : Tests) : List Nat → Nat → List UInt8 → Nat → Nat → Prop where
   | nil {ids : List Nat} {depth : Nat} : MeteredRange answers ids depth [] 0 0
   | pair {ids : List Nat} {depth cost ticks : Nat} {op arg : UInt8} {bs : List UInt8} :
       IsReserved op → MeteredRange answers ids depth bs cost ticks →
@@ -47,12 +48,12 @@ inductive MeteredRange (answers : UInt8 → Option Nat → Option Bool) : List N
         (1+(visitTotal dispatches 0 (x.last.toNat+1)+more))
   | branch {ids : List Nat} {depth cost ticks rest more : Nat} {sel : UInt8}
       {bs : List UInt8} {x : BranchPrefix} {yes : Bool} :
-      depth < 32 → x.Read bs → answers sel ids.head? = some yes →
+      depth < 32 → x.Read bs → answers.branch sel ids.head? = some yes →
       MeteredRange answers ids (depth+1) (x.arm yes) cost ticks →
       MeteredRange answers ids depth x.tail rest more →
       MeteredRange answers ids depth (0x53::sel::bs) (1+(cost+rest)) (1+(ticks+more))
 
-theorem MeteredRange.execute {track : Prop} {answers : UInt8 → Option Nat → Option Bool}
+theorem MeteredRange.execute {track : Prop} {answers : Tests}
     (ops : MeteredRange answers ids depth bs cost ticks)
     (before : AtRange text domain s v caller pc site start owner program count addr bytes cur fs frames ids m work calls)
     (code : ControlCode text bytes addr site start l policy take reader)
@@ -61,7 +62,7 @@ theorem MeteredRange.execute {track : Prop} {answers : UInt8 → Option Nat → 
     (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (level : ifs frames = depth) (head : cur.rest program = bs)
-    (reads : RangeReads text domain v m answers) (idle : track → Inactive v m ids) :
+    (reads : RangeReads text domain v m answers.branch) (idle : track → Inactive v m ids) :
     ChargedRun text domain s v caller pc m site owner work calls cost ticks
       (WithInactive track v ids (AtRange text domain s v caller pc site start owner program count addr bytes
         {cur with pos := cur.len} fs frames ids)) := by

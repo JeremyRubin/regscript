@@ -28,26 +28,26 @@ variable {l : Site} {sel : UInt8} {left right mid stop pos compact source : Nat}
   {yes : Bool} {rest body : List UInt8} {z : RAM}
 open ReleaseBatch
 variable {policy take depth cost ticks : Nat} {file : Register → Bytes}
-  {banks : List ReleaseMachine.Bank} {answers : UInt8 → Option Nat → Option Bool}
+  {banks : List ReleaseMachine.Bank} {answers : Tests}
 
 /-- Describe just the path to the first runtime error. No promises
     are needed about a skipped arm, later visit or unreached suffix. -/
-inductive RejectedRange (answers : UInt8 → Option Nat → Option Bool) :
+inductive RejectedRange (answers : Tests) :
     List Nat → Nat → List UInt8 → Prop where
   | invalid {ids : List Nat} {depth : Nat} {sel : UInt8} {bs : List UInt8} {x : BranchPrefix} :
-      depth < 32 → x.Read bs → answers sel ids.head? = none →
+      depth < 32 → x.Read bs → answers.branch sel ids.head? = none →
       RejectedRange answers ids depth (0x53::sel::bs)
   | pair {ids : List Nat} {depth : Nat} {op arg : UInt8} {bs : List UInt8} :
       IsReserved op → RejectedRange answers ids depth bs →
       RejectedRange answers ids depth (op::arg::bs)
   | arm {ids : List Nat} {depth : Nat} {sel : UInt8} {bs : List UInt8}
       {x : BranchPrefix} {yes : Bool} :
-      depth < 32 → x.Read bs → answers sel ids.head? = some yes →
+      depth < 32 → x.Read bs → answers.branch sel ids.head? = some yes →
       RejectedRange answers ids (depth+1) (x.arm yes) →
       RejectedRange answers ids depth (0x53::sel::bs)
   | branchTail {ids : List Nat} {depth cost ticks : Nat} {sel : UInt8}
       {bs : List UInt8} {x : BranchPrefix} {yes : Bool} :
-      depth < 32 → x.Read bs → answers sel ids.head? = some yes →
+      depth < 32 → x.Read bs → answers.branch sel ids.head? = some yes →
       MeteredRange answers ids (depth+1) (x.arm yes) cost ticks →
       RejectedRange answers ids depth x.tail →
       RejectedRange answers ids depth (0x53::sel::bs)
