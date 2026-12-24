@@ -39,9 +39,8 @@ theorem Storage.fresh (h : Storage domain r base p slots width wire len owner (s
   have outside : OutsideDeque (dequeView w) owner (storageBytes dir) :=
     ⟨by omega, by omega⟩
   rw [arg]
-  refine ⟨⟨⟨⟨⟨outside, h.program⟩, h.constants⟩, h.workspace⟩, Nat.le_of_lt h.bound, ?_⟩,
+  exact ⟨⟨⟨⟨⟨outside, h.program⟩, h.constants⟩, h.workspace⟩, h.bound, h.mapped, by omega⟩,
     h.output, by omega⟩
-  exact fun _ => ⟨h.bound, h.mapped, by omega⟩
 
 end
 

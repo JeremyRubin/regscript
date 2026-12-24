@@ -1,6 +1,6 @@
 import InputAllocation
 import VerifierPreflight
-import WalkExecBankAllocate
+import WalkExecBankBacking
 
 /-! Carry an execution result out through the actual backing decision.
   Only a nonnull allocation has to be fresh. Null returns take the
@@ -53,13 +53,7 @@ theorem liftPaths (r : Registers)
   cases plan : backing dir slots width with
   | resident =>
     rw [plan] at run
-    have fits : storageBytes dir ≤ slots*width := by
-      unfold backing at plan
-      split at plan
-      · cases plan
-      split at plan
-      · assumption
-      cases plan
+    have fits := backing.fits plan
     unfold OutsideOutput workspaceSize at output
     unfold workspaceSize at gap
     refine Link.ThroughFills.map run fun _ moves => Link.ThroughMoves.map moves fun state =>

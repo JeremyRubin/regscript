@@ -69,8 +69,8 @@ theorem firstRAM.allocatedMoveBanks {origin len : Nat}
   intro flag
   rw [backing, if_pos flag] at plan
   cases plan
-  obtain ⟨bound, mapped, gap⟩ := fresh.arrays flag
-  exact ⟨⟨bound, mapped, fun _ lo hi => allocationRAM.zeroed live lo hi⟩, fresh.fresh.2, gap⟩
+  exact ⟨⟨fresh.bound, fresh.mapped, fun _ lo hi => allocationRAM.zeroed live lo hi⟩,
+    fresh.fresh.2, fresh.stack⟩
 
 end
 

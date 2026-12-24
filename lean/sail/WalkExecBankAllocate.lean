@@ -28,10 +28,14 @@ variable {p n count site start addr owner : Nat} {s : Cpu}
 structure FreshSources (domain : Nat → Prop) (v : Registers) (storage : Nat)
     (dir : ReleaseControl.Directory) (origin n addr len workspace slots width : Nat) : Prop where
   fresh : FreshRegisters v storage (storageBytes dir) origin n addr len workspace slots width
-  room : storage+storageBytes dir ≤ 2^64
-  arrays : arrayFlag dir = true →
-    storage+storageBytes dir < 2^64 ∧ Mapped domain (storageBytes dir) storage ∧
-      (storage+storageBytes dir ≤ v 2-768 ∨ v 2+22576 ≤ storage)
+  bound : storage+storageBytes dir < 2^64
+  mapped : Mapped domain (storageBytes dir) storage
+  stack : storage+storageBytes dir ≤ v 2-768 ∨ v 2+22576 ≤ storage
+
+theorem FreshSources.room {origin len : Nat}
+    (fresh : FreshSources domain v storage dir origin n addr len workspace slots width) :
+    storage+storageBytes dir ≤ 2^64 :=
+  Nat.le_of_lt fresh.bound
 
 end Preflight
 
