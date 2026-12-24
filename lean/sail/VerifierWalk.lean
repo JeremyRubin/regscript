@@ -1,7 +1,6 @@
 import VerifierBatch
 import WalkScan
-import WalkPreflight
-import WalkLoopEnter
+import WalkLoopScan
 
 /-! Instantiate the packed header paths at the release walk_step. -/
 namespace RegScript.RV64.SailProof

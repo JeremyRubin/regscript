@@ -2,8 +2,7 @@ import Checked
 import ReplayImage
 import BatchExecute
 import WalkScan
-import WalkPreflight
-import WalkLoopEnter
+import WalkLoopScan
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
