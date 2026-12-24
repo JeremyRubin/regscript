@@ -43,8 +43,10 @@ both layouts check the descriptor and arity branches for
 [scan](../../lean/sail/BatchScan.lean) and
 [execution](../../lean/sail/BatchExecute.lean), including the inlined
 dispatch debit, zero-budget return and RESTORE mask store.
-Both links prove the [successful BATCH scan](../../lean/sail/BatchList.lean)
-through the terminator and caller return. The loop uses the checked
+Both links prove [BATCH scan status](../../lean/sail/BatchTotal.lean)
+at the caller for rejection, a terminated list and a structural
+marker. [Successful lists](../../lean/sail/BatchList.lean) also have
+a suffix and instruction bound. The loop uses the checked
 ULEB32 and span readers and the null-age path through `rs_cursor`.
 Relocation hints propose callee addresses. Lean checks each target
 and the instructions used in its body. The caller

@@ -189,11 +189,14 @@ The following paths have proofs of execution for their stated inputs.
   addresses and reaches the next ID or returns the corresponding
   status through the saved caller. The caller must supply the field
   layout and connect the address comparison to the program directory.
-  [`batch_scan_success`](sail/VerifierBatch.lean) covers the
-  [successful list case](sail/BatchList.lean) through the terminator
-  and caller return, including mixed bank and literal arguments.
-  The full list theorem assumes a successful parse. It does not
-  establish the converse or the execution-mode argument loop.
+  [`batch_scan_total`](sail/VerifierBatch.lean) proves the
+  [return status for all inputs](sail/BatchTotal.lean) to a fresh
+  `0x5d` scan under those assumptions. The statuses are 0 on
+  rejection, 1 for a terminated nonempty list and 2 for a marker.
+  Only the frame and cursor can change. [The successful list
+  theorem](sail/BatchList.lean) also gives the exact unread suffix
+  and an instruction bound. The execution-mode argument loop,
+  including age updates and value writes, remains open.
 
 The rest of the verifier, host callbacks and the complete decoder
 remain outside these path proofs. The assumption that read-only data

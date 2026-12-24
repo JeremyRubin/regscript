@@ -360,18 +360,33 @@ a BATCH continues at the ID read with bit zero of `s4` set. The
 definition byte and any needed body pointer must be mapped and
 disjoint from the stack and cursor.
 
-[`batch_scan_success`](VerifierBatch.lean) proves
-[`Batch.SuccessfulScan`](BatchList.lean) for the release link. The
-replay study checks the same statement on the reordered image.
-It starts at function entry for a fresh BATCH scan whose release
-parse produces a list of records. Arguments can mix literals and
-bank selectors. Given the [directory layout](BatchTable.lean), cursor
-bindings and agreement on definition order, induction over `records` links every
-[continuation](BatchNext.lean) to the same allocation. The terminator
-returns 1 to the original caller with the exact parsed suffix and
-all bytes outside the stack frame and cursor unchanged. The upper
-bound is 36 instructions for entry, 48 per record, 151 per argument
-and 43 for the final ID and return.
+## What does the full BATCH scan theorem establish?
+
+[`batch_scan_total`](VerifierBatch.lean) proves [`Batch.TotalScan`](BatchTotal.lean)
+for the release link. The replay study proves the same statement on
+the reordered image. Start at the linked `batch_visit` entry with
+header `5d`, scan set and continuation clear. Assume the caller frame,
+a live reader, [directory fields and definition order](BatchTable.lean),
+cursor bindings and mapped memory as specified in the theorem. The
+input can be any byte suffix. Literals and bank selectors can mix.
+
+| Release parser result | Status at the saved return PC |
+| --- | --- |
+| Rejected, including EOF, initial `ff` or a [bad argument](BatchReject.lean) | 0 |
+| Nonempty list ending in `ff` | 1 |
+| Structural marker, even without a terminator | 2 |
+
+The proof restores the caller's preserved registers. All bytes outside
+the frame and cursor remain unchanged. Induction over `records` links
+every [continuation](BatchNext.lean) to the same allocation. Each
+recursive call consumes at least the ID byte, so parser fuel equal
+to the initial unread length suffices.
+
+[`batch_scan_success`](VerifierBatch.lean) additionally proves
+[the exact suffix and instruction bound](BatchList.lean) when the
+parser returns a list. Allow 36 instructions for entry, 48 per record,
+151 per argument and 43 for the final ID and return. These count
+RV64 instructions, independently of RegScript execution charges.
 
 ## Trust boundary
 
