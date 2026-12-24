@@ -158,8 +158,11 @@ from the end of argument processing. The driver may unwind multiple
 suspended readers before reaching its next call. Both layouts check
 the [zero-argument route](../../lean/sail/WalkExecNullary.lean) and
 the [register writer branches](../../lean/sail/VerifierPayment.lean).
-The [execution boundaries](../../lean/sail/README.md#how-far-does-a-routine-call-run)
-distinguish the joined paths from the local writer results.
+They also check the [full literal loop](../../lean/sail/WalkExecArgLoop.lean)
+and [first literal call](../../lean/sail/VerifierFirstCall.lean) from
+deque entry through cleanup or the next driver decision. The
+[execution boundaries](../../lean/sail/README.md#how-far-does-a-routine-call-run)
+describe the register relation and capacity assumptions.
 
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`

@@ -301,7 +301,7 @@ The following paths have proofs of execution for their stated inputs.
   owner and resumes for ABI-compliant returns preserving the spill area.
   The postcondition covers the Boolean and caller registers. It leaves
   the contents of released storage unconstrained and distinguishes
-  allocation failure. Funded nonempty main and full execution receipts
+  allocation failure. General funded execution and full receipts
   remain open. See [the check commands](sail/README.md#how-far-does-execution-agree-with-the-release-interpreter).
 * [`deque_launch` and `deque_dispatch`](sail/VerifierBankLayout.lean)
   check the initialized execution state and first funded jump. Launch
@@ -318,6 +318,18 @@ The following paths have proofs of execution for their stated inputs.
   call header to cleanup or the next driver decision using the intact
   directory and a matching control stack. See [the driver
   transitions](sail/README.md#what-runs-after-a-funded-header).
+* [`deque_first_literals`](sail/VerifierFirstCall.lean) composes setup
+  and a first funded call with zero or more local literals.
+  The [release specialization](CheckSailRelease.lean)
+  compares the live register file and remaining work to
+  `ReleaseBatch.loadArgs`. This assumes a matching descriptor, a
+  successful literal parse, space for the nested writer and values
+  that fit the workspace width. It stops at the next driver decision
+  or cleanup. [`release_short_call`](CheckSailRelease.lean) goes through
+  the caller return if the [computed work cutoff](sail/WalkExecArgCost.lean)
+  is at least the starting budget. This includes exact payment for
+  the arguments followed by a failed first callee debit. Bank operands
+  and external stores remain outside the argument loop.
 * The [register writers](sail/VerifierPayment.lean) assume mapped
   fields and a separate stack frame. [ThroughMoves](sail/Link/Move.lean)
   models the imported `memmove` with an input snapshot and checks

@@ -432,8 +432,26 @@ The last two cases follow [cleanup](WalkExecFree.lean) through the
 transfer to `free` with the actual owner pointer and return through
 the caller's saved frame. A null allocation instead sets an error
 and returns false. The theorem keeps this resource failure separate
-from the interpreter result. The cases with funded instructions in
-main, the outer wrappers and the full compact decoder remain open.
+from the interpreter result.
+
+[`release_short_call`](../CheckSailRelease.lean) proves a false return
+for a funded first call with local literals when its budget cannot
+reach the first instruction of the callee. The [cutoff](WalkExecArgCost.lean)
+adds the directory fee, one header unit, one extra unit for BATCH
+and `1 + ceil(length / 8)` for each argument. For example, two nine-byte
+literals cost six units together. A direct call needs seven units
+after the directory to load both. At seven units the callee fails
+its first debit. At eight it can start.
+
+The [interpreter proof](WalkExecCalleeReplay.lean) shows why a
+zero-size declaration cannot evade that debit. It aliases a previous
+nonempty routine. The [machine proof](WalkExecArgReject.lean)
+includes a failed record debit, a partial list of copies, and
+[entry into the selected routine](WalkExecCallee.lean) at exactly
+the cutoff. The theorem uses the [call assumptions](#how-far-does-a-routine-call-run)
+below and derives the selected span and compiled code from preflight.
+General funded execution, the outer wrappers and the full compact
+decoder remain open.
 
 To check the specialization, use a retained Sail library built with
 `--output build/sail-replay` and run these commands from the repository
@@ -494,8 +512,10 @@ control-stack limits, and reaches cleanup or the [next driver
 decision](WalkExecEnter.lean). [`deque_visit`](WalkExecVisitRun.lean)
 handles the corresponding zero-argument case from a resumed BATCH.
 
-With arguments, the [first literal](WalkExecLiteral.lean) proof reads
-two ULEBs, checks the span, and [charges the value](BatchPaymentWrite.lean)
+The [argument loop](WalkExecArgLoop.lean) proves every iteration for
+local literals. The [visitor](WalkExecArgEnter.lean) skips the loop
+for zero arguments and preserves the reader position. Each iteration
+reads the two ULEBs for a value, checks its span and [charges the value](BatchPaymentWrite.lean)
 before calling `rs_write_value`. The [register route](BatchWriteRoute.lean)
 checks the index and length and tail-jumps to `write_cell`. The linked
 [writer proofs](VerifierPayment.lean) start there with the callee's
@@ -517,9 +537,33 @@ preservation of the writer's saved registers and spills. Neither proof
 verifies the imported implementation.
 
 [Resuming the visitor](BatchWriteResume.lean) requires the saved
-visitor state and descriptor arity to survive the write. Full
-execution still needs the operand loop, the remaining handlers,
-the interpreter comparison on funded main and the final receipt.
+visitor state and descriptor arity to survive the write. The
+[register view](WalkExecRegisterView.lean) reads dirty registers from
+the shadow and clean ones from the workspace. A preserved register
+keeps its original value until its first write. An ordinary register
+must be clean.
+
+[`deque_literals`](VerifierBankLayout.lean) starts at an active reader
+and checks the header, ID, record charge, argument writes and routine
+push through the next driver decision or failure cleanup.
+[`deque_first_literals`](VerifierFirstCall.lean) starts at the entry
+of `run_deque_program` when the first instruction of main is such a
+call. The pool clear establishes both zero masks. The parsed directory
+supplies the arity bound. The proof requires the selected descriptor
+and depth summary, a funded header, the literal parse and another
+64 mapped stack bytes for the writer. Fresh storage must also avoid
+the workspace. Every value must fit the resident width, or the width
+must be 520.
+
+[`release_first_literals`](../CheckSailRelease.lean) uses the actual
+release services. Successful argument loading relates all 15 registers
+and the remaining work to `ReleaseBatch.loadArgs`. It preserves the
+sum of spent and remaining work modulo 2³² across argument charges.
+[End of main](WalkExecComplete.lean) checks the stream and retains
+the work and dispatch counters before `free` for any completed main
+reader with no remaining control or return frames. Running funded
+callee bodies, bank-sourced operands, wide external writes within
+the loop and the final receipt remain open.
 
 ## How is the header admitted?
 
