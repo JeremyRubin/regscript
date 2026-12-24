@@ -21,16 +21,17 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u : Registers} {m a : RAM}
 
 private theorem invalidBlock (h : RepeatEntry domain v m f n b)
     (frame : ReturnFrame v w m (frameRAM v a)) (call : BlockCall v w u a 8570)
-    (layout : RepeatLayout v a f n b)
+    (layout : LiteralLayout v a (f.payload n b))
     (hit : Link.AtPC text domain s fuel 8814 u (frameRAM v a))
     (bad : n = 0 ∨ v 14 < n) :
     Block.Rejected domain s fuel 8689 u (frameRAM v a) := by
-  obtain ⟨input, run⟩ := Block.RepeatInput.fromCall h layout frame call hit
+  obtain ⟨input, bytes⟩ := Block.LiteralInput.fromCall h.toLiteralEntry layout frame call hit
+  have run := Block.runAt h.fitsCount bytes
   have raw : Block.kind (Block.byte u (frameRAM v a)) ≤ 1 := by rw [run.mode]; decide
   have := run.count
   have := call.limit
   rcases bad with empty | large
-  · have := call.len.trans layout.len
+  · have := (call.len.trans layout.len).trans (f.payloadLength n b)
     have used : Block.used u (frameRAM v a) = f.width+1 := by
       rw [Block.used, Block.cost, run.mode, if_neg (by decide), run.header]
     have result := Block.zstdBlockNoSequences hit input call.link raw (by omega) (by omega) run.last
@@ -48,7 +49,8 @@ theorem zstdRepeatVerdict (entry : Ready s v (ptr 8532)) (ram : Covers s m domai
     · apply (zstdRepeatResult entry ram link h enough ok.1 ok.2).map
       rintro back ⟨r, z, same, val, _, returned⟩
       exact ⟨r, z, same, by simpa [enough] using val, returned.weaken 176⟩
-    apply (zstdToBlock entry ram h.toDirectEntry h.source (by rw [h.prefix, if_pos enough])).map
+    apply (zstdToBlock (body := repeatBody (v 14) f n b) entry ram
+      h.toDirectEntry h.source (h.prefix.trans (if_pos enough))).map
     rintro back ⟨w, u, args, frame, call, hit⟩
     have reject := invalidBlock h frame call (h.layout w) hit (by omega)
     obtain ⟨r, z, same, status, returned⟩ := Block.rejectedDirect h.toDirectEntry link args

@@ -16,7 +16,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1500000
 
 variable {domain : Nat → Prop} {s : Cpu} {v w u : Registers} {m a : RAM}
-  {fuel pc n : Nat} {b : Byte} {f : RunForm}
+  {fuel pc n : Nat} {b : Byte} {f : RunForm} {body : List Byte}
 
 private theorem bindFills {post next : Cpu → Prop}
     (run : Link.ThroughFills text domain post s)
@@ -28,11 +28,12 @@ private theorem bindFills {post next : Cpu → Prop}
 
 namespace Block
 
-theorem RepeatInput.fromCall (h : RepeatEntry domain v m f n b)
-    (layout : RepeatLayout v a f n b) (frame : ReturnFrame v w m (frameRAM v a))
+theorem LiteralInput.fromCall (h : LiteralEntry domain v m body)
+    (layout : LiteralLayout v a body) (frame : ReturnFrame v w m (frameRAM v a))
     (call : BlockCall v w u a 8570)
     (hit : Link.AtPC text domain s fuel 8814 u (frameRAM v a)) :
-    Input domain u ∧ RunAt u (frameRAM v a) f n b := by
+    Input domain u ∧ ∀ i x, body[i]? = some x →
+      (frameRAM v a (u 11 + i)).toNat = x.toNat := by
   have fixed : ∀ i, u i < 2^64 := by
     obtain ⟨_, _, ready, _⟩ := hit
     intro i
@@ -54,25 +55,26 @@ theorem RepeatInput.fromCall (h : RepeatEntry domain v m f n b)
   have := call.data.trans layout.ptr
   have := call.len.trans layout.len
   have span := h.source.fits
-  rw [repeatBody, List.length_append, RunForm.payloadLength] at span
+  rw [List.length_append] at span
   have bottom : sp u+848 = inner v := by unfold sp; omega
   have ready : Input domain u := by
     refine ⟨⟨fixed, by omega, fun i lo hi => h.scratch i (by omega) (by omega)⟩, by omega,
       ?_, .inl (by omega)⟩
     intro i lo hi
     apply h.source.mapped i (by omega)
-    rw [repeatBody, List.length_append, RunForm.payloadLength]
+    rw [List.length_append]
     omega
-  refine ⟨ready, runAt h.fitsCount ?_⟩
+  refine ⟨ready, ?_⟩
   intro i x mem
   rw [call.data, layout.ptr]
   exact layout.payload i x mem
 
-theorem residentInput (h : RepeatEntry domain v m f n b)
-    (layout : RepeatLayout v a f n b) (call : BlockCall v w u a 8570)
-    (ready : Input domain u) (run : RunAt u (frameRAM v a) f n b)
-    (pos : 0 < n) (limit : n ≤ v 14) :
-    RepeatInput domain u (frameRAM v a) (v 13) := by
+theorem residentInput (h : LiteralEntry domain v m body)
+    (layout : LiteralLayout v a body) (call : BlockCall v w u a 8570)
+    (ready : Input domain u) {tag : Nat} (mode : kind (byte u (frameRAM v a)) = tag)
+    (pos : 0 < literalCount u (frameRAM v a)) (limit : literalCount u (frameRAM v a) ≤ v 14)
+    (size : u 12 = used u (frameRAM v a)+1) (last : sequenceByte u (frameRAM v a) = 0) :
+    LiteralInput domain u (frameRAM v a) (v 13) tag := by
   have := h.top
   have := h.innerTop
   have := h.roomBelow
@@ -84,11 +86,9 @@ theorem residentInput (h : RepeatEntry domain v m f n b)
   have := call.data.trans layout.ptr
   have := call.len.trans layout.len
   have := ready.top
-  have := run.count
-  have := run.header
   refine ⟨ready, by omega, fun i lo hi => h.scratch i (by omega) (by omega),
     by omega, by omega, by omega, fun i lo hi => h.mapped i (by omega) (by omega), ?_, ?_, ?_,
-    ?_, ?_, ?_, run.mode, by omega, by omega, by omega, run.last⟩
+    ?_, ?_, ?_, mode, by omega, pos, size, last⟩
   · rw [call.limit]; exact h.buffer
   · rw [call.limit]; exact h.outputFits
   · rw [call.limit]; exact h.small
@@ -104,11 +104,16 @@ theorem zstdRepeatResult (entry : Ready s v (ptr 8532)) (ram : Covers s m domain
     Link.ThroughFills text domain (fun back => ∃ r z, Preserved v r ∧ r 10 = (decide (n = v 14)).toNat ∧
       (∀ i, i < n → (z (v 13 + i)).toNat = b.toNat) ∧
       Link.AtPC text domain back 67 pc r z) s := by
-  apply bindFills (zstdToBlock entry ram h.toDirectEntry h.source (by rw [h.prefix, if_pos admitted]))
+  apply bindFills (zstdToBlock (body := repeatBody (v 14) f n b) entry ram
+    h.toDirectEntry h.source (h.prefix.trans (if_pos admitted)))
   rintro back ⟨w, u, args, frame, call, hit⟩
   have layout := h.layout w
-  obtain ⟨ready, run⟩ := Block.RepeatInput.fromCall h layout frame call hit
-  have input := Block.residentInput h layout call ready run pos limit
+  obtain ⟨ready, bytes⟩ := Block.LiteralInput.fromCall h.toLiteralEntry layout frame call hit
+  have run := Block.runAt h.fitsCount bytes
+  have input := Block.residentInput h.toLiteralEntry layout call ready run.mode
+    (by rw [run.count]; exact pos) (by rw [run.count]; exact limit)
+    (by rw [call.len, layout.len, RunForm.payloadLength, Block.used, Block.cost, run.mode,
+      if_neg (by decide), run.header]) run.last
   apply (Block.zstdRepeatBlock hit input call.link).map
   rintro resume ⟨t, z, same, ok, written, returned⟩
   have := h.top

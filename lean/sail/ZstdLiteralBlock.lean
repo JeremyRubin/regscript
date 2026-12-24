@@ -1,9 +1,9 @@
 import ZstdBlockRun
 import ZstdEmitRun
 
-/-! A resident block with one run-length literal section and no
+/-! A resident block with one raw or RLE literal section and no
   sequences. Establish the emitter preconditions from the actual block
-  stack, then recover the caller and the repeated output bytes. -/
+  stack and recover the caller after updating the output. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Block
 
 open Verifier
@@ -13,7 +13,7 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1500000
 
-structure RepeatInput (domain : Nat → Prop) (w : Registers) (m : RAM) (dst : Nat) : Prop
+structure LiteralInput (domain : Nat → Prop) (w : Registers) (m : RAM) (dst tag : Nat) : Prop
     extends Input domain w where
   room : 112 ≤ sp w
   emitStack : Mapped domain 112 (sp w-112)
@@ -27,22 +27,23 @@ structure RepeatInput (domain : Nat → Prop) (w : Registers) (m : RAM) (dst : N
   base : readLE m 8 (w 13) = dst
   pos : readLE m 4 (w 13+8) = 0
   tape : readLE m 8 (w 13+16) = 0
-  rle : kind (byte w m) = 1
+  mode : kind (byte w m) = tag
   limit : literalCount w m ≤ w 14
   positive : 0 < literalCount w m
-  exactSize : w 12 = width w m+2
+  exactSize : w 12 = used w m+1
   last : sequenceByte w m = 0
 
 variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m : RAM} {fuel dst pc : Nat}
 
-theorem RepeatInput.call (h : RepeatInput domain w m dst)
+theorem LiteralInput.call {tag : Nat} (h : LiteralInput domain w m dst tag) (plain : tag ≤ 1)
     (call : EmitCall w m t 8814) (hit : Link.AtPC text domain s fuel 10300 t (prepared w m)) :
-    Emit.Resident domain t (prepared w m) dst (w 11+width w m) 1 := by
+    Emit.Resident domain t (prepared w m) dst (w 11+width w m) tag := by
   have := h.above
   have := h.data
   have := h.range
   have := h.top
-  have := h.exactSize
+  have exactSize := h.exactSize
+  unfold used at exactSize
   have := h.small
   have := h.limit
   have keep (i : Nat) (lo : w 13 ≤ i) : prepared w m i = m i :=
@@ -58,7 +59,7 @@ theorem RepeatInput.call (h : RepeatInput domain w m dst)
       rw [← val]; exact word.isLt
     rw [call.kept i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)]
     exact h.fits i
-  refine ⟨fits, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by decide, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨fits, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, plain, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals simp only [Emit.sp, call.stack, call.output, call.literals, call.count]
   · exact h.room
   · exact h.emitStack
@@ -71,9 +72,33 @@ theorem RepeatInput.call (h : RepeatInput domain w m dst)
   · exact (read_same _ _ (fun i lo hi => keep i (by omega))).trans h.tape
   · exact (read_same _ _ (fun i lo hi => keep i lo)).trans h.base
   · exact (read_same _ _ (fun i lo hi => keep i (by omega))).trans h.pos
-  · exact mode.trans h.rle
+  · exact mode.trans h.mode
   · exact ptr
   exact length
+
+theorem LiteralInput.invoke {tag : Nat} (h : LiteralInput domain w m dst tag)
+    (plain : tag ≤ 1) (hit : Link.AtPC text domain s fuel 8814 w m) (link : w 1 = address pc) :
+    ∃ t, EmitCall w m t 8814 ∧ Emit.Resident domain t (prepared w m) dst (w 11+width w m) tag ∧
+      Emit.Destination domain t dst ∧ Link.AtPC text domain s (fuel+65) 10300 t (prepared w m) := by
+  have := h.exactSize
+  have := h.positive
+  have := h.top
+  have := h.above
+  have := h.data
+  have := h.target
+  have := h.limit
+  have invoke := zstdBlockNoSequences hit h.toInput link (by rw [h.mode]; exact plain)
+    h.limit (by omega) h.last
+  rw [if_neg (by omega)] at invoke
+  obtain ⟨t, call, entry⟩ := invoke
+  have emitter := h.call plain call entry
+  have target : Emit.Destination domain t dst := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [call.count]; have := h.bound; omega
+    · rw [call.count]; exact fun i lo hi => h.buffer i lo (by omega)
+    · rw [call.stack]; omega
+    rw [call.literals]; omega
+  exact ⟨t, call, emitter, target, entry⟩
 
 def repeated (w t : Registers) (m : RAM) (dst : Nat) :=
   Emit.drained t (Link.fillBytes (Emit.advanced t (prepared w m)) dst
@@ -84,7 +109,7 @@ structure Repeated (w : Registers) (m a : RAM) (dst : Nat) : Prop where
   pos : readLE a 4 (w 13+8) = literalCount w m
   keep : ∀ i, w 2 ≤ i → i < dst → (i < w 13+8 ∨ w 13+12 ≤ i) → a i = m i
 
-theorem RepeatInput.result (h : RepeatInput domain w m dst)
+theorem LiteralInput.result (h : LiteralInput domain w m dst 1)
     (call : EmitCall w m t 8814)
     (emitter : Emit.Resident domain t (prepared w m) dst (w 11+width w m) 1) :
     (∀ i, sp w+744 ≤ i → i < w 2 → repeated w t m dst i = prepared w m i) ∧
@@ -116,28 +141,15 @@ theorem RepeatInput.result (h : RepeatInput domain w m dst)
   exact (outer i (by omega) hi away).trans ((prepared.scratch w m).outside h.space i (.inr lo))
 
 theorem zstdRepeatBlock (hit : Link.AtPC text domain s fuel 8814 w m)
-    (h : RepeatInput domain w m dst) (link : w 1 = address pc) :
+    (h : LiteralInput domain w m dst 1) (link : w 1 = address pc) :
     Link.ThroughFills text domain (fun back => ∃ r a, Preserved w r ∧ r 10 = 1 ∧
       Repeated w m a dst ∧ Link.AtPC text domain back 38 pc r a) s := by
-  have := h.exactSize
-  have := h.positive
-  have := h.top
+  obtain ⟨t, call, emitter, target, entry⟩ := h.invoke (by decide) hit link
   have := h.above
   have := h.data
-  have := h.target
-  have := h.limit
-  have usedEq : used w m = width w m+1 := by rw [used, cost, h.rle, if_neg (by decide)]
-  have invoke := zstdBlockNoSequences hit h.toInput link (by rw [h.rle]; exact Nat.le_refl _)
-    h.limit (by omega) h.last
-  rw [if_neg (by omega)] at invoke
-  obtain ⟨t, call, entry⟩ := invoke
-  have emitter := h.call call entry
-  have target : Emit.Destination domain t dst := by
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [call.count]; have := h.bound; omega
-    · rw [call.count]; exact fun i lo hi => h.buffer i lo (by omega)
-    · rw [call.stack]; omega
-    rw [call.literals]; omega
+  have := h.top
+  have := h.exactSize
+  have usedEq : used w m = width w m+1 := by rw [used, cost, h.mode, if_neg (by decide)]
   have run := Emit.zstdEmitRle entry emitter call.link
     (fun i lo hi => h.source i (by omega) (by omega)) (by rw [call.stack]; omega)
     (by rw [call.output]; omega) target
