@@ -12,7 +12,7 @@ private abbrev cs := RawSpend.cells
 /-- BWRITE updates exactly its live age and pays for the register value. -/
 theorem bankReplaceAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) (call : Call (M s extra))
     (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (start : holds i refs os f st)
-    (pc len w ifs dst kind id : Nat) (age : Option (UInt8 × Nat))
+    (pc len w ifs dst kind id : Nat) (age : Option ReleaseControl.BankAge)
     (positioned : Positioned (ports s extra) origin pc len os f) (tok : reader i pc len refs.length=.atom w (.bank dst kind id age))
     (code : WalkBank.family kind=6)
     (normal : WalkBank.front kind id = false)
@@ -41,18 +41,24 @@ theorem bankReplaceAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs :
       | nil => contradiction
       | cons _ _ fit _ _ => cases ok;exact fit
     let b := StoreFrame.bank bid cs
-    let x := st.registers r
     have done_ (n : Nat) (bad : cs-1<n) : eval (WalkBank.replaceAt state b reg v.values.length n fee) f=none := by
       change RawSpend.cells-1<n at bad
       rw [WalkBank.replaceAt,dif_neg (fun h => (by omega : ¬n<RawSpend.cells) h.2)];rfl
     rw [WalkBank.use_installed state bytes fee reg 6 pc w _ bid f st v start.1.values has]
     rw [show WalkBank.operation state bytes fee b reg 6 pc w v.values.length (kind<160) =
         WalkBank.indexed state bytes pc w (kind<160) (fun n => WalkBank.replaceAt state b reg v.values.length n fee) by rfl,
-      WalkBank.indexedPlan state bytes pc w kind wire rest age _ os.head? f st start.1.values mode field width pin bounds positioned.ordinal done_,
+      WalkBank.indexedPlan state bytes pc w kind wire rest age _ os.head? f st start.1.values start.1.ages mode field width pin bounds positioned.ordinal done_,
       WalkBank.replace_source id v r st kind os.head? age code has]
-    cases selected : age.bind (fun item => WalkBank.selectedAge st.registers os.head? item.1 item.2) with
+    cases selected : WalkBank.resolution st os.head? age with
     | none => exact .none
-    | some n =>
+    | some pair =>
+      obtain ⟨n,t⟩ := pair
+      obtain ⟨moved,kept⟩ := ageChange i refs os f st t age n start borrow selected
+      let f := WalkBank.afterAge state age n f
+      let st := t
+      let x := st.registers r
+      have has : st.banks[id]?=some v := by rw [show st.banks=_ from kept];exact has
+      have start : holds i refs os f st := moved
       simp only [Option.bind_some]
       by_cases hit : n<v.values.length
       · have bound : n<cs := Nat.lt_of_lt_of_le hit (Nat.le_trans (start.1.values.room bid v has).1 (start.1.values.room bid v has).2.2.1)

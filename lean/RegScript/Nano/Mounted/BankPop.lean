@@ -10,7 +10,7 @@ private abbrev cs := RawSpend.cells
 destination, retires the correct row, and charges the selected value. -/
 theorem popAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) (call : Call (M s extra))
     (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (start : holds i refs os f st)
-    (pc len w ifs dst kind id : Nat) (age : Option (UInt8 × Nat)) (oldest : Bool)
+    (pc len w ifs dst kind id : Nat) (age : Option ReleaseControl.BankAge) (oldest : Bool)
     (tok : reader i pc len refs.length=.atom w (.bank dst kind id age))
     (code : WalkBank.family kind=if oldest then 4 else 3)
     (normal : WalkBank.front kind id = false)

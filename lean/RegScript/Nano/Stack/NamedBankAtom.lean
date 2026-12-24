@@ -8,7 +8,7 @@ open CandidateProbe OperandFrame PresentedExecution TapeRefinement TapeWalk Cont
 all admissible ages, executes exactly the corresponding release effect. -/
 theorem namedBankAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) (call : Call (M s extra))
     (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (start : holds i refs os f st)
-    (pc len w ifs dst kind id : Nat) (age : Option (UInt8 × Nat))
+    (pc len w ifs dst kind id : Nat) (age : Option ReleaseControl.BankAge)
     (positioned : Positioned (ports s extra) origin pc len os f) (tok : reader i pc len refs.length=.atom w (.bank dst kind id age))
     (borrow : ∀ slot,i.borrowed=some slot → before slot (MountedSeed.store s extra)) (safe : BorrowedSafe i) :
     Option.Rel (holds i refs os)

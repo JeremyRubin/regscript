@@ -16,7 +16,7 @@ mounted rows. Their fee, append or evict decision and entire recursive
 machine poststate agree for installed, missing and full banks. -/
 theorem pushAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) (call : Call (M s extra))
     (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (start : holds i refs os f st)
-    (pc len w ifs dst kind id : Nat) (age : Option (UInt8 × Nat)) (overwrite : Bool)
+    (pc len w ifs dst kind id : Nat) (age : Option ReleaseControl.BankAge) (overwrite : Bool)
     (tok : reader i pc len refs.length=.atom w (.bank dst kind id age)) (code : WalkBank.family kind=if overwrite then 1 else 2)
     (normal : WalkBank.front kind id = false)
     (borrow : ∀ slot,i.borrowed=some slot → before slot (MountedSeed.store s extra)) (safe : BorrowedSafe i) :
@@ -65,7 +65,7 @@ theorem pushAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) 
 
 theorem frontAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) (call : Call (M s extra))
     (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (start : holds i refs os f st)
-    (pc len w ifs dst kind id : Nat) (age : Option (UInt8 × Nat))
+    (pc len w ifs dst kind id : Nat) (age : Option ReleaseControl.BankAge)
     (tok : reader i pc len refs.length=.atom w (.bank dst kind id age))
     (flag : WalkBank.front kind id = true)
     (borrow : ∀ slot,i.borrowed=some slot → before slot (MountedSeed.store s extra)) (safe : BorrowedSafe i) :

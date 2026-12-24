@@ -11,7 +11,7 @@ open PresentedExecution CandidateProbe OperandFrame TapeRefinement ReleaseContro
 
 private abbrev cs := RawSpend.cells
 
-theorem missingBank (st : ReleaseMachine.State) (dst kind id : Nat) (ord : Option Nat) (age : Option (UInt8 × Nat))
+theorem missingBank (st : ReleaseMachine.State) (dst kind id : Nat) (ord : Option Nat) (age : Option ReleaseControl.BankAge)
     (reg : dst<15) (gone : st.banks[if WalkBank.front kind id then id &&& 0xbf else id]?=none) :
     ReleaseMachine.bankOp ord dst kind id age st=none := by
   let selected := if WalkBank.front kind id then id &&& 0xbf else id
@@ -42,7 +42,7 @@ theorem bankCountBound (bs cs : Nat) (st : ReleaseMachine.State) (fits : StoreFr
 retain the recursive frame invariant for the immediately following step. -/
 theorem countAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) (call : Call (M s extra))
     (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (start : holds i refs os f st)
-    (pc len w ifs dst kind id : Nat) (age : Option (UInt8 × Nat))
+    (pc len w ifs dst kind id : Nat) (age : Option ReleaseControl.BankAge)
     (tok : reader i pc len refs.length=.atom w (.bank dst kind id age)) (code : WalkBank.family kind=5)
     (normal : WalkBank.front kind id = false)
     (borrow : ∀ slot,i.borrowed=some slot → before slot (MountedSeed.store s extra)) :
@@ -76,7 +76,12 @@ theorem countAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool)
     have read {n} (p : Layout n (M s extra)) (off : before p state) : p.get g=p.get f :=
       funext fun j => keep (p.pin j) (by change ((state.localPin (p.pin j)).bind _)=none; rw [off j];rfl)
     have counter := countersKeep s 64 cs work f g r keep bid
-    refine .some (dataEffect s extra i refs os f g st t start rep fit ?_ start.1.room rfl rfl rfl
+    have agePins : (StoreFrame.ageFile 64 cs).get (state.get g)=(StoreFrame.ageFile 64 cs).get (state.get f) := by
+      funext j
+      apply keep
+      change (state.localPin (state.pin _)).bind _=none
+      rw [state.read_pin]; exact before_symm _ _ (StoreFrame.age_register 64 cs r) j
+    refine .some (dataEffect s extra i refs os f g st t start (start.1.ages.keep agePins) rfl rep fit ?_ start.1.room rfl rfl rfl
       (read _ (PresentedWalk.scanned_store s 64 cs work)) (read _ (PresentedWalk.extension_store s 64 cs work))
       (fun j n fit => read _ (PresentedWalk.controlField_store s 64 cs work j n fit)) (fun slot used => read slot (borrow slot used)))
     rw [counter,start.1.counters]
