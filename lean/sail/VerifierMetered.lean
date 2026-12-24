@@ -50,7 +50,7 @@ theorem deque_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
-    {m : RAM} {workspace pc slots width length pos cost ticks : Nat} {program stream : List UInt8}
+    {m : RAM} {workspace pc slots width length pos : Nat} {program stream : List UInt8}
     {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
     (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
     (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
@@ -69,7 +69,7 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-704 ∨
       dequeView caller 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
-    (ops : MeteredRange (initialTest dir) [] 0 dir.main cost ticks)
+    (ops : SourceRange (initialTest dir) [] 0 dir.main)
     (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)

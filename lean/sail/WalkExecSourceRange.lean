@@ -1,10 +1,10 @@
 import WalkExecSourceMain
 import WalkExecMeteredMain
-import WalkExecSourceReads
+import WalkExecRejectExecute
+import WalkExecRejectReplay
 
-/-! Run any metered main whose selected conditions are defined
-  in the initial register file and banks. All visited instructions
-  preserve those values, including across nested loops. -/
+/-! Run through completed ranges or a failing condition using
+  initial register and bank views, including across nested loops. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -30,6 +30,29 @@ variable {ticks fee policy take reader : Nat} {l : Site} {stream : List UInt8}
 
 open CSource.Charge
 
+/-- A witness need only reach the first error. -/
+inductive SourceRange (answers : UInt8 → Option Nat → Option Bool) (ids : List Nat)
+    (depth : Nat) (bs : List UInt8) : Prop where
+  | metered {cost ticks : Nat} : MeteredRange answers ids depth bs cost ticks →
+      SourceRange answers ids depth bs
+  | rejected : RejectedRange answers ids depth bs → SourceRange answers ids depth bs
+
+theorem preflightDecision.rejected
+    (live : preflightDecision program work = .inr dir)
+    (ops : RejectedRange (initialTest dir) [] 0 dir.main)
+    (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
+    (host : ReleaseMachine.Host) (stream : List UInt8)
+    (model : MeteredEffects ((services {host with program}).located dir)) :
+    (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+      work.remaining.toNat).isSome = false := by
+  obtain ⟨_, defs, main, parsed, _, ready, scan⟩ := preflightDecision.complete live
+  let e := (services {host with program}).located dir
+  rw [preflightDecision.accept live parsed ready scan services host stream]
+  rw [ReleaseReplay.range_eq dir none e _ dir.main.length 0 ⟨0,0⟩ dir.main [] main scan]
+  simp only [ReleaseControl.execList, List.reverse_nil, Option.bind_some]
+  rw [ops.range model none _ (Nat.le_refl _) ⟨rfl, rfl⟩]
+  rfl
+
 theorem MainEntry.sources
     (run : MainEntry text domain s v caller pc m site start program addr bytes workspace slots width work)
     (input : DequeInput domain v caller pc m program addr bytes work workspace)
@@ -40,7 +63,7 @@ theorem MainEntry.sources
     (outer : readLE m 1 (v 10+72) = 0) (inactive : readLE m 1 (v 10+73) = 0)
     (gap : workspace+workspaceSize slots width ≤ v 2-704 ∨ v 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
-    (ops : MeteredRange (initialTest dir) [] 0 dir.main cost ticks)
+    (ops : SourceRange (initialTest dir) [] 0 dir.main)
     (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)
@@ -55,11 +78,18 @@ theorem MainEntry.sources
         (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
           work.remaining.toNat).isSome := by
   obtain ⟨_, _, _, parsed, _⟩ := preflightDecision.complete decision
-  rw [preflightDecision.metered decision parsed ops remaining services host model (fun h => h)]
   apply run.finishSources input space header apart decision parsed base counters outer inactive
-  intro calls back a owner lengths storage before regs banks live _
-  exact ops.finish before parsed input.toDequeCaller code linked stack
-    (ExactReads.defined (ExactReads.sources input.toDequeCaller space gap endPtr regs banks)) live
+  intro calls back a owner lengths storage before regs banks live idle
+  have reads : ExactReads text domain v a (fun _ => []) (initialBanks dir.banks) :=
+    ExactReads.sources input.toDequeCaller space gap endPtr regs banks
+  cases ops with
+  | metered paid =>
+    rw [preflightDecision.metered decision parsed paid remaining services host model (fun h => h)]
+    exact paid.finish before parsed input.toDequeCaller code linked stack reads.defined live
+  | rejected bad =>
+    rw [preflightDecision.rejected decision bad services host stream model]
+    exact bad.execute before code linked input.toDequeCaller stack (by simp) rfl
+      (mainReader.unread parsed) reads (fun _ => idle)
 
 end Preflight
 
