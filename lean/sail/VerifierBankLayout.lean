@@ -1,5 +1,5 @@
 import VerifierPreflight
-import WalkHeaderDecode
+import WalkHeaderDebitCode
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -71,6 +71,13 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem layout_header : WalkBatch.Preflight.HeaderCode text routineScanSite :=
   ⟨verifier_image, ⟨_, _, layout_calls, uleb_leaf, byte_leaf⟩, header_declaration, header_counts⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem layout_debit : WalkBatch.Preflight.HeaderDebit code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 
