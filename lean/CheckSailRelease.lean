@@ -333,7 +333,7 @@ theorem release_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
 def FundedMain (program : List UInt8) (work : CSource.Charge.Work)
     (dir : ReleaseControl.Directory) :=
   ∀ fee, ReleaseDirectory.parse program = some (dir, fee) → fee < work.remaining.toNat →
-    SourceRange (initialTest dir) [] 0 dir.main
+    MainRange dir
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -347,8 +347,8 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (header : ArenaHeader m workspace slots width)
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
       dataAddress rodata.length)
-    (stack : PolicySpace domain (dequeView caller) (caller 11) program.length
-      dataAddress rodata.length)
+    (stack : MoveSpace domain (dequeView caller) (caller 11) program.length
+      rodata.length workspace width)
     (decision : preflightDecision program work = .inr dir)
     (base : readLE m 8 (dequeView caller 10+80) = caller 11)
     (counters : StreamCounters (dequeView caller) m length pos)
@@ -378,14 +378,14 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     intro back run
     exact run.finishSources input space header apart decision parsed base counters outer inactive
       (SourceExecution.spent exec_finish walk_debit input.toDequeCaller stop.2)
-  have range : SourceRange (initialTest dir) [] 0 dir.main := by
+  have range : MainRange dir := by
     by_cases empty : dir.main = []
-    · rw [empty]
-      exact .metered .nil
+    · exact .sources (by rw [empty]; exact .metered .nil)
     exact ops fee parsed (Nat.lt_of_le_of_ne enough (fun eq => stop ⟨eq, empty⟩))
   exact deque_sources entry ram input space header apart stack decision base counters outer
-    inactive (by omega) endPtr range remaining ReleaseInterpreter.effects host
+    inactive gap endPtr range remaining ReleaseInterpreter.effects host
     ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
+    (releaseAssign _ _)
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
@@ -569,7 +569,7 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     (space : ArenaSpace domain (dequeView w) p slots width)
     (header : ArenaHeader m p slots width)
     (apart : WorkspaceSeparation p slots width (w 11) program.length dataAddress rodata.length)
-    (stack : PolicySpace domain (dequeView w) (w 11) program.length dataAddress rodata.length)
+    (stack : MoveSpace domain (dequeView w) (w 11) program.length rodata.length p width)
     (origin : readLE m 8 (w 10+80) = w 11) (counters : StreamCounters (dequeView w) m length pos)
     (outer : readLE m 1 (w 10+72) = 0) (inactive : readLE m 1 (w 10+73) = 0)
     (gap : p+workspaceSize slots width ≤ dequeView w 2-768 ∨ base+544 ≤ p)

@@ -1,3 +1,6 @@
+import WalkExecStoreMain
+import WalkExecMoveLinked
+import PolicyDataBound
 import VerifierPolicyVerify
 import VerifierExecEffect
 import VerifierTruth
@@ -60,21 +63,22 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (header : ArenaHeader m workspace slots width)
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
       dataAddress rodata.length)
-    (stack : PolicySpace domain (dequeView caller) (caller 11) program.length
-      dataAddress rodata.length)
+    (stack : MoveSpace domain (dequeView caller) (caller 11) program.length
+      rodata.length workspace width)
     (decision : preflightDecision program work = .inr dir)
     (base : readLE m 8 (dequeView caller 10+80) = caller 11)
     (counters : StreamCounters (dequeView caller) m length pos)
     (outer : readLE m 1 (dequeView caller 10+72) = 0)
     (inactive : readLE m 1 (dequeView caller 10+73) = 0)
-    (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-704 ∨
+    (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-768 ∨
       dequeView caller 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
-    (ops : SourceRange (initialTest dir) [] 0 dir.main)
+    (ops : MainRange dir)
     (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)
-    (model : MeteredEffects ((services {host with program}).located dir)) :
+    (model : MeteredEffects ((services {host with program}).located dir))
+    (assign : AssignEffects ((services {host with program}).located dir)) :
     let v := dequeView caller
     Link.ThroughFills text domain (fun back =>
       ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
@@ -82,15 +86,28 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
           (fun p => FreshSources domain v p dir (caller 11) program.length
             dataAddress rodata.length workspace slots width) m work
           (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
-            work.remaining.toNat)) s :=
-  (deque_main entry ram input space header).map fun _ run =>
-    run.sources input space header apart decision base counters outer inactive gap endPtr ops
-      remaining services host model
-      ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_reserve_code, exec_driver,
-        exec_finish, walk_repeat, walk_continuations⟩
-      ⟨rfl, source_data, _, _, exec_if, source_registers, source_banks, source_slots⟩
-      ⟨rfl, source_data, 4423, 4268, ⟨policy_verify_code, operand_code, policy_verify_target⟩,
-        source_code, source_registers, source_banks, source_slots⟩ stack
+            work.remaining.toNat)) s := by
+  have code : ControlCode text rodata dataAddress routineScanSite walkStart batchId
+      6361 3198 batchId.reader :=
+    ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_reserve_code, exec_driver,
+      exec_finish, walk_repeat, walk_continuations⟩
+  have linked : BranchCode text rodata dataAddress walkStart batchId.reader :=
+    ⟨rfl, source_data, _, _, exec_if, source_registers, source_banks, source_slots⟩
+  have blocks : VerifyBlocks text rodata dataAddress 6361 :=
+    ⟨rfl, source_data, 4423, 4268, ⟨policy_verify_code, operand_code, policy_verify_target⟩,
+      source_code, source_registers, source_banks, source_slots⟩
+  apply (deque_main entry ram input space header).map
+  intro back run
+  cases ops with
+  | sources range =>
+    exact run.sources input space header apart decision base counters outer inactive
+      (by omega) endPtr range remaining services host model code linked blocks stack.toPolicySpace
+  | assign head family dst lo hi range =>
+    obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
+    exact run.finishSources input space header apart decision parsed base counters outer inactive
+      (SourceExecution.assign input.toDequeCaller space apart decision parsed enough gap endPtr
+        head family dst lo hi range remaining model assign code linked blocks exec_move
+        policy_move_linked stack)
 
 run_cmd auditExecution (allowPlatform := true)
 

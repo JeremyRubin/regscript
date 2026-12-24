@@ -24,7 +24,7 @@ structure Funded (domain : Nat → Prop) (s : Cpu) (r t : Registers)
   input : DequeInput domain (dequeView t) t (inputBase+282) m program dataAddress rodata
     (entryWork program.length ticks) p
   space : ArenaSpace domain (dequeView t) p slots width
-  stack : PolicySpace domain (dequeView t) wire program.length dataAddress rodata.length
+  stack : MoveSpace domain (dequeView t) wire program.length rodata.length p width
   gap : p+workspaceSize slots width ≤ dequeView t 2-768 ∨ base+544 ≤ p
   counters : StreamCounters (dequeView t) m len 0
   machine : t 10 = base+64
@@ -62,14 +62,11 @@ theorem PooledFrame.charge (h : PooledFrame domain base r m)
     have input := safe.deque (by decide +kernel) h.input held.sp machine
       (held.fits (argsFit h.caller h.regs) next) (dest := inputBase+282) rfl rfl
       (debitRegs.size length layout.short inputBase wire) fields.workspace enough
-    refine ⟨next, input, safe.space held.sp machine, safe.policy held.sp, ?_, ?_, machine, rfl,
+    obtain ⟨stack, gap⟩ := safe.moveSpace held.sp
+    refine ⟨next, input, safe.space held.sp machine, stack, gap, ?_, machine, rfl,
       ?_, ?_, ?_, ?_, ?_, ?_, h.keep (fun k _ _ away => same k away)
         (h.retain fun k away => same k (by omega)), held,
       (same.read 8 32 (by decide)).trans fields.workspace32⟩
-    · have gap := layout.gap
-      unfold OutsideInput at gap
-      have pos := input.top.trans held.sp
-      omega
     · constructor
       · rw [input.machine, machine]
         exact (debitRAM.read 8 112 (by decide)).trans fields.length

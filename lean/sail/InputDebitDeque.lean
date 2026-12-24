@@ -36,21 +36,11 @@ theorem Layout.space (h : Layout domain base p wire slots width program addr byt
     ArenaSpace domain (dequeView w) p slots width :=
   ⟨h.small, h.widthBound, h.capacity, h.arena, outside h.room sp machine h.gap⟩
 
-theorem Layout.policy (h : Layout domain base p wire slots width program addr bytes m)
-    (sp : w 2 = base) :
-    PolicySpace domain (dequeView w) wire program.length addr bytes.length := by
-  have := h.room
-  have safe := h.wireSafe
-  have const := h.constants
-  unfold OutsideInput at safe
-  have pos : dequeView w 2 = base-22576 := by change w 2-22576 = _; rw [sp]
-  exact ⟨by omega, fun k lo hi => h.stack k (by omega) (by omega), by omega, by omega⟩
-
 theorem Layout.moveSpace
     (h : Layout domain base p wire slots width program 0x1b078 bytes m)
-    (sp : w 2 = base) (arg : w 11 = wire) :
-    MoveSpace domain (dequeView w) (w 11) program.length bytes.length p width ∧
-      (p+workspaceSize slots width ≤ dequeView w 2-768 ∨ dequeView w 2+22576 ≤ p) := by
+    (sp : w 2 = base) :
+    MoveSpace domain (dequeView w) wire program.length bytes.length p width ∧
+      (p+workspaceSize slots width ≤ dequeView w 2-768 ∨ base+544 ≤ p) := by
   have := h.room
   have safe := h.wireSafe
   have const := h.constants
