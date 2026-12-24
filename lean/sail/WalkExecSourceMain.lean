@@ -48,7 +48,7 @@ theorem MainEntry.finishSources
   have empty := EmptyRegisters.afterScan input space header writes data.masksClear
   have small := (NanoBase.DirectorySpans.facts parsed).cursors
   have ready := launch.registers input.toDequeCaller space small empty
-  have stable (k : Nat) (lo : v 10+24 ≤ k) (hi : k < v 10+74) :
+  have stable (k : Nat) (lo : v 10+24 ≤ k) (hi : k < v 10+96) :
       clearLengths a workspace k = m k := by
     have := input.top
     have := input.high
@@ -60,7 +60,8 @@ theorem MainEntry.finishSources
     (stream.scanned input.toDequeCaller writes space)
     ((read_same _ _ (fun k lo hi => stable k (by omega) (by omega))).trans outer)
     ((read_same _ _ (fun k lo hi => stable k (by omega) (by omega))).trans inactive)
-    (fun k lo hi => stable k (by omega) (by omega)) execute⟩
+    (fun k lo hi => stable k (by omega) (by omega))
+    (fun k field => stable k (by omega) (by omega)) execute⟩
 
 end Preflight
 

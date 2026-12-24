@@ -44,13 +44,14 @@ theorem Metadata.store (old : Metadata e a)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (writes : StoreWrites e.v e.workspace e.width z a) : Metadata e z := by
-  apply old.keep (fun _ lo hi => writes.machine arena entry (by omega) (by omega))
+  have gap := arena.safe.2
+  unfold workspaceSize at gap
   have := space.cells
   have := entry.top
   have := entry.high
   have := entry.machine
-  exact fun i live =>
-    writes i (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  apply old.keep <;> intro i live <;>
+    exact writes i (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
 
 theorem Boundary.store {j cost : Nat} {wire : Bytes} {back : Cpu} {file : Register → Bytes}
     (before : Boundary e k pos wire st s a work calls cursor)

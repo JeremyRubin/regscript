@@ -39,16 +39,16 @@ structure Main where
 abbrev DataInvariant := Scope → Nat → Bytes → State → RAM → Prop
 
 /-- Dispatch consults the rows installed by preflight. The input
-    pointer stays fixed while the stream counters move forward. -/
+    spans stay fixed while the stream counters move forward. -/
 structure Metadata (e : Main) (a : RAM) : Prop where
-  pointer : ∀ i, e.v 10+40 ≤ i → i < e.v 10+48 → a i = e.initial i
+  pointer : InputFields e.v a e.initial
   table : ∀ defs, definitionsUsing frame e.dir = some (.ready defs) →
     RoutineTable e.domain e.v a e.program (e.caller 11) e.addr e.bytes e.dir defs
 
 theorem Metadata.keep {e : Main} {a z : RAM} (h : Metadata e a)
-    (ptr : ∀ i, e.v 10+40 ≤ i → i < e.v 10+48 → z i = a i)
+    (ptr : InputFields e.v z a)
     (rows : TableIntact e.v z a) : Metadata e z := by
-  refine ⟨fun i lo hi => (ptr i lo hi).trans (h.pointer i lo hi), ?_⟩
+  refine ⟨fun i field => (ptr i field).trans (h.pointer i field), ?_⟩
   intro defs ready
   obtain ⟨mem, data, recorded, same⟩ := h.table defs ready
   exact ⟨mem, data, recorded, rows.trans same⟩

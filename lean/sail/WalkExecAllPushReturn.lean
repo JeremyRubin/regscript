@@ -62,7 +62,7 @@ theorem Paid.acceptPush
         (workspace := e.workspace) (width := e.width) arena entry lo (by omega)))
   have input := read.stream entry paid.before.stream
   have metaData := (paid.before.metadata.control entry read.range).keep
-    (fun i lo hi => same.machine i (by omega) (by omega))
+    (fun i field => same.machine i (by omega) (by omega))
     (fun i relevant => same.stack i (by omega) (by omega) (by omega))
   have tail := Scope.readArgs (Scope.readByte paid.before.head).2
   refine ⟨r, bodyCost work (1+cost), calls+1, cursor, ?_, paid.data.1, data⟩

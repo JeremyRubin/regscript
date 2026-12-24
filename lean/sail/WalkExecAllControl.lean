@@ -66,7 +66,7 @@ theorem Metadata.control (old : Metadata e a)
   have := entry.high
   have := entry.machine
   apply old.keep
-  · exact fun i lo hi => writes i (by omega) (by omega) (by omega) (by omega)
+  · exact fun i field => writes i (by omega) (by omega) (by omega) (by omega)
   exact fun i live => writes i (by omega) (by omega) (by omega) (by omega)
 
 theorem Control.advance (h : Control e data)
