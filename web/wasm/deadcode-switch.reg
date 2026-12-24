@@ -1,0 +1,20 @@
+MAIN {
+  CODEBLOCK @prefix {
+    READ r0 1;
+    VERIFY_EQUAL r0 0xaa;
+  }
+  DEADCODE @check {
+    READ r1 1;
+    VERIFY_EQUAL r1 0xbb;
+  }
+
+  # Keep the directory and first check. Replace the six-byte header.
+  SLICE BYTES r2 PROGRAM 0 @prefix.end;
+  # 53 20 = IF z"", 02 05 = arm lengths, 20 00 = empty CONST r0.
+  CONST r3 0x532002052000;
+  SLICE BYTES r4 PROGRAM @check;
+
+  # r5 holds the complete program from example 2 for a future spend.
+  JOIN r5 r2 r3 r4;
+  VERIFY_EQUAL r5 0x000001c081aa5320020520000101c181bb;
+}

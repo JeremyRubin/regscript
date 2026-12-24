@@ -528,11 +528,161 @@ test("published program labels resolve inside skipped blocks", async () => {
     const examples = Array.from(draft.matchAll(/^```text\n([\s\S]*?)^```/gm), m => m[1])
         .filter(body => /\bMAIN\s*\{/.test(body));
     assert.ok(examples.some(body => body.includes("AS @text")));
+    assert.ok(examples.some(body => body.includes("DATA @fragment")));
+    assert.ok(examples.some(body => body.includes("DEADCODE @check")));
     for (const source of examples) {
         const bytes = assemble(source);
         assert.deepEqual(assemble(disassemble(bytes)), bytes);
         if (source.includes("AS @text"))
             assert.equal(Buffer.from(bytes).toString("hex"), "00532005002003616263318f0703c183616263");
+    }
+});
+
+test("DATA labels only the opaque payload and maps the expansion to one statement", () => {
+    const source = `MAIN {
+  SLICE BYTES r1 PROGRAM @part;
+  DATA @part 0xf05211;
+  VERIFY_EQUAL r1 0xf05211;
+}`;
+    const {bytes, sourceAt} = assembleWithMap(source);
+    assert.equal(Buffer.from(bytes).toString("hex"), "00318f0b03532005002003f05211c183f05211");
+    assert.deepEqual(bytes, assemble(source.replace("DATA @part 0xf05211;", 'IF z"" { CONST r0 0xf05211 AS @part; }')));
+    for (const offset of [5, 9, 11, 13]) {
+        const statement = sourceAt(offset);
+        assert.equal(source.slice(statement.from, statement.to), "DATA @part 0xf05211;");
+    }
+    assert.equal(sourceAt(14).line, 4);
+    assert.throws(() => assemble('MAIN { IF z"" { RAW 0xf0; } }'), /SUCCESS/);
+    assert.deepEqual(assemble("MAIN { DATA @empty 0x; }"), assemble('MAIN { IF z"" { CONST r0 0x; } }'));
+});
+
+test("DATA can exceed one value and round-trips through chunked PROGRAM slices", () => {
+    const payload = "f0".repeat(520) + "ff";
+    const src = `ROUTINE f0() RETURNS () { DATA @body 0x${payload}; }
+MAIN {
+  SLICE BYTES r1 PROGRAM @body[..520];
+  SLICE BYTES r2 PROGRAM @body[520..];
+}`;
+    const bytes = assemble(src);
+    const text = disassemble(bytes);
+    assert.match(text, /PROGRAM @data_1\[0\.\.520\];/);
+    assert.match(text, /PROGRAM @data_1\[520\.\.521\];/);
+    assert.deepEqual(assemble(text), bytes);
+    assert.throws(() => assemble(src.replace("@body[..520]", "@body")), /520/);
+    assert.throws(() => assemble(`ROUTINE f0(r0) RETURNS () { VERIFY b1; }
+        MAIN { CALL f0 ARGS 0x${payload} CLOBBER; }`), /520/);
+    assert.throws(() => assemble("CONST r0 0x" + payload + ";", flat), /520/);
+});
+
+test("DEADCODE assembles instructions inside DATA and preserves their source positions", () => {
+    const block = `DEADCODE @check {
+    READ r1 1;
+    VERIFY_EQUAL r1 0xbb;
+  }`;
+    const source = `MAIN {
+  SLICE BYTES r2 PROGRAM @check;
+  ${block}
+}`;
+    const {bytes, sourceLineAt} = assembleWithMap(source);
+    assert.deepEqual(bytes, assemble(source.replace(block, "DATA @check 0x0101c181bb;")));
+    assert.deepEqual([5, 10, 11, 13].map(sourceLineAt), [3, 3, 4, 5]);
+    const text = disassemble(bytes);
+    assert.match(text, /PROGRAM @data_1;\n  DATA @data_1 0x0101c181bb;/);
+    assert.deepEqual(assemble(text), bytes);
+});
+
+test("DEADCODE uses the surrounding layout and checks code before embedding it", () => {
+    const source = `ROUTINE f0() RETURNS () { VERIFY b1; }
+MAIN {
+  DEADCODE @body { CALL f0 EXEC CLOBBER; SLICE BYTES r1 PROGRAM @late; }
+  CONST r0 0x${"ab".repeat(255)};
+  CONST r2 0xff AS @late;
+  SLICE BYTES r3 PROGRAM @body;
+}`;
+    const bytes = assemble(source);
+    const text = disassemble(bytes);
+    assert.match(text, /DATA @data_1 0x5c00/);
+    assert.deepEqual(assemble(text), bytes);
+    for (const body of ["DEADCODE @a {}", "DEADCODE @a { RAW 0xf0; }",
+        "DEADCODE @a { RAW 0x53; }", "DEADCODE @a { DATA @a 0x; }",
+        "DEADCODE @a { VERIFY b1; } ELSE {}", "BATCH { DEADCODE @a { VERIFY b1; } }"])
+        assert.throws(() => assemble(`MAIN { ${body} }`), AssemblyError);
+    assert.throws(() => assemble("ROUTINE f0() RETURNS () { DEADCODE @a { CALL f0 EXEC CLOBBER; } } MAIN {}"), /SUCCESS/);
+});
+
+test("only the exact skipped literal wrapper disassembles as DATA", () => {
+    for (const body of ['IF z"" { CONST r1 0x01; }', 'IF z"" { SPECSTR r0 0; }',
+        'IF b1 { CONST r0 0x; }', 'IF z"" { CONST r0 0x; VERIFY b1; }',
+        'IF z"" { CONST r0 0x; } ELSE { VERIFY b1; }']) {
+        const bytes = assemble(`MAIN { ${body} }`);
+        const text = disassemble(bytes);
+        assert.doesNotMatch(text, /DATA/);
+        assert.deepEqual(assemble(text), bytes);
+    }
+    const bytes = assemble('MAIN { DATA @x 0x; IF z"" { CONST r0 0xf0; } }');
+    assert.equal(disassemble(bytes), "MAIN {\n  DATA @data_1 0x;\n  DATA @data_2 0xf0;\n}");
+});
+
+test("embedded previews preserve exact bytes and leave opaque payloads alone", () => {
+    const source = "MAIN { DATA @check 0x0101c181bb; DATA @raw 0xf05211; }";
+    const {bytes, embedded} = assembleWithMap(source);
+    const view = embedded[0].asCode();
+    assert.equal(view, "DEADCODE @check {\n  READ r1 1;\n  VERIFY_EQUAL r1 0xbb;\n}");
+    assert.deepEqual(assemble(source.replace("DATA @check 0x0101c181bb;", view)), bytes);
+    assert.equal(embedded[1].asCode(), null);
+    assert.deepEqual(bytes, assemble(source));
+    // Empty, truncated, reserved timelock, undeclared bank and missing loop ordinal.
+    for (const data of ["", "53", "5a80", "b061", "b01530"])
+        assert.equal(assembleWithMap(`MAIN { DATA @raw 0x${data}; }`).embedded[0].asCode(), null);
+});
+
+test("previews honor enclosing calls, cursors, loop ordinals and numeric offsets", () => {
+    const source = `EMPTY u64 m0[2] CURSORS(c0);
+ROUTINE f0(r0) RETURNS () { VERIFY r0; }
+MAIN {
+  REPEAT(0..=1) {
+    DEADCODE @part {
+      MOVE r1 i;
+      CALL f0 ARGS c0+=1 RESTORE;
+      SLICE BYTES r2 PROGRAM @part[..1];
+    }
+  }
+}`;
+    const {bytes, embedded} = assembleWithMap(source);
+    const [{start, asCode}] = embedded;
+    const view = asCode();
+    assert.ok(view.includes("CALL f0 ARGS c0+=1 RESTORE;"));
+    assert.ok(view.includes(`SLICE BYTES r2 PROGRAM ${start} 1;`));
+    assert.deepEqual(assemble(source.replace(/DEADCODE[^}]+}/, view)), bytes);
+    const call = "DATA @call 0x5c00;";
+    const contexts = assembleWithMap(`ROUTINE f0() RETURNS () { ${call} } MAIN { ${call.replace("@call", "@other")} }`);
+    assert.equal(contexts.embedded[0].asCode(), null);
+    assert.match(contexts.embedded[1].asCode(), /CALL f0 EXEC CLOBBER;/);
+});
+
+test("DATA follows label, conditional depth and enclosing body limits", () => {
+    for (const body of ["DATA @a;", "DATA a 0x;", "DATA @a 0xf;", "DATA @a 0x 0x;",
+        "DATA @a 0x; CONST r0 0x AS @a;", "BATCH { DATA @a 0x; }",
+        `REPEAT(0..=0) { DATA @a 0x${"00".repeat(250)}; }`])
+        assert.throws(() => assemble(`MAIN { ${body} }`), AssemblyError);
+    const nested = n => 'MAIN { ' + 'IF b1 { '.repeat(n) + 'DATA @a 0x;' + ' }'.repeat(n + 1);
+    assert.doesNotThrow(() => assemble(nested(31)));
+    assert.throws(() => assemble(nested(32)), /32 IF/);
+});
+
+test("a successor can expose DATA as code without moving the payload", () => {
+    const embedded = assemble("MAIN { DATA @part 0x21012a; }");
+    const active = assemble('MAIN { IF z"" { CONST r0 0x; } ELSE { CONST r1 0x2a; } }');
+    assert.equal(Buffer.from(embedded).toString("hex"), "0053200500200321012a");
+    assert.equal(Buffer.from(active).toString("hex"), "0053200203200021012a");
+
+    // The original arm grows to a three- or five-byte length before the literal does.
+    for (const [size, skip] of [[250, 0], [252, 2], [254, 2], [65530, 2], [65532, 4], [65536, 4]]) {
+        const payload = "5211".repeat(size / 2); // VERIFY b1
+        const data = assemble(`MAIN { DATA @part 0x${payload}; }`);
+        const next = assemble(`MAIN { IF z"" { CONST r0 0x${"00".repeat(skip)}; } ELSE { RAW 0x${payload}; } }`);
+        assert.equal(data.length, next.length);
+        assert.deepEqual(next.subarray(-size), data.subarray(-size));
     }
 });
 

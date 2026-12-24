@@ -79,6 +79,39 @@ function checkNamedAssembly(name, program, leafVersion) {
   assert.deepEqual(assemble(source, leafVersion), program, name + " disassembly round-trip");
 }
 
+async function embeddedExample(name) {
+  const {assembly, leafVersion, streamHex} = await readFixture(name);
+  const program = assemble(assembly, leafVersion);
+  checkNamedAssembly(name, program, leafVersion);
+  const input = {program, leafVersion, stream: hex(streamHex)};
+  const finished = runner.debug(input, "end");
+  assert.equal(finished.state, "accepted", name);
+  return {input, registers: finished.registers};
+}
+
+const dormant = await embeddedExample("deadcode");
+const active = await embeddedExample("deadcode-active");
+const successor = await embeddedExample("deadcode-switch");
+const opaque = await embeddedExample("data-opaque");
+assert.equal(dormant.input.program.length, active.input.program.length);
+assert.deepEqual(dormant.input.program.slice(-5), active.input.program.slice(-5));
+assert.equal(runner.run({...dormant.input, stream: active.input.stream}).ok, false, "bb remains unread");
+assert.equal(runner.run({...active.input, stream: dormant.input.stream}).ok, false, "second read needs a byte");
+assert.equal(runner.run({...active.input, stream: hex("aacc")}).ok, false, "second check requires bb");
+assert.deepEqual(hex(successor.registers[5]), active.input.program, "JOIN constructs the active program");
+assert.equal(opaque.registers[1], "f05211", "SLICE reads the reserved byte as data");
+
+const scanned = await embeddedExample("deadcode-scanned");
+const {assembly: branch} = await readFixture("deadcode-scanned");
+const enabled = assemble(branch.replace('IF z""', 'IF b1'));
+const expected = scanned.input.program.slice();
+assert.equal(expected[7], 0x20);
+expected[7] = 0x11;
+assert.deepEqual(enabled, expected, "only the IF selector changes");
+assert.deepEqual(enabled.slice(-5), active.input.program.slice(-5));
+assert.equal(runner.run({...scanned.input, program: enabled}).ok, false);
+assert.equal(runner.run({...active.input, program: enabled}).ok, true);
+
 const signed = examples.filter(example => example.kind === "signed");
 for (const {id: name} of signed) {
   const fixture = await readFixture(name);
@@ -375,7 +408,42 @@ for (const {id} of examples.filter(example => example.kind === "introspection"))
 const trigger = introspection.get("introspection-vault-trigger");
 const withdraw = introspection.get("introspection-vault-withdraw");
 const recover = introspection.get("introspection-vault-recover");
+const quine = introspection.get("quine");
+const quineResult = runner.debug(quine, "end");
+assert.deepEqual(hex(quineResult.registers[8]), quine.program,
+                 "the quine reads its complete authenticated program");
+const repeatedScript = quine.context.outputHex.slice(18);
+assert.equal(quine.context.spentScriptHex, repeatedScript,
+             "the quine recreates its spent P2MR script in output zero");
+assert.equal(quineResult.registers[4], repeatedScript.slice(4),
+             "the quine hashes its authenticated program as the next leaf");
+const redirectedQuine = quine.context.outputHex.slice(0, -2)
+  + (parseInt(quine.context.outputHex.slice(-2), 16) ^ 1).toString(16).padStart(2, "0");
+failedAt({...quine, context: {...quine.context, outputHex: redirectedQuine}}, "ce0d");
+const wrongFee = (parseInt(quine.context.outputHex.slice(0, 2), 16) ^ 1)
+  .toString(16).padStart(2, "0") + quine.context.outputHex.slice(2);
+failedAt({...quine, context: {...quine.context, outputHex: wrongFee}}, "ce0d");
+const vaultQuine = introspection.get("introspection-vault-quine");
+const {assembly: quineSource} = await readFixture("introspection-vault-quine");
+const {sourceAt: quineSourceAt} = assembleWithMap(quineSource);
+const joinSource = quineSource.indexOf("JOIN r13 r12 r10 r3 r5 r7 r8;");
+assert.ok(joinSource >= 0);
+let joinStep;
+for (let step = 0, count = runner.run(vaultQuine).dispatches; step < count; step++) {
+  if (quineSourceAt(runner.debug(vaultQuine, step).offset)?.from === joinSource) {
+    joinStep = step;
+    break;
+  }
+}
+assert.notEqual(joinStep, undefined);
+assert.ok(withdraw.program.length < 253);
+const leafPreimage = "da" + withdraw.program.length.toString(16).padStart(2, "0")
+  + Buffer.from(withdraw.program).toString("hex");
+assert.equal(runner.debug(vaultQuine, joinStep + 1).registers[13], leafPreimage,
+             "the trigger reconstructs the complete delayed withdrawal leaf");
 const triggerTx = trigger.context;
+assert.equal(vaultQuine.context.outputHex, triggerTx.outputHex,
+             "both triggers commit to the same pending withdrawal and recovery leaves");
 const pendingOutpoint = hash(hash(Buffer.concat([
   little32(triggerTx.version), hex("01" + triggerTx.outpointHex + "00"), little32(triggerTx.sequence),
   hex("01" + triggerTx.outputHex), little32(triggerTx.lockTime),

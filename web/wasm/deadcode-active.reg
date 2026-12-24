@@ -1,0 +1,13 @@
+MAIN {
+  READ r0 1;
+  VERIFY_EQUAL r0 0xaa;
+
+  # The new header skips an empty literal and enters ELSE.
+  # Compare the last five bytes with example 1.
+  IF z"" {
+    CONST r0 0x;
+  } ELSE {
+    READ r1 1;
+    VERIFY_EQUAL r1 0xbb;
+  }
+}

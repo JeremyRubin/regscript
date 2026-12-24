@@ -128,6 +128,8 @@ definition  = nonempty | "=" previous-routine-id ";"
 block       = "{" {statement} "}"
 nonempty    = "{" statement {statement} "}"
 statement   = instruction ";"
+            | "DATA" label hex ";"
+            | "DEADCODE" label nonempty
             | "CODEBLOCK" label nonempty
             | "IF" word-source block ["ELSE" block]
             | "REPEAT" "(" "0..=" last ")" nonempty
@@ -141,7 +143,7 @@ call-mode   = "CLOBBER" | "RESTORE"
 ```
 
 The `nonempty` rule requires at least one statement in a routine
-body, `CODEBLOCK` or `REPEAT`. The `MAIN` block and either arm of
+body, `CODEBLOCK`, `DEADCODE` or `REPEAT`. The `MAIN` block and either arm of
 an `IF` can be empty. The `instruction` rule covers ordinary
 instructions from the [instruction tables](#instructions). The
 grammar lists calls and block forms separately. See
@@ -196,7 +198,7 @@ of a resolved scalar.
 | Notation | What it requires |
 | --- | --- |
 | `u8<1..=255>` | A number from 1 through 255. `READ r0 0x10;` reads 16 bytes. |
-| `hex[0..=520]` | One of `hex[0]`, `hex[1]`, …, `hex[520]`, where `hex[n]` has exactly `n` decoded bytes. `CONST r0 0x10;` stores one byte. |
+| `hex[0..=520]` | One of `hex[0]`, `hex[1]`, …, `hex[520]`, where `hex[n]` has exactly `n` decoded bytes. A literal argument to `CALL` has this type. |
 | `scalar[0..=8]` | A source that resolves to 0 through 8 bytes. |
 | `scalar__8` | A source that resolves to exactly 8 bytes. |
 
@@ -230,7 +232,7 @@ such as `bytes[i]`, `m0[2]` or `@data[0..8]` are literal.
 | `byte-unit` | `bytes` or `bytes[i]`. |
 | `program-offset` | An unsigned 22-bit byte offset, a label naming its start, or a numeric label property. |
 | `program-length` | A byte count from 1 through 520, given as a number or a numeric label property. |
-| `program-range` | A label on a `CODEBLOCK` or `CONST` payload, optionally followed by a half-open byte range. For example, `@data[2..5]` selects bytes 2, 3 and 4. |
+| `program-range` | A label on a `CODEBLOCK` or the payload of `CONST`, `DATA` or `DEADCODE`, optionally followed by a half-open byte range. For example, `@data[2..5]` selects bytes 2, 3 and 4. |
 | `vector` | Zero or more scalar or `pop(m0):N` operands, with at most 64 expanded segments. |
 | `equality-source` | A scalar or a hex literal of 0–255 bytes. |
 | `word-format` | `scriptnum`, `ule` or `ube`. |
@@ -610,7 +612,7 @@ unless stated otherwise.
 
 | Assembly | Execution |
 | --- | --- |
-| <a id="op-const"></a>`CONST (dst:dest) (data:hex[0..=520]) [AS (name:label)]` | Store the literal bytes. The length is 0–520 bytes. |
+| <a id="op-const"></a>`CONST (dst:dest) (data:hex) [AS (name:label)]` | Store the literal bytes. Execution fails if the payload exceeds 520 bytes. A [skipped literal](#embedding-data) can be larger. |
 | `SPECSTR (dst:dest) (id:string-id)` | Store the byte string assigned to `id`. |
 | <a id="op-read"></a>`READ (dst:dest) (count:u8<1..=255>)` | Read `count` bytes from the witness stream. Require `1 ≤ count ≤ 255`. |
 | `ARG (dst:dest)` | Read a CompactSize length in 0–520 from the witness stream, then read that many bytes. |
@@ -829,6 +831,61 @@ statements in a `CODEBLOCK`. Relative ranges identify bytes within
 instructions. Overlapping reads can share a block. Directory reads,
 reads spanning multiple bodies and references that would change the
 encoded bytes on reassembly keep numeric operands.
+
+##### Embedding data
+
+`DATA @name 0x…;` is assembly shorthand for
+`IF z"" { CONST r0 0x… AS @name; }`. The label covers only the
+literal bytes. The expansion counts as an ordinary `IF` for nesting,
+size and work limits. Reaching it costs one dispatch tick and leaves
+`r0` unchanged.
+
+For example, a program can carry a fragment of a successor program
+and copy it with `SLICE BYTES`. The current program need not be able
+to execute the fragment. The [scan](#scan-for-success) visits both
+arms of every `IF`, even one with a constant condition, but skips
+literal payloads. Here `f0` is data. At an instruction boundary it
+would signal `SUCCESS`.
+
+```text
+MAIN {
+    DATA @fragment 0xf05211;
+    SLICE BYTES r1 PROGRAM @fragment;
+    VERIFY_EQUAL r1 0xf05211;
+}
+```
+
+The payload must fit in its enclosing body and the program. It can
+exceed 520 bytes because each read copies only the selected range.
+For a 700-byte payload, read `@fragment[..520]` and `@fragment[520..]`.
+
+`DEADCODE @name { … }` lets the author write the payload as instructions.
+The assembler encodes the statements using the surrounding declarations
+and final program offsets, then embeds those bytes exactly as `DATA`.
+For example, the following program reads just one witness byte. The
+second check occupies five bytes, equivalent to `DATA @check 0x0101c181bb;`.
+
+```text
+MAIN {
+    READ r0 1;
+    VERIFY_EQUAL r0 0xaa;
+    DEADCODE @check {
+        READ r1 1;
+        VERIFY_EQUAL r1 0xbb;
+    }
+}
+```
+
+The reference assembler checks the enclosed instructions in their
+original context. The current program's scan skips the entire payload.
+By contrast, wrapping instructions in a `CODEBLOCK` inside `IF z""`
+leaves them visible to the scan. A successor that exposes the bytes
+as instructions must pass its own scan. Offsets in the copied bytes
+still refer to their original numeric positions.
+
+The bytes do not record the author's choice of directive or label.
+The reference disassembler shows this exact skipped literal pattern
+as `DATA` with generated names such as `@data_1`.
 
 #### Arithmetic and comparisons
 
@@ -1349,7 +1406,7 @@ byte.
 
 | Assembly | Wire layout |
 | --- | --- |
-| `CONST (dst:dest) (data:hex[0..=520]) [AS (name:label)]` | `20+dst CompactSize(len(data)) data` |
+| `CONST (dst:dest) (data:hex) [AS (name:label)]` | `20+dst CompactSize(len(data)) data` |
 | `SPECSTR (dst:dest) (id:string-id)` | `20+dst ff CompactSize(id)` |
 | `READ (dst:dest) (count:u8<1..=255>)` | `00+dst count` |
 | `ARG (dst:dest)` | `b0+dst 01` |
@@ -1367,8 +1424,8 @@ For family `2`, inspect the byte after the header. If it is `ff`,
 consume it and read a shortest-form CompactSize ID for `SPECSTR`.
 For example, `2b ff 00` loads the `TapLeaf` digest into `r11`.
 Otherwise that byte starts the CompactSize length of a `CONST`
-literal. The length counts only the literal bytes. No length in
-0–520 uses a CompactSize prefix of `ff`.
+literal. The length counts only the literal bytes. No length that
+fits in a program uses a CompactSize prefix of `ff`.
 
 In `PACK` and `UNPACK`, the format byte is `00` for `scriptnum`,
 `01` for `ule`, and `02` for `ube`. Other formats fail on
@@ -1649,11 +1706,12 @@ must use their shortest encoding. Each operand and code body must fit
 within its enclosing byte range. A truncated field or a length that
 extends past the end of the enclosing body fails the scan.
 
-For `CONST`, the scan checks the length encoding and skips the entire
-payload. Execution enforces the 520-byte value limit. For example,
-a complete 521-byte `CONST` in an unselected arm passes the scan.
-A 521-byte literal argument to a [call](#calls-and-batches) in the
-same arm fails the scan.
+For `CONST`, check the length encoding and skip the entire payload.
+Only execution enforces the 520-byte value limit. This lets a program
+[embed data](#embedding-data) larger than a register and read it in
+pieces. A complete 521-byte `CONST` in an unselected arm passes the
+scan. A 521-byte literal argument to a [call](#calls-and-batches) in
+the same arm fails the scan.
 
 The scan rejects these nonminimal encodings even in an unselected
 arm or unused routine.

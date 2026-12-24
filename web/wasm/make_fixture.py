@@ -130,9 +130,17 @@ GROUPS = [
     ]),
 ]
 
+EMBEDDED_EXAMPLES = [
+    ("deadcode", "aa", "1 · Store a second check", "Step through the program to see why the witness needs only aa. Try appending bb."),
+    ("deadcode-active", "aabb", "2 · Activate the second check", "The same five bytes now run in ELSE. Remove bb from the witness and run again."),
+    ("deadcode-switch", "aa", "3 · Build the successor", "Step past JOIN and compare r5 with the bytes of the active program."),
+    ("data-opaque", "", "4 · Read opaque bytes", "The byte f0 normally signals SUCCESS. Watch SLICE copy it from DATA into r1."),
+    ("deadcode-scanned", "aa", "5 · Toggle a scanned branch", 'Change IF z"" to IF b1 and the witness to aabb. Only one program byte changes.'),
+]
+
 # These examples teach the language or exercise a scanner or host rule.
 # They are useful in the playground without ranking them as spending policies.
-UNRANKED_GROUPS = {"Getting started", "Structural scan vectors", "Delegation", "Curve conformance"}
+UNRANKED_GROUPS = {"Getting started", "Embedded programs", "Structural scan vectors", "Delegation", "Curve conformance"}
 
 
 def write_json(path, data):
@@ -171,6 +179,25 @@ def build(directory):
                dict(id="hashlock", group="Getting started", doc="web/editor/reference", kind="local",
                     label="SHA-256 hashlock", description="A three-instruction program that checks the hash of seven bytes.")]
     for group, documents in GROUPS:
+        if group == "Transaction introspection":
+            for key, stream, label, description in EMBEDDED_EXAMPLES:
+                source = Path(__file__).with_name(key + ".reg").read_text()
+                write_json(directory / (key + ".json"),
+                           dict(assembly=source, streamHex=stream, leafVersion=DEQUE_LEAF_VERSION))
+                entries.append(dict(id=key, group="Embedded programs", doc="web/editor/reference", kind="local",
+                                    label=label, description=description, regscriptOnly=True))
+            key = "quine"
+            write_json(directory / (key + ".json"), fixtures.pop(key))
+            entries.append(dict(id=key, group="Embedded programs", doc="web/editor/reference",
+                                kind="introspection", regscriptOnly=True,
+                                label="6 · Quine: recreate the output",
+                                description="Hash this program and require the next P2MR output to commit to it again."))
+            key = "introspection-vault-quine"
+            write_json(directory / (key + ".json"), fixtures.pop(key))
+            entries.append(dict(id=key, group="Embedded programs", doc="web/editor/introspection",
+                                kind="introspection", regscriptOnly=True,
+                                label="7 · Build a vault withdrawal",
+                                description="Reuse this trigger’s own instructions and embedded code to build its delayed withdrawal leaf."))
         for doc, examples in documents:
             for key, label, description in examples:
                 write_json(directory / (key + ".json"), fixtures.pop(key))

@@ -72,6 +72,11 @@
         </div>
         <section id="completion" aria-label="Assembly suggestions" hidden></section>
         <div class="code-meta"><span id="comparison-status" role="status" hidden></span><a id="comparison-article" hidden>Comparison notes</a><span id="program-size">Loading program…</span><span id="cursor"></span></div>
+        <details id="embedded-preview" hidden>
+          <summary>View embedded bytes as code</summary>
+          <p>Read-only preview. The current program treats these bytes as data.</p>
+          <pre id="embedded-code" tabindex="0" aria-label="Embedded bytes and possible instructions"></pre>
+        </details>
         <div class="diagnostic" id="diagnostic" role="status" hidden></div>
         <div class="editor-actions"><button id="run" class="button primary" type="button" disabled><span aria-hidden="true">▷</span>Run script</button><button id="debug-start" class="button" type="button" aria-expanded="false" aria-controls="debug-panel" disabled>Debug script</button><button id="reset" type="button" class="button quiet" disabled>Reset example</button><span class="shortcut">Ctrl / ⌘ + Enter</span></div>
       </section>

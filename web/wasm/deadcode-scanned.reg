@@ -1,0 +1,13 @@
+MAIN {
+  READ r0 1;
+  VERIFY_EQUAL r0 0xaa;
+
+  # Both arms are scanned. CODEBLOCK only names the five bytes.
+  # Change the selector to b1 and the witness to aabb.
+  IF z"" {
+    CODEBLOCK @check {
+      READ r1 1;
+      VERIFY_EQUAL r1 0xbb;
+    }
+  }
+}
