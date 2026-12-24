@@ -1,6 +1,7 @@
 import RegScript.CSourceReleaseBody
 import InputPaths
 import InputWitnessRun
+import InputPrefixReject
 import InputPrefixMemoryLayout
 import InputReceiptBytes
 import VerifierFirstCall
@@ -742,9 +743,9 @@ def PooledPublic (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
   else ∀ services, PooledAnswer domain s r (PooledEntry.verifyInput e ticks services)
 
 open Verifier.Pooled in
-/-- Run the linked verifier from the public ABI. The first two length
-    checks are assumed to fit. Subsequent size, annex, leaf, tick and
-    expansion failures require no preflight or interpreter hypothesis. -/
+/-- Run the linked verifier from the public ABI. Size, annex, leaf,
+    tick and expansion failures require no preflight or interpreter
+    hypothesis. The witness descriptors must denote backed C spans. -/
 theorem pooled_public {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM}
     {base slots width : Nat} {refs : Input.Pointers} {e : PooledEntry.Input} {ticks : UInt32}
     {dir : ReleaseControl.Directory} (host : ReleaseMachine.Host)
@@ -753,8 +754,6 @@ theorem pooled_public {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM
     (input : Input.Witness domain base r m refs e.stream.length e.decoded.length
       e.control e.annex ticks)
     (sent : r 14 = e.transmittedLength)
-    (streamFits : 1 + Input.itemSize e.stream.length ≤ 4000000)
-    (decoded : e.decoded.length ≤ 4000000) (transmitted : r 14 ≤ 4000000)
     (mapped : r 16 ≠ 0 → Mapped domain 20 (r 16))
     (outside : code.length ≤ refs.callback)
     (prog : Input.OutsideOutput r refs.wire e.decoded.length)
@@ -765,13 +764,31 @@ theorem pooled_public {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM
     (supported : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       SupportedMain e.decoded ticks dir) :
     PooledPublic domain s r m base slots width refs e ticks dir host := by
-  have run := bounds.witness ready ram input streamFits decoded transmitted
   have price : Input.physical e.stream.length (r 14) e.control.length e.annex = e.physical := by
     rw [sent]
     rfl
+  refine ⟨input.pool, mapped, ?_⟩
+  by_cases sizes : 1 + Input.itemSize e.stream.length ≤ 4000000 ∧
+      e.decoded.length ≤ 4000000 ∧ r 14 ≤ 4000000
+  case neg =>
+    have rejected := bounds.badSizes ready ram input sizes
+    have invalid : e.admissible ticks = false := by
+      apply Bool.eq_false_iff.mpr
+      intro valid
+      simp only [PooledEntry.Input.admissible, Bool.and_eq_true, decide_eq_true_eq] at valid
+      obtain ⟨⟨⟨⟨⟨⟨⟨small, decoded⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := valid
+      change e.physical ≤ 4000000 at small
+      rw [← price, Input.physical] at small
+      have := Input.itemSize.bounds (r 14)
+      exact sizes ⟨by omega, decoded, by omega⟩
+    rw [if_neg (by simp [invalid])]
+    intro services
+    simp only [PooledEntry.verifyInput, invalid, guard, Bool.false_eq_true, ↓reduceIte]
+    exact denied rejected
+  obtain ⟨streamFits, decoded, transmitted⟩ := sizes
+  have run := bounds.witness ready ram input streamFits decoded transmitted
   dsimp only at run
   rw [price] at run
-  refine ⟨input.pool, mapped, ?_⟩
   split at run
   · rename_i checked
     obtain ⟨w, a, same, site⟩ := run
