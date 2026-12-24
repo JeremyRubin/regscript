@@ -50,7 +50,7 @@ private theorem bankBounds (wire : ReleaseDirectory.Wire) (plan : DirectorySpans
     (ok : DirectoryPosition.parse wire=some (plan,charge)) :
     plan.banks.length≤64 ∧ ∀ b∈plan.banks, Fits b := by
   simp only [DirectoryPosition.parse,DirectoryPosition.after,bind,Option.bind_eq_some_iff] at ok
-  obtain ⟨⟨hdr,rest⟩,header,⟨bs,used,pos⟩,table,⟨_,_⟩,_,⟨_,_⟩,_,eq⟩ := ok
+  obtain ⟨⟨hdr,rest⟩,header,⟨bs,used,pos⟩,table,_,_,⟨_,_⟩,_,⟨_,_⟩,_,eq⟩ := ok
   cases eq
   obtain ⟨count,room⟩ := allocated _ _ _ _ _ _ _ table
   exact ⟨count ▸ (PresentedFrame.header_bounds _ _ _ header).1,room⟩
@@ -59,8 +59,17 @@ private theorem bankBounds (wire : ReleaseDirectory.Wire) (plan : DirectorySpans
 theorem fresh_fits (wire : ReleaseDirectory.Wire) (plan : DirectorySpans.Plan) (charge : Nat)
     (parsed : DirectoryPosition.parse wire=some (plan,charge)) (stream : Bytes) (remaining : Nat) :
     StoreFrame.fits 64 RawSpend.cells
-      ({banks:=plan.banks.map ReleaseInterpreter.freshBank,stream,remaining} : ReleaseMachine.State) := by
+      ({banks:=ReleaseInterpreter.initialBanks plan.banks,stream,remaining} : ReleaseMachine.State) := by
   obtain ⟨bound,shape⟩ := bankBounds wire plan charge parsed
+  by_cases empty : plan.banks=[]
+  · rw [empty]
+    change StoreFrame.fits 64 RawSpend.cells {banks:=ReleaseInterpreter.initialBanks []} = true
+    decide
+  have init : ReleaseInterpreter.initialBanks plan.banks=plan.banks.map ReleaseInterpreter.freshBank := by
+    cases eq : plan.banks with
+    | nil => contradiction
+    | cons => rfl
+  rw [init]
   simp only [StoreFrame.fits,List.length_map,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true,List.mem_finRange,forall_const]
   refine ⟨⟨bound,by decide⟩,?_⟩
   intro b has
@@ -85,17 +94,26 @@ private theorem storeState (p : FreshBank.Ports n) (source : Frame n) (st : Fram
     (slots : ∀ id j, ∃ old : Frame Width, old OperandFrame.live=false ∧
       (((StoreFrame.store 64 RawSpend.cells).bank id).slots j).get st=FreshBank.initializedRow
         ((StoreFrame.bankConfig id RawSpend.cells).get st) j old) :
-    StoreHolds (StoreFrame.store 64 RawSpend.cells) st {banks:=bs.map ReleaseInterpreter.freshBank,stream,remaining} := by
-  have fit (i : Fin 64) (active : i.val<(PinnedWord.value p.count source).toNat) :
-      0<(PinnedWord.value (p.capacity i) source).toNat ∧ (PinnedWord.value (p.capacity i) source).toNat≤RawSpend.cells ∧
+    StoreHolds (StoreFrame.store 64 RawSpend.cells) st {banks:=ReleaseInterpreter.initialBanks bs,stream,remaining} := by
+  have fit (i : Fin 64) (active : i.val<FreshBank.active p source) :
+      0<(FreshBank.capacity p source i).toNat ∧ (FreshBank.capacity p source i).toNat≤RawSpend.cells ∧
       (FreshBank.described p source i).width≤520 := by
-    rw [count] at active
-    obtain ⟨c,w,_⟩ := rows i bs[i.val] (List.getElem?_eq_getElem active)
-    change 0<_ ∧ _≤RawSpend.cells ∧ (PinnedWord.value (p.width i) source).toNat%1024≤520
-    rw [c,w]
+    change 0<_ ∧ _≤RawSpend.cells ∧ (FreshBank.width p source i).toNat%1024≤520
+    rw [FreshBank.active,count] at active
+    by_cases empty : bs.length=0
+    · simp only [FreshBank.capacity,FreshBank.width,count,empty,if_true]
+      decide
+    have inside : i.val<bs.length := by omega
+    obtain ⟨c,w,_⟩ := rows i bs[i.val] (List.getElem?_eq_getElem inside)
+    simp only [FreshBank.capacity,FreshBank.width,count,empty,if_false,c,w]
     exact well _ (List.getElem_mem _)
   have holds := FreshBank.represents p source RawSpend.cells st stream remaining configs regs slots fit
-  have same := FreshBank.banks_eq p source bs bound count rows
+  have same := FreshBank.banks_eq p source bs bound count (by
+    intro i b h
+    have inside := (List.getElem?_eq_some_iff.mp h).choose
+    have pos : bs.length≠0 := by omega
+    simp only [FreshBank.capacity,FreshBank.width,FreshBank.stride,count,pos,if_false]
+    exact rows i b h)
   exact congrArg (fun b => StoreHolds (StoreFrame.store 64 RawSpend.cells) st
     {banks:=b,stream,remaining}) same |>.mp holds
 
@@ -113,7 +131,7 @@ theorem installed (s : PresentedFrame.Shape) (extra : Nat) (f : Frame (Machine s
         (PresentedWalk.scanned s 64 RawSpend.cells (workspace extra)).get f ∧
       StoreHolds (StoreFrame.store 64 RawSpend.cells)
         ((PresentedWalk.store s 64 RawSpend.cells (workspace extra)).get g)
-        {banks:=plan.banks.map ReleaseInterpreter.freshBank,stream,remaining} := by
+        {banks:=ReleaseInterpreter.initialBanks plan.banks,stream,remaining} := by
   let cs := RawSpend.cells
   let sc := PresentedWalk.scanned s 64 cs (workspace extra)
   let st := PresentedWalk.store s 64 cs (workspace extra)
