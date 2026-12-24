@@ -1,6 +1,6 @@
 import VerifierBatch
 import WalkScan
-import WalkRepeat
+import WalkRewind
 
 /-! Instantiate the packed header paths at the release walk_step. -/
 namespace RegScript.RV64.SailProof
@@ -86,6 +86,13 @@ set_option maxHeartbeats 8000000 in
 theorem walk_count : WalkBatch.CountCode code walkStart := by
   constructor
   · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_revisit : WalkBatch.Revisit code walkStart := by
+  constructor
   · intro op w; rfl
   · intro op w; rfl
 
