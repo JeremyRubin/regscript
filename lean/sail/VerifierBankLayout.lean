@@ -1,5 +1,5 @@
 import VerifierPreflight
-import WalkExecEmptyPaths
+import WalkExecComparison
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -278,6 +278,28 @@ theorem deque_empty {domain : Nat → Prop} {caller : Registers} {s : Cpu}
           slots width dir (decide (pos = length))) s :=
   (deque_main entry ram input space data).map
     (fun _ run => run.empty exec_finish input space decision empty stream)
+
+open WalkBatch.Preflight in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_checked {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width length pos : Nat} {program stream : List UInt8}
+    {work : CSource.Charge.Work}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (data : ArenaHeader m workspace slots width)
+    (closed : ∀ dir, preflightDecision program work = .inr dir → dir.main = [])
+    (counters : StreamCounters (dequeView caller) m length pos) (remaining : length = pos + stream.length)
+    (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
+    (host : ReleaseMachine.Host) :
+    Link.ThroughFills text domain (fun back =>
+      ClosedResult text domain back (dequeView caller) caller pc m routineScanSite workspace
+        slots width program work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame
+          host program stream work.remaining.toNat).isSome) s :=
+  (deque_main entry ram input space data).map
+    (fun _ run => run.compare exec_finish input space closed counters remaining services host)
 
 run_cmd auditExecution (allowPlatform := true)
 
