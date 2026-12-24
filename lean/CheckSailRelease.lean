@@ -277,6 +277,44 @@ theorem release_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     ReleaseInterpreter.effects host
       ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, fun _ _ _ => rfl⟩
 
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width length pos cost ticks : Nat} {program stream : List UInt8}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (stack : PolicySpace domain (dequeView caller) (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir)
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (counters : StreamCounters (dequeView caller) m length pos)
+    (outer : readLE m 1 (dequeView caller 10+72) = 0)
+    (inactive : readLE m 1 (dequeView caller 10+73) = 0)
+    (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-704 ∨
+      dequeView caller 2+22576 ≤ workspace)
+    (endPtr : workspace+(4080+15*width) < 2^64)
+    (ops : MeteredRange (initialTest dir) [] 0 dir.main cost ticks)
+    (remaining : length = pos + stream.length)
+    (host : ReleaseMachine.Host) :
+    let v := dequeView caller
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
+        FinishedPaths text domain back v caller pc a routineScanSite workspace slots width dir
+          (fun p => FreshSources domain v p dir (caller 11) program.length
+            dataAddress rodata.length workspace slots width)
+          (ReleaseInterpreter.run host program stream
+            work.remaining.toNat).isSome) s :=
+  deque_sources entry ram input space header apart stack decision base counters outer
+    inactive gap endPtr ops remaining
+    ReleaseInterpreter.effects host
+      ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, fun _ _ _ => rfl⟩
+
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
   refine ⟨releaseDispatch host dir, releaseReserved host dir, ?_, ?_, ?_⟩
@@ -325,6 +363,7 @@ theorem release_reserved_call {domain : Nat → Prop} {caller : Registers} {s : 
 
 end
 
+#print axioms release_sources
 #print axioms release_metered
 #print axioms release_reserved_call
 #print axioms release_reserved
