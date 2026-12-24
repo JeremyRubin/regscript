@@ -141,10 +141,13 @@ portable compact decoder together at `0x10000`. It compares the
 [committed image](RegScript/RV/Verifier/Image.lean) with the new
 link, including the code, read-only data and public and external
 addresses. The regular Lake target checks the machine model against
-the committed bytes. Rebuilding the image requires Clang and LLD.
+the committed bytes. The [layout proof](RegScript/RV/Verifier/Code.lean)
+accounts for four bytes of alignment padding between the last instruction
+and the read-only data at `0x1b078`. Rebuilding the image requires Clang
+and LLD.
 
 The [separate Sail build](sail/README.md) checks decoding and encoding
-at each of the 11,294 instruction positions. [Linked simulation](sail/VerifierFetch.lean)
+at each of the 11,293 instruction positions. [Linked simulation](sail/VerifierFetch.lean)
 transfers a terminating model trace to Sail given a ready CPU and RAM
 covering the bytes it reads. It does not supply such a trace for all
 inputs. Execution uses immutable code, flat little-endian data RAM,

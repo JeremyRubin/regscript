@@ -22,7 +22,7 @@ HANDLER_JOBS = {
     "hash_ops": "OP_SIGHASH P_RIPEMD160 P_SHA1 P_HASH256 P_HASH160",
     "curve_ops": "P_LOADCURVE P_BIP340SCHNORR",
     "policy_compact": "P_CONST P_ARG",
-    "policy_scalar": "P_EQUAL P_TRUTH P_BOOLAND P_BOOLOR P_NOT P_SIZE P_VERIFY P_MOVE P_DEPTH",
+    "policy_scalar": "P_EQUAL P_BOOLAND P_BOOLOR P_NOT P_SIZE P_VERIFY P_MOVE P_DEPTH",
     "policy_bytes": "P_XOR P_AND P_OR P_INVERT P_BYTEREV",
     "policy_arithmetic": "P_ADD P_SUB P_NUMEQUAL P_LT P_MUL",
     "policy_stack": "P_PEEK P_TAKE P_TOALT P_FROMALT",

@@ -10,7 +10,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_block_count : Block.CountCode code 8814 10678 := by
+theorem zstd_block_count : Block.CountCode code 8813 10677 := by
   constructor
   all_goals first | intro op w; rfl | decide +kernel
 

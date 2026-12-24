@@ -67,13 +67,13 @@ theorem DecodeCode.toBlock (code : DecodeCode (loadLinked text 0) decoder reader
   unfold live at liveByte
   exact frameRAM.keep (by omega)
 
-theorem zstdToBlock (entry : Ready s v (ptr 8532)) (ram : Covers s m domain)
+theorem zstdToBlock (entry : Ready s v (ptr 8531)) (ram : Covers s m domain)
     (h : DirectEntry domain v) (source : Source domain v m body)
     (valid : prefixResult (v 11) body = v 14) :
     Link.ThroughFills Verifier.text domain (fun back =>
-      ∃ w u, Arguments v w 8532 ∧ ReturnFrame v w m (frameRAM v (parsed v w m body)) ∧
-        BlockCall v w u (parsed v w m body) 8570 ∧
-        Link.AtPC Verifier.text domain back 138 8814 u (frameRAM v (parsed v w m body))) s := by
+      ∃ w u, Arguments v w 8531 ∧ ReturnFrame v w m (frameRAM v (parsed v w m body)) ∧
+        BlockCall v w u (parsed v w m body) 8569 ∧
+        Link.AtPC Verifier.text domain back 138 8813 u (frameRAM v (parsed v w m body))) s := by
   apply zstd_entry.invoke verifier_image entry ram h.toEntry h.small
   intro back w args hit
   obtain ⟨frame, u, block, run⟩ := zstd_decode.toBlock zstd_prefix zstd_resident h source args hit valid

@@ -49,7 +49,7 @@ structure ReserveCode (text bytes : List Nat) (addr policy take : Nat) : Prop wh
   handler : Reserved (loadLinked text 0) policy take
   leaf : Link.Leaf text take rsTakeBytes
   target : ∀ {domain m}, Link.Rodata domain addr bytes m → ∀ i : Fin 47,
-    i.val = 30 ∨ i.val = 31 → Target domain m policy i 189
+    i.val = 30 ∨ i.val = 31 → Target domain m policy i 140
 
 theorem ReserveCode.run {addr : Nat} (code : ReserveCode text bytes addr policy take)
     (hit : Link.AtPC text domain s fuel policy v m) (stack : Stack domain v pc)
@@ -60,7 +60,7 @@ theorem ReserveCode.run {addr : Nat} (code : ReserveCode text bytes addr policy 
     (rom : Link.Rodata domain addr bytes m)
     (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr) :
     ∃ t, Preserved v t ∧ t 10 = 1 ∧
-      Link.AtPC text domain s (fuel+55) pc t (ReservedRAM v m p len (b::bs).length) := by
+      Link.AtPC text domain s (fuel+52) pc t (ReservedRAM v m p len (b::bs).length) := by
   have table := code.target (m := saved v m) (domain := domain)
     ⟨rom.mapped, fun j hj => (saved.keep stack.room (by omega)).trans (rom.bytes j hj)⟩
     ⟨v 12, by omega⟩ kind

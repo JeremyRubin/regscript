@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem zstd_entry : ZstdOp.EntryCode code 8532 8570 := by
+theorem zstd_entry : ZstdOp.EntryCode code 8531 8569 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, by decide +kernel,
     fun _ _ => rfl, by decide +kernel, fun _ _ => rfl⟩
 

@@ -36,7 +36,6 @@ def Resolve (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
 
 private theorem Code.secondRead (code : Code (loadLinked text 0) policy operand start)
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
-    (verify : VerifyCode (loadLinked text 0) policy operand)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+6) w a) (active : Active domain v w pc a)
     (data : VerifyMachine domain v m work)
@@ -54,7 +53,7 @@ private theorem Code.secondRead (code : Code (loadLinked text 0) policy operand 
     above header wire input
   have right := resolve read call next
   cases y with
-  | none => exact ⟨z, read, code.second.failure verify layout image call right⟩
+  | none => exact ⟨z, read, code.second.failure layout image call right⟩
   | some ys =>
     obtain ⟨j, back, bytes, clear⟩ := right
     obtain ⟨span, same, n, u, frame, endPC⟩ := code.second.success image call (by decide)
@@ -69,7 +68,6 @@ private theorem Code.secondRead (code : Code (loadLinked text 0) policy operand 
 
 theorem Code.run (code : Code (loadLinked text 0) policy operand start)
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
-    (verify : VerifyCode (loadLinked text 0) policy operand)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel start w a) (active : Active domain v w pc a)
     (data : VerifyMachine domain v m work)
@@ -85,13 +83,13 @@ theorem Code.run (code : Code (loadLinked text 0) policy operand start)
     above header wire input
   have left := resolve.1 read call next
   cases x with
-  | none => exact ⟨z, read, code.first.failure verify layout image call left⟩
+  | none => exact ⟨z, read, code.first.failure layout image call left⟩
   | some xs =>
     obtain ⟨i, back, bytes, clear, keep⟩ := left
     obtain ⟨span, same, n, u, frame, step⟩ := code.first.success image call (by decide)
       back bytes clear
     have top := active.stack.top
-    exact code.secondRead reader verify layout image step frame data header above below wire
+    exact code.secondRead reader layout image step frame data header above below wire
       (slotKeepsReader cursor top above apart (by decide : 16+16 ≤ 576) same) apart
       (read.span top (by decide : 16+16 ≤ 576) same) span keep resolve.2
 
@@ -115,7 +113,7 @@ theorem Linked.run (linked : Linked text bytes addr policy operand source)
     split
     · exact linked.equal
     exact linked.bool
-  exact code.run linked.reader linked.verify entry.toLayout image enter active data header above below
+  exact code.run linked.reader entry.toLayout image enter active data header above below
     wire (input.keep (fun i live => saved.keep stack.room (by omega))) apart
     (fun i area _ => saved.keep stack.room (by omega)) resolve
 

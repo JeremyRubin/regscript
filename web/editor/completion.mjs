@@ -20,7 +20,6 @@ const descriptions = {
   CONST: "Write literal bytes from the program to the destination. Execution fails above 520 bytes.",
   ARG: "Read a CompactSize length and then that many bytes from the witness stream.",
   EQUAL: "Return true if the two byte strings match exactly.",
-  TRUTH: "Convert the source value to a Script boolean.",
   ADD: "Add two 64-bit words with wrapping.",
   SUB: "Subtract the second 64-bit word from the first with wrapping.",
   NUMEQUAL: "Return true if the two 64-bit words are equal.",

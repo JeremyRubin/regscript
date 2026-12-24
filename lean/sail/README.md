@@ -6,6 +6,8 @@ check needs Git, Python 3, Clang and the toolchain in
 `REGSCRIPT_CLANG` or `/usr/bin/clang`.
 It caches Git objects in `build/sail` and recompiles the required modules
 in a fresh directory on every run. The initial fetch needs GitHub access.
+The `rv64-sail` CI job retains this library and [checks the public
+comparison](../CheckSailRelease.lean) against the Lake release modules.
 The normal Lake build has no additional dependencies. To retain a fresh
 proof library for the [relink experiment](../../studies/rv64-proof-work/README.md),
 pass `--output build/sail-replay` with a directory that does not yet exist.
@@ -40,7 +42,7 @@ The RV64 byte check remains a separate build step.
 
 [SailImages.lean](SailImages.lean) proves a round trip for **2,850 instruction
 occurrences across 35 helper images**. [Verifier.lean](Verifier.lean)
-also checks all **11,294 words of the complete verifier link**. Both checks
+also checks all **11,293 words of the complete verifier link**. Both checks
 include code after a return.
 
 | Source of bytes | Decoder | Images | Words |
@@ -50,7 +52,7 @@ include code after a return.
 | [Linked functions and callees](../RegScript/RVLinkedImages.lean) | `loadLinked` | 6 | 954 |
 | [Transaction reservation and readers](../RegScript/RV/Reserve/Image.lean) | `loadLinked` | 1 | 200 |
 | [Literal loader and entropy callees](../RegScript/RV/Load/Image.lean) | `loadLinked` | 1 | 1,078 |
-| [Verifier and portable decoder](../RegScript/RV/Verifier/Code.lean) | `loadLinked` | 1 | 11,294 |
+| [Verifier and portable decoder](../RegScript/RV/Verifier/Code.lean) | `loadLinked` | 1 | 11,293 |
 
 For the verifier, [check.py](check.py) generates a proof per block of
 up to 128 words. Lean requires their concatenation to cover the entire

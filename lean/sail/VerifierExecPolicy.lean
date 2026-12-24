@@ -23,7 +23,6 @@ theorem policy_reserved : PolicyOp.Reserved code 6361 3198 := by
   · intro op w; rfl
   · decide +kernel
   · intro op w; rfl
-  · intro op w; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in

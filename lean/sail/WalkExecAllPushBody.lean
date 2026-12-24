@@ -34,7 +34,7 @@ theorem PushBody.run
   have := space.room
   have inner := hit.inner.sp
   unfold PolicyOp.base at inner
-  have resume : WriteReturn e u m (policy+842) := by
+  have resume : WriteReturn e u m (policy+843) := by
     intro back r ok result outer kept
     have effect := code.effect
     rw [address] at effect

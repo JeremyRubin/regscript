@@ -137,10 +137,9 @@ def policy (ctx : Context) (frame : ExecFrame) (_offset dst : Nat)
   | [op,a] =>
     let v ← get a
     match op with
-    | 0x03 | 0x0a | 0x28 | 0x29 =>
+    | 0x0a | 0x28 | 0x29 =>
       let paid ← st.debit (units v.length)
       paid.write dst (match op with
-        | 0x03 => boolValue (scriptTruthy v)
         | 0x0a => boolValue (!(scriptTruthy v))
         | 0x28 => v.map (fun b => b ^^^ 255)
         | _ => v.reverse)

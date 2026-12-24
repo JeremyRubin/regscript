@@ -14,11 +14,11 @@ set_option maxHeartbeats 1500000
 variable {domain : Nat → Prop} {s : Cpu} {m : RAM} {v : Registers}
   {pc : Nat} {body : List Byte}
 
-theorem zstdMismatch (entry : Ready s v (ptr 8532)) (ram : Covers s m domain)
+theorem zstdMismatch (entry : Ready s v (ptr 8531)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : DirectEntry domain v) (source : Source domain v m body)
     (bad : prefixResult (v 11) body ≠ v 14) :
     Link.ThroughFills Verifier.text domain (fun back =>
-      ∃ w u, Arguments v w 8532 ∧ Preserved v u ∧ u 10 = 0 ∧
+      ∃ w u, Arguments v w 8531 ∧ Preserved v u ∧ u 10 = 0 ∧
         Link.AtPC Verifier.text domain back 143 pc u (parsed v w m body)) s := by
   apply zstd_entry.invoke verifier_image entry ram h.toEntry h.small
   intro back w args hit

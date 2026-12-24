@@ -3,7 +3,7 @@ import Link.Epilogue
 
 /-! The linked rs_policy_op spills six words at the top of a
   624-byte frame. Calls may use its lower 576 bytes. The common
-  return path copies the result from a2 before restoring registers. -/
+  return path preserves a0 while restoring registers. -/
 namespace RegScript.RV64.SailProof.PolicyOp
 
 noncomputable section
@@ -23,9 +23,9 @@ structure Layout (code : List Insn) (policy : Nat) : Prop where
   push : ∀ op v, runSegment code op 7 policy v =
     let f := op.plus (v 2) (2^64-624)
     Spill.save op v f (.tail (address (policy+7)) (put v 2 f)) slots
-  result : ∀ op w, runSegment code op 1 (policy+988) w =
-    .tail (address (policy+989)) (put w 10 (op.plus (w 12) 0))
-  pop : Link.Epilogue code (policy+989) 624 slots
+  fail : ∀ op w, runSegment code op 1 (policy+987) w =
+    .tail (address (policy+988)) (put w 10 (op.plus 0 0))
+  pop : Link.Epilogue code (policy+988) 624 slots
 
 structure Stack (domain : Nat → Prop) (v : Registers) (pc : Nat) : Prop where
   fits : ∀ i, v i < 2^64
@@ -91,14 +91,12 @@ theorem Frame.keep (h : Frame domain v w pc m) (regs : Preserved w t)
 
 theorem Frame.finish (h : Frame domain v w pc m) (code : Layout (loadLinked text 0) policy)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+988) w m) :
-    ∃ t, Preserved v t ∧ t 10 = rv.plus (w 12) 0 ∧ Link.AtPC text domain s (fuel+9) pc t m := by
-  have out := hit.then_tail image (by decide) (code.result rv w)
-  have held := h.put 10 (rv.plus (w 12) 0) (by decide)
-  refine code.pop.run image out (by rw [held.sp, h.stack.top]) (h.stack.fits 2) h.stack.link
-    (by decide) (by decide) (by decide) held.fixed ?_
+    ∃ t, Preserved v t ∧ t 10 = w 10 ∧ Link.AtPC text domain s (fuel+8) pc t m := by
+  refine code.pop.run image hit (by rw [h.sp, h.stack.top]) (h.stack.fits 2) h.stack.link
+    (by decide) (by decide) (by decide) h.fixed ?_
   intro x member
   have bounds := slots.inside x member
-  rw [held.sp]
+  rw [h.sp]
   exact ⟨bounds.2, fun k lo hi => h.stack.mapped k (by omega) (by omega), h.stored x member⟩
 
 end

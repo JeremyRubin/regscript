@@ -19,48 +19,50 @@ def Answer (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers) (
     (m : RAM) (ok : Bool) :=
   ∃ fuel t, Preserved v t ∧ t 10 = ok.toNat ∧ Link.AtPC text domain s fuel pc t m
 
-theorem VerifyCode.abort (code : VerifyCode (loadLinked text 0) policy operand)
+theorem Frame.answer {ok : Bool} (frame : Frame domain v w pc m)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+987) w m)
-    (frame : Frame domain v w pc m) : Answer text domain s v pc m false := by
-  have stop := hit.then_tail image (by decide) (code.fail rv w)
-  obtain ⟨t, held, result, out⟩ := (frame.put 12 _ (by decide)).finish layout image stop
-  exact ⟨_, t, held, result, out⟩
+    (hit : Link.AtPC text domain s fuel (policy+988) w m) (bit : w 10 = ok.toNat) :
+    Answer text domain s v pc m ok := by
+  obtain ⟨t, held, result, out⟩ := frame.finish layout image hit
+  exact ⟨_, t, held, result.trans bit, out⟩
+
+theorem Frame.abort (frame : Frame domain v w pc m)
+    (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (policy+987) w m) :
+    Answer text domain s v pc m false :=
+  (frame.put 10 _ (by decide)).answer layout image
+    (hit.then_tail image (by decide) (layout.fail rv w)) rfl
 
 theorem VerifyCode.result {ok : Bool}
     (code : VerifyCode (loadLinked text 0) policy operand)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+598) w m)
-    (frame : Frame domain v w pc m) (kind : w 18 = 19) (bit : w 12 = ok.toNat) :
+    (hit : Link.AtPC text domain s fuel (policy+673) w m)
+    (frame : Frame domain v w pc m) (kind : w 18 = 19) (bit : w 10 = ok.toNat) :
     Answer text domain s v pc m ok := by
   have step := code.verify rv w
   dsimp only at step
-  rw [if_pos (show w 18 = put w 10 (rv.plus 0 19) 10 from kind)] at step
-  have stop := hit.then_tail image (by decide) step
-  obtain ⟨t, held, result, out⟩ := (frame.put 10 _ (by decide)).finish layout image stop
-  refine ⟨_, t, held, result.trans ?_, out⟩
-  change rv.plus (w 12) 0 = ok.toNat
-  rw [bit]
-  cases ok <;> rfl
+  rw [if_pos (show w 18 = put w 11 (rv.plus 0 19) 11 from kind)] at step
+  exact (frame.put 11 _ (by decide)).answer layout image
+    (hit.then_tail image (by decide) step) bit
 
 theorem Active.keep (h : Active domain v w pc m) (regs : Preserved w t)
     (same : ∀ k, base v+576 ≤ k → k < v 2 → a k = m k) : Active domain v t pc a :=
   ⟨h.toFrame.keep regs same, (regs 8 rfl).trans h.machine, (regs 9 rfl).trans h.dest,
     (regs 18 rfl).trans h.kind, (regs 19 rfl).trans h.reader⟩
 
-/-- The shared TRUTH, NOT and VERIFY scan has produced a Boolean.
+/-- The shared NOT and VERIFY scan has produced a Boolean.
     The kind and destination are still live for the next branch. -/
 def Tested (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc policy : Nat) (m : RAM) (ok : Bool) :=
-  ∃ fuel t, Active domain v t pc m ∧ t 12 = ok.toNat ∧
-    Link.AtPC text domain s fuel (policy+598) t m
+  ∃ fuel t, Active domain v t pc m ∧ t 10 = ok.toNat ∧
+    Link.AtPC text domain s fuel (policy+673) t m
 
 theorem VerifyCode.test (code : VerifyCode (loadLinked text 0) policy operand)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if bs.length = 0 then policy+597 else policy+156) w m)
+    (hit : Link.AtPC text domain s fuel (if bs.length = 0 then policy+672 else policy+224) w m)
     (frame : Active domain v w pc m)
     (room : v 10+360 ≤ 2^64) (mapped : Mapped domain 360 (v 10))
-    (packed : readLE m 8 (v 10+352) ≠ 0) (size : w 10 = bs.length)
+    (packed : readLE m 8 (v 10+352) ≠ 0) (size : w 11 = bs.length)
     (ptr : readLE m 8 (base v+16) = p) (value : SourceOp.Borrow domain m p bs) :
     Tested text domain s v pc policy m (ReleaseWords.truth bs) := by
   cases bs with
@@ -73,7 +75,7 @@ theorem VerifyCode.test (code : VerifyCode (loadLinked text 0) policy operand)
     have := frame.stack.top
     have := frame.stack.fits 2
     let r := truthRegs rv w (readLE m 8 (v 10+352)) p
-    have start : Link.AtPC text domain s (fuel+5) (policy+162) r m := by
+    have start : Link.AtPC text domain s (fuel+5) (policy+230) r m := by
       apply hit.then_segment image (by decide)
       rw [code.init, frame.machine, frame.sp,
         show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega),
@@ -86,7 +88,7 @@ theorem VerifyCode.test (code : VerifyCode (loadLinked text 0) policy operand)
       iterate 3 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
       exact .put_reg _ _ _ rfl
     obtain ⟨n, t, same, bit, back⟩ := code.scan image start value rfl
-      (by change w 10 = 0 + _; rw [Nat.zero_add, size]) packed
+      (by change w 11 = 0 + _; rw [Nat.zero_add, size]) packed
     exact ⟨n, t, frame.keep (held.trans same) (fun _ _ _ => rfl), bit, back⟩
 
 end

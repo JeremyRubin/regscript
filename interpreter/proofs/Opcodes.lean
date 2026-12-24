@@ -30,7 +30,7 @@ private def cases : List Case := [
   baseCase "SIGHASH" [0xd2,0x12], baseCase "SIGHASH" [0xd4,0x53],
   baseCase "CHAIN" [0xe4,0,1,5,0,1,4],
   policyCase "CONST" 0 [3,4,5,6], policyCase "ARG" 1 [],
-  policyCase "EQUAL" 2 [0,1], policyCase "TRUTH" 3 [4],
+  policyCase "EQUAL" 2 [0,1],
   policyCase "ADD" 4 [0,1], policyCase "SUB" 5 [2,1],
   policyCase "NUMEQUAL" 6 [0,1], policyCase "LT" 7 [2,0],
   policyCase "BOOLAND" 8 [0,0x20], policyCase "BOOLOR" 9 [0,0x20],

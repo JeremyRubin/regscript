@@ -26,7 +26,7 @@ structure MoveAtPush (text : List Nat) (domain : Nat → Prop) (s : Cpu)
   outer : WalkCaller domain v w t caller pc m site owner
   inner : PolicyOp.Frame domain t u (start+538) m
   stack : t 2+80 = v 2
-  args : PushOp.Args u (policy+842) (poolBase v) ptr xs.length
+  args : PushOp.Args u (policy+843) (poolBase v) ptr xs.length
   value : SourceOp.Borrow domain m ptr xs
   hit : ∃ fuel, Link.AtPC text domain s fuel push u m
 
@@ -91,7 +91,7 @@ theorem MoveAtPush.returned {back : Cpu} {t u : Registers} {p : Nat} {a : RAM} {
     (atPush : MoveAtPush text domain s v w t u caller pc site owner start policy push m p xs)
     (code : EffectCode text bytes 0x1b078 start policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
-    (result : Batch.CallResult text domain back u (policy+842) a ok)
+    (result : Batch.CallResult text domain back u (policy+843) a ok)
     (spills : WalkSpills v a m)
     (inner : ∀ k, PolicyOp.base t+576 ≤ k → k < t 2 → a k = m k) :
     AtStatus text domain back v caller pc a site owner (stepStatus ok.toNat) := by

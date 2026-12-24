@@ -18,9 +18,9 @@ variable {domain : Nat → Prop} {s : Cpu} {w t u v : Registers} {m a : RAM}
   {fuel pc : Nat} {tag b : Byte}
 
 theorem rejectedDirect (h : DirectEntry domain v) (link : v 1 = address pc)
-    (args : Arguments v w 8532) (frame : ReturnFrame v w m (frameRAM v a))
-    (call : BlockCall v w u a 8570)
-    (bad : Rejected domain s fuel 8689 u (frameRAM v a)) :
+    (args : Arguments v w 8531) (frame : ReturnFrame v w m (frameRAM v a))
+    (call : BlockCall v w u a 8569)
+    (bad : Rejected domain s fuel 8688 u (frameRAM v a)) :
     ∃ r z, Preserved v r ∧ r 10 = 0 ∧ Link.AtPC text domain s (fuel+105) pc r z := by
   obtain ⟨t, z, same, status, outside, back⟩ := bad
   have hold : ∀ i, live v i → z i = frameRAM v a i := by
@@ -32,7 +32,7 @@ theorem rejectedDirect (h : DirectEntry domain v) (link : v 1 = address pc)
   rw [blockResult, if_pos status] at result
   exact ⟨r, z, intact, result, done⟩
 
-theorem single (hit : Link.AtPC text domain s fuel 8814 u a) (input : Input domain u)
+theorem single (hit : Link.AtPC text domain s fuel 8813 u a) (input : Input domain u)
     (link : u 1 = address pc) (one : u 12 = 1) : Rejected domain s fuel pc u a := by
   by_cases raw : kind (byte u a) ≤ 1
   · have bound : 1 ≤ width u a := (plainWidth.bounds _).1
@@ -89,7 +89,7 @@ private theorem singleInput (h : DirectEntry domain v) (data : v 11 ≠ 0)
   unfold tape
   exact store_outside _ _ _ _ _ (by omega)
 
-theorem zstdSingleBlockByte (entry : Ready s v (ptr 8532)) (ram : Covers s m domain)
+theorem zstdSingleBlockByte (entry : Ready s v (ptr 8531)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : DirectEntry domain v) (source : Source domain v m [tag,b])
     (data : v 11 ≠ 0) (short : tag.toNat < 253) (eq : v 14 = tag.toNat)
     (room : 848 ≤ inner v) (mapped : Mapped domain 848 (inner v-848))

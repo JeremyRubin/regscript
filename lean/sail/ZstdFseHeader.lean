@@ -53,7 +53,7 @@ theorem saved.outside (h : Input domain w) (i : Nat) (away : i < sp w ∨ w 2 �
   omega
 
 private theorem reject (h : Input domain w) (link : w 1 = address pc) (fixed : Fixed w t)
-    (hit : Link.AtPC text domain s (fuel+20) (10992+20) t (saved w m)) :
+    (hit : Link.AtPC text domain s (fuel+20) (10991+20) t (saved w m)) :
     Rejected domain s fuel pc w m := by
   let y := put (put t 11 0) 10 0
   have fail := hit.then_tail verifier_image (by decide) (zstd_read_fse.fail rv t)
@@ -73,14 +73,14 @@ private theorem reject (h : Input domain w) (link : w 1 = address pc) (fixed : F
   exact ⟨bound, fun i lo hi => h.stack i (by omega) (by omega),
     Link.saved_words (size := 208) h.fits inside (by decide) x mem⟩
 
-private theorem length (h : Input domain w) (hit : Link.AtPC text domain s fuel 10992 w m) :
-    Link.AtPC text domain s (fuel+14) (if size w m = 0 then 10992+20 else 10992+14)
+private theorem length (h : Input domain w) (hit : Link.AtPC text domain s fuel 10991 w m) :
+    Link.AtPC text domain s (fuel+14) (if size w m = 0 then 10991+20 else 10991+14)
       (put (put w 2 (sp w)) 9 (size w m)) (saved w m) := by
   have := h.top
   have := h.above
   have := h.fits 2
   have := h.bound
-  have save : Link.AtPC text domain s (fuel+12) (10992+12) (put w 2 (sp w)) (saved w m) := by
+  have save : Link.AtPC text domain s (fuel+12) (10991+12) (put w 2 (sp w)) (saved w m) := by
     apply hit.then_segment verifier_image (k := 12) (by decide)
     have off : rv.plus (w 2) (2^64-208) = sp w := by simp only [rv, add]; omega
     rw [← Verifier.code, zstd_read_fse.save, off]
@@ -94,9 +94,9 @@ private theorem length (h : Input domain w) (hit : Link.AtPC text domain s fuel 
   split <;> exact Link.Reaches.tail _ _ _ _
 
 private theorem pointer (h : Input domain w)
-    (hit : Link.AtPC text domain s fuel (10992+14)
+    (hit : Link.AtPC text domain s fuel (10991+14)
       (put (put w 2 (sp w)) 9 (size w m)) (saved w m)) :
-    Link.AtPC text domain s (fuel+2) (if src w m = 0 then 10992+20 else 10992+16)
+    Link.AtPC text domain s (fuel+2) (if src w m = 0 then 10991+20 else 10991+16)
       (initial w m) (saved w m) := by
   have := h.above
   apply hit.then_segment verifier_image (k := 2) (by decide)
@@ -114,12 +114,12 @@ theorem logValue (w : Registers) (m : RAM) : logRegs rv (initial w m) (byte w m)
   rw [field, show rv.mask (byte w m) 15 = byte w m%16 from Nat.and_two_pow_sub_one_eq_mod _ 4]
   exact Nat.mod_eq_of_lt (by omega)
 
-theorem zstdReadHeader (h : Input domain w) (hit : Link.AtPC text domain s fuel 10992 w m)
+theorem zstdReadHeader (h : Input domain w) (hit : Link.AtPC text domain s fuel 10991 w m)
     (link : w 1 = address pc)
     (input : size w m ≠ 0 → src w m ≠ 0 → Mapped domain 1 (src w m) ∧
       (src w m < sp w ∨ w 2 ≤ src w m)) :
     if size w m = 0 ∨ src w m = 0 ∨ w 13 < log w m then Rejected domain s fuel pc w m
-    else Link.AtPC text domain s (fuel+20) (10992+35)
+    else Link.AtPC text domain s (fuel+20) (10991+35)
       (logRegs rv (initial w m) (byte w m)) (saved w m) := by
   have len := length h hit
   by_cases empty : size w m = 0
@@ -149,7 +149,7 @@ theorem zstdReadHeader (h : Input domain w) (hit : Link.AtPC text domain s fuel 
   have data : readLE (saved w m) 1 (src w m) = byte w m :=
     read_same _ _ (fun i lo hi => saved.outside h i (by omega))
   have step : Link.AtPC text domain s (fuel+20)
-      (if w 13 ≥ log w m then 10992+35 else 10992+20)
+      (if w 13 ≥ log w m then 10991+35 else 10991+20)
       (logRegs rv (initial w m) (byte w m)) (saved w m) := by
     apply ptr.then_segment verifier_image (k := 4) (by decide)
     rw [← Verifier.code, zstd_read_fse.log, show initial w m 21 = src w m from rfl,

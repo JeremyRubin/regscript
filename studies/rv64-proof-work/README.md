@@ -8,7 +8,7 @@ change.
 
 | Word index or count | Release | Reordered |
 | --- | ---: | ---: |
-| Instructions | 11,294 | 11,294 |
+| Instructions | 11,293 | 11,293 |
 | Direct call pairs | 340 | 340 |
 | Tail transfer pairs | 12 | 12 |
 | `walk_step` entry | 1744 | 1965 |

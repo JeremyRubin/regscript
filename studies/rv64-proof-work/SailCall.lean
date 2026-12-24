@@ -788,10 +788,9 @@ def policyCompact : Nat := (((Replay.proposed.find? fun t => t.pc == walkStart+8
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_literal : Policy.Literal text (walkStart+679) policyCompact := by
-  refine ⟨⟨walk_constant.leaf, by decide +kernel, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨walk_constant.leaf, by decide +kernel, ?_⟩, ?_, ?_, ?_⟩
   · intro w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
+  all_goals intro op w; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in

@@ -16,16 +16,16 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
   {work : Work} {sel : UInt8} {bs : List UInt8}
 
 theorem Code.read (code : Code (loadLinked text 0) policy operand word)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+523) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+510) w m)
     (frame : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (sel::bs)) :
     ∃ t, Active domain v t pc m ∧ t 10 = len-(sel::bs).length ∧
       Link.AtPC text domain s (fuel+2+3+5)
-        (if sel = 15 then policy+533 else policy+585) t m := by
+        (if sel = 15 then policy+520 else policy+587) t m := by
   let a := put w 10 (readLE m 8 (v 10+352))
   have := data.room
-  have first : Link.AtPC text domain s (fuel+2) (policy+525) a m := by
+  have first : Link.AtPC text domain s (fuel+2) (policy+512) a m := by
     apply hit.then_segment image (by decide)
     rw [code.packed, frame.machine,
       show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega)]
@@ -38,7 +38,7 @@ theorem Code.read (code : Code (loadLinked text 0) policy operand word)
   have := input.range
   have left := input.remaining
   have earlier : pos < len := by unfold pos; rw [List.length_cons] at left ⊢; omega
-  have next : Link.AtPC text domain s (fuel+2+3) (policy+528) r m := by
+  have next : Link.AtPC text domain s (fuel+2+3) (policy+515) r m := by
     apply first.then_segment image (by decide)
     rw [code.check, show a 19 = v 11 from frame.reader,
       show rv.plus (v 11) 8 = v 11+8 from Nat.mod_eq_of_lt (by omega),

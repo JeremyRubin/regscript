@@ -87,7 +87,7 @@ theorem input_debit : Input.DebitCode code inputStart (routineScanSite-365) work
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem zstd_entry : ZstdOp.EntryCode code 8532 8570 := by
+theorem zstd_entry : ZstdOp.EntryCode code 8531 8569 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, by decide +kernel,
     fun _ _ => rfl, by decide +kernel, fun _ _ => rfl⟩
 
@@ -111,7 +111,7 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_verify_target {domain : Nat → Prop} {m : RAM}
     (rom : Link.Rodata domain 0x1b078 rodata m) :
-    PolicyOp.Target domain m 6361 19 139 := by
+    PolicyOp.Target domain m 6361 19 207 := by
   exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)
 
 set_option maxRecDepth 65536 in
@@ -148,7 +148,6 @@ theorem policy_reserved : PolicyOp.Reserved code 6361 (callee 75) := by
   constructor
   · intro op w; rfl
   · decide +kernel
-  · intro op w; rfl
   · intro op w; rfl
 
 set_option maxRecDepth 65536 in
@@ -306,7 +305,7 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (counters : StreamCounters (dequeView caller) m length pos)
     (outer : readLE m 1 (dequeView caller 10+72) = 0)
     (inactive : readLE m 1 (dequeView caller 10+73) = 0)
-    (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-704 ∨
+    (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-writerDepth ∨
       dequeView caller 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
     (ops : SourceRange (initialTest dir) [] 0 dir.main)

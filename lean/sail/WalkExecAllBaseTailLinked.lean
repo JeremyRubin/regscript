@@ -14,7 +14,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem baseTails : BaseTails code 5192 7723 4964 := by
+theorem baseTails : BaseTails code 5192 7722 4964 := by
   exact ⟨⟨fun _ _ => rfl, by decide +kernel⟩, fun _ _ => rfl, fun _ _ => rfl,
     ⟨fun _ _ => rfl, by decide +kernel⟩⟩
 

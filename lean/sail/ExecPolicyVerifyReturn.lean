@@ -55,15 +55,15 @@ theorem VerifyCall.finish {value : Option (List UInt8)}
     (code : VerifyCode (loadLinked text 0) policy operand)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (data : VerifyMachine domain v m work)
-    (read : SourceOp.Reads text domain s t (policy+144) m value) :
+    (read : SourceOp.Reads text domain s t (policy+212) m value) :
     TruthResult text domain s v pc m work value (Tested text domain s v pc policy) := by
   cases value with
   | none =>
     obtain ⟨_, w, kept, zero, hit⟩ := read
     have status := code.status w
     rw [if_pos zero] at status
-    exact ⟨m, fun _ _ => rfl, code.abort layout image (hit.then_tail image (by decide) status)
-      (call.active.toFrame.keep kept (fun _ _ _ => rfl))⟩
+    exact ⟨m, fun _ _ => rfl, (call.active.toFrame.keep kept (fun _ _ _ => rfl)).answer
+      layout image (hit.then_tail image (by decide) status) zero⟩
   | some xs =>
     obtain ⟨p, ⟨_, w, kept, one, hit⟩, bytes, clear⟩ := read
     let a := SourceOp.output t p xs.length m

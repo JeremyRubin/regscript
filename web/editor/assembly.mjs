@@ -25,7 +25,7 @@ for (const [number, name, fields] of [
 ]) define(number, number, name, name === "VERIFY_EQUAL" ? "register" : "destination", fields);
 
 for (const [number, name, fields] of [
-    [0, "CONST", "literal"], [1, "ARG", ""], [2, "EQUAL", "src src"], [3, "TRUTH", "src"],
+    [0, "CONST", "literal"], [1, "ARG", ""], [2, "EQUAL", "src src"],
     [4, "ADD", "src src"], [5, "SUB", "src src"], [6, "NUMEQUAL", "src src"], [7, "LT", "src src"],
     [8, "BOOLAND", "src src"], [9, "BOOLOR", "src src"], [10, "NOT", "src"], [11, "SIZE", "src"],
     [14, "HASH256", "src"],
@@ -39,7 +39,7 @@ for (const [number, name, fields] of [
 
 const legacyHashes = new Map([[12, "RIPEMD160"], [13, "SHA1"], [15, "HASH160"]]);
 for (const [number, name] of legacyHashes) define(11, number, name, "destination", "src");
-export const flatOnlyInstructions = [...legacyHashes.values(), "TRUTH", "HASH256", "SUM_ABS", "DEPTH", "PEEK", "TAKE", "TOALT", "FROMALT"];
+export const flatOnlyInstructions = [...legacyHashes.values(), "HASH256", "SUM_ABS", "DEPTH", "PEEK", "TAKE", "TOALT", "FROMALT"];
 
 for (const [number, name, fields] of [
     [17, "TIMELOCK ABS_HEIGHT", "src"], [18, "TIMELOCK REL_BLOCKS", "src"], [19, "VERIFY", "src"],

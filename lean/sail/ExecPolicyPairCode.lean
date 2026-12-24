@@ -1,4 +1,4 @@
-import ExecPolicyVerifyRun
+import ExecPolicyVerifyCharge
 
 /-! EQUAL, BOOLAND and BOOLOR invoke the same two operand readers
   from different policy blocks. Both branch to the shared abort
@@ -19,19 +19,18 @@ structure Site (code : List Insn) (policy operand start offset : Nat) : Prop whe
   target : Replay.callTarget code (start+3) = some (address operand)
   room : address (start+5) < 2^64
   status : ∀ w, runSegment code rv 1 (start+5) w =
-    if w 10 = 0 then .tail (address (policy+987)) w else .tail (address (start+6)) w
+    if w 10 = 0 then .tail (address (policy+988)) w else .tail (address (start+6)) w
 
 structure Code (code : List Insn) (policy operand start : Nat) : Prop where
   first : Site code policy operand start 16
   second : Site code policy operand (start+6) 560
 
-def block (k : Nat) := if k = 2 then 489 else 223
+def block (k : Nat) := if k = 2 then 476 else 175
 
 structure Linked (text bytes : List Nat) (addr policy operand source : Nat) : Prop where
-  equal : Code (loadLinked text 0) policy operand (policy+489)
-  bool : Code (loadLinked text 0) policy operand (policy+223)
+  equal : Code (loadLinked text 0) policy operand (policy+476)
+  bool : Code (loadLinked text 0) policy operand (policy+175)
   reader : SourceOp.OperandCode (loadLinked text 0) operand source
-  verify : VerifyCode (loadLinked text 0) policy operand
   target : ∀ {domain m}, Link.Rodata domain addr bytes m → ∀ i : Fin 47,
     i.val = 2 ∨ i.val = 8 ∨ i.val = 9 → Target domain m policy i (block i.val)
 

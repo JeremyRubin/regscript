@@ -154,8 +154,7 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     let b := if fromC then TruthValue.packed a else ReleaseWords.truth a
     let verify := if fromC then ReleaseRoute.Test.verify.matchesKind op else op == 0x13
     if verify then guard b else
-      let negate := if fromC then ReleaseRoute.Test.negate.matchesKind op else op == 0x0a
-      (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.predicate (if negate then !b else b))
+      (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.predicate (!b))
   | .timelock => do
     let a ← input fromC ords
     let mode ← liftM (lockMode op)

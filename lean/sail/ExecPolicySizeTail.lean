@@ -46,13 +46,13 @@ theorem AtWord.fits (hit : Link.AtPC text domain s fuel word t m)
   exact fits i
 
 theorem Code.forward (code : Code (loadLinked text 0) policy operand word)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+536) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+523) w m)
     (active : Active domain v w pc m) (size : w 12 = n) :
     AtWord text domain s v pc word m n := by
   let a := put (put w 10 (v 10)) 11 (v 13)
   let restored := Spill.reset v slots a
   have sp : restored 2 = base v := active.sp
-  have pop : Link.AtPC text domain s (fuel+9) (policy+545) (put restored 2 (v 2)) m := by
+  have pop : Link.AtPC text domain s (fuel+9) (policy+532) (put restored 2 (v 2)) m := by
     apply hit.then_segment image (by decide)
     rw [code.restore, Unary.arguments, active.machine, active.dest, active.sp,
       show rv.plus (v 10) 0 = v 10 from Nat.mod_eq_of_lt (active.stack.fits 10),
@@ -86,7 +86,7 @@ theorem Code.forward (code : Code (loadLinked text 0) policy operand word)
   exact ⟨f, u, held.trans kept, value, returned⟩
 
 theorem Code.programSize (code : Code (loadLinked text 0) policy operand word)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+533) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+520) w m)
     (frame : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (input : OperandReader (v 11) p len m (sel::bs)) (pos : w 10 = len-(sel::bs).length)
@@ -97,7 +97,7 @@ theorem Code.programSize (code : Code (loadLinked text 0) policy operand word)
   have := input.remaining
   rw [List.length_cons] at this
   let t := put (put w 10 (len-(sel::bs).length+1)) 12 n
-  have next : Link.AtPC text domain s (fuel+3) (policy+536) t
+  have next : Link.AtPC text domain s (fuel+3) (policy+523) t
       (OperandReader.advance (v 11) len (sel::bs) 1 m) := by
     apply hit.then_segment image (by decide)
     rw [code.program, frame.machine, frame.reader, pos,

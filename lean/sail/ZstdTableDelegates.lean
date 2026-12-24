@@ -23,25 +23,25 @@ theorem tableRAM.rodata (h : Input domain w) (rom : Link.Rodata domain dataAddre
   intro i hi
   exact ((tableRAM.scratch w m).outside h.space _ (by omega)).trans (rom.bytes i hi)
 
-theorem zstdFirstReader (hit : Link.AtPC text domain s fuel 10678 t (tableRAM w m))
-    (input : Input domain w) (call : FirstTable w m t 8814)
+theorem zstdFirstReader (hit : Link.AtPC text domain s fuel 10677 t (tableRAM w m))
+    (input : Input domain w) (call : FirstTable w m t 8813)
     (mode : modeByte w m/64 = 2) (bound : w 10+12 < 2^64)
     (rom : Link.Rodata domain dataAddress rodata m)
     (away : dataAddress+rodata.length ≤ sp w ∨ w 2 ≤ dataAddress) :
-    ∃ u, Table.ReaderCall t u ∧ u 1 = address (8814+165) ∧
-      Link.AtPC text domain s (fuel+20) 10992 u (tableRAM w m) := by
+    ∃ u, Table.ReaderCall t u ∧ u 1 = address (8813+165) ∧
+      Link.AtPC text domain s (fuel+20) 10991 u (tableRAM w m) := by
   obtain ⟨u, args, step⟩ := Table.zstdReadFse hit (call.mode.trans mode) (by rw [call.ll]; decide)
     (tableRAM.rodata input rom away) (by rw [Table.logAddress, call.state, call.ll]; exact bound)
   exact ⟨u, args, (args.kept 1 rfl).trans call.link, step⟩
 
-theorem zstdFirstBuilder (hit : Link.AtPC text domain s fuel 10678 t (tableRAM w m))
-    (input : Input domain w) (call : FirstTable w m t 8814)
+theorem zstdFirstBuilder (hit : Link.AtPC text domain s fuel 10677 t (tableRAM w m))
+    (input : Input domain w) (call : FirstTable w m t 8813)
     (mode : modeByte w m/64 = 0) (above : w 2 ≤ w 10) (bound : w 10+16 ≤ 2^64)
     (rom : Link.Rodata domain dataAddress rodata m)
     (room : 16 ≤ sp w) (stack : Mapped domain 16 (sp w-16))
     (away : dataAddress+rodata.length ≤ sp w-16 ∨ w 2 ≤ dataAddress) :
     Table.Predefined domain t (tableRAM w m) ∧
-    ∃ u, Table.BuilderCall t u ∧ Link.AtPC text domain s (fuel+26) 11185 u
+    ∃ u, Table.BuilderCall t u ∧ Link.AtPC text domain s (fuel+26) 11184 u
       (Table.building t (tableRAM w m)) := by
   have span : 0x700 ≤ rodata.length := by decide +kernel
   have base : dataAddress = 0x1b078 := rfl
@@ -58,12 +58,12 @@ theorem zstdFirstBuilder (hit : Link.AtPC text domain s fuel 10678 t (tableRAM w
   exact ⟨h, Table.zstdBuildFse hit h⟩
 
 theorem zstdAfterFirstBuilder (input : Input domain w) (link : w 1 = address pc)
-    (call : FirstTable w m t 8814) (h : Table.Predefined domain t (tableRAM w m))
+    (call : FirstTable w m t 8813) (h : Table.Predefined domain t (tableRAM w m))
     (args : Table.BuilderCall t u) (same : Preserved u r)
     (keep : ∀ i, Table.sp t+8 ≤ i → i < t 2 → a i = Table.building t (tableRAM w m) i)
     (saved : ∀ i, sp w+744 ≤ i → i < w 2 → a i = tableRAM w m i)
-    (hit : Link.AtPC text domain s fuel (10678+26) r a) :
-    ∃ v, Preserved t v ∧ v 10 = 1 ∧ Link.AtPC text domain s (fuel+6) (8814+166) v a := by
+    (hit : Link.AtPC text domain s fuel (10677+26) r a) :
+    ∃ v, Preserved t v ∧ v 10 = 1 ∧ Link.AtPC text domain s (fuel+6) (8813+166) v a := by
   have := input.top
   have := input.fits 2
   obtain ⟨v, intact, result, returned⟩ := Table.zstdAfterBuildFse h call.link args same keep

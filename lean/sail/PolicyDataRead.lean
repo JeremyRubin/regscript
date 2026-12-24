@@ -17,13 +17,13 @@ variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m a : RAM}
 
 structure Read (domain : Nat → Prop) (v t : Registers) (pc policy : Nat)
     (sel : UInt8) (m : RAM) : Prop extends Active domain v t pc m where
-  args : SourceOp.Args t (policy+378) sel
+  args : SourceOp.Args t (policy+382) sel
   target : t 10 = v 10
   out : t 12 = base v+16
 
 theorem Code.fetch (code : Code (loadLinked text 0) policy operand writer)
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+373) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+377) w m)
     (active : Active domain v w pc m) (room : v 10+360 ≤ 2^64) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (sel::bs)) :
@@ -32,7 +32,7 @@ theorem Code.fetch (code : Code (loadLinked text 0) policy operand writer)
       Link.AtPC text domain s (fuel+5+3+5+2) source t a := by
   have setup := code.setup rv w
   rw [Replay.direct_call code.call] at setup
-  let args := put (verifyArgs rv w) 1 (address (policy+378))
+  let args := put (verifyArgs rv w) 1 (address (policy+382))
   have start : Link.AtPC text domain s (fuel+5) operand args m :=
     hit.then_tail image (by decide) setup
   have := active.stack.top
@@ -80,7 +80,7 @@ theorem Read.found {xs : List UInt8}
     (code : Code (loadLinked text 0) policy operand writer)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (data : VerifyMachine domain v m work)
-    (read : SourceOp.Back text domain s t (policy+378) 1 (SourceOp.output t p xs.length m))
+    (read : SourceOp.Back text domain s t (policy+382) 1 (SourceOp.output t p xs.length m))
     (bytes : SourceOp.Borrow domain (SourceOp.output t p xs.length m) p xs)
     (clear : SourceOp.MeterClear (t 10) p xs.length) :
     AtSpan text domain s v pc policy writer m work p xs := by
@@ -90,7 +90,7 @@ theorem Read.found {xs : List UInt8}
     SourceOp.output.keep (by rw [call.out]; omega)
   have status := code.status w
   rw [one, if_neg (by decide)] at status
-  have ready := (hit.then_tail image (by decide) status).then_tail image (by decide) (code.next w)
+  have ready := hit.then_tail image (by decide) status
   have := bytes.room
   have := call.stack.top
   have := data.above
@@ -115,7 +115,7 @@ theorem Read.found {xs : List UInt8}
   split
   · rename_i short
     rw [if_pos short] at next
-    exact code.abort layout image next current
+    exact current.abort layout image next
   rename_i enough
   rw [if_neg enough] at next
   have debit := code.pay image next current machine data' fields.1 rfl amount
@@ -140,15 +140,15 @@ theorem Read.finish {value : Option (List UInt8)}
     (code : Code (loadLinked text 0) policy operand writer)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (data : VerifyMachine domain v m work)
-    (read : SourceOp.Reads text domain s t (policy+378) m value) :
+    (read : SourceOp.Reads text domain s t (policy+382) m value) :
     Result text domain s v pc policy writer m work value := by
   cases value with
   | none =>
     obtain ⟨_, w, kept, zero, hit⟩ := read
     have status := code.status w
     rw [if_pos zero] at status
-    exact code.abort layout image (hit.then_tail image (by decide) status)
-      (call.toFrame.keep kept (fun _ _ _ => rfl))
+    exact (call.toFrame.keep kept (fun _ _ _ => rfl)).answer layout image
+      (hit.then_tail image (by decide) status) zero
   | some xs =>
     obtain ⟨p, back, bytes, clear⟩ := read
     exact ⟨p, call.found code layout image data back bytes clear⟩
@@ -185,7 +185,7 @@ theorem Handler.run {value : Option (List UInt8)} {addr : Nat}
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
     (resolve : ∀ {t n}, Read domain v t pc policy sel (verifyRAM v len (sel::bs) m) →
       Link.AtPC text domain s n source t (verifyRAM v len (sel::bs) m) →
-      SourceOp.Reads text domain s t (policy+378) (verifyRAM v len (sel::bs) m) value) :
+      SourceOp.Reads text domain s t (policy+382) (verifyRAM v len (sel::bs) m) value) :
     Result text domain s v pc policy writer (verifyRAM v len (sel::bs) m) work value := by
   obtain ⟨_, t, call, next, fields⟩ := code.enter image hit stack kind data header above below
     wire input apart rom safe

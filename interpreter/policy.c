@@ -353,13 +353,12 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
         value = kind == P_BOOLAND ? truth(a, m->deques != NULL) && truth(b, m->deques != NULL) : truth(a,
                 m->deques != NULL) || truth(b, m->deques != NULL);
         return put_bool(m, dst, value);
-    case P_TRUTH:
     case P_NOT:
     case P_VERIFY:
         if (!rs_operand(m, r, &a) || !debit(m, units(a.len, 8))) return false;
         value = truth(a, m->deques != NULL);
         if (kind == P_VERIFY) return value;
-        return put_bool(m, dst, kind == P_NOT ? !value : value);
+        return put_bool(m, dst, !value);
     case P_SIZE:
         if (m->deques && r->pos < r->bytes.len && r->bytes.data[r->pos] == 0xf) {
             ++r->pos;

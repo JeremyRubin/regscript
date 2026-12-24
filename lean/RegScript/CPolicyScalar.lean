@@ -61,10 +61,10 @@ theorem truth_witness (pre : Bytes) (last : UInt8) :
   rw [truth_snoc]
   simp [truthByte, List.all_eq_false]
 
-inductive TruthOp where | truth | not | both | either | verify
+inductive TruthOp where | not | both | either | verify
 
 def TruthOp.code : TruthOp → UInt8
-  | .truth => 3 | .not => 10 | .both => 8 | .either => 9 | .verify => 0x13
+  | .not => 10 | .both => 8 | .either => 9 | .verify => 0x13
 
 def TruthOp.binary : TruthOp → Bool
   | .both | .either => true

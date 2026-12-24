@@ -35,7 +35,7 @@ theorem Write.toCell (arg : Write domain v w pc policy m p bs)
 theorem Write.cellStack (arg : Write domain v w pc policy m p bs)
     (hit : Link.AtPC text domain s fuel cell w m)
     (room : 64 ≤ base v) (mapped : Mapped domain 64 (base v-64)) :
-    CellWrite.Stack domain w (policy+842) := by
+    CellWrite.Stack domain w (policy+843) := by
   refine ⟨?_, arg.link, by rw [arg.sp]; exact room, by unfold CellWrite.base; rwa [arg.sp]⟩
   intro i
   by_cases physical : 0 < i ∧ i < 32
@@ -53,7 +53,7 @@ theorem Write.cellStack (arg : Write domain v w pc policy m p bs)
 theorem Write.returned (arg : Write domain v w pc policy m p bs)
     (code : Code (loadLinked text 0) policy operand writer)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (run : Link.ThroughMoves text domain (CellWrite.Wrote text domain w (policy+842) a) s)
+    (run : Link.ThroughMoves text domain (CellWrite.Wrote text domain w (policy+843) a) s)
     (same : ∀ k, base v+576 ≤ k → k < v 2 → a k = m k) :
     Link.ThroughMoves text domain (fun back => Answer text domain back v pc a true) s := by
   apply run.map

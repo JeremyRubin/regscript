@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {v : Registers} {s : Cpu} {m : RAM}
 structure Linked (text bytes : List Nat) (addr policy operand source putBool : Nat) : Prop where
   verify : VerifyHandler text bytes addr policy operand source
   code : Code (loadLinked text 0) policy putBool
-  notTarget : ∀ {domain m}, Link.Rodata domain addr bytes m → Target domain m policy 10 139
+  notTarget : ∀ {domain m}, Link.Rodata domain addr bytes m → Target domain m policy 10 207
 
 def Result (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc policy putBool : Nat) (m : RAM) (work : Work) (value : Option (List UInt8)) :=
@@ -37,7 +37,7 @@ theorem Linked.run {value : Option (List UInt8)}
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
     (resolve : ∀ {t n}, VerifyCall domain v t pc policy sel (verifyRAM v len (sel::bs) m) →
       Link.AtPC text domain s n source t (verifyRAM v len (sel::bs) m) →
-      SourceOp.Reads text domain s t (policy+144) (verifyRAM v len (sel::bs) m) value) :
+      SourceOp.Reads text domain s t (policy+212) (verifyRAM v len (sel::bs) m) value) :
     Result text domain s v pc policy putBool (verifyRAM v len (sel::bs) m) work value := by
   have out := linked.verify.shared linked.notTarget entry image hit stack kind data
     header above below wire input apart rom safe resolve

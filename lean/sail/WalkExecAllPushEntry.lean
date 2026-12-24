@@ -21,7 +21,7 @@ theorem pushStack
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (hit : MoveAtPush e.text e.domain s e.v w t u e.caller e.pc e.site e.owner e.start policy push
       m ptr xs) :
-    PushOp.Stack e.domain u (policy+842) := by
+    PushOp.Stack e.domain u (policy+843) := by
   have := space.room
   have := hit.stack
   have sp := hit.inner.sp

@@ -66,7 +66,6 @@ theorem Site.fetch (site : Site (loadLinked text 0) policy operand start offset)
   exact fun k lo hi => store_outside _ _ _ _ _ (by omega)
 
 theorem Site.failure (site : Site (loadLinked text 0) policy operand start offset)
-    (verify : VerifyCode (loadLinked text 0) policy operand)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (call : Call domain v t pc start offset sel m)
     (read : SourceOp.Reads text domain s t (start+5) m none) :
@@ -74,8 +73,8 @@ theorem Site.failure (site : Site (loadLinked text 0) policy operand start offse
   obtain ⟨_, w, kept, zero, hit⟩ := read
   have test := site.status w
   rw [if_pos zero] at test
-  exact verify.abort layout image (hit.then_tail image (by decide) test)
-    (call.active.toFrame.keep kept (fun _ _ _ => rfl))
+  exact (call.active.toFrame.keep kept (fun _ _ _ => rfl)).answer layout image
+    (hit.then_tail image (by decide) test) zero
 
 structure Span (domain : Nat → Prop) (v : Registers) (m : RAM) (offset p : Nat)
     (xs : Bytes) : Prop where

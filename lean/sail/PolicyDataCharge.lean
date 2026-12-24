@@ -17,12 +17,12 @@ variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m a : RAM}
   {sel : UInt8} {bs : List UInt8} {work : Work}
 
 theorem Code.balance (code : Code (loadLinked text 0) policy operand writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+552) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+383) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10)
     (data : VerifyMachine domain v m work) (size : readLE m 8 (base v+24) = len)
     (amount : units rv len = VM.units len) :
     Link.AtPC text domain s (fuel+5)
-      (if work.remaining.toNat < VM.units len then policy+987 else policy+557)
+      (if work.remaining.toNat < VM.units len then policy+987 else policy+388)
       (priced rv w len work.remaining.toNat) m := by
   have := frame.stack.top
   have := frame.stack.fits 2
@@ -45,12 +45,12 @@ private theorem addPrice (x : UInt32) (small : len < 2^32) :
   split <;> omega
 
 theorem Code.pay (code : Code (loadLinked text 0) policy operand writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+557) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+388) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10)
     (data : VerifyMachine domain v m work) (ptr : readLE m 8 (base v+16) = p)
     (balance : w 11 = work.remaining.toNat) (amount : w 10 = VM.units len)
     (enough : VM.units len ≤ work.remaining.toNat) :
-    Link.AtPC text domain s (fuel+7) (policy+838)
+    Link.AtPC text domain s (fuel+7) (policy+839)
       (paid rv w work.spent.toNat p) (receipt v m (bodyCost work (VM.units len))) := by
   have := frame.stack.top
   have := frame.stack.fits 2
@@ -72,7 +72,7 @@ theorem Code.pay (code : Code (loadLinked text 0) policy operand writer)
 
 structure Write (domain : Nat → Prop) (v t : Registers) (pc policy : Nat)
     (m : RAM) (p : Nat) (bs : List UInt8) : Prop extends Frame domain v t pc m where
-  link : t 1 = address (policy+842)
+  link : t 1 = address (policy+843)
   machine : t 10 = v 10
   dest : t 11 = v 13
   ptr : t 12 = p
@@ -80,13 +80,13 @@ structure Write (domain : Nat → Prop) (v t : Registers) (pc policy : Nat)
   value : SourceOp.Borrow domain m p bs
 
 theorem Code.transfer (code : Code (loadLinked text 0) policy operand writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+838) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+839) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dest : w 9 = v 13)
     (ptr : w 12 = p) (size : w 13 = bs.length) (value : SourceOp.Borrow domain m p bs) :
     ∃ t, Write domain v t pc policy m p bs ∧ Link.AtPC text domain s (fuel+4) writer t m := by
   have setup := code.write rv w
   rw [Replay.direct_call code.target] at setup
-  let t := put (writeArgs rv w) 1 (address (policy+842))
+  let t := put (writeArgs rv w) 1 (address (policy+843))
   refine ⟨t, ⟨?_, rfl, ?_, ?_, ptr, size, value⟩, hit.then_tail image (by decide) setup⟩
   · unfold t writeArgs
     iterate 3 refine Frame.put ?_ _ _ (by decide)

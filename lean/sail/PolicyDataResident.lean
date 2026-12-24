@@ -56,7 +56,7 @@ theorem Workspace.request {input : List UInt8}
     (hit : Link.AtPC text domain s fuel cell w (charged v m len input work p bs.length))
     (small : v 13 < 15) (fits : bs.length ≤ width) :
     let z := charged v m len input work p bs.length
-    CellWrite.Request domain w (policy+842) z (v 10) d (v 13) p bs.length mask ∧
+    CellWrite.Request domain w (policy+843) z (v 10) d (v 13) p bs.length mask ∧
       CellWrite.Resident domain w z (v 10) workspace width := by
   have := arg.stack.top
   have := ws.location

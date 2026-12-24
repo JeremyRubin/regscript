@@ -47,9 +47,9 @@ private theorem readerValues (op : Alu) (w : Registers) (log size x : Nat) :
     r 10 = op.plus (w 11) 0 ∧ r 11 = op.plus (w 12) 0 ∧ r 12 = op.plus (w 15) 0 ∧
     r 13 = op.signed 32 log ∧ r 14 = op.signed 32 size := ⟨rfl,rfl,rfl,rfl,rfl⟩
 
-private theorem entered (hit : Link.AtPC text domain s fuel 10678 w m)
+private theorem entered (hit : Link.AtPC text domain s fuel 10677 w m)
     (mode : w 14 = 2) (idx : w 13 < 3) (rom : Constants domain m (w 13)) :
-    Link.AtPC text domain s (fuel+18) (10678+44)
+    Link.AtPC text domain s (fuel+18) (10677+44)
       (reader rv (limits rv (upper w)) (maxLog (w 13)) (alphabet (w 13))) m := by
   have start := zstd_sequence_table.higher verifier_image hit (by omega) (by omega)
   rw [if_neg (by omega)] at start
@@ -65,10 +65,10 @@ private theorem entered (hit : Link.AtPC text domain s fuel 10678 w m)
   exact Link.Reaches.load rom.max.1 rom.max.2
     (Link.Reaches.load rom.symbols.1 rom.symbols.2 (Link.Reaches.tail _ _ _ _))
 
-theorem zstdReadFse (hit : Link.AtPC text domain s fuel 10678 w m)
+theorem zstdReadFse (hit : Link.AtPC text domain s fuel 10677 w m)
     (mode : w 14 = 2) (idx : w 13 < 3) (rom : Link.Rodata domain dataAddress rodata m)
     (bound : logAddress w < 2^64) :
-    ∃ t, ReaderCall w t ∧ Link.AtPC text domain s (fuel+20) 10992 t m := by
+    ∃ t, ReaderCall w t ∧ Link.AtPC text domain s (fuel+20) 10991 t m := by
   have before := entered hit mode idx (Constants.release rom idx)
   let r := limits rv (upper w)
   let u := reader rv r (maxLog (w 13)) (alphabet (w 13))
@@ -89,7 +89,7 @@ theorem zstdReadFse (hit : Link.AtPC text domain s fuel 10678 w m)
     exact upper.keep w i q
   obtain ⟨size, max, _⟩ := params (w 13)
   obtain ⟨input, table, log, logMax, symbols⟩ :=
-    readerValues rv r (maxLog (w 13)) (alphabet (w 13)) (auipc (address (10678+44)) 0)
+    readerValues rv r (maxLog (w 13)) (alphabet (w 13)) (auipc (address (10677+44)) 0)
   refine ⟨_, ⟨keep.trans (Preserved.put_reg _ _ _ rfl), input.trans ?_, table.trans ?_,
     log.trans ?_, logMax.trans (signedSmall max), symbols.trans (signedSmall size)⟩, done⟩
   · rw [show r 11 = w 11 from rfl]

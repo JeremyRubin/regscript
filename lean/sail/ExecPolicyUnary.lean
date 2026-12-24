@@ -21,12 +21,12 @@ def AtPut (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
   ∃ fuel t, Put domain v t pc policy m bit ∧ Link.AtPC text domain s fuel putBool t m
 
 theorem Code.transfer (code : Code (loadLinked text 0) policy putBool)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+958) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+959) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dest : w 9 = v 13)
     (value : w 12 = bit.toNat) : AtPut text domain s v pc policy putBool m bit := by
   have setup := code.setup rv w
   rw [Replay.direct_call code.target] at setup
-  let t := put (arguments rv w) 1 (address (policy+962))
+  let t := put (arguments rv w) 1 (address (policy+963))
   have next : Link.AtPC text domain s (fuel+4) putBool t m :=
     hit.then_tail image (by decide) setup
   have saved : Frame domain v t pc m := by
@@ -60,20 +60,14 @@ theorem Code.applyBit (code : Code (loadLinked text 0) policy putBool)
   obtain ⟨_, w, frame, value, hit⟩ := out
   have first := handler.verify rv w
   dsimp only at first
-  rw [if_neg (show w 18 ≠ put w 10 (rv.plus 0 19) 10 by
+  rw [if_neg (show w 18 ≠ put w 11 (rv.plus 0 19) 11 by
     change w 18 ≠ 19; rw [frame.kind]; omega)] at first
-  let u := put w 10 (rv.plus 0 19)
-  let t := put u 10 (rv.plus 0 10)
-  have step := code.choose rv u
-  have held : Frame domain v t pc m :=
-    (frame.toFrame.put 10 _ (by decide)).put 10 _ (by decide)
+  let u := put w 11 (rv.plus 0 19)
   have next := hit.then_tail image (by decide) first
-  dsimp only at step
-  rw [if_neg (show ¬u 18 ≠ t 10 from fun ne => ne (frame.kind.trans kind))] at step
-  have last := (next.then_tail image (by decide) step).then_tail image (by decide)
-    (code.invert rv t)
+  have last := next.then_tail image (by decide) (code.invert rv u)
+  have held := frame.toFrame.put 11 (rv.plus 0 19) (by decide)
   apply code.transfer image last (held.put 12 _ (by decide)) frame.machine frame.dest
-  change rv.xor (w 12) 1 = _
+  change rv.xor (w 10) 1 = _
   rw [value]
   cases bit <;> rfl
 

@@ -30,7 +30,7 @@ theorem standalone (k : Nat) {r : Registers} (out : r 14 < 2^64) :
     exact Nat.mod_eq_of_lt out]
   dsimp only
   rw [show auipc (address 3) 0 = address 3 by decide +kernel]
-  change dispatch 11294 (jalrTarget (address 3) 704) (standaloneArgs r) (execute rv code k) = _
+  change dispatch 11293 (jalrTarget (address 3) 704) (standaloneArgs r) (execute rv code k) = _
   rw [show jalrTarget (address 3) 704 = address inputBase by decide +kernel,
     dispatch, if_neg (by decide), if_pos (by decide)]
   rfl

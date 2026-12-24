@@ -338,50 +338,48 @@ def scanPolicy : Program :=
                         (.eval (.op "=" u arity (.convert .integral u (.num 0 i))))))))),
               .stop,
               (.label
-                (.enumVal "P_TRUTH")
+                (.enumVal "P_NOT")
                 (.label
-                  (.enumVal "P_NOT")
+                  (.enumVal "P_SIZE")
                   (.label
-                    (.enumVal "P_SIZE")
+                    (.enumVal "P_RIPEMD160")
                     (.label
-                      (.enumVal "P_RIPEMD160")
+                      (.enumVal "P_SHA1")
                       (.label
-                        (.enumVal "P_SHA1")
+                        (.enumVal "P_HASH256")
                         (.label
-                          (.enumVal "P_HASH256")
+                          (.enumVal "P_HASH160")
                           (.label
-                            (.enumVal "P_HASH160")
+                            (.enumVal "P_VERIFY")
                             (.label
-                              (.enumVal "P_VERIFY")
+                              (.enumVal "P_MOVE")
                               (.label
-                                (.enumVal "P_MOVE")
+                                (.enumVal "P_PEEK")
                                 (.label
-                                  (.enumVal "P_PEEK")
+                                  (.enumVal "P_TAKE")
                                   (.label
-                                    (.enumVal "P_TAKE")
+                                    (.enumVal "P_TOALT")
                                     (.label
-                                      (.enumVal "P_TOALT")
+                                      (.enumVal "P_ABS_HEIGHT")
                                       (.label
-                                        (.enumVal "P_ABS_HEIGHT")
+                                        (.enumVal "P_REL_BLOCKS")
                                         (.label
-                                          (.enumVal "P_REL_BLOCKS")
+                                          (.enumVal "P_ABS_TIME")
                                           (.label
-                                            (.enumVal "P_ABS_TIME")
+                                            (.enumVal "P_REL_TIME512")
                                             (.label
-                                              (.enumVal "P_REL_TIME512")
+                                              (.enumVal "P_RES1")
                                               (.label
-                                                (.enumVal "P_RES1")
+                                                (.enumVal "P_RES2")
                                                 (.label
-                                                  (.enumVal "P_RES2")
+                                                  (.enumVal "P_INVERT")
                                                   (.label
-                                                    (.enumVal "P_INVERT")
+                                                    (.enumVal "P_BYTEREV")
                                                     (.label
-                                                      (.enumVal "P_BYTEREV")
-                                                      (.label
-                                                        (.enumVal "P_PACKCOMPACT")
-                                                        (.eval
-                                                          (.op "=" u arity
-                                                            (.convert .integral u (.num 1 i))))))))))))))))))))))))),
+                                                      (.enumVal "P_PACKCOMPACT")
+                                                      (.eval
+                                                        (.op "=" u arity
+                                                          (.convert .integral u (.num 1 i)))))))))))))))))))))))),
               .stop,
               (.label
                 (.enumVal "P_EQUAL")

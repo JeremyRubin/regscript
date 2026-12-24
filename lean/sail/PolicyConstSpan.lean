@@ -64,20 +64,20 @@ theorem span.borrow (input : OperandReader (v 11) p len m (xs++rest))
   exact span.keep (by omega) (by omega)
 
 theorem Linked.takeSpan (linked : Linked text bytes addr policy compact take)
-    (hit : Link.AtPC text domain s fuel (policy+215) w m)
+    (hit : Link.AtPC text domain s fuel (policy+167) w m)
     (active : Active domain v w pc m) (size : w 11 = xs.length)
     (above : v 2 ≤ v 11) (header : Mapped domain 24 (v 11))
     (input : OperandReader (v 11) p len m (xs++rest))
     (nonnull : p ≠ 0) (room : p+len < 2^64) :
     let a := Const.span v m p len xs rest
     ∃ t, Active domain v t pc a ∧ t 10 = 1 ∧
-      Link.AtPC text domain s (fuel+22) (policy+219) t a := by
+      Link.AtPC text domain s (fuel+22) (policy+171) t a := by
   have image := linked.span.toImage
   have setup := hit.then_tail image (by decide) (linked.code.span rv w)
   have call := setup.then_tail image (by decide) (Replay.direct_call linked.code.call _)
   have := active.stack.top
   have := active.stack.fits 2
-  let t := put (put (put w 12 (rv.plus (w 2) 16)) 10 (rv.plus (w 19) 0)) 1 (address (policy+219))
+  let t := put (put (put w 12 (rv.plus (w 2) 16)) 10 (rv.plus (w 19) 0)) 1 (address (policy+171))
   have rd : t 10 = v 11 := by
     change rv.plus (w 19) 0 = _
     rw [active.reader]
@@ -88,7 +88,7 @@ theorem Linked.takeSpan (linked : Linked text bytes addr policy compact take)
     exact Nat.mod_eq_of_lt (by omega)
   have total := Nat.sub_add_cancel input.remaining
   obtain ⟨_, steps, ready, mem⟩ := call
-  obtain ⟨u, kept, ok, _, done, result⟩ := verifier_take (r := t) (pc := policy+219)
+  obtain ⟨u, kept, ok, _, done, result⟩ := verifier_take (r := t) (pc := policy+171)
     (pos := len-(xs++rest).length) (left := (xs++rest).length) (data := p)
     linked.span ready mem rfl (by rw [rd]; exact input.room) (by omega)
     (by rw [total]; exact input.fits) (by omega) (by rw [rd]; exact header)
@@ -107,7 +107,7 @@ theorem Linked.takeSpan (linked : Linked text bytes addr policy compact take)
 theorem Linked.transfer {operand writer : Nat}
     (linked : Linked text bytes addr policy compact take)
     (handler : Move.Code (loadLinked text 0) policy operand writer)
-    (hit : Link.AtPC text domain s fuel (policy+215) w m)
+    (hit : Link.AtPC text domain s fuel (policy+167) w m)
     (active : Active domain v w pc m) (size : w 11 = xs.length)
     (above : v 2 ≤ v 11) (header : Mapped domain 24 (v 11))
     (input : OperandReader (v 11) p len m (xs++rest))
@@ -137,7 +137,7 @@ theorem Linked.transfer {operand writer : Nat}
     unfold a Const.span
     rw [read_disjoint _ _ _ _ _ _ (by omega), read_disjoint _ _ _ _ _ _ (by omega)]
     exact read_store _ _ _ _ (by omega)
-  have write : Link.AtPC text domain s (fuel+26) (policy+838) t a := by
+  have write : Link.AtPC text domain s (fuel+26) (policy+839) t a := by
     apply start.then_segment image (k := 3) (by decide)
     rw [linked.code.payload, live.sp,
       show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),

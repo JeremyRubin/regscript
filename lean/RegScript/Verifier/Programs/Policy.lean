@@ -1551,38 +1551,28 @@ def rsPolicyOp : Program :=
                         (.convert .integral i (test vB))))))),
               (.ret (.call b callPutBool [(.load m), (.load dst), (.load value)])),
               (.label
-                (.enumVal "P_TRUTH")
+                (.enumVal "P_NOT")
                 (.label
-                  (.enumVal "P_NOT")
-                  (.label
-                    (.enumVal "P_VERIFY")
-                    (.branch
-                      (.op "||" i
-                        (.unary "!" i
-                          (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" a)]))
-                        (.unary "!" i
-                          (.call b callDebit
-                            [
-                              (.load m),
-                              (.call sz callUnits
-                                [(.load (.dot "len" sz a)), (.convert .integral sz (.num 8 i))])])))
-                      (.ret (.convert .truth b .no))
-                      .absent)))),
+                  (.enumVal "P_VERIFY")
+                  (.branch
+                    (.op "||" i
+                      (.unary "!" i
+                        (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" a)]))
+                      (.unary "!" i
+                        (.call b callDebit
+                          [
+                            (.load m),
+                            (.call sz callUnits
+                              [(.load (.dot "len" sz a)), (.convert .integral sz (.num 8 i))])])))
+                    (.ret (.convert .truth b .no))
+                    .absent))),
               (.eval (.op "=" b value (test a))),
               (.branch
                 (.op "==" i (.load kind) (.convert .integral u (.enumVal "P_VERIFY")))
                 (.ret (.load value))
                 .absent),
-              (.ret
-                (.call b callPutBool
-                  [
-                    (.load m),
-                    (.load dst),
-                    (.convert .truth b
-                      (.cond i
-                        (.op "==" i (.load kind) (.convert .integral u (.enumVal "P_NOT")))
-                        (.unary "!" i (.load value))
-                        (.convert .integral i (.load value))))])),
+              (.ret (.call b callPutBool
+                [(.load m), (.load dst), (.convert .truth b (.unary "!" i (.load value)))])),
               (.label
                 (.enumVal "P_SIZE")
                 (.branch (.op "&&" i

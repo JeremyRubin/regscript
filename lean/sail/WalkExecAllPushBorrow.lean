@@ -17,7 +17,7 @@ variable {e : Main} {lengths storage first policy push ptr i dest : Nat}
 theorem SourcePointer.saved (pointer : SourcePointer e a lengths storage st xs ptr)
     (hit : MoveAtPush e.text e.domain s e.v w t u e.caller e.pc e.site e.owner e.start policy push
       m ptr xs)
-    (stack : PushOp.Stack e.domain u (policy+842)) :
+    (stack : PushOp.Stack e.domain u (policy+843)) :
     Borrow e.domain (PushOp.saved u m) ptr xs := by
   apply hit.value.keep
   intro k lo hi
@@ -41,7 +41,7 @@ private theorem PushProtected.direct
 theorem SourcePointer.pushBorrow (pointer : SourcePointer e a lengths storage st xs ptr)
     (hit : MoveAtPush e.text e.domain s e.v w t u e.caller e.pc e.site e.owner e.start policy push
       m ptr xs)
-    (stack : PushOp.Stack e.domain u (policy+842))
+    (stack : PushOp.Stack e.domain u (policy+843))
     (rows : PushRows e.domain e.v a e.workspace lengths storage e.dir st.banks)
     (head : st.banks[0]? = some bank)
     (decl : (residentBanks e.dir.banks)[0]? = some b)

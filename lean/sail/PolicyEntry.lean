@@ -18,8 +18,8 @@ def route : Nat → Nat
   | 1 => 14
   | 2 => 16
   | 3 => 26
-  | 4 => 39
-  | 6 => 28
+  | 4 => 28
+  | 6 => 39
   | _ => 21
 
 def target (i : Fin 47) := route (scanPolicyFormat i.val.toUInt8).toNat

@@ -36,7 +36,7 @@ theorem VerifyMachine.keep (data : VerifyMachine domain v m work)
 
 theorem VerifyCode.charge (code : VerifyCode (loadLinked text 0) policy operand)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+145) w m)
+    (hit : Link.AtPC text domain s fuel (policy+213) w m)
     (frame : Active domain v w pc m)
     (data : VerifyMachine domain v m work)
     (ptr : readLE m 8 (base v+16) = p) (size : readLE m 8 (base v+24) = bs.length)
@@ -57,7 +57,7 @@ theorem VerifyCode.charge (code : VerifyCode (loadLinked text 0) policy operand)
   split
   · rename_i short
     rw [if_pos short] at next
-    exact code.abort layout image next held.toFrame
+    exact held.toFrame.abort layout image next
   rename_i enough
   rw [if_neg enough] at next
   have debit := code.paid (work := work) (n := bs.length) image next machine data.room

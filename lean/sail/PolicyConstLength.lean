@@ -24,27 +24,19 @@ theorem parsed.keep {k : Nat} (stack : Stack domain v pc)
   have := stack.top
   exact Compact.outside _ pos (by omega)
 
-private theorem reject (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+988) w m)
-    (frame : Frame domain v w pc m) (zero : w 12 = 0) :
-    Answer text domain s v pc m false := by
-  obtain ⟨t, held, result, out⟩ := frame.finish layout image hit
-  rw [zero] at result
-  exact ⟨_, t, held, result, out⟩
-
 theorem Code.bound (code : Code (loadLinked text 0) policy compact take)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+203) w m)
-    (active : Active domain v w pc m) (zero : w 12 = 0)
+    (hit : Link.AtPC text domain s fuel (policy+155) w m)
+    (active : Active domain v w pc m) (zero : w 10 = 0)
     (width : readLE m 8 (base v+560) = size) :
     if 520 < size then Answer text domain s v pc m false
     else ∃ t, Active domain v t pc m ∧ t 11 = size ∧
-      Link.AtPC text domain s (fuel+3) (policy+206) t m := by
-  let t := put (put w 11 size) 10 520
+      Link.AtPC text domain s (fuel+3) (policy+158) t m := by
+  let t := put (put w 11 size) 12 520
   have := active.stack.top
   have := active.stack.fits 2
   have next : Link.AtPC text domain s (fuel+3)
-      (if 520 < size then policy+988 else policy+206) t m := by
+      (if 520 < size then policy+988 else policy+158) t m := by
     apply hit.then_segment image (by decide)
     rw [code.width, active.sp,
       show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega)]
@@ -52,18 +44,18 @@ theorem Code.bound (code : Code (loadLinked text 0) policy compact take)
     dsimp only
     change Link.Reaches _ (if 520 < size then _ else _) _ _
     split <;> exact Link.Reaches.tail _ _ _ _
-  have frame : Frame domain v t pc m := (active.put 11 size (by decide)).put 10 520 (by decide)
+  have frame : Frame domain v t pc m := (active.put 11 size (by decide)).put 12 520 (by decide)
   split
   · rename_i large
     rw [if_pos large] at next
-    exact reject layout image next frame zero
+    exact frame.answer layout image next zero
   rename_i small
   rw [if_neg small] at next
   exact ⟨_, ⟨frame, active.machine, active.dest, active.kind, active.reader⟩, rfl, next⟩
 
 theorem Linked.read (linked : Linked text bytes addr policy compact take)
     (layout : Layout (loadLinked text 0) policy)
-    (hit : Link.AtPC text domain s fuel (policy+195) w m)
+    (hit : Link.AtPC text domain s fuel (policy+146) w m)
     (active : Active domain v w pc m) (kind : v 12 = 0) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m bs)
@@ -74,7 +66,7 @@ theorem Linked.read (linked : Linked text bytes addr policy compact take)
     | some (n,rest) =>
       if 520 < n then Answer text domain s v pc a false
       else ∃ f t, Active domain v t pc a ∧ t 11 = n ∧ OperandReader (v 11) p len a rest ∧
-        Link.AtPC text domain s f (policy+206) t a := by
+        Link.AtPC text domain s f (policy+158) t a := by
   have image := linked.length.toImage
   have gate := linked.code.input w
   rw [if_pos (active.kind.trans kind)] at gate
@@ -83,7 +75,7 @@ theorem Linked.read (linked : Linked text bytes addr policy compact take)
   have call := setup.then_tail image (by decide) (Replay.direct_call linked.code.read _)
   have := active.stack.top
   have := active.stack.fits 2
-  let t := put (put (put w 11 (rv.plus (w 2) 560)) 10 (rv.plus (w 19) 0)) 1 (address (policy+201))
+  let t := put (put (put w 11 (rv.plus (w 2) 560)) 10 (rv.plus (w 19) 0)) 1 (address (policy+152))
   have reader : t 10 = v 11 := by
     change rv.plus (w 19) 0 = _
     rw [active.reader]
@@ -92,26 +84,26 @@ theorem Linked.read (linked : Linked text bytes addr policy compact take)
     change rv.plus (w 2) 560 = _
     rw [active.sp]
     exact Nat.mod_eq_of_lt (by omega)
-  obtain ⟨u, kept, ok, back, result⟩ := operand_compact (pc := policy+201) linked.length call
+  obtain ⟨u, kept, ok, back, result⟩ := operand_compact (pc := policy+152) linked.length call
     rfl reader dest header wire input (by omega) (by omega) (by omega)
   let a := parsed v p len bs m
   have args : Frame domain v t pc m :=
     ((active.put 11 _ (by decide)).put 10 _ (by decide)).put 1 _ (by decide)
-  have frame : Frame domain v (put u 12 0) pc a := by
-    apply Frame.put _ _ _ (by decide)
+  have frame : Frame domain v (put (put u 11 (rv.plus (u 10) 0)) 10 0) pc a := by
+    iterate 2 refine Frame.put ?_ _ _ (by decide)
     exact args.keep kept (fun i lo hi => Compact.outside i (by omega) (by omega))
   have status := linked.code.valid rv u
   cases read : VM.readCompact bs with
   | none =>
     rw [read] at ok
-    rw [if_pos (show u 10 = 0 from ok)] at status
-    exact reject layout image (back.then_tail image (by decide) status) frame rfl
+    rw [if_pos (show rv.plus (u 10) 0 = 0 by rw [show u 10 = 0 from ok]; rfl)] at status
+    exact frame.answer layout image (back.then_tail image (by decide) status) rfl
   | some pair =>
     obtain ⟨n, rest⟩ := pair
     rw [read] at ok
-    rw [if_neg (show u 10 ≠ 0 by have : u 10 = 1 := ok; omega)] at status
+    rw [if_neg (show rv.plus (u 10) 0 ≠ 0 by rw [show u 10 = 1 from ok]; decide)] at status
     obtain ⟨reader', value⟩ := result _ _ read
-    have live : Active domain v (put u 12 0) pc a :=
+    have live : Active domain v (put (put u 11 (rv.plus (u 10) 0)) 10 0) pc a :=
       ⟨frame, (kept 8 rfl).trans active.machine, (kept 9 rfl).trans active.dest,
         (kept 18 rfl).trans active.kind, (kept 19 rfl).trans active.reader⟩
     have step := linked.code.bound layout image (back.then_tail image (by decide) status) live rfl value

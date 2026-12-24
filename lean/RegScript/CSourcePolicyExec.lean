@@ -81,7 +81,6 @@ inductive Supports : Nat → UInt8 → Bytes → Prop where
   | take (dst : Nat) (a : UInt8) : Supports dst 0x18 [a]
   | toAlt (a : UInt8) : Supports 0 0x19 [a]
   | fromAlt (dst : Nat) : Supports dst 0x1a []
-  | truth (dst : Nat) (a : UInt8) : Supports dst 0x03 [a]
   | not (dst : Nat) (a : UInt8) : Supports dst 0x0a [a]
   | verify (a : UInt8) : Supports 0 0x13 [a]
   | boolAnd (dst : Nat) (a b : UInt8) : Supports dst 0x08 [a,b]
@@ -155,8 +154,6 @@ theorem call_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (frame : ExecFr
   | take dst a => exact PolicyStack.indexed_eq e s ord frame offset dst true a tail good small wire ordinal
   | toAlt a => exact PolicyStack.toAlt_eq e s ord frame offset a tail good small wire ordinal
   | fromAlt dst => exact PolicyStack.fromAlt_eq e s frame offset dst tail good small wire
-  | truth dst a =>
-    exact truthOp_eq e s ord dst .truth a 0 tail frame offset good small wire (by intro h; contradiction) ordinal
   | not dst a =>
     exact truthOp_eq e s ord dst .not a 0 tail frame offset good small wire (by intro h; contradiction) ordinal
   | verify a =>

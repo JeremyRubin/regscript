@@ -23,7 +23,7 @@ variable {work : Work} {n : Nat}
 structure VerifyHandler (text bytes : List Nat) (addr policy operand source : Nat) : Prop where
   handler : VerifyCode (loadLinked text 0) policy operand
   reader : SourceOp.OperandCode (loadLinked text 0) operand source
-  target : ∀ {domain m}, Link.Rodata domain addr bytes m → Target domain m policy 19 139
+  target : ∀ {domain m}, Link.Rodata domain addr bytes m → Target domain m policy 19 207
 
 def verifyRAM (v : Registers) (len : Nat) (input : List UInt8) (m : RAM) :=
   OperandReader.advance (v 11) len input 1 (saved v m)
@@ -35,7 +35,7 @@ theorem verifyRAM.keep {i : Nat} (stack : Stack domain v pc)
 
 theorem VerifyHandler.shared {i : Fin 47} {value : Option (List UInt8)}
     (code : VerifyHandler text bytes addr policy operand source)
-    (target : ∀ {domain m}, Link.Rodata domain addr bytes m → Target domain m policy i 139)
+    (target : ∀ {domain m}, Link.Rodata domain addr bytes m → Target domain m policy i 207)
     (entry : Entry (loadLinked text 0) policy) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel policy v m)
     (stack : Stack domain v pc) (kind : v 12 = i.val)
@@ -46,7 +46,7 @@ theorem VerifyHandler.shared {i : Fin 47} {value : Option (List UInt8)}
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
     (resolve : ∀ {t n}, VerifyCall domain v t pc policy sel (verifyRAM v len (sel::bs) m) →
       Link.AtPC text domain s n source t (verifyRAM v len (sel::bs) m) →
-      SourceOp.Reads text domain s t (policy+144) (verifyRAM v len (sel::bs) m) value) :
+      SourceOp.Reads text domain s t (policy+212) (verifyRAM v len (sel::bs) m) value) :
     TruthResult text domain s v pc (verifyRAM v len (sel::bs) m) work value
       (Tested text domain s v pc policy) := by
   have table := target (m := saved v m) (domain := domain)
@@ -71,7 +71,7 @@ theorem VerifyHandler.run {value : Option (List UInt8)}
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
     (resolve : ∀ {t n}, VerifyCall domain v t pc policy sel (verifyRAM v len (sel::bs) m) →
       Link.AtPC text domain s n source t (verifyRAM v len (sel::bs) m) →
-      SourceOp.Reads text domain s t (policy+144) (verifyRAM v len (sel::bs) m) value) :
+      SourceOp.Reads text domain s t (policy+212) (verifyRAM v len (sel::bs) m) value) :
     VerifyResult text domain s v pc (verifyRAM v len (sel::bs) m) work value := by
   have out := code.shared (i := 19) code.target entry image hit stack kind data
     header above below wire input apart rom safe resolve

@@ -62,7 +62,7 @@ theorem Linked.run (linked : Linked text bytes addr policy compact take)
   obtain ⟨_, _, active, size, suffix, ready⟩ := result
   have current : VerifyMachine domain v (checked v m p len bs) work :=
     data.keep fun k lo hi => checked.keep stack (by omega) (by omega)
-  have pay := linked.code.charge handler entry.toLayout image ready active size
+  have pay := linked.code.charge entry.toLayout image ready active size
     (Nat.le_of_not_lt large) current
   by_cases short : work.remaining.toNat < VM.units xs.length
   · rw [if_pos short] at pay

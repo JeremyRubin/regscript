@@ -96,7 +96,7 @@ structure Unary where
 private def readUnary : Option Unary := do
   let [.branch (.op "||" "int" _ (.unary "!" "int" pay)) _ .absent,
       .eval (.op "=" "_Bool" (.var "value" "_Bool") v),
-      .branch test (.ret (.load (.var "value" "_Bool"))) .absent,ret] ← arm "P_TRUTH" | none
+      .branch test (.ret (.load (.var "value" "_Bool"))) .absent,ret] ← arm "P_NOT" | none
   return ⟨← readFee pay,v,test,← writeArg ret⟩
 
 private def readMove : Option Fee := do
@@ -278,11 +278,9 @@ def test (op : UInt8) (a : Bytes) : Option Result := do
 
 theorem test_eq (op : UInt8) (a : Bytes) :
     test op a = some (if ReleaseRoute.Test.verify.matchesKind op then .verify (TruthValue.packed a)
-      else .write (if ReleaseRoute.Test.negate.matchesKind op
-        then !(TruthValue.packed a) else TruthValue.packed a)) := by
-  change (if ReleaseRoute.Test.verify.matchesKind op then some (.verify (TruthValue.packed a))
-    else (if ReleaseRoute.Test.negate.matchesKind op
-      then some (!(TruthValue.packed a)) else some (TruthValue.packed a)).bind (fun v => some (Result.write v))) = _
-  split <;> first | rfl | split <;> rfl
+      else .write (!(TruthValue.packed a))) := by
+  change (if ReleaseRoute.Test.verify.matchesKind op then some (Result.verify (TruthValue.packed a))
+    else some (Result.write (!(TruthValue.packed a)))) = _
+  split <;> rfl
 
 end RegScript.CSource.PolicyInline

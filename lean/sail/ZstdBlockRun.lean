@@ -28,7 +28,7 @@ private theorem rejectedAt {n : Nat} (h : Input domain w) (scratch : Scratch w m
   rw [show 76-n+(fuel+n) = fuel+76 by omega] at full
   exact ⟨t, a, same, result, scratch.outside h.space, full⟩
 
-theorem zstdBlockTruncated (hit : Link.AtPC text domain s fuel 8814 w m)
+theorem zstdBlockTruncated (hit : Link.AtPC text domain s fuel 8813 w m)
     (h : Input domain w) (link : w 1 = address pc) (short : w 12 < headerBytes (byte w m)) :
     Rejected domain s fuel pc w m := by
   by_cases empty : w 12 = 0
@@ -40,7 +40,7 @@ theorem zstdBlockTruncated (hit : Link.AtPC text domain s fuel 8814 w m)
   exact rejectedAt (n := 44) h (tagMem.scratch w m) (by decide)
     (zstd_block_entry.truncated zstd_block_return verifier_image hit h link empty short)
 
-theorem zstdBlockOverrun (hit : Link.AtPC text domain s fuel 8814 w m)
+theorem zstdBlockOverrun (hit : Link.AtPC text domain s fuel 8813 w m)
     (h : Input domain w) (link : w 1 = address pc) (raw : kind (byte w m) ≤ 1)
     (bad : w 14 < literalCount w m ∨ w 12 ≤ used w m) :
     Rejected domain s fuel pc w m := by
@@ -68,22 +68,22 @@ theorem zstdBlockOverrun (hit : Link.AtPC text domain s fuel 8814 w m)
   exact rejectedAt (n := 70) h (prepared.scratch w m) (by decide)
     (zstd_block_return.rejectAt verifier_image h.toStack link fail next.toFixed (prepared.scratch w m))
 
-theorem zstdBlockSequences (hit : Link.AtPC text domain s fuel 8814 w m)
+theorem zstdBlockSequences (hit : Link.AtPC text domain s fuel 8813 w m)
     (h : Input domain w) (raw : kind (byte w m) ≤ 1)
     (limit : literalCount w m ≤ w 14) (room : used w m < w 12)
     (many : sequenceByte w m ≠ 0) :
-    ∃ u, HeadRegs w m u ∧ Link.AtPC text domain s (fuel+57) 8949 u (prepared w m) := by
+    ∃ u, HeadRegs w m u ∧ Link.AtPC text domain s (fuel+57) 8948 u (prepared w m) := by
   obtain ⟨u, regs, go⟩ := zstd_block_sequence.readCount zstd_block_entry zstd_block_plain
     verifier_image hit h raw limit room
   rw [if_neg many] at go
   exact ⟨u, regs, go⟩
 
-theorem zstdBlockNoSequences (hit : Link.AtPC text domain s fuel 8814 w m)
+theorem zstdBlockNoSequences (hit : Link.AtPC text domain s fuel 8813 w m)
     (h : Input domain w) (link : w 1 = address pc) (raw : kind (byte w m) ≤ 1)
     (limit : literalCount w m ≤ w 14) (room : used w m < w 12)
     (last : sequenceByte w m = 0) :
     if w 12 ≠ used w m+1 ∨ literalCount w m = 0 then Rejected domain s fuel pc w m
-    else ∃ u, EmitCall w m u 8814 ∧ Link.AtPC text domain s (fuel+65) 10300 u (prepared w m) := by
+    else ∃ u, EmitCall w m u 8813 ∧ Link.AtPC text domain s (fuel+65) 10299 u (prepared w m) := by
   obtain ⟨r, regs, go⟩ := zstd_block_sequence.readCount zstd_block_entry zstd_block_plain
     verifier_image hit h raw limit room
   rw [if_pos last] at go
@@ -100,9 +100,9 @@ theorem zstdBlockNoSequences (hit : Link.AtPC text domain s fuel 8814 w m)
 /-- The emitter body must separately return with the ABI and the
   block's register save area intact. Its result is passed through. -/
 theorem zstdBlockAfterEmit (h : Input domain w) (link : w 1 = address pc)
-    (call : EmitCall w m t 8814) (same : Preserved t u)
+    (call : EmitCall w m t 8813) (same : Preserved t u)
     (keep : ∀ i, sp w+744 ≤ i → i < w 2 → a i = prepared w m i)
-    (hit : Link.AtPC text domain s fuel 9064 u a) :
+    (hit : Link.AtPC text domain s fuel 9063 u a) :
     ∃ r, Preserved w r ∧ r 10 = u 10 ∧ Link.AtPC text domain s (fuel+18) pc r a := by
   have fits : u 10 < 2^64 := by
     obtain ⟨_, _, entry, _⟩ := hit

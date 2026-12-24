@@ -21,7 +21,7 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_verify_target {domain : Nat → Prop} {m : RAM}
     (rom : Link.Rodata domain 0x1b078 rodata m) :
-    PolicyOp.Target domain m 6361 19 139 := by
+    PolicyOp.Target domain m 6361 19 207 := by
   exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)
 
 end
