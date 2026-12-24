@@ -225,9 +225,14 @@ The following paths have proofs of execution for their stated inputs.
   byte and exactly one block byte](sail/ZstdBlockDirect.lean), the
   linked decoder returns false to its caller after the external clear.
   The [resident emitter](sail/ZstdEmitRun.lean) checks inline, `memcpy`
-  and `memset` transfers. [Short RLE inputs](sail/ZstdRepeatRun.lean)
-  of the form `[n, 8*n+1, b, 0]` produce exactly `n` copies of byte
-  `b` for every `3 ≤ n ≤ 31`, under the two external fill contracts.
+  and `memset` transfers. With zero sequences the [single-run verdict](sail/ZstdRepeatVerdict.lean)
+  checks the payload bound and exact output size for all three
+  literal header widths. On success [every output byte](sail/ZstdRepeatRun.lean)
+  equals the repeated byte, up to 128 KiB under the two fill contracts.
+  [Raw literals alone](sail/ZstdRawRun.lean) always reject because the
+  payload bound and the exact output size cannot both hold. The proof
+  tracks bytes copied before failure and requires disjoint `memcpy`
+  spans. These results assume mapped input and output above the stack.
   The [continuation](sail/ZstdAfterBlock.lean) needs an ABI-preserving
   block return and intact live frame bytes. General block composition,
   Huffman and nonzero sequence execution, P2 and transport integration

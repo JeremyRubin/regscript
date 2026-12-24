@@ -354,12 +354,25 @@ proof joins the emitter to the block return. The [post-block proof](ZstdAfterBlo
 requires the ABI and live frame bytes to survive and checks the final
 output position.
 
-[`zstdRepeatDecode`](ZstdRepeatRun.lean) proves a complete successful
-decode of `[n, 8*n+1, b, 0]` for every byte `b` and every `n` from
-3 through 31. These are the lengths for which the three payload bytes
-fit the size limit and the literal count fits this one-byte header.
-The input and output lie above the mapped stack. The theorem checks
-every output byte after the two imported fills.
+For a direct block with a single repeated byte and zero sequences,
+[`zstdRepeatVerdict`](ZstdRepeatVerdict.lean) proves that the caller sees
+success exactly when the payload fits the declared output size and
+the run length equals that size. The payload takes the literal header
+width plus two bytes. With a one-byte header, `[n, 8*n+1, b, 0]` succeeds
+for `3 ≤ n ≤ 31`. The [wire proof](ZstdRepeatWire.lean) also covers
+two- and three-byte headers, including wider encodings of short runs.
+[`zstdRepeatDecode`](ZstdRepeatRun.lean) checks every output byte up to
+128 KiB. The [entry conditions](ZstdRepeatPrefix.lean) require mapped
+scratch and input and output buffers above the stack. The clear and
+repeat fills use the imported `memset` contract.
+
+A [raw literal block with zero sequences](ZstdRawRun.lean) always
+returns false at this same decoder entry. Its header and sequence
+count make the payload larger than the output. Raising the declared
+size to pass the payload check leaves the final output position short.
+The proof accounts for bytes copied before rejection and requires
+disjoint spans for an imported `memcpy`. This case concerns literals
+inside a compressed block. It says nothing about raw program transport.
 General block composition, Huffman and nonzero sequence execution, P2
 and the connection to the pooled verifier remain open.
 
