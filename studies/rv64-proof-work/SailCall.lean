@@ -3,7 +3,7 @@ import ReplayImage
 import BatchExecute
 import WalkScan
 import WalkPreflight
-import WalkCommon
+import WalkLoop
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -279,6 +279,23 @@ theorem walk_common : WalkBatch.Common code walkStart := by
 
 theorem walk_headers : WalkBatch.Headers text rodata dataAddress walkStart :=
   ⟨walk_packed, walk_marker, walk_common⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_loop_code : WalkBatch.LoopCode code walkStart site.reader := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+
+theorem walk_loop : WalkBatch.LoopEntry text walkStart site.reader :=
+  ⟨⟨replay_image, reader⟩, walk_loop_code, walk_pop⟩
 
 end
 

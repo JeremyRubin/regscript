@@ -1,7 +1,7 @@
 import VerifierBatch
 import WalkScan
 import WalkPreflight
-import WalkCommon
+import WalkLoop
 
 /-! Instantiate the packed header paths at the release walk_step. -/
 namespace RegScript.RV64.SailProof
@@ -132,6 +132,23 @@ theorem walk_common : WalkBatch.Common code walkStart := by
 
 theorem walk_headers : WalkBatch.Headers text rodata dataAddress walkStart :=
   ⟨walk_packed, walk_marker, walk_common⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_loop_code : WalkBatch.LoopCode code walkStart batchId.reader := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+
+theorem walk_loop : WalkBatch.LoopEntry text walkStart batchId.reader :=
+  ⟨byte_leaf, walk_loop_code, walk_pop⟩
 
 run_cmd auditExecution (allowPlatform := true)
 
