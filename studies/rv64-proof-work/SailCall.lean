@@ -25,6 +25,7 @@ import WalkExecLaunch
 import WalkExecVisitRun
 import WalkExecCallHeader
 import WalkExecNullary
+import WalkExecArgCall
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1632,6 +1633,42 @@ theorem deque_nullary {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       first wire.length :=
   (deque_call walk entry head kind shared funded).nullary walk_scan.toLayout exec_driver
     batch_execute batch_invoke entry head data parsed recorded table inputs body summary
+open WalkBatch.Preflight ReleaseBatch in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_literals {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m z : RAM} {pc owner first cost workspace width : Nat} {program : Bytes}
+    {cur : Suspended} {fs : List Suspended} {work : CSource.Charge.Work} {calls : UInt32}
+    {b id arity : UInt8} {bs wire rest banks : Bytes} {live : RoutineDepth.Frames}
+    {dir : ReleaseControl.Directory} {defs : List ReleaseControl.Routine}
+    {defn : ReleaseControl.Routine} {values : List Bytes}
+    {st : ReleaseMachine.State} {effects : ReleaseBatch.Effects ReleaseMachine.State}
+    (walk : AtWalk text domain s (dequeView caller) caller pc m routineScanSite walkStart owner
+      program dir.routines.length dataAddress rodata work calls cur fs)
+    (entry : DequeCaller domain (dequeView caller) caller pc)
+    (head : cur.rest program = b::id::bs) (kind : IsCall b)
+    (shared : SharedDepth (dequeView caller) m cur live) (funded : work.remaining.toNat ≠ 0)
+    (data : RuntimeDirectory domain (dequeView caller) z program (caller 11) dataAddress rodata dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,cost)) (recorded : Recorded (dequeView caller) 0 z defs)
+    (table : TableIntact (dequeView caller) m z)
+    (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
+    (body : (dir.starts.2.zip dir.routines)[id.toNat]? = some (first,wire))
+    (summary : defs[id.toNat]? = some defn)
+    (space : ArgSpace domain (dequeView caller) workspace width (caller 11) program.length)
+    (constants : ArgSpace domain (dequeView caller) workspace width dataAddress rodata.length)
+    (regs : CallRegisters (dequeView caller) m workspace width st.registers)
+    (balance : st.remaining = work.remaining.toNat)
+    (clear : b = 0x5e → fs = [] → readLE m 2 (dequeView caller 2+10058) = 0)
+    (read : readArgs banks.length arity.toNat bs = some (values.map Arg.literal, rest))
+    (model : LiteralEffects effects) (positive : arity.toNat ≠ 0) (limit : arity.toNat ≤ 15)
+    (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width) :
+    LiteralCall text domain s (dequeView caller) caller pc m routineScanSite walkStart owner
+      site program dir.routines.length dataAddress rodata work calls cur fs live defn.peak
+      b id bs first wire.length workspace width rest
+      (loadArgs effects banks (values.map Arg.literal) 0 (recordState (dispatchState st) b)) :=
+  walk.loadLiterals walk_headers walk_scan.toLayout exec_driver push.toGuard batch_execute
+    batch_invoke batch_writers batch_arguments entry head kind shared funded data parsed recorded
+    table inputs body summary space constants regs balance clear read model positive limit capacity
 
 end
 
