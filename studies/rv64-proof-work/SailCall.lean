@@ -12,7 +12,7 @@ import WalkHashScan
 import WalkOperands
 import WalkConstantScan
 import PolicyScan
-import WalkPolicyCall
+import WalkEffectScan
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -666,6 +666,17 @@ theorem policy_sites : WalkBatch.PolicySites text rodata dataAddress walkStart
     ⟨?_, by decide +kernel⟩, WalkBatch.policyReturn_jump walk_scan_exit ?_,
     ⟨?_, by decide +kernel⟩, WalkBatch.policyReturn_jump walk_scan_exit ?_⟩
   all_goals first | (intro op w; rfl) | (intro w; rfl)
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_effect :
+    WalkBatch.Effect.Scanner text rodata dataAddress walkStart (walkStart+679)
+      baseSite.byte policyCompact baseSite.take site := by
+  refine ⟨policy_sites, walk_batch_branch, ⟨?_, ?_⟩, ?_⟩
+  · intro op w; rfl
+  · intro op w; rfl
+  intro domain m rom
+  exact WalkBatch.Effect.Table.of_rodata rom (by decide +kernel) (by decide +kernel)
 
 end
 
