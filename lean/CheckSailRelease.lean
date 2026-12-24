@@ -446,7 +446,7 @@ theorem pooled_source_return {domain : Nat → Prop} {s : Cpu} {r w : Registers}
   obtain ⟨pointer, data, status⟩ := preserved.finish workspace resident
   rw [← status]
   exact pooled_after_deque (answer := some st) entry machine zero calls blocks
-    deque words (preserved.pooled frame) fixed pointer data
+    deque words (frame.keep preserved.stack) fixed pointer data
 
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
