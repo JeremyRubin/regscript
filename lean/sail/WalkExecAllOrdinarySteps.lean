@@ -3,8 +3,8 @@ import WalkExecAllControl
 import WalkExecReserved
 
 /-! Apply ordinary handler proofs to the actual byte prefix supplied
-  by the scanner. MOVE, VERIFY and the two reserved effects each have
-  one operand byte and can be discharged separately from their family. -/
+  by the scanner. The core covers MOVE, constants, VERIFY and both
+  reserved effects. Other families provide their own local steps. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -28,14 +28,14 @@ structure OrdinaryCore (e : Main) (data : Payload) (effects : ReleaseControl.Eff
     OrdinaryStep e data effects defs k pos b [0x15,sel] rest
   verify : ∀ {k pos sel rest}, OrdinaryStep e data effects defs k pos 0x52 [sel] rest
   reserved : ∀ {k pos b x rest}, IsReserved b → OrdinaryStep e data effects defs k pos b [x] rest
+  constant : ∀ {k pos b args rest}, handler b = 78 → b.toNat / 16 = 2 →
+    ReleaseConstantFields.frame (args ++ rest) = some (.op args rest) →
+    ReleaseConstantFields.Shape args → OrdinaryStep e data effects defs k pos b args rest
 
 structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
   base : ∀ {k pos b args rest}, handler b = 206 → BaseOperands b args rest →
     OrdinaryStep e data effects defs k pos b args rest
-  constant : ∀ {k pos b args rest}, handler b = 78 → b.toNat / 16 = 2 →
-    ReleaseConstantFields.frame (args ++ rest) = some (.op args rest) →
-    ReleaseConstantFields.Shape args → OrdinaryStep e data effects defs k pos b args rest
   effect : ∀ {k pos b kind args rest}, handler b = 226 → Effect.handles b →
     ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
     ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
@@ -69,7 +69,7 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
     OrdinaryStep e data effects defs k pos b args rest := by
   cases route with
   | base go fields => exact other.base go fields
-  | constant go family read shape => exact other.constant go family read shape
+  | constant go family read shape => exact core.constant go family read shape
   | effect go family assigned read =>
     by_cases verify : b = 0x52
     · obtain ⟨x, rfl⟩ := oneEffect assigned (.inl verify) read

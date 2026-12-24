@@ -2,7 +2,6 @@ import WalkExecAllOrdinarySteps
 import WalkExecAllBank
 import WalkExecAllBaseBodies
 import WalkExecAllEffect
-import WalkExecAllConstant
 
 /-! Ordinary packed operations enter their linked bodies with the
   operand reader positioned after the kind byte. The scanner gives
@@ -31,9 +30,6 @@ def PackedBody (e : Main) (data : Payload) (effects : ReleaseControl.Effects Sta
 structure OrdinaryBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (sites : BaseSites) (policyPC slicePC productPC : Nat) : Prop where
   base : BaseBodies e data effects defs sites
-  constant : ∀ {k pos b args rest}, handler b = 78 → b.toNat / 16 = 2 →
-    ReleaseConstantFields.frame (args ++ rest) = some (.op args rest) →
-    ReleaseConstantFields.Shape args → ConstantBody e data effects defs policyPC k pos b args rest
   effect : ∀ {k pos b kind args rest}, handler b = 226 → Effect.handles b →
     ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
     ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
@@ -70,7 +66,7 @@ theorem OrdinaryBodies.other
     (bodies : OrdinaryBodies e data effects defs sites policy slice product)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (links : BaseLinks e.text e.bytes e.addr e.start sites)
-    (constant : ConstantCode e.text e.start policy) (room : 1728 ≤ e.v 2)
+    (room : 1728 ≤ e.v 2)
     (address : e.addr = 0x1b078)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
@@ -79,8 +75,6 @@ theorem OrdinaryBodies.other
   constructor
   · intro k pos b args rest go fields
     exact BaseStep.paid (bodies.base.step links go) links.reads.toBaseDispatch entry room go fields
-  · intro k pos b args rest go family read shape
-    exact ConstantBody.step (bodies.constant go family read shape) constant entry space go family shape
   · intro k pos b kind args rest go family assigned verify reserved read
     exact EffectBody.step (bodies.effect go family assigned verify reserved read)
       control entry space family assigned

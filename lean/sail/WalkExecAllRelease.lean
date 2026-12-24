@@ -7,6 +7,11 @@ import WalkExecConstantLinked
 import VerifierPushRoute
 import WalkExecAllPushBody
 import VerifierPush
+import WalkExecAllStringBody
+import WalkExecAllLiteralBody
+import WalkExecStringLinked
+import VerifierPolicyConst
+import WalkExecAllWriteConstant
 
 /-! Bind the full-state replay to the linked release. The outstanding
   hypotheses concern individual handlers, with no program-specific
@@ -27,8 +32,8 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
   {dir : ReleaseControl.Directory} {effects : ReleaseControl.Effects State} {defs : List Routine}
   {services : ReleaseMachine.Host → ReleaseControl.Effects State} {host : ReleaseMachine.Host}
 
-/-- The remaining opcode bodies. All control movement, early exits,
-    MOVE destinations, VERIFY and reserved effects are linked. -/
+/-- The remaining opcode bodies. Control flow, early exits, all MOVE
+    destinations, constants, VERIFY and reserved effects are linked. -/
 structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
   ordinary : OrdinaryBodies e (Cells e lengths storage) effects defs releaseBaseSites 6361 4964 6065
@@ -66,31 +71,28 @@ theorem Setup.args (env : Setup domain v caller pc program workspace slots width
   exact env.arena.argSpace space (by unfold OutsideWrite; omega)
     env.input.nonnull (by unfold OutsideWrite; omega) env.input.wireSafe env.apart.wire
 
-theorem Remaining.handlers
+/-- Complete local steps independent of the outstanding handler proofs. -/
+theorem Setup.core
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
-    (decision : preflightDecision program work = .inr dir)
-    (parsed : ReleaseDirectory.parse program = some (dir,fee))
-    (ready : definitionsUsing frame dir = some (.ready defs))
     (meter : MeteredEffects effects) (copy : CopyEffects effects) (push : PushEffects effects)
-    (bodies : Remaining (releaseMain domain v caller pc owner program dir workspace width
-      length initial work) lengths storage effects defs) :
-    (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
-      effects defs stream fee lengths storage := by
-  let e := releaseMain domain v caller pc owner program dir workspace width length initial work
+    (constants : ConstantEffects effects rodata) :
+    let e := releaseMain domain v caller pc owner program dir workspace width length initial work
+    OrdinaryCore e (Cells e lengths storage) effects defs := by
+  intro e
   have linked := verifier_replay
   have entry := env.input.toDequeCaller
   have ctrl : Control e (Cells e lengths storage) :=
     Cells.control entry env.arena env.gap env.endPtr env.stack
-  have core : OrdinaryCore e (Cells e lengths storage) effects defs := by
-    refine ⟨?_, ctrl.verify linked.control env.stack.toPolicySpace (fun h => h.clean)
-      linked.verify meter.verifyPolicy,
-      fun kind => ctrl.reserved linked.control env.stack.toPolicySpace (fun h => h.clean)
-        meter.reserved kind⟩
-    intro k pos b sel rest family
+  refine ⟨?_, ctrl.verify linked.control env.stack.toPolicySpace (fun h => h.clean)
+    linked.verify meter.verifyPolicy,
+    fun kind => ctrl.reserved linked.control env.stack.toPolicySpace (fun h => h.clean)
+      meter.reserved kind, ?_⟩
+  · intro k pos b sel rest family
     by_cases dst : b.toNat % 16 < 15
     · exact PaidStep.move520 (e := e) (k := k) (defs := defs) (pos := pos)
-        (sel := sel) (rest := rest) (lengths := lengths) (storage := storage) rfl linked.control linked.move linked.linked linked.access entry
+        (sel := sel) (rest := rest) (lengths := lengths) (storage := storage)
+        rfl linked.control linked.move linked.linked linked.access entry
         env.stack env.arena env.gap env.endPtr env.apart copy resident family dst
     have last : b = 0xbf := UInt8.toNat_inj.mp (show b.toNat = 191 by omega)
     subst b
@@ -100,8 +102,44 @@ theorem Remaining.handlers
         env.arena env.apart env.gap
     exact bank.step ctrl rfl linked.control linked.move linked.linked linked.access
       push_route env.stack env.arena env.gap env.endPtr rom push
+  intro k pos b args rest route family read shape
+  have write : ConstantWriter e lengths storage effects defs 4027 :=
+    ConstantWriter.run (e := e) linked.linked.store push_route push_code linked.control
+      entry env.stack env.arena env.apart env.gap rfl resident
+  have body : ConstantBody e (Cells e lengths storage) effects defs 6361 k pos b args rest := by
+    cases shape with
+    | special id valid =>
+      exact ConstantBody.string (e := e) (defs := defs) (k := k) (pos := pos) (rest := rest)
+        (b := b) exec_constant exec_string linked.control entry rfl
+        constants write family valid
+    | constant tag tail plain =>
+      exact ConstantBody.literal (e := e) (defs := defs) (k := k) (pos := pos) (rest := rest)
+        (b := b) policy_const_linked linked.linked linked.control entry rfl
+        env.input.nonnull env.stack constants write family read (by simpa using plain)
+  intro st s a z work' calls cursor w paid
+  exact ConstantBody.step body exec_constant entry env.stack route family shape paid
+
+theorem Remaining.handlers
+    (env : Setup domain v caller pc program workspace slots width initial work)
+    (resident : width = 520)
+    (decision : preflightDecision program work = .inr dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,fee))
+    (ready : definitionsUsing frame dir = some (.ready defs))
+    (meter : MeteredEffects effects) (copy : CopyEffects effects) (push : PushEffects effects)
+    (constants : ConstantEffects effects rodata)
+    (bodies : Remaining (releaseMain domain v caller pc owner program dir workspace width
+      length initial work) lengths storage effects defs) :
+    (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
+      effects defs stream fee lengths storage := by
+  let e := releaseMain domain v caller pc owner program dir workspace width length initial work
+  have linked := verifier_replay
+  have entry := env.input.toDequeCaller
+  have ctrl : Control e (Cells e lengths storage) :=
+    Cells.control entry env.arena env.gap env.endPtr env.stack
+  have core : OrdinaryCore e (Cells e lengths storage) effects defs :=
+    env.core resident meter copy push constants
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
-  · exact fun read => core.step (bodies.ordinary.other linked.control releaseBaseLinks exec_constant
+  · exact fun read => core.step (bodies.ordinary.other linked.control releaseBaseLinks
       env.room rfl linked.packed entry env.stack) read
   exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
@@ -123,6 +161,7 @@ theorem BodyProofs.sources
     (meter : MeteredEffects ((services {host with program}).located dir))
     (copy : CopyEffects ((services {host with program}).located dir))
     (push : PushEffects ((services {host with program}).located dir))
+    (constants : ConstantEffects ((services {host with program}).located dir) rodata)
     (bodies : BodyProofs width program work dir ((services {host with program}).located dir)) :
     SourceExecution text domain v caller pc routineScanSite walkStart program dir dataAddress rodata
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length pos initial
@@ -131,7 +170,7 @@ theorem BodyProofs.sources
   apply sourceExecution env.input.toDequeCaller verifier_replay.control.finish decision parsed
     remaining services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready
-  exact Remaining.handlers env resident decision parsed ready meter copy push
+  exact Remaining.handlers env resident decision parsed ready meter copy push constants
     (bodies env length owner lengths storage defs ready)
 
 end

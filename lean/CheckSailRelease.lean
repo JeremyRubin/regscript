@@ -450,7 +450,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (WalkBatch.Preflight.Replay.BodyProofs.sources (services := ReleaseInterpreter.effects)
       (host := host) ⟨input, space, apart, stack, gap, endPtr, by have := input.top; omega⟩
       resident decision parsed
-      remaining meter (releaseCopy _ _) (releasePush _ _) (bodies host))
+      remaining meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
