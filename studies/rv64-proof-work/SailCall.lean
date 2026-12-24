@@ -18,7 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
-import WalkLayoutDecision
+import WalkLayoutCalls
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1048,6 +1048,14 @@ theorem implicit_preflight {domain : Nat → Prop} {v w caller : Registers} {s :
     Outcome text domain s v caller pc m routineScanSite (programDecision program) :=
   layout_implicit.outcome layout_end directory_code args bounds hit pointer room data
     cursors lenReg count small input frame read zero
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem layout_calls : WalkBatch.Preflight.LayoutCalls code routineScanSite (callee 44) baseSite.byte := by
+  constructor
+  · intro p op w; cases p <;> rfl
+  · intro p; cases p <;> decide +kernel
+  · intro p w; cases p <;> rfl
 
 end
 
