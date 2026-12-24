@@ -22,6 +22,11 @@ structure WriteCall (e : Main) (s : Cpu) (u : Registers) (m : RAM)
   value : SourceOp.Borrow e.domain m p xs
   hit : ∃ fuel, Link.AtPC e.text e.domain s fuel writer u m
 
+def WriteReturn (e : Main) (u : Registers) (m : RAM) (pc : Nat) :=
+  ∀ {back r ok}, Batch.CallResult e.text e.domain back u pc r ok →
+    WalkSpills e.v r m → (∀ i, u 2 ≤ i → i < e.v 2 → r i = m i) →
+    AtStatus e.text e.domain back e.v e.caller e.pc r e.site e.owner (stepStatus ok.toNat)
+
 end
 
 run_cmd auditExecution (allowPlatform := true)
