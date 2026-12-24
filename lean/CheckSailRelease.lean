@@ -243,8 +243,55 @@ theorem release_reserved {domain : Nat → Prop} {caller : Registers} {s : Cpu}
   deque_reserved entry ram input space header apart stack decision base counters ops remaining
     ReleaseInterpreter.effects host (releaseDispatch _ _) (releaseReserved _ _)
 
+private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
+  refine ⟨releaseDispatch host dir, releaseReserved host dir, ?_, ?_, ?_⟩
+  · intro i ords pos b x st op
+    rcases op with rfl|rfl <;> rfl
+  · exact fun _ _ _ => ⟨rfl, rfl, rfl⟩
+  exact fun _ => ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩
+
+open ReleaseBatch in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem release_reserved_call {domain : Nat → Prop} {caller : Registers} {s : Cpu} {m : RAM}
+    {workspace pc slots width length pos cost n j : Nat}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
+    {program bs wire rest stream : Bytes} {b id arity : UInt8} {values : List Bytes}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program
+      dataAddress rodata work workspace)
+    (arena : ArenaSpace domain (dequeView caller) workspace slots width) (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (sep : WriteSeparation domain (dequeView caller) workspace width (caller 11) program.length
+      dataAddress rodata.length)
+    (space : PolicySpace domain (dequeView caller) (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,cost))
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (counters : StreamCounters (dequeView caller) m length pos) (remaining : length = pos + stream.length)
+    (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
+    (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
+    (read : readArgs dir.cursorBanks.length arity.toNat bs =
+      some (values.map Arg.literal, recordTail b rest))
+    (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width)
+    (selected : dir.routines[id.toNat]? = some wire)
+    (ops : ReservedList wire n) (suffix : ReservedList rest j)
+    (host : ReleaseMachine.Host) :
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, ReturnedCall text domain back (dequeView caller) caller pc a routineScanSite
+        workspace slots width program dir dataAddress rodata
+        (ReleaseInterpreter.run host program stream
+          work.remaining.toNat).isSome) s :=
+  deque_reserved_call entry ram input arena header apart sep space decision parsed base counters
+    remaining head kind funded inputs read capacity selected ops suffix ReleaseInterpreter.effects
+    host (releaseSingle _ _)
+
 end
 
+#print axioms release_reserved_call
 #print axioms release_reserved
 #print axioms release_short_call
 #print axioms release_first_literals
