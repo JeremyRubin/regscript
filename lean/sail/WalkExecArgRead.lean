@@ -68,7 +68,7 @@ theorem Writer.readLiteral (visit : Writer v w) (entry : DequeCaller domain v ca
     (iter : Batch.Iteration text domain s l w backPC (poolBase v) (row v id.toNat)
       fuel (remaining+1) arity t m)
     (read : readArg cursors bs = some (.literal value, rest)) :
-    ∃ a src, ArgWrites v w workspace width a m ∧
+    ∃ a src, ArgWrites v w workspace width a m ∧ VisitWrites v a m ∧
       ArgMemory domain v w a workspace width p len id arity work calls rest ∧
       value.length ≤ 520 ∧ WriteSource domain v src value.length ∧
       (∀ next, LiteralAt (receipt w a next) src value) ∧
@@ -102,9 +102,13 @@ theorem Writer.readLiteral (visit : Writer v w) (entry : DequeCaller domain v ca
   have span : ArgWrites v w workspace width (Batch.subspan w p len value.length wire a) a :=
     .span visit space.toWriteSpace
   rw [after]
-  refine ⟨_, _, span.trans prev, mem.taken visit entry space (span.trans prev) ?_ consumed,
+  refine ⟨_, _, span.trans prev, ?_, mem.taken visit entry space (span.trans prev) ?_ consumed,
     small, space.source mem.input input.reader.remaining inside,
     fun _ => visit.literalAt space input inside valueEq ((ArgWrites.charge visit).trans span), payment⟩
+  · intro k region pos
+    have := visit.low
+    exact (Batch.subspan_outside _ _ _ _ _ _ _ (by omega) (by unfold Batch.base; omega)).trans
+      (keep k (by omega) (by unfold Batch.base; omega))
   intro k lo hi
   exact (Batch.subspan_outside _ _ _ _ _ _ _ (by omega)
     (by unfold Batch.base; omega)).trans (machine k lo hi)
