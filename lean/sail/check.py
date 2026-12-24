@@ -92,6 +92,38 @@ def decoder_prefix(src):
             prefix + b" rest" + b")" * depth + b"\n")
 
 
+def block_checks(image, reference=None):
+    """A matching block suggests a projection from the checked release proof.
+
+    WordsChecked.reuse checks explicit equality of both the starting
+    PC and the word list. A wrong projection fails Lean type checking.
+    """
+    def blocks(src):
+        return re.findall(r"^def (text[0-9a-f]+) : List Nat := (\[[^]]*\])", src, re.MULTILINE)
+
+    indices = {block: i for i, block in enumerate(blocks(reference or ""))}
+    checks = ["set_option maxRecDepth 65536", "set_option maxHeartbeats 10000000"]
+    proof = "True.intro"
+    for name, words in reversed(blocks(image)):
+        pc = int(name[4:], 16)
+        index = indices.get((name, words))
+        if index is None:
+            term = "by\n  roundTrip\n  all_goals decide +kernel"
+        else:
+            projection = "SailProof.checked" + ".2" * index + ".1"
+            term = f"by\n  apply WordsChecked.reuse {projection} <;> rfl"
+        checks.append(f"private theorem check_{name} : WordsChecked {pc} {name} := {term}")
+        proof = f"And.intro check_{name} ({proof})"
+    checks.append(f"theorem checked : BlocksChecked 0 blocks := {proof}")
+    checks.append("run_cmd auditExecution (allowPlatform := true)")
+    return "\n".join(checks) + "\n"
+
+
+def verifier_checks(image):
+    return ("import Verifier\nnamespace RegScript.RV64.SailProof\nopen Verifier\n" +
+            block_checks(image) + "end RegScript.RV64.SailProof\n").encode()
+
+
 def check(work):
     # Only the newly built modules and the standard library are visible
     # to Lean. Elaborate local files in place so Clang imports can find
@@ -102,6 +134,7 @@ def check(work):
         "SailSlice": slice_instructions(generated),
         "FlatSlice": slice_instructions(generated, memory=True),
         "SailDecoder": decoder_prefix(generated),
+        "VerifierChecks": verifier_checks((LEAN / "RegScript/RV/Verifier/Image.lean").read_text()),
     }
     checked = set()
 
