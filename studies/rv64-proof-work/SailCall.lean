@@ -18,7 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
-import WalkArenaStart
+import WalkArenaChoiceCode
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1168,6 +1168,20 @@ theorem arena_start : WalkBatch.Preflight.ArenaStart code routineScanSite := by
   constructor
   · intro op w; rfl
   · decide +kernel
+  · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem arena_choice : WalkBatch.Preflight.ArenaChoice code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro op w; rfl
+  · intro op w; rfl
   · intro op w; rfl
 
 end
