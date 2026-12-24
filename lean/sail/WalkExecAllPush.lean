@@ -28,6 +28,7 @@ def PushBody (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effect
       st s a z work calls cursor w →
     SourceOp.value st.registers st.banks k.ids.head? sel = some xs →
     VM.units xs.length ≤ (dispatchState st).remaining →
+    SourcePointer e a lengths storage st xs ptr →
     RangeWrites e.v m a →
     MoveAtPush e.text e.domain s e.v w t u e.caller e.pc e.site e.owner e.start policy push m ptr xs →
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
@@ -38,7 +39,7 @@ def PushBody (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effect
         (dispatchState st).remaining - VM.units xs.length} xs)
       (e.live (invariant e (Cells e lengths storage)) k (pos+3) rest)
 
-theorem PushBody.step {k : Scope} {pos : Nat} {sel : UInt8} {rest : Bytes}
+theorem PushBody.step {slots : Nat} {k : Scope} {pos : Nat} {sel : UInt8} {rest : Bytes}
     (body : PushBody e lengths storage effects defs policy push)
     (ctrl : Control e (Cells e lengths storage)) (address : e.addr = 0x1b078)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
@@ -47,7 +48,10 @@ theorem PushBody.step {k : Scope} {pos : Nat} {sel : UInt8} {rest : Bytes}
     (access : SourceOp.AccessCode (loadLinked e.text 0) source)
     (route : PushOp.Route (loadLinked e.text 0) writer push)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (model : PushEffects effects) :
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-768 ∨ e.v 2+22576 ≤ e.workspace)
+    (endPtr : e.workspace+(4080+15*e.width) < 2^64)
+    (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length) (model : PushEffects effects) :
     OrdinaryStep e (Cells e lengths storage) effects defs k pos 0xbf [0x15,sel] rest := by
   intro st s a z work calls cursor w paid
   have op := paid.op
@@ -70,14 +74,17 @@ theorem PushBody.step {k : Scope} {pos : Nat} {sel : UInt8} {rest : Bytes}
     rw [Option.bind_some]
     split
     · rename_i enough
-      obtain ⟨t, u, m, ptr, hit, changes, state⟩ :=
-        op.pushMove (xs := xs) dispatch linked access route ctrl.entry space reads
-          (by decide) (by decide) (by rw [ordinal]; exact value) (balance ▸ enough) tail
+      have spans : ReadsPointer e.text e.domain e.v z sel xs
+          (SourcePointer e a lengths storage st xs) :=
+        paid.data.2.resolve ctrl.entry space rom arena gap endPtr writes ordinal value
+      obtain ⟨t, u, m, ptr, pointer, hit, changes, state⟩ :=
+        op.pushMove dispatch linked access route ctrl.entry space spans
+          (by decide) (by decide) (balance ▸ enough) tail
       obtain ⟨first, arg⟩ := Scope.readByte head
       obtain ⟨kind, last⟩ := Scope.readByte arg
       simp only [List.cons_append, List.nil_append] at state
       rw [first, kind, (Scope.readByte last).1, ← address] at state
-      exact body paid value enough (changes.trans writes) hit state
+      exact body paid value enough pointer (changes.trans writes) hit state
     · rename_i short
       have fail := op.shortMove (xs := xs) code dispatch linked access ctrl.entry space reads
         (by decide) (by rw [ordinal]; exact value)

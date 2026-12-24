@@ -1,4 +1,5 @@
 import PolicyDataPush
+import WalkExecAllBorrow
 import WalkExecAllMoveShort
 
 /-! For any available MOVE source, a funded destination 15 reaches
@@ -17,7 +18,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w caller : Registers} {m : RAM}
   {text bytes : List Nat} {pc site start byte policy owner count workspace width : Nat}
   {operand source writer cell push : Nat} {program bs xs : Bytes} {b sel : UInt8} {work : Work}
   {calls : UInt32} {cur : Suspended} {fs : List Suspended}
-  {file : Register → Bytes} {banks : List ReleaseMachine.Bank}
+  {safe : Nat → Prop}
 
 structure MoveAtPush (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (v w t u caller : Registers) (pc site owner start policy push : Nat)
@@ -38,12 +39,11 @@ theorem Instruction.pushMove
     (route : PushOp.Route (loadLinked text 0) writer push)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
-    (reads : OperandReads text domain v m file banks)
+    (reads : Replay.ReadsPointer text domain v m sel xs safe)
     (family : b.toNat / 16 = 11) (dest : b.toNat % 16 = 15)
-    (value : SourceOp.value file banks (currentOrdinal v m) sel = some xs)
     (enough : VM.units xs.length ≤ work.remaining.toNat)
     (head : cur.rest program = 0x15::sel::bs) :
-    ∃ t u z p, MoveAtPush text domain s v w t u caller pc site owner start policy push z p xs ∧
+    ∃ t u z p, safe p ∧ MoveAtPush text domain s v w t u caller pc site owner start policy push z p xs ∧
       RangeWrites v z m ∧ ExecutionState domain v z (caller 11) program count 0x1b078 bytes
         (bodyCost work (VM.units xs.length)) calls ((cur.afterId program).afterId program) fs := by
   obtain ⟨_, t, a, frame, call, kind, state, args, hit⟩ :=
@@ -59,17 +59,17 @@ theorem Instruction.pushMove
   have := space.rom
   have writes : PolicyRead v (PolicyOp.verifyRAM t cur.len (sel::bs) a) a :=
     fun i scratch pos => PolicyOp.verifyRAM.keep stack (by omega) (by omega)
-  have result := linked.move.run (value := some xs) linked.image hit stack call.kind machine
-    args.header args.above args.below args.wire args.input args.apart state.rom.toRodata
-    (by omega) (by
-      intro u n invoked next
-      have same := invoked.target.trans (call.machine.trans step.call.machine)
-      have scratch : v 2-704 ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
-      have input := state.operandInputs entry linked.constants (by omega) writes same scratch
-      have read := reads (writes.range.trans kind.range) same scratch linked.select access
-        linked.image next invoked.args input
-      rwa [kind.before.ordinal entry, value] at read)
-  obtain ⟨p, span⟩ := result
+  obtain ⟨_, src, invoked, next, fields⟩ := linked.move.enter linked.image hit stack call.kind
+    machine args.header args.above args.below args.wire args.input args.apart state.rom.toRodata
+    (by omega)
+  have same := invoked.target.trans (call.machine.trans step.call.machine)
+  have scratch : v 2-704 ≤ src 12 ∧ src 12+16 ≤ v 2 := by rw [invoked.out]; omega
+  have input := state.operandInputs entry linked.constants (by omega) writes same scratch
+  rw [kind.before.ordinal entry] at input
+  obtain ⟨p, back, bytes, clear, pointer⟩ := reads (writes.range.trans kind.range) same scratch
+    linked.select access linked.image next invoked.args input
+  have span := invoked.found linked.move.handler linked.move.entry.toLayout linked.image
+    fields back bytes clear
   obtain ⟨_, _, changed, spills, charged⟩ := call.meter frame entry space state head p xs.length
   simp only [PolicyOp.Move.AtSpan, if_neg (Nat.not_lt.mpr enough)] at span
   obtain ⟨_, r, arg, atWriter⟩ := span
@@ -82,7 +82,7 @@ theorem Instruction.pushMove
     (by rw [ptr]; exact charged.budget.pool)
     (by unfold poolBase; omega)
   rw [arg.ptr, arg.len] at target
-  refine ⟨t, u, _, p, ?_, changed.range.trans kind.range, charged⟩
+  refine ⟨t, u, _, p, pointer, ?_, changed.range.trans kind.range, charged⟩
   exact ⟨frame.keep spills, arg.toFrame.keep kept (fun _ _ _ => rfl), by omega, target,
     arg.value, _, out⟩
 

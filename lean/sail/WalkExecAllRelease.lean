@@ -91,7 +91,8 @@ theorem Remaining.handlers
     have push : b = 0xbf := UInt8.toNat_inj.mp (show b.toNat = 191 by omega)
     subst b
     exact PushBody.step bodies.push ctrl rfl linked.control linked.move linked.linked linked.access
-      push_route env.stack push
+      push_route env.stack env.arena env.gap env.endPtr
+      (show 0x1b3cc ≤ 0x1b078+rodata.length by decide +kernel) push
   refine Cells.handlers ctrl linked.control linked.branch meter parsed ⟨?_, ?_⟩
   · exact fun read => core.step (bodies.ordinary.other linked.control exec_base_dispatch exec_constant
       env.room rfl linked.packed entry env.stack) read
