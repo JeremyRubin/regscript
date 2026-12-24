@@ -35,15 +35,18 @@ structure Resources (domain : Nat → Prop) (v : Registers) (p len pc : Nat) : P
   reader : v 10+24 ≤ base v ∨ v 2 ≤ v 10
   bytes : p+len ≤ base v ∨ v 2 ≤ p
 
-structure Live (v w : Registers) : Prop where
+/-- Both operand scanners save s0. The base scanner immediately
+  puts the reader there. Policy saves the reader only on two arms. -/
+structure Live (v w : Registers) (s0 : Nat := v 10) : Prop where
   sp : w 2 = base v
-  rd : w 8 = v 10
+  rd : w 8 = s0
   quiet : ∀ i, volatile i = false → i ≠ 2 → i ∉ slots.map Prod.fst → w i = v i
 
 def Kept (v : Registers) (a m : RAM) :=
   ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 10+16 ∨ v 10+24 ≤ i) → a i = m i
 
-structure Active (v : Registers) (m : RAM) (w : Registers) (a : RAM) : Prop extends Live v w where
+structure Active (v : Registers) (m : RAM) (w : Registers) (a : RAM) (s0 : Nat := v 10) : Prop
+    extends Live v w s0 where
   kept : Kept v a m
   intact : ∀ i, base v+16 ≤ i → i < v 2 → a i = saved v m i
 
@@ -78,8 +81,10 @@ theorem Resources.input (h : Resources domain v p len pc) (data : OperandReader 
   have := h.bytes
   exact data.keep fun i region => h.unchanged i (by omega)
 
-theorem Live.write (h : Live v w) (i x : Nat) (ok : volatile i = true ∨ i = 1) :
-    Live v (put w i x) := by
+variable {s0 : Nat}
+
+theorem Live.write (h : Live v w s0) (i x : Nat) (ok : volatile i = true ∨ i = 1) :
+    Live v (put w i x) s0 := by
   have other : i ≠ 2 ∧ i ≠ 8 := by simp [volatile] at ok; omega
   refine ⟨by rw [put, if_neg (Ne.symm other.1), h.sp], by rw [put, if_neg (Ne.symm other.2), h.rd], ?_⟩
   intro j quiet sp free
@@ -87,19 +92,19 @@ theorem Live.write (h : Live v w) (i x : Nat) (ok : volatile i = true ∨ i = 1)
   have ne : j ≠ 1 := by simp [slots] at free; omega
   rw [put, if_neg (by rintro rfl; simp [quiet, ne] at ok), this]
 
-theorem Active.write (h : Active v m w a) (i x : Nat)
+theorem Active.write (h : Active v m w a s0) (i x : Nat)
     (ok : volatile i = true ∨ i = 1) :
-    Active v m (put w i x) a := ⟨h.toLive.write i x ok, h.kept, h.intact⟩
+    Active v m (put w i x) a s0 := ⟨h.toLive.write i x ok, h.kept, h.intact⟩
 
-theorem Active.resume (h : Active v m w a) (abi : Preserved w t) :
-    Active v m t a :=
+theorem Active.resume (h : Active v m w a s0) (abi : Preserved w t) :
+    Active v m t a s0 :=
   ⟨⟨(abi 2 rfl).trans h.sp, (abi 8 rfl).trans h.rd,
     fun i q sp free => (abi i q).trans (h.quiet i q sp free)⟩, h.kept, h.intact⟩
 
-theorem Active.finish (h : Active v m w a) (image : Link.Image text)
-    (pop : Link.Epilogue (loadLinked text 0) (l.start+78) 32 slots)
+theorem Active.finish {ret : Nat} (h : Active v m w a s0) (image : Link.Image text)
+    (pop : Link.Epilogue (loadLinked text 0) ret 32 slots)
     (r : Resources domain v p len pc)
-    (hit : Link.AtPC text domain s fuel (l.start+78) w a) :
+    (hit : Link.AtPC text domain s fuel ret w a) :
     ∃ u, Preserved v u ∧ u 10 = w 10 ∧ Link.AtPC text domain s (fuel+4) pc u a := by
   have := r.top
   refine pop.run image hit (by rw [h.sp, r.top]) (r.fits 2) r.link (by decide)

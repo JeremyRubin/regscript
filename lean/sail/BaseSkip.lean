@@ -23,8 +23,8 @@ structure Skip (code : List Insn) (l : Site) : Prop where
 variable {domain : Nat → Prop} {v w : Registers} {pc p len fuel k : Nat}
   {s : Cpu} {m a : RAM} {text : List Nat} {l : Site} {bs : List UInt8}
 
-theorem Active.advance (h : Active v m w a) (r : Resources domain v p len pc) :
-    Active v m w (OperandReader.advance (v 10) len bs k a) := by
+theorem Active.advance {s0 : Nat} (h : Active v m w a s0) (r : Resources domain v p len pc) :
+    Active v m w (OperandReader.advance (v 10) len bs k a) s0 := by
   have := r.reader
   have := r.top
   refine ⟨h.toLive, fun i away cursor =>
