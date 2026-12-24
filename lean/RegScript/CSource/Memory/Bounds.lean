@@ -141,7 +141,7 @@ theorem group_span (base first count capacity stride k j : UInt32) (used : Nat)
     rw [UInt32.le_iff_toNat_le,index]
     exact Nat.le_trans (Nat.le_of_lt below) (UInt32.le_iff_toNat_le.mp live)
   obtain ⟨_,offset,bounds⟩ := BankAddress.slot_span base first (count - k + j) capacity stride
-    positive valid pos layout
+    positive valid pos (by omega)
   rw [index] at offset
   exact ⟨by omega,old,offset,bounds⟩
 
