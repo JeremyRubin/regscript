@@ -1,8 +1,8 @@
 import WalkExecStoreResult
 import WalkExecAssignMain
 
-/-! Compose MOVE and the rest of the main. Restore the two debit
-  units and one dispatch when relating the counters to the full run. -/
+/-! Compose a sequence of MOVEs and the rest of the main. Account
+  for two debits and one dispatch per assignment in the result words. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
 noncomputable section
@@ -25,24 +25,24 @@ variable {dir : ReleaseControl.Directory} {stream : List UInt8} {cost fee ticks 
   {initial : RAM} {answer : Option ReleaseMachine.State}
   {host : ReleaseMachine.Host} {services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State}
 
-theorem MeteredRange.afterAssign
-    (ops : MeteredRange (assignTest dir b sel) [] 0 bs cost ticks)
+theorem MeteredRange.afterAssigns {n : Nat}
+    (ops : MeteredRange (Tests.sources file (initialBanks dir.banks)) [] 0 bs cost ticks)
     (before : AtRange text domain s v caller pc site start owner program count addr bytes
-      cur [] [] [] m (bodyCost (bodyCost work fee) 2) ((readLE initial 4 (v 10+24)).toUInt32+1))
+      cur [] [] [] m (bodyCost (bodyCost work fee) (2*n)) ((readLE initial 4 (v 10+24)).toUInt32+n.toUInt32))
     (head : cur.rest program = bs)
     (entry : DequeCaller domain v caller pc)
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader) (blocks : VerifyBlocks text bytes addr policy)
     (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
-    (reads : OperandReads text domain v m (assignFile (fun _ => []) b sel) (initialBanks dir.banks))
+    (reads : OperandReads text domain v m file (initialBanks dir.banks))
     (idle : Inactive v m []) (counters : StreamCounters v m length pos)
-    (enough : fee ≤ work.remaining.toNat) (paid : 2 ≤ (bodyCost work fee).remaining.toNat)
+    (enough : fee ≤ work.remaining.toNat) (paid : 2*n ≤ (bodyCost work fee).remaining.toNat)
     (hash : ∀ k, v 10+28 ≤ k → k < v 10+36 → m k = initial k)
     (kept : CallerBytes v workspace width owner size initial m) (stream : List UInt8) :
     ResultAtFree text domain s v caller pc site owner workspace width size initial work
-      (if 2+cost ≤ (bodyCost work fee).remaining.toNat ∧ pos = length then
-        some {meteredState dir stream work fee (2+cost) (1+ticks) with
-          registers := assignFile (fun _ => []) b sel}
+      (if 2*n+cost ≤ (bodyCost work fee).remaining.toNat ∧ pos = length then
+        some {meteredState dir stream work fee (2*n+cost) (n+ticks) with
+          registers := file}
       else none) := by
   obtain ⟨z, done, same, receipt⟩ := ops.finish before head entry code linked space
     (RangeInputs.sources entry blocks reads) (fun _ => idle) counters
@@ -51,8 +51,8 @@ theorem MeteredRange.afterAssign
     have := byte.machine
     have := byte.stack
     exact (same k (by omega) (by omega)).trans (kept k byte other)
-  have enoughTail : cost ≤ (bodyCost (bodyCost work fee) 2).remaining.toNat ↔
-      2+cost ≤ (bodyCost work fee).remaining.toNat := by
+  have enoughTail : cost ≤ (bodyCost (bodyCost work fee) (2*n)).remaining.toNat ↔
+      2*n+cost ≤ (bodyCost work fee).remaining.toNat := by
     rw [bodyCost.remaining paid]
     omega
   simp only [enoughTail] at done
@@ -62,13 +62,13 @@ theorem MeteredRange.afterAssign
     intro st eq
     cases eq
     have budget := receipt (enoughTail.mpr success.1)
-    rw [bodyCost.add (bodyCost work fee) 2 cost, UInt32.add_assoc] at budget
+    rw [bodyCost.add (bodyCost work fee) (2*n) cost, UInt32.add_assoc] at budget
     have := entry.top
     have := entry.high
     have := entry.machine
     apply ResultWords.registers
     apply ResultWords.metered enough success.1
-    · rw [show (1+ticks).toUInt32 = 1+ticks.toUInt32 from UInt32.ofNat_add _ _]
+    · rw [show (n+ticks).toUInt32 = n.toUInt32+ticks.toUInt32 from UInt32.ofNat_add _ _]
       exact budget
     exact fun k lo hi => (same k (by omega) (.inr (.inl ⟨lo, hi⟩))).trans (hash k lo hi)
   rename_i fail

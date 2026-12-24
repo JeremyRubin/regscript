@@ -11,16 +11,37 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
+open ReleaseBatch
+
+/-- Strip only the contiguous prefix of literal moves. The classifier
+    does not need to construct or evaluate the register file. -/
+def afterMoves (main : List UInt8) : List UInt8 :=
+  match main with
+  | b::0x15::sel::bs =>
+    if b.toNat / 16 = 11 ∧ b.toNat % 16 < 15 ∧ 16 ≤ sel.toNat ∧ sel.toNat < 32 then
+      afterMoves bs
+    else main
+  | _ => main
+
+theorem afterMoves.assigns (main : List UInt8) (file : Register → Bytes) :
+    ∃ final n, Assigns main (afterMoves main) file final n := by
+  unfold afterMoves
+  split
+  · rename_i b sel bs
+    split
+    · rename_i ok
+      obtain ⟨family, dst, lo, hi⟩ := ok
+      obtain ⟨_, _, rest⟩ := afterMoves.assigns bs (assignFile file b sel)
+      exact ⟨_, _, .step family dst lo hi rest⟩
+    exact ⟨_, _, .done⟩
+  exact ⟨_, _, .done⟩
+
 def programBytes (program : List UInt8) : Bool :=
   match programDecision program with
   | .inl _ => true
   | .inr dir =>
-    controlBytes dir.main.length 0 0 dir.main ||
-      match dir.main with
-      | b::0x15::sel::bs =>
-        decide (b.toNat / 16 = 11 ∧ b.toNat % 16 < 15 ∧ 16 ≤ sel.toNat ∧ sel.toNat < 32) &&
-          controlBytes bs.length 0 0 bs
-      | _ => false
+    let bs := afterMoves dir.main
+    controlBytes bs.length 0 0 bs
 
 theorem programBytes.sound {program : List UInt8} {work : CSource.Charge.Work}
     (checked : programBytes program = true) (dir : ReleaseControl.Directory)
@@ -30,14 +51,8 @@ theorem programBytes.sound {program : List UInt8} {work : CSource.Charge.Work}
   split at live
   · unfold programBytes at checked
     rw [live] at checked
-    rcases Bool.or_eq_true_iff.mp checked with source | move
-    · exact .sources (.ofBytes source)
-    split at move
-    · rename_i b sel bs head
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at move
-      obtain ⟨⟨family, dst, lo, hi⟩, tail⟩ := move
-      exact .assign head family dst lo hi (.ofBytes tail)
-    contradiction
+    obtain ⟨_, _, writes⟩ := afterMoves.assigns dir.main (fun _ => [])
+    exact ⟨_, _, _, writes, .ofBytes checked⟩
   contradiction
 
 -- The bytes after an early SUCCESS need no main proof.
@@ -54,17 +69,25 @@ example : programBytes [0,0x50,255,8,0x53,0x30,2,2,0x52,0x30,0x52,0x11] = true :
 -- A literal MOVE can be the whole main.
 example : programBytes [0,0xb0,0x15,0x11] = true := by decide +kernel
 
--- MOVE literal one into register 14, then VERIFY that register.
-example : (programDecision [0,0xbe,0x15,0x11,0x52,14]).isRight = true ∧
-    programBytes [0,0xbe,0x15,0x11,0x52,14] = true := by decide +kernel
+-- Overwrite register 14, retaining the intervening assignment to 0.
+-- Check both registers in the tail of a main that passes preflight.
+example :
+    let p : List UInt8 := [0,0xbe,0x15,0x10,0xb0,0x15,0x13,0xbe,0x15,0x11,0x52,14,0x52,0]
+    (programDecision p).isRight = true ∧ programBytes p = true := by decide +kernel
 
 example (dir : ReleaseControl.Directory) :
-    (initialTest dir).verify 14 none = none ∧
-    (assignTest dir 0xbe 0x11).verify 14 none = some 1 := ⟨rfl, rfl⟩
+    let verify := fun file => (Tests.sources file (ReleaseInterpreter.initialBanks dir.banks)).verify
+    let first := assignFile (fun _ => []) 0xbe 0x10
+    let last := assignFile (assignFile first 0xb0 0x13) 0xbe 0x11
+    verify first 14 none = none ∧ verify last 14 none = some 1 ∧ verify last 0 none = some 1 :=
+  ⟨rfl, rfl, rfl⟩
 
--- Register sources and a second assignment fall outside this proof.
+-- A VERIFY selector may itself equal the MOVE kind byte.
+example : programBytes [0,0x52,0x15,0x52,0x11] = true := by decide +kernel
+
+-- This proof excludes MOVE from a register or after a VERIFY.
 example : programBytes [0,0xb0,0x15,1] = false := by decide +kernel
-example : programBytes [0,0xb0,0x15,0x11,0xbe,0x15,0x1f] = false := by decide +kernel
+example : programBytes [0,0xb0,0x15,0x11,0x52,0,0xbe,0x15,0x1f] = false := by decide +kernel
 
 end
 

@@ -98,16 +98,10 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       source_code, source_registers, source_banks, source_slots⟩
   apply (deque_main entry ram input space header).map
   intro back run
-  cases ops with
-  | sources range =>
-    exact run.sources input space header apart decision base counters outer inactive
-      (by omega) endPtr range remaining services host model code linked blocks stack.toPolicySpace
-  | assign head family dst lo hi range =>
-    obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
-    exact run.finishSources input space header apart decision parsed base counters outer inactive
-      (SourceExecution.assign input.toDequeCaller space apart decision parsed enough gap endPtr
-        head family dst lo hi range remaining model assign code linked blocks exec_move
-        policy_move_linked stack)
+  obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
+  exact run.finishSources input space header apart decision parsed base counters outer inactive
+    (SourceExecution.assigns input.toDequeCaller space apart decision parsed enough gap endPtr
+      ops remaining model assign code linked blocks exec_move policy_move_linked stack)
 
 run_cmd auditExecution (allowPlatform := true)
 

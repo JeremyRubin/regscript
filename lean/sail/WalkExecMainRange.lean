@@ -1,15 +1,19 @@
-import WalkExecAssignMain
+import WalkExecAssigns
+import WalkExecSourceRange
 
-/-! A supported main either uses the initial register file throughout
-  or starts with one literal MOVE. Its tail uses the assigned file. -/
+/-! A main may initialize registers with a prefix of literal MOVEs.
+  The remaining instructions observe the final register file. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
-inductive MainRange (dir : ReleaseControl.Directory) : Prop where
-  | sources : SourceRange (initialTest dir) [] 0 dir.main → MainRange dir
-  | assign {b sel : UInt8} {bs : List UInt8} :
-      dir.main = b::0x15::sel::bs → b.toNat / 16 = 11 → b.toNat % 16 < 15 →
-      16 ≤ sel.toNat → sel.toNat < 32 →
-      SourceRange (assignTest dir b sel) [] 0 bs → MainRange dir
+open ReleaseInterpreter
+
+def MainRange (dir : ReleaseControl.Directory) :=
+  ∃ bs file n, Assigns dir.main bs (fun _ => []) file n ∧
+    SourceRange (Tests.sources file (initialBanks dir.banks)) [] 0 bs
+
+theorem MainRange.sources {dir : ReleaseControl.Directory}
+    (ops : SourceRange (initialTest dir) [] 0 dir.main) : MainRange dir :=
+  ⟨_, _, _, .done, ops⟩
 
 run_cmd auditExecution (allowPlatform := true)
 

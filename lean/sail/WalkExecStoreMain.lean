@@ -1,7 +1,9 @@
 import WalkExecStoreTail
 import WalkExecMainRange
+import WalkExecStoreSequence
+import WalkExecAssignListMain
 
-/-! Relate a leading packed MOVE and the subsequent source range
+/-! Relate a prefix of literal MOVEs and the subsequent source range
   to the release interpreter, including insufficient work at either
   debit and a false condition on the new value. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
@@ -33,7 +35,7 @@ theorem MoveSpace.toPolicySpace (space : MoveSpace domain v origin size romSize 
   have := space.rom
   exact ⟨by omega, fun k lo hi => space.mapped k (by omega) (by omega), by omega, by omega⟩
 
-theorem SourceExecution.assign
+theorem SourceExecution.assigns
     (entry : DequeCaller domain v caller pc)
     (arena : ArenaSpace domain v workspace slots width)
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x1b078 bytes.length)
@@ -42,10 +44,7 @@ theorem SourceExecution.assign
     (enough : fee ≤ work.remaining.toNat)
     (gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
-    (head : dir.main = b::0x15::sel::bs)
-    (family : b.toNat / 16 = 11) (dst : b.toNat % 16 < 15)
-    (lo : 16 ≤ sel.toNat) (hi : sel.toNat < 32)
-    (ops : SourceRange (assignTest dir b sel) [] 0 bs)
+    (range : MainRange dir)
     (remaining : length = pos + stream.length)
     (model : MeteredEffects ((services {host with program}).located dir))
     (effect : AssignEffects ((services {host with program}).located dir))
@@ -60,32 +59,32 @@ theorem SourceExecution.assign
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
         work.remaining.toNat) := by
   intro s a owner lengths storage before regs clear banks counters idle hash kept
-  have unread := (mainReader.unread parsed).trans head
-  have run := before.assign code move literal entry space arena gap apart (by simp)
-    regs (fun _ => idle) family dst (by simp [ordinarySlot, clear]) lo hi unread
-  split at run
-  · rename_i short
-    exact .done (run.result kept (preflightDecision.assignShort decision parsed head family dst lo hi
-      short services host stream model effect))
-  rename_i funded
+  obtain ⟨bs, file, n, seq, ops⟩ := range
+  have run := seq.execute before code move literal entry space arena gap apart
+    regs (fun _ => idle) clear (mainReader.unread parsed)
   apply run.map
-  rintro back ⟨z, writes, afterMove, updated, inactive⟩
-  have reads : OperandReads text domain v z (assignFile (fun _ => []) b sel) (initialBanks dir.banks) :=
-    OperandReads.sources entry arena (by omega) endPtr updated (banks writes)
-  have tail := Suspended.rest_assign unread
+  rintro back ⟨z, writes, result⟩
   have kept' := kept.store writes
+  split at result
+  · rename_i short
+    have fail := preflightDecision.assignsShort decision parsed seq short services host stream model effect
+    exact ⟨z, by rw [fail]; exact result, kept', fun st eq => by simp [eq] at fail⟩
+  rename_i funded
+  obtain ⟨f, tail, afterMove, updated, inactive⟩ := result
+  have reads : OperandReads text domain v z file (initialBanks dir.banks) :=
+    OperandReads.sources entry arena (by omega) endPtr updated (banks writes)
   cases ops with
   | metered paid =>
-    rw [preflightDecision.assignMetered decision parsed head family dst lo hi paid remaining
+    rw [preflightDecision.assignsMetered decision parsed seq paid remaining
       services host model effect]
-    exact paid.afterAssign afterMove tail entry code linked blocks space.toPolicySpace reads inactive
+    exact paid.afterAssigns afterMove tail entry code linked blocks space.toPolicySpace reads inactive
       (counters.keep fun k lo hi => writes.machine arena entry (by omega) (by omega)) enough
       (by omega) (fun k lo hi => (writes.machine arena entry lo (by omega)).trans (hash k lo hi))
       kept' stream
   | rejected bad =>
     have reject := bad.execute afterMove code linked blocks entry space.toPolicySpace (by simp) rfl
       tail reads inactive
-    exact reject.result kept' (preflightDecision.assignRejected decision head family dst lo hi bad
+    exact reject.result kept' (preflightDecision.assignsRejected decision seq bad
       services host stream model effect)
 
 end
