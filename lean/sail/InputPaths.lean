@@ -34,13 +34,15 @@ variable {slots width n : Nat} {dir : ReleaseControl.Directory} {answer : Option
 
 theorem liftPaths (r : Registers)
     (separate : Separate base p width 0 0)
+    (gap : p+workspaceSize slots width ≤ base ∨ base+544 ≤ p)
+    (output : OutsideOutput r p (workspaceSize slots width))
     (run : ResultPaths text domain s (dequeView w) w (inputBase+282) a routineScanSite
       p slots width dir (fun owner => FreshSources domain (dequeView w) owner dir (w 11) n
         dataAddress rodata.length p slots width) m work answer)
     (failure : ∀ back, CallerResult text domain back w (inputBase+282)
       (allocationError (clearLengths a p) p) false → failed back)
     (finish : ∀ state owner, Separate base p width owner (storageBytes dir) →
-      (owner = 0 ∨ OutsideOutput r owner (storageBytes dir)) →
+      OutsideOutput r (bankBase p width owner) (storageBytes dir) →
       ResultAtFree text domain state (dequeView w) w (inputBase+282) routineScanSite
         owner p width (storageBytes dir) m work answer → done state owner) :
     PooledPaths domain s a base p slots width dir
@@ -51,8 +53,21 @@ theorem liftPaths (r : Registers)
   cases plan : backing dir slots width with
   | resident =>
     rw [plan] at run
-    exact Link.ThroughFills.map run fun _ moves => Link.ThroughMoves.map moves fun state =>
-      finish state 0 ⟨separate.room, separate.workspace, .inl rfl, .inl rfl⟩ (.inl rfl)
+    have fits : storageBytes dir ≤ slots*width := by
+      unfold backing at plan
+      split at plan
+      · cases plan
+      split at plan
+      · assumption
+      cases plan
+    unfold OutsideOutput workspaceSize at output
+    unfold workspaceSize at gap
+    refine Link.ThroughFills.map run fun _ moves => Link.ThroughMoves.map moves fun state =>
+      finish state 0 ⟨separate.room, separate.workspace, ?_, .inl rfl⟩ ?_
+    · simp only [bankBase, if_true, residentBase]
+      omega
+    simp only [OutsideOutput, bankBase, if_true, residentBase]
+    omega
   | allocate zero =>
     rw [plan] at run
     obtain ⟨_, _, hit, call, resume⟩ := run
@@ -69,9 +84,11 @@ theorem liftPaths (r : Registers)
     rintro ⟨fresh, receipt⟩ frame
     have away := fresh.fresh.2
     unfold AwayFromWorkspace workspaceSize at away
+    have address : bankBase p width owner = owner := if_neg live
     exact Link.ThroughFills.map (out fresh) fun _ moves =>
       Link.ThroughMoves.map moves fun cpu =>
-        finish cpu owner ⟨separate.room, separate.workspace, .inr frame, by omega⟩ (.inr receipt)
+        finish cpu owner ⟨separate.room, separate.workspace, by rw [address]; exact frame, by omega⟩
+          (by rw [address]; exact receipt)
 
 end
 

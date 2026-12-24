@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {w r : Registers}
 
 structure CallerMemory (base p : Nat) (m a : RAM) : Prop where
   stack : ∀ k, base ≤ k → k < base+544 → (k < base+64 ∨ base+424 ≤ k) → a k = m k
-  workspace : ∀ k, p ≤ k → k < p+4080 → (k < p+16 ∨ p+2046 ≤ k) → a k = m k
+  workspace : ∀ k, p ≤ k → k < p+4080 → (k < p+16 ∨ p+4046 ≤ k) → a k = m k
 
 theorem CallerMemory.trans (first : CallerMemory base p m a) (next : CallerMemory base p a z) :
     CallerMemory base p m z :=
@@ -51,7 +51,7 @@ theorem CallerMemory.finish (kept : CallerMemory base p m a)
     (ptr : readLE m 8 (base+32) = p) (data : Resident domain base p m) :
     readLE a 8 (base+32) = p ∧ Resident domain base p a ∧
     workspaceOK a p = workspaceOK m p := by
-  have same (n len : Nat) (hi : n+len ≤ 4080) (out : n+len ≤ 16 ∨ 2046 ≤ n) :
+  have same (n len : Nat) (hi : n+len ≤ 4080) (out : n+len ≤ 16 ∨ 4046 ≤ n) :
       readLE a len (p+n) = readLE m len (p+n) :=
     read_same _ _ fun k l u => kept.workspace k (by omega) (by omega) (by omega)
   refine ⟨(read_same _ _ fun k lo hi => kept.stack k (by omega) (by omega) (by omega)).trans ptr,
@@ -63,7 +63,7 @@ theorem CallerMemory.finish (kept : CallerMemory base p m a)
 structure Separate (base p width owner size : Nat) : Prop where
   room : 22576 ≤ base
   workspace : p+(4080+15*width) ≤ base-22576-768 ∨ base+544 ≤ p
-  allocation : owner = 0 ∨ owner+size ≤ base ∨ base+544 ≤ owner
+  allocation : bankBase p width owner+size ≤ base ∨ base+544 ≤ bankBase p width owner
   fresh : owner = 0 ∨ owner+size ≤ p ∨ p+4080 ≤ owner
 
 theorem Separate.caller (space : Separate base p width owner size)
@@ -76,7 +76,9 @@ theorem Separate.caller (space : Separate base p width owner size)
   · intro k lo hi live
     exact kept k ⟨by omega, by omega, by omega, by omega⟩ (by omega)
   intro k lo hi live
-  exact kept k ⟨by omega, by omega, live, by omega⟩ (by omega)
+  refine kept k ⟨by omega, by omega, live, by omega⟩ ?_
+  unfold bankBase residentBase
+  split <;> omega
 
 end
 

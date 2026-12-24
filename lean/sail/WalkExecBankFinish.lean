@@ -142,7 +142,7 @@ theorem WithRegisters.finishSources
       stream outer inactive ?_ ?_ fields execute
     · intro k byte outside
       exact (byte.ready small).trans
-        ((allocationRAM.outside (outside.resolve_left live)).trans (preserved k byte))
+        ((allocationRAM.outside (by simpa [bankBase, live] using outside)).trans (preserved k byte))
     intro k lo hi
     exact (firstRAM.machine entry space small lo hi).trans (allocationRAM.outside (by omega))
 

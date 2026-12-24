@@ -16,6 +16,12 @@ open WalkBatch.Preflight
 variable {r w : Registers} {m a : RAM} {base p width owner size : Nat}
   {program : List UInt8} {cost : CSource.Charge.Work}
 
+theorem OutsideOutput.cells {slots : Nat} (safe : OutsideOutput r p (workspaceSize slots width)) :
+    OutsideOutput r p (4080+15*width) := by
+  unfold OutsideOutput at *
+  unfold workspaceSize at safe
+  omega
+
 theorem OutsideOutput.header (safe : OutsideOutput r p (4080+15*width)) :
     OutsideOutput r p 4080 := by
   unfold OutsideOutput at *
@@ -24,7 +30,7 @@ theorem OutsideOutput.header (safe : OutsideOutput r p (4080+15*width)) :
 theorem ZeroReceipt.execution (zero : ZeroReceipt r m)
     (sp : w 2 = base) (machine : w 10 = base+64) (room : 22576 ≤ base)
     (safe : r 16 = 0 ∨ r 16+20 ≤ base-23344 ∨ base+544 ≤ r 16)
-    (work : OutsideOutput r p (4080+15*width)) (away : owner = 0 ∨ OutsideOutput r owner size)
+    (work : OutsideOutput r p (4080+15*width)) (away : size = 0 ∨ OutsideOutput r (bankBase p width owner) size)
     (kept : CallerBytes (dequeView w) p width owner size m a) : ZeroReceipt r a := by
   apply zero.keep
   intro live k lo hi

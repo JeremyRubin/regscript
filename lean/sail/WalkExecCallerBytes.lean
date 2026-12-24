@@ -1,7 +1,7 @@
 import WalkExecRoute
 
 /-! Exclude the stack down to the MOVE writer, machine, workspace tables,
-  register payloads and allocator storage from the caller's live bytes. -/
+  register payloads and resident or allocated bank storage from the caller's live bytes. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -18,11 +18,16 @@ open CSource.Charge
 structure CallerByte (v : Registers) (workspace width k : Nat) : Prop where
   stack : k < v 2-768 ∨ v 2+22576 ≤ k
   machine : k < v 10 ∨ v 10+360 ≤ k
-  tables : k < workspace+16 ∨ workspace+2046 ≤ k
+  tables : k < workspace+16 ∨ workspace+4046 ≤ k
   payload : k < workspace+4080 ∨ workspace+4080+15*width ≤ k
 
+/-- The free argument is zero when the bank arena follows the registers. -/
+def bankBase (workspace width owner : Nat) :=
+  if owner = 0 then residentBase workspace width else owner
+
 def CallerBytes (v : Registers) (workspace width owner size : Nat) (m a : RAM) :=
-  ∀ k, CallerByte v workspace width k → (owner = 0 ∨ k < owner ∨ owner+size ≤ k) → a k = m k
+  ∀ k, CallerByte v workspace width k →
+    (k < bankBase workspace width owner ∨ bankBase workspace width owner+size ≤ k) → a k = m k
 
 variable {v caller : Registers} {m a : RAM} {workspace width owner size k n count storage p : Nat}
   {program : List UInt8} {work : Work}

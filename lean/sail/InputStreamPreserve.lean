@@ -78,7 +78,8 @@ theorem StreamView.fromCaller {owner : Nat} (h : StreamView domain v m p len pos
     (counters : StreamCounters v a len pos)
     (pointer : ∀ k, v 10+40 ≤ k → k < v 10+48 → a k = m k)
     (kept : CallerBytes v workspace width owner size m a)
-    (fresh : pos < len → owner = 0 ∨ p+len ≤ owner ∨ owner+size ≤ p+pos) :
+    (fresh : pos < len → p+len ≤ bankBase workspace width owner ∨
+      bankBase workspace width owner+size ≤ p+pos) :
     StreamView domain v a p len pos xs := by
   refine ⟨counters, (read_same _ _ pointer).trans h.pointer,
     h.nonnull, h.remaining, h.payload.keep ?_⟩
