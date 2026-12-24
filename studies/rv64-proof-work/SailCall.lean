@@ -8,6 +8,7 @@ import BaseScan
 import WalkShared
 import WalkReduction
 import WalkEqualScan
+import WalkHash
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -531,6 +532,28 @@ theorem walk_equal : WalkBatch.Equality.Reader text walkStart (walkStart+982)
   · intro op w; rfl
   · intro op w; rfl
   · decide +kernel
+  · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_hash : WalkBatch.Hash.Reader text walkStart (walkStart+831)
+    baseSite.byte baseSite.take := by
+  refine ⟨?_, base_scan.byte, walk_take⟩
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
   · intro op w; rfl
 
 end
