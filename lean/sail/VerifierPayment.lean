@@ -1,6 +1,6 @@
 import VerifierInvoke
 import BatchWriteFrame
-import CellWriteShadowCode
+import CellWriteShadowRun
 
 /-! Inlined argument pricing and transfer to rs_write_value. -/
 namespace RegScript.RV64.SailProof
@@ -51,6 +51,19 @@ theorem cell_shadow : CellWrite.ShadowCode code 4435 := by
   · intro op w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem write_shadow {domain : Nat → Prop} {v : Registers} {s : Cpu} {m : RAM}
+    {pc fuel machine d index p n mask shadow dirty : Nat}
+    (hit : Link.AtPC text domain s fuel 4435 v m)
+    (args : CellWrite.Request domain v pc m machine d index p n mask)
+    (data : CellWrite.Shadow domain v m machine d shadow dirty)
+    (source : n ≠ 0 → CellWrite.Region domain v p n) (preserve : 2 ^ index &&& mask ≠ 0) :
+    Link.ThroughMoves text domain
+      (CellWrite.Wrote text domain v pc
+        (CellWrite.shadowRAM (CellWrite.saved v m) d shadow index p n dirty)) s :=
+  cell_shadow.run cell_layout cell_select verifier_image hit args data source preserve
 
 run_cmd auditExecution (allowPlatform := true)
 
