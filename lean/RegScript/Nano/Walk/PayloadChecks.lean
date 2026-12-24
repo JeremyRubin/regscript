@@ -53,11 +53,15 @@ private def check (head : UInt8) (args stream : Bytes) (pos fuel : Nat) (stackWi
 #guard check 32 [2,11,22] [] 0 1 && check 32 [2,11,22] [] 0 0
 #guard check 32 [0] [] 0 0 && check 47 [2,11,22] [] 0 1
 #guard check 32 [255,0] [] 0 4 && check 32 [255,1] [] 0 4 && check 32 [255,2] [] 0 4
+#guard check 32 [255,3] [] 0 4 && check 32 [255,4] [] 0 4
+#guard check 32 [255,5] [] 0 4 && check 32 [255,6] [] 0 4
 #guard check 32 [255,0] [] 0 3 && check 32 [255] [] 0 4 && check 32 [255,0,0] [] 0 4
 #guard check 178 [1] [99,2,74,15] 1 1 && check 177 [1] [253,1,0,35] 0 1
 #guard check 191 [1] [2,74,15] 0 1 && check 191 [1] [1,74] 0 1
 #guard check 32 [253,0] [] 0 1 && check 32 [2,11] [] 0 1
-#guard check 176 [30,123] [] 0 0 && check 176 [31] [] 0 0
+-- The reserved timelocks are packed opcodes and consume one operand.
+#guard check 0x5a [123] [] 0 0 && check 0x5b [255] [] 0 0
+#guard check 0x5a [] [] 0 0 && check 0x5b [] [] 0 0
 
 #guard check 176 [42] [88,1,2,3,4] 1 1 && check 176 [42] [1,2,3] 0 1
 #guard check 176 [43] [252] 0 1 && check 176 [43] [253,0,1] 0 1

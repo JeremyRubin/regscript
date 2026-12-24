@@ -1,6 +1,7 @@
 import RegScript.Nano.Walk.HashOps
 import RegScript.Nano.Walk.Meter
 import RegScript.ReleaseOrdinary
+import RegScript.ReleaseControl
 
 namespace RegScript.NanoBase.WalkHashOps.Checks
 open OperandFrame ReleaseMachine ControlBranch
@@ -53,6 +54,10 @@ private def check (head : UInt8) (args stream : Bytes) (regs : List Bytes) (stac
 #guard check 96 [2,129,64] [] [[]] [[1],[2],[3]] 20
 #guard check 96 [1,130] [] [[]] [[1],[2]] 20
 #guard check 16 [0x46,129,64] [] [[]] [[1],[2],[3]] 20
+-- HASH with a single register packs its count and digest width.
+#guard check 0x10 [0x3f,0] [] [[0,1,2]] [] 5 && check 0x10 [0x3f,0] [] [[0,1,2]] [] 0
+-- The standalone double-hash plan is unreachable on admitted tapes.
+#guard ReleaseControl.policyMarker 0x0e
 #guard check 176 [14,0] [] [[0,1,2]] [] 5 && check 176 [14,0] [] [[0,1,2]] [] 3
 #guard check 224 [0,1,5,1,1,2] [] [[11,22],[3],[55,66]] [] 60
 #guard check 224 [0,1,3,1,0] [] [[11,22],[3]] [] 60
