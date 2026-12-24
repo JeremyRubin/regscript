@@ -21,7 +21,7 @@ variable {domain : Nat → Prop} {v u w t : Registers} {pc p len start byte comp
   {mid stop : Nat}
   {slot offset : Nat}
 
-private theorem depthEq (branches : ifs fs ≤ 32) (limited : loops fs ≤ 4) :
+theorem depthEq (branches : ifs fs ≤ 32) (limited : loops fs ≤ 4) :
     rv.subWord (rv.signed 32 fs.length) (rv.signed 32 (loops fs)) = ifs fs := by
   rw [← count_depth fs]
   exact (show ∀ i : Fin 33, ∀ j : Fin 5,
