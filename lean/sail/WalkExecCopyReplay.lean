@@ -15,6 +15,18 @@ variable {bs : Bytes} {b sel : UInt8} {xs : Bytes} {file : Register → Bytes}
   {st : ReleaseMachine.State} {e : ReleaseControl.Effects ReleaseMachine.State}
   {call : ReleaseControl.Invoke ReleaseMachine.State}
 
+theorem assignFrame (dir : ReleaseControl.Directory) (definition : Option Nat)
+    (loops : Nat) (family : b.toNat / 16 = 11) :
+    ReleaseControl.frame dir definition loops b (0x15::sel::bs) =
+      some (.ordinary (.op [0x15,sel] bs)) := by
+  have ne (n : UInt8) (small : n.toNat < 176) : b ≠ n := by rintro rfl; omega
+  simp [ReleaseControl.frame, family, ne 0x5c (by decide), ne 0x5e (by decide),
+    ne 0x5d (by decide), ne 0x53 (by decide)]
+  change (Wire.policyFrame b (0x15::sel::bs)).bind
+    (fun x => some (ReleaseControl.Frame.ordinary x)) = _
+  simp [Wire.policyFrame]
+  rfl
+
 def copyFile (file : Register → Bytes) (b : UInt8) (value : Bytes) : Register → Bytes :=
   fun r => if r.val = b.toNat % 16 then value else file r
 

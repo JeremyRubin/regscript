@@ -1,4 +1,4 @@
-import WalkExecAssignReplay
+import WalkExecMeteredCost
 
 /-! The source is either an inline literal or the current resident
   register, including the destination itself. -/
