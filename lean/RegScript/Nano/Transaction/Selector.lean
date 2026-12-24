@@ -12,7 +12,7 @@ theorem selectorResult (s : State) (sel : UInt8) (mode : CTimelock.Mode)
     (bound : s.remaining<2^32)
     (ran : execute host os offset (lockHeader mode) {s with code:=[sel]}=some v) :
     v.2.code=[] ∧ v.2.remaining<2^32 ∧ StoreFrame.fits banks cells v.2 ∧ v.2.stream=s.stream ∧ v.2.curve=s.curve ∧
-      v.2.cache=s.cache := by
+      v.2.cache=s.cache ∧ v.2.ages=s.ages := by
   let st := {s with code:=[]}
   have current : WalkArithmetic.Ready banks cells frame st os.head? :=
     ⟨ArithmeticCall.preservedStore initial.store st rfl rfl,initial.counters,initial.ordinal⟩
@@ -20,7 +20,7 @@ theorem selectorResult (s : State) (sel : UInt8) (mode : CTimelock.Mode)
   obtain ⟨⟨x,t⟩,read,checked⟩ := Option.bind_eq_some_iff.mp ran
   obtain ⟨fee,rfl⟩ := ConditionLoad.sourceFuel banks cells short frame st _ current sel x t read
   obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp checked
-  exact ⟨rfl,by change s.remaining-fee<2^32;omega,fit,rfl,rfl,rfl⟩
+  exact ⟨rfl,by change s.remaining-fee<2^32;omega,fit,rfl,rfl,rfl,rfl⟩
 
 theorem rowKeepsCache (w : Layout width m) (f g : Frame m)
     (keep : ∀ j,(valueRow w).localPin j=none → g j=f j) : cacheAt w g=cacheAt w f := by

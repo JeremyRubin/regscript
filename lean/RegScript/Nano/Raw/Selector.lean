@@ -68,21 +68,21 @@ theorem selectorAtom (s : PresentedFrame.Shape) (tx : RegScript.Host.Tx) (idx : 
     apply strengthen locked
     intro g v result facts
     obtain ⟨stored,meter,bill,paid,keep⟩ := facts
-    have post := selectorResult st sel m host os pc v 64 cells (by decide) _ current old.1.fits old.1.room result
+    obtain ⟨_,_,_,_,_,unchanged,_⟩ := selectorResult st sel m host os pc v 64 cells (by decide) _ current old.1.fits old.1.room result
     have same : cacheAt w bill=cacheAt w f := by
       rw [embeddedCache,embeddedCache]
       exact congrArg (cacheAt work) (MeterViews.external paid)
-    exact ⟨stored,meter,(rowKeepsCache w bill g keep).trans (same.trans (cache.trans (post.2.2.2.2.2).symm)),
+    exact ⟨stored,meter,(rowKeepsCache w bill g keep).trans (same.trans (cache.trans unchanged.symm)),
       bill,paid,fun j off => keep j (off_row w j off)⟩
   rw [correct] at related
   apply framedExecution host os pc h [sel] st related
   intro g v ran info
-  obtain ⟨empty,room,fit,stream,curve,_⟩ := selectorResult st sel mode host os pc v
+  obtain ⟨empty,room,fit,stream,curve,_,ages⟩ := selectorResult st sel mode host os pc v
     64 cells (by decide) _ current old.1.fits old.1.room ran
   obtain ⟨store,meter,chosen,bill,paid,keep⟩ := info
   change cacheAt ((TransactionArm.mounted sh s).inside (TransactionArm.cache sh)) g=v.2.cache at chosen
   rw [←TransactionArm.association] at chosen
-  refine ⟨empty,transactionEffect s tx idx refs os f g st v.2 i ctx old room fit stream curve store meter chosen
+  refine ⟨empty,transactionEffect s tx idx refs os f g st v.2 i ctx old room fit stream curve ages store meter chosen
     ⟨bill,paid,?_⟩ borrowed⟩
   intro j off _
   rw [TransactionArm.association] at off

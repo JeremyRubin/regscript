@@ -11,7 +11,8 @@ theorem signatureResult (tx : RegScript.Host.Tx) (id : UInt32) (leaf : Bytes) (a
     (ord : Option Nat) (pc dst : Nat) (flag : UInt8) (st : State) (v : Unit × State) (bs cs : Nat)
     (fit : StoreFrame.fits bs cs st) (room : st.remaining<2^32)
     (ran : sigHash true host ord pc dst {st with code:=[flag]}=some v) :
-    v.2.code=[] ∧ v.2.remaining<2^32 ∧ StoreFrame.fits bs cs v.2 ∧ v.2.stream=st.stream ∧ v.2.curve=st.curve := by
+    v.2.code=[] ∧ v.2.remaining<2^32 ∧ StoreFrame.fits bs cs v.2 ∧ v.2.stream=st.stream ∧
+      v.2.curve=st.curve ∧ v.2.ages=st.ages := by
   rw [source_opcode host ord pc dst _ tx id leaf ann real] at ran
   by_cases enough : 25≤st.remaining
   · simp only [guard,enough,if_true,bind,Option.bind_some,pure,Option.bind_eq_some_iff] at ran
@@ -27,7 +28,8 @@ theorem signatureResult (tx : RegScript.Host.Tx) (id : UInt32) (leaf : Bytes) (a
     have code := congrArg State.code fields
     have stream := congrArg State.stream fields
     have curve := congrArg State.curve fields
-    refine ⟨code,?_,fits,stream,curve⟩
+    have ages := congrArg State.ages fields
+    refine ⟨code,?_,fits,stream,curve,ages⟩
     have rem := congrArg State.remaining fields
     change t.remaining=st.remaining-25 at rem
     change t.remaining<2^32;omega

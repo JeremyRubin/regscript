@@ -16,6 +16,9 @@ private theorem mapRelation {rel other : α → β → Prop} {left : Option α} 
 private def wires (sc : Layout k m) (input : Fin b → BytePins k) : Fin b → BytePins m :=
   fun i j => sc.pin (input i j)
 
+private theorem sourceByte (src : Layout k m) (wire : BytePins k) (f : Frame m) :
+    octet f (fun j => src.pin (wire j))=octet (src.get f) wire := rfl
+
 private theorem leanBytes (sc : Layout k m) (input : Fin b → BytePins k) (f : Frame m) :
     (List.ofFn (wires sc input)).map (octet f)=(List.ofFn input).map (octet (sc.get f)) := by
   simp only [List.map_ofFn];rfl
@@ -106,8 +109,8 @@ theorem mounted_signature (s : PresentedFrame.Shape) (cells extra : Nat)
     have outer := MeterViews.external change_
     have val := MeterViews.values change_ st state.store
     refine ⟨?_,?_,?_,?_,ArithmeticCall.preservedStore val _ rfl rfl,?_⟩
-    · change octet (sc.get g) (ports.code (pc+1))=flag
-      rw [scanned];exact byte
+    · have shared : ports.source.get g=ports.source.get f := scanned
+      rw [sourceByte,shared];exact byte
     · change raw.get (ext.get g)=_
       rw [outer];exact state.encoded
     · rw [leanBytes,scanned,←leanBytes];exact state.digest
