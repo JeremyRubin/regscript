@@ -1,6 +1,5 @@
 import VerifierPooled
-import InputEpilogue
-import InputWorkspace
+import InputResume
 
 /-! Check verify_input's return against the linked release image. -/
 namespace RegScript.RV64.SailProof
@@ -36,6 +35,11 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem input_workspace : Input.WorkspaceCode code 3151 := by
   constructor <;> intro op w <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_resume : Input.ResumeCode code inputBase 3151 := by
+  exact ⟨fun _ _ => rfl, fun _ _ => rfl, by decide +kernel⟩
 
 end
 
