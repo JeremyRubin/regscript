@@ -1,7 +1,6 @@
 import Checked
 import ReplayImage
-import BatchDebit
-import BatchRestore
+import BatchExecute
 
 /-! Replay the same ID dispatch contract at the locations selected
 from this particular link, including the frame restoration. -/
@@ -65,6 +64,9 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 6000000 in
 theorem batch_restore : Batch.Restore code site := by
   constructor <;> intro op r <;> rfl
+
+theorem batch_execute : Batch.Execute code site :=
+  ⟨layout, pop, batch_scan, batch_debit, batch_restore⟩
 
 end
 

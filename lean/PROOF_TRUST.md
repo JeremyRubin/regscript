@@ -170,9 +170,13 @@ The following paths have proofs of execution for their stated inputs.
   proves early return on a definition or active call, without an
   ID read. [Parser agreement](sail/BatchParser.lean) relates
   the result to the release batch parser at the ID boundary, given
-  the arity table length. [Scan mode](sail/BatchScan.lean) also
-  selects the descriptor and loads its arity, assuming the selected
-  field corresponds to the release table.
+  the arity table length. [Scan](sail/BatchScan.lean) and
+  [execution](sail/BatchExecute.lean) follow the selected descriptor
+  through the arity branch under the stated field and separation
+  assumptions. Execution includes the one-unit BATCH debit, its
+  early return on exhaustion, the dispatch increment and the RESTORE
+  mask store. The debit agrees with the imported C helper. A positive
+  arity still requires the argument loop.
 
 The rest of the verifier, host callbacks and the complete decoder
 remain outside these path proofs. The assumption that read-only data

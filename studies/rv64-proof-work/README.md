@@ -39,9 +39,10 @@ transition for every listed transfer. This stops at the target.
 It also proves the [batch ID decision](../../lean/sail/README.md#how-does-packed-batch-dispatch-use-a-reader)
 through the reader, bounds test and terminal returns. The entry proof
 covers `0x5c`, `0x5d` and the RESTORE guard for `0x5e`. For valid IDs
-it stops before the descriptor
-load. A further layout check lets [the scan proof](../../lean/sail/BatchScan.lean)
-follow the selected descriptor through the arity branch. The caller
+both layouts check the descriptor and arity branches for
+[scan](../../lean/sail/BatchScan.lean) and
+[execution](../../lean/sail/BatchExecute.lean), including the inlined
+dispatch debit, zero-budget return and RESTORE mask store. The caller
 supplies the ABI and mapped memory. Equivalence of
 the entire programs and correctness of the symbol names remain open.
 

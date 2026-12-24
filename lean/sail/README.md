@@ -310,8 +310,26 @@ branches that skip the execution debit and RESTORE mask. A zero
 arity reaches the post-argument path. A positive arity reaches
 the first argument with the index initialized to zero. The actual
 arity byte and the parser's `readArgs` count agree in both cases.
-Argument decoding, execution charges and subsequent loop iterations
-remain open.
+
+[`Batch.FromEntry.execute`](BatchExecute.lean) uses the same descriptor
+lookup with the execution flag set. Its `Bookkeeping` hypotheses apply
+only to the selected header, and include separation of the arity byte
+from any preceding writes.
+
+* CLOBBER reaches the arity load without changing the post-ID RAM.
+* BATCH checks the remaining balance. Zero returns failure to the
+  saved caller with the ID consumed and all three counters unchanged.
+  [A funded call](BatchDebit.lean) subtracts one, adds one to spent
+  and increments dispatches. The first two values agree with
+  [the imported debit](../RegScript/CSourceCharge.lean). Both additions
+  wrap at 32 bits.
+* [RESTORE](BatchRestore.lean) writes the low halfword of the return
+  mask XOR 32767 to the preserve field. Sign extension on the load
+  does not change the stored result.
+
+The execution proof gives the exact RAM at the arity branch or the
+zero-budget return. Argument decoding, per-argument charges and later
+iterations remain open.
 
 ## Trust boundary
 

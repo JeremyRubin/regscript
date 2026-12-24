@@ -111,20 +111,35 @@ theorem Scan.readArity {ptr : Nat}
   exact ⟨put u 22 0, state.move (keep.put 22 _ (by decide)), whereAt, rfl,
     by rw [if_neg zero]; exact ⟨rfl, first⟩⟩
 
-theorem Scan.load (layout : Scan (loadLinked text 0) l) (image : Link.Image text)
-    (start : Link.AtPC text domain s fuel (l.start+14) w a)
-    (chosen : w 10 = id.toNat) (state : Active domain v pc d w a) (scan : v 13 = 1)
-    (fields : Arity domain v m d table id n)
-    (same : ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i) :
-    Arguments text domain s l v pc d (fuel+5) a (table + 32 * id.toNat) n := by
-  obtain ⟨t, ctx, ptr, indexed⟩ := layout.lookup image start chosen state fields.pointer
-    ((fields.pointer.read same).trans fields.tablePtr) (by have := fields.field.fits; omega)
-  obtain ⟨free, skip, _⟩ := ctx.scanning scan
-  rw [if_pos free] at indexed
-  have bypass : runSegment (loadLinked text 0) rv 1 (l.start+29) t =
-      .tail (address (l.start+34)) t := by rw [layout.bypass, if_pos skip]
-  exact layout.readArity image (indexed.then_tail image (by decide) bypass) ctx ptr
-    fields.field ((fields.field.read same).trans fields.value)
+theorem FromEntry.index (run : FromEntry text l) (image : Link.Image text)
+    (layout : Scan (loadLinked text 0) l)
+    {memory arities tail : ReleaseBatch.Bytes} {r : Reader} {pc p : Nat} {more : Bool}
+    (entry : Ready s v (ptr (l.start-36))) (ram : Covers s m domain)
+    (h : First domain v m d pc) (sep : Separate v d p r.len)
+    (arg : Input domain (fromCaller v d) m memory r p arities.length more)
+    (wire : r.unread memory = id :: tail)
+    (ordinary : (more && id == 255) = false) (arity : arities[id.toNat]? = some n)
+    (fields : Arity domain v m d table id n) :
+    (∀ cursors, ReleaseBatch.record arities cursors (r.unread memory) = do
+      let (args, rest) ← ReleaseBatch.readArgs cursors n.toNat tail
+      return (⟨id.toNat, args⟩, rest)) ∧
+    ∃ after, (∃ t, Active domain v pc d t after ∧ t 26 = table + 32 * id.toNat ∧
+      Link.AtPC text domain s (guardSteps v+68)
+        (if t 27 = 0 then l.start+29 else l.start+18) t after) ∧
+      readLE after 8 (v 11+16) = r.pos+1 ∧
+      ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → after i = m i := by
+  obtain ⟨after, done, pos, same⟩ := run entry ram h sep arg
+  have bound := (List.getElem?_eq_some_iff.mp arity).choose
+  have choice : onWire more arities.length (r.unread memory) = .routine id := by
+    simp [wire, onWire, decideId, ordinary, bound]
+  rw [choice] at done
+  obtain ⟨_, w, chosen, state, _, start⟩ := done
+  refine ⟨fun _ => by simp [wire, ReleaseBatch.record, arity], after,
+    layout.lookup image start chosen state fields.pointer
+      ((fields.pointer.read same).trans fields.tablePtr) (by have := fields.field.fits; omega),
+    ?_, same⟩
+  rw [pos, wire]
+  simp
 
 /-- The arity stored in the descriptor selected by the machine is
 the same one that the release parser passes to readArgs. -/
@@ -143,16 +158,14 @@ theorem FromEntry.scan (run : FromEntry text l) (image : Link.Image text)
     ∃ after, Arguments text domain s l v pc d (guardSteps v+69) after (table + 32 * id.toNat) n ∧
       readLE after 8 (v 11+16) = r.pos+1 ∧
       ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → after i = m i := by
-  obtain ⟨after, done, pos, same⟩ := run entry ram h sep arg
-  have bound := (List.getElem?_eq_some_iff.mp arity).choose
-  have choice : onWire more arities.length (r.unread memory) = .routine id := by
-    simp [wire, onWire, decideId, ordinary, bound]
-  rw [choice] at done
-  obtain ⟨_, w, chosen, state, _, start⟩ := done
-  refine ⟨fun _ => by simp [wire, ReleaseBatch.record, arity], after,
-    layout.load image start chosen state scan fields same, ?_, same⟩
-  rw [pos, wire]
-  simp
+  obtain ⟨record, after, ⟨t, live, location, indexed⟩, pos, same⟩ :=
+    run.index image layout entry ram h sep arg wire ordinary arity fields
+  obtain ⟨free, skip, _⟩ := live.scanning scan
+  rw [if_pos free] at indexed
+  have bypass : runSegment (loadLinked text 0) rv 1 (l.start+29) t =
+      .tail (address (l.start+34)) t := by rw [layout.bypass, if_pos skip]
+  exact ⟨record, after, layout.readArity image (indexed.then_tail image (by decide) bypass)
+    live location fields.field ((fields.field.read same).trans fields.value), pos, same⟩
 
 end
 

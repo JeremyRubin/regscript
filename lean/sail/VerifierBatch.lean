@@ -1,5 +1,4 @@
-import BatchDebit
-import BatchRestore
+import BatchExecute
 import VerifierLeaf
 import RegScript.RV.Verifier.BatchId
 
@@ -54,6 +53,9 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 6000000 in
 theorem batch_restore : Batch.Restore code batchId := by
   constructor <;> intro op r <;> rfl
+
+theorem batch_execute : Batch.Execute code batchId :=
+  ⟨batch_layout, batch_pop, batch_scan, batch_debit, batch_restore⟩
 
 run_cmd auditExecution (allowPlatform := true)
 
