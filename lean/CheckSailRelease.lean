@@ -1,5 +1,5 @@
 import RegScript.CSourceReleaseBody
-import VerifierPooled
+import InputPublic
 import VerifierFirstCall
 import VerifierReserved
 import VerifierMetered
@@ -356,34 +356,58 @@ theorem release_receipt {v : Registers} {m a : RAM} {st : ReleaseMachine.State}
   rfl
 
 open Verifier.Pooled in
-/-- Once verify_input has filled the stack temporary, the actual pooled
-    epilogue publishes its balance and every requested result word. -/
-theorem pooled_publish {domain : Nat → Prop} {s : Cpu} {r u : Registers} {m : RAM}
-    {receipt : PooledEntry.Receipt}
-    (entry : Ready s u (ptr 21)) (ram : Covers s m domain)
-    (h : Caller r) (dest : Destinations r) (savedWords : consistent (restoreReads r) m)
-    (keep : Preserved (args r) u) (ok : u 10 = 1)
-    (stack : Mapped domain 44 (frame r+4))
-    (apart : r 16 = 0 ∨ r 16+20 ≤ r 15 ∨ r 15+4 ≤ r 16)
-    (result : readReceipt m (frame r+4) = receipt) :
-    ∃ t regs a, Link.Runs text 23 s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
-      Preserved r regs ∧ regs 10 = 1 ∧ Covers t a domain ∧
-      readLE a 4 (r 15) = receipt.remaining.toNat ∧
-      (r 16 ≠ 0 → readReceipt a (r 16) = receipt) := by
-  obtain ⟨t, regs, run, ready, saved, bit, mem⟩ :=
-    pooled_commit entry ram h dest savedWords keep (.inr ok) stack
-  refine ⟨t, regs, _, run, ready, saved, bit.trans ok, mem, ?_, ?_⟩
-  · rw [balance_value _ _ _ apart, balance, if_neg (by omega), ← result]
-    exact (UInt32.toNat_ofNat_of_lt' (read_fits m 4 (frame r+8))).symm
-  intro present
-  have copied := receipt_value present ok m
-  rw [← result]
-  unfold readReceipt
-  have first := copied 0 (by decide)
-  rw [Nat.add_zero] at first
-  rw [first, copied 4 (by decide), copied 8 (by decide),
-    copied 12 (by decide), copied 16 (by decide)]
-  rfl
+/-- Use the deque result after free. Compare the balance and the optional
+    public output all the way through both returns. The input and pooled
+    frame assumptions describe memory at the deque continuation. -/
+theorem pooled_after_deque {domain : Nat → Prop} {s : Cpu} {r w : Registers}
+    {initial m : RAM} {base p : Nat} {answer : Option ReleaseMachine.State}
+    (entry : PooledEntry.Receipt)
+    (machine : w 10 = base+64)
+    (zero : readLE initial 4 (w 10+24) = 0) (calls : readLE initial 4 (w 10+28) = 0)
+    (blocks : readLE initial 4 (w 10+32) = 0)
+    (deque : CallerResult text domain s w (inputBase+282) m answer.isSome)
+    (words : ∀ st, answer = some st →
+      ResultWords (dequeView w) initial ⟨entry.spent, entry.remaining⟩ st m)
+    (h : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
+    (workspace : readLE m 8 (base+32) = p) (resident : Input.Resident domain base p m) :
+    let result := if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry)
+      else none
+    ∃ fuel t regs a, Link.Runs text fuel s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
+      Preserved r regs ∧ regs 10 = result.isSome.toNat ∧ Covers t a domain ∧
+      readLE a 4 (r 15) = ((result.map PooledEntry.Receipt.remaining).getD 0).toNat ∧
+      (r 16 ≠ 0 → ∀ receipt, result = some receipt → readReceipt a (r 16) = receipt) := by
+  obtain ⟨fuel, t, regs, a, run, ready, preserved, bit, ram, post⟩ :=
+    h.run deque fixed workspace resident
+  have body (st : ReleaseMachine.State) (eq : answer = some st) :
+      readReceipt m (base+80) = ReleaseInterpreter.bodyReceipt entry st := by
+    have receipt := release_receipt (v := dequeView w) entry zero calls blocks (words st eq)
+    change readReceipt m (w 10+16) = _ at receipt
+    rw [machine] at receipt
+    exact receipt
+  refine ⟨fuel, t, regs, a, run, ready, preserved, ?_, ram, ?_, ?_⟩
+  · rw [bit]
+    cases Input.workspaceOK m p <;> cases answer <;> rfl
+  · rw [post.ticks]
+    cases good : Input.workspaceOK m p
+    · rfl
+    cases answer with
+    | none => rfl
+    | some st =>
+      change readLE m 4 (base+84) = (ReleaseInterpreter.bodyReceipt entry st).remaining.toNat
+      rw [← body st rfl]
+      exact (UInt32.toNat_ofNat_of_lt' (read_fits m 4 (base+84))).symm
+  intro present receipt success
+  split at success
+  · rename_i good
+    obtain ⟨st, eq, rfl⟩ := Option.map_eq_some_iff.mp success
+    have copied := post.receipt present (by simp [good, eq])
+    have first := copied 0 (by decide)
+    rw [Nat.add_zero, Nat.add_zero] at first
+    rw [← body st eq]
+    unfold readReceipt
+    rw [first, copied 4 (by decide), copied 8 (by decide),
+      copied 12 (by decide), copied 16 (by decide)]
+  contradiction
 
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
@@ -434,7 +458,7 @@ theorem release_reserved_call {domain : Nat → Prop} {caller : Registers} {s : 
 end
 
 #print axioms release_receipt
-#print axioms pooled_publish
+#print axioms pooled_after_deque
 #print axioms release_sources
 #print axioms release_metered
 #print axioms release_reserved_call
