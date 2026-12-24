@@ -20,7 +20,9 @@ def ports (s : PresentedFrame.Shape) : ScanMachine.Ports (cap s) (inputs s) wher
   program i j := (data s).pin ⟨8*i.val+j.val,by have := i.isLt; have := j.isLt; omega⟩
   banks := (word s DirectoryMachine.banks).pin
   routines := (word s DirectoryMachine.routines).pin
-  used := (word s DirectoryMachine.arena).pin
+  cursors i := (word s (DirectoryMachine.bankRow i 4)).pin
+  arities i := (word s (DirectoryMachine.arityRow i)).pin
+  starts i := (word s (DirectoryMachine.routineRow i 0)).pin
   mode := mode s
 
 inductive Segment where
@@ -36,6 +38,10 @@ def Segment.extent : Segment → DirectoryMachine.Row
   | .routine i => DirectoryMachine.routineRow i 1
 
 def Segment.definition : Segment → Bool | .main => false | .routine _ => true
+
+/-- Each alias scans from the stored body's address. -/
+def Segment.mode (seg : Segment) (pc : Nat) : Option Nat :=
+  if seg.definition then some pc else none
 
 abbrev host (s : PresentedFrame.Shape) := ScanMachine.caller (cap s) (inputs s)
 def receipt (s : PresentedFrame.Shape) := ((host s).inside (admission s)).inside (PresentedAdmission.receipt s)

@@ -1,5 +1,6 @@
 import RegScript.Nano.Mounted.Scan
 import RegScript.Nano.Scan.Definitions
+import RegScript.Nano.Control.Control
 
 namespace RegScript.NanoBase.MountedDirectory
 open ReleaseControl DirectorySpans CandidateProbe PresentedScan MountedScan
@@ -7,8 +8,8 @@ open ReleaseControl DirectorySpans CandidateProbe PresentedScan MountedScan
 private abbrev cap := PresentedScan.cap
 
 private def verify (d : Directory) (live : Bytes) (pending : Option Bool) (xs : List Span) :=
-  (scanDefinitions summarize (fun body => ReleaseControl.scan d true body)
-    (xs.map (fun r => r.bytes (live.map UInt8.toFin)))).bind (ScanDefinitions.finish pending)
+  (scanDefinitions summarize (fun body => ReleaseControl.scan d (some body.1) body.2)
+    (xs.map (fun r => (r.start,r.bytes (live.map UInt8.toFin))))).bind (ScanDefinitions.finish pending)
 
 private theorem weaken {x : Option α} {y : Option β} (h : Option.Rel p x y)
     (lift : ∀ a b, p a b → q a b) : Option.Rel q x y := by
@@ -21,7 +22,7 @@ private theorem bindRel {a : Option α} {b : Option β} (h : Option.Rel r a b) (
 def Result (s : PresentedFrame.Shape) (a : Frame (PresentedAdmission.size s)) (d : Directory)
     (g : Frame (PresentedScan.size s)) (early : Bool) :=
   (if early then g (earlyPin s)=true else
-    (table s).get g=ProgramFrame.checkedFrame (cap s) (ProgramTokens.source d false (registers s a).bytes.toList) false false) ∧
+    (table s).get g=ProgramFrame.checkedFrame (cap s) (ProgramTokens.source d none (registers s a).bytes.toList) false false) ∧
     (retained s).get g=a
 
 theorem Result.stop {s a d g early} (ready : Result s a d g early) :
@@ -30,24 +31,25 @@ theorem Result.stop {s a d g early} (ready : Result s a d g early) :
   | true => exact ready.1
   | false =>
     have tableEq : (table s).get g=ProgramFrame.checkedFrame (cap s)
-        (ProgramTokens.source d false (registers s a).bytes.toList) false false := ready.1
+        (ProgramTokens.source d none (registers s a).bytes.toList) false false := ready.1
     exact (congrFun tableEq (ProgramFrame.stopPin _)).trans (ProgramFrame.checked_stop ..)
 
 set_option maxRecDepth 4096 in
 private theorem stages (s : PresentedFrame.Shape) (a : Frame (PresentedAdmission.size s)) (live : Bytes)
     (p : Plan) (cost : Nat) (report : DirectoryMachine.Reports (live.map UInt8.toFin) p.header (registers s a) (p,cost))
-    (fit : ScanBounds.Fits p live.length) (slots : List (Indices s)) (f : Frame (PresentedScan.size s))
+    (fit : ScanBounds.Fits p live.length) (valid : BatchPolicy.Valid (p.materialize (live.map UInt8.toFin)))
+    (slots : List (Indices s)) (f : Frame (PresentedScan.size s))
     (ret : (retained s).get f=a) :
     let d := p.materialize (live.map UInt8.toFin)
     Option.Rel (Result s a d) (run (intervals s slots) f)
-      (verify d live (ProgramFrame.accepted (ReleaseControl.scan d false d.main))
+      (verify d live (ProgramFrame.accepted (ReleaseControl.scan d none d.main))
         (slots.filterMap fun i => p.routines[i.val]?)) := by
   let d := p.materialize (live.map UInt8.toFin)
   induction slots generalizing f with
   | nil =>
-    have hm := MountedScan.window s f a ret live p cost report fit .main p.main report.start report.extent
+    have hm := MountedScan.window s f a ret live p cost report valid .main p.main report.start report.extent
       (fit.spans _ List.mem_cons_self)
-    change Option.Rel (Result s a d) (run (PresentedScan.window s .main) f) (ProgramFrame.accepted (ReleaseControl.scan d false d.main))
+    change Option.Rel (Result s a d) (run (PresentedScan.window s .main) f) (ProgramFrame.accepted (ReleaseControl.scan d none d.main))
     have main : d.main=(live.drop p.main.start).take p.main.size := ScanDefinitions.spanBytes p.main live
     rw [main]
     apply weaken hm
@@ -72,9 +74,9 @@ private theorem stages (s : PresentedFrame.Shape) (a : Frame (PresentedAdmission
       rw [span] at eq
       have start := congrArg Span.start (Option.some.inj eq)
       have size := congrArg Span.size (Option.some.inj eq)
-      have here := MountedScan.window s f a ret live p cost report fit (.routine id) r start size
+      have here := MountedScan.window s f a ret live p cost report valid (.routine id) r start size
         (fit.spans r (List.mem_cons_of_mem _ (List.getElem_mem ..)))
-      change Option.Rel _ _ (ProgramFrame.accepted (ReleaseControl.scan d true ((live.drop r.start).take r.size))) at here
+      change Option.Rel _ _ (ProgramFrame.accepted (ReleaseControl.scan d (some r.start) ((live.drop r.start).take r.size))) at here
       rw [if_pos yes]
       simp only [List.filterMap_cons,span,verify,List.map_cons,ScanDefinitions.step,ScanDefinitions.spanBytes]
       apply bindRel here
@@ -95,7 +97,7 @@ private theorem stages (s : PresentedFrame.Shape) (a : Frame (PresentedAdmission
         have off : (retained s).pin j ≠ earlyPin s := by
           intro eq
           have same := congrArg Fin.val eq
-          change 0+(0+((admission s).pin j).val) = (inputs s + 32) + _ at same
+          change 0+((admission s).pin j).val = inputs s + _ at same
           have bound : ((admission s).pin j).val < inputs s := ((admission s).pin j).isLt
           omega
         exact if_neg off
@@ -120,9 +122,13 @@ theorem checked (s : PresentedFrame.Shape) (a : Frame (PresentedAdmission.size s
   simp only [List.length_map] at actual
   change DirectoryMachine.val (registers s a) DirectoryMachine.live≤cap s at bound
   have plenty : p.routines.length≤min (cap s) 255 := by have := fit.routines;omega
-  have ran := stages s a live p cost report fit (List.finRange (min (cap s) 255)) f ret
+  have valid : BatchPolicy.Valid (p.materialize (live.map UInt8.toFin)) := by
+    apply Control.valid (program := live) (cost := cost)
+    rw [ReleaseDirectory.parse,← DirectorySpans.parse_eq,← DirectoryPosition.parse_eq,parsed]
+    rfl
+  have ran := stages s a live p cost report fit valid (List.finRange (min (cap s) 255)) f ret
   dsimp only at ran ⊢
   rw [ScanDefinitions.active p.routines _ plenty] at ran
-  exact ran
+  simpa only [verify,ScanDefinitions.decision,definitionsUsing,Plan.materialize,List.zip_map'] using ran
 
 end RegScript.NanoBase.MountedDirectory

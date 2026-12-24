@@ -10,19 +10,19 @@ def finish (pending : Option Bool) : Definitions → Option Bool
   | .ready _ => pending
 
 def decision (d : Directory) :=
-  (definitionsUsing frame d).bind (finish (ProgramFrame.accepted (scan d false d.main)))
+  (definitionsUsing frame d).bind (finish (ProgramFrame.accepted (scan d none d.main)))
 
-theorem step (d : Directory) (pending : Option Bool) (body : Bytes) (xs : List Bytes) :
-    let read := fun b => scan d true b
+theorem step (d : Directory) (pending : Option Bool) (body : Nat × Bytes) (xs : List (Nat × Bytes)) :
+    let read := fun b : Nat × Bytes => scan d (some b.1) b.2
     (scanDefinitions summarize read (body::xs)).bind (finish pending) =
       (ProgramFrame.accepted (read body)).bind fun early =>
         if early then some true else (scanDefinitions summarize read xs).bind (finish pending) := by
   dsimp only
   rw [scanDefinitions]
-  cases scan d true body with
+  cases scan d (some body.1) body.2 with
   | invalid | success => rfl
   | code code =>
-    cases scanDefinitions summarize (fun b => scan d true b) xs with
+    cases scanDefinitions summarize (fun b : Nat × Bytes => scan d (some b.1) b.2) xs with
     | none => rfl
     | some out => cases out <;> rfl
 

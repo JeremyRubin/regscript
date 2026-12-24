@@ -46,11 +46,11 @@ private theorem choose_eq (layout : Layout k n) (f : Frame k) (g : Frame n) (h :
   exact congrFun h i
 
 private def records (d : Directory) (live : Bytes) (backing : Thunk Bytes) : ProgramTokens.Reader := fun pc len loops =>
-  if pc+len≤live.length then ProgramTokens.source d false live pc len loops
-  else ProgramTokens.source d false backing.get pc len loops
+  if pc+len≤live.length then ProgramTokens.source d none live pc len loops
+  else ProgramTokens.source d none backing.get pc len loops
 
 private theorem records_eq (d : Directory) (live : Bytes) (backing : Thunk Bytes) (pref : backing.get.take live.length=live) :
-    records d live backing=ProgramTokens.source d false backing.get := by
+    records d live backing=ProgramTokens.source d none backing.get := by
   funext pc len loops
   dsimp only [records]
   split

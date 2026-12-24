@@ -55,13 +55,13 @@ private theorem wire (h sel : UInt8) (tail : Bytes) (width : Nat) (yes no rest :
       | nil => cases hit
       | cons => exact fixed _ _ _ _ _ _ _ hit
 
-private theorem release (d : Directory) (defn : Bool) (n : Nat) (h sel : UInt8) (tail : Bytes) (width : Nat) (yes no rest : Bytes)
+private theorem release (d : Directory) (defn : Option Nat) (n : Nat) (h sel : UInt8) (tail : Bytes) (width : Nat) (yes no rest : Bytes)
     (read : frame d defn n h tail=some (.ordinary (.branch sel width yes no rest))) : tail[0]?=some sel := by
   unfold frame at read
-  by_cases call : h = 92 <;> simp only [call,if_true,if_false] at read
-  · cases tail <;> simp [Option.bind_eq_some_iff] at read
+  by_cases call : h = 92 ∨ h = 94 <;> simp only [call,if_true,if_false] at read
+  · rcases direct_shape read with bad | ⟨_,_,bad,_⟩ <;> cases bad
   by_cases batch : h = 93 <;> simp only [batch,if_true,if_false] at read
-  · simp [Option.bind_eq_some_iff] at read
+  · rcases batch_shape read with bad | ⟨_,_,bad,_⟩ <;> cases bad
   by_cases cond : h = 83 <;> simp only [cond,if_true,if_false] at read
   · cases tail with
     | nil => cases read
@@ -130,7 +130,7 @@ private theorem release (d : Directory) (defn : Bool) (n : Nat) (h sel : UInt8) 
 
 /-- Every scanned IF obtains its conditional source selector from
 exactly the second physical program byte in its own interval. -/
-theorem conditionByte (d : Directory) (mode : Bool) (bytes : Bytes) (pc len depth : Nat) (c : UInt8) (h y z : Nat)
+theorem conditionByte (d : Directory) (mode : Option Nat) (bytes : Bytes) (pc len depth : Nat) (c : UInt8) (h y z : Nat)
     (hit : source d mode bytes pc len depth=.branch c h y z) : bytes[pc+1]?=some c := by
   have local_ : ((bytes.drop pc).take len)[1]?=some c := by
     cases part : (bytes.drop pc).take len with
