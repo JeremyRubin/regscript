@@ -1,0 +1,144 @@
+import BatchHeader
+
+/-! The range check in walk_step, argument shuffle, linked call
+and conversion of COMPLETE to WALK_MORE. -/
+namespace RegScript.RV64.SailProof.WalkBatch
+
+open BatchId
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+def range (op : Alu) (w : Registers) :=
+  put (put w 14 (op.plus (w 15) (2^64-92))) 10 (op.plus 0 2)
+
+def args (op : Alu) (w : Registers) :=
+  let t := put (put w 10 (op.plus (w 18) 0)) 13 (op.plus (w 11) 0)
+  let t := put (put t 11 (op.plus (w 12) 0)) 12 (op.plus (w 15) 0)
+  put t 14 (op.plus 0 0)
+
+def callee (start : Nat) (w : Registers) :=
+  put (args rv (range rv w)) 1 (address (start+367))
+
+structure Branch (code : List Insn) (start : Nat) (l : Site) : Prop where
+  guard : ∀ op w, runSegment code op 3 (start+357) w =
+    let t := range op w
+    if t 10 < t 14 then .tail (address (start+392)) t else .tail (address (start+360)) t
+  setup : ∀ op w, runSegment code op 7 (start+360) w =
+    runSegment code op 2 (start+365) (args op w)
+  target : Replay.callTarget code (start+365) = some (address (l.start-36))
+  result : ∀ op w, runSegment code op 3 (start+367) w =
+    let t := put w 11 (op.plus 0 1)
+    if w 10 = t 11 then .tail (address (start+160)) t else .tail (address (start+547)) t
+  complete : ∀ op w, runSegment code op 1 (start+160) w =
+    .tail (address (start+161)) (put w 10 (op.plus 0 3))
+  stop : ∀ w, runSegment code rv 1 (start+547) w = .tail (address (start+161)) w
+
+def stepStatus (status : Nat) := if status = 1 then 3 else status
+
+variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {l : Site} {start fuel : Nat}
+  {w t : Registers} {m : RAM} {header : UInt8}
+
+/-- Subtraction wraps below 0x5c. Only the three packed call
+headers fall through this unsigned range check. -/
+theorem in_range (w : Registers) (b : UInt8) (hdr : w 15 = b.toNat) :
+    ¬ (range rv w) 10 < (range rv w) 14 ↔ b = 0x5c ∨ b = 0x5d ∨ b = 0x5e := by
+  have values (op : Alu) : range op w 10 = op.plus 0 2 ∧
+      range op w 14 = op.plus (w 15) (2^64-92) := ⟨rfl, rfl⟩
+  rw [(values rv).1, (values rv).2, hdr, ← UInt8.toNat_inj, ← UInt8.toNat_inj, ← UInt8.toNat_inj]
+  change (¬ 2 < (b.toNat + (2^64-92)) % 2^64) ↔
+    b.toNat = 92 ∨ b.toNat = 93 ∨ b.toNat = 94
+  have := b.toNat_lt
+  omega
+
+theorem Branch.call (code : Branch (loadLinked text 0) start l) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (start+357) w m)
+    (hdr : w 15 = header.toNat) (kind : header = 0x5c ∨ header = 0x5d ∨ header = 0x5e) :
+    Link.AtPC text domain s (fuel+10) (l.start-36) (callee start w) m := by
+  have guard := code.guard rv w
+  dsimp only at guard
+  rw [if_neg ((in_range w header hdr).mpr kind)] at guard
+  have enter := hit.then_tail image (by decide) guard
+  have setup := code.setup rv (range rv w)
+  rw [Replay.direct_call code.target] at setup
+  exact enter.then_tail image (by decide) setup
+
+theorem callee_kept (w : Registers) (start : Nat) : Restores w (callee start w) := by
+  intro i other quiet
+  have a : i ≠ 10 := by rintro rfl; contradiction
+  have b : i ≠ 11 := by rintro rfl; contradiction
+  have c : i ≠ 12 := by rintro rfl; contradiction
+  have d : i ≠ 13 := by rintro rfl; contradiction
+  have e : i ≠ 14 := by rintro rfl; contradiction
+  simp [callee, args, range, put, a, b, c, d, e, other]
+
+theorem Branch.resume (code : Branch (loadLinked text 0) start l) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (start+367) t m)
+    (abi : Preserved (callee start w) t) :
+    ∃ u, Restores w u ∧ u 10 = stepStatus (t 10) ∧
+      Link.AtPC text domain s (fuel+4) (start+161) u m := by
+  have keep : Restores w (put t 11 1) := by
+    intro i other quiet
+    have ne : i ≠ 11 := by rintro rfl; contradiction
+    exact (show put t 11 1 i = t i from if_neg ne).trans
+      ((abi i quiet).trans (callee_kept w start i other quiet))
+  have step := code.result rv t
+  dsimp only at step
+  rw [show put t 11 (rv.plus 0 1) 11 = 1 from rfl] at step
+  unfold stepStatus
+  split
+  · rename_i complete
+    rw [if_pos complete] at step
+    have resume := hit.then_tail image (by decide) step
+    refine ⟨put (put t 11 1) 10 3, ?_, rfl,
+      resume.then_tail image (by decide) (code.complete rv _)⟩
+    intro i other quiet
+    have ne : i ≠ 10 := by rintro rfl; contradiction
+    exact (show put (put t 11 1) 10 3 i = put t 11 1 i from if_neg ne).trans (keep i other quiet)
+  · rename_i stop
+    rw [if_neg stop] at step
+    have last := hit.then_tail image (by decide) step
+    exact ⟨_, keep, rfl, last.then_tail image (by decide) (code.stop _)⟩
+
+/-- Start at the unsigned range check, before any call arguments
+have been moved. Finish at the walk_step restore sequence. -/
+theorem Branch.scan (code : Branch (loadLinked text 0) start l) (image : Link.Image text)
+    (headers : Batch.HeaderScan text l)
+    {d p table origin loops : Nat} {memory : ReleaseControl.Bytes} {r : CSource.Reader}
+    {dir : ReleaseControl.Directory} {current : Option Nat}
+    (hit : Link.AtPC text domain s fuel (start+357) w m)
+    (hdr : w 15 = header.toNat) (scan : w 11 = 1)
+    (kind : header = 0x5c ∨ header = 0x5d ∨ header = 0x5e)
+    (h : Batch.Call domain (callee start w) m d (start+367)) (live : r.Live memory (2^64-1))
+    (input : Batch.Operands domain (callee start w) d p r.len m (r.unread memory))
+    (restore : header = 0x5e → Batch.GuardReads domain (callee start w) m d ∧
+      (current = none → Batch.callCount m d = 0))
+    (loaded : Batch.Loaded domain (callee start w) m d p table origin dir current)
+    (bindings : Batch.Bindings domain (callee start w) d dir.cursorBanks.length m) :
+    let status := Batch.frameStatus (ReleaseControl.frame dir current loops header (r.unread memory))
+    ∃ cost u a, Restores w u ∧ u 10 = stepStatus status ∧
+      Link.AtPC text domain s (fuel+10+cost+4) (start+161) u a ∧
+      Batch.Outside (callee start w) a m := by
+  have arg : callee start w 12 = header.toNat := by
+    change rv.plus (w 15) 0 = _
+    rw [hdr]
+    exact Nat.mod_eq_of_lt (by have := header.toNat_lt; omega)
+  have mode : callee start w 13 = 1 := by
+    change rv.plus (w 11) 0 = _
+    rw [scan]
+    rfl
+  obtain ⟨t, setup, entry, covered⟩ := code.call image hit hdr kind
+  obtain ⟨cost, z, a, abi, status, ⟨cpu, steps, done⟩, outside⟩ :=
+    headers (loops := loops) entry covered h live input arg mode rfl kind restore loaded bindings
+  have back : Link.AtPC text domain s (fuel+10+cost) (start+367) z a :=
+    ⟨cpu, setup.append steps, done⟩
+  obtain ⟨u, kept, value, finished⟩ := code.resume image back abi
+  exact ⟨cost, u, a, kept, value.trans (congrArg stepStatus status), finished, outside⟩
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof.WalkBatch

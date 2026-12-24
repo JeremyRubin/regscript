@@ -1,7 +1,7 @@
 import Checked
 import ReplayImage
 import BatchExecute
-import BatchHeader
+import WalkBatch
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -148,6 +148,23 @@ theorem batch_scan_total : Batch.TotalScan text site :=
 
 theorem batch_scan_headers : Batch.HeaderScan text site :=
   first_id.headers batch_scan_code push.toGuard
+
+/-- The later of the two batch_visit call pairs proposes walk_step.
+The checks below would fail if the setup or target did not match. -/
+def walkStart : Nat :=
+  let calls := Replay.proposed.filter fun t => t.dest == site.start-36
+  (calls.getLast?.map Transfer.pc).getD 0 - 365
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_batch_branch : WalkBatch.Branch code walkStart site := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro w; rfl
 
 end
 
