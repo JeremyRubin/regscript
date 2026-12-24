@@ -1,5 +1,6 @@
 """Check the RV64 instruction and image proofs with the project's Lean toolchain."""
 
+from argparse import ArgumentParser
 import os
 from pathlib import Path
 import re
@@ -35,50 +36,115 @@ def source(module):
                                     "blob", f"{rev}:{path}"], cwd=BUILD / package)
 
 
-def slice_instructions():
+def slice_instructions(src, *, memory=False):
     """Retain whole generated declarations and their original namespace opens."""
-    src = source("LeanRV64D.InstsEnd")
     start = src.index(b"set_option maxHeartbeats")
     stop = src.index(b"noncomputable def encdec_backwards ")
     result = b"import LeanRV64D.Arithmetic\nimport LeanRV64D.BaseInsts\n\n" + src[start:stop]
-    for op in ("UTYPE", "SHIFTIWOP", "SHIFTIOP", "RTYPEW", "RTYPE", "MUL",
-               "JALR", "JAL", "ITYPE", "DIV", "BTYPE", "ADDIW"):
+    families = ("UTYPE", "SHIFTIWOP", "SHIFTIOP", "RTYPEW", "RTYPE", "MUL",
+                "JALR", "JAL", "ITYPE", "DIV", "DIVW", "BTYPE", "ADDIW")
+    if memory:
+        families = ("LOAD", "STORE")
+        result = b"import Execution.Flat\n" + src[start:stop] + b"\nnamespace Flat\n"
+    for op in families:
         start = src.index(b"\ndef execute_" + op.encode() + b" ") + 1
         stop = src.index(b"\n\n", start)
         result += src[start:stop + 2]
-    return result
+
+    # Keep the operand order from the upstream dispatcher. Fail closed
+    # if an arm moves, spans lines or no longer calls its own handler.
+    start = src.index(b"\ndef execute (merge_var : instruction)") + 1
+    dispatch = src[start:src.index(b"\n\n", start)].splitlines()
+    name = b"execute_flat" if memory else b"execute_subset"
+    result += b"def " + name + b" (merge_var : instruction) : SailM ExecutionResult := do\n"
+    result += b"  match merge_var with\n"
+    for op in families:
+        name = op.encode()
+        arm, = (line for line in dispatch if line.startswith(b"  | ." + name + b" "))
+        if b"=> (execute_" + name + b" " not in arm or not arm.endswith(b")"):
+            raise ValueError(f"unexpected Sail dispatcher arm for {op}")
+        result += arm + b"\n"
+    if memory:
+        return result + b"  | other => execute_subset other\n"
+    return result + b"  | _ => throw Error.Exit\n"
+
+
+def decoder_prefix(src):
+    """Retain every test in order through DIVW, with an arbitrary fallback."""
+    imports = ("BaseInsts", "MextInsts", "ZaamoInsts", "ZicbopInsts", "ZihintntlTypes")
+    header = b"".join(b"import LeanRV64D." + name.encode() + b"\n" for name in imports)
+    start = src.index(b"set_option maxHeartbeats")
+    decl = src.index(b"noncomputable def encdec_backwards (arg_ : (BitVec 32)) : SailM instruction := do\n")
+    body = src.index(b"\n", decl) + 1
+    end = src.index(b"| none =>", src.index(b"(DIVW\n", body)) + len(b"| none =>")
+    prefix = src[body:end]
+    if not src[end:].lstrip().startswith(b"(do\n") or not re.search(
+            rb"\| \.some result =>\s+\(pure result\)\s+\| none =>$", prefix):
+        raise ValueError("expected the fallback after the Sail DIVW decoder")
+
+    # Expose the extension query for specialization proofs. The statement
+    # of Decodes supplies the actual upstream function. Only the final
+    # none arm is replaced, closing the enclosing do blocks.
+    depth = prefix.count(b"(") - prefix.count(b")")
+    return (header + src[start:decl] +
+            b"noncomputable def decode_through_divw (currentlyEnabled : extension -> SailM Bool) "
+            b"(arg_ : BitVec 32) (rest : SailM instruction) : SailM instruction := do\n" +
+            prefix + b" rest" + b")" * depth + b"\n")
 
 
 def check(work):
-    # Lean sees only these freshly built modules and its standard library.
-    def compile_module(name, data):
-        path = work / (name.replace(".", "/") + ".lean")
-        if path.with_suffix(".olean").exists():
+    # Only the newly built modules and the standard library are visible
+    # to Lean. Elaborate local files in place so Clang imports can find
+    # the translation unit relative to lean-toolchain.
+    sail = LEAN / "sail"
+    generated = source("LeanRV64D.InstsEnd")
+    special = {
+        "SailSlice": slice_instructions(generated),
+        "FlatSlice": slice_instructions(generated, memory=True),
+        "SailDecoder": decoder_prefix(generated),
+    }
+    checked = set()
+
+    def compile_module(name):
+        if name in checked:
             return
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        for dep in re.findall(rb"^import ((?:Sail|LeanRV64D)\b[\w.]*)", data, re.MULTILINE):
+        relative = Path(name.replace(".", "/") + ".lean")
+        output = (work / relative).with_suffix(".olean")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        package = name.split(".")[0]
+        if package in SOURCES or name in special:
+            root = work
+            path = root / relative
+            data = source(name) if package in SOURCES else special[name]
+            path.write_bytes(data)
+        else:
+            root = LEAN if package == "RegScript" else sail
+            path = root / relative
+            data = path.read_bytes()
+        for dep in re.findall(rb"^import ([\w.]+)", data, re.MULTILINE):
             module = dep.decode()
-            compile_module(module, source(module))
+            if module.split(".")[0] not in ("Lean", "Init", "Std"):
+                compile_module(module)
         print(f"Checking {name}", flush=True)
-        subprocess.run(["lean", "-j2", "--tstack=400000", f"--root={work}",
-                        "-o", path.with_suffix(".olean"), path], cwd=LEAN,
+        subprocess.run(["lean", "-j2", "--tstack=400000", f"--root={root}",
+                        "-o", output, path], cwd=LEAN,
                        env={**os.environ, "LEAN_PATH": str(work)}, check=True)
+        checked.add(name)
 
-    compile_module("RegScript.RV64", (LEAN / "RegScript/RV64.lean").read_bytes())
-    compile_module("SailSlice", slice_instructions())
-    compile_module("SailBridge", (LEAN / "sail/SailBridge.lean").read_bytes())
-
-    for module in ("RVImage", "RVLeaves", "RVLinkedImages"):
-        compile_module(f"RegScript.{module}", (LEAN / f"RegScript/{module}.lean").read_bytes())
-    for folder in ("Load", "Reserve"):
-        compile_module(f"RegScript.RV.{folder}.Image",
-                       (LEAN / f"RegScript/RV/{folder}/Image.lean").read_bytes())
-    compile_module("SailImages", (LEAN / "sail/SailImages.lean").read_bytes())
+    for path in sorted(sail.rglob("*.lean")):
+        compile_module(".".join(path.relative_to(sail).with_suffix("").parts))
 
 
 if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, help="keep the checked modules in a new directory")
+    args = parser.parse_args()
     BUILD.mkdir(parents=True, exist_ok=True)
     fetch()
-    with tempfile.TemporaryDirectory(dir=BUILD) as temp:
-        check(Path(temp))
+    if args.output:
+        work = args.output.resolve()
+        work.mkdir(parents=True)
+        check(work)
+    else:
+        with tempfile.TemporaryDirectory(dir=BUILD) as temp:
+            check(Path(temp))

@@ -120,6 +120,23 @@ private theorem ltU_eq (x y : Word) :
   simp only [Int.ofNat_lt]
   split <;> rename_i h <;> simp only [h, decide_true, decide_false] <;> rfl
 
+private theorem ltS_eq (x y : Word) :
+    (zero_extend (m := 64) (bool_to_bit (zopz0zI_s x y))).toNat =
+      rv.ltU (rv.signedKey x.toNat) (rv.signedKey y.toNat) := by
+  change (zero_extend (m := 64) (bool_to_bit (decide (x.toInt < y.toInt)))).toNat =
+    if rv.signedKey x.toNat < rv.signedKey y.toNat then 1 else 0
+  have hx := signedKey_eq x
+  have hy := signedKey_eq y
+  split
+  · rw [decide_eq_true (by omega : x.toInt < y.toInt)]
+    rfl
+  · rw [decide_eq_false (by omega : ¬ x.toInt < y.toInt)]
+    rfl
+
+theorem slt_eq : execute_RTYPE b a d .SLT =
+    binary a b d (fun x y => rv.ltU (rv.signedKey x) (rv.signedKey y)) :=
+  viaBinary _ rfl ltS_eq
+
 theorem sltu_eq : execute_RTYPE b a d .SLTU = binary a b d rv.ltU :=
   viaBinary _ rfl ltU_eq
 
@@ -220,6 +237,13 @@ theorem xori_eq :
   intro x
   rw [BitVec.toNat_xor, signExtend (by decide)]
   rfl
+
+theorem slti_eq :
+    execute_ITYPE i a d .SLTI = unary a d
+      (fun x => rv.ltU (rv.signedKey x) (rv.signedKey (rv.signed 12 i.toNat))) := by
+  apply viaUnary (fun x => zero_extend (m := 64) (bool_to_bit (zopz0zI_s x (i.signExtend 64)))) rfl
+  intro x
+  rw [ltS_eq, signExtend (by decide)]
 
 theorem sltiu_eq :
     execute_ITYPE i a d .SLTIU = unary a d (fun x => rv.ltU x (rv.signed 12 i.toNat)) := by
@@ -440,6 +464,19 @@ theorem mul_eq :
   rw [lowProduct, BitVec.ofInt_mul, BitVec.ofInt_toInt, BitVec.ofInt_toInt, BitVec.toNat_mul]
   rfl
 
+theorem mulhu_eq :
+    execute_MUL b a d ⟨.High, .Unsigned, .Unsigned⟩ = binary a b d rv.mulHigh := by
+  apply viaBinary (fun x y =>
+    (Sail.get_slice_int 128 ((x.toNat : Int) * y.toNat) 0).extractLsb 127 64) rfl
+  intro x y
+  have fits : x.toNat * y.toNat < 2^128 := by
+    rw [show 128 = 64 + 64 by rfl, Nat.pow_add]
+    exact Nat.mul_lt_mul_of_lt_of_lt x.isLt y.isLt
+  change _ = x.toNat * y.toNat / 2^64
+  simp only [← Int.natCast_mul, Sail.get_slice_int, BitVec.extractLsb, BitVec.extractLsb',
+    BitVec.toNat_ofNat, BitVec.ofInt_natCast, Nat.shiftRight_eq_div_pow]
+  omega
+
 private theorem quotient (x y : Word) :
     (Sail.get_slice_int 64 (if ((y.toNat : Int) == 0) then -1
       else Int.tdiv x.toNat y.toNat) 0).toNat = rv.divide x.toNat y.toNat := by
@@ -458,6 +495,31 @@ private theorem quotient (x y : Word) :
 
 theorem divu_eq : execute_DIV b a d true = binary a b d rv.divide :=
   viaBinary _ rfl quotient
+
+private theorem quotientWord (x y : BitVec 32) :
+    (Sail.get_slice_int 32 (if ((y.toNat : Int) == 0) then -1
+      else Int.tdiv x.toNat y.toNat) 0).toNat =
+      if y.toNat = 0 then 2^32-1 else x.toNat / y.toNat := by
+  by_cases hy : y.toNat = 0
+  · simp only [hy, Int.natCast_zero, beq_self_eq_true, if_true]
+    decide
+  · have hl := Nat.lt_of_le_of_lt (Nat.div_le_self x.toNat y.toNat) x.isLt
+    have hn : (y.toNat : Int) ≠ 0 := by omega
+    simp only [beq_iff_eq, hn, hy, if_false, Int.natCast_tdiv_eq_ediv, ← Int.natCast_ediv,
+      Sail.get_slice_int, BitVec.extractLsb', BitVec.toNat_ofNat, BitVec.ofInt_natCast,
+      Nat.shiftRight_zero]
+    rw [Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hl (show 2^32 ≤ 2^(0+32+1) by decide)),
+      Nat.mod_eq_of_lt hl]
+
+theorem divuw_eq : execute_DIVW b a d true = binary a b d rv.divideWord := by
+  apply viaBinary (fun x y =>
+    let lo := (x.extractLsb 31 0).toNat
+    let den := (y.extractLsb 31 0).toNat
+    (Sail.get_slice_int 32 (if ((den : Int) == 0) then -1 else Int.tdiv lo den) 0).signExtend 64) rfl
+  intro x y
+  rw [signExtend (by decide), quotientWord]
+  simp only [BitVec.extractLsb, BitVec.extractLsb', BitVec.toNat_ofNat, Nat.shiftRight_zero]
+  rfl
 
 end
 
