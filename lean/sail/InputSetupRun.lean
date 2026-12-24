@@ -65,8 +65,10 @@ theorem SetupCode.run (code : SetupCode (loadLinked text 0) start)
     Link.ThroughFills text domain (fun back => ∃ t a,
       Link.AtPC text domain back 23 (start+253) t a ∧ Fixed base caller t ∧
       t 21 = w 21 ∧ t 10 = rv.signed 32 ticks.toNat ∧ SetupWrites base a m ∧
-      SetupFields a base p wire len ticks ∧
+      SetupFields a base p wire len (w 21) ticks ∧
       a = setupRAM m base p (w 20) stream len wire (w 21) ticks) s := by
+  obtain ⟨n, eq, _⟩ := ready.gprs 20
+  have size : w 21 < 2^64 := by change n.toNat = w 21 at eq; rw [← eq]; exact n.isLt
   apply code.fill image ready ram stack fixed auth
   intro back u ready ram same
   have initialized := code.initialize image ready ram same stack fixed arg workspace descriptor
@@ -82,7 +84,7 @@ theorem SetupCode.run (code : SetupCode (loadLinked text 0) start)
     (fixed.machine same stream len p) leaf slot nonnull mapped tick
   have fits : len < 2^64 := length ▸ read_fits m 8 _
   exact .done ⟨t, _, reached, live, bytes.trans (same 21 (by decide) rfl), loaded,
-    setupRAM.keep, setupRAM.fields workspace program fits, rfl⟩
+    setupRAM.keep, setupRAM.fields workspace program fits size, rfl⟩
 
 end
 

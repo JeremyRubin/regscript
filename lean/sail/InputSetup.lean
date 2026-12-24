@@ -13,7 +13,7 @@ set_option maxHeartbeats 1200000
 def SetupWrites (base : Nat) (a m : RAM) : Prop :=
   ∀ k, (k < base+64 ∨ base+424 ≤ k) → a k = m k
 
-structure SetupFields (m : RAM) (base p wire len : Nat) (ticks : UInt32) : Prop where
+structure SetupFields (m : RAM) (base p wire len bytes : Nat) (ticks : UInt32) : Prop where
   workspace32 : readLE m 8 (base+32) = p
   workspace : readLE m 8 (base+64) = p
   spent : readLE m 4 (base+80) = 0
@@ -26,6 +26,7 @@ structure SetupFields (m : RAM) (base p wire len : Nat) (ticks : UInt32) : Prop 
   ordinal : readLE m 1 (base+136) = 0
   inactive : readLE m 1 (base+137) = 0
   program : readLE m 8 (base+144) = wire
+  programLength : readLE m 8 (base+152) = bytes
   wire : readLE m 8 (base+424) = wire
 
 variable {base : Nat} {m a z : RAM}

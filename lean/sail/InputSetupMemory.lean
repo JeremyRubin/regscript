@@ -55,13 +55,13 @@ theorem setupRAM.keep :
   exact machineRAM.keep k away
 
 theorem setupRAM.fields (workspace : readLE m 8 (base+32) = p)
-    (program : readLE m 8 (base+424) = wire) (fits : len < 2^64) :
-    SetupFields (setupRAM m base p env stream len wire bytes ticks) base p wire len ticks := by
+    (program : readLE m 8 (base+424) = wire) (fits : len < 2^64) (size : bytes < 2^64) :
+    SetupFields (setupRAM m base p env stream len wire bytes ticks) base p wire len bytes ticks := by
   have pf : p < 256^8 := workspace ▸ read_fits m 8 _
   have wf : wire < 256^8 := program ▸ read_fits m 8 _
   have tf : ticks.toNat < 256^4 := ticks.toNat_lt
   refine ⟨(setupRAM.keep.read 8 32 (by decide)).trans workspace, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, (setupRAM.keep.read 8 424 (by decide)).trans program⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, (setupRAM.keep.read 8 424 (by decide)).trans program⟩
   all_goals
     simp (disch := omega) only [setupRAM, machineRAM, Verifier.read_disjoint, read_store,
       clearedRAM.zero]

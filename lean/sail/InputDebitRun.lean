@@ -30,6 +30,7 @@ structure Funded (domain : Nat → Prop) (s : Cpu) (r t : Registers)
   machine : t 10 = base+64
   arg : t 11 = wire
   origin : readLE m 8 (t 10+80) = wire
+  programLength : readLE m 8 (t 10+88) = program.length
   outer : readLE m 1 (t 10+72) = 0
   inactive : readLE m 1 (t 10+73) = 0
   dispatches : readLE m 4 (t 10+24) = 0
@@ -43,7 +44,7 @@ theorem PooledFrame.charge (h : PooledFrame domain base r m)
     (hit : Link.AtPC text domain s fuel (inputBase+253) w m)
     (fixed : Fixed base (args r) w)
     (length : w 21 = program.length) (loaded : w 10 = rv.signed 32 ticks.toNat)
-    (fields : SetupFields m base p wire len ticks)
+    (fields : SetupFields m base p wire len program.length ticks)
     (layout : Layout domain base p wire slots width program dataAddress rodata m) :
     if Compute.entry program.length ≤ ticks.toNat then
       Funded domain s r (debitRegs w inputBase wire) (debitRAM m base program.length ticks)
@@ -64,7 +65,7 @@ theorem PooledFrame.charge (h : PooledFrame domain base r m)
       (debitRegs.size length layout.short inputBase wire) fields.workspace enough
     obtain ⟨stack, gap⟩ := safe.moveSpace held.sp machine
     refine ⟨next, input, safe.space held.sp machine, stack, gap, ?_, machine, rfl,
-      ?_, ?_, ?_, ?_, ?_, ?_, h.keep (fun k _ _ away => same k away)
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, h.keep (fun k _ _ away => same k away)
         (h.retain fun k away => same k (by omega)), held,
       (same.read 8 32 (by decide)).trans fields.workspace32⟩
     · constructor
@@ -73,6 +74,7 @@ theorem PooledFrame.charge (h : PooledFrame domain base r m)
       rw [input.machine, machine]
       exact (debitRAM.read 8 120 (by decide)).trans fields.pos
     · rw [machine]; exact (debitRAM.read 8 144 (by decide)).trans fields.program
+    · rw [machine]; exact (debitRAM.read 8 152 (by decide)).trans fields.programLength
     · rw [machine]; exact (debitRAM.read 1 136 (by decide)).trans fields.ordinal
     · rw [machine]; exact (debitRAM.read 1 137 (by decide)).trans fields.inactive
     · rw [machine]; exact (debitRAM.read 4 88 (by decide)).trans fields.dispatches

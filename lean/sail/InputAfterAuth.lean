@@ -63,6 +63,7 @@ theorem PooledFrame.afterAuth (h : PooledFrame domain base r m)
   apply setup.map
   rintro back ⟨t, a, hit, held, count, loaded, same, fields, _⟩
   have frame := h.keep (fun k _ _ away => same k away) (h.retain fun k away => same k (by omega))
+  rw [size] at fields
   have step := frame.charge hit held (count.trans size) loaded fields (layout.keep same.frame)
   unfold AfterAuth
   by_cases enough : Compute.entry program.length ≤ ticks.toNat
