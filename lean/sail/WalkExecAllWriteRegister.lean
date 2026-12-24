@@ -1,0 +1,105 @@
+import WalkExecAllConstantWriter
+import WalkExecAllMoveStep
+
+/-! The main walker has no shadowed registers. For a resident write
+  the only changes outside the cell are below the caller's SP. -/
+namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+variable {e : Main} {slots lengths storage writer pc cell p : Nat} {st : State}
+  {s : Cpu} {u : Registers} {m : RAM} {b : UInt8} {xs : Bytes}
+
+theorem WriteCall.register
+    (call : WriteCall e s u m writer pc (b.toNat%16) p xs)
+    (image : Link.Image e.text) (code : PolicyOp.Move.Writer (loadLinked e.text 0) writer cell)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (data : Cells e lengths storage st m)
+    (sp : e.v 2-704 ≤ u 2 ∧ u 2+40 ≤ e.v 2)
+    (source : xs.length ≠ 0 → p+xs.length ≤ e.v 2-768 ∨ e.v 2 ≤ p)
+    (small : b.toNat%16 < 15) (fits : xs.length ≤ e.width) :
+    Link.ThroughMoves e.text e.domain (fun back => ∃ r,
+      Batch.CallResult e.text e.domain back u pc r true ∧
+      CellWrites e.v e.workspace e.width (b.toNat%16) r m ∧
+      (∀ i, u 2 ≤ i → i < e.v 2 → r i = m i) ∧
+      CallRegisters e.v r e.workspace e.width (copyFile st.registers b xs)) s := by
+  obtain ⟨_, hit⟩ := call.hit
+  have bound := Nat.le_trans fits arena.widthBound.2
+  obtain ⟨t, kept, arg, next⟩ := code.route.enter image hit (call.dst ▸ small) (call.len ▸ bound)
+  have top := arg 2 (by decide) (by decide)
+  have := space.room
+  have := space.cells
+  have := entry.top
+  have := entry.high
+  have := entry.room
+  have := entry.machine
+  have frame : CellWrite.Stack e.domain t pc := by
+    refine ⟨?_, (arg 1 (by decide) (by decide)).trans call.link, by omega, ?_⟩
+    · intro i
+      by_cases physical : 0 < i ∧ i < 32
+      · obtain ⟨_, _, ready, _⟩ := next
+        obtain ⟨word, eq, _⟩ := ready.gprs ⟨i-1, by omega⟩
+        change word.toNat = t (i-1+1) at eq
+        rw [Nat.sub_add_cancel physical.1] at eq
+        rw [← eq]
+        exact word.isLt
+      rw [arg _ (by omega) (by omega)]
+      exact call.fits i
+    intro k lo hi
+    unfold CellWrite.base at lo hi
+    by_cases old : e.v 2-256 ≤ k
+    · exact entry.stack k old (by omega)
+    exact space.mapped k (by omega) (by omega)
+  have request : CellWrite.Request e.domain t pc m (e.v 10) (poolBase e.v)
+      (b.toNat%16) p xs.length 0 := by
+    unfold poolBase
+    exact ⟨frame, (arg 10 (by decide) (by decide)).trans call.machine,
+      (arg 11 (by decide) (by decide)).trans call.dst,
+      (arg 12 (by decide) (by decide)).trans call.ptr,
+      (arg 13 (by decide) (by decide)).trans call.len, small, bound,
+      ⟨by omega, fun k lo hi => entry.mapped k (by omega) (by omega),
+        .inr (by omega), data.regs.fields.pool⟩, by omega,
+      ⟨by omega, fun k lo hi => entry.stack k (by omega) (by omega),
+        .inr (by omega), data.clear⟩⟩
+  have resident : CellWrite.Resident e.domain t m (e.v 10) e.workspace e.width := by
+    have room := arena.room
+    unfold workspaceSize at room
+    exact ⟨⟨by omega, fun k lo hi => entry.mapped k (by omega) (by omega), .inr (by omega),
+      data.regs.fields.pointer⟩, ⟨by omega, fun k lo hi =>
+        arena.mapped k lo (by unfold workspaceSize; omega), by unfold CellWrite.base; omega⟩,
+      data.regs.fields.size, arena.widthBound.1, arena.widthBound.2⟩
+  have input (live : xs.length ≠ 0) : CellWrite.Region e.domain t p xs.length := by
+    have := source live
+    exact ⟨Nat.le_of_lt call.value.room, call.value.mapped, by unfold CellWrite.base; omega⟩
+  have run := code.resident.run code.layout code.select image next request resident input
+    (by simp) fits
+  let r := CellWrite.residentRAM (CellWrite.saved t m) e.workspace e.width (b.toNat%16) p xs.length
+  have writes : CellWrites e.v e.workspace e.width (b.toNat%16) r m :=
+    .resident space.room (by omega) fits
+  apply run.map
+  rintro back ⟨_, _, abi, ok, done⟩
+  refine ⟨r, ⟨_, _, kept.trans abi, ok, done⟩, writes, ?_,
+    writes.registers small arena space entry data.regs (by simp [ordinarySlot, data.clear])
+      fits (CellWrite.residentRAM.length bound) ?_⟩
+  · intro i lo hi
+    have := CellWrite.residentBound (width := e.width) small
+    unfold r
+    rw [CellWrite.residentRAM.keep (by unfold CellWrite.residentPtr; omega) (by omega)]
+    exact CellWrite.saved.keep frame.room (.inr (by omega))
+  intro i byte found
+  unfold r
+  rw [CellWrite.residentRAM.source small frame input i (List.getElem?_eq_some_iff.mp found).choose]
+  have value := call.value.bytes i byte found
+  simp only [readLE, Nat.mul_zero, Nat.add_zero] at value
+  exact UInt8.toNat_inj.mp value
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
