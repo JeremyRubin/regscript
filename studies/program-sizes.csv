@@ -25,6 +25,7 @@ finney384-explicit,354,172,166,166
 introspection-vault-trigger,309,265,259,259
 introspection-vault-withdraw,114,123,,114
 introspection-vault-recover,117,126,,117
+introspection-vault-quine,281,291,,281
 introspection-matt-counter,182,183,176,176
 introspection-caboose-counter,145,141,134,134
 wots,90,99,,90

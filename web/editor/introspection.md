@@ -23,9 +23,22 @@ spender supplied the right data and is paying the outputs the vault allows.
 - **Recover.** Either the vault or the pending output can pay a fixed
   recovery destination immediately. [Run recovery](../playground.html?example=introspection-vault-recover)
 
+A second [vault trigger](../playground.html?example=introspection-vault-quine)
+builds the same delayed withdrawal leaf from its own authenticated
+instructions. `CODEBLOCK` names the opening and digest check that the
+trigger also executes. `DEADCODE` holds the delay and payout instructions
+needed only by the withdrawal. `SLICE ... PROGRAM` reads those four parts;
+`JOIN` inserts the chosen payout key, and `SPECSTR TapLeaf` supplies the
+hash tag. Step past `JOIN` in the debugger to inspect the leaf preimage.
+This version uses 281 raw program bytes, compared with 309 for the
+literal trigger. The literal trigger still has the smaller compressed
+program item, 259 bytes versus 281 raw bytes for the new variant.
+The published withdrawal fixture spends the literal trigger's output;
+the new trigger signs a separate transaction with the same pending script.
+
 `OP_VAULT` does the leaf replacement and value accounting inside one
 opcode, and the Tapscript withdrawal checks a delay and a CTV hash. In
-the current RegScript vault, the trigger carries most of the withdrawal
+the comparison RegScript vault, the trigger carries most of the withdrawal
 program as a literal, and the withdrawal rebuilds a digest that commits
 to the funding coin. Those are the main reasons the Tapscript vault is
 smaller in this comparison. [BIP 345](https://bitcoin.org/bip/345/)

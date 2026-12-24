@@ -410,7 +410,27 @@ for (const {id} of examples.filter(example => example.kind === "introspection"))
 const trigger = introspection.get("introspection-vault-trigger");
 const withdraw = introspection.get("introspection-vault-withdraw");
 const recover = introspection.get("introspection-vault-recover");
+const vaultQuine = introspection.get("introspection-vault-quine");
+const {assembly: quineSource} = await readFixture("introspection-vault-quine");
+const {sourceAt: quineSourceAt} = assembleWithMap(quineSource);
+const joinSource = quineSource.indexOf("JOIN r13 r12 r10 r3 r5 r7 r8;");
+assert.ok(joinSource >= 0);
+let joinStep;
+for (let step = 0, count = runner.run(vaultQuine).dispatches; step < count; step++) {
+  if (quineSourceAt(runner.debug(vaultQuine, step).offset)?.from === joinSource) {
+    joinStep = step;
+    break;
+  }
+}
+assert.notEqual(joinStep, undefined);
+assert.ok(withdraw.program.length < 253);
+const leafPreimage = "da" + withdraw.program.length.toString(16).padStart(2, "0")
+  + Buffer.from(withdraw.program).toString("hex");
+assert.equal(runner.debug(vaultQuine, joinStep + 1).registers[13], leafPreimage,
+             "the trigger reconstructs the complete delayed withdrawal leaf");
 const triggerTx = trigger.context;
+assert.equal(vaultQuine.context.outputHex, triggerTx.outputHex,
+             "both triggers commit to the same pending withdrawal and recovery leaves");
 const pendingOutpoint = hash(hash(Buffer.concat([
   little32(triggerTx.version), hex("01" + triggerTx.outpointHex + "00"), little32(triggerTx.sequence),
   hex("01" + triggerTx.outputHex), little32(triggerTx.lockTime),

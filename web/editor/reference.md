@@ -490,6 +490,10 @@ program, including the `SLICE` instruction itself. This bytecode quine
 uses `SIZE` to check that the copy has the program's full length. It
 needs no witness; select **Finish** to see the 13 program bytes in `r0`.
 
+The [vault successor example](../playground.html?example=introspection-vault-quine)
+uses the same program reads to build a delayed withdrawal leaf from
+instructions that the trigger executes and others stored in `DEADCODE`.
+
 ### Slice widths, paths and signature hashes
 
 Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.

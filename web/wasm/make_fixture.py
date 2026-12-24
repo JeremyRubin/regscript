@@ -187,6 +187,12 @@ def build(directory):
                            dict(assembly=source, streamHex=stream, leafVersion=DEQUE_LEAF_VERSION))
                 entries.append(dict(id=key, group="Embedded programs", doc="web/editor/reference", kind="local",
                                     label=label, description=description, regscriptOnly=True))
+            key = "introspection-vault-quine"
+            write_json(directory / (key + ".json"), fixtures.pop(key))
+            entries.append(dict(id=key, group="Embedded programs", doc="web/editor/introspection",
+                                kind="introspection", regscriptOnly=True,
+                                label="7 · Build a vault withdrawal",
+                                description="Reuse this trigger’s own instructions and embedded code to build its delayed withdrawal leaf."))
         for doc, examples in documents:
             for key, label, description in examples:
                 write_json(directory / (key + ".json"), fixtures.pop(key))
