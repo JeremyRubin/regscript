@@ -57,7 +57,14 @@ the reader at the exact suffix. This also tests an indirect jump.
 The word at `0x1b084` holds `0x11ec8` in the release and `0x1223c`
 after reordering. The proof checks each
 word against its own image and reaches the same code relative to
-`walk_step`. At an exhausted range both links check the
+`walk_step`. Both links also check all fourteen entries in the
+[first packed switch](../../lean/sail/WalkSwitch.lean). For example,
+high nibbles 8 and 15 both select the return at `0x11dc4` in the
+release image and `0x12138` in the reordered image. [Packed execution](../../lean/sail/WalkPacked.lean) reaches
+that return after a successful debit. An [ordinary early marker](../../lean/sail/WalkFlat.lean)
+returns before the balance check.
+
+At an exhausted range both links check the
 [execution](../../lean/sail/WalkNative.lean) and
 [preflight](../../lean/sail/WalkPreflight.lean) continuations,
 including the adjacent IF arm, parent return and REPEAT back-edge.

@@ -399,6 +399,37 @@ The directory, cursor bindings and RESTORE fields must hold in the
 memory calculated by the five saves and the single position update.
 These are explicit input conditions on RAM.
 
+## When does the walk debit a header?
+
+For a live reader, both [linked entry points](VerifierWalk.lean)
+use the pointer to the deque state after saving the five registers
+and incrementing the reader position. A null pointer selects the
+ordinary format. The distinction matters even for the same byte.
+
+| Header | Scan | Execution with no budget | Execution with budget |
+| --- | --- | --- | --- |
+| Ordinary early marker | Return 2 | Return 2 | Return 2 without charging |
+| Packed `8x`, `fx`, `cf` | Return 2 | Return 0 | Charge one, return 2 |
+| Other headers | Dispatch | Return 0 | Charge one, dispatch |
+
+[Ordinary early markers](WalkMarker.lean) are `2x`, `8x`, `fx`,
+`51` through `5f` and `cf`. [`walk_flat.run`](WalkFlat.lean)
+checks that decision against `Wire.CHeader.action` for every byte
+and against `Wire.frame` for early success. [The debit](WalkDebit.lean)
+checks `CSource.Charge.debit` and the three 32-bit stores, including
+wraparound of spent work and dispatch count. Zero balance returns
+before the other counters are read.
+
+[`walk_packed.scan` and `.execute`](WalkPacked.lean) cover all
+256 bytes through [the first switch](WalkSwitch.lean). They return
+to the caller on immediate success, with agreement from
+`ReleaseControl.frame` for any suffix. For the other funded or
+scanned bytes they establish the selected handler PC, the live
+frame and the registers preserved so far. The switch includes the
+two direct branches, the unsigned bounds check and all fourteen
+signed table loads. The caller supplies mapped data and separation
+from the stack, reader position and any debit stores.
+
 ## What happens at the end of a range?
 
 The [linked continuation proofs](VerifierWalk.lean) start at
@@ -434,9 +465,9 @@ recover the unsigned start offset when the body length fits.
   Revisiting requires a bounded body ending at the active limit.
   On exit, a saved outer ordinal must agree with any enclosing slot.
 
-The execution theorem leaves the VM payload opaque. These results
-cover exhausted ranges and the call scans above. Other live headers,
-call execution and the surrounding driver still require proofs.
+The execution theorem leaves the VM payload opaque. The remaining
+live handlers, call execution and the surrounding driver still
+require proofs.
 
 ## What does the full BATCH scan theorem establish?
 

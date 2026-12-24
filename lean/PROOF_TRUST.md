@@ -211,6 +211,18 @@ The following paths have proofs of execution for their stated inputs.
   five stack saves and header increment, defined directly on input
   memory. Changes are confined to the 256 bytes of nested stack
   space and the reader position.
+* [Ordinary headers](sail/WalkFlat.lean) can signal success before
+  the [execution debit](sail/WalkDebit.lean). The ordinary proof
+  checks the exported classification and the success frame.
+  [Packed dispatch](sail/WalkPacked.lean) checks the debit first in
+  execution mode. An empty budget rejects even a packed marker.
+  Both proofs take the deque pointer and any required counter values
+  from RAM after the saves and the position increment. The packed
+  proof checks all fourteen linked table entries. It requires the
+  table to survive those writes and any debit stores, and the debit
+  stores to preserve the saved registers. It proves release frame
+  agreement for immediate packed success and identifies the first
+  handler for the other packed headers.
 * For an exhausted reader, [the execution proof](sail/WalkNative.lean)
   matches `Native.Execute.executionStep` and [the scan proof](sail/WalkPreflight.lean)
   matches `Native.Scan.Grammar.step`. These use the actual linked
