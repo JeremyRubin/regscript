@@ -100,7 +100,7 @@ theorem Instruction.verifyCall
   have machine := invoked.machine.trans call.machine
   have scratch : v 2-704 ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
   exact reads writes.range machine scratch common access code.layout.image next invoked.args
-    (step.verifyInputs entry linked.constants space writes machine scratch)
+    (step.state.operandInputs entry linked.constants space.rom writes machine scratch)
 
 end Preflight
 

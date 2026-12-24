@@ -2,7 +2,7 @@ import PolicyDataZero
 import PolicyDataOrdinal
 import PolicyDataRegisterSource
 import WalkExecAssignValue
-import WalkExecMoveSpace
+import WalkExecMoveEntry
 import WalkExecBranchRegister
 import WalkExecBranchRun
 
@@ -86,28 +86,8 @@ theorem Instruction.moveValue {xs : Bytes}
         (cur.afterId program) fs ∧
       xs.length ≤ width ∧ ∃ ptr,
       MoveResult text domain s t start a cur.len workspace width work sel bs xs ptr := by
-  obtain ⟨abi, input⟩ := step.call.active step.args entry step.state.driver
-  rw [head] at input
-  obtain ⟨_, t, a, same, data, call, hit⟩ := code.readKind step.hit abi step.call.execute
-    input family (by unfold poolBase; omega)
-  have := step.args.sp
-  have := step.call.reader
-  have writes : VisitWrites v a m := fun k sp pos => same k (by omega) (by omega)
-  have frame : WalkCaller domain v w t caller pc a site owner :=
-    ⟨step.args, step.call,
-      step.frame.keepSpills (fun k lo hi => writes k (by omega) (by omega)), call.toFrame⟩
-  have driver := step.state.driver
-  have pos : readLE a 8 (v 2+10104) = (cur.afterId program).pos := by
-    have length : (cur.rest program).length = cur.len-cur.pos :=
-      CSource.Reader.unread_length (driver.data.source driver.bounds).live
-    have := driver.bounds.1
-    have read := data.pos
-    rw [step.call.reader, show v 2+10088+16 = v 2+10104 by omega] at read
-    rw [read]
-    simp only [Suspended.afterId, head, List.length_cons] at length ⊢
-    omega
-  have state := step.state.driven entry writes.driver
-    (driver.afterId entry writes (writes.stack driver.stack) pos)
+  obtain ⟨_, t, a, frame, call, writes, state, args, hit⟩ :=
+    step.moveCall code entry space head family
   have stack := space.stack entry frame call
   have machine := call.verifyMachine entry frame state.budget
   have resident := space.resident entry frame call arena regs.fields writes
@@ -119,32 +99,24 @@ theorem Instruction.moveValue {xs : Bytes}
     unfold ordinarySlot
     rw [mask]
     simp [clear]
-  rw [← call.reader] at data
-  have := call.reader
-  have machineEq := call.machine.trans step.call.machine
-  have := entry.top
-  have := entry.high
-  have := entry.machine
-  have := driver.bounds.2
-  have := stack.top
-  have := call.top
-  have := space.room
-  have := space.wire
-  have := space.rom
+  have safe : 0x1b078+bytes.length ≤ PolicyOp.base t ∨ t 2 ≤ 0x1b078 := by
+    have := args.rom
+    have := machine.above
+    omega
   refine ⟨t, a, frame, call, writes, state, ?_⟩
   cases value with
   | literal lo hi =>
     refine ⟨arena.widthBound.1, 0x1b2bc + (sel.toNat-16), ?_⟩
-    have result := linked.literal hit stack call.kind machine (by rw [call.reader]; exact abi.header)
-      (by omega) (by omega) abi.program data (by omega) state.rom.toRodata (by omega)
+    have result := linked.literal hit stack call.kind machine args.header args.above
+      args.below args.wire args.input args.apart state.rom.toRodata args.rom
       lo hi resident (by rw [call.dst]; exact small) (by rw [call.dst]; exact ordinary)
     simp only [MoveResult, List.length_cons, List.length_nil, VM.units,
       show (0+1+7)/8 = 1 by decide, Nat.lt_one_iff]
     exact result
   | zero lo hi fits =>
     exact ⟨by simpa using fits, 0x1b2cc,
-      linked.zero hit stack call.kind machine (by rw [call.reader]; exact abi.header)
-        (by omega) (by omega) abi.program data (by omega) state.rom.toRodata (by omega) lo hi
+      linked.zero hit stack call.kind machine args.header args.above
+        args.below args.wire args.input args.apart state.rom.toRodata args.rom lo hi
         resident (by rw [call.dst]; exact small) (by rw [call.dst]; exact ordinary) fits⟩
   | ordinal index active =>
     have currentId := (writes.before.ordinal entry).trans active
@@ -153,17 +125,17 @@ theorem Instruction.moveValue {xs : Bytes}
     · contradiction
     rename_i running
     have ord := Option.some.inj currentId
-    rw [← machineEq] at running ord
+    rw [← call.machine.trans step.call.machine] at running ord
     exact ⟨arena.widthBound.1, t 10+72,
-      linked.ordinal hit stack call.kind machine (by rw [call.reader]; exact abi.header)
-        (by omega) (by omega) abi.program data (by omega) state.rom.toRodata (by omega)
+      linked.ordinal hit stack call.kind machine args.header args.above
+        args.below args.wire args.input args.apart state.rom.toRodata safe
         index running ord resident (by rw [call.dst]; exact small) (by rw [call.dst]; exact ordinary)⟩
   | register valid known _ =>
     subst xs
     have src := current.view.moveSource entry arena endPtr valid clean'
     exact ⟨src.fits, CellWrite.residentPtr workspace width sel.toNat,
-      linked.register registers hit stack call.kind machine (by rw [call.reader]; exact abi.header)
-        (by omega) (by omega) abi.program data (by omega) state.rom.toRodata (by omega)
+      linked.register registers hit stack call.kind machine args.header args.above
+        args.below args.wire args.input args.apart state.rom.toRodata safe
         resident (by rw [call.dst]; exact small) (by rw [call.dst]; exact ordinary) src⟩
 
 end
