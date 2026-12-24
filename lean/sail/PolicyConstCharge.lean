@@ -72,8 +72,7 @@ private theorem paidActive (h : Active domain v w pc m) (data : VerifyMachine do
     iterate 2 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
     exact .put_reg _ _ _ rfl
   have := data.above
-  exact ⟨h.keep kept (fun i lo hi => receipt_outside _ _ _ _ (by omega)),
-    h.machine, h.dest, h.kind, h.reader⟩
+  exact h.keep kept (fun i lo hi => receipt_outside _ _ _ _ (by omega))
 
 theorem Code.charge (code : Code (loadLinked text 0) policy compact take)
     (handler : Move.Code (loadLinked text 0) policy operand writer)
