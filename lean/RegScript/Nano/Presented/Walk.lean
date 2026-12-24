@@ -7,7 +7,7 @@ import RegScript.Nano.Walk.Arithmetic
 import RegScript.Nano.Walk.Bank
 import RegScript.Nano.Walk.Equal
 import RegScript.Nano.Walk.Encoding
-import RegScript.Nano.Batch.Scope
+import RegScript.Nano.Walk.Batch
 import RegScript.Nano.Walk.MeterEvaluation
 import RegScript.Nano.Walk.Ordinary
 import RegScript.Nano.Walk.Stack
@@ -19,8 +19,7 @@ open OperandFrame
 meter scratch, and the shared VM store. Other opcode bodies share the
 extension without displacing any caller-visible register. -/
 private abbrev controlSize := 162+8*RoutineDepth.repeatLimit
-private abbrev scalar := ExecMeter.Width+ConditionFrame.scratchWidth
-private abbrev controls := scalar+WalkBatch.width
+private abbrev controls := ExecMeter.Width+ConditionFrame.scratchWidth
 private abbrev charges := controls+WalkOrdinary.width
 private abbrev rest (bs cs extra : Nat) := charges+(MeteredCall.Size bs cs false+extra)
 abbrev size (s : PresentedFrame.Shape) (bs cs extra : Nat) := PresentedScan.size s+(controlSize+rest bs cs extra)
@@ -32,10 +31,8 @@ private def heap (s : PresentedFrame.Shape) (bs cs extra : Nat) := (more s bs cs
 private def billing (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.left charges _)
 private def controlWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs extra).inside (Product.left controls WalkOrdinary.width)
 def rowWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs extra).inside (Product.right controls WalkOrdinary.width)
-private def baseCharge (s : PresentedFrame.Shape) (bs cs extra : Nat) := (controlWork s bs cs extra).inside (Product.left scalar WalkBatch.width)
-private def batchWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (controlWork s bs cs extra).inside (Product.right scalar WalkBatch.width)
-def meter (s : PresentedFrame.Shape) (bs cs extra : Nat) := (baseCharge s bs cs extra).inside (Product.left ExecMeter.Width ConditionFrame.scratchWidth)
-def test (s : PresentedFrame.Shape) (bs cs extra : Nat) := (baseCharge s bs cs extra).inside (Product.right ExecMeter.Width ConditionFrame.scratchWidth)
+def meter (s : PresentedFrame.Shape) (bs cs extra : Nat) := (controlWork s bs cs extra).inside (Product.left ExecMeter.Width ConditionFrame.scratchWidth)
+def test (s : PresentedFrame.Shape) (bs cs extra : Nat) := (controlWork s bs cs extra).inside (Product.right ExecMeter.Width ConditionFrame.scratchWidth)
 private def engine (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.right charges _)
 def arithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) := (engine s bs cs extra).inside (Product.left (MeteredCall.Size bs cs false) extra)
 def extension (s : PresentedFrame.Shape) (bs cs extra : Nat) := (engine s bs cs extra).inside (Product.right (MeteredCall.Size bs cs false) extra)
@@ -179,6 +176,7 @@ def pins (s : PresentedFrame.Shape) (bs cs extra : Nat) : TapeWalk.Pins (cap s) 
   ⟨table,table,fun j i => scan.pin (wire s j i),position s bs cs extra,
     endPos s bs cs extra,origin s bs cs extra,(store s bs cs extra).pin (StoreFrame.ordinalPresent bs cs),
     (store s bs cs extra).inside (StoreFrame.ordinalLayout bs cs),loopIndex s bs cs extra,condition s bs cs extra,streamPosition s bs cs extra,s.stream,
+    (word s bs cs extra DirectoryMachine.routines).pin,
     fun r => (word s bs cs extra (DirectoryMachine.routineRow r 0)).pin,
     fun r => (word s bs cs extra (DirectoryMachine.routineRow r 1)).pin⟩
 
@@ -193,7 +191,7 @@ private theorem meter_engine (s : PresentedFrame.Shape) (bs cs extra : Nat) :
   have separated : before (billing s bs cs extra) (engine s bs cs extra) :=
     siblings (heap s bs cs extra) _ _ (adjacent _ _)
   exact fun i => separated ((Product.left controls WalkOrdinary.width).pin
-    ((Product.left scalar WalkBatch.width).pin ((Product.left ExecMeter.Width ConditionFrame.scratchWidth).pin i)))
+    ((Product.left ExecMeter.Width ConditionFrame.scratchWidth).pin i))
 
 theorem meter_arithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     before (meter s bs cs extra) (arithmetic s bs cs extra) :=
@@ -205,13 +203,13 @@ theorem meter_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
 
 theorem scanned_meter (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     before (scanned s bs cs extra) (meter s bs cs extra) :=
-  outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ (scanned_heap s bs cs extra))))
+  outside _ _ _ (outside _ _ _ (outside _ _ _ (scanned_heap s bs cs extra)))
 
 theorem controlField_meter (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (room : x+a≤controlSize) :
     before (controlField s bs cs extra x a room) (meter s bs cs extra) := by
   have off : before (ctrl s bs cs extra) (heap s bs cs extra) := siblings (more s bs cs extra) _ _ (adjacent _ _)
   have layout : before (ctrl s bs cs extra) (meter s bs cs extra) :=
-    outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ off)))
+    outside _ _ _ (outside _ _ _ (outside _ _ _ off))
   exact fun i => layout ((Layout.slice x room).pin i)
 
 theorem arithmetic_meter (s : PresentedFrame.Shape) (bs cs extra : Nat) :
@@ -227,7 +225,7 @@ private theorem test_engine (s : PresentedFrame.Shape) (bs cs extra : Nat) :
   have separate : before (billing s bs cs extra) (engine s bs cs extra) :=
     siblings (heap s bs cs extra) _ _ (adjacent _ _)
   exact fun i => separate ((Product.left controls WalkOrdinary.width).pin
-    ((Product.left scalar WalkBatch.width).pin ((Product.right ExecMeter.Width ConditionFrame.scratchWidth).pin i)))
+    ((Product.right ExecMeter.Width ConditionFrame.scratchWidth).pin i))
 
 theorem test_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     before (test s bs cs extra) (store s bs cs extra) :=
@@ -235,7 +233,7 @@ theorem test_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
 
 theorem scanned_test (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     before (scanned s bs cs extra) (test s bs cs extra) :=
-  outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ (scanned_heap s bs cs extra))))
+  outside _ _ _ (outside _ _ _ (outside _ _ _ (scanned_heap s bs cs extra)))
 
 theorem extension_test (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     before (extension s bs cs extra) (test s bs cs extra) :=
@@ -245,7 +243,7 @@ theorem controlField_test (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (ro
     before (controlField s bs cs extra x a room) (test s bs cs extra) := by
   have off : before (ctrl s bs cs extra) (heap s bs cs extra) := siblings (more s bs cs extra) _ _ (adjacent _ _)
   have layout : before (ctrl s bs cs extra) (test s bs cs extra) :=
-    outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ off)))
+    outside _ _ _ (outside _ _ _ (outside _ _ _ off))
   exact fun i => layout ((Layout.slice x room).pin i)
 
 theorem conditionSlot (s : PresentedFrame.Shape) (bs cs extra : Nat) :
@@ -267,7 +265,12 @@ def costPlan (s : PresentedFrame.Shape) (bs cs extra fuel dispatched : Nat) :=
   chargePlan s bs cs extra ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩
 
 def batchPorts (s : PresentedFrame.Shape) (bs cs extra : Nat) : WalkBatch.Ports (PresentedScan.size s) (size s bs cs extra) bs cs :=
-  ⟨scanned s bs cs extra,wire s,(word s bs cs extra DirectoryMachine.routines).pin,store s bs cs extra,batchWork s bs cs extra⟩
+  { source := scanned s bs cs extra
+    bytes := wire s
+    arity i := (word s bs cs extra (DirectoryMachine.arityRow i)).pin
+    returns i := (word s bs cs extra (DirectoryMachine.returnsRow i)).pin
+    counts i := (word s bs cs extra (DirectoryMachine.bankRow i 4)).pin
+    state := store s bs cs extra }
 
 def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : TapeWalk.Handlers (size s bs cs extra)) :=
   let rows : WalkOrdinary.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,store s bs cs extra,rowWork s bs cs extra⟩
@@ -295,12 +298,16 @@ def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : Ta
       WalkEncoding.plan (store s bs cs extra) row other disjoint short (fun fuel => cost s bs cs extra fuel 0)
         (fun j i => (scanned s bs cs extra).pin (wire s j i)) (h.toNat%16) k.toNat pc len
     else match WalkOrdinary.decode k.toNat with
-      | some op => WalkOrdinary.plan rows short (store_work s bs cs extra) op h pc len
+      | some op =>
+        let regular := WalkOrdinary.plan rows short (store_work s bs cs extra) op h pc len
+        if k.toNat=11 then .word (fun i => rows.source.pin (rows.wire (pc+2) i)) 255
+          (fun v => if v.toUInt8=15 then a.ordinary h pc len else regular)
+        else regular
       | none => if 24≤k.toNat ∧ k.toNat≤26 then stack (h.toNat%16) k.toNat pc len else a.ordinary h pc len
   let bank := WalkBank.plan (store s bs cs extra) (fun j i => (scanned s bs cs extra).pin (wire s j i))
     (fun fuel => cost s bs cs extra fuel 0)
   let batch := batchPorts s bs cs extra
-  (⟨⟨simple⟩,policy,bank,(fun pc width call => WalkBatch.plan batch (cost s bs cs extra) pc width (WalkBatch.scopedCall batch call)),costPlan s bs cs extra 1 1,fun amount => costPlan s bs cs extra amount 0,
+  (⟨⟨simple⟩,policy,bank,(WalkBatch.plan batch (cost s bs cs extra)),costPlan s bs cs extra 1 1,fun amount => costPlan s bs cs extra amount 0,
     fun pc => {
       body := fun _ => (loadByte s bs cs extra 1 pc).seq (ConditionFrame.body bs cs short (store s bs cs extra)
       (test s bs cs extra) (condition s bs cs extra))
@@ -312,11 +319,12 @@ def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : Ta
           ConditionFrame.evaluate_eq _ _ _ _ _ _ g (before_symm _ _ (test_store s bs cs extra))) }⟩ : TapeWalk.Arms (size s bs cs extra))
 
 /-- Seed the remaining budget from the admitted receipt. Dispatch, hash
-counters and the stream cursor begin at zero, including on early SUCCESS. -/
+counters, all cursor ages and the stream cursor begin at zero, including on early SUCCESS. -/
 def seed (s : PresentedFrame.Shape) (bs cs extra : Nat) : Body (size s bs cs extra) :=
-  ((ctrl s bs cs extra).link (Product.constant (fun _ => false))).seq
+  (((ctrl s bs cs extra).link (Product.constant (fun _ => false))).seq
     ((receipt s bs cs extra).load (counters s bs cs extra)
-      (fun i => if h : i.val<32 then .pin ⟨i.val,by omega⟩ else .literal false) (List.finRange 128))
+      (fun i => if h : i.val<32 then .pin ⟨i.val,by omega⟩ else .literal false) (List.finRange 128))).seq
+    (((store s bs cs extra).inside (StoreFrame.ageFile bs cs)).link (Product.constant (fun _ => false)))
 
 /-- The low 32 admission bits are the remaining budget. The first
 instruction starts with zero dispatches, hash calls and blocks. -/
@@ -328,8 +336,9 @@ private theorem keep {m n : Nat} (a : Layout m frame) (b : Layout n frame) (away
   funext i; simp only [Layout.get,Layout.put,away i]
 
 def seedFrame (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (size s bs cs extra)) :=
-  (counters s bs cs extra).put ((ctrl s bs cs extra).put f (fun _ => false))
-    (initialCounters ((receipt s bs cs extra).get f))
+  ((store s bs cs extra).inside (StoreFrame.ageFile bs cs)).put
+    ((counters s bs cs extra).put ((ctrl s bs cs extra).put f (fun _ => false))
+      (initialCounters ((receipt s bs cs extra).get f))) (fun _ => false)
 
 theorem seedFrame_eq (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (size s bs cs extra)) :
     run (seed s bs cs extra) f=some (seedFrame s bs cs extra f) := by
@@ -343,10 +352,13 @@ theorem seedFrame_eq (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (
   have cashOut : before money out := fun i => scOut ((PresentedScan.receipt s).pin i)
   let clear := control.put f (fun _ => false)
   have unchanged : money.get clear=money.get f := keep _ _ cashCtrl _ _
-  rw [seed,run,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some,Layout.load_all _ _ cashOut]
-  change some (out.put clear (fun i => (if h : i.val<32 then (Source.pin ⟨i.val,by omega⟩ : Source 65) else .literal false).read (money.get clear)))=_
+  rw [seed,run,run,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some,Layout.load_all _ _ cashOut,
+    Option.bind_some,Layout.link_eq,Product.constant_eq,Option.map_some]
+  unfold seedFrame
+  change some (((store s bs cs extra).inside (StoreFrame.ageFile bs cs)).put
+    (out.put clear (fun i => (if h : i.val<32 then (Source.pin ⟨i.val,by omega⟩ : Source 65) else .literal false).read (money.get clear))) (fun _ => false))=_
   rw [unchanged]
-  congr 2
+  congr 3
   funext i
   by_cases low : i.val<32 <;> simp [low,initialCounters,Source.read,money]
 
@@ -358,14 +370,15 @@ theorem seed_extension (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame
   have apart : before control ext := outside _ _ _ (outside _ _ _ off)
   have bank := extension_store s bs cs extra
   have out : before ext (counters s bs cs extra) := outside _ _ _ bank
-  exact (keep ext _ out _ _).trans (keep ext control (before_symm _ _ apart) _ _)
+  have ages : before ext ((store s bs cs extra).inside (StoreFrame.ageFile bs cs)) := outside _ _ _ bank
+  exact (keep ext _ ages _ _).trans ((keep ext _ out _ _).trans (keep ext control (before_symm _ _ apart) _ _))
 
 theorem seed_eq (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (size s bs cs extra)) :
     let st := store s bs cs extra
     let slots := initialCounters ((receipt s bs cs extra).get f)
     ∃ g, run (seed s bs cs extra) f=some g ∧
       (scanned s bs cs extra).get g=(scanned s bs cs extra).get f ∧
-      st.get g=(StoreFrame.counters bs cs).put (st.get f) slots ∧
+      st.get g=(StoreFrame.ageFile bs cs).put ((StoreFrame.counters bs cs).put (st.get f) slots) (fun _ => false) ∧
       (counters s bs cs extra).get g=slots ∧
       (streamPosition s bs cs extra).get g=(fun _ => false) ∧ g (zero s bs cs extra)=false := by
   let sc := scanned s bs cs extra
@@ -379,12 +392,19 @@ theorem seed_eq (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (size 
   have ctrlOut : before control out := outside _ _ _ ctrlStore
   let clear := control.put f (fun _ => false)
   let slots := initialCounters (money.get f)
-  let g := out.put clear slots
-  have controls : control.get g=(fun _ => false) := (keep _ _ ctrlOut _ _).trans (Layout.get_put ..)
-  refine ⟨g,?_,(keep _ _ scOut _ _).trans (keep _ _ scCtrl _ _),?_,Layout.get_put ..,?_,?_⟩
+  let ages := st.inside (StoreFrame.ageFile bs cs)
+  have scAges : before sc ages := outside _ _ _ (scanned_store s bs cs extra)
+  have ctrlAges : before control ages := outside _ _ _ ctrlStore
+  have outAges : before out ages := siblings st _ _ (StoreFrame.age_counters bs cs)
+  let g := ages.put (out.put clear slots) (fun _ => false)
+  have controls : control.get g=(fun _ => false) :=
+    (keep _ _ ctrlAges _ _).trans ((keep _ _ ctrlOut _ _).trans (Layout.get_put ..))
+  refine ⟨g,?_,(keep _ _ scAges _ _).trans ((keep _ _ scOut _ _).trans (keep _ _ scCtrl _ _)),
+    ?_,(keep _ _ outAges _ _).trans (Layout.get_put ..),?_,?_⟩
   · exact seedFrame_eq ..
-  · change st.get ((st.inside (StoreFrame.counters bs cs)).put clear slots)=_
-    rw [Layout.inside_put,Layout.get_put,keep st control (before_symm _ _ ctrlStore)]
+  · change st.get ((st.inside (StoreFrame.ageFile bs cs)).put
+      ((st.inside (StoreFrame.counters bs cs)).put clear slots) (fun _ => false))=_
+    rw [Layout.inside_put,Layout.get_put,Layout.inside_put,Layout.get_put,keep st control (before_symm _ _ ctrlStore)]
   · exact congrArg (Layout.get (Layout.slice 96 (by decide) : Layout 64 controlSize)) controls
   · exact congrFun controls 161
 
