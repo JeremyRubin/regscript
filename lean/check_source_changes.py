@@ -221,7 +221,8 @@ def check_rv_images(directory, env):
     text = change(text, "0x1b, 0x05, 0xf5, 0xff", "0x1b, 0x05, 0xe5, 0xff")
     reject("RVLeaves", text, [("RVOffset", "run_offset"),
                              ("RVCharge", "debit_exec"), ("RVAdvance", "execute"),
-                             ("RVPrefixMachine", "execute"), ("RVDestination", "execute")])
+                             ("RVPrefixMachine", "execute"), ("RVDestination", "execute")],
+           via=("RV.Charge.Units",))
 
     text = (LEAN / "RegScript/RVLinkedImages.lean").read_text()
     # Add four to skip_vector's first JALR displacement, skipping rs_take's entry.
