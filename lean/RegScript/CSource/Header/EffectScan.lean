@@ -17,11 +17,7 @@ theorem scan_eq (h : UInt8) {mem : Bytes} {r : Reader} {max : Nat}
   cases hit : ReleaseEffectFields.kind h with
   | none => rfl
   | some k =>
-    simp only [HeaderOrdinary.scanPolicy_eq live narrow,PolicyRead.ordinary_policy live,format h k hit]
-    by_cases named : k = 0x23
-    · subst k; exact curve _
-    · unfold ReleaseEffectFields.frame
-      rw [if_neg named,if_pos named]
-      exact fixed k 1 _
+    simp only [HeaderOrdinary.scanPolicy_eq live narrow, PolicyRead.ordinary_policy live]
+    exact of_kind hit _
 
 end RegScript.CSource.HeaderEffects

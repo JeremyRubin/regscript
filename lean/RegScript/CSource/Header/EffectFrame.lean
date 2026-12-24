@@ -9,12 +9,12 @@ def operands : Frame → Frame
   | .op args rest => .op args.tail rest
   | other => other
 
-theorem fixed (k : UInt8) (n : Nat) (tail : Bytes) :
+private theorem fixed (k : UInt8) (n : Nat) (tail : Bytes) :
     (Wire.fixed (n+1) (k::tail)).map operands = Wire.fixed n tail := by
   rw [CPolicyFrame.fixed_prefix,CPolicyFrame.fixed_prefix,List.length_cons]
   by_cases room : n ≤ tail.length <;> simp [room,operands]
 
-theorem format (h k : UInt8) (hit : ReleaseEffectFields.kind h = some k) :
+private theorem format (h k : UInt8) (hit : ReleaseEffectFields.kind h = some k) :
     (ReleaseFrame.scanPolicyFormat k).toNat = if k = 0x23 then 6 else 1 := by
   have all : ∀ j : Fin 256, let op := (ReleaseEffectFields.kind j.val.toUInt8).getD 19
       (ReleaseFrame.scanPolicyFormat op).toNat = if op = 0x23 then 6 else 1 := by decide +kernel
@@ -51,5 +51,17 @@ theorem curveOperands {input args rest : Bytes}
   cases f <;> simp [operands] at eq
   obtain ⟨rfl,rfl⟩ := eq
   exact ⟨_,hit,rfl⟩
+
+/-- The effect header provides the policy kind, so its physical
+frame starts at the first operand. -/
+theorem of_kind {h k : UInt8} (hit : ReleaseEffectFields.kind h = some k) (tail : Bytes) :
+    (CPolicyFrame.framed (ReleaseFrame.scanPolicyFormat k).toNat k tail).map operands =
+      ReleaseEffectFields.frame k tail := by
+  rw [format h k hit]
+  by_cases named : k = 0x23
+  · subst k; exact curve _
+  · unfold ReleaseEffectFields.frame
+    rw [if_neg named,if_pos named]
+    exact fixed k 1 _
 
 end RegScript.CSource.HeaderEffects
