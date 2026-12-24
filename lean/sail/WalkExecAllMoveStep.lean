@@ -1,4 +1,5 @@
 import WalkExecAllCells
+import WalkExecAllMoveBankStore
 
 /-! Lift a resident MOVE through the paid instruction boundary. Each
   successful copy supplies the updated register bytes at the next cursor. -/
@@ -64,6 +65,35 @@ theorem Boundary.store {j cost : Nat} {wire : Bytes} {back : Cpu} {file : Regist
     before.metadata.store entry space arena writes⟩,
     values.1, values.2.stored entry space writes regs rfl values.2.clean⟩
 
+theorem Cells.residentValue (data : Cells e lengths storage st a)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (ord : Option Nat) (other : ¬(64 ≤ sel.toNat ∧ sel.toNat < 128))
+    (hit : SourceOp.value st.registers st.banks ord sel = some xs) :
+    (xs.length ≤ e.width → AssignValue e.width st.registers ord sel xs) ∧
+    ((32 ≤ sel.toNat → sel.toNat < 48 → RestrictedC.zeroLength sel.toNat ≤ e.width) →
+      xs.length ≤ e.width) := by
+  have bound := data.sourceBound arena ord sel xs hit
+  unfold SourceOp.value at hit
+  by_cases src : sel.toNat < 15
+  · rw [dif_pos src] at hit
+    cases hit
+    exact ⟨fun _ => .register src rfl bound, fun _ => data.resident _⟩
+  rw [dif_neg src, if_neg other] at hit
+  unfold SourceOp.immediateValue at hit
+  split at hit
+  · rename_i literal
+    cases hit
+    exact ⟨fun _ => .literal literal.1 literal.2, fun _ => arena.widthBound.1⟩
+  split at hit
+  · rename_i zero
+    cases hit
+    rw [List.length_replicate]
+    exact ⟨fun fits => .zero zero.1 zero.2 fits, fun fits => fits zero.1 zero.2⟩
+  split at hit
+  · obtain ⟨_, active, rfl⟩ := Option.map_eq_some_iff.mp hit
+    exact ⟨fun _ => .ordinal (by assumption) active, fun _ => arena.widthBound.1⟩
+  contradiction
+
 variable (address : e.addr = 0x1b078)
   (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
   (move : MoveCode e.text e.start byte policy)
@@ -84,7 +114,8 @@ theorem Paid.moveValue
     (h : Paid e (invariant e (Cells e lengths storage)) k pos b (0x15::sel::rest)
       st s a z work calls cursor w)
     (family : b.toNat / 16 = 11) (dst : b.toNat % 16 < 15)
-    (value : AssignValue e.width st.registers k.ids.head? sel xs) :
+    (hit : SourceOp.value st.registers st.banks k.ids.head? sel = some xs)
+    (fits : xs.length ≤ e.width) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (effects.ordinary k.ids pos b [0x15,sel] (dispatchState st))
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+2) rest) := by
@@ -94,10 +125,30 @@ theorem Paid.moveValue
   have read : ReadStep e.v z a := fun i sp loc fee => h.writes i (by omega) loc fee
   have old := data.regs.afterControl arena entry (depth := 704) (by omega) read.range
   have clear := read.range.store.preserve entry space data.clear
-  have run := step.store code move linked access.registers endPtr entry space arena gap apart
-    (by simp) old (read.inactive entry h.before.idle) family dst (by simp [ordinarySlot, clear])
-    clear value h.frames (Suspended.rest_after h.before.head)
-  obtain ⟨hit, _⟩ := value.release st.banks
+  have ordinary : ordinarySlot e.v z (b.toNat % 16) := by simp [ordinarySlot, clear]
+  have idle := read.inactive entry h.before.idle
+  let cur := (k.reader e.dir pos (b::0x15::sel::rest)).afterId e.program
+  have run :
+      if (Batch.unitCost work).remaining.toNat < VM.units xs.length then
+        FailedRange e.text e.domain s e.v e.caller e.pc z e.site e.owner
+      else Link.ThroughMoves e.text e.domain (fun back => ∃ m,
+        StoreWrites e.v e.workspace e.width m z ∧
+        AtRange e.text e.domain back e.v e.caller e.pc e.site e.start e.owner e.program
+          e.dir.routines.length 0x1b078 e.bytes ((cur.afterId e.program).afterId e.program)
+          [] k.saved k.ids m (bodyCost (Batch.unitCost work) (VM.units xs.length)) (calls+1) ∧
+        CallRegisters e.v m e.workspace e.width (copyFile st.registers b xs) ∧
+        Inactive e.v m k.ids) s := by
+    by_cases bank : 64 ≤ sel.toNat ∧ sel.toNat < 128
+    · have view : MoveBanks e.domain e.v z e.workspace e.width lengths storage st.banks :=
+        fun later => data.banks (later.trans read.range.store)
+      rw [SourceOp.value, dif_neg (by omega), if_pos bank] at hit
+      exact step.bankStore code move linked access entry space arena gap apart (by simp)
+        old idle family dst ordinary view bank.1 bank.2 fits hit h.frames
+        (Suspended.rest_after h.before.head)
+    have value := (data.residentValue arena _ bank hit).1 fits
+    exact step.store code move linked access.registers endPtr entry space arena gap apart
+      (by simp) old idle family dst ordinary clear value h.frames (Suspended.rest_after h.before.head)
+  unfold cur at run
   rw [copy k.ids pos b sel (some xs) (dispatchState st) family dst hit
     (fun ys found => data.sourceBound arena _ _ ys (hit.trans found)) data.clean,
     Option.bind_some, meteredCost]

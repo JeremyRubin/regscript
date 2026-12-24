@@ -19,32 +19,6 @@ variable {e : Main} {lengths storage slots pos cursor : Nat} {st : State}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
   {l : BatchId.Site} {policy take reader byte operand source writer cell : Nat}
 
-private theorem residentValue (data : Cells e lengths storage st a)
-    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (ord : Option Nat) (other : ¬(64 ≤ sel.toNat ∧ sel.toNat < 128))
-    (fits : 32 ≤ sel.toNat → sel.toNat < 48 → RestrictedC.zeroLength sel.toNat ≤ e.width)
-    (hit : SourceOp.value st.registers st.banks ord sel = some xs) :
-    AssignValue e.width st.registers ord sel xs := by
-  have bound := data.sourceBound arena ord sel xs hit
-  unfold SourceOp.value at hit
-  by_cases src : sel.toNat < 15
-  · rw [dif_pos src] at hit
-    exact .register src (Option.some.inj hit) bound
-  rw [dif_neg src, if_neg other] at hit
-  unfold SourceOp.immediateValue at hit
-  split at hit
-  · rename_i literal
-    cases hit
-    exact .literal literal.1 literal.2
-  split at hit
-  · rename_i zero
-    cases hit
-    exact .zero zero.1 zero.2 (fits zero.1 zero.2)
-  split at hit
-  · obtain ⟨_, active, rfl⟩ := Option.map_eq_some_iff.mp hit
-    exact .ordinal (by assumption) active
-  contradiction
-
 variable (address : e.addr = 0x1b078)
   (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
   (dispatch : MoveCode e.text e.start byte policy)
@@ -106,10 +80,10 @@ theorem Paid.shortMove
 
 include apart
 
-theorem PaidStep.move
+theorem PaidStep.moveFits
     (family : b.toNat / 16 = 11) (dst : b.toNat % 16 < 15)
-    (other : ¬(64 ≤ sel.toNat ∧ sel.toNat < 128))
-    (fits : 32 ≤ sel.toNat → sel.toNat < 48 → RestrictedC.zeroLength sel.toNat ≤ e.width) :
+    (fits : ∀ {st a xs}, Cells e lengths storage st a →
+      SourceOp.value st.registers st.banks k.ids.head? sel = some xs → xs.length ≤ e.width) :
     PaidStep e (invariant e (Cells e lengths storage)) effects defs k pos b (0x15::sel::rest)
       (effects.ordinary k.ids pos b [0x15,sel])
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+2) rest) := by
@@ -120,16 +94,25 @@ theorem PaidStep.move
       copy family dst value
   | some xs =>
     exact h.moveValue address code dispatch linked access entry space arena gap endPtr
-      apart copy family dst (residentValue h.data.2 arena _ other fits value)
+      apart copy family dst value (fits h.data.2 value)
 
-theorem PaidStep.move520 (width : e.width = 520)
+theorem PaidStep.move
     (family : b.toNat / 16 = 11) (dst : b.toNat % 16 < 15)
-    (other : ¬(64 ≤ sel.toNat ∧ sel.toNat < 128)) :
+    (other : ¬(64 ≤ sel.toNat ∧ sel.toNat < 128))
+    (fits : 32 ≤ sel.toNat → sel.toNat < 48 → RestrictedC.zeroLength sel.toNat ≤ e.width) :
     PaidStep e (invariant e (Cells e lengths storage)) effects defs k pos b (0x15::sel::rest)
       (effects.ordinary k.ids pos b [0x15,sel])
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+2) rest) :=
-  PaidStep.move address code dispatch linked access entry space arena gap endPtr apart copy
-    family dst other fun _ _ => Nat.le_trans (RestrictedC.zeroLength_bound _) (by omega)
+  PaidStep.moveFits address code dispatch linked access entry space arena gap endPtr apart
+    copy family dst fun data value => (data.residentValue arena _ other value).2 fits
+
+theorem PaidStep.move520 (width : e.width = 520)
+    (family : b.toNat / 16 = 11) (dst : b.toNat % 16 < 15) :
+    PaidStep e (invariant e (Cells e lengths storage)) effects defs k pos b (0x15::sel::rest)
+      (effects.ordinary k.ids pos b [0x15,sel])
+      (e.live (invariant e (Cells e lengths storage)) k (pos+1+2) rest) :=
+  PaidStep.moveFits address code dispatch linked access entry space arena gap endPtr apart
+    copy family dst fun data value => by rw [width]; exact data.sourceBound arena _ _ _ value
 
 end
 
