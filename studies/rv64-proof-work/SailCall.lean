@@ -1,7 +1,7 @@
 import Checked
 import ReplayImage
 import BatchExecute
-import BatchRecord
+import BatchOrder
 
 /-! Replay the same ID dispatch contract at the locations selected
 from this particular link, including the frame restoration. -/
@@ -109,6 +109,17 @@ theorem batch_arguments : Batch.ArgumentCode text site (callee 44) (callee 75) :
   refine ⟨layout, pop, batch_words, batch_uleb, batch_literal, batch_take, ?_⟩
   intro op w
   rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 6000000 in
+theorem batch_order : Batch.Order code site := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 end
 

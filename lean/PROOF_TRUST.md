@@ -181,6 +181,10 @@ The following paths have proofs of execution for their stated inputs.
   length guard, truncation and borrowing. Given a successful parse
   with only literal arguments, the [scan loop](sail/BatchRecord.lean)
   reaches the definition-order check with the same unread suffix.
+  [Definition order](sail/BatchOrder.lean) compares the loaded
+  addresses and reaches the next ID or returns the corresponding
+  status through the saved caller. The caller must supply the field
+  layout and connect the address comparison to the program directory.
   This leaves bank access and per-argument execution open.
 
 The rest of the verifier, host callbacks and the complete decoder

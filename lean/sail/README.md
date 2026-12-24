@@ -348,6 +348,14 @@ and arrival at the definition-order check. The bound is
 rechecks the descriptor byte after every argument. Bank access and
 execution of the per-argument debit and write remain open.
 
+[`Batch.FromEntry.scanRecord`](BatchOrder.lean) continues through the
+definition-order check. Only a call inside a definition loads the
+body pointer. If it is at or above the reader's data pointer, the
+saved caller gets status 2. Otherwise a single call returns 1, and
+a BATCH continues at the ID read with bit zero of `s4` set. The
+definition byte and any needed body pointer must be mapped and
+disjoint from the stack and cursor.
+
 ## Trust boundary
 
 [check.py](check.py) reads the pinned
