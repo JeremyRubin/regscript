@@ -1,4 +1,4 @@
-import BatchScan
+import BatchDebit
 import VerifierLeaf
 import RegScript.RV.Verifier.BatchId
 
@@ -42,6 +42,11 @@ theorem batch_first : Batch.FromEntry text batchId :=
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 6000000 in
 theorem batch_scan : Batch.Scan code batchId := by
+  constructor <;> intro op r <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 6000000 in
+theorem batch_debit : Batch.Debit code batchId := by
   constructor <;> intro op r <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)
