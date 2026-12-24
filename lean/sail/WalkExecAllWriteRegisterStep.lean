@@ -33,7 +33,7 @@ private theorem Cells.readStep (data : Cells e lengths storage st a)
       fun i lo hi => arena.mapped i lo (by omega), by unfold OutsideDeque; omega⟩
   have gap := space.cells
   apply data.stored entry space arena read.range.store _ rfl data.clean
-  exact data.regs.afterControl regs entry (depth := 704) (by simp [workspaceSize]; omega) read.range
+  exact data.regs.afterControl regs entry (depth := writerDepth) (by simp [workspaceSize]; omega) read.range
 
 theorem WriteCall.registerStep
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args ++ rest)
@@ -43,7 +43,7 @@ theorem WriteCall.registerStep
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes (bodyCost (Batch.unitCost work) cost) (calls+1)
       (k.reader e.dir (pos+1+args.length) rest) [])
-    (sp : e.v 2-704 ≤ u 2 ∧ u 2+40 ≤ e.v 2)
+    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2)
     (source : xs.length ≠ 0 → (e.addr ≤ p ∧ p+xs.length ≤ e.addr+e.bytes.length) ∨
       (e.caller 11 ≤ p ∧ p+xs.length ≤ e.caller 11+e.program.length))
     (fits : xs.length ≤ 520) (enough : cost ≤ (dispatchState st).remaining)
@@ -63,7 +63,7 @@ theorem WriteCall.registerStep
   have inputs : ReadStep e.v m a :=
     read.trans (fun i stack pos fee => paid.writes i (by omega) pos fee)
   have data := paid.data.2.readStep entry space arena inputs
-  have outside (live : xs.length ≠ 0) : p+xs.length ≤ e.v 2-768 ∨ e.v 2 ≤ p := by
+  have outside (live : xs.length ≠ 0) : p+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2 ≤ p := by
     have := space.wire
     have := space.rom
     have := source live

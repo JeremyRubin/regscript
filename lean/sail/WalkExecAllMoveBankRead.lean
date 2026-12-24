@@ -61,7 +61,7 @@ theorem MoveBanks.read (view : MoveBanks domain v m workspace width lengths aren
     (value : bankValue banks ord sel = some xs) :
     ∃ p, Back text domain s t pc 1 (output t p xs.length m) ∧
       Borrow domain (output t p xs.length m) p xs ∧ MeterClear (t 10) p xs.length ∧
-      (xs.length ≠ 0 → p+xs.length ≤ v 2-768 ∨ v 2-704 ≤ p) ∧
+      (xs.length ≠ 0 → p+xs.length ≤ v 2-execStackDepth ∨ v 2-704 ≤ p) ∧
       BankPointer domain v m lengths arena banks p xs := by
   have same := RangeWrites.refl v m
   have memory := view same.store same machine scratch

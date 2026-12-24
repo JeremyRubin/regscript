@@ -23,11 +23,11 @@ theorem Cells.pushed {cost : Nat}
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-768 ∨ e.v 2+22576 ≤ e.workspace)
+    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (head : st.banks = bank :: banks)
     (decl : (residentBanks e.dir.banks)[0]? = some b)
     (read : ReadStep e.v m a)
-    (pass : PushOp.Permitted bank xs) (sp : e.v 2-704 ≤ u 2 ∧ u 2 ≤ e.v 2)
+    (pass : PushOp.Permitted bank xs) (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2 ≤ e.v 2)
     (current : PushOp.Bank e.domain m (poolBase e.v) lengths storage bank b first) :
     let i := Deque.index first bank.values.length b.capacity
     let dest := SourceOp.slotPtr storage b i
@@ -42,7 +42,7 @@ theorem Cells.pushed {cost : Nat}
   have old : MoveBanks e.domain e.v m e.workspace e.width lengths storage st.banks :=
     fun later => data.banks (later.trans read.range.store)
   rw [head] at rows fits old
-  have regs := data.regs.afterControl arena entry (depth := 704) (by omega) read.range
+  have regs := data.regs.afterControl arena entry (depth := writerDepth) (by omega) read.range
   have := changes.top
   have clear := read.range.store.preserve entry space data.clear
   have after := safe.pushRows (ptr := ptr) rows current decl pass sp space.room

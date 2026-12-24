@@ -1,3 +1,4 @@
+import WalkExecStackBounds
 import InputDebitFields
 import WalkArenaWorkspace
 import WalkExecFunded
@@ -20,12 +21,12 @@ variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
   {program : List UInt8} {bytes : List Nat}
 
 def OutsideInput (base start n : Nat) :=
-  start+n ≤ base-23344 ∨ base+544 ≤ start
+  start+n ≤ base - inputStackDepth ∨ base+544 ≤ start
 
 structure Layout (domain : Nat → Prop) (base p wire slots width : Nat)
     (program : List UInt8) (addr : Nat) (bytes : List Nat) (m : RAM) : Prop where
-  room : 23344 ≤ base
-  stack : Mapped domain 23344 (base-23344)
+  room : inputStackDepth ≤ base
+  stack : Mapped domain inputStackDepth (base - inputStackDepth)
   short : program.length < 2^32
   nonnull : wire ≠ 0
   endPtr : wire+program.length < 2^64

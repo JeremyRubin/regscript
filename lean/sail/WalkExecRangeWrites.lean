@@ -26,7 +26,7 @@ variable {domain : Nat → Prop} {v w caller : Registers} {s : Cpu} {m a : RAM}
 variable {z : RAM}
 
 def RangeWrites (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-704 ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
+  ∀ k, (k < v 2-writerDepth ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
     (k < v 10+16 ∨ v 10+28 ≤ k) → (k < v 10+72 ∨ v 10+74 ≤ k) → a k = m k
 
 theorem RangeWrites.refl (v : Registers) (m : RAM) : RangeWrites v m m :=

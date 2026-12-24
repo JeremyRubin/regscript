@@ -30,7 +30,7 @@ structure FreshSources (domain : Nat → Prop) (v : Registers) (storage : Nat)
   fresh : FreshRegisters v storage (storageBytes dir) origin n addr len workspace slots width
   bound : storage+storageBytes dir < 2^64
   mapped : Mapped domain (storageBytes dir) storage
-  stack : storage+storageBytes dir ≤ v 2-768 ∨ v 2+22576 ≤ storage
+  stack : storage+storageBytes dir ≤ v 2-execStackDepth ∨ v 2+22576 ≤ storage
 
 theorem FreshSources.room {origin len : Nat}
     (fresh : FreshSources domain v storage dir origin n addr len workspace slots width) :

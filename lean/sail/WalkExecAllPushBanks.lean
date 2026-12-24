@@ -22,7 +22,7 @@ theorem pushBanks
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length
       e.addr e.bytes.length e.workspace e.width storage)
-    (sp : e.v 2-704 ≤ u 2 ∧ u 2 ≤ e.v 2)
+    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2 ≤ e.v 2)
     (view : MoveBanks e.domain e.v m e.workspace e.width lengths storage (bank::banks))
     (rows : PushRows e.domain e.v m e.workspace lengths storage e.dir (bank::banks))
     (decl : (residentBanks e.dir.banks)[0]? = some b)

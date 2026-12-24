@@ -55,14 +55,14 @@ theorem pushSlotKept
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length
       e.addr e.bytes.length e.workspace e.width storage)
-    (sp : e.v 2-704 ≤ u 2 ∧ u 2 ≤ e.v 2)
+    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2 ≤ e.v 2)
     (rows : PushRows e.domain e.v m e.workspace lengths storage e.dir banks)
     (decl : (residentBanks e.dir.banks)[id]? = some b)
     (valid : i < b.capacity)
     (writes : StoreWrites e.v e.workspace e.width a (increment z (poolBase e.v) n))
     (k : Nat) (byte : SlotByte b lengths storage i k) :
     a k = z k ∧ PushOp.saved u m k = m k := by
-  have far : (k < e.v 2-768 ∨ e.v 2+22576 ≤ k) ∧
+  have far : (k < e.v 2-execStackDepth ∨ e.v 2+22576 ≤ k) ∧
       (k < e.v 10 ∨ e.v 10+360 ≤ k) ∧
       (k < e.workspace+2016 ∨ e.workspace+2046 ≤ k) ∧
       (k < e.workspace+4080 ∨ e.workspace+4080+15*e.width ≤ k) := by

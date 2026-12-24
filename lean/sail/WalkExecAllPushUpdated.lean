@@ -17,8 +17,8 @@ variable {e : Main} {lengths storage first ptr : Nat} {u : Registers} {m : RAM}
   {banks : List ReleaseMachine.Bank} {xs : List UInt8}
 
 theorem PushProtected.copiedRows {i dest len : Nat}
-    (safe : PushProtected e lengths i dest len b) (sp : e.v 2-704 ≤ u 2 ∧ u 2 ≤ e.v 2)
-    (room : 768 ≤ e.v 2) :
+    (safe : PushProtected e lengths i dest len b) (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2 ≤ e.v 2)
+    (room : execStackDepth ≤ e.v 2) :
     ∀ k, e.v 2+8184 ≤ k → k < e.v 2+9720 →
       PushOp.copied (PushOp.saved u m) b lengths i dest ptr len k = m k := by
   intro k lo hi
@@ -31,7 +31,7 @@ theorem PushProtected.pushRows
     (rows : PushRows e.domain e.v m e.workspace lengths storage e.dir (bank::banks))
     (data : PushOp.Bank e.domain m (poolBase e.v) lengths storage bank b first)
     (decl : (residentBanks e.dir.banks)[0]? = some b)
-    (pass : PushOp.Permitted bank xs) (sp : e.v 2-704 ≤ u 2 ∧ u 2 ≤ e.v 2) (room : 768 ≤ e.v 2) :
+    (pass : PushOp.Permitted bank xs) (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2 ≤ e.v 2) (room : execStackDepth ≤ e.v 2) :
     PushRows e.domain e.v (PushOp.written u m (poolBase e.v) lengths storage ptr xs bank b first)
       e.workspace lengths storage e.dir ({bank with values := bank.values ++ [xs]}::banks) :=
   rows.push data decl (data.capacity ▸ pass.1) (safe.copiedRows sp room)

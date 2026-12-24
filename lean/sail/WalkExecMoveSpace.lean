@@ -3,8 +3,8 @@ import WalkExecVerifyCall
 import WalkExecWriteMemory
 import PolicyDataLiteral
 
-/-! MOVE needs room for the 80-byte walker, 624-byte policy and
-  64-byte cell writer. The register mask lies in the active deque. -/
+/-! A writer can be called directly from policy or through put_bool.
+  The register mask lies in the active deque. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
 noncomputable section
@@ -24,11 +24,11 @@ variable {caller : Registers} {bytes : List Nat} {site owner count workspace slo
 
 structure MoveSpace (domain : Nat → Prop) (v : Registers)
     (origin size romSize workspace width : Nat) : Prop where
-  room : 768 ≤ v 2
-  mapped : Mapped domain 512 (v 2-768)
-  wire : origin+size ≤ v 2-768 ∨ v 2+22576 ≤ origin
-  rom : 0x1b078+romSize ≤ v 2-768 ∨ v 2+22576 ≤ 0x1b078 ∧ v 10+360 ≤ 0x1b078
-  cells : workspace+(4080+15*width) ≤ v 2-768 ∨ v 2+22576 ≤ workspace
+  room : execStackDepth ≤ v 2
+  mapped : Mapped domain (execStackDepth-256) (v 2-execStackDepth)
+  wire : origin+size ≤ v 2-execStackDepth ∨ v 2+22576 ≤ origin
+  rom : 0x1b078+romSize ≤ v 2-execStackDepth ∨ v 2+22576 ≤ 0x1b078 ∧ v 10+360 ≤ 0x1b078
+  cells : workspace+(4080+15*width) ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace
 
 theorem MoveSpace.stack (space : MoveSpace domain v origin size romSize workspace width)
     (entry : DequeCaller domain v caller pc)

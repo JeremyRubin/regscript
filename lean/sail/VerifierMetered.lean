@@ -71,7 +71,7 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (counters : StreamCounters (dequeView caller) m length pos)
     (outer : readLE m 1 (dequeView caller 10+72) = 0)
     (inactive : readLE m 1 (dequeView caller 10+73) = 0)
-    (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-768 ∨
+    (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-execStackDepth ∨
       dequeView caller 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
     (ops : MainRange width dir)

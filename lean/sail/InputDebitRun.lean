@@ -25,7 +25,7 @@ structure Funded (domain : Nat → Prop) (s : Cpu) (r t : Registers)
     (entryWork program.length ticks) p
   space : ArenaSpace domain (dequeView t) p slots width
   stack : MoveSpace domain (dequeView t) wire program.length rodata.length p width
-  gap : p+workspaceSize slots width ≤ dequeView t 2-768 ∨ base+544 ≤ p
+  gap : p+workspaceSize slots width ≤ dequeView t 2-execStackDepth ∨ base+544 ≤ p
   counters : StreamCounters (dequeView t) m len 0
   machine : t 10 = base+64
   arg : t 11 = wire

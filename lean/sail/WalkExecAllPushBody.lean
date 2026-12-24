@@ -26,7 +26,7 @@ theorem PushBody.run
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
       e.addr e.bytes.length)
-    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-768 ∨ e.v 2+22576 ≤ e.workspace) :
+    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace) :
     PushBody e lengths storage effects defs policy push := by
   intro k pos sel rest st s a z work calls cursor w xs t u m ptr paid _ enough pointer read hit state
   have stack := pushStack (e := e) space hit

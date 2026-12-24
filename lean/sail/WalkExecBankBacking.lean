@@ -26,7 +26,7 @@ structure BankBacking (domain : Nat → Prop) (v : Registers) (owner : Nat)
   address : storage = bankBase workspace width owner
   bound : storage+storageBytes dir < 2^64
   mapped : Mapped domain (storageBytes dir) storage
-  stack : storage+storageBytes dir ≤ v 2-768 ∨ v 2+22576 ≤ storage
+  stack : storage+storageBytes dir ≤ v 2-execStackDepth ∨ v 2+22576 ≤ storage
   machine : storage+storageBytes dir ≤ v 10 ∨ v 10+360 ≤ storage
   workspace : storage+storageBytes dir ≤ workspace ∨ workspace+(4080+15*width) ≤ storage
   wire : origin+n ≤ storage ∨ storage+storageBytes dir ≤ origin
@@ -48,7 +48,7 @@ theorem BankPlan.backing
     (plan : BankPlan domain v dir origin n addr len workspace slots width owner storage)
     (space : ArenaSpace domain v workspace slots width)
     (apart : WorkspaceSeparation workspace slots width origin n addr len)
-    (gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace)
+    (gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace)
     (endPtr : workspace+workspaceSize slots width < 2^64) :
     BankBacking domain v owner dir origin n addr len workspace width storage := by
   cases plan with

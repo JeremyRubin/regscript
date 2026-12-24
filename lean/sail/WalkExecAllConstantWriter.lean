@@ -25,7 +25,7 @@ def ConstantWriter (e : Main) (lengths storage : Nat) (effects : ReleaseControl.
     ReadStep e.v m z →
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
       (bodyCost (Batch.unitCost work) cost) (calls+1) (k.reader e.dir (pos+1+args.length) rest) [] →
-    (e.v 2-704 ≤ u 2 ∧ u 2+40 ≤ e.v 2) →
+    (e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2) →
     (xs.length ≠ 0 → (e.addr ≤ p ∧ p+xs.length ≤ e.addr+e.bytes.length) ∨
       (e.caller 11 ≤ p ∧ p+xs.length ≤ e.caller 11+e.program.length)) →
     xs.length ≤ 520 → cost ≤ (dispatchState st).remaining →

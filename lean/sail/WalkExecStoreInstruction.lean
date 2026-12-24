@@ -49,7 +49,7 @@ theorem MoveResult.store {p : Nat} {xs : Bytes}
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (arena : ArenaSpace domain v workspace slots width)
-    (gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace)
+    (gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace)
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x1b078 bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (regs : CallRegisters v m workspace width file) (idle : Inactive v m ids)
@@ -92,7 +92,7 @@ theorem MoveResult.store {p : Nat} {xs : Bytes}
   obtain ⟨frames', idle'⟩ := cellWrites.live small arena entry space
     (live.read (f := (cur.afterId program).afterId program) entry read rfl)
     (read.inactive entry idle)
-  have old := regs.afterControl arena entry (depth := 704) (by omega) read.range
+  have old := regs.afterControl arena entry (depth := writerDepth) (by omega) read.range
   apply run.map
   intro back copied
   have status := frame.verifyStatus code.effect saved copied.returned
@@ -113,7 +113,7 @@ theorem Instruction.store {xs : Bytes}
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (arena : ArenaSpace domain v workspace slots width)
-    (gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace)
+    (gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace)
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x1b078 bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (regs : CallRegisters v m workspace width file) (idle : Inactive v m ids)

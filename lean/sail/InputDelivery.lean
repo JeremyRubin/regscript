@@ -25,7 +25,7 @@ theorem Delivers.storage
       failed done)
     (available : ∀ zero, backing dir slots width = .allocate zero →
       Storage domain r base p slots width wire len owner (storageBytes dir))
-    (stack : w 2 = base) (machine : w 10 = base+64) (arg : w 11 = wire) (room : 23344 ≤ base)
+    (stack : w 2 = base) (machine : w 10 = base+64) (arg : w 11 = wire) (room : inputStackDepth ≤ base)
     (resume : ∀ cpu addr, addr = 0 ∨ addr = owner → done cpu addr →
       Delivers domain callback ok owner cpu goal) :
     Delivers domain callback ok owner s goal := by

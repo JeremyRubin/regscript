@@ -1,3 +1,4 @@
+import WalkExecStackBounds
 import WalkExecRoute
 
 /-! Exclude the stack down to the MOVE writer, machine, workspace tables,
@@ -16,7 +17,7 @@ namespace Preflight
 open CSource.Charge
 
 structure CallerByte (v : Registers) (workspace width k : Nat) : Prop where
-  stack : k < v 2-768 ∨ v 2+22576 ≤ k
+  stack : k < v 2-execStackDepth ∨ v 2+22576 ≤ k
   machine : k < v 10 ∨ v 10+360 ≤ k
   tables : k < workspace+16 ∨ workspace+4046 ≤ k
   payload : k < workspace+4080 ∨ workspace+4080+15*width ≤ k

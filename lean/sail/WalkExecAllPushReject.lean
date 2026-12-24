@@ -22,7 +22,7 @@ theorem Paid.rejectPush
       st s a z work calls cursor w)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (writes : RangeWrites e.v m a)
-    (sp : e.v 2-704 ≤ u 2 ∧ u 2+40 ≤ e.v 2)
+    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2)
     (resume : WriteReturn e u m pc)
     (result : Batch.CallResult e.text e.domain s u pc r false)
     (keep : ∀ i, i < PushOp.base u ∨ u 2 ≤ i → r i = m i) :

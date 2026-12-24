@@ -28,7 +28,7 @@ theorem SourceExecution.flow
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
     (enough : fee ≤ work.remaining.toNat)
-    (gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace)
+    (gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
     (ops : Flow width (initialBanks dir.banks) [] 0 (fun _ => []) dir.main out)
     (remaining : length = pos + stream.length)

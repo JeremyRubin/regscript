@@ -112,7 +112,7 @@ variable (address : e.addr = 0x1b078)
   (entry : DequeCaller e.domain e.v e.caller e.pc)
   (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
   (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-  (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-768 ∨ e.v 2+22576 ≤ e.workspace)
+  (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
   (endPtr : e.workspace+(4080+15*e.width) < 2^64)
   (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
     e.addr e.bytes.length)
@@ -133,7 +133,7 @@ theorem Paid.moveValue
   have step := h.op
   rw [address] at step code apart
   have read : ReadStep e.v z a := fun i sp loc fee => h.writes i (by omega) loc fee
-  have old := data.regs.afterControl arena entry (depth := 704) (by omega) read.range
+  have old := data.regs.afterControl arena entry (depth := writerDepth) (by omega) read.range
   have clear := read.range.store.preserve entry space data.clear
   have ordinary : ordinarySlot e.v z (b.toNat % 16) := by simp [ordinarySlot, clear]
   have idle := read.inactive entry h.before.idle

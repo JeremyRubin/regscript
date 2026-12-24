@@ -83,7 +83,7 @@ theorem MeteredRange.finish {track : Prop} {answers : Tests}
     (idle : track → Inactive v m []) (stream : StreamCounters v m length pos) :
     ∃ a, ThroughFree text domain s v caller pc a site owner
       (decide (cost ≤ work.remaining.toNat ∧ pos = length)) ∧
-      (∀ k, (k < v 2-704 ∨ v 2+22576 ≤ k) →
+      (∀ k, (k < v 2-writerDepth ∨ v 2+22576 ≤ k) →
         (k < v 10 ∨ (v 10+28 ≤ k ∧ k < v 10+36) ∨ v 10+360 ≤ k) → a k = m k) ∧
       (cost ≤ work.remaining.toNat → ExecBudget v a (bodyCost work cost) (calls+ticks.toUInt32)) := by
   have result := ops.execute before code linked entry space

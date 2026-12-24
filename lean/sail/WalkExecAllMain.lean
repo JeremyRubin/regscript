@@ -91,7 +91,7 @@ theorem sourceExecution
     (host : ReleaseMachine.Host)
     (arena : ArenaSpace domain v workspace slots width)
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length addr bytes.length)
-    (gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace)
+    (gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace)
     (endPtr : workspace+workspaceSize slots width < 2^64)
     (laws : ∀ owner lengths storage defs,
       definitionsUsing ReleaseControl.frame dir = some (.ready defs) →

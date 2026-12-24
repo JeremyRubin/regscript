@@ -22,7 +22,7 @@ variable {frames : List Saved} {ids : List Nat} {l : Site}
   {byte operand source writer cell take reader : Nat}
 
 def StoreWrites (v : Registers) (workspace width : Nat) (a m : RAM) :=
-  ∀ k, (k < v 2-768 ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
+  ∀ k, (k < v 2-execStackDepth ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
     (k < v 10+16 ∨ v 10+28 ≤ k) → (k < v 10+72 ∨ v 10+74 ≤ k) →
     (k < workspace+2016 ∨ workspace+2046 ≤ k) →
     (k < workspace+4080 ∨ workspace+4080+15*width ≤ k) → a k = m k

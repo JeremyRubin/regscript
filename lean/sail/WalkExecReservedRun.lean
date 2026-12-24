@@ -1,3 +1,4 @@
+import WalkExecStackBounds
 import WalkExecReserved
 import WalkExecCallHeader
 
@@ -26,7 +27,7 @@ variable {w t r u : Registers} {a : RAM} {kind : UInt8} {bs : List UInt8}
 variable {x : UInt8} {length pos : Nat}
 
 def ReadStep (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-704 ∨ v 2 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) →
+  ∀ k, (k < v 2-writerDepth ∨ v 2 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) →
     (k < v 10+16 ∨ v 10+28 ≤ k) → a k = m k
 
 theorem ReadStep.stream (same : ReadStep v a m) (entry : DequeCaller domain v caller pc)

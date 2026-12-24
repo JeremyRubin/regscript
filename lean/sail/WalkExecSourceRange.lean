@@ -61,7 +61,7 @@ theorem MainEntry.sources
     (decision : preflightDecision program work = .inr dir)
     (base : readLE m 8 (v 10+80) = caller 11) (counters : StreamCounters v m length pos)
     (outer : readLE m 1 (v 10+72) = 0) (inactive : readLE m 1 (v 10+73) = 0)
-    (gap : workspace+workspaceSize slots width ≤ v 2-704 ∨ v 2+22576 ≤ workspace)
+    (gap : workspace+workspaceSize slots width ≤ v 2-writerDepth ∨ v 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
     (ops : SourceRange (initialTest dir) [] 0 dir.main)
     (remaining : length = pos + stream.length)

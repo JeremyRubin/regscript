@@ -28,7 +28,7 @@ theorem Paid.acceptPush
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (enough : cost ≤ (dispatchState st).remaining)
     (read : ReadStep e.v m a)
-    (sp : e.v 2-704 ≤ u 2 ∧ u 2+40 ≤ e.v 2)
+    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2)
     (resume : WriteReturn e u m pc)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr
       e.bytes (bodyCost (Batch.unitCost work) cost) (calls+1)

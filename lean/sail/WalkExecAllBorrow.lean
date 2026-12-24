@@ -23,7 +23,7 @@ variable {e : Main} {lengths storage slots : Nat} {st : State} {a z : RAM}
     callee's spills. Empty sources need no address separation. -/
 structure SourcePointer (e : Main) (a : RAM) (lengths storage : Nat)
     (st : State) (xs : Bytes) (p : Nat) : Prop where
-  outside : xs.length ≠ 0 → p+xs.length ≤ e.v 2-768 ∨ e.v 2-704 ≤ p
+  outside : xs.length ≠ 0 → p+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2-704 ≤ p
   source : DirectPointer e.v e.workspace e.width p xs ∨
     BankPointer e.domain e.v a lengths storage st.banks p xs
 
@@ -42,7 +42,7 @@ theorem Cells.resolve (cells : Cells e lengths storage st a)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-768 ∨ e.v 2+22576 ≤ e.workspace)
+    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(4080+15*e.width) < 2^64)
     (before : RangeWrites e.v z a) (eq : currentOrdinal e.v z = ord)
     (value : SourceOp.value st.registers st.banks ord sel = some xs) :
@@ -58,7 +58,7 @@ theorem Cells.resolve (cells : Cells e lengths storage st a)
     obtain ⟨p, back, span, clear, away, ptr⟩ :=
       view.read machine scratch common access image hit abi input bank.1 bank.2 value
     exact ⟨p, back, span, clear, away, .inr (ptr.original cells.banks entry all)⟩
-  have registers := cells.regs.afterControl (depth := 704) arena entry (by omega) all
+  have registers := cells.regs.afterControl (depth := writerDepth) arena entry (by omega) all
   have clean := all.store.preserve entry space cells.clear
   obtain ⟨p, back, span, clear, ptr⟩ :=
     registers.movePointer clean entry arena (by omega) endPtr machine scratch common access

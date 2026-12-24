@@ -29,7 +29,7 @@ theorem pushGeometry
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
       e.addr e.bytes.length)
-    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-768 ∨ e.v 2+22576 ≤ e.workspace)
+    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (permitted : Permitted bank xs) :
     let i := Deque.index first bank.values.length b.capacity
     let dest := slotPtr storage b i

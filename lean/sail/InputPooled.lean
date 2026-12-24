@@ -1,3 +1,4 @@
+import WalkExecStackBounds
 import VerifierInput
 import InputPrefixMemoryOutput
 
@@ -35,7 +36,7 @@ structure PooledStack (domain : Nat → Prop) (base : Nat) (r : Registers) (m : 
   saved : consistent (restoreReads r) m
   mapped : Mapped domain 44 (frame r+4)
   apart : r 16 = 0 ∨ r 16+20 ≤ r 15 ∨ r 15+4 ≤ r 16
-  receiptSafe : r 16 = 0 ∨ r 16+20 ≤ base-23344 ∨ base+544 ≤ r 16
+  receiptSafe : r 16 = 0 ∨ r 16+20 ≤ base - inputStackDepth ∨ base+544 ≤ r 16
   cleared : ZeroReceipt r m
 
 theorem PooledStack.retain (h : PooledStack domain base r m)

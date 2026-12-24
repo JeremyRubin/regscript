@@ -24,7 +24,7 @@ structure PooledBounds (domain : Nat → Prop) (base : Nat) (r : Registers) : Pr
   top : base+496 = frame r
   stack : Mapped domain 544 base
   apart : r 16 = 0 ∨ r 16+20 ≤ r 15 ∨ r 15+4 ≤ r 16
-  receiptSafe : r 16 = 0 ∨ r 16+20 ≤ base-23344 ∨ base+544 ≤ r 16
+  receiptSafe : r 16 = 0 ∨ r 16+20 ≤ base - inputStackDepth ∨ base+544 ≤ r 16
 
 structure AtLoop (domain : Nat → Prop) (s : Cpu) (base : Nat) (r w : Registers)
     (callback total : Nat) (m : RAM) : Prop where

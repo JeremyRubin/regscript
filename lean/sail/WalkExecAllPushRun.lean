@@ -30,13 +30,13 @@ theorem Paid.pushBank
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
       e.addr e.bytes.length)
-    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-768 ∨ e.v 2+22576 ≤ e.workspace)
+    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (enough : cost ≤ (dispatchState st).remaining)
     (read : ReadStep e.v m a)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr
       e.bytes (bodyCost (Batch.unitCost work) cost) (calls+1)
       (k.reader e.dir (pos+1+args.length) rest) [])
-    (sp : e.v 2-704 ≤ u 2 ∧ u 2+40 ≤ e.v 2)
+    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2)
     (stack : PushOp.Stack e.domain u pc)
     (call : PushOp.Args u pc (poolBase e.v) ptr xs.length)
     (hit : ∃ fuel, Link.AtPC e.text e.domain s fuel push u m)

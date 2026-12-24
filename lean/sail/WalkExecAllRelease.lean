@@ -53,7 +53,7 @@ structure Setup (domain : Nat → Prop) (v caller : Registers) (pc : Nat)
   arena : ArenaSpace domain v workspace slots width
   apart : WorkspaceSeparation workspace slots width (caller 11) program.length dataAddress rodata.length
   stack : MoveSpace domain v (caller 11) program.length rodata.length workspace width
-  gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace
+  gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace
   capacity : workspace+workspaceSize slots width < 2^64
   room : 1728 ≤ v 2
 

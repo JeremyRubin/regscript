@@ -27,7 +27,7 @@ variable (address : e.addr = 0x1b078)
   (entry : DequeCaller e.domain e.v e.caller e.pc)
   (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
   (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-  (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-768 ∨ e.v 2+22576 ≤ e.workspace)
+  (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
   (endPtr : e.workspace+(4080+15*e.width) < 2^64)
   (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
     e.addr e.bytes.length)

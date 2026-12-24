@@ -55,7 +55,7 @@ structure FlowContext where
   entry : DequeCaller domain v caller pc
   space : MoveSpace domain v (caller 11) program.length bytes.length workspace width
   arena : ArenaSpace domain v workspace slots width
-  gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace
+  gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace
   endPtr : workspace+(4080+15*width) < 2^64
   apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x1b078 bytes.length
 
@@ -99,7 +99,7 @@ theorem FlowLive.control {next : List Saved} {ords : List Nat}
     FlowLive e f fs next ords back a u c file := by
   have := e.gap
   exact live.stored writes.store walk
-    (live.regs.afterControl e.arena e.entry (depth := 704) (by omega) writes) idle
+    (live.regs.afterControl e.arena e.entry (depth := writerDepth) (by omega) writes) idle
 
 end
 

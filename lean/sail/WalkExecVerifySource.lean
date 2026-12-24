@@ -81,7 +81,7 @@ theorem OperandReads.keep (reads : OperandReads text domain v m file banks)
 
 theorem OperandReads.sources (entry : DequeCaller domain v caller pc)
     (arena : ArenaSpace domain v workspace slots width)
-    (gap : workspace+workspaceSize slots width ≤ v 2-704 ∨ v 2+22576 ≤ workspace)
+    (gap : workspace+workspaceSize slots width ≤ v 2-writerDepth ∨ v 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
     (regs : CallRegisters v m workspace width file)
     (view : BankView domain v m lengths storage banks) :

@@ -31,7 +31,7 @@ theorem BankStorage.initial (data : BankStorage v m dir.banks dir.bankBytes)
     (outside : OutsideDeque v storage (storageBytes dir))
     (room : storage+storageBytes dir ≤ 2^64)
     (clear : arrayFlag dir = true → Cleared domain a storage (storageBytes dir) ∧
-      (storage+storageBytes dir ≤ v 2-704 ∨ v 2+22576 ≤ storage)) :
+      (storage+storageBytes dir ≤ v 2-writerDepth ∨ v 2+22576 ≤ storage)) :
     BankView domain v a (readLE m 8 (v 2+9744)) storage (initialBanks dir.banks) := by
   intro z t writes machine scratch
   have := entry.fits 2

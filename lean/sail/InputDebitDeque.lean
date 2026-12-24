@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
 
 variable {caller : Registers} {pc dest : Nat}
 
-private theorem outside {q n : Nat} (room : 23344 ≤ base) (sp : w 2 = base) (machine : w 10 = base+64)
+private theorem outside {q n : Nat} (room : inputStackDepth ≤ base) (sp : w 2 = base) (machine : w 10 = base+64)
     (away : OutsideInput base q n) : OutsideDeque (dequeView w) q n := by
   unfold OutsideInput at away
   change (q+n ≤ w 2-22576-256 ∨ w 2-22576+22576 ≤ q) ∧
@@ -26,8 +26,8 @@ private theorem outside {q n : Nat} (room : 23344 ≤ base) (sp : w 2 = base) (m
   rw [sp, machine, Nat.sub_add_cancel (by omega : 22576 ≤ base), Nat.sub_sub]
   rcases away with low | high
   · refine ⟨.inl (Nat.le_trans low ?_), .inl (Nat.le_trans low ?_)⟩
-    · exact Nat.sub_le_sub_left (by decide : 22576+256 ≤ 23344) base
-    exact Nat.le_trans (Nat.sub_le base 23344) (Nat.le_add_right _ _)
+    · exact Nat.sub_le_sub_left (by decide : 22576+256 ≤ inputStackDepth) base
+    exact Nat.le_trans (Nat.sub_le base inputStackDepth) (Nat.le_add_right _ _)
   exact ⟨.inr (Nat.le_trans (Nat.le_add_right _ _) high),
     .inr (Nat.le_trans (Nat.add_le_add_left (by decide : 64+360 ≤ 544) base) high)⟩
 
@@ -40,7 +40,7 @@ theorem Layout.moveSpace
     (h : Layout domain base p wire slots width program 0x1b078 bytes m)
     (sp : w 2 = base) (machine : w 10 = base+64) :
     MoveSpace domain (dequeView w) wire program.length bytes.length p width ∧
-      (p+workspaceSize slots width ≤ dequeView w 2-768 ∨ base+544 ≤ p) := by
+      (p+workspaceSize slots width ≤ dequeView w 2-execStackDepth ∨ base+544 ≤ p) := by
   have := h.room
   have safe := h.wireSafe
   have const := h.constants

@@ -411,7 +411,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (counters : StreamCounters (dequeView caller) m length pos)
     (outer : readLE m 1 (dequeView caller 10+72) = 0)
     (inactive : readLE m 1 (dequeView caller 10+73) = 0)
-    (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-768 ∨
+    (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-execStackDepth ∨
       dequeView caller 2+22576 ≤ workspace)
     (endPtr : workspace+workspaceSize slots width < 2^64)
     (ops : FundedMain width (caller 2) program work dir)
@@ -637,7 +637,7 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     (stack : MoveSpace domain (dequeView w) (w 11) program.length rodata.length p width)
     (origin : readLE m 8 (w 10+80) = w 11) (counters : StreamCounters (dequeView w) m length pos)
     (outer : readLE m 1 (w 10+72) = 0) (inactive : readLE m 1 (w 10+73) = 0)
-    (gap : p+workspaceSize slots width ≤ dequeView w 2-768 ∨ base+544 ≤ p)
+    (gap : p+workspaceSize slots width ≤ dequeView w 2-execStackDepth ∨ base+544 ≤ p)
     (endPtr : p+workspaceSize slots width < 2^64)
     (supported : ∀ dir, preflightDecision program ⟨entry.spent, entry.remaining⟩ = .inr dir →
       FundedMain width base program ⟨entry.spent, entry.remaining⟩ dir)
@@ -735,7 +735,7 @@ def PooledProgram (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
   | none => PooledAnswer domain s r result
   | some entry => ∃ t a cpu, Input.SetupWrites base a m ∧
       Link.Runs text 38 s cpu ∧ Ready cpu t (ptr (routineScanSite-365)) ∧ Covers cpu a domain ∧
-      t 2 = base ∧ t 10 = base+64 ∧ t 11 = wire ∧ 23344 ≤ base ∧
+      t 2 = base ∧ t 10 = base+64 ∧ t 11 = wire ∧ inputStackDepth ≤ base ∧
       PooledExecution domain cpu r t a base p slots width e.decoded entry result
 
 private theorem denied {domain : Nat → Prop} {s : Cpu} {r : Registers}
@@ -1026,7 +1026,7 @@ private theorem PooledExecution.delivers {domain : Nat → Prop} {s : Cpu}
     {program : List UInt8} {entry : PooledEntry.Receipt} {answer : Option PooledEntry.Receipt}
     {ok : Bool} {goal : Cpu → Prop}
     (run : PooledExecution domain s r w m base p slots width program entry answer)
-    (stack : w 2 = base) (machine : w 10 = base+64) (arg : w 11 = wire) (room : 23344 ≤ base)
+    (stack : w 2 = base) (machine : w 10 = base+64) (arg : w 11 = wire) (room : inputStackDepth ≤ base)
     (available : ∀ dir, preflightDecision program ⟨entry.spent, entry.remaining⟩ = .inr dir →
       ∀ zero, backing dir slots width = .allocate zero →
         Input.Storage domain r base p slots width wire program.length owner (storageBytes dir))
