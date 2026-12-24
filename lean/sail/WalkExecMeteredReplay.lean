@@ -1,4 +1,4 @@
-import WalkExecMeteredCost
+import WalkExecVerifyReplay
 
 /-! Replay the byte ranges independently with the release interpreter.
   Its list fold and the linked visit counter agree on both success
@@ -40,6 +40,14 @@ theorem MeteredRange.range {ords : List Nat} {answers : Tests}
       apply meteredCost.bind data
       intro u h
       exact ih d (by simp only [List.length_cons] at room; omega) h
+  | @verify ords depth cost ticks fee sel bs paid _ tail =>
+    cases fuel with
+    | zero => simp at room
+    | succ fuel =>
+      rw [ReleaseReplay.range, verifyFrame]
+      simp only [bind, Option.bind_some, model.verify ords depth data.clean,
+        data.agrees.verify paid, Option.map_eq_bind, Option.bind_assoc, Function.comp_def]
+      exact meteredCost.bind data fun _ h => tail d (by simp only [List.length_cons] at room; omega) h
   | @loop ords depth rest more bs x fees dispatches roomDepth parsed positive _ _ body tail =>
     cases fuel with
     | zero => simp at room

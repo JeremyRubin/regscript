@@ -209,6 +209,24 @@ theorem release_short_call {domain : Nat → Prop} {caller : Registers} {s : Cpu
   exact run.map fun _ ⟨a, _, _, paths⟩ =>
     ⟨a, paths.reject funded exec_finish walk_debit input.toDequeCaller positiveBody exhausted⟩
 
+private theorem releaseVerify (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    VerifyEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos sel st clean
+  change (do
+    let (_, u) ← (do
+      let xs ← ReleaseMachine.source ords.head? sel
+      ReleaseMachine.debit (VM.units xs.length)
+      guard (ReleaseWords.truth xs) : ReleaseMachine.Op Unit) {st with code := []}
+    guard u.code.isEmpty
+    return u) = _
+  simp only [bind, StateT.bind, SourceOp.value.release, verifyCost]
+  cases SourceOp.value st.registers st.banks ords.head? sel with
+  | none => rfl
+  | some xs =>
+    simp only [Option.map_some, Option.bind_some, ReleaseMachine.debit]
+    cases ReleaseWords.truth xs <;> by_cases enough : VM.units xs.length ≤ st.remaining <;>
+      simp [enough, guard, failure, pure, StateT.failure, StateT.pure, meteredCost, clean]
+
 private theorem releaseReserved (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     ReservedEffects ((ReleaseInterpreter.effects host).located dir) := by
   intro ords pos b x st op
@@ -275,7 +293,7 @@ theorem release_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
             work.remaining.toNat).isSome) s :=
   deque_metered entry ram input space header apart stack decision base counters outer ops remaining
     ReleaseInterpreter.effects host
-      ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, fun _ _ _ => rfl⟩
+      ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -313,7 +331,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
   deque_sources entry ram input space header apart stack decision base counters outer
     inactive gap endPtr ops remaining
     ReleaseInterpreter.effects host
-      ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, fun _ _ _ => rfl⟩
+      ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
 
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by

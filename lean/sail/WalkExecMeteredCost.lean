@@ -61,10 +61,17 @@ theorem meteredCost.fold {fees dispatches : Nat → Nat} (ords : List Nat) (data
     exact meteredCost.bind data fun u h =>
       ih h (fun v i mem => each v i (List.mem_cons_of_mem _ mem))
 
+def VerifyEffects (e : ReleaseControl.Effects ReleaseMachine.State) :=
+  ∀ ords pos sel st, st.code = [] →
+    e.ordinary ords pos 0x52 [sel] st =
+      (verifyCost (SourceOp.value st.registers st.banks ords.head? sel)).bind
+        (fun n => meteredCost n 0 st)
+
 structure MeteredEffects (e : ReleaseControl.Effects ReleaseMachine.State) : Prop where
   debit : ∀ n st, e.debit n st = (ReleaseMachine.debit n st).map Prod.snd
   dispatch : ∀ st, e.dispatch st = {st with dispatched := st.dispatched+1}
   reserved : ReservedEffects e
+  verifyPolicy : VerifyEffects e
   source : ∀ ids sel st, e.source ids sel st = ReleaseMachine.source ids.head? sel st
 
 theorem MeteredEffects.unit (model : MeteredEffects e) : UnitDispatch e := by

@@ -1,6 +1,7 @@
 import WalkExecRepeatVisits
 import WalkExecBranchRun
 import WalkExecRangeInputs
+import WalkExecVerifyRun
 
 /-! Compute an exact budget for reserved instructions, IF and
   REPEAT. Only the selected arm contributes to a visit. The work threshold includes a width charge at each loop
@@ -37,6 +38,9 @@ inductive MeteredRange (answers : Tests) : List Nat → Nat → List UInt8 → N
   | pair {ids : List Nat} {depth cost ticks : Nat} {op arg : UInt8} {bs : List UInt8} :
       IsReserved op → MeteredRange answers ids depth bs cost ticks →
       MeteredRange answers ids depth (op::arg::bs) (1+cost) (1+ticks)
+  | verify {ids : List Nat} {depth cost ticks fee : Nat} {sel : UInt8} {bs : List UInt8} :
+      answers.verify sel ids.head? = some fee → MeteredRange answers ids depth bs cost ticks →
+      MeteredRange answers ids depth (0x52::sel::bs) ((1+fee)+cost) (1+ticks)
   | loop {ids : List Nat} {depth rest more : Nat} {bs : List UInt8} {x : Prefix}
       {fees dispatches : Nat → Nat} :
       ids.length < 4 → readLoop bs = some x → x.width.toNat ≠ 0 →
@@ -81,6 +85,16 @@ theorem MeteredRange.execute {track : Prop} {answers : Tests}
     rintro a u c writes ⟨after, active⟩
     exact ih (cur := (cur.afterId program).afterId program) after deep level (Suspended.rest_after (Suspended.rest_after head))
       (reads.keep writes) active
+  | @verify ids depth cost ticks fee sel bs paid _ tail =>
+    obtain ⟨tracked, blocks, file, banks, operands, result⟩ := reads.verify paid
+    have run := before.verify code blocks entry space deep head operands (idle tracked)
+    rw [result] at run
+    dsimp only at run
+    apply run.bind
+    rintro a u c writes ⟨after, kept⟩
+    exact tail (cur := (cur.afterId program).afterId program) after deep level
+      (Suspended.rest_after (Suspended.rest_after head))
+      (reads.keep writes) (fun _ => kept)
   | @loop ids depth rest more bs x fees dispatches room parsed positive _ _ body tail =>
     obtain ⟨inside, suffix, valid⟩ := before.1.2.driver.repeatSlices head parsed
     apply (before.repeatStart code entry room head parsed positive).bind

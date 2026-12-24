@@ -23,18 +23,12 @@ variable {program stream bs : Bytes} {work : CSource.Charge.Work}
   {call : ReleaseControl.Invoke ReleaseMachine.State}
   {answers : UInt8 → Option Nat → Option Bool}
 
-def VerifyEffects (e : ReleaseControl.Effects ReleaseMachine.State) :=
-  ∀ ords pos sel st, st.code = [] →
-    e.ordinary ords pos 0x52 [sel] st =
-      (verifyCost (SourceOp.value st.registers st.banks ords.head? sel)).bind
-        (fun n => meteredCost n 0 st)
-
 theorem verifyFrame (dir : ReleaseControl.Directory) (definition : Option Nat)
     (loops : Nat) (sel : UInt8) (bs : Bytes) :
     ReleaseControl.frame dir definition loops 0x52 (sel::bs) = some (.ordinary (.op [sel] bs)) := rfl
 
 theorem MeteredEffects.verify {sel : UInt8} (model : MeteredEffects e)
-    (effect : VerifyEffects e) (ords : List Nat) (ifs : Nat) (clean : st.code = []) :
+    (ords : List Nat) (ifs : Nat) (clean : st.code = []) :
     ReleaseReplay.enter e call ords ifs pos 0x52 st (.ordinary (.op [sel] bs)) =
       (verifyCost (SourceOp.value st.registers st.banks ords.head? sel)).bind
         (fun n => (meteredCost (1+n) 1 st).map .atom) := by
@@ -42,7 +36,7 @@ theorem MeteredEffects.verify {sel : UInt8} (model : MeteredEffects e)
   split
   · rename_i funded
     simp only [Option.map_some, bind, Option.bind_some, model.dispatch,
-      effect ords pos sel {st with remaining := st.remaining-1, dispatched := st.dispatched+1}
+      model.verifyPolicy ords pos sel {st with remaining := st.remaining-1, dispatched := st.dispatched+1}
         clean, pure]
     cases verifyCost (SourceOp.value st.registers st.banks ords.head? sel) with
     | none => rfl
