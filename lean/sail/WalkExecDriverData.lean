@@ -26,7 +26,7 @@ variable {p n start owner storage : Nat}
 variable {f : Suspended} {fs : List Suspended}
 
 def DriverWrites (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-176 ∨ v 2 ≤ k) → (k < v 2+10032 ∨ v 2+10036 ≤ k) →
+  ∀ k, (k < v 2-256 ∨ v 2 ≤ k) → (k < v 2+10032 ∨ v 2+10036 ≤ k) →
     (k < v 2+10056 ∨ v 2+10060 ≤ k) → (k < v 2+10088 ∨ v 2+10112 ≤ k) → a k = m k
 
 theorem DriverWrites.trans (later : DriverWrites v z a) (early : DriverWrites v a m) :

@@ -34,8 +34,9 @@ structure DriverCode (text : List Nat) (site start : Nat) (l : Site) : Prop wher
   status : ExecExit (loadLinked text 0) site
   exit : DequeExit (loadLinked text 0) site
 
+/-- A direct visit also has an 80-byte walk frame above the visitor. -/
 def VisitWrites (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-176 ∨ v 2 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) → a k = m k
+  ∀ k, (k < v 2-256 ∨ v 2 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) → a k = m k
 
 theorem VisitWrites.stack (same : VisitWrites v a m) (stack : ReturnStack v m fs) :
     ReturnStack v a fs := by
@@ -91,7 +92,7 @@ theorem AtBatch.visit (run : AtBatch text domain s v caller pc m site owner l)
   have same : VisitWrites v a m := by
     unfold Batch.base at keep
     rw [call.reader, d.args.sp] at keep
-    exact fun k low high => keep k low high
+    exact fun k low high => keep k (by omega) high
   rw [call.reader] at pos
   exact ⟨a, same, same.stack stack, pos, d.visited call code steps same out⟩
 
