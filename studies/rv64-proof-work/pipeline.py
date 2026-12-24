@@ -123,6 +123,7 @@ def replay(work, reorder, sail=None):
                    "end RegScript.RV64.SailProof\n")
         compile_module(work, "ReplayImage", witness, library=sail)
         compile_module(work, "SailCall", library=sail)
+        compile_module(work, "SailTruth", library=sail)
         compile_module(work, "SailExec", library=sail)
         print("Checked transfers, batch ID dispatch and reserved main execution through Sail", flush=True)
 

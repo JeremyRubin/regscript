@@ -1,7 +1,7 @@
 import VerifierWalkIf
 import VerifierSource
 import VerifierSourceData
-import WalkTruthCode
+import WalkTruthHandler
 
 /-! Bind the execution-only branch helper to its source call and returns. -/
 namespace RegScript.RV64.SailProof
@@ -21,6 +21,10 @@ theorem if_truth : WalkBatch.Conditional.TruthCode code walkStart 4268 := by
   · decide +kernel
   · decide +kernel
   all_goals intros; rfl
+
+set_option maxRecDepth 65536 in
+theorem exec_if : WalkBatch.Conditional.Execution text walkStart baseSite.byte 3285 4268 :=
+  ⟨walk_if, if_truth, source_code⟩
 
 end
 
