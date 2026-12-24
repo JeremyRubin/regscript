@@ -2,7 +2,7 @@ import Checked
 import ReplayImage
 import BatchExecute
 import WalkScan
-import WalkRewind
+import WalkNative
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -242,6 +242,9 @@ theorem walk_revisit : WalkBatch.Revisit code walkStart := by
   constructor
   · intro op w; rfl
   · intro op w; rfl
+
+theorem walk_continuations : WalkBatch.Continuations text walkStart :=
+  ⟨walk_ranges, walk_count, walk_revisit⟩
 
 end
 

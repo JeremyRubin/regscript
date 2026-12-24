@@ -1,6 +1,6 @@
 import VerifierBatch
 import WalkScan
-import WalkRewind
+import WalkNative
 
 /-! Instantiate the packed header paths at the release walk_step. -/
 namespace RegScript.RV64.SailProof
@@ -95,6 +95,9 @@ theorem walk_revisit : WalkBatch.Revisit code walkStart := by
   constructor
   · intro op w; rfl
   · intro op w; rfl
+
+theorem walk_continuations : WalkBatch.Continuations text walkStart :=
+  ⟨walk_ranges, walk_count, walk_revisit⟩
 
 run_cmd auditExecution (allowPlatform := true)
 
