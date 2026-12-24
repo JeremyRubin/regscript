@@ -18,7 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
-import WalkExplicitEntry
+import WalkExplicitTestCode
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1110,6 +1110,16 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem layout_setup : WalkBatch.Preflight.BankSetup code routineScanSite :=
   ⟨by intro op w; rfl⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem layout_test : WalkBatch.Preflight.BankTest code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · rfl
 
 end
 
