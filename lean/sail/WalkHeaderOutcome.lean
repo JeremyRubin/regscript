@@ -41,7 +41,7 @@ theorem HeaderCode.implicit (header : HeaderCode text site)
     (frame : DequeFrame domain v w caller pc m) (lenReg : w 9 = program.length)
     (zero : ∀ hdr xs next, admitHeader program work = some (hdr,xs,next) → hdr.banks = 0) :
     Outcome text domain s v caller pc (preflightRAM v m program work) site
-      (preflightDecision program work) := by
+      program origin addr bytes (preflightDecision program work) := by
   have start := header.admit charge code args bounds input hit data frame lenReg
   unfold preflightRAM preflightDecision
   cases read : admitHeader program work with
@@ -54,7 +54,7 @@ theorem HeaderCode.implicit (header : HeaderCode text site)
     rw [if_pos noBanks] at entry
     exact (setup.outcome endCode code bank.args bank.bounds entry bank.pointer bank.room
       bank.data bank.cursors bank.length bank.count bank.small bank.input bank.frame bank.read
-      noBanks).prior writes
+      noBanks bank.high bank.clear).prior writes
 
 /-- A successful directory parse exposes the exact same fee as the
     earlier debit. A failed parse may already have incurred a charge. -/

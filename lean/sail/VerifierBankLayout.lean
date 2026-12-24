@@ -33,10 +33,12 @@ theorem implicit_preflight {domain : Nat → Prop} {v w caller : Registers} {s :
     (count : w 18 = hdr.routines) (small : hdr.routines ≤ 255)
     (input : FieldReader v m origin program.length xs)
     (frame : DequeFrame domain v w caller pc m)
-    (read : Compute.readHeader (program.map UInt8.toFin) = some (hdr,xs)) (zero : hdr.banks = 0) :
-    Outcome text domain s v caller pc m routineScanSite (programDecision program) :=
+    (read : Compute.readHeader (program.map UInt8.toFin) = some (hdr,xs)) (zero : hdr.banks = 0)
+    (high : v 2+22576 ≤ v 10) (clear : readLE m 1 (v 2+9720) = 0) :
+    Outcome text domain s v caller pc m routineScanSite program origin dataAddress rodata
+      (programDecision program) :=
   layout_implicit.outcome layout_end directory_code args bounds hit pointer room data
-    cursors lenReg count small input frame read zero
+    cursors lenReg count small input frame read zero high clear
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -91,7 +93,7 @@ theorem header_preflight {domain : Nat → Prop} {v w caller : Registers} {s : C
     (frame : DequeFrame domain v w caller pc m) (lenReg : w 9 = program.length)
     (zero : ∀ hdr xs next, admitHeader program work = some (hdr,xs,next) → hdr.banks = 0) :
     Outcome text domain s v caller pc (preflightRAM v m program work) routineScanSite
-      (preflightDecision program work) :=
+      program origin dataAddress rodata (preflightDecision program work) :=
   layout_header.implicit layout_debit layout_implicit layout_end directory_code args bounds
     input hit data frame lenReg zero
 
@@ -145,7 +147,8 @@ theorem deque_preflight {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
       work workspace) :
     LayoutResult text domain s (dequeView caller) caller pc
-      (dequeInstalled (dequeView caller) caller m) routineScanSite program work :=
+      (dequeInstalled (dequeView caller) caller m) routineScanSite
+      program (caller 11) dataAddress rodata work :=
   deque_start.preflight layout_code entry ram input
 
 run_cmd auditExecution (allowPlatform := true)

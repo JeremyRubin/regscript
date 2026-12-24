@@ -32,11 +32,12 @@ theorem BankLoop.quota (more : BankLoop text domain v caller pc ref site program
     (path : BankPath program hdr banks (left+1) used xs)
     (regs : BankRegs v w banks.length (left+1))
     (tape : BankTape domain v m program origin addr bytes hdr.routines (bankIDs banks) used ys)
+    (built : BankBuild v m banks hdr.banks)
     (pair : bankWords xs = some (raw,cap,ys)) (positive : cap ≠ 0)
     (fits : (bankIDs banks).length+raw/4096 ≤ 255)
     (format : Formatted w (raw%4096)) (ok : validWord (raw%4096))
     (loaded : readLE m 4 (v 2+18392) = cap) :
-    BankGoal text domain v caller pc ref site program s := by
+    BankGoal text domain v caller pc ref site program origin addr bytes s := by
   have image := code.field.image
   have small := ctx.banks
   have size := path.count
@@ -66,6 +67,7 @@ theorem BankLoop.quota (more : BankLoop text domain v caller pc ref site program
   have path' := path.push pair ⟨positive, ok, quota⟩
   have state := tape.advance ctx.bounds idx fits quota
   exact more next nextCtx path' (by rw [List.length_append]; exact live) state
+    ((built.bound fits).append idx ⟨positive, ok, quota⟩)
 
 end Preflight
 

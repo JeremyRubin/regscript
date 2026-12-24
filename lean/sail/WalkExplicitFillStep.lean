@@ -31,11 +31,12 @@ theorem BankLoop.fill (more : BankLoop text domain v caller pc ref site program 
     (path : BankPath program hdr banks (left+1) used xs)
     (regs : BankRegs v t banks.length (left+1))
     (tape : BankTape domain v m program origin addr bytes hdr.routines (bankIDs banks) used ys)
+    (built : BankBuild v m banks hdr.banks)
     (pair : bankWords xs = some (raw,cap,ys)) (positive : cap ≠ 0)
     (fits : (bankIDs banks).length+raw/4096 ≤ 255)
     (size : t 10 = (bankIDs banks).length) (request : t 19 = raw/4096)
     (loaded : readLE m 4 (v 2+18392) = cap) :
-    BankGoal text domain v caller pc ref site program s := by
+    BankGoal text domain v caller pc ref site program origin addr bytes s := by
   have small := ctx.banks
   have count := path.count
   have idx : banks.length < 64 := by omega
@@ -51,7 +52,7 @@ theorem BankLoop.fill (more : BankLoop text domain v caller pc ref site program 
   split at step
   · rename_i ok
     exact more.quota code placement step (ctx.step step kept (boundRAM.writes fits)) path live
-      tape pair positive fits format ok loaded
+      tape built pair positive fits format ok loaded
   rename_i invalid
   apply ctx.reject code step kept (boundRAM.writes fits)
   apply path.invalid

@@ -38,6 +38,8 @@ structure AtBanks (domain : Nat → Prop) (v w caller : Registers) (pc : Nat) (m
   room : workspace+2046 < 2^64
   data : BankState domain v m program origin addr bytes hdr.routines
   cursors : readLE m 4 (v 2+9736) = 0
+  high : v 2+22576 ≤ v 10
+  clear : readLE m 1 (v 2+9720) = 0
   length : w 9 = program.length
   banks : w 10 = hdr.banks
   count : w 18 = hdr.routines
@@ -51,7 +53,7 @@ def HeaderStage (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : 
     (pc : Nat) (m : RAM) (site : Nat) (program : List UInt8) (origin addr : Nat)
     (bytes : List Nat) (workspace : Nat) (parsed : Option (Compute.Header × ReleaseDirectory.Wire × Work)) :=
   match parsed with
-  | none => Outcome text domain s v caller pc m site (.inl false)
+  | none => Outcome text domain s v caller pc m site program origin addr bytes (.inl false)
   | some (hdr,xs,next) =>
     ∃ steps t a, Link.AtPC text domain s steps (if hdr.banks = 0 then site-164 else site-286) t a ∧
       LocalWrites v a (receipt v m next) ∧
@@ -60,7 +62,7 @@ def HeaderStage (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : 
 theorem DirectoryCode.invalid (code : DirectoryCode text site addr bytes)
     (hit : Link.AtPC text domain s fuel (site+135) w m)
     (frame : DequeFrame domain v w caller pc m) :
-    Outcome text domain s v caller pc m site (.inl false) := by
+    Outcome text domain s v caller pc m site program origin addr bytes (.inl false) := by
   have step := hit.then_tail code.field.image (by decide) (code.loop.reject rv w)
   have saved := ((FieldSaved.refl w).write 10 (rv.plus 0 0) (by decide)).frame frame
   obtain ⟨_, abi, value, done⟩ := code.exit.finish code.field.image step saved
@@ -81,7 +83,7 @@ theorem HeaderCode.admit (header : HeaderCode text site)
   cases read : Compute.readHeader (program.map UInt8.toFin) with
   | none =>
     rw [read] at step
-    exact (code.invalid step saved).prior writes.localOnly
+    exact (code.invalid (program := program) (origin := origin) step saved).prior writes.localOnly
   | some pair =>
     obtain ⟨hdr,xs⟩ := pair
     rw [read] at step
@@ -93,11 +95,11 @@ theorem HeaderCode.admit (header : HeaderCode text site)
     simp only [Option.bind_eq_bind, Option.bind_some]
     rcases paid with ⟨fail, stop⟩ | ⟨next, ok, value, done⟩
     · rw [fail]
-      exact (code.invalid stop (stable.frame saved)).prior writes.localOnly
+      exact (code.invalid (program := program) (origin := origin) stop (stable.frame saved)).prior writes.localOnly
     rw [ok]
-    obtain ⟨state, pointer, empty⟩ := data.banks bounds writes small next
+    obtain ⟨state, pointer, empty, clear⟩ := data.banks bounds writes small next
     exact ⟨_, _, _, done, paidRAM.localOnly writes, stable.args current done, bounds,
-      pointer, data.room, state, empty,
+      pointer, data.room, state, empty, data.high, clear,
       ((kept.trans stable) 9 rfl (by decide)).trans lenReg, value,
       (same 18 (by decide) rfl).trans count, limit, small, paidRAM.input data bounds rest,
       paidRAM.frame data.high (stable.frame saved), read⟩

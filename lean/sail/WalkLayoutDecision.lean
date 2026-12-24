@@ -38,8 +38,9 @@ def bankIDs (banks : List ReleaseDirectory.Bank) :=
 theorem DirectoryCode.outcome (code : DirectoryCode text site addr bytes)
     (entry : AtFields text domain s v w m site origin program.length hdr.routines xs)
     (data : BankImage domain v m program origin addr bytes hdr.routines (bankIDs banks))
-    (frame : DequeFrame domain v w caller pc m) (before : BankPrefix program hdr banks used xs) :
-    Outcome text domain s v caller pc m site (programDecision program) := by
+    (frame : DequeFrame domain v w caller pc m) (before : BankPrefix program hdr banks used xs)
+    (storage : BankStorage v m banks used) :
+    Outcome text domain s v caller pc m site program origin addr bytes (programDecision program) := by
   cases parsed : ReleaseLocations.parse program with
   | none =>
     obtain ⟨_, _, _, done, abi, zero, _, fields, bodies⟩ := code.reject entry frame before parsed
@@ -47,9 +48,10 @@ theorem DirectoryCode.outcome (code : DirectoryCode text site addr bytes)
     exact ⟨_, _, _, fields.localOnly.trans bodies.localOnly, done, abi, zero⟩
   | some pair =>
     obtain ⟨plan, cost⟩ := pair
-    have same := (before.success parsed).2.1
+    obtain ⟨_, same, amount, _⟩ := before.success parsed
+    rw [← same, ← amount] at storage
     rw [← same] at data
-    exact (code.preflight entry data before parsed).outcome code frame parsed
+    exact (code.preflight entry data before parsed).outcome code frame parsed storage
 
 theorem ImplicitBank.outcome (setup : ImplicitBank (loadLinked text 0) site)
     (endCode : BankEnd (loadLinked text 0) site) (code : DirectoryCode text site addr bytes)
@@ -61,12 +63,14 @@ theorem ImplicitBank.outcome (setup : ImplicitBank (loadLinked text 0) site)
     (count : w 18 = hdr.routines) (small : hdr.routines ≤ 255)
     (input : FieldReader v m origin program.length xs)
     (frame : DequeFrame domain v w caller pc m)
-    (read : Compute.readHeader (program.map UInt8.toFin) = some (hdr,xs)) (zero : hdr.banks = 0) :
-    Outcome text domain s v caller pc m site (programDecision program) := by
+    (read : Compute.readHeader (program.map UInt8.toFin) = some (hdr,xs)) (zero : hdr.banks = 0)
+    (high : v 2+22576 ≤ v 10) (clear : readLE m 1 (v 2+9720) = 0) :
+    Outcome text domain s v caller pc m site program origin addr bytes (programDecision program) := by
   obtain ⟨t, kept, entry, data⟩ := setup.enter endCode code.field.image args bounds hit
     pointer room data cursors lenReg count small input
   have saved := (defaultBankRAM.writes (workspace := workspace)).frame (kept.frame frame)
-  exact (code.outcome (banks := []) entry data saved (implicitPrefix read zero)).prior
+  have storage := defaultBankRAM.storage high pointer.read room clear
+  exact (code.outcome (banks := []) entry data saved (implicitPrefix read zero) storage).prior
     defaultBankRAM.writes.localOnly
 
 end Preflight

@@ -68,18 +68,22 @@ theorem DequeCaller.keepSaved (args : DequeCaller domain v caller pc)
     poolBase, if_neg (by omega), dequeReader]
   iterate 3 rw [store_outside _ _ _ _ _ (by omega)]
 
-theorem DequeCaller.empty (args : DequeCaller domain v caller pc) (m : RAM)
-    (lo : v 2+8184 ≤ p) (hi : p+4 ≤ v 2+10064) :
-    readLE (dequeInstalled v caller m) 4 p = 0 := by
+theorem DequeCaller.empty (args : DequeCaller domain v caller pc) (m : RAM) (size : Nat)
+    (lo : v 2+8184 ≤ p) (hi : p+size ≤ v 2+10064) :
+    readLE (dequeInstalled v caller m) size p = 0 := by
   have := args.high
   have := args.top
   have := args.machine
-  have zero : ∀ k, p ≤ k → k < p+4 → dequeInstalled v caller m k = (0 : UInt8) := by
+  have zero : ∀ k, p ≤ k → k < p+size → dequeInstalled v caller m k = (0 : UInt8) := by
     intro k left right
     rw [dequeInstalled, store_outside _ _ _ _ _ (by omega), dequeCleared, Link.fillBytes,
       poolBase, if_pos (by omega)]
     rfl
-  exact (read_same _ _ (other := fun _ => 0) zero).trans rfl
+  have zeros (n p : Nat) : readLE (fun _ => 0) n p = 0 := by
+    induction n generalizing p with
+    | zero => rfl
+    | succ n ih => simp [readLE, ih]
+  exact (read_same _ _ (other := fun _ => 0) zero).trans (zeros _ _)
 
 theorem DequeInput.reader (input : DequeInput domain v caller pc m program addr bytes work workspace) :
     FieldReader v (dequeInstalled v caller m) (caller 11) program.length

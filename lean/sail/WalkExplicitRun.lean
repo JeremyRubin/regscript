@@ -31,9 +31,10 @@ theorem BankLoop.check (more : BankLoop text domain v caller pc ref site program
     (path : BankPath program hdr banks (left+1) used xs)
     (regs : BankRegs v w banks.length (left+1))
     (tape : BankTape domain v m program origin addr bytes hdr.routines (bankIDs banks) used ys)
+    (built : BankBuild v m banks hdr.banks)
     (pair : bankWords xs = some (raw,cap,ys))
     (stored : readLE m 4 (v 2+10560) = raw) (loaded : readLE m 4 (v 2+18392) = cap) :
-    BankGoal text domain v caller pc ref site program s := by
+    BankGoal text domain v caller pc ref site program origin addr bytes s := by
   obtain ⟨_, step, same⟩ := test.nonempty code.field.image ctx.bounds ctx.args.sp hit loaded
   split at step
   · rename_i zero
@@ -57,14 +58,14 @@ theorem BankLoop.check (more : BankLoop text domain v caller pc ref site program
     cases read
     exact (Nat.not_lt_of_ge fits) full
   rename_i fits
-  exact more.fill code test placement next ctx stable path live tape pair positive
+  exact more.fill code test placement next ctx stable path live tape built pair positive
     (Nat.le_of_not_gt fits) size request loaded
 
 theorem BankLoop.step (more : BankLoop text domain v caller pc ref site program origin addr bytes hdr left)
     (code : DirectoryCode text site addr bytes) (header : HeaderCode text site)
     (test : BankTest (loadLinked text 0) site) (placement : BankPlacement (loadLinked text 0) site) :
     BankLoop text domain v caller pc ref site program origin addr bytes hdr (left+1) := by
-  intro s w m fuel banks used xs hit ctx path regs tape
+  intro s w m fuel banks used xs hit ctx path regs tape built
   obtain ⟨_, _, _, step, same, scratch, result⟩ :=
     header.bankWords ctx.bounds hit ctx.args.sp tape.input
   cases pair : bankWords xs with
@@ -80,7 +81,8 @@ theorem BankLoop.step (more : BankLoop text domain v caller pc ref site program 
     rw [pair] at step
     obtain ⟨stored, loaded, input⟩ := result raw cap ys pair
     exact more.check code test placement step (ctx.step step (.ofRestores same) scratch.writes)
-      path (regs.after same) (tape.read ctx.bounds scratch input) pair stored loaded
+      path (regs.after same) (tape.read ctx.bounds scratch input) (built.scratch scratch)
+      pair stored loaded
 
 theorem BankLoop.run (code : DirectoryCode text site addr bytes) (header : HeaderCode text site)
     (test : BankTest (loadLinked text 0) site) (placement : BankPlacement (loadLinked text 0) site)

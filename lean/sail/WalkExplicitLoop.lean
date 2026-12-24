@@ -1,4 +1,4 @@
-import WalkExplicitCommit
+import WalkRuntimeBuild
 
 /-! An induction on remaining banks may cross several memset calls.
   Each failure still uses the checked common epilogue and preserves
@@ -35,9 +35,9 @@ structure BankContext (domain : Nat → Prop) (v w caller : Registers) (pc : Nat
   routines : hdr.routines ≤ 255
 
 def BankGoal (text : List Nat) (domain : Nat → Prop) (v caller : Registers) (pc : Nat)
-    (ref : RAM) (site : Nat) (program : List UInt8) :=
+    (ref : RAM) (site : Nat) (program : List UInt8) (origin addr : Nat) (bytes : List Nat) :=
   Link.ThroughFills text domain (fun back =>
-    Outcome text domain back v caller pc ref site (programDecision program))
+    Outcome text domain back v caller pc ref site program origin addr bytes (programDecision program))
 
 def BankLoop (text : List Nat) (domain : Nat → Prop) (v caller : Registers) (pc : Nat)
     (ref : RAM) (site : Nat) (program : List UInt8) (origin addr : Nat)
@@ -48,7 +48,8 @@ def BankLoop (text : List Nat) (domain : Nat → Prop) (v caller : Registers) (p
     BankPath program hdr banks left used xs →
     BankRegs v w banks.length left →
     BankTape domain v m program origin addr bytes hdr.routines (bankIDs banks) used xs →
-    BankGoal text domain v caller pc ref site program s
+    BankBuild v m banks hdr.banks →
+    BankGoal text domain v caller pc ref site program origin addr bytes s
 
 theorem BankContext.step (ctx : BankContext domain v w caller pc ref m program origin hdr)
     (hit : Link.AtPC text domain s fuel dest t a) (saved : BankSaved w t)
@@ -60,19 +61,19 @@ theorem BankContext.reject (ctx : BankContext domain v w caller pc ref m program
     (code : DirectoryCode text site addr bytes)
     (hit : Link.AtPC text domain s fuel (site+135) t a) (saved : BankSaved w t)
     (wrote : BankWrites v a m) (bad : programDecision program = .inl false) :
-    BankGoal text domain v caller pc ref site program s := by
+    BankGoal text domain v caller pc ref site program origin addr bytes s := by
   have here := ctx.step hit saved wrote
   apply Link.ThroughFills.done
   rw [bad]
-  exact (code.invalid hit here.frame).prior here.writes
+  exact (code.invalid (program := program) (origin := origin) hit here.frame).prior here.writes
 
 theorem BankLoop.finish (endCode : BankEnd (loadLinked text 0) site)
     (code : DirectoryCode text site addr bytes) : BankLoop text domain v caller pc ref site program origin addr bytes hdr 0 := by
-  intro s w m fuel banks used xs hit ctx path _ tape
+  intro s w m fuel banks used xs hit ctx path _ tape built
   obtain ⟨_, saved, entry⟩ := endCode.enter code.field.image ctx.args ctx.bounds
     (implicitBank := false) hit (by simp) tape.data.count ctx.routines ctx.length tape.input
   exact .done ((code.outcome entry tape.data (saved.frame ctx.frame)
-    (path.finish tape.limit)).prior ctx.writes)
+    (path.finish tape.limit) (built.finish tape path.count)).prior ctx.writes)
 
 end Preflight
 

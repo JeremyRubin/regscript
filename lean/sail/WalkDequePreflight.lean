@@ -26,7 +26,8 @@ theorem DequeStart.preflight (start : DequeStart (loadLinked text 0) site)
     (code : LayoutCode text site addr bytes)
     (entry : Ready s caller (ptr (site-365))) (ram : Covers s m domain)
     (input : DequeInput domain v caller pc m program addr bytes work workspace) :
-    LayoutResult text domain s v caller pc (dequeInstalled v caller m) site program work := by
+    LayoutResult text domain s v caller pc (dequeInstalled v caller m) site
+      program (caller 11) addr bytes work := by
   apply start.begin code.header.image input.toDequeCaller entry ram
   intro back t hit live
   exact code.preflight (input.table live hit) input.bounds input.reader hit input.header
