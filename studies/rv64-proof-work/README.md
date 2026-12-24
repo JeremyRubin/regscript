@@ -143,6 +143,15 @@ reaches cursor setup. The [host model](../../lean/sail/WalkArenaAllocation.lean)
 covers allocator results on the mapped domain. Freshness of successful
 allocations remains a host responsibility.
 
+Both links check [`deque_main`](../../lean/sail/VerifierBankLayout.lean)
+through the first execution call. The [empty main](../../lean/sail/WalkExecEmptyPaths.lean)
+and [failed dispatch debit](../../lean/sail/WalkExecNoWork.lean) cases
+include the transfer to `free` and the caller return. The standalone
+proofs quantify over the interpreter services. The
+[release specialization](../../lean/CheckSailRelease.lean) instantiates
+them with the Lake build for the release image. Funded nonempty main
+execution remains open.
+
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`
 call locates a candidate in the reordered image. Both layouts check

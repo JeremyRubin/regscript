@@ -408,7 +408,46 @@ and returns false. [Successful paths](WalkArenaStorage.lean) reach
 bytes from malloc and requires zeros from calloc. It gives each
 return a [concrete Sail witness](Link/Host.lean). The caller must
 supply fresh mapped storage for later use and show separation from
-the live frame. The libc bodies and execution loop remain open.
+the live frame. The libc bodies remain outside the proof.
+
+## How far does execution agree with the release interpreter?
+
+[`deque_main`](VerifierBankLayout.lean) follows the [cursor clear](WalkArenaCursors.lean),
+[main reader initialization](WalkExecMemory.lean) and [first call](WalkExecInvoke.lean)
+to `walk_step` in execution mode. The reader starts at stack offset
+10088. Its register shadow occupies the former scan reader at 10560.
+
+[`deque_run`](../CheckSailRelease.lean) compares the returned Boolean
+with `ReleaseInterpreter.run` for these paths, given the entry contract,
+workspace separation and matching stream counters.
+
+| Path | Observed result |
+| --- | --- |
+| Malformed program or failed admission debit | False |
+| Success marker in a routine or main | True, even with unused stream bytes |
+| [Empty main](WalkExecEmptyResult.lean) after a complete scan | True exactly when the stream is exhausted |
+| [Nonempty main without dispatch budget](WalkExecDepleted.lean) | False after fetching the first header |
+
+The last two cases follow [cleanup](WalkExecFree.lean) through the
+transfer to `free` with the actual owner pointer and return through
+the caller's saved frame. A null allocation instead sets an error
+and returns false. The theorem keeps this resource failure separate
+from the interpreter result. The cases with funded instructions in
+main, the outer wrappers and the full compact decoder remain open.
+
+To check the specialization, use a retained Sail library built with
+`--output build/sail-replay` and run these commands from the repository
+root. The Lake path comes first so Lean resolves the full operation
+services and the Sail proofs against one copy of the release modules.
+
+```sh
+cd lean
+lake build RegScript.Release RegScript.RVProofs
+LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay" \
+  lean --tstack=400000 -DwarningAsError=true CheckSailRelease.lean
+```
+
+## How is the header admitted?
 
 [`header_preflight`](VerifierBankLayout.lean) starts at `0x10824` in
 the release image, just after the caller installs the deque pointer.

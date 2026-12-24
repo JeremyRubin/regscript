@@ -289,6 +289,20 @@ The following paths have proofs of execution for their stated inputs.
   new storage the caller must establish mapping, address bounds and
   freshness. [Spill preservation](sail/WalkArenaStorage.lean) uses
   separation from the stack. Allocator internals remain trusted.
+* [`deque_main`](sail/VerifierBankLayout.lean) runs through the cursor
+  clear and [execution entry](sail/WalkExecRun.lean). The caller supplies
+  the separation needed for a successful allocation. The
+  [release comparison](CheckSailRelease.lean) uses the actual
+  `ReleaseInterpreter.run` and covers Boolean returns from preflight,
+  empty main and a first instruction whose dispatch debit fails.
+  It requires the length and position fields to describe the remaining
+  stream. [Completion](sail/WalkExecStream.lean) compares both fields.
+  [Cleanup](sail/WalkExecFree.lean) checks the imported free target and
+  owner and resumes for ABI-compliant returns preserving the spill area.
+  The postcondition covers the Boolean and caller registers. It leaves
+  the contents of released storage unconstrained and distinguishes
+  allocation failure. Funded nonempty main and full execution receipts
+  remain open. See [the check commands](sail/README.md#how-far-does-execution-agree-with-the-release-interpreter).
 * The initial clear and the cursor fills use the ELF's external
   `memset`. [ThroughFills](sail/Link/Fill.lean) checks the actual
   transfers, range and link. It quantifies over ABI-preserving
