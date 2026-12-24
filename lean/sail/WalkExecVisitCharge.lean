@@ -48,7 +48,7 @@ theorem VisitOutcome.charge
   obtain ⟨_, w, t, fuel, args, frame, regs, call, active, id, _, hit⟩ := out
   have c : BatchCaller domain v w caller pc m site owner := ⟨args, frame, regs, call⟩
   have := args.sp
-  have executed := c.visitor.select entry (by omega) (by rw [call.kind]; decide)
+  have executed := c.visitor.select entry (by omega)
     execute code.image active id hit fields budget
   rw [Batch.Executed, if_pos call.kind] at executed
   unfold VisitDebit

@@ -64,14 +64,26 @@ theorem Visitor.receipt (visit : Visitor v w) (entry : DequeCaller domain v call
   · rw [visit.machine]; exact budget.spent
   rw [visit.machine]; exact budget.dispatched
 
+theorem Visitor.returns (visit : Visitor v w) (entry : DequeCaller domain v caller pc) :
+    Batch.Returns domain w m (poolBase v) (row v b.toNat) (readLE m 2 (row v b.toNat+24)) := by
+  have := entry.low
+  have := entry.top
+  have := entry.fits 2
+  have := visit.stack
+  have := visit.reader
+  have := b.toNat_lt
+  unfold row poolBase
+  exact ⟨⟨by omega, fun k lo hi => entry.stack k (by omega) (by omega),
+    .inr (by omega), .inl (by omega)⟩, rfl, by omega, .inr (by omega)⟩
+
 theorem Visitor.select (visit : Visitor v w) (entry : DequeCaller domain v caller pc)
-    (space : v 2 ≤ w 2+80) (kind : w 12 ≠ 0x5e)
+    (space : v 2 ≤ w 2+80)
     (code : Batch.Execute (loadLinked text 0) l) (image : Link.Image text)
     (active : Batch.Active domain w backPC (poolBase v) t m) (id : t 10 = b.toNat)
     (hit : Link.AtPC text domain s fuel (l.start+14) t m)
     (fields : Selection v m b arity) (budget : ExecBudget v m work calls) :
     Batch.Executed text domain s l w backPC (poolBase v) (fuel+4) m (row v b.toNat)
-      arity work calls 0 := by
+      arity work calls (readLE m 2 (row v b.toNat+24)) := by
   have data := visit.arityFields entry fields
   have := data.field.fits
   obtain ⟨_, next, pointer, step⟩ := code.scan.lookup image hit id active data.pointer
@@ -85,7 +97,7 @@ theorem Visitor.select (visit : Visitor v w) (entry : DequeCaller domain v calle
   have := b.toNat_lt
   refine code.indexed image next pointer step visit.mode ?_ data.field data.value
     ⟨fun _ => visit.receipt entry budget, fun _ _ => .inl (by unfold row; omega),
-      fun h => (kind h).elim, fun h => (kind h).elim⟩ (fun _ _ _ => rfl)
+      fun _ => visit.returns entry, fun _ => .inl (by unfold row poolBase; omega)⟩ (fun _ _ _ => rfl)
   unfold Batch.base
   exact fun k lo hi => entry.stack k (by omega) (by omega)
 
