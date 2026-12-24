@@ -24,12 +24,14 @@ private theorem pick (bind : α → Option β) (xs : List α) (ys : List β) (ok
 
 theorem admitted (d : Directory) (backing live : Bytes) (span : Span) (r : Routine)
     (prefix_ : backing.take live.length=live) (room : span.start+span.size≤live.length)
-    (decoded : ReleaseControl.routine d ((live.drop span.start).take span.size)=some r) :
-    ∃ code, ProgramTokens.range (ProgramTokens.source d true backing) true span.size span.start span.size ⟨0,0⟩ []=.code code := by
-  have source := LiveWindow.decoded d true backing live span.start span.size prefix_ room
+    (decoded : ReleaseControl.routine d (span.start,(live.drop span.start).take span.size)=some r) :
+    ∃ code, ProgramTokens.range (ProgramTokens.source d (some span.start) backing) true span.size span.start span.size ⟨0,0⟩ []=.code code := by
+  have source := LiveWindow.decoded d (some span.start) backing live span.start span.size prefix_ room
   unfold ReleaseControl.routine ReleaseControl.routineUsing at decoded
+  dsimp only at decoded
   rw [←source] at decoded
-  cases raw : ProgramTokens.range (ProgramTokens.source d true backing) true span.size span.start span.size ⟨0,0⟩ [] with
+  simp only [Option.isSome_some] at decoded
+  cases raw : ProgramTokens.range (ProgramTokens.source d (some span.start) backing) true span.size span.start span.size ⟨0,0⟩ [] with
   | invalid | success => simp [raw,ScanOffsets.parsed] at decoded
   | code tree => exact ⟨tree,rfl⟩
 
@@ -38,7 +40,7 @@ definition list used by the outer walker. All raw CALLs and BATCH
 visits share this dispatcher and keep the caller's mutable state. -/
 theorem invoke (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
     (handlers : Handlers (PresentedWalk.size s bs cs extra)) (f : Frame (PresentedWalk.size s bs cs extra))
-    (a : Frame (PresentedAdmission.size s)) (live : Bytes) (p : Plan) (cost : Nat) (defs : List Routine) (e : Effects σ)
+    (a : Frame (PresentedAdmission.size s)) (live : Bytes) (p : Plan) (cost : Nat) (defs : List Routine) (fuel : Nat) (e : Effects σ)
     (rel : Relation (PresentedWalk.size s bs cs extra) σ) (id : Fin 255) (active : id.val<p.routines.length)
     (refs : Ordinals (PresentedWalk.size s bs cs extra)) (os : List Nat) (ifs : Nat) (initial : σ)
     (held : rel refs os f initial)
@@ -46,15 +48,15 @@ theorem invoke (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
     (report : DirectoryMachine.Reports (live.map UInt8.toFin) p.header (registers s a) (p,cost))
     (parsed : DirectoryPosition.parse (live.map UInt8.toFin)=some (p,cost))
     (deep : refs.length≤RoutineDepth.repeatLimit ∧ ifs≤RoutineDepth.conditionalLimit)
-    (defined : let d := p.materialize (live.map UInt8.toFin); d.routines.mapM (ReleaseControl.routine d)=some defs)
+    (defined : let d := p.materialize (live.map UInt8.toFin); (d.starts.2.zip d.routines).mapM (ReleaseControl.routine d)=some defs)
     (effects : let d := p.materialize (live.map UInt8.toFin)
       let pins := PresentedWalk.pins s bs cs extra
       let ops := PresentedWalk.arms s bs cs extra short handlers
       let base := p.routines[id.val].start
-      EffectsAt pins ops true false (ProgramTokens.source d false (registers s a).bytes.toList) base
-        (fun _ _ _ => reject) (relative base (e.callee id.val)) (fun _ _ _ _ => none) rel (AtomPath.Located d true base)) :
+      EffectsAt pins ops true false (ProgramTokens.source d none (registers s a).bytes.toList) base
+        (TapeWalk.invoke pins ops fuel) (relative base (e.callee id.val)) (ReleaseControl.invokeFuel e defs fuel) rel (AtomPath.Located d true base)) :
     Option.Rel (rel refs os) (run (ControlBranch.lower (TapeWalk.invoke (PresentedWalk.pins s bs cs extra)
-      (PresentedWalk.arms s bs cs extra short handlers) refs ifs id)) f) (ReleaseControl.invoke e defs os ifs id initial) := by
+      (PresentedWalk.arms s bs cs extra short handlers) (fuel+1) refs ifs id)) f) (ReleaseControl.invokeFuel e defs (fuel+1) os ifs id initial) := by
   let d := p.materialize (live.map UInt8.toFin)
   let backing := (registers s a).bytes.toList
   let span := p.routines[id.val]
@@ -70,20 +72,17 @@ theorem invoke (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
   change p.routines[id.val]?=_ at selected
   rw [List.getElem?_eq_getElem active] at selected
   have eq := Option.some.inj selected
-  have inDefs : id.val<d.routines.length := by simpa [d,Plan.materialize] using active
-  have inMapped : id.val<(p.routines.map (·.bytes (live.map UInt8.toFin))).length := by simpa using active
+  have inDefs : id.val<(d.starts.2.zip d.routines).length := by simpa [d,Plan.materialize] using active
   obtain ⟨r,found,ok⟩ := pick (ReleaseControl.routine d) _ defs defined id.val inDefs
-  have val : d.routines[id.val]=((live.drop span.start).take span.size) := by
-    change (p.routines.map (·.bytes (live.map UInt8.toFin)))[id.val]=_
-    rw [List.getElem_map,ScanDefinitions.spanBytes]
-  change ReleaseControl.routine d d.routines[id.val]=some r at ok
-  rw [val] at ok
+  have body : (d.starts.2.zip d.routines)[id.val] = (span.start,(live.drop span.start).take span.size) := by
+    simp [d,Plan.materialize,List.zip_map',span,ScanDefinitions.spanBytes]
+  rw [body] at ok
   obtain ⟨code,checked⟩ := admitted d backing live span r drop spanEnd ok
   have slice := LiveWindow.slice backing live span.start span.size drop spanEnd
   have physical (row : DirectoryMachine.Row) :
       readWord f (PresentedWalk.word s bs cs extra row).pin=DirectoryMachine.val (registers s a) row :=
     (MountedMain.onFrame s bs cs extra f row).trans (congrArg (fun a => DirectoryMachine.val (registers s a) row) retained)
-  apply TapeInvocation.invoke d backing _ _ e defs rel id span.start span.size code refs os ifs f initial held
+  apply TapeInvocation.invoke d backing _ _ e defs fuel rel id span.start span.size code refs os ifs f initial held
   · exact (physical (DirectoryMachine.routineRow id 0)).trans (congrArg Span.start eq).symm
   · exact (physical (DirectoryMachine.routineRow id 1)).trans (congrArg Span.size eq).symm
   · exact cap
@@ -95,7 +94,9 @@ theorem invoke (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
   · exact checked
   · exact effects
   · intro inner target op leaf
-    have inRoot : ((live.drop span.start).take span.size)∈d.routines := val ▸ List.getElem_mem ..
+    have inRoot : (span.start,(live.drop span.start).take span.size)∈d.starts.2.zip d.routines := by
+      rw [←body]
+      exact List.getElem_mem ..
     have shaped := TapeInvocation.routine d backing span.start span.size code cap checked
     rw [slice,ok] at shaped
     have root := congrArg Routine.code (Option.some.inj shaped)

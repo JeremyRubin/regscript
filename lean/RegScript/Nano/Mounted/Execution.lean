@@ -133,10 +133,10 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
       let e := MountedRelease.effects {host with program := live} d
       let pins := PresentedWalk.pins s 64 cs (workspace extra)
       let ops := PresentedWalk.arms s 64 cs (workspace extra) (by decide) (PresentedExecution.handlers s cs extra arms)
-      ∀ defs, d.routines.mapM (ReleaseControl.routine d)=some defs →
+      ∀ defs, (d.starts.2.zip d.routines).mapM (ReleaseControl.routine d)=some defs →
         ScanDefinitions.decision d=some false →
-        EffectsAt pins ops false false (ProgramTokens.source d false (registers s a).bytes.toList) plan.main.start
-          (TapeWalk.invoke pins ops) (relative plan.main.start e) (ReleaseControl.invoke e defs) rel (AtomPath.Located d false plan.main.start)) :
+        EffectsAt pins ops false false (ProgramTokens.source d none (registers s a).bytes.toList) plan.main.start
+          (TapeWalk.invoke pins ops defs.length) (relative plan.main.start e) (ReleaseControl.invoke e defs) rel (AtomPath.Located d false plan.main.start)) :
     Option.Rel (rel [] []) (run (PresentedExecution.execute s cs extra arms) f)
       (ReleaseInterpreter.run host live stream available) := by
   let d := plan.materialize (live.map UInt8.toFin)
@@ -172,18 +172,18 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
         rw [PresentedWalk.execute,TapeMain.marker _ _ _ _ _ flag]
         exact .some (initialRep g true reached decision ready.1 ready.2)
     | ready defs =>
-      have found := (ready_iff frame d d.routines defs).mp status
-      have decision : ScanDefinitions.decision d=ProgramFrame.accepted (ReleaseControl.scan d false d.main) := by
+      have found := (ready_iff frame d (d.starts.2.zip d.routines) defs).mp status
+      have decision : ScanDefinitions.decision d=ProgramFrame.accepted (ReleaseControl.scan d none d.main) := by
         rw [ScanDefinitions.decision,status];rfl
       apply seeded _ scanned
       · intro no
-        change ProgramFrame.accepted (ReleaseControl.scan d false d.main)=none at no
-        cases m : ReleaseControl.scan d false d.main <;> simp [m,ProgramFrame.accepted] at no ⊢
+        change ProgramFrame.accepted (ReleaseControl.scan d none d.main)=none at no
+        cases m : ReleaseControl.scan d none d.main <;> simp [m,ProgramFrame.accepted] at no ⊢
       · intro g early reached accepted ready
         obtain ⟨proved,liveState⟩ := ready
         have hit := decision.trans accepted
         exact MountedMain.execute s 64 cs (workspace extra) (by decide) ops g a live plan cost defs e
-          (fun st => st.stream.isEmpty) rel _ (initialRep g early reached hit proved liveState) report parsed early proved accepted checks
+          (fun st => st.stream.isEmpty) rel _ (initialRep g early reached hit proved liveState) report parsed early proved accepted checks found
           (fun ordinary => effects defs found (ordinary ▸ hit))
 
 end RegScript.NanoBase.MountedExecution
