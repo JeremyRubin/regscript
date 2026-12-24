@@ -1,6 +1,6 @@
 import RegScript.CSourceReleaseBody
 import InputPaths
-import InputAfterAuth
+import InputControl
 import VerifierFirstCall
 import VerifierReserved
 import VerifierMetered
@@ -599,6 +599,66 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
   simpa [PooledProgram, PooledEntry.verifyInput, valid, guard, ReleaseInterpreter.bodyServices,
     price] using denied run
 
+/-- Spans observed by the host at the call site. An absent annex is
+    represented by a null pointer and length zero. -/
+structure CallbackData (domain : Nat → Prop) (base wire : Nat) (w : Registers)
+    (m : RAM) (e : PooledEntry.Input) : Prop where
+  program : Input.AuthSpan domain base wire e.decoded.length e.decoded m
+  control : Input.AuthSpan domain base (w 6) (w 14) e.control m
+  annex : Input.AuthSpan domain base (w 7) (w 5) (e.annex.getD []) m
+  absent : e.annex = none → w 7 = 0
+
+open Verifier.Pooled in
+/-- Start before the control length check. The caller supplies the
+    results of the witness loop and the saved stack frames. For either
+    callback reply the comparison uses the bytes passed to the host. -/
+theorem pooled_control {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : RAM}
+    {base wire slots width fuel callback user : Nat} {e : PooledEntry.Input} {ticks : UInt32}
+    {dir : ReleaseControl.Directory} (host : ReleaseMachine.Host)
+    (hit : Link.AtPC text domain s fuel (inputBase+110) w m)
+    (frame : Input.PooledStack domain base r m) (fixed : Input.Fixed base (args r) w)
+    (valid : e.admissible ticks = true) (physical : w 8 = e.physical)
+    (auth : Input.AuthInput domain base (Input.declaredRegs w) m callback user wire
+      e.decoded.length ticks)
+    (outside : code.length ≤ callback)
+    (output : w 16 = Verifier.Pooled.frame r+4) (balance : w 15 = r 15)
+    (safe : r 15+4 ≤ base ∨ base+496 ≤ r 15)
+    (mapped : r 16 ≠ 0 → Mapped domain 20 (r 16))
+    (stream : Input.Descriptor domain base (w 12) e.stream.length m)
+    (control : Input.AuthSpan domain base (w 6) (w 14) e.control m)
+    (annex : Input.AuthSpan domain base (w 7) (w 5) (e.annex.getD []) m)
+    (absent : e.annex = none → w 7 = 0)
+    (layout : Input.Layout domain base (w 10) wire slots width e.decoded dataAddress rodata m)
+    (supported : Compute.entry e.decoded.length ≤ ticks.toNat → SupportedMain e.decoded ticks dir) :
+    let a := Input.authRAM m base w
+    Mapped domain 4 (r 15) ∧ (r 16 ≠ 0 → Mapped domain 20 (r 16)) ∧
+    CallbackData domain base wire w a e ∧
+    Input.ThroughAuth text domain s a w inputBase callback user wire e.decoded.length
+      (fun ok back => Link.ThroughFills text domain (fun cpu =>
+        PooledProgram domain cpu r a base (w 10) slots width e ticks ok dir host) back) := by
+  have checks := valid
+  simp only [PooledEntry.Input.admissible, Bool.and_eq_true, decide_eq_true_eq,
+    beq_iff_eq] at checks
+  obtain ⟨⟨⟨⟨⟨_, bound⟩, size⟩, head⟩, cap⟩, fits⟩ := checks
+  obtain ⟨access, tag⟩ := control.declared head
+  obtain ⟨next, live, _⟩ := input_auth_leaf.run verifier_image hit fixed
+    (control.length ▸ bound) (control.length ▸ size) access tag
+  have ratio : e.decoded.length ≤ 16 * Input.declaredRegs w 8 := by
+    change e.decoded.length ≤ 16 * w 8
+    rw [physical]
+    exact fits
+  have called := frame.authenticate next live auth outside cap ratio output balance safe stream layout
+  have same : Input.FrameWrites base (Input.authRAM m base w) m := Input.authRAM.keep.frame
+  have data := layout.keep same
+  refine ⟨by rw [← balance]; exact auth.mapped, mapped,
+    ⟨data.programSpan, control.keep same, annex.keep same, absent⟩, ?_⟩
+  obtain ⟨n, t, reached, request, resume⟩ := called
+  refine ⟨n, t, reached, ⟨request.link, request.context, request.program, request.length,
+    request.control, request.controlLen, request.annex, request.annexLen⟩, ?_⟩
+  intro ok back u ready ram sameRegs answer
+  have result := resume ok back u ready ram sameRegs answer
+  exact result.map fun _ run => pooled_program host valid data run (fun _ => supported)
+
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
   refine ⟨releaseDispatch host dir, releaseReserved host dir, ?_, ?_, ?_⟩
@@ -651,6 +711,7 @@ end
 #print axioms pooled_after_deque
 #print axioms pooled_source_return
 #print axioms pooled_sources
+#print axioms pooled_control
 #print axioms pooled_program
 #print axioms release_sources
 #print axioms release_metered
