@@ -328,6 +328,13 @@ The following paths have proofs of execution for their stated inputs.
   empty. REPEAT bodies must be nonempty. Executed calls, register
   and bank conditions and failed source reads remain outside
   `release_metered`.
+* [Register IF](sail/WalkExecBranchMachine.lean) compares one
+  dispatch with `ReleaseReplay.enter` under the release effect laws.
+  It assumes a [matching register view](sail/SourceRegisterView.lean),
+  a representable register area end pointer and matching counters.
+  Clean values must fit their resident cells. Oversized values would
+  require an external fetch. The proof follows invalid operand widths
+  to cleanup and preserves the register view on either successful arm.
 * [`deque_launch` and `deque_dispatch`](sail/VerifierBankLayout.lean)
   check the initialized execution state and first funded jump. Launch
   requires the original machine program base to match the caller's

@@ -479,6 +479,16 @@ arm and resumes after both arms. Either arm can be empty.
 Preflight still scans both. The range witness requires a defined
 condition and covers only the selected arm for each visit.
 
+[The register IF step](WalkExecBranchMachine.lean) starts at a live
+walker with a matching [register view](SourceRegisterView.lean).
+It compares the release action with cleanup or entry into either
+arm. A dirty register uses its [shadow](SourceRegisterShadow.lean).
+A clean register uses its [workspace cell](SourceRegisterResident.lean).
+The view bounds a clean value by the cell width. The proof requires
+the end of the register area to fit in an RV64 pointer. A value
+of any length other than eight fails the condition check. This step
+does not yet establish a complete main with register conditions.
+
 The [checked examples](WalkExecMeteredExamples.lean) use main bytes
 after admission. For `50 02 06 53 30 02 00 5a 00 5b 00` the
 six-byte loop body tests the ordinal. Visit zero selects the

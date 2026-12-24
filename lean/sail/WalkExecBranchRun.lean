@@ -1,5 +1,6 @@
 import WalkExecControlCode
 import WalkExecBranchResume
+import SourceRegisterCode
 
 /-! IF charges only the dispatch. For a defined immediate condition
   the current loop ordinal agrees with the release selector. With
@@ -31,7 +32,8 @@ variable {policy take : Nat}
 structure BranchCode (text bytes : List Nat) (addr start reader : Nat) : Prop where
   address : addr = 0x1b078
   constants : SourceOp.Data bytes
-  branch : ∃ compact source, Conditional.Execution text start reader compact source
+  branch : ∃ compact source, Conditional.Execution text start reader compact source ∧
+    SourceOp.RegisterCode (loadLinked text 0) source
 
 theorem LiveFrames.outcome (data : LiveFrames v m cur frames ids)
     (selected : Conditional.outcome sel ids.head? = some yes) :
@@ -49,6 +51,50 @@ theorem LiveFrames.outcome (data : LiveFrames v m cur frames ids)
   | nil => contradiction
   | cons => exact selected
 
+theorem AtRange.branch {answer : Option Bool}
+    (before : AtRange text domain s v caller pc site start owner program count addr bytes
+      cur fs frames ids m work calls)
+    (code : ControlCode text bytes addr site start l policy take reader)
+    (linked : BranchCode text bytes addr start reader)
+    (entry : DequeCaller domain v caller pc)
+    (deep : ∀ f ∈ fs, f.depth < cur.depth)
+    (room : ifs frames < 32) (head : cur.rest program = 0x53::sel::bs) (read : x.Read bs)
+    (choose : ∀ {w a source}, TableArgs domain v w → ExecCall v w site owner →
+      ControlWrites v a m → LiveFrames v a (cur.afterId program) frames ids →
+      SourceOp.RegisterCode (loadLinked text 0) source →
+      ∃ value, Conditional.Resolve text domain w a source (currentOrdinal v a) sel value ∧
+        value.bind (ReleaseControl.branchTruth sel) = answer) :
+    ∃ a, match (if work.remaining.toNat = 0 then none else answer) with
+      | none => ThroughFree text domain s v caller pc a site owner false
+      | some yes => ControlWrites v a m ∧
+          AtRange text domain s v caller pc site start owner program count addr bytes
+            (cur.branchArm x yes) fs (branchFrame cur x::frames) ids a
+            (Batch.unitCost work) (calls+1) := by
+  have eq := linked.address
+  subst addr
+  by_cases empty : work.remaining.toNat = 0
+  · have size := before.1.2.driver.unread
+    rw [head, List.length_cons] at size
+    rw [if_pos empty]
+    exact before.1.depleted code.finish code.headers.cost entry (by omega) empty
+  rw [if_neg empty]
+  have pending : Pending (poolBase v) 0x53 :=
+    ⟨fun h => by unfold poolBase at h; omega, fun _ => by decide⟩
+  obtain ⟨_, a, step, writes, live⟩ :=
+    before.1.paid code.headers entry before.2 head pending empty
+  obtain ⟨_, _, branch, registers⟩ := linked.branch
+  obtain ⟨_, resolve, selected⟩ := choose step.args step.call writes live registers
+  have rest := Suspended.rest_after head
+  have reply := step.branchReply entry live room rest read code.headers branch linked.constants resolve
+  rw [selected] at reply
+  cases answer with
+  | none => exact step.branchInvalid code.finish reply
+  | some yes =>
+    obtain ⟨z, change, loop, state, data, _⟩ :=
+      step.branchEnter entry live room rest read code.finish reply
+    exact ⟨z, change.trans writes,
+      loop.nested code.driver entry state (fun f mem => Nat.lt_succ_of_lt (deep f mem)), data⟩
+
 theorem AtRange.branchStart
     (before : AtRange text domain s v caller pc site start owner program count addr bytes
       cur fs frames ids m work calls)
@@ -61,29 +107,15 @@ theorem AtRange.branchStart
     ChargedRun text domain s v caller pc m site owner work calls 1 1
       (AtRange text domain s v caller pc site start owner program count addr bytes
         (cur.branchArm x yes) fs (branchFrame cur x::frames) ids) := by
-  have eq := linked.address
-  subst addr
+  have result := before.branch (answer := some yes) code linked entry deep room head read
+    (fun _ _ _ live _ => ⟨_, Conditional.Resolve.immediate kind, live.outcome selected⟩)
   rw [ChargedRun]
   split
-  · rename_i funded
-    have pending : Pending (poolBase v) 0x53 :=
-      ⟨fun h => by unfold poolBase at h; omega, fun _ => by decide⟩
-    obtain ⟨_, a, step, writes, live⟩ :=
-      before.1.paid code.headers entry before.2 head pending (by omega)
-    obtain ⟨_, _, branch⟩ := linked.branch
-    have rest := Suspended.rest_after head
-    have reply := step.branchReply entry live room rest read code.headers branch linked.constants
-      (Conditional.Resolve.immediate kind)
-    rw [show (SourceOp.immediateValue (currentOrdinal v a) sel).bind
-        (ReleaseControl.branchTruth sel) = some yes from live.outcome selected] at reply
-    obtain ⟨z, change, loop, state, data, _⟩ :=
-      step.branchEnter entry live room rest read code.finish reply
-    have kept := change.trans writes
-    exact ⟨z, kept.table entry, kept.stream entry,
-      loop.nested code.driver entry state (fun f mem => Nat.lt_succ_of_lt (deep f mem)), data⟩
-  have size := before.1.2.driver.unread
-  rw [head, List.length_cons] at size
-  exact before.1.depleted code.finish code.headers.cost entry (by omega) (by omega)
+  · rw [if_neg (by omega)] at result
+    obtain ⟨a, change, after⟩ := result
+    exact ⟨a, change.table entry, change.stream entry, after⟩
+  rw [if_pos (by omega)] at result
+  exact result
 
 theorem AtRange.branchEnd
     (inside : AtRange text domain s v caller pc site start owner program count addr bytes
