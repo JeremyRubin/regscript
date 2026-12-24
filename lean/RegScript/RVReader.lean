@@ -100,13 +100,41 @@ theorem not_lt (x y : Nat) : (sltu x y ^^^ 1) = if y ≤ x then 1 else 0 := by
   · rw [sltu, if_pos h, if_neg (by omega), Nat.xor_self]
   · rw [sltu, if_neg h, if_pos (by omega), Nat.zero_xor]
 
-private theorem borrow (data pos : Nat) (fits : data + pos < 2^64) :
-    (add (sltu data 1) (2^64-1) &&& add data pos) = if data = 0 then 0 else data+pos := by
+/-- The machine masks a null input pointer and otherwise returns the
+RV64 address. An empty span may begin just past the last address. -/
+def borrowed (data pos : Nat) := if data = 0 then 0 else (data+pos) % 2^64
+
+private theorem borrow (data pos : Nat) :
+    (add (sltu data 1) (2^64-1) &&& add data pos) = borrowed data pos := by
+  unfold borrowed
   by_cases h : data = 0
   · rw [h, show add (sltu 0 1) (2^64-1) = 0 by decide, Nat.zero_and, if_pos rfl]
-  · rw [if_neg h, sltu, if_neg (by omega), show add 0 (2^64-1) = 2^64-1 by decide,
-      Nat.and_comm, Nat.and_two_pow_sub_one_eq_mod, add, Nat.mod_eq_of_lt fits,
-      Nat.mod_eq_of_lt fits]
+  rw [if_neg h, sltu, if_neg (by omega), show add 0 (2^64-1) = 2^64-1 by decide,
+    Nat.and_comm, Nat.and_two_pow_sub_one_eq_mod, add, Nat.mod_mod]
+
+def takeSteps (r out data pos n left : Nat) : List Event :=
+  .read 8 (r+8) (pos+left) :: .read 8 (r+16) pos ::
+    if n ≤ left then
+      (if out = 0 then [] else
+        [.read 8 r data, .write 8 (out+8) n, .read 8 (r+16) pos,
+         .write 8 out (borrowed data pos)]) ++ [.write 8 (r+16) (pos+n)]
+    else []
+
+theorem run_take (regs : Registers) (data pos left : Nat) (pointer : data < 2^64)
+    (reader : regs 10 + 24 ≤ 2^64) (dst : regs 12 + 16 ≤ 2^64)
+    (length : pos + left < 2^64) :
+    (run rv (load rsTakeBytes 0) 18 0 regs).matches
+      (takeSteps (regs 10) (regs 12) data pos (regs 11) left)
+      (if regs 11 ≤ left then 1 else 0) := by
+  rw [execute_take, takeSteps, takeEffects, Trace.matches, Trace.reaches, Trace.reaches]
+  simp only [rv, remaining _ _ length, not_lt]
+  by_cases h : regs 11 ≤ left
+  · by_cases dest : regs 12 = 0 <;>
+      simp only [h, dest, Nat.not_lt.mpr h, ↓reduceIte, List.cons_append, List.nil_append,
+        Trace.reaches, borrow] <;> simp [add] <;> omega
+  simp only [h, Nat.lt_of_not_ge h, ↓reduceIte, Trace.reaches]
+  simp [add]
+  omega
 
 /-- The cursor advances by the length of the span returned by the
 wire parser. The one-past pointer must fit even for an empty span. -/
@@ -115,20 +143,14 @@ theorem call_take (regs : Registers) (r out data pos n : Nat) (wire : Bytes)
     (length : pos + wire.length < 2^64) (ptr : data + pos < 2^64) :
     (call3 rsTakeBytes 18 r n out regs).matches (takeEvents r out data pos n wire)
       (if (Wire.span n wire).isSome then 1 else 0) := by
-  rw [call3, execute_take]
-  change (takeEffects rv r n out).matches _ _
+  have trace : (call3 rsTakeBytes 18 r n out regs).matches
+      (takeSteps r out data pos n wire.length) (if n ≤ wire.length then 1 else 0) :=
+    run_take (put (put (put regs 10 r) 11 n) 12 out) data pos wire.length (by omega) reader dst length
   have span : (wire.take n).length = n ↔ n ≤ wire.length := by rw [List.length_take]; omega
   simp only [takeEvents, header, Wire.span, span, List.cons_append, List.nil_append]
-  rw [takeEffects, Trace.matches, Trace.reaches, Trace.reaches]
-  simp only [rv, remaining _ _ length]
-  by_cases h : n ≤ wire.length
-  · by_cases dest : out = 0 <;>
-      simp only [h, dest, Nat.not_lt.mpr h, ↓reduceIte, List.cons_append, List.nil_append,
-        List.length_take_of_le h, Option.isSome_some, Trace.reaches, borrow _ _ ptr,
-        not_lt] <;> simp [add] <;> omega
-  · simp only [h, Nat.lt_of_not_ge h, ↓reduceIte, Option.isSome_none,
-      Trace.reaches, not_lt]
-    simp [add]
-    omega
+  by_cases ok : n ≤ wire.length
+  · simpa only [takeSteps, ok, ↓reduceIte, List.length_take_of_le ok, borrowed,
+      Nat.mod_eq_of_lt ptr, Option.isSome_some] using trace
+  simpa only [takeSteps, ok, ↓reduceIte, Option.isSome_none, Bool.false_eq_true] using trace
 
 end RegScript.RVReader

@@ -30,7 +30,7 @@ theorem compact_shifts (marker : UInt8) (long : compactProgram.marker ≤ marker
 private theorem shift_scale (i : Nat) : 2 ^ (8*i) = 256^i := by
   rw [Nat.pow_mul]
 
-private theorem accumulate_eq (bs : Bytes) (i value : Nat)
+theorem accumulate_eq (bs : Bytes) (i value : Nat)
     (room : i + bs.length ≤ 8) (small : value < 256^i) :
     compactProgram.accumulate i value bs = value + 256^i * VM.littleEndian bs := by
   induction bs generalizing i value with
