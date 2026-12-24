@@ -53,13 +53,21 @@ theorem Reader.first (r : Reader text start site take)
     exact n
   exact r.store h next (regs rv) link input dst short inferred field x
 
-theorem Reader.bits (r : Reader text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+55) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+472))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+24) (short : w 9 = 48)
+/-- Both scalar encodings have the same three leading fields. The
+  caller still owns any fourth byte and selects its width rule later. -/
+def Inferred (text : List Nat) (domain : Nat → Prop) (s : Cpu) (site : Nat)
+    (v : Registers) (pc : Nat) (u : Registers) (m a : RAM)
+    (mode ptr : Nat) (f b : UInt8) :=
+  ∃ cost w, Nested layout domain v pc u m w a ∧ w 8 = base v+24 ∧ w 9 = mode ∧
+    w 10 = usual f b ∧ w 12 = rv.signed 8 f.toNat ∧ w 11 = ptr ∧
+    Link.AtPC text domain s cost (site+60) w a
+
+private theorem Reader.bits (r : Reader text start site take)
+    (hit : Link.AtPC text domain s fuel (site+55) w a)
+    (n : Nested layout domain v pc u m w a) (dst : w 8 = base v+24)
     (length : w 13 = b.toNat) (field : w 12 = rv.signed 8 f.toNat) (data : w 11 = ptr)
-    (borrow : Borrowed domain (layout.bottom v+8) ptr 3 a (f::x::b::bs)) (bits : ¬ 128 ≤ f.toNat) :
-    OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .short [] (f::x::b::bs)) := by
+    (bits : ¬ 128 ≤ f.toNat) :
+    Inferred text domain s site v pc u m a (w 9) ptr f b := by
   have test := r.code.empty w
   rw [length] at test
   by_cases zero : b.toNat = 0
@@ -68,20 +76,18 @@ theorem Reader.bits (r : Reader text start site take)
     have one := tiny.then_tail r.leaf.toImage (by decide) (r.code.unit rv w)
     have value : rv.plus 0 1 = usual f b := by
       rw [usual, ReleaseSliceFields.inferred, if_neg bits, zero]; rfl
-    exact r.first h one (n.write 10 _ (by decide)) link input dst short value field data borrow
+    exact ⟨_, _, n.write 10 _ (by decide), dst, rfl, value, field, data, one⟩
   rw [if_neg zero] at test
   have round := hit.then_tail r.leaf.toImage (by decide) test
   have next := round.then_tail r.leaf.toImage (by decide) (r.code.roundUp rv w)
   have value : rv.right (rv.plus (w 13) 7) 3 = usual f b := by rw [length, bit_width f b bits zero]
-  exact r.first h next ((n.write 10 _ (by decide)).write 10 _ (by decide))
-    link input dst short value field data borrow
+  exact ⟨_, _, (n.write 10 _ (by decide)).write 10 _ (by decide), dst, rfl, value, field, data, next⟩
 
-theorem Reader.inferWidth (r : Reader text start site take)
+theorem Reader.inferWidth {size : Nat} (r : Reader text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+50) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+472))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+24) (short : w 9 = 48)
-    (borrow : Borrowed domain (layout.bottom v+8) ptr 3 a (f::x::b::bs)) :
-    OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .short [] (f::x::b::bs)) := by
+    (n : Nested layout domain v pc u m w a) (dst : w 8 = base v+24)
+    (borrow : Borrowed domain (layout.bottom v+8) ptr size a (f::x::b::bs)) (enough : 3 ≤ size) :
+    Inferred text domain s site v pc u m a (w 9) ptr f b := by
   let t := raw rv w ptr f.toNat b.toNat
   have live : Nested layout domain v pc u m t a := by
     unfold t raw
@@ -101,9 +107,9 @@ theorem Reader.inferWidth (r : Reader text start site take)
     rw [show rv.plus ptr 0 = ptr+0 from Nat.mod_eq_of_lt (by omega),
       show rv.plus ptr 2 = ptr+2 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => borrow.mapped i (by omega) (by omega))
-      (borrow.bytes 0 (by decide) f rfl) ?_
+      (borrow.bytes 0 (by omega) f rfl) ?_
     refine Link.Reaches.load (fun i lo hi => borrow.mapped i (by omega) (by omega))
-      (borrow.bytes 2 (by decide) b rfl) ?_
+      (borrow.bytes 2 (by omega) b rfl) ?_
     have sign : rv.signedKey (t 12) < rv.signedKey 0 ↔ 128 ≤ f.toNat := (tag_bits f).2
     dsimp only
     by_cases bytes : 128 ≤ f.toNat
@@ -111,9 +117,9 @@ theorem Reader.inferWidth (r : Reader text start site take)
     rw [if_neg (mt sign.mp bytes), if_neg bytes]; exact Link.Reaches.tail _ _ _ _
   by_cases bytes : 128 ≤ f.toNat
   · rw [if_pos bytes] at test
-    exact r.first h test live link input dst short (byte_width f b bytes) rfl rfl borrow
+    exact ⟨_, _, live, dst, rfl, byte_width f b bytes, rfl, rfl, test⟩
   rw [if_neg bytes] at test
-  exact r.bits h test live link input dst short rfl rfl rfl borrow bytes
+  exact r.bits (w := t) test live dst rfl rfl rfl bytes
 
 end Slice
 

@@ -16,15 +16,16 @@ namespace Slice
 variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site take fuel ptr : Nat}
   {m a : RAM} {s : Cpu} {text : List Nat} {bs : List UInt8} {f x b : UInt8}
 
-theorem Reader.finish {result : Option Wire.Frame} (r : Reader text start site take)
+theorem Reader.finish {ret : Nat} {result : Option Wire.Frame} (r : Reader text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+105) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+472))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address ret)
+    (jump : ∀ t, runSegment (loadLinked text 0) rv 1 ret t = .tail (address (start+545)) t)
     (out : ScanResult v p len a (rv.mask (w 11) 1) result) :
     OperandStep text domain s v pc p len m result := by
   have last := hit.then_tail r.leaf.toImage (by decide) (r.code.status rv w)
   obtain ⟨_, t, _, frame, eq, back⟩ := (n.write 10 _ (by decide)).finish h r.leaf.toImage
     r.code.pop last link
-  have ret := r.exit_.packed (back.then_tail r.leaf.toImage (by decide) (r.code.back t)) frame
+  have ret := r.exit_.packed (back.then_tail r.leaf.toImage (by decide) (jump t)) frame
   change t 10 = rv.mask (w 11) 1 at eq
   rw [eq] at ret
   exact out.step n.same (fun _ => ret)
@@ -56,7 +57,7 @@ theorem Reader.compare (r : Reader text start site take)
       if valid (tag f) (usual f b) then 1 else 0 := by
     rw [compare_value, inferred, implicit_, chosen]
     exact checkWidth_eq (tag_small f) (usual_small f b)
-  apply r.finish h next (live rv) link
+  apply r.finish h next (live rv) link r.code.back
   rw [value, frame_cons]
   split
   · refine ⟨rfl, input.keep ?_⟩

@@ -51,14 +51,16 @@ theorem Reader.borrow (r : Reader text start site take)
     match bs with
     | [] | [_] | [_,_] => simp at good
     | f::x::b::bs =>
-      exact r.inferWidth h next live link rest ((abi 8 rfl).trans dst)
-        ((abi 9 rfl).trans short) borrowed
+      obtain ⟨_, _, active, target, mode, width, field, data, ready⟩ :=
+        r.inferWidth h next live ((abi 8 rfl).trans dst) borrowed (by decide)
+      exact r.first h ready active link rest target (mode.trans ((abi 9 rfl).trans short))
+        width field data borrowed
   rw [if_neg good] at out
   rw [if_pos out.1] at test
   have fail := out.2.then_tail r.leaf.toImage (by decide) test
   have last := fail.then_tail r.leaf.toImage (by decide) (r.code.fail rv t)
   rw [ReleaseSliceFields.scan_eq, if_neg (show ¬ ReleaseSliceFields.size .short ≤ bs.length from good)]
-  apply r.finish h last ((args.resume abi).write 11 _ (by decide)) link
+  apply r.finish h last ((args.resume abi).write 11 _ (by decide)) link r.code.back
   rw [ScanResult, put, if_pos rfl]
   decide +kernel
 
