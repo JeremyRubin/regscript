@@ -8,24 +8,23 @@ structure Request where
   kind : DequeControl.Allocation
 
 /-- Record the byte count and allocator selected by the C statements. -/
-def request (arrays : Bool) (slots bankBytes : Nat) : Request :=
-  ⟨layout.cursorWidth * slots + bankBytes,layout.allocate arrays⟩
+def request (arrays : Bool) (bankBytes : Nat) : Request :=
+  ⟨bankBytes,layout.allocate arrays⟩
 
 /-- Independent rule for when an allocator failure is observable.
 At exact capacity only a live array still needs separate storage. -/
-def denied (w : Workspace) (arrays : Bool) (slots bankBytes : Nat) : Option Request :=
-  let bytes := 4*slots + bankBytes
+def denied (w : Workspace) (arrays : Bool) (bytes : Nat) : Option Request :=
   let capacity := (w.residentSlots - 15) * w.cellWidth
   if (arrays || decide (bytes > capacity)) && (w.malloc bytes).isNone then
     some ⟨bytes,if arrays then .zero else .fresh⟩
   else none
 
 theorem denied_eq (w : Workspace) (arrays : Bool) (slots bankBytes : Nat) :
-    (if (reserve w arrays slots bankBytes).isNone then some (request arrays slots bankBytes)
-     else none) = denied w arrays slots bankBytes := by
+    (if (reserve w arrays slots bankBytes).isNone then some (request arrays bankBytes)
+     else none) = denied w arrays bankBytes := by
   simp only [reserve,request,denied,DeclaredWorkspace.allocate,layout,DequeControl.owns_eq,
-    DequeControl.allocate_eq,DequeControl.dimensions.1,DequeControl.dimensions.2]
-  cases arrays <;> cases w.malloc (4*slots + bankBytes) <;> simp
+    DequeControl.allocate_eq,DequeControl.dimensions.1]
+  cases arrays <;> cases w.malloc bankBytes <;> simp
   split <;> simp
 
 theorem reserve_slots {w : Workspace} {arrays : Bool} {slots bytes : Nat} {s : Storage}
@@ -53,7 +52,7 @@ theorem reserve_supplied {w : Workspace} {arrays : Bool} {slots bytes : Nat} {s 
   split at ok
   · rename_i separate
     simp only [separate,↓reduceIte]
-    cases got : w.malloc (layout.cursorWidth*slots + bytes) with
+    cases got : w.malloc bytes with
     | none =>
       rw [got] at ok
       cases choice : layout.allocate arrays <;> rw [choice] at ok <;> cases ok

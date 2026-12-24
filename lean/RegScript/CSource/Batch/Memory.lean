@@ -5,6 +5,10 @@ namespace RegScript.CSource.BatchCursor
 open CellWrite (Pointer)
 open BankMemmove (Memory)
 
+/-- Workspace order[] has a dedicated block, disjoint from resident
+payloads (0), allocated banks (1) and temporary spans (2). -/
+def ageOrigin : Pointer := ⟨3,0⟩
+
 /-- Both byte orders implement memcpy to/from the same native uint32_t. -/
 inductive Order where
   | little | big
@@ -126,10 +130,10 @@ theorem image_slot (o : Order) (m : Memory) (p : Pointer) (count i : Nat) (hi : 
   simp [image,hi]
 
 /-- The local block is separate from every register. In the resident
-block the first cursor immediately follows the named register cells. -/
+block the first bank immediately follows the named register cells. -/
 def separate (p : Pointer) : Prop := p = ⟨0,15*520⟩ ∨ p = ⟨1,0⟩
 
-/-- One backed allocation with both native views. Different block identities
+/-- The bank allocation and the number of workspace ages. Different block identities
 distinguish freshly allocated storage from the resident register allocation. -/
 structure Storage where
   mem : Memory
@@ -137,11 +141,11 @@ structure Storage where
   slots : Nat
   separated : separate origin
 
-def Storage.bank (s : Storage) := BankMemmove.arena s.mem (s.origin.add (4*s.slots))
+def Storage.bank (s : Storage) := BankMemmove.arena s.mem s.origin
 
-/-- Replace the bank suffix after an opcode or routine mutates its arena. -/
+/-- Replace the bank bytes after an opcode or routine mutates its arena. -/
 def Storage.withBank (s : Storage) (a : BankStorage.Arena) : Storage :=
-  let start := s.origin.offset+4*s.slots
+  let start := s.origin.offset
   {s with mem := fun p =>
     if p.block = s.origin.block ∧ start ≤ p.offset then a (p.offset-start) else s.mem p}
 
@@ -149,13 +153,15 @@ theorem withBank_view (s : Storage) (a : BankStorage.Arena) : (s.withBank a).ban
   funext i
   simp [Storage.withBank,Storage.bank,BankMemmove.arena,Pointer.add]
 
-theorem withBank_get (s : Storage) (a : BankStorage.Arena) (o : Order) (slot : Nat) (live : slot<s.slots) :
-    get o (s.withBank a).mem s.origin slot = get o s.mem s.origin slot := by
-  apply get_inside o s.origin live
+theorem separate_age {p : Pointer} (h : separate p) : p.block ≠ ageOrigin.block := by
+  rcases h with rfl | rfl <;> decide
+
+theorem withBank_get (s : Storage) (a : BankStorage.Arena) (o : Order) (slot : Nat) :
+    get o (s.withBank a).mem ageOrigin slot = get o s.mem ageOrigin slot := by
+  apply get_inside o ageOrigin (Nat.lt_succ_self slot)
   intro q inside
-  unfold inCursors at inside
-  simp only [Storage.withBank]
-  rw [if_neg (by omega)]
+  have different := (separate_age s.separated).symm
+  simp only [Storage.withBank,inside.1,different,false_and,if_false]
 
 def backed (bytes : BankStorage.Arena) (origin : Pointer) (slots : Nat)
     (ok : separate origin) : Storage :=
@@ -164,23 +170,21 @@ def backed (bytes : BankStorage.Arena) (origin : Pointer) (slots : Nat)
 open DeclaredWorkspace (layout)
 
 /-- Use the imported allocator choice at both exact capacity and
-overflow. Keep the cursor prefix and the bank suffix in one block. -/
+overflow. Only the bank bytes participate in this decision. -/
 def reserve (w : DeclaredWorkspace.Workspace) (arrays : Bool) (slots bankBytes : Nat) : Option Storage :=
-  let n := layout.cursorWidth*slots + bankBytes
   let capacity := (w.residentSlots - layout.registers)*w.cellWidth
-  if layout.owns arrays (decide (n > capacity)) then
-    (DeclaredWorkspace.allocate w arrays n).map fun m => backed m ⟨1,0⟩ slots (.inr rfl)
+  if layout.owns arrays (decide (bankBytes > capacity)) then
+    (DeclaredWorkspace.allocate w arrays bankBytes).map fun m => backed m ⟨1,0⟩ slots (.inr rfl)
   else some (backed w.resident ⟨0,layout.registers*w.cellWidth⟩ slots (by
     left
     rw [show layout.registers = 15 from DequeControl.dimensions.1,w.width]))
 
 theorem reserve_bank (w : DeclaredWorkspace.Workspace) (arrays : Bool) (slots bankBytes : Nat) :
     (reserve w arrays slots bankBytes).map Storage.bank =
-      DeclaredWorkspace.backing w arrays slots bankBytes := by
-  have width : layout.cursorWidth = 4 := DequeControl.dimensions.2
-  simp only [reserve, DeclaredWorkspace.backing, width]
+      DeclaredWorkspace.backing w arrays bankBytes := by
+  simp only [reserve, DeclaredWorkspace.backing]
   split
-  · cases DeclaredWorkspace.allocate w arrays (4*slots + bankBytes) with
+  · cases DeclaredWorkspace.allocate w arrays bankBytes with
     | none => rfl
     | some arena =>
       apply congrArg some
