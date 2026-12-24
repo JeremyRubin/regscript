@@ -362,6 +362,25 @@ disjoint from the stack and cursor.
 
 ## Which parts of packed preflight run together?
 
+[`header_preflight`](VerifierBankLayout.lean) starts at `0x10824` in
+the release image, just after the caller installs the deque pointer.
+It needs the initial reader, saved caller registers and
+[memory facts](WalkHeaderMemory.lean) including the empty cursor
+and call counts. It allows any input for which a funded header
+has zero declared banks.
+
+| Header result | Checked effect |
+| --- | --- |
+| [Malformed or truncated](WalkHeaderDecode.lean) | Return false with no debit |
+| [Insufficient balance](WalkHeaderDebit.lean) | Return false with no debit |
+| Funded with zero banks | Pay the routine count, [install the default bank](WalkLayoutDefault.lean) and run the directory and main scans |
+| Funded with declared banks | [Admission](WalkHeaderAdmission.lean) reaches explicit setup with the paid receipt, both counts and the remaining wire |
+
+[Payment](WalkHeaderOutcome.lean) precedes the rest of the parse.
+For example, a malformed first descriptor can return false after
+the machine has paid for the full header. The result bounds all
+other writes to the local frame and scan scratch space.
+
 [`directory_code.preflight`](VerifierPreflight.lean) starts after bank
 decoding, at `0x10b18` for a nonempty routine directory in the release
 image. A zero count bypasses both descriptor loops. The proof needs a
@@ -430,8 +449,8 @@ throughout the scans from the initial fields and the bounds on
 writes. [The early return proof](WalkSpanReturn.lean) additionally
 needs the [saved ABI frame](WalkDirectoryReturn.lean) and follows
 the status comparison through both stack adjustments and the return.
-The machine steps supplying the header and bank prefix and execution
-after complete preflight remain separate obligations.
+Function entry, explicit bank setup and execution after complete
+preflight remain separate obligations.
 
 ## How far does the packed main scan run?
 

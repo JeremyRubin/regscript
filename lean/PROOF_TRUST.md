@@ -263,6 +263,16 @@ The following paths have proofs of execution for their stated inputs.
   selected bank before returning. Scan mode bypasses the age arena.
   This obligation covers one framing step. Constructing the directory
   and executing the selected operation are separate proof obligations.
+* [Header admission](sail/WalkHeaderAdmission.lean) starts with an
+  initial reader and an installed deque pointer. It requires the
+  [saved frame, initial counts and separate memory regions](sail/WalkHeaderMemory.lean).
+  The [decoder](sail/WalkHeaderDecode.lean) compares the linked reads
+  with `Compute.readHeader`. The [debit proof](sail/WalkHeaderDebit.lean)
+  uses the recovered C debit and models the two 32-bit stores. A
+  failed read or debit returns false. For a funded header, the cost
+  survives later failures. [`header_preflight`](sail/VerifierBankLayout.lean)
+  includes the default bank stores and the rest of preflight when no
+  funded header requests explicit banks.
 * [Packed preflight](sail/VerifierPreflight.lean) starts after
   [header and bank parsing](sail/WalkDescriptorPlan.lean). The
   [combined theorem](sail/WalkDescriptorScan.lean) assumes matching
@@ -284,8 +294,8 @@ The following paths have proofs of execution for their stated inputs.
   [The combined result](sail/WalkDirectoryScan.lean) stops before
   execution or at the early status test. Given the saved caller
   frame, [the early path](sail/WalkSpanReturn.lean) proves the
-  Boolean return and restored ABI. This leaves the layout code that
-  supplies the initial RAM and the complete execution path open.
+  Boolean return and restored ABI. Function entry, explicit bank
+  construction and the complete execution path remain open.
 * [The main packed preflight loop](sail/WalkPreflightMain.lean) starts
   at the program pointer and length loads. Given the caller's register
   layout, mapped input, jump tables, stack, reader space and [directory
