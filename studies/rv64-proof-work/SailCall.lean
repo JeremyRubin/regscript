@@ -18,7 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
-import WalkDescriptorLoop
+import WalkDescriptorScan
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1010,6 +1010,12 @@ theorem descriptor_loop : WalkBatch.Preflight.DescriptorLoop code routineScanSit
   · intro op w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem directory_code : WalkBatch.Preflight.DirectoryCode text routineScanSite dataAddress rodata :=
+  ⟨descriptor_code, descriptor_loop, deque_exit, ⟨_, batch_take, body_spans, main_span⟩,
+    directory_loop, ⟨_, routine_scan, main_scan, walk_preflight⟩⟩
 
 end
 

@@ -1,7 +1,7 @@
 import VerifierPackedPolicy
 import VerifierWalkIf
 import WalkSpanReject
-import WalkDescriptorLoop
+import WalkDescriptorScan
 
 /-! The linked packed preflight step and both inlined scan loops. -/
 namespace RegScript.RV64.SailProof
@@ -191,6 +191,12 @@ theorem descriptor_loop : WalkBatch.Preflight.DescriptorLoop code routineScanSit
   · intro op w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem directory_code : WalkBatch.Preflight.DirectoryCode text routineScanSite dataAddress rodata :=
+  ⟨descriptor_code, descriptor_loop, deque_exit, ⟨_, take_leaf, body_spans, main_span⟩,
+    directory_loop, ⟨_, routine_scan, main_scan, walk_preflight⟩⟩
 
 run_cmd auditExecution (allowPlatform := true)
 
