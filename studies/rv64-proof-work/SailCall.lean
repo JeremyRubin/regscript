@@ -17,7 +17,7 @@ import WalkPolicyScan
 import WalkLongScan
 import WalkBankScan
 import WalkIfScan
-import WalkPreflightStep
+import WalkPreflightRun
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -827,6 +827,18 @@ theorem walk_preflight : WalkBatch.Preflight.Code text rodata dataAddress walkSt
     ⟨_, _, walk_constant⟩, ⟨_, _, _, _, _, walk_effect⟩,
     ⟨_, _, _, _, _, walk_policy⟩, ⟨_, walk_repeat⟩⟩,
     ⟨_, _, walk_if⟩, walk_continuations⟩
+
+def mainScanSite : Nat :=
+  let calls := Replay.proposed.filter fun t => t.dest == walkStart
+  (calls[1]?.map Transfer.pc).getD 0 - 5
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem main_loop : WalkBatch.Preflight.MainLoop code mainScanSite walkStart := by
+  constructor
+  · exact ⟨by intro op w; rfl, by decide +kernel⟩
+  · intro w; rfl
+  · intro op w; rfl
 
 end
 
