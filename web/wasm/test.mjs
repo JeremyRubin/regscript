@@ -102,8 +102,6 @@ assert.deepEqual(hex(successor.registers[5]), active.input.program, "JOIN constr
 assert.equal(opaque.registers[1], "f05211", "SLICE reads the reserved byte as data");
 
 const scanned = await embeddedExample("deadcode-scanned");
-const quine = await embeddedExample("quine");
-assert.deepEqual(hex(quine.registers[0]), quine.input.program, "the quine copies its complete program");
 const {assembly: branch} = await readFixture("deadcode-scanned");
 const enabled = assemble(branch.replace('IF z""', 'IF b1'));
 const expected = scanned.input.program.slice();
@@ -410,6 +408,21 @@ for (const {id} of examples.filter(example => example.kind === "introspection"))
 const trigger = introspection.get("introspection-vault-trigger");
 const withdraw = introspection.get("introspection-vault-withdraw");
 const recover = introspection.get("introspection-vault-recover");
+const quine = introspection.get("quine");
+const quineResult = runner.debug(quine, "end");
+assert.deepEqual(hex(quineResult.registers[8]), quine.program,
+                 "the quine reads its complete authenticated program");
+const repeatedScript = quine.context.outputHex.slice(18);
+assert.equal(quine.context.spentScriptHex, repeatedScript,
+             "the quine recreates its spent P2MR script in output zero");
+assert.equal(quineResult.registers[4], repeatedScript.slice(4),
+             "the quine hashes its authenticated program as the next leaf");
+const redirectedQuine = quine.context.outputHex.slice(0, -2)
+  + (parseInt(quine.context.outputHex.slice(-2), 16) ^ 1).toString(16).padStart(2, "0");
+failedAt({...quine, context: {...quine.context, outputHex: redirectedQuine}}, "ce0d");
+const wrongFee = (parseInt(quine.context.outputHex.slice(0, 2), 16) ^ 1)
+  .toString(16).padStart(2, "0") + quine.context.outputHex.slice(2);
+failedAt({...quine, context: {...quine.context, outputHex: wrongFee}}, "ce0d");
 const vaultQuine = introspection.get("introspection-vault-quine");
 const {assembly: quineSource} = await readFixture("introspection-vault-quine");
 const {sourceAt: quineSourceAt} = assembleWithMap(quineSource);

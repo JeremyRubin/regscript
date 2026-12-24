@@ -136,7 +136,6 @@ EMBEDDED_EXAMPLES = [
     ("deadcode-switch", "aa", "3 · Build the successor", "Step past JOIN and compare r5 with the bytes of the active program."),
     ("data-opaque", "", "4 · Read opaque bytes", "The byte f0 normally signals SUCCESS. Watch SLICE copy it from DATA into r1."),
     ("deadcode-scanned", "aa", "5 · Toggle a scanned branch", 'Change IF z"" to IF b1 and the witness to aabb. Only one program byte changes.'),
-    ("quine", "", "6 · Quine: copy the program", "Read the authenticated program into r0, including the instruction doing the read."),
 ]
 
 # These examples teach the language or exercise a scanner or host rule.
@@ -187,6 +186,12 @@ def build(directory):
                            dict(assembly=source, streamHex=stream, leafVersion=DEQUE_LEAF_VERSION))
                 entries.append(dict(id=key, group="Embedded programs", doc="web/editor/reference", kind="local",
                                     label=label, description=description, regscriptOnly=True))
+            key = "quine"
+            write_json(directory / (key + ".json"), fixtures.pop(key))
+            entries.append(dict(id=key, group="Embedded programs", doc="web/editor/reference",
+                                kind="introspection", regscriptOnly=True,
+                                label="6 · Quine: recreate the output",
+                                description="Hash this program and require the next P2MR output to commit to it again."))
             key = "introspection-vault-quine"
             write_json(directory / (key + ".json"), fixtures.pop(key))
             entries.append(dict(id=key, group="Embedded programs", doc="web/editor/introspection",

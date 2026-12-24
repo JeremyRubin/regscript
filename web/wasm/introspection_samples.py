@@ -1,6 +1,7 @@
 """Assemble and replay the transaction-bound programs in the introspection guide."""
 
 from hashlib import sha256
+from pathlib import Path
 from textwrap import indent
 
 from sample_common import assemble_program, branch, signed_sample, spending_tx, txout
@@ -123,6 +124,15 @@ def input_opening(program, tx):
 def output_zero(tx):
     stripped = tx.serialize()
     return sha256(sha256(stripped).digest()).digest() + bytes(4)
+
+
+def quine():
+    source = Path(__file__).with_name("quine.reg").read_text()
+    program = assemble_program(source)
+    script = b"\x52\x20" + tapleaf(program)
+    tx = spending_tx(program, (), FUNDING_OUTPOINT, AMOUNT, txout(AMOUNT - FEE, script))
+    stream = tx.context.sha_prevouts + le_amount(AMOUNT) + tx.context.sha_scriptpubkeys
+    return dict(signed_sample({}, program, stream, tx, None), assembly=source)
 
 
 def vault():
@@ -301,6 +311,7 @@ HASH r2 32 r2;
 
 
 def samples():
+    yield "quine", quine()
     yield from vault()
     yield "introspection-matt-counter", matt_counter()
     yield "introspection-caboose-counter", caboose_counter()

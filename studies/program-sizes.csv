@@ -22,6 +22,7 @@ secp256k1,49,58,,49
 secp256k1-explicit,242,160,153,153
 p521-explicit,481,343,337,337
 finney384-explicit,354,172,166,166
+quine,104,113,,104
 introspection-vault-trigger,309,265,259,259
 introspection-vault-withdraw,114,123,,114
 introspection-vault-recover,117,126,,117

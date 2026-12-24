@@ -483,12 +483,17 @@ offset without executing any padding. Check the successor for
 [`SUCCESS` markers](../../register-script.md#scan-for-success) when
 its scan can interpret the payload as instructions.
 
-In [6. Quine: copy the program](../playground.html?example=quine),
+In [6. Quine: recreate the output](../playground.html?example=quine),
 `CODEBLOCK @quine` spans all of `MAIN`. The slice starts at byte zero
-and ends at `@quine.end`, so `r0` receives the complete authenticated
-program, including the `SLICE` instruction itself. This bytecode quine
-uses `SIZE` to check that the copy has the program's full length. It
-needs no witness; select **Finish** to see the 13 program bytes in `r0`.
+and ends at `@quine.end`, so `r8` receives the complete authenticated
+program, including the `SLICE` instruction itself. `SPECSTR TapLeaf`
+helps hash those bytes into the leaf committed by a depth-zero P2MR
+output. The output carries the leaf hash; its next spend reveals the
+same program. The program deducts a fixed 1,000-sat fee and reconstructs
+`SIGHASH DEFAULT` to require that the only output pays the remainder to
+the same P2MR script. Anyone can advance this coin, deducting the fee
+each time; the example has no authorization or withdrawal path. Select
+**Finish** to see the program bytes in `r8`.
 
 The [vault successor example](../playground.html?example=introspection-vault-quine)
 uses the same program reads to build a delayed withdrawal leaf from
