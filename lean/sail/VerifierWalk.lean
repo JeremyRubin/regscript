@@ -1,5 +1,5 @@
 import VerifierBatch
-import WalkDispatch
+import WalkEntry
 
 /-! Instantiate the packed header paths at the release walk_step. -/
 namespace RegScript.RV64.SailProof
@@ -40,6 +40,14 @@ set_option maxRecDepth 65536 in
 theorem walk_jump {domain : Nat → Prop} {m : RAM}
     (rom : Link.Rodata domain dataAddress rodata m) : WalkBatch.Jump domain walkStart m :=
   WalkBatch.Jump.of_rodata rom (by decide +kernel) rfl (by decide +kernel)
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_entry : WalkBatch.Entry code walkStart := by
+  constructor
+  · intro op v; rfl
+  · intro op w; rfl
+  · intro w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

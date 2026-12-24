@@ -1,7 +1,7 @@
 import Checked
 import ReplayImage
 import BatchExecute
-import WalkDispatch
+import WalkEntry
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -187,6 +187,14 @@ set_option maxRecDepth 65536 in
 theorem walk_jump {domain : Nat → Prop} {m : RAM}
     (rom : Link.Rodata domain dataAddress rodata m) : WalkBatch.Jump domain walkStart m :=
   WalkBatch.Jump.of_rodata rom (by decide +kernel) rfl (by decide +kernel)
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_entry : WalkBatch.Entry code walkStart := by
+  constructor
+  · intro op v; rfl
+  · intro op w; rfl
+  · intro w; rfl
 
 end
 
