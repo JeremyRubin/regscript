@@ -18,7 +18,7 @@ variable {r w : Registers} {m a : RAM} {base p owner size : Nat}
 
 theorem ZeroReceipt.execution (zero : ZeroReceipt r m)
     (sp : w 2 = base) (machine : w 10 = base+64) (room : 22576 ≤ base)
-    (safe : r 16 = 0 ∨ r 16+20 ≤ base-23280 ∨ base+544 ≤ r 16)
+    (safe : r 16 = 0 ∨ r 16+20 ≤ base-23344 ∨ base+544 ≤ r 16)
     (work : OutsideOutput r p 4080) (away : owner = 0 ∨ OutsideOutput r owner size)
     (kept : CallerBytes (dequeView w) p owner size m a) : ZeroReceipt r a := by
   apply zero.keep
@@ -30,7 +30,7 @@ theorem ZeroReceipt.execution (zero : ZeroReceipt r m)
 
 theorem ZeroReceipt.allocation (zero : ZeroReceipt r m)
     (sp : w 2 = base) (machine : w 10 = base+64) (room : 22576 ≤ base)
-    (safe : r 16 = 0 ∨ r 16+20 ≤ base-23280 ∨ base+544 ≤ r 16)
+    (safe : r 16 = 0 ∨ r 16+20 ≤ base-23344 ∨ base+544 ≤ r 16)
     (work : OutsideOutput r p 4080)
     (writes : LocalWrites (dequeView w) a (arenaReference (dequeView w) w m program cost)) :
     ZeroReceipt r (allocationError (clearLengths a p) p) := by

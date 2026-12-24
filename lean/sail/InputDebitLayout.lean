@@ -4,7 +4,7 @@ import WalkExecFunded
 import WalkExecEffectMemory
 
 /-! Caller-provided storage at authentication return. The stack bound
-  includes the deque frame and the deepest policy spill. Keep the input
+  includes the deque frame, walker, policy and cell writer. Keep the input
   and workspace facts across initialization of the Machine object. -/
 namespace RegScript.RV64.SailProof.Input
 
@@ -20,12 +20,12 @@ variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
   {program : List UInt8} {bytes : List Nat}
 
 def OutsideInput (base start n : Nat) :=
-  start+n ≤ base-23280 ∨ base+544 ≤ start
+  start+n ≤ base-23344 ∨ base+544 ≤ start
 
 structure Layout (domain : Nat → Prop) (base p wire slots width : Nat)
     (program : List UInt8) (addr : Nat) (bytes : List Nat) (m : RAM) : Prop where
-  room : 23280 ≤ base
-  stack : Mapped domain 23280 (base-23280)
+  room : 23344 ≤ base
+  stack : Mapped domain 23344 (base-23344)
   short : program.length < 2^32
   nonnull : wire ≠ 0
   endPtr : wire+program.length < 2^64
@@ -33,7 +33,7 @@ structure Layout (domain : Nat → Prop) (base p wire slots width : Nat)
   byte : ∀ i b, program[i]? = some b → readLE m 1 (wire + i) = b.toNat
   wireSafe : OutsideInput base wire program.length
   rom : Link.Rodata domain addr bytes m
-  constants : OutsideInput base addr bytes.length
+  constants : addr+bytes.length ≤ base-23344
   small : slots ≤ 1000
   widthBound : 0 < width ∧ width ≤ 520
   capacity : p+workspaceSize slots width ≤ 2^64
@@ -59,7 +59,7 @@ theorem Layout.keep (h : Layout domain base p wire slots width program addr byte
   have gap := h.gap
   have safe := h.wireSafe
   have const := h.constants
-  unfold OutsideInput at gap safe const
+  unfold OutsideInput at gap safe
   have := h.headerSize
   refine { h with
     byte := ?_, rom := ⟨h.rom.mapped, ?_⟩,

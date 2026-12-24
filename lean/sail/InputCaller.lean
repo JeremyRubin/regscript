@@ -62,7 +62,7 @@ theorem CallerMemory.finish (kept : CallerMemory base p m a)
 
 structure Separate (base p owner size : Nat) : Prop where
   room : 22576 ≤ base
-  workspace : p+4080 ≤ base-22576-704 ∨ base+544 ≤ p
+  workspace : p+4080 ≤ base-22576-768 ∨ base+544 ≤ p
   allocation : owner = 0 ∨ owner+size ≤ base ∨ base+544 ≤ owner
   fresh : owner = 0 ∨ owner+size ≤ p ∨ p+4080 ≤ owner
 
