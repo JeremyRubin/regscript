@@ -26,6 +26,29 @@ open Native.Execute
 variable {frames : List Saved} {ids : List Nat} {f : Suspended}
 variable {l : Site}
 
+theorem AtWalk.paid {b : UInt8}
+    (walk : AtWalk text domain s v caller pc m site start owner program count addr bytes
+      work calls cur fs)
+    (headers : Headers text bytes addr start) (entry : DequeCaller domain v caller pc)
+    (data : LiveFrames v m cur frames ids)
+    (head : cur.rest program = b::bs) (normal : Pending (poolBase v) b)
+    (funded : work.remaining.toNat ≠ 0) :
+    ∃ w a, Instruction text domain s v w caller pc a site start owner program count addr bytes
+      (Batch.unitCost work) (calls+1) (cur.afterId program) fs b bs ∧
+      ControlWrites v a m ∧ LiveFrames v a (cur.afterId program) frames ids := by
+  obtain ⟨_, w, step, _, _⟩ := walk.instruction headers entry head normal funded
+  let a := Batch.update w (consumed w cur.len b bs m) (Batch.unitCost work) (calls+1)
+  have header := (step.call.consume step.args entry walk.2.driver head).1
+  have paid (k : Nat) (scratch : k < v 2-256 ∨ v 2 ≤ k)
+      (cursor : k < v 2+10104 ∨ v 2+10112 ≤ k)
+      (fee : k < v 10+16 ∨ v 10+28 ≤ k) : a k = m k :=
+    (Batch.update_outside _ _ _ _ k (by rw [step.call.machine]; exact fee)).trans
+      (header k scratch cursor)
+  have first : ReadStep v a m := fun k sp => paid k (by omega)
+  have writes : ControlWrites v a m := fun k sp fields fee _ => paid k sp (by omega) fee
+  have current := data.read (f := cur.afterId program) entry first rfl
+  exact ⟨w, a, step, writes, current⟩
+
 theorem AtWalk.repeatStart
     (walk : AtWalk text domain s v caller pc m site start owner program count addr bytes
       work calls cur fs)
@@ -51,17 +74,8 @@ theorem AtWalk.repeatStart
     rw [head, List.length_cons] at size
     rw [if_pos (.inl empty)]
     exact walk.depleted finish headers.cost entry (by omega) empty
-  obtain ⟨_, w, step, _, _⟩ := walk.instruction headers entry head (repeat_pending _) empty
-  let a := Batch.update w (consumed w cur.len 0x50 bs m) (Batch.unitCost work) (calls+1)
-  have header := (step.call.consume step.args entry walk.2.driver head).1
-  have paid (k : Nat) (scratch : k < v 2-256 ∨ v 2 ≤ k)
-      (cursor : k < v 2+10104 ∨ v 2+10112 ≤ k)
-      (fee : k < v 10+16 ∨ v 10+28 ≤ k) : a k = m k :=
-    (Batch.update_outside _ _ _ _ k (by rw [step.call.machine]; exact fee)).trans
-      (header k scratch cursor)
-  have first : ReadStep v a m := fun k sp => paid k (by omega)
-  have writes : ControlWrites v a m := fun k sp fields fee _ => paid k sp (by omega) fee
-  have current := data.read (f := cur.afterId program) entry first rfl
+  obtain ⟨w, a, step, writes, current⟩ :=
+    walk.paid headers entry data head (repeat_pending _) empty
   have parsed := step.repeatRead code finish entry current.shared (Suspended.rest_after head)
   dsimp only at parsed
   by_cases full : 4 ≤ ids.length
