@@ -1,5 +1,5 @@
 import BatchExecute
-import BatchSelector
+import BatchRecord
 import VerifierLeaf
 import RegScript.RV.Verifier.BatchId
 
@@ -80,6 +80,13 @@ theorem batch_literal : Batch.Literal code batchId 3198 := by
   · intro w; rfl
   · intro w; rfl
   · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 6000000 in
+theorem batch_arguments : Batch.ArgumentCode text batchId 3228 3198 := by
+  refine ⟨batch_layout, batch_pop, batch_words, uleb_leaf, batch_literal, take_leaf, ?_⟩
+  intro op w
+  rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

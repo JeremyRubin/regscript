@@ -175,8 +175,13 @@ The following paths have proofs of execution for their stated inputs.
   through the arity branch under the stated field and separation
   assumptions. Execution includes the one-unit BATCH debit, its
   early return on exhaustion, the dispatch increment and the RESTORE
-  mask store. The debit agrees with the imported C helper. A positive
-  arity still requires the argument loop.
+  mask store. The debit agrees with the imported C helper.
+  [Argument word reads](sail/BatchPair.lean) cover either failure
+  return. [Literal handling](sail/BatchLiteral.lean) covers the
+  length guard, truncation and borrowing. Given a successful parse
+  with only literal arguments, the [scan loop](sail/BatchRecord.lean)
+  reaches the definition-order check with the same unread suffix.
+  This leaves bank access and per-argument execution open.
 
 The rest of the verifier, host callbacks and the complete decoder
 remain outside these path proofs. The assumption that read-only data

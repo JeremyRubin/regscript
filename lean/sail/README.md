@@ -328,8 +328,25 @@ from any preceding writes.
   does not change the stored result.
 
 The execution proof gives the exact RAM at the arity branch or the
-zero-budget return. Argument decoding, per-argument charges and later
-iterations remain open.
+zero-budget return.
+
+## How far does the argument loop run?
+
+[The two word reads](BatchPair.lean) follow the release parser's
+canonical ULEB32 calls. Either failure returns to the caller with the
+cursor advanced through the failing read. A second-word failure
+retains the first value. [Selector zero](BatchLiteral.lean) checks the
+520-byte limit and runs `rs_take`. Truncation leaves the cursor at the
+payload start. A valid span advances to the next scan iteration or
+the execution debit. A bank selector reaches the cursor path.
+
+[`Batch.FromEntry.literals`](BatchRecord.lean) composes the scan from
+function entry through a successfully parsed all-literal record,
+including arity zero. It proves the exact suffix, the write footprint
+and arrival at the definition-order check. The bound is
+`guardSteps + 73 + 151 * arity` instructions. [The induction](BatchLoop.lean)
+rechecks the descriptor byte after every argument. Bank access and
+execution of the per-argument debit and write remain open.
 
 ## Trust boundary
 

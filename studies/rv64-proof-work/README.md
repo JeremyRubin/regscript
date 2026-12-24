@@ -42,7 +42,10 @@ covers `0x5c`, `0x5d` and the RESTORE guard for `0x5e`. For valid IDs
 both layouts check the descriptor and arity branches for
 [scan](../../lean/sail/BatchScan.lean) and
 [execution](../../lean/sail/BatchExecute.lean), including the inlined
-dispatch debit, zero-budget return and RESTORE mask store. The caller
+dispatch debit, zero-budget return and RESTORE mask store.
+The [literal loop](../../lean/sail/BatchRecord.lean) uses the checked
+ULEB32 and span readers. Relocation hints propose the reader
+addresses. Lean checks each call target and each reader body. The caller
 supplies the ABI and mapped memory. Equivalence of
 the entire programs and correctness of the symbol names remain open.
 
