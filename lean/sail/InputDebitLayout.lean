@@ -48,8 +48,14 @@ structure Layout (domain : Nat → Prop) (base p wire slots width : Nat)
 theorem Layout.headerSize (_h : Layout domain base p wire slots width program addr bytes m) :
     4080 ≤ workspaceSize slots width := by unfold workspaceSize; omega
 
+def FrameWrites (base : Nat) (a m : RAM) :=
+  ∀ k, (k < base ∨ base+496 ≤ k) → a k = m k
+
+theorem SetupWrites.frame (same : SetupWrites base a m) : FrameWrites base a m :=
+  fun k away => same k (by omega)
+
 theorem Layout.keep (h : Layout domain base p wire slots width program addr bytes m)
-    (same : SetupWrites base a m) : Layout domain base p wire slots width program addr bytes a := by
+    (same : FrameWrites base a m) : Layout domain base p wire slots width program addr bytes a := by
   have gap := h.gap
   have safe := h.wireSafe
   have const := h.constants

@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
 variable {stream q : Nat} {ok : Bool}
 
 theorem Layout.status (h : Layout domain base p wire slots width program addr bytes m)
-    (same : SetupWrites base a m) : workspaceOK a p = workspaceOK m p := by
+    (same : FrameWrites base a m) : workspaceOK a p = workspaceOK m p := by
   have gap := h.gap
   have := h.headerSize
   unfold OutsideInput at gap
@@ -63,7 +63,7 @@ theorem PooledFrame.afterAuth (h : PooledFrame domain base r m)
   apply setup.map
   rintro back ⟨t, a, hit, held, count, loaded, same, fields, _⟩
   have frame := h.keep (fun k _ _ away => same k away)
-  have step := frame.charge hit held (count.trans size) loaded fields (layout.keep same)
+  have step := frame.charge hit held (count.trans size) loaded fields (layout.keep same.frame)
   unfold AfterAuth
   by_cases enough : Compute.entry program.length ≤ ticks.toNat
   · rw [if_pos enough] at step

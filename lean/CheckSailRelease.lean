@@ -564,7 +564,7 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
     obtain ⟨t, a, same, funded⟩ := run
     obtain ⟨decision, ops⟩ := supported rfl enough
     obtain ⟨cpu, steps, ready, ram⟩ := funded.hit
-    have safe := layout.keep same
+    have safe := layout.keep same.frame
     let work := Input.entryWork e.decoded.length ticks
     let entry : PooledEntry.Receipt := { spent := work.spent, remaining := work.remaining }
     have price : PooledEntry.atEntry e.decoded.length ticks = some entry := by
@@ -587,7 +587,7 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
         cases ReleaseInterpreter.run host e.decoded e.stream entry.remaining.toNat <;> rfl
     simp only [PooledProgram, ↓reduceIte, price, result]
     dsimp only at body
-    rw [layout.status same] at body
+    rw [layout.status same.frame] at body
     exact ⟨t, a, cpu, same, steps, ready, ram, body⟩
   rename_i failed
   cases ok
