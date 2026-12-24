@@ -32,7 +32,8 @@ def ClosedResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller :
   ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
     match preflightDecision program work with
     | .inl _ => CallerResult text domain s caller pc a answer
-    | .inr dir => EmptyPaths text domain s v caller pc a site workspace slots width dir answer
+    | .inr dir => FinishedPaths text domain s v caller pc a site workspace slots width dir
+        (fun p => OutsideDeque v p (storageBytes dir)) answer
 
 theorem MainEntry.compare
     (run : MainEntry text domain s v caller pc m site start program addr bytes workspace slots width work)

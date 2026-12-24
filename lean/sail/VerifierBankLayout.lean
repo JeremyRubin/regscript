@@ -274,8 +274,9 @@ theorem deque_empty {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (stream : StreamCounters (dequeView caller) m length pos) :
     Link.ThroughFills text domain (fun back =>
       ∃ a, LocalWrites (dequeView caller) a (arenaReference (dequeView caller) caller m program work) ∧
-        EmptyPaths text domain back (dequeView caller) caller pc a routineScanSite workspace
-          slots width dir (decide (pos = length))) s :=
+        FinishedPaths text domain back (dequeView caller) caller pc a routineScanSite workspace
+          slots width dir (fun p => OutsideDeque (dequeView caller) p (storageBytes dir))
+          (decide (pos = length))) s :=
   (deque_main entry ram input space data).map
     (fun _ run => run.empty exec_finish input space decision empty stream)
 
