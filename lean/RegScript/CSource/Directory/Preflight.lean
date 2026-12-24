@@ -24,15 +24,13 @@ def scanRows (scan : σ → Option α) (marker : σ → Bool)
         | .marker dir left => .marker dir left
         | .ready a => .ready {a with summaries := row::a.summaries}
 
-def preflight (scan : Bytes → Option α) (marker : Bytes → Bool) (ticks : Nat) (program : Bytes) :
-    Option (Admission α) := do
-  let layout ← nativeAdmit (fun _ => some ()) ticks program
-  scanRows scan marker layout.directory layout.remaining layout.directory.routines
+/-- Run a directory-dependent pass after native layout admission. -/
+def withDirectory (ticks : Nat) (program : Bytes) (next : Directory → Nat → Option α) :=
+  (nativeAdmit (fun _ => some ()) ticks program).bind fun a => next a.directory a.remaining
 
-private theorem withDirectory_eq (ticks : Nat) (program : Bytes)
+theorem withDirectory_eq (ticks : Nat) (program : Bytes)
     (next : Directory → Nat → Option α) :
-    ((nativeAdmit (fun _ => some ()) ticks program).bind fun a =>
-      next a.directory a.remaining) = (do
+    withDirectory ticks program next = (do
       let (d,cost) ← parse program
       guard (cost ≤ ticks)
       next d (ticks-cost)) := by
@@ -42,7 +40,7 @@ private theorem withDirectory_eq (ticks : Nat) (program : Bytes)
     | cons x xs ih =>
       obtain ⟨ys,h⟩ := ih
       exact ⟨()::ys,by rw [List.mapM_cons,h];rfl⟩
-  rw [native_admit_eq,admit]
+  rw [withDirectory,native_admit_eq,admit]
   cases parse program with
   | none => rfl
   | some pair =>
@@ -51,16 +49,30 @@ private theorem withDirectory_eq (ticks : Nat) (program : Bytes)
     simp only [bind,Option.bind_some,h]
     cases (guard (cost ≤ ticks) : Option Unit) <;> rfl
 
-theorem preflight_eq (scan : Bytes → Option α) (marker : Bytes → Bool) (ticks : Nat) (program : Bytes) :
+/-- The input for each routine includes its stored address, including
+when the current ID names another signature for the preceding body. -/
+abbrev Rows (α : Type) := Directory → Nat × Bytes → α
+
+def preflight (scan : Rows (Option α)) (marker : Rows Bool) (ticks : Nat) (program : Bytes) :=
+  withDirectory ticks program fun d n =>
+    scanRows (scan d) (marker d) d n (d.starts.2.zip d.routines)
+
+theorem preflight_eq (scan : Rows (Option α)) (marker : Rows Bool) (ticks : Nat) (program : Bytes) :
     preflight scan marker ticks program = (do
       let (d,cost) ← parse program
       guard (cost ≤ ticks)
-      scanRows scan marker d (ticks-cost) d.routines) := by
-  exact withDirectory_eq ticks program (fun d n => scanRows scan marker d n d.routines)
+      scanRows (scan d) (marker d) d (ticks-cost) (d.starts.2.zip d.routines)) :=
+  withDirectory_eq ticks program _
 
-theorem complete_eq (scan : Bytes → Option α) (marker : Bytes → Bool) (ticks : Nat) (program : Bytes) :
-    (preflight scan marker ticks program).bind Admission.complete = nativeAdmit scan ticks program := by
-  rw [preflight_eq,native_admit_eq,admit]
+def checkedRows (scan : Rows (Option α)) (ticks : Nat) (program : Bytes) : Option (Scanned α) := do
+  let (d,cost) ← parse program
+  guard (cost ≤ ticks)
+  let defs ← (d.starts.2.zip d.routines).mapM (scan d)
+  return ⟨d,defs,ticks-cost⟩
+
+theorem complete_eq (scan : Rows (Option α)) (marker : Rows Bool) (ticks : Nat) (program : Bytes) :
+    (preflight scan marker ticks program).bind Admission.complete = checkedRows scan ticks program := by
+  rw [preflight_eq,checkedRows]
   cases parse program with
   | none => rfl
   | some pair =>
@@ -70,19 +82,19 @@ theorem complete_eq (scan : Bytes → Option α) (marker : Bytes → Bool) (tick
     | none => rfl
     | some _ =>
       simp only [Option.bind_some]
-      generalize d.routines = xs
+      generalize d.starts.2.zip d.routines = xs
       induction xs with
       | nil => rfl
       | cons x xs ih =>
         rw [scanRows,List.mapM_cons]
-        cases scan x with
-        | none => cases marker x <;> rfl
+        cases scan d x with
+        | none => cases marker d x <;> rfl
         | some row =>
-          cases h : scanRows scan marker d (ticks-cost) xs with
-          | none => rw [h] at ih;cases v : xs.mapM scan <;> rw [v] at ih <;> first | rfl | contradiction
+          cases h : scanRows (scan d) (marker d) d (ticks-cost) xs with
+          | none => rw [h] at ih;cases v : xs.mapM (scan d) <;> rw [v] at ih <;> first | rfl | contradiction
           | some result =>
             rw [h] at ih
-            cases result <;> cases v : xs.mapM scan <;> rw [v] at ih <;>
+            cases result <;> cases v : xs.mapM (scan d) <;> rw [v] at ih <;>
               simp [Admission.complete] at ih <;> first | rfl | subst_vars;rfl
 
 def Admission.map (f : α → β) : Admission α → Admission β

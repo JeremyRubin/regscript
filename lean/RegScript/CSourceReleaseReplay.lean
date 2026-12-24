@@ -7,49 +7,67 @@ open ReleaseControl
 
 /-- The cached routine summary and its immutable wire span come from one
 successful scan. The proof field has no runtime representation. -/
-structure Definition where
+structure Definition (d : Directory) where
+  start : Nat
   bytes : Bytes
   summary : Routine
-  checked : scanDefinition bytes = some summary
+  checked : routine d (start, bytes) = some summary
 
-def definition (wire : Bytes) : Option Definition :=
-  match h : scanDefinition wire with
+def definition (d : Directory) (body : Nat × Bytes) : Option (Definition d) :=
+  match h : routine d body with
   | none => none
-  | some r => some ⟨wire,r,h⟩
+  | some r => some ⟨body.1,body.2,r,h⟩
 
-def invoke (e : Effects σ) (d : Directory) (defs : List Definition) : Invoke σ :=
-  fun ords ifs id s => do
+theorem Definition.scan_eq {d : Directory} (defn : Definition d) :
+    scan d (some defn.start) defn.bytes = .code defn.summary.code ∧
+      defn.summary.peak = RoutineDepth.bounds (traceList ⟨0,0⟩ defn.summary.code) := by
+  have eq := defn.checked
+  unfold routine routineUsing at eq
+  cases parsed : scan d (some defn.start) defn.bytes with
+  | invalid | success => rw [parsed] at eq; cases eq
+  | code xs =>
+    rw [parsed] at eq
+    have same := Option.some.inj eq
+    simp [←same]
+
+/-- The incoming call depth bounds nested entries. Consecutive calls
+in one body share the same bound and the same stored directory. -/
+def invokeFuel (e : Effects σ) (d : Directory) (defs : List (Definition d)) : Nat → Invoke σ
+  | 0, _, _, _, _ => none
+  | fuel+1, ords, ifs, id, s => do
     let defn ← defs[id]?
     guard (defn.summary.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧
            defn.summary.peak.branches + ifs ≤ RoutineDepth.conditionalLimit)
-    range d true (e.callee id) (fun _ _ _ _ => none) defn.bytes.length 0 ⟨0,0⟩ defn.bytes ords ifs s
+    range d (some defn.start) (e.callee id) (invokeFuel e d defs fuel)
+      defn.bytes.length 0 ⟨0,0⟩ defn.bytes ords ifs s
 
-private theorem invoke_eq (e : Effects σ) (d : Directory) (defs : List Definition) :
-    invoke e d defs = ReleaseControl.invoke e (defs.map Definition.summary) := by
-  funext ords ifs id s
-  unfold invoke ReleaseControl.invoke
-  rw [List.getElem?_map]
-  cases found : defs[id]? with
-  | none => rfl
-  | some defn =>
-    simp only [bind, Option.bind_some, Option.map_some]
-    have compiled := defn.checked
-    rw [← routine_independent d] at compiled
-    unfold routine routineUsing at compiled
-    cases code : scan d true defn.bytes with
-    | invalid | success => rw [code] at compiled; cases compiled
-    | code body =>
-      rw [code] at compiled
-      have bodyEq : body = defn.summary.code :=
-        congrArg Routine.code (Option.some.inj compiled)
+def invoke (e : Effects σ) (d : Directory) (defs : List (Definition d)) : Invoke σ :=
+  invokeFuel e d defs defs.length
+
+private theorem invokeFuel_eq (e : Effects σ) (d : Directory) (defs : List (Definition d)) (fuel : Nat) :
+    invokeFuel e d defs fuel = ReleaseControl.invokeFuel e (defs.map Definition.summary) fuel := by
+  induction fuel with
+  | zero => rfl
+  | succ fuel ih =>
+    funext ords ifs id s
+    rw [invokeFuel,ReleaseControl.invokeFuel,List.getElem?_map,ih]
+    cases found : defs[id]? with
+    | none => rfl
+    | some defn =>
+      simp only [bind,Option.bind_some,Option.map_some]
       by_cases room : defn.summary.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧
                       defn.summary.peak.branches + ifs ≤ RoutineDepth.conditionalLimit
-      · simp only [guard, room, pure, ← bodyEq]
-        exact (range_eq d true (e.callee id) _ _ _ _ _ [] body code ords ifs s).symm
+      · simp only [guard, room, pure]
+        exact (range_eq d (some defn.start) (e.callee id) _ _ _ _ _ [] _
+          defn.scan_eq.1 ords ifs s).symm
       · simp [guard, room, failure]
 
-private theorem project (wire : Bytes) :
-    (definition wire).map Definition.summary = scanDefinition wire := by
+theorem invoke_eq (e : Effects σ) (d : Directory) (defs : List (Definition d)) :
+    invoke e d defs = ReleaseControl.invoke e (defs.map Definition.summary) := by
+  rw [invoke,ReleaseControl.invoke,List.length_map,invokeFuel_eq]
+
+private theorem project (d : Directory) (body : Nat × Bytes) :
+    (definition d body).map Definition.summary = routine d body := by
   unfold definition
   split <;> symm <;> assumption
 
@@ -66,55 +84,61 @@ private theorem sourceEffects_eq (lexical : ReleaseMachine.Host) :
   rfl
 
 private theorem root_range (d : Directory) (e : Effects σ) (call : Invoke σ) (code : List Instr)
-    (parsed : scan d false d.main = .code code) (s : σ) :
-    range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s = execList e call [] 0 s code :=
-  (range_eq d false e call _ 0 _ _ [] code parsed [] 0 s).symm
+    (parsed : scan d none d.main = .code code) (s : σ) :
+    range d none e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s = execList e call [] 0 s code :=
+  (range_eq d none e call _ 0 _ _ [] code parsed [] 0 s).symm
 
 /-- Directory charges and instruction semantics come from the translated
 services. All executed ranges, including each callee selected by BATCH, are
 replayed from bytes at their own absolute offsets. -/
 def body (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) :
     Option ReleaseMachine.State := do
-  match ← ReleaseDirectory.preflight definition ReleaseDirectory.routineMarker remaining program with
-  | .marker d left => return {banks := d.banks.map ReleaseInterpreter.freshBank,stream,remaining := left}
-  | .ready a =>
-    let d := a.directory
-    let start : ReleaseMachine.State :=
-      {banks := d.banks.map ReleaseInterpreter.freshBank, stream, remaining := a.remaining}
-    match scan d false d.main with
-    | .invalid => none
-    | .success => some start
-    | .code _ =>
-      let e := (sourceEffects {host with program}).located d
-      let final ← range d false e (invoke e d a.summaries) d.main.length 0 ⟨0,0⟩ d.main [] 0 start
-      guard final.stream.isEmpty
-      return final
+  ReleaseDirectory.withDirectory remaining program fun d left => do
+    match ← ReleaseDirectory.scanRows (definition d) (ReleaseDirectory.routineMarker d)
+        d left (d.starts.2.zip d.routines) with
+    | .marker dir rest => return ReleaseInterpreter.initial dir stream rest
+    | .ready a =>
+      let start := ReleaseInterpreter.initial d stream a.remaining
+      match scan d none d.main with
+      | .invalid => none
+      | .success => some start
+      | .code _ =>
+        let e := (sourceEffects {host with program}).located d
+        let final ← range d none e (invoke e d a.summaries) d.main.length 0 ⟨0,0⟩ d.main [] 0 start
+        guard final.stream.isEmpty
+        return final
 
 theorem body_eq (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) :
     body host program stream remaining = ReleaseInterpreter.run host program stream remaining := by
   rw [← ReleaseInterpreter.translated_eq]
   unfold body ReleaseInterpreter.translated
-  simp only [ReleaseDirectory.preflight_eq]
+  rw [ReleaseDirectory.withDirectory_eq,ReleaseDirectory.programPreflight_eq]
   cases dir : ReleaseDirectory.parse program with
   | none => rfl
   | some pair =>
     obtain ⟨d, charge⟩ := pair
     by_cases room : charge ≤ remaining
     · simp only [guard, room, if_true, bind, pure, Option.bind_some]
-      rw [← ReleaseDirectory.scanRows_map Definition.summary definition ReleaseDirectory.routineMarker
-        scanDefinition ReleaseDirectory.routineMarker d (remaining-charge) d.routines
-        (fun b _ => project b) (fun _ _ => rfl)]
-      cases defs : ReleaseDirectory.scanRows definition ReleaseDirectory.routineMarker d (remaining-charge) d.routines with
+      have rows := ReleaseDirectory.scanRows_map Definition.summary (definition d)
+        (ReleaseDirectory.routineMarker d) (routine d) (ReleaseDirectory.routineMarker d)
+        d (remaining-charge) (d.starts.2.zip d.routines) (fun b _ => project d b) (fun _ _ => rfl)
+      rw [ReleaseDirectory.scanRows_eq] at rows
+      unfold definitionsUsing
+      simp only [Option.map_eq_bind, Function.comp_def] at rows
+      rw [← rows]
+      cases defs : ReleaseDirectory.scanRows (definition d) (ReleaseDirectory.routineMarker d)
+          d (remaining-charge) (d.starts.2.zip d.routines) with
       | none => rfl
       | some admission =>
         cases admission with
         | marker => rfl
         | ready ds =>
-          simp only [Option.bind_some, Option.map_some,ReleaseDirectory.Admission.map]
-          cases main : scan ds.directory false ds.directory.main with
+          have dir := (ReleaseDirectory.scanRows_ready defs).1
+          simp only [Option.bind_some,ReleaseDirectory.Admission.map,dir]
+          cases main : scan d none d.main with
           | invalid | success => rfl
           | code code =>
-            simp only [sourceEffects_eq, invoke_eq, root_range ds.directory _ _ code main]
+            simp only [sourceEffects_eq, invoke_eq, root_range d _ _ code main]
     · simp [guard, room, failure, bind]
 
 end RegScript.ReleaseReplay

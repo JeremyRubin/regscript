@@ -7,17 +7,20 @@ namespace RegScript.ReleaseInterpreter
 
 open ReleaseControl ReleaseMachine
 
+def initial (d : Directory) (stream : Bytes) (remaining : Nat) : State :=
+  {banks := initialBanks d.banks, ages := List.replicate d.cursorBanks.length 0, stream, remaining}
+
 /-- A body entry using the source-derived C directory, incremental budget
 debits, streamed definition scans and translated ordinary instruction arms.
 Framing, bank storage and the enclosing execution walk are structured. -/
 def translated (host : ReleaseMachine.Host) (program stream : Bytes)
     (remaining : Nat) : Option State := do
-  match ← ReleaseDirectory.preflight scanDefinition ReleaseDirectory.routineMarker remaining program with
-  | .marker d left => return {banks := d.banks.map ReleaseInterpreter.freshBank,stream,remaining := left}
+  match ← ReleaseDirectory.programPreflight remaining program with
+  | .marker d left => return initial d stream left
   | .ready a =>
     let d := a.directory
-    let start : State := {banks := d.banks.map freshBank, stream, remaining := a.remaining}
-    match scan d false d.main with
+    let start := initial d stream a.remaining
+    match scan d none d.main with
     | .invalid => none
     | .success => some start
     | .code main =>
@@ -35,7 +38,7 @@ theorem translated_eq (host : ReleaseMachine.Host) (program stream : Bytes) (rem
     funext ords offset h
     exact sourceOrdinary_eq host ords offset h
   unfold translated run runUsing runWithEffects
-  rw [ReleaseDirectory.preflight_eq]
+  rw [ReleaseDirectory.programPreflight_eq]
   cases p : ReleaseDirectory.parse program with
   | none => rfl
   | some pair =>
@@ -43,12 +46,10 @@ theorem translated_eq (host : ReleaseMachine.Host) (program stream : Bytes) (rem
     simp only [bind, Option.bind_some]
     by_cases enough : cost ≤ remaining
     · simp only [guard, enough, if_true, pure, Option.bind_some]
-      rw [ReleaseDirectory.scanRows_eq]
-      unfold definitionsUsing
-      cases defs : scanDefinitions summarize (fun b => scan d true b) d.routines with
+      cases defs : definitionsUsing frame d with
       | none => rfl
       | some routines =>
-        cases routines <;> simp only [Option.map_some,Option.bind_some,ops] <;> rfl
+        cases routines <;> simp only [Option.bind_some,ops] <;> rfl
     · simp [guard, enough, failure]
 
 /-- Project the machine counters into the public pooled receipt. Failed

@@ -2,12 +2,12 @@ import RegScript.CSource.Directory.Preflight
 
 namespace RegScript.ReleaseDirectory
 
-theorem admitted_ready {scan : Bytes → Option α} {marker : Bytes → Bool} {ticks : Nat}
+theorem admitted_ready {scan : Rows (Option α)} {marker : Rows Bool} {ticks : Nat}
     {program : Bytes} {a : Scanned α} (h : preflight scan marker ticks program = some (.ready a)) :
-    nativeAdmit scan ticks program = some a := by
+    checkedRows scan ticks program = some a := by
   rw [← complete_eq scan marker,h];rfl
 
-private theorem marker_remaining {scan : Bytes → Option α} {marker : Bytes → Bool} {xs : List Bytes}
+private theorem marker_remaining {scan : σ → Option α} {marker : σ → Bool} {xs : List σ}
     {d dir : Directory} {n left : Nat}
     (h : scanRows scan marker d n xs = some (.marker dir left)) : left=n := by
   induction xs with
@@ -21,7 +21,7 @@ private theorem marker_remaining {scan : Bytes → Option α} {marker : Bytes �
       | marker => cases eq; exact ih found
       | ready => cases eq
 
-theorem admitted_marker {scan : Bytes → Option α} {marker : Bytes → Bool} {ticks : Nat}
+theorem admitted_marker {scan : Rows (Option α)} {marker : Rows Bool} {ticks : Nat}
     {program : Bytes} {dir : Directory} {left : Nat}
     (h : preflight scan marker ticks program = some (.marker dir left)) : left ≤ ticks := by
   rw [preflight_eq] at h
