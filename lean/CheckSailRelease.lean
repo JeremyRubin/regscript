@@ -1,5 +1,5 @@
 import RegScript.CSourceReleaseBody
-import InputPaths
+import InputDelivery
 import InputWitnessRun
 import InputPrefixReject
 import InputPrefixMemoryLayout
@@ -628,7 +628,7 @@ theorem SupportedMain.ofBytes {program : List UInt8} {ticks : UInt32}
     Authentication and workspace finalization are the observed outcomes.
     The allocation contract still allows an out-of-memory return. -/
 def PooledProgram (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
-    (base p slots width : Nat) (e : PooledEntry.Input) (ticks : UInt32)
+    (base p slots width wire : Nat) (e : PooledEntry.Input) (ticks : UInt32)
     (ok : Bool) (host : ReleaseMachine.Host) :=
   let services := ReleaseInterpreter.bodyServices ReleaseInterpreter.run host
     (fun _ _ _ => ok) (Input.workspaceOK m p)
@@ -637,6 +637,7 @@ def PooledProgram (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
   | none => PooledAnswer domain s r result
   | some entry => ∃ t a cpu, Input.SetupWrites base a m ∧
       Link.Runs text 38 s cpu ∧ Ready cpu t (ptr (routineScanSite-365)) ∧ Covers cpu a domain ∧
+      t 2 = base ∧ t 10 = base+64 ∧ t 11 = wire ∧ 23280 ≤ base ∧
       PooledExecution domain cpu r t a base p slots width e.decoded entry result
 
 private theorem denied {domain : Nat → Prop} {s : Cpu} {r : Registers}
@@ -656,7 +657,7 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
     (run : Input.AfterAuth domain s r m base p wire slots width e.stream.length e.decoded ticks ok)
     (supported : ok = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       SupportedMain e.decoded ticks) :
-    PooledProgram domain s r m base p slots width e ticks ok host := by
+    PooledProgram domain s r m base p slots width wire e ticks ok host := by
   unfold Input.AfterAuth at run
   split at run
   · rename_i paid
@@ -688,7 +689,8 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
     simp only [PooledProgram, ↓reduceIte, price, result]
     dsimp only at body
     rw [layout.status same.frame] at body
-    exact ⟨t, a, cpu, same, steps, ready, ram, body⟩
+    exact ⟨t, a, cpu, same, steps, ready, ram, funded.fixed.sp, funded.machine, funded.arg,
+      layout.room, body⟩
   rename_i failed
   cases ok
   · simp [PooledProgram, PooledEntry.verifyInput, valid, guard, ReleaseInterpreter.bodyServices]
@@ -736,7 +738,7 @@ theorem pooled_control {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : 
     CallbackData domain base wire w a e ∧
     Input.ThroughAuth text domain s a w inputBase callback user wire e.decoded.length
       (fun ok back => Link.ThroughFills text domain (fun cpu =>
-        PooledProgram domain cpu r a base (w 10) slots width e ticks ok host) back) := by
+        PooledProgram domain cpu r a base (w 10) slots width wire e ticks ok host) back) := by
   have checks := valid
   simp only [PooledEntry.Input.admissible, Bool.and_eq_true, decide_eq_true_eq,
     beq_iff_eq] at checks
@@ -822,7 +824,7 @@ def PooledPublic (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
       CallbackData domain base refs.wire w a e ∧
       Input.ThroughAuth text domain s a w inputBase refs.callback refs.user refs.wire
         e.decoded.length (fun ok back => Link.ThroughFills text domain (fun cpu =>
-          PooledProgram domain cpu r a base (r 10) slots width e ticks ok host) back)
+          PooledProgram domain cpu r a base (r 10) slots width refs.wire e ticks ok host) back)
   else ∀ services, PooledAnswer domain s r (PooledEntry.verifyInput e ticks services)
 
 open Verifier.Pooled in
@@ -921,6 +923,91 @@ theorem pooled_public {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM
   simp only [PooledEntry.verifyInput, invalid, guard, Bool.false_eq_true, ↓reduceIte]
   exact denied run
 
+private theorem PooledExecution.delivers {domain : Nat → Prop} {s : Cpu}
+    {r w : Registers} {m : RAM} {base p slots width wire callback owner : Nat}
+    {program : List UInt8} {entry : PooledEntry.Receipt} {answer : Option PooledEntry.Receipt}
+    {ok : Bool} {goal : Cpu → Prop}
+    (run : PooledExecution domain s r w m base p slots width program entry answer)
+    (stack : w 2 = base) (machine : w 10 = base+64) (arg : w 11 = wire) (room : 23280 ≤ base)
+    (available : ∀ dir, preflightDecision program ⟨entry.spent, entry.remaining⟩ = .inr dir →
+      ∀ zero, backing dir slots width = .allocate zero →
+        Input.Storage domain r base p slots width wire program.length owner (storageBytes dir))
+    (finish : ∀ cpu, PooledAnswer domain cpu r answer →
+      Input.Delivers domain callback ok owner cpu goal) :
+    Input.Delivers domain callback ok owner s goal := by
+  apply Input.Delivers.fills run
+  rintro cpu ⟨a, _, paths⟩
+  cases scan : preflightDecision program ⟨entry.spent, entry.remaining⟩ with
+  | inl verdict =>
+    rw [scan] at paths
+    exact finish cpu paths
+  | inr dir =>
+    rw [scan] at paths
+    apply Input.Delivers.storage paths (available dir scan) stack machine arg room
+    intro state addr valid done
+    obtain ⟨_, _, z, hit, ptrArg, link, resume⟩ := done
+    obtain ⟨back, t, ready, ram, abi, _⟩ := hit.hostReturn z (p := 0) (by decide)
+    apply Input.Delivers.call hit (.free link (by rw [ptrArg]; exact valid)) ready ram abi
+    rw [link] at ready
+    exact finish back (resume back t z ready ram abi (fun _ _ _ => rfl)
+      (fun _ _ _ => rfl) ⟨fun _ _ _ _ => rfl, fun _ _ _ _ => rfl⟩ (fun _ _ _ _ => rfl))
+
+/-- For either authentication result, exhibit a connected execution
+    through all host returns. Only a reached allocation needs backing.
+    This chooses successful storage and cleanup, with no external
+    workspace provider. The universal proof also covers a null reply. -/
+theorem PooledPublic.execute {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM}
+    {base slots width : Nat} {refs : Input.Pointers} {e : PooledEntry.Input} {ticks : UInt32}
+    {host : ReleaseMachine.Host}
+    (run : PooledPublic domain s r m base slots width refs e ticks host)
+    (ok : Bool) (owner : Nat)
+    (available : e.admissible ticks = true → ok = true →
+      ∀ entry, PooledEntry.atEntry e.decoded.length ticks = some entry →
+      ∀ dir, preflightDecision e.decoded ⟨entry.spent, entry.remaining⟩ = .inr dir →
+      ∀ zero, backing dir slots width = .allocate zero →
+        Input.Storage domain r base (r 10) slots width refs.wire e.decoded.length owner
+          (storageBytes dir)) :
+    let svc := ReleaseInterpreter.bodyServices ReleaseInterpreter.run host (fun _ _ _ => ok) true
+    let expected := PooledEntry.pooled e ticks svc
+    ∃ t regs a, Input.Execution domain refs.callback ok owner s t ∧
+      Ready t regs (BitVec.ofNat 64 (r 1)) ∧ Preserved r regs ∧
+      regs 10 = expected.ok.toNat ∧ Covers t a domain ∧
+      readLE a 4 (r 15) = expected.balance.toNat ∧
+      (r 16 ≠ 0 → readReceipt a (r 16) = expected.result) := by
+  let svc := ReleaseInterpreter.bodyServices ReleaseInterpreter.run host (fun _ _ _ => ok) true
+  let expected := PooledEntry.pooled e ticks svc
+  let goal := fun t => ∃ regs a, Ready t regs (BitVec.ofNat 64 (r 1)) ∧ Preserved r regs ∧
+    regs 10 = expected.ok.toNat ∧ Covers t a domain ∧ readLE a 4 (r 15) = expected.balance.toNat ∧
+      (r 16 ≠ 0 → readReceipt a (r 16) = expected.result)
+  have finish (cpu : Cpu) (out : PooledAnswer domain cpu r (PooledEntry.verifyInput e ticks svc)) :
+      Input.Delivers domain refs.callback ok owner cpu goal := by
+    obtain ⟨_, t, regs, a, steps, data⟩ := out.observation
+    exact ⟨t, .done steps, regs, a, data⟩
+  suffices Input.Delivers domain refs.callback ok owner s goal by
+    obtain ⟨t, steps, regs, a, data⟩ := this
+    exact ⟨t, regs, a, steps, data⟩
+  obtain ⟨_, _, gate⟩ := run
+  split at gate
+  case isFalse => exact finish s (gate svc)
+  rename_i valid
+  obtain ⟨_, _, _, clear, _, request⟩ := gate
+  apply Input.Delivers.auth request
+  intro back fills
+  apply Input.Delivers.fills fills
+  intro cpu body
+  unfold PooledProgram at body
+  rw [clear] at body
+  split at body
+  · exact finish cpu body
+  rename_i entry paid
+  split at paid
+  case isFalse => contradiction
+  rename_i approved
+  obtain ⟨w, a, start, _, steps, _, _, stack, machine, arg, room, execute⟩ := body
+  obtain ⟨t, tail, data⟩ := execute.delivers stack machine arg room
+    (available valid approved entry paid) finish
+  exact ⟨t, tail.prepend steps, data⟩
+
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
   refine ⟨releaseDispatch host dir, releaseReserved host dir, ?_, ?_, ?_⟩
@@ -976,6 +1063,7 @@ end
 #print axioms pooled_source_return
 #print axioms pooled_sources
 #print axioms pooled_public
+#print axioms PooledPublic.execute
 #print axioms pooled_invalid
 #print axioms pooled_control
 #print axioms pooled_program
