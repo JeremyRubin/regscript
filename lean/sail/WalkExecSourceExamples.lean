@@ -1,0 +1,57 @@
+import WalkExecSourceRange
+
+/-! One eight-byte array with three elements. Every iteration
+  tests both ordinal directions. The first false arm runs RES1,
+  the second skips RES2. Finally test fixed age two. -/
+namespace RegScript.RV64.SailProof.WalkBatch
+
+open BatchId Verifier
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+namespace Preflight
+
+private def loopBytes : List UInt8 :=
+  [0x53,0x46,0,2,0x5a,0, 0x53,0x47,2,0,0x5b,0]
+
+private def fixedBytes : List UInt8 := [0x53,0x42,0,0]
+
+private def bankExample : ReleaseControl.Directory :=
+  ⟨⟨1,0,none⟩, [⟨0,3,1032,8,0⟩], 24, [], [0x50,2,12] ++ loopBytes ++ fixedBytes, (4,[]), [], []⟩
+
+private def wire : List UInt8 := [1,0x88,0x10,3] ++ bankExample.main
+
+example : preflightDecision wire ⟨0,14⟩ = .inr bankExample := by decide +kernel
+
+private theorem oneVisit (i : Nat) (bound : i ≤ 2) :
+    MeteredRange (initialTest bankExample) [i] 0 loopBytes 3 3 := by
+  have first : BranchPrefix.Read ⟨0,2,[0x5a,0,0x53,0x47,2,0,0x5b,0]⟩
+      [0,2,0x5a,0,0x53,0x47,2,0,0x5b,0] :=
+    ⟨⟨[2,0x5a,0,0x53,0x47,2,0,0x5b,0], rfl, rfl⟩, by decide⟩
+  have second : BranchPrefix.Read ⟨2,0,[0x5b,0]⟩ [2,0,0x5b,0] :=
+    ⟨⟨[0,0x5b,0], rfl, rfl⟩, by decide⟩
+  have results : initialTest bankExample 0x46 (some i) = some false ∧
+      initialTest bankExample 0x47 (some i) = some false := by
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> decide +kernel
+  exact .branch (yes := false) (by decide) first results.1 (.pair (.inl rfl) .nil)
+    (.branch (yes := false) (by decide) second results.2 .nil .nil)
+
+example : MeteredRange (initialTest bankExample) [] 0 bankExample.main 13 11 := by
+  have last : BranchPrefix.Read ⟨0,0,[]⟩ [0,0] := ⟨⟨[0], rfl, rfl⟩, by decide⟩
+  exact .loop (x := ⟨2,12,loopBytes ++ fixedBytes⟩) (fees := fun _ => 3) (dispatches := fun _ => 3)
+    (by decide) rfl (by decide) oneVisit (.branch (yes := false) (by decide) last rfl .nil .nil)
+
+example : initialTest bankExample 0x46 none = none ∧
+    initialTest bankExample 0x47 (some 3) = none ∧ initialTest bankExample 0x43 none = none := by
+  decide +kernel
+
+end Preflight
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof.WalkBatch
