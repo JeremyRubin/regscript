@@ -267,13 +267,27 @@ a matching function name implies a matching implementation.
 
 ### Which pooled checks precede the deque?
 
-[`pooled_control`](../CheckSailRelease.lean) starts at instruction
-offset 110 in `verify_input`. The witness loop has supplied the physical
-size, decoded span, control, optional annex, stream descriptor and
-saved arguments. The proof assumes the [caller stack](InputPooled.lean),
-[memory layout](InputDebitLayout.lean) and mapped public destinations.
-It uses the stream length because this main subset reads no stream bytes.
+[`pooled_public`](../CheckSailRelease.lean) starts at the first linked
+instruction of `rs_verify_pooled` (word 5). It takes the [caller
+bounds](InputWitnessEntry.lean), a [witness array](InputWitness.lean)
+of three or four C spans, a balance and an optional receipt. Nonempty
+items need nonnull pointers. The theorem uses only the stream length
+because this subset reads no stream bytes. Admissible inputs also need
+the [resident layout](InputDebitLayout.lean), including the decoded
+program bytes and linked read-only data.
 
+* [Entry](InputPrefixPooled.lean) clears the optional receipt, passes a
+  temporary receipt to `verify_input` and resets the workspace error.
+  [Oversized stream, decoded program and transmitted program lengths](InputPrefixReject.lean)
+  can return before the shared verifier saves its registers.
+* [The witness loop](InputWitnessRun.lean) checks the 4,000,000-byte
+  limit using the item count, each CompactSize prefix and each payload.
+  The program contributes its transmitted length to this total.
+  The [selected spans](InputWitnessSelect.lean) use its decoded length.
+  A fourth span must be nonempty and start with `0x50`.
+* At offset 110 in `verify_input`, `pooled_control` and `pooled_invalid`
+  consume those results. A bad control length, undeclared tag, high
+  balance or excessive expansion returns false without a host call.
 * For admissible inputs, the [control checks](InputAuthLeaf.lean)
   read the `0xdb` tag and the [gate](InputAuthGate.lean) checks the
   16,000,000 tick cap and 16-fold expansion bound. The [indirect
@@ -289,14 +303,29 @@ It uses the stream length because this main subset reads no stream bytes.
   and returns false. Otherwise it stores both work words and calls
   the deque with the decoded pointer and byte count.
 * [`pooled_program`](../CheckSailRelease.lean) compares these outcomes
-  with `PooledEntry.verifyInput`. Funded execution uses the
-  [source subset](#how-far-does-execution-agree-with-the-release-interpreter)
-  and the same allocation, fill and free contracts as `pooled_sources`.
+  with `PooledEntry.verifyInput`. A [direct scan return](WalkExecEarlyResult.lean)
+  needs no main execution proof. This covers rejection and early SUCCESS,
+  which pays the directory fee and skips the stream exhaustion check.
+  A main with zero ticks after the directory fee either tests stream
+  exhaustion if empty or [fails its first dispatch](WalkExecSpent.lean).
+  A funded main needs a proof for the
+  [source subset](#how-far-does-execution-agree-with-the-release-interpreter).
+  [`programBytes.sound`](WalkExecProgramBytes.lean) discharges this
+  obligation for a whole decoded program independently of the budget.
+  This is a sufficient check for proof coverage. It accepts malformed
+  directories because the scan proves rejection.
 
-[`pooled_invalid`](../CheckSailRelease.lean) assumes earlier sizing and
-annex checks passed. A [bad control length or non-declared tag](InputControl.lean),
-high tick balance or excessive expansion returns false with zero balance.
-This case needs no host reply or directory scan.
+[`PooledPublic.execute`](../CheckSailRelease.lean) exhibits a
+[connected execution](InputExecution.lean) from that same CPU to the
+caller for either authentication reply. Each segment runs in Sail to
+an import or the final return. At an import the proof constructs a
+CPU with the specified memory effects, ABI registers and return PC.
+A reached allocation requires [fresh mapped storage](InputStorage.lean).
+The witness chooses zero initial bytes for that storage and a `free`
+that leaves RAM unchanged. It compares the return register, remaining
+balance and optional receipt with `PooledEntry.pooled`. The original
+`pooled_public` proof also quantifies over other permitted host replies,
+including null allocation.
 
 ### Where does direct compact Zstd execution stop?
 
@@ -307,11 +336,32 @@ the proof follows the external clear, both stack frames and the
 returns false through both frames. A matching prefix implies a null
 page tape and reaches [`compressed_block`](ZstdInvoke.lean).
 
-The [post-block proof](ZstdAfterBlock.lean) starts at the block return
-with preserved ABI registers and live frame bytes. A successful block
-also has to report exactly the requested output position. The block
-body, the paged path and the connection to the pooled verifier remain
-open.
+[Block execution](ZstdBlockRun.lean) rejects truncated literal headers
+for all four kinds. For raw and RLE literals it computes the decoded
+count, bounds the payload and reads the sequence count. A nonzero
+count reaches the sequence decoder. Zero requires a nonempty literal
+section and no trailing bytes before calling `emit_literals`.
+[One complete rejection proof](ZstdBlockDirect.lean) starts at
+`z16_decode` with a matching size byte from 1 through 252 and any
+one following byte. Even zero raw literals would still require a
+sequence count. The CPU returns false to the caller.
+
+The [resident emitter](ZstdEmitRun.lean) starts at output position
+zero with a null page tape and a positive count up to 128 KiB. It
+stores a single raw byte inline. Larger raw copies use `memcpy` with
+disjoint spans, and repeated bytes use `memset`. The [RLE block](ZstdLiteralBlock.lean)
+proof joins the emitter to the block return. The [post-block proof](ZstdAfterBlock.lean)
+requires the ABI and live frame bytes to survive and checks the final
+output position.
+
+[`zstdRepeatDecode`](ZstdRepeatRun.lean) proves a complete successful
+decode of `[n, 8*n+1, b, 0]` for every byte `b` and every `n` from
+3 through 31. These are the lengths for which the three payload bytes
+fit the size limit and the literal count fits this one-byte header.
+The input and output lie above the mapped stack. The theorem checks
+every output byte after the two imported fills.
+General block composition, Huffman and nonzero sequence execution, P2
+and the connection to the pooled verifier remain open.
 
 ## How does packed batch dispatch use a reader?
 
@@ -604,31 +654,40 @@ debit. The [return through free](WalkExecResultWords.lean) requires
 the host to preserve the machine's 20 receipt bytes in addition to
 the saved stack region. Failure promises no machine receipt.
 
-[`pooled_sources`](../CheckSailRelease.lean) follows both successful and
-rejected mains in this subset from deque entry to the pooled caller. It
-assumes authentication and the initial program debit have already
-taken place. The [write bounds](WalkExecCallerBytes.lean) exclude
+[`pooled_sources`](../CheckSailRelease.lean) follows early scan exits
+and both verdicts for mains in this subset from deque entry to the
+pooled caller. It assumes authentication and the initial program debit
+have already taken place. The [write bounds](WalkExecCallerBytes.lean) exclude
 the mutable machine, the deque stack, the workspace tables and
 any allocated backing. From those bounds the proof recovers the
 [caller frames](InputCaller.lean) and workspace fields needed at
-return. The allocator must keep the two caller frames disjoint
-from new storage. The host must preserve live caller memory over
-`free`. The linked [storage paths](InputPaths.lean) and
-[rejection proof](WalkExecRejectExecute.lean) cover these cases.
+return. The allocator must keep new storage disjoint from both
+caller frames and the public receipt. The host must preserve live
+caller memory and the public receipt over `free`. The linked
+[storage paths](InputPaths.lean) and [rejection proof](WalkExecRejectExecute.lean)
+cover these cases.
 
 | Outcome on the resident workspace backend | Public return | Balance |
 | --- | --- | --- |
+| Rejected during preflight | False | Zero |
+| Early SUCCESS with successful cleanup | True | Remaining work after the directory fee |
 | Backing allocation returned null | False | Zero |
 | Insufficient work, invalid source, false VERIFY or leftover stream bytes | False | Zero |
 | Workspace error after execution | False | Zero |
 | Successful execution and cleanup with either backing | True | Remaining work in the release receipt |
 
-On the last path a supplied output gets the entire release receipt.
-The false paths make no claim about the caller's output bytes.
-The earlier code that clears them is outside this theorem.
+On success a supplied output gets all five release receipt words.
+On failure [all 20 output bytes remain zero](InputReceiptBytes.lean).
+The deque theorem starts with the output cleared. The public theorem
+[derives that fact](InputPrefixMemoryOutput.lean) from the linked stores.
+The receipt must be separate from the balance, stack, program, read-only
+data and the first 4,080 bytes of the workspace.
 
-The separate [MOVE handler proof](PolicyDataLiteral.lean) starts
-at policy entry with kind 21. The [release binding](PolicyDataBound.lean)
+The separate [MOVE dispatch](WalkExecMoveRead.lean) follows a charged
+packed header through the kind read to `rs_policy_op`. It supplies the
+destination from the low nibble and leaves the selector unread.
+The [handler proof](PolicyDataLiteral.lean) starts at policy entry
+with kind 21. The [release binding](PolicyDataBound.lean)
 covers all selectors 16 through 31 and destinations 0 through 14
 with a clear preservation bit. With no work the handler fails.
 Otherwise it charges one unit and writes the selected byte and

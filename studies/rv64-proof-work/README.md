@@ -199,18 +199,28 @@ show why work and dispatch counts differ.
 Both images compare all five [receipt words](../../lean/sail/WalkExecResultWords.lean)
 on success for this subset. The proposed transfers locate
 `verify_input` and `rs_workspace_finish`. Lean checks the actual
-pooled and deque call sites, [machine setup](../../lean/sail/InputSetupCode.lean),
+pooled and deque call sites, [public entry](../../lean/sail/InputPrefixCall.lean),
+[descriptor sizing](../../lean/sail/InputLoopCode.lean),
+[annex selection](../../lean/sail/InputWitnessCode.lean),
+[authentication gate](../../lean/sail/InputAuthCode.lean),
+[machine setup](../../lean/sail/InputSetupCode.lean),
 [program debit](../../lean/sail/InputDebit.lean) and [resident workspace
 return](../../lean/sail/InputFinish.lean) in each link. Both images also
 check the [MOVE transfers and dispatch target](../../lean/sail/PolicyDataCode.lean)
 and [direct Zstd entry](../../lean/sail/ZstdEntry.lean).
 
 On the release image the [pooled comparison](../../lean/CheckSailRelease.lean)
-starts at the control check after witness sizing and annex selection.
-It covers the authentication request and both host replies, then
-carries the caller frames through the [storage decision](../../lean/sail/InputPaths.lean)
-to the pooled return for the supported mains. A null allocation or
-workspace error zeroes the balance even for an accepted program.
+starts at `rs_verify_pooled`. It checks witness sizing, annex selection,
+the authentication request and both host replies. It also covers
+[early scan returns](../../lean/sail/WalkExecEarlyResult.lean) and
+[unfunded dispatch](../../lean/sail/WalkExecSpent.lean) for any opcode.
+The [program check](../../lean/sail/WalkExecProgramBytes.lean) identifies
+covered mains without expanding loop iterations. A null allocation or
+workspace error zeroes the balance and any supplied output.
+[`PooledPublic.execute`](../../lean/CheckSailRelease.lean) constructs
+a connected execution through the imports when requested backing is
+available. The relink experiment checks the individual segments in
+both layouts. This public theorem uses the release layout.
 
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can

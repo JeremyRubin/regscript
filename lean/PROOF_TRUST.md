@@ -163,21 +163,31 @@ The following paths have proofs of execution for their stated inputs.
   table or external provider. A failed deque or workspace check returns
   false and zeroes the balance. Success publishes the balance and all
   requested fields.
-* [`pooled_sources`](CheckSailRelease.lean) joins that return to
-  `release_sources` for both verdicts. The [failure proof](sail/WalkExecFailure.lean)
-  preserves write bounds even after a partially charged instruction.
+* [`pooled_sources`](CheckSailRelease.lean) also covers preflight
+  rejection and [early SUCCESS](sail/WalkExecEarlyResult.lean).
+  The latter spends the directory fee, preserves the three activity
+  counters and ignores any unread stream bytes. Neither path allocates
+  backing or calls `free`. When preflight reaches a main, `release_sources`
+  supplies both verdicts for the supported instruction subset. The
+  [failure proof](sail/WalkExecFailure.lean) preserves write bounds
+  even after a partially charged instruction.
   The [memory proof](sail/WalkExecCallerBytes.lean) recovers the [two caller
   frames](sail/InputCaller.lean) from deque entry on both storage paths.
-  Allocated storage must also avoid the two outer frames. The host
-  `free` must preserve the spill area, receipt, live caller bytes and
-  workspace fields used at return. A [null allocation](sail/InputAllocation.lean)
-  bypasses `free` and returns false with zero balance. The comparison
-  starts after authentication and the program debit.
-* [`pooled_control` and `pooled_invalid`](CheckSailRelease.lean) start at
-  the control check inside `verify_input`. The [witness state](sail/InputAuth.lean)
-  already contains the measured physical size and selected spans.
-  The proofs assume the earlier sizing and annex checks succeeded.
-  They compare control, budget and expansion failures with admission.
+  Allocated storage must avoid the two outer frames and the public
+  output. The host `free` must preserve the spill area, machine receipt,
+  public output, live caller bytes and workspace fields used at return.
+  A [null allocation](sail/InputAllocation.lean) bypasses `free`
+  and returns false with zero balance. The comparison starts after
+  authentication and the program debit.
+* [`pooled_public`](CheckSailRelease.lean) starts at `rs_verify_pooled`.
+  It assumes [caller bounds](sail/InputWitnessEntry.lean), a mapped
+  balance, an optional mapped output and [three or four descriptors](sail/InputWitness.lean)
+  with nonnull pointers for nonempty items. It checks the [initial
+  limits](sail/InputPrefixReject.lean), [witness size and annex](sail/InputWitnessRun.lean),
+  control, budget and expansion. Physical size uses the transmitted
+  program length passed by the caller. The theorem assumes the
+  transport has supplied the decoded program. The stream contributes
+  only its length on these paths.
   On admissible inputs the [callback](sail/InputCallback.lean) gets the
   mapped program, control and annex bytes. Both host replies are covered,
   assuming ABI preservation and unchanged mapped memory. No claim is
@@ -185,20 +195,43 @@ The following paths have proofs of execution for their stated inputs.
   uses the external clear contract. The [debit](sail/InputDebitRun.lean)
   supplies the deque inputs or returns failure. The comparison uses
   `PooledEntry.verifyInput` with the observed reply and workspace status.
-  It requires the source subset for funded execution, a resident workspace
-  and the declared [stack and data bounds](sail/InputDebitLayout.lean).
-  Public entry through witness processing, the failure output buffer,
-  overflow cleanup and external providers remain open.
-* [Literal MOVE](sail/PolicyDataLiteral.lean) covers an empty budget
-  and a funded one-byte write to an ordinary resident register at
-  policy entry, with an external `memmove` contract. The traversal
-  and receipt comparison still exclude MOVE.
+  Admissible inputs require a resident workspace and the [stack and
+  data bounds](sail/InputDebitLayout.lean). The [instruction restriction](sail/WalkExecProgramBytes.lean)
+  applies only when preflight reaches a main with enough work for
+  [the first dispatch](sail/WalkExecSpent.lean).
+  Success publishes all five requested words. Failure zeroes the balance
+  and [all 20 output bytes](sail/InputReceiptBytes.lean). The receipt
+  must avoid the balance, stack, program, read-only data and first
+  4,080 workspace bytes. Overflow cleanup and external providers remain
+  open.
+* [`PooledPublic.execute`](CheckSailRelease.lean) connects the public
+  entry CPU to a returning CPU for either authentication reply. It
+  constructs [host returns between Sail segments](sail/InputExecution.lean)
+  and checks the public observation against `PooledEntry.pooled`.
+  A reached allocation needs [fresh mapped storage](sail/InputStorage.lean).
+  The witness chooses zero contents and leaves RAM unchanged at `free`.
+  The imported routines themselves are outside the verified image.
+* [MOVE dispatch](sail/WalkExecMoveRead.lean) reaches the policy call
+  from a charged header. [Literal MOVE](sail/PolicyDataLiteral.lean)
+  covers an empty budget and a funded one-byte write to an ordinary
+  resident register at policy entry under a `memmove` contract.
+  The public comparison still excludes funded MOVE execution.
 * [Direct compact Zstd](sail/ZstdInvoke.lean) reaches the block call
   on a matching prefix for positive requests up to 128 KiB with
   nonnull work and output. A [mismatch](sail/ZstdMismatch.lean)
-  returns false. The [continuation](sail/ZstdAfterBlock.lean)
-  assumes an ABI-preserving block return and intact live frame bytes.
-  The block's execution and paged decoder are still open.
+  returns false. The [block proofs](sail/ZstdBlockRun.lean) reject
+  truncated literal headers, check raw and RLE lengths, and reach the
+  sequence decoder or the literal emission call. For a [matching size
+  byte and exactly one block byte](sail/ZstdBlockDirect.lean), the
+  linked decoder returns false to its caller after the external clear.
+  The [resident emitter](sail/ZstdEmitRun.lean) checks inline, `memcpy`
+  and `memset` transfers. [Short RLE inputs](sail/ZstdRepeatRun.lean)
+  of the form `[n, 8*n+1, b, 0]` produce exactly `n` copies of byte
+  `b` for every `3 ≤ n ≤ 31`, under the two external fill contracts.
+  The [continuation](sail/ZstdAfterBlock.lean) needs an ABI-preserving
+  block return and intact live frame bytes. General block composition,
+  Huffman and nonzero sequence execution, P2 and transport integration
+  remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
   reads. [Embedding](sail/VerifierLeaf.lean) checks all four bodies
