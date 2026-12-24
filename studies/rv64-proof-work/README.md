@@ -11,6 +11,7 @@ change.
 | Instructions | 11,294 | 11,294 |
 | Direct call pairs | 340 | 340 |
 | Tail transfer pairs | 12 | 12 |
+| `walk_step` entry | 1744 | 1965 |
 | `batch_visit` entry | 2763 | 191 |
 | ID argument setup | 2799 | 227 |
 | Call to `rs_byte` | 2801 | 229 |
@@ -50,6 +51,15 @@ at the caller for rejection, a terminated list and a structural
 marker. [Successful lists](../../lean/sail/BatchList.lean) also have
 a suffix and instruction bound. The loop uses the checked
 ULEB32 and span readers and the null-age path through `rs_cursor`.
+The [walk proof](../../lean/sail/WalkScan.lean) starts before the
+header read and returns through both frames. A continuing scan leaves
+the reader at the exact suffix. This also tests an indirect jump.
+The word at `0x1b084` holds `0x11ec8` in the release and `0x1223c`
+after reordering. The proof checks each
+word against its own image and reaches the same code relative to
+`walk_step`. Both links also check the [depth-zero end of the
+range](../../lean/sail/WalkEnd.lean).
+
 Relocation hints propose callee addresses. Lean checks each target
 and the instructions used in its body. The caller
 supplies the ABI and mapped memory. Equivalence of
@@ -84,5 +94,6 @@ python3 -B studies/rv64-proof-work/test_pipeline.py --sail-dir build/sail-replay
 
 [Negative tests](test_pipeline.py) omit a transfer, change a target,
 point at the wrong reader and redirect a branch. With the Sail library
-they also change a word or a PC after selecting a proof for reuse.
+they also change a word or a PC after selecting a proof for reuse,
+then combine the release walk entry with the reordered jump table.
 Each test requires rejection at the intended theorem.

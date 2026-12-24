@@ -8,6 +8,7 @@ import re
 from subprocess import run
 from tempfile import TemporaryDirectory
 
+from hints import debug_link
 from pipeline import LEAN, compile_module, replay
 from sail.check import block_checks
 
@@ -49,6 +50,22 @@ def reject_stale_blocks(work, library):
         reject(work, "Sample", "check_text0000", library)
 
 
+def reject_stale_jump(work, library):
+    # Hold the release walk_step PC fixed while moving the jump table's targets.
+    debug_link(work, "-gline-tables-only", reorder=True)
+    image = (work / "Relink.lean").read_text()
+    compile_module(work, "Reordered", image.replace("RegScript.RV64.Verifier", "RegScript.RV64.Reordered"),
+                   library=library)
+    release = (LEAN / "sail/VerifierWalk.lean").read_text()
+    proof = re.search(r"^theorem walk_jump .*?(?=\n\n)", release, re.M | re.S)[0]
+    src = ("import VerifierWalk\nimport Reordered\nnamespace RegScript.RV64.SailProof.Sample\n"
+           "open Verifier\nset_option maxRecDepth 65536 in\n" + proof +
+           "\nend RegScript.RV64.SailProof.Sample\n")
+    compile_module(work, "Jump", src, library=library)
+    (work / "Jump.lean").write_text(src.replace("open Verifier\n", "open Reordered\n"))
+    reject(work, "Jump", "walk_jump", library)
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--sail-dir", type=Path, help="also test mismatched proof reuse")
@@ -56,6 +73,7 @@ def main():
     if args.sail_dir:
         with TemporaryDirectory() as temp:
             reject_stale_blocks(Path(temp), args.sail_dir.resolve())
+            reject_stale_jump(Path(temp), args.sail_dir.resolve())
     with TemporaryDirectory() as temp:
         work = Path(temp)
         replay(work, False)
