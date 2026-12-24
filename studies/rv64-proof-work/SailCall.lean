@@ -4,8 +4,7 @@ import BatchExecute
 import WalkScan
 import WalkLoopScan
 import WalkLoopRun
-import BaseFixed
-import BaseVector
+import BaseScan
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -419,6 +418,10 @@ theorem base_chain : Base.VectorCode code baseSite 27 4 15 := by
       · decide +kernel
       · intro w; rfl
     · intro op w; rfl
+
+theorem base_scan : Base.Scanner text rodata dataAddress baseSite :=
+  ⟨base_select, base_fixed, base_skip, base_equality, base_hash, base_join, base_chain,
+    ⟨replay_image, reader⟩, batch_take, base_pop, base_widths⟩
 
 end
 

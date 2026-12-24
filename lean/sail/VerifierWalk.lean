@@ -2,8 +2,7 @@ import VerifierBatch
 import WalkScan
 import WalkLoopScan
 import WalkLoopRun
-import BaseFixed
-import BaseVector
+import BaseScan
 
 /-! Instantiate the packed header paths at the release walk_step. -/
 namespace RegScript.RV64.SailProof
@@ -272,6 +271,10 @@ theorem base_chain : Base.VectorCode code baseSite 27 4 15 := by
       · decide +kernel
       · intro w; rfl
     · intro op w; rfl
+
+theorem base_scan : Base.Scanner text rodata dataAddress baseSite :=
+  ⟨base_select, base_fixed, base_skip, base_equality, base_hash, base_join, base_chain,
+    byte_leaf, take_leaf, base_pop, base_widths⟩
 
 run_cmd auditExecution (allowPlatform := true)
 
