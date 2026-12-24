@@ -1,4 +1,6 @@
 import RegScript.CSourceReleaseBody
+import RegScript.Nano.Values.SpecialString
+import WalkExecAllConstantModel
 import InputDelivery
 import InputWitnessRun
 import InputPrefixReject
@@ -218,6 +220,48 @@ theorem release_short_call {domain : Nat → Prop} {caller : Registers} {s : Cpu
     decision parsed initial base ready head kind funded inputs body summary read capacity
   exact run.map fun _ ⟨a, _, _, paths⟩ =>
     ⟨a, paths.reject funded exec_finish walk_debit input.toDequeCaller positiveBody exhausted⟩
+
+set_option maxHeartbeats 8000000 in
+set_option maxRecDepth 65536 in
+theorem specialBytes.release {id : UInt8} (valid : id.toNat ≤ ReleaseConstantFields.lastID) :
+    ReleaseMachine.specialStrings[id.toNat]? = some (specialBytes rodata id) := by
+  have checked : ∀ i : Fin 7,
+      ReleaseMachine.specialStrings[i.val]? = some (specialBytes rodata i.val.toUInt8) := by
+    decide +kernel
+  simpa using checked ⟨id.toNat, Nat.lt_succ_of_le valid⟩
+
+open NanoBase WalkBatch.Preflight.Replay in
+private theorem releasePricedWrite (st : ReleaseMachine.State) (b : UInt8) (xs : Bytes)
+    (cost : Nat) (fits : xs.length ≤ 520) (clean : st.code = []) :
+    ((WalkMeter.chargeState {st with code := []} cost 0).bind fun paid =>
+      (ReleaseMachine.write (b.toNat % 16) xs paid).map Prod.snd) = pricedWrite st b xs cost := by
+  simp only [WalkMeter.chargeState, WalkMeter.paid, pricedWrite, fits, ↓reduceIte, Nat.add_zero]
+  split
+  · let paid := {st with remaining := st.remaining-cost}
+    have write := writeValue.store paid b xs fits
+    simp only [bind, guard, pure, failure, WalkPayload.frameResult, List.isEmpty_nil, ↓reduceIte] at write
+    have code : {paid with code := []} = paid := by unfold paid; rw [← clean]
+    simp only [Option.bind_some, Option.map_eq_bind]
+    exact write.trans (congrArg (fun t => writeValue t b xs) code)
+  rfl
+
+open NanoBase WalkBatch.Preflight.Replay in
+theorem releaseConstant (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ConstantEffects ((ReleaseInterpreter.effects host).located dir) rodata := by
+  constructor
+  · intro ords pos b args xs st family plain read clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b args st = _
+    rw [WalkPayload.constantSource host ords _ _ _ _ family plain]
+    by_cases fits : xs.length ≤ 520
+    · simp only [WalkPayload.literal, read, bind, Option.bind_some, ↓reduceIte, fits,
+        and_self, guard, pure, List.take_length]
+      simpa only [Option.map_eq_bind, Function.comp_def] using
+        releasePricedWrite st b xs (VM.units xs.length) fits clean
+    simp [WalkPayload.literal, read, fits, guard, failure, pricedWrite]
+  · intro ords pos b id st family valid clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [255,id] st = _
+    rw [WalkPayload.specialSource host ords _ _ _ _ family valid _ (specialBytes.release valid)]
+    exact releasePricedWrite st b _ _ (by rw [specialBytes.length]; decide) clean
 
 theorem releasePush (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     WalkBatch.Preflight.Replay.PushEffects ((ReleaseInterpreter.effects host).located dir) := by
@@ -1110,6 +1154,7 @@ theorem release_reserved_call {domain : Nat → Prop} {caller : Registers} {s : 
 
 end
 
+#print axioms releaseConstant
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes
