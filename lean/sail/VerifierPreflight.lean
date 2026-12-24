@@ -1,7 +1,7 @@
 import VerifierPackedPolicy
 import VerifierWalkIf
 import WalkSpanReject
-import WalkDescriptorCalls
+import WalkDescriptorTagCode
 
 /-! The linked packed preflight step and both inlined scan loops. -/
 namespace RegScript.RV64.SailProof
@@ -150,6 +150,14 @@ theorem descriptor_calls : WalkBatch.Preflight.FieldCalls code routineScanSite 3
   · intro p first op w; cases p <;> cases first <;> rfl
   · intro p first; cases p <;> cases first <;> decide +kernel
   · intro p first w; cases p <;> cases first <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem descriptor_tags : WalkBatch.Preflight.TagCode code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 
