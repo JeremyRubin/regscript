@@ -1,6 +1,6 @@
 import WalkExecControlCode
 import WalkExecBranchResume
-import SourceRegisterCode
+import SourceRead
 
 /-! IF charges only the dispatch. For a defined immediate condition
   the current loop ordinal agrees with the release selector. With
@@ -33,7 +33,7 @@ structure BranchCode (text bytes : List Nat) (addr start reader : Nat) : Prop wh
   address : addr = 0x1b078
   constants : SourceOp.Data bytes
   branch : ∃ compact source, Conditional.Execution text start reader compact source ∧
-    SourceOp.RegisterCode (loadLinked text 0) source
+    SourceOp.AccessCode (loadLinked text 0) source
 
 theorem LiveFrames.outcome (data : LiveFrames v m cur frames ids)
     (selected : Conditional.outcome sel ids.head? = some yes) :
@@ -61,7 +61,7 @@ theorem AtRange.branch {answer : Option Bool}
     (room : ifs frames < 32) (head : cur.rest program = 0x53::sel::bs) (read : x.Read bs)
     (choose : ∀ {w a source}, TableArgs domain v w → ExecCall v w site owner →
       ControlWrites v a m → LiveFrames v a (cur.afterId program) frames ids →
-      SourceOp.RegisterCode (loadLinked text 0) source →
+      SourceOp.AccessCode (loadLinked text 0) source →
       ∃ value, Conditional.Resolve text domain w a source (currentOrdinal v a) sel value ∧
         value.bind (ReleaseControl.branchTruth sel) = answer) :
     ∃ a, match (if work.remaining.toNat = 0 then none else answer) with
@@ -82,8 +82,8 @@ theorem AtRange.branch {answer : Option Bool}
     ⟨fun h => by unfold poolBase at h; omega, fun _ => by decide⟩
   obtain ⟨_, a, step, writes, live⟩ :=
     before.1.paid code.headers entry before.2 head pending empty
-  obtain ⟨_, _, branch, registers⟩ := linked.branch
-  obtain ⟨_, resolve, selected⟩ := choose step.args step.call writes live registers
+  obtain ⟨_, _, branch, access⟩ := linked.branch
+  obtain ⟨_, resolve, selected⟩ := choose step.args step.call writes live access
   have rest := Suspended.rest_after head
   have reply := step.branchReply entry live room rest read code.headers branch linked.constants resolve
   rw [selected] at reply

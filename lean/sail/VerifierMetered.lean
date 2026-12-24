@@ -1,6 +1,8 @@
 import VerifierExecEffect
 import VerifierTruth
 import VerifierSourceRegister
+import VerifierSourceBank
+import VerifierSourceSlot
 import WalkExecMeteredMain
 
 /-! From deque entry to return for a scanned main with IF and REPEAT. -/
@@ -42,7 +44,7 @@ theorem deque_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     run.metered input space apart decision base counters outer ops remaining services host model
       ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_reserve_code, exec_driver,
         exec_finish, walk_repeat, walk_continuations⟩
-      ⟨rfl, source_data, _, _, exec_if, source_registers⟩ stack
+      ⟨rfl, source_data, _, _, exec_if, source_registers, source_banks, source_slots⟩ stack
 
 run_cmd auditExecution (allowPlatform := true)
 
