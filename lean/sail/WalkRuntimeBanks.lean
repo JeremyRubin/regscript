@@ -48,7 +48,9 @@ structure BankStorage (v : Registers) (m : RAM) (banks : List Bank) (used : Nat)
   count : readLE m 4 (v 2+9724) = (residentBanks banks).length
   size : readLE m 4 (v 2+9732) = arenaBytes banks used
   limit : used ≤ 520000
-  lengths : banks = [] → v 2+22576 ≤ v 10 ∧ readLE m 8 (v 2+9744) = readLE m 8 (v 10)+2046
+  lengths : if banks = [] then
+      v 2+22576 ≤ v 10 ∧ readLE m 8 (v 2+9744) = readLE m 8 (v 10)+2046
+    else readLE m 8 (v 2+9744) = 0
 
 theorem BankCells.keep (data : BankCells v m i bank)
     (same : ∀ k, bankAddress v i ≤ k → k < bankAddress v i+24 → a k = m k) :
@@ -79,12 +81,14 @@ theorem BankStorage.keep (data : BankStorage v m banks used)
     (read_same _ _ (fun k lo hi => bankArea k (by omega) (by omega))).trans data.count,
     (read_same _ _ (fun k lo hi => bankArea k (by omega) (by omega))).trans data.size,
     data.limit, ?_⟩
-  intro none
-  obtain ⟨high, pointer⟩ := data.lengths none
-  refine ⟨high, ?_⟩
-  rw [read_same _ _ (other := m) (fun k lo hi => bankArea k (by omega) (by omega)),
-    read_same _ _ (other := m) (fun k lo _ => external k (by omega))]
-  exact pointer
+  rw [read_same _ (v 2+9744) (other := m) (fun k lo hi => bankArea k (by omega) (by omega))]
+  have table := data.lengths
+  split <;> rename_i test
+  · rw [if_pos test] at table
+    obtain ⟨high, pointer⟩ := table
+    rw [read_same _ _ (other := m) (fun k lo _ => external k (by omega))]
+    exact ⟨high, pointer⟩
+  rwa [if_neg test] at table
 
 end Preflight
 

@@ -48,7 +48,7 @@ theorem LayoutCode.explicit (code : LayoutCode text site addr bytes)
   have current := ctx.step step same bankStartRAM.writes
   apply BankLoop.run code.directory code.header code.test code.placement code.finish
     hdr.banks (fuel := fuel+17) _ current (BankPath.start bank.read) regs bank.tape
-    (BankBuild.start bank.limit declared bank.clear)
+    (BankBuild.start bank.limit declared bank.clear bank.noTable)
   rw [if_neg declared]
   exact step
 

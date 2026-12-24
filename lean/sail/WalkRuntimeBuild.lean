@@ -26,27 +26,33 @@ open ReleaseDirectory (Bank)
 structure BankBuild (v : Registers) (m : RAM) (banks : List Bank) (n : Nat) : Prop where
   positive : n ≠ 0
   count : readLE m 4 (v 2+9724) = n
+  noTable : readLE m 8 (v 2+9744) = 0
   rows : BankRows v m banks
 
 theorem BankBuild.start (small : n ≤ 64) (nonzero : n ≠ 0)
-    (empty : readLE m 1 (v 2+9720) = 0) :
+    (empty : readLE m 1 (v 2+9720) = 0) (noTable : readLE m 8 (v 2+9744) = 0) :
     BankBuild v (bankStartRAM v m n) [] n := by
-  refine ⟨nonzero, ?_, by decide, ?_, fun _ _ h => by cases h⟩
+  refine ⟨nonzero, ?_, ?_, by decide, ?_, fun _ _ h => by cases h⟩
   · unfold bankStartRAM
     rw [read_disjoint _ _ _ _ _ _ (by omega)]
     exact read_store _ _ _ _ (show n < 2^32 by omega)
+  · unfold bankStartRAM
+    iterate 2 rw [read_disjoint _ _ _ _ _ _ (by omega)]
+    exact noTable
   unfold bankStartRAM
   iterate 2 rw [read_disjoint _ _ _ _ _ _ (by omega)]
   exact empty
 
 theorem BankBuild.scratch (built : BankBuild v m banks n) (change : BankScratch v a m) :
     BankBuild v a banks n := by
-  refine ⟨built.positive, (read_same _ _ ?_).trans built.count, built.rows.keep ?_⟩
+  refine ⟨built.positive, (read_same _ _ ?_).trans built.count,
+    (read_same _ _ ?_).trans built.noTable, built.rows.keep ?_⟩
   all_goals intro k lo hi; apply change <;> omega
 
 theorem BankBuild.bound (built : BankBuild v m banks n) (fits : count+raw/4096 ≤ 255) :
     BankBuild v (boundRAM v m i count raw) banks n := by
-  refine ⟨built.positive, (read_same _ _ ?_).trans built.count, built.rows.keep ?_⟩
+  refine ⟨built.positive, (read_same _ _ ?_).trans built.count,
+    (read_same _ _ ?_).trans built.noTable, built.rows.keep ?_⟩
   all_goals intro k lo hi; apply boundRAM.keep fits <;> omega
 
 private theorem sticky (small : i < 64) :
@@ -62,7 +68,10 @@ theorem BankBuild.append (built : BankBuild v m banks n) (small : banks.length <
     (allowed : bankAllowed used raw cap) :
     BankBuild v (committedRAM v m banks.length used cap (raw%4096))
       (banks ++ [storedBank used raw cap]) n := by
-  refine ⟨built.positive, (read_same _ _ ?_).trans built.count, by simp; omega, ?_, ?_⟩
+  refine ⟨built.positive, (read_same _ _ ?_).trans built.count,
+    (read_same _ _ ?_).trans built.noTable, by simp; omega, ?_, ?_⟩
+  · intro k lo hi
+    apply committedRAM.keep small <;> omega
   · intro k lo hi
     apply committedRAM.keep small <;> omega
   · have shape := (storedBank.shape (used := used) (cap := cap) allowed.2.1).1
@@ -90,9 +99,8 @@ theorem BankBuild.finish {n' : Nat} (built : BankBuild v m banks n)
   · simpa [residentBanks, live] using built.rows
   · simpa [residentBanks, live, ← done] using built.count
   · simpa [arenaBytes, live] using tape.offset
-  intro nil
-  subst banks
-  contradiction
+  rw [if_neg (by intro nil; subst banks; contradiction)]
+  exact built.noTable
 
 end Preflight
 

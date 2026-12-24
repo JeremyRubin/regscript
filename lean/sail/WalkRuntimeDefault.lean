@@ -67,7 +67,7 @@ theorem defaultBankRAM.storage (high : v 2+22576 ≤ v 10)
   · unfold defaultBankRAM poolBase
     iterate 4 rw [read_disjoint _ _ _ _ _ _ (by omega)]
     exact read_store _ _ _ _ (by decide)
-  intro _
+  rw [if_pos rfl]
   refine ⟨high, ?_⟩
   have current : readLE (defaultBankRAM v m workspace) 8 (v 10) = workspace :=
     (read_same _ _ (fun k lo hi => defaultBankRAM.outside k (by omega) (by omega)

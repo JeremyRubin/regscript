@@ -37,6 +37,7 @@ structure HeaderMemory (domain : Nat → Prop) (v : Registers) (m : RAM) (progra
   calls : readLE m 4 (v 2+10032) = 0
   masksClear : readLE m 4 (v 2+10056) = 0
   clear : readLE m 1 (v 2+9720) = 0
+  noTable : readLE m 8 (v 2+9744) = 0
 
 theorem HeaderMemory.balance (data : HeaderMemory domain v m program origin addr bytes work workspace)
     (write : HeaderWrites v a m) : HeaderMeter domain v a work := by
@@ -89,7 +90,8 @@ theorem HeaderMemory.banks (data : HeaderMemory domain v m program origin addr b
     (small : hdr.routines ≤ 255) (next : Work) :
     let z := paidRAM v a next hdr
     BankState domain v z program origin addr bytes hdr.routines ∧
-      Cell domain v z 8 (v 10) workspace ∧ readLE z 4 (v 2+9736) = 0 ∧ readLE z 1 (v 2+9720) = 0 := by
+      Cell domain v z 8 (v 10) workspace ∧ readLE z 4 (v 2+9736) = 0 ∧
+      readLE z 1 (v 2+9720) = 0 ∧ readLE z 8 (v 2+9744) = 0 := by
   have := data.high
   have outside {p n : Nat} (stack : OutsideFields v n p)
       (safe : p+n ≤ v 10+16 ∨ v 10+24 ≤ p) :
@@ -107,7 +109,8 @@ theorem HeaderMemory.banks (data : HeaderMemory domain v m program origin addr b
     (read_same _ _ ?_).trans data.calls,
     (read_same _ _ ?_).trans data.masksClear⟩, ⟨data.pointer.toRegion,
       (read_same _ _ (outside (.inr (by omega)) (by omega))).trans data.pointer.read⟩,
-    (read_same _ _ ?_).trans data.cursors, (read_same _ _ ?_).trans data.clear⟩
+    (read_same _ _ ?_).trans data.cursors, (read_same _ _ ?_).trans data.clear,
+    (read_same _ _ ?_).trans data.noTable⟩
   all_goals
     intro k lo hi
     exact (paidRAM.keep k (by omega) (by omega)).trans

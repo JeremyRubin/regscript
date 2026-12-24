@@ -40,6 +40,7 @@ structure AtBanks (domain : Nat → Prop) (v w caller : Registers) (pc : Nat) (m
   cursors : readLE m 4 (v 2+9736) = 0
   high : v 2+22576 ≤ v 10
   clear : readLE m 1 (v 2+9720) = 0
+  noTable : readLE m 8 (v 2+9744) = 0
   length : w 9 = program.length
   banks : w 10 = hdr.banks
   count : w 18 = hdr.routines
@@ -97,9 +98,9 @@ theorem HeaderCode.admit (header : HeaderCode text site)
     · rw [fail]
       exact (code.invalid (program := program) (origin := origin) stop (stable.frame saved)).prior writes.localOnly
     rw [ok]
-    obtain ⟨state, pointer, empty, clear⟩ := data.banks bounds writes small next
+    obtain ⟨state, pointer, empty, clear, noTable⟩ := data.banks bounds writes small next
     exact ⟨_, _, _, done, paidRAM.localOnly writes, stable.args current done, bounds,
-      pointer, data.room, state, empty, data.high, clear,
+      pointer, data.room, state, empty, data.high, clear, noTable,
       ((kept.trans stable) 9 rfl (by decide)).trans lenReg, value,
       (same 18 (by decide) rfl).trans count, limit, small, paidRAM.input data bounds rest,
       paidRAM.frame data.high (stable.frame saved), read⟩
