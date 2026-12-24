@@ -360,6 +360,19 @@ a BATCH continues at the ID read with bit zero of `s4` set. The
 definition byte and any needed body pointer must be mapped and
 disjoint from the stack and cursor.
 
+## Which scan headers agree with the release decoder?
+
+[`batch_scan_headers`](VerifierBatch.lean) proves
+[`Batch.HeaderScan`](BatchHeader.lean) for CLOBBER, BATCH and RESTORE.
+Start at `batch_visit` with the header already consumed. All three
+return the status of `ReleaseControl.frame` to the saved caller.
+The [directory relation](BatchDirectory.lean) requires matching
+arity and cursor counts, enough routine and return entries, and
+a common allocation base for the reader and called body offsets
+inside a definition. This last condition makes the marker comparison
+work for aliases. RESTORE checks the definition flag before it reads
+call depth. At the top-level scan, that depth must be zero.
+
 ## What does the full BATCH scan theorem establish?
 
 [`batch_scan_total`](VerifierBatch.lean) proves [`Batch.TotalScan`](BatchTotal.lean)

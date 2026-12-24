@@ -43,6 +43,8 @@ both layouts check the descriptor and arity branches for
 [scan](../../lean/sail/BatchScan.lean) and
 [execution](../../lean/sail/BatchExecute.lean), including the inlined
 dispatch debit, zero-budget return and RESTORE mask store.
+The [scan status for all three headers](../../lean/sail/BatchHeader.lean)
+agrees with `ReleaseControl.frame` from `batch_visit` entry.
 Both links prove [BATCH scan status](../../lean/sail/BatchTotal.lean)
 at the caller for rejection, a terminated list and a structural
 marker. [Successful lists](../../lean/sail/BatchList.lean) also have

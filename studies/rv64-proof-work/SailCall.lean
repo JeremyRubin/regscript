@@ -1,7 +1,7 @@
 import Checked
 import ReplayImage
 import BatchExecute
-import BatchTotal
+import BatchHeader
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -145,6 +145,9 @@ theorem batch_scan_success : Batch.SuccessfulScan text site :=
 
 theorem batch_scan_total : Batch.TotalScan text site :=
   first_id.total batch_scan_code
+
+theorem batch_scan_headers : Batch.HeaderScan text site :=
+  first_id.headers batch_scan_code push.toGuard
 
 end
 

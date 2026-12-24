@@ -187,8 +187,12 @@ The following paths have proofs of execution for their stated inputs.
   check with the same unread suffix as a successful argument parse.
   [Definition order](sail/BatchOrder.lean) compares the loaded
   addresses and reaches the next ID or returns the corresponding
-  status through the saved caller. The caller must supply the field
-  layout and connect the address comparison to the program directory.
+  status through the saved caller. [`batch_scan_headers`](sail/BatchHeader.lean)
+  connects all three scan headers to `ReleaseControl.frame` from
+  `batch_visit` entry, after the header read. It derives the marker
+  comparison from a [loaded directory](sail/BatchDirectory.lean).
+  The caller must establish the common relocation base, field
+  layout, table lengths and zero call depth for top-level RESTORE.
   [`batch_scan_total`](sail/VerifierBatch.lean) proves the
   [return status for all inputs](sail/BatchTotal.lean) to a fresh
   `0x5d` scan under those assumptions. The statuses are 0 on

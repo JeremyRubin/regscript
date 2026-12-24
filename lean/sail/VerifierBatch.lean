@@ -1,5 +1,5 @@
 import BatchExecute
-import BatchTotal
+import BatchHeader
 import BatchCursor
 import VerifierLeaf
 import RegScript.RV.Verifier.BatchId
@@ -123,6 +123,9 @@ theorem batch_scan_success : Batch.SuccessfulScan text batchId :=
 
 theorem batch_scan_total : Batch.TotalScan text batchId :=
   batch_first.total batch_scan_code
+
+theorem batch_scan_headers : Batch.HeaderScan text batchId :=
+  batch_first.headers batch_scan_code batch_push.toGuard
 
 run_cmd auditExecution (allowPlatform := true)
 
