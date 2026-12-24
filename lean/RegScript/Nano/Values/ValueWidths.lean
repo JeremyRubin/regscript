@@ -38,17 +38,18 @@ private theorem classified (h k : UInt8) (input : Bytes)
   · rcases nums k a with rfl|rfl|rfl|rfl|rfl <;>
       simp [ReleaseControl.policy,Wire.policyFrame,operandCount] <;> rfl
 
-private theorem classify (d : Directory) (mode : Bool) (depth : Nat) (h k : UInt8) (rest : Bytes)
+private theorem classify (d : Directory) (mode : Option Nat) (depth : Nat) (h k : UInt8) (rest : Bytes)
     (hdr : h.toNat/16=11) (small : k.toNat<64) :
     frame d mode depth h (k::rest) = if policyMarker k.toNat then some (.ordinary .success)
       else (ReleaseControl.policy h k rest).map Frame.ordinary := by
   have call : h ≠ 92 := by intro e; subst h; contradiction
+  have invoke : h ≠ 94 := by intro e; subst h; contradiction
   have batch : h ≠ 93 := by intro e; subst h; contradiction
   have cond : h ≠ 83 := by intro e; subst h; contradiction
-  simp [frame,hdr,call,batch,cond,show ¬64≤k.toNat by omega]
+  simp [frame,hdr,call,invoke,batch,cond,show ¬64≤k.toNat by omega]
   cases ReleaseControl.policy h k rest <;> rfl
 
-private theorem policySize (d : Directory) (mode : Bool) (wire : Bytes) (pc len depth w : Nat) (h k : UInt8)
+private theorem policySize (d : Directory) (mode : Option Nat) (wire : Bytes) (pc len depth w : Nat) (h k : UInt8)
     (args : Bytes) (header : h.toNat/16=11)
     (kind : (∃ op : OrdinaryRow.Op,k=OrdinaryRow.opcode op) ∨ WalkArithmetic.handles k.toNat)
     (hit : ProgramTokens.source d mode wire pc len depth=.atom w (.ordinary h (k::args))) :
@@ -75,7 +76,7 @@ private theorem policySize (d : Directory) (mode : Bool) (wire : Bytes) (pc len 
       obtain ⟨size_,_⟩ := ProgramTokens.Token.atom.inj hit
       rw [←size_,fixedLength _ _ _ _ v]
 
-theorem ordinarySize (d : Directory) (mode : Bool) (wire : Bytes) (pc len depth w : Nat) (h : UInt8)
+theorem ordinarySize (d : Directory) (mode : Option Nat) (wire : Bytes) (pc len depth w : Nat) (h : UInt8)
     (op : OrdinaryRow.Op) (args : Bytes) (header : h.toNat/16=11)
     (hit : ProgramTokens.source d mode wire pc len depth=.atom w (.ordinary h (OrdinaryRow.opcode op::args))) :
     w=if OrdinaryRow.binary op then 4 else 3 := by
@@ -85,7 +86,7 @@ theorem ordinarySize (d : Directory) (mode : Bool) (wire : Bytes) (pc len depth 
   | logic b => cases b <;> rfl
   | _ => rfl
 
-theorem numericSize (d : Directory) (mode : Bool) (wire : Bytes) (pc len depth w : Nat) (h k : UInt8)
+theorem numericSize (d : Directory) (mode : Option Nat) (wire : Bytes) (pc len depth w : Nat) (h k : UInt8)
     (args : Bytes) (header : h.toNat/16=11) (num : WalkArithmetic.handles k.toNat)
     (hit : ProgramTokens.source d mode wire pc len depth=.atom w (.ordinary h (k::args))) : w=if k=32 then 5 else 4 := by
   rw [policySize d mode wire pc len depth w h k args header (.inr num) hit]
