@@ -31,16 +31,6 @@ variable {policy take workspace slots width lengths storage : Nat}
   {invoke : ReleaseControl.Invoke ReleaseMachine.State} {dir : ReleaseControl.Directory}
   {definition : Option Nat}
 
-theorem LiveFrames.ordinal (live : LiveFrames v m cur frames ids)
-    (inactive : ids = [] → readLE m 1 (v 10+73) = 0) :
-    currentOrdinal v m = ids.head? := by
-  cases ids with
-  | nil => rw [currentOrdinal, if_pos (inactive rfl)]; rfl
-  | cons i rest =>
-    have outer : readLE m 1 (v 10+72) = (i::rest).headD 0 := live.stack.outer
-    rw [currentOrdinal, live.active (by simp), if_neg (by decide), outer]
-    rfl
-
 theorem AtRange.sourceIf
     (before : AtRange text domain s v caller pc site start owner program count addr bytes
       cur fs frames ids m work calls)

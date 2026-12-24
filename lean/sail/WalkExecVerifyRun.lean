@@ -1,5 +1,5 @@
 import WalkExecVerifyInstruction
-import WalkExecBranchSource
+import WalkExecBranchRun
 
 /-! Combine VERIFY's dispatch and byte charges. A missing or
   false operand rejects at every budget, including zero. -/
