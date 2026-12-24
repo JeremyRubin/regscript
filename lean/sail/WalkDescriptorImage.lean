@@ -30,18 +30,22 @@ variable {take cost : Nat} {plan : NanoBase.DirectorySpans.Plan}
 variable {hdr : Compute.Header} {banks : List ReleaseDirectory.Bank} {used : Nat}
 
 def OutsideFields (v : Registers) (size key : Nat) :=
-  key+size ≤ v 2 ∨ v 2+18393 ≤ key
+  key+size ≤ v 2 ∨ v 2+18396 ≤ key
 
-structure BankImage (domain : Nat → Prop) (v : Registers) (m : RAM) (program : List UInt8)
-    (origin addr : Nat) (bytes : List Nat) (n : Nat) (ids : List UInt8) : Prop where
+structure BankState (domain : Nat → Prop) (v : Registers) (m : RAM) (program : List UInt8)
+    (origin addr : Nat) (bytes : List Nat) (n : Nat) : Prop where
   source : Source domain v origin addr bytes program m
   constants : OutsideFields v bytes.length addr
   machine : Cell domain v m 8 (v 10+352) (poolBase v)
   pool : OutsideFields v 8 (v 10+352)
   count : readLE m 4 (v 2+9728) = n
+  calls : readLE m 4 (v 2+10032) = 0
+
+structure BankImage (domain : Nat → Prop) (v : Registers) (m : RAM) (program : List UInt8)
+    (origin addr : Nat) (bytes : List Nat) (n : Nat) (ids : List UInt8) : Prop
+    extends BankState domain v m program origin addr bytes n where
   cursors : readLE m 4 (v 2+9736) = ids.length
   bank : ∀ j (inside : j < ids.length), readLE m 1 (v 2+9776+j) = ids[j].toNat
-  calls : readLE m 4 (v 2+10032) = 0
 
 theorem OutsideFields.spans (safe : OutsideFields v size addr) : External v size addr := by
   unfold OutsideFields at safe
@@ -57,19 +61,19 @@ theorem FieldsWritten.bank (change : FieldsWritten v i a m)
     (k : Nat) (lo : v 2+8184 ≤ k) (hi : k < v 2+10064) : a k = m k :=
   change k (by unfold ScratchByte; omega) (by intro j _ h; unfold row; omega)
 
-theorem FieldsWritten.source (change : FieldsWritten v i a m)
-    (src : Source domain v origin addr bytes program m)
-    (wire : OutsideFields v program.length origin) (rom : OutsideFields v bytes.length addr) :
+theorem Source.keepImages (src : Source domain v origin addr bytes program m)
+    (wire : ∀ k, origin ≤ k → k < origin+program.length → a k = m k)
+    (rom : ∀ k, addr ≤ k → k < addr+bytes.length → a k = m k) :
     Source domain v origin addr bytes program a := by
   refine ⟨src.wireAt, ?_, src.bound, src.nonnull, ⟨⟨src.rom.mapped, ?_⟩,
     src.rom.covers, src.rom.stack, src.rom.cursor⟩, src.rodata, src.room, src.stack,
     src.state, src.apart, src.ordinals, src.ordinal⟩
   · intro j b found
     have inside := List.getElem?_eq_some_iff.mp found |>.choose
-    exact (read_same _ _ (fun k lo hi => change.outside wire k
+    exact (read_same _ _ (fun k lo hi => wire k
       (by omega) (by omega))).trans (src.byte j b found)
   intro j inside
-  exact (change.outside rom _ (by omega) (by omega)).trans (src.rom.bytes j inside)
+  exact (rom _ (by omega) (by omega)).trans (src.rom.bytes j inside)
 
 theorem FieldRows.arities (rows : FieldRows v a 0 plan.descriptors)
     (j : Nat) (byte : UInt8)
@@ -98,7 +102,8 @@ theorem BankImage.layout (data : BankImage domain v m program origin addr bytes 
   have count : (ReleaseLocations.directory program plan).routines.length = hdr.routines := by
     rw [ReleaseLocations.routine_count, (planSplit parsed).2, widthsOf, List.length_map, length]
   have wire : OutsideFields v program.length origin := bounds.apart
-  refine ⟨change.source data.source wire data.constants, bounds.endPtr, wire.spans,
+  refine ⟨data.source.keepImages (change.outside wire) (change.outside data.constants),
+    bounds.endPtr, wire.spans,
     data.constants.spans, ⟨data.machine.toRegion, (read_same _ _
       (change.outside data.pool)).trans data.machine.read⟩, data.pool.spans,
     bounds.spans.stack, (read_same _ _ ?_).trans (data.count.trans count.symm),

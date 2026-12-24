@@ -27,13 +27,15 @@ variable {domain : Nat → Prop} {v r w t u : Registers} {s : Cpu} {m a z : RAM}
 abbrev FieldReader (v : Registers) (m : RAM) (origin len : Nat) (xs : ReleaseDirectory.Wire) :=
   OperandReader (programReader v) origin len m (ReleaseDirectory.bytes xs)
 
+/-- At offset 18392 the bank loop reads a capacity word. The later
+    descriptor pass reuses its first byte for the arity extension. -/
 structure FieldBounds (domain : Nat → Prop) (v : Registers) (origin len : Nat) : Prop where
-  stack : Mapped domain 18393 (v 2)
-  room : v 2+18393 < 2^64
+  stack : Mapped domain 18396 (v 2)
+  room : v 2+18396 < 2^64
   program : Mapped domain len origin
   nonnull : origin ≠ 0
   endPtr : origin+len < 2^64
-  apart : origin+len ≤ v 2 ∨ v 2+18393 ≤ origin
+  apart : origin+len ≤ v 2 ∨ v 2+18396 ≤ origin
 
 theorem FieldBounds.header (bounds : FieldBounds domain v origin len) :
     Mapped domain 24 (programReader v) := by
@@ -61,7 +63,7 @@ structure FieldResult (v : Registers) (m a : RAM) (origin len dest size : Nat)
     FieldReader v a origin len rest ∧ readLE a size dest = n
 
 def FieldSlot (v : Registers) (dest size : Nat) :=
-  v 2 ≤ dest ∧ dest+size ≤ v 2+18393 ∧ (dest+size ≤ v 2+10064 ∨ v 2+10088 ≤ dest)
+  v 2 ≤ dest ∧ dest+size ≤ v 2+18396 ∧ (dest+size ≤ v 2+10064 ∨ v 2+10088 ≤ dest)
 
 theorem FieldSlot.separate (place : FieldSlot v dest size) (bounds : FieldBounds domain v origin len) :
     dest+size ≤ 2^64 ∧ (dest+size ≤ programReader v ∨ programReader v+24 ≤ dest) ∧

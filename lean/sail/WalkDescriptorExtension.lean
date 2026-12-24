@@ -53,7 +53,7 @@ theorem ExtensionCode.loadArity (code : ExtensionCode (loadLinked text 0) site)
   refine ⟨fuel+(if first then 6 else 5), _, ?_, same, nEq, limit.trans exactLimit⟩
   apply hit.then_segment image (by cases first <;> decide)
   rw [code.load, ptr]
-  refine Link.Reaches.load (fun k lo hi => bounds.stack k (by omega) hi) loaded ?_
+  refine Link.Reaches.load (fun k lo hi => bounds.stack k (by omega) (by omega)) loaded ?_
   dsimp only
   rw [limit, exactLimit]
   split <;> exact Link.Reaches.tail _ _ _ _
