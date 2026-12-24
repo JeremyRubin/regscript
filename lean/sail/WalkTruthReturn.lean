@@ -18,8 +18,9 @@ variable {ord : Option Nat} {value : Option (List UInt8)} {d : Nat}
 variable {ptr pool : Nat}
 
 def Evaluated (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers) (pc : Nat)
-    (u : Registers) (m : RAM) (start n mid stop : Nat) (answer : Option Bool) :=
-  ∃ a w, Nested layout domain v pc u m w a ∧ (answer ≠ none → Target v w n mid stop) ∧
+    (u : Registers) (m : RAM) (start n pos mid stop : Nat) (answer : Option Bool) :=
+  ∃ a w, Nested layout domain v pc u m w a ∧ readLE a 8 (v 12+16) = pos ∧
+    (answer ≠ none → Target v w n mid stop) ∧
     Decision text domain s w a start answer
 
 theorem TruthCode.restore (code : TruthCode (loadLinked text 0) start source)
@@ -57,11 +58,12 @@ theorem TruthCode.restore (code : TruthCode (loadLinked text 0) start source)
 theorem TruthCode.returned (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
     (live : Nested layout domain v pc u m w a) (h : Caller domain v pc p len)
+    (cursor : readLE a 8 (v 12+16) = pos)
     (call : SourceCall v w start n mid stop sel) (stack : Stack domain v) (small : n < 36)
     (data : SourceOp.Inputs domain w a ord)
     (back : SourceOp.Back text domain s w (start+628) 1 (SourceOp.output w ptr bs.length a))
     (borrow : SourceOp.Borrow domain (SourceOp.output w ptr bs.length a) ptr bs) :
-    Evaluated text domain s v pc u m start n mid stop (ReleaseControl.branchTruth sel bs) := by
+    Evaluated text domain s v pc u m start n pos mid stop (ReleaseControl.branchTruth sel bs) := by
   let z := SourceOp.output w ptr bs.length a
   obtain ⟨_, t, saved, one, hit⟩ := back
   have step := code.success t
@@ -88,7 +90,12 @@ theorem TruthCode.returned (code : TruthCode (loadLinked text 0) start source)
     (p := ptr) (len := bs.length) (by omega) (by omega)
   rw [call.out] at pt size
   rw [Nat.add_assoc (layout.bottom v)] at size
-  refine ⟨z, r, held, fun _ => fields, code.test image done borrow ?_ ?_ ?_ ?_ selector⟩
+  have kept : readLE z 8 (v 12+16) = pos := by
+    have := h.reader
+    refine (read_same _ _ ?_).trans cursor
+    intro k lo hi
+    exact SourceOp.output.keep (by rw [call.out]; omega)
+  refine ⟨z, r, held, kept, fun _ => fields, code.test image done borrow ?_ ?_ ?_ ?_ selector⟩
   · rw [held.sp]; omega
   · rw [held.sp]
     exact fun k lo hi => h.stack k (by omega) (by omega)
