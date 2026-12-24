@@ -1,8 +1,8 @@
 import WalkExecArgPaths
 import RegScript.ReleaseReplayCorrect
 
-/-! Identify the very first record in a scanned main body. A failed
-  argument load prevents execution of the callee and of all later
+/-! Identify the very first record in a scanned main body. Failure
+  in its arguments or in the callee prevents execution of all later
   instructions, even when the rest of a batch is nonempty. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -30,6 +30,10 @@ def recordArgs (effects : ReleaseBatch.Effects ReleaseMachine.State) (banks : By
   if b = 0x5d ∧ st.remaining = 0 then none
   else loadArgs effects banks args 0 (recordState st b)
 
+def invokeRecord (effects : ReleaseBatch.Effects ReleaseMachine.State) (banks : Bytes)
+    (b id : UInt8) (args : List Arg) (st : ReleaseMachine.State) : Option ReleaseMachine.State :=
+  (recordArgs effects banks b args st).bind (effects.call id.toNat)
+
 def UnitDispatch (e : ReleaseControl.Effects ReleaseMachine.State) :=
   ∀ st : ReleaseMachine.State, (e.debit 1 st).map e.dispatch =
     if st.remaining = 0 then none else some (dispatchState st)
@@ -43,7 +47,8 @@ private theorem firstRecord (inputs : (ReleaseControl.arities dir)[id.toNat]? = 
 private theorem directReject {restore : Bool}
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (args,rest))
-    (failed : loadArgs (ReleaseControl.callEffects e call [] 0) dir.cursorBanks args 0 st = none)
+    (failed : (loadArgs (ReleaseControl.callEffects e call [] 0) dir.cursorBanks args 0 st).bind
+      (call [] 0 id.toNat) = none)
     (f : ReleaseControl.Frame)
     (parsed : ReleaseControl.directFrame dir none restore (id::bs) = some f) :
     (∃ a rest, f = .special a rest ∧ ReleaseControl.runAtom e call [] 0 0 st a = none) := by
@@ -58,14 +63,16 @@ private theorem directReject {restore : Bool}
       rw [mask] at parsed
       cases parsed
       refine ⟨_, _, rfl, ?_⟩
-      simp only [ReleaseControl.runAtom, ReleaseControl.runDirect, failed, bind, Option.bind_none]
+      simp only [ReleaseControl.runAtom, ReleaseControl.runDirect, bind]
+      rw [← Option.bind_assoc, failed, Option.bind_none]
   · rw [if_neg good] at parsed
     contradiction
 
 private theorem batchReject (dispatch : UnitDispatch e)
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (args,rest))
-    (failed : recordArgs (ReleaseControl.callEffects e call [] 0) dir.cursorBanks 0x5d args st = none)
+    (failed : invokeRecord (ReleaseControl.callEffects e call [] 0)
+      dir.cursorBanks 0x5d id args st = none)
     (f : ReleaseControl.Frame)
     (parsed : ReleaseControl.batchFrame dir none (id::bs) = some f) :
     f = .ordinary .success ∨
@@ -87,7 +94,7 @@ private theorem batchReject (dispatch : UnitDispatch e)
       cases parsed
       refine ⟨_, _, rfl, ?_⟩
       have step := dispatch st
-      simp only [recordArgs, true_and, recordState, ↓reduceIte] at failed
+      simp only [invokeRecord, recordArgs, true_and, recordState, ↓reduceIte] at failed
       simp only [ReleaseControl.runAtom, ReleaseBatch.execute, ReleaseBatch.visit,
         ReleaseBatch.invoke, bind]
       dsimp only [ReleaseControl.callEffects] at failed ⊢
@@ -104,7 +111,7 @@ private theorem batchReject (dispatch : UnitDispatch e)
 private theorem frameReject (dispatch : UnitDispatch e) (kind : IsCall b)
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (args,rest))
-    (failed : recordArgs (ReleaseControl.callEffects e call [] 0) dir.cursorBanks b args st = none)
+    (failed : invokeRecord (ReleaseControl.callEffects e call [] 0) dir.cursorBanks b id args st = none)
     (f : ReleaseControl.Frame)
     (parsed : ReleaseControl.frame dir none 0 b (id::bs) = some f) :
     f = .ordinary .success ∨
@@ -120,7 +127,7 @@ theorem firstRejected {main : List ReleaseControl.Instr}
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (args,rest))
     (dispatch : UnitDispatch e) (funded : st.remaining ≠ 0)
-    (failed : recordArgs (ReleaseControl.callEffects e call [] 0) dir.cursorBanks b args
+    (failed : invokeRecord (ReleaseControl.callEffects e call [] 0) dir.cursorBanks b id args
       (dispatchState st) = none) :
     ReleaseControl.execList e call [] 0 st main = none := by
   rw [ReleaseReplay.range_eq dir none e call dir.main.length 0 ⟨0,0⟩ dir.main [] main scan]
@@ -154,8 +161,8 @@ theorem preflightDecision.rejectRecord
     (host : ReleaseMachine.Host)
     (dispatch : UnitDispatch ((services {host with program}).located dir))
     (failed : let ops := (services {host with program}).located dir
-      recordArgs (ReleaseControl.callEffects ops (ReleaseControl.invoke ops defs) [] 0)
-        dir.cursorBanks b args (dispatchState (mainState dir stream (work.remaining.toNat-cost))) =
+      invokeRecord (ReleaseControl.callEffects ops (ReleaseControl.invoke ops defs) [] 0)
+        dir.cursorBanks b id args (dispatchState (mainState dir stream (work.remaining.toNat-cost))) =
           none) :
     ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
       work.remaining.toNat = none := by
