@@ -303,6 +303,19 @@ The following paths have proofs of execution for their stated inputs.
   the contents of released storage unconstrained and distinguishes
   allocation failure. Funded nonempty main and full execution receipts
   remain open. See [the check commands](sail/README.md#how-far-does-execution-agree-with-the-release-interpreter).
+* [`deque_launch` and `deque_dispatch`](sail/VerifierBankLayout.lean)
+  check the initialized execution state and first funded jump. Launch
+  requires the original machine program base to match the caller's
+  wire. The workspace and fresh allocations must be disjoint from
+  the program and constant image.
+* [`deque_resume`](sail/VerifierBankLayout.lean) assumes `WALK_MORE`
+  and a [matching driver state](sail/WalkExecDriverState.lean). The
+  [stack induction](sail/WalkExecDriveRun.lean) follows consecutive
+  returns, checked continuation ID reads, and the next dispatch,
+  descriptor lookup or cleanup. The [routine push](sail/BatchInvokeRun.lean)
+  starts after argument processing with matching depths and spans.
+  Handler execution must establish these preconditions on each path.
+  See [the driver transitions](sail/README.md#what-runs-after-a-funded-header).
 * The initial clear and the cursor fills use the ELF's external
   `memset`. [ThroughFills](sail/Link/Fill.lean) checks the actual
   transfers, range and link. It quantifies over ABI-preserving

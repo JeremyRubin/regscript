@@ -447,6 +447,45 @@ LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay" \
   lean --tstack=400000 -DwarningAsError=true CheckSailRelease.lean
 ```
 
+## What runs after a funded header?
+
+[`deque_launch`](VerifierBankLayout.lean) establishes the [main reader,
+empty call stack, program and budget](WalkExecInitial.lean) from the
+original caller. It assumes the machine's program base equals the wire
+pointer. The workspace and any new allocation must be separate from
+both the program and the constant image. [`deque_dispatch`](VerifierBankLayout.lean)
+checks the first debit and jump to the selected packed handler. A
+[completed scan](WalkExecDispatch.lean) rules out a first byte that
+would immediately signal success.
+
+[`deque_resume`](VerifierBankLayout.lean) starts at the driver's
+`WALK_MORE` check with a [matching reader and return stack](WalkExecDriverState.lean).
+The [calculation](WalkExecDrive.lean) predicts which PC comes next
+and [the proof](WalkExecDriveRun.lean) follows the linked instructions.
+Each recursive step removes one suspended reader.
+
+| Condition | Control flow |
+| --- | --- |
+| No pending call, unread bytes, or depth differs from the saved depth | Call `walk_step` again |
+| Reader exhausted at the saved depth | Pop one call and restore the caller's offset, length and cursor |
+| Plain call returned | Check again for an enclosing return |
+| BATCH call returned | Read the next ID, treating `ff` as a terminator |
+| BATCH terminator | Check again for an enclosing return |
+| Missing or invalid ID | Reach the failure cleanup with the original owner |
+| In-range ID | Reach the next descriptor lookup |
+
+The [last pop](WalkExecMasks.lean) clears both register masks. Nested
+returns retain them. All 255 return rows fit below the saved registers.
+The [push proof](BatchInvokeRun.lean) starts after argument processing.
+It checks the call count and both depth limits, saves the reader and
+installs the callee span. The [linked visitor](VerifierInvoke.lean)
+reuses the value of `s2` established during ID selection to return
+`COMPLETE`. Rejection returns `INVALID` before the first push store.
+
+These are separate local results. The full interpreter comparison
+still needs to connect every handler, including argument processing,
+to the next driver state and prove the final receipt.
+
 ## How is the header admitted?
 
 [`header_preflight`](VerifierBankLayout.lean) starts at `0x10824` in

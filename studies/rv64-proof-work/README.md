@@ -149,8 +149,15 @@ and [failed dispatch debit](../../lean/sail/WalkExecNoWork.lean) cases
 include the transfer to `free` and the caller return. The standalone
 proofs quantify over the interpreter services. The
 [release specialization](../../lean/CheckSailRelease.lean) instantiates
-them with the Lake build for the release image. Funded nonempty main
-execution remains open.
+them with the Lake build for the release image.
+
+Both layouts also check the first funded dispatch, the
+[return driver](../../lean/sail/WalkExecDriveRun.lean) from
+`WALK_MORE` and the [routine push](../../lean/sail/BatchInvokeRun.lean)
+from the end of argument processing. The driver may unwind multiple
+suspended readers before reaching its next call. The
+[execution boundaries](../../lean/sail/README.md#what-runs-after-a-funded-header)
+describe the remaining gaps in funded main execution.
 
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`
