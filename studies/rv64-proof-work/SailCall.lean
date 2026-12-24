@@ -18,7 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
-import WalkExplicitPlaceCode
+import WalkExplicitOutcome
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1130,6 +1130,12 @@ theorem layout_placement : WalkBatch.Preflight.BankPlacement code routineScanSit
   · intro op w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem layout_code : WalkBatch.Preflight.LayoutCode text routineScanSite dataAddress rodata :=
+  ⟨directory_code, layout_header, layout_debit, layout_implicit, layout_setup, layout_test,
+    layout_placement, layout_end⟩
 
 end
 
