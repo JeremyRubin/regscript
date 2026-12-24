@@ -10,6 +10,7 @@ import WalkReduction
 import WalkEqualScan
 import WalkHashScan
 import WalkOperands
+import WalkConstant
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -588,6 +589,28 @@ theorem walk_operands : WalkBatch.Operands text rodata dataAddress walkStart bas
     (walkStart+831) (walkStart+982) (walkStart+866) :=
   ⟨walk_operand_switch, walk_shared, walk_digits, walk_reduction, walk_equal, walk_hash,
     walk_slice⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_constant :
+    WalkBatch.Constant.Reader text walkStart
+      (((Replay.proposed.find? fun t => t.pc == walkStart+87).map Transfer.dest).getD 0)
+      baseSite.take := by
+  refine ⟨?_, ⟨replay_image, by decide +kernel⟩, walk_take⟩
+  constructor
+  · intro w; rfl
+  · intro op w; rfl
+  · intro w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 end
 
