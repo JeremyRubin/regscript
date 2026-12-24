@@ -28,7 +28,7 @@ theorem AtWalk.complete {length pos : Nat}
     (code : ExecFinish text site start) (entry : DequeCaller domain v caller pc)
     (endPos : cur.pos = cur.len) (outer : cur.depth = 0)
     (stream : StreamCounters v m length pos) :
-    ∃ a, ExecBudget v a work calls ∧ StreamCounters v a length pos ∧
+    ∃ a, ExecBudget v a work calls ∧ StreamCounters v a length pos ∧ LocalWrites v a m ∧
       ThroughFree text domain s v caller pc a site owner (decide (pos = length)) := by
   obtain ⟨⟨fuel,w,⟨_, steps, ready, ram⟩, args, frame, call⟩, state⟩ := walk
   obtain ⟨abi, reader⟩ := call.active args entry state.driver
@@ -64,7 +64,7 @@ theorem AtWalk.complete {length pos : Nat}
   have := entry.machine
   have kept : StreamCounters v (saved w m) length pos :=
     stream.keep (fun k lo hi => writes k (by omega))
-  exact ⟨_, state.budget.keep (fun k lo hi => writes k (by omega)), kept,
+  exact ⟨_, state.budget.keep (fun k lo hi => writes k (by omega)), kept, writes,
     (status.complete code.status code.image entry kept).free code.status code.exit code.image⟩
 
 end Preflight

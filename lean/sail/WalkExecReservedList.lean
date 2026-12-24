@@ -131,7 +131,7 @@ theorem AtWalk.reservedList
     have size := walk.2.driver.unread
     rw [head, ops.size] at size
     have := walk.2.driver.bounds.1
-    obtain ⟨a, budget, counters, done⟩ := walk.complete finish entry (by omega) outer stream
+    obtain ⟨a, budget, counters, _, done⟩ := walk.complete finish entry (by omega) outer stream
     refine ⟨a, by simpa using done, fun _ => ⟨?_, counters⟩⟩
     simpa [bodyCost] using budget
   have run := walk.reservedRange headers layout code handler driver finish debitCode entry space
@@ -142,7 +142,7 @@ theorem AtWalk.reservedList
     have next : AtWalk text domain s v caller pc a site start owner program count addr bytes
         (bodyCost work n) (calls+n.toUInt32) {cur with pos := cur.len} [] :=
       ⟨loop.noCalls driver.entry driver.image entry state.driver.stack.count, state⟩
-    obtain ⟨z, budget, counters, done⟩ :=
+    obtain ⟨z, budget, counters, _, done⟩ :=
       next.complete finish entry rfl outer (same.stream entry stream)
     exact ⟨z, by simpa [funded] using done, fun _ => ⟨budget, counters⟩⟩
   rename_i unpaid

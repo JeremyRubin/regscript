@@ -72,18 +72,27 @@ theorem MeteredRange.finish {track : Prop} {answers : Tests}
     (reads : RangeInputs text bytes addr policy domain v m track answers)
     (idle : track → Inactive v m []) (stream : StreamCounters v m length pos) :
     ∃ a, ThroughFree text domain s v caller pc a site owner
-      (decide (cost ≤ work.remaining.toNat ∧ pos = length)) := by
+      (decide (cost ≤ work.remaining.toNat ∧ pos = length)) ∧
+      (cost ≤ work.remaining.toNat →
+        ExecBudget v a (bodyCost work cost) (calls+ticks.toUInt32) ∧
+        ∀ k, v 10+28 ≤ k → k < v 10+36 → a k = m k) := by
   have result := ops.execute before code linked entry space
     (by simp) rfl (mainReader.unread parsed) reads idle
   unfold ChargedRun at result
   split at result
   · rename_i funded
     obtain ⟨z, kept, ⟨next, _⟩, _⟩ := result
-    obtain ⟨b, _, _, done⟩ :=
+    obtain ⟨b, budget, _, writes, done⟩ :=
       next.complete code.finish entry rfl rfl (kept.stream entry stream)
-    exact ⟨b, by simpa [funded] using done⟩
+    refine ⟨b, by simpa [funded] using done, fun _ => ⟨budget, ?_⟩⟩
+    have := entry.top
+    have := entry.high
+    have := entry.machine
+    intro k lo hi
+    exact (writes k (by omega)).trans (kept k (by omega) (by omega) (by omega) (by omega))
   rename_i short
-  simpa [short] using result
+  obtain ⟨b, done⟩ := result
+  exact ⟨b, by simpa [short] using done, fun h => (short h).elim⟩
 
 theorem MainEntry.metered
     (run : MainEntry text domain s v caller pc m site start program addr bytes workspace slots width work)
@@ -112,8 +121,9 @@ theorem MainEntry.metered
   have data : LiveFrames v a (mainReader dir) [] [] :=
     ⟨rfl, ⟨walk.2.driver.depth, shared.loops, trivial, trivial, ordinal.trans outer⟩,
       shared.definition, rfl, by decide, by decide, fun h => False.elim (h rfl)⟩
-  exact ops.finish ⟨walk, data⟩ parsed input.toDequeCaller code linked space
+  obtain ⟨z, done, _⟩ := ops.finish ⟨walk, data⟩ parsed input.toDequeCaller code linked space
     RangeInputs.immediate (fun h => h.elim) stream
+  exact ⟨z, done⟩
 
 end Preflight
 

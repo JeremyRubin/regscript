@@ -87,8 +87,9 @@ theorem MainEntry.sources
   | metered paid =>
     rw [preflightDecision.metered decision parsed paid remaining services host model
       (.sources (mainState dir stream (work.remaining.toNat-fee)))]
-    exact paid.finish before parsed input.toDequeCaller code linked stack
+    obtain ⟨z, done, _⟩ := paid.finish before parsed input.toDequeCaller code linked stack
       (RangeInputs.sources input.toDequeCaller blocks reads) (fun _ _ => idle) live
+    exact ⟨z, done⟩
   | rejected bad =>
     rw [preflightDecision.rejected decision bad services host stream model]
     exact bad.execute before code linked blocks input.toDequeCaller stack (by simp) rfl
