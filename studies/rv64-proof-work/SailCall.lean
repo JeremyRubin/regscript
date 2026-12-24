@@ -17,6 +17,7 @@ import WalkPolicyScan
 import WalkLongScan
 import WalkBankScan
 import WalkIfScan
+import WalkPreflightStep
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -820,6 +821,12 @@ theorem if_enter : WalkBatch.Conditional.Enter code walkStart := by
 
 theorem walk_if : WalkBatch.Conditional.Reader text walkStart baseSite.byte policyCompact :=
   ⟨if_prefix, if_entry, if_enter, base_scan.byte, walk_constant.leaf, walk_scan_exit⟩
+
+theorem walk_preflight : WalkBatch.Preflight.Code text rodata dataAddress walkStart :=
+  ⟨⟨walk_headers, ⟨_, walk_scan⟩, ⟨_, _, _, _, walk_operands⟩,
+    ⟨_, _, walk_constant⟩, ⟨_, _, _, _, _, walk_effect⟩,
+    ⟨_, _, _, _, _, walk_policy⟩, ⟨_, walk_repeat⟩⟩,
+    ⟨_, _, walk_if⟩, walk_continuations⟩
 
 end
 
