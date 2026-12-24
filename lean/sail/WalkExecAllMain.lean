@@ -70,7 +70,7 @@ theorem Main.run {effects : ReleaseControl.Effects State} {code : List ReleaseCo
   have live : e.live rep (.root [] 0) 0 e.dir.main (e.initialState stream fee) s :=
     ⟨_, _, _, _, initial, install initial regs clear banks⟩
   exact Main.finish (e := e) (inv := rep) (effects := effects) (defs := defs)
-    (steps.scanned (k := .root [] 0) scan live) entry finish
+    (steps.scanned (k := .root [] 0) scan rfl live) entry finish
 
 theorem sourceExecution
     {text bytes : List Nat} {domain : Nat → Prop} {v caller : Registers}

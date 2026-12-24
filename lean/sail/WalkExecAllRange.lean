@@ -17,7 +17,7 @@ variable {m : Model} {k : Scope} {pos fuel : Nat} {d : Depth} {wire : Bytes}
 
 theorem Steps.range (rules : Steps m)
     (scan : scanRange m.dir m.definition fuel pos d wire rev = .code code)
-    (live : m.live k pos wire st s) :
+    (level : k.depth = d) (live : m.live k pos wire st s) :
     Run m s (ReleaseReplay.range m.dir m.definition m.effects m.invoke fuel pos d wire
       k.ids k.ifs st) (m.live k (pos+wire.length) []) := by
   induction fuel generalizing pos d wire rev code k st s with
@@ -45,7 +45,7 @@ theorem Steps.range (rules : Steps m)
               rw [List.length_cons]; omega]
           apply (rules.special read live).bind
           intro u t ready
-          exact ih scan ready
+          exact ih scan level ready
         | ordinary f =>
           cases f with
           | success => cases scan
@@ -58,7 +58,7 @@ theorem Steps.range (rules : Steps m)
                 rw [List.length_cons]; omega]
             apply (rules.ordinary read live).bind
             intro u t ready
-            exact ih scan ready
+            exact ih scan level ready
           | loop last body rest =>
             obtain ⟨pre, size, eq⟩ := parts
             have len : tail.length = 2+body.length+rest.length := by
@@ -66,6 +66,7 @@ theorem Steps.range (rules : Steps m)
             dsimp only at scan
             split at scan
             · cases scan
+            rename_i room
             cases inner : scanRange m.dir m.definition fuel (pos+3)
                 {d with loops := d.loops+1} body [] with
             | invalid | success => rw [inner] at scan; cases scan
@@ -73,15 +74,15 @@ theorem Steps.range (rules : Steps m)
               rw [inner] at scan
               rw [loopRange read, show pos+(b::tail).length = pos+3+body.length+rest.length by
                 rw [List.length_cons]; omega]
-              apply (rules.loop read live).bind
+              apply (rules.loop (by rw [level]; exact Nat.lt_of_not_ge room) read live).bind
               intro u t entered
               have visits := rules.fold (step := fun v i =>
                   ReleaseReplay.range m.dir m.definition m.effects m.invoke fuel (pos+3)
                     {d with loops := d.loops+1} body (i::k.ids) k.ifs v)
-                (fun _ ready => ih inner ready) entered
+                (fun _ ready => ih inner (by simp [Scope.depth, level]) ready) entered
               apply visits.bind
               intro v cpu ready
-              exact ih scan ready
+              exact ih scan level ready
           | branch cond n yes no rest =>
             obtain ⟨pre, size, eq⟩ := parts
             have len : 1+tail.length = n+yes.length+no.length+rest.length := by
@@ -90,6 +91,7 @@ theorem Steps.range (rules : Steps m)
             dsimp only at scan
             split at scan
             · cases scan
+            rename_i room
             let deeper := {d with branches := d.branches+1}
             cases left : scanRange m.dir m.definition fuel (pos+n) deeper yes [] with
             | invalid | success => rw [left] at scan; cases scan
@@ -102,7 +104,7 @@ theorem Steps.range (rules : Steps m)
                 let stop := pos+n+yes.length+no.length
                 rw [branchRange read, show pos+(b::tail).length = stop+rest.length by
                   unfold stop; rw [List.length_cons]; omega]
-                apply (rules.branch read live).bind
+                apply (rules.branch (by rw [level]; exact Nat.lt_of_not_ge room) read live).bind
                 rintro ⟨truth, u⟩ t entered
                 have resume {i v cpu} (le : i ≤ stop)
                     (done : m.live (k.arm stop rest) i [] v cpu) :
@@ -110,15 +112,17 @@ theorem Steps.range (rules : Steps m)
                       stop d rest k.ids k.ifs v) (m.live k (stop+rest.length) []) := by
                   apply Link.ThroughMoves.bind (rules.join le done)
                   intro back ready
-                  exact ih scan (k := k) (st := v) ready
+                  exact ih scan (k := k) (st := v) level ready
                 cases truth with
                 | false =>
-                  have arm := ih right (k := k.arm stop rest) (st := u) (s := t) entered
+                  have arm := ih right (k := k.arm stop rest) (st := u) (s := t)
+                    (by simp [Scope.depth, deeper, level]) entered
                   apply arm.bind
                   intro v cpu done
                   exact resume (Nat.le_refl _) done
                 | true =>
-                  have arm := ih left (k := k.arm stop rest) (st := u) (s := t) entered
+                  have arm := ih left (k := k.arm stop rest) (st := u) (s := t)
+                    (by simp [Scope.depth, deeper, level]) entered
                   apply arm.bind
                   intro v cpu done
                   exact resume (Nat.le_add_right _ _) done
@@ -127,11 +131,11 @@ theorem Steps.range (rules : Steps m)
     The directory, enclosing ordinals and incoming state are parameters. -/
 theorem Steps.scanned (rules : Steps m)
     (scan : ReleaseControl.scan m.dir m.definition wire = .code code)
-    (live : m.live k 0 wire st s) :
+    (level : k.depth = ⟨0,0⟩) (live : m.live k 0 wire st s) :
     Run m s (execList m.effects m.invoke k.ids k.ifs st code) (m.live k wire.length []) := by
   rw [ReleaseReplay.range_eq _ _ _ _ wire.length 0 ⟨0,0⟩ wire [] code scan]
   simp only [List.reverse_nil, execList, Option.bind_some]
-  have run := rules.range (fuel := wire.length) (rev := []) (d := ⟨0,0⟩) (code := code) scan live
+  have run := rules.range (fuel := wire.length) (rev := []) (d := ⟨0,0⟩) (code := code) scan level live
   rwa [Nat.zero_add] at run
 
 end

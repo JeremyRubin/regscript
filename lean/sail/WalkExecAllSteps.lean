@@ -30,6 +30,12 @@ def Scope.ifs : Scope → Nat
   | .arm outer .. => outer.ifs+1
   | .visit outer .. => outer.ifs
 
+/-- Scan limits are relative to the start of this definition. -/
+def Scope.depth : Scope → Depth
+  | .root .. => ⟨0, 0⟩
+  | .arm outer .. => {outer.depth with branches := outer.depth.branches+1}
+  | .visit outer .. => {outer.depth with loops := outer.depth.loops+1}
+
 abbrev State := ReleaseMachine.State
 
 /-- The relation at a cursor includes the state needed by the next
@@ -80,6 +86,7 @@ structure Steps (m : Model) : Prop where
     Run m s (execInstr m.effects m.invoke k.ids k.ifs st (.atom pos atom))
       (m.live k (pos+1+tail.length-rest.length) rest)
   branch : ∀ {k : Scope} {pos b tail cond n yes no rest loops st s},
+    k.depth.branches < RoutineDepth.conditionalLimit →
     frame m.dir m.definition loops b tail = some (.ordinary (.branch cond n yes no rest)) →
     m.live k pos (b::tail) st s →
     Run m s (branchAction m.effects k.ids cond st) (fun result =>
@@ -90,6 +97,7 @@ structure Steps (m : Model) : Prop where
     m.live (k.arm stop rest) pos [] st s →
     Run m s (some st) (m.live k stop rest)
   loop : ∀ {k : Scope} {pos b tail last body rest loops st s},
+    k.depth.loops < RoutineDepth.repeatLimit →
     frame m.dir m.definition loops b tail = some (.ordinary (.loop last body rest)) →
     m.live k pos (b::tail) st s →
     Run m s (loopAction m.effects body st)
