@@ -95,8 +95,11 @@ theorem MainEntry.sources
       refine ⟨z, by simpa [success] using done, ?_⟩
       intro st eq
       cases eq
+      have := input.top
+      have := input.high
+      have := input.machine
       exact ResultWords.metered enough success.1 budget
-        (fun k lo hi => (same k lo hi).trans (hash k lo hi))
+        (fun k lo hi => (same k (by omega) (.inr (.inl ⟨lo, hi⟩))).trans (hash k lo hi))
     rename_i fail
     exact ⟨z, by simpa [fail] using done, by simp⟩
   | rejected bad =>

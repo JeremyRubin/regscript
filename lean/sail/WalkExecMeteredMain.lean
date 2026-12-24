@@ -85,7 +85,8 @@ theorem MeteredRange.finish {track : Prop} {answers : Tests}
       (decide (cost ≤ work.remaining.toNat ∧ pos = length)) ∧
       (cost ≤ work.remaining.toNat →
         ExecBudget v a (bodyCost work cost) (calls+ticks.toUInt32) ∧
-        ∀ k, v 10+28 ≤ k → k < v 10+36 → a k = m k) := by
+        ∀ k, (k < v 2-704 ∨ v 2+22576 ≤ k) →
+          (k < v 10 ∨ (v 10+28 ≤ k ∧ k < v 10+36) ∨ v 10+360 ≤ k) → a k = m k) := by
   have result := ops.execute before code linked entry space
     (by simp) rfl (mainReader.unread parsed) reads idle
   unfold ChargedRun at result
@@ -95,10 +96,7 @@ theorem MeteredRange.finish {track : Prop} {answers : Tests}
     obtain ⟨b, budget, _, writes, done⟩ :=
       next.complete code.finish entry rfl rfl (kept.stream entry stream)
     refine ⟨b, by simpa [funded] using done, fun _ => ⟨budget, ?_⟩⟩
-    have := entry.top
-    have := entry.high
-    have := entry.machine
-    intro k lo hi
+    intro k stack machine
     exact (writes k (by omega)).trans (kept k (by omega) (by omega) (by omega) (by omega))
   rename_i short
   obtain ⟨b, done⟩ := result
