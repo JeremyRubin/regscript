@@ -15,6 +15,7 @@ import PolicyScan
 import WalkEffectScan
 import WalkPolicyScan
 import WalkLongScan
+import WalkBankCode
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -727,6 +728,58 @@ theorem walk_policy :
     · intro w; rfl
     all_goals intro op w; rfl
   · intro w; rfl
+
+def bankSite : Nat :=
+  ((Replay.proposed.find? fun t => t.pc == walkStart+573).map Transfer.dest).getD 0
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem bank_entry : WalkBatch.Bank.Entry code walkStart bankSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem bank_code : WalkBatch.Bank.Code code bankSite baseSite.byte baseSite.take (callee 44) := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · exact ⟨by intro op w; rfl, by decide +kernel, by intro w; rfl⟩
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · exact ⟨by intro op w; rfl, by decide +kernel, by intro w; rfl⟩
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem bank_relative : WalkBatch.Bank.Relative code bankSite (callee 44) (callee 58) := by
+  constructor
+  · exact ⟨by intro op w; rfl, by decide +kernel, by intro w; rfl⟩
+  · exact ⟨by intro op w; rfl, by decide +kernel, by intro w; rfl⟩
+  · intro op w; rfl
+  · decide +kernel
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+
+theorem walk_bank :
+    WalkBatch.Bank.Reader text walkStart bankSite baseSite.byte baseSite.take (callee 44) (callee 58) :=
+  ⟨bank_entry, bank_code, bank_relative, base_scan.byte, base_scan.take, batch_uleb,
+    ⟨_, batch_cursor⟩, walk_scan_exit⟩
 
 end
 
