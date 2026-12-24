@@ -31,37 +31,37 @@ variable {origin : Nat}
 variable {cost ticks rest more depth : Nat} {policy take : Nat}
   {p q : RAM → Work → UInt32 → Prop}
 
-inductive MeteredRange : List Nat → Nat → List UInt8 → Nat → Nat → Prop where
-  | nil {ids : List Nat} {depth : Nat} : MeteredRange ids depth [] 0 0
+inductive MeteredRange (answers : UInt8 → Option Nat → Option Bool) : List Nat → Nat → List UInt8 → Nat → Nat → Prop where
+  | nil {ids : List Nat} {depth : Nat} : MeteredRange answers ids depth [] 0 0
   | pair {ids : List Nat} {depth cost ticks : Nat} {op arg : UInt8} {bs : List UInt8} :
-      IsReserved op → MeteredRange ids depth bs cost ticks →
-      MeteredRange ids depth (op::arg::bs) (1+cost) (1+ticks)
+      IsReserved op → MeteredRange answers ids depth bs cost ticks →
+      MeteredRange answers ids depth (op::arg::bs) (1+cost) (1+ticks)
   | loop {ids : List Nat} {depth rest more : Nat} {bs : List UInt8} {x : Prefix}
       {fees dispatches : Nat → Nat} :
       ids.length < 4 → readLoop bs = some x → x.width.toNat ≠ 0 →
       (∀ i, i ≤ x.last.toNat →
-        MeteredRange (i::ids) depth (x.rest.take x.width.toNat) (fees i) (dispatches i)) →
-      MeteredRange ids depth (x.rest.drop x.width.toNat) rest more →
-      MeteredRange ids depth (0x50::bs)
+        MeteredRange answers (i::ids) depth (x.rest.take x.width.toNat) (fees i) (dispatches i)) →
+      MeteredRange answers ids depth (x.rest.drop x.width.toNat) rest more →
+      MeteredRange answers ids depth (0x50::bs)
         ((VM.units x.width.toNat+1)+(visitTotal fees 0 (x.last.toNat+1)+rest))
         (1+(visitTotal dispatches 0 (x.last.toNat+1)+more))
   | branch {ids : List Nat} {depth cost ticks rest more : Nat} {sel : UInt8}
       {bs : List UInt8} {x : BranchPrefix} {yes : Bool} :
-      depth < 32 → x.Read bs → SourceOp.Immediate sel →
-      Conditional.outcome sel ids.head? = some yes →
-      MeteredRange ids (depth+1) (x.arm yes) cost ticks →
-      MeteredRange ids depth x.tail rest more →
-      MeteredRange ids depth (0x53::sel::bs) (1+(cost+rest)) (1+(ticks+more))
+      depth < 32 → x.Read bs → answers sel ids.head? = some yes →
+      MeteredRange answers ids (depth+1) (x.arm yes) cost ticks →
+      MeteredRange answers ids depth x.tail rest more →
+      MeteredRange answers ids depth (0x53::sel::bs) (1+(cost+rest)) (1+(ticks+more))
 
-theorem MeteredRange.execute
-    (ops : MeteredRange ids depth bs cost ticks)
+theorem MeteredRange.execute {answers : UInt8 → Option Nat → Option Bool}
+    (ops : MeteredRange answers ids depth bs cost ticks)
     (before : AtRange text domain s v caller pc site start owner program count addr bytes cur fs frames ids m work calls)
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
     (entry : DequeCaller domain v caller pc)
     (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
-    (level : ifs frames = depth) (head : cur.rest program = bs) :
+    (level : ifs frames = depth) (head : cur.rest program = bs)
+    (reads : RangeReads text domain v m answers) :
     ChargedRun text domain s v caller pc m site owner work calls cost ticks
       (AtRange text domain s v caller pc site start owner program count addr bytes
         {cur with pos := cur.len} fs frames ids) := by
@@ -77,31 +77,34 @@ theorem MeteredRange.execute
     exact ChargedRun.zero before
   | pair kind _ ih =>
     apply (before.reserved code entry space deep head kind).bind
-    intro a u c _ after
+    intro a u c writes after
     exact ih (cur := (cur.afterId program).afterId program) after deep level (Suspended.rest_after (Suspended.rest_after head))
+      (reads.keep writes)
   | @loop ids depth rest more bs x fees dispatches room parsed positive _ _ body tail =>
     obtain ⟨inside, suffix, valid⟩ := before.1.2.driver.repeatSlices head parsed
     apply (before.repeatStart code entry room head parsed positive).bind
-    intro a u c _ entered
+    intro a u c paid entered
     have run := AtRange.visits (ord := 0) (fees := fees) (dispatches := dispatches)
       (left := x.last.toNat) entered code entry deep positive valid (by simp)
-      (fun {a work calls left ord} bound _ active =>
+      (fun {a work calls left ord} bound change active =>
         body ord.toNat bound active (fun f h => Nat.lt_succ_of_lt (deep f h))
-          (by simpa [ifs, repeatFrame] using level) inside)
+          (by simpa [ifs, repeatFrame] using level) inside (reads.keep (change.trans paid)))
     apply run.bind
-    intro b w d _ after
-    exact tail (cur := cur.repeatTail x) after deep level suffix
-  | @branch ids depth cost ticks rest more sel bs x yes room read kind selected _ _ arm tail =>
+    intro b w d writes after
+    exact tail (cur := cur.repeatTail x) after deep level suffix (reads.keep (writes.trans paid))
+  | @branch ids depth cost ticks rest more sel bs x yes room read selected _ _ arm tail =>
     obtain ⟨inside, suffix, valid⟩ := before.1.2.driver.branchSlices (yes := yes) head read
-    apply (before.branchStart code linked entry deep (by omega) head read kind selected).bind
-    intro a u c _ entered
+    apply (before.branchStart code linked entry deep (by omega) head read reads selected).bind
+    intro a u c paid entered
     have branches : ifs (branchFrame cur x::frames) = depth+1 := by
       simpa [ifs, branchFrame, Conditional.continuation] using level
-    apply (arm entered (fun f h => Nat.lt_succ_of_lt (deep f h)) branches inside).bind
-    intro b w d _ after
+    apply (arm entered (fun f h => Nat.lt_succ_of_lt (deep f h)) branches inside
+      (reads.keep paid)).bind
+    intro b w d writes after
     obtain ⟨z, change, next⟩ :=
       AtRange.branchEnd (cur := cur) (x := x) (yes := yes) after code entry deep valid
-    exact (tail (cur := cur.branchTail x) next deep level suffix).prepend change
+    exact (tail (cur := cur.branchTail x) next deep level suffix
+      (reads.keep (change.range.trans (writes.trans paid)))).prepend change
 
 end Preflight
 

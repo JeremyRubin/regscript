@@ -1,10 +1,9 @@
 import WalkExecControlCode
 import WalkExecBranchResume
-import SourceRead
+import WalkExecSelections
 
-/-! IF charges only the dispatch. For a defined immediate condition
-  the current loop ordinal agrees with the release selector. With
-  no enclosing loop a defined condition cannot require an ordinal. -/
+/-! IF charges only the dispatch. The resolver can use the active
+  ordinal or establish that the selected value needs no loop. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -35,21 +34,14 @@ structure BranchCode (text bytes : List Nat) (addr start reader : Nat) : Prop wh
   branch : ∃ compact source, Conditional.Execution text start reader compact source ∧
     SourceOp.AccessCode (loadLinked text 0) source
 
-theorem LiveFrames.outcome (data : LiveFrames v m cur frames ids)
-    (selected : Conditional.outcome sel ids.head? = some yes) :
-    Conditional.outcome sel (currentOrdinal v m) = some yes := by
-  by_cases none : ids = []
-  · subst ids
-    have unused : sel.toNat ≠ 48 := by
-      intro eq
-      simp [Conditional.outcome, SourceOp.immediateValue, eq] at selected
-    simpa [Conditional.outcome, SourceOp.immediateValue, unused] using selected
-  have active := data.active none
-  have outer : readLE m 1 (v 10+72) = ids.headD 0 := data.stack.outer
-  rw [currentOrdinal, active, if_neg (by decide), outer]
+theorem LiveFrames.matchOrdinal (data : LiveFrames v m cur frames ids) :
+    ids.head? = none ∨ ids.head? = currentOrdinal v m := by
   cases ids with
-  | nil => contradiction
-  | cons => exact selected
+  | nil => exact .inl rfl
+  | cons i rest =>
+    have outer : readLE m 1 (v 10+72) = (i::rest).headD 0 := data.stack.outer
+    rw [currentOrdinal, data.active (by simp), if_neg (by decide), outer]
+    exact .inr rfl
 
 theorem BeforeArgs.ordinal (same : BeforeArgs v a m) (entry : DequeCaller domain v caller pc) :
     currentOrdinal v a = currentOrdinal v m := by
@@ -107,7 +99,7 @@ theorem AtRange.branch {answer : Option Bool}
     exact ⟨z, change.trans writes.control, ordinal.trans (writes.ordinal entry),
       loop.nested code.driver entry state (fun f mem => Nat.lt_succ_of_lt (deep f mem)), data⟩
 
-theorem AtRange.branchStart
+theorem AtRange.branchStart {answers : UInt8 → Option Nat → Option Bool}
     (before : AtRange text domain s v caller pc site start owner program count addr bytes
       cur fs frames ids m work calls)
     (code : ControlCode text bytes addr site start l policy take reader)
@@ -115,12 +107,12 @@ theorem AtRange.branchStart
     (entry : DequeCaller domain v caller pc)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (room : ifs frames < 32) (head : cur.rest program = 0x53::sel::bs) (read : x.Read bs)
-    (kind : SourceOp.Immediate sel) (selected : Conditional.outcome sel ids.head? = some yes) :
+    (reads : RangeReads text domain v m answers) (selected : answers sel ids.head? = some yes) :
     ChargedRun text domain s v caller pc m site owner work calls 1 1
       (AtRange text domain s v caller pc site start owner program count addr bytes
         (cur.branchArm x yes) fs (branchFrame cur x::frames) ids) := by
   have result := before.branch (answer := some yes) code linked entry deep room head read
-    (fun _ _ _ _ => ⟨_, Conditional.Resolve.immediate kind, before.2.outcome selected⟩)
+    (fun args call change access => reads change.range args call access selected before.2.matchOrdinal)
   rw [ChargedRun]
   split
   · rw [if_neg (by omega)] at result

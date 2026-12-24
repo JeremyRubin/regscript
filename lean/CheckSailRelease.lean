@@ -262,7 +262,8 @@ theorem release_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (base : readLE m 8 (dequeView caller 10+80) = caller 11)
     (counters : StreamCounters (dequeView caller) m length pos)
     (outer : readLE m 1 (dequeView caller 10+72) = 0)
-    (ops : MeteredRange [] 0 dir.main cost ticks) (remaining : length = pos + stream.length)
+    (ops : MeteredRange WalkBatch.Conditional.outcome [] 0 dir.main cost ticks)
+    (remaining : length = pos + stream.length)
     (host : ReleaseMachine.Host) :
     let v := dequeView caller
     Link.ThroughFills text domain (fun back =>

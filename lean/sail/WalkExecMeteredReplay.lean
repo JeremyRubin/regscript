@@ -22,9 +22,10 @@ variable {program stream bs : Bytes} {work : CSource.Charge.Work}
   {e : ReleaseControl.Effects ReleaseMachine.State}
   {call : ReleaseControl.Invoke ReleaseMachine.State}
 
-theorem MeteredRange.range {ords : List Nat} (ops : MeteredRange ords depth bs cost ticks)
+theorem MeteredRange.range {ords : List Nat} {answers : UInt8 → Option Nat → Option Bool}
+    (ops : MeteredRange answers ords depth bs cost ticks)
     (model : MeteredEffects e) (definition : Option Nat) (d : ReleaseControl.Depth)
-    (room : bs.length ≤ fuel) (clean : st.code = []) :
+    (room : bs.length ≤ fuel) (data : MeteredState answers st) :
     ReleaseReplay.range dir definition e call fuel pos d bs ords depth st =
       meteredCost cost ticks st := by
   induction ops generalizing d pos fuel st with
@@ -34,9 +35,9 @@ theorem MeteredRange.range {ords : List Nat} (ops : MeteredRange ords depth bs c
     | zero => simp at room
     | succ fuel =>
       rw [ReleaseReplay.range, kind.frame]
-      simp only [bind, Option.bind_some, model.pair kind ords depth clean, Option.map_eq_bind,
+      simp only [bind, Option.bind_some, model.pair kind ords depth data.clean, Option.map_eq_bind,
         Option.bind_assoc, Function.comp_def]
-      apply meteredCost.bind clean
+      apply meteredCost.bind data
       intro u h
       exact ih d (by simp only [List.length_cons] at room; omega) h
   | @loop ords depth rest more bs x fees dispatches roomDepth parsed positive _ _ body tail =>
@@ -49,7 +50,7 @@ theorem MeteredRange.range {ords : List Nat} (ops : MeteredRange ords depth bs c
       simp only [bind, Option.bind_some, model.loop ords depth fits positive]
       simp only [Option.map_eq_bind, Option.bind_assoc, Function.comp_def, Prefix.frame,
         Option.bind_some]
-      apply meteredCost.bind clean
+      apply meteredCost.bind data
       intro u h
       have inner : (x.rest.take x.width.toNat).length ≤ fuel := by
         rw [List.length_take]; omega
@@ -59,7 +60,7 @@ theorem MeteredRange.range {ords : List Nat} (ops : MeteredRange ords depth bs c
         (fun v ord mem hv => body ord (Nat.le_of_lt_succ (List.mem_range.mp mem)) _ inner hv),
         List.range_eq_range']
       exact meteredCost.bind h (fun v hv => tail d suffix hv)
-  | @branch ords depth cost ticks rest more sel bs x yes roomDepth read kind selected _ _ arm tail =>
+  | @branch ords depth cost ticks rest more sel bs x yes roomDepth read selected _ _ arm tail =>
     cases fuel with
     | zero => simp at room
     | succ fuel =>
@@ -71,9 +72,9 @@ theorem MeteredRange.range {ords : List Nat} (ops : MeteredRange ords depth bs c
         simp only [BranchPrefix.tail, List.length_drop]
         omega
       rw [ReleaseReplay.range, read.frame]
-      simp only [bind, Option.bind_some, model.branch ords depth kind selected,
+      simp only [bind, Option.bind_some, model.branch ords depth (data.agrees selected),
         Option.map_eq_bind, Option.bind_assoc, Function.comp_def]
-      apply meteredCost.bind clean
+      apply meteredCost.bind data
       intro u h
       cases yes <;> simp only [Bool.false_eq_true, ↓reduceIte] at arm inner ⊢ <;>
         rw [arm _ inner h] <;> exact meteredCost.bind h (fun v hv => tail d suffix hv)

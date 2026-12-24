@@ -34,13 +34,14 @@ variable {cost ticks rest more depth : Nat} {policy take : Nat}
 variable {dir : ReleaseControl.Directory} {stream : List UInt8}
   {workspace slots storage length fee : Nat}
 
-theorem preflightDecision.metered
+theorem preflightDecision.metered {answers : UInt8 → Option Nat → Option Bool}
     (live : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
-    (ops : MeteredRange [] 0 dir.main cost ticks) (remaining : length = pos + stream.length)
+    (ops : MeteredRange answers [] 0 dir.main cost ticks) (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)
-    (model : MeteredEffects ((services {host with program}).located dir)) :
+    (model : MeteredEffects ((services {host with program}).located dir))
+    (agrees : Agrees answers (mainState dir stream (work.remaining.toNat-fee))) :
     (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
       work.remaining.toNat).isSome =
       decide (cost ≤ (bodyCost work fee).remaining.toNat ∧ pos = length) := by
@@ -51,7 +52,7 @@ theorem preflightDecision.metered
   rw [preflightDecision.accept live parsed ready scan services host stream]
   rw [ReleaseReplay.range_eq dir none e _ dir.main.length 0 ⟨0,0⟩ dir.main [] main scan]
   simp only [ReleaseControl.execList, List.reverse_nil, Option.bind_some]
-  rw [ops.range model none _ (Nat.le_refl _) rfl, meteredCost,
+  rw [ops.range model none _ (Nat.le_refl _) ⟨rfl, agrees⟩, meteredCost,
     mainState.balance enough]
   split
   · rename_i funded
@@ -67,7 +68,7 @@ theorem MainEntry.metered
     (decision : preflightDecision program work = .inr dir)
     (base : readLE m 8 (v 10+80) = caller 11) (counters : StreamCounters v m length pos)
     (outer : readLE m 1 (v 10+72) = 0)
-    (ops : MeteredRange [] 0 dir.main cost ticks) (remaining : length = pos + stream.length)
+    (ops : MeteredRange Conditional.outcome [] 0 dir.main cost ticks) (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)
     (model : MeteredEffects ((services {host with program}).located dir))
@@ -80,14 +81,14 @@ theorem MainEntry.metered
         (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
           work.remaining.toNat).isSome := by
   obtain ⟨_, _, _, parsed, _⟩ := preflightDecision.complete decision
-  rw [preflightDecision.metered decision parsed ops remaining services host model]
+  rw [preflightDecision.metered decision parsed ops remaining services host model (Agrees.immediate _)]
   apply run.finish input arena apart decision parsed base counters
   intro back a owner calls walk stream shared ordinal
   have data : LiveFrames v a (mainReader dir) [] [] :=
     ⟨rfl, ⟨walk.2.driver.depth, shared.loops, trivial, trivial, ordinal.trans outer⟩,
       shared.definition, rfl, by decide, by decide, fun h => False.elim (h rfl)⟩
   have result := ops.execute ⟨walk, data⟩ code linked input.toDequeCaller space
-    (by simp) rfl (mainReader.unread parsed)
+    (by simp) rfl (mainReader.unread parsed) RangeReads.immediate
   unfold ChargedRun at result
   split at result
   · rename_i funded

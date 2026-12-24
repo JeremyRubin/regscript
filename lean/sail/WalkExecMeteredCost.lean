@@ -28,29 +28,37 @@ def meteredCost (cost ticks : Nat) (st : ReleaseMachine.State) : Option ReleaseM
     some {st with remaining := st.remaining-cost, dispatched := st.dispatched+ticks}
   else none
 
-theorem meteredCost.bind (clean : st.code = [])
+structure MeteredState (answers : UInt8 → Option Nat → Option Bool)
+    (st : ReleaseMachine.State) : Prop where
+  clean : st.code = []
+  agrees : Agrees answers st
+
+variable {answers : UInt8 → Option Nat → Option Bool}
+
+theorem meteredCost.bind (data : MeteredState answers st)
     {run : ReleaseMachine.State → Option ReleaseMachine.State}
-    (later : ∀ u, u.code = [] → run u = meteredCost rest more u) :
+    (later : ∀ u, MeteredState answers u → run u = meteredCost rest more u) :
     (meteredCost cost ticks st).bind run = meteredCost (cost+rest) (ticks+more) st := by
   unfold meteredCost
   split
   · rename_i funded
     rw [Option.bind_some, later {st with
-      remaining := st.remaining-cost, dispatched := st.dispatched+ticks} clean, meteredCost]
+      remaining := st.remaining-cost, dispatched := st.dispatched+ticks} ⟨data.clean, data.agrees⟩, meteredCost]
     simp only [show rest ≤ st.remaining-cost ↔ cost+rest ≤ st.remaining by omega,
       Nat.sub_sub, Nat.add_assoc]
   rw [Option.bind_none, if_neg (by omega)]
 
-theorem meteredCost.fold {fees dispatches : Nat → Nat} (ords : List Nat) (clean : st.code = [])
+theorem meteredCost.fold {fees dispatches : Nat → Nat} (ords : List Nat) (data : MeteredState answers st)
     {body : ReleaseMachine.State → Nat → Option ReleaseMachine.State}
-    (each : ∀ u ord, ord ∈ ords → u.code = [] → body u ord = meteredCost (fees ord) (dispatches ord) u) :
+    (each : ∀ u ord, ord ∈ ords → MeteredState answers u →
+      body u ord = meteredCost (fees ord) (dispatches ord) u) :
     ords.foldlM body st = meteredCost (ords.map fees).sum (ords.map dispatches).sum st := by
   induction ords generalizing st with
   | nil => simp [meteredCost]
   | cons ord ords ih =>
-    rw [List.foldlM_cons, each _ _ List.mem_cons_self clean, List.map_cons, List.map_cons,
+    rw [List.foldlM_cons, each _ _ List.mem_cons_self data, List.map_cons, List.map_cons,
       List.sum_cons, List.sum_cons]
-    exact meteredCost.bind clean fun u h =>
+    exact meteredCost.bind data fun u h =>
       ih h (fun v i mem => each v i (List.mem_cons_of_mem _ mem))
 
 structure MeteredEffects (e : ReleaseControl.Effects ReleaseMachine.State) : Prop where
@@ -102,13 +110,13 @@ theorem MeteredEffects.loop (model : MeteredEffects e) (ords : List Nat) (ifs : 
 
 theorem MeteredEffects.branch {sel : UInt8} {yes : Bool} {n : Nat} {l r : Bytes}
     (model : MeteredEffects e) (ords : List Nat) (ifs : Nat)
-    (kind : SourceOp.Immediate sel) (selected : Conditional.outcome sel ords.head? = some yes) :
+    (selected : testSource st.registers st.banks sel ords.head? = some yes) :
     ReleaseReplay.enter e call ords ifs pos 0x53 st (.ordinary (.branch sel n l r bs)) =
       (meteredCost 1 1 st).map (.branch yes) := by
   obtain ⟨value, source, truth⟩ := Option.bind_eq_some_iff.mp selected
   simp only [ReleaseReplay.enter, model.debit, ReleaseMachine.debit, meteredCost]
   split
-  · simp [model.dispatch, model.source, kind.release, source, truth]
+  · simp [model.dispatch, model.source, SourceOp.value.release, source, truth]
   rfl
 
 theorem BranchPrefix.Read.frame {x : BranchPrefix} (read : x.Read bs)
