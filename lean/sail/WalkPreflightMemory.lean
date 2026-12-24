@@ -54,9 +54,8 @@ theorem Cell.bank (c : Cell domain v m size ptr value) (args : Args v w)
   · rw [args.sp]; exact c.stack
   rw [args.state]; have := c.state; omega
 
-structure Memory (domain : Nat → Prop) (v : Registers) (p addr : Nat) (bytes : List Nat)
+structure Source (domain : Nat → Prop) (v : Registers) (p addr : Nat) (bytes : List Nat)
     (wire : List UInt8) (m : RAM) : Prop where
-  data : readLE m 8 (v 12) = p
   wireAt : Region domain v wire.length p
   byte : ∀ i b, wire[i]? = some b → readLE m 1 (p + i) = b.toNat
   bound : wire.length < 2^32
@@ -69,6 +68,9 @@ structure Memory (domain : Nat → Prop) (v : Registers) (p addr : Nat) (bytes :
   apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12
   ordinals : Ordinals v
   ordinal : Mapped domain 1 (v 10+72)
+structure Memory (domain : Nat → Prop) (v : Registers) (p addr : Nat) (bytes : List Nat)
+    (wire : List UInt8) (m : RAM) : Prop extends Source domain v p addr bytes wire m where
+  data : readLE m 8 (v 12) = p
 
 theorem Memory.constants (mem : Memory domain v p addr bytes wire m) (args : Args v w)
     (same : ScanChanges v a m) : Constants domain w addr bytes a := by

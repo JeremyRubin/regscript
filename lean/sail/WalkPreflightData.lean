@@ -22,7 +22,7 @@ variable {domain : Nat → Prop} {v w t : Registers} {pc p len pos start d addr 
   {dir : ReleaseControl.Directory} {current : Option Nat} {bytes text : List Nat}
   {size ptr value : Nat}
 
-structure Directory (domain : Nat → Prop) (v : Registers) (m : RAM) (d p : Nat)
+structure Contents (domain : Nat → Prop) (v : Registers) (m : RAM) (d p : Nat)
     (dir : ReleaseControl.Directory) (current : Option Nat) : Prop where
   nonnull : d ≠ 0
   pool : Cell domain v m 8 (v 10+352) d
@@ -34,7 +34,6 @@ structure Directory (domain : Nat → Prop) (v : Registers) (m : RAM) (d p : Nat
   returns : (ReleaseControl.arities dir).length ≤ dir.returns.length
   total : Cell domain v m 4 (d+1544) (ReleaseControl.arities dir).length
   limited : (ReleaseControl.arities dir).length ≤ 255
-  defining : readLE m 1 (v 12+468) = 0 ↔ current = none
   calls : current = none → Cell domain v m 4 (d+1848) 0
   lookup : ∃ table origin,
     (∀ pos, current = some pos → p = origin + pos) ∧
@@ -43,6 +42,9 @@ structure Directory (domain : Nat → Prop) (v : Registers) (m : RAM) (d p : Nat
       Cell domain v m 1 (table + 32 * id.toNat+26) arity.toNat ∧
       (current ≠ none → ∃ offset, dir.starts.2[id.toNat]? = some offset ∧
         Cell domain v m 8 (table + 32 * id.toNat) (origin + offset))
+structure Directory (domain : Nat → Prop) (v : Registers) (m : RAM) (d p : Nat)
+    (dir : ReleaseControl.Directory) (current : Option Nat) : Prop extends Contents domain v m d p dir current where
+  defining : readLE m 1 (v 12+468) = 0 ↔ current = none
 
 theorem Directory.bindings (data : Directory domain v m d p dir current)
     (args : Args v w) (same : ScanChanges v a m) :
