@@ -5,7 +5,7 @@ import WalkScan
 import WalkLoopScan
 import WalkLoopRun
 import BaseScan
-import WalkOperandSwitch
+import WalkShared
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -476,6 +476,11 @@ theorem walk_operand_switch :
   · intro w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_shared : WalkBatch.Shared text rodata dataAddress walkStart baseSite :=
+  ⟨base_scan, walk_scan_exit, packed_base_call, fun _ => rfl⟩
 
 end
 
