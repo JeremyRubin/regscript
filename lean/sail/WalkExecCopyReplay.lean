@@ -11,7 +11,7 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch
 
-variable {bs : Bytes} {b sel : UInt8} {xs : Bytes} {file : Register → Bytes}
+variable {width : Nat} {bs : Bytes} {b sel : UInt8} {xs : Bytes} {file : Register → Bytes}
   {st : ReleaseMachine.State} {e : ReleaseControl.Effects ReleaseMachine.State}
   {call : ReleaseControl.Invoke ReleaseMachine.State}
 
@@ -48,18 +48,22 @@ def CopyEffects (e : ReleaseControl.Effects ReleaseMachine.State) :=
     st.code = [] → e.ordinary ords pos b [0x15,sel] st =
       meteredCost (VM.units value.length) 0 {st with registers := copyFile st.registers b value}
 
-theorem AssignValue.release (value : AssignValue file sel xs)
+theorem AssignValue.release (value : AssignValue width file sel xs)
     (banks : List ReleaseMachine.Bank) (ord : Option Nat) :
     SourceOp.value file banks ord sel = some xs ∧ xs.length ≤ 520 := by
   cases value with
   | literal lo hi =>
     simp [SourceOp.value, SourceOp.immediateValue, lo, hi, show ¬sel.toNat < 15 by omega,
       show ¬64 ≤ sel.toNat by omega]
+  | zero lo hi _ =>
+    simp [SourceOp.value, SourceOp.immediateValue, lo, hi, show ¬sel.toNat < 15 by omega,
+      show ¬64 ≤ sel.toNat by omega, show ¬sel.toNat < 32 by omega]
+    exact Nat.le_trans (RestrictedC.zeroLength_bound _) (by decide)
   | register src known fits => simp [SourceOp.value, src, known, fits]
 
 theorem MeteredEffects.copy (model : MeteredEffects e) (effect : CopyEffects e)
     (family : b.toNat / 16 = 11) (dst : b.toNat % 16 < 15)
-    (value : AssignValue st.registers sel xs)
+    (value : AssignValue width st.registers sel xs)
     (ords : List Nat) (ifs pos : Nat) (clean : st.code = []) :
     ReleaseReplay.enter e call ords ifs pos b st (.ordinary (.op [0x15,sel] bs)) =
       (meteredCost (1+VM.units xs.length) 1 {st with registers := copyFile st.registers b xs}).map .atom := by
@@ -77,7 +81,7 @@ theorem MeteredEffects.copy (model : MeteredEffects e) (effect : CopyEffects e)
 
 theorem MeteredEffects.copyRange (model : MeteredEffects e) (effect : CopyEffects e)
     (family : b.toNat / 16 = 11) (dst : b.toNat % 16 < 15)
-    (value : AssignValue st.registers sel xs)
+    (value : AssignValue width st.registers sel xs)
     (dir : ReleaseControl.Directory) (definition : Option Nat)
     (fuel pos : Nat) (d : ReleaseControl.Depth) (ords : List Nat) (ifs : Nat)
     (clean : st.code = []) :

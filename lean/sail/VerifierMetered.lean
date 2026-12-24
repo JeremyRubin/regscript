@@ -73,7 +73,7 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-768 ∨
       dequeView caller 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
-    (ops : MainRange dir)
+    (ops : MainRange width dir)
     (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)

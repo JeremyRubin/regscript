@@ -1,3 +1,4 @@
+import PolicyDataZero
 import PolicyDataRegisterSource
 import WalkExecAssignValue
 import WalkExecMoveSpace
@@ -76,7 +77,7 @@ theorem Instruction.moveValue {xs : Bytes}
     (head : cur.rest program = 0x15::sel::bs)
     (family : b.toNat / 16 = 11) (small : b.toNat % 16 < 15)
     (ordinary : ordinarySlot v m (b.toNat % 16))
-    (clear : readLE m 2 (v 2+10056) = 0) (value : AssignValue file sel xs) :
+    (clear : readLE m 2 (v 2+10056) = 0) (value : AssignValue width file sel xs) :
     ∃ t a, WalkCaller domain v w t caller pc a site owner ∧
       MoveCall domain w t (site+214) start b a ∧ VisitWrites v a m ∧
       ExecutionState domain v a (caller 11) program count 0x1b078 bytes work calls
@@ -138,6 +139,11 @@ theorem Instruction.moveValue {xs : Bytes}
     simp only [MoveResult, List.length_cons, List.length_nil, VM.units,
       show (0+1+7)/8 = 1 by decide, Nat.lt_one_iff]
     exact result
+  | zero lo hi fits =>
+    exact ⟨by simpa using fits, 0x1b2cc,
+      linked.zero hit stack call.kind machine (by rw [call.reader]; exact abi.header)
+        (by omega) (by omega) abi.program data (by omega) state.rom.toRodata (by omega) lo hi
+        resident (by rw [call.dst]; exact small) (by rw [call.dst]; exact ordinary) fits⟩
   | register valid known _ =>
     subst xs
     have src := current.view.moveSource entry arena endPtr valid clean'

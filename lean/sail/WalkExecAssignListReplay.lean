@@ -12,18 +12,18 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch
 
-variable {code bs : Bytes} {file final : Register → Bytes} {price n fuel pos depth : Nat}
+variable {code bs : Bytes} {file final : Register → Bytes} {width price n fuel pos depth : Nat}
   {st : ReleaseMachine.State} {dir : ReleaseControl.Directory} {ords : List Nat}
   {e : ReleaseControl.Effects ReleaseMachine.State}
   {call : ReleaseControl.Invoke ReleaseMachine.State}
 
-theorem Assigns.tailRoom (seq : Assigns code bs file final price n) :
+theorem Assigns.tailRoom (seq : Assigns width code bs file final price n) :
     bs.length ≤ code.length-n := by
   induction seq with
   | done => exact Nat.le_refl _
   | step => simp only [List.length_cons]; omega
 
-theorem Assigns.replay (seq : Assigns code bs file final price n)
+theorem Assigns.replay (seq : Assigns width code bs file final price n)
     (model : MeteredEffects e) (effect : CopyEffects e)
     (definition : Option Nat) (d : ReleaseControl.Depth)
     (room : code.length ≤ fuel) (clean : st.code = []) (regs : st.registers = file) :

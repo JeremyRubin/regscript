@@ -15,12 +15,12 @@ open BatchId Verifier CSource.Charge ReleaseBatch
 open ReleaseInterpreter (initialBanks)
 
 variable {program stream bs : Bytes} {dir : ReleaseControl.Directory} {work : Work}
-  {file : Register → Bytes} {price n cost ticks fee length pos : Nat}
+  {file : Register → Bytes} {width price n cost ticks fee length pos : Nat}
 
 private theorem preflightDecision.assigns
     (live : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
-    (seq : Assigns dir.main bs (fun _ => []) file price n)
+    (seq : Assigns width dir.main bs (fun _ => []) file price n)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host) (stream : Bytes)
     (model : MeteredEffects ((services {host with program}).located dir))
@@ -48,7 +48,7 @@ private theorem preflightDecision.assigns
 theorem preflightDecision.assignsMetered
     (live : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
-    (seq : Assigns dir.main bs (fun _ => []) file price n)
+    (seq : Assigns width dir.main bs (fun _ => []) file price n)
     (ops : MeteredRange (Tests.sources file (initialBanks dir.banks)) [] 0 bs cost ticks)
     (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
@@ -76,7 +76,7 @@ theorem preflightDecision.assignsMetered
 
 theorem preflightDecision.assignsRejected
     (live : preflightDecision program work = .inr dir)
-    (seq : Assigns dir.main bs (fun _ => []) file price n)
+    (seq : Assigns width dir.main bs (fun _ => []) file price n)
     (ops : RejectedRange (Tests.sources file (initialBanks dir.banks)) [] 0 bs)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host) (stream : Bytes)
@@ -94,7 +94,7 @@ theorem preflightDecision.assignsRejected
 theorem preflightDecision.assignsShort
     (live : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
-    (seq : Assigns dir.main bs (fun _ => []) file price n)
+    (seq : Assigns width dir.main bs (fun _ => []) file price n)
     (short : (bodyCost work fee).remaining.toNat < price)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host) (stream : Bytes)

@@ -38,7 +38,7 @@ theorem StoreWrites.preserve (writes : StoreWrites v workspace width a m)
     writes k (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans clear
 
 theorem Assigns.execute {price : Nat}
-    (seq : Assigns bs tail file final price n)
+    (seq : Assigns width bs tail file final price n)
     (before : AtRange text domain s v caller pc site start owner program count 0x1b078 bytes
       cur [] [] [] m work calls)
     (code : ControlCode text bytes 0x1b078 site start l policy take reader)

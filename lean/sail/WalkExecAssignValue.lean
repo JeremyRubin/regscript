@@ -1,7 +1,7 @@
 import WalkExecMeteredCost
 
-/-! The source is either an inline literal or the current resident
-  register, including the destination itself. -/
+/-! The source is an inline literal, a zero byte string that fits the
+  cell, or a resident register including the destination itself. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
 noncomputable section
@@ -11,11 +11,13 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch
 
-inductive AssignValue (file : Register → Bytes) (sel : UInt8) : Bytes → Prop
+inductive AssignValue (width : Nat) (file : Register → Bytes) (sel : UInt8) : Bytes → Prop
   | literal (lo : 16 ≤ sel.toNat) (hi : sel.toNat < 32) :
-      AssignValue file sel [(sel.toNat-16).toUInt8]
+      AssignValue width file sel [(sel.toNat-16).toUInt8]
+  | zero (lo : 32 ≤ sel.toNat) (hi : sel.toNat < 48) (fits : RestrictedC.zeroLength sel.toNat ≤ width) :
+      AssignValue width file sel (List.replicate (RestrictedC.zeroLength sel.toNat) (0 : UInt8))
   | register {xs : Bytes} (src : sel.toNat < 15) (known : file ⟨sel.toNat, src⟩ = xs)
-      (fits : xs.length ≤ 520) : AssignValue file sel xs
+      (fits : xs.length ≤ 520) : AssignValue width file sel xs
 
 end
 

@@ -44,7 +44,7 @@ theorem SourceExecution.assigns
     (enough : fee ≤ work.remaining.toNat)
     (gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
-    (range : MainRange dir)
+    (range : MainRange width dir)
     (remaining : length = pos + stream.length)
     (model : MeteredEffects ((services {host with program}).located dir))
     (effect : CopyEffects ((services {host with program}).located dir))
