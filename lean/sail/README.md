@@ -360,6 +360,41 @@ a BATCH continues at the ID read with bit zero of `s4` set. The
 definition byte and any needed body pointer must be mapped and
 disjoint from the stack and cursor.
 
+## How far does the packed main scan run?
+
+[`main_scan.preflight walk_preflight`](VerifierPreflight.lean) starts
+at the two stack loads of the main pointer and length in
+`run_deque_program`. It constructs a finite Sail trace to the branch
+following preflight. Word offsets below are relative to `mainScanSite`.
+
+| [Release scanner](../RegScript/ReleaseScan.lean) | `a0` | Next word |
+| --- | ---: | ---: |
+| Malformed | 0 | +26 |
+| Complete | 1 | +10 |
+| Marker | 2 | +26 |
+
+The [initial stores](WalkPreflightInit.lean) clear the depths, definition
+flag and cursor and install the data pointer and limit. No previous frame
+contents are required. [One call](WalkPreflightStep.lean) covers every
+header and the exhausted reader. This includes [both IF arms](WalkIfScan.lean)
+and [call descriptors](WalkPreflightData.lean). A return of 3 takes the
+backward branch and leaves a valid successor state.
+
+[The loop proof](WalkPreflightRun.lean) follows the same transitions
+as the [release grammar](../RegScript/CSource/ReleaseScanGrammar.lean).
+Its bound of `74 * wire.length + 2` counts grammar steps. Each step
+constructs its own instruction trace. To justify the next iteration,
+the proof [recovers the active range](WalkPreflightMemory.lean) from
+the whole wire, even after restoring a parent limit. The [write bound](WalkScanChanges.lean)
+protects the input, constants and directory throughout the loop.
+
+The caller supplies a [matching stack and register layout](WalkPreflightMain.lean),
+a non-null program pointer, length below 2³², mapped and separated
+memory and the directory contents. The result bounds memory changes
+to the 472-byte reader and the 256 bytes below the stack pointer.
+Directory construction, routine summaries and the path after the
+status branch are separate obligations.
+
 ## Which scan headers agree with the release decoder?
 
 [`batch_scan_headers`](VerifierBatch.lean) proves

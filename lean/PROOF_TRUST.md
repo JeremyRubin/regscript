@@ -263,6 +263,17 @@ The following paths have proofs of execution for their stated inputs.
   selected bank before returning. Scan mode bypasses the age arena.
   This obligation covers one framing step. Constructing the directory
   and executing the selected operation are separate proof obligations.
+* [The main packed preflight loop](sail/WalkPreflightMain.lean) starts
+  at the program pointer and length loads. Given the caller's register
+  layout, mapped input, jump tables, stack, reader space and [directory
+  fields](sail/WalkPreflightData.lean), it reaches the status branch
+  with the [release scanner](RegScript/ReleaseScan.lean) result.
+  The proof includes [initialization](sail/WalkPreflightInit.lean),
+  [every header and exhausted range](sail/WalkPreflightStep.lean)
+  and [the backward branch](sail/WalkPreflightRun.lean). It derives
+  the next call's memory premises from the original bytes and bounds
+  writes to the reader and stack window. It assumes the directory
+  already exists and ends before main execution or early return.
 * For a live REPEAT, [preflight](sail/WalkLoopScan.lean) checks
   both scanner transitions, given a valid scan state and the
   release physical reader in packed mode. [Execution](sail/WalkLoopRun.lean)

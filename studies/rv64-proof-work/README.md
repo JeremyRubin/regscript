@@ -98,6 +98,14 @@ At an exhausted range both links check the
 [preflight](../../lean/sail/WalkPreflight.lean) continuations,
 including the adjacent IF arm, parent return and REPEAT back-edge.
 
+The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
+starts nine words before the loop. The second proposed `walk_step`
+call locates a candidate in the reordered image. Both layouts check
+the stack loads, initialization, call, backward branch and status
+split against the linked instructions. The same [step theorem](../../lean/sail/WalkPreflightStep.lean)
+covers every header and exhausted range on each iteration. A matching
+program and directory in memory are premises of the proof.
+
 Relocation hints propose callee addresses. Lean checks each target
 and the instructions used in its body. The caller
 supplies the ABI and mapped memory. Equivalence of
