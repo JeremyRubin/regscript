@@ -92,7 +92,7 @@ theorem consumeTo (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : Re
   change g ((MountedCursor.guardSlot s 64 cs w).pin 0)=f ((MountedCursor.guardSlot s 64 cs w).pin 0) at guard
   rw [MountedCursor.guardPin] at guard
   change holds i refs os g _
-  refine ⟨⟨scanned ▸ old.1.record,?_,old.1.fits,?_,old.1.room,show streamAt s extra g≤i.stream.length by rw [at_];exact fit,?_,context ▸ old.1.context,guard.trans old.1.overflow⟩,?_,old.2.2⟩
+  refine ⟨⟨scanned ▸ old.1.record,?_,old.1.fits,?_,old.1.room,show streamAt s extra g≤i.stream.length by rw [at_];exact fit,?_,context ▸ old.1.context,guard.trans old.1.overflow,store.symm ▸ old.1.ages,old.1.count⟩,?_,old.2.2⟩
   · exact store ▸ ArithmeticCall.preservedStore old.1.values _ rfl rfl
   · exact (congrArg (fun v => (StoreFrame.counters 64 cs).get v) store).trans old.1.counters
   · rw [at_]

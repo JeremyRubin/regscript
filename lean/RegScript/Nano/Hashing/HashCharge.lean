@@ -46,7 +46,7 @@ theorem hashCharge_eq (i : Input s extra) (safe : BorrowedSafe i) (refs os) (f :
       have rep := ArithmeticCall.preservedStore read t rfl rfl
       have ext := congrArg (fun v => (Product.right _ extra).get v) (MeterViews.external fixed)
       apply Option.Rel.some
-      refine ⟨stateEffect s extra i refs os f g st t h rep h.1.fits receipt ?_ rfl (MeterViews.scanned fixed)
+      refine ⟨stateEffect s extra i refs os f g st t h (h.1.ages.keep (keptAges fixed)) rfl rep h.1.fits receipt ?_ rfl (MeterViews.scanned fixed)
         (ext ▸ h.1.context) (fun j n b => MeterViews.field fixed j n b)
         (fun slot used => MeterViews.view fixed slot (safe slot used).1 (safe slot used).2),fixed⟩
       exact Nat.lt_of_le_of_lt (Nat.sub_le ..) h.1.room

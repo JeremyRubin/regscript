@@ -63,7 +63,8 @@ theorem putRow (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : Relea
     rw [lanes,old.1.counters]
     have packed (a : BitVec 128) : bits (fun j : Fin 128 => a.getLsbD j.val)=a := BitVec.eq_of_getLsbD_eq fun j h => bits_at _ ⟨j,h⟩
     rw [packed,ExecMeter.unpack_encode]
-  exact dataEffect s extra i refs os f g st st old (store.symm ▸ old.1.values) old.1.fits meter old.1.room rfl rfl rfl
+  exact dataEffect s extra i refs os f g st st old (store.symm ▸ old.1.ages) rfl
+    (store.symm ▸ old.1.values) old.1.fits meter old.1.room rfl rfl rfl
     (read _ (rowOutside right (PresentedWalk.scanned_arithmetic s 64 cs w)))
     (read _ (rowOutside right (PresentedWalk.extension_arithmetic s 64 cs w)))
     (fun j n b => read _ (rowOutside right (PresentedWalk.controlField_arithmetic s 64 cs w j n b)))

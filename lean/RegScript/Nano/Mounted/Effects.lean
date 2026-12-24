@@ -3,7 +3,7 @@ import RegScript.Nano.Mounted.Trace
 namespace RegScript.NanoBase.MountedTrace
 open ReleaseControl CandidateProbe ProgramTokens TapeWalk TapeRefinement ControlBranch MountedScan PresentedExecution
 
-abbrev reader (i : Input s extra) := ProgramTokens.source i.directory false (registers s i.admission).bytes.toList
+abbrev reader (i : Input s extra) := ProgramTokens.source i.directory none (registers s i.admission).bytes.toList
 
 /-- The machine operations of an already scanned and charged instruction. -/
 structure Operations (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origin : Nat)
@@ -33,7 +33,7 @@ theorem assemble (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origi
     (ordinary : ScanDefinitions.decision i.directory=some false)
     (steps : Steps i a defs origin call e invoke) :
     EffectsAt (ports s extra) a defs false (reader i) origin call e invoke (holds i) (AtomPath.Located i.directory defs origin) where
-  safe pc len depth := source_fits i.directory false _ pc len depth
+  safe pc len depth := source_fits i.directory none _ pc len depth
   loaded refs os f st h := by
     obtain ⟨early,hit,rec⟩ := h.1.record
     have isFalse := Option.some.inj (hit.symm.trans ordinary)
@@ -46,7 +46,7 @@ theorem assemble (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origi
   condition := steps.condition
   count refs os f st h pc len last w tok := by
     obtain ⟨_,_,rec⟩ := h.1.record
-    exact TapeBytes.count s 64 RawSpend.cells (workspace extra) f i.admission i.directory rec.2 false pc len refs.length last w tok
+    exact TapeBytes.count s 64 RawSpend.cells (workspace extra) f i.admission i.directory rec.2 none pc len refs.length last w tok
   keep refs os f st room v h := writeLoop i refs os f st room v h
   enter refs os f st room k valid h := ⟨h.1.1,CursorState.Bindings.enter (MountedCursor.loops s 64 RawSpend.cells (workspace extra)) h.1.2.1 room k valid h.2,h.1.2.2.push _⟩
   leave _ _ _ _ _ _ h := ⟨⟨h.1,h.2.1.leave.1,h.2.2.pop⟩,h.2.1.leave.2⟩
