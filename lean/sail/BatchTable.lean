@@ -1,4 +1,5 @@
 import BatchNext
+import BatchReject
 
 /-! A scan uses a fixed directory. Its byte fields and the definition
 order calculation survive all argument scratch and cursor writes. -/
@@ -59,6 +60,43 @@ private theorem unpack
   cases last
   exact ⟨n, selected, rfl, parsed, arg_count parsed⟩
 
+theorem ScanCode.arguments (code : ScanCode text l reader take)
+    (scan : v 13 = 1) (fields : Arity domain v m d table id n)
+    (next : Next text domain s l v pc d fuel m (.routine id)) :
+    Arguments text domain s l v pc d (fuel+33) m (table + 32 * id.toNat) n := by
+  obtain ⟨w, state, chosen, start⟩ := next
+  obtain ⟨t, ctx, ptr, indexed⟩ := code.scan.lookup code.byte.toImage start chosen state
+    fields.pointer fields.tablePtr (by have := fields.field.fits; omega)
+  obtain ⟨free, skip, _⟩ := ctx.scanning scan
+  rw [if_pos free] at indexed
+  have bypass : runSegment (loadLinked text 0) rv 1 (l.start+29) t =
+      .tail (address (l.start+34)) t := by rw [code.scan.bypass, if_pos skip]
+  exact code.scan.readArity code.byte.toImage
+    (indexed.then_tail code.byte.toImage (by decide) bypass) ctx ptr fields.field fields.value
+
+theorem ScanCode.inspect (code : ScanCode text l reader take)
+    (scan : v 13 = 1) (stack : Mapped domain 176 (base v))
+    (dir : Table domain v d p table m arities marks)
+    (next : Next text domain s l v pc d fuel m (.routine id))
+    (input : Operands domain v d p len m bs)
+    (valid : record arities cursors (id :: bs) = some (call, rest))
+    (bindings : Bindings domain v d cursors m) :
+    ∃ b, Scanned text domain s l v pc d (fuel+(45+151*call.arguments.length)) b (marks call.id) ∧
+      Operands domain v d p len b rest ∧ Outside v b m := by
+  obtain ⟨n, selected, ident, parsed, length⟩ := unpack valid
+  obtain ⟨fields, order, eq⟩ := dir.lookup id n selected
+  have args := code.arguments scan fields next
+  obtain ⟨r, b, live, whereAt, suffix, hit, same⟩ :=
+    args.scan code.args input stack scan bindings fields.field fields.value parsed
+  obtain ⟨check, mark⟩ := order.keep p same
+  obtain ⟨u, active, status, more, branch⟩ :=
+    code.order.check code.byte.toImage hit live whereAt scan suffix check
+  have result := code.order.route code.byte.toImage code.args.ids code.args.pop branch active
+    stack status more
+  rw [mark, eq] at result
+  rw [ident, length, show fuel+(45+151*n.toNat) = fuel+33+4+151*n.toNat+8 by omega]
+  exact ⟨b, result, suffix, same⟩
+
 theorem ScanCode.visit (code : ScanCode text l reader take)
     (batch : v 12 = 0x5d) (scan : v 13 = 1) (stack : Mapped domain 176 (base v))
     (dir : Table domain v d p table m arities marks)
@@ -70,29 +108,11 @@ theorem ScanCode.visit (code : ScanCode text l reader take)
       Link.AtPC text domain s (fuel+(48+151*call.arguments.length)) l.start u b ∧
       Operands domain v d p len b rest ∧
       ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → b i = m i := by
-  obtain ⟨n, selected, ident, parsed, length⟩ := unpack valid
-  obtain ⟨fields, order, eq⟩ := dir.lookup id n selected
-  rw [ident] at earlier
-  obtain ⟨w, state, chosen, start⟩ := next
-  obtain ⟨t, ctx, ptr, indexed⟩ := code.scan.lookup code.byte.toImage start chosen state
-    fields.pointer fields.tablePtr (by have := fields.field.fits; omega)
-  obtain ⟨free, skip, _⟩ := ctx.scanning scan
-  rw [if_pos free] at indexed
-  have bypass : runSegment (loadLinked text 0) rv 1 (l.start+29) t =
-      .tail (address (l.start+34)) t := by rw [code.scan.bypass, if_pos skip]
-  have args := code.scan.readArity code.byte.toImage
-    (indexed.then_tail code.byte.toImage (by decide) bypass) ctx ptr fields.field fields.value
-  obtain ⟨r, b, live, whereAt, suffix, hit, same⟩ :=
-    args.scan code.args input stack scan bindings fields.field fields.value parsed
-  obtain ⟨check, mark⟩ := order.keep p same
-  obtain ⟨u, active, status, more, branch⟩ :=
-    code.order.check code.byte.toImage hit live whereAt scan suffix check
-  have result := code.order.route code.byte.toImage code.args.ids code.args.pop branch active
-    stack status more
-  rw [mark, eq, earlier, Scanned, if_pos ⟨batch, rfl⟩] at result
+  obtain ⟨b, result, suffix, same⟩ := code.inspect scan stack dir next input valid bindings
+  rw [earlier, Scanned, if_pos ⟨batch, rfl⟩] at result
   obtain ⟨z, done, flag, resume⟩ := result
   refine ⟨z, b, done, flag, ?_, suffix, same⟩
-  rw [length, show fuel+(48+151*n.toNat) = fuel+28+4+1+4+151*n.toNat+8+3 by omega]
+  rw [show fuel+(48+151*call.arguments.length) = fuel+(45+151*call.arguments.length)+3 by omega]
   exact resume
 
 end

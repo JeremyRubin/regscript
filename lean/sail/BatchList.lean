@@ -81,6 +81,59 @@ theorem ScanCode.records (code : ScanCode text l reader take)
         exact ⟨t, z, saved, status, hit, final, fun i sp rd =>
           (holds i sp rd).trans ((kept i sp rd).trans (same i sp rd))⟩
 
+/-- Pin the start of the list induction to the actual prologue
+and first ID. This includes the empty reader and an initial ff. -/
+theorem FromEntry.batchHead (run : FromEntry text l)
+    (entry : Ready s v (ptr (l.start-36))) (ram : Covers s m domain)
+    (h : Batch.Call domain v m d pc) (live : r.Live memory (2^64-1))
+    (data : Operands domain v d p r.len m (r.unread memory))
+    (batch : v 12 = 0x5d) (fresh : v 14 = 0) (count : Count domain v d arities.length m) :
+    ∃ a, Next text domain s l v pc d 36 a (onWire false arities.length (r.unread memory)) ∧
+      Operands domain v d p r.len a ((r.unread memory).drop 1) ∧ Outside v a m := by
+  have first : First domain v m d pc :=
+    ⟨h, Or.inr (Or.inl batch), fun restore => by omega⟩
+  have sep := data.sep
+  have arg : Input domain (fromCaller v d) m memory r p arities.length false := by
+    have := h.top
+    have := h.fits 2
+    have := sep.reader
+    refine ⟨live, data.reader, data.header, fun _ => data.program, ?_, ?_, ?_, ?_, ?_⟩
+    · change base v+32 ≤ 2^64
+      omega
+    · exact fun i lo hi => h.stack i (by change base v+31 ≤ i at lo; omega)
+        (by change i < base v+31+1 at hi; omega)
+    · change base v+31 < v 11 ∨ v 11+24 ≤ base v+31
+      omega
+    · change v 14 &&& 1 = 0
+      rw [fresh]; decide
+    · intro next b loaded ordinary
+      have := count.field.stack
+      refine ⟨⟨count.field.fits, count.small, count.size, count.field.mapped⟩, count.field.cursor, ?_⟩
+      change d+1548 ≤ base v+31 ∨ base v+31 < d+1544
+      omega
+  obtain ⟨a, done, pos, same⟩ := run entry ram first sep arg
+  have steps : guardSteps v = 0 := by unfold guardSteps; rw [if_neg (by omega)]
+  have next : Next text domain s l v pc d 36 a (onWire false arities.length (r.unread memory)) := by
+    cases choice : onWire false arities.length (r.unread memory) with
+    | invalid | complete =>
+      rw [choice, FirstOutcome, steps] at done
+      exact done
+    | routine id =>
+      rw [choice, FirstOutcome, steps] at done
+      obtain ⟨_, w, value, state, _, hit⟩ := done
+      exact ⟨w, state, value, hit⟩
+  refine ⟨a, next, ?_, same⟩
+  have eq (wire : Bytes) : wire.drop 1 = wire.drop (min 1 wire.length) := by
+    cases wire with
+    | nil => rfl
+    | cons id tail => rw [Nat.min_eq_left (by simp)]
+  rw [eq]
+  have := live.cursor
+  have := CSource.Reader.unread_length live
+  refine { data with reader := ?_ }
+  exact data.reader.after_read (Nat.min_le_right _ _) sep.reader.symm sep.program.symm
+    (by omega) (fun i rd sp => same i sp rd)
+
 /-- Start at batch_visit on a fresh BATCH scan. The successful
 release parse includes at least one record and the terminator. -/
 def SuccessfulScan (text : List Nat) (l : Site) : Prop :=
@@ -101,48 +154,11 @@ theorem FromEntry.batch (run : FromEntry text l)
     (code : ScanCode text l reader take) : SuccessfulScan text l := by
   intro s domain v m pc d p table memory arities banks rest r marks b
     entry ram h live data batch scan fresh dir bindings parsed
-  have first : First domain v m d pc :=
-    ⟨h, Or.inr (Or.inl batch), fun restore => by omega⟩
-  have sep := data.sep
-  have arg : Input domain (fromCaller v d) m memory r p arities.length false := by
-    have := h.top
-    have := h.fits 2
-    have := sep.reader
-    have count := dir.count
-    refine ⟨live, data.reader, data.header, fun _ => data.program, ?_, ?_, ?_, ?_, ?_⟩
-    · change base v+32 ≤ 2^64
-      omega
-    · exact fun i lo hi => h.stack i (by change base v+31 ≤ i at lo; omega)
-        (by change i < base v+31+1 at hi; omega)
-    · change base v+31 < v 11 ∨ v 11+24 ≤ base v+31
-      omega
-    · change v 14 &&& 1 = 0
-      rw [fresh]; decide
-    · intro next b loaded ordinary
-      have := count.field.stack
-      refine ⟨⟨count.field.fits, count.small, count.size, count.field.mapped⟩, count.field.cursor, ?_⟩
-      change d+1548 ≤ base v+31 ∨ base v+31 < d+1544
-      omega
+  obtain ⟨a, next, input, same⟩ :=
+    run.batchHead (arities := arities) entry ram h live data batch fresh dir.count
   obtain ⟨_, _, nonempty, records⟩ := read_records parsed
-  obtain ⟨a, done, pos, same⟩ := run entry ram first sep arg
-  have steps : guardSteps v = 0 := by unfold guardSteps; rw [if_neg (by omega)]
-  have next : Next text domain s l v pc d 36 a (onWire false arities.length (r.unread memory)) := by
-    cases choice : onWire false arities.length (r.unread memory) with
-    | invalid | complete =>
-      rw [choice, FirstOutcome, steps] at done
-      exact done
-    | routine id =>
-      rw [choice, FirstOutcome, steps] at done
-      obtain ⟨_, w, value, state, _, hit⟩ := done
-      exact ⟨w, state, value, hit⟩
-  have input : Operands domain v d p r.len a ((r.unread memory).drop 1) := by
-    cases wire : r.unread memory with
-    | nil => rw [wire] at records; contradiction
-    | cons id tail =>
-      rw [wire] at pos
-      exact arg.operands sep wire (by simpa using pos) same
   obtain ⟨u, z, saved, status, hit, suffix, kept⟩ :=
-    code.records batch scan h.stack arg.live (dir.keep same) next input (List.suffix_refl _)
+    code.records batch scan h.stack live (dir.keep same) next input (List.suffix_refl _)
       (fun empty => (nonempty empty).elim) (bindings.keep same) records
   exact ⟨u, z, saved, status, hit, suffix,
     fun i sp rd => (kept i sp rd).trans (same i sp rd)⟩
