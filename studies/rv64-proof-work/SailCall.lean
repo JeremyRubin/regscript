@@ -18,6 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
+import WalkDescriptorCalls
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -960,6 +961,14 @@ theorem span_reject {domain : Nat → Prop} {v r caller : Registers} {s : Cpu} {
       Preserved caller t ∧ t 10 = 0 ∧ WalkBatch.Preflight.SpanWrites v 0 a m :=
   body_spans.rejectReturn deque_exit replay_image batch_take args bounds hit frame
     count small reader widths first bad
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem descriptor_calls : WalkBatch.Preflight.FieldCalls code routineScanSite (callee 44) baseSite.byte := by
+  constructor
+  · intro p first op w; cases p <;> cases first <;> rfl
+  · intro p first; cases p <;> cases first <;> decide +kernel
+  · intro p first w; cases p <;> cases first <;> rfl
 
 end
 
