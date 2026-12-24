@@ -1,5 +1,5 @@
 import VerifierPreflight
-import WalkExecComparison
+import WalkExecNoWork
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -301,6 +301,34 @@ theorem deque_checked {domain : Nat → Prop} {caller : Registers} {s : Cpu}
           host program stream work.remaining.toNat).isSome) s :=
   (deque_main entry ram input space data).map
     (fun _ run => run.compare exec_finish input space closed counters remaining services host)
+
+open WalkBatch.Preflight in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_no_work {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width : Nat} {program : List UInt8}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (data : ArenaHeader m workspace slots width)
+    (separate : AwayFromWorkspace workspace slots width (caller 11) program.length)
+    (decision : preflightDecision program work = .inr dir) (nonempty : dir.main ≠ [])
+    (cost : ReleaseDirectory.parse program = some (dir, work.remaining.toNat))
+    (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
+    (debit : ∀ h (s : ReleaseMachine.State), s.remaining = 0 → (services h).debit 1 s = none)
+    (host : ReleaseMachine.Host) (stream : List UInt8) :
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites (dequeView caller) a (arenaReference (dequeView caller) caller m program work) ∧
+        FinishedPaths text domain back (dequeView caller) caller pc a routineScanSite workspace
+          slots width dir
+          (fun p => FreshProgram (dequeView caller) p (storageBytes dir) (caller 11) program.length)
+          (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+            work.remaining.toNat).isSome) s :=
+  (deque_main entry ram input space data).map
+    (fun _ run => run.noWork exec_finish walk_debit input space separate decision nonempty cost
+      services debit host stream)
 
 run_cmd auditExecution (allowPlatform := true)
 
