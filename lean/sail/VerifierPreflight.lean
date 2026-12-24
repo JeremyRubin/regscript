@@ -1,6 +1,6 @@
 import VerifierPackedPolicy
 import VerifierWalkIf
-import WalkSpanCode
+import WalkSpanReturn
 
 /-! The linked packed preflight step and both inlined scan loops. -/
 namespace RegScript.RV64.SailProof
@@ -112,6 +112,18 @@ theorem body_spans : WalkBatch.Preflight.BodySpans code routineScanSite 3198 := 
   · intro w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem span_preflight {domain : Nat → Prop} {v r : Registers} {s : Cpu} {m : RAM}
+    {program : List UInt8} {plan : NanoBase.DirectorySpans.Plan} {origin cost : Nat}
+    (input : WalkBatch.Preflight.AtBodies text domain s v r m routineScanSite
+      program origin dataAddress rodata plan)
+    (parsed : ReleaseLocations.parse program = some (plan,cost)) :
+    WalkBatch.Preflight.SpansScanned text domain s v r m routineScanSite
+      program origin dataAddress rodata (ReleaseLocations.directory program plan) :=
+  input.preflight verifier_image take_leaf body_spans main_span directory_loop routine_scan
+    main_scan walk_preflight parsed
 
 run_cmd auditExecution (allowPlatform := true)
 
