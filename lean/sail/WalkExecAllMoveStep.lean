@@ -29,6 +29,16 @@ theorem Scope.readByte {dir : ReleaseControl.Directory} {program : Bytes}
     omega
   exact ⟨eq, by rw [← eq]; exact Suspended.rest_after head⟩
 
+theorem Scope.readArgs {dir : ReleaseControl.Directory} {program args : Bytes}
+    (h : (k.reader dir pos (args ++ rest)).rest program = args ++ rest) :
+    (k.reader dir (pos+args.length) rest).rest program = rest := by
+  induction args generalizing pos with
+  | nil => exact h
+  | cons b args ih =>
+    have next := ih (pos := pos+1) (Scope.readByte h).2
+    rw [List.length_cons, show pos+(args.length+1) = pos+1+args.length by omega]
+    exact next
+
 theorem Metadata.store (old : Metadata e a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
