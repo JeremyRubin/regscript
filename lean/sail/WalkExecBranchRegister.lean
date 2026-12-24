@@ -23,18 +23,26 @@ open ReleaseBatch
 variable {caller : Registers} {back slots : Nat} {file : Register → Bytes} {flag : Bool}
 variable {ord : Option Nat} {site owner : Nat}
 
-theorem CallRegisters.control (regs : CallRegisters v m workspace width file)
+theorem CallRegisters.afterControl {depth : Nat} (regs : CallRegisters v m workspace width file)
     (arena : ArenaSpace domain v workspace slots width) (entry : DequeCaller domain v caller back)
-    (same : ControlWrites v a m) : CallRegisters v a workspace width file := by
+    (stack : workspace+workspaceSize slots width ≤ v 2-depth ∨ v 2+22576 ≤ workspace)
+    (same : ∀ k, (k < v 2-depth ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
+      (k < v 10+16 ∨ v 10+28 ≤ k) → (k < v 10+72 ∨ v 10+74 ≤ k) → a k = m k) :
+    CallRegisters v a workspace width file := by
   have := entry.high
   have := entry.top
   have := entry.machine
-  obtain ⟨stack, machine⟩ := arena.safe
+  have machine := arena.safe.2
   unfold workspaceSize at stack machine
   refine ⟨⟨(read_same _ _ ?_).trans regs.fields.pool,
     (read_same _ _ ?_).trans regs.fields.shadow, (read_same _ _ ?_).trans regs.fields.pointer,
     (read_same _ _ ?_).trans regs.fields.size⟩, regs.view.keep (fun i h => same i (by omega) (by omega) (by omega) (by omega))⟩
   all_goals intros; apply same <;> omega
+
+theorem CallRegisters.control (regs : CallRegisters v m workspace width file)
+    (arena : ArenaSpace domain v workspace slots width) (entry : DequeCaller domain v caller back)
+    (same : ControlWrites v a m) : CallRegisters v a workspace width file :=
+  regs.afterControl arena entry arena.safe.1 same
 
 theorem CallRegisters.branchSource (regs : CallRegisters v m workspace width file)
     (code : SourceOp.RegisterCode (loadLinked text 0) source) (small : sel.toNat < 15)

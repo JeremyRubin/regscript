@@ -32,7 +32,8 @@ theorem firstRAM.bankView (data : BankStorage v m dir.banks dir.bankBytes)
     (outside : OutsideDeque v storage (storageBytes dir))
     (room : storage+storageBytes dir ≤ 2^64)
     (zeroed : arrayFlag dir = true → Cleared domain a storage (storageBytes dir) ∧
-      AwayFromWorkspace workspace slots width storage (storageBytes dir))
+      AwayFromWorkspace workspace slots width storage (storageBytes dir) ∧
+      (storage+storageBytes dir ≤ v 2-704 ∨ v 2+22576 ≤ storage))
     (pool : readLE (firstRAM v a workspace count storage p n) 8 (v 10+352) = poolBase v) :
     BankView domain v (firstRAM v a workspace count storage p n)
       (readLE m 8 (v 2+9744)) storage (initialBanks dir.banks) := by
@@ -47,10 +48,10 @@ theorem firstRAM.bankView (data : BankStorage v m dir.banks dir.bankBytes)
     rw [firstRAM, execRAM.keep (by omega) (by omega),
       storageRAM.keep (by omega) (by omega) (by omega), same k lo hi]
   · intro flag
-    obtain ⟨⟨bound, mapped, zero⟩, away⟩ := zeroed flag
+    obtain ⟨⟨bound, mapped, zero⟩, away, stack⟩ := zeroed flag
     have := outside.1
     unfold AwayFromWorkspace at away
-    refine ⟨bound, mapped, ?_⟩
+    refine ⟨⟨bound, mapped, ?_⟩, stack⟩
     intro k lo hi
     rw [firstRAM, execRAM.keep (by omega) (by omega),
       storageRAM.keep (by omega) (by omega) (by omega), zero k lo hi]

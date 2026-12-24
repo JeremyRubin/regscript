@@ -30,7 +30,8 @@ theorem BankStorage.initial (data : BankStorage v m dir.banks dir.bankBytes)
     (arena : readLE a 8 (v 2+9768) = storage)
     (outside : OutsideDeque v storage (storageBytes dir))
     (room : storage+storageBytes dir ≤ 2^64)
-    (clear : arrayFlag dir = true → Cleared domain a storage (storageBytes dir)) :
+    (clear : arrayFlag dir = true → Cleared domain a storage (storageBytes dir) ∧
+      (storage+storageBytes dir ≤ v 2-704 ∨ v 2+22576 ≤ storage)) :
     BankView domain v a (readLE m 8 (v 2+9744)) storage (initialBanks dir.banks) := by
   intro z t writes machine scratch
   have := entry.fits 2
@@ -71,7 +72,7 @@ theorem BankStorage.initial (data : BankStorage v m dir.banks dir.bankBytes)
   rw [if_neg declared] at tableZero
   have flag : arrayFlag dir = true := by
     simpa [arrayFlag, residentBanks, declared] using array
-  obtain ⟨fits, mapped, zero⟩ := clear flag
+  obtain ⟨⟨fits, mapped, zero⟩, stack⟩ := clear flag
   refine ⟨tableZero, fits, mapped, ?_⟩
   intro k lo hi
   change k < storage+storageBytes dir at hi

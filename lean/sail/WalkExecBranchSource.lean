@@ -74,7 +74,7 @@ theorem AtRange.sourceIf
     code linked entry deep room head read (by
       intro w a source args call change access
       rw [ordinal]
-      exact ⟨_, BankView.branchSource (banks.control change) (regs.control arena entry change)
+      exact ⟨_, BankView.branchSource (banks.keep change.range) (regs.control arena entry change)
         access arena entry endPtr args call, rfl⟩)
   rw [model.sourceIf ids (ifs frames) cur.pos read, ← balance]
   by_cases empty : work.remaining.toNat = 0
@@ -89,7 +89,7 @@ theorem AtRange.sourceIf
     rw [selected] at result
     obtain ⟨a, same, active, next⟩ := result
     refine ⟨a, same, active.trans ordinal, next, regs.control arena entry same,
-      banks.control same, unit_remaining empty, ?_⟩
+      banks.keep same.range, unit_remaining empty, ?_⟩
     rw [counter]
     exact (UInt32.ofNat_add _ _).symm
 

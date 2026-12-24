@@ -30,7 +30,8 @@ structure FreshSources (domain : Nat → Prop) (v : Registers) (storage : Nat)
   fresh : FreshRegisters v storage (storageBytes dir) origin n addr len workspace slots width
   room : storage+storageBytes dir ≤ 2^64
   arrays : arrayFlag dir = true →
-    storage+storageBytes dir < 2^64 ∧ Mapped domain (storageBytes dir) storage
+    storage+storageBytes dir < 2^64 ∧ Mapped domain (storageBytes dir) storage ∧
+      (storage+storageBytes dir ≤ v 2-704 ∨ v 2+22576 ≤ storage)
 
 theorem firstRAM.allocatedBanks {origin len : Nat}
     (data : BankStorage v m dir.banks dir.bankBytes)
@@ -55,8 +56,8 @@ theorem firstRAM.allocatedBanks {origin len : Nat}
   intro flag
   rw [backing, if_pos flag] at plan
   cases plan
-  obtain ⟨bound, mapped⟩ := fresh.arrays flag
-  exact ⟨⟨bound, mapped, fun _ lo hi => allocationRAM.zeroed live lo hi⟩, fresh.fresh.2⟩
+  obtain ⟨bound, mapped, gap⟩ := fresh.arrays flag
+  exact ⟨⟨bound, mapped, fun _ lo hi => allocationRAM.zeroed live lo hi⟩, fresh.fresh.2, gap⟩
 
 end Preflight
 
