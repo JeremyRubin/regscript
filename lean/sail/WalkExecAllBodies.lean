@@ -1,0 +1,93 @@
+import WalkExecAllArguments
+import WalkExecAllBank
+
+/-! Expose only funded call bodies and selected bank operations.
+  A failed record debit exits through the linked cleanup path and
+  does not require a hypothesis about argument handling. -/
+namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+open ReleaseBatch ReleaseControl
+
+open Verifier BatchId CSource.Charge Native.Execute
+
+variable {e : Main} {k : Scope} {pos cursor fee : Nat} {b id arity kind : UInt8}
+  {bs next rest : Bytes} {s : Cpu} {a z : RAM} {w : Registers} {work : Work} {calls : UInt32}
+  {st : State} {inv : DataInvariant} {effects : ReleaseControl.Effects State} {defs : List Routine}
+  {l : Site} {policy take reader byte slice product bank : Nat} {atom : ReleaseControl.Atom}
+  {args : List Arg}
+
+variable {lengths storage loops : Nat} {tail : Bytes}
+
+abbrev CellStep (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
+    (defs : List Routine) (k : Scope) (pos : Nat) (tail rest : Bytes)
+    (atom : ReleaseControl.Atom) (st : State) (s : Cpu) :=
+  let inv := invariant e (Cells e lengths storage)
+  Run (e.model inv effects defs) s
+    (runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos (dispatchState st) atom)
+    (e.live inv k (pos+1+tail.length-rest.length) rest)
+
+structure SpecialBodies (e : Main) (lengths storage : Nat)
+    (effects : ReleaseControl.Effects State) (defs : List Routine) (l : Site) (bankPC : Nat) : Prop where
+  call : ∀ {k pos b id arity bs args next atom rest st s a z work calls cursor w},
+    (arities e.dir)[UInt8.toNat id]? = some arity →
+    readArgs e.dir.cursorBanks.length arity.toNat bs = some (args,next) →
+    AfterRecord e.dir id args next b atom rest →
+    Paid e (invariant e (Cells e lengths storage)) k pos b (id::bs) st s a z work calls cursor w →
+    (b = 0x5d → (dispatchState st).remaining ≠ 0) →
+    Arguments e l defs k pos b id arity bs (dispatchState st) s a (Batch.unitCost work) (calls+1) →
+    CellStep e lengths storage effects defs k pos (id::bs) rest atom st s
+  bank : ∀ {k pos b kind bs id age rest st s a z work calls cursor w m},
+    b.toNat / 16 = 11 → b.toNat % 16 < 15 → 64 ≤ kind.toNat ∧ kind.toNat ≤ 166 →
+    bankFrame e.dir.cursorBanks (b.toNat%16) kind.toNat bs =
+      some (.special (.bank (b.toNat%16) kind.toNat id age) rest) →
+    Paid e (invariant e (Cells e lengths storage)) k pos b (kind::bs) st s a z work calls cursor w →
+    BeforeArgs e.v m a →
+    BankEntry e bankPC k pos b kind bs s w m (Batch.unitCost work) (calls+1) →
+    CellStep e lengths storage effects defs k pos (kind::bs) rest
+      (.bank (b.toNat%16) kind.toNat id age) st s
+
+theorem SpecialBodies.step (bodies : SpecialBodies e lengths storage effects defs l bank)
+    (address : e.addr = 0x1b078)
+    (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
+    (packed : PackedCode e.text e.start byte policy slice product bank)
+    (guard : Batch.Guard (loadLinked e.text 0) l)
+    (invoke : Batch.Invoke e.text l) (execute : Batch.Execute (loadLinked e.text 0) l)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
+    (inputs : ArgSpace e.domain e.v e.workspace e.width (e.caller 11) e.program.length)
+    (decision : preflightDecision e.program e.budget = .inr e.dir)
+    (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
+    (ready : definitionsUsing frame e.dir = some (.ready defs))
+    (meter : UnitDispatch effects)
+    (read : frame e.dir none loops b tail = some (.special atom rest)) :
+    PaidStep e (invariant e (Cells e lengths storage)) effects defs k pos b tail
+      (fun u => runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos u atom)
+      (e.live (invariant e (Cells e lengths storage)) k (pos+1+tail.length-rest.length) rest) := by
+  cases decodeSpecial read with
+  | call lookup args after =>
+    intro st s a z work calls cursor w paid
+    have run := paid.arguments code guard invoke execute entry inputs decision parsed ready
+      lookup after.header
+    split at run
+    · rename_i short
+      have fail := after.reject (defs := defs) (k := k) (pos := pos) (st := dispatchState st)
+        meter (by simp [invokeRecord, recordArgs, short])
+      simp only [fail]
+      exact Link.ThroughMoves.done run
+    rename_i enough
+    exact bodies.call lookup args after paid (fun batch depleted => enough ⟨batch, depleted⟩) run
+  | bank family dst range operand =>
+    intro st s a z work calls cursor w paid
+    obtain ⟨m, writes, hit⟩ := paid.enterBank address packed entry space family dst range
+    exact bodies.bank family dst range operand paid writes hit
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
