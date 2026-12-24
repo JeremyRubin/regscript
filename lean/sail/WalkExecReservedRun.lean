@@ -3,7 +3,7 @@ import WalkExecCallHeader
 
 /-! Advance the active cursor across a complete reserved effect.
   Keep all machine state outside the work and dispatch counters,
-  and re-enter the walker directly when there are no suspended calls. -/
+  and stop at the return driver with all suspended calls intact. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -66,22 +66,6 @@ theorem AtWalk.reserved
   exact (writes k (by omega) cursor).trans
     ((Batch.update_outside _ _ _ _ k (by rw [step.call.machine]; exact fee)).trans
       (header k (by omega) cursor))
-
-theorem AtWalk.reservedMain
-    (walk : AtWalk text domain s v caller pc m site start owner program count addr bytes
-      work calls cur [])
-    (headers : Headers text bytes addr start) (layout : Layout text start l)
-    (code : EffectCode text bytes addr start policy)
-    (handler : PolicyOp.ReserveCode text bytes addr policy take)
-    (driver : DriverCode text site start l)
-    (entry : DequeCaller domain v caller pc)
-    (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
-    (head : cur.rest program = b::x::bs) (op : IsReserved b) (funded : work.remaining.toNat ≠ 0) :
-    ∃ a, ReadStep v a m ∧ AtWalk text domain s v caller pc a site start owner program count
-      addr bytes (Batch.unitCost work) (calls+1) ((cur.afterId program).afterId program) [] := by
-  obtain ⟨a, same, loop, state⟩ :=
-    walk.reserved headers layout code handler driver entry space head op funded
-  exact ⟨a, same, loop.noCalls driver.entry driver.image entry state.driver.stack.count, state⟩
 
 end Preflight
 
