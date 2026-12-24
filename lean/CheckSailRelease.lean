@@ -1,5 +1,5 @@
 import RegScript.CSourceReleaseBody
-import InputPublic
+import InputCaller
 import VerifierFirstCall
 import VerifierReserved
 import VerifierMetered
@@ -355,6 +355,14 @@ theorem release_receipt {v : Registers} {m a : RAM} {st : ReleaseMachine.State}
   simp only [addCounter, zero, calls, blocks, add, cast]
   rfl
 
+/-- The observable pooled return. On failure the balance is zero. -/
+def PooledAnswer (domain : Nat → Prop) (s : Cpu) (r : Registers)
+    (result : Option PooledEntry.Receipt) :=
+    ∃ fuel t regs a, Link.Runs text fuel s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
+      Preserved r regs ∧ regs 10 = result.isSome.toNat ∧ Covers t a domain ∧
+      readLE a 4 (r 15) = ((result.map PooledEntry.Receipt.remaining).getD 0).toNat ∧
+      (r 16 ≠ 0 → ∀ receipt, result = some receipt → readReceipt a (r 16) = receipt)
+
 open Verifier.Pooled in
 /-- Use the deque result after free. Compare the balance and the optional
     public output all the way through both returns. The input and pooled
@@ -372,10 +380,7 @@ theorem pooled_after_deque {domain : Nat → Prop} {s : Cpu} {r w : Registers}
     (workspace : readLE m 8 (base+32) = p) (resident : Input.Resident domain base p m) :
     let result := if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry)
       else none
-    ∃ fuel t regs a, Link.Runs text fuel s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
-      Preserved r regs ∧ regs 10 = result.isSome.toNat ∧ Covers t a domain ∧
-      readLE a 4 (r 15) = ((result.map PooledEntry.Receipt.remaining).getD 0).toNat ∧
-      (r 16 ≠ 0 → ∀ receipt, result = some receipt → readReceipt a (r 16) = receipt) := by
+    PooledAnswer domain s r result := by
   obtain ⟨fuel, t, regs, a, run, ready, preserved, bit, ram, post⟩ :=
     h.run deque fixed workspace resident
   have body (st : ReleaseMachine.State) (eq : answer = some st) :
@@ -408,6 +413,40 @@ theorem pooled_after_deque {domain : Nat → Prop} {s : Cpu} {r w : Registers}
     rw [first, copied 4 (by decide), copied 8 (by decide),
       copied 12 (by decide), copied 16 (by decide)]
   contradiction
+
+open Verifier.Pooled in
+/-- On a successful source main, both frame contracts are needed only
+    at deque entry. Recover them from the write bounds and require the
+    host free call to preserve the live caller data. -/
+theorem pooled_source_return {domain : Nat → Prop} {s : Cpu} {r w : Registers}
+    {m : RAM} {base p owner size : Nat} {st : ReleaseMachine.State}
+    (entry : PooledEntry.Receipt)
+    (machine : w 10 = base+64)
+    (zero : readLE m 4 (w 10+24) = 0) (calls : readLE m 4 (w 10+28) = 0)
+    (blocks : readLE m 4 (w 10+32) = 0)
+    (frame : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
+    (workspace : readLE m 8 (base+32) = p) (resident : Input.Resident domain base p m)
+    (space : Input.Separate base p owner size)
+    (done : ResultAtFree text domain s (dequeView w) w (inputBase+282) routineScanSite
+      owner p size m ⟨entry.spent, entry.remaining⟩ (some st)) :
+    let v := dequeView w
+    ∃ fuel u a, Link.AtPC text domain s fuel 49159 u a ∧
+      u 10 = owner ∧ u 1 = address (routineScanSite+266) ∧
+      ∀ back t z, Ready back t (ptr (routineScanSite+266)) → Covers back z domain → Restores u t →
+        (∀ k, v 2+20544 ≤ k → k < v 2+22576 → z k = a k) →
+        (∀ k, v 10+16 ≤ k → k < v 10+36 → z k = a k) →
+        Input.CallerMemory base p a z →
+        PooledAnswer domain back r
+          (if Input.workspaceOK m p then some (ReleaseInterpreter.bodyReceipt entry st) else none) := by
+  obtain ⟨fuel, u, a, hit, arg, link, kept, resume⟩ := done.resume
+  refine ⟨fuel, u, a, hit, arg, link, ?_⟩
+  intro back t z ready ram abi spills receipt host
+  obtain ⟨deque, words⟩ := resume back t z ready ram abi spills receipt
+  have preserved := (space.caller fixed.sp machine (kept rfl)).trans host
+  obtain ⟨pointer, data, status⟩ := preserved.finish workspace resident
+  rw [← status]
+  exact pooled_after_deque (answer := some st) entry machine zero calls blocks
+    deque words (preserved.pooled frame) fixed pointer data
 
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
@@ -459,6 +498,7 @@ end
 
 #print axioms release_receipt
 #print axioms pooled_after_deque
+#print axioms pooled_source_return
 #print axioms release_sources
 #print axioms release_metered
 #print axioms release_reserved_call
