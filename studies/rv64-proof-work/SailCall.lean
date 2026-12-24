@@ -19,6 +19,7 @@ import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
 import WalkExecRoute
+import WalkExecBatchVisit
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1368,6 +1369,25 @@ theorem deque_dispatch {domain : Nat → Prop} {caller : Registers} {s : Cpu}
           (WalkBatch.bodyCost work cost) calls) s :=
   (deque_main entry ram input space data).map
     (fun _ run => run.funded walk_headers input space apart decision head parsed funded initial)
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem exec_return : WalkBatch.Preflight.ReturnCode code routineScanSite := by
+  constructor <;> intro op w <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem exec_batch : WalkBatch.Preflight.BatchContinue code routineScanSite site := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem exec_driver : WalkBatch.Preflight.DriverCode text routineScanSite walkStart site :=
+  ⟨replay_image, exec_entry, exec_return, exec_batch, first_id, exec_exit, deque_exit⟩
 
 end
 

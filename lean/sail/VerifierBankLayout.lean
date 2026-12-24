@@ -1,5 +1,6 @@
 import VerifierPreflight
 import WalkExecRoute
+import WalkExecBatchVisit
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -357,6 +358,25 @@ theorem deque_dispatch {domain : Nat → Prop} {caller : Registers} {s : Cpu}
           (WalkBatch.bodyCost work cost) calls) s :=
   (deque_main entry ram input space data).map
     (fun _ run => run.funded walk_headers input space apart decision head parsed funded initial)
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem exec_return : WalkBatch.Preflight.ReturnCode code routineScanSite := by
+  constructor <;> intro op w <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem exec_batch : WalkBatch.Preflight.BatchContinue code routineScanSite batchId := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem exec_driver : WalkBatch.Preflight.DriverCode text routineScanSite walkStart batchId :=
+  ⟨verifier_image, exec_entry, exec_return, exec_batch, batch_first, exec_exit, deque_exit⟩
 
 run_cmd auditExecution (allowPlatform := true)
 
