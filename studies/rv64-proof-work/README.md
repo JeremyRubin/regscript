@@ -227,6 +227,13 @@ a connected execution through the imports when requested backing is
 available. The relink experiment checks the individual segments in
 both layouts. This public theorem uses the release layout.
 
+The [full-state proof](../../lean/sail/WalkExecAllRelease.lean)
+connects local handler lemmas to the same public observation.
+[Induction over a scanned range](../../lean/sail/WalkExecAllRange.lean)
+accounts for every branch and loop visit, so each new handler only
+proves one step from the funded cursor. The [coverage table](../../lean/sail/README.md#how-much-of-the-full-opcode-replay-is-linked)
+separates the completed steps from the remaining hypotheses.
+
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can
 each contain reserved pairs. The proof follows the return stack,

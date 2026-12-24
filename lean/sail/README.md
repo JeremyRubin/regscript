@@ -381,11 +381,48 @@ mode byte, a zero count, more matches than the remaining space can
 hold at three bytes each, or nonzero reserved mode bits return false.
 [`zstdMalformedSequence`](ZstdSequenceDirect.lean) proves that return
 from the decoder entry for the [corresponding wire bytes](ZstdSequenceWire.lean).
-On a valid header the block proof reaches the first literal-length table call with
-the [checked arguments](ZstdSequenceModes.lean). The branch after
-that call assumes the stated ABI and stack preservation. Building the
-tables, executing sequences, Huffman, P2 and the connection to the
-pooled verifier remain open.
+A valid header supplies the [arguments](ZstdSequenceModes.lean) of the
+first literal-length table call. The linked proofs cover all four mode
+branches to different depths.
+
+| Mode | What the proof establishes |
+| --- | --- |
+| Predefined | [Transfer to the builder](ZstdTableDelegates.lean) with the linked constants. Resuming the caller needs the builder's return contract. |
+| Single symbol | [Reject a missing or out-of-range symbol](ZstdTableRun.lean), or install the table for a symbol below 36 and resume the block. |
+| Compressed | [Enter the FSE reader](ZstdFseRun.lean) and return failure for missing input or an excessive accuracy log. |
+| Repeat | [Reject reuse](ZstdTableReuse.lean) when the previous table flag is clear. |
+
+General FSE construction, sequence execution, Huffman, P2 and the
+connection to the pooled verifier remain open.
+
+## How much of the full opcode replay is linked?
+
+The [public comparison](../CheckSailRelease.lean) has two ways to
+supply `SupportedMain`. The [byte classifier](WalkExecProgramBytes.lean)
+is sufficient for a supported program. For the 520-byte backend,
+`SupportedMain.ofBodies` instead takes [local handler proofs](WalkExecAllRelease.lean).
+This second route is conditional. The remaining hypotheses are ordinary
+Lean arguments, so an axiom audit alone cannot tell you which handlers
+are complete.
+
+[Range induction](WalkExecAllRange.lean) splits a successful scan at
+each frame. It carries the current release state, actual Sail CPU,
+[receipt and saved ranges](WalkExecAllState.lean). Each handler must
+reach the next cursor or return through failure cleanup. A handler
+never has to prove the rest of the program. The scan supplies depth
+bounds and both branch extents. The [IF selection](WalkExecAllBranch.lean),
+[one-time loop charge](WalkExecAllLoop.lean) and [three return rules](WalkExecAllReturn.lean)
+use the linked walker. The [dispatch debit](WalkExecAllDispatch.lean)
+handles exhaustion before any funded handler proof is needed.
+
+| Instruction | Linked result and remaining work |
+| --- | --- |
+| VERIFY, RES1, RES2 | [Complete local execution](WalkExecAllFlags.lean), including failed reads and short budgets. |
+| MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankStore.lean), missing operands and self-copies. |
+| MOVE to destination 15 | [Transfer to the bank-zero push](WalkExecMovePush.lean). Updating the queue and proving its new contents remain open. |
+| Other ordinary operations | [Classified by family](WalkExecAllOrdinary.lean). The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies linked slice, product and policy entries. The selected bodies still need proofs. |
+| Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
+| Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
 
 ## How does packed batch dispatch use a reader?
 

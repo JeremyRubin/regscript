@@ -228,7 +228,19 @@ The following paths have proofs of execution for their stated inputs.
   The next instruction sees the file left by the selected IF arm or
   the preceding loop visit. A [missing source](sail/WalkExecMoveMissing.lean)
   rejects before charging for a span, including when a bank slot is
-  absent. Successful bank copies and writes to banks remain open.
+  absent. This describes the byte classifier's coverage.
+* [Full-state replay](sail/WalkExecAllRelease.lean) is a second,
+  conditional route to the public comparison. `LinkedBodies` requires
+  520-byte register cells and supplies the missing handler proofs.
+  [Main induction](sail/WalkExecAllRange.lean) covers every scanned
+  frame and [linked control](sail/WalkExecAllHandlers.lean) supplies
+  IF and REPEAT entry and return. [Register MOVE](sail/WalkExecAllMove.lean)
+  covers every selector, including successful bank reads. Destination
+  15 pushes onto bank zero. The push, [other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
+  and [funded calls and bank operations](sail/WalkExecAllBodies.lean)
+  remain premises. [Record selection](sail/WalkExecAllArguments.lean)
+  uses the scanned arity and mask and checks the extra BATCH debit.
+  The theorem does not yet establish execution of all opcodes.
 * [Direct compact Zstd](sail/ZstdInvoke.lean) reaches the block call
   on a matching prefix for positive requests up to 128 KiB with
   nonnull work and output. A [mismatch](sail/ZstdMismatch.lean)
@@ -250,11 +262,14 @@ The following paths have proofs of execution for their stated inputs.
   [header proof](sail/ZstdSequenceRun.lean) covers count decoding,
   capacity, mode validation and the first literal-length table call.
   [Malformed sequence headers](sail/ZstdSequenceDirect.lean) in this
-  class return false from the direct decoder. The branch after the
-  table call assumes a return with the specified saved
-  registers and live stack. The [block continuation](sail/ZstdAfterBlock.lean)
+  class return false from the direct decoder. The first table
+  [single-symbol case](sail/ZstdTableRun.lean) covers installation
+  and rejection. A [missing previous table](sail/ZstdTableReuse.lean)
+  or [invalid FSE log](sail/ZstdFseRun.lean) rejects. The
+  [predefined builder call](sail/ZstdTableDelegates.lean) still
+  needs a return contract. The [block continuation](sail/ZstdAfterBlock.lean)
   also needs an ABI-preserving return and intact live frame bytes.
-  Table construction, sequence execution, Huffman, P2 and transport
+  General FSE construction, sequence execution, Huffman, P2 and transport
   integration remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
