@@ -4,6 +4,7 @@ import BatchExecute
 import WalkScan
 import WalkLoopScan
 import WalkLoopRun
+import BaseFixed
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -319,6 +320,45 @@ theorem walk_loop_push : WalkBatch.PushLoop code walkStart := by
 
 theorem walk_repeat : WalkBatch.LoopStep text walkStart site.reader :=
   ⟨walk_loop, walk_body_cost, walk_loop_push, walk_resume⟩
+
+def baseSite : Base.Site := ⟨walkStart+742, site.reader, callee 75⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem base_select : Base.Select code baseSite := by
+  constructor
+  · intro op v; rfl
+  · constructor <;> intro op w <;> rfl
+  · constructor <;> intro op w <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem base_pop : Link.Epilogue code (baseSite.start+78) 32 Base.slots := by
+  intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem base_fixed : Base.Fixed code baseSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem base_widths {domain : Nat → Prop} {m : RAM}
+    (rom : Link.Rodata domain dataAddress rodata m) : Base.Widths domain m :=
+  Base.Widths.of_rodata rom (by decide +kernel) (by
+    unfold Base.width
+    rw [CSource.BaseScan.widths]
+    decide +kernel)
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem base_skip : Base.Skip code baseSite := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
 
 end
 
