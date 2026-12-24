@@ -1,7 +1,7 @@
 import VerifierBatch
 import WalkScan
 import WalkPreflight
-import WalkDebit
+import WalkFlat
 
 /-! Instantiate the packed header paths at the release walk_step. -/
 namespace RegScript.RV64.SailProof
@@ -106,6 +106,19 @@ theorem walk_debit : WalkBatch.Debit code walkStart := by
   constructor
   · intro op w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_marker : WalkBatch.Marker code walkStart := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro w; rfl
+
+theorem walk_flat : WalkBatch.Flat text walkStart :=
+  ⟨verifier_image, walk_entry, walk_marker, walk_debit, walk_pop⟩
 
 run_cmd auditExecution (allowPlatform := true)
 
