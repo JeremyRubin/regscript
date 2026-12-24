@@ -422,10 +422,21 @@ handles exhaustion before any funded handler proof is needed.
 | --- | --- |
 | VERIFY, RES1, RES2 | [Complete local execution](WalkExecAllFlags.lean), including failed reads and short budgets. |
 | MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankStore.lean), missing operands and self-copies. |
-| MOVE to destination 15 | [Transfer to the bank-zero push](WalkExecMovePush.lean). Updating the queue and proving its new contents remain open. |
-| Other ordinary operations | [Classified by family](WalkExecAllOrdinary.lean). The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies linked slice, product and policy entries. The selected bodies still need proofs. |
+| MOVE to destination 15 | [Complete bank-zero push](WalkExecAllPushBody.lean), including a full queue, width mismatch and reads from the queue being extended. |
+| Base operations | The [11 linked routes](WalkExecAllBaseBodies.lean) reach the first operand branch or call. Each continuation still owes the result. |
+| Constants | [Literal and string dispatch](WalkExecAllConstant.lean) reaches policy or the four-unit debit. The remaining reads, charges and writes are open. |
+| Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies linked slice, product and policy entries. The selected bodies still need proofs. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
+
+The [bank row invariant](WalkExecPushRows.lean) ties each logical bank
+to the scanned descriptor, storage address and current count. A funded
+MOVE to destination 15 selects the next free slot. Its [length store](WalkExecAllPushBorrow.lean)
+leaves the source intact even when the source is a live value in the
+same circular queue. The [linked writer](PushRun.lean) copies the bytes
+and increments the count. [Later reads](WalkExecAllPushBanks.lean) see
+both the appended value and all previously live values. This proof uses
+the host contract for `memmove`. It does not cover overwriting pushes.
 
 ## How does packed batch dispatch use a reader?
 
@@ -726,8 +737,8 @@ the saved stack region. Failure promises no machine receipt.
 and both verdicts for mains in this subset from deque entry to the
 pooled caller. It assumes authentication and the initial program debit
 have already taken place. The [write bounds](WalkExecCallerBytes.lean) exclude
-the mutable machine, the deque stack, the workspace tables, the register payloads and
-any allocated backing. From those bounds the proof recovers the
+the mutable machine, the deque stack, the workspace tables, the
+register payloads and the resident or allocated bank arena. From those bounds the proof recovers the
 [caller frames](InputCaller.lean) and workspace fields needed at
 return. The allocator must keep new storage disjoint from both
 caller frames and the public receipt. The host must preserve live
@@ -749,7 +760,9 @@ On failure [all 20 output bytes remain zero](InputReceiptBytes.lean).
 The deque theorem starts with the output cleared. The public theorem
 [derives that fact](InputPrefixMemoryOutput.lean) from the linked stores.
 The receipt must be separate from the balance, stack, program, read-only
-data and the first `4080 + 15 * width` bytes of the workspace.
+data and the entire workspace, including its resident slots. The
+[workspace bound](InputDebitLayout.lean) keeps the one-past address
+representable in a 64-bit register.
 
 [Packed MOVE](WalkExecStoreRun.lean) reads a destination in the low
 nibble of the header, kind `0x15` and a selector. Destinations 0–14

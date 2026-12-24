@@ -233,6 +233,9 @@ connects local handler lemmas to the same public observation.
 accounts for every branch and loop visit, so each new handler only
 proves one step from the funded cursor. The [coverage table](../../lean/sail/README.md#how-much-of-the-full-opcode-replay-is-linked)
 separates the completed steps from the remaining hypotheses.
+For MOVE, all 16 destinations now have a linked step at width 520.
+The [push case](../../lean/sail/WalkExecAllPushBody.lean) also proves
+that later source reads observe the appended value.
 
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can

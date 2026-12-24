@@ -201,8 +201,9 @@ The following paths have proofs of execution for their stated inputs.
   [the first dispatch](sail/WalkExecSpent.lean).
   Success publishes all five requested words. Failure zeroes the balance
   and [all 20 output bytes](sail/InputReceiptBytes.lean). The receipt
-  must avoid the balance, stack, program, read-only data and first
-  `4080 + 15 * width` workspace bytes. The public layout reserves
+  must avoid the balance, stack, program, read-only data and the whole
+  workspace, including resident bank storage. The workspace end
+  pointer must fit in 64 bits. The public layout reserves
   23,344 bytes below the input frame. Linked constants may lie on
   either side of the stack and caller state. Overflow cleanup and
   external providers remain open.
@@ -240,7 +241,11 @@ The following paths have proofs of execution for their stated inputs.
   frame and [linked control](sail/WalkExecAllHandlers.lean) supplies
   IF and REPEAT entry and return. [Register MOVE](sail/WalkExecAllMove.lean)
   covers every selector, including successful bank reads. Destination
-  15 pushes onto bank zero. The push, [other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
+  15 [pushes onto bank zero](sail/WalkExecAllPushBody.lean). The proof
+  checks capacity and width, preserves the borrowed bytes across the
+  length store, and [rebuilds the bank view](sail/WalkExecAllPushBanks.lean)
+  after the copy and count update. This includes the implicit queue
+  with a separate length table. [Other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
   and [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
   uses the scanned arity and mask and checks the extra BATCH debit.
