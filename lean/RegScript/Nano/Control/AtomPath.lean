@@ -44,9 +44,9 @@ theorem Covers.loop (h : Covers q os (.loop last w body::xs)) (ord : Nat) : Cove
   simpa using h (inner++[ord]) pc a extended
 
 def Located (d : Directory) (definition : Bool) (origin : Nat) : Permit := fun os pc a =>
-  if definition then ∃ wire∈d.routines,∃ r,routine d wire=some r ∧
+  if definition then ∃ wire,(origin,wire)∈d.starts.2.zip d.routines ∧ ∃ r,routine d (origin,wire)=some r ∧
     ∃ inner outer,os=inner++outer ∧ At (pc-origin) a inner.reverse r.code
-  else ∃ code,ReleaseControl.scan d false d.main=.code code ∧ At (pc-origin) a os.reverse code
+  else ∃ code,ReleaseControl.scan d none d.main=.code code ∧ At (pc-origin) a os.reverse code
 
 private def prepend (rev : List Instr) : Parsed → Parsed
   | .code xs => .code (rev.reverse++xs)

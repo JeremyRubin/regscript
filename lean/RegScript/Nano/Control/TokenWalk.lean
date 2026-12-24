@@ -8,14 +8,17 @@ open ProgramTokens ReleaseControl
 private def atom (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs off : Nat) (s : σ) : Atom → Option σ
   | .ordinary h args => e.ordinary ords off h args s
   | .bank dst kind id age => e.bank ords dst kind id age s
-  | .call id => call ords ifs id s
-  | .batch b => Batch.execute {
-      debit := e.debit, peek := e.peek, write := e.write, dispatch := e.dispatch,
-      call := fun id ord => call (ord::ords) ifs id } b s
+  | .call d => do
+    let work ← Batch.args (callEffects e call ords ifs) d.banks d.target.arguments 0 s
+    let result ← call ords ifs d.target.id work
+    return match d.restore with
+      | none => result
+      | some mask => e.restore mask s result
+  | .batch b => Batch.execute (callEffects e call ords ifs) b s
 
 theorem atom_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs off : Nat) (s : σ) (a : Atom) :
     atom e call ords ifs off s a = runAtom e call ords ifs off s a := by
-  cases a <;> first | rfl | exact Batch.execute_eq ..
+  cases a <;> simp only [atom, runAtom, runDirect, Batch.args_eq, Batch.execute_eq] <;> rfl
 
 /-- Execute validated byte intervals. Only the taken IF arm executes.
 The lexical scanner depth and inherited runtime ordinals are distinct
