@@ -96,6 +96,31 @@ theorem residentInput (h : LiteralEntry domain v m body)
   · rw [call.output]; exact layout.pos
   rw [call.output]; exact layout.tape
 
+theorem Written.finish {tag : Nat} {z : RAM} {t : Registers}
+    (written : Written u (frameRAM v a) z (v 13) tag) (h : LiteralEntry domain v m body)
+    (link : v 1 = address pc) (args : Arguments v w 8532) (frame : ReturnFrame v w m (frameRAM v a))
+    (call : BlockCall v w u a 8570) (count : literalCount u (frameRAM v a) = n)
+    (same : Preserved u t) (ok : t 10 = 1) (returned : Link.AtPC text domain s fuel 8689 t z) :
+    ∃ r, Preserved v r ∧ r 10 = (decide (n = v 14)).toNat ∧
+      Link.AtPC text domain s (fuel+29) pc r z := by
+  have := h.top
+  have := h.innerTop
+  have := h.outputAbove
+  have keep : ∀ i, live v i → z i = frameRAM v a i := by
+    intro i liveByte
+    unfold live at liveByte
+    apply written.keep i
+    · rw [call.sp]; omega
+    · omega
+    rw [call.output]; omega
+  obtain ⟨r, intact, result, done⟩ :=
+    zstdAfterBlock h.toDirectEntry link args frame call same keep returned
+  have actual := written.pos.trans count
+  rw [call.output] at actual
+  change readLE z 4 (stack v+16) = n at actual
+  rw [blockResult, ok, if_neg (by decide), actual] at result
+  exact ⟨r, intact, result, done⟩
+
 end Block
 
 theorem zstdRepeatResult (entry : Ready s v (ptr 8532)) (ram : Covers s m domain)
@@ -116,26 +141,12 @@ theorem zstdRepeatResult (entry : Ready s v (ptr 8532)) (ram : Covers s m domain
       if_neg (by decide), run.header]) run.last
   apply (Block.zstdRepeatBlock hit input call.link).map
   rintro resume ⟨t, z, same, ok, written, returned⟩
-  have := h.top
-  have := h.innerTop
-  have := h.outputAbove
-  have keep : ∀ i, live v i → z i = frameRAM v (parsed v w m (repeatBody (v 14) f n b)) i := by
-    intro i liveByte
-    unfold live at liveByte
-    apply written.keep i
-    · rw [call.sp]; omega
-    · omega
-    rw [call.output]; omega
   obtain ⟨r, intact, result, done⟩ :=
-    zstdAfterBlock h.toDirectEntry link args frame call same keep returned
-  have actual := written.pos.trans run.count
-  rw [call.output] at actual
-  change readLE z 4 (stack v+16) = n at actual
-  rw [blockResult, ok, if_neg (by decide), actual] at result
+    written.finish h.toLiteralEntry link args frame call run.count same ok returned
   refine ⟨r, z, intact, result, ?_, done⟩
   intro i lo
   have := run.count
-  rw [written.bytes _ (by omega) (by omega)]
+  rw [written.bytes i (by omega)]
   exact run.symbol
 
 theorem zstdRepeatDecode (entry : Ready s v (ptr 8532)) (ram : Covers s m domain)

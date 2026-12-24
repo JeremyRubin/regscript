@@ -104,46 +104,59 @@ def repeated (w t : Registers) (m : RAM) (dst : Nat) :=
   Emit.drained t (Link.fillBytes (Emit.advanced t (prepared w m)) dst
     (prepared w m (w 11+width w m)).toNat (t 13))
 
-structure Repeated (w : Registers) (m a : RAM) (dst : Nat) : Prop where
-  bytes : ∀ i, dst ≤ i → i < dst+literalCount w m → a i = m (w 11+width w m)
+structure Written (w : Registers) (m a : RAM) (dst tag : Nat) : Prop where
+  bytes : ∀ i, i < literalCount w m →
+    a (dst + i) = m (w 11+width w m + if tag = 0 then i else 0)
   pos : readLE a 4 (w 13+8) = literalCount w m
   keep : ∀ i, w 2 ≤ i → i < dst → (i < w 13+8 ∨ w 13+12 ≤ i) → a i = m i
 
-theorem LiteralInput.result (h : LiteralInput domain w m dst 1)
+theorem LiteralInput.written {tag : Nat} {a : RAM} (h : LiteralInput domain w m dst tag)
     (call : EmitCall w m t 8814)
-    (emitter : Emit.Resident domain t (prepared w m) dst (w 11+width w m) 1) :
-    (∀ i, sp w+744 ≤ i → i < w 2 → repeated w t m dst i = prepared w m i) ∧
-      Repeated w m (repeated w t m dst) dst := by
+    (emitter : Emit.Resident domain t (prepared w m) dst (w 11+width w m) tag)
+    (before : ∀ i, sp w+744 ≤ i → i < dst → a i = Emit.advanced t (prepared w m) i)
+    (output : ∀ i, i < literalCount w m →
+      a (dst + i) = m (w 11+width w m + if tag = 0 then i else 0)) :
+    (∀ i, sp w+744 ≤ i → i < w 2 → a i = prepared w m i) ∧ Written w m a dst tag := by
   have := h.above
   have := h.target
   have := h.top
-  have := h.data
   have := h.small
   have := h.limit
   have outer (i : Nat) (lo : sp w+744 ≤ i) (hi : i < dst)
-      (away : i < w 13+8 ∨ w 13+12 ≤ i) : repeated w t m dst i = prepared w m i := by
-    rw [repeated, Emit.drained, call.literals, store_outside _ _ _ _ _ (by omega),
-      Link.fillBytes, if_neg (by omega), Emit.advanced, call.output,
-      store_outside _ _ _ _ _ away, emitter.keep i (by rw [call.stack]; omega)]
-  refine ⟨fun i lo hi => outer i lo (by omega) (by omega), ⟨?_, ?_, ?_⟩⟩
-  · intro i lo hi
-    rw [repeated, Emit.drained, call.literals, store_outside _ _ _ _ _ (by omega),
-      Link.fillBytes, call.count, if_pos ⟨lo, hi⟩,
-      (prepared.scratch w m).outside h.space _ (.inr (by omega))]
-    simp
-  · refine Eq.trans (read_same (other := Emit.advanced t (prepared w m)) _ _ ?_) ?_
-    · intro i lo hi
-      rw [repeated, Emit.drained, call.literals, store_outside _ _ _ _ _ (by omega),
-        Link.fillBytes, if_neg (by omega)]
+      (away : i < w 13+8 ∨ w 13+12 ≤ i) : a i = prepared w m i := by
+    rw [before i lo hi, Emit.advanced, call.output, store_outside _ _ _ _ _ away,
+      emitter.keep i (by rw [call.stack]; omega)]
+  refine ⟨fun i lo hi => outer i lo (by omega) (by omega), ⟨output, ?_, ?_⟩⟩
+  · refine Eq.trans (read_same (other := Emit.advanced t (prepared w m)) _ _
+      (fun i lo hi => before i (by omega) (by omega))) ?_
     rw [Emit.advanced, call.output, call.count]
     exact read_store _ _ _ _ (by omega)
   intro i lo hi away
   exact (outer i (by omega) hi away).trans ((prepared.scratch w m).outside h.space i (.inr lo))
 
+theorem LiteralInput.result (h : LiteralInput domain w m dst 1)
+    (call : EmitCall w m t 8814)
+    (emitter : Emit.Resident domain t (prepared w m) dst (w 11+width w m) 1) :
+    (∀ i, sp w+744 ≤ i → i < w 2 → repeated w t m dst i = prepared w m i) ∧
+      Written w m (repeated w t m dst) dst 1 := by
+  have := h.above
+  have := h.target
+  have := h.top
+  have := h.data
+  apply h.written call emitter
+  · intro i lo hi
+    rw [repeated, Emit.drained, call.literals, store_outside _ _ _ _ _ (by omega),
+      Link.fillBytes, if_neg (by omega)]
+  intro i inside
+  rw [repeated, Emit.drained, call.literals, store_outside _ _ _ _ _ (by omega),
+    Link.fillBytes, call.count, if_pos (by omega),
+    (prepared.scratch w m).outside h.space _ (.inr (by omega))]
+  simp
+
 theorem zstdRepeatBlock (hit : Link.AtPC text domain s fuel 8814 w m)
     (h : LiteralInput domain w m dst 1) (link : w 1 = address pc) :
     Link.ThroughFills text domain (fun back => ∃ r a, Preserved w r ∧ r 10 = 1 ∧
-      Repeated w m a dst ∧ Link.AtPC text domain back 38 pc r a) s := by
+      Written w m a dst 1 ∧ Link.AtPC text domain back 38 pc r a) s := by
   obtain ⟨t, call, emitter, target, entry⟩ := h.invoke (by decide) hit link
   have := h.above
   have := h.data
