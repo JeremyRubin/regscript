@@ -83,22 +83,21 @@ theorem BatchCall.first (call : BatchCall v w site) (args : TableArgs domain v w
   have := call.kind
   omega
 
-theorem BatchCall.input (call : BatchCall v w site) (args : TableArgs domain v w)
+theorem BatchSource.input {more : Bool} (data : BatchSource domain v m origin f wire count)
     (entry : DequeCaller domain v caller pc) (saved : Resumed v m origin f)
-    (data : BatchSource domain v m origin f wire count) :
+    (stack : w 2 ≤ v 2 ∧ v 2 ≤ w 2+80) (reader : w 11 = v 2+10088)
+    (continuation : w 14 = more.toNat) :
     Batch.Separate w (poolBase v) (origin+f.first) f.len ∧
       Batch.Input domain (Batch.fromCaller w (poolBase v)) m wire f.reader
-        (origin+f.first) count true := by
+        (origin+f.first) count more := by
   have := data.bytes.outside
   have := data.window
   have := entry.top
   have := entry.fits 2
   have := entry.low
-  have := call.reader
-  have := args.sp
   have sp : Batch.fromCaller w (poolBase v) 2 = w 2 - 176 := rfl
-  have rd : Batch.fromCaller w (poolBase v) 8 = v 2+10088 := call.reader
-  have flag : Batch.fromCaller w (poolBase v) 20 = 1 := call.more
+  have rd : Batch.fromCaller w (poolBase v) 8 = v 2+10088 := reader
+  have flag : Batch.fromCaller w (poolBase v) 20 = more.toNat := continuation
   have pool : Batch.fromCaller w (poolBase v) 24 = v 2+8184 := rfl
   refine ⟨⟨.inr (by omega), ?_, .inr (by unfold poolBase; omega)⟩,
     data.live, rd.symm ▸ data.operand saved entry, ?_, ?_, by omega, ?_, by omega, ?_, ?_⟩
@@ -108,7 +107,7 @@ theorem BatchCall.input (call : BatchCall v w site) (args : TableArgs domain v w
     change Mapped domain f.len _
     exact fun k lo hi => data.bytes.mapped k (by omega) (by omega)
   · exact fun k lo hi => entry.stack k (by omega) (by omega)
-  · rw [flag]; rfl
+  · rw [flag]; cases more <;> rfl
   intro _ _ _ _
   exact ⟨data.directory, .inl (by omega), .inr (by omega)⟩
 

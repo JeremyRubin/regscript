@@ -87,7 +87,8 @@ theorem AtBatch.visit (run : AtBatch text domain s v caller pc m site owner l)
     Visited text domain s v caller pc m site owner l count f wire fs := by
   obtain ⟨w, d, call⟩ := run
   obtain ⟨_, back, steps, ready, ram⟩ := d.hit
-  obtain ⟨sep, input⟩ := call.input d.args entry saved data
+  have := d.args.sp
+  obtain ⟨sep, input⟩ := data.input (more := true) entry saved (by omega) call.reader call.more
   obtain ⟨a, out, pos, keep⟩ := code.visit ready ram (call.first d.args entry data.pool) sep input
   have same : VisitWrites v a m := by
     unfold Batch.base at keep
