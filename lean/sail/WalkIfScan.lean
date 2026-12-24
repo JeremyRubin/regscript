@@ -21,20 +21,20 @@ variable {domain : Nat → Prop} {v u w t : Registers} {pc p len start byte comp
   {mid stop : Nat}
   {slot offset : Nat}
 
-theorem depthEq (branches : ifs fs ≤ 32) (limited : loops fs ≤ 4) :
-    rv.subWord (rv.signed 32 fs.length) (rv.signed 32 (loops fs)) = ifs fs := by
-  rw [← count_depth fs]
-  exact (show ∀ i : Fin 33, ∀ j : Fin 5,
+theorem depthEq {i j : Nat} (branches : i ≤ 32) (limited : j ≤ 4) :
+    rv.subWord (rv.signed 32 (i+j)) (rv.signed 32 j) = i :=
+  (show ∀ i : Fin 33, ∀ j : Fin 5,
     rv.subWord (rv.signed 32 (i.val+j.val)) (rv.signed 32 j.val) = i.val by decide +kernel)
-    ⟨ifs fs, by omega⟩ ⟨loops fs,by omega⟩
+    ⟨i, by omega⟩ ⟨j, by omega⟩
 
-theorem Reader.readSelector (r : Reader text start byte compact)
+theorem Reader.selectorByte (r : Reader text start byte compact)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+233) w a)
-    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
-    (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
-    (input : OperandReader (v 12) p len a bs) (rd : w 12 = v 12)
-    (mode : w 11 = v 11) (scanning : v 11 ≠ 0) (room : ifs fs < 32) :
-    ScanReply text domain s v pc a (Conditional.scan len fs bs) := by
+    (live : Frame domain v pc w a) (input : OperandReader (v 12) p len a bs)
+    (rd : w 12 = v 12) (mode : w 11 = v 11) :
+    let z := localByte v len 23 bs a
+    ∃ j, Frame domain v pc j z ∧ j 10 = (if bs.head?.isSome then 1 else 0) ∧
+      Link.AtPC text domain s (fuel+6+12) (start+239) j z ∧
+      OperandReader (v 12) p len z bs.tail ∧ j 8 = v 12 ∧ j 9 = v 11 ∧ j 18 = w 18 := by
   have call := r.prefix_.args rv w
   rw [Replay.direct_call r.prefix_.call] at call
   have step := hit.then_tail r.exit_.image (by decide) call
@@ -56,6 +56,18 @@ theorem Reader.readSelector (r : Reader text start byte compact)
     rw [mode]; exact Nat.mod_eq_of_lt (h.fits 11)
   obtain ⟨j, abi, frame, status, back, data⟩ :=
     ready.byte r.byte step (next := start+239) rfl reader out (by decide) h input
+  exact ⟨j, frame, status, back, data, (abi 8 rfl).trans reader,
+    (abi 9 rfl).trans flag, abi 18 rfl⟩
+
+theorem Reader.readSelector (r : Reader text start byte compact)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+233) w a)
+    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
+    (input : OperandReader (v 12) p len a bs) (rd : w 12 = v 12)
+    (mode : w 11 = v 11) (scanning : v 11 ≠ 0) (room : ifs fs < 32) :
+    ScanReply text domain s v pc a (Conditional.scan len fs bs) := by
+  obtain ⟨j, frame, status, back, data, reader, flag, _⟩ :=
+    r.selectorByte h hit live input rd mode
   have test := r.prefix_.test j
   rw [Conditional.scan.eq_def, if_neg (by omega)]
   cases bs with
@@ -66,13 +78,45 @@ theorem Reader.readSelector (r : Reader text start byte compact)
   | cons b rest =>
     change j 10 = 1 at status
     rw [if_neg (by omega)] at test
+    have := h.room
+    have := h.top
     have same : Outside v (localByte v len 23 (b::rest) a) a :=
       fun i away cursor => localByte.outside i (by omega) cursor
     have next := back.then_tail r.exit_.image (by decide) test
     apply ScanReply.before same.scanChanges
     exact r.firstSize h next frame stack apart small fits
-      (scanStack fields (by omega) apart same) data ((abi 8 rfl).trans reader)
-      ((abi 9 rfl).trans flag) scanning
+      (scanStack fields (by omega) apart same) data reader flag scanning
+
+theorem Reader.checkDepth {i j : Nat} (r : Reader text start byte compact)
+    (hit : Link.AtPC text domain s fuel (start+228) w a)
+    (live : Frame domain v pc w a) (stack : Stack domain v)
+    (branches : i ≤ 32) (limited : j ≤ 4) (rd : w 12 = v 12)
+    (total : readLE a 4 (v 12+460) = i+j) (count : readLE a 4 (v 12+464) = j) :
+    let t := depth rv w (i+j) j
+    Frame domain v pc t a ∧ t 12 = v 12 ∧ t 11 = w 11 ∧ t 18 = w 18 ∧
+      Link.AtPC text domain s (fuel+5) (if 31 < i then start+530 else start+233) t a := by
+  let t := depth rv w (i+j) j
+  have frame (op : Alu) : Frame domain v pc (depth op w (i+j) j) a := by
+    unfold depth
+    iterate 4 refine Frame.write ?_ _ _ (by decide)
+    exact live
+  have next : Link.AtPC text domain s (fuel+5)
+      (if 31 < i then start+530 else start+233) t a := by
+    have := stack.room
+    apply hit.then_segment r.exit_.image (by decide)
+    rw [r.prefix_.depth, rd,
+      show rv.plus (v 12) 460 = v 12+460 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (v 12) 464 = v 12+464 from Nat.mod_eq_of_lt (by omega)]
+    refine Link.Reaches.load (stack.field (by decide)) total ?_
+    refine Link.Reaches.load (stack.field (by decide)) count ?_
+    dsimp only
+    have projected (op : Alu) (n j : Nat) :
+        depth op w n j 10 = op.subWord (op.signed 32 n) (op.signed 32 j) ∧
+        depth op w n j 14 = op.plus 0 31 := ⟨rfl,rfl⟩
+    rw [(projected rv _ _).2, (projected rv _ _).1, depthEq branches limited,
+      show rv.plus 0 31 = 31 by rfl]
+    split <;> exact Link.Reaches.tail _ _ _ _
+  exact ⟨frame rv, rd, rfl, rfl, next⟩
 
 theorem Reader.guard (r : Reader text start byte compact)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+228) w a)
@@ -82,38 +126,18 @@ theorem Reader.guard (r : Reader text start byte compact)
     (input : OperandReader (v 12) p len a bs) (rd : w 12 = v 12)
     (mode : w 11 = v 11) (scanning : v 11 ≠ 0) :
     ScanReply text domain s v pc a (Conditional.scan len fs bs) := by
-  let t := depth rv w fs.length (loops fs)
-  have frame (op : Alu) : Frame domain v pc (depth op w fs.length (loops fs)) a := by
-    unfold depth
-    iterate 4 refine Frame.write ?_ _ _ (by decide)
-    exact live
-  have next : Link.AtPC text domain s (fuel+5)
-      (if 31 < ifs fs then start+530 else start+233) t a := by
-    have := stack.room
-    apply hit.then_segment r.exit_.image (by decide)
-    rw [r.prefix_.depth, rd,
-      show rv.plus (v 12) 460 = v 12+460 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (v 12) 464 = v 12+464 from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.load (stack.field (by decide)) fields.depth ?_
-    refine Link.Reaches.load (stack.field (by decide)) fields.loops ?_
-    dsimp only
-    have projected (op : Alu) (n j : Nat) :
-        depth op w n j 10 = op.subWord (op.signed 32 n) (op.signed 32 j) ∧
-        depth op w n j 14 = op.plus 0 31 := ⟨rfl,rfl⟩
-    rw [(projected rv _ _).2, (projected rv _ _).1, depthEq branches limited,
-      show rv.plus 0 31 = 31 by rfl]
-    split <;> exact Link.Reaches.tail _ _ _ _
+  obtain ⟨frame, reader, flag, _, next⟩ :=
+    r.checkDepth hit live stack branches limited rd
+      (fields.depth.trans (count_depth fs).symm) fields.loops
   by_cases full : 31 < ifs fs
   · rw [if_pos full] at next
     rw [Conditional.scan.eq_def, if_pos (by omega)]
-    have fail := next.then_tail r.exit_.image (by decide) (r.prefix_.full rv t)
-    exact r.reject fail ((frame rv).write 10 _ (by decide)) rfl
+    have fail := next.then_tail r.exit_.image (by decide) (r.prefix_.full rv _)
+    exact r.reject fail (frame.write 10 _ (by decide)) rfl
   rw [if_neg full] at next
-  have kept (op : Alu) : depth op w fs.length (loops fs) 12 = w 12 ∧
-      depth op w fs.length (loops fs) 11 = w 11 := ⟨rfl,rfl⟩
   have room : fs.length < 36 := by have := count_depth fs; omega
-  exact r.readSelector (w := t) h next (frame rv) stack apart room fits fields input
-    ((kept rv).1.trans rd) ((kept rv).2.trans mode) scanning (by omega)
+  exact r.readSelector h next frame stack apart room fits fields input
+    reader (flag.trans mode) scanning (by omega)
 
 theorem Reader.preflight (r : Reader text start byte compact)
     (headers : Headers text bytes addr start) (entry : Ready s v (ptr start))

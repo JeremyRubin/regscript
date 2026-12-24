@@ -71,7 +71,7 @@ private theorem Measure.branches (code : Measure (loadLinked text 0) site)
     refine Link.Reaches.load mapped old.branchCount ?_
     have sub : rv.subWord st.frames.length (loops st.frames) = ifs st.frames := by
       have eq := Conditional.depthEq bound.1 bound.2
-      rw [smallSigned (show st.frames.length ≤ 36 by omega),
+      rw [count_depth st.frames, smallSigned (show st.frames.length ≤ 36 by omega),
         smallSigned (show loops st.frames ≤ 36 by omega)] at eq
       exact eq
     rw [smallSigned (show st.frames.length ≤ 36 by omega),
