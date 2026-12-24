@@ -1,4 +1,5 @@
 import SailTruth
+import SourceOperand
 import WalkExecReservedResult
 import WalkExecSingleMain
 import WalkExecControlBytes
@@ -9,6 +10,11 @@ namespace RegScript.RV64.SailProof
 open CSource Replay WalkBatch.Preflight
 
 noncomputable section
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem operand_code : SourceOp.OperandCode code 4423 4268 := by
+  constructor <;> intros <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
