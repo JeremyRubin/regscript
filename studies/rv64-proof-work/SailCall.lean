@@ -5,6 +5,7 @@ import WalkScan
 import WalkLoopScan
 import WalkLoopRun
 import BaseScan
+import WalkBaseCall
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -422,6 +423,20 @@ theorem base_chain : Base.VectorCode code baseSite 27 4 15 := by
 theorem base_scan : Base.Scanner text rodata dataAddress baseSite :=
   ⟨base_select, base_fixed, base_skip, base_equality, base_hash, base_join, base_chain,
     ⟨replay_image, reader⟩, batch_take, base_pop, base_widths⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem ordinary_base_call : WalkBatch.BaseCall code (walkStart+192) baseSite := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem packed_base_call : WalkBatch.BaseCall code (walkStart+459) baseSite := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
 
 end
 
