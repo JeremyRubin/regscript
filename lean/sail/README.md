@@ -443,20 +443,34 @@ and skip that many bytes. [VERIFY_EQUAL](BaseByte.lean) reads
 a selector and only reads a length and span for selector 255.
 Truncated reads and unassigned fixed widths return zero.
 
-Two [linked preflight proofs](VerifierWalkBase.lean) start at
-`walk_step` entry and run through its return, including any
-[nested scan](WalkBaseCall.lean).
+Both [ordinary](VerifierWalkBase.lean) and [packed](VerifierWalkSlice.lean)
+preflight proofs start at `walk_step` entry and run through its
+return, including any [nested scan](WalkBaseCall.lean).
 
 | Mode | Headers covered here | Reference step |
 | --- | --- | --- |
 | [Ordinary](WalkOrdinary.lean) | 175 base headers and 64 early markers | `Native.Scan.step` |
-| [Packed](WalkShared.lean) | All 96 READ, JOIN_BITS, JOIN, PATH, SIGHASH and CHAIN headers | `Grammar.step` using `ReleaseRange.physical` |
+| [Packed](WalkOperands.lean) | 175 base headers and 33 immediate markers | `Grammar.step` using `ReleaseRange.physical` |
 
 [The second packed switch](WalkOperandSwitch.lean) checks all
-twelve linked targets, including those for the five specialized
-operand readers. The proof of a jump ends at the target.
-[The return check](WalkScanExit.lean) takes a boolean in the
-ordinary path and checks for COMPLETE in the packed path.
+twelve linked targets. [Six families](WalkShared.lean) use the
+same operand framing in both modes. For the five specialized
+readers, `walk_operands.preflight walk_headers` follows these rules.
+
+| Packed family | What the linked scan checks |
+| --- | --- |
+| [HASH](WalkHashScan.lean) | Inline counts 1 through 7, extended counts 0 or at least 8, and the selector span |
+| [SLICE](WalkSliceScan.lean) | Three bytes and a width code that is absent or differs from the inferred width |
+| [DIGITS](WalkSpecial.lean) | Three bytes |
+| [SUM_ABS](WalkReduction.lean) | Two operands and one flags byte, followed by a marker for a reserved mode |
+| [VERIFY_EQUAL](WalkEqualScan.lean) | Selector below 128, inline length for tags 128 through 254, or an escaped length of at least 127 |
+
+The [SLICE span](WalkBorrow.lean) requires non-null program data.
+The machine masks the returned pointer to zero for null input,
+and this helper loads bytes through that pointer. The other base
+families require no such premise. [The return check](WalkScanExit.lean)
+takes a boolean in the ordinary path and checks for COMPLETE in
+the packed path.
 
 On WALK_MORE, [the range proof](WalkOperand.lean) recovers a
 valid successor with the same active limit and continuation stack

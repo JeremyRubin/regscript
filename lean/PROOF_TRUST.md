@@ -227,12 +227,17 @@ The following paths have proofs of execution for their stated inputs.
   families against the imported C switch, including the fixed-width
   array, zero-width mask, byte calls and span bounds. From `walk_step`
   entry the [ordinary proof](sail/WalkOrdinary.lean) covers every
-  byte except POLICY and `0x50`. The [packed proof](sail/WalkShared.lean)
-  covers the six families with identical framing. It uses both
+  byte except POLICY and `0x50`. The [packed proof](sail/WalkOperands.lean)
+  covers all eleven base families and the immediate markers.
+  It checks six shared and five specialized readers and uses both
   [the first](sail/WalkDispatch.lean) and [the second](sail/WalkOperandSwitch.lean)
   linked jump tables. Preflight assumes a matching valid scan state,
   active wire range, mapped constants and separation from stack and
   cursor writes. Packed preflight assumes the release physical reader.
+  [Short SLICE](sail/WalkSliceScan.lean) additionally requires
+  non-null program data to read through the [borrowed span](sail/WalkBorrow.lean).
+  Its output lies in the walker scratch area. Only the framing
+  decision and remaining input are exposed to preflight.
   [A continuing step](sail/WalkOperand.lean) recovers the exact
   next reader and stack. The memory bound allows changes to 256
   bytes of stack and the reader position, including on failure.

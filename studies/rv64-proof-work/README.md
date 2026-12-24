@@ -67,10 +67,12 @@ returns before the balance check.
 Both links also check the [twelve entries of the packed operand
 switch](../../lean/sail/WalkOperandSwitch.lean) and the
 [16-byte width array](../../lean/sail/BaseFixed.lean) used by
-`scan_base`. The [preflight proofs](../../lean/sail/VerifierWalkBase.lean)
-follow the caller through its return for all ordinary headers except
-POLICY and `0x50`, and for the six packed families with shared framing.
-The [successor](../../lean/sail/WalkOperand.lean) includes the
+`scan_base`. [Ordinary preflight](../../lean/sail/VerifierWalkBase.lean)
+follows the caller through its return for all headers except POLICY
+and `0x50`. [Packed preflight](../../lean/sail/WalkOperands.lean)
+checks the same eleven base families and the immediate markers,
+including the specialized HASH, SLICE, DIGITS, SUM_ABS and
+VERIFY_EQUAL encodings. The [successor](../../lean/sail/WalkOperand.lean) includes the
 exact remaining wire range and continuation stack.
 
 Both links check a full REPEAT step, including the two linked
