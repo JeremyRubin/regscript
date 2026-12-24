@@ -1,6 +1,7 @@
 import RegScript.CSourceReleaseBody
 import InputPaths
-import InputControl
+import InputWitnessRun
+import InputPrefixMemoryLayout
 import VerifierFirstCall
 import VerifierReserved
 import VerifierMetered
@@ -706,6 +707,104 @@ theorem pooled_invalid {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : 
     exact frame.badControl hit fixed (.inr ⟨access, declared, auth.pool⟩)
   exact frame.badControl hit fixed (.inl shape)
 
+open Verifier.Pooled in
+/-- Agreement from rs_verify_pooled. For a malformed witness the
+    result holds independently of host services. For a valid witness,
+    the callback observes the three selected spans and both replies
+    are related to the release interpreter under its storage contracts. -/
+def PooledPublic (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
+    (base slots width : Nat) (refs : Input.Pointers)
+    (e : PooledEntry.Input) (ticks : UInt32) (dir : ReleaseControl.Directory)
+    (host : ReleaseMachine.Host) :=
+  Mapped domain 4 (r 15) ∧ (r 16 ≠ 0 → Mapped domain 20 (r 16)) ∧
+  if e.admissible ticks then
+    ∃ w a, Input.FrameWrites base a (initialized m r) ∧ Input.workspaceOK a (r 10) = true ∧
+      CallbackData domain base refs.wire w a e ∧
+      Input.ThroughAuth text domain s a w inputBase refs.callback refs.user refs.wire
+        e.decoded.length (fun ok back => Link.ThroughFills text domain (fun cpu =>
+          PooledProgram domain cpu r a base (r 10) slots width e ticks ok dir host) back)
+  else ∀ services, PooledAnswer domain s r (PooledEntry.verifyInput e ticks services)
+
+open Verifier.Pooled in
+/-- Run the linked verifier from the public ABI. The first two length
+    checks are assumed to fit. Subsequent size, annex, leaf, tick and
+    expansion failures require no preflight or interpreter hypothesis. -/
+theorem pooled_public {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM}
+    {base slots width : Nat} {refs : Input.Pointers} {e : PooledEntry.Input} {ticks : UInt32}
+    {dir : ReleaseControl.Directory} (host : ReleaseMachine.Host)
+    (ready : Ready s r (ptr 5)) (ram : Covers s m domain)
+    (bounds : Input.PooledBounds domain base r)
+    (input : Input.Witness domain base r m refs e.stream.length e.decoded.length
+      e.control e.annex ticks)
+    (sent : r 14 = e.transmittedLength)
+    (streamFits : 1 + Input.itemSize e.stream.length ≤ 4000000)
+    (decoded : e.decoded.length ≤ 4000000) (transmitted : r 14 ≤ 4000000)
+    (mapped : r 16 ≠ 0 → Mapped domain 20 (r 16))
+    (outside : code.length ≤ refs.callback)
+    (prog : Input.OutsideOutput r refs.wire e.decoded.length)
+    (rom : Input.OutsideOutput r dataAddress rodata.length)
+    (work : Input.OutsideOutput r (r 10) 4080)
+    (space : e.admissible ticks = true →
+      Input.Layout domain base (r 10) refs.wire slots width e.decoded dataAddress rodata m)
+    (supported : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
+      SupportedMain e.decoded ticks dir) :
+    PooledPublic domain s r m base slots width refs e ticks dir host := by
+  have run := bounds.witness ready ram input streamFits decoded transmitted
+  have price : Input.physical e.stream.length (r 14) e.control.length e.annex = e.physical := by
+    rw [sent]
+    rfl
+  dsimp only at run
+  rw [price] at run
+  refine ⟨input.pool, mapped, ?_⟩
+  split at run
+  · rename_i checked
+    obtain ⟨w, a, same, site⟩ := run
+    obtain ⟨_, hit⟩ := site.hit
+    have data := input.keep bounds.top same
+    have auth := data.auth site bounds.call.provided checked.1
+    have control : Input.AuthSpan domain base (w 6) (w 14) e.control a := by
+      rw [site.control, site.size]
+      exact data.leaf
+    split
+    · rename_i valid
+      have stack := data.balanceSafe.stack
+      have stream : Input.Descriptor domain base (w 12) e.stream.length a := by
+        rw [site.items]
+        exact data.descriptor
+      have annex : Input.AuthSpan domain base (w 7) (w 5) (e.annex.getD []) a := by
+        rw [site.annex, site.annexLen]
+        exact data.payload
+      have absent (none : e.annex = Option.none) : w 7 = 0 := by
+        have extra := data.extra
+        rw [none] at extra
+        exact site.annex.trans extra.2
+      have layout := (space valid).initialize bounds.top prog rom work
+      have live := layout.keep same
+      have current : Input.Layout domain base (w 10) refs.wire slots width e.decoded
+          dataAddress rodata a := by rw [site.workspace]; exact live
+      obtain ⟨_, _, spans, called⟩ := pooled_control host hit site.frame site.fixed valid
+        site.sum auth outside site.output site.pool (by omega) mapped stream control annex
+        absent current (supported valid)
+      have changed : Input.FrameWrites base (Input.authRAM a base w) (initialized m r) :=
+        Input.AuthWrites.frame Input.authRAM.keep |>.trans same
+      have clear := (layout.status changed).trans (Input.initialized_ok m input.workspace)
+      rw [site.workspace] at called
+      exact ⟨w, _, changed, clear, spans, called⟩
+    rename_i invalid
+    exact pooled_invalid hit site.frame site.fixed site.sum decoded checked.2 auth control
+      (Bool.eq_false_iff.mpr invalid)
+  rename_i failed
+  have invalid : e.admissible ticks = false := by
+    apply Bool.eq_false_iff.mpr
+    intro valid
+    simp only [PooledEntry.Input.admissible, Bool.and_eq_true, decide_eq_true_eq] at valid
+    obtain ⟨⟨⟨⟨⟨⟨⟨small, _⟩, tag⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := valid
+    exact failed ⟨small, tag⟩
+  rw [if_neg (by simp [invalid])]
+  intro services
+  simp only [PooledEntry.verifyInput, invalid, guard, Bool.false_eq_true, ↓reduceIte]
+  exact denied run
+
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
   refine ⟨releaseDispatch host dir, releaseReserved host dir, ?_, ?_, ?_⟩
@@ -758,6 +857,7 @@ end
 #print axioms pooled_after_deque
 #print axioms pooled_source_return
 #print axioms pooled_sources
+#print axioms pooled_public
 #print axioms pooled_invalid
 #print axioms pooled_control
 #print axioms pooled_program
