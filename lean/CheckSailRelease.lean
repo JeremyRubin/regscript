@@ -219,6 +219,11 @@ theorem release_short_call {domain : Nat → Prop} {caller : Registers} {s : Cpu
   exact run.map fun _ ⟨a, _, _, paths⟩ =>
     ⟨a, paths.reject funded exec_finish walk_debit input.toDequeCaller positiveBody exhausted⟩
 
+theorem releasePush (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    WalkBatch.Preflight.Replay.PushEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos sel st
+  rfl
+
 theorem releaseCopy (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     CopyEffects ((ReleaseInterpreter.effects host).located dir) := by
   intro ords pos b sel value st family dst read fits clean
@@ -400,7 +405,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
   exact run.finishSources input space header apart decision parsed base counters outer inactive
     (WalkBatch.Preflight.Replay.BodyProofs.sources (services := ReleaseInterpreter.effects)
       (host := host) ⟨input, space, apart, stack, gap, endPtr⟩ resident decision parsed
-      remaining meter (releaseCopy _ _) (bodies host))
+      remaining meter (releaseCopy _ _) (releasePush _ _) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=

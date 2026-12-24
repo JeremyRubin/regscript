@@ -2,6 +2,8 @@ import WalkExecAllBodies
 import WalkExecAllOrdinaryBodies
 import WalkExecAllMove
 import VerifierReplay
+import VerifierPushRoute
+import WalkExecAllPush
 
 /-! Bind the full-state replay to the linked release. The outstanding
   hypotheses concern individual handlers, with no program-specific
@@ -26,8 +28,7 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
     ordinary register copies, VERIFY and reserved effects are linked. -/
 structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
-  push : ∀ {k pos sel rest},
-    OrdinaryStep e (Cells e lengths storage) effects defs k pos 0xbf [0x15,sel] rest
+  push : PushBody e lengths storage effects defs 6361 4184
   ordinary : OrdinaryBodies e (Cells e lengths storage) effects defs 6361 4964 6065
   special : SpecialBodies e lengths storage effects defs batchId 3453
 
@@ -64,7 +65,7 @@ theorem Remaining.handlers
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
     (ready : definitionsUsing frame dir = some (.ready defs))
-    (meter : MeteredEffects effects) (copy : CopyEffects effects)
+    (meter : MeteredEffects effects) (copy : CopyEffects effects) (push : PushEffects effects)
     (bodies : Remaining (releaseMain domain v caller pc owner program dir workspace width
       length initial work) lengths storage effects defs) :
     (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
@@ -86,7 +87,8 @@ theorem Remaining.handlers
         env.stack env.arena env.gap env.endPtr env.apart copy resident family dst
     have push : b = 0xbf := UInt8.toNat_inj.mp (show b.toNat = 191 by omega)
     subst b
-    exact bodies.push
+    exact PushBody.step bodies.push ctrl rfl linked.control linked.move linked.linked linked.access
+      push_route env.stack push
   refine Cells.handlers ctrl linked.control linked.branch meter parsed ⟨?_, ?_⟩
   · exact fun read => core.step (bodies.ordinary.other rfl linked.packed entry env.stack) read
   exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
@@ -108,6 +110,7 @@ theorem BodyProofs.sources
     (remaining : length = pos + stream.length)
     (meter : MeteredEffects ((services {host with program}).located dir))
     (copy : CopyEffects ((services {host with program}).located dir))
+    (push : PushEffects ((services {host with program}).located dir))
     (bodies : BodyProofs width program work dir ((services {host with program}).located dir)) :
     SourceExecution text domain v caller pc routineScanSite walkStart program dir dataAddress rodata
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace width length pos initial
@@ -116,7 +119,7 @@ theorem BodyProofs.sources
   apply sourceExecution env.input.toDequeCaller verifier_replay.control.finish decision parsed
     remaining services host
   intro owner lengths storage defs ready
-  exact Remaining.handlers env resident decision parsed ready meter copy
+  exact Remaining.handlers env resident decision parsed ready meter copy push
     (bodies env length owner lengths storage defs ready)
 
 end
