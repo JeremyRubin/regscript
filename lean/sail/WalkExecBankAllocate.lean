@@ -33,32 +33,6 @@ structure FreshSources (domain : Nat → Prop) (v : Registers) (storage : Nat)
     storage+storageBytes dir < 2^64 ∧ Mapped domain (storageBytes dir) storage ∧
       (storage+storageBytes dir ≤ v 2-768 ∨ v 2+22576 ≤ storage)
 
-theorem firstRAM.allocatedBanks {origin len : Nat}
-    (data : BankStorage v m dir.banks dir.bankBytes)
-    (entry : DequeCaller domain v caller pc)
-    (space : ArenaSpace domain v workspace slots width)
-    (parsed : ReleaseDirectory.parse program = some (dir,cost)) (small : count ≤ 255)
-    (plan : backing dir slots width = .allocate zero) (live : storage ≠ 0)
-    (fresh : FreshSources domain v storage dir origin program.length addr len workspace slots width)
-    (pool : readLE (firstRAM v
-      (allocationRAM (clearLengths m workspace) zero storage (storageBytes dir) contents)
-      workspace count storage p n) 8 (v 10+352) = poolBase v) :
-    BankView domain v (firstRAM v
-      (allocationRAM (clearLengths m workspace) zero storage (storageBytes dir) contents)
-      workspace count storage p n) (readLE m 8 (v 2+9744)) storage (initialBanks dir.banks) := by
-  have outside := fresh.fresh.1.program.1
-  have stack := outside.1
-  intro z t writes machine scratch
-  refine firstRAM.bankView data entry space parsed small ?_ outside fresh.room ?_ pool
-    writes machine scratch
-  · intro k lo hi
-    exact (allocationRAM.outside (by omega)).trans (clearLengths.stack space k (by omega) (by omega))
-  intro flag
-  rw [backing, if_pos flag] at plan
-  cases plan
-  obtain ⟨bound, mapped, gap⟩ := fresh.arrays flag
-  exact ⟨⟨bound, mapped, fun _ lo hi => allocationRAM.zeroed live lo hi⟩, fresh.fresh.2, by omega⟩
-
 end Preflight
 
 end

@@ -80,10 +80,10 @@ theorem MainEntry.sources
           work.remaining.toNat) := by
   obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
   apply run.finishSources input space header apart decision parsed base counters outer inactive
-  intro back a owner lengths storage before regs banks live idle hash kept
+  intro back a owner lengths storage before regs _ banks live idle hash kept
   apply Link.ThroughMoves.done
   have reads : OperandReads text domain v a (fun _ => []) (initialBanks dir.banks) :=
-    OperandReads.sources input.toDequeCaller space gap endPtr regs banks
+    OperandReads.sources input.toDequeCaller space gap endPtr regs (banks (RangeWrites.refl v a).store)
   cases ops with
   | metered paid =>
     rw [preflightDecision.metered decision parsed paid remaining services host model

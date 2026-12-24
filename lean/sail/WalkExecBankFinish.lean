@@ -1,4 +1,4 @@
-import WalkExecBankAllocate
+import WalkExecMoveBank
 import WalkExecMainFinish
 import WalkExecControlCode
 import WalkExecResultWords
@@ -37,7 +37,8 @@ def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Regist
     AtRange text domain s v caller pc site start owner program dir.routines.length addr bytes
       (mainReader dir) [] [] [] a work calls →
     CallRegisters v a workspace width (fun _ => []) →
-    BankView domain v a lengths storage (initialBanks dir.banks) →
+    readLE a 2 (v 2+10056) = 0 →
+    MoveBanks domain v a workspace width lengths storage (initialBanks dir.banks) →
     StreamCounters v a length pos → readLE a 1 (v 10+73) = 0 →
     (∀ k, v 10+28 ≤ k → k < v 10+36 → a k = initial k) →
     CallerBytes v workspace width owner (storageBytes dir) initial a →
@@ -48,7 +49,7 @@ def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Regist
 theorem ReadyMain.sources
     (ready : ReadyMain text domain s v caller pc m a site start owner workspace width
       dir program addr bytes work calls)
-    (banks : BankView domain v a lengths storage (initialBanks dir.banks))
+    (banks : MoveBanks domain v a workspace width lengths storage (initialBanks dir.banks))
     (stream : StreamCounters v (clearLengths m workspace) length pos)
     (outer : readLE (clearLengths m workspace) 1 (v 10+72) = 0)
     (inactive : readLE (clearLengths m workspace) 1 (v 10+73) = 0)
@@ -67,7 +68,7 @@ theorem ReadyMain.sources
     ⟨rfl, ⟨ready.walk.2.driver.depth, ready.shared.loops, trivial, trivial,
       (agree 72 (by decide)).trans outer⟩, ready.shared.definition, rfl, by decide, by decide,
       fun ne => (ne rfl).elim⟩
-  exact execute ⟨ready.walk, live⟩ ready.registers banks
+  exact execute ⟨ready.walk, live⟩ ready.registers ready.preserve banks
     (stream.keep fun k lo hi => same k (by omega) (by omega)) ((agree 73 (by decide)).trans inactive)
     (fun k lo hi => (same k (by omega) (by omega)).trans (hash k lo hi)) kept
 
@@ -96,7 +97,7 @@ theorem WithRegisters.finishSources
     apply Link.ThroughFills.map run
     intro state ready
     exact ready.sources
-      (firstRAM.residentBanks data entry space parsed small plan ready.walk.2.budget.pool)
+      (firstRAM.residentMoveBanks data entry space parsed small plan ready.walk.2.budget.pool)
       stream outer inactive
       (fun k live _ => (live.ready small).trans (preserved k live))
       (fun _ lo hi => firstRAM.machine entry space small lo hi) hash execute
@@ -118,7 +119,7 @@ theorem WithRegisters.finishSources
     apply Link.ThroughFills.map (out fresh.fresh)
     intro cpu ready
     refine ready.sources
-      (firstRAM.allocatedBanks data entry space parsed small plan live fresh ready.walk.2.budget.pool)
+      (firstRAM.allocatedMoveBanks data entry space parsed small plan live fresh ready.walk.2.budget.pool)
       stream outer inactive ?_ ?_ hash execute
     · intro k byte outside
       exact (byte.ready small).trans

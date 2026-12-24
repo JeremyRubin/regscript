@@ -1,5 +1,6 @@
 import WalkExecBankInitial
 import WalkExecLaunch
+import WalkExecStoreWrites
 
 /-! Installing cursors and the first reader preserves descriptor
   rows and freshly zeroed array contents. Reused storage has no arrays. -/
@@ -24,7 +25,12 @@ variable {p n count site start addr owner : Nat} {s : Cpu}
   {text bytes : List Nat} {contents : RAM} {zero : Bool} {calls : UInt32}
   {work : CSource.Charge.Work}
 
-theorem firstRAM.bankView (data : BankStorage v m dir.banks dir.bankBytes)
+def MoveBanks (domain : Nat → Prop) (v : Registers) (a : RAM)
+    (workspace width lengths storage : Nat) (banks : List ReleaseMachine.Bank) :=
+  ∀ {m : RAM}, StoreWrites v workspace width m a →
+    BankView domain v m lengths storage banks
+
+theorem firstRAM.moveBanks (data : BankStorage v m dir.banks dir.bankBytes)
     (entry : DequeCaller domain v caller pc)
     (space : ArenaSpace domain v workspace slots width)
     (parsed : ReleaseDirectory.parse program = some (dir,cost)) (small : count ≤ 255)
@@ -33,56 +39,39 @@ theorem firstRAM.bankView (data : BankStorage v m dir.banks dir.bankBytes)
     (room : storage+storageBytes dir ≤ 2^64)
     (zeroed : arrayFlag dir = true → Cleared domain a storage (storageBytes dir) ∧
       AwayFromWorkspace workspace slots width storage (storageBytes dir) ∧
-      (storage+storageBytes dir ≤ v 2-704 ∨ v 2+22576 ≤ storage))
+      (storage+storageBytes dir ≤ v 2-768 ∨ v 2+22576 ≤ storage))
     (pool : readLE (firstRAM v a workspace count storage p n) 8 (v 10+352) = poolBase v) :
-    BankView domain v (firstRAM v a workspace count storage p n)
-      (readLE m 8 (v 2+9744)) storage (initialBanks dir.banks) := by
-  have := space.safe.1
-  have := space.headerSize
+    MoveBanks domain v (firstRAM v a workspace count storage p n)
+      workspace width (readLE m 8 (v 2+9744)) storage (initialBanks dir.banks) := by
+  have := entry.top
+  have := entry.machine
+  have := entry.high
+  obtain ⟨stack, machine⟩ := space.safe
+  unfold workspaceSize at stack machine
   have := storageBytes.positive parsed
   have ptr := firstRAM.pointers (m := a) (p := p) (n := n) space small
     (show storage < 2^64 by omega)
-  intro z t writes machine scratch
-  refine data.initial entry parsed ?_ pool ptr.arena outside room ?_ writes machine scratch
+  intro z writes
+  have kept (k : Nat) (lo : v 2+8184 ≤ k) (hi : k < v 2+9776) :
+      z k = firstRAM v a workspace count storage p n k :=
+    writes k (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  intro _ _ changed ptrEq lower
+  refine data.initial entry parsed ?_ ?_ ?_ outside room ?_ changed ptrEq lower
   · intro k lo hi
-    rw [firstRAM, execRAM.keep (by omega) (by omega),
+    rw [kept k lo (by omega), firstRAM, execRAM.keep (by omega) (by omega),
       storageRAM.keep (by omega) (by omega) (by omega), same k lo hi]
-  · intro flag
-    obtain ⟨⟨bound, mapped, zero⟩, away, stack⟩ := zeroed flag
-    have := outside.1
-    unfold AwayFromWorkspace at away
-    refine ⟨⟨bound, mapped, ?_⟩, stack⟩
-    intro k lo hi
-    rw [firstRAM, execRAM.keep (by omega) (by omega),
-      storageRAM.keep (by omega) (by omega) (by omega), zero k lo hi]
-
-theorem firstRAM.residentBanks (data : BankStorage v m dir.banks dir.bankBytes)
-    (entry : DequeCaller domain v caller pc)
-    (space : ArenaSpace domain v workspace slots width)
-    (parsed : ReleaseDirectory.parse program = some (dir,cost)) (small : count ≤ 255)
-    (plan : backing dir slots width = .resident)
-    (pool : readLE (firstRAM v (clearLengths m workspace) workspace count
-      (residentBase workspace width) p n) 8 (v 10+352) = poolBase v) :
-    BankView domain v (firstRAM v (clearLengths m workspace) workspace count
-      (residentBase workspace width) p n) (readLE m 8 (v 2+9744))
-      (residentBase workspace width) (initialBanks dir.banks) := by
-  intro z t writes equal scratch
-  unfold backing at plan
-  split at plan
-  · cases plan
-  rename_i noArrays
-  split at plan
-  · obtain ⟨stack, machine⟩ := space.safe
-    have := space.room
-    unfold workspaceSize at stack machine this
-    refine firstRAM.bankView data entry space parsed small
-      (fun k lo hi => clearLengths.stack space k (by omega) (by omega)) ?_ ?_
-      (fun flag => (noArrays flag).elim) pool writes equal scratch
-    · unfold OutsideDeque residentBase
-      omega
-    unfold residentBase
-    omega
-  cases plan
+  · exact (read_same _ _ fun k lo hi =>
+      writes k (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans pool
+  · exact (read_same 8 (v 2+9768) fun k lo hi => kept k (by omega) (by omega)).trans ptr.arena
+  intro flag
+  obtain ⟨⟨bound, mapped, clear⟩, away, gap⟩ := zeroed flag
+  have := outside.2
+  unfold AwayFromWorkspace workspaceSize at away
+  refine ⟨⟨bound, mapped, ?_⟩, by omega⟩
+  intro k lo hi
+  rw [writes k (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
+    firstRAM, execRAM.keep (by omega) (by omega),
+    storageRAM.keep (by omega) (by omega) (by omega), clear k lo hi]
 
 end Preflight
 

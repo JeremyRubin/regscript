@@ -21,7 +21,7 @@ theorem SourceExecution.spent {domain : Nat → Prop} {v caller : Registers}
     (entry : DequeCaller domain v caller pc) (more : dir.main ≠ []) :
     SourceExecution text domain v caller pc site start program dir addr bytes
       (bodyCost work work.remaining.toNat) calls workspace width length pos m work none := by
-  intro s a owner lengths storage before _ _ _ _ _ kept
+  intro s a owner lengths storage before _ _ _ _ _ _ kept
   apply Link.ThroughMoves.done
   have nonempty : (mainReader dir).pos < (mainReader dir).len :=
     List.length_pos_iff.mpr more
