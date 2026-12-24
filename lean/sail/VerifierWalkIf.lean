@@ -1,5 +1,5 @@
 import VerifierWalkConstant
-import WalkIfCode
+import WalkIfScan
 
 /-! Bind the packed IF paths through the scan-mode return. -/
 namespace RegScript.RV64.SailProof

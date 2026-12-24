@@ -16,7 +16,7 @@ import WalkEffectScan
 import WalkPolicyScan
 import WalkLongScan
 import WalkBankScan
-import WalkIfCode
+import WalkIfScan
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
