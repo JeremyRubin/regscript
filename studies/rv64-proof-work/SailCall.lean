@@ -3,7 +3,7 @@ import ReplayImage
 import BatchExecute
 import WalkScan
 import WalkPreflight
-import WalkLoopPush
+import WalkLoopEnter
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -316,6 +316,9 @@ theorem walk_loop_push : WalkBatch.PushLoop code walkStart := by
   · intro op w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+theorem walk_repeat : WalkBatch.LoopStep text walkStart site.reader :=
+  ⟨walk_loop, walk_body_cost, walk_loop_push, walk_resume⟩
 
 end
 
