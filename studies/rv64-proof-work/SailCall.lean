@@ -5,7 +5,7 @@ import WalkScan
 import WalkLoopScan
 import WalkLoopRun
 import BaseScan
-import WalkBaseCall
+import WalkScanExit
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -437,6 +437,15 @@ theorem packed_base_call : WalkBatch.BaseCall code (walkStart+459) baseSite := b
   constructor
   · intro op w; rfl
   · decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_scan_exit : WalkBatch.ScanExit text walkStart := by
+  refine ⟨walk_packed.image, walk_resume, walk_pop, ?_, ?_, ?_, ?_⟩
+  · intro w; rfl
+  · intro w; rfl
+  · intro op w; rfl
+  · intro w; rfl
 
 end
 
