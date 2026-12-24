@@ -214,11 +214,32 @@ private theorem ready_input {u : Registers} {a : RAM} (sep : Separate v d p r.le
     intro i lo hi
     exact outside i (by have := sep.count; omega)
 
+/-- The optimized scanner bypasses both the execution debit and
+the RESTORE mask. Neither branch needs its source bytes mapped. -/
+def ScanFlags (w : Registers) : Prop := w 27 = 0 ∧ w 25 ≠ 0
+
+private theorem scan_flags {w : Registers}
+    (keep : Stable (prepared rv (init v d)) w) (scan : v 13 = 1) : ScanFlags w := by
+  have debit (a : Alu) :
+      prepared a (flags a (header a v (base v) d)) 27 =
+      a.mask (a.ltU (a.plus (v 12) (2^64-93)) 1) (a.xor (a.plus (v 13) 0) 1) := rfl
+  have restore (a : Alu) :
+      prepared a (flags a (header a v (base v) d)) 25 =
+      a.join (a.ltU 0 (a.plus (v 12) (2^64-94))) (a.plus (v 13) 0) := rfl
+  have nonzero (x : Nat) : rv.join x 1 ≠ 0 := by
+    change x ||| 1 ≠ 0
+    simp
+  unfold ScanFlags
+  rw [keep 27 rfl (by decide) (by decide), keep 25 rfl (by decide) (by decide), init,
+    debit, restore, scan, show rv.plus 1 0 = 1 by decide,
+    show rv.xor 1 1 = 0 by decide]
+  exact ⟨Nat.and_zero _, nonzero _⟩
+
 def FirstOutcome (text : List Nat) (domain : Nat → Prop) (s : Cpu) (l : Site)
-    (caller : Registers) (pc count : Nat) (a : RAM) (choice : Decision) : Prop :=
+    (caller : Registers) (pc d count : Nat) (a : RAM) (choice : Decision) : Prop :=
   match choice with
-  | .routine id => id.toNat < count ∧ ∃ w, w 10 = id.toNat ∧
-    Link.AtPC text domain s 64 (l.start+14) w a
+  | .routine id => id.toNat < count ∧ ∃ w, w 10 = id.toNat ∧ w 24 = d ∧
+    (caller 13 = 1 → ScanFlags w) ∧ Link.AtPC text domain s 64 (l.start+14) w a
   | .invalid | .complete => ∃ w, Preserved caller w ∧ w 10 = result choice ∧
     Link.AtPC text domain s 79 pc w a
 
@@ -230,7 +251,7 @@ def FromEntry (text : List Nat) (l : Site) : Prop :=
     Ready s v (ptr (l.start-36)) → Covers s m domain →
     First domain v m d pc → Separate v d p r.len →
     Input domain (fromCaller v d) m memory r p count more →
-    ∃ a, FirstOutcome text domain s l v pc count a (onWire more count (r.unread memory)) ∧
+    ∃ a, FirstOutcome text domain s l v pc d count a (onWire more count (r.unread memory)) ∧
       readLE a 8 (v 11+16) = r.pos + min 1 (r.unread memory).length ∧
       ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i
 
@@ -248,8 +269,9 @@ theorem firstId (leaf : Link.Leaf text l.reader rsByteBytes)
   · cases eq : onWire more count (r.unread memory) with
     | routine id =>
       rw [eq] at done
-      obtain ⟨small, w, _, value, t, moreSteps, final⟩ := done
-      exact ⟨small, w, value, t, steps.append moreSteps, final⟩
+      obtain ⟨small, w, keep, value, t, moreSteps, final⟩ := done
+      exact ⟨small, w, value, keep 24 rfl (by decide) (by decide), scan_flags keep,
+        t, steps.append moreSteps, final⟩
     | invalid | complete =>
       rw [eq] at done
       obtain ⟨w, keep, value, t, moreSteps, final⟩ := done

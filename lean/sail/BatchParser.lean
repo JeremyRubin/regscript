@@ -64,7 +64,7 @@ theorem FromEntry.parse {text : List Nat} {l : Site} (run : FromEntry text l)
     (h : First domain v m d pc) (sep : Separate v d p r.len)
     (arg : Input domain (fromCaller v d) m memory r p arities.length more) :
     ∃ choice a, Selection arities (r.unread memory) more choice ∧
-      FirstOutcome text domain s l v pc arities.length a choice ∧
+      FirstOutcome text domain s l v pc d arities.length a choice ∧
       readLE a 8 (v 11+16) = r.pos + min 1 (r.unread memory).length ∧
       ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i := by
   obtain ⟨a, result⟩ := run entry ram h sep arg
