@@ -3,7 +3,7 @@ import ReplayImage
 import BatchExecute
 import WalkScan
 import WalkPreflight
-import WalkLoop
+import WalkLoopFee
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -296,6 +296,15 @@ theorem walk_loop_code : WalkBatch.LoopCode code walkStart site.reader := by
 
 theorem walk_loop : WalkBatch.LoopEntry text walkStart site.reader :=
   ⟨⟨replay_image, reader⟩, walk_loop_code, walk_pop⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_body_cost : WalkBatch.Fee code walkStart := by
+  constructor
+  · intro op w; rfl
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 end
 

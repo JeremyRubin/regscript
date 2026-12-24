@@ -1,7 +1,7 @@
 import VerifierBatch
 import WalkScan
 import WalkPreflight
-import WalkLoop
+import WalkLoopFee
 
 /-! Instantiate the packed header paths at the release walk_step. -/
 namespace RegScript.RV64.SailProof
@@ -149,6 +149,15 @@ theorem walk_loop_code : WalkBatch.LoopCode code walkStart batchId.reader := by
 
 theorem walk_loop : WalkBatch.LoopEntry text walkStart batchId.reader :=
   ⟨byte_leaf, walk_loop_code, walk_pop⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_body_cost : WalkBatch.Fee code walkStart := by
+  constructor
+  · intro op w; rfl
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 
