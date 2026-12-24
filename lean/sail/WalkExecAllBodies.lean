@@ -47,7 +47,7 @@ structure SpecialBodies (e : Main) (lengths storage : Nat)
       some (.special (.bank (b.toNat%16) kind.toNat id age) rest) →
     Paid e (invariant e (Cells e lengths storage)) k pos b (kind::bs) st s a z work calls cursor w →
     BeforeArgs e.v m a →
-    BankEntry e bankPC k pos b kind bs s w m (Batch.unitCost work) (calls+1) →
+    PackedEntry e 528 bankPC k pos b kind bs s w m (Batch.unitCost work) (calls+1) →
     CellStep e lengths storage effects defs k pos (kind::bs) rest
       (.bank (b.toNat%16) kind.toNat id age) st s
 
@@ -83,7 +83,8 @@ theorem SpecialBodies.step (bodies : SpecialBodies e lengths storage effects def
     exact bodies.call lookup args after paid (fun batch depleted => enough ⟨batch, depleted⟩) run
   | bank family dst range operand =>
     intro st s a z work calls cursor w paid
-    obtain ⟨m, writes, hit⟩ := paid.enterBank address packed entry space family dst range
+    obtain ⟨m, writes, hit⟩ := paid.enterPacked address packed entry space family
+      (bankRoute range) (by decide) (fun _ => dst)
     exact bodies.bank family dst range operand paid writes hit
 
 end
