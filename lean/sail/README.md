@@ -486,8 +486,31 @@ arm. A dirty register uses its [shadow](SourceRegisterShadow.lean).
 A clean register uses its [workspace cell](SourceRegisterResident.lean).
 The view bounds a clean value by the cell width. The proof requires
 the end of the register area to fit in an RV64 pointer. A value
-of any length other than eight fails the condition check. This step
-does not yet establish a complete main with register conditions.
+of any length other than eight fails the condition check.
+
+[The general IF step](WalkExecBranchSource.lean) compares one
+dispatch for **any selector byte** with `ReleaseReplay.enter`.
+The [source theorem](SourceRead.lean) matches `rs_source` to
+`ReleaseMachine.source`. It assumes both the register view and
+a [live bank view](WalkExecBankView.lean) that survives changes
+to scratch, frames, metering and ordinal bytes. Outside loops the
+activation byte must be zero. Success preserves both views and
+the enclosing ordinal. Missing values, bad lengths and exhaustion
+lead to cleanup. The complete-main theorem above still uses only
+defined immediate conditions.
+
+[Bank selectors](SourceBankRead.lean) use three bits for the bank
+and three for the mode. Modes zero through five are ages from the
+newest value. Mode six uses the current loop ordinal as that age.
+Mode seven uses the ordinal from the oldest value. The
+[direction proof](SourceBankDirection.lean) shows why reversing
+the index with a 32-bit addition and reversing it again with a
+64-bit addition gives the original ordinal. The
+[ring lookup](SourceRingSlot.lean) wraps once at capacity. The
+[slot proof](SourceSlotRead.lean) covers the implicit bank's
+length table, a fixed width and a two-byte length prefix.
+An IF over a bank requires eight bytes and tests whether any
+byte is nonzero.
 
 The [checked examples](WalkExecMeteredExamples.lean) use main bytes
 after admission. For `50 02 06 53 30 02 00 5a 00 5b 00` the

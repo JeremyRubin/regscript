@@ -175,7 +175,11 @@ interpreter under the dispatch and ordinary effect laws. The
 
 [SailTruth.lean](SailTruth.lean) checks the IF helper, its call
 to `rs_source` and the constant tables on both links. The
-[nested control proof](../../lean/sail/WalkExecMeteredMain.lean)
+[one-step proof](../../lean/sail/WalkExecBranchSource.lean)
+compares every selector with the release action given matching
+register and bank views. Both links bind the bank, slot and
+register blocks used by the [source proof](../../lean/sail/SourceRead.lean).
+The [nested control proof](../../lean/sail/WalkExecMeteredMain.lean)
 uses a zero initial outer ordinal and checks entry, rewind and
 final frame restoration. IF can select a different arm on each
 visit using a literal, zero span or active ordinal. The

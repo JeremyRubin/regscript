@@ -335,6 +335,17 @@ The following paths have proofs of execution for their stated inputs.
   Clean values must fit their resident cells. Oversized values would
   require an external fetch. The proof follows invalid operand widths
   to cleanup and preserves the register view on either successful arm.
+* [All IF selectors](sail/WalkExecBranchSource.lean) now have a
+  single-dispatch comparison with `ReleaseReplay.enter`. The
+  [source proof](sail/SourceRead.lean) covers every selector byte
+  and [all three bank layouts](sail/SourceSlotRead.lean). In
+  addition to the register assumptions, it requires the loop flag
+  to be clear outside loops and a [bank view](sail/WalkExecBankView.lean)
+  valid after control writes for an output pair in scratch.
+  This relates the live descriptor count, cursor, pointers, lengths
+  and payloads to the current release values. It places no content
+  requirement on dead slots. The proof carries both views through
+  a successful branch and follows missing values to cleanup.
 * [`deque_launch` and `deque_dispatch`](sail/VerifierBankLayout.lean)
   check the initialized execution state and first funded jump. Launch
   requires the original machine program base to match the caller's
