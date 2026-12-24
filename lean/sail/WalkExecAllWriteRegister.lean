@@ -13,6 +13,35 @@ set_option maxHeartbeats 1200000
 variable {e : Main} {slots lengths storage writer pc cell p : Nat} {st : State}
   {s : Cpu} {u : Registers} {m : RAM} {b : UInt8} {xs : Bytes}
 
+/-- The register and push tail calls preserve the caller's stack.
+    Their temporary registers are bounded by the actual Sail state. -/
+theorem WriteCall.stack {index fuel target : Nat} {t : Registers}
+    (call : WriteCall e s u m writer pc index p xs)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
+    (sp : e.v 2-704 ≤ u 2 ∧ u 2+40 ≤ e.v 2)
+    (kept : Preserved u t) (link : t 1 = address pc)
+    (hit : Link.AtPC e.text e.domain s fuel target t m) :
+    CellWrite.Stack e.domain t pc := by
+  have top := kept 2 rfl
+  have := space.room
+  refine ⟨?_, link, by omega, ?_⟩
+  · intro i
+    by_cases physical : 0 < i ∧ i < 32
+    · obtain ⟨_, _, ready, _⟩ := hit
+      obtain ⟨word, eq, _⟩ := ready.gprs ⟨i-1, by omega⟩
+      change word.toNat = t (i-1+1) at eq
+      rw [Nat.sub_add_cancel physical.1] at eq
+      rw [← eq]
+      exact word.isLt
+    rw [kept _ (by simp [volatile]; omega)]
+    exact call.fits i
+  intro k lo hi
+  unfold CellWrite.base at lo hi
+  by_cases old : e.v 2-256 ≤ k
+  · exact entry.stack k old (by omega)
+  exact space.mapped k (by omega) (by omega)
+
 theorem WriteCall.register
     (call : WriteCall e s u m writer pc (b.toNat%16) p xs)
     (image : Link.Image e.text) (code : PolicyOp.Move.Writer (loadLinked e.text 0) writer cell)
@@ -38,23 +67,7 @@ theorem WriteCall.register
   have := entry.high
   have := entry.room
   have := entry.machine
-  have frame : CellWrite.Stack e.domain t pc := by
-    refine ⟨?_, (arg 1 (by decide) (by decide)).trans call.link, by omega, ?_⟩
-    · intro i
-      by_cases physical : 0 < i ∧ i < 32
-      · obtain ⟨_, _, ready, _⟩ := next
-        obtain ⟨word, eq, _⟩ := ready.gprs ⟨i-1, by omega⟩
-        change word.toNat = t (i-1+1) at eq
-        rw [Nat.sub_add_cancel physical.1] at eq
-        rw [← eq]
-        exact word.isLt
-      rw [arg _ (by omega) (by omega)]
-      exact call.fits i
-    intro k lo hi
-    unfold CellWrite.base at lo hi
-    by_cases old : e.v 2-256 ≤ k
-    · exact entry.stack k old (by omega)
-    exact space.mapped k (by omega) (by omega)
+  have frame := call.stack entry space sp kept ((arg 1 (by decide) (by decide)).trans call.link) next
   have request : CellWrite.Request e.domain t pc m (e.v 10) (poolBase e.v)
       (b.toNat%16) p xs.length 0 := by
     unfold poolBase
