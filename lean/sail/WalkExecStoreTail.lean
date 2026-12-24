@@ -25,11 +25,6 @@ variable {dir : ReleaseControl.Directory} {stream : List UInt8} {cost fee ticks 
   {initial : RAM} {answer : Option ReleaseMachine.State}
   {host : ReleaseMachine.Host} {services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State}
 
-theorem ResultWords.registers {v : Registers} {m a : RAM} {st : ReleaseMachine.State}
-    (words : ResultWords v m work st a) (file : Register → Bytes) :
-    ResultWords v m work {st with registers := file} a :=
-  ⟨words.spent, words.remaining, words.dispatched, words.hashCalls, words.hashBlocks⟩
-
 theorem MeteredRange.afterAssigns {price n : Nat}
     (ops : MeteredRange (Tests.sources file (initialBanks dir.banks)) [] 0 bs cost ticks)
     (before : AtRange text domain s v caller pc site start owner program count addr bytes

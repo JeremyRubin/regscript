@@ -1,4 +1,4 @@
-import WalkExecStoreRun
+import WalkExecStoreResult
 import WalkExecAssigns
 
 /-! Thread actual memmove returns through an assignment prefix.
@@ -25,17 +25,6 @@ variable {dir : ReleaseControl.Directory} {stream : List UInt8} {cost fee ticks 
   {initial : RAM} {answer : Option ReleaseMachine.State}
   {host : ReleaseMachine.Host} {services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State}
 variable {tail : List UInt8} {final : Register → Bytes} {n : Nat}
-
-theorem StoreWrites.preserve (writes : StoreWrites v workspace width a m)
-    (entry : DequeCaller domain v caller pc)
-    (space : MoveSpace domain v origin size romSize workspace width)
-    (clear : readLE m 2 (v 2+10056) = 0) : readLE a 2 (v 2+10056) = 0 := by
-  have := space.cells
-  have := entry.machine
-  have := entry.top
-  have := entry.high
-  exact (read_same _ _ fun k lo hi =>
-    writes k (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans clear
 
 theorem Assigns.execute {price : Nat}
     (seq : Assigns width bs tail file final price n)

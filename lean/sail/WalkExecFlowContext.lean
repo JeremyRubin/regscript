@@ -1,5 +1,5 @@
 import WalkExecFlow
-import WalkExecStoreMain
+import WalkExecStoreResult
 
 /-! The code, caller and storage bounds remain fixed across instructions.
   Each new state reestablishes the live register file, bank reads,

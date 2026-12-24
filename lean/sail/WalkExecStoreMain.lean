@@ -28,13 +28,6 @@ variable {dir : ReleaseControl.Directory} {stream : List UInt8} {cost fee ticks 
   {initial : RAM} {answer : Option ReleaseMachine.State}
   {host : ReleaseMachine.Host} {services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State}
 
-theorem MoveSpace.toPolicySpace (space : MoveSpace domain v origin size romSize workspace width) :
-    PolicySpace domain v origin size 0x1b078 romSize := by
-  have := space.room
-  have := space.wire
-  have := space.rom
-  exact ⟨by omega, fun k lo hi => space.mapped k (by omega) (by omega), by omega, by omega⟩
-
 theorem SourceExecution.assigns
     (entry : DequeCaller domain v caller pc)
     (arena : ArenaSpace domain v workspace slots width)

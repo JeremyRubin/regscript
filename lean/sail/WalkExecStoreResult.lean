@@ -25,6 +25,29 @@ variable {dir : ReleaseControl.Directory} {stream : List UInt8} {cost fee ticks 
   {initial : RAM} {answer : Option ReleaseMachine.State}
   {host : ReleaseMachine.Host} {services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State}
 
+theorem MoveSpace.toPolicySpace (space : MoveSpace domain v origin size romSize workspace width) :
+    PolicySpace domain v origin size 0x1b078 romSize := by
+  have := space.room
+  have := space.wire
+  have := space.rom
+  exact ⟨by omega, fun k lo hi => space.mapped k (by omega) (by omega), by omega, by omega⟩
+
+theorem StoreWrites.preserve (writes : StoreWrites v workspace width a m)
+    (entry : DequeCaller domain v caller pc)
+    (space : MoveSpace domain v origin size romSize workspace width)
+    (clear : readLE m 2 (v 2+10056) = 0) : readLE a 2 (v 2+10056) = 0 := by
+  have := space.cells
+  have := entry.machine
+  have := entry.top
+  have := entry.high
+  exact (read_same _ _ fun k lo hi =>
+    writes k (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans clear
+
+theorem ResultWords.registers {v : Registers} {m a : RAM} {st : ReleaseMachine.State}
+    (words : ResultWords v m work st a) (file : Register → Bytes) :
+    ResultWords v m work {st with registers := file} a :=
+  ⟨words.spent, words.remaining, words.dispatched, words.hashCalls, words.hashBlocks⟩
+
 theorem CallerBytes.store (kept : CallerBytes v workspace width owner size initial m)
     (same : StoreWrites v workspace width a m) :
     CallerBytes v workspace width owner size initial a := by
