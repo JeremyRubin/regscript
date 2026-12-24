@@ -48,17 +48,18 @@ private theorem callFrame (op : Alu) (live : Frame domain v pc w a) (n x yes no 
   iterate 13 refine Frame.write ?_ _ _ (by decide)
   exact live
 
-theorem Reader.call (r : Reader text start byte compact)
+theorem Reader.startBranch (r : Reader text start byte compact)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+250) w a)
-    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
-    (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
-    (input : OperandReader (v 12) p len a bs) (rd : w 8 = v 12)
-    (mode : w 9 = v 11) (scanning : v 11 ≠ 0)
+    (live : Frame domain v pc w a) (stack : Stack domain v) (small : n < 36)
+    (count : readLE a 4 (v 12+460) = n) (rd : w 8 = v 12) (mode : w 9 = v 11)
     (firstSize : readLE a 8 (base v+24) = yes)
     (secondSize : readLE a 8 (base v+8) = no) :
-    ScanReply text domain s v pc a (arms len fs yes no bs) := by
+    ∃ t, Frame domain v pc t a ∧ t 1 = address (start+264) ∧ t 8 = v 12 ∧
+      t 11 = v 12 ∧ t 12 = v 12+12*n+24 ∧ t 14 = yes ∧ t 15 = no ∧ t 16 = v 11 ∧
+      t 10 = rv.plus (w 18) 0 ∧ t 13 = readLE a 1 (base v+23) ∧
+      Link.AtPC text domain s (fuel+14) (start+583) t a := by
   let x := readLE a 1 (base v+23)
-  let t := put (arguments rv w fs.length x yes no) 1 (address (start+264))
+  let t := put (arguments rv w n x yes no) 1 (address (start+264))
   have := h.fits 2
   have := h.room
   have := h.top
@@ -70,25 +71,37 @@ theorem Reader.call (r : Reader text start byte compact)
       show rv.plus (base v) 23 = base v+23 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.load (stack.field (by decide)) fields.depth ?_
+    refine Link.Reaches.load (stack.field (by decide)) count ?_
     refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega))
       (show readLE a 1 (base v+23) = x from rfl) ?_
     refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) firstSize ?_
     refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) secondSize ?_
     rw [Replay.direct_call r.entry.call]
     exact Link.Reaches.tail _ _ _ _
-  have ready := callFrame rv live fs.length x yes no (address (start+264))
+  have ready := callFrame rv live n x yes no (address (start+264))
   obtain ⟨back, saved, reader, addr, firstVal, secondVal, modeVal⟩ :=
-    argFacts rv w fs.length x yes no (address (start+264))
+    argFacts rv w n x yes no (address (start+264))
   have rdArg : rv.plus (w 8) 0 = v 12 := by
     rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
-  have modeArg : rv.plus (w 9) 0 ≠ 0 := by
-    rw [mode, show rv.plus (v 11) 0 = v 11 from Nat.mod_eq_of_lt (h.fits 11)]
-    exact scanning
   have slot := addr.trans (addressOfSlot (yes := yes) (no := no) stack small rd x)
-  have scan := mt (Eq.trans modeVal.symm) modeArg
-  exact r.enterScan (yes := yes) (no := no) (w := t) h call ready back stack apart small fits
-    fields (saved.trans rd) slot (reader.trans rdArg) firstVal secondVal scan input
+  have flag : rv.plus (w 9) 0 = v 11 := by
+    rw [mode]; exact Nat.mod_eq_of_lt (h.fits 11)
+  exact ⟨t, ready, back, saved.trans rd, reader.trans rdArg, slot, firstVal, secondVal,
+    modeVal.trans flag, rfl, rfl, call⟩
+
+theorem Reader.call (r : Reader text start byte compact)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+250) w a)
+    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
+    (input : OperandReader (v 12) p len a bs) (rd : w 8 = v 12)
+    (mode : w 9 = v 11) (scanning : v 11 ≠ 0)
+    (firstSize : readLE a 8 (base v+24) = yes)
+    (secondSize : readLE a 8 (base v+8) = no) :
+    ScanReply text domain s v pc a (arms len fs yes no bs) := by
+  obtain ⟨t, ready, back, saved, reader, slot, firstVal, secondVal, modeVal, _, _, call⟩ :=
+    r.startBranch h hit live stack small fields.depth rd mode firstSize secondSize
+  exact r.enterScan h call ready back stack apart small fits fields saved slot reader
+    firstVal secondVal (mt (Eq.trans modeVal.symm) scanning) input
 
 end Conditional
 
