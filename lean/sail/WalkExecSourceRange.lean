@@ -1,0 +1,70 @@
+import WalkExecSourceMain
+import WalkExecMeteredMain
+import WalkExecSourceReads
+
+/-! Run any metered main whose selected conditions are defined
+  in the initial register file and banks. All visited instructions
+  preserve those values, including across nested loops. -/
+namespace RegScript.RV64.SailProof.WalkBatch
+
+open BatchId Verifier
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+namespace Preflight
+
+variable {domain : Nat → Prop} {v t caller : Registers} {m a : RAM}
+  {pc id storage size used lengths out workspace slots width cost : Nat}
+  {b : ReleaseDirectory.Bank} {banks : List ReleaseDirectory.Bank}
+  {bank : ReleaseMachine.Bank} {dir : ReleaseControl.Directory} {program : List UInt8}
+
+open SourceOp ReleaseInterpreter
+variable {p n count site start addr owner : Nat} {s : Cpu}
+  {text bytes : List Nat} {contents : RAM} {zero : Bool} {calls : UInt32}
+  {work : CSource.Charge.Work}
+variable {ok : Bool} {length pos : Nat}
+variable {ticks fee policy take reader : Nat} {l : Site} {stream : List UInt8}
+
+open CSource.Charge
+
+theorem MainEntry.sources
+    (run : MainEntry text domain s v caller pc m site start program addr bytes workspace slots width work)
+    (input : DequeInput domain v caller pc m program addr bytes work workspace)
+    (space : ArenaSpace domain v workspace slots width) (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length addr bytes.length)
+    (decision : preflightDecision program work = .inr dir)
+    (base : readLE m 8 (v 10+80) = caller 11) (counters : StreamCounters v m length pos)
+    (outer : readLE m 1 (v 10+72) = 0) (inactive : readLE m 1 (v 10+73) = 0)
+    (gap : workspace+workspaceSize slots width ≤ v 2-704 ∨ v 2+22576 ≤ workspace)
+    (endPtr : workspace+(4080+15*width) < 2^64)
+    (ops : MeteredRange (initialTest dir) [] 0 dir.main cost ticks)
+    (remaining : length = pos + stream.length)
+    (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
+    (host : ReleaseMachine.Host)
+    (model : MeteredEffects ((services {host with program}).located dir))
+    (code : ControlCode text bytes addr site start l policy take reader)
+    (linked : BranchCode text bytes addr start reader)
+    (stack : PolicySpace domain v (caller 11) program.length addr bytes.length) :
+    ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
+      FinishedPaths text domain s v caller pc a site workspace slots width dir
+        (fun p => FreshSources domain v p dir (caller 11) program.length addr bytes.length
+          workspace slots width)
+        (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+          work.remaining.toNat).isSome := by
+  obtain ⟨_, _, _, parsed, _⟩ := preflightDecision.complete decision
+  rw [preflightDecision.metered decision parsed ops remaining services host model (fun h => h)]
+  apply run.finishSources input space header apart decision parsed base counters outer inactive
+  intro calls back a owner lengths storage before regs banks live _
+  exact ops.finish before parsed input.toDequeCaller code linked stack
+    (RangeReads.sources input.toDequeCaller space gap endPtr regs banks) live
+
+end Preflight
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof.WalkBatch

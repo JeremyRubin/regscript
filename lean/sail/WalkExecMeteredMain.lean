@@ -60,6 +60,30 @@ theorem preflightDecision.metered {answers : UInt8 → Option Nat → Option Boo
   rename_i short
   simp [short]
 
+theorem MeteredRange.finish {answers : UInt8 → Option Nat → Option Bool}
+    (ops : MeteredRange answers [] 0 dir.main cost ticks)
+    (before : AtRange text domain s v caller pc site start owner program dir.routines.length addr
+      bytes (mainReader dir) [] [] [] m work calls)
+    (parsed : ReleaseDirectory.parse program = some (dir,fee))
+    (entry : DequeCaller domain v caller pc)
+    (code : ControlCode text bytes addr site start l policy take reader)
+    (linked : BranchCode text bytes addr start reader)
+    (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
+    (reads : RangeReads text domain v m answers) (stream : StreamCounters v m length pos) :
+    ∃ a, ThroughFree text domain s v caller pc a site owner
+      (decide (cost ≤ work.remaining.toNat ∧ pos = length)) := by
+  have result := ops.execute before code linked entry space
+    (by simp) rfl (mainReader.unread parsed) reads
+  unfold ChargedRun at result
+  split at result
+  · rename_i funded
+    obtain ⟨z, kept, next, _⟩ := result
+    obtain ⟨b, _, _, done⟩ :=
+      next.complete code.finish entry rfl rfl (kept.stream entry stream)
+    exact ⟨b, by simpa [funded] using done⟩
+  rename_i short
+  simpa [short] using result
+
 theorem MainEntry.metered
     (run : MainEntry text domain s v caller pc m site start program addr bytes workspace slots width work)
     (input : DequeInput domain v caller pc m program addr bytes work workspace)
@@ -87,17 +111,7 @@ theorem MainEntry.metered
   have data : LiveFrames v a (mainReader dir) [] [] :=
     ⟨rfl, ⟨walk.2.driver.depth, shared.loops, trivial, trivial, ordinal.trans outer⟩,
       shared.definition, rfl, by decide, by decide, fun h => False.elim (h rfl)⟩
-  have result := ops.execute ⟨walk, data⟩ code linked input.toDequeCaller space
-    (by simp) rfl (mainReader.unread parsed) RangeReads.immediate
-  unfold ChargedRun at result
-  split at result
-  · rename_i funded
-    obtain ⟨z, kept, next, _⟩ := result
-    obtain ⟨b, _, _, done⟩ :=
-      next.complete code.finish input.toDequeCaller rfl rfl (kept.stream input.toDequeCaller stream)
-    exact ⟨b, by simpa [funded] using done⟩
-  rename_i short
-  simpa [short] using result
+  exact ops.finish ⟨walk, data⟩ parsed input.toDequeCaller code linked space RangeReads.immediate stream
 
 end Preflight
 
