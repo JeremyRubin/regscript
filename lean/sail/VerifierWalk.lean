@@ -2,6 +2,7 @@ import VerifierBatch
 import WalkScan
 import WalkPreflight
 import WalkFlat
+import WalkPacked
 
 /-! Instantiate the packed header paths at the release walk_step. -/
 namespace RegScript.RV64.SailProof
@@ -119,6 +120,9 @@ theorem walk_marker : WalkBatch.Marker code walkStart := by
 
 theorem walk_flat : WalkBatch.Flat text walkStart :=
   ⟨verifier_image, walk_entry, walk_marker, walk_debit, walk_pop⟩
+
+theorem walk_packed : WalkBatch.Packed text rodata dataAddress walkStart :=
+  ⟨verifier_image, walk_entry, walk_debit, walk_dispatch, walk_pop, walk_jump⟩
 
 run_cmd auditExecution (allowPlatform := true)
 

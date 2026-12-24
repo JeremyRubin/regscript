@@ -4,6 +4,7 @@ import BatchExecute
 import WalkScan
 import WalkPreflight
 import WalkFlat
+import WalkPacked
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -266,6 +267,9 @@ theorem walk_marker : WalkBatch.Marker code walkStart := by
 
 theorem walk_flat : WalkBatch.Flat text walkStart :=
   ⟨replay_image, walk_entry, walk_marker, walk_debit, walk_pop⟩
+
+theorem walk_packed : WalkBatch.Packed text rodata dataAddress walkStart :=
+  ⟨replay_image, walk_entry, walk_debit, walk_dispatch, walk_pop, walk_jump⟩
 
 end
 
