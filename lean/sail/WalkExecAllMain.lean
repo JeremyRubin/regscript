@@ -1,0 +1,110 @@
+import WalkExecAllState
+
+/-! Initialize the full-state invariant from preflight once. The public
+  caller can use the resulting SourceExecution for any successfully
+  scanned main, without a separate path witness for its byte string. -/
+namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+open ReleaseBatch ReleaseControl
+
+open Verifier CSource.Charge
+open ReleaseInterpreter (initialBanks)
+
+variable {e : Main} {inv : DataInvariant} {fee cursor lengths storage : Nat}
+  {s : Cpu} {a : RAM} {stream : Bytes} {defs : List Routine}
+
+abbrev Main.initialState (e : Main) (stream : Bytes) (fee : Nat) :=
+  mainState e.dir stream (e.budget.remaining.toNat-fee)
+
+theorem Main.initialBoundary
+    (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
+    (enough : fee ≤ e.budget.remaining.toNat)
+    (remaining : e.length = cursor+stream.length)
+    (before : AtRange e.text e.domain s e.v e.caller e.pc e.site e.start e.owner
+      e.program e.dir.routines.length e.addr e.bytes (mainReader e.dir) [] [] [] a
+      (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32)
+    (counters : StreamCounters e.v a e.length cursor)
+    (inactive : readLE a 1 (e.v 10+73) = 0)
+    (hash : ∀ i, e.v 10+28 ≤ i → i < e.v 10+36 → a i = e.initial i)
+    (kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial a) :
+    Boundary e (.root [] 0) 0 e.dir.main (e.initialState stream fee) s a
+      (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32 cursor := by
+  refine ⟨by rw [Scope.main]; exact before, by rw [Scope.main]; exact mainReader.unread parsed,
+    fun _ => inactive, counters, remaining, ?_, kept⟩
+  have words := ResultWords.metered (dir := e.dir) (stream := stream) (cost := 0) (ticks := 0)
+    enough (Nat.zero_le _) (by simpa [bodyCost] using before.1.2.budget) hash
+  exact words
+
+/-- A handler proof has to work for every state satisfying its data
+    invariant. That invariant must hold after either kind of bank setup. -/
+def Main.handlers (e : Main) (effects : ReleaseControl.Effects State)
+    (defs : List Routine) (stream : Bytes) (fee lengths storage : Nat) :=
+  ∃ inv : DataInvariant, Steps (e.model inv effects defs) ∧
+    ∀ {s a cursor},
+      Boundary e (.root [] 0) 0 e.dir.main (e.initialState stream fee) s a
+        (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32 cursor →
+      CallRegisters e.v a e.workspace e.width (fun _ => []) →
+      readLE a 2 (e.v 2+10056) = 0 →
+      MoveBanks e.domain e.v a e.workspace e.width lengths storage (initialBanks e.dir.banks) →
+      inv (.root [] 0) 0 e.dir.main (e.initialState stream fee) a
+
+theorem Main.run {effects : ReleaseControl.Effects State} {code : List ReleaseControl.Instr}
+    (handlers : e.handlers effects defs stream fee lengths storage)
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (finish : ExecFinish e.text e.site e.start)
+    (scan : ReleaseControl.scan e.dir none e.dir.main = .code code)
+    (initial : Boundary e (.root [] 0) 0 e.dir.main (e.initialState stream fee) s a
+      (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32 cursor)
+    (regs : CallRegisters e.v a e.workspace e.width (fun _ => []))
+    (clear : readLE a 2 (e.v 2+10056) = 0)
+    (banks : MoveBanks e.domain e.v a e.workspace e.width lengths storage (initialBanks e.dir.banks)) :
+    Link.ThroughMoves e.text e.domain (e.result
+      ((execList effects (ReleaseControl.invoke effects defs) [] 0 (e.initialState stream fee) code).bind
+        finishStream)) s := by
+  obtain ⟨rep, steps, install⟩ := handlers
+  have live : e.live rep (.root [] 0) 0 e.dir.main (e.initialState stream fee) s :=
+    ⟨_, _, _, _, initial, install initial regs clear banks⟩
+  exact Main.finish (e := e) (inv := rep) (effects := effects) (defs := defs)
+    (steps.scanned (k := .root [] 0) scan live) entry finish
+
+theorem sourceExecution
+    {text bytes : List Nat} {domain : Nat → Prop} {v caller : Registers}
+    {pc site start addr workspace width length : Nat} {program : Bytes}
+    {dir : ReleaseControl.Directory} {initial : RAM} {work : Work}
+    (entry : DequeCaller domain v caller pc) (finish : ExecFinish text site start)
+    (decision : preflightDecision program work = .inr dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,fee))
+    (remaining : length = cursor+stream.length)
+    (services : ReleaseMachine.Host → ReleaseControl.Effects State)
+    (host : ReleaseMachine.Host)
+    (laws : ∀ owner lengths storage defs,
+      definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
+      let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
+        bytes, workspace, width, length, initial, work⟩
+      e.handlers ((services {host with program}).located dir) defs stream fee lengths storage) :
+    SourceExecution text domain v caller pc site start program dir addr bytes
+      (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace width length cursor
+      initial work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+        work.remaining.toNat) := by
+  obtain ⟨_, defs, code, valid, enough, ready, scan⟩ := preflightDecision.complete decision
+  rw [parsed] at valid
+  cases valid
+  intro s a owner lengths storage before regs clear banks counters idle hash kept
+  let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
+    bytes, workspace, width, length, initial, work⟩
+  have boundary := Main.initialBoundary (e := e) parsed enough remaining before counters idle hash kept
+  have run := Main.run (e := e) (laws owner lengths storage defs ready) entry finish scan
+    boundary regs clear banks
+  unfold ReleaseInterpreter.runWithEffects
+  simp only [parsed, bind, Option.bind_some, guard, enough, ↓reduceIte, pure, ready, scan]
+  exact run
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
