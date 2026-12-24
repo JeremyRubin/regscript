@@ -110,7 +110,8 @@ theorem AtWalk.loadLiterals
     (initial.dirtyWord entry).trans (clear restore
       (Classical.byContradiction fun suspended => allowed ⟨restore, suspended⟩))
   have record := DirectOutcome.record out code driver execute entry state depths fields
-  apply record.withRegisters entry space visible fresh (dispatchState.balance balance funded)
+  apply record.withRegisters entry space visible
+    (fun restore r => by simp [dirtyBit, fresh restore]) (dispatchState.balance balance funded)
   intro mem remaining number untouched localRegs credit args
   obtain ⟨selection, calleeData⟩ := data.routine parsed recorded (untouched.trans same)
     inputs body summary

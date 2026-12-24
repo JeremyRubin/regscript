@@ -56,7 +56,7 @@ theorem RecordResult.withRegisters {post nextPost : RAM → Work → UInt32 → 
     (entry : DequeCaller domain v caller pc)
     (space : ArgSpace domain v workspace width p len)
     (regs : CallRegisters v m workspace width st.registers)
-    (clear : b = 0x5e → readLE m 2 (v 2+10058) = 0)
+    (clear : b = 0x5e → ∀ r : Register, dirtyBit v m r.val = false)
     (balance : st.remaining = work.remaining.toNat)
     (step : ∀ a (paid : Work) number, TableIntact v a m →
       CallRegisters v a workspace width (recordState st b).registers →

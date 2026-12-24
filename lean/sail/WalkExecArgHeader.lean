@@ -83,7 +83,7 @@ theorem CallRegisters.preserved {file : Register → Bytes}
     (regs : CallRegisters v m workspace width file)
     (entry : DequeCaller domain v caller pc)
     (space : RegisterSpace domain v workspace width)
-    (clear : readLE m 2 (v 2+10058) = 0) :
+    (clear : ∀ r : Register, dirtyBit v m r.val = false) :
     CallRegisters v (Batch.preserve (poolBase v) m mask) workspace width file := by
   have := entry.top
   have := entry.machine
@@ -93,8 +93,12 @@ theorem CallRegisters.preserved {file : Register → Bytes}
   have keep (k : Nat) (out : k < v 2+10056 ∨ v 2+10058 ≤ k) :
       Batch.preserve (poolBase v) m mask k = m k :=
     store_outside _ _ _ _ _ (by unfold poolBase; omega)
-  have zero : readLE (Batch.preserve (poolBase v) m mask) 2 (v 2+10058) = 0 :=
-    (read_same _ _ (fun k lo hi => keep k (by omega))).trans clear
+  have zero (r : Register) :
+      dirtyBit v (Batch.preserve (poolBase v) m mask) r.val = false := by
+    unfold dirtyBit
+    rw [show readLE (Batch.preserve (poolBase v) m mask) 2 (v 2+10058) =
+      readLE m 2 (v 2+10058) from read_same _ _ (fun k lo hi => keep k (by omega))]
+    exact clear r
   refine ⟨⟨(read_same _ _ ?_).trans regs.fields.pool, (read_same _ _ ?_).trans regs.fields.shadow,
     (read_same _ _ ?_).trans regs.fields.pointer, (read_same _ _ ?_).trans regs.fields.size⟩,
     ⟨?_, ?_⟩⟩
@@ -103,10 +107,11 @@ theorem CallRegisters.preserved {file : Register → Bytes}
   · exact fun k lo hi => keep k (by omega)
   · exact fun k lo hi => keep k (by omega)
   · intro r _
-    simp [dirtyBit, zero]
+    exact zero r
   intro r
   have slot := regs.view.live r
-  simp only [dirtyBit, zero, clear, Nat.zero_testBit] at slot ⊢
+  rw [clear r] at slot
+  rw [zero r]
   have size : (file r).length ≤ width := slot.fits
   have := CellWrite.residentBound (width := width) r.isLt
   apply slot.keep
