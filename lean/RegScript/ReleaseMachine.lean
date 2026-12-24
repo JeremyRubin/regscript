@@ -10,6 +10,14 @@ namespace RegScript.ReleaseMachine
 open VM
 open ReleaseWords (Step)
 
+/-- Named and explicit curves may have different callback implementations. -/
+structure Host where
+  context : VM.Context
+  /-- The complete decoded leaf, shared by main and all callees. -/
+  program : Bytes
+  domain : Nat → Bytes → Bool := VM.validDomain
+  schnorr : VM.Domain → Bytes → Bytes → Bytes → Option Bool
+
 structure Bank where
   shape : BankStorage.Shape
   values : List Bytes := []
