@@ -1,5 +1,9 @@
 import RegScript.ReleaseInterpreter
 import VerifierFirstCall
+import WalkExecArgCost
+import WalkExecArgReject
+import WalkExecTarget
+import WalkExecCalleeReplay
 
 /-! Instantiate the standalone Sail proofs with the same services and
   main result as the Lake release build. The input condition includes
@@ -149,8 +153,65 @@ theorem release_first_literals {domain : Nat → Prop} {caller : Registers} {s :
   deque_first_literals entry ram input space header apart sep decision parsed initial base ready
     head kind funded inputs body summary read ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩ positive capacity
 
+private theorem releaseDispatch (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    UnitDispatch ((ReleaseInterpreter.effects host).located dir) := by
+  intro st
+  change ((ReleaseMachine.debit 1 st).map Prod.snd).map
+    (fun s => {s with dispatched := s.dispatched+1}) = _
+  unfold ReleaseMachine.debit
+  split <;> split <;> first | rfl | omega
+
+/- A funded header with no work left to execute the callee.
+    The threshold includes the additional BATCH record charge. -/
+open ReleaseBatch in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem release_short_call {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width cost : Nat} {program : Bytes}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory} {calls : UInt32}
+    {b id arity : UInt8} {bs rest stream : Bytes} {values : List Bytes}
+    (host : ReleaseMachine.Host)
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (sep : WriteSeparation domain (dequeView caller) workspace width (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,cost))
+    (initial : readLE m 4 (dequeView caller 10+24) = calls.toNat)
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
+    (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
+    (read : readArgs dir.cursorBanks.length arity.toNat bs = some (values.map Arg.literal, rest))
+    (positive : arity.toNat ≠ 0)
+    (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width)
+    (short : work.remaining.toNat ≤ firstCost cost b values) :
+    ReleaseInterpreter.run host program stream work.remaining.toNat = none ∧
+      Link.ThroughFills text domain (fun back =>
+        ∃ a, RejectedCall text domain back (dequeView caller) caller pc a routineScanSite
+          workspace slots width program dir dataAddress rodata) s := by
+  obtain ⟨defs, first, wire, defn, ready, body, summary, compiled⟩ :=
+    preflightDecision.target decision parsed inputs
+  have effects : LiteralEffects (mainEffects host program dir defs) :=
+    ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩
+  have exhausted := (effects.firstBalance (stream := stream) parsed inputs read funded).exhausted short
+  have positiveBody := routine_nonempty parsed body
+  have dispatch := releaseDispatch {host with program} dir
+  have failed := dispatch.reject (id := id) summary compiled positiveBody exhausted
+  refine ⟨preflightDecision.rejectRecord decision parsed ready head kind funded inputs read
+    ReleaseInterpreter.effects host dispatch failed, ?_⟩
+  have run := release_first_literals (stream := stream) host entry ram input space header apart sep
+    decision parsed initial base ready head kind funded inputs body summary read positive capacity
+  exact run.map fun _ ⟨a, _, _, paths⟩ =>
+    ⟨a, paths.reject funded exec_finish walk_debit input.toDequeCaller positiveBody exhausted⟩
+
 end
 
+#print axioms release_short_call
 #print axioms release_first_literals
 #print axioms release_literals
 #print axioms deque_run
