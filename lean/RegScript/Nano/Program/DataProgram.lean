@@ -1,6 +1,7 @@
 import RegScript.Nano.Mounted.ProductAtom
 import RegScript.Nano.Original.Verify
 import RegScript.Nano.Mounted.Atoms
+import RegScript.Nano.Values.SizeProgram
 import RegScript.Nano.Stack.NamedBankAtom
 import RegScript.Nano.Mounted.BatchAtom
 import RegScript.Nano.Storage.BorrowedRegions
@@ -73,13 +74,16 @@ inductive DataAtom : Atom → Prop
   | transaction {op : Atom} (covered : TransactionAtom op) : DataAtom op
   | bank (dst kind id age) : DataAtom (.bank dst kind id age)
 
-/-- Membership is determined by the parsed bytecode. Direct and scheduled
-calls may enter any admitted routine containing these operations. -/
+def Covered (op : Atom) : Prop :=
+  DataAtom op ∨ (∃ dir,op=.call dir) ∨ (∃ b,op=.batch b)
+
+/-- Membership is determined by the parsed bytecode. Direct calls and
+batch records may enter any admitted routine containing these operations. -/
 def DataProgram (v : Funded) : Prop :=
   let d := v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin)
-  (∀ code,scan d false d.main=.code code → ∀ pc op os, AtomPath.At pc op os code →
-    DataAtom op ∨ (∃ id,op=.call id) ∨ (∃ b,op=.batch b)) ∧
-  (∀ wire∈d.routines,∀ r,routine d wire=some r → ∀ pc op os, AtomPath.At pc op os r.code → DataAtom op)
+  (∀ code,scan d none d.main=.code code → ∀ pc op os, AtomPath.At pc op os code → Covered op) ∧
+  (∀ row ∈ d.starts.2.zip d.routines, ∀ r,routine d row=some r →
+    ∀ pc op os, AtomPath.At pc op os r.code → Covered op)
 
 private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (input : Host.Input)
     (selected : tx.inputs[idx.toNat]?=some input) (v : Funded)
@@ -112,7 +116,12 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     rw [TapeBytes.ordinary _ _ _ _ _ _ _ _ _ 82 header (by decide),size]
     exact verifyRow i refs os f st host pc (origin+(pc-origin)) arg h positioned (pins 1 (by simp)) regions.rows
   | value op head args group =>
-    exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok regions.rows
+    by_cases programSize : op=.size ∧ args=[15]
+    · obtain ⟨rfl,rfl⟩ := programSize
+      exact sizeProgramAtom i regions (handlers sh s) callee call refs os f st h host v.layout.1 rfl auth program
+        head pc len w ifs _ group tok
+    · exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok
+        regions.rows (fun eq sel => programSize ⟨eq,sel⟩)
   | numeric head k args group valid =>
     exact numericAtom _ refs os f st _ head k valid args pc len w ifs _ ops callee call h positioned group tok regions.arithmetic
   | product head k args group other selected size =>
@@ -184,10 +193,29 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     exact namedBankAtom _ ops callee call refs os f st h pc len w ifs dst kind id age positioned tok
       regions.store regions.meter
 
-private theorem batchRelative (e : Effects σ) (call : Invoke σ) (origin : Nat) (os : List Nat) (ifs pc : Nat) (st : σ) (b : ReleaseBatch.Batch) :
-    runAtom (TapeInvocation.relative origin e) call os ifs pc st (.batch b)=runAtom e call os ifs pc st (.batch b) := rfl
+private theorem coveredAt {v : Funded} (covered : DataProgram v)
+    (nested : Bool) (origin : Nat) (os : List Nat) (pc : Nat) (op : Atom)
+    (located : AtomPath.Located (v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin))
+      nested origin os pc op) : Covered op := by
+  cases nested with
+  | false =>
+    obtain ⟨body,scanned,leaf⟩ := located
+    exact covered.1 body scanned _ _ _ leaf
+  | true =>
+    obtain ⟨wire,inDir,r,read,_,_,_,where_⟩ := located
+    exact covered.2 (origin,wire) inDir r read _ _ _ where_
 
-set_option maxHeartbeats 1000000 in
+/-- A call can update the store and invoke a routine, but only ordinary
+instructions consult the position of the current body. -/
+private theorem callOffset (host : ReleaseMachine.Host) (d : Directory) (origin : Nat)
+    (invoke : Invoke ReleaseMachine.State) (os : List Nat) (ifs pc : Nat) (st : ReleaseMachine.State) (op : Atom)
+    (kind : (∃ dir,op=.call dir) ∨ ∃ b,op=.batch b) :
+    runAtom (TapeInvocation.relative origin (MountedRelease.atBase host d origin)) invoke os ifs pc st op =
+      runAtom (MountedRelease.effects host d) invoke os ifs pc st op := by
+  rcases kind with ⟨dir,rfl⟩ | ⟨batch,rfl⟩ <;>
+    simp only [runAtom,runDirect,callEffects,TapeInvocation.relative,MountedRelease.atBase]
+
+
 theorem data_instructions (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (selected : tx.inputs[idx.toNat]?=some input) (s : PresentedFrame.Shape)
     (stream : Bytes) (v : Funded) (parsed : DirectoryPosition.parse (v.layout.1.program.map UInt8.toFin)=some v.layout.2)
     (inputStream : v.layout.1.stream=stream ∧ stream.length<2^64) (covered : DataProgram v) : InstructionAgreement tx idx input s stream v := by
@@ -196,30 +224,36 @@ theorem data_instructions (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (se
   let ext := TransactionArm.extra t
   let d := v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin)
   let i : Input s ext := ⟨ad,d,stream,fits,Context tx idx,none⟩
-  let main := BorrowedRegions.main i rfl
-  let one := dataStep s tx idx input selected v i rfl main authenticated reported.input inputStream
-  have definition (borrow : Option (Layout 8 (M s ext))) (regions : BorrowedRegions {i with borrowed:=borrow}) (span : DirectorySpans.Span) :
-      Operations {i with borrowed:=borrow} (mountedArms s ext (handlers t s)) true span.start (fun _ _ _ => reject)
-        (TapeInvocation.relative span.start (MountedRelease.atBase (hostFor tx idx input v.layout.1) d span.start)) (fun _ _ _ _ => none) := by
+  let regions := BorrowedRegions.main i rfl
+  let host := hostFor tx idx input v.layout.1
+  let e := MountedRelease.effects host d
+  let arms := mountedArms s ext (handlers t s)
+  let step := dataStep s tx idx input selected v i rfl regions authenticated reported.input inputStream
+  let operations := fun (fuel : Nat) (nested : Bool) (origin : Nat) =>
+    Operations i arms nested origin (TapeWalk.invoke (ports s ext) arms fuel)
+      (TapeInvocation.relative origin (MountedRelease.atBase host d origin)) (ReleaseControl.invokeFuel e defs fuel)
+  have build (fuel : Nat) (nested : Bool) (origin : Nat)
+      (leaf : ∀ n, fuel=n+1 → ∀ span ∈ v.layout.2.1.routines, operations n true span.start) :
+      operations fuel nested origin := by
     constructor
-    intro rs ords g state held at_ rest width a cond _ start _ found pos token
-    have membership : DataAtom a := by
-      obtain ⟨wire,inDir,r,read,_,_,_,where_⟩ := found
-      exact covered.2 wire inDir r read _ _ _ where_
-    exact dataStep s tx idx input selected v {i with borrowed:=borrow} rfl regions authenticated reported.input inputStream
-      true _ _ _ rs ords g state held at_ rest width cond a start pos token membership
-  constructor
-  intro refs os f st h pc len w op ifs depth span _ located positioned tok
-  obtain ⟨body,scanned,leaf⟩ := located
-  rcases covered.1 body scanned _ _ _ leaf with data | ⟨id,rfl⟩ | ⟨b,rfl⟩
-  · exact one false _ _ _ refs os f st h pc len w ifs op span positioned tok data
-  · exact mainCall i main.meter main.condition (handlers t s) (hostFor tx idx input v.layout.1) v.layout.1.program
+    intro refs os f st h pc len w op ifs depth span _ located positioned tok
+    rcases coveredAt covered nested origin os pc op located with data | kind
+    · exact step nested origin _ _ refs os f st h pc len w ifs op span positioned tok data
+    have calls := runCalls i rfl (handlers t s) host v.layout.1.program
       v.layout.2.1 v.layout.2.2 rfl reported parsed defs routines ordinary
-      refs os f st h pc len w ifs id depth tok (fun span _ => definition none main span)
-  · rw [batchRelative]
-    exact mainBatch i rfl (handlers t s) (hostFor tx idx input v.layout.1) v.layout.1.program
-      v.layout.2.1 v.layout.2.2 rfl reported parsed defs routines ordinary
-      refs os f st h pc len w ifs b depth tok (fun span _ => definition _ (BorrowedRegions.visit i) span)
+      nested fuel refs os f st h pc len w ifs op kind depth tok leaf
+    rw [callOffset host d origin _ os ifs pc st op kind]
+    exact calls
+  have all (fuel : Nat) : ∀ nested origin, operations fuel nested origin := by
+    induction fuel with
+    | zero => exact fun nested origin => build 0 nested origin (fun n h => by contradiction)
+    | succ n ih =>
+      intro nested origin
+      apply build
+      intro m h span _
+      cases h
+      exact ih true span.start
+  exact all defs.length false v.layout.2.1.main.start
 
 /-- From the original witness to the Base receipt for a main program
 over the covered atoms. IF and REPEAT may enclose these instructions. -/
