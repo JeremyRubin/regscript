@@ -19,7 +19,7 @@ structure FinishCode (code : List Insn) (start helper : Nat) : Prop where
   exit : Epilogue code start
 
 structure Published (m a : RAM) (base out : Nat) (ok : Bool) : Prop where
-  keep : ∀ k, base ≤ k → (out = 0 ∨ ok = false ∨ k < out ∨ out+20 ≤ k) → a k = m k
+  keep : ∀ k, (k < base-48 ∨ base ≤ k) → (out = 0 ∨ ok = false ∨ k < out ∨ out+20 ≤ k) → a k = m k
   words : out ≠ 0 → ok = true → ∀ i ∈ [0,4,8,12,16],
     readLE a 4 (out + i) = readLE m 4 (base+80 + i)
 
@@ -40,8 +40,8 @@ theorem FinishCode.run (code : FinishCode (loadLinked text 0) start helper)
   obtain ⟨t, regs, bit, next⟩ := code.workspace.run image called data (held.fits bounds called)
     (pc := start+289) rfl
   let z := saved (u 2) u m
-  have same (k : Nat) (lo : base ≤ k) : z k = m k :=
-    saved.keep (.inr (sp ▸ lo)) (sp ▸ resident.space)
+  have same (k : Nat) (lo : k < base-48 ∨ base ≤ k) : z k = m k :=
+    saved.keep (by rw [sp]; exact lo) (sp ▸ resident.space)
   have kept : Stack domain base caller pc z := stack.keep fun k lo _ => same k (by omega)
   have ptr : readLE z 8 (base+16) = out :=
     (read_same _ _ fun k lo _ => same k (by omega)).trans dest

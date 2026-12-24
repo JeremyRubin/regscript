@@ -27,7 +27,7 @@ theorem DebitCode.shortRun (code : DebitCode (loadLinked text 0) start deque hel
     (stack : Stack domain base caller pc m) (fixed : Fixed base caller w)
     (bounds : ∀ i, caller i < 2^64) (workspace : readLE m 8 (base+32) = p)
     (resident : Resident domain base p m) :
-    ∃ t a, Fixed base caller t ∧ (∀ k, base ≤ k → a k = m k) ∧
+    ∃ t a, Fixed base caller t ∧ (∀ k, (k < base-48 ∨ base ≤ k) → a k = m k) ∧
       Link.AtPC text domain s (fuel+24) (start+261) t a := by
   have loaded : Link.AtPC text domain s (fuel+1) (start+259) (put w 10 p) m := by
     have := stack.top
@@ -45,7 +45,7 @@ theorem DebitCode.shortRun (code : DebitCode (loadLinked text 0) start deque hel
     (pc := start+261) rfl
   refine ⟨t, _, held.preserved regs, ?_, next⟩
   intro k lo
-  exact saved.keep (.inr (held.sp ▸ lo)) data.space
+  exact saved.keep (by rw [held.sp]; exact lo) data.space
 
 end
 
