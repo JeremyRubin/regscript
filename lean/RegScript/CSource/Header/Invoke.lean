@@ -1,6 +1,7 @@
-import RegScript.CSource.Header.Batch
+import RegScript.CSource.Batch.Decode
+import RegScript.CSource.Header.Packed
 import RegScript.CSource.Header.Completion
-import RegScript.CSource.Header.Calls
+import RegScript.CSource.Header.CallPlan
 
 namespace RegScript.CSource.HeaderInvoke
 open RestrictedC.Verifier (Expr Stmt)
