@@ -1,5 +1,5 @@
 import VerifierPreflight
-import WalkLayoutCalls
+import WalkHeaderCountCode
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -45,6 +45,27 @@ theorem layout_calls : WalkBatch.Preflight.LayoutCalls code routineScanSite 3228
   · intro p op w; cases p <;> rfl
   · intro p; cases p <;> decide +kernel
   · intro p w; cases p <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem header_declaration : WalkBatch.Preflight.DeclarationCode code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem header_counts : WalkBatch.Preflight.HeaderCountCode code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro w; rfl
+  · intro op w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 
