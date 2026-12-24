@@ -1,6 +1,7 @@
 import Checked
 import ReplayImage
 import BatchExecute
+import BatchInvokeRun
 import WalkScan
 import WalkLoopScan
 import WalkLoopRun
@@ -153,6 +154,14 @@ theorem batch_order : Batch.Order code site := by
   · intro op w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem batch_invoke_code : Batch.InvokeCode code site := by
+  constructor <;> intro op w <;> rfl
+
+theorem batch_invoke : Batch.Invoke text site :=
+  ⟨replay_image, layout, pop, batch_order, batch_invoke_code⟩
 
 theorem batch_scan_code : Batch.ScanCode text site (callee 44) (callee 75) :=
   ⟨⟨replay_image, reader⟩, batch_scan, batch_arguments, batch_order⟩
