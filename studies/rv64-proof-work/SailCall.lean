@@ -21,6 +21,7 @@ import WalkIfScan
 import WalkSpanReject
 import WalkExecLaunch
 import WalkExecVisitRun
+import WalkExecCallHeader
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1457,6 +1458,24 @@ theorem deque_visit {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     VisitedNullary text domain s (dequeView caller) caller pc m routineScanSite walkStart owner
       site (caller 11) program count cur fs work calls live peak first len :=
   out.nullary exec_driver batch_execute batch_invoke entry state fields shared target
+
+open WalkBatch.Preflight in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_call {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {pc owner count : Nat} {program : List UInt8}
+    {cur : Suspended} {fs : List Suspended} {work : CSource.Charge.Work} {calls : UInt32}
+    {b : UInt8} {bs : List UInt8} {live : RoutineDepth.Frames}
+    (walk : AtWalk text domain s (dequeView caller) caller pc m routineScanSite walkStart owner
+      program count dataAddress rodata work calls cur fs)
+    (entry : DequeCaller domain (dequeView caller) caller pc)
+    (head : cur.rest program = b::bs) (kind : IsCall b)
+    (shared : SharedDepth (dequeView caller) m cur live)
+    (funded : work.remaining.toNat ≠ 0) :
+    CallHeader text domain s (dequeView caller) caller pc m routineScanSite walkStart owner
+      site program count dataAddress rodata work calls cur fs b bs live :=
+  walk.readCall walk_headers walk_scan.toLayout exec_driver push.toGuard batch_invoke
+    entry head kind shared funded
 
 end
 
