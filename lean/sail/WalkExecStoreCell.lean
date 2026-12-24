@@ -19,12 +19,12 @@ variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {v w t u caller : Regis
   {origin size romSize k : Nat}
 
 def CellWrites (v : Registers) (workspace width index : Nat) (a m : RAM) :=
-  ∀ k, (k < v 2-768 ∨ v 2-704 ≤ k) →
+  ∀ k, (k < v 2-768 ∨ v 2-40 ≤ k) →
     (k < workspace+2016+2 * index ∨ workspace+2016+2 * index+2 ≤ k) →
     (k < CellWrite.residentPtr workspace width index ∨
       CellWrite.residentPtr workspace width index + width ≤ k) → a k = m k
 
-theorem CellWrites.resident {n : Nat} (room : 768 ≤ v 2) (sp : u 2+704 = v 2)
+theorem CellWrites.resident {n : Nat} (room : 768 ≤ v 2) (sp : v 2-704 ≤ u 2 ∧ u 2+40 ≤ v 2)
     (fits : n ≤ width) :
     CellWrites v workspace width index
       (CellWrite.residentRAM (CellWrite.saved u m) workspace width index src n) m := by
@@ -34,7 +34,7 @@ theorem CellWrites.resident {n : Nat} (room : 768 ≤ v 2) (sp : u 2+704 = v 2)
 
 theorem CellWrites.keep (same : CellWrites v workspace width index a m)
     (small : index < 15)
-    (stack : k < v 2-768 ∨ v 2-704 ≤ k)
+    (stack : k < v 2-768 ∨ v 2-40 ≤ k)
     (lengths : k < workspace+2016 ∨ workspace+2046 ≤ k)
     (payload : k < workspace+4080 ∨ workspace+4080+15*width ≤ k) : a k = m k := by
   have bound := CellWrite.residentBound (width := width) small
@@ -43,7 +43,7 @@ theorem CellWrites.keep (same : CellWrites v workspace width index a m)
 theorem CellWrites.stack (same : CellWrites v workspace width index a m)
     (small : index < 15)
     (space : MoveSpace domain v origin size romSize workspace width)
-    (lo : v 2-704 ≤ k) (hi : k < v 2+22576) : a k = m k := by
+    (lo : v 2-40 ≤ k) (hi : k < v 2+22576) : a k = m k := by
   have := space.cells
   have := space.room
   exact same.keep small (.inr lo) (by omega) (by omega)

@@ -36,10 +36,12 @@ theorem Paid.acceptPush
       e.bytes (bodyCost (Batch.unitCost work) (VM.units xs.length)) (calls+1)
       (k.reader e.dir (pos+3) rest) [])
     (result : Batch.CallResult e.text e.domain back u (policy+842) r true)
-    (same : PushWrites e r m)
+    (same : PushWrites e (u 2) r m)
     (data : Cells e lengths storage (afterPush st xs banks) r) :
     e.live (invariant e (Cells e lengths storage)) k (pos+3) rest (afterPush st xs banks) back := by
   have sp := hit.stack
+  have inner := hit.inner.sp
+  unfold PolicyOp.base at inner
   have effect := code.effect
   rw [address] at effect
   have status := hit.returned effect linked result

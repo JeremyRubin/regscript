@@ -25,7 +25,7 @@ structure PushProtected (e : Main) (lengths i dest len : Nat) (b : ReleaseDirect
 
 theorem PushProtected.target {e : Main} {lengths i dest len : Nat} {b : ReleaseDirectory.Bank}
     {u : Registers} (safe : PushProtected e lengths i dest len b)
-    (sp : u 2+704 = e.v 2)
+    (sp : e.v 2-704 ≤ u 2 ∧ u 2 ≤ e.v 2)
     (headerRoom : PushOp.fixedWidth lengths b ≠ 1 → PushOp.header lengths i dest+2 < 2^64)
     (room : SourceOp.payloadPtr b lengths dest+len ≤ 2^64)
     (mapped : Mapped e.domain len (SourceOp.payloadPtr b lengths dest)) :

@@ -53,7 +53,7 @@ theorem Paid.pushBank
       PushOp.Bank e.domain m (poolBase e.v) lengths storage bank b first →
       PushProtected e lengths i dst xs.length b →
       SourceOp.Borrow e.domain (PushOp.lengthRAM (PushOp.saved u m) b lengths i dst xs.length) ptr xs →
-      PushWrites e out m →
+      PushWrites e (u 2) out m →
       Cells e lengths storage (afterPush st xs ({bank with values := bank.values ++ [xs]}::banks)) out) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (pushHead {dispatchState st with remaining :=
@@ -87,7 +87,7 @@ theorem Paid.pushBank
     rw [if_pos permitted]
     have safe := (writable permitted).1
     have changes := PushWrites.written (m := m) (p := ptr) (bank := bank) (first := first)
-      (storage := storage) (xs := xs) entry space address sp safe
+      (storage := storage) (xs := xs) entry space address (u := u) (by omega) safe
     have cells := stored permitted sp current safe (sourceSpan permitted) changes
     apply Link.ThroughMoves.map run
     intro back result

@@ -55,7 +55,7 @@ theorem pushSlotKept
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length
       e.addr e.bytes.length e.workspace e.width storage)
-    (sp : u 2+704 = e.v 2)
+    (sp : e.v 2-704 ≤ u 2 ∧ u 2 ≤ e.v 2)
     (rows : PushRows e.domain e.v m e.workspace lengths storage e.dir banks)
     (decl : (residentBanks e.dir.banks)[id]? = some b)
     (valid : i < b.capacity)

@@ -17,8 +17,9 @@ variable {e : Main} {m z : RAM} {u : Registers} {file : Register → Bytes}
   {xs : Bytes} {cur : Suspended} {work : Work} {calls : UInt32}
   {frames : List Saved} {ids : List Nat}
 
-structure PushWrites (e : Main) (z m : RAM) : Prop where
-  stack : ∀ k, e.v 2-704 ≤ k → k < e.v 2+22576 →
+structure PushWrites (e : Main) (sp : Nat) (z m : RAM) : Prop where
+  top : sp ≤ e.v 2
+  stack : ∀ k, sp ≤ k → k < e.v 2+22576 →
     (k < e.v 2+8196 ∨ e.v 2+8200 ≤ k) → z k = m k
   machine : ∀ k, e.v 10 ≤ k → k < e.v 10+360 → z k = m k
   wire : ∀ k, e.caller 11 ≤ k → k < e.caller 11+e.program.length → z k = m k
@@ -30,10 +31,10 @@ structure PushWrites (e : Main) (z m : RAM) : Prop where
 
 theorem PushWrites.written (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (address : e.addr = 0x1b078) (sp : u 2+704 = e.v 2)
+    (address : e.addr = 0x1b078) (sp : e.v 2-704 ≤ u 2 ∧ u 2 ≤ e.v 2)
     (safe : let i := Deque.index first bank.values.length b.capacity
             PushProtected e lengths i (SourceOp.slotPtr storage b i) xs.length b) :
-    PushWrites e (PushOp.written u m (poolBase e.v) lengths storage p xs bank b first) m := by
+    PushWrites e (u 2) (PushOp.written u m (poolBase e.v) lengths storage p xs bank b first) m := by
   let i := Deque.index first bank.values.length b.capacity
   let dest := SourceOp.slotPtr storage b i
   let tmp := PushOp.saved u m
@@ -42,12 +43,13 @@ theorem PushWrites.written (entry : DequeCaller e.domain e.v e.caller e.pc)
   have := entry.machine
   have := entry.high
   have := entry.top
-  have preserve (k : Nat) (saved : k < e.v 2-768 ∨ e.v 2-704 ≤ k)
+  have preserve (k : Nat) (saved : k < e.v 2-768 ∨ u 2 ≤ k)
       (count : k < e.v 2+8196 ∨ e.v 2+8200 ≤ k) :
       PushOp.increment copy (poolBase e.v) bank.values.length k = m k ↔ copy k = tmp k := by
     rw [PushOp.increment, store_outside _ _ _ _ _ (by unfold poolBase; omega),
       show tmp k = m k from PushOp.saved.keep (by omega) (by unfold PushOp.base; omega)]
   constructor
+  · exact sp.2
   · intro k lo hi away
     exact (preserve k (by omega) away).mpr (PushOp.copied.keep (safe.stack k (by omega) hi))
   · intro k lo hi
@@ -66,11 +68,14 @@ theorem PushWrites.written (entry : DequeCaller e.domain e.v e.caller e.pc)
   exact (preserve k (by omega) (by omega)).mpr
     (safe.caller tmp copy (fun _ outside => PushOp.copied.keep outside) k byte away)
 
-theorem PushWrites.executed (same : PushWrites e z m)
+variable {sp : Nat}
+
+theorem PushWrites.executed (same : PushWrites e sp z m)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes work calls cur []) :
     ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes work calls cur [] := by
+  have := same.top
   have data := state.driver.data
   have kept : DriverData e.domain e.v z (e.caller 11) e.program e.dir.routines.length := by
     refine ⟨data.bytes.keep same.wire, (read_same _ _ ?_).trans data.programBase,
@@ -93,9 +98,10 @@ theorem PushWrites.executed (same : PushWrites e z m)
     state.budget.keep same.machine, state.rom.keep same.rom, state.outside⟩
   all_goals exact fun k lo hi => same.stack k (by omega) (by omega) (by omega)
 
-theorem PushWrites.live (same : PushWrites e z m)
+theorem PushWrites.live (same : PushWrites e sp z m)
     (data : LiveFrames e.v m cur frames ids) (idle : Inactive e.v m ids) :
     LiveFrames e.v z cur frames ids ∧ Inactive e.v z ids := by
+  have := same.top
   have active : readLE z 1 (e.v 10+73) = readLE m 1 (e.v 10+73) :=
     read_same _ _ fun i lo hi => same.machine i (by omega) (by omega)
   refine ⟨⟨data.level, data.stack.keep data.small data.limited ?_,
@@ -108,9 +114,10 @@ theorem PushWrites.live (same : PushWrites e z m)
     exact same.machine i (by omega) (by omega)
   exact fun k lo hi => same.stack k (by omega) (by omega) (by omega)
 
-theorem PushWrites.registers (same : PushWrites e z m)
+theorem PushWrites.registers (same : PushWrites e sp z m)
     (regs : CallRegisters e.v m e.workspace e.width file) :
     CallRegisters e.v z e.workspace e.width file := by
+  have := same.top
   refine ⟨⟨(read_same _ _ ?_).trans regs.fields.pool,
     (read_same _ _ ?_).trans regs.fields.shadow, (read_same _ _ ?_).trans regs.fields.pointer,
     (read_same _ _ ?_).trans regs.fields.size⟩, regs.view.keep ?_⟩

@@ -27,14 +27,14 @@ theorem Cells.pushed
     (head : st.banks = bank :: banks)
     (decl : (residentBanks e.dir.banks)[0]? = some b)
     (read : ReadStep e.v m a)
-    (pass : PushOp.Permitted bank xs) (sp : u 2+704 = e.v 2)
+    (pass : PushOp.Permitted bank xs) (sp : e.v 2-704 ≤ u 2 ∧ u 2 ≤ e.v 2)
     (current : PushOp.Bank e.domain m (poolBase e.v) lengths storage bank b first) :
     let i := Deque.index first bank.values.length b.capacity
     let dest := SourceOp.slotPtr storage b i
     let out := PushOp.written u m (poolBase e.v) lengths storage ptr xs bank b first
     PushProtected e lengths i dest xs.length b →
     SourceOp.Borrow e.domain (PushOp.lengthRAM (PushOp.saved u m) b lengths i dest xs.length) ptr xs →
-    PushWrites e out m →
+    PushWrites e (u 2) out m →
     Cells e lengths storage (afterPush st xs ({bank with values := bank.values ++ [xs]}::banks)) out := by
   intro i dest out safe borrowed changes
   have rows := data.rows.ranged entry read.range
@@ -43,6 +43,7 @@ theorem Cells.pushed
     fun later => data.banks (later.trans read.range.store)
   rw [head] at rows fits old
   have regs := data.regs.afterControl arena entry (depth := 704) (by omega) read.range
+  have := changes.top
   have clear := read.range.store.preserve entry space data.clear
   have after := safe.pushRows (ptr := ptr) rows current decl pass sp space.room
   have updated : MoveBanks e.domain e.v out e.workspace e.width lengths storage

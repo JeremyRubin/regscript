@@ -47,9 +47,9 @@ theorem PushBody.run
     · intro pass
       obtain ⟨safe, headerRoom, room, mapped⟩ := pushGeometry (e := e) rows decl live data.backing
         arena apart gap pass
-      exact ⟨safe, safe.target sp headerRoom room mapped⟩
+      exact ⟨safe, safe.target (u := u) (by omega) headerRoom room mapped⟩
     intro pass stack i dest out current safe borrowed writes
-    exact data.pushed entry space arena gap head decl read pass stack current safe borrowed writes
+    exact data.pushed entry space arena gap head decl read pass (u := u) (by omega) current safe borrowed writes
 
 end
 
