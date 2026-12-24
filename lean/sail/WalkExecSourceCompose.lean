@@ -22,6 +22,15 @@ theorem SourceRange.pair (kind : IsReserved op) (tail : SourceRange answers ids 
   | metered paid => exact .metered (.pair kind paid)
   | rejected bad => exact .rejected (.pair kind bad)
 
+theorem SourceRange.verify (tail : SourceRange answers ids depth bs) :
+    SourceRange answers ids depth (0x52::sel::bs) := by
+  cases paid : answers.verify sel ids.head? with
+  | none => exact .rejected (.verifyFailed paid)
+  | some fee =>
+    cases tail with
+    | rejected bad => exact .rejected (.verifyTail paid bad)
+    | metered rest => exact .metered (.verify paid rest)
+
 theorem SourceRange.branch {x : BranchPrefix} (room : depth < 32) (read : x.Read bs)
     (arms : ∀ yes, SourceRange answers ids (depth+1) (x.arm yes))
     (tail : SourceRange answers ids depth x.tail) :

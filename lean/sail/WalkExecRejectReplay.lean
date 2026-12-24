@@ -41,6 +41,22 @@ theorem RejectedRange.range {ords : List Nat}
       rw [read.frame, Option.bind_some, failed, Option.map_none, ite_self] at denied
       rw [ReleaseReplay.range, read.frame]
       simp only [bind, Option.bind_some, denied, Option.bind_none]
+  | @verifyFailed ords depth sel bs failed =>
+    cases fuel with
+    | zero => simp at room
+    | succ fuel =>
+      rw [← data.exactReads] at failed
+      change verifyCost (SourceOp.value st.registers st.banks ords.head? sel) = none at failed
+      rw [ReleaseReplay.range, verifyFrame]
+      simp only [bind, Option.bind_some, model.verify ords depth data.clean, failed, Option.bind_none]
+  | @verifyTail ords depth fee sel bs paid _ tail =>
+    cases fuel with
+    | zero => simp at room
+    | succ fuel =>
+      rw [ReleaseReplay.range, verifyFrame]
+      simp only [bind, Option.bind_some, model.verify ords depth data.clean,
+        data.metered.agrees.verify paid, Option.map_eq_bind, Option.bind_assoc, Function.comp_def]
+      exact meteredCost.reject data fun _ h => tail d (by simp only [List.length_cons] at room; omega) h
   | @pair ords depth _ _ _ kind _ ih =>
     cases fuel with
     | zero => simp at room

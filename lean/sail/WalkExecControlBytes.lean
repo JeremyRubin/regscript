@@ -50,6 +50,7 @@ def controlBytes : Nat → Nat → Nat → List UInt8 → Bool
           controlBytes fuel loops (depth+1) (x.arm true) &&
           controlBytes fuel loops (depth+1) (x.arm false) &&
           controlBytes fuel loops depth x.tail
+    else if op = 0x52 then controlBytes fuel loops depth rest
     else (op == 0x5a || op == 0x5b) && controlBytes fuel loops depth rest
 
 theorem controlBytes.sound {fuel : Nat}
@@ -81,6 +82,9 @@ theorem controlBytes.sound {fuel : Nat}
           simp only [parsed, Bool.and_eq_true, decide_eq_true_eq] at ok
           exact .branch ok.1.1.1 (branchPrefix.read parsed)
             (fun yes => by cases yes; exact ih ok.1.2; exact ih ok.1.1.2) (ih ok.2)
+      split at ok
+      · subst op
+        exact .verify (ih ok)
       simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at ok
       exact .pair ok.1 (ih ok.2)
 

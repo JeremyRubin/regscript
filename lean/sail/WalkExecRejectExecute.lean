@@ -44,6 +44,19 @@ theorem RejectedRange.execute
   induction ops generalizing m cur frames work calls with
   | invalid room read missing =>
     exact before.invalid code linked entry deep (by omega) head read (reads.conditions entry) idle missing
+  | @verifyFailed ids depth sel bs failed =>
+    have run := before.verify code blocks entry space deep head reads idle
+    change verifyCost (SourceOp.value file banks ids.head? sel) = none at failed
+    rwa [failed] at run
+  | @verifyTail ids depth fee sel bs paid _ tail =>
+    have run := before.verify code blocks entry space deep head reads idle
+    change verifyCost (SourceOp.value file banks ids.head? sel) = some fee at paid
+    rw [paid] at run
+    dsimp only at run
+    apply run.reject
+    rintro a u c writes ⟨after, kept⟩
+    exact tail (cur := (cur.afterId program).afterId program) after deep level
+      (Suspended.rest_after (Suspended.rest_after head)) (reads.keep writes) kept
   | pair kind _ ih =>
     apply (before.reserved (track := True) code entry space deep head kind (fun _ => idle)).reject
     rintro a u c writes ⟨after, active⟩
