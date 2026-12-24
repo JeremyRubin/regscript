@@ -42,6 +42,7 @@ theorem route (s : PresentedFrame.Shape) (cs extra : Nat) (next : Handlers (Pres
   rw [selected _ _ k]
   have other : ReleaseSliceFields.policyForm kind.code = none := by cases kind <;> rfl
   have plain : ReleaseProduct.handles kind.code = false := by cases kind <;> decide
-  simp only [UInt8.ofNat_toNat,other,plain,Bool.false_eq_true,if_false,if_neg (by decide : ¬11=10)]
+  have notSize : kind.code ≠ 11 := by cases kind <;> decide
+  simp only [UInt8.ofNat_toNat,other,plain,if_neg notSize,Bool.false_eq_true,if_false,if_neg (by decide : ¬11=10)]
 
 end RegScript.NanoBase.WalkPayload
