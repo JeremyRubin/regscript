@@ -43,7 +43,8 @@ private def check (head : UInt8) (args : Bytes) (a b : Bytes) (ord : Option Nat)
   let program := programSlice ports (by decide) length.pin Capacity
   let leaf := if head.toNat/16=10 then
     WalkReduction.plan bytes store fields reductionScratch (by decide) fee head 0 code.length
-    else plan store fields product (by decide) fee bytes program (fun _ _ _ => .action .reject) head 0 code.length
+    else plan store fields product (by decide) fee bytes program (sizeProgram ports (by decide) length.pin Capacity)
+      (fun _ _ _ => .action .reject) head 0 code.length
   let result := evalVector leaf
     (Vector.ofFn f)
   let observed := result.map fun v =>
@@ -58,6 +59,8 @@ private def check (head : UInt8) (args : Bytes) (a b : Bytes) (ord : Option Nat)
 #guard check 48 [0,2,8] [3] [] none 3 && check 48 [16,0,0] [] [] none 1
 #guard check 48 [0x8f,0,4] [] [] none 1 && check 48 [0x8f,1,4] [] [] none 1
 #guard check 48 [0xcf,0,1] [] [] (some 2) 1 && check 48 [0xcf,0,1] [] [] none 1
+#guard check 176 [11,15] [] [] none 0
+#guard check 176 [11,15] [1] [] none 0 (List.replicate 255 0)
 #guard check 176 [0,0,0,4,3] [235] [] none 1 && check 176 [0,0,0,4,3] [235] [] none 0
 #guard check 176 [0x16,0,4,0,1] [] [] none 1 && check 176 [0x17,0,4,0,1] [] [] (some 0) 1
 #guard check 176 [0x16,0,4,0,1] [] [] none 1 (List.replicate 250 0 ++ [77])

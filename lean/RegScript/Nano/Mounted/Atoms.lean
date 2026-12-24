@@ -9,6 +9,11 @@ open CandidateProbe CursorState OperandFrame PresentedExecution TapeRefinement T
 
 private abbrev cs := RawSpend.cells
 
+private theorem atSource (f : Frame (M s extra)) (j : Nat) :
+    octet f ((ports s extra).bytes j) =
+      octet ((MountedSeed.scan s extra).get f) (PresentedWalk.wire s j) := by
+  simp only [ports,PresentedWalk.pins,MountedSeed.scan,octet,Layout.get]
+
 private theorem fields (h k : UInt8) (args : Bytes) (load : Nat → UInt8)
     (pins : ∀ j (hj : j<(h::k::args).length),load j=(h::k::args)[j]) :
     load 0=h ∧ load 1=k ∧ ∀ j (hj : j<args.length), load (2+j)=args[j] :=
@@ -49,7 +54,8 @@ theorem ordinaryAtom (i : Input s extra) (refs os) (f : Frame (M s extra)) (st :
     (start : holds i refs os f st) (positioned : Positioned (ports s extra) origin pc len os f)
     (header : h.toNat/16=11) (token : reader i pc len refs.length=.atom w (.ordinary h (OrdinaryRow.opcode op::args)))
     (borrow : ∀ slot,i.borrowed=some slot → before slot (MountedSeed.store s extra) ∧
-      before slot (PresentedWalk.rowWork s 64 cs (workspace extra))) :
+      before slot (PresentedWalk.rowWork s 64 cs (workspace extra)))
+    (scalar : op=.size → args ≠ [15]) :
     Option.Rel (holds i refs os)
       (ControlBranch.eval (TapeWalk.atom (ports s extra) (PresentedWalk.arms s 64 cs (workspace extra) (by decide) ops) defs call pc w refs ifs) f)
       (ReleaseMachine.ordinary host os offset h (OrdinaryRow.opcode op::args) st) := by
@@ -66,14 +72,22 @@ theorem ordinaryAtom (i : Input s extra) (refs os) (f : Frame (M s extra)) (st :
   have wide := TapeBytes.ordinarySize _ _ _ _ _ _ _ h op args header token
   rw [TapeBytes.policy _ _ _ _ _ _ _ _ f h k (by simpa only [load,Nat.add_zero] using hdr) kind header (.inl allowed)]
   have arg : args=WalkOrdinary.operandBytes (PresentedWalk.ordinaryPorts s 64 cs (workspace extra)) op pc f [] := by
-    change args=load 2::(if OrdinaryRow.binary op then [load 3] else [])
+    have source (j : Nat) : load j =
+        octet ((MountedSeed.scan s extra).get f) (PresentedWalk.wire s (pc+j)) := atSource f _
+    simp only [WalkOrdinary.operandBytes,PresentedWalk.ordinaryPorts,MountedSeed.scan] at source ⊢
+    rw [←source 2,←source 3]
     cases two : OrdinaryRow.binary op <;> simp only [two,if_false,if_true,Bool.false_eq_true] at wide ⊢
     · apply operands1 args load _ sel
       omega
     · apply operands2 args load _ sel
       omega
   rw [←policyPositionIndependent host os pc offset h k _ st header,arg]
-  exact ordinary i refs os f st host op h pc w ops start positioned header wide borrow
+  apply ordinary i refs os f st host op h pc w ops start positioned header wide borrow
+  intro isSize program
+  apply scalar isSize
+  subst op
+  simp only [WalkOrdinary.operandBytes,OrdinaryRow.binary,Bool.false_eq_true,if_false] at arg
+  exact arg.trans (congrArg (fun x => [x]) program)
 
 theorem numericAtom (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
     (host : ReleaseMachine.Host) (h k : UInt8) (num : WalkArithmetic.handles k.toNat) (args : Bytes) (pc len w ifs offset : Nat)
@@ -95,9 +109,9 @@ theorem numericAtom (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : 
   have arg : args=WalkArithmetic.operands (WalkArithmetic.decoded (PresentedWalk.wire s) h k pc ((MountedSeed.scan s extra).get f)) [] := by
     by_cases mul : k=32
     · simp only [if_pos mul] at wide
-      exact (operands3 args load (by omega) sel).trans (by simp only [WalkArithmetic.operands,WalkArithmetic.decoded,WalkArithmetic.selectors,if_pos mul];rfl)
+      exact (operands3 args load (by omega) sel).trans (by simp only [WalkArithmetic.operands,WalkArithmetic.decoded,WalkArithmetic.selectors,if_pos mul,load,atSource])
     · simp only [if_neg mul] at wide
-      exact (operands2 args load (by omega) sel).trans (by simp only [WalkArithmetic.operands,WalkArithmetic.decoded,WalkArithmetic.selectors,if_neg mul];rfl)
+      exact (operands2 args load (by omega) sel).trans (by simp only [WalkArithmetic.operands,WalkArithmetic.decoded,WalkArithmetic.selectors,if_neg mul,load,atSource])
   rw [←policyPositionIndependent host os pc offset h k _ st header,arg]
   exact arithmetic i refs os f st host k h num pc w ops start positioned header wide borrow
 

@@ -1,4 +1,5 @@
 import RegScript.ReleaseDigitFields
+import RegScript.ReleaseWords
 import RegScript.Nano.Walk.Product
 import RegScript.ReleaseSliceFields
 import RegScript.Nano.Walk.Payload
@@ -58,6 +59,12 @@ def programSlice (p : WalkPayload.Ports n m bs cs) (stack : 0<bs)
   .word length capacity fun available =>
     if start + count ≤ available then WalkPayload.putRow p stack dst (LiteralRow.pins p.code start count)
     else WalkValue.fail
+
+/-- SIZE PROGRAM reads the admitted program length, including its directory. -/
+def sizeProgram (p : WalkPayload.Ports n m bs cs) (stack : 0<bs)
+    (length : Fin 64 → Fin m) (capacity : Nat) (dst : Fin 16) : Plan m :=
+  .word length capacity fun available =>
+    WalkPayload.putRow p stack dst (constant (ReleaseWords.word available))
 
 /-- Resolve the ordinal before charging. PROGRAM reads use the authenticated
 leaf length and scalar reads use the selected value's length. -/
@@ -121,7 +128,7 @@ def joinBits (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short
 def plan (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m)
     (product : Layout ProductALU.width m) (short : 8≤bs)
     (fee : Fee m) (code : UlebSelect.BytePins m) (program : Fin 16 → Nat → Nat → Plan m)
-    (next : UInt8 → Nat → Nat → Plan m)
+    (size : Fin 16 → Plan m) (next : UInt8 → Nat → Nat → Plan m)
     (h : UInt8) (pc len : Nat) : Plan m :=
   let dst := h.toNat%16
   match h.toNat/16 with
@@ -132,7 +139,10 @@ def plan (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m)
       | some form => if len=6 then sliceFields code (pc+2) form
           (slice st t short fee program ⟨dst,Nat.mod_lt _ (by decide)⟩) else WalkValue.fail
       | none => if ReleaseProduct.handles kind.toUInt8 then
-          ProductALU.plan st product short fee code dst kind.toUInt8 pc len else next h pc len
+          ProductALU.plan st product short fee code dst kind.toUInt8 pc len
+        else if kind.toUInt8=11 then
+          if len=3 then size ⟨dst,Nat.mod_lt _ (by decide)⟩ else WalkValue.fail
+        else next h pc len
   | 4 => if len=5 then joinBits st t short fee code dst pc else WalkValue.fail
   | 9 => if len=4 then splitDigits st t short fee code dst pc else WalkValue.fail
   | _ => next h pc len

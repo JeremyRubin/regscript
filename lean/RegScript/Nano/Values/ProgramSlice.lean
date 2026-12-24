@@ -14,6 +14,31 @@ private abbrev payload (s : PresentedFrame.Shape) (extra : Nat) := PresentedExec
 def programSize (s : PresentedFrame.Shape) (extra : Nat) (i : Fin 64) :=
   (payload s extra).source.pin ((PresentedScan.authenticated s).pin (PresentedFrame.programLengthPin s i))
 
+theorem programSize_eq (i : Input s extra) (e : ReleaseHost.Envelope)
+    (auth : PresentedFrame.observe s ((PresentedAdmission.authenticated s).get i.admission)=some e)
+    (input : DirectoryMachine.Input (registers s i.admission) (e.program.map UInt8.toFin))
+    (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (old : holds i refs os f st) :
+    TapeInvocation.readWord f (programSize s extra) = e.program.length ∧
+    e.program.length ≤ PresentedDirectory.capacity s := by
+  obtain ⟨_,_,rec⟩ := old.1.record
+  have size := input.size
+  rw [List.length_map] at size
+  have fits : e.program.length ≤ PresentedDirectory.capacity s := size ▸ input.fit
+  have bound : e.program.length < 2^64 := by
+    rw [size]
+    exact Nat.lt_trans ((registers s i.admission).word DirectoryMachine.live).isLt (by decide)
+  have read : TapeInvocation.readWord f (programSize s extra) = e.program.length := by
+    have bitsEq : bits (fun j => f (programSize s extra j)) = BitVec.ofNat 64 e.program.length := by
+      apply BitVec.eq_of_getLsbD_eq
+      intro j hj
+      rw [bits_at _ ⟨j,hj⟩,BitVec.getLsbD_ofNat]
+      simp only [hj,decide_true,Bool.true_and]
+      have bit := PresentedFrame.length_bit s _ e auth ⟨j,hj⟩
+      rw [←rec.2] at bit
+      exact bit
+    rw [TapeInvocation.readWord,bitsEq,BitVec.toNat_ofNat,Nat.mod_eq_of_lt bound]
+  exact ⟨read,fits⟩
+
 theorem finishWrite (dst : Nat) (v : Bytes) (st : ReleaseMachine.State) (empty : st.code=[]) :
     FramedPolicy.finish (ReleaseMachine.write dst v st) = (ReleaseMachine.write dst v st).map Prod.snd := by
   simp only [FramedPolicy.finish,bind,pure,guard, failure,WalkPayload.frameResult,empty,List.isEmpty_nil,if_true]
@@ -35,20 +60,7 @@ theorem programRead (i : Input s extra) (regions : BorrowedRegions i) (e : Relea
   obtain ⟨_,_,rec⟩ := old.1.record
   have size := input.size
   rw [List.length_map] at size
-  have fits : e.program.length ≤ PresentedDirectory.capacity s := size ▸ input.fit
-  have bound : e.program.length < 2^64 := by
-    rw [size]
-    exact Nat.lt_trans ((registers s i.admission).word DirectoryMachine.live).isLt (by decide)
-  have read : TapeInvocation.readWord f (programSize s extra) = e.program.length := by
-    have bitsEq : bits (fun j => f (programSize s extra j)) = BitVec.ofNat 64 e.program.length := by
-      apply BitVec.eq_of_getLsbD_eq
-      intro j hj
-      rw [bits_at _ ⟨j,hj⟩,BitVec.getLsbD_ofNat]
-      simp only [hj,decide_true,Bool.true_and]
-      have bit := PresentedFrame.length_bit s _ e auth ⟨j,hj⟩
-      rw [←rec.2] at bit
-      exact bit
-    rw [TapeInvocation.readWord,bitsEq,BitVec.toNat_ofNat,Nat.mod_eq_of_lt bound]
+  obtain ⟨read,fits⟩ := programSize_eq i e auth input refs os f st old
   rw [programSlice,TapeInvocation.selectWord _ _ _ _ _ read fits]
   split
   · rename_i room
