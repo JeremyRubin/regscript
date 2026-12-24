@@ -586,7 +586,7 @@ private def paths :""")
     compile_module("CSource/Memory/Segments.lean")
     compile_module("CSourceMemoryLayout.lean")
     compile_module("CSourceMemoryServices.lean")
-    expect_failure(scratch("CSourceReleaseSegments.lean"), "append_eq", env, "segments_eq")
+    expect_failure(scratch("CSourceReleaseSegments.lean"), "append_eq", env, "segmentList_eq")
     compile_module("DequeOpTrees.lean")
     compile_module("BankSource.lean")
     compile_module("CSource/Bank/Decode.lean")
@@ -595,6 +595,7 @@ private def paths :""")
                    "age_eq", "countWord_eq", "bankOp_eq")
     compile_module("Verifier/Source/Value.lean")
     compile_module("Verifier/Source/Hash.lean")
+    compile_module("Verifier/Source/Unsigned.lean")
     compile_module("Verifier/Source/Policy.lean")
     expect_failure(scratch("CSource/Policy/Unsigned.lean"), "read_layout", env, "write_layout")
     expect_failure(scratch("CSource/Policy/Truth.lean"), "mask", env)
@@ -746,7 +747,8 @@ def check_formals(directory, env):
     compile_module("HashPricingTrees")
     compile_module("CSource/Charge/Price")
     expect_failure(scratch(LEAN / "RegScript/CSourceCompute.lean"), "signatures", env, "chain_eq")
-    for module in ("Verifier/Source/Value", "Verifier/Source/Hash", "Verifier/Source/Policy",
+    for module in ("Verifier/Source/Value", "Verifier/Source/Hash",
+                   "Verifier/Source/Unsigned", "Verifier/Source/Policy",
                    "Verifier/Imports", "Verifier/Projection", "Verifier/Recovery",
                    "CSource/Dispatch/Table", "CSource/Dispatch/Switch"):
         compile_module(module)
@@ -796,6 +798,8 @@ def check_programs(directory, env):
     compile_module("OperandTrees")
     compile_module("CSource/Memory/Site")
     expect_failure(scratch(LEAN / "RegScript/CSource/Value/Cache.lean"), "select_site_source", env)
+    compile_module("Verifier/Source/BankScan")
+    compile_module("Verifier/Source/PackedWalk")
     compile_module("Verifier/Source/Walk")
     expect_failure(scratch(LEAN / "RegScript/CSource/Walk/Repeat/IR.lean"), "last", env)
     expect_failure(scratch(LEAN / "RegScript/CSourceCharge.lean"), "spanUnits_exact", env,
