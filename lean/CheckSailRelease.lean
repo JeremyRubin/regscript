@@ -5,6 +5,7 @@ import InputPrefixReject
 import InputPrefixMemoryLayout
 import InputReceiptBytes
 import WalkExecFlowReplayMain
+import WalkExecAllRelease
 import WalkExecEarlyResult
 import WalkExecProgramBytes
 import WalkExecSpent
@@ -326,13 +327,21 @@ theorem release_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     ReleaseInterpreter.effects host
       ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
 
+/-- Local handler obligations for the release memory backend. A proof
+    here applies at every cursor, regardless of the execution trace. -/
+def LinkedBodies (width : Nat) (program : List UInt8) (work : CSource.Charge.Work)
+    (dir : ReleaseControl.Directory) :=
+  width = 520 ∧ ∀ host : ReleaseMachine.Host,
+    WalkBatch.Preflight.Replay.BodyProofs width program work dir
+      ((ReleaseInterpreter.effects {host with program}).located dir)
+
 /-- Require a main proof only if the first dispatch can be funded.
     With no ticks left an empty main can succeed, while any nonempty
     main must fail its first dispatch debit. -/
 def FundedMain (width : Nat) (program : List UInt8) (work : CSource.Charge.Work)
     (dir : ReleaseControl.Directory) :=
   ∀ fee, ReleaseDirectory.parse program = some (dir, fee) → fee < work.remaining.toNat →
-    MainRange width dir
+    MainRange width dir ∨ LinkedBodies width program work dir
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -377,14 +386,21 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     intro back run
     exact run.finishSources input space header apart decision parsed base counters outer inactive
       (SourceExecution.spent exec_finish walk_debit input.toDequeCaller stop.2)
-  have range : MainRange width dir := by
+  have proof : MainRange width dir ∨ LinkedBodies width program work dir := by
     by_cases empty : dir.main = []
-    · exact .sources (by rw [empty]; exact .metered .nil)
+    · exact .inl (.sources (by rw [empty]; exact .metered .nil))
     exact ops fee parsed (Nat.lt_of_le_of_ne enough (fun eq => stop ⟨eq, empty⟩))
-  exact deque_sources entry ram input space header apart stack decision base counters outer
-    inactive gap endPtr range remaining ReleaseInterpreter.effects host
+  have meter : MeteredEffects ((ReleaseInterpreter.effects {host with program}).located dir) :=
     ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
-    (releaseCopy _ _)
+  rcases proof with range | ⟨resident, bodies⟩
+  · exact deque_sources entry ram input space header apart stack decision base counters outer
+      inactive gap endPtr range remaining ReleaseInterpreter.effects host meter (releaseCopy _ _)
+  apply (deque_main entry ram input space header).map
+  intro back run
+  exact run.finishSources input space header apart decision parsed base counters outer inactive
+    (WalkBatch.Preflight.Replay.BodyProofs.sources (services := ReleaseInterpreter.effects)
+      (host := host) ⟨input, space, apart, stack, gap, endPtr⟩ resident decision parsed
+      remaining meter (releaseCopy _ _) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
@@ -647,7 +663,13 @@ def SupportedMain (width : Nat) (program : List UInt8) (ticks : UInt32) :=
 
 theorem SupportedMain.ofBytes {width : Nat} {program : List UInt8} {ticks : UInt32}
     (checked : programBytes width program = true) : SupportedMain width program ticks :=
-  fun dir live _ _ _ => programBytes.sound checked dir live
+  fun dir live _ _ _ => .inl (programBytes.sound checked dir live)
+
+theorem SupportedMain.ofBodies {program : List UInt8} {ticks : UInt32}
+    (bodies : ∀ dir, preflightDecision program (Input.entryWork program.length ticks) = .inr dir →
+      LinkedBodies 520 program (Input.entryWork program.length ticks) dir) :
+    SupportedMain 520 program ticks :=
+  fun dir live _ _ _ => .inr (bodies dir live)
 
 /-- Compare the real pooled entry, including its receipt construction.
     Authentication and workspace finalization are the observed outcomes.
@@ -1084,6 +1106,7 @@ end
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes
+#print axioms SupportedMain.ofBodies
 #print axioms pooled_after_deque
 #print axioms pooled_source_return
 #print axioms pooled_sources
