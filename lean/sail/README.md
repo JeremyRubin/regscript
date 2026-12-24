@@ -399,11 +399,44 @@ The directory, cursor bindings and RESTORE fields must hold in the
 memory calculated by the five saves and the single position update.
 These are explicit input conditions on RAM.
 
-[The exhausted outer range](WalkEnd.lean) returns COMPLETE within 21
-instructions when the position equals the length and the depth is zero.
-This path covers both scan and execution. Resuming a suspended range,
-scanning other headers and executing the call bodies require further
-proofs.
+## What happens at the end of a range?
+
+The [linked continuation proofs](VerifierWalk.lean) start at
+`walk_step` with the reader position equal to its length. The first
+ten instructions compare those fields. [Depth zero](WalkEnd.lean)
+returns COMPLETE within 21 instructions in either mode. For a live
+stack the [next ten instructions](WalkStack.lean) use a pair of
+shifts and a subtraction to select the last 12-byte frame. A zero
+visit count identifies IF. A positive count identifies REPEAT.
+
+| Saved range | Scan | Execution |
+| --- | --- | --- |
+| IF with an unvisited false arm | Extend the limit to cover it | Restore the parent |
+| IF at the resume point | Restore the parent | Restore the parent |
+| REPEAT on its last visit | Decrement loop depth and restore the parent | Also restore the enclosing ordinal and in-loop flag |
+| REPEAT with more visits | A scan visits the body once | Advance the ordinal and rewind to the start of the body |
+
+Every row that resumes returns WALK_MORE. The [frame pop](WalkResume.lean)
+copies the saved resume offset and parent end into the reader and
+decrements frame depth. A [back-edge](WalkRewind.lean) increments
+the active ordinal modulo 256. Its signed load and word subtraction
+recover the unsigned start offset when the body length fits.
+
+* [`walk_continuations.preflight`](WalkPreflight.lean) matches
+  `Native.Scan.Grammar.step` for any grammar and valid exhausted
+  scan state. It preserves validity and the live frame fields.
+  Scan does not require initialized ordinal slots.
+* [`walk_continuations.execute` and `.done`](WalkNative.lean)
+  match `Native.Execute.executionStep`. The [memory relation](WalkMemory.lean)
+  covers the reader position and limit, depths and live frame and
+  ordinal arrays. The innermost frame is first in the native list
+  and last in memory. A live REPEAT needs a matching ordinal slot.
+  Revisiting requires a bounded body ending at the active limit.
+  On exit, a saved outer ordinal must agree with any enclosing slot.
+
+The execution theorem leaves the VM payload opaque. These results
+cover exhausted ranges and the call scans above. Other live headers,
+call execution and the surrounding driver still require proofs.
 
 ## What does the full BATCH scan theorem establish?
 

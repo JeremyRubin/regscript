@@ -57,8 +57,10 @@ the reader at the exact suffix. This also tests an indirect jump.
 The word at `0x1b084` holds `0x11ec8` in the release and `0x1223c`
 after reordering. The proof checks each
 word against its own image and reaches the same code relative to
-`walk_step`. Both links also check the [depth-zero end of the
-range](../../lean/sail/WalkEnd.lean).
+`walk_step`. At an exhausted range both links check the
+[execution](../../lean/sail/WalkNative.lean) and
+[preflight](../../lean/sail/WalkPreflight.lean) continuations,
+including the adjacent IF arm, parent return and REPEAT back-edge.
 
 Relocation hints propose callee addresses. Lean checks each target
 and the instructions used in its body. The caller

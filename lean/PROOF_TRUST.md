@@ -210,8 +210,17 @@ The following paths have proofs of execution for their stated inputs.
   the link. The directory and binding conditions apply after the
   five stack saves and header increment, defined directly on input
   memory. Changes are confined to the 256 bytes of nested stack
-  space and the reader position. [At depth zero](sail/WalkEnd.lean)
-  an exhausted reader returns COMPLETE in scan and execution modes.
+  space and the reader position.
+* For an exhausted reader, [the execution proof](sail/WalkNative.lean)
+  matches `Native.Execute.executionStep` and [the scan proof](sail/WalkPreflight.lean)
+  matches `Native.Scan.Grammar.step`. These use the actual linked
+  stack lookup, visit counter, reader updates and saved return.
+  The caller must supply a mapped, separate WalkState with matching
+  live fields and bounded depths. Execution also assumes the machine
+  ordinal bytes are separate, repeat lengths fit on revisits and
+  enclosing ordinals agree when a loop exits. The [projection](sail/WalkMemory.lean)
+  relates the live walker fields to RAM. It leaves the rest of the VM
+  payload opaque. The scan proof requires no ordinal array contents.
 
 The rest of the verifier, host callbacks and the complete decoder
 remain outside these path proofs. The assumption that read-only data
