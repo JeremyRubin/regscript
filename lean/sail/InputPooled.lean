@@ -36,6 +36,17 @@ structure PooledFrame (domain : Nat → Prop) (base : Nat) (r : Registers) (m : 
   output : readLE m 8 (base+16) = frame r+4
   apart : r 16 = 0 ∨ r 16+20 ≤ r 15 ∨ r 15+4 ≤ r 16
 
+theorem PooledFrame.fits (frameOK : PooledFrame domain base r m) (i : Nat) : args r i < 2^64 := by
+  simp only [args, pushed, put]
+  have := frameOK.caller.top
+  have := frameOK.caller.stack
+  have := frameOK.regs i
+  have := frameOK.regs 15
+  have := frameOK.regs 16
+  have : address 21 < 2^64 := by decide
+  repeat' split
+  all_goals omega
+
 theorem PooledFrame.resume (frameOK : PooledFrame domain base r m)
     (hit : Link.AtPC text domain s fuel (inputBase+282) w m)
     (fixed : Fixed base (args r) w) (result : w 10 = valid.toNat)
@@ -48,16 +59,8 @@ theorem PooledFrame.resume (frameOK : PooledFrame domain base r m)
   have := frameOK.caller.top
   have := frameOK.caller.stack
   have safe : Output base (frame r+4) := fun _ => ⟨by omega, .inr (by omega)⟩
-  have fits (i : Nat) : args r i < 2^64 := by
-    simp only [args, pushed, put]
-    have := frameOK.regs i
-    have := frameOK.regs 15
-    have := frameOK.regs 16
-    have : address 21 < 2^64 := by decide
-    repeat' split
-    all_goals omega
   obtain ⟨u, a, kept, bit, copy, t, run, ready, ram⟩ :=
-    input_finish.run verifier_image hit frameOK.input fixed fits result workspace resident
+    input_finish.run verifier_image hit frameOK.input fixed frameOK.fits result workspace resident
       frameOK.output safe
   exact ⟨t, u, a, run, ready, ram, kept, bit, copy.spills top frameOK.saved, copy⟩
 
