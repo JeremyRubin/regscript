@@ -31,11 +31,6 @@ theorem FlowReplayState.write (data : FlowReplayState banks file st) (next : Reg
 def flowCost (out : Option FlowResult) (st : ReleaseMachine.State) : Option ReleaseMachine.State :=
   out.bind fun r => meteredCost r.cost r.ticks {st with registers := r.file}
 
-theorem flowCharge.plus (cost ticks rest more : Nat) (out : Option FlowResult) :
-    flowCharge (cost+rest) (ticks+more) out =
-      flowCharge cost ticks (flowCharge rest more out) := by
-  cases out <;> simp [flowCharge, Nat.add_assoc]
-
 theorem FlowReplayState.bind (data : FlowReplayState banks file st)
     {run : ReleaseMachine.State → Option ReleaseMachine.State}
     (later : ∀ u, FlowReplayState banks file u → run u = flowCost out u) :

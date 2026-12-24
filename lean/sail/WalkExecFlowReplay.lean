@@ -53,6 +53,12 @@ theorem Flow.range (ops : Flow width banks ids depth file bs out)
       rw [model.copyRange effect family dst value _ _ _ _ _ _ data.clean, data.regs]
       exact (data.write (copyFile file b xs)).bind (out := out) fun _ h =>
         tail d (by simp only [List.length_cons] at room; omega) h
+  | missing family dst absent =>
+    cases fuel with
+    | zero => simp at room
+    | succ fuel =>
+      rw [← data.regs, ← data.bank] at absent
+      exact model.copyFailed effect family dst _ _ _ _ _ _ _ absent data.clean
   | @branch ids depth _ _ _ x yes next cost ticks out _ read selected _ _ arm tail =>
     cases fuel with
     | zero => simp at room
@@ -64,7 +70,7 @@ theorem Flow.range (ops : Flow width banks ids depth file bs out)
       have suffix : x.tail.length ≤ fuel := by
         simp only [BranchPrefix.tail, List.length_drop]
         omega
-      rw [ReleaseReplay.range, read.frame, flowCharge.plus]
+      rw [ReleaseReplay.range, read.frame, ← flowCharge.add]
       simp only [bind, Option.bind_some,
         model.branch ids depth (data.exactReads.metered.agrees.branch selected),
         Option.map_eq_bind, Option.bind_assoc, Function.comp_def]
@@ -96,7 +102,7 @@ theorem Flow.range (ops : Flow width banks ids depth file bs out)
       obtain ⟨input, fits⟩ := readLoop.some parsed
       rw [input, List.length_cons, List.length_cons, List.length_cons] at room
       rw [ReleaseReplay.range, readLoop_release, parsed, Option.map_some, Option.map_some,
-        flowCharge.plus]
+        ← flowCharge.add]
       simp only [bind, Option.bind_some, model.loop ids depth fits positive]
       simp only [Option.map_eq_bind, Option.bind_assoc, Function.comp_def, Prefix.frame,
         Option.bind_some]

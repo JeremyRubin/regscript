@@ -51,7 +51,7 @@ structure FlowContext where
   blocks : VerifyBlocks text bytes 0x1b078 policy
   move : MoveCode text start byte policy
   handler : PolicyOp.Move.Linked text bytes policy operand source writer cell
-  registers : SourceOp.RegisterCode (loadLinked text 0) source
+  access : SourceOp.AccessCode (loadLinked text 0) source
   entry : DequeCaller domain v caller pc
   space : MoveSpace domain v (caller 11) program.length bytes.length workspace width
   arena : ArenaSpace domain v workspace slots width

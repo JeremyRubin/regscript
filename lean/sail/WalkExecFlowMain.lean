@@ -39,7 +39,7 @@ theorem SourceExecution.flow
     (blocks : VerifyBlocks text bytes 0x1b078 policy)
     (move : MoveCode text start byte policy)
     (literal : PolicyOp.Move.Linked text bytes policy operand source writer cell)
-    (registers : SourceOp.RegisterCode (loadLinked text 0) source)
+    (access : SourceOp.AccessCode (loadLinked text 0) source)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width) :
     SourceExecution text domain v caller pc site start program dir 0x1b078 bytes
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace width length pos initial
@@ -51,7 +51,7 @@ theorem SourceExecution.flow
     ⟨text, domain, v, caller, pc, site, start, owner, program, dir.routines.length, bytes,
       workspace, slots, width, lengths, storage, initialBanks dir.banks, l, policy, take,
       reader, byte, operand, source, writer, cell, code, linked, blocks, move, literal,
-      registers, entry, space, arena, gap, endPtr, apart⟩
+      access, entry, space, arena, gap, endPtr, apart⟩
   have live : FlowLive e (mainReader dir) [] [] [] s a (bodyCost work fee)
       (readLE initial 4 (v 10+24)).toUInt32 (fun _ => []) :=
     ⟨before, regs, banks, clear, fun _ => idle⟩

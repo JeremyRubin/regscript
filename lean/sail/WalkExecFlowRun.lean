@@ -38,11 +38,6 @@ def FlowRun (e : FlowContext) (s : Cpu) (m : RAM) (work : Work) (calls : UInt32)
 
 variable {p q : FlowPost}
 
-theorem flowCharge.add (cost ticks fee count : Nat) (out : Option FlowResult) :
-    flowCharge cost ticks (flowCharge fee count out) =
-      flowCharge (cost+fee) (ticks+count) out := by
-  cases out <;> simp [flowCharge, Nat.add_assoc]
-
 theorem FlowRun.bind (run : FlowRun e s m work calls (some ⟨file, cost, ticks⟩) p)
     (next : ∀ {cpu z w d}, p cpu z w d file → FlowRun e cpu z w d out q) :
     FlowRun e s m work calls (flowCharge cost ticks out) q := by

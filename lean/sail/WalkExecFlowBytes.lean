@@ -38,9 +38,7 @@ def flowBytes (width : Nat) : Nat → Nat → Nat → List UInt8 → Bool
       | [] => false
       | sel::tail =>
         decide (op.toNat / 16 = 11 ∧ op.toNat % 16 < 15 ∧ arg = 0x15 ∧
-          (sel.toNat < 15 ∨ 16 ≤ sel.toNat ∧ sel.toNat < 32 ∨
-            32 ≤ sel.toNat ∧ sel.toNat < 48 ∧ RestrictedC.zeroLength sel.toNat ≤ width ∨
-            sel.toNat = 48 ∧ 0 < loops)) &&
+          localSelector width sel) &&
           flowBytes width fuel loops depth tail
 
 variable {width depth : Nat} {banks : List ReleaseMachine.Bank} {ids : List Nat}

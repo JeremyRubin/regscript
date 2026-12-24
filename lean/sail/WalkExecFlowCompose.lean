@@ -46,30 +46,51 @@ theorem FlowTotal.verify (tail : FlowTotal width banks ids depth bs) :
     obtain ⟨_, run, ok⟩ := tail file bounded
     exact ⟨_, .verify tested run, ok.charge⟩
 
+/-- Bank reads may need an external payload. The remaining selectors
+    either fail or resolve to a known resident source. -/
+def localSelector (width : Nat) (sel : UInt8) : Prop :=
+  ¬ (64 ≤ sel.toNat ∧ sel.toNat < 128) ∧
+    (32 ≤ sel.toNat ∧ sel.toNat < 48 → RestrictedC.zeroLength sel.toNat ≤ width)
+
+instance (width : Nat) (sel : UInt8) : Decidable (localSelector width sel) := by
+  unfold localSelector
+  infer_instance
+
 theorem FlowTotal.copy (family : op.toNat / 16 = 11) (dst : op.toNat % 16 < 15)
-    (src : sel.toNat < 15 ∨ 16 ≤ sel.toNat ∧ sel.toNat < 32 ∨
-      32 ≤ sel.toNat ∧ sel.toNat < 48 ∧ RestrictedC.zeroLength sel.toNat ≤ width ∨
-      sel.toNat = 48 ∧ 0 < ids.length)
-    (tail : FlowTotal width banks ids depth bs) :
+    (src : localSelector width sel) (tail : FlowTotal width banks ids depth bs) :
     FlowTotal width banks ids depth (op::0x15::sel::bs) := by
   intro file bounded
-  have known : ∃ xs, AssignValue width file ids.head? sel xs := by
-    rcases src with reg | ⟨lo, hi⟩ | ⟨lo, hi, fits⟩ | ⟨index, active⟩
-    · exact ⟨_, .register reg rfl (bounded _)⟩
-    · exact ⟨_, .literal lo hi⟩
-    · exact ⟨_, .zero lo hi fits⟩
-    cases ids with
-    | nil => contradiction
-    | cons i _ => exact ⟨_, .ordinal (i := i) index rfl⟩
-  obtain ⟨xs, value⟩ := known
-  have next : ∀ r, (copyFile file op xs r).length ≤ 520 := by
-    intro r
-    unfold copyFile
-    split
-    · exact (value.release banks).2
-    exact bounded r
-  obtain ⟨_, run, ok⟩ := tail _ next
-  exact ⟨_, .copy family dst value run, ok.charge⟩
+  cases read : SourceOp.value file banks ids.head? sel with
+  | none => exact ⟨none, .missing family dst read, trivial⟩
+  | some xs =>
+    have value : AssignValue width file ids.head? sel xs := by
+      unfold SourceOp.value at read
+      split at read
+      · rename_i reg
+        have eq := Option.some.inj read
+        exact .register reg eq (by rw [← eq]; exact bounded _)
+      rw [if_neg src.1, SourceOp.immediateValue] at read
+      split at read
+      · rename_i h
+        cases read
+        exact .literal h.1 h.2
+      split at read
+      · rename_i h
+        cases read
+        exact .zero h.1 h.2 (src.2 h)
+      split at read
+      · rename_i h
+        obtain ⟨i, active, rfl⟩ := Option.map_eq_some_iff.mp read
+        exact .ordinal h active
+      contradiction
+    have next : ∀ r, (copyFile file op xs r).length ≤ 520 := by
+      intro r
+      unfold copyFile
+      split
+      · exact (value.release banks).2
+      exact bounded r
+    obtain ⟨_, run, ok⟩ := tail _ next
+    exact ⟨_, .copy family dst value run, ok.charge⟩
 
 theorem FlowTotal.branch {x : BranchPrefix} (room : depth < 32) (read : x.Read bs)
     (arms : ∀ yes, FlowTotal width banks ids (depth+1) (x.arm yes))

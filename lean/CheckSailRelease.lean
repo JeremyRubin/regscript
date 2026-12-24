@@ -231,10 +231,13 @@ theorem releaseCopy (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory
       ReleaseMachine.write (b.toNat % 16) xs : ReleaseMachine.Op Unit) {st with code := []}
     guard u.code.isEmpty
     return u) = _
+  obtain _|value := value
+  · simp only [bind, StateT.bind, SourceOp.value.release, read, Option.map_none, Option.bind_none]
+  have bound := fits value rfl
   simp only [bind, StateT.bind, SourceOp.value.release, read, Option.map_some,
     Option.bind_some, ReleaseMachine.debit]
   by_cases enough : VM.units value.length ≤ st.remaining <;>
-    simp [enough, ReleaseMachine.write, dst, Nat.ne_of_lt dst, fits, guard, pure,
+    simp [enough, ReleaseMachine.write, dst, Nat.ne_of_lt dst, bound, guard, pure,
       meteredCost, clean]
   rfl
 private theorem releaseVerify (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :

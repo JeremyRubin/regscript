@@ -103,7 +103,8 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
   obtain ⟨_, path⟩ := ops
   exact run.finishSources input space header apart decision parsed base counters outer inactive
     (SourceExecution.flow input.toDequeCaller space apart decision parsed enough gap endPtr
-      path remaining model assign code linked blocks exec_move policy_move_linked source_registers stack)
+      path remaining model assign code linked blocks exec_move policy_move_linked
+      ⟨source_registers, source_banks, source_slots⟩ stack)
 
 run_cmd auditExecution (allowPlatform := true)
 

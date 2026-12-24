@@ -27,7 +27,7 @@ theorem FlowLive.copy
     (value : AssignValue e.width file ids.head? sel xs) :
     FlowRun e s m work calls (some ⟨copyFile file b xs, 1+VM.units xs.length, 1⟩)
       (FlowLive e (cur.afterAssign e.program) fs frames ids) := by
-  have run := live.atOp.assign e.code e.move e.handler e.registers e.endPtr e.entry e.space
+  have run := live.atOp.assign e.code e.move e.handler e.access.registers e.endPtr e.entry e.space
     e.arena e.gap e.apart deep live.regs live.idle family dst (by simp [ordinarySlot, live.clear])
     live.clear value head
   split at run

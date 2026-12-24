@@ -1,5 +1,6 @@
 import WalkExecFlowVisits
 import WalkExecFlowStep
+import WalkExecMoveMissing
 
 /-! Execute the selected path against the linked walker. Each
   continuation takes the state returned by the preceding host calls. -/
@@ -51,6 +52,9 @@ theorem Flow.execute
     have run := tail after deep level (Suspended.rest_assign head)
     rw [endAssign] at run
     exact run
+  | missing family _ absent =>
+    exact .rejected (live.atOp.missingMove e.code e.move e.handler e.access e.entry e.space
+      live.reads live.idle family absent head)
   | @branch ids depth file sel bs x yes next cost ticks out room read selected _ _ arm tail =>
     obtain ⟨inside, suffix, valid⟩ := live.atOp.1.2.driver.branchSlices (yes := yes) head read
     rw [← flowCharge.add]

@@ -745,7 +745,11 @@ In the [two-visit example](WalkExecFlowExamples.lean), each visit
 copies register 0 to 1 and then writes seven to 0. The first copy
 is empty and the second copies seven. VERIFY on 1 succeeds. Including
 REPEAT and VERIFY, main costs eleven work units over six dispatches.
-MOVE from a bank and writes to a bank remain open.
+The [failed read proof](WalkExecMoveMissing.lean) reaches cleanup
+for any unavailable MOVE source. This includes invalid selectors,
+an inactive ordinal and a missing bank slot. The static checker
+excludes bank selectors, so the missing slot case uses a path
+witness. Successful copies from banks and writes to banks remain open.
 
 [VERIFY](WalkExecVerifyRun.lean) reads a selector with the shared
 [operand reader](SourceOperand.lean). The policy handler charges

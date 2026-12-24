@@ -226,7 +226,9 @@ The following paths have proofs of execution for their stated inputs.
   [Replay](sail/WalkExecFlowReplayMain.lean) checks the work and
   dispatch totals separately, including copies from empty registers.
   The next instruction sees the file left by the selected IF arm or
-  the preceding loop visit. MOVE with bank operands remains open.
+  the preceding loop visit. A [missing source](sail/WalkExecMoveMissing.lean)
+  rejects before charging for a span, including when a bank slot is
+  absent. Successful bank copies and writes to banks remain open.
 * [Direct compact Zstd](sail/ZstdInvoke.lean) reaches the block call
   on a matching prefix for positive requests up to 128 KiB with
   nonnull work and output. A [mismatch](sail/ZstdMismatch.lean)

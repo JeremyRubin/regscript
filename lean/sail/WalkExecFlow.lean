@@ -21,6 +21,11 @@ structure FlowResult where
 def flowCharge (cost ticks : Nat) (out : Option FlowResult) :=
   out.map fun r => { r with cost := cost+r.cost, ticks := ticks+r.ticks }
 
+theorem flowCharge.add (cost ticks fee count : Nat) (out : Option FlowResult) :
+    flowCharge cost ticks (flowCharge fee count out) =
+      flowCharge (cost+fee) (ticks+count) out := by
+  cases out <;> simp [flowCharge, Nat.add_assoc]
+
 inductive Flow (width : Nat) (banks : List ReleaseMachine.Bank) :
     List Nat → Nat → (Register → Bytes) → Bytes → Option FlowResult → Prop where
   | metered {ids depth file bs cost ticks} :
@@ -40,6 +45,10 @@ inductive Flow (width : Nat) (banks : List ReleaseMachine.Bank) :
       b.toNat / 16 = 11 → b.toNat % 16 < 15 → AssignValue width file ids.head? sel xs →
       Flow width banks ids depth (copyFile file b xs) bs out →
       Flow width banks ids depth file (b::0x15::sel::bs) (flowCharge (1+VM.units xs.length) 1 out)
+  | missing {ids : List Nat} {depth file} {b sel : UInt8} {bs} :
+      b.toNat / 16 = 11 → b.toNat % 16 < 15 →
+      SourceOp.value file banks ids.head? sel = none →
+      Flow width banks ids depth file (b::0x15::sel::bs) none
   | branch {ids : List Nat} {depth : Nat} {file sel bs} {x : BranchPrefix}
       {yes next cost ticks out} :
       depth < 32 → x.Read bs → (Tests.sources file banks).branch sel ids.head? = some yes →

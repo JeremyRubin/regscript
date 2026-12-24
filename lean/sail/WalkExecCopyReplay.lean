@@ -40,13 +40,14 @@ theorem copyFile.self (src : sel.toNat < 15) (known : file ⟨sel.toNat, src⟩ 
     rw [show r = ⟨sel.toNat, src⟩ from Fin.ext hit, known]
   rfl
 
-/-- One handler law covers all successful source reads. -/
+/-- A failed source aborts before the byte charge and write. -/
 def CopyEffects (e : ReleaseControl.Effects ReleaseMachine.State) :=
-  ∀ (ords : List Nat) (pos : Nat) (b sel : UInt8) (value : Bytes) (st : ReleaseMachine.State),
+  ∀ (ords : List Nat) (pos : Nat) (b sel : UInt8) (value : Option Bytes) (st : ReleaseMachine.State),
     b.toNat / 16 = 11 → b.toNat % 16 < 15 →
-    SourceOp.value st.registers st.banks ords.head? sel = some value → value.length ≤ 520 →
-    st.code = [] → e.ordinary ords pos b [0x15,sel] st =
-      meteredCost (VM.units value.length) 0 {st with registers := copyFile st.registers b value}
+    SourceOp.value st.registers st.banks ords.head? sel = value →
+    (∀ xs, value = some xs → xs.length ≤ 520) → st.code = [] →
+    e.ordinary ords pos b [0x15,sel] st = value.bind fun xs =>
+      meteredCost (VM.units xs.length) 0 {st with registers := copyFile st.registers b xs}
 
 theorem AssignValue.release {ord : Option Nat} (value : AssignValue width file ord sel xs)
     (banks : List ReleaseMachine.Bank) :
@@ -73,8 +74,8 @@ theorem MeteredEffects.copy (model : MeteredEffects e) (effect : CopyEffects e)
   split
   · rename_i funded
     simp only [Option.map_some, bind, Option.bind_some, model.dispatch,
-      effect ords pos b sel xs {st with remaining := st.remaining-1, dispatched := st.dispatched+1}
-        family dst read fits clean, pure, meteredCost,
+      effect ords pos b sel (some xs) {st with remaining := st.remaining-1, dispatched := st.dispatched+1}
+        family dst read (by intro ys eq; cases eq; exact fits) clean, pure, meteredCost,
       show VM.units xs.length ≤ st.remaining-1 ↔ 1+VM.units xs.length ≤ st.remaining by omega,
       Nat.sub_sub, Nat.add_zero]
     split <;> rfl
@@ -92,6 +93,20 @@ theorem MeteredEffects.copyRange (model : MeteredEffects e) (effect : CopyEffect
   rw [ReleaseReplay.range, assignFrame _ _ _ family]
   simp only [bind, Option.bind_some, model.copy effect family dst value ifs pos clean,
     Option.map_eq_bind, Option.bind_assoc, Function.comp_def]
+  rfl
+
+theorem MeteredEffects.copyFailed (model : MeteredEffects e) (effect : CopyEffects e)
+    (family : b.toNat / 16 = 11) (dst : b.toNat % 16 < 15)
+    (dir : ReleaseControl.Directory) (definition : Option Nat)
+    (fuel pos : Nat) (d : ReleaseControl.Depth) (ords : List Nat) (ifs : Nat)
+    (read : SourceOp.value st.registers st.banks ords.head? sel = none) (clean : st.code = []) :
+    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::0x15::sel::bs) ords ifs st = none := by
+  rw [ReleaseReplay.range, assignFrame _ _ _ family]
+  simp only [bind, Option.bind_some, ReleaseReplay.enter, model.debit, ReleaseMachine.debit]
+  split
+  · simp only [Option.map_some, Option.bind_some, model.dispatch,
+      effect ords pos b sel none {st with remaining := st.remaining-1, dispatched := st.dispatched+1}
+        family dst read (by simp) clean, Option.bind_none]
   rfl
 
 end
