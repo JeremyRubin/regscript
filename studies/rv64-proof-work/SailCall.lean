@@ -18,7 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
-import WalkExplicitOutcome
+import WalkDequeStart
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1136,6 +1136,16 @@ set_option maxHeartbeats 8000000 in
 theorem layout_code : WalkBatch.Preflight.LayoutCode text routineScanSite dataAddress rodata :=
   ⟨directory_code, layout_header, layout_debit, layout_implicit, layout_setup, layout_test,
     layout_placement, layout_end⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_start : WalkBatch.Preflight.DequeStart code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · rfl
+  · intro op w; rfl
 
 end
 

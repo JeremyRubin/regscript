@@ -1,5 +1,5 @@
 import VerifierPreflight
-import WalkExplicitOutcome
+import WalkDequeStart
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -125,6 +125,16 @@ set_option maxHeartbeats 8000000 in
 theorem layout_code : WalkBatch.Preflight.LayoutCode text routineScanSite dataAddress rodata :=
   ⟨directory_code, layout_header, layout_debit, layout_implicit, layout_setup, layout_test,
     layout_placement, layout_end⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_start : WalkBatch.Preflight.DequeStart code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · rfl
+  · intro op w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 
