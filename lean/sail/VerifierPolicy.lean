@@ -1,5 +1,5 @@
 import VerifierWalkConstant
-import PolicyLiteral
+import PolicyScan
 
 /-! Bind scan_policy to the release instruction and data images. -/
 namespace RegScript.RV64.SailProof
@@ -38,6 +38,17 @@ theorem policy_literal : Policy.Literal text (walkStart+679) policyCompact := by
   · intro w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem policy_curve : Policy.Curve text (walkStart+679) baseSite.byte policyCompact := by
+  refine ⟨⟨⟨walk_constant.leaf, by decide +kernel, ?_⟩, ?_, ?_⟩,
+    base_scan.byte, ?_, by decide +kernel, ?_, ?_, ?_⟩
+  all_goals first | (intro op w; rfl) | (intro w; rfl)
+
+theorem policy_scan :
+    Policy.Scanner text rodata dataAddress (walkStart+679) baseSite.byte policyCompact baseSite.take :=
+  ⟨policy_entry, policy_table, policy_skip, policy_literal, policy_curve⟩
 
 run_cmd auditExecution (allowPlatform := true)
 
