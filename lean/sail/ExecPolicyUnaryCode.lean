@@ -1,7 +1,7 @@
 import ExecPolicyVerifyExit
 import BatchInvokeGuard
 
-/-! TRUTH and NOT branch away from VERIFY after the common truth
+/-! NOT branches away from VERIFY after the common truth
   scan. The destination and the machine pointer are still saved. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Unary
 

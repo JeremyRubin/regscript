@@ -1,7 +1,7 @@
 import VerifierPolicyVerify
 import ExecPolicyUnaryRun
 
-/-! Check the TRUTH and NOT table slots and call to put_bool in
+/-! Check the NOT table slot and call to put_bool in
   the same image as the shared VERIFY scan and operand reader. -/
 namespace RegScript.RV64.SailProof
 
@@ -22,10 +22,9 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_unary_linked :
     PolicyOp.Unary.Linked text rodata dataAddress 6361 4423 4268 7621 := by
-  refine ⟨⟨policy_verify_code, operand_code, policy_verify_target⟩, policy_unary_code, ?_, ?_⟩
-  all_goals
-    intro domain m rom
-    exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)
+  refine ⟨⟨policy_verify_code, operand_code, policy_verify_target⟩, policy_unary_code, ?_⟩
+  intro domain m rom
+  exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)
 
 run_cmd auditExecution (allowPlatform := true)
 

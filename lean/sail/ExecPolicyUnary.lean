@@ -1,8 +1,8 @@
 import ExecPolicyUnaryCode
 import ExecPolicyVerifyRun
 
-/-! Consume the common truth result. TRUTH preserves the bit and
-  NOT toggles it before both call the same packed Boolean writer. -/
+/-! NOT inverts the shared truth result before calling the packed
+  Boolean writer. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Unary
 
 noncomputable section
@@ -55,8 +55,8 @@ theorem Code.transfer (code : Code (loadLinked text 0) policy putBool)
 
 theorem Code.applyBit (code : Code (loadLinked text 0) policy putBool)
     (handler : VerifyCode (loadLinked text 0) policy operand) (image : Link.Image text)
-    (kind : v 12 = 3 ∨ v 12 = 10) (out : Tested text domain s v pc policy m bit) :
-    AtPut text domain s v pc policy putBool m (if v 12 = 10 then !bit else bit) := by
+    (kind : v 12 = 10) (out : Tested text domain s v pc policy m bit) :
+    AtPut text domain s v pc policy putBool m (!bit) := by
   obtain ⟨_, w, frame, value, hit⟩ := out
   have first := handler.verify rv w
   dsimp only at first
@@ -69,19 +69,13 @@ theorem Code.applyBit (code : Code (loadLinked text 0) policy putBool)
     (frame.toFrame.put 10 _ (by decide)).put 10 _ (by decide)
   have next := hit.then_tail image (by decide) first
   dsimp only at step
-  split
-  · rename_i negate
-    rw [if_neg (show ¬u 18 ≠ t 10 from fun ne => ne (frame.kind.trans negate))] at step
-    have last := (next.then_tail image (by decide) step).then_tail image (by decide)
-      (code.invert rv t)
-    apply code.transfer image last (held.put 12 _ (by decide)) frame.machine frame.dest
-    change rv.xor (w 12) 1 = _
-    rw [value]
-    cases bit <;> rfl
-  rename_i plain
-  rw [if_pos (show u 18 ≠ t 10 from fun eq => plain (frame.kind.symm.trans eq))] at step
-  exact code.transfer image (next.then_tail image (by decide) step) held
-    frame.machine frame.dest value
+  rw [if_neg (show ¬u 18 ≠ t 10 from fun ne => ne (frame.kind.trans kind))] at step
+  have last := (next.then_tail image (by decide) step).then_tail image (by decide)
+    (code.invert rv t)
+  apply code.transfer image last (held.put 12 _ (by decide)) frame.machine frame.dest
+  change rv.xor (w 12) 1 = _
+  rw [value]
+  cases bit <;> rfl
 
 end
 
