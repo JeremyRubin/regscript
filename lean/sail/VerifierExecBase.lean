@@ -1,0 +1,19 @@
+import VerifierWalkBase
+import WalkExecBaseCall
+
+/-! Check the execution-mode call to rs_base_op and the jump
+  from its return address against the release image. -/
+namespace RegScript.RV64.SailProof
+
+open Verifier WalkBatch.Preflight
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem exec_base : BaseCode text walkStart 5192 := by
+  refine ⟨walk_scan_exit, walk_operand_switch.mode, ?_, by decide +kernel, ?_⟩
+  · intro op w; rfl
+  · intro op w; rfl
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof
