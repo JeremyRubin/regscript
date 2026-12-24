@@ -93,13 +93,13 @@ private theorem lookup (image : Link.Image text) (layout : Layout (loadLinked te
 
 private theorem selectId (image : Link.Image text) (layout : Layout (loadLinked text 0) l)
     (ready : Link.AtPC text domain s 17 (l.start+5) w a) (keep : Stable v w)
-    (b : UInt8) (flag : v 20 = more.toNat) (stack : v 2+32 ≤ 2^64)
+    (b : UInt8) (flag : v 20 &&& 1 = more.toNat) (stack : v 2+32 ≤ 2^64)
     (slot : Mapped domain 1 (v 2+31)) (value : readLE a 1 (v 2+31) = b.toNat)
     (dir : (more && b == 255) = false → Directory domain a (v 24) count) :
     Reached text domain s l v a (decideId more count true b) := by
   let t := tested rv w b.toNat
   have cond : t 11 ≠ 0 ↔ (more && b == 255) = true :=
-    tested_stop w b more ((keep 20 rfl (by decide) (by decide)).trans flag)
+    tested_stop w b more (by rw [keep 20 rfl (by decide) (by decide), flag])
   have step : Link.AtPC text domain s 24 (if t 11 ≠ 0 then l.reject+1 else l.start+12) t a := by
     apply ready.then_segment image (k := 7) (by decide)
     rw [layout.test, keep 2 rfl (by decide) (by decide),
@@ -136,7 +136,7 @@ structure Input (domain : Nat → Prop) (v : Registers) (m : RAM) (memory : Byte
   stack : v 2+32 ≤ 2^64
   slot : Mapped domain 1 (v 2+31)
   apart : v 2+31 < v 8 ∨ v 8+24 ≤ v 2+31
-  flag : v 20 = more.toNat
+  flag : v 20 &&& 1 = more.toNat
   directory : ∀ next b, Reader.load memory r (m (v 2+31)) = some (true,next,b) →
     (more && b == 255) = false →
     Directory domain m (v 24) count ∧

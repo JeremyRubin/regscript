@@ -66,11 +66,18 @@ theorem tested_id (r : Registers) (b : UInt8) :
   Nat.and_two_pow_sub_one_of_lt_two_pow b.toNat_lt
 
 set_option maxRecDepth 8192 in
-theorem tested_stop (r : Registers) (b : UInt8) (more : Bool) (flag : r 20 = more.toNat) :
+theorem tested_stop (r : Registers) (b : UInt8) (more : Bool) (flag : r 20 &&& 1 = more.toNat) :
     tested rv r b.toNat 11 ≠ 0 ↔ (more && b == 255) = true := by
   have value (op : Alu) : tested op r b.toNat 11 =
       op.mask (r 20) (op.ltU (op.plus (op.mask b.toNat 255) (2^64-255)) 1) := rfl
-  rw [value, flag]
+  have bit (x y : Nat) : rv.mask (r 20) (rv.ltU x y) = rv.mask more.toNat (rv.ltU x y) := by
+    change r 20 &&& sltu x y = more.toNat &&& sltu x y
+    unfold sltu
+    split
+    · rw [← flag, Nat.and_assoc]
+      rfl
+    · simp
+  rw [value, bit]
   exact (show ∀ m : Bool, ∀ i : Fin 256,
     (rv.mask m.toNat (rv.ltU (rv.plus (rv.mask (UInt8.ofFin i).toNat 255) (2^64-255)) 1) ≠ 0) ↔
       (m && UInt8.ofFin i == 255) = true by decide +kernel) more b.toFin

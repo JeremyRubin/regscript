@@ -135,7 +135,7 @@ private theorem ready_input {u : Registers} {a : RAM} (sep : Separate v d p r.le
     (outside : ∀ i, (i < base v ∨ v 2 ≤ i) → a i = m i)
     (untouched : a (base v+31) = m (base v+31)) :
     Input domain u a memory r p count more := by
-  refine ⟨arg.live, ?_, ?_, arg.program, ?_, ?_, ?_, flag.trans arg.flag, ?_⟩
+  refine ⟨arg.live, ?_, ?_, arg.program, ?_, ?_, ?_, by rw [flag]; exact arg.flag, ?_⟩
   · rw [rd]
     apply arg.reader.keep
     intro i inside
