@@ -373,8 +373,19 @@ size to pass the payload check leaves the final output position short.
 The proof accounts for bytes copied before rejection and requires
 disjoint spans for an imported `memcpy`. This case concerns literals
 inside a compressed block. It says nothing about raw program transport.
-General block composition, Huffman and nonzero sequence execution, P2
-and the connection to the pooled verifier remain open.
+
+For raw and RLE literals with a nonzero sequence marker, the
+[sequence header proof](ZstdSequenceRun.lean) follows the linked
+block through its count and mode checks. A truncated count, a missing
+mode byte, a zero count, more matches than the remaining space can
+hold at three bytes each, or nonzero reserved mode bits return false.
+[`zstdMalformedSequence`](ZstdSequenceDirect.lean) proves that return
+from the decoder entry for the [corresponding wire bytes](ZstdSequenceWire.lean).
+On a valid header the block proof reaches the first literal-length table call with
+the [checked arguments](ZstdSequenceModes.lean). The branch after
+that call assumes the stated ABI and stack preservation. Building the
+tables, executing sequences, Huffman, P2 and the connection to the
+pooled verifier remain open.
 
 ## How does packed batch dispatch use a reader?
 

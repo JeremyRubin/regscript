@@ -203,8 +203,9 @@ The following paths have proofs of execution for their stated inputs.
   and [all 20 output bytes](sail/InputReceiptBytes.lean). The receipt
   must avoid the balance, stack, program, read-only data and first
   `4080 + 15 * width` workspace bytes. The public layout reserves
-  23,344 bytes below the input frame and places linked constants
-  below this stack. Overflow cleanup and external providers remain open.
+  23,344 bytes below the input frame. Linked constants may lie on
+  either side of the stack and caller state. Overflow cleanup and
+  external providers remain open.
 * [`PooledPublic.execute`](CheckSailRelease.lean) connects the public
   entry CPU to a returning CPU for either authentication reply. It
   constructs [host returns between Sail segments](sail/InputExecution.lean)
@@ -241,10 +242,16 @@ The following paths have proofs of execution for their stated inputs.
   payload bound and the exact output size cannot both hold. The proof
   tracks bytes copied before failure and requires disjoint `memcpy`
   spans. These results assume mapped input and output above the stack.
-  The [continuation](sail/ZstdAfterBlock.lean) needs an ABI-preserving
-  block return and intact live frame bytes. General block composition,
-  Huffman and nonzero sequence execution, P2 and transport integration
-  remain open.
+  For raw or RLE literals with a nonzero sequence marker, the
+  [header proof](sail/ZstdSequenceRun.lean) covers count decoding,
+  capacity, mode validation and the first literal-length table call.
+  [Malformed sequence headers](sail/ZstdSequenceDirect.lean) in this
+  class return false from the direct decoder. The branch after the
+  table call assumes a return with the specified saved
+  registers and live stack. The [block continuation](sail/ZstdAfterBlock.lean)
+  also needs an ABI-preserving return and intact live frame bytes.
+  Table construction, sequence execution, Huffman, P2 and transport
+  integration remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
   reads. [Embedding](sail/VerifierLeaf.lean) checks all four bodies
