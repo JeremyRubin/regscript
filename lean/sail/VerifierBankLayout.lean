@@ -1,5 +1,5 @@
 import VerifierPreflight
-import WalkArenaStorage
+import WalkArenaCursorCode
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -202,6 +202,15 @@ theorem deque_allocate {domain : Nat → Prop} {v w caller : Registers} {s : Cpu
       (AllocationResult text domain v caller pc (clearLengths m workspace)
         routineScanSite workspace dir.cursorBanks.length) :=
   live.allocated arena_choice deque_exit verifier_image space request
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem arena_cursor : WalkBatch.Preflight.CursorCode code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro op w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 
