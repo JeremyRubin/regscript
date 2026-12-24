@@ -1,5 +1,5 @@
 import RegScript.CSourceReleaseBody
-import InputCaller
+import InputPaths
 import VerifierFirstCall
 import VerifierReserved
 import VerifierMetered
@@ -414,6 +414,17 @@ theorem pooled_after_deque {domain : Nat → Prop} {s : Cpu} {r w : Registers}
       copied 12 (by decide), copied 16 (by decide)]
   contradiction
 
+def PooledFree (domain : Nat → Prop) (s : Cpu) (r w : Registers) (base p owner : Nat)
+    (result : Option PooledEntry.Receipt) :=
+    let v := dequeView w
+    ∃ fuel u a, Link.AtPC text domain s fuel 49159 u a ∧
+      u 10 = owner ∧ u 1 = address (routineScanSite+266) ∧
+      ∀ back t z, Ready back t (ptr (routineScanSite+266)) → Covers back z domain → Restores u t →
+        (∀ k, v 2+20544 ≤ k → k < v 2+22576 → z k = a k) →
+        (∀ k, v 10+16 ≤ k → k < v 10+36 → z k = a k) →
+        Input.CallerMemory base p a z →
+        PooledAnswer domain back r result
+
 open Verifier.Pooled in
 /-- On a successful source main, both frame contracts are needed only
     at deque entry. Recover them from the write bounds and require the
@@ -429,15 +440,8 @@ theorem pooled_source_return {domain : Nat → Prop} {s : Cpu} {r w : Registers}
     (space : Input.Separate base p owner size)
     (done : ResultAtFree text domain s (dequeView w) w (inputBase+282) routineScanSite
       owner p size m ⟨entry.spent, entry.remaining⟩ (some st)) :
-    let v := dequeView w
-    ∃ fuel u a, Link.AtPC text domain s fuel 49159 u a ∧
-      u 10 = owner ∧ u 1 = address (routineScanSite+266) ∧
-      ∀ back t z, Ready back t (ptr (routineScanSite+266)) → Covers back z domain → Restores u t →
-        (∀ k, v 2+20544 ≤ k → k < v 2+22576 → z k = a k) →
-        (∀ k, v 10+16 ≤ k → k < v 10+36 → z k = a k) →
-        Input.CallerMemory base p a z →
-        PooledAnswer domain back r
-          (if Input.workspaceOK m p then some (ReleaseInterpreter.bodyReceipt entry st) else none) := by
+    PooledFree domain s r w base p owner
+      (if Input.workspaceOK m p then some (ReleaseInterpreter.bodyReceipt entry st) else none) := by
   obtain ⟨fuel, u, a, hit, arg, link, kept, resume⟩ := done.resume
   refine ⟨fuel, u, a, hit, arg, link, ?_⟩
   intro back t z ready ram abi spills receipt host
@@ -447,6 +451,71 @@ theorem pooled_source_return {domain : Nat → Prop} {s : Cpu} {r w : Registers}
   rw [← status]
   exact pooled_after_deque (answer := some st) entry machine zero calls blocks
     deque words (frame.keep preserved.stack) fixed pointer data
+
+open Verifier.Pooled in
+/-- For a source main accepted by the release interpreter, check the
+    entire linked path from deque entry out through the pooled wrapper.
+    A null allocation or failed workspace check still returns false. -/
+theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
+    {m : RAM} {p base slots width length pos : Nat} {program stream : List UInt8}
+    {dir : ReleaseControl.Directory} {st : ReleaseMachine.State}
+    (entry : PooledEntry.Receipt) (host : ReleaseMachine.Host)
+    (ready : Ready s w (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView w) w (inputBase+282) m program dataAddress rodata
+      ⟨entry.spent, entry.remaining⟩ p)
+    (space : ArenaSpace domain (dequeView w) p slots width)
+    (header : ArenaHeader m p slots width)
+    (apart : WorkspaceSeparation p slots width (w 11) program.length dataAddress rodata.length)
+    (stack : PolicySpace domain (dequeView w) (w 11) program.length dataAddress rodata.length)
+    (decision : preflightDecision program ⟨entry.spent, entry.remaining⟩ = .inr dir)
+    (origin : readLE m 8 (w 10+80) = w 11) (counters : StreamCounters (dequeView w) m length pos)
+    (outer : readLE m 1 (w 10+72) = 0) (inactive : readLE m 1 (w 10+73) = 0)
+    (gap : p+workspaceSize slots width ≤ dequeView w 2-704 ∨ base+544 ≤ p)
+    (endPtr : p+(4080+15*width) < 2^64)
+    (ops : SourceRange (initialTest dir) [] 0 dir.main)
+    (remaining : length = pos + stream.length)
+    (machine : w 10 = base+64)
+    (zero : readLE m 4 (w 10+24) = 0) (calls : readLE m 4 (w 10+28) = 0)
+    (blocks : readLE m 4 (w 10+32) = 0)
+    (frame : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
+    (workspace : readLE m 8 (base+32) = p)
+    (overflow : readLE m 8 (p+4072) = 0) (external : readLE m 8 p = 0)
+    (accepted : ReleaseInterpreter.run host program stream entry.remaining.toNat = some st) :
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites (dequeView w) a (arenaReference (dequeView w) w m program
+        ⟨entry.spent, entry.remaining⟩) ∧
+        Input.PooledPaths domain back a base p slots width dir
+          (fun owner => FreshSources domain (dequeView w) owner dir (w 11) program.length
+            dataAddress rodata.length p slots width)
+          (fun cpu => PooledAnswer domain cpu r none)
+          (fun cpu owner => PooledFree domain cpu r w base p owner
+            (if Input.workspaceOK m p then some (ReleaseInterpreter.bodyReceipt entry st)
+             else none))) s := by
+  have top := input.top.trans fixed.sp
+  have low := input.low
+  have room := space.headerSize
+  have offset : dequeView w 2 = base-22576 := by omega
+  have separate : Input.Separate base p 0 0 :=
+    ⟨by omega, by omega, .inl rfl, .inl rfl⟩
+  have resident : Input.Resident domain base p m := by
+    refine ⟨by omega, ?_, space.fits, by omega, ?_, overflow, external⟩
+    · exact fun k lo hi => input.stack k (by omega) (by omega)
+    exact fun k lo hi => space.mapped k lo (by omega)
+  have run := release_sources ready ram input space header apart stack decision origin
+    counters outer inactive (by omega) endPtr ops remaining host
+  apply Link.ThroughFills.map run
+  intro back state
+  obtain ⟨a, writes, paths⟩ := state
+  erw [accepted] at paths
+  refine ⟨a, writes, Input.liftPaths separate paths ?_ ?_⟩
+  · intro cpu failed
+    have cleared := separate.cleared fixed.sp machine writes
+    obtain ⟨saved, pointer, data⟩ := cleared.failed separate frame workspace resident
+    have returned := pooled_after_deque (answer := none) entry machine zero calls blocks
+      failed (by simp) saved fixed pointer data
+    simpa using returned
+  intro cpu owner fresh done
+  exact pooled_source_return entry machine zero calls blocks frame fixed workspace resident fresh done
 
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
@@ -499,6 +568,7 @@ end
 #print axioms release_receipt
 #print axioms pooled_after_deque
 #print axioms pooled_source_return
+#print axioms pooled_sources
 #print axioms release_sources
 #print axioms release_metered
 #print axioms release_reserved_call
