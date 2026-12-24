@@ -434,6 +434,28 @@ the caller's saved frame. A null allocation instead sets an error
 and returns false. The theorem keeps this resource failure separate
 from the interpreter result.
 
+[`release_reserved`](../CheckSailRelease.lean) compares the caller's
+Boolean with the release interpreter for any successfully scanned
+program whose main consists of RES1 and RES2 pairs. The operands
+can be any bytes. There is no restriction on the scanned routines,
+which main never calls. Each pair advances the cursor by two bytes,
+costs one work unit and leaves the stream alone.
+
+| Work left after admission for `n` pairs | Stream | Return |
+| --- | --- | --- |
+| Less than `n` | Any | False at the first unpaid header |
+| At least `n` | Bytes left | False at the final stream check |
+| At least `n` | Exhausted | True, including exactly `n` units |
+
+The [walk induction](WalkExecReservedList.lean) also checks spent
+work, remaining work and the dispatch count before cleanup on the
+funded path. The [interpreter calculation](WalkExecReservedReplay.lean)
+uses the scanned ranges and the actual ordinary effect at each offset.
+Both storage paths use the same [main entry proof](WalkExecMainFinish.lean).
+The [policy handler](ExecPolicyRun.lean) needs 704 mapped bytes
+below the deque frame, 448 more than the outer walk. The input
+and constant bytes must avoid this extra stack space.
+
 [`release_short_call`](../CheckSailRelease.lean) proves a false return
 for a funded first call with local literals when its budget cannot
 reach the first instruction of the callee. The [cutoff](WalkExecArgCost.lean)

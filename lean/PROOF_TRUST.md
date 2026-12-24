@@ -303,6 +303,15 @@ The following paths have proofs of execution for their stated inputs.
   the contents of released storage unconstrained and distinguishes
   allocation failure. General funded execution and full receipts
   remain open. See [the check commands](sail/README.md#how-far-does-execution-agree-with-the-release-interpreter).
+* [`release_reserved`](CheckSailRelease.lean) covers a successful
+  scan followed by any number of RES1 and RES2 pairs in main.
+  The [linked proof](sail/VerifierReserved.lean) checks the kind
+  table, the call into the policy handler, the one-byte read and
+  the return to the driver. It requires 704 mapped stack bytes
+  below the deque frame disjoint from the program and constants,
+  the original program base, matching stream counters and the
+  [allocation contract](sail/WalkExecMainFinish.lean). It compares
+  the returned Boolean, including exhaustion within the sequence.
 * [`deque_launch` and `deque_dispatch`](sail/VerifierBankLayout.lean)
   check the initialized execution state and first funded jump. Launch
   requires the original machine program base to match the caller's

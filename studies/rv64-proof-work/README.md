@@ -164,6 +164,15 @@ deque entry through cleanup or the next driver decision. The
 [execution boundaries](../../lean/sail/README.md#how-far-does-a-routine-call-run)
 describe the register relation and capacity assumptions.
 
+[SailExec.lean](SailExec.lean) replays the call from `walk_step`
+to `rs_policy_op` and its two reserved jump-table entries. The
+handler calls the reader selected for each link. The [sequence
+proof](../../lean/sail/WalkExecReservedList.lean) follows arbitrary
+RES1 and RES2 pairs through budget exhaustion or the final stream
+check. Both layouts compare the caller's return bit to the release
+interpreter under the dispatch and ordinary effect laws. The
+[release build](../../lean/CheckSailRelease.lean) proves both laws.
+
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`
 call locates a candidate in the reordered image. Both layouts check
