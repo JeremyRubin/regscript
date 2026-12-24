@@ -3,6 +3,7 @@ import VerifierInvoke
 import WalkExecLaunch
 import WalkExecVisitRun
 import WalkExecCallHeader
+import WalkExecNullary
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -457,6 +458,34 @@ theorem deque_call {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       batchId program count dataAddress rodata work calls cur fs b bs live :=
   walk.readCall walk_headers walk_scan.toLayout exec_driver batch_push.toGuard batch_invoke
     entry head kind shared funded
+
+open WalkBatch.Preflight in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_nullary {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m z : RAM} {pc owner first cost : Nat} {program : List UInt8}
+    {cur : Suspended} {fs : List Suspended} {work : CSource.Charge.Work} {calls : UInt32}
+    {b id : UInt8} {bs wire : List UInt8} {live : RoutineDepth.Frames}
+    {dir : ReleaseControl.Directory} {defs : List ReleaseControl.Routine}
+    {defn : ReleaseControl.Routine}
+    (walk : AtWalk text domain s (dequeView caller) caller pc m routineScanSite walkStart owner
+      program dir.routines.length dataAddress rodata work calls cur fs)
+    (entry : DequeCaller domain (dequeView caller) caller pc)
+    (head : cur.rest program = b::id::bs) (kind : IsCall b)
+    (shared : SharedDepth (dequeView caller) m cur live)
+    (funded : work.remaining.toNat ≠ 0)
+    (data : RuntimeDirectory domain (dequeView caller) z program (caller 11) dataAddress rodata dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,cost))
+    (recorded : Recorded (dequeView caller) 0 z defs)
+    (table : TableIntact (dequeView caller) m z)
+    (inputs : (ReleaseControl.arities dir)[id.toNat]? = some 0)
+    (body : (dir.starts.2.zip dir.routines)[id.toNat]? = some (first,wire))
+    (summary : defs[id.toNat]? = some defn) :
+    Nullary text domain s (dequeView caller) caller pc m routineScanSite walkStart owner batchId
+      program dir.routines.length dataAddress rodata work calls cur fs live defn.peak b id bs
+      first wire.length :=
+  (deque_call walk entry head kind shared funded).nullary walk_scan.toLayout exec_driver
+    batch_execute batch_invoke entry head data parsed recorded table inputs body summary
 
 run_cmd auditExecution (allowPlatform := true)
 
