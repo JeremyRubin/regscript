@@ -133,10 +133,10 @@ theorem Caller.apart (h : Caller domain v pc p len)
   have := h.room
   omega
 
-theorem Caller.jump (h : Caller domain v pc p len) (data : Jump domain start m)
-    (stack : 0x1b088 ≤ v 2-256 ∨ v 2 ≤ 0x1b084)
-    (cursor : 0x1b088 ≤ v 12+16 ∨ v 12+24 ≤ 0x1b084) :
-    Jump domain start (consumed v len b bs m) := by
+theorem Caller.jump {i : Fin 14} (h : Caller domain v pc p len) (data : Jump domain start m i)
+    (stack : slot i + 4 ≤ v 2-256 ∨ v 2 ≤ slot i)
+    (cursor : slot i + 4 ≤ v 12+16 ∨ v 12+24 ≤ slot i) :
+    Jump domain start (consumed v len b bs m) i := by
   refine ⟨data.mapped, ?_, data.positive⟩
   have := h.top
   have := h.room

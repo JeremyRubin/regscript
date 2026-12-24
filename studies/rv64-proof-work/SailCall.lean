@@ -187,8 +187,8 @@ theorem walk_dispatch : WalkBatch.Dispatch code walkStart := by
 
 set_option maxRecDepth 65536 in
 theorem walk_jump {domain : Nat → Prop} {m : RAM}
-    (rom : Link.Rodata domain dataAddress rodata m) : WalkBatch.Jump domain walkStart m :=
-  WalkBatch.Jump.of_rodata rom (by decide +kernel) rfl (by decide +kernel)
+    (rom : Link.Rodata domain dataAddress rodata m) : WalkBatch.Table domain walkStart m :=
+  WalkBatch.Table.of_rodata rom (by decide +kernel) (by decide +kernel)
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in

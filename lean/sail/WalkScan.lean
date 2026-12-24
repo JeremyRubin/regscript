@@ -28,7 +28,7 @@ theorem Layout.route (code : Layout text start l) (entry : Ready s v (ptr start)
     (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (pool : d ≠ 0) (scan : v 11 = 1)
     (kind : b = 0x5c ∨ b = 0x5d ∨ b = 0x5e)
-    (jump : Jump domain start (consumed v len b bs m))
+    (jump : Jump domain start (consumed v len b bs m) 3)
     (bindings : Batch.Bindings domain (nested start v p len d b bs) d
       dir.cursorBanks.length (consumed v len b bs m)) :
     Link.AtPC text domain s 37 (start+357) (atRange start v p len d b bs)
@@ -91,7 +91,7 @@ private theorem Layout.fromRange {w : Registers} (code : Layout text start l)
 /-- Both the code and the data bytes are fixed by the link. -/
 structure Linked (text bytes : List Nat) (base start : Nat) (l : Site) : Prop
     extends Layout text start l where
-  jump : ∀ {domain : Nat → Prop} {m : RAM}, Link.Rodata domain base bytes m → Jump domain start m
+  jump : ∀ {domain : Nat → Prop} {m : RAM}, Link.Rodata domain base bytes m → Table domain start m
 
 theorem Linked.scan {bytes : List Nat} {data : Nat} (code : Linked text bytes data start l)
     (entry : Ready s v (ptr start))
@@ -111,7 +111,7 @@ theorem Linked.scan {bytes : List Nat} {data : Nat} (code : Linked text bytes da
       d dir.cursorBanks.length (consumed v r.len b bs m)) :
     Returned text domain s v pc p r.len (ReleaseControl.frame dir current loops b bs) m := by
   rw [wire] at input
-  have hit := code.route entry ram h input pool scan kind (h.jump (code.jump rom) stack cursor) bindings
+  have hit := code.route entry ram h input pool scan kind (h.jump (code.jump rom 3) stack cursor) bindings
   exact code.fromRange h live wire input hit (h.frame (routed_kept start _)) nested_sp h.args.2
     rfl scan kind restore loaded bindings
 
