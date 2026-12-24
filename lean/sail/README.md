@@ -701,11 +701,12 @@ data and the first `4080 + 15 * width` bytes of the workspace.
 
 [Packed MOVE](WalkExecStoreRun.lean) reads a destination in the low
 nibble of the header, kind `0x15` and a selector. Destinations 0–14
-can receive a [literal](PolicyDataLiteral.lean) from selectors 16–31
-or the previous contents of a [register](PolicyDataRegisterSource.lean)
-from selectors 0–14. A self-copy uses the original bytes. The dispatch
-costs one and the source costs `ceil(length / 8)`, zero for an empty
-register. Each assignment advances the cursor by three bytes.
+can receive the previous contents of a [register](PolicyDataRegisterSource.lean)
+from selectors 0–14, a [one-byte literal](PolicyDataLiteral.lean) from
+16–31 or a [zero-filled span](PolicyDataZero.lean) from 32–47.
+The span must fit the supplied register width. A self-copy uses
+the original bytes. Dispatch costs one and the source costs
+`ceil(length / 8)`, zero for an empty register. Each assignment advances the cursor by three bytes.
 The proof follows the [linked writer](WalkExecStoreInstruction.lean)
 through `memmove`, restores the caller and shows that the length and
 payload of every other register remain unchanged. It uses 768 bytes
@@ -738,9 +739,13 @@ Each visit costs one for IF and two for VERIFY. The proof checks
 after a successful VERIFY and one outside the loop.
 
 For a full program use `SupportedMain.ofBytes` with a proof of
-`programBytes program = true`. For a control suffix alone, pass
-`.ofBytes (by decide +kernel)` as the `SourceRange` argument. The [byte check](WalkExecControlBytes.lean)
-inspects both arms and each encoded loop body once. The
+`programBytes width program = true`. For example, the 256-byte
+zero literal passes this check at width 256 and fails it at 255.
+A failed check supplies no witness and says nothing about consensus
+acceptance. For a control suffix alone, pass
+`.ofBytes (by decide +kernel)` as the `SourceRange` argument. The
+[byte check](WalkExecControlBytes.lean) inspects both arms and each
+encoded loop body once. The
 [composition proof](WalkExecSourceCompose.lean) supplies either
 metering for all visits or a path to the first failure. The
 [examples](WalkExecSourceExamples.lean) include four nested loops

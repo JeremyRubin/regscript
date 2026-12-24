@@ -213,9 +213,11 @@ The following paths have proofs of execution for their stated inputs.
   The witness chooses zero contents and leaves RAM unchanged at `free`.
   The imported routines themselves are outside the verified image.
 * The public comparison covers an arbitrary [prefix of MOVEs](sail/WalkExecStoreSequence.lean)
-  from [literals](sail/PolicyDataLiteral.lean) and [registers](sail/PolicyDataRegisterSource.lean)
-  into registers 0–14. It derives the clear preservation mask at
-  entry and follows the [actual reader and debits](sail/WalkExecStoreRun.lean).
+  from [literals](sail/PolicyDataLiteral.lean), [zero-filled spans](sail/PolicyDataZero.lean)
+  and [registers](sail/PolicyDataRegisterSource.lean) into registers 0–14.
+  Zero spans are limited to the supplied register width. The proof
+  derives the clear preservation mask at entry and follows the
+  [actual reader and debits](sail/WalkExecStoreRun.lean).
   The host contract for `memmove` reads the original source bytes,
   including self-copies. [Register preservation](sail/WalkExecStoreRegisters.lean)
   covers all other slots. A failed debit may follow earlier writes.
