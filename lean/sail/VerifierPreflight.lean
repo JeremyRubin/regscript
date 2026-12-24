@@ -1,6 +1,6 @@
 import VerifierPackedPolicy
 import VerifierWalkIf
-import WalkSpanReturn
+import WalkSpanReject
 
 /-! The linked packed preflight step and both inlined scan loops. -/
 namespace RegScript.RV64.SailProof
@@ -124,6 +124,23 @@ theorem span_preflight {domain : Nat → Prop} {v r : Registers} {s : Cpu} {m : 
       program origin dataAddress rodata (ReleaseLocations.directory program plan) :=
   input.preflight verifier_image take_leaf body_spans main_span directory_loop routine_scan
     main_scan walk_preflight parsed
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem span_reject {domain : Nat → Prop} {v r caller : Registers} {s : Cpu} {m : RAM}
+    {sizes : List Nat} {fuel origin len pos pc : Nat}
+    (args : WalkBatch.Preflight.TableArgs domain v r)
+    (bounds : WalkBatch.Preflight.SpanBounds domain v origin len)
+    (hit : Link.AtPC text domain s fuel (routineScanSite-66) r m)
+    (frame : WalkBatch.Preflight.DequeFrame domain v r caller pc m)
+    (count : r 19 = sizes.length) (small : sizes.length ≤ 255)
+    (reader : WalkBatch.Preflight.ProgramReader v m origin pos len)
+    (widths : WalkBatch.Preflight.Widths v m 0 sizes)
+    (first : sizes.head? ≠ some 0) (bad : NanoBase.DirectorySpans.split len pos sizes = none) :
+    ∃ steps t a, Link.AtPC text domain s steps pc t a ∧
+      Preserved caller t ∧ t 10 = 0 ∧ WalkBatch.Preflight.SpanWrites v 0 a m :=
+  body_spans.rejectReturn deque_exit verifier_image take_leaf args bounds hit frame
+    count small reader widths first bad
 
 run_cmd auditExecution (allowPlatform := true)
 
