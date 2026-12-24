@@ -472,6 +472,16 @@ families require no such premise. [The return check](WalkScanExit.lean)
 takes a boolean in the ordinary path and checks for COMPLETE in
 the packed path.
 
+[Packed constants](WalkConstantScan.lean) add the sixteen headers
+`0x20` through `0x2f`. The theorem
+`walk_constant.preflight walk_headers walk_loop` checks the peek
+before either call to the [CompactSize reader](WalkCompact.lean).
+A leading `0xff` introduces an [ID](WalkConstantID.lean). IDs 0
+through 6 continue and larger canonical IDs return a marker.
+Otherwise the [literal path](WalkConstantLiteral.lean) reads a
+length and skips exactly that many bytes. A missing first byte,
+a malformed CompactSize or a truncated payload returns INVALID.
+
 On WALK_MORE, [the range proof](WalkOperand.lean) recovers a
 valid successor with the same active limit and continuation stack
 and a reader over exactly the remaining bytes. For any outcome,

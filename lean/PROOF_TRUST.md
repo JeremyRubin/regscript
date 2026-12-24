@@ -241,7 +241,10 @@ The following paths have proofs of execution for their stated inputs.
   [A continuing step](sail/WalkOperand.lean) recovers the exact
   next reader and stack. The memory bound allows changes to 256
   bytes of stack and the reader position, including on failure.
-  These paths do not evaluate operand semantics or run `rs_base_op`.
+  [Packed constants](sail/WalkConstantScan.lean) have the same
+  preflight contract. Both branches check CompactSize before using
+  the decoded ID or literal length. They do not resolve a constant
+  value. These scans do not evaluate operands or run `rs_base_op`.
 * For a live REPEAT, [preflight](sail/WalkLoopScan.lean) checks
   both scanner transitions, given a valid scan state and the
   release physical reader in packed mode. [Execution](sail/WalkLoopRun.lean)
