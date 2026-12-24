@@ -64,16 +64,18 @@ def Entered (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Regi
         (drive program count stack active)
   else ThroughFree text domain s v caller pc m site owner false
 
-theorem AtArguments.nullary
-    (args : AtArguments text domain s v caller pc m site start owner l program count addr bytes
-      work calls cur fs live b id 0)
+theorem WalkCaller.invoke
+    (saved : WalkCaller domain v w t caller pc m site owner)
+    (call : DirectCall v (callee start t) start b)
+    (ready : Batch.InCall text domain s (callee start t) r (start+367) (poolBase v)
+      (row v id.toNat) m (l.start+97))
+    (state : ExecutionState domain v m (caller 11) program count addr bytes work calls cur fs)
+    (shared : SharedDepth v m cur live)
     (code : Layout text start l) (driver : DriverCode text site start l)
     (invoke : Batch.Invoke text l) (entry : DequeCaller domain v caller pc)
     (target : Callee v m (caller 11) program count id.toNat first len peak) :
     Entered text domain s v caller pc m site start owner l program count addr bytes
       work calls cur fs live peak b first len := by
-  obtain ⟨state, shared, w, t, _, saved, call, inputs⟩ := args
-  obtain ⟨_, ready⟩ := argumentsEmpty inputs
   have out := call.toVisitor.invoke entry invoke ready state.driver shared target
   unfold AfterCall at out
   unfold Entered
@@ -94,6 +96,18 @@ theorem AtArguments.nullary
   rename_i fail
   rw [if_neg fail] at out
   exact saved.failed code driver out
+
+theorem AtArguments.nullary
+    (args : AtArguments text domain s v caller pc m site start owner l program count addr bytes
+      work calls cur fs live b id 0)
+    (code : Layout text start l) (driver : DriverCode text site start l)
+    (invoke : Batch.Invoke text l) (entry : DequeCaller domain v caller pc)
+    (target : Callee v m (caller 11) program count id.toNat first len peak) :
+    Entered text domain s v caller pc m site start owner l program count addr bytes
+      work calls cur fs live peak b first len := by
+  obtain ⟨state, shared, w, t, _, saved, call, inputs⟩ := args
+  obtain ⟨_, ready⟩ := argumentsEmpty inputs
+  exact saved.invoke call ready state shared code driver invoke entry target
 
 end Preflight
 
