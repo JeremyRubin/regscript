@@ -1,0 +1,106 @@
+import WalkExecMeteredReplay
+import WalkExecMainFinish
+import WalkExecSingleReplay
+
+/-! From a scanned main through all visits to deque cleanup.
+  The release result and the linked return use the same work
+  threshold and require the same exhaustion of the stream. -/
+namespace RegScript.RV64.SailProof.WalkBatch
+
+open BatchId Verifier
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+namespace Preflight
+
+open CSource.Charge
+
+variable {domain : Nat → Prop} {v w caller : Registers} {s : Cpu} {m a : RAM}
+  {text bytes : List Nat} {site pc addr start owner count reader : Nat}
+  {program bs : List UInt8} {work : Work} {calls : UInt32}
+  {cur : Suspended} {fs : List Suspended} {live : RoutineDepth.Frames}
+  {x : Prefix} {n len : Nat} {ord : UInt8}
+open Native.Execute
+variable {frames : List Saved} {ids : List Nat} {f : Suspended}
+variable {l : Site}
+variable {j left pos width parent value : Nat} {b : RAM} {t : Cpu}
+  {next : List Saved} {outer : List Nat}
+variable {origin : Nat}
+variable {cost ticks rest more depth : Nat} {policy take : Nat}
+  {p q : RAM → Work → UInt32 → Prop}
+variable {dir : ReleaseControl.Directory} {stream : List UInt8}
+  {workspace slots storage length fee : Nat}
+
+theorem preflightDecision.metered
+    (live : preflightDecision program work = .inr dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,fee))
+    (ops : MeteredRange 0 dir.main cost ticks) (remaining : length = pos + stream.length)
+    (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
+    (host : ReleaseMachine.Host)
+    (model : MeteredEffects ((services {host with program}).located dir)) :
+    (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+      work.remaining.toNat).isSome =
+      decide (cost ≤ (bodyCost work fee).remaining.toNat ∧ pos = length) := by
+  obtain ⟨_, defs, main, valid, enough, ready, scan⟩ := preflightDecision.complete live
+  rw [parsed] at valid
+  cases valid
+  let e := (services {host with program}).located dir
+  rw [preflightDecision.accept live parsed ready scan services host stream]
+  rw [ReleaseReplay.range_eq dir none e _ dir.main.length 0 ⟨0,0⟩ dir.main [] main scan]
+  simp only [ReleaseControl.execList, List.reverse_nil, Option.bind_some]
+  rw [ops.range model none _ [] 0 (Nat.le_refl _) rfl, meteredCost,
+    mainState.balance enough]
+  split
+  · rename_i funded
+    cases stream <;> simp [funded, mainState, remaining]
+  rename_i short
+  simp [short]
+
+theorem MainEntry.metered
+    (run : MainEntry text domain s v caller pc m site start program addr bytes workspace slots width work)
+    (input : DequeInput domain v caller pc m program addr bytes work workspace)
+    (arena : ArenaSpace domain v workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length addr bytes.length)
+    (decision : preflightDecision program work = .inr dir)
+    (base : readLE m 8 (v 10+80) = caller 11) (counters : StreamCounters v m length pos)
+    (outer : readLE m 1 (v 10+72) = 0)
+    (ops : MeteredRange 0 dir.main cost ticks) (remaining : length = pos + stream.length)
+    (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
+    (host : ReleaseMachine.Host)
+    (model : MeteredEffects ((services {host with program}).located dir))
+    (code : ControlCode text bytes addr site start l policy take reader)
+    (space : PolicySpace domain v (caller 11) program.length addr bytes.length) :
+    ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
+      FinishedPaths text domain s v caller pc a site workspace slots width dir
+        (fun p => FreshMain v p (storageBytes dir) (caller 11) program.length addr bytes.length)
+        (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+          work.remaining.toNat).isSome := by
+  obtain ⟨_, _, _, parsed, _⟩ := preflightDecision.complete decision
+  rw [preflightDecision.metered decision parsed ops remaining services host model]
+  apply run.finish input arena apart decision parsed base counters
+  intro back a owner calls walk stream shared ordinal
+  have data : LiveFrames v a (mainReader dir) [] [] :=
+    ⟨rfl, ⟨walk.2.driver.depth, shared.loops, trivial, trivial, ordinal.trans outer⟩,
+      shared.definition, rfl, by decide, by decide⟩
+  have result := ops.execute ⟨walk, data⟩ code input.toDequeCaller space
+    (by simp) rfl (mainReader.unread parsed)
+  unfold ChargedRun at result
+  split at result
+  · rename_i funded
+    obtain ⟨z, _, kept, next, _⟩ := result
+    obtain ⟨b, _, _, done⟩ :=
+      next.complete code.finish input.toDequeCaller rfl rfl (kept stream)
+    exact ⟨b, by simpa [funded] using done⟩
+  rename_i short
+  simpa [short] using result
+
+end Preflight
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof.WalkBatch
