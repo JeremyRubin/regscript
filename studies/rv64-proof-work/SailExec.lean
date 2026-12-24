@@ -1,5 +1,9 @@
 import SailTruth
 import InputFinish
+import InputSetupCode
+import InputDebit
+import PolicyDataCode
+import ZstdEntry
 import ExecPolicyVerifyCode
 import WalkExecReservedResult
 import WalkExecSingleMain
@@ -24,6 +28,23 @@ theorem input_calls :
     Replay.callTarget code 19 = some (address inputStart) ∧
     Replay.callTarget code (inputStart+280) = some (address (routineScanSite-365)) := by
   decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_setup : Input.SetupCode code inputStart := by
+  constructor <;> first | (intro op w; rfl) | decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_debit : Input.DebitCode code inputStart (routineScanSite-365) workspaceStart := by
+  exact ⟨fun _ _ => rfl, fun _ _ => rfl, input_calls.2,
+    fun _ _ => rfl, by decide +kernel, fun _ _ => rfl⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem zstd_entry : ZstdOp.EntryCode code 8532 8570 := by
+  exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, by decide +kernel,
+    fun _ _ => rfl, by decide +kernel, fun _ _ => rfl⟩
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -62,6 +83,19 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_exec_entry : PolicyOp.Entry code 6361 := by
   refine ⟨policy_layout, ?_, ?_⟩ <;> intro op w <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem policy_move_code : PolicyOp.Move.Code code 6361 4423 4027 := by
+  constructor <;> intros <;> first | rfl | decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem policy_move_handler :
+    PolicyOp.Move.Handler text rodata dataAddress 6361 4423 4268 4027 := by
+  refine ⟨policy_exec_entry, policy_move_code, operand_code, ?_⟩
+  intro domain m rom
+  exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
