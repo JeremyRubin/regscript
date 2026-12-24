@@ -77,7 +77,7 @@ theorem zstdRepeatWrongSize (entry : Ready s v (ptr 8532)) (ram : Covers s m dom
   by_cases null : v 11 = 0
   · rw [prefixResult, if_pos null]; omega
   rw [repeatBody, (sizeField.shape small).result small null
-    (by rw [RunForm.payloadLength]; omega) (by rw [RunForm.payloadLength]; omega)]
+    (by rw [RunForm.payloadLength]; omega)]
   split <;> omega
 
 end

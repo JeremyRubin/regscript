@@ -38,7 +38,7 @@ theorem RepeatEntry.prefix (h : RepeatEntry domain v m f n b) :
   have := h.space
   have := h.dataAbove
   rw [repeatBody, (sizeField.shape h.small).result h.small (by omega)
-    (by rw [RunForm.payloadLength]; omega) (by rw [RunForm.payloadLength]; omega),
+    (by rw [RunForm.payloadLength]; omega),
     RunForm.payloadLength]
 
 structure RepeatLayout (v : Registers) (a : RAM) (f : RunForm) (n : Nat) (b : Byte) : Prop where
