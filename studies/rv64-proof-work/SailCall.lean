@@ -1,6 +1,7 @@
 import Checked
 import ReplayImage
 import BatchExecute
+import BatchWord
 
 /-! Replay the same ID dispatch contract at the locations selected
 from this particular link, including the frame restoration. -/
@@ -67,6 +68,20 @@ theorem batch_restore : Batch.Restore code site := by
 
 theorem batch_execute : Batch.Execute code site :=
   ⟨layout, pop, batch_scan, batch_debit, batch_restore⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 6000000 in
+theorem batch_words : Batch.Words code site 3228 := by
+  constructor <;> constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+
+theorem batch_uleb : Link.Leaf text 3228 ulebBytes :=
+  ⟨replay_image, by decide +kernel⟩
 
 end
 
