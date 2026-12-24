@@ -43,61 +43,88 @@ structure Arity (domain : Nat → Prop) (v : Registers) (m : RAM)
 variable {domain : Nat → Prop} {v w : Registers} {a m : RAM}
   {text : List Nat} {s : Cpu} {l : Site} {d table : Nat} {id n : UInt8}
 
-private theorem Field.read {k p : Nat} (h : Field domain v k p)
+theorem Field.read {k p : Nat} (h : Field domain v k p)
     (same : ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i) :
     readLE a k p = readLE m k p :=
   read_same _ _ fun i lo hi =>
     same i (by have := h.stack; omega) (by have := h.cursor; omega)
 
-def Scanned (text : List Nat) (domain : Nat → Prop) (s : Cpu) (l : Site)
-    (v : Registers) (a : RAM) (table : Nat) (id n : UInt8) : Prop :=
-  ∃ u, u 26 = table + 32 * id.toNat ∧ u 10 = n.toNat ∧
-    if n.toNat = 0 then Link.AtPC text domain s (guardSteps v+71) (l.start+97) u a
-    else u 22 = 0 ∧ Link.AtPC text domain s (guardSteps v+73) (l.start+42) u a
+variable {pc fuel : Nat}
 
-theorem Scan.load (layout : Scan (loadLinked text 0) l) (image : Link.Image text)
-    (start : Link.AtPC text domain s (guardSteps v+64) (l.start+14) w a)
-    (chosen : w 10 = id.toNat) (pool : w 24 = d) (flags : ScanFlags w)
-    (fields : Arity domain v m d table id n)
-    (same : ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i) :
-    Scanned text domain s l v a table id n := by
+/-- The arity branch is shared by the scan, BATCH debit, regular
+call and RESTORE paths. Fuel is measured at the arity load. -/
+def Arguments (text : List Nat) (domain : Nat → Prop) (s : Cpu) (l : Site)
+    (v : Registers) (pc d fuel : Nat) (a : RAM) (ptr : Nat) (n : UInt8) : Prop :=
+  ∃ u, Active domain v pc d u a ∧ u 26 = ptr ∧ u 10 = n.toNat ∧
+    if n.toNat = 0 then Link.AtPC text domain s (fuel+2) (l.start+97) u a
+    else u 22 = 0 ∧ Link.AtPC text domain s (fuel+4) (l.start+42) u a
+
+theorem Scan.lookup (layout : Scan (loadLinked text 0) l) (image : Link.Image text)
+    (start : Link.AtPC text domain s fuel (l.start+14) w a)
+    (chosen : w 10 = id.toNat) (state : Active domain v pc d w a)
+    (pointer : Field domain v 8 (d+1576)) (tablePtr : readLE a 8 (d+1576) = table)
+    (bound : table + 32 * id.toNat < 2^64) :
+    ∃ t, Active domain v pc d t a ∧ t 26 = table + 32 * id.toNat ∧
+      Link.AtPC text domain s (fuel+4) (if t 27 = 0 then l.start+29 else l.start+18) t a := by
   let t := descriptor rv w table
-  have indexed : Link.AtPC text domain s (guardSteps v+68) (l.start+29) t a := by
-    apply start.then_segment image (k := 4) (by decide)
-    have := fields.pointer.fits
-    rw [layout.index, pool, show rv.plus d 1576 = d+1576 from Nat.mod_eq_of_lt (by omega)]
-    constructor
-    · rw [Link.Backed, if_pos flags.1]
-      exact ⟨fields.pointer.mapped, trivial⟩
-    · rw [Trace.drive, fields.pointer.read same, fields.tablePtr, if_pos flags.1]
-      rfl
-  have skip : runSegment (loadLinked text 0) rv 1 (l.start+29) t =
-      .tail (address (l.start+34)) t := by
-    rw [layout.bypass, if_pos (show t 25 ≠ 0 from flags.2.1)]
-  have atField := indexed.then_tail image (by decide) skip
-  have bound := fields.field.fits
-  have ptr : t 26 = table + 32 * id.toNat := by
-    change rv.plus table (rv.left (w 10) 5) = _
+  have keep : Fixed w t :=
+    (((Fixed.refl w).put 26 table (by decide)).put 10 _ (by decide)).put 26 _ (by decide)
+  refine ⟨t, state.move keep, ?_, ?_⟩
+  · change rv.plus table (rv.left (w 10) 5) = _
     rw [chosen, show rv.left id.toNat 5 = 32 * id.toNat from
       (show ∀ x : Fin 256, rv.left x.val 5 = 32*x.val by decide +kernel) id.toFin]
-    exact Nat.mod_eq_of_lt (by omega)
-  let u := put t 10 n.toNat
-  have next : Link.AtPC text domain s (guardSteps v+71)
-      (if n.toNat = 0 then l.start+97 else l.start+36) u a := by
-    apply atField.then_segment image (k := 2) (by decide)
-    rw [layout.arity, ptr, show rv.plus (table + 32 * id.toNat) 26 = table + 32 * id.toNat+26
-      from Nat.mod_eq_of_lt (by omega)]
+    exact Nat.mod_eq_of_lt bound
+  · apply start.then_segment image (k := 4) (by decide)
+    have := pointer.fits
+    rw [layout.index, state.pool, keep 27 rfl (by decide),
+      show rv.plus d 1576 = d+1576 from Nat.mod_eq_of_lt (by omega)]
     constructor
     · rw [Link.Backed]
-      exact ⟨fields.field.mapped, by split <;> trivial⟩
-    · rw [Trace.drive, fields.field.read same, fields.value]
+      exact ⟨pointer.mapped, by dsimp only; split <;> trivial⟩
+    · rw [Trace.drive, tablePtr]
+      dsimp only
+      split <;> rfl
+
+theorem Scan.readArity {ptr : Nat}
+    (layout : Scan (loadLinked text 0) l) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (l.start+34) w a)
+    (state : Active domain v pc d w a) (whereAt : w 26 = ptr)
+    (field : Field domain v 1 (ptr+26)) (value : readLE a 1 (ptr+26) = n.toNat) :
+    Arguments text domain s l v pc d fuel a ptr n := by
+  let u := put w 10 n.toNat
+  have keep : Fixed w u := (Fixed.refl w).put 10 _ (by decide)
+  have next : Link.AtPC text domain s (fuel+2)
+      (if n.toNat = 0 then l.start+97 else l.start+36) u a := by
+    apply hit.then_segment image (k := 2) (by decide)
+    have := field.fits
+    rw [layout.arity, whereAt, show rv.plus ptr 26 = ptr+26 from Nat.mod_eq_of_lt (by omega)]
+    constructor
+    · rw [Link.Backed]
+      exact ⟨field.mapped, by split <;> trivial⟩
+    · rw [Trace.drive, value]
       split <;> rfl
   by_cases zero : n.toNat = 0
   · rw [if_pos zero] at next
-    exact ⟨u, ptr, rfl, by rw [if_pos zero]; exact next⟩
+    exact ⟨u, state.move keep, whereAt, rfl, by rw [if_pos zero]; exact next⟩
   rw [if_neg zero] at next
   have first := next.then_tail image (by decide) (layout.beginArgs rv u)
-  exact ⟨put u 22 0, ptr, rfl, by rw [if_neg zero]; exact ⟨rfl, first⟩⟩
+  exact ⟨put u 22 0, state.move (keep.put 22 _ (by decide)), whereAt, rfl,
+    by rw [if_neg zero]; exact ⟨rfl, first⟩⟩
+
+theorem Scan.load (layout : Scan (loadLinked text 0) l) (image : Link.Image text)
+    (start : Link.AtPC text domain s fuel (l.start+14) w a)
+    (chosen : w 10 = id.toNat) (state : Active domain v pc d w a) (scan : v 13 = 1)
+    (fields : Arity domain v m d table id n)
+    (same : ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i) :
+    Arguments text domain s l v pc d (fuel+5) a (table + 32 * id.toNat) n := by
+  obtain ⟨t, ctx, ptr, indexed⟩ := layout.lookup image start chosen state fields.pointer
+    ((fields.pointer.read same).trans fields.tablePtr) (by have := fields.field.fits; omega)
+  obtain ⟨free, skip, _⟩ := ctx.scanning scan
+  rw [if_pos free] at indexed
+  have bypass : runSegment (loadLinked text 0) rv 1 (l.start+29) t =
+      .tail (address (l.start+34)) t := by rw [layout.bypass, if_pos skip]
+  exact layout.readArity image (indexed.then_tail image (by decide) bypass) ctx ptr
+    fields.field ((fields.field.read same).trans fields.value)
 
 /-- The arity stored in the descriptor selected by the machine is
 the same one that the release parser passes to readArgs. -/
@@ -113,7 +140,7 @@ theorem FromEntry.scan (run : FromEntry text l) (image : Link.Image text)
     (∀ cursors, ReleaseBatch.record arities cursors (r.unread memory) = do
       let (args, rest) ← ReleaseBatch.readArgs cursors n.toNat tail
       return (⟨id.toNat, args⟩, rest)) ∧
-    ∃ after, Scanned text domain s l v after table id n ∧
+    ∃ after, Arguments text domain s l v pc d (guardSteps v+69) after (table + 32 * id.toNat) n ∧
       readLE after 8 (v 11+16) = r.pos+1 ∧
       ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → after i = m i := by
   obtain ⟨after, done, pos, same⟩ := run entry ram h sep arg
@@ -123,7 +150,7 @@ theorem FromEntry.scan (run : FromEntry text l) (image : Link.Image text)
   rw [choice] at done
   obtain ⟨_, w, chosen, state, _, start⟩ := done
   refine ⟨fun _ => by simp [wire, ReleaseBatch.record, arity], after,
-    layout.load image start chosen state.pool (state.scanning scan) fields same, ?_, same⟩
+    layout.load image start chosen state scan fields same, ?_, same⟩
   rw [pos, wire]
   simp
 
