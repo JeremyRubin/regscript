@@ -1,8 +1,8 @@
 import VerifierPackedPolicy
 import VerifierWalkIf
-import WalkPreflightRun
+import WalkPreflightMain
 
-/-! The linked packed preflight step, including empty ranges. -/
+/-! The linked packed preflight step and the inlined main scan. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier
@@ -22,6 +22,11 @@ theorem main_loop : WalkBatch.Preflight.MainLoop code mainScanSite walkStart := 
   · exact ⟨by intro op w; rfl, by decide +kernel⟩
   · intro w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem main_scan : WalkBatch.Preflight.Main code mainScanSite walkStart :=
+  ⟨main_loop, by intro op w; rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)
 
