@@ -1,5 +1,6 @@
 import VerifierPooled
 import InputReturn
+import InputCopy
 import InputDecision
 
 /-! Check verify_input's return against the linked release image. -/
@@ -22,6 +23,12 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem input_decision : Input.DecisionCode code inputBase := by
   constructor <;> intros <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_copy : Input.CopyCode code inputBase := by
+  intro op w
+  rfl
 
 end
 
