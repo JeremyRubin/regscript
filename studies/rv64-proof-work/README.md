@@ -215,7 +215,11 @@ the authentication request and both host replies. It also covers
 [early scan returns](../../lean/sail/WalkExecEarlyResult.lean) and
 [unfunded dispatch](../../lean/sail/WalkExecSpent.lean) for any opcode.
 The [program check](../../lean/sail/WalkExecProgramBytes.lean) identifies
-covered mains without expanding loop iterations. A null allocation or
+covered mains without expanding loop iterations. The release proof
+also follows [leading packed MOVEs](../../lean/sail/WalkExecStoreMain.lean)
+from literal and register selectors through the imported copies,
+including repeated destinations and subsequent VERIFY reads.
+A null allocation or
 workspace error zeroes the balance and any supplied output.
 [`PooledPublic.execute`](../../lean/CheckSailRelease.lean) constructs
 a connected execution through the imports when requested backing is

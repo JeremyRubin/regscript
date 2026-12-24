@@ -202,8 +202,9 @@ The following paths have proofs of execution for their stated inputs.
   Success publishes all five requested words. Failure zeroes the balance
   and [all 20 output bytes](sail/InputReceiptBytes.lean). The receipt
   must avoid the balance, stack, program, read-only data and first
-  4,080 workspace bytes. Overflow cleanup and external providers remain
-  open.
+  `4080 + 15 * width` workspace bytes. The public layout reserves
+  23,344 bytes below the input frame and places linked constants
+  below this stack. Overflow cleanup and external providers remain open.
 * [`PooledPublic.execute`](CheckSailRelease.lean) connects the public
   entry CPU to a returning CPU for either authentication reply. It
   constructs [host returns between Sail segments](sail/InputExecution.lean)
@@ -211,11 +212,16 @@ The following paths have proofs of execution for their stated inputs.
   A reached allocation needs [fresh mapped storage](sail/InputStorage.lean).
   The witness chooses zero contents and leaves RAM unchanged at `free`.
   The imported routines themselves are outside the verified image.
-* [MOVE dispatch](sail/WalkExecMoveRead.lean) reaches the policy call
-  from a charged header. [Literal MOVE](sail/PolicyDataLiteral.lean)
-  covers an empty budget and a funded one-byte write to an ordinary
-  resident register at policy entry under a `memmove` contract.
-  The public comparison still excludes funded MOVE execution.
+* The public comparison covers an arbitrary [prefix of MOVEs](sail/WalkExecStoreSequence.lean)
+  from [literals](sail/PolicyDataLiteral.lean) and [registers](sail/PolicyDataRegisterSource.lean)
+  into registers 0–14. It derives the clear preservation mask at
+  entry and follows the [actual reader and debits](sail/WalkExecStoreRun.lean).
+  The host contract for `memmove` reads the original source bytes,
+  including self-copies. [Register preservation](sail/WalkExecStoreRegisters.lean)
+  covers all other slots. A failed debit may follow earlier writes.
+  [Replay](sail/WalkExecAssignListMain.lean) checks the work and
+  dispatch totals separately, including copies from empty registers.
+  MOVE with bank operands or interleaved with control flow remains open.
 * [Direct compact Zstd](sail/ZstdInvoke.lean) reaches the block call
   on a matching prefix for positive requests up to 128 KiB with
   nonnull work and output. A [mismatch](sail/ZstdMismatch.lean)
@@ -428,10 +434,11 @@ The following paths have proofs of execution for their stated inputs.
   requirement on dead slots. The proof carries both views through
   a successful branch and follows missing values to cleanup.
 * [`release_sources`](CheckSailRelease.lean) checks a complete
-  main of reserved pairs, IF, REPEAT and VERIFY, including missing or
-  invalid conditions and zero-width loops. A [byte check](sail/WalkExecControlBytes.lean)
-  suffices to produce the range witness for that subset. Its
-  soundness is proved for every source function. [VERIFY](sail/WalkExecVerifyInstruction.lean)
+  main of optional leading MOVEs followed by reserved pairs, IF,
+  REPEAT and VERIFY, including missing or invalid conditions and
+  zero-width loops. The [program check](sail/WalkExecProgramBytes.lean)
+  derives the assignment prefix and a [control witness](sail/WalkExecControlBytes.lean)
+  for the remaining bytes. [VERIFY](sail/WalkExecVerifyInstruction.lean)
   checks the shared operand reader and truth test. The proof separates
   each live source from both meter stores and derives the
   [initial rows](sail/WalkExecBankRows.lean) from preflight
@@ -440,7 +447,7 @@ The following paths have proofs of execution for their stated inputs.
   fresh space disjoint from workspace, stack, machine, constants
   and program. Initially live arrays need mapped zeroed bytes
   with a representable end pointer. Both those arrays and the
-  workspace must avoid the 704-byte policy scratch. The register
+  workspace must avoid 768 bytes of walker, policy and writer scratch. The register
   area end pointer must fit. The initial ordinal and loop flag
   are zero. The proof compares the Boolean result and [five machine
   words](sail/WalkExecResultWords.lean) on success for this subset.

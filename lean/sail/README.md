@@ -309,7 +309,7 @@ program bytes and linked read-only data.
   A main with zero ticks after the directory fee either tests stream
   exhaustion if empty or [fails its first dispatch](WalkExecSpent.lean).
   A funded main needs a proof for the
-  [source subset](#how-far-does-execution-agree-with-the-release-interpreter).
+  [covered instructions](#how-far-does-execution-agree-with-the-release-interpreter).
   [`programBytes.sound`](WalkExecProgramBytes.lean) discharges this
   obligation for a whole decoded program independently of the budget.
   This is a sufficient check for proof coverage. It accepts malformed
@@ -640,7 +640,10 @@ An IF over a bank requires eight bytes and tests whether any
 byte is nonzero.
 
 [`release_sources`](../CheckSailRelease.lean) checks a complete
-metered main using [initial register and bank values](WalkExecSourceMain.lean).
+metered main starting with [empty registers and the initial bank values](WalkExecSourceMain.lean).
+A [MOVE prefix](WalkExecStoreMain.lean) can initialize those registers
+before the first control instruction. The [bank view](WalkExecMoveBank.lean)
+survives writes to the register payloads on both storage paths.
 The [preflight proof](WalkRuntimeBanks.lean) distinguishes a null
 length-table pointer for explicit banks from the separate table
 for the implicit queue. [Storage setup](WalkExecBankSetup.lean)
@@ -671,7 +674,7 @@ the saved stack region. Failure promises no machine receipt.
 and both verdicts for mains in this subset from deque entry to the
 pooled caller. It assumes authentication and the initial program debit
 have already taken place. The [write bounds](WalkExecCallerBytes.lean) exclude
-the mutable machine, the deque stack, the workspace tables and
+the mutable machine, the deque stack, the workspace tables, the register payloads and
 any allocated backing. From those bounds the proof recovers the
 [caller frames](InputCaller.lean) and workspace fields needed at
 return. The allocator must keep new storage disjoint from both
@@ -694,20 +697,30 @@ On failure [all 20 output bytes remain zero](InputReceiptBytes.lean).
 The deque theorem starts with the output cleared. The public theorem
 [derives that fact](InputPrefixMemoryOutput.lean) from the linked stores.
 The receipt must be separate from the balance, stack, program, read-only
-data and the first 4,080 bytes of the workspace.
+data and the first `4080 + 15 * width` bytes of the workspace.
 
-The separate [MOVE dispatch](WalkExecMoveRead.lean) follows a charged
-packed header through the kind read to `rs_policy_op`. It supplies the
-destination from the low nibble and leaves the selector unread.
-The [handler proof](PolicyDataLiteral.lean) starts at policy entry
-with kind 21. The [release binding](PolicyDataBound.lean)
-covers all selectors 16 through 31 and destinations 0 through 14
-with a clear preservation bit. With no work the handler fails.
-Otherwise it charges one unit and writes the selected byte and
-length one under the `memmove` contract. The policy and cell frames
-need 624 and 64 bytes respectively below policy entry. Including the
-walker's 80 bytes brings that depth to 768 bytes, above the 704 used
-by the current source theorem. MOVE is still outside that theorem.
+[Packed MOVE](WalkExecStoreRun.lean) reads a destination in the low
+nibble of the header, kind `0x15` and a selector. Destinations 0–14
+can receive a [literal](PolicyDataLiteral.lean) from selectors 16–31
+or the previous contents of a [register](PolicyDataRegisterSource.lean)
+from selectors 0–14. A self-copy uses the original bytes. The dispatch
+costs one and the source costs `ceil(length / 8)`, zero for an empty
+register. Each assignment advances the cursor by three bytes.
+The proof follows the [linked writer](WalkExecStoreInstruction.lean)
+through `memmove`, restores the caller and shows that the length and
+payload of every other register remain unchanged. It uses 768 bytes
+below the deque, comprising 80 for the walker, 624 for the policy and
+64 for the cell writer.
+
+The [prefix induction](WalkExecStoreSequence.lean) stops at the first
+failed debit. Earlier copies may already have occurred. On success
+[release replay](WalkExecAssignListReplay.lean) reads the same final
+register file and records the same work and dispatches. For example,
+the [checked wire](WalkExecProgramBytes.lean) loads literal one into
+register 14, copies it to 0, copies 0 to itself and clears 14 by
+copying empty register 1. That costs seven work units over four
+dispatches. VERIFY on 0 then succeeds with enough work. Bank sources
+for MOVE and MOVEs inside or after control instructions remain open.
 
 [VERIFY](WalkExecVerifyRun.lean) reads a selector with the shared
 [operand reader](SourceOperand.lean). The policy handler charges
@@ -724,8 +737,9 @@ Each visit costs one for IF and two for VERIFY. The proof checks
 **770 work units and 513 dispatches**. It also checks a failure
 after a successful VERIFY and one outside the loop.
 
-For this instruction subset, pass `.ofBytes (by decide +kernel)` as
-the `SourceRange` argument. The [byte check](WalkExecControlBytes.lean)
+For a full program use `SupportedMain.ofBytes` with a proof of
+`programBytes program = true`. For a control suffix alone, pass
+`.ofBytes (by decide +kernel)` as the `SourceRange` argument. The [byte check](WalkExecControlBytes.lean)
 inspects both arms and each encoded loop body once. The
 [composition proof](WalkExecSourceCompose.lean) supplies either
 metering for all visits or a path to the first failure. The
