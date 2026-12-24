@@ -38,7 +38,7 @@ theorem registerBorrow (slot : SlotValue v m workspace width index flag bs)
     (scratch : t 12+16 ≤ v 2 ∧
       (t 12+16 ≤ workspace ∨ workspace+workspaceSize slots width ≤ t 12)) :
     let p := regBytes v workspace width index flag
-    Borrow domain (output t p bs.length m) p bs := by
+    Borrow domain (output t p bs.length m) p bs ∧ MeterClear (v 10) p bs.length := by
   have := entry.top
   have := entry.low
   have := entry.high
@@ -46,7 +46,10 @@ theorem registerBorrow (slot : SlotValue v m workspace width index flag bs)
   have := CellWrite.residentBound (width := width) small
   have fits := slot.fits
   unfold workspaceSize at scratch
-  apply Borrow.stored
+  have apart := arena.safe.2
+  have := entry.machine
+  unfold workspaceSize at apart
+  refine ⟨Borrow.stored ?_ ?_, ?_⟩
   · refine ⟨?_, ?_, slot.bytes⟩
     · cases flag <;> simp only [regBytes, CellWrite.payload, CellWrite.residentPtr,
         Bool.false_eq_true, ↓reduceIte] at fits ⊢ <;> omega
@@ -55,6 +58,9 @@ theorem registerBorrow (slot : SlotValue v m workspace width index flag bs)
       Bool.false_eq_true, ↓reduceIte] at lo hi fits
     · exact arena.mapped i (by omega) (by unfold workspaceSize; omega)
     exact entry.stack i (by omega) (by omega)
+  · cases flag <;> simp only [regBytes, CellWrite.payload, CellWrite.residentPtr,
+      Bool.false_eq_true, ↓reduceIte] at fits ⊢ <;> omega
+  unfold MeterClear
   cases flag <;> simp only [regBytes, CellWrite.payload, CellWrite.residentPtr,
     Bool.false_eq_true, ↓reduceIte] at fits ⊢ <;> omega
 
@@ -84,7 +90,9 @@ theorem RegisterCode.read (code : RegisterCode (loadLinked text 0) source)
   let r : Register := ⟨sel.toNat, small⟩
   have slot : SlotValue v m workspace width sel.toNat (dirtyBit v m sel.toNat) (file r) :=
     regs.view.live r
-  refine ⟨_, ?_, registerBorrow slot small arena entry endPtr scratch⟩
+  obtain ⟨bytes, clear⟩ := registerBorrow slot small arena entry endPtr scratch
+  rw [← machine] at clear
+  refine ⟨_, ?_, bytes, clear⟩
   unfold dirtyBit at slot ⊢
   cases flag : (readLE m 2 (v 2+10058)).testBit sel.toNat
   · rw [flag] at slot next

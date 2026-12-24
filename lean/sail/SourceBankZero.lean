@@ -13,7 +13,7 @@ set_option maxHeartbeats 1200000
 open ReleaseDirectory (Bank Plan)
 
 variable {domain : Nat → Prop} {m : RAM}
-  {b : Bank} {banks : List Bank} {start size index storage row out lengths i : Nat}
+  {b : Bank} {banks : List Bank} {start size index storage row out lengths i machine : Nat}
   {bs : List UInt8}
 
 def Cleared (domain : Nat → Prop) (m : RAM) (storage size : Nat) :=
@@ -22,15 +22,16 @@ def Cleared (domain : Nat → Prop) (m : RAM) (storage size : Nat) :=
 theorem Placement.initialValue (placed : Placement b size)
     (cleared : Cleared domain m storage size)
     (away : out+16 ≤ storage ∨ storage+size ≤ out)
+    (apart : storage+size ≤ machine ∨ machine+360 ≤ storage)
     (valid : index < b.capacity) :
-    Stored domain m out 0 index (slotPtr storage b index) b b.zeroValue := by
+    Stored domain m machine out 0 index (slotPtr storage b index) b b.zeroValue := by
   obtain ⟨small, cleared⟩ := cleared
   obtain ⟨lo, hi⟩ := placed.slot (storage := storage) valid
   by_cases fixed : b.stride = b.width
   · rw [show b.zeroValue = List.replicate b.width 0 by
       simp [ReleaseDirectory.Bank.zeroValue, ReleaseDirectory.Bank.variable, fixed]]
     rw [fixed] at hi
-    refine .fixed rfl fixed (List.length_replicate.symm) ⟨?_, ?_, ?_⟩ ?_
+    refine .fixed rfl fixed (List.length_replicate.symm) ⟨?_, ?_, ?_⟩ ?_ ?_
     · rw [List.length_replicate]; omega
     · rw [List.length_replicate]
       exact fun k a z => cleared.1 k (by omega) (by omega)
@@ -41,27 +42,31 @@ theorem Placement.initialValue (placed : Placement b size)
       subst x
       rw [readLE, cleared.2 _ (by omega) (by omega)]
       rfl
+    · rw [List.length_replicate]; omega
     rw [List.length_replicate]
+    unfold MeterClear
     omega
   have stride := placed.stride.resolve_left fixed
   rw [stride] at hi
   rw [show b.zeroValue = [] by
     simp [ReleaseDirectory.Bank.zeroValue, ReleaseDirectory.Bank.variable, Ne.symm fixed]]
   refine .prefixed rfl fixed (fun k a z => cleared.1 k (by omega) (by omega)) ?_
-    ⟨?_, ?_, ?_⟩ ?_
+    ⟨?_, ?_, ?_⟩ ?_ ?_
   · simp only [readLE, List.length_nil]
     rw [cleared.2 _ (by omega) (by omega), cleared.2 _ (by omega) (by omega)]
     rfl
   · simp only [List.length_nil]; omega
   · intro k a z; simp only [List.length_nil] at z; omega
   · intro i x found; simp at found
-  simp only [List.length_nil]; omega
+  · simp only [List.length_nil]; omega
+  exact .inl rfl
 
 theorem Placement.fresh (placed : Placement b size)
     (cleared : b.array = true → lengths = 0 ∧ Cleared domain m storage size ∧
       (out+16 ≤ storage ∨ storage+size ≤ out))
+    (apart : storage+size ≤ machine ∨ machine+360 ≤ storage)
     (data : Row domain m row storage b 0 b.count) :
-    Cells domain m out row storage lengths (ReleaseInterpreter.freshBank b) b 0 := by
+    Cells domain m machine out row storage lengths (ReleaseInterpreter.freshBank b) b 0 := by
   refine ⟨?_, ?_⟩
   · simpa only [ReleaseInterpreter.freshBank, ReleaseDirectory.Bank.initialValues,
       List.length_replicate] using data
@@ -77,7 +82,7 @@ theorem Placement.fresh (placed : Placement b size)
     split at pos <;> simp_all
   obtain ⟨rfl, zero, away⟩ := cleared array
   have live := Nat.lt_of_lt_of_le pos placed.count
-  exact placed.initialValue zero away (wrapped.small placed.capacity live)
+  exact placed.initialValue zero away apart (wrapped.small placed.capacity live)
 
 end
 

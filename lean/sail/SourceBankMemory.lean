@@ -20,12 +20,12 @@ variable {id mode count age first capacity stride lengths arena forward offset :
 variable {banks : List ReleaseMachine.Bank} {b : ReleaseDirectory.Bank}
   {row i : Nat}
 
-structure Cells (domain : Nat → Prop) (m : RAM) (out row arena lengths : Nat)
+structure Cells (domain : Nat → Prop) (m : RAM) (machine out row arena lengths : Nat)
     (bank : ReleaseMachine.Bank) (b : ReleaseDirectory.Bank) (first : Nat) : Prop where
   data : Row domain m row arena b first bank.values.length
   values : ∀ f xs, bank.values[f]? = some xs →
     let j := Deque.index first f b.capacity
-    Stored domain m out lengths j (slotPtr arena b j) b xs
+    Stored domain m machine out lengths j (slotPtr arena b j) b xs
 
 structure Banks (domain : Nat → Prop) (m : RAM) (v : Registers) (pool lengths arena : Nat)
     (banks : List ReleaseMachine.Bank) : Prop where
@@ -37,14 +37,14 @@ structure Banks (domain : Nat → Prop) (m : RAM) (v : Registers) (pool lengths 
   table : readLE m 8 (pool+1560) = lengths
   base : readLE m 8 (pool+1584) = arena
   cells : ∀ id bank, banks[id]? = some bank →
-    ∃ b first, Cells domain m (v 12) (pool+24 * id) arena lengths bank b first
+    ∃ b first, Cells domain m (v 10) (v 12) (pool+24 * id) arena lengths bank b first
 
 def ReadySlot (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (m : RAM) (source row arena lengths forward : Nat) :=
   ∃ fuel w, Lookup v w row arena lengths forward ∧
     Link.AtPC text domain s fuel (source+93) w m
 
-theorem Cells.read (cells : Cells domain m (v 12) row arena lengths bank b first)
+theorem Cells.read (cells : Cells domain m (v 10) (v 12) row arena lengths bank b first)
     (code : SlotCode (loadLinked text 0) source) (image : Link.Image text)
     (abi : Args v pc sel) (ready : ReadySlot text domain s v m source row arena lengths forward)
     (live : forward < bank.values.length) :

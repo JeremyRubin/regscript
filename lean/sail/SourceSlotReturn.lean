@@ -25,11 +25,12 @@ def Found (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
 theorem Found.finish (found : Found text domain s v source p bs.length m)
     (code : SlotCode (loadLinked text 0) source) (image : Link.Image text)
     (abi : Args v pc sel) (input : Borrow domain m p bs)
-    (safe : p+bs.length ≤ v 12 ∨ v 12+16 ≤ p) :
+    (safe : p+bs.length ≤ v 12 ∨ v 12+16 ≤ p)
+    (clear : MeterClear (v 10) p bs.length) :
     Reads text domain s v pc m (some bs) := by
   obtain ⟨fuel, w, saved, dest, ptr, len, hit⟩ := found
   have := abi.room
-  refine ⟨p, ⟨fuel+4, put w 10 1, saved.trans (.put_reg _ _ _ rfl), rfl, ?_⟩, input.stored safe⟩
+  refine ⟨p, ⟨fuel+4, put w 10 1, saved.trans (.put_reg _ _ _ rfl), rfl, ?_⟩, input.stored safe, clear⟩
   apply hit.then_segment image (by decide)
   rw [code.write, abi.target saved, dispatch_zero, dest,
     show rv.plus (v 12) 0 = v 12 from Nat.mod_eq_of_lt (by omega),

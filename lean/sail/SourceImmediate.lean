@@ -46,6 +46,7 @@ structure Inputs (domain : Nat → Prop) (v : Registers) (m : RAM) (ord : Option
   constants : Tables domain m
   away : v 12+16 ≤ v 10 ∨ v 10+360 ≤ v 12
   safe : v 12+16 ≤ 0x1b2bc ∨ 0x1b3cc ≤ v 12
+  meter : v 10+24 ≤ 0x1b2bc ∨ 0x1b3cc ≤ v 10+16
 
 theorem Inputs.current (data : Inputs domain v m (some len)) (abi : Args v pc sel) :
     Borrow domain (output v (v 10+72) 1 m) (v 10+72) [len.toUInt8] := by
@@ -65,13 +66,16 @@ theorem Code.immediate (code : Code (loadLinked text 0) source) (image : Link.Im
     Reads text domain s v pc m (immediateValue ord sel) := by
   have route := code.select image hit abi
   have safe := data.safe
+  have := data.meter
   rw [block, if_neg (Nat.not_lt.mpr kind.1)] at route
   unfold immediateValue
   split
   · rename_i literal
     rw [if_pos literal] at route
     have result := code.small image route abi literal.1 literal.2
-    refine ⟨_, result, (data.constants.small (sel.toNat-16) (by omega)).stored ?_⟩
+    refine ⟨_, result, (data.constants.small (sel.toNat-16) (by omega)).stored ?_, ?_⟩
+    · rw [List.length_singleton]; omega
+    unfold MeterClear
     rw [List.length_singleton]
     omega
   rename_i other
@@ -82,8 +86,10 @@ theorem Code.immediate (code : Code (loadLinked text 0) source) (image : Link.Im
     have result := code.zeroSpan image route abi
       (fun k lo hi => data.machine k (by omega) (by omega)) rfl data.deque data.constants
     have bound := RestrictedC.zeroLength_bound sel.toNat
-    refine ⟨0x1b2cc, ?_, (data.constants.zeroSpan _ bound).stored ?_⟩
+    refine ⟨0x1b2cc, ?_, (data.constants.zeroSpan _ bound).stored ?_, ?_⟩
     · rwa [List.length_replicate]
+    · rw [List.length_replicate]; omega
+    unfold MeterClear
     rw [List.length_replicate]
     omega
   rename_i nonzero
@@ -99,7 +105,7 @@ theorem Code.immediate (code : Code (loadLinked text 0) source) (image : Link.Im
       exact result
     | some i =>
       rw [if_neg (mt data.active.mp (by simp))] at result
-      exact ⟨_, result, data.current abi⟩
+      exact ⟨_, result, data.current abi, by unfold MeterClear; omega⟩
   rename_i rest
   rw [if_neg rest, if_neg kind.2] at route
   obtain ⟨_, _, fields, entry⟩ := route

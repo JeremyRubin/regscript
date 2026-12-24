@@ -32,7 +32,7 @@ theorem TruthCode.fetched (code : TruthCode (loadLinked text 0) start source)
     exact ⟨a, t, live.resume saved, cursor, fun ne => (ne rfl).elim,
       _, t, .refl _, hit.then_tail image (by decide) step⟩
   | some bs =>
-    obtain ⟨_, back, borrow⟩ := read
+    obtain ⟨_, back, borrow, _⟩ := read
     exact code.returned image live h cursor call stack small data back borrow
 
 /-- The selector and length readers can change scratch and the cursor

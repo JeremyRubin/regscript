@@ -44,11 +44,12 @@ theorem initialCount (banks : List ReleaseDirectory.Bank) :
 theorem BankRows.fresh (rows : BankRows v m (residentBanks banks))
     (entry : DequeCaller domain v caller pc) (plan : ReleaseDirectory.Plan 0 banks used)
     (room : storage+arenaBytes banks used ≤ 2^64)
+    (apart : storage+arenaBytes banks used ≤ v 10 ∨ v 10+360 ≤ storage)
     (zero : banks.any ReleaseDirectory.Bank.array = true →
       lengths = 0 ∧ Cleared domain m storage (arenaBytes banks used) ∧
       (out+16 ≤ storage ∨ storage+arenaBytes banks used ≤ out))
     (found : (initialBanks banks)[id]? = some bank) :
-    ∃ b first, Cells domain m out (poolBase v+24 * id) storage lengths bank b first := by
+    ∃ b first, Cells domain m (v 10) out (poolBase v+24 * id) storage lengths bank b first := by
   have bound := (List.getElem?_eq_some_iff.mp found).choose
   rw [initialCount] at bound
   have small := Nat.lt_of_lt_of_le bound rows.limit
@@ -70,7 +71,7 @@ theorem BankRows.fresh (rows : BankRows v m (residentBanks banks))
     have member := List.mem_of_getElem? item
     have placed := Placement.declared plan member
     have data := (rows.cells id desc item).row entry small placed (storage := storage) room
-    refine ⟨desc, 0, placed.fresh ?_ data⟩
+    refine ⟨desc, 0, placed.fresh ?_ apart data⟩
     intro array
     exact zero (List.any_eq_true.mpr ⟨desc, member, array⟩)
 

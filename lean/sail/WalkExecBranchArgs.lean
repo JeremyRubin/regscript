@@ -59,6 +59,7 @@ theorem Instruction.environment
   have := entry.low
   have := entry.room
   have := entry.machine
+  have := step.state.rom.outside.2
   have := step.state.rom.outside.1
   have := data.size
   refine ⟨by omega, ?_⟩
@@ -69,7 +70,7 @@ theorem Instruction.environment
     rw [machine, step.call.machine]
     exact read_same _ _ (fun i lo hi => same i (by omega) (by omega))
   refine ⟨fun k lo hi => entry.mapped k (by omega) (by omega), ?_, ?_, ?_,
-    data.tables (step.state.rom.keep ?_).toRodata, by omega, by omega⟩
+    data.tables (step.state.rom.keep ?_).toRodata, by omega, by omega, by omega⟩
   · rw [eq _ _ (by decide), step.state.budget.pool]
     unfold poolBase
     omega

@@ -59,7 +59,8 @@ theorem BankStorage.initial (data : BankStorage v m dir.banks dir.bankBytes)
   · exact (read_same 8 (v 2+9768) (fun k lo hi => writes k (by omega) (by omega)
       (by omega) (by omega))).trans arena
   intro id bank found
-  refine rows.fresh entry (ReleaseDirectory.parse_plan parsed) room ?_ found
+  rw [machine]
+  refine rows.fresh entry (ReleaseDirectory.parse_plan parsed) room outside.2 ?_ found
   intro array
   have declared : dir.banks ≠ [] := by
     intro nil

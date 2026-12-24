@@ -73,12 +73,17 @@ theorem Tables.zeroSpan (data : Tables domain m) (n : Nat) (bound : n ≤ 256) :
   subst b
   exact (data.zeros ⟨i, by omega⟩).2
 
+/-- The policy handler updates both meter words before testing the
+    borrowed bytes. An empty value has no bytes to protect. -/
+def MeterClear (machine p len : Nat) :=
+  len = 0 ∨ p+len ≤ machine+16 ∨ machine+24 ≤ p
+
 def Reads (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc : Nat) (m : RAM) : Option (List UInt8) → Prop
   | none => Back text domain s v pc 0 m
   | some value =>
       ∃ p, Back text domain s v pc 1 (output v p value.length m) ∧
-        Borrow domain (output v p value.length m) p value
+        Borrow domain (output v p value.length m) p value ∧ MeterClear (v 10) p value.length
 
 end
 
