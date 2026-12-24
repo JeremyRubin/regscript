@@ -13,7 +13,7 @@ import WalkOperands
 import WalkConstantScan
 import PolicyScan
 import WalkEffectScan
-import WalkPolicySwitch
+import WalkPolicyScan
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -701,6 +701,17 @@ theorem packed_policy_switch : WalkBatch.PackedPolicy.Switch code walkStart := b
   · intro op w; rfl
   · intro w; rfl
   all_goals intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_policy :
+    WalkBatch.PackedPolicy.Reader text rodata dataAddress walkStart
+      (walkStart+679) baseSite.byte policyCompact baseSite.take := by
+  refine ⟨policy_sites, packed_kind, packed_policy_switch, ?_, walk_take, ?_⟩
+  · constructor
+    · intro w; rfl
+    all_goals intro op w; rfl
+  · intro w; rfl
 
 end
 
