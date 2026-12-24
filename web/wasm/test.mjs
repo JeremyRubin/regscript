@@ -102,6 +102,8 @@ assert.deepEqual(hex(successor.registers[5]), active.input.program, "JOIN constr
 assert.equal(opaque.registers[1], "f05211", "SLICE reads the reserved byte as data");
 
 const scanned = await embeddedExample("deadcode-scanned");
+const quine = await embeddedExample("quine");
+assert.deepEqual(hex(quine.registers[0]), quine.input.program, "the quine copies its complete program");
 const {assembly: branch} = await readFixture("deadcode-scanned");
 const enabled = assemble(branch.replace('IF z""', 'IF b1'));
 const expected = scanned.input.program.slice();

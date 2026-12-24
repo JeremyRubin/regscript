@@ -1,0 +1,10 @@
+MAIN {
+  # This block occupies all of MAIN. Its end is the program's end.
+  CODEBLOCK @quine {
+    # The slice includes this instruction and the directory byte.
+    SLICE BYTES r0 PROGRAM 0 @quine.end;
+    SIZE r1 PROGRAM;
+    SIZE r2 r0;
+    VERIFY_EQUAL r1 r2;
+  }
+}

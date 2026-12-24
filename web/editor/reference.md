@@ -483,6 +483,13 @@ offset without executing any padding. Check the successor for
 [`SUCCESS` markers](../../register-script.md#scan-for-success) when
 its scan can interpret the payload as instructions.
 
+In [6. Quine: copy the program](../playground.html?example=quine),
+`CODEBLOCK @quine` spans all of `MAIN`. The slice starts at byte zero
+and ends at `@quine.end`, so `r0` receives the complete authenticated
+program, including the `SLICE` instruction itself. This bytecode quine
+uses `SIZE` to check that the copy has the program's full length. It
+needs no witness; select **Finish** to see the 13 program bytes in `r0`.
+
 ### Slice widths, paths and signature hashes
 
 Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.

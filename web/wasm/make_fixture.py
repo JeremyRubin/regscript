@@ -136,6 +136,7 @@ EMBEDDED_EXAMPLES = [
     ("deadcode-switch", "aa", "3 · Build the successor", "Step past JOIN and compare r5 with the bytes of the active program."),
     ("data-opaque", "", "4 · Read opaque bytes", "The byte f0 normally signals SUCCESS. Watch SLICE copy it from DATA into r1."),
     ("deadcode-scanned", "aa", "5 · Toggle a scanned branch", 'Change IF z"" to IF b1 and the witness to aabb. Only one program byte changes.'),
+    ("quine", "", "6 · Quine: copy the program", "Read the authenticated program into r0, including the instruction doing the read."),
 ]
 
 # These examples teach the language or exercise a scanner or host rule.
