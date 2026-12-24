@@ -1,5 +1,6 @@
 import Lean.Util.CollectAxioms
 import RegScript.RVImage
+import RegScript.RV.Verifier.BatchId
 import RegScript.RV.Verifier.Null
 import RegScript.RV.Verifier.PooledEntry
 import RegScript.RVLeaves
