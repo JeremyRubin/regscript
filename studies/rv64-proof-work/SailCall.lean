@@ -3,7 +3,7 @@ import ReplayImage
 import BatchExecute
 import BatchInvokeRun
 import BatchWriteFrame
-import CellWriteMask
+import CellWriteShadowCode
 import WalkScan
 import WalkLoopScan
 import WalkLoopRun
@@ -200,6 +200,18 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem cell_select : CellWrite.Select code 4435 := by
   constructor <;> intro op w <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem cell_shadow : CellWrite.ShadowCode code 4435 := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 theorem batch_scan_code : Batch.ScanCode text site (callee 44) (callee 75) :=
   ⟨⟨replay_image, reader⟩, batch_scan, batch_arguments, batch_order⟩
