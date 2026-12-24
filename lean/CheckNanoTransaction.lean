@@ -34,9 +34,9 @@ private def check (t : Host.Tx) (ann : Option Bytes) (ops : List (UInt8 × Bytes
     WalkMeter.body counters meter ⟨ticks.toUInt32,0,0,0⟩⟩ : WalkPayload.Ports Raw _ 8 2)
   let seq := (t.inputs[1]?.map (·.sequence)).getD 0
   let leaf := (List.range 32).map Nat.toUInt8
-  let host : ReleaseMachine.Host := ⟨⟨Hash.sha256,id,id,fun _ _ _ _ => false,Host.sighash Hash.sha256 t 1 leaf ann,
-    t.lockTime,seq,t.version.toNat⟩,fun _ _ => false,fun _ _ _ _ => none⟩
   let code := ops.flatMap (fun (h,as) => h::as)
+  let host : ReleaseMachine.Host := ⟨⟨Hash.sha256,id,id,fun _ _ _ _ => false,Host.sighash Hash.sha256 t 1 leaf ann,
+    t.lockTime,seq,t.version.toNat⟩,code,fun _ _ => false,fun _ _ _ _ => none⟩
   let fs := src.put (fun _ => false) fun i =>
     let b := i.val/8
     (if b<32 then code[b]?.getD 0 else if b<64 then leaf[b-32]?.getD 0 else (ann.getD [])[b-64]?.getD 0).toBitVec.getLsbD (i.val%8)
@@ -60,13 +60,13 @@ end TxCheck
 
 def main : IO Unit := do
   let t := TxCheck.tx 2 500000001 (0x400000+10)
-  let tests : List (UInt8 × Bytes) := [(0x11,[]),(0x1c,[0x00,0x65,0xcd,0x1d]),
-    (0x1d,[10]),(0x1d,[11]),(0x12,[1]),(0x1d,[0]),(0x1d,[0x80]),
-    (0x1d,[128,0]),(0x1d,[128,0,0]),(0x1d,[0,0,0,0,0,0])]
+  let tests : List (UInt8 × Bytes) := [(0x56,[]),(0x58,[0x00,0x65,0xcd,0x1d]),
+    (0x59,[10]),(0x59,[11]),(0x57,[1]),(0x59,[0]),(0x59,[0x80]),
+    (0x59,[128,0]),(0x59,[128,0,0]),(0x59,[0,0,0,0,0,0])]
   for (mode,arg) in tests do
-    unless TxCheck.check t none [(0xb0,[mode,1])] arg 100 do throw (IO.userError s!"timelock {mode} {arg}")
-  unless TxCheck.check (TxCheck.tx 1 200 20) none [(0xb0,[0x12,1])] [1] 10 do throw (IO.userError "version")
-  unless TxCheck.check (TxCheck.tx 2 200 20) none [(0xb0,[0x11,1])] [128,0] 10 do throw (IO.userError "unsigned height")
+    unless TxCheck.check t none [(mode,[1])] arg 100 do throw (IO.userError s!"timelock {mode} {arg}")
+  unless TxCheck.check (TxCheck.tx 1 200 20) none [(0x57,[1])] [1] 10 do throw (IO.userError "version")
+  unless TxCheck.check (TxCheck.tx 2 200 20) none [(0x56,[1])] [128,0] 10 do throw (IO.userError "unsigned height")
   unless TxCheck.check t none [(0xd0,[127])] [] 100 do throw (IO.userError "reserved flag")
   unless TxCheck.check t none [(0xd0,[0x82])] [] 24 do throw (IO.userError "sighash budget")
   for flag in ([0,1,2,3,129,130,131] : Bytes) do
