@@ -388,11 +388,9 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     for (const field of spec.fields) encodeField(field, tokens, looping, out, deque);
 }
 
-function assembleBody(records, bodySizes, start = 0, end = records.length, deque = null) {
+function assembleBody(records, bodySizes, start = 0, end = records.length, deque = null, loops = 0, conditionals = 0) {
     const top = {name: "program", body: []};
     const frames = [top];
-    let loops = 0;
-    let conditionals = 0;
     for (let i = start; i < end; i++) {
         const {op: name, args} = records[i];
         const tokens = new Tokens(args);
@@ -411,13 +409,13 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                 }
                 out.push(0xff);
                 if (bodySizes) bodySizes[i] = 1;
-            } else if (name === "REPEAT" || name === "IF") {
+            } else if (name === "REPEAT" || name === "IF" || name === "DEADCODE") {
                 let argument;
                 if (name === "REPEAT") {
                     argument = integer(tokens.take("last repeat ordinal"), 0, 255);
                     if (++loops > 4) invalid("Only four REPEAT blocks may nest.");
                 } else {
-                    argument = source(tokens.take("condition"), loops || deque?.routine, deque);
+                    argument = name === "DEADCODE" ? 0x20 : source(tokens.take("condition"), loops || deque?.routine, deque);
                     if (++conditionals > 32) invalid("Only 32 IF blocks may nest.");
                 }
                 frames.push({name, argument, index: i, body: []});
@@ -434,8 +432,10 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                     parent.push(0x50, frame.argument, frame.body.length);
                     loops--;
                 } else {
-                    parent.push(...(deque ? [0x53] : [0xb0, 0x14]), frame.argument, ...compact(frame.body.length),
-                        ...compact(frame.otherwise?.length ?? 0));
+                    // DEADCODE embeds the assembled body as the payload of a skipped CONST r0.
+                    const prefix = frame.name === "DEADCODE" ? [0x20, ...compact(frame.body.length)] : [];
+                    parent.push(...(deque ? [0x53] : [0xb0, 0x14]), frame.argument,
+                        ...compact(prefix.length + frame.body.length), ...compact(frame.otherwise?.length ?? 0), ...prefix);
                     conditionals--;
                 }
                 if (bodySizes) bodySizes[frame.index] = parent.length - headerStart;
@@ -482,17 +482,18 @@ export function assembleWithMap(sourceText, leafVersion = REGISTER_LEAF) {
         }
         return statements[low];
     }
+    let embedded = [];
     if (leafVersion === REGISTER_LEAF) {
         // RAW fragments can cross source statement boundaries. Check the final wire bytes.
         try {
-            disassembleDeque(bytes, true);
+            embedded = disassembleDeque(bytes, sourceAt);
         } catch (error) {
             if (!Number.isInteger(error.offset)) throw error;
             const statement = sourceAt(Math.min(error.offset, bytes.length - 1));
             throw new AssemblyError(statement?.line ?? 1, error.message);
         }
     }
-    return {bytes, sourceAt, sourceLineAt: offset => sourceAt(offset)?.line ?? null};
+    return {bytes, embedded, sourceAt, sourceLineAt: offset => sourceAt(offset)?.line ?? null};
 }
 
 class Reader {
@@ -657,6 +658,35 @@ function decodeSlice(reader, loops, operation, dst, line) {
     return `SLICE ${mode.toUpperCase().replace("[I]", "[i]")} ${dst} ${src} ${start} ${length}${pad};`;
 }
 
+// Recognize only an entire CONST r0 arm. The ff escape introduces SPECSTR.
+function dataPayload(arm) {
+    const {bytes, pos, end, deque} = arm;
+    if (end - pos < 2 || bytes[pos] !== 0x20 || bytes[pos + 1] === 0xff) return null;
+    const payload = new Reader(bytes, pos + 1, end, deque);
+    const length = payload.length();
+    return length === end - payload.pos ? payload : null;
+}
+
+// Decode only on request. Keep PROGRAM offsets numeric and use the original
+// declarations and nesting depth when checking the proposed spelling.
+function previewCode(bytes, {name, start, end}, context, loops, conditionals) {
+    if (start === end) return null;
+    const deque = {...context, checking:false, data:null};
+    const lines = [];
+    try {
+        decodeBlock(new Reader(bytes, start, end, deque), lines, 1, loops, conditionals);
+        const body = lines.join("\n");
+        const records = parseAssembly(`MAIN {\n${body}\n}`, true);
+        if (records.some(record => record.op === "RAW")) return null;
+        const rebuilt = assembleBody(records, null, 1, records.length, deque, loops, conditionals);
+        if (rebuilt.length !== end - start || rebuilt.some((b, i) => b !== bytes[start + i])) return null;
+        return `DEADCODE ${name} {\n${body}\n}`;
+    } catch (error) {
+        if (!(error instanceof AssemblyError) && !Number.isInteger(error.offset)) throw error;
+        return null;
+    }
+}
+
 function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) {
     const emit = text => { if (!reader.deque?.checking) lines.push("  ".repeat(indent) + text); };
     const scope = {start:reader.pos, end:reader.end, parent};
@@ -716,6 +746,26 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             const noLength = reader.length();
             const yes = reader.child(yesLength);
             const no = reader.child(noLength);
+            const payload = reader.deque?.data && condition === 'z""' && !noLength && dataPayload(yes);
+            if (payload) {
+                const {deque, bytes, pos, end} = payload;
+                const source = deque.sourceAt?.(start);
+                const literal = deque.sourceAt?.(yes.pos);
+                const label = literal?.op === "CONST" && literal.args[2]?.toUpperCase() === "AS" ? literal.args[3] : null;
+                const name = source?.name ?? label ?? `@data_${deque.data.length + 1}`;
+                const data = {name, start:pos, end};
+                deque.data.push(data);
+                if (deque.checking) {
+                    data.asCode = () => previewCode(bytes, data, deque, loops, conditionals + 1);
+                    // Only explicitly assembled instructions get this extra tooling check.
+                    if (source?.op === "DEADCODE")
+                        decodeBlock(payload, lines, indent + 1, loops, conditionals + 1);
+                } else {
+                    statement.payload = data;
+                    emit(`DATA ${name} ${hex(bytes.subarray(pos, end))};`);
+                }
+                continue;
+            }
             emit(`IF ${condition} {`);
             decodeBlock(yes, lines, indent + 1, loops, conditionals + 1, statement);
             if (noLength) {
@@ -1011,7 +1061,7 @@ function assembleDeque(records, lineBytes, mapBytes) {
             target.start = target.payload === undefined ? offsets[target.first] : target.end - target.payload;
             target.length = target.end - target.start;
             if (target.payload === undefined && !target.length)
-                throw new AssemblyError(target.line, "A CODEBLOCK must contain encoded bytes.");
+                throw new AssemblyError(target.line, "A labeled block must contain encoded bytes.");
         }
         widened = false;
         for (const index of references) {
@@ -1188,7 +1238,7 @@ function labelSlices(bytes, lines, statements, slices) {
     return source;
 }
 
-function disassembleDeque(bytes, checking = false) {
+function disassembleDeque(bytes, sourceAt = null) {
     const reader = new Reader(bytes);
     const header = reader.byte(), counts = header & 0x7f;
     const cu = header & 0x80 ? readUleb(reader) : null;
@@ -1224,7 +1274,9 @@ function disassembleDeque(bytes, checking = false) {
         reader.fail("Truncated routine body.");
     const lines = cu === null ? [] : [`BUDGET ${cu}CU;`];
     lines.push(...declarations);
-    const context = {signatures, cursorBanks, checking, statements: checking ? null : [], slices: checking ? null : []};
+    const checking = Boolean(sourceAt);
+    const context = {signatures, cursorBanks, bankCount:banks || 1, checking, sourceAt, data: [],
+        statements: checking ? null : [], slices: checking ? null : []};
     for (const [id, {size, arity, returns}] of signatures.entries()) {
         const params = Array.from({length: arity}, (_, i) => "r" + i);
         const results = [];
@@ -1259,7 +1311,7 @@ RAW ${hex(bytes)};`;
         lines.length = mainLine;
         return lines.join("\n") + `\n  RAW ${hex(bytes.subarray(start))}; # SUCCESS at byte ${error.offset}\n}`;
     }
-    if (checking) return;
+    if (checking) return context.data;
     lines.push("}");
     return context.slices.length ? labelSlices(bytes, lines, context.statements, context.slices) : lines.join("\n");
 }

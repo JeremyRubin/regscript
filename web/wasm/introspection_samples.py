@@ -1,6 +1,7 @@
 """Assemble and replay the transaction-bound programs in the introspection guide."""
 
 from hashlib import sha256
+from pathlib import Path
 from textwrap import indent
 
 from sample_common import assemble_program, branch, signed_sample, spending_tx, txout
@@ -49,7 +50,16 @@ BYTEREV r6 r6;
 """
 
 
-def bind_transaction(sequence=SEQUENCE):
+SIGHASH_TAIL = """\
+SPECSTR r11 TapSighash;
+INVERT r13 z4;
+HASH r13 32 r11 r11 z2 b2 z7 r0 r1 r2 r3 r5 b2 z4 r4 b0 r13;
+SIGHASH r14 DEFAULT;
+VERIFY_EQUAL r14 r13;
+"""
+
+
+def bind_transaction_prefix(sequence=SEQUENCE):
     sequence_hash = (f"HASH r3 32 b{DELAY} z3;" if sequence == DELAY else
                      f"CONST r3 0x{sequence.to_bytes(4, 'little').hex()};\nHASH r3 32 r3;")
     return f"""\
@@ -59,12 +69,11 @@ def bind_transaction(sequence=SEQUENCE):
 # r5 is SHA256 of the complete output vector. Spend type 2 forbids an annex.
 HASH r1 32 r1;
 {sequence_hash}
-SPECSTR r11 TapSighash;
-INVERT r13 z4;
-HASH r13 32 r11 r11 z2 b2 z7 r0 r1 r2 r3 r5 b2 z4 r4 b0 r13;
-SIGHASH r14 DEFAULT;
-VERIFY_EQUAL r14 r13;
 """
+
+
+def bind_transaction(sequence=SEQUENCE):
+    return bind_transaction_prefix(sequence) + SIGHASH_TAIL
 
 
 TAPBRANCH = """\
@@ -115,6 +124,15 @@ def input_opening(program, tx):
 def output_zero(tx):
     stripped = tx.serialize()
     return sha256(sha256(stripped).digest()).digest() + bytes(4)
+
+
+def quine():
+    source = Path(__file__).with_name("quine.reg").read_text()
+    program = assemble_program(source)
+    script = b"\x52\x20" + tapleaf(program)
+    tx = spending_tx(program, (), FUNDING_OUTPOINT, AMOUNT, txout(AMOUNT - FEE, script))
+    stream = tx.context.sha_prevouts + le_amount(AMOUNT) + tx.context.sha_scriptpubkeys
+    return dict(signed_sample({}, program, stream, tx, None), assembly=source)
 
 
 def vault():
@@ -176,6 +194,53 @@ VERIFY r10;
                          txout(AMOUNT - 2 * FEE, b"\x51\x20" + key), sequence=sequence)
         yield "introspection-vault-" + name, sample(source, program, tx, input_opening(program, tx),
                                                      sequence=sequence, payoutKey=key.hex())
+
+    # Construct the same delayed leaf from this trigger's authenticated bytes.
+    # Its two shared ranges have no position-dependent instructions.
+    opening = READ_INPUT + DEDUCT_FEE
+    delay = f"TIMELOCK REL_BLOCKS b{DELAY};\n"
+    withdrawal_middle = """\
+CONST r9 0x225120;
+HASH r5 32 r6 r9 r8;
+""" + bind_transaction_prefix(DELAY)
+    quine_source = main_source("CODEBLOCK @opening {\n" + indent(opening.rstrip(), "  ") + "\n}\n" + f"""\
+# Read the payout key, then assemble the delayed withdrawal from this program.
+READ r10 32;
+DEADCODE @withdraw_delay {{
+  {delay.rstrip()}
+}}
+DEADCODE @withdraw_middle {{
+{indent(withdrawal_middle.rstrip(), '  ')}
+}}
+SLICE BYTES r3 PROGRAM @withdraw_delay;
+SLICE BYTES r5 PROGRAM @opening;
+SLICE BYTES r7 PROGRAM @withdraw_middle;
+SLICE BYTES r8 PROGRAM @sighash_tail;
+CONST r12 0x{leaf_header.hex()};
+JOIN r13 r12 r10 r3 r5 r7 r8;
+SPECSTR r11 TapLeaf;
+HASH r7 32 r11 r11 r13;
+# Keep the same recovery leaf in the new tree.
+CONST r8 0x{recovery_leaf.hex()};
+""" + TAPBRANCH + P2MR_TXOUT + bind_transaction_prefix() +
+        "CODEBLOCK @sighash_tail {\n" + indent(SIGHASH_TAIL.rstrip(), "  ") + "\n}\n" + f"""\
+# Require the hot key to authorize the reconstructed transaction.
+LOADCURVE secp256k1;
+CONST r8 0x{bip340.pubkey_gen(HOT_KEY).hex()};
+READ r9 64;
+BIP340SCHNORR r10 r8 r9 r14;
+VERIFY r10;
+""")
+    quine = assemble_program(quine_source)
+    quine_tx = spending_tx(quine, (recovery_leaf,), FUNDING_OUTPOINT, AMOUNT, txout(AMOUNT - FEE, pending))
+    digest = quine_tx.context.digest(quine, 0xffffffff)
+    signature = bip340.schnorr_sign(digest, HOT_KEY, bytes(32))
+    yield "introspection-vault-quine", sample(
+        quine_source, quine, quine_tx,
+        input_opening(quine, quine_tx) + payout + signature,
+        leafPrefix=leaf_header.hex(), leafSuffix=suffix.hex(), recoveryLeaf=recovery_leaf.hex(),
+        hotKey=bip340.pubkey_gen(HOT_KEY).hex(),
+    )
 
 
 def matt_counter():
@@ -246,6 +311,7 @@ HASH r2 32 r2;
 
 
 def samples():
+    yield "quine", quine()
     yield from vault()
     yield "introspection-matt-counter", matt_counter()
     yield "introspection-caboose-counter", caboose_counter()

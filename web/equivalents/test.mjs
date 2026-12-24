@@ -22,17 +22,17 @@ for (const [example, lengths] of loops) {
 console.log("Verified reusable GSR and SimplicityHL loops in the hash proof listings.");
 
 const catalog = JSON.parse(await readFile(join(process.argv[2], "wasm/examples.json"), "utf8"));
-const unranked = new Set(["Getting started", "Structural scan vectors", "Delegation", "Curve conformance"]);
+const unranked = new Set(["Getting started", "Embedded programs", "Structural scan vectors", "Delegation", "Curve conformance"]);
 const framed = bytes => bytes + (bytes < 253 ? 1 : bytes <= 0xffff ? 3 : 5);
 for (const {id, group, comparisonEligible, regscriptOnly, sizes} of catalog) {
   assert.equal(comparisonEligible, !unranked.has(group), id);
   assert.equal(sizes.length, 3, id);
   const [reg, gsr, sim] = sizes;
   const inputs = id === "delegation" ? 2 : 1;
-  if (id === "secp256k1-explicit" || (group === "Structural scan vectors" && regscriptOnly)) {
+  if (id === "secp256k1-explicit" || group === "Embedded programs" || (group === "Structural scan vectors" && regscriptOnly)) {
     assert.equal(comparisonEligible, false);
     assert.equal(regscriptOnly, true);
-    assert.equal(group, id === "secp256k1-explicit" ? "Curve conformance" : "Structural scan vectors");
+    if (id === "secp256k1-explicit") assert.equal(group, "Curve conformance");
     assert.deepEqual([gsr, sim], [null, null]);
     for (const ext of ["gsr", "simf"]) {
       await assert.rejects(access(join(directory, id + "." + ext)), {code: "ENOENT"});

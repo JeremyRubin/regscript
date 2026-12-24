@@ -7,6 +7,7 @@ import {SCRIPT_LANGUAGES, witnessPlacements} from "./witness-sizes.mjs";
 const el = id => document.getElementById(id);
 const source = el("source"), stream = el("stream"), context = el("context"), example = el("example");
 const runButton = el("run"), info = el("diagnostic");
+const embeddedPreview = el("embedded-preview");
 const contextHelp = el("context-help"), useLocal = el("use-local");
 const presets = new Map();
 const scriptPanel = el("script-panel"), delegationPanel = el("delegation-panel");
@@ -15,6 +16,7 @@ const statIds = ["spent", "remaining", "dispatches", "hashes", "blocks", "witnes
 const drafts = new Map();
 let selected = "", fixture = null, loading = 0, worker = null, pendingEdit = null;
 let program = null, witness = null, sourceAt = null;
+let embedded = [];
 let debugLine = null;
 const completion = attachCompletion(source, el("complete"), el("completion"), () => exampleVersion(fixture));
 const inspector = createDebugger(showDebugLine);
@@ -72,16 +74,32 @@ function cancel() {
   runButton.innerHTML = '<span aria-hidden="true">▷</span>Run script';
 }
 
+function showEmbedded() {
+  embeddedPreview.hidden = !embedded.length || (activeView !== "assembly" && activeView !== "byte");
+  if (embeddedPreview.hidden || !embeddedPreview.open) {
+    el("embedded-code").textContent = "";
+    return;
+  }
+  el("embedded-code").textContent = embedded.map(({name, start, end, asCode}) => {
+    const data = `DATA ${name} 0x${hex(program.subarray(start, end))};`;
+    const code = asCode();
+    return code ? `# ${data}\n${code}` : `${data}\n# Opaque bytes. No matching instruction sequence in this context.`;
+  }).join("\n\n");
+}
+embeddedPreview.addEventListener("toggle", showEmbedded);
+
 function validate() {
   clearTimeout(pendingEdit);
   let error = "";
+  embedded = [];
   // Scan examples include intentionally malformed programs. Replay their
   // original bytes directly. Any edited source uses the spending assembler.
   if (fixture?.expectedState && fixture.expectedState !== "accepted" && source.value === fixture.assembly) {
     program = parseStream(fixture.programHex);
     sourceAt = () => null;
-  } else try { ({bytes:program, sourceAt} = assembleWithMap(source.value, exampleVersion(fixture))); }
+  } else try { ({bytes:program, sourceAt, embedded} = assembleWithMap(source.value, exampleVersion(fixture))); }
   catch (e) { program = sourceAt = null; error = e.message; }
+  showEmbedded();
   const programHex = program ? hex(program) : null;
   el("program-size").textContent = program ? `${pretty.format(program.length)} B bytecode` : "Assembly error";
   el("bytecode").value = programHex?.match(/.{1,64}/g)?.join("\n") || "";
@@ -231,6 +249,7 @@ async function showComparison(view) {
 
 function editorView(view) {
   activeView = view;
+  showEmbedded();
   completion.close();
   const comparison = isComparison(view);
   const transaction = view === "transaction";
@@ -278,6 +297,8 @@ async function loadExample(id) {
   }
   const request = ++loading;
   selected = id; fixture = null; example.value = id;
+  embedded = [];
+  embeddedPreview.open = false;
   updateContext(null);
   clearTimeout(pendingEdit); cancel(); inspector.close(); completion.close();
   el("debug-start").disabled = el("complete").disabled = runButton.disabled = source.disabled = stream.disabled = context.disabled = el("reset").disabled = true;
@@ -322,7 +343,7 @@ async function loadExample(id) {
   }
   el("encoding-scope").textContent = transaction ? "Totals for both input witnesses." :
     preset.kind === "scan" ? "Size of the example witness, even if the scan rejects it." :
-    preset.regscriptOnly ? "RegScript conformance vector for loading explicit curve parameters." :
+    preset.group === "Curve conformance" ? "RegScript conformance vector for loading explicit curve parameters." :
     "Sizes for the input that runs this program.";
   el("encoding-comparison-note").hidden = Boolean(preset.regscriptOnly);
   el("encoding-sizes").hidden = false;

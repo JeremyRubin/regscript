@@ -345,6 +345,7 @@ from memory region 0.
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
 | Constants, copies | `CONST dst 0x… [AS @name]`, `DATA @name 0x…`, `MOVE dst src`, `SPECSTR dst id` |
+| Embedded instructions | `DEADCODE @name { … }` assembles the enclosed statements as a `DATA` payload. |
 | Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
 | Field extraction | `SLICE unit dst src start length [PAD resultBytes]`. Load a memory source into a register with `BREAD` first. |
 | Field composition | `JOIN_BITS dst high low shift outBytes` with a shift of 0–64 bits and an output of 1–8 bytes. |
@@ -386,6 +387,8 @@ The names `TapLeaf`, `TapBranch`, `TapSighash`, `TapTweak`,
 `BIP0340/challenge` and `RegisterScript/BIP340SCHNORR/expand` select
 tag digests. `SLH128sPurePrefix` supplies the literal prefix for pure
 SLH-DSA. Unassigned numeric IDs trigger `SUCCESS` during the scan.
+
+### Program labels and embedded bytes
 
 Use `AS @name` to name a literal payload or
 [`CODEBLOCK`](../../register-script.md#op-codeblock "Name the program bytes of the enclosed statements.")
@@ -430,18 +433,48 @@ that may have no meaning as instructions in the current program.
 bytes belong to `@part`. A skipped literal can exceed 520 bytes.
 Executing a `CONST` that large fails.
 
-For code that already passes the scan, a successor can switch
-`IF z""` to `IF b1` by replacing a single selector byte. Both arms
-are always scanned. For opaque data, the successor can change the
-header so the same bytes become the `ELSE` body at the same offset.
-These two fragments each occupy nine bytes.
+When you know the instructions you want to embed, write
+`DEADCODE @part { CONST r1 0x2a; }` for the same bytes. The assembler
+checks the body using the surrounding declarations. The scan skips it
+along with the rest of the literal payload. A disassembler sees only
+the bytes and prints `DATA` with a generated name.
 
-| Assembly | Encoded fragment |
-| --- | --- |
-| `DATA @part 0x21012a;` | `53 20 05 00 20 03` **`21 01 2a`** |
-| `IF z"" { CONST r0 0x; } ELSE { CONST r1 0x2a; }` | `53 20 02 03 20 00` **`21 01 2a`** |
+In the playground, expand **View embedded bytes as code** below the
+editor. It shows a possible `DEADCODE` spelling only when the
+instructions reassemble to exactly the same bytes in this context.
+The preview leaves the source, witness and execution unchanged.
 
-The second form skips an empty literal and writes `2a` to `r1`.
+### Try a second witness check
+
+Both programs below start by reading and checking `aa`. Compare
+their **Bytecode** tabs. Each program is 17 bytes long, and the
+last five bytes encode `READ r1 1; VERIFY_EQUAL r1 0xbb;`.
+
+| Playground example | Six bytes before the check | Last five bytes | Required witness |
+| --- | --- | --- | --- |
+| [1. Store the check](../playground.html?example=deadcode) | `53 20 07 00 20 05` | `01 01 c1 81 bb` | `aa` |
+| [2. Activate the check](../playground.html?example=deadcode-active) | `53 20 02 05 20 00` | `01 01 c1 81 bb` | `aabb` |
+
+The first program skips a seven-byte `CONST` containing the check.
+Appending `bb` to the witness leaves one byte unread and fails.
+The second program skips a two-byte empty `CONST` and runs the
+five-byte `ELSE` arm. Removing `bb` makes its second read fail.
+
+In [3. Build the successor](../playground.html?example=deadcode-switch),
+step past `JOIN` in the debugger. Register `r5` now holds the second
+program, assembled from the original prefix, a replacement header and
+the five bytes at `@check`. The running program stays unchanged.
+In [4. Read opaque bytes](../playground.html?example=data-opaque),
+`SLICE` copies `f0 52 11` into `r1`. The scan skips the literal, so
+`f0` never signals `SUCCESS`.
+
+In [5. Toggle a scanned branch](../playground.html?example=deadcode-scanned),
+the same check sits inside an ordinary `IF`. Change `IF z""` to `IF b1`
+and set the witness to `aabb`. Only the selector byte changes, from
+`20` to `11`. Both arms are always scanned.
+For a `DATA` or `DEADCODE` payload, changing the selector alone would
+execute the `CONST`. The second example changes the lengths instead.
+
 For any payload size, check the width of the original true arm's
 CompactSize length. For widths of 1, 3 or 5 bytes, give the skipped
 `CONST` in the successor 0, 2 or 4 payload bytes, respectively.
@@ -449,6 +482,24 @@ This keeps the first byte of the new `ELSE` arm at the original
 offset without executing any padding. Check the successor for
 [`SUCCESS` markers](../../register-script.md#scan-for-success) when
 its scan can interpret the payload as instructions.
+
+In [6. Quine: recreate the output](../playground.html?example=quine),
+`CODEBLOCK @quine` spans all of `MAIN`. The slice starts at byte zero
+and ends at `@quine.end`, so `r8` receives the complete authenticated
+program, including the `SLICE` instruction itself. `SPECSTR TapLeaf`
+helps hash those bytes into the leaf committed by a depth-zero P2MR
+output. The output carries the leaf hash; its next spend reveals the
+same program. The program deducts a fixed 1,000-sat fee and reconstructs
+`SIGHASH DEFAULT` to require that the only output pays the remainder to
+the same P2MR script. Anyone can advance this coin, deducting the fee
+each time; the example has no authorization or withdrawal path. Select
+**Finish** to see the program bytes in `r8`.
+
+The [vault successor example](../playground.html?example=introspection-vault-quine)
+uses the same program reads to build a delayed withdrawal leaf from
+instructions that the trigger executes and others stored in `DEADCODE`.
+
+### Slice widths, paths and signature hashes
 
 Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.
 

@@ -6,7 +6,7 @@ export class AssemblyError extends Error {
     }
 }
 
-const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "IF", "ELSE", "BATCH", "CODEBLOCK"]);
+const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "IF", "ELSE", "BATCH", "CODEBLOCK", "DEADCODE"]);
 const sections = new Set(["MAIN", "ROUTINE"]);
 export const memoryDeclarations = ["EMPTY", "FILL"];
 
@@ -36,12 +36,13 @@ export function parseAssembly(text, deque) {
             const open = stack.pop();
             if (!open) fail("Unexpected '}'.", line);
             closed = open.op;
-            if (closed === "CODEBLOCK") {
-                // Keep annotations off the instruction stream and the debugger's byte map.
-                if (open.first === records.length) fail("A CODEBLOCK must contain statements.", open.line);
+            if (closed === "CODEBLOCK" || closed === "DEADCODE") {
+                if (open.first === records.length) fail(`A ${closed} must contain statements.`, open.line);
                 const first = records[open.first];
                 (first.codeBlocks ??= []).push({name:open.name, end:records.length, line:open.line});
-            } else if (!sections.has(closed)) records.push({op: "}", args: [], line});
+                if (closed === "CODEBLOCK") continue;
+            }
+            if (!sections.has(closed)) records.push({op: "}", args: [], line});
             continue;
         }
         if (token !== ";" && token !== "{") {
@@ -87,9 +88,11 @@ export function parseAssembly(text, deque) {
             args = target ? [decl[1], target] : [decl[1]];
         }
         if (!alias && blocks.has(op) !== (token === "{")) fail(`Expected '${blocks.has(op) ? "{" : ";"}' after ${op}.`);
-        if (op === "CODEBLOCK") {
+        if (op === "CODEBLOCK" || op === "DEADCODE") {
             if (!deque || !stack.length || stack.at(-1).op === "BATCH" || args.length !== 1)
-                fail("Use CODEBLOCK @name { ... } around statements in a routine or MAIN.");
+                fail(`Use ${op} @name { ... } around statements in a routine or MAIN.`);
+            // The DEADCODE prefix belongs to the source statement, outside its label.
+            if (op === "DEADCODE") records.push({op, args:[], name:args[0], line:start, from, to:match.index + 1});
             stack.push({op, name:args[0], line:start, first:records.length});
             closed = "";
             continue;
