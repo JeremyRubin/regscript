@@ -37,8 +37,7 @@ theorem RepeatEntry.prefix (h : RepeatEntry domain v m f n b) :
   have := f.bounds
   have := h.space
   have := h.dataAbove
-  have := h.size
-  rw [repeatBody, (sizeField.shape h.small).result h.small (by omega) (by omega)
+  rw [repeatBody, (sizeField.shape h.small).result h.small (by omega)
     (by rw [RunForm.payloadLength]; omega) (by rw [RunForm.payloadLength]; omega),
     RunForm.payloadLength]
 

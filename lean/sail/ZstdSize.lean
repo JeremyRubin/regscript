@@ -68,7 +68,7 @@ theorem SizeField.parse (h : SizeField n field) (tail : List Byte) :
     rfl
 
 theorem SizeField.result (h : SizeField n field) (small : n ≤ 131072)
-    (pos : 0 < n) (source : base ≠ 0) (len : tail.length ≤ 131072) (nonempty : 0 < tail.length) :
+    (source : base ≠ 0) (len : tail.length ≤ 131072) (nonempty : 0 < tail.length) :
     prefixResult base (field ++ tail) = if tail.length ≤ n then n else 0 := by
   have := h.length
   have fits : (field ++ tail).length < maximum := by
@@ -82,7 +82,11 @@ theorem SizeField.result (h : SizeField n field) (small : n ≤ 131072)
   have flat : n ≤ slots * page := small
   rw [prefixResult, if_neg source, readPrefix, guard, if_pos fits, h.parse]
   change RVPrefix.value (finishPrefix n tail) = _
-  simp [finishPrefix, RVPrefix.value, bits, cap, Nat.ne_of_gt pos, flat,
+  by_cases pos : n ≠ 0
+  case neg =>
+    rw [show n = 0 by omega, if_neg (by omega)]
+    rfl
+  simp [finishPrefix, RVPrefix.value, bits, cap, pos, flat,
     RestrictedC.PrefixProgram.tapeBytes, show RestrictedC.prefixProgram.byteBits = 8 by rfl,
     guard, Nat.ne_of_gt nonempty]
   split <;> rfl
