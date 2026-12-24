@@ -46,6 +46,20 @@ theorem body_bound {program : Bytes} {d : Directory} {cost : Nat}
   Nat.le_trans (ReleaseDirectory.slice_size parsed b.2
     (List.mem_cons_of_mem _ (List.of_mem_zip mem).2)) size
 
+/-- Project bytes supplied by the selected allocation directly. A
+live array must already contain zeroes at this point. -/
+def reservedTable (d : Directory) (m : BankStorage.Arena) : DeclaredBanks.Table :=
+  ⟨DeclaredWorkspace.storageView d m,(DeclaredWorkspace.descriptors d).map DeclaredBanks.descriptor⟩
+
+theorem reserved_eq {d : Directory} {w : DeclaredWorkspace.Workspace} {m : BankStorage.Arena}
+    (got : DeclaredWorkspace.backing w (d.banks.any ReleaseDirectory.Bank.array)
+      (DeclaredWorkspace.arenaBytes d) = some m) :
+    reservedTable d m = DeclaredWorkspace.table d m := by
+  unfold reservedTable DeclaredWorkspace.table DeclaredWorkspace.descriptors DeclaredWorkspace.storageView
+  split
+  · rfl
+  · exact DeclaredWorkspace.backed_table got
+
 /-- Only a complete scan initializes the workspace. The number of
 ages is fixed by the directory and independent of the main body. -/
 def run (workspace : DeclaredWorkspace.Workspace) (scratch : Scratch) (host : ReleaseMachine.Host)
@@ -59,7 +73,7 @@ def run (workspace : DeclaredWorkspace.Workspace) (scratch : Scratch) (host : Re
     | .complete =>
       let arena ← DeclaredWorkspace.backing workspace (d.banks.any ReleaseDirectory.Bank.array)
         (DeclaredWorkspace.arenaBytes d)
-      let banks := DeclaredWorkspace.table d arena
+      let banks := reservedTable d arena
       let start : ReleaseMachine.State := {
         banks := banks.view
         stream := stream
@@ -103,7 +117,7 @@ theorem run_eq (w : DeclaredWorkspace.Workspace) (available : w.available) (scra
           | code code =>
             obtain ⟨arena,reserve⟩ := DeclaredWorkspace.backing_exists parsed w available
             simp only [ReleaseControl.Parsed.status,ReleaseRange.status,Driver.scanTag,reserve,
-              Option.bind_some,DeclaredWorkspace.initial_view,invoke_eq]
+              Option.bind_some,reserved_eq reserve,DeclaredWorkspace.initial_view,invoke_eq]
             rfl
     · simp [guard,funded,failure,bind]
 
