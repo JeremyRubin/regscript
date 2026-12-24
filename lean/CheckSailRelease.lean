@@ -659,6 +659,53 @@ theorem pooled_control {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : 
   have result := resume ok back u ready ram sameRegs answer
   exact result.map fun _ run => pooled_program host valid data run (fun _ => supported)
 
+open Verifier.Pooled in
+/-- A failed control, tick cap or expansion check returns to the
+    pooled caller without invoking any service. Earlier item sizing
+    and the optional annex check have already succeeded. -/
+theorem pooled_invalid {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : RAM}
+    {base wire fuel callback user : Nat} {e : PooledEntry.Input} {ticks : UInt32}
+    (hit : Link.AtPC text domain s fuel (inputBase+110) w m)
+    (frame : Input.PooledStack domain base r m) (fixed : Input.Fixed base (args r) w)
+    (physical : w 8 = e.physical) (decoded : e.decoded.length ≤ 4000000)
+    (annex : e.annex.all (fun a => a.head? == some 0x50) = true)
+    (auth : Input.AuthInput domain base (Input.declaredRegs w) m callback user wire
+      e.decoded.length ticks)
+    (control : Input.AuthSpan domain base (w 6) (w 14) e.control m)
+    (invalid : e.admissible ticks = false) (services : PooledEntry.Services) :
+    PooledAnswer domain s r (PooledEntry.verifyInput e ticks services) := by
+  have none : PooledEntry.verifyInput e ticks services = none := by
+    simp [PooledEntry.verifyInput, invalid, guard]
+  rw [none]
+  apply denied
+  by_cases shape : w 14 ≤ 4097 ∧ w 14 % 32 = 1
+  · have present : 0 < e.control.length := by have := control.length; omega
+    have first := List.getElem?_eq_getElem present
+    have tag : readLE m 1 (w 6) = e.control[0].toNat := control.bytes 0 _ first
+    have access : Mapped domain 1 (w 6) := by
+      have := control.length
+      exact fun k lo hi => control.mapped k lo (by omega)
+    by_cases declared : readLE m 1 (w 6) = 0xdb
+    · obtain ⟨next, live, _⟩ := input_auth_leaf.run verifier_image hit fixed
+        shape.1 shape.2 access declared
+      apply frame.limit next live auth
+      rintro ⟨cap, ratio⟩
+      have len : e.control.length ≤ 4097 := control.length ▸ shape.1
+      have size : e.control.length % 32 = 1 := control.length ▸ shape.2
+      have head : e.control.head? = some 0xdb := by
+        have byte : e.control[0] = 0xdb := UInt8.toNat_inj.mp (tag.symm.trans declared)
+        rw [List.head?_eq_getElem?]
+        exact first.trans (congrArg some byte)
+      have small : e.physical ≤ 4000000 := by rw [← physical]; exact auth.physical
+      change e.decoded.length ≤ 16 * w 8 at ratio
+      rw [physical] at ratio
+      have allowed : e.admissible ticks = true := by
+        simp only [PooledEntry.Input.admissible, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+        exact ⟨⟨⟨⟨⟨⟨⟨small, decoded⟩, annex⟩, len⟩, size⟩, head⟩, cap⟩, ratio⟩
+      exact Bool.false_ne_true (invalid.symm.trans allowed)
+    exact frame.badControl hit fixed (.inr ⟨access, declared, auth.pool⟩)
+  exact frame.badControl hit fixed (.inl shape)
+
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
   refine ⟨releaseDispatch host dir, releaseReserved host dir, ?_, ?_, ?_⟩
@@ -711,6 +758,7 @@ end
 #print axioms pooled_after_deque
 #print axioms pooled_source_return
 #print axioms pooled_sources
+#print axioms pooled_invalid
 #print axioms pooled_control
 #print axioms pooled_program
 #print axioms release_sources
