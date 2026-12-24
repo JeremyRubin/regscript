@@ -313,15 +313,21 @@ The following paths have proofs of execution for their stated inputs.
   [allocation contract](sail/WalkExecMainFinish.lean). It compares
   the returned Boolean, including exhaustion within the sequence.
 * [`release_metered`](CheckSailRelease.lean) extends this main
-  language to nested REPEAT up to the four-loop bound. It adds
-  the assumption that the initial outer ordinal is zero. The
-  [linked execution](sail/WalkExecMeteredRange.lean) tracks each
-  saved frame, the ordinal byte, work and dispatch count through
-  rewinds. [Release replay](sail/WalkExecMeteredReplay.lean) derives
-  matching costs for all visits, including exhaustion partway
-  through a nested body. The final comparison covers the return
-  bit. The [range predicate](sail/WalkExecMeteredRange.lean)
-  requires well-formed, nonempty bodies and excludes calls and IF.
+  language to four nested REPEAT and 32 nested IF frames. It assumes
+  a zero initial outer ordinal. The [linked execution](sail/WalkExecMeteredRange.lean)
+  tracks saved ranges, ordinal bytes, the active flag in live loops,
+  work and dispatch counts. [Release replay](sail/WalkExecMeteredReplay.lean)
+  sums the costs of the selected arms separately on each visit,
+  including exhaustion partway through a body. The final comparison
+  covers the return bit.
+* The [IF proof](sail/WalkExecBranchRun.lean) requires a defined
+  condition from a literal, a zero span or a live ordinal. It
+  [checks the source routine and constant data](sail/VerifierTruth.lean)
+  against the linked image. The unselected arm must pass preflight
+  but needs no execution witness for that visit. Either arm can be
+  empty. REPEAT bodies must be nonempty. Executed calls, register
+  and bank conditions and failed source reads remain outside
+  `release_metered`.
 * [`deque_launch` and `deque_dispatch`](sail/VerifierBankLayout.lean)
   check the initialized execution state and first funded jump. Launch
   requires the original machine program base to match the caller's

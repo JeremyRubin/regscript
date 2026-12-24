@@ -173,11 +173,14 @@ check. Both layouts compare the caller's return bit to the release
 interpreter under the dispatch and ordinary effect laws. The
 [release build](../../lean/CheckSailRelease.lean) proves both laws.
 
-The [nested REPEAT proof](../../lean/sail/WalkExecMeteredMain.lean)
-reuses those pairs as loop bodies and suffixes. Both links check
-entry, rewind and final frame restoration, with a zero initial
-outer ordinal. [The worked example](../../lean/sail/README.md#how-far-does-execution-agree-with-the-release-interpreter)
-shows why work and dispatch counts differ.
+[SailTruth.lean](SailTruth.lean) checks the IF helper, its call
+to `rs_source` and the constant tables on both links. The
+[nested control proof](../../lean/sail/WalkExecMeteredMain.lean)
+uses a zero initial outer ordinal and checks entry, rewind and
+final frame restoration. IF can select a different arm on each
+visit using a literal, zero span or active ordinal. The
+[worked examples](../../lean/sail/README.md#how-far-does-execution-agree-with-the-release-interpreter)
+show why work and dispatch counts differ.
 
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can

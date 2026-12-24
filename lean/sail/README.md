@@ -456,10 +456,11 @@ The [policy handler](ExecPolicyRun.lean) needs 704 mapped bytes
 below the deque frame, 448 more than the outer walk. The input
 and constant bytes must avoid this extra stack space.
 
-[`release_metered`](../CheckSailRelease.lean) adds nested REPEAT
-to these pairs. It assumes a zero initial outer ordinal. The
-[range proof](WalkExecMeteredRange.lean) follows up to four nested
-loop frames. A loop header counts as one dispatch and costs
+[`release_metered`](../CheckSailRelease.lean) adds nested IF and
+REPEAT to these pairs. It assumes a zero initial outer ordinal.
+The [range proof](WalkExecMeteredRange.lean) tracks up to four
+loop frames and 32 branch frames. A loop header counts as one
+dispatch and costs
 `1 + ceil(body bytes / 8)` work units. The walker then executes
 the body `last + 1` times. The [return path](WalkExecRepeatEnd.lean) decrements the
 saved count and either rewinds the reader or restores the parent
@@ -467,7 +468,25 @@ limit, suffix and ordinal. No extra dispatch is charged for either
 transition. The [release replay](WalkExecMeteredReplay.lean)
 derives the same totals from the interpreter's fold over ordinals.
 
-For example, main bytes `50 02 05 50 01 02 5a 00 5b 00` run a
+Each IF costs one work unit and one dispatch. The [linked
+handler](WalkTruthHandler.lean) checks both CompactSize lengths
+and evaluates a literal byte, a zero span or the active loop
+ordinal. The [source proof](SourceImmediate.lean) reads literal
+and zero data from the [linked tables](SourceTables.lean) and
+distinguishes the first visit from an inactive loop. The
+[branch step](WalkExecBranchRun.lean) executes only the selected
+arm and resumes after both arms. Either arm can be empty.
+Preflight still scans both. The range witness requires a defined
+condition and covers only the selected arm for each visit.
+
+The [checked examples](WalkExecMeteredExamples.lean) use main bytes
+after admission. For `50 02 06 53 30 02 00 5a 00 5b 00` the
+six-byte loop body tests the ordinal. Visit zero selects the
+empty false arm. Visits one and two each execute RES1. The header
+costs two units, the visits cost one, two and two, and the final
+RES2 costs one. That gives **8 work units and 7 dispatches**.
+
+Main bytes `50 02 05 50 01 02 5a 00 5b 00` run a
 two-visit loop three times, then a final reserved pair. The inner
 loop costs four units per invocation. Including the outer header,
 width charge and suffix gives **15 work units and 11 dispatches**.
