@@ -47,25 +47,23 @@ theorem ResultWords.keep (words : ResultWords v m work st a)
 def ResultAtFree (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Registers)
     (pc site owner workspace size : Nat) (m : RAM) (work : Work) (answer : Option ReleaseMachine.State) :=
   ∃ a, ThroughFree text domain s v caller pc a site owner answer.isSome ∧
-    ∀ st, answer = some st → ResultWords v m work st a ∧ CallerBytes v workspace owner size m a
+    CallerBytes v workspace owner size m a ∧
+    ∀ st, answer = some st → ResultWords v m work st a
 
 /-- Every return from free preserving the spills and RsResult yields both
     the Boolean return value and the successful result in caller memory. -/
 theorem ResultAtFree.resume
     (done : ResultAtFree text domain s v caller pc site owner workspace size m work answer) :
     ∃ fuel w a, Link.AtPC text domain s fuel 49159 w a ∧ w 10 = owner ∧ w 1 = address (site+266) ∧
-      (answer.isSome = true → CallerBytes v workspace owner size m a) ∧
+      CallerBytes v workspace owner size m a ∧
       ∀ back t z, Ready back t (ptr (site+266)) → Covers back z domain → Restores w t →
         (∀ k, v 2+20544 ≤ k → k < v 2+22576 → z k = a k) →
         (∀ k, v 10+16 ≤ k → k < v 10+36 → z k = a k) →
         CallerResult text domain back caller pc z answer.isSome ∧
           ∀ st, answer = some st → ResultWords v m work st z := by
-  obtain ⟨a, ⟨fuel, w, hit, arg, link, resume⟩, words⟩ := done
-  refine ⟨fuel, w, a, hit, arg, link, ?_, fun back t z ready ram abi spills same =>
-    ⟨resume back t z ready ram abi spills, fun st eq => (words st eq).1.keep same⟩⟩
-  intro someResult
-  obtain ⟨st, eq⟩ := Option.isSome_iff_exists.mp someResult
-  exact (words st eq).2
+  obtain ⟨a, ⟨fuel, w, hit, arg, link, resume⟩, kept, words⟩ := done
+  exact ⟨fuel, w, a, hit, arg, link, kept, fun back t z ready ram abi spills same =>
+    ⟨resume back t z ready ram abi spills, fun st eq => (words st eq).keep same⟩⟩
 
 def ResultPaths (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Registers)
     (pc : Nat) (a : RAM) (site workspace slots width : Nat)

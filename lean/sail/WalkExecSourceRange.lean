@@ -87,28 +87,33 @@ theorem MainEntry.sources
   | metered paid =>
     rw [preflightDecision.metered decision parsed paid remaining services host model
       (.sources (mainState dir stream (work.remaining.toNat-fee)))]
-    obtain ⟨z, done, receipt⟩ := paid.finish before parsed input.toDequeCaller code linked stack
+    obtain ⟨z, done, same, receipt⟩ := paid.finish before parsed input.toDequeCaller code linked stack
       (RangeInputs.sources input.toDequeCaller blocks reads) (fun _ _ => idle) live
+    have preserve : CallerBytes v workspace owner (storageBytes dir) m z := by
+      intro k byte other
+      have := byte.machine
+      exact (same k byte.stack (by omega)).trans (kept k byte other)
     split
     · rename_i success
-      obtain ⟨budget, same⟩ := receipt success.1
-      refine ⟨z, by simpa [success] using done, ?_⟩
+      refine ⟨z, by simpa [success] using done, preserve, ?_⟩
       intro st eq
       cases eq
       have := input.top
       have := input.high
       have := input.machine
-      refine ⟨?_, fun k byte other => (same k byte.stack (by have := byte.machine; omega)).trans
-        (kept k byte other)⟩
-      exact ResultWords.metered enough success.1 budget
+      exact ResultWords.metered enough success.1 (receipt success.1)
         (fun k lo hi => (same k (by omega) (.inr (.inl ⟨lo, hi⟩))).trans (hash k lo hi))
     rename_i fail
-    exact ⟨z, by simpa [fail] using done, by simp⟩
+    exact ⟨z, by simpa [fail] using done, preserve, by simp⟩
   | rejected bad =>
-    obtain ⟨z, _, done⟩ := bad.execute before code linked blocks input.toDequeCaller stack (by simp) rfl
+    obtain ⟨z, writes, done⟩ := bad.execute before code linked blocks input.toDequeCaller stack (by simp) rfl
       (mainReader.unread parsed) reads (fun _ => idle)
     have fail := preflightDecision.rejected decision bad services host stream model
-    exact ⟨z, by rw [fail]; exact done, fun st eq => by simp [eq] at fail⟩
+    refine ⟨z, by rw [fail]; exact done, ?_, fun st eq => by simp [eq] at fail⟩
+    intro k byte other
+    have := byte.stack
+    have := byte.machine
+    exact (writes k (by omega) (by omega) (by omega) (by omega)).trans (kept k byte other)
 
 end Preflight
 

@@ -83,10 +83,9 @@ theorem MeteredRange.finish {track : Prop} {answers : Tests}
     (idle : track → Inactive v m []) (stream : StreamCounters v m length pos) :
     ∃ a, ThroughFree text domain s v caller pc a site owner
       (decide (cost ≤ work.remaining.toNat ∧ pos = length)) ∧
-      (cost ≤ work.remaining.toNat →
-        ExecBudget v a (bodyCost work cost) (calls+ticks.toUInt32) ∧
-        ∀ k, (k < v 2-704 ∨ v 2+22576 ≤ k) →
-          (k < v 10 ∨ (v 10+28 ≤ k ∧ k < v 10+36) ∨ v 10+360 ≤ k) → a k = m k) := by
+      (∀ k, (k < v 2-704 ∨ v 2+22576 ≤ k) →
+        (k < v 10 ∨ (v 10+28 ≤ k ∧ k < v 10+36) ∨ v 10+360 ≤ k) → a k = m k) ∧
+      (cost ≤ work.remaining.toNat → ExecBudget v a (bodyCost work cost) (calls+ticks.toUInt32)) := by
   have result := ops.execute before code linked entry space
     (by simp) rfl (mainReader.unread parsed) reads idle
   unfold ChargedRun at result
@@ -95,12 +94,14 @@ theorem MeteredRange.finish {track : Prop} {answers : Tests}
     obtain ⟨z, kept, ⟨next, _⟩, _⟩ := result
     obtain ⟨b, budget, _, writes, done⟩ :=
       next.complete code.finish entry rfl rfl (kept.stream entry stream)
-    refine ⟨b, by simpa [funded] using done, fun _ => ⟨budget, ?_⟩⟩
+    refine ⟨b, by simpa [funded] using done, ?_, fun _ => budget⟩
     intro k stack machine
     exact (writes k (by omega)).trans (kept k (by omega) (by omega) (by omega) (by omega))
   rename_i short
-  obtain ⟨b, _, done⟩ := result
-  exact ⟨b, by simpa [short] using done, fun h => (short h).elim⟩
+  obtain ⟨b, writes, done⟩ := result
+  refine ⟨b, by simpa [short] using done, ?_, fun h => (short h).elim⟩
+  intro k stack machine
+  exact writes k (by omega) (by omega) (by omega) (by omega)
 
 theorem MainEntry.metered
     (run : MainEntry text domain s v caller pc m site start program addr bytes workspace slots width work)
