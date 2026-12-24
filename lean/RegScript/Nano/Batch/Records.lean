@@ -1,109 +1,103 @@
-import RegScript.Nano.Program.ScheduleGrammar
+import RegScript.Nano.Batch.Write
 
 namespace RegScript.NanoBase.WalkBatch
-open ReleaseBatch ScheduleGrammar ScheduleToken
+open ReleaseBatch ControlBranch TapeInvocation
 
-/-- A BATCH payload is one sequence of hot byte offsets. Each record's
-arity gives exactly the number of following argument tokens. -/
-inductive Records (arities : Bytes) (banks : Nat) : Bytes → Nat → List Arg → List Call → Prop where
-  | done_ : Records arities banks [] 0 [] []
-  | record {id rest argc args calls wire} :
-    u32 wire=some (id,rest) → arities[id]?=some argc →
-    Records arities banks rest argc.toNat args calls → Records arities banks wire 0 [] (⟨id,args⟩::calls)
-  | argument {a rest k args calls wire} :
-    readArg banks wire=some (a,rest) → rest <:+ wire → rest.length<wire.length → Records arities banks rest k args calls →
-    Records arities banks wire (k+1) (a::args) calls
+variable {p : Ports n m bs cs} {fee : Fee m} {call : Invoke m} {e : Effects σ}
+  {rel : Frame m → σ → Prop} {d : ReleaseControl.Directory} {code : Bytes}
 
-theorem Records.count {arities banks wire k args calls} (r : Records arities banks wire k args calls) :
-    args.length=k := by induction r <;> simp_all
+theorem Runtime.recordInfo (model : Runtime p fee call e rel d code) (f : Frame m) (st : σ)
+    (held : rel f st) (id : UInt8) (wire rest : Bytes) (c : Call)
+    (parsed : record (ReleaseControl.arities d) d.cursorBanks.length (id::wire) = some (c,rest)) :
+    ∃ h : id.toNat<255,c.id=id.toNat ∧ id.toNat<d.routines.length ∧
+      ∃ a,a≤15 ∧ readWord f (p.arity ⟨id.toNat,h⟩)=a ∧
+      readArgs d.cursorBanks.length a wire=some (c.arguments,rest) := by
+  have fits := model.valid.routines
+  have size := model.valid.arities
+  have bound := BatchContext.record_bound parsed
+  simp only [record,ReleaseControl.arities,List.getElem?_map,bind,Option.bind_eq_some_iff,Prod.exists] at parsed
+  obtain ⟨b,found,args,_,arg,rfl,rfl⟩ := parsed
+  dsimp only at bound
+  have small : id.toNat<255 := by omega
+  obtain ⟨a,present,rfl⟩ := Option.map_eq_some_iff.mp found
+  have cap := model.valid.arity a (List.mem_of_getElem? present)
+  refine ⟨small,rfl,by omega,a,cap,model.arity f st held _ _ present,?_⟩
+  simpa [Nat.mod_eq_of_lt (by omega : a<256)] using arg
 
-private theorem afterDigits {wire suffix : Bytes} {v : Nat} (read : u32 wire=some (v,suffix)) :
-    wire.drop (wire.length-suffix.length)=suffix := by
-  obtain ⟨pref,h⟩ := u32_suffix read
-  rw [←h];simp
+private theorem chargeBind {r : α → β → Prop} {s : γ → δ → Prop} {x : Option α} {y : Option β}
+    {u : α → Option γ} {v : β → Option δ} {dispatch : β → β}
+    (first : Option.Rel r x (y.map dispatch))
+    (step : ∀ a b, r a b → Option.Rel s (u a) (v b)) :
+    Option.Rel s (x.bind u) (y.bind fun b => v (dispatch b)) := by
+  have both := LoopOrdinal.bind first step
+  rw [Option.bind_map] at both
+  exact both
 
-private theorem releaseRecords (arities : Bytes) (banks : Nat) (wire : Bytes) (left : UInt8) (args : List Arg) (calls : List Call)
-    (parsed : result arities banks wire left=some (args,calls)) : Records arities banks wire left.toNat args calls := by
-  cases hw : wire with
-  | nil =>
-    rw [hw,empty] at parsed
-    split at parsed
-    · cases parsed;simpa only [*] using (Records.done_ (arities:=arities) (banks:=banks))
-    · contradiction
-  | cons b bs =>
-    rw [hw,cons] at parsed
-    cases step : edge arities banks left.toNat (b::bs) with
-    | none => rw [step] at parsed;contradiction
-    | some e =>
-      cases tail : result arities banks ((b::bs).drop e.used) e.remaining.toUInt8 with
-      | none => rw [step,Option.bind_some,tail] at parsed;contradiction
-      | some pair =>
-        obtain ⟨xs,cs⟩ := pair
-        obtain ⟨short,len,scale⟩ := bounds _ _ _ _ _ step
-        have next := releaseRecords arities banks ((b::bs).drop e.used) e.remaining.toUInt8 xs cs tail
-        simp only [step,Option.bind_some,tail,Option.map_some,Option.some.injEq] at parsed
-        unfold edge parseWith at step
-        by_cases fresh : left.toNat=0
-        · rw [if_pos fresh] at step
-          simp only [bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq] at step
-          obtain ⟨id,rest,read,argc,arity,rfl⟩ := step
-          have num := (UlebWidth.width_eq read).1
-          simp only [recEdge,event,Bool.false_eq_true,if_false,num,add,Prod.mk.injEq] at parsed
-          obtain ⟨rfl,rfl⟩ := parsed
-          simp only [recEdge,afterDigits read,UInt8.toNat_ofNat_of_lt' argc.toNat_lt] at next
-          rw [fresh]
-          exact .record read arity next
-        · rw [if_neg fresh] at step
-          have leftFit := left.toNat_lt
-          by_cases mode : b.toNat≤banks
-          · simp only [mode,guard,if_true,pure,bind,Option.bind_some] at step
-            cases number : u32 bs with
-            | none => rw [number] at step;contradiction
-            | some pair =>
-              obtain ⟨v,rest⟩ := pair
-              rw [number,Option.bind_some] at step
-              have num := (UlebWidth.width_eq number).1
-              have drop := afterDigits number
-              have small : left.toNat-1<256 := by omega
-              have at_ (k : Nat) : (b::bs).drop (1+(bs.length-rest.length)+k)=rest.drop k := by
-                rw [←List.drop_drop,Nat.add_comm 1,List.drop_succ_cons,drop]
-              by_cases z : b=0
-              · rw [if_pos z] at step
-                by_cases ample : v≤520 ∧ v≤rest.length
-                · simp [ample.1,ample.2] at step
-                  subst e
-                  simp only [argEdge,at_,UInt8.toNat_ofNat_of_lt' small] at next
-                  simp only [argEdge,event,List.headD_cons,List.drop_succ_cons,List.drop_zero,num,z,if_true,drop,add,Prod.mk.injEq] at parsed
-                  obtain ⟨rfl,rfl⟩ := parsed
-                  have one : readArg banks (b::bs)=some (.literal (rest.take v),rest.drop v) := by
-                    simp [readArg,z,number,guard,ample.1]
-                    change (if v≤rest.length then some (rest.take v,rest.drop v) else none).bind _=_
-                    rw [if_pos ample.2];rfl
-                  rw [show left.toNat=(left.toNat-1)+1 by omega]
-                  exact .argument one ((List.drop_suffix ..).trans ((u32_suffix number).trans (List.suffix_cons b bs))) (by simp;have := (u32_suffix number).length_le;omega) next
-                · simp [ample,failure] at step
-              · rw [if_neg z] at step
-                cases step
-                simp only [argEdge,at_,List.drop_zero,UInt8.toNat_ofNat_of_lt' small] at next
-                simp only [argEdge,event,List.headD_cons,List.drop_succ_cons,List.drop_zero,num,z,if_false,add] at parsed
-                obtain ⟨rfl,rfl⟩ := parsed
-                have one : readArg banks (b::bs)=some (.fromBank (b.toNat-1) v,rest) := by simp [readArg,mode,guard,z,number]
-                rw [show left.toNat=(left.toNat-1)+1 by omega]
-                exact .argument one ((u32_suffix number).trans (List.suffix_cons b bs)) (by simp;exact Nat.lt_succ_of_le (u32_suffix number).length_le) next
-          · simp [mode,guard,failure] at step
-termination_by wire.length
-decreasing_by simp_all only [List.length_drop,List.length_cons]; omega
+theorem Runtime.records (model : Runtime p fee call e rel d code) (marker : Nat → Bool)
+    (f : Frame m) (st : σ) (held : rel f st) (off endPos fuel n : Nat) (wire rest : Bytes)
+    (calls : List Call) (seg : Section code off wire)
+    (parsed : ReleaseBatch.records (ReleaseControl.arities d) d.cursorBanks.length marker n wire =
+      some (.parsed calls rest))
+    (room : endPos=off+(wire.length-rest.length)) (enough : wire.length-rest.length≤fuel) :
+    Option.Rel rel (eval (WalkBatch.records p fee call endPos fuel off) f) (visit e d.cursorBanks calls st) := by
+  induction n generalizing off wire calls f st fuel with
+  | zero => cases wire <;> contradiction
+  | succ n ih =>
+    cases wire with
+    | nil => contradiction
+    | cons id wire =>
+      have header : readWord f (getByte p off)=id.toNat :=
+        congrArg UInt8.toNat (Section.pins p f code (id::wire) off seg (model.encoded f st held) 0 (by simp))
+      simp only [List.length_cons] at enough room
+      rw [ReleaseBatch.records] at parsed
+      split at parsed
+      · rename_i done
+        cases parsed
+        cases fuel with
+        | zero => omega
+        | succ fuel =>
+          rw [WalkBatch.records,selectWord _ _ _ _ _ header (by simp [done]),if_pos (by simp [done]),if_pos (by omega)]
+          exact .some held
+      simp only [bind,Option.bind_eq_some_iff,Prod.exists] at parsed
+      obtain ⟨c,next,recOk,tail⟩ := parsed
+      split at tail
+      · cases tail
+      obtain ⟨result,got,hit⟩ := Option.bind_eq_some_iff.mp tail
+      cases result with
+      | marker => cases hit
+      | parsed cs suffix =>
+        cases hit
+        obtain ⟨small,key,valid,a,cap,arity,arg⟩ := model.recordInfo f st held _ _ _ _ recOk
+        have bound := (records_suffix got).length_le
+        have size := (args_suffix _ _ _ _ _ arg).length_le
+        cases fuel with
+        | zero => omega
+        | succ fuel =>
+          rw [WalkBatch.records,selectWord _ _ _ _ _ header (by omega),if_neg (by omega),dif_pos small,
+            selectWord _ _ _ _ _ arity cap,eval,eval,visit,ReleaseBatch.invoke]
+          have paid := model.charge _ _ 1 1 held (by decide) (by decide)
+          simp only [debit,if_neg (by decide : ¬1=0)] at paid
+          simp only [bind,Option.bind_assoc]
+          apply chargeBind (v := fun t => (loadArgs e d.cursorBanks c.arguments 0 t).bind
+            (fun u => (e.call c.id u).bind (visit e d.cursorBanks cs))) paid
+          intro g t hold
+          apply model.arguments g t hold.1 0 a (off+1) endPos wire next c.arguments seg.tail arg
+            (by omega) (by omega) (by omega)
+          intro g t hg
+          rw [eval,key]
+          apply LoopOrdinal.bind (model.invoke _ _ _ hg valid)
+          intro g t hg
+          apply ih g t hg _ fuel next cs (seg.tail.suffix (args_suffix _ _ _ _ _ arg)) got (by omega) (by omega)
 
-theorem parsedRecords (arities : Bytes) (banks : Nat) (wire : Bytes) (calls : List Call)
-    (parsed : records arities banks wire.length wire=some calls) : Records arities banks wire 0 [] calls := by
-  rw [←start] at parsed
-  cases r : result arities banks wire 0 with
-  | none => rw [r] at parsed;contradiction
-  | some pair =>
-    obtain ⟨xs,cs⟩ := pair
-    rw [r] at parsed;cases parsed
-    have path := releaseRecords _ _ _ _ _ _ r
-    have nothing : xs=[] := List.eq_nil_of_length_eq_zero path.count
-    exact nothing ▸ path
+theorem Runtime.batch (model : Runtime p fee call e rel d code) (marker : Nat → Bool)
+    (f : Frame m) (st : σ) (held : rel f st) (pc width : Nat) (wire rest : Bytes)
+    (b : ReleaseBatch.Batch) (seg : Section code (pc+1) wire)
+    (parsed : read (ReleaseControl.arities d) d.cursorBanks marker wire = some (.parsed b rest))
+    (room : width=1+wire.length-rest.length) :
+    Option.Rel rel (eval (plan p fee 93 pc width call) f) (execute e b st) := by
+  have extent := (read_suffix parsed).length_le
+  obtain ⟨_,banks,_,ok⟩ := read_records parsed
+  rw [plan,if_pos rfl,execute,banks]
+  exact model.records _ _ _ held _ _ _ _ wire rest _ seg ok (by omega) (by omega)
 
 end RegScript.NanoBase.WalkBatch
