@@ -4,7 +4,7 @@ import InputWitnessRun
 import InputPrefixReject
 import InputPrefixMemoryLayout
 import InputReceiptBytes
-import WalkExecAssignMain
+import WalkExecAssignListMain
 import WalkExecEarlyResult
 import WalkExecProgramBytes
 import WalkExecSpent

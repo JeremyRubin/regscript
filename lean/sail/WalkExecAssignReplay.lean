@@ -22,9 +22,6 @@ variable {bs : Bytes} {b sel : UInt8} {st : ReleaseMachine.State}
 def assignFile (file : Register → Bytes) (b sel : UInt8) : Register → Bytes :=
   fun r => if r.val = b.toNat % 16 then [(sel.toNat-16).toUInt8] else file r
 
-def assignTest (dir : ReleaseControl.Directory) (b sel : UInt8) : Tests :=
-  Tests.sources (assignFile (fun _ => []) b sel) (ReleaseInterpreter.initialBanks dir.banks)
-
 def AssignEffects (e : ReleaseControl.Effects ReleaseMachine.State) :=
   ∀ (ords : List Nat) (pos : Nat) (b sel : UInt8) (st : ReleaseMachine.State),
     b.toNat / 16 = 11 → b.toNat % 16 < 15 → 16 ≤ sel.toNat → sel.toNat < 32 →
