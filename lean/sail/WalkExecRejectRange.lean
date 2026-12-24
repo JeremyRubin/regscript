@@ -30,7 +30,7 @@ open ReleaseBatch
 variable {policy take depth cost ticks : Nat} {file : Register → Bytes}
   {banks : List ReleaseMachine.Bank} {answers : UInt8 → Option Nat → Option Bool}
 
-/-- Describe just the path to the first bad condition. No promises
+/-- Describe just the path to the first runtime error. No promises
     are needed about a skipped arm, later visit or unreached suffix. -/
 inductive RejectedRange (answers : UInt8 → Option Nat → Option Bool) :
     List Nat → Nat → List UInt8 → Prop where
@@ -51,6 +51,9 @@ inductive RejectedRange (answers : UInt8 → Option Nat → Option Bool) :
       MeteredRange answers ids (depth+1) (x.arm yes) cost ticks →
       RejectedRange answers ids depth x.tail →
       RejectedRange answers ids depth (0x53::sel::bs)
+  | emptyLoop {ids : List Nat} {depth : Nat} {bs : List UInt8} {x : Prefix} :
+      readLoop bs = some x → x.width.toNat = 0 →
+      RejectedRange answers ids depth (0x50::bs)
   | visit {ids : List Nat} {depth bad : Nat} {bs : List UInt8} {x : Prefix}
       {fees dispatches : Nat → Nat} :
       ids.length < 4 → readLoop bs = some x → x.width.toNat ≠ 0 → bad ≤ x.last.toNat →

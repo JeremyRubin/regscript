@@ -82,6 +82,13 @@ theorem RejectedRange.range {ords : List Nat}
       cases yes <;> simp only [Bool.false_eq_true, ↓reduceIte] at arm inner ⊢ <;>
         rw [arm.range model definition _ inner h.metered] <;>
         exact meteredCost.reject h fun v hv => tail d suffix hv
+  | @emptyLoop ords depth bs x parsed empty =>
+    cases fuel with
+    | zero => simp at room
+    | succ fuel =>
+      rw [ReleaseReplay.range, readLoop_release, parsed, Option.map_some, Option.map_some]
+      simp only [bind, Option.bind_some, ReleaseReplay.enter, model.debit, ReleaseMachine.debit]
+      split <;> simp [Prefix.frame, empty, guard, failure]
   | @visit ords depth bad bs x fees dispatches _ parsed positive bound body _ stop =>
     cases fuel with
     | zero => simp at room

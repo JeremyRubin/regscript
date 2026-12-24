@@ -79,6 +79,10 @@ example : RejectedRange (initialTest afterLoop) [] 0 afterLoop.main := by
     (fees := fun _ => 1) (dispatches := fun _ => 1) (by decide) rfl (by decide)
     (fun _ _ => .pair (.inl rfl) .nil) (.invalid (by decide) emptyIf rfl)
 
+/-- A zero-width loop is framed, but execution rejects it. -/
+example : RejectedRange (initialTest bankExample) [] 0 [0x50,255,0] :=
+  .emptyLoop (x := ⟨255,0,[]⟩) rfl rfl
+
 end Preflight
 
 end

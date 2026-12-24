@@ -69,6 +69,14 @@ theorem RejectedRange.execute
       AtRange.branchEnd (cur := cur) (x := x) (yes := yes) after code entry deep valid
     exact tail next deep level suffix (reads.keep (change.range.trans (writes.trans paid)))
       (preserve (kept trivial))
+  | emptyLoop parsed empty =>
+    have start := before.1.repeatStart code.headers code.enter code.driver code.finish
+      entry before.2 head
+    split at start
+    · exact start
+    rw [parsed] at start
+    dsimp only at start
+    rwa [if_pos (.inl empty)] at start
   | @visit ids depth bad bs x fees dispatches room parsed positive bound body _ stop =>
     obtain ⟨inside, _, _⟩ := before.1.2.driver.repeatSlices head parsed
     apply (before.repeatStart code entry room head parsed positive).reject
