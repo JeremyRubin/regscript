@@ -21,6 +21,7 @@ structure Resident (domain : Nat → Prop) (v : Registers) (m : RAM)
   pointer : Field domain v m 8 machine workspace
   storage : Region domain v workspace (4080+15*width)
   size : readLE m 4 (workspace+4056) = width
+  positive : 0 < width
   bound : width ≤ 520
 
 theorem Resident.sizeField (h : Resident domain v m machine workspace width) :
