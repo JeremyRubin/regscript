@@ -45,13 +45,15 @@ theorem Loaded.afterScan (data : Loaded domain v m program origin addr bytes dir
     ⟨data.machine.toRegion, (read_same _ _
       (same.external facts.routines data.machine.toRegion data.poolExternal)).trans data.machine.read⟩
   refine ⟨⟨⟨data.sourceAt same facts.routines, data.endPtr, data.programAt, data.constants, ptr,
-    data.poolExternal, data.stack, (data.countAt args same).read, ?_, ?_, ?_, ?_⟩, ?_⟩, ?_, ?_⟩
+    data.poolExternal, data.stack, (data.countAt args same).read, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩, ?_, ?_⟩
   · refine (data.localCell args same (by omega) (by omega) (by omega) ?_ data.cursors).read
     intro j bound; unfold row; omega
   · intro i inside
     refine (data.localCell args same (by omega) (by omega) (by omega) ?_ (data.bank i inside)).read
     intro j bound; unfold row; omega
   · refine (data.localCell args same (by omega) (by omega) (by omega) ?_ data.calls).read
+    intro j bound; unfold row; omega
+  · refine (data.localCell args same (by omega) (by omega) (by omega) ?_ data.masksClear).read
     intro j bound; unfold row; omega
   · intro i b found
     have bound := (List.getElem?_eq_some_iff.mp found).choose

@@ -37,7 +37,7 @@ theorem DequeInput.header (input : DequeInput domain v caller pc m program addr 
     ⟨input.region (offset := 0) (by decide), ?_⟩, input.space,
     ⟨input.region (by decide), read_store _ _ _ _ ?_⟩,
     input.empty _ 4 (by omega) (by omega), input.empty _ 4 (by omega) (by omega),
-    input.empty _ 1 (by omega) (by omega)⟩
+    input.empty _ 4 (by omega) (by omega), input.empty _ 1 (by omega) (by omega)⟩
   · unfold OutsideFields; omega
   · exact (read_same _ _ (fun k lo hi => input.keepMachine (by omega) (by omega))).trans
       (by rw [input.machine]; exact input.spent)

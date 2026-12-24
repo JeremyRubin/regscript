@@ -35,6 +35,7 @@ structure HeaderMemory (domain : Nat → Prop) (v : Registers) (m : RAM) (progra
   machine : Cell domain v m 8 (v 10+352) (poolBase v)
   cursors : readLE m 4 (v 2+9736) = 0
   calls : readLE m 4 (v 2+10032) = 0
+  masksClear : readLE m 4 (v 2+10056) = 0
   clear : readLE m 1 (v 2+9720) = 0
 
 theorem HeaderMemory.balance (data : HeaderMemory domain v m program origin addr bytes work workspace)
@@ -103,7 +104,8 @@ theorem HeaderMemory.banks (data : HeaderMemory domain v m program origin addr b
   refine ⟨⟨source, data.constants, ⟨data.machine.toRegion,
     (read_same _ _ (outside pool (by omega))).trans data.machine.read⟩, pool,
     read_store _ _ _ _ (by change hdr.routines < 2^32; omega),
-    (read_same _ _ ?_).trans data.calls⟩, ⟨data.pointer.toRegion,
+    (read_same _ _ ?_).trans data.calls,
+    (read_same _ _ ?_).trans data.masksClear⟩, ⟨data.pointer.toRegion,
       (read_same _ _ (outside (.inr (by omega)) (by omega))).trans data.pointer.read⟩,
     (read_same _ _ ?_).trans data.cursors, (read_same _ _ ?_).trans data.clear⟩
   all_goals

@@ -40,6 +40,7 @@ structure BankState (domain : Nat → Prop) (v : Registers) (m : RAM) (program :
   pool : OutsideFields v 8 (v 10+352)
   count : readLE m 4 (v 2+9728) = n
   calls : readLE m 4 (v 2+10032) = 0
+  masksClear : readLE m 4 (v 2+10056) = 0
 
 structure BankImage (domain : Nat → Prop) (v : Registers) (m : RAM) (program : List UInt8)
     (origin addr : Nat) (bytes : List Nat) (n : Nat) (ids : List UInt8) : Prop
@@ -108,7 +109,8 @@ theorem BankImage.layout (data : BankImage domain v m program origin addr bytes 
       (change.outside data.pool)).trans data.machine.read⟩, data.pool.spans,
     bounds.spans.stack, (read_same _ _ ?_).trans (data.count.trans count.symm),
     (read_same _ _ ?_).trans data.cursors, fun j h => (read_same _ _ ?_).trans (data.bank j h),
-    (read_same _ _ ?_).trans data.calls, rows.arities⟩
+    (read_same _ _ ?_).trans data.calls,
+    (read_same _ _ ?_).trans data.masksClear, rows.arities⟩
   all_goals exact fun k lo hi => change.bank k (by omega) (by omega)
 
 end Preflight

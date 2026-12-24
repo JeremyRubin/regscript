@@ -55,7 +55,8 @@ theorem BankState.keep (data : BankState domain v m program origin addr bytes n)
   have wire : OutsideFields v program.length origin := bounds.apart
   refine ⟨data.source.keepImages (write.outside wire) (write.outside data.constants), data.constants,
     ⟨data.machine.toRegion, (read_same _ _ (write.outside data.pool)).trans data.machine.read⟩,
-    data.pool, (read_same _ _ ?_).trans data.count, (read_same _ _ ?_).trans data.calls⟩
+    data.pool, (read_same _ _ ?_).trans data.count, (read_same _ _ ?_).trans data.calls,
+    (read_same _ _ ?_).trans data.masksClear⟩
   all_goals
     intro k lo hi
     apply write <;> omega

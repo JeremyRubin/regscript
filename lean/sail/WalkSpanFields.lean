@@ -63,8 +63,9 @@ theorem LayoutFields.keep (fields : LayoutFields domain v m program origin addr 
       (change.external place fields.poolExternal)).trans fields.machine.read⟩, fields.poolExternal,
     fields.stack, (read_same _ _ ?_).trans fields.count, (read_same _ _ ?_).trans fields.cursors,
     fun i h => (read_same _ _ ?_).trans (fields.bank i h),
-    (read_same _ _ ?_).trans fields.calls, fun i b h => (read_same _ _ ?_).trans (fields.arity i b h)⟩
-  iterate 4 exact fun _ _ _ => change _ (by omega) (by omega)
+    (read_same _ _ ?_).trans fields.calls,
+    (read_same _ _ ?_).trans fields.masksClear, fun i b h => (read_same _ _ ?_).trans (fields.arity i b h)⟩
+  iterate 5 exact fun _ _ _ => change _ (by omega) (by omega)
   intro k lo hi
   have start := place.arity i
   have small := List.getElem?_eq_some_iff.mp h |>.choose

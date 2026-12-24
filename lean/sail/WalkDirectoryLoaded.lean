@@ -43,6 +43,7 @@ structure LayoutFields (domain : Nat → Prop) (v : Registers) (m : RAM)
   bank : ∀ i (inside : i < dir.cursorBanks.length),
     readLE m 1 (v 2+9776 + i) = dir.cursorBanks[i].toNat
   calls : readLE m 4 (v 2+10032) = 0
+  masksClear : readLE m 4 (v 2+10056) = 0
   arity : ∀ (i : Nat) (b : UInt8), (ReleaseControl.arities dir)[i]? = some b →
     readLE m 1 (row v i+26) = b.toNat
 
