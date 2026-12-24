@@ -1,7 +1,7 @@
 import Checked
 import ReplayImage
 import BatchExecute
-import BatchWord
+import BatchSelector
 
 /-! Replay the same ID dispatch contract at the locations selected
 from this particular link, including the frame restoration. -/
@@ -69,9 +69,14 @@ theorem batch_restore : Batch.Restore code site := by
 theorem batch_execute : Batch.Execute code site :=
   ⟨layout, pop, batch_scan, batch_debit, batch_restore⟩
 
+/-- The hint selects a candidate. Both the call instructions and the
+reader body are separately checked at this address. -/
+def callee (offset : Nat) : Nat :=
+  ((Replay.proposed.find? fun t => t.pc == site.start+offset).map Transfer.dest).getD 0
+
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 6000000 in
-theorem batch_words : Batch.Words code site 3228 := by
+theorem batch_words : Batch.Words code site (callee 44) := by
   constructor <;> constructor
   · intro op w; rfl
   · decide +kernel
@@ -80,8 +85,23 @@ theorem batch_words : Batch.Words code site 3228 := by
   · decide +kernel
   · intro w; rfl
 
-theorem batch_uleb : Link.Leaf text 3228 ulebBytes :=
+theorem batch_uleb : Link.Leaf text (callee 44) ulebBytes :=
   ⟨replay_image, by decide +kernel⟩
+
+theorem batch_take : Link.Leaf text (callee 75) rsTakeBytes :=
+  ⟨replay_image, by decide +kernel⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 6000000 in
+theorem batch_literal : Batch.Literal code site (callee 75) := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro w; rfl
+  · intro w; rfl
 
 end
 

@@ -1,5 +1,5 @@
 import BatchExecute
-import BatchWord
+import BatchSelector
 import VerifierLeaf
 import RegScript.RV.Verifier.BatchId
 
@@ -67,6 +67,18 @@ theorem batch_words : Batch.Words code batchId 3228 := by
   · intro w; rfl
   · intro op w; rfl
   · decide +kernel
+  · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 6000000 in
+theorem batch_literal : Batch.Literal code batchId 3198 := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro w; rfl
   · intro w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
