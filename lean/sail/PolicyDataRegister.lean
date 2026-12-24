@@ -18,38 +18,19 @@ variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m a : RAM}
   {text bytes : List Nat} {pc policy fuel source operand writer cell p len : Nat}
   {sel : UInt8} {bs : List UInt8} {work : Work}
 
-private theorem Write.scratch {i x : Nat} (arg : Write domain v w pc policy m p bs)
-    (scratch : i = 6 ∨ i = 14) : Write domain v (put w i x) pc policy m p bs := by
-  rcases scratch with rfl|rfl <;>
-    exact ⟨arg.toFrame.put _ _ (by decide), arg.link, arg.machine, arg.dest,
-      arg.ptr, arg.len, arg.value⟩
-
 theorem Write.toCell (arg : Write domain v w pc policy m p bs)
     (path : Batch.RegisterPath (loadLinked text 0) writer cell) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel writer w m) (small : v 13 < 15) (bound : bs.length ≤ 520) :
     ∃ t, Write domain v t pc policy m p bs ∧
       Link.AtPC text domain s (fuel+2+2+2+2) cell t m := by
-  have first := path.push rv w
-  dsimp only at first
-  rw [if_pos (show w 11 ≠ put w 14 (rv.plus 0 15) 14 by
-    rw [arg.dest]; change v 13 ≠ 15; omega)] at first
-  let a := put w 14 (rv.plus 0 15)
-  have step := hit.then_tail image (by decide) first
-  have second := path.indexTest rv a
-  dsimp only at second
-  rw [show a 11 = v 13 from arg.dest, show put a 14 (rv.plus 0 14) 14 = 14 from rfl,
-    if_neg (show ¬ 14 < v 13 by omega)] at second
-  let b := put a 14 (rv.plus 0 14)
-  have test := step.then_tail image (by decide) second
-  have third := path.sizeTest rv b
-  dsimp only at third
-  rw [show b 13 = bs.length from arg.len, show put b 14 (rv.plus 0 520) 14 = 520 from rfl,
-    if_neg (show ¬ 520 < bs.length by omega)] at third
-  have jump := test.then_tail image (by decide) third
-  obtain ⟨_, tail⟩ := Link.tailJump path.jump
-  refine ⟨_, ?_, jump.then_tail image (by decide) (tail _)⟩
-  unfold b a
-  exact (((arg.scratch (.inr rfl)).scratch (.inr rfl)).scratch (.inr rfl)).scratch (.inl rfl)
+  obtain ⟨t, kept, same, done⟩ := path.enter image hit (arg.dest ▸ small) (arg.len ▸ bound)
+  refine ⟨t, ⟨arg.toFrame.keep kept (fun _ _ _ => rfl), ?_, ?_, ?_, ?_, ?_, arg.value⟩, done⟩
+  all_goals rw [same _ (by decide) (by decide)]
+  exact arg.link
+  exact arg.machine
+  exact arg.dest
+  exact arg.ptr
+  exact arg.len
 
 theorem Write.cellStack (arg : Write domain v w pc policy m p bs)
     (hit : Link.AtPC text domain s fuel cell w m)

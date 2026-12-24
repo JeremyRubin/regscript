@@ -32,14 +32,36 @@ structure RegisterPath (code : List Insn) (writePC cell : Nat) : Prop where
     if t 14 < w 13 then .tail (address (writePC+22)) t else .tail (address (writePC+13)) t
   jump : Link.tailTarget code (writePC+13) = some (address cell)
 
-private theorem AtWrite.step {next i x : Nat}
-    (arg : AtWrite text domain s l writePC v pc d index ptr p n m w)
-    (hit : Link.AtPC text domain s fuel next (put w i x) m)
-    (scratch : i = 6 ∨ i = 14) :
-    AtWrite text domain s l next v pc d index ptr p n m (put w i x) := by
-  rcases scratch with rfl|rfl <;>
-    exact ⟨⟨_, hit⟩, arg.active.move ((Fixed.refl _).put _ _ (by decide)), arg.link,
-      arg.machine, arg.register, arg.pointer, arg.length, arg.next, arg.descriptor⟩
+/-- All callers share the three guards and the tail jump. Only
+    the comparison scratch and the jump register are clobbered. -/
+theorem RegisterPath.enter
+    (path : RegisterPath (loadLinked text 0) writePC cell) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel writePC w m) (reg : w 11 < 15) (small : w 13 ≤ 520) :
+    ∃ t, Preserved w t ∧ (∀ i, i ≠ 6 → i ≠ 14 → t i = w i) ∧
+      Link.AtPC text domain s (fuel+2+2+2+2) cell t m := by
+  have first := path.push rv w
+  dsimp only at first
+  rw [if_pos (show w 11 ≠ put w 14 (rv.plus 0 15) 14 from Nat.ne_of_lt reg)] at first
+  let a := put w 14 (rv.plus 0 15)
+  have step := hit.then_tail image (by decide) first
+  have second := path.indexTest rv a
+  dsimp only at second
+  rw [show a 11 = w 11 from rfl, show put a 14 (rv.plus 0 14) 14 = 14 from rfl,
+    if_neg (show ¬ 14 < w 11 by omega)] at second
+  let b := put a 14 (rv.plus 0 14)
+  have test := step.then_tail image (by decide) second
+  have third := path.sizeTest rv b
+  dsimp only at third
+  rw [show b 13 = w 13 from rfl, show put b 14 (rv.plus 0 520) 14 = 520 from rfl,
+    if_neg (Nat.not_lt_of_ge small)] at third
+  have jump := test.then_tail image (by decide) third
+  obtain ⟨_, tail⟩ := Link.tailJump path.jump
+  refine ⟨_, ?_, ?_, jump.then_tail image (by decide) (tail _)⟩
+  · intro i quiet
+    have ne : i ≠ 6 ∧ i ≠ 14 := by simp [volatile] at quiet; omega
+    simp only [b, a, put, ne, ↓reduceIte]
+  intro i temp scratch
+  simp only [b, a, put, temp, scratch, ↓reduceIte]
 
 theorem AtWrite.cellEntry
     (arg : AtWrite text domain s l writePC v pc d index ptr p n m w)
@@ -47,26 +69,16 @@ theorem AtWrite.cellEntry
     (reg : index < 15) (small : n ≤ 520) :
     ∃ t, AtWrite text domain s l cell v pc d index ptr p n m t := by
   obtain ⟨_, hit⟩ := arg.hit
-  have first := code.push rv w
-  dsimp only at first
-  rw [if_pos (show w 11 ≠ put w 14 (rv.plus 0 15) 14 by
-    rw [arg.register]; change index ≠ 15; omega)] at first
-  have a := arg.step (hit.then_tail image (by decide) first) (.inr rfl)
-  obtain ⟨_, hit⟩ := a.hit
-  have second := code.indexTest rv (put w 14 (rv.plus 0 15))
-  dsimp only at second
-  rw [a.register, show ∀ r, put r 14 (rv.plus 0 14) 14 = 14 from fun _ => rfl,
-    if_neg (show ¬ 14 < index by omega)] at second
-  have b := a.step (hit.then_tail image (by decide) second) (.inr rfl)
-  obtain ⟨_, hit⟩ := b.hit
-  have third := code.sizeTest rv (put (put w 14 (rv.plus 0 15)) 14 (rv.plus 0 14))
-  dsimp only at third
-  rw [b.length, show ∀ r, put r 14 (rv.plus 0 520) 14 = 520 from fun _ => rfl,
-    if_neg (show ¬ 520 < n by omega)] at third
-  have c := b.step (hit.then_tail image (by decide) third) (.inr rfl)
-  obtain ⟨_, hit⟩ := c.hit
-  obtain ⟨_, tail⟩ := Link.tailJump code.jump
-  exact ⟨_, c.step (hit.then_tail image (by decide) (tail _)) (.inl rfl)⟩
+  obtain ⟨t, kept, same, done⟩ := code.enter image hit (arg.register ▸ reg) (arg.length ▸ small)
+  refine ⟨t, ⟨_, done⟩, arg.active.move (fun i h _ => kept i h), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals rw [same _ (by decide) (by decide)]
+  exact arg.link
+  exact arg.machine
+  exact arg.register
+  exact arg.pointer
+  exact arg.length
+  exact arg.next
+  exact arg.descriptor
 
 end
 
