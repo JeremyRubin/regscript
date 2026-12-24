@@ -373,6 +373,38 @@ inside a definition. This last condition makes the marker comparison
 work for aliases. RESTORE checks the definition flag before it reads
 call depth. At the top-level scan, that depth must be zero.
 
+## Can the caller resume at the right byte?
+
+[`walk_scan.scan`](VerifierWalk.lean) begins at word 1744, before
+`walk_step` reads a byte. It covers a live range starting with
+CLOBBER (`5c`), BATCH (`5d`) or RESTORE (`5e`) in packed scan mode.
+The [entry proof](WalkEntry.lean) saves five registers and advances
+the reader once. The [dispatch proof](WalkDispatch.lean) checks the
+high nibble, computes index 3 and follows the sign-extended word at
+`0x1b084`. [Mapped read-only data](Link/Rodata.lean) ties that word
+to the bytes of the same link. The range check then reaches the
+[nested call](WalkBatch.lean).
+
+| Release frame | `batch_visit` | `walk_step` | Reader at the caller |
+| --- | ---: | ---: | --- |
+| Invalid | 0 | 0 | No further read required |
+| Parsed call or list | 1 | 3 (WALK_MORE) | Exact remaining suffix |
+| Success marker | 2 | 2 | No further read required |
+
+[The theorem](WalkScan.lean) restores the caller's preserved registers.
+Only the 80-byte outer frame, the 176-byte nested frame and the
+eight-byte reader position may change. The caller supplies mapped
+memory and separation, including protection of the jump-table slot.
+The directory, cursor bindings and RESTORE fields must hold in the
+memory calculated by the five saves and the single position update.
+These are explicit input conditions on RAM.
+
+[The exhausted outer range](WalkEnd.lean) returns COMPLETE within 21
+instructions when the position equals the length and the depth is zero.
+This path covers both scan and execution. Resuming a suspended range,
+scanning other headers and executing the call bodies require further
+proofs.
+
 ## What does the full BATCH scan theorem establish?
 
 [`batch_scan_total`](VerifierBatch.lean) proves [`Batch.TotalScan`](BatchTotal.lean)

@@ -201,6 +201,17 @@ The following paths have proofs of execution for their stated inputs.
   theorem](sail/BatchList.lean) also gives the exact unread suffix
   and an instruction bound. The execution-mode argument loop,
   including age updates and value writes, remains open.
+* [`walk_scan.scan`](sail/WalkScan.lean) starts at the entry of
+  `walk_step` for those three headers in packed scan mode. It proves
+  the status at the caller and the exact unread suffix on WALK_MORE.
+  The linked code computes the jump-table slot. The caller supplies
+  [the mapped data section](sail/Link/Rodata.lean) and protects that
+  slot from spills and cursor writes. Lean checks its value against
+  the link. The directory and binding conditions apply after the
+  five stack saves and header increment, defined directly on input
+  memory. Changes are confined to the 256 bytes of nested stack
+  space and the reader position. [At depth zero](sail/WalkEnd.lean)
+  an exhausted reader returns COMPLETE in scan and execution modes.
 
 The rest of the verifier, host callbacks and the complete decoder
 remain outside these path proofs. The assumption that read-only data
