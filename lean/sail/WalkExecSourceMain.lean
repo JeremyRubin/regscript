@@ -44,7 +44,7 @@ theorem MainEntry.finishSources
           workspace slots width) m work answer := by
   let c := readLE m 4 (v 10+24)
   have initial : c = c.toUInt32.toNat := (UInt32.toNat_ofNat_of_lt' (read_fits m 4 _)).symm
-  obtain ⟨a, writes, data, _, launch⟩ := run.launch input space apart decision parsed initial base
+  obtain ⟨a, writes, data, recorded, launch⟩ := run.launch input space apart decision parsed initial base
   have empty := EmptyRegisters.afterScan input space header writes data.masksClear
   have small := (NanoBase.DirectorySpans.facts parsed).cursors
   have ready := launch.registers input.toDequeCaller space small empty
@@ -55,7 +55,7 @@ theorem MainEntry.finishSources
     have := input.machine
     rw [clearLengths.machine space k (by omega) (by omega), writes k (by omega), arenaReference,
       preflightRAM.keep (by omega), input.keepMachine (by omega) (by omega)]
-  exact ⟨a, writes, ready.finishSources input.toDequeCaller space parsed data.storage
+  exact ⟨a, writes, ready.finishSources input.toDequeCaller space parsed data recorded
     (fun _ byte => byte.scanned writes)
     (stream.scanned input.toDequeCaller writes space)
     ((read_same _ _ (fun k lo hi => stable k (by omega) (by omega))).trans outer)

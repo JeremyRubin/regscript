@@ -94,7 +94,7 @@ theorem sourceExecution
   obtain ⟨_, defs, code, valid, enough, ready, scan⟩ := preflightDecision.complete decision
   rw [parsed] at valid
   cases valid
-  intro s a owner lengths storage before regs clear banks counters idle hash kept
+  intro s a owner lengths storage before regs clear banks counters idle hash kept _ _
   let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
     bytes, workspace, width, length, initial, work⟩
   have boundary := Main.initialBoundary (e := e) parsed enough remaining before counters idle hash kept

@@ -46,7 +46,7 @@ theorem SourceExecution.flow
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
         work.remaining.toNat) := by
   rw [preflightDecision.flow decision parsed ops remaining services host model effect]
-  intro s a owner lengths storage before regs clear banks counters idle hash kept
+  intro s a owner lengths storage before regs clear banks counters idle hash kept _ _
   let e : FlowContext :=
     ⟨text, domain, v, caller, pc, site, start, owner, program, dir.routines.length, bytes,
       workspace, slots, width, lengths, storage, initialBanks dir.banks, l, policy, take,

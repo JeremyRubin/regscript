@@ -28,6 +28,14 @@ variable {p n count site start addr owner : Nat} {s : Cpu}
 variable {initial : RAM} {budget : CSource.Charge.Work} {answer : Option ReleaseMachine.State}
   {length pos : Nat}
 
+/-- The current rows and table pointer still match the directory and
+    the peak depths recorded by the completed scan. -/
+def RoutineTable (domain : Nat → Prop) (v : Registers) (a : RAM) (program : List UInt8)
+    (origin addr : Nat) (bytes : List Nat) (dir : ReleaseControl.Directory)
+    (defs : List ReleaseControl.Routine) :=
+  ∃ mem, RuntimeDirectory domain v mem program origin addr bytes dir ∧
+    Recorded v 0 mem defs ∧ TableIntact v a mem
+
 def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Registers)
     (pc site start : Nat) (program : List UInt8) (dir : ReleaseControl.Directory) (addr : Nat)
     (bytes : List Nat) (work : CSource.Charge.Work) (calls : UInt32)
@@ -42,6 +50,9 @@ def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Regist
     StreamCounters v a length pos → readLE a 1 (v 10+73) = 0 →
     (∀ k, v 10+28 ≤ k → k < v 10+36 → a k = initial k) →
     CallerBytes v workspace width owner (storageBytes dir) initial a →
+    (∀ k, v 10+40 ≤ k → k < v 10+48 → a k = initial k) →
+    (∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
+      RoutineTable domain v a program (caller 11) addr bytes dir defs) →
     Link.ThroughMoves text domain (fun state =>
       ResultAtFree text domain state v caller pc site owner workspace width (storageBytes dir)
         initial budget answer) s
@@ -49,13 +60,16 @@ def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Regist
 theorem ReadyMain.sources
     (ready : ReadyMain text domain s v caller pc m a site start owner workspace width
       dir program addr bytes work calls)
+    (data : RuntimeDirectory domain v m program (caller 11) addr bytes dir)
+    (recorded : ∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
+      Recorded v 0 m defs)
     (banks : MoveBanks domain v a workspace width lengths storage (initialBanks dir.banks))
     (stream : StreamCounters v (clearLengths m workspace) length pos)
     (outer : readLE (clearLengths m workspace) 1 (v 10+72) = 0)
     (inactive : readLE (clearLengths m workspace) 1 (v 10+73) = 0)
     (kept : CallerBytes v workspace width owner (storageBytes dir) initial a)
     (same : ∀ k, v 10 ≤ k → k < v 10+360 → a k = clearLengths m workspace k)
-    (hash : ∀ k, v 10+28 ≤ k → k < v 10+36 → clearLengths m workspace k = initial k)
+    (fields : ∀ k, v 10+28 ≤ k → k < v 10+48 → clearLengths m workspace k = initial k)
     (execute : SourceExecution text domain v caller pc site start program dir addr bytes work calls
       workspace width length pos initial budget answer) :
     Link.ThroughMoves text domain (fun state =>
@@ -68,21 +82,26 @@ theorem ReadyMain.sources
     ⟨rfl, ⟨ready.walk.2.driver.depth, ready.shared.loops, trivial, trivial,
       (agree 72 (by decide)).trans outer⟩, ready.shared.definition, rfl, by decide, by decide,
       fun ne => (ne rfl).elim⟩
+  have stable (k : Nat) (lo : v 10+28 ≤ k) (hi : k < v 10+48) : a k = initial k :=
+    (same k (by omega) (by omega)).trans (fields k lo hi)
   exact execute ⟨ready.walk, live⟩ ready.registers ready.preserve banks
     (stream.keep fun k lo hi => same k (by omega) (by omega)) ((agree 73 (by decide)).trans inactive)
-    (fun k lo hi => (same k (by omega) (by omega)).trans (hash k lo hi)) kept
+    (fun k lo hi => stable k lo (by omega)) kept (fun k lo hi => stable k (by omega) hi)
+    (fun defs decoded => ⟨m, data, recorded defs decoded, ready.table⟩)
 
 theorem WithRegisters.finishSources
     (run : WithRegisters text domain s v caller pc m site start workspace slots width dir
       program addr bytes work calls)
     (entry : DequeCaller domain v caller pc) (space : ArenaSpace domain v workspace slots width)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
-    (data : BankStorage v m dir.banks dir.bankBytes)
+    (data : RuntimeDirectory domain v m program (caller 11) addr bytes dir)
+    (recorded : ∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
+      Recorded v 0 m defs)
     (preserved : ∀ k, CallerByte v workspace width k → clearLengths m workspace k = initial k)
     (stream : StreamCounters v (clearLengths m workspace) length pos)
     (outer : readLE (clearLengths m workspace) 1 (v 10+72) = 0)
     (inactive : readLE (clearLengths m workspace) 1 (v 10+73) = 0)
-    (hash : ∀ k, v 10+28 ≤ k → k < v 10+36 → clearLengths m workspace k = initial k)
+    (fields : ∀ k, v 10+28 ≤ k → k < v 10+48 → clearLengths m workspace k = initial k)
     (execute : SourceExecution text domain v caller pc site start program dir addr bytes work calls
       workspace width length pos initial budget answer) :
     ResultPaths text domain s v caller pc m site workspace slots width dir
@@ -96,11 +115,11 @@ theorem WithRegisters.finishSources
     rw [plan] at run
     apply Link.ThroughFills.map run
     intro state ready
-    exact ready.sources
-      (firstRAM.residentMoveBanks data entry space parsed small plan ready.walk.2.budget.pool)
+    exact ready.sources data recorded
+      (firstRAM.residentMoveBanks data.storage entry space parsed small plan ready.walk.2.budget.pool)
       stream outer inactive
       (fun k live _ => (live.ready small).trans (preserved k live))
-      (fun _ lo hi => firstRAM.machine entry space small lo hi) hash execute
+      (fun _ lo hi => firstRAM.machine entry space small lo hi) fields execute
   | allocate zero =>
     rw [plan] at run
     obtain ⟨_, _, hit, call, resume⟩ := run
@@ -118,9 +137,9 @@ theorem WithRegisters.finishSources
     have := fresh.fresh.1.program.1.2
     apply Link.ThroughFills.map (out fresh.fresh)
     intro cpu ready
-    refine ready.sources
-      (firstRAM.allocatedMoveBanks data entry space parsed small plan live fresh ready.walk.2.budget.pool)
-      stream outer inactive ?_ ?_ hash execute
+    refine ready.sources data recorded
+      (firstRAM.allocatedMoveBanks data.storage entry space parsed small plan live fresh ready.walk.2.budget.pool)
+      stream outer inactive ?_ ?_ fields execute
     · intro k byte outside
       exact (byte.ready small).trans
         ((allocationRAM.outside (outside.resolve_left live)).trans (preserved k byte))
