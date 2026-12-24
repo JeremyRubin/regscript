@@ -17,7 +17,7 @@ const descriptions = {
   SIGHASH: "Compute the transaction digest for the selected signature mode.",
   CHAIN: "Run the addressed SHA-256 chain from its starting counter up to the end counter.",
   SPECSTR: "Load a 32-byte tag digest or the raw SLH-DSA message prefix.",
-  CONST: "Write literal bytes from the program to the destination.",
+  CONST: "Write literal bytes from the program to the destination. Execution fails above 520 bytes.",
   ARG: "Read a CompactSize length and then that many bytes from the witness stream.",
   EQUAL: "Return true if the two byte strings match exactly.",
   TRUTH: "Convert the source value to a Script boolean.",
@@ -67,6 +67,7 @@ const descriptions = {
   ROUTINE: "List parameters from r0 in order, then RETURNS with the registers kept by RESTORE.",
   MAIN: "Begin execution after all routine definitions.",
   CODEBLOCK: "Name the encoded bytes of a group of statements for PROGRAM slices. The braces emit no bytes.",
+  DATA: "Embed bytes in a skipped CONST. The label covers only the payload for PROGRAM slices.",
   BATCH: "Run a nonempty list of CLOBBER calls once in order. An enclosing REPEAT supplies the ordinal.",
   CALL: "Use EXEC for zero parameters or ARGS for literals and cursors. End with CLOBBER or RESTORE.",
   BWRITE: "Replace a live entry with the register value. Age zero selects the newest entry.",
@@ -86,8 +87,8 @@ export function instructionHelp(line) {
   return Object.hasOwn(descriptions, key) ? descriptions[key] : "";
 }
 
-const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0]))];
-mnemonics.push("CODEBLOCK");
+const directives = ["CODEBLOCK", "DATA"];
+const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0])), ...directives];
 const timelocks = instructionNames.filter(name => name.startsWith("TIMELOCK ")).map(name => name.split(" ")[1]);
 const registers = Array.from({length: 15}, (_, i) => `r${i}`);
 const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`)];
@@ -117,13 +118,14 @@ const argumentNames = {
   PATH: ["dst", "prefix", "index", "mode:depth", "counterBytes:digestBytes", "node"],
   DIGITS: ["dst", "src", "bitOffset", "bitWidth", "count"],
   REDUCE: ["mode", "dst", "lhs", "rhs", "outBytes"],
+  DATA: ["name", "payload"],
   MULADD: ["lowDst", "highDst", "a", "b", "c", "d"],
   ACC: ["lo", "hi", "a", "b"],
   SUM_ABS: ["dst", "src", "pivot", "outBytes"],
   MUL: ["lowDst", "highDst", "a", "b"],
   BIP340SCHNORR: ["dst", "publicKey", "signature", "message"],
 };
-const controlGrammar = {SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], CODEBLOCK:["label"], REPEAT:["range"], IF:["src"], ELSE:[], RAW:["literal"], TIMELOCK:["lockMode"]};
+const controlGrammar = {SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], CODEBLOCK:["label"], DATA:["label","literal"], REPEAT:["range"], IF:["src"], ELSE:[], RAW:["literal"], TIMELOCK:["lockMode"]};
 
 function grammar(name) {
   return Object.hasOwn(controlGrammar, name) ? controlGrammar[name] :
@@ -139,6 +141,7 @@ function signature(name) {
   if (name === "FILL") return "FILL(value) type mN[count] [CURSORS(cN, …)];";
   if (name === "ROUTINE") return "ROUTINE fN(r0, …) RETURNS (rN, …) { ... }";
   if (name === "CODEBLOCK") return "CODEBLOCK @name { ... }";
+  if (name === "DATA") return "DATA @name hex;";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
   if (name.startsWith("TIMELOCK ")) return name + " amount";
@@ -227,7 +230,9 @@ function operandHelp(field, name, arg) {
     case "hashType": return "Choose a hash type or a one-byte register. Append |CODEPOSITION to commit to this header offset.";
     case "sliceMode": return "Choose bits or bytes. Indexed modes advance with the loop index.";
     case "wordFormat": return "Choose a minimal signed Script number, unsigned little-endian, or unsigned big-endian.";
-    case "literal": return "Type 0x followed by pairs of hexadecimal digits.";
+    case "literal": return name === "DATA" ?
+      "Use 0x for an empty payload or append hex pairs. Read larger payloads in PROGRAM slices of up to 520 bytes." :
+      "Type 0x followed by pairs of hexadecimal digits.";
     case "curveField": return "Type this domain field as big-endian hex with the same width as the other fields.";
     case "immediate": return `Enter ${argumentNames[name]?.[arg] ?? "the immediate operand"} as a decimal or hexadecimal number.`;
     default: return "";
@@ -295,7 +300,7 @@ export function completionAt(text, caret, leafVersion) {
   const targets = routines - Number(inRoutine);
   function available(name) {
     if (name === "ELSE") return closed === "IF";
-    if (!deque) return name !== "CODEBLOCK" && !dequeInstructions.includes(name);
+    if (!deque) return !directives.includes(name) && !dequeInstructions.includes(name);
     if (flatOnlyInstructions.includes(name) || raw) return false;
     if (!frames.length) {
       if (main) return false;
@@ -389,7 +394,7 @@ export function completionAt(text, caret, leafVersion) {
     if (arg > 4 || (arg === 4 && words[4].endsWith("]"))) return null;
     // Forward references can name a code block or a literal in a later body.
     const names = new Set();
-    for (const match of text.replace(/#[^\r\n]*/g, "").matchAll(/\b(?:CODEBLOCK|AS)[\s,]+(@[a-z]\w*)/gi))
+    for (const match of text.replace(/#[^\r\n]*/g, "").matchAll(/\b(?:CODEBLOCK|DATA|AS)[\s,]+(@[a-z]\w*)/gi))
       names.add(match[1]);
     const suffixes = prefix.includes(".") ? [".start", ".end", ".length"] : arg === 3 ? [""] : [".length"];
     const values = [...names].flatMap(name => suffixes.map(suffix => name + suffix));

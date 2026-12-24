@@ -121,6 +121,17 @@ test("code block suggestions follow statement scope and named PROGRAM slices", (
   assert.equal(context(src + "0 4 ¦"), null);
 });
 
+test("DATA completion names a literal payload for forward PROGRAM references", () => {
+  assert.deepEqual(words(context("MAIN { dat¦")), ["DATA"]);
+  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { dat¦")), ["DATA"]);
+  assert.deepEqual(words(context("MAIN { BATCH { dat¦")), []);
+  assert.deepEqual(words(context("dat¦")), []);
+  assert.equal(instructionTemplate("DATA"), "DATA ‹name:@label› ‹payload:hex›;");
+  assert.match(context("MAIN { DATA @payload 0x¦").hint, /empty payload/);
+  const src = "MAIN { SLICE BYTES r0 PROGRAM @¦; DATA @Blob 0xff; # DATA @ignored\n}";
+  assert.deepEqual(words(context(src)), ["@Blob"]);
+});
+
 test("inline holes advance within one statement and skipped operands remain editable", () => {
   let text = instructionTemplate("READ") + " " + instructionTemplate("VERIFY");
   const first = nextHole(text, 0);
