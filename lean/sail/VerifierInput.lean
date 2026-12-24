@@ -1,7 +1,5 @@
 import VerifierPooled
-import InputReturn
-import InputCopy
-import InputDecision
+import InputEpilogue
 
 /-! Check verify_input's return against the linked release image. -/
 namespace RegScript.RV64.SailProof
@@ -29,6 +27,9 @@ set_option maxHeartbeats 8000000 in
 theorem input_copy : Input.CopyCode code inputBase := by
   intro op w
   rfl
+
+theorem input_epilogue : Input.Epilogue code inputBase :=
+  ⟨input_decision, input_copy, input_return⟩
 
 end
 
