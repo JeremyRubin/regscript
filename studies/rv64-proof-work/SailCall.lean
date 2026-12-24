@@ -13,6 +13,7 @@ import WalkOperands
 import WalkConstantScan
 import PolicyScan
 import WalkEffectScan
+import WalkPolicyKind
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -677,6 +678,20 @@ theorem walk_effect :
   · intro op w; rfl
   intro domain m rom
   exact WalkBatch.Effect.Table.of_rodata rom (by decide +kernel) (by decide +kernel)
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem ordinary_kind : WalkBatch.Selector.Code code walkStart baseSite.byte (walkStart+168) 23 := by
+  refine ⟨?_, by decide +kernel, ?_⟩
+  · intro op w; rfl
+  · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem packed_kind : WalkBatch.Selector.Code code walkStart baseSite.byte (walkStart+270) 8 := by
+  refine ⟨?_, by decide +kernel, ?_⟩
+  · intro op w; rfl
+  · intro w; rfl
 
 end
 

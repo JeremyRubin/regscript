@@ -1,5 +1,6 @@
 import VerifierPolicy
 import WalkEffectScan
+import WalkPolicyKind
 
 /-! Link the walker to the policy scanner. -/
 namespace RegScript.RV64.SailProof
@@ -25,6 +26,20 @@ theorem walk_effect :
   · intro op w; rfl
   intro domain m rom
   exact WalkBatch.Effect.Table.of_rodata rom (by decide +kernel) (by decide +kernel)
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem ordinary_kind : WalkBatch.Selector.Code code walkStart baseSite.byte (walkStart+168) 23 := by
+  refine ⟨?_, by decide +kernel, ?_⟩
+  · intro op w; rfl
+  · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem packed_kind : WalkBatch.Selector.Code code walkStart baseSite.byte (walkStart+270) 8 := by
+  refine ⟨?_, by decide +kernel, ?_⟩
+  · intro op w; rfl
+  · intro w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 
