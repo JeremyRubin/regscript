@@ -31,7 +31,7 @@ def widthsOf (plan : Plan) := plan.descriptors.map ReleaseDirectory.Descriptor.s
 
 def bodyStart (plan : Plan) := plan.main.start - (widthsOf plan).sum
 
-private theorem splitCount (ok : split len pos sizes prior = some (spans,last)) :
+theorem splitCount (ok : split len pos sizes prior = some (spans,last)) :
     spans.length = sizes.length ∧ pos+sizes.sum = last.start := by
   induction sizes generalizing pos prior spans with
   | nil => cases ok; exact ⟨rfl,rfl⟩
