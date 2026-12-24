@@ -1,5 +1,5 @@
 import VerifierPreflight
-import WalkExecEntryCode
+import WalkExecRun
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -221,6 +221,26 @@ theorem exec_entry : WalkBatch.Preflight.ExecEntry code routineScanSite walkStar
   · intro op w; rfl
   · intro op w; rfl
   · decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem exec_code : WalkBatch.Preflight.ExecCode text routineScanSite walkStart :=
+  ⟨verifier_image, deque_exit, arena_choice, arena_cursor, exec_entry⟩
+
+open WalkBatch.Preflight in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_main {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width : Nat} {program : List UInt8} {work : CSource.Charge.Work}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (data : ArenaHeader m workspace slots width) :
+    Link.ThroughFills text domain (fun back =>
+      MainEntry text domain back (dequeView caller) caller pc m routineScanSite walkStart
+        program dataAddress rodata workspace slots width work) s :=
+  deque_start.main layout_code arena_start exec_code entry ram input space data
 
 run_cmd auditExecution (allowPlatform := true)
 
