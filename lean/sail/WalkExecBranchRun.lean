@@ -51,6 +51,17 @@ theorem LiveFrames.outcome (data : LiveFrames v m cur frames ids)
   | nil => contradiction
   | cons => exact selected
 
+theorem BeforeArgs.ordinal (same : BeforeArgs v a m) (entry : DequeCaller domain v caller pc) :
+    currentOrdinal v a = currentOrdinal v m := by
+  have := entry.high
+  have := entry.top
+  have := entry.machine
+  have keep (n : Nat) (h : n = 72 ∨ n = 73) :
+      readLE a 1 (v 10+n) = readLE m 1 (v 10+n) :=
+    read_same _ _ (fun k lo hi => same k (by omega) (by omega) (by omega))
+  rw [currentOrdinal, keep 73 (.inr rfl), keep 72 (.inl rfl)]
+  rfl
+
 theorem AtRange.branch {answer : Option Bool}
     (before : AtRange text domain s v caller pc site start owner program count addr bytes
       cur fs frames ids m work calls)
@@ -60,13 +71,13 @@ theorem AtRange.branch {answer : Option Bool}
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (room : ifs frames < 32) (head : cur.rest program = 0x53::sel::bs) (read : x.Read bs)
     (choose : ∀ {w a source}, TableArgs domain v w → ExecCall v w site owner →
-      ControlWrites v a m → LiveFrames v a (cur.afterId program) frames ids →
+      ControlWrites v a m →
       SourceOp.AccessCode (loadLinked text 0) source →
-      ∃ value, Conditional.Resolve text domain w a source (currentOrdinal v a) sel value ∧
+      ∃ value, Conditional.Resolve text domain w a source (currentOrdinal v m) sel value ∧
         value.bind (ReleaseControl.branchTruth sel) = answer) :
     ∃ a, match (if work.remaining.toNat = 0 then none else answer) with
       | none => ThroughFree text domain s v caller pc a site owner false
-      | some yes => ControlWrites v a m ∧
+      | some yes => ControlWrites v a m ∧ currentOrdinal v a = currentOrdinal v m ∧
           AtRange text domain s v caller pc site start owner program count addr bytes
             (cur.branchArm x yes) fs (branchFrame cur x::frames) ids a
             (Batch.unitCost work) (calls+1) := by
@@ -83,16 +94,17 @@ theorem AtRange.branch {answer : Option Bool}
   obtain ⟨_, a, step, writes, live⟩ :=
     before.1.paid code.headers entry before.2 head pending empty
   obtain ⟨_, _, branch, access⟩ := linked.branch
-  obtain ⟨_, resolve, selected⟩ := choose step.args step.call writes live access
+  obtain ⟨_, resolve, selected⟩ := choose step.args step.call writes.control access
+  rw [← writes.ordinal entry] at resolve
   have rest := Suspended.rest_after head
   have reply := step.branchReply entry live room rest read code.headers branch linked.constants resolve
   rw [selected] at reply
   cases answer with
   | none => exact step.branchInvalid code.finish reply
   | some yes =>
-    obtain ⟨z, change, loop, state, data, _⟩ :=
+    obtain ⟨z, change, loop, state, data, ordinal⟩ :=
       step.branchEnter entry live room rest read code.finish reply
-    exact ⟨z, change.trans writes,
+    exact ⟨z, change.trans writes.control, ordinal.trans (writes.ordinal entry),
       loop.nested code.driver entry state (fun f mem => Nat.lt_succ_of_lt (deep f mem)), data⟩
 
 theorem AtRange.branchStart
@@ -108,11 +120,11 @@ theorem AtRange.branchStart
       (AtRange text domain s v caller pc site start owner program count addr bytes
         (cur.branchArm x yes) fs (branchFrame cur x::frames) ids) := by
   have result := before.branch (answer := some yes) code linked entry deep room head read
-    (fun _ _ _ live _ => ⟨_, Conditional.Resolve.immediate kind, live.outcome selected⟩)
+    (fun _ _ _ _ => ⟨_, Conditional.Resolve.immediate kind, before.2.outcome selected⟩)
   rw [ChargedRun]
   split
   · rw [if_neg (by omega)] at result
-    obtain ⟨a, change, after⟩ := result
+    obtain ⟨a, change, _, after⟩ := result
     exact ⟨a, change.table entry, change.stream entry, after⟩
   rw [if_pos (by omega)] at result
   exact result

@@ -1,5 +1,6 @@
 import WalkExecRepeatSlice
 import WalkExecReservedList
+import WalkExecArgHeader
 
 /-! Run the dispatch, operand reads, body charge and push of REPEAT.
   Failure reaches the deque cleanup. Success reenters walk_step at
@@ -26,6 +27,9 @@ open Native.Execute
 variable {frames : List Saved} {ids : List Nat} {f : Suspended}
 variable {l : Site}
 
+theorem BeforeArgs.control (same : BeforeArgs v a m) : ControlWrites v a m :=
+  fun k sp fields fee _ => same k sp (by omega) fee
+
 theorem AtWalk.paid {b : UInt8}
     (walk : AtWalk text domain s v caller pc m site start owner program count addr bytes
       work calls cur fs)
@@ -35,19 +39,16 @@ theorem AtWalk.paid {b : UInt8}
     (funded : work.remaining.toNat ≠ 0) :
     ∃ w a, Instruction text domain s v w caller pc a site start owner program count addr bytes
       (Batch.unitCost work) (calls+1) (cur.afterId program) fs b bs ∧
-      ControlWrites v a m ∧ LiveFrames v a (cur.afterId program) frames ids := by
+      BeforeArgs v a m ∧ LiveFrames v a (cur.afterId program) frames ids := by
   obtain ⟨_, w, step, _, _⟩ := walk.instruction headers entry head normal funded
   let a := Batch.update w (consumed w cur.len b bs m) (Batch.unitCost work) (calls+1)
   have header := (step.call.consume step.args entry walk.2.driver head).1
-  have paid (k : Nat) (scratch : k < v 2-256 ∨ v 2 ≤ k)
-      (cursor : k < v 2+10104 ∨ v 2+10112 ≤ k)
-      (fee : k < v 10+16 ∨ v 10+28 ≤ k) : a k = m k :=
+  have paid : BeforeArgs v a m := fun k scratch cursor fee =>
     (Batch.update_outside _ _ _ _ k (by rw [step.call.machine]; exact fee)).trans
       (header k scratch cursor)
   have first : ReadStep v a m := fun k sp => paid k (by omega)
-  have writes : ControlWrites v a m := fun k sp fields fee _ => paid k sp (by omega) fee
   have current := data.read (f := cur.afterId program) entry first rfl
-  exact ⟨w, a, step, writes, current⟩
+  exact ⟨w, a, step, paid, current⟩
 
 theorem AtWalk.repeatStart
     (walk : AtWalk text domain s v caller pc m site start owner program count addr bytes
@@ -104,7 +105,7 @@ theorem AtWalk.repeatStart
       simp only [Suspended.repeatBody, Prefix.stop]
       omega
     rw [← bodyCost.unit]
-    exact ⟨z, push.trans writes, loop.unread driver entry state more, live, flag⟩
+    exact ⟨z, push.trans writes.control, loop.unread driver entry state more, live, flag⟩
 
 end Preflight
 

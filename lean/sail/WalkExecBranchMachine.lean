@@ -75,7 +75,7 @@ theorem AtRange.registerIf
       | some _ => False := by
   have result := before.branch
     (answer := ReleaseControl.branchTruth sel (st.registers ⟨sel.toNat, small⟩))
-    code linked entry deep room head read (fun args call change _ access =>
+    code linked entry deep room head read (fun args call change access =>
       ⟨_, (regs.control arena entry change).branchSource access.registers small arena entry endPtr
         args call, rfl⟩)
   rw [model.registerIf small ids (ifs frames) cur.pos read, ← balance]
@@ -89,7 +89,7 @@ theorem AtRange.registerIf
     exact result
   | some yes =>
     rw [selected] at result
-    obtain ⟨a, same, next⟩ := result
+    obtain ⟨a, same, _, next⟩ := result
     refine ⟨a, same, next, regs.control arena entry same, unit_remaining empty, ?_⟩
     rw [counter]
     exact (UInt32.ofNat_add _ _).symm
