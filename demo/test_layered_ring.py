@@ -55,7 +55,7 @@ class LayeredRingTest(TestCase):
         self.assertEqual(result, {key: record[key] for key in result})
         measured = result["measurements"]
         self.assertEqual((measured["program_bytes"], measured["signature_bytes"], measured["witness_bytes"],
-                          measured["consumed_work"], measured["remaining_work"]), (590, 2526, 3157, 3262, 10022))
+                          measured["consumed_work"], measured["remaining_work"]), (590, 2526, 3157, 3265, 10019))
         # The terminal hint, challenge randomizer and both upper openings are independently bound.
         for offset in (20, 0, 966, 1754):
             with self.subTest(offset=offset):

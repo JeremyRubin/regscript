@@ -160,12 +160,12 @@ def _ring(ring_seed, study, declared):
         finish_sibling(sibling_index), merge(node, opening)))
     walk = static_repeat(DEPTH,
         emit(Op.SLICE, branch, INDEX_BY_ITERATION | branches, 0, 1, 1),
-        policy_op(PolicyOp.TRUTH, branch, branch),
+        policy_op(PolicyOp.NOT, branch, branch),
         emit(Op.CHAIN, node, node, byte(0), CHAIN_END, widths, len(chain_prefix) + 1, *chain_prefix, encoded_index),
         emit(Op.READ, opening, N),
         emit(Op.SLICE, digit, BYTE_UNITS | INDEX_BY_ITERATION | starts, 1, 1, 1),
         emit(Op.SLICE, offset, BYTE_UNITS | INDEX_BY_ITERATION | offsets, 0, 2, 8),
-        policy_if(branch, right_child, left_child))
+        policy_if(branch, left_child, right_child))
 
     position = 1  # Reuse this register for the modulus while walking the ring.
     return b"".join((
