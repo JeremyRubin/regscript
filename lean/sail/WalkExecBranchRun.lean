@@ -72,8 +72,10 @@ theorem AtRange.branchStart
       before.1.paid code.headers entry before.2 head pending (by omega)
     obtain ⟨_, _, branch⟩ := linked.branch
     have rest := Suspended.rest_after head
-    have reply := step.branchReply entry live room rest read code.headers branch linked.constants kind
-    rw [live.outcome selected] at reply
+    have reply := step.branchReply entry live room rest read code.headers branch linked.constants
+      (Conditional.Resolve.immediate kind)
+    rw [show (SourceOp.immediateValue (currentOrdinal v a) sel).bind
+        (ReleaseControl.branchTruth sel) = some yes from live.outcome selected] at reply
     obtain ⟨z, change, loop, state, data, _⟩ :=
       step.branchEnter entry live room rest read code.finish reply
     have kept := change.trans writes

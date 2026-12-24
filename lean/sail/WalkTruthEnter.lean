@@ -40,7 +40,7 @@ private theorem Execution.choose (code : Execution text start byte compact sourc
     (h : Caller domain v pc p len) (stack : Stack domain v)
     (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
     (small : n < 36) (fits : len < 2^32) (depth : readLE m 4 (v 12+460) = n)
-    (env : Environment domain v m ord) (kind : SourceOp.Immediate sel)
+    (env : Environment domain v m ord) (resolve : Resolve text domain v m source ord sel value)
     (hit : Link.AtPC text domain s fuel (start+604) r a)
     (held : Nested layout domain v pc u m r a) (back : u 1 = address (start+264))
     (saved : u 8 = v 12) (slot : r 12 = v 12+12*n+24) (rd : r 11 = v 12)
@@ -48,7 +48,7 @@ private theorem Execution.choose (code : Execution text start byte compact sourc
     (machine : r 10 = v 10) (cond : r 13 = sel.toNat) (splitPC : r 8 = pos+left)
     (cursor : readLE a 8 (v 12+16) = pos) (size : readLE m 8 (v 12+8) = len)
     (within : pos+left+right ≤ len) :
-    BranchReply text domain s v pc m n len pos (pos+left) (pos+left+right) (outcome sel ord) := by
+    BranchReply text domain s v pc m n len pos (pos+left) (pos+left+right) (value.bind (ReleaseControl.branchTruth sel)) := by
   have image := code.reader.exit_.image
   have mode := code.reader.enter.scan rv r
   rw [if_pos exec] at mode
@@ -59,15 +59,15 @@ private theorem Execution.choose (code : Execution text start byte compact sourc
   have fields : Target v (put r 9 (rv.plus (r 14) (r 15))) n
       (pos+left) (pos+left+right) :=
     ⟨rd, slot, splitPC, resume⟩
-  have test := code.truth.immediate image code.select step (held.write 9 _ (by decide))
-    h cursor fields stack small machine env.room cond (env.inputs held.same) kind
+  have test := code.truth.evaluate image code.select step (held.write 9 _ (by decide))
+    h cursor fields stack small machine env.room cond (env.inputs held.same) held.same resolve
   exact test.exit code.reader code.truth h stack apart small fits within back saved size depth
 
 theorem Execution.enter (code : Execution text start byte compact source)
     (h : Caller domain v pc p len) (stack : Stack domain v)
     (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
     (small : n < 36) (fits : len < 2^32) (depth : readLE m 4 (v 12+460) = n)
-    (env : Environment domain v m ord) (kind : SourceOp.Immediate sel)
+    (env : Environment domain v m ord) (resolve : Resolve text domain v m source ord sel value)
     (hit : Link.AtPC text domain s fuel (start+583) w m)
     (live : Frame domain v pc w m) (back : w 1 = address (start+264))
     (saved : w 8 = v 12) (slot : w 12 = v 12+12*n+24) (rd : w 11 = v 12)
@@ -75,7 +75,7 @@ theorem Execution.enter (code : Execution text start byte compact source)
     (machine : w 10 = v 10) (cond : w 13 = sel.toNat)
     (input : OperandReader (v 12) p len m bs) (valid : left+right ≤ bs.length) :
     BranchReply text domain s v pc m n len (len-bs.length)
-      (len-bs.length+left) (len-bs.length+left+right) (outcome sel ord) := by
+      (len-bs.length+left) (len-bs.length+left+right) (value.bind (ReleaseControl.branchTruth sel)) := by
   have := input.remaining
   have image := code.reader.exit_.image
   obtain ⟨frame, first⟩ := code.reader.checkFirst hit live stack fits rd size input
@@ -86,7 +86,7 @@ theorem Execution.enter (code : Execution text start byte compact source)
   obtain ⟨held, middle, splitPC, passed⟩ :=
     code.reader.checkSecond (w := t) next active fits rfl rfl size other (by omega) data
   rw [if_pos (by omega)] at passed
-  exact code.choose (r := splitAt rv t) h stack apart small fits depth env kind passed held
+  exact code.choose (r := splitAt rv t) h stack apart small fits depth env resolve passed held
     back saved slot rd middle other exec machine cond splitPC data.pos input.size (by omega)
 
 end

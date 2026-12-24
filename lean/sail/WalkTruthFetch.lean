@@ -35,7 +35,24 @@ theorem TruthCode.fetched (code : TruthCode (loadLinked text 0) start source)
     obtain ⟨_, back, borrow⟩ := read
     exact code.returned image live h cursor call stack small data back borrow
 
-theorem TruthCode.immediate (code : TruthCode (loadLinked text 0) start source)
+/-- The selector and length readers can change scratch and the cursor
+  before the source call. A resolver must work in that updated RAM. -/
+def Resolve (text : List Nat) (domain : Nat → Prop) (v : Registers) (m : RAM)
+    (source : Nat) (ord : Option Nat) (sel : UInt8) (value : Option (List UInt8)) :=
+  ∀ {a t s fuel pc}, Outside v a m → t 10 = v 10 → t 12 = layout.bottom v+8 →
+    SourceOp.Code (loadLinked text 0) source → Link.Image text →
+    Link.AtPC text domain s fuel source t a → SourceOp.Args t pc sel →
+    SourceOp.Inputs domain t a ord → SourceOp.Reads text domain s t pc a value
+
+theorem Resolve.keep (resolve : Resolve text domain v m source ord sel value)
+    (same : Outside v a m) : Resolve text domain v a source ord sel value :=
+  fun later => resolve (later.trans same)
+
+theorem Resolve.immediate (kind : SourceOp.Immediate sel) :
+    Resolve text domain v m source ord sel (SourceOp.immediateValue ord sel) :=
+  fun _ _ _ code image step abi data => code.immediate image step abi data kind
+
+theorem TruthCode.evaluate (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
     (select : SourceOp.Code (loadLinked text 0) source)
     (hit : Link.AtPC text domain s fuel (start+620) w a)
@@ -45,14 +62,14 @@ theorem TruthCode.immediate (code : TruthCode (loadLinked text 0) start source)
     (machine : w 10 = v 10) (room : v 10+360 ≤ 2^64) (cond : w 13 = sel.toNat)
     (inputs : ∀ t : Registers, t 10 = v 10 → t 12 = layout.bottom v+8 →
       SourceOp.Inputs domain t a ord)
-    (kind : SourceOp.Immediate sel) :
+    (same : Outside v a m) (resolve : Resolve text domain v m source ord sel value) :
     Evaluated text domain s v pc u m start n pos mid stop
-      ((SourceOp.immediateValue ord sel).bind (ReleaseControl.branchTruth sel)) := by
+      (value.bind (ReleaseControl.branchTruth sel)) := by
   obtain ⟨t, next, call, step⟩ :=
     code.sourceCall image hit live h fields stack small machine room cond
   have data := inputs t call.machine call.out
   exact code.fetched image next h cursor call stack small data
-    (select.immediate image step call.abi data kind)
+    (resolve same call.machine call.out select image step call.abi data)
 
 end
 

@@ -26,17 +26,18 @@ variable {frames : List Saved} {ids : List Nat} {f : Suspended}
 variable {l : Site} {sel : UInt8} {left right mid stop pos compact source : Nat}
   {yes : Bool} {rest body : List UInt8} {z : RAM}
 
-theorem Instruction.branchReply
+theorem Instruction.branchReply {value : Option (List UInt8)}
     (step : Instruction text domain s v w caller pc m site start owner program count 0x1b078 bytes
       work calls cur fs 0x53 (sel::bs))
     (entry : DequeCaller domain v caller pc) (data : LiveFrames v m cur frames ids)
     (room : ifs frames < 32) (head : cur.rest program = sel::bs) (read : x.Read bs)
     (headers : Headers text bytes 0x1b078 start)
     (code : Conditional.Execution text start reader compact source)
-    (constants : SourceOp.Data bytes) (kind : SourceOp.Immediate sel) :
+    (constants : SourceOp.Data bytes)
+    (resolve : Conditional.Resolve text domain w m source (currentOrdinal v m) sel value) :
     Conditional.BranchReply text domain s w (site+214) m frames.length cur.len
       (x.first cur.len) (x.splitPC cur.len) (x.stop cur.len)
-      (Conditional.outcome sel (currentOrdinal v m)) := by
+      (value.bind (ReleaseControl.branchTruth sel)) := by
   obtain ⟨abi, input⟩ := step.call.active step.args entry step.state.driver
   rw [head] at input
   obtain ⟨stack, _, _⟩ := step.call.loopStack step.args entry
@@ -50,7 +51,7 @@ theorem Instruction.branchReply
   obtain ⟨rest, first, second⟩ := read.sizes
   rw [← size]
   apply code.handler headers abi stack _ fits (fields.depth.trans size.symm) fields.count room
-    data.limited (step.environment entry constants) kind step.call.execute _ step.hit input
+    data.limited (step.environment entry constants) resolve step.call.execute _ step.hit input
     first second read.valid
   · have := step.args.sp
     have := step.call.reader

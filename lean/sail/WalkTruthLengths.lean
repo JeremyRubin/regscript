@@ -23,7 +23,7 @@ theorem Execution.call (code : Execution text start byte compact source)
     (h : Caller domain v pc p len) (stack : Stack domain v)
     (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
     (small : n < 36) (fits : len < 2^32) (depth : readLE m 4 (v 12+460) = n)
-    (env : Environment domain v m ord) (kind : SourceOp.Immediate sel)
+    (env : Environment domain v m ord) (resolve : Resolve text domain v m source ord sel value)
     (execute : v 11 = 0)
     (hit : Link.AtPC text domain s fuel (start+250) w m)
     (live : Frame domain v pc w m) (rd : w 8 = v 12) (mode : w 9 = v 11)
@@ -32,18 +32,18 @@ theorem Execution.call (code : Execution text start byte compact source)
     (second : readLE m 8 (base v+8) = right)
     (input : OperandReader (v 12) p len m bs) (valid : left+right ≤ bs.length) :
     BranchReply text domain s v pc m n len (len-bs.length)
-      (len-bs.length+left) (len-bs.length+left+right) (outcome sel ord) := by
+      (len-bs.length+left) (len-bs.length+left+right) (value.bind (ReleaseControl.branchTruth sel)) := by
   obtain ⟨_, ready, back, saved, reader, slot, l, r, flag, ptr, selReg, next⟩ :=
     code.reader.startBranch h hit live stack small depth rd mode first second
   rw [machine, show rv.plus (v 10) 0 = v 10 from Nat.mod_eq_of_lt (h.fits 10)] at ptr
-  exact code.enter h stack apart small fits depth env kind next ready back saved slot reader
+  exact code.enter h stack apart small fits depth env resolve next ready back saved slot reader
     l r (flag.trans execute) ptr (selReg.trans selector) input valid
 
 theorem Execution.lengths (code : Execution text start byte compact source)
     (h : Caller domain v pc p len) (stack : Stack domain v)
     (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
     (small : n < 36) (fits : len < 2^32) (depth : readLE m 4 (v 12+460) = n)
-    (env : Environment domain v m ord) (kind : SourceOp.Immediate sel)
+    (env : Environment domain v m ord) (resolve : Resolve text domain v m source ord sel value)
     (execute : v 11 = 0)
     (hit : Link.AtPC text domain s fuel (start+240) w m)
     (live : Frame domain v pc w m) (rd : w 8 = v 12) (mode : w 9 = v 11)
@@ -52,7 +52,7 @@ theorem Execution.lengths (code : Execution text start byte compact source)
     (first : VM.readCompact bs = some (left, rest))
     (second : VM.readCompact rest = some (right, body)) (valid : left+right ≤ body.length) :
     BranchReply text domain s v pc m n len (len-body.length)
-      (len-body.length+left) (len-body.length+left+right) (outcome sel ord) := by
+      (len-body.length+left) (len-body.length+left+right) (value.bind (ReleaseControl.branchTruth sel)) := by
   have startLeft := code.reader.length h hit live input rd mode (by decide) code.reader.prefix_.yes
   rw [first] at startLeft
   obtain ⟨_, t, frame, same, rd', mode', machine', next, data, val⟩ := startLeft
@@ -64,7 +64,7 @@ theorem Execution.lengths (code : Execution text start byte compact source)
   have := h.reader
   have keep := changed.trans same
   apply BranchReply.before _ keep
-  refine code.call h stack apart small fits ?_ (env.keep keep) kind execute last held rd'' mode''
+  refine code.call h stack apart small fits ?_ (env.keep keep) (resolve.keep keep) execute last held rd'' mode''
     (machine''.trans (machine'.trans machine)) ?_ ?_ size range valid
   · exact (read_same _ _ (fun k lo hi => keep k (by omega) (by omega))).trans depth
   · refine (read_same _ _ ?_).trans selector
