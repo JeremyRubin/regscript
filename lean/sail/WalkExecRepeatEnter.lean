@@ -72,7 +72,8 @@ theorem Instruction.repeatEnter
     ⟨result.depth, result.loops, result.frames, result.ids, flags.1⟩
   have live : LiveFrames v z (cur.repeatBody x) (x.enter cur.len frames ids).frames (0::ids) := by
     refine ⟨congrArg Nat.succ data.level, execStackAt (w := execView v) step.call.reader.symm
-      step.call.machine.symm now, ?_, ?_, limited, ?_⟩
+      step.call.machine.symm now, ?_, ?_, limited, ?_,
+      fun _ => by rw [← step.call.machine]; exact flags.2⟩
     · have := entry.machine
       have := entry.top
       have := entry.high

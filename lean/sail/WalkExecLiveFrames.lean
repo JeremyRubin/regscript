@@ -60,6 +60,7 @@ structure LiveFrames (v : Registers) (m : RAM) (cur : Suspended)
   count : loops frames = ids.length
   limited : ids.length ≤ 4
   branches : ifs frames ≤ 32
+  active : ids ≠ [] → readLE m 1 (v 10+73) = 1
 
 theorem LiveFrames.shared (data : LiveFrames v m cur frames ids) :
     SharedDepth v m cur ⟨ids.length, ifs frames⟩ := by
@@ -81,7 +82,9 @@ theorem LiveFrames.read (data : LiveFrames v m cur frames ids)
   have := entry.top
   have := entry.high
   refine ⟨depth.trans data.level, data.stack.keep data.small data.limited ?_,
-    (same.control entry data.shared depth).definition, data.count, data.limited, data.branches⟩
+    (same.control entry data.shared depth).definition, data.count, data.limited, data.branches,
+    fun ne => (read_same _ _ (fun k lo hi => same k (by omega) (by omega) (by omega))).trans
+      (data.active ne)⟩
   intro i where_
   change (v 2+10088+24 ≤ i ∧ i < v 2+10088+472) ∨ i = v 10+72 at where_
   exact same i (by omega) (by omega) (by omega)

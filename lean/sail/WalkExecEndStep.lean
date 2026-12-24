@@ -23,7 +23,7 @@ variable {domain : Nat → Prop} {v w caller : Registers} {s : Cpu} {m a : RAM}
 open Native.Execute
 variable {frames : List Saved} {ids : List Nat} {f : Suspended}
 variable {l : Site}
-variable {j left pos width parent value : Nat} {b : RAM} {t : Cpu}
+variable {j left pos width parent value origin : Nat} {b : RAM} {t : Cpu}
   {next : List Saved} {outer : List Nat}
 
 structure EndAt (domain : Nat → Prop) (t : Cpu) (v w : Registers) (m : RAM)
@@ -40,13 +40,25 @@ structure EndAt (domain : Nat → Prop) (t : Cpu) (v w : Registers) (m : RAM)
   machine : Ordinals w
   state : Resident w m ⟨cur.len, cur.len, frames, ids⟩
   ordinal : readLE m 1 (w 10+72) = ids.headD 0
+  active : ids ≠ [] → readLE m 1 (w 10+73) = 1
   small : frames.length ≤ 36
   bound : ids.length ≤ 4
 
 def EndBack (text : List Nat) (domain : Nat → Prop) (t : Cpu) (v w : Registers)
     (m : RAM) (site : Nat) (f : Suspended) (next : List Saved) (outer : List Nat) :=
   ∃ a, EndWrites v a m ∧ More text domain t w (site+214) a ∧
-    Resident w a ⟨f.pos, f.len, next, outer⟩ ∧ readLE a 1 (w 10+72) = outer.headD 0
+    Resident w a ⟨f.pos, f.len, next, outer⟩ ∧ readLE a 1 (w 10+72) = outer.headD 0 ∧
+      (outer ≠ [] → readLE a 1 (w 10+73) = 1)
+
+theorem EndAt.savedOrdinal (atEnd : EndAt domain t v w m site start owner origin cur frames ids)
+    (i : Nat) (lo : w 10+72 ≤ i) (hi : i < w 10+74) : saved w m i = m i := by
+  have := atEnd.machine.stack
+  have := atEnd.abi.top
+  apply Spill.untouched_byte
+  intro r present
+  have := spills r present
+  unfold WalkBatch.base at *
+  omega
 
 theorem AtWalk.resume
     (walk : AtWalk text domain s v caller pc m site start owner program count addr bytes
@@ -73,9 +85,9 @@ theorem AtWalk.resume
       exact state.driver.current.position.trans done
     rw [call.reader]
     exact state.driver.current.length
-  obtain ⟨a, change, ⟨cost, r, saved, status, _, tail, hit, mem⟩, result, ordinal⟩ :=
+  obtain ⟨a, change, ⟨cost, r, saved, status, _, tail, hit, mem⟩, result, ordinal, active⟩ :=
     run (t := t) (w := w) ⟨args, call, entry.low, ready, ram, abi, input, stack,
-      machine, current, fields.outer, data.small, data.limited⟩
+      machine, current, fields.outer, by rw [call.machine]; exact data.active, data.small, data.limited⟩
   have writes := change.control
   have back : Link.AtPC text domain s (fuel+cost) (site+214) r a :=
     ⟨_, steps.append tail, hit, mem⟩
@@ -87,7 +99,8 @@ theorem AtWalk.resume
   have live : ExecStack w a next outer :=
     ⟨result.depth, result.loops, result.frames, result.ids, ordinal⟩
   have final := execStackAt (w := execView v) call.reader.symm call.machine.symm live
-  refine ⟨a, writes, out.more code image, ?_, level, final, ?_, countEq, limited, branches⟩
+  refine ⟨a, writes, out.more code image, ?_, level, final, ?_, countEq, limited, branches,
+    by rw [← call.machine]; exact active⟩
   · apply writes.state entry state (change.counters entry state.budget) base valid
     · have h := result.limit
       rw [call.reader] at h

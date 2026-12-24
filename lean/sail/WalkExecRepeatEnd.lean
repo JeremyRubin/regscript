@@ -61,12 +61,17 @@ theorem EndAt.leave
   dsimp only [afterLast] at back
   rw [if_neg (fun ne => ne atEnd.call.execute)] at back
   refine ⟨_, EndWrites.leave atEnd.low atEnd.args atEnd.call small, back,
-    atEnd.state.popRepeat atEnd.stack atEnd.abi atEnd.machine small bound, ?_⟩
+    atEnd.state.popRepeat atEnd.stack atEnd.abi atEnd.machine small bound, ?_, ?_⟩
+  · have := atEnd.machine.state
+    dsimp only [restoreRange, outerState]
+    iterate 3 rw [read_disjoint _ _ _ _ _ _ (by omega)]
+    exact read_store _ _ _ _ (slot.outer ▸ read_fits m 1 _)
+  intro ne
   have := atEnd.machine.state
   dsimp only [restoreRange, outerState]
-  rw [read_disjoint _ _ _ _ _ _ (by omega), read_disjoint _ _ _ _ _ _ (by omega),
-    read_disjoint _ _ _ _ _ _ (by omega)]
-  exact read_store _ _ _ _ (slot.outer ▸ read_fits m 1 _)
+  iterate 4 rw [read_disjoint _ _ _ _ _ _ (by omega)]
+  rw [if_neg (mt List.length_eq_zero_iff.mp ne)]
+  exact read_store _ _ _ _ (by decide)
 
 theorem EndAt.rewind
     (atEnd : EndAt domain t v w m site start owner origin (cur.bodyEnd x)
@@ -88,15 +93,21 @@ theorem EndAt.rewind
     exact read_fits m 2 _
   have result := atEnd.state.revisit (left := left+1) atEnd.stack atEnd.abi atEnd.machine
     small bound (by omega)
-  refine ⟨_, EndWrites.rewind atEnd.low atEnd.args atEnd.call small bound, back, ?_, ?_⟩
+  refine ⟨_, EndWrites.rewind atEnd.low atEnd.args atEnd.call small bound, back, ?_, ?_, ?_⟩
   · refine ⟨?_, result.limit, result.depth, result.loops, result.frames, result.ids⟩
     have pos := result.cursor
     simp only [repeatFrame, Prefix.stop, Nat.add_sub_cancel] at pos
     exact pos
+  · have := atEnd.machine.state
+    dsimp only [afterAgain, advanced]
+    rw [read_disjoint _ _ _ _ _ _ (by omega)]
+    exact read_store _ _ _ _ (ord+1).toNat_lt
+  intro _
   have := atEnd.machine.state
-  dsimp only [afterAgain, advanced]
-  rw [read_disjoint _ _ _ _ _ _ (by omega)]
-  exact read_store _ _ _ _ (ord+1).toNat_lt
+  dsimp only [afterAgain, advanced, counted]
+  iterate 4 rw [read_disjoint _ _ _ _ _ _ (by omega)]
+  exact (read_same _ _ (fun i lo hi => atEnd.savedOrdinal i (by omega) (by omega))).trans
+    (atEnd.active (by simp))
 
 end Preflight
 

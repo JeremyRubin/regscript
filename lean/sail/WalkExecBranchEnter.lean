@@ -79,7 +79,7 @@ theorem Instruction.branchEnter
       exact data.stack.outer⟩
   have live : LiveFrames v z (cur.branchArm x yes) (branchFrame cur x::frames) ids := by
     refine ⟨congrArg Nat.succ data.level, execStackAt (w := execView v) step.call.reader.symm
-      step.call.machine.symm now, ?_, ?_, data.limited, ?_⟩
+      step.call.machine.symm now, ?_, ?_, data.limited, ?_, fun ne => (keep _).trans (data.active ne)⟩
     · exact (read_same _ _ (fun k lo hi => change k (by omega) (by omega))).trans data.definition
     · simpa [branchFrame, Conditional.continuation, loops] using data.count
     simpa [branchFrame, Conditional.continuation, ifs] using (show ifs frames ≤ 31 by omega)

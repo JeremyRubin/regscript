@@ -84,7 +84,7 @@ theorem MainEntry.metered
   intro back a owner calls walk stream shared ordinal
   have data : LiveFrames v a (mainReader dir) [] [] :=
     ⟨rfl, ⟨walk.2.driver.depth, shared.loops, trivial, trivial, ordinal.trans outer⟩,
-      shared.definition, rfl, by decide, by decide⟩
+      shared.definition, rfl, by decide, by decide, fun h => False.elim (h rfl)⟩
   have result := ops.execute ⟨walk, data⟩ code input.toDequeCaller space
     (by simp) rfl (mainReader.unread parsed)
   unfold ChargedRun at result

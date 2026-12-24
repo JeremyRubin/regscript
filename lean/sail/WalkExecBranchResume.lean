@@ -41,19 +41,18 @@ theorem EndAt.popIf
     small atEnd.state.depth slot.count slot.range
   rw [afterIf, if_neg (fun k => k.1 atEnd.call.execute)] at back
   refine ⟨_, (EndWrites.save atEnd.low atEnd.args).restore atEnd.call, back,
-    atEnd.state.popIf atEnd.stack atEnd.abi small atEnd.bound, ?_⟩
+    atEnd.state.popIf atEnd.stack atEnd.abi small atEnd.bound, ?_, ?_⟩
+  · have := atEnd.machine.state
+    unfold restoreRange
+    iterate 3 rw [read_disjoint _ _ _ _ _ _ (by omega)]
+    exact (read_same _ _ (fun i lo hi => atEnd.savedOrdinal i (by omega) (by omega))).trans
+      atEnd.ordinal
+  intro ne
   have := atEnd.machine.state
-  have := atEnd.machine.stack
-  have := atEnd.abi.top
   unfold restoreRange
   iterate 3 rw [read_disjoint _ _ _ _ _ _ (by omega)]
-  refine (read_same _ _ ?_).trans atEnd.ordinal
-  intro i lo hi
-  apply Spill.untouched_byte
-  intro r present
-  have := spills r present
-  unfold WalkBatch.base at *
-  omega
+  exact (read_same _ _ (fun i lo hi => atEnd.savedOrdinal i (by omega) (by omega))).trans
+    (atEnd.active ne)
 
 theorem AtWalk.branchResume
     (walk : AtWalk text domain s v caller pc m site start owner program count addr bytes
