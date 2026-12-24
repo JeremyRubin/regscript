@@ -2,7 +2,7 @@ import Checked
 import ReplayImage
 import BatchExecute
 import BatchInvokeRun
-import BatchWriteRoute
+import BatchWriteFrame
 import WalkScan
 import WalkLoopScan
 import WalkLoopRun
@@ -186,6 +186,14 @@ theorem batch_register : Batch.RegisterPath code (callee 93) 4435 := by
   · intro op w; rfl
   · intro op w; rfl
   · decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem cell_layout : CellWrite.Layout code 4435 := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 theorem batch_scan_code : Batch.ScanCode text site (callee 44) (callee 75) :=
   ⟨⟨replay_image, reader⟩, batch_scan, batch_arguments, batch_order⟩
