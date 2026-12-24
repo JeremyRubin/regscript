@@ -80,7 +80,7 @@ theorem MainEntry.sources
           work.remaining.toNat) := by
   obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
   apply run.finishSources input space header apart decision parsed base counters outer inactive
-  intro back a owner lengths storage before regs banks live idle hash
+  intro back a owner lengths storage before regs banks live idle hash kept
   have reads : OperandReads text domain v a (fun _ => []) (initialBanks dir.banks) :=
     OperandReads.sources input.toDequeCaller space gap endPtr regs banks
   cases ops with
@@ -98,6 +98,8 @@ theorem MainEntry.sources
       have := input.top
       have := input.high
       have := input.machine
+      refine ⟨?_, fun k byte other => (same k byte.stack (by have := byte.machine; omega)).trans
+        (kept k byte other)⟩
       exact ResultWords.metered enough success.1 budget
         (fun k lo hi => (same k (by omega) (.inr (.inl ⟨lo, hi⟩))).trans (hash k lo hi))
     rename_i fail

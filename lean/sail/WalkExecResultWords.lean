@@ -1,4 +1,4 @@
-import WalkExecRoute
+import WalkExecCallerBytes
 
 /-! Relate the five RsResult words to a release run from deque entry.
   The caller may already have spent some work. Its three activity
@@ -17,7 +17,7 @@ namespace Preflight
 open CSource.Charge
 
 variable {domain : Nat → Prop} {v caller : Registers} {s : Cpu} {m a z : RAM}
-  {text : List Nat} {site pc owner : Nat} {work : Work}
+  {text : List Nat} {site pc owner workspace size : Nat} {work : Work}
   {st : ReleaseMachine.State} {answer : Option ReleaseMachine.State}
 
 def addCounter (m : RAM) (ptr n : Nat) :=
@@ -45,23 +45,27 @@ theorem ResultWords.keep (words : ResultWords v m work st a)
 
 /-- No receipt is promised on failure. Both outcomes use the same free call. -/
 def ResultAtFree (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Registers)
-    (pc site owner : Nat) (m : RAM) (work : Work) (answer : Option ReleaseMachine.State) :=
+    (pc site owner workspace size : Nat) (m : RAM) (work : Work) (answer : Option ReleaseMachine.State) :=
   ∃ a, ThroughFree text domain s v caller pc a site owner answer.isSome ∧
-    ∀ st, answer = some st → ResultWords v m work st a
+    ∀ st, answer = some st → ResultWords v m work st a ∧ CallerBytes v workspace owner size m a
 
 /-- Every return from free preserving the spills and RsResult yields both
     the Boolean return value and the successful result in caller memory. -/
 theorem ResultAtFree.resume
-    (done : ResultAtFree text domain s v caller pc site owner m work answer) :
+    (done : ResultAtFree text domain s v caller pc site owner workspace size m work answer) :
     ∃ fuel w a, Link.AtPC text domain s fuel 49159 w a ∧ w 10 = owner ∧ w 1 = address (site+266) ∧
+      (answer.isSome = true → CallerBytes v workspace owner size m a) ∧
       ∀ back t z, Ready back t (ptr (site+266)) → Covers back z domain → Restores w t →
         (∀ k, v 2+20544 ≤ k → k < v 2+22576 → z k = a k) →
         (∀ k, v 10+16 ≤ k → k < v 10+36 → z k = a k) →
         CallerResult text domain back caller pc z answer.isSome ∧
           ∀ st, answer = some st → ResultWords v m work st z := by
   obtain ⟨a, ⟨fuel, w, hit, arg, link, resume⟩, words⟩ := done
-  exact ⟨fuel, w, a, hit, arg, link, fun back t z ready ram abi spills same =>
-    ⟨resume back t z ready ram abi spills, fun st eq => (words st eq).keep same⟩⟩
+  refine ⟨fuel, w, a, hit, arg, link, ?_, fun back t z ready ram abi spills same =>
+    ⟨resume back t z ready ram abi spills, fun st eq => (words st eq).1.keep same⟩⟩
+  intro someResult
+  obtain ⟨st, eq⟩ := Option.isSome_iff_exists.mp someResult
+  exact (words st eq).2
 
 def ResultPaths (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Registers)
     (pc : Nat) (a : RAM) (site workspace slots width : Nat)
@@ -69,7 +73,7 @@ def ResultPaths (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : 
     (m : RAM) (work : Work) (answer : Option ReleaseMachine.State) :=
   AfterStorage text domain s caller pc a site workspace slots width dir safe
     (fun back _ owner _ => Link.ThroughFills text domain (fun state =>
-      ResultAtFree text domain state v caller pc site owner m work answer) back)
+      ResultAtFree text domain state v caller pc site owner workspace (storageBytes dir) m work answer) back)
 
 end Preflight
 
