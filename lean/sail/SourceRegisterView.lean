@@ -35,7 +35,8 @@ theorem registerBorrow (slot : SlotValue v m workspace width index flag bs)
     (small : index < 15) (arena : ArenaSpace domain v workspace slots width)
     (entry : DequeCaller domain v caller back)
     (endPtr : workspace+(4080+15*width) < 2^64)
-    (scratch : v 2-256 ≤ t 12 ∧ t 12+16 ≤ v 2) :
+    (scratch : t 12+16 ≤ v 2 ∧
+      (t 12+16 ≤ workspace ∨ workspace+workspaceSize slots width ≤ t 12)) :
     let p := regBytes v workspace width index flag
     Borrow domain (output t p bs.length m) p bs := by
   have := entry.top
@@ -43,9 +44,8 @@ theorem registerBorrow (slot : SlotValue v m workspace width index flag bs)
   have := entry.high
   have := entry.room
   have := CellWrite.residentBound (width := width) small
-  have apart := arena.safe.1
   have fits := slot.fits
-  unfold workspaceSize at apart
+  unfold workspaceSize at scratch
   apply Borrow.stored
   · refine ⟨?_, ?_, slot.bytes⟩
     · cases flag <;> simp only [regBytes, CellWrite.payload, CellWrite.residentPtr,
@@ -63,7 +63,8 @@ theorem RegisterCode.read (code : RegisterCode (loadLinked text 0) source)
     (hit : Link.AtPC text domain s fuel source t m) (abi : Args t pc sel)
     (small : sel.toNat < 15) (entry : DequeCaller domain v caller back)
     (arena : ArenaSpace domain v workspace slots width) (regs : CallRegisters v m workspace width file)
-    (machine : t 10 = v 10) (scratch : v 2-256 ≤ t 12 ∧ t 12+16 ≤ v 2)
+    (machine : t 10 = v 10) (scratch : t 12+16 ≤ v 2 ∧
+      (t 12+16 ≤ workspace ∨ workspace+workspaceSize slots width ≤ t 12))
     (endPtr : workspace+(4080+15*width) < 2^64) :
     Reads text domain s t pc m (some (file ⟨sel.toNat, small⟩)) := by
   have first := common.first image hit abi

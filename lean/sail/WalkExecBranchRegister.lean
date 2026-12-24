@@ -57,7 +57,7 @@ theorem CallRegisters.branchSource (regs : CallRegisters v m workspace width fil
   have := args.sp
   change t 12 = w 2-80-80+8 at dest
   exact code.read common image hit abi small entry arena current
-    (machine.trans call.machine) (by omega) endPtr
+    (machine.trans call.machine) (by have := arena.safe.1; omega) endPtr
 
 end Preflight
 

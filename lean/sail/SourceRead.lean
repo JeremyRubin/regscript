@@ -52,7 +52,8 @@ theorem Code.read (code : Code (loadLinked text 0) source)
     (entry : DequeCaller domain v caller back)
     (arena : ArenaSpace domain v workspace slots width) (regs : CallRegisters v m workspace width file)
     (memory : Banks domain m t pool lengths storage banks)
-    (machine : t 10 = v 10) (scratch : v 2-256 ≤ t 12 ∧ t 12+16 ≤ v 2)
+    (machine : t 10 = v 10) (scratch : t 12+16 ≤ v 2 ∧
+      (t 12+16 ≤ workspace ∨ workspace+workspaceSize slots width ≤ t 12))
     (endPtr : workspace+(4080+15*width) < 2^64) :
     Reads text domain s t pc m (value file banks ord sel) := by
   unfold value
