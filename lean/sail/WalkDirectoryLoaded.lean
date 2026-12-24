@@ -28,7 +28,7 @@ def poolBase (v : Registers) := v 2+8184
 def External (v : Registers) (size key : Nat) :=
   key+size ≤ v 2 ∨ v 2+10088 ≤ key
 
-structure Loaded (domain : Nat → Prop) (v : Registers) (m : RAM)
+structure LayoutFields (domain : Nat → Prop) (v : Registers) (m : RAM)
     (program : List UInt8) (origin addr : Nat) (bytes : List Nat)
     (dir : ReleaseControl.Directory) : Prop where
   source : Source domain v origin addr bytes program m
@@ -45,8 +45,18 @@ structure Loaded (domain : Nat → Prop) (v : Registers) (m : RAM)
   calls : readLE m 4 (v 2+10032) = 0
   arity : ∀ (i : Nat) (b : UInt8), (ReleaseControl.arities dir)[i]? = some b →
     readLE m 1 (row v i+26) = b.toNat
+
+structure Resolved (domain : Nat → Prop) (v : Registers) (m : RAM)
+    (program : List UInt8) (origin addr : Nat) (bytes : List Nat)
+    (dir : ReleaseControl.Directory) : Prop
+    extends LayoutFields domain v m program origin addr bytes dir where
   span : ∀ (i : Nat) (b : Nat × List UInt8), (dir.starts.2.zip dir.routines)[i]? = some b →
     readLE m 8 (row v i) = origin+b.1 ∧ readLE m 8 (row v i+8) = b.2.length
+
+structure Loaded (domain : Nat → Prop) (v : Registers) (m : RAM)
+    (program : List UInt8) (origin addr : Nat) (bytes : List Nat)
+    (dir : ReleaseControl.Directory) : Prop
+    extends Resolved domain v m program origin addr bytes dir where
   pointer : readLE m 8 (v 2+8) = origin+dir.starts.1
   length : readLE m 8 (v 2+16) = dir.main.length
 
