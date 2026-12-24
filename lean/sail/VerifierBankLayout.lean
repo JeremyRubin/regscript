@@ -1,6 +1,6 @@
 import VerifierPreflight
 import WalkExecRoute
-import WalkExecBatchVisit
+import WalkExecDriveRun
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -377,6 +377,19 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem exec_driver : WalkBatch.Preflight.DriverCode text routineScanSite walkStart batchId :=
   ⟨verifier_image, exec_entry, exec_return, exec_batch, batch_first, exec_exit, deque_exit⟩
+
+open WalkBatch.Preflight in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_resume {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {pc owner count : Nat} {program : List UInt8}
+    {cur : Suspended} {fs : List Suspended}
+    (out : AtStatus text domain s (dequeView caller) caller pc m routineScanSite owner 3)
+    (entry : DequeCaller domain (dequeView caller) caller pc)
+    (state : DriverState domain (dequeView caller) m (caller 11) program count cur fs) :
+    Driven text domain s (dequeView caller) caller pc m routineScanSite walkStart owner
+      batchId (caller 11) program count (drive program count fs cur) :=
+  out.run exec_driver entry state
 
 run_cmd auditExecution (allowPlatform := true)
 
