@@ -1,4 +1,4 @@
-import RegScript.Nano.Batch.Scope
+import RegScript.Nano.Mounted.Batch
 import RegScript.Nano.Batch.Regions
 import RegScript.Nano.Mounted.Values
 import RegScript.Nano.Storage.StoreRegister
@@ -11,37 +11,13 @@ namespace RegScript.NanoBase.MountedTrace
 open OperandFrame PresentedExecution TapeWalk ControlBranch ReleaseMachine WalkBatch CandidateProbe
 
 private abbrev cs := RawSpend.cells
-abbrev batchPorts (s : PresentedFrame.Shape) (extra : Nat) := PresentedWalk.batchPorts s 64 cs (workspace extra)
-
-def batchEffects (host : Host) (d : ReleaseControl.Directory) (routines : List ReleaseControl.Routine) (os : List Nat) (ifs : Nat) :
-    ReleaseBatch.Effects ReleaseMachine.State :=
-  let e := MountedRelease.effects host d
-  ⟨e.debit,e.peek,e.write,e.dispatch,fun id ord => ReleaseControl.invoke e routines (ord::os) ifs id⟩
-
 attribute [local irreducible] MeteredCall.Size PresentedScan.size StoreFrame.size
 
-private theorem localFrame (i : Input s extra) (main : i.borrowed=none) (refs os) (f g : Frame (M s extra)) (st : ReleaseMachine.State)
-    (h : holds i refs os f st) (same : ∀ j,(batchPorts s extra).scratch.localPin j=none → g j=f j) : holds i refs os g st := by
-  let w := workspace extra
-  let b := batchPorts s extra
-  have get {l} (p : Layout l (M s extra)) (keep : before p b.scratch) : p.get g=p.get f :=
-    funext fun j => same _ (keep j)
-  have vals := get (MountedSeed.store s extra) (WalkBatch.storeFree s 64 cs w)
-  have count := congrArg (StoreFrame.counters 64 cs).get vals
-  have meters : (PresentedWalk.counters s 64 cs w).get g=(PresentedWalk.counters s 64 cs w).get f := count
-  have ext := congrArg (fun v => (Product.right _ extra).get v)
-    (get (PresentedWalk.extension s 64 cs w) (before_symm _ _ (WalkBatch.extensionFree s 64 cs w)))
-  have external : (PresentedExecution.extension s cs extra).get g=(PresentedExecution.extension s cs extra).get f := ext
-  apply stateEffect s extra i refs os f g st st h (by rw [vals];exact h.1.values) h.1.fits (meters.trans h.1.counters) h.1.room rfl
-    (get _ (WalkBatch.mountedOutside s 64 cs w)) (by rw [external];exact h.1.context)
-    (fun j k bound => get _ (WalkBatch.fieldFree s 64 cs w j k bound))
-  intro slot used;rw [main] at used;contradiction
-
-private theorem rowWrite (i : Input s extra) (main : i.borrowed=none) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
+theorem rowUpdate (i : Input s extra) (main : i.borrowed=none) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
     (h : holds i refs os f st) (dst : Fin 15) (row : Frame Width) (fit : (BankProgram.decodeRow 520 row).length≤520) :
     let state := MountedSeed.store s extra
-    Option.Rel (holds i refs os) (some ((state.inside ((StoreFrame.store 64 cs).register dst)).put f row))
-      ((ReleaseMachine.write dst.val (BankProgram.decodeRow 520 row) st).map Prod.snd) := by
+    holds i refs os ((state.inside ((StoreFrame.store 64 cs).register dst)).put f row)
+      {st with registers := fun k => if k.val=dst.val then BankProgram.decodeRow 520 row else st.registers k} := by
   let w := workspace extra
   let state := MountedSeed.store s extra
   let r := (StoreFrame.store 64 cs).register dst
@@ -67,16 +43,20 @@ private theorem rowWrite (i : Input s extra) (main : i.borrowed=none) (refs os) 
     change reg.put f row (state.pin ((StoreFrame.counters 64 cs).pin j))=_
     simp only [Layout.put,away];rfl
   have ext := congrArg (fun z => (Product.right _ extra).get z) (get _ (PresentedWalk.extension_store s 64 cs w))
-  change Option.Rel _ (some g) ((ReleaseMachine.write dst.val v st).map Prod.snd)
-  rw [wrote,Option.map_some]
-  apply Option.Rel.some (stateEffect s extra i refs os f g st t h values (StoreFrame.after_write_fits 64 cs dst.val st t v h.1.fits wrote)
+  have ages : StoreFrame.Ages 64 cs (state.get g) t.ages := by
+    apply h.1.ages.keep
+    simp only [g,reg,Layout.inside_put,Layout.get_put]
+    funext j
+    have away := before_symm _ _ (StoreFrame.age_register 64 cs dst) j
+    simp only [Layout.get,Layout.put,r,away,state]
+  exact stateEffect s extra i refs os f g st t h ages rfl values (StoreFrame.after_write_fits 64 cs dst.val st t v h.1.fits wrote)
     (counter.trans h.1.counters) h.1.room rfl (get _ (PresentedWalk.scanned_store s 64 cs w)) (ext ▸ h.1.context)
-    (fun j k room => get _ (PresentedWalk.controlField_store s 64 cs w j k room)) _)
-  intro slot used;rw [main] at used;contradiction
+    (fun j k room => get _ (PresentedWalk.controlField_store s 64 cs w j k room))
+    (by intro slot used;rw [main] at used;contradiction)
 
-private theorem debited (host : Host) (d : ReleaseControl.Directory) (routines : List ReleaseControl.Routine) (os : List Nat) (ifs : Nat)
+private theorem debited (host : Host) (d : ReleaseControl.Directory) (invoke : ReleaseControl.Invoke ReleaseMachine.State) (os : List Nat) (ifs : Nat)
     (fuel dispatched : Nat) (st : ReleaseMachine.State) (small : dispatched≤1) :
-    WalkBatch.debit (batchEffects host d routines os ifs) fuel dispatched st=WalkMeter.chargeState st fuel dispatched := by
+    WalkBatch.debit (ReleaseControl.callEffects (MountedRelease.effects host d) invoke os ifs) fuel dispatched st=WalkMeter.chargeState st fuel dispatched := by
   change ((ReleaseMachine.debit fuel st).map Prod.snd).map (fun paid => if dispatched=0 then paid else {paid with dispatched:=paid.dispatched+1})=_
   by_cases funds : fuel≤st.remaining
   · by_cases count : dispatched=0 <;> simp [ReleaseMachine.debit,WalkMeter.chargeState,WalkMeter.paid,funds,count] <;> omega
@@ -85,13 +65,13 @@ private theorem debited (host : Host) (d : ReleaseControl.Directory) (routines :
 private theorem refineRun {x : Option α} {y : Option β} (ok : Option.Rel r x y) (more : ∀ a b,x=some a → r a b → q a b) : Option.Rel q x y := by
   cases ok with | none => exact .none | some h => exact .some (more _ _ rfl h)
 
-private theorem bill (i : Input s extra) (main : i.borrowed=none) (host : Host) (routines : List ReleaseControl.Routine)
+theorem bill (i : Input s extra) (main : i.borrowed=none) (host : Host) (invoke : ReleaseControl.Invoke ReleaseMachine.State)
     (refs os) (ifs : Nat) (f : Frame (M s extra)) (st : ReleaseMachine.State) (fuel dispatched : Nat) (h : holds i refs os f st)
     (limit : fuel<2^32) (count : dispatched≤1) :
     let p := batchPorts s extra
-    Option.Rel (fun g t => holds i refs os g t ∧ (∀ r:WalkBatch.Register,r.read p g=r.read p f) ∧
+    Option.Rel (fun g t => holds i refs os g t ∧
       ∀ c:BankCell 64 cs,(c.row p).get g=(c.row p).get f) (run (PresentedWalk.cost s 64 cs (workspace extra) fuel dispatched) f)
-      (WalkBatch.debit (batchEffects host i.directory routines os ifs) fuel dispatched st) := by
+      (WalkBatch.debit (ReleaseControl.callEffects (MountedRelease.effects host i.directory) invoke os ifs) fuel dispatched st) := by
   let p := batchPorts s extra
   let w := workspace extra
   have safe : BorrowedSafe i := by intro cell used;rw [main] at used;contradiction
@@ -106,7 +86,7 @@ private theorem bill (i : Input s extra) (main : i.borrowed=none) (host : Host) 
 
 private theorem getLift (x : Option α) (st : ReleaseMachine.State) : (liftM x : Op α) st=x.map (fun v => (v,st)) := by cases x <;> rfl
 
-private theorem peek (st : ReleaseMachine.State) (id age : Nat) :
+theorem batchPeek (st : ReleaseMachine.State) (id age : Nat) :
     (ReleaseMachine.peek id age st).map Prod.fst=(st.banks[id]?).bind (fun b => BankStorage.peek b.values age) := by
   cases found : st.banks[id]? with
   | none => simp [ReleaseMachine.peek,ReleaseMachine.bank,bind,StateT.bind,found]
@@ -115,58 +95,59 @@ private theorem peek (st : ReleaseMachine.State) (id age : Nat) :
     change ((BankStorage.peek b.values age).map (fun v => (v,st))).map Prod.fst=_
     cases BankStorage.peek b.values age <;> rfl
 
-private theorem mapLeft {x : Option α} {y : Option β} (h : Option.Rel r x y) (after : α → γ)
-    (effect : ∀ a b,r a b → q (after a) b) : Option.Rel q (x.map after) y := by
-  cases h with | none => exact .none | some good => exact .some (effect _ _ good)
+/-- Restore a subset of registers. The induction changes only the register
+function, preserving the result's banks, billing and cursor movements. -/
+private theorem restoreRows (i : Input s extra) (main : i.borrowed=none)
+    (refs os) (f g : Frame (M s extra)) (saved result : ReleaseMachine.State)
+    (old : holds i refs os f saved) (done : holds i refs os g result) (v : Nat) (rows : List (Fin 15)) :
+    holds i refs os (copied (reg (batchPorts s extra)) (fun r => v.testBit r.val) f g rows)
+      {result with registers := fun r => if v.testBit r.val ∨ r∉rows then result.registers r else saved.registers r} := by
+  induction rows with
+  | nil => simpa [copied] using done
+  | cons r rows ih =>
+    rw [copied]
+    split
+    · rename_i keep
+      have same : (fun j : Fin 15 => if v.testBit j.val ∨ j∉r::rows then result.registers j else saved.registers j) =
+          (fun j => if v.testBit j.val ∨ j∉rows then result.registers j else saved.registers j) := by
+        funext j
+        by_cases eq : j=r
+        · subst j;simp [keep]
+        · simp [eq]
+      rw [same]
+      exact ih
+    · rename_i take
+      let row := (reg (batchPorts s extra) r).get f
+      have dec : BankProgram.decodeRow 520 row=saved.registers r := old.1.values.reg r
+      have fit : (BankProgram.decodeRow 520 row).length≤520 := by
+        rw [dec]
+        have ok := old.1.fits
+        simp only [StoreFrame.fits,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true,List.mem_finRange,forall_const] at ok
+        exact ok.1.2 r
+      have changed := rowUpdate i main refs os _ _ ih r row fit
+      rw [dec] at changed
+      have same : (fun j : Fin 15 => if v.testBit j.val ∨ j∉r::rows then result.registers j else saved.registers j) =
+          (fun j => if j.val=r.val then saved.registers r else
+            if v.testBit j.val ∨ j∉rows then result.registers j else saved.registers j) := by
+        funext j
+        by_cases eq : j=r
+        · subst j;simp [take]
+        · have ne : j.val≠r.val := fun e => eq (Fin.ext e)
+          simp [ne,eq]
+      rw [same]
+      simp only [row,reg,batchPorts,PresentedWalk.batchPorts,MountedSeed.store] at changed ⊢
+      exact changed
 
-private theorem grid : cs≤2^32 := by decide
-
-attribute [local irreducible] RawSpend.cells PresentedFrame.size
-
-theorem batchRuntime (i : Input s extra) (main : i.borrowed=none) (routines : List ReleaseControl.Routine)
-    (host : Host) (ops : Arms (M s extra)) (refs os) (ifs : Nat) (bound : i.directory.routines.length≤255)
-    (invoke : ∀ f st id ord,holds i refs os f st → id<i.directory.routines.length →
-      WalkBatch.Register.ordinal.read (batchPorts s extra) f=ord →
-      Option.Rel (holds i refs os)
-        (eval (TapeWalk.invoke (ports s extra) ops (.index (visitOrdinal (batchPorts s extra).scratch)::refs) ifs id) f)
-        (ReleaseControl.invoke (MountedRelease.effects host i.directory) routines (ord::os) ifs id st)) :
-    Runtime (batchPorts s extra) (PresentedWalk.cost s 64 cs (workspace extra))
-      (scopedCall (batchPorts s extra) (fun id slot => TapeWalk.invoke (ports s extra) ops (.index slot::refs) ifs id)) (batchEffects host i.directory routines os ifs)
-      (holds i refs os) i.directory.routines.length := by
-  constructor
-  · exact bound
-  · exact WalkBatch.mountedOutside s 64 cs (workspace extra)
-  · exact PresentedWalk.scanned_store s 64 cs (workspace extra)
-  · exact WalkBatch.storeFree s 64 cs (workspace extra)
-  · exact fun f g st h free => localFrame i main refs os f g st h free
-  · exact fun f st fuel dispatched h small one => bill i main host routines refs os ifs f st fuel dispatched h small one
-  · intro f st dst row h fit
-    have good := rowWrite i main refs os f st h dst row fit
-    simp only [MountedSeed.store] at good
-    simp only [batchPorts,PresentedWalk.batchPorts,batchEffects,MountedRelease.effects,ReleaseInterpreter.effects]
-    exact good
-  · intro f st id age h
-    have represented := h.1.values
-    simp only [MountedSeed.store] at represented
-    have data : StoreHolds (StoreFrame.store 64 cs) ((batchPorts s extra).state.get f) st := by
-      simp only [batchPorts,PresentedWalk.batchPorts];exact represented
-    rw [cellAt_peek (batchPorts s extra) f st id age grid data h.1.fits]
-    simp only [batchEffects,MountedRelease.effects,ReleaseInterpreter.effects]
-    by_cases pos : 0≤age <;> simp only [pos,if_true,if_false] <;> first | rfl | exact (peek st id age.toNat).symm
-  · intro f st id ord h live numbered
-    let p := batchPorts s extra
-    have entered := invoke f st id ord h live numbered
-    rw [scopedCall_eq]
-    apply mapLeft entered
-    intro g t related
-    refine ⟨localFrame i main refs os g _ t related ?_,?_⟩
-    · intro j off
-      have free : (controls p).localPin j=none := by change (p.scratch.localPin j).bind _=none;rw [off];rfl
-      change (controls p).put g ((controls p).get f) j=g j
-      simp only [Layout.put,free]
-    · intro r
-      apply congrArg (fun v => (bits v).toNat)
-      change ((r.slot p).get ((controls p).put g ((controls p).get f)))=(r.slot p).get f
-      simp only [Register.slot,Layout.inside_get,Layout.get_put]
+theorem restoreResults (i : Input s extra) (main : i.borrowed=none) (host : Host)
+    (refs os) (f : Frame (M s extra)) (saved : ReleaseMachine.State)
+    (old : holds i refs os f saved) (rows : CallRows i f)
+    (j : Fin 255) (v : Nat) (lookup : i.directory.returns[j.val]?=some v)
+    (g : Frame (M s extra)) (result : ReleaseMachine.State) (done : holds i refs os g result) :
+    holds i refs os (copied (reg (batchPorts s extra)) (f ∘ mask (batchPorts s extra) j) f g (List.finRange _))
+      ((MountedRelease.effects host i.directory).restore v saved result) := by
+  rw [rows.mask j v lookup]
+  have restored := restoreRows i main refs os f g saved result old done v (List.finRange _)
+  simp only [List.mem_finRange,not_true_eq_false,or_false] at restored
+  exact restored
 
 end RegScript.NanoBase.MountedTrace
