@@ -32,9 +32,15 @@ private def execute : Expr → Option (Nat → Nat → Nat × Nat)
       (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int, unsigned int)"
         (.fn "rs_deque_op" "_Bool (Machine *, Reader *, unsigned int, unsigned int)")) [m,r,a,b]) => do
     let .load (.param "r" "Reader *") := r | none
-    let .load (.param "dst" "unsigned int") := b | none
-    guard (machine m && kindArg a)
-    return fun kind dst => (kind,dst)
+    guard (machine m)
+    match a,b with
+    | _,.load (.param "dst" "unsigned int") =>
+      guard (kindArg a)
+      return fun kind dst => (kind,dst)
+    | .load (.param "dst" "unsigned int"),_ =>
+      guard (kindArg b)
+      return fun kind dst => (dst,kind)
+    | _,_ => none
   | _ => none
 
 def decode : Stmt → Option Plan
