@@ -1,5 +1,10 @@
 import SailTruth
 import InputFinish
+import InputPrefixCall
+import InputPrefixRejectCode
+import InputWitnessCode
+import InputLoopCode
+import InputAuthLeafCode
 import InputSetupCode
 import InputDebit
 import PolicyDataCode
@@ -28,6 +33,46 @@ theorem input_calls :
     Replay.callTarget code 19 = some (address inputStart) ∧
     Replay.callTarget code (inputStart+280) = some (address (routineScanSite-365)) := by
   decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_prefix : Input.PrefixCode code inputStart := by
+  constructor <;> intro op w <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_pooled_prefix : Input.PooledPrefixCode code inputStart := by
+  constructor <;> first | (intro op w; rfl) | exact input_calls.1
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_prefix_reject : Input.PrefixRejectCode code inputStart := by
+  intro op w <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_count : Input.CountCode code inputStart := by
+  constructor <;> intro op w <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_loop : Input.LoopCode code inputStart := by
+  constructor <;> intro op w <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_select : Input.SelectCode code inputStart := by
+  constructor <;> intro op w <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_auth_leaf : Input.AuthLeafCode code inputStart := by
+  constructor <;> intro op w <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_auth : Input.AuthCode code inputStart := by
+  constructor <;> intro op w <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
