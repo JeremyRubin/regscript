@@ -106,8 +106,23 @@ theorem batch_literal : Batch.Literal code site (callee 75) := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 6000000 in
+theorem batch_cursor : Batch.Cursor code site (callee 58) := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro w; rfl
+  · intro w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 6000000 in
 theorem batch_arguments : Batch.ArgumentCode text site (callee 44) (callee 75) := by
-  refine ⟨layout, pop, batch_words, batch_uleb, batch_literal, batch_take, ?_⟩
+  refine ⟨layout, pop, batch_words, batch_uleb, batch_literal, batch_take, ?_, ⟨_, batch_cursor⟩⟩
   intro op w
   rfl
 
@@ -125,20 +140,8 @@ theorem batch_order : Batch.Order code site := by
 theorem batch_scan_code : Batch.ScanCode text site (callee 44) (callee 75) :=
   ⟨⟨replay_image, reader⟩, batch_scan, batch_arguments, batch_order⟩
 
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 6000000 in
-theorem batch_cursor : Batch.Cursor code site (callee 58) := by
-  constructor
-  · intro op w; rfl
-  · decide +kernel
-  · intro w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro w; rfl
-  · intro w; rfl
-  · decide +kernel
-  · intro w; rfl
-  · intro w; rfl
+theorem batch_scan_success : Batch.SuccessfulScan text site :=
+  first_id.batch batch_scan_code
 
 end
 

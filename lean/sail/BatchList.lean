@@ -1,6 +1,6 @@
 import BatchTable
 
-/-! A successful scan over any number of literal-only BATCH records,
+/-! A successful scan over any number of BATCH records,
 including the final ff and return through the original frame. -/
 namespace RegScript.RV64.SailProof.Batch
 
@@ -10,9 +10,6 @@ noncomputable section
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1500000
-
-def AllLiteral (calls : List ReleaseBatch.Call) :=
-  ∀ call ∈ calls, ∃ values : List Bytes, call.arguments = values.map Arg.literal
 
 /-- Include the terminating ID read and the return. The upper bound
 charges each routine ID once, even when the arity is zero. -/
@@ -31,7 +28,7 @@ theorem ScanCode.records (code : ScanCode text l reader take)
     (dir : Table domain v d p table m arities marks)
     (next : Next text domain s l v pc d fuel m (onWire more arities.length bs))
     (input : Operands domain v d p r.len m (bs.drop 1)) (suffix : bs <:+ r.unread memory)
-    (first : calls = [] → more = true) (plain : AllLiteral calls)
+    (first : calls = [] → more = true) (bindings : Bindings domain v d cursors m)
     (parsed : ReleaseBatch.records arities cursors marks k bs = some (.parsed calls rest)) :
     ∃ u a, Preserved v u ∧ u 10 = 1 ∧
       Link.AtPC text domain s (fuel + scanSteps calls) pc u a ∧
@@ -73,34 +70,59 @@ theorem ScanCode.records (code : ScanCode text l reader take)
         have earlier : marks call.id = false := by simpa using normal
         obtain ⟨u, b, active, flag, again, args, same⟩ :=
           code.visit batch scan stack dir next (bs := tail) input valid
-            (plain call (by simp)) earlier
+            bindings earlier
         have afterWire := (record_suffix valid).trans suffix
         obtain ⟨a, decision, data, _, kept⟩ := active.next (more := true) again code.byte
           code.args.ids code.args.pop flag stack (dir.keep same).count args live afterWire
-        have restPlain : AllLiteral cs := fun c mem => plain c (List.mem_cons_of_mem _ mem)
         obtain ⟨t, z, saved, status, hit, final, holds⟩ :=
-          ih ((dir.keep same).keep kept) decision data afterWire (fun _ => rfl) restPlain read
+          ih ((dir.keep same).keep kept) decision data afterWire (fun _ => rfl)
+            ((bindings.keep same).keep kept) read
         rw [scanSteps, ← Nat.add_assoc]
         exact ⟨t, z, saved, status, hit, final, fun i sp rd =>
           (holds i sp rd).trans ((kept i sp rd).trans (same i sp rd))⟩
 
 /-- Start at batch_visit on a fresh BATCH scan. The successful
 release parse includes at least one record and the terminator. -/
-theorem FromEntry.literalBatch (run : FromEntry text l)
-    (code : ScanCode text l reader take) {banks : Bytes} {b : ReleaseBatch.Batch}
-    (entry : Ready s v (ptr (l.start-36))) (ram : Covers s m domain)
-    (h : Batch.Call domain v m d pc) (sep : Separate v d p r.len)
-    (arg : Input domain (fromCaller v d) m memory r p arities.length false)
-    (batch : v 12 = 0x5d) (scan : v 13 = 1)
-    (dir : Table domain v d p table m arities marks)
-    (parsed : ReleaseBatch.read arities banks marks (r.unread memory) = some (.parsed b rest))
-    (plain : AllLiteral b.records) :
+def SuccessfulScan (text : List Nat) (l : Site) : Prop :=
+  ∀ {s : Cpu} {domain : Nat → Prop} {v : Registers} {m : RAM}
+    {pc d p table : Nat} {memory arities banks rest : Bytes}
+    {r : CSource.Reader} {marks : Nat → Bool} {b : ReleaseBatch.Batch},
+    Ready s v (ptr (l.start-36)) → Covers s m domain → Batch.Call domain v m d pc →
+    r.Live memory (2^64-1) → Operands domain v d p r.len m (r.unread memory) →
+    v 12 = 0x5d → v 13 = 1 → v 14 = 0 →
+    Table domain v d p table m arities marks → Bindings domain v d banks.length m →
+    ReleaseBatch.read arities banks marks (r.unread memory) = some (.parsed b rest) →
     ∃ u a, Preserved v u ∧ u 10 = 1 ∧
       Link.AtPC text domain s (36 + scanSteps b.records) pc u a ∧
       Operands domain v d p r.len a rest ∧
-      ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i := by
+      ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i
+
+theorem FromEntry.batch (run : FromEntry text l)
+    (code : ScanCode text l reader take) : SuccessfulScan text l := by
+  intro s domain v m pc d p table memory arities banks rest r marks b
+    entry ram h live data batch scan fresh dir bindings parsed
   have first : First domain v m d pc :=
     ⟨h, Or.inr (Or.inl batch), fun restore => by omega⟩
+  have sep := data.sep
+  have arg : Input domain (fromCaller v d) m memory r p arities.length false := by
+    have := h.top
+    have := h.fits 2
+    have := sep.reader
+    have count := dir.count
+    refine ⟨live, data.reader, data.header, fun _ => data.program, ?_, ?_, ?_, ?_, ?_⟩
+    · change base v+32 ≤ 2^64
+      omega
+    · exact fun i lo hi => h.stack i (by change base v+31 ≤ i at lo; omega)
+        (by change i < base v+31+1 at hi; omega)
+    · change base v+31 < v 11 ∨ v 11+24 ≤ base v+31
+      omega
+    · change v 14 &&& 1 = 0
+      rw [fresh]; decide
+    · intro next b loaded ordinary
+      have := count.field.stack
+      refine ⟨⟨count.field.fits, count.small, count.size, count.field.mapped⟩, count.field.cursor, ?_⟩
+      change d+1548 ≤ base v+31 ∨ base v+31 < d+1544
+      omega
   obtain ⟨_, _, nonempty, records⟩ := read_records parsed
   obtain ⟨a, done, pos, same⟩ := run entry ram first sep arg
   have steps : guardSteps v = 0 := by unfold guardSteps; rw [if_neg (by omega)]
@@ -121,7 +143,7 @@ theorem FromEntry.literalBatch (run : FromEntry text l)
       exact arg.operands sep wire (by simpa using pos) same
   obtain ⟨u, z, saved, status, hit, suffix, kept⟩ :=
     code.records batch scan h.stack arg.live (dir.keep same) next input (List.suffix_refl _)
-      (fun empty => (nonempty empty).elim) plain records
+      (fun empty => (nonempty empty).elim) (bindings.keep same) records
   exact ⟨u, z, saved, status, hit, suffix,
     fun i sp rd => (kept i sp rd).trans (same i sp rd)⟩
 

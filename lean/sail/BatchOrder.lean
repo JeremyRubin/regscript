@@ -209,23 +209,24 @@ theorem FromEntry.scanRecord (run : FromEntry text l)
     (layout : Scan (loadLinked text 0) l) (order : Order (loadLinked text 0) l)
     {reader take : Nat} (code : ArgumentCode text l reader take)
     {memory arities tail rest : Bytes} {r : CSource.Reader} {more : Bool}
-    {id n : UInt8} {table cursors : Nat} {values : List Bytes}
+    {id n : UInt8} {table cursors : Nat} {args : List Arg}
     (entry : Ready s v (SailProof.ptr (l.start-36))) (ram : Covers s m domain)
     (h : First domain v m d pc) (sep : Separate v d p r.len)
     (arg : Input domain (fromCaller v d) m memory r p arities.length more)
     (scan : v 13 = 1) (wire : r.unread memory = id :: tail)
     (ordinary : (more && id == 255) = false) (arity : arities[id.toNat]? = some n)
+    (bindings : Bindings domain v d cursors m)
     (fields : Arity domain v m d table id n)
     (definition : Definition domain v m (table + 32 * id.toNat))
-    (valid : readArgs cursors n.toNat tail = some (values.map Arg.literal, rest)) :
+    (valid : readArgs cursors n.toNat tail = some (args, rest)) :
     record arities cursors (r.unread memory) =
-      some (⟨id.toNat, values.map Arg.literal⟩, rest) ∧
+      some (⟨id.toNat, args⟩, rest) ∧
     ∃ b, Operands domain v d p r.len b rest ∧
       Scanned text domain s l v pc d (guardSteps v+73+151*n.toNat+8) b
         (Batch.marker v m (table + 32 * id.toNat) p) ∧
       ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → b i = m i := by
   obtain ⟨parsed, t, b, live, whereAt, suffix, hit, same⟩ :=
-    run.literals layout code entry ram h sep arg scan wire ordinary arity fields valid
+    run.arguments layout code entry ram h sep arg scan wire ordinary arity bindings fields valid
   obtain ⟨check, eq⟩ := definition.keep p same
   obtain ⟨u, state, status, next, branch⟩ :=
     order.check code.span.toImage hit live whereAt scan suffix check

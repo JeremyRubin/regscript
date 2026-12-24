@@ -1,4 +1,5 @@
 import BatchLiteral
+import BatchBank
 
 /-! The scan and the value writer join at the same arity reload.
 The argument index fits in a byte until the loop exits. -/
@@ -29,7 +30,7 @@ structure Iteration (text : List Nat) (domain : Nat → Prop) (s : Cpu) (l : Sit
 
 variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {l : Site}
   {v w : Registers} {pc d p len ptr fuel count take reader : Nat}
-  {n : UInt8} {m a : RAM} {bs rest value : Bytes}
+  {n : UInt8} {m a : RAM} {bs rest : Bytes} {arg : Arg}
 
 theorem Loop.advance (loop : Loop (loadLinked text 0) l) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (l.start+39) w m)
@@ -57,17 +58,18 @@ theorem Loop.advance (loop : Loop (loadLinked text 0) l) (image : Link.Image tex
   · rw [if_neg (by omega : ¬ t 22 ≥ n.toNat), if_neg zero]
     exact Link.Reaches.tail _ _ _ _
 
-/-- A successful literal in the parser forces both word reads, the
-literal selector and an in-bounds take. -/
-theorem PairResult.scanLiteral {index cursors : Nat}
+/-- Both forms consume the same two words. Literal arguments borrow
+a span, while bank arguments bind a cursor with no age access. -/
+theorem PairResult.scanArgument {index cursors c : Nat}
     (pair : PairResult text domain s l v index ptr pc d p len fuel a bs)
     (layout : Literal (loadLinked text 0) l take) (leaf : Link.Leaf text take rsTakeBytes)
     (ids : Layout (loadLinked text 0) l) (pop : Pop (loadLinked text 0) l)
     (stack : Mapped domain 176 (base v)) (scan : v 13 = 1)
-    (valid : readArg cursors bs = some (.literal value, rest)) :
+    (cursor : Cursor (loadLinked text 0) l c) (bindings : Bindings domain v d cursors a)
+    (valid : readArg cursors bs = some (arg, rest)) :
     ∃ u b, Active domain v pc d u b ∧ u 22 = index ∧ u 26 = ptr ∧
       Operands domain v d p len b rest ∧ Link.AtPC text domain s (fuel+148) (l.start+39) u b ∧
-      ∀ i, (i < v 11+16 ∨ v 11+24 ≤ i) → (i < base v+48 ∨ base v+64 ≤ i) → b i = a i := by
+      ∀ i, (i < v 11+16 ∨ v 11+24 ≤ i) → (i < base v+44 ∨ base v+64 ≤ i) → b i = a i := by
   cases first : u32 bs with
   | none => simp [readArg, first] at valid
   | some firstPair =>
@@ -87,10 +89,29 @@ theorem PairResult.scanLiteral {index cursors : Nat}
           obtain ⟨input, _, _, u, live, idx, desc, hit⟩ := result
           rw [if_neg (by omega : v 13 ≠ 0)] at hit
           obtain ⟨_, rfl⟩ := Prod.mk.inj (Option.some.inj valid)
-          exact ⟨u, _, live, idx, desc, input, hit, subspan_outside _ _ _ _ _ _⟩
+          exact ⟨u, _, live, idx, desc, input, hit,
+            fun i rd sp => subspan_outside _ _ _ _ _ _ i rd (by omega)⟩
         · contradiction
-      · rw [(pair.bank layout leaf.toImage stack first zero second).1] at valid
-        split at valid <;> cases valid
+      · obtain ⟨eq, input, length, u, live, idx, desc, sel, hit⟩ :=
+          pair.bank layout leaf.toImage stack first zero second
+        rw [eq] at valid
+        split at valid
+        · rename_i ok
+          obtain ⟨_, rfl⟩ := Prod.mk.inj (Option.some.inj valid)
+          have step := cursor.run leaf.toImage ids pop hit live stack bindings scan sel zero length
+          rw [if_pos ok] at step
+          obtain ⟨t, active, index, ptr, done⟩ := step
+          refine ⟨t, _, active, index.trans idx, ptr.trans desc, input.keep ?_, ?_,
+            fun i _ sp => bankWrite_outside _ _ _ _ i (by omega)⟩
+          · intro i inside
+            have top := live.frame.top
+            rw [live.sp] at top
+            have := input.sep.reader
+            have := input.sep.program
+            exact bankWrite_outside _ _ _ _ i (by omega)
+          · rw [show fuel+148 = 8+(fuel+120+20) by omega]
+            exact done.weaken 8
+        · contradiction
 
 structure ArgumentCode (text : List Nat) (l : Site) (reader take : Nat) : Prop where
   ids : Layout (loadLinked text 0) l
@@ -100,57 +121,58 @@ structure ArgumentCode (text : List Nat) (l : Site) (reader take : Nat) : Prop w
   literal : Literal (loadLinked text 0) l take
   span : Link.Leaf text take rsTakeBytes
   loop : Loop (loadLinked text 0) l
+  cursor : ∃ c, Cursor (loadLinked text 0) l c
 
-theorem Iteration.literal {cursors : Nat}
+theorem Iteration.argument {cursors : Nat}
     (atArg : Iteration text domain s l v pc d ptr fuel (count+1) n w m)
     (code : ArgumentCode text l reader take) (input : Operands domain v d p len m bs)
     (stack : Mapped domain 176 (base v)) (scan : v 13 = 1)
-    (field : Field domain v 1 (ptr+26)) (valid : readArg cursors bs = some (.literal value, rest)) :
+    (bindings : Bindings domain v d cursors m)
+    (field : Field domain v 1 (ptr+26)) (valid : readArg cursors bs = some (arg, rest)) :
     ∃ t b, Iteration text domain s l v pc d ptr (fuel+151) count n t b ∧
       Operands domain v d p len b rest ∧
       ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → b i = m i := by
   have hit := atArg.hit
   rw [if_neg (by omega : count+1 ≠ 0)] at hit
   obtain ⟨a, pair, words⟩ := code.words.run code.uleb code.ids code.pop hit atArg.live input
-  obtain ⟨u, b, live, idx, desc, after, reload, span⟩ :=
-    pair.scanLiteral code.literal code.span code.ids code.pop stack scan valid
+  obtain ⟨c, cursor⟩ := code.cursor
+  have top := atArg.live.frame.top
+  rw [atArg.live.sp] at top
+  have bank := bindings.keep (a := a) (fun i sp rd => words i rd (by omega))
+  obtain ⟨u, b, live, idx, desc, after, reload, changed⟩ :=
+    pair.scanArgument code.literal code.span code.ids code.pop stack scan cursor bank valid
   have same : ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → b i = m i := by
-    have top := live.frame.top
-    rw [live.sp] at top
-    exact fun i away rd => (span i rd (by omega)).trans (words i rd (by omega))
+    exact fun i away rd => (changed i rd (by omega)).trans (words i rd (by omega))
   obtain ⟨t, next⟩ := code.loop.advance code.span.toImage reload live (desc.trans atArg.location)
     (count := count) (n := n) (by rw [idx]; exact atArg.index) field
     ((field.read same).trans atArg.arity)
   exact ⟨t, b, next, after, same⟩
 
-/-- A successful all-literal suffix takes at most 151 instructions
-per argument, including both ULEB calls, rs_take and the back edge. -/
-theorem Iteration.literals {cursors : Nat} {values : List Bytes}
+/-- A successful argument suffix takes at most 151 instructions
+per argument, including both ULEB calls, rs_take or rs_cursor, and the back edge. -/
+theorem Iteration.arguments {cursors : Nat} {args : List Arg}
     (atArg : Iteration text domain s l v pc d ptr fuel count n w m)
     (code : ArgumentCode text l reader take) (input : Operands domain v d p len m bs)
     (stack : Mapped domain 176 (base v)) (scan : v 13 = 1)
+    (bindings : Bindings domain v d cursors m)
     (field : Field domain v 1 (ptr+26))
-    (valid : readArgs cursors count bs = some (values.map Arg.literal, rest)) :
+    (valid : readArgs cursors count bs = some (args, rest)) :
     ∃ t b, Iteration text domain s l v pc d ptr (fuel+151*count) 0 n t b ∧
       Operands domain v d p len b rest ∧
       ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → b i = m i := by
-  induction count generalizing fuel w m bs values with
+  induction count generalizing fuel w m bs args with
   | zero =>
     simp only [readArgs, Option.some.injEq, Prod.mk.injEq] at valid
     rw [← valid.2]
     exact ⟨w, m, atArg, input, fun _ _ _ => rfl⟩
   | succ count ih =>
     simp only [readArgs, bind, Option.bind_eq_some_iff, Prod.exists] at valid
-    obtain ⟨arg, tail, first, args, after, others, last⟩ := valid
-    obtain ⟨eq, rfl⟩ := Prod.mk.inj (Option.some.inj last)
-    cases values with
-    | nil => cases eq
-    | cons value values =>
-      obtain ⟨rfl, rfl⟩ := List.cons.inj eq
-      obtain ⟨u, a, next, data, same⟩ := atArg.literal code input stack scan field first
-      obtain ⟨t, b, done, final, kept⟩ := ih next data others
-      rw [Nat.mul_succ, ← Nat.add_assoc, Nat.add_right_comm fuel _ 151]
-      exact ⟨t, b, done, final, fun i sp rd => (kept i sp rd).trans (same i sp rd)⟩
+    obtain ⟨a, tail, first, _, _, others, last⟩ := valid
+    cases last
+    obtain ⟨u, b, next, data, same⟩ := atArg.argument code input stack scan bindings field first
+    obtain ⟨t, z, done, final, kept⟩ := ih next data (bindings.keep same) others
+    rw [Nat.mul_succ, ← Nat.add_assoc, Nat.add_right_comm fuel _ 151]
+    exact ⟨t, z, done, final, fun i sp rd => (kept i sp rd).trans (same i sp rd)⟩
 
 end
 

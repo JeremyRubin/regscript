@@ -65,15 +65,13 @@ theorem ScanCode.visit (code : ScanCode text l reader take)
     (next : Next text domain s l v pc d fuel m (.routine id))
     (input : Operands domain v d p len m bs)
     (valid : record arities cursors (id :: bs) = some (call, rest))
-    (plain : ∃ values : List Bytes, call.arguments = values.map Arg.literal) (earlier : marks call.id = false) :
+    (bindings : Bindings domain v d cursors m) (earlier : marks call.id = false) :
     ∃ u b, Active domain v pc d u b ∧ u 20 &&& 1 = 1 ∧
       Link.AtPC text domain s (fuel+(48+151*call.arguments.length)) l.start u b ∧
       Operands domain v d p len b rest ∧
       ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → b i = m i := by
   obtain ⟨n, selected, ident, parsed, length⟩ := unpack valid
   obtain ⟨fields, order, eq⟩ := dir.lookup id n selected
-  obtain ⟨values, literal⟩ := plain
-  rw [literal] at parsed
   rw [ident] at earlier
   obtain ⟨w, state, chosen, start⟩ := next
   obtain ⟨t, ctx, ptr, indexed⟩ := code.scan.lookup code.byte.toImage start chosen state
@@ -85,7 +83,7 @@ theorem ScanCode.visit (code : ScanCode text l reader take)
   have args := code.scan.readArity code.byte.toImage
     (indexed.then_tail code.byte.toImage (by decide) bypass) ctx ptr fields.field fields.value
   obtain ⟨r, b, live, whereAt, suffix, hit, same⟩ :=
-    args.literals code.args input stack scan fields.field fields.value parsed
+    args.scan code.args input stack scan bindings fields.field fields.value parsed
   obtain ⟨check, mark⟩ := order.keep p same
   obtain ⟨u, active, status, more, branch⟩ :=
     code.order.check code.byte.toImage hit live whereAt scan suffix check

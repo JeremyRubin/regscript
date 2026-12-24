@@ -43,9 +43,11 @@ both layouts check the descriptor and arity branches for
 [scan](../../lean/sail/BatchScan.lean) and
 [execution](../../lean/sail/BatchExecute.lean), including the inlined
 dispatch debit, zero-budget return and RESTORE mask store.
-The [literal loop](../../lean/sail/BatchRecord.lean) uses the checked
-ULEB32 and span readers. Relocation hints propose the reader
-addresses. Lean checks each call target and each reader body. The caller
+Both links prove the [successful BATCH scan](../../lean/sail/BatchList.lean)
+through the terminator and caller return. The loop uses the checked
+ULEB32 and span readers and the null-age path through `rs_cursor`.
+Relocation hints propose callee addresses. Lean checks each target
+and the instructions used in its body. The caller
 supplies the ABI and mapped memory. Equivalence of
 the entire programs and correctness of the symbol names remain open.
 

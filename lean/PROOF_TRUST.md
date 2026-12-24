@@ -178,16 +178,22 @@ The following paths have proofs of execution for their stated inputs.
   mask store. The debit agrees with the imported C helper.
   [Argument word reads](sail/BatchPair.lean) cover either failure
   return. [Literal handling](sail/BatchLiteral.lean) covers the
-  length guard, truncation and borrowing. Given a successful parse
-  with only literal arguments, the [scan loop](sail/BatchRecord.lean)
-  reaches the definition-order check with the same unread suffix.
+  length guard, truncation and borrowing. [Bank arguments](sail/BatchBank.lean)
+  in scan mode use a null age pointer. The proof assumes that the
+  cursor count agrees with the release parser's bank list length,
+  is at most 255 and has a mapped binding byte per slot. Only the
+  count affects scan acceptance. The binding byte goes to scratch.
+  The [scan loop](sail/BatchRecord.lean) reaches the definition-order
+  check with the same unread suffix as a successful argument parse.
   [Definition order](sail/BatchOrder.lean) compares the loaded
   addresses and reaches the next ID or returns the corresponding
   status through the saved caller. The caller must supply the field
   layout and connect the address comparison to the program directory.
-  The [list proof](sail/BatchList.lean) covers a successfully parsed
-  literal-only BATCH scan through the terminator and caller return.
-  This leaves bank access and per-argument execution open.
+  [`batch_scan_success`](sail/VerifierBatch.lean) covers the
+  [successful list case](sail/BatchList.lean) through the terminator
+  and caller return, including mixed bank and literal arguments.
+  The full list theorem assumes a successful parse. It does not
+  establish the converse or the execution-mode argument loop.
 
 The rest of the verifier, host callbacks and the complete decoder
 remain outside these path proofs. The assumption that read-only data

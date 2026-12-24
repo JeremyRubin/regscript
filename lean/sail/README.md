@@ -338,15 +338,19 @@ cursor advanced through the failing read. A second-word failure
 retains the first value. [Selector zero](BatchLiteral.lean) checks the
 520-byte limit and runs `rs_take`. Truncation leaves the cursor at the
 payload start. A valid span advances to the next scan iteration or
-the execution debit. A bank selector reaches the cursor path.
+the execution debit. [A nonzero selector](BatchCursor.lean) calls
+`rs_cursor`. In scan mode it bounds the selector by twice the cursor
+count, writes the selected bank byte into the 32-bit output slot and
+[returns without reading the age arena](BatchBank.lean). A selector
+over the limit returns failure to the caller without writing the slot.
 
-[`Batch.FromEntry.literals`](BatchRecord.lean) composes the scan from
-function entry through a successfully parsed all-literal record,
+[`Batch.FromEntry.arguments`](BatchRecord.lean) composes the scan from
+function entry through a successfully parsed record,
 including arity zero. It proves the exact suffix, the write footprint
 and arrival at the definition-order check. The bound is
 `guardSteps + 73 + 151 * arity` instructions. [The induction](BatchLoop.lean)
-rechecks the descriptor byte after every argument. Bank access and
-execution of the per-argument debit and write remain open.
+rechecks the descriptor byte after every argument. Execution of age
+updates, bank value reads, the argument debit and value write remains open.
 
 [`Batch.FromEntry.scanRecord`](BatchOrder.lean) continues through the
 definition-order check. Only a call inside a definition loads the
@@ -356,10 +360,13 @@ a BATCH continues at the ID read with bit zero of `s4` set. The
 definition byte and any needed body pointer must be mapped and
 disjoint from the stack and cursor.
 
-[`Batch.FromEntry.literalBatch`](BatchList.lean) starts at function
-entry for a fresh BATCH scan whose release parse succeeds with only
-literal arguments. Given the [directory layout](BatchTable.lean) and
-agreement on definition order, induction over `records` links every
+[`batch_scan_success`](VerifierBatch.lean) proves
+[`Batch.SuccessfulScan`](BatchList.lean) for the release link. The
+replay study checks the same statement on the reordered image.
+It starts at function entry for a fresh BATCH scan whose release
+parse produces a list of records. Arguments can mix literals and
+bank selectors. Given the [directory layout](BatchTable.lean), cursor
+bindings and agreement on definition order, induction over `records` links every
 [continuation](BatchNext.lean) to the same allocation. The terminator
 returns 1 to the original caller with the exact parsed suffix and
 all bytes outside the stack frame and cursor unchanged. The upper

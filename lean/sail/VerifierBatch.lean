@@ -84,8 +84,23 @@ theorem batch_literal : Batch.Literal code batchId 3198 := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 6000000 in
+theorem batch_cursor : Batch.Cursor code batchId 3378 := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro w; rfl
+  · intro w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 6000000 in
 theorem batch_arguments : Batch.ArgumentCode text batchId 3228 3198 := by
-  refine ⟨batch_layout, batch_pop, batch_words, uleb_leaf, batch_literal, take_leaf, ?_⟩
+  refine ⟨batch_layout, batch_pop, batch_words, uleb_leaf, batch_literal, take_leaf, ?_, ⟨_, batch_cursor⟩⟩
   intro op w
   rfl
 
@@ -103,20 +118,8 @@ theorem batch_order : Batch.Order code batchId := by
 theorem batch_scan_code : Batch.ScanCode text batchId 3228 3198 :=
   ⟨byte_leaf, batch_scan, batch_arguments, batch_order⟩
 
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 6000000 in
-theorem batch_cursor : Batch.Cursor code batchId 3378 := by
-  constructor
-  · intro op w; rfl
-  · decide +kernel
-  · intro w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro w; rfl
-  · intro w; rfl
-  · decide +kernel
-  · intro w; rfl
-  · intro w; rfl
+theorem batch_scan_success : Batch.SuccessfulScan text batchId :=
+  batch_first.batch batch_scan_code
 
 run_cmd auditExecution (allowPlatform := true)
 
