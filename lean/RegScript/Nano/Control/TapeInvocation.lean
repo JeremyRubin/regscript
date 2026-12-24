@@ -50,11 +50,11 @@ end
 scanner builds in isolation, including every local opcode site. -/
 theorem routine (d : Directory) (program : Bytes) (pc len : Nat) (code : List Instr)
     (room : pc+len≤program.length)
-    (ok : ProgramTokens.range (source d true program) true len pc len ⟨0,0⟩ []=.code code) :
-    ReleaseControl.routine d ((program.drop pc).take len)=
+    (ok : ProgramTokens.range (source d (some pc) program) true len pc len ⟨0,0⟩ []=.code code) :
+    ReleaseControl.routine d (pc,(program.drop pc).take len)=
       some ⟨ScanOffsets.code pc code,RoutineDepth.bounds (traceList ⟨0,0⟩ code)⟩ := by
-  rw [ProgramTokens.window_eq d true program pc len room] at ok
-  have parsed := ScanOffsets.window_eq d true program pc len room
+  erw [ProgramTokens.window_eq d (some pc) program pc len room] at ok
+  have parsed := ScanOffsets.window_eq d (some pc) program pc len room
   rw [ok] at parsed
   simp only [ScanOffsets.parsed,Scanner.frame_eq] at parsed
   simp only [ReleaseControl.routine,ReleaseControl.routineUsing,←parsed,pure,traceOffset]
@@ -67,22 +67,22 @@ theorem selectWord (pins : Fin w → Fin m) (cap value : Nat) (k : Nat → Plan 
   change (if readWord f pins≤cap then eval (k (readWord f pins)) f else none)=_
   rw [val,if_pos fits]
 
-/-- A decoded CALL and each BATCH visit enter the same directory window
+/-- A decoded CALL and each BATCH record enter the same directory window
 on the shared frame. The active depth check includes untaken arms.
-The release routine reads local opcode offsets and cannot call back. -/
+The release routine reads local opcode offsets while nested calls start in their own body. -/
 theorem invoke (d : Directory) (program : Bytes) (p : Pins n m) (a : Arms m)
-    (e : Effects σ) (defs : List Routine) (rel : Relation m σ) (id : Fin 255)
+    (e : Effects σ) (defs : List Routine) (fuel : Nat) (rel : Relation m σ) (id : Fin 255)
     (pc len : Nat) (code : List Instr) (refs : Ordinals m) (os : List Nat) (ifs : Nat)
     (f : Frame m) (s : σ) (rep : rel refs os f s)
     (start : readWord f (p.routineStart id)=pc) (size : readWord f (p.routineLength id)=len)
     (inside : pc+len≤program.length) (physical : pc+len≤n) (cap : refs.length≤RoutineDepth.repeatLimit ∧ ifs≤RoutineDepth.conditionalLimit)
-    (selected : defs[id.val]?=ReleaseControl.routine d ((program.drop pc).take len))
-    (admitted : ProgramTokens.range (source d true program) true len pc len ⟨0,0⟩ []=.code code)
-    (effects : EffectsAt p a true false (source d false program) pc (fun _ _ _ => reject)
-      (relative pc (e.callee id.val)) (fun _ _ _ _ => none) rel allow)
+    (selected : defs[id.val]?=ReleaseControl.routine d (pc,(program.drop pc).take len))
+    (admitted : ProgramTokens.range (source d (some pc) program) true len pc len ⟨0,0⟩ []=.code code)
+    (effects : EffectsAt p a true false (source d none program) pc (TapeWalk.invoke p a fuel)
+      (relative pc (e.callee id.val)) (ReleaseControl.invokeFuel e defs fuel) rel allow)
     (scope : AtomPath.Covers allow os code) :
-    Option.Rel (rel refs os) (run (lower (TapeWalk.invoke p a refs ifs id)) f)
-      (ReleaseControl.invoke e defs os ifs id s) := by
+    Option.Rel (rel refs os) (run (lower (TapeWalk.invoke p a (fuel+1) refs ifs id)) f)
+      (ReleaseControl.invokeFuel e defs (fuel+1) os ifs id s) := by
   have lens := effects.length _ _ _ _ rep
   have table := effects.loaded _ _ _ _ rep
   change p.definition.get f=_ at table
@@ -90,7 +90,7 @@ theorem invoke (d : Directory) (program : Bytes) (p : Pins n m) (a : Arms m)
     selectWord _ _ _ _ _ size (by omega),eval,eval]
   dsimp only [ProgramFrame.checkDepthRun]
   rw [CallDepth.check_eq _ _ _ _ _ _ _ _ admitted physical cap table]
-  rw [ReleaseControl.invoke,selected,routine d program pc len code inside admitted]
+  rw [ReleaseControl.invokeFuel,selected,routine d program pc len code inside admitted]
   simp only [Option.bind_some,bind]
   let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
   by_cases fit : peak.loops+refs.length≤RoutineDepth.repeatLimit ∧ peak.branches+ifs≤RoutineDepth.conditionalLimit
