@@ -1,7 +1,6 @@
 import VerifierPackedPolicy
 import VerifierWalkIf
-import WalkPreflightMain
-import WalkRoutineScan
+import WalkDirectoryCode
 
 /-! The linked packed preflight step and both inlined scan loops. -/
 namespace RegScript.RV64.SailProof
@@ -57,6 +56,20 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem routine_scan : WalkBatch.Preflight.RoutineCode code routineScanSite walkStart :=
   ⟨routine_loop, by intro op w; rfl⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem directory_loop : WalkBatch.Preflight.DirectoryLoop code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

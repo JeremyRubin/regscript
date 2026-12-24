@@ -17,8 +17,7 @@ import WalkPolicyScan
 import WalkLongScan
 import WalkBankScan
 import WalkIfScan
-import WalkPreflightMain
-import WalkRoutineCode
+import WalkDirectoryCode
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -876,6 +875,20 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem routine_scan : WalkBatch.Preflight.RoutineCode code routineScanSite walkStart :=
   ⟨routine_loop, by intro op w; rfl⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem directory_loop : WalkBatch.Preflight.DirectoryLoop code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 end
 
