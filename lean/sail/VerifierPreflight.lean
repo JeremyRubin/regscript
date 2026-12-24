@@ -1,7 +1,7 @@
 import VerifierPackedPolicy
 import VerifierWalkIf
 import WalkPreflightMain
-import WalkRoutineCode
+import WalkRoutineScan
 
 /-! The linked packed preflight step and both inlined scan loops. -/
 namespace RegScript.RV64.SailProof
