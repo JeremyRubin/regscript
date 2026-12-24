@@ -20,6 +20,8 @@ inductive Reply (domain : Nat → Prop) (callback : Nat) (ok : Bool) (owner : Na
       Reply domain callback ok owner w u m callback m
   | fill {pc} : Link.FillCall domain w pc → u 10 = w 10 →
       Reply domain callback ok owner w u m 49153 (Link.fillBytes m (w 10) (w 11) (w 12))
+  | move {pc} : Link.MoveCall domain w pc → u 10 = w 10 →
+      Reply domain callback ok owner w u m 49154 (Link.moveBytes m (w 10) (w 11) (w 12))
   | allocate {zero n contents} : ArenaRequest w routineScanSite n zero → u 10 = owner →
       owner ≠ 0 → owner+n < 2^64 → Mapped domain n owner →
       Reply domain callback ok owner w u m (allocPC zero) (allocationRAM m zero owner n contents)
@@ -66,6 +68,17 @@ theorem Delivers.fills (run : Link.ThroughFills text domain post s)
   | call hit valid _ ih =>
     obtain ⟨back, ready, covered⟩ := valid.resume hit
     apply Delivers.call hit (.fill valid rfl) ready covered (.refl _)
+    rw [valid.link] at ready
+    exact ih back _ ready covered (.refl _)
+
+theorem Delivers.moves (run : Link.ThroughMoves text domain post s)
+    (resume : ∀ cpu, post cpu → Delivers domain callback ok owner cpu goal) :
+    Delivers domain callback ok owner s goal := by
+  induction run with
+  | done h => exact resume _ h
+  | call hit valid _ ih =>
+    obtain ⟨back, ready, covered⟩ := valid.resume hit
+    apply Delivers.call hit (.move valid rfl) ready covered (.refl _)
     rw [valid.link] at ready
     exact ih back _ ready covered (.refl _)
 
