@@ -88,8 +88,8 @@ theorem Active.next (state : Active domain v pc d w m)
   · cases choice : onWire more count bs with
     | routine id =>
       rw [choice] at result
-      obtain ⟨_, u, keep, code, t, rest, done⟩ := result
-      refine ⟨u, (state.move keep.fixed).store ?_, code, t, steps.append rest, done⟩
+      obtain ⟨_, u, keep, code, status, t, rest, done⟩ := result
+      refine ⟨u, (state.move (keep.fixed (status.trans state.success.symm))).store ?_, code, t, steps.append rest, done⟩
       intro i inside
       exact same i (by omega) (by omega)
     | invalid | complete =>

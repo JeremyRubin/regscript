@@ -114,7 +114,7 @@ theorem dispatchId {text : List Nat} {l : Site} {s : Cpu} {r : Reader} {memory :
     | routine id => exact ⟨valid_id eq, eq ▸ chosen⟩
     | invalid | complete =>
       rw [eq] at chosen
-      obtain ⟨w, keep, status, hit⟩ := chosen
+      obtain ⟨w, keep, status, _, hit⟩ := chosen
       obtain ⟨u, saved, same, ret⟩ := finish leaf.toImage pop (frame.afterRead outside) keep hit
       exact ⟨u, saved, same.trans status, ret⟩
   refine ⟨a, ?_⟩

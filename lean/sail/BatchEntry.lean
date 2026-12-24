@@ -204,18 +204,32 @@ private theorem control_words (h : First domain v m d pc) :
     read_disjoint _ _ _ _ _ _ (by omega), read_store _ _ _ _ (by split <;> decide)]
   exact ⟨rfl, rfl⟩
 
+private theorem selected {u w : Registers} {m : RAM}
+    (frame : Saved domain u v m pc) (sp : u 2 = base v) (rd : u 8 = v 11)
+    (machine : u 9 = v 10) (mode : u 19 = v 13)
+    (batch : u 23 = if v 12 = 0x5d then 1 else 0) (pool : u 24 = d)
+    (scan : v 13 = 1 → ScanFlags u) (exec : v 13 = 0 → ExecFlags v u)
+    (mask : readLE m 8 (base v+8) = 32767)
+    (single : readLE m 8 (base v+16) = if v 12 = 0x5d then 0 else 1)
+    (keep : Stable u w) (status : w 18 = 1) : Active domain v pc d w m := by
+  have first : Active domain v pc d (put u 18 1) m :=
+    ⟨frame.status, sp, rd, machine, mode, batch, pool, scan,
+      fun e => ⟨(exec e).charge, (exec e).restore, (exec e).age⟩, mask, rfl, single⟩
+  have fixed : Stable (put u 18 1) w := by
+    intro i quiet link other
+    rw [keep i quiet link other, put, if_neg other]
+  exact first.move (fixed.fixed status)
+
 private theorem active {w : Registers} {a : RAM}
     (h : First domain v m d pc) (sep : Separate v d p r.len)
-    (keep : Stable (prepared rv (init v d)) w)
+    (keep : Stable (prepared rv (init v d)) w) (status : w 18 = 1)
     (same : ∀ i, (i < v 11+16 ∨ v 11+24 ≤ i) → i ≠ base v+31 → a i = locals v d m i) :
     Active domain v pc d w a := by
   have rd : prepared rv (init v d) 8 = v 11 := Nat.mod_eq_of_lt (h.fits 11)
   obtain ⟨batch, scan, exec⟩ := controls h
   obtain ⟨mask, single⟩ := control_words h
-  have initState : Active domain v pc d (prepared rv (init v d)) (locals v d m) :=
-    ⟨(frame_ok h sep.reader).toSaved, rfl, rd, Nat.mod_eq_of_lt (h.fits 10),
-      Nat.mod_eq_of_lt (h.fits 13), batch, rfl, scan, exec, mask, single⟩
-  apply (initState.move keep.fixed).store
+  apply (selected (frame_ok h sep.reader).toSaved rfl rd (Nat.mod_eq_of_lt (h.fits 10))
+    (Nat.mod_eq_of_lt (h.fits 13)) batch rfl scan exec mask single keep status).store
   intro i inside
   have := sep.reader
   have := h.top
@@ -255,8 +269,8 @@ theorem firstId (leaf : Link.Leaf text l.reader rsByteBytes)
   · cases eq : onWire more count (r.unread memory) with
     | routine id =>
       rw [eq] at done
-      obtain ⟨small, w, keep, value, t, moreSteps, final⟩ := done
-      exact ⟨small, w, value, active (r := r) h sep keep same,
+      obtain ⟨small, w, keep, value, status, t, moreSteps, final⟩ := done
+      exact ⟨small, w, value, active (r := r) h sep keep status same,
         (keep 20 rfl (by decide) (by decide)).trans (Nat.mod_eq_of_lt (h.fits 14)),
         t, steps.append moreSteps, final⟩
     | invalid | complete =>

@@ -44,7 +44,7 @@ def result : Decision → Nat
 routine descriptor. The caller can tell the two apart by PC. -/
 def Reached (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (l : Site) (v : Registers) (a : RAM) (d : Decision) :=
-  ∃ u, Stable v u ∧ u 10 = result d ∧
+  ∃ u, Stable v u ∧ u 10 = result d ∧ u 18 = (if d = .invalid then 0 else 1) ∧
     Link.AtPC text domain s 28 (nextPC l d) u a
 
 structure Directory (domain : Nat → Prop) (a : RAM) (base count : Nat) : Prop where
@@ -60,11 +60,12 @@ private theorem invalid {fuel : Nat} (image : Link.Image text)
   have run := atFail.then_tail image (by decide) (layout.fail w)
   have done := run.weaken (26-fuel)
   rw [show 26-fuel+(fuel+2) = 28 by omega] at done
-  exact ⟨_, (keep.write 18 0 (by decide)).write 10 0 (by decide), rfl, done⟩
+  exact ⟨_, (keep.write 18 0 (by decide)).write 10 0 (by decide), rfl, rfl, done⟩
 
 private theorem lookup (image : Link.Image text) (layout : Layout (loadLinked text 0) l)
     (ready : Link.AtPC text domain s 24 (l.start+12) w a) (keep : Stable v w)
-    (b : UInt8) (id : w 10 = b.toNat) (dir : Directory domain a (v 24) count) :
+    (b : UInt8) (id : w 10 = b.toNat) (success : w 18 = 1)
+    (dir : Directory domain a (v 24) count) :
     Reached text domain s l v a (if b.toNat < count then .routine b else .invalid) := by
   let t := put w 11 count
   have step : Link.AtPC text domain s 26 (if b.toNat ≥ count then l.reject else l.start+14) t a := by
@@ -86,7 +87,7 @@ private theorem lookup (image : Link.Image text) (layout : Layout (loadLinked te
   by_cases fits : b.toNat < count
   · rw [if_neg (by omega)] at step
     rw [if_pos fits]
-    exact ⟨t, fixed, id, step.weaken 2⟩
+    exact ⟨t, fixed, id, success, step.weaken 2⟩
   rw [if_pos (by omega)] at step
   rw [if_neg fits]
   exact invalid image layout step fixed (by decide)
@@ -118,12 +119,12 @@ private theorem selectId (image : Link.Image text) (layout : Layout (loadLinked 
   | true =>
     rw [if_pos (cond.mpr stop)] at step
     rw [if_pos rfl]
-    exact ⟨_, fixed.write 10 _ (by decide), rfl,
+    exact ⟨_, fixed.write 10 _ (by decide), rfl, rfl,
       (step.then_tail image (by decide) (layout.stop t)).weaken 3⟩
   | false =>
     rw [if_neg (mt cond.mp (by simp [stop]))] at step
     rw [if_neg (by decide)]
-    exact lookup image layout step fixed b (tested_id w b) (dir stop)
+    exact lookup image layout step fixed b (tested_id w b) rfl (dir stop)
 
 /-- Only an ID that reaches the count check needs a mapped directory.
 The output byte and cursor must leave the count intact on that path. -/

@@ -154,10 +154,8 @@ theorem Order.exit (layout : Order (loadLinked text 0) l) (image : Link.Image te
   let t := put w 18 (rv.plus (w 10) 1)
   have next := hit.then_tail image (by decide) (layout.result rv w)
   have last := next.then_tail image (by decide) (ids.stop t)
-  have kept := ((Fixed.refl w).put 18 (rv.plus (w 10) 1) (by decide)).put
-    10 (rv.plus (t 18) 0) (by decide)
-  obtain ⟨u, abi, code, done⟩ := finish image pop (state.frame.move kept)
-    (fun _ _ _ _ => rfl) last
+  obtain ⟨u, abi, code, done⟩ := finish image pop state.frame
+    (Stable.status w (rv.plus (w 10) 1) (rv.plus (t 18) 0)) last
   refine ⟨u, abi, code.trans ?_, done⟩
   change rv.plus (rv.plus (w 10) 1) 0 = _
   rw [status]
