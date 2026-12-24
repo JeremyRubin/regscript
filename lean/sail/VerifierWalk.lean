@@ -3,6 +3,7 @@ import WalkScan
 import WalkLoopScan
 import WalkLoopRun
 import BaseFixed
+import BaseVector
 
 /-! Instantiate the packed header paths at the release walk_step. -/
 namespace RegScript.RV64.SailProof
@@ -212,6 +213,65 @@ theorem base_skip : Base.Skip code baseSite := by
   constructor
   · intro op w; rfl
   · decide +kernel
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem base_equality : Base.Equality code baseSite := by
+  constructor
+  · constructor
+    · intro op w; rfl
+    · decide +kernel
+    · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · constructor
+    · constructor
+      · intro op w; rfl
+      · decide +kernel
+      · intro w; rfl
+    · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem base_hash : Base.VectorCode code baseSite 47 1 13 := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · constructor
+    · constructor
+      · intro op w; rfl
+      · decide +kernel
+      · intro w; rfl
+    · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem base_join : Base.VectorCode code baseSite 10 0 14 := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · constructor
+    · constructor
+      · intro op w; rfl
+      · decide +kernel
+      · intro w; rfl
+    · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem base_chain : Base.VectorCode code baseSite 27 4 15 := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · constructor
+    · constructor
+      · intro op w; rfl
+      · decide +kernel
+      · intro w; rfl
+    · intro op w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 
