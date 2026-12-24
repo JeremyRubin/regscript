@@ -37,7 +37,8 @@ theorem PooledStack.limit (h : PooledStack domain base r m)
     Rejected domain s r := by
   obtain ⟨_, _, step, live⟩ := input_auth.refuse verifier_image hit h.input fixed auth fail
   have same : AuthWrites base (authSpills m base w) m := authSpills.keep
-  exact (h.keep fun k lo _ => same k (by omega)).reject step live
+  have zero := h.retain (a := authSpills m base w) fun k away => same k (by omega)
+  exact (h.keep (fun k lo _ => same k (by omega)) zero).reject step live
 
 theorem PooledStack.authenticate (h : PooledStack domain base r m)
     (hit : Link.AtPC text domain s fuel (inputBase+127) w m)
@@ -56,7 +57,8 @@ theorem PooledStack.authenticate (h : PooledStack domain base r m)
   obtain ⟨same, fields, called⟩ := input_auth.run verifier_image hit h.input fixed auth
     outside cap fits
   have frame : PooledFrame domain base r (authRAM m base w) :=
-    ⟨h.keep (fun k lo _ => same k (by omega)), fields.output.trans output⟩
+    ⟨h.keep (fun k lo _ => same k (by omega))
+      (h.retain fun k away => same k (by omega)), fields.output.trans output⟩
   apply called.map
   rintro ok back ⟨t, ret⟩
   have apart := stream.apart

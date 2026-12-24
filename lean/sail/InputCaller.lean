@@ -27,10 +27,12 @@ theorem CallerMemory.trans (first : CallerMemory base p m a) (next : CallerMemor
     fun k lo hi live => (next.workspace k lo hi live).trans (first.workspace k lo hi live)⟩
 
 theorem PooledStack.keep (h : PooledStack domain base r m)
-    (same : ∀ k, base+440 ≤ k → k < base+544 → a k = m k) : PooledStack domain base r a := by
+    (same : ∀ k, base+440 ≤ k → k < base+544 → a k = m k)
+    (zero : ZeroReceipt r a) : PooledStack domain base r a := by
   have top : base+496 = frame r := h.input.top
   refine {h with
     input := h.input.keep (fun k lo hi => same k lo (by omega))
+    cleared := zero
     saved := ?_}
   obtain ⟨ra, fp, s1, _⟩ := h.saved
   have spill (n : Nat) (hi : n ≤ 40) :
@@ -40,9 +42,9 @@ theorem PooledStack.keep (h : PooledStack domain base r m)
     (spill 24 (by decide)).trans s1, trivial⟩
 
 theorem PooledFrame.keep (h : PooledFrame domain base r m)
-    (same : ∀ k, base ≤ k → k < base+544 → (k < base+64 ∨ base+424 ≤ k) → a k = m k) :
-    PooledFrame domain base r a :=
-  ⟨h.toPooledStack.keep (fun k lo hi => same k (by omega) hi (by omega)),
+    (same : ∀ k, base ≤ k → k < base+544 → (k < base+64 ∨ base+424 ≤ k) → a k = m k)
+    (zero : ZeroReceipt r a) : PooledFrame domain base r a :=
+  ⟨h.toPooledStack.keep (fun k lo hi => same k (by omega) hi (by omega)) zero,
     (read_same _ _ fun k lo hi => same k (by omega) (by omega) (by omega)).trans h.output⟩
 
 theorem CallerMemory.finish (kept : CallerMemory base p m a)

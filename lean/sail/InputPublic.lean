@@ -18,10 +18,12 @@ variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
 
 structure PooledResult (r : Registers) (m a : RAM) (base : Nat) (ok : Bool) : Prop where
   ticks : readLE a 4 (r 15) = if ok then readLE m 4 (base+84) else 0
+  failed : ok = false → ZeroReceipt r a
   receipt : r 16 ≠ 0 → ok = true → ∀ i ∈ [0,4,8,12,16],
     readLE a 4 (r 16 + i) = readLE m 4 (base+80 + i)
 
 theorem Published.commit (copy : Published m a base (frame r+4) ok)
+    (h : PooledStack domain base r m)
     (separate : r 16 = 0 ∨ r 16+20 ≤ r 15 ∨ r 15+4 ≤ r 16) :
     PooledResult r m (updated r a ok.toNat) base ok := by
   have slot : frame r+4 ≠ 0 := by omega
@@ -30,6 +32,10 @@ theorem Published.commit (copy : Published m a base (frame r+4) ok)
     cases ok
     · rfl
     exact copy.words slot rfl 4 (by decide)
+  · intro no
+    subst ok
+    have zero : ZeroReceipt r a := h.retain fun k away => copy.keep k (by omega) (.inr (.inl rfl))
+    exact zero.failed
   intro dest yes i mem
   subst ok
   exact (receipt_value dest (ok := 1) rfl a i mem).trans
@@ -49,7 +55,7 @@ theorem PooledFrame.run (h : PooledFrame domain base r m)
   obtain ⟨z, regs, done, ready, abi, result, mem⟩ :=
     pooled_commit entry ram h.caller h.dest saved keep bool h.mapped
   rw [bit] at mem
-  exact ⟨_, z, regs, _, run.append done, ready, abi, result.trans bit, mem, copy.commit h.apart⟩
+  exact ⟨_, z, regs, _, run.append done, ready, abi, result.trans bit, mem, copy.commit h.toPooledStack h.apart⟩
 
 end
 

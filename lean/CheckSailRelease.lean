@@ -2,6 +2,7 @@ import RegScript.CSourceReleaseBody
 import InputPaths
 import InputWitnessRun
 import InputPrefixMemoryLayout
+import InputReceiptBytes
 import VerifierFirstCall
 import VerifierReserved
 import VerifierMetered
@@ -357,12 +358,13 @@ theorem release_receipt {v : Registers} {m a : RAM} {st : ReleaseMachine.State}
   simp only [addCounter, zero, calls, blocks, add, cast]
   rfl
 
-/-- The observable pooled return. On failure the balance is zero. -/
+/-- Failure leaves the public receipt and balance at zero. -/
 def PooledAnswer (domain : Nat → Prop) (s : Cpu) (r : Registers)
     (result : Option PooledEntry.Receipt) :=
     ∃ fuel t regs a, Link.Runs text fuel s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
       Preserved r regs ∧ regs 10 = result.isSome.toNat ∧ Covers t a domain ∧
       readLE a 4 (r 15) = ((result.map PooledEntry.Receipt.remaining).getD 0).toNat ∧
+      (result = none → Input.ZeroReceipt r a) ∧
       (r 16 ≠ 0 → ∀ receipt, result = some receipt → readReceipt a (r 16) = receipt)
 
 open Verifier.Pooled in
@@ -391,7 +393,7 @@ theorem pooled_after_deque {domain : Nat → Prop} {s : Cpu} {r w : Registers}
     change readReceipt m (w 10+16) = _ at receipt
     rw [machine] at receipt
     exact receipt
-  refine ⟨fuel, t, regs, a, run, ready, preserved, ?_, ram, ?_, ?_⟩
+  refine ⟨fuel, t, regs, a, run, ready, preserved, ?_, ram, ?_, ?_, ?_⟩
   · rw [bit]
     cases Input.workspaceOK m p <;> cases answer <;> rfl
   · rw [post.ticks]
@@ -403,6 +405,9 @@ theorem pooled_after_deque {domain : Nat → Prop} {s : Cpu} {r w : Registers}
       change readLE m 4 (base+84) = (ReleaseInterpreter.bodyReceipt entry st).remaining.toNat
       rw [← body st rfl]
       exact (UInt32.toNat_ofNat_of_lt' (read_fits m 4 (base+84))).symm
+  · intro failure
+    apply post.failed
+    cases status : Input.workspaceOK m p <;> cases answer <;> first | rfl | simp [status] at failure
   intro present receipt success
   split at success
   · rename_i good
@@ -425,6 +430,7 @@ def PooledFree (domain : Nat → Prop) (s : Cpu) (r w : Registers) (base p owner
         (∀ k, v 2+20544 ≤ k → k < v 2+22576 → z k = a k) →
         (∀ k, v 10+16 ≤ k → k < v 10+36 → z k = a k) →
         Input.CallerMemory base p a z →
+        (r 16 ≠ 0 → ∀ k, r 16 ≤ k → k < r 16+20 → z k = a k) →
         PooledAnswer domain back r result
 
 open Verifier.Pooled in
@@ -439,20 +445,23 @@ theorem pooled_source_return {domain : Nat → Prop} {s : Cpu} {r w : Registers}
     (blocks : readLE m 4 (w 10+32) = 0)
     (frame : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
     (workspace : readLE m 8 (base+32) = p) (resident : Input.Resident domain base p m)
-    (space : Input.Separate base p owner size)
+    (space : Input.Separate base p owner size) (workSafe : Input.OutsideOutput r p 4080)
+    (fresh : owner = 0 ∨ Input.OutsideOutput r owner size)
     (done : ResultAtFree text domain s (dequeView w) w (inputBase+282) routineScanSite
       owner p size m ⟨entry.spent, entry.remaining⟩ answer) :
     PooledFree domain s r w base p owner
       (if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry) else none) := by
   obtain ⟨fuel, u, a, hit, arg, link, kept, resume⟩ := done.resume
   refine ⟨fuel, u, a, hit, arg, link, ?_⟩
-  intro back t z ready ram abi spills receipt host
+  intro back t z ready ram abi spills receipt host output
   obtain ⟨deque, words⟩ := resume back t z ready ram abi spills receipt
   have preserved := (space.caller fixed.sp machine kept).trans host
+  have blank := frame.cleared.execution fixed.sp machine space.room frame.receiptSafe
+    workSafe fresh kept
   obtain ⟨pointer, data, status⟩ := preserved.finish workspace resident
   rw [← status]
   exact pooled_after_deque (answer := answer) entry machine zero calls blocks
-    deque words (frame.keep preserved.stack) fixed pointer data
+    deque words (frame.keep preserved.stack (blank.keep output)) fixed pointer data
 
 def PooledExecution (domain : Nat → Prop) (s : Cpu) (r w : Registers) (m : RAM)
     (base p slots width : Nat) (program : List UInt8) (dir : ReleaseControl.Directory)
@@ -462,7 +471,7 @@ def PooledExecution (domain : Nat → Prop) (s : Cpu) (r w : Registers) (m : RAM
         ⟨entry.spent, entry.remaining⟩) ∧
         Input.PooledPaths domain back a base p slots width dir
           (fun owner => FreshSources domain (dequeView w) owner dir (w 11) program.length
-            dataAddress rodata.length p slots width)
+            dataAddress rodata.length p slots width ∧ Input.OutsideOutput r owner (storageBytes dir))
           (fun cpu => PooledAnswer domain cpu r none)
           (fun cpu owner => PooledFree domain cpu r w base p owner result)) s
 
@@ -492,7 +501,8 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     (blocks : readLE m 4 (w 10+32) = 0)
     (frame : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
     (workspace : readLE m 8 (base+32) = p)
-    (overflow : readLE m 8 (p+4072) = 0) (external : readLE m 8 p = 0) :
+    (overflow : readLE m 8 (p+4072) = 0) (external : readLE m 8 p = 0)
+    (workSafe : Input.OutsideOutput r p 4080) :
     let answer := ReleaseInterpreter.run host program stream entry.remaining.toNat
     PooledExecution domain s r w m base p slots width program dir entry
       (if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry)
@@ -512,15 +522,18 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
   apply Link.ThroughFills.map run
   intro back state
   obtain ⟨a, writes, paths⟩ := state
-  refine ⟨a, writes, Input.liftPaths separate paths ?_ ?_⟩
+  refine ⟨a, writes, Input.liftPaths r separate paths ?_ ?_⟩
   · intro cpu failed
     have cleared := separate.cleared fixed.sp machine writes
-    obtain ⟨saved, pointer, data⟩ := cleared.failed separate frame workspace resident
+    have blank := frame.cleared.allocation fixed.sp machine separate.room frame.receiptSafe
+      workSafe writes
+    obtain ⟨saved, pointer, data⟩ := cleared.failed separate frame workspace resident blank
     have returned := pooled_after_deque (answer := none) entry machine zero calls blocks
       failed (by simp) saved fixed pointer data
     simpa using returned
-  intro cpu owner fresh done
-  exact pooled_source_return entry machine zero calls blocks frame fixed workspace resident fresh done
+  intro cpu owner fresh extra done
+  exact pooled_source_return entry machine zero calls blocks frame fixed workspace resident fresh
+    workSafe extra done
 
 def SupportedMain (program : List UInt8) (ticks : UInt32) (dir : ReleaseControl.Directory) :=
   preflightDecision program (Input.entryWork program.length ticks) = .inr dir ∧
@@ -543,8 +556,8 @@ def PooledProgram (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
 
 private theorem denied {domain : Nat → Prop} {s : Cpu} {r : Registers}
     (rejected : Input.Rejected domain s r) : PooledAnswer domain s r none := by
-  obtain ⟨fuel, t, regs, a, run, ready, held, bit, ram, zero⟩ := rejected
-  exact ⟨fuel, t, regs, a, run, ready, held, bit, ram, zero, by simp⟩
+  obtain ⟨fuel, t, regs, a, run, ready, held, bit, ram, zero, blank⟩ := rejected
+  exact ⟨fuel, t, regs, a, run, ready, held, bit, ram, zero, fun _ => blank, by simp⟩
 
 /-- Preflight and opcode hypotheses apply only when both earlier tests
     succeed. Neither a failed authentication nor a depleted entry budget
@@ -554,6 +567,7 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
     {dir : ReleaseControl.Directory} (host : ReleaseMachine.Host)
     (valid : e.admissible ticks = true)
     (layout : Input.Layout domain base p wire slots width e.decoded dataAddress rodata m)
+    (workSafe : Input.OutsideOutput r p 4080)
     (run : Input.AfterAuth domain s r m base p wire slots width e.stream.length e.decoded ticks ok)
     (supported : ok = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       SupportedMain e.decoded ticks dir) :
@@ -576,6 +590,7 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
       decision (funded.origin.trans funded.arg.symm) funded.counters funded.outer funded.inactive
       funded.gap safe.cells ops (Nat.zero_add _).symm funded.machine funded.dispatches
       funded.calls funded.blocks funded.frame funded.fixed funded.workspace safe.overflow safe.external
+      workSafe
     have result : PooledEntry.verifyInput e ticks
         (ReleaseInterpreter.bodyServices ReleaseInterpreter.run host
           (fun _ _ _ => true) (Input.workspaceOK m p)) =
@@ -630,6 +645,7 @@ theorem pooled_control {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : 
     (annex : Input.AuthSpan domain base (w 7) (w 5) (e.annex.getD []) m)
     (absent : e.annex = none → w 7 = 0)
     (layout : Input.Layout domain base (w 10) wire slots width e.decoded dataAddress rodata m)
+    (workSafe : Input.OutsideOutput r (w 10) 4080)
     (supported : Compute.entry e.decoded.length ≤ ticks.toNat → SupportedMain e.decoded ticks dir) :
     let a := Input.authRAM m base w
     Mapped domain 4 (r 15) ∧ (r 16 ≠ 0 → Mapped domain 20 (r 16)) ∧
@@ -658,7 +674,7 @@ theorem pooled_control {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : 
     request.control, request.controlLen, request.annex, request.annexLen⟩, ?_⟩
   intro ok back u ready ram sameRegs answer
   have result := resume ok back u ready ram sameRegs answer
-  exact result.map fun _ run => pooled_program host valid data run (fun _ => supported)
+  exact result.map fun _ run => pooled_program host valid data workSafe run (fun _ => supported)
 
 open Verifier.Pooled in
 /-- A failed control, tick cap or expansion check returns to the
@@ -784,7 +800,7 @@ theorem pooled_public {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM
           dataAddress rodata a := by rw [site.workspace]; exact live
       obtain ⟨_, _, spans, called⟩ := pooled_control host hit site.frame site.fixed valid
         site.sum auth outside site.output site.pool (by omega) mapped stream control annex
-        absent current (supported valid)
+        absent current (by rw [site.workspace]; exact work) (supported valid)
       have changed : Input.FrameWrites base (Input.authRAM a base w) (initialized m r) :=
         Input.AuthWrites.frame Input.authRAM.keep |>.trans same
       have clear := (layout.status changed).trans (Input.initialized_ok m input.workspace)

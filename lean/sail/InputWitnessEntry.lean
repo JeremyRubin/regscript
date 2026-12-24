@@ -24,6 +24,7 @@ structure PooledBounds (domain : Nat → Prop) (base : Nat) (r : Registers) : Pr
   top : base+496 = frame r
   stack : Mapped domain 544 base
   apart : r 16 = 0 ∨ r 16+20 ≤ r 15 ∨ r 15+4 ≤ r 16
+  receiptSafe : r 16 = 0 ∨ r 16+20 ≤ base-23280 ∨ base+544 ≤ r 16
 
 structure AtLoop (domain : Nat → Prop) (s : Cpu) (base : Nat) (r w : Registers)
     (callback total : Nat) (m : RAM) : Prop where
@@ -48,13 +49,17 @@ theorem PooledBounds.fits (h : PooledBounds domain base r) (i : Nat) : args r i 
 
 theorem PooledBounds.saved (h : PooledBounds domain base r)
     (stack : Stack domain base (args r) 21 a)
-    (saved : consistent (restoreReads r) m) (same : FrameWrites base a m) :
+    (saved : consistent (restoreReads r) (initialized m r))
+    (same : FrameWrites base a (initialized m r)) :
     PooledStack domain base r a := by
   have := h.top
   refine ⟨stack, h.call.toCaller, h.call.destinations, h.regs, ?_,
-    fun k lo hi => h.stack k (by omega) (by omega), h.apart⟩
+    fun k lo hi => h.stack k (by omega) (by omega), h.apart, h.receiptSafe, ?_⟩
+  case refine_2 =>
+    have := h.receiptSafe
+    exact (initialized_output m r).keep fun live k lo hi => same k (by omega)
   obtain ⟨ra, fp, s1, _⟩ := saved
-  have spill (i : Nat) : readLE a 8 (frame r + i) = readLE m 8 (frame r + i) :=
+  have spill (i : Nat) : readLE a 8 (frame r + i) = readLE (initialized m r) 8 (frame r + i) :=
     read_same _ _ fun k lo _ => same k (by omega)
   exact ⟨(spill 40).trans ra, (spill 32).trans fp, (spill 24).trans s1, trivial⟩
 

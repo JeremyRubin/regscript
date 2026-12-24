@@ -25,14 +25,15 @@ theorem Separate.cleared (space : Separate base p 0 0)
 theorem CallerMemory.failed (before : CallerMemory base p m a)
     (space : Separate base p 0 0)
     (h : PooledFrame domain base r m) (ptr : readLE m 8 (base+32) = p)
-    (data : Resident domain base p m) :
+    (data : Resident domain base p m) (zero : ZeroReceipt r (allocationError a p)) :
     let z := allocationError a p
     PooledFrame domain base r z ∧ readLE z 8 (base+32) = p ∧ Resident domain base p z := by
   have := space.workspace
   have stack (k : Nat) (lo : base ≤ k) (hi : k < base+544) :
       allocationError a p k = a k := store_outside _ _ _ _ _ (by omega)
   obtain ⟨ws, resident, _⟩ := before.finish ptr data
-  refine ⟨(h.keep before.stack).keep (fun k lo hi _ => stack k lo hi),
+  refine ⟨h.keep (fun k lo hi live =>
+      (stack k lo hi).trans (before.stack k lo hi live)) zero,
     (read_same _ _ (fun k lo hi => stack k (by omega) (by omega))).trans ws,
     {resident with overflow := ?_, external := ?_}⟩
   · exact (read_same _ _ (fun k lo hi =>

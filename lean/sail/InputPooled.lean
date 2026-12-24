@@ -1,4 +1,5 @@
 import VerifierInput
+import InputPrefixMemoryOutput
 
 /-! On the pooled path verify_input writes to a temporary just below
   the outer three saves. Those saves must still be readable on return. -/
@@ -34,6 +35,13 @@ structure PooledStack (domain : Nat → Prop) (base : Nat) (r : Registers) (m : 
   saved : consistent (restoreReads r) m
   mapped : Mapped domain 44 (frame r+4)
   apart : r 16 = 0 ∨ r 16+20 ≤ r 15 ∨ r 15+4 ≤ r 16
+  receiptSafe : r 16 = 0 ∨ r 16+20 ≤ base-23280 ∨ base+544 ≤ r 16
+  cleared : ZeroReceipt r m
+
+theorem PooledStack.retain (h : PooledStack domain base r m)
+    (same : ∀ k, (k < base-48 ∨ base+496 ≤ k) → a k = m k) : ZeroReceipt r a := by
+  have := h.receiptSafe
+  exact h.cleared.keep fun live k lo hi => same k (by omega)
 
 structure PooledFrame (domain : Nat → Prop) (base : Nat) (r : Registers) (m : RAM) : Prop
     extends PooledStack domain base r m where

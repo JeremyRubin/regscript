@@ -55,7 +55,7 @@ theorem AtSelection.select (h : AtSelection domain s base r w callback total m)
   have read := select_code.fetch verifier_image pos h.frame.input h.fixed second third
   have same : FrameWrites base (spanRAM m base wire bytes) m := spanRAM.keep
   have frame := h.frame.keep (a := spanRAM m base wire bytes)
-    (fun k lo _ => spanRAM.same (by omega))
+    (fun k lo _ => spanRAM.same (by omega)) (h.frame.retain fun k away => same k (by omega))
   have live := h.fixed.spans rv wire bytes c n
   obtain ⟨pointer, length⟩ := spanRAM.words second base
   cases annex with

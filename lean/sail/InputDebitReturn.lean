@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m : RAM} {w r : Registers}
 
 def Rejected (domain : Nat → Prop) (s : Cpu) (r : Registers) :=
   ∃ fuel t regs a, Link.Runs text fuel s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
-    Preserved r regs ∧ regs 10 = 0 ∧ Covers t a domain ∧ readLE a 4 (r 15) = 0
+    Preserved r regs ∧ regs 10 = 0 ∧ Covers t a domain ∧ readLE a 4 (r 15) = 0 ∧ ZeroReceipt r a
 
 theorem PooledStack.rejected (h : PooledStack domain base r m)
     (exit : ∃ t, Preserved (args r) t ∧ t 10 = 0 ∧ Link.AtPC text domain s fuel 21 t m) :
@@ -28,7 +28,7 @@ theorem PooledStack.rejected (h : PooledStack domain base r m)
     pooled_commit entry ram h.caller h.dest h.saved keep (.inl bit) h.mapped
   rw [bit] at mem
   exact ⟨_, z, regs, _, run.append done, ready, abi, result.trans bit, mem,
-    balance_value r m 0 h.apart⟩
+    balance_value r m 0 h.apart, h.cleared.failed⟩
 
 theorem PooledStack.reject (h : PooledStack domain base r m)
     (hit : Link.AtPC text domain s fuel (inputBase+261) w m)
@@ -42,7 +42,8 @@ theorem PooledFrame.short (h : PooledFrame domain base r m)
     Rejected domain s r := by
   obtain ⟨t, a, held, same, next⟩ := input_debit.shortRun input_workspace verifier_image hit
     h.input fixed h.fits workspace resident
-  exact (h.keep fun k lo _ _ => same k (.inr lo)).reject next held
+  have zero : ZeroReceipt r a := h.retain fun k away => same k (by omega)
+  exact (h.keep (fun k lo _ _ => same k (.inr lo)) zero).reject next held
 
 end
 

@@ -63,7 +63,8 @@ theorem PooledFrame.charge (h : PooledFrame domain base r m)
       (held.fits h.fits next) (dest := inputBase+282) rfl rfl
       (debitRegs.size length layout.short inputBase wire) fields.workspace enough
     refine ⟨next, input, safe.space held.sp machine, safe.policy held.sp, ?_, ?_, machine, rfl,
-      ?_, ?_, ?_, ?_, ?_, ?_, h.keep (fun k _ _ away => same k away), held,
+      ?_, ?_, ?_, ?_, ?_, ?_, h.keep (fun k _ _ away => same k away)
+        (h.retain fun k away => same k (by omega)), held,
       (same.read 8 32 (by decide)).trans fields.workspace32⟩
     · have gap := layout.gap
       unfold OutsideInput at gap
