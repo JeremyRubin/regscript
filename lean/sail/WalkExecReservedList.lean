@@ -72,7 +72,8 @@ theorem AtWalk.reservedRange
     · have size := walk.2.driver.unread
       rw [head, List.length_cons] at size
       rw [if_neg (by omega)]
-      exact walk.depleted finish debitCode entry (by omega) empty
+      obtain ⟨z, _, done⟩ := walk.depleted finish debitCode entry (by omega) empty
+      exact ⟨z, done⟩
     obtain ⟨a, same, loop, state⟩ :=
       walk.reserved headers layout code handler driver entry space head op empty
     have suffix := Suspended.rest_after (Suspended.rest_after head)

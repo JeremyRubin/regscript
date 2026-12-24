@@ -37,7 +37,7 @@ def ChargedRun (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : R
   if cost ≤ work.remaining.toNat then
     ∃ a, RangeWrites v a m ∧
       p a (bodyCost work cost) (calls+ticks.toUInt32)
-  else ∃ a, ThroughFree text domain s v caller pc a site owner false
+  else FailedRange text domain s v caller pc m site owner
 
 theorem bodyCost.add (work : Work) (cost rest : Nat) :
     bodyCost (bodyCost work cost) rest = bodyCost work (cost+rest) := by
@@ -81,7 +81,8 @@ theorem ChargedRun.bind
       obtain ⟨b, keep, final⟩ := result
       exact ⟨b, keep.trans writes, final⟩
     rename_i fail
-    rwa [if_neg (mt fits.mp fail)] at result
+    rw [if_neg (mt fits.mp fail)] at result
+    exact result.prepend writes
   rw [if_neg (by omega)]
   exact first
 

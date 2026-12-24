@@ -64,7 +64,7 @@ theorem AtRange.registerIf
     (dir : ReleaseControl.Directory) (definition : Option Nat) :
     ∃ a, match (ReleaseControl.frame dir definition ids.length 0x53 (sel::bs)).bind
         (ReleaseReplay.enter e invoke ids (ifs frames) cur.pos 0x53 st) with
-      | none => ThroughFree text domain s v caller pc a site owner false
+      | none => RangeWrites v a m ∧ ThroughFree text domain s v caller pc a site owner false
       | some (.branch yes u) =>
           ControlWrites v a m ∧
           AtRange text domain s v caller pc site start owner program count addr bytes

@@ -1,4 +1,5 @@
 import WalkExecCallStream
+import WalkExecFailure
 import WalkExecDepleted
 
 /-! Follow the driver into a nonempty callee. If the last argument
@@ -28,7 +29,7 @@ theorem AtWalk.depleted
     (code : ExecFinish text site start) (debitCode : Debit (loadLinked text 0) start)
     (entry : DequeCaller domain v caller pc)
     (more : cur.pos < cur.len) (empty : work.remaining.toNat = 0) :
-    ∃ a, ThroughFree text domain s v caller pc a site owner false := by
+    FailedRange text domain s v caller pc m site owner := by
   obtain ⟨⟨fuel,w,⟨_, steps, ready, ram⟩, args, frame, call⟩, state⟩ := walk
   obtain ⟨abi, reader⟩ := call.active args entry state.driver
   have length : (cur.rest program).length = cur.len-cur.pos :=
@@ -55,7 +56,7 @@ theorem AtWalk.depleted
       ⟨_, _, next, args.restored held next, (frame.steady (.ofRestores held)).keepAboveReturns
         (fun k lo _ => writes k (by omega) (by omega)), call.toExecRegs.after held, value⟩
     have cleanup := out.failed code.status code.image (by decide) (by decide)
-    exact ⟨_, cleanup.free code.status code.exit code.image⟩
+    exact ⟨_, writes.range, cleanup.free code.status code.exit code.image⟩
 
 theorem Entered.walk
     (run : Entered text domain s v caller pc m site start owner l program count addr bytes
@@ -85,7 +86,8 @@ theorem Entered.depleted
     ∃ a, ThroughFree text domain s v caller pc a site owner false := by
   by_cases admitted : Batch.admitted fs.length count live peak
   · obtain ⟨_, _, _, _, walk⟩ := run.walk entry nonempty admitted
-    exact walk.depleted code debitCode entry nonempty empty
+    obtain ⟨z, _, done⟩ := walk.depleted code debitCode entry nonempty empty
+    exact ⟨z, done⟩
   rw [Entered, if_neg admitted] at run
   exact ⟨_, run⟩
 

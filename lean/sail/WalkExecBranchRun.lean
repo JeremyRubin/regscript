@@ -78,7 +78,7 @@ theorem AtRange.branch {answer : Option Bool}
       ∃ value, Conditional.Resolve text domain w a source (currentOrdinal v m) sel value ∧
         value.bind (ReleaseControl.branchTruth sel) = answer) :
     ∃ a, match (if work.remaining.toNat = 0 then none else answer) with
-      | none => ThroughFree text domain s v caller pc a site owner false
+      | none => RangeWrites v a m ∧ ThroughFree text domain s v caller pc a site owner false
       | some yes => ControlWrites v a m ∧ currentOrdinal v a = currentOrdinal v m ∧
           AtRange text domain s v caller pc site start owner program count addr bytes
             (cur.branchArm x yes) fs (branchFrame cur x::frames) ids a
@@ -102,7 +102,9 @@ theorem AtRange.branch {answer : Option Bool}
   have reply := step.branchReply entry live room rest read code.headers branch linked.constants resolve
   rw [selected] at reply
   cases answer with
-  | none => exact step.branchInvalid code.finish reply
+  | none =>
+    obtain ⟨z, same, done⟩ := step.branchInvalid code.finish reply
+    exact ⟨z, same.range.trans writes.control.range, done⟩
   | some yes =>
     obtain ⟨z, change, loop, state, data, ordinal⟩ :=
       step.branchEnter entry live room rest read code.finish reply

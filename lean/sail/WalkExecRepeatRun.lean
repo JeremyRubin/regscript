@@ -58,12 +58,12 @@ theorem AtWalk.repeatStart
     (entry : DequeCaller domain v caller pc) (data : LiveFrames v m cur frames ids)
     (head : cur.rest program = 0x50::bs) :
     if work.remaining.toNat = 0 ∨ 4 ≤ ids.length then
-      ∃ a, ThroughFree text domain s v caller pc a site owner false
+      FailedRange text domain s v caller pc m site owner
     else match readLoop bs with
-      | none => ∃ a, ThroughFree text domain s v caller pc a site owner false
+      | none => FailedRange text domain s v caller pc m site owner
       | some x =>
         if x.width.toNat = 0 ∨ work.remaining.toNat-1 < VM.units x.width.toNat then
-          ∃ a, ThroughFree text domain s v caller pc a site owner false
+          FailedRange text domain s v caller pc m site owner
         else
           ∃ a, ControlWrites v a m ∧
             AtWalk text domain s v caller pc a site start owner program count addr bytes
@@ -82,13 +82,13 @@ theorem AtWalk.repeatStart
   by_cases full : 4 ≤ ids.length
   · rw [if_pos (.inr full)]
     rw [if_pos full] at parsed
-    exact ⟨_, parsed⟩
+    exact ⟨_, writes.control.range, parsed⟩
   rw [if_neg (not_or.mpr ⟨empty, full⟩)]
   rw [if_neg full] at parsed
   cases read : readLoop bs with
   | none =>
     rw [read] at parsed
-    exact ⟨_, parsed⟩
+    exact ⟨_, (step.call.loopRead step.args entry).range.trans writes.control.range, parsed⟩
   | some x =>
     rw [read] at parsed
     dsimp only at parsed ⊢
@@ -96,7 +96,7 @@ theorem AtWalk.repeatStart
     split
     · rename_i reject
       rw [if_pos reject] at parsed
-      exact ⟨_, parsed⟩
+      exact ⟨_, (step.call.loopRead step.args entry).range.trans writes.control.range, parsed⟩
     rename_i ok
     rw [if_neg ok] at parsed
     obtain ⟨z, push, loop, state, live, flag⟩ :=

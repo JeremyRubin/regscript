@@ -52,7 +52,7 @@ theorem AtRange.verify
     (head : cur.rest program = 0x52::sel::bs)
     (reads : OperandReads text domain v m file banks) (idle : Inactive v m ids) :
     match verifyCost (SourceOp.value file banks ids.head? sel) with
-    | none => ∃ z, ThroughFree text domain s v caller pc z site owner false
+    | none => FailedRange text domain s v caller pc m site owner
     | some n => ChargedRun text domain s v caller pc m site owner work calls (1+n) 1
         (fun a u c => AtRange text domain s v caller pc site start owner program count addr bytes
           ((cur.afterId program).afterId program) fs frames ids a u c ∧ Inactive v a ids) := by
@@ -71,7 +71,7 @@ theorem AtRange.verify
   cases cost : verifyCost (SourceOp.value file banks ids.head? sel) with
   | none =>
     rw [cost] at answer
-    exact ⟨z, answer⟩
+    exact ⟨z, answer.1.trans paid.control.range, answer.2⟩
   | some n =>
     simp only [cost, bind, Option.bind_some] at answer
     simp only [ChargedRun]
@@ -87,7 +87,7 @@ theorem AtRange.verify
       exact ⟨z, done.range, ⟨loop.nested code.driver entry state deep, live.read entry writes rfl⟩,
         done.inactive entry idle⟩
     rw [if_pos (by omega)] at answer
-    exact ⟨z, answer⟩
+    exact ⟨z, answer.1.trans paid.control.range, answer.2⟩
 
 end Preflight
 

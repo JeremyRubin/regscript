@@ -105,7 +105,7 @@ theorem MainEntry.sources
     rename_i fail
     exact ⟨z, by simpa [fail] using done, by simp⟩
   | rejected bad =>
-    obtain ⟨z, done⟩ := bad.execute before code linked blocks input.toDequeCaller stack (by simp) rfl
+    obtain ⟨z, _, done⟩ := bad.execute before code linked blocks input.toDequeCaller stack (by simp) rfl
       (mainReader.unread parsed) reads (fun _ => idle)
     have fail := preflightDecision.rejected decision bad services host stream model
     exact ⟨z, by rw [fail]; exact done, fun st eq => by simp [eq] at fail⟩

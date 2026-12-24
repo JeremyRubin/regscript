@@ -64,9 +64,10 @@ theorem Instruction.branchInvalid
       work calls cur fs 0x53 (sel::bs))
     (finish : ExecFinish text site start)
     (reply : Conditional.BranchReply text domain s w (site+214) m n len pos mid stop none) :
-    ∃ a, ThroughFree text domain s v caller pc a site owner false := by
+    ∃ a, VisitWrites v a m ∧ ThroughFree text domain s v caller pc a site owner false := by
   obtain ⟨a, same, _, back⟩ := reply
-  exact ⟨a, step.invalid finish (step.call.branchRead step.args same) back⟩
+  have writes := step.call.branchRead step.args same
+  exact ⟨a, writes, step.invalid finish writes back⟩
 
 end Preflight
 

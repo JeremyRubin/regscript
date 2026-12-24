@@ -51,7 +51,7 @@ theorem Instruction.verify
     (reads : OperandReads text domain v m file banks) :
     ∃ a, match verifyFunded (SourceOp.value file banks (currentOrdinal v m) sel)
         work.remaining.toNat with
-      | none => ThroughFree text domain s v caller pc a site owner false
+      | none => RangeWrites v a m ∧ ThroughFree text domain s v caller pc a site owner false
       | some n => ReadStep v a m ∧ AtStatus text domain s v caller pc a site owner 3 ∧
           ExecutionState domain v a (caller 11) program count addr bytes (bodyCost work n) calls
             (cur.afterId program) fs := by
@@ -64,7 +64,7 @@ theorem Instruction.verify
   cases value : SourceOp.value file banks (currentOrdinal v m) sel with
   | none =>
     rw [value] at answer
-    exact ⟨a, reject writes.spills answer⟩
+    exact ⟨a, writes.range, reject writes.spills answer⟩
   | some xs =>
     rw [value] at answer
     dsimp only at answer
@@ -73,14 +73,14 @@ theorem Instruction.verify
     · rename_i short
       cases truth : ReleaseWords.truth xs <;>
         simp only [Bool.false_eq_true, ↓reduceIte, Option.bind_none, Option.bind_some, short] <;>
-        exact ⟨a, reject writes.spills answer⟩
+        exact ⟨a, writes.range, reject writes.spills answer⟩
     rename_i enough
     obtain ⟨change, kept, done⟩ :=
       call.verifyMeter (next := bodyCost work (VM.units xs.length)) entry writes state
     cases truth : ReleaseWords.truth xs with
     | false =>
       rw [truth] at answer
-      exact ⟨_, reject kept answer⟩
+      exact ⟨_, change.range, reject kept answer⟩
     | true =>
       rw [truth] at answer
       simp only [↓reduceIte, Option.bind_some, if_neg enough]

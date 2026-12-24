@@ -45,8 +45,8 @@ theorem AtRange.rejectVisit {x : Prefix} {bad skip : Nat} {fees dispatches : Nat
     (stop : ∀ {a work calls left}, RangeWrites v a m →
       AtRange text domain s v caller pc site start owner program count addr bytes
         (cur.repeatBody x) fs (repeatFrame cur x ids left :: frames) (bad::ids) a work calls →
-      ∃ z, ThroughFree text domain s v caller pc z site owner false) :
-    ∃ z, ThroughFree text domain s v caller pc z site owner false := by
+      FailedRange text domain s v caller pc a site owner) :
+    FailedRange text domain s v caller pc m site owner := by
   induction skip generalizing m work calls ord left with
   | zero =>
     rw [Nat.add_zero] at target
@@ -61,6 +61,7 @@ theorem AtRange.rejectVisit {x : Prefix} {bad skip : Nat} {fees dispatches : Nat
     have next : (ord+1).toNat = ord.toNat+1 := by
       have := x.last.toNat_lt
       rw [UInt8.toNat_add, UInt8.toNat_one, Nat.mod_eq_of_lt (by omega)]
+    apply FailedRange.prepend same.range
     exact ih (ord := ord+1) ⟨walk, data⟩ (by omega) (by omega)
       (fun earlier change => body earlier (change.trans (same.range.trans writes)))
       (fun change => stop (change.trans (same.range.trans writes)))

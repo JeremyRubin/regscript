@@ -99,7 +99,7 @@ theorem MeteredRange.finish {track : Prop} {answers : Tests}
     intro k stack machine
     exact (writes k (by omega)).trans (kept k (by omega) (by omega) (by omega) (by omega))
   rename_i short
-  obtain ⟨b, done⟩ := result
+  obtain ⟨b, _, done⟩ := result
   exact ⟨b, by simpa [short] using done, fun h => (short h).elim⟩
 
 theorem MainEntry.metered

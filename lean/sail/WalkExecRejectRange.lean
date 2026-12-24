@@ -78,12 +78,12 @@ inductive RejectedRange (answers : Tests) :
 theorem ChargedRun.reject {p : RAM → Work → UInt32 → Prop}
     (first : ChargedRun text domain s v caller pc m site owner work calls cost ticks p)
     (later : ∀ {a u c}, RangeWrites v a m → p a u c →
-      ∃ z, ThroughFree text domain s v caller pc z site owner false) :
-    ∃ z, ThroughFree text domain s v caller pc z site owner false := by
+      FailedRange text domain s v caller pc a site owner) :
+    FailedRange text domain s v caller pc m site owner := by
   unfold ChargedRun at first
   split at first
   · obtain ⟨_, writes, next⟩ := first
-    exact later writes next
+    exact (later writes next).prepend writes
   exact first
 
 theorem AtRange.invalid
@@ -96,13 +96,13 @@ theorem AtRange.invalid
     (room : ifs frames < 32) (head : cur.rest program = 0x53::sel::bs) (read : x.Read bs)
     (reads : ExactReads text domain v m file banks) (idle : Inactive v m ids)
     (invalid : testSource file banks sel ids.head? = none) :
-    ∃ z, ThroughFree text domain s v caller pc z site owner false := by
+    FailedRange text domain s v caller pc m site owner := by
   have run := before.branch (answer := none) code linked entry deep room head read (by
     intro w a source args call change access
     rw [before.2.ordinal idle]
     obtain ⟨value, resolve, eq⟩ := reads (sel := sel) (ord := ids.head?) change.range args call access
     exact ⟨value, resolve, eq.trans invalid⟩)
-  simpa only [ite_self] using run
+  simpa only [ite_self, FailedRange] using run
 
 end Preflight
 

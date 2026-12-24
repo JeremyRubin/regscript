@@ -40,7 +40,8 @@ theorem ChargedRun.prepend (run : ChargedRun text domain s v caller pc a site ow
     obtain ⟨b, writes, done⟩ := run
     exact ⟨b, writes.trans same.range, done⟩
   rename_i short
-  rwa [if_neg short] at run
+  rw [if_neg short] at run
+  exact run.prepend same.range
 
 def visitTotal (f : Nat → Nat) (first count : Nat) :=
   ((List.range' first count).map f).sum

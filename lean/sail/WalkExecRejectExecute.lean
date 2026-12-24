@@ -40,7 +40,7 @@ theorem RejectedRange.execute
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (level : ifs frames = depth) (head : cur.rest program = bs)
     (reads : OperandReads text domain v m file banks) (idle : Inactive v m ids) :
-    ∃ z, ThroughFree text domain s v caller pc z site owner false := by
+    FailedRange text domain s v caller pc m site owner := by
   induction ops generalizing m cur frames work calls with
   | invalid room read missing =>
     exact before.invalid code linked entry deep (by omega) head read (reads.conditions entry) idle missing
@@ -81,6 +81,7 @@ theorem RejectedRange.execute
     rintro b w d writes ⟨after, kept⟩
     obtain ⟨z, change, next, preserve⟩ :=
       AtRange.branchEnd (cur := cur) (x := x) (yes := yes) after code entry deep valid
+    apply FailedRange.prepend change.range
     exact tail next deep level suffix (reads.keep (change.range.trans (writes.trans paid)))
       (preserve (kept trivial))
   | emptyLoop parsed empty =>
