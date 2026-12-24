@@ -17,7 +17,7 @@ import WalkPolicyScan
 import WalkLongScan
 import WalkBankScan
 import WalkIfScan
-import WalkDirectoryCode
+import WalkDirectoryScan
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -889,6 +889,21 @@ theorem directory_loop : WalkBatch.Preflight.DirectoryLoop code routineScanSite 
   · intro op w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem packed_preflight {domain : Nat → Prop} {v r : Registers} {s : Cpu} {m : RAM}
+    {program : List UInt8} {dir : ReleaseControl.Directory} {fuel n origin d p cost : Nat}
+    (hit : Link.AtPC text domain s fuel (routineScanSite-31) r m)
+    (args : WalkBatch.Preflight.TableArgs domain v r)
+    (data : WalkBatch.Preflight.TableInput domain v (WalkBatch.Preflight.installed v m)
+      n origin dataAddress rodata d dir)
+    (input : WalkBatch.Preflight.MainInput domain v (WalkBatch.Preflight.installed v m)
+      n p dataAddress rodata d dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,cost))
+    (count : (dir.starts.2.zip dir.routines).length = n) :
+    WalkBatch.Preflight.Scanned text domain s v r m routineScanSite n dir :=
+  directory_loop.preflight routine_scan main_scan walk_preflight hit args data input parsed count
 
 end
 
