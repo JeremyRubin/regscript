@@ -23,20 +23,24 @@ def Pop (code : List Insn) (l : Site) : Prop :=
       dispatch code.length (jalrTarget (t 1) 0) (put t 2 (op.plus (t 2) 176))
         (runSegment code op 0)) slots r
 
-structure Frame (domain : Nat → Prop) (v caller : Registers) (m : RAM) (pc : Nat) : Prop where
+structure Saved (domain : Nat → Prop) (v caller : Registers) (m : RAM) (pc : Nat) : Prop where
   top : v 2+176 = caller 2
   room : caller 2 < 2^64
   link : caller 1 = address pc
   fixed : ∀ i, volatile i = false → i ≠ 2 → i ∉ slots.map Prod.fst → v i = caller i
   mapped : Mapped domain 104 (v 2+72)
   saved : ∀ x ∈ slots, readLE m 8 (v 2+x.2) = caller x.1
+
+/-- A reader can update its position without consuming any saved word. -/
+structure Frame (domain : Nat → Prop) (v caller : Registers) (m : RAM) (pc : Nat) : Prop
+    extends Saved domain v caller m pc where
   apart : v 8+24 ≤ v 2+72 ∨ v 2+176 ≤ v 8+16
 
 private theorem inside : ∀ x ∈ slots, 72 ≤ x.2 ∧ x.2+8 ≤ 176 := by decide +kernel
 
 variable {v w caller : Registers} {m a : RAM} {domain : Nat → Prop} {pc : Nat}
 
-private theorem restores (h : Frame domain v caller m pc) (keep : Stable v w) :
+private theorem restores (h : Saved domain v caller m pc) (keep : Stable v w) :
     Preserved caller (put (Spill.reset caller slots w) 2 (caller 2)) := by
   intro i fixed
   by_cases sp : i = 2
@@ -49,13 +53,22 @@ private theorem restores (h : Frame domain v caller m pc) (keep : Stable v w) :
   have status : i ≠ 18 := by rintro rfl; exact saved (by decide)
   exact .inl ((keep i fixed link status).trans (h.fixed i fixed sp saved))
 
-private theorem loads (h : Frame domain v caller m pc)
+theorem Saved.store (h : Saved domain v caller m pc)
+    (keep : ∀ i, v 2+72 ≤ i → i < v 2+176 → a i = m i) :
+    Saved domain v caller a pc := by
+  refine { h with saved := ?_ }
+  intro x mem
+  have := inside x mem
+  exact (read_same _ _ fun i lo hi => keep i (by omega) (by omega)).trans (h.saved x mem)
+
+theorem Frame.afterRead (h : Frame domain v caller m pc)
     (outside : ∀ i, (i < v 8+16 ∨ v 8+24 ≤ i) → i ≠ v 2+31 → a i = m i) :
+    Saved domain v caller a pc := by
+  have := h.apart
+  exact h.toSaved.store fun i lo hi => outside i (by omega) (by omega)
+
+private theorem loads (h : Saved domain v caller a pc) :
     consistent (Spill.loads caller (v 2) slots) a := by
-  have saved (x) (mem : x ∈ slots) : readLE a 8 (v 2+x.2) = caller x.1 := by
-    have := inside x mem
-    have := h.apart
-    exact (read_same _ _ fun p lo hi => outside p (by omega) (by omega)).trans (h.saved x mem)
   suffices ∀ xs : List (Nat × Nat), (∀ x ∈ xs, x ∈ slots) →
       consistent (Spill.loads caller (v 2) xs) a from this slots (fun _ h => h)
   intro xs
@@ -63,17 +76,16 @@ private theorem loads (h : Frame domain v caller m pc)
   | nil => exact fun _ => trivial
   | cons x xs ih =>
     intro sub
-    exact ⟨saved x (sub x List.mem_cons_self),
+    exact ⟨h.saved x (sub x List.mem_cons_self),
       ih (fun _ h => sub _ (List.mem_cons_of_mem _ h))⟩
 
-/-- The ID slot is below all spills. Only the cursor needs an explicit
-separation assumption. No mapping of the return address is needed. -/
-theorem finish {text : List Nat} {s : Cpu} {l : Site}
+/-- The epilogue only reads the saved words. A caller recovering from
+an earlier guard need not map the reader or any argument bytes. -/
+theorem finish {text : List Nat} {s : Cpu} {l : Site} {fuel : Nat}
     (image : Link.Image text) (pop : Pop (loadLinked text 0) l)
-    (h : Frame domain v caller m pc) (keep : Stable v w)
-    (start : Link.AtPC text domain s 28 (l.reject+2) w a)
-    (outside : ∀ i, (i < v 8+16 ∨ v 8+24 ≤ i) → i ≠ v 2+31 → a i = m i) :
-    ∃ u, Preserved caller u ∧ u 10 = w 10 ∧ Link.AtPC text domain s 43 pc u a := by
+    (h : Saved domain v caller a pc) (keep : Stable v w)
+    (start : Link.AtPC text domain s fuel (l.reject+2) w a) :
+    ∃ u, Preserved caller u ∧ u 10 = w 10 ∧ Link.AtPC text domain s (fuel+15) pc u a := by
   let t := Spill.reset caller slots w
   let out := put t 2 (caller 2)
   let es := Spill.loads caller (v 2) slots
@@ -96,7 +108,7 @@ theorem finish {text : List Nat} {s : Cpu} {l : Site}
       show rv.plus (v 2) 176 = caller 2 from (Nat.mod_eq_of_lt room).trans h.top,
       dispatch_zero]
     rfl
-  have valid : consistent es a := loads h outside
+  have valid : consistent es a := loads h
   have mapped (n p b : Nat) (mem : Event.read n p b ∈ es) : Mapped domain n p := by
     obtain ⟨⟨i, d⟩, slot, eq⟩ := List.mem_map.mp mem
     obtain ⟨rfl,rfl,rfl⟩ := Event.read.inj eq
@@ -152,7 +164,7 @@ theorem dispatchId {text : List Nat} {l : Site} {s : Cpu} {r : Reader} {memory :
     | invalid | complete =>
       rw [eq] at chosen
       obtain ⟨w, keep, status, hit⟩ := chosen
-      obtain ⟨u, saved, same, ret⟩ := finish leaf.toImage pop frame keep hit outside
+      obtain ⟨u, saved, same, ret⟩ := finish leaf.toImage pop (frame.afterRead outside) keep hit
       exact ⟨u, saved, same.trans status, ret⟩
   refine ⟨a, ?_⟩
   unfold Readers.byteResult at byte

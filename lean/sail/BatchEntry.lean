@@ -140,7 +140,7 @@ private theorem frame_ok (h : First domain v m d pc)
     Frame domain (prepared rv (init v d)) v (locals v d m) pc := by
   have rd : prepared rv (init v d) 8 = v 11 := Nat.mod_eq_of_lt (h.fits 11)
   have endFrame := top h
-  refine ⟨endFrame, h.fits 2, h.link, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨endFrame, h.fits 2, h.link, ?_, ?_, ?_⟩, ?_⟩
   · intro i fixed other notSaved
     have ne : i ≠ 8 ∧ i ≠ 9 ∧ i ≠ 19 ∧ i ≠ 20 ∧ i ≠ 21 ∧ i ≠ 23 ∧ i ≠ 24 ∧
         i ≠ 25 ∧ i ≠ 27 := by
