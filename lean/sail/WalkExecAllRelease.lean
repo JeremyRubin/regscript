@@ -2,7 +2,7 @@ import WalkExecAllBodies
 import WalkExecAllOrdinaryBodies
 import WalkExecAllMove
 import VerifierReplay
-import VerifierExecBaseEntry
+import WalkExecAllBaseLinked
 import WalkExecConstantLinked
 import VerifierPushRoute
 import WalkExecAllPush
@@ -31,7 +31,7 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
 structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
   push : PushBody e lengths storage effects defs 6361 4184
-  ordinary : OrdinaryBodies e (Cells e lengths storage) effects defs 5192 6361 4964 6065
+  ordinary : OrdinaryBodies e (Cells e lengths storage) effects defs releaseBaseSites 6361 4964 6065
   special : SpecialBodies e lengths storage effects defs batchId 3453
 
 abbrev releaseMain (domain : Nat → Prop) (v caller : Registers) (pc owner : Nat)
@@ -94,7 +94,7 @@ theorem Remaining.handlers
       push_route env.stack env.arena env.gap env.endPtr
       (show 0x1b3cc ≤ 0x1b078+rodata.length by decide +kernel) push
   refine Cells.handlers ctrl linked.control linked.branch meter parsed ⟨?_, ?_⟩
-  · exact fun read => core.step (bodies.ordinary.other linked.control exec_base_dispatch exec_constant
+  · exact fun read => core.step (bodies.ordinary.other linked.control releaseBaseLinks exec_constant
       env.room rfl linked.packed entry env.stack) read
   exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
