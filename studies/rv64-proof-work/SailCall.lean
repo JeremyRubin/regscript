@@ -18,7 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
-import WalkHeaderCountCode
+import WalkHeaderDecode
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1077,6 +1077,11 @@ theorem header_counts : WalkBatch.Preflight.HeaderCountCode code routineScanSite
   · intro op w; rfl
   · intro w; rfl
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem layout_header : WalkBatch.Preflight.HeaderCode text routineScanSite :=
+  ⟨replay_image, ⟨_, _, layout_calls, batch_uleb, base_scan.byte⟩, header_declaration, header_counts⟩
 
 end
 
