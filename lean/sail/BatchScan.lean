@@ -73,7 +73,7 @@ theorem Scan.load (layout : Scan (loadLinked text 0) l) (image : Link.Image text
       rfl
   have skip : runSegment (loadLinked text 0) rv 1 (l.start+29) t =
       .tail (address (l.start+34)) t := by
-    rw [layout.bypass, if_pos (show t 25 ≠ 0 from flags.2)]
+    rw [layout.bypass, if_pos (show t 25 ≠ 0 from flags.2.1)]
   have atField := indexed.then_tail image (by decide) skip
   have bound := fields.field.fits
   have ptr : t 26 = table + 32 * id.toNat := by
@@ -121,9 +121,9 @@ theorem FromEntry.scan (run : FromEntry text l) (image : Link.Image text)
   have choice : onWire more arities.length (r.unread memory) = .routine id := by
     simp [wire, onWire, decideId, ordinary, bound]
   rw [choice] at done
-  obtain ⟨_, w, chosen, pool, flags, start⟩ := done
+  obtain ⟨_, w, chosen, state, _, start⟩ := done
   refine ⟨fun _ => by simp [wire, ReleaseBatch.record, arity], after,
-    layout.load image start chosen pool (flags scan) fields same, ?_, same⟩
+    layout.load image start chosen state.pool (state.scanning scan) fields same, ?_, same⟩
   rw [pos, wire]
   simp
 

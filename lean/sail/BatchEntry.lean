@@ -1,4 +1,4 @@
-import BatchGuard
+import BatchState
 
 /-! Establish the frame for the first routine ID directly from the
 entry to batch_visit. RESTORE has a separate guard before that read. -/
@@ -153,32 +153,79 @@ private theorem ready_input {u : Registers} {a : RAM} (sep : Separate v d p r.le
     intro i lo hi
     exact outside i (by have := sep.count; omega)
 
-/-- The optimized scanner bypasses both the execution debit and
-the RESTORE mask. Neither branch needs its source bytes mapped. -/
-def ScanFlags (w : Registers) : Prop := w 27 = 0 ∧ w 25 ≠ 0
-
-private theorem scan_flags {w : Registers}
-    (keep : Stable (prepared rv (init v d)) w) (scan : v 13 = 1) : ScanFlags w := by
-  have debit (a : Alu) :
-      prepared a (flags a (header a v (base v) d)) 27 =
-      a.mask (a.ltU (a.plus (v 12) (2^64-93)) 1) (a.xor (a.plus (v 13) 0) 1) := rfl
-  have restore (a : Alu) :
-      prepared a (flags a (header a v (base v) d)) 25 =
+private theorem controls (h : First domain v m d pc) :
+    let w := prepared rv (init v d)
+    w 23 = (if v 12 = 0x5d then 1 else 0) ∧
+    (v 13 = 1 → ScanFlags w) ∧ (v 13 = 0 → ExecFlags v w) := by
+  let state := fun a => prepared a (flags a (header a v (base v) d))
+  have batch (a : Alu) : state a 23 = a.ltU (a.plus (v 12) (2^64-93)) 1 := rfl
+  have debit (a : Alu) : state a 27 =
+      a.mask (state a 23) (a.xor (a.plus (v 13) 0) 1) := rfl
+  have restore (a : Alu) : state a 25 =
       a.join (a.ltU 0 (a.plus (v 12) (2^64-94))) (a.plus (v 13) 0) := rfl
-  have nonzero (x : Nat) : rv.join x 1 ≠ 0 := by
-    change x ||| 1 ≠ 0
-    simp
-  unfold ScanFlags
-  rw [keep 27 rfl (by decide) (by decide), keep 25 rfl (by decide) (by decide), init, pushed,
-    debit, restore, scan, show rv.plus 1 0 = 1 by decide,
-    show rv.xor 1 1 = 0 by decide]
-  exact ⟨Nat.and_zero _, nonzero _⟩
+  have age (a : Alu) : state a 21 =
+      a.mask (a.plus (a.plus (v 13) 0) (2^64-1)) (a.plus (base v) 32) := rfl
+  have room : base v+32 < 2^64 := by have := h.top; have := h.fits 2; omega
+  have ptr : rv.plus (base v) 32 = base v+32 := Nat.mod_eq_of_lt room
+  change state rv 23 = _ ∧ (v 13 = 1 → ScanFlags (state rv)) ∧
+    (v 13 = 0 → ExecFlags v (state rv))
+  refine ⟨?_, ?_, ?_⟩
+  · rw [batch]
+    rcases h.kind with eq | eq | eq <;> rw [eq] <;> decide +kernel
+  · intro scan
+    unfold ScanFlags
+    rw [debit, batch, restore, age, scan, ptr, show rv.plus (rv.plus 1 0) (2^64-1) = 0 by decide]
+    refine ⟨?_, ?_, Nat.zero_and _⟩ <;>
+      rcases h.kind with eq | eq | eq <;> rw [eq] <;> decide +kernel
+  · intro exec
+    constructor
+    · rw [debit, batch, exec]
+      rcases h.kind with eq | eq | eq <;> rw [eq] <;> decide +kernel
+    · rw [restore, exec]
+      rcases h.kind with eq | eq | eq <;> rw [eq] <;> decide +kernel
+    · rw [age, exec, ptr, show rv.plus (rv.plus 0 0) (2^64-1) = 2^64-1 by decide]
+      change (2^64-1) &&& (base v+32) = _
+      rw [Nat.and_comm, Nat.and_two_pow_sub_one_of_lt_two_pow room]
+
+private theorem control_words (h : First domain v m d pc) :
+    readLE (locals v d m) 8 (base v+8) = 32767 ∧
+    readLE (locals v d m) 8 (base v+16) = (if v 12 = 0x5d then 0 else 1) := by
+  have last (a : Alu) : prepared a (flags a (header a v (base v) d)) 15 =
+      a.plus 32768 (2^64-1) := rfl
+  have marker (a : Alu) : flags a (header a v (base v) d) 13 =
+      a.ltU 0 (a.plus (v 12) (2^64-93)) := rfl
+  have value : init v d 13 = (if v 12 = 0x5d then 0 else 1) := by
+    rw [init, pushed, marker]
+    rcases h.kind with eq | eq | eq <;> rw [eq] <;> decide +kernel
+  have mask : prepared rv (init v d) 15 = 32767 :=
+    (last rv).trans (by decide +kernel)
+  dsimp only [locals]
+  rw [mask, value, read_store _ _ _ _ (by decide),
+    read_disjoint _ _ _ _ _ _ (by omega), read_store _ _ _ _ (by split <;> decide)]
+  exact ⟨rfl, rfl⟩
+
+private theorem active {w : Registers} {a : RAM}
+    (h : First domain v m d pc) (sep : Separate v d p r.len)
+    (keep : Stable (prepared rv (init v d)) w)
+    (same : ∀ i, (i < v 11+16 ∨ v 11+24 ≤ i) → i ≠ base v+31 → a i = locals v d m i) :
+    Active domain v pc d w a := by
+  have rd : prepared rv (init v d) 8 = v 11 := Nat.mod_eq_of_lt (h.fits 11)
+  obtain ⟨batch, scan, exec⟩ := controls h
+  obtain ⟨mask, single⟩ := control_words h
+  have initState : Active domain v pc d (prepared rv (init v d)) (locals v d m) :=
+    ⟨(frame_ok h sep.reader).toSaved, rfl, rd, Nat.mod_eq_of_lt (h.fits 10),
+      Nat.mod_eq_of_lt (h.fits 13), batch, rfl, scan, exec, mask, single⟩
+  apply (initState.move keep.fixed).store
+  intro i inside
+  have := sep.reader
+  have := h.top
+  exact same i (by omega) (by omega)
 
 def FirstOutcome (text : List Nat) (domain : Nat → Prop) (s : Cpu) (l : Site)
     (caller : Registers) (pc d count : Nat) (a : RAM) (choice : Decision) : Prop :=
   match choice with
-  | .routine id => id.toNat < count ∧ ∃ w, w 10 = id.toNat ∧ w 24 = d ∧
-    (caller 13 = 1 → ScanFlags w) ∧ Link.AtPC text domain s (guardSteps caller+64) (l.start+14) w a
+  | .routine id => id.toNat < count ∧ ∃ w, w 10 = id.toNat ∧
+    Active domain caller pc d w a ∧ w 20 = caller 14 ∧ Link.AtPC text domain s (guardSteps caller+64) (l.start+14) w a
   | .invalid | .complete => ∃ w, Preserved caller w ∧ w 10 = result choice ∧
     Link.AtPC text domain s (guardSteps caller+79) pc w a
 
@@ -209,7 +256,8 @@ theorem firstId (leaf : Link.Leaf text l.reader rsByteBytes)
     | routine id =>
       rw [eq] at done
       obtain ⟨small, w, keep, value, t, moreSteps, final⟩ := done
-      exact ⟨small, w, value, keep 24 rfl (by decide) (by decide), scan_flags keep,
+      exact ⟨small, w, value, active (r := r) h sep keep same,
+        (keep 20 rfl (by decide) (by decide)).trans (Nat.mod_eq_of_lt (h.fits 14)),
         t, steps.append moreSteps, final⟩
     | invalid | complete =>
       rw [eq] at done
