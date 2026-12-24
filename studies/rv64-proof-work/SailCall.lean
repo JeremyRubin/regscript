@@ -6,6 +6,7 @@ import WalkLoopScan
 import WalkLoopRun
 import BaseScan
 import WalkShared
+import WalkTake
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -481,6 +482,13 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem walk_shared : WalkBatch.Shared text rodata dataAddress walkStart baseSite :=
   ⟨base_scan, walk_scan_exit, packed_base_call, fun _ => rfl⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_take : WalkBatch.TailTake text walkStart baseSite.take := by
+  refine ⟨walk_scan_exit, base_scan.take, ?_, ?_⟩
+  · intro op w; rfl
+  · decide +kernel
 
 end
 
