@@ -41,9 +41,11 @@ theorem dispatch_id {domain : Nat → Prop} {s : Cpu} {v caller : Registers} {m 
       ∀ i, (i < v 8+16 ∨ v 8+24 ≤ i) → i ≠ v 2+31 → a i = m i :=
   Batch.dispatchId (l := site) ⟨replay_image, reader⟩ layout pop entry ram h frame
 
+set_option maxHeartbeats 6000000 in
 theorem push : Batch.Push code site := by
-  intro op r
-  rfl
+  constructor
+  · constructor <;> intro op r <;> rfl
+  · intro op r; rfl
 
 theorem first_id : Batch.FromEntry text site :=
   Batch.firstId (l := site) ⟨replay_image, reader⟩ layout push pop

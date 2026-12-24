@@ -1,4 +1,4 @@
-import BatchReturn
+import BatchGuard
 
 /-! Establish the frame for the first routine ID directly from the
 entry to batch_visit. RESTORE has a separate guard before that read. -/
@@ -10,11 +10,6 @@ noncomputable section
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1600000
-
-private def header (a : Alu) (r : Registers) (f d : Nat) :=
-  let t := put (put (put (put r 2 f) 20 (a.plus (r 14) 0)) 19 (a.plus (r 13) 0))
-    9 (a.plus (r 10) 0)
-  put (put (put t 24 d) 10 (a.plus 0 94)) 8 (a.plus (r 11) 0)
 
 private def flags (a : Alu) (s : Registers) :=
   let t := put (put s 10 (a.plus (s 12) (2^64-94))) 11 (a.plus (s 12) (2^64-93))
@@ -28,49 +23,33 @@ private def prepared (a : Alu) (t : Registers) :=
   let u := put (put u 27 (a.mask (u 23) (u 12))) 25 (a.join (t 10) (t 19))
   put u 15 (a.plus (t 15) (2^64-1))
 
-def Push (code : List Insn) (l : Site) : Prop :=
-  ∀ a r, runSegment code a 36 (l.start-36) r =
-    let f := a.plus (r 2) (2^64-176)
-    Spill.save a r f (.read 8 (a.plus (r 10) 352) fun d =>
-      let s := header a r f d
-      if r 12 = a.plus 0 94 then runSegment code a 15 (l.reject-4) s else
-      let t := flags a s
-      let u := prepared a t
-      .write 8 (a.plus f 16) (t 13) <|
-      .write 8 (a.plus f 8) (u 15) (.tail (address l.start) u)) slots
+structure Push (code : List Insn) (l : Site) : Prop extends Guard code l where
+  prepare : ∀ a r, runSegment code a 15 (l.start-15) r =
+    let t := flags a r
+    let u := prepared a t
+    .write 8 (a.plus (r 2) 16) (t 13) <|
+    .write 8 (a.plus (r 2) 8) (u 15) (.tail (address l.start) u)
 
-def base (v : Registers) := v 2 - 176
+private theorem overwrite (r : Registers) (i x y : Nat) :
+    put (put r i x) i y = put r i y := by
+  funext j
+  by_cases eq : j = i <;> simp [put, eq]
+
+private theorem flags_ignore (a : Alu) (s : Registers) (x : Nat) :
+    flags a (put s 10 x) = flags a s := by
+  unfold flags
+  rw [show put s 10 x 12 = s 12 from rfl, overwrite]
+  rfl
 
 private def init (v : Registers) (d : Nat) :=
-  flags rv (header rv v (base v) d)
-
-private def saved (v : Registers) (m : RAM) :=
-  applyStores (Spill.saves v (base v) slots) m
+  flags rv (pushed v d)
 
 private def locals (v : Registers) (d : Nat) (m : RAM) :=
   let t := init v d
   storeLE (storeLE (saved v m) 8 (base v+16) (t 13)) 8 (base v+8) (prepared rv t 15)
 
-/-- The machine supplies its deque pointer in the field at byte 352.
-Only the two non-RESTORE headers reach the read unconditionally. -/
-structure First (domain : Nat → Prop) (v : Registers) (m : RAM) (d pc : Nat) : Prop where
-  kind : v 12 = 0x5c ∨ v 12 = 0x5d
-  fits : ∀ i, v i < 2^64
-  room : 176 ≤ v 2
-  link : v 1 = address pc
-  stack : Mapped domain 176 (base v)
-  machine : v 10+360 ≤ 2^64
-  field : Mapped domain 8 (v 10+352)
-  separate : v 10+360 ≤ base v ∨ v 2 ≤ v 10+352
-  deques : readLE m 8 (v 10+352) = d
-
 variable {v : Registers} {d pc : Nat} {domain : Nat → Prop} {m : RAM}
   {text : List Nat} {s : Cpu} {l : Site}
-
-private theorem top (h : First domain v m d pc) : base v + 176 = v 2 :=
-  Nat.sub_add_cancel h.room
-
-private theorem spills : ∀ x ∈ slots, 72 ≤ x.2 ∧ x.2+8 ≤ 176 := by decide +kernel
 
 private theorem unchanged (v : Registers) (m : RAM) (d i : Nat)
     (away : i < base v ∨ v 2 ≤ i) (room : 176 ≤ v 2) :
@@ -78,100 +57,60 @@ private theorem unchanged (v : Registers) (m : RAM) (d i : Nat)
   have last : base v + 176 = v 2 := Nat.sub_add_cancel room
   unfold locals saved
   rw [store_outside _ _ _ _ _ (by omega), store_outside _ _ _ _ _ (by omega)]
-  apply Spill.untouched_byte
-  intro x mem
-  have := spills x mem
-  omega
+  exact saved_outside _ _ _ away room
 
 private theorem enter (image : Link.Image text) (push : Push (loadLinked text 0) l)
     (entry : Ready s v (ptr (l.start-36))) (ram : Covers s m domain)
     (h : First domain v m d pc) :
-    Link.AtPC text domain s 36 l.start (prepared rv (init v d)) (locals v d m) := by
-  let t := init v d
-  let u := prepared rv t
-  let es := [Event.read 8 (v 10+352) d, .write 8 (base v+16) (t 13), .write 8 (base v+8) (u 15)]
-  let events := Spill.saves v (base v) slots ++ es
-  have sp : rv.plus (v 2) (2^64-176) = base v := by
-    change (v 2 + (2^64-176)) % 2^64 = v 2-176
-    have := h.fits 2
-    have := h.room
+    Link.AtPC text domain s (guardSteps v+36) l.start
+      (prepared rv (init v d)) (locals v d m) := by
+  obtain ⟨u, regs, hit⟩ := push.toGuard.proceed image entry ram h
+  have sp : u 2 = base v := by rcases regs with rfl | rfl <;> rfl
+  have same : flags rv u = init v d := by
+    rcases regs with rfl | rfl
+    · rfl
+    rw [flags_ignore, flags_ignore]
+    rfl
+  have room : base v+176 < 2^64 := h.top.symm ▸ h.fits 2
+  apply hit.then_segment image (k := 15) (by decide)
+  rw [push.prepare, same, sp, show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega)]
+  exact ⟨trivial, rfl⟩
+
+private theorem locals_safe (v : Registers) (m : RAM) (d i : Nat) (lo : base v+72 ≤ i) :
+    locals v d m i = saved v m i := by
+  unfold locals
+  rw [store_outside _ _ _ _ _ (by omega), store_outside _ _ _ _ _ (by omega)]
+
+private theorem kept (a : Alu) (r : Registers) (i : Nat) (fixed : volatile i = false)
+    (notSaved : i ∉ slots.map Prod.fst) :
+    prepared a (flags a r) i = r i := by
+  have ne : i ≠ 21 ∧ i ≠ 23 ∧ i ≠ 25 ∧ i ≠ 27 := by
+    simp only [slots, List.map, List.mem_cons, List.not_mem_nil] at notSaved
+    grind
+  have ne' : i ≠ 10 ∧ i ≠ 11 ∧ i ≠ 12 ∧ i ≠ 13 ∧ i ≠ 14 ∧ i ≠ 15 := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rintro rfl <;> exact Bool.noConfusion
+      (show true = false from fixed)
+  simp only [prepared, flags, put, ne, ne', ↓reduceIte]
+
+private theorem setup_frame {u : Registers} {a b : RAM} (op : Alu)
+    (h : Saved domain u v a pc) (rd : u 8+24 ≤ u 2 ∨ u 2+176 ≤ u 8)
+    (same : ∀ i, u 2+72 ≤ i → i < u 2+176 → b i = a i) :
+    Frame domain (prepared op (flags op u)) v b pc := by
+  refine ⟨⟨h.top, h.room, h.link, ?_, h.mapped, (h.store same).saved⟩, ?_⟩
+  · exact fun i x y z => (kept op u i x z).trans (h.fixed i x y z)
+  · change u 8+24 ≤ u 2+72 ∨ u 2+176 ≤ u 8+16
     omega
-  have field : rv.plus (v 10) 352 = v 10+352 :=
-    Nat.mod_eq_of_lt (by have := h.machine; omega)
-  have room : base v+176 < 2^64 := (top h).symm ▸ h.fits 2
-  have skip : v 12 ≠ rv.plus 0 94 := by
-    change v 12 ≠ 94
-    rcases h.kind with eq | eq <;> omega
-  have fits : d < 2^64 := h.deques ▸ read_fits m 8 (v 10+352)
-  have path : (runSegment (loadLinked text 0) rv 36 (l.start-36) v).reaches events
-      (fun e => e = .tail (address l.start) u) := by
-    rw [push rv v, sp]
-    apply Spill.save_eq room (fun x mem => by have := spills x mem; omega)
-    refine ⟨rfl, field, fits, ?_⟩
-    dsimp only
-    rw [if_neg skip]
-    exact ⟨rfl, Nat.mod_eq_of_lt (by omega), rfl, rfl, Nat.mod_eq_of_lt (by omega), rfl, rfl⟩
-  have valid : consistent events m := by
-    rw [consistent_append]
-    refine ⟨by trivial, ?_, trivial⟩
-    refine Eq.trans (read_same _ _ ?_) h.deques
-    intro i lo hi
-    apply Spill.untouched_byte
-    intro x mem
-    have := spills x mem
-    have := h.separate
-    have := top h
-    omega
-  have backed (n p b : Nat) (mem : Event.read n p b ∈ events) : Mapped domain n p := by
-    rcases List.mem_append.mp mem with old | fresh
-    · obtain ⟨⟨_, _⟩, _, wrong⟩ := List.mem_map.mp old
-      cases wrong
-    simp only [es, List.mem_cons, List.not_mem_nil, or_false, reduceCtorEq,
-      Event.read.injEq] at fresh
-    obtain ⟨rfl, rfl, rfl⟩ := fresh
-    exact h.field
-  obtain ⟨done, same⟩ := reaches_drive path valid
-  rw [stores_append] at same
-  exact image.segment (by decide) entry ram
-    ⟨Link.Backed.of_reaches path valid backed, Prod.ext done same⟩
 
 private theorem frame_ok (h : First domain v m d pc)
     (apart : v 11+24 ≤ base v ∨ v 2 ≤ v 11) :
     Frame domain (prepared rv (init v d)) v (locals v d m) pc := by
-  have rd : prepared rv (init v d) 8 = v 11 := Nat.mod_eq_of_lt (h.fits 11)
-  have endFrame := top h
-  refine ⟨⟨endFrame, h.fits 2, h.link, ?_, ?_, ?_⟩, ?_⟩
-  · intro i fixed other notSaved
-    have ne : i ≠ 8 ∧ i ≠ 9 ∧ i ≠ 19 ∧ i ≠ 20 ∧ i ≠ 21 ∧ i ≠ 23 ∧ i ≠ 24 ∧
-        i ≠ 25 ∧ i ≠ 27 := by
-      simp only [slots, List.map, List.mem_cons, List.not_mem_nil] at notSaved
-      grind
-    have ne' : i ≠ 10 ∧ i ≠ 11 ∧ i ≠ 12 ∧ i ≠ 13 ∧ i ≠ 14 ∧ i ≠ 15 := by
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rintro rfl <;> exact Bool.noConfusion
-        (show true = false from fixed)
-    simp only [prepared, init, header, flags, put, ne, ne', other, ↓reduceIte]
-  · change Mapped domain 104 (base v+72)
-    exact fun i lo hi => h.stack i (by omega) (by omega)
-  · have all := Spill.restore_fields (r := v) (span := 176) (fields := slots)
-      (f := base v) (mem := m) (after := saved v m) h.fits
-      (fun x mem => (spills x mem).2) (by decide +kernel) (fun _ _ _ => rfl)
-    have reads {xs : List (Nat × Nat)} (ok : consistent (Spill.loads v (base v) xs) (saved v m))
-        (x) (mem : x ∈ xs) : readLE (saved v m) 8 (base v+x.2) = v x.1 := by
-      induction xs with
-      | nil => simp at mem
-      | cons y ys ih =>
-        rcases List.mem_cons.mp mem with eq | rest
-        · exact eq.symm ▸ ok.1
-        exact ih ok.2 rest
-    intro x mem
-    have := spills x mem
-    change readLE (locals v d m) 8 (base v+x.2) = _
-    unfold locals
-    rw [read_disjoint _ _ _ _ _ _ (by omega), read_disjoint _ _ _ _ _ _ (by omega)]
-    exact reads all x mem
-  · rw [rd]
-    change v 11+24 ≤ base v+72 ∨ base v+176 ≤ v 11+16
-    omega
+  have rd : pushed v d 8 = v 11 := Nat.mod_eq_of_lt (h.fits 11)
+  have sep : pushed v d 8+24 ≤ base v ∨ base v+176 ≤ pushed v d 8 := by
+    rw [rd, h.top]
+    exact apart
+  exact setup_frame (b := locals v d m) rv h.saved_words sep
+    (fun i lo _ => locals_safe v m d i lo)
 
 /-- The fields needed by Input, expressed at the caller's ABI. -/
 def fromCaller (v : Registers) (d : Nat) : Registers :=
@@ -230,7 +169,7 @@ private theorem scan_flags {w : Registers}
     change x ||| 1 ≠ 0
     simp
   unfold ScanFlags
-  rw [keep 27 rfl (by decide) (by decide), keep 25 rfl (by decide) (by decide), init,
+  rw [keep 27 rfl (by decide) (by decide), keep 25 rfl (by decide) (by decide), init, pushed,
     debit, restore, scan, show rv.plus 1 0 = 1 by decide,
     show rv.xor 1 1 = 0 by decide]
   exact ⟨Nat.and_zero _, nonzero _⟩
@@ -239,12 +178,12 @@ def FirstOutcome (text : List Nat) (domain : Nat → Prop) (s : Cpu) (l : Site)
     (caller : Registers) (pc d count : Nat) (a : RAM) (choice : Decision) : Prop :=
   match choice with
   | .routine id => id.toNat < count ∧ ∃ w, w 10 = id.toNat ∧ w 24 = d ∧
-    (caller 13 = 1 → ScanFlags w) ∧ Link.AtPC text domain s 64 (l.start+14) w a
+    (caller 13 = 1 → ScanFlags w) ∧ Link.AtPC text domain s (guardSteps caller+64) (l.start+14) w a
   | .invalid | .complete => ∃ w, Preserved caller w ∧ w 10 = result choice ∧
-    Link.AtPC text domain s 79 pc w a
+    Link.AtPC text domain s (guardSteps caller+79) pc w a
 
-/-- No pre-existing spills or callee frame are assumed. The non-RESTORE
-headers either reach a valid descriptor index or return to the caller. -/
+/-- No pre-existing spills or callee frame are assumed. After the guard,
+all three headers either reach a valid descriptor index or return to the caller. -/
 def FromEntry (text : List Nat) (l : Site) : Prop :=
   ∀ {s : Cpu} {v : Registers} {m : RAM} {domain : Nat → Prop}
     {memory : Bytes} {r : Reader} {pc p d count : Nat} {more : Bool},
@@ -277,7 +216,7 @@ theorem firstId (leaf : Link.Leaf text l.reader rsByteBytes)
       obtain ⟨w, keep, value, t, moreSteps, final⟩ := done
       exact ⟨w, keep, value, t, steps.append moreSteps, final⟩
   · intro i stack cursor
-    have away : i ≠ base v+31 := by have := top h; omega
+    have away : i ≠ base v+31 := by have := h.top; omega
     exact (same i cursor away).trans (unchanged _ _ _ _ stack h.room)
 
 end

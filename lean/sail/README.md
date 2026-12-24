@@ -273,17 +273,26 @@ all twelve saved registers and the stack pointer. Starting at word
 including the ID decision. [The release proof](VerifierBatch.lean)
 checks each layout obligation against the committed text.
 
-[`batch_first`](VerifierBatch.lean) starts 36 instructions earlier, at
-the entry to `batch_visit` (word 2763). For `0x5c` and `0x5d` it constructs
-the frame from the 13 register stores, loads the deque pointer and
-proves that the two local stores leave the saved words and reader
-intact. The [entry assumptions](BatchEntry.lean) describe the caller's
-registers, return PC, mapped stack, machine field and separation from
-the reader, program and count. At most **64 instructions** reach a valid
-index and at most **79** return on a terminal decision. Outside the
-frame only the cursor can change. The separate `0x5e` RESTORE guard,
-argument decoding, execution charges and subsequent loop iterations
-remain open.
+[`batch_first`](VerifierBatch.lean) starts at `batch_visit` (word 2763).
+It constructs the frame, loads the deque pointer and checks the
+[RESTORE guard](BatchGuard.lean). For `0x5e`, the definition flag is
+read first. Only a zero flag requires the call count in RAM. A nonzero
+flag or count returns invalid within **42 instructions**. The rejection
+proof (`Guard.reject`) needs no mapped program or live reader. It
+checks the exact final RAM, including the thirteen spill stores.
+
+With both fields zero, RESTORE resumes the ordinary prologue. The
+[entry assumptions](BatchEntry.lean) describe the return PC, mapped
+stack, machine field and separation from the reader, program and
+count. Outside the frame only the cursor can change. The following
+bounds include the guard when applicable.
+
+| From function entry to | `0x5c` or `0x5d` | `0x5e` |
+| --- | ---: | ---: |
+| Valid index | 64 | 68 |
+| Return after a terminal ID decision | 79 | 83 |
+| Scan, zero arity, post-argument check | 71 | 75 |
+| Scan, positive arity, first argument | 73 | 77 |
 
 [`Batch.FromEntry.parse`](BatchParser.lean) applied to `batch_first`
 connects the same decision to [the release parser](../RegScript/ReleaseBatch.lean)
@@ -297,11 +306,12 @@ ID in scan mode. Assume the directory points to a descriptor array
 with a 32-byte stride, the selected arity byte at offset 26 matches
 the release list, and both loaded fields are mapped and disjoint
 from the stack and cursor. The proof checks the two loads and the
-branches that skip the execution debit and RESTORE mask. Within
-**71 instructions** of entry a zero arity reaches the post-argument
-path. Within **73** a positive arity reaches the first argument
-with the index initialized to zero. The actual arity byte and the
-parser's `readArgs` count agree in both cases.
+branches that skip the execution debit and RESTORE mask. A zero
+arity reaches the post-argument path. A positive arity reaches
+the first argument with the index initialized to zero. The actual
+arity byte and the parser's `readArgs` count agree in both cases.
+Argument decoding, execution charges and subsequent loop iterations
+remain open.
 
 ## Trust boundary
 

@@ -50,19 +50,19 @@ private theorem Field.read {k p : Nat} (h : Field domain v k p)
     same i (by have := h.stack; omega) (by have := h.cursor; omega)
 
 def Scanned (text : List Nat) (domain : Nat → Prop) (s : Cpu) (l : Site)
-    (a : RAM) (table : Nat) (id n : UInt8) : Prop :=
+    (v : Registers) (a : RAM) (table : Nat) (id n : UInt8) : Prop :=
   ∃ u, u 26 = table + 32 * id.toNat ∧ u 10 = n.toNat ∧
-    if n.toNat = 0 then Link.AtPC text domain s 71 (l.start+97) u a
-    else u 22 = 0 ∧ Link.AtPC text domain s 73 (l.start+42) u a
+    if n.toNat = 0 then Link.AtPC text domain s (guardSteps v+71) (l.start+97) u a
+    else u 22 = 0 ∧ Link.AtPC text domain s (guardSteps v+73) (l.start+42) u a
 
 theorem Scan.load (layout : Scan (loadLinked text 0) l) (image : Link.Image text)
-    (start : Link.AtPC text domain s 64 (l.start+14) w a)
+    (start : Link.AtPC text domain s (guardSteps v+64) (l.start+14) w a)
     (chosen : w 10 = id.toNat) (pool : w 24 = d) (flags : ScanFlags w)
     (fields : Arity domain v m d table id n)
     (same : ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i) :
-    Scanned text domain s l a table id n := by
+    Scanned text domain s l v a table id n := by
   let t := descriptor rv w table
-  have indexed : Link.AtPC text domain s 68 (l.start+29) t a := by
+  have indexed : Link.AtPC text domain s (guardSteps v+68) (l.start+29) t a := by
     apply start.then_segment image (k := 4) (by decide)
     have := fields.pointer.fits
     rw [layout.index, pool, show rv.plus d 1576 = d+1576 from Nat.mod_eq_of_lt (by omega)]
@@ -82,7 +82,7 @@ theorem Scan.load (layout : Scan (loadLinked text 0) l) (image : Link.Image text
       (show ∀ x : Fin 256, rv.left x.val 5 = 32*x.val by decide +kernel) id.toFin]
     exact Nat.mod_eq_of_lt (by omega)
   let u := put t 10 n.toNat
-  have next : Link.AtPC text domain s 71
+  have next : Link.AtPC text domain s (guardSteps v+71)
       (if n.toNat = 0 then l.start+97 else l.start+36) u a := by
     apply atField.then_segment image (k := 2) (by decide)
     rw [layout.arity, ptr, show rv.plus (table + 32 * id.toNat) 26 = table + 32 * id.toNat+26
@@ -113,7 +113,7 @@ theorem FromEntry.scan (run : FromEntry text l) (image : Link.Image text)
     (∀ cursors, ReleaseBatch.record arities cursors (r.unread memory) = do
       let (args, rest) ← ReleaseBatch.readArgs cursors n.toNat tail
       return (⟨id.toNat, args⟩, rest)) ∧
-    ∃ after, Scanned text domain s l after table id n ∧
+    ∃ after, Scanned text domain s l v after table id n ∧
       readLE after 8 (v 11+16) = r.pos+1 ∧
       ∀ i, (i < base v ∨ v 2 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → after i = m i := by
   obtain ⟨after, done, pos, same⟩ := run entry ram h sep arg

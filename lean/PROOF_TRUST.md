@@ -166,12 +166,13 @@ The following paths have proofs of execution for their stated inputs.
   [input relation](sail/BatchId.lean) describes the live reader,
   mapped memory, continuation flag and disjoint fields it requires.
   [Function entry](sail/BatchEntry.lean) establishes the frame for
-  `0x5c` and `0x5d`. [Parser agreement](sail/BatchParser.lean) relates
+  `0x5c`, `0x5d` and an allowed `0x5e`. The [RESTORE guard](sail/BatchGuard.lean)
+  proves early return on a definition or active call, without an
+  ID read. [Parser agreement](sail/BatchParser.lean) relates
   the result to the release batch parser at the ID boundary, given
   the arity table length. [Scan mode](sail/BatchScan.lean) also
   selects the descriptor and loads its arity, assuming the selected
-  field corresponds to the release table. The RESTORE guard for
-  `0x5e` is open.
+  field corresponds to the release table.
 
 The rest of the verifier, host callbacks and the complete decoder
 remain outside these path proofs. The assumption that read-only data

@@ -32,8 +32,9 @@ theorem batch_dispatch {domain : Nat → Prop} {s : Cpu} {v caller : Registers} 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 6000000 in
 theorem batch_push : Batch.Push code batchId := by
-  intro op r
-  rfl
+  constructor
+  · constructor <;> intro op r <;> rfl
+  · intro op r; rfl
 
 theorem batch_first : Batch.FromEntry text batchId :=
   Batch.firstId (l := batchId) byte_leaf batch_layout batch_push batch_pop
