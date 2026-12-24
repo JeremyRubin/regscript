@@ -1,6 +1,7 @@
 import VerifierBatch
 import WalkScan
 import WalkPreflight
+import WalkDebit
 
 /-! Instantiate the packed header paths at the release walk_step. -/
 namespace RegScript.RV64.SailProof
@@ -98,6 +99,13 @@ theorem walk_revisit : WalkBatch.Revisit code walkStart := by
 
 theorem walk_continuations : WalkBatch.Continuations text walkStart :=
   ⟨walk_ranges, walk_count, walk_revisit⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_debit : WalkBatch.Debit code walkStart := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

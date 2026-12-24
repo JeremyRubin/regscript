@@ -57,13 +57,13 @@ theorem Receipt.keep (h : Receipt domain v m work calls)
   obtain ⟨spent, count, r, c⟩ := h.charged nz
   exact ⟨spent, count, (spent.read same).trans r, (count.read same).trans c⟩
 
-private theorem add_one (x : UInt32) :
+theorem add_one (x : UInt32) :
     rv.low (rv.plus (rv.signed 32 x.toNat) 1) = (x+1).toNat := by
   have := x.toNat_lt
   simp only [rv, add, sx, UInt32.toNat_add, UInt32.toNat_one]
   split <;> omega
 
-private theorem sub_one (x : UInt32) (nz : x.toNat ≠ 0) :
+theorem sub_one (x : UInt32) (nz : x.toNat ≠ 0) :
     rv.low (rv.plus (rv.signed 32 x.toNat) (2^64-1)) = (x-1).toNat := by
   have := x.toNat_lt
   have positive : (1 : UInt32) ≤ x := by rw [UInt32.le_iff_toNat_le, UInt32.toNat_one]; omega
