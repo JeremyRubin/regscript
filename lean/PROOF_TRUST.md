@@ -134,6 +134,51 @@ the tree checks and then fail in
 underflow above. Run `python3 -B check_source_changes.py`
 from `lean/` after `lake build`.
 
+## Linked RV64 verifier
+
+[check_rv64.py](check_rv64.py) links the packed release verifier and
+portable compact decoder together at `0x10000`. It compares the
+[committed image](RegScript/RV/Verifier/Image.lean) with the new
+link, including the code, read-only data and public and external
+addresses. The regular Lake target checks the machine model against
+the committed bytes. Rebuilding the image requires Clang and LLD.
+
+The [separate Sail build](sail/README.md) checks decoding and encoding
+at each of the 11,294 instruction positions. [Linked simulation](sail/VerifierFetch.lean)
+transfers a terminating model trace to Sail given a ready CPU and RAM
+covering the bytes it reads. It does not supply such a trace for all
+inputs. Execution uses immutable code, flat little-endian data RAM,
+the RV64IM profile and a handwritten fetch and retirement loop.
+
+The following paths have proofs of execution for their stated inputs.
+
+* [Standalone](sail/VerifierEntry.lean) and [pooled](sail/VerifierPooled.lean)
+  initial argument failures reach the caller with the ABI registers,
+  failure result and specified memory effects. The pooled receipt
+  theorem separately assumes the inner result at the return site.
+* [Reader proofs](sail/Readers.lean) compare restricted Clang imports
+  with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
+  reads. [Embedding](sail/VerifierLeaf.lean) checks all four bodies
+  in the full link, including the relocated branches.
+* [Packed batch dispatch](sail/VerifierBatch.lean) consumes a routine
+  ID, distinguishes continuation termination from an initial `ff`,
+  and either returns or reaches the first descriptor load. The
+  [input relation](sail/BatchId.lean) describes the live reader,
+  mapped memory, continuation flag and disjoint fields it requires.
+  [Function entry](sail/BatchEntry.lean) establishes the frame for
+  `0x5c` and `0x5d`. [Parser agreement](sail/BatchParser.lean) relates
+  the result to the release batch parser at the ID boundary, given
+  the arity table length. [Scan mode](sail/BatchScan.lean) also
+  selects the descriptor and loads its arity, assuming the selected
+  field corresponds to the release table. The RESTORE guard for
+  `0x5e` is open.
+
+The rest of the verifier, host callbacks and the complete decoder
+remain outside these path proofs. The assumption that read-only data
+has been loaded at the prescribed address is separate from checking
+the instruction words. No hardware traps, MMU, concurrent agents or
+device accesses are modeled.
+
 ## Linked RV64 helpers
 
 **35 of the 161 generated functions have proofs about linked machine
@@ -751,23 +796,20 @@ sequential subset. Review them against the [base encodings](https://docs.riscv.o
 [RV64I word operations](https://docs.riscv.org/reference/isa/unpriv/rv64.html)
 and [calling convention](https://riscv-non-isa.github.io/riscv-elf-psabi-doc/).
 
-The [separate Sail check](sail/README.md) proves correspondence for
-25 arithmetic and logical cases, the six conditional branches, AUIPC,
-JAL, JALR and the arithmetic used to extend loads and slice stores.
-Both sides use Sail's register accessors and share its jump handling.
-The check also translates each decoded instruction to a Sail constructor
-and proves that Sail's encoder reproduces all 2,835 words in the 35 images.
-This includes repeated copies of the same callee. For MUL and DIVU,
-the proof requires Sail's M-extension query to succeed, return true
-and preserve the state. `mEnabled` exhibits such a state.
+The [Sail check](sail/README.md) verifies both decoding and encoding
+for all 2,850 instruction occurrences in the 35 helper images.
+It checks register and memory effects on a flat machine, including
+the actual Sail register accessors and sequential byte operations.
+Ten leaf images with no data accesses have return proofs. The
+[linked verifier](#linked-rv64-verifier) uses the same instruction
+rules. A word check alone does not establish a function's behavior.
 
-This direction checks operand extraction and displacements. Establishing
-that Sail's decoder chooses the same constructor remains open. Reviewers
-still have to trust the translation to constructors, the selected upstream
-definitions and their translation to Lean. The jump and encoding checks
-allow Sail's platform flag `sys_enable_experimental_extensions`. The
-register-file mapping, memory effects and simulation of entire traces
-against Sail remain open.
+Review the pinned upstream translation to Lean, the selection of
+handlers and decoder prefix in [check.py](sail/check.py), the flat
+memory interface and the handwritten fetch loop. The decoder proof
+works for any continuation after the selected prefix. Execution
+checks allow Sail's `sys_enable_experimental_extensions` platform
+flag in addition to the standard Lean axioms.
 
 The caller supplies ABI arguments, valid aligned storage, the stated
 record layouts, disjoint regions where required and a valid return

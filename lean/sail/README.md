@@ -1,26 +1,68 @@
 # RV64 instruction checks against Sail
 
 Run `python3 lean/sail/check.py` from the repository root. This separate
-check needs Git, Python 3 and the toolchain in [lean-toolchain](../lean-toolchain).
+check needs Git, Python 3, Clang and the toolchain in
+[lean-toolchain](../lean-toolchain). The Clang frontend uses
+`REGSCRIPT_CLANG` or `/usr/bin/clang`.
 It caches Git objects in `build/sail` and recompiles the required modules
 in a fresh directory on every run. The initial fetch needs GitHub access.
-The normal Lake build has no additional dependencies.
+The normal Lake build has no additional dependencies. To retain a fresh
+proof library for the [relink experiment](../../studies/rv64-proof-work/README.md),
+pass `--output build/sail-replay` with a directory that does not yet exist.
 
-## Do the decoded instructions encode back to the linked bytes?
+## How does a C function reach Sail?
 
-[SailImages.lean](SailImages.lean) proves a round trip for **2,835 instruction
-occurrences across 35 images**. It checks every word in order, including
-code after a return.
+[Readers.lean](Readers.lean) composes the imported C semantics with
+[checked linked leaves](Link/Leaf.lean). Each entry requires a proof
+that the decoded body embeds at the proposed word offset, including
+the branch targets. The caller must establish the register arguments and the reader
+contents in RAM. The same theorem then applies in any image for which
+[fetch and execution](Link/Image.lean) have been checked.
+
+* `Readers.byte` compares the byte, status and cursor. EOF preserves
+  RAM and the previous output without loading the input buffer.
+* `Readers.uleb` compares the C loop's status, cursor and optional
+  output store to Sail through return, including truncated and malformed
+  inputs. Rejection can consume bytes.
+* `Readers.take` compares the C span and skip operations. It places
+  the C allocation at a nonzero address with a representable one-past
+  pointer. A null output skips the borrow. Failure preserves all RAM.
+* [`Readers.compact`](Readers/Compact.lean) compares the raw C reply
+  and the resulting RAM. A truncated long form consumes its marker.
+  A complete nonminimal field consumes its payload, writes the output
+  and returns false.
+
+These are conditional statements about corresponding input states. Clang
+provides the syntax tree and the restricted C semantics interpret it.
+The RV64 byte check remains a separate build step.
+
+## Does Sail decode the same instructions and reproduce the linked bytes?
+
+[SailImages.lean](SailImages.lean) proves a round trip for **2,850 instruction
+occurrences across 35 helper images**. [Verifier.lean](Verifier.lean)
+also checks all **11,294 words of the complete verifier link**. Both checks
+include code after a return.
 
 | Source of bytes | Decoder | Images | Words |
 | --- | --- | ---: | ---: |
 | [Original helpers](../RegScript/RVImage.lean) | `load` | 2 | 77 |
-| [Other leaf functions](../RegScript/RVLeaves.lean) | `load` | 26 | 546 |
+| [Other leaf functions](../RegScript/RVLeaves.lean) | `load` | 25 | 541 |
 | [Linked functions and callees](../RegScript/RVLinkedImages.lean) | `loadLinked` | 6 | 954 |
-| [Transaction reservation and readers](../RegScript/RV/Reserve/Image.lean) | `loadLinked` | 1 | 185 |
+| [Transaction reservation and readers](../RegScript/RV/Reserve/Image.lean) | `loadLinked` | 1 | 200 |
 | [Literal loader and entropy callees](../RegScript/RV/Load/Image.lean) | `loadLinked` | 1 | 1,078 |
+| [Verifier and portable decoder](../RegScript/RV/Verifier/Code.lean) | `loadLinked` | 1 | 11,294 |
 
-Each theorem applies [our loader](../RegScript/RV64.lean) to the committed
+For the verifier, [check.py](check.py) generates a proof per block of
+up to 128 words. Lean requires their concatenation to cover the entire
+text starting at word zero. Each block uses its offset in that same
+text, so a branch across a block boundary keeps its original target.
+[`verifier_image`](VerifierFetch.lean) proves that any successful lookup
+with the CPU ready at the corresponding PC gives the original four bytes
+and the matching Sail encoder and decoder results. This theorem concerns
+instruction fetch. It says nothing about the result of executing a
+handler or about the contents of the separate read-only data section.
+
+Each helper theorem applies [our loader](../RegScript/RV64.lean) to the committed
 byte list. Lean inspects the five image modules and requires the
 corresponding theorem type for each named byte list. A handwritten
 function, `toSail`, translates each resulting instruction to a Sail
@@ -30,19 +72,34 @@ jumps it reconstructs a signed byte displacement and verifies that adding
 it back gives the decoded target.
 
 Sail's full [generated encoder](https://github.com/opencompl/sail-riscv-lean/blob/11d8fa212a60c05dcc9fe5db925dd4d06dad65b5/LeanRV64D/PlatformConfig.lean#L6840)
-must then return the original 32-bit word. For MUL and DIVU this holds for
+must then return the original 32-bit word. For MUL, MULHU, DIVU and DIVUW this holds for
 every Sail state where querying the M extension succeeds, returns true and
 preserves the state. `mEnabled` constructs such a state by setting the M bit
 of `misa`. The proof derives Zmmul availability from M. For all other words
 the theorem equates the encoder computation to returning the original word
 unconditionally.
 
-This verifies one direction on the named images. The reverse direction
-through Sail's decoder remains open, including decoding precedence between
-extensions and the handling of invalid encodings. The images exercise JAL
-with destination x0. The operation proof below also covers writing a JAL
-link to a nonzero register. The correspondence of each model operation
-to the Sail constructor in `toSail` needs review.
+For the other direction, [`Decodes`](Execution/Decode.lean) starts with
+only the raw word. The generated decoder must select the same constructor
+and operands on every state satisfying the RV64IM [profile](Execution/Control.lean)
+and leave the state unchanged. This checks the priority of earlier
+extension cases, including the hints. The proof specializes two early
+extension queries for speed. `early_eq` proves this specialization agrees
+with the original queries under three masks checked on each word.
+
+The full generated decoder is deeply nested. [The checker](check.py)
+takes the [initial segment through DIVW](https://github.com/opencompl/sail-riscv-lean/blob/11d8fa212a60c05dcc9fe5db925dd4d06dad65b5/LeanRV64D/InstsEnd.lean#L278-L2508)
+in order and replaces the remaining `none` arm with a parameter. The
+proof quantifies over **every possible continuation**, including one that
+fails. A word that needs the remaining cases cannot satisfy the theorem.
+The generated body also takes the extension query as a parameter.
+`Decodes` supplies Sail's `currentlyEnabled`. Reviewers must check this
+extraction, its imports and name resolution. Lean does not compile the
+omitted suffix or prove a theorem about the extraction script.
+
+These checks concern the named words on this profile. They leave invalid
+encodings and other profiles open. The images exercise JAL with destination
+x0. The operation proof below also covers a nonzero link destination.
 
 ## Do the operations agree after decoding?
 
@@ -56,10 +113,10 @@ cannot conceal an oversized result.
 
 | Family | Instructions |
 | --- | --- |
-| Register arithmetic | ADD SUB AND OR XOR SLTU SLL SRL |
+| Register arithmetic | ADD SUB AND OR XOR SLT SLTU SLL SRL |
 | Word arithmetic | ADDW SUBW SLLW SRLW |
-| Immediate arithmetic | ADDI ANDI ORI XORI SLTIU ADDIW SLLIW SRLIW SLLI SRLI SRAI LUI |
-| Multiply and divide | MUL DIVU |
+| Immediate arithmetic | ADDI ANDI ORI XORI SLTI SLTIU ADDIW SLLIW SRLIW SLLI SRLI SRAI LUI |
+| Multiply and divide | MUL MULHU DIVU DIVUW |
 | Conditional branches | BEQ BNE BLT BGE BLTU BGEU |
 | PC-relative arithmetic and jumps | AUIPC JAL JALR |
 
@@ -70,26 +127,208 @@ clears bit zero of the computed target. Both jumps write the link register
 only after a successful jump. Separate lemmas check loaded data extension
 and the bit slices for stores.
 
+## How do data bytes correspond?
+
+[Memory.lean](Execution/Memory.lean) compares Sail's sequential
+`PreSail.readBytes` and `PreSail.writeBytes` with [little-endian
+RAM](../RegScript/RVRam.lean) for arbitrary widths. `Covers` requires
+the finite Sail byte map to agree with RAM at every address in a
+caller-specified domain. A read requires its entire interval to be in
+that domain. A write preserves agreement with the updated RAM and
+leaves all registers unchanged. The proof checks the order of the
+runtime's actual list of byte stores.
+
+[Access.lean](Execution/Access.lean) runs the pinned LOAD and STORE
+handlers on [a flat memory interface](Execution/Flat.lean). The interface
+reads the base register, adds the sign-extended displacement with 64-bit
+wraparound and calls the runtime byte operations above. The proofs check
+the resulting register and RAM state, including load extension and store
+truncation. The region must cover every byte read. They model single-hart
+RAM with no device accesses, page translation, permission checks or
+alignment traps.
+
+## How do register files correspond?
+
+[Registers.lean](Execution/Registers.lean) relates the model's natural
+numbers to the actual typed register map in Sail's sequential state.
+`installed` constructs a state for every choice of 31 unsigned 64-bit
+register values. `Gprs.read` and `Gprs.write` cover all 32 indices,
+including x0. A write updates exactly the selected writable register
+and leaves other state such as the PC and memory intact. These lemmas
+use the generated `rX_bits` and `wX_bits` accessors.
+
+## How are steps composed?
+
+[Control.lean](Execution/Control.lean) constructs a machine-mode RV64IM
+state with landing-pad checks disabled. It proves the M, Zca and Zicfilp
+queries needed here and tracks both PC registers through jumps and
+`tick_pc`. [Run.lean](Execution/Run.lean) defines a leaf execution.
+At each PC it selects a word from the immutable image, confirms both
+directions at that Sail state, sets up the four-byte fallthrough and
+retires a Sail handler. A failed handler cannot advance the proof.
+
+`simulate` lifts a successful empty-transcript model trace under a
+per-instruction `Checked` proof to this execution. It requires the image
+to fit at `0x10000`, a matching entry state and a four-byte-aligned return
+address. It preserves memory and the ABI's nonvolatile registers and
+returns to the caller with the result in a0. The proof works for any
+sufficient fuel bound. An encoding round trip alone does not imply
+`Checked`.
+
+### Which leaf images return?
+
+[Leaves.lean](Execution/Leaves.lean) checks **ten images with 143 words**
+that perform no data-memory accesses. A build check inspects all `load`
+theorems in the image inventory, classifies the model instructions and
+requires a `Leaf` theorem for every image without loads or stores.
+The classification only enforces coverage. `Leaf.returns` proves that
+each image returns within its word count for any matching entry state and aligned
+return address. It compares the final result with the model and proves
+the ABI and memory guarantees above. `Leaf.transfer` also accepts a
+shorter bound from an existing model proof. [Rules.lean](Execution/Rules.lean)
+checks the data operations and return. [Branches.lean](Execution/Branches.lean)
+checks the fallthrough and taken paths at their linked byte addresses.
+
+| Image | Words | Conditional branch |
+| --- | ---: | --- |
+| `units` | 4 | |
+| `blocks` | 3 | |
+| `vectorWork` | 6 | |
+| `pathBlocks` | 14 | |
+| `pathWork` | 14 | |
+| `declaredPathWork` | 15 | |
+| `chainWork` | 21 | BEQ |
+| `declaredChainWork` | 26 | |
+| `smaller` | 3 | BLTU |
+| `floorLog2` | 37 | BGEU |
+
+[`units_returns`](Execution/Leaves.lean) discharges the trace and
+instruction obligations for the four words of `units`. For positive
+`width` and `n + width < 2^64`, it proves a0 equals the
+[restricted C expression](../RegScript/ChargePrograms.lean)
+`(n + width - 1) / width`. It reuses the same
+[`call_units`](../RegScript/RV/Charge/Units.lean) as the release audit.
+
+## What does linked execution prove?
+
+[`verifier_runs`](VerifierFetch.lean) starts at any PC in the full
+verifier. Assume the [linked model](../RegScript/RVLinked.lean) reaches
+an external target within a given instruction budget. The initial CPU
+must be ready at that PC. The Sail map must cover the chosen RAM region
+and every read along the actual path must lie inside it. Under these
+conditions the Sail run reaches the same target with all 31 writable
+registers and the final bytes in that region in agreement.
+
+[The instruction proof](Link/Instructions.lean) handles every successful
+translation, including indirect jumps that overwrite their own source.
+[The simulation](Link/Simulate.lean) uses induction on the instruction
+budget. Each retired step either continues from the matching PC,
+registers and RAM or completes a transfer outside the image. Internal
+calls and returns stay in the same run. An external call ends the run
+at its callee, before any effect of that callee. The theorem transfers
+a model result and does not by itself prove termination, the correctness
+of the result or that the caller supplied every required byte.
+
+[`verifier_reject`](VerifierEntry.lean) supplies those premises for
+the initial argument failures at `rs_verify`. Given valid pointer bounds
+and the ABI return address, the initialized receipt and workspace RAM
+determine which inputs fail. Only paths that read the authentication
+pointer require its eight bytes in the map. Within 24 instructions the
+CPU returns false with the original nonvolatile registers, caller PC
+and prescribed final memory on the covered region.
+
+[The pooled entry](VerifierPooled.lean) handles a missing balance
+pointer in at most 21 instructions and initial argument rejection
+in at most 58. The separate `pooled_commit` theorem starts after the
+internal call and assumes a Boolean result and the saved caller state.
+It checks the receipt and budget updates through return.
+
+[The four reader embeddings](VerifierLeaf.lean) check the actual
+instruction locations in this link. They let the reader proofs above
+run with the verifier's own branch targets. They do not assume that
+a matching function name implies a matching implementation.
+
+## How does packed batch dispatch use a reader?
+
+The [batch ID proof](BatchId.lean) starts at word 2799 of the
+[verifier image](../RegScript/RV/Verifier/Image.lean). The two argument
+instructions, call to `rs_byte` at word 3216, status branch and ID
+tests run on the same Sail state and RAM. The ID decision needs at
+most 28 instructions. These are bounds on retired instructions,
+independent of consensus work charges.
+
+| Unread input | Decision | Cursor |
+| --- | --- | --- |
+| Empty | Return invalid | Unchanged |
+| `ff` on a continuation | Return complete without loading the count | Advance one byte |
+| Any other ID at least the count, including an initial `ff` | Return invalid | Advance one byte |
+| ID below the count | Reach word 2813 with the index in a0 | Advance one byte |
+
+The routine count is at most 255. Only paths that inspect it need its four bytes
+mapped in memory. The byte read can change just the cursor and the
+one-byte result on the stack. EOF leaves RAM unchanged at this point.
+On terminal paths [the epilogue](BatchReturn.lean) restores the link,
+all twelve saved registers and the stack pointer. Starting at word
+2799 with a valid 176-byte frame, this takes at most 43 instructions
+including the ID decision. [The release proof](VerifierBatch.lean)
+checks each layout obligation against the committed text.
+
+[`batch_first`](VerifierBatch.lean) starts 36 instructions earlier, at
+the entry to `batch_visit` (word 2763). For `0x5c` and `0x5d` it constructs
+the frame from the 13 register stores, loads the deque pointer and
+proves that the two local stores leave the saved words and reader
+intact. The [entry assumptions](BatchEntry.lean) describe the caller's
+registers, return PC, mapped stack, machine field and separation from
+the reader, program and count. At most **64 instructions** reach a valid
+index and at most **79** return on a terminal decision. Outside the
+frame only the cursor can change. The separate `0x5e` RESTORE guard,
+argument decoding, execution charges and subsequent loop iterations
+remain open.
+
+[`Batch.FromEntry.parse`](BatchParser.lean) applied to `batch_first`
+connects the same decision to [the release parser](../RegScript/ReleaseBatch.lean)
+when the count equals the length of the arity list. An initial `ff`
+rejects the empty batch. A continuation `ff` finishes the list with the
+remaining bytes untouched. A valid ID reduces `record` to `readArgs` for
+that ID's arity. This last equality leaves argument parsing open.
+
+[`Batch.FromEntry.scan`](BatchScan.lean) goes further for a valid
+ID in scan mode. Assume the directory points to a descriptor array
+with a 32-byte stride, the selected arity byte at offset 26 matches
+the release list, and both loaded fields are mapped and disjoint
+from the stack and cursor. The proof checks the two loads and the
+branches that skip the execution debit and RESTORE mask. Within
+**71 instructions** of entry a zero arity reaches the post-argument
+path. Within **73** a positive arity reaches the first argument
+with the index initialized to zero. The actual arity byte and the
+parser's `readArgs` count agree in both cases.
+
 ## Trust boundary
 
 [check.py](check.py) reads the pinned
 [generated Lean model](https://github.com/opencompl/sail-riscv-lean/tree/11d8fa212a60c05dcc9fe5db925dd4d06dad65b5)
 and its [Sail runtime](https://github.com/rems-project/lean-sail/tree/079463134b9c50450b8393e1566a09fc492a34d9)
 directly from Git objects. For the operation checks, the script selects
-twelve whole `execute_*` declarations from the large `InstsEnd.lean` module
-verbatim and retains their namespace opens. It narrows the imports to the
+thirteen whole `execute_*` declarations from the large `InstsEnd.lean` module
+verbatim and retains their namespace opens. It also takes the thirteen
+matching dispatcher arms from `execute`. The restricted dispatcher
+rejects every other constructor. A second dispatcher adds the two whole
+LOAD and STORE handlers and their matching arms, falling back to the
+first dispatcher for all other instructions. In this second slice the
+names `vmem_read` and `vmem_write` resolve to our flat memory interface.
+The checker narrows the upstream imports to the
 unmodified arithmetic and base instruction modules and their dependencies.
 Reviewers must trust that selection, the resulting name resolution and
 the upstream translation of Sail to Lean.
 
 The checker audits theorem dependencies for axioms. Arithmetic and data
 conversion allow only standard Lean axioms (`propext`, `Classical.choice`,
-`Quot.sound`). The image, branch and jump checks also allow
+`Quot.sound`). The image, decoder, branch, jump and execution checks also allow
 [Sail's platform setting](https://github.com/opencompl/sail-riscv-lean/blob/11d8fa212a60c05dcc9fe5db925dd4d06dad65b5/LeanRV64D/RiscvExtras.lean#L41)
 `sys_enable_experimental_extensions : Unit → Bool`, referenced by the
 encoder and by `jump_to`. The proofs impose no value on this flag.
 
-Both sides use Sail's register accessors and control-transfer effects.
-Mapping machine states, simulating memory effects and proving whole-trace
-equivalence remain open. These checks alone cannot establish that the
-binary running on hardware implements the verifier.
+The fetch and retirement loop is handwritten. Hardware instruction
+fetch, traps, virtual memory and end-to-end verifier correctness remain
+open. These checks alone cannot establish that the binary running on
+hardware implements the verifier.
