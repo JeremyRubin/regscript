@@ -1,5 +1,5 @@
 import BatchExecute
-import BatchOrder
+import BatchList
 import VerifierLeaf
 import RegScript.RV.Verifier.BatchId
 
@@ -98,6 +98,9 @@ theorem batch_order : Batch.Order code batchId := by
   · intro op w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+theorem batch_scan_code : Batch.ScanCode text batchId 3228 3198 :=
+  ⟨byte_leaf, batch_scan, batch_arguments, batch_order⟩
 
 run_cmd auditExecution (allowPlatform := true)
 

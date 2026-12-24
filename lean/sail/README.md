@@ -356,6 +356,16 @@ a BATCH continues at the ID read with bit zero of `s4` set. The
 definition byte and any needed body pointer must be mapped and
 disjoint from the stack and cursor.
 
+[`Batch.FromEntry.literalBatch`](BatchList.lean) starts at function
+entry for a fresh BATCH scan whose release parse succeeds with only
+literal arguments. Given the [directory layout](BatchTable.lean) and
+agreement on definition order, induction over `records` links every
+[continuation](BatchNext.lean) to the same allocation. The terminator
+returns 1 to the original caller with the exact parsed suffix and
+all bytes outside the stack frame and cursor unchanged. The upper
+bound is 36 instructions for entry, 48 per record, 151 per argument
+and 43 for the final ID and return.
+
 ## Trust boundary
 
 [check.py](check.py) reads the pinned

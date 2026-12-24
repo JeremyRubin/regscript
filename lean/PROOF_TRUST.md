@@ -185,6 +185,8 @@ The following paths have proofs of execution for their stated inputs.
   addresses and reaches the next ID or returns the corresponding
   status through the saved caller. The caller must supply the field
   layout and connect the address comparison to the program directory.
+  The [list proof](sail/BatchList.lean) covers a successfully parsed
+  literal-only BATCH scan through the terminator and caller return.
   This leaves bank access and per-argument execution open.
 
 The rest of the verifier, host callbacks and the complete decoder
