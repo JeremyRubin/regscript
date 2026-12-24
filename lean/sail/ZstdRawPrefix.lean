@@ -12,20 +12,50 @@ open WordEncoding (Byte)
 
 noncomputable section
 
-def RunForm.raw (xs : List Byte) : RunForm → List Byte
-  | .one => BitVec.ofNat 8 (8*xs.length) :: xs ++ [0]
-  | .two => BitVec.ofNat 8 (16*xs.length+4) :: BitVec.ofNat 8 (xs.length/16) :: xs ++ [0]
-  | .three => BitVec.ofNat 8 (16*xs.length+12) :: BitVec.ofNat 8 (xs.length/16) ::
-      BitVec.ofNat 8 (xs.length/4096) :: xs ++ [0]
+def RunForm.raw (f : RunForm) (xs : List Byte) :=
+  f.header 0 xs.length ++ (xs ++ [0])
 
 theorem RunForm.rawLength (f : RunForm) (xs : List Byte) :
     (f.raw xs).length = f.width+xs.length+1 := by
-  cases f <;> simp [raw, width] <;> omega
+  simp [raw, headerLength, Nat.add_assoc]
 
 def rawBody (size : Nat) (f : RunForm) (xs : List Byte) := sizeField size ++ f.raw xs
 
 variable {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
   {pc declared : Nat} {f : RunForm} {xs : List Byte}
+
+namespace Block
+
+structure RawAt (u : Registers) (a : RAM) (f : RunForm) (xs : List Byte) : Prop where
+  mode : kind (byte u a) = 0
+  header : width u a = f.width
+  count : literalCount u a = xs.length
+  bytes : ∀ i x, xs[i]? = some x → (a (u 11+width u a + i)).toNat = x.toNat
+  last : sequenceByte u a = 0
+
+theorem rawAt {u : Registers} {a : RAM} (fits : xs.length < f.capacity)
+    (backed : ∀ i x, (f.raw xs)[i]? = some x → (a (u 11 + i)).toNat = x.toNat) :
+    RawAt u a f xs := by
+  obtain ⟨mode, header, count⟩ := headerAt (tag := 0) (tail := xs ++ [0]) (by decide) fits backed
+  have payload (i : Nat) (x : Byte) (mem : (xs ++ [0])[i]? = some x) :
+      (a (u 11+f.width + i)).toNat = x.toNat := by
+    rw [Nat.add_assoc]
+    apply backed
+    rw [RunForm.raw, List.getElem?_append_right (by rw [RunForm.headerLength]; omega),
+      RunForm.headerLength, Nat.add_sub_cancel_left]
+    exact mem
+  refine ⟨mode, header, count, ?_, ?_⟩
+  · intro i x mem
+    rw [header]
+    apply payload
+    obtain ⟨hi, _⟩ := List.getElem?_eq_some_iff.mp mem
+    rw [List.getElem?_append_left hi]
+    exact mem
+  rw [sequenceByte, used, cost, mode, if_pos rfl, header, count, ← Nat.add_assoc, readLE,
+    payload xs.length 0 (by rw [List.getElem?_append_right (by omega), Nat.sub_self]; rfl)]
+  rfl
+
+end Block
 
 theorem rawPrefix {base : Nat} (small : declared ≤ 131072) (source : base ≠ 0) :
     prefixResult base (rawBody declared f xs) =
