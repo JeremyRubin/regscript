@@ -73,7 +73,8 @@ private theorem Layout.fromRange {w : Registers} (code : Layout text start l)
       d dir.cursorBanks.length (consumed v r.len b bs m)) :
     Returned text domain s v pc p r.len (ReleaseControl.frame dir current loops b bs) m := by
   obtain ⟨_, _, ready, _⟩ := code.branch.call code.image hit arg kind
-  have call := h.call (addr := start+367) sp rfl (frame.nested_fits h.fits ready) bindings
+  have call := h.call (addr := start+367) sp rfl (frame.nested_fits h.fits
+    (callee_kept w start) ready) bindings
   have after := CSource.Reader.skip_live live (n := 1) (by
     rw [← CSource.Reader.unread_length live, wire]; simp)
   have rest : (r.skip 1).unread memory = bs := by rw [CSource.Reader.unread_skip, wire]; rfl

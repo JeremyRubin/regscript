@@ -100,19 +100,19 @@ theorem Caller.input (h : Caller domain v pc p len)
 
 /-- Sail supplies the width of each physical register at the nested
 entry. Indices outside x1..x31 still have the caller's values. -/
-theorem Frame.nested_fits {s : Cpu} {addr : Word}
+theorem Frame.nested_fits {s : Cpu} {addr : Word} {t : Registers}
     (frame : Frame domain v pc w m) (fits : ∀ i, v i < 2^64)
-    (entry : Ready s (callee start w) addr) : ∀ i, callee start w i < 2^64 := by
+    (kept : Restores w t) (entry : Ready s t addr) : ∀ i, t i < 2^64 := by
   intro i
   by_cases physical : 0 < i ∧ i < 32
   · obtain ⟨word, eq, _⟩ := entry.gprs ⟨i-1, by omega⟩
-    change word.toNat = callee start w (i-1+1) at eq
+    change word.toNat = t (i-1+1) at eq
     rw [Nat.sub_add_cancel physical.1] at eq
     rw [← eq]
     exact word.isLt
   have quiet : volatile i = false := by simp [volatile]; omega
   have free : i ∉ slots.map Prod.fst := by simp [slots]; omega
-  rw [callee_kept w start i (by omega) quiet, frame.fixed i quiet (by omega) free]
+  rw [kept i (by omega) quiet, frame.fixed i quiet (by omega) free]
   exact fits i
 
 theorem Caller.call {addr count : Nat} (h : Caller domain v pc p len)
