@@ -23,9 +23,9 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
       let i : Input s extra := ⟨a,d,stream,streamSize,context,none⟩
       let e := MountedRelease.effects {host with program := live} d
       let ops := PresentedWalk.arms s 64 RawSpend.cells (workspace extra) (by decide) (handlers s RawSpend.cells extra arms)
-      ∀ defs, d.routines.mapM (ReleaseControl.routine d)=some defs →
+      ∀ defs, (d.starts.2.zip d.routines).mapM (ReleaseControl.routine d)=some defs →
         ScanDefinitions.decision d=some false →
-        Operations i ops false plan.main.start (TapeWalk.invoke (ports s extra) ops) (TapeInvocation.relative plan.main.start e) (ReleaseControl.invoke e defs)) :
+        Operations i ops false plan.main.start (TapeWalk.invoke (ports s extra) ops defs.length) (TapeInvocation.relative plan.main.start e) (ReleaseControl.invoke e defs)) :
     let i : Input s extra := ⟨a,plan.materialize (live.map UInt8.toFin),stream,streamSize,context,none⟩
     Option.Rel (holds i [] []) (run (PresentedExecution.execute s RawSpend.cells extra arms) f)
       (ReleaseInterpreter.run host live stream available) := by
@@ -35,7 +35,7 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
     prepared retained parsed report paidOk budget balance empty
   · dsimp only
     intro g early reached accepted ready installed
-    exact start i plan paid g early accepted ready installed (init g reached)
+    exact start i plan paid g early accepted ready rfl installed (init g reached)
   · exact exhausted i
   · dsimp only
     intro defs found ordinary
