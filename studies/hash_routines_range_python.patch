@@ -1,29 +1,29 @@
 --- a/register_vm.py
 +++ b/register_vm.py
-@@ -249,7 +249,8 @@
-                 layout.result = layout.next_index
-             if op != Op.REPEAT:
-                 layout.next_index += 1
+@@ -522,7 +522,8 @@
+     while reader.pos < reader.end:
+         header = reader.byte()
+         op = header >> 4
 -        if op in (0x2, 0x8, 0xf) or 0x51 <= header <= 0x5f or header == 0xcf:
 +        ranged = header == 0x51 and routine is not None
 +        if op in (0x2, 0x8, 0xf) or (0x51 <= header <= 0x5f and not ranged) or header == 0xcf:
              return True
          if op in _FIXED_OPERAND_BYTES:
              reader.skip(_FIXED_OPERAND_BYTES[op])
-@@ -262,8 +263,12 @@
+@@ -535,8 +536,12 @@
          elif op == Op.REPEAT:
              if repeat_depth >= MAX_REPEAT_DEPTH:
                  raise ScriptFailure("repeat nesting limit exceeded")
 +            if ranged:
 +                reader.skip(1)  # start selector
-             count = reader.byte() + 1
+             reader.byte()
              body = reader.span(reader.byte())
 +            if ranged and body[0] == body[1]:
 +                raise ScriptFailure("empty range body")
-             begin_index = layout.next_index if layout is not None else 0
              if routine is not None:
                  routine.repeat_depth = max(routine.repeat_depth, repeat_depth + 1)
-@@ -683,12 +688,15 @@
+             if _scan_success(code, *body, repeat_depth + 1, if_depth, routine, deque_routines):
+@@ -961,12 +966,15 @@
                      raise ScriptFailure("bit join overflows")
                  result = value.to_bytes(out, "big")
              elif op == Op.REPEAT:

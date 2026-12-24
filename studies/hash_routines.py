@@ -178,11 +178,11 @@ class Compiler:
             chain += emit(Op.JOIN_BITS, ADDR, I, INDEX, 32, 8)
             for bit in range(4):
                 count = 8 >> bit
-                chain += word_slice(FLAG, INDEX, 60 + bit, 1, 1) + policy_op(P.TRUTH, FLAG, FLAG)
+                chain += word_slice(FLAG, INDEX, 60 + bit, 1, 1) + policy_op(P.NOT, FLAG, FLAG)
                 step = self.digest(R.R, R.PREFIX, ADDR, R.R)
                 if count > 1:
                     step = static_repeat(count, step, policy_op(P.ADD, ADDR, ADDR, byte(1)))
-                chain += policy_if(FLAG, b"", step)
+                chain += policy_if(FLAG, step)
             chain += move(S, R.R)
         code += static_repeat(35, chain)
         code += self.digest(N, layer_number, R.TREE, byte(1), R.KEYPAIR, zeros(8), stack_items(35))
@@ -331,7 +331,7 @@ def reference(key, msg, data, name, *, messages=None):
 
     messages = [] if messages is None else messages
     traced = partial(Transcript, messages)
-    with (patch.object(machine.auth, "digest", lambda flag: msg),
+    with (patch.object(machine.auth, "digest", lambda flag, position: msg),
           patch.object(machine, "segments", count_segments),
           patch.object(engine, "sha256", traced), patch.object(indexed_hash, "sha256", traced)):
         if version == vm.ROUTINE_LEAF_VERSION:
