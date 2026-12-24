@@ -1,5 +1,5 @@
 import VerifierInvoke
-import BatchPaymentCode
+import BatchWriteRoute
 
 /-! Inlined argument pricing and transfer to rs_write_value. -/
 namespace RegScript.RV64.SailProof
@@ -16,6 +16,15 @@ theorem batch_payment : Batch.Payment code batchId 4027 := by
   · decide +kernel
   · intro w; rfl
   · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem batch_register : Batch.RegisterPath code 4027 4435 := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
 
 run_cmd auditExecution (allowPlatform := true)
 

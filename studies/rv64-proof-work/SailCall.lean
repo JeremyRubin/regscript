@@ -2,7 +2,7 @@ import Checked
 import ReplayImage
 import BatchExecute
 import BatchInvokeRun
-import BatchPaymentCode
+import BatchWriteRoute
 import WalkScan
 import WalkLoopScan
 import WalkLoopRun
@@ -177,6 +177,15 @@ theorem batch_payment : Batch.Payment code site (callee 93) := by
   · decide +kernel
   · intro w; rfl
   · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem batch_register : Batch.RegisterPath code (callee 93) 4435 := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
 
 theorem batch_scan_code : Batch.ScanCode text site (callee 44) (callee 75) :=
   ⟨⟨replay_image, reader⟩, batch_scan, batch_arguments, batch_order⟩
