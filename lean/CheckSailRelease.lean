@@ -1,6 +1,5 @@
 import RegScript.ReleaseInterpreter
-import VerifierBankLayout
-import VerifierPayment
+import VerifierFirstCall
 
 /-! Instantiate the standalone Sail proofs with the same services and
   main result as the Lake release build. The input condition includes
@@ -104,8 +103,55 @@ theorem release_literals {domain : Nat → Prop} {v w caller : Registers} {s : C
   batch_literals visit entry space state args read
     ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩ positive limit capacity
 
+/-- The services used when the release interpreter starts main. -/
+def mainEffects (host : ReleaseMachine.Host) (program : List UInt8) (dir : ReleaseControl.Directory)
+    (defs : List ReleaseControl.Routine) : ReleaseBatch.Effects ReleaseMachine.State :=
+  let e := (ReleaseInterpreter.effects {host with program}).located dir
+  ReleaseControl.callEffects e (ReleaseControl.invoke e defs) [] 0
+
+open WalkBatch.Preflight ReleaseBatch in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem release_first_literals {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width first cost : Nat} {program : Bytes}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory} {calls : UInt32}
+    {b id arity : UInt8} {bs wire rest stream : Bytes} {values : List Bytes}
+    {defs : List ReleaseControl.Routine} {defn : ReleaseControl.Routine}
+    (host : ReleaseMachine.Host)
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (sep : WriteSeparation domain (dequeView caller) workspace width (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,cost))
+    (initial : readLE m 4 (dequeView caller 10+24) = calls.toNat)
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (ready : ReleaseControl.definitionsUsing ReleaseControl.frame dir =
+      some (ReleaseControl.Definitions.ready defs))
+    (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
+    (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
+    (body : (dir.starts.2.zip dir.routines)[id.toNat]? = some (first,wire))
+    (summary : defs[id.toNat]? = some defn)
+    (read : readArgs dir.cursorBanks.length arity.toNat bs = some (values.map Arg.literal, rest))
+    (positive : arity.toNat ≠ 0)
+    (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width) :
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, RuntimeDirectory domain (dequeView caller) a program (caller 11) dataAddress rodata dir ∧
+        Recorded (dequeView caller) 0 a defs ∧
+        FirstCallPaths text domain back (dequeView caller) caller pc a routineScanSite walkStart
+          workspace slots width batchId program dir dataAddress rodata work cost calls defn.peak
+          b id bs first wire.length rest stream values (mainEffects host program dir defs)) s :=
+  deque_first_literals entry ram input space header apart sep decision parsed initial base ready
+    head kind funded inputs body summary read ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩ positive capacity
+
 end
 
+#print axioms release_first_literals
 #print axioms release_literals
 #print axioms deque_run
 run_cmd auditExecution (allowPlatform := true)
