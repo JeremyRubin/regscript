@@ -29,7 +29,7 @@ def PushBody (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effect
     SourceOp.value st.registers st.banks k.ids.head? sel = some xs →
     VM.units xs.length ≤ (dispatchState st).remaining →
     SourcePointer e a lengths storage st xs ptr →
-    RangeWrites e.v m a →
+    ReadStep e.v m a →
     MoveAtPush e.text e.domain s e.v w t u e.caller e.pc e.site e.owner e.start policy push m ptr xs →
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
       (bodyCost (Batch.unitCost work) (VM.units xs.length)) (calls+1)
@@ -84,7 +84,8 @@ theorem PushBody.step {slots : Nat} {k : Scope} {pos : Nat} {sel : UInt8} {rest 
       obtain ⟨kind, last⟩ := Scope.readByte arg
       simp only [List.cons_append, List.nil_append] at state
       rw [first, kind, (Scope.readByte last).1, ← address] at state
-      exact body paid value enough pointer (changes.trans writes) hit state
+      exact body paid value enough pointer (fun i stack pos fee =>
+        (changes i stack pos fee).trans (paid.writes i (by omega) pos fee)) hit state
     · rename_i short
       have fail := op.shortMove (xs := xs) code dispatch linked access ctrl.entry space reads
         (by decide) (by rw [ordinal]; exact value)

@@ -44,7 +44,7 @@ theorem Instruction.pushMove
     (enough : VM.units xs.length ≤ work.remaining.toNat)
     (head : cur.rest program = 0x15::sel::bs) :
     ∃ t u z p, safe p ∧ MoveAtPush text domain s v w t u caller pc site owner start policy push z p xs ∧
-      RangeWrites v z m ∧ ExecutionState domain v z (caller 11) program count 0x1b078 bytes
+      ReadStep v z m ∧ ExecutionState domain v z (caller 11) program count 0x1b078 bytes
         (bodyCost work (VM.units xs.length)) calls ((cur.afterId program).afterId program) fs := by
   obtain ⟨_, t, a, frame, call, kind, state, args, hit⟩ :=
     step.moveCall move entry space head family
@@ -82,7 +82,8 @@ theorem Instruction.pushMove
     (by rw [ptr]; exact charged.budget.pool)
     (by unfold poolBase; omega)
   rw [arg.ptr, arg.len] at target
-  refine ⟨t, u, _, p, pointer, ?_, changed.range.trans kind.range, charged⟩
+  refine ⟨t, u, _, p, pointer, ?_, fun k stack pos fee =>
+    (changed k stack pos fee).trans (kind k (by omega) pos), charged⟩
   exact ⟨frame.keep spills, arg.toFrame.keep kept (fun _ _ _ => rfl), by omega, target,
     arg.value, _, out⟩
 
