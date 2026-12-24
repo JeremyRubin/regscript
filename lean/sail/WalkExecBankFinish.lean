@@ -1,4 +1,5 @@
-import WalkExecMoveBank
+import WalkExecPushInitial
+import WalkExecBankBacking
 import WalkExecMainFinish
 import WalkExecControlCode
 import WalkExecResultWords
@@ -39,7 +40,7 @@ def RoutineTable (domain : Nat → Prop) (v : Registers) (a : RAM) (program : Li
 def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Registers)
     (pc site start : Nat) (program : List UInt8) (dir : ReleaseControl.Directory) (addr : Nat)
     (bytes : List Nat) (work : CSource.Charge.Work) (calls : UInt32)
-    (workspace width length pos : Nat) (initial : RAM) (budget : CSource.Charge.Work)
+    (workspace slots width length pos : Nat) (initial : RAM) (budget : CSource.Charge.Work)
     (answer : Option ReleaseMachine.State) :=
   ∀ {s a owner lengths storage},
     AtRange text domain s v caller pc site start owner program dir.routines.length addr bytes
@@ -53,6 +54,9 @@ def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Regist
     (∀ k, v 10+40 ≤ k → k < v 10+48 → a k = initial k) →
     (∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
       RoutineTable domain v a program (caller 11) addr bytes dir defs) →
+    PushRows domain v a workspace lengths storage dir (initialBanks dir.banks) →
+    BankPlan domain v dir (caller 11) program.length addr bytes.length workspace slots width
+      owner storage →
     Link.ThroughMoves text domain (fun state =>
       ResultAtFree text domain state v caller pc site owner workspace width (storageBytes dir)
         initial budget answer) s
@@ -64,6 +68,9 @@ theorem ReadyMain.sources
     (recorded : ∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
       Recorded v 0 m defs)
     (banks : MoveBanks domain v a workspace width lengths storage (initialBanks dir.banks))
+    (rows : PushRows domain v a workspace lengths storage dir (initialBanks dir.banks))
+    (plan : BankPlan domain v dir (caller 11) program.length addr bytes.length workspace slots width
+      owner storage)
     (stream : StreamCounters v (clearLengths m workspace) length pos)
     (outer : readLE (clearLengths m workspace) 1 (v 10+72) = 0)
     (inactive : readLE (clearLengths m workspace) 1 (v 10+73) = 0)
@@ -71,7 +78,7 @@ theorem ReadyMain.sources
     (same : ∀ k, v 10 ≤ k → k < v 10+360 → a k = clearLengths m workspace k)
     (fields : ∀ k, v 10+28 ≤ k → k < v 10+48 → clearLengths m workspace k = initial k)
     (execute : SourceExecution text domain v caller pc site start program dir addr bytes work calls
-      workspace width length pos initial budget answer) :
+      workspace slots width length pos initial budget answer) :
     Link.ThroughMoves text domain (fun state =>
       ResultAtFree text domain state v caller pc site owner workspace width (storageBytes dir)
         initial budget answer) s := by
@@ -87,7 +94,7 @@ theorem ReadyMain.sources
   exact execute ⟨ready.walk, live⟩ ready.registers ready.preserve banks
     (stream.keep fun k lo hi => same k (by omega) (by omega)) ((agree 73 (by decide)).trans inactive)
     (fun k lo hi => stable k lo (by omega)) kept (fun k lo hi => stable k (by omega) hi)
-    (fun defs decoded => ⟨m, data, recorded defs decoded, ready.table⟩)
+    (fun defs decoded => ⟨m, data, recorded defs decoded, ready.table⟩) rows plan
 
 theorem WithRegisters.finishSources
     (run : WithRegisters text domain s v caller pc m site start workspace slots width dir
@@ -103,7 +110,7 @@ theorem WithRegisters.finishSources
     (inactive : readLE (clearLengths m workspace) 1 (v 10+73) = 0)
     (fields : ∀ k, v 10+28 ≤ k → k < v 10+48 → clearLengths m workspace k = initial k)
     (execute : SourceExecution text domain v caller pc site start program dir addr bytes work calls
-      workspace width length pos initial budget answer) :
+      workspace slots width length pos initial budget answer) :
     ResultPaths text domain s v caller pc m site workspace slots width dir
       (fun p => FreshSources domain v p dir (caller 11) program.length addr bytes.length
         workspace slots width) initial budget answer := by
@@ -117,7 +124,8 @@ theorem WithRegisters.finishSources
     intro state ready
     exact ready.sources data recorded
       (firstRAM.residentMoveBanks data.storage entry space parsed small plan ready.walk.2.budget.pool)
-      stream outer inactive
+      (firstRAM.residentPushRows data.storage entry space parsed small plan ready.registers.fields.pointer)
+      (.resident (backing.fits plan)) stream outer inactive
       (fun k live _ => (live.ready small).trans (preserved k live))
       (fun _ lo hi => firstRAM.machine entry space small lo hi) fields execute
   | allocate zero =>
@@ -139,7 +147,8 @@ theorem WithRegisters.finishSources
     intro cpu ready
     refine ready.sources data recorded
       (firstRAM.allocatedMoveBanks data.storage entry space parsed small plan live fresh ready.walk.2.budget.pool)
-      stream outer inactive ?_ ?_ fields execute
+      (firstRAM.allocatedPushRows data.storage entry space parsed small fresh ready.registers.fields.pointer)
+      (.allocated live fresh) stream outer inactive ?_ ?_ fields execute
     · intro k byte outside
       exact (byte.ready small).trans
         ((allocationRAM.outside (by simpa [bankBase, live] using outside)).trans (preserved k byte))

@@ -49,8 +49,12 @@ structure Setup (domain : Nat → Prop) (v caller : Registers) (pc : Nat)
   apart : WorkspaceSeparation workspace slots width (caller 11) program.length dataAddress rodata.length
   stack : MoveSpace domain v (caller 11) program.length rodata.length workspace width
   gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace
-  endPtr : workspace+(4080+15*width) < 2^64
+  capacity : workspace+workspaceSize slots width < 2^64
   room : 1728 ≤ v 2
+
+theorem Setup.endPtr (env : Setup domain v caller pc program workspace slots width initial work) :
+    workspace+(4080+15*width) < 2^64 :=
+  Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.le_add_right _ _) _) env.capacity
 
 theorem Setup.args (env : Setup domain v caller pc program workspace slots width initial work) :
     ArgSpace domain v workspace width (caller 11) program.length := by
@@ -93,7 +97,7 @@ theorem Remaining.handlers
     exact PushBody.step bodies.push ctrl rfl linked.control linked.move linked.linked linked.access
       push_route env.stack env.arena env.gap env.endPtr
       (show 0x1b3cc ≤ 0x1b078+rodata.length by decide +kernel) push
-  refine Cells.handlers ctrl linked.control linked.branch meter parsed ⟨?_, ?_⟩
+  refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
   · exact fun read => core.step (bodies.ordinary.other linked.control releaseBaseLinks exec_constant
       env.room rfl linked.packed entry env.stack) read
   exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
@@ -118,11 +122,11 @@ theorem BodyProofs.sources
     (push : PushEffects ((services {host with program}).located dir))
     (bodies : BodyProofs width program work dir ((services {host with program}).located dir)) :
     SourceExecution text domain v caller pc routineScanSite walkStart program dir dataAddress rodata
-      (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace width length pos initial
+      (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length pos initial
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
         work.remaining.toNat) := by
   apply sourceExecution env.input.toDequeCaller verifier_replay.control.finish decision parsed
-    remaining services host
+    remaining services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready
   exact Remaining.handlers env resident decision parsed ready meter copy push
     (bodies env length owner lengths storage defs ready)

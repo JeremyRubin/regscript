@@ -42,11 +42,11 @@ theorem SourceExecution.flow
     (access : SourceOp.AccessCode (loadLinked text 0) source)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width) :
     SourceExecution text domain v caller pc site start program dir 0x1b078 bytes
-      (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace width length pos initial
+      (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length pos initial
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
         work.remaining.toNat) := by
   rw [preflightDecision.flow decision parsed ops remaining services host model effect]
-  intro s a owner lengths storage before regs clear banks counters idle hash kept _ _
+  intro s a owner lengths storage before regs clear banks counters idle hash kept _ _ _ _
   let e : FlowContext :=
     ⟨text, domain, v, caller, pc, site, start, owner, program, dir.routines.length, bytes,
       workspace, slots, width, lengths, storage, initialBanks dir.banks, l, policy, take,

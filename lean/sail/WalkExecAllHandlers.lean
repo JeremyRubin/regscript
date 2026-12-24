@@ -56,12 +56,12 @@ theorem Control.steps (ctrl : Control e data)
 theorem Cells.handlers (ctrl : Control e (Cells e lengths storage))
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (linked : BranchCode e.text e.bytes e.addr e.start reader)
-    (model : MeteredEffects effects) (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
+    (model : MeteredEffects effects)
     (atoms : Atoms e (Cells e lengths storage) effects defs) :
     e.handlers effects defs stream fee lengths storage := by
   refine ⟨_, ctrl.steps code linked model atoms, ?_⟩
-  intro s a cursor _ regs clear banks
-  exact ⟨trivial, Cells.initial parsed regs clear banks⟩
+  intro s a cursor _ regs clear banks rows backing
+  exact ⟨trivial, Cells.initial regs clear banks rows backing⟩
 
 end
 

@@ -1,4 +1,5 @@
 import WalkExecAllControl
+import WalkExecPushBounds
 
 /-! Main uses the current release registers and banks. The clear
   preservation mask keeps every register in its resident slot. -/
@@ -21,30 +22,24 @@ structure Cells (e : Main) (lengths storage : Nat) (st : State) (a : RAM) : Prop
   clear : readLE a 2 (e.v 2+10056) = 0
   banks : MoveBanks e.domain e.v a e.workspace e.width lengths storage st.banks
   clean : st.code = []
-  bounded : ∀ bank ∈ st.banks, ∀ xs ∈ bank.values, xs.length ≤ 520
+  fits : ∀ bank ∈ st.banks, ∀ xs ∈ bank.values, xs.length ≤ bank.shape.width
+  rows : PushRows e.domain e.v a e.workspace lengths storage e.dir st.banks
+  backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length e.addr
+    e.bytes.length e.workspace e.width storage
 
-private theorem initialWidth {bs : List ReleaseDirectory.Bank} {start size : Nat}
-    (plan : ReleaseDirectory.Plan start bs size) :
-    ∀ b ∈ bs, b.zeroValue.length ≤ 520 := by
-  induction bs generalizing start with
-  | nil => simp
-  | cons b bs ih =>
-    intro x member
-    rcases List.mem_cons.mp member with rfl | later
-    · unfold ReleaseDirectory.Bank.zeroValue
-      split
-      · simp
-      rw [List.length_replicate]
-      exact plan.2.1.2.1
-    exact ih plan.2.2 x later
+theorem Cells.bounded (data : Cells e lengths storage st a) :
+    ∀ bank ∈ st.banks, ∀ xs ∈ bank.values, xs.length ≤ 520 :=
+  data.rows.bounded data.fits
 
-theorem Cells.initial (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
+theorem Cells.initial
     (regs : CallRegisters e.v a e.workspace e.width (fun _ => []))
     (clear : readLE a 2 (e.v 2+10056) = 0)
-    (banks : MoveBanks e.domain e.v a e.workspace e.width lengths storage (initialBanks e.dir.banks)) :
+    (banks : MoveBanks e.domain e.v a e.workspace e.width lengths storage (initialBanks e.dir.banks))
+    (rows : PushRows e.domain e.v a e.workspace lengths storage e.dir (initialBanks e.dir.banks))
+    (backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length e.addr
+      e.bytes.length e.workspace e.width storage) :
     Cells e lengths storage (e.initialState stream fee) a := by
-  refine ⟨regs, clear, banks, rfl, ?_⟩
-  have widths := initialWidth (ReleaseDirectory.parse_plan parsed)
+  refine ⟨regs, clear, banks, rfl, ?_, rows, backing⟩
   intro bank member xs live
   change bank ∈ initialBanks e.dir.banks at member
   cases decl : e.dir.banks with
@@ -52,24 +47,29 @@ theorem Cells.initial (parsed : ReleaseDirectory.parse e.program = some (e.dir,f
   | cons b bs =>
     rw [decl] at member
     change bank ∈ (b::bs).map freshBank at member
-    obtain ⟨desc, present, rfl⟩ := List.mem_map.mp member
+    obtain ⟨desc, _, rfl⟩ := List.mem_map.mp member
     change xs ∈ List.replicate desc.count desc.zeroValue at live
     have eq := (List.mem_replicate.mp live).2
     rw [eq]
-    exact widths desc (decl.symm ▸ present)
+    change desc.zeroValue.length ≤ desc.width
+    unfold ReleaseDirectory.Bank.zeroValue
+    split <;> simp
 
 theorem Cells.stored (data : Cells e lengths storage st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (writes : StoreWrites e.v e.workspace e.width z a)
     (regs : CallRegisters e.v z e.workspace e.width next.registers)
     (banks : next.banks = st.banks) (clean : next.code = []) :
     Cells e lengths storage next z := by
-  refine ⟨regs, writes.preserve entry space data.clear, ?_, clean, ?_⟩
+  refine ⟨regs, writes.preserve entry space data.clear, ?_, clean, ?_, ?_, data.backing⟩
   · rw [banks]
     exact fun later => data.banks (later.trans writes)
+  · rw [banks]
+    exact data.fits
   rw [banks]
-  exact data.bounded
+  exact data.rows.stored entry arena writes
 
 theorem Cells.control (entry : DequeCaller e.domain e.v e.caller e.pc)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
@@ -79,7 +79,7 @@ theorem Cells.control (entry : DequeCaller e.domain e.v e.caller e.pc)
     Control e (Cells e lengths storage) := by
   refine ⟨entry, ?_, ?_⟩
   · intro st a z cost ticks data writes _
-    exact data.stored entry space writes.store
+    exact data.stored entry space arena writes.store
       (data.regs.afterControl arena entry (depth := 704) (by omega) writes) rfl data.clean
   intro st a data
   exact OperandReads.sources entry arena (by omega) endPtr data.regs

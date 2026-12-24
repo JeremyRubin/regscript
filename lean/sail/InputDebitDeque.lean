@@ -34,7 +34,7 @@ private theorem outside {q n : Nat} (room : 23344 ≤ base) (sp : w 2 = base) (m
 theorem Layout.space (h : Layout domain base p wire slots width program addr bytes m)
     (sp : w 2 = base) (machine : w 10 = base+64) :
     ArenaSpace domain (dequeView w) p slots width :=
-  ⟨h.small, h.widthBound, h.capacity, h.arena, outside h.room sp machine h.gap⟩
+  ⟨h.small, h.widthBound, Nat.le_of_lt h.capacity, h.arena, outside h.room sp machine h.gap⟩
 
 theorem Layout.moveSpace
     (h : Layout domain base p wire slots width program 0x1b078 bytes m)

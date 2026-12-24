@@ -36,8 +36,7 @@ structure Layout (domain : Nat → Prop) (base p wire slots width : Nat)
   constants : OutsideInput base addr bytes.length
   small : slots ≤ 1000
   widthBound : 0 < width ∧ width ≤ 520
-  capacity : p+workspaceSize slots width ≤ 2^64
-  cells : p+(4080+15*width) < 2^64
+  capacity : p+workspaceSize slots width < 2^64
   arena : Mapped domain (workspaceSize slots width) p
   gap : OutsideInput base p (workspaceSize slots width)
   header : ArenaHeader m p slots width

@@ -369,7 +369,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (inactive : readLE m 1 (dequeView caller 10+73) = 0)
     (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-768 ∨
       dequeView caller 2+22576 ≤ workspace)
-    (endPtr : workspace+(4080+15*width) < 2^64)
+    (endPtr : workspace+workspaceSize slots width < 2^64)
     (ops : FundedMain width (caller 2) program work dir)
     (remaining : length = pos + stream.length)
     (host : ReleaseMachine.Host) :
@@ -399,7 +399,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
   rcases proof with range | ⟨resident, room, bodies⟩
   · exact deque_sources entry ram input space header apart stack decision base counters outer
-      inactive gap endPtr range remaining ReleaseInterpreter.effects host meter (releaseCopy _ _)
+      inactive gap (by unfold workspaceSize at endPtr; omega) range remaining ReleaseInterpreter.effects host meter (releaseCopy _ _)
   apply (deque_main entry ram input space header).map
   intro back run
   exact run.finishSources input space header apart decision parsed base counters outer inactive
@@ -594,7 +594,7 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     (origin : readLE m 8 (w 10+80) = w 11) (counters : StreamCounters (dequeView w) m length pos)
     (outer : readLE m 1 (w 10+72) = 0) (inactive : readLE m 1 (w 10+73) = 0)
     (gap : p+workspaceSize slots width ≤ dequeView w 2-768 ∨ base+544 ≤ p)
-    (endPtr : p+(4080+15*width) < 2^64)
+    (endPtr : p+workspaceSize slots width < 2^64)
     (supported : ∀ dir, preflightDecision program ⟨entry.spent, entry.remaining⟩ = .inr dir →
       FundedMain width base program ⟨entry.spent, entry.remaining⟩ dir)
     (remaining : length = pos + stream.length)
@@ -727,7 +727,7 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
     have body := pooled_sources (stream := e.stream) entry host ready ram funded.input
       funded.space safe.header (funded.arg.symm ▸ safe.apart) (funded.arg.symm ▸ funded.stack)
       (funded.origin.trans funded.arg.symm) funded.counters funded.outer funded.inactive
-      funded.gap safe.cells (supported rfl enough) (Nat.zero_add _).symm funded.machine
+      funded.gap safe.capacity (supported rfl enough) (Nat.zero_add _).symm funded.machine
       funded.dispatches funded.calls funded.blocks funded.frame funded.fixed funded.workspace
       safe.overflow safe.external workSafe
     have result : PooledEntry.verifyInput e ticks

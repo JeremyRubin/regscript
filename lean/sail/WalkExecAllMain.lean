@@ -53,6 +53,9 @@ def Main.handlers (e : Main) (effects : ReleaseControl.Effects State)
       CallRegisters e.v a e.workspace e.width (fun _ => []) →
       readLE a 2 (e.v 2+10056) = 0 →
       MoveBanks e.domain e.v a e.workspace e.width lengths storage (initialBanks e.dir.banks) →
+      PushRows e.domain e.v a e.workspace lengths storage e.dir (initialBanks e.dir.banks) →
+      BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length e.addr
+        e.bytes.length e.workspace e.width storage →
       inv (.root [] 0) 0 e.dir.main (e.initialState stream fee) a
 
 theorem Main.run {effects : ReleaseControl.Effects State} {code : List ReleaseControl.Instr}
@@ -63,19 +66,22 @@ theorem Main.run {effects : ReleaseControl.Effects State} {code : List ReleaseCo
       (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32 cursor)
     (regs : CallRegisters e.v a e.workspace e.width (fun _ => []))
     (clear : readLE a 2 (e.v 2+10056) = 0)
-    (banks : MoveBanks e.domain e.v a e.workspace e.width lengths storage (initialBanks e.dir.banks)) :
+    (banks : MoveBanks e.domain e.v a e.workspace e.width lengths storage (initialBanks e.dir.banks))
+    (rows : PushRows e.domain e.v a e.workspace lengths storage e.dir (initialBanks e.dir.banks))
+    (backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length e.addr
+      e.bytes.length e.workspace e.width storage) :
     Link.ThroughMoves e.text e.domain (e.result
       ((execList effects (ReleaseControl.invoke effects defs) [] 0 (e.initialState stream fee) code).bind
         finishStream)) s := by
   obtain ⟨rep, steps, install⟩ := handlers
   have live : e.live rep (.root [] 0) 0 e.dir.main (e.initialState stream fee) s :=
-    ⟨_, _, _, _, initial, install initial regs clear banks⟩
+    ⟨_, _, _, _, initial, install initial regs clear banks rows backing⟩
   exact Main.finish (e := e) (inv := rep) (effects := effects) (defs := defs)
     (steps.scanned (k := .root [] 0) scan rfl live) entry finish
 
 theorem sourceExecution
     {text bytes : List Nat} {domain : Nat → Prop} {v caller : Registers}
-    {pc site start addr workspace width length : Nat} {program : Bytes}
+    {pc site start addr workspace slots width length : Nat} {program : Bytes}
     {dir : ReleaseControl.Directory} {initial : RAM} {work : Work}
     (entry : DequeCaller domain v caller pc) (finish : ExecFinish text site start)
     (decision : preflightDecision program work = .inr dir)
@@ -83,25 +89,29 @@ theorem sourceExecution
     (remaining : length = cursor+stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects State)
     (host : ReleaseMachine.Host)
+    (arena : ArenaSpace domain v workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length addr bytes.length)
+    (gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace)
+    (endPtr : workspace+workspaceSize slots width < 2^64)
     (laws : ∀ owner lengths storage defs,
       definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
       let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
         bytes, workspace, width, length, initial, work⟩
       e.handlers ((services {host with program}).located dir) defs stream fee lengths storage) :
     SourceExecution text domain v caller pc site start program dir addr bytes
-      (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace width length cursor
+      (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length cursor
       initial work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
         work.remaining.toNat) := by
   obtain ⟨_, defs, code, valid, enough, ready, scan⟩ := preflightDecision.complete decision
   rw [parsed] at valid
   cases valid
-  intro s a owner lengths storage before regs clear banks counters idle hash kept pointer table
+  intro s a owner lengths storage before regs clear banks counters idle hash kept pointer table rows plan
   let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
     bytes, workspace, width, length, initial, work⟩
   have boundary := Main.initialBoundary (e := e) parsed enough remaining before counters idle hash kept
     ⟨pointer, table⟩
   have run := Main.run (e := e) (laws owner lengths storage defs ready) entry finish scan
-    boundary regs clear banks
+    boundary regs clear banks rows (plan.backing arena apart gap endPtr)
   unfold ReleaseInterpreter.runWithEffects
   simp only [parsed, bind, Option.bind_some, guard, enough, ↓reduceIte, pure, ready, scan]
   exact run
