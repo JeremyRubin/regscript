@@ -13,11 +13,11 @@ def replaced (id : Nat) (v : Bank) (age : Nat) (x : Bytes) (st : State) :=
   {st with banks := st.banks.set id {v with values := updatedValues v age x}}
 
 theorem replace_source (id : Nat) (v : Bank) (dst : Fin 15) (st : State) (kind : Nat) (ord : Option Nat)
-    (age : Option (UInt8 × Nat)) (op : family kind=6) (has : st.banks[id]?=some v) :
+    (age : Option ReleaseControl.BankAge) (op : family kind=6) (has : st.banks[id]?=some v) :
     (bankOp ord dst.val kind id age st).map Prod.snd =
-      (age.bind (fun item => selectedAge st.registers ord item.1 item.2)).bind fun n =>
-        if n<v.values.length ∧ v.shape.accepts (st.registers dst) then
-          (WalkMeter.chargeState st (VM.units (st.registers dst).length) 0).map (replaced id v n (st.registers dst))
+      (resolution st ord age).bind fun (n,t) =>
+        if n<v.values.length ∧ v.shape.accepts (t.registers dst) then
+          (WalkMeter.chargeState t (VM.units (t.registers dst).length) 0).map (replaced id v n (t.registers dst))
         else none := by
   have count : bankCount id st=some (v.values.length,st) := by
     simp [bankCount,bank,StateT.bind,bind,has];rfl
@@ -28,20 +28,20 @@ theorem replace_source (id : Nat) (v : Bank) (dst : Fin 15) (st : State) (kind :
     contradiction
   unfold family at op
   simp only [bankOp,ordinary,Bool.false_and,Bool.false_eq_true,if_false,dst.isLt,guard,if_true,bind,StateT.bind,pure,StateT.pure,Option.bind_some,count,op]
-  cases age with
+  cases age <;> try rfl
+  rename_i value
+  change (((resolution st ord (some value)).bind (fun q => (ReleaseMachine.source ord dst.val.toUInt8 q.2).bind
+    (fun x => (debit (VM.units x.1.length) x.2).bind (fun y => ReleaseMachine.replace id q.1 x.1 y.2)))).map Prod.snd)=_
+  cases selected : resolution st ord (some value) with
   | none => rfl
   | some pair =>
-    obtain ⟨tag,far⟩ := pair
-    change (((bankAge ord tag far st).bind _).map Prod.snd)=_
-    rw [sourceAge]
-    cases n : selectedAge st.registers ord tag far with
-    | none => simp [n]
-    | some a =>
-      simp only [Option.map_some,Option.bind_some,n,registerSource]
-      by_cases ok : a<v.values.length ∧ v.shape.accepts (st.registers dst) <;>
-        by_cases fuel : VM.units (st.registers dst).length≤st.remaining <;>
-        simp [debit,ReleaseMachine.replace,bank,setBank,has,guard,WalkMeter.chargeState,fuel,ok,
-          WalkMeter.paid,updatedValues,replaced,bind,StateT.bind,failure,StateT.failure] <;> rfl
+    obtain ⟨a,t⟩ := pair
+    have kept : t.banks[id]?=some v := by obtain ⟨_,rfl⟩ := resolved selected;exact has
+    simp only [Option.bind_some,registerSource]
+    by_cases ok : a<v.values.length ∧ v.shape.accepts (t.registers dst) <;>
+      by_cases fuel : VM.units (t.registers dst).length≤t.remaining <;>
+      simp [debit,ReleaseMachine.replace,bank,setBank,kept,guard,WalkMeter.chargeState,fuel,ok,
+        WalkMeter.paid,updatedValues,replaced,bind,StateT.bind,failure,StateT.failure] <;> rfl
 
 private theorem copyReplace (reg slot : Layout Width m) (apart : before reg slot) (g : Frame m) :
     eval (putRow reg slot) g =

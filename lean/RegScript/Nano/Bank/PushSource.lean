@@ -28,7 +28,7 @@ theorem pushValue (id : Nat) (v : Bank) (x : Bytes) (st : State) (overwrite : Bo
     rw [if_pos rfl,yes];rfl
 
 theorem push_source (id : Nat) (v : Bank) (dst : Fin 15) (st : State) (kind : Nat) (ord : Option Nat)
-    (age : Option (UInt8 × Nat)) (op : (if kind<160 then (kind-64)/16 else kind-160)=if overwrite then 1 else 2)
+    (age : Option ReleaseControl.BankAge) (op : (if kind<160 then (kind-64)/16 else kind-160)=if overwrite then 1 else 2)
     (bounded : id < 64) (has : st.banks[id]?=some v) :
     (bankOp ord dst.val kind id age st).map Prod.snd=
       if v.shape.accepts (st.registers dst) && (overwrite || v.values.length<v.shape.capacity) then

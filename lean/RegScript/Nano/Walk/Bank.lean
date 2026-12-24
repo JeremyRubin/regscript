@@ -1,6 +1,6 @@
 import RegScript.Nano.Storage.CheckedLoad
 import RegScript.Nano.Storage.StoreFrame
-import RegScript.ReleaseBankOps
+import RegScript.Nano.Bank.Cursor
 import RegScript.Nano.Storage.LiveAges
 
 namespace RegScript.NanoBase.WalkBank
@@ -54,6 +54,11 @@ def readAge (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.ByteP
     else if 240≤mode ∧ mode≤247 then
       if start+2=limit then .word (bytes (start+1)) 255 fun hi => read (64+(mode-240)+8*hi)
       else fail
+    else if mode=248 then
+      .uleb (fun j => bytes (start+1+j)) (limit-(start+1)) 510 fun selector first =>
+        let second := start+1+first
+        .uleb (fun j => bytes (second+j)) (limit-second) (2^32-1) fun arg width =>
+          if second+width=limit then cursor state selector arg read else fail
     else if mode=255 then .uleb (fun j => bytes (start+1+j)) (limit-(start+1)) (cs-1)
       (fun age w => if start+1+w=limit then read age else fail)
     else if reg : 192≤mode ∧ mode<207 then

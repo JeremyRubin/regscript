@@ -30,7 +30,7 @@ theorem popState (id : Nat) (st : State) (v : Bank) (oldest : Bool) (has : st.ba
   cases BankStorage.peek v.values (endAge v oldest) <;> rfl
 
 theorem pop_source (id : Nat) (v : Bank) (dst : Fin 15) (st : State) (kind : Nat) (ord : Option Nat)
-    (age : Option (UInt8 × Nat)) (op : (if kind<160 then (kind-64)/16 else kind-160)=if oldest then 4 else 3)
+    (age : Option ReleaseControl.BankAge) (op : (if kind<160 then (kind-64)/16 else kind-160)=if oldest then 4 else 3)
     (has : st.banks[id]?=some v) :
     (bankOp ord dst.val kind id age st).map Prod.snd=
       (BankStorage.peek v.values (endAge v oldest)).bind (fun x => if x.length≤520 then

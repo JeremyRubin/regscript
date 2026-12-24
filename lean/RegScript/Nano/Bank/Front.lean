@@ -8,7 +8,7 @@ def prepended (id : Nat) (v : Bank) (x : Bytes) (st : State) : State :=
   {st with banks := st.banks.set id {v with values := x::v.values}}
 
 theorem front_source (raw : Nat) (v : Bank) (dst : Fin 15) (st : State) (kind : Nat) (ord : Option Nat)
-    (age : Option (UInt8 × Nat)) (flag : front kind raw = true)
+    (age : Option ReleaseControl.BankAge) (flag : front kind raw = true)
     (has : st.banks[raw &&& 0xbf]?=some v) :
     (bankOp ord dst.val kind raw age st).map Prod.snd=
       if v.values.length<v.shape.capacity ∧ v.shape.accepts (st.registers dst) then

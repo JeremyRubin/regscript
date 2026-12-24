@@ -40,7 +40,7 @@ the bank and the rest of the caller frame. -/
 theorem count (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m) (fee : Nat → Body m)
     (dst : Fin 15) (id : Fin bs) (pc w : Nat) (short : Bool) (f : Frame m) (st : State) (v : Bank)
     (rep : StoreHolds (StoreFrame.store bs cs) (state.get f) st) (has : st.banks[id.val]?=some v)
-    (kind : Nat) (ord : Option Nat) (age : Option (UInt8 × Nat)) (op : (if kind<160 then (kind-64)/16 else kind-160)=5) :
+    (kind : Nat) (ord : Option Nat) (age : Option ReleaseControl.BankAge) (op : (if kind<160 then (kind-64)/16 else kind-160)=5) :
     let r := state.inside ((StoreFrame.store bs cs).register dst)
     let t := {st with registers := fun i => if i.val=dst.val then ReleaseWords.word v.values.length.toUInt32.toNat else st.registers i}
     ∃ g,eval (use state bytes fee r 5 pc w short id.val) f=some g ∧
