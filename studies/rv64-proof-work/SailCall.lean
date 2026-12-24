@@ -12,6 +12,7 @@ import WalkHashScan
 import WalkOperands
 import WalkConstantScan
 import PolicyScan
+import WalkPolicyCall
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -656,6 +657,15 @@ theorem policy_curve : Policy.Curve text (walkStart+679) baseSite.byte policyCom
 theorem policy_scan :
     Policy.Scanner text rodata dataAddress (walkStart+679) baseSite.byte policyCompact baseSite.take :=
   ⟨policy_entry, policy_table, policy_skip, policy_literal, policy_curve⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem policy_sites : WalkBatch.PolicySites text rodata dataAddress walkStart
+    (walkStart+679) baseSite.byte policyCompact baseSite.take := by
+  refine ⟨policy_scan, walk_scan_exit, ⟨?_, by decide +kernel⟩, ?_, ?_,
+    ⟨?_, by decide +kernel⟩, WalkBatch.policyReturn_jump walk_scan_exit ?_,
+    ⟨?_, by decide +kernel⟩, WalkBatch.policyReturn_jump walk_scan_exit ?_⟩
+  all_goals first | (intro op w; rfl) | (intro w; rfl)
 
 end
 
