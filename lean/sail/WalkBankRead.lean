@@ -159,7 +159,7 @@ theorem Reader.test {reader size : Nat} {parsed : Option (Nat × Bytes)}
     (r : Reader text start site byte take word cursor) (h : Caller domain v pc p len) (link : u 1 = address (start+575))
     (siteCode : Batch.WordSite (loadLinked text 0) offset (site+73) reader slot)
     (read : Read domain v pc u m w a text s p len slot size (offset+4) parsed) :
-    match parsed with
+    match (generalizing := false) parsed with
     | none => Step text domain s v pc p len m wire none
     | some (value, rest) => Next domain v pc u m w a text s p len slot size (offset+5) value rest := by
   obtain ⟨t, z, _, abi, live, same, status, back, more⟩ := read
