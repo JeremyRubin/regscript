@@ -1,6 +1,6 @@
 import VerifierInvoke
 import BatchWriteFrame
-import CellWriteResidentCode
+import CellWriteResidentRun
 
 /-! Inlined argument pricing and transfer to rs_write_value. -/
 namespace RegScript.RV64.SailProof
@@ -78,6 +78,20 @@ theorem cell_resident : CellWrite.ResidentCode code 4435 := by
   · intro op w; rfl
   · decide +kernel
   · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem write_resident {domain : Nat → Prop} {v : Registers} {s : Cpu} {m : RAM}
+    {pc fuel machine d index p n mask workspace width : Nat}
+    (hit : Link.AtPC text domain s fuel 4435 v m)
+    (args : CellWrite.Request domain v pc m machine d index p n mask)
+    (data : CellWrite.Resident domain v m machine workspace width)
+    (source : n ≠ 0 → CellWrite.Region domain v p n) (ordinary : 2 ^ index &&& mask = 0)
+    (fits : n ≤ width) :
+    Link.ThroughMoves text domain
+      (CellWrite.Wrote text domain v pc
+        (CellWrite.residentRAM (CellWrite.saved v m) workspace width index p n)) s :=
+  cell_resident.run cell_layout cell_select verifier_image hit args data source ordinary fits
 
 run_cmd auditExecution (allowPlatform := true)
 
