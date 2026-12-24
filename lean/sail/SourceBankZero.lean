@@ -58,8 +58,8 @@ theorem Placement.initialValue (placed : Placement b size)
   simp only [List.length_nil]; omega
 
 theorem Placement.fresh (placed : Placement b size)
-    (cleared : b.array = true → lengths = 0 ∧ Cleared domain m storage size)
-    (away : out+16 ≤ storage ∨ storage+size ≤ out)
+    (cleared : b.array = true → lengths = 0 ∧ Cleared domain m storage size ∧
+      (out+16 ≤ storage ∨ storage+size ≤ out))
     (data : Row domain m row storage b 0 b.count) :
     Cells domain m out row storage lengths (ReleaseInterpreter.freshBank b) b 0 := by
   refine ⟨?_, ?_⟩
@@ -75,7 +75,7 @@ theorem Placement.fresh (placed : Placement b size)
   have array : b.array = true := by
     unfold ReleaseDirectory.Bank.count at pos
     split at pos <;> simp_all
-  obtain ⟨rfl, zero⟩ := cleared array
+  obtain ⟨rfl, zero, away⟩ := cleared array
   have live := Nat.lt_of_lt_of_le pos placed.count
   exact placed.initialValue zero away (wrapped.small placed.capacity live)
 

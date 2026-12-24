@@ -36,14 +36,13 @@ theorem BankStorage.initial (data : BankStorage v m dir.banks dir.bankBytes)
   intro z t writes machine scratch
   have := entry.fits 2
   have := entry.top
+  have := outside.2
   have := entry.machine
   have := entry.low
   have := entry.high
   have keep (k : Nat) (lo : v 2+8184 ≤ k) (hi : k < v 2+9752) : z k = m k :=
     (writes k (by omega) (by omega) (by omega) (by omega)).trans (table k lo hi)
   have rows := data.rows.keep (a := z) (fun k lo hi => keep k lo (by omega))
-  have away := outside.1
-  have safe := outside.2
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [machine]
     exact (read_same _ _ (fun k lo hi => writes k (by omega) (by omega)
@@ -60,9 +59,7 @@ theorem BankStorage.initial (data : BankStorage v m dir.banks dir.bankBytes)
   · exact (read_same 8 (v 2+9768) (fun k lo hi => writes k (by omega) (by omega)
       (by omega) (by omega))).trans arena
   intro id bank found
-  refine rows.fresh entry (ReleaseDirectory.parse_plan parsed) room ?_ ?_ found
-  · change t 12+16 ≤ storage ∨ storage+storageBytes dir ≤ t 12
-    omega
+  refine rows.fresh entry (ReleaseDirectory.parse_plan parsed) room ?_ found
   intro array
   have declared : dir.banks ≠ [] := by
     intro nil
@@ -73,10 +70,12 @@ theorem BankStorage.initial (data : BankStorage v m dir.banks dir.bankBytes)
   have flag : arrayFlag dir = true := by
     simpa [arrayFlag, residentBanks, declared] using array
   obtain ⟨⟨fits, mapped, zero⟩, stack⟩ := clear flag
-  refine ⟨tableZero, fits, mapped, ?_⟩
-  intro k lo hi
-  change k < storage+storageBytes dir at hi
-  exact (writes k (by omega) (by omega) (by omega) (by omega)).trans (zero k lo hi)
+  refine ⟨tableZero, ⟨fits, mapped, ?_⟩, ?_⟩
+  · intro k lo hi
+    change k < storage+storageBytes dir at hi
+    exact (writes k (by omega) (by omega) (by omega) (by omega)).trans (zero k lo hi)
+  change t 12+16 ≤ storage ∨ storage+storageBytes dir ≤ t 12
+  omega
 
 end Preflight
 
