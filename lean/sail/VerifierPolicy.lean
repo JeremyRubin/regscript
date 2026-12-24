@@ -1,5 +1,5 @@
-import VerifierWalk
-import PolicySkip
+import VerifierWalkConstant
+import PolicyLiteral
 
 /-! Bind scan_policy to the release instruction and data images. -/
 namespace RegScript.RV64.SailProof
@@ -28,6 +28,16 @@ set_option maxHeartbeats 8000000 in
 theorem policy_skip : Policy.Skip text (walkStart+679) baseSite.take := by
   refine ⟨policy_exit, base_scan.take, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first | (intro op w; rfl) | decide +kernel
+
+def policyCompact : Nat := 3285
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem policy_literal : Policy.Literal text (walkStart+679) policyCompact := by
+  refine ⟨⟨walk_constant.leaf, by decide +kernel, ?_⟩, ?_, ?_⟩
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

@@ -11,7 +11,7 @@ import WalkEqualScan
 import WalkHashScan
 import WalkOperands
 import WalkConstantScan
-import PolicySkip
+import PolicyLiteral
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -635,6 +635,16 @@ set_option maxHeartbeats 8000000 in
 theorem policy_skip : Policy.Skip text (walkStart+679) baseSite.take := by
   refine ⟨policy_exit, base_scan.take, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first | (intro op w; rfl) | decide +kernel
+
+def policyCompact : Nat := (((Replay.proposed.find? fun t => t.pc == walkStart+87).map Transfer.dest).getD 0)
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem policy_literal : Policy.Literal text (walkStart+679) policyCompact := by
+  refine ⟨⟨walk_constant.leaf, by decide +kernel, ?_⟩, ?_, ?_⟩
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 end
 
