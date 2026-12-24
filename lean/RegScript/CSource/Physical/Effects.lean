@@ -1,3 +1,4 @@
+import RegScript.CSource.Batch.Age
 import RegScript.CSource.Physical.Curve
 import RegScript.CSource.Physical.Receive
 import RegScript.CSource.Physical.Publish
@@ -33,9 +34,11 @@ structure Machine (ctx : Invocation) where
   table : Table
   valid : table.valid
   fits : table.fits ctx.bankBytes
-  bound : ctx.bankBytes ≤ 520000
+  bound : ctx.bankBytes ≤ 522000
   balance : Charge.Funded ctx.ticks
   cells : ResidentRegisters.File
+  order : BatchCursor.Order
+  cursorMemory : BankMemmove.Memory
   stream : Bytes
   code : Bytes
   dispatched : Counter
@@ -48,6 +51,7 @@ variable {ctx : Invocation}
 
 def view (m : Machine ctx) : ReleaseMachine.State where
   banks := m.table.view
+  ages := BatchCursor.image m.order m.cursorMemory BatchCursor.ageOrigin ctx.backing.slots
   remaining := m.balance.work.remaining.toNat
   registers := m.cells.view
   stream := m.stream
@@ -58,8 +62,8 @@ def view (m : Machine ctx) : ReleaseMachine.State where
   cache := m.cache
   curve := CurveLoad.installed m.curve.arg
 
-def startIn (ctx : Invocation) (payload : Nat → UInt8) (t : Table)
-    (ok : t.valid ∧ t.fits ctx.bankBytes ∧ ctx.bankBytes ≤ 520000)
+def startIn (order : BatchCursor.Order) (ctx : Invocation) (payload : Nat → UInt8) (t : Table)
+    (ok : t.valid ∧ t.fits ctx.bankBytes ∧ ctx.bankBytes ≤ 522000)
     (balance : Charge.Funded ctx.ticks) (stream : Bytes) : Machine ctx where
   table := t
   valid := ok.1
@@ -67,6 +71,8 @@ def startIn (ctx : Invocation) (payload : Nat → UInt8) (t : Table)
   bound := ok.2.2
   balance
   cells := ResidentRegisters.empty payload
+  order
+  cursorMemory := BatchCursor.reset ctx.backing.mem BatchCursor.ageOrigin ctx.backing.slots
   stream
   code := []
   dispatched := .zero
@@ -75,11 +81,14 @@ def startIn (ctx : Invocation) (payload : Nat → UInt8) (t : Table)
   cache := ({} : ReleaseMachine.State).cache
   curve := .initial
 
-theorem startIn_view (ctx : Invocation) (payload : Nat → UInt8) (t : Table)
-    (ok : t.valid ∧ t.fits ctx.bankBytes ∧ ctx.bankBytes ≤ 520000)
+theorem startIn_view (order : BatchCursor.Order) (ctx : Invocation) (payload : Nat → UInt8) (t : Table)
+    (ok : t.valid ∧ t.fits ctx.bankBytes ∧ ctx.bankBytes ≤ 522000)
     (b : Charge.Funded ctx.ticks) (stream : Bytes) :
-    view (startIn ctx payload t ok b stream) =
-      {banks := t.view, remaining := b.work.remaining.toNat, stream} := rfl
+    view (startIn order ctx payload t ok b stream) =
+      {banks := t.view, ages := List.replicate ctx.backing.slots 0,
+       remaining := b.work.remaining.toNat, stream} := by
+  simp only [view,startIn,BatchCursor.reset_image]
+  rfl
 
 /-- A certified instruction contains the executable physical step and
 its equation against a concrete logical instruction. -/
@@ -112,6 +121,97 @@ def debit (n : Nat) : Action ctx (ReleaseMachine.debit n) where
         | none => rfl
         | some b => simp [p,ok] at receipt
       simp [missing,view,ReleaseMachine.debit,ok]
+
+open BatchCursor (ageOrigin)
+
+/-- For an odd selector the signed native sum has the same natural-word
+interpretation as the reader's delta. An even selector replaces the age. -/
+def cursorNext (previous : UInt32) (selector n : Nat) : Int :=
+  if selector % 2 = 1 then ReleaseBatch.nextAge previous.toNat n else n
+
+theorem cursorNext_word (previous n : UInt32) (selector : Nat) :
+    cursorNext previous selector n.toNat =
+      if selector % 2 = 1 then (BatchAge.age previous n).toInt else (n.toNat : Int) := by
+  rw [cursorNext,BatchAge.age_eq]
+
+private def stepCursor (selector n : Nat) (m : Machine ctx) : Option (Nat × Machine ctx) :=
+  let slot := (selector-1)/2
+  if slot < ctx.backing.slots then
+    let next := cursorNext (BatchCursor.get m.order m.cursorMemory ageOrigin slot) selector n
+    if 0 ≤ next ∧ next < 2^32 then
+      let cursorMemory := BatchCursor.put m.order m.cursorMemory ageOrigin slot next.toNat.toUInt32
+      some (next.toNat,{m with cursorMemory})
+    else none
+  else none
+
+private theorem cursorSpec (selector n : Nat) (s : ReleaseMachine.State) :
+    ReleaseMachine.moveCursor selector n s =
+      s.ages[(selector-1)/2]?.bind fun old =>
+        let next := if selector % 2 = 1 then ReleaseBatch.nextAge old n else (n : Int)
+        if 0 ≤ next ∧ next < 2^32 then some (next.toNat,
+          {s with ages := s.ages.set ((selector-1)/2) next.toNat}) else none := by
+  have bindRun {α β : Type} (op : ReleaseMachine.Op α) (k : α → ReleaseMachine.Op β)
+      (state : ReleaseMachine.State) :
+      (op >>= k) state = (op state).bind (fun p => k p.1 p.2) := rfl
+  have state : (get : ReleaseMachine.Op ReleaseMachine.State) s = some (s,s) := rfl
+  simp only [ReleaseMachine.moveCursor,bindRun,state,Option.bind_some]
+  cases s.ages[(selector-1)/2]? with
+  | none => rfl
+  | some old =>
+    have lifted : (liftM (some old) : ReleaseMachine.Op Nat) s = some (old,s) := rfl
+    simp only [lifted,Option.bind_some,guard]
+    split <;> split <;> rfl
+
+def moveCursor (selector n : Nat) : Action ctx (ReleaseMachine.moveCursor selector n) where
+  run := stepCursor selector n
+  correct := by
+    intro m
+    rw [cursorSpec]
+    let slot := (selector-1)/2
+    by_cases live : slot < ctx.backing.slots
+    · have atSlot : (view m).ages[(selector-1)/2]? =
+          some (BatchCursor.get m.order m.cursorMemory ageOrigin slot).toNat :=
+        BatchCursor.image_slot _ _ _ _ _ live
+      rw [atSlot,Option.bind_some]
+      unfold stepCursor
+      rw [if_pos live]
+      dsimp only
+      simp only [← cursorNext.eq_def,slot]
+      split
+      · rename_i fits
+        have word {next : Int} (h : 0 ≤ next ∧ next < 2^32) :
+            next.toNat.toUInt32.toNat = next.toNat := Nat.mod_eq_of_lt (by omega)
+        simp only [Option.map_some,view,BatchCursor.put_image,word fits]
+      · rfl
+    · have miss : (view m).ages[(selector-1)/2]? = none :=
+        List.getElem?_eq_none (by simpa [view,BatchCursor.image,slot] using Nat.le_of_not_gt live)
+      rw [miss,stepCursor,if_neg live]
+      rfl
+
+/-- A successful move stores the selected native word, before any
+subsequent lookup in the bank. All other machine fields are preserved. -/
+theorem moveCursor_step {selector n age : Nat} {m t : Machine ctx}
+    (moved : (moveCursor selector n).run m = some (age,t)) :
+    let slot := (selector-1)/2
+    slot < ctx.backing.slots ∧ age < 2^32 ∧
+    cursorNext (BatchCursor.get m.order m.cursorMemory ageOrigin slot) selector n = age ∧
+    t = {m with cursorMemory := BatchCursor.put m.order m.cursorMemory ageOrigin slot age.toUInt32} := by
+  simp only [moveCursor,stepCursor] at moved
+  split at moved
+  · rename_i live
+    split at moved
+    · rename_i fits
+      cases moved
+      exact ⟨live,by omega,by omega,rfl⟩
+    · contradiction
+  · contradiction
+
+theorem moveCursor_outside {selector n age : Nat} {m t : Machine ctx}
+    (moved : (moveCursor selector n).run m = some (age,t))
+    (q : CellWrite.Pointer) (outside : ¬ BatchCursor.inCursors ageOrigin ctx.backing.slots q) :
+    t.cursorMemory q = m.cursorMemory q ∧ t.table = m.table ∧ t.cells = m.cells := by
+  obtain ⟨live,_,_,rfl⟩ := moveCursor_step moved
+  exact ⟨BatchCursor.put_outside _ _ _ _ _ _ live q outside,rfl,rfl⟩
 
 def codeByte : Action ctx ReleaseMachine.codeByte where
   run m := (ReleaseReaders.byte m.code).map fun (v,tail) => (v,{m with code := tail})

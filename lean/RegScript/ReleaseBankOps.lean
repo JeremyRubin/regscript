@@ -22,6 +22,12 @@ def bankAge (ord : Option Nat) (operand : UInt8) (extended : Nat) : Op Nat := do
   guard (0xd0 ≤ n ∧ n < 0xf0)
   return n-0xd0+2*ordinal
 
+/-- The C cursor updates its uint32 slot only when the following access
+can succeed. A live deque age always fits this slot. -/
+theorem live_age_word (next : Int) (count : Nat) (bounded : count ≤ 2^32) :
+    (0 ≤ next ∧ next < 2^32) ∧ next.toNat < count ↔ 0 ≤ next ∧ next.toNat < count := by
+  omega
+
 /-- The directory scan has checked the binding. The following access
 checks the resolved age against the live count, even for a bare read. -/
 def moveCursor (selector n : Nat) : Op Nat := do
@@ -29,7 +35,7 @@ def moveCursor (selector n : Nat) : Op Nat := do
   let ages := (← get).ages
   let previous ← liftM ages[slot]?
   let next := if selector % 2 = 1 then ReleaseBatch.nextAge previous n else (n : Int)
-  guard (0 ≤ next)
+  guard (0 ≤ next ∧ next < 2^32)
   modify fun s => {s with ages := ages.set slot next.toNat}
   return next.toNat
 
