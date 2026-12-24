@@ -1,5 +1,6 @@
 import RegScript.ReleaseInterpreter
 import VerifierFirstCall
+import VerifierReserved
 import WalkExecArgCost
 import WalkExecArgReject
 import WalkExecTarget
@@ -207,8 +208,44 @@ theorem release_short_call {domain : Nat → Prop} {caller : Registers} {s : Cpu
   exact run.map fun _ ⟨a, _, _, paths⟩ =>
     ⟨a, paths.reject funded exec_finish walk_debit input.toDequeCaller positiveBody exhausted⟩
 
+private theorem releaseReserved (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ReservedEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos b x st op
+  rcases op with rfl|rfl <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem release_reserved {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width length pos n : Nat} {program stream : List UInt8}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (stack : PolicySpace domain (dequeView caller) (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir)
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (counters : StreamCounters (dequeView caller) m length pos)
+    (ops : ReservedList dir.main n) (remaining : length = pos + stream.length)
+    (host : ReleaseMachine.Host) :
+    let v := dequeView caller
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
+        FinishedPaths text domain back v caller pc a routineScanSite workspace slots width dir
+          (fun p => FreshMain v p (storageBytes dir) (caller 11) program.length
+            dataAddress rodata.length)
+          (ReleaseInterpreter.run host program stream
+            work.remaining.toNat).isSome) s :=
+  deque_reserved entry ram input space header apart stack decision base counters ops remaining
+    ReleaseInterpreter.effects host (releaseDispatch _ _) (releaseReserved _ _)
+
 end
 
+#print axioms release_reserved
 #print axioms release_short_call
 #print axioms release_first_literals
 #print axioms release_literals
