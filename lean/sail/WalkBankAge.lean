@@ -137,7 +137,7 @@ theorem Reader.ageScan (r : Reader text start site byte take word cursor)
     (fields : Bindings domain v m d banks) (input : OperandReader (v 12) p len a bs)
     (rd : w 8 = v 12) (machine : w 9 = v 10) (want : readLE a 1 (layout.bottom v+15) = id) :
     Step text domain s v pc p len m wire
-      (match bs with | [] => none | age::rest => extension banks id age rest) := by
+      (match (generalizing := false) bs with | [] => none | age::rest => extension banks id age rest) := by
   have read := r.test (wire := wire) h link r.code.age
     (r.byteRead h hit n input rd (by decide) r.code.age)
   cases bs with
