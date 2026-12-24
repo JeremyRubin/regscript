@@ -59,7 +59,7 @@ theorem MainEntry.sources
   apply run.finishSources input space header apart decision parsed base counters outer inactive
   intro calls back a owner lengths storage before regs banks live _
   exact ops.finish before parsed input.toDequeCaller code linked stack
-    (RangeReads.sources input.toDequeCaller space gap endPtr regs banks) live
+    (ExactReads.defined (ExactReads.sources input.toDequeCaller space gap endPtr regs banks)) live
 
 end Preflight
 
