@@ -31,12 +31,13 @@ theorem Main.initialBoundary
     (counters : StreamCounters e.v a e.length cursor)
     (inactive : readLE a 1 (e.v 10+73) = 0)
     (hash : ∀ i, e.v 10+28 ≤ i → i < e.v 10+36 → a i = e.initial i)
-    (kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial a) :
+    (kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial a)
+    (metadata : Metadata e a) :
     Boundary e (.root [] 0) 0 e.dir.main (e.initialState stream fee) s a
       (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32 cursor := by
   refine ⟨by rw [Scope.main]; exact before, ⟨rfl, rfl⟩, Nat.sub_le _ _,
     by rw [Scope.main]; exact mainReader.unread parsed,
-    fun _ => inactive, counters, remaining, ?_, kept⟩
+    fun _ => inactive, counters, remaining, ?_, kept, metadata⟩
   have words := ResultWords.metered (dir := e.dir) (stream := stream) (cost := 0) (ticks := 0)
     enough (Nat.zero_le _) (by simpa [bodyCost] using before.1.2.budget) hash
   exact words
@@ -94,10 +95,11 @@ theorem sourceExecution
   obtain ⟨_, defs, code, valid, enough, ready, scan⟩ := preflightDecision.complete decision
   rw [parsed] at valid
   cases valid
-  intro s a owner lengths storage before regs clear banks counters idle hash kept _ _
+  intro s a owner lengths storage before regs clear banks counters idle hash kept pointer table
   let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
     bytes, workspace, width, length, initial, work⟩
   have boundary := Main.initialBoundary (e := e) parsed enough remaining before counters idle hash kept
+    ⟨pointer, table⟩
   have run := Main.run (e := e) (laws owner lengths storage defs ready) entry finish scan
     boundary regs clear banks
   unfold ReleaseInterpreter.runWithEffects

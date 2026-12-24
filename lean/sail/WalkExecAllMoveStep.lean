@@ -28,6 +28,19 @@ theorem Scope.readByte {dir : ReleaseControl.Directory} {program : Bytes}
     omega
   exact ⟨eq, by rw [← eq]; exact Suspended.rest_after head⟩
 
+theorem Metadata.store (old : Metadata e a)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (writes : StoreWrites e.v e.workspace e.width z a) : Metadata e z := by
+  apply old.keep (fun _ lo hi => writes.machine arena entry (by omega) (by omega))
+  have := space.cells
+  have := entry.top
+  have := entry.high
+  have := entry.machine
+  exact fun i live =>
+    writes i (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+
 theorem Boundary.store {j cost : Nat} {wire : Bytes} {back : Cpu} {file : Register → Bytes}
     (before : Boundary e k pos wire st s a work calls cursor)
     (values : invariant e (Cells e lengths storage) k pos wire st a)
@@ -47,7 +60,8 @@ theorem Boundary.store {j cost : Nat} {wire : Bytes} {back : Cpu} {file : Regist
   have stream := before.stream.keep (a := z) fun _ lo hi =>
     writes.machine arena entry (by omega) (by omega)
   exact ⟨z, _, _, cursor, ⟨walk, before.root, Nat.le_trans (Nat.sub_le _ _) before.bound,
-    head, idle, stream, before.remaining, counters.registers file, before.kept.store writes⟩,
+    head, idle, stream, before.remaining, counters.registers file, before.kept.store writes,
+    before.metadata.store entry space arena writes⟩,
     values.1, values.2.stored entry space writes regs rfl values.2.clean⟩
 
 variable (address : e.addr = 0x1b078)

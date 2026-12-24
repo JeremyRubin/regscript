@@ -38,6 +38,21 @@ structure Main where
 
 abbrev DataInvariant := Scope → Nat → Bytes → State → RAM → Prop
 
+/-- Dispatch consults the rows installed by preflight. The input
+    pointer stays fixed while the stream counters move forward. -/
+structure Metadata (e : Main) (a : RAM) : Prop where
+  pointer : ∀ i, e.v 10+40 ≤ i → i < e.v 10+48 → a i = e.initial i
+  table : ∀ defs, definitionsUsing frame e.dir = some (.ready defs) →
+    RoutineTable e.domain e.v a e.program (e.caller 11) e.addr e.bytes e.dir defs
+
+theorem Metadata.keep {e : Main} {a z : RAM} (h : Metadata e a)
+    (ptr : ∀ i, e.v 10+40 ≤ i → i < e.v 10+48 → z i = a i)
+    (rows : TableIntact e.v z a) : Metadata e z := by
+  refine ⟨fun i lo hi => (ptr i lo hi).trans (h.pointer i lo hi), ?_⟩
+  intro defs ready
+  obtain ⟨mem, data, recorded, same⟩ := h.table defs ready
+  exact ⟨mem, data, recorded, rows.trans same⟩
+
 structure Boundary (e : Main) (k : Scope) (pos : Nat) (wire : Bytes)
     (st : State) (s : Cpu) (a : RAM) (work : Work) (calls : UInt32) (cursor : Nat) : Prop where
   walk : AtRange e.text e.domain s e.v e.caller e.pc e.site e.start e.owner e.program
@@ -50,6 +65,7 @@ structure Boundary (e : Main) (k : Scope) (pos : Nat) (wire : Bytes)
   remaining : e.length = cursor + st.stream.length
   words : ResultWords e.v e.initial e.budget st a
   kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial a
+  metadata : Metadata e a
 
 def Main.live (e : Main) (inv : DataInvariant) (k : Scope) (pos : Nat)
     (wire : Bytes) (st : State) (s : Cpu) :=

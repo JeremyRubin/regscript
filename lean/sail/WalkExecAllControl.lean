@@ -59,6 +59,16 @@ structure Control (e : Main) (data : Payload) : Prop where
 
 variable {data : Payload} {cost ticks : Nat}
 
+theorem Metadata.control (old : Metadata e a)
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (writes : RangeWrites e.v z a) :
+    Metadata e z := by
+  have := entry.top
+  have := entry.high
+  have := entry.machine
+  apply old.keep
+  · exact fun i lo hi => writes i (by omega) (by omega) (by omega) (by omega)
+  exact fun i live => writes i (by omega) (by omega) (by omega) (by omega)
+
 theorem Control.advance (h : Control e data)
     (before : Boundary e k pos wire st s a work calls cursor)
     (values : data st a) (writes : RangeWrites e.v z a) (paid : cost ≤ st.remaining)
@@ -70,7 +80,7 @@ theorem Control.advance (h : Control e data)
     e.live (invariant e data) parent j rest (chargedState st cost ticks) s := by
   refine ⟨z, _, _, cursor, ⟨walk, root, Nat.le_trans (Nat.sub_le _ _) before.bound,
     head, idle, writes.stream h.entry before.stream, before.remaining, ?_,
-    before.kept.store writes.store⟩, safe, h.keep values writes paid⟩
+    before.kept.store writes.store, before.metadata.control h.entry writes⟩, safe, h.keep values writes paid⟩
   exact before.words.charged before.bound before.balance.symm paid before.walk.1.2.budget
     walk.1.2.budget (writes.hash h.entry)
 
