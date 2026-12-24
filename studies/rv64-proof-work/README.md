@@ -173,6 +173,12 @@ check. Both layouts compare the caller's return bit to the release
 interpreter under the dispatch and ordinary effect laws. The
 [release build](../../lean/CheckSailRelease.lean) proves both laws.
 
+The [nested REPEAT proof](../../lean/sail/WalkExecMeteredMain.lean)
+reuses those pairs as loop bodies and suffixes. Both links check
+entry, rewind and final frame restoration, with a zero initial
+outer ordinal. [The worked example](../../lean/sail/README.md#how-far-does-execution-agree-with-the-release-interpreter)
+shows why work and dispatch counts differ.
+
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can
 each contain reserved pairs. The proof follows the return stack,

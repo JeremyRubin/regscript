@@ -456,6 +456,26 @@ The [policy handler](ExecPolicyRun.lean) needs 704 mapped bytes
 below the deque frame, 448 more than the outer walk. The input
 and constant bytes must avoid this extra stack space.
 
+[`release_metered`](../CheckSailRelease.lean) adds nested REPEAT
+to these pairs. It assumes a zero initial outer ordinal. The
+[range proof](WalkExecMeteredRange.lean) follows up to four nested
+loop frames. A loop header counts as one dispatch and costs
+`1 + ceil(body bytes / 8)` work units. The walker then executes
+the body `last + 1` times. The [return path](WalkExecRepeatEnd.lean) decrements the
+saved count and either rewinds the reader or restores the parent
+limit, suffix and ordinal. No extra dispatch is charged for either
+transition. The [release replay](WalkExecMeteredReplay.lean)
+derives the same totals from the interpreter's fold over ordinals.
+
+For example, main bytes `50 02 05 50 01 02 5a 00 5b 00` run a
+two-visit loop three times, then a final reserved pair. The inner
+loop costs four units per invocation. Including the outer header,
+width charge and suffix gives **15 work units and 11 dispatches**.
+With 13 units left after admission the last inner visit fails.
+With 14 the suffix fails. With 15 the stream check decides the
+return value. These paths still use the allocation and cleanup
+contracts above.
+
 [`release_short_call`](../CheckSailRelease.lean) proves a false return
 for a funded first call with local literals when its budget cannot
 reach the first instruction of the callee. The [cutoff](WalkExecArgCost.lean)

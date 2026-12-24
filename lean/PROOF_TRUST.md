@@ -312,6 +312,16 @@ The following paths have proofs of execution for their stated inputs.
   the original program base, matching stream counters and the
   [allocation contract](sail/WalkExecMainFinish.lean). It compares
   the returned Boolean, including exhaustion within the sequence.
+* [`release_metered`](CheckSailRelease.lean) extends this main
+  language to nested REPEAT up to the four-loop bound. It adds
+  the assumption that the initial outer ordinal is zero. The
+  [linked execution](sail/WalkExecMeteredRange.lean) tracks each
+  saved frame, the ordinal byte, work and dispatch count through
+  rewinds. [Release replay](sail/WalkExecMeteredReplay.lean) derives
+  matching costs for all visits, including exhaustion partway
+  through a nested body. The final comparison covers the return
+  bit. The [range predicate](sail/WalkExecMeteredRange.lean)
+  requires well-formed, nonempty bodies and excludes calls and IF.
 * [`deque_launch` and `deque_dispatch`](sail/VerifierBankLayout.lean)
   check the initialized execution state and first funded jump. Launch
   requires the original machine program base to match the caller's
