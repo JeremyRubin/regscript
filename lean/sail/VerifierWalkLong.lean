@@ -1,5 +1,5 @@
 import VerifierWalkSlice
-import WalkLongCode
+import WalkLongScan
 
 /-! Link the three long forms of the slice reader. -/
 namespace RegScript.RV64.SailProof
