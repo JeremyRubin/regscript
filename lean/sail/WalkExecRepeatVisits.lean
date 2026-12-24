@@ -42,37 +42,52 @@ theorem ChargedRun.prepend (run : ChargedRun text domain s v caller pc a site ow
   rename_i short
   rwa [if_neg short] at run
 
-theorem AtRange.visits
+def visitTotal (f : Nat → Nat) (first count : Nat) :=
+  ((List.range' first count).map f).sum
+
+theorem visitTotal.succ (f : Nat → Nat) (first count : Nat) :
+    visitTotal f first (count+1) = f first + visitTotal f (first+1) count := by
+  rw [visitTotal, List.range'_succ, List.map_cons, List.sum_cons]
+  rfl
+
+theorem AtRange.visits {fees dispatches : Nat → Nat}
     (before : AtRange text domain s v caller pc site start owner program count addr bytes
       (cur.repeatBody x) fs (repeatFrame cur x ids left :: frames) (ord.toNat::ids) m work calls)
     (code : ControlCode text bytes addr site start l policy take reader)
     (entry : DequeCaller domain v caller pc)
     (deep : ∀ f ∈ fs, f.depth < cur.depth) (positive : x.width.toNat ≠ 0)
     (valid : (cur.repeatTail x).valid program)
-    (body : ∀ {a work calls left} {ord : UInt8},
+    (bound : ord.toNat + left ≤ x.last.toNat)
+    (body : ∀ {a work calls left} {ord : UInt8}, ord.toNat ≤ x.last.toNat →
       AtRange text domain s v caller pc site start owner program count addr bytes
         (cur.repeatBody x) fs (repeatFrame cur x ids left :: frames) (ord.toNat::ids) a work calls →
-      ChargedRun text domain s v caller pc a site owner work calls cost ticks
+      ChargedRun text domain s v caller pc a site owner work calls (fees ord.toNat) (dispatches ord.toNat)
         (AtRange text domain s v caller pc site start owner program count addr bytes
           (cur.bodyEnd x) fs (repeatFrame cur x ids left :: frames) (ord.toNat::ids))) :
-    ChargedRun text domain s v caller pc m site owner work calls ((left+1)*cost) ((left+1)*ticks)
+    ChargedRun text domain s v caller pc m site owner work calls
+      (visitTotal fees ord.toNat (left+1)) (visitTotal dispatches ord.toNat (left+1))
       (AtRange text domain s v caller pc site start owner program count addr bytes
         (cur.repeatTail x) fs frames ids) := by
   induction left generalizing m work calls ord with
   | zero =>
-    rw [Nat.one_mul, Nat.one_mul]
-    apply (body before).bind (rest := 0) (more := 0)
+    simp only [visitTotal, List.range'_succ, List.range'_zero, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, Nat.add_zero]
+    apply (body (by omega) before).bind (rest := 0) (more := 0)
     intro a u c after
     obtain ⟨b, same, loop, state, data⟩ := after.1.repeatLeave code.resume code.driver
       entry after.2 valid
     exact ChargedRun.control same entry ⟨loop.nested code.driver entry state deep, data⟩
   | succ left ih =>
-    rw [Nat.succ_mul _ cost, Nat.succ_mul _ ticks, Nat.add_comm _ cost, Nat.add_comm _ ticks]
-    apply (body before).bind
+    rw [visitTotal.succ, visitTotal.succ]
+    apply (body (by omega) before).bind
     intro a u c after
     obtain ⟨b, same, walk, data⟩ := after.1.repeatRewind code.resume code.driver
       entry after.2 positive
-    exact (ih (ord := ord+1) ⟨walk, data⟩).prepend same entry
+    have next : (ord+1).toNat = ord.toNat+1 := by
+      have := x.last.toNat_lt
+      rw [UInt8.toNat_add, UInt8.toNat_one, Nat.mod_eq_of_lt (by omega)]
+    rw [← next]
+    exact (ih (ord := ord+1) ⟨walk, data⟩ (by omega)).prepend same entry
 
 end Preflight
 

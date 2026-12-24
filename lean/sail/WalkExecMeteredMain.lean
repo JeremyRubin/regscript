@@ -37,7 +37,7 @@ variable {dir : ReleaseControl.Directory} {stream : List UInt8}
 theorem preflightDecision.metered
     (live : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
-    (ops : MeteredRange 0 dir.main cost ticks) (remaining : length = pos + stream.length)
+    (ops : MeteredRange [] 0 dir.main cost ticks) (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)
     (model : MeteredEffects ((services {host with program}).located dir)) :
@@ -51,7 +51,7 @@ theorem preflightDecision.metered
   rw [preflightDecision.accept live parsed ready scan services host stream]
   rw [ReleaseReplay.range_eq dir none e _ dir.main.length 0 ⟨0,0⟩ dir.main [] main scan]
   simp only [ReleaseControl.execList, List.reverse_nil, Option.bind_some]
-  rw [ops.range model none _ [] 0 (Nat.le_refl _) rfl, meteredCost,
+  rw [ops.range model none _ (Nat.le_refl _) rfl, meteredCost,
     mainState.balance enough]
   split
   · rename_i funded
@@ -67,7 +67,7 @@ theorem MainEntry.metered
     (decision : preflightDecision program work = .inr dir)
     (base : readLE m 8 (v 10+80) = caller 11) (counters : StreamCounters v m length pos)
     (outer : readLE m 1 (v 10+72) = 0)
-    (ops : MeteredRange 0 dir.main cost ticks) (remaining : length = pos + stream.length)
+    (ops : MeteredRange [] 0 dir.main cost ticks) (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)
     (model : MeteredEffects ((services {host with program}).located dir))

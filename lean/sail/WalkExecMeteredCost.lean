@@ -1,9 +1,9 @@
 import WalkExecMeteredRange
 import WalkExecReservedReplay
 
-/-! Characterize the release state change of a fixed-cost range.
-  Sequential ranges add costs. A fold over ordinals multiplies
-  both totals by the number of visits, including early failure. -/
+/-! Characterize the release state change of an executed range.
+  Sequential ranges add costs. A fold over ordinals adds
+  the individual visit costs, including early failure. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -41,16 +41,17 @@ theorem meteredCost.bind (clean : st.code = [])
       Nat.sub_sub, Nat.add_assoc]
   rw [Option.bind_none, if_neg (by omega)]
 
-theorem meteredCost.fold (ords : List Nat) (clean : st.code = [])
+theorem meteredCost.fold {fees dispatches : Nat → Nat} (ords : List Nat) (clean : st.code = [])
     {body : ReleaseMachine.State → Nat → Option ReleaseMachine.State}
-    (each : ∀ u ord, u.code = [] → body u ord = meteredCost cost ticks u) :
-    ords.foldlM body st = meteredCost (ords.length*cost) (ords.length*ticks) st := by
+    (each : ∀ u ord, ord ∈ ords → u.code = [] → body u ord = meteredCost (fees ord) (dispatches ord) u) :
+    ords.foldlM body st = meteredCost (ords.map fees).sum (ords.map dispatches).sum st := by
   induction ords generalizing st with
   | nil => simp [meteredCost]
   | cons ord ords ih =>
-    rw [List.foldlM_cons, each _ _ clean, List.length_cons, Nat.succ_mul _ cost,
-      Nat.succ_mul _ ticks, Nat.add_comm _ cost, Nat.add_comm _ ticks]
-    exact meteredCost.bind clean (fun u h => ih h)
+    rw [List.foldlM_cons, each _ _ List.mem_cons_self clean, List.map_cons, List.map_cons,
+      List.sum_cons, List.sum_cons]
+    exact meteredCost.bind clean fun u h =>
+      ih h (fun v i mem => each v i (List.mem_cons_of_mem _ mem))
 
 structure MeteredEffects (e : ReleaseControl.Effects ReleaseMachine.State) : Prop where
   debit : ∀ n st, e.debit n st = (ReleaseMachine.debit n st).map Prod.snd
