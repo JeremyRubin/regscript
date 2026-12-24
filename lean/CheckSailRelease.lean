@@ -1,4 +1,5 @@
-import RegScript.ReleaseInterpreter
+import RegScript.CSourceReleaseBody
+import VerifierPooled
 import VerifierFirstCall
 import VerifierReserved
 import VerifierMetered
@@ -333,6 +334,57 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     ReleaseInterpreter.effects host
       ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
 
+/-- The five consecutive uint32_t fields of an RsResult. -/
+def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
+  ⟨(readLE m 4 base).toUInt32, (readLE m 4 (base+4)).toUInt32,
+    (readLE m 4 (base+8)).toUInt32, (readLE m 4 (base+12)).toUInt32,
+    (readLE m 4 (base+16)).toUInt32⟩
+
+/-- verify_input initializes the activity counters before paying for
+    the program. The entry receipt includes that payment. -/
+theorem release_receipt {v : Registers} {m a : RAM} {st : ReleaseMachine.State}
+    (entry : PooledEntry.Receipt)
+    (zero : readLE m 4 (v 10+24) = 0) (calls : readLE m 4 (v 10+28) = 0)
+    (blocks : readLE m 4 (v 10+32) = 0)
+    (words : ResultWords v m ⟨entry.spent, entry.remaining⟩ st a) :
+    readReceipt a (v 10+16) = ReleaseInterpreter.bodyReceipt entry st := by
+  have cast (x : UInt32) : x.toNat.toUInt32 = x := UInt32.ofNat_toNat
+  have add (n : Nat) : (0 : Nat).toUInt32+n.toUInt32 = n.toUInt32 := UInt32.zero_add _
+  unfold readReceipt
+  rw [words.spent, words.remaining, words.dispatched, words.hashCalls, words.hashBlocks]
+  simp only [addCounter, zero, calls, blocks, add, cast]
+  rfl
+
+open Verifier.Pooled in
+/-- Once verify_input has filled the stack temporary, the actual pooled
+    epilogue publishes its balance and every requested result word. -/
+theorem pooled_publish {domain : Nat → Prop} {s : Cpu} {r u : Registers} {m : RAM}
+    {receipt : PooledEntry.Receipt}
+    (entry : Ready s u (ptr 21)) (ram : Covers s m domain)
+    (h : Caller r) (dest : Destinations r) (savedWords : consistent (restoreReads r) m)
+    (keep : Preserved (args r) u) (ok : u 10 = 1)
+    (stack : Mapped domain 44 (frame r+4))
+    (apart : r 16 = 0 ∨ r 16+20 ≤ r 15 ∨ r 15+4 ≤ r 16)
+    (result : readReceipt m (frame r+4) = receipt) :
+    ∃ t regs a, Link.Runs text 23 s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
+      Preserved r regs ∧ regs 10 = 1 ∧ Covers t a domain ∧
+      readLE a 4 (r 15) = receipt.remaining.toNat ∧
+      (r 16 ≠ 0 → readReceipt a (r 16) = receipt) := by
+  obtain ⟨t, regs, run, ready, saved, bit, mem⟩ :=
+    pooled_commit entry ram h dest savedWords keep (.inr ok) stack
+  refine ⟨t, regs, _, run, ready, saved, bit.trans ok, mem, ?_, ?_⟩
+  · rw [balance_value _ _ _ apart, balance, if_neg (by omega), ← result]
+    exact (UInt32.toNat_ofNat_of_lt' (read_fits m 4 (frame r+8))).symm
+  intro present
+  have copied := receipt_value present ok m
+  rw [← result]
+  unfold readReceipt
+  have first := copied 0 (by decide)
+  rw [Nat.add_zero] at first
+  rw [first, copied 4 (by decide), copied 8 (by decide),
+    copied 12 (by decide), copied 16 (by decide)]
+  rfl
+
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
   refine ⟨releaseDispatch host dir, releaseReserved host dir, ?_, ?_, ?_⟩
@@ -381,6 +433,8 @@ theorem release_reserved_call {domain : Nat → Prop} {caller : Registers} {s : 
 
 end
 
+#print axioms release_receipt
+#print axioms pooled_publish
 #print axioms release_sources
 #print axioms release_metered
 #print axioms release_reserved_call
