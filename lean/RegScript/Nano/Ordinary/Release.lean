@@ -29,13 +29,9 @@ def release (op : Op) (ords : List Nat) (dst : Nat) : ReleaseMachine.Op Unit := 
   let y ← if binary op then input false ords else pure []
   publish op dst x y
 
-private theorem zero (k : ReleaseMachine.Op Unit) : (do debit 0;k)=k := by
-  funext s
-  change (debit 0 s).bind (fun q => k q.2)=k s
-  simp [debit]
-
-theorem release_eq (op : Op) (host : ReleaseMachine.Host) (ords : List Nat) (dst : Nat) :
-    release op ords dst=runArm false host ords (opcode op) dst (arm op) := by
+theorem release_eq (op : Op) (host : ReleaseMachine.Host) (ords : List Nat) (dst : Nat)
+    (st : ReleaseMachine.State) (plain : op=.size → st.code.head? ≠ some 15) :
+    release op ords dst st=runArm false host ords (opcode op) dst (arm op) st := by
   cases op with
   | bytes k =>
     have known : runArm false host ords (opcode (.bytes k)) dst (arm (.bytes k))=bytesOp false ords dst k := by
@@ -46,7 +42,17 @@ theorem release_eq (op : Op) (host : ReleaseMachine.Host) (ords : List Nat) (dst
   | logic k =>
     cases k <;> simp [release,publish,opcode,arm,runArm,ReleaseEffects.choose,
       binary,cost,writes,result,LogicRow.binary,LogicRow.value] <;> rfl
-  | move | size | verify =>
-    simp [release,publish,opcode,arm,runArm,ReleaseEffects.choose,binary,cost,writes,result,valid,zero] <;> rfl
+  | size =>
+    have off := plain rfl
+    cases code : st.code with
+    | nil =>
+      simp [release,publish,arm,runArm,ReleaseEffects.choose,binary,cost,writes,result,
+        input,ReleaseWords.operand,effects,StateT.bind,bind,codeByte,code]
+    | cons sel tail =>
+      have ne : sel ≠ 15 := by simpa [code] using off
+      simp [release,publish,arm,runArm,ReleaseEffects.choose,binary,cost,writes,result,
+        input,ReleaseWords.operand,effects,StateT.bind,StateT.pure,bind,pure,codeByte,code,ne,debit]
+  | move | verify =>
+    simp [release,publish,opcode,arm,runArm,ReleaseEffects.choose,binary,cost,writes,result,valid] <;> rfl
 
 end RegScript.NanoBase.OrdinaryRow
