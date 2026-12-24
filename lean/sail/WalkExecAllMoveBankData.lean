@@ -29,6 +29,38 @@ private theorem samePayload (before : SourceOp.Row domain m row arena b first co
     word 4 (by decide), word 8 (by decide), word 16 (by decide),
     word 20 (by decide), before.offset, before.capacity, before.start, before.width, before.stride]
 
+/-- Retain the physical source slot after returning from rs_source.
+    The logical element index is measured from the current front. -/
+def BankPointer (domain : Nat → Prop) (v : Registers) (m : RAM) (lengths arena : Nat)
+    (banks : List ReleaseMachine.Bank) (p : Nat) (xs : List UInt8) :=
+  ∃ (id : Nat) (bank : ReleaseMachine.Bank) (f : Nat) (b : ReleaseDirectory.Bank) (first : Nat),
+    banks[id]? = some bank ∧ bank.values[f]? = some xs ∧
+    SourceOp.Row domain m (poolBase v+24 * id) arena b first bank.values.length ∧
+    p = payloadPtr b lengths (slotPtr arena b (Deque.index first f b.capacity))
+
+theorem BankPointer.original {p : Nat} {caller : Registers} {pc : Nat}
+    (ptr : BankPointer domain v a lengths arena banks p xs)
+    (view : MoveBanks domain v m workspace width lengths arena banks)
+    (entry : DequeCaller domain v caller pc) (writes : RangeWrites v a m) :
+    BankPointer domain v m lengths arena banks p xs := by
+  obtain ⟨id, bank, f, b, first, item, live, row, rfl⟩ := ptr
+  have := entry.low
+  have := entry.high
+  have := entry.top
+  have := entry.machine
+  let probe := put v 12 (v 2-16)
+  have same := RangeWrites.refl v m
+  have memory := view same.store same (t := probe) (by rfl) (by
+    change v 2-704 ≤ v 2-16 ∧ v 2-16+16 ≤ v 2
+    omega)
+  obtain ⟨c, start, data⟩ := memory.cells id bank item
+  have := memory.bound
+  have := (List.getElem?_eq_some_iff.mp item).choose
+  refine ⟨id, bank, f, c, start, item, live, data.data, samePayload data.data row ?_⟩
+  intro i lo hi
+  unfold poolBase at lo hi
+  exact writes i (by omega) (by omega) (by omega) (by omega)
+
 /-- A live slot is fixed by the descriptors above the stack pointer.
     If its bytes met the scratch area, changing one of those bytes
     would produce two different reads of the same bank value. -/

@@ -69,7 +69,7 @@ theorem Instruction.bankStore
     fun later => view (later.trans (writes.range.trans kind.range).store)
   have input := state.operandInputs entry linked.constants (by omega) writes same scratch
   rw [← live.ordinal idle, ← kind.before.ordinal entry] at value
-  obtain ⟨p, back, bytes, clear, away⟩ := updated.read same scratch linked.select access
+  obtain ⟨p, back, bytes, clear, away, _⟩ := updated.read same scratch linked.select access
     linked.image next invoked.args input lo hi value
   have span := invoked.found linked.move.handler linked.move.entry.toLayout linked.image
     fields back bytes clear

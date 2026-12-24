@@ -61,7 +61,8 @@ theorem MoveBanks.read (view : MoveBanks domain v m workspace width lengths aren
     (value : bankValue banks ord sel = some xs) :
     ∃ p, Back text domain s t pc 1 (output t p xs.length m) ∧
       Borrow domain (output t p xs.length m) p xs ∧ MeterClear (t 10) p xs.length ∧
-      (xs.length ≠ 0 → p+xs.length ≤ v 2-768 ∨ v 2-704 ≤ p) := by
+      (xs.length ≠ 0 → p+xs.length ≤ v 2-768 ∨ v 2-704 ≤ p) ∧
+      BankPointer domain v m lengths arena banks p xs := by
   have same := RangeWrites.refl v m
   have memory := view same.store same machine scratch
   simp only [bankValue, Option.bind_eq_some_iff] at value
@@ -77,7 +78,7 @@ theorem MoveBanks.read (view : MoveBanks domain v m workspace width lengths aren
       (List.getElem?_eq_some_iff.mp live).choose stored
     obtain ⟨source, safe, clear⟩ := stored.span
     exact ⟨_, found.returned access.slots image abi, source.stored safe, clear,
-      view.away machine scratch item cells live⟩
+      view.away machine scratch item cells live, _, bank, _, b, first, item, live, cells.data, rfl⟩
   contradiction
 
 end
