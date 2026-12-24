@@ -24,16 +24,17 @@ private theorem runPair (p : Body b) (x : Frame a) (y : Frame b) :
     run ((Product.right a b).link p) (Product.pack x y) = (run p y).bind (fun z => some (Product.pack x z)) := by
   rw [Product.run_right]; cases run p y <;> rfl
 
+-- Abstract over the verifier so the frame proof never expands the directory circuit.
 set_option maxRecDepth 4096 in
-theorem body_eq (tx : Host.Tx) (idx : UInt32) (p : PresentedFrame.Shape) (a : Frame (PresentedFrame.size p))
-    (scratch : Frame (DirectoryMachine.size (PresentedDirectory.capacity p))) :
+private theorem attach (tx : Host.Tx) (idx : UInt32) (p : PresentedFrame.Shape) (a : Frame (PresentedFrame.size p))
+    (scratch : Frame (DirectoryMachine.size (PresentedDirectory.capacity p))) (verify : Body (PresentedDirectory.size p)) :
     let s := shape tx
     let input := Product.pack (encode tx idx) (Product.pack a scratch)
-    run (body s p) input = do
+    run (.seq (loadSpent s (raw s p) (script s p)) ((witness s p).link verify)) input = do
       let inp ← tx.inputs[idx.toNat]?
       guard (inp.spent.script.length=p.candidate.script)
       let patched := (spent p).put a (scriptBits inp.spent.script p.candidate.script)
-      let g ← run (PresentedDirectory.body p) (Product.pack patched scratch)
+      let g ← run verify (Product.pack patched scratch)
       return Product.pack (encode tx idx) g := by
   let s := shape tx
   let input := Product.pack (encode tx idx) (Product.pack a scratch)
@@ -54,7 +55,20 @@ theorem body_eq (tx : Host.Tx) (idx : UInt32) (p : PresentedFrame.Shape) (a : Fr
           Product.pack (encode tx idx) (Product.pack payload scratch) := patchedPair (spent p) _ _ _ _
       change run ((witness s p).link _) ((script s p).put input _) = _
       rw [patched]
-      exact runPair (PresentedDirectory.body p) (encode tx idx) (Product.pack payload scratch)
+      exact runPair verify (encode tx idx) (Product.pack payload scratch)
     · simp [lengthOK,guard,failure]
+
+set_option maxRecDepth 4096 in
+theorem body_eq (tx : Host.Tx) (idx : UInt32) (p : PresentedFrame.Shape) (a : Frame (PresentedFrame.size p))
+    (scratch : Frame (DirectoryMachine.size (PresentedDirectory.capacity p))) :
+    let s := shape tx
+    let input := Product.pack (encode tx idx) (Product.pack a scratch)
+    run (body s p) input = do
+      let inp ← tx.inputs[idx.toNat]?
+      guard (inp.spent.script.length=p.candidate.script)
+      let patched := (spent p).put a (scriptBits inp.spent.script p.candidate.script)
+      let g ← run (PresentedDirectory.body p) (Product.pack patched scratch)
+      return Product.pack (encode tx idx) g :=
+  attach tx idx p a scratch (PresentedDirectory.body p)
 
 end RegScript.NanoBase.TransactionEntry
