@@ -1,0 +1,77 @@
+# Replaying a proof after the verifier moves
+
+Can debug information help find a proof site in an optimized binary
+without making the debug information part of the proof? This experiment
+moves a caller and its byte reader in the packed RV64 verifier. The
+same Lean theorems check both links. No release C or optimizer flags
+change.
+
+| Word index or count | Release | Reordered |
+| --- | ---: | ---: |
+| Instructions | 11,294 | 11,294 |
+| Direct call pairs | 340 | 340 |
+| Tail transfer pairs | 12 | 12 |
+| `batch_visit` entry | 2763 | 191 |
+| ID argument setup | 2799 | 227 |
+| Call to `rs_byte` | 2801 | 229 |
+| `rs_byte` entry | 3216 | 179 |
+| Call displacement in bytes | +1660 | −200 |
+| Invalid ID branch destination | 2918 | 346 |
+
+[The hint extractor](hints.py) first reproduces the committed image.
+It builds a second ELF with line tables and retained relocations and
+requires its loadable bytes to match. With `--relink`, it moves
+`rs_byte` and `batch_visit` just after the three public wrappers. It
+checks that link against its own build without debug information.
+DWARF identifies the caller. The relocation records propose offsets
+and destinations. Only numbers and Booleans are interpolated into
+the Lean proposal.
+
+[Checked.lean](Checked.lean) requires the complete list of AUIPC
+instructions and their successors to match the proposed pairs in
+order. It checks every target with the decoded signed immediates,
+checks the reader body at the proposed location and verifies the
+instructions on either side of the call. Unexpected uses of AUIPC
+would require a new rule. Symbol names have no role in these checks.
+
+[SailCall.lean](SailCall.lean) proves the two-instruction Sail
+transition for every listed transfer. This stops at the target.
+It also proves the [batch ID decision](../../lean/sail/README.md#how-does-packed-batch-dispatch-use-a-reader)
+through the reader, bounds test and terminal returns. The entry proof
+covers `0x5c` and `0x5d`. For valid IDs it stops before the descriptor
+load. A further layout check lets [the scan proof](../../lean/sail/BatchScan.lean)
+follow the selected descriptor through the arity branch. The caller
+supplies the ABI and mapped memory. Equivalence of
+the entire programs and correctness of the symbol names remain open.
+
+In the reordered link, **44 of 89 blocks** (5,534 words) have exactly
+the same starting PC and instruction words as in the release. For these
+blocks Lean checks both equalities before reusing the release proof.
+The remaining 5,760 words go through the Sail decoder and encoder again.
+The full link still needs a proof covering every position.
+
+## Reproduce
+
+Use the repository Lean toolchain, Python 3, Git, Clang 21.1.8, LLD 21
+and the corresponding `llvm-objcopy`, `llvm-readelf` and `llvm-symbolizer`
+on `PATH`. Run from the repository root. The quick check uses the local
+RV64 model.
+
+```sh
+python3 -B studies/rv64-proof-work/pipeline.py --relink
+```
+
+The [Sail check](../../lean/sail/README.md) fetches pinned sources on
+first use. Give it a new output directory and keep that library for
+both commands that follow. Rebuild the library after source changes.
+
+```sh
+python3 -B lean/sail/check.py --output build/sail-replay
+python3 -B studies/rv64-proof-work/pipeline.py --sail-dir build/sail-replay --relink
+python3 -B studies/rv64-proof-work/test_pipeline.py --sail-dir build/sail-replay
+```
+
+[Negative tests](test_pipeline.py) omit a transfer, change a target,
+point at the wrong reader and redirect a branch. With the Sail library
+they also change a word or a PC after selecting a proof for reuse.
+Each test requires rejection at the intended theorem.

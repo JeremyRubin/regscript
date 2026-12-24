@@ -1,0 +1,60 @@
+import Checked
+import ReplayImage
+import BatchScan
+
+/-! Replay the same ID dispatch contract at the locations selected
+from this particular link, including the frame restoration. -/
+namespace RegScript.RV64.SailProof
+
+open CSource Replay
+
+noncomputable section
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 6000000
+
+/-- Every checked pair has a Sail transition, including tail jumps.
+This stops at the target, before the first callee instruction. -/
+theorem replay_direct {s : Cpu} {v : Registers} {m : RAM} {domain : Nat → Prop}
+    {t : Replay.Transfer} (member : t ∈ Replay.proposed)
+    (entry : Ready s v (ptr t.pc)) (ram : Covers s m domain) :
+    Link.AtPC Replay.text domain s 2 t.dest (t.after v) m := by
+  have step : Link.Reaches domain (Replay.segment rv 2 t.pc v) m
+      ⟨address t.dest, t.after v, m⟩ := by
+    rw [Replay.direct member]
+    exact ⟨trivial, rfl⟩
+  exact replay_image.segment (by decide) entry ram step
+
+theorem pop : Batch.Pop code site := by
+  intro op r; rfl
+
+theorem dispatch_id {domain : Nat → Prop} {s : Cpu} {v caller : Registers} {m : RAM}
+    {memory : Bytes} {r : Reader} {pc p count : Nat} {more : Bool}
+    (entry : Ready s v (ptr site.start)) (ram : Covers s m domain)
+    (h : Batch.Input domain v m memory r p count more)
+    (frame : Batch.Frame domain v caller m pc) :
+    ∃ a, Batch.Outcome text domain s site v caller pc count a
+        (Batch.onWire more count (r.unread memory)) ∧
+      readLE a 8 (v 8+16) = r.pos + min 1 (r.unread memory).length ∧
+      (r.unread memory = [] → a = m) ∧
+      (∀ b, (r.unread memory).head? = some b → readLE a 1 (v 2+31) = b.toNat) ∧
+      ∀ i, (i < v 8+16 ∨ v 8+24 ≤ i) → i ≠ v 2+31 → a i = m i :=
+  Batch.dispatchId (l := site) ⟨replay_image, reader⟩ layout pop entry ram h frame
+
+theorem push : Batch.Push code site := by
+  intro op r
+  rfl
+
+theorem first_id : Batch.FromEntry text site :=
+  Batch.firstId (l := site) ⟨replay_image, reader⟩ layout push pop
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 6000000 in
+theorem batch_scan : Batch.Scan code site := by
+  constructor <;> intro op r <;> rfl
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof
