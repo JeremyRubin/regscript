@@ -21,7 +21,7 @@ variable {caller : Registers} {bytes : List Nat} {site owner count workspace slo
   {origin size romSize operand source writer cell : Nat} {program : List UInt8} {work : Work}
   {calls : UInt32} {cur : Suspended} {fs : List Suspended} {sel : UInt8}
 
-theorem MoveCall.meter (call : MoveCall domain w t (site+214) start b a)
+theorem PackedCall.meter (call : PackedCall domain w t (site+214) (start+538) b 0x15 a)
     (frame : WalkCaller domain v w t caller pc a site owner)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)

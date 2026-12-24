@@ -82,15 +82,17 @@ theorem Instruction.moveCall
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (head : cur.rest program = 0x15::sel::bs) (family : b.toNat / 16 = 11) :
     ∃ k t a, WalkCaller domain v w t caller pc a site owner ∧
-      MoveCall domain w t (site+214) start b a ∧ VisitWrites v a m ∧
+      PackedCall domain w t (site+214) (start+538) b 0x15 a ∧ VisitWrites v a m ∧
       ExecutionState domain v a (caller 11) program count 0x1b078 bytes work calls
         (cur.afterId program) fs ∧
       PolicyInputs domain t a (caller 11+cur.first) cur.len bytes.length (sel::bs) ∧
       Link.AtPC text domain s k policy t a := by
   obtain ⟨abi, input⟩ := step.call.active step.args entry step.state.driver
   rw [head] at input
-  obtain ⟨_, t, a, same, data, call, hit⟩ := code.readKind step.hit abi step.call.execute
-    input family (by unfold poolBase; omega)
+  obtain ⟨a, same, data, selected⟩ := code.readKind step.hit abi input family
+    (by unfold poolBase; omega)
+  rw [show PackedPolicy.target 0x15 = 564 by decide +kernel] at selected
+  obtain ⟨_, t, call, hit⟩ := code.transfer selected abi step.call.execute
   obtain ⟨frame, writes, state, args⟩ := step.afterKind entry space head abi same data
     call.toFrame call.machine call.reader
   exact ⟨_, t, a, frame, call, writes, state, args, hit⟩

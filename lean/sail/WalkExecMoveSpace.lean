@@ -15,7 +15,7 @@ set_option maxHeartbeats 1200000
 open Verifier
 
 variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m a : RAM}
-  {text : List Nat} {pc p len start byte policy fuel d : Nat} {b : UInt8} {bs : List UInt8}
+  {text : List Nat} {pc p len start byte policy fuel d : Nat} {b kind : UInt8} {bs : List UInt8}
 
 open CSource.Charge
 variable {caller : Registers} {bytes : List Nat} {site owner count workspace slots width : Nat}
@@ -33,7 +33,7 @@ structure MoveSpace (domain : Nat → Prop) (v : Registers)
 theorem MoveSpace.stack (space : MoveSpace domain v origin size romSize workspace width)
     (entry : DequeCaller domain v caller pc)
     (frame : WalkCaller domain v w t caller pc a site owner)
-    (call : MoveCall domain w t (site+214) start b a) :
+    (call : PackedCall domain w t (site+214) (start+538) b kind a) :
     PolicyOp.Stack domain t (start+538) := by
   have := frame.args.sp
   have := call.top
@@ -45,7 +45,8 @@ theorem MoveSpace.stack (space : MoveSpace domain v origin size romSize workspac
   · exact space.mapped k (by omega) (by omega)
   exact entry.stack k (by omega) (by omega)
 
-theorem MoveCall.verifyMachine (call : MoveCall domain w t (site+214) start b a)
+theorem PackedCall.verifyMachine
+    (call : PackedCall domain w t (site+214) (start+538) b kind a)
     (entry : DequeCaller domain v caller pc)
     (frame : WalkCaller domain v w t caller pc a site owner)
     (data : ExecBudget v a work calls) :
@@ -66,7 +67,7 @@ theorem MoveCall.verifyMachine (call : MoveCall domain w t (site+214) start b a)
 theorem MoveSpace.resident (space : MoveSpace domain v origin size romSize workspace width)
     (entry : DequeCaller domain v caller pc)
     (frame : WalkCaller domain v w t caller pc a site owner)
-    (call : MoveCall domain w t (site+214) start b a)
+    (call : PackedCall domain w t (site+214) (start+538) b kind a)
     (arena : ArenaSpace domain v workspace slots width)
     (fields : RegisterFields v m workspace width)
     (same : VisitWrites v a m) :
