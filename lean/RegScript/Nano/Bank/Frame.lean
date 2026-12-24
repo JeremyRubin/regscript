@@ -104,14 +104,14 @@ def output (f : Frame N) : ReleaseControl.Atom × Nat :=
   match (byte f 5).toNat with
   | 0 => (.bank dst kind (kind%16) none,0)
   | 1 => (.bank dst kind a.toNat none,1)
-  | 2 => (.bank dst kind (kind%16) (some (a,0)),1)
-  | 3 => (.bank dst kind a.toNat (some (b,0)),2)
-  | 4 => (.bank dst kind (kind%16) (some (a,packetA.1)),1+packetA.2)
-  | 5 => (.bank dst kind a.toNat (some (b,packetB.1)),2+packetB.2)
-  | 6 => (.bank dst kind (kind%16) (some (a,(Packet.firstByte (A.get (D.get f))).toNat)),2)
-  | _ => (.bank dst kind a.toNat (some (b,(Packet.firstByte (B.get (D.get f))).toNat)),3)
+  | 2 => (.bank dst kind (kind%16) (some (.indexed a 0)),1)
+  | 3 => (.bank dst kind a.toNat (some (.indexed b 0)),2)
+  | 4 => (.bank dst kind (kind%16) (some (.indexed a packetA.1)),1+packetA.2)
+  | 5 => (.bank dst kind a.toNat (some (.indexed b packetB.1)),2+packetB.2)
+  | 6 => (.bank dst kind (kind%16) (some (.indexed a (Packet.firstByte (A.get (D.get f))).toNat)),2)
+  | _ => (.bank dst kind a.toNat (some (.indexed b (Packet.firstByte (B.get (D.get f))).toNat)),3)
 
-def read (h k : UInt8) (bs : List UInt8) : Option ReleaseControl.Frame :=
+private def prefixFrame (h k : UInt8) (bs : List UInt8) : Option ReleaseControl.Frame :=
   (run body (inputFrame h k bs)).map fun f =>
     let (op,used) := output f
     .special op (bs.drop used)
@@ -124,12 +124,12 @@ private theorem observe (h k a b flags tag : UInt8) (x y : Frame 56) :
       (match tag.toNat with
        | 0 => (.bank (h.toNat%16) k.toNat (k.toNat%16) none,0)
        | 1 => (.bank (h.toNat%16) k.toNat a.toNat none,1)
-       | 2 => (.bank (h.toNat%16) k.toNat (k.toNat%16) (some (a,0)),1)
-       | 3 => (.bank (h.toNat%16) k.toNat a.toNat (some (b,0)),2)
-       | 4 => (.bank (h.toNat%16) k.toNat (k.toNat%16) (some (a,(Packet.output x).1)),1+(Packet.output x).2)
-       | 5 => (.bank (h.toNat%16) k.toNat a.toNat (some (b,(Packet.output y).1)),2+(Packet.output y).2)
-       | 6 => (.bank (h.toNat%16) k.toNat (k.toNat%16) (some (a,(Packet.firstByte x).toNat)),2)
-       | _ => (.bank (h.toNat%16) k.toNat a.toNat (some (b,(Packet.firstByte y).toNat)),3)) := by
+       | 2 => (.bank (h.toNat%16) k.toNat (k.toNat%16) (some (.indexed a 0)),1)
+       | 3 => (.bank (h.toNat%16) k.toNat a.toNat (some (.indexed b 0)),2)
+       | 4 => (.bank (h.toNat%16) k.toNat (k.toNat%16) (some (.indexed a (Packet.output x).1)),1+(Packet.output x).2)
+       | 5 => (.bank (h.toNat%16) k.toNat a.toNat (some (.indexed b (Packet.output y).1)),2+(Packet.output y).2)
+       | 6 => (.bank (h.toNat%16) k.toNat (k.toNat%16) (some (.indexed a (Packet.firstByte x).toNat)),2)
+       | _ => (.bank (h.toNat%16) k.toNat a.toNat (some (.indexed b (Packet.firstByte y).toNat)),3)) := by
   simp only [output,byte_eq]
   change _ = _
   simp only [words,together,D,A,B,Product.right_get,Product.left_get]
@@ -162,20 +162,20 @@ private def trace (h k a b flags upperA upperB : UInt8) (extra age : Bool) (x y 
     guard (flags.toBitVec.getLsbD 1)
     if 240 ≤ b.toNat ∧ b.toNat ≤ 247 then
       guard (flags.toBitVec.getLsbD 2)
-      return (.bank dst kind a.toNat (some (b,upperB.toNat)),3)
+      return (.bank dst kind a.toNat (some (.indexed b upperB.toNat)),3)
     if b.toNat = 255 then
       let (v,w) ← y
-      return (.bank dst kind a.toNat (some (b,v)),2+w)
-    return (.bank dst kind a.toNat (some (b,0)),2)
+      return (.bank dst kind a.toNat (some (.indexed b v)),2+w)
+    return (.bank dst kind a.toNat (some (.indexed b 0)),2)
   if !age then return (.bank dst kind (kind%16) none,0)
   guard (flags.toBitVec.getLsbD 0)
   if 240 ≤ a.toNat ∧ a.toNat ≤ 247 then
     guard (flags.toBitVec.getLsbD 1)
-    return (.bank dst kind (kind%16) (some (a,upperA.toNat)),2)
+    return (.bank dst kind (kind%16) (some (.indexed a upperA.toNat)),2)
   if a.toNat = 255 then
     let (v,w) ← x
-    return (.bank dst kind (kind%16) (some (a,v)),1+w)
-  return (.bank dst kind (kind%16) (some (a,0)),1)
+    return (.bank dst kind (kind%16) (some (.indexed a v)),1+w)
+  return (.bank dst kind (kind%16) (some (.indexed a 0)),1)
 
 private theorem action_eq (h k a b flags : UInt8) (extra age : Bool) (x y : Frame 56) :
     (run (action extra age) (together (metadata h k a b flags 0) x y)).map output =
@@ -214,8 +214,8 @@ private def modeled (h k : UInt8) (bs : List UInt8) := do
     (decide (k.toNat/16=4 ∨ k.toNat=160 ∨ k.toNat=166)) (taken (bs.drop 1)) (taken (bs.drop 2))
   return ReleaseControl.Frame.special tok.1 (bs.drop tok.2)
 
-private theorem read_model (h k : UInt8) (bs : List UInt8) : read h k bs = modeled h k bs := by
-  rw [read,← Function.comp_def (f := fun p : ReleaseControl.Atom × Nat => ReleaseControl.Frame.special p.1 (bs.drop p.2))
+private theorem read_model (h k : UInt8) (bs : List UInt8) : prefixFrame h k bs = modeled h k bs := by
+  rw [prefixFrame,← Function.comp_def (f := fun p : ReleaseControl.Atom × Nat => ReleaseControl.Frame.special p.1 (bs.drop p.2))
     (g := output),← Option.map_map,entered]
   by_cases valid : h.toNat%16 < 15
   · simp only [valid,if_true,inputFrame,data,action_eq,Packet.firstByte_eq,Packet.source_cursor,modeled,taken,guard,pure,bind,Option.bind_some]
@@ -231,10 +231,25 @@ private theorem skipped (bs rest : List UInt8) (v : Nat) (h : ReleaseBatch.u32 b
   obtain ⟨pre,rfl⟩ := ReleaseBatch.u32_suffix h
   simp
 
+/-- The cursor escape contributes two separately framed canonical
+words. The first selects a cursor of this bank, the second updates it. -/
+private def finish (bindings : List UInt8) : ReleaseControl.Frame → Option ReleaseControl.Frame
+  | .special (.bank dst kind id (some (.indexed b n))) rest => do
+    if b = 0xf8 then
+      let (selector,bs) ← Packet.read rest
+      let (argument,bs) ← Packet.read bs
+      guard (selector ≠ 0 ∧ bindings[(selector-1)/2]? = some id.toUInt8)
+      return .special (.bank dst kind id (some (.cursor selector argument))) bs
+    return .special (.bank dst kind id (some (.indexed b n))) rest
+  | fr => some fr
+
+def read (bindings : List UInt8) (h k : UInt8) (bs : List UInt8) :=
+  (prefixFrame h k bs).bind (finish bindings)
+
 set_option linter.unusedSimpArgs false in
-theorem read_eq (h k : UInt8) (bs : List UInt8) :
-    read h k bs = ReleaseControl.bankFrame (h.toNat%16) k.toNat bs := by
-  rw [read_model]
+theorem read_eq (bindings : List UInt8) (h k : UInt8) (bs : List UInt8) :
+    read bindings h k bs = ReleaseControl.bankFrame bindings (h.toNat%16) k.toNat bs := by
+  rw [read,read_model]
   by_cases dst : h.toNat%16 < 15
   · by_cases ext : 160 ≤ k.toNat <;> by_cases age : k.toNat/16=4 ∨ k.toNat=160 ∨ k.toNat=166
     all_goals cases bs
@@ -242,11 +257,19 @@ theorem read_eq (h k : UInt8) (bs : List UInt8) :
     all_goals try (rename_i b rest; cases rest)
     all_goals
       simp [modeled,ReleaseControl.bankFrame,ReleaseControl.bankBody,trace,taken,dst,ext,age,present,
-        guard,failure,← UInt8.toNat_inj,show ReleaseBatch.u32 [] = none by rfl]
+        guard,failure,finish,Packet.read_eq,← UInt8.toNat_inj,show ReleaseBatch.u32 [] = none by rfl]
     all_goals
       split <;> try rfl
     all_goals
-      split <;> try rfl
+      try split <;> try omega
+    all_goals
+      try simp_all only [finish,Packet.read_eq,pure,bind,←UInt8.toNat_inj,UInt8.reduceToNat,
+        Option.bind_some,Option.bind_none,guard,failure,show ReleaseBatch.u32 [] = none by rfl,List.drop_succ_cons,List.drop_zero,if_false,if_true]
+    all_goals
+      try split <;> try omega
+    all_goals
+      try simp_all only [finish,Packet.read_eq,pure,bind,←UInt8.toNat_inj,UInt8.reduceToNat,
+        Option.bind_some,Option.bind_none,guard,failure,show ReleaseBatch.u32 [] = none by rfl,List.drop_succ_cons,List.drop_zero,if_false,if_true]
     all_goals
       generalize val : ReleaseBatch.u32 _ = p
       cases p with
@@ -255,14 +278,14 @@ theorem read_eq (h k : UInt8) (bs : List UInt8) :
         obtain ⟨v,endBs⟩ := pair
         have keep := skipped _ _ _ val
         try simp only [List.length_cons,List.length_nil,Nat.zero_add] at keep
-        simp [Nat.add_comm 1,Nat.add_comm 2,List.drop_succ_cons,keep]
+        simp [Nat.add_comm 1,Nat.add_comm 2,List.drop_succ_cons,keep,failure,finish,←UInt8.toNat_inj, *]
   · simp [modeled,ReleaseControl.bankFrame,dst,guard,failure]
 
-private def packed (h k : UInt8) (rest : List UInt8) :=
-  ReleaseControl.bankFrame (h.toNat%16) k.toNat rest Packet.read
+private def packed (bindings : List UInt8) (h k : UInt8) (rest : List UInt8) :=
+  ReleaseControl.bankFrame bindings (h.toNat%16) k.toNat rest Packet.read
 
 @[csimp] theorem read_packed : read = packed := by
-  funext h k rest
+  funext bindings h k rest
   simp only [read_eq,packed,Packet.read_eq]
 
 #guard (run body (inputFrame 0xb0 0x40 [0xf0,0,7])).map (fun f => (output f).2) == some 2

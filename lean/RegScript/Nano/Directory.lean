@@ -86,15 +86,15 @@ private theorem banks_eq (count used : Nat) (wire : Wire) :
   | zero => rfl
   | succ count ih => simp [banks, bankTable, u32_eq, DirectoryBank.place_eq, ih]
 
-private def sizes : Nat → Wire → Option (List Nat × Wire)
+private def sizes : Nat → Wire → Option (List Descriptor × Wire)
   | 0, wire => some ([], wire)
   | count+1, wire => do
-    let (n, wire) ← u32 wire
+    let (n, wire) ← descriptor u32 octet wire
     let (tail, rest) ← sizes count wire
     return (n :: tail, rest)
 
 private theorem sizes_eq (count : Nat) (wire : Wire) :
-    sizes count wire = lengths Header.readU32 count wire := by
+    sizes count wire = lengths (descriptor Header.readU32 octet) count wire := by
   induction count generalizing wire with
   | zero => rfl
   | succ count ih => simp [sizes, lengths, ih, u32_eq]
@@ -117,9 +117,12 @@ private theorem bodies_eq (ns : List Nat) (wire : Wire) (prev : Option Bytes) :
 def parse (program : Bytes) : Option (ReleaseDirectory.Directory × Nat) := do
   let (header, wire) ← readHeader (program.map UInt8.toFin)
   let (slots, used, wire) ← banks header.banks 0 wire
-  let (lengths, wire) ← sizes header.routines wire
+  guard (!lt 255 (slots.map Bank.cursorCount).sum)
+  let (entries, wire) ← sizes header.routines wire
+  let lengths := entries.map Descriptor.size
   let (defs, main) ← bodies lengths wire
-  return (⟨header, slots, used, defs, main, positions (program.length-wire.length) lengths⟩, add header.banks header.routines)
+  return (⟨header, slots, used, defs, main, positions (program.length-wire.length) lengths,
+    entries.map Descriptor.arity, entries.map Descriptor.returns⟩, add header.banks header.routines)
 
 theorem parse_eq : parse = ReleaseDirectory.parse := by
   funext bs

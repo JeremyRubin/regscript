@@ -55,6 +55,7 @@ structure Wires where
   width : Word
   stride : Word
   endOffset : BVExpr 64
+  cursors : Word
 
 /-- Multiply in 64 bits so a rejected u32 capacity cannot wrap back
 into the allowed 520,000-byte arena. -/
@@ -65,19 +66,19 @@ private def baseStage (used code cap : Word) : Wires :=
   let fin := .bin (ext used) .add (.bin (ext cap) .mul (ext stride))
   let ok := band (band (.un .not (le32 code 0)) (le32 code 1040))
     (band (.un .not (le32 cap 0)) (le64 fin 520000))
-  ⟨ok,used,cap,width,stride,fin⟩
+  ⟨ok,used,cap,width,stride,fin,.const 0⟩
 
 private def full (code : Word) : Bit := .un .not (le32 code 2047)
 private def baseCode (code : Word) := CurveRoot.pick (full code)
   (.bin code .add (.const (BitVec.ofNat 32 (2^32-2048)))) code
 
-def stage (used code cap : Word) : Wires :=
+private def lowStage (used code cap : Word) : Wires :=
   let p := baseStage used (baseCode code) cap
   {p with width := CurveRoot.pick (full code) (.bin p.width .add (.const 1024)) p.width}
 
 def read (a : BVExpr.Assignment) (p : Wires) : Option (ReleaseDirectory.Bank × Nat) :=
   if flag a p.valid then some
-    (⟨(p.offset.eval a).toNat,(p.capacity.eval a).toNat,(p.width.eval a).toNat,(p.stride.eval a).toNat⟩,
+    (⟨(p.offset.eval a).toNat,(p.capacity.eval a).toNat,(p.width.eval a).toNat,(p.stride.eval a).toNat,(p.cursors.eval a).toNat⟩,
     (p.endOffset.eval a).toNat)
   else none
 
@@ -136,7 +137,7 @@ private theorem baseStage_eq (a : BVExpr.Assignment) (u c k : Word) :
   unfold read ReleaseDirectory.placeBank
   rw [good, total, shape.1, shape.2]
   change (if decide (0<code ∧ code ≤ 1040 ∧ 0<cap ∧ used+cap*s ≤ 520000) then
-    some ((⟨used,cap,w,s⟩ : ReleaseDirectory.Bank),used+cap*s) else none) = _
+    some ((⟨used,cap,w,s,0⟩ : ReleaseDirectory.Bank),used+cap*s) else none) = _
   by_cases allowed : 0<code ∧ code≤1040 ∧ 0<cap
   · by_cases fit : used+cap*s ≤ 520000 <;> simp [allowed,fit,guard,failure,used,cap,w,s,code] at *
   · have bad : ¬(0<code ∧ code ≤ 1040 ∧ 0<cap ∧ used+cap*s ≤ 520000) :=
@@ -159,11 +160,11 @@ private theorem applyTag (used code cap : Nat) (array : Bool) :
   change (do
     guard (0<code ∧ code≤1040 ∧ 0<cap)
     guard (used+cap*stride≤520000)
-    pure (⟨used,cap,width+(if array then 1024 else 0),stride⟩ : ReleaseDirectory.Bank)) =
+    pure (⟨used,cap,width+(if array then 1024 else 0),stride,0⟩ : ReleaseDirectory.Bank)) =
     ((do
       guard (0<code ∧ code≤1040 ∧ 0<cap)
       guard (used+cap*stride≤520000)
-      pure (⟨used,cap,width+0,stride⟩ : ReleaseDirectory.Bank)) : Option ReleaseDirectory.Bank).map _
+      pure (⟨used,cap,width+0,stride,0⟩ : ReleaseDirectory.Bank)) : Option ReleaseDirectory.Bank).map _
   by_cases ok : 0<code ∧ code≤1040 ∧ 0<cap <;> by_cases fit : used+cap*stride≤520000 <;>
     simp [guard,ok,fit,failure]
 
@@ -193,8 +194,10 @@ private theorem readFull (p : Wires) (a : BVExpr.Assignment) (on_ : Bit)
         change (_+1024)%2^32=_;exact Nat.mod_eq_of_lt (by omega)
       simp only [if_true,BVExpr.eval_bin,BVBinOp.eval_add,BVExpr.eval_const,sum]
 
-theorem stage_eq (a : BVExpr.Assignment) (u c k : Word) :
-    read a (stage u c k) = (ReleaseDirectory.place (u.eval a).toNat (c.eval a).toNat (k.eval a).toNat).map
+private theorem lowStage_eq (a : BVExpr.Assignment) (u c k : Word) :
+    read a (lowStage u c k) = (ReleaseDirectory.placeBank (u.eval a).toNat
+      (if (c.eval a).toNat≥2048 then (c.eval a).toNat-2048 else (c.eval a).toNat)
+      (k.eval a).toNat ((c.eval a).toNat≥2048)).map
       fun b => (b,b.offset+b.capacity*b.stride) := by
   let raw := (c.eval a).toNat
   let base := if raw≥2048 then raw-2048 else raw
@@ -218,24 +221,50 @@ theorem stage_eq (a : BVExpr.Assignment) (u c k : Word) :
       have v := congrArg (fun q : ReleaseDirectory.Bank × Nat => q.1.widthWord) (Option.some.inj old)
       change (p.width.eval a).toNat=b.widthWord at v
       rw [v];exact smallWidth _ _ _ b h
-  rw [stage,readFull p a (full c) bound,flag_full,old,ReleaseDirectory.place]
+  rw [lowStage,readFull p a (full c) bound,flag_full,old]
   rw [applyTag (u.eval a).toNat base (k.eval a).toNat (decide ((c.eval a).toNat≥2048))]
   cases ReleaseDirectory.placeBank (u.eval a).toNat base (k.eval a).toNat false <;> rfl
 
-def encode (p : Wires) : BVExpr 193 :=
-  .append p.valid (.append p.endOffset (.append p.offset (.append p.capacity (.append p.width p.stride rfl) rfl) rfl) rfl) rfl
+private def lo (c : Word) : Word := .append (.const 0#20) (.extract 0 12 c) rfl
+private def hi (c : Word) : Word := .append (.const 0#12) (.extract 12 20 c) rfl
 
-def decode (v : BitVec 193) : Option (ReleaseDirectory.Bank × Nat) :=
-  if v.getLsbD 192 then some
+def stage (used code cap : Word) : Wires :=
+  {lowStage used (lo code) cap with cursors := hi code}
+
+theorem stage_eq (a : BVExpr.Assignment) (u c k : Word) :
+    read a (stage u c k) = (ReleaseDirectory.place (u.eval a).toNat (c.eval a).toNat (k.eval a).toNat).map
+      fun b => (b,b.offset+b.capacity*b.stride) := by
+  have l : ((lo c).eval a).toNat = (c.eval a).toNat % 4096 := by
+    change (0#20 ++ (c.eval a).extractLsb' 0 12).toNat = _
+    rw [BitVec.toNat_append]; simp
+  have h : ((hi c).eval a).toNat = (c.eval a).toNat / 4096 := by
+    have lt := (c.eval a).isLt
+    change (0#12 ++ (c.eval a).extractLsb' 12 20).toNat = _
+    rw [BitVec.toNat_append]; simp [Nat.shiftRight_eq_div_pow]
+    omega
+  let p := lowStage u (lo c) k
+  have set : read a (stage u c k) = (read a p).map fun (b,n) =>
+      ({b with cursorCount := (c.eval a).toNat / 4096},n) := by
+    unfold stage read p
+    simp only [h]; split <;> rfl
+  rw [set,lowStage_eq,l]
+  simp only [ReleaseDirectory.place,Option.map_map]
+  rfl
+
+def encode (p : Wires) : BVExpr 225 :=
+  .append p.valid (.append p.cursors (.append p.endOffset (.append p.offset (.append p.capacity (.append p.width p.stride rfl) rfl) rfl) rfl) rfl) rfl
+
+def decode (v : BitVec 225) : Option (ReleaseDirectory.Bank × Nat) :=
+  if v.getLsbD 224 then some
     (⟨(v.extractLsb' 96 32).toNat,(v.extractLsb' 64 32).toNat,
-      (v.extractLsb' 32 32).toNat,(v.extractLsb' 0 32).toNat⟩,
+      (v.extractLsb' 32 32).toNat,(v.extractLsb' 0 32).toNat,(v.extractLsb' 192 32).toNat⟩,
     (v.extractLsb' 128 64).toNat)
   else none
 
 theorem decode_encode (a : BVExpr.Assignment) (p : Wires) : decode ((encode p).eval a) = read a p := by
   simp only [decode,encode,BVExpr.eval_append,read]
   rw [BitVec.getLsbD_append]
-  simp only [show ¬192<192 by decide, if_false, Nat.sub_self]
+  simp only [show ¬224<224 by decide, if_false, Nat.sub_self]
   change (if flag a p.valid then _ else _) = _
   split
   · repeat' first
@@ -246,7 +275,7 @@ theorem decode_encode (a : BVExpr.Assignment) (p : Wires) : decode ((encode p).e
 
 /-- Input variables 0, 1 and 2 carry the arena cursor, raw bank code
 and slot capacity. All descriptor fields and the next cursor are
-individually addressable in the 193-bit output. -/
+individually addressable in the 225-bit output. -/
 def expression := encode (stage (.var 0) (.var 1) (.var 2))
 
 def program := Circuit.wordProgram expression
@@ -282,26 +311,22 @@ theorem evaluate_eq (u c k : UInt32) : evaluate u c k =
   rfl
 
 def place (u c k : Nat) : Option ReleaseDirectory.Bank :=
-  if u < 2^32 ∧ c < 2^32 ∧ k < 2^32 then (evaluate u.toUInt32 c.toUInt32 k.toUInt32).map Prod.fst else none
+  if u < 2^32 ∧ k < 2^32 then
+    (evaluate u.toUInt32 c.toUInt32 k.toUInt32).map fun p => {p.1 with cursorCount := c/4096}
+  else none
 
 theorem place_eq : place = ReleaseDirectory.place := by
   funext u c k
   unfold place
-  by_cases sized : u < 2^32 ∧ c < 2^32 ∧ k < 2^32
+  by_cases sized : u < 2^32 ∧ k < 2^32
   · rw [if_pos sized, evaluate_eq]
-    simp [Nat.mod_eq_of_lt sized.1,Nat.mod_eq_of_lt sized.2.1,Nat.mod_eq_of_lt sized.2.2,Function.comp_def]
+    have clipped : c%4294967296%4096=c%4096 := by omega
+    simp [Nat.mod_eq_of_lt sized.1,Nat.mod_eq_of_lt sized.2,ReleaseDirectory.place,clipped,Function.comp_def]
   · rw [if_neg sized]
     cases out : ReleaseDirectory.place u c k with
     | none => rfl
     | some b =>
       obtain ⟨off,cap,admitted,_⟩ := ReleaseDirectory.place_ok out
-      have code : c≤3088 := by
-        by_cases low : c<2048
-        · omega
-        · have h : c-2048≤1040 := by
-            apply Classical.byContradiction;intro bad
-            simp [ReleaseDirectory.place,ReleaseDirectory.placeBank,show c≥2048 by omega,guard,failure,bad] at out
-          omega
       have endOk := admitted.2.2.2.2
       have stride : 0<b.stride := by
         rw [←admitted.2.2.2.1,BankStorage.Shape.stride]
@@ -316,7 +341,7 @@ private def packedBase (used code cap : Nat) (array : Bool) : Option ReleaseDire
   let width := if Arithmetic.lt 520 code then Arithmetic.sub code 520 else code
   let stride := if Arithmetic.lt 520 code then Arithmetic.add width 2 else width
   guard (!Arithmetic.lt 520000 (Arithmetic.add used (Arithmetic.mul cap stride)))
-  return ⟨used,cap,width+(if array then 1024 else 0),stride⟩
+  return ⟨used,cap,width+(if array then 1024 else 0),stride,0⟩
 
 private theorem packedBase_eq (used code cap : Nat) (array : Bool) :
     ReleaseDirectory.placeBank used code cap array=packedBase used code cap array := by
@@ -324,12 +349,14 @@ private theorem packedBase_eq (used code cap : Nat) (array : Bool) :
     show (520 < code) ↔ ¬code ≤ 520 by omega, and_assoc]
 
 private def packed (used raw cap : Nat) :=
-  let array := !Arithmetic.lt raw 2048
-  packedBase used (if array then Arithmetic.sub raw 2048 else raw) cap array
+  let (cursors,base) := Arithmetic.divMod raw 4096
+  let array := !Arithmetic.lt base 2048
+  (packedBase used (if array then Arithmetic.sub base 2048 else base) cap array).map
+    fun (b : ReleaseDirectory.Bank) => {b with cursorCount := cursors}
 
 @[csimp] theorem place_packed : place = packed := by
   rw [place_eq];funext u c k
-  simp only [ReleaseDirectory.place,packedBase_eq,packed,Arithmetic.lt_eq,Arithmetic.sub_eq]
-  by_cases on_ : c≥2048 <;> simp [on_,show (c<2048) ↔ ¬c≥2048 by omega]
+  simp only [ReleaseDirectory.place,packedBase_eq,packed,Arithmetic.divMod_eq,Arithmetic.lt_eq,Arithmetic.sub_eq]
+  by_cases on_ : c%4096≥2048 <;> simp [on_,show (c%4096<2048) ↔ ¬c%4096≥2048 by omega]
 
 end RegScript.NanoBase.DirectoryBank

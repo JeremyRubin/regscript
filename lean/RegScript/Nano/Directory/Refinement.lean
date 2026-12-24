@@ -3,18 +3,6 @@ import RegScript.Nano.Directory.SpanTable
 namespace RegScript.NanoBase.DirectoryMachine
 open DirectorySpans (Plan Span)
 
-private theorem follow {a : Option α} {b : Option β} {P : α → β → Prop} {Q : γ → δ → Prop}
-    (same : Option.Rel P a b) (f : α → Option γ) (g : β → Option δ)
-    (next : ∀ x y, a=some x → b=some y → P x y → Option.Rel Q (f x) (g y)) :
-    Option.Rel Q (a.bind f) (b.bind g) := by
-  cases h : a with
-  | none => cases j : b with
-    | none => exact .none
-    | some y => rw [h,j] at same; cases same
-  | some x => cases j : b with
-    | none => rw [h,j] at same; cases same
-    | some y => exact next _ _ h j (by rw [h,j] at same; exact Option.rel_some_some.mp same)
-
 private theorem split_end (n pos : Nat) (sizes : List Nat) (rs : List Span) (main : Span)
     (prev : Option Span) (source : DirectorySpans.split n pos sizes prev=some (rs,main)) (ok : pos≤n) : main.start≤n := by
   induction sizes generalizing pos rs main prev with
@@ -30,9 +18,10 @@ private theorem split_end (n pos : Nat) (sizes : List Nat) (rs : List Span) (mai
 private theorem after_rows (w : ReleaseDirectory.Wire) (h : Compute.Header) (pos : Nat) :
     DirectoryPosition.after w h pos =
       (DirectoryPosition.banks w h.banks 0 pos).bind (fun (bs,area,p) =>
+      (guard ((bs.map ReleaseDirectory.Bank.cursorCount).sum≤255) : Option Unit).bind (fun _ =>
       (DirectoryPosition.sizes w h.routines p).bind (fun (ns,p) =>
-      (DirectorySpans.split w.length p ns).bind (fun (rs,main) =>
-        some (⟨h,bs,area,rs,main⟩,h.banks+h.routines)))) := by rfl
+      (DirectorySpans.split w.length p (ns.map ReleaseDirectory.Descriptor.size)).bind (fun (rs,main) =>
+        some (⟨h,bs,area,rs,main,ns⟩,h.banks+h.routines))))) := by rfl
 
 /-- Every public directory register and active table row, in declaration
 order. Undeclared rows are private scratch and may hold arbitrary bits. -/
@@ -47,6 +36,10 @@ structure Reports (w : ReleaseDirectory.Wire) (h : Compute.Header) (s : Register
   start : res.1.main.start=val s position
   extent : res.1.main.size=val s mainSize
   cost : res.2=val s charge
+  arities : ∀ i : Fin 255, i.val<res.1.descriptors.length →
+    (res.1.descriptors.map ReleaseDirectory.Descriptor.arity)[i.val]?=some (val s (arityRow i))
+  returns : ∀ i : Fin 255, i.val<res.1.descriptors.length →
+    (res.1.descriptors.map ReleaseDirectory.Descriptor.returns)[i.val]?=some (val s (returnsRow i))
 
 private theorem finish_value (s : Registers cap) (r : Row) (x : r≠charge) (y : r≠mainSize) :
     (finish s).word r=s.word r := by simp [finish,DirectoryFile.State.set,x,y]
@@ -56,8 +49,8 @@ private theorem stableSlot (s : Registers cap) (r : Row) (large : 9≤r.val) :
   (fun eq => by rw [eq] at large; contradiction) (fun eq => by rw [eq] at large; contradiction)
 
 private theorem finish_bank (s : Registers cap) (i : Fin 64) : descriptorAt (finish s) i=descriptorAt s i := by
-  have stable (c : Fin 4) : (finish s).word (bankRow i c)=s.word (bankRow i c) :=
-    stableSlot _ _ (show 9≤9+4*i.val+c.val from by omega)
+  have stable (c : Fin 5) : (finish s).word (bankRow i c)=s.word (bankRow i c) :=
+    stableSlot _ _ (show 9≤9+5*i.val+c.val from by omega)
   simp only [descriptorAt,val,stable]
 
 theorem rows_release (s : Registers cap) (w : ReleaseDirectory.Wire) (h : Compute.Header) (input : Input s w)
@@ -76,6 +69,24 @@ theorem rows_release (s : Registers cap) (w : ReleaseDirectory.Wire) (h : Comput
   intro b p _ parsed bank
   obtain ⟨bs,used,at_⟩ := p
   obtain ⟨bIn,pc,arenaEq,bankEq,rc,len,_,slots⟩ := bank
+  have bc : (b.word banks).toNat=h.banks := (congrArg BitVec.toNat bankEq).trans aCount
+  change bs.length=h.banks at len
+  have active : listed b=bs := by
+    apply List.ext_getElem
+    · simp [listed,bc,len,bankLimit]
+    intro j _ inside
+    let i : Fin 64 := ⟨j,by omega⟩
+    have row := slots i (Nat.zero_le _) (by change j<0+h.banks;omega)
+    change bs[j-0]?=some (descriptorAt b i) at row
+    rw [Nat.sub_zero,List.getElem?_eq_getElem inside] at row
+    rw [Option.some.inj row]
+    simp [listed,i,descriptorAt,val]
+  have checkedBanks : (b.word banks).toNat≤64 := by omega
+  by_cases cursorLimit : (bs.map ReleaseDirectory.Bank.cursorCount).sum≤255
+  case neg =>
+    simp only [checkCursors,checkedBanks,active,cursorLimit,and_false,if_false,guard,failure,Option.bind_none]
+    exact .none
+  simp only [checkCursors,checkedBanks,active,cursorLimit,and_self,if_true,guard,pure,Option.bind_some]
   have stop := DirectoryPosition.banks_bound _ _ _ _ _ _ _ parsed inside
   have cCount : val b routines=h.routines := (congrArg BitVec.toNat rc).trans count
   have sizes := size_prefix w b bIn (pc ▸ stop)
@@ -92,13 +103,19 @@ theorem rows_release (s : Registers cap) (w : ReleaseDirectory.Wire) (h : Comput
     have bytes := input.size
     omega
   have dCount : val d routines=h.routines := (congrArg (fun p : Fixed => p.routines.toNat) dFixed).trans cCount
-  have checked := span_prefix w d dIn (dPos ▸ DirectoryPosition.sizes_bound _ _ _ _ _ refSizes stop) ns (dCount ▸ dLen) fits (by
-    intro i prior; simpa only [Nat.sub_zero] using sizesAt i (Nat.zero_le _) (by change i.val<0+h.routines; omega))
+  have recorded (i : Fin 255) (hi : i.val<ns.length) : ns[i.val]?=some (routineAt d i) := by
+    simpa only [Nat.sub_zero] using sizesAt i (Nat.zero_le _) (by change i.val<0+h.routines; omega)
+  have checked := span_prefix w d dIn (dPos ▸ DirectoryPosition.sizes_bound _ _ _ _ _ refSizes stop)
+    (ns.map ReleaseDirectory.Descriptor.size) (by simp [dCount,dLen]) (by simpa using fits) (by
+    intro i prior
+    rw [List.length_map] at prior
+    rw [List.getElem?_map,recorded i prior]
+    rfl)
   rw [dPos] at checked
   apply follow checked
   intro f pair _ splitOK final
   obtain ⟨rs,main⟩ := pair
-  obtain ⟨fIn,fPos,fSize,fFixed,rLen,_,rSlots⟩ := final
+  obtain ⟨fIn,fPos,fSize,fFixed,masks,rLen,_,rSlots⟩ := final
   have params := fFixed.trans dFixed
   have getBanks : val f banks=h.banks := (congrArg (fun p : Fixed => p.banks.toNat) params).trans
     (congrArg BitVec.toNat (bankEq.trans aBanks) |>.trans header)
@@ -117,20 +134,31 @@ theorem rows_release (s : Registers cap) (w : ReleaseDirectory.Wire) (h : Comput
     rw [BitVec.toNat_add]
     change (val f banks+val f routines)%2^32=_
     rw [getBanks,getRoutines,Nat.mod_eq_of_lt (by omega)]
-  change bs.length=h.banks at len
-  change ns.length=h.routines at dLen
-  change rs.length=ns.length at rLen
-  refine .some ⟨(fIn.set (by decide : live≠mainSize) _).set (by decide : live≠charge) _,rfl,len.trans getBanks.symm,?_,getArena.symm,(rLen.trans dLen).trans getRoutines.symm,?_,fPos.symm,fSize.trans diff.symm,add.symm⟩
+  change rs.length=(ns.map ReleaseDirectory.Descriptor.size).length at rLen
+  rw [List.length_map] at rLen
+  have keepMeta (i : Fin 255) : metadata (finish f) i=metadata d i := by
+    rw [←masks i]
+    simp only [metadata,val,stableSlot f (arityRow i) (show 9≤839+i.val from by omega),
+      stableSlot f (returnsRow i) (show 9≤1094+i.val from by omega)]
+  refine .some ⟨(fIn.set (by decide : live≠mainSize) _).set (by decide : live≠charge) _,rfl,len.trans getBanks.symm,?_,getArena.symm,(rLen.trans dLen).trans getRoutines.symm,?_,fPos.symm,fSize.trans diff.symm,add.symm,?_,?_⟩
   · intro i within
     have row := slots i (Nat.zero_le _) (show i.val<0+h.banks from by change i.val<bs.length at within; omega)
     change bs[i.val]?=some (descriptorAt (finish f) i)
     rw [finish_bank,getSlot]
     simpa only [Nat.sub_zero] using row
   · intro i within
-    have row := rSlots i (Nat.zero_le _) (show i.val<0+ns.length from by change i.val<rs.length at within; omega)
+    have row := rSlots i (Nat.zero_le _) (show i.val<0+(ns.map ReleaseDirectory.Descriptor.size).length from by change i.val<rs.length at within; rw [List.length_map];omega)
     have keep (k : Fin 2) : (finish f).word (routineRow i k)=f.word (routineRow i k) :=
-      stableSlot _ _ (Nat.le_trans (by decide : 9≤265) (routine_low i k))
+      stableSlot _ _ (Nat.le_trans (by decide : 9≤329) (routine_low i k))
     simpa only [Nat.sub_zero,rowSpan,beginAt,lengthAt,val,keep] using row
+  · intro i within
+    change (ns.map ReleaseDirectory.Descriptor.arity)[i.val]?=_
+    rw [List.getElem?_map,recorded i within]
+    exact congrArg (fun q => some q.1) (keepMeta i).symm
+  · intro i within
+    change (ns.map ReleaseDirectory.Descriptor.returns)[i.val]?=_
+    rw [List.getElem?_map,recorded i within]
+    exact congrArg (fun q => some q.2) (keepMeta i).symm
 
 /-- The authenticated byte buffer and header feed one scalar body. The
 source relation agrees on all failure cases and all emitted directory
