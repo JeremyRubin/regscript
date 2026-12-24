@@ -1,3 +1,4 @@
+import RegScript.Nano.Encoding.UlebSelect
 import RegScript.Nano.Circuit.Compile
 import RegScript.CPolicyFrame
 import RegScript.Nano.Control.Frame
@@ -211,7 +212,7 @@ private def policy (i : Fin n) : Decision (2*n+1) :=
     matchBits (inRow n i) [3,2,1,0] 0 (table true) (table false)
   else .value 0
 
-def controlHeader (h : UInt8) : Prop := h = 80 ∨ h = 83 ∨ h = 85 ∨ h = 92 ∨ h = 93
+def controlHeader (h : UInt8) : Prop := h = 80 ∨ h = 83 ∨ h = 85 ∨ h = 92 ∨ h = 93 ∨ h = 94
 
 instance (h : UInt8) : Decidable (controlHeader h) := by unfold controlHeader; infer_instance
 
@@ -522,7 +523,7 @@ private theorem step_eq (s : File (2*n+1)) (i : Fin n) (bs : List UInt8)
   have ve := fun p => vector_eq s i p bs len enc
   have tag15 := (tags h).2.2
   have normal (v : Nat) (hv : v ≠ 5) (hh : h.toNat/16 = v) : ¬controlHeader h := by
-    rintro (e|e|e|e|e) <;> rw [e] at hh <;> exact hv hh.symm
+    rintro (e|e|e|e|e|e) <;> rw [e] at hh <;> exact hv hh.symm
   have families : h.toNat/16=0 ∨ h.toNat/16=1 ∨ h.toNat/16=2 ∨ h.toNat/16=3 ∨
       h.toNat/16=4 ∨ h.toNat/16=5 ∨ h.toNat/16=6 ∨ h.toNat/16=7 ∨ h.toNat/16=8 ∨
       h.toNat/16=9 ∨ h.toNat/16=10 ∨ h.toNat/16=11 ∨ h.toNat/16=12 ∨
@@ -573,21 +574,22 @@ private def tagPolicy (h : UInt8) (bs : List UInt8) : UInt8 :=
     | .context => 3
     | .fixed width => tagOf (Wire.fixed width bs)
 
-private theorem policy_sound (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat)
+private theorem policy_sound (d : ReleaseControl.Directory) (mode : Option Nat) (loops : Nat)
     (h : UInt8) (family : h.toNat/16=11) (bs : List UInt8) :
     tagPolicy h bs = 3 ∨ tagPolicy h bs = observed (ReleaseControl.frame d mode loops h bs) := by
   have nc : h ≠ 0x5c := by intro e; subst h; contradiction
+  have nr : h ≠ 0x5e := by intro e; subst h; contradiction
   have nb : h ≠ 0x5d := by intro e; subst h; contradiction
   have ni : h ≠ 0x53 := by intro e; subst h; contradiction
   cases bs with
-  | nil => simp [tagPolicy,ReleaseControl.frame,family,observed,nc,nb,ni]
+  | nil => simp [tagPolicy,ReleaseControl.frame,family,observed,nc,nr,or_self,nb,ni]
   | cons k rest =>
     have zero : (h.toNat%16=0) ↔ h = 176 := by rw [← UInt8.toNat_inj]; change _ ↔ h.toNat=176; omega
     have same (x : Option Wire.Frame) : tagOf x = observed (x.bind (fun f => some (.ordinary f))) := by
       cases x with
       | none => rfl
       | some f => cases f <;> rfl
-    simp only [tagPolicy,policyAction,ReleaseControl.frame,nc,nb,ni,if_false,ReleaseControl.policy,family,Wire.CPolicyFrame.frame_eq]
+    simp only [tagPolicy,policyAction,ReleaseControl.frame,nc,nr,or_self,nb,ni,if_false,ReleaseControl.policy,family,Wire.CPolicyFrame.frame_eq]
     by_cases invalid : ReleaseControl.policyMarker k.toNat = true
     · simp [invalid,observed]
     · by_cases extra : 64 ≤ k.toNat ∧ k.toNat ≤ 166
@@ -616,7 +618,7 @@ private theorem policy_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
 private def headerTag (h : UInt8) (bs : List UInt8) : UInt8 :=
   if h.toNat/16=11 then tagPolicy h bs else if h.toNat/16=2 ∨ controlHeader h then 3 else tagOf (baseFrame h bs)
 
-private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat)
+private theorem header_sound (d : ReleaseControl.Directory) (mode : Option Nat) (loops : Nat)
     (h : UInt8) (bs : List UInt8) :
     headerTag h bs = 3 ∨ headerTag h bs = observed (ReleaseControl.frame d mode loops h bs) := by
   by_cases pol : h.toNat/16 = 11
@@ -629,27 +631,27 @@ private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
       right
       unfold controlHeader at nested
       by_cases hash : h.toNat / 16 = 1
-      · simp [baseFrame,ReleaseControl.frame,hash,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      · simp [baseFrame,ReleaseControl.frame,hash,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 94 by grind,show h ≠ 83 by grind]
         cases ReleaseHashFields.frame bs with
         | none => rfl
         | some f => cases f <;> rfl
       by_cases digits : h.toNat / 16 = 9
-      · simp [baseFrame,digits,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      · simp [baseFrame,digits,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 94 by grind,show h ≠ 83 by grind]
         cases Wire.fixed 3 bs with
         | none => rfl
         | some f => cases f <;> rfl
       by_cases reduce : h.toNat / 16 = 10
-      · simp [baseFrame,reduce,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      · simp [baseFrame,reduce,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 94 by grind,show h ≠ 83 by grind]
         cases ReleaseReductionFields.frame bs with
         | none => rfl
         | some f => cases f <;> rfl
       by_cases equal : h.toNat / 16 = 12
-      · simp [baseFrame,equal,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      · simp [baseFrame,equal,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 94 by grind,show h ≠ 83 by grind]
         cases ReleaseEqualFields.frame h bs with
         | none => rfl
         | some f => cases f <;> rfl
       by_cases slice : h.toNat / 16 = 3
-      · simp [baseFrame,slice,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      · simp [baseFrame,slice,ReleaseControl.frame,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 94 by grind,show h ≠ 83 by grind]
         cases ReleaseSliceFields.frame .short [] bs with
         | none => rfl
         | some f => cases f <;> rfl
@@ -657,12 +659,12 @@ private theorem header_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
       · have ne : h ≠ 80 := by grind
         have curve : h ≠ 85 := by grind
         simp [baseFrame,ReleaseControl.frame,effect,ne,effect_frame h bs effect ne curve,
-          show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+          show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 94 by grind,show h ≠ 83 by grind]
         cases scalarEffect h <;> simp [Wire.frame,effect,ne,observed,tagOf]
         cases Wire.fixed 1 bs with
         | none => rfl
         | some f => cases f <;> rfl
-      simp [baseFrame,hash,constant,digits,reduce,equal,slice,effect,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 83 by grind]
+      simp [baseFrame,hash,constant,digits,reduce,equal,slice,effect,ReleaseControl.frame,pol,show h ≠ 92 by grind,show h ≠ 93 by grind,show h ≠ 94 by grind,show h ≠ 83 by grind]
       cases Wire.frame h bs with
       | none => rfl
       | some f => cases f <;> rfl
@@ -813,7 +815,7 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
   rw [classify_eq]
   have bound := h.toNat_lt
   have normal (v : Nat) (hv : v ≠ 5) (hh : h.toNat/16 = v) : ¬controlHeader h := by
-    rintro (e|e|e|e|e) <;> rw [e] at hh <;> exact hv hh.symm
+    rintro (e|e|e|e|e|e) <;> rw [e] at hh <;> exact hv hh.symm
   have families : h.toNat/16=0 ∨ h.toNat/16=1 ∨ h.toNat/16=2 ∨ h.toNat/16=3 ∨
       h.toNat/16=4 ∨ h.toNat/16=5 ∨ h.toNat/16=6 ∨ h.toNat/16=7 ∨ h.toNat/16=8 ∨
       h.toNat/16=9 ∨ h.toNat/16=10 ∨ h.toNat/16=11 ∨ h.toNat/16=12 ∨
@@ -833,7 +835,7 @@ private def repeatFrame (bs : List UInt8) : Option ReleaseControl.Frame := do
   guard (classify 96 (size::body) = 1)
   return .ordinary (.loop count (body.take size.toNat) (body.drop size.toNat))
 
-private theorem repeatFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (bs : List UInt8) :
+private theorem repeatFrame_eq (d : ReleaseControl.Directory) (mode : Option Nat) (loops : Nat) (bs : List UInt8) :
     repeatFrame bs = Scanner.frame d mode loops 80 bs := by
   rw [Scanner.frame_eq]
   cases bs with
@@ -856,7 +858,7 @@ private theorem repeatFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loo
 /-- Terminal outcomes determine the actual parser result. A successful
 advance needs the exact operands for execution; a contextual frame also
 needs directory, callee and nesting state from the caller. -/
-private def readHeader (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
+private def readHeader (d : ReleaseControl.Directory) (mode : Option Nat) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if byteEq h 80 then repeatFrame bs else
   let result := classify h bs
   if result = 0 then none else if result = 2 then some (.ordinary .success : ReleaseControl.Frame)
@@ -1568,7 +1570,7 @@ private theorem mask_value (h : UInt8) (bs a r : List UInt8) (k : Nat) (op : geo
           change ((Wire.span size.toNat body).bind (fun p => some (Wire.Frame.loop count p.1 p.2))) = _ at op
           cases e : Wire.span size.toNat body <;> simp [e] at op
     · have normal : ¬controlHeader h := by
-        rintro (rfl|rfl|rfl|rfl|rfl) <;> first | contradiction | cases op
+        rintro (rfl|rfl|rfl|rfl|rfl|rfl) <;> first | contradiction | cases op
       simp [constant,normal,op,follow]
 
 private def widthBit (h : UInt8) (bs : List UInt8) (k : Nat) : Bool :=
@@ -1703,12 +1705,13 @@ private def packedWidth (h : UInt8) (bs : List UInt8) : Nat :=
     simp [packedWidth,← classify_packed,classify_eq,tag,operandWidth_eq h bs a r tag op,selectedWidth_eq h bs a r op]
   · simp [packedWidth,operandWidth,← classify_packed,classify_eq,tag]
 
-private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8)
+private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Option Nat) (loops : Nat) (h : UInt8)
     (bs a r : List UInt8) (op : geometry h bs = some (.op a r)) :
     ReleaseControl.frame d mode loops h bs = some (.ordinary (.op a r)) := by
   by_cases pol : h.toNat/16 = 11
   · have call : h ≠ 92 := by intro e; subst h; contradiction
     have batch : h ≠ 93 := by intro e; subst h; contradiction
+    have restore : h ≠ 94 := by intro e; subst h; contradiction
     have cond : h ≠ 83 := by intro e; subst h; contradiction
     cases bs with
     | nil => simp [geometry,pol] at op
@@ -1721,7 +1724,7 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
       · simp [policyAction,invalid] at act
       · by_cases extra : 64 ≤ k.toNat ∧ k.toNat ≤ 166
         · simp [policyAction,invalid,extra] at act
-        · simp only [ReleaseControl.frame,call,batch,cond,if_false,pol,ReleaseControl.policy,Wire.CPolicyFrame.frame_eq]
+        · simp only [ReleaseControl.frame,call,restore,or_self,batch,cond,if_false,pol,ReleaseControl.policy,Wire.CPolicyFrame.frame_eq]
           cases form : ReleaseSliceFields.policyForm k
           case some => simp [policyAction,invalid,extra,form] at act
           simp [extra,invalid]
@@ -1750,6 +1753,7 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
     have constant : h.toNat/16 ≠ 2 := by intro eq; simp [baseFrame,eq,Wire.frame] at op
     have call : h ≠ 92 := by intro e; subst h; cases op
     have batch : h ≠ 93 := by intro e; subst h; cases op
+    have restore : h ≠ 94 := by intro e; subst h; cases op
     have cond : h ≠ 83 := by intro e; subst h; cases op
     by_cases effect : h.toNat/16 = 5
     · have curve : h ≠ 85 := by intro e; subst h; cases op
@@ -1758,11 +1762,11 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
         change Wire.frame 80 bs = some (.op a r) at op
         simp [ReleaseControl.frame,op]
       simp [baseFrame,effect] at op
-      simp [ReleaseControl.frame,call,batch,cond,effect,rep,effect_frame h bs effect rep curve,op]
+      simp [ReleaseControl.frame,call,restore,or_self,batch,cond,effect,rep,effect_frame h bs effect rep curve,op]
     by_cases hash : h.toNat/16 = 1 <;> by_cases digits : h.toNat/16 = 9 <;> by_cases reduce : h.toNat/16 = 10 <;> by_cases equal : h.toNat/16 = 12 <;> by_cases slice : h.toNat/16 = 3 <;>
-      simp [baseFrame,hash,digits,reduce,equal,slice,effect] at op <;> simp [ReleaseControl.frame,pol,op,call,batch,cond,hash,constant,digits,reduce,equal,slice,effect]
+      simp [baseFrame,hash,digits,reduce,equal,slice,effect] at op <;> simp [ReleaseControl.frame,pol,op,call,restore,or_self,batch,cond,hash,constant,digits,reduce,equal,slice,effect]
 
-private def exactHeader (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
+private def exactHeader (d : ReleaseControl.Directory) (mode : Option Nat) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if classify h bs = 1 then
     let n := operandWidth h bs
     some (.ordinary (.op (bs.take n) (bs.drop n)) : ReleaseControl.Frame)
@@ -1777,7 +1781,7 @@ private theorem exactHeader_eq : exactHeader = Scanner.frame := by
     simp [parts h bs a r op]
   · simp [exactHeader,classify_eq,tag,readHeader_eq]
 
-private def exactHeaderPacked (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
+private def exactHeaderPacked (d : ReleaseControl.Directory) (mode : Option Nat) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   let result := classifyPacked h bs
   if result = 1 then
     let n := selectedWidth h bs
@@ -1804,7 +1808,7 @@ private theorem after_le (bs rest : List UInt8) (v : Nat) (p : VM.readCompact bs
   rw [← Interval.parsed_suffix bs rest v p]
   simp
 
-private theorem ifFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (cond : UInt8) (sizes : List UInt8) :
+private theorem ifFrame_eq (d : ReleaseControl.Directory) (mode : Option Nat) (loops : Nat) (cond : UInt8) (sizes : List UInt8) :
     ifFrame cond sizes = Scanner.frame d mode loops 83 (cond::sizes) := by
   rw [Scanner.frame_eq]
   have frame : ReleaseControl.frame d mode loops 83 (cond::sizes) =
@@ -1853,7 +1857,7 @@ private theorem ifFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loops :
         simp [tfit,b,guard,failure,Wire.span,bad]
 
 
-def read (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
+def read (d : ReleaseControl.Directory) (mode : Option Nat) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if byteEq h 83 then
     match bs with
     | cond::sizes => ifFrame cond sizes
@@ -2028,7 +2032,7 @@ private theorem context_family (h : UInt8) (bs : List UInt8) (tag : classify h b
 
 /-- All data-independent framing classes are exact. Only constants, control headers and
 the contextual policy family can reach the remaining continuation. -/
-theorem action_source (h : UInt8) (bs : List UInt8) (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) :
+theorem action_source (h : UInt8) (bs : List UInt8) (d : ReleaseControl.Directory) (mode : Option Nat) (loops : Nat) :
     match action h bs with
     | .invalid => ReleaseControl.frame d mode loops h bs = none
     | .marker => ReleaseControl.frame d mode loops h bs = some (.ordinary .success)

@@ -1,43 +1,58 @@
-import RegScript.Nano.Batch.Context
+import RegScript.Nano.Batch.Schedule
 
 namespace RegScript.NanoBase.BatchWidth
-open BatchContext UlebSelect ReleaseBatch
+open ReleaseBatch ReleaseControl UlebSelect PolicyShape BatchContext
 
-/-- Use the validated schedule to advance a whole-program scanner. The
-scratch is returned to zero so the caller can reuse it at the next
-instruction or speculative interval. Sizes include the one-byte header. -/
-def body (p : Ports input) (src : Layout input m) (n : Nat) (choose : (Nat → Body m) → Body m)
-    (scratch : Scratch n m) (next : Nat → Body m) : Body m :=
-  BatchContext.body p src n choose scratch fun a v temp =>
-    .seq (temp.link (Product.constant (fun _ => false))) (next (1+(payloadStart a v+v.size)))
+def direct (p : Ports m) (xs : BytePins m) (len : Nat) (restore : Bool)
+    (stop : Body m) (next : Nat → Body m) : Body m :=
+  if len=0 then .reject else
+  let normal := select (byteBits (xs 0)) 0 fun id =>
+    entry p id.toUInt8 (offset xs 1) (len-1) stop (fun w => next (1+w))
+  if restore then .branch p.definition .reject normal else normal
 
-theorem body_eq (p : Ports input) (src : Layout input m) (bs : Bytes) (a : Nat) (banks free : Fin (2^32))
-    (choose : (Nat → Body m) → Body m) (scratch : Scratch bs.length m) (next : Nat → Body m) (f : Frame m)
-    (enc : Encoded p.bytes (src.get f) bs) (bankBits : ∀ i, src.get f (p.banks i)=banks.val.testBit i.val)
-    (freeBits : ∀ i, src.get f (p.free i)=free.val.testBit i.val)
-    (choice : ∀ g, run (choose g) f = if a≤bs.length then run (g a) f else none)
-    (apart : ∀ a s ha hs i, (scratch a s ha hs).localPin (src.pin i) = none)
-    (blank : ∀ a s ha hs, (scratch a s ha hs).get f = fun _ => false) :
-    run (body p src bs.length choose scratch next) f =
-      (ReleaseBatch.read a banks free bs).bind (fun q => run (next (1+(bs.length-q.2.length))) f) := by
-  let last (q : Batch × Bytes) := run (next (1+(bs.length-q.2.length))) f
-  have proof := BatchContext.body_refines p src f bs a banks free choose scratch
-    (fun a v temp => .seq (temp.link (Product.constant (fun _ => false))) (next (1+(payloadStart a v+v.size))))
-    some last enc bankBits freeBits choice apart
-  unfold body
-  have identity (x : Option (Frame m)) : x.bind some=x := by cases x <;> rfl
-  apply Eq.trans (identity _).symm
-  apply proof
-  intro v valid ha hs
-  dsimp only
-  intro arLen plLen out
-  have bound : payloadStart a v+v.size≤bs.length := by
-    simp only [BatchFrame.plan,bind,guard,Option.bind_eq_some_iff,Prod.exists] at valid
-    rcases valid with ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,ok,e⟩
-    cases e
-    split at ok <;> simp_all [payloadStart,idStart,arStart]
-  rw [run,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some,Layout.put_put,
-    ← blank a v.size ha hs,Layout.put_get]
-  simp [last,spans,Nat.sub_sub_self bound]
+def batch (p : Ports m) (xs : BytePins m) (len : Nat)
+    (stop : Body m) (next : Nat → Body m) : Body m :=
+  BatchSchedule.body p stop (fun w => next (1+w)) len xs len 0
+
+def shape (tail : Bytes) : ReleaseControl.Frame → Shape
+  | .ordinary f => observe f
+  | .special _ rest => .atom (1+(tail.length-rest.length))
+
+theorem direct_eq (p : Ports m) (xs : BytePins m) (bs : Bytes) (restore : Bool)
+    (k : Shape → Body m) (f : Frame m) (d : Directory) (mode : Option Nat)
+    (enc : Encoded xs f bs) (ready : Ready p f d mode) :
+    run (direct p xs bs.length restore (k .marker) (fun w => k (.atom w))) f =
+      (directFrame d mode restore bs).bind (fun x => run (k (shape bs x)) f) := by
+  cases bs with
+  | nil => cases restore <;> cases mode <;> rfl
+  | cons id bs =>
+    have enc' : Encoded (offset xs 1) f bs := offset_eq xs f (id::bs) enc 1
+    rw [direct,if_neg (by simp)]
+    have eq := entry_eq p id _ bs (k .marker) (fun w => k (.atom (1+w))) f d mode enc' ready
+    cases restore <;> cases mode <;>
+      simp only [directFrame,guard,bind,pure,if_false,if_true,List.length_cons,Nat.add_sub_cancel,
+        Bool.false_eq_true,Bool.not_true,Bool.not_false,Bool.true_or,Bool.false_or,Option.isNone_none,
+        Option.isNone_some,Option.bind_some,run,ready.definition,Option.isSome_none,Option.isSome_some,select_byte _ _ id (enc 0 (by simp)),show id.toNat.toUInt8=id from UInt8.ofNat_toNat,eq]
+    all_goals try rfl
+    all_goals
+      cases parsed : record (arities d) d.cursorBanks.length (id::bs) with
+      | none => rfl
+      | some pair =>
+        obtain ⟨c,rest⟩ := pair
+        have bound := record_bound parsed
+        have inRange : c.id<d.routines.length := ready.routines ▸ bound
+        have mask : c.id<d.returns.length := ready.returns ▸ bound
+        simp only [Option.bind_some,inRange,if_true,List.getElem?_eq_getElem mask]
+        split <;> rfl
+
+theorem batch_eq (p : Ports m) (xs : BytePins m) (bs : Bytes)
+    (k : Shape → Body m) (f : Frame m) (d : Directory) (mode : Option Nat)
+    (enc : Encoded xs f bs) (ready : Ready p f d mode) :
+    run (batch p xs bs.length (k .marker) (fun w => k (.atom w))) f =
+      (batchFrame d mode bs).bind (fun x => run (k (shape bs x)) f) := by
+  rw [batch,BatchSchedule.body_eq _ _ _ _ _ _ _ _ enc ready,batchFrame]
+  cases ReleaseBatch.read (arities d) d.cursorBanks (callMarker d mode) bs with
+  | none => rfl
+  | some res => cases res <;> rfl
 
 end RegScript.NanoBase.BatchWidth

@@ -1,7 +1,7 @@
 import RegScript.Nano.Program.Tokens
 import RegScript.Nano.Circuit.Product
 import RegScript.Nano.Control.RecordLayout
-import RegScript.Nano.Control.RecordPorts
+import RegScript.Nano.Control.RecordShape
 
 namespace RegScript.NanoBase.ProgramFrame
 open ReleaseControl ProgramTokens Compile
@@ -478,11 +478,11 @@ theorem windowBody_eq (n : Nat) (table : Layout (size n) m) (start len : Fin 32 
   · rw [if_neg inPc,if_neg (by omega : ¬pc.val+w.val≤n)]; rfl
 
 /-- The decoded tree uses absolute offsets within the backing program. -/
-theorem window_source (wire : Bytes) (d : Directory) (mode : Bool) (table : Layout (size wire.length) m)
+theorem window_source (wire : Bytes) (d : Directory) (mode : Option Nat) (table : Layout (size wire.length) m)
     (start len : Fin 32 → Fin m) (f : Frame m) (pc w : Fin (2^32))
     (offset : ∀ i, f (start i)=pc.val.testBit i.val) (extent : ∀ i, f (len i)=w.val.testBit i.val)
-    (loaded : table.get f=inputFrame wire.length (source d mode wire) mode) :
-    windowResult wire.length table (source d mode wire) mode pc w (run (windowBody wire.length table start len) f) =
+    (loaded : table.get f=inputFrame wire.length (source d mode wire) mode.isSome) :
+    windowResult wire.length table (source d mode wire) mode.isSome pc w (run (windowBody wire.length table start len) f) =
       if pc.val+w.val≤wire.length then
         ReleaseControl.scanRange d mode w pc ⟨0,0⟩ ((wire.drop pc.val).take w.val) [] Scanner.frame
       else .invalid := by
@@ -491,34 +491,41 @@ theorem window_source (wire : Bytes) (d : Directory) (mode : Bool) (table : Layo
   · exact ProgramTokens.window_eq _ _ _ _ _ (by assumption)
   · rfl
 
-def scan (d : Directory) (mode : Bool) (bs : Bytes) :=
-  read bs.length (ProgramTokens.source d mode bs) mode
+def scan (d : Directory) (mode : Option Nat) (bs : Bytes) :=
+  read bs.length (ProgramTokens.source d mode bs) mode.isSome
 
 @[csimp] theorem scan_packed : scan = ProgramTokens.scan := by
   funext d mode bs
   exact read_eq _ _ _ (source_fits d mode bs)
 
-theorem scan_eq (d : Directory) (mode : Bool) (bs : Bytes) :
+theorem scan_eq (d : Directory) (mode : Option Nat) (bs : Bytes) :
     scan d mode bs = ReleaseControl.scan d mode bs Scanner.frame := by
   rw [scan_packed,ProgramTokens.scan_eq]
 
-private def fixture : Directory := ⟨⟨0,1,none⟩,[],0,[[]],[],(0,[0])⟩
+private def fixture : Directory := ⟨⟨0,1,none⟩,[],0,[[]],[],(0,[0]),[0],[0]⟩
 
-#guard match scan fixture false [0x10,0x3f,0xf0,0x11,0,0,0x12,31,8,0,1,2,3,4,5,6,7,0x5c,0] with
+#guard match scan fixture none [0x10,0x3f,0xf0,0x11,0,0,0x12,31,8,0,1,2,3,4,5,6,7,0x5c,0] with
   | .code [.atom 0 (.ordinary 0x10 [0x3f,0xf0]),.atom 3 (.ordinary 0x11 [0,0]),
-      .atom 6 (.ordinary 0x12 [31,8,0,1,2,3,4,5,6,7]),.atom 17 (.call 0)] => true
+      .atom 6 (.ordinary 0x12 [31,8,0,1,2,3,4,5,6,7]),.atom 17 (.call ⟨⟨0,[]⟩,[],none⟩)] => true
   | _ => false
-#guard match scan fixture false [0x10,31,1,0xf0] with | .invalid => true | _ => false
-#guard match scan fixture false [0x10,0xe0,0,1,2,3,4,5] with | .invalid => true | _ => false
-#guard match scan fixture false [0x50,0,2,0x5c,0,0x60,1,9] with
-  | .code [.loop 0 2 [.atom 3 (.call 0)],.atom 5 (.ordinary 0x60 [1,9])] => true
+#guard match scan fixture none [0x10,31,1,0xf0] with | .invalid => true | _ => false
+#guard match scan fixture none [0x10,0xe0,0,1,2,3,4,5] with | .invalid => true | _ => false
+#guard match scan fixture none [0x50,0,2,0x5c,0,0x60,1,9] with
+  | .code [.loop 0 2 [.atom 3 (.call ⟨⟨0,[]⟩,[],none⟩)],.atom 5 (.ordinary 0x60 [1,9])] => true
   | _ => false
-#guard match scan fixture false [0x53,0,1,1,0xf0,0xb0] with | .success => true | _ => false
-#guard match scan fixture true [0x53,0,1,1,0xf0,0xb0] with | .success => true | _ => false
-#guard match scan fixture false [0x53,0,2,2,0x5c,0,0x5c,0,0x5d,0,1,0,0,0,0x5c,0] with
-  | .code [.branch 0 [.atom 4 (.call 0)] [.atom 6 (.call 0)],.atom 8 (.batch _),.atom 14 (.call 0)] => true
+#guard match scan fixture none [0x53,0,1,1,0xf0,0xb0] with | .success => true | _ => false
+#guard match scan fixture (some 0) [0x53,0,1,1,0xf0,0xb0] with | .success => true | _ => false
+#guard match scan fixture none [0x53,0,2,2,0x5c,0,0x5c,0,0x5d,0,255,0x5c,0] with
+  | .code [.branch 0 [.atom 4 (.call ⟨⟨0,[]⟩,[],none⟩)] [.atom 6 (.call ⟨⟨0,[]⟩,[],none⟩)],.atom 8 (.batch _),.atom 11 (.call ⟨⟨0,[]⟩,[],none⟩)] => true
   | _ => false
-#guard match scan fixture false [0x5c,1] with | .invalid => true | _ => false
+#guard match scan fixture none [0x5e,0] with
+  | .code [.atom 0 (.call ⟨⟨0,[]⟩,[],some 0⟩)] => true
+  | _ => false
+#guard match scan fixture (some 0) [0x5e,0] with | .invalid => true | _ => false
+#guard match scan fixture (some 0) [0x5c,0] with | .success => true | _ => false
+#guard match scan fixture (some 1) [0x5c,0] with | .code [_] => true | _ => false
+#guard match scan fixture (some 0) [0x5d,0] with | .success => true | _ => false
+#guard match scan fixture none [0x5c,1] with | .invalid => true | _ => false
 #guard (run (body 1) (inputFrame 1 (fun _ _ _ => .marker) false)).any (fun f => f (stopPin 1))
 #guard (run (body 1) (inputFrame 1 (fun _ _ _ => .marker) true)).any (fun f => f (stopPin 1))
 
