@@ -3,22 +3,29 @@ import RegScript.Verifier.IR
 namespace RegScript.RestrictedC.Verifier.Batch
 
 private def callBatchArgument : Expr :=
-  (.convert .function "_Bool (*)(Machine *, Reader *, RsSpan, unsigned int, _Bool)"
-    (.fn "batch_argument" "_Bool (Machine *, Reader *, RsSpan, unsigned int, _Bool)"))
+  (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int, _Bool)"
+    (.fn "batch_argument" "_Bool (Machine *, Reader *, unsigned int, _Bool)"))
 private def callBatchVisit : Expr :=
-  (.convert .function "_Bool (*)(Machine *, const WalkState *, RsSpan, RsSpan, RsSpan, _Bool)"
-    (.fn "batch_visit" "_Bool (Machine *, const WalkState *, RsSpan, RsSpan, RsSpan, _Bool)"))
+  .convert .function "Outcome (*)(Machine *, WalkState *, unsigned int, _Bool, _Bool)"
+    (.fn "batch_visit" "Outcome (Machine *, WalkState *, unsigned int, _Bool, _Bool)")
+
 private def callCallDequeRoutine : Expr :=
-  (.convert .function "_Bool (*)(Machine *, const DequeRoutine *, unsigned int, unsigned int)"
-    (.fn "call_deque_routine" "_Bool (Machine *, const DequeRoutine *, unsigned int, unsigned int)"))
+  .convert .function "_Bool (*)(Machine *, WalkState *, const DequeRoutine *, _Bool)"
+    (.fn "call_deque_routine" "_Bool (Machine *, WalkState *, const DequeRoutine *, _Bool)")
+
 private def callCalloc : Expr :=
   (.convert .function "void *(*)(unsigned long, unsigned long)"
     (.fn "calloc" "void *(unsigned long, unsigned long)"))
 private def callDebit : Expr :=
   (.convert .function "_Bool (*)(Machine *, size_t)" (.fn "debit" "_Bool (Machine *, size_t)"))
-private def callDequeDefinitions : Expr :=
-  (.convert .function "_Bool (*)(Machine *, Reader *, DequeRoutine *)"
-    (.fn "deque_definitions" "_Bool (Machine *, Reader *, DequeRoutine *)"))
+private def callRsDirectoryHeader : Expr :=
+  .convert .function "_Bool (*)(Reader *, RsDirectoryHeader *)"
+    (.fn "rs_directory_header" "_Bool (Reader *, RsDirectoryHeader *)")
+
+private def callRsDirectoryRanges : Expr :=
+  .convert .function "_Bool (*)(Reader *, DequeRoutine *, unsigned int)"
+    (.fn "rs_directory_ranges" "_Bool (Reader *, DequeRoutine *, unsigned int)")
+
 private def callDequeLayout : Expr :=
   (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int *)"
     (.fn "deque_layout" "_Bool (Machine *, Reader *, unsigned int *)"))
@@ -26,17 +33,14 @@ private def callFree : Expr :=
   (.convert .function "void (*)(void *)" (.fn "free" "void (void *)"))
 private def callMalloc : Expr :=
   (.convert .function "void *(*)(unsigned long)" (.fn "malloc" "void *(unsigned long)"))
-private def callMemcpy : Expr :=
-  (.convert .function "void *(*)(void *, const void *, unsigned long)"
-    (.fn "memcpy" "void *(void *, const void *, unsigned long)"))
 private def callMemset : Expr :=
   (.convert .function "void *(*)(void *, int, unsigned long)"
     (.fn "memset" "void *(void *, int, unsigned long)"))
-private def callReadDequeHeader : Expr :=
-  (.convert .function "_Bool (*)(Reader *, unsigned int *, uint32_t *)"
-    (.fn "read_deque_header" "_Bool (Reader *, unsigned int *, uint32_t *)"))
 private def callRsByte : Expr :=
   (.convert .function "_Bool (*)(Reader *, uint8_t *)" (.fn "rs_byte" "_Bool (Reader *, uint8_t *)"))
+private def callRsCursor : Expr :=
+  (.convert .function "_Bool (*)(Deques *, uint32_t, uint32_t, unsigned int *, uint64_t *)"
+    (.fn "rs_cursor" "_Bool (Deques *, uint32_t, uint32_t, unsigned int *, uint64_t *)"))
 private def callRsDebugBefore : Expr :=
   (.convert .function "_Bool (*)(const Machine *, _Bool, const uint8_t *)"
     (.fn "rs_debug_before" "_Bool (const Machine *, _Bool, const uint8_t *)"))
@@ -53,12 +57,14 @@ private def callRsWriteValue : Expr :=
   (.convert .function "_Bool (*)(Machine *, unsigned int, RsSpan)"
     (.fn "rs_write_value" "_Bool (Machine *, unsigned int, RsSpan)"))
 private def callScanDequeRoutine : Expr :=
-  (.convert .function "_Bool (*)(Machine *, DequeRoutine *)"
-    (.fn "scan_deque_routine" "_Bool (Machine *, DequeRoutine *)"))
+  (.convert .function "Outcome (*)(Machine *, DequeRoutine *)"
+    (.fn "scan_deque_routine" "Outcome (Machine *, DequeRoutine *)"))
 private def callStartWalk : Expr :=
   (.convert .function "void (*)(WalkState *, RsSpan)" (.fn "start_walk" "void (WalkState *, RsSpan)"))
 private def callUnits : Expr :=
   (.convert .function "size_t (*)(size_t, size_t)" (.fn "units" "size_t (size_t, size_t)"))
+private def callRunDequeMain : Expr :=
+  .convert .function "_Bool (*)(Machine *, RsSpan)" (.fn "run_deque_main" "_Bool (Machine *, RsSpan)")
 private def callWalk : Expr :=
   (.convert .function "Outcome (*)(Machine *, RsSpan, _Bool)"
     (.fn "walk" "Outcome (Machine *, RsSpan, _Bool)"))
@@ -67,61 +73,72 @@ private def callWalkStep : Expr :=
     (.fn "walk_step" "Outcome (Machine *, _Bool, WalkState *)"))
 
 def callDequeRoutine : Program :=
-  let vDef : Expr := (.param "def" "const DequeRoutine *")
-  let loops : Expr := (.param "loops" u)
-  let depth : Expr := (.param "depth" u)
-  let s : Expr := (.var "s" "WalkState")
-  let m : Expr := (.param "m" "Machine *")
+  let m : Expr := .param "m" "Machine *"
+  let d : Expr := .var "d" "Deques *"
+  let vDef : Expr := .param "def" "const DequeRoutine *"
+  let s : Expr := .param "s" "WalkState *"
+  let saved : Expr := .var "saved" "ReturnFrame *"
+  let batch : Expr := .param "batch" b
   ⟨"call_deque_routine", b, "static ", [
-      (.named "m" "Machine *"),
-      (.named "def" "const DequeRoutine *"),
-      (.named "depth" u),
-      (.named "loops" u)],
-    (.block
+      .named "m" "Machine *",
+      .named "s" "WalkState *",
+      .named "def" "const DequeRoutine *",
+      .named "batch" b],
+    .block
       [
-        (.branch
+        .declare [.initialized "d" "Deques *" (.load (.arrow "deques" "Deques *" (.load m)))],
+        .branch
           (.op "||" i
-            (.op ">" i
-              (.op "+" u
-                (.convert .unqual u (.arrow "repeats" "const unsigned int" (.load vDef)))
-                (.load loops))
-              (.convert .integral u (.enumVal "MAX_REPEAT")))
+            (.op "||" i
+              (.op ">=" i (.load (.arrow "call_count" u (.load d)))
+                (.load (.arrow "routine_count" u (.load d))))
+              (.op ">" i
+                (.op "+" u (.convert .unqual u (.arrow "repeats" "const unsigned int" (.load vDef)))
+                  (.load (.arrow "loops" u (.load s))))
+                (.convert .integral u (.enumVal "MAX_REPEAT"))))
             (.op ">" i
               (.op "+" u
                 (.convert .unqual u (.arrow "conditionals" "const unsigned int" (.load vDef)))
-                (.group (.op "-" u (.load depth) (.load loops))))
-              (.convert .integral u (.enumVal "MAX_IF"))))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.declare [(.named "s" "WalkState")]),
-        (.eval
-          (.call "void" callStartWalk
-            [
-              (.unary "&" "WalkState *" s),
-              (.convert .unqual "RsSpan" (.arrow "body" "const RsSpan" (.load vDef)))])),
-        (.eval (.op "=" b (.dot "definition" b s) (.convert .truth b .yes))),
-        (.eval (.op "=" u (.dot "depth" u s) (.load depth))),
-        (.eval (.op "=" u (.dot "loops" u s) (.load loops))),
-        (.whileLoop
-          (.op "||" i
-            (.op ">" i (.load (.dot "depth" u s)) (.load depth))
-            (.op "<" i
-              (.load (.dot "pos" sz (.dot "reader" "Reader" s)))
-              (.load (.dot "len" sz (.dot "bytes" "RsSpan" (.dot "reader" "Reader" s))))))
-          (.block
-            [
-              (.branch
-                (.op "!=" i
-                  (.convert .integral u
-                    (.call "Outcome" callWalkStep
-                      [
-                        (.load m),
-                        (.convert .truth b .no),
-                        (.unary "&" "WalkState *" s)]))
-                  (.convert .integral u (.enumVal "WALK_MORE")))
-                (.ret (.convert .truth b .no))
-                .absent)])),
-        (.ret (.convert .truth b .yes))])⟩
+                (.group
+                  (.op "-" u (.load (.arrow "depth" u (.load s)))
+                    (.load (.arrow "loops" u (.load s))))))
+              (.convert .integral u (.enumVal "MAX_IF")))) (.ret (.convert .truth b .no))
+          .absent,
+        .declare
+          [
+            .initialized "saved" "ReturnFrame *"
+              (.unary "&" "ReturnFrame *"
+                (.index "ReturnFrame" (.load (.arrow "returns" "ReturnFrame *" (.load d)))
+                  (.post "++" u (.arrow "call_count" u (.load d)))))],
+        .eval
+          (.op "=" w32 (.arrow "start" w32 (.load saved))
+            (.cast .integral w32
+              (.group
+                (.op "-" "long"
+                  (.load
+                    (.dot "data" "const uint8_t *"
+                      (.dot "bytes" "RsSpan" (.arrow "reader" "Reader" (.load s)))))
+                  (.load (.arrow "program_start" "const uint8_t *" (.load m))))))),
+        .eval
+          (.op "=" w32 (.arrow "end" w32 (.load saved))
+            (.cast .integral w32
+              (.load (.dot "len" sz (.dot "bytes" "RsSpan" (.arrow "reader" "Reader" (.load s))))))),
+        .eval
+          (.op "=" w32 (.arrow "resume" w32 (.load saved))
+            (.cast .integral w32 (.load (.dot "pos" sz (.arrow "reader" "Reader" (.load s)))))),
+        .eval
+          (.op "=" w8 (.arrow "depth" w8 (.load saved))
+            (.cast .integral w8 (.load (.arrow "depth" u (.load s))))),
+        .eval (.op "=" b (.arrow "batch" b (.load saved)) (.load batch)),
+        .eval
+          (.op "=" "Reader" (.arrow "reader" "Reader" (.load s))
+            (.load
+              (.literal "Reader"
+                (.init "Reader"
+                  [
+                    .convert .unqual "RsSpan" (.arrow "body" "const RsSpan" (.load vDef)),
+                    .convert .integral sz (.num 0 i)])))),
+        .ret (.convert .truth b .yes)]⟩
 
 /-- Every non-scan record performs these effects before the first argument.
 The debit can fail, so instruction order is part of the program. -/
@@ -132,7 +149,7 @@ inductive DispatchStep where
 def DispatchStep.stmt (m : Expr) : DispatchStep → Stmt
   | .debit ticks =>
     .branch (.unary "!" i (.call b callDebit [.load m, .convert .integral sz (.num ticks i)]))
-      (.ret (.convert .truth b .no)) .absent
+      (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent
   | .increment => .eval (.unary "++" w32 (.dot "dispatches" w32 (.arrow "result" "RsResult" (.load m))))
 
 structure BatchRules where
@@ -146,10 +163,6 @@ structure BatchRules where
   argumentUnit : Nat
   dispatch : List DispatchStep
   firstRegister : Nat
-  tableUnit : Nat
-  firstOrdinal : Nat
-  throughLast : Bool
-  resetUnit : Nat
   clearByte : Nat
 
 def batchRules : BatchRules where
@@ -163,58 +176,41 @@ def batchRules : BatchRules where
   argumentUnit := 8
   dispatch := [.debit 1, .increment]
   firstRegister := 0
-  tableUnit := 8
-  firstOrdinal := 0
-  throughLast := true
-  resetUnit := 8
   clearByte := 0
 
 def BatchRules.maxCursors (p : BatchRules) := 2 ^ p.cursorLimitBits - 1
 def BatchRules.cursorType (p : BatchRules) := s!"uint{p.cursorBits}_t"
+def BatchRules.bindingType (p : BatchRules) := s!"uint8_t[{p.maxCursors}]"
 def BatchRules.cursorBytes (p : BatchRules) := p.cursorBits / 8
 def BatchRules.resetWord (p : BatchRules) := p.clearByte * 0x01010101
-def BatchRules.visits (p : BatchRules) (last : Nat) :=
-  (if p.throughLast then last + 1 else last) - p.firstOrdinal
-
 def BatchRules.delta (p : BatchRules) (n : Nat) : Int :=
   let half : Int := ↑(n >>> p.shift)
   if n &&& p.signMask = 0 then half else -half - p.negativeBias
 
 def BatchRules.argument (p : BatchRules) : Program :=
   let r : Expr := (.param "r" "Reader *")
-  let source : Expr := (.var "source" w8)
-  let banks : Expr := (.param "banks" "RsSpan")
+  let source : Expr := (.var "source" w32)
   let n : Expr := (.var "n" w32)
   let value : Expr := (.var "value" "RsSpan")
-  let scan : Expr := (.param "scan" b)
   let m : Expr := (.param "m" "Machine *")
-  let slot : Expr := (.var "slot" u)
-  let previous : Expr := (.var "previous" p.cursorType)
-  let cursor : Expr := (.var "cursor" "uint8_t *")
-  let delta : Expr := (.var "delta" "int64_t")
-  let age : Expr := (.var "age" "int64_t")
+  let bank : Expr := (.var "bank" u)
+  let scan : Expr := (.param "scan" b)
+  let age : Expr := (.var "age" w64)
   let reg : Expr := (.param "reg" u)
   ⟨"batch_argument", b, "static ", [
-      (.named "m" "Machine *"),
-      (.named "r" "Reader *"),
-      (.named "banks" "RsSpan"),
-      (.named "reg" u),
-      (.named "scan" b)],
+      (.named "m" "Machine *"), (.named "r" "Reader *"), (.named "reg" u), (.named "scan" b)],
     (.block
       [
-        (.declare [(.named "source" w8)]),
-        (.declare [(.named "n" w32)]),
+        (.declare [(.named "source" w32), (.named "n" w32)]),
         (.branch
           (.op "||" i
-            (.op "||" i
-              (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" source)]))
-              (.op ">" i (.convert .integral sz (.load source)) (.load (.dot "len" sz banks))))
+            (.unary "!" i (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" source)]))
             (.unary "!" i (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" n)])))
           (.ret (.convert .truth b .no))
           .absent),
         (.declare [(.named "value" "RsSpan")]),
         (.branch
-          (.op "==" i (.convert .integral i (.load source)) (.num 0 i))
+          (.op "==" i (.load source) (.convert .integral w32 (.num 0 i)))
           (.block
             [
               (.branch
@@ -225,75 +221,37 @@ def BatchRules.argument (p : BatchRules) : Program :=
                       [(.load r), (.convert .integral sz (.load n)), (.unary "&" "RsSpan *" value)])))
                 (.ret (.convert .truth b .no))
                 .absent)])
-          (.branch
-            (.unary "!" i (.load scan))
-            (.block
-              [
-                (.declare
-                  [
-                    (.initialized "slot" u
-                      (.convert .integral u
-                        (.op "-" i (.convert .integral i (.load source)) (.num p.firstCursor i))))]),
-                (.declare
-                  [
-                    (.initialized "cursor" "uint8_t *"
-                      (.op "+" "uint8_t *"
-                        (.load
-                          (.arrow "ages" "uint8_t *" (.load (.arrow "deques" "Deques *" (.load m)))))
-                        (.op "*" "unsigned long"
-                          (.sizeOfTy p.cursorType)
-                          (.convert .integral "unsigned long" (.load slot)))))]),
-                (.declare [(.named "previous" p.cursorType)]),
-                (.eval
-                  (.call "void *" callMemcpy
+          (.block
+            [
+              (.declare [(.named "bank" u)]),
+              (.declare [(.named "age" w64)]),
+              (.branch
+                (.unary "!" i
+                  (.call b callRsCursor
                     [
-                      (.convert .bit "void *" (.unary "&" (p.cursorType ++ " *") previous)),
-                      (.convert .bit "const void *" (.load cursor)),
-                      (.sizeOfExpr (.group previous))])),
-                (.declare
-                  [
-                    (.initialized "delta" "int64_t"
-                      (.convert .integral "int64_t" (.op ">>" w32 (.load n) (.num p.shift i))))]),
-                (.branch
-                  (.op "&" w32 (.load n) (.convert .integral w32 (.num p.signMask i)))
-                  (.eval
-                    (.op "=" "int64_t" delta
-                      (.op "-" "int64_t"
-                        (.unary "-" "int64_t" (.load delta))
-                        (.convert .integral "int64_t" (.num p.negativeBias i)))))
-                  .absent),
-                (.declare
-                  [
-                    (.initialized "age" "int64_t"
-                      (.op "+" "int64_t"
-                        (.convert .integral "int64_t" (.load previous))
-                        (.load delta)))]),
-                (.branch
-                  (.op "||" i
-                    (.op "<" i (.load age) (.convert .integral "int64_t" (.num 0 i)))
-                    (.unary "!" i
-                      (.call b callRsDequePeek
-                        [
-                          (.convert .noop "const Deques *"
-                            (.load (.arrow "deques" "Deques *" (.load m)))),
-                          (.convert .integral u
-                            (.convert .unqual w8
-                              (.index "const uint8_t"
-                                (.load (.dot "data" "const uint8_t *" banks))
-                                (.load slot)))),
-                          (.cast .integral w64 (.load age)),
-                          (.unary "&" "RsSpan *" value)])))
-                  (.ret (.convert .truth b .no))
-                  .absent),
-                (.comment "A live slot is always within the 520,000-byte arena."),
-                (.eval (.op "=" p.cursorType previous (.cast .integral p.cursorType (.load age)))),
-                (.eval
-                  (.call "void *" callMemcpy
-                    [
-                      (.convert .bit "void *" (.load cursor)),
-                      (.convert .bit "const void *" (.unary "&" (p.cursorType ++ " *") previous)),
-                      (.sizeOfExpr (.group previous))]))])
-            .absent)),
+                      (.load (.arrow "deques" "Deques *" (.load m))),
+                      (.load source),
+                      (.load n),
+                      (.unary "&" "unsigned int *" bank),
+                      (.cond "uint64_t *"
+                        (.convert .integral i (.load scan))
+                        (.convert .nullPtr "uint64_t *" .null)
+                        (.unary "&" "uint64_t *" age))]))
+                (.ret (.convert .truth b .no))
+                .absent),
+              (.branch
+                (.op "&&" i
+                  (.unary "!" i (.load scan))
+                  (.unary "!" i
+                    (.call b callRsDequePeek
+                      [
+                        (.convert .noop "const Deques *"
+                          (.load (.arrow "deques" "Deques *" (.load m)))),
+                        (.load bank),
+                        (.load age),
+                        (.unary "&" "RsSpan *" value)])))
+                (.ret (.convert .truth b .no))
+                .absent)])),
         (.ret
           (.convert .truth b
             (.op "||" i
@@ -312,276 +270,224 @@ def BatchRules.argument (p : BatchRules) : Program :=
                     (.call b callRsWriteValue [(.load m), (.load reg), (.load value)])))))))])⟩
 
 def BatchRules.visit (p : BatchRules) : Program :=
-  let payload : Expr := (.param "payload" "RsSpan")
-  let r : Expr := (.var "r" "Reader")
-  let scan : Expr := (.param "scan" b)
-  let m : Expr := (.param "m" "Machine *")
-  let id : Expr := (.var "id" w32)
-  let arities : Expr := (.param "arities" "RsSpan")
-  let vI : Expr := (.var "i" u)
-  let banks : Expr := (.param "banks" "RsSpan")
-  let s : Expr := (.param "s" "const WalkState *")
-  ⟨"batch_visit", b, "static ", [
-      (.named "m" "Machine *"),
-      (.named "s" "const WalkState *"),
-      (.named "arities" "RsSpan"),
-      (.named "banks" "RsSpan"),
-      (.named "payload" "RsSpan"),
-      (.named "scan" b)],
-    (.block
+  let m : Expr := .param "m" "Machine *"
+  let s : Expr := .param "s" "WalkState *"
+  let header : Expr := .param "header" u
+  let restore : Expr := .var "restore" b
+  let d : Expr := .var "d" "Deques *"
+  let r : Expr := .var "r" "Reader *"
+  let id : Expr := .var "id" w8
+  let more : Expr := .param "more" b
+  let scan : Expr := .param "scan" b
+  let batch : Expr := .var "batch" b
+  let vDef : Expr := .var "def" "const DequeRoutine *"
+  let idx : Expr := .var "i" u
+  ⟨"batch_visit", "Outcome", "static ", [
+      .named "m" "Machine *",
+      .named "s" "WalkState *",
+      .named "header" u,
+      .named "scan" b,
+      .named "more" b],
+    .block
       [
-        (.declare
+        .declare [.initialized "d" "Deques *" (.load (.arrow "deques" "Deques *" (.load m)))],
+        .declare
+          [.initialized "r" "Reader *" (.unary "&" "Reader *" (.arrow "reader" "Reader" (.load s)))],
+        .declare
           [
-            (.initialized "r" "Reader"
-              (.init "Reader" [(.load payload), (.convert .integral sz (.num 0 i))]))]),
-        (.whileLoop
-          (.op "<" i (.load (.dot "pos" sz r)) (.load (.dot "len" sz payload)))
+            .initialized "batch" b
+              (.convert .truth b (.op "==" i (.load header) (.convert .integral u (.hex 0x5d i))))],
+        .declare
+          [
+            .initialized "restore" b
+              (.convert .truth b (.op "==" i (.load header) (.convert .integral u (.hex 0x5e i))))],
+        .branch
+          (.op "&&" i (.convert .integral i (.load restore))
+            (.group
+              (.op "||" i (.convert .integral i (.load (.arrow "definition" b (.load s))))
+                (.load (.arrow "call_count" u (.load d))))))
+          (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+        .doLoop
           (.block
             [
-              (.declare [(.named "id" w32)]),
-              (.debug
-                (.branch
-                  (.op "&&" i
-                    (.unary "!" i (.load scan))
-                    (.convert .integral i
+              .declare [.named "id" w8],
+              .branch (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" id]))
+                (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+              .branch
+                (.op "&&" i (.convert .integral i (.load more))
+                  (.op "==" i (.convert .integral i (.load id)) (.num 255 i)))
+                (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))) .absent,
+              .branch
+                (.op ">=" i (.convert .integral u (.load id))
+                  (.load (.arrow "routine_count" u (.load d))))
+                (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+              .declare
+                [
+                  .initialized "def" "const DequeRoutine *"
+                    (.unary "&" "const DequeRoutine *"
+                      (.index "const DequeRoutine"
+                        (.load (.arrow "routines" "const DequeRoutine *" (.load d)))
+                        (.load id)))],
+              .branch (.op "&&" i (.unary "!" i (.load scan)) (.convert .integral i (.load batch)))
+                (.block
+                  (.debug (.branch
                       (.call b callRsDebugBefore
                         [
-                          (.convert .noop "const Machine *" (.load m)),
-                          (.convert .truth b .no),
-                          (.op "+" "const uint8_t *"
-                            (.load (.dot "data" "const uint8_t *" payload))
-                            (.load (.dot "pos" sz r)))])))
-                  (.ret (.convert .truth b .no))
-                  .absent)),
-              (.branch
-                (.op "||" i
-                  (.unary "!" i
-                    (.call b callRsUleb32 [(.unary "&" "Reader *" r), (.unary "&" "uint32_t *" id)]))
-                  (.op ">=" i (.convert .integral sz (.load id)) (.load (.dot "len" sz arities))))
-                (.ret (.convert .truth b .no))
-                .absent),
-              (.branch
-                (.unary "!" i (.load scan))
-                (.block (p.dispatch.map (DispatchStep.stmt m)))
-                .absent),
-              (.forLoop
-                (.declare [(.initialized "i" u (.convert .integral u (.num p.firstRegister i)))])
-                (.op "<" i
-                  (.load vI)
-                  (.convert .integral u
-                    (.convert .unqual w8
-                      (.index "const uint8_t"
-                        (.load (.dot "data" "const uint8_t *" arities))
-                        (.load id)))))
-                (.unary "++" u vI)
-                (.branch
-                  (.unary "!" i
-                    (.call b callBatchArgument
-                      [(.load m), (.unary "&" "Reader *" r), (.load banks), (.load vI), (.load scan)]))
-                  (.ret (.convert .truth b .no))
-                  .absent)),
-              (.branch
-                (.op "&&" i
-                  (.unary "!" i (.load scan))
-                  (.unary "!" i
-                    (.call b callCallDequeRoutine
-                      [
-                        (.load m),
-                        (.unary "&" "const DequeRoutine *"
-                          (.index "const DequeRoutine"
-                            (.load
-                              (.arrow "routines" "const DequeRoutine *"
-                                (.load (.arrow "deques" "Deques *" (.load m)))))
-                            (.load id))),
-                        (.op "+" u
-                          (.convert .unqual u (.arrow "depth" "const unsigned int" (.load s)))
-                          (.convert .integral u (.num 1 i))),
-                        (.op "+" u
-                          (.convert .unqual u (.arrow "loops" "const unsigned int" (.load s)))
-                          (.convert .integral u (.num 1 i)))])))
-                (.ret (.convert .truth b .no))
-                .absent)])),
-        (.ret (.convert .truth b .yes))])⟩
-
-def BatchRules.frame (p : BatchRules) : Program :=
-  let m : Expr := (.param "m" "Machine *")
-  let s : Expr := (.param "s" "WalkState *")
-  let r : Expr := (.var "r" "Reader *")
-  let last : Expr := (.var "last" w8)
-  let length : Expr := (.var "length" w32)
-  let d : Expr := (.var "d" "Deques *")
-  let arities : Expr := (.var "arities" "RsSpan")
-  let cursors : Expr := (.var "cursors" w32)
-  let banks : Expr := (.var "banks" "RsSpan")
-  let payload : Expr := (.var "payload" "RsSpan")
-  let scan : Expr := (.param "scan" b)
-  let vI : Expr := (.var "i" sz)
-  let vI2 : Expr := (.var "i" u)
-  let cursorBytes : Expr := (.var "cursor_bytes" sz)
-  let inLoop : Expr := (.var "in_loop" b)
-  let ordinal : Expr := (.var "ordinal" w8)
-  ⟨"deque_batch", b, "static ", [(.named "m" "Machine *"), (.named "s" "WalkState *"), (.named "scan" b)],
-    (.block
-      [
-        (.declare [(.initialized "d" "Deques *" (.load (.arrow "deques" "Deques *" (.load m))))]),
-        (.declare
-          [(.initialized "r" "Reader *" (.unary "&" "Reader *" (.arrow "reader" "Reader" (.load s))))]),
-        (.declare [(.named "length" w32), (.named "cursors" w32)]),
-        (.declare [(.named "last" w8)]),
-        (.declare
-          [(.named "arities" "RsSpan"), (.named "banks" "RsSpan"), (.named "payload" "RsSpan")]),
-        (.branch
-          (.op "||" i
-            (.op "||" i
-              (.op "||" i
-                (.op "||" i
-                  (.op "||" i
-                    (.op "||" i
-                      (.op "||" i
-                        (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" last)]))
-                        (.unary "!" i
-                          (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" length)])))
-                      (.unary "!" i (.load length)))
-                    (.unary "!" i
-                      (.call b callRsTake
-                        [
-                          (.load r),
-                          (.convert .integral sz (.load (.arrow "routine_count" u (.load d)))),
-                          (.unary "&" "RsSpan *" arities)])))
-                  (.unary "!" i (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" cursors)])))
-                (.op ">" i (.load cursors) (.convert .integral w32 (.maxVal p.cursorLimitBits))))
-              (.unary "!" i
-                (.call b callRsTake
-                  [(.load r), (.convert .integral sz (.load cursors)), (.unary "&" "RsSpan *" banks)])))
-            (.unary "!" i
-              (.call b callRsTake
-                [(.load r), (.convert .integral sz (.load length)), (.unary "&" "RsSpan *" payload)])))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.branch
-          (.load scan)
-          (.block
-            [
-              (.branch
-                (.op ">" i
-                  (.convert .integral "unsigned long" (.load cursors))
-                  (.op "/" "unsigned long"
-                    (.convert .integral "unsigned long"
-                      (.group
-                        (.op "-" u
-                          (.convert .integral u (.enumVal "RS_DEQUE_BYTES"))
-                          (.load (.arrow "bank_bytes" u (.load d))))))
-                    (.sizeOfTy p.cursorType)))
-                (.ret (.convert .truth b .no))
-                .absent),
-              (.forLoop
-                (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
-                (.op "<" i (.load vI) (.load (.dot "len" sz arities)))
-                (.unary "++" sz vI)
-                (.branch
-                  (.op ">" i
-                    (.convert .integral i
-                      (.convert .unqual w8
-                        (.index "const uint8_t"
-                          (.load (.dot "data" "const uint8_t *" arities))
-                          (.load vI))))
-                    (.enumVal "RS_REGISTERS"))
-                  (.ret (.convert .truth b .no))
-                  .absent)),
-              (.forLoop
-                (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
-                (.op "<" i (.load vI) (.load (.dot "len" sz banks)))
-                (.unary "++" sz vI)
-                (.branch
-                  (.op ">=" i
-                    (.convert .integral u
-                      (.convert .unqual w8
-                        (.index "const uint8_t"
-                          (.load (.dot "data" "const uint8_t *" banks))
-                          (.load vI))))
-                    (.load (.arrow "count" u (.load d))))
-                  (.ret (.convert .truth b .no))
-                  .absent)),
-              (.branch
-                (.op ">" i (.load cursors) (.load (.arrow "max_cursors" u (.load d))))
-                (.eval (.op "=" u (.arrow "max_cursors" u (.load d)) (.load cursors)))
-                .absent),
-              (.ret
-                (.call b callBatchVisit
-                  [
-                    (.load m),
-                    (.convert .noop "const WalkState *" (.load s)),
-                    (.load arities),
-                    (.load banks),
-                    (.load payload),
-                    (.convert .truth b .yes)]))])
-          .absent),
-        (.branch
-          (.unary "!" i
-            (.call b callDebit
-              [
-                (.load m),
-                (.call sz callUnits
-                  [
-                    (.op "+" sz (.load (.dot "len" sz arities)) (.load (.dot "len" sz banks))),
-                    (.convert .integral sz (.num p.tableUnit i))])]))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.declare [(.initialized "in_loop" b (.load (.arrow "in_loop" b (.load m))))]),
-        (.declare [(.initialized "ordinal" w8 (.load (.arrow "ordinal" w8 (.load m))))]),
-        (.declare
-          [
-            (.initialized "cursor_bytes" sz
-              (.op "*" "unsigned long"
-                (.sizeOfTy p.cursorType)
-                (.convert .integral "unsigned long" (.load cursors))))]),
-        (.eval (.op "=" b (.arrow "in_loop" b (.load m)) (.convert .truth b .yes))),
-        (.forLoop
-          (.declare [(.initialized "i" u (.convert .integral u (.num p.firstOrdinal i)))])
-          (.op (if p.throughLast then "<=" else "<") i (.load vI2) (.convert .integral u (.load last)))
-          (.unary "++" u vI2)
-          (.block
-            [
-              (.eval (.op "=" w8 (.arrow "ordinal" w8 (.load m)) (.cast .integral w8 (.load vI2)))),
-              (.branch
-                (.unary "!" i
-                  (.call b callDebit
-                    [
-                      (.load m),
-                      (.call sz callUnits [(.load cursorBytes), (.convert .integral sz (.num p.resetUnit i))])]))
-                (.ret (.convert .truth b .no))
-                .absent),
-              (.branch
-                (.load cursors)
+                          .convert .noop "const Machine *" (.load m),
+                          .convert .truth b .no,
+                          .op "-" "const uint8_t *"
+                            (.group
+                              (.op "+" "const uint8_t *"
+                                (.load
+                                  (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
+                                (.load (.arrow "pos" sz (.load r)))))
+                            (.num 1 i)])
+                      (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
+                      .absent) :: p.dispatch.map (DispatchStep.stmt m)))
+                .absent,
+              .branch
+                (.op "&&" i (.unary "!" i (.load scan)) (.convert .integral i (.load restore)))
                 (.eval
-                  (.call "void *" callMemset
-                    [
-                      (.convert .bit "void *" (.load (.arrow "ages" "uint8_t *" (.load d)))),
-                      (.num p.clearByte i),
-                      (.load cursorBytes)]))
-                .absent),
-              (.branch
-                (.unary "!" i
-                  (.call b callBatchVisit
-                    [
-                      (.load m),
-                      (.convert .noop "const WalkState *" (.load s)),
-                      (.load arities),
-                      (.load banks),
-                      (.load payload),
-                      (.convert .truth b .no)]))
-                (.ret (.convert .truth b .no))
-                .absent)])),
-        (.eval (.op "=" b (.arrow "in_loop" b (.load m)) (.load inLoop))),
-        (.eval (.op "=" w8 (.arrow "ordinal" w8 (.load m)) (.load ordinal))),
-        (.ret (.convert .truth b .yes))])⟩
+                  (.op "=" w16 (.arrow "preserve" w16 (.load d))
+                    (.convert .integral w16
+                      (.op "^" i (.hex 0x7fff i)
+                        (.convert .integral i
+                          (.convert .unqual w16 (.arrow "returns" "const uint16_t" (.load vDef))))))))
+                .absent,
+              .forLoop (.declare [.initialized "i" u (.convert .integral u (.num p.firstRegister i))])
+                (.op "<" i (.load idx)
+                  (.convert .integral u
+                    (.convert .unqual w8 (.arrow "arity" "const uint8_t" (.load vDef)))))
+                (.unary "++" u idx)
+                (.branch
+                  (.unary "!" i
+                    (.call b callBatchArgument [.load m, .load r, .load idx, .load scan]))
+                  (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent),
+              .branch
+                (.op "&&" i (.convert .integral i (.load (.arrow "definition" b (.load s))))
+                  (.op ">=" i
+                    (.convert .unqual "const uint8_t *"
+                      (.dot "data" "const uint8_t *const"
+                        (.arrow "body" "const RsSpan" (.load vDef))))
+                    (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))))
+                (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER")))
+                .absent,
+              .branch (.unary "!" i (.load scan))
+                (.ret
+                  (.convert .integral "Outcome"
+                    (.cond i
+                      (.convert .integral i
+                        (.call b callCallDequeRoutine [.load m, .load s, .load vDef, .load batch]))
+                      (.enumVal "COMPLETE") (.enumVal "INVALID")))) .absent,
+              .eval (.op "=" b more (.convert .truth b .yes))]) (.load batch),
+        .ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))]⟩
+
+def BatchRules.frame (_p : BatchRules) : Program :=
+  let m : Expr := .param "m" "Machine *"
+  let d : Expr := .var "d" "Deques *"
+  let returns : Expr := .var "returns" "ReturnFrame[255]"
+  let shadow : Expr := .var "shadow" "RegisterShadow"
+  let s : Expr := .var "s" "WalkState"
+  let main : Expr := .param "main" "RsSpan"
+  let saved : Expr := .var "saved" "const ReturnFrame *"
+  let status : Expr := .var "status" "Outcome"
+  ⟨"run_deque_main", b, "static ", [.named "m" "Machine *", .named "main" "RsSpan"],
+    .block
+      [
+        .declare [{ name := "returns", ty := "ReturnFrame[255]", bound := some "MAX_ROUTINES" }],
+        .declare [.named "shadow" "RegisterShadow"],
+        .declare [.initialized "d" "Deques *" (.load (.arrow "deques" "Deques *" (.load m)))],
+        .eval
+          (.op "=" "ReturnFrame *" (.arrow "returns" "ReturnFrame *" (.load d))
+            (.convert .array "ReturnFrame *" returns)),
+        .eval
+          (.op "=" "RegisterShadow *" (.arrow "shadow" "RegisterShadow *" (.load d))
+            (.unary "&" "RegisterShadow *" shadow)),
+        .declare [.named "s" "WalkState"],
+        .eval (.call "void" callStartWalk [.unary "&" "WalkState *" s, .load main]),
+        .whileLoop .yes
+          (.block
+            [
+              .branch
+                (.op "&&" i
+                  (.op "&&" i (.load (.arrow "call_count" u (.load d)))
+                    (.op "==" i (.load (.dot "pos" sz (.dot "reader" "Reader" s)))
+                      (.load (.dot "len" sz (.dot "bytes" "RsSpan" (.dot "reader" "Reader" s))))))
+                  (.op "==" i (.load (.dot "depth" u s))
+                    (.convert .integral u
+                      (.load
+                        (.dot "depth" w8
+                          (.index "ReturnFrame" (.load (.arrow "returns" "ReturnFrame *" (.load d)))
+                            (.op "-" u (.load (.arrow "call_count" u (.load d)))
+                              (.convert .integral u (.num 1 i)))))))))
+                (.block
+                  [
+                    .declare
+                      [
+                        .initialized "saved" "const ReturnFrame *"
+                          (.convert .noop "const ReturnFrame *"
+                            (.unary "&" "ReturnFrame *"
+                              (.index "ReturnFrame"
+                                (.load (.arrow "returns" "ReturnFrame *" (.load d)))
+                                (.unary "--" u (.arrow "call_count" u (.load d))))))],
+                    .eval
+                      (.op "=" "const uint8_t *"
+                        (.dot "data" "const uint8_t *"
+                          (.dot "bytes" "RsSpan" (.dot "reader" "Reader" s)))
+                        (.op "+" "const uint8_t *"
+                          (.load (.arrow "program_start" "const uint8_t *" (.load m)))
+                          (.convert .unqual w32 (.arrow "start" "const uint32_t" (.load saved))))),
+                    .eval
+                      (.op "=" sz (.dot "len" sz (.dot "bytes" "RsSpan" (.dot "reader" "Reader" s)))
+                        (.convert .integral sz
+                          (.convert .unqual w32 (.arrow "end" "const uint32_t" (.load saved))))),
+                    .eval
+                      (.op "=" sz (.dot "pos" sz (.dot "reader" "Reader" s))
+                        (.convert .integral sz
+                          (.convert .unqual w32 (.arrow "resume" "const uint32_t" (.load saved))))),
+                    .branch (.unary "!" i (.load (.arrow "call_count" u (.load d))))
+                      (.eval
+                        (.op "=" w16 (.arrow "dirty" w16 (.load d))
+                          (.op "=" w16 (.arrow "preserve" w16 (.load d))
+                            (.convert .integral w16 (.num 0 i))))) .absent,
+                    .branch
+                      (.op "&&" i
+                        (.convert .integral i
+                          (.convert .unqual b (.arrow "batch" "const bool" (.load saved))))
+                        (.op "!=" i
+                          (.convert .integral u
+                            (.call "Outcome" callBatchVisit
+                              [
+                                .load m,
+                                .unary "&" "WalkState *" s,
+                                .convert .integral u (.hex 0x5d i),
+                                .convert .truth b .no,
+                                .convert .truth b .yes]))
+                          (.convert .integral u (.enumVal "COMPLETE"))))
+                      (.ret (.convert .truth b .no)) .absent])
+                (.block
+                  [
+                    .declare
+                      [
+                        .initialized "status" "Outcome"
+                          (.call "Outcome" callWalkStep
+                            [.load m, .convert .truth b .no, .unary "&" "WalkState *" s])],
+                    .branch
+                      (.op "!=" i (.convert .integral u (.load status))
+                        (.convert .integral u (.enumVal "WALK_MORE")))
+                      (.ret
+                        (.convert .truth b
+                          (.op "==" i (.convert .integral u (.load status))
+                            (.convert .integral u (.enumVal "COMPLETE")))))
+                      .absent])])]⟩
 
 def scanDequeRoutine : Program :=
   let s : Expr := (.var "s" "WalkState")
   let vDef : Expr := (.param "def" "DequeRoutine *")
   let m : Expr := (.param "m" "Machine *")
   let conditionals : Expr := (.var "conditionals" u)
-  ⟨"scan_deque_routine", b, "static ", [(.named "m" "Machine *"), (.named "def" "DequeRoutine *")],
+  let status := Expr.var "status" "Outcome"
+  ⟨"scan_deque_routine", "Outcome", "static ", [(.named "m" "Machine *"), (.named "def" "DequeRoutine *")],
     (.block
       [
         (.declare [(.named "s" "WalkState")]),
@@ -601,17 +507,12 @@ def scanDequeRoutine : Program :=
               (.load (.dot "len" sz (.dot "bytes" "RsSpan" (.dot "reader" "Reader" s))))))
           (.block
             [
-              (.branch
-                (.op "!=" i
-                  (.convert .integral u
-                    (.call "Outcome" callWalkStep
-                      [
-                        (.load m),
-                        (.convert .truth b .yes),
-                        (.unary "&" "WalkState *" s)]))
-                  (.convert .integral u (.enumVal "WALK_MORE")))
-                (.ret (.convert .truth b .no))
-                .absent),
+              .declare [.initialized "status" "Outcome"
+                (.call "Outcome" callWalkStep
+                  [.load m, .convert .truth b .yes, .unary "&" "WalkState *" s])],
+              .branch (.op "!=" i (.convert .integral u (.load status))
+                (.convert .integral u (.enumVal "WALK_MORE")))
+                (.ret (.load status)) .absent,
               (.branch
                 (.op ">" i (.load (.dot "loops" u s)) (.load (.arrow "repeats" u (.load vDef))))
                 (.eval (.op "=" u (.arrow "repeats" u (.load vDef)) (.load (.dot "loops" u s))))
@@ -624,7 +525,7 @@ def scanDequeRoutine : Program :=
                 (.op ">" i (.load conditionals) (.load (.arrow "conditionals" u (.load vDef))))
                 (.eval (.op "=" u (.arrow "conditionals" u (.load vDef)) (.load conditionals)))
                 .absent)])),
-        (.ret (.convert .truth b .yes))])⟩
+        (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE")))])⟩
 
 /-- A newly declared array starts full. Unlike its variable-width
 prefix, its occupancy is a property of the bank, not the element. -/
@@ -665,16 +566,17 @@ def directory : DirectoryRules where
 def DirectoryRules.bankType (p : DirectoryRules) := s!"DequeBank[{p.banks}]"
 def DirectoryRules.routineType (p : DirectoryRules) := s!"DequeRoutine[{p.routines}]"
 
-def DirectoryRules.layout (directory : DirectoryRules) : Program :=
+def DirectoryRules.layoutWith (directory : DirectoryRules) (rules : BatchRules) : Program :=
   let m : Expr := (.param "m" "Machine *")
   let r : Expr := (.param "r" "Reader *")
   let count : Expr := (.var "count" u)
-  let contribution : Expr := (.var "contribution" w32)
+  let header : Expr := .var "header" "RsDirectoryHeader"
   let d : Expr := (.var "d" "Deques *")
   let size : Expr := (.param "size" "unsigned int *")
   let vI : Expr := (.var "i" w32)
   let code : Expr := (.var "code" w32)
   let cap : Expr := (.var "cap" w32)
+  let cursors : Expr := (.var "cursors" u)
   let array : Expr := (.var "array" b)
   let vVariable : Expr := (.var "variable" b)
   let width : Expr := (.var "width" u)
@@ -683,19 +585,50 @@ def DirectoryRules.layout (directory : DirectoryRules) : Program :=
     (.block
       [
         (.declare [(.initialized "d" "Deques *" (.load (.arrow "deques" "Deques *" (.load m))))]),
-        (.declare [(.named "count" u)]),
-        (.declare [(.named "contribution" w32)]),
-        (.branch
+        .declare [.named "header" "RsDirectoryHeader"],
+        .branch
           (.op "||" i
             (.unary "!" i
-              (.call b callReadDequeHeader
+              (.call b callRsDirectoryHeader [.load r, .unary "&" "RsDirectoryHeader *" header]))
+            (.unary "!" i
+              (.call b callDebit
                 [
-                  (.load r),
-                  (.unary "&" "unsigned int *" count),
-                  (.unary "&" "uint32_t *" contribution)]))
-            (.unary "!" i (.call b callDebit [(.load m), (.convert .integral sz (.load count))])))
-          (.ret (.convert .truth b .no))
-          .absent),
+                  .load m,
+                  .convert .integral sz
+                    (.op "+" u (.load (.dot "regions" u header)) (.load (.dot "routines" u header)))])))
+          (.ret (.convert .truth b .no)) .absent,
+        .eval (.op "=" u (.arrow "routine_count" u (.load d)) (.load (.dot "routines" u header))),
+        .declare [.initialized "count" u (.load (.dot "regions" u header))],
+        .branch (.unary "!" i (.load count))
+          (.block
+            [
+              .eval (.op "=" u (.arrow "count" u (.load d)) (.convert .integral u (.num 1 i))),
+              .eval
+                (.op "=" "uint16_t *" (.arrow "default_lengths" "uint16_t *" (.load d))
+                  (.op "+" "uint16_t *"
+                    (.convert .array "uint16_t *"
+                      (.arrow "length" "uint16_t[1015]"
+                        (.load (.arrow "w" "RsWorkspace *" (.load m)))))
+                    (.enumVal "RS_REGISTERS"))),
+              .eval
+                (.op "=" "DequeBank"
+                  (.index "DequeBank"
+                    (.convert .array "DequeBank *" (.arrow "banks" directory.bankType (.load d)))
+                    (.num 0 i))
+                  (.load
+                    (.literal "DequeBank"
+                      (.init "DequeBank"
+                        [
+                          .zero w32,
+                          .designator ".capacity" (.convert .integral w32 (.enumVal "RS_STACK_LIMIT")),
+                          .zero w32,
+                          .zero w32,
+                          .designator ".width" (.convert .integral u (.enumVal "RS_VALUE_BYTES")),
+                          .designator ".stride" (.convert .integral u (.enumVal "RS_VALUE_BYTES"))])))),
+              .eval
+                (.op "=" u (.unary "*" u (.load size))
+                  (.convert .integral u (.enumVal "RS_DEQUE_BYTES"))),
+              .ret (.convert .truth b .yes)]) .absent,
         (.eval (.op "=" u (.arrow "count" u (.load d)) (.load count))),
         (.eval (.op "=" u (.unary "*" u (.load size)) (.convert .integral u (.num directory.initialBytes i)))),
         (.forLoop
@@ -713,6 +646,26 @@ def DirectoryRules.layout (directory : DirectoryRules) : Program :=
                   (.unary "!" i (.load cap)))
                 (.ret (.convert .truth b .no))
                 .absent),
+              (.declare [(.initialized "cursors" u (.op ">>" w32 (.load code) (.num 12 i)))]),
+              (.eval (.update "&=" w32 w32 code (.convert .integral w32 (.hex 0xfff i)))),
+              (.branch
+                (.op ">" i
+                  (.load cursors)
+                  (.op "-" u
+                    (.convert .integral u (.num rules.maxCursors i))
+                    (.load (.arrow "cursor_count" u (.load d)))))
+                (.ret (.convert .truth b .no))
+                .absent),
+              (.eval
+                (.call "void *" callMemset
+                  [
+                    (.convert .bit "void *"
+                      (.op "+" "uint8_t *"
+                        (.convert .array "uint8_t *" (.arrow "cursor_banks" rules.bindingType (.load d)))
+                        (.load (.arrow "cursor_count" u (.load d))))),
+                    (.convert .integral i (.load vI)),
+                    (.convert .integral "unsigned long" (.load cursors))])),
+              (.eval (.update "+=" u u (.arrow "cursor_count" u (.load d)) (.load cursors))),
               (.declare
                 [
                   (.initialized "array" b
@@ -788,105 +741,101 @@ def DirectoryRules.layout (directory : DirectoryRules) : Program :=
                 (.update "+=" u u (.unary "*" u (.load size)) (.op "*" u (.load cap) (.load stride))))])),
         (.ret (.convert .truth b .yes))])⟩
 
-def DirectoryRules.definitions (directory : DirectoryRules) : Program :=
-  let r : Expr := (.param "r" "Reader *")
-  let count : Expr := (.var "count" w32)
-  let m : Expr := (.param "m" "Machine *")
-  let defs : Expr := (.param "defs" "DequeRoutine *")
-  let vI : Expr := (.var "i" w32)
-  let size : Expr := (.var "size" w32)
-  ⟨"deque_definitions", b, "static ", [
-      (.named "m" "Machine *"),
-      (.named "r" "Reader *"),
-      (.mk "defs" "DequeRoutine *" none (some "MAX_ROUTINES") false)],
-    (.block
+def DirectoryRules.layout (directory : DirectoryRules) := directory.layoutWith batchRules
+
+def DirectoryRules.ranges (directory : DirectoryRules) : Program :=
+  let idx : Expr := .var "i" u
+  let count : Expr := .param "count" u
+  let r : Expr := .param "r" "Reader *"
+  let field := Expr.var "field" w32
+  let ext := Expr.var "ext" w8
+  let results := Expr.var "results" i
+  let mask := Expr.var "mask" i
+  let defn := Expr.index "DequeRoutine" (.load (.param "defs" "DequeRoutine *")) (.load idx)
+  let arity := Expr.dot "arity" w8 defn
+  let returns := Expr.dot "returns" w16 defn
+  let small := fun (x : Expr) => Expr.convert .integral i (.load x)
+  let digit := fun (n : Nat) => Expr.convert .integral w32 (.num n)
+  let read := fun (x : Expr) => Expr.unary "!" i
+    (.call b callRsByte [.load r,.unary "&" "uint8_t *" x])
+  let fail := Stmt.ret (.convert .truth b .no)
+  let store := fun (x : Expr) => Stmt.eval (.op "=" w16 returns (.convert .integral w16 x))
+  let defs : Expr := .param "defs" "DequeRoutine *"
+  ⟨"rs_directory_ranges", b, "static inline ", [.named "r" "Reader *", .named "defs" "DequeRoutine *", .named "count" u],
+    .block
       [
-        (.declare [(.named "count" w32)]),
-        (.branch
-          (.op "||" i
-            (.op "||" i
-              (.unary "!" i (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" count)]))
-              (.op ">" i (.load count) (.convert .integral w32 (.enumVal "MAX_ROUTINES"))))
-            (.unary "!" i (.call b callDebit [(.load m), (.convert .integral sz (.load count))])))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.eval
-          (.op "=" "const DequeRoutine *"
-            (.arrow "routines" "const DequeRoutine *" (.load (.arrow "deques" "Deques *" (.load m))))
-            (.convert .noop "const DequeRoutine *" (.load defs)))),
-        (.eval
-          (.op "=" u
-            (.arrow "routine_count" u (.load (.arrow "deques" "Deques *" (.load m))))
-            (.load count))),
-        (.forLoop
-          (.declare [(.initialized "i" w32 (.convert .integral w32 (.num directory.first i)))])
-          (.op "<" i (.load vI) (.load count))
-          (.unary "++" w32 vI)
+        .forLoop (.declare [.initialized "i" u (.convert .integral u (.num directory.first i))])
+          (.op "<" i (.load idx) (.load count)) (.unary "++" u idx)
           (.block
             [
-              (.declare [(.named "size" w32)]),
-              (.branch
-                (.op "||" i
-                  (.unary "!" i (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" size)]))
-                  (.group
-                    (.op "&&" i
-                      (.op "==" i (.load vI) (.convert .integral w32 (.num directory.first i)))
-                      (.unary "!" i (.load size)))))
-                (.ret (.convert .truth b .no))
-                .absent),
-              (.eval
-                (.op "=" sz
-                  (.dot "len" sz
-                    (.dot "body" "RsSpan" (.index "DequeRoutine" (.load defs) (.load vI))))
-                  (.convert .integral sz (.load size))))])),
-        (.forLoop
-          (.declare [(.initialized "i" w32 (.convert .integral w32 (.num directory.first i)))])
-          (.op "<" i (.load vI) (.load count))
-          (.unary "++" w32 vI)
+              .declare [.named "field" w32],
+              .branch (.op "||" i
+                (.unary "!" i (.call b callRsUleb32 [.load r, .unary "&" "uint32_t *" field]))
+                (.group (.op "&&" i (.unary "!" i (.load idx))
+                  (.op "<" i (.load field) (digit 16))))) fail .absent,
+              .eval (.op "=" sz (.dot "len" sz (.dot "body" "RsSpan" defn))
+                (.convert .integral sz (.op "/" w32 (.load field) (digit 16)))),
+              .eval (.op "=" w8 arity (.convert .integral w8 (.op "%" w32 (.load field) (digit 16)))),
+              store (.num 0),
+              .branch (.op "==" i (small arity) (.num 15)) (.block [
+                .declare [.named "ext" w8],
+                .branch (.op "||" i (read ext) (.op "<" i (small ext) (.num 15))) fail .absent,
+                .eval (.op "=" w8 arity (.convert .integral w8 (.op "%" i (small ext) (.num 16)))),
+                .declare [.initialized "results" i (.op "/" i (small ext) (.num 16))],
+                .branch (.op "<" i (.load results) (.num 15))
+                  (store (.op "-" i (.group (.op "<<" i (.num 1) (.load results))) (.num 1)))
+                  (.block [
+                    .declare [.named "lo" w8, .named "hi" w8],
+                    .branch (.op "||" i (read (.var "lo" w8)) (read (.var "hi" w8))) fail .absent,
+                    .declare [.initialized "mask" i (.op "+" i (small (.var "lo" w8))
+                      (.op "*" i (.num 256) (small (.var "hi" w8))))],
+                    .branch (.op "||" i (.op ">=" i (.load mask) (.num 32768))
+                      (.group (.op "&&" i (.op "!=" i (.load mask) (.num 32767))
+                        (.unary "!" i (.group (.op "&" i (.load mask)
+                          (.group (.op "+" i (.load mask) (.num 1))))))))) fail .absent,
+                    store (.load mask)])]) .absent]),
+        .forLoop (.declare [.initialized "i" u (.convert .integral u (.num directory.first i))])
+          (.op "<" i (.load idx) (.load count)) (.unary "++" u idx)
           (.block
             [
-              (.branch
+              .branch
                 (.unary "!" i
                   (.load
                     (.dot "len" sz
-                      (.dot "body" "RsSpan" (.index "DequeRoutine" (.load defs) (.load vI))))))
-                (.block
-                  [
-                    (.eval
-                      (.op "=" "DequeRoutine"
-                        (.index "DequeRoutine" (.load defs) (.load vI))
-                        (.load
-                          (.index "DequeRoutine"
-                            (.load defs)
-                            (.op "-" w32 (.load vI) (.convert .integral w32 (.num directory.lookback i))))))),
-                    .next])
-                .absent),
-              (.branch
-                (.op "||" i
+                      (.dot "body" "RsSpan" (.index "DequeRoutine" (.load defs) (.load idx))))))
+                (.eval
+                  (.op "=" "RsSpan"
+                    (.dot "body" "RsSpan" (.index "DequeRoutine" (.load defs) (.load idx)))
+                    (.load
+                      (.dot "body" "RsSpan"
+                        (.index "DequeRoutine" (.load defs)
+                          (.op "-" u (.load idx) (.convert .integral u (.num directory.lookback i))))))))
+                (.branch
                   (.unary "!" i
                     (.call b callRsTake
                       [
-                        (.load r),
-                        (.load
+                        .load r,
+                        .load
                           (.dot "len" sz
-                            (.dot "body" "RsSpan" (.index "DequeRoutine" (.load defs) (.load vI))))),
-                        (.unary "&" "RsSpan *"
-                          (.dot "body" "RsSpan" (.index "DequeRoutine" (.load defs) (.load vI))))]))
-                  (.unary "!" i
-                    (.call b callScanDequeRoutine
-                      [
-                        (.load m),
-                        (.unary "&" "DequeRoutine *" (.index "DequeRoutine" (.load defs) (.load vI)))])))
-                (.ret (.convert .truth b .no))
-                .absent)])),
-        (.ret (.convert .truth b .yes))])⟩
+                            (.dot "body" "RsSpan" (.index "DequeRoutine" (.load defs) (.load idx)))),
+                        .unary "&" "RsSpan *"
+                          (.dot "body" "RsSpan" (.index "DequeRoutine" (.load defs) (.load idx)))]))
+                  (.ret (.convert .truth b .no)) .absent)]),
+        .ret (.convert .truth b .yes)]⟩
 
-def runDequeProgram : Program :=
+def BatchRules.run (rules : BatchRules) : Program :=
   let program : Expr := (.param "program" "RsSpan")
   let m : Expr := (.param "m" "Machine *")
   let d : Expr := (.var "d" "Deques")
   let reader : Expr := (.var "reader" "Reader")
+  let idx := Expr.var "i" u
+  let routine := Expr.var "routine" "Outcome"
   let defs : Expr := (.var "defs" directory.routineType)
+  let copyDepth := fun (name : String) =>
+    let depth := fun (j : Expr) =>
+      Expr.dot name u (.index "DequeRoutine" (.convert .array "DequeRoutine *" defs) j)
+    Stmt.eval (.op "=" u (depth (.load idx))
+      (.load (depth (.op "-" u (.load idx) (.convert .integral u (.num 1))))))
   let main : Expr := (.var "main" "RsSpan")
   let status : Expr := (.var "status" "Outcome")
   let cursorBytes : Expr := (.var "cursor_bytes" sz)
@@ -926,32 +875,75 @@ def runDequeProgram : Program :=
                   (.zero u),
                   (.zero u),
                   (.zero u),
+                  (.zero "uint16_t *"),
                   (.zero "uint8_t *"),
                   (.zero "const DequeRoutine *"),
-                  (.zero "uint8_t *")]))]),
+                  (.zero "uint8_t *"),
+                  (.zero rules.bindingType),
+                  (.zero u),
+                  (.zero "ReturnFrame *"),
+                  (.zero "RegisterShadow *"),
+                  (.zero w16),
+                  (.zero w16)]))]),
         (.declare [(.mk "defs" directory.routineType none (some "MAX_ROUTINES") false)]),
         (.eval (.op "=" "Deques *" (.arrow "deques" "Deques *" (.load m)) (.unary "&" "Deques *" d))),
         (.declare [(.named "main" "RsSpan")]),
-        (.branch
+        .branch
           (.op "||" i
             (.op "||" i
               (.unary "!" i
                 (.call b callDequeLayout
                   [
-                    (.load m),
-                    (.unary "&" "Reader *" reader),
-                    (.unary "&" "unsigned int *" (.dot "bank_bytes" u d))]))
+                    .load m,
+                    .unary "&" "Reader *" reader,
+                    .unary "&" "unsigned int *" (.dot "bank_bytes" u d)]))
               (.unary "!" i
-                (.call b callDequeDefinitions
-                  [(.load m), (.unary "&" "Reader *" reader), (.convert .array "DequeRoutine *" defs)])))
+                (.call b callRsDirectoryRanges
+                  [
+                    .unary "&" "Reader *" reader,
+                    .convert .array "DequeRoutine *" defs,
+                    .load (.dot "routine_count" u d)])))
             (.unary "!" i
               (.call b callRsTake
                 [
-                  (.unary "&" "Reader *" reader),
-                  (.op "-" sz (.load (.dot "len" sz program)) (.load (.dot "pos" sz reader))),
-                  (.unary "&" "RsSpan *" main)])))
-          (.ret (.convert .truth b .no))
-          .absent),
+                  .unary "&" "Reader *" reader,
+                  .op "-" sz (.load (.dot "len" sz program)) (.load (.dot "pos" sz reader)),
+                  .unary "&" "RsSpan *" main]))) (.ret (.convert .truth b .no)) .absent,
+        .eval
+          (.op "=" "const DequeRoutine *" (.dot "routines" "const DequeRoutine *" d)
+            (.convert .noop "const DequeRoutine *" (.convert .array "DequeRoutine *" defs))),
+        .forLoop (.declare [.initialized "i" u (.convert .integral u (.num 0 i))])
+          (.op "<" i (.load idx) (.load (.dot "routine_count" u d))) (.unary "++" u idx)
+          (.block
+            [
+              .branch
+                (.op "&&" i (.load idx)
+                  (.op "==" i
+                    (.load
+                      (.dot "data" "const uint8_t *"
+                        (.dot "body" "RsSpan"
+                          (.index "DequeRoutine" (.convert .array "DequeRoutine *" defs) (.load idx)))))
+                    (.load
+                      (.dot "data" "const uint8_t *"
+                        (.dot "body" "RsSpan"
+                          (.index "DequeRoutine" (.convert .array "DequeRoutine *" defs)
+                            (.op "-" u (.load idx) (.convert .integral u (.num 1 i)))))))))
+                (.block [copyDepth "repeats", copyDepth "conditionals", .next]) .absent,
+              .declare
+                [
+                  .initialized "routine" "Outcome"
+                    (.call "Outcome" callScanDequeRoutine
+                      [
+                        .load m,
+                        .unary "&" "DequeRoutine *"
+                          (.index "DequeRoutine" (.convert .array "DequeRoutine *" defs) (.load idx))])],
+              .branch
+                (.op "!=" i (.convert .integral u (.load routine))
+                  (.convert .integral u (.enumVal "COMPLETE")))
+                (.ret
+                  (.convert .truth b
+                    (.op "==" i (.convert .integral u (.load routine))
+                      (.convert .integral u (.enumVal "SUCCESS_MARKER"))))) .absent]),
         (.declare
           [
             (.initialized "status" "Outcome"
@@ -991,12 +983,9 @@ def runDequeProgram : Program :=
           [
             (.initialized "cursor_bytes" sz
               (.op "*" "unsigned long"
-                (.sizeOfTy w32)
-                (.convert .integral "unsigned long" (.load (.dot "max_cursors" u d)))))]),
-        (.declare
-          [
-            (.initialized "size" sz
-              (.op "+" sz (.load cursorBytes) (.convert .integral sz (.load (.dot "bank_bytes" u d)))))]),
+                (.sizeOfTy rules.cursorType)
+                (.convert .integral "unsigned long" (.load (.dot "cursor_count" u d)))))]),
+        (.declare [(.initialized "size" sz (.convert .integral sz (.load (.dot "bank_bytes" u d))))]),
         (.declare [(.initialized "w" "RsWorkspace *" (.load (.arrow "w" "RsWorkspace *" (.load m))))]),
         (.declare
           [
@@ -1044,30 +1033,34 @@ def runDequeProgram : Program :=
                 .absent),
               (.eval (.op "=" "uint8_t *" storage (.load owned)))])
           .absent),
-        (.eval (.op "=" "uint8_t *" (.dot "ages" "uint8_t *" d) (.load storage))),
         (.eval
-          (.op "=" "uint8_t *"
-            (.dot "arena" "uint8_t *" d)
-            (.op "+" "uint8_t *" (.load storage) (.load cursorBytes)))),
+          (.op "=" "uint8_t *" (.dot "ages" "uint8_t *" d)
+            (.cast .bit "uint8_t *"
+              (.unary "&" "uint16_t (*)[1000]" (.arrow "order" "uint16_t[1000]" (.load w)))))),
+        (.branch
+          (.load cursorBytes)
+          (.eval
+            (.call "void *" callMemset
+              [
+                (.convert .bit "void *" (.load (.dot "ages" "uint8_t *" d))),
+                (.num rules.clearByte i),
+                (.load cursorBytes)]))
+          .absent),
+        (.eval (.op "=" "uint8_t *" (.dot "arena" "uint8_t *" d) (.load storage))),
         (.declare
           [
             (.initialized "ok" b
               (.convert .truth b
                 (.op "&&" i
-                  (.op "==" i
-                    (.convert .integral u
-                      (.call "Outcome" callWalk
-                        [
-                          (.load m),
-                          (.load main),
-                          (.convert .truth b .no)]))
-                    (.convert .integral u (.enumVal "COMPLETE")))
+                  (.convert .integral i (.call b callRunDequeMain [.load m,.load main]))
                   (.op "==" i
                     (.load (.dot "pos" sz (.arrow "stream" "Reader" (.load m))))
                     (.load
                       (.dot "len" sz (.dot "bytes" "RsSpan" (.arrow "stream" "Reader" (.load m)))))))))]),
         (.eval (.call "void" callFree [(.convert .bit "void *" (.load owned))])),
         (.ret (.load ok))])⟩
+
+def runDequeProgram := batchRules.run
 
 def programs := [
   callDequeRoutine,
@@ -1076,7 +1069,9 @@ def programs := [
   batchRules.frame,
   scanDequeRoutine,
   directory.layout,
-  directory.definitions,
+  directory.ranges,
   runDequeProgram]
+
+def sourcePrograms := programs.filter (·.name != directory.ranges.name)
 
 end RegScript.RestrictedC.Verifier.Batch

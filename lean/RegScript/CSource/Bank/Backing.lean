@@ -8,7 +8,7 @@ open BankStorage
 calculation. Its 32-bit product names the full slot in the arena, even
 when a write wraps past the last physical slot. -/
 theorem slot_backed {t : Table} {bytes : Nat} {d : Descriptor} {forward : Nat}
-    (valid : t.valid) (fits : t.fits bytes) (bound : bytes ≤ 520000)
+    (valid : t.valid) (fits : t.fits bytes) (bound : bytes ≤ 522000)
     (member : d ∈ t.banks) (live : forward ≤ d.shape.capacity) :
     let i := Deque.indexCode.eval d.first.toUInt32 forward.toUInt32 d.shape.capacity.toUInt32
     let start := slotCode.eval d.offset.toUInt32.toNat d.shape.stride.toUInt32.toNat i.toNat
@@ -38,7 +38,7 @@ theorem slot_backed {t : Table} {bytes : Nat} {d : Descriptor} {forward : Nat}
 /-- A borrow records the length now. For variable slots, the two
 length bytes and the entire saved payload fit before the slot end. -/
 theorem borrow_backed {t : Table} {bytes : Nat} {d : Descriptor} {forward : Nat}
-    (valid : t.valid) (fits : t.fits bytes) (bound : bytes ≤ 520000)
+    (valid : t.valid) (fits : t.fits bytes) (bound : bytes ≤ 522000)
     (member : d ∈ t.banks) (live : forward < d.count) :
     let part := borrowAt t.arena d forward
     let start := slotBase d.offset d.shape.stride (Deque.index d.first forward d.shape.capacity)
@@ -74,7 +74,7 @@ theorem borrow_backed {t : Table} {bytes : Nat} {d : Descriptor} {forward : Nat}
 /-- Every span placed in the parts array fits the original arena.
 This also covers an empty payload at the very end of an allocation. -/
 theorem capture_backed {t next : Table} {bytes id n : Nat} {parts : List Borrow}
-    (valid : t.valid) (fits : t.fits bytes) (bound : bytes ≤ 520000)
+    (valid : t.valid) (fits : t.fits bytes) (bound : bytes ≤ 522000)
     (ok : t.capture id n = some (parts,next)) :
     ∀ part ∈ parts, part.address + part.len ≤ bytes := by
   simp only [Table.capture,bind,Option.bind_eq_some_iff] at ok

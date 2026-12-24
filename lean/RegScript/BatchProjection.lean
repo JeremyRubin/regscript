@@ -26,72 +26,50 @@ open Projection
 
 structure Projection (view : σ → τ) (e : Effects σ) (f : Effects τ) : Prop where
   debit : ∀ n s,(e.debit n s).map view = f.debit n (view s)
+  move : ∀ selector n s,(e.move selector n s).map (pair view) = f.move selector n (view s)
   peek : ∀ id age s,e.peek id age s = f.peek id age (view s)
   write : ∀ dst v s,(e.write dst v s).map view = f.write dst v (view s)
   dispatch : ∀ s,view (e.dispatch s) = f.dispatch (view s)
-  call : ∀ id ord s,(e.call id ord s).map view = f.call id ord (view s)
+  call : ∀ id s,(e.call id s).map view = f.call id (view s)
 
 variable {view : σ → τ} {e : Effects σ} {f : Effects τ} (rel : Projection view e f)
 include rel
 
-private theorem project_load (banks : Bytes) (dest : Nat) (ages : List Nat) (s : σ) (a : Arg) :
-    (load e banks dest ages s a).map (pair view) = load f banks dest ages (view s) a := by
-  have save (v : Bytes) (cs : List Nat) :
-      ((e.debit (1 + (v.length+7)/8) s).bind (fun paid =>
-        (e.write dest v paid).map (cs,·))).map (pair view) =
-        (f.debit (1 + (v.length+7)/8) (view s)).bind (fun paid => (f.write dest v paid).map (cs,·)) := by
-    apply bindMap view _ (rel.debit _ _)
-    intro paid
-    rw [← rel.write dest v paid]
-    cases e.write dest v paid <;> rfl
+private theorem project_load (banks : Bytes) (dest : Nat) (s : σ) (a : Arg) :
+    (load e banks dest s a).map view = load f banks dest (view s) a := by
   cases a with
-  | literal v => simpa [load,Option.map_eq_bind,Function.comp_def,bind,pure] using save v ages
-  | fromBank slot n =>
-    simp only [load,rel.peek]
-    cases h : banks[slot]? with
+  | literal v => exact bindMap view _ (rel.debit _ s) (rel.write dest v)
+  | fromBank selector n =>
+    simp only [load]
+    cases banks[(selector-1)/2]? with
     | none => rfl
     | some id =>
-      cases h' : ages[slot]? with
+      simp only [bind,Option.bind_some]
+      apply bindMap (pair view) _ (rel.move _ _ _)
+      rintro ⟨age,st⟩
+      simp only [pair,rel.peek]
+      cases f.peek id.toNat age (view st) with
       | none => rfl
-      | some old =>
-        by_cases ok : 0 ≤ nextAge old n
-        · simp only [bind,Option.bind_some,guard,ok,if_true,pure]
-          cases f.peek id.toNat (nextAge old n).toNat (view s) with
-          | none => rfl
-          | some v => simpa [Option.map_eq_bind,Function.comp_def,bind,pure] using save v (ages.set slot (nextAge old n).toNat)
-        · simp [guard,ok,failure,bind]
+      | some v => exact bindMap view _ (rel.debit _ st) (rel.write dest v)
 
-private theorem project_args (banks : Bytes) (args : List Arg) (dest : Nat) (ages : List Nat) (s : σ) :
-    (loadArgs e banks args dest ages s).map (pair view) = loadArgs f banks args dest ages (view s) := by
-  induction args generalizing dest ages s with
+theorem project_args (banks : Bytes) (args : List Arg) (dest : Nat) (s : σ) :
+    (loadArgs e banks args dest s).map view = loadArgs f banks args dest (view s) := by
+  induction args generalizing dest s with
   | nil => rfl
-  | cons a args ih =>
-    exact bindMap (pair view) _ (project_load rel banks dest ages s a)
-      (fun (cs,st) => ih (dest+1) cs st)
+  | cons a args ih => exact bindMap view _ (project_load rel banks dest s a) (ih (dest+1))
 
-private theorem project_record (banks : Bytes) (ord : Nat) (call : Call) (ages : List Nat) (s : σ) :
-    (invoke e banks ord call ages s).map (pair view) = invoke f banks ord call ages (view s) := by
+private theorem project_record (banks : Bytes) (call : Call) (s : σ) :
+    (invoke e banks call s).map view = invoke f banks call (view s) := by
   unfold invoke
   apply bindMap view _ (rel.debit _ _)
   intro paid
   rw [← rel.dispatch]
-  exact bindMap (pair view) _ (project_args rel banks call.arguments 0 ages (e.dispatch paid)) (fun (cs,st) =>
-    bindMap view _ (rel.call _ _ st) (fun _ => rfl))
-
-private theorem project_visit (banks : Bytes) (ord : Nat) (calls : List Call) (ages : List Nat) (s : σ) :
-    (visit e banks ord calls ages s).map view = visit f banks ord calls ages (view s) := by
-  induction calls generalizing ages s with
-  | nil => rfl
-  | cons c calls ih =>
-    exact bindMap (pair view) _ (project_record rel banks ord c ages s)
-      (fun (cs,st) => ih cs st)
+  exact bindMap view _ (project_args rel banks call.arguments 0 (e.dispatch paid)) (rel.call _)
 
 theorem project_execute (b : Batch) (s : σ) : (execute e b s).map view = execute f b (view s) := by
   unfold execute
-  apply bindMap view _ (rel.debit _ _)
-  intro paid
-  apply fold
-  intro st ord
-  exact bindMap view _ (rel.debit _ st) (project_visit rel b.banks ord b.records _)
+  induction b.records generalizing s with
+  | nil => rfl
+  | cons c calls ih => exact bindMap view _ (project_record rel b.banks c s) ih
 
 end RegScript.ReleaseBatch

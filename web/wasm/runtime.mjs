@@ -48,14 +48,15 @@ const reasons = [
   "The browser host could not allocate or frame this input.",
 ];
 
-// Snapshot in debug.c stores register and flat-stack spans before the bank previews.
+// Snapshot in debug.c stores register and flat-stack spans, 64 bank previews and cursor ages.
 function readSnapshot(vm, memory) {
   const address = vm.play_snapshot();
-  const words = new Uint32Array(memory.buffer, address, 14);
+  const words = new Uint32Array(memory.buffer, address, 15);
   const [stage, offset, previousOffset, step, spent, remaining, dispatches, hashCalls, hashBlocks,
-    streamOffset, mainDepth, altDepth, ordinal, bankCount] = words;
+    streamOffset, mainDepth, altDepth, ordinal, bankCount, cursorCount] = words;
   const mainStart = 2 * 15, altStart = mainStart + 2 * 3, bankStart = altStart + 2 * 3;
-  const spans = new Uint32Array(memory.buffer, address + words.byteLength, bankStart + 7 * bankCount);
+  const cursorStart = bankStart + 7 * 64;
+  const spans = new Uint32Array(memory.buffer, address + words.byteLength, cursorStart + 2 * cursorCount);
   function values(first, count) {
     return Array.from({length: count}, (_, i) => {
       const index = first + 2 * i;
@@ -70,10 +71,14 @@ function readSnapshot(vm, memory) {
     const count = spans[offset];
     return {count, newest: values(offset + 1, Math.min(3, count))};
   });
+  const cursors = Array.from({length: cursorCount}, (_, id) => {
+    const offset = cursorStart + 2 * id;
+    return {bank: spans[offset], age: spans[offset + 1]};
+  });
   return {phase, paused: stage === 4, offset: nullable(offset), previousOffset: nullable(previousOffset),
     step, spent, remaining, dispatches, hashCalls, hashBlocks, streamOffset, mainDepth, altDepth,
     ordinal: nullable(ordinal), registers: stage >= 3 ? values(0, 15) : [],
-    banks, mainTop: values(mainStart, Math.min(3, mainDepth)), altTop: values(altStart, Math.min(3, altDepth))};
+    banks, cursors, mainTop: values(mainStart, Math.min(3, mainDepth)), altTop: values(altStart, Math.min(3, altDepth))};
 }
 
 function debugBoundary(execute, read, target, witnessBytes, streamLength, deque) {

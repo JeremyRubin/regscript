@@ -8,11 +8,37 @@ can recur in different experiments.
 [Current Register Script draft](../register-script.md) ·
 [Replay guide](../demo/README.md)
 
+## Program sizes
+
+Across 54 signed examples the raw programs total **8,791 bytes**.
+Compressing each program in its own level-20 Zstd frame totals **8,607
+bytes**. The compact encoder produces 14 smaller funded items. Using
+those items and keeping the other 40 programs raw totals **8,155 bytes**.
+These totals count the program item alone, including the compact
+selector where present. They exclude the witness length prefix and
+other witness items. Each example counts once, including examples
+that share a verifier. The corpus gives no estimate of usage frequency.
+
+[Per-example sizes](program-sizes.csv) leave the compact column blank
+when the encoder returns no candidate. The selected column requires a
+smaller item and adequate transaction funding. The script checks both
+decoders against the original bytes. To reproduce the measurements
+from the repository root, run `python3 studies/program_sizes.py` with
+Python 3.14, Zstd 1.5.7 and the signed example dependencies.
+
+For the corresponding work charges, see the [packed leaf timing
+studies](pricing/README.md#current-packed-leaf). The signed replay
+checks the native receipt for each raw program. The [Lean replay](../lean/check_spends.py)
+also checks every smaller compact presentation against its own funding.
+
+## Design studies
+
 | Design question | Study |
 | --- | --- |
 | Can a smaller register language define the opcode semantics? | [RegScript Base and C equivalence](regscript-base.md) |
 | Which primitives can express the complete FIPS verifier, and how large are the resulting spends? | [Opcode and program comparison](opcode-design-space.md) |
 | How small can the verifier get in compressed stack Script? | [Compact stack programs and signed transactions](compact-fips205.md) |
+| How did the flat and result-tape leaves work? | [Historical RegScript profiles](historical-profiles.md) |
 | What changes when operations can name registers? | [Batched register verifier](register-leaf-experiment.md) |
 | How much do sequential reads and local storage save? | [Witness layout and locals](witness-stream-and-locals.md) |
 | How do scalar loops compare with vector instructions? | [Scalar chains, vector maps and the indexed-byte experiment](chain-vectorization.md) |

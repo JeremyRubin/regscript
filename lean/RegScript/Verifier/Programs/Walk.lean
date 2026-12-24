@@ -3,25 +3,21 @@ import RegScript.Verifier.Programs.Admission
 
 namespace RegScript.RestrictedC.Verifier.Walk
 
-private def callCallDequeRoutine : Expr :=
-  (.convert .function "_Bool (*)(Machine *, const DequeRoutine *, unsigned int, unsigned int)"
-    (.fn "call_deque_routine" "_Bool (Machine *, const DequeRoutine *, unsigned int, unsigned int)"))
+private def callBatchVisit : Expr :=
+  .convert .function "Outcome (*)(Machine *, WalkState *, unsigned int, _Bool, _Bool)"
+    (.fn "batch_visit" "Outcome (Machine *, WalkState *, unsigned int, _Bool, _Bool)")
+
 private def callChargeRepeat : Expr :=
   (.convert .function "_Bool (*)(Machine *, uint8_t)"
     (.fn "charge_repeat" "_Bool (Machine *, uint8_t)"))
 private def callDebit : Expr :=
   (.convert .function "_Bool (*)(Machine *, size_t)" (.fn "debit" "_Bool (Machine *, size_t)"))
-private def callDequeBatch : Expr :=
-  (.convert .function "_Bool (*)(Machine *, WalkState *, _Bool)"
-    (.fn "deque_batch" "_Bool (Machine *, WalkState *, _Bool)"))
 private def callEnterBranch : Expr :=
   (.convert .function "_Bool (*)(Machine *, Reader *, Frame *, uint8_t, uint64_t, uint64_t, _Bool)"
     (.fn "enter_branch" "_Bool (Machine *, Reader *, Frame *, uint8_t, uint64_t, uint64_t, _Bool)"))
 private def callEnterRepeat : Expr :=
   (.convert .function "void (*)(Machine *, Reader *, Frame *, uint8_t *, uint8_t, uint8_t, _Bool)"
     (.fn "enter_repeat" "void (Machine *, Reader *, Frame *, uint8_t *, uint8_t, uint8_t, _Bool)"))
-private def callIsDequePolicyMarker : Expr :=
-  (.convert .function "_Bool (*)(unsigned int)" (.fn "is_deque_policy_marker" "_Bool (unsigned int)"))
 private def callMemset : Expr :=
   (.convert .function "void *(*)(void *, int, unsigned long)"
     (.fn "memset" "void *(void *, int, unsigned long)"))
@@ -76,9 +72,12 @@ private def callRunRoutines : Expr :=
 private def callScanBase : Expr :=
   (.convert .function "Outcome (*)(Reader *, unsigned int)"
     (.fn "scan_base" "Outcome (Reader *, unsigned int)"))
+private def callRsCursor : Expr :=
+  (.convert .function "_Bool (*)(Deques *, uint32_t, uint32_t, unsigned int *, uint64_t *)"
+    (.fn "rs_cursor" "_Bool (Deques *, uint32_t, uint32_t, unsigned int *, uint64_t *)"))
 private def callScanDequeOp : Expr :=
-  (.convert .function "_Bool (*)(Reader *, unsigned int)"
-    (.fn "scan_deque_op" "_Bool (Reader *, unsigned int)"))
+  (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int)"
+    (.fn "scan_deque_op" "_Bool (Machine *, Reader *, unsigned int)"))
 private def callScanPolicy : Expr :=
   (.convert .function "Outcome (*)(Reader *, unsigned int)"
     (.fn "scan_policy" "Outcome (Reader *, unsigned int)"))
@@ -267,24 +266,6 @@ def requiresZeroDestination : Program :=
                                 (.enumVal "P_RES1")
                                 (.label (.enumVal "P_RES2") (.ret (.convert .truth b .yes)))))))))))),
               (.fallback (.ret (.convert .truth b .no)))]))])⟩
-
-def isDequePolicyMarker : Program :=
-  let kind : Expr := (.param "kind" u)
-  ⟨"is_deque_policy_marker", b, "static ", [(.named "kind" u)],
-    (.block
-      [
-        (.ret
-          (.convert .truth b
-            (.op "||" i
-              (.op "||" i
-                (.op "||" i
-                  (.op "==" i (.load kind) (.convert .integral u (.enumVal "P_RIPEMD160")))
-                  (.op "==" i (.load kind) (.convert .integral u (.enumVal "P_SHA1"))))
-                (.op "==" i (.load kind) (.convert .integral u (.enumVal "P_HASH160"))))
-              (.group
-                (.op "&&" i
-                  (.op ">=" i (.load kind) (.convert .integral u (.enumVal "P_DEPTH")))
-                  (.op "<=" i (.load kind) (.convert .integral u (.enumVal "P_FROMALT"))))))))])⟩
 
 def scanPolicy : Program :=
   let kind : Expr := (.param "kind" u)
@@ -517,6 +498,7 @@ def enterBranch : Program :=
   let m : Expr := (.param "m" "Machine *")
   let selector : Expr := (.param "selector" w8)
   let condition : Expr := (.var "condition" "RsSpan")
+  let idx : Expr := .var "i" sz
   let enterTrue : Expr := (.var "enter_true" b)
   let f : Expr := (.param "f" "Frame *")
   let resume : Expr := (.var "resume" w32)
@@ -573,21 +555,52 @@ def enterBranch : Program :=
                     [(.load m), (.load selector), (.unary "&" "RsSpan *" condition)]))
                 (.ret (.convert .truth b .no))
                 .absent),
-              (.branch
-                (.unary "!" i (.load (.dot "len" sz condition)))
-                (.eval (.op "=" b enterTrue (.convert .truth b .no)))
+              .branch (.load (.arrow "deques" "Deques *" (.load m)))
+                (.block
+                  [
+                    .branch
+                      (.op "&&" i
+                        (.group
+                          (.op "||" i
+                            (.op "<" i (.convert .integral i (.load selector)) (.num 15 i))
+                            (.op ">=" i (.convert .integral i (.load selector)) (.hex 0x40 i))))
+                        (.op "!=" i (.load (.dot "len" sz condition))
+                          (.convert .integral sz (.num 8 i))))
+                      (.ret (.convert .truth b .no)) .absent,
+                    .eval (.op "=" b enterTrue (.convert .truth b .no)),
+                    .branch
+                      (.op "||" i (.op "<" i (.convert .integral i (.load selector)) (.hex 0x20 i))
+                        (.op ">=" i (.convert .integral i (.load selector)) (.hex 0x30 i)))
+                      (.block
+                        [
+                          .forLoop
+                            (.declare [.initialized "i" sz (.convert .integral sz (.num 0 i))])
+                            (.op "<" i (.load idx) (.load (.dot "len" sz condition)))
+                            (.unary "++" sz idx)
+                            (.eval
+                              (.update "|=" b i enterTrue
+                                (.op "!=" i
+                                    (.convert .integral i
+                                      (.convert .unqual w8
+                                        (.index "const uint8_t"
+                                          (.load (.dot "data" "const uint8_t *" condition))
+                                          (.load idx))))
+                                    (.num 0 i))))]) .absent])
                 (.branch
-                  (.op "||" i
-                    (.op "!=" i (.load (.dot "len" sz condition)) (.convert .integral sz (.num 1 i)))
-                    (.op "!=" i
-                      (.convert .integral i
-                        (.convert .unqual w8
-                          (.index "const uint8_t"
-                            (.load (.dot "data" "const uint8_t *" condition))
-                            (.num 0 i))))
-                      (.num 1 i)))
-                  (.ret (.convert .truth b .no))
-                  .absent))])
+                  (.unary "!" i (.load (.dot "len" sz condition)))
+                  (.eval (.op "=" b enterTrue (.convert .truth b .no)))
+                  (.branch
+                    (.op "||" i
+                      (.op "!=" i (.load (.dot "len" sz condition)) (.convert .integral sz (.num 1 i)))
+                      (.op "!=" i
+                        (.convert .integral i
+                          (.convert .unqual w8
+                            (.index "const uint8_t"
+                              (.load (.dot "data" "const uint8_t *" condition))
+                              (.num 0 i))))
+                        (.num 1 i)))
+                    (.ret (.convert .truth b .no))
+                    .absent))])
           .absent),
         (.eval
           (.op "=" "Frame"
@@ -646,20 +659,25 @@ def nextRepeat : Program :=
 def scanDequeOp : Program :=
   let kind : Expr := (.param "kind" u)
   let r : Expr := (.param "r" "Reader *")
+  let bank : Expr := (.var "bank" w8)
   let age : Expr := (.var "age" w8)
+  let selector : Expr := (.var "selector" w32)
   let distance : Expr := (.var "distance" w32)
-  ⟨"scan_deque_op", b, "static ", [(.named "r" "Reader *"), (.named "kind" u)],
+  let m : Expr := (.param "m" "Machine *")
+  let bound : Expr := (.var "bound" u)
+  ⟨"scan_deque_op", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "kind" u)],
     (.block
       [
+        (.declare
+          [
+            (.initialized "bank" w8
+              (.convert .integral w8 (.op "&" u (.load kind) (.convert .integral u (.num 15 i)))))]),
         (.branch
           (.op "&&" i
             (.op ">=" i (.load kind) (.convert .integral u (.hex 0xa0 i)))
-            (.unary "!" i
-              (.call b callRsTake
-                [(.load r), (.convert .integral sz (.num 1 i)), (.convert .nullPtr "RsSpan *" .null)])))
+            (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" bank)])))
           (.ret (.convert .truth b .no))
           .absent),
-        (.comment "explicit bank ID"),
         (.branch
           (.op "&&" i
             (.op "&&" i
@@ -672,314 +690,664 @@ def scanDequeOp : Program :=
           .absent),
         (.declare [(.named "age" w8)]),
         (.declare [(.named "distance" w32)]),
+        (.branch
+          (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" age)]))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.branch
+          (.op "&&" i
+            (.op ">=" i (.convert .integral i (.load age)) (.hex 0xf0 i))
+            (.op "<=" i (.convert .integral i (.load age)) (.hex 0xf7 i)))
+          (.ret
+            (.call b callRsTake
+              [(.load r), (.convert .integral sz (.num 1 i)), (.convert .nullPtr "RsSpan *" .null)]))
+          .absent),
+        (.branch
+          (.op "==" i (.convert .integral i (.load age)) (.hex 0xf8 i))
+          (.block
+            [
+              (.declare [(.named "bound" u)]),
+              (.declare [(.named "selector" w32)]),
+              (.ret
+                (.convert .truth b
+                  (.op "&&" i
+                    (.op "&&" i
+                      (.op "&&" i
+                        (.convert .integral i
+                          (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" selector)]))
+                        (.convert .integral i
+                          (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" distance)])))
+                      (.convert .integral i
+                        (.call b callRsCursor
+                          [
+                            (.load (.arrow "deques" "Deques *" (.load m))),
+                            (.load selector),
+                            (.load distance),
+                            (.unary "&" "unsigned int *" bound),
+                            (.convert .nullPtr "uint64_t *" .null)])))
+                    (.op "==" i (.load bound) (.convert .integral u (.load bank))))))])
+          .absent),
         (.ret
           (.convert .truth b
-            (.op "&&" i
-              (.convert .integral i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" age)]))
-              (.group
-                (.op "||" i
-                  (.op "!=" i (.convert .integral i (.load age)) (.hex 0xff i))
-                  (.convert .integral i
-                    (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" distance)])))))))])⟩
+            (.op "||" i
+              (.op "!=" i (.convert .integral i (.load age)) (.hex 0xff i))
+              (.convert .integral i
+                (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" distance)])))))])⟩
 
-def walkHeader : Program :=
-  let s : Expr := (.param "s" "WalkState *")
-  let r : Expr := (.var "r" "Reader *")
-  let header : Expr := (.var "header" w8)
-  let op : Expr := (.var "op" u)
-  let dst : Expr := (.var "dst" u)
-  let scan : Expr := (.param "scan" b)
-  let m : Expr := (.param "m" "Machine *")
-  let lastOrdinal : Expr := (.var "last_ordinal" w8)
-  let length : Expr := (.var "length" w8)
-  let kind : Expr := (.var "kind" w8)
-  let id : Expr := (.var "id" w32)
-  let selector : Expr := (.var "selector" w8)
-  let yesSize : Expr := (.var "yes_size" w64)
-  let noSize : Expr := (.var "no_size" w64)
-  let status : Expr := (.var "status" "Outcome")
-  ⟨"walk_header", "Outcome", "static inline ", [
-      (.named "m" "Machine *"),
-      (.named "scan" b),
-      (.named "s" "WalkState *")],
-    (.block
+private def callRsSliceFields : Expr :=
+  .convert .function "_Bool (*)(Reader *, unsigned int, RsSlice *)"
+    (.fn "rs_slice_fields" "_Bool (Reader *, unsigned int, RsSlice *)")
+
+private def callRsPackedSlice : Expr :=
+  .convert .function "_Bool (*)(Machine *, Reader *, unsigned int, unsigned int)"
+    (.fn "rs_packed_slice" "_Bool (Machine *, Reader *, unsigned int, unsigned int)")
+
+private def callRsPackedProduct : Expr :=
+  .convert .function "_Bool (*)(Machine *, Reader *, unsigned int, unsigned int)"
+    (.fn "rs_packed_product" "_Bool (Machine *, Reader *, unsigned int, unsigned int)")
+
+private def callPackedConstant : Expr :=
+  .convert .function "Outcome (*)(Machine *, Reader *, unsigned int, _Bool)"
+    (.fn "packed_constant" "Outcome (Machine *, Reader *, unsigned int, _Bool)")
+
+private def callPackedControl : Expr :=
+  .convert .function "Outcome (*)(Machine *, WalkState *, unsigned int, _Bool)"
+    (.fn "packed_control" "Outcome (Machine *, WalkState *, unsigned int, _Bool)")
+
+private def callPackedPolicy : Expr :=
+  .convert .function "Outcome (*)(Machine *, Reader *, unsigned int, _Bool)"
+    (.fn "packed_policy" "Outcome (Machine *, Reader *, unsigned int, _Bool)")
+
+private def callRsHashFields : Expr :=
+  .convert .function "_Bool (*)(Reader *, uint8_t *, uint8_t *)"
+    (.fn "rs_hash_fields" "_Bool (Reader *, uint8_t *, uint8_t *)")
+
+private def callRsEqualityField : Expr :=
+  .convert .function "_Bool (*)(Reader *, uint8_t *, RsSpan *)"
+    (.fn "rs_equality_field" "_Bool (Reader *, uint8_t *, RsSpan *)")
+
+private def callPackedInstruction : Expr :=
+  .convert .function "Outcome (*)(Machine *, WalkState *, uint8_t, _Bool)"
+    (.fn "packed_instruction" "Outcome (Machine *, WalkState *, uint8_t, _Bool)")
+
+def packedPolicy : Program :=
+  let r : Expr := .param "r" "Reader *"
+  let kind : Expr := .var "kind" w8
+  let scan : Expr := .param "scan" b
+  let slice : Expr := .var "slice" "RsSlice"
+  let m : Expr := .param "m" "Machine *"
+  let dst : Expr := .param "dst" u
+  ⟨"packed_policy", "Outcome", "static ", [.named "m" "Machine *", .named "r" "Reader *", .named "dst" u, .named "scan" b],
+    .block
       [
-        (.declare
-          [(.initialized "r" "Reader *" (.unary "&" "Reader *" (.arrow "reader" "Reader" (.load s))))]),
-        (.declare
-          [
-            (.initialized "header" w8
+        .declare [.named "kind" w8],
+        .branch (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" kind]))
+          (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+        .branch
+          (.op "||" i
+            (.op "||" i (.op "==" i (.convert .integral i (.load kind)) (.num 0 i))
+              (.op "==" i (.convert .integral i (.load kind)) (.hex 0x16 i)))
+            (.op "==" i (.convert .integral i (.load kind)) (.hex 0x17 i)))
+          (.block
+            [
+              .declare [.named "slice" "RsSlice"],
+              .ret
+                (.convert .integral "Outcome"
+                  (.cond i
+                    (.group (.cond i (.convert .integral i (.load scan))
+                      (.convert .integral i
+                        (.call b callRsSliceFields
+                          [.load r, .convert .integral u (.load kind), .unary "&" "RsSlice *" slice]))
+                      (.convert .integral i
+                        (.call b callRsPackedSlice
+                          [.load m, .load r, .convert .integral u (.load kind), .load dst]))))
+                    (.enumVal "COMPLETE") (.enumVal "INVALID")))]) .absent,
+        .branch
+          (.op "||" i (.op "==" i (.convert .integral i (.load kind)) (.hex 0xc i))
+            (.group
+              (.op "&&" i (.op ">=" i (.convert .integral i (.load kind)) (.hex 0xb0 i))
+                (.op "<=" i (.convert .integral i (.load kind)) (.hex 0xbf i)))))
+          (.ret
+            (.convert .integral "Outcome"
+              (.cond i
+                (.group (.cond i (.convert .integral i (.load scan))
+                  (.convert .integral i
+                    (.call b callRsTake
+                      [
+                        .load r,
+                        .convert .integral sz
+                          (.cond i (.op "==" i (.convert .integral i (.load kind)) (.hex 0xc i))
+                            (.num 5 i) (.num 2 i)),
+                        .convert .nullPtr "RsSpan *" .null]))
+                  (.convert .integral i
+                    (.call b callRsPackedProduct
+                      [.load m, .load r, .convert .integral u (.load kind), .load dst]))))
+                (.enumVal "COMPLETE") (.enumVal "INVALID")))) .absent,
+        .branch
+          (.op "&&" i (.op ">=" i (.convert .integral i (.load kind)) (.hex 0x40 i))
+            (.op "<=" i (.convert .integral i (.load kind)) (.hex 0xa6 i)))
+          (.block
+            [
+              .branch (.op "==" i (.load dst) (.convert .integral u (.enumVal "RS_REGISTERS")))
+                (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+              .ret
+                (.convert .integral "Outcome"
+                  (.cond i
+                    (.group (.cond i (.convert .integral i (.load scan))
+                      (.convert .integral i
+                        (.call b callScanDequeOp [.load m, .load r, .convert .integral u (.load kind)]))
+                      (.convert .integral i
+                        (.call b callRsDequeOp
+                          [.load m, .load r, .convert .integral u (.load kind), .load dst]))))
+                    (.enumVal "COMPLETE") (.enumVal "INVALID")))]) .absent,
+        .branch
+          (.op "||" i
+            (.op "||" i
+              (.op "||" i (.op "==" i (.convert .integral i (.load kind)) (.num 3 i))
+                (.group
+                  (.op "&&" i (.op ">=" i (.convert .integral i (.load kind)) (.hex 0xd i))
+                    (.op "<=" i (.convert .integral i (.load kind)) (.hex 0x14 i)))))
+              (.group
+                (.op "&&" i (.op ">=" i (.convert .integral i (.load kind)) (.hex 0x18 i))
+                  (.op "<=" i (.convert .integral i (.load kind)) (.hex 0x23 i)))))
+            (.op ">=" i (.convert .integral i (.load kind)) (.hex 0x2f i)))
+          (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
+        .branch (.load scan)
+          (.ret (.call "Outcome" callScanPolicy [.load r, .convert .integral u (.load kind)]))
+          .absent,
+        .ret
+          (.convert .integral "Outcome"
+            (.cond i
+              (.convert .integral i
+                (.call b callRsPolicyOp
+                  [.load m, .load r, .convert .integral u (.load kind), .load dst]))
+              (.enumVal "COMPLETE") (.enumVal "INVALID")))]⟩
+
+/-- In SPECSTR order, six tag hashes followed by the raw SLH-DSA prefix. -/
+private def stringBytes : List (List Nat) :=
+  [[0xae, 0xea, 0x8f, 0xdc, 0x42, 0x08, 0x98, 0x31,
+    0x05, 0x73, 0x4b, 0x58, 0x08, 0x1d, 0x1e, 0x26,
+    0x38, 0xd3, 0x5f, 0x1c, 0xb5, 0x40, 0x08, 0xd4,
+    0xd3, 0x57, 0xca, 0x03, 0xbe, 0x78, 0xe9, 0xee],
+   [0x19, 0x41, 0xa1, 0xf2, 0xe5, 0x6e, 0xb9, 0x5f,
+    0xa2, 0xa9, 0xf1, 0x94, 0xbe, 0x5c, 0x01, 0xf7,
+    0x21, 0x6f, 0x33, 0xed, 0x82, 0xb0, 0x91, 0x46,
+    0x34, 0x90, 0xd0, 0x5b, 0xf5, 0x16, 0xa0, 0x15],
+   [0xf4, 0x0a, 0x48, 0xdf, 0x4b, 0x2a, 0x70, 0xc8,
+    0xb4, 0x92, 0x4b, 0xf2, 0x65, 0x46, 0x61, 0xed,
+    0x3d, 0x95, 0xfd, 0x66, 0xa3, 0x13, 0xeb, 0x87,
+    0x23, 0x75, 0x97, 0xc6, 0x28, 0xe4, 0xa0, 0x31],
+   [0xe8, 0x0f, 0xe1, 0x63, 0x9c, 0x9c, 0xa0, 0x50,
+    0xe3, 0xaf, 0x1b, 0x39, 0xc1, 0x43, 0xc6, 0x3e,
+    0x42, 0x9c, 0xbc, 0xeb, 0x15, 0xd9, 0x40, 0xfb,
+    0xb5, 0xc5, 0xa1, 0xf4, 0xaf, 0x57, 0xc5, 0xe9],
+   [0x7b, 0xb5, 0x2d, 0x7a, 0x9f, 0xef, 0x58, 0x32,
+    0x3e, 0xb1, 0xbf, 0x7a, 0x40, 0x7d, 0xb3, 0x82,
+    0xd2, 0xf3, 0xf2, 0xd8, 0x1b, 0xb1, 0x22, 0x4f,
+    0x49, 0xfe, 0x51, 0x8f, 0x6d, 0x48, 0xd3, 0x7c],
+   [0x7a, 0xcd, 0x81, 0xac, 0x18, 0xe2, 0x23, 0xca,
+    0x8d, 0x38, 0xb0, 0x29, 0x25, 0x07, 0xa7, 0x37,
+    0x41, 0x16, 0x4a, 0x87, 0x7c, 0x25, 0x72, 0xa8,
+    0xfd, 0x35, 0x8e, 0x77, 0xd0, 0xed, 0x0e, 0x06],
+   [0x00, 0x1e, 0x42, 0x69, 0x74, 0x63, 0x6f, 0x69,
+    0x6e, 0x2f, 0x50, 0x32, 0x4d, 0x52, 0x2f, 0x53,
+    0x4c, 0x48, 0x2d, 0x44, 0x53, 0x41, 0x2d, 0x53,
+    0x48, 0x41, 0x32, 0x2d, 0x31, 0x32, 0x38, 0x73]]
+
+private def stringTable : Binding :=
+  let row := fun bytes => Expr.init "const uint8_t[32]"
+    (List.map (fun byte => .convert .integral w8 (.hex byte i)) bytes)
+  ⟨"strings", "const uint8_t[7][32]",
+    some (.init "const uint8_t[7][32]" (stringBytes.map row)), some "7][32", true⟩
+
+private def effectTable : Binding :=
+  let unused := Expr.zero "const uint8_t"
+  let effect := fun index name => Expr.designator s!"[{index}]" (.convert .integral w8 (.enumVal name))
+  ⟨"effects", "const uint8_t[16]", some (.init "const uint8_t[16]" [.filling [
+    unused, unused, unused, effect 2 "P_VERIFY", unused, unused, effect 5 "P_LOADCURVE",
+    effect 6 "P_ABS_HEIGHT", effect 7 "P_REL_BLOCKS", effect 8 "P_ABS_TIME",
+    effect 9 "P_REL_TIME512", effect 10 "P_RES1", effect 11 "P_RES2"]]), some "16", true⟩
+
+def packedConstant : Program :=
+  let r : Expr := .param "r" "Reader *"
+  let scan : Expr := .param "scan" b
+  let m : Expr := .param "m" "Machine *"
+  let dst : Expr := .param "dst" u
+  let id : Expr := .var "id" w64
+  let strings : Expr := .var "strings" "const uint8_t[7][32]"
+  ⟨"packed_constant", "Outcome", "static ", [.named "m" "Machine *", .named "r" "Reader *", .named "dst" u, .named "scan" b],
+    .block
+      [
+        .branch
+          (.op "==" i (.load (.arrow "pos" sz (.load r)))
+            (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))))
+          (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+        .branch
+          (.op "!=" i
+            (.convert .integral i
               (.convert .unqual w8
                 (.index "const uint8_t"
                   (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
-                  (.post "++" sz (.arrow "pos" sz (.load r))))))]),
-        (.declare
-          [
-            (.initialized "op" u
-              (.convert .integral u (.op ">>" i (.convert .integral i (.load header)) (.num 4 i)))),
-            (.initialized "dst" u
-              (.convert .integral u (.op "&" i (.convert .integral i (.load header)) (.num 15 i))))]),
-        (.branch
-          (.op "||" i
-            (.op "||" i
-              (.op "||" i
-                (.op "||" i
-                  (.op "==" i (.load op) (.convert .integral u (.num 2 i)))
-                  (.op "==" i (.load op) (.convert .integral u (.num 8 i))))
-                (.op "==" i (.load op) (.convert .integral u (.num 15 i))))
-              (.group
-                (.op "&&" i
-                  (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))
-                  (.load dst))))
-            (.op "==" i (.convert .integral i (.load header)) (.hex 0xcf i)))
-          (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER")))
-          .absent),
-        (.branch
-          (.unary "!" i (.load scan))
+                  (.load (.arrow "pos" sz (.load r)))))) (.num 255 i))
           (.block
             [
-              (.branch
-                (.unary "!" i (.call b callDebit [(.load m), (.convert .integral sz (.num 1 i))]))
-                (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                .absent),
-              (.eval (.unary "++" w32 (.dot "dispatches" w32 (.arrow "result" "RsResult" (.load m)))))])
-          .absent),
-        (.branch
-          (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))
+              .branch (.load scan)
+                (.ret
+                  (.call "Outcome" callScanPolicy
+                    [.load r, .convert .integral u (.enumVal "P_CONST")])) .absent,
+              .ret
+                (.convert .integral "Outcome"
+                  (.cond i
+                    (.convert .integral i
+                      (.call b callRsPolicyOp
+                        [.load m, .load r, .convert .integral u (.enumVal "P_CONST"), .load dst]))
+                    (.enumVal "COMPLETE") (.enumVal "INVALID")))]) .absent,
+        .eval (.unary "++" sz (.arrow "pos" sz (.load r))),
+        .declare [.named "id" w64],
+        .branch (.unary "!" i (.call b callRsCompact [.load r, .unary "&" "uint64_t *" id]))
+          (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+        .branch (.op ">" i (.load id) (.convert .integral w64 (.num (stringBytes.length - 1) i)))
+          (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
+        .branch (.load scan) (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))) .absent,
+        .declare [stringTable],
+        .ret
+          (.convert .integral "Outcome"
+            (.cond i
+              (.op "&&" i
+                (.convert .integral i
+                  (.call b callDebit [.load m, .convert .integral sz (.num 4 i)]))
+                (.convert .integral i
+                  (.call b callRsWriteValue
+                    [
+                      .load m,
+                      .load dst,
+                      .load
+                        (.literal "RsSpan"
+                          (.init "RsSpan"
+                            [
+                              .convert .array "const uint8_t *"
+                                (.index "const uint8_t[32]"
+                                  (.convert .array "const uint8_t (*)[32]" strings)
+                                  (.load id)),
+                              .convert .integral sz (.num 32 i)]))])))
+              (.enumVal "COMPLETE") (.enumVal "INVALID")))]⟩
+
+def packedControl : Program :=
+  let s : Expr := .param "s" "WalkState *"
+  let header : Expr := .param "header" u
+  let r : Expr := .var "r" "Reader *"
+  let selector : Expr := .var "selector" w8
+  let yesSize : Expr := .var "yes" w64
+  let noSize : Expr := .var "no" w64
+  let m : Expr := .param "m" "Machine *"
+  let scan : Expr := .param "scan" b
+  let effects : Expr := .var "effects" "const uint8_t[16]"
+  let kind : Expr := .var "kind" u
+  ⟨"packed_control", "Outcome", "static ", [.named "m" "Machine *", .named "s" "WalkState *", .named "header" u, .named "scan" b],
+    .block
+      [
+        .declare
+          [.initialized "r" "Reader *" (.unary "&" "Reader *" (.arrow "reader" "Reader" (.load s)))],
+        .branch (.op "==" i (.load header) (.convert .integral u (.hex 0x53 i)))
           (.block
             [
-              (.declare [(.named "last_ordinal" w8), (.named "length" w8)]),
-              (.branch
+              .declare [.named "selector" w8],
+              .declare [.named "yes" w64, .named "no" w64],
+              .branch
                 (.op "||" i
                   (.op "||" i
                     (.op "||" i
-                      (.op ">=" i
-                        (.load (.arrow "loops" u (.load s)))
+                      (.op "||" i
+                        (.op ">=" i
+                          (.group
+                            (.op "-" u (.load (.arrow "depth" u (.load s)))
+                              (.load (.arrow "loops" u (.load s)))))
+                          (.convert .integral u (.enumVal "MAX_IF")))
+                        (.unary "!" i
+                          (.call b callRsByte [.load r, .unary "&" "uint8_t *" selector])))
+                      (.unary "!" i (.call b callRsCompact [.load r, .unary "&" "uint64_t *" yesSize])))
+                    (.unary "!" i (.call b callRsCompact [.load r, .unary "&" "uint64_t *" noSize])))
+                  (.unary "!" i
+                    (.call b callEnterBranch
+                      [
+                        .load m,
+                        .load r,
+                        .unary "&" "Frame *"
+                          (.index "Frame"
+                            (.convert .array "Frame *" (.arrow "frames" "Frame[36]" (.load s)))
+                            (.load (.arrow "depth" u (.load s)))),
+                        .load selector,
+                        .load yesSize,
+                        .load noSize,
+                        .load scan])))
+                (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+              .eval (.unary "++" u (.arrow "depth" u (.load s))),
+              .ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))]) .absent,
+        .branch
+          (.op "&&" i
+            (.op ">=" i (.load header) (.convert .integral u (.hex 0x5c i)))
+            (.op "<=" i (.load header) (.convert .integral u (.hex 0x5e i))))
+          (.ret (.call "Outcome" callBatchVisit
+            [.load m, .load s, .load header, .load scan, .convert .truth b .no])) .absent,
+        .declare [effectTable],
+        .declare
+          [
+            .initialized "kind" u
+              (.convert .integral u
+                (.convert .unqual w8
+                  (.index "const uint8_t" (.convert .array "const uint8_t *" effects)
+                    (.op "&" u (.load header) (.convert .integral u (.num 15 i))))))],
+        .branch (.unary "!" i (.load kind))
+          (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
+        .branch (.load scan) (.ret (.call "Outcome" callScanPolicy [.load r, .load kind])) .absent,
+        .ret
+          (.convert .integral "Outcome"
+            (.cond i
+              (.convert .integral i
+                (.call b callRsPolicyOp
+                  [.load m, .load r, .load kind, .convert .integral u (.num 0 i)]))
+              (.enumVal "COMPLETE") (.enumVal "INVALID")))]⟩
+
+def packedInstruction : Program :=
+  let s : Expr := .param "s" "WalkState *"
+  let header : Expr := .param "header" w8
+  let op : Expr := .var "op" u
+  let m : Expr := .param "m" "Machine *"
+  let r : Expr := .var "r" "Reader *"
+  let dst : Expr := .var "dst" u
+  let scan : Expr := .param "scan" b
+  let fieldVar : Expr := .var "field" w8
+  let count : Expr := .var "count" w8
+  let slice : Expr := .var "slice" "RsSlice"
+  ⟨"packed_instruction", "Outcome", "static ", [.named "m" "Machine *", .named "s" "WalkState *", .named "header" w8, .named "scan" b],
+    .block
+      [
+        .declare
+          [.initialized "r" "Reader *" (.unary "&" "Reader *" (.arrow "reader" "Reader" (.load s)))],
+        .declare
+          [
+            .initialized "op" u
+              (.convert .integral u (.op ">>" i (.convert .integral i (.load header)) (.num 4 i))),
+            .initialized "dst" u
+              (.convert .integral u (.op "&" i (.convert .integral i (.load header)) (.num 15 i)))],
+        .branch
+          (.op "||" i
+            (.op "||" i (.op "==" i (.load op) (.convert .integral u (.num 8 i)))
+              (.op "==" i (.load op) (.convert .integral u (.num 15 i))))
+            (.op "==" i (.convert .integral i (.load header)) (.hex 0xcf i)))
+          (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
+        .branch (.op "==" i (.load op) (.convert .integral u (.num 2 i)))
+          (.ret (.call "Outcome" callPackedConstant [.load m, .load r, .load dst, .load scan]))
+          .absent,
+        .branch (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))
+          (.ret
+            (.call "Outcome" callPackedControl
+              [.load m, .load s, .convert .integral u (.load header), .load scan])) .absent,
+        .branch (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_POLICY")))
+          (.ret (.call "Outcome" callPackedPolicy [.load m, .load r, .load dst, .load scan]))
+          .absent,
+        .branch (.unary "!" i (.load scan))
+          (.ret
+            (.convert .integral "Outcome"
+              (.cond i
+                (.convert .integral i (.call b callRsBaseOp [.load m, .load r, .load op, .load dst]))
+                (.enumVal "COMPLETE") (.enumVal "INVALID")))) .absent,
+        .declare [.named "field" w8, .named "count" w8],
+        .declare [.named "slice" "RsSlice"],
+        .switch (.load op)
+          (.block
+            [
+              .label (.enumVal "OP_HASH")
+                (.ret
+                  (.convert .integral "Outcome"
+                    (.cond i
+                      (.op "&&" i
+                        (.convert .integral i
+                          (.call b callRsHashFields
+                            [.load r, .unary "&" "uint8_t *" fieldVar, .unary "&" "uint8_t *" count]))
+                        (.convert .integral i
+                          (.call b callRsTake
+                            [
+                              .load r,
+                              .convert .integral sz (.load count),
+                              .convert .nullPtr "RsSpan *" .null])))
+                      (.enumVal "COMPLETE") (.enumVal "INVALID")))),
+              .label (.enumVal "OP_SLICE")
+                (.ret
+                  (.convert .integral "Outcome"
+                    (.cond i
+                      (.convert .integral i
+                        (.call b callRsSliceFields
+                          [
+                            .load r,
+                            .convert .integral u (.enumVal "RS_SLICE_SHORT"),
+                            .unary "&" "RsSlice *" slice]))
+                      (.enumVal "COMPLETE") (.enumVal "INVALID")))),
+              .label (.enumVal "OP_DIGITS")
+                (.ret
+                  (.convert .integral "Outcome"
+                    (.cond i
+                      (.convert .integral i
+                        (.call b callRsTake
+                          [
+                            .load r,
+                            .convert .integral sz (.num 3 i),
+                            .convert .nullPtr "RsSpan *" .null]))
+                      (.enumVal "COMPLETE") (.enumVal "INVALID")))),
+              .label (.enumVal "OP_SUM_ABS")
+                (.branch
+                  (.op "||" i
+                    (.unary "!" i
+                      (.call b callRsTake
+                        [
+                          .load r,
+                          .convert .integral sz (.num 2 i),
+                          .convert .nullPtr "RsSpan *" .null]))
+                    (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" fieldVar])))
+                  (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent),
+              .ret
+                (.convert .integral "Outcome"
+                  (.cond i
+                    (.op "<" i
+                      (.group
+                        (.op "&" i
+                          (.group (.op ">>" i (.convert .integral i (.load fieldVar)) (.num 3 i)))
+                          (.num 15 i))) (.num 6 i)) (.enumVal "COMPLETE")
+                    (.enumVal "SUCCESS_MARKER"))),
+              .label (.enumVal "OP_VERIFY_EQUAL")
+                (.ret
+                  (.convert .integral "Outcome"
+                    (.cond i
+                      (.convert .integral i
+                        (.call b callRsEqualityField
+                          [
+                            .load r,
+                            .unary "&" "uint8_t *" fieldVar,
+                            .convert .nullPtr "RsSpan *" .null]))
+                      (.enumVal "COMPLETE") (.enumVal "INVALID")))),
+              .fallback (.ret (.call "Outcome" callScanBase [.load r, .load op]))])]⟩
+
+def walkHeader : Program :=
+  let s : Expr := .param "s" "WalkState *"
+  let r : Expr := .var "r" "Reader *"
+  let header : Expr := .var "header" w8
+  let m : Expr := .param "m" "Machine *"
+  let op : Expr := .var "op" u
+  let dst : Expr := .var "dst" u
+  let scan : Expr := .param "scan" b
+  let last_ordinal : Expr := .var "last_ordinal" w8
+  let length : Expr := .var "length" w8
+  let kind : Expr := .var "kind" w8
+  let selector : Expr := .var "selector" w8
+  let yes_size : Expr := .var "yes_size" w64
+  let no_size : Expr := .var "no_size" w64
+  let status : Expr := .var "status" "Outcome"
+  ⟨"walk_header", "Outcome", "static inline ", [.named "m" "Machine *", .named "scan" b, .named "s" "WalkState *"],
+    .block
+      [
+        .declare
+          [.initialized "r" "Reader *" (.unary "&" "Reader *" (.arrow "reader" "Reader" (.load s)))],
+        .declare
+          [
+            .initialized "header" w8
+              (.convert .unqual w8
+                (.index "const uint8_t"
+                  (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
+                  (.post "++" sz (.arrow "pos" sz (.load r)))))],
+        .declare
+          [
+            .initialized "op" u
+              (.convert .integral u (.op ">>" i (.convert .integral i (.load header)) (.num 4 i))),
+            .initialized "dst" u
+              (.convert .integral u (.op "&" i (.convert .integral i (.load header)) (.num 15 i)))],
+        .branch
+          (.op "&&" i (.unary "!" i (.load (.arrow "deques" "Deques *" (.load m))))
+            (.group
+              (.op "||" i
+                (.op "||" i
+                  (.op "||" i
+                    (.op "||" i (.op "==" i (.load op) (.convert .integral u (.num 2 i)))
+                      (.op "==" i (.load op) (.convert .integral u (.num 8 i))))
+                    (.op "==" i (.load op) (.convert .integral u (.num 15 i))))
+                  (.group
+                    (.op "&&" i
+                      (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))
+                      (.load dst))))
+                (.op "==" i (.convert .integral i (.load header)) (.hex 0xcf i)))))
+          (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
+        .branch (.unary "!" i (.load scan))
+          (.block
+            [
+              .branch (.unary "!" i (.call b callDebit [.load m, .convert .integral sz (.num 1 i)]))
+                (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+              .eval (.unary "++" w32 (.dot "dispatches" w32 (.arrow "result" "RsResult" (.load m))))])
+          .absent,
+        .branch
+          (.op "&&" i (.load (.arrow "deques" "Deques *" (.load m)))
+            (.op "!=" i (.convert .integral i (.load header)) (.hex 0x50 i)))
+          (.ret (.call "Outcome" callPackedInstruction [.load m, .load s, .load header, .load scan]))
+          .absent,
+        .branch (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))
+          (.block
+            [
+              .declare [.named "last_ordinal" w8, .named "length" w8],
+              .branch
+                (.op "||" i
+                  (.op "||" i
+                    (.op "||" i
+                      (.op ">=" i (.load (.arrow "loops" u (.load s)))
                         (.convert .integral u (.enumVal "MAX_REPEAT")))
                       (.unary "!" i
-                        (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" lastOrdinal)])))
-                    (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" length)])))
-                  (.op ">" i
-                    (.convert .integral sz (.load length))
-                    (.op "-" sz
-                      (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r))))
-                      (.load (.arrow "pos" sz (.load r))))))
-                (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                .absent),
-              (.branch
-                (.op "&&" i
-                  (.unary "!" i (.load scan))
-                  (.unary "!" i (.call b callChargeRepeat [(.load m), (.load length)])))
-                (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                .absent),
-              (.eval
+                        (.call b callRsByte [.load r, .unary "&" "uint8_t *" last_ordinal])))
+                    (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" length])))
+                  (.op ">" i (.convert .integral sz (.load length))
+                    (.group
+                      (.op "-" sz (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r))))
+                        (.load (.arrow "pos" sz (.load r)))))))
+                (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+              .branch
+                (.op "&&" i (.unary "!" i (.load scan))
+                  (.unary "!" i (.call b callChargeRepeat [.load m, .load length])))
+                (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+              .eval
                 (.call "void" callEnterRepeat
                   [
-                    (.load m),
-                    (.load r),
-                    (.unary "&" "Frame *"
+                    .load m,
+                    .load r,
+                    .unary "&" "Frame *"
                       (.index "Frame"
                         (.convert .array "Frame *" (.arrow "frames" "Frame[36]" (.load s)))
-                        (.load (.arrow "depth" u (.load s))))),
-                    (.unary "&" "uint8_t *"
+                        (.load (.arrow "depth" u (.load s)))),
+                    .unary "&" "uint8_t *"
                       (.index w8
                         (.convert .array "uint8_t *" (.arrow "ordinals" "uint8_t[4]" (.load s)))
-                        (.load (.arrow "loops" u (.load s))))),
-                    (.load lastOrdinal),
-                    (.load length),
-                    (.load scan)])),
-              (.eval (.unary "++" u (.arrow "depth" u (.load s)))),
-              (.eval (.unary "++" u (.arrow "loops" u (.load s))))])
-          (.branch
-            (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_POLICY")))
+                        (.load (.arrow "loops" u (.load s)))),
+                    .load last_ordinal,
+                    .load length,
+                    .load scan]),
+              .eval (.unary "++" u (.arrow "depth" u (.load s))),
+              .eval (.unary "++" u (.arrow "loops" u (.load s)))])
+          (.branch (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_POLICY")))
             (.block
               [
-                (.declare [(.named "kind" w8)]),
-                (.branch
-                  (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" kind)]))
-                  (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                  .absent),
-                (.branch
-                  (.load (.arrow "deques" "Deques *" (.load m)))
-                  (.block
-                    [
-                      (.branch
-                        (.call b callIsDequePolicyMarker [(.convert .integral u (.load kind))])
-                        (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER")))
-                        .absent),
-                      (.branch
-                        (.op "==" i (.convert .integral i (.load kind)) (.enumVal "RS_DEQUE_BATCH"))
-                        (.ret
-                          (.convert .integral "Outcome"
-                            (.cond i
-                              (.op "&&" i
-                                (.op "&&" i
-                                  (.op "&&" i
-                                    (.unary "!" i (.load dst))
-                                    (.unary "!" i (.load (.arrow "definition" b (.load s)))))
-                                  (.op "<" i
-                                    (.load (.arrow "loops" u (.load s)))
-                                    (.convert .integral u (.enumVal "MAX_REPEAT"))))
-                                (.convert .integral i
-                                  (.call b callDequeBatch [(.load m), (.load s), (.load scan)])))
-                              (.enumVal "COMPLETE")
-                              (.enumVal "INVALID"))))
-                        .absent),
-                      (.branch
-                        (.op "==" i (.convert .integral i (.load kind)) (.enumVal "RS_DEQUE_CALL"))
-                        (.block
-                          [
-                            (.declare [(.named "id" w32)]),
-                            (.branch
-                              (.op "||" i
-                                (.op "||" i
-                                  (.op "||" i
-                                    (.load dst)
-                                    (.convert .integral i (.load (.arrow "definition" b (.load s)))))
-                                  (.unary "!" i
-                                    (.call b callRsUleb32 [(.load r), (.unary "&" "uint32_t *" id)])))
-                                (.op ">=" i
-                                  (.load id)
-                                  (.load
-                                    (.arrow "routine_count" u
-                                      (.load (.arrow "deques" "Deques *" (.load m)))))))
-                              (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                              .absent),
-                            (.ret
-                              (.convert .integral "Outcome"
-                                (.cond i
-                                  (.op "||" i
-                                    (.convert .integral i (.load scan))
-                                    (.convert .integral i
-                                      (.call b callCallDequeRoutine
-                                        [
-                                          (.load m),
-                                          (.unary "&" "const DequeRoutine *"
-                                            (.index "const DequeRoutine"
-                                              (.load
-                                                (.arrow "routines" "const DequeRoutine *"
-                                                  (.load (.arrow "deques" "Deques *" (.load m)))))
-                                              (.load id))),
-                                          (.load (.arrow "depth" u (.load s))),
-                                          (.load (.arrow "loops" u (.load s)))])))
-                                  (.enumVal "COMPLETE")
-                                  (.enumVal "INVALID"))))])
-                        .absent),
-                      (.branch
-                        (.op "&&" i
-                          (.op ">=" i (.convert .integral i (.load kind)) (.hex 0x40 i))
-                          (.op "<=" i (.convert .integral i (.load kind)) (.hex 0xa6 i)))
-                        (.block
-                          [
-                            (.branch
-                              (.op "==" i
-                                (.load dst)
-                                (.convert .integral u (.enumVal "RS_REGISTERS")))
-                              (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                              .absent),
-                            (.ret
-                              (.convert .integral "Outcome"
-                                (.cond i
-                                  (.group
-                                    (.cond i
-                                      (.convert .integral i (.load scan))
-                                      (.convert .integral i
-                                        (.call b callScanDequeOp
-                                          [(.load r), (.convert .integral u (.load kind))]))
-                                      (.convert .integral i
-                                        (.call b callRsDequeOp
-                                          [
-                                            (.load m),
-                                            (.load r),
-                                            (.convert .integral u (.load kind)),
-                                            (.load dst)]))))
-                                  (.enumVal "COMPLETE")
-                                  (.enumVal "INVALID"))))])
-                        .absent)])
-                  .absent),
-                (.branch
-                  (.op "&&" i
-                    (.load dst)
+                .declare [.named "kind" w8],
+                .branch (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" kind]))
+                  (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+                .branch
+                  (.op "&&" i (.load dst)
                     (.convert .integral i
-                      (.call b callRequiresZeroDestination [(.convert .integral u (.load kind))])))
+                      (.call b callRequiresZeroDestination [.convert .integral u (.load kind)])))
                   (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER")))
-                  .absent),
-                (.branch
-                  (.op "==" i (.convert .integral i (.load kind)) (.enumVal "P_IF"))
+                  .absent,
+                .branch (.op "==" i (.convert .integral i (.load kind)) (.enumVal "P_IF"))
                   (.block
                     [
-                      (.declare [(.named "selector" w8)]),
-                      (.declare [(.named "yes_size" w64), (.named "no_size" w64)]),
-                      (.branch
+                      .declare [.named "selector" w8],
+                      .declare [.named "yes_size" w64, .named "no_size" w64],
+                      .branch
                         (.op "||" i
                           (.op "||" i
                             (.op "||" i
                               (.op ">=" i
-                                (.op "-" u
-                                  (.load (.arrow "depth" u (.load s)))
-                                  (.load (.arrow "loops" u (.load s))))
+                                (.group
+                                  (.op "-" u (.load (.arrow "depth" u (.load s)))
+                                    (.load (.arrow "loops" u (.load s)))))
                                 (.convert .integral u (.enumVal "MAX_IF")))
                               (.unary "!" i
-                                (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" selector)])))
+                                (.call b callRsByte [.load r, .unary "&" "uint8_t *" selector])))
                             (.unary "!" i
-                              (.call b callRsCompact [(.load r), (.unary "&" "uint64_t *" yesSize)])))
+                              (.call b callRsCompact [.load r, .unary "&" "uint64_t *" yes_size])))
                           (.unary "!" i
-                            (.call b callRsCompact [(.load r), (.unary "&" "uint64_t *" noSize)])))
+                            (.call b callRsCompact [.load r, .unary "&" "uint64_t *" no_size])))
                         (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                        .absent),
-                      (.branch
+                        .absent,
+                      .branch
                         (.unary "!" i
                           (.call b callEnterBranch
                             [
-                              (.load m),
-                              (.load r),
-                              (.unary "&" "Frame *"
+                              .load m,
+                              .load r,
+                              .unary "&" "Frame *"
                                 (.index "Frame"
                                   (.convert .array "Frame *" (.arrow "frames" "Frame[36]" (.load s)))
-                                  (.load (.arrow "depth" u (.load s))))),
-                              (.load selector),
-                              (.load yesSize),
-                              (.load noSize),
-                              (.load scan)]))
+                                  (.load (.arrow "depth" u (.load s)))),
+                              .load selector,
+                              .load yes_size,
+                              .load no_size,
+                              .load scan]))
                         (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                        .absent),
-                      (.eval (.unary "++" u (.arrow "depth" u (.load s))))])
-                  (.branch
-                    (.load scan)
+                        .absent,
+                      .eval (.unary "++" u (.arrow "depth" u (.load s)))])
+                  (.branch (.load scan)
                     (.block
                       [
-                        (.declare
+                        .declare
                           [
-                            (.initialized "status" "Outcome"
+                            .initialized "status" "Outcome"
                               (.call "Outcome" callScanPolicy
-                                [(.load r), (.convert .integral u (.load kind))]))]),
-                        (.branch
-                          (.op "!=" i
-                            (.convert .integral u (.load status))
+                                [.load r, .convert .integral u (.load kind)])],
+                        .branch
+                          (.op "!=" i (.convert .integral u (.load status))
                             (.convert .integral u (.enumVal "COMPLETE")))
-                          (.ret (.load status))
-                          .absent)])
+                          (.ret (.load status)) .absent])
                     (.branch
                       (.unary "!" i
                         (.call b callRsPolicyOp
-                          [(.load m), (.load r), (.convert .integral u (.load kind)), (.load dst)]))
+                          [.load m, .load r, .convert .integral u (.load kind), .load dst]))
                       (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                      .absent)))])
-            (.branch
-              (.load scan)
+                      .absent))])
+            (.branch (.load scan)
               (.block
                 [
-                  (.branch
+                  .branch
                     (.op "!=" i
-                      (.convert .integral u (.call "Outcome" callScanBase [(.load r), (.load op)]))
+                      (.convert .integral u (.call "Outcome" callScanBase [.load r, .load op]))
                       (.convert .integral u (.enumVal "COMPLETE")))
                     (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                    .absent)])
-              (.branch
-                (.unary "!" i (.call b callRsBaseOp [(.load m), (.load r), (.load op), (.load dst)]))
-                (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                .absent)))),
-        (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE")))])⟩
+                    .absent])
+              (.branch (.unary "!" i (.call b callRsBaseOp [.load m, .load r, .load op, .load dst]))
+                (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent))),
+        .ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))]⟩
 
 open RegScript.CSource
 
@@ -1189,57 +1557,65 @@ def headerRules : HeaderRules := ⟨127, 128, 32⟩
 
 def HeaderRules.sentinel (p : HeaderRules) := 2 ^ p.defaultBits - 1
 
-/-- The driver writes the default value before testing the high bit.
-On success the caller still needs at least one byte after the header. -/
-def HeaderRules.read (p : HeaderRules) (byte bankLimit chargeLimit : Nat)
-    (read32 : α → Option (Nat × α)) (rest : α) : Option (Nat × Nat × α) := do
-  let banks := byte &&& p.bankMask
-  if banks > bankLimit then none else
-    if byte &&& p.declaredBit = 0 then return (banks, p.sentinel, rest)
-    else do
-      let (n, tail) ← (read32 rest).filter (fun v => v.1 ≤ chargeLimit)
-      return (banks, n, tail)
+def HeaderRules.contribution (p : HeaderRules) (byte chargeLimit : Nat)
+    (read32 : α → Option (Nat × α)) (rest : α) : Option (Nat × α) :=
+  if byte &&& p.declaredBit = 0 then some (p.sentinel, rest)
+  else (read32 rest).filter (fun v => v.1 ≤ chargeLimit)
 
-def readDequeHeader : Program :=
-  let r : Expr := (.param "r" "Reader *")
-  let header : Expr := (.var "header" w8)
-  let banks : Expr := (.param "banks" "unsigned int *")
-  let contribution : Expr := (.param "contribution" "uint32_t *")
-  ⟨"read_deque_header", b, "static ", [(.named "r" "Reader *"), (.named "banks" "unsigned int *"), (.named "contribution" "uint32_t *")],
-    (.block
+def rsDirectoryHeader : Program :=
+  let r : Expr := .param "r" "Reader *"
+  let first : Expr := .var "first" w8
+  let out : Expr := .param "out" "RsDirectoryHeader *"
+  let counts : Expr := .var "counts" u
+  let routines : Expr := .var "routines" w8
+  ⟨"rs_directory_header", b, "static inline ", [.named "r" "Reader *", .named "out" "RsDirectoryHeader *"],
+    .block
       [
-        (.declare [(.named "header" w8)]),
-        (.branch
-          (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" header)]))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.eval
-          (.op "=" u
-            (.unary "*" u (.load banks))
-            (.op "&" u (.convert .integral u (.load header)) (.num headerRules.bankMask u)))),
-        (.eval (.op "=" w32 (.unary "*" w32 (.load contribution)) (.maxVal headerRules.defaultBits))),
-        (.branch
-          (.op ">" i
-            (.load (.unary "*" u (.load banks)))
-            (.convert .integral u (.enumVal "RS_DEQUE_BANKS")))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.branch
-          (.op "&&" i
-            (.group (.op "&" u (.convert .integral u (.load header)) (.num headerRules.declaredBit u)))
+        .declare [.named "first" w8, .named "routines" w8],
+        .branch (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" first]))
+          (.ret (.convert .truth b .no)) .absent,
+        .eval (.op "=" w32 (.arrow "contribution" w32 (.load out)) (.maxVal headerRules.defaultBits)),
+        .branch
+          (.op "&&" i (.group (.op "&" i (.convert .integral i (.load first)) (.num headerRules.declaredBit i)))
             (.group
               (.op "||" i
-                (.unary "!" i (.call b callRsUleb32 [(.load r), (.load contribution)]))
-                (.op ">" i
-                  (.load (.unary "*" w32 (.load contribution)))
+                (.unary "!" i
+                  (.call b callRsUleb32
+                    [.load r, .unary "&" "uint32_t *" (.arrow "contribution" w32 (.load out))]))
+                (.op ">" i (.load (.arrow "contribution" w32 (.load out)))
                   (.convert .integral w32 (.enumVal "RS_BLOCK_COMPUTE_LIMIT"))))))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.ret
+          (.ret (.convert .truth b .no)) .absent,
+        .declare
+          [
+            .initialized "counts" u
+              (.convert .integral u (.op "&" i (.convert .integral i (.load first)) (.num headerRules.bankMask i)))],
+        .branch (.op "<" i (.load counts) (.convert .integral u (.num 63 i)))
+          (.block
+            [
+              .eval
+                (.op "=" u (.arrow "regions" u (.load out))
+                  (.op "&" u (.load counts) (.convert .integral u (.num 7 i)))),
+              .eval
+                (.op "=" u (.arrow "routines" u (.load out)) (.op ">>" u (.load counts) (.num 3 i))),
+              .ret (.convert .truth b .yes)]) .absent,
+        .branch (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" routines]))
+          (.ret (.convert .truth b .no)) .absent,
+        .eval
+          (.op "=" u (.arrow "regions" u (.load out))
+            (.op "-" u (.load counts) (.convert .integral u (.num 63 i)))),
+        .eval (.op "=" u (.arrow "routines" u (.load out)) (.convert .integral u (.load routines))),
+        .ret
           (.convert .truth b
-            (.op "<" i
-              (.load (.arrow "pos" sz (.load r)))
-              (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))))))])⟩
+            (.op "||" i
+              (.op "||" i
+                (.op ">=" i (.load (.arrow "regions" u (.load out)))
+                  (.convert .integral u (.num 8 i)))
+                (.op ">=" i (.convert .integral i (.load routines)) (.num 8 i)))
+              (.group
+                (.op "&&" i
+                  (.op "==" i (.load (.arrow "regions" u (.load out)))
+                    (.convert .integral u (.num 7 i)))
+                  (.op "==" i (.convert .integral i (.load routines)) (.num 7 i))))))]⟩
 
 def rsReserveTransaction : Program := Reservation.driver.program
 
@@ -1507,6 +1883,7 @@ def verifyInput : Program :=
                   (.zero w8),
                   (.zero b),
                   (.designator ".program_start" (.load (.dot "data" "const uint8_t *" program))),
+                  (.designator ".program_length" (.load (.dot "len" sz program))),
                   (.zero w32),
                   (.zero w8),
                   (.zero "uint8_t[7][32]"),
@@ -1774,7 +2151,7 @@ def programs := [
   skipVector,
   scanBase,
   requiresZeroDestination,
-  isDequePolicyMarker,
+  packedPolicy,
   scanPolicy,
   enterRepeat,
   enterBranch,
@@ -1784,10 +2161,15 @@ def programs := [
   startWalk,
   walkStep,
   walk,
-  readDequeHeader,
+  rsDirectoryHeader,
   rsReserveTransaction,
   verifyInput,
   rsVerify,
-  rsVerifyPooled]
+  rsVerifyPooled,
+  packedConstant,
+  packedControl,
+  packedInstruction]
+
+def sourcePrograms := programs.filter (·.name != rsDirectoryHeader.name)
 
 end RegScript.RestrictedC.Verifier.Walk

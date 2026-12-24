@@ -29,10 +29,10 @@ for (const {id, group, comparisonEligible, regscriptOnly, sizes} of catalog) {
   assert.equal(sizes.length, 3, id);
   const [reg, gsr, sim] = sizes;
   const inputs = id === "delegation" ? 2 : 1;
-  if (id === "secp256k1-explicit") {
+  if (id === "secp256k1-explicit" || (group === "Structural scan vectors" && regscriptOnly)) {
     assert.equal(comparisonEligible, false);
     assert.equal(regscriptOnly, true);
-    assert.equal(group, "Curve conformance");
+    assert.equal(group, id === "secp256k1-explicit" ? "Curve conformance" : "Structural scan vectors");
     assert.deepEqual([gsr, sim], [null, null]);
     for (const ext of ["gsr", "simf"]) {
       await assert.rejects(access(join(directory, id + "." + ext)), {code: "ENOENT"});
@@ -61,19 +61,19 @@ for (const {id, group, comparisonEligible, regscriptOnly, sizes} of catalog) {
     assert.equal(taggedWitness, taggedProgram + taggedFraming + witnessData, id);
   }
 }
-// Seven argument bytes, a 43-byte RegScript program or 38-byte GSR
+// Seven argument bytes, a 40-byte RegScript program or 38-byte GSR
 // program, with the same 33-byte P2MR control block.
 const hashlock = catalog.find(entry => entry.id === "hashlock").sizes;
 assert.deepEqual(hashlock.slice(0, 2).map(({script, arguments:args, witness}) => ({script, arguments:args, witness})), [
-  {script:43, arguments:7, witness:87},
+  {script:40, arguments:7, witness:84},
   {script:38, arguments:7, witness:82},
 ]);
 assert.equal(hashlock[2].arguments, 7);
 assert.deepEqual(witnessPlacements(hashlock), [
-  {bytes: 87, place: 2}, {bytes: 82, place: 1}, {bytes: 209, place: 3},
+  {bytes: 84, place: 2}, {bytes: 82, place: 1}, {bytes: 209, place: 3},
 ]);
 assert.deepEqual(witnessPlacements(catalog.find(({id}) => id === "feature-tour").sizes), [
-  {bytes: 571, place: 2}, {bytes: 371, place: 1}, {bytes: 1046, place: 3},
+  {bytes: 894, place: 2}, {bytes: 401, place: 1}, {bytes: 1118, place: 3},
 ]);
 assert.deepEqual(witnessPlacements([{witness: 16}, {witness: 20, taggedWitness: 16}, {witness: 17}]), [
   {bytes: 16, place: 1}, {bytes: 16, place: 1}, {bytes: 17, place: 3},
@@ -85,23 +85,45 @@ assert.deepEqual(benchmarks.map(({comparisonEligible, sizes}) => [
   sizes.map(size => size && [size.witness, size.taggedWitness]),
   witnessPlacements(sizes).map(placement => placement?.place ?? null),
 ]), [
-  [true, [[332206, 230693], [364201, 240341], null], [1, 2, null]],
-  [false, [[449131, 242555], [364201, 240341], null], [2, 1, null]],
+  [true, [[331152, 230738], [364201, 240341], null], [1, 2, null]],
+  [false, [[420217, 242509], [364201, 240341], null], [2, 1, null]],
 ]);
 assert.deepEqual(benchmarks[0].sizes.slice(0, 2).map(({framing, taggedFraming, witnessData}) => [
   framing, taggedFraming, witnessData,
 ]), [[12, 10, 224897], [175, 173, 224897]]);
 
 const fips = catalog.find(entry => entry.id === "fips").sizes;
+
+// The static summaries and the interactive table describe the same signed spends.
+const pageText = async path => (await readFile(join(process.argv[2], path), "utf8"))
+  .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+const [home, guide, proof, comparison] = await Promise.all(
+  ["index.html", "guide/index.html", "proving-safety.html", "size-comparison.html"].map(pageText));
+const grouped = n => n.toLocaleString("en-US");
+assert.ok(home.includes(`${fips[0].script} B`));
+assert.ok(home.includes(`${grouped(fips[0].witness)}-byte witness`));
+assert.ok(guide.includes(`${fips[0].script}-byte program`));
+assert.ok(proof.includes(`${fips[0].script}-byte verifier`));
+for (const id of ["hybrid-wots", "hybrid-fips"]) {
+  const [reg] = catalog.find(entry => entry.id === id).sizes;
+  assert.ok(home.includes(`${grouped(reg.witness)} B witness`), id);
+  assert.ok(guide.includes(`${grouped(reg.witness)}-byte`), id);
+}
+for (const [id, label] of [["fips", "SLH-DSA-SHA2-128s"], ["wots-04", "Winternitz 0x04"], ["wots-08", "Winternitz 0x08"]]) {
+  const [reg, gsr, sim] = witnessPlacements(catalog.find(entry => entry.id === id).sizes);
+  const row = `${label} ${grouped(reg.bytes)} B [0-9,]+ B ${grouped(gsr.bytes)} B ${grouped(sim.bytes)} B`;
+  assert.match(comparison, new RegExp(row), id);
+}
+
 assert.deepEqual(fips.slice(1).map(({script, taggedProgram}) => [script, taggedProgram]), [
-  [2597, 725],  // GSR, including its macro definitions and calls.
-  [5107, 4521], // Compiled Simplicity program.
+  [2597, 726],  // GSR, including its macro definitions and calls.
+  [5107, 4519], // Compiled Simplicity program.
 ]);
 
 for (const [id, raw, tagged, witness, taggedWitness] of [
-  ["fips", 197, undefined, 8220, undefined],
-  ["fips-embedded", 287, 238, 8184, 8133],
-  ["fips-reconstructed", 227, undefined, 8122, undefined],
+  ["fips", 182, undefined, 8205, undefined],
+  ["fips-embedded", 270, 221, 8167, 8116],
+  ["fips-reconstructed", 208, undefined, 8103, undefined],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([reg.script, reg.taggedProgram, reg.witness, reg.taggedWitness],
@@ -109,19 +131,19 @@ for (const [id, raw, tagged, witness, taggedWitness] of [
 }
 
 for (const [id, raw, tagged, argumentsBytes] of [
-  ["lightning-htlc-success", 93, undefined, 96],
-  ["lightning-htlc-timeout", 101, undefined, 128],
+  ["lightning-htlc-success", 88, undefined, 96],
+  ["lightning-htlc-timeout", 95, undefined, 128],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([reg.script, reg.taggedProgram, reg.arguments], [raw, tagged, argumentsBytes], id);
 }
 
 for (const [id, bytes, argumentsBytes] of [
-  ["introspection-vault-trigger", 616, 200],
-  ["introspection-vault-withdraw", 295, 104],
-  ["introspection-vault-recover", 298, 104],
-  ["introspection-matt-counter", 416, 73],
-  ["introspection-caboose-counter", 332, 112],
+  ["introspection-vault-trigger", 498, 200],
+  ["introspection-vault-withdraw", 255, 104],
+  ["introspection-vault-recover", 258, 104],
+  ["introspection-matt-counter", 287, 73],
+  ["introspection-caboose-counter", 283, 112],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([Math.min(reg.witness, reg.taggedWitness ?? reg.witness), reg.arguments], [bytes, argumentsBytes], id);

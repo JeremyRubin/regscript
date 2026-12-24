@@ -21,13 +21,8 @@ private theorem bankSlotSame (b : BankPins n cells) (age : Nat) (f g : Frame n) 
   split at found
   · simp only [Route.eval] at found
     split at found <;> try contradiction
-    split at found <;> try contradiction
-    cases found;refine ⟨fun j => pins _ j,?_⟩
-    let size := number f (rowSize (b.values ⟨age,by assumption⟩))
-    have cap : size<1024 := (bits _).isLt
-    have short : VM.units size≤128 := by unfold VM.units;omega
-    change (VM.units size)%2^64≤128
-    rw [Nat.mod_eq_of_lt (by omega)];exact short
+    cases found
+    exact ⟨fun j => pins _ j,by change 0 ≤ 128; decide⟩
   · contradiction
 
 private theorem bankSame (p : Inputs n cells) (id : Fin 8) (mode : Nat) (f g : Frame n) (q : Transfer n)

@@ -22,6 +22,7 @@ structure Pins (n m : Nat) where
   condition : Fin m
   streamPosition : Layout 64 m
   streamLength : Nat
+  routineCount : Fin 32 → Fin m
   routineStart : Fin 255 → Fin 32 → Fin m
   routineLength : Fin 255 → Fin 32 → Fin m
 
@@ -32,7 +33,7 @@ structure Handlers (m : Nat) where
 structure Arms (m : Nat) extends Handlers m where
   policy : UInt8 → UInt8 → Nat → Nat → Plan m
   bank : UInt8 → UInt8 → Nat → Nat → Plan m
-  batch : Nat → Nat → (Nat → Layout 8 m → Plan m) → Plan m
+  invoke : UInt8 → Nat → Nat → (Nat → Plan m) → Plan m
   dispatch : Plan m
   repeatDebit : Nat → Plan m
   conditionStep : Nat → Checked m
@@ -143,15 +144,13 @@ def series (xs : List (Plan m)) : Plan m := xs.foldr Plan.seq skip
 abbrev Call m := List (Ordinal m) → Nat → Nat → Plan m
 abbrev Range m := Nat → Nat → Nat → List (Ordinal m) → Nat → Plan m
 
-def atom (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m)
+def atom (p : Pins n m) (a : Arms m) (_defs : Bool) (call : Call m)
     (pc width : Nat) (ords : List (Ordinal m)) (ifs : Nat) : Plan m :=
   .word (p.bytes pc) 255 fun header =>
-    if header/16=11 then .word (p.bytes (pc+1)) 255 fun kind =>
-      if kind=62 then if defs then reject else a.batch pc width (fun id ord => call (.index ord::ords) ifs id)
-      else if kind=63 then if defs then reject else
-        .uleb (fun j => p.bytes (pc+2+j)) (width-2) 254 fun id used =>
-          if used+2=width then call ords ifs id else reject
-      else if 64≤kind ∧ kind≤166 then a.bank header.toUInt8 kind.toUInt8 pc width
+    if header=92 ∨ header=93 ∨ header=94 then
+      a.invoke header.toUInt8 pc width (call ords ifs)
+    else if header/16=11 then .word (p.bytes (pc+1)) 255 fun kind =>
+      if 64≤kind ∧ kind≤166 then a.bank header.toUInt8 kind.toUInt8 pc width
       else a.policy header.toUInt8 kind.toUInt8 pc width
     else a.ordinary header.toUInt8 pc width
 
@@ -177,7 +176,7 @@ def one (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (prev : Range 
       if ifs≥RoutineDepth.conditionalLimit then reject else
       .word (field 1) len fun h => if h=0 then reject else
       .word (field 2) (len-h) fun yes => .word (field 3) (len-h-yes) fun no =>
-        series [a.dispatch,.checked (a.conditionStep (pc+2)),
+        series [a.dispatch,.checked (a.conditionStep (pc+1)),
           .branch p.condition (prev origin (pc+h) yes ords (ifs+1)) (prev origin (pc+h+yes) no ords (ifs+1)),
           prev origin (pc+h+yes+no) (len-h-yes-no) ords ifs]
     | _ => reject))
@@ -188,25 +187,29 @@ def range (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) : Nat → Ra
     if pc+len>n then reject else if len=0 then seek p origin pc 0 ords
     else one p a defs call (range p a defs call fuel) origin pc len ords ifs
 
-def invoke (p : Pins n m) (a : Arms m) (ords : List (Ordinal m)) (ifs id : Nat) : Plan m :=
-  if bound : id<255 then
-    let index := (⟨id,bound⟩ : Fin 255)
-    .word (p.routineStart index) n fun pc => .word (p.routineLength index) (n-pc) fun len =>
-      (Plan.checked {
-        body := fun _ => ProgramFrame.checkDepth n pc len ⟨ords.length,ifs⟩ p.definition
-        evaluate := ProgramFrame.checkDepthRun n pc len ⟨ords.length,ifs⟩ p.definition
-        correct := fun _ => rfl }).seq
-        (range p a true (fun _ _ _ => reject) len pc pc len ords ifs)
-  else reject
+/-- Fuel bounds the static call tree. Preflight ensures every nested
+call targets an earlier body, so at most the directory size is needed. -/
+def invoke (p : Pins n m) (a : Arms m) : Nat → Call m
+  | 0, _, _, _ => reject
+  | fuel+1, ords, ifs, id =>
+    if bound : id<255 then
+      let index := (⟨id,bound⟩ : Fin 255)
+      .word (p.routineStart index) n fun pc => .word (p.routineLength index) (n-pc) fun len =>
+        (Plan.checked {
+          body := fun _ => ProgramFrame.checkDepth n pc len ⟨ords.length,ifs⟩ p.definition
+          evaluate := ProgramFrame.checkDepthRun n pc len ⟨ords.length,ifs⟩ p.definition
+          correct := fun _ => rfl }).seq
+          (range p a true (invoke p a fuel) len pc pc len ords ifs)
+    else reject
 
 /-- Main's marker short-circuits before any charge or stream check.
 Otherwise every ordinary termination requires the physical cursor to equal the witness stream length.
-Routine definitions run through their own previously validated tape and
-cannot call another routine or execute BATCH. -/
+Calls inherit the caller’s lexical ordinals and use the same table. -/
 def plan (p : Pins n m) (a : Arms m) (start len : Fin 32 → Fin m) : Plan m :=
   .branch (p.main.pin (ProgramFrame.stopPin n)) skip
     (.word start n fun pc => .word len (n-pc) fun size =>
-      (range p a false (invoke p a) size pc pc size [] 0).seq (.word p.streamPosition.pin p.streamLength fun pos => if pos=p.streamLength then skip else reject))
+      .word p.routineCount 255 fun count =>
+        (range p a false (invoke p a count) size pc pc size [] 0).seq (.word p.streamPosition.pin p.streamLength fun pos => if pos=p.streamLength then skip else reject))
 
 def body (p : Pins n m) (a : Arms m) (start len : Fin 32 → Fin m) :=
   lower (plan p a start len)

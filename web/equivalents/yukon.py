@@ -9,14 +9,14 @@ def is_graph_walk(body, tail):
         return [" ".join([op, *args]) for op, args, _, _ in code]
 
     if lines(body) != [
-        "POP r5 b1", "SLICE r6 bytes r5 0 2 2", "JOIN r6 r0 r4 r6", "SLICE r8 bytes r5 2 1 1",
-        "DIGITS r9 r5 24 2 4", "SUM_ABS r10 r9 3 1", "READ r11 16",
+        "POP r5 m1", "SLICE r6 bytes r5 0 2 2", "JOIN r6 r0 r4 r6", "SLICE r8 bytes r5 2 1 1",
+        "DIGITS r9 r5 24 2 4", "REDUCE L1 r10 r9 3 1", "READ r11 16",
         "CHAIN r11 r11 r10 12 1:16 b11 r6 r8", "HASH r7 16 b12 r6 r8 r11 r7", "REPEAT 3",
     ]:
         return False
     edges = body[-1][2]
     return (lines(edges) == [
-                "SLICE r10 bytes[i] r9 0 1 1", "SLICE r12 bits r8 7 1 1", "NOT r12 r12",
+                "SLICE r10 bytes[i] r9 0 1 1", "SLICE r12 bits r8 7 1 8", "NOT r12 r12",
                 "SLICE r13 bits r8 0 7 1", "JOIN_BITS r14 r13 r12 1 1",
                 "CHAIN r7 r7 b0 3 1:16 b13 r6 i r8", "READ r11 16",
                 "CHAIN r11 r11 r10 3 1:16 b13 r6 i r14", "IF r12", "MOVE r8 r13",

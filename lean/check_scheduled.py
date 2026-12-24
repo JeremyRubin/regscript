@@ -12,10 +12,15 @@ from curves.fixture_signer import bip340
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program
-from register_deque import call_routine, deque_program
+from policy_spends import transaction
+from register_deque import Routine, call_routine, deque_program
+from register_encoding import Reduction, reduce_bytes
+from register_encoding import branch, constant, digits, load_builtin_curve, timelock, verify, verify_equal
 from register_fips205 import emit
+from register_policy import TimelockMode
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg, policy_const, policy_if, policy_op
+from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg, policy_op
+from script_vm import encode_script_num
 
 
 ANNEX = b"\x50" + bytes(8192)  # Fund the 16x expansion limit.
@@ -25,6 +30,10 @@ REJECT = dict(ok=False, balance=0, spent=0, remaining=0, dispatches=0, hashCalls
 def funded(program, stream):
     """Use the reference VM's exact budget for both presentations of one leaf."""
     tx = make_p2mr_transaction(program, ANNEX, leaf_version=DEQUE_LEAF_VERSION)
+    return exact_budget(program, stream, tx)
+
+
+def exact_budget(program, stream, tx):
     case = receipt("scheduled", signed_sample({}, program, stream, tx, None))
     request = base_request(case)
     request["ticks"] = case["spent"]
@@ -45,16 +54,127 @@ def choose(item, program, slot):
 
 
 def paged_program(main):
-    # Four banks also make raw authentication start with the Zstd tag.
     # Routine 0 is on page 0. The unused routine places main on page 64.
-    padding = policy_const(1, bytes(507)) * 255 + policy_const(1, bytes(490))
-    program = deque_program([(1, 1)] * 4, main, routines=[policy_const(0, b""), padding])
-    assert program.startswith(ZSTD) and len(program) == WHOLE_LIMIT + len(main)
+    padding = constant(1, bytes(508)) * 255 + constant(1, bytes(493))
+    program = deque_program([(1, 1)] * 4, main, routines=[Routine(constant(0, b"")), Routine(padding)])
+    assert len(program) == WHOLE_LIMIT + len(main)
     return program
 
 
+def lock_cases():
+    for mode, amount, lock_time, sequence in (
+        (TimelockMode.ABS_HEIGHT, 2, 2, 0xfffffffe),
+        (TimelockMode.ABS_TIME, 500000001, 500000001, 0xfffffffe),
+        (TimelockMode.REL_BLOCKS, 2, 0, 2),
+        (TimelockMode.REL_TIME512, 2, 0, (1 << 22) | 2),
+    ):
+        # Opcode-looking operands of reserved effects must be skipped.
+        body = bytes.fromhex("5af05b52") + timelock(mode, 0) + verify(0x11)
+        program = deque_program([], constant(0, encode_script_num(amount)) + call_routine(0),
+                                routines=[Routine(body)])
+        req, expected = exact_budget(program, b"", transaction(program, lock_time, sequence))
+        yield mode.name, req, expected
+        if lock_time:
+            early = req | {"lockTime": lock_time - 1}
+        else:
+            early = req | {"inputs": [req["inputs"][0] | {"sequence": sequence - 1}]}
+        yield mode.name + " below threshold", early, REJECT
+
+
+def equality_cases():
+    for size in (0, 1, 126, 127, 255):
+        # A marker in the payload must never terminate the scanner.
+        value = bytes([0xf0]) * size
+        body = verify_equal(0, value) + verify_equal(0, 0) + verify(0x11)
+        program = deque_program([], policy_arg(0) + call_routine(0), routines=[Routine(body)])
+        stream = compact_size(size) + value
+        request, expected = funded(program, stream)
+        yield f"equality literal {size}", request, expected
+        if size:
+            wrong = (stream[:-1] + b"\x00").hex()
+            yield f"equality mismatch {size}", request | {"witness": [wrong, *request["witness"][1:]]}, REJECT
+
+
+def digit_cases():
+    # The high count bit shares the selector byte. Keep all other work fixed.
+    stream = b"\x40" + bytes(range(64))
+    for count in (1, 32, 33, 64):
+        program = deque_program([], policy_arg(0) + digits(1, 0, 0, 8, count) + verify(0x11))
+        request, expected = funded(program, stream)
+        assert expected["spent"] == 14 + count
+        yield f"digits count {count}", request, expected
+    yield "digits short budget", request | {"ticks": request["ticks"] - 1}, REJECT
+
+    # 3 + 33 * 5 bits exactly fills the source. The first field starts
+    # within a byte and later fields straddle byte boundaries.
+    value = bytes(range(21))
+    bits = int.from_bytes(value, "big")
+    fields = bytes((bits >> shift) & 31 for shift in range(160, -1, -5))
+    body = digits(1, 2, 3, 5, 33) + verify_equal(1, fields)
+    program = deque_program([], policy_arg(2) + call_routine(0), routines=[Routine(body)])
+    request, expected = funded(program, compact_size(len(value)) + value)
+    yield "digits exact bit extent", request, expected
+    short = (compact_size(len(value) - 1) + value[:-1]).hex()
+    yield "digits short source", request | {"witness": [short, *request["witness"][1:]]}, REJECT
+
+
+def reduction_cases():
+    n = 520
+    stream = compact_size(n) + bytes([255]) * n
+    costs = set()
+    for mode, total in (
+        (Reduction.L1, n * 255),
+        (Reduction.L0, n),
+        (Reduction.L2SQ, n * 255**2),
+        (Reduction.LINF, 255),
+        (Reduction.DOT, n * 255**2),
+        (Reduction.HAMMING, n * 8),
+    ):
+        # DOT reads the input register twice. Other modes broadcast zero.
+        op = reduce_bytes(mode, 1, 0, 0, 4, broadcast=mode != Reduction.DOT)
+        body = policy_arg(0) + op + verify_equal(1, total.to_bytes(4, "big")) + verify(0x11)
+        request, expected = funded(deque_program([], body), stream)
+        costs.add(expected["spent"])
+        yield f"reduce {mode.name}", request, expected
+    assert len(costs) == 1
+    yield "reduce short budget", request | {"ticks": request["ticks"] - 1}, REJECT
+
+
+def routine_marker_cases():
+    # A malformed later routine and main are unreachable even with a
+    # nonempty witness stream. All directory entries are still paid for.
+    for name, marker in (
+        ("header", b"\x80"),
+        ("policy", bytes.fromhex("b003")),
+        ("reserved broadcast REDUCE", bytes.fromhex("a0ffff30")),
+        ("reserved vector REDUCE", bytes.fromhex("afffffff")),
+        ("unassigned SPECSTR", bytes.fromhex("20ff07")),
+        ("branch", branch(0, b"\xf0", b"\xb0")),
+        ("repeat", bytes.fromhex("5000018f")),
+    ):
+        routines = [constant(0, b"\xf0"), b"", marker, b"\xb0"]
+        program = deque_program([], b"\xb0", routines=map(Routine, routines))
+        request, expected = funded(program, b"\x01")
+        assert expected["spent"] == (len(program) + 7) // 8 + len(routines)
+        assert expected["dispatches"] == 0
+        yield f"routine marker {name}", request, expected
+    yield "routine marker short budget", request | {"ticks": request["ticks"] - 1}, REJECT
+
+
 def cases():
-    program = paged_program(policy_arg(0) + policy_if(0, call_routine(0)))
+    yield from routine_marker_cases()
+    yield from reduction_cases()
+    yield from digit_cases()
+    yield from equality_cases()
+    yield from lock_cases()
+
+    # With no routines, four banks give a raw header equal to the Zstd tag.
+    tagged = deque_program([(1, 1)] * 4, verify(0x11))
+    assert tagged.startswith(ZSTD)
+    raw, expected = funded(tagged, b"")
+    yield "tagged raw program", raw, expected
+
+    program = paged_program(policy_arg(0) + branch(0, call_routine(0)))
     item = encode_program(program)
     keep = choose(item, program, 1)
     evict = choose(item, program, 0)
@@ -62,8 +182,8 @@ def cases():
     for encoded in (keep, evict):
         assert decode_program(encoded, len(encoded) + len(ANNEX)) == program
 
-    call, ok = funded(program, b"\x01\x01")
-    skip, skipped = funded(program, b"\x00")
+    call, ok = funded(program, b"\x08" + (1).to_bytes(8, "little"))
+    skip, skipped = funded(program, b"\x08" + bytes(8))
     yield "raw call", call, ok
     yield "scheduled call", present(call, keep), ok
     yield "expired callee", present(call, evict), REJECT
@@ -93,10 +213,10 @@ def cases():
 def transaction_cases():
     """A zero declaration, a serialized empty sibling and a signed P2 input."""
     secret = (1).to_bytes(32, "big")
-    main = (call_routine(0) + policy_op(PolicyOp.LOADCURVE, 0, 0, 0)
-            + policy_const(0, bip340.pubkey_gen(secret)) + emit(Op.READ, 1, 64)
+    main = (call_routine(0) + load_builtin_curve(0)
+            + constant(0, bip340.pubkey_gen(secret)) + emit(Op.READ, 1, 64)
             + emit(Op.SIGHASH, 2, 0) + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2)
-            + policy_op(PolicyOp.VERIFY, 0, 3))
+            + verify(3))
     program = paged_program(main)
     item = choose(encode_program(program), program, 1)
     zero = deque_program([], b"", contribution=0)

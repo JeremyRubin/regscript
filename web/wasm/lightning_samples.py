@@ -8,9 +8,10 @@ from curves.curve_registry import SECP256K1
 from curves.fixture_signer import bip340
 from p2mr_hybrid_signatures import tapleaf
 from register_deque import deque_program
-from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, LITERAL, emit, static_repeat
+from register_encoding import constant, hash_segments, load_builtin_curve, slice_value, timelock, verify, verify_equal
+from register_fips205 import emit, static_repeat
 from register_policy import TimelockMode
-from register_vm import Op, PolicyOp, policy_const, policy_op, timelock
+from register_vm import Op, PolicyOp, policy_op
 from script_vm import encode_script_num
 
 
@@ -23,22 +24,21 @@ PREIMAGE = sha256(b"Register Script Lightning playground preimage").digest()
 
 
 def signature_digest(dst):
-    return policy_op(PolicyOp.LOADCURVE, 0, 0, SECP256K1) + emit(Op.SIGHASH, dst, 0)
+    return load_builtin_curve(SECP256K1) + emit(Op.SIGHASH, dst, 0)
 
 
 def signature_check(dst, public, signature, digest):
-    # BIP340SCHNORR returns a canonical boolean. Compare it directly with 01.
     return (emit(Op.READ, signature, 64)
             + policy_op(PolicyOp.BIP340SCHNORR, dst, public, signature, digest)
-            + emit(Op.VERIFY_EQUAL, dst, 0x11))
+            + verify(dst))
 
 
 def signature_leaf(public_key):
-    return signature_digest(1) + policy_const(2, public_key) + signature_check(2, 2, 0, 1)
+    return signature_digest(1) + constant(2, public_key) + signature_check(2, 2, 0, 1)
 
 
 def with_timelock(mode, amount, program):
-    return policy_const(0, encode_script_num(amount)) + timelock(mode, 0) + program
+    return constant(0, encode_script_num(amount)) + timelock(mode, 0) + program
 
 
 def sample(code, tx, *secrets, prefix=b""):
@@ -50,18 +50,18 @@ def sample(code, tx, *secrets, prefix=b""):
 def samples():
     remote_key, local_key, delayed_key, revocation_key = map(
         bip340.pubkey_gen, (REMOTE_HTLC, LOCAL_HTLC, LOCAL_DELAYED, REVOCATION))
-    hashlock = (emit(Op.READ, 0, 32) + emit(Op.HASH, 0, 32, 1, 0)
-                + emit(Op.VERIFY_EQUAL, 0, LITERAL, 32) + sha256(PREIMAGE).digest())
-    success = hashlock + signature_digest(1) + policy_const(0, remote_key) + signature_check(0, 0, 2, 1)
+    hashlock = (emit(Op.READ, 0, 32) + hash_segments(0, 32, 0)
+                + verify_equal(0, sha256(PREIMAGE).digest()))
+    success = hashlock + signature_digest(1) + constant(0, remote_key) + signature_check(0, 0, 2, 1)
 
     # Store both keys in the leaf and use one loop body to check both signatures.
     keys = 1
     checks = static_repeat(
-        2, emit(Op.SLICE, 2, BYTE_UNITS | INDEX_BY_ITERATION | keys, 0, 32, 32),
+        2, slice_value(2, keys, 0, 32, byte_units=True, indexed=True),
         signature_check(0, 2, 0, 3),
     )
     timeout = with_timelock(TimelockMode.ABS_HEIGHT, EXPIRY,
-                            signature_digest(3) + policy_const(keys, remote_key + local_key) + checks)
+                            signature_digest(3) + constant(keys, remote_key + local_key) + checks)
     revoke = signature_leaf(revocation_key)
     delayed = with_timelock(TimelockMode.REL_BLOCKS, SELF_DELAY, signature_leaf(delayed_key))
 

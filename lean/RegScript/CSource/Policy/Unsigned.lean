@@ -1,5 +1,5 @@
 import RegScript.CSource.Value.Inverse
-import RegScript.Verifier.Source.Policy
+import RegScript.Verifier.Source.Unsigned
 
 namespace RegScript.CSource.UnsignedWord
 open ValueOperand RestrictedC.Verifier

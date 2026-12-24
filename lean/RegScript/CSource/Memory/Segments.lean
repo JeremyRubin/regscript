@@ -13,9 +13,9 @@ private def fields (append loop : Tree) : Option SegmentProgram := do
     group | none
   let .node "DeclStmt" [.node "VarDecl bank:DequeBank *" [.node "UnaryOperator &:DequeBank *" [
     .node "ArraySubscriptExpr:DequeBank" [_,bank]]]] := decl | none
-  let .node _ [_,_,_,_,.node "CompoundStmt" [_,start,_,_,_,finish]] := loop | none
+  let .node _ [_,_,_,_,_,.node "CompoundStmt" [start,_,_,_,finish]] := loop | none
   let .node "IfStmt" [.node "BinaryOperator ||:int" [
-    .node "BinaryOperator ||:int" [_,.node "BinaryOperator >:int" [_,limit]],_],_] := start | none
+    .node "BinaryOperator >:int" [_,.node "ImplicitCastExpr IntegralCast:unsigned int" [limit]],_],_] := start | none
   let .node "ReturnStmt" [.node "CallExpr:_Bool" [_,_,.node "CallExpr:size_t" [_,_,
     .node "ImplicitCastExpr IntegralCast:size_t" [unit]]]] := finish | none
   return ⟨← Tree.literal "int" lo, ← Tree.literal "int" hi, ← Tree.literal "int" bank,

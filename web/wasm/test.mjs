@@ -4,7 +4,8 @@ import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {verifyDelegation, mutations} from "../delegation.mjs";
-import {assemble, disassemble, instructionNames, flatOnlyInstructions, sighashNames} from "../editor/assembly.mjs";
+import {assemble, assembleWithMap, disassemble, instructionNames, flatOnlyInstructions, reductionModes,
+  sighashNames, sliceModes, stringNames, wordFormats, zeroSources} from "../editor/assembly.mjs";
 import {parseAssembly} from "../editor/syntax.mjs";
 import {createRunner} from "./runtime.mjs";
 
@@ -20,18 +21,63 @@ const readFixture = async name => JSON.parse(await readFile(join(directory, name
 const examples = await readFixture("examples");
 
 assert.equal(examples[0].id, "feature-tour");
-const tour = await readFixture(examples[0].id);
-const tourCode = parseAssembly(tour.assembly, true);
-const covered = new Set(tourCode.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
-for (const name of instructionNames.filter(name => !flatOnlyInstructions.includes(name)))
-  assert.ok(covered.has(name), "feature tour covers " + name);
-assert.deepEqual(new Set(tourCode.filter(({op}) => op === "FILL").map(({args}) => args[0])),
-  new Set(["0", 'b""']), "the feature tour covers both initializers");
-assert.deepEqual(new Set(tourCode.filter(x => x.op === "SIGHASH").map(x => x.args[1])), new Set(sighashNames));
+
+function checkFeatureTour(assembly, input, finished) {
+  const code = parseAssembly(assembly, true);
+  const operands = name => code.filter(s => s.op === name).map(s => s.args);
+  const modes = (name, field) => new Set(operands(name).map(args => args[field]));
+  const covered = new Set(code.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
+  for (const name of instructionNames.filter(name => !flatOnlyInstructions.includes(name))) {
+    // One transaction cannot use both height and timestamp lock units.
+    if (name === "TIMELOCK ABS_TIME" || name === "TIMELOCK REL_TIME512")
+      assert.ok(assembly.includes("# " + name + " "), "feature tour explains " + name);
+    else assert.ok(covered.has(name), "feature tour covers " + name);
+  }
+  assert.deepEqual(modes("CALL", 1), new Set(["EXEC", "ARGS"]));
+  assert.deepEqual(new Set(operands("CALL").map(args => args.at(-1))), new Set(["CLOBBER", "RESTORE"]));
+  assert.deepEqual(modes("FILL", 0), new Set(["0", 'z""']));
+  assert.deepEqual(modes("REDUCE", 0), new Set(reductionModes));
+  assert.deepEqual(modes("SPECSTR", 1), new Set(stringNames));
+  assert.deepEqual(modes("SLICE", 1), new Set(sliceModes));
+  assert.deepEqual(modes("PACK", 2), new Set(wordFormats));
+  assert.deepEqual(modes("UNPACK", 2), new Set(wordFormats));
+  assert.deepEqual(modes("LOADCURVE", 0), new Set(["secp256k1", "P-521", "EXPLICIT"]));
+  assert.deepEqual(new Set(operands("PATH").map(args => args[3].split(":")[0])), new Set(["leaf", "node"]));
+  const types = modes("SIGHASH", 1);
+  for (const flag of sighashNames) assert.ok(types.has(flag), "feature tour covers SIGHASH " + flag);
+  assert.ok([...types].some(flag => /^r\d+$/.test(flag)));
+  assert.ok([...types].some(flag => flag.endsWith("|CODEPOSITION")));
+  const tokens = new Set(code.flatMap(s => s.args));
+  for (let n = 0; n <= 15; n++) assert.ok(tokens.has("b" + n), "feature tour uses b" + n);
+  for (const value of zeroSources) assert.ok(tokens.has(value), "feature tour uses " + value);
+  assert.ok(code.some(s => s.codeBlocks));
+  assert.ok(operands("CONST").some(args => args[2] === "AS"));
+  assert.ok(operands("SIZE").some(args => args[1] === "PROGRAM"));
+  assert.ok(operands("SLICE").some(args => args[1] === "bytes[i]" && args[2] === "PROGRAM"));
+  // The tour reconstructs its own TapLeaf. With no siblings this is the output root.
+  assert.equal(input.context.spentScriptHex, "5220" + finished.registers[14]);
+
+  // Trace actual dispatches so a skipped instruction cannot satisfy coverage.
+  const {sourceAt} = assembleWithMap(assembly);
+  const visited = new Set();
+  for (let step = 0; step < finished.step; step++) {
+    const point = runner.debug(input, step);
+    visited.add(sourceAt(point.offset).from);
+  }
+  const structural = new Set(["BUDGET", "EMPTY", "FILL", "ROUTINE", "MAIN", "ELSE", "}"]);
+  for (const {op, from, line} of code)
+    if (!structural.has(op)) assert.ok(visited.has(from), `unvisited ${op} on tour line ${line}`);
+}
 
 const hashlock = await readFixture("hashlock");
 assert.ok(runner.run({program: assemble(hashlock.assembly, hashlock.leafVersion), stream: hex(hashlock.streamHex)}).ok,
   "the published playground hashlock accepts its witness");
+
+function checkNamedAssembly(name, program, leafVersion) {
+  const source = disassemble(program, leafVersion);
+  assert.doesNotMatch(source, /\bRAW\b/, name + " has a named instruction for every opcode");
+  assert.deepEqual(assemble(source, leafVersion), program, name + " disassembly round-trip");
+}
 
 const signed = examples.filter(example => example.kind === "signed");
 for (const {id: name} of signed) {
@@ -41,7 +87,9 @@ for (const {id: name} of signed) {
     assert.ok(program.length < 200, name + " exceeds 199 script bytes");
   const leafVersion = parseInt(fixture.context.controlHex.slice(0, 2), 16) & 0xfe;
   assert.equal(leafVersion, 0xda, name + " spends the declared-bank leaf");
-  assert.deepEqual(assemble(fixture.assembly ?? disassemble(program, leafVersion), leafVersion), program, name + " assembly round-trip");
+  checkNamedAssembly(name, program, leafVersion);
+  if (fixture.assembly)
+    assert.deepEqual(assemble(fixture.assembly, leafVersion), program, name + " published assembly");
   const stream = hex(fixture.streamHex);
   const execute = (updates = {}) => runner.run({program, stream, context: fixture.context, ...updates});
   const result = execute();
@@ -54,7 +102,11 @@ for (const {id: name} of signed) {
   assert.equal(finished.phase, "exit");
   assert.equal(finished.step, result.dispatches);
   if (name === "feature-tour") {
+    checkFeatureTour(fixture.assembly, {program, stream, context: fixture.context}, finished);
     const initial = runner.debug({program, stream, context: fixture.context}, 0);
+    assert.deepEqual(initial.cursors, [{bank: 2, age: 0}, {bank: 3, age: 0}]);
+    assert.deepEqual(finished.cursors, [{bank: 2, age: 1}, {bank: 3, age: 1}]);
+    assert.equal(finished.registers[13], "2ab103a0ffa02aa003a0ffa0");
     assert.deepEqual(initial.banks[1], {count: 2, newest: ["", ""]});
     assert.deepEqual(finished.banks[1], {count: 1, newest: [""]});
   }
@@ -93,7 +145,8 @@ for (const {id} of scan) {
   let source;
   try { source = disassemble(program, leafVersion); }
   catch { source = "RAW 0x" + programHex + ";"; }
-  assert.deepEqual(assemble(source, leafVersion), program, id + " assembly round-trip");
+  if (expectedState === "accepted") assert.deepEqual(assemble(source, leafVersion), program, id);
+  if (expectedState === "reserved") assert.throws(() => assemble(source, leafVersion), /SUCCESS/, id);
   const input = {program, stream:hex(streamHex), leafVersion};
   const result = runner.run(input);
   const state = !result.ok ? "rejected" : result.successMarker ? "reserved" : "accepted";
@@ -144,7 +197,14 @@ assert.equal(idleRoutine.dispatches, 0);
 assert.equal(idleRoutine.successMarker, false);
 
 // Replay the complete program in the draft through the default leaf entry.
-const wrapped = hex("0101020102b050b01511b03f00b01512b03f00b01513b03f00b180c1ff0102");
+const wrapped = assemble(`EMPTY u8 m0[2];
+  ROUTINE f0() RETURNS () { WRITE m0 r0; }
+  MAIN {
+    MOVE r0 b1; CALL f0 EXEC CLOBBER;
+    MOVE r0 b2; CALL f0 EXEC CLOBBER;
+    MOVE r0 b3; CALL f0 EXEC CLOBBER;
+    POPFRONT r1 m0; VERIFY_EQUAL r1 0x02;
+  }`);
 const deque = {program: wrapped, stream: hex("")};
 const receipt = runner.run(deque);
 assert.ok(receipt.ok);
@@ -155,24 +215,92 @@ const after = runner.debug(deque, "end");
 assert.deepEqual(after.banks, [{count: 1, newest: ["03"]}]);
 assert.equal(after.registers[1], "02");
 assert.equal(runner.debug({...deque, stream: hex("01")}, "end").reason, "Program ended with unread witness bytes.");
-assert.equal(runner.run({program: hex("0000"), stream: hex("")}).successMarker, false);
-assert.equal(runner.run({program: hex("0000f0"), stream: hex("")}).successMarker, true);
+assert.equal(runner.run({program: hex("00"), stream: hex("")}).successMarker, false);
+assert.equal(runner.run({program: hex("00f0"), stream: hex("")}).successMarker, true);
 
-const arrays = {program: assemble("EMPTY u8 b0[1]; FILL(b\"\") bytes2* b1[2]; FILL(0) u16 b2[3]; MAIN { CONST r0 0xcafe; BWRITE b2 1 r0; }"), stream: hex("")};
+const labeled = assemble(`MAIN {
+  IF z"" { CONST r0 0x616263 AS @text; }
+  SLICE BYTES r1 PROGRAM @text 3;
+  VERIFY_EQUAL r1 0x616263;
+}`);
+const copied = runner.run({program: labeled, stream: hex("")});
+assert.ok(copied.ok && !copied.successMarker);
+assert.equal(copied.dispatches, 3);
+
+const block = assemble(`MAIN {
+  IF z"" { CODEBLOCK @data { CONST r0 0x616263 AS @text; } }
+  SLICE BYTES r1 PROGRAM @text;
+  SLICE BYTES r2 PROGRAM @data[..2];
+  VERIFY_EQUAL r1 0x616263;
+  VERIFY_EQUAL r2 0x2003;
+}`);
+assert.deepEqual(assemble(disassemble(block)), block);
+const blockResult = runner.run({program: block, stream: hex("")});
+assert.ok(blockResult.ok && !blockResult.successMarker);
+assert.equal(blockResult.dispatches, 5);
+
+for (const name of stringNames) {
+  const expected = name === "SLH128sPurePrefix"
+    ? Buffer.from("\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s").toString("hex")
+    : createHash("sha256").update(name).digest("hex");
+  const program = assemble(`MAIN { SPECSTR r1 ${name}; VERIFY_EQUAL r1 0x${expected}; }`);
+  const result = runner.run({program, stream: hex("")});
+  assert.ok(result.ok && !result.successMarker, name);
+  assert.equal(result.hashCalls, 0);
+}
+assert.ok(runner.run({program: hex("083020ff075220"), stream: hex("")}).successMarker);
+
+const arrays = {program: assemble("EMPTY u8 m0[1]; FILL(z\"\") bytes2* m1[2]; FILL(0) u16 m2[3]; MAIN { CONST r0 0xcafe; BWRITE m2 1 r0; }"), stream: hex("")};
 assert.deepEqual(runner.debug(arrays, 0).banks, [
   {count: 0, newest: []}, {count: 2, newest: ["", ""]}, {count: 3, newest: ["0000", "0000", "0000"]},
 ]);
 assert.deepEqual(runner.debug(arrays, "end").banks[2], {count: 3, newest: ["0000", "cafe", "0000"]});
 
-const batched = assemble("ROUTINE f0 { CONST r1 0x; } MAIN { BATCH(0..=1, f0:1) { INVOKE f0 0x78; } }", 0xda);
+const batched = assemble(`ROUTINE f0(r0) RETURNS () { CONST r1 0x; }
+  MAIN { REPEAT(0..=1) { BATCH { CALL f0 ARGS 0x78 CLOBBER; } } }`);
 const batchInput = {program: batched, stream: hex("")};
 const batchReceipt = runner.run(batchInput);
 assert.ok(batchReceipt.ok);
-assert.equal(batchReceipt.dispatches, 5);
-assert.equal(batchReceipt.spent, 11 + Math.ceil(batched.length / 8));
-const secondCall = runner.debug(batchInput, 3);
+assert.equal(batchReceipt.dispatches, 7);
+assert.equal(batchReceipt.spent, 13 + Math.ceil(batched.length / 8));
+const secondCall = runner.debug(batchInput, 5);
 assert.equal(secondCall.ordinal, 1);
 assert.equal(secondCall.registers[0], "78");
+
+// A nested call writes into the outer call's working registers. The
+// debugger sees those writes before RESTORE keeps just the declared result.
+const shadow = {stream: hex(""), program: assemble(`
+  ROUTINE f0() RETURNS () { MOVE r2 r0; MOVE r0 b3; }
+  ROUTINE f1(r0) RETURNS (r2) { CALL f0 EXEC CLOBBER; VERIFY_EQUAL r0 b3; }
+  MAIN { MOVE r0 b1; CALL f1 ARGS 0x02 RESTORE; VERIFY_EQUAL r0 b1; }
+`)};
+assert.deepEqual(runner.debug(shadow, 5).registers.slice(0, 3), ["03", "", "02"]);
+assert.deepEqual(runner.debug(shadow, "end").registers.slice(0, 3), ["01", "", "02"]);
+assert.ok(runner.run(shadow).ok);
+
+// Even the full cursor set leaves all slot bytes available and adds no entry charge.
+const cursorNames = Array.from({length: 255}, (_, i) => "c" + i);
+const fullArena = assemble(`EMPTY u8 m0[520000] CURSORS(${cursorNames.join(", ")}); MAIN {}`);
+const fullReceipt = runner.run({program: fullArena, stream: hex("")});
+assert.ok(fullReceipt.ok);
+assert.equal(fullReceipt.spent, 1 + Math.ceil(fullArena.length / 8));
+
+// Both IDs advance the same write cursor across the initial call and two loop iterations.
+const shared = assemble(`FILL(0) u8 m0[4] CURSORS(c0, c1);
+  ROUTINE f0() RETURNS () { BWRITE m0 c0+=1 r0; }
+  ROUTINE f1(r0) RETURNS () = f0;
+  MAIN {
+    MOVE r0 b1; CALL f0 EXEC CLOBBER;
+    REPEAT(0..=1) { BATCH { CALL f1 ARGS c1+=1 CLOBBER; } }
+    BREAD r1 m0 c0; VERIFY_EQUAL r1 b1;
+    REPEAT(0..=1) { BREAD r2 m0 c0-=1; }
+  }`);
+const sharedInput = {program: shared, stream: hex("")};
+const sharedEnd = runner.debug(sharedInput, "end");
+assert.equal(sharedEnd.state, "accepted");
+assert.deepEqual(sharedEnd.banks[0].newest, ["00", "01", "01"]);
+assert.deepEqual(sharedEnd.cursors, [{bank: 0, age: 1}, {bank: 0, age: 2}]);
+assert.deepEqual(runner.debug(sharedInput, 0).cursors, [{bank: 0, age: 0}, {bank: 0, age: 0}]);
 
 // At input index zero, SINGLE still hashes output zero when a caboose is appended.
 const scopes = assemble("SIGHASH r0 DEFAULT; SIGHASH r1 SINGLE;", 0xe8);
@@ -217,24 +345,25 @@ function failedAt(input, opcode) {
 }
 const wrongPreimage = lightningInput(success);
 wrongPreimage.stream[0] ^= 1;
-failedAt(wrongPreimage, "c0ff"); // VERIFY_EQUAL with the payment hash.
+failedAt(wrongPreimage, "c0a0"); // VERIFY_EQUAL with the payment hash.
 const missingSignature = lightningInput(timeout);
 missingSignature.stream = missingSignature.stream.slice(0, 64);
 failedAt(missingSignature, "0040"); // The second READ of a 64-byte signature.
 const wrongSecondSignature = lightningInput(timeout);
 wrongSecondSignature.stream[127] ^= 1;
-failedAt(wrongSecondSignature, "c011");
+failedAt(wrongSecondSignature, "5200");
 const earlyTimeout = lightningInput(timeout);
 earlyTimeout.context.lockTime--;
-failedAt(earlyTimeout, "b011");
+failedAt(earlyTimeout, "56");
 const earlySweep = lightningInput(delayed);
 earlySweep.context.sequence--;
-failedAt(earlySweep, "b012");
+failedAt(earlySweep, "57");
 
 const introspection = new Map();
 for (const {id} of examples.filter(example => example.kind === "introspection")) {
   const fixture = await readFixture(id);
   const input = {program: hex(fixture.programHex), stream: hex(fixture.streamHex), context: fixture.context};
+  checkNamedAssembly(id, input.program, 0xda);
   assert.deepEqual(assemble(fixture.assembly, 0xda), input.program, id + " published assembly");
   const result = runner.run(input);
   assert.ok(result.ok && !result.successMarker, id);
@@ -256,12 +385,12 @@ for (const {context} of [withdraw, recover]) {
   assert.equal(context.spentScriptHex, triggerTx.outputHex.slice(18));
 }
 assert.equal(triggerTx.controlHex, withdraw.context.controlHex, "the recovery leaf survives the trigger");
-failedAt({...withdraw, context: {...withdraw.context, sequence: withdraw.context.sequence - 1}}, "b012");
+failedAt({...withdraw, context: {...withdraw.context, sequence: withdraw.context.sequence - 1}}, "57");
 failedAt({...withdraw, context: {...withdraw.context, sequence: withdraw.context.sequence + 1}}, "ce0d");
 
 const wrongSignature = trigger.stream.slice();
 wrongSignature[wrongSignature.length - 1] ^= 1;
-failedAt({...trigger, stream: wrongSignature}, "ca11");
+failedAt({...trigger, stream: wrongSignature}, "520a");
 const redirected = recover.context.outputHex.slice(0, -2) + "00";
 failedAt({...recover, context: {...recover.context, outputHex: redirected}}, "ce0d");
 // The digest still authenticates both prehashed openings.
@@ -314,8 +443,7 @@ assert.equal(local("f0").successMarker, true);
 assert.equal(local("0001", "ab").ok, true);
 assert.equal(local("0001", "").ok, false);
 assert.equal(local("", "ab").ok, false);
-// These headers invoke hash callbacks in the flat leaf and are SUCCESS
-// markers in the declared-bank leaf.
+// Historical flat leaves use host hash callbacks.
 for (const [kind, expected] of [
   [0x0d, "a9993e364706816aba3e25717850c26c9cd0d89d"],
   [0x0c, "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"],
@@ -323,11 +451,13 @@ for (const [kind, expected] of [
 ]) {
   const program = "0003b1" + kind.toString(16).padStart(2, "0") + "00c1ff14" + expected;
   assert.ok(local(program, "616263").ok);
-  const result = runner.run({program: hex("0000" + program), stream: hex("616263"), leafVersion: 0xda});
+}
+// The current leaf reserves the former SHA1, HASH256 and HASH160 headers.
+// The old RIPEMD160 operation byte now encodes MULADD.
+for (const kind of [0x0d, 0x0e, 0x0f, 0x10]) {
+  const result = runner.run({program: hex("00b1" + kind.toString(16).padStart(2, "0")), stream: hex(""), leafVersion: 0xda});
   assert.ok(result.ok && result.successMarker);
 }
-const doubleHash = "00000003b10e00c1ff20" + hash(hash(Buffer.from("abc"))).toString("hex");
-assert.ok(runner.run({program: hex(doubleHash), stream: hex("616263"), leafVersion: 0xda}).ok);
 // The explicit-domain schedule is defined even over a composite modulus.
 const ringDomain = "b023010f0001000107";  // p=15, a=0, b=1, G=(0,1), n=7
 const ringCheck = "00020120b224100001b01302";

@@ -43,13 +43,15 @@ def collect (ord : Option Nat) (iterations : List Nat) (parts : List Bytes) : Op
   iterations.foldlM (init := parts) fun acc _ => do
     append ord acc (← ReleaseReaders.codeByte)
 
-theorem segments_loop (ord : Option Nat) : segments ord = (do
-    let n := (← ReleaseReaders.codeByte).toNat
+theorem segmentList_loop (ord : Option Nat) (n : Nat) : segmentList ord n = (do
     guard (n ≤ segmentCode.limit)
     debit (RestrictedC.unitsProgram.eval n segmentCode.unit)
     let parts ← collect ord (List.range n) []
     debit (RestrictedC.unitsProgram.eval parts.length segmentCode.unit)
     return parts) := rfl
+
+theorem segments_loop (ord : Option Nat) : segments ord = (do
+    segmentList ord (← ReleaseReaders.codeByte).toNat) := rfl
 
 private theorem collect_bound {ord : Option Nat} {iterations : List Nat}
     {parts out : List Bytes} {s t : State} (room : parts.length ≤ 64)
@@ -81,11 +83,10 @@ theorem prefix_safe {ord : Option Nat} {i : Nat} {parts : List Bytes} {s t : Sta
 
 /-- Both debits and all selector reads must succeed before the caller
 uses this count as a pricing input. -/
-theorem segments_bound {ord : Option Nat} {parts : List Bytes} {s t : State}
-    (ok : segments ord s = some (parts,t)) : parts.length ≤ 64 := by
-  rw [segments_loop,bind_run] at ok
-  obtain ⟨⟨_,_⟩,_,next⟩ := Option.bind_eq_some_iff.mp ok
-  obtain ⟨_,paid⟩ := guard_run next
+theorem segmentList_bound {ord : Option Nat} {n : Nat} {parts : List Bytes} {s t : State}
+    (ok : segmentList ord n s = some (parts,t)) : parts.length ≤ 64 := by
+  rw [segmentList_loop] at ok
+  obtain ⟨_,paid⟩ := guard_run ok
   rw [bind_run] at paid
   obtain ⟨⟨_,_⟩,_,read⟩ := Option.bind_eq_some_iff.mp paid
   rw [bind_run] at read
@@ -94,6 +95,12 @@ theorem segments_bound {ord : Option Nat} {parts : List Bytes} {s t : State}
   obtain ⟨⟨_,_⟩,_,done⟩ := Option.bind_eq_some_iff.mp tail
   cases done
   exact (prefix_safe loop).2.1
+
+theorem segments_bound {ord : Option Nat} {parts : List Bytes} {s t : State}
+    (ok : segments ord s = some (parts,t)) : parts.length ≤ 64 := by
+  rw [segments_loop,bind_run] at ok
+  obtain ⟨⟨_,_⟩,_,next⟩ := Option.bind_eq_some_iff.mp ok
+  exact segmentList_bound next
 
 /-- The plural guard evaluates the sum before comparing it to 64.
 Even a group that fails this guard cannot wrap the narrower size_t. -/
@@ -134,7 +141,7 @@ theorem group_span (base first count capacity stride k j : UInt32) (used : Nat)
     rw [UInt32.le_iff_toNat_le,index]
     exact Nat.le_trans (Nat.le_of_lt below) (UInt32.le_iff_toNat_le.mp live)
   obtain ⟨_,offset,bounds⟩ := BankAddress.slot_span base first (count - k + j) capacity stride
-    positive valid pos layout
+    positive valid pos (by omega)
   rw [index] at offset
   exact ⟨by omega,old,offset,bounds⟩
 

@@ -9,19 +9,19 @@ open DeclaredBanks (slotCode slot_code)
 forward position may equal capacity when overwriting a full ring. -/
 theorem slot_span (base first forward capacity stride : UInt32)
     (positive : 0 < stride.toNat) (valid : first < capacity) (live : forward ≤ capacity)
-    (layout : base.toNat + capacity.toNat * stride.toNat ≤ 520000) :
+    (layout : base.toNat + capacity.toNat * stride.toNat ≤ 522000) :
     let i := Deque.indexCode.eval first forward capacity
     let start := slotCode.eval base.toNat stride.toNat i.toNat
     start = base.toNat + (i * stride).toNat ∧
     start = base.toNat + Deque.index first.toNat forward.toNat capacity.toNat * stride.toNat ∧
     base.toNat ≤ start ∧ start + stride.toNat ≤ base.toNat + capacity.toNat * stride.toNat := by
-  have cap : capacity.toNat ≤ 520000 := by
+  have cap : capacity.toNat ≤ 522000 := by
     have := Nat.mul_le_mul_left capacity.toNat positive
     rw [Nat.mul_one] at this
     omega
   rw [UInt32.lt_iff_toNat_lt] at valid
   rw [UInt32.le_iff_toNat_le] at live
-  have index := Deque.physical_index first forward capacity valid live cap
+  have index := Deque.physical_index first forward capacity valid live (by omega)
   have lt := Deque.index_lt valid live
   have room := Nat.mul_le_mul_right stride.toNat lt
   rw [Nat.succ_mul] at room
@@ -36,7 +36,7 @@ theorem slot_span (base first forward capacity stride : UInt32)
 oldest element has moved past the start of the backing array. -/
 theorem write_span (base first count capacity stride : UInt32) (age : UInt64)
     (positive : 0 < stride.toNat) (valid : first < capacity) (used : count ≤ capacity)
-    (live : age < count.toUInt64) (layout : base.toNat + capacity.toNat * stride.toNat ≤ 520000) :
+    (live : age < count.toUInt64) (layout : base.toNat + capacity.toNat * stride.toNat ≤ 522000) :
     let i := Deque.indexCode.eval first (count - 1 - age.toUInt32) capacity
     let start := base.toNat + (i * stride).toNat
     start = base.toNat + Deque.index first.toNat (count.toNat - 1 - age.toNat) capacity.toNat *

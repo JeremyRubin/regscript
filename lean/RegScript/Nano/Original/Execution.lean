@@ -20,14 +20,14 @@ theorem originalFunded (script stream item control : Bytes) (annex : Option Byte
     (init : ∀ g, MountedExecution.enter s extra f=some g → context ((PresentedExecution.extension s RawSpend.cells extra).get g)
       (initial v.layout.2.1 stream v.paid).cache (initial v.layout.2.1 stream v.paid).curve)
     (ops : let d := v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin)
-      let e := MountedRelease.effects host d
+      let e := MountedRelease.effects {host with program := v.layout.1.program} d
       let a := PresentedWalk.arms s 64 RawSpend.cells (workspace extra) (by decide) (handlers s RawSpend.cells extra arms)
       ∀ (ad : Frame (PresentedAdmission.size s)) (same : stream.length=s.stream) defs,
         PresentedFrame.observe s ((PresentedAdmission.authenticated s).get ad)=some v.layout.1 →
         DirectoryMachine.Reports (v.layout.1.program.map UInt8.toFin) v.layout.2.1.header (MountedScan.registers s ad) v.layout.2 →
-        d.routines.mapM (ReleaseControl.routine d)=some defs → ProgramFrame.accepted (ReleaseControl.scan d false d.main)=some false →
+        (d.starts.2.zip d.routines).mapM (ReleaseControl.routine d)=some defs → ScanDefinitions.decision d=some false →
         Operations (⟨ad,d,stream,same,context,none⟩ : Input s extra) a false v.layout.2.1.main.start
-          (TapeWalk.invoke (ports s extra) a) (TapeInvocation.relative v.layout.2.1.main.start e) (ReleaseControl.invoke e defs)) :
+          (TapeWalk.invoke (ports s extra) a defs.length) (TapeInvocation.relative v.layout.2.1.main.start e) (ReleaseControl.invoke e defs)) :
     ∃ pre, PooledEntry.atEntry v.layout.1.program.length ticks=some pre ∧
       ∃ (i : Input s extra), i.directory=v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin) ∧
         EntryProgram.unpack (CandidateProbe.bits ((PresentedAdmission.receipt s).get i.admission))=some v.paid ∧

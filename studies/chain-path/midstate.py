@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / "demo"))
 
 from hash_routines_native import build_bench, stage
-from register_deque import call_routine, deque_program
+from register_deque import Routine, call_routine, deque_program
 from register_fips205 import emit
 from register_vm import Op, PolicyOp, policy_op, register_work_budget
 from script_vm import witness_size
@@ -63,7 +63,7 @@ def controls(binary):
             # complete prefix blocks and padding of the tail.
             ticks = 5 + 6 + 4 + prefix_size // 64 + (tail_size + 9 + 63) // 64
             verify(deque_program([], setup + body), prefix + tail, ticks)
-            verify(deque_program([], setup + call_routine(0), routines=[body]),
+            verify(deque_program([], setup + call_routine(0), routines=[Routine(body)]),
                    prefix + tail, ticks + 2)  # directory entry and CALL
 
     # Both contexts have absorbed 64 bytes. The second hash exercises the

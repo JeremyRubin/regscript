@@ -4,7 +4,7 @@ import RegScript.CSource.Batch.Services
 import RegScript.ReleasePresented
 
 /-! Source-level observations for the declared 0xda verifier. Both entries
-use native-order BATCH cursors, and the
+use program-wide native-order cursor words and the
 uint32 receipt accumulated by the physical machine. -/
 namespace RegScript.CSource.Physical
 
@@ -14,9 +14,9 @@ theorem main_agrees : PhysicalBody.MainAgrees engine :=
   PhysicalBody.main_of_projects fun _ d host => (projects host).located d
 
 private theorem located_cells (e : ReleaseControl.Effects (Machine ctx)) (d : ReleaseControl.Directory)
-    (ok : BatchCursor.CellServices e.peek e.debit e.write) :
+    (ok : BatchCursor.CellServices e.move e.peek e.debit e.write) :
     let localEffects := e.located d
-    BatchCursor.CellServices localEffects.peek localEffects.debit localEffects.write := ok
+    BatchCursor.CellServices localEffects.move localEffects.peek localEffects.debit localEffects.write := ok
 
 theorem engine_cells : PhysicalBody.CellServices engine :=
   fun ctx d h => located_cells (effects (ctx := ctx) h) d (cell_services h)

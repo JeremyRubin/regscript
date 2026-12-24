@@ -1,16 +1,41 @@
 # Register Script work pricing
 
+## Current packed leaf
+
+The [work schedule](../../register-script.md#work-accounting) charges
+a program against the transaction reservation. The following studies
+measure the default native build on Apple M4. Each uses complete
+verifications, including setup. An individual row reports the time
+per charged tick for that workload.
+
+| Workloads | Coverage |
+| ---: | --- |
+| [459](#packed-instruction-baseline) | Register and inline memory operations, arithmetic, cached signature digest and reductions |
+| [93](#packed-replay-and-additional-operations) | Word conversion, slices, digits, comparisons and queues |
+| [35](#stream-write-and-control-charges) | Stream loads, writes and control flow |
+| [69](#vector-traversal-indexed-hashing-and-batch-calls) | Constants, scalar and grouped vectors, hash loops, paths and batch calls |
+| [18](#indexed-reads-across-the-arena) | Memory access order and working sets up to 520,000 bytes |
+| [54](#signed-transaction-replay) | Signed transaction verification with native cryptography |
+
+The first five suites total 674 programs. Repeat runs and changes
+of hashing backend do not count as additional programs. The signed
+suite uses the same examples as the [size study](../program-sizes.csv).
+The results characterize this implementation and machine. They do
+not establish portable upper bounds.
+
+## Historical flat-leaf measurements
+
 The earlier flat-leaf price allowed a block’s worth of explicit
 8-byte curve checks to take **9.47 seconds** on the tested Apple M4.
 The revised price accounts for operand width, and the explicit backend
-uses fixed-capacity arithmetic. This study uses the old per-input
+uses fixed-capacity arithmetic. The historical study uses the old per-input
 budget of 656 units plus four per serialized witness byte. The current
 draft reserves work across the transaction.
 [Current work accounting](../../register-script.md#work-accounting) ·
 [Legacy hash extension](../../register-script-legacy-hashes.md) ·
 [Replay](replay.py)
 
-## Funding and charges
+### Funding and charges
 
 Each RegScript input carries at least 41 base bytes (164 WU) in its
 outpoint, empty scriptSig length and sequence. If its serialized witness
@@ -37,7 +62,7 @@ scalar bits in the verification. The named charges alone cap a block at
 80,000 secp256k1 checks or 5,333 P-521 checks before other debits.
 [Curve rules](../../register-curves.md) · [Fixed-capacity arithmetic](../../interpreter/explicit_curve.c)
 
-## Block-scale measurements
+### Block-scale measurements
 
 Feeding nearly 16 million units to the previous tariffs and their previous
 curve backend took 4.87 s for named secp256k1, 4.78 s for named P-521 and
@@ -83,7 +108,7 @@ late-reject workloads, commitment and sighash processing, and
 measurements on x86 and slower ARM cores.
 [Tapscript calibration](../../validation-dos-audit.md#worst-case-against-deployed-tapscript)
 
-## Signed spends
+### Signed spends
 
 | Signed spend | Previous weight | Current weight | Current work |
 | --- | ---: | ---: | ---: |
@@ -107,4 +132,189 @@ native block-scale workloads above.
 
 ```sh
 python3 -B studies/pricing/replay.py --bench
+```
+
+## Packed instruction baseline
+
+[459 resident workloads](packed-baseline.csv) cover scalar arithmetic,
+control, cached SIGHASH, byte operations, hashing and all six REDUCE
+modes. Each preauthenticated program repeats its target 4,096 times.
+The median of five batches of eight native verifications includes
+directory parsing, scanning, setup, dispatch, output writes and loop
+control. The workspace is reused. The harness checks the remaining
+balance against Python on every spend. Register and memory cases use
+hot operands. The recorded compact size includes the P2MR selector,
+excludes witness framing and requires a successful decoding round trip.
+
+The Apple ARM64 default build at 6c50c456 reached 434.8 ns/tick for
+520-byte register HAMMING and 37.2 ns/tick at 35 bytes. At 520 bytes,
+BREAD and BWRITE used about 0.24 ns/tick each. This spread warrants
+separate calibration of reduction and copy costs. The runs shared the
+machine with a Lean build. Repeat on an idle machine before pricing.
+
+```sh
+make -C interpreter bench
+python3 -B studies/pricing/packed.py interpreter/build/regscript_bench
+```
+
+### AArch64 vectorized reductions
+
+The [NEON replay](packed-neon.csv) uses the same 459 programs and
+default compiler flags. Every raw size, compact size, dispatch count
+and tick count matched the baseline. Register HAMMING at 520 bytes
+fell from 434.8 to 34.4 ns/tick. Across both source types, literal
+and paired operands and all modes, the largest medians were 36.9
+ns/tick at 35 bytes and 52.0 ns/tick at 520 bytes. The vector path
+reads full 16-byte groups, then uses the scalar loop for the tail.
+These figures do not bound portable builds or cold memory traffic.
+
+### Packed replay and additional operations
+
+The [repeat run](packed-repeat.csv) and [93 additional cases](packed-supplement.csv)
+used the same ARM64 build settings after the Lean build finished. The
+459 original programs matched the NEON run in raw bytes, compact bytes,
+dispatches and ticks. All 552 cases checked native balances against
+Python. Run the two groups separately from the repository root.
+
+```sh
+make -C interpreter bench
+python3 -B studies/pricing/packed.py interpreter/build/regscript_bench
+python3 -B studies/pricing/packed.py interpreter/build/regscript_bench --supplement
+```
+
+The additional cases cover the three word formats, CompactSize packing,
+program reads, byte and bit slices, digit extraction, equality, all-zero
+boolean inputs and both ends of a queue. The bytes column gives the size
+of each setup value. Bit slices start at bit one and take up to 255 bits.
+DIGITS reads up to 64 eight-bit fields. Queue pairs perform 4,096
+insertions and 4,096 removals so occupancy stays bounded. Their times
+per dispatch average both operations. All reported times include setup.
+
+| Operation on 520-byte inputs | Source | ns/dispatch | ns/tick |
+| --- | --- | ---: | ---: |
+| HAMMING | Register | 35.01 | 32.785 |
+| NOT on all zeros | Register | 164.46 | 2.491 |
+| BREAD | Memory | 15.09 | 0.229 |
+| BWRITE | Memory | 15.27 | 0.231 |
+| PUSHFRONT and POPFRONT | Memory | 17.74 | 0.269 |
+
+The largest median in the repeat run was 46.203 ns/tick for the
+520-byte LINF reduction with a memory source and a broadcast byte.
+The largest additional median was 13.663 ns/tick for SIZE PROGRAM.
+The gap between charged copies and reductions persists with hot data.
+Testing cold bank access and other CPU architectures remains necessary
+before using these measurements to set a portable price.
+
+### Stream, write and control charges
+
+The [stream run](packed-stream.csv) and [repeat](packed-stream-repeat.csv)
+add 35 workloads on an Apple M4 using the default ARM64 build. Each
+program repeats the target 4,096 times. Each CALL executes a one-opcode
+SIZE routine. The two runs agreed on raw and compact lengths, dispatch
+counts and ticks for every case. Every timed verification checked the
+balance against Python. The same median-of-five protocol applies.
+
+| Workload | First run, ns/tick | Repeat, ns/tick |
+| --- | ---: | ---: |
+| READ 1 byte | 17.180 | 11.433 |
+| READ 255 bytes | 9.028 | 8.969 |
+| ARG 520 bytes | 0.247 | 0.253 |
+| WRITE 520 bytes | 0.262 | 0.261 |
+| JOIN_BITS | 16.758 | 16.394 |
+| CALL and SIZE | 7.795 | 8.039 |
+
+The one-byte READ varied most among the entries shown. The larger
+reads used sequential input. The 520-byte WRITE cycled through
+the default queue. Neither run measures cold random access.
+LOADCOMPACT covers all four encoding widths. For stream loads, the
+bytes column gives the encoded field length including any prefix for
+LOADCOMPACT and the payload length for ARG. Program sizes exclude
+the stream. The compact round trip is checked outside the timed loop.
+
+```sh
+make -C interpreter bench
+python3 -B studies/pricing/packed.py interpreter/build/regscript_bench --stream
+```
+
+### Signed transaction replay
+
+The [first run](signed.csv) and [repeat](signed-repeat.csv) cover all
+54 signed examples on Apple M4. The C transaction verifier authenticates
+each raw program and checks signatures with the native backend. Every
+iteration matched the Python balance, ticks, dispatches, hash calls and
+compression blocks. The two runs also agree with the browser fixture
+receipts. This benchmark excludes transport decompression.
+
+For each example, the first column of timings measures a single
+verification in a fresh process after workspace creation. The warm
+column measures repeated verification with the same workspace after
+one untimed pass. Each number is a median of five samples. The first
+pass includes lazy initialization and first touches of memory. Neither
+measurement controls CPU caches or background activity.
+
+The highest warm medians were 81.435 and 80.708 ns/tick, both for HTLC
+revocation. The highest first-pass medians were 417.355 and 357.724
+ns/tick. Repeated executions of a single example cannot bound the cost
+of a block containing unrelated programs.
+
+From the repository root with the WCT tree configured as for the
+[program size study](../program_sizes.py), run
+
+```sh
+make -C interpreter bench
+python3 -B studies/pricing/signed.py interpreter/build/regscript_bench
+```
+
+### Vector traversal, indexed hashing and batch calls
+
+The [first run](packed-traversal.csv) and [repeat](packed-traversal-repeat.csv)
+cover 69 programs on Apple M4. For each program the driver calculates
+the expected ticks from the [BIP formulas](../../register-script.md#work-accounting),
+including entry, directory and loop costs. It checks the Python receipt
+against that calculation and the native balance against Python. All 69
+programs agreed in both runs, including the dispatch counts in Python.
+Each timing is the median of five samples of eight native verifications.
+
+| Operation | Cases | Highest median ns/tick across both runs |
+| --- | ---: | ---: |
+| CONST | 9 | 8.654 |
+| HASH | 12 | 15.562 |
+| JOIN | 12 | 8.617 |
+| CHAIN | 12 | 28.292 |
+| PATH | 8 | 17.325 |
+| BATCH | 16 | 6.783 |
+
+The grouped HASH and JOIN cases include the pushes that replenish the
+queue. Both forms use one byte per segment. CHAIN ranges from zero to
+255 rounds, with up to 62 prefix segments. PATH varies the initial leaf
+hash and visits up to 127 levels. The BATCH cases vary arity from zero
+to 15 and initialize up to 255 cursors once at program entry. All 256
+visits share those ages. The byte column counts operand bytes per call.
+The 253- and 520-byte constants use unrolled programs,
+so entry work includes every literal. These are whole-program rates.
+
+```sh
+python3 -B studies/pricing/packed.py interpreter/build/regscript_bench --traversal
+```
+
+### Indexed reads across the arena
+
+The [arena run](packed-arena.csv) and [repeat](packed-arena-repeat.csv)
+compare 18 workloads on Apple M4. Each verification writes all 1,000
+cells, then reads 4,000 cells. Hot reads alternate between runs of
+ages 0 and 128. Sequential and shuffled reads visit each cell four
+times. Long-form ages keep the distribution of encoded lengths equal.
+Within each width the raw byte counts, dispatches and tick charges
+match across all three orders. The times include setup and scanning.
+
+At 520 bytes per cell the working set occupies all 520,000 arena
+bytes. The whole verification took 133.5–135.25 µs for hot reads,
+142.125–142.375 µs in order and 153.5–154.75 µs shuffled. Shuffling
+raised the measured time by about 15% over hot reads. The corresponding
+shuffled rates were 0.461 and 0.464 ns/tick. These measurements include
+the cost of copying values. They do not force cache eviction or measure
+a first read from external storage.
+
+```sh
+python3 -B studies/pricing/packed.py interpreter/build/regscript_bench --arena
 ```

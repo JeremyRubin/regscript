@@ -15,7 +15,7 @@ def File.capture (f : File) (b : BatchCursor.Storage) (bankBytes : Nat) (t : Tab
   return (spans,t.publish id r d)
 
 theorem File.capture_eq (f : File) (b : BatchCursor.Storage) {t : Table} {bankBytes : Nat}
-    (valid : t.valid) (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000) (id n : Nat) :
+    (valid : t.valid) (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000) (id n : Nat) :
     f.capture b bankBytes t id n = t.capture id n := by
   unfold File.capture Table.capture
   cases selected : t.banks[id]? with

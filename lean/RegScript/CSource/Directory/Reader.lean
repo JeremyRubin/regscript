@@ -8,58 +8,65 @@ set_option maxHeartbeats 1800000
 
 open RestrictedC.Verifier.Walk (headerRules HeaderRules)
 
-/-- Execute the two stores and short-circuit header checks. Preserve
-the raw word until the caller interprets the sentinel. -/
-private def fields (p : Plan) (read32 : σ → Option (Nat × σ)) (byte : Nat) (rest : σ) :
-    Option (Nat × Nat × σ) := do
-  let count := byte &&& p.bankMask
-  if count > p.maxBanks then none else
-    if byte &&& p.flag = 0 then return (count,p.initial,rest)
-    else
-      let (amount,tail) ← read32 rest
-      if amount > p.maxCharge then none else return (count,amount,tail)
+private def counts (p : Plan) (memory : Bytes) (code word : Nat) (r : Reader) :
+    Option (Compute.Header × Reader) := do
+  let declared := if word = p.initial then none else some word
+  if code < p.escape then return (⟨code &&& p.regionMask, code >>> p.shift, declared⟩, r)
+  let (n,next) ← Reader.byte? memory r
+  let regions := code - p.escape
+  if regions ≥ p.threshold ∨ n.toNat ≥ p.threshold ∨
+      (regions = p.exception ∧ n.toNat = p.exception) then
+    return (⟨regions, n.toNat, declared⟩, next)
+  else none
 
-private theorem fields_eq (byte : Nat) (rest : List Compute.Byte) :
-    fields plan Header.readU32 byte rest =
-      headerRules.read byte 64 4000000 Header.nativeU32 rest := by
-  have parsed : plan = ⟨127,4294967295,64,128,4000000⟩ := by rfl
-  rw [parsed]
-  unfold fields HeaderRules.read
-  rw [Header.read_u32_eq]
-  cases value : Header.readU32 rest with
-  | none => rfl
-  | some pair =>
-    obtain ⟨n,t⟩ := pair
-    by_cases fits : n ≤ 4000000
-    · simp [headerRules, Option.filter_some, fits, Nat.not_lt_of_ge fits]
-      rfl
-    · simp [headerRules, Option.filter_some, fits, Nat.lt_of_not_ge fits]
-      rfl
-
-/-- The final comparison uses the position left by the contribution
-read. The directory continues from that same reader. -/
 def atCursor (p : Plan) (memory : Bytes) (r : Reader) : Option (Compute.Header × Reader) := do
   let (byte,r) ← Reader.byte? memory r
-  let (count,word,r) ← fields p (Reader.word? memory) byte.toNat r
-  guard (r.pos < r.len)
-  return (⟨count,if word = 4294967295 then none else some word⟩,r)
+  let code := byte.toNat &&& p.mask
+  if byte.toNat &&& p.flag = 0 then counts p memory code p.initial r
+  else
+    let (amount,next) ← Reader.word? memory r
+    if amount ≤ p.maxCharge then counts p memory code amount next else none
 
-private theorem finish_bind {memory : Bytes} {sizeMax : Nat} {r : Reader}
-    (live : r.Live memory sizeMax) (count word : Nat)
+private theorem counts_bind {memory : Bytes} {sizeMax : Nat} {r : Reader}
+    (live : r.Live memory sizeMax) (code word : Nat)
     {f : Compute.Header × Reader → Option α} {g : Compute.Header × List Compute.Byte → Option α}
-    (step : ∀ h, f (h,r) = g (h,r.wire memory)) :
-    (do guard (r.pos < r.len)
-        f (⟨count,if word = 4294967295 then none else some word⟩,r)) =
-    ((if (r.wire memory).isEmpty then none else
-        some (⟨count,if word = headerRules.sentinel then none else some word⟩,r.wire memory)) >>= g) := by
-  have avail : (r.wire memory).isEmpty = decide (r.len ≤ r.pos) := by
-    rw [Reader.wire,List.isEmpty_map]
-    have len := Reader.unread_length live
-    cases xs : r.unread memory <;> rw [xs] at len <;> simp at len ⊢ <;> omega
-  rw [avail, show headerRules.sentinel = 4294967295 from rfl]
-  by_cases fits : r.pos < r.len
-  · simp [guard,fits,Nat.not_le_of_gt fits,step]
-  · simp [guard,fits,Nat.le_of_not_gt fits,failure]
+    (step : ∀ h next, Reader.Live next memory sizeMax → next.toSpan = r.toSpan →
+      f (h,next) = g (h,next.wire memory)) :
+    (counts plan memory code word r >>= f) =
+      (Header.nativeCounts code word (r.wire memory) >>= g) := by
+  rw [plan_eq]
+  simp only [counts, Header.nativeCounts, show headerRules.sentinel = 4294967295 from rfl]
+  split
+  · exact step _ r live rfl
+  · have first := Reader.byte_spec live
+    rw [Reader.wire]
+    cases xs : r.unread memory with
+    | nil =>
+      rw [xs] at first
+      cases got : Reader.byte? memory r <;> rw [got] at first <;> cases first
+      rfl
+    | cons b rest =>
+      rw [xs] at first
+      cases got : Reader.byte? memory r with
+      | none => rw [got] at first; cases first
+      | some pair =>
+        obtain ⟨v,t⟩ := pair
+        have span : t.toSpan = r.toSpan := by rw [Reader.byte_next got]; rfl
+        rw [got] at first
+        cases first with
+        | some pair =>
+          obtain ⟨rfl,valid,rfl⟩ := pair
+          simp only [List.map_cons,bind,Option.bind_some,pure,show v.toFin.val = v.toNat from rfl]
+          split
+          · exact step _ t valid span
+          · rfl
+
+private theorem capped_bind (xs : Option (Nat × σ)) (f : Nat × σ → Option α) :
+    ((xs.filter (fun v => v.1 ≤ 4000000)).bind f) =
+      xs.bind (fun v => if v.1 ≤ 4000000 then f v else none) := by
+  cases xs with
+  | none => rfl
+  | some v => by_cases cap : v.1 ≤ 4000000 <;> simp [Option.filter_some, cap]
 
 theorem bind_eq {memory : Bytes} {sizeMax : Nat} {r : Reader} (live : r.Live memory sizeMax)
     {f : Compute.Header × Reader → Option α} {g : Compute.Header × List Compute.Byte → Option α}
@@ -84,20 +91,18 @@ theorem bind_eq {memory : Bytes} {sizeMax : Nat} {r : Reader} (live : r.Live mem
       cases first with
       | some pair =>
         obtain ⟨rfl,valid,rfl⟩ := pair
-        simp only [Header.nativeHeader,List.map_cons,bind,Option.bind_some,Option.bind_assoc,pure]
-        rw [← fields_eq]
-        simp only [fields,bind,show v.toFin.val = v.toNat from rfl]
+        simp only [Header.nativeHeader,List.map_cons,bind,Option.bind_some,Option.bind_assoc]
+        simp only [HeaderRules.contribution, show v.toFin.val = v.toNat from rfl,
+          show plan.flag = headerRules.declaredBit from rfl, Header.read_u32_eq]
         split
-        · rfl
-        · split
-          · exact finish_bind valid _ _ (fun h => step h t valid span)
-          · simp only [Option.bind_assoc]
-            apply Reader.word_bind valid
-            intro amount next nextLive same
-            dsimp only
-            split
-            · rfl
-            · exact finish_bind nextLive _ _ (fun h => step h next nextLive (same.trans span))
+        · exact counts_bind valid _ _ (fun h next live same => step h next live (same.trans span))
+        · simp only [Option.bind_assoc, capped_bind, show plan.maxCharge = 4000000 from rfl]
+          apply Reader.word_bind valid
+          intro amount next nextLive same
+          dsimp only
+          split
+          · exact counts_bind nextLive _ _ (fun h u hu eq => step h u hu (eq.trans (same.trans span)))
+          · rfl
 
 def execute (p : Plan) (program : Bytes) : Option (Compute.Header × List Compute.Byte) := do
   let (h,r) ← atCursor p program (Reader.start program)
@@ -114,7 +119,7 @@ theorem read_eq (program : Bytes) :
   exact same.trans (by cases Compute.readHeader (program.map UInt8.toFin) <;> rfl)
 
 theorem round_trip (program : Bytes) :
-    (decode (RestrictedC.Verifier.Walk.readDequeHeader.tree false)).map (fun p => execute p program) =
+    (decode (RestrictedC.Verifier.Walk.rsDirectoryHeader.tree false)).map (fun p => execute p program) =
       some (read program) := by
   rw [← source_eq, show decode source = some plan from (Option.some_get decoded).symm]
   rfl

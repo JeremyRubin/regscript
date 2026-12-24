@@ -10,9 +10,10 @@ private abbrev cs := RawSpend.cells
 destination, retires the correct row, and charges the selected value. -/
 theorem popAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) (call : Call (M s extra))
     (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (start : holds i refs os f st)
-    (pc len w ifs dst kind id : Nat) (age : Option (UInt8 × Nat)) (oldest : Bool)
+    (pc len w ifs dst kind id : Nat) (age : Option ReleaseControl.BankAge) (oldest : Bool)
     (tok : reader i pc len refs.length=.atom w (.bank dst kind id age))
     (code : WalkBank.family kind=if oldest then 4 else 3)
+    (normal : WalkBank.front kind id = false)
     (borrow : ∀ slot,i.borrowed=some slot → before slot (MountedSeed.store s extra)) (safe : BorrowedSafe i) :
     Option.Rel (holds i refs os)
       (eval (atom (ports s extra) (PresentedWalk.arms s 64 cs (workspace extra) (by decide) ops) defs call pc w refs ifs) f)
@@ -21,12 +22,13 @@ theorem popAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) (
   let bytes := (ports s extra).bytes
   let fee := fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0
   obtain ⟨valid,_,_,_,_,_,route⟩ := namedBank i ops defs call refs os f st start pc len w ifs dst kind id age tok
-  rw [route,code]
+  rw [route,if_neg (by simp [normal]),code]
   let r : Fin 15 := ⟨dst,valid⟩
   let reg := state.inside ((StoreFrame.store 64 cs).register r)
   cases seen : st.banks[id]? with
   | none =>
-    rw [WalkBank.use_missing state bytes fee reg _ pc w _ id f st start.1.values seen,missingBank _ _ _ _ _ _ valid seen]
+    rw [WalkBank.use_missing state bytes fee reg _ pc w _ id f st start.1.values seen,
+      missingBank st dst kind id os.head? age valid (by simpa [normal] using seen)]
     exact .none
   | some v =>
     let bid : Fin 64 := ⟨id,Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp seen).1 (bankCountBound _ _ st start.1.fits)⟩

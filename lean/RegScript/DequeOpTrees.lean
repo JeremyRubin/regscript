@@ -34,8 +34,20 @@ def BankOpProgram.ageTree (p : BankOpProgram) : Tree :=
     [machine, asTy u (bin "-" "int" operand (lit p.reg)), addr "word" span]
   let maxReg := bin "+" "int" (lit p.reg) (.node "DeclRefExpr EnumConstantDecl RS_REGISTERS:int" [])
   let extended := call "rs_uleb32" boolean ["Reader *","uint32_t *"] [reader,addr "extended" word]
+  let number := fun name => asTy "int" (call "rs_uleb32" boolean ["Reader *","uint32_t *"] [reader,addr name word])
+  let cursor := call "rs_cursor" boolean [dTy,word,word,"unsigned int *","uint64_t *"]
+    [getField machine "->deques" dTy, var "selector" word, var "n" word, addr "bound" u, arg "age" "uint64_t *"]
   let branch :=
     elseIf (cmp "<" operand (lit p.ordinal)) [putAge input] <|
+    elseIf (cmp "&&" (cmp ">=" operand (lit p.doubleEnd)) (cmp "<=" operand (lit (p.doubleEnd+7)))) [
+      localDecl "upper" byte, test (neg (byteRead "upper")) no,
+      putAge (bin "+" u (bin "+" u (ulit p.ordinal) (sub p.doubleEnd))
+        (bin "*" u (ulit 8) (asTy u (var "upper" byte))))] <|
+    elseIf (cmp "==" operand (lit 248)) [
+      .node "DeclStmt" [.node "VarDecl selector:uint32_t" [], .node "VarDecl n:uint32_t" []],
+      localDecl "bound" u,
+      ret (truth (cmp "&&" (cmp "&&" (cmp "&&" (number "selector") (number "n")) (asTy "int" cursor))
+        (cmp "==" (var "bound" u) (arg "bank" u))))] <|
     elseIf (cmp "==" operand (lit p.escaped)) [
       localDecl "extended" word, test (neg extended) no, putAge (var "extended" word)] <|
     elseIf (cmp "&&" (cmp ">=" operand (lit p.reg)) (cmp "<" operand maxReg)) [
@@ -48,7 +60,7 @@ def BankOpProgram.ageTree (p : BankOpProgram) : Tree :=
       test (cmp "<" (sub p.reverse) ordinalRef) no, putAge (bin "-" u (sub p.reverse) ordinalRef)] <|
     elseIf (cmp "&&" (cmp ">=" operand (lit p.double)) (cmp "<" operand (lit p.doubleEnd))) [
       putAge (bin "+" u (sub p.double) (bin "*" u (ulit 2) ordinalRef))] (block [no])
-  fn "static deque_age" boolean [("m",machineTy), ("r","Reader *"), ("operand",byte), ("age","uint64_t *")]
+  fn "static deque_age" boolean [("m",machineTy), ("r","Reader *"), ("bank",u), ("operand",byte), ("age","uint64_t *")]
     [branch, yes]
 
 private def kind := arg "kind" u
@@ -73,8 +85,8 @@ private def indexed (p : BankOpProgram) :=
   let ageVar := var "age" wide
   let count := getField target "->count" word
   let position := bin "-" word (bin "-" word count (asTy word (lit 1))) (cCast word ageVar)
-  let decode := call "deque_age" boolean [machineTy,"Reader *",byte,"uint64_t *"]
-    [machine,reader,var "operand" byte,addr "age" wide]
+  let decode := call "deque_age" boolean [machineTy,"Reader *",u,byte,"uint64_t *"]
+    [machine,reader,bank,var "operand" byte,addr "age" wide]
   let fetch := call "deque_read" boolean [machineTy,u,wide,outTy] [machine,bank,ageVar,valueAddr]
   let store := call "deque_store" boolean [dTy,bTy,word,span] [d,target,position,value]
   let live := cmp "<" ageVar (asTy wide count)
@@ -84,6 +96,19 @@ private def indexed (p : BankOpProgram) :=
     test (opIs .read) (ret (truth (pair fetch (writeValue value)))),
     decl "target" bTy (un "&" bTy (bankAt d bank)),
     ret (truth (step (step (step live readCell) (cost p)) store))]
+
+private def pushFront (p : BankOpProgram) :=
+  let first := field target "->first" word
+  let count := field target "->count" word
+  let capacity := getField target "->capacity" word
+  let dec := fun x => bin "-" word x (asTy word (lit 1))
+  let store := call "deque_store" boolean [dTy,bTy,word,span] [d,target,asTy word (lit 0),value]
+  label .pushFront <| block [
+    decl "target" bTy (un "&" bTy (bankAt d bank)),
+    test (cmp "||" (cmp "||" (cmp "==" (load word count) capacity) (neg readCell)) (neg (cost p))) no,
+    bin "=" word first (.node "ConditionalOperator:uint32_t"
+      [load word first, dec (load word first), dec capacity]),
+    test (neg store) no, un "++" word count, yes]
 
 private def pushes (p : BankOpProgram) :=
   let push := call "deque_push" boolean [dTy,u,span,boolean] [d,bank,value,truth (opIs .write)]
@@ -119,10 +144,14 @@ def BankOpProgram.opTree (p : BankOpProgram) (size32 : Bool) : Tree :=
       set "op" (bin ">>" u (bin "-" u kind (uintLit p.ordinal)) (lit p.shift)),
       set "bank" (bin "&" u kind (uintLit p.mask))] (block [
         localDecl "id" byte, test (neg (byteRead "id")) no,
-        set "op" (bin "-" u kind (uintLit p.extended)), set "bank" (asTy u (var "id" byte))]),
+        set "op" (bin "-" u kind (uintLit p.extended)),
+        test (cmp "&&" (opIs .push) (bin "&" "int" (asTy "int" (var "id" byte)) (lit 64))) (block [
+          set "op" (asTy u (tagRef .pushFront)),
+          .node "CompoundAssignOperator &= [int,int]:uint8_t" [refVar "id" byte,lit 191]]),
+        set "bank" (asTy u (var "id" byte))]),
     decl "d" dTy deques,
     test (cmp ">=" bank (getField d "->count" u)) no,
     localDecl "value" span,
-    .node "SwitchStmt" [op,block [indexed p,pushes p,pops p,countCase p size32,.node "DefaultStmt" [no]]]]
+    .node "SwitchStmt" [op,block [indexed p,pushFront p,pushes p,pops p,countCase p size32,.node "DefaultStmt" [no]]]]
 
 end RegScript.RestrictedC

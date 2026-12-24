@@ -1,4 +1,5 @@
 import RegScript.BankStorage
+import RegScript.OperandPrograms
 import RegScript.CSource.Value.Cache
 import RegScript.ReleaseWords
 import RegScript.Wire
@@ -17,6 +18,7 @@ structure Bank where
 structure State where
   registers : Register → Bytes := fun _ => []
   banks : List Bank := []
+  ages : List Nat := []
   stream : Bytes := []
   code : Bytes := []
   remaining : Nat := 0
@@ -90,17 +92,17 @@ def source (ord : Option Nat) (selector : UInt8) : Op Bytes := do
   let i := selector.toNat
   if reg : i < 15 then return (← get).registers ⟨i,reg⟩
   if 16 ≤ i ∧ i < 32 then return [(i-16).toUInt8]
-  if 32 ≤ i ∧ i < 48 then return List.replicate (i-32) 0
+  if 32 ≤ i ∧ i < 48 then return List.replicate (RestrictedC.zeroLength i) 0
   if i = 48 then return [(← liftM ord).toUInt8]
   guard (64 ≤ i ∧ i < 128)
   let id := (i-64)/8
   let mode := i%8
-  if mode ≤ 5 then readBank id mode
+  if mode ≤ 5 then peek id mode
   else
     let ordinal ← liftM ord
     let b ← bank id
     guard (ordinal < b.values.length)
-    readBank id (if mode = 6 then ordinal else b.values.length-1-ordinal)
+    peek id (if mode = 6 then ordinal else b.values.length-1-ordinal)
 
 def write (dst : Nat) (v : Bytes) : Op Unit := do
   if dst = 15 then push 0 false v
@@ -131,8 +133,7 @@ def appendSegment (ord : Option Nat) (parts : List Bytes) (sel : UInt8) : Op (Li
     guard (parts.length < 64)
     return parts ++ [← source ord sel]
 
-def segments (ord : Option Nat) : Op (List Bytes) := do
-  let count := (← codeByte).toNat
+def segmentList (ord : Option Nat) (count : Nat) : Op (List Bytes) := do
   guard (count ≤ 64)
   debit (units count)
   let parts ← (List.range count).foldlM (init := []) fun parts _ => do
@@ -140,5 +141,8 @@ def segments (ord : Option Nat) : Op (List Bytes) := do
     appendSegment ord parts sel
   debit (units parts.length)
   return parts
+
+def segments (ord : Option Nat) : Op (List Bytes) := do
+  segmentList ord (← codeByte).toNat
 
 end RegScript.ReleaseMachine

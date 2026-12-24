@@ -62,16 +62,25 @@ private theorem expr_eq (p : Ports n) (i : Fin 64) (f : Frame n) :
 private def build (p : Ports n) (i : Fin 64) (src : Layout n frame) (scratch : Layout count frame) (out : Layout 140 frame) :=
   (Circuit.wordProgram expression).call src scratch out (PortProgram.wire (sources p i))
 
-/-- Install one declared bank in the persistent store. An undeclared
-header is explicitly cleared, including when the scratch starts dirty. -/
+/-- If there are no descriptors the first bank is the implicit
+1,000-cell queue. All other undeclared rows remain empty. -/
+def active (p : Ports n) (f : Frame n) := max 1 (PinnedWord.value p.count f).toNat
+def capacity (p : Ports n) (f : Frame n) (i : Fin 64) :=
+  if (PinnedWord.value p.count f).toNat = 0 then 1000#32 else PinnedWord.value (p.capacity i) f
+def width (p : Ports n) (f : Frame n) (i : Fin 64) :=
+  if (PinnedWord.value p.count f).toNat = 0 then 520#32 else PinnedWord.value (p.width i) f
+def stride (p : Ports n) (f : Frame n) (i : Fin 64) :=
+  if (PinnedWord.value p.count f).toNat = 0 then 522#32 else PinnedWord.value (p.stride i) f
+
+private def unused (i : Fin 64) : BitVec 140 :=
+  if i.val = 0 then config 1000 520 522 else 0
+
 def body (p : Ports n) (i : Fin 64) (src : Layout n frame) (scratch : Layout count frame) (out : Layout 140 frame) :=
   DirectoryCode.greater (src.pin ∘ p.count) i.val (build p i src scratch out)
-    (out.link (Product.constant (fun _ => false))) 32 (Nat.le_refl _)
+    (out.link (Product.constant (fun j => (unused i).getLsbD j.val))) 32 (Nat.le_refl _)
 
 def expected (p : Ports n) (i : Fin 64) (f : Frame n) : BitVec 140 :=
-  if i.val < (PinnedWord.value p.count f).toNat then
-    config (PinnedWord.value (p.capacity i) f) (PinnedWord.value (p.width i) f) (PinnedWord.value (p.stride i) f)
-  else 0
+  if i.val < active p f then config (capacity p f i) (width p f i) (stride p f i) else 0
 
 theorem body_eq (p : Ports n) (i : Fin 64) (src : Layout n frame) (scratch : Layout count frame) (out : Layout 140 frame)
     (f : Frame frame) (away : ∀ j, scratch.localPin (src.pin j)=none)
@@ -90,11 +99,21 @@ theorem body_eq (p : Ports n) (i : Fin 64) (src : Layout n frame) (scratch : Lay
     refine ⟨g,ran,?_,rest⟩
     have word : bits (out.get g) = expression.eval a := BitVec.eq_of_getLsbD_eq fun j hj =>
       (bits_at _ ⟨j,hj⟩).trans (output ⟨j,hj⟩)
-    rw [expected,if_pos live,word,expr_eq]
+    have pos : (PinnedWord.value p.count (src.get f)).toNat ≠ 0 := by omega
+    have present : i.val < active p (src.get f) := Nat.lt_of_lt_of_le live (Nat.le_max_right _ _)
+    rw [expected,if_pos present,word,expr_eq]
+    simp only [capacity,width,stride,pos,if_false]
   · rw [if_neg live,Layout.link_eq,Product.constant_eq]
     refine ⟨_,rfl,?_,?_⟩
-    · rw [Layout.get_put,expected,if_neg live]
-      exact BitVec.eq_of_getLsbD_eq fun j hj => (bits_at _ ⟨j,hj⟩).trans (by simp)
+    · rw [Layout.get_put]
+      have eq : unused i = expected p i (src.get f) := by
+        by_cases zero : i.val=0
+        · have empty : (PinnedWord.value p.count (src.get f)).toNat = 0 := by omega
+          simp [unused,expected,active,capacity,width,stride,empty,zero]
+        · have past : ¬i.val < active p (src.get f) := by unfold active; omega
+          simp [unused,expected,past,zero]
+      rw [←eq]
+      exact BitVec.eq_of_getLsbD_eq fun j hj => bits_at _ ⟨j,hj⟩
     · intro j hj _; simp [Layout.put,hj]
 
 end RegScript.NanoBase.FreshBank

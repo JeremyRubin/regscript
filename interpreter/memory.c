@@ -66,9 +66,16 @@ static bool cell_is_resident(const RsWorkspace *w, unsigned slot)
 }
 /* END Lean: cell_is_resident */
 
+/* In a declared layout only registers use this path. The first write
+ * to a preserved register makes its shadow readable for this call. */
 /* BEGIN Lean: read_cell */
 static bool read_cell(Machine *m, unsigned slot, RsSpan *out)
 {
+    if (m->deques && (m->deques->dirty & (1u << slot))) {
+        RegisterShadow *shadow = m->deques->shadow;
+        *out = (RsSpan){shadow->data[slot], shadow->length[slot]};
+        return true;
+    }
     RsWorkspace *w = m->w;
     const uint8_t *data = cell_is_resident(w, slot)
         ? w->payload + slot * w->cell_width
@@ -101,6 +108,8 @@ static uint8_t *deque_slot(const Deques *d, const DequeBank *bank, uint32_t forw
 static RsSpan deque_value(const Deques *d, const DequeBank *bank, uint32_t forward)
 {
     const uint8_t *slot = deque_slot(d, bank, forward);
+    if (d->default_lengths)
+        return (RsSpan){slot, d->default_lengths[deque_index(bank, forward)]};
     if (bank->stride == bank->width) return (RsSpan){slot, bank->width};
     size_t size = (unsigned)slot[0] | ((unsigned)slot[1] << 8);
     return (RsSpan){slot + 2, size};
@@ -110,10 +119,12 @@ static RsSpan deque_value(const Deques *d, const DequeBank *bank, uint32_t forwa
 /* BEGIN Lean: deque_store */
 static bool deque_store(Deques *d, DequeBank *bank, uint32_t forward, RsSpan value)
 {
-    bool fixed = bank->stride == bank->width;
+    bool fixed = !d->default_lengths && bank->stride == bank->width;
     if (value.len > bank->width || (fixed && value.len != bank->width)) return false;
     uint8_t *slot = deque_slot(d, bank, forward);
-    if (!fixed) {
+    if (d->default_lengths) {
+        d->default_lengths[deque_index(bank, forward)] = (uint16_t)value.len;
+    } else if (!fixed) {
         slot[0] = (uint8_t)value.len;
         slot[1] = (uint8_t)(value.len >> 8);
         slot += 2;
@@ -170,19 +181,53 @@ static bool deque_source(Machine *m, uint8_t selector, RsSpan *out)
 {
     unsigned id = (selector - 0x40u) >> 3;
     unsigned mode = selector & 7u;
-    if (mode <= 5) return deque_read(m, id, mode, out);
+    if (mode <= 5) return rs_deque_peek(m->deques, id, mode, out);
     if (!m->in_loop || id >= m->deques->count) return false;
     uint32_t count = m->deques->banks[id].count;
     if (m->ordinal >= count) return false;
-    return deque_read(m, id, mode == 6 ? m->ordinal : count - 1 - m->ordinal, out);
+    return rs_deque_peek(m->deques, id, mode == 6 ? m->ordinal : count - 1 - m->ordinal, out);
 }
 /* END Lean: deque_source */
 
+/* During the scan the binding exists but the age arena does not. */
+/* BEGIN Lean: rs_cursor */
+bool rs_cursor(Deques *d, uint32_t selector, uint32_t n, unsigned *bank, uint64_t *age)
+{
+    if (!selector || selector > 2 * d->cursor_count) return false;
+    unsigned slot = (selector - 1) / 2;
+    *bank = d->cursor_banks[slot];
+    if (!age) return true;
+    uint8_t *position = d->ages + sizeof(uint32_t) * slot;
+    int64_t next = n;
+    if (selector & 1) {
+        uint32_t previous;
+        memcpy(&previous, position, sizeof(previous));
+        int64_t delta = n >> 1;
+        if (n & 1) delta = -delta - 1;
+        next = previous + delta;
+    }
+    if (next < 0 || next >= d->banks[*bank].count) return false;
+    uint32_t live = (uint32_t)next;
+    memcpy(position, &live, sizeof(live));
+    *age = live;
+    return true;
+}
+/* END Lean: rs_cursor */
+
 /* BEGIN Lean: deque_age */
-static bool deque_age(Machine *m, Reader *r, uint8_t operand, uint64_t *age)
+static bool deque_age(Machine *m, Reader *r, unsigned bank, uint8_t operand, uint64_t *age)
 {
     if (operand < 0x40) {
         *age = operand;
+    } else if (operand >= 0xf0 && operand <= 0xf7) {
+        uint8_t upper;
+        if (!rs_byte(r, &upper)) return false;
+        *age = 64u + (operand - 0xf0u) + 8u * upper;
+    } else if (operand == 0xf8) {
+        uint32_t selector, n;
+        unsigned bound;
+        return rs_uleb32(r, &selector) && rs_uleb32(r, &n) &&
+               rs_cursor(m->deques, selector, n, &bound, age) && bound == bank;
     } else if (operand == 0xff) {
         uint32_t extended;
         if (!rs_uleb32(r, &extended)) return false;
@@ -211,7 +256,7 @@ static bool deque_age(Machine *m, Reader *r, uint8_t operand, uint64_t *age)
 /* BEGIN Lean: rs_deque_op */
 bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg)
 {
-    enum { READ, WRITE, PUSH, POP, POPFRONT, COUNT, BWRITE };
+    enum { READ, WRITE, PUSH, POP, POPFRONT, COUNT, BWRITE, PUSHFRONT };
     unsigned op, bank;
     if (kind < 0xa0) {
         op = (kind - 0x40) >> 4;
@@ -220,6 +265,10 @@ bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg)
         uint8_t id;
         if (!rs_byte(r, &id)) return false;
         op = kind - 0xa0;
+        if (op == PUSH && (id & 64)) {
+            op = PUSHFRONT;
+            id &= 0xbf;
+        }
         bank = id;
     }
     Deques *d = m->deques;
@@ -229,11 +278,20 @@ bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg)
     case READ: case BWRITE: {
         uint8_t operand;
         uint64_t age;
-        if (!rs_byte(r, &operand) || !deque_age(m, r, operand, &age)) return false;
+        if (!rs_byte(r, &operand) || !deque_age(m, r, bank, operand, &age)) return false;
         if (op == READ) return deque_read(m, bank, age, &value) && rs_write_value(m, reg, value);
         DequeBank *target = &d->banks[bank];
         return age < target->count && read_cell(m, reg, &value) && debit(m, units(value.len, 8)) &&
                deque_store(d, target, target->count - 1 - (uint32_t)age, value);
+    }
+    case PUSHFRONT: {
+        DequeBank *target = &d->banks[bank];
+        if (target->count == target->capacity || !read_cell(m, reg, &value) ||
+                !debit(m, units(value.len, 8))) return false;
+        target->first = target->first ? target->first - 1 : target->capacity - 1;
+        if (!deque_store(d, target, 0, value)) return false;
+        ++target->count;
+        return true;
     }
     case WRITE: case PUSH:
         return read_cell(m, reg, &value) && debit(m, units(value.len, 8)) &&
@@ -256,10 +314,11 @@ bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg)
 bool rs_source(Machine *m, uint8_t selector, RsSpan *out)
 {
     static const uint8_t small[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
-    static const uint8_t zeros[15] = {0};
+    static const uint8_t zeros[256] = {0};
+    static const uint16_t lengths[16] = {0, 256, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 48, 64, 128};
     if (selector < RS_REGISTERS) return read_cell(m, selector, out);
     if (selector >= 0x10 && selector <= 0x1f) *out = (RsSpan){small + (selector - 0x10), 1};
-    else if (selector >= 0x20 && selector <= 0x2f) *out = (RsSpan){zeros, selector - 0x20u};
+    else if (selector >= 0x20 && selector <= 0x2f) *out = (RsSpan){zeros, m->deques ? lengths[selector & 15] : selector - 0x20u};
     else if (selector == 0x30 && m->in_loop) *out = (RsSpan){&m->ordinal, 1};
     else if (selector >= 0x40 && selector <= 0x7f && m->deques) return deque_source(m, selector, out);
     else return false;
@@ -299,6 +358,13 @@ static void release_cell(Machine *m, uint16_t id)
 /* BEGIN Lean: write_cell */
 static bool write_cell(Machine *m, unsigned slot, RsSpan value)
 {
+    if (m->deques && (m->deques->preserve & (1u << slot))) {
+        RegisterShadow *shadow = m->deques->shadow;
+        if (value.len) memmove(shadow->data[slot], value.data, value.len);
+        shadow->length[slot] = (uint16_t)value.len;
+        m->deques->dirty |= 1u << slot;
+        return true;
+    }
     RsWorkspace *w = m->w;
     uint8_t *data;
     if (cell_is_resident(w, slot)) {
@@ -411,7 +477,14 @@ static bool append_segment(Machine *m, uint8_t selector, RsSpan parts[64], size_
 bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count)
 {
     uint8_t n;
-    if (!rs_byte(r, &n) || n > 64 || !debit(m, units(n, 8))) return false;
+    return rs_byte(r, &n) && rs_segment_list(m, r, parts, count, n);
+}
+/* END Lean: rs_segments */
+
+/* BEGIN Lean: rs_segment_list */
+bool rs_segment_list(Machine *m, Reader *r, RsSpan parts[64], size_t *count, unsigned n)
+{
+    if (n > 64 || !debit(m, units(n, 8))) return false;
     size_t used = 0;
     for (unsigned i = 0; i < n; ++i) {
         uint8_t selector;
@@ -420,4 +493,4 @@ bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count)
     *count = used;
     return debit(m, units(used, 8));
 }
-/* END Lean: rs_segments */
+/* END Lean: rs_segment_list */

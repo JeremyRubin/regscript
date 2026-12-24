@@ -117,7 +117,7 @@ private def runOnce (verify : Host.Tx → UInt32 → List Bytes → UInt32 → P
     | some witness =>
       let host : ReleaseMachine.Host := {
         context := c.context, schnorr := fun d k s m => some (c.context.schnorr d k s m)
-        mainSize := 0, siteAt := fun _ _ => none }
+        program := c.program }
       let (receipt, ok) := CSource.ReleasePublic.standalone CSource.ReleasePublic.budget
         ReleaseInterpreter.run host (fun _ _ _ => true) true witness
       if ok then some (.normal receipt.remaining.toNat) else none

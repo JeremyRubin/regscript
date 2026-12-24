@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 #include "internal.h"
 #include "policy.h"
+#include "packed.h"
 #include <stdlib.h>
 
 enum { MAX_REPEAT = 4, MAX_IF = 32 };
@@ -77,14 +78,6 @@ static bool requires_zero_destination(unsigned kind)
     }
 }
 /* END Lean: requires_zero_destination */
-
-/* BEGIN Lean: is_deque_policy_marker */
-static bool is_deque_policy_marker(unsigned kind)
-{
-    return kind == P_RIPEMD160 || kind == P_SHA1 || kind == P_HASH160 || (kind >= P_DEPTH &&
-            kind <= P_FROMALT);
-}
-/* END Lean: is_deque_policy_marker */
 
 /* BEGIN Lean: scan_policy */
 static Outcome scan_policy(Reader *r, unsigned kind)
@@ -192,7 +185,13 @@ static bool enter_branch(Machine *m, Reader *r, Frame *f, uint8_t selector, uint
     if (!scan) {
         RsSpan condition;
         if (!rs_source(m, selector, &condition)) return false;
-        if (!condition.len) enter_true = false;
+        if (m->deques) {
+            if ((selector < 15 || selector >= 0x40) && condition.len != 8) return false;
+            enter_true = false;
+            if (selector < 0x20 || selector >= 0x30) {
+                for (size_t i = 0; i < condition.len; ++i) enter_true |= condition.data[i] != 0;
+            }
+        } else if (!condition.len) enter_true = false;
         else if (condition.len != 1 || condition.data[0] != 1) return false;
     }
     *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = resume};
@@ -221,20 +220,138 @@ typedef struct {
     bool definition;
 } WalkState;
 
-static bool call_deque_routine(Machine *m, const DequeRoutine *def, unsigned depth, unsigned loops);
-static bool deque_batch(Machine *m, WalkState *s, bool scan);
+static Outcome batch_visit(Machine *m, WalkState *s, unsigned header, bool scan, bool more);
 
 /* BEGIN Lean: scan_deque_op */
-static bool scan_deque_op(Reader *r, unsigned kind)
+static bool scan_deque_op(Machine *m, Reader *r, unsigned kind)
 {
-    if (kind >= 0xa0 && !rs_take(r, 1, NULL)) return false;
-    /* explicit bank ID */
+    uint8_t bank = kind & 15;
+    if (kind >= 0xa0 && !rs_byte(r, &bank)) return false;
     if ((kind >> 4) != 4 && kind != 0xa0 && kind != 0xa6) return true;
     uint8_t age;
     uint32_t distance;
-    return rs_byte(r, &age) && (age != 0xff || rs_uleb32(r, &distance));
+    if (!rs_byte(r, &age)) return false;
+    if (age >= 0xf0 && age <= 0xf7) return rs_take(r, 1, NULL);
+    if (age == 0xf8) {
+        unsigned bound;
+        uint32_t selector;
+        return rs_uleb32(r, &selector) && rs_uleb32(r, &distance) && rs_cursor(m->deques,
+                selector, distance, &bound, NULL) && bound == bank;
+    }
+    return age != 0xff || rs_uleb32(r, &distance);
 }
 /* END Lean: scan_deque_op */
+
+/* SPECSTR hashes TapLeaf, TapBranch, TapSighash, TapTweak, BIP0340/challenge
+ * and RegisterScript/BIP340SCHNORR/expand. ID 6 is the raw SLH-DSA prefix. */
+/* BEGIN Lean: packed_constant */
+static Outcome packed_constant(Machine *m, Reader *r, unsigned dst, bool scan)
+{
+    if (r->pos == r->bytes.len) return INVALID;
+    if (r->bytes.data[r->pos] != 255) {
+        if (scan) return scan_policy(r, P_CONST);
+        return rs_policy_op(m, r, P_CONST, dst) ? COMPLETE : INVALID;
+    }
+    ++r->pos;
+    uint64_t id;
+    if (!rs_compact(r, &id)) return INVALID;
+    if (id > 6) return SUCCESS_MARKER;
+    if (scan) return COMPLETE;
+    static const uint8_t strings[7][32] = {{0xae, 0xea, 0x8f, 0xdc, 0x42, 0x8, 0x98, 0x31,
+            0x5, 0x73, 0x4b, 0x58, 0x8, 0x1d, 0x1e, 0x26, 0x38, 0xd3, 0x5f, 0x1c, 0xb5,
+            0x40, 0x8, 0xd4, 0xd3, 0x57, 0xca, 0x3, 0xbe, 0x78, 0xe9, 0xee}, {0x19, 0x41,
+            0xa1, 0xf2, 0xe5, 0x6e, 0xb9, 0x5f, 0xa2, 0xa9, 0xf1, 0x94, 0xbe, 0x5c, 0x1,
+            0xf7, 0x21, 0x6f, 0x33, 0xed, 0x82, 0xb0, 0x91, 0x46, 0x34, 0x90, 0xd0, 0x5b,
+            0xf5, 0x16, 0xa0, 0x15}, {0xf4, 0xa, 0x48, 0xdf, 0x4b, 0x2a, 0x70, 0xc8, 0xb4,
+            0x92, 0x4b, 0xf2, 0x65, 0x46, 0x61, 0xed, 0x3d, 0x95, 0xfd, 0x66, 0xa3, 0x13,
+            0xeb, 0x87, 0x23, 0x75, 0x97, 0xc6, 0x28, 0xe4, 0xa0, 0x31}, {0xe8, 0xf, 0xe1,
+            0x63, 0x9c, 0x9c, 0xa0, 0x50, 0xe3, 0xaf, 0x1b, 0x39, 0xc1, 0x43, 0xc6, 0x3e,
+            0x42, 0x9c, 0xbc, 0xeb, 0x15, 0xd9, 0x40, 0xfb, 0xb5, 0xc5, 0xa1, 0xf4, 0xaf,
+            0x57, 0xc5, 0xe9}, {0x7b, 0xb5, 0x2d, 0x7a, 0x9f, 0xef, 0x58, 0x32, 0x3e, 0xb1,
+            0xbf, 0x7a, 0x40, 0x7d, 0xb3, 0x82, 0xd2, 0xf3, 0xf2, 0xd8, 0x1b, 0xb1, 0x22,
+            0x4f, 0x49, 0xfe, 0x51, 0x8f, 0x6d, 0x48, 0xd3, 0x7c}, {0x7a, 0xcd, 0x81, 0xac,
+            0x18, 0xe2, 0x23, 0xca, 0x8d, 0x38, 0xb0, 0x29, 0x25, 0x7, 0xa7, 0x37, 0x41,
+            0x16, 0x4a, 0x87, 0x7c, 0x25, 0x72, 0xa8, 0xfd, 0x35, 0x8e, 0x77, 0xd0, 0xed,
+            0xe, 0x6}, {0x0, 0x1e, 0x42, 0x69, 0x74, 0x63, 0x6f, 0x69, 0x6e, 0x2f, 0x50,
+            0x32, 0x4d, 0x52, 0x2f, 0x53, 0x4c, 0x48, 0x2d, 0x44, 0x53, 0x41, 0x2d, 0x53,
+            0x48, 0x41, 0x32, 0x2d, 0x31, 0x32, 0x38, 0x73}};
+    return debit(m, 4) && rs_write_value(m, dst, (RsSpan){strings[id], 32}) ? COMPLETE : INVALID;
+}
+/* END Lean: packed_constant */
+
+/* BEGIN Lean: packed_policy */
+static Outcome packed_policy(Machine *m, Reader *r, unsigned dst, bool scan)
+{
+    uint8_t kind;
+    if (!rs_byte(r, &kind)) return INVALID;
+    if (kind == 0 || kind == 0x16 || kind == 0x17) {
+        RsSlice slice;
+        return (scan ? rs_slice_fields(r, kind, &slice) : rs_packed_slice(m, r, kind, dst)) ? COMPLETE : INVALID;
+    }
+    if (kind == 0xc || (kind >= 0xb0 && kind <= 0xbf)) return (scan ? rs_take(r, kind == 0xc ? 5 : 2,
+            NULL) : rs_packed_product(m, r, kind, dst)) ? COMPLETE : INVALID;
+    if (kind >= 0x40 && kind <= 0xa6) {
+        if (dst == RS_REGISTERS) return INVALID;
+        return (scan ? scan_deque_op(m, r, kind) : rs_deque_op(m, r, kind, dst)) ? COMPLETE : INVALID;
+    }
+    if (kind == 3 || (kind >= 0xd && kind <= 0x14) || (kind >= 0x18 && kind <= 0x23) || kind >= 0x2f) return SUCCESS_MARKER;
+    if (scan) return scan_policy(r, kind);
+    return rs_policy_op(m, r, kind, dst) ? COMPLETE : INVALID;
+}
+/* END Lean: packed_policy */
+
+/* BEGIN Lean: packed_control */
+static Outcome packed_control(Machine *m, WalkState *s, unsigned header, bool scan)
+{
+    Reader *r = &s->reader;
+    if (header == 0x53) {
+        uint8_t selector;
+        uint64_t yes, no;
+        if ((s->depth - s->loops) >= MAX_IF || !rs_byte(r, &selector) || !rs_compact(r,
+                &yes) || !rs_compact(r, &no) || !enter_branch(m, r, &s->frames[s->depth],
+                selector, yes, no, scan)) return INVALID;
+        ++s->depth;
+        return COMPLETE;
+    }
+    if (header >= 0x5c && header <= 0x5e) return batch_visit(m, s, header, scan, false);
+    static const uint8_t effects[16] = {[2] = P_VERIFY, [5] = P_LOADCURVE, [6] = P_ABS_HEIGHT,
+            [7] = P_REL_BLOCKS, [8] = P_ABS_TIME, [9] = P_REL_TIME512, [10] = P_RES1, [11] = P_RES2};
+    unsigned kind = effects[header & 15];
+    if (!kind) return SUCCESS_MARKER;
+    if (scan) return scan_policy(r, kind);
+    return rs_policy_op(m, r, kind, 0) ? COMPLETE : INVALID;
+}
+/* END Lean: packed_control */
+
+/* BEGIN Lean: packed_instruction */
+static Outcome packed_instruction(Machine *m, WalkState *s, uint8_t header, bool scan)
+{
+    Reader *r = &s->reader;
+    unsigned op = header >> 4, dst = header & 15;
+    if (op == 8 || op == 15 || header == 0xcf) return SUCCESS_MARKER;
+    if (op == 2) return packed_constant(m, r, dst, scan);
+    if (op == OP_REPEAT) return packed_control(m, s, header, scan);
+    if (op == OP_POLICY) return packed_policy(m, r, dst, scan);
+    if (!scan) return rs_base_op(m, r, op, dst) ? COMPLETE : INVALID;
+    uint8_t field, count;
+    RsSlice slice;
+    switch (op) {
+    case OP_HASH:
+        return rs_hash_fields(r, &field, &count) && rs_take(r, count, NULL) ? COMPLETE : INVALID;
+    case OP_SLICE:
+        return rs_slice_fields(r, RS_SLICE_SHORT, &slice) ? COMPLETE : INVALID;
+    case OP_DIGITS:
+        return rs_take(r, 3, NULL) ? COMPLETE : INVALID;
+    case OP_SUM_ABS:
+        if (!rs_take(r, 2, NULL) || !rs_byte(r, &field)) return INVALID;
+        return ((field >> 3) & 15) < 6 ? COMPLETE : SUCCESS_MARKER;
+    case OP_VERIFY_EQUAL:
+        return rs_equality_field(r, &field, NULL) ? COMPLETE : INVALID;
+    default:
+        return scan_base(r, op);
+    }
+}
+/* END Lean: packed_instruction */
 
 /* The active range has a header. COMPLETE resumes the walk at the updated
  * cursor; INVALID and SUCCESS_MARKER terminate the whole pass. */
@@ -244,15 +361,16 @@ static inline Outcome walk_header(Machine *m, bool scan, WalkState *s)
     Reader *r = &s->reader;
     uint8_t header = r->bytes.data[r->pos++];
     unsigned op = header >> 4, dst = header & 15;
-    if (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst) || header == 0xcf) return SUCCESS_MARKER;
+    if (!m->deques && (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst) || header == 0xcf)) return SUCCESS_MARKER;
     if (!scan) {
         if (!debit(m, 1)) return INVALID;
         ++m->result.dispatches;
     }
+    if (m->deques && header != 0x50) return packed_instruction(m, s, header, scan);
     if (op == OP_REPEAT) {
         uint8_t last_ordinal, length;
         if (s->loops >= MAX_REPEAT || !rs_byte(r, &last_ordinal) || !rs_byte(r, &length) ||
-                length > r->bytes.len - r->pos) return INVALID;
+                length > (r->bytes.len - r->pos)) return INVALID;
         if (!scan && !charge_repeat(m, length)) return INVALID;
         enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], last_ordinal, length, scan);
         ++s->depth;
@@ -260,26 +378,11 @@ static inline Outcome walk_header(Machine *m, bool scan, WalkState *s)
     } else if (op == OP_POLICY) {
         uint8_t kind;
         if (!rs_byte(r, &kind)) return INVALID;
-        if (m->deques) {
-            if (is_deque_policy_marker(kind)) return SUCCESS_MARKER;
-            if (kind == RS_DEQUE_BATCH) return !dst && !s->definition && s->loops < MAX_REPEAT &&
-                    deque_batch(m, s, scan) ? COMPLETE : INVALID;
-            if (kind == RS_DEQUE_CALL) {
-                uint32_t id;
-                if (dst || s->definition || !rs_uleb32(r, &id) || id >= m->deques->routine_count) return INVALID;
-                return scan || call_deque_routine(m, &m->deques->routines[id], s->depth,
-                        s->loops) ? COMPLETE : INVALID;
-            }
-            if (kind >= 0x40 && kind <= 0xa6) {
-                if (dst == RS_REGISTERS) return INVALID;
-                return (scan ? scan_deque_op(r, kind) : rs_deque_op(m, r, kind, dst)) ? COMPLETE : INVALID;
-            }
-        }
         if (dst && requires_zero_destination(kind)) return SUCCESS_MARKER;
         if (kind == P_IF) {
             uint8_t selector;
             uint64_t yes_size, no_size;
-            if (s->depth - s->loops >= MAX_IF || !rs_byte(r, &selector) || !rs_compact(r,
+            if ((s->depth - s->loops) >= MAX_IF || !rs_byte(r, &selector) || !rs_compact(r,
                     &yes_size) || !rs_compact(r, &no_size)) return INVALID;
             if (!enter_branch(m, r, &s->frames[s->depth], selector, yes_size, no_size,
                     scan)) return INVALID;
@@ -540,140 +643,121 @@ static bool run_routines(Machine *m, RsSpan program, size_t physical)
 }
 /* END Lean: run_routines */
 
-/* UINT32_MAX denotes the physical-witness default; zero is a valid
- * declaration. Both admission and execution use this grammar. */
-/* BEGIN Lean: read_deque_header */
-static bool read_deque_header(Reader *r, unsigned *banks, uint32_t *contribution)
-{
-    uint8_t header;
-    if (!rs_byte(r, &header)) return false;
-    *banks = header & 127u;
-    *contribution = UINT32_MAX;
-    if (*banks > RS_DEQUE_BANKS) return false;
-    if ((header & 128u) && (!rs_uleb32(r, contribution) || *contribution > RS_BLOCK_COMPUTE_LIMIT)) return false;
-    return r->pos < r->bytes.len;
-}
-/* END Lean: read_deque_header */
-
-/* Definitions share the caller's registers, banks and innermost ordinal.
- * Calls occur only in main. Callee frames start above the enclosing frames
- * and unwind only their own range. */
+/* Store the caller's bounded reader and keep the shared IF and REPEAT
+ * frames in place. Each nested target starts strictly earlier. */
 /* BEGIN Lean: call_deque_routine */
-static bool call_deque_routine(Machine *m, const DequeRoutine *def, unsigned depth, unsigned loops)
+static bool call_deque_routine(Machine *m, WalkState *s, const DequeRoutine *def, bool batch)
 {
-    if (def->repeats + loops > MAX_REPEAT || def->conditionals + (depth - loops) > MAX_IF) return false;
-    WalkState s;
-    start_walk(&s, def->body);
-    s.definition = true;
-    s.depth = depth;
-    s.loops = loops;
-    while (s.depth > depth || s.reader.pos < s.reader.bytes.len) {
-        if (walk_step(m, false, &s) != WALK_MORE) return false;
-    }
+    Deques *d = m->deques;
+    if (d->call_count >= d->routine_count || def->repeats + s->loops > MAX_REPEAT ||
+            def->conditionals + (s->depth - s->loops) > MAX_IF) return false;
+    ReturnFrame *saved = &d->returns[d->call_count++];
+    saved->start = (uint32_t)(s->reader.bytes.data - m->program_start);
+    saved->end = (uint32_t)s->reader.bytes.len;
+    saved->resume = (uint32_t)s->reader.pos;
+    saved->depth = (uint8_t)s->depth;
+    saved->batch = batch;
+    s->reader = (Reader){def->body, 0};
     return true;
 }
 /* END Lean: call_deque_routine */
 
-/* Each operand names immutable program bytes or a previously written bank
- * slot. Loading earlier arguments cannot change a later operand's value. */
+/* Register writes cannot invalidate argument sources. Each cursor
+ * movement is visible to subsequent arguments, including in this call. */
 /* BEGIN Lean: batch_argument */
-static bool batch_argument(Machine *m, Reader *r, RsSpan banks, unsigned reg, bool scan)
+static bool batch_argument(Machine *m, Reader *r, unsigned reg, bool scan)
 {
-    uint8_t source;
-    uint32_t n;
-    if (!rs_byte(r, &source) || source > banks.len || !rs_uleb32(r, &n)) return false;
+    uint32_t source, n;
+    if (!rs_uleb32(r, &source) || !rs_uleb32(r, &n)) return false;
     RsSpan value;
     if (source == 0) {
         if (n > RS_VALUE_BYTES || !rs_take(r, n, &value)) return false;
-    } else if (!scan) {
-        unsigned slot = source - 1;
-        uint8_t *cursor = m->deques->ages + sizeof(uint32_t) * slot;
-        uint32_t previous;
-        memcpy(&previous, cursor, sizeof(previous));
-        int64_t delta = n >> 1;
-        if (n & 1) delta = -delta - 1;
-        int64_t age = previous + delta;
-        if (age < 0 || !rs_deque_peek(m->deques, banks.data[slot], (uint64_t)age, &value)) return false;
-        /* A live slot is always within the 520,000-byte arena. */
-        previous = (uint32_t)age;
-        memcpy(cursor, &previous, sizeof(previous));
+    } else {
+        unsigned bank;
+        uint64_t age;
+        if (!rs_cursor(m->deques, source, n, &bank, scan ? NULL : &age)) return false;
+        if (!scan && !rs_deque_peek(m->deques, bank, age, &value)) return false;
     }
     return scan || (debit(m, 1 + units(value.len, 8)) && rs_write_value(m, reg, value));
 }
 /* END Lean: batch_argument */
 
+/* Scan the whole list or execute one record. A terminator is allowed
+ * only after a complete batch record. */
 /* BEGIN Lean: batch_visit */
-static bool batch_visit(Machine *m, const WalkState *s, RsSpan arities, RsSpan banks, RsSpan payload,
-        bool scan)
-{
-    Reader r = {payload, 0};
-    while (r.pos < payload.len) {
-        uint32_t id;
-#ifdef RS_STEP_DEBUG
-        if (!scan && rs_debug_before(m, false, payload.data + r.pos)) return false;
-#endif
-        if (!rs_uleb32(&r, &id) || id >= arities.len) return false;
-        if (!scan) {
-            if (!debit(m, 1)) return false;
-            ++m->result.dispatches;
-        }
-        for (unsigned i = 0; i < arities.data[id]; ++i) if (!batch_argument(m, &r, banks, i,
-                scan)) return false;
-        if (!scan && !call_deque_routine(m, &m->deques->routines[id], s->depth + 1, s->loops + 1)) return false;
-    }
-    return true;
-}
-/* END Lean: batch_visit */
-
-/* BEGIN Lean: deque_batch */
-static bool deque_batch(Machine *m, WalkState *s, bool scan)
+static Outcome batch_visit(Machine *m, WalkState *s, unsigned header, bool scan, bool more)
 {
     Deques *d = m->deques;
     Reader *r = &s->reader;
-    uint32_t length, cursors;
-    uint8_t last;
-    RsSpan arities, banks, payload;
-    if (!rs_byte(r, &last) || !rs_uleb32(r, &length) || !length || !rs_take(r,
-            d->routine_count, &arities) || !rs_uleb32(r, &cursors) || cursors > UINT8_MAX ||
-            !rs_take(r, cursors, &banks) || !rs_take(r, length, &payload)) return false;
-    if (scan) {
-        if (cursors > (RS_DEQUE_BYTES - d->bank_bytes) / sizeof(uint32_t)) return false;
-        for (size_t i = 0; i < arities.len; ++i) if (arities.data[i] > RS_REGISTERS) return false;
-        for (size_t i = 0; i < banks.len; ++i) if (banks.data[i] >= d->count) return false;
-        if (cursors > d->max_cursors) d->max_cursors = cursors;
-        return batch_visit(m, s, arities, banks, payload, true);
-    }
-    if (!debit(m, units(arities.len + banks.len, 8))) return false;
-    bool in_loop = m->in_loop;
-    uint8_t ordinal = m->ordinal;
-    size_t cursor_bytes = sizeof(uint32_t) * cursors;
-    m->in_loop = true;
-    for (unsigned i = 0; i <= last; ++i) {
-        m->ordinal = (uint8_t)i;
-        if (!debit(m, units(cursor_bytes, 8))) return false;
-        if (cursors) memset(d->ages, 0, cursor_bytes);
-        if (!batch_visit(m, s, arities, banks, payload, false)) return false;
-    }
-    m->in_loop = in_loop;
-    m->ordinal = ordinal;
-    return true;
+    bool batch = header == 0x5d;
+    bool restore = header == 0x5e;
+    if (restore && (s->definition || d->call_count)) return INVALID;
+    do {
+        uint8_t id;
+        if (!rs_byte(r, &id)) return INVALID;
+        if (more && id == 255) return COMPLETE;
+        if (id >= d->routine_count) return INVALID;
+        const DequeRoutine *def = &d->routines[id];
+        if (!scan && batch) {
+#ifdef RS_STEP_DEBUG
+            if (rs_debug_before(m, false, (r->bytes.data + r->pos) - 1)) return INVALID;
+#endif
+            if (!debit(m, 1)) return INVALID;
+            ++m->result.dispatches;
+        }
+        if (!scan && restore) d->preserve = 0x7fff ^ def->returns;
+        for (unsigned i = 0; i < def->arity; ++i) if (!batch_argument(m, r, i, scan)) return INVALID;
+        if (s->definition && def->body.data >= r->bytes.data) return SUCCESS_MARKER;
+        if (!scan) return call_deque_routine(m, s, def, batch) ? COMPLETE : INVALID;
+        more = true;
+    } while (batch);
+    return COMPLETE;
 }
-/* END Lean: deque_batch */
+/* END Lean: batch_visit */
+
+/* Unwind a call before resuming any enclosing IF or REPEAT. A nested
+ * CLOBBER call shares the register mapping until we return to main. */
+/* BEGIN Lean: run_deque_main */
+static bool run_deque_main(Machine *m, RsSpan main)
+{
+    ReturnFrame returns[MAX_ROUTINES];
+    RegisterShadow shadow;
+    Deques *d = m->deques;
+    d->returns = returns;
+    d->shadow = &shadow;
+    WalkState s;
+    start_walk(&s, main);
+    while (true) {
+        if (d->call_count && s.reader.pos == s.reader.bytes.len && s.depth == d->returns[d->call_count - 1].depth) {
+            const ReturnFrame *saved = &d->returns[--d->call_count];
+            s.reader.bytes.data = m->program_start + saved->start;
+            s.reader.bytes.len = saved->end;
+            s.reader.pos = saved->resume;
+            if (!d->call_count) d->dirty = d->preserve = 0;
+            if (saved->batch && batch_visit(m, &s, 0x5d, false, true) != COMPLETE) return false;
+        } else {
+            Outcome status = walk_step(m, false, &s);
+            if (status != WALK_MORE) return status == COMPLETE;
+        }
+    }
+}
+/* END Lean: run_deque_main */
 
 /* BEGIN Lean: scan_deque_routine */
-static bool scan_deque_routine(Machine *m, DequeRoutine *def)
+static Outcome scan_deque_routine(Machine *m, DequeRoutine *def)
 {
     WalkState s;
     start_walk(&s, def->body);
     s.definition = true;
     def->conditionals = def->repeats = 0;
     while (s.depth || s.reader.pos < s.reader.bytes.len) {
-        if (walk_step(m, true, &s) != WALK_MORE) return false;
+        Outcome status = walk_step(m, true, &s);
+        if (status != WALK_MORE) return status;
         if (s.loops > def->repeats) def->repeats = s.loops;
         unsigned conditionals = s.depth - s.loops;
         if (conditionals > def->conditionals) def->conditionals = conditionals;
     }
-    return true;
+    return COMPLETE;
 }
 /* END Lean: scan_deque_routine */
 
@@ -681,14 +765,28 @@ static bool scan_deque_routine(Machine *m, DequeRoutine *def)
 static bool deque_layout(Machine *m, Reader *r, unsigned *size)
 {
     Deques *d = m->deques;
-    unsigned count;
-    uint32_t contribution;
-    if (!read_deque_header(r, &count, &contribution) || !debit(m, count)) return false;
+    RsDirectoryHeader header;
+    if (!rs_directory_header(r, &header) || !debit(m, header.regions + header.routines)) return false;
+    d->routine_count = header.routines;
+    unsigned count = header.regions;
+    if (!count) {
+        d->count = 1;
+        d->default_lengths = m->w->length + RS_REGISTERS;
+        d->banks[0] = (DequeBank){.capacity = RS_STACK_LIMIT, .width = RS_VALUE_BYTES,
+                .stride = RS_VALUE_BYTES};
+        *size = RS_DEQUE_BYTES;
+        return true;
+    }
     d->count = count;
     *size = 0;
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t code, cap;
         if (!rs_uleb32(r, &code) || !rs_uleb32(r, &cap) || !cap) return false;
+        unsigned cursors = code >> 12;
+        code &= 0xfff;
+        if (cursors > 255 - d->cursor_count) return false;
+        memset(d->cursor_banks + d->cursor_count, i, cursors);
+        d->cursor_count += cursors;
         bool array = code >= RS_ARRAY_FLAG;
         if (array) code -= RS_ARRAY_FLAG;
         if (!code || code > 2 * RS_VALUE_BYTES) return false;
@@ -705,29 +803,9 @@ static bool deque_layout(Machine *m, Reader *r, unsigned *size)
 }
 /* END Lean: deque_layout */
 
-/* BEGIN Lean: deque_definitions */
-static bool deque_definitions(Machine *m, Reader *r, DequeRoutine defs[MAX_ROUTINES])
-{
-    uint32_t count;
-    if (!rs_uleb32(r, &count) || count > MAX_ROUTINES || !debit(m, count)) return false;
-    m->deques->routines = defs;
-    m->deques->routine_count = count;
-    for (uint32_t i = 0; i < count; ++i) {
-        uint32_t size;
-        if (!rs_uleb32(r, &size) || (i == 0 && !size)) return false;
-        defs[i].body.len = size;
-    }
-    for (uint32_t i = 0; i < count; ++i) {
-        if (!defs[i].body.len) {
-            defs[i] = defs[i - 1];
-            continue;
-        }
-        if (!rs_take(r, defs[i].body.len, &defs[i].body) || !scan_deque_routine(m,
-                &defs[i])) return false;
-    }
-    return true;
-}
-/* END Lean: deque_definitions */
+/* Declared layouts never use the legacy stack order. */
+_Static_assert(sizeof(((RsWorkspace *)0)->order) >= 255 * sizeof(uint32_t),
+        "stack order must hold every cursor age");
 
 /* BEGIN Lean: run_deque_program */
 static bool run_deque_program(Machine *m, RsSpan program)
@@ -737,15 +815,25 @@ static bool run_deque_program(Machine *m, RsSpan program)
     DequeRoutine defs[MAX_ROUTINES];
     m->deques = &d;
     RsSpan main;
-    if (!deque_layout(m, &reader, &d.bank_bytes) || !deque_definitions(m, &reader, defs) ||
-            !rs_take(&reader, program.len - reader.pos, &main)) return false;
+    if (!deque_layout(m, &reader, &d.bank_bytes) || !rs_directory_ranges(&reader, defs,
+            d.routine_count) || !rs_take(&reader, program.len - reader.pos, &main)) return false;
+    d.routines = defs;
+    for (unsigned i = 0; i < d.routine_count; ++i) {
+        if (i && defs[i].body.data == defs[i - 1].body.data) {
+            defs[i].repeats = defs[i - 1].repeats;
+            defs[i].conditionals = defs[i - 1].conditionals;
+            continue;
+        }
+        Outcome routine = scan_deque_routine(m, &defs[i]);
+        if (routine != COMPLETE) return routine == SUCCESS_MARKER;
+    }
     Outcome status = walk(m, main, true);
     if (status != COMPLETE) return status == SUCCESS_MARKER;
     memset(m->w->length, 0, RS_REGISTERS * sizeof(m->w->length[0]));
     /* Banks replace the stacks for this entire leaf. Reuse the resident stack cells after
      * the named registers whenever the arena fits. */
-    size_t cursor_bytes = sizeof(uint32_t) * d.max_cursors;
-    size_t size = cursor_bytes + d.bank_bytes;
+    size_t cursor_bytes = sizeof(uint32_t) * d.cursor_count;
+    size_t size = d.bank_bytes;
     RsWorkspace *w = m->w;
     size_t reserve = (size_t)(w->resident_slots - RS_REGISTERS) * w->cell_width;
     uint8_t *owned = NULL;
@@ -759,9 +847,10 @@ static bool run_deque_program(Machine *m, RsSpan program)
         }
         storage = owned;
     }
-    d.ages = storage;
-    d.arena = storage + cursor_bytes;
-    bool ok = walk(m, main, false) == COMPLETE && m->stream.pos == m->stream.bytes.len;
+    d.ages = (uint8_t *)&w->order;
+    if (cursor_bytes) memset(d.ages, 0, cursor_bytes);
+    d.arena = storage;
+    bool ok = run_deque_main(m, main) && m->stream.pos == m->stream.bytes.len;
     free(owned);
     return ok;
 }
@@ -784,8 +873,9 @@ bool rs_reserve_transaction(uint32_t *block_remaining_cu, const RsComputeInput *
             RsSpan program = *inputs[i].program;
             if (!program.data || program.len > RS_MAX_WITNESS || program.len > 16 * physical) return false;
             Reader r = {program, 0};
-            unsigned banks;
-            if (!read_deque_header(&r, &banks, &contribution)) return false;
+            RsDirectoryHeader header;
+            if (!rs_directory_header(&r, &header)) return false;
+            contribution = header.contribution;
         }
         /* Stop adding after the cap is crossed. A transaction with only default-only inputs
          * still has zero reservation. */
@@ -828,7 +918,8 @@ static bool verify_input(RsWorkspace *w, const RsVerifier *v, const RsSpan *item
             program.len > 16 * physical)) return false;
     if (!v->authenticate(v->user, program, control, annex)) return false;
     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .free_head = UINT16_MAX,
-            .program_start = program.data, .curve = {.id = 1, .width = 66}};
+            .program_start = program.data, .program_length = program.len, .curve = {.id = 1,
+            .width = 66}};
     bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
     bool valid;
     if (declared) {

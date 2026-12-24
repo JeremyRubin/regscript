@@ -1,3 +1,4 @@
+import RegScript.CSourceReleaseBody
 import RegScript.CSource.Physical.Effects
 import RegScript.CSourceReleaseBody
 
@@ -36,11 +37,11 @@ and the bank and routine declarations. Telemetry still equals zero. -/
 def early (e : Receipt) (b : Charge.Funded e.remaining.toNat) : Receipt :=
   {spent := e.spent+b.work.spent,remaining := b.work.remaining}
 
-theorem early_eq (e : Receipt) (b : Charge.Funded e.remaining.toNat) (banks : List ReleaseMachine.Bank)
+theorem early_eq (e : Receipt) (b : Charge.Funded e.remaining.toNat) (d : ReleaseDirectory.Directory)
     (stream : Bytes) : early e b = ReleaseInterpreter.bodyReceipt e
-      {banks,stream,remaining := b.work.remaining.toNat} := by
+      (ReleaseInterpreter.initial d stream b.work.remaining.toNat) := by
   have sum := b.total_eq
   have paid : e.remaining.toNat-b.work.remaining.toNat = b.work.spent.toNat := by omega
-  simp [early,ReleaseInterpreter.bodyReceipt,paid]
+  simp [early,ReleaseInterpreter.bodyReceipt,ReleaseInterpreter.initial,paid]
 
 end RegScript.CSource.PhysicalReceipt

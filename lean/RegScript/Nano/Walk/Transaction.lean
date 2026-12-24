@@ -73,11 +73,17 @@ def code (p : WalkPayload.Ports n m bs cs) (pc : Nat) := fun i => p.source.pin (
 def operandByte (r : Layout Width m) (j : Nat) (i : Fin 8) :=
   r.pin ⟨11+8*(j%520)+i.val,by have := i.isLt; change _<4171; omega⟩
 
+def lockHeader : VM.CTimelock.Mode → UInt8
+  | .height => 0x56
+  | .blocks => 0x57
+  | .time => 0x58
+  | .intervals => 0x59
+
 def locks (p : WalkPayload.Ports n m bs cs) (s : Shape) (r : Layout (total s*8) m)
     (w : Layout width m) (short : 8≤bs) (mode : VM.CTimelock.Mode) (pc len : Nat) : Plan m :=
-  if len≠3 then WalkValue.fail else
+  if len≠2 then WalkValue.fail else
     let a := valueRow w
-    .word (code p (pc+2)) 255 fun selector => WalkValue.source p.store a short p.fee selector
+    .word (code p (pc+1)) 255 fun selector => WalkValue.source p.store a short p.fee selector
       (.word (rowSize a.pin) 5 fun n => TimelockCompare.check s r (operandByte a) n mode)
 
 def lane (p : Fin n → BytePins m) : SignatureStream.Lanes m :=
@@ -194,11 +200,11 @@ def plan {s : Shape} {ann : Option Nat} (p : WalkPayload.Ports n m bs cs) (w : L
     (short : 8≤bs)
     (next : UInt8 → Nat → Nat → Plan m) (h : UInt8) (pc len : Nat) : Plan m :=
   if h.toNat/16=13 then signature p s ann raw leaf annex w short pc len (h.toNat%16)
-  else if h.toNat/16=11 then .word (code p (pc+1)) 255 fun
-    | 0x11 => locks p s raw w short .height pc len
-    | 0x12 => locks p s raw w short .blocks pc len
-    | 0x1c => locks p s raw w short .time pc len
-    | 0x1d => locks p s raw w short .intervals pc len
+  else if h.toNat/16=5 then match h with
+    | 0x56 => locks p s raw w short .height pc len
+    | 0x57 => locks p s raw w short .blocks pc len
+    | 0x58 => locks p s raw w short .time pc len
+    | 0x59 => locks p s raw w short .intervals pc len
     | _ => next h pc len
   else next h pc len
 
@@ -208,6 +214,6 @@ theorem signature_route {s : Shape} {ann : Option Nat} (p : WalkPayload.Ports n 
     (short : 8≤bs)
     (fallback : UInt8 → Nat → Nat → Plan m) (h : UInt8) (pc len : Nat) (family : h.toNat/16=13) :
     plan p w raw leaf a short fallback h pc len=signature p s ann raw leaf a w short pc len (h.toNat%16) := by
-  rw [plan,if_pos family]
+  unfold plan;rw [if_pos family]
 
 end RegScript.NanoBase.WalkTransaction

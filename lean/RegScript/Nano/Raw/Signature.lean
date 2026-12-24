@@ -77,15 +77,14 @@ theorem signatureAtom (s : PresentedFrame.Shape) (tx : RegScript.Host.Tx) (idx :
   rw [←layout shape_]
   apply framedSignature host os pc h flag st family first
   intro g v ran facts
-  obtain ⟨empty,valid,fit,stream,curve⟩ := signatureResult tx idx e.leaf e.annex host real os.head? pc (h.toNat%16) flag st v
+  obtain ⟨empty,valid,fit,stream,curve,ages⟩ := signatureResult tx idx e.leaf e.annex host real os.head? pc (h.toNat%16) flag st v
     64 cells old.1.fits old.1.room ran
   obtain ⟨store,chosen,meter,bill,paid,keep⟩ := facts
   have cache : cacheAt ((PresentedExecution.extension s cells extra).inside (cacheRegion sh)) g=v.2.cache := by
     rw [TransactionArm.association];exact chosen.symm
-  refine ⟨empty,transactionEffect s tx idx refs os f g st v.2 i ctx old valid fit stream curve store meter cache ⟨bill,paid,?_⟩ borrowed⟩
+  refine ⟨empty,transactionEffect s tx idx refs os f g st v.2 i ctx old valid fit stream curve ages store meter cache ⟨bill,paid,?_⟩ borrowed⟩
   intro j off away
   rw [TransactionArm.association] at off
-  apply keep j off
-  exact StoreFrame.stable_outside (StoreFrame.store 64 cells) p.store (by decide) (valueRow w) (fun _ => (valueRow w).pin live) j away
+  exact keep j off away
 
 end RegScript.NanoBase.RawSpend

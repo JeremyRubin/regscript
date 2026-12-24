@@ -35,7 +35,9 @@ class FastSpendTest(TestCase):
     def test_specified_program(self):
         draft = Path(__file__).resolve().parents[1] / "fast-wct-signatures.md"
         prefix, = re.findall(r"```text\n([0-9a-f\n]+)<public_key>\n```", draft.read_text())
-        self.assertEqual(bytes.fromhex(prefix) + self.public_key, self.program)
+        body = bytes.fromhex(prefix) + self.public_key
+        self.assertEqual(body, wct.program(self.public_key, packed=True))
+        self.assertEqual(bytes.fromhex("01 10 21") + body, bytes.fromhex(load_vector("deque/wct-fast.json")["program"]))
 
     def test_keygen_compressions(self):
         blocks = 0

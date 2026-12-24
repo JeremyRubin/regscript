@@ -1,36 +1,81 @@
-import RegScript.Nano.Directory.Bank
-import RegScript.Nano.Storage.PinnedWord
+import RegScript.Nano.Batch.Wire
+import RegScript.Nano.Program.ScheduleToken
 
-namespace RegScript.NanoBase.ScanSpace
-open Std.Tactic.BVDecide CompiledMerkle
+namespace RegScript.NanoBase.ScanInput
+open ReleaseControl DirectoryBindings
 
-/-- Store only the free-byte range observable by BATCH. The input is
-the actual directory arena end, including when it exceeds capacity. -/
-def expression : BVExpr 32 :=
-  let used : BVExpr 32 := .var 0
-  let diff := BVExpr.bin (.const 520001) .add (.un .not used)
-  CurveRoot.pick (DirectoryBank.le32 used 518980) (.const 1020)
-    (CurveRoot.pick (DirectoryBank.le32 used 520000) diff (.const 0))
+/-- The scan uses the bank cursor counts, routine arities and absolute
+starts supplied by the directory. Undeclared rows are private scratch. -/
+structure Pins (n m : Nat) where
+  program : Fin n → Fin 8 → Fin m
+  banks : Word m
+  routines : Word m
+  cursors : Fin 64 → Word m
+  arities : Fin 255 → Word m
+  starts : Fin 255 → Word m
+  mode : Fin m
 
-theorem expression_eq (x : BitVec 32) :
-    (expression.eval (.leaf ⟨x⟩)).toNat = min (520000-x.toNat) 1020 := by
-  have pick (b : Bit) (p q : BVExpr 32) (a : BVExpr.Assignment) : (CurveRoot.pick b p q).eval a = if flag a b then p.eval a else q.eval a := CurveRoot.pick_eq ..
-  unfold expression
-  rw [pick,DirectoryBank.le32_eq]
-  simp only [BVExpr.eval_var,BVExpr.Assignment.get,Lean.RArray.get,BitVec.setWidth_eq,decide_eq_true_eq]
-  rw [show (518980 : BitVec 32).toNat=518980 by decide]
-  by_cases plenty : x.toNat≤518980
-  · rw [if_pos plenty]; change 1020=min _ 1020; omega
-  · rw [if_neg plenty,pick,DirectoryBank.le32_eq]
-    simp only [BVExpr.eval_var,BVExpr.Assignment.get,Lean.RArray.get,BitVec.setWidth_eq,decide_eq_true_eq]
-    rw [show (520000 : BitVec 32).toNat=520000 by decide]
-    by_cases fits : x.toNat≤520000
-    · rw [if_pos fits]
-      change (520001#32 + ~~~x).toNat = _
-      rw [BitVec.toNat_add,BitVec.toNat_not]
-      change (520001+(4294967295-x.toNat))%4294967296 = _
-      rw [show 520001+(4294967295-x.toNat)=520000-x.toNat+4294967296 by omega,Nat.add_mod_right,Nat.mod_eq_of_lt (by omega)]
-      omega
-    · rw [if_neg fits]; change 0=min _ 1020; omega
+structure Live (p : Pins n m) (f : Frame m) (d : Directory) : Prop where
+  valid : BatchPolicy.Valid d
+  banks : (PinnedWord.value p.banks f).toNat = d.banks.length
+  routines : (PinnedWord.value p.routines f).toNat = d.routines.length
+  cursors : ∀ i : Fin 64, ∀ b, d.banks[i.val]?=some b → (PinnedWord.value (p.cursors i) f).toNat = b.cursorCount
+  arities : ∀ i : Fin 255, ∀ a, d.arities[i.val]?=some a → (PinnedWord.value (p.arities i) f).toNat = a
+  starts : ∀ i : Fin 255, ∀ a, d.starts.2[i.val]?=some a → (PinnedWord.value (p.starts i) f).toNat = a
 
-end RegScript.NanoBase.ScanSpace
+inductive Signal (m : Nat) where
+  | literal (b : Bool)
+  | pin (i : Fin m)
+  | active (count : Word m) (index : Fin 255) (i : Fin m)
+  | marker (count : Word m) (index : Fin 255) (definition : Fin m) (base target : Word m)
+
+def Signal.read (f : Frame m) : Signal m → Bool
+  | .literal b => b
+  | .pin i => f i
+  | .active count id i => if id.val<(PinnedWord.value count f).toNat then f i else false
+  | .marker count id defn base target =>
+    if id.val<(PinnedWord.value count f).toNat then
+      f defn && decide ((PinnedWord.value base f).toNat≤(PinnedWord.value target f).toNat)
+    else false
+
+def writeBit (dst : Fin m) : Signal m → Body m
+  | .literal b => .literal dst b
+  | .pin i => copyBit dst i
+  | .active count id i => DirectoryCode.greater count id.val (copyBit dst i) (.literal dst false) 32 (Nat.le_refl _)
+  | .marker count id defn base target =>
+    let test := ScheduleToken.compare target base (.literal dst false) (.literal dst true) 32 (Nat.le_refl _)
+    DirectoryCode.greater count id.val (.branch defn test (.literal dst false)) (.literal dst false) 32 (Nat.le_refl _)
+
+theorem bit_eq (p : Word m) (f : Frame m) (i : Fin 32) :
+    f (p i)=(PinnedWord.value p f).toNat.testBit i.val :=
+  (CandidateProbe.bits_at (fun j => f (p j)) i).symm
+
+theorem writeBit_eq (dst : Fin m) (sig : Signal m) (f : Frame m) :
+    run (writeBit dst sig) f = some (fun i => if i=dst then sig.read f else f i) := by
+  cases sig with
+  | literal b => rfl
+  | pin j => exact copyBit_eq ..
+  | active count id i =>
+    rw [writeBit,DirectoryCode.greater_word _ _ (by omega : id.val<2^32),copyBit_eq]
+    simp only [Signal.read]
+    split <;> rfl
+  | marker count id defn base target =>
+    simp only [writeBit,DirectoryCode.greater_word _ _ (by omega : id.val<2^32),Signal.read]
+    split
+    · rw [run,ScheduleToken.compare_eq _ _ _ _ _ _ _ _ _ (bit_eq target f) (bit_eq base f),
+        Nat.mod_eq_of_lt (PinnedWord.value target f).isLt,Nat.mod_eq_of_lt (PinnedWord.value base f).isLt]
+      by_cases lt : (PinnedWord.value target f).toNat<(PinnedWord.value base f).toNat <;>
+        cases h : f defn <;> simp only [lt,if_false,if_true,Bool.false_eq_true,Bool.false_and,Bool.true_and,decide_true,decide_false,show ((PinnedWord.value base f).toNat≤(PinnedWord.value target f).toNat) ↔
+          ¬ (PinnedWord.value target f).toNat<(PinnedWord.value base f).toNat by omega,not_true_eq_false,not_false_eq_true] <;> rfl
+    · rfl
+
+def relabel (l : Layout m k) : Signal m → Signal k
+  | .literal b => .literal b
+  | .pin p => .pin (l.pin p)
+  | .active count id i => .active (l.pin ∘ count) id (l.pin i)
+  | .marker count id defn base target => .marker (l.pin ∘ count) id (l.pin defn) (l.pin ∘ base) (l.pin ∘ target)
+
+theorem relabel_eq (l : Layout m k) (sig : Signal m) (f : Frame k) :
+    (relabel l sig).read f = sig.read (l.get f) := by cases sig <;> rfl
+
+end RegScript.NanoBase.ScanInput

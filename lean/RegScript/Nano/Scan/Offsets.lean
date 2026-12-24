@@ -33,7 +33,7 @@ private theorem cont_eq (base : Nat) (x y : Parsed) (a b : List Instr → Parsed
 /-- A directory window uses absolute positions to address the backing
 program. Opcode sites in a callee or main are numbered from its own
 start, including instructions nested in either arm or a loop. -/
-theorem scanRange_eq (d : Directory) (mode : Bool) (base fuel localPC : Nat) (depth : Depth) (wire : Bytes)
+theorem scanRange_eq (d : Directory) (mode : Option Nat) (base fuel localPC : Nat) (depth : Depth) (wire : Bytes)
     (rev : List Instr) :
     parsed base (scanRange d mode fuel (base+localPC) depth wire rev Scanner.frame) =
       scanRange d mode fuel localPC depth wire (code base rev) Scanner.frame := by
@@ -87,7 +87,7 @@ theorem scanRange_eq (d : Directory) (mode : Bool) (base fuel localPC : Nat) (de
                   simpa only [Nat.add_assoc,code,instr] using
                     ih (localPC+head+yes.length+no.length) depth rest (.branch cond ys ns::rev)
 
-theorem window_eq (d : Directory) (mode : Bool) (wire : Bytes) (start len : Nat) (fits : start+len≤wire.length) :
+theorem window_eq (d : Directory) (mode : Option Nat) (wire : Bytes) (start len : Nat) (fits : start+len≤wire.length) :
     parsed start (scanRange d mode len start ⟨0,0⟩ ((wire.drop start).take len) [] Scanner.frame) =
       scan d mode ((wire.drop start).take len) Scanner.frame := by
   have width : ((wire.drop start).take len).length = len := by simp; omega

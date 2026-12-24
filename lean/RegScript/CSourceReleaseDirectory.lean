@@ -1,4 +1,5 @@
-import RegScript.CSource.Directory.Control
+import RegScript.CSource.Batch.Peak
+import RegScript.CSource.Directory.CursorStorage
 import RegScript.CSource.Directory.Definitions
 import RegScript.CSource.Directory.BankTable
 import RegScript.CSource.Directory.Reader
@@ -9,50 +10,74 @@ open RestrictedC.Verifier.Batch (directory)
 open CSource
 
 /-- The fixed arrays in the generated declarations match the limits
-used by the count checks in read_deque_header and deque_definitions. -/
+used by the packed directory header and routine range table. -/
 theorem directory_bounds :
     directory.banks = cEnumValue! "RS_DEQUE_BANKS" ∧
     directory.routines = cEnumValue! "MAX_ROUTINES" := ⟨rfl, rfl⟩
+
+/-- The directory assigns cursor slots in descriptor order. A rejected
+prefix leaves no accessible directory. -/
+def cursorSlots : List Bank → Nat → Option Nat
+  | [], n => some n
+  | b::bs, n => do
+    let next ← BatchPeak.update n b.cursorCount
+    cursorSlots bs next
+
+theorem cursorSlots_eq (bs : List Bank) (n : Nat) (valid : n ≤ 255) :
+    cursorSlots bs n = if n + (bs.map Bank.cursorCount).sum ≤ 255
+      then some (n + (bs.map Bank.cursorCount).sum) else none := by
+  induction bs generalizing n with
+  | nil => simp [cursorSlots,valid]
+  | cons b bs ih =>
+    rw [cursorSlots,BatchPeak.update_eq _ _ valid]
+    simp only [List.map_cons,List.sum_cons,← Nat.add_assoc]
+    split
+    · rename_i ok
+      exact ih _ ok
+    · split <;> first | rfl | omega
 
 /-- Layout, definitions and the final main span share a single reader.
 A false result discards partial directory stores. -/
 def nativeAdmit (scan : Bytes → Option α) (budget : Nat) (program : Bytes) : Option (Scanned α) := do
   let r := (Reader.start program).skip DequeControl.plan.start
   let (h,r) ← DequeHeader.atCursor DequeHeader.plan program r
-  guard (h.banks ≤ budget)
+  guard (h.banks + h.routines ≤ budget)
   let (banks,used,r) ← readBanks program h.banks DequeBanks.plan.initialBytes r
-  let (n,r) ← Reader.word? program r
-  guard (n ≤ DequeRoutines.plan.limit ∧ n ≤ budget - h.banks)
-  let (routines,summaries,main,starts) ← definitions scan program n r
-  return ⟨⟨h,banks,used,routines,main,starts⟩,summaries,budget - h.banks - n⟩
+  let _ ← cursorSlots banks 0
+  let cost := h.banks + h.routines
+  let (routines,summaries,main,starts,arities,returns) ← definitions scan program h.routines r
+  return ⟨⟨h,banks,used,routines,main,starts,arities,returns⟩,summaries,budget - cost⟩
 
 private theorem project (scan : Bytes → Option α) (budget : Nat) (program : Bytes) :
     nativeAdmit scan budget program = (do
       let (h,wire) ← Compute.readHeader (program.map UInt8.toFin)
-      guard (h.banks ≤ budget)
+      guard (h.banks + h.routines ≤ budget)
       let (banks,used,wire) ← bankTable Header.readU32 place h.banks 0 wire
-      let (n,wire) ← Header.readU32 wire
-      guard (n ≤ DequeRoutines.plan.limit ∧ n ≤ budget - h.banks)
-      let (ns,body) ← lengths Header.readU32 n wire
+      let n := (banks.map Bank.cursorCount).sum
+      guard (n ≤ 255)
+      let cost := h.banks + h.routines
+      let (ds,body) ← lengths (descriptor Header.readU32 octet) h.routines wire
+      let ns := ds.map Descriptor.size
       let (routines,main) ← splitBodies ns body
       let summaries ← routines.mapM scan
-      return ⟨⟨h,banks,used,routines,main,positions (program.length-body.length) ns⟩,summaries,budget - h.banks - n⟩) := by
-  rw [nativeAdmit,DequeControl.start_eq,← Reader.start_wire program]
+      return ⟨⟨h,banks,used,routines,main,positions (program.length-body.length) ns,
+        ds.map Descriptor.arity,ds.map Descriptor.returns⟩,summaries,budget - cost⟩) := by
+  rw [nativeAdmit,DequeBanks.fields,DequeControl.start_eq,← Reader.start_wire program]
   apply DequeHeader.bind_eq (Reader.start_live program)
   intro h r live same
   dsimp only
-  by_cases enough : h.banks ≤ budget
+  by_cases enough : h.banks + h.routines ≤ budget
   · simp only [guard,enough,↓reduceIte,pure,bind,Option.bind_some]
     apply banks_bind live h.banks 0 (by decide)
     intro bs used next valid span
     dsimp only
-    apply Reader.word_bind valid
-    intro n last final stays
-    simp only [definitions_eq scan n final (stays.trans (span.trans same)),bind,Option.bind_assoc,
-      pure,Option.bind_some]
+    rw [cursorSlots_eq _ _ (by decide), Nat.zero_add]
+    by_cases bound : (bs.map Bank.cursorCount).sum ≤ 255
+    · simp only [bound,↓reduceIte,definitions_eq scan h.routines valid (span.trans same),
+        bind,Option.bind_assoc,pure,Option.bind_some]
+    · simp [bound,failure]
   · simp [guard,enough,failure]
 
-set_option linter.unusedSimpArgs false in
 theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : Bytes) :
     nativeAdmit scan budget program = admit scan budget program := by
   rw [project]
@@ -63,36 +88,12 @@ theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : B
   | none => rfl
   | some pair =>
     obtain ⟨header, tail⟩ := pair
-    simp only [bind, Option.bind_some]
-    cases b : bankTable Header.readU32 place header.banks 0 tail with
-    | none => by_cases enough : header.banks ≤ budget <;> simp [guard, enough, failure]
-    | some triple =>
-      obtain ⟨banks, used, rest⟩ := triple
-      cases r : Header.readU32 rest with
-      | none => by_cases enough : header.banks ≤ budget <;> simp [guard, enough, failure, r]
-      | some pair =>
-        obtain ⟨n, wire⟩ := pair
-        have limit := CSource.DequeRoutines.limit_eq
-        cases l : lengths Header.readU32 n wire with
-        | none =>
-          by_cases a : header.banks ≤ budget <;> by_cases w : n ≤ 255 <;>
-            by_cases c : n ≤ budget - header.banks <;> simp [guard, *, failure, bind]
-        | some pair =>
-          obtain ⟨sizes, body⟩ := pair
-          cases sp : splitBodies sizes body with
-          | none =>
-            by_cases a : header.banks ≤ budget <;> by_cases w : n ≤ 255 <;>
-              by_cases c : n ≤ budget - header.banks <;>
-              simp [guard, *, failure, bind]
-          | some pair =>
-            obtain ⟨routines, main⟩ := pair
-            cases sm : routines.mapM scan <;>
-              by_cases a : header.banks ≤ budget <;> by_cases w : n ≤ 255 <;>
-              by_cases c : n ≤ budget - header.banks <;>
-              first
-              | (have total : header.banks+n ≤ budget := by omega
-                 simp [guard, *, failure, Nat.sub_sub, bind])
-              | (have total : ¬ header.banks+n ≤ budget := by omega
-                 simp [guard, *, failure, Nat.sub_sub, bind])
+    simp only [Option.bind_some]
+    cases bankTable Header.readU32 place header.banks 0 tail with
+    | none => simp [guard]
+    | some result =>
+      obtain ⟨bs,used,wire⟩ := result
+      by_cases enough : header.banks + header.routines ≤ budget
+        <;> simp [guard,enough,failure]
 
 end RegScript.ReleaseDirectory

@@ -5,8 +5,9 @@ namespace RegScript.CSource.Physical
 
 theorem cell_services (h : ReleaseMachine.Host) :
     let e := effects (ctx := ctx) h
-    BatchCursor.CellServices e.peek e.debit e.write := by
+    BatchCursor.CellServices e.move e.peek e.debit e.write := by
   constructor
+  · intros; rfl
   · intro id age s
     change ((s.cells.peek ctx.backing ctx.bankBytes s.table id age).map (fun x => (x,s))).map
       Prod.fst = s.table.peek id age

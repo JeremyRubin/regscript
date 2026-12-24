@@ -14,8 +14,8 @@ from script_vm import witness_size
 
 
 PROGRAMS = {
-    "batch": "1483107a362a1cefbcf3378a07232246ef13724a9a6acb5ec7c9154cef8ec984",
-    "plain": "a48e5d19d79b54cadb2d13ac3f9d90721c2eb76c1c9157b6a5fb3af8ff7af1e0",
+    "batch": "8ed688dcbbf2caff4228eac69aadd59576794cb14ac793f8d41934ff69807343",
+    "plain": "48d4be16ae8bf13e8bef157c48c45bc8e36dd1f8ef5490b557005f9915e83fab",
 }
 
 
@@ -26,7 +26,7 @@ def peak(last):
 def replay(upstream):
     profile, chunks, _ = upstream_fixture(upstream)
     proof = b"".join(chunks)
-    with Path(__file__).with_name("p2-codecs.csv").open(newline="") as measurements:
+    with Path(__file__).with_name("packed-codecs.csv").open(newline="") as measurements:
         rows = list(csv.DictReader(measurements))
     for layout, digest in PROGRAMS.items():
         program, _, _ = compile_program(profile, batched=layout == "batch")

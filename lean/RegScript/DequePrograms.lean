@@ -107,15 +107,20 @@ open CSource.DeclaredBanks (format)
 def dequeValueC := String.intercalate "\n" [
   "static RsSpan deque_value(const Deques *d, const DequeBank *bank, uint32_t forward)", "{",
   "    const uint8_t *slot = deque_slot(d, bank, forward);",
+  "    if (d->default_lengths)",
+  "        return (RsSpan){slot, d->default_lengths[deque_index(bank, forward)]};",
   "    if (bank->stride == bank->width) return (RsSpan){slot, bank->width};",
   s!"    size_t size = (unsigned)slot[{format.lo}] | ((unsigned)slot[{format.hi}] << {format.bits});",
   "    return (RsSpan){slot + " ++ toString format.header ++ ", size};", "}"]
 
 def dequeStoreC := String.intercalate "\n" [
   "static bool deque_store(Deques *d, DequeBank *bank, uint32_t forward, RsSpan value)", "{",
-  "    bool fixed = bank->stride == bank->width;",
+  "    bool fixed = !d->default_lengths && bank->stride == bank->width;",
   "    if (value.len > bank->width || (fixed && value.len != bank->width)) return false;",
-  "    uint8_t *slot = deque_slot(d, bank, forward);", "    if (!fixed) {",
+  "    uint8_t *slot = deque_slot(d, bank, forward);",
+  "    if (d->default_lengths) {",
+  "        d->default_lengths[deque_index(bank, forward)] = (uint16_t)value.len;",
+  "    } else if (!fixed) {",
   s!"        slot[{format.lo}] = (uint8_t)value.len;",
   s!"        slot[{format.hi}] = (uint8_t)(value.len >> {format.bits});",
   s!"        slot += {format.header};", "    }",
@@ -228,10 +233,10 @@ def dequeSourceC :=
     "static bool deque_source(Machine *m, uint8_t selector, RsSpan *out)", "{",
     s!"    unsigned id = (selector - 0x{base}u) >> {p.shift};",
     s!"    unsigned mode = selector & {p.mask}u;",
-    s!"    if (mode <= {p.ageMax}) return deque_read(m, id, mode, out);",
+    s!"    if (mode <= {p.ageMax}) return rs_deque_peek(m->deques, id, mode, out);",
     "    if (!m->in_loop || id >= m->deques->count) return false;",
     "    uint32_t count = m->deques->banks[id].count;",
     "    if (m->ordinal >= count) return false;",
-    s!"    return deque_read(m, id, mode == {p.newest} ? m->ordinal : count - 1 - m->ordinal, out);", "}"]
+    s!"    return rs_deque_peek(m->deques, id, mode == {p.newest} ? m->ordinal : count - 1 - m->ordinal, out);", "}"]
 
 end RegScript.RestrictedC

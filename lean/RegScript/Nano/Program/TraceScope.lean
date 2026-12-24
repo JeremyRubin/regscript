@@ -3,8 +3,8 @@ import RegScript.Nano.Storage.CursorState
 namespace RegScript.NanoBase.CursorState
 open TapeWalk TapeRefinement
 
-/-- Routine entry can borrow the BATCH visit byte. Every other live
-ordinal lives in its REPEAT depth slot in the caller's control area. -/
+/-- Live ordinals reside in REPEAT depth slots or an explicitly protected
+caller slot. Calls and batch records pass the scope through unchanged. -/
 def Scoped (p : Pins n m) (borrowed : Option (Layout 8 m)) (refs : Ordinals m) : Prop :=
   ∀ slot, .index slot∈refs → (∃ j,slot=p.loopIndex j) ∨ borrowed=some slot
 

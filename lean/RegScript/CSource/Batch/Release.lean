@@ -17,14 +17,13 @@ def release (s : Storage) : Option (Option Pointer) := do
   | some p => guard (p = s.origin ∧ p = ⟨1,0⟩)
   return arg
 
-/-- The returned pointer is the base of the separate allocation,
-never the bank suffix after the cursor prefix. At exact capacity
+/-- The returned pointer is the bank allocation base. At exact capacity
 an ordinary bank uses free(NULL), while a live array still owns memory. -/
 theorem release_eq {w : Workspace} {arrays : Bool} {slots bytes : Nat} {s : Storage}
     (ok : reserve w arrays slots bytes = some s) :
-    release s = some (if arrays || decide (4 * slots + bytes > (w.residentSlots - 15) * w.cellWidth)
+    release s = some (if arrays || decide (bytes > (w.residentSlots - 15) * w.cellWidth)
       then some ⟨1,0⟩ else none) := by
-  simp only [reserve,DeclaredWorkspace.layout,DequeControl.dimensions.1,DequeControl.dimensions.2,
+  simp only [reserve,DeclaredWorkspace.layout,DequeControl.dimensions.1,
     DequeControl.owns_eq] at ok
   simp only [release,DequeControl.release_eq]
   split at ok

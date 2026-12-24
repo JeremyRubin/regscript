@@ -14,13 +14,13 @@ def Parsed.status : Parsed → Status
 /-- Preflight directly over bounded reader ranges. An ordinary instruction
 only advances its cursor. At a framed body the terminal status decides whether
 to resume the enclosing range, independent of the unexecuted branch or count. -/
-def scanBytes (d : Directory) (definition : Bool) : Nat → Depth → Bytes → Status
+def scanBytes (d : Directory) (definition : Option Nat) : Nat → Depth → Bytes → Status
   | _, _, [] => .complete
   | 0, _, _::_ => .invalid
   | fuel+1, depth, header::tail =>
     match frame d definition depth.loops header tail with
     | none => .invalid
-    | some (.ordinary .success) => if definition then .invalid else .marker
+    | some (.ordinary .success) => .marker
     | some (.special _ rest) | some (.ordinary (.op _ rest)) =>
       scanBytes d definition fuel depth rest
     | some (.ordinary (.loop _ body rest)) =>
@@ -39,7 +39,7 @@ def scanBytes (d : Directory) (definition : Bool) : Nat → Depth → Bytes → 
 
 /-- Discarding decoded instructions and offsets during preflight preserves
 all three outcomes, including malformed bytes after a marker. -/
-theorem scanBytes_eq (d : Directory) (definition : Bool) (fuel : Nat) (depth : Depth)
+theorem scanBytes_eq (d : Directory) (definition : Option Nat) (fuel : Nat) (depth : Depth)
     (off : Nat) (wire : Bytes) (rev : List Instr) :
     scanBytes d definition fuel depth wire = (scanRange d definition fuel off depth wire rev).status := by
   induction fuel generalizing off depth wire rev with

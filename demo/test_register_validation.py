@@ -9,12 +9,13 @@ from fips205_spend import make_p2mr_transaction
 from fixtures import VECTOR_DIR, load_vector
 from inline_repeat import read_compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program, relay_programs
-from register_deque import batch, call_routine, deque_program
+from register_deque import Routine, batch, call_routine, deque_program
+from register_encoding import branch, constant, load_builtin_curve, verify
 from register_fips205 import emit
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import (
     BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, Op, PolicyOp,
-    policy_arg, policy_const, policy_if, policy_op,
+    policy_arg, policy_op,
 )
 from script_vm import ScriptFailure, serialize_witness, witness_size
 
@@ -39,14 +40,19 @@ class TransactionValidationTests(unittest.TestCase):
             verify_register_transaction([spending_input(code, stream=bytes(8192), item=stale)],
                                         BLOCK_COMPUTE_LIMIT)
 
+    def test_raw_directory_shares_zstd_prefix(self):
+        code = deque_program([(1, 1)] * 4, constant(0, b"x"))
+        self.assertEqual(code[:1], ZSTD)
+        _, (receipt,) = verify_register_transaction([spending_input(code)], BLOCK_COMPUTE_LIMIT)
+        self.assertEqual(receipt.decoded_positions, 1)
+
     def test_page_lifetime_depends_on_executed_arm(self):
-        # This raw program starts with 04. Its 13-byte directory and
+        # The 12-byte directory and
         # routine exactly fill pages 0..63. Main first touches page 64.
-        routine = policy_const(0, bytes(507)) * 255 + policy_const(0, bytes(494))
-        for invoke in (call_routine(0), batch(1, [0], [], [(0, [])])):
-            main = policy_arg(0) + policy_if(0, invoke) + emit(Op.SIGHASH, 1, 0x40)
-            code = deque_program([(1, 1)] * 4, main, routines=[routine])
-            self.assertEqual(code[:1], ZSTD)
+        routine = constant(0, bytes(508)) * 255 + constant(0, bytes(496))
+        for invoke in (call_routine(0), batch([(0, [])]), call_routine(0, restore=True)):
+            main = policy_arg(0) + policy_op(PolicyOp.SIZE, 1, 0) + branch(1, invoke) + emit(Op.SIGHASH, 1, 0x40)
+            code = deque_program([(1, 1)] * 4, main, routines=[Routine(routine)])
             self.assertEqual(len(code), WHOLE_LIMIT + len(main))
             annex = b"\x50" + bytes(8192)
             tx = make_p2mr_transaction(code, annex, leaf_version=DEQUE_LEAF_VERSION)
@@ -73,23 +79,25 @@ class TransactionValidationTests(unittest.TestCase):
                                             plans=plans), (code,))
 
     def test_same_signature_raw_and_zstd(self):
-        vector = load_vector("deque/wct.json")
-        code = bytes.fromhex(vector["program"])
-        stream = bytes.fromhex(vector["stream"])
-        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
-                                   sibling_hash=bytes.fromhex(vector["sibling"]), output_scriptpubkey=None)
-        for item in (code, encode_program(code)):
-            with self.subTest(item_bytes=len(item)):
-                entry = RegisterInput(tx.context, (stream, item, tx.control_block))
-                cu = 164 + witness_size(entry.witness)
-                left, (receipt,) = verify_register_transaction((entry,), cu)
-                self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining),
-                                 (0, 3017, 4 * cu - 3017))
-                with self.assertRaisesRegex(ScriptFailure, "block compute"):
-                    verify_register_transaction((entry,), cu - 1)
-                changed = bytes([stream[0] ^ 1]) + stream[1:]
-                with self.assertRaises(ScriptFailure):
-                    verify_register_transaction((replace(entry, witness=(changed, *entry.witness[1:])),), cu)
+        for profile, ticks in (("wct", 2958), ("wct-radix64", 2092), ("wct5", 2602),
+                               ("wct-fast", 2852), ("wct-cold", 4381)):
+            vector = load_vector(f"deque/{profile}.json")
+            code = bytes.fromhex(vector["program"])
+            stream = bytes.fromhex(vector["stream"])
+            tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
+                                       sibling_hash=bytes.fromhex(vector["sibling"]), output_scriptpubkey=None)
+            for item in (code, encode_program(code)):
+                with self.subTest(profile=profile, item_bytes=len(item)):
+                    entry = RegisterInput(tx.context, (stream, item, tx.control_block))
+                    cu = 164 + witness_size(entry.witness)
+                    left, (receipt,) = verify_register_transaction((entry,), cu)
+                    self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining),
+                                     (0, ticks, 4 * cu - ticks))
+                    with self.assertRaisesRegex(ScriptFailure, "block compute"):
+                        verify_register_transaction((entry,), cu - 1)
+                    changed = bytes([stream[0] ^ 1]) + stream[1:]
+                    with self.assertRaises(ScriptFailure):
+                        verify_register_transaction((replace(entry, witness=(changed, *entry.witness[1:])),), cu)
 
     def test_funded_finney_zstd_transaction(self):
         raw = (VECTOR_DIR / "finney_zstd.tx").read_bytes()
@@ -106,7 +114,7 @@ class TransactionValidationTests(unittest.TestCase):
             witness.append(raw[pos:pos + size])
             pos += size
         proof, item, control = witness
-        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2448, 46429))
+        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2352, 46333))
         code = decode_program(item, witness_size(witness))
         self.assertEqual(encode_program(code), item)
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
@@ -116,7 +124,8 @@ class TransactionValidationTests(unittest.TestCase):
 
         entry = RegisterInput(tx.context, tuple(witness))
         left, (receipt,) = verify_register_transaction((entry,), 62000)
-        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 244706, 3294))
+        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 167409, 80591))
+        self.assertEqual((receipt.decoded_positions, receipt.hash_calls), (82527, 827))
         changed = bytearray(proof)
         changed[95] ^= 1  # Low byte of the signature scalar.
         with self.assertRaisesRegex(ScriptFailure, "register equality failed"):
@@ -135,9 +144,9 @@ class TransactionValidationTests(unittest.TestCase):
 
     def test_signature_commits_to_both_inputs(self):
         secret = (1).to_bytes(32, "big")
-        body = (policy_op(PolicyOp.LOADCURVE, 0, 0, 0) + policy_const(0, bip340.pubkey_gen(secret))
+        body = (load_builtin_curve(0) + constant(0, bip340.pubkey_gen(secret))
                 + emit(Op.READ, 1, 64) + emit(Op.SIGHASH, 2, 0)
-                + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2) + policy_op(PolicyOp.VERIFY, 0, 3))
+                + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2) + verify(3))
         first = spending_input(deque_program([], body, contribution=0))
         second = spending_input(deque_program([], b"", contribution=64), index=1)
         contexts = [first.context, second.context]

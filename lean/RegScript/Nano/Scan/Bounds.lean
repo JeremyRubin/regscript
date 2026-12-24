@@ -12,8 +12,8 @@ private theorem bankCount (n used : Nat) (wire : Wire) (bs : List Bank) (endPos 
     obtain ⟨⟨_,_⟩,_,⟨_,_⟩,_,_,_,⟨tail,a,r⟩,rec,e⟩ := h
     cases e; simp [ih _ _ tail a r rec]
 
-private theorem lengths_fit (n : Nat) (w : Wire) (xs : List Nat) (rest : Wire)
-    (h : lengths Header.readU32 n w=some (xs,rest)) : xs.length=n := by
+private theorem lengths_fit (n : Nat) (w : Wire) (xs : List Descriptor) (rest : Wire)
+    (h : lengths (descriptor Header.readU32 octet) n w=some (xs,rest)) : xs.length=n := by
   induction n generalizing w xs rest with
   | zero => cases h; rfl
   | succ n ih =>
@@ -51,32 +51,21 @@ routines fits both the 255-row table and the byte-bounded dispatch. -/
 theorem directory (w : Wire) (p : Plan) (cost : Nat) (h : DirectoryPosition.parse w=some (p,cost)) : Fits p w.length := by
   rw [DirectoryPosition.parse_eq] at h
   simp only [DirectorySpans.parse,bind,Option.bind_eq_some_iff] at h
-  obtain ⟨⟨hdr,tail⟩,header,⟨bs,used,data⟩,banks,⟨n,ds⟩,read,_,range,⟨ns,code⟩,sz,⟨rs,m⟩,spl,eq⟩ := h
+  obtain ⟨⟨hdr,tail⟩,header,⟨bs,used,data⟩,banks,_,_,⟨ns,code⟩,sz,⟨rs,m⟩,spl,eq⟩ := h
   cases eq
   have bankLen := bankCount _ _ _ _ _ _ banks
-  have headerCap : hdr.banks≤64 := by
-    cases w with
-    | nil => contradiction
-    | cons b bs =>
-      simp only [Compute.readHeader] at header
-      split at header
-      · contradiction
-      · split at header
-        · split at header <;> cases header;dsimp only;omega
-        · simp only [bind,Option.bind_eq_some_iff] at header
-          obtain ⟨⟨_,_⟩,_,last⟩ := header
-          split at last <;> cases last;dsimp only;omega
-  have rn : n≤255 := by unfold guard at range;split at range <;> first | assumption | contradiction
+  obtain ⟨headerCap,rn,_⟩ := Compute.header_valid header
   have count := lengths_fit _ _ _ _ sz
   have first : tail <:+ w := (SizedHeader.tail_eq w hdr tail header).1 ▸ List.drop_suffix ..
-  have suffix := ((u32_suffix read).trans ((banks_suffix _ _ _ _ _ _ banks).trans first)).length_le
-  have cursor := DirectoryPosition.sizes_eq ds n 0
+  have suffix := ((banks_suffix _ _ _ _ _ _ banks).trans first).length_le
+  have cursor := DirectoryPosition.sizes_eq data hdr.routines 0
   rw [List.drop_zero,sz] at cursor
   obtain ⟨⟨_,next⟩,sizes,_⟩ := Option.map_eq_some_iff.mp cursor
   have space := DirectoryPosition.sizes_space _ _ _ _ _ sizes
   have end_ := DirectoryPosition.sizes_bound _ _ _ _ _ sizes (Nat.zero_le _)
   obtain ⟨equal,fit⟩ := spans _ _ _ _ _ none (Nat.sub_le ..) (by simp) spl
-  dsimp only at bankLen equal suffix space
-  exact ⟨by dsimp only;omega,by dsimp only;omega,fit⟩
+  rw [List.length_map] at equal
+  dsimp only at bankLen equal suffix space count
+  exact ⟨by dsimp only; omega,by dsimp only; omega,fit⟩
 
 end RegScript.NanoBase.ScanBounds

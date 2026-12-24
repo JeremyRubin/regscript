@@ -113,7 +113,7 @@ theorem signature_gate {s : Shape} {ann : Option Nat} (p : WalkPayload.Ports n m
             (.action (setPosition w (VM.codePosition pc operand)) : Plan m).seq
               ((fetch s ann raw leaf annex w flag cell).seq (emit p w short cell (h.toNat%16)))
           else WalkValue.fail) g) := by
-  rw [plan,if_pos high]
+  rw [signature_route _ _ _ _ _ _ _ _ _ _ high]
   change (run (p.fee 25) f).bind _ = _
   congr 1
   funext g

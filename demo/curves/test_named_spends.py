@@ -39,7 +39,7 @@ class NamedSpendTests(unittest.TestCase):
 
     def test_current_curve_signature_commits_to_the_deque_leaf(self):
         code, signature, tx = deque_spend("default-p521")
-        self.assertEqual((tx.context.leaf_version, len(code), code[:4]), (DEQUE_LEAF_VERSION, 85, bytes.fromhex("80 fb 05 00")))
+        self.assertEqual((tx.context.leaf_version, len(code), code[:4]), (DEQUE_LEAF_VERSION, 82, bytes.fromhex("80 fb 05 20")))
         result = execute_register(code, [signature], tx.control_block, sighash_context=tx.context, annex=tx.context.annex)
         self.assertEqual((result.budget_spent, result.budget_remaining), (3050, 2))
         old = json.loads((HERE / "named_receipts.json").read_text())["default-p521"]

@@ -72,36 +72,36 @@ private theorem byteJump (pins : BytePins m) (k : Nat → Plan m) (f : Frame m) 
 theorem lock_gate {s : Shape} {ann : Option Nat} (p : WalkPayload.Ports n m bs cs) (w : Layout width m)
     (raw : Layout (total s*8) m) (leaf : Fin 32 → BytePins m) (annex : Fin (ann.getD 0) → BytePins m)
     (short : 8≤bs)
-    (fallback : UInt8 → Nat → Nat → Plan m) (h : UInt8) (pc : Nat) (f : Frame m)
-    (mode : CTimelock.Mode) (tag : UInt8) (family : h.toNat/16=11)
-    (cmd : octet (p.source.get f) (p.code (pc+1))=mode.op) (operand : octet (p.source.get f) (p.code (pc+2))=tag) :
-    eval (plan p w raw leaf annex short fallback h pc 3) f=
+    (fallback : UInt8 → Nat → Nat → Plan m) (pc : Nat) (f : Frame m)
+    (mode : CTimelock.Mode) (tag : UInt8)
+    (operand : octet (p.source.get f) (p.code (pc+1))=tag) :
+    eval (plan p w raw leaf annex short fallback (lockHeader mode) pc 2) f=
       eval (WalkValue.source p.store (valueRow w) short p.fee tag.toNat (.word (rowSize (valueRow w).pin) 5
         (fun len => TimelockCompare.check s raw (operandByte (valueRow w)) len mode))) f := by
-  rw [plan,if_neg (by omega),if_pos family,byteJump]
-  have tag1 : octet f (code p (pc+1))=mode.op := cmd
-  rw [tag1]
-  have same (m : CTimelock.Mode) : eval (locks p s raw w short m pc 3) f =
+  have same (m : CTimelock.Mode) : eval (locks p s raw w short m pc 2) f =
       eval (WalkValue.source p.store (valueRow w) short p.fee tag.toNat (.word (rowSize (valueRow w).pin) 5
         (fun len => TimelockCompare.check s raw (operandByte (valueRow w)) len m))) f := by
     rw [locks,if_neg (by decide),byteJump]
-    change eval (WalkValue.source _ _ _ _ (octet (p.source.get f) (p.code (pc+2))).toNat _) f=_
+    change eval (WalkValue.source _ _ _ _ (octet (p.source.get f) (p.code (pc+1))).toNat _) f=_
     rw [operand]
   cases mode <;> apply same
 
-/-- The imported policy switch consumes its two operand bytes before
-performing the metered selector read and evaluating the lock. -/
-theorem source_lock (host : ReleaseMachine.Host) (ords : List Nat) (pc dst : Nat) (st : ReleaseMachine.State)
-    (mode : CTimelock.Mode) (sel : UInt8) (rest : Bytes) (code : st.code=mode.op::sel::rest) :
-    ReleaseMachine.sourcePolicy host ords pc dst st =
+/-- The lock header determines the mode. Only the selector is read
+from the operand frame before the transaction predicate runs. -/
+theorem source_lock (host : ReleaseMachine.Host) (ords : List Nat) (pc : Nat) (st : ReleaseMachine.State)
+    (mode : CTimelock.Mode) (sel : UInt8) (rest : Bytes) (code : st.code=sel::rest) :
+    ReleaseMachine.execute host ords pc (lockHeader mode) st =
       (ReleaseMachine.source ords.head? sel {st with code:=rest}).bind (fun v =>
         (CSource.PolicyExec.Timelock.evaluate mode host.context v.1).map (fun _ => ((),v.2))) := by
-  rw [ReleaseMachine.sourcePolicy_eq]
-  simp only [ReleaseMachine.policy,ReleaseMachine.codeByte,code,bind,StateT.bind,pure,Option.bind_some]
-  have arm : CSource.ReleaseRoute.wireArm mode.op = .timelock := by cases mode <;> rfl
-  rw [arm]
-  have input_ : ReleaseMachine.input false ords {st with code:=sel::rest} =
-      ReleaseMachine.source ords.head? sel {st with code:=rest} := rfl
+  have execute : ReleaseMachine.execute host ords pc (lockHeader mode) =
+      ReleaseMachine.runArm false host ords mode.op 0 .timelock := by cases mode <;> rfl
+  rw [execute]
+  have input_ : ReleaseMachine.input false ords st =
+      ReleaseMachine.source ords.head? sel {st with code:=rest} := by
+    cases st
+    simp only at code
+    subst_vars
+    rfl
   have stage (v : Bytes × ReleaseMachine.State) : (do
       let kind ← liftM (some mode)
       liftM (VM.timelock host.context kind.op v.1) : ReleaseMachine.Op Unit) v.2 =

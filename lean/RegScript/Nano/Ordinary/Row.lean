@@ -26,7 +26,7 @@ def result (op : Op) (x y : Bytes) : Bytes :=
   | .move | .verify => x
   | .size => ReleaseWords.word x.length
   | .bytes k => k.output x y
-  | .logic k => VM.boolValue (LogicRow.value k x y)
+  | .logic k => ReleaseWords.predicate (LogicRow.value k x y)
 
 theorem output_eq (op : Op) (x y : Row) (a : BVExpr.Assignment)
     (hx : (read (x.eval a)).length≤520) (hy : (read (y.eval a)).length≤520) :
@@ -107,7 +107,7 @@ def validates : Op → Row → BVExpr 129 → BVExpr 129
   | _, _, paid => paid
 
 def valid : Op → Bytes → Bool
-  | .verify, x => scriptTruthy x
+  | .verify, x => ReleaseWords.truth x
   | _, _ => true
 
 theorem validates_eq (op : Op) (x : Row) (paid : BVExpr 129) (a : BVExpr.Assignment)

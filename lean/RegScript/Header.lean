@@ -165,10 +165,6 @@ private theorem byte_masks (b : Byte) :
   exact (show ∀ x : Byte, x.val &&& 127 = x.val % 128 ∧
     ((x.val &&& 128 = 0) ↔ x.val < 128) by decide +kernel) b
 
-private def finish (banks : Nat) (amount : Option Nat) (rest : List Byte) :
-    Option (Compute.Header × List Byte) :=
-  if rest.isEmpty then none else some (⟨banks, amount⟩, rest)
-
 def readU32 (wire : List Byte) :=
   (readUleb 5 wire).filter (fun p => p.1 < 2^32)
 
@@ -181,13 +177,30 @@ theorem read_u32_eq (wire : List Byte) : nativeU32 wire = readU32 wire := by
   | none => rfl
   | some pair => obtain ⟨n, rest⟩ := pair; simp
 
-/-- Admission discards the reader on failure. Only the default sentinel
-maps to no declaration. A declared zero remains an explicit amount. -/
+/-- Read the low seven bits as a pair or consume the explicit routine
+count. The optional contribution has already been consumed. -/
+def nativeCounts (h amount : Nat) (wire : List Byte) : Option (Compute.Header × List Byte) := do
+  let declared := if amount = headerRules.sentinel then none else some amount
+  if h < 63 then return (⟨h &&& 7, h >>> 3, declared⟩, wire)
+  let n :: rest := wire | none
+  let banks := h - 63
+  if banks ≥ 8 ∨ n.val ≥ 8 ∨ (banks = 7 ∧ n.val = 7) then
+    return (⟨banks, n.val, declared⟩, rest)
+  else none
+
+theorem nativeCounts_eq (h amount : Nat) (wire : List Byte) :
+    nativeCounts h amount wire = readCounts h
+      (if amount = headerRules.sentinel then none else some amount) wire := by
+  have mask : h &&& 7 = h % 8 := Nat.and_two_pow_sub_one_eq_mod h 3
+  have shift : h >>> 3 = h / 8 := Nat.shiftRight_eq_div_pow h 3
+  cases wire <;> simp [nativeCounts, readCounts, mask, shift, guard, failure] <;>
+    split <;> simp_all <;> split <;> rfl
+
 def nativeHeader (wire : List Byte) : Option (Compute.Header × List Byte) := do
   let b :: rest := wire | none
-  let (banks, raw, tail) ← headerRules.read b.val (cEnumValue! "RS_DEQUE_BANKS")
+  let (raw, tail) ← headerRules.contribution b.val
     (cEnumValue! "RS_BLOCK_COMPUTE_LIMIT") nativeU32 rest
-  finish banks (if raw = headerRules.sentinel then none else some raw) tail
+  nativeCounts (b.val &&& headerRules.bankMask) raw tail
 
 theorem read_header_eq (wire : List Byte) : nativeHeader wire = readHeader wire := by
   cases wire with
@@ -201,25 +214,23 @@ theorem read_header_eq (wire : List Byte) : nativeHeader wire = readHeader wire 
       cases h : accumulate 5 0 0 tail with
       | none => rfl
       | some pair => obtain ⟨n, rest⟩ := pair; simp [Option.filter_some]
-    simp only [nativeHeader, HeaderRules.read, show headerRules.bankMask = 127 from rfl,
+    simp only [nativeHeader, HeaderRules.contribution, show headerRules.bankMask = 127 from rfl,
       show headerRules.declaredBit = 128 from rfl, (byte_masks b).1, (byte_masks b).2, bind]
     unfold readHeader
-    by_cases valid : b.val%128 > 64
-    · simp [valid]
-    · simp only [valid, if_false]
-      split <;> rename_i h
-      · simp [finish]
-      · rw [width, show 4000000 = blockLimit from rfl, capped_word_eq]
-        cases p : readUleb 4 tail with
-        | none => rfl
-        | some pair =>
-          obtain ⟨n, suffix⟩ := pair
-          by_cases cap : n ≤ blockLimit
-          · have distinct : n ≠ headerRules.sentinel := by
-              change n ≠ 4294967295
-              unfold blockLimit at cap
-              omega
-            simp [Option.filter_some, finish, cap, Nat.not_lt_of_ge cap, distinct]
-          · simp [Option.filter_some, finish, cap, Nat.lt_of_not_ge cap]
+    by_cases short : b.val < 128
+    · simp [short, nativeCounts_eq]
+    · simp only [short, if_false]
+      rw [width, show 4000000 = blockLimit from rfl, capped_word_eq]
+      cases p : readUleb 4 tail with
+      | none => rfl
+      | some pair =>
+        obtain ⟨n, suffix⟩ := pair
+        by_cases cap : n ≤ blockLimit
+        · have distinct : n ≠ headerRules.sentinel := by
+            change n ≠ 4294967295
+            unfold blockLimit at cap
+            omega
+          simp [Option.filter_some, cap, Nat.not_lt_of_ge cap, distinct, nativeCounts_eq]
+        · simp [Option.filter_some, cap, Nat.lt_of_not_ge cap]
 
 end RegScript.Header

@@ -35,9 +35,12 @@ def keys(master, tree=TREE):
     return derive_keys(master, KEY_DOMAINS[tree])
 
 
-def program(seed, root, tree=TREE):
+def program(seed, root, tree=TREE, *, packed=False):
     if len(seed) != N or len(root) != N:
         raise ValueError("expected a 16-byte public seed and a 16-byte root")
+    if packed:
+        from register_encoding import constant, verify_equal
+        return compile_program(tree, constant(0, seed), verify_equal(7, root), packed=True)
     return compile_program(tree, policy_const(0, seed), emit(Op.VERIFY_EQUAL, 7, LITERAL, N) + root)
 
 

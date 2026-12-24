@@ -4,13 +4,17 @@ import RegScript.Nano.Control.AtomBytes
 namespace RegScript.NanoBase.WalkHashOps
 open ControlBranch OperandFrame CandidateProbe
 
-theorem forbiddenLegacy (d : ReleaseControl.Directory) (mode : Bool) (code args : Bytes) (pc len depth width : Nat) (h k : UInt8)
-    (family : h.toNat/16=11) (legacy : k.toNat=12 ∨ k.toNat=13 ∨ k.toNat=15) :
+theorem forbiddenLegacy (d : ReleaseControl.Directory) (mode : Option Nat) (code args : Bytes) (pc len depth width : Nat) (h k : UInt8)
+    (family : h.toNat/16=11) (legacy : k.toNat=13 ∨ k.toNat=15) :
     ProgramTokens.source d mode code pc len depth≠.atom width (.ordinary h (k::args)) := by
   intro decoded
   obtain ⟨_,rest,part⟩ := TapeBytes.ordinaryPrefix _ _ _ _ _ _ _ _ _ decoded
   simp only [ProgramTokens.source,part,List.cons_append,CompiledScan.read_eq,Scanner.frame_eq] at decoded
-  rcases legacy with a|a|a <;> simp [ReleaseControl.frame,ReleaseControl.policyMarker,family,a,ProgramTokens.token] at decoded
+  have x : h ≠ 0x5c := by intro e; subst h; contradiction
+  have direct : h ≠ 0x5e := by intro e; subst h; contradiction
+  have y : h ≠ 0x5d := by intro e; subst h; contradiction
+  have z : h ≠ 0x53 := by intro e; subst h; contradiction
+  rcases legacy with a|a <;> simp [ReleaseControl.frame,x,direct,y,z,ReleaseControl.policyMarker,family,a,ProgramTokens.token] at decoded
 
 theorem row_eq (wire : Nat → Nat → Source n) (f : Frame n) (xs : Bytes) (small : xs.length≤520)
     (input : ∀ pos (h : pos<xs.length) (i : Fin 8),(wire pos i.val).read f=xs[pos].toBitVec.getLsbD i.val) :

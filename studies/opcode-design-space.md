@@ -2,7 +2,7 @@
 
 Two addressed hash instructions brought the signed stack Script
 verifier from **181,847 program bytes down to 625**. A batched register
-prototype took 199 bytes and the current draft takes 197. All check a
+prototype took 199 bytes and the current draft takes 182. All check a
 standard SLH-DSA-SHA2-128s signature on the transaction digest. A
 dedicated opcode could shrink the program further, but it would need
 its own consensus verifier and measured work price.
@@ -15,6 +15,7 @@ its own consensus verifier and measured work price.
 | Stack Script with both [indexed hash operations](indexed-sha256.md) | 625 B | 5,016 B | 9,340 B | Fixed signed vector, no annex |
 | Also extract big-endian bit fields | 387 B | 4,135 B | 8,956 B | Fixed signed vector, no annex |
 | [Batched register leaf](register-leaf-experiment.md) with 12 instruction families | 199 B | Executes directly | 8,713 B | Fixed signed vector, no annex |
+| [Current RegScript verifier](../slh-dsa-sha2-128s-script.md) | 182 B | Executes directly | 8,205 B | Fixed signed vector, no annex |
 | Original compiler with `OP_PUSHSIGHASH`, `OP_SHA256V`, `OP_UNPACK` | 181,847 B | 181,877 B | 191,637 B | Fixed signed vector, no annex |
 | Dedicated FIPS verifier opcode | 35 B | 35 B | 7,959 B | Projected serialization; hypothetical opcode |
 

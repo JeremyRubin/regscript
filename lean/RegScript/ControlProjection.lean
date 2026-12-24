@@ -17,15 +17,18 @@ structure Projects (view : σ → τ) (p : Effects σ) (q : Effects τ) : Prop w
 
   routine : ∀ id ords off h args s, (p.routineOrdinary id ords off h args s).map view =
     q.routineOrdinary id ords off h args (view s)
+  move : ∀ selector n s,(p.move selector n s).map (pair view) = q.move selector n (view s)
+  restore : ∀ mask saved result, view (p.restore mask saved result) =
+    q.restore mask (view saved) (view result)
 
 theorem Projects.callee {view : σ → τ} {p : Effects σ} {q : Effects τ}
     (eq : Projects view p q) (id : Nat) : Projects view (p.callee id) (q.callee id) :=
-  ⟨eq.debit,eq.dispatch,eq.source,eq.write,eq.peek,eq.routine id,eq.bank,eq.routine⟩
+  ⟨eq.debit,eq.dispatch,eq.source,eq.write,eq.peek,eq.routine id,eq.bank,eq.routine,eq.move,eq.restore⟩
 
 theorem Projects.located {view : σ → τ} {p : Effects σ} {q : Effects τ}
     (eq : Projects view p q) (d : Directory) : Projects view (p.located d) (q.located d) :=
   ⟨eq.debit,eq.dispatch,eq.source,eq.write,eq.peek,fun _ _ => eq.ordinary _ _,eq.bank,
-    fun _ _ _ => eq.ordinary _ _⟩
+    fun _ _ _ => eq.ordinary _ _,eq.move,eq.restore⟩
 
 def ProjectsCall (view : σ → τ) (a : Invoke σ) (b : Invoke τ) :=
   ∀ ords ifs id s,(a ords ifs id s).map view = b ords ifs id (view s)
@@ -36,12 +39,21 @@ include rel call
 
 private theorem atom_project (ords : List Nat) (ifs off : Nat) (s : σ) (inst : Atom) :
     (runAtom p a ords ifs off s inst).map view = runAtom q b ords ifs off (view s) inst := by
+  have services : ReleaseBatch.Projection view (callEffects p a ords ifs) (callEffects q b ords ifs) :=
+    ⟨rel.debit,rel.move,rel.peek,rel.write,rel.dispatch,call ords ifs⟩
   cases inst with
   | ordinary => apply rel.ordinary
   | bank => apply rel.bank
-  | call => apply call
-  | batch batch =>
-    exact ReleaseBatch.project_execute ⟨rel.debit,rel.peek,rel.write,rel.dispatch,fun id ord => call (ord::ords) ifs id⟩ batch s
+  | call direct =>
+    unfold runAtom runDirect
+    apply bindMap view _ (ReleaseBatch.project_args services _ _ _ s)
+    intro working
+    apply bindMap view _ (call ords ifs direct.target.id working)
+    intro result
+    cases direct.restore with
+    | none => rfl
+    | some mask => exact congrArg some (rel.restore mask s result)
+  | batch batch => exact ReleaseBatch.project_execute services batch s
 
 -- The mutually recursive list case uses both hypotheses through instr_project.
 set_option linter.unusedSectionVars false in
@@ -57,15 +69,9 @@ mutual
     | branch sel yes no =>
       apply bindMap (pair view) _ (rel.source _ _ _)
       rintro ⟨v,st⟩
-      cases v with
-      | nil => exact list_project ords (ifs+1) st no
-      | cons v tail =>
-        cases tail with
-        | nil =>
-          by_cases one : v = 1
-          · subst v; exact list_project ords (ifs+1) st yes
-          · simp [one, pair]
-        | cons => by_cases one : v = 1 <;> simp [one,pair]
+      cases test : branchTruth sel v with
+      | none => simp [pair, test]
+      | some b => cases b <;> simp [pair, test, list_project]
     | loop last size body =>
       by_cases ok : 0 < size
       · simp only [guard,ok,if_true,bind,pure,Option.bind_some]

@@ -29,7 +29,7 @@ enum {
 };
 
 typedef struct { RsSpan bytes; size_t pos; } Reader;
-enum { RS_DEQUE_BANKS = 64, RS_ARRAY_FLAG = 2048, RS_DEQUE_BYTES = 520000, RS_DEQUE_BATCH = 0x3e, RS_DEQUE_CALL = 0x3f };
+enum { RS_DEQUE_BANKS = 64, RS_ARRAY_FLAG = 2048, RS_DEQUE_BYTES = 520000 };
 typedef struct {
     uint32_t offset, capacity, first, count;
     unsigned width, stride;
@@ -37,14 +37,31 @@ typedef struct {
 typedef struct {
     RsSpan body;
     unsigned repeats, conditionals;
+    uint16_t returns;
+    uint8_t arity;
 } DequeRoutine;
+typedef struct {
+    uint32_t start, end, resume;
+    uint8_t depth;
+    bool batch;
+} ReturnFrame;
+typedef struct {
+    uint16_t length[RS_REGISTERS];
+    uint8_t data[RS_REGISTERS][RS_VALUE_BYTES];
+} RegisterShadow;
 typedef struct {
     DequeBank banks[RS_DEQUE_BANKS];
     bool has_arrays;
-    unsigned count, routine_count, bank_bytes, max_cursors;
+    unsigned count, routine_count, bank_bytes, cursor_count;
+    uint16_t *default_lengths;
     uint8_t *ages;
     const DequeRoutine *routines;
     uint8_t *arena;
+    uint8_t cursor_banks[255];
+    unsigned call_count;
+    ReturnFrame *returns;
+    RegisterShadow *shadow;
+    uint16_t preserve, dirty;
 } Deques;
 typedef struct {
     RsWorkspace *w;
@@ -55,6 +72,7 @@ typedef struct {
     uint8_t ordinal;
     bool in_loop;
     const uint8_t *program_start;
+    size_t program_length;
     uint32_t cached_position;
     uint8_t cached_flags, digests[7][32];
     RsCurve curve;
@@ -96,15 +114,20 @@ bool rs_compact(Reader *r, uint64_t *out);
 bool rs_source(Machine *m, uint8_t selector, RsSpan *out);
 bool rs_operand(Machine *m, Reader *r, RsSpan *out);
 bool rs_write_value(Machine *m, unsigned dst, RsSpan value);
+bool rs_segment_list(Machine *m, Reader *r, RsSpan parts[64], size_t *count, unsigned n);
 bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count);
 bool rs_stack_at(Machine *m, size_t index, bool remove, RsSpan *out);
 bool rs_alt_push(Machine *m, RsSpan value);
 bool rs_alt_pop(Machine *m, RsSpan *out);
 bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg);
+/* With no age output, validate the binding without accessing live state. */
+bool rs_cursor(Deques *d, uint32_t selector, uint32_t n, unsigned *bank, uint64_t *age);
 /* The returned span is borrowed until the next deque mutation or VM exit. */
 bool rs_deque_peek(const Deques *d, unsigned id, uint64_t age, RsSpan *out);
 bool rs_base_op(Machine *m, Reader *r, unsigned op, unsigned dst);
 bool rs_hash_op(Machine *m, Reader *r, unsigned op, unsigned dst);
 bool rs_policy_hash(Machine *m, unsigned kind, RsSpan value, unsigned dst);
+bool rs_packed_product(Machine *m, Reader *r, unsigned op, unsigned dst);
+bool rs_packed_slice(Machine *m, Reader *r, unsigned form, unsigned dst);
 bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst);
 #endif

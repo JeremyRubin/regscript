@@ -20,7 +20,7 @@ from witness_stream import pack_pages, pack_stream
 
 FLAT_FIPS_FIXED_WORK = 3_886
 MAX_WOTS_ROUNDS = 3_570
-FIPS_FIXED_WORK = 3_894
+FIPS_FIXED_WORK = 3_667
 # Each 15-round chain adds at most ceil(5 * 14 / 8) fragment ticks.
 FIPS_MAX_WORK = FIPS_FIXED_WORK + 2 * MAX_WOTS_ROUNDS + 9 * XMSS_LAYERS * WOTS_CHAINS
 

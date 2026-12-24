@@ -44,6 +44,22 @@ theorem counters (s : PresentedFrame.Shape) (bs cs extra : Nat) :
   · intro i
     exact distinct st (lanes.pin i) (StoreFrame.ordinalPresent bs cs) (StoreFrame.counters_flag bs cs i)
 
+theorem ages (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    Free (pins s bs cs extra) ((store s bs cs extra).inside (StoreFrame.ageFile bs cs)) := by
+  let st := store s bs cs extra
+  let file := StoreFrame.ageFile bs cs
+  refine ⟨fun w h i => wordStore s bs cs extra w h (file.pin i),?_,?_⟩
+  · intro i
+    change (st.inside (StoreFrame.ordinalLayout bs cs)).localPin (st.pin (file.pin i))=none
+    have off := before_symm _ _ (StoreFrame.age_ordinal bs cs) i
+    simp [Layout.inside,st.read_pin,file,off]
+  · intro i
+    apply distinct st (file.pin i) (StoreFrame.ordinalPresent bs cs)
+    intro eq
+    have bad := StoreFrame.age_present bs cs
+    rw [←eq,file.read_pin] at bad
+    contradiction
+
 theorem external (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     Free (pins s bs cs extra) (PresentedWalk.extension s bs cs extra) := by
   let p := pins s bs cs extra

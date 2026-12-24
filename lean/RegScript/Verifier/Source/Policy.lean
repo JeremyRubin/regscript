@@ -1,6 +1,4 @@
-import RegScript.CSource.Clang.Declarations
-import RegScript.Verifier.Trees
-import RegScript.Verifier.Programs.Policy
+import RegScript.Verifier.Source.Unsigned
 
 namespace RegScript.RestrictedC.Verifier.Policy
 
@@ -38,16 +36,6 @@ theorem encode_script_number_source :
 theorem put_bool_source :
     cTree! "policy.c" "put_bool" ["-D_FORTIFY_SOURCE=0"] =
       putBool.tree false := rfl
-
-def importedReadUnsigned := cTree! "policy.c" "read_unsigned" ["-D_FORTIFY_SOURCE=0"]
-
-theorem read_unsigned_source :
-    importedReadUnsigned = readUnsigned.tree false := rfl
-
-def importedEncodeUnsigned := cTree! "policy.c" "encode_unsigned" ["-D_FORTIFY_SOURCE=0"]
-
-theorem encode_unsigned_source :
-    importedEncodeUnsigned = encodeUnsigned.tree false := rfl
 
 theorem write_word_source :
     cTree! "policy.c" "write_word" ["-D_FORTIFY_SOURCE=0"] =
@@ -107,5 +95,13 @@ theorem rs_policy_op_source :
     ∃ abi, cTree! "policy.c" "rs_policy_op" ["-D_FORTIFY_SOURCE=0"] =
       rsPolicyOp.tree false abi := by
   first | exact ⟨.ullong, rfl⟩ | exact ⟨.ulong, rfl⟩
+
+theorem packed_product_source :
+    cTree! "policy.c" "rs_packed_product" ["-D_FORTIFY_SOURCE=0"] =
+      packedProduct.tree false := rfl
+
+theorem accumulate_source :
+    cTree! "policy.c" "rs_accumulate" ["-D_FORTIFY_SOURCE=0"] =
+      accumulate.tree false := rfl
 
 end RegScript.RestrictedC.Verifier.Policy

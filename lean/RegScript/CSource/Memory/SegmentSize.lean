@@ -75,22 +75,28 @@ private theorem collect_size (m : Machine ctx) {ord : Option Nat} {steps : List 
     obtain ⟨sel,w,_,added⟩ := next codeByte read
     exact ih u (append_size w short added) rest
 
-theorem segment_sizes {ord : Option Nat} {m u : Machine ctx} {parts : List Bytes}
-    (ok : (segments ord).run m = some (parts,u)) :
+theorem segmentList_sizes {ord : Option Nat} {n : Nat} {m u : Machine ctx} {parts : List Bytes}
+    (ok : (segmentList ord n).run m = some (parts,u)) :
     parts.length ≤ 64 ∧ ∀ v ∈ parts, v.length ≤ 520 := by
-  have read := (segments ord).correct m
-  rw [ok,Option.map_some,← MemoryServices.segments_eq] at read
-  have h : MemoryServices.segments ord (view m) = some (parts,view u) := read.symm
-  refine ⟨MemoryServices.segments_bound h,?_⟩
-  rw [MemoryServices.segments_loop,ReleaseReaders.codeByte_eq] at h
-  obtain ⟨_,_,_,rest⟩ := next codeByte h
-  obtain ⟨_,_,_,pay⟩ := next (guardAction _) rest
+  have read := (segmentList ord n).correct m
+  rw [ok,Option.map_some,← MemoryServices.segmentList_eq] at read
+  have h : MemoryServices.segmentList ord n (view m) = some (parts,view u) := read.symm
+  refine ⟨MemoryServices.segmentList_bound h,?_⟩
+  rw [MemoryServices.segmentList_loop] at h
+  obtain ⟨_,_,_,pay⟩ := next (guardAction _) h
   obtain ⟨_,state,_,loop⟩ := next (debit _) pay
   simp only [bind,StateT.bind] at loop
   obtain ⟨⟨_,_⟩,found,last⟩ := Option.bind_eq_some_iff.mp loop
   obtain ⟨⟨_,_⟩,_,eq⟩ := Option.bind_eq_some_iff.mp last
   cases eq
   exact collect_size state (by simp) found
+
+theorem segment_sizes {ord : Option Nat} {m u : Machine ctx} {parts : List Bytes}
+    (ok : (segments ord).run m = some (parts,u)) :
+    parts.length ≤ 64 ∧ ∀ v ∈ parts, v.length ≤ 520 := by
+  simp only [segments,bindAction,bind,StateT.bind] at ok
+  obtain ⟨⟨_,_⟩,_,hit⟩ := Option.bind_eq_some_iff.mp ok
+  exact segmentList_sizes hit
 
 /-- Bound every partial sum, including the full length before a size
 guard. Even adding both CHAIN fields cannot wrap a 32-bit size_t. -/

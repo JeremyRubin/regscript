@@ -46,7 +46,12 @@ theorem bankChange (i : Input s extra) (refs os) (f g : Frame (M s extra)) (st :
     funext fun j => keep _ (otherwise state id _ (apart j))
   have current : (PresentedWalk.counters s 64 cs w).get g=(PresentedWalk.counters s 64 cs w).get f :=
     funext fun j => keep _ (counter state id j)
-  refine dataEffect s extra i refs os f g st _ old store fits ?_ old.1.room rfl rfl rfl
+  have agePins : (StoreFrame.ageFile 64 cs).get (state.get g)=(StoreFrame.ageFile 64 cs).get (state.get f) := by
+    funext j
+    exact keep _ ⟨fun r => liftAway state _ _ (before_symm _ _ (StoreFrame.age_register 64 cs r) j),
+      liftAway state _ _ (before_symm _ _ (StoreFrame.age_count id cs) j),
+      fun cell => liftAway state _ _ (before_symm _ _ (StoreFrame.age_slot id cell) j)⟩
+  refine dataEffect s extra i refs os f g st _ old (old.1.ages.keep agePins) rfl store fits ?_ old.1.room rfl rfl rfl
     (read _ (PresentedWalk.scanned_store s 64 cs w)) (read _ (PresentedWalk.extension_store s 64 cs w))
     (fun j n inside => read _ (PresentedWalk.controlField_store s 64 cs w j n inside)) (fun slot h => read slot (borrow slot h))
   rw [current,old.1.counters]

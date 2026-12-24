@@ -41,6 +41,24 @@ to `b"citcoin"` for the same change. Both versions read seven bytes and
 fail the digest check.
 [Run the hashlock](../playground.html?example=hashlock)
 
+## Follow the feature tour
+
+Open the [signed feature tour](../playground.html?example=feature-tour)
+and select **Debug script**. Step through `DIGITS` to see `2a` split
+into `02 0a`. The six `REDUCE` modes turn those bytes into the results
+collected in `r10`. In the batch, watch `r13` grow by six bytes on
+each visit. The debugger shows each cursor’s age beside its region
+in **Memory**. Notice that `c1` starts the second visit at age 1.
+
+Choose **Finish** to inspect `r14`. Routine `f3` reads the program in
+two slices, starting at byte zero and at `@tail`. It hashes the complete
+TapLeaf preimage. This example has no sibling leaves, so that digest
+is also the root committed by the spent output.
+
+The signed transaction uses a minimum block height and a relative
+block delay. The comments show how the two checks would look for a
+timestamp and a delay in units of 512 seconds.
+
 ## Editing a program
 
 In the playground, type a mnemonic and press Tab to accept its completion.
@@ -53,7 +71,7 @@ Inputs contribute work to a budget shared across the transaction. Use
 
 ```text
 BUDGET 763CU;
-EMPTY u128 b0[16];
+EMPTY u128 m0[16];
 MAIN {}
 ```
 
@@ -68,17 +86,21 @@ the name, type, capacity, and initial contents.
 
 | Declaration | When `MAIN` starts |
 | --- | --- |
-| `EMPTY u16 b0[3];` | No live cells. Each value must be two bytes. |
-| `FILL(0) u16 b1[3];` | Three live cells, each holding `0x0000`. |
-| `EMPTY bytes2* b2[3];` | No live cells. Each value can be zero to two bytes. |
-| `FILL(b"") bytes2* b3[3];` | Three live cells, each holding an empty byte string. |
+| `EMPTY u16 m0[3];` | No live cells. Each value must be two bytes. |
+| `FILL(0) u16 m1[3];` | Three live cells, each holding `0x0000`. |
+| `EMPTY bytes2* m2[3];` | No live cells. Each value can be zero to two bytes. |
+| `FILL(z"") bytes2* m3[3];` | Three live cells, each holding an empty byte string. |
 
 `uN` sets the exact width in bits, from `u8` through `u4160` in steps
 of eight. `bytesW*` sets a maximum width in bytes, from 1 through 520.
 The number in brackets gives the capacity. `EMPTY` lets the program
 append values as it runs. `FILL` makes every cell readable at entry.
 
-Declare memory regions in order starting at `b0`, then routines
+Without declarations, `m0` is an empty queue for up to 1,000 values of
+up to 520 bytes each. Explicit declarations replace this layout.
+Declare a region explicitly to give it cursors.
+
+Declare memory regions in order starting at `m0`, then routines
 starting at `f0`. Use each ID once and keep the IDs consecutive.
 Execution starts at `MAIN`. The assembler works out the encoded
 sizes and offsets.
@@ -104,29 +126,29 @@ a free slot.
 
 ### Evict the oldest value
 
-This program declares one memory region, `b0`. Each
+This program declares one memory region, `m0`. Each
 [`CONST`](../../register-script.md#op-const) loads a one-byte hex literal
-into `r0`. The routine appends that byte to `b0`.
+into `r0`. The routine appends that byte to `m0`.
 
 ```text
-EMPTY u8 b0[2];
-ROUTINE f0 {
-  WRITE b0 r0;
+EMPTY u8 m0[2];
+ROUTINE f0() RETURNS () {
+  WRITE m0 r0;
 }
 MAIN {
   CONST r0 0x01;
-  CALL f0;
+  CALL f0 EXEC CLOBBER;
   CONST r0 0x02;
-  CALL f0;
+  CALL f0 EXEC CLOBBER;
   CONST r0 0x03;
-  CALL f0;
-  POPFRONT r1 b0;
+  CALL f0 EXEC CLOBBER;
+  POPFRONT r1 m0;
   VERIFY_EQUAL r1 0x02;
 }
 ```
 
 The third `WRITE` drops `0x01` to make room for `0x03`. `POPFRONT` takes
-the oldest remaining byte, `0x02`, and leaves `0x03` in `b0`.
+the oldest remaining byte, `0x02`, and leaves `0x03` in `m0`.
 
 The Python example models `WRITE`. Appending to a full `deque(maxlen=2)`
 drops its oldest entry. The Python function receives the byte as an
@@ -135,131 +157,169 @@ argument. The RegScript routine reads it from the caller’s `r0`.
 ```python
 from collections import deque
 
-b0 = deque(maxlen=2)
+m0 = deque(maxlen=2)
 
 def f0(value):
-    b0.append(value)
+    m0.append(value)
 
 for r0 in (b"\x01", b"\x02", b"\x03"):
     f0(r0)
 
-r1 = b0.popleft()
+r1 = m0.popleft()
 assert r1 == b"\x02"
 ```
 
-Replace `WRITE b0 r0;` with `PUSH b0 r0;` to see the third call reject
+Replace `WRITE m0 r0;` with `PUSH m0 r0;` to see the third call reject
 the spend. In Python, model `PUSH` by raising an error when
-`len(b0) == b0.maxlen`, before calling `append`.
+`len(m0) == m0.maxlen`, before calling `append`.
 
 ### Replace a value by age
 
 An entry’s **age** is the number of newer entries. Age 0 is the newest,
-which `POP` removes. `BREAD r1 b0 2;` copies the third newest entry into
-`r1`. `BWRITE b0 2 r1;` replaces that entry in place. `COUNT r1 b0;`
+which `POP` removes. `BREAD r1 m0 2;` copies the third newest entry into
+`r1`. `BWRITE m0 2 r1;` replaces that entry in place. `COUNT r1 m0;`
 writes the number of entries into `r1` as an eight-byte word.
 
 ```text
-FILL(0) u16 b0[3];
+FILL(0) u16 m0[3];
 MAIN {
-  BREAD r2 b0 1;
+  BREAD r2 m0 1;
   VERIFY_EQUAL r2 0x0000;
   CONST r1 0xcafe;
-  BWRITE b0 1 r1;
-  BREAD r2 b0 1;
+  BWRITE m0 1 r1;
+  BREAD r2 m0 1;
   VERIFY_EQUAL r2 0xcafe;
 }
 ```
 
 The region starts with three two-byte zeros. The program replaces
 the middle entry. Python counts from the end with negative indices, so
-age 0 is `b0[-1]` and age 1 is `b0[-2]`.
+age 0 is `m0[-1]` and age 1 is `m0[-2]`.
 
 ```python
-b0 = [b"\x00\x00"] * 3
-r2 = b0[-2]
+m0 = [b"\x00\x00"] * 3
+r2 = m0[-2]
 assert r2 == b"\x00\x00"
 
 r1 = b"\xca\xfe"
-b0[-2] = r1
-r2 = b0[-2]
+m0[-2] = r1
+r2 = m0[-2]
 assert r2 == b"\xca\xfe"
 ```
 
-`FILL(b"")` initializes every slot of a variable-width region to
+`FILL(z"")` initializes every slot of a variable-width region to
 the empty byte string.
 `BREAD` and `BWRITE` require an existing entry at the requested age.
 To write a result to a specific region, save it in a register, then
-use a memory instruction. The shorthand `push(b0)` sends a result to
-`b0`, and `pop(b0):N` takes its newest `N` entries for an instruction
+use a memory instruction. The shorthand `push(m0)` sends a result to
+`m0`, and `pop(m0):N` takes its newest `N` entries for an instruction
 with a list of operands.
+
+### Remember an age with a cursor
+
+Declare cursors on the regions they access. Number them consecutively
+from `c0` through at most `c254` across the whole program. Each cursor
+starts at age zero. Cursors use none of the 520,000 bytes available
+for memory slots. Initializing them costs no extra ticks. An `EMPTY`
+region needs a live entry before a cursor can read or replace it.
+
+```text
+FILL(0) u8 m0[3] CURSORS(c0, c1);
+ROUTINE f0() RETURNS () { BWRITE m0 c0+=1 r0; }
+MAIN {
+  MOVE r0 b7; CALL f0 EXEC CLOBBER;
+  BREAD r1 m0 c0;
+  VERIFY_EQUAL r1 b7;
+  BREAD r2 m0 c1;
+  VERIFY_EQUAL r2 b0;
+}
+```
+
+The routine moves `c0` to age 1 **before** writing. Back in `MAIN`,
+the bare `c0` reads that same cell. Cursor `c1` still names age 0.
+Assignments work the same way in `BREAD`, `BWRITE` and `CALL` arguments.
+
+| Operand | Action before access |
+| --- | --- |
+| `c0` | Keep the current age. |
+| `c0+=2` | Move two entries toward the oldest. |
+| `c0-=1` | Move one entry toward the newest. |
+| `c0=0` | Set the age to zero, regardless of the previous position. |
+
+The resulting age must name a live entry. A cursor keeps its age
+across routine calls, loop iterations and batches. Appending or
+removing an entry can change which value has that age.
 
 ### Call shared code
 
-`CALL f0;` runs the routine once with the current registers and loop ordinal.
-The caller sees register and memory writes when the routine returns.
+Declare each routine’s parameters starting at `r0` and list its return
+registers in increasing order. A routine with no parameters uses
+`EXEC`. With parameters, use `ARGS` and supply one literal or cursor
+per parameter. For example, `CALL f1 ARGS c0=1 c0 CLOBBER;` reads
+age 1 twice, first into `r0` and then into `r1`.
 
-Use `BATCH` to run a list of routine calls several times. Write each call
-as `INVOKE fN operands…;` inside the block. The header gives the last
-visit index and each routine’s argument count, or **arity**. For example,
-`BATCH(0..=1, f0:2)` visits the calls twice and gives `f0` two arguments.
-Declare zero for a call that takes no arguments. An unused routine’s
-arity defaults to zero.
+The last word of every call controls which register changes survive.
 
-Each call copies its arguments into registers starting at `r0`. The
-routine sees the current visit index as `i`. Use a cursor such as
-`c0:bN` in the header to read arguments from memory region `bN`.
+* `CLOBBER` keeps all writes, including the argument assignments.
+* `RESTORE` keeps the registers listed in `RETURNS`. All other registers
+  recover their values from before the arguments were assigned.
+  `RETURNS ()` restores them all. Use `RESTORE` on standalone calls
+  in `MAIN`. Both modes keep changes to memory and cursors.
 
-Declare `ROUTINE f2 = f1;` to give the previous body a second ID.
-The size field is zero, so the directory stores one body. Consecutive
-aliases inherit the same body. Each ID has its own batch arity.
+In the feature tour, step into `CALL f4 ARGS c0 RESTORE;`. The argument
+replaces `03` with `2a` in `r0`. Inside `f4`, `CALL f0 EXEC CLOBBER;`
+copies that byte to `r12`. On return to main, `RETURNS (r2, r12)` keeps
+the length and the byte. The caller gets `03` back in `r0`.
 
-In the feature tour, `BATCH(0..=1, f0:1, f1:2, f2:1, c0:b2, c1:b3)` runs its list twice.
-Each invocation of `f0` supplies one argument and each invocation of `f1` supplies two.
-Cursor bindings start at `c0` and proceed in order. A batch using only literal
-arguments can omit cursor bindings, as in `BATCH(0..=1, f0:1)`.
-Think of a cursor as a remembered **age**, counted back from the
-newest entry. With `c0:b2`, the cursor always reads from `b2`.
-If `c0` last read age 1, then `c0+2` reads age 3 and remembers
-3. A bare `c0` now reads age 3 again. A negative delta moves toward
-newer entries. Each batch visit resets every cursor to age zero.
-Reading copies the entry into an argument register and leaves the
-original in memory. If a routine appends a new value, the ages
-are relative to the new contents. The cursor keeps its number.
-[Single-cursor example](../../register-script.md#batched-calls)
+Routines can call earlier bodies. A call to the same body, including
+an alias, or to a later body triggers `SUCCESS` during the structural
+scan. The assembler rejects these calls even in unused code.
+`ROUTINE f2(r0) RETURNS () = f1;` reuses the preceding body with a
+different parameter list. An alias can also have its own return list.
 
-With `b2` holding `0x03, 0x2a` and `b3` holding `0xb1, 0xa0` (newest first),
-each visit starts with both ages at zero and proceeds as follows.
+`BATCH { … }` runs a nonempty list of `CLOBBER` calls once, in order.
+It inherits the active loop ordinal. In the tour, `REPEAT(0..=1)`
+runs the batch twice. Cursor `c0` reads `m2`, which holds `0x03, 0x2a` newest first.
+Cursor `c1` reads `m3`, which holds `0xb1, 0xa0`. Both cursors start
+the first visit at age zero.
 
-| Invocation | Ages after the reads (c0, c1) | Arguments passed |
+| Call | Ages after the reads (c0, c1) | Arguments passed |
 | --- | --- | --- |
-| `INVOKE f0 0xab;` | 0, 0 | `r0 = 0xab` |
-| `INVOKE f0 c0+1;` | 1, 0 | `r0 = 0x2a` |
-| `INVOKE f1 c0 c1;` | 1, 0 | `r0 = 0x2a`, `r1 = 0xb1` |
-| `INVOKE f1 c0-1 c1+1;` | 0, 1 | `r0 = 0x03`, `r1 = 0xa0` |
-| `INVOKE f2 0xff;` | 0, 1 | `r0 = 0xff`, with `r1` still `0xa0` |
+| `CALL f4 ARGS 0xab CLOBBER;` | 0, 0 | `r0 = 0xab` |
+| `CALL f4 ARGS c0+=1 CLOBBER;` | 1, 0 | `r0 = 0x2a` |
+| `CALL f1 ARGS c0 c1 CLOBBER;` | 1, 0 | `r0 = 0x2a`, `r1 = 0xb1` |
+| `CALL f1 ARGS c0-=1 c1=1 CLOBBER;` | 0, 1 | `r0 = 0x03`, `r1 = 0xa0` |
+| `CALL f2 ARGS 0xff CLOBBER;` | 0, 1 | `r0 = 0xff`, with `r1` still `0xa0` |
+
+On the second visit, `CALL f1 ARGS c0 c1 CLOBBER;` now passes `0x2a` and `0xa0`,
+because `c1` kept age 1. The two visits leave the trace
+`2ab103a0ffa0 2aa003a0ffa0` in `r13`.
+[Batched calls](../../register-script.md#batched-calls)
 
 ## Operands
 
 | Notation | Meaning |
 | --- | --- |
 | `r0` through `r14` | Read or write a named register. All start empty. |
-| `push(b0)` | Append an instruction's result to `b0`. |
-| `bN` as a region ID | The memory region declared with that ID. |
+| `push(m0)` | Append an instruction's result to `m0`. |
+| `mN` as a region ID | The memory region declared with that ID. |
+| `cN` | A cursor bound to a region by its `CURSORS(...)` declaration. |
 | `b0` through `b15` in a scalar-source position | A single byte of value 0 through 15. |
-| `z0` through `z15` | A string of 0 through 15 zero bytes. `z0` is empty. |
+| `z""` | The empty byte string. |
+| `z2` through `z8`, `z12`, `z16`, `z24`, `z32`, `z48`, `z64`, `z128`, `z256` | The indicated number of zero bytes. Use `b0` for one zero byte. |
 | `i` | The innermost loop's zero-based ordinal, encoded in one byte. |
-| `bN[A]` | Read age `A` from region `bN`. Choose `N` from 0–7 and `A` from 0–5. Age 0 is the newest. |
-| `bN[i]`, `bN[oldest+i]` | In memory regions 0–7, read `i` positions from the newest or oldest live entry, respectively. |
-| `pop(b0):N` | Consume the newest `N` entries from `b0`, in order from oldest to newest. |
+| `mN[A]` | Read age `A` from region `mN`. Choose `N` from 0–7 and `A` from 0–5. Age 0 is the newest. |
+| `mN[i]`, `mN[oldest+i]` | In memory regions 0–7, read `i` positions from the newest or oldest live entry, respectively. |
+| `pop(m0):N` | Consume the newest `N` entries from `m0`, in order from oldest to newest. |
 | `0x…` | Literal bytes for `CONST` and `VERIFY_EQUAL`. `0x` is empty. |
 | `#` | Comment through the end of the line. |
 
 Use `BREAD` for a higher region number or an older entry. For
-example, `BREAD r1 b0 7;` copies the eighth-newest entry in `b0`
+example, `BREAD r1 m0 7;` copies the eighth-newest entry in `m0`
 if it holds that many.
 [Memory instructions](../../register-script.md#memory-instructions-and-operands)
 
-The circular layout makes `pop(b0):N` cheap. The interpreter lowers
+The circular layout makes `pop(m0):N` cheap. The interpreter lowers
 the live count once and passes a view of each selected entry to the
 instruction. The remaining entries stay in place. The work charge counts
 the selected entries and the operations the instruction performs on them.
@@ -268,43 +328,47 @@ the selected entries and the operations the instruction performs on them.
 End each instruction, memory declaration and budget declaration with a semicolon.
 Braces delimit blocks. Statements can share a line or span several lines.
 Indentation is optional. Separate operands with whitespace or commas.
-The operand position determines the meaning of a bare ID. In
-`PUSH b0 r0;`, `b0` names memory region zero. In `MOVE r0 b0;`, it means the
-byte `0x00`. `CALL f0;` names routine zero. Mnemonics and register names
+`PUSH m0 r0;` appends to memory region zero. `MOVE r0 b0;` copies the
+byte `0x00` to register zero. `CALL f0 EXEC CLOBBER;` names routine zero. Mnemonics and register names
 accept either case. Immediate sizes and counts accept decimal or hex.
 
 ## Instruction forms
 
-In the forms below, `dst` means a register or `push(b0)`. A scalar source may
-be a register, a `bN` or `zN` constant, or `i`. The assembler emits vector
-counts, literal lengths and block lengths. Each byte of a vector's encoded
-selector list denotes either one scalar source or a group of entries from memory region 0.
+In the forms below, `reg` means a named register and `dst` accepts
+either a register or `push(m0)`. A scalar source can be a register,
+a `bN` or `zN` constant, `z""`, `i` or an inline memory read. The
+assembler emits vector counts, literal lengths and block lengths.
+Each vector selector denotes one scalar source or a group of entries
+from memory region 0.
 
 | Operation | Assembly |
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
-| Constants, copies | `CONST dst 0x…`, `MOVE dst src` |
+| Constants, copies | `CONST dst 0x… [AS @name]`, `MOVE dst src`, `SPECSTR dst id` |
 | Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
-| Field extraction | `SLICE unit dst src start length [PAD resultBytes]` |
-| Field composition | `JOIN_BITS dst high low shift outBytes` |
-| Digit operations | `DIGITS dst src bitOffset bitWidth count`, `SUM_ABS dst src pivot outBytes` |
+| Field extraction | `SLICE unit dst src start length [PAD resultBytes]`. Load a memory source into a register with `BREAD` first. |
+| Field composition | `JOIN_BITS dst high low shift outBytes` with a shift of 0–64 bits and an output of 1–8 bytes. |
+| Digit operations | `DIGITS dst src bitOffset bitWidth count` |
+| Byte reductions | `REDUCE mode dst lhs rhs outBytes` with `L1`, `L0`, `L2SQ`, `LINF`, `DOT` or `HAMMING`. Supply an equal-length source or a numeric byte to repeat. |
 | Hash chain | `CHAIN dst state start end counterBytes:digestBytes [prefixSegments…]` |
 | Merkle path | `PATH dst prefix index mode:depth counterBytes:digestBytes node` |
-| Validation | `VERIFY src`, `VERIFY_EQUAL register src`, `VERIFY_EQUAL register 0x…` |
-| Memory | `COUNT dst region`, `BREAD dst region age`, `BWRITE region age src`, `PUSH region src`, `WRITE region src`, `POP dst region`, `POPFRONT dst region` |
-| Comparisons and booleans | `EQUAL`, `NUMEQUAL`, `LT`, `BOOLAND`, `BOOLOR` take `dst a b`. `TRUTH` and `NOT` take `dst src`. |
-| Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b` |
+| Validation | `VERIFY src`, `VERIFY_EQUAL reg src`, `VERIFY_EQUAL reg 0x…` |
+| Memory | `COUNT reg region`, `BREAD reg region age`, `BWRITE region age reg`, `PUSH region reg`, `PUSHFRONT region reg`, `WRITE region reg`, `POP reg region`, `POPFRONT reg region` |
+| Comparisons and booleans | `EQUAL`, `NUMEQUAL`, `LT`, `BOOLAND`, `BOOLOR` take `dst a b`. `NOT` takes `dst src`. |
+| Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b`, `MULADD lowDst highDst a b c d`, `ACC lowReg highReg a b` |
 | Word conversion | `UNPACK dst src format`, `PACK dst src format`, `PACKCOMPACT dst src` |
 | Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
-| Double SHA-256 | `HASH256 dst src` |
-| Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS`, or `REL_TIME512`. |
-| Transaction signatures | `SIGHASH dst type` (literal or one-byte register, optional `&#124;CODEPOSITION`), `BIP340SCHNORR dst key signature message` |
+| Program reads | `SIZE dst PROGRAM`, `SLICE BYTES dst PROGRAM start length`, `SLICE BYTES dst PROGRAM @name[lo..hi]` |
+| Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS` or `REL_TIME512`. Use a scalar Script number, as in `TIMELOCK REL_BLOCKS b2;`. |
+| Transaction signatures | `SIGHASH dst type` (name, number or one-byte register, optional `CODEPOSITION` suffix), `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
 The historical flat-leaf editor also recognizes `RIPEMD160`, `SHA1`, and
-`HASH160`. In the current leaf (`0xda`), those headers are reserved
-`SUCCESS` markers. A marker in main accepts the spend as soon as the scan
-reaches it. A marker in a routine rejects the spend.
+`HASH160`. The proposed extension assigns them operation bytes `10`, `0d`
+and `0f`, respectively. All three are `SUCCESS` markers in the base
+leaf (`0xda`). The historical RIPEMD-160 byte `0c` now selects `MULADD`.
+A marker accepts the spend as soon as the scan reaches it, even in an
+unused routine.
 [Scan rules](../../register-script.md#scan-for-success) ·
 [Proposed legacy hash extension](../../register-script-legacy-hashes.md)
 
@@ -312,8 +376,52 @@ Arithmetic operands in registers occupy eight big-endian bytes. Arithmetic
 also accepts the numerical values of the byte, zero and ordinal selectors.
 `LOAD32` and `LOADCOMPACT` produce words. `PACK` and `UNPACK` name the
 external encoding with `scriptnum` (minimal signed Script number), `ule`
-(unsigned little-endian) or `ube` (unsigned big-endian). `PACKCOMPACT`
-writes CompactSize bytes to its destination.
+(unsigned little-endian) or `ube` (unsigned big-endian). With `scriptnum`,
+the word uses two's complement. For example, `SUB r0 b0 b1; PACK r1 r0 scriptnum;`
+packs the all-ones word as `81` (−1). `PACKCOMPACT` writes CompactSize
+bytes to its destination.
+
+`SPECSTR` loads a [32-byte constant](../../register-script.md#instructions).
+The names `TapLeaf`, `TapBranch`, `TapSighash`, `TapTweak`,
+`BIP0340/challenge` and `RegisterScript/BIP340SCHNORR/expand` select
+tag digests. `SLH128sPurePrefix` supplies the literal prefix for pure
+SLH-DSA. Unassigned numeric IDs trigger `SUCCESS` during the scan.
+
+Use `AS @name` to name a literal payload or
+[`CODEBLOCK`](../../register-script.md#op-codeblock "Name the program bytes of the enclosed statements.")
+to name a run of complete statements. Labels are case-sensitive and
+take no space in the program. In this example,
+[`IF`](../../register-script.md#op-if "Execute the body when the condition is nonzero.")
+skips the block, yet
+[`SLICE`](../../register-script.md#op-slice "Copy bytes from the decoded program.")
+can still read its bytes.
+
+```regscript
+MAIN {
+  IF z"" {
+    CODEBLOCK @data { CONST r0 0x616263 AS @text; }
+  }
+  SLICE BYTES r1 PROGRAM @text;
+  SLICE BYTES r2 PROGRAM @data[..2];
+  VERIFY_EQUAL r1 0x616263;
+  VERIFY_EQUAL r2 0x2003;
+}
+```
+
+Here `@text` selects the three literal bytes. `@data[..2]` selects
+the instruction header and length. You can nest code blocks and read
+overlapping parts of them. `@data[1..3]` starts at byte 1 and ends before
+byte 3. Each read must fit in 1–520 bytes. For a 700-byte block,
+use `@body[..520]` and `@body[520..]`.
+
+In the two-operand form, use `@name.start`, `@name.end` (exclusive)
+or `@name.length` for either number. The assembler calculates the final
+values across routines and main. The bytes store just the offset and
+length. Disassembly generates names such as `@label_1` for literal
+payloads or groups of statements. A read that starts inside an
+instruction can use a relative range within the block. Directory
+reads and slices spanning bodies stay numeric, as do any references
+whose generated labels would change the program bytes.
 
 Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.
 
@@ -322,11 +430,12 @@ indexed forms the start advances by `i × length`. For `PATH`, use
 `leaf:depth` to hash the initial node, or `node:depth` to start with its
 given hash. The last operand can be `witness` to read the initial node from
 the stream. `SIGHASH` accepts `DEFAULT`, `ALL`, `NONE`, `SINGLE` and the
-last three with `|ANYONECANPAY`. A register such as `r2` can instead
-supply one assigned hash-type byte. The program must enforce any
-restrictions on a witness-supplied type.
+last three with `|ANYONECANPAY`. An assigned hash type can also be
+written as a decimal or hexadecimal number (`1` or `0x01` for `ALL`)
+or read from a register holding one byte. The program must enforce
+any restrictions on a witness-supplied type.
 
-Append `|CODEPOSITION` to either form to commit to the byte offset of
+Append `|CODEPOSITION` to any form to commit to the byte offset of
 this instruction in the decoded program, including the directory.
 For example, `SIGHASH r2 r2|CODEPOSITION;` reads the type before
 overwriting `r2` with the digest. Repeats and calls reuse the offset.
@@ -339,7 +448,7 @@ of a shared routine, see [Separating signature messages](../../register-script.m
 REPEAT(0..=34) {
   SLICE BYTES[i] r0 r12 0 1;
   READ r6 16;
-  CHAIN push(b0) r6 r0 15 4:16 r11 i;
+  CHAIN push(m0) r6 r0 15 4:16 r11 i;
 }
 ```
 
@@ -349,11 +458,20 @@ reads a chain state from the witness and pushes its endpoint onto memory region 
 The body is encoded once. The outer program supplies the digit register
 `r12` and the address prefix in `r11`.
 
-Write a conditional as `IF src { ... } ELSE { ... }`. The false arm is optional. The true arm
-requires the single byte `01`, the false arm the empty string. Blocks may
+Write a conditional as `IF src { ... } ELSE { ... }`. The false arm is optional. Any nonzero word selects
+the true arm. Register and memory word operands must be exactly eight
+bytes. Arithmetic and `LT` use unsigned 64-bit words. Predicates return
+eight-byte zero or one. Byte tests such as `VERIFY` accept any string
+containing a nonzero byte, including `80`. Blocks may
 nest, with at most four enclosing loops and 32 enclosing conditionals.
 
-`RAW 0x…` inserts exact program bytes for experiments with other encodings.
+The playground provides `RAW 0x…;` as a tool outside the RegScript
+grammar. It can insert a fragment or supply a whole encoded program.
 A reserved SUCCESS marker at an instruction boundary can authorize the
 whole leaf during the structural scan, even inside an unselected branch.
-The named instructions emit assigned encodings.
+The assembler checks the final bytes, including `RAW` fragments, and
+rejects scan failures and `SUCCESS` markers. It also rejects some
+encodings that pass the scan, such as an invalid scalar selector in
+a skipped branch. To inspect the effect of a marker, run an unedited
+example from **Structural scan vectors**. The playground runs those
+examples directly from their published bytes.

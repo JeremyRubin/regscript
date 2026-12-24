@@ -1,22 +1,24 @@
+import RegScript.Nano.Control.RecordLayout
 import RegScript.Nano.Circuit.MachineStore
 import RegScript.Nano.Meter.ExecMeter
 
 namespace RegScript.NanoBase.OperandFrame.StoreFrame
 open ReleaseMachine BankProgram
-def rows (banks cells : Nat) := 16 + banks*(1+cells)
+abbrev baseRows (banks cells : Nat) := 16 + banks*(1+cells)
+def rows (banks cells : Nat) := baseRows banks cells + 2
 def size (banks cells : Nat) := rows banks cells * Width
 
 def bankCount (st : State) := max 8 st.banks.length
 def cellCount (st : State) := st.banks.foldl (fun n b => max n b.shape.capacity) 0
 
-private def reg (i : Fin 15) : Fin (rows banks cells) := ⟨i.val,by have := i.isLt; unfold rows; omega⟩
-private def metadata (banks cells : Nat) : Fin (rows banks cells) := ⟨15,by unfold rows; omega⟩
+private def reg (i : Fin 15) : Fin (rows banks cells) := ⟨i.val,by have := i.isLt; unfold rows baseRows; omega⟩
+private def metadata (banks cells : Nat) : Fin (rows banks cells) := ⟨15,by unfold rows baseRows; omega⟩
 
 private def location (b : Fin banks) (i : Fin (1+cells)) : Fin (rows banks cells) :=
   ⟨16 + b.val*(1+cells) + i.val,by
     have less : b.val*(1+cells)+i.val < (b.val+1)*(1+cells) := by rw [Nat.add_mul]; have := i.isLt; omega
     have total := Nat.mul_le_mul_right (1+cells) (show b.val+1≤banks from b.isLt)
-    unfold rows; omega⟩
+    unfold rows baseRows; omega⟩
 
 private def segment (r : Fin (rows banks cells)) (offset : Nat) (range : offset+n ≤ Width) : Layout n (size banks cells) :=
   Layout.slice (r.val*Width+offset) (by
@@ -75,6 +77,112 @@ def counterResult (banks cells : Nat) : Layout 129 (size banks cells) :=
 theorem counterResult_pin (banks cells : Nat) (i : Fin 128) :
     (counterResult banks cells).pin ⟨i.val,by have := i.isLt; omega⟩ = (counters banks cells).pin i := rfl
 
+/-- Program-wide cursor ages are disjoint from all value slots. Only
+declared slots need a representation in the persistent frame. -/
+def ageFile (bs cs : Nat) : Layout 8160 (size bs cs) :=
+  Layout.slice (baseRows bs cs * Width) (by unfold size rows; rw [Nat.add_mul (baseRows bs cs) 2]; change _+8160≤_+8342; omega)
+
+def cursor (bs cs : Nat) (i : Fin 255) : Layout 32 (size bs cs) :=
+  (ageFile bs cs).inside (.slice (32*i.val) (by have := i.isLt; omega))
+
+def cursorAge (p : Layout (size bs cs) m) (i : Fin 255) := p.inside (cursor bs cs i)
+
+structure Ages (bs cs : Nat) (f : Frame (size bs cs)) (ages : List Nat) : Prop where
+  room : ages.length ≤ 255
+  slot : ∀ (j : Fin 255) (n : Nat), ages[j.val]?=some n → number f (cursor bs cs j).pin=n
+
+theorem Ages.zero (bs cs : Nat) (f : Frame (size bs cs)) (n : Nat) (bound : n≤255)
+    (zero : (ageFile bs cs).get f=fun _ => false) : Ages bs cs f (List.replicate n 0) := by
+  refine ⟨by simpa,?_⟩
+  intro j v slot
+  have value := List.mem_of_getElem? slot
+  have eq : v=0 := (List.mem_replicate.mp value).2
+  subst v
+  apply number_of _ _ _ (by decide)
+  intro i
+  rw [Nat.zero_testBit]
+  exact congrFun zero (⟨32*j.val+i.val,by have := i.isLt; have := j.isLt; omega⟩ : Fin 8160)
+
+theorem Ages.keep {bs cs : Nat} {f g : Frame (size bs cs)} {ages : List Nat} (h : Ages bs cs f ages)
+    (same : (ageFile bs cs).get g=(ageFile bs cs).get f) : Ages bs cs g ages := by
+  refine ⟨h.room,?_⟩
+  intro j n hit
+  have eq : (cursor bs cs j).get g=(cursor bs cs j).get f :=
+    congrArg (Layout.get (Layout.slice (32*j.val) (by have := j.isLt;omega) : Layout 32 8160)) same
+  exact (congrArg (fun bits : Frame 32 => (CandidateProbe.bits bits).toNat) eq).trans (h.slot j n hit)
+
+theorem cursor_sep {i j : Fin 255} (bs cs : Nat) (ne : i≠j) :
+    before (cursor bs cs i) (cursor bs cs j) := by
+  intro k
+  have := k.isLt
+  have diff : i.val≠j.val := fun eq => ne (Fin.ext eq)
+  simp [cursor,Layout.inside,Layout.slice,(ageFile bs cs).read_pin]
+  omega
+
+private theorem locationSmall (id : Fin bs) (i : Fin (1+cs)) : (location id i).val<baseRows bs cs := by
+  have less : id.val*(1+cs)+i.val < (id.val+1)*(1+cs) := by rw [Nat.add_mul]; have := i.isLt; omega
+  have total := Nat.mul_le_mul_right (1+cs) (show id.val+1≤bs from id.isLt)
+  change 16+id.val*(1+cs)+i.val<16+bs*(1+cs); omega
+
+private theorem age_separate (r : Fin (rows bs cs)) (hr : r.val<baseRows bs cs) (start : Nat)
+    (bound : start+w≤Width) : before (segment r start bound) (ageFile bs cs) := by
+  intro i
+  have := i.isLt
+  have space := Nat.mul_le_mul_right Width hr
+  rw [Nat.succ_mul] at space
+  simp [segment,ageFile,Layout.slice]; omega
+
+theorem age_register (bs cs : Nat) (i : Fin 15) : before ((store bs cs).register i) (ageFile bs cs) :=
+  age_separate _ (by change i.val<16+bs*(1+cs);have := i.isLt;omega) 0 (by decide)
+
+theorem age_header (id : Fin bs) (cs : Nat) : before (bankConfig id cs) (ageFile bs cs) :=
+  age_separate _ (locationSmall id _) 0 (by decide)
+
+theorem age_count (id : Fin bs) (cs : Nat) : before (bank id cs).count (ageFile bs cs) :=
+  age_separate _ (locationSmall id _) 12 (by decide)
+
+theorem age_slot (id : Fin bs) (idx : Fin cs) : before ((bank id cs).slots idx) (ageFile bs cs) :=
+  age_separate _ (locationSmall id _) 0 (by decide)
+
+theorem age_meter (bs cs : Nat) : before (counterResult bs cs) (ageFile bs cs) :=
+  age_separate _ (by change 15<16+bs*(1+cs); omega) 193 (by decide)
+
+theorem age_counters (bs cs : Nat) : before (counters bs cs) (ageFile bs cs) :=
+  age_separate _ (by change 15<16+bs*(1+cs); omega) 193 (by decide)
+
+theorem age_ordinal (bs cs : Nat) : before (ordinalLayout bs cs) (ageFile bs cs) :=
+  age_separate _ (by change 15<16+bs*(1+cs); omega) 129 (by decide)
+
+theorem age_present (bs cs : Nat) : (ageFile bs cs).localPin (ordinalPresent bs cs)=none :=
+  age_separate (metadata bs cs) (by change 15<16+bs*(1+cs);omega) 0
+    (show 0+Width≤Width by decide) ⟨128,by decide⟩
+
+theorem age_arguments (bs cs : Nat) : before (argumentLayout bs cs) (ageFile bs cs) :=
+  age_separate _ (by change 15<16+bs*(1+cs); omega) 0 (by decide)
+
+theorem after_ages (bs cs : Nat) (f g : Frame (size bs cs)) (st : State) (old : StoreHolds (store bs cs) f st)
+    (off : ∀ j, (ageFile bs cs).localPin j=none → g j=f j) : StoreHolds (store bs cs) g st := by
+  have get {w : Nat} (r : Fin (rows bs cs)) (offset : Nat) (fits : offset+w ≤ Width) (small : r.val<baseRows bs cs) :
+      (segment r offset fits).get g = (segment r offset fits).get f := by
+    funext i
+    exact off _ (age_separate r small offset fits i)
+  have headerSame (id : Fin bs) := get (header id cs) 0 (by decide : 0+Width≤Width) (locationSmall _ _)
+  have values (id : Fin bs) (i : Fin cs) := get (slotRow id i) 0 (by decide : 0+Width≤Width) (locationSmall _ _)
+  have numeric {w : Nat} (r : Fin (rows bs cs)) (offset : Nat) (h : offset+w≤Width) (small : r.val<baseRows bs cs) :
+      number g (segment r offset h).pin = number f (segment r offset h).pin :=
+    congrArg (fun v : Frame w => (CandidateProbe.bits v).toNat) (get r offset h small)
+  exact {
+    reg i := (congrArg (decodeRow 520) (get (reg i) 0 (by decide : 0+Width≤Width)
+      (by change i.val<16+bs*(1+cs); have := i.isLt;omega))).trans (old.reg i)
+    installed i := (congrFun (headerSame i) ⟨0,by decide⟩).trans (old.installed i)
+    count i b h := (numeric (w:=64) (header i cs) 12 (by decide) (locationSmall _ _)).trans (old.count i b h)
+    capacity i b h := (numeric (w:=64) (header i cs) 76 (by decide) (locationSmall _ _)).trans (old.capacity i b h)
+    width i b h := (numeric (w:=10) (header i cs) 2 (by decide) (locationSmall _ _)).trans (old.width i b h)
+    variableWidth i b h := (congrFun (headerSame i) ⟨1,by decide⟩).trans (old.variableWidth i b h)
+    room := old.room
+    occupied id b yes i := (congrFun (values id i) live).trans (old.occupied id b yes i)
+    value id b yes i h := (congrArg (decodeRow 520) (values id i)).trans (old.value id b yes i h) }
+
 private def headerBits : Option Bank → Frame Width
   | none => fun _ => false
   | some b => fun i => if i.val=0 then true else if i.val=1 then b.shape.isVariable
@@ -88,7 +196,11 @@ private def instruction (st : State) (ops : Fin 16 → UInt8) (ord : Option Nat)
 
 private def contents (st : State) (ops : Fin 16 → UInt8) (ord : Option Nat) (r : Fin (rows banks cells)) : Frame Width :=
   if reg : r.val < 15 then encodeValue 520 (st.registers ⟨r.val,reg⟩)
-  else if r.val=15 then instruction st ops ord else
+  else if r.val=15 then instruction st ops ord
+  else if baseRows banks cells ≤ r.val then fun j =>
+    let bit := (r.val - baseRows banks cells) * Width + j.val
+    ((st.ages[bit/32]?).getD 0).testBit (bit%32)
+  else
     let offset := r.val-16
     let b := st.banks[offset/(1+cells)]?
     let pos := offset%(1+cells)
@@ -134,7 +246,8 @@ private theorem read_bank (b : Fin banks) (i : Fin (1+cells)) (st : State) (ops 
   have mod : (b.val*(1+cells)+i.val)%(1+cells) = i.val := by rw [Nat.mul_add_mod_self_right,Nat.mod_eq_of_lt small]
   have skip : 16+b.val*(1+cells)+i.val-16=b.val*(1+cells)+i.val := by omega
   rw [contents,dif_neg (show ¬(location b i).val<15 by change ¬16+b.val*(1+cells)+i.val<15; omega),
-    if_neg (show (location b i).val≠15 by change 16+b.val*(1+cells)+i.val≠15; omega)]
+    if_neg (show (location b i).val≠15 by change 16+b.val*(1+cells)+i.val≠15; omega),
+    if_neg (Nat.not_le_of_gt (locationSmall b i))]
   dsimp only [location]
   rw [skip,div,mod]
 

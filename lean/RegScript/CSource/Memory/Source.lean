@@ -42,7 +42,7 @@ private def extent (tag : String) : Option Nat := do
 
 private def fields : Tree → Option SourceProgram
   | .node _ [_,_,_,.node "CompoundStmt" [
-      .node "DeclStmt" [.node _ [.node _ values]],.node "DeclStmt" [.node zero [_]],_,rules,_]] =>
+      .node "DeclStmt" [.node _ [.node _ values]],.node "DeclStmt" [.node zero [_]],_,_,rules,_]] =>
     return ⟨← values.mapM Memory.byte,← extent zero,← chain rules⟩
   | _ => none
 

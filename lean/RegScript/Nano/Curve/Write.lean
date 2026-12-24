@@ -13,14 +13,14 @@ theorem writeVerdict (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (r
       before slot (MountedSeed.store s (TransactionArm.extra (shape tx)))) :
     let t := shape tx
     let row := curveRow t s 0
-    let out := row.put g (BankProgram.encodeValue 520 (VM.boolValue v))
+    let out := row.put g (BankProgram.encodeValue 520 (ReleaseWords.predicate v))
     Option.Rel (holds i refs os) (eval (WalkValue.write (MountedSeed.store s (TransactionArm.extra t)) row (by decide) dst) out)
-      ((ReleaseMachine.write dst (VM.boolValue v) st).map Prod.snd) := by
+      ((ReleaseMachine.write dst (ReleaseWords.predicate v) st).map Prod.snd) := by
   dsimp only
   let t := shape tx;let row := curveRow t s 0
-  let out := row.put g (BankProgram.encodeValue 520 (VM.boolValue v))
-  have room : (VM.boolValue v).length≤520 := by cases v <;>decide
-  have read : valueOf row out=VM.boolValue v := by
+  let out := row.put g (BankProgram.encodeValue 520 (ReleaseWords.predicate v))
+  have room : (ReleaseWords.predicate v).length≤520 := by cases v <;>decide
+  have read : valueOf row out=ReleaseWords.predicate v := by
     change BankProgram.decodeRow 520 (row.get (row.put g _))=_
     rw [Layout.get_put];exact BankProgram.decode_encode 520 _ room room
   have fixed (j) (off : row.localPin j=none) : out j=g j := by simp [out,Layout.put,off]
@@ -30,6 +30,6 @@ theorem writeVerdict (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (r
     (fun j off => fixed _ (by change (curveState t s).localPin j=none at off;simp [row,curveRow,WalkCurve.argument,Layout.inside,off]))
     (fun l hit => (borrow l hit).1)
   have apart := beforeCurveRow t s 0 _ (before_symm _ _ (PresentedWalk.extension_store s 64 cells (TransactionArm.span t)))
-  exact writeRow i refs os out st row (before_symm _ _ apart) changed dst (VM.boolValue v) read room (fun l hit => (borrow l hit).2)
+  exact writeRow i refs os out st row (before_symm _ _ apart) changed dst (ReleaseWords.predicate v) read room (fun l hit => (borrow l hit).2)
 
 end RegScript.NanoBase.RawSpend

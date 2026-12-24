@@ -5,48 +5,35 @@ open BatchCursor ResidentRegisters
 
 variable {ctx : Invocation}
 
-/-- A bank argument borrows its payload before batch_argument stores
-the new age. The pointer refers to the current machine's allocation. -/
+/-- Bank pointers refer to the current machine's allocation. -/
 def Machine.borrow (s : Machine ctx) (m : BankMemmove.Memory) (id age : Nat) :=
   s.cells.peekSpan {ctx.backing with mem := m} ctx.bankBytes s.table id age
 
-def Machine.saveAge (s : Machine ctx) (o : Order) (m : BankMemmove.Memory)
-    (i : Nat) (v : UInt32) : CellWrite.Memory Unit :=
-  {s.memory m with byte := BatchCursor.put o (s.memory m).byte ctx.backing.origin i v}
-
-/-- The actual four-byte cursor write cannot change any byte read
-through a saved bank pointer. This also covers an empty payload. -/
-theorem Machine.borrow_saved (s : Machine ctx) (o : Order) (m : BankMemmove.Memory)
-    {i : Nat} (live : i < ctx.backing.slots) {id age : Nat} {span : CellWrite.Span}
-    (hit : s.borrow m id age = some span) :
-    let next := s.saveAge o m i age.toUInt32
+/-- A successful cursor move precedes the peek. Reading the selected
+bank through the reserved pointer yields exactly the same bytes after
+the age store, including for an empty value. -/
+theorem Machine.borrow_saved (s : Machine ctx) {t : Machine ctx} {selector n id age : Nat}
+    (moved : (moveCursor selector n).run s = some (age,t)) {span : CellWrite.Span}
+    (hit : s.borrow s.cursorMemory id age = some span) :
+    let next := t.memory t.cursorMemory
     span.valid next ∧ span.len ≤ 520 ∧ (span.bytes next).length = span.len ∧
-      s.table.peek id age = some (span.bytes next) := by
-  let b := {ctx.backing with mem := m}
+      t.table.peek id age = some (span.bytes next) := by
+  obtain ⟨_,_,_,rfl⟩ := moveCursor_step moved
+  let b := {ctx.backing with mem := s.cursorMemory}
   obtain ⟨short,ok⟩ := s.cells.peekSpan_valid b s.valid s.fits s.bound hit
   have read := s.cells.peek_eq b s.valid s.fits s.bound id age
   change s.cells.peekSpan b ctx.bankBytes s.table id age = some span at hit
   rw [File.peek,hit,Option.map_some] at read
-  refine ⟨?_,short,?_,?_⟩
-  · cases p : span.data <;> simp only [CellWrite.Span.valid,p] at ok ⊢ <;> exact ok
-  · cases p : span.data <;> simp [CellWrite.Span.bytes,p,CellWrite.readBytes,CellWrite.Span.valid] at ok ⊢
+  have length : (span.bytes (s.memory s.cursorMemory)).length = span.len := by
+    change span.valid (s.memory s.cursorMemory) at ok
+    cases p : span.data <;> simp [CellWrite.Span.bytes,p,CellWrite.readBytes,CellWrite.Span.valid] at ok ⊢
     omega
-  · rw [← read]
-    cases selected : s.table.banks[id]? with
-    | none => simp [File.peekSpan,selected] at hit
-    | some d =>
-      by_cases present : age < d.count
-      · simp only [File.peekSpan,selected,bind,Option.bind_some,guard,present,if_true,pure] at hit
-        cases hit
-        congr 1
-        simp only [bankSpan,CellWrite.Span.bytes,CellWrite.readBytes]
-        apply List.map_congr_left
-        intro j _
-        symm
-        apply put_outside o (s.memory m).byte ctx.backing.origin _ _ _ live
-        simp only [inCursors,b,CellWrite.Pointer.add]
-        omega
-      · simp [File.peekSpan,selected,present,guard,failure] at hit
+  change let next := s.memory (BatchCursor.put s.order s.cursorMemory ageOrigin
+      ((selector-1)/2) age.toUInt32)
+    span.valid next ∧ span.len ≤ 520 ∧ (span.bytes next).length = span.len ∧
+      s.table.peek id age = some (span.bytes next)
+  rw [s.memory_stable _ s.cursorMemory]
+  exact ⟨ok,short,length,read.symm⟩
 
 theorem Machine.borrow_miss (s : Machine ctx) (m : BankMemmove.Memory) {id age : Nat}
     (miss : s.borrow m id age = none) : s.table.peek id age = none := by

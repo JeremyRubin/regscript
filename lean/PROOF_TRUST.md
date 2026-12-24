@@ -1,8 +1,14 @@
 # Reviewing the release proofs
 
-The [generator](GenerateC.lean) writes all **115 verifier functions**
+The current model checks [routine calls](RegScript/ReleaseCalls.lean)
+and [batch replay](#why-can-a-batch-safely-replay-its-payload)
+with one cursor array for the entire program. The
+[coverage notes](README.md#coverage-of-the-current-release)
+give the commands for rebuilding and independently checking the proofs.
+
+The [generator](GenerateC.lean) writes **130 verifier functions**
 from the six [core translation units](../interpreter/Makefile), including
-two helpers in [internal.h](../interpreter/internal.h), and all **31 functions** and
+helpers in [internal.h](../interpreter/internal.h) and [packed.h](../interpreter/packed.h), and all **31 functions** and
 **seven sequence tables** in [the compact decoder](../p2mr-program-compression/z16.c).
 The committed C builds without Lean. Platform selection, record layouts,
 headers and the optional host backends remain separate.
@@ -130,8 +136,8 @@ from `lean/` after `lake build`.
 
 ## Linked RV64 helpers
 
-**35 of the 146 generated functions have proofs about linked machine
-bytes.** This covers 17 of 115 verifier functions and 18 of 31 compact
+**35 of the 161 generated functions have proofs about linked machine
+bytes.** This covers 17 generated verifier functions and 18 of 31 compact
 Zstd functions. A function count gives no estimate of the fraction of
 the execution paths or code size covered. In particular, neither
 `rs_verify` nor `z16_decode_p2` has an end-to-end binary proof.
@@ -845,7 +851,7 @@ the ordinary build.
 
 ### Which functions come back as Lean programs?
 
-Lean imports all **115 core verifier functions** and **31 compact
+Lean imports **130 generated verifier functions** and **31 compact
 decoder functions** as typed [`Verifier.Program` records](RegScript/Verifier/IR.lean).
 The [coverage test](check_source_changes.py) compares their names
 with the functions found by Clang, counting an included definition
@@ -854,11 +860,12 @@ define `field`. The original generator determines the second check.
 
 | Functions | What the kernel compares |
 | --- | --- |
-| [81 shared-language bodies](RegScript/Verifier/Recovery.lean) | Recovered records and independently normalized generator records, in order |
+| [91 shared-language bodies](RegScript/Verifier/Recovery.lean) | Recovered records and independently normalized generator records, in order |
 | [36 specialized helpers](RegScript/Verifier/Helpers.lean) | Typed trees projected from the recovered records and the actual inputs to the reader, memory, bank, charging and pricing proofs |
+| [3 reduction helpers](RegScript/Verifier/Reduction.lean) | The portable bodies recovered by Clang and their generated typed statements for each ABI, plus the full generated text including the NEON path |
 | [31 compact Zstd functions](RegScript/Zstd/Recovery.lean) | Reconstructed trees and the decoder generators' trees under one shared `size_t` choice |
 
-All three groups reproduce their imported trees. The 36 helpers use
+All four groups reproduce their imported trees. The 36 helpers use
 separate source languages, so the comparison at the common boundary
 is a tree equality. For example the local enum of `rs_deque_op`
 retains all seven names in order. Explicit enumerator values are
@@ -870,14 +877,14 @@ outside this fragment. The compact decoder has [its own checks](#compact-zstd).
    typed Lean program. The parser runs during elaboration. Each
    proposal must carry a kernel proof that projecting it reproduces
    every node of the imported tree.
-2. For the 81 shared-language bodies, [normalization](RegScript/CSource/Clang/Canonical.lean) operates on
+2. For the 91 shared-language bodies, [normalization](RegScript/CSource/Clang/Canonical.lean) operates on
    the original Lean records independently of the parser and printer.
    It removes comments, disabled debug statements, grouping and
    initializer designators, keeps resolved array types and accounts for
    literal spelling and integer conversions. A single LP64 word ABI
    must explain the entire list.
 3. [`normalize_preserves_trees`](RegScript/Verifier/Projection.lean)
-   checks all 81 original generator trees against the normalized
+   checks all 91 original generator trees against the normalized
    projections on both LP64 targets. This step does not import C.
    `Clang.Release.recovered` compares the ordered records and relates
    Clang's source trees directly to the original generators. Each
@@ -903,7 +910,7 @@ This caught a bug in the first version of the reader.
 
 Yes. [`Clang.Release.declarations`](RegScript/CSource/Clang/Release.lean)
 checks the actual input and output of `readDeclaration` for all
-148 release functions and the alternate portable `floor_log2`.
+161 generated functions and the alternate portable `floor_log2`.
 For every record, the result must contain both its inline attribute
 flag and its entire program. This checks the parser the importer
 ran during elaboration, including its treatment of the last child.
@@ -916,7 +923,7 @@ can produce identical trees, for example by changing a comment.
 The separate generator check compares source bytes.
 
 The [verifier round trip](RegScript/Verifier/Parsing.lean) parses
-the generated trees in order. The result must be the 81 normalized
+the generated trees in order. The result must be the 91 normalized
 programs followed by the 36 specialized helper records. The
 [decoder round trip](RegScript/Zstd/Parser.lean) checks the 31
 decoder projections and proves the portable alternative separately.
@@ -924,7 +931,7 @@ The [value](RegScript/CSource/Value/Agreement.lean),
 [hash](RegScript/CSource/Hash/Agreement.lean) and
 [policy](RegScript/CSource/Policy/Agreement.lean) proofs also check
 the individual handlers against name lookup on arbitrary trees.
-Together they cover 37 of the 81 shared-language bodies.
+Together they cover 37 of the 91 shared-language bodies.
 
 | Verifier unit | Functions | Kernel checks |
 | --- | ---: | --- |
@@ -986,7 +993,7 @@ platform ABI remain assumptions.
 
 C can reuse a `static` function name in different translation units.
 The [switch reader](RegScript/CSource/Dispatch/Switch.lean) uses
-a [table](RegScript/CSource/Dispatch/Table.lean) of 81 [imported
+a [table](RegScript/CSource/Dispatch/Table.lean) of 91 [imported
 functions](RegScript/Verifier/Imports.lean). Lean checks that the names
 are distinct and lookup returns the corresponding program for each row.
 [`Resolves`](RegScript/CSource/Dispatch/Resolution.lean) requires lookup
@@ -995,7 +1002,7 @@ a decoder to the tree rebuilt from that program. The [lookup proof](RegScript/CS
 relates this search to the parser on arbitrary trees. The 36 functions in the [separate helper
 list](RegScript/Verifier/Helpers.lean) do not participate in that search.
 
-For each of the 81 generators, [`generator_iff`](RegScript/CSource/Dispatch/Generator.lean)
+For each of the 91 generators, [`generator_iff`](RegScript/CSource/Dispatch/Generator.lean)
 lets a reviewer start with any typed tree. The kernel reader returns
 the program stored under the generator's name if and only if that tree
 equals the generator's projection for the release ABI. The proof uses
@@ -1120,7 +1127,7 @@ lookup requires the same ABI as the rest of the verifier.
 
 | C operation | What the Lean checks establish |
 | --- | --- |
-| [`truth`](RegScript/CSource/Policy/Truth.lean) and [`byteop`](RegScript/CSource/Policy/Bytes.lean) | [Truth and byte results](RegScript/CSourceValueOperations.lean) use the recovered sign mask, reverse offset, padding and binary operators. The price uses the sum of input lengths. The loop writes within 520 bytes for admitted operands. |
+| [`truth`](RegScript/CSource/Policy/Truth.lean) and [`byteop`](RegScript/CSource/Policy/Bytes.lean) | [Packed truth](RegScript/CSourceValueOperations.lean) accepts any nonzero byte, including `0x80`. [Predicates](RegScript/ReleaseWords.lean) write eight-byte zero or one. The separate flat-script proof uses the sign mask. Byte operations check the reverse offset, padding and binary operators within the 520-byte limit. |
 | [`script_number`](RegScript/CSource/Policy/Number.lean) and [`encode_script_number`](RegScript/CSource/Policy/Encode.lean) | The [reader](RegScript/CSourcePolicyExecNumber.lean) uses at most eight magnitude bytes and shifts by less than 64 bits. The [writer](RegScript/CSourcePolicyExecWord.lean) reserves space for a possible sign byte. |
 | [`word_boundary`](RegScript/CSource/Policy/Boundary.lean) | Clang represents the encoder's output parameter as a pointer. The [caller proof](RegScript/CSource/Policy/Conversions.lean) checks that its actual nine-byte array holds every signed or CompactSize output. |
 | [`timelock`](RegScript/CSource/Policy/Timelock.lean) | [Execution](RegScript/CSourceTimelockValue.lean) uses the decoded number width, time threshold and sequence fields. Both shift counts are below 32. |
@@ -1137,10 +1144,12 @@ to exactly the bytes it named before the second read.
 
 The same proof covers the operand reads in `JOIN_BITS` and binary
 byte operations. In [`VERIFY_EQUAL`](RegScript/CSource/Physical/Compare.lean)
-the first span comes from a destination selector. The second may
-instead be an inline literal. Only that path reads a length byte,
-so the literal is at most 255 bytes. Both paths establish that the
-longer span fits the fixed-width fee calculation.
+the first span comes from a register. The [right operand](RegScript/ReleaseEqualFields.lean)
+uses tags below 128 for selectors and tags 128 through 254 for
+literals of length 0 through 126. Only tag 255 reads a length byte.
+The [bounded reader](RegScript/CSource/Value/EqualFields.lean) rejects
+escaped lengths below 127 during scanning. All three execution paths
+preserve the first span and bound the longer span for the fee calculation.
 
 [`compare_eq`](RegScript/CSource/Policy/Inline.lean) interprets the
 short-circuit expression in `P_EQUAL`. The interpreter deliberately
@@ -1216,13 +1225,19 @@ The [five records](RegScript/CSource/Policy/Code.lean) come from
 `numeric_operand`, `write_word`, `put_bool`, `product_high` and
 `arithmetic`. Each carries a proof that the imported source parses
 to that record and that release lookup selects it by name.
-For instance, after preprocessing, the signed comparison contains
-a typed shift of one by 63. The [evaluator](RegScript/CSource/Policy/Arithmetic.lean)
-checks the type of the XOR, the shift and the literal together.
-It also evaluates the explicit 32-bit truncations in the high
-product. `execute_eq` covers all 256 selectors, failed services and
-aliased destinations. The interpreter still assigns meaning to
-these C operations by hand.
+The [evaluator](RegScript/CSource/Policy/Arithmetic.lean) selects
+the unsigned comparison for declared memory and evaluates the
+explicit 32-bit truncations in the high product. `execute_eq`
+covers all 256 selectors, failed services and aliased destinations.
+
+The [packed product proof](RegScript/ReleaseProduct.lean) uses the
+same operand reader, high product and word writer. It proves that
+both carries in `MULADD` produce the exact unsigned result and that
+the source model and release handler write identical words in
+high-then-low order. The [source checks](RegScript/Verifier/Source/Policy.lean)
+compare the typed bodies of `rs_packed_product` and `rs_accumulate`
+with the Clang imports. The order of calls and the carry operations
+in the model are specified by hand.
 
 ### Can a value reader lose information about the code?
 
@@ -1341,7 +1356,7 @@ distinguish the two contracts.
   the loop. A nonzero remainder after the loop prevents the call to
   `rs_write_value`. On success the outgoing span is independent of
   every initial scratch byte. The [release handlers](RegScript/ReleaseFieldOps.lean)
-  use that span for `JOIN_BITS` and `SUM_ABS`. Destination writes
+  use that span for `JOIN_BITS` and `REDUCE`. Destination writes
   are a separate operation.
 * `put_be` writes into its caller's buffer. `PATH` supplies the
   eight-byte bound for the [initial leaf](RegScript/ReleaseHashRounds.lean)
@@ -1359,27 +1374,85 @@ connects those rules to the executable specification. Follow the
 `fromC` branches in [ordinary execution](RegScript/ReleaseOrdinary.lean)
 and the proof of `sourceOrdinary_eq`.
 
+* The [constant decoder](RegScript/ReleaseConstantFields.lean)
+  distinguishes inline CompactSize data from the SPECSTR escape.
+  The [bounded reader](RegScript/CSource/Value/ConstantFields.lean)
+  preserves the exact operand bytes and suffix. The [compiled reader](RegScript/Nano/Program/ConstantShape.lean)
+  checks the entire ID before reporting a marker. The [mounted proofs](RegScript/Nano/Mounted/Literal.lean)
+  cover ordinary constants, the seven assigned IDs and witness arguments.
+  The [string table proof](RegScript/CSource/Value/ConstantTags.lean)
+  reads the static initializer in the [checked C body](RegScript/Verifier/Source/PackedWalk.lean).
+  The kernel checks the first six rows against the SHA256 digests of
+  the tag names in ID order. It checks the last row against the raw
+  SLH-DSA prefix, including its mode byte and context length.
+  The [execution checks](RegScript/ExecutionExamples.lean) exercise
+  literal lengths through 520 and assigned IDs in main and a routine.
+  The [directory scan](RegScript/CSource/Directory/Preflight.lean)
+  checks all declared ranges before inspecting any routine body.
+  The first malformed instruction or marker ends the scan. A marker
+  retains the entry and directory charges, skips the remaining
+  routines and main, and bypasses witness exhaustion. The
+  [mounted scan](RegScript/Nano/Mounted/Directory.lean) proves the same
+  stopping rule for the bounded record table. Only a complete scan
+  needs to supply a main instruction table to the execution pass.
+* The [packed SLICE scanner](RegScript/CSource/Value/SliceFields.lean)
+  advances a bounded reader by three or four bytes after the opcode.
+  The [field decoder](RegScript/ReleaseSliceFields.lean) checks width
+  minimality and proves that the long program encoding recovers its
+  22-bit start and 10-bit length. The [compiled scanner](RegScript/Nano/Program/CompiledScan.lean)
+  checks the short form. The [extended form checks](RegScript/Nano/Program/SliceShape.lean)
+  run in the contextual reader. The [release interpreter](RegScript/ReleaseSliceExecution.lean)
+  uses the same field decoder for execution. Main and routines read
+  PROGRAM at absolute offsets in the decoded leaf. The [read schedule](RegScript/ExecutionRange.lean)
+  visits the instruction before the source range. The [mounted circuit](RegScript/Nano/Walk/Fields.lean)
+  reads the authenticated decoded length before copying program bytes.
+  [Execution checks](RegScript/Nano/Walk/FieldsChecks.lean) compare
+  the resulting register and balance against the release interpreter.
+  The [mounted instruction proof](RegScript/Nano/Values/SliceAtom.lean)
+  covers short and extended slices under the admitted frame and
+  positioning invariants. [Program reads](RegScript/Nano/Values/ProgramSlice.lean)
+  require the directory input and retained envelope to describe the
+  same decoded leaf. [Evaluation](RegScript/Nano/Values/SliceValue.lean)
+  checks ordinal selection, charging, bounds and the destination write.
 * [`field`](RegScript/CSource/Value/Field.lean) reads the next byte
   only for a spanning field. For widths 1 through 8, the proof derives
   both address and shift bounds from the field fitting the input.
   [`DIGITS`](RegScript/CSource/Value/Digits.lean) and
   [`SLICE`](RegScript/CSource/Value/Slice.lean) use this reader.
-* [`DIGITS`](RegScript/CSource/Physical/Digits.lean) and
-  [`SLICE`](RegScript/CSource/Physical/Slice.lean) keep the input
-  span across the remaining header reads and the debit.
+* [`DIGITS`](RegScript/CSource/Physical/Digits.lean) reads two packed
+  bytes and the bit offset before selecting the input span. The
+  [field proof](RegScript/ReleaseDigitFields.lean) relates big-endian
+  decoding to bytewise extraction and bounds the width and count.
+  The [mounted plan](RegScript/Nano/Values/DigitsAtom.lean) and the
+  physical action share this decoder. The bytewise identity does
+  not independently derive the decoder from the native helper.
+  The debit charges one tick per output digit.
   [`Source.consume`](RegScript/CSource/Physical/Consume.lean) proves
   that the later load sees the same bytes, even if the destination
   will overwrite them. The [digit loop](RegScript/CSource/Value/DigitLoop.lean)
   and [slice stores](RegScript/CSource/Value/SliceOutput.lean) start
   from arbitrary scratch bytes. Each returns exactly the initialized
   prefix and preserves the rest of the buffer. A zero-length byte
-  slice skips both pointer calculations. The SLICE wrapper still
-  spells out the header reads, indexed start and validity test.
-* [`SUM_ABS`](RegScript/CSource/Physical/Sum.lean) runs the recovered
-  guard in order. It rejects lengths above 64 before the debit and
-  delays the payload load until after payment. The
-  [accumulator](RegScript/CSource/Value/SumLoop.lean) passes the
-  sum to the checked word writer, which can still reject the width.
+  slice skips both pointer calculations.
+* The [physical SLICE action](RegScript/CSource/Physical/Slice.lean)
+  pays for the output before loading the scalar input. PROGRAM reads
+  bypass scalar scratch and write the bounded subrange directly.
+  Both sides of the refinement share the Lean decoder and offset
+  calculation. This proof does not independently derive those steps
+  from the native execution helper.
+* The [`REDUCE` scanner](RegScript/CSource/Value/ReductionFields.lean)
+  agrees with the [release parser](RegScript/ReleaseReductionFields.lean)
+  on both selectors and the mode byte. Truncation fails before a reserved
+  mode can signal success. The
+  [execution model](RegScript/CSource/Physical/Reduction.lean) selects a
+  broadcast byte or a second operand of equal length. The
+  [handler proof](RegScript/CSource/Value/Reduction.lean) checks the
+  imported dispatch and flag decoding. The physical and release
+  models share the reduction arithmetic. The
+  [output proof](RegScript/ReleaseReductionOutput.lean) establishes
+  checked serialization of the bounded result. The [source check](RegScript/Verifier/Reduction.lean)
+  covers the generated NEON loop as text. The semantic proof does
+  not verify its vector intrinsics.
 * [`JOIN_BITS`](RegScript/CSource/Value/JoinBits.lean) rejects an
   oversized operand before fetching the shift and width. The
   specification checks the lengths later. `joinChecked_eq` covers
@@ -1485,14 +1558,15 @@ named theorems when Lean checks the changed program.
 | Remove the zero-round guard from `declared_chain_work` | `declared_chain_safe` |
 | Read four bytes for `OP_PATH` | `BaseScan.widths` and `selected_atom` |
 | Return a success marker after a failed base read | `BaseScan.result_eq` |
-| Allow a batch at the repeat limit | `HeaderBatch.allows_eq` |
+| Read the restore header as a batch | `HeaderBatch.allows_eq` |
 | Return INVALID after a successful batch | `HeaderBatch.result_eq` |
-| Update `max_cursors` only when the new table is smaller | `BatchPeak.update_eq` |
+| Subtract the declared cursor count from the running total | `BatchPeak.update_eq` |
 | Shift an encoded age delta by two bits | `change_eq` and `delta_eq` |
 | Count a batch dispatch before paying for it | `dispatch_eq` |
-| Fill the age array with byte `01` at each visit | `nativeReplay_eq` |
+| Charge for argument copies in units of four bytes | `loadArgument_eq` |
+| Fill the age array with byte `01` at entry | `cursorFill_eq` |
 | Admit a direct call with ID equal to the routine count | `HeaderInvoke.outside_eq` |
-| Pass the loop count in place of total depth | `HeaderInvoke.arguments_eq` |
+| Allow a call to its own stored body | `batch_visit_source` |
 | Return INVALID after a successful call | `HeaderInvoke.result_eq` |
 | Reject every bank destination except the reserved one | `HeaderBank.allowed` |
 | Exchange bank kind and destination | `HeaderBank.arguments_eq` |
@@ -1531,7 +1605,7 @@ named theorems when Lean checks the changed program.
 | Exchange the selected arm limits | `FrameBranch.IR.install_eq` |
 | Keep the smallest IF depth seen during the routine scan | `RoutineScan.branch_eq` |
 | Add loop depth when computing the number of IF frames | `RoutineScan.conditionals_eq` |
-| Continue a routine at the caller's frame depth | `RoutineCall.pending_eq` |
+| Admit one more call than the return stack can hold | `RoutineCall.available` |
 | Use the repeat limit for IF frames | `RoutineCall.allows_eq` |
 | Shift the word reader by four bits and cap hash indices at four bytes | `WordRead.byte_step` and `shared` |
 | Shift the word writer by four bits and the address writer by one | `WordWrite.shared` and `byte_step` |
@@ -1664,10 +1738,12 @@ The [C allocation test](../interpreter/bank_allocation_test.c)
 intercepts `malloc`, `calloc` and `free` in the verifier. It checks
 exact capacity, reuse after failure and the pointer freed after both
 success and rejection. One case uses two cursors and a two-byte array.
-The second visit must reset the last cursor or its next lookup fails.
-A later batch uses one cursor. The allocation must still cover the
-earlier peak, and the pointer passed to `free` must be eight bytes
-before the array.
+A batch advances cursor 1 and then sets its age to one. A standalone
+`RESTORE` call subtracts one from that age. Clearing the ages at
+either call boundary would make the program fail. The allocation is
+exactly two bytes. The test also checks that 255 cursors fit beside a
+520-byte bank and that an implicit queue inherits no cursor bindings
+when reusing the workspace.
 
 The host supplies valid objects, distinct storage for successful
 allocations and the allocator replies. The workspace trace includes
@@ -1760,7 +1836,7 @@ physical cursor throughout while the specification consumes a list.
 The [wrapper plan](RegScript/CSource/Directory/Plan.lean), [bank
 layout](RegScript/CSource/Directory/Banks.lean) and [routine
 directory](RegScript/CSource/Directory/Routines.lean) come from looking
-up `run_deque_program`, `deque_layout` and `deque_definitions` in the
+up `run_deque_program`, `deque_layout` and `rs_directory_ranges` in the
 same table. Each `round_trip` ties the selected plan to the generated
 function. With 64 bank slots, `decode_layout` recovers arbitrary initial
 byte counts, width ranges and length prefixes and both choices of initial
@@ -1768,10 +1844,14 @@ occupancy. [`fields`](RegScript/CSource/Directory/Placement.lean) checks
 the actual release values.
 
 [The wrapper](RegScript/CSource/Directory/Start.lean) binds both
-directory calls to the same reader, initially at zero. It passes the
-address of `d.bank_bytes` to `deque_layout` and the local descriptor
-array to `deque_definitions`. Only after both succeed does it take all
-remaining bytes as the main program.
+directory calls to the same reader, initially at zero. It passes the bank state to `deque_layout` and
+the local descriptor array to `rs_directory_ranges`. Only after both
+succeed does it take all remaining bytes as the main program.
+
+The [cursor storage proof](RegScript/CSource/Directory/CursorStorage.lean)
+shows that four bytes per declared age fit in the stack order array.
+It checks the zero fill, the independent 520,000-byte bank limit and
+the entry charge of one tick per region and routine descriptor.
 
 [The imported bank loop](RegScript/CSource/Directory/Banks.lean)
 reads the capacity and width code, removes the array flag, and checks
@@ -1786,11 +1866,12 @@ zeros even when the resident cells have room.
 
 ### How does an alias reuse a scan?
 
-[The imported `deque_definitions`](RegScript/CSource/Directory/Routines.lean)
-reads the count and charges it before either loop. The first loop
-writes one length per entry. [`sizes_bind`](RegScript/CSource/Directory/Lengths.lean)
-connects the position after the last length to the start of the body
-area. A zero in position zero fails immediately.
+[The first loop](RegScript/CSource/Directory/Routines.lean) reads the
+packed length and arity, followed by the optional result count or mask.
+[`descriptor_bind`](RegScript/CSource/Directory/Descriptor.lean) compares
+these reads with the wire parser. [`sizes_bind`](RegScript/CSource/Directory/Lengths.lean)
+connects the position after the last descriptor to the start of the
+body area. A zero length in position zero fails immediately.
 
 For loops starting at zero, `decode_definitions` recovers the alias
 distance from the subtraction for every decimal operand. The separate
@@ -1799,139 +1880,69 @@ For a zero at position `i`, [`alias_safe`](RegScript/CSource/Directory/Lengths.l
 proves that the subtraction in `defs[i - 1]` cannot wrap and the index
 lies in the completed prefix. This holds even when a later scan fails.
 
-The second loop copies the entire descriptor and continues on a zero.
+The second loop copies only the previous body span for a zero length.
+The [scan loop](RegScript/CSource/Directory/Start.lean) reuses its two
+depth maxima. Each alias keeps its own arity and return mask.
 [`alias_previous` and `definitions_eq`](RegScript/CSource/Directory/Definitions.lean)
-show that this gives the same spans, scan summaries and unread suffix
-as splitting the directory and scanning every body. The proof works for
-chains of aliases. It assumes the same deterministic scan service on
-both sides. The reader and descriptor arrays must be backed and disjoint.
+compare the spans, deterministic body summaries and unread suffix with
+a scan of every entry. [`programPreflight_eq`](RegScript/CSource/Directory/Preflight.lean)
+compares the directory reader and ordered scan with the executable
+model, using each resolved body start to check nested call order.
+The reader and descriptor arrays must be backed and disjoint.
 
 ### Why can a batch safely replay its payload?
 
-The [batch decoder](RegScript/CSource/Batch/Decode.lean) recovers one
-rule set from the Clang trees for `batch_argument`, `batch_visit` and
-`deque_batch`. For example, the generated loop includes its last
-ordinal, so `ff` means 256 visits.
+The [directory](RegScript/CSourceReleaseDirectory.lean) fixes the arity
+and return mask of each routine ID, including aliases. It also fixes
+each cursor’s region. The [count proof](RegScript/CSource/Batch/Peak.lean)
+checks that at most 255 cursors span all regions. The interpreter
+initializes their ages once, outside the memory arena, at no tick cost.
 
-* `sound` proves that every successful decode reconstructs all three
-  trees in full. `read_iff` proves the converse for the 8-bit cursor
-  limit and 32-bit cursor words. It covers any sequence of debits and
-  increments, either loop bound and arbitrary [decimal fields](RegScript/CSource/Clang/Integer.lean).
-  This is a theorem about typed trees. It does not imply that every
-  choice of constants fits C integers or implements the protocol.
-* `release_iff` identifies the release rules exactly when the kernel
-  parser returns the three [programs found by name](RegScript/CSource/Batch/Code.lean).
-  The [peak calculation](RegScript/CSource/Batch/Peak.lean) uses the
-  same `deque_batch` row. The [public proof audit](RegScript/CSource/Public/Release.lean)
-  checks that the selection and execution lemmas reach the entry proofs.
+A `BATCH` contains one or more records followed by `ff`. The first
+byte of each record selects a directory entry. Each argument begins
+with two canonical uint32 fields. A literal then consumes exactly
+its declared length, including any `ff` bytes. The scan checks cursor
+IDs without consulting live ages. The [progress proof](RegScript/ReleaseBatch/Progress.lean)
+bounds the number of records by the payload length, even at arity zero.
 
-The [frame reader](RegScript/CSource/Batch/Read.lean) borrows the arity
-table, bank IDs and payload from the instruction span. The [scan](RegScript/CSource/Batch/Scan.lean)
-checks cursor space and both tables before parsing every record inside
-the payload. Suppose the final byte is `80`, the first byte of a
-multi-byte routine ID. Even if the next opcode could complete the ID,
-the payload reader stops at its own limit. The scan rejects before
-any call or register write.
+The [call checks](RegScript/ReleaseCalls.lean) compare stored body
+offsets. A complete self-call or forward call in a routine ends the
+scan successfully. Every record reached during ordinary execution in
+a routine therefore enters a lower body. Calls inherit the enclosing
+ordinal and branch depth. Only a standalone call in main can request
+`RESTORE`. The caller saves registers before loading arguments.
+On return, the invoked ID’s mask selects the registers to keep from
+the callee. The rest of the machine state comes from the callee.
 
-Each successful record consumes at least the routine ID, even for
-arity zero. Each argument leaves a suffix of its input. Therefore a
-payload of `n` bytes permits at most `n` records. [`records_fuel` and
-`wireVisit_fuel`](RegScript/ReleaseBatch/Progress.lean) prove that
-giving either loop more iterations cannot change its answer, including
-on malformed inputs and failed calls.
+The [register shadow proof](RegScript/ReleaseShadow.lean) models the
+two register arrays, the complement of the return mask and the dirty
+bits. It starts with arbitrary scratch contents. Each write preserves
+the callee’s view and leaves the base registers equal to the result of
+applying `RESTORE` at that point. The proof works at the value level.
+The backing pointers and the ordering of stores in C still require
+separate justification.
 
-[`admitted_eq`](RegScript/CSource/Batch/Execution.lean) takes a successful
-frame read as its premise. The [executing header](RegScript/CSource/ExecRange/Dispatch.lean)
-supplies this fact about the original bytes. Replay rereads the frame
-metadata and streams its payload without another table check or record
-scan. `native_eq` combines the two passes for arbitrary inputs, including
-those rejected during admission. The [scratch-backed walk](RegScript/CSource/Batch/Walk.lean)
-applies the same imported batch return after replay. `leave_frame`
-shows that discarding the temporary cursor table leaves exactly the
-machine reply used by the ordinary execution path.
+In the [executable specification](RegScript/ReleaseBatch.lean),
+`replay_eq` compares streaming the same bytes with executing the
+decoded calls. The comparison includes failures and any unread
+suffix. Both paths use the same services for moving a cursor, reading
+a bank, debiting work, writing a register and calling a routine. Each
+record receives the state left by its predecessor.
 
-**Why does the largest batch suffice?** A visit starts at the first
-payload byte with its ages reset. It can call routines, but a routine
-cannot start a nested batch. Consecutive batches can therefore reuse
-the same prefix. For example, batches with three and five cursors need
-20 bytes even if an enclosing repeat executes them 256 times.
-
-1. A [complete scan](RegScript/CSource/Batch/Preflight.lean) computes
-   the peak cursor count across the entire program, including both
-   arms of each conditional. The [imported comparison and store](RegScript/CSource/Batch/Peak.lean)
-   update `d->max_cursors`. Lean proves that this update takes the
-   maximum of the previous count and the new table width. Each cursor
-   occupies four bytes.
-2. Lean [limits the scanner](RegScript/CSource/Batch/Limit.lean) to the
-   reserved space. The same program still scans.
-   [`replay_fits`](RegScript/CSource/Batch/Capacity.lean) recovers the
-   same bank IDs and frame end from the immutable input on the second
-   pass. The number of IDs fits the reserved count. Every arity
-   also fits in the fifteen named registers.
-3. The [physical walk](RegScript/CSource/Batch/Walk.lean) requires space
-   before replay. If the table were too large, the model would have no
-   next step. [`returned`](RegScript/CSource/Batch/Walk.lean) proves a
-   trace exists even on rejection. This check lives in Lean and adds
-   no branch to C.
-
-The [workspace proof](RegScript/CSource/Batch/Replay.lean) threads the
-reader and writable ages through the argument loop. A successful table
-lookup places all four [cursor bytes](RegScript/CSource/Batch/Memory.lean)
-inside the reserved prefix in either byte order. [`load_inside` and
-`replay_outside`](RegScript/CSource/Batch/Footprint.lean) show that
-with a fixed machine, the replay loop only observes cursor bytes
-from its scratch input. Successful cursor updates leave the
-surrounding bytes unchanged.
-
-Can the cursor store invalidate a pointer from `rs_deque_peek`?
-The [argument transfer](RegScript/CSource/Batch/Transfer.lean)
-follows the order in [`batch_argument`](../interpreter/verify.c).
-
-1. Save the bank pointer and length. Update the age at the selected
-   cursor. [`borrow_saved`](RegScript/CSource/Batch/Borrow.lean)
-   proves the pointer is still valid and the bytes agree with the
-   selected value. Every payload starts after the entire cursor prefix.
-2. Debit `1 + ⌈length / 8⌉` ticks. If payment succeeds, pass the saved
-   pointer to the imported cell writer. [`replay_named`](RegScript/CSource/Batch/Destination.lean)
-   uses the scanned arities to rule out a sixteenth argument, which
-   would otherwise address the stack.
-3. Compare the result with the [value service](RegScript/CSource/Batch/Services.lean).
-   [`receive_computed`](RegScript/CSource/Physical/Transfer.lean)
-   establishes equality of the entire register file and attached
-   allocation once the temporary input block is released. The proof
-   makes this comparison before separating the ages for the next
-   argument. Literal arguments still use immutable input bytes.
-
-What if a routine changes a bank while the caller still needs its
-cursor ages? [`Machine.memory`](RegScript/CSource/Physical/Shared.lean)
-uses the current ages from replay and the registers and bank bytes
-from the current machine. Reading, storing and resetting ages commute
-with assembling this memory. [`replay_shared`](RegScript/CSource/Batch/Shared.lean)
-lifts the comparison through every argument, call and visit.
-
-[`replayFrame`](RegScript/CSource/Batch/Walk.lean) takes the cursor
-base and capacity from the machine's reservation and starts with
-the assembled bytes. It returns both the machine and the reassembled
-memory. The proof compares both results with replay on separate
-cursor storage, including agreement on failure. `transfer_eq` connects
-the pointer and value loaders. `leave_frame` then discards the ages.
-Every visit resets the cursors it will use, even if the preceding
-batch selected a different number of banks.
-
-The [age calculation](RegScript/CSource/Batch/Age.lean) shifts the
-encoded 32-bit word before widening it. The largest possible positive
-delta is 2,147,483,647 and the most negative is −2,147,483,648.
-Even adding the largest unsigned 32-bit previous age fits in `int64_t`.
-`distance_eq` checks rejection of negative results and the conversion
-of nonnegative results for the lookup. Only a successful lookup
-justifies narrowing back to 32 bits. [`peek_bound`](RegScript/CSource/Batch/Replay.lean)
-uses the admitted bank's live count to prove that last step.
-
-The scan and replay are separate paths in C. The proof composes them
-on the same immutable bytes and observes success or failure and the
-successful result. On failure it discards intermediate state. The
-fixed statement patterns, helper effects, valid backing and separation
-of input and scratch storage still require review.
+The [decoder](RegScript/CSource/Batch/Decode.lean) checks the typed
+trees for the call driver, record and argument functions, shared
+cursor helper, directory layout and program entry. This result does
+not establish that the C pointers implement the abstract services.
+The [preflight](RegScript/CSource/Batch/Preflight.lean) returns the
+directory cursor count. The [capacity proof](RegScript/CSource/Batch/Capacity.lean)
+relates the scanned batch to those same bindings. The [arity proof](RegScript/DirectoryArity.lean)
+bounds both signature forms by the fifteen argument registers.
+The [transfer proof](RegScript/CSource/Batch/Transfer.lean) follows
+a borrowed bank value through the age update, debit and register copy.
+The [shared storage proof](RegScript/CSource/Batch/Shared.lean)
+compares the final memory and unread suffix. Callees may have changed
+both the banks and the cursor words. The [register projection](RegScript/CSource/Physical/Registers.lean)
+uses the return mask to select the result and saved register cells.
 
 ### What happens at a frame boundary?
 
@@ -2019,8 +2030,8 @@ The proofs assume 64-bit `size_t` and the declared structure layouts.
 machine state at the end of the loop, even on `INVALID`. A missing
 helper result cannot supply one. For a main span of at most 4,000,000
 bytes, [`preflight_trace`](RegScript/CSource/Batch/Preflight.lean) proves the
-scan returns a status and a cursor count. A complete scan gives the
-exact largest batch width. [`mainWalk`](RegScript/CSource/ExecRange/Invocation.lean)
+scan returns a status and the directory cursor count, even if no
+batch uses those cursors. [`mainWalk`](RegScript/CSource/ExecRange/Invocation.lean)
 then accounts for every step of execution under the successful scan
 premise. Its [`OnFrame` condition](RegScript/CSource/ExecRange/Header.lean)
 requires the reader to agree on live windows where the scanner can
@@ -2070,8 +2081,8 @@ uses the imported family comparison to choose a handler. On the base
 arm it passes the two unsigned arguments in their recovered order.
 On the policy arm [`sourcePolicy`](RegScript/ReleasePolicy.lean) reads
 the kind and `policyCall` routes it to `rs_policy_op`.
-For example, the prefix `b3 04` selects `P_ADD` (kind 4) and
-destination 3. Swapping the arguments would select `P_TRUTH` (kind 3)
+For example, the prefix `b5 04` selects `P_ADD` (kind 4) and
+destination 5. Swapping the arguments would select `P_SUB` (kind 5)
 and destination 4.
 The two routing proofs allow arbitrary handler results.
 [`sourceExecute_route`](RegScript/ReleaseOrdinary.lean) applies the
@@ -2103,39 +2114,30 @@ relate these returns to the physical readers. Clang also supplies
 the [marker comparisons and zero-destination switch](RegScript/CSource/Header/Predicates.lean).
 The switch labels use enum values resolved by Clang.
 
-A [direct call](RegScript/CSource/Header/Invoke.lean) checks the
-destination and definition flag before reading a ULEB32 ID. An ID
-equal to the routine count already fails. Scanning checks that bound
-and takes the short-circuit success path without calling the routine.
-During execution, [`call_bound`](RegScript/ReleaseControl/Admission.lean)
-supplies a proof that the ID names a slot. The call service receives
-that index and both live depths. `finish_eq` proves that the lookup
-is defined and the helper's reply is preserved. The index models
-the C descriptor address within the caller's directory.
+A [direct call](RegScript/CSource/Header/Invoke.lean) reads a
+one-byte routine ID and the arguments required by that directory
+entry. The headers `5c` and `5e` select `CLOBBER` and `RESTORE`.
+Only main can use `RESTORE`. A [batch](RegScript/CSource/Header/Batch.lean)
+contains one or more `CLOBBER` records and ends with `ff`. Each
+record inherits the enclosing ordinals and branch depth.
 
-A [batch](RegScript/CSource/Header/Batch.lean) needs room for one
-extra repeat. A failed guard skips the batch helper and selects the
-false side of the same [return expression](RegScript/CSource/Header/Outcome.lean).
-The [completion proofs](RegScript/CSource/Header/Completion.lean) use
-both return tags on the scan and execution paths. A scan can propagate
-a marker. Execution resumes only with a completed helper's state.
-The public proof checks dependencies on these results as well as
-on the imported guards and arguments.
+The [call checks](#why-can-a-batch-safely-replay-its-payload) compare
+resolved body positions, including those of aliases. A complete call
+to the same or a later body in a routine produces a success marker
+during scanning. The [completion proofs](RegScript/CSource/Header/Completion.lean)
+track both return tags. Execution resumes only after the helper
+returns a completed state.
 
-For a [bank](RegScript/CSource/Header/Bank.lean), rejecting destination
-15 is equivalent to requiring a register only because the header
-supplies a four-bit destination. The [operand decoder](RegScript/CSource/Header/BankRead.lean)
-recovers the two age exceptions separately from the explicit ID
-threshold. The [bank scan](RegScript/CSourceBankScan.lean) selects
-`scan_deque_op` by name. An explicit ID consumes one byte through
-`rs_take` with a null output pointer. After a successful skip the
-proof uses the original immutable byte to label the frame. This
-requires no extra read by C. The age check uses the updated reader.
-Only `0xff` calls `rs_uleb32` for a distance. The scanner can reject
-at each step, including when only the escape byte is present.
-`selected` establishes successful decoding before the first read.
-`HeaderCompletion.scan_eq` proves that the header's imported return
-expression preserves the frame or rejection from those reads.
+A [bank instruction](RegScript/CSource/Header/Bank.lean) requires a
+register destination, so the four-bit destination cannot be 15.
+The [operand decoder](RegScript/CSource/Header/BankRead.lean)
+distinguishes the short and explicit bank IDs. The [field reader](RegScript/CSource/Bank/ScanFields.lean)
+uses the resolved ID to check the cursor binding. Age mode `f8`
+reads two ULEB32 values for the selector and argument. Mode `ff`
+reads a ULEB32 distance, and `f0` through `f7` read one upper byte.
+The [scanner](RegScript/CSourceBankScan.lean) rejects a truncated
+operand. `HeaderCompletion.scan_eq` connects these reads to the
+header’s return expression.
 
 The [control arm](RegScript/CSource/Header/Control.lean) identifies
 the depth guards, reader arguments, charge operand and frame slots.
@@ -2145,11 +2147,15 @@ the new ordinal to zero. Widening before addition permits 256 visits.
 The [IF initializer](RegScript/CSource/Frame/Branch.lean) checks each
 arm against the remaining window before narrowing its end. Its decoder
 accepts the two supported Clang representations of `size_t` promotion.
-During execution only an empty condition and the single byte `01` are
-valid. Scanning enters the first arm without reading the condition.
+Scanning enters the first arm without reading the condition. Packed
+execution requires eight bytes for register and bank conditions. Zero
+vectors select the false arm. For other valid operands, any nonzero
+byte selects the true arm. The [mounted circuit](RegScript/Nano/Control/ConditionFrame.lean)
+copies the selector from instruction byte one and tests the live bytes
+using the [same rule](RegScript/Nano/Values/ValueTest.lean).
 C checks depth before reading operands. The [scanner model](RegScript/CSourceScanEngine.lean)
 can inspect immutable operands first. [`checkedStep_eq`](RegScript/CSource/Frame/Admission.lean)
-proves that checking depth as soon as the `50` or `b0 14` prefix
+proves that checking depth as soon as the `50` or `53` prefix
 is visible gives the same walk step, even with malformed lengths.
 The comparison omits the discarded cursor on rejection. The actual
 read traces can differ.
@@ -2292,6 +2298,15 @@ Adding that to the oldest slot gives 4, which wraps to slot 0. The
 destination therefore begins at the bank's base address. At age 3,
 C rejects before reading the source register or charging for the copy.
 
+For `PUSHFRONT`, bit 6 of the extended PUSH label selects the front
+and bit 7 remains part of the bank ID. For example, `0x41` selects
+bank 1 and `0xc1` selects 129, outside the 64-bank limit. The
+[mounted store](RegScript/Nano/Bank/Front.lean) indexes rows by age.
+A successful prepend writes the old live count as the new oldest
+age and increments the count. All previous ages retain their values.
+The [instruction proof](RegScript/Nano/Mounted/BankPush.lean) covers
+unavailable banks, full banks, width checks and the copy debit.
+
 Lean imports all eleven deque functions in [memory.c](../interpreter/memory.c).
 [BankSource](RegScript/BankSource.lean) checks
 the two instruction functions and the shared descriptors in both
@@ -2321,9 +2336,11 @@ selectors and the charge for a bank read.
    on a reverse index smaller than the ordinal.
 2. [`write_guard`](RegScript/CSource/Bank/Write.lean) proves the
    early rejection has the same result as the release evaluator's
-   later test. Decoding the age preserves the state. The late debit
-   on an invalid age affects only discarded state. The live-age test
-   licenses the cast to `uint32_t` and both subtractions. This proof
+   later test. Indexed ages preserve the state. A cursor move can
+   change an age, but `resolve_banks` proves it preserves the banks.
+   The late debit on an invalid age affects only discarded state.
+   The live-age test licenses the cast to `uint32_t` and both
+   subtractions. This proof
    compares results, leaving the cost of failed attempts outside it.
 3. [`index_iff` and `slot_iff`](RegScript/CSource/Bank/Address.lean)
    cover every expression in the two typed tree languages.
@@ -2351,10 +2368,10 @@ instructions for these functions.
 
 ### Does a slot fit in the allocation this program actually requested?
 
-The [allocation test](../interpreter/bank_allocation_test.c) needs ten
-bytes for two cursors and a two-byte array. The first eight bytes
-hold the cursors. Checking only that an array address is below
-520,000 would still allow a read at offset ten.
+The [allocation test](../interpreter/bank_allocation_test.c) requests
+two bytes for two one-byte slots. Its two 32-bit cursor ages occupy
+separate workspace. An access at offset two would be below the
+520,000-byte limit and already outside this allocation.
 
 The [physical entry](RegScript/CSource/Physical/Body.lean) takes the
 actual reservation returned after preflight. Every [machine state](RegScript/CSource/Physical/Effects.lean)
@@ -2367,25 +2384,30 @@ it before execution can continue, including inside a routine or batch.
   imported index and 32-bit product to the descriptor. [`slot_eq`](RegScript/CSource/Physical/Slot.lean)
   checks the two byte loads and unsigned length calculation for a
   variable slot. Fixed slots omit the header. The [shared memory](RegScript/CSource/Physical/Arena.lean)
-  places each payload after the cursor prefix. An empty payload can
-  start exactly at the end of the reservation.
+  starts the bank arena at the reservation base. For the implicit
+  queue, [`defaultView`](RegScript/CSourceDeclaredWorkspace.lean)
+  interleaves two length digits per slot with the payload for these
+  proofs. The allocation holds only the 520,000 payload bytes. The
+  separate 1,000 length words account for the other 2,000 view bytes.
 * [Peek and pop](RegScript/CSource/Physical/Read.lean) read the selected
   span. [Group capture](RegScript/CSource/Physical/Capture.lean) saves
   addresses and lengths in forward order. [`group_view`](RegScript/CSource/Physical/Segments.lean)
   checks the bytes of all those spans after shortening the bank.
 * [Push and replacement](RegScript/CSource/Physical/Publish.lean) use
   the [header stores and payload copy](RegScript/CSource/Physical/Store.lean).
-  Comparing just the bank suffix could miss a write into a cursor.
   [`store_shared`](RegScript/CSource/Physical/Footprint.lean) compares
-  every byte of the combined memory, including the prefix.
+  every byte of the register and bank view. [`memory_stable`](RegScript/CSource/Physical/Shared.lean)
+  proves that changing the separate cursor storage leaves this view
+  unchanged.
 
 ### Can the C code use an input pointer directly?
 
-The [reservation](RegScript/CSource/Batch/Memory.lean) establishes
-where the cursors and banks start. In block zero they follow the
-fifteen registers at byte 7,800. A separate allocation starts at byte
-zero in block one. The [register model](RegScript/CSource/Physical/Registers.lean)
-uses block two for temporary inputs.
+The [reservation](RegScript/CSource/Batch/Memory.lean) places the
+banks in block zero at byte 7,800, after the fifteen registers, or
+at byte zero in a separate allocation in block one. The
+[register model](RegScript/CSource/Physical/Registers.lean) uses
+block two for temporary inputs. The [cursor words](RegScript/CSource/Directory/Bounds.lean)
+occupy block three.
 
 * [`WRITE`, `PUSH` and `BWRITE`](RegScript/CSource/Physical/ToBank.lean)
   take the [pointer and length](RegScript/CSource/Physical/Input.lean)
@@ -2448,9 +2470,14 @@ give a sum of at most 33,280. Each intermediate LP64 addition is
 exact, even when the handler later rejects the preimage.
 
 [`hash_vector`](RegScript/CSource/Physical/Vector.lean) executes the
-operations recovered from the typed body. Zero width and width above
-32 fail before segment reads. An oversized preimage fails before
-debit. A successful digest precedes the two separate receipt updates
+packed branch recovered from the typed body. The [field reader](RegScript/ReleaseHashFields.lean)
+adds one to the low five bits to obtain a width from 1 through 32.
+The high three bits give an inline selector count from 1 through 7.
+Zero requests a second byte, which must be zero or greater than 7.
+The [bounded scanner](RegScript/CSource/Hash/Fields.lean) checks the
+selector extent. Execution passes the count directly to the segment
+loop and checks both selector and expanded span limits. An oversized
+preimage fails before the digest debit, after the segment debits. A successful digest precedes the two separate receipt updates
 and the write of the requested prefix. [`Digest.digest`](RegScript/CSource/Hash/Digest.lean)
 checks the null test and the arguments loaded on the call path. A
 missing provider returns false. The release proofs supply a provider
@@ -2717,8 +2744,13 @@ operators and calls, and the host digest contract.
 
 ### How does the physical machine compare with the specification?
 
-[`run_deque_program`](RegScript/CSource/Directory/Control.lean) has
-two calls to `walk`. The [physical body](RegScript/CSource/Physical/Body.lean)
+The current [wrapper](RegScript/CSource/Directory/Plan.lean) scans
+main with `walk`, clears the declared ages in the stack order array and
+executes with `run_deque_main`. Its allocation request covers the memory
+slots alone. [`cursor_storage`](RegScript/CSource/Directory/CursorStorage.lean)
+establishes the separate bounds.
+
+The [physical body](RegScript/CSource/Physical/Body.lean)
 uses the imported tests to decide whether a scan returns early,
 rejects, or proceeds to allocation. The [main walk](RegScript/CSource/ExecRange/Declared.lean)
 uses the completion test on the execution status. On completion the
@@ -2738,27 +2770,27 @@ The [storage statements](RegScript/CSource/Directory/Storage.lean)
 select resident cells, `malloc` or `calloc`. For the release workspace
 of 15 to 1,015 slots of 520 bytes each,
 [`storage_bounds`](RegScript/CSource/Directory/Bounds.lean) shows the
-offsets fit and the combined cursor and bank request is at most
+offsets fit and the bank request is at most
 520,000 bytes. An allocation request is positive. When the wrapper
 uses the existing payload, the span fits after the 15 registers.
 The end offset including the host's payload offset is bounded by the
 byte count passed to `malloc` by the imported constructor.
 [`cursor_bounds`](RegScript/CSource/Directory/Bounds.lean) locates each
-cursor byte in that payload after the registers or in the separate
-allocation before the banks. The [bank span proofs](#does-a-slot-fit-in-the-allocation-this-program-actually-requested)
-use the same placement for the remaining bytes.
+cursor byte in the workspace order array and proves its block differs
+from the one used for bank storage. The [bank span proofs](#does-a-slot-fit-in-the-allocation-this-program-actually-requested)
+bound offsets relative to the selected bank base.
 
 [`reserve_bank` and `reserve_table`](RegScript/CSource/Batch/Memory.lean)
-relate the cursor and bank views, including failure of the allocation.
+relate the bank reservation to the table view, including allocation failure.
 On success, the actual bank bytes already provide the fresh table.
 [`array_zero`](RegScript/CSourceDeclaredWorkspace.lean) uses the
 imported `calloc` choice to prove that fact for a live array.
 The [request rule](RegScript/CSource/Batch/Request.lean) computes
-`4 * peak_cursors + bank_bytes`. An ordinary bank uses resident
+the bank size alone. An ordinary bank uses resident
 storage through exact capacity. One byte over requires `malloc`.
 Any live array requires `calloc` even if there is room. The
 [physical proof](RegScript/CSource/Physical/Demand.lean) checks
-admission, scan completion and the peak before identifying a denied
+admission and scan completion before identifying a denied
 request. Early rejection and a scan success marker both skip it.
 Every denied request has a size from 1 through 520,000 bytes and
 a null allocator reply at that size.
@@ -2783,7 +2815,7 @@ result can depend on several kinds of source check.
 | [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | The imported loops supply bank layout, initial counts, lengths and alias copies. The wrapper supplies both the storage guard and allocator choice. `reserve_table` checks the resulting bytes. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
 | [Control flow](RegScript/CSourceDriver.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the C generator. The [evaluator](RegScript/CSource/Walk/Evaluation.lean) runs the recovered step body. | Review the interpretation of typed operations, helper effects and slot backing. |
 | [Bank access](#how-does-a-bank-write-reach-a-byte-range) | The recovered instruction, selector, ring and slot programs determine which bytes are read or overwritten and when to debit. | Review the fixed statement semantics, pointer backing, initialized lengths and aliasing during a copy. |
-| [Batch calls](#why-can-a-batch-safely-replay-its-payload) | Three imported functions supply one rule set. `checked_eq` proves admission and `native_eq` relates the charges, argument reads and visits to the decoded schedule. | Review cursor backing, service effects, saved ordinals and the mapping of bank ages to live cells. |
+| [Batch calls](#why-can-a-batch-safely-replay-its-payload) | `replay_eq` relates the wire replay and decoded schedule under shared services. | Review cursor backing, service effects, saved ordinals and the mapping of bank ages to live cells. |
 | [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | The [joint decoder](RegScript/CSource/Header/Program.lean) checks the imported header, including all instruction arms. | Review the interpretation of fixed statement patterns, the physical reader, helper effects and the projection of discarded states. |
 | [Frame entry](RegScript/CSourceExecuteControlEnter.lean) and [charging](RegScript/CSourceCharge.lean) | Imported trees supply the visit count, arm limits, condition check, fee expression and counter operations. | Review the frame and machine layouts, caller-provided storage and the correspondence between service arguments and live memory. |
 | [Base and hash routing](RegScript/CSource/Dispatch/Base.lean) | `switch_projection` checks both switch bodies. The routing proofs cover every four-bit selector. | Inspect the enum values, argument order and the effects of each helper. |

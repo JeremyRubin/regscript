@@ -36,6 +36,7 @@ structure BankTable (w : ReleaseDirectory.Wire) (s : Registers cap) (first k : N
   cursor : val t position=res.2.2
   used : val t arena=res.2.1
   count : t.word banks=s.word banks
+  routineCount : t.word routines=s.word routines
   length : res.1.length=k
   before : ∀ i : Fin 64, i.val<first → descriptorAt t i=descriptorAt s i
   rows : ∀ i : Fin 64, first≤i.val → i.val<first+k → res.1[i.val-first]?=some (descriptorAt t i)
@@ -61,7 +62,7 @@ theorem bank_table (w : ReleaseDirectory.Wire) (k first : Nat) (s : Registers ca
       (DirectoryPosition.banks w k (val s arena) (val s position)) := by
   induction k generalizing first s with
   | zero =>
-    exact .some ⟨input,rfl,rfl,rfl,rfl,fun _ _ => rfl,fun _ lo hi => by omega⟩
+    exact .some ⟨input,rfl,rfl,rfl,rfl,rfl,fun _ _ => rfl,fun _ lo hi => by omega⟩
   | succ k ih =>
     rw [List.range'_succ,List.foldlM_cons,source_cons]
     have index : first<64 := by omega
@@ -69,14 +70,14 @@ theorem bank_table (w : ReleaseDirectory.Wire) (k first : Nat) (s : Registers ca
     apply andThen (P := BankChange w s ⟨first,index⟩) (by simpa only [bankIndex,dif_pos index] using first_) _ _
     intro t tuple step
     obtain ⟨b,used,pos⟩ := tuple
-    obtain ⟨mem,pc,arena_,count,slot,others⟩ := step
+    obtain ⟨mem,pc,arena_,count,rc,slot,others⟩ := step
     have tail := ih (first+1) t mem (by omega)
     rw [pc,arena_] at tail
     apply correspondence tail
     intro u rest agree
     obtain ⟨bs,last,endPos⟩ := rest
-    obtain ⟨back,pc2,area2,count2,len,before,stored⟩ := agree
-    refine ⟨back,pc2,area2,count2.trans count,congrArg Nat.succ len,?_,?_⟩
+    obtain ⟨back,pc2,area2,count2,rc2,len,before,stored⟩ := agree
+    refine ⟨back,pc2,area2,count2.trans count,rc2.trans rc,congrArg Nat.succ len,?_,?_⟩
     · intro j old
       exact (before j (by omega)).trans (others j (by intro eq; have h : j.val=first := congrArg Fin.val eq; omega))
     · intro j lo hi

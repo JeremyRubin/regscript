@@ -8,13 +8,13 @@ from winternitz import ChainBatch
 def fors_depth(count, body, tail):
     if len(body) != 3 or len(tail) < 3 or tail[1][0] != "REPEAT" or not is_hypertree(tail[1][2], tail[2:]):
         return None
-    if tail[0][:2] != ("HASH", ["r13", "16", "r2", "b0", "r9", "b4", "r10", "z8", f"pop(b0):{count}"]):
+    if tail[0][:2] != ("HASH", ["r13", "16", "r2", "b0", "r9", "b4", "r10", "z8", f"pop(m0):{count}"]):
         return None
     for height in (12, 13):
         if [(op, args) for op, args, _, _ in body] == [
             ("SLICE", ["r12", "bits[i]", "r8", "0", str(height), "2"]),
             ("JOIN_BITS", ["r12", "i", "r12", str(height), "4"]),
-            ("PATH", ["push(b0)", "r11", "r12", f"leaf:{height}", "4:16", "witness"]),
+            ("PATH", ["push(m0)", "r11", "r12", f"leaf:{height}", "4:16", "witness"]),
         ] and count * height <= 192:
             return height
     return None
@@ -82,11 +82,11 @@ def is_hypertree(body, tail):
         return False
     chain, key, tree = paths[lines[0]]
     if lines[1:] != [
-        "DIGITS r12 r13 0 4 32", "SUM_ABS r0 r12 15 2", "DIGITS r0 r0 4 4 3",
-        "JOIN r12 r12 r0", "REPEAT 34", f"HASH r13 16 {key} pop(b0):35", f"JOIN r11 {tree}",
+        "DIGITS r12 r13 0 4 32", "REDUCE L1 r0 r12 15 2", "DIGITS r0 r0 4 4 3",
+        "JOIN r12 r12 r0", "REPEAT 34", f"HASH r13 16 {key} pop(m0):35", f"JOIN r11 {tree}",
         "PATH r13 r11 r10 node:9 4:16 r13", "SLICE r10 bits r9 55 9 4", "SLICE r9 bits r9 0 55 8",
     ] or [" ".join([op, *args]) for op, args, _, _ in body[5][2]] != [
-        "SLICE r0 bytes[i] r12 0 1 1", "READ r6 16", f"CHAIN push(b0) r6 r0 15 4:16 {chain} i",
+        "SLICE r0 bytes[i] r12 0 1 1", "READ r6 16", f"CHAIN push(m0) r6 r0 15 4:16 {chain} i",
     ]:
         return False
     # These continuations consume just the root and, in compact SLH, the

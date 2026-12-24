@@ -15,7 +15,7 @@
 One Schnorr instruction can check signatures on secp256k1, NIST P-521,
 or a curve whose parameters appear in the committed program. The check
 takes the public key’s x-coordinate and a 32-byte message. The fixed-key
-P-521 example uses an 85-byte program and a 132-byte signature. It costs
+P-521 example uses an 82-byte program and a 132-byte signature. It costs
 3,050 ticks with the named curve. The same check with explicit P-521
 parameters costs 80,271 ticks under the generic arithmetic tariff.
 
@@ -44,25 +44,25 @@ encoding, CompactSize, booleans and dispatch charges follow the base BIP.
 
 | Instruction | Wire encoding |
 | --- | --- |
-| Load a registered curve | `b0 23 00 CompactSize(id)` |
-| Load explicit parameters | `b0 23 w p a b Gx Gy n` |
+| Load a registered curve | `55 00 CompactSize(id)` |
+| Load explicit parameters | `55 w p a b Gx Gy n` |
 | `BIP340SCHNORR key signature message` | `bD 24 key signature message` |
 
 Each input starts with its own curve register `C` holding registry ID 1.
 Only an executed load replaces it. Its value persists across conditionals
 and loop iterations, including across routine calls. The three signature operands are scalar source
-selectors. The header destination receives the boolean result.
+selectors. The header destination receives the eight-byte boolean
+word, `word(1)` for a valid signature and `word(0)` for false.
 
 ### Load and structural scan
 
 For a numbered load, read an unsigned 64-bit CompactSize in its shortest
 encoding. An unassigned ID is a `SUCCESS` marker. When the scan finds
-one in main, it accepts the leaf immediately, even inside a branch or
-loop body. When it finds one in a routine, it rejects the leaf. Reject
-a malformed CompactSize when the scan reaches it.
+one in a routine or main, it accepts the whole leaf immediately, even
+in an unused routine, an unselected branch or a loop body. Reject a
+malformed CompactSize when the scan reaches it.
 An executed load of an assigned ID selects that entry and its charge.
-The complete headers `b1 23` through `bf 23` are themselves success
-markers. Wallets must treat reserved encodings and IDs as unavailable.
+Wallets must treat reserved encodings and IDs as unavailable.
 The host still authenticates the selected leaf and enforces its outer
 witness rules. [Structural scan](register-script.md#scan-for-success)
 
@@ -192,8 +192,9 @@ allowance requires separate consensus analysis. [Deployment](register-script.md#
 
 ## Verification
 
-Lean checks the source-linked `LOADCURVE` and `BIP340SCHNORR`
-handlers against the VM rules, including operand lengths, work debits,
+The linked interpreter and proofs use the earlier `b0 23` load header.
+Lean checks those `LOADCURVE` and `BIP340SCHNORR` handlers against
+the corresponding VM rules, including operand lengths, work debits,
 curve selection, and destination writes. The handler proof assumes
 the host curve provider satisfies its contract. The native adapter
 proof checks how the verifier routes a request and leaves the
@@ -210,23 +211,29 @@ differential tests.
 
 ## Reference implementation and test vectors
 
-| Signed depth-one spend | Program bytes | Signature bytes | Ticks spent | Contribution, CU | Transaction weight |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| secp256k1, ID 0 | 53 | 64 | 242 | 318 (default) | 532 WU |
-| secp256k1, explicit parameters | 246 | 64 | 10,147 | 2,537 | 725 WU |
-| P-521, initial selection | 85 | 132 | 3,050 | 763 | 632 WU |
-| P-521, ID 1 | 89 | 132 | 3,052 | 763 | 636 WU |
-| P-521, explicit parameters | 485 | 132 | 80,271 | 20,068 | 1,034 WU |
-| Finney-384, explicit parameters | 358 | 96 | 30,511 | 7,628 | 871 WU |
+These figures apply the instruction layouts above to the six depth-one
+examples. They keep the signature lengths and explicit contributions
+fixed and use the raw program in each witness.
 
-Each program declares zero memory regions and zero routines. The named secp256k1
-spend uses the default contribution. The other five commit their compute
-in the directory. All six omit the annex. The initial P-521 example
-has a 254-byte witness and leaves two ticks from its 763 CU reservation.
-From `demo`, run
-`python3 -B -m curves.run default-p521` to sign the current depth-one
-self-transfer and replay its signature, transaction digest, program and
-witness. The same generator supplies all six signed browser examples.
+| Depth-one spend | Program bytes | Signature bytes | Ticks spent | Contribution, CU | Transaction weight |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| secp256k1, ID 0 | 49 | 64 | 242 | 314 (default) | 528 WU |
+| secp256k1, explicit parameters | 242 | 64 | 10,147 | 2,537 | 721 WU |
+| P-521, initial selection | 82 | 132 | 3,050 | 763 | 629 WU |
+| P-521, ID 1 | 85 | 132 | 3,051 | 763 | 632 WU |
+| P-521, explicit parameters | 481 | 132 | 80,271 | 20,068 | 1,030 WU |
+| Finney-384, explicit parameters | 354 | 96 | 30,511 | 7,628 | 867 WU |
+
+Each program uses the default memory layout and declares no routines.
+The named secp256k1 spend uses the default contribution. The other
+five commit their compute in the directory. All six omit the annex.
+The initial P-521 example has a 251-byte witness and leaves two ticks
+from its 763 CU reservation.
+
+The signed browser examples use the preceding draft's bytecode. From
+`demo`, run `python3 -B -m curves.run default-p521` to sign and
+replay the self-transfer with that encoding. Changing the program
+changes the TapLeaf hash and requires a new signature.
 [Curve spend runner](demo/curves/run.py) · [Browser examples](web/wasm/policy_samples.py) · [Reference verifier](demo/curves/schnorr.py)
 
 For the historical `0xe8` calibration, run

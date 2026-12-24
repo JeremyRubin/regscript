@@ -137,7 +137,7 @@ def presented (decoder : Decoder)
       schnorr := crypto.schnorr, sighash := AllSighash.evaluate tx idx e.leaf e.annex
       lockTime := tx.lockTime, sequence := input.sequence, version := tx.version.toNat }
     let host : ReleaseMachine.Host := {
-      context := ctx, domain, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
+      context := ctx, program := e.program, domain, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
     return verify host (stream :: e.program :: tail) item.length).getD CSource.ReleasePublic.zero
 
 theorem presented_eq (decoder : Decoder) (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)

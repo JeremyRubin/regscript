@@ -37,13 +37,13 @@ theorem File.receive_digest (f : File) (b : BatchCursor.Storage) (r : Register)
 and payload stores all stay in the bank allocation. -/
 def File.storeDigest (f : File) (b : BatchCursor.Storage) (bankBytes : Nat) (a : Arena)
     (d : Descriptor) (forward : Nat) (c : Cache) (i : Fin 7) : Arena :=
-  let origin := b.origin.add (4*b.slots)
+  let origin := b.origin
   let m := (f.argument c.image).shared b bankBytes a
   let next := BankMemmove.copy m.byte (origin.add (slotStart d forward)) d.shape (digestPtr i) program.width
   fun k => if k < bankBytes then BankMemmove.arena next origin k else a k
 
 theorem File.store_digest (f : File) (b : BatchCursor.Storage) (valid : t.valid)
-    (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000)
+    (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000)
     {d : Descriptor} (member : d ∈ t.banks) {forward : Nat} (live : forward ≤ d.shape.capacity)
     (c : Cache) (i : Fin 7) (size : (c.slots i).val.length ≤ d.shape.width) :
     f.storeDigest b bankBytes t.arena d forward c i =

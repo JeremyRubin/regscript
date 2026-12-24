@@ -71,4 +71,24 @@ theorem rs_base_op_source :
     cTree! "values.c" "rs_base_op" ["-D_FORTIFY_SOURCE=0"] =
       rsBaseOp.tree false := rfl
 
+theorem rs_packed_slice_source :
+    cTree! "values.c" "rs_packed_slice" ["-D_FORTIFY_SOURCE=0"] =
+      rsPackedSlice.tree false := rfl
+
+theorem reduce_bytes_source :
+    cTree! "values.c" "reduce_bytes" ["-D_FORTIFY_SOURCE=0"] =
+      reduceBytes.tree false := rfl
+
+theorem rs_slice_fields_source :
+    cTree! "values.c" "rs_slice_fields" ["-D_FORTIFY_SOURCE=0"] =
+      rsSliceFields.tree false := rfl
+
+theorem rs_hash_fields_source :
+    cTree! "values.c" "rs_hash_fields" ["-D_FORTIFY_SOURCE=0"] =
+      rsHashFields.tree false := rfl
+
+theorem rs_equality_field_source :
+    cTree! "values.c" "rs_equality_field" ["-D_FORTIFY_SOURCE=0"] =
+      rsEqualityField.tree false := rfl
+
 end RegScript.RestrictedC.Verifier.Value

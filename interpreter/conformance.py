@@ -287,6 +287,7 @@ class Differential:
 
 def host_contract_tests(vm):
     """Check the host/VM failure boundary without invoking the Python VM."""
+    from register_encoding import constant, hash_segments, verify_equal
     from register_policy import PolicyOp
     from register_vm import policy_const, policy_op
 
@@ -302,19 +303,16 @@ def host_contract_tests(vm):
     class HostContractTests(unittest.TestCase):
         def test_zero_filled_arrays_on_reused_workspace(self):
             from register_deque import ARRAY_FLAG, BankOp, bank_op, deque_program
-            from register_fips205 import emit
-            from register_vm import Op
-
             verifier = Verifier()
             verifier.authenticate = Authenticate(lambda *_: True)
             shape = [(2, 2), (522, 2)]
-            dirty = (policy_const(0, b"xy") + bank_op(BankOp.PUSH, 0, 0) * 2
+            dirty = (constant(0, b"xy") + bank_op(BankOp.PUSH, 0, 0) * 2
                      + bank_op(BankOp.PUSH, 1, 0) * 2)
             self.assertTrue(execute(deque_program(shape, dirty), verifier, control=b"\xdb"))
             arrays = [(ARRAY_FLAG + width, capacity) for width, capacity in shape]
-            check = (bank_op(BankOp.READ, 0, 0, 1) + emit(Op.VERIFY_EQUAL, 0, 0xff, 2, 0, 0)
-                     + bank_op(BankOp.READ, 1, 0, 0) + emit(Op.VERIFY_EQUAL, 0, 0xff, 0))
-            dirty_again = policy_const(0, b"xy") + bank_op(BankOp.BWRITE, 0, 0, 1) + bank_op(BankOp.BWRITE, 1, 0, 0)
+            check = (bank_op(BankOp.READ, 0, 0, 1) + verify_equal(0, bytes(2))
+                     + bank_op(BankOp.READ, 1, 0, 0) + verify_equal(0, b""))
+            dirty_again = constant(0, b"xy") + bank_op(BankOp.BWRITE, 0, 0, 1) + bank_op(BankOp.BWRITE, 1, 0, 0)
             self.assertTrue(execute(deque_program(arrays, check + dirty_again), verifier, control=b"\xdb"))
             self.assertTrue(execute(deque_program(arrays, check), verifier, control=b"\xdb"))
 
@@ -328,16 +326,15 @@ def host_contract_tests(vm):
                 return python_digest(None, kind, parts, count, output)
 
             verifier.digest = Digest(digest)
-            # Empty bank/routine tables, then HASH256 r0 r0. None of its
-            # callbacks may run if the scan ends at a marker or invalid opcode.
-            prefix = bytes.fromhex("00 00 b0 0e 00")
-            for kind in (0x0c, 0x0d, 0x0f, *range(0x16, 0x1c)):
+            # A marker anywhere in the program must suppress the earlier HASH.
+            prefix = bytes([0]) + hash_segments(0, 32, 0x10)
+            for kind in (3, *range(0x0d, 0x15), *range(0x18, 0x24)):
                 for dst in range(16):
                     marker = bytes((0xb0 + dst, kind))
                     self.assertTrue(execute(prefix + marker, verifier, control=b"\xdb"))
             self.assertEqual(digest_calls, [])
             self.assertTrue(execute(prefix, verifier, control=b"\xdb"))
-            self.assertEqual(digest_calls, [0, 0])
+            self.assertEqual(digest_calls, [0])
 
         def test_chain_and_path_precharge_before_native_callbacks(self):
             calls = []
@@ -355,8 +352,8 @@ def host_contract_tests(vm):
             verifier.authenticate = Authenticate(lambda *_: True)
             verifier.digest = Digest(digest)
             # READ 16 bytes, then CHAIN three rounds. PATH hashes only a leaf.
-            chain_program = bytes.fromhex("00 00 01 10 e2 01 11 04 0f 00")
-            path_program = bytes.fromhex("00 00 70 20 10 80 1f ff")
+            chain_program = bytes.fromhex("00 01 10 e2 01 11 04 0f 00")
+            path_program = bytes.fromhex("00 70 20 10 80 1f ff")
             for program, stream, ticks, backend, expected in (
                 (chain_program, bytes(16), 9, Chain(chain), ["chain"]),
                 (chain_program, bytes(16), 9, Chain(), ["digest"] * 3),
@@ -418,17 +415,17 @@ def host_contract_tests(vm):
         def test_declared_deque_example_and_workspace_reuse(self):
             from fips205_spend import make_p2mr_transaction
 
-            program = bytes.fromhex("01 01 02 01 02 b0 50 "
-                                    "b0 15 11 b0 3f 00 b0 15 12 b0 3f 00 b0 15 13 b0 3f 00 "
-                                    "b1 80 c1 ff 01 02")
+            program = bytes.fromhex("09 01 02 20 b0 50 "
+                                    "b0 15 11 5c 00 b0 15 12 5c 00 b0 15 13 5c 00 "
+                                    "b1 80 c1 81 02")
             tx = make_p2mr_transaction(program, leaf_version=register_vm.DEQUE_LEAF_VERSION, sibling_hash=None)
             host = Host(tx.context)
             verifier = Verifier()
             verifier.authenticate = host.callback(Authenticate, host.authenticate)
             verifier.digest = vm.digest or Digest(python_digest)
             result = Result()
-            for data, expected in ((b"", (True, 25, 775, 11)), (b"x", (False, 0, 0, 0)),
-                                   (b"", (True, 25, 775, 11))):
+            for data, expected in ((b"", (True, 25, 755, 11)), (b"x", (False, 0, 0, 0)),
+                                   (b"", (True, 25, 755, 11))):
                 wire = (Span * 3)(Span.of(data), Span.of(program), Span.of(tx.control_block))
                 ok = vm.verify(verifier, wire, C.byref(result))
                 self.assertIsNone(host.error)
@@ -473,7 +470,7 @@ def host_contract_tests(vm):
                                                     C.byref(ticks), C.byref(result)))
             self.assertIsNone(host.error)
             self.assertEqual((result.spent, result.remaining, ticks.value),
-                             (8743, 4 * reservation - 8743, 4 * reservation - 8743))
+                             (8238, 4 * reservation - 8238, 4 * reservation - 8238))
             items[2] = Span.of(bytes([tx.control_block[0]]) + bytes(32))
             self.assertFalse(vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), items, 3, len(item),
                                                      C.byref(ticks), C.byref(result)))
@@ -537,8 +534,8 @@ def host_contract_tests(vm):
                 body += b"".join(emit(Op.SIGHASH, STACK_DEST, flag) for flag in flags)
                 for i, flag in reversed(list(enumerate(flags))):
                     body += bank_op(BankOp.POP, 0, 7)
-                    body += emit(Op.VERIFY_EQUAL, 7, i)
-                    body += emit(Op.VERIFY_EQUAL, i, 0xff, 32) + row(flag, site)
+                    body += verify_equal(7, i)
+                    body += verify_equal(i, row(flag, site))
             program = deque_program([(MAX_ITEM + 32, len(flags))], body)
             self.assertTrue(execute(program, verifier, control=b"\xdb"))
             self.assertEqual(calls, [(flag, site) for flag in flags])

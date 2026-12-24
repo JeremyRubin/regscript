@@ -36,7 +36,7 @@ private theorem branch (d : Depth) (cond : UInt8) (yes no cs rev : List Instr) :
 depth visits exactly the original tree or rejects at a lexical boundary.
 This includes untaken IF arms and the frame of an empty child interval. -/
 private theorem scan (rd shared : Reader)
-    (same : ∀ pc len i j, rd pc len i ≠ .invalid → shared pc len j=rd pc len i)
+    (same : ∀ pc len i j, rd pc len i ≠ .invalid → rd pc len i ≠ .marker → shared pc len j=rd pc len i)
     (fuel pc len : Nat) (inner : Depth) (rev code : List Instr)
     (admitted : range rd true fuel pc len inner rev = .code code) :
     ∃ cs, code=rev.reverse++cs ∧ ∀ (outer : Depth), fits outer → ∀ prior,
@@ -59,7 +59,7 @@ private theorem scan (rd shared : Reader)
         obtain ⟨cs,parts,rest⟩ := ih _ _ _ _ _ admitted
         refine ⟨.atom pc a::cs,by simpa using parts,?_⟩
         intro outer fit prior
-        rw [range,same pc (n+1) inner.loops outer.loops (by simp [tok]),tok]
+        rw [range,same pc (n+1) inner.loops outer.loops (by simp [tok]) (by simp [tok]),tok]
         exact (rest outer fit _).trans (atom ..)
       | loop last w =>
         simp only [tok] at admitted
@@ -75,7 +75,7 @@ private theorem scan (rd shared : Reader)
             obtain ⟨cs,parts,rest⟩ := ih _ _ _ _ _ admitted
             refine ⟨.loop last w xs::cs,by simpa using parts,?_⟩
             intro outer fit prior
-            rw [range,same pc (n+1) inner.loops outer.loops (by simp [tok]),tok,loop]
+            rw [range,same pc (n+1) inner.loops outer.loops (by simp [tok]) (by simp [tok]),tok,loop]
             dsimp only
             by_cases room : outer.loops<RoutineDepth.repeatLimit
             · have ok : fits {outer with loops:=outer.loops+1} := by exact decide_eq_true (And.intro (Nat.succ_le_of_lt room) ((of_decide_eq_true fit).2))
@@ -105,7 +105,7 @@ private theorem scan (rd shared : Reader)
               obtain ⟨cs,parts,rest⟩ := ih _ _ _ _ _ admitted
               refine ⟨.branch cond ys ns::cs,by simpa using parts,?_⟩
               intro outer fit prior
-              rw [range,same pc (n+1) inner.loops outer.loops (by simp [tok]),tok,branch]
+              rw [range,same pc (n+1) inner.loops outer.loops (by simp [tok]) (by simp [tok]),tok,branch]
               dsimp only
               by_cases room : outer.branches<RoutineDepth.conditionalLimit
               · have ok : fits {outer with branches:=outer.branches+1} := by exact decide_eq_true (And.intro ((of_decide_eq_true fit).1) (Nat.succ_le_of_lt room))
@@ -154,14 +154,14 @@ private theorem valid_iff (outer : Depth) (cs : List Instr) (ok : fits outer) :
 /-- The shared main-mode table returns the admitted definition at the
 caller's lexical depth exactly when the release peak fits. -/
 theorem shared (d : Directory) (program : Bytes) (pc len : Nat) (depth : Depth) (code : List Instr)
-    (admitted : range (source d true program) true len pc len ⟨0,0⟩ []=.code code)
+    (admitted : range (source d (some pc) program) true len pc len ⟨0,0⟩ []=.code code)
     (cap : depth.loops≤RoutineDepth.repeatLimit ∧ depth.branches≤RoutineDepth.conditionalLimit) :
-    range (source d false program) false len pc len depth [] =
+    range (source d none program) false len pc len depth [] =
       let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
       if peak.loops+depth.loops≤RoutineDepth.repeatLimit ∧ peak.branches+depth.branches≤RoutineDepth.conditionalLimit
         then .code code else .invalid := by
   have ok : fits depth := decide_eq_true cap
-  obtain ⟨cs,parts,forward⟩ := scan _ _ (RoutineTape.token_eq d program) _ _ _ _ _ _ admitted
+  obtain ⟨cs,parts,forward⟩ := scan _ _ (RoutineTape.token_eq d program pc) _ _ _ _ _ _ admitted
   simp only [List.reverse_nil,List.nil_append] at parts
   subst cs
   rw [forward depth ok]
@@ -172,14 +172,14 @@ theorem shared (d : Directory) (program : Bytes) (pc len : Nat) (depth : Depth) 
 
 theorem check_eq (d : Directory) (program : Bytes) (pc len : Nat) (depth : Depth)
     (dst : Layout (ProgramFrame.size n) m) (f : Frame m) (code : List Instr)
-    (admitted : range (source d true program) true len pc len ⟨0,0⟩ [] = .code code)
+    (admitted : range (source d (some pc) program) true len pc len ⟨0,0⟩ [] = .code code)
     (inside : pc+len≤n) (cap : depth.loops≤RoutineDepth.repeatLimit ∧ depth.branches≤RoutineDepth.conditionalLimit)
-    (table : dst.get f = ProgramFrame.inputFrame n (source d false program) false) :
+    (table : dst.get f = ProgramFrame.inputFrame n (source d none program) false) :
     run (ProgramFrame.checkDepth n pc len depth dst) f =
       let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
       if peak.loops+depth.loops≤RoutineDepth.repeatLimit ∧ peak.branches+depth.branches≤RoutineDepth.conditionalLimit
         then some f else none := by
-  rw [ProgramFrame.checkDepth_eq _ _ _ _ _ _ _ _ (source_fits d false program) table,
+  rw [ProgramFrame.checkDepth_eq _ _ _ _ _ _ _ _ (source_fits d none program) table,
     if_pos (And.intro inside cap),shared d program pc len depth code admitted cap]
   dsimp only
   by_cases h : (RoutineDepth.bounds (traceList ⟨0,0⟩ code)).loops+depth.loops≤RoutineDepth.repeatLimit ∧

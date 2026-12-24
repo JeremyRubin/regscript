@@ -1,7 +1,8 @@
+import RegScript.ReleaseSliceExecution
 import RegScript.CSource.Header.Execution
 import RegScript.CSource.Site.Cache
 import RegScript.CSourceReleaseEffects
-import RegScript.CSource.Policy.Arithmetic
+import RegScript.ReleaseProduct
 import RegScript.CSource.Policy.Conversions
 import RegScript.CSource.Dispatch.Policy
 import RegScript.CSourceValueOperations
@@ -15,6 +16,8 @@ open VM CSource
 /-- Named and explicit curves may have different callback implementations. -/
 structure Host where
   context : VM.Context
+  /-- The complete decoded leaf, shared by main and all callees. -/
+  program : Bytes
   domain : Nat → Bytes → Bool := VM.validDomain
   schnorr : VM.Domain → Bytes → Bytes → Bytes → Option Bool
 
@@ -35,7 +38,7 @@ def curve (fromC : Bool) (host : Host) : Op Unit := do
 
 def finishSignature (dst cost : Nat) (verdict : Unit → Option Bool) : Op Unit := do
   debit cost
-  write dst (boolValue (← liftM (verdict ())))
+  write dst (ReleaseWords.predicate (← liftM (verdict ())))
 
 def signature (fromC : Bool) (host : Host) (dst : Nat) (d : Domain) (pk sig msg : Bytes) : Op Unit :=
   if fromC then fun s =>
@@ -128,7 +131,12 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     guard (n ≤ 520)
     debit (units n)
     (ReleaseEffects.choose fromC ords.head?).write dst (← if inline then ReleaseEffects.takeCode fromC n else (ReleaseEffects.choose fromC ords.head?).takeStream n)
-  | .size => do (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.word (← input fromC ords).length)
+  | .size => do
+    let io := ReleaseEffects.choose fromC ords.head?
+    let sel ← io.codeByte
+    let n ← if sel = 0x0f then pure host.program.length else do
+      pure (← io.source sel).length
+    io.write dst (ReleaseWords.word n)
   | .move => do
     let a ← input fromC ords
     debit (units a.length)
@@ -140,22 +148,22 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     let a ← input fromC ords
     let b ← input fromC ords
     debit (units (max a.length b.length))
-    (ReleaseEffects.choose fromC ords.head?).write dst (boolValue (a == b))
+    (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.predicate (a == b))
   | .binaryTruth => do
     let a ← input fromC ords
     let b ← input fromC ords
     debit (units (a.length+b.length))
-    let truth := if fromC then TruthValue.truth else scriptTruthy
+    let truth := if fromC then TruthValue.packed else ReleaseWords.truth
     let both := if fromC then ReleaseRoute.Test.conjunction.matchesKind op else op == 0x08
-    (ReleaseEffects.choose fromC ords.head?).write dst (boolValue (if both then truth a && truth b else truth a || truth b))
+    (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.predicate (if both then truth a && truth b else truth a || truth b))
   | .unaryTruth => do
     let a ← input fromC ords
     debit (units a.length)
-    let b := if fromC then TruthValue.truth a else scriptTruthy a
+    let b := if fromC then TruthValue.packed a else ReleaseWords.truth a
     let verify := if fromC then ReleaseRoute.Test.verify.matchesKind op else op == 0x13
     if verify then guard b else
       let negate := if fromC then ReleaseRoute.Test.negate.matchesKind op else op == 0x0a
-      (ReleaseEffects.choose fromC ords.head?).write dst (boolValue (if negate then !b else b))
+      (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.predicate (if negate then !b else b))
   | .timelock => do
     let a ← input fromC ords
     let mode ← liftM (lockMode op)
@@ -169,18 +177,26 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
 
 def policy (host : Host) (ords : List Nat) (_offset dst : Nat) : Op Unit := do
   let op ← codeByte
+  if let some form := ReleaseSliceFields.policyForm op then
+    return ← slice false host.program form ords.head? dst
+  if ReleaseProduct.handles op then
+    return ← ReleaseProduct.execute (effects ords.head?) op dst
   runArm false host ords op dst (ReleaseRoute.wireArm op)
 
 /-- Same concrete state, using the imported switch, C arithmetic and
 boundary handlers, and the source-linked byte and truth loops. -/
 def sourcePolicy (host : Host) (ords : List Nat) (_offset dst : Nat) : Op Unit := do
   let op ← (ReleaseEffects.words ords.head?).codeByte
+  if let some form := ReleaseSliceFields.policyForm op then
+    return ← slice true host.program form ords.head? dst
+  if ReleaseProduct.handles op then
+    return ← ReleaseProduct.source (ReleaseEffects.words ords.head?) op dst
   HeaderProgram.policyCall op dst
     (fun kind dest => runArm true host ords kind dest (ReleaseRoute.route kind))
 
-private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
+theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
     runArm true host ords op dst a = runArm false host ords op dst a := by
-  have tr : TruthValue.truth = scriptTruthy := funext TruthValue.truth_eq
+  have tr : TruthValue.packed = ReleaseWords.truth := funext TruthValue.packed_eq
   cases a <;> simp [runArm, ReleaseRoute.Test.matches_eq, ReleaseRoute.Test.wire,
     input, curve, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq,
     PolicyExec.Timelock.evaluate_eq, tr, hash256, PolicyExec.Hash.meter_eq, PolicyExec.Hash.hash256_eq,
@@ -193,7 +209,7 @@ private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
 
 theorem sourcePolicy_eq (host : Host) (ords : List Nat) (offset dst : Nat) :
     sourcePolicy host ords offset dst = policy host ords offset dst := by
-  simp [sourcePolicy, HeaderProgram.policyCall_eq, policy, ReleaseEffects.words_eq,
+  simp [sourcePolicy, ReleaseProduct.source_eq, slice_eq, HeaderProgram.policyCall_eq, policy, ReleaseEffects.words_eq,
     effects, ReleaseRoute.route_eq, runArm_eq]
 
 end RegScript.ReleaseMachine

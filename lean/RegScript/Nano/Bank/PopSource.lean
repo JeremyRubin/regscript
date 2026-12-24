@@ -30,7 +30,7 @@ theorem popState (id : Nat) (st : State) (v : Bank) (oldest : Bool) (has : st.ba
   cases BankStorage.peek v.values (endAge v oldest) <;> rfl
 
 theorem pop_source (id : Nat) (v : Bank) (dst : Fin 15) (st : State) (kind : Nat) (ord : Option Nat)
-    (age : Option (UInt8 × Nat)) (op : (if kind<160 then (kind-64)/16 else kind-160)=if oldest then 4 else 3)
+    (age : Option ReleaseControl.BankAge) (op : (if kind<160 then (kind-64)/16 else kind-160)=if oldest then 4 else 3)
     (has : st.banks[id]?=some v) :
     (bankOp ord dst.val kind id age st).map Prod.snd=
       (BankStorage.peek v.values (endAge v oldest)).bind (fun x => if x.length≤520 then
@@ -39,10 +39,15 @@ theorem pop_source (id : Nat) (v : Bank) (dst : Fin 15) (st : State) (kind : Nat
   have count : bankCount id st=some (v.values.length,st) := by
     change ((bank id st).bind fun q => some (q.1.values.length,q.2))=_
     rw [show bank id st=some (v,st) by simp [bank,has]];rfl
+  have ordinary : (kind == 0xa2) = false := by
+    apply beq_eq_false_iff_ne.mpr
+    intro eq
+    subst kind
+    cases oldest <;> contradiction
   have normal : bankOp ord dst.val kind id age st=(ReleaseMachine.pop id oldest st).bind (fun q =>
       (debit (VM.units q.1.length) q.2).bind fun p => ReleaseMachine.write dst.val q.1 p.2) := by
     cases oldest <;> simp only [Bool.false_eq_true,if_false,if_true] at op ⊢ <;>
-      simp only [bankOp,dst.isLt,guard,if_true,op,bind,StateT.bind,pure,StateT.pure,Option.bind_some,count,decide_true] <;> rfl
+      simp only [bankOp,ordinary,Bool.false_and,Bool.false_eq_true,if_false,dst.isLt,guard,if_true,op,bind,StateT.bind,pure,StateT.pure,Option.bind_some,count,decide_true] <;> rfl
   rw [normal,popState _ _ _ _ has]
   cases selected : BankStorage.peek v.values (endAge v oldest) with
   | none => rfl

@@ -2,21 +2,78 @@
 from collections import Counter, defaultdict
 from pathlib import Path
 import sys
-from zlib import compress
+from compression.zstd import compress
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demo"))
 from query_loop import query_blocks, match_queries
-from register_deque import BankOp, bank_op, batch, call_routine, deque_program, uint
+from register_deque import CURSOR_UNIT, BankOp, Cursor, Routine, bank_op, batch, call_routine, deque_program
 from register_fips205 import static_repeat
 from register_policy import word
-from register_vm import policy_const
+from register_encoding import branch, constant, hash_segments, slice_value, verify, verify_equal
+from register_vm import PolicyOp, policy_op
 from routines.compiler import Calls
 from routines.outline import emit_region, outline
-from stwo import P, PRIME, lift, optimize
+from routines.field_words import lower as lower_word
+from stwo import AUX, P, PRIME, TMP, lift, optimize
+
+
+def packed_step(step, args, dsts):
+    """Emit packed instructions for both scalar calls and outlined arithmetic."""
+    op = step.op
+    dst = dsts[0] if dsts else None
+    if op == "read_num":
+        return policy_op(PolicyOp.LOAD32, dst) + policy_op(PolicyOp.LT, TMP, dst, PRIME) + verify(TMP)
+    if op == "mul":
+        return policy_op(0xb0 + AUX, dst, *args)
+    if op == "bit":
+        return slice_value(dst, args[0], 63 - step.param, 1, 8)
+    if op == "low_bits":
+        return slice_value(dst, args[0], 64 - step.param, step.param, 8)
+    if op == "slice":
+        return slice_value(dst, args[0], step.param, step.outputs[0].limit, byte_units=True)
+    if op == "verify":
+        return verify(args[0])
+    if op in ("equal", "num_equal"):
+        # Numerical operands have already been normalized to eight-byte words.
+        return verify_equal(*args)
+    if op == "sha":
+        return hash_segments(dst, 32, *args)
+    if op == "ordered_hash":
+        flag, a, b = args
+        return branch(flag, hash_segments(dst, 32, b, a), hash_segments(dst, 32, a, b))
+    if op == "swap_if":
+        flag, a, b = args
+        x, y = dsts
+
+        def pair(left, right):
+            return policy_op(PolicyOp.MOVE, x, left) + policy_op(PolicyOp.MOVE, y, right)
+
+        return branch(flag, pair(b, a), pair(a, b))
+    if op == "subtract_if_ge":
+        a, b, flag = args
+        return branch(flag, policy_op(PolicyOp.SUB, dst, a, b), policy_op(PolicyOp.MOVE, dst, a))
+    if op == "loop_literal":
+        def select(start, end):
+            if end - start == 1:
+                return constant(dst, step.param[start])
+            mid = (start + end) // 2
+            return (constant(AUX, word(mid)) + policy_op(PolicyOp.LT, AUX, 0x30, AUX)
+                    + branch(AUX, select(start, mid), select(mid, end)))
+        return select(0, len(step.param))
+    if op in ("read", "uint_le", "hash_field", "unsigned_bytes", "bit_window", "mod",
+              "add", "sub", "lt", "le", "ge", "and", "not", "cat", "reverse"):
+        return lower_word(step, args, dsts, extract=slice_value, branch=branch)
+    raise ValueError(f"unsupported packed operation {op}")
 
 
 class Region(Calls):
     """Retain the register ABI chosen by the existing arithmetic outliner."""
+    lower = staticmethod(packed_step)
+
+    @staticmethod
+    def slice_bytes(dst, src, offset, size, *, indexed=False):
+        return slice_value(dst, src, offset, size, byte_units=True, indexed=indexed)
+
     def __init__(self):
         self.rows = []
 
@@ -32,10 +89,8 @@ def value_widths(steps):
 
     for step in steps:
         for value in step.outputs:
-            if value.kind == "num" or step.op == "bit_window":
+            if value.kind in ("num", "bool") or step.op == "bit_window":
                 span = (8, 8)
-            elif value.kind == "bool":
-                span = (0, 1)
             elif step.op == "hash_field":
                 span = (0, 9)
             elif step.op == "unsigned_bytes":
@@ -59,7 +114,7 @@ def value_widths(steps):
 
 def load_register(dst, operand):
     if isinstance(operand, bytes):
-        return policy_const(dst, operand)
+        return constant(dst, operand)
     bank, age = operand
     if age < 64:
         return bank_op(BankOp.READ, bank, dst, age)
@@ -141,8 +196,8 @@ class Banks:
 
 def routines(prefix):
     def frequent(counter, limit, used=()):
-        candidates = ((n * (len(b) - 3) - len(b), b) for b, n in counter.items()
-                      if len(b) > 3 and n > 1 and b not in used)
+        candidates = ((n * (len(b) - 2) - len(b), b) for b, n in counter.items()
+                      if len(b) > 2 and n > 1 and b not in used)
         return [b for savings, b in sorted(candidates, reverse=True)[:limit] if savings > 0]
 
     plain = frequent(Counter(body for _, body, _ in prefix), 74)
@@ -151,7 +206,7 @@ def routines(prefix):
     calls = {body: call_routine(i) for i, body in enumerate(bodies)}
     code = b"".join(calls.get(load + body + store, load + calls.get(body, body) + store)
                     for load, body, store in prefix)
-    return bodies, code
+    return [Routine(body) for body in bodies], code
 
 
 def explicit(parts):
@@ -159,26 +214,50 @@ def explicit(parts):
             for inputs, body, stores in parts]
 
 
-def cursor_boundaries(samples):
-    # Estimate the cost of address deltas independently in each bank. The
-    # argument position gives the estimator local calling context. Only the
-    # selected cursors and their literal deltas appear in the program.
+def cursor_operand(index, age, previous):
+    # Give the common newest entry a stable spelling. Also take an absolute
+    # byte when the corresponding signed delta needs more than one byte.
+    if previous is None or age == 0 or (age < 128 and not -64 <= age - previous < 64):
+        return Cursor(index, age, absolute=True)
+    return Cursor(index, age - previous)
+
+
+def cursor_boundaries(samples, initial):
+    # Estimate each bank's compressed operand stream using the same
+    # initial ages as the encoder.
     candidates = [(), *((n,) for n in (0, 2, 4, 8, 16, 24, 32, 64, 128, 256)),
                   (0, 16), (0, 64), (8, 64), (8, 256), (16, 128), (32, 256),
                   (32, 512), (0, 8, 64), (4, 16, 128)]
 
     def cost(boundaries):
-        previous = [0] * (len(boundaries) + 1)
+        previous = [initial] * (len(boundaries) + 1)
         data = bytearray()
-        for argument, age in samples:
+        for age in samples:
             cursor = sum(age > bound for bound in boundaries)
-            delta = age - previous[cursor]
+            data.extend(cursor_operand(cursor, age, previous[cursor]).encode())
             previous[cursor] = age
-            data.extend((argument, cursor))
-            data.extend(uint(2 * delta if delta >= 0 else -2 * delta - 1))
-        return len(compress(data, 9)) + len(boundaries)
+        return len(compress(data, level=20))
 
     return min(candidates, key=cost)
+
+
+def cursor_bindings(region, initial):
+    """Pack the used age buckets of each bank into consecutive local cursor slots."""
+    samples = defaultdict(list)
+    for inputs, _, _ in region:
+        for op in inputs:
+            if not isinstance(op, bytes):
+                bank, age = op
+                samples[bank].append(age)
+    bindings = {}
+    for bank, values in samples.items():
+        boundaries = cursor_boundaries(values, initial)
+        buckets = {age: sum(age > bound for bound in boundaries) for age in values}
+        counts = Counter(buckets[age] for age in values)
+        slots = {k: i for i, (k, _) in enumerate(counts.most_common())}
+        for age, bucket in buckets.items():
+            bindings[bank, age] = (bank, slots[bucket])
+    return bindings
 
 
 def batches(prefix, stage, collect, query, visits):
@@ -186,26 +265,16 @@ def batches(prefix, stage, collect, query, visits):
     frequency = Counter((body + stores, len(inputs)) for region in regions for inputs, body, stores in region)
     definitions = [key for key, _ in frequency.most_common()]
     routine_ids = {key: i for i, key in enumerate(definitions)}
-    arities = [arity for _, arity in definitions]
-    cursor_counts = []
+    bodies = [Routine(body, arity) for body, arity in definitions]
+    # Reuse a slot across schedules only when it points to the same bank.
+    # Only the single-visit prefix can assume known initial ages.
+    initial = (0, None)
+    bindings = [cursor_bindings(region, age) for region, age in zip(regions, initial)]
+    keys = sorted({key for table in bindings for key in table.values()})
+    ids = {key: i for i, key in enumerate(keys)}
     code = bytearray()
-    for index, region in enumerate(regions):
-        samples = defaultdict(list)
-        for inputs, _, _ in region:
-            for argument, op in enumerate(inputs):
-                if not isinstance(op, bytes):
-                    bank, age = op
-                    samples[bank].append((argument, age))
-        boundaries = {bank: cursor_boundaries(values) for bank, values in samples.items()}
-
-        def cursor(operand):
-            bank, age = operand
-            return bank, sum(age > bound for bound in boundaries[bank])
-
-        counts = Counter(cursor(op) for inputs, _, _ in region for op in inputs if not isinstance(op, bytes))
-        keys = [key for key, _ in counts.most_common()]
-        ids = {key: i for i, key in enumerate(keys)}
-        previous = [0] * len(keys)
+    for index, (region, table) in enumerate(zip(regions, bindings)):
+        previous = [initial[index]] * len(keys)
         records = []
         for inputs, body, stores in region:
             args = []
@@ -213,16 +282,20 @@ def batches(prefix, stage, collect, query, visits):
                 if isinstance(op, bytes):
                     args.append(op)
                 else:
-                    c = ids[cursor(op)]
+                    c = ids[table[op]]
                     age = op[1]
-                    args.append((c, age - previous[c]))
+                    args.append(cursor_operand(c, age, previous[c]))
                     previous[c] = age
             records.append((routine_ids[body + stores, len(inputs)], args))
-        code.extend(batch(visits if index else 1, arities, [key[0] for key in keys], records))
-        cursor_counts.append(len(keys))
-        if not index:
+        if index:
+            # The query is larger than a REPEAT body. Its calls all target
+            # earlier routines and inherit the ordinal of this two-byte loop body.
+            code.extend(static_repeat(visits, call_routine(len(bodies))))
+            bodies.append(Routine(batch(records)))
+        else:
+            code.extend(batch(records))
             code.extend(stage)
-    return [body for body, _ in definitions], code, max(cursor_counts)
+    return bodies, bytes(code), Counter(bank for bank, _ in keys)
 
 
 def compile_program(profile, *, batched=True):
@@ -232,16 +305,16 @@ def compile_program(profile, *, batched=True):
     query, columns = match_queries(queries)
     exports = [v for choices in columns.values() for v in choices]
     # Regions 0 and 1 hold spills and staged returns in this leaf.
-    prefix, aliases = outline(prefix, exports, banks=True)
+    prefix, aliases = outline(prefix, exports, banks=True, emit=packed_step)
     columns = {v: tuple(aliases.get(x, x) for x in choices) for v, choices in columns.items()}
     for step in query:
         if step.op == "loop_literal":
             value, = step.outputs
             lengths = list(map(len, step.param))
             spans[value] = (8, 8) if value.kind == "num" else (min(lengths), max(lengths))
-    query, _ = outline(query, (), banks=True)
+    query, _ = outline(query, (), banks=True, emit=packed_step)
     setup, loop = Region(), Region()
-    setup.call(policy_const(PRIME, word(P)), (), ())
+    setup.call(constant(PRIME, word(P)), (), ())
     emit_region(setup, prefix, (v for choices in columns.values() for v in set(choices)))
     emit_region(loop, query)
     banks = Banks(spans)
@@ -253,7 +326,8 @@ def compile_program(profile, *, batched=True):
     else:
         bodies, main = routines(explicit(setup_code))
         main += stage + static_repeat(len(queries), call_routine(len(bodies)))
-        bodies.append(collect + b"".join(b"".join(parts) for parts in explicit(query_code)))
-        cursors = 0
+        bodies.append(Routine(bytes(collect) + b"".join(b"".join(parts) for parts in explicit(query_code))))
+        cursors = Counter()
     layout = [(width, banks.capacities[i]) for i, width in enumerate(banks.widths)]
-    return deque_program(layout, main, routines=bodies), layout, cursors
+    declarations = [(width + CURSOR_UNIT * cursors[i], n) for i, (width, n) in enumerate(layout)]
+    return deque_program(declarations, main, routines=bodies), layout, sum(cursors.values())

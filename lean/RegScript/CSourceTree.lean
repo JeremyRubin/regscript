@@ -23,6 +23,7 @@ private def children (j : Json) : Except String (Array Json) := do
 -- Normalize boolean results and parameters without touching identifiers.
 private def normalizeBool (name : String) : String :=
   let name := ((name.replace ", bool," ", _Bool,").replace "(bool," "(_Bool,").replace ", bool)" ", _Bool)"
+  let name := name.replace ", bool *" ", _Bool *"
   if name == "bool" || name.startsWith "bool " then "_Bool" ++ (name.drop 4).toString
   else name
 
@@ -35,6 +36,7 @@ def clangType (t : Json) : Except String String := do
         ("uint16_t", "unsigned short"), ("int64_t", "long long"), ("int64_t", "long"),
         ("max_align_t", "long double"), ("RsWorkspace", "struct RsWorkspace"),
         ("int16_t", "short"), ("const int16_t", "const short"),
+        ("const uint16_t", "const unsigned short"),
         ("const uint32_t", "const unsigned int"), ("const size_t", "const unsigned long"),
         ("const size_t", "const unsigned int"),
         ("Z16Page", "void (*)(void *, size_t, const uint8_t *, size_t)"),

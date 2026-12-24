@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.Packed
 import RegScript.CSource.Clang.Declarations
 import RegScript.CSource.Header.Operands
 import RegScript.CSource.Header.Calls
@@ -58,21 +59,22 @@ private def banks : Expr → Option (Nat × Nat)
     return (← number lo,← number hi)
   | _ => none
 
-def decode (a : HeaderArms.Arms) : Option Fields := do
+def decode (a : HeaderArms.Arms) (packed : PackedArms.Arms) : Option Fields := do
   let (shift,mask) ← HeaderOperand.parts a.split
-  let marker ← HeaderOperand.marker (← markerTest a.early)
+  let .op "&&" "int" (.unary "!" "int" (.load (.arrow "deques" "Deques *" m))) early ←
+    markerTest a.early | none
+  guard (machine m)
+  let marker ← HeaderOperand.marker early
   let isRepeat ← family a.repeatTest
   let isPolicy ← family a.policyTest
-  let .load (.arrow "deques" "Deques *" m) := a.deques | none
-  guard (machine m && predicate "is_deque_policy_marker" (← markerTest a.marker))
-  let (lo,hi) ← banks a.bankTest
+  let (lo,hi) ← banks packed.bankTest
   let .op "&&" "int" dst (.convert .integral "int" test) ← markerTest a.zero | none
   guard (word "dst" dst && predicate "requires_zero_destination" test && kindIs "P_IF" a.ifTest)
   return ⟨shift,mask,marker,isRepeat,isPolicy,← charge a.charge,lo,hi⟩
 
-def fields := (decode HeaderArms.arms).get (by rfl)
+def fields := (decode HeaderArms.arms PackedArms.arms).get (by rfl)
 
-theorem decoded : decode HeaderArms.arms = some fields := (Option.some_get _).symm
+theorem decoded : decode HeaderArms.arms PackedArms.arms = some fields := (Option.some_get _).symm
 
 theorem split_eq (h : UInt8) :
     (h.toNat >>> fields.shift,h.toNat &&& fields.mask) = (h.toNat / 16,h.toNat % 16) := by

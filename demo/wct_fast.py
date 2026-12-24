@@ -90,10 +90,14 @@ def cold_sign_compressions(signature, profile):
     return fixed, fixed + searches
 
 
-def program(public_key, profile=GROUPED):
+def program(public_key, profile=GROUPED, *, packed=False):
     if len(public_key) != N:
         raise ValueError("expected a 16-byte public key")
     seed, child = 0, 7
+    if packed:
+        from register_encoding import hash_segments, verify_equal
+        check = hash_segments(child, N, byte(7), seed, child) + verify_equal(child, public_key)
+        return compile_program(profile, emit(Op.READ, seed, N), check, packed=True)
     check = (emit(Op.HASH, child, N, 3, byte(7), seed, child)
              + emit(Op.VERIFY_EQUAL, child, LITERAL, N) + public_key)
     return compile_program(profile, emit(Op.READ, seed, N), check)

@@ -5,7 +5,8 @@ from hashlib import sha256
 from pathlib import Path
 import sys
 
-from compare import ROOT, TEST_SECRET, compile_program, curve, finney
+from compare import ROOT, TEST_SECRET, curve, finney
+from packed_finney import compile_body
 from fips205_spend import make_p2mr_transaction
 from p2mr_transport import WHOLE_LIMIT, execution_schedule, relay_programs
 from register_deque import deque_program
@@ -15,7 +16,7 @@ from script_vm import ScriptFailure, serialize_witness, witness_size
 
 
 def compile_deque(tables, layout, roots, contribution=None):
-    prototype, start, _ = compile_program(tables, layout, roots)
+    body = compile_body(tables, layout, roots)
     if layout == "stacks":
         # A 96-byte shift register is also live across the column arithmetic
         # in the two forms sharing a root commitment register.
@@ -25,7 +26,7 @@ def compile_deque(tables, layout, roots, contribution=None):
         if roots != "individual":
             banks.append((96, 1))
     arena = sum((width if width <= 520 else width - 518) * capacity for width, capacity in banks)
-    return deque_program(banks, prototype[start:], contribution=contribution), arena
+    return deque_program(banks, body, contribution=contribution), arena
 
 
 def replay(tables, layout, roots, execute=execute_register, *, contribution=None, output=None):

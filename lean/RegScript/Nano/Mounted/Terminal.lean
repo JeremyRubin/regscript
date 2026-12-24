@@ -36,7 +36,7 @@ private theorem matchedSome {r : α → β → Prop} {x : Option α} {b : β} (h
     ∃ f, x=some f ∧ r f b := by cases h with | some rel => exact ⟨_,rfl,rel⟩
 
 def decision (d : Directory) :=
-  (d.routines.mapM (ReleaseControl.routine d)).bind fun _ => ProgramFrame.accepted (ReleaseControl.scan d false d.main)
+  ScanDefinitions.decision d
 
 /-- An invalid definition or main yields the public zero observation.
 Early SUCCESS returns exactly the pooled receipt on all 161 output pins,
@@ -69,7 +69,7 @@ theorem receipt (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s e
       rw [out] at pre
       obtain ⟨g,ran,record,initial⟩ := matchedSome pre
       have flag : g ((PresentedWalk.pins s 64 cs (workspace extra)).main.pin (ProgramFrame.stopPin (PresentedScan.cap s)))=true :=
-        (congrFun record.1 (ProgramFrame.stopPin _)).trans (ProgramFrame.checked_stop ..)
+        record.stop
       rw [ran,Option.bind_some,PresentedWalk.execute,TapeMain.marker _ _ _ _ _ flag]
       exact outputs s extra a plan stream paid g record.2 initial paidOk
 

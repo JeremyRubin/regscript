@@ -1,3 +1,4 @@
+import RegScript.ReleaseControl
 import RegScript.FrameGeometry
 import RegScript.Nano.Encoding.CompactSelect
 
@@ -87,10 +88,10 @@ private theorem curve_eq (p : BytePins n) (kind : UInt8) (bs : List UInt8) (k : 
       simp only [nz,if_false,Wire.CPolicyFrame.framed,bne_iff_ne,if_pos zero]
       simpa only [List.length_cons,Nat.add_comm 1 (bs.length+1)] using fixed_eq (kind::b::bs) (2+6*b.toNat) k f
 
-private def arms (p : BytePins n) (len : Nat) (k : Shape → Body n) :=
+def arms (prefixBytes : Nat) (p : BytePins n) (len : Nat) (k : Shape → Body n) :=
   CompactSelect.body p len len (fun t tw =>
     CompactSelect.body (offset p tw) (len-tw) len (fun z zw =>
-      if tw+zw+t+z≤len then k (.branch (3+tw+zw) t z) else .reject) (fun _ => .reject)) (fun _ => .reject)
+      if tw+zw+t+z≤len then k (.branch (prefixBytes+1+tw+zw) t z) else .reject) (fun _ => .reject)) (fun _ => .reject)
 
 private theorem spans (t z : Nat) (bs : List UInt8) (head : Nat) (cond : UInt8) (k : Shape → Body n) (f : Frame n) :
     ((do let (yes,rest) ← Wire.span t bs
@@ -106,11 +107,11 @@ private theorem spans (t z : Nat) (bs : List UInt8) (head : Nat) (cond : UInt8) 
   · have small : min t bs.length≠t := by omega
     simp [Wire.span,small,show ¬t+z≤bs.length by omega]
 
-private theorem arms_eq (p : BytePins n) (b cond : UInt8) (sizes : List UInt8) (k : Shape → Body n)
-    (f : Frame n) (enc : Encoded p f sizes) : run (arms p sizes.length k) f =
-      (Wire.CPolicyFrame.framed 5 b (cond::sizes)).bind (fun w => run (k (observe w)) f) := by
+theorem arms_eq (prefixBytes : Nat) (p : BytePins n) (cond : UInt8) (sizes : List UInt8) (k : Shape → Body n)
+    (f : Frame n) (enc : Encoded p f sizes) : run (arms prefixBytes p sizes.length k) f =
+      (ReleaseControl.branch (cond::sizes) prefixBytes).bind (fun w => run (k (observe w)) f) := by
   rw [arms,CompactSelect.body_eq _ _ _ _ _ _ enc]
-  simp only [Wire.CPolicyFrame.framed,bind]
+  simp only [ReleaseControl.branch,bind]
   cases h : VM.readCompact sizes with
   | none => rfl
   | some pair =>
@@ -129,7 +130,7 @@ private theorem arms_eq (p : BytePins n) (b cond : UInt8) (sizes : List UInt8) (
       obtain ⟨z,bodies⟩ := pair
       obtain ⟨zw,_,short2⟩ := cursor hn
       simp only [Option.bind_some,hn]
-      have split := spans t z bodies (3+Wire.compactWidth t+Wire.compactWidth z) cond k f
+      have split := spans t z bodies (prefixBytes+1+Wire.compactWidth t+Wire.compactWidth z) cond k f
       simp only [bind,pure] at split
       apply Eq.trans _ split.symm
       by_cases big : sizes.length<t
@@ -149,7 +150,7 @@ The cursor counts the policy header and its kind in the returned extent. -/
 def body (p : BytePins n) (len fmt : Nat) (k : Shape → Body n) : Body n :=
   match fmt with
   | 4 => constBody p len k
-  | 5 => if len=0 then .reject else arms (offset p 1) (len-1) k
+  | 5 => if len=0 then .reject else arms 2 (offset p 1) (len-1) k
   | 6 => curve p len k
   | 8 => k .marker
   | _ => fixed (1+len) (1+fmt) k
@@ -163,7 +164,7 @@ theorem body_eq (p : BytePins n) (kind : UInt8) (bs : List UInt8) (fmt : Nat) (k
   · cases bs with
     | nil => rfl
     | cons cond sizes =>
-      exact arms_eq _ _ _ _ _ _ (offset_eq p f (cond::sizes) enc 1)
+      exact arms_eq 2 _ cond sizes _ _ (offset_eq p f (cond::sizes) enc 1)
   · exact curve_eq _ _ _ _ _ enc
   · rfl
   · simp only [Wire.CPolicyFrame.framed]

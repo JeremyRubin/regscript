@@ -54,7 +54,8 @@ theorem selected (t : Shape) (s : PresentedFrame.Shape) (h : UInt8) (pc len : Na
 theorem scanByte (s : PresentedFrame.Shape) (cs extra pc : Nat)
     (f : Frame (PresentedExecution.Machine s cs extra)) :
     let p := PresentedExecution.ports s cs extra
-    octet (p.source.get f) (p.code pc)=octet f ((PresentedWalk.pins s 64 cs (PresentedExecution.workspace extra)).bytes pc) := rfl
+    octet (p.source.get f) (p.code pc)=octet f ((PresentedWalk.pins s 64 cs (PresentedExecution.workspace extra)).bytes pc) := by
+  simp only [PresentedExecution.ports,PresentedWalk.pins,octet,Layout.get]
 
 theorem rawInput (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (f : Frame (M (shape tx) s))
     (cache_ curve_) (ctx : Context tx idx ((PresentedExecution.extension s cells (extra (shape tx))).get f) cache_ curve_) :

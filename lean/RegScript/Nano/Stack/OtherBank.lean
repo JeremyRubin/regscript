@@ -27,7 +27,7 @@ theorem banks_slots (a b : Fin bs) (i j : Fin cs) (diff : a≠b) :
     have gap := Nat.mul_le_mul_right (1+cs) id.isLt
     change (id.val+1)*(1+cs)≤bs*(1+cs) at gap
     rw [Nat.add_mul,Nat.one_mul] at gap
-    have row : pos id cs (ix.val+1)+1≤rows bs cs := by unfold pos rows; have := ix.isLt; omega
+    have row : pos id cs (ix.val+1)+1≤rows bs cs := by unfold pos rows baseRows; have := ix.isLt; omega
     have total := Nat.mul_le_mul_right Width row
     simpa [size,Nat.add_mul] using total
   apply separated (pos a cs (i.val+1)) (pos b cs (j.val+1)) _ (by decide) (by decide) (within a i) (within b j)

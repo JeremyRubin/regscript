@@ -104,9 +104,12 @@ def SlotCodec.valueTree (p : SlotCodec) (size32 : Bool) : Tree :=
   let slot := var "slot" cptr
   let get := fun n => cCast u (load byte (subscript (ro byte) slot (lit n)))
   let width := getConst bankArg "->width" u
+  let lengths := load "uint16_t *" (field (arg "d" (ro dTy)) "->default_lengths" "uint16_t *const")
+  let entry := subscript "uint16_t" lengths OffsetExpr.index.tree
   fn "static deque_value" span slotArgs [
     decl "slot" cptr (qual ptr (call "deque_slot" ptr [ro dTy,ro bTy,word]
       [arg "d" (ro dTy),bankArg,arg "forward" word])),
+    test lengths (ret (mkSpan slot (asTy size (load "uint16_t" entry)))),
     test (cmp "==" (getConst bankArg "->stride" u) width) (ret (mkSpan slot (widen size32 width))),
     decl "size" size (widen size32 (bin "|" u (get p.lo) (bin "<<" u (get p.hi) (lit p.bits)))),
     ret (mkSpan (bin "+" cptr slot (lit p.header)) (var "size" size))]
@@ -132,15 +135,19 @@ def SlotCodec.storeTree (p : SlotCodec) (size32 : Bool) (name : SizeName) : Tree
   let fixed := var "fixed" boolean
   let slot := var "slot" ptr
   let store := fun n x => bin "=" byte (subscript byte slot (lit n)) (cCast byte x)
+  let lengths := getField (arg "d" dTy) "->default_lengths" "uint16_t *"
+  let index := call "deque_index" word [ro bTy,word] [qual bTy bank,arg "forward" word]
+  let entry := subscript "uint16_t" lengths index
   fn "static deque_store" boolean [("d",dTy), ("bank",bTy), ("forward",word), ("value",span)] [
-    decl "fixed" boolean (truth (cmp "==" (getField bank "->stride" u) width)),
+    decl "fixed" boolean (truth (cmp "&&" (neg lengths) (cmp "==" (getField bank "->stride" u) width))),
     test (cmp "||" (cmp ">" len (widen size32 width)) (cmp "&&" (asTy "int" fixed)
       (cmp "!=" len (widen size32 width)))) no,
     decl "slot" ptr (call "deque_slot" ptr [ro dTy,ro bTy,word] [
       qual dTy (arg "d" dTy), qual bTy bank, arg "forward" word]),
-    test (neg fixed) (.node "CompoundStmt" [
-      store p.lo len, store p.hi (bin ">>" size len (lit p.bits)),
-      .node "CompoundAssignOperator +=:uint8_t *" [refVar "slot" ptr, lit p.header]]),
+    .node "IfStmt" [lengths, .node "CompoundStmt" [bin "=" "uint16_t" entry (cCast "uint16_t" len)],
+      test (neg fixed) (.node "CompoundStmt" [
+        store p.lo len, store p.hi (bin ">>" size len (lit p.bits)),
+        .node "CompoundAssignOperator +=:uint8_t *" [refVar "slot" ptr, lit p.header]])],
     test len (moveBytes name slot (getField (parm "value" span) ".data" cptr) len), yes]
 
 private def RingPosition.tree (count : Tree) : RingPosition → Tree
@@ -204,7 +211,7 @@ def BankSelector.tree (p : BankSelector) : Tree :=
   let n := var "count" word
   let ord := asTy word (getField machine "->ordinal" byte)
   let readAt := fun x =>
-    ret (call "deque_read" boolean [machineTy,u,wide,outTy] [machine,id,asTy wide x,out])
+    ret (call "rs_deque_peek" boolean [ro dTy,u,wide,outTy] [qual dTy deques,id,asTy wide x,out])
   fn "static deque_source" boolean [("m",machineTy), ("selector",byte), ("out",outTy)] [
     decl "id" u (bin ">>" u (bin "-" u sel (ulit p.base)) (lit p.shift)),
     decl "mode" u (bin "&" u sel (ulit p.mask)),

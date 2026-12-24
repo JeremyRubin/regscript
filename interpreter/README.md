@@ -15,6 +15,12 @@ The [proof review guide](../lean/PROOF_TRUST.md#resident-verifier)
 maps each file to its checks. The ordinary C build uses the committed
 sources and has no Lean runtime dependency.
 
+The [SPECSTR lookup](../register-script.md#instructions) copies a
+precomputed 32-byte value. The [table proof](../lean/RegScript/CSource/Value/ConstantTags.lean)
+checks the C initializer against six SHA256 tag digests and the literal
+SLH-DSA prefix. The first unassigned ID, 7, ends the structural scan
+with SUCCESS.
+
 ## Building and testing
 
 Build the library and run the conformance suite from the repository root.
@@ -28,7 +34,7 @@ make -C interpreter check
 The first command builds the in-memory library `build/libregister_script.a`.
 The second compares the C interpreter with the Python reference on
 acceptance and all five result counters for successful spends, including
-the signed 197-byte FIPS verifier and earlier flat vector. It also checks malformed framing,
+the signed 182-byte FIPS verifier and earlier flat vector. It also checks malformed framing,
 success markers in unselected arms, aliased operands and stack-slot reuse
 at the 1,000-value limit. The C verifier also replays the earlier flat and result-tape profiles. [Differential runner](conformance.py) · [Native port cases](conformance_cases.py)
 
@@ -169,11 +175,17 @@ their bytes match a registered curve.
 ## Memory bound
 
 A RegScript program may use at most **520,000 bytes** for its
-memory slots and batch cursors combined. A fixed-width slot costs its
-width, a variable-width slot costs two bytes plus its maximum width,
-and a cursor costs four bytes. The largest batch determines the cursor
-reserve. Memory region descriptors, routine spans, the register workspace and
-bounded control frames are additional.
+memory slots. A fixed-width slot costs its width. A variable-width slot
+costs two bytes plus its maximum width. Region descriptors, cursor state,
+routine spans, the register workspace and bounded control frames are
+additional.
+
+Each of the 255 possible cursors has a fixed region binding and a
+four-byte age. Their ages reuse up to 1,020 bytes of the workspace's
+2,000-byte stack order array, which declared layouts leave unused.
+Before execution, the interpreter clears the declared ages to zero
+even on a reused workspace. Initialization costs no ticks. Ages persist
+across calls and returns.
 
 Programs containing only `EMPTY` declarations reuse the
 resident reserve when it covers the declared bytes. With a smaller
@@ -192,8 +204,8 @@ Measure the layout change with the same integer loads first, then test
 whether a native word-load path improves it. Record validation time
 and check that both layouts return the same receipts.
 
-Eight-byte alignment needs at most seven padding bytes per memory region start,
-including the first start after the cursors. A host arena for 64 memory regions
+Eight-byte alignment needs at most seven padding bytes per memory region start.
+A host arena for 64 memory regions
 could reserve 520,448 bytes to fit the full 520,000-byte limit plus
 padding. The extra 448 bytes are about 0.09% of a full-size arena.
 Compare keeping that allowance in each full-size reusable workspace
@@ -249,10 +261,22 @@ Each pass uses one program cursor. Entering an `IF` or `REPEAT` saves the
 enclosing body's end and the offset at which to resume. Both offsets fit
 in 32 bits under the 4,000,000-byte witness limit. With at most 32
 conditionals and four loops, the walker reserves 36 frames (432 bytes on
-arm64). The entry scan and execution reuse the same control stack in
-successive calls. An instruction that requests its index uses one
-additional walker with the same frame bound to count the conceptual
-expansion. The program, stream, control block and annex are borrowed in both
-workspace modes. The figures above exclude C call frames, the caller's
-input storage, and crypto or storage backend internals.
+arm64). All active routines share those frames. A batch preserves the
+active loop ordinal and resumes at its next record after each return.
+
+Nested calls must target an earlier stored body. The execution loop
+can therefore keep all return positions in 255 fixed frames (4,080
+bytes on arm64), with constant native call depth. Aliases share the
+body and its nesting limits. Each ID keeps its own arity and result mask.
+
+Only main can request `RESTORE`. One scratch register file uses 7,830
+bytes for fifteen 520-byte values and their lengths. Result registers
+write through to the caller. Other registers read the caller's value
+until their first write, including argument assignment. Nested calls see
+the same working values. Returning to main clears two masks and leaves
+the scratch bytes inaccessible until overwritten.
+
+The program, stream, control block and annex are borrowed in both
+workspace modes. The workspace sizes above exclude native stack frames,
+the caller's input storage, and crypto or storage backend internals.
 [Control walker](verify.c)

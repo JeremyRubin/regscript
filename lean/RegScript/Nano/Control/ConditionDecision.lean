@@ -20,7 +20,7 @@ private theorem bodyDecision (bs cs : Nat) (short : 8≤bs) (machine : Layout (S
     (ready : Ready bs cs (machine.get f) st ord) (budget : st.remaining<2^32)
     (wire : number (machine.get f) (StoreFrame.instructionByte bs cs 1)=sel.toNat) :
     (run (ConditionFrame.body bs cs short machine work flag) f).map (ConditionFrame.observe (machine.inside (StoreFrame.counters bs cs)) flag) =
-      (ReleaseMachine.source ord sel st).bind (fun r => (ValueTest.choose r.1).map (fun b => (ExecMeter.ofState r.2,b))) := by
+      (ReleaseMachine.source ord sel st).bind (fun r => (ValueTest.choose sel r.1).map (fun b => (ExecMeter.ofState r.2,b))) := by
   have reader := StoreHolds.reader (StoreFrame.store bs cs) ready.store short (StoreFrame.instructionByte bs cs 1)
     (StoreFrame.ordinalPresent bs cs) (StoreFrame.ordinal bs cs) ord ready.ordinal
   rw [ValueTest.choose_eq]
@@ -43,7 +43,7 @@ theorem decision (s : PresentedFrame.Shape) (bs cs w : Nat) (short : 8≤bs) (ar
     let actual := CandidateProbe.octet f ((pins s bs cs w).bytes pc)
     (run ((PresentedWalk.arms s bs cs w short arms).loadCondition pc) f).map
       (ConditionFrame.observe (counters s bs cs w) (condition s bs cs w)) =
-      (ReleaseMachine.source ord actual st).bind (fun r => (ValueTest.choose r.1).map (fun b => (ExecMeter.ofState r.2,b))) := by
+      (ReleaseMachine.source ord actual st).bind (fun r => (ValueTest.choose actual r.1).map (fun b => (ExecMeter.ofState r.2,b))) := by
   have info := loaded s bs cs w pc f st ord ready
   dsimp only
   rw [conditionRun]

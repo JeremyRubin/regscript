@@ -25,7 +25,8 @@ theorem sourceValues (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8�
     (f : Frame (size s bs cs extra)) (host : Host) (st : State) (ords : List Nat)
     (header : h.toNat/16=11) (width : len=if OrdinaryRow.binary op then 4 else 3)
     (ready : Ready bs cs ((store s bs cs extra).get f) st ords.head?) (fit : StoreFrame.fits bs cs st)
-    (bound : st.remaining<2^32) :
+    (bound : st.remaining<2^32)
+    (scalar : op=.size → CandidateProbe.octet ((scanned s bs cs extra).get f) (wire s (pc+2)) ≠ 15) :
     (ControlBranch.eval ((arms s bs cs extra short ops).policy h (OrdinaryRow.opcode op) pc len) f).map
       (fun g => (OrdinaryFrame.observation op bs cs (by omega) (store s bs cs extra)
         (WalkOrdinary.selected op (rowWork s bs cs extra)) {st with code:=[]} g).2) =
@@ -34,9 +35,19 @@ theorem sourceValues (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8�
   let t := {st with code:=args}
   have start : Ready bs cs ((store s bs cs extra).get f) t ords.head? :=
     ⟨ArithmeticCall.preservedStore ready.store t rfl rfl,ready.counters,ready.ordinal⟩
-  have step := policyOrdinary s bs cs extra short ops op h pc len f host t ords [] start fit bound rfl
+  have step := policyOrdinary s bs cs extra short ops op h pc len f host t ords [] start fit bound rfl scalar
   rw [if_pos width] at step
-  rw [sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ header,ordinaryKind op,←step]
+  have other : ReleaseSliceFields.policyForm (OrdinaryRow.opcode op) = none := by
+    cases op with
+    | bytes k => cases k <;> rfl
+    | logic k => cases k <;> rfl
+    | _ => rfl
+  have plain : ReleaseProduct.handles (OrdinaryRow.opcode op) = false := by
+    cases op with
+    | bytes k => cases k <;> rfl
+    | logic k => cases k <;> rfl
+    | _ => rfl
+  rw [sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ header other plain,ordinaryKind op,←step]
   exact (FramedPolicy.completed _ _ (fun _ => rfl)).symm
 
 theorem sourceArithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
@@ -52,7 +63,15 @@ theorem sourceArithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) (short :
   have start : Ready bs cs ((store s bs cs extra).get f) t ords.head? :=
     ⟨ArithmeticCall.preservedStore ready.store t rfl rfl,ready.counters,ready.ordinal⟩
   have step := policyArithmetic s bs cs extra short ops h k supported pc len f t ords.head? [] start bound width rfl
-  rw [sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ header,arithmeticKind k supported]
+  have other : ReleaseSliceFields.policyForm k = none := by
+    have all : ∀ b : Fin 256,handles b.val → ReleaseSliceFields.policyForm b.val.toUInt8 = none := by
+      decide +kernel
+    simpa using all ⟨k.toNat,k.toNat_lt⟩ supported
+  have plain : ReleaseProduct.handles k = false := by
+    have all : ∀ b : Fin 256,handles b.val → ReleaseProduct.handles b.val.toUInt8 = false := by
+      decide +kernel
+    simpa using all ⟨k.toNat,k.toNat_lt⟩ supported
+  rw [sourceOrdinary_eq,FramedPolicy.ordinary _ _ _ _ _ _ _ header other plain,arithmeticKind k supported]
   change _=FramedPolicy.finish (ReleaseWords.arithmetic (effects ords.head?) k (h.toNat%16) t)
   rw [←step]
   exact (FramedPolicy.completed _ _ (fun _ => rfl)).symm

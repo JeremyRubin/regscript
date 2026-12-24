@@ -55,8 +55,8 @@ private def Driver.readInput (d : Driver) : Stmt :=
   let ptr := Expr.convert .unqual "const RsSpan *" (.dot "program" "const RsSpan *const" input)
   let program := Expr.var "program" "RsSpan"
   let length := Expr.load (.dot "len" sz program)
-  let header := Expr.convert .function "_Bool (*)(Reader *, unsigned int *, uint32_t *)"
-    (.fn "read_deque_header" "_Bool (Reader *, unsigned int *, uint32_t *)")
+  let header := Expr.convert .function "_Bool (*)(Reader *, RsDirectoryHeader *)"
+    (.fn "rs_directory_header" "_Bool (Reader *, RsDirectoryHeader *)")
   .branch ptr (.block [
     .eval (.op "=" b participating (boolean d.markSeen)),
     .declare [.initialized "program" "RsSpan" (.convert .unqual "RsSpan" (.unary "*" "const RsSpan" ptr))],
@@ -64,10 +64,12 @@ private def Driver.readInput (d : Driver) : Stmt :=
       (.op "||" i (.unary "!" i (.load (.dot "data" "const uint8_t *" program))) (.op ">" i length maxWitness))
       (.op ">" i length (.op "*" sz (.convert .integral sz (.num 16 i)) (.load physical)))),
     .declare [.initialized "r" "Reader" (.init "Reader" [.load program, .convert .integral sz (.num 0 i)])],
-    .declare [.named "banks" u],
+    .declare [.named "header" "RsDirectoryHeader"],
     reject (.unary "!" i (.call b header [
-      .unary "&" "Reader *" (.var "r" "Reader"), .unary "&" "unsigned int *" (.var "banks" u),
-      .unary "&" "uint32_t *" contribution]))]) .absent
+      .unary "&" "Reader *" (.var "r" "Reader"),
+      .unary "&" "RsDirectoryHeader *" (.var "header" "RsDirectoryHeader")])),
+    .eval (.op "=" w32 contribution
+      (.load (.dot "contribution" w32 (.var "header" "RsDirectoryHeader"))))]) .absent
 
 private def Driver.loop (d : Driver) : Stmt :=
   let amount := Expr.cond u (.op "==" i (.load contribution) (.maxVal 32))

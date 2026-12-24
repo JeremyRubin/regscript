@@ -36,12 +36,15 @@ private def observe (id : Fin 8) (f : Frame Space) :=
 private def check (s : State) (head kind : UInt8) (tail : List UInt8) (id : Fin 8) (ord : Option Nat := none) :=
   let wire := head::kind::tail
   let out := (evalVector (WalkBank.plan state atByte fees head kind 0 wire.length)
-    (Vector.ofFn (raw wire s ord))).map fun v => observe id (readVector v)
+    (Vector.ofFn (raw wire s ord))).map fun v =>
+      let f := readVector v
+      let ages := ((List.finRange 255).take s.ages.length).map fun slot => number f (StoreFrame.cursorAge state slot).pin
+      (observe id f,ages)
   let expected := do
-    let .special (.bank dst k bid a) [] ← ReleaseControl.bankFrame (head.toNat%16) kind.toNat tail | none
+    let .special (.bank dst k bid a) [] ← ReleaseControl.bankFrame (List.replicate s.ages.length id.val.toUInt8) (head.toNat%16) kind.toNat tail | none
     let (_,t) ← ReleaseMachine.bankOp ord dst k bid a s
     let b ← t.banks[id.val]?
-    return (t.remaining,t.registers 0,b.values)
+    return ((t.remaining,t.registers 0,b.values),t.ages)
   out == expected
 
 private def full := st [[1],[2],[3]] true [55] 4
@@ -53,6 +56,10 @@ private def half := st [[1],[2]] true [55] 4
 -- Extended labels select bank one for all six operations.
 #guard check full 176 160 [1,1] 1 && check full 176 161 [1] 1 && check half 176 162 [1] 1
 #guard check half 176 163 [1] 1 && check half 176 164 [1] 1 && check full 176 165 [1] 1
+-- PUSHFRONT preserves age zero and rejects full banks and high-bit aliases.
+#guard check half 176 162 [65] 1 && check full 176 162 [65] 1 && check half 176 162 [193] 1
+#guard check (st [] false [1,2] 1) 176 162 [64] 0 && check (st [] false [1] 1) 176 162 [64] 0
+#guard check (st [] true [1] 0) 176 162 [64] 0 && check half 176 165 [65] 1
 -- Literal, escaped uint32, big-endian register, and the three ordinal
 -- forms address the same newest-first cells as the release semantics.
 #guard check full 176 64 [2] 0 && check full 176 64 [255,2] 0 && check full 176 64 [193] 0
@@ -62,8 +69,25 @@ private def half := st [[1],[2]] true [55] 4
 #guard check (st [] true [] 0) 176 112 [] 0 && check (st [[1]] true [] 0) 176 112 [] 0
 #guard check (st [] false [1] 1) 176 96 [] 0 && check (st [] false [1,2] 1) 176 96 [] 0
 
--- The declared leaf treats these five bytes as success markers
--- (TapeBytes.noStackAtom). Exercise the standalone plans against
+-- Two calls from the same cursor keep the updated age in the physical
+-- register file. Scan checks the binding before the execution plan runs.
+private def twice : Bool := Id.run do
+  let s := {full with ages := [0]}
+  let wire : Bytes := [176,64,248,1,2]
+  let read := WalkBank.plan state atByte fees 176 64 0 wire.length
+  let out := evalVector (read.seq read) (Vector.ofFn (raw wire s none))
+  return (out.map fun v =>
+    let f := readVector v
+    (observe 0 f,number f (StoreFrame.cursorAge state 0).pin)) == some ((2,[1],[[1],[2],[3]]),2)
+
+#guard twice
+#guard check {full with ages := [1]} 176 166 [0,248,1,1] 0
+#guard check {full with ages := [0]} 176 64 [248,1,1] 0
+#guard check {full with ages := [2]} 176 64 [248,1,2] 0
+#guard check {full with ages := List.replicate 255 1} 176 160 [1,248,254,3,2] 1
+
+-- The standalone stack plans use the old meanings of 0x16–0x1a.
+-- Exercise these plans against
 -- their own state transitions, including the post-removal write.
 private def stackStep (s : State) (ord : Option Nat) (dst : Nat) (kind : UInt8)
     (args : List UInt8) : Option State := do

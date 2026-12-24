@@ -5,12 +5,12 @@ namespace RegScript.NanoBase.SizedHeader
 open Std.Tactic.BVDecide ShaMessage CompiledMerkle SizedSha
 
 /-- A header examines the first byte, at most four ULEB digits and
-whether one additional directory byte is present. -/
+the optional routine count. -/
 theorem prefix_suffices (xs : List ByteExpr) :
     HeaderFacts.expression (xs.take 6) = HeaderFacts.expression xs := by
   rcases xs with _ | ⟨x, _ | ⟨y, _ | ⟨z, _ | ⟨w, _ | ⟨u, _ | ⟨v, vs⟩⟩⟩⟩⟩⟩ <;> rfl
 
-private def selectPrefix (xs : List ByteExpr) (len : Length) : Nat → BVExpr 37
+private def selectPrefix (xs : List ByteExpr) (len : Length) : Nat → BVExpr 45
   | 0 => HeaderFacts.expression []
   | k+1 => HeaderFacts.select (atLeast (k+1) len) (HeaderFacts.expression (xs.take (k+1)))
       (selectPrefix xs len k)
@@ -59,48 +59,64 @@ private theorem width_eq (v : Length) (a : BVExpr.Assignment) (ok : (v.eval a).t
       · rw [dif_neg three,Compute.uleb,dif_pos (by omega)]
         simp [show 2097152≤n by omega]
 
-/-- Directory starts immediately after the header and its optional
-canonical ULEB. The offset is in bytes from the selected program. -/
-def cursor (h : BVExpr 37) : Length :=
+private def baseCursor (h : BVExpr 45) : Length :=
   HeaderFacts.select (.extract 35 1 h) (width (.append (.const 0#4) (.extract 0 28 h) rfl)) (.const 1)
 
-def consumed (h : Compute.Header) : Nat :=
+private def extra (h : Compute.Header) :=
+  if h.banks ≥ 8 ∨ h.routines ≥ 8 ∨ (h.banks ≥ 7 ∧ h.routines ≥ 7) then 1 else 0
+
+private def base (h : Compute.Header) : Nat :=
   1+(h.declared.map (fun n => (Compute.uleb n).length)).getD 0
+
+def consumed (h : Compute.Header) := base h + extra h
+
+private theorem counts_drop {code : Nat} {declared : Option Nat} {wire tail : List Compute.Byte}
+    {h : Compute.Header} (ok : Compute.readCounts code declared wire = some (h,tail)) :
+    wire.drop (extra h) = tail ∧ h.declared = declared ∧ wire.length = extra h + tail.length := by
+  unfold Compute.readCounts at ok
+  split at ok
+  · cases ok
+    simp only [extra]
+    split
+    · omega
+    · simp
+  · cases wire with
+    | nil => contradiction
+    | cons n rest =>
+      simp [guard,failure] at ok
+      split at ok
+      · obtain ⟨rfl,rfl⟩ := ok
+        simp only [extra]
+        split
+        · simp [Nat.add_comm]
+        · omega
+      · contradiction
 
 theorem tail_eq (wire : List Compute.Byte) (h : Compute.Header) (tail : List Compute.Byte)
     (ok : Compute.readHeader wire = some (h,tail)) :
-    wire.drop (consumed h) = tail ∧ ∀ n ∈ h.declared, n≤Compute.blockLimit := by
+    wire.drop (consumed h) = tail ∧ wire.length = consumed h + tail.length := by
   cases wire with
   | nil => contradiction
   | cons b bs =>
     simp only [Compute.readHeader] at ok
     split at ok
-    · contradiction
-    split at ok
-    · split at ok
+    · obtain ⟨drop,decl,size⟩ := counts_drop ok
+      simp [consumed,base,decl,Nat.add_comm 1,drop,size,Nat.add_assoc]
+    · simp only [bind,Option.bind_eq_some_iff] at ok
+      obtain ⟨⟨n,rest⟩,read,ok⟩ := ok
+      split at ok
       · contradiction
-      · cases ok; simp [consumed]
-    · cases read : Compute.readUleb 4 bs with
-      | none => simp [read] at ok
-      | some val =>
-        obtain ⟨n,rem⟩ := val
-        simp only [read,bind,Option.bind_some] at ok
-        split at ok
-        · contradiction
-        · rename_i kept
-          cases ok
-          have canon := Compute.read_canonical read
-          subst bs
-          have room : n ≤ Compute.blockLimit := by
-            by_cases over : n > Compute.blockLimit
-            · simp [over] at kept
-            · omega
-          simp [consumed,room]
-          rw [Nat.add_comm, List.drop_succ_cons,List.drop_left]
+      · obtain ⟨drop,decl,size⟩ := counts_drop ok
+        have canon := Compute.read_canonical read
+        subst bs
+        simp only [consumed,base,decl,Option.map_some,Option.getD_some]
+        constructor
+        · rw [← List.drop_drop,Nat.add_comm 1,List.drop_succ_cons,List.drop_left,drop]
+        · simp at size; simp only [List.length_cons,List.length_append]; omega
 
-theorem cursor_eq (h : BVExpr 37) (a : BVExpr.Assignment) (hdr : Compute.Header)
+private theorem baseCursor_eq (h : BVExpr 45) (a : BVExpr.Assignment) (hdr : Compute.Header)
     (ok : HeaderFacts.decode (h.eval a) = some hdr) (bound : ∀ n ∈ hdr.declared, n≤Compute.blockLimit) :
-    ((cursor h).eval a).toNat = consumed hdr := by
+    ((baseCursor h).eval a).toNat = base hdr := by
   unfold HeaderFacts.decode at ok
   split at ok
   · cases ok
@@ -110,19 +126,56 @@ theorem cursor_eq (h : BVExpr 37) (a : BVExpr.Assignment) (hdr : Compute.Header)
       rw [BitVec.toNat_append]
       simp
     have bit : flag a (.extract 35 1 h) = (h.eval a).getLsbD 35 := by simp [flag]
-    unfold cursor
+    unfold baseCursor
     rw [HeaderFacts.select_eq,bit]
     change (if (h.eval a).getLsbD 35 then (width amount).eval a else _).toNat = _
     cases marked : (h.eval a).getLsbD 35
-    · simp [consumed]
+    · simp [base]
     · have limit : (amount.eval a).toNat ≤ Compute.blockLimit := by
         rw [amount_eq]
         apply bound
         simp [marked]
-      simpa [marked,consumed,amount_eq] using width_eq amount a limit
+      simpa [marked,base,amount_eq] using width_eq amount a limit
   · contradiction
 
-/-- On success the 37 header bits and 32 cursor bits fully recover
+private def extraWidth (h : BVExpr 45) : Length :=
+  let b : Length := .append (.const 0#25) (.extract 28 7 h) rfl
+  let n : Length := .append (.const 0#24) (.extract 37 8 h) rfl
+  HeaderFacts.select (atLeast 8 b) (.const 1) (HeaderFacts.select (atLeast 8 n) (.const 1)
+    (HeaderFacts.select (band (atLeast 7 b) (atLeast 7 n)) (.const 1) (.const 0)))
+
+def cursor (h : BVExpr 45) : Length := .bin (baseCursor h) .add (extraWidth h)
+
+private theorem extraWidth_eq (h : BVExpr 45) (a : BVExpr.Assignment) (hdr : Compute.Header)
+    (ok : HeaderFacts.decode (h.eval a) = some hdr) :
+    ((extraWidth h).eval a).toNat = extra hdr := by
+  unfold HeaderFacts.decode at ok
+  split at ok
+  · cases ok
+    simp only [extraWidth,HeaderFacts.select_eq,atLeast_eq,band_eq,Bool.and_eq_true,
+      decide_eq_true_eq,extra]
+    simp
+    have bz (v : BitVec 7) : (0#25 ++ v).toNat = v.toNat := by rw [BitVec.toNat_append]; simp
+    have nz (v : BitVec 8) : (0#24 ++ v).toNat = v.toNat := by rw [BitVec.toNat_append]; simp
+    simp only [bz,nz]
+    simp
+    (repeat' split) <;> first | rfl | omega
+  · contradiction
+
+theorem cursor_eq (h : BVExpr 45) (a : BVExpr.Assignment) (hdr : Compute.Header)
+    (ok : HeaderFacts.decode (h.eval a) = some hdr) (bound : ∀ n ∈ hdr.declared, n≤Compute.blockLimit) :
+    ((cursor h).eval a).toNat = consumed hdr := by
+  have small : ((baseCursor h).eval a).toNat ≤ 5 := by
+    simp only [baseCursor,width,HeaderFacts.select_eq]
+    (repeat' split) <;> simp
+  rw [cursor,BVExpr.eval_bin,BVBinOp.eval_add,BitVec.toNat_add,
+    baseCursor_eq h a hdr ok bound,extraWidth_eq h a hdr ok]
+  rw [baseCursor_eq h a hdr ok bound] at small
+  apply Nat.mod_eq_of_lt
+  unfold extra
+  split <;> omega
+
+/-- On success the 45 header bits and 32 cursor bits fully recover
 the release parser's header and untouched directory suffix. -/
 theorem decode_eq (xs : List ByteExpr) (len : Length) (a : BVExpr.Assignment) :
     let wire := (xs.map fun x => (byte a x).toFin).take (len.eval a).toNat
@@ -137,8 +190,8 @@ theorem decode_eq (xs : List ByteExpr) (len : Length) (a : BVExpr.Assignment) :
   | some pair =>
     obtain ⟨hdr,tail⟩ := pair
     simp only [scan,Option.map_some] at hh
-    obtain ⟨rest,bound⟩ := tail_eq wire hdr tail scan
-    have off := cursor_eq h a hdr hh bound
+    obtain ⟨rest,_⟩ := tail_eq wire hdr tail scan
+    have off := cursor_eq h a hdr hh (Compute.header_valid scan).2.2.1
     change (HeaderFacts.decode (h.eval a)).map (fun hdr => (hdr,wire.drop ((cursor h).eval a).toNat)) = Compute.readHeader wire
     simp only [hh,scan,Option.map_some,off,rest]
 

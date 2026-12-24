@@ -28,8 +28,8 @@ theorem pushValue (id : Nat) (v : Bank) (x : Bytes) (st : State) (overwrite : Bo
     rw [if_pos rfl,yes];rfl
 
 theorem push_source (id : Nat) (v : Bank) (dst : Fin 15) (st : State) (kind : Nat) (ord : Option Nat)
-    (age : Option (UInt8 × Nat)) (op : (if kind<160 then (kind-64)/16 else kind-160)=if overwrite then 1 else 2)
-    (has : st.banks[id]?=some v) :
+    (age : Option ReleaseControl.BankAge) (op : (if kind<160 then (kind-64)/16 else kind-160)=if overwrite then 1 else 2)
+    (bounded : id < 64) (has : st.banks[id]?=some v) :
     (bankOp ord dst.val kind id age st).map Prod.snd=
       if v.shape.accepts (st.registers dst) && (overwrite || v.values.length<v.shape.capacity) then
         (WalkMeter.chargeState st (VM.units (st.registers dst).length) 0).map (inserted id v (st.registers dst))
@@ -43,8 +43,10 @@ theorem push_source (id : Nat) (v : Bank) (dst : Fin 15) (st : State) (kind : Na
   have push := pushValue id v x paid overwrite paidHas
   have normal : bankOp ord dst.val kind id age st=
       ((debit (VM.units x.length) st).bind fun q => ReleaseMachine.push id overwrite x q.2) := by
+    have clear : ∀ i : Fin 64, (i.val &&& 64) = 0 := by decide
+    have bit : (id &&& 64) = 0 := clear ⟨id,bounded⟩
     cases overwrite <;> simp only [Bool.false_eq_true,if_false,if_true] at op ⊢ <;>
-      simp only [bankOp,dst.isLt,guard,if_true,op,bind,StateT.bind,pure,StateT.pure,Option.bind_some,count,
+      simp only [bankOp,bit,bne_self_eq_false,Bool.and_false,Bool.false_eq_true,if_false,dst.isLt,guard,if_true,op,bind,StateT.bind,pure,StateT.pure,Option.bind_some,count,
         registerSource,decide_true] <;> rfl
   rw [normal,WalkMeter.chargeState]
   by_cases fuel : VM.units x.length≤st.remaining

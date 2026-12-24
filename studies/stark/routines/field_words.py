@@ -18,7 +18,7 @@ def call_operands(step, inputs):
     return inputs
 
 
-def lower(step, args, dsts):
+def lower(step, args, dsts, *, extract=slice_bits, branch=policy_if):
     op = step.op
     dst = dsts[0] if dsts else None
     a = args[0] if args else None
@@ -71,12 +71,12 @@ def lower(step, args, dsts):
             if m <= 0 or m.bit_count() != 1:
                 raise ValueError("expected a power-of-two modulus")
             bits = m.bit_length() - 1
-            return slice_bits(dst, a, 64 - bits, bits, 8)
+            return extract(dst, a, 64 - bits, bits, 8)
         if limit >= 1 << 62:
             raise ValueError("M31 fold exceeds proven range")
         if limit >= 2 * P:
-            copy = (slice_bits(TMP, a, 2, 31, 8) + policy_op(PolicyOp.AND, dst, a, PRIME)
+            copy = (extract(TMP, a, 2, 31, 8) + policy_op(PolicyOp.AND, dst, a, PRIME)
                     + policy_op(PolicyOp.ADD, dst, dst, TMP))
         return (copy + policy_op(PolicyOp.LT, AUX, dst, PRIME)
-                + policy_if(AUX, b"", policy_op(PolicyOp.SUB, dst, dst, PRIME)))
+                + branch(AUX, b"", policy_op(PolicyOp.SUB, dst, dst, PRIME)))
     return byte_op(step, args, dsts)

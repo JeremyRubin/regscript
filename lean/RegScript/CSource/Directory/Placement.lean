@@ -15,11 +15,13 @@ def Plan.bank (p : Plan) (used code cap : Nat) (array : Bool) : Option Bank := d
   let stride := if variableWidth then width + p.lengthBytes else width
   guard (cap ≤ (p.arenaBytes - used) / stride)
   let count := p.initial array cap
-  return ⟨used, cap, width + (if count ≠ 0 then 1024 else 0), stride⟩
+  return ⟨used, cap, width + (if count ≠ 0 then 1024 else 0), stride, 0⟩
 
 def make (used raw cap : Nat) :=
-  let array := raw ≥ plan.arrayFlag
-  plan.bank used (if array then raw - plan.arrayFlag else raw) cap array
+  let base := raw % 4096
+  let array := base ≥ plan.arrayFlag
+  (plan.bank used (if array then base - plan.arrayFlag else base) cap array).map
+    fun b => {b with cursorCount := raw / 4096}
 
 theorem fields : plan = ⟨0,2048,2,520,2,520000,.capacity,.empty⟩ := by
   apply Option.some.inj

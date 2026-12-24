@@ -41,7 +41,7 @@ private theorem doubleRoute (s : PresentedFrame.Shape) (extra : Nat) (ops : Hand
   have arith : ¬WalkArithmetic.handles 14 := by decide
   have rows : WalkOrdinary.decode 14=none := by decide
   simp only [PresentedWalk.arms,show (14:UInt8).toNat=14 from rfl,if_neg arith,if_neg (by decide : ¬(0x2c≤14 ∧ 14≤0x2e)),
-    rows,if_neg (by decide : ¬(22≤14 ∧ 14≤26)),PresentedExecution.handlers,WalkHashOps.plan,header]
+    rows,if_neg (by decide : ¬(24≤14 ∧ 14≤26)),PresentedExecution.handlers,WalkHashOps.plan,header]
   erw [TapeInvocation.selectWord _ 255 14 _ f (congrArg UInt8.toNat read) (by decide)]
   simp only [doubleHash]
   erw [TapeInvocation.selectWord _ 255 sel.toNat _ f (congrArg UInt8.toNat take) (by have := sel.toNat_lt;omega)]

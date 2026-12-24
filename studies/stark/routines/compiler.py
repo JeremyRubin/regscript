@@ -29,6 +29,9 @@ def varuint(n):
 
 
 class Calls:
+    lower = staticmethod(lower)
+    slice_bytes = staticmethod(slice_bytes)
+
     def __init__(self):
         self.routines = {}
         self.code = bytearray()
@@ -75,10 +78,10 @@ class Calls:
         if 0 < width <= 255 and width * len(values) <= MAX_ITEM and all(len(v) == width for v in values):
             # Put the table in the call's literal operand so distinct tables
             # share one ordinary indexed SLICE routine.
-            code = slice_bytes(1, 0, 0, width, indexed=True)
+            code = self.slice_bytes(1, 0, 0, width, indexed=True)
             self.call(code, (b"".join(values),), step.outputs)
         else:
-            self.call(lower(replace(step, param=values), [], [0]), (), step.outputs)
+            self.call(self.lower(replace(step, param=values), [], [0]), (), step.outputs)
 
     def steps(self, steps, exports=()):
         uses = Counter(value for step in steps for value in step.inputs)
@@ -102,20 +105,20 @@ class Calls:
                 inputs = (step.inputs[0], steps[i].inputs[1])
                 step = steps[i]
                 i += 1
-                code = policy_op(PolicyOp.ADD, 2, 0, PRIME) + lower(step, [2, 1], [2])
+                code = policy_op(PolicyOp.ADD, 2, 0, PRIME) + self.lower(step, [2, 1], [2])
             else:
                 arity = len(inputs)
                 end = arity + len(step.outputs)
                 if end > AUX:
                     raise ValueError("routine arguments or results overlap scratch registers")
-                code = lower(step, list(range(arity)), list(range(arity, end)))
+                code = self.lower(step, list(range(arity)), list(range(arity, end)))
             inputs = call_operands(step, inputs)
             if step.op in ("add", "sub", "mul") and i < len(steps):
                 reduction = steps[i]
                 result, = step.outputs
                 if reduction.op == "mod" and reduction.inputs[0] == result and uses[result] == 1:
                     dest = len(inputs)
-                    code += lower(reduction, [dest], [dest])
+                    code += self.lower(reduction, [dest], [dest])
                     step = reduction
                     i += 1
             self.call(code, inputs, step.outputs)

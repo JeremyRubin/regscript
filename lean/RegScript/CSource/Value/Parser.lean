@@ -9,6 +9,6 @@ set_option Elab.async false
 set_option maxRecDepth 16384
 set_option maxHeartbeats 3000000
 
-check_clang_table value 11 as value_read
+check_clang_table value 16 as value_read
 
 end RegScript.CSource.Clang.Release

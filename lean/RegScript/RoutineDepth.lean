@@ -1,8 +1,8 @@
 import RegScript.CSourceFrontend
 
 /-! The scanner records the greatest REPEAT and IF depth separately for a
-routine. The call guard adds the caller's live frame counts; BATCH supplies
-one extra repeat frame when it enters the callee. -/
+routine. Standalone and batched calls add the same live caller depths
+to those local maxima. Neither form adds a loop frame. -/
 namespace RegScript.RoutineDepth
 
 def repeatLimit : Nat := cEnumValue! "MAX_REPEAT"

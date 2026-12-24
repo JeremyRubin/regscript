@@ -2,12 +2,12 @@
 
 In the first RegScript verifier, replacing a 35-chain batch instruction
 with a counted loop added just 16 program bytes. It also raised the
-number of executed instructions from 151 to 1,131. Later pricing and
-operand changes brought the scalar program down to 197 bytes, with an
-8,220-byte witness that funds every valid signature. Each version checks
+number of executed instructions from 151 to 1,131. The current scalar
+program takes 182 bytes, with an 8,205-byte depth-one witness that funds
+every valid signature without an annex. Each version checks
 a standard SLH-DSA-SHA2-128s signature on its P2MR transaction digest.
 
-A later flat verifier reused the full prefix blocks within each
+An earlier flat verifier reused the full prefix blocks within each
 nonempty chain. Its 199-byte program fit every valid signature into an
 8,222-byte witness without an annex. The verifier charged
 `3,886 + R + A ≤ 7,701` units, with `R` rounds and `A` nonempty chains.

@@ -6,14 +6,14 @@ export class AssemblyError extends Error {
     }
 }
 
-const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "IF", "ELSE", "BATCH"]);
+const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "IF", "ELSE", "BATCH", "CODEBLOCK"]);
 const sections = new Set(["MAIN", "ROUTINE"]);
 export const memoryDeclarations = ["EMPTY", "FILL"];
 
 // Keep compound operands together while allowing whitespace around punctuation.
 function operands(text) {
-    return text.trim().replace(/\b(push|pop)\s*\(\s*(b\d+)\s*\)/gi, "$1($2)").replace(/\s*([:+|\-])\s*/g, "$1")
-        .replace(/\s*\[\s*/g, "[").replace(/\s*\]/g, "]").split(/[\s,]+/).filter(Boolean);
+    return text.trim().replace(/\b(push|pop)\s*\(\s*(m\d+)\s*\)/gi, "$1($2)").replace(/\s*([+-]=?|[:|=])\s*/g, "$1")
+        .replace(/\s*\[\s*/g, "[").replace(/\s*\.\.\s*/g, "..").replace(/\s*\]/g, "]").split(/[\s,]+/).filter(Boolean);
 }
 
 // The assembler and the catalog translator consume the same statement stream.
@@ -25,7 +25,7 @@ export function sliceWidth(mode, length) {
 export function parseAssembly(text, deque) {
     const records = [], stack = [];
     let words = [], line = 1, start = 1, from = 0, closed = "";
-    let banks = 0, routines = 0, main = false, budget = false, raw = false;
+    let banks = 0, cursors = 0, routines = 0, main = false, budget = false, raw = false;
     function fail(detail, at = start) { throw new AssemblyError(at, detail); }
     for (const match of text.matchAll(/#[^\r\n]*|\r\n|[\r\n]|[^\s#;{}]+|[;{}]/g)) {
         const token = match[0];
@@ -36,7 +36,12 @@ export function parseAssembly(text, deque) {
             const open = stack.pop();
             if (!open) fail("Unexpected '}'.", line);
             closed = open.op;
-            if (!sections.has(closed)) records.push({op: "}", args: [], line});
+            if (closed === "CODEBLOCK") {
+                // Keep annotations off the instruction stream and the debugger's byte map.
+                if (open.first === records.length) fail("A CODEBLOCK must contain statements.", open.line);
+                const first = records[open.first];
+                (first.codeBlocks ??= []).push({name:open.name, end:records.length, line:open.line});
+            } else if (!sections.has(closed)) records.push({op: "}", args: [], line});
             continue;
         }
         if (token !== ";" && token !== "{") {
@@ -49,36 +54,63 @@ export function parseAssembly(text, deque) {
         const head = /^(\w+)\b(.*)$/.exec(statement);
         if (!head) fail("Expected a statement.", statement ? start : line);
         const op = head[1].toUpperCase();
-        let args = operands(head[2]);
+        const declaration = memoryDeclarations.includes(op) && /\s+CURSORS\s*\(([^()]*)\)$/i.exec(head[2]);
+        const body = declaration ? head[2].slice(0, declaration.index) : head[2];
+        let args = operands(body);
         if (args.includes("_") || statement.includes("‹"))
             fail(`Fill the unfinished operand in ${op}.`);
         if (op === "FILL") {
-            const initializer = /^\s*\(\s*(0|b"")\s*\)\s+(.+)$/i.exec(head[2]);
-            if (!initializer) fail('Use FILL(0) for fixed-width cells or FILL(b"") for variable-width cells.');
+            const initializer = /^\s*\(\s*(0|z"")\s*\)\s+(.+)$/i.exec(body);
+            if (!initializer) fail('Use FILL(0) for fixed-width cells or FILL(z"") for variable-width cells.');
             args = [initializer[1].toLowerCase(), ...operands(initializer[2])];
         }
         const alias = op === "ROUTINE" && token === ";";
-        if (alias) {
-            const mapping = /^\s*(f\d+)\s*=\s*(f\d+)\s*$/i.exec(head[2]);
-            if (!mapping || !routines || mapping[2].toLowerCase() !== `f${routines - 1}`)
+        let signature;
+        if (op === "ROUTINE") {
+            const decl = /^\s+(f\d+)\s*\(([^()]*)\)\s+RETURNS\s*\(([^()]*)\)\s*(?:=\s*(f\d+))?$/i.exec(body);
+            if (!decl || decl[1].toLowerCase() !== "f" + routines)
+                fail(`Expected ROUTINE f${routines}() RETURNS () { ... }.`);
+            const target = decl[4]?.toLowerCase();
+            if (alias !== Boolean(target) || (alias && target !== "f" + (routines - 1)))
                 fail("A routine alias must name the immediately preceding routine.");
-            args = [mapping[1], mapping[2]];
+            const list = value => value.trim() ? value.split(",").map(r => r.trim().toLowerCase()) : [];
+            const inputs = list(decl[2]);
+            if (inputs.length > 15 || inputs.some((r, i) => r !== "r" + i))
+                fail("Parameters must be consecutive registers starting at r0, up to r14.");
+            let returns = 0;
+            for (const r of list(decl[3])) {
+                const bit = /^r(?:[0-9]|1[0-4])$/.test(r) ? 1 << Number(r.slice(1)) : 0;
+                if (bit <= returns) fail("List return registers r0 through r14 in strictly increasing order.");
+                returns |= bit;
+            }
+            signature = {arity: inputs.length, returns};
+            args = target ? [decl[1], target] : [decl[1]];
         }
         if (!alias && blocks.has(op) !== (token === "{")) fail(`Expected '${blocks.has(op) ? "{" : ";"}' after ${op}.`);
+        if (op === "CODEBLOCK") {
+            if (!deque || !stack.length || stack.at(-1).op === "BATCH" || args.length !== 1)
+                fail("Use CODEBLOCK @name { ... } around statements in a routine or MAIN.");
+            stack.push({op, name:args[0], line:start, first:records.length});
+            closed = "";
+            continue;
+        }
         if (op === "SLICE") {
             const [mode, dst, src, start, length, pad, width] = args;
-            if (![5, 7].includes(args.length) || (pad && pad.toUpperCase() !== "PAD"))
+            const program = deque && src?.toUpperCase() === "PROGRAM";
+            const span = program && args.length === 4 && start.startsWith("@");
+            if (program && pad) fail("PROGRAM slices do not support PAD.");
+            if (!span && (![5, 7].includes(args.length) || (pad && pad.toUpperCase() !== "PAD")))
                 fail("Use SLICE unit dst src start length [PAD resultBytes];");
-            args = [dst, mode.toLowerCase(), src, start, length, width ?? String(sliceWidth(mode, length))];
+            args = span ? [dst, mode.toLowerCase(), src, start] :
+                [dst, mode.toLowerCase(), src, start, length, width ?? String(sliceWidth(mode, length))];
         }
-        if (op === "REPEAT" || op === "BATCH") {
-            const header = /^\s*\((.*)\)\s*$/.exec(head[2]);
-            const parts = header?.[1].split(",") ?? [];
-            const range = /^\s*0\s*\.\.=\s*(0x[\da-f]+|\d+)\s*$/i.exec(parts.shift() ?? "");
-            if (!range || (op === "REPEAT" && parts.length))
-                fail(`Use an inclusive range such as ${op}(0..=1) { ... }.`);
-            args = [range[1], ...parts.map(part => part.trim().replace(/\s*:\s*/g, ":"))];
+        if (op === "REPEAT") {
+            const range = /^\s*\(\s*0\s*\.\.=\s*(0x[\da-f]+|\d+)\s*\)\s*$/i.exec(body);
+            if (!range) fail("Use an inclusive range such as REPEAT(0..=1) { ... }.");
+            args = [range[1]];
         }
+        if (op === "BATCH" && body.trim()) fail("Use BATCH { CALL ... CLOBBER; ... }.");
+        if (stack.at(-1)?.op === "BATCH" && op !== "CALL") fail("Only CALL is allowed in BATCH.");
         if (op === "ELSE") {
             if (closed !== "IF" || args.length) fail("Expected ELSE { immediately after an IF block.");
             records.pop(); // ELSE separates the two arms of one encoded IF.
@@ -89,14 +121,13 @@ export function parseAssembly(text, deque) {
                 if (banks === 64) fail("Declare at most 64 memory regions.");
                 if (routines) fail("Declare all memory before routines.");
                 const dimensions = op === "FILL" ? args.slice(1) : args;
-                if (dimensions.length !== 2 || !new RegExp(`^b${banks}\\[\\d+\\]$`, "i").test(dimensions[1])) {
+                if (dimensions.length !== 2 || !new RegExp(`^m${banks}\\[\\d+\\]$`, "i").test(dimensions[1])) {
                     const form = op === "FILL" ? `FILL(${args[0]})` : "EMPTY";
-                    fail(`Expected ${form} type b${banks}[count];`);
+                    fail(`Expected ${form} type m${banks}[count];`);
                 }
                 banks++;
             } else if (op === "ROUTINE") {
                 if (routines === 255) fail("At most 255 routines can be declared.");
-                if (args.length !== (alias ? 2 : 1) || args[0].toLowerCase() !== `f${routines}`) fail(`Expected ROUTINE f${routines} { ... }.`);
                 routines++;
             } else if (op === "MAIN") {
                 if (args.length) fail("Use MAIN { ... }.");
@@ -111,6 +142,16 @@ export function parseAssembly(text, deque) {
         }
         closed = "";
         const record = {op, args, line: start, from, to: match.index + 1};
+        if (signature) record.signature = signature;
+        if (declaration) {
+            const ids = declaration[1].split(",");
+            for (const id of ids) {
+                if (cursors === 255) fail("Declare at most 255 cursors.");
+                if (id.trim().toLowerCase() !== "c" + cursors) fail("Expected cursor c" + cursors + ".");
+                cursors++;
+            }
+            record.cursorCount = ids.length;
+        }
         records.push(record);
         if (token === "{") stack.push(record);
     }

@@ -62,6 +62,42 @@ theorem highWord_correct (x y : UInt64) : (highWord x y).toNat = x.toNat * y.toN
   simp only [Nat.mod_eq_of_lt midBound, Nat.mod_eq_of_lt secondBound,
     Nat.mod_eq_of_lt (show ah * bh + middle / limb < modulus by omega), Nat.mod_eq_of_lt lastBound]
 
+/-- The low word wraps exactly when it falls below the addend. -/
+def addWord (p : UInt64 × UInt64) (v : UInt64) : UInt64 × UInt64 :=
+  let low := p.1 + v
+  (low, p.2 + (if low < v then 1 else 0))
+
+def wide (p : UInt64 × UInt64) : Nat := p.1.toNat + modulus * p.2.toNat
+
+theorem addWord_correct (p : UInt64 × UInt64) (v : UInt64)
+    (fits : wide p + v.toNat < modulus * modulus) :
+    wide (addWord p v) = wide p + v.toNat := by
+  have hlo := p.1.toNat_lt
+  have hhi := p.2.toNat_lt
+  have hv := v.toNat_lt
+  unfold wide at *
+  dsimp only [addWord]
+  split <;> simp [UInt64.toNat_add, UInt64.lt_iff_toNat_lt] at * <;> omega
+
+/-- The largest MULADD result is exactly 2^128 - 1. -/
+theorem mulAdd_correct (a b c d : UInt64) :
+    wide (addWord (addWord (a * b, highWord a b) c) d) =
+      a.toNat * b.toNat + c.toNat + d.toNat := by
+  let hi := highWord a b
+  have high : hi.toNat = a.toNat * b.toNat / modulus := highWord_correct a b
+  have ha := a.toNat_lt
+  have hb := b.toNat_lt
+  have hc := c.toNat_lt
+  have hd := d.toNat_lt
+  have bound := Nat.mul_le_mul (show a.toNat ≤ 18446744073709551615 by omega)
+    (show b.toNat ≤ 18446744073709551615 by omega)
+  have prod : wide (a * b, hi) = a.toNat * b.toNat := by
+    simp only [wide, UInt64.toNat_mul, high]
+    exact Nat.mod_add_div _ _
+  have first := addWord_correct (a * b, hi) c (by omega)
+  change wide (addWord (addWord (a * b, hi) c) d) = _
+  rw [addWord_correct _ d (by omega), first, prod]
+
 def signed (w : UInt64) : Int :=
   if w.toNat < 2^63 then w.toNat else (w.toNat : Int) - 2^64
 

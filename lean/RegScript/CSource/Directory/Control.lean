@@ -12,6 +12,11 @@ inductive Decision where
 def decideScan (p : Plan) (s : Status) : Decision :=
   if p.stop s then (if p.early s then .succeed else .reject) else .execute
 
+theorem routine_decision (s : Status) :
+    (plan.routineStop s,plan.routineEarly s) = (decide (s ≠ .complete),decide (s = .marker)) := by
+  rw [plan_eq]
+  cases s <;> rfl
+
 theorem scan_eq (s : Status) :
     decideScan plan s = match s with
       | .complete => .execute
@@ -36,6 +41,8 @@ theorem start_eq : plan.start = 0 := by rw [plan_eq]; rfl
 theorem dimensions : plan.storage.registers = 15 ∧ plan.storage.cursorWidth = 4 := by
   rw [plan_eq]
   exact ⟨rfl,rfl⟩
+
+theorem cursorFill_eq : plan.storage.cursorFill = 0 := by rw [plan_eq]; rfl
 
 theorem owns_eq : plan.storage.owns = fun arrays overflow => arrays || overflow := by rw [plan_eq]; rfl
 

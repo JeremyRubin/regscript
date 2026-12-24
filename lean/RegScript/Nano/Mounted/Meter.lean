@@ -10,6 +10,12 @@ abbrev BorrowedSafe (i : Input s extra) :=
   ∀ cell,i.borrowed=some cell → before cell (PresentedWalk.counters s 64 cs (workspace extra)) ∧
     before cell (PresentedWalk.meter s 64 cs (workspace extra))
 
+theorem keptAges {s : PresentedFrame.Shape} {extra : Nat} {f g : Frame (M s extra)}
+    (ok : Stable s 64 cs (workspace extra) f g) :
+    (StoreFrame.ageFile 64 cs).get ((MountedSeed.store s extra).get g)=
+    (StoreFrame.ageFile 64 cs).get ((MountedSeed.store s extra).get f) :=
+  funext fun j => MeterViews.storeBit ok _ (before_symm _ _ (StoreFrame.age_counters 64 cs) j)
+
 private theorem paidStore (st : ReleaseMachine.State) (v : Frame m) (store : MachineStore m bs n) (fuel dispatch : Nat)
     (ok : StoreHolds store v st) : StoreHolds store v (WalkMeter.paid st fuel dispatch) :=
   ⟨ok.reg,ok.installed,ok.count,ok.capacity,ok.width,ok.variableWidth,ok.room,ok.occupied,ok.value⟩
@@ -36,7 +42,8 @@ private theorem advance (i : Input s extra) (safe : BorrowedSafe i) (refs : Ordi
     (fun cell value => MeterViews.view fixed cell (safe cell value).1 (safe cell value).2)
   have limit := h.1.room
   exact ⟨⟨scanned ▸ h.1.record,paidStore st _ _ fuel dispatch values,h.1.fits,lanes,
-    by change st.remaining-fuel<2^32;omega,same ▸ h.1.atStream,same ▸ h.1.stream,external ▸ h.1.context,zero.trans h.1.overflow⟩,bindings,scope⟩
+    by change st.remaining-fuel<2^32;omega,same ▸ h.1.atStream,same ▸ h.1.stream,external ▸ h.1.context,zero.trans h.1.overflow,
+    h.1.ages.keep (keptAges fixed),h.1.count⟩,bindings,scope⟩
 
 /-- The release debit, dispatch count, all represented register and
 bank values and every live loop slot agree after the real meter. -/

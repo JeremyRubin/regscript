@@ -12,24 +12,14 @@ open DigitProgram
 variable {ctx : Invocation}
 
 /-- Only the captured span length is needed before the debit. -/
-private def prepare (len : Nat) : ReleaseMachine.Op Args := do
-  let offset ← ReleaseMachine.codeByte
-  let width ← ReleaseMachine.codeByte
-  let count ← ReleaseMachine.codeByte
-  let a : Args := ⟨offset,width,count⟩
+private def prepare (a : Args) (len : Nat) : ReleaseMachine.Op Args := do
   let cost ← liftM (charge .word64 a len).join
   ReleaseMachine.debit cost
   return a
 
-private def beforeLoop (len : Nat) :
-    {act : Action ctx (prepare len) // Preserves act.run} := by
+private def beforeLoop (a : Args) (len : Nat) :
+    {act : Action ctx (prepare a len) // Preserves act.run} := by
   unfold prepare
-  apply readBind codeByte preserves_byte
-  intro offset
-  apply readBind codeByte preserves_byte
-  intro width
-  apply readBind codeByte preserves_byte
-  intro count
   apply readBind (liftAction _) (preserves_lift _)
   intro cost
   apply readBind (debit cost) (preserves_debit cost)
@@ -39,34 +29,24 @@ private def finish (dst : Nat) (v : Bytes) (a : Args) : ReleaseMachine.Op Unit :
   let out ← liftM (output .word64 v a (List.replicate 64 0))
   ReleaseMachine.write dst out
 
-private def checked (dst : Nat) (v : Bytes) : ReleaseMachine.Op Unit := do
-  let off ← ReleaseMachine.codeByte
-  let width ← ReleaseMachine.codeByte
-  let count ← ReleaseMachine.codeByte
-  let out ← liftM (ReleaseMachine.digitsOut true v off.toNat width count.toNat)
-  ReleaseMachine.debit count.toNat
+private def checked (dst : Nat) (a : Args) (v : Bytes) : ReleaseMachine.Op Unit := do
+  let out ← liftM (ReleaseMachine.digitsOut true v a.offset.toNat a.width a.count.toNat)
+  ReleaseMachine.debit a.count.toNat
   ReleaseMachine.write dst out
 
-private theorem checked_eq (dst : Nat) (v : Bytes) (small : v.length ≤ 520) :
-    checked dst v = (prepare v.length >>= finish dst v) := by
+private theorem checked_eq (dst : Nat) (a : Args) (v : Bytes) (small : v.length ≤ 520) :
+    checked dst a v = (prepare a v.length >>= finish dst v) := by
   unfold checked prepare
   simp only [bind_assoc,pure_bind]
-  apply bind_same
-  intro off
-  apply bind_same
-  intro width
-  apply bind_same
-  intro count
-  let a : Args := ⟨off,width,count⟩
   rw [charge_eq _ _ small]
   by_cases ok : a.fits v.length
   · rw [if_pos ok,finish,output_eq _ ok _ (by simp)]
     simp only [ReleaseMachine.digitsOut,guard,↓reduceIte,
-      show ValueDigits.fits off.toNat width.toNat count.toNat v.length = true from ok]
+      show ValueDigits.fits a.offset.toNat a.width.toNat a.count.toNat v.length = true from ok]
     rfl
   · rw [if_neg ok]
     simp only [ReleaseMachine.digitsOut,guard,↓reduceIte,
-      show ¬ ValueDigits.fits off.toNat width.toNat count.toNat v.length = true from ok]
+      show ¬ ValueDigits.fits a.offset.toNat a.width.toNat a.count.toNat v.length = true from ok]
     rfl
 
 private def fillAndWrite (dst : Nat) (v : Bytes) (a : Args) : Action ctx (finish dst v a) :=
@@ -77,7 +57,26 @@ end Digits
 def digits (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.digits true ord dst) := by
   unfold ReleaseMachine.digits
   normalizeOpcode
-  exact (operandInput ord).consume (fun h => operand_size h) Digits.beforeLoop
-    (Digits.fillAndWrite dst) (Digits.checked_eq dst)
+  apply bindAction codeByte
+  intro hi
+  apply bindAction codeByte
+  intro lo
+  apply bindAction codeByte
+  intro offset
+  let fields := ReleaseDigitFields.decode hi lo
+  let args : DigitProgram.Args := ⟨offset,fields.width,fields.count.toUInt8⟩
+  have count : args.count.toNat = fields.count := by
+    have small : fields.count ≤ 64 := (ReleaseDigitFields.bounds hi lo).2.2.1
+    exact UInt8.toNat_ofNat_of_lt' (by change fields.count < 256; omega)
+  have small : Bounded (select (ctx := ctx) ord fields.source).load := by
+    intro m t v hit
+    have ok := (select ord fields.source).load.correct m
+    rw [hit,Option.map_some] at ok
+    exact source_value_size _ ok.symm
+  have act := (select ord fields.source).consume small (Digits.beforeLoop args)
+    (Digits.fillAndWrite dst) (Digits.checked_eq dst args)
+  unfold Digits.checked at act
+  rw [count] at act
+  exact act
 
 end RegScript.CSource.Physical

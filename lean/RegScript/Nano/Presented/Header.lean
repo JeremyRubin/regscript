@@ -60,31 +60,7 @@ theorem header_source (script stream item control : List UInt8) (annex : Option 
 theorem header_bounds (w : ReleaseDirectory.Wire) (h : Compute.Header) (tail : ReleaseDirectory.Wire)
     (ok : Compute.readHeader w=some (h,tail)) :
     h.banks≤64 ∧ SizedHeader.consumed h=w.length-tail.length := by
-  have sizes := congrArg List.length (SizedHeader.tail_eq w h tail ok).1
-  simp only [List.length_drop] at sizes
-  have valid : h.banks≤64 ∧ 0<tail.length := by
-    cases w with
-    | nil => contradiction
-    | cons byte bs =>
-      simp only [Compute.readHeader] at ok
-      split at ok
-      · contradiction
-      · rename_i count
-        split at ok
-        · split at ok
-          · contradiction
-          · rename_i left; cases ok
-            exact ⟨Nat.le_of_not_lt count,by cases tail <;> simp_all⟩
-        · cases digit : Compute.readUleb 4 bs with
-          | none => rw [digit] at ok; cases ok
-          | some pair =>
-            obtain ⟨n,r⟩ := pair
-            rw [digit] at ok
-            change (if n>Compute.blockLimit || r.isEmpty then none else some _) = _ at ok
-            split at ok
-            · contradiction
-            · rename_i fits; cases ok
-              exact ⟨Nat.le_of_not_lt count,by cases r <;> simp_all⟩
-  exact ⟨valid.1,by omega⟩
+  have sizes := (SizedHeader.tail_eq w h tail ok).2
+  exact ⟨(Compute.header_valid ok).1,by omega⟩
 
 end RegScript.NanoBase.PresentedFrame

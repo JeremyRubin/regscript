@@ -1,3 +1,4 @@
+import RegScript.ReleaseControl
 import RegScript.CSource.Frame.Branch
 import RegScript.CSource.Header.Control
 import RegScript.CSourcePolicyRead
@@ -131,23 +132,23 @@ private theorem bind_eq_of_rel {x : Option α} {y : Option β} {R : α → β �
 
 /-- The selector and both CompactSize operands come from the production
 reader. The frame's header length is observed from the final physical cursor. -/
-def branchFrame (mem : Bytes) (r : Reader) : Option Frame := do
+def branchWithPrefix (prefixBytes : Nat) (mem : Bytes) (r : Reader) : Option Frame := do
   let (cond, a) ← Reader.byte? mem r
   let (yes, b) ← PolicyRead.compact? mem a
   let (no, c) ← PolicyRead.compact? mem b
-  branchBody cond (2 + (c.pos - r.pos))
+  branchBody cond (prefixBytes + (c.pos - r.pos))
     (HeaderControl.branch.yes yes no) (HeaderControl.branch.no yes no) mem c
 
-theorem branch_eq {r : Reader} {mem : Bytes} {max : Nat}
+theorem branch_prefix_eq (prefixBytes : Nat) {r : Reader} {mem : Bytes} {max : Nat}
     (h : r.Live mem max) (narrow : max < 2^32) :
-    branchFrame mem r = CPolicyFrame.framed 5 0x14 (r.unread mem) := by
-  unfold branchFrame
+    branchWithPrefix prefixBytes mem r = ReleaseControl.branch (r.unread mem) prefixBytes := by
+  unfold branchWithPrefix
   rw [byte_at h]
   cases hc : r.unread mem with
   | nil => rfl
   | cons cond sizes =>
     have first := tail_live h hc
-    simp only [List.head?_cons, Option.map_some, bind, Option.bind_some, CPolicyFrame.framed]
+    simp only [List.head?_cons, Option.map_some, bind, Option.bind_some, ReleaseControl.branch]
     apply bind_eq_of_rel (compact_aligned first)
     rintro ⟨yes, b⟩ ⟨_, rest⟩ ⟨rfl, y, pos, aligned⟩
     apply bind_eq_of_rel (compact_aligned aligned)
@@ -156,8 +157,15 @@ theorem branch_eq {r : Reader} {mem : Bytes} {max : Nat}
     have args := Prod.mk.inj (HeaderControl.branch_args yes no)
     rw [args.1, args.2, branch_body_eq live narrow _ _ _ _ y n, suffix]
     dsimp [Reader.skip] at pos
-    have widths : 2 + (c.pos - r.pos) = 3 + compactWidth yes + compactWidth no := by omega
+    have widths : prefixBytes + (c.pos - r.pos) = prefixBytes + 1 + compactWidth yes + compactWidth no := by omega
     rw [widths]
     rfl
+
+def branchFrame := branchWithPrefix 2
+
+theorem branch_eq {r : Reader} {mem : Bytes} {max : Nat}
+    (h : r.Live mem max) (narrow : max < 2^32) :
+    branchFrame mem r = CPolicyFrame.framed 5 0x14 (r.unread mem) :=
+  branch_prefix_eq 2 h narrow
 
 end RegScript.CSource.ScanControl

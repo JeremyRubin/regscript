@@ -1,7 +1,7 @@
 import RegScript.Nano.Program.Tokens
 import RegScript.Nano.Circuit.Product
 import RegScript.Nano.Control.RecordLayout
-import RegScript.Nano.Control.RecordPorts
+import RegScript.Nano.Control.RecordShape
 
 namespace RegScript.NanoBase.ProgramFrame
 open ReleaseControl ProgramTokens Compile
@@ -35,7 +35,6 @@ private def pin (n start len loops : Nat) (r : Fin 4) (i : Fin (bits n)) : Fin (
 
 private def status (mode stop : Bool) : Frame 2 := fun i => if i=0 then mode else stop
 private def state (n : Nat) (rd : Reader) (mode stop : Bool) := Product.pack (values n rd) (status mode stop)
-private def modePin (n : Nat) := (Product.right (rows n) 2).pin 0
 def stopPin (n : Nat) := (Product.right (rows n) 2).pin 1
 
 private theorem stored (x : Fin a → Frame b) (r : Fin a) (i : Fin b) : pack x (wire r i) = x r i :=
@@ -87,16 +86,17 @@ private theorem select_eq (rd : Reader) (n start len loops : Nat) (mode stop : B
   rw [selectField,choose_eq _ _ _ _ _ _ _ _ (fun i => pin_eq _ _ _ _ _ _ _ _ i pc inLen deep)]
   simp [Nat.mod_eq_of_lt fits]
 
-private def marked (n : Nat) : Body (size n) := .branch (modePin n) .reject ((Product.right (rows n) 2).link (Product.constant (status false true)))
+private def marked (n : Nat) : Body (size n) :=
+  (Product.right (rows n) 2).link (.literal 1 true)
 private def continueWith (n : Nat) (a b : Body (size n)) := a.seq (.branch (stopPin n) .skip b)
 
 private theorem marked_eq (n : Nat) (rd : Reader) (mode : Bool) :
-    run (marked n) (state n rd mode false) = if mode then none else some (state n rd mode true) := by
-  have test : state n rd mode false (modePin n) = mode := by simp [state,modePin,status]
-  rw [marked,run,test]
-  cases mode with
-  | true => rfl
-  | false => simp [state,Product.run_right]
+    run (marked n) (state n rd mode false) = some (state n rd mode true) := by
+  have changed : (fun i : Fin 2 => if i=1 then true else status mode false i) = status mode true := by
+    funext i
+    have : i=0 ∨ i=1 := by omega
+    rcases this with rfl|rfl <;> rfl
+  simp only [marked,state,Product.run_right,run,Option.map_some,changed]
 
 private inductive Outcome where | invalid | marker | code
 private def observed : Parsed → Outcome
@@ -119,10 +119,10 @@ private theorem continue_eq (rd : Reader) (n : Nat) (mode : Bool) (a b : Body (s
 private abbrev Builder n := Nat → Nat → Depth → Body (size n)
 private abbrev Prior := Nat → Nat → Depth → Outcome
 
-private def evalOne (prev : Prior) (rd : Reader) (mode : Bool) (start len : Nat) (depth : Depth) : Outcome :=
+private def evalOne (prev : Prior) (rd : Reader) (start len : Nat) (depth : Depth) : Outcome :=
   match rd start len depth.loops with
   | .invalid => .invalid
-  | .marker => if mode then .invalid else .marker
+  | .marker => .marker
   | .atom w _ => prev (start+w) (len-w) depth
   | .loop _ w =>
     if depth.loops≥RoutineDepth.repeatLimit then .invalid else
@@ -169,7 +169,7 @@ private theorem buildOne_eq (rd : Reader) (safe : Safe rd) (n : Nat) (mode : Boo
     (within : start+len≤n) (deep : d.loops≤RoutineDepth.repeatLimit) (branches : d.branches≤RoutineDepth.conditionalLimit) (prev : Builder n) (val : Prior)
     (ih : ∀ pc l (dep : Depth), pc+l≤n → dep.loops≤RoutineDepth.repeatLimit → dep.branches≤RoutineDepth.conditionalLimit →
       run (prev pc l dep) (state n rd mode false) = effect n rd mode (val pc l dep)) :
-    run (buildOne n prev start len d) (state n rd mode false) = effect n rd mode (evalOne val rd mode start len d) := by
+    run (buildOne n prev start len d) (state n rd mode false) = effect n rd mode (evalOne val rd start len d) := by
   have ok := safe start len d.loops
   have ⟨hn,h4⟩ := limit n
   have select (r : Fin 4) (cap) (k) (fits : field (rd start len d.loops) r < 2^(bits n)) :=
@@ -228,7 +228,7 @@ private theorem buildOne_eq (rd : Reader) (safe : Safe rd) (n : Nat) (mode : Boo
 
 private def evaluate (rd : Reader) (mode : Bool) : Nat → Prior
   | 0 => fun _ len _ => if len=0 then .code else .invalid
-  | fuel+1 => fun pc len d => if len=0 then .code else evalOne (evaluate rd mode fuel) rd mode pc len d
+  | fuel+1 => fun pc len d => if len=0 then .code else evalOne (evaluate rd mode fuel) rd pc len d
 
 private theorem followed (p : Parsed) (cont : List Instr → Parsed) (y : Outcome)
     (h : ∀ xs, observed (cont xs)=y) :
@@ -478,11 +478,11 @@ theorem windowBody_eq (n : Nat) (table : Layout (size n) m) (start len : Fin 32 
   · rw [if_neg inPc,if_neg (by omega : ¬pc.val+w.val≤n)]; rfl
 
 /-- The decoded tree uses absolute offsets within the backing program. -/
-theorem window_source (wire : Bytes) (d : Directory) (mode : Bool) (table : Layout (size wire.length) m)
+theorem window_source (wire : Bytes) (d : Directory) (mode : Option Nat) (table : Layout (size wire.length) m)
     (start len : Fin 32 → Fin m) (f : Frame m) (pc w : Fin (2^32))
     (offset : ∀ i, f (start i)=pc.val.testBit i.val) (extent : ∀ i, f (len i)=w.val.testBit i.val)
-    (loaded : table.get f=inputFrame wire.length (source d mode wire) mode) :
-    windowResult wire.length table (source d mode wire) mode pc w (run (windowBody wire.length table start len) f) =
+    (loaded : table.get f=inputFrame wire.length (source d mode wire) mode.isSome) :
+    windowResult wire.length table (source d mode wire) mode.isSome pc w (run (windowBody wire.length table start len) f) =
       if pc.val+w.val≤wire.length then
         ReleaseControl.scanRange d mode w pc ⟨0,0⟩ ((wire.drop pc.val).take w.val) [] Scanner.frame
       else .invalid := by
@@ -491,27 +491,43 @@ theorem window_source (wire : Bytes) (d : Directory) (mode : Bool) (table : Layo
   · exact ProgramTokens.window_eq _ _ _ _ _ (by assumption)
   · rfl
 
-def scan (d : Directory) (mode : Bool) (bs : Bytes) :=
-  read bs.length (ProgramTokens.source d mode bs) mode
+def scan (d : Directory) (mode : Option Nat) (bs : Bytes) :=
+  read bs.length (ProgramTokens.source d mode bs) mode.isSome
 
 @[csimp] theorem scan_packed : scan = ProgramTokens.scan := by
   funext d mode bs
   exact read_eq _ _ _ (source_fits d mode bs)
 
-theorem scan_eq (d : Directory) (mode : Bool) (bs : Bytes) :
+theorem scan_eq (d : Directory) (mode : Option Nat) (bs : Bytes) :
     scan d mode bs = ReleaseControl.scan d mode bs Scanner.frame := by
   rw [scan_packed,ProgramTokens.scan_eq]
 
-private def fixture : Directory := ⟨⟨0,none⟩,[],0,[[]],[],(0,[0])⟩
+private def fixture : Directory := ⟨⟨0,1,none⟩,[],0,[[]],[],(0,[0]),[0],[0]⟩
 
-#guard match scan fixture false [0x50,0,3,0xb0,0x3f,0,0x60,1,9] with
-  | .code [.loop 0 3 [.atom 3 (.call 0)],.atom 6 (.ordinary 0x60 [1,9])] => true
+#guard match scan fixture none [0x10,0x3f,0xf0,0x11,0,0,0x12,31,8,0,1,2,3,4,5,6,7,0x5c,0] with
+  | .code [.atom 0 (.ordinary 0x10 [0x3f,0xf0]),.atom 3 (.ordinary 0x11 [0,0]),
+      .atom 6 (.ordinary 0x12 [31,8,0,1,2,3,4,5,6,7]),.atom 17 (.call ⟨⟨0,[]⟩,[],none⟩)] => true
   | _ => false
-#guard match scan fixture false [0xb0,20,0,1,1,0x20,0xb0] with | .success => true | _ => false
-#guard match scan fixture true [0xb0,20,0,1,1,0x20,0xb0] with | .invalid => true | _ => false
-#guard match scan fixture false [0xb0,0x3f,1] with | .invalid => true | _ => false
+#guard match scan fixture none [0x10,31,1,0xf0] with | .invalid => true | _ => false
+#guard match scan fixture none [0x10,0xe0,0,1,2,3,4,5] with | .invalid => true | _ => false
+#guard match scan fixture none [0x50,0,2,0x5c,0,0x60,1,9] with
+  | .code [.loop 0 2 [.atom 3 (.call ⟨⟨0,[]⟩,[],none⟩)],.atom 5 (.ordinary 0x60 [1,9])] => true
+  | _ => false
+#guard match scan fixture none [0x53,0,1,1,0xf0,0xb0] with | .success => true | _ => false
+#guard match scan fixture (some 0) [0x53,0,1,1,0xf0,0xb0] with | .success => true | _ => false
+#guard match scan fixture none [0x53,0,2,2,0x5c,0,0x5c,0,0x5d,0,255,0x5c,0] with
+  | .code [.branch 0 [.atom 4 (.call ⟨⟨0,[]⟩,[],none⟩)] [.atom 6 (.call ⟨⟨0,[]⟩,[],none⟩)],.atom 8 (.batch _),.atom 11 (.call ⟨⟨0,[]⟩,[],none⟩)] => true
+  | _ => false
+#guard match scan fixture none [0x5e,0] with
+  | .code [.atom 0 (.call ⟨⟨0,[]⟩,[],some 0⟩)] => true
+  | _ => false
+#guard match scan fixture (some 0) [0x5e,0] with | .invalid => true | _ => false
+#guard match scan fixture (some 0) [0x5c,0] with | .success => true | _ => false
+#guard match scan fixture (some 1) [0x5c,0] with | .code [_] => true | _ => false
+#guard match scan fixture (some 0) [0x5d,0] with | .success => true | _ => false
+#guard match scan fixture none [0x5c,1] with | .invalid => true | _ => false
 #guard (run (body 1) (inputFrame 1 (fun _ _ _ => .marker) false)).any (fun f => f (stopPin 1))
-#guard (run (body 1) (inputFrame 1 (fun _ _ _ => .marker) true)).isNone
+#guard (run (body 1) (inputFrame 1 (fun _ _ _ => .marker) true)).any (fun f => f (stopPin 1))
 
 
 structure Coord (n : Nat) where

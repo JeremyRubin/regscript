@@ -261,13 +261,15 @@ recognizable from the outset. Opcode assignments still need compatible
 encodings; the current leaf rejects `SUCCESS` markers in routine definitions.
 [RegScript upgrade rules](../../register-script.md#scan-for-success)
 
-FIPS illustrates when a lower declaration helps. Its 8,220-byte physical
-witness gives the single-input transaction an 8,384-unit default. Under
-the normalized operation tariff the scanner proves a ceiling of 4,791.
+FIPS illustrates when a lower declaration helps. In this study the
+8,220-byte witness gave the single-input transaction an 8,384-unit
+default. Under the normalized operation tariff the scanner proved a
+ceiling of 4,791.
 With 5,000 compute units and enough physical weight left in a block, a
 newly funded leaf with the same body and a 4,791-unit header could fit.
-The published FIPS leaf commits to the default form. The packing benefit
-depends on the final tariff and how often compute constrains block construction.
+The current FIPS leaf commits to the default form. Its 8,205-byte
+witness contributes 8,369 CU. The packing benefit depends on the final
+tariff and how often compute constrains block construction.
 [FIPS witness](../../slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation)
 · [Normalized reservations](corpus.json)
 

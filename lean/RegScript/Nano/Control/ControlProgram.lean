@@ -5,7 +5,7 @@ namespace RegScript.NanoBase.ControlProgram
 open VM ReleaseControl
 
 /-- The decoder supplies code and static ordinals. Services supply scalar
-bodies for instructions and the output pin of a canonical IF read. -/
+bodies for instructions and the output pin of a numeric IF read. -/
 structure Services (n : Nat) where
   enter : Body n
   debit : Nat → Body n
@@ -34,18 +34,14 @@ mutual
     | i::is => .seq (instruction s ords ifs i) (block s ords ifs is)
 end
 
-private def asBoolean : Bytes × σ → Option (Bool × σ)
-  | ([],s) => some (false,s)
-  | ([1],s) => some (true,s)
-  | _ => none
-
 structure Refines (s : Services n) (read : Frame n → σ) (e : Effects σ) (call : Invoke σ) : Prop where
   enter : ∀ f, (run s.enter f).map read = (e.debit 1 (read f)).map e.dispatch
   debit : ∀ ticks f, (run (s.debit ticks) f).map read = e.debit ticks (read f)
   atom : ∀ ords ifs pc op f,
     (run (s.atom ords ifs pc op) f).map read = runAtom e call ords ifs pc (read f) op
   condition : ∀ ords c f, (run (s.condition ords c) f).map (fun t => (t s.chosen,read t)) =
-    (e.source ords c (read f)).bind asBoolean
+    (e.source ords c (read f)).bind fun (v,t) =>
+      (branchTruth c v).map (fun b => (b,t))
 
 private theorem map_bind (read : α → β) (x : Option α) (f : α → Option α) (g : β → Option β)
     (h : ∀ a, (f a).map read = g (read a)) :
@@ -66,38 +62,17 @@ private theorem branch_eq (s : Services n) (read : Frame n → σ) (e : Effects 
     (y z : Body n) (yes no : σ → Option σ)
     (hy : ∀ t, (run y t).map read = yes (read t)) (hz : ∀ t, (run z t).map read = no (read t)) :
     (run (.seq (s.condition ords c) (.branch s.chosen y z)) f).map read =
-      (e.source ords c (read f)).bind (fun (v,t) => match v with
-        | [] => no t | [1] => yes t | _ => none) := by
-  have next (v : Bytes × σ) :
-      (asBoolean v).bind (fun (b,t) => if b then yes t else no t) =
-        (match v.1 with | [] => no v.2 | [1] => yes v.2 | _ => none) := by
-    rcases v with ⟨v,t⟩
-    cases v with
-    | nil => rfl
-    | cons x xs =>
-      cases xs with
-      | nil => by_cases one : x = 1 <;> simp [asBoolean, one]
-      | cons => by_cases one : x = 1 <;> simp [asBoolean, one]
+      (e.source ords c (read f)).bind (fun (v,t) => (branchTruth c v).bind fun b =>
+        if b then yes t else no t) := by
   rw [run]
   have step : ∀ out : Frame n, (run (.branch s.chosen y z) out).map read =
       if out s.chosen then yes (read out) else no (read out) := by
     intro out
     cases hh : out s.chosen <;> simp [run, hh, hy, hz]
-  have src := h.condition ords c f
-  have both := congrArg (fun a : Option (Bool × σ) => a.bind (fun (b,t) => if b then yes t else no t)) src
+  have both := congrArg (fun a : Option (Bool × σ) =>
+    a.bind (fun (b,t) => if b then yes t else no t)) (h.condition ords c f)
   rw [Option.bind_assoc] at both
-  simp only [next] at both
-  cases src : e.source ords c (read f) with
-  | none =>
-    cases rr : run (s.condition ords c) f <;> first | solve | simp | simpa [rr, step, src] using both
-  | some v =>
-    obtain ⟨vs,t⟩ := v
-    cases vs with
-    | nil =>
-      cases rr : run (s.condition ords c) f <;> first | solve | simp | simpa [rr, step, src] using both
-    | cons x xs =>
-      cases xs <;> by_cases one : x = 1 <;>
-        cases rr : run (s.condition ords c) f <;> first | solve | simp [*] | simpa [rr, step, src, one] using both
+  simpa only [Option.map_bind, Option.bind_map, Function.comp_def, step] using both
 
 mutual
   theorem instruction_eq (s : Services n) (read : Frame n → σ) (e : Effects σ) (call : Invoke σ)
@@ -118,14 +93,7 @@ mutual
       have branch := branch_eq s read e call h ords c t (block s ords (ifs+1) ys) (block s ords (ifs+1) ns)
         (fun st => execList e call ords (ifs+1) st ys) (fun st => execList e call ords (ifs+1) st ns)
         (block_eq s read e call h ords (ifs+1) ys) (block_eq s read e call h ords (ifs+1) ns)
-      refine branch.trans ?_
-      cases hx : e.source ords c (read t) with
-      | none => rfl
-      | some v =>
-        obtain ⟨vs,st⟩ := v
-        cases vs with
-        | nil => rfl
-        | cons x xs => cases xs <;> by_cases one : x = 1 <;> simp [one]
+      exact branch
     case loop.some.some last bytes body f' t =>
       by_cases zero : bytes = 0
       · subst bytes; rfl

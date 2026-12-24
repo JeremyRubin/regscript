@@ -24,15 +24,8 @@ private theorem fits_append (base depth : Depth) (a b : List Instr) :
   rw [trace_append]
   simp [or_imp, forall_and]
 
-theorem frame_definition_depth (d : Directory) (a b : Nat) (h : UInt8) (bs : Bytes) :
-    frame d true a h bs = frame d true b h bs := by
-  unfold frame
-  by_cases family : h.toNat / 16 != 11
-  · simp [family]
-  · cases bs with
-    | nil => simp [family]
-    | cons k tail =>
-      by_cases batch : k.toNat = 0x3e <;> simp [family, batch, guard, failure]
+theorem frame_definition_depth (d : Directory) (start : Nat) (a b : Nat) (h : UInt8) (bs : Bytes) :
+    frame d (some start) a h bs = frame d (some start) b h bs := rfl
 
 private theorem fits_atom (base depth : Depth) (rev : List Instr) (off : Nat) (a : Atom) :
     fits base depth (.atom off a::rev).reverse ↔ fits base depth rev.reverse := by
@@ -57,11 +50,11 @@ private theorem fits_nil (base depth : Depth) : fits base depth [] := by simp [f
 
 /-- A callee's lexical peaks accept an inherited caller depth exactly when a
 fresh preflight at that depth can enter every frame of the definition. -/
-theorem shifted_scan (d : Directory) (base : Depth) (fuel pos : Nat) (depth : Depth)
+theorem shifted_scan (d : Directory) (start : Nat) (base : Depth) (fuel pos : Nat) (depth : Depth)
     (wire : Bytes) (rev code : List Instr)
-    (parsed : scanRange d true fuel pos depth wire rev = .code code) (live : room base depth) :
+    (parsed : scanRange d (some start) fuel pos depth wire rev = .code code) (live : room base depth) :
     fits base depth code ↔ fits base depth rev.reverse ∧
-      scanBytes d true fuel (Depth.shift base depth) wire = .complete := by
+      scanBytes d (some start) fuel (Depth.shift base depth) wire = .complete := by
   induction fuel generalizing pos depth wire rev code with
   | zero =>
     cases wire with
@@ -72,8 +65,8 @@ theorem shifted_scan (d : Directory) (base : Depth) (fuel pos : Nat) (depth : De
     | nil => cases parsed; simp [scanBytes]
     | cons h tail =>
       simp only [scanRange] at parsed
-      simp only [scanBytes, frame_definition_depth d (Depth.shift base depth).loops depth.loops]
-      cases read : frame d true depth.loops h tail with
+      simp only [scanBytes, frame_definition_depth d start (Depth.shift base depth).loops depth.loops]
+      cases read : frame d (some start) depth.loops h tail with
       | none => rw [read] at parsed; cases parsed
       | some f =>
         rw [read] at parsed
@@ -89,7 +82,7 @@ theorem shifted_scan (d : Directory) (base : Depth) (fuel pos : Nat) (depth : De
             split at parsed
             · cases parsed
             · let inner := {depth with loops := depth.loops+1}
-              cases sub : scanRange d true fuel (pos+3) inner body [] with
+              cases sub : scanRange d (some start) fuel (pos+3) inner body [] with
               | invalid | success => rw [show {depth with loops := depth.loops+1} = inner from rfl, sub] at parsed; cases parsed
               | code subcode =>
                 rw [show {depth with loops := depth.loops+1} = inner from rfl, sub] at parsed
@@ -111,17 +104,17 @@ theorem shifted_scan (d : Directory) (base : Depth) (fuel pos : Nat) (depth : De
                   rw [if_neg entered, shiftInner]
                   change ((fits base depth rev.reverse ∧ room base inner ∧ fits base inner subcode) ∧ _) ↔ _
                   simp only [space, true_and, subEq]
-                  cases scanBytes d true fuel (Depth.shift base inner) body <;> simp
+                  cases scanBytes d (some start) fuel (Depth.shift base inner) body <;> simp
           | branch cond n yes no rest =>
             dsimp only at parsed
             split at parsed
             · cases parsed
             · let inner := {depth with branches := depth.branches+1}
-              cases left : scanRange d true fuel (pos+n) inner yes [] with
+              cases left : scanRange d (some start) fuel (pos+n) inner yes [] with
               | invalid | success => rw [show {depth with branches := depth.branches+1} = inner from rfl, left] at parsed; cases parsed
               | code leftCode =>
                 rw [show {depth with branches := depth.branches+1} = inner from rfl, left] at parsed
-                cases right : scanRange d true fuel (pos+n+yes.length) inner no [] with
+                cases right : scanRange d (some start) fuel (pos+n+yes.length) inner no [] with
                 | invalid | success => rw [right] at parsed; cases parsed
                 | code rightCode =>
                   rw [right] at parsed
@@ -145,16 +138,16 @@ theorem shifted_scan (d : Directory) (base : Depth) (fuel pos : Nat) (depth : De
                     change ((fits base depth rev.reverse ∧ room base inner ∧ fits base inner leftCode ∧
                       fits base inner rightCode) ∧ _) ↔ _
                     simp only [space, true_and, yesOK, noOK]
-                    cases scanBytes d true fuel (Depth.shift base inner) yes <;>
-                      cases scanBytes d true fuel (Depth.shift base inner) no <;> simp
+                    cases scanBytes d (some start) fuel (Depth.shift base inner) yes <;>
+                      cases scanBytes d (some start) fuel (Depth.shift base inner) no <;> simp
 
-theorem inherited_scan (d : Directory) (body : Bytes) (code : List Instr)
-    (checked : scan d true body = .code code) (base : Depth)
+theorem inherited_scan (d : Directory) (start : Nat) (body : Bytes) (code : List Instr)
+    (checked : scan d (some start) body = .code code) (base : Depth)
     (hl : base.loops ≤ RoutineDepth.repeatLimit) (hb : base.branches ≤ RoutineDepth.conditionalLimit) :
     let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
     peak.loops+base.loops ≤ RoutineDepth.repeatLimit ∧ peak.branches+base.branches ≤ RoutineDepth.conditionalLimit ↔
-      scanBytes d true body.length base body = .complete := by
-  have root := shifted_scan d base body.length 0 ⟨0,0⟩ body [] code checked (by simpa [room] using And.intro hl hb)
+      scanBytes d (some start) body.length base body = .complete := by
+  have root := shifted_scan d start base body.length 0 ⟨0,0⟩ body [] code checked (by simpa [room] using And.intro hl hb)
   have zero : Depth.shift base ⟨0,0⟩ = base := by cases base; simp [Depth.shift]
   simp only [List.reverse_nil, fits_nil, true_and, zero] at root
   exact (call_depth_iff code base hl hb).trans root

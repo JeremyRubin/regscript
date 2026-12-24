@@ -14,8 +14,8 @@
 
 One SHRINCS public key gives a wallet 256 stateful signing positions
 and a stateless fallback. A fresh BXMSS-8 position produces a
-**937-byte** raw witness. A wallet that has exhausted those positions or
-lost its signing records can still spend with a **6,051-byte** witness.
+**910-byte** raw witness. A wallet that has exhausted those positions or
+lost its signing records can still spend with a **6,031-byte** witness.
 The P2MR output commits to one RegScript verifier for each path. Both
 sizes include the entire witness without an annex.
 [SHRINCS specification][scheme] · [Register Script](register-script.md)
@@ -63,36 +63,34 @@ leaf, the control block is the single byte `v | 1` followed by the
 
 ### Encoded programs
 
-Prepend `01 10 20 00` to the stateful instruction body and `01 10 23 00` to the stateless body. These directories reserve respectively 32 and 35 fixed 16-byte endpoints in memory region 0. Concatenate the hexadecimal octets below, replacing each bracketed name
+Prepend `01 10 20` to the stateful instruction body and `01 10 23` to the stateless body. These directories reserve respectively 32 and 35 fixed 16-byte endpoints in memory region 0. Concatenate the hexadecimal octets below, replacing each bracketed name
 with its 16-byte public key component verbatim. Whitespace adds no bytes.
 The programs embed all 48 public key bytes plus the 12-byte encoded
 context `000a || "bitcoin-tx"`. In the stateful program, the third
 constant combines that context with `sl_root` into a 28-byte payload.
-Its three `CONST` payloads therefore total 60 bytes, or 69 bytes with
+Its three `CONST` payloads therefore total 60 bytes, or 66 bytes with
 their instruction headers.
 
-**Stateful program S (234-byte body, 238 bytes with directory)**
+**Stateful program S (208-byte body, 211 bytes with directory)**
 
 ```text
-b00010 <seed> b20010 <sf_root> b3001c000a626974636f696e2d7478 <sl_root>
-6105002f2f2f23d4000501c5ff01f70610070168030527071d20060600020803
-041d200406000d08680201080a02bc0001161d1005080c0d280a9d0d000420ae
-0d0001ceff01f0bc0001106903080c27501f0f3ecd0001010b10ef0b0e0f6f02
-0930bc0001111b1004080c2c9fbc000112ba00011f50072b06103e07070101be
-030eb0140e04046602060b66020b063707000701450a3003011b100701052707
-0c2c06cb02
+2010 <seed> 2210 <sf_root> 231c000a626974636f696e2d7478 <sl_root>
+6102002dd4000501c581f70610070168030527071ddf0600020803041d9f0600
+0d08680201080a022c01161daf080c0d280a9d1afb00ae0d0000ce81f02c0110
+6903080c27501f0e3ecd00010b10ef0b0e0f6f0209302c01111b8f080c299f2c
+01122a011f50072406103e370701530e04046602060b66020b0637070007450a
+3003011bef010527070c2906cb02
 ```
 
-**Stateless program F (231-byte body, 235 bytes with directory)**
+**Stateless program F (212-byte body, 215 bytes with directory)**
 
 ```text
-b3003c <seed> <sl_root> 000a626974636f696e2d7478 <sf_root>
-348300101035831010106205042f2f2f23d7000001c0ff01ff06101120030603
-071818040604012439088c24083a08b709046b05021009130a5009103c48000d
-024c300c0d047f0b0c8d6fff1d1007021009140a288950044d6b06023009100a
-239c0d000420a00c0f0290000404036c020c0050220f30cc0001010610ef0600
-0f6f020b301d1007023009110a28a26b0502300912247d0b0a096f0d3a093709
-043909003708cd05
+233c <seed> <sl_root> 000a626974636f696e2d7478 <sf_root>
+34830010358310106202042dd7000001c081ff0610117f060307189706040124
+39388c243a28b7096b05021009130a50090f3c48000d4c300c0d047f0b0c8d6f
+ff1def021009140a28895004476b06023009100a239c1afb00a00c0f01900013
+046c020c0050220e30cc00010610ef06000f6f020b301def023009110a28a26b
+0502300912247d0b0a096f0d3a29370939390037cd05
 ```
 
 ### Signing and witness
@@ -183,19 +181,18 @@ management are separate obligations. [Interpreter verification](register-script.
 
 ## Reference Implementation and Test Vectors
 
-Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 satoshis back to its scriptPubKey, `5220457f05636d5826b5f8540377f627b903fbd05cd3ae426d259603de9599cef39a`. The reproducible test key is specific to these vectors. The stateful path uses index 143. The generator verifies both alternatives with the upstream signer.
+Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 satoshis back to its scriptPubKey, `522098b49c1b3145e0b38ed358ab8a4a3b0440516833997564fd2bd8ff7d9e69c13d`. The reproducible test key is specific to these vectors. The stateful path uses index 143. The generator verifies both alternatives with the upstream signer.
 [Stateful vector](demo/vectors/deque/shrincs-stateful.json) · [Stateless vector](demo/vectors/deque/shrincs-stateless.json)
 
 | Path | Program B | Signature B | Witness B | Transaction WU | Executed ticks | Default CU |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Stateful | 238 | 660 | 937 | 1,315 | 1,224 | 1,101 |
-| Stateless | 235 | 5,777 | 6,051 | 6,429 | 5,764 | 6,215 |
+| Stateful | 211 | 660 | 910 | 1,288 | 1,171 | 1,074 |
+| Stateless | 215 | 5,777 | 6,031 | 6,409 | 5,907 | 6,195 |
 
 Both signed spends use the raw program and omit the annex and compute
 declaration. Their physical witnesses contribute `164 + W` CU each.
-With [compact Zstd](p2mr-program-compression.md), the stateful program
-item takes 236 bytes and the witness takes 935 bytes, funding 1,099 CU.
-The stateless spend stays raw.
+The [compact Zstd encoder](p2mr-program-compression.md) selects the
+raw program for both spends.
 One CU funds four ticks. The stateful path's 32 radix-16 digits sum to
 240, leaving exactly 240 chain rounds. The stateless path uses at most
 510 rounds across 35 chains per hypertree layer. The tick charge also

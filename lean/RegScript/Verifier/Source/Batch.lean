@@ -19,9 +19,9 @@ def importedVisit := cTree! "verify.c" "batch_visit" ["-D_FORTIFY_SOURCE=0"]
 
 theorem batch_visit_source : importedVisit = batchRules.visit.tree false := rfl
 
-def importedFrame := cTree! "verify.c" "deque_batch" ["-D_FORTIFY_SOURCE=0"]
+def importedFrame := cTree! "verify.c" "run_deque_main" ["-D_FORTIFY_SOURCE=0"]
 
-theorem deque_batch_source : importedFrame = batchRules.frame.tree false := rfl
+theorem run_deque_main_source : importedFrame = batchRules.frame.tree false := rfl
 
 def importedScanDequeRoutine := cTree! "verify.c" "scan_deque_routine" ["-D_FORTIFY_SOURCE=0"]
 
@@ -35,14 +35,14 @@ def arrayFlag : Nat := cEnumValue! "RS_ARRAY_FLAG"
 theorem deque_layout_source :
     importedLayout = directory.layout.tree false := rfl
 
-def importedDefinitions := cTree! "verify.c" "deque_definitions" ["-D_FORTIFY_SOURCE=0"]
+def importedRanges := cTree! "verify.c" "rs_directory_ranges" ["-D_FORTIFY_SOURCE=0"]
 def maxRoutines : Nat := cEnumValue! "MAX_ROUTINES"
 
-theorem deque_definitions_source :
-    importedDefinitions = directory.definitions.tree false := rfl
+theorem rs_directory_ranges_source :
+    importedRanges = directory.ranges.tree false := rfl
 
-theorem run_deque_program_source :
-    cTree! "verify.c" "run_deque_program" ["-D_FORTIFY_SOURCE=0"] =
-      runDequeProgram.tree false := rfl
+def importedRun := cTree! "verify.c" "run_deque_program" ["-D_FORTIFY_SOURCE=0"]
+
+theorem run_deque_program_source : importedRun = runDequeProgram.tree false := rfl
 
 end RegScript.RestrictedC.Verifier.Batch

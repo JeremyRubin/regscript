@@ -56,26 +56,24 @@ theorem distance_eq (previous n : UInt32) :
     have ge : 0 ≤ age previous n := Int64.le_iff_toInt_le.mpr good
     simp only [neg,good,↓reduceIte,Int64.toNat_toUInt64_of_le ge,Int64.toNatClampNeg]
 
-/-- Relate the uint32_t argument value to the natural number in the
+/-- Relate both uint32_t argument fields to the natural numbers in the
 wire grammar. A successful read cannot lose any bits in the conversion. -/
 def asWord : Arg → Arg
   | .literal v => .literal v
-  | .fromBank slot n => .fromBank slot n.toUInt32.toNat
+  | .fromBank selector n => .fromBank selector.toUInt32.toNat n.toUInt32.toNat
 
 theorem lossless {cursors : Nat} {wire rest : Bytes} {a : Arg}
     (ok : ReleaseBatch.readArg cursors wire = some (a,rest)) : asWord a = a := by
-  cases wire with
-  | nil => contradiction
-  | cons b bs =>
-    simp only [ReleaseBatch.readArg,bind,Option.bind_eq_some_iff,Prod.exists] at ok
-    obtain ⟨_,_,n,tail,read,out⟩ := ok
-    split at out
-    · simp only [Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq,Prod.mk.injEq] at out
-      obtain ⟨_,_,_,_,_,rfl,_⟩ := out
-      rfl
-    · cases out
-      have fits : n < 2^32 := of_decide_eq_true (Option.filter_eq_some_iff.mp read).2
-      simp [asWord,Nat.toUInt32,UInt32.toNat_ofNat_of_lt' fits]
+  simp only [ReleaseBatch.readArg,bind,Option.bind_eq_some_iff,Prod.exists] at ok
+  obtain ⟨selector,_,first,n,_,second,out⟩ := ok
+  split at out <;>
+    simp only [Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq,Prod.mk.injEq] at out
+  · obtain ⟨_,_,_,_,_,rfl,_⟩ := out
+    rfl
+  · obtain ⟨_,_,rfl,_⟩ := out
+    have sel : selector < 2^32 := of_decide_eq_true (Option.filter_eq_some_iff.mp first).2
+    have fits : n < 2^32 := of_decide_eq_true (Option.filter_eq_some_iff.mp second).2
+    simp [asWord,Nat.toUInt32,UInt32.toNat_ofNat_of_lt' sel,UInt32.toNat_ofNat_of_lt' fits]
 
 theorem argument_bind {wire : Bytes} {sizeMax : Nat} {r : Reader} (live : r.Live wire sizeMax)
     (cursors : Nat) {f : Arg × Reader → Option α} {g : Arg × Bytes → Option α}

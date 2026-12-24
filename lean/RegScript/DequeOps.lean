@@ -6,12 +6,13 @@ ID, age selector and ULEB32 when required. -/
 namespace RegScript.RestrictedC
 
 inductive BankTag where
-  | read | write | push | pop | popFront | count | bwrite
+  | read | write | push | pop | popFront | count | bwrite | pushFront
   deriving DecidableEq
 
 def BankTag.name : BankTag → String
   | .read => "READ" | .write => "WRITE" | .push => "PUSH" | .pop => "POP"
   | .popFront => "POPFRONT" | .count => "COUNT" | .bwrite => "BWRITE"
+  | .pushFront => "PUSHFRONT"
 
 structure BankOpProgram where
   ordinal : Nat
@@ -30,7 +31,7 @@ structure BankOpProgram where
 
 def bankOpProgram : BankOpProgram :=
   ⟨0x40, 0x80, 0xc0, 0xd0, 0xf0, 0xff, 0xa0, 4, 15, 8, 8,
-   [.read, .write, .push, .pop, .popFront, .count, .bwrite],
+   [.read, .write, .push, .pop, .popFront, .count, .bwrite, .pushFront],
    [none, none, none, none, some 24, some 16, some 8, some 0]⟩
 
 def BankOpProgram.address (p : BankOpProgram) (kind : Nat) (tail : List UInt8) :=
@@ -48,6 +49,8 @@ def BankOpProgram.countWord (p : BankOpProgram) (n : UInt32) : List UInt8 :=
 def BankOpProgram.age [Monad m] [Alternative m] (p : BankOpProgram) (registers : Nat)
     (ordinal : m Nat) (value : UInt8 → m Nat) (n extended : Nat) : m Nat := do
   if n < p.ordinal then return n
+  if p.doubleEnd ≤ n ∧ n ≤ p.doubleEnd + 7 then
+    return p.ordinal + (n-p.doubleEnd) + 8 * extended.toUInt8.toNat
   if n = p.escaped then return extended
   if p.reg ≤ n ∧ n < p.reg + registers then value (n-p.reg).toUInt8
   else
@@ -63,9 +66,18 @@ private def hx (n : Nat) := "0x" ++ (String.ofList (Nat.toDigits 16 n)).toLower
 def dequeAgeC :=
   let p := bankOpProgram
   String.intercalate "\n" [
-    "static bool deque_age(Machine *m, Reader *r, uint8_t operand, uint64_t *age)", "{",
+    "static bool deque_age(Machine *m, Reader *r, unsigned bank, uint8_t operand, uint64_t *age)", "{",
     "    if (operand < " ++ hx p.ordinal ++ ") {",
     "        *age = operand;",
+    "    } else if (operand >= " ++ hx p.doubleEnd ++ " && operand <= " ++ hx (p.doubleEnd+7) ++ ") {",
+    "        uint8_t upper;",
+    "        if (!rs_byte(r, &upper)) return false;",
+    s!"        *age = {p.ordinal}u + (operand - {hx p.doubleEnd}u) + 8u * upper;",
+    "    } else if (operand == 0xf8) {",
+    "        uint32_t selector, n;",
+    "        unsigned bound;",
+    "        return rs_uleb32(r, &selector) && rs_uleb32(r, &n) &&",
+    "               rs_cursor(m->deques, selector, n, &bound, age) && bound == bank;",
     "    } else if (operand == " ++ hx p.escaped ++ ") {",
     "        uint32_t extended;",
     "        if (!rs_uleb32(r, &extended)) return false;",
@@ -103,18 +115,28 @@ def rsDequeOpC :=
     s!"        bank = kind & {p.mask};",
     "    } else {", "        uint8_t id;",
     "        if (!rs_byte(r, &id)) return false;",
-    s!"        op = kind - {hx p.extended};", "        bank = id;", "    }",
+    s!"        op = kind - {hx p.extended};",
+    "        if (op == PUSH && (id & 64)) {",
+    "            op = PUSHFRONT;", "            id &= 0xbf;", "        }",
+    "        bank = id;", "    }",
     "    Deques *d = m->deques;",
     "    if (bank >= d->count) return false;",
     "    RsSpan value;",
     "    switch (op) {",
     "    case READ: case BWRITE: {",
     "        uint8_t operand;", "        uint64_t age;",
-    "        if (!rs_byte(r, &operand) || !deque_age(m, r, operand, &age)) return false;",
+    "        if (!rs_byte(r, &operand) || !deque_age(m, r, bank, operand, &age)) return false;",
     "        if (op == READ) return deque_read(m, bank, age, &value) && rs_write_value(m, reg, value);",
     "        DequeBank *target = &d->banks[bank];",
     s!"        return age < target->count && read_cell(m, reg, &value) && debit(m, units(value.len, {p.unit})) &&",
     "               deque_store(d, target, target->count - 1 - (uint32_t)age, value);",
+    "    }", "    case PUSHFRONT: {",
+    "        DequeBank *target = &d->banks[bank];",
+    "        if (target->count == target->capacity || !read_cell(m, reg, &value) ||",
+    s!"                !debit(m, units(value.len, {p.unit}))) return false;",
+    "        target->first = target->first ? target->first - 1 : target->capacity - 1;",
+    "        if (!deque_store(d, target, 0, value)) return false;",
+    "        ++target->count;", "        return true;",
     "    }", "    case WRITE: case PUSH:",
     s!"        return read_cell(m, reg, &value) && debit(m, units(value.len, {p.unit})) &&",
     "               deque_push(d, bank, value, op == WRITE);",

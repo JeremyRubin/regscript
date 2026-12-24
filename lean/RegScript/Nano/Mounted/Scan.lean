@@ -61,16 +61,16 @@ theorem window (s : PresentedFrame.Shape) (f : Frame (PresentedScan.size s))
     (a : Frame (PresentedAdmission.size s)) (kept : (retained s).get f=a)
     (live : Bytes) (p : DirectorySpans.Plan) (cost : Nat)
     (report : DirectoryMachine.Reports (live.map UInt8.toFin) p.header (registers s a) (p,cost))
-    (fits : ScanBounds.Fits p live.length) (seg : Segment) (span : Span)
+    (valid : BatchPolicy.Valid (p.materialize (live.map UInt8.toFin))) (seg : Segment) (span : Span)
     (pc : span.start=DirectoryMachine.val (registers s a) seg.start)
     (len : span.size=DirectoryMachine.val (registers s a) seg.extent)
     (room : span.start+span.size≤live.length) :
     let backing := (registers s a).bytes.toList
     let d := p.materialize (live.map UInt8.toFin)
-    Option.Rel (fun g early => (table s).get g=ProgramFrame.checkedFrame (cap s) (ProgramTokens.source d seg.definition backing) seg.definition early ∧
+    Option.Rel (fun g early => (table s).get g=ProgramFrame.checkedFrame (cap s) (ProgramTokens.source d (seg.mode span.start) backing) seg.definition early ∧
         (retained s).get g=a)
       (run (PresentedScan.window s seg) f)
-      (ProgramFrame.accepted (ReleaseControl.scan d seg.definition ((live.drop span.start).take span.size))) := by
+      (ProgramFrame.accepted (ReleaseControl.scan d (seg.mode span.start) ((live.drop span.start).take span.size))) := by
   let st := registers s a
   let backing := st.bytes.toList
   let g := changeMode s f seg.definition
@@ -82,25 +82,51 @@ theorem window (s : PresentedFrame.Shape) (f : Frame (PresentedScan.size s))
     simpa [DirectoryMachine.wire,List.map_map,Function.comp_def,backing,st,size] using eq
   have pc32 : span.start<2^32 := pc ▸ (st.word seg.start).isLt
   have len32 : span.size<2^32 := len ▸ (st.word seg.extent).isLt
-  have mode : (caller s).get g (ports s).mode=seg.definition := if_pos rfl
-  have arena : (PinnedWord.value (ports s).used ((caller s).get g)).toNat=d.bankBytes := by
-    change (bits (fun i => (caller s).get g ((word s DirectoryMachine.arena).pin i))).toNat=_
-    have h : (fun i => (caller s).get g ((word s DirectoryMachine.arena).pin i)) =
-        (fun i => ((st.word DirectoryMachine.arena).getLsbD i.val)) := funext (pinWord _ _ _ kept' _)
-    rw [h]
-    have recon : bits (fun i : Fin 32 => (st.word DirectoryMachine.arena).getLsbD i.val)=st.word DirectoryMachine.arena :=
-      BitVec.eq_of_getLsbD_eq (fun i hi => bits_at _ ⟨i,hi⟩)
-    rw [recon]; exact report.arena.symm
-  have checked := LiveWindow.checked backing live (by simp only [backing,Vector.length_toList]) pref (ports s) d seg.definition g
+  have mode : (caller s).get g (ports s).mode=(seg.mode span.start).isSome := by
+    have pin : (caller s).get g (ports s).mode=seg.definition := if_pos rfl
+    rw [pin];cases seg <;> rfl
+  have position : ∀ start, seg.mode span.start = some start → start = span.start := by
+    cases seg <;> simp [Segment.mode,Segment.definition,eq_comm]
+  have port (r : DirectoryMachine.Row) :
+      (PinnedWord.value (word s r).pin ((caller s).get g)).toNat=DirectoryMachine.val st r := by
+    change DirectoryMachine.val (registers s ((retained s).get g)) r=_
+    rw [kept']
+  have loaded : ScanInput.Live (ports s) ((caller s).get g) d := by
+    refine { valid := valid
+             banks := (port DirectoryMachine.banks).trans report.banks.symm
+             routines := ?_
+             cursors := ?_
+             arities := ?_
+             starts := ?_ }
+    · exact (port DirectoryMachine.routines).trans
+        (report.routines.symm.trans (List.length_map (as:=p.routines) (f:=fun r : Span => r.bytes (live.map UInt8.toFin))).symm)
+    · intro i b found
+      have active : i.val<p.banks.length := (List.getElem?_eq_some_iff.mp found).choose
+      have row := report.descriptors i active
+      have equal := Option.some.inj (found.symm.trans row)
+      subst b
+      exact port (DirectoryMachine.bankRow i 4)
+    · intro i arity found
+      have active : i.val < (p.descriptors.map ReleaseDirectory.Descriptor.arity).length :=
+        (List.getElem?_eq_some_iff.mp found).choose
+      rw [List.length_map] at active
+      have row := report.arities i active
+      exact (port (DirectoryMachine.arityRow i)).trans (Option.some.inj (row.symm.trans found))
+    · intro i start found
+      change (p.routines.map Span.start)[i.val]? = some start at found
+      rw [List.getElem?_map] at found
+      obtain ⟨r,atRow,rfl⟩ := Option.map_eq_some_iff.mp found
+      have active := (List.getElem?_eq_some_iff.mp atRow).choose
+      have row := report.spans i active
+      have equal := Option.some.inj (atRow.symm.trans row)
+      subst r
+      exact port (DirectoryMachine.routineRow i 0)
+  have checked := LiveWindow.checked backing live (by simp only [backing,Vector.length_toList]) pref (ports s) d (seg.mode span.start) g
     (word s seg.start).pin (word s seg.extent).pin ⟨span.start,pc32⟩ ⟨span.size,len32⟩ room
     (fun i j => by
       rw [Vector.getElem_toList]
       exact pinByte s g a kept' i j)
-    mode (Nat.le_trans fits.banks (by decide)) (by have := fits.routines; simp only [d,Plan.materialize,List.length_map];omega)
-    (fun i => (pinWord s g a kept' DirectoryMachine.banks i).trans (congrArg (fun z : Nat => z.testBit i.val) report.banks.symm))
-    (fun i => (pinWord s g a kept' DirectoryMachine.routines i).trans
-      (congrArg (fun z : Nat => z.testBit i.val) (report.routines.symm.trans (List.length_map (fun r : Span => r.bytes (live.map UInt8.toFin))).symm)))
-    arena (fun i => (pinWord s g a kept' seg.start i).trans (congrArg (fun z : Nat => z.testBit i.val) pc.symm))
+    mode loaded position (fun i => (pinWord s g a kept' seg.start i).trans (congrArg (fun z : Nat => z.testBit i.val) pc.symm))
     (fun i => (pinWord s g a kept' seg.extent i).trans (congrArg (fun z : Nat => z.testBit i.val) len.symm))
   have weaken {α β : Type} {x : Option α} {y : Option β} {r q : α → β → Prop}
       (h : Option.Rel r x y) (imp : ∀ v i, r v i → q v i) : Option.Rel q x y := by
@@ -108,6 +134,7 @@ theorem window (s : PresentedFrame.Shape) (f : Frame (PresentedScan.size s))
   change Option.Rel _ (run (ScanMachine.window (ports s) (word s seg.start).pin (word s seg.extent).pin) g) _
   apply weaken checked
   intro out early h
-  exact ⟨h.1,(congrArg (file s).get h.2).trans kept'⟩
+  have modeEq : (seg.mode span.start).isSome=seg.definition := by cases seg <;> rfl
+  exact ⟨by simpa only [modeEq] using! h.1,(congrArg (file s).get h.2).trans kept'⟩
 
 end RegScript.NanoBase.MountedScan

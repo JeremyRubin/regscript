@@ -4,7 +4,7 @@ export {AssemblyError};
 // Assembly notation for register leaves. The C VM owns execution.
 const MAX_PROGRAM = 4_000_000;
 const REGISTER_LEAF = 0xda;
-const BANK_OPS = ["BREAD", "WRITE", "PUSH", "POP", "POPFRONT", "COUNT", "BWRITE"];
+const BANK_OPS = ["BREAD", "WRITE", "PUSH", "POP", "POPFRONT", "COUNT", "BWRITE", "PUSHFRONT"];
 const BASE = new Map();
 const POLICY = new Map();
 const NAMES = new Map();
@@ -39,7 +39,7 @@ for (const [number, name, fields] of [
 
 const legacyHashes = new Map([[12, "RIPEMD160"], [13, "SHA1"], [15, "HASH160"]]);
 for (const [number, name] of legacyHashes) define(11, number, name, "destination", "src");
-export const flatOnlyInstructions = [...legacyHashes.values(), "DEPTH", "PEEK", "TAKE", "TOALT", "FROMALT"];
+export const flatOnlyInstructions = [...legacyHashes.values(), "TRUTH", "HASH256", "SUM_ABS", "DEPTH", "PEEK", "TAKE", "TOALT", "FROMALT"];
 
 for (const [number, name, fields] of [
     [17, "TIMELOCK ABS_HEIGHT", "src"], [18, "TIMELOCK REL_BLOCKS", "src"], [19, "VERIFY", "src"],
@@ -47,21 +47,35 @@ for (const [number, name, fields] of [
     [29, "TIMELOCK REL_TIME512", "src"], [35, "LOADCURVE", "curve"]
 ]) define(11, number, name, null, fields);
 
-export const dequeInstructions = [...BANK_OPS, ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
+const controls = new Map([
+    ["VERIFY", 0x52], ["LOADCURVE", 0x55], ["TIMELOCK ABS_HEIGHT", 0x56],
+    ["TIMELOCK REL_BLOCKS", 0x57], ["TIMELOCK ABS_TIME", 0x58], ["TIMELOCK REL_TIME512", 0x59]
+]);
+const packedControls = new Map([...controls].map(([name, header]) => [header, NAMES.get(name)]));
+
+export const stringNames = ["TapLeaf", "TapBranch", "TapSighash", "TapTweak", "BIP0340/challenge",
+    "RegisterScript/BIP340SCHNORR/expand", "SLH128sPurePrefix"];
+export const reductionModes = ["L1", "L0", "L2SQ", "LINF", "DOT", "HAMMING"];
+export const dequeInstructions = ["REDUCE", "MULADD", "ACC", "SPECSTR", ...BANK_OPS, ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH"];
 export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE", "RAW"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
+export const zeroSources = ['z""', "z256", "z2", "z3", "z4", "z5", "z6", "z7",
+    "z8", "z12", "z16", "z24", "z32", "z48", "z64", "z128"];
 const SLICE = ["bits", "bits[i]", "bytes", "bytes[i]"];
 
 // The editor reads the same operand grammar used to encode instructions.
 export function operandGrammar(name) {
+    if (name === "REDUCE") return ["reduction", "destination", "src", "reductionSource", "immediate"];
+    if (name === "MULADD") return ["destination", "dest", "src", "src", "src", "src"];
+    if (name === "ACC") return ["register", "register", "src", "src"];
+    if (name === "SPECSTR") return ["destination", "stringId"];
     if (name === "BWRITE") return ["bank", "age", "register"];
     if (name === "BREAD") return ["register", "bank", "age"];
-    if (name === "PUSH" || name === "WRITE") return ["bank", "register"];
+    if (name === "PUSH" || name === "PUSHFRONT" || name === "WRITE") return ["bank", "register"];
     if (BANK_OPS.includes(name)) return ["register", "bank"];
-    if (name === "CALL") return ["routine"];
-    if (name === "BATCH") return ["range", "binding"];
-    if (name === "INVOKE") return ["routine", "argument"];
+    if (name === "CALL") return ["routine", "arguments", "callMode"];
+    if (name === "BATCH") return [];
     if (name === "EMPTY") return ["memoryType", "memorySlot"];
     if (name === "FILL") return ["initializer", "memoryType", "memorySlot"];
     if (name === "ROUTINE") return ["routineId"];
@@ -98,18 +112,23 @@ function hex(data) {
 }
 
 function register(token, allowStack, deque = null) {
-    const push = deque ? "push(b0)" : "stack";
+    const push = deque ? "push(m0)" : "stack";
     if (allowStack && token.toLowerCase() === push) return 15;
     const match = /^r(\d+)$/i.exec(token);
     if (!match) invalid(`Expected r0 through r14${allowStack ? " or " + push : ""}, received "${token}".`);
     return integer(match[1], 0, 14);
 }
 
+function requireRegion(context, id) {
+    if (id >= context.bankCount) invalid(`Undeclared memory region m${id}.`);
+}
+
 function source(token, looping, deque) {
-    const bank = /^b(\d+)\[(\d+|i|oldest\+i)\]$/i.exec(token);
+    const bank = /^m(\d+)\[(\d+|i|oldest\+i)\]$/i.exec(token);
     if (bank) {
         if (!deque) invalid("A memory source requires a deque leaf.");
         const id = integer(bank[1], 0, 7);
+        requireRegion(deque, id);
         const age = bank[2].toLowerCase();
         if ((age === "i" || age === "oldest+i") && !looping)
             invalid("An indexed memory source requires a loop ordinal.");
@@ -118,6 +137,11 @@ function source(token, looping, deque) {
     if (token.toLowerCase() === "i") {
         if (!looping) invalid("The ordinal i requires an enclosing REPEAT.");
         return 48;
+    }
+    if (deque && /^z/i.test(token)) {
+        const index = zeroSources.indexOf(token.toLowerCase());
+        if (index < 0) invalid("Unknown zero vector. Use b0 for one zero byte.");
+        return 32 + index;
     }
     const constant = /^([bz])(\d+)$/i.exec(token);
     if (constant) return (constant[1].toLowerCase() === "b" ? 16 : 32) + integer(constant[2], 0, 15);
@@ -151,7 +175,7 @@ function encodeField(type, tokens, looping, out, deque) {
         let expanded = 0;
         while (tokens.more) {
             const token = tokens.take("segment");
-            const pop = (deque ? /^pop\(b0\):(\d+)$/i : /^pop:(\d+)$/i).exec(token);
+            const pop = (deque ? /^pop\(m0\):(\d+)$/i : /^pop:(\d+)$/i).exec(token);
             const count = pop ? integer(pop[1], 1, 64) : 1;
             expanded += count;
             if (expanded > 64) invalid("A vector expands to at most 64 segments.");
@@ -181,7 +205,8 @@ function encodeField(type, tokens, looping, out, deque) {
         }
         {
             const data = literal(token, 255);
-            out.push(255, data.length, ...data);
+            if (deque && data.length < 127) out.push(128 + data.length, ...data);
+            else out.push(255, data.length, ...data);
         }
         break;
     case "literal": {
@@ -239,8 +264,80 @@ function encodeField(type, tokens, looping, out, deque) {
     }
 }
 
+function encodeSlice(dst, tokens, looping, out, deque) {
+    const mode = tokens.take("unit").toLowerCase();
+    const unit = SLICE.indexOf(mode);
+    if (unit < 0 || ((unit & 1) && !looping)) invalid("Invalid SLICE unit or loop context.");
+    const input = tokens.take("source");
+    if (input.toUpperCase() === "PROGRAM") {
+        const start = integer(tokens.take("start"), 0, 0x3fffff);
+        const length = integer(tokens.take("length"), 1, 520);
+        if (unit < 2 || integer(tokens.take("width"), 1, 520) !== length)
+            invalid("PROGRAM slices require bytes without padding.");
+        if (Math.max(start, length) <= 255) out.push(0x30 + dst, unit * 64 + 15, start, length);
+        else {
+            const field = start * 1024 + length;
+            out.push(0xb0 + dst, 0x16 + (unit & 1), field >>> 24, field >>> 16 & 255, field >>> 8 & 255, field & 255);
+        }
+        return;
+    }
+    const src = source(input, looping, deque);
+    if (src >= 64) invalid("Load a memory entry with BREAD before slicing it.");
+    const start = integer(tokens.take("start"));
+    const length = integer(tokens.take("length"));
+    const size = sliceWidth(mode, length);
+    const width = integer(tokens.take("width"), Math.max(1, size));
+    const flags = unit * 64 + src;
+    if (src < 15 && (width === size || [2, 4, 8].includes(width))) {
+        const pad = width === size ? 0 : Math.log2(width);
+        out.push(0x30 + dst, flags + 16 * pad, start, length);
+    } else out.push(0xb0 + dst, 0, flags, start, length, width);
+}
+
 function encodeInstruction(name, tokens, looping, out, deque) {
-    if (BANK_OPS.includes(name) || name === "CALL") {
+    if (deque && name === "REDUCE") {
+        const mode = reductionModes.indexOf(tokens.take("mode").toUpperCase());
+        if (mode < 0) invalid("Unknown reduction mode.");
+        const dst = register(tokens.take("destination"), true, deque);
+        const lhs = source(tokens.take("lhs"), looping, deque);
+        const rhs = tokens.take("rhs");
+        const scalar = !/^\d/.test(rhs);
+        const width = integer(tokens.take("output width"), 1, 8);
+        out.push(0xa0 + dst, lhs, scalar ? source(rhs, looping, deque) : integer(rhs),
+            (scalar ? 128 : 0) + mode * 8 + width - 1);
+        return;
+    }
+    if (deque && ["MUL", "MULADD", "ACC"].includes(name)) {
+        const lo = register(tokens.take("low destination"), name !== "ACC", deque);
+        const hi = register(tokens.take("high destination"), name !== "ACC", deque);
+        out.push(0xb0 + lo);
+        if (name === "MUL") out.push(0xb0 + hi);
+        else out.push(12, hi);
+        encodeField("src", tokens, looping, out, deque);
+        encodeField("src", tokens, looping, out, deque);
+        if (name === "ACC") out.push(lo, hi);
+        if (name === "MULADD") {
+            encodeField("src", tokens, looping, out, deque);
+            encodeField("src", tokens, looping, out, deque);
+        }
+        return;
+    }
+    if (deque && name === "SPECSTR") {
+        const dst = register(tokens.take("destination"), true, deque);
+        const token = tokens.take("string ID");
+        const named = stringNames.indexOf(token);
+        if (named < 0 && !/^(?:\d+|0x[\da-f]+)$/i.test(token)) invalid("Unknown SPECSTR name.");
+        const id = BigInt(named < 0 ? token : named);
+        if (id >= 1n << 64n) invalid("SPECSTR ID exceeds uint64.");
+        out.push(0x20 + dst, 255);
+        if (id <= 0xffffffffn) out.push(...compact(Number(id)));
+        else {
+            out.push(255);
+            for (let i = 0n; i < 64n; i += 8n) out.push(Number((id >> i) & 255n));
+        }
+        return;
+    }
+    if (BANK_OPS.includes(name)) {
         if (!deque) invalid(`${name} requires a deque leaf.`);
         return encodeDequeInstruction(name, tokens, looping, out, deque);
     }
@@ -251,8 +348,41 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     const spec = NAMES.get(name);
     if (!spec) invalid(`Unknown instruction "${name}".`);
     const dst = spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination", deque) : 0;
-    out.push(spec.family * 16 + dst);
-    if (spec.family === 11) out.push(spec.number);
+    if (deque && name === "DIGITS") {
+        const src = source(tokens.take("source"), looping, deque);
+        const offset = integer(tokens.take("offset"));
+        const width = integer(tokens.take("width"), 1, 8);
+        const count = integer(tokens.take("count"), 1, 64);
+        const fields = src * 512 + (count - 1) * 8 + width - 1;
+        out.push(0x90 + dst, fields >>> 8, fields & 255, offset);
+        return;
+    }
+    if (deque && name === "SLICE") return encodeSlice(dst, tokens, looping, out, deque);
+    if (deque && name === "SIZE") {
+        const src = tokens.take("source");
+        out.push(0xb0 + dst, 11, src.toUpperCase() === "PROGRAM" ? 15 : source(src, looping, deque));
+        return;
+    }
+    if (deque && controls.has(name)) out.push(controls.get(name));
+    else if (deque && name === "CONST") out.push(0x20 + dst);
+    else {
+        out.push(spec.family * 16 + dst);
+        if (spec.family === 11) out.push(spec.number);
+    }
+    if (deque && name === "JOIN_BITS") {
+        out.push(source(tokens.take("high"), looping, deque), source(tokens.take("low"), looping, deque),
+            integer(tokens.take("shift"), 0, 64), integer(tokens.take("output width"), 1, 8));
+        return;
+    }
+    if (deque && name === "HASH") {
+        const width = integer(tokens.take("digestWidth"), 1, 32);
+        const vector = [];
+        encodeField("vector", tokens, looping, vector, deque);
+        const count = vector[0];
+        if (count && count < 8) out.push(count * 32 + width - 1, ...vector.slice(1));
+        else out.push(width - 1, ...vector);
+        return;
+    }
     for (const field of spec.fields) encodeField(field, tokens, looping, out, deque);
 }
 
@@ -268,38 +398,17 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
         const out = frame.otherwise ?? frame.body;
         try {
             if (name === "BATCH") {
-                if (!deque || deque.routine || loops === 4)
-                    invalid("BATCH requires main and an available REPEAT level.");
-                const last = integer(tokens.take("last ordinal"));
-                const banks = [], arities = Array(deque.count).fill(null);
-                while (tokens.more) {
-                    const binding = tokens.take("batch binding").toLowerCase();
-                    const match = /^(c|f)(0|[1-9]\d*):(b(?:0|[1-9]\d*)|\d+)$/.exec(binding);
-                    if (!match) invalid("Use a cursor binding such as c0:b2 or a routine arity such as f0:1.");
-                    const id = Number(match[2]);
-                    if (match[1] === "c") {
-                        if (id !== banks.length) invalid(`Expected cursor c${banks.length}.`);
-                        banks.push(directoryId(match[3], "b", 63));
-                    } else {
-                        if (id >= arities.length || arities[id] !== null) invalid("Invalid or duplicate routine binding.");
-                        arities[id] = integer(match[3], 0, 15);
-                    }
-                }
-                const payload = [], header = i;
+                if (!deque) invalid("BATCH requires a deque leaf.");
+                if (records[i + 1].op === "}") invalid("A BATCH needs at least one CALL.");
+                out.push(0x5d);
+                if (bodySizes) bodySizes[i] = 1;
                 while (records[++i].op !== "}") {
-                    const {op, args} = records[i];
-                    if (op !== "INVOKE") invalid("Expected INVOKE inside BATCH.");
-                    const start = payload.length;
-                    encodeInvocation(args, arities, banks.length, payload);
-                    if (bodySizes) bodySizes[i] = payload.length - start;
+                    const offset = out.length;
+                    encodeCall(new Tokens(records[i].args), deque, out, true);
+                    if (bodySizes) bodySizes[i] = out.length - offset;
                 }
-                checkBatchTables(deque, arities, banks);
-                if (!payload.length) invalid("A BATCH needs at least one INVOKE.");
-                const bytes = [0xb0, 0x3e, last, ...uleb(payload.length), ...arities.map(n => n ?? 0),
-                               ...uleb(banks.length), ...banks];
-                if (bodySizes) bodySizes[header] = bytes.length;
-                append(out, bytes);
-                append(out, payload);
+                out.push(0xff);
+                if (bodySizes) bodySizes[i] = 1;
             } else if (name === "REPEAT" || name === "IF") {
                 let argument;
                 if (name === "REPEAT") {
@@ -323,7 +432,7 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                     parent.push(0x50, frame.argument, frame.body.length);
                     loops--;
                 } else {
-                    parent.push(0xb0, 0x14, frame.argument, ...compact(frame.body.length),
+                    parent.push(...(deque ? [0x53] : [0xb0, 0x14]), frame.argument, ...compact(frame.body.length),
                         ...compact(frame.otherwise?.length ?? 0));
                     conditionals--;
                 }
@@ -332,7 +441,8 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                 if (frame.otherwise) append(parent, frame.otherwise);
             } else {
                 const start = out.length;
-                encodeInstruction(name, tokens, loops || deque?.routine, out, deque);
+                if (name === "CALL") encodeCall(tokens, deque, out, false);
+                else encodeInstruction(name, tokens, loops || deque?.routine, out, deque);
                 if (bodySizes) bodySizes[i] = out.length - start;
                 if (out.length > MAX_PROGRAM) invalid("Program exceeds the 4,000,000-byte witness ceiling.");
             }
@@ -345,8 +455,7 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
 }
 
 export function assemble(sourceText, leafVersion = REGISTER_LEAF) {
-    const records = parseAssembly(sourceText, leafVersion === REGISTER_LEAF);
-    return leafVersion === REGISTER_LEAF ? assembleDeque(records) : assembleBody(records);
+    return assembleWithMap(sourceText, leafVersion).bytes;
 }
 
 export function assembleWithMap(sourceText, leafVersion = REGISTER_LEAF) {
@@ -370,6 +479,16 @@ export function assembleWithMap(sourceText, leafVersion = REGISTER_LEAF) {
             else high = middle;
         }
         return statements[low];
+    }
+    if (leafVersion === REGISTER_LEAF) {
+        // RAW fragments can cross source statement boundaries. Check the final wire bytes.
+        try {
+            disassembleDeque(bytes, true);
+        } catch (error) {
+            if (!Number.isInteger(error.offset)) throw error;
+            const statement = sourceAt(Math.min(error.offset, bytes.length - 1));
+            throw new AssemblyError(statement?.line ?? 1, error.message);
+        }
     }
     return {bytes, sourceAt, sourceLineAt: offset => sourceAt(offset)?.line ?? null};
 }
@@ -418,27 +537,26 @@ class Reader {
 function showSource(value, reader, loops) {
     if (value < 15) return `r${value}`;
     if (value >= 16 && value <= 31) return `b${value - 16}`;
-    if (value >= 32 && value <= 47) return `z${value - 32}`;
+    if (value >= 32 && value <= 47) return reader.deque ? zeroSources[value - 32] : `z${value - 32}`;
     if (value === 48 && (loops || reader.deque?.routine)) return "i";
     if (reader.deque && value >= 0x40 && value < 0x80) {
         const mode = value & 7;
         if (mode >= 6 && !loops && !reader.deque.routine) reader.fail("Indexed memory source requires a loop ordinal.");
-        return `b${(value - 0x40) >> 3}[${mode === 6 ? "i" : mode === 7 ? "oldest+i" : mode}]`;
+        return `m${(value - 0x40) >> 3}[${mode === 6 ? "i" : mode === 7 ? "oldest+i" : mode}]`;
     }
     reader.fail(`Invalid scalar selector ${hex([value])} in this context.`);
 }
 
 class Reserved extends Error {
-    constructor(offset) { super("Reserved SUCCESS encoding"); this.offset = offset; }
+    constructor(offset) { super(`Reserved SUCCESS encoding at byte ${offset}.`); this.offset = offset; }
 }
 
-function decodeField(type, reader, loops, offset) {
-    const value = type === "literal" ? reader.length() : reader.byte();
+function decodeField(type, reader, loops, offset, value = type === "literal" ? reader.length() : reader.byte()) {
     switch (type) {
     case "src": return showSource(value, reader, loops);
     case "dest":
         if (value > 15) reader.fail("Invalid destination.");
-        return value === 15 ? (reader.deque ? "push(b0)" : "stack") : `r${value}`;
+        return value === 15 ? (reader.deque ? "push(m0)" : "stack") : `r${value}`;
     case "immediate": return String(value);
     case "wordFormat":
         if (value >= wordFormats.length) reader.fail("Unknown word format.");
@@ -456,7 +574,7 @@ function decodeField(type, reader, loops, offset) {
         for (const selector of reader.take(value)) {
             if (selector >= 128 && selector <= 191) {
                 expanded += selector - 127;
-                parts.push((reader.deque ? "pop(b0):" : "pop:") + (selector - 127));
+                parts.push((reader.deque ? "pop(m0):" : "pop:") + (selector - 127));
             } else {
                 expanded++;
                 parts.push(showSource(selector, reader, loops));
@@ -471,7 +589,14 @@ function decodeField(type, reader, loops, offset) {
     case "widths": return `${1 + (value >>> 5)}:${1 + (value & 31)}`;
     case "pathMode": return `${value & 128 ? "leaf" : "node"}:${value & 127}`;
     case "node": return value === 255 ? "witness" : showSource(value, reader, loops);
-    case "rhs": return value === 255 ? hex(reader.take(reader.byte())) : showSource(value, reader, loops);
+    case "rhs": {
+        if (reader.deque && value >= 128) {
+            const size = value === 255 ? reader.byte() : value - 128;
+            if (value === 255 && size < 127) reader.fail("Nonminimal equality literal.");
+            return hex(reader.take(size));
+        }
+        return value === 255 ? hex(reader.take(reader.byte())) : showSource(value, reader, loops);
+    }
     case "literal":
         if (value > 520) reader.fail("CONST exceeds 520 bytes.");
         return hex(reader.take(value));
@@ -494,10 +619,56 @@ function decodeField(type, reader, loops, offset) {
     }
 }
 
-function decodeBlock(reader, lines, indent, loops, conditionals) {
-    const emit = text => lines.push("  ".repeat(indent) + text);
-    while (reader.pos < reader.end) {
+function decodeSlice(reader, loops, operation, dst, line) {
+    let mode, src, start, length, width;
+    if (operation === 0x16 || operation === 0x17) {
+        const field = reader.take(4).reduce((n, byte) => n * 256 + byte, 0);
+        mode = operation === 0x16 ? "bytes" : "bytes[i]";
+        src = "PROGRAM";
+        start = field >>> 10;
+        length = width = field & 1023;
+        if (Math.max(start, length) <= 255) reader.fail("Nonminimal PROGRAM slice.");
+        if (!length || length > 520) reader.fail("Invalid PROGRAM slice length.");
+    } else {
+        const flags = reader.byte();
+        mode = SLICE[flags >>> 6];
+        start = reader.byte();
+        length = reader.byte();
+        const size = sliceWidth(mode, length);
+        if (operation === 0) {
+            src = showSource(flags & 63, reader, loops);
+            width = reader.byte();
+            if ((flags & 63) < 15 && [size, 2, 4, 8].includes(width)) reader.fail("Nonminimal register slice.");
+        } else {
+            src = flags === 0x8f || flags === 0xcf ? "PROGRAM" : showSource(flags & 15, reader, loops);
+            const pad = flags >>> 4 & 3;
+            width = pad ? 1 << pad : size;
+            if (pad && width === size) reader.fail("Nonminimal slice width.");
+        }
+        if (!width || width < size) reader.fail("Invalid slice width.");
+    }
+    if (mode.endsWith("[i]") && !loops && !reader.deque.routine) reader.fail("Indexed SLICE outside REPEAT.");
+    if (src === "PROGRAM") reader.deque.slices?.push({line, start, length});
+    const pad = width === sliceWidth(mode, length) ? "" : " PAD " + width;
+    return `SLICE ${mode.toUpperCase().replace("[I]", "[i]")} ${dst} ${src} ${start} ${length}${pad};`;
+}
+
+function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) {
+    const emit = text => { if (!reader.deque?.checking) lines.push("  ".repeat(indent) + text); };
+    const scope = {start:reader.pos, end:reader.end, parent};
+    let statement;
+    for (;;) {
+        // The next sibling starts after every child of the previous statement.
+        if (statement) {
+            statement.end = reader.pos;
+            statement.after = lines.length;
+        }
+        if (reader.pos === reader.end) break;
         const start = reader.pos;
+        if (reader.deque) {
+            statement = {start, line:lines.length, scope};
+            reader.deque.statements?.push(statement);
+        }
         const header = reader.byte();
         const family = header >>> 4;
         const dst = header & 15;
@@ -507,24 +678,34 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             const length = reader.byte();
             if (!length) reader.fail("Invalid REPEAT body size.");
             emit(`REPEAT(0..=${lastOrdinal}) {`);
-            decodeBlock(reader.child(length), lines, indent + 1, loops + 1, conditionals);
+            decodeBlock(reader.child(length), lines, indent + 1, loops + 1, conditionals, statement);
             emit("}");
             continue;
         }
         const operation = family === 11 ? reader.byte() : family;
-        if (family === 11 && reader.deque) {
-            if (operation === 0x3e) {
-                if (dst || reader.deque.routine || loops === 4) reader.fail("Invalid BATCH context or header.");
-                decodeBatch(reader, lines, indent);
+        if (reader.deque) {
+            if (header === 0x5d) {
+                emit("BATCH {");
+                let id = reader.byte();
+                if (id === 255) reader.fail("A BATCH needs at least one CALL.");
+                do {
+                    emit("  " + decodeCall(reader, id, false, reader.pos - 1));
+                    id = reader.byte();
+                } while (id !== 255);
+                emit("}");
                 continue;
             }
-            if (operation === 0x3f || (operation >= 0x40 && operation <= 0xa6)) {
+            if (header === 0x5c || header === 0x5e) {
+                if (header === 0x5e && reader.deque.routine) reader.fail("RESTORE is only allowed in MAIN.");
+                emit(decodeCall(reader, reader.byte(), header === 0x5e, start));
+                continue;
+            }
+            if (family === 11 && operation >= 0x40 && operation <= 0xa6) {
                 emit(decodeDequeInstruction(reader, operation, dst, loops || reader.deque.routine) + ";");
                 continue;
             }
-
         }
-        if (family === 11 && operation === 0x14 && dst === 0) {
+        if (reader.deque ? header === 0x53 : family === 11 && operation === 0x14 && dst === 0) {
             if (conditionals === 32) reader.fail("More than 32 enclosing conditionals.");
             const condition = showSource(reader.byte(), reader, loops);
             const yesLength = reader.length();
@@ -532,26 +713,80 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             const yes = reader.child(yesLength);
             const no = reader.child(noLength);
             emit(`IF ${condition} {`);
-            decodeBlock(yes, lines, indent + 1, loops, conditionals + 1);
+            decodeBlock(yes, lines, indent + 1, loops, conditionals + 1, statement);
             if (noLength) {
                 emit("} ELSE {");
-                decodeBlock(no, lines, indent + 1, loops, conditionals + 1);
+                decodeBlock(no, lines, indent + 1, loops, conditionals + 1, statement);
             }
             emit("}");
             continue;
         }
-        if (family === 11 && (operation === 0x1e || operation === 0x1f) && dst === 0) {
+        if (reader.deque ? header === 0x5a || header === 0x5b : family === 11 && (operation === 0x1e || operation === 0x1f) && dst === 0) {
             reader.byte();
             emit(`RAW ${hex(reader.bytes.subarray(start, reader.pos))}; # reserved TIMELOCK mode`);
             continue;
         }
-        const spec = (family === 11 ? POLICY : BASE).get(operation);
+        if (reader.deque && family === 9) {
+            const fields = reader.byte() * 256 + reader.byte();
+            const src = showSource(fields >>> 9, reader, loops);
+            const dstName = dst === 15 ? "push(m0)" : `r${dst}`;
+            emit(`DIGITS ${dstName} ${src} ${reader.byte()} ${1 + (fields & 7)} ${1 + (fields >>> 3 & 63)};`);
+            continue;
+        }
+        if (reader.deque && family === 10) {
+            const [left, right, flags] = reader.take(3);
+            const mode = reductionModes[flags >>> 3 & 15];
+            if (!mode) throw new Reserved(start);
+            const dstName = dst === 15 ? "push(m0)" : `r${dst}`;
+            const lhs = showSource(left, reader, loops);
+            const rhs = flags & 128 ? showSource(right, reader, loops) : right;
+            emit(`REDUCE ${mode} ${dstName} ${lhs} ${rhs} ${1 + (flags & 7)};`);
+            continue;
+        }
+        if (reader.deque && family === 11 && (operation === 12 || (operation & 0xf0) === 0xb0)) {
+            const name = operation === 12 ? "MULADD" : "MUL";
+            const hi = operation === 12 ? reader.byte() : operation & 15;
+            const words = [name, decodeField("dest", reader, loops, start, dst),
+                decodeField("dest", reader, loops, start, hi)];
+            for (const src of reader.take(operation === 12 ? 4 : 2)) words.push(showSource(src, reader, loops));
+            emit(words.join(" ") + ";");
+            continue;
+        }
+        if (reader.deque && family === 11 && operation === 32) throw new Reserved(start);
+        if (reader.deque && (family === 3 || (family === 11 && [0, 0x16, 0x17].includes(operation)))) {
+            emit(decodeSlice(reader, loops, operation, dst === 15 ? "push(m0)" : `r${dst}`, lines.length));
+            continue;
+        }
+        if (reader.deque && family === 2 && reader.bytes[reader.pos] === 255) {
+            reader.byte();
+            const id = reader.compact();
+            if (id >= stringNames.length) throw new Reserved(start);
+            emit(`SPECSTR ${dst === 15 ? "push(m0)" : "r" + dst} ${stringNames[id]};`);
+            continue;
+        }
+        const packed = reader.deque && packedControls.get(header);
+        const spec = packed || (reader.deque && family === 2 ? NAMES.get("CONST") :
+            (family === 11 ? POLICY : BASE).get(operation));
+        if (reader.deque && family === 11 && controls.has(spec?.name)) throw new Reserved(start);
         if (reader.deque && family === 11 && flatOnlyInstructions.includes(spec?.name)) throw new Reserved(start);
-        if (!spec || (!spec.destination && dst) || (spec.destination === "register" && dst === 15))
+        if (!spec || (!packed && !spec.destination && dst) || (spec.destination === "register" && dst === 15))
             throw new Reserved(start);
         const words = [spec.name];
-        if (spec.destination) words.push(dst === 15 ? (reader.deque ? "push(b0)" : "stack") : `r${dst}`);
-        for (const field of spec.fields) {
+        if (spec.destination) words.push(dst === 15 ? (reader.deque ? "push(m0)" : "stack") : `r${dst}`);
+        if (reader.deque && family === 2) {
+            const length = reader.length();
+            if (length) statement.payload = {line:lines.length, start:reader.pos, end:reader.pos + length};
+            words.push(decodeField("literal", reader, loops, start, length));
+        } else if (reader.deque && spec.name === "SIZE") {
+            const selector = reader.byte();
+            words.push(selector === 15 ? "PROGRAM" : showSource(selector, reader, loops));
+        } else if (reader.deque && family === 1) {
+            const field = reader.byte(), count = field >>> 5 || reader.byte();
+            if (field < 32 && count > 0 && count < 8) reader.fail("Nonminimal hash selector count.");
+            words.push(String(1 + (field & 31)));
+            const parts = decodeField("vector", reader, loops, start, count);
+            if (parts) words.push(parts);
+        } else for (const field of spec.fields) {
             const text = decodeField(field, reader, loops, start);
             if (text) words.push(text);
         }
@@ -603,7 +838,32 @@ function readUleb(reader) {
     reader.fail("ULEB128 exceeds uint32.");
 }
 
-function encodeAge(token, looping) {
+// CALL and indexed memory instructions share cursor fields. Selector zero identifies literals.
+function encodeCursor(token, cursorBanks, bank) {
+    const match = /^c(0|[1-9]\d*)(?:([+-]?=)(\d+))?$/i.exec(token);
+    if (!match) invalid("Use a cursor such as c0, c0+=1, c0-=1 or c0=17.");
+    const id = integer(match[1], 0, 254);
+    if (id >= cursorBanks.length) invalid(`Undeclared cursor c${id}.`);
+    if (bank !== undefined && cursorBanks[id] !== bank) invalid(`Cursor c${id} belongs to m${cursorBanks[id]}.`);
+    if (match[2] === "=") return [...uleb(2 * id + 2), ...uleb(integer(match[3], 0, 0xffffffff))];
+    const negative = match[2] === "-=";
+    const distance = integer(match[3] ?? "0", 0, negative ? 2147483648 : 2147483647);
+    return [...uleb(2 * id + 1), ...uleb(distance && negative ? distance * 2 - 1 : distance * 2)];
+}
+
+function decodeCursor(reader, selector, bank) {
+    const id = Math.floor((selector - 1) / 2);
+    const {cursorBanks} = reader.deque;
+    if (!selector || id >= cursorBanks.length) reader.fail("Invalid cursor selector.");
+    if (bank !== undefined && cursorBanks[id] !== bank) reader.fail(`Cursor c${id} belongs to m${cursorBanks[id]}.`);
+    const n = readUleb(reader);
+    if (selector % 2 === 0) return `c${id}=${n}`;
+    const delta = n % 2 ? "-=" + (n + 1) / 2 : "+=" + n / 2;
+    return `c${id}${n ? delta : ""}`;
+}
+
+function encodeAge(token, looping, cursorBanks, bank) {
+    if (/^c/i.test(token)) return [0xf8, ...encodeCursor(token, cursorBanks, bank)];
     if (/^r\d+$/i.test(token)) return [0xc0 + register(token, false)];
     const indexed = /^(?:i(?:\+(\d+))?|(\d+)-i|2i(?:\+(\d+))?)$/i.exec(token);
     if (indexed) {
@@ -614,15 +874,19 @@ function encodeAge(token, looping) {
     }
     const extended = token.toLowerCase().startsWith("long:");
     const value = integer(extended ? token.slice(5) : token, 0, 0xffffffff);
-    return extended || value > 63 ? [0xff, ...uleb(value)] : [value];
+    if (extended || value > 2111) return [0xff, ...uleb(value)];
+    if (value < 64) return [value];
+    return [0xf0 + (value & 7), (value - 64) >> 3];
 }
 
-function decodeAge(reader, looping) {
+function decodeAge(reader, looping, bank) {
     const n = reader.byte();
     if (n < 64) return n;
+    if (n >= 0xf0 && n <= 0xf7) return 64 + (n - 0xf0) + 8 * reader.byte();
+    if (n === 0xf8) return decodeCursor(reader, readUleb(reader), bank);
     if (n === 0xff) {
         const value = readUleb(reader);
-        return value < 64 ? `long:${value}` : value;
+        return value <= 2111 ? `long:${value}` : value;
     }
     if (n >= 0xc0 && n <= 0xce) return `r${n - 0xc0}`;
     if (!looping) reader.fail("Indexed BREAD requires a loop ordinal.");
@@ -639,16 +903,10 @@ function directoryId(token, prefix, limit) {
 }
 
 function encodeDequeInstruction(name, tokens, looping, out, context) {
-    if (name === "CALL") {
-        if (context.routine) invalid("CALL is forbidden in a routine.");
-        const id = directoryId(tokens.take("routine ID"), "f", 254);
-        if (id >= context.count) invalid("CALL references an undeclared routine.");
-        out.push(0xb0, 0x3f, ...uleb(id));
-        return;
-    }
     if (name === "BWRITE") {
-        const id = directoryId(tokens.take("memory region"), "b", 63);
-        const age = encodeAge(tokens.take("age"), looping);
+        const id = directoryId(tokens.take("memory region"), "m", 63);
+        requireRegion(context, id);
+        const age = encodeAge(tokens.take("age"), looping, context.cursorBanks, id);
         const src = register(tokens.take("source register"), false);
         out.push(0xb0 + src, 0xa6, id, ...age);
         return;
@@ -656,38 +914,127 @@ function encodeDequeInstruction(name, tokens, looping, out, context) {
     const op = BANK_OPS.indexOf(name);
     const first = tokens.take("operand");
     const second = tokens.take("operand");
-    const append = op === 1 || op === 2;
+    const append = op === 1 || op === 2 || name === "PUSHFRONT";
     const dst = register(append ? second : first, false);
     const token = append ? first : second;
     const extended = token.toLowerCase().startsWith("long:");
-    const id = directoryId(extended ? token.slice(5) : token, "b", 63);
+    const id = directoryId(extended ? token.slice(5) : token, "m", 63);
+    requireRegion(context, id);
     out.push(0xb0 + dst);
-    if (id >= 16 || extended) out.push(0xa0 + op, id);
+    if (name === "PUSHFRONT") out.push(0xa2, 64 + id);
+    else if (id >= 16 || extended) out.push(0xa0 + op, id);
     else out.push(0x40 + 16 * op + id);
-    if (!op) out.push(...encodeAge(tokens.take("age"), looping));
+    if (!op) out.push(...encodeAge(tokens.take("age"), looping, context.cursorBanks, id));
 }
 
 function decodeDequeInstruction(reader, kind, dst, looping) {
-    if (kind === 0x3f) {
-        if (dst || reader.deque.routine) reader.fail("Invalid CALL context or header.");
-        const id = readUleb(reader);
-        if (id >= reader.deque.count) reader.fail("CALL references an undeclared routine.");
-        return `CALL f${id}`;
-    }
     if (dst === 15) reader.fail("Deque instructions require a named register.");
     const extended = kind >= 0xa0;
     const op = extended ? kind - 0xa0 : (kind - 0x40) >> 4;
     const id = extended ? reader.byte() : kind & 15;
+    if (op === 2 && id >= 64 && id < 128) return `PUSHFRONT m${id - 64} r${dst}`;
     if (id >= 64) reader.fail("Memory region ID exceeds 63.");
-    if (op === 6) return `BWRITE b${id} ${decodeAge(reader, looping)} r${dst}`;
-    const bank = extended && id < 16 ? `long:b${id}` : `b${id}`;
+    if (op === 6) return `BWRITE m${id} ${decodeAge(reader, looping, id)} r${dst}`;
+    const bank = extended && id < 16 ? `long:m${id}` : `m${id}`;
     const args = op === 1 || op === 2 ? `${bank} r${dst}` : `r${dst} ${bank}`;
-    return BANK_OPS[op] + " " + args + (op === 0 ? " " + decodeAge(reader, looping) : "");
+    return BANK_OPS[op] + " " + args + (op === 0 ? " " + decodeAge(reader, looping, id) : "");
+}
+
+// A bare label names an entire byte range. Numeric properties can also
+// supply either of the two immediates in the ordinary offset/length form.
+function programRange(record, labels) {
+    const {args, line} = record;
+    function fail(detail) { throw new AssemblyError(line, detail); }
+    function label(name) {
+        const target = labels.get(name);
+        if (!target) fail(`Undefined label ${name}.`);
+        return target;
+    }
+    function number(token) {
+        const field = /^(@[A-Za-z]\w*)\.(start|end|length)$/.exec(token);
+        if (field) return label(field[1])[field[2]];
+        if (!/^(?:\d+|0x[\da-f]+)$/i.test(token) || !Number.isSafeInteger(Number(token)))
+            fail(`Invalid program range operand "${token}".`);
+        return Number(token);
+    }
+    const span = /^(@[A-Za-z]\w*)(?:\[([^.]*)\.\.([^.]*)\])?$/.exec(args[3]);
+    if (!span) {
+        if (!args[4]) fail("Use a label or a program offset and length.");
+        return {start:number(args[3]), length:number(args[4])};
+    }
+    const target = label(span[1]);
+    if (span[2] !== undefined && args[4]) fail("A byte range already specifies the length.");
+    const lo = span[2] ? number(span[2]) : 0;
+    const hi = args[4] ? number(args[4]) : span[3] ? number(span[3]) : target.length;
+    return {start:target.start + lo, length:hi - lo, outside:hi > target.length};
 }
 
 function assembleDeque(records, lineBytes, mapBytes) {
+    if (!records.some(({codeBlocks, args}) => codeBlocks || args.some(arg => arg.startsWith("@"))))
+        return encodeDeque(records, lineBytes, mapBytes);
+
+    const labels = new Map(), references = [];
+    function define(name, line, first, end, payload) {
+        if (!/^@[A-Za-z]\w*$/.test(name)) throw new AssemblyError(line, "Invalid program label.");
+        if (labels.has(name)) throw new AssemblyError(line, `Duplicate label ${name}.`);
+        labels.set(name, {first, endIndex:end, payload, line});
+    }
+    const resolved = records.map((record, index) => {
+        const {op, args, line, codeBlocks} = record;
+        for (const block of codeBlocks ?? []) define(block.name, block.line, index, block.end);
+        if (op === "CONST" && args.length === 4 && args[2].toUpperCase() === "AS") {
+            define(args[3], line, index, index + 1, (args[1].length - 2) / 2);
+            return {...record, args: args.slice(0, 2)};
+        }
+        if (op === "SLICE" && args[2].toUpperCase() === "PROGRAM" && args.some(arg => arg.startsWith("@"))) {
+            references.push(index);
+            return {...record, args: [...args.slice(0, 3), "0", "1", "1"]};
+        }
+        return record;
+    });
+
+    // Start short. Widening can grow enclosing headers and move even
+    // earlier targets when a routine length gains a directory byte.
+    const offsets = new Uint32Array(records.length + 1);
+    let widened;
+    do {
+        offsets.fill(0);
+        const bytes = encodeDeque(resolved, offsets);
+        offsets[records.length] = bytes.length;
+        for (let i = records.length - 1; i >= 0; i--) offsets[i] = offsets[i + 1] - offsets[i];
+        for (const target of labels.values()) {
+            target.end = offsets[target.endIndex];
+            target.start = target.payload === undefined ? offsets[target.first] : target.end - target.payload;
+            target.length = target.end - target.start;
+            if (target.payload === undefined && !target.length)
+                throw new AssemblyError(target.line, "A CODEBLOCK must contain encoded bytes.");
+        }
+        widened = false;
+        for (const index of references) {
+            const {start, length} = programRange(records[index], labels);
+            const args = resolved[index].args;
+            if (args[3] === "0" && Math.max(start, length) > 255) {
+                args[3] = "256";
+                widened = true;
+            }
+        }
+    } while (widened);
+
+    // Only the final layout determines whether a requested range fits.
+    for (const index of references) {
+        const {start, length, outside} = programRange(records[index], labels);
+        if (outside || length < 1 || length > 520)
+            throw new AssemblyError(records[index].line, "Select 1–520 bytes within the labeled range.");
+        const args = resolved[index].args;
+        args[3] = String(start);
+        args[4] = args[5] = String(length);
+    }
+    return encodeDeque(resolved, lineBytes, mapBytes);
+}
+
+function encodeDeque(records, lineBytes, mapBytes) {
     if (records[0].op === "RAW") return assembleBody(records, lineBytes);
-    const directory = [], routines = [], bodies = [];
+    const directory = [], routines = [], bodies = [], cursorBanks = [];
     const banks = records.filter(record => memoryDeclarations.includes(record.op));
     const hasBudget = records[0].op === "BUDGET";
     let bankBytes = 0;
@@ -695,7 +1042,14 @@ function assembleDeque(records, lineBytes, mapBytes) {
         directory.push(...bytes);
         mapBytes?.(record, bytes.length);
     }
-    emit(records[0], [banks.length | (hasBudget ? 0x80 : 0)]);
+    let main;
+    for (const [index, record] of records.entries()) {
+        if (record.op === "ROUTINE") routines.push(index);
+        if (record.op === "MAIN") main = index;
+    }
+    const short = banks.length < 8 && routines.length < 8 && !(banks.length === 7 && routines.length === 7);
+    const counts = short ? banks.length + 8 * routines.length : 63 + banks.length;
+    emit(records[0], [counts | (hasBudget ? 0x80 : 0)]);
     if (hasBudget) {
         const {args, line} = records[0];
         const amount = /^(\d+)CU$/i.exec(args[0]);
@@ -703,8 +1057,9 @@ function assembleDeque(records, lineBytes, mapBytes) {
             throw new AssemblyError(line, "Use BUDGET with an amount from 0CU through 4000000CU.");
         emit(records[0], uleb(Number(amount[1])));
     }
-    for (const bank of banks) {
-        const {op, args, line} = bank;
+    if (!short) emit(records[routines[0] ?? main], [routines.length]);
+    for (const [id, bank] of banks.entries()) {
+        const {op, args, line, cursorCount = 0} = bank;
         const filled = op === "FILL";
         const [type, slot] = filled ? args.slice(1) : args;
         const variable = /^bytes(\d+)\*$/i.exec(type);
@@ -712,33 +1067,30 @@ function assembleDeque(records, lineBytes, mapBytes) {
         const width = variable ? Number(variable[1]) : Number(fixed?.[1]) / 8;
         if (!Number.isInteger(width) || width < 1 || width > 520)
             throw new AssemblyError(line, "Use u8 through u4160 in eight-bit steps, or bytes1* through bytes520*.");
-        if (filled && args[0] !== (variable ? 'b""' : "0"))
-            throw new AssemblyError(line, variable ? 'Use FILL(b"") with a variable-width type.' : "Use FILL(0) with a fixed-width type.");
+        if (filled && args[0] !== (variable ? 'z""' : "0"))
+            throw new AssemblyError(line, variable ? 'Use FILL(z"") with a variable-width type.' : "Use FILL(0) with a fixed-width type.");
         const capacity = Number(slot.slice(slot.indexOf("[") + 1, -1));
         bankBytes += (width + (variable ? 2 : 0)) * capacity;
         if (!capacity || bankBytes > 520000)
             throw new AssemblyError(line, "Invalid memory region dimensions or total storage exceeds 520,000 bytes.");
-        emit(bank, [...uleb(width + (variable ? 520 : 0) + (filled ? 2048 : 0)), ...uleb(capacity)]);
+        for (let i = 0; i < cursorCount; ++i) cursorBanks.push(id);
+        const code = width + (variable ? 520 : 0) + (filled ? 2048 : 0) + cursorCount * 4096;
+        emit(bank, [...uleb(code), ...uleb(capacity)]);
     }
-    let main;
-    for (const [index, record] of records.entries()) {
-        if (record.op === "ROUTINE") routines.push(index);
-        if (record.op === "MAIN") main = index;
-    }
-    emit(records[routines[0] ?? main], uleb(routines.length));
+    const signatures = routines.map(index => records[index].signature);
     const sections = [...routines, main];
     let length = 0;
     for (const [i, index] of sections.entries()) {
         const routine = index !== main;
         if (routine && records[index].args.length === 2) {
-            emit(records[index], [0]);
+            emit(records[index], encodeDescriptor(0, signatures[i]));
             continue;
         }
         const body = assembleBody(records, lineBytes, index + 1, sections[i + 1] ?? records.length,
-            {routine, count: routines.length, bankCount: banks.length, bankBytes});
+            {routine, signatures, cursorBanks, bankCount: banks.length || 1});
         if (routine) {
             if (!body.length) throw new AssemblyError(records[index].line, "A routine body must be nonempty.");
-            emit(records[index], uleb(body.length));
+            emit(records[index], encodeDescriptor(body.length, signatures[i]));
         }
         length += body.length;
         if (length + directory.length > MAX_PROGRAM)
@@ -752,130 +1104,227 @@ function assembleDeque(records, lineBytes, mapBytes) {
     return bytes;
 }
 
-function disassembleDeque(bytes) {
+// Find the statement containing a byte. Climb out of arms and loops
+// until the entire requested range fits in one list of sibling statements.
+function coveringStatement(statements, offset, start, end) {
+    let low = 0, high = statements.length;
+    while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (statements[mid].start <= offset) low = mid + 1;
+        else high = mid;
+    }
+    let target = statements[low - 1];
+    while (target && (start < target.scope.start || end > target.scope.end)) target = target.scope.parent;
+    return target;
+}
+
+function labelSlices(bytes, lines, statements, slices) {
+    const blocks = [];
+    // Overlapping groups of siblings share one label. Reads within a
+    // child scope can still have their own nested block or literal label.
+    for (const slice of [...slices].sort((a, b) => a.start - b.start)) {
+        const {start, length} = slice;
+        const end = start + length;
+        const first = coveringStatement(statements, start, start, end);
+        if (!first) continue; // Directory, multiple bodies or outside the program.
+        let block = first.scope.lastBlock;
+        if (block && end <= block.end) {
+            slice.target = block;
+            continue;
+        }
+        if (first.payload && start >= first.payload.start && end <= first.payload.end) {
+            slice.target = first.payload;
+            continue;
+        }
+        const last = coveringStatement(statements, end - 1, start, end);
+        if (!block || first.start >= block.end) {
+            block = {start:first.start, line:first.line, end:last.end, after:last.after};
+            first.scope.lastBlock = block;
+            blocks.push(block);
+        } else if (last.end > block.end) {
+            block.end = last.end;
+            block.after = last.after;
+        }
+        slice.target = block;
+    }
+
+    const labeled = lines.slice();
+    let count = 0, mayShrink = false;
+    for (const {line, start, length, target} of slices) {
+        if (!target) continue;
+        if (!target.name) {
+            target.name = `@label_${++count}`;
+            if (target.after === undefined)
+                labeled[target.line] = lines[target.line].slice(0, -1) + ` AS ${target.name};`;
+        }
+        const lo = start - target.start, hi = lo + length;
+        const range = !lo && start + length === target.end ? "" : `[${lo}..${hi}]`;
+        labeled[line] = lines[line].replace(`PROGRAM ${start} ${length};`, `PROGRAM ${target.name}${range};`);
+        if (start > 255 || length > 255) mayShrink = true;
+    }
+    // Indent enclosing blocks first, even if a child was referenced earlier.
+    for (const {line, after, name} of blocks.sort((a, b) => a.line - b.line)) {
+        const indent = labeled[line].match(/^ */)[0];
+        for (let i = line; i < after; i++) labeled[i] = "  " + labeled[i];
+        labeled[line] = `${indent}CODEBLOCK ${name} {\n` + labeled[line];
+        labeled[after - 1] += `\n${indent}}`;
+    }
+    const source = labeled.join("\n");
+    // A wide slice can itself push a label or length beyond 255. The
+    // shortest layout might then give different bytes or a shorter span.
+    if (mayShrink) {
+        try {
+            const rebuilt = assemble(source);
+            if (rebuilt.length !== bytes.length || rebuilt.some((b, i) => b !== bytes[i])) return lines.join("\n");
+        } catch (error) {
+            if (!(error instanceof AssemblyError)) throw error;
+            return lines.join("\n");
+        }
+    }
+    return source;
+}
+
+function disassembleDeque(bytes, checking = false) {
     const reader = new Reader(bytes);
-    const header = reader.byte(), banks = header & 0x7f;
+    const header = reader.byte(), counts = header & 0x7f;
     const cu = header & 0x80 ? readUleb(reader) : null;
     if (cu !== null && cu > 4000000) reader.fail("Contribution exceeds the block compute limit.");
-    if (banks > 64) reader.fail("Too many declared memory regions.");
-    const declarations = [];
+    const banks = counts < 63 ? counts & 7 : counts - 63;
+    const count = counts < 63 ? counts >>> 3 : reader.byte();
+    if (counts >= 63 && banks < 8 && count < 8 && !(banks === 7 && count === 7))
+        reader.fail("Nonminimal program counts.");
+    const declarations = [], cursorBanks = [];
     let total = 0;
     for (let i = 0; i < banks; ++i) {
-        const word = readUleb(reader), capacity = readUleb(reader);
+        const descriptor = readUleb(reader), capacity = readUleb(reader);
+        const cursorCount = Math.floor(descriptor / 4096), word = descriptor % 4096;
+        if (cursorBanks.length + cursorCount > 255) reader.fail("More than 255 cursors.");
         const filled = word >= 2048, code = filled ? word - 2048 : word;
         const variable = code > 520;
         const width = variable ? code - 520 : code;
         total += capacity * (width + (variable ? 2 : 0));
         if (!width || width > 520 || !capacity || total > 520000) reader.fail("Invalid memory region dimensions.");
-        const init = filled ? (variable ? 'FILL(b"")' : "FILL(0)") : "EMPTY";
+        const init = filled ? (variable ? 'FILL(z"")' : "FILL(0)") : "EMPTY";
         const type = variable ? `bytes${width}*` : `u${width * 8}`;
-        declarations.push(`${init} ${type} b${i}[${capacity}];`);
+        const names = [];
+        for (let j = 0; j < cursorCount; ++j) {
+            names.push("c" + cursorBanks.length);
+            cursorBanks.push(i);
+        }
+        const clause = cursorCount ? ` CURSORS(${names.join(", ")})` : "";
+        declarations.push(`${init} ${type} m${i}[${capacity}]${clause};`);
     }
-    const count = readUleb(reader);
-    if (count > 255) reader.fail("Too many declared routines.");
-    const sizes = Array.from({length: count}, () => readUleb(reader));
+    const signatures = Array.from({length: count}, () => decodeDescriptor(reader));
+    if (count && !signatures[0].size) reader.fail("Empty routine: the first ID cannot inherit a body.");
+    if (signatures.reduce((n, sig) => n + sig.size, 0) > reader.end - reader.pos)
+        reader.fail("Truncated routine body.");
     const lines = cu === null ? [] : [`BUDGET ${cu}CU;`];
     lines.push(...declarations);
-    for (const [id, size] of sizes.entries()) {
+    const context = {signatures, cursorBanks, checking, statements: checking ? null : [], slices: checking ? null : []};
+    for (const [id, {size, arity, returns}] of signatures.entries()) {
+        const params = Array.from({length: arity}, (_, i) => "r" + i);
+        const results = [];
+        for (let i = 0; i < 15; i++) if (returns & (1 << i)) results.push("r" + i);
+        const declaration = `ROUTINE f${id}(${params.join(", ")}) RETURNS (${results.join(", ")})`;
         if (!size) {
-            if (!id) reader.fail("Empty routine: the first ID cannot inherit a body.");
-            lines.push(`ROUTINE f${id} = f${id - 1};`);
+            lines.push(`${declaration} = f${id - 1};`);
             continue;
         }
         const body = reader.child(size);
-        body.deque = {routine: true, count};
-        lines.push(`ROUTINE f${id} {`);
+        body.deque = {...context, routine: true, caller: id};
+        lines.push(declaration + " {");
         try {
             decodeBlock(body, lines, 1, 0, 0);
         } catch (error) {
-            if (!(error instanceof Reserved)) throw error;
-            body.fail("A routine contains a SUCCESS marker.");
+            if (checking || !(error instanceof Reserved)) throw error;
+            // A routine marker stops the whole scan. Later bodies may be arbitrary bytes.
+            return `# SUCCESS in routine f${id} at byte ${error.offset}
+RAW ${hex(bytes)};`;
         }
         lines.push("}");
     }
     lines.push("MAIN {");
-    const bodyLines = [];
+    const mainLine = lines.length;
     const start = reader.pos;
-    reader.deque = {routine: false, count, bankCount: banks, bankBytes: total};
+    reader.deque = {...context, routine: false, caller: count};
     try {
-        decodeBlock(reader, bodyLines, 1, 0, 0);
+        decodeBlock(reader, lines, 1, 0, 0);
     } catch (error) {
-        if (!(error instanceof Reserved)) throw error;
+        if (checking || !(error instanceof Reserved)) throw error;
         // Preserve the whole main, as the marker may occur inside a counted body.
+        lines.length = mainLine;
         return lines.join("\n") + `\n  RAW ${hex(bytes.subarray(start))}; # SUCCESS at byte ${error.offset}\n}`;
     }
-    return lines.concat(bodyLines, "}").join("\n");
+    if (checking) return;
+    lines.push("}");
+    return context.slices.length ? labelSlices(bytes, lines, context.statements, context.slices) : lines.join("\n");
 }
 
-function checkBatchTables(context, arities, cursors) {
-    if (arities.length !== context.count || arities.some(n => n > 15))
-        invalid("The BATCH needs an arity from 0 through 15 for each routine.");
-    if (cursors.length > 255 || cursors.some(bank => bank >= context.bankCount))
-        invalid("BATCH cursors must name declared memory regions.");
-    if (context.bankBytes + 4 * cursors.length > 520000)
-        invalid("Memory slots and BATCH cursors exceed 520,000 bytes.");
+function encodeDescriptor(size, {arity, returns}) {
+    if (!returns && arity < 15) return uleb(size * 16 + arity);
+    const result = uleb(size * 16 + 15);
+    const count = 32 - Math.clz32(returns);
+    if (count < 15 && returns === (1 << count) - 1) result.push(count * 16 + arity);
+    else result.push(240 + arity, returns & 255, returns >>> 8);
+    return result;
 }
 
-function encodeInvocation(args, arities, cursors, payload) {
-    const tokens = new Tokens(args);
+function decodeDescriptor(reader) {
+    const field = readUleb(reader), size = field >>> 4;
+    if ((field & 15) < 15) return {size, arity: field & 15, returns: 0};
+    const extra = reader.byte(), arity = extra & 15, count = extra >>> 4;
+    if (!count && arity < 15) reader.fail("Nonminimal routine descriptor.");
+    let returns = (1 << count) - 1;
+    if (count === 15) {
+        returns = reader.byte() | reader.byte() << 8;
+        if (returns > 0x7fff) reader.fail("Register r15 cannot be returned.");
+        if (returns < 0x7fff && !(returns & (returns + 1))) reader.fail("Nonminimal return mask.");
+    }
+    return {size, arity, returns};
+}
+
+function encodeCall(tokens, context, out, batch) {
+    if (!context) invalid("CALL requires a deque leaf.");
     const id = directoryId(tokens.take("routine ID"), "f", 254);
-    if (id >= arities.length) invalid("INVOKE references an undeclared routine.");
-    const count = args.length - 1;
-    if (arities[id] === null) invalid(`Declare the arity of f${id} in the BATCH header.`);
-    if (arities[id] !== count) invalid(`Expected ${arities[id]} arguments for f${id}, received ${count}.`);
-    append(payload, uleb(id));
-    for (let i = 0; i < arities[id]; ++i) {
+    const signature = context.signatures[id];
+    if (!signature) invalid("CALL references an undeclared routine.");
+    const enter = signature.arity ? "ARGS" : "EXEC";
+    if (tokens.take(enter).toUpperCase() !== enter) invalid(`Expected ${enter} for f${id}.`);
+    const header = out.length;
+    if (!batch) out.push(0x5c);
+    out.push(id);
+    for (let i = 0; i < signature.arity; i++) {
         const arg = tokens.take("literal or cursor");
         if (arg.toLowerCase().startsWith("0x")) {
             const value = literal(arg, 520);
-            append(payload, [0, ...uleb(value.length), ...value]);
+            out.push(0, ...uleb(value.length), ...value);
         } else {
-            const match = /^c(\d+)(?:([+-])(\d+))?$/i.exec(arg);
-            if (!match) invalid("Use a literal or a cursor with a signed age delta, such as c0-1.");
-            const cursor = integer(match[1], 0, 254);
-            if (cursor >= cursors) invalid("INVOKE references an undeclared cursor.");
-            const negative = match[2] === "-";
-            const distance = integer(match[3] ?? "0", 0, negative ? 2147483648 : 2147483647);
-            const delta = distance && negative ? distance * 2 - 1 : distance * 2;
-            append(payload, [cursor + 1, ...uleb(delta)]);
+            out.push(...encodeCursor(arg, context.cursorBanks));
         }
     }
+    const mode = tokens.take("CLOBBER or RESTORE").toUpperCase();
+    if (mode === "RESTORE") {
+        if (batch || context.routine) invalid("RESTORE requires a standalone CALL in MAIN.");
+        out[header] = 0x5e;
+    } else if (mode !== "CLOBBER") invalid("End CALL with CLOBBER or RESTORE.");
+    tokens.end();
 }
 
-function decodeBatch(reader, lines, indent) {
-    const last = reader.byte(), size = readUleb(reader);
-    const arities = reader.take(reader.deque.count);
-    const cursors = reader.take(readUleb(reader));
-    try {
-        checkBatchTables(reader.deque, arities, cursors);
-    } catch (error) { reader.fail(error.message); }
-    if (!size) reader.fail("Empty BATCH payload.");
-    const data = reader.child(size);
-    const pad = "  ".repeat(indent);
-    const header = lines.length, used = new Set();
-    lines.push("");
-    while (data.pos < data.end) {
-        const id = readUleb(data);
-        if (id >= arities.length) data.fail("INVOKE references an undeclared routine.");
-        used.add(id);
-        const args = [];
-        for (let j = 0; j < arities[id]; ++j) {
-            const cursor = data.byte(), n = readUleb(data);
-            if (!cursor) {
-                if (n > 520) data.fail("INVOKE literal exceeds 520 bytes.");
-                args.push(hex(data.take(n)));
-            } else {
-                if (cursor > cursors.length) data.fail("INVOKE references an undeclared cursor.");
-                const delta = n % 2 ? "-" + (Math.floor(n / 2) + 1) : "+" + n / 2;
-                args.push(`c${cursor - 1}${n ? delta : ""}`);
-            }
+function decodeCall(reader, id, restore, offset) {
+    const signature = reader.deque.signatures[id];
+    if (!signature) reader.fail("CALL references an undeclared routine.");
+    const words = ["CALL", "f" + id, signature.arity ? "ARGS" : "EXEC"];
+    for (let i = 0; i < signature.arity; i++) {
+        const selector = readUleb(reader);
+        if (selector) words.push(decodeCursor(reader, selector));
+        else {
+            const size = readUleb(reader);
+            if (size > 520) reader.fail("CALL literal exceeds 520 bytes.");
+            words.push(hex(reader.take(size)));
         }
-        lines.push(pad + "  " + ["INVOKE", `f${id}`, ...args].join(" ") + ";");
     }
-    const bindings = [];
-    for (const [id, count] of arities.entries())
-        if (count || used.has(id)) bindings.push(`f${id}:${count}`);
-    for (const [id, bank] of cursors.entries()) bindings.push(`c${id}:b${bank}`);
-    lines[header] = pad + "BATCH(" + [`0..=${last}`, ...bindings].join(", ") + ") {";
-    lines.push(pad + "}");
+    // The caller is the first ID of its body. All earlier IDs resolve to earlier bodies.
+    if (id >= reader.deque.caller) throw new Reserved(offset);
+    words.push(restore ? "RESTORE" : "CLOBBER");
+    return words.join(" ") + ";";
 }

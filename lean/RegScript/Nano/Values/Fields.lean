@@ -70,13 +70,14 @@ theorem join_eq : join = ReleaseMachine.joinOut := by
   all_goals simp [join, ReleaseMachine.joinOut, CSource.ReleaseFieldOps.joinedSpec, unsigned_eq,
     fixed_eq, Nat.shiftLeft_eq]
 
-def sumAbs (_ : Bool) (v : Bytes) (pivot w : UInt8) : Option Bytes := do
-  guard (!lt 64 v.length)
-  fixed (v.foldl (fun n x => add (add n (sub x.toNat pivot.toNat)) (sub pivot.toNat x.toNat)) 0) w.toNat
+def reduction (rhs flags : UInt8) (left right : Bytes) : Option Bytes := do
+  let mode ← ReleaseReduction.decode (flags.toNat / 8 % 16)
+  let other := if flags.toNat < 128 then List.replicate left.length rhs else right
+  let n ← ReleaseReduction.reduce mode left other
+  fixed n (flags.toNat % 8 + 1)
 
-theorem sumAbs_eq : sumAbs = ReleaseMachine.sumOut := by
-  funext c v pivot w
-  cases c <;> try rw [ReleaseMachine.sumOut_eq]
-  all_goals simp [sumAbs, ReleaseMachine.sumOut, fixed_eq]
+theorem reduction_eq : reduction = ReleaseReduction.output := by
+  unfold reduction ReleaseReduction.output
+  rw [fixed_eq]
 
 end RegScript.NanoBase.Fields

@@ -5,21 +5,21 @@ import RegScript.CSource.Physical.Registers
 namespace RegScript.CSource.ResidentRegisters
 open VM CellWrite DeclaredBanks
 
-/-- Recombine the live register cells with the cursor and bank views.
+/-- Recombine the live register cells with the bank view.
 Only the reserved part of the selected block supplies bank memory. -/
 def File.shared (f : File) (b : BatchCursor.Storage) (bankBytes : Nat)
     (arena : BankStorage.Arena) : Memory Unit :=
   { f.memory with
-    capacity := fun i => if i = b.origin.block then b.origin.offset + 4*b.slots + bankBytes
+    capacity := fun i => if i = b.origin.block then b.origin.offset + bankBytes
       else f.memory.capacity i
     byte := fun q => if q.block = b.origin.block ∧ b.origin.offset ≤ q.offset ∧
-        q.offset < b.origin.offset + 4*b.slots + bankBytes
+        q.offset < b.origin.offset + bankBytes
       then (b.withBank arena).mem q else f.memory.byte q }
 
 variable {bankBytes : Nat} {b : BatchCursor.Storage}
 
 def bankSpan (b : BatchCursor.Storage) (p : DeclaredBanks.Borrow) : CellWrite.Span :=
-  ⟨some ((b.origin.add (4*b.slots)).add p.address),p.len⟩
+  ⟨some (b.origin.add p.address),p.len⟩
 
 theorem bank_span (f : File)
     (arena : BankStorage.Arena) {p : DeclaredBanks.Borrow} (range : p.address + p.len ≤ bankBytes) :
@@ -40,7 +40,7 @@ theorem bank_span (f : File)
 
 /-- Snapshots of the C pointer and length agree with the physical
 interpreter's saved parts, including an empty part at arena end. -/
-theorem captured_span (f : File) (bound : bankBytes ≤ 520000)
+theorem captured_span (f : File) (bound : bankBytes ≤ 522000)
     {t next : Table} {id n : Nat} {parts : List DeclaredBanks.Borrow}
     (valid : t.valid) (fits : t.fits bankBytes) (ok : t.capture id n = some (parts,next))
     {p : DeclaredBanks.Borrow} (member : p ∈ parts) :

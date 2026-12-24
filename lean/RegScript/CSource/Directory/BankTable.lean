@@ -30,8 +30,9 @@ private theorem nativeBank_eq (used code cap : Nat) (array : Bool) (hu : used �
   · simp [guard, valid, failure]
 
 theorem place_eq (used code cap : Nat) (hu : used ≤ 520000) :
-    DequeBanks.make used code cap = place used code cap :=
-  nativeBank_eq _ _ _ _ hu
+    DequeBanks.make used code cap = place used code cap := by
+  dsimp only [DequeBanks.make,place]
+  rw [nativeBank_eq _ _ _ _ hu, show DequeBanks.plan.arrayFlag = 2048 by rw [DequeBanks.fields]]
 
 private theorem bank_step_bound {used code cap : Nat} {b : Bank} (ok : place used code cap = some b) :
     used + cap*b.stride ≤ 520000 := by

@@ -2,7 +2,7 @@
 
 The original Recursive Stwo verifier in this study compresses to **5,866 bytes** in
 4HALF, down from 6,054 bytes for the earlier routine verifier. Both
-check the same 224,896 bytes of proof and hints. The RegScript program
+check the same 224,896 bytes of proof and hints. That earlier RegScript program
 reserves 36,379 bytes for memory entries and 72 bytes for 18
 cursors that track which entries to read. The C and Python interpreters
 both check the program commitment and run the proof through leaf `0xda`.
@@ -13,13 +13,29 @@ both check the program commitment and run the proof through leaf `0xda`.
 
 The [current transport replay](../p2mr-program-compression.md#compression-measurements)
 uses compact Zstd. Both interpreters agree on the verifier's
-execution receipt. The scheduled plain-call item includes 35 bytes of
+execution receipt and all 9,491 hash inputs. Both layouts reserve
+38,566 bytes for memory entries. The batched layout declares 22
+program-wide cursors. Their 88 bytes of age storage are separate
+from the memory slots. The scheduled plain-call item includes 24 bytes of
 [page choices](stark/page-scheduling.md).
 
 | Layout | Decoded B | Item B | Witness B | Weight WU | Default CU | Executed ticks |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Batched | 107,297 | 5,786 | 230,693 | 231,071 | 230,857 | 720,814 |
-| Plain calls | 224,222 | 17,648 | 242,555 | 242,933 | 242,719 | 709,312 |
+| Batched | 106,243 | 5,831 | 230,738 | 231,116 | 230,902 | 711,129 |
+| Plain calls | 195,308 | 17,602 | 242,509 | 242,887 | 242,673 | 696,333 |
+
+The compiler shares cursor slots between setup and the repeated queries
+when the slots refer to the same region. Each query sets an absolute
+age on its first use of each cursor. Later reads can use signed deltas.
+The compiler always encodes age zero as an absolute access and also uses
+an absolute age when it fits in one byte and the delta would need more.
+The compiler estimates each region’s compressed operand size with
+level 20 Zstd, starting from the same ages as the encoder. Setup starts
+at zero. Query entry treats each cursor’s previous age as unknown.
+
+Compared with the preceding counted-batch encoding, the batched
+program saves 241 decoded bytes and 57 ticks. The compact item
+grows by five bytes.
 
 Use Python 3.14, libzstd 1.5.7 and the [pinned fixture](stark/README.md#reproduce).
 Each replay writes `spend.z16.hex` and its raw control `spend.hex`.
@@ -93,9 +109,9 @@ Each row uses a new P2MR commitment and a fresh signature. Both VMs accepted all
 
 With 16-bit digits and four roots per block, fused operands add four encoded bytes over LIFO and reduce dispatches from 145,768 to 134,154. The fused layout reserves 584 bytes. The straightforward LIFO control uses 4,112 because its alternate memory region accommodates a 96-byte shift register and shorter temporaries at a fixed stride. Individual-root LIFO uses 2,142 bytes and the corresponding rings use 488 bytes. A compiler can split heterogeneous LIFO values into separate typed memory regions.
 
-For the 16-bit four-root case, we decoded 4HALF, authenticated the depth-one leaf, calculated the actual sighash and verified the signed program in C. In 30 rotating batches of four validations after six warm-up batches, the median thread CPU times for LIFO, explicit ring reads and fused ring operands were 6.20, 5.88 and 5.63 ms. The median paired change from LIFO to fused was −7.6% in thread CPU time. These times include decoding and use the raw program's work allowance. Under the historical tariff the 2,488-byte fused stream spent 233,719 work units against a compact witness allowance of 186,536. Under the release schedule that execution needs 61,177 CU against a 46,634 CU default. The new signed four-root release example declares 62,000 CU in an
-87,891-byte program. The compact Zstd item occupies 2,448 bytes
-and the witness 46,429 bytes. Both VMs verify its signature in 244,706 ticks.
+For the 16-bit four-root case, we decoded 4HALF, authenticated the depth-one leaf, calculated the actual sighash and verified the signed program in C. In 30 rotating batches of four validations after six warm-up batches, the median thread CPU times for LIFO, explicit ring reads and fused ring operands were 6.20, 5.88 and 5.63 ms. The median paired change from LIFO to fused was −7.6% in thread CPU time. These times include decoding and use the raw program's work allowance. Under the historical tariff the 2,488-byte fused stream spent 233,719 work units against a compact witness allowance of 186,536. Under the release schedule that execution needs 61,177 CU against a 46,634 CU default. The packed four-root example declares 62,000 CU in a
+72,788-byte program. The compact Zstd item occupies 2,352 bytes
+and the witness 46,333 bytes. Both VMs verify its signature in 167,409 ticks.
 The historical timings use the original program.
 [Funded physical replay](finney-ring/README.md) · [Earlier direct-compiler benchmark](finney-ring/README.md) · [Per-program counters](declared-deque-results.json)
 

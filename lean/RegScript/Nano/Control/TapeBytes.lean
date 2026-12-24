@@ -19,7 +19,7 @@ private theorem tokenLoop (h : UInt8) (tail : Bytes) (o : Option ReleaseControl.
 
 /-- Every accepted repeat count is the physical byte immediately after
 the opcode, over the precise bounded input interval. -/
-theorem repeatFields (d : Directory) (mode : Bool) (bytes : Bytes) (pc len loops : Nat) (last : UInt8) (w : Nat)
+theorem repeatFields (d : Directory) (mode : Option Nat) (bytes : Bytes) (pc len loops : Nat) (last : UInt8) (w : Nat)
     (op : source d mode bytes pc len loops=.loop last w) : bytes[pc+1]?=some last ∧ w<256 := by
   have inside : ((bytes.drop pc).take len)[1]?=some last ∧ w<256 := by
     cases parts : (bytes.drop pc).take len with
@@ -65,7 +65,7 @@ theorem byte (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (Presente
 theorem count (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (PresentedWalk.size s bs cs extra))
     (a : Frame (PresentedAdmission.size s)) (d : Directory)
     (retained : (PresentedScan.retained s).get ((PresentedWalk.scanned s bs cs extra).get f)=a)
-    (mode : Bool) (pc len loops : Nat) (last : UInt8) (w : Nat)
+    (mode : Option Nat) (pc len loops : Nat) (last : UInt8) (w : Nat)
     (op : source d mode (registers s a).bytes.toList pc len loops=.loop last w) :
     octet f ((PresentedWalk.pins s bs cs extra).bytes (pc+1))=last := by
   obtain ⟨inside,raw⟩ := List.getElem?_eq_some_iff.mp (repeatFields _ _ _ _ _ _ _ _ op).1
@@ -77,7 +77,7 @@ theorem loaded (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (Presen
     (record : MountedDirectory.Result s a d ((PresentedWalk.scanned s bs cs extra).get f) false)
     (definition : Bool) :
     (TapeStep.table (PresentedWalk.pins s bs cs extra) definition).get f =
-      ProgramFrame.inputFrame (PresentedScan.cap s) (source d false (registers s a).bytes.toList) false := by
+      ProgramFrame.inputFrame (PresentedScan.cap s) (source d none (registers s a).bytes.toList) false := by
   cases definition <;> exact record.1
 
 end RegScript.NanoBase.TapeBytes

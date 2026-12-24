@@ -50,8 +50,9 @@ theorem witnessBytes (i : Input s extra) (e : ReleaseHost.Envelope) (auth : Pres
   obtain ⟨_,_,_,same⟩ := old.1.record
   let src := (PresentedAdmission.authenticated s).get i.admission
   have kept : (PresentedScan.authenticated s).get (p.source.get f)=src := by
-    change (PresentedAdmission.authenticated s).get ((PresentedScan.retained s).get ((MountedSeed.scan s extra).get f))=src
-    rw [same]
+    have source : p.source = MountedSeed.scan s extra := rfl
+    rw [source,PresentedScan.authenticated,Layout.inside_get]
+    exact congrArg (PresentedAdmission.authenticated s).get same
   let off : Fin s.stream := ⟨pos,bound⟩
   have bytes := (PresentedFrame.stream_eq s src e auth).trans wire
   have at_ : octet src (PresentedFrame.streamPin s off)=i.stream[pos] := by
@@ -91,7 +92,7 @@ theorem consumeTo (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : Re
   change g ((MountedCursor.guardSlot s 64 cs w).pin 0)=f ((MountedCursor.guardSlot s 64 cs w).pin 0) at guard
   rw [MountedCursor.guardPin] at guard
   change holds i refs os g _
-  refine ⟨⟨scanned ▸ old.1.record,?_,old.1.fits,?_,old.1.room,show streamAt s extra g≤i.stream.length by rw [at_];exact fit,?_,context ▸ old.1.context,guard.trans old.1.overflow⟩,?_,old.2.2⟩
+  refine ⟨⟨scanned ▸ old.1.record,?_,old.1.fits,?_,old.1.room,show streamAt s extra g≤i.stream.length by rw [at_];exact fit,?_,context ▸ old.1.context,guard.trans old.1.overflow,store.symm ▸ old.1.ages,old.1.count⟩,?_,old.2.2⟩
   · exact store ▸ ArithmeticCall.preservedStore old.1.values _ rfl rfl
   · exact (congrArg (fun v => (StoreFrame.counters 64 cs).get v) store).trans old.1.counters
   · rw [at_]

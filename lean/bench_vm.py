@@ -14,20 +14,21 @@ sys.path.insert(0, str(ROOT / "web" / "wasm"))
 
 from sample_common import signed_sample
 from fips205_spend import make_p2mr_transaction
+from register_encoding import hash_segments, verify_equal
 from register_fips205 import ITERATION, LITERAL, byte, emit, static_repeat
-from register_deque import BankOp, bank_op, batch, call_routine, deque_program
+from register_deque import BankOp, CURSOR_UNIT, Cursor, Routine, bank_op, batch, call_routine, deque_program
 from register_vm import Op, STACK_LEAF_VERSION, hash_widths
 from policy_samples import samples as policy_samples
 from wct_samples import samples as wct_samples
 
 
 def call_batch_bank():
-    # Each direct call stores a witness byte. Both BATCH visits reset the
-    # cursor and pass the same pair of deque values to routine 1.
+    # Explicitly position the cursor on the older byte at each visit.
     push = emit(Op.READ, 0, 1) + bank_op(BankOp.PUSH, 0, 0)
-    checks = emit(Op.VERIFY_EQUAL, 0, LITERAL, 1, ord("a")) + emit(Op.VERIFY_EQUAL, 1, LITERAL, 1, ord("b"))
-    schedule = batch(2, [0, 2], [0], [(1, [(0, 1), (0, -1)])])
-    return deque_program([(1, 2)], call_routine(0) * 2 + schedule, routines=[push, checks])
+    checks = verify_equal(0, b"a") + verify_equal(1, b"b")
+    schedule = static_repeat(2, batch([(1, [Cursor(0, 1, absolute=True), Cursor(0, -1)])]))
+    return deque_program([(1 + CURSOR_UNIT, 2)], call_routine(0) * 2 + schedule,
+                         routines=[Routine(push), Routine(checks, 2)])
 
 
 def hash_chain_path():
@@ -43,10 +44,10 @@ def hash_chain_path():
     node = digest(bytes([9, 0, 1]) + node)
     node = digest(bytes([9, 1, 0]) + siblings[:4] + node)
     root = digest(bytes([9, 2, 0]) + node + siblings[4:])
-    merkle = (emit(Op.HASH, 0, 4, 1, byte(6))
+    merkle = (hash_segments(0, 4, byte(6))
               + emit(Op.CHAIN, 1, 0, byte(1), 3, width, 1, byte(9))
               + emit(Op.PATH, 2, byte(9), byte(1), 128 + 2, width, 1)
-              + emit(Op.VERIFY_EQUAL, 2, LITERAL, len(root), *root))
+              + verify_equal(2, root))
     return deque_program([], merkle), siblings
 
 

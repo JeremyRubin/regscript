@@ -22,6 +22,14 @@ private theorem fold_eq (ord : Option Nat) (ix : List Nat) (parts : List Bytes) 
     rw [List.foldlM_cons,List.length_cons,readParts]
     simp only [ih,bind_assoc]
 
+theorem segmentList_read (ord : Option Nat) (count : Nat) : segmentList ord count=(do
+    guard (count≤64)
+    debit (units count)
+    let parts ← readParts ord count []
+    debit (units parts.length)
+    return parts) := by
+  simp only [ReleaseMachine.segmentList,fold_eq,List.length_range]
+
 theorem segments_read (ord : Option Nat) : segments ord=(do
     let count := (← codeByte).toNat
     guard (count≤64)
@@ -29,7 +37,8 @@ theorem segments_read (ord : Option Nat) : segments ord=(do
     let parts ← readParts ord count []
     debit (units parts.length)
     return parts) := by
-  simp only [ReleaseMachine.segments,fold_eq,List.length_range]
+  simp only [ReleaseMachine.segments,segmentList_read]
+
 
 theorem single_eq (ord : Option Nat) (ps : List Bytes) (sel : UInt8) (st : State)
     (single : ¬(128≤sel.toNat ∧ sel.toNat<192)) : appendSegment ord ps sel st=

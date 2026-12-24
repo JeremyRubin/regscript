@@ -40,8 +40,8 @@ private def step : Tree → Option CellStep
   | _ => none
 
 private def fields (load store : Tree) : Option (CellLimit × List CellStep) := do
-  let .node _ [_,_,_,.node "CompoundStmt" [_,_,_,.node "IfStmt" [test,_],_,_]] := load | none
-  let .node _ [_,_,_,.node "CompoundStmt" (_::_::ops)] := store | none
+  let .node _ [_,_,_,.node "CompoundStmt" [_,_,_,_,.node "IfStmt" [test,_],_,_]] := load | none
+  let .node _ [_,_,_,.node "CompoundStmt" (_::_::_::ops)] := store | none
   return (← limit test, ← ops.mapM step)
 
 /-- Recover the fetch comparison and all store steps independently.

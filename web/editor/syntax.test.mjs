@@ -3,19 +3,19 @@ import test from "node:test";
 import {parseAssembly} from "./syntax.mjs";
 
 test("separators and braces determine structure across lines and comments", () => {
-    const source = "EMPTY u128 b0[35]; MAIN{REPEAT ( 0 ..= 34 ){IF\nb0 [ i ] {READ r2\n64;} # arm\n ELSE {} }}";
+    const source = "EMPTY u128 m0[35]; MAIN{REPEAT ( 0 ..= 34 ){IF\nm0 [ i ] {READ r2\n64;} # arm\n ELSE {} }}";
     const records = parseAssembly(source, true);
     assert.deepEqual(records.map(({op, args}) => [op, ...args]), [
-        ["EMPTY", "u128", "b0[35]"], ["MAIN"], ["REPEAT", "34"], ["IF", "b0[i]"],
+        ["EMPTY", "u128", "m0[35]"], ["MAIN"], ["REPEAT", "34"], ["IF", "m0[i]"],
         ["READ", "r2", "64"], ["ELSE"], ["}"], ["}"]
     ]);
     assert.equal(records[4].line, 2);
 });
 
 test("declarations are consecutive, scoped and ordered", () => {
-    for (const source of ["EMPTY u8 b1[1]; MAIN{}", "EMPTY u8 b0[1]; EMPTY u8 b0[1]; MAIN{}",
-        "ROUTINE f1{} MAIN{}", "ROUTINE f0{} EMPTY u8 b0[1]; MAIN{}", "MAIN{} READ r0 1;",
-        "MAIN{ROUTINE f0{}}", "MAIN{} MAIN{}", "RAW 0x; MAIN{}"]) {
+    for (const source of ["EMPTY u8 m1[1]; MAIN{}", "EMPTY u8 m0[1]; EMPTY u8 m0[1]; MAIN{}",
+        "ROUTINE f1() RETURNS () {} MAIN{}", "ROUTINE f0() RETURNS () {} EMPTY u8 m0[1]; MAIN{}", "MAIN{} READ r0 1;",
+        "MAIN{ROUTINE f0() RETURNS () {}}", "MAIN{} MAIN{}", "RAW 0x; MAIN{}"]) {
         assert.throws(() => parseAssembly(source, true), /Line 1/);
     }
 });

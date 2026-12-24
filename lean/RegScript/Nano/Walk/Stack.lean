@@ -49,7 +49,7 @@ def dispatch {bs cs : Nat} (state : Layout (StoreFrame.size bs cs) m) (scratch :
     (short : 8≤bs) (bytes : UlebSelect.BytePins m) (fee : Nat → Body m) (next : UInt8 → Nat → Nat → Body m)
     (h : UInt8) (pc len : Nat) : Body m :=
   if h.toNat/16=11 then select (byteBits (bytes (pc+1))) 0 (fun k =>
-    if 22≤k ∧ k≤26 then lower (plan state scratch short bytes fee (h.toNat%16) k pc len) else next h pc len)
+    if 24≤k ∧ k≤26 then lower (plan state scratch short bytes fee (h.toNat%16) k pc len) else next h pc len)
   else next h pc len
 
 end RegScript.NanoBase.WalkStack

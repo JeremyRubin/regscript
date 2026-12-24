@@ -5,12 +5,8 @@ set_option maxRecDepth 8192
 namespace RegScript.NanoBase.FreshBank
 open CandidateProbe OperandFrame ReleaseMachine
 
-private def width (p : Ports n) (f : Frame n) (i : Fin 64) := PinnedWord.value (p.width i) f
-private def capacity (p : Ports n) (f : Frame n) (i : Fin 64) := PinnedWord.value (p.capacity i) f
-private def stride (p : Ports n) (f : Frame n) (i : Fin 64) := PinnedWord.value (p.stride i) f
-
 private def description (cap word step : BitVec 32) : ReleaseDirectory.Bank :=
-  ⟨0,cap.toNat,word.toNat,step.toNat⟩
+  ⟨0,cap.toNat,word.toNat,step.toNat,0⟩
 
 def described (p : Ports n) (f : Frame n) (i : Fin 64) :=
   description (capacity p f i) (width p f i) (stride p f i)
@@ -18,12 +14,12 @@ def described (p : Ports n) (f : Frame n) (i : Fin 64) :=
 def initialBank (p : Ports n) (f : Frame n) (i : Fin 64) := ReleaseInterpreter.freshBank (described p f i)
 
 def banks (p : Ports n) (f : Frame n) :=
-  (List.ofFn (initialBank p f)).take (PinnedWord.value p.count f).toNat
+  (List.ofFn (initialBank p f)).take (active p f)
 
 private theorem bank_at (p : Ports n) (f : Frame n) (i : Fin 64) :
     (banks p f)[i.val]? =
-      if i.val<(PinnedWord.value p.count f).toNat then some (initialBank p f i) else none := by
-  by_cases yes : i.val<(PinnedWord.value p.count f).toNat
+      if i.val<(active p f) then some (initialBank p f i) else none := by
+  by_cases yes : i.val<(active p f)
   · simp only [banks,List.getElem?_take_of_lt yes,List.getElem?_ofFn,i.isLt,dif_pos,yes,if_true]
   · simp [banks,yes,List.getElem?_take_eq_none (Nat.le_of_not_gt yes)]
 
@@ -34,7 +30,19 @@ theorem banks_eq (p : Ports n) (f : Frame n) (ds : List ReleaseDirectory.Bank) (
     (len : (PinnedWord.value p.count f).toNat=ds.length)
     (rows : ∀ (i : Fin 64) (b : ReleaseDirectory.Bank), ds[i.val]?=some b →
       (capacity p f i).toNat=b.capacity ∧ (width p f i).toNat=b.widthWord ∧ (stride p f i).toNat=b.stride) :
-    banks p f=ds.map ReleaseInterpreter.freshBank := by
+    banks p f=ReleaseInterpreter.initialBanks ds := by
+  by_cases empty : ds=[]
+  · subst ds
+    have zero : (PinnedWord.value p.count f).toNat=0 := len
+    rw [banks,active,zero]
+    rw [show max 1 0=1 from rfl,List.ofFn_succ]
+    simp only [List.take_succ_cons,List.take_zero,initialBank,described,capacity,width,stride,zero,if_true]
+    rfl
+  have count : active p f=ds.length := by
+    rw [active,len,Nat.max_eq_right (List.length_pos_iff.mpr empty)]
+  have initial : ReleaseInterpreter.initialBanks ds=ds.map ReleaseInterpreter.freshBank := by
+    cases ds with | nil => contradiction | cons => rfl
+  rw [initial]
   apply List.ext_getElem?
   intro k
   by_cases inside : k<ds.length
@@ -42,13 +50,13 @@ theorem banks_eq (p : Ports n) (f : Frame n) (ds : List ReleaseDirectory.Bank) (
     have member : ds[i.val]? = some ds[k] := List.getElem?_eq_getElem inside
     obtain ⟨capEq,widthEq,strideEq⟩ := rows i ds[k] member
     change (banks p f)[i.val]?=_
-    rw [bank_at,if_pos (show i.val<(PinnedWord.value p.count f).toNat by rw [len]; exact inside),
+    rw [bank_at,if_pos (show i.val<(active p f) by rw [count]; exact inside),
       List.getElem?_map,List.getElem?_eq_getElem inside,Option.map_some]
     simp only [initialBank,described,description,ReleaseInterpreter.freshBank,ReleaseDirectory.Bank.width,
       ReleaseDirectory.Bank.variable,ReleaseDirectory.Bank.initialValues,ReleaseDirectory.Bank.count,
       ReleaseDirectory.Bank.array,ReleaseDirectory.Bank.zeroValue,capEq,widthEq,strideEq]
     rfl
-  · have count : (banks p f).length=ds.length := by simp [banks,len,Nat.min_eq_left limit]
+  · have count : (banks p f).length=ds.length := by simp [banks,count,Nat.min_eq_left limit]
     simp [List.getElem?_eq_none (by omega : (banks p f).length≤k),
       List.getElem?_eq_none (by simpa using Nat.le_of_not_gt inside : (ds.map ReleaseInterpreter.freshBank).length≤k)]
 
@@ -64,7 +72,7 @@ private theorem slice_bits (f : Frame m) (l : Layout w m) (p : Fin k → Fin m) 
 
 private theorem declared (p : Ports n) (f : Frame n) (id : Fin 64) (b : Bank)
     (ok : (banks p f)[id.val]?=some b) :
-    id.val<(PinnedWord.value p.count f).toNat ∧ initialBank p f id=b := by
+    id.val<(active p f) ∧ initialBank p f id=b := by
   rw [bank_at] at ok
   split at ok
   · exact ⟨by assumption,Option.some.inj ok⟩
@@ -114,7 +122,7 @@ theorem represents (p : Ports n) (source : Frame n) (cs : Nat) (f : Frame (Store
     (registers : ∀ i, ((StoreFrame.store 64 cs).register i).get f=BankProgram.encodeValue 520 [])
     (rows : ∀ id j, ∃ old : Frame Width, old live=false ∧
       (((StoreFrame.store 64 cs).bank id).slots j).get f=initializedRow ((StoreFrame.bankConfig id cs).get f) j old)
-    (room : ∀ i, i.val<(PinnedWord.value p.count source).toNat →
+    (room : ∀ i, i.val<(active p source) →
       0<(capacity p source i).toNat ∧ (capacity p source i).toNat≤cs ∧ (described p source i).width≤520) :
     StoreHolds (StoreFrame.store 64 cs) f {banks:=banks p source,stream,remaining} := by
   let bank := fun i => (StoreFrame.store 64 cs).bank i
@@ -138,9 +146,9 @@ theorem represents (p : Ports n) (source : Frame n) (cs : Nat) (f : Frame (Store
     let start := (16+i.val*(1+cs)+0)*Width
     change start+76+j.val=start+0+(76+j.val)
     omega)
-  have header (i : Fin 64) (inside : i.val<(PinnedWord.value p.count source).toNat) :
+  have header (i : Fin 64) (inside : i.val<(active p source)) :
       bits ((cfg i).get f)=config (capacity p source i) (width p source i) (stride p source i) := by
-    rw [configWords,expected,if_pos inside]; rfl
+    rw [configWords,expected,if_pos inside]
   refine {
     reg := fun i => ?_, installed := fun i => ?_, count := fun i b h => ?_,
     capacity := fun i b h => ?_, width := fun i b h => ?_, variableWidth := fun i b h => ?_,

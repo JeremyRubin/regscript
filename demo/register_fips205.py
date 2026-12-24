@@ -5,7 +5,7 @@ from hashlib import sha256
 
 from compact_fips205 import key_fields
 from register_deque import deque_program
-from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, policy_const, stack_items
+from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, stack_items
 
 ITERATION = 48
 BYTE_UNITS = 128
@@ -92,38 +92,10 @@ def stack_program(public_key, *, indexed_digits=False):
     return _program(public_key, wots, stack_results=True)
 
 
-def deque_verifier(public_key, *, prefix=b"", opening="witness"):
-    """Collect at most 35 fixed-size FORS roots or WOTS endpoints at a time."""
-    # Bank 0 holds the roots, freeing r14 for the common layer address.
-    chain_prefix = (Reg.ROOTS, byte(0), Reg.KEYPAIR, zeros(3), ITERATION)
-    wots = _stack_wots(False, chain_prefix)
-    body = _program(public_key, wots, stack_results=True, deque_layout=True, opening=opening)
-    return deque_program([(16, 35)], prefix + body)
-
-
-def _metadata(public_key, stack_results, split_header, opening):
+def _metadata(public_key, stack_results):
     r = Reg
-    if opening in ("embedded", "reconstructed"):
-        padded, header = key_fields(public_key)
-        load_pad = (policy_const(r.PADDED_SEED, padded) if opening == "embedded" else
-                    emit(Op.JOIN, r.PADDED_SEED, 5, r.SEED, *([zeros(12)] * 4)))
-        return b"".join((policy_const(r.SEED, header[:16]), load_pad,
-                         policy_const(r.PUBLIC_ROOT, header[16:32]),
-                         policy_const(r.HEADER, header[32:])))
-    if opening != "witness":
-        raise ValueError("unknown SLH opening")
     commitment = sha256(b"".join(key_fields(public_key))).digest()
     verify = emit(Op.VERIFY_EQUAL, r.INNER, LITERAL, len(commitment)) + commitment
-    if split_header:
-        # These reads reproduce the original two committed fields in order.
-        return b"".join((
-            emit(Op.READ, r.PADDED_SEED, 64),
-            emit(Op.READ, r.SEED, 16),
-            emit(Op.READ, r.PUBLIC_ROOT, 16),
-            emit(Op.READ, r.HEADER, 32),
-            emit(Op.HASH, r.INNER, 32, 4, r.PADDED_SEED, r.SEED, r.PUBLIC_ROOT, r.HEADER),
-            verify,
-        ))
     if stack_results:
         # Read the same commitment preimage in two pieces. The MGF seed
         # and public root still come from their original byte offsets.
@@ -146,7 +118,7 @@ def _metadata(public_key, stack_results, split_header, opening):
     ))
 
 
-def _program(public_key, wots, *, stack_results, deque_layout=False, opening="witness"):
+def _program(public_key, wots, *, stack_results):
     r = Reg
     if stack_results:
         # Stack-producing loops leave roots in ascending FIPS order.
@@ -163,18 +135,11 @@ def _program(public_key, wots, *, stack_results, deque_layout=False, opening="wi
         widths = (4, 16)
         lane_padding = ()
     address = (r.PADDED_SEED, ITERATION, r.TREE)
-    if deque_layout:
-        # Bank 0 holds the roots. Reuse r14 for the layer's address prefix
-        # before the WOTS loop replaces the outer ordinal with a chain index.
-        prefix = emit(Op.JOIN, r.ROOTS, len(address), *address)
-        address = (r.ROOTS,)
-        header = (r.SEED, r.PUBLIC_ROOT, r.HEADER)
-    else:
-        prefix = emit(Op.JOIN, r.PREFIX, 5 + len(lane_padding),
-                      *address, byte(0), r.KEYPAIR, *lane_padding)
-        header = (r.HEADER,)
+    prefix = emit(Op.JOIN, r.PREFIX, 5 + len(lane_padding),
+                  *address, byte(0), r.KEYPAIR, *lane_padding)
+    header = (r.HEADER,)
     return b"".join((
-        _metadata(public_key, stack_results, split_header=deque_layout, opening=opening),
+        _metadata(public_key, stack_results),
         emit(Op.READ, r.R, 16),
         emit(Op.SIGHASH, r.SIGHASH, 0),
         emit(Op.HASH, r.INNER, 32, 2 + len(header), r.R, *header, r.SIGHASH),
@@ -212,3 +177,79 @@ def initial_stack(signature, public_key):
         raise ValueError("expected a 7,856-byte SHA2-128s signature")
     fields = b"".join(key_fields(public_key))
     return (fields, *(signature[i:i + 16] for i in range(0, len(signature), 16)))
+
+
+def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=None):
+    """Compile the declared 35-slot SHA2-128s verifier for the packed leaf."""
+    from register_encoding import (
+        Reduction, constant, digits, hash_segments, reduce_bytes, slice_value, verify_equal, zeros,
+    )
+
+    r = Reg
+    padded, header = key_fields(public_key)
+    if opening == "witness":
+        metadata = b"".join((
+            emit(Op.READ, r.PADDED_SEED, 64),
+            emit(Op.READ, r.SEED, 16),
+            emit(Op.READ, r.PUBLIC_ROOT, 16),
+            emit(Op.READ, r.HEADER, 32),
+            hash_segments(r.INNER, 32, r.PADDED_SEED, r.SEED, r.PUBLIC_ROOT, r.HEADER),
+            verify_equal(r.INNER, sha256(padded + header).digest()),
+        ))
+    elif opening in ("embedded", "reconstructed"):
+        load_pad = (constant(r.PADDED_SEED, padded) if opening == "embedded" else
+                    emit(Op.JOIN, r.PADDED_SEED, 2, r.SEED, zeros(48)))
+        metadata = b"".join((constant(r.SEED, header[:16]), load_pad,
+                             constant(r.PUBLIC_ROOT, header[16:32]),
+                             constant(r.HEADER, header[32:])))
+    else:
+        raise ValueError("unknown SLH opening")
+
+    layers = 7
+    check = verify_equal(r.NODE, r.PUBLIC_ROOT)
+    if directory_root is not None:
+        if len(directory_root) != 32:
+            raise ValueError("wrong directory root length")
+        # The directory authenticates the child of the omitted top layer.
+        layers -= 1
+        check = b"".join((
+            hash_segments(r.NODE, 32, byte(0), r.KEYPAIR, r.NODE),
+            emit(Op.PATH, r.NODE, byte(1), r.KEYPAIR, 9, hash_widths(4, 32), r.NODE),
+            verify_equal(r.NODE, directory_root),
+        ))
+
+    widths = hash_widths(4, 16)
+    checksum = r.METADATA
+    wots = static_repeat(35,
+        slice_value(checksum, r.INDICES, 0, 1, byte_units=True, indexed=True),
+        emit(Op.READ, r.R, 16),
+        emit(Op.CHAIN, STACK_DEST, r.R, checksum, 15, widths, 5,
+             r.ROOTS, byte(0), r.KEYPAIR, zeros(3), ITERATION))
+    body = b"".join((
+        prefix, metadata, emit(Op.READ, r.R, 16), emit(Op.SIGHASH, r.SIGHASH, 0),
+        hash_segments(r.INNER, 32, r.R, r.SEED, r.PUBLIC_ROOT, r.HEADER, r.SIGHASH),
+        hash_segments(r.DIGEST, 30, r.R, r.SEED, r.INNER, zeros(4)),
+        slice_value(r.TREE, r.DIGEST, 170, 54, 8),
+        slice_value(r.KEYPAIR, r.DIGEST, 231, 9, 4),
+        emit(Op.JOIN, r.PREFIX, 5, r.PADDED_SEED, byte(0), r.TREE, byte(3), r.KEYPAIR),
+        static_repeat(14,
+            slice_value(r.INDICES, r.DIGEST, 0, 12, indexed=True),
+            emit(Op.JOIN_BITS, r.INDICES, ITERATION, r.INDICES, 12, 4),
+            emit(Op.PATH, STACK_DEST, r.PREFIX, r.INDICES, 128 + 12, widths, NEXT_ITEM)),
+        hash_segments(r.NODE, 16, r.PADDED_SEED, byte(0), r.TREE, byte(4), r.KEYPAIR,
+                      zeros(8), stack_items(14)),
+        static_repeat(layers,
+            emit(Op.JOIN, r.ROOTS, 3, r.PADDED_SEED, ITERATION, r.TREE),
+            digits(r.INDICES, r.NODE, 0, 4, 32),
+            reduce_bytes(Reduction.L1, checksum, r.INDICES, 15, 2, broadcast=True),
+            digits(checksum, checksum, 4, 4, 3),
+            emit(Op.JOIN, r.INDICES, 2, r.INDICES, checksum),
+            wots,
+            hash_segments(r.NODE, 16, r.ROOTS, byte(1), r.KEYPAIR, zeros(8), stack_items(35)),
+            emit(Op.JOIN, r.PREFIX, 3, r.ROOTS, byte(2), zeros(4)),
+            emit(Op.PATH, r.NODE, r.PREFIX, r.KEYPAIR, 9, widths, r.NODE),
+            slice_value(r.KEYPAIR, r.TREE, 55, 9, 4),
+            slice_value(r.TREE, r.TREE, 0, 55, 8)),
+        check,
+    ))
+    return deque_program([(16, 35)], body)

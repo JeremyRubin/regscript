@@ -55,7 +55,8 @@ theorem curveChange (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (re
     refine ⟨txEq.trans origin.1,cache.trans origin.2.1,?_⟩
     have current := (WalkCurve.insideStored ext (curveRegion sh) g d).mp chosen
     cases d <;>exact current
-  exact stateEffect s extra i refs os f g st _ old state old.1.fits (meter.trans old.1.counters) old.1.room
+  exact stateEffect s extra i refs os f g st _ old (old.1.ages.keep (congrArg (StoreFrame.ageFile 64 cells).get store)) rfl
+    state old.1.fits (meter.trans old.1.counters) old.1.room
     rfl (away _ (PresentedWalk.scanned_extension s 64 cells span)) (ctx ▸ context)
     (fun j n h => away _ (PresentedWalk.controlField_extension s 64 cells span j n h))
     (fun slot exists_ => away slot (borrow slot exists_))

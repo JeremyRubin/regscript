@@ -9,7 +9,7 @@ abbrev Relation m σ := Ordinals m → List Nat → Frame m → σ → Prop
 
 private def test (e : Effects σ) (ords : List Nat) (cond : UInt8) (s : σ) := do
   let (v,t) ← e.source ords cond s
-  return (← ValueTest.choose v,t)
+  return (← ValueTest.choose cond v,t)
 
 private def charged (e : Effects σ) (s : σ) := (e.debit 1 s).map e.dispatch
 
@@ -58,7 +58,7 @@ structure EffectsAt (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader)
   condition : ∀ refs ords f s, rel refs ords f s → ∀ pc len c h y z,
     Positioned p origin pc len ords f → rd pc len refs.length=.branch c h y z →
     Option.Rel (fun g (v : Bool × σ) => rel refs ords g v.2 ∧ g p.condition=v.1)
-      (run (a.loadCondition (pc+2)) f) (test e ords c s)
+      (run (a.loadCondition (pc+1)) f) (test e ords c s)
   count : ∀ refs ords f s, rel refs ords f s → ∀ pc len last w, rd pc len refs.length=.loop last w →
     CandidateProbe.octet f (p.bytes (pc+1))=last
   keep : ∀ refs ords f s (room : refs.length<RoutineDepth.repeatLimit) v, rel refs ords f s →
@@ -112,7 +112,7 @@ private theorem step_eq (rd : Reader) (e : Effects σ) (call : Invoke σ) (fuel 
       · simp only [next,ok,if_true,guard,pure,bind,Option.bind_some,test,Option.bind_assoc]
         cases src : e.source os c (e.dispatch t) with
         | none => rfl
-        | some pair => obtain ⟨line,u⟩ := pair; cases q : ValueTest.choose line <;> simp [q,step]
+        | some pair => obtain ⟨line,u⟩ := pair; cases q : ValueTest.choose c line <;> simp [q,step]
       · simp [next,guard,ok,failure]
 
 private theorem changeRel {a : Option α} {b : Option β} (r : α → β → Prop) (r' : α → β → Prop)

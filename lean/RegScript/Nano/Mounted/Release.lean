@@ -20,8 +20,8 @@ theorem callee_eq (host : Host) (d : Directory) (p : Plan) (wire : ReleaseDirect
   <;> rfl
 
 def afterDirectory (e : Effects State) (d : Directory) (s : State) : Option State := do
-  let defs ← d.routines.mapM (routine d)
-  match scan d false d.main with
+  let .ready defs ← definitionsUsing frame d | some s
+  match scan d none d.main with
   | .invalid => none
   | .success => some s
   | .code main =>
@@ -32,7 +32,7 @@ def afterDirectory (e : Effects State) (d : Directory) (s : State) : Option Stat
 theorem release (host : Host) (live stream : Bytes) (p : Plan) (cost remaining : Nat)
     (parsed : DirectoryPosition.parse (live.map UInt8.toFin)=some (p,cost)) (budget : cost≤remaining) :
     let d := p.materialize (live.map UInt8.toFin)
-    afterDirectory (effects host d) d {banks:=p.banks.map ReleaseInterpreter.freshBank,stream,remaining:=remaining-cost} =
+    afterDirectory (effects {host with program := live} d) d {banks := ReleaseInterpreter.initialBanks p.banks, ages := List.replicate d.cursorBanks.length 0, stream, remaining := remaining-cost} =
       ReleaseInterpreter.run host live stream remaining := by
   let d := p.materialize (live.map UInt8.toFin)
   have source : ReleaseDirectory.parse live=some (d,cost) := by
@@ -44,10 +44,11 @@ theorem release (host : Host) (live stream : Bytes) (p : Plan) (cost remaining :
   have debit : (guard (cost≤remaining) : Option Unit)=some () := by simp [guard,budget]
   change _=(guard (cost≤remaining) : Option Unit).bind _
   rw [debit,Option.bind_some]
-  change (d.routines.mapM (routine d)).bind _=(d.routines.mapM (routine d)).bind _
-  apply congrArg ((d.routines.mapM (routine d)).bind)
-  funext defs
-  cases main : scan d false d.main with
-  | invalid | success => rfl
-  | code c => rfl
+  change (definitionsUsing frame d).bind _=(definitionsUsing frame d).bind _
+  apply congrArg ((definitionsUsing frame d).bind)
+  funext result
+  cases result with
+  | success => rfl
+  | ready defs => cases scan d none d.main <;> rfl
+
 end RegScript.NanoBase.MountedRelease

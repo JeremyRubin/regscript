@@ -1,45 +1,42 @@
 # Do CHAIN and PATH still earn their opcodes?
 
-How much do `CHAIN` and `PATH` save on a standard SLH-DSA spend? The
-published program runs in **88 µs**. The smallest replacement that uses
-ordinary instructions adds **65 witness bytes** and runs in **283 µs**.
-A larger replacement that reuses the SHA-256 state after hashing a
-common prefix runs in **191 µs**. This study recommends keeping both
-opcodes. The effect of removing `PATH` depends on how much of the
-application’s work goes to checking Merkle paths.
+The current SLH-DSA program takes **182 bytes** with `CHAIN` and
+`PATH`, or **247 bytes** with ordinary hash loops. The entire depth-one
+witness grows by the same 65 bytes. Both program lengths fit in a
+single CompactSize byte.
 [`CHAIN`](../../register-script.md#op-chain) · [`PATH`](../../register-script.md#op-path)
 
-These measurements use revision `1540d5c5`. The 4HALF controls
-use the earlier transport. The current draft selects raw or compact
-Zstd, pools compute per transaction and charges a flagged PATH leaf
-at the parent rate. The timings and fixed-digest size comparisons
-below retain their original programs and interpreter. [Release transport](../../p2mr-program-compression.md) · [Release tariff](../../register-script.md#work-accounting)
+In the timing study at revision `1540d5c5`, the earlier 197-byte
+verifier took **88 µs** on the benchmark signature. The smallest
+ordinary replacement took **283 µs**. A larger replacement that
+reused the SHA-256 state after hashing a common prefix took **191 µs**.
+These timings support keeping both opcodes. The benefit of `PATH`
+depends on how much work the application spends checking Merkle paths.
 
 A separate comparison measures the cost of charging each invocation for its own operand sizes or for the largest legal loop. [Pricing and static bounds](pricing.md)
 
 ## Full witnesses on the current P2MR layout
 
-The current ordinary FIPS verifier pops the running node from its memory region
-and reads each sibling directly. The chain and path loops use the
-existing SHA-256 instruction and shared routines. Freshly signed spends
+The ordinary FIPS verifier uses a shared routine to pop the running
+node from memory, read a sibling and hash the pair. A second loop
+advances each Winternitz chain with `HASH`. Freshly signed spends
 verify under the release budget with the same P2MR depth as the
 [comparison grid](../../web/size-comparison.html). The RegScript controls
 below use their raw programs. GSR and Simplicity use the smaller of their
-raw and tagged 4HALF witnesses.
+raw and compact Zstd witnesses.
 
 | Workload | RegScript with dedicated opcodes | RegScript with ordinary instructions | GSR | Simplicity |
 | --- | ---: | ---: | ---: | ---: |
-| SLH-DSA-SHA2-128s | 8,220 B | 8,300 B | 8,750 B | 12,570 B |
-| Winternitz `0x04` | 680 B | 696 B | 960 B | 2,205 B |
-| Winternitz `0x08` | 421 B | 437 B | 690 B | 1,852 B |
+| SLH-DSA-SHA2-128s | 8,205 B | 8,270 B | 8,759 B | 12,577 B |
+| Winternitz `0x04` | 673 B | 687 B | 958 B | 2,192 B |
+| Winternitz `0x08` | 415 B | 429 B | 682 B | 1,846 B |
 
-The ordinary `0x08` verifier declares 5,000 CU in its program. Its
-437 bytes include that declaration and require no annex padding. The
-older annex figures below use the earlier funding rule. The timing
-comparisons below likewise belong to their pinned interpreter and
-fixed proof. To reproduce the current raw sizes, run this command with
-an OpenSSL CLI that supports SLH-DSA. Fresh keys can change the 4HALF
-sizes. [Signing and replay](ordinary_p2mr.py)
+The ordinary `0x08` verifier declares 5,000 CU in its program. The
+429-byte witness includes that declaration and needs no annex padding.
+To sign and replay the three ordinary programs, use Node.js for the
+playground assembler and an OpenSSL CLI with SLH-DSA support. The
+[replay](ordinary_p2mr.py) checks each fresh signature, runs the
+transaction and confirms that changing the last byte fails.
 
 ```sh
 python3 -B studies/chain-path/ordinary_p2mr.py
@@ -47,10 +44,12 @@ python3 -B studies/chain-path/ordinary_p2mr.py
 
 ## The same FIPS signature in two ISAs
 
-Both instruction sets verify the same published SLH-DSA-SHA2-128s spend.
-The baseline is the 197-byte program for leaf `da`. The experimental
-instruction set also lets a program save the SHA-256 state after a
-prefix of whole blocks with `MIDSTATE`. `FINAL` uses that state and the
+The remaining measurements use revision `1540d5c5`, including its
+interpreter, pricing and transport choices. Both instruction sets
+verify the same SLH-DSA-SHA2-128s spend. The baseline is the 197-byte
+program for leaf `da`. The experimental instruction set also lets a
+program save the SHA-256 state after a prefix of whole blocks with
+`MIDSTATE`. `FINAL` uses that state and the
 rest of the input to finish the digest. The saved state holds 32 bytes
 of SHA-256 state and an eight-byte count of bytes already processed.
 [Compiler](current.py) · [Context implementation](../hash_routines_native.inc) ·

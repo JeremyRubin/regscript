@@ -11,16 +11,16 @@ private def current : Tree → Option Unit
   | .node "ImplicitCastExpr IntegralCast:int" [b] => do guard (index (← byteAt span b))
   | _ => none
 
-/-- Both reads use the checked index. Only the last nonzero byte
-may be ignored, and only if it is the sign bit alone. -/
+/-- Both reads use the checked index. The packed branch accepts every nonzero byte.
+The flat branch also tests for a terminal sign bit. -/
 private def extract : Tree → Option UInt8
-  | .node "FunctionDecl static truth:_Bool (RsSpan)" [
-      .node "ParmVarDecl a:RsSpan" [],.node "CompoundStmt" [loop,
+  | .node "FunctionDecl static truth:_Bool (RsSpan, _Bool)" [
+      .node "ParmVarDecl a:RsSpan" [],.node "ParmVarDecl packed:_Bool" [],.node "CompoundStmt" [loop,
         .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
           [.node "IntegerLiteral 0:int" []]]]] => do
     let .node "CompoundStmt" [.node "IfStmt" [.node "BinaryOperator &&:int" [a,
-        .node "BinaryOperator ||:int" [.node "BinaryOperator <:int" [
-          .node "BinaryOperator +:size_t" [i,n],len],.node "BinaryOperator !=:int" [b,mask]]],
+        .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [_,.node "BinaryOperator <:int" [
+          .node "BinaryOperator +:size_t" [i,n],len]],.node "BinaryOperator !=:int" [b,mask]]],
         .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
           [.node "IntegerLiteral 1:int" []]]]] ← counted (length span) loop | none
     current a

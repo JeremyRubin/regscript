@@ -1,3 +1,4 @@
+import RegScript.Nano.Program.PolicyMembership
 import RegScript.Nano.Program.CoreMembership
 
 namespace RegScript.NanoBase.RawSpend
@@ -7,25 +8,20 @@ open ReleaseControl PresentedScan ScannedOperands
 suffice to discharge the mounted walker's instruction premise. -/
 theorem dataOfCore (v : Funded) (core : ∀ h args,Core h args → DataAtom (.ordinary h args)) : DataProgram v := by
   let d := v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin)
-  constructor
-  · intro code parsed pc op os path
-    have membership := scanned d false d.main code parsed pc op os path
+  have covered {mode : Option Nat} {op : Atom} (membership : Admitted d mode op) : Covered op := by
     cases membership with
+    | effect h k args kind shape => exact .inl (effectMembership h k args kind shape)
     | core h args form => exact .inl (core h args form)
     | policy h k args g form allowed _ =>
-      exact .inl (policyMembership h k args g form ⟨allowed.1,allowed.2.1,allowed.2.2.1⟩)
-    | call id _ _ => exact .inr (.inl ⟨id,rfl⟩)
-    | batch b _ _ _ _ => exact .inr (.inr ⟨b,rfl⟩)
+      exact .inl (policyMembership h k args g form allowed.1)
+    | call dir _ _ => exact .inr (.inl ⟨dir,rfl⟩)
+    | batch b _ _ _ => exact .inr (.inr ⟨b,rfl⟩)
     | bank dst kind id age _ _ _ _ => exact .inl (.bank dst kind id age)
-  · intro wire _ rt parsed pc op os path
-    have membership := ScannedOperands.routine d wire rt parsed pc op os path
-    cases membership with
-    | core h args form => exact core h args form
-    | policy h k args g form allowed _ =>
-      exact policyMembership h k args g form ⟨allowed.1,allowed.2.1,allowed.2.2.1⟩
-    | call _ mode _ => contradiction
-    | batch _ mode _ _ _ => contradiction
-    | bank dst kind id age _ _ _ _ => exact .bank dst kind id age
+  constructor
+  · intro code parsed pc op os path
+    exact covered (scanned d none d.main code parsed pc op os path)
+  · intro row _ rt parsed pc op os path
+    exact covered (ScannedOperands.routine d row.1 row.2 rt parsed pc op os path)
 
 theorem dispatchOfData (tx : Host.Tx) (idx : UInt32) (w : List Bytes) (ticks : UInt32)
     (funded : ∀ v,DataProgram v) : DispatchAgreement tx idx w ticks := by

@@ -48,11 +48,11 @@ class RegisterStackTests(unittest.TestCase):
         listing, = re.findall(r"(?ms)^```text\n(.*?)^```$", section)
         code = bytes.fromhex(" ".join(line.partition("#")[0] for line in listing.splitlines()))
         self.assertEqual(code, bytes.fromhex(vector["program_hex"]))
-        self.assertEqual(replay_bip(vector)["program_bytes"], 197)
+        self.assertEqual(replay_bip(vector)["program_bytes"], 182)
 
         other_key = bytes(range(32))
         preimage = other_key[:16] + bytes(48) + other_key + b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s"
-        expected = code[:22] + sha256(preimage).digest() + code[54:]
+        expected = code[:19] + sha256(preimage).digest() + code[51:]
         self.assertEqual(deque_verifier(other_key), expected)
 
     def test_key_fields_are_checked_before_the_signature(self):
@@ -86,7 +86,7 @@ class RegisterStackTests(unittest.TestCase):
         vector = load_vector("fips205_deque_spend.json")
         self.assertEqual(vector["unpadded"]["annex_bytes"], 0)
         result = replay_bip(vector, "unpadded")
-        self.assertEqual(result["witness_bytes"], 8220)
+        self.assertEqual(result["witness_bytes"], 8205)
         sample = vector["unpadded"]
         trace = trace_verify(bytes.fromhex(vector["public_key_hex"]), bytes.fromhex(sample["sighash_hex"]),
                              bytes.fromhex(sample["signature_hex"]))

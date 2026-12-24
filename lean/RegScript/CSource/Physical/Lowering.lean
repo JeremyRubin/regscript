@@ -93,20 +93,29 @@ def bankAge (ord : Option Nat) (operand : UInt8) (ext : Nat) :
   · split
     · exact pureAction _
     · split
-      · simp only [MemoryServices.source_eq]
-        exact bindAction (source _ _) fun v => liftAction _
-      · apply bindAction (liftAction ord); intro i
-        split
-        · exact pureAction _
-        · split
-          · split <;> first | exact pureAction _ | exact failAction
-          · exact bindAction (guardAction _) fun _ => pureAction _
+      · exact pureAction _
+      · split
+        · simp only [MemoryServices.source_eq]
+          exact bindAction (source _ _) fun v => liftAction _
+        · apply bindAction (liftAction ord); intro i
+          split
+          · exact pureAction _
+          · split
+            · split <;> first | exact pureAction _ | exact failAction
+            · exact bindAction (guardAction _) fun _ => pureAction _
+
+def resolve (ord : Option Nat) (arg : ReleaseControl.BankAge) :
+    Action ctx (DeclaredBankOps.resolve ord arg) := by
+  cases arg with
+  | indexed operand ext => exact bankAge ord operand ext
+  | cursor selector n => exact moveCursor selector n
 
 -- Use the action above as an atomic step. Reducing the age reader
 -- during opcode search would unfold the entire imported C tree.
-attribute [local irreducible] DeclaredBankOps.age
+attribute [local irreducible] DeclaredBankOps.resolve
 
-def bank (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) :
+set_option maxHeartbeats 800000 in
+def bank (ord : Option Nat) (dst kind id : Nat) (arg : Option ReleaseControl.BankAge) :
     Action ctx (DeclaredBankOps.bankOp ord dst kind id arg) := by
   unfold DeclaredBankOps.bankOp
   rw [DeclaredBankOps.program_eq]
@@ -117,14 +126,15 @@ def bank (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) :
     simp [guard,named,StateT.bind,bind,failure]
     rfl
   apply bindAction (guardAction _); intro _
-  apply bindAction (count id); intro n
   dsimp only
+  apply bindAction (count _); intro n
   split
   all_goals try simp only [MemoryServices.source_eq,MemoryServices.write_eq,MemoryServices.read_eq]
   all_goals repeat' first
-    | exact bankAge _ _ _
+    | exact resolve _ _
     | exact readRegister ⟨dst,named⟩ _ _
     | exact popRegister ⟨dst,named⟩ _ _ _
+    | exact pushFrontRegister _ ⟨dst,named⟩ _ _
     | exact pushRegister _ ⟨dst,named⟩ _ _ _
     | exact replaceRegister _ ⟨dst,named⟩ _ _ _
     | opcodeStep

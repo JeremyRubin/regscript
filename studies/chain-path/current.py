@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demo"))
-from register_deque import BankOp, bank_op, call_routine, deque_program
+from register_deque import BankOp, Routine, bank_op, call_routine, deque_program
 from register_fips205 import (BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, NEXT_ITEM, Reg,
                               _metadata, byte, emit, static_repeat, zeros)
 from register_vm import Op, PolicyOp, STACK_DEST, hash_widths, policy_const, policy_if, policy_op, stack_items
@@ -151,4 +151,4 @@ def compile_program(key, *, lower_chain=False, lower_path=False, midstate=False,
     layer += (emit(Op.SLICE, r.KEYPAIR, r.TREE, 55, 9, 4)
               + emit(Op.SLICE, r.TREE, r.TREE, 0, 55, 8))
     main = start + static_repeat(7, layer) + emit(Op.VERIFY_EQUAL, r.NODE, r.PUBLIC_ROOT)
-    return deque_program([(16, 35)], main, routines=routines)
+    return deque_program([(16, 35)], main, routines=map(Routine, routines))

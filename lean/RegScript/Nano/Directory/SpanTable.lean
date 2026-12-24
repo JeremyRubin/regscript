@@ -26,12 +26,25 @@ private theorem keeps (i : Nat) (s t : Registers cap) (ok : spanIndex i s=some t
     cases ok
     simp [DirectoryFile.State.set,sep_small (show routines.val<9 by decide)]
 
+private theorem preservesMetadata (i : Fin 255) (s t : Registers cap) (ok : spanStep i s=some t)
+    (j : Fin 255) : metadata t j=metadata s j := by
+  rw [spanStep_eq] at ok
+  split at ok
+  · simp only [advanceEffect] at ok
+    split at ok <;> try contradiction
+    cases ok
+    simp [metadata,setNat,val,DirectoryFile.State.set]
+  · split at ok <;> try contradiction
+    cases ok
+    simp [metadata,val,DirectoryFile.State.set]
+
 structure SpanTable (w : ReleaseDirectory.Wire) (s : Registers cap) (first count : Nat) (t : Registers cap)
     (res : List Span × Span) : Prop where
   backing : Input t w
   mainPos : val t position=res.2.start
   mainSize : res.2.size=w.length-val t position
   fixed : DirectoryMachine.fixed t=DirectoryMachine.fixed s
+  metadata : ∀ i, DirectoryMachine.metadata t i=DirectoryMachine.metadata s i
   length : res.1.length=count
   before : ∀ i : Fin 255, i.val<first → rowSpan t i=rowSpan s i
   spans : ∀ i : Fin 255, first≤i.val → i.val<first+count →
@@ -44,7 +57,7 @@ private theorem span_table (w : ReleaseDirectory.Wire) (sizes : List Nat) (first
       ((List.range' first sizes.length).foldlM (fun t n => spanIndex n t) s)
       (DirectorySpans.split w.length (val s position) sizes (previous s first)) := by
   induction sizes generalizing first s with
-  | nil => exact .some ⟨input,rfl,rfl,rfl,rfl,fun _ _ => rfl,fun _ lo hi => by simp at hi; omega⟩
+  | nil => exact .some ⟨input,rfl,rfl,rfl,fun _ => rfl,rfl,fun _ _ => rfl,fun _ lo hi => by simp at hi; omega⟩
   | cons n ns ih =>
     simp only [List.length_cons] at fits encoded ⊢
     have lo : first<255 := by omega
@@ -81,8 +94,8 @@ private theorem span_table (w : ReleaseDirectory.Wire) (sizes : List Nat) (first
       apply wrap
       intro u result agree
       obtain ⟨rs,last⟩ := result
-      obtain ⟨back,pos2,extent,params,len,before,stored⟩ := agree
-      refine ⟨back,pos2,extent,params.trans keep,congrArg Nat.succ len,?_,?_⟩
+      obtain ⟨back,pos2,extent,params,ret,len,before,stored⟩ := agree
+      refine ⟨back,pos2,extent,params.trans keep,fun j => (ret j).trans (preservesMetadata i s t ran j),congrArg Nat.succ len,?_,?_⟩
       · intro j prior
         have diff : j≠i := fun eq => by have h : j.val=first := congrArg Fin.val eq; omega
         exact (before j (by omega)).trans (other j diff)

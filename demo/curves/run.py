@@ -16,7 +16,9 @@ from finney_spend import TEST_SECRET, _receipt, _work_quote
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from register_deque import deque_program
+from register_encoding import constant, load_builtin_curve, verify
 from register_fips205 import emit
+from register_vm import BLOCK_COMPUTE_LIMIT, TICKS_PER_CU
 from register_vm import register_witness_for_work, register_work_budget, DEQUE_LEAF_VERSION, STACK_LEAF_VERSION, Op, PolicyOp, execute_register, policy_const, policy_op
 from curves.schnorr import equation_cost
 from script_vm import ScriptFailure, serialize_witness, witness_size
@@ -36,7 +38,7 @@ WIDE_SIGNERS = {
 }
 
 
-def compile_program(domain_or_id, public_x):
+def compile_program(domain_or_id, public_x, *, packed=False):
     """Compile a fixed-key transaction check over the selected curve."""
     if domain_or_id is None:
         domain = DEFAULT_DOMAIN
@@ -45,17 +47,18 @@ def compile_program(domain_or_id, public_x):
         domain = NAMED_DOMAINS.get(domain_or_id)
         if domain is None:
             raise ValueError("unassigned curve ID in signing program")
-        load = policy_op(PolicyOp.LOADCURVE, 0) + b"\x00" + compact_size(domain_or_id)
+        load = (load_builtin_curve(domain_or_id) if packed else
+                policy_op(PolicyOp.LOADCURVE, 0) + b"\x00" + compact_size(domain_or_id))
     else:
         domain = decode_domain(domain_or_id, lambda _: None)
-        load = policy_op(PolicyOp.LOADCURVE, 0) + domain_or_id
+        load = (b"\x55" if packed else policy_op(PolicyOp.LOADCURVE, 0)) + domain_or_id
     if len(public_x) != domain.width:
         raise ValueError("curve and public-key widths differ")
     key, signature, message, valid = range(4)
     return b"".join((
-        load, policy_const(key, public_x), emit(Op.READ, signature, 2 * domain.width),
+        load, (constant if packed else policy_const)(key, public_x), emit(Op.READ, signature, 2 * domain.width),
         emit(Op.SIGHASH, message, 0), policy_op(PolicyOp.BIP340SCHNORR, valid, key, signature, message),
-        policy_op(PolicyOp.VERIFY, 0, valid),
+        verify(valid) if packed else policy_op(PolicyOp.VERIFY, 0, valid),
     ))
 
 
@@ -88,12 +91,12 @@ class BIP340:
         return bip340.schnorr_verify(message, public, signature)
 
 
-def inputs(profile):
+def inputs(profile, *, packed=False):
     if profile in WIDE_SIGNERS:
         curve = WIDE_SIGNERS[profile]
         public = curve.public_key(TEST_SECRET)
         domain = descriptor(profile)
-        return curve, public, compile_program(domain, public), domain, TEST_SECRET
+        return curve, public, compile_program(domain, public, packed=packed), domain, TEST_SECRET
     if profile in ("explicit-secp256k1", "named-secp256k1"):
         curve, curve_id = BIP340, SECP256K1
         secret = int.from_bytes(sha256(TEST_SECRET.to_bytes(48, "big")).digest(), "big")
@@ -109,7 +112,7 @@ def inputs(profile):
     else:
         selector = REGISTRY[curve_id]
     public = curve.public_key(secret)
-    code = compile_program(selector, public)
+    code = compile_program(selector, public, packed=packed)
     return curve, public, code, selector, secret
 
 
@@ -120,12 +123,16 @@ def flat_receipts():
 
 def deque_spend(profile):
     """Sign a depth-one leaf with a committed allowance when its default is too small."""
-    curve, public, body, _, secret = inputs(profile)
+    curve, public, body, _, secret = inputs(profile, packed=True)
     code = deque_program([], body)
-    work = flat_receipts()[profile]["work"]
-    tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, output_scriptpubkey=None)
-    physical = witness_size([bytes(2 * len(public)), code, tx.control_block])
-    balance = register_work_budget(physical)
+    tx, _, signature, items = make_spend(curve, public, code, None, secret=secret, leaf_version=DEQUE_LEAF_VERSION)
+    # Meter the signed packed program before choosing a contribution.
+    quote = execute_register(code, items, tx.control_block, sighash_context=tx.context,
+                             compute_ticks=BLOCK_COMPUTE_LIMIT * TICKS_PER_CU)
+    balance = register_work_budget(witness_size([*items, code, tx.control_block]))
+    if quote.budget_spent <= balance:
+        return code, signature, tx
+    work = quote.budget_spent - (len(code) + 7) // 8
     while work + (len(code) + 7) // 8 > balance:
         # The header can grow the decoded entry charge at an eight-byte boundary.
         contribution = (work + (len(code) + 7) // 8 + 3) // 4

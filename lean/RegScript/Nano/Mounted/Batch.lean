@@ -1,51 +1,70 @@
 import RegScript.Nano.Mounted.Call
-import RegScript.Nano.Walk.BatchFrame
+import RegScript.Nano.Batch.Execution
+import RegScript.Nano.Control.Control
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace
-open ReleaseControl ProgramTokens ControlBranch TapeWalk CandidateProbe MountedScan PresentedExecution
+open ReleaseControl TapeWalk TapeInvocation CandidateProbe MountedScan PresentedExecution WalkBatch
 
 private abbrev cs := RawSpend.cells
-private abbrev batchPorts (s : PresentedFrame.Shape) (extra : Nat) := PresentedWalk.batchPorts s 64 cs (workspace extra)
+abbrev batchPorts (s : PresentedFrame.Shape) (extra : Nat) := PresentedWalk.batchPorts s 64 cs (workspace extra)
+abbrev batchCode (i : Input s extra) := (registers s i.admission).bytes.toList
 
-theorem batchEntry (i : Input s extra) (arms : Handlers (M s extra)) (refs os)
-    (f : Frame (M s extra)) (st : ReleaseMachine.State) (h : holds i refs os f st)
-    (live : Bytes) (plan : DirectorySpans.Plan) (cost : Nat) (d : i.directory=plan.materialize (live.map UInt8.toFin))
-    (parsed : DirectoryPosition.parse (live.map UInt8.toFin)=some (plan,cost))
+/-- The same retained directory supplies scan-time and execution-time
+arity, result mask and cursor binding words. -/
+structure CallRows (i : Input s extra) (f : Frame (M s extra)) : Prop where
+  encoded : UlebSelect.Encoded (batchPorts s extra).bytes ((batchPorts s extra).source.get f) (batchCode i)
+  arity : ∀ j : Fin 255, ∀ a, i.directory.arities[j.val]?=some a →
+    readWord f ((batchPorts s extra).arity j)=a
+  counts : ∀ j : Fin 64, ∀ b, i.directory.banks[j.val]?=some b →
+    readWord f ((batchPorts s extra).counts j)=b.cursorCount
+  mask : ∀ j : Fin 255, ∀ v,i.directory.returns[j.val]?=some v →
+    f ∘ WalkBatch.mask (batchPorts s extra) j = fun r => v.testBit r.val
+
+theorem callRows (i : Input s extra) (live : Bytes) (plan : DirectorySpans.Plan) (cost : Nat)
+    (value : i.directory=plan.materialize (live.map UInt8.toFin))
     (report : DirectoryMachine.Reports (live.map UInt8.toFin) plan.header (registers s i.admission) (plan,cost))
-    (pc len w ifs : Nat) (b : ReleaseBatch.Batch) (tok : reader i pc len refs.length=.atom w (.batch b)) :
-    let p := ports s extra
-    let q := batchPorts s extra
-    let ops := mountedArms s extra arms
-    let routines := i.directory.routines.length
-    ∃ wire rest v,(List.take len ((registers s i.admission).bytes.toList.drop pc))=176::62::wire ∧
-      ReleaseBatch.read routines i.directory.banks.length (520000-i.directory.bankBytes) wire=some (b,rest) ∧
-      BatchFrame.plan routines wire=some v ∧
-      (BatchFrame.unpack routines wire v).1.decode i.directory.banks.length (520000-i.directory.bankBytes)=some b ∧
-      eval (atom p ops false (TapeWalk.invoke p ops) pc w refs ifs) f=
-        eval (WalkBatch.replay q (PresentedWalk.cost s 64 cs (workspace extra)) (WalkBatch.scopedCall q (fun id ord => TapeWalk.invoke p ops (.index ord::refs) ifs id))
-          (pc+2) routines v) f := by
-  dsimp only
-  obtain ⟨wire,rest,part,read,wid,_⟩ := TapeBytes.batchPrefix _ _ _ _ _ _ _ tok
+    (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (h : holds i refs os f st) :
+    CallRows i f := by
   obtain ⟨_,_,record⟩ := h.1.record
-  let p := ports s extra
-  let q := batchPorts s extra
-  let ops := mountedArms s extra arms
-  let call := fun id (ord : Layout 8 (M s extra)) => TapeWalk.invoke p ops (.index ord::refs) ifs id
-  have bytes := prefixAt s extra f i.admission record.2 pc len (176::62::wire) [] (by simpa using part)
-  have count : i.directory.routines.length=plan.routines.length := by simp [d,DirectorySpans.Plan.materialize]
-  have small : i.directory.routines.length≤255 := count ▸ Nat.le_trans (ScanBounds.directory _ _ _ parsed).routines (Nat.min_le_right _ _)
-  have physical := MountedMain.onFrame s 64 cs (workspace extra) f DirectoryMachine.routines
-  rw [record.2] at physical
-  obtain ⟨v,planned,decoded,selected⟩ := WalkBatch.framed q (PresentedWalk.cost s 64 cs (workspace extra)) (WalkBatch.scopedCall q call) pc w
-    i.directory.routines.length i.directory.banks.length (520000-i.directory.bankBytes) wire rest b f read wid small
-    (physical.trans (report.routines.symm.trans count.symm)) (by
-      intro j hj
-      change octet f (p.bytes (pc+2+j))=_
-      rw [show pc+2+j=pc+(j+2) by omega]
-      exact bytes (j+2) (by simp;omega))
-  refine ⟨wire,rest,v,part,read,planned,decoded,?_⟩
-  rw [TapeBytes.batch (ports s extra) _ false _ pc w refs ifs f ⟨bytes 0 (by simp),bytes 1 (by simp)⟩,if_neg Bool.false_ne_true]
-  exact selected
+  have port (r : DirectoryMachine.Row) :
+      readWord f (PresentedWalk.word s 64 cs (workspace extra) r).pin=DirectoryMachine.val (registers s i.admission) r := by
+    have physical := MountedMain.onFrame s 64 cs (workspace extra) f r
+    rw [record.2] at physical
+    exact physical
+  constructor
+  · intro j bound bit
+    have byte := TapeBytes.byte s 64 cs (workspace extra) f i.admission record.2 j (by simpa [batchCode] using bound)
+    exact (octet_at f _ bit).symm.trans (congrArg (fun b : UInt8 => b.toBitVec.getLsbD bit.val) byte)
+  · intro j a found
+    rw [value] at found
+    have active : j.val < (plan.descriptors.map ReleaseDirectory.Descriptor.arity).length :=
+      (List.getElem?_eq_some_iff.mp found).choose
+    rw [List.length_map] at active
+    exact (port (DirectoryMachine.arityRow j)).trans (Option.some.inj ((report.arities j active).symm.trans found))
+  · intro j b found
+    rw [value] at found
+    have active : j.val<plan.banks.length := (List.getElem?_eq_some_iff.mp found).choose
+    have equal := Option.some.inj (found.symm.trans (report.descriptors j active))
+    subst b
+    exact port (DirectoryMachine.bankRow j 4)
+  · intro j v found
+    rw [value] at found
+    have active : j.val < (plan.descriptors.map ReleaseDirectory.Descriptor.returns).length :=
+      (List.getElem?_eq_some_iff.mp found).choose
+    rw [List.length_map] at active
+    have result := (port (DirectoryMachine.returnsRow j)).trans (Option.some.inj ((report.returns j active).symm.trans found))
+    funext r
+    rw [←result]
+    exact (bits_at (fun k => f ((batchPorts s extra).returns j k)) ⟨r.val,by omega⟩).symm
+
+theorem validRows (i : Input s extra) (live : Bytes) (plan : DirectorySpans.Plan) (cost : Nat)
+    (value : i.directory=plan.materialize (live.map UInt8.toFin))
+    (parsed : DirectoryPosition.parse (live.map UInt8.toFin)=some (plan,cost)) :
+    BatchPolicy.Valid i.directory := by
+  rw [value]
+  apply Control.valid (program := live) (cost := cost)
+  rw [ReleaseDirectory.parse,← DirectorySpans.parse_eq,← DirectoryPosition.parse_eq,parsed]
+  rfl
 
 end RegScript.NanoBase.MountedTrace

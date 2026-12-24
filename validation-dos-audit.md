@@ -347,11 +347,13 @@ For the resident C walker, let $P$ be the decoded program length and
 $T$ the ticks debited during execution. **Control traversal takes
 $O(P + T)$ time.** The directory scanner visits each stored routine
 body once. An alias copies a descriptor. Scanning a call checks its ID
-without entering the routine. During execution, each instruction and
-each batch invocation pays a dispatch tick. A branch skips the unused
-arm by length. Closing a frame takes constant work, and each repeat or
-batch has at most 256 visits. The walker obtains a signature position
-by subtracting the program origin from the header address.
+without entering the routine. During execution each instruction pays
+a dispatch tick. A `BATCH` pays one dispatch for its header and one
+for each call record up to the `ff` terminator. A branch skips the
+unused arm by length. Closing a frame takes constant work, and a
+`REPEAT` visits its body at most 256 times. The walker obtains a
+signature position by subtracting the program origin from the header
+address.
 [Walker and routine directory](interpreter/verify.c) ·
 [Position lookup](interpreter/values.c)
 

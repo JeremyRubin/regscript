@@ -49,7 +49,8 @@ theorem operandWithContext (i : Input s extra) (row : Layout Width (M s extra))
     rintro g ⟨value,store,lanes,bill,stable,keep⟩
     have read {n} (port : Layout n (M s extra)) (off : before port row) : port.get g=port.get bill :=
       funext fun j => keep _ (off j)
-    refine ⟨value,stateEffect s extra i refs os f g st _ h store h.1.fits lanes ?_ rfl
+    have ages := (congrArg (StoreFrame.ageFile 64 cs).get (read _ free)).trans (keptAges stable)
+    refine ⟨value,stateEffect s extra i refs os f g st _ h (h.1.ages.keep ages) rfl store h.1.fits lanes ?_ rfl
       ((read _ scan).trans (MeterViews.scanned stable)) (context g bill stable keep)
       (fun j n b => (read _ (control j n b)).trans (MeterViews.field stable j n b))
       (fun slot used => (read _ (borrow slot used)).trans (MeterViews.view stable slot (safe slot used).1 (safe slot used).2)),

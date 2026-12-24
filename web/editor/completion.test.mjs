@@ -70,15 +70,15 @@ test("Tab keeps native focus navigation when the list is dismissed, empty, or Sh
 test("deque completion follows the directory, section and inherited ordinal", () => {
   assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["EMPTY", "FILL", "BUDGET", "ROUTINE", "MAIN", "RAW"]);
   assert.deepEqual(words(context("brea¦")), []);
-  assert.deepEqual(words(context("EMPTY u64 b0[6]; EMPTY u8 b¦")), ["b1[1]"]);
-  assert.deepEqual(words(context("EMPTY u64 b0[6]; ROUTINE ¦")), ["f0"]);
-  assert.deepEqual(words(context("ROUTINE f0 { READ r0 1; } ROUTINE ¦")), ["f1"]);
-  assert.deepEqual(words(context("EMPTY u64 b0[6]; ROUTINE f0 { cal¦")), []);
-  assert.deepEqual(words(context("EMPTY u64 b0[6]; ROUTINE f0 { MOVE r0 b0[i¦")), ["b0[i]"]);
-  assert.deepEqual(words(context("ROUTINE f0 { MOVE r0 i; } MAIN { CALL ¦")), ["f0"]);
-  assert.deepEqual(words(context("EMPTY u64 b0[6]; EMPTY bytes32* b1[2]; MAIN { PUSH ¦")), ["b0", "b1"]);
-  assert.deepEqual(words(context("EMPTY u64 b0[6]; MAIN { SLICE bytes r0 b0[¦")), []);
-  assert.deepEqual(words(context("MAIN{ha¦")), ["HASH", "HASH256"]);
+  assert.deepEqual(words(context("EMPTY u64 m0[6]; EMPTY u8 m¦")), ["m1[1]"]);
+  assert.deepEqual(words(context("EMPTY u64 m0[6]; ROUTINE ¦")), ["f0"]);
+  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { READ r0 1; } ROUTINE ¦")), ["f1"]);
+  assert.deepEqual(words(context("EMPTY u64 m0[6]; ROUTINE f0() RETURNS () { cal¦")), []);
+  assert.deepEqual(words(context("EMPTY u64 m0[6]; ROUTINE f0() RETURNS () { MOVE r0 m0[i¦")), ["m0[i]"]);
+  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { MOVE r0 i; } MAIN { CALL ¦")), ["f0"]);
+  assert.deepEqual(words(context("EMPTY u64 m0[6]; EMPTY bytes32* m1[2]; MAIN { PUSH ¦")), ["m0", "m1"]);
+  assert.deepEqual(words(context("EMPTY u64 m0[6]; MAIN { SLICE bytes r0 m0[¦")), []);
+  assert.deepEqual(words(context("MAIN{ha¦")), ["HASH"]);
   assert.deepEqual(words(context("MAIN{} ¦")), []);
   assert.deepEqual(words(context("MAIN { REPEAT(0..=3¦")), ["(0..=34)"]);
   for (const name of ["RIPEMD160", "SHA1", "HASH160"])
@@ -88,27 +88,43 @@ test("deque completion follows the directory, section and inherited ordinal", ()
 test("budget accepts a unit-bearing amount and precedes the memory directory", () => {
   assert.deepEqual(words(context("BUDGET 12¦")), ["12CU"]);
   assert.deepEqual(words(context("BUDGET 763CU; ¦")), ["EMPTY", "FILL", "ROUTINE", "MAIN"]);
-  assert.deepEqual(words(context("BUDGET 763CU; EMPTY u64 b0[6]; MAIN { PUSH ¦")), ["b0"]);
+  assert.deepEqual(words(context("BUDGET 763CU; EMPTY u64 m0[6]; MAIN { PUSH ¦")), ["m0"]);
 });
 
 test("memory completion matches the initializer to the cell type", () => {
-  assert.deepEqual(words(context('FILL(b¦) bytes2* b0[3];')), ['b""']);
+  assert.deepEqual(words(context('FILL(z¦) bytes2* m0[3];')), ['z""']);
   assert.deepEqual(words(context("FILL(0) ¦")), ["u8", "u16", "u32", "u64"]);
-  assert.deepEqual(words(context('FILL(b"") ¦')), ["bytes1*", "bytes32*"]);
-  assert.deepEqual(words(context('FILL(b"") bytes2* b0[3]; EMPTY u8 ¦')), ["b1[1]"]);
+  assert.deepEqual(words(context('FILL(z"") ¦')), ["bytes1*", "bytes32*"]);
+  assert.deepEqual(words(context('FILL(z"") bytes2* m0[3]; EMPTY u8 ¦')), ["m1[1]"]);
   assert.match(instructionTemplate("FILL"), /^FILL\(‹value:.*›\) /);
 });
 
 test("operand hints distinguish slice destinations and memory region operands", () => {
-  assert.equal(context("MAIN { SLICE bytes ¦").typeHint, "dst:reg|push(b0)");
+  assert.equal(context("MAIN { SLICE bytes ¦").typeHint, "dst:reg|push(m0)");
   assert.equal(context("MAIN { SLICE bytes r2 r0 0 4 PAD ¦").typeHint, "resultBytes:u8");
-  assert.equal(context("EMPTY u64 b0[1]; MAIN { PUSH ¦").typeHint, "region:bN");
+  assert.equal(context("EMPTY u64 m0[1]; MAIN { PUSH ¦").typeHint, "region:mN");
+});
+
+test("code block suggestions follow statement scope and named PROGRAM slices", () => {
+  assert.equal(instructionTemplate("CODEBLOCK"), "CODEBLOCK ‹name:@label› { }");
+  assert.deepEqual(words(context("MAIN { CODEBLOCK @outer { codeb¦")), ["CODEBLOCK"]);
+  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { codeb¦")), ["CODEBLOCK"]);
+  assert.deepEqual(words(context("MAIN { BATCH { codeb¦")), []);
+  assert.deepEqual(words(context("codeb¦")), []);
+  assert.deepEqual(words(context("MAIN { SLICE bits r0 pro¦")), []);
+  assert.deepEqual(words(context("MAIN { SLICE bytes r0 pro¦")), ["PROGRAM"]);
+  const src = "MAIN { CODEBLOCK @Body { CONST r0 0x01 AS @data; } # CODEBLOCK @ignored\nSLICE BYTES r1 PROGRAM ";
+  assert.deepEqual(words(context(src + "@¦; CODEBLOCK @body { READ r2 1; } }")), ["@Body", "@data", "@body"]);
+  assert.deepEqual(words(context(src + "@Body.¦")), ["@Body.start", "@Body.end", "@Body.length"]);
+  assert.deepEqual(words(context(src + "0 @d¦")), ["@data.length"]);
+  assert.equal(context(src + "@Body[1..] ¦"), null);
+  assert.equal(context(src + "0 4 ¦"), null);
 });
 
 test("inline holes advance within one statement and skipped operands remain editable", () => {
   let text = instructionTemplate("READ") + " " + instructionTemplate("VERIFY");
   const first = nextHole(text, 0);
-  assert.equal(text.slice(...first), "‹dst:reg|push(b0)›");
+  assert.equal(text.slice(...first), "‹dst:reg|push(m0)›");
   text = text.slice(0, first[0]) + "_" + text.slice(first[1]);
   const second = nextHole(text, first[0] + 1);
   assert.equal(text.slice(...second), "‹byteCount:uint›");
@@ -116,9 +132,32 @@ test("inline holes advance within one statement and skipped operands remain edit
   assert.throws(() => assemble("MAIN { READ _ 1; }"), /unfinished operand/);
 });
 
-test("batch headers offer the next cursor and preserve the closing parenthesis", () => {
-  const model = context("EMPTY u8 b0[1]; MAIN { BATCH(0..=1, c0:b0, c1:¦) { } }");
-  assert.deepEqual(words(model), ["c1:b0"]);
-  assert.equal(model.end - model.start, 3);
-  assert.equal(instructionTemplate("BATCH"), "BATCH(0..=‹last:u8›, ‹routine:fN›:‹arity:0–15›) { }");
+test("routine and call completion follow prefix parameters, sparse returns and legal targets", () => {
+  const first = "ROUTINE f0(r0, r1) RETURNS (r2) { MOVE r2 r1; } ";
+  const both = first + "ROUTINE f1() RETURNS () = f0; ";
+  assert.deepEqual(words(context("ROUTINE f0(r0, ¦")), ["r1"]);
+  assert.deepEqual(words(context("ROUTINE f0() RET¦")), ["RETURNS"]);
+  assert.deepEqual(words(context("ROUTINE f0() RETURNS (r12, ¦")), ["r13", "r14"]);
+  assert.deepEqual(words(context(first + "ROUTINE f1() RETURNS () = ¦")), ["f0"]);
+  assert.deepEqual(words(context(first + "ROUTINE f1() RETURNS () { CALL ¦")), ["f0"]);
+  assert.deepEqual(words(context(first + "ROUTINE f1() RETURNS () { CALL f0 ARGS 0x 0x ¦")), ["CLOBBER"]);
+  assert.deepEqual(words(context(both + "MAIN { CALL f0 ¦")), ["ARGS"]);
+  assert.deepEqual(words(context(both + "MAIN { CALL f1 ¦")), ["EXEC"]);
+  assert.deepEqual(words(context(both + "MAIN { CALL f1 EXEC ¦")), ["CLOBBER", "RESTORE"]);
+  assert.deepEqual(words(context(both + "MAIN { BATCH { ¦")), ["CALL"]);
+  assert.deepEqual(words(context(both + "MAIN { BATCH { CALL f0 ARGS 0x 0x ¦")), ["CLOBBER"]);
+  assert.equal(instructionTemplate("BATCH"), "BATCH { }");
+});
+
+test("memory declarations offer the next cursor and operations use its declared region", () => {
+  const first = "EMPTY u8 m0[2] CURSORS(c0, c1); ";
+  assert.deepEqual(words(context(first + "FILL(0) u8 m1[3] cur¦")), ["CURSORS(c2)"]);
+  const next = context(first + "FILL(0) u8 m1[3] CURSORS(c2, c¦);");
+  assert.deepEqual(words(next), ["c3"]);
+  assert.equal(next.end - next.start, 1);
+  const source = first + "FILL(0) u8 m1[3] CURSORS(c2); ";
+  assert.deepEqual(words(context(source + "ROUTINE f0() RETURNS () { BREAD r0 long:m0 c¦")), ["c0", "c1"]);
+  assert.deepEqual(words(context(source + "MAIN { BWRITE m1 c¦")), ["c2"]);
+  assert.deepEqual(words(context(source + "MAIN { BWRITE m1 c2+¦")), ["c2+=1"]);
+  assert.deepEqual(words(context(source + "ROUTINE f0(r0) RETURNS () { VERIFY r0; } MAIN { BATCH { CALL f0 ARGS c¦")), ["c0", "c1", "c2"]);
 });

@@ -51,7 +51,7 @@ theorem banks_limit (wire : Wire) (k used pos : Nat) (slots : List Bank) (arena 
     cases final
     exact ih _ _ _ _ _ rec (read_bound _ _ _ _ two)
 
-theorem sizes_space (wire : Wire) (k pos : Nat) (ns : List Nat) (next : Nat)
+theorem sizes_space (wire : Wire) (k pos : Nat) (ns : List Descriptor) (next : Nat)
     (ok : sizes wire k pos=some (ns,next)) : pos+k ≤ next := by
   induction k generalizing pos ns next with
   | zero => cases ok; simp
@@ -59,8 +59,14 @@ theorem sizes_space (wire : Wire) (k pos : Nat) (ns : List Nat) (next : Nat)
     simp only [sizes,bind,Option.bind_eq_some_iff] at ok
     obtain ⟨⟨_,i⟩,field,⟨_,_⟩,rec,final⟩ := ok
     cases final
-    have one_ := (read_limits _ _ _ _ field).1
+    simp only [item,bind,Option.bind_eq_some_iff] at field
+    obtain ⟨⟨_,p⟩,word,⟨_,rest⟩,opt,done⟩ := field
+    cases done
+    obtain ⟨one_,end_,_⟩ := read_limits _ _ _ _ word
+    have suff := (DirectorySpans.extension_suffix opt).length_le
+    rw [List.length_drop] at suff
     have tail := ih _ _ _ rec
+    dsimp only at *
     omega
 
 end RegScript.NanoBase.DirectoryPosition

@@ -1,5 +1,5 @@
 import RegScript.Nano.Walk.Encoding
-import RegScript.Nano.Segments.LiteralSource
+import RegScript.Nano.Segments.FrameResult
 import RegScript.Nano.Program.FramedPolicy
 import RegScript.Nano.Operand.Bounds
 
@@ -90,7 +90,7 @@ theorem sourceFrame (op : RowEncoding.Op) (host : Host) (os : List Nat) (off : N
     ordinary host os off h (opcode op::sel::format op) st=
       (ReleaseMachine.source os.head? sel {st with code:=format op}).bind
         (fun a => publish op (h.toNat%16) a.1 {a.2 with code:=[]}) := by
-  rw [FramedPolicy.ordinary _ _ _ _ _ _ _ family,releaseAction]
+  rw [FramedPolicy.ordinary _ _ _ _ (opcode op) _ _ family (by cases op <;> rfl) (by cases op <;> rfl),releaseAction]
   let start := {st with code:=format op}
   let dst := h.toNat%16
   change FramedPolicy.finish ((ReleaseMachine.source os.head? sel start).bind (fun a =>

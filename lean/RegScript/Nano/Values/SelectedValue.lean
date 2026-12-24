@@ -11,7 +11,6 @@ private theorem slot (b : BankPins n cells) (f : Frame n) (age : Nat) (q : Trans
   · simp only [bankSlot,dif_pos fit,Route.eval] at got
     split at got <;> try contradiction
     rename_i live_
-    split at got <;> try contradiction
     cases got;exact ready ⟨age,fit⟩ live_
   · simp [bankSlot,fit,Route.eval] at got
 
@@ -57,7 +56,7 @@ theorem selected_bounded (p : Inputs n cells) (f : Frame n) (st : State) (ord : 
   · split at chosen
     · cases chosen;exact boundedConstant _ _ (by simp)
     · split at chosen
-      · rename_i bound;cases chosen;exact boundedConstant _ _ (by simp;omega)
+      · rename_i bound;cases chosen;exact boundedConstant _ _ (by simp; exact Nat.le_trans (RestrictedC.zeroLength_bound _) (by decide))
       · split at chosen
         · simp only [Route.eval] at chosen;split at chosen <;> try contradiction
           cases chosen;rw [ordinal_eq];simp

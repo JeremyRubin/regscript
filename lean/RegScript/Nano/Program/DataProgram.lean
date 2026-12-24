@@ -1,12 +1,12 @@
+import RegScript.Nano.Mounted.ProductAtom
 import RegScript.Nano.Original.Verify
 import RegScript.Nano.Mounted.Atoms
+import RegScript.Nano.Values.SizeProgram
 import RegScript.Nano.Stack.NamedBankAtom
 import RegScript.Nano.Mounted.BatchAtom
 import RegScript.Nano.Storage.BorrowedRegions
 import RegScript.Nano.Transaction.Step
 import RegScript.Nano.Mounted.Depth
-import RegScript.Nano.Mounted.AltPush
-import RegScript.Nano.Mounted.Pick
 import RegScript.Nano.Path.Atom
 import RegScript.Nano.Hashing.ChainAtom
 import RegScript.Nano.Segments.VectorAtom
@@ -14,7 +14,7 @@ import RegScript.Nano.Hashing.DoubleHashAtom
 import RegScript.Nano.Values.EqualAtom
 import RegScript.Nano.Values.EncodingBoundary
 import RegScript.Nano.Values.DigitsAtom
-import RegScript.Nano.Values.SumAtom
+import RegScript.Nano.Values.ReductionAtom
 import RegScript.Nano.Values.JoinAtom
 import RegScript.Nano.Values.SliceAtom
 import RegScript.Nano.Values.JoinBitsAtom
@@ -31,59 +31,65 @@ open MountedTrace PresentedScan ReleaseControl TapeWalk OperandFrame
 /-- Decoded register, arithmetic, bank and transaction instructions
 whose mounted execution preserves the scalar/source machine relation. -/
 inductive DataAtom : Atom → Prop
+  | verify (arg : UInt8) : DataAtom (.ordinary 82 [arg])
   | value (op : OrdinaryRow.Op) (h : UInt8) (args : Bytes) (header : h.toNat/16=11) :
     DataAtom (.ordinary h (OrdinaryRow.opcode op::args))
   | numeric (h k : UInt8) (args : Bytes) (header : h.toNat/16=11) (kind : WalkArithmetic.handles k.toNat) :
     DataAtom (.ordinary h (k::args))
-  | vector (h size count : UInt8) (tags : Bytes) (group : h.toNat/16=1) (extent : count.toNat=tags.length) :
-    DataAtom (.ordinary h (size::count::tags))
+  | product (h k : UInt8) (args : Bytes) (group : h.toNat/16=11)
+      (ordinary : ReleaseSliceFields.policyForm k=none) (selected : ReleaseProduct.handles k=true)
+      (size : args.length=if k=12 then 5 else 2) : DataAtom (.ordinary h (k::args))
+  | vector (h field : UInt8) (tail tags : Bytes) (group : h.toNat/16=1)
+      (shape : WalkHashOps.HashArgs field tail tags) : DataAtom (.ordinary h (field::tail))
   | path (h a b mode packed sel : UInt8) (group : h.toNat/16=7) : DataAtom (.ordinary h [a,b,mode,packed,sel])
   | chain (h a b stop packed count : UInt8) (tags : Bytes) (group : h.toNat/16=14) (extent : count.toNat=tags.length) :
     DataAtom (.ordinary h (a::b::stop::packed::count::tags))
-  | slice (h flags start width out : UInt8) (group : h.toNat/16=3) : DataAtom (.ordinary h [flags,start,width,out])
+  | slice (h : UInt8) (args : Bytes) (shape : SliceArgs h args) : DataAtom (.ordinary h args)
   | joinBits (h x y shift out : UInt8) (group : h.toNat/16=4) : DataAtom (.ordinary h [x,y,shift,out])
   | join (h count : UInt8) (tags : Bytes) (group : h.toNat/16=6) (extent : count.toNat=tags.length) :
     DataAtom (.ordinary h (count::tags))
-  | sum (h sel pivot out : UInt8) (group : h.toNat/16=10) : DataAtom (.ordinary h [sel,pivot,out])
-  | digits (h sel off bits count : UInt8) (group : h.toNat/16=9) : DataAtom (.ordinary h [sel,off,bits,count])
+  | reduction (h lhs rhs flags : UInt8) (group : h.toNat/16=10) : DataAtom (.ordinary h [lhs,rhs,flags])
+  | digits (h hi lo off : UInt8) (group : h.toNat/16=9) : DataAtom (.ordinary h [hi,lo,off])
   | encoding (h k : UInt8) (args : Bytes) (group : h.toNat/16=11) (lo : 44≤k.toNat) (hi : k.toNat≤46)
       (width : args.length=if k.toNat=44 then 1 else 2) : DataAtom (.ordinary h (k::args))
   | hash256 (h sel : UInt8) (group : h.toNat/16=11) : DataAtom (.ordinary h [14,sel])
   | equal (h : UInt8) (rhs : WalkEqual.Right) (group : h.toNat/16=12) : DataAtom (.ordinary h rhs.wire)
-  | namedCurve (h : UInt8) (id : Fin 2) (group : h.toNat/16=11) : DataAtom (.ordinary h [35,0,id.val.toUInt8])
+  | namedCurve (id : Fin 2) : DataAtom (.ordinary 85 [0,id.val.toUInt8])
   | schnorr (h a b c : UInt8) (group : h.toNat/16=11) : DataAtom (.ordinary h [36,a,b,c])
-  | wideCurve (h b : UInt8) (fields : Bytes) (group : h.toNat/16=11) (big : 66<b.toNat) :
-    DataAtom (.ordinary h (35::b::fields))
-  | explicitCurve (h b : UInt8) (fields : Bytes) (group : h.toNat/16=11)
+  | wideCurve (b : UInt8) (fields : Bytes) (big : 66<b.toNat) :
+    DataAtom (.ordinary 85 (b::fields))
+  | explicitCurve (b : UInt8) (fields : Bytes)
       (positive : 0<b.toNat) (fit : b.toNat≤66) (extent : fields.length=6*b.toNat) :
-    DataAtom (.ordinary h (35::b::fields))
-  | literal (h : UInt8) (inline_ : Bool) (args : Bytes) (group : h.toNat/16=11)
-      (arg : inline_=false → args=[]) : DataAtom (.ordinary h ((if inline_ then 0 else 1)::args))
+    DataAtom (.ordinary 85 (b::fields))
+  | argument (h : UInt8) (group : h.toNat/16=11) : DataAtom (.ordinary h [1])
+  | constant (h b : UInt8) (rest : Bytes) (group : h.toNat/16=2) (plain : b≠255) :
+    DataAtom (.ordinary h (b::rest))
+  | special (h id : UInt8) (group : h.toNat/16=2) (valid : id.toNat≤ReleaseConstantFields.lastID) :
+    DataAtom (.ordinary h [255,id])
   | readNumber (h : UInt8) (compact : Bool) (group : h.toNat/16=11) :
     DataAtom (.ordinary h [if compact then 43 else 42])
-  | reserved (h argument : UInt8) (high : Bool) (group : h.toNat/16=11) :
-    DataAtom (.ordinary h [if high then 31 else 30,argument])
+  | reserved (h argument : UInt8) (packed : h=90 ∨ h=91) :
+    DataAtom (.ordinary h [argument])
   | read (h n : UInt8) (header : h.toNat/16=0) : DataAtom (.ordinary h [n])
-  | pick (h : UInt8) (take : Bool) (args : Bytes) (header : h.toNat/16=11) :
-    DataAtom (.ordinary h ((if take then 24 else 23)::args))
-  | depth (h : UInt8) (args : Bytes) (header : h.toNat/16=11) : DataAtom (.ordinary h (22::args))
-  | toAlt (h : UInt8) (args : Bytes) (header : h.toNat/16=11) : DataAtom (.ordinary h (25::args))
-  | fromAlt (h : UInt8) (args : Bytes) (header : h.toNat/16=11) : DataAtom (.ordinary h (26::args))
   | transaction {op : Atom} (covered : TransactionAtom op) : DataAtom op
   | bank (dst kind id age) : DataAtom (.bank dst kind id age)
 
-/-- Membership is determined by the parsed bytecode. Direct and scheduled
-calls may enter any admitted routine containing these operations. -/
+def Covered (op : Atom) : Prop :=
+  DataAtom op ∨ (∃ dir,op=.call dir) ∨ (∃ b,op=.batch b)
+
+/-- Membership is determined by the parsed bytecode. Direct calls and
+batch records may enter any admitted routine containing these operations. -/
 def DataProgram (v : Funded) : Prop :=
   let d := v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin)
-  (∀ code,scan d false d.main=.code code → ∀ pc op os, AtomPath.At pc op os code →
-    DataAtom op ∨ (∃ id,op=.call id) ∨ (∃ b,op=.batch b)) ∧
-  (∀ wire∈d.routines,∀ r,routine d wire=some r → ∀ pc op os, AtomPath.At pc op os r.code → DataAtom op)
+  (∀ code,scan d none d.main=.code code → ∀ pc op os, AtomPath.At pc op os code → Covered op) ∧
+  (∀ row ∈ d.starts.2.zip d.routines, ∀ r,routine d row=some r →
+    ∀ pc op os, AtomPath.At pc op os r.code → Covered op)
 
 private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (input : Host.Input)
     (selected : tx.inputs[idx.toNat]?=some input) (v : Funded)
     (i : Input s (TransactionArm.extra (TransactionFields.shape tx))) (context : i.context=Context tx idx) (regions : BorrowedRegions i)
     (auth : PresentedFrame.observe s ((PresentedAdmission.authenticated s).get i.admission)=some v.layout.1)
+    (program : DirectoryMachine.Input (MountedScan.registers s i.admission) (v.layout.1.program.map UInt8.toFin))
     (inputStream : v.layout.1.stream=i.stream ∧ i.stream.length<2^64)
     (callee : Bool) (origin : Nat)
     (call : Call (TransactionArm.M (TransactionFields.shape tx) s)) (invoke : Invoke ReleaseMachine.State)
@@ -102,31 +108,46 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
   let ops := PresentedExecution.handlers s cells (TransactionArm.extra sh) (handlers sh s)
   let host := hostFor tx idx input v.layout.1
   cases member with
+  | verify arg =>
+    obtain ⟨size,pins⟩ := ordinaryPins i refs os f st h tok
+    have header := pins 0 (by simp)
+    simp only [Nat.add_zero] at header
+    dsimp only
+    rw [TapeBytes.ordinary _ _ _ _ _ _ _ _ _ 82 header (by decide),size]
+    exact verifyRow i refs os f st host pc (origin+(pc-origin)) arg h positioned (pins 1 (by simp)) regions.rows
   | value op head args group =>
-    exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok regions.rows
+    by_cases programSize : op=.size ∧ args=[15]
+    · obtain ⟨rfl,rfl⟩ := programSize
+      exact sizeProgramAtom i regions (handlers sh s) callee call refs os f st h host v.layout.1 rfl auth program
+        head pc len w ifs _ group tok
+    · exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok
+        regions.rows (fun eq sel => programSize ⟨eq,sel⟩)
   | numeric head k args group valid =>
     exact numericAtom _ refs os f st _ head k valid args pc len w ifs _ ops callee call h positioned group tok regions.arithmetic
-  | vector head size count tags group extent =>
-    exact vectorAtom i regions (handlers sh s) callee call refs os f st h host rfl head size count tags pc len w ifs _
-      group extent positioned tok
+  | product head k args group other selected size =>
+    exact productAtom i regions (handlers sh s) callee call refs os f st h host head k args pc len w ifs _
+      group other selected size positioned tok
+  | vector head field tail tags group shape =>
+    exact vectorAtom i regions (handlers sh s) callee call refs os f st h host rfl head field tail tags pc len w ifs _
+      group shape positioned tok
   | path head a b mode packed sel group =>
     exact pathAtom i regions (handlers sh s) callee call refs os f st h host rfl v.layout.1 auth inputStream.1 inputStream.2
       head a b mode packed sel pc len w ifs _ group positioned tok
   | chain head a b stop packed count tags group extent =>
     exact chainAtom i regions (handlers sh s) callee call refs os f st h host rfl head a b stop packed count tags pc len w ifs _
       group extent positioned tok
-  | slice head flags pos_ width out group =>
-    exact sliceAtom i regions (handlers sh s) callee call refs os f st h host head flags pos_ width out pc len w ifs _
-      group positioned tok
+  | slice head args shape =>
+    exact sliceAtom i regions (handlers sh s) callee call refs os f st h host v.layout.1 rfl auth program
+      head args pc len w ifs _ shape positioned tok
   | joinBits head x y shift out group =>
     exact joinBitsAtom i regions (handlers sh s) callee call refs os f st h host head x y shift out pc len w ifs _
       group positioned tok
   | join head count tags group extent =>
     exact joinAtom i regions (handlers sh s) callee call refs os f st h host head count tags pc len w ifs _ group extent positioned tok
-  | sum head sel pivot out group =>
-    exact sumAtom i regions (handlers sh s) callee call refs os f st h host head sel pivot out pc len w ifs _ group positioned tok
-  | digits head sel off bits count group =>
-    exact digitsAtom i regions (handlers sh s) callee call refs os f st h _ head sel off bits count pc len w ifs _
+  | reduction head lhs rhs flags group =>
+    exact reductionAtom i regions (handlers sh s) callee call refs os f st h host head lhs rhs flags pc len w ifs _ group positioned tok
+  | digits head hi lo off group =>
+    exact digitsAtom i regions (handlers sh s) callee call refs os f st h _ head hi lo off pc len w ifs _
       group positioned tok
   | encoding head k args group lo hi width =>
     exact WalkEncoding.scannedAtom i ops callee call refs os f st h regions _ head k args pc len w ifs _ positioned group lo hi width tok
@@ -136,38 +157,35 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
   | equal head rhs group =>
     exact WalkEqual.atomStep i ops callee call refs os f st h _ head rhs pc len w ifs _ positioned group tok
       regions.meter regions.arithmetic
-  | namedCurve head id group =>
-    exact namedCurveAtom s tx idx refs os i context f st h _ head id pc len w ifs _ callee call group tok
+  | namedCurve id =>
+    exact namedCurveAtom s tx idx refs os i context f st h _ id pc len w ifs _ callee call tok
       (fun slot borrow => (regions.transaction slot borrow).1)
   | schnorr head key sig msg group =>
     exact schnorrAtom s tx idx refs os i context f st h host (fun _ _ _ _ => rfl)
       head key sig msg pc len w ifs _ callee call group tok positioned (fun slot borrow =>
         ⟨(regions.transaction slot borrow).1,regions.store slot borrow⟩) regions.meter
-  | wideCurve head width fields group big =>
-    exact wideCurveAtom s tx refs os i f st h _ head width fields big pc len w ifs _ callee call group tok
-  | explicitCurve head width fields group positive fit extent =>
-    exact explicitCurveAtom s tx idx refs os i context f st h host rfl head width fields
-      positive fit extent pc len w ifs _ callee call group tok (fun slot borrow => (regions.transaction slot borrow).1) regions.meter
-  | literal head inline_ args group arg =>
-    exact literalAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h _ head
-      inline_ args pc len w ifs _ group tok arg regions.payload regions.meter
+  | wideCurve width fields big =>
+    exact wideCurveAtom s tx refs os i f st h _ width fields big pc len w ifs _ callee call tok
+  | explicitCurve width fields positive fit extent =>
+    exact explicitCurveAtom s tx idx refs os i context f st h host rfl width fields
+      positive fit extent pc len w ifs _ callee call tok (fun slot borrow => (regions.transaction slot borrow).1) regions.meter
+  | argument head group =>
+    exact argumentAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h host
+      head pc len w ifs _ group tok regions.payload regions.meter
+  | constant head b rest group plain =>
+    exact constantAtom i (handlers sh s) callee call refs os f st h host head b rest pc len w ifs _
+      group tok plain regions.payload regions.meter
+  | special head id group valid =>
+    exact specialAtom i (handlers sh s) callee call refs os f st h host head id pc len w ifs _
+      group tok valid regions.payload regions.meter
   | readNumber head compact group =>
     exact readNumberAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h _ head
       compact pc len w ifs _ group tok regions.payload regions.meter
-  | reserved head argument high group =>
-    exact reservedAtom i (handlers sh s) callee call refs os f st h _ head argument high pc len w ifs _ group tok
+  | reserved head argument packed =>
+    exact reservedAtom i (handlers sh s) callee call refs os f st h _ head argument pc len w ifs _ packed tok
   | read head width family =>
     exact readAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h _ head width
       pc len w ifs _ family tok regions.payload
-  | pick head take args family =>
-    cases take <;> exact (TapeBytes.noStackAtom _ _ _ _ _ _ _ head _ args family
-      (by decide) (by decide) tok).elim
-  | depth head args family =>
-    exact (TapeBytes.noStackAtom _ _ _ _ _ _ _ head 22 args family (by decide) (by decide) tok).elim
-  | toAlt head args family =>
-    exact (TapeBytes.noStackAtom _ _ _ _ _ _ _ head 25 args family (by decide) (by decide) tok).elim
-  | fromAlt head args family =>
-    exact (TapeBytes.noStackAtom _ _ _ _ _ _ _ head 26 args family (by decide) (by decide) tok).elim
   | transaction covered =>
     exact transactionStep s tx idx input selected v.layout.1 i context auth
       callee origin call invoke refs os f st h pc len w ifs _ start positioned tok covered regions.transaction
@@ -175,10 +193,29 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     exact namedBankAtom _ ops callee call refs os f st h pc len w ifs dst kind id age positioned tok
       regions.store regions.meter
 
-private theorem batchRelative (e : Effects σ) (call : Invoke σ) (origin : Nat) (os : List Nat) (ifs pc : Nat) (st : σ) (b : ReleaseBatch.Batch) :
-    runAtom (TapeInvocation.relative origin e) call os ifs pc st (.batch b)=runAtom e call os ifs pc st (.batch b) := rfl
+private theorem coveredAt {v : Funded} (covered : DataProgram v)
+    (nested : Bool) (origin : Nat) (os : List Nat) (pc : Nat) (op : Atom)
+    (located : AtomPath.Located (v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin))
+      nested origin os pc op) : Covered op := by
+  cases nested with
+  | false =>
+    obtain ⟨body,scanned,leaf⟩ := located
+    exact covered.1 body scanned _ _ _ leaf
+  | true =>
+    obtain ⟨wire,inDir,r,read,_,_,_,where_⟩ := located
+    exact covered.2 (origin,wire) inDir r read _ _ _ where_
 
-set_option maxHeartbeats 1000000 in
+/-- A call can update the store and invoke a routine, but only ordinary
+instructions consult the position of the current body. -/
+private theorem callOffset (host : ReleaseMachine.Host) (d : Directory) (origin : Nat)
+    (invoke : Invoke ReleaseMachine.State) (os : List Nat) (ifs pc : Nat) (st : ReleaseMachine.State) (op : Atom)
+    (kind : (∃ dir,op=.call dir) ∨ ∃ b,op=.batch b) :
+    runAtom (TapeInvocation.relative origin (MountedRelease.atBase host d origin)) invoke os ifs pc st op =
+      runAtom (MountedRelease.effects host d) invoke os ifs pc st op := by
+  rcases kind with ⟨dir,rfl⟩ | ⟨batch,rfl⟩ <;>
+    simp only [runAtom,runDirect,callEffects,TapeInvocation.relative,MountedRelease.atBase]
+
+
 theorem data_instructions (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (selected : tx.inputs[idx.toNat]?=some input) (s : PresentedFrame.Shape)
     (stream : Bytes) (v : Funded) (parsed : DirectoryPosition.parse (v.layout.1.program.map UInt8.toFin)=some v.layout.2)
     (inputStream : v.layout.1.stream=stream ∧ stream.length<2^64) (covered : DataProgram v) : InstructionAgreement tx idx input s stream v := by
@@ -187,30 +224,36 @@ theorem data_instructions (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (se
   let ext := TransactionArm.extra t
   let d := v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin)
   let i : Input s ext := ⟨ad,d,stream,fits,Context tx idx,none⟩
-  let main := BorrowedRegions.main i rfl
-  let one := dataStep s tx idx input selected v i rfl main authenticated inputStream
-  have definition (borrow : Option (Layout 8 (M s ext))) (regions : BorrowedRegions {i with borrowed:=borrow}) (span : DirectorySpans.Span) :
-      Operations {i with borrowed:=borrow} (mountedArms s ext (handlers t s)) true span.start (fun _ _ _ => reject)
-        (TapeInvocation.relative span.start (MountedRelease.atBase (hostFor tx idx input v.layout.1) d span.start)) (fun _ _ _ _ => none) := by
+  let regions := BorrowedRegions.main i rfl
+  let host := hostFor tx idx input v.layout.1
+  let e := MountedRelease.effects host d
+  let arms := mountedArms s ext (handlers t s)
+  let step := dataStep s tx idx input selected v i rfl regions authenticated reported.input inputStream
+  let operations := fun (fuel : Nat) (nested : Bool) (origin : Nat) =>
+    Operations i arms nested origin (TapeWalk.invoke (ports s ext) arms fuel)
+      (TapeInvocation.relative origin (MountedRelease.atBase host d origin)) (ReleaseControl.invokeFuel e defs fuel)
+  have build (fuel : Nat) (nested : Bool) (origin : Nat)
+      (leaf : ∀ n, fuel=n+1 → ∀ span ∈ v.layout.2.1.routines, operations n true span.start) :
+      operations fuel nested origin := by
     constructor
-    intro rs ords g state held at_ rest width a cond _ start _ found pos token
-    have membership : DataAtom a := by
-      obtain ⟨wire,inDir,r,read,_,_,_,where_⟩ := found
-      exact covered.2 wire inDir r read _ _ _ where_
-    exact dataStep s tx idx input selected v {i with borrowed:=borrow} rfl regions authenticated inputStream
-      true _ _ _ rs ords g state held at_ rest width cond a start pos token membership
-  constructor
-  intro refs os f st h pc len w op ifs depth span _ located positioned tok
-  obtain ⟨body,scanned,leaf⟩ := located
-  rcases covered.1 body scanned _ _ _ leaf with data | ⟨id,rfl⟩ | ⟨b,rfl⟩
-  · exact one false _ _ _ refs os f st h pc len w ifs op span positioned tok data
-  · exact mainCall i main.meter main.condition (handlers t s) (hostFor tx idx input v.layout.1) v.layout.1.program
+    intro refs os f st h pc len w op ifs depth span _ located positioned tok
+    rcases coveredAt covered nested origin os pc op located with data | kind
+    · exact step nested origin _ _ refs os f st h pc len w ifs op span positioned tok data
+    have calls := runCalls i rfl (handlers t s) host v.layout.1.program
       v.layout.2.1 v.layout.2.2 rfl reported parsed defs routines ordinary
-      refs os f st h pc len w ifs id depth tok (fun span _ => definition none main span)
-  · rw [batchRelative]
-    exact mainBatch i rfl (handlers t s) (hostFor tx idx input v.layout.1) v.layout.1.program
-      v.layout.2.1 v.layout.2.2 rfl reported parsed defs routines ordinary
-      refs os f st h pc len w ifs b depth tok (fun span _ => definition _ (BorrowedRegions.visit i) span)
+      nested fuel refs os f st h pc len w ifs op kind depth tok leaf
+    rw [callOffset host d origin _ os ifs pc st op kind]
+    exact calls
+  have all (fuel : Nat) : ∀ nested origin, operations fuel nested origin := by
+    induction fuel with
+    | zero => exact fun nested origin => build 0 nested origin (fun n h => by contradiction)
+    | succ n ih =>
+      intro nested origin
+      apply build
+      intro m h span _
+      cases h
+      exact ih true span.start
+  exact all defs.length false v.layout.2.1.main.start
 
 /-- From the original witness to the Base receipt for a main program
 over the covered atoms. IF and REPEAT may enclose these instructions. -/

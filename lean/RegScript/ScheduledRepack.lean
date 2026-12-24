@@ -16,7 +16,7 @@ private def request (e : ReleaseHost.Envelope) (path : Bytes) (length : Nat) : P
 def service (tx : Host.Tx) (idx : UInt32) (prev : Host.Input)
     (e : ReleaseHost.Envelope) : ReleaseMachine.Host :=
   let ctx := ReleaseHost.context tx idx prev e
-  { context := ctx, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
+  { context := ctx, program := e.program, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
 
 private theorem entry {tx : Host.Tx} {idx : UInt32} {prev witness input item path}
     (spent : tx.inputs[idx.toNat]? = some prev)

@@ -53,7 +53,7 @@ private def header (f : Fields ByteExpr) (c : List ByteExpr) :=
   HeaderFacts.select (byteTag c 1) (HeaderFacts.expression (f 1)) (HeaderFacts.expression (f 5))
 
 def output (annex : Bool) (w : Sizes) (f : Fields ByteExpr) :
-    BVExpr (1+(37+8*(payload f).length)) :=
+    BVExpr (1+(45+8*(payload f).length)) :=
   let c := candidate f
   .append (gate annex w f) (.append (header f c) (ByteOutput.pack (f 0 ++ f 3 ++ c)) rfl) rfl
 
@@ -67,13 +67,13 @@ private def assemble (annex : Bool) (w : Sizes) (ok : Bool) (info : Option Compu
   let c ← Candidate.read (w 1) (w 5) (tail.drop (w 3))
   return ⟨c.program,stream,c.leafHash,if annex then some last else none,physical annex w,hdr.declared⟩
 
-def read (annex : Bool) (w : Sizes) (bytes : Nat) (v : BitVec (1+(37+8*bytes))) :=
-  assemble annex w (v.getLsbD (37+8*bytes)) (HeaderFacts.decode (v.extractLsb' (8*bytes) 37))
+def read (annex : Bool) (w : Sizes) (bytes : Nat) (v : BitVec (1+(45+8*bytes))) :=
+  assemble annex w (v.getLsbD (45+8*bytes)) (HeaderFacts.decode (v.extractLsb' (8*bytes) 45))
     (ByteOutput.read bytes (v.extractLsb' 0 (8*bytes)))
 
-private theorem controls (ok : BitVec 1) (h : BitVec 37) (b : BitVec n) :
-    (ok ++ (h ++ b)).getLsbD (37+n) = ok.getLsbD 0 ∧
-    (ok ++ (h ++ b)).extractLsb' n 37 = h ∧
+private theorem controls (ok : BitVec 1) (h : BitVec 45) (b : BitVec n) :
+    (ok ++ (h ++ b)).getLsbD (45+n) = ok.getLsbD 0 ∧
+    (ok ++ (h ++ b)).extractLsb' n 45 = h ∧
     (ok ++ (h ++ b)).extractLsb' 0 n = b := by
   constructor
   · rw [BitVec.getLsbD_append]; simp
@@ -81,16 +81,16 @@ private theorem controls (ok : BitVec 1) (h : BitVec 37) (b : BitVec n) :
   · rw [BitVec.extractLsb'_append_eq_of_add_le (by omega), BitVec.extractLsb'_append_eq_left]
   · rw [BitVec.extractLsb'_append_eq_of_add_le (by omega), BitVec.extractLsb'_append_eq_right]
 
-theorem program_span (annex : Bool) (w : Sizes) (n : Nat) (v : BitVec (1+(37+8*n))) (e : ReleaseHost.Envelope)
+theorem program_span (annex : Bool) (w : Sizes) (n : Nat) (v : BitVec (1+(45+8*n))) (e : ReleaseHost.Envelope)
     (ok : read annex w n v = some e) :
     ∃ len, e.program = ((ByteOutput.read n (v.extractLsb' 0 (8*n))).drop (w 0+w 3+33)).take len := by
   let data := ByteOutput.read n (v.extractLsb' 0 (8*n))
   let rest := (data.drop (w 0)).drop (w 3)
   unfold read assemble at ok
-  cases hb : v.getLsbD (37+8*n) <;> simp only [hb, guard, Bool.false_eq_true, if_false, if_true,
+  cases hb : v.getLsbD (45+8*n) <;> simp only [hb, guard, Bool.false_eq_true, if_false, if_true,
     bind, failure, Option.bind_none] at ok
   · contradiction
-  cases hh : HeaderFacts.decode (v.extractLsb' (8*n) 37) <;> simp only [hh, Option.bind_some, Option.bind_none] at ok
+  cases hh : HeaderFacts.decode (v.extractLsb' (8*n) 45) <;> simp only [hh, Option.bind_some, Option.bind_none] at ok
   · contradiction
   cases hc : Candidate.read (w 1) (w 5) rest with
   | none =>
@@ -139,8 +139,8 @@ theorem output_eq (annex : Bool) (vs : Fields UInt8) :
     ((ByteOutput.pack (payload f)).eval a)
   change read annex w (payload f).length ((output annex w f).eval a) = spec annex w vs
   let bits := (gate annex w f).eval a ++ ((header f c).eval a ++ (ByteOutput.pack (payload f)).eval a)
-  change assemble annex w (bits.getLsbD (37+8*(payload f).length))
-      (HeaderFacts.decode (bits.extractLsb' (8*(payload f).length) 37))
+  change assemble annex w (bits.getLsbD (45+8*(payload f).length))
+      (HeaderFacts.decode (bits.extractLsb' (8*(payload f).length) 45))
       (ByteOutput.read _ (bits.extractLsb' 0 (8*(payload f).length))) = _
   dsimp only [bits]
   rw [gas.1, gas.2.1, gas.2.2, ByteOutput.read_eq,

@@ -14,8 +14,9 @@
 
 A Pay-to-Merkle-Root (P2MR) output commits to a decoded program.
 A spender can supply it raw or in a restricted Zstandard encoding
-without changing its signature digest. The batched Recursive Stwo
-verifier shrinks from 107,297 bytes to 5,786 bytes including framing.
+without changing its signature digest. In a Recursive Stwo replay,
+the batched verifier shrank from 106,243 bytes to 5,831 bytes
+including framing.
 
 A validator can keep up to 128 KiB of decoded code. Smaller programs
 fit in that buffer. For larger compressed programs a witness-supplied
@@ -362,8 +363,9 @@ needs to run it to accept a compressed block.
 
 A node following this relay policy should decline to relay a transaction
 whose [RegScript scan](register-script.md#scan-for-success) stops at
-an unassigned `SUCCESS` marker. Do this before comparing canonical
-presentations. An older node can authenticate the program yet lack
+any `SUCCESS` marker, including a call to the same or a later routine
+body. Do this before comparing canonical presentations.
+An older node can authenticate the program yet lack
 the execution rules needed to reproduce an upgraded node's budget
 check or page choices. The upgraded node can now need pages that
 the old node would have overwritten. The old node should skip
@@ -434,24 +436,26 @@ bounds. Worst-case validation time still needs measurement.
 
 ### Compression measurements
 
-The [Recursive Stwo replay](studies/stark/deque_replay.py) verifies
-the same 224,896 bytes of proof and hints with two programs.
-[Batched calls](register-script.md#batched-calls) group invocations
-and encode changes in operand positions. Plain calls spell out
-individual loads and calls. Sizes include all framing. Times are
-median decode times on an Apple M4, excluding authentication and
-execution.
+The [Recursive Stwo replay](studies/stark/deque_replay.py) verified
+the same 224,896 bytes of proof and hints with two programs. The
+[batched version](register-script.md#batched-calls) groups calls in
+setup and in a routine that handles one query. Main repeats that
+routine. The plain version spells out individual loads and calls.
+Sizes include all framing. Times are
+median decode times on a shared Apple M4, excluding authentication
+and execution.
 
 | Layout | Decoded B | Program item B | Schedule B included | Witness B | Decode µs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Batched calls | 107,297 | 5,786 | 0 | 230,693 | 20.0 |
-| Plain calls | 224,222 | 17,648 | 35 | 242,555 | 90.1 |
+| Batched calls | 106,243 | 5,831 | 0 | 230,738 | 22.5 |
+| Plain calls | 195,308 | 17,602 | 24 | 242,509 | 115.7 |
 
-The batched program saves 394 item bytes by using the full resident
-buffer compared with a 16 KiB window. Plain calls need at most 61 of
-64 slots for the combined match and execution reads. Across the 76
-RegScript playground inputs, compact Zstd reduces 17 witnesses.
-The rest stay raw. [Decoder and corpus measurements](studies/stark/zstd16/README.md) ·
+The batched program fits in the resident buffer. Plain calls need at
+most 56 of 64 slots for the combined match and execution reads.
+[Packed replay measurements](studies/stark/zstd16/README.md#packed-stwo-replay)
+
+In the earlier 76-input RegScript playground study, compact Zstd
+reduced 17 witnesses. The rest stayed raw.
 [Per-input sizes](studies/stark/zstd16/sizes.csv) ·
 [Earlier codec study](studies/stark/4half.md)
 

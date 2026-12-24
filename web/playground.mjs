@@ -34,8 +34,11 @@ function positionLine(reveal) {
   const style = getComputedStyle(source);
   const height = parseFloat(style.lineHeight);
   const top = parseFloat(style.paddingTop) + (debugLine - 1) * height;
-  if (reveal && (top < source.scrollTop || top + height > source.scrollTop + source.clientHeight)) {
-    source.scrollTop = Math.max(0, top - source.clientHeight / 3);
+  if (reveal) {
+    const margin = 2 * height;
+    if (top < source.scrollTop) source.scrollTop = Math.max(0, top - margin);
+    else if (top + height > source.scrollTop + source.clientHeight)
+      source.scrollTop = top + height + margin - source.clientHeight;
   }
   const marker = el("debug-line");
   marker.style.height = height + "px";
@@ -72,7 +75,12 @@ function cancel() {
 function validate() {
   clearTimeout(pendingEdit);
   let error = "";
-  try { ({bytes:program, sourceAt} = assembleWithMap(source.value, exampleVersion(fixture))); }
+  // Scan examples include intentionally malformed programs. Replay their
+  // original bytes directly. Any edited source uses the spending assembler.
+  if (fixture?.expectedState && fixture.expectedState !== "accepted" && source.value === fixture.assembly) {
+    program = parseStream(fixture.programHex);
+    sourceAt = () => null;
+  } else try { ({bytes:program, sourceAt} = assembleWithMap(source.value, exampleVersion(fixture))); }
   catch (e) { program = sourceAt = null; error = e.message; }
   const programHex = program ? hex(program) : null;
   el("program-size").textContent = program ? `${pretty.format(program.length)} B bytecode` : "Assembly error";
@@ -97,11 +105,11 @@ function updateContext(programHex) {
   if (fixture && context.value === "fixed") {
     commitmentChanged = programHex !== null && programHex !== fixture.programHex;
     help = commitmentChanged
-      ? "The example output expects the original program bytes. Switch to a local test transaction to run your edited program."
-      : "Replay the original program with the example transaction. You can edit the witness bytes here.";
+      ? "The example transaction commits to the original program. Use a local transaction for edits."
+      : "Uses the original program and transaction. Witness bytes can be edited.";
   } else if (fixture) {
-    help = "Test your current program in a new transaction with one input and one output.";
-    if (fixture.context) help += " Signatures and checks tied to the original transaction may fail.";
+    help = "Runs your program in a new transaction with one input and one output.";
+    if (fixture.context) help += " Signatures tied to the example transaction may fail.";
   }
   if (contextHelp.textContent !== help) contextHelp.textContent = help;
   useLocal.hidden = !commitmentChanged;

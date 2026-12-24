@@ -66,11 +66,13 @@ theorem sourceValues_store (s : PresentedFrame.Shape) (bs cs extra : Nat) (short
     (f : Frame (size s bs cs extra)) (host : Host) (st : State) (ords : List Nat)
     (header : h.toNat/16=11) (width : len=if OrdinaryRow.binary op then 4 else 3)
     (ready : Ready bs cs ((store s bs cs extra).get f) st ords.head?) (fit : StoreFrame.fits bs cs st)
-    (bound : st.remaining<2^32) :
+    (bound : st.remaining<2^32)
+    (scalar : op=.size → CandidateProbe.octet ((scanned s bs cs extra).get f) (wire s (pc+2)) ≠ 15) :
     Option.Rel (fun g t => StoreHolds (StoreFrame.store bs cs) ((store s bs cs extra).get g) t ∧ StoreFrame.fits bs cs t)
       (ControlBranch.eval ((arms s bs cs extra short ops).policy h (OrdinaryRow.opcode op) pc len) f)
       (sourceOrdinary host ords pc h (OrdinaryRow.opcode op::operandBytes (ordinaryPorts s bs cs extra) op pc f []) st) := by
-  rw [←sourceValues s bs cs extra short ops op h pc len f host st ords header width ready fit bound,ordinaryRoute]
+  rw [←sourceValues s bs cs extra short ops op h pc len f host st ords header width ready fit bound scalar,
+    ordinaryRoute s bs cs extra short ops op h pc len f scalar]
   let cleared := {st with code:=[]}
   have begin_ : Ready bs cs ((store s bs cs extra).get f) cleared ords.head? :=
     ⟨ArithmeticCall.preservedStore ready.store cleared rfl rfl,ready.counters,ready.ordinal⟩

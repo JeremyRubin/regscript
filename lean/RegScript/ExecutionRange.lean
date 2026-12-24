@@ -1,16 +1,13 @@
+import RegScript.ReleaseSlice
 import RegScript.ExecutionBatch
-import RegScript.CSource.ExecRange.Dispatch
+import RegScript.ReleaseReplay
+import RegScript.ReleaseControl.Admission
 
 namespace RegScript.ExecutionReads
 open ReleaseControl
 open ReleaseReplay (Action)
 
 abbrev Invoke (σ : Type) := List Nat → Nat → Nat → σ → Run σ
-
-private def batchEffects (e : Effects σ) (plain : ReleaseControl.Invoke σ)
-    (ords : List Nat) (ifs : Nat) : ReleaseBatch.Effects σ :=
-  {debit := e.debit, peek := e.peek, write := e.write, dispatch := e.dispatch,
-   call := fun id ord => plain (ord :: ords) ifs id}
 
 /-- Only the IF lengths and selector are read before choosing an arm.
 REPEAT consumes the opcode, bound and length once per entry. -/
@@ -21,6 +18,25 @@ def width (tail : Bytes) : Frame → Nat
   | .ordinary (.branch _ n ..) => n
   | .ordinary .success => 0
 
+/-- Read the entire instruction before following its absolute PROGRAM
+reference. A routine's base applies only to the instruction address. -/
+def fetch (start n : Nat) (h : UInt8) (ords : List Nat) (f : Frame) : Run Unit := do
+  read start n
+  if let .ordinary (.op args _) := f then
+    if let some (offset,len) := ReleaseSliceFields.programRead h args ords.head? then
+      read offset len
+
+theorem fetch_projects (start n : Nat) (h : UInt8) (ords : List Nat) (f : Frame) :
+    Projects (fetch start n h ords f) (some ()) := by
+  unfold fetch
+  apply Projects.bind (Projects.step _ _) (y := fun _ => some ())
+  intro _ _
+  split
+  · split
+    · exact Projects.step _ _
+    · exact Projects.ret _
+  · exact Projects.ret _
+
 def enter (d : Directory) (base : Nat) (e : Effects σ)
     (plain : ReleaseControl.Invoke σ) (call : Invoke σ) (ords : List Nat) (ifs pos : Nat) (h : UInt8) (tail : Bytes)
     (s : σ) (f : Frame) : Run (Action σ) :=
@@ -29,16 +45,22 @@ def enter (d : Directory) (base : Nat) (e : Effects σ)
   match f with
   | .special (.batch _) _ => do
     let paid ← original (e.debit 1 s)
-    let services := batchEffects e plain ords ifs
-    let u ← batch services (fun id ord => call (ord::ords) ifs id)
-      d.routines.length start n (tail.drop 1) (e.dispatch paid)
+    let u ← batch (callEffects e plain ords ifs) (call ords ifs)
+      (arities d) d.cursorBanks start tail (e.dispatch paid)
     return .atom u
-  | .special (.call id) _ => do
+  | .special (.call direct) _ => do
     read start n
     let paid ← original (e.debit 1 s)
-    return .atom (← call ords ifs id (e.dispatch paid))
+    let saved := e.dispatch paid
+    let working ← original (ReleaseBatch.loadArgs (callEffects e plain ords ifs)
+      direct.banks direct.target.arguments 0 saved)
+    let result ← call ords ifs direct.target.id working
+    let final := match direct.restore with
+      | none => result
+      | some mask => e.restore mask saved result
+    return .atom final
   | _ => do
-    read start n
+    fetch start n h ords f
     original (ReleaseReplay.enter e plain ords ifs pos h s f)
 
 variable {e : Effects σ}
@@ -47,38 +69,39 @@ variable {e : Effects σ}
 theorem enter_projects
     (calls : ∀ os i id st, Projects (call os i id st) (plain os i id st))
     (d : Directory) (base : Nat) (ords : List Nat) (ifs pos : Nat) (h : UInt8) (tail : Bytes)
-    (s : σ) (f : Frame) (definition : Bool) (loops : Nat)
+    (s : σ) (f : Frame) (definition : Option Nat) (loops : Nat)
     (parsed : frame d definition loops h tail = some f) :
     Projects (enter d base e plain call ords ifs pos h tail s f)
       (ReleaseReplay.enter e plain ords ifs pos h s f) := by
   cases f with
   | ordinary fr =>
-    cases fr <;>
-      (apply Projects.bind (Projects.step _ _) (y := fun _ => _)
-       exact fun _ _ => .lift _)
+    apply Projects.bind (fetch_projects _ _ _ _ _) (y := fun _ => _)
+    exact fun _ _ => .lift _
   | special a rest =>
     cases a with
     | ordinary | bank =>
-      apply Projects.bind (Projects.step _ _) (y := fun _ => _)
+      apply Projects.bind (fetch_projects _ _ _ _ _) (y := fun _ => _)
       exact fun _ _ => .lift _
-    | call id =>
+    | call direct =>
       apply Projects.bind (Projects.step _ _) (y := fun _ => _)
       intro _ _
+      simp only [runAtom,runDirect,bind,Option.bind_assoc]
       refine Projects.bind (Projects.lift _) ?_
       intro paid _
+      refine Projects.bind (Projects.lift _) ?_
+      intro working _
       exact (calls _ _ _ _).bind (fun _ _ => .ret _)
     | batch b =>
       have got := ReleaseControl.batch_wire d definition loops h tail rest b parsed
       refine Projects.bind (Projects.lift _) ?_
       intro paid _
-      refine Projects.bind (batch_projects (e := batchEffects e plain ords ifs)
-        (call := fun id ord => call (ord::ords) ifs id)
-        (fun _ _ _ => calls _ _ _ _) _ _ _ _ _ _ _ _ _ got) ?_
+      refine Projects.bind (batch_projects (e := callEffects e plain ords ifs)
+        (call := call ords ifs) (calls ords ifs) _ _ _ _ _ _ _ _ got) ?_
       exact fun _ _ => .ret _
 
 /-- Each borrowed range retains its absolute program base. The VM
 rebases local instruction offsets using the directory. -/
-def range (base : Nat) (d : Directory) (definition : Bool) (e : Effects σ)
+def range (base : Nat) (d : Directory) (definition : Option Nat) (e : Effects σ)
     (plain : ReleaseControl.Invoke σ) (call : Invoke σ) :
     Nat → Nat → Depth → Bytes → List Nat → Nat → σ → Run σ
   | _, _, _, [], _, _, s => pure s
@@ -105,7 +128,7 @@ def range (base : Nat) (d : Directory) (definition : Bool) (e : Effects σ)
 
 theorem range_projects
     (calls : ∀ os i id st, Projects (call os i id st) (plain os i id st))
-    (base : Nat) (d : Directory) (definition : Bool) (fuel pos : Nat)
+    (base : Nat) (d : Directory) (definition : Option Nat) (fuel pos : Nat)
     (depth : Depth) (wire : Bytes) (ords : List Nat) (ifs : Nat) (s : σ) :
     Projects (range base d definition e plain call fuel pos depth wire ords ifs s)
       (ReleaseReplay.range d definition e plain fuel pos depth wire ords ifs s) := by

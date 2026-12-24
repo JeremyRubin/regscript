@@ -102,19 +102,26 @@ private def parseWriter (p : Program) : Option (Nat × Bool) := do
 
 def writer := (parseWriter PolicyCode.writeWord.val).get (by rfl)
 
-private def parseBool (p : Program) : Option (UInt8 × Nat × Nat) := do
+private def boolByte (value : Bool) : Expr → Option UInt8
+  | .convert .integral "uint8_t" (.num n "int") => some n.toUInt8
+  | .convert .integral "uint8_t" (.load (.param "value" "_Bool")) =>
+    some (if value then 1 else 0)
+  | _ => none
+
+/-- The declared-bank machine takes the first return. Check that the
+span covers the complete initialized array and recover each byte. -/
+private def parseBool (p : Program) (value : Bool) : Option Bytes := do
   let ⟨"put_bool", "_Bool", "static ", [⟨"m", "Machine *", none, none, false⟩,
     ⟨"dst", "unsigned int", none, none, false⟩, ⟨"value", "_Bool", none, none, false⟩],
-    .block [.declare [⟨"one", "uint8_t", some (.convert .integral "uint8_t" (.num n "int")),
-      none, false⟩], .ret write]⟩ := p | none
-  let (.unary "&" "uint8_t *" (.var "one" "uint8_t"),
-       .convert .integral "size_t" (.cond "unsigned int"
-         (.convert .integral "int" (.load (.param "value" "_Bool")))
-         (.num yes "unsigned int") (.num no "unsigned int"))) ← span write | none
-  guard (yes ≤ 1 ∧ no ≤ 1)
-  return (n.toUInt8, yes, no)
+    .block (.branch (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
+      (.block [.declare [⟨"word", "uint8_t[8]", some (.init "uint8_t[8]" bytes), none, false⟩],
+        .ret write]) .absent :: _)⟩ := p | none
+  let (.convert .array "uint8_t *" (.var "word" "uint8_t[8]"),
+       .sizeOfExpr (.group (.var "word" "uint8_t[8]"))) ← span write | none
+  guard (bytes.length = 8)
+  bytes.mapM (boolByte value)
 
-def boolean := (parseBool PolicyCode.putBool.val).get (by rfl)
+def boolean (value : Bool) := (parseBool PolicyCode.putBool.val value).get (by cases value <;> rfl)
 
 -- The high-product local variables and arithmetic operands share this
 -- evaluator. Width truncation takes place at the explicit uint32_t casts.
@@ -182,11 +189,10 @@ theorem put_eq (e : Effects σ) (dst : Nat) (x : UInt64) : put e dst x = e.write
   simp [WordBytes.write_eq, word]
 
 def putBool (e : Effects σ) (dst : Nat) (b : Bool) : Step σ Unit :=
-  let (one, yes, no) := IR.boolean
-  e.write dst ([one].take (if b then yes else no))
+  e.write dst (IR.boolean b)
 
 theorem putBool_eq (e : Effects σ) (dst : Nat) (b : Bool) :
-    putBool e dst b = e.write dst (boolValue b) := by cases b <;> rfl
+    putBool e dst b = e.write dst (predicate b) := by cases b <;> rfl
 
 def high (x y : UInt64) : UInt64 := (IR.product x y PolicyCode.productHigh.val).get (by rfl)
 
@@ -271,7 +277,9 @@ private def result (env : Locals) : Expr → Option UInt64
 
 private def compare (env : Locals) : Expr → Option Bool
   | .convert .truth "_Bool" (.op "==" "int" x y) => do return (← eval env x) == (← eval env y)
-  | .convert .truth "_Bool" (.op "<" "int" x y) => do return (← eval env x) < (← eval env y)
+  | .convert .truth "_Bool" (.cond "int"
+      (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
+      (.op "<" "int" x y) _) => do return (← eval env x) < (← eval env y)
   | _ => none
 
 -- A failed service call short-circuits &&, including when high and
@@ -317,8 +325,8 @@ private theorem run_eq (e : Effects σ) (dst hd : Nat) (op : UInt8) (x y : UInt6
     (match op with
     | 4 => e.write dst (word (x.toNat+y.toNat))
     | 5 => e.write dst (word (x-y).toNat)
-    | 6 => e.write dst (boolValue (x == y))
-    | 7 => e.write dst (boolValue (x.toInt64 < y.toInt64))
+    | 6 => e.write dst (predicate (x == y))
+    | 7 => e.write dst (predicate (x < y))
     | 0x20 => do e.write hd (word (x.toNat*y.toNat / 2^64)); e.write dst (word (x.toNat*y.toNat))
     | _ => failure) := by
   have table : ∀ k : Fin 256, IR.position k.val.toUInt8 =
@@ -335,9 +343,8 @@ private theorem run_eq (e : Effects σ) (dst hd : Nat) (op : UInt8) (x y : UInt6
     exact put_eq ..
   · change putBool e dst (x == y) = _
     exact putBool_eq ..
-  · change putBool e dst ((x ^^^ ((1 : UInt64) <<< (63 : UInt64))) <
-      (y ^^^ ((1 : UInt64) <<< (63 : UInt64)))) = _
-    simp [putBool_eq, PolicyExec.Sign.less]
+  · change putBool e dst (x < y) = _
+    exact putBool_eq ..
   · change (do put e hd (high x y); put e dst (x*y)) = _
     rw [put_eq, put_eq, high_eq, UInt64.toNat_mul]
     exact congrArg (fun bytes => do e.write hd (word (x.toNat*y.toNat / 2^64)); e.write dst bytes)

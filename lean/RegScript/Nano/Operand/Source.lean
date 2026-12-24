@@ -68,7 +68,7 @@ theorem ordinal_eq (f : Frame n) (p : Fin 64 → Fin n) :
 def bankSlot (b : BankPins n cells) (age : Nat) : Route n (Transfer n) :=
   if h : age < cells then
     let val := b.values ⟨age,h⟩
-    .branch (val live) (.index 10 (rowSize val) 1024 (fun len => .send (fromPins val,(VM.units len).toUInt64))) .reject
+    .branch (val live) (.send (fromPins val,0)) .reject
   else .reject
 
 def bankSource (p : Inputs n cells) (id : Fin 8) (mode : Nat) : Route n (Transfer n) :=
@@ -80,7 +80,7 @@ def bankSource (p : Inputs n cells) (id : Fin 8) (mode : Nat) : Route n (Transfe
 def selector (p : Inputs n cells) (i : Nat) : Route n (Transfer n) :=
   if reg : i < 15 then .send (fromPins (p.register ⟨i,reg⟩),0)
   else if 16≤i ∧ i<32 then .send (constant [(i-16).toUInt8],0)
-  else if 32≤i ∧ i<48 then .send (constant (List.replicate (i-32) 0),0)
+  else if 32≤i ∧ i<48 then .send (constant (List.replicate (RestrictedC.zeroLength i) 0),0)
   else if i=48 then .branch p.ordinalPresent (.send (ordinalRow p.ordinal,0)) .reject
   else if ok : 64≤i ∧ i<128 then bankSource p ⟨(i-64)/8,by omega⟩ (i%8)
   else .reject

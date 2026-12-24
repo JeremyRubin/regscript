@@ -8,6 +8,7 @@ import json
 
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
+import register_encoding as enc
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, LITERAL, byte, emit, static_repeat
 from register_policy import PolicyOp
 from register_vm import Op, STACK_DEST, STACK_LEAF_VERSION, execute_register, hash_widths, policy_if, policy_op, stack_items
@@ -160,10 +161,16 @@ def sign(key, seed, message):
     return b"".join(pieces)
 
 
-def checksum_chain(digits, state, value, address):
+def _distance(dst, src, pivot, width, packed):
+    if packed:
+        return enc.reduce_bytes(enc.Reduction.L1, dst, src, pivot, width, broadcast=True)
+    return emit(Op.SUM_ABS, dst, src, pivot, width)
+
+
+def checksum_chain(digits, state, value, address, *, packed=False):
     """Enforce the admissible codeword and advance lane four to its endpoint."""
     return b"".join((
-        emit(Op.SUM_ABS, value, digits, 31, 8),
+        _distance(value, digits, 31, 8, packed),
         policy_op(PolicyOp.SUB, value, value, byte(WCT_DISTANCE - 31)),
         emit(Op.READ, state, N),
         emit(Op.CHAIN, STACK_DEST, state, value, 31, hash_widths(1, N), 2, address, byte(4))))
@@ -188,21 +195,41 @@ class Hypertree:
         return self.forest_path_height + (self.layers - 1) * self.height + top
 
 
-def compile_program(profile, load_seed, verify_root):
+def compile_program(profile, load_seed, verify_root, *, packed=False):
     """Compile the forest and the profile’s Merkle authentication layers."""
     seed, salt, message, digest, pos, prefix, tree, child = range(8)
     leaf, address, digits, state, value, base = range(8, 14)
     widths = hash_widths(1, N)
 
+    def hash_segments(dst, width, *parts):
+        if packed:
+            return enc.hash_segments(dst, width, *parts)
+        return emit(Op.HASH, dst, width, len(parts), *parts)
+
+    def slice_value(dst, flags, start, length, width):
+        if packed:
+            return enc.slice_value(dst, flags & 63, start, length, width,
+                                   indexed=bool(flags & INDEX_BY_ITERATION), byte_units=bool(flags & BYTE_UNITS))
+        return emit(Op.SLICE, dst, flags, start, length, width)
+
+    def split(dst, src, offset, width, count):
+        if packed:
+            return enc.digits(dst, src, offset, width, count)
+        return emit(Op.DIGITS, dst, src, offset, width, count)
+
+    branch = enc.branch if packed else policy_if
+    target = _be(profile.target, 2)
+    verify_sum = enc.verify_equal(value, target) if packed else emit(Op.VERIFY_EQUAL, value, LITERAL, 2) + target
+
     def lanes(count, end):
         return static_repeat(count,
-            emit(Op.SLICE, value, BYTE_UNITS | INDEX_BY_ITERATION | digits, 0, 1, 1),
+            slice_value(value, BYTE_UNITS | INDEX_BY_ITERATION | digits, 0, 1, 1),
             emit(Op.READ, state, N),
             emit(Op.CHAIN, STACK_DEST, state, value, end, widths, 2, address, ITERATION))
 
     if profile.context_bytes:
-        forest_context = emit(Op.HASH, tree, profile.context_bytes, 3, byte(13), base, ITERATION)
-        upper_context = emit(Op.HASH, tree, profile.context_bytes, 4, byte(14), seed, ITERATION, pos)
+        forest_context = hash_segments(tree, profile.context_bytes, byte(13), base, ITERATION)
+        upper_context = hash_segments(tree, profile.context_bytes, byte(14), seed, ITERATION, pos)
         forest_path = upper_path = b""
         path_register = tree
     else:
@@ -213,14 +240,14 @@ def compile_program(profile, load_seed, verify_root):
         path_register = prefix
 
     forest = static_repeat(TREES,
-        emit(Op.SLICE, leaf, INDEX_BY_ITERATION | digest, 100, WCT_HEIGHT, 2),
-        emit(Op.SLICE, digits, INDEX_BY_ITERATION | digest, 0, 20, 3),
-        emit(Op.DIGITS, digits, digits, 4, 5, 4),
+        slice_value(leaf, INDEX_BY_ITERATION | digest, 100, WCT_HEIGHT, 2),
+        slice_value(digits, INDEX_BY_ITERATION | digest, 0, 20, 3),
+        split(digits, digits, 4, 5, 4),
         forest_context,
         emit(Op.JOIN, address, 3, byte(11), tree, leaf),
         lanes(4, 31),
-        checksum_chain(digits, state, value, address),
-        emit(Op.HASH, child, N, 3, byte(1), address, stack_items(5)),
+        checksum_chain(digits, state, value, address, packed=packed),
+        hash_segments(child, N, byte(1), address, stack_items(5)),
         forest_path,
         emit(Op.PATH, STACK_DEST, path_register, leaf, WCT_HEIGHT, hash_widths(2, N), child))
 
@@ -228,9 +255,9 @@ def compile_program(profile, load_seed, verify_root):
     if profile.forest_path_height:
         height = profile.forest_path_height
         forest_root_path = b"".join((
-            emit(Op.SLICE, leaf, pos, 64 - height, height, 2),
-            emit(Op.SLICE, pos, pos, 0, 64 - height, 8),
-            emit(Op.HASH, tree, profile.context_bytes, 3, byte(15), seed, pos),
+            slice_value(leaf, pos, 64 - height, height, 2),
+            slice_value(pos, pos, 0, 64 - height, 8),
+            hash_segments(tree, profile.context_bytes, byte(15), seed, pos),
             emit(Op.PATH, child, tree, leaf, height, hash_widths(2, N), child)))
 
     def upper_merkle_path(height):
@@ -240,36 +267,39 @@ def compile_program(profile, load_seed, verify_root):
     if profile.top_height is not None and profile.top_height != profile.height:
         # The last position already fits in top_height bits.
         last = policy_op(PolicyOp.EQUAL, value, ITERATION, byte(profile.layers - 1))
-        path = last + policy_if(value, upper_merkle_path(profile.top_height), path)
+        path = last + branch(value, upper_merkle_path(profile.top_height), path)
 
     layers = static_repeat(profile.layers,
-        emit(Op.SLICE, leaf, pos, 64 - profile.height, profile.height, profile.coordinate_bytes),
-        emit(Op.SLICE, pos, pos, 0, 64 - profile.height, 8),
+        slice_value(leaf, pos, 64 - profile.height, profile.height, profile.coordinate_bytes),
+        slice_value(pos, pos, 0, 64 - profile.height, 8),
         upper_context,
         emit(Op.JOIN, address, 3, byte(4), tree, leaf),
         emit(Op.READ, value, profile.counter_bytes),
-        emit(Op.HASH, digits, 17, 4, byte(3), address, child, value),
-        emit(Op.DIGITS, digits, digits, 0, profile.digit_bits, profile.lanes),
-        emit(Op.SUM_ABS, value, digits, 0, 2),
-        emit(Op.VERIFY_EQUAL, value, LITERAL, 2) + _be(profile.target, 2),
+        hash_segments(digits, 17, byte(3), address, child, value),
+        split(digits, digits, 0, profile.digit_bits, profile.lanes),
+        _distance(value, digits, 0, 2, packed),
+        verify_sum,
         lanes(profile.lanes, (1 << profile.digit_bits) - 1),
-        emit(Op.HASH, child, N, 3, byte(5), address, stack_items(profile.lanes)),
+        hash_segments(child, N, byte(5), address, stack_items(profile.lanes)),
         upper_path, path)
 
     return b"".join((
         load_seed, emit(Op.READ, salt, N), emit(Op.SIGHASH, message, 0),
-        emit(Op.HASH, digest, 32, 4, byte(0), seed, salt, message),
-        emit(Op.SLICE, pos, digest, 152, profile.position_bits, 8),
+        hash_segments(digest, 32, byte(0), seed, salt, message),
+        slice_value(pos, digest, 152, profile.position_bits, 8),
         emit(Op.JOIN, base, 2, seed, pos), forest,
-        emit(Op.HASH, child, N, 3, byte(12), base, stack_items(TREES)),
+        hash_segments(child, N, byte(12), base, stack_items(TREES)),
         forest_root_path, layers, verify_root))
 
 
-def program(commitment):
+def program(commitment, *, packed=False):
     if len(commitment) != 32:
         raise ValueError("expected a 32-byte commitment")
     seed, child = 0, 7
     profile = Hypertree(HT_LAYERS, HT_HEIGHT, HT_LANES, HT_BITS, HT_SUM, 2)
+    if packed:
+        verify = enc.hash_segments(child, 32, byte(7), seed, child) + enc.verify_equal(child, commitment)
+        return compile_program(profile, emit(Op.READ, seed, N), verify, packed=True)
     verify = (emit(Op.HASH, child, 32, 3, byte(7), seed, child)
               + emit(Op.VERIFY_EQUAL, child, LITERAL, 32) + commitment)
     return compile_program(profile, emit(Op.READ, seed, N), verify)

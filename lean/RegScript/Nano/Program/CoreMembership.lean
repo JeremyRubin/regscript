@@ -1,4 +1,4 @@
-import RegScript.Nano.Program.PolicyMembership
+import RegScript.Nano.Program.DataProgram
 import RegScript.Nano.Admission.ScannedAtoms
 
 namespace RegScript.NanoBase.RawSpend
@@ -32,23 +32,28 @@ theorem coreMembership (h : UInt8) (args : Bytes) (form : Core h args) :
     rcases family with g|g
     · exact .read h k g
     · exact .transaction (.sighash h k g)
-  | fixed4 family width =>
+  | literal family shape =>
+    cases shape with
+    | constant b rest plain => exact .constant h b rest family plain
+    | special id valid => exact .special h id family valid
+  | slice fields family size decoded =>
+    exact .slice h args (.short args fields family size decoded)
+  | joinBits g width =>
     obtain ⟨a,b,c,d,rfl⟩ := four args width
-    rcases family with g|g|g
-    · exact .slice h a b c d g
-    · exact .joinBits h a b c d g
-    · exact .digits h a b c d g
-  | sum g width =>
+    exact .joinBits h a b c d g
+  | digits g width =>
     obtain ⟨a,b,c,rfl⟩ := three args width
-    exact .sum h a b c g
+    exact .digits h a b c g
+  | reduction g width =>
+    obtain ⟨a,b,c,rfl⟩ := three args width
+    exact .reduction h a b c g
   | path g width =>
     obtain ⟨a,b,c,d,e,rfl⟩ := five args width
     exact .path h a b c d e g
   | equal g _ rhs eq => subst args;exact .equal h rhs g
+  | hash field tail tags family shape eq => subst args; exact .vector h field tail tags family shape
   | vector base count family at_ width =>
-    rcases family with ⟨g,rfl⟩|⟨g,rfl⟩|⟨g,rfl⟩
-    · rcases args with _|⟨a,_|⟨b,tail⟩⟩ <;> simp at at_
-      subst b;exact .vector h _ _ _ g (by simp only [List.length_cons] at width;omega)
+    rcases family with ⟨g,rfl⟩|⟨g,rfl⟩
     · rcases args with _|⟨b,tail⟩ <;> simp at at_
       subst b;exact .join _ _ _ g (by simp only [List.length_cons] at width;omega)
     · rcases args with _|⟨a,_|⟨b,_|⟨c,_|⟨d,_|⟨e,tail⟩⟩⟩⟩⟩ <;> simp at at_

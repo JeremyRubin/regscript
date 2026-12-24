@@ -4,7 +4,7 @@ namespace RegScript.CSource.ResidentRegisters
 open CellWrite DeclaredBanks BankStorage
 
 /-- Apply the copy theorem from the beginning of the block so it
-also sees any prefix occupied by named registers and cursors. -/
+also sees any prefix occupied by named registers. -/
 private theorem outside_slot (m : BankMemmove.Memory) (dst src p : Pointer) (s : Shape) (n : Nat)
     (separate : src.block ≠ dst.block) (size : n ≤ s.width)
     (away : p.block = dst.block → p.offset < dst.offset ∨ dst.offset + s.stride ≤ p.offset) :
@@ -25,13 +25,13 @@ private theorem outside_slot (m : BankMemmove.Memory) (dst src p : Pointer) (s :
 
 /-- Publishing the bounded arena and rebuilding shared memory
 reproduces the entire header and payload copy. In particular no
-change to a cursor or register can be hidden by taking the suffix. -/
+change to a register can be hidden by taking the suffix. -/
 theorem File.store_shared (f : File) (b : BatchCursor.Storage) {bankBytes : Nat} {t : Table}
-    (valid : t.valid) (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000)
+    (valid : t.valid) (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000)
     {d : Descriptor} (member : d ∈ t.banks) {forward : Nat} (live : forward ≤ d.shape.capacity)
     {v : Bytes} (size : v.length ≤ d.shape.width) :
     let src : Pointer := ⟨b.origin.block + 1,0⟩
-    let origin := b.origin.add (4*b.slots)
+    let origin := b.origin
     let m := argumentMemory (f.shared b bankBytes t.arena) src.block v
     let a := f.store b bankBytes t.arena d forward v
     BankMemmove.copy m.byte (origin.add (slotStart d forward)) d.shape src v.length =
@@ -58,7 +58,7 @@ theorem File.store_shared (f : File) (b : BatchCursor.Storage) {bankBytes : Nat}
     rfl
   · rw [outside_slot m.byte (origin.add (slotStart d forward)) src p d.shape v.length (by simp [src,origin,Pointer.add]) size (by
         simp only [Pointer.add]; intro; omega)]
-    simp only [m,argumentMemory,File.shared,BatchCursor.Storage.withBank,origin,Pointer.add] at inside ⊢
+    simp only [m,argumentMemory,File.shared,BatchCursor.Storage.withBank,origin] at inside ⊢
     repeat' first | rfl | split | omega
 
 end RegScript.CSource.ResidentRegisters

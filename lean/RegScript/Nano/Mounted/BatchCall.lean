@@ -1,71 +1,56 @@
 import RegScript.Nano.Mounted.BatchData
-import RegScript.Nano.Batch.Borrow
+import RegScript.Nano.Mounted.BankRead
 
 set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
 namespace RegScript.NanoBase.MountedTrace
-open ReleaseControl PresentedExecution TapeWalk TapeRefinement CursorState ControlBranch WalkBatch CandidateProbe MountedScan OperandFrame
+open ReleaseControl PresentedExecution TapeWalk TapeRefinement ControlBranch WalkBatch CandidateProbe MountedScan OperandFrame
 private abbrev cs := RawSpend.cells
+private theorem grid : cs≤2^32 := by decide
 
-abbrev visitInput (i : Input s extra) : Input s extra :=
-  {i with borrowed := some (visitOrdinal (batchPorts s extra).scratch)}
-
-private theorem toVisit (i : Input s extra) (main : i.borrowed=none) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
-    (h : holds i refs os f st) (ord : Nat) (value : Register.ordinal.read (batchPorts s extra) f=ord) :
-    let slot := visitOrdinal (batchPorts s extra).scratch
-    holds (visitInput i) (.index slot::refs) (ord::os) f st := by
-  let slot := visitOrdinal (batchPorts s extra).scratch
-  let w := workspace extra
-  have scope_ := h.2.2
-  rw [main] at scope_
-  have state := h.1
+/-- CALL and BATCH share the argument readers, cursor file and target
+selector. Every successful step reestablishes the same mounted trace. -/
+theorem batchRuntime (i : Input s extra) (main : i.borrowed=none)
+    (host : ReleaseMachine.Host) (refs os) (ifs : Nat)
+    (valid : BatchPolicy.Valid i.directory)
+    (rows : ∀ f st,holds i refs os f st → CallRows i f)
+    (call : WalkBatch.Invoke (M s extra)) (invoke : ReleaseControl.Invoke ReleaseMachine.State)
+    (entered : ∀ f st id,holds i refs os f st → id<i.directory.routines.length →
+      Option.Rel (holds i refs os) (eval (call id) f) (invoke os ifs id st)) :
+    Runtime (batchPorts s extra) (PresentedWalk.cost s 64 cs (workspace extra)) call
+      (callEffects (MountedRelease.effects host i.directory) invoke os ifs) (holds i refs os)
+      i.directory (batchCode i) := by
   constructor
-  · exact ⟨state.record,state.values,state.fits,state.counters,state.room,state.atStream,state.stream,state.context,state.overflow⟩
-  · refine ⟨.cons (visitCursor s 64 cs w) (fun j _ => visitField s 64 cs w (162+8*j.val) 8 _) ?_ ?_ h.2.1, scope_.borrow slot⟩
-    · rw [←value];exact (bits (slot.get f)).isLt
-    · funext j;rw [←value];exact (number_bit f slot.pin j).symm
-
-private theorem fromVisit (i : Input s extra) (refs os) (ord : Nat) (f : Frame (M s extra)) (st : ReleaseMachine.State)
-    (scope : Scoped (ports s extra) i.borrowed refs)
-    (h : holds (visitInput i) (.index (visitOrdinal (batchPorts s extra).scratch)::refs) (ord::os) f st) :
-    holds i refs os f st := by
-  have v := h.1
-  exact ⟨⟨v.record,v.values,v.fits,v.counters,v.room,v.atStream,v.stream,v.context,v.overflow⟩,h.2.1.leave.1,scope⟩
-
-private theorem mapResult {x : Option α} {y : Option β} (h : Option.Rel r x y) (imp : ∀ a b,r a b → q a b) : Option.Rel q x y := by
-  cases h with | none => exact .none | some h => exact .some (imp _ _ h)
-
-theorem batchCall (i : Input s extra) (main : i.borrowed=none) (arms : Handlers (M s extra)) (host : ReleaseMachine.Host)
-    (live : Bytes) (plan : DirectorySpans.Plan) (cost : Nat) (value : i.directory=plan.materialize (live.map UInt8.toFin))
-    (report : DirectoryMachine.Reports (live.map UInt8.toFin) plan.header (registers s i.admission) (plan,cost))
-    (parsed : DirectoryPosition.parse (live.map UInt8.toFin)=some (plan,cost))
-    (defs : List Routine) (found : i.directory.routines.mapM (ReleaseControl.routine i.directory)=some defs)
-    (regular : ProgramFrame.accepted (ReleaseControl.scan i.directory false i.directory.main)=some false)
-    (refs os) (ifs : Nat) (limit : refs.length<RoutineDepth.repeatLimit ∧ ifs≤RoutineDepth.conditionalLimit)
-    (leaf : ∀ span∈plan.routines,Operations (visitInput i) (mountedArms s extra arms) true span.start (fun _ _ _ => reject)
-      (TapeInvocation.relative span.start (MountedRelease.atBase host i.directory span.start)) (fun _ _ _ _ => none))
-    (f : Frame (M s extra)) (st : ReleaseMachine.State) (id ord : Nat) (held : holds i refs os f st)
-    (idOk : id<i.directory.routines.length) (current : Register.ordinal.read (batchPorts s extra) f=ord) :
-    let slot := visitOrdinal (batchPorts s extra).scratch
-    Option.Rel (holds i refs os) (eval (TapeWalk.invoke (ports s extra) (mountedArms s extra arms) (.index slot::refs) ifs id) f)
-      (ReleaseControl.invoke (MountedRelease.effects host i.directory) defs (ord::os) ifs id st) := by
-  let v := visitInput i
-  let slot := visitOrdinal (batchPorts s extra).scratch
-  have safe : BorrowedSafe v := by intro a h;cases h;exact visitMeter s 64 cs (workspace extra)
-  have cond : ConditionSafe v := by intro a h;cases h;exact visitCondition s 64 cs (workspace extra)
-  have count : i.directory.routines.length=plan.routines.length := by simp [value,DirectorySpans.Plan.materialize]
-  have bound := (ScanBounds.directory _ _ _ parsed).routines
-  let selected : Fin 255 := ⟨id,by omega⟩
-  have inPlan : id<plan.routines.length := by omega
-  obtain ⟨_,_,records⟩ := held.1.record
-  dsimp only;rw [←correct]
-  apply mapResult (r:=holds v (.index slot::refs) (ord::os)) (imp:=fun g t h => fromVisit i refs os ord g t held.2.2 h)
-  apply MountedRoutine.invoke s 64 cs (workspace extra) (by decide) (handlers s cs extra arms) f i.admission live plan cost defs
-    (MountedRelease.effects host i.directory) (holds v) selected inPlan (.index slot::refs) (ord::os) ifs st
-    (toVisit i main refs os f st held ord current) records.2 report parsed ⟨by simp;omega,limit.2⟩
-  · simpa only [←value] using found
-  · simp only [←value]
-    rw [MountedRelease.callee_eq host _ _ _ value id inPlan]
-    exact assemble v _ true plan.routines[id].start _ _ _ regular
-      (chargedSteps v safe cond arms true plan.routines[id].start _ host _ (leaf _ (List.getElem_mem ..)))
+  · exact valid
+  · exact PresentedWalk.scanned_store s 64 cs (workspace extra)
+  · exact fun f st h => (rows f st h).encoded
+  · exact fun f st h => (rows f st h).arity
+  · exact fun f st h => (rows f st h).counts
+  · exact fun f st fuel dispatch h limit count =>
+      bill i main host invoke refs os ifs f st fuel dispatch h limit count
+  · intro f st dst row h fit
+    have good := rowUpdate i main refs os f st h dst row fit
+    let v := BankProgram.decodeRow 520 row
+    let t := {st with registers := fun k => if k.val=dst.val then v else st.registers k}
+    have size := dst.isLt
+    have wrote : ReleaseMachine.write dst.val v st=some ((),t) := by
+      simp [ReleaseMachine.write,show dst.val≠15 by omega,size,fit,v,guard,t];rfl
+    change Option.Rel _ _ ((ReleaseMachine.write dst.val v st).map Prod.snd)
+    rw [wrote,Option.map_some]
+    exact .some good
+  · intro f st id age h
+    rw [cellAt_peek (batchPorts s extra) f st id age grid h.1.values h.1.fits]
+    simp only [Int.natCast_nonneg,if_true,Int.toNat_natCast]
+    exact (batchPeek st id age).symm
+  · intro f st sel v h bound k
+    rw [←h.1.count] at bound
+    exact WalkBank.cursor_eq _ sel v k f st h.1.ages bound
+  · intro f st sel v age t h _ moved
+    have selected : ReleaseMachine.moveCursor sel v st=some (age,t) := moved
+    have free : ∀ slot,i.borrowed=some slot → before slot (MountedSeed.store s extra) := by
+      intro slot used;rw [main] at used;contradiction
+    exact ⟨(WalkBank.move_result selected).1,
+      (ageChange i refs os f st t (some (.cursor sel v)) age h free selected).1⟩
+  · exact entered
 
 end RegScript.NanoBase.MountedTrace

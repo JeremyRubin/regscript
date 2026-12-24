@@ -7,7 +7,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "demo"))
-from register_deque import bank_source, batch, call_routine, deque_program
+from register_deque import CURSOR_UNIT, Cursor, bank_source, batch, call_routine, deque_program
 from register_fips205 import emit, static_repeat
 from register_vm import Op, PolicyOp, hash_widths, policy_arg, policy_const, policy_if, policy_op
 
@@ -69,7 +69,7 @@ def check(library):
     # Routine bodies contribute only on invocation. Two BATCH records each
     # invoke once per visit. All five calls hash one short literal selector.
     body = policy_op(PolicyOp.HASH256, 2, 0x11)
-    schedule = batch(2, [0], [], [(0, []), (0, [])])
+    schedule = batch(2, [0], [(0, []), (0, [])])
     assert reservation(b"", routines=[body]) == (0, 0)
     assert reservation(call_routine(0) + schedule, routines=[body]) == (11, 10)
     assert reservation(static_repeat(3, body)) == (4, 6)
@@ -86,8 +86,8 @@ def check(library):
     # A single digest in either order uses both 32-byte arguments. Adding
     # a second digest forces the generic routine reservation on each visit.
     pair = policy_if(4, emit(Op.HASH, 2, 32, 2, 0, 1), emit(Op.HASH, 2, 32, 2, 1, 0))
-    bank = [(32, 1)]
-    with_args = policy_const(15, bytes(32)) + batch(2, [2], [0], [(0, [bytes(32), (0, 0)])])
+    bank = [(32 + CURSOR_UNIT, 1)]
+    with_args = policy_const(15, bytes(32)) + batch(2, [2], [(0, [bytes(32), Cursor(0)])])
     assert reservation(with_args, bank, [pair]) == (12, 2 * 2)
     second = emit(Op.HASH, 3, 32, 1, 2)
     assert reservation(with_args, bank, [pair + second]) == (14, 2 * (17 + 1))

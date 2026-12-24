@@ -37,12 +37,12 @@ private theorem copy_input (m : Memory Unit) (src dst p : Pointer) (s : Shape) (
 variable {bankBytes : Nat} {t : Table} {d : Descriptor} {forward : Nat}
 
 theorem File.store_pointer (f : File) (b : BatchCursor.Storage) (valid : t.valid)
-    (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000) (member : d ∈ t.banks)
+    (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000) (member : d ∈ t.banks)
     (live : forward ≤ d.shape.capacity) (src : Pointer) (n : Nat) (size : n ≤ d.shape.width)
     (safe : d.shape.isVariable = true →
-      BankMemmove.Safe src n ((b.origin.add (4*b.slots)).add (slotStart d forward))) :
+      BankMemmove.Safe src n (b.origin.add (slotStart d forward))) :
     let m := f.shared b bankBytes t.arena
-    let dst := (b.origin.add (4*b.slots)).add (slotStart d forward)
+    let dst := b.origin.add (slotStart d forward)
     let v := readBytes m.byte src n
     BankMemmove.copy m.byte dst d.shape src n =
       (f.shared b bankBytes (f.store b bankBytes t.arena d forward v)).byte := by
@@ -63,13 +63,13 @@ theorem File.store_pointer (f : File) (b : BatchCursor.Storage) (valid : t.valid
 /-- A live source can belong to the destination bank, including
 the very slot that will be replaced when the ring is full. -/
 theorem File.store_bank (f : File) (b : BatchCursor.Storage) (valid : t.valid)
-    (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000)
+    (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000)
     {src : Descriptor} {srcId dstId pos : Nat} (fromBank : t.banks[srcId]? = some src)
     (toBank : t.banks[dstId]? = some d) (live : pos < src.count)
     (within : forward ≤ d.shape.capacity)
     (size : (borrowAt t.arena src pos).len ≤ d.shape.width) :
     let m := f.shared b bankBytes t.arena
-    let origin := b.origin.add (4*b.slots)
+    let origin := b.origin
     let p := slot m b src pos
     let v := (src.resident t.arena).at src.offset src.shape pos
     (bankSpan b p).valid m ∧

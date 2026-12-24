@@ -8,14 +8,17 @@ open ProgramTokens ReleaseControl
 private def atom (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs off : Nat) (s : σ) : Atom → Option σ
   | .ordinary h args => e.ordinary ords off h args s
   | .bank dst kind id age => e.bank ords dst kind id age s
-  | .call id => call ords ifs id s
-  | .batch b => Batch.execute {
-      debit := e.debit, peek := e.peek, write := e.write, dispatch := e.dispatch,
-      call := fun id ord => call (ord::ords) ifs id } b s
+  | .call d => do
+    let work ← Batch.args (callEffects e call ords ifs) d.banks d.target.arguments 0 s
+    let result ← call ords ifs d.target.id work
+    return match d.restore with
+      | none => result
+      | some mask => e.restore mask s result
+  | .batch b => Batch.execute (callEffects e call ords ifs) b s
 
 theorem atom_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs off : Nat) (s : σ) (a : Atom) :
     atom e call ords ifs off s a = runAtom e call ords ifs off s a := by
-  cases a <;> first | rfl | exact Batch.execute_eq ..
+  cases a <;> simp only [atom, runAtom, runDirect, Batch.args_eq, Batch.execute_eq] <;> rfl
 
 /-- Execute validated byte intervals. Only the taken IF arm executes.
 The lexical scanner depth and inherited runtime ordinals are distinct
@@ -41,7 +44,7 @@ def execute (rd : Reader) (e : Effects σ) (call : Invoke σ) :
       guard (d.branches<RoutineDepth.conditionalLimit)
       let (v,s) ← e.source ords cond s
       let inner := {d with branches:=d.branches+1}
-      let yes ← ValueTest.choose v
+      let yes ← ValueTest.choose cond v
       let s ← if yes then execute rd e call fuel (pc+h) y inner ords (ifs+1) s
         else execute rd e call fuel (pc+h+y) no inner ords (ifs+1) s
       execute rd e call fuel (pc+h+y+no) (len+1-h-y-no) d ords ifs s
@@ -127,12 +130,9 @@ private theorem trace (rd : Reader) (mode : Bool) (e : Effects σ) (call : Invok
             congr 1
             funext pair
             obtain ⟨v,st⟩ := pair
-            cases v with
-            | nil => simp [np,inner,ValueTest.choose_eq,ValueTest.canonical]
-            | cons b bs =>
-              cases bs with
-              | nil => by_cases one : b=1 <;> simp [one,yp,inner,ValueTest.choose_eq,ValueTest.canonical]
-              | cons c cs => simp [ValueTest.choose_eq,ValueTest.canonical]
+            cases test : branchTruth cond v with
+            | none => simp [ValueTest.choose_eq,test]
+            | some b => cases b <;> simp [np,yp,inner,ValueTest.choose_eq,test]
 
 theorem execute_eq (rd : Reader) (mode : Bool) (e : Effects σ) (call : Invoke σ)
     (fuel pc len : Nat) (d : Depth) (code : List Instr)

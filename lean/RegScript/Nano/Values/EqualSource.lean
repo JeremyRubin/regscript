@@ -5,13 +5,7 @@ import RegScript.Nano.Meter.MeterCharge
 namespace RegScript.NanoBase.WalkEqual
 open OperandFrame ReleaseMachine
 
-inductive Right where
-  | selected (tag : UInt8) (scalar : tag≠255)
-  | literal (n : UInt8) (bytes : Bytes) (width : bytes.length=n.toNat)
-
-def Right.wire : Right → Bytes
-  | .selected s _ => [s]
-  | .literal n bytes _ => 255::n::bytes
+abbrev Right := ReleaseEqualFields.Right
 
 def Right.read (r : Right) (ord : Option Nat) (st : State) : Option (Bytes × State) :=
   match r with
@@ -32,18 +26,30 @@ private theorem expense (x y : Bytes) (st : State) (empty : st.code=[]) :
 
 private def readOther (ord : Option Nat) : Op Bytes := do
   let sel ← codeByte
-  if sel=255 then takeCode (← codeByte).toNat else ReleaseMachine.source ord sel
+  if sel=255 then takeCode (← codeByte).toNat
+  else if sel.toNat ≥ 128 then takeCode (sel.toNat - 128)
+  else ReleaseMachine.source ord sel
 
 private theorem readOther_eq (r : Right) (st : State) (code : st.code=r.wire) (ord : Option Nat) :
     readOther ord st=r.read ord st := by
   cases r with
   | selected tag scalar =>
     change st.code=[tag] at code
-    simp [readOther,Right.read,codeByte,bind,StateT.bind,code,scalar]
+    have ne : tag ≠ 255 := by intro e; subst tag; contradiction
+    simp [readOther,Right.read,codeByte,bind,StateT.bind,code,ne,Nat.not_le.mpr scalar]
   | literal n bytes width =>
-    simp only [Right.wire] at code
+    simp only [ReleaseEqualFields.Right.wire] at code
     have take : Wire.span n.toNat bytes=some (bytes,[]) := by simpa using Wire.span_append bytes [] n.toNat width
-    simp [readOther,Right.read,codeByte,code,bind,StateT.bind,takeCode,take]
+    split at code
+    · rename_i short
+      have cast : (128 + n.toNat).toUInt8.toNat = 128 + n.toNat :=
+        UInt8.toNat_ofNat_of_lt' (by change _ < 256; omega)
+      have ne : (128 + n.toNat).toUInt8 ≠ 255 := by intro eq; rw [eq] at cast; simp at cast; omega
+      have size : (128 + n.toNat).toUInt8.toNat - 128 = n.toNat := by omega
+      have high : (128 + n.toNat).toUInt8.toNat ≥ 128 := by omega
+      simp only [readOther,Right.read,codeByte,code,bind,StateT.bind,takeCode,ne,if_false,high,if_true,size,take,
+        pure,Option.bind_some]
+    · simp [readOther,Right.read,codeByte,code,bind,StateT.bind,takeCode,take]
 
 /-- Consume the two wire operands and charge once for the longer value.
 A scalar right operand can make its own charged bank read. -/
@@ -67,7 +73,7 @@ theorem sourceFrame (host : ReleaseMachine.Host) (os : List Nat) (off : Nat) (h 
     funext a
     apply congrArg (fun post => codeByte >>= post)
     funext sel
-    by_cases literal : sel=255 <;> simp [literal,bind_assoc]
+    by_cases literal : sel=255 <;> by_cases high : 128 ≤ sel.toNat <;> simp [literal,high,bind_assoc]
   rw [ordinary,opcode,definition]
   change FramedPolicy.finish (((ReleaseMachine.source ord dst start).bind (fun a =>
     (readOther ord a.2).bind (fun b => ((do debit (VM.units (max a.1.length b.1.length)); guard (a.1==b.1) : Op Unit) b.2)))))=_

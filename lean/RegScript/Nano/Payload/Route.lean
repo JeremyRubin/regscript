@@ -5,10 +5,10 @@ namespace RegScript.NanoBase.WalkPayload
 open CandidateProbe ControlBranch TapeWalk
 
 inductive Kind where
-  | inline | argument | reserved1 | reserved2 | read32 | compact
+  | argument | read32 | compact
 
 def Kind.code : Kind → UInt8
-  | .inline => 0 | .argument => 1 | .reserved1 => 30 | .reserved2 => 31 | .read32 => 42 | .compact => 43
+  | .argument => 1 | .read32 => 42 | .compact => 43
 
 /-- The byte selected from the admitted code passes all the ordinary,
 arithmetic, stack and hash dispatchers before entering the payload arm. -/
@@ -25,7 +25,7 @@ theorem route (s : PresentedFrame.Shape) (cs extra : Nat) (next : Handlers (Pres
   dsimp only
   intro header k
   have routes : ¬WalkArithmetic.handles kind.code.toNat ∧ ¬(44≤kind.code.toNat ∧ kind.code.toNat≤46) ∧
-      WalkOrdinary.decode kind.code.toNat=none ∧ ¬(22≤kind.code.toNat ∧ kind.code.toNat≤26) ∧ kind.code.toNat≠14 := by
+      WalkOrdinary.decode kind.code.toNat=none ∧ ¬(24≤kind.code.toNat ∧ kind.code.toNat≤26) ∧ kind.code.toNat≠14 := by
     cases kind <;> decide
   rw [TapeBytes.policy _ _ _ _ _ _ _ _ _ _ _ header k family (.inl (by cases kind <;> decide))]
   delta PresentedWalk.arms
@@ -37,6 +37,12 @@ theorem route (s : PresentedFrame.Shape) (cs extra : Nat) (next : Handlers (Pres
     rw [value,if_pos (by have := kind.code.toNat_lt;omega)]
   change eval (.word ((PresentedWalk.pins s 64 cs (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
   rw [selected _ _ k]
-  simp only [if_neg routes.2.2.2.2,WalkFields.plan,family,if_neg (by decide : ¬11=10)]
+  simp only [if_neg routes.2.2.2.2,WalkFields.plan,family]
+  change eval (.word ((PresentedWalk.pins s 64 cs (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
+  rw [selected _ _ k]
+  have other : ReleaseSliceFields.policyForm kind.code = none := by cases kind <;> rfl
+  have plain : ReleaseProduct.handles kind.code = false := by cases kind <;> decide
+  have notSize : kind.code ≠ 11 := by cases kind <;> decide
+  simp only [UInt8.ofNat_toNat,other,plain,if_neg notSize,Bool.false_eq_true,if_false,if_neg (by decide : ¬11=10)]
 
 end RegScript.NanoBase.WalkPayload

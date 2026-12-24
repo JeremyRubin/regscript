@@ -12,12 +12,15 @@ inductive Selected (r : Registers) (m : RAM) (f p left acc : Nat) (seen : Bool) 
     Option Input → Trace × RAM → Prop where
   | reject {s : Registers} {after : RAM} {j : Nat} (fuel : k ≤ j)
       (active : Active r s f) (scratch : Scratch f m after) :
-      Selected r m f p left acc seen k none ((execute rv code j 101 s).drive after)
+      Selected r m f p left acc seen k none ((execute rv code j 26 s).drive after)
+  | zero {s : Registers} {after : RAM} {j : Nat} (fuel : k ≤ j)
+      (active : Active r s f) (scratch : Scratch f m after) (clear : s 10 = 0) :
+      Selected r m f p left acc seen k none ((execute rv code j 27 s).drive after)
   | accept {s : Registers} {after : RAM} {j : Nat} {i : Input} (fuel : k ≤ j)
       (loop : Loop r s f p left acc (seen || i.participates))
       (cost : s 11 = i.contribution) (small : i.contribution ≤ blockLimit+164)
       (scratch : Scratch f m after) :
-      Selected r m f p left acc seen k (some i) ((execute rv code j 34 s).drive after)
+      Selected r m f p left acc seen k (some i) ((execute rv code j 54 s).drive after)
 
 theorem Selected.weaken {r : Registers} {m : RAM} {f p left acc j k : Nat} {seen answer run}
     (le : k ≤ j) (done : Selected r m f p left acc seen j answer run) :
@@ -25,106 +28,75 @@ theorem Selected.weaken {r : Registers} {m : RAM} {f p left acc j k : Nat} {seen
   cases done with
   | accept ge l c sm sc => exact .accept (by omega) l c sm sc
   | reject ge a sc => exact .reject (by omega) a sc
+  | zero ge a sc z => exact .zero (by omega) a sc z
 
 theorem Loop.change {r s : Registers} {f p left acc d v : Nat} {seen : Bool}
-    (loop : Loop r s f p left acc seen) (ok : d = 11 ∨ d = 15 ∨ d = 22) :
+    (loop : Loop r s f p left acc seen) (ok : d = 11 ∨ d = 12 ∨ d = 13 ∨ d = 19) :
     Loop r (put s d v) f p left acc seen := by
-  rcases ok with rfl | rfl | rfl
+  rcases ok with rfl | rfl | rfl | rfl
   all_goals
     exact ⟨loop.toActive.change (by unfold fixed; omega), loop.sum, loop.ptr, loop.block,
-      loop.count, loop.ticks, loop.flag, loop.sentinel, loop.limit, loop.cut, loop.banks⟩
+      loop.count, loop.ticks, loop.flag, loop.sentinel, loop.limit, loop.cut, loop.banks, loop.seven⟩
 
-private theorem select_step (a : Alu) (s : Registers) (k : Nat) :
-    execute a code (k+3) 86 s =
-      if s 11 ≠ s 18 then execute a code (k+2) 34 s
-      else execute a code k 34 (put s 11 (a.plus (s 22) 164)) := by rfl
+theorem Active.held {r s t : Registers} {f : Nat} (a : Active r s f) (hold : Held s t) :
+    Active r t f :=
+  ⟨(hold 2 (by decide) (by decide) rfl).trans a.sp, fun i hi hv =>
+    (hold i (by unfold fixed at hi; omega) (by unfold fixed at hi; omega) hv).trans (a.keep i hi hv)⟩
 
-theorem drive_select {r s : Registers} {m after : RAM} {f p left acc physical : Nat}
-    {seen : Bool} {i : Input} {v : Option Nat} (k : Nat)
-    (loop : Loop r s f p left acc (seen || i.participates)) (scratch : Scratch f m after)
-    (size : s 22 = physical) (limit : physical ≤ blockLimit)
-    (value : s 11 = raw v) (cap : ∀ n, v = some n → n ≤ blockLimit)
-    (cost : i.contribution = v.getD (164+physical)) :
-    Selected r m f p left acc seen k (some i) ((execute rv code (k+3) 86 s).drive after) := by
-  unfold blockLimit at limit
-  rw [select_step, loop.sentinel, value, size]
-  cases v with
-  | none =>
-    rw [if_neg (fun h => h rfl)]
-    have plus : rv.plus physical 164 = 164+physical :=
-      (Nat.mod_eq_of_lt (by omega : physical+164 < 2^64)).trans (Nat.add_comm _ _)
-    rw [plus]
-    refine .accept (Nat.le_refl _) (loop.change (by decide)) cost.symm ?_ scratch
-    rw [cost]
-    change 164+physical ≤ 4000000+164
-    omega
-  | some n =>
-    have bound := cap n rfl
-    unfold blockLimit at bound
-    rw [if_pos (by change n ≠ 2^64-1; omega)]
-    refine .accept (by omega) loop (value.trans cost.symm) ?_ scratch
-    rw [cost]
-    change n ≤ 4000000+164
-    omega
+theorem Loop.resume {r s t : Registers} {f p left acc : Nat} {seen flag : Bool}
+    (loop : Loop r s f p left acc seen) (hold : Held s t) (value : t 10 = flag.toNat) :
+    Loop r t f p left acc flag :=
+  ⟨loop.toActive.held hold, (hold 20 (by decide) (by decide) rfl).trans loop.sum,
+    fun more => (hold 21 (by decide) (by decide) rfl).trans (loop.ptr more),
+    (hold 9 (by decide) (by decide) rfl).trans loop.block,
+    (hold 18 (by decide) (by decide) rfl).trans loop.count,
+    (hold 8 (by decide) (by decide) rfl).trans loop.ticks, value,
+    (hold 23 (by decide) (by decide) rfl).trans loop.sentinel,
+    (hold 25 (by decide) (by decide) rfl).trans loop.limit,
+    (hold 26 (by decide) (by decide) rfl).trans loop.cut,
+    (hold 22 (by decide) (by decide) rfl).trans loop.banks,
+    (hold 24 (by decide) (by decide) rfl).trans loop.seven⟩
 
-private def resumed (a : Alu) (s : Registers) :=
-  put (put (put (put s 13 (a.plus (s 25) 0)) 10 (a.plus (s 24) 0)) 12
-    (a.plus (s 23) 0)) 14 (a.plus 0 1)
+private theorem mark (a : Alu) (s : Registers) (k : Nat) :
+    execute a code (k+2) 89 s = execute a code k 54 (put s 10 (a.plus 0 1)) := by rfl
 
-private theorem resume_step (a : Alu) (s : Registers) (k : Nat) :
-    execute a code (k+4) 82 s = execute a code k 86 (resumed a s) := by rfl
+private theorem defaultCost (a : Alu) (s : Registers) (k : Nat) :
+    execute a code (k+1) 88 s = execute a code k 89 (put s 11 (a.plus (s 19) 164)) := by rfl
 
-/-- A program marks the transaction as participating, including when
-its declared contribution is zero. Both reader calls can clobber all
-caller-saved registers. -/
-theorem drive_program {r s : Registers} {m after : RAM} {f p left acc physical src : Nat}
+theorem allowance {physical : Nat} (bound : physical ≤ blockLimit) :
+    rv.plus physical 164 = 164+physical :=
+  (Nat.mod_eq_of_lt (by unfold blockLimit at bound;omega : physical+164 < 2^64)).trans (Nat.add_comm _ _)
+
+/-- Reading a program commits participation even for an explicit zero.
+Only the default path adds the physical witness allowance. -/
+theorem drive_program {r s : Registers} {m : RAM} {f p left acc physical src : Nat}
     {wire : List Byte} {seen : Bool} (k : Nat)
-    (layout : Layout r f) (loop : Loop r s f p left acc seen) (count : left < 2^64)
-    (scratch : Scratch f m after) (size : s 22 = physical) (limit : physical ≤ blockLimit)
-    (safe : src < 2^64) (ptr : s 11 = src) (len : wire.length ≤ blockLimit)
-    (backed : Backed after f src wire) :
+    (layout : Layout r f) (loop : Loop r s f p left acc false)
+    (size : s 19 = physical) (limit : physical ≤ blockLimit)
+    (safe : src < 2^64) (ptr : s 11 = src) (length : s 12 = wire.length) (len : wire.length ≤ blockLimit)
+    (backed : Backed m f src wire) :
     Selected r m f p left acc seen k ((amount wire).map (Input.register physical))
-      ((execute rv code (k+100) 53 (put s 14 wire.length)).drive after) := by
-  let u := put s 14 wire.length
-  have fits (i : Nat) (hi : i = 10 ∨ i = 12 ∨ i = 13) : u i < 2^64 := by
-    rcases hi with rfl | rfl | rfl
-    · change s 10 < 2^64; exact loop.block.symm ▸ layout.fits 10
-    · change s 12 < 2^64; exact loop.count.symm ▸ count
-    · change s 13 < 2^64; exact loop.ticks.symm ▸ layout.fits 13
-  obtain ⟨j, t, final, fuel, run, hold, keep, good⟩ :=
-    drive_header (s := u) (wire := wire) (k+7) layout.room loop.sp ptr rfl fits safe
-      (by unfold blockLimit at len; omega) backed loop.cut loop.banks
-  have active : Active r t f := by
-    apply Active.call _ hold
-    unfold savedArgs u
-    repeat first | exact loop.toActive | refine Active.change ?_ (by unfold fixed; omega)
-  change Selected _ _ _ _ _ _ _ _ _ ((execute rv code (k+7+93) 53 u).drive after)
+      ((execute rv code (k+121) 72 s).drive m) := by
+  obtain ⟨j,t,after,ge,run,hold,keep,good⟩ :=
+    drive_header (k+3) layout.room loop.sp ptr length safe (by unfold blockLimit at len;omega)
+      backed loop.banks loop.sentinel loop.seven loop.limit
   rw [run]
   cases answer : amount wire with
-  | none => exact .reject (by omega) active (scratch.trans keep)
+  | none => exact .reject (by omega) (loop.toActive.held hold) keep
   | some v =>
-    obtain ⟨value, cap⟩ := good _ answer
-    change Selected _ _ _ _ _ _ _ _ (some (.register physical v)) ((execute rv code j 82 t).drive final)
-    rw [show j = j-7+3+4 by omega, resume_step]
-    let z := resumed rv t
-    have state : Loop r z f p left acc (seen || (Input.register physical v).participates) := by
-      refine ⟨?_, (hold 8 (by decide) rfl).trans loop.sum,
-        fun more => (hold 9 (by decide) rfl).trans (loop.ptr more), ?_, ?_, ?_, by cases seen <;> rfl,
-        (hold 18 (by decide) rfl).trans loop.sentinel, (hold 19 (by decide) rfl).trans loop.limit,
-        (hold 20 (by decide) rfl).trans loop.cut, (hold 21 (by decide) rfl).trans loop.banks⟩
-      · unfold z resumed
-        repeat first | exact active | refine Active.change ?_ (by unfold fixed; omega)
-      · change rv.plus (t 24) 0 = r 10
-        rw [(hold 24 (by decide) rfl).trans loop.block]
-        exact Nat.mod_eq_of_lt (layout.fits _)
-      · change rv.plus (t 23) 0 = left
-        rw [(hold 23 (by decide) rfl).trans loop.count]
-        exact Nat.mod_eq_of_lt count
-      · change rv.plus (t 25) 0 = r 13
-        rw [(hold 25 (by decide) rfl).trans loop.ticks]
-        exact Nat.mod_eq_of_lt (layout.fits _)
-    have selected := drive_select (j-7) state (scratch.trans keep)
-      ((hold 22 (by decide) rfl).trans size) limit value cap rfl
-    exact Selected.weaken (by omega) selected
+    obtain ⟨value,cap⟩ := good _ answer
+    have accept (u : Registers) (h : Held s u) (a : Nat) (le : k ≤ a)
+        (cost : u 11 = v.getD (164+physical)) (small : v.getD (164+physical) ≤ blockLimit+164) :
+        Selected r m f p left acc seen k (some (.register physical v))
+          ((execute rv code (a+2) 89 u).drive after) := by
+      rw [mark]
+      exact .accept le (loop.resume (h.put (.inl rfl)) (by cases seen <;> rfl)) cost small keep
+    rw [show j=j-3+2+1 by omega]
+    cases v with
+    | none =>
+      change Selected _ _ _ _ _ _ _ _ _ ((execute rv code (j-3+2+1) 88 t).drive after)
+      rw [defaultCost,(hold 19 (by decide) (by decide) rfl).trans size,allowance limit]
+      exact accept _ (hold.put (.inl rfl)) (j-3) (by omega) rfl (by simp;omega)
+    | some n => exact accept t hold (j-3+1) (by omega) value (by simp;have := cap n rfl;omega)
 
 end RegScript.RVReserve

@@ -37,7 +37,7 @@ def ValueInput.names (f : File) (b : BatchCursor.Storage) (t : Table) (v : Bytes
     ∃ old : Table, old.valid ∧ t.slots = old.slots ∧
       ∃ (id : Nat) (d : Descriptor) (i : Nat), old.banks[id]? = some d ∧ i < d.count ∧
         let p := borrowAt old.arena d i
-        src = (b.origin.add (4*b.slots)).add p.address ∧ n = p.len ∧ p.bytes old.arena = v
+        src = b.origin.add p.address ∧ n = p.len ∧ p.bytes old.arena = v
 
 theorem ValueInput.names.retain {f : File} {b : BatchCursor.Storage} {t u : Table} {v : Bytes}
     {x : ValueInput} (h : x.names f b t v) (same : u.slots = t.slots) : x.names f b u v := by
@@ -65,13 +65,13 @@ def File.storeInput (f : File) (b : BatchCursor.Storage) (bankBytes : Nat) (a : 
   | .buffer v => f.store b bankBytes a d forward v
   | .digest c i => f.storeDigest b bankBytes a d forward c i
   | .pointer src n =>
-    let origin := b.origin.add (4*b.slots)
+    let origin := b.origin
     let m := f.shared b bankBytes a
     let next := BankMemmove.copy m.byte (origin.add (slotStart d forward)) d.shape src n
     fun k => if k < bankBytes then BankMemmove.arena next origin k else a k
 
 theorem File.storeInput_eq (f : File) (b : BatchCursor.Storage) {bankBytes : Nat} {t : Table}
-    (valid : t.valid) (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000)
+    (valid : t.valid) (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000)
     {d : Descriptor} (member : d ∈ t.banks) {forward : Nat} (live : forward ≤ d.shape.capacity)
     {x : ValueInput} {v : Bytes} (names : x.names f b t v) (size : v.length ≤ d.shape.width) :
     f.storeInput b bankBytes t.arena d forward x = f.store b bankBytes t.arena d forward v := by
@@ -84,7 +84,7 @@ theorem File.storeInput_eq (f : File) (b : BatchCursor.Storage) {bankBytes : Nat
   | pointer p n =>
     have length := ValueInput.names_length names
     have small : n ≤ d.shape.width := Nat.le_trans (Nat.le_of_eq length) size
-    let origin := b.origin.add (4*b.slots)
+    let origin := b.origin
     have copy : BankMemmove.copy (f.shared b bankBytes t.arena).byte (origin.add (slotStart d forward))
         d.shape p n = (f.shared b bankBytes (f.store b bankBytes t.arena d forward v)).byte := by
       rcases names with ⟨r,rfl,rfl,rfl⟩ |

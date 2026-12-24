@@ -1,8 +1,8 @@
 import Std
 
 /-! Consensus arithmetic for the declared-bank leaf. Naturals represent the checked
-operand lengths and balances. Counts include the hash operation's setup; dispatch
-and operand reads are charged by the interpreter separately. -/
+operand lengths and balances. Hash operations include setup. The interpreter
+charges dispatch separately. -/
 namespace RegScript.Compute
 
 def blockLimit : Nat := 4000000
@@ -192,30 +192,112 @@ theorem read_canonical {fuel n : Nat} {wire rest : List Byte}
 
 structure Header where
   banks : Nat
+  routines : Nat
   declared : Option Nat
 deriving DecidableEq, Repr
+
+/-- The extended form starts at the otherwise compact (7,7) code.
+Its count byte follows the contribution, even for an empty main. -/
+def readCounts (h : Nat) (declared : Option Nat) (tail : List Byte) :
+    Option (Header × List Byte) := do
+  if h < 63 then return (⟨h % 8, h / 8, declared⟩, tail)
+  let n :: rest := tail | none
+  let banks := h - 63
+  guard (banks ≥ 8 ∨ n.val ≥ 8 ∨ (banks = 7 ∧ n.val = 7))
+  return (⟨banks, n.val, declared⟩, rest)
 
 def readHeader : List Byte → Option (Header × List Byte)
   | [] => none
   | byte :: tail => do
-    let banks := byte.val % 128
-    if banks > 64 then none else
-      if byte.val < 128 then
-        if tail.isEmpty then none else some (⟨banks, none⟩, tail)
-      else do
-        let (amount, rest) ← readUleb 4 tail
-        if amount > blockLimit || rest.isEmpty then none else some (⟨banks, some amount⟩, rest)
+    let h := byte.val % 128
+    if byte.val < 128 then readCounts h none tail
+    else
+      let (amount, rest) ← readUleb 4 tail
+      if amount > blockLimit then none else readCounts h (some amount) rest
 
-theorem default_header {banks : Nat} (hb : banks ≤ 64) (firstDir : Byte) (tail : List Byte) :
-    readHeader (⟨banks, by omega⟩ :: firstDir :: tail) = some (⟨banks, none⟩, firstDir :: tail) := by
-  simp [readHeader, Nat.mod_eq_of_lt (show banks < 128 by omega), hb, show banks < 128 by omega]
+def countCode (banks routines : Nat) :=
+  if banks < 8 ∧ routines < 8 ∧ (banks ≠ 7 ∨ routines ≠ 7) then banks + 8 * routines
+  else 63 + banks
+
+theorem countCode_lt {banks routines : Nat} (hb : banks ≤ 64) :
+    countCode banks routines < 128 := by
+  unfold countCode
+  split <;> omega
+
+def countTail (banks : Nat) (routines : Byte) (tail : List Byte) :=
+  if countCode banks routines.val < 63 then tail else routines :: tail
+
+theorem read_counts_encode (banks : Nat) (routines : Byte) (declared : Option Nat) (tail : List Byte) :
+    readCounts (countCode banks routines.val) declared (countTail banks routines tail) =
+      some (⟨banks, routines.val, declared⟩, tail) := by
+  unfold countTail countCode
+  split
+  · have compact : banks + 8 * routines.val < 63 := by omega
+    simp [readCounts, compact, show (banks + 8 * routines.val) % 8 = banks by omega,
+      show (banks + 8 * routines.val) / 8 = routines.val by omega]
+  · have extended : banks ≥ 8 ∨ routines.val ≥ 8 ∨ (banks = 7 ∧ routines.val = 7) := by omega
+    simp [readCounts, show ¬63 + banks < 63 by omega, extended, guard]
+
+theorem default_header {banks : Nat} (hb : banks ≤ 64) (routines : Byte) (tail : List Byte) :
+    readHeader (⟨countCode banks routines.val, by have := countCode_lt (routines := routines.val) hb; omega⟩ ::
+      countTail banks routines tail) = some (⟨banks, routines.val, none⟩, tail) := by
+  have small := countCode_lt (routines := routines.val) hb
+  simp [readHeader, small, Nat.mod_eq_of_lt small, read_counts_encode]
 
 theorem declared_header {banks amount : Nat} (hb : banks ≤ 64) (ha : amount ≤ blockLimit)
-    (firstDir : Byte) (tail : List Byte) :
-    readHeader (⟨128 + banks, by omega⟩ :: (uleb amount ++ firstDir :: tail)) =
-      some (⟨banks, some amount⟩, firstDir :: tail) := by
+    (routines : Byte) (tail : List Byte) :
+    readHeader (⟨128 + countCode banks routines.val, by have := countCode_lt (routines := routines.val) hb; omega⟩ ::
+      (uleb amount ++ countTail banks routines tail)) =
+      some (⟨banks, routines.val, some amount⟩, tail) := by
   have fits : amount < 128 ^ 4 := by unfold blockLimit at ha; omega
-  have bank : (128 + banks) % 128 = banks := by omega
-  simp [readHeader, bank, hb, read_encode 4 amount (firstDir :: tail) fits (by decide), Nat.not_lt_of_ge ha]
+  have small := countCode_lt (routines := routines.val) hb
+  have code : (128 + countCode banks routines.val) % 128 = countCode banks routines.val := by omega
+  simp [readHeader, code, show ¬128 + countCode banks routines.val < 128 by omega, read_encode 4 amount (countTail banks routines tail) fits (by decide),
+    Nat.not_lt_of_ge ha, read_counts_encode]
+
+theorem counts_valid {code : Nat} {declared : Option Nat} {wire tail : List Byte} {hd : Header}
+    (small : code < 128) (ok : readCounts code declared wire = some (hd, tail)) :
+    hd.banks ≤ 64 ∧ hd.routines ≤ 255 ∧ hd.declared = declared ∧
+      countCode hd.banks hd.routines = code ∧ tail.length ≤ wire.length := by
+  unfold readCounts at ok
+  split at ok
+  · cases ok
+    simp only [countCode]
+    split <;> simp only [true_and] <;> omega
+  · cases wire with
+    | nil => contradiction
+    | cons n rest =>
+      simp [guard, failure] at ok
+      split at ok
+      · obtain ⟨rfl,rfl⟩ := ok
+        have := n.isLt
+        simp only [countCode, List.length_cons]
+        split <;> simp only [true_and] <;> omega
+      · contradiction
+
+theorem header_valid {wire tail : List Byte} {hd : Header}
+    (ok : readHeader wire = some (hd, tail)) :
+    hd.banks ≤ 64 ∧ hd.routines ≤ 255 ∧ (∀ n ∈ hd.declared, n ≤ blockLimit) ∧
+      tail.length < wire.length := by
+  cases wire with
+  | nil => contradiction
+  | cons b bs =>
+    have small : b.val % 128 < 128 := Nat.mod_lt _ (by decide)
+    rw [readHeader] at ok
+    dsimp only at ok
+    split at ok
+    · obtain ⟨banks, routines, decl, _, suffix⟩ := counts_valid small ok
+      exact ⟨banks,routines,by simp [decl],Nat.lt_succ_of_le suffix⟩
+    · simp only [bind, Option.bind_eq_some_iff] at ok
+      obtain ⟨⟨n,t⟩,read,head⟩ := ok
+      split at head
+      · contradiction
+      next allowed =>
+        obtain ⟨banks, routines, decl, _, suffix⟩ := counts_valid small head
+        have shorter : t.length ≤ bs.length := by
+          rw [read_canonical read, List.length_append]
+          omega
+        exact ⟨banks,routines,by simp [decl, Nat.le_of_not_gt allowed],
+          Nat.lt_succ_of_le (Nat.le_trans suffix shorter)⟩
 
 end RegScript.Compute

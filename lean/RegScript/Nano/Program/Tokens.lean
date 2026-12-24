@@ -1,3 +1,4 @@
+import RegScript.ReleasePartitions
 import RegScript.Nano.Program.CompiledScan
 
 namespace RegScript.NanoBase.ProgramTokens
@@ -21,7 +22,7 @@ def token (h : UInt8) (tail : Bytes) : Option ReleaseControl.Frame → Token
   | some (.ordinary (.loop last body _)) => .loop last body.length
   | some (.ordinary (.branch cond size yes no _)) => .branch cond size yes.length no.length
 
-def source (d : Directory) (mode : Bool) (wire : Bytes) : Reader := fun start len loops =>
+def source (d : Directory) (mode : Option Nat) (wire : Bytes) : Reader := fun start len loops =>
   match (wire.drop start).take len with
   | [] => .invalid
   | h::tail => token h tail (CompiledScan.read d mode loops h tail)
@@ -32,7 +33,7 @@ def range (read : Reader) (mode : Bool) : Nat → Nat → Nat → Depth → List
   | fuel+1,start,n+1,depth,rev =>
     match read start (n+1) depth.loops with
     | .invalid => .invalid
-    | .marker => if mode then .invalid else .success
+    | .marker => .success
     | .atom w a => range read mode fuel (start+w) (n+1-w) depth (.atom start a::rev)
     | .loop last size =>
       if depth.loops≥RoutineDepth.repeatLimit then .invalid else
@@ -53,47 +54,15 @@ private def parts (bs : Bytes) : ReleaseControl.Frame → Prop
   | .ordinary f => f.partitions bs
   | .special _ r => r <:+ bs
 
-private theorem fixed (m : Nat) (bs : Bytes) (f : Wire.Frame) (h : Wire.fixed m bs=some f) : f.partitions bs := by
-  simp [Wire.fixed,Wire.span,Option.bind_eq_some_iff] at h
-  obtain ⟨pre,r,ho,rfl⟩ := h
-  obtain ⟨_,rfl,rfl⟩ := ho
-  exact (List.take_append_drop ..).symm
-
-private theorem partition (d : Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : Bytes) (f : ReleaseControl.Frame)
+private theorem partition (d : Directory) (mode : Option Nat) (loops : Nat) (h : UInt8) (bs : Bytes) (f : ReleaseControl.Frame)
     (ok : CompiledScan.read d mode loops h bs=some f) : parts bs f := by
   rw [CompiledScan.read_eq,Scanner.frame_eq] at ok
-  by_cases family : h.toNat/16=11
-  · cases bs with
-    | nil => simp [ReleaseControl.frame,family] at ok
-    | cons k rest =>
-      simp only [ReleaseControl.frame,family,bne_self_eq_false,Bool.false_eq_true,if_false] at ok
-      split at ok
-      · cases ok
-        trivial
-      split at ok
-      · simp only [bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq] at ok
-        obtain ⟨_,_,b,r,rawOK,rfl⟩ := ok
-        exact (ReleaseBatch.read_suffix rawOK).trans (List.suffix_cons k rest)
-      split at ok
-      · simp only [bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq] at ok
-        obtain ⟨_,_,id,r,field,_,_,rfl⟩ := ok
-        exact (ReleaseBatch.u32_suffix field).trans (List.suffix_cons k rest)
-      split at ok
-      · rw [← BankFrame.read_eq,BankFrame.read] at ok
-        obtain ⟨out,_,rfl⟩ := Option.map_eq_some_iff.mp ok
-        exact (List.drop_suffix _ _).trans (List.suffix_cons k rest)
-      simp only [bind,Option.bind_eq_some_iff,pure,Option.some.injEq] at ok
-      obtain ⟨wf,hf,rfl⟩ := ok
-      unfold ReleaseControl.policy at hf
-      split at hf
-      · exact fixed _ _ _ hf
-      · apply Wire.frame_partitions h (k::rest) wf
-        simpa [Wire.frame,family] using hf
-  · simp [ReleaseControl.frame,family,Option.bind_eq_some_iff] at ok
-    obtain ⟨wf,hf,rfl⟩ := ok
-    exact Wire.frame_partitions h bs wf hf
+  have bounds := ReleaseControl.frame_parts _ _ _ _ _ _ ok
+  cases f with
+  | ordinary => exact bounds
+  | special a r => exact ⟨_,bounds.symm⟩
 
-theorem special_suffix (d : Directory) (mode : Bool) (loops : Nat) (h : UInt8) (tail : Bytes) (a : Atom) (rest : Bytes)
+theorem special_suffix (d : Directory) (mode : Option Nat) (loops : Nat) (h : UInt8) (tail : Bytes) (a : Atom) (rest : Bytes)
     (read : Scanner.frame d mode loops h tail = some (.special a rest)) : rest <:+ tail :=
   partition d mode loops h tail (.special a rest) ((congrFun (congrFun (congrFun (congrFun (congrFun
     CompiledScan.read_eq d) mode) loops) h) tail).trans read)
@@ -104,7 +73,7 @@ def Token.fits (len : Nat) : Token → Prop
   | .loop _ n => 3+n≤len
   | .branch _ h y n => 0<h ∧ h+y+n≤len
 
-theorem source_fits (d : Directory) (mode : Bool) (wire : Bytes) (start len loops : Nat) :
+theorem source_fits (d : Directory) (mode : Option Nat) (wire : Bytes) (start len loops : Nat) :
     (source d mode wire start len loops).fits len := by
   unfold source
   have limit : ((wire.drop start).take len).length≤len := by simp; omega
@@ -156,9 +125,9 @@ theorem At.child {wire s : Bytes} {start : Nat} (atS : At wire start s)
   obtain ⟨pre,post,rfl,rfl⟩ := atS
   exact ⟨pre++a,rest++post,by simp,by simp [h,List.append_assoc]⟩
 
-private theorem anchored (d : Directory) (mode : Bool) (wire : Bytes) (fuel start : Nat) (s : Bytes)
+private theorem anchored (d : Directory) (mode : Option Nat) (wire : Bytes) (fuel start : Nat) (s : Bytes)
     (depth : Depth) (rev : List Instr) (anchor : At wire start s) :
-    range (source d mode wire) mode fuel start s.length depth rev =
+    range (source d mode wire) mode.isSome fuel start s.length depth rev =
       ReleaseControl.scanRange d mode fuel start depth s rev CompiledScan.read := by
   induction fuel generalizing start s depth rev with
   | zero => cases s <;> rfl
@@ -223,9 +192,9 @@ private theorem anchored (d : Directory) (mode : Bool) (wire : Bytes) (fuel star
 
 /-- Directory offsets are byte positions in a shared backing program.
 Each arm and nested operand is limited to its selected interval. -/
-theorem window_eq (d : Directory) (mode : Bool) (wire : Bytes) (start len : Nat)
+theorem window_eq (d : Directory) (mode : Option Nat) (wire : Bytes) (start len : Nat)
     (room : start+len≤wire.length) :
-    range (source d mode wire) mode len start len ⟨0,0⟩ [] =
+    range (source d mode wire) mode.isSome len start len ⟨0,0⟩ [] =
       ReleaseControl.scanRange d mode len start ⟨0,0⟩ ((wire.drop start).take len) [] Scanner.frame := by
   let segment := (wire.drop start).take len
   have fit : segment.length=len := by simp [segment,Nat.min_eq_left (by omega : len≤wire.length-start)]
@@ -235,10 +204,10 @@ theorem window_eq (d : Directory) (mode : Bool) (wire : Bytes) (start len : Nat)
     · simp only [segment,List.append_assoc,List.take_append_drop]
   simpa only [fit,CompiledScan.read_eq] using anchored d mode wire len start segment ⟨0,0⟩ [] anchoredAt
 
-def scan (d : Directory) (mode : Bool) (wire : Bytes) : Parsed :=
-  range (source d mode wire) mode wire.length 0 wire.length ⟨0,0⟩ []
+def scan (d : Directory) (mode : Option Nat) (wire : Bytes) : Parsed :=
+  range (source d mode wire) mode.isSome wire.length 0 wire.length ⟨0,0⟩ []
 
-theorem scan_eq (d : Directory) (mode : Bool) (wire : Bytes) :
+theorem scan_eq (d : Directory) (mode : Option Nat) (wire : Bytes) :
     scan d mode wire = ReleaseControl.scan d mode wire Scanner.frame := by
   have h := anchored d mode wire wire.length 0 wire ⟨0,0⟩ [] ⟨[],[],rfl,by simp⟩
   simpa only [scan,ReleaseControl.scan,CompiledScan.read_eq] using h

@@ -1,5 +1,5 @@
 import RegScript.CPolicyFrame
-import RegScript.Nano.Batch.Record
+import RegScript.Nano.Program.ScheduleGrammar
 import RegScript.Nano.Encoding.Wire
 import RegScript.Nano.Encoding.Uleb
 import RegScript.Nano.Control.CallFrame
@@ -20,8 +20,6 @@ inductive Route where
 
 private def kindRoute (k : Nat) : Route :=
   if ReleaseControl.policyMarker k then .marker
-  else if k = 62 then .batch
-  else if k = 63 then .call
   else if 64 ≤ k && k ≤ 166 then .bank
   else .policy
 
@@ -35,11 +33,14 @@ private def kindReg (i : Fin 8) : Fin 22 := ⟨8+i, by omega⟩
 private def policyBody : Body 22 :=
   select (byteBits kindReg) 0 (fun k => emit (kindRoute k))
 
-/-- Family B is the bit pattern 1011 in header bits 7..4. An ordinary
-header can finish dispatch without a second byte. -/
+private def headerReg (i : Fin 8) : Fin 22 := ⟨i.val,by omega⟩
+
 def dispatch : Body 22 :=
-  let ordinary := emit .ordinary
-  .branch 7 (.branch 6 ordinary (.branch 5 (.branch 4 policyBody ordinary) ordinary)) ordinary
+  select (byteBits headerReg) 0 fun h =>
+    if h = 0x5c ∨ h = 0x5e then emit .call
+    else if h = 0x5d then emit .batch
+    else if h/16 = 11 then policyBody
+    else emit .ordinary
 
 private def inputs (h k : UInt8) : Frame 22 := fun i =>
   if i.val < 8 then h.toBitVec.getLsbD i else
@@ -63,75 +64,88 @@ private theorem policy_eq (h k : UInt8) :
   simp [kindReg, inputs, show ¬8+i.val < 8 by omega, show 8+i.val < 16 by omega]
 
 theorem route_eq (h k : UInt8) :
-    route h k = if h.toNat/16 = 11 then kindRoute k.toNat else .ordinary := by
-  have nibble : ∀ b : Fin 256, (b.val.toUInt8.toBitVec.getLsbD 7 &&
-      !b.val.toUInt8.toBitVec.getLsbD 6 && b.val.toUInt8.toBitVec.getLsbD 5 &&
-      b.val.toUInt8.toBitVec.getLsbD 4) = decide (b.val/16 = 11) := by decide +kernel
-  have bits := nibble h.toFin
-  have same : h.toFin.val.toUInt8 = h := by simp
-  rw [same] at bits
-  change _ = decide (h.toNat / 16 = 11) at bits
-  have decode : run dispatch (inputs h k) =
-      run (emit (if h.toNat/16 = 11 then kindRoute k.toNat else .ordinary)) (inputs h k) := by
-    unfold dispatch
-    simp only [run]
-    change (if h.toBitVec.getLsbD 7 then
-      (if h.toBitVec.getLsbD 6 then _ else
-        (if h.toBitVec.getLsbD 5 then (if h.toBitVec.getLsbD 4 then _ else _) else _))
-      else _) = _
-    rw [policy_eq]
-    have choose : (if h.toNat/16 = 11 then kindRoute k.toNat else Route.ordinary) =
-        (if h.toBitVec.getLsbD 7 && !h.toBitVec.getLsbD 6 &&
-            h.toBitVec.getLsbD 5 && h.toBitVec.getLsbD 4
-         then kindRoute k.toNat else .ordinary) := by rw [bits]; simp
-    rw [choose]
-    cases h.toBitVec.getLsbD 7 <;> cases h.toBitVec.getLsbD 6 <;>
-      cases h.toBitVec.getLsbD 5 <;> cases h.toBitVec.getLsbD 4 <;> rfl
-  unfold route
-  rw [decode, finish]
+    route h k = if h = 0x5c ∨ h = 0x5e then .call else if h = 0x5d then .batch
+      else if h.toNat/16 = 11 then kindRoute k.toNat else .ordinary := by
+  have encoded : ∀ i, inputs h k (headerReg i) = h.toBitVec.getLsbD i := by
+    intro i
+    simp [inputs,headerReg,i.isLt]
+  unfold route dispatch
+  rw [select_byte _ _ _ encoded]
+  have call : h.toNat = 0x5c ↔ h = 0x5c := by rw [← UInt8.toNat_inj]; rfl
+  have batch : h.toNat = 0x5d ↔ h = 0x5d := by rw [← UInt8.toNat_inj]; rfl
+  have restore : h.toNat = 0x5e ↔ h = 0x5e := by rw [← UInt8.toNat_inj]; rfl
+  simp only [call,batch,restore]
+  split
+  · exact finish _ _ _
+  split
+  · exact finish _ _ _
+  split
+  · rw [policy_eq,finish]
+  · exact finish _ _ _
 
-/-- Only a policy-family header consumes a kind byte. In particular a
-one-byte SUCCESS marker is complete at the end of the enclosing range. -/
-def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
+private def conditional (args : Bytes) : Option Wire.Frame := do
+  let cond :: sizes := args | none
+  let (t, sizes) ← Compact.read sizes
+  let (f, bodies) ← Compact.read sizes
+  let (yes, rest) ← Framing.span t bodies
+  let (no, rest) ← Framing.span f rest
+  return .branch cond (2 + Wire.compactWidth t + Wire.compactWidth f) yes no rest
+
+private theorem conditional_eq (args : Bytes) : conditional args = ReleaseControl.branch args := by
+  simp only [conditional,ReleaseControl.branch,Compact.read_eq,Framing.span_eq]
+  rfl
+
+def frame (d : Directory) (definition : Option Nat) (_loops : Nat) (h : UInt8)
     (tail : Bytes) : Option ReleaseControl.Frame := do
+  if byteEq h 0x53 then return .ordinary (← conditional tail)
+  if h.toNat / 16 = 1 then return .ordinary (← ReleaseHashFields.frame tail)
+  if h.toNat / 16 = 2 then return .ordinary (← ReleaseConstantFields.frame tail)
+  if h.toNat / 16 = 9 then return .ordinary (← Wire.fixed 3 tail)
+  if h.toNat / 16 = 10 then return .ordinary (← ReleaseReductionFields.frame tail)
+  if h.toNat / 16 = 12 then return .ordinary (← ReleaseEqualFields.frame h tail)
+  if h.toNat / 16 = 3 then return .ordinary (← ReleaseSliceFields.frame .short [] tail)
   let k := tail.headD 0
   match route h k with
-  | .ordinary => return .ordinary (← Framing.ordinary h tail)
+  | .ordinary =>
+    if h.toNat / 16 = 5 ∧ h ≠ 0x50 then return .ordinary (← ReleaseEffectFields.control h tail)
+    return .ordinary (← Framing.ordinary h tail)
+  | .call => CallFrame.read d definition (h == 0x5e) tail
+  | .batch =>
+    match ← ScheduleGrammar.read (arities d) d.cursorBanks (callMarker d definition) tail with
+    | .marker => return .ordinary .success
+    | .parsed b rest => return .special (.batch b) rest
   | next =>
     let _ :: rest := tail | none
-    let dst := h.toNat % 16
     match next with
-    | .ordinary => none
     | .marker => some (.ordinary .success)
-    | .batch =>
-      guard (dst = 0 ∧ !definition ∧ Arithmetic.lt loops RoutineDepth.repeatLimit)
-      let (b, rest) ← BatchRecord.scan d.routines.length d.banks.length (Arithmetic.sub 520000 d.bankBytes) rest
-      return .special (.batch b) rest
-    | .call => CallFrame.read d.routines.length definition h rest
-    | .bank => BankFrame.read h k rest
-    | .policy =>
-      return .ordinary (← Framing.policy h k rest)
-
-@[local simp] private theorem zeroKind : ReleaseControl.policyMarker 0=false := rfl
+    | .bank => BankFrame.read d.cursorBanks h k rest
+    | .policy => return .ordinary (← Framing.policy h k rest)
+    | _ => none
 
 theorem frame_eq : frame = ReleaseControl.frame := by
   funext d definition loops h tail
+  by_cases cond : h = 0x53
+  · subst h; simp [frame,ReleaseControl.frame,byteEq_eq,conditional_eq]
+  by_cases call : h = 0x5c ∨ h = 0x5e
+  · rcases call with rfl | rfl <;>
+      simp [frame,byteEq_eq,route_eq,CallFrame.read_eq,ReleaseControl.frame]
+  by_cases batch : h = 0x5d
+  · subst h
+    simp [frame,byteEq_eq,route_eq,ReleaseControl.frame,ReleaseControl.batchFrame,ScheduleGrammar.read_eq]
+    congr 1
+  simp only [not_or] at call
   by_cases fam : h.toNat / 16 = 11
-  · have zero : h.toNat%16=0 ↔ h=176 := by rw [← UInt8.toNat_inj]; change _ ↔ h.toNat=176; omega
-    cases tail with
-    | nil =>
-      simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame]
+  · cases tail with
+    | nil => simp [frame,byteEq_eq,cond,route_eq,call,batch,fam,kindRoute,ReleaseControl.frame,policyMarker]
     | cons k rest =>
-      by_cases marker : ReleaseControl.policyMarker k.toNat = true
-      · simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, marker]
-      · by_cases batch : k.toNat = 62 <;> by_cases call : k.toNat = 63 <;>
-          by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 166 <;>
-          cases definition <;>
-          simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame,
-            marker, batch, call, bank, guard, zero, CallFrame.read_operands, Framing.policy_eq, BankFrame.read_eq, BatchRecord.scan_eq]
-  · simp [frame, route_eq, ReleaseControl.frame, fam, Framing.ordinary_eq _ _ fam]
+      by_cases marker : ReleaseControl.policyMarker k.toNat = true <;>
+        by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 166 <;>
+        simp [frame,byteEq_eq,cond,route_eq,call,batch,fam,kindRoute,ReleaseControl.frame,marker,bank,
+          Framing.policy_eq,BankFrame.read_eq]
+  · by_cases hash : h.toNat / 16 = 1 <;> by_cases constant : h.toNat / 16 = 2 <;> by_cases slice : h.toNat / 16 = 3 <;>
+      simp [frame,byteEq_eq,cond,route_eq,call,batch,ReleaseControl.frame,fam,hash,constant,slice,Framing.ordinary_eq _ _ fam]
 
-def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=
+def scan (d : Directory) (definition : Option Nat) (wire : Bytes) : Parsed :=
   scanRange d definition wire.length 0 ⟨0,0⟩ wire [] frame
 
 theorem scan_eq : scan = fun d mode wire => ReleaseControl.scan d mode wire := by

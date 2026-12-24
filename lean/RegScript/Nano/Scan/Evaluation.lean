@@ -46,11 +46,11 @@ private theorem choose_eq (layout : Layout k n) (f : Frame k) (g : Frame n) (h :
   exact congrFun h i
 
 private def records (d : Directory) (live : Bytes) (backing : Thunk Bytes) : ProgramTokens.Reader := fun pc len loops =>
-  if pc+len≤live.length then ProgramTokens.source d false live pc len loops
-  else ProgramTokens.source d false backing.get pc len loops
+  if pc+len≤live.length then ProgramTokens.source d none live pc len loops
+  else ProgramTokens.source d none backing.get pc len loops
 
 private theorem records_eq (d : Directory) (live : Bytes) (backing : Thunk Bytes) (pref : backing.get.take live.length=live) :
-    records d live backing=ProgramTokens.source d false backing.get := by
+    records d live backing=ProgramTokens.source d none backing.get := by
   funext pc len loops
   dsimp only [records]
   split
@@ -63,13 +63,13 @@ private def pins (s : PresentedFrame.Shape) (a : Frame (PresentedAdmission.size 
   let reader := records d live (Thunk.mk fun _ => (registers s a).bytes.toList)
   match choose (retained s) a j with
   | some v => some v
-  | none => choose (table s) (ProgramFrame.checkedFrame (PresentedDirectory.capacity s) reader false early) j
+  | none => if early then (if j=earlyPin s then some true else none) else choose (table s) (ProgramFrame.checkedFrame (PresentedDirectory.capacity s) reader false early) j
 
 /-- The main scan and each definition are checked first. The physical
 table is materialized per queried pin from these same admitted bytes. -/
 def evaluate (s : PresentedFrame.Shape) (live : Bytes) (p : DirectorySpans.Plan) (f : Frame (PresentedScan.size s)) :=
   let d := p.materialize (live.map UInt8.toFin)
-  let answer := (d.routines.mapM (ReleaseControl.routine d)).bind fun _ => ProgramFrame.accepted (ReleaseControl.scan d false d.main)
+  let answer := ScanDefinitions.decision d
   let slow := Thunk.mk fun _ => run (intervals s (List.finRange (min (PresentedDirectory.capacity s) 255))) f
   predicted slow answer (pins s ((retained s).get f) live d)
 
@@ -98,7 +98,15 @@ theorem evaluate_eq (s : PresentedFrame.Shape) (live : Bytes) (p : DirectorySpan
   · rename_i v chosen
     cases found
     exact choose_eq _ _ _ h.2 _ _ chosen
-  · rw [records_eq d live (Thunk.mk fun _ => st.bytes.toList) pref] at found
-    exact choose_eq _ _ _ h.1 _ _ found
+  · cases early with
+    | true =>
+      simp only [if_true] at found
+      split at found
+      · rename_i eq;cases found;rw [eq];exact h.stop
+      · contradiction
+    | false =>
+      simp only [Bool.false_eq_true,if_false] at found
+      rw [records_eq d live (Thunk.mk fun _ => st.bytes.toList) pref] at found
+      exact choose_eq _ _ _ h.1 _ _ found
 
 end RegScript.NanoBase.MountedDirectory

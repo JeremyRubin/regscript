@@ -88,9 +88,12 @@ of serialized witness. Assembly errors identify the source line.
 Select **Debug script** to pause before the first instruction. **Step** runs
 the highlighted instruction and shows the registers, memory regions, witness bytes
 read, and remaining budget. **Back** revisits the previous step, which can
-be another visit to the same line inside a loop. **Finish** runs the rest
-of the example. Expand a register value to see all its bytes. Each memory region
-shows how many entries it holds and up to its three newest entries.
+be another visit to the same line inside a loop. **Run 1/s** advances one
+step per second until you select **Pause** or execution ends. **Finish** runs
+the rest of the example immediately. Expand a register value to see all its
+bytes. Each memory region shows its live count, the ages of any
+[cursors](editor/reference.md#remember-an-age-with-a-cursor) declared on it
+and up to its three newest entries.
 
 The debugger replays the C verifier to revisit a step. Changing the program,
 witness, or transaction closes the current debugging session.
@@ -149,7 +152,7 @@ available alongside it under the same group. Simplicity has no measured
 Stwo witness. For GSR the 139,129-byte pinned program yields a 15,271-byte
 compact item, including three schedule bytes. This projects the compression
 size without checking GSR execution reads.
-[Stwo study and replay](../studies/stark/zstd16/README.md#why-the-batched-verifier-got-smaller)
+[Stwo study and replay](../studies/stark/zstd16/README.md#packed-stwo-replay)
 
 In GSR, `OP_MACRO` stores a body once and `OP_CALLMACRO` calls it by index.
 `N * [ ... ]` repeats code at assembly time. SimplicityHL uses `for_while`

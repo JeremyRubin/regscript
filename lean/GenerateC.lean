@@ -20,6 +20,7 @@ import RegScript.OperandPrograms
 import RegScript.OutputPrograms
 import RegScript.Verifier.Programs.Policy
 import RegScript.ReaderPrinter
+import RegScript.Verifier.Programs.Reduction
 import RegScript.Verifier.Programs.Routine
 import RegScript.Verifier.Programs.Stack
 import RegScript.Verifier.Programs.Value
@@ -63,8 +64,8 @@ def main (args : List String) : IO Unit := do
     throw <| IO.userError "Usage: lake exe generate_c [--check]"
   let files := [
     ("../interpreter/internal.h", [("units", unitsC), ("debit", debitC)]),
-    ("../interpreter/verify.c", Verifier.regions Verifier.Walk.programs ++
-      Verifier.regions Verifier.Routine.programs ++ Verifier.regions Verifier.Batch.programs ++
+    ("../interpreter/verify.c", Verifier.regions Verifier.Walk.sourcePrograms ++
+      Verifier.regions Verifier.Routine.programs ++ Verifier.regions Verifier.Batch.sourcePrograms ++
       [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)]),
     ("../interpreter/workspace.c", Verifier.regions Verifier.Workspace.programs),
     ("../interpreter/memory.c", Verifier.regions Verifier.Stack.programs ++ [
@@ -73,12 +74,16 @@ def main (args : List String) : IO Unit := do
       ("rs_source", rsSourceC), ("rs_operand", rsOperandC), ("write_cell", writeCellC),
       ("push", pushC), ("rs_write_value", rsWriteValueC), ("append_segment", appendSegmentC),
       ("rs_segments", rsSegmentsC),
+      ("rs_segment_list", rsSegmentListC),
       ("deque_index", dequeIndexC), ("deque_slot", dequeSlotC), ("deque_value", dequeValueC),
       ("deque_store", dequeStoreC), ("deque_push", dequePushC), ("deque_pop", dequePopC),
       ("rs_deque_peek", rsDequePeekC), ("deque_read", dequeReadC), ("deque_source", dequeSourceC),
       ("deque_age", dequeAgeC), ("rs_deque_op", rsDequeOpC)]),
     ("../interpreter/values.c", Verifier.regions Verifier.Value.programs),
     ("../interpreter/policy.c", Verifier.regions Verifier.Policy.programs),
+    ("../interpreter/packed.h", Verifier.regions [Verifier.Walk.rsDirectoryHeader, Verifier.Batch.directory.ranges] ++
+      Verifier.regions Verifier.Value.headerPrograms ++
+      Verifier.regions Verifier.Policy.headerPrograms ++ Verifier.Reduction.regions),
     ("../interpreter/hash.c", Pricing.regions ++ Verifier.regions Verifier.Hash.programs),
     ("../p2mr-program-compression/z16.c", [
       ("take", zstdTakeC), ("le16", le16C), ("le32", le32C), ("floor_log2", floorLog2C),

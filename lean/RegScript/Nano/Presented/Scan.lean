@@ -20,7 +20,9 @@ def ports (s : PresentedFrame.Shape) : ScanMachine.Ports (cap s) (inputs s) wher
   program i j := (data s).pin ⟨8*i.val+j.val,by have := i.isLt; have := j.isLt; omega⟩
   banks := (word s DirectoryMachine.banks).pin
   routines := (word s DirectoryMachine.routines).pin
-  used := (word s DirectoryMachine.arena).pin
+  cursors i := (word s (DirectoryMachine.bankRow i 4)).pin
+  arities i := (word s (DirectoryMachine.arityRow i)).pin
+  starts i := (word s (DirectoryMachine.routineRow i 0)).pin
   mode := mode s
 
 inductive Segment where
@@ -36,6 +38,10 @@ def Segment.extent : Segment → DirectoryMachine.Row
   | .routine i => DirectoryMachine.routineRow i 1
 
 def Segment.definition : Segment → Bool | .main => false | .routine _ => true
+
+/-- Each alias scans from the stored body's address. -/
+def Segment.mode (seg : Segment) (pc : Nat) : Option Nat :=
+  if seg.definition then some pc else none
 
 abbrev host (s : PresentedFrame.Shape) := ScanMachine.caller (cap s) (inputs s)
 def receipt (s : PresentedFrame.Shape) := ((host s).inside (admission s)).inside (PresentedAdmission.receipt s)
@@ -81,20 +87,21 @@ def window (s : PresentedFrame.Shape) (seg : Segment) : Body (size s) :=
 
 abbrev Indices (s : PresentedFrame.Shape) := Fin (min (cap s) 255)
 
-def checkRoutine (s : PresentedFrame.Shape) (i : Indices s) : Body (size s) :=
-  let count := fun j => (host s).pin ((word s DirectoryMachine.routines).pin j)
-  DirectoryCode.greater count i.val (window s (.routine (i.castLE (Nat.min_le_right ..)))) .skip 32 (Nat.le_refl _)
-
-def intervals (s : PresentedFrame.Shape) (indices : List (Indices s)) : Body (size s) :=
-  (indices.map (checkRoutine s)).foldr Body.seq (window s .main)
-
-/-- Check every declared definition before scanning main. The source
-word controls each bounded call, so undeclared rows are never read. -/
-def body (s : PresentedFrame.Shape) : Body (size s) :=
-  (prepare s).seq (intervals s (List.finRange (min (cap s) 255)))
-
 def earlyPin (s : PresentedFrame.Shape) : Fin (size s) :=
   ((ScanMachine.tape (cap s) (inputs s)).inside (RecordTape.table (cap s))).pin (ProgramFrame.stopPin (cap s))
+
+def intervals (s : PresentedFrame.Shape) : List (Indices s) → Body (size s)
+  | [] => window s .main
+  | i::is =>
+    let count := fun j => (host s).pin ((word s DirectoryMachine.routines).pin j)
+    let check := window s (.routine (i.castLE (Nat.min_le_right ..)))
+    let active := DirectoryCode.greater count i.val check (.literal (earlyPin s) false) 32 (Nat.le_refl _)
+    active.seq (.branch (earlyPin s) .skip (intervals s is))
+
+/-- Only declared rows are read. A marker stops the directory scan
+before any later routine or main can change the outcome. -/
+def body (s : PresentedFrame.Shape) : Body (size s) :=
+  (prepare s).seq (intervals s (List.finRange (min (cap s) 255)))
 
 /-- Early SUCCESS keeps the pooled entry/directory receipt. Other
 successfully scanned mains pass control to the supplied execution body. -/

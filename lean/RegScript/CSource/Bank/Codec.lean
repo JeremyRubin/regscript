@@ -13,8 +13,9 @@ private def byteStore : Tree → Option (Nat × Tree)
   | _ => none
 
 private def layout : Tree → Option SlotCodec
-  | .node _ [_,_,_,_,.node "CompoundStmt" [_,_,_,.node "IfStmt" [_,.node "CompoundStmt" [
-      lo,hi,.node "CompoundAssignOperator +=:uint8_t *" [_,header]]],_,_]] => do
+  | .node _ [_,_,_,_,.node "CompoundStmt" [_,_,_,.node "IfStmt" [_,_,
+      .node "IfStmt" [_,.node "CompoundStmt" [
+      lo,hi,.node "CompoundAssignOperator +=:uint8_t *" [_,header]]]],_,_]] => do
     let (a,_) ← byteStore lo
     let (b,.node "BinaryOperator >>:size_t" [_,bits]) ← byteStore hi | none
     return ⟨a,b,← Tree.literal "int" header,← Tree.literal "int" bits⟩

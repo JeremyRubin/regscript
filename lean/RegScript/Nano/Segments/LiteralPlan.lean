@@ -6,15 +6,15 @@ namespace RegScript.NanoBase.WalkPayload
 open CandidateProbe ControlBranch OperandFrame
 
 theorem inlineAt (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (pc : Nat)
-    (f : Frame m) (args : Bytes) (wire : UlebSelect.Encoded (fun j bit => p.source.pin (p.code (pc+2+j) bit)) f args) :
-    eval (inline p stack dst pc (2+args.length)) f=(VM.readCompact args).bind fun q =>
+    (f : Frame m) (args : Bytes) (wire : UlebSelect.Encoded (fun j bit => p.source.pin (p.code (pc+1+j) bit)) f args) :
+    eval (inline p stack dst pc (1+args.length)) f=(VM.readCompact args).bind fun q =>
       if q.1≤520 ∧ q.1=q.2.length then (run (p.fee (VM.units q.1)) f).bind fun g =>
-        eval (putRow p stack dst (LiteralRow.pins p.code (pc+2+(args.length-q.2.length)) q.1)) g else none := by
+        eval (putRow p stack dst (LiteralRow.pins p.code (pc+1+(args.length-q.2.length)) q.1)) g else none := by
   cases args with
   | nil => rfl
   | cons b args =>
     let input := b::args
-    have length : 2+input.length-2=input.length := by omega
+    have length : 1+input.length-1=input.length := by omega
     rw [inline,if_neg (by simp;omega),length]
     erw [compactBytes _ input _ _ _ f wire]
     cases parsed : VM.readCompact input with

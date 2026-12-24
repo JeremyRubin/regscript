@@ -57,10 +57,11 @@ Lean checks the rounds for every starting value and tracks the bytes
 
 Both verifiers charge for the `CHAIN` instruction as a whole. If Base
 charged each round as another instruction, a spend with exactly enough
-ticks could pass in C and fail in Base. In the published FIPS 205 spend,
-Base used 8,731 ticks, executed 871 instructions, called SHA-256 2,116
-times, and processed 4,299 SHA-256 blocks. An optimized verifier can
-check these same counters with the same program and witness.
+ticks could pass in C and fail in Base. For the current 182-byte FIPS 205
+program, the unpadded spend used 8,470 ticks, executed 871 instructions,
+called SHA-256 2,101 times, and processed 4,269 SHA-256 blocks.
+An optimized verifier can check these same counters with the same program
+and witness.
 [Signed SLH-DSA spend](../slh-dsa-sha2-128s-script.md) ·
 [Receipt replay](../lean/check_spends.py)
 
@@ -132,9 +133,9 @@ follow the bit-level rules.
 
 The scalar evaluator has its own timings. Even a one-byte `READ` must
 pass the scan, check the budget, write a register, and check for leftover
-witness bytes. The signed key-hash spend executes eight instructions,
+witness bytes. The current signed key-hash spend executes eight instructions,
 computes a transaction digest, and verifies a Schnorr signature. It uses
-246 ticks and leaves 1,146. It records one hash call and one SHA-256 block.
+246 ticks and leaves 1,126. It records one hash call and one SHA-256 block.
 
 Using the newer storage layout, `--nano-raw` verified the full FIPS 205
 spend in **12.592 seconds** on arm64 macOS with Lean 4.33.1. The same
@@ -163,8 +164,8 @@ same two-entry memory region twice.
 
 SHRINCS used one timed batch at `f7c31dc6`. Its scalar run used 1,199
 ticks with 3,165 left, executed 180 instructions, and recorded 252 hash
-calls and 512 SHA-256 blocks. The FIPS run had 24,805 ticks left after the
-8,731 ticks and hash work reported above.
+calls and 512 SHA-256 blocks. The earlier FIPS run spent 8,731 ticks and
+had 24,805 left. It recorded 2,116 hash calls and 4,299 SHA-256 blocks.
 
 The FIPS row times one verification per mode at `0be17697`, while other
 proof builds were running. The scalar run took 2,482.417 seconds. A

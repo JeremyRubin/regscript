@@ -9,10 +9,10 @@ private def ports (s : Shape) : HeaderPorts.Ports (CandidateFrame.size s) where
   bytes i := bytePin s ⟨i.val,by have := i.isLt; unfold Auth.DecodedFrame.maximum; omega⟩
 
 private def work := (Circuit.wordProgram HeaderPorts.expression).size
-def size (s : Shape) := CandidateFrame.size s + work + 69
+def size (s : Shape) := CandidateFrame.size s + work + 77
 def src (s : Shape) : Layout (CandidateFrame.size s) (size s) := Layout.slice 0 (by unfold size; omega)
 private def scratch (s : Shape) : Layout work (size s) := Layout.slice (CandidateFrame.size s) (by unfold size; omega)
-def out (s : Shape) : Layout 69 (size s) := Layout.slice (CandidateFrame.size s+work) (Nat.le_refl _)
+def out (s : Shape) : Layout 77 (size s) := Layout.slice (CandidateFrame.size s+work) (Nat.le_refl _)
 
 def body (s : Shape) : Body (size s) :=
   .seq ((src s).link (CandidateFrame.body s))

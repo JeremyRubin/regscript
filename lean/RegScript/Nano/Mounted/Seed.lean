@@ -10,7 +10,9 @@ abbrev scan (s : PresentedFrame.Shape) (extra : Nat) := PresentedWalk.scanned s 
 abbrev store (s : PresentedFrame.Shape) (extra : Nat) := PresentedWalk.store s 64 RawSpend.cells (workspace extra)
 
 def initial (plan : Plan) (stream : Bytes) (paid : PooledEntry.Receipt) : ReleaseMachine.State :=
-  {banks:=plan.banks.map ReleaseInterpreter.freshBank,stream,remaining:=paid.remaining.toNat}
+  { banks := ReleaseInterpreter.initialBanks plan.banks
+    ages := List.replicate (plan.materialize []).cursorBanks.length 0
+    stream, remaining := paid.remaining.toNat }
 
 /-- The four observable meter lanes, decoded store, stream cursor and
 overflow flag at the first instruction, including early SUCCESS. -/
@@ -22,6 +24,7 @@ structure Initially (s : PresentedFrame.Shape) (extra : Nat) (plan : Plan) (stre
     fun i => (ExecMeter.encode ⟨paid.remaining,0,0,0⟩).getLsbD i.val
   position : (PresentedWalk.streamPosition s 64 RawSpend.cells (workspace extra)).get g=(fun _ => false)
   overflow : g (PresentedWalk.zero s 64 RawSpend.cells (workspace extra))=false
+  ages : StoreFrame.Ages 64 RawSpend.cells ((store s extra).get g) (initial plan stream paid).ages
 
 private theorem receiptBits (v : Frame 65) (paid : PooledEntry.Receipt)
     (ok : EntryProgram.unpack (CandidateProbe.bits v)=some paid) :
@@ -90,10 +93,20 @@ theorem start (s : PresentedFrame.Shape) (extra : Nat) (f : Frame (Machine s Raw
   have receipt : (PresentedWalk.receipt s 64 RawSpend.cells w).get installed=(PresentedAdmission.receipt s).get a := by
     change (PresentedAdmission.receipt s).get ((PresentedScan.retained s).get (sc.get installed))=_
     rw [same,ready.2]
-  refine ⟨g,by rw [run,ran,Option.bind_some,seeded],rep,?_,PresentedExecution.fresh_fits _ _ _ parsed stream paid.remaining.toNat,?_,pos,high⟩
+  have source : ReleaseDirectory.parse live=some (plan.materialize (live.map UInt8.toFin),cost) := by
+    have eq := DirectorySpans.parse_eq (live.map UInt8.toFin)
+    rw [←DirectoryPosition.parse_eq,parsed] at eq
+    exact eq.symm
+  refine ⟨g,by rw [run,ran,Option.bind_some,seeded],rep,?_,PresentedExecution.fresh_fits _ _ _ parsed stream paid.remaining.toNat,?_,pos,high,?_⟩
   · rw [show st.get g=_ from storeSet]
-    exact metered _ _ _ _ _ holds
+    have initialized := ArithmeticCall.preservedStore holds (initial plan stream paid) rfl rfl
+    let slots := PresentedWalk.initialCounters ((PresentedWalk.receipt s 64 RawSpend.cells w).get installed)
+    apply StoreFrame.after_ages _ _ _ _ _ (metered _ _ _ slots _ initialized)
+    intro j off
+    rw [Layout.put,off]
   · rw [counterSet,receipt];exact receiptBits _ _ funded
+  · apply StoreFrame.Ages.zero _ _ _ _ (DirectorySpans.facts source).cursors
+    rw [show st.get g=_ from storeSet,Layout.get_put]
 
 end
 end RegScript.NanoBase.MountedSeed

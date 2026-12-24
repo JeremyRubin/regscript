@@ -66,7 +66,7 @@ structure Rules where
 private def extract (tree : Tree) : Option Rules := do
   let [.node "DeclStmt" [.node "VarDecl width:uint8_t" [],.node "VarDecl out:uint8_t[32]" []],
        .node "DeclStmt" [.node "VarDecl parts:RsSpan[64]" []],.node "DeclStmt" [.node "VarDecl count:size_t" []],
-       check,.node "DeclStmt" [.node "VarDecl length:size_t" [n]],work,
+       .node "IfStmt" [_,_,check],.node "DeclStmt" [.node "VarDecl length:size_t" [n]],work,
        .node "UnaryOperator ++:uint32_t" [calls],tally,.node "ReturnStmt" [write]] ←
     handler "hash_vector" tree | none
   guard (measure n && field "hash_calls" calls && len (← blocks (← addBlocks tally)) &&

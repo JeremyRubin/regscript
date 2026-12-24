@@ -18,8 +18,8 @@ private def gather (read : Nat → Option UInt8) (base : Nat) (outer : List Nat)
 private def ordinalAt (s : Step.State σ) (i : Nat) :=
   if h : i < 4 then s.slots.ordinals ⟨i,h⟩ else none
 
-/-- Callees inherit caller ordinals logically. Their freshly allocated
-scratch can contain arbitrary data in every slot below that baseline. -/
+/-- Callees inherit caller ordinals. Only the slots above the saved
+baseline contribute new ordinals to the shared stack. -/
 def activeOrds (outer : List Nat) (s : Step.State σ) : Option (List Nat) := do
   guard (outer.length ≤ s.loops.toNat)
   gather (ordinalAt s) outer.length outer (s.loops.toNat-outer.length)
@@ -223,7 +223,7 @@ theorem materialize_prefix (s : Step.State σ) (tail : Bytes) (f : Frame) (a : A
 /-- Execution is reached only after structural preflight has excluded early
 SUCCESS. Its local state on INVALID is discarded. The caller can pass an
 arbitrary inactive prefix to handle a routine definition. -/
-def header (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Bool)
+def header (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Option Nat)
     (outer : List Nat) (wire : Bytes) (s : Step.State σ) : Option (Status × Step.State σ) := do
   let ords ← activeOrds outer s
   let r := ScanEngine.window s
@@ -237,11 +237,11 @@ def header (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Boo
 def stepWith (read : Step.State σ → Option (Status × Step.State σ)) :=
   Step.call ⟨false⟩ (Step.withSourceRepeat (fun _ => read))
 
-def step (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Bool)
+def step (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Option Nat)
     (outer : List Nat) (wire : Bytes) :=
   stepWith (header e call d definition outer wire)
 
-theorem step_header (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
+theorem step_header (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Option Nat)
     (outer : List Nat) (wire : Bytes) (s : Step.State σ) (inside : s.pos ≠ s.limit) :
     step e call d defn outer wire s =
       (header e call d defn outer wire s).map (fun (out,t) => (if out = .complete then .more else out,t)) :=
@@ -250,7 +250,7 @@ theorem step_header (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : 
 /-- A physical header in the walked range makes the parser's transition.
 INVALID exposes the status alone. Successful calls carry the actual
 borrowed slots, machine state and physical post-header cursor. -/
-theorem step_on_header (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
+theorem step_on_header (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Option Nat)
     (outer ords : List Nat) (wire : Bytes) (s : Step.State σ) (inside : s.pos ≠ s.limit)
     (active : activeOrds outer s = some ords) {max : Nat}
     (live : (ScanEngine.window s).Live wire max) (narrow : max < 2^32)

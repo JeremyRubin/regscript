@@ -48,7 +48,9 @@ theorem arithmetic (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : R
     have keep {n : Nat} (p : Layout n (M s extra)) (outside : before p block) : p.get g=p.get f :=
       funext fun j => preserves_block src (PresentedWalk.wire s) block (by decide) h k pc len f g apart ran _ (outside j)
     have obs := otherState 64 cs (by decide) t (block.get g)
-    exact .some (dataEffect s extra i refs os f g st next start stored.1 stored.2 counters obs.1 obs.2.1 obs.2.2.1 obs.2.2.2
+    exact .some (dataEffect s extra i refs os f g st next start
+      (start.1.ages.keep (mounted_ages src (PresentedWalk.wire s) block (by decide) h k pc len f g apart ran)) rfl
+      stored.1 stored.2 counters obs.1 obs.2.1 obs.2.2.1 obs.2.2.2
       (keep _ (PresentedWalk.scanned_arithmetic s 64 cs w)) (keep _ (PresentedWalk.extension_arithmetic s 64 cs w))
       (fun j n bound => keep _ (PresentedWalk.controlField_arithmetic s 64 cs w j n bound)) (fun slot used => keep slot (borrow slot used)))
 

@@ -34,11 +34,11 @@ function renderRegisters(registers, prior) {
   el("debug-registers").replaceChildren(...(rows.length ? rows : [element("p", "All 15 registers are empty.", "debug-empty")]));
 }
 
-function storageGroup(name, count, top, bank) {
+function storageGroup(name, count, top, cursors) {
   const label = count > top.length ? `${name} · newest ${top.length} of ${count}` : `${name} · ${count}`;
-  const rows = top.map((value, n) => cellRow(bank ? `age ${n}` : (n ? `−${n}` : "Top"), value));
+  const rows = top.map((value, n) => cellRow(cursors ? `age ${n}` : (n ? `−${n}` : "Top"), value));
   const group = element("div");
-  group.append(element("p", label, "debug-stack"), ...rows);
+  group.append(element("p", [label, ...(cursors ?? [])].join(" · "), "debug-stack"), ...rows);
   return group;
 }
 
@@ -46,14 +46,33 @@ export function createDebugger(highlightLine) {
   const panel = el("debug-panel");
   const start = el("debug-start");
   const resultCard = document.querySelector(".result-card");
-  const next = el("debug-next"), back = el("debug-prev"), finish = el("debug-finish");
+  const next = el("debug-next"), back = el("debug-prev"), play = el("debug-play"), finish = el("debug-finish");
   let worker = null, snapshot = null, source = "", statementAt, streamLength = 0;
   let focusAfterStep = null;
+  let playing = false, playbackTimer = null, busy = false;
 
-  function controls(busy) {
-    next.disabled = finish.disabled = busy || snapshot?.state !== "paused";
-    back.disabled = busy || !snapshot || snapshot.step === 0;
-    panel.setAttribute("aria-busy", String(busy));
+  function setPlayback(active) {
+    clearTimeout(playbackTimer);
+    playbackTimer = null;
+    playing = active;
+    play.textContent = active ? "Pause" : "Run 1/s";
+    play.title = active ? "Pause automatic stepping" : "Advance one step per second";
+  }
+
+  function controls(isBusy) {
+    busy = isBusy;
+    next.disabled = finish.disabled = isBusy || snapshot?.state !== "paused";
+    back.disabled = isBusy || !snapshot || snapshot.step === 0;
+    play.disabled = !playing && (isBusy || snapshot?.state !== "paused");
+    panel.setAttribute("aria-busy", String(isBusy));
+  }
+
+  function schedulePlayback() {
+    // Wait for each replay to finish before scheduling another step.
+    playbackTimer = setTimeout(() => {
+      playbackTimer = null;
+      if (playing && snapshot?.state === "paused") request(snapshot.step + 1, true);
+    }, 1000);
   }
 
   function render(point) {
@@ -86,13 +105,17 @@ export function createDebugger(highlightLine) {
       el("debug-loop").textContent = point.ordinal;
       renderRegisters(point.registers, prior && point.step === prior.step + 1 ? prior.registers : undefined);
       el("debug-storage-title").textContent = point.deque ? "Memory" : "Stacks";
+      const cursors = point.banks.map(() => []);
+      point.cursors.forEach(({bank, age}, id) => cursors[bank].push(`c${id} at age ${age}`));
       const groups = point.deque
-        ? point.banks.map(({count, newest}, id) => storageGroup(`b${id}`, count, newest, true))
-        : [storageGroup("Main", point.mainDepth, point.mainTop, false),
-           storageGroup("Alternate", point.altDepth, point.altTop, false)];
+        ? point.banks.map(({count, newest}, id) => storageGroup(`m${id}`, count, newest, cursors[id]))
+        : [storageGroup("Main", point.mainDepth, point.mainTop), storageGroup("Alternate", point.altDepth, point.altTop)];
       el("debug-storage").replaceChildren(...(groups.length ? groups : [element("p", "No memory declared.", "debug-empty")]));
     }
+    const playbackHadFocus = document.activeElement === play;
+    if (point.state !== "paused") setPlayback(false);
     controls(false);
+    if (playbackHadFocus && play.disabled) el("debug-close").focus({preventScroll: true});
     // Disabling the active step control during replay can move focus to the body.
     if (focusAfterStep && [document.body, start, focusAfterStep].includes(document.activeElement)) {
       const button = !focusAfterStep.disabled ? focusAfterStep : !next.disabled ? next :
@@ -100,9 +123,11 @@ export function createDebugger(highlightLine) {
       button.focus({preventScroll: focusAfterStep !== next || point.step !== 0});
     }
     focusAfterStep = null;
+    if (playing) schedulePlayback();
   }
 
   function close() {
+    setPlayback(false);
     worker?.terminate();
     worker = snapshot = statementAt = focusAfterStep = null;
     source = "";
@@ -114,6 +139,7 @@ export function createDebugger(highlightLine) {
   }
 
   function fail(message) {
+    setPlayback(false);
     worker?.terminate();
     worker = snapshot = null;
     el("debug-status").textContent = "Debugger unavailable";
@@ -152,8 +178,9 @@ export function createDebugger(highlightLine) {
     } catch (e) { fail(e.message); }
   }
 
-  function request(step) {
+  function request(step, automatic = false) {
     if (!worker) return;
+    if (!automatic) setPlayback(false);
     const active = document.activeElement;
     focusAfterStep = [next, back, finish].includes(active) ? active : null;
     if (step === "end") el("debug-status").textContent = "Running to end…";
@@ -162,6 +189,17 @@ export function createDebugger(highlightLine) {
   }
   back.onclick = () => request(snapshot.step - 1);
   next.onclick = () => request(snapshot.step + 1);
+  play.onclick = () => {
+    if (playing) {
+      setPlayback(false);
+      controls(busy);
+      if (busy) focusAfterStep = play;
+    } else if (!busy && snapshot?.state === "paused") {
+      setPlayback(true);
+      controls(false);
+      schedulePlayback();
+    }
+  };
   finish.onclick = () => request("end");
   el("debug-close").onclick = () => { close(); start.focus(); };
   return {open, close, isOpen: () => !panel.hidden};

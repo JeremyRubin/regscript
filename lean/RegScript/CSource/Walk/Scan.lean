@@ -53,16 +53,17 @@ private def update (name : String) (read : Tree → Bool) : Tree → Option (Nat
   | _ => none
 
 def decode : Tree → Option Plan
-  | .node "FunctionDecl static scan_deque_routine:_Bool (Machine *, DequeRoutine *)" [
+  | .node "FunctionDecl static scan_deque_routine:Outcome (Machine *, DequeRoutine *)" [
       .node "ParmVarDecl m:Machine *" [], .node "ParmVarDecl def:DequeRoutine *" [],
       .node "CompoundStmt" [
         .node "DeclStmt" [.node "VarDecl s:WalkState" []],start,flag,reset,
-        .node "WhileStmt" [test,.node "CompoundStmt" [step,repeats,
+        .node "WhileStmt" [test,.node "CompoundStmt" [
+          .node "DeclStmt" [.node "VarDecl status:Outcome" [step]],check,repeats,
           .node "DeclStmt" [.node "VarDecl conditionals:unsigned int" [count]],branches]],
-        .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
-          [.node "IntegerLiteral 1:int" []]]]] => do
+        .node "ReturnStmt" [.node "ImplicitCastExpr IntegralCast:Outcome"
+          [.node "DeclRefExpr EnumConstantDecl COMPLETE:int" []]]]] => do
     guard (RoutineLoop.setup .scan start flag)
-    return ⟨← RoutineLoop.decode .scan test step,← resetValue reset,
+    return ⟨← RoutineLoop.decodeScan test step check,← resetValue reset,
       ← update "repeats" (counter "loops") repeats,← update "conditionals" localCount branches,
       ← subtract count⟩
   | _ => none

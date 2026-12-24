@@ -4,8 +4,8 @@ namespace RegScript.NanoBase.DirectoryMachine
 open CandidateProbe DirectorySpans
 set_option maxRecDepth 4096
 
-private def bankField (b : ReleaseDirectory.Bank) (i : Fin 4) : Nat :=
-  (#v[b.offset,b.capacity,b.widthWord,b.stride] : Vector Nat 4)[i]
+private def bankField (b : ReleaseDirectory.Bank) (i : Fin 5) : Nat :=
+  (#v[b.offset,b.capacity,b.widthWord,b.stride,b.cursorCount] : Vector Nat 5)[i]
 
 private def spanField (s : Span) (i : Fin 2) : Nat := (#v[s.start,s.size] : Vector Nat 2)[i]
 
@@ -13,13 +13,16 @@ private def spanField (s : Span) (i : Fin 2) : Nat := (#v[s.start,s.size] : Vect
 def reportedWord (len : Nat) (p : Plan) (cost : Nat) (r : Row) : Option Nat :=
   if inHeader : r.val<9 then (#v[some len,some p.main.start,some p.banks.length,some p.bankBytes,none,none,
     some p.routines.length,some p.main.size,some cost] : Vector (Option Nat) 9)[r.val]'inHeader
-  else if r.val<265 then
-    p.banks[(r.val-9)/4]?.map fun b => bankField b ⟨(r.val-9)%4,Nat.mod_lt _ (by decide)⟩
-  else p.routines[(r.val-265)/2]?.map fun b => spanField b ⟨(r.val-265)%2,Nat.mod_lt _ (by decide)⟩
+  else if r.val<329 then
+    p.banks[(r.val-9)/5]?.map fun b => bankField b ⟨(r.val-9)%5,Nat.mod_lt _ (by decide)⟩
+  else if r.val<839 then
+    p.routines[(r.val-329)/2]?.map fun b => spanField b ⟨(r.val-329)%2,Nat.mod_lt _ (by decide)⟩
+  else if r.val<1094 then (p.descriptors.map ReleaseDirectory.Descriptor.arity)[r.val-839]?
+  else (p.descriptors.map ReleaseDirectory.Descriptor.returns)[r.val-1094]?
 
-private theorem bankField_eq (st : Registers cap) (i : Fin 64) (k : Fin 4) : bankField (descriptorAt st i) k=val st (bankRow i k) := by
+private theorem bankField_eq (st : Registers cap) (i : Fin 64) (k : Fin 5) : bankField (descriptorAt st i) k=val st (bankRow i k) := by
   obtain ⟨k,lt⟩ := k
-  match k with | 0 | 1 | 2 | 3 => rfl | _+4 => omega
+  match k with | 0 | 1 | 2 | 3 | 4 => rfl | _+5 => omega
 
 private theorem spanField_eq (st : Registers cap) (i : Fin 255) (k : Fin 2) :
     spanField ⟨beginAt st i,lengthAt st i⟩ k=val st (routineRow i k) := by
@@ -45,20 +48,32 @@ private theorem wordAt (st : Registers cap) (program : Bytes) (p : Plan) (cost :
   · unfold reportedWord at read;simp only [dif_neg hd] at read
     split at read
     · rename_i bank
-      let i : Fin 64 := ⟨(r-9)/4,by omega⟩
-      let k : Fin 4 := ⟨(r-9)%4,Nat.mod_lt _ (by decide)⟩
+      let i : Fin 64 := ⟨(r-9)/5,by omega⟩
+      let k : Fin 5 := ⟨(r-9)%5,Nat.mod_lt _ (by decide)⟩
       obtain ⟨b,get,rfl⟩ := Option.map_eq_some_iff.mp read
       have in_ : i.val<p.banks.length := (List.getElem?_eq_some_iff.mp get).choose
       have bEq := Option.some.inj ((rep.descriptors i in_).symm.trans get)
-      have row : bankRow i k=⟨r,lt⟩ := Fin.ext (by change 9+4*((r-9)/4)+(r-9)%4=r;omega)
+      have row : bankRow i k=⟨r,lt⟩ := Fin.ext (by change 9+5*((r-9)/5)+(r-9)%5=r;omega)
       exact (congrArg (val st) row.symm).trans ((bankField_eq st i k).symm.trans (congrArg (fun z => bankField z k) bEq))
-    · let i : Fin 255 := ⟨(r-265)/2,by change r<775 at lt;omega⟩
-      let k : Fin 2 := ⟨(r-265)%2,Nat.mod_lt _ (by decide)⟩
-      obtain ⟨b,get,rfl⟩ := Option.map_eq_some_iff.mp read
-      have in_ : i.val<p.routines.length := (List.getElem?_eq_some_iff.mp get).choose
-      have bEq := Option.some.inj ((rep.spans i in_).symm.trans get)
-      have row : routineRow i k=⟨r,lt⟩ := Fin.ext (by change 265+2*((r-265)/2)+(r-265)%2=r;omega)
-      exact (congrArg (val st) row.symm).trans ((spanField_eq st i k).symm.trans (congrArg (fun z => spanField z k) bEq))
+    · split at read
+      · let i : Fin 255 := ⟨(r-329)/2,by omega⟩
+        let k : Fin 2 := ⟨(r-329)%2,Nat.mod_lt _ (by decide)⟩
+        obtain ⟨b,get,rfl⟩ := Option.map_eq_some_iff.mp read
+        have in_ : i.val<p.routines.length := (List.getElem?_eq_some_iff.mp get).choose
+        have bEq := Option.some.inj ((rep.spans i in_).symm.trans get)
+        have row : routineRow i k=⟨r,lt⟩ := Fin.ext (by change 329+2*((r-329)/2)+(r-329)%2=r;omega)
+        exact (congrArg (val st) row.symm).trans ((spanField_eq st i k).symm.trans (congrArg (fun z => spanField z k) bEq))
+      · split at read
+        · let i : Fin 255 := ⟨r-839,by omega⟩
+          have hi := (List.getElem?_eq_some_iff.mp read).choose
+          rw [List.length_map] at hi
+          have row : arityRow i=⟨r,lt⟩ := Fin.ext (by change 839+(r-839)=r;omega)
+          exact (congrArg (val st) row.symm).trans (Option.some.inj ((rep.arities i hi).symm.trans read))
+        · let i : Fin 255 := ⟨r-1094,by change r<1349 at lt;omega⟩
+          have hi := (List.getElem?_eq_some_iff.mp read).choose
+          rw [List.length_map] at hi
+          have row : returnsRow i=⟨r,lt⟩ := Fin.ext (by change 1094+(r-1094)=r;omega)
+          exact (congrArg (val st) row.symm).trans (Option.some.inj ((rep.returns i hi).symm.trans read))
 
 /-- Read an individual wire of the directory used by mounted operations.
 Unknown padding and private parser registers are left to the scalar evaluator. -/

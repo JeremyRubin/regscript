@@ -8,7 +8,7 @@ def File.withBanks (f : File) (b : BatchCursor.Storage) (bankBytes : Nat)
   memory := f.shared b bankBytes arena
   backed := by
     rcases b.separated with origin | origin
-    · simp [File.shared,origin]; omega
+    · simp [File.shared,origin]
     · simpa [File.shared,origin] using f.backed
   sizes := f.sizes
 
@@ -61,13 +61,13 @@ theorem write_shared (f : File) (b : BatchCursor.Storage)
 /-- WRITE, PUSH and BWRITE may read the named register in place.
 The entire register precedes a resident arena or belongs to a
 different allocation, including when the input length is zero. -/
-theorem File.store_register (f : File) (b : BatchCursor.Storage) (bound : bankBytes ≤ 520000)
+theorem File.store_register (f : File) (b : BatchCursor.Storage) (bound : bankBytes ≤ 522000)
     {t : Table} (valid : t.valid) (fits : t.fits bankBytes)
     {d : Descriptor} (member : d ∈ t.banks) {forward : Nat} (live : forward ≤ d.shape.capacity)
     (r : Register) (size : (f.memory.length r.val).toNat ≤ d.shape.width) :
     let m := f.shared b bankBytes t.arena
     let n := (m.length r.val).toNat
-    let dst := (b.origin.add (4*b.slots)).add (slotStart d forward)
+    let dst := b.origin.add (slotStart d forward)
     (CellWrite.Span.mk (some (layout.ptr r.val)) n).valid m ∧
       BankMemmove.copy m.byte dst d.shape (layout.ptr r.val) n =
         (f.shared b bankBytes (f.store b bankBytes t.arena d forward (f.view r))).byte := by

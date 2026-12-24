@@ -21,7 +21,7 @@ def index (first forward capacity : Nat) :=
   if first + forward < capacity then first + forward else first + forward - capacity
 
 theorem physical_index (first forward capacity : UInt32) (hf : first.toNat < capacity.toNat)
-    (ho : forward.toNat ≤ capacity.toNat) (hc : capacity.toNat ≤ 520000) :
+    (ho : forward.toNat ≤ capacity.toNat) (hc : capacity.toNat ≤ 2^31) :
     (indexCode.eval first forward capacity).toNat = index first.toNat forward.toNat capacity.toNat := by
   rw [index_code]
   have exactAdd : (first + forward).toNat = first.toNat + forward.toNat :=

@@ -30,7 +30,7 @@ theorem numberTemporary (s : PresentedFrame.Shape) (extra : Nat) : Temporary s e
 theorem fieldTemporary (s : PresentedFrame.Shape) (extra : Nat) : Temporary s extra (fieldArea s cs extra) :=
   (numberTemporary ..).inside _
 
-theorem sumTemporary (s : PresentedFrame.Shape) (extra : Nat) : Temporary s extra (sumArea s cs extra) :=
+theorem reductionTemporary (s : PresentedFrame.Shape) (extra : Nat) : Temporary s extra (reductionArea s cs extra) :=
   (numberTemporary ..).inside _
 
 theorem Temporary.store {p : Layout k (M s extra)} (tmp : Temporary s extra p) :
@@ -52,7 +52,8 @@ theorem Temporary.holds {p : Layout k (M s extra)} (tmp : Temporary s extra p) (
   have read {n} (l : Layout n (M s extra)) (off : before l p) : l.get g=l.get f := funext fun j => keep _ (off j)
   have saved := read _ tmp.store
   have lanes := congrArg (StoreFrame.counters 64 cs).get saved
-  exact stateEffect s extra i refs os f g st st old (saved.symm ▸ old.1.values) old.1.fits (lanes.trans old.1.counters) old.1.room rfl
+  exact stateEffect s extra i refs os f g st st old (saved.symm ▸ old.1.ages) rfl
+    (saved.symm ▸ old.1.values) old.1.fits (lanes.trans old.1.counters) old.1.room rfl
     (read _ (tmp.outside _ (PresentedWalk.scanned_extension s 64 cs w)))
     ((read _ tmp.context).symm ▸ old.1.context)
     (fun j n h => read _ (tmp.outside _ (PresentedWalk.controlField_extension s 64 cs w j n h)))

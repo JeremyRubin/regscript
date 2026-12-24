@@ -12,7 +12,11 @@ from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from page_schedule import PAGE_BYTES
 from register_auth import RegisterAuth
-from register_deque import ARRAY_FLAG, ARENA_BYTES, BATCH, BLOCK_COMPUTE_LIMIT, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
+from register_deque import (
+    ARRAY_FLAG, ARENA_BYTES, BLOCK_COMPUTE_LIMIT, CALL, CURSOR_AGE, EXTENDED, MAX_BANKS,
+    BankOp, DequeBank, read_directory, read_directory_header,
+)
+from register_encoding import ZERO_LENGTHS
 from register_policy import (
     PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
@@ -274,7 +278,7 @@ def transaction_reservation(inputs):
         if program is not None:
             if not isinstance(program, bytes) or len(program) > min(MAX_BLOCK_WEIGHT, 16 * physical):
                 raise ScriptFailure("invalid decoded register program size")
-            _, contribution = _deque_header(_Reader(program, 0, len(program)))
+            _, _, contribution = read_directory_header(_Reader(program, 0, len(program)))
             participating = True
         total += 164 + physical if contribution is None else contribution
         # A streaming host can release this decoded buffer before the next input.
@@ -306,75 +310,213 @@ class _Routine:
     if_depth: int = 0
 
 
-@dataclass
-class _DequeLayout:
-    routine_count: int
-    bank_count: int
-    free_bytes: int
+def _cursor_index(selector, banks):
+    if not 1 <= selector <= 2 * len(banks):
+        raise ScriptFailure("undeclared cursor")
+    return (selector - 1) // 2
 
 
-@dataclass
-class _Batch:
-    visits: int
-    arities: bytes
-    banks: bytes
-    start: int
-    end: int
+def _call_records(reader, directory, batched, vm=None):
+    """Yield each complete record before reading the next ID or terminator."""
+    number = reader.byte()
+    if batched and number == 255:
+        raise ScriptFailure("empty batch")
+    while True:
+        if number >= len(directory.routines):
+            raise ScriptFailure("undeclared routine")
+        if batched and vm is not None:
+            vm.debit(1)
+            vm.dispatched += 1
+        for dest in range(directory.arities[number]):
+            source, argument = reader.routine_uint(), reader.routine_uint()
+            if source == 0:
+                if argument > MAX_ITEM:
+                    raise ScriptFailure("oversize call literal")
+                if vm is None:
+                    reader.skip(argument)
+                    continue
+                value = reader.take(argument)
+            else:
+                cursor = _cursor_index(source, directory.cursor_banks)
+                if vm is None:
+                    continue
+                age = vm.cursor_age(cursor, source, argument)
+                value = vm.bank(directory.cursor_banks[cursor]).peek(age)
+            vm.debit(1 + _units(len(value), 8))
+            vm.registers[dest] = value
+        yield number
+        if not batched:
+            return
+        number = reader.byte()
+        if number == 255:
+            return
 
-    @classmethod
-    def read(cls, reader, directory):
-        visits, size = reader.byte() + 1, reader.routine_uint()
-        arities = reader.take(directory.routine_count)
-        count = reader.routine_uint()
-        if not size or any(arity > STACK_DEST for arity in arities) or count > 255:
-            raise ScriptFailure("invalid batch directory")
-        if 4 * count > directory.free_bytes:
-            raise ScriptFailure("batch cursors exceed arena")
-        banks = reader.take(count)
-        if any(bank >= directory.bank_count for bank in banks):
-            raise ScriptFailure("undeclared batch cursor bank")
-        return cls(visits, arities, banks, *reader.span(size))
 
-    def walk(self, code, vm=None, ordinals=(), if_depth=0):
-        """Scan or run exactly one visit without retaining any payload records."""
-        reader = _Reader(code, self.start, self.end, vm.page_reads if vm is not None else None)
-        if vm is not None:
-            vm.debit(_units(4 * len(self.banks), 8))
-            ages = array("I", [0]) * len(self.banks)
-        while reader.pos < reader.end:
-            number = reader.routine_uint()
-            if number >= len(self.arities):
-                raise ScriptFailure("undefined batch routine")
-            if vm is not None:
-                vm.debit(1)
-                vm.dispatched += 1
-            for dest in range(self.arities[number]):
-                source, argument = reader.byte(), reader.routine_uint()
-                if source == 0:
-                    if argument > MAX_ITEM:
-                        raise ScriptFailure("oversize batch literal")
-                    if vm is not None:
-                        value = reader.take(argument)
-                    else:
-                        reader.skip(argument)
-                else:
-                    cursor = source - 1
-                    if cursor >= len(self.banks):
-                        raise ScriptFailure("undefined batch cursor")
-                    if vm is not None:
-                        delta = (argument >> 1) ^ -(argument & 1)
-                        age = ages[cursor] + delta
-                        value = vm.bank(self.banks[cursor]).peek(age)
-                        ages[cursor] = age
-                if vm is not None:
-                    vm.debit(1 + _units(len(value), 8))
-                    vm.registers[dest] = value
-            if vm is not None:
-                vm.run_routine(code, number, ordinals, if_depth)
+def _hash_shape(reader):
+    field = reader.byte()
+    count = field >> 5
+    if not count:
+        count = reader.byte()
+        if 1 <= count <= 7:
+            raise ScriptFailure("nonminimal hash selector count")
+    return (field & 31) + 1, count
+
+
+def _equality_source(reader):
+    tag = reader.byte()
+    if tag < 128:
+        return tag
+    size = tag - 128
+    if tag == 255:
+        size = reader.byte()
+        if size < 127:
+            raise ScriptFailure("nonminimal equality literal")
+    return reader.take(size)
+
+
+def _slice_fields(reader, op=None):
+    if op in (0x16, 0x17):
+        fields = int.from_bytes(reader.take(4), "big")
+        start, length = divmod(fields, 1024)
+        if max(start, length) <= 255:
+            raise ScriptFailure("nonminimal program slice")
+        return 0x8f if op == 0x16 else 0xcf, start, length, length
+    flags, start, length = reader.take(3)
+    default = length if flags & 128 else max(1, _units(length, 8))
+    if op is None:
+        width = (flags >> 4) & 3
+        out = 1 << width if width else default
+        if width and out == default:
+            raise ScriptFailure("nonminimal slice width")
+    else:
+        out = reader.byte()
+        if (flags & 63) < 15 and out in (default, 2, 4, 8):
+            raise ScriptFailure("nonminimal register slice")
+    return flags, start, length, out
+
+
+def _scan_memory(reader, dst, op, cursor_banks):
+    if dst == STACK_DEST:
+        raise ScriptFailure("memory instruction requires a register")
+    bank = reader.byte() if op >= 0xa0 else op & 15
+    if op < 0x50 or op in (0xa0, 0xa6):
+        age = reader.byte()
+        if 0xf0 <= age <= 0xf7:
+            reader.skip(1)
+        elif age == CURSOR_AGE:
+            cursor = _cursor_index(reader.routine_uint(), cursor_banks)
+            if cursor_banks[cursor] != bank:
+                raise ScriptFailure("cursor bound to a different region")
+            reader.routine_uint()
+        elif age == 0xff:
+            reader.routine_uint()
+
+
+# Fixed operand counts after the two-byte family b header.
+_PACKED_OPERANDS = {
+    1: 0, 2: 2, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 9: 2, 10: 1, 11: 1, 12: 5,
+    0x15: 1, 0x24: 3, 0x25: 2, 0x26: 2, 0x27: 2, 0x28: 1, 0x29: 1,
+    0x2a: 0, 0x2b: 0, 0x2c: 1, 0x2d: 2, 0x2e: 2,
+}
+
+
+def _scan_packed(reader, directory, routine=None, loops=0, branches=0):
+    if loops > MAX_REPEAT_DEPTH or branches > MAX_IF_DEPTH:
+        raise ScriptFailure("control nesting limit")
+    if routine is not None:
+        routine.repeat_depth = max(routine.repeat_depth, loops)
+        routine.if_depth = max(routine.if_depth, branches)
+    while reader.pos < reader.end:
+        header = reader.byte()
+        family, dst = divmod(header, 16)
+        if family == 0 or family == 13 or header == 0x52 or 0x56 <= header <= 0x5b:
+            reader.skip(1)
+        elif family == 1:
+            _, count = _hash_shape(reader)
+            reader.skip(count)
+        elif family == 2:
+            if reader.pos < reader.end and reader.data[reader.pos] == 255:
+                reader.skip(1)
+                if reader.size() >= len(_SPECIAL_STRINGS):
+                    return True
+            else:
+                reader.skip(reader.size())
+        elif family == 3:
+            _slice_fields(reader)
+        elif family == 4:
+            reader.skip(4)
+        elif header == 0x50:
+            reader.skip(1)
+            body = _Reader(reader.data, *reader.span(reader.byte()))
+            if _scan_packed(body, directory, routine, loops + 1, branches):
+                return True
+        elif header == 0x53:
+            reader.skip(1)
+            for start, end in reader.branches():
+                body = _Reader(reader.data, start, end)
+                if _scan_packed(body, directory, routine, loops, branches + 1):
+                    return True
+        elif header == 0x55:
+            width = reader.byte()
+            if width:
+                reader.skip(6 * width)
+            elif reader.size() > 1:
+                return True
+        elif header in (0x5c, 0x5d, 0x5e):
+            if header == 0x5e and routine is not None:
+                raise ScriptFailure("RESTORE inside routine")
+            for number in _call_records(reader, directory, header == 0x5d):
+                if routine is not None and directory.routines[number][0] >= routine.start:
+                    return True
+        elif family in (6, 14):
+            if family == 14:
+                reader.skip(4)
+            reader.skip(reader.byte())
+        elif family == 7:
+            reader.skip(5)
+        elif family == 9:
+            reader.skip(3)
+        elif family == 10:
+            reader.skip(2)
+            if ((reader.byte() >> 3) & 15) >= 6:
+                return True
+        elif family == 11:
+            op = reader.byte()
+            if op in (0, 0x16, 0x17):
+                _slice_fields(reader, op)
+            elif 0x40 <= op <= 0xa6:
+                _scan_memory(reader, dst, op, directory.cursor_banks)
+            elif 0xb0 <= op <= 0xbf:
+                reader.skip(2)
+            elif op in _PACKED_OPERANDS:
+                reader.skip(_PACKED_OPERANDS[op])
+            else:
+                return True
+        elif family == 12 and dst != STACK_DEST:
+            _equality_source(reader)
+        else:
+            return True
+    return False
+
+
+def scan_program(code, *, debit=None):
+    """Return directory, routine depth summaries and structural SUCCESS."""
+    reader = _Reader(code, 0, len(code))
+    directory = read_directory(reader, debit=debit)
+    routines = []
+    for start, end in directory.routines:
+        if routines and routines[-1].start == start:
+            routines.append(routines[-1])
+            continue
+        routine = _Routine(0, 0, start, end)
+        if _scan_packed(_Reader(code, start, end), directory, routine):
+            return directory, routines, True
+        routines.append(routine)
+    return directory, routines, _scan_packed(reader, directory)
 
 
 def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,
-                  deque_layout=None):
+                  deque_routines=None):
     """Scan instruction boundaries in wire order without reading VM state."""
     reader = _Reader(code, start, end)
     while reader.pos < reader.end:
@@ -397,22 +539,17 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,
             body = reader.span(reader.byte())
             if routine is not None:
                 routine.repeat_depth = max(routine.repeat_depth, repeat_depth + 1)
-            if _scan_success(code, *body, repeat_depth + 1, if_depth, routine, deque_layout):
+            if _scan_success(code, *body, repeat_depth + 1, if_depth, routine, deque_routines):
                 return True
         elif op == Op.POLICY:
             kind = reader.byte()
-            if deque_layout is not None and kind in DEQUE_POLICY_MARKERS:
+            if deque_routines is not None and kind in DEQUE_POLICY_MARKERS:
                 return True
-            if deque_layout is not None and kind == BATCH:
-                if header != 0xb0 or routine is not None or repeat_depth >= MAX_REPEAT_DEPTH:
-                    raise ScriptFailure("invalid batch position")
-                _Batch.read(reader, deque_layout).walk(code)
-                continue
-            if deque_layout is not None and kind == CALL:
-                if header != 0xb0 or routine is not None or reader.routine_uint() >= deque_layout.routine_count:
+            if deque_routines is not None and kind == CALL:
+                if header != 0xb0 or routine is not None or reader.routine_uint() >= deque_routines:
                     raise ScriptFailure("invalid deque routine call")
                 continue
-            if deque_layout is not None and BankOp.READ <= kind <= BankOp.BWRITE:
+            if deque_routines is not None and BankOp.READ <= kind <= BankOp.BWRITE:
                 if header == 0xbf:
                     raise ScriptFailure("deque operation requires a named register")
                 if kind >= EXTENDED:
@@ -437,7 +574,7 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,
                 if routine is not None:
                     routine.if_depth = max(routine.if_depth, if_depth + 1)
                 for branch in reader.branches():
-                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, routine, deque_layout):
+                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, routine, deque_routines):
                         return True
             elif kind in _POLICY_OPERAND_BYTES:
                 reader.skip(_POLICY_OPERAND_BYTES[kind])
@@ -449,6 +586,8 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,
 
 
 class _Machine:
+    packed = False
+
     def __init__(self, args, context, leaf_hash, annex_hash, budget, *, research):
         self.page_reads = None
         if not research:
@@ -524,8 +663,9 @@ class _Machine:
             raise ScriptFailure("expected a byte string")
         return value
 
-    def segments(self, reader, iteration):
-        count = reader.byte()
+    def segments(self, reader, iteration, count=None):
+        if count is None:
+            count = reader.byte()
         if count > MAX_SEGMENTS:
             raise ScriptFailure("too many sources")
         self.debit(_units(count, 8))
@@ -748,7 +888,14 @@ class _Machine:
             self.dispatched += 1
             position = r.pos
             op, dst = divmod(r.byte(), 16)
-            if op == Op.READ:
+            if self.packed and op == 5 and dst:
+                self.control(0x50 + dst, r, ordinals, if_depth)
+                continue
+            if self.packed and op in (1, 2, 3, 9, 10, 11, 12):
+                result = self.packed_value(op, dst, r, iteration)
+                if result is None:
+                    continue
+            elif op == Op.READ:
                 result = self.next_item(r.byte())
             elif op == Op.SIGHASH:
                 self.debit(25)
@@ -762,14 +909,8 @@ class _Machine:
                 result = self.auth.digest(flag, position if operand & CODEPOSITION else 0xffffffff)
             elif op == Op.POLICY and self.stack is not None:
                 kind = r.byte()
-                if self.context.leaf_version == DEQUE_LEAF_VERSION and kind in (CALL, BATCH):
-                    if kind == CALL:
-                        self.run_routine(code, r.routine_uint(), ordinals, if_depth)
-                    else:
-                        batch = _Batch.read(r, self.directory)
-                        self.debit(_units(len(batch.arities) + len(batch.banks), 8))
-                        for visit in range(batch.visits):
-                            batch.walk(code, self, (*ordinals, visit), if_depth)
+                if self.context.leaf_version == DEQUE_LEAF_VERSION and kind == CALL:
+                    self.run_routine(code, r.routine_uint(), ordinals, if_depth)
                     continue
                 if kind == PolicyOp.IF:
                     if dst or if_depth >= MAX_IF_DEPTH:
@@ -933,7 +1074,6 @@ class _DequeMachine(_Machine):
         if count > 255:
             raise ScriptFailure("too many deque routines")
         self.debit(count)
-        self.directory = _DequeLayout(count, len(self.banks), ARENA_BYTES - used)
         sizes = [reader.routine_uint() for _ in range(count)]
         self.routines = []
         for size in sizes:
@@ -944,11 +1084,11 @@ class _DequeMachine(_Machine):
                 continue
             start, end = reader.span(size)
             routine = _Routine(0, 0, start, end)
-            if _scan_success(code, start, end, routine=routine, deque_layout=self.directory):
+            if _scan_success(code, start, end, routine=routine, deque_routines=count):
                 raise ScriptFailure("invalid deque routine definition")
             self.routines.append(routine)
         main_start = reader.pos
-        if not _scan_success(code, main_start, len(code), deque_layout=self.directory):
+        if not _scan_success(code, main_start, len(code), deque_routines=count):
             self.run(code, main_start, len(code))
             self.finish()
 
@@ -967,6 +1107,11 @@ class _DequeMachine(_Machine):
     def source(self, selector, iteration):
         if not 0x40 <= selector < 0x80:
             return super().source(selector, iteration)
+        value = self.inline_source(selector, iteration)
+        self.debit(_units(len(value), 8))
+        return value
+
+    def inline_source(self, selector, iteration):
         number, mode = divmod(selector - 0x40, 8)
         bank = self.bank(number)
         if mode < 6:
@@ -975,9 +1120,7 @@ class _DequeMachine(_Machine):
             raise ScriptFailure("indexed deque source outside repeat")
         else:
             age = iteration if mode == 6 else bank.count - 1 - iteration
-        value = bank.peek(age)
-        self.debit(_units(len(value), 8))
-        return value
+        return bank.peek(age)
 
     def numeric_source(self, selector, iteration):
         if 0x40 <= selector < 0x80:
@@ -991,6 +1134,12 @@ class _DequeMachine(_Machine):
         mode = reader.byte()
         if mode < 0x40:
             return mode
+        if self.packed and 0xf0 <= mode <= 0xf7:
+            return 64 + mode - 0xf0 + 8 * reader.byte()
+        if self.packed and mode == CURSOR_AGE:
+            selector = reader.routine_uint()
+            cursor = _cursor_index(selector, self.directory.cursor_banks)
+            return self.cursor_age(cursor, selector, reader.routine_uint())
         if mode == 0xff:
             return reader.routine_uint()
         if 0xc0 <= mode < 0xcf:
@@ -1050,6 +1199,210 @@ class _DequeMachine(_Machine):
             return value
 
         return super().policy_value(kind, dst, reader, iteration)
+
+
+_ZERO_STRINGS = tuple(map(bytes, ZERO_LENGTHS))
+_SPECIAL_STRINGS = tuple(sha256(tag).digest() for tag in (
+    b"TapLeaf", b"TapBranch", b"TapSighash", b"TapTweak", b"BIP0340/challenge",
+    b"RegisterScript/BIP340SCHNORR/expand",
+)) + (b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s",)
+
+
+def _reduce_bytes(left, right, mode, width):
+    if len(left) != len(right):
+        raise ScriptFailure("unequal reduction input lengths")
+    pairs = zip(left, right)
+    if mode == 0:
+        result = sum(abs(x - y) for x, y in pairs)
+    elif mode == 1:
+        result = sum(x != y for x, y in pairs)
+    elif mode == 2:
+        result = sum((x - y) ** 2 for x, y in pairs)
+    elif mode == 3:
+        result = max((abs(x - y) for x, y in pairs), default=0)
+    elif mode == 4:
+        result = sum(x * y for x, y in pairs)
+    elif mode == 5:
+        result = sum((x ^ y).bit_count() for x, y in pairs)
+    else:
+        raise ScriptFailure("unassigned reduction reached execution")
+    if result.bit_length() > 8 * width:
+        raise ScriptFailure("reduction result overflows")
+    return result.to_bytes(width, "big")
+
+
+class PackedMachine(_DequeMachine):
+    packed = True
+
+    def execute(self, code):
+        self.debit(_units(len(code), 8))
+        self.directory, self.routines, success = scan_program(code, debit=self.debit)
+        if success:
+            return
+        self.banks = self.directory.allocate()
+        self.ages = array("I", [0]) * len(self.directory.cursor_banks)
+        self.run(code, self.directory.main_start, len(code))
+        self.finish()
+
+    def cursor_age(self, cursor, selector, argument):
+        age = argument
+        if selector & 1:
+            age = self.ages[cursor] + ((argument >> 1) ^ -(argument & 1))
+        if not 0 <= age < self.bank(self.directory.cursor_banks[cursor]).count:
+            raise ScriptFailure("cursor age out of range")
+        self.ages[cursor] = age
+        return age
+
+    def source(self, selector, iteration):
+        if 0x20 <= selector < 0x30:
+            return _ZERO_STRINGS[selector - 0x20]
+        if 0x40 <= selector < 0x80:
+            return self.inline_source(selector, iteration)
+        return super().source(selector, iteration)
+
+    def number(self, selector, iteration):
+        return word_value(self.numeric_source(selector, iteration))
+
+    def slice_value(self, reader, iteration, op=None):
+        flags, start, length, out = _slice_fields(reader, op)
+        if flags & 64:
+            if iteration is None:
+                raise ScriptFailure("indexed slice outside loop")
+            start += iteration * length
+        if not 1 <= out <= MAX_ITEM:
+            raise ScriptFailure("invalid slice width")
+        self.debit(_units(out, 8))
+        if op in (0x16, 0x17) or (op is None and flags in (0x8f, 0xcf)):
+            return _Reader(reader.data, start, len(reader.data), reader.page_reads).take(length)
+        value = self.raw(flags & (63 if op == 0 else 15), iteration)
+        unit = 8 if flags & 128 else 1
+        if length * unit > 8 * out:
+            raise ScriptFailure("slice width too small")
+        return _bits(value, start * unit, length * unit).to_bytes(out, "big")
+
+    def policy_value(self, kind, dst, reader, iteration):
+        def number():
+            return self.number(reader.byte(), iteration)
+
+        if kind in (0, 0x16, 0x17):
+            return self.slice_value(reader, iteration, kind)
+        if kind in (4, 5, 6, 7):
+            a, b = number(), number()
+            if kind == 4:
+                return word(a + b)
+            if kind == 5:
+                return word(a - b)
+            return word(a == b if kind == 6 else a < b)
+        if kind in (2, 8, 9, 10):
+            a = self.raw(reader.byte(), iteration)
+            if kind == 10:
+                self.debit(_units(len(a), 8))
+                return word(not any(a))
+            b = self.raw(reader.byte(), iteration)
+            if kind == 2:
+                self.debit(_units(max(len(a), len(b)), 8))
+                return word(a == b)
+            self.debit(_units(len(a) + len(b), 8))
+            return word((any(a) and any(b)) if kind == 8 else (any(a) or any(b)))
+        if kind == 11:
+            selector = reader.byte()
+            return word(len(reader.data) if selector == 15 else len(self.raw(selector, iteration)))
+        if kind == 12 or 0xb0 <= kind <= 0xbf:
+            high = reader.byte() if kind == 12 else kind & 15
+            if high > 15:
+                raise ScriptFailure("invalid high destination")
+            self.debit(2 if kind == 12 else 1)
+            total = number() * number()
+            if kind == 12:
+                total += number() + number()
+            self.write(high, word(total >> 64))
+            return word(total)
+        if kind == 0x24:
+            fields = [self.raw(reader.byte(), iteration) for _ in range(3)]
+            return word(check_bip340schnorr(self.curve_register, *fields, debit=self.debit))
+        if kind == 0xa2:
+            region = reader.byte()
+            if region >= 128:
+                raise ScriptFailure("invalid push region")
+            value = self.registers[dst]
+            self.debit(_units(len(value), 8))
+            self.bank(region & 63).push(value, front=bool(region & 64))
+            return None
+        return super().policy_value(kind, dst, reader, iteration)
+
+    def control(self, header, r, ordinals, if_depth):
+        iteration = ordinals[-1] if ordinals else None
+        if header == 0x52:
+            value = self.raw(r.byte(), iteration)
+            self.debit(_units(len(value), 8))
+            if not any(value):
+                raise ScriptFailure("verification failed")
+        elif header == 0x53:
+            condition = self.number(r.byte(), iteration)
+            yes, no = r.branches()
+            self.run(r.data, *(yes if condition else no), ordinals, if_depth + 1)
+        elif header == 0x55:
+            super().policy_value(PolicyOp.LOADCURVE, 0, r, iteration)
+        elif 0x56 <= header <= 0x59:
+            mode = tuple(TimelockMode)[header - 0x56]
+            super().policy_value(mode, 0, r, iteration)
+        elif header in (0x5a, 0x5b):
+            r.byte()
+        elif header in (0x5c, 0x5d, 0x5e):
+            # Arguments are writes in the callee's frame. Only main can save one.
+            saved = self.registers.copy() if header == 0x5e else None
+            for number in _call_records(r, self.directory, header == 0x5d, self):
+                self.run_routine(r.data, number, ordinals, if_depth)
+                if saved is not None:
+                    mask = self.directory.returns[number]
+                    for i in range(STACK_DEST):
+                        if not (mask >> i) & 1:
+                            self.registers[i] = saved[i]
+        else:
+            raise ScriptFailure("unassigned control reached execution")
+
+    def packed_value(self, op, dst, r, iteration):
+        if op == 1:
+            out, count = _hash_shape(r)
+            parts = self.segments(r, iteration, count)
+            size = sum(map(len, parts))
+            if size > 1024:
+                raise ScriptFailure("hash bounds exceeded")
+            blocks = _units(size + 9, 64)
+            self.debit(blocks + _units(len(parts), 8))
+            self.calls += 1
+            self.blocks += blocks
+            return sha256(b"".join(parts)).digest()[:out]
+        if op == 2:
+            if r.data[r.pos] == 255:
+                r.byte()
+                self.debit(4)
+                return _SPECIAL_STRINGS[r.size()]
+            return super().policy_value(PolicyOp.CONST, dst, r, iteration)
+        if op == 3:
+            return self.slice_value(r, iteration)
+        if op == 9:
+            fields = int.from_bytes(r.take(2), "big")
+            value = self.raw(fields >> 9, iteration)
+            offset, width, count = r.byte(), (fields & 7) + 1, ((fields >> 3) & 63) + 1
+            self.debit(count)
+            return bytes(_bits(value, offset + i * width, width) for i in range(count))
+        if op == 10:
+            left = self.raw(r.byte(), iteration)
+            rhs, flags = r.byte(), r.byte()
+            right = self.raw(rhs, iteration) if flags & 128 else bytes([rhs]) * len(left)
+            return _reduce_bytes(left, right, (flags >> 3) & 15, (flags & 7) + 1)
+        if op == 11:
+            return self.policy_value(r.byte(), dst, r, iteration)
+        if op == 12:
+            source = _equality_source(r)
+            rhs = source if isinstance(source, bytes) else self.raw(source, iteration)
+            lhs = self.registers[dst]
+            self.debit(_units(max(len(lhs), len(rhs)), 8))
+            if lhs != rhs:
+                raise ScriptFailure("register equality failed")
+            return None
+        raise ScriptFailure("unknown packed operation")
 
 
 def _run_routines(vm, program, physical):
@@ -1195,7 +1548,7 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
     else:
         budget = physical + 50 if research else register_work_budget(physical)
     try:
-        machine_type = _DequeMachine if version == DEQUE_LEAF_VERSION else _Machine
+        machine_type = PackedMachine if version == DEQUE_LEAF_VERSION else _Machine
         machine = machine_type(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
         if version == DEQUE_LEAF_VERSION:
             machine.page_reads = tuple(t for t in (schedule, plan) if t is not None)

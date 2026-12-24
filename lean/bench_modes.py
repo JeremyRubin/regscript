@@ -78,7 +78,7 @@ def main():
     cases["call-batch-bank"] = signed_sample({}, program, b"ab", tx, None)
     program, stream = hash_chain_path()
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
-    cases["hash-chain-path"] = signed_sample({}, program, stream, tx, 28)
+    cases["hash-chain-path"] = signed_sample({}, program, stream, tx, 27)
     label = {"--nano": "Integrated Nano", "--nano-raw": "Scalar Nano",
              "--nano-frame": "Partial Nano", "--nano-hash": "Nano SHA"}[nano_mode]
     print(f"| Spend | {label} (µs) | Base (µs) | Regular C (µs) | Nano/Base | Base/C | Nano/C |")

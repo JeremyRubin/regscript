@@ -5,9 +5,12 @@ from pathlib import Path
 import re
 from unittest import TestCase
 
+from deque_signatures import replay as replay_packed, transport_report
 from fixtures import load_vector
+from register_deque import deque_program
 from layered_ring import PROFILES, VECTOR, replay
-from layered_ring_program import CHALLENGE_DOMAIN, DEPTH, RING_OFFSETS, WIDTH, program, ring_domain
+from layered_ring_program import CHALLENGE_DOMAIN, DEPTH, RING_OFFSETS, WIDTH, ring_domain
+from layered_ring_packed import program
 from layered_ring_signer import _decode_challenge
 from register_vm import register_work_budget
 from script_vm import ScriptFailure
@@ -36,9 +39,17 @@ class LayeredRingTest(TestCase):
                 for field, value in literals.items():
                     self.assertEqual(script.count(field), 1)
                     script = script.replace(field, value.hex())
-                self.assertEqual(bytes.fromhex(script), program(ring_seed, upper_seed, upper_root, declared=True))
+                self.assertEqual(bytes.fromhex(script), program(ring_seed, upper_seed, upper_root))
 
     def test_bip_signed_spend(self):
+        record = load_vector(VECTOR)
+        body = program(*(bytes.fromhex(record[k]) for k in ("ring_seed_hex", "upper_seed_hex", "upper_root_hex")))
+        code, stream, tx, result = replay_packed(load_vector("deque/ring.json"))
+        self.assertEqual(code, deque_program([(536, 43), (5, 1)], body))
+        self.assertEqual((len(code), len(stream), result.budget_spent), (561, 2526, 3385))
+        self.assertEqual(transport_report(code, stream, tx, result), ("zstd", 537, 3104))
+
+    def test_flat_signed_spend(self):
         record = load_vector(VECTOR)
         result = replay(record)
         self.assertEqual(result, {key: record[key] for key in result})

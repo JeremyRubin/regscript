@@ -26,7 +26,7 @@ private def tagFrame (r : Layout Width m) (f : Frame m) (v : Bool) : Frame m :=
   fun i => if i=r.pin live then v else f i
 
 private theorem booleanStep (r : Layout Width m) (v : Bool) (f : Frame m) :
-    run (boolean r v) (tagFrame r f v)=some (r.put f (BankProgram.encodeValue 520 (VM.boolValue v))) := by
+    run (boolean r v) (tagFrame r f v)=some (r.put f (BankProgram.encodeValue 520 (ReleaseWords.predicate v))) := by
   rw [boolean,Layout.link_eq,Product.constant_eq];apply congrArg some
   funext j;by_cases here : j=r.pin live
   · subst j;simp [Layout.put,r.read_pin]
@@ -34,7 +34,7 @@ private theorem booleanStep (r : Layout Width m) (v : Bool) (f : Frame m) :
 
 private theorem commitVerdict (r : Layout Width m) (f : Frame m) (v : Bool) :
     eval (.branch (r.pin live) (.action (boolean r true)) (.action (boolean r false))) (tagFrame r f v)=
-      some (r.put f (BankProgram.encodeValue 520 (VM.boolValue v))) := by
+      some (r.put f (BankProgram.encodeValue 520 (ReleaseWords.predicate v))) := by
   have flag : tagFrame r f v (r.pin live)=v := by simp [tagFrame]
   cases v <;> simp only [eval,flag,Bool.false_eq_true,if_false,if_true] <;> exact booleanStep ..
 
@@ -49,7 +49,7 @@ theorem verified (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (s
       if sized f then (run (fee cost) f).bind (fun g =>
         let d := CurvePorts.inShape sh (fields.map (octet g))
         let v := VM.Schnorr.verify Hash.sha256 d (valueOf pk g) (valueOf sig g) (valueOf msg g)
-        eval (WalkValue.write st pk (by omega) dst) (pk.put g (BankProgram.encodeValue 520 (VM.boolValue v))))
+        eval (WalkValue.write st pk (by omega) dst) (pk.put g (BankProgram.encodeValue 520 (ReleaseWords.predicate v))))
       else none := by
   dsimp only
   intro preserved

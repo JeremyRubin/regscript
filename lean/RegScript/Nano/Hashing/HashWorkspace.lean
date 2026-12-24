@@ -35,7 +35,8 @@ theorem hashState (i : Input s extra) (regions : BorrowedRegions i) (refs os) (f
   have read {k} (p : Layout k (M s extra)) (off : before p (hashArea s extra)) : p.get g=p.get f := funext fun j => keep _ (off j)
   have kept := read _ (hashStore s extra)
   have lanes := congrArg (StoreFrame.counters 64 cs).get kept
-  exact stateEffect s extra i refs os f g st st old (kept.symm ▸ old.1.values) old.1.fits (lanes.trans old.1.counters) old.1.room rfl
+  exact stateEffect s extra i refs os f g st st old (kept.symm ▸ old.1.ages) rfl
+    (kept.symm ▸ old.1.values) old.1.fits (lanes.trans old.1.counters) old.1.room rfl
     (read _ (hashOutside s extra _ (PresentedWalk.scanned_extension s 64 cs w)))
     ((read _ (hashContext s extra)).symm ▸ old.1.context)
     (fun j n b => read _ (hashOutside s extra _ (PresentedWalk.controlField_extension s 64 cs w j n b)))

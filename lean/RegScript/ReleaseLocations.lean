@@ -29,7 +29,7 @@ theorem routine_lookup (program : Bytes) (p : Plan) (id : Nat) :
       p.routines[id]?.map (fun s => (program.drop s.start).take s.size) := by
   simp only [directory, Plan.materialize, List.getElem?_map, slice]
 
-private theorem lookup_mapM {scan : Bytes → Option α} {bodies : List Bytes} {defs : List α}
+private theorem lookup_mapM {scan : σ → Option α} {bodies : List σ} {defs : List α}
     (ok : bodies.mapM scan = some defs) (id : Nat) : defs[id]? = bodies[id]?.bind scan := by
   induction bodies generalizing defs id with
   | nil => cases ok; simp
@@ -47,6 +47,17 @@ theorem scanned_lookup {program : Bytes} {p : Plan} {scan : Bytes → Option α}
     (ok : (directory program p).routines.mapM scan = some defs) (id : Nat) :
     defs[id]? = p.routines[id]?.bind (fun s => scan ((program.drop s.start).take s.size)) := by
   rw [lookup_mapM ok, routine_lookup]
+  cases p.routines[id]? <;> rfl
+
+/-- Scanning a positioned definition keeps the same absolute base
+as the resolved span, including aliases with distinct signatures. -/
+theorem located_lookup {program : Bytes} {p : Plan} {scan : Nat × Bytes → Option α} {defs : List α}
+    (ok : ((directory program p).starts.2.zip (directory program p).routines).mapM scan =
+      some defs) (id : Nat) :
+    defs[id]? = p.routines[id]?.bind fun s =>
+      scan (s.start,(program.drop s.start).take s.size) := by
+  rw [lookup_mapM ok]
+  simp only [directory,Plan.materialize,List.zip_map',List.getElem?_map,slice]
   cases p.routines[id]? <;> rfl
 
 /-- A zero size leaves the cursor unchanged and reuses both the address
@@ -96,7 +107,7 @@ structure Valid (program : Bytes) (p : Plan) : Prop where
 theorem parse_valid {program : Bytes} {p : Plan} {cost : Nat}
     (ok : parse program = some (p,cost)) : Valid program p := by
   simp only [parse, NanoBase.DirectorySpans.parse, bind, Option.bind_eq_some_iff] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨rs, m⟩, parts, done⟩ := ok
+  obtain ⟨_, _, _, _, _, _, _, _, ⟨rs, m⟩, parts, done⟩ := ok
   cases done
   obtain ⟨_, endAt, within⟩ := partition (Nat.sub_le ..) (by simp) parts
   exact ⟨by simpa using endAt, within⟩

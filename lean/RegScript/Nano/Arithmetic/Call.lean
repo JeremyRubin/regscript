@@ -45,9 +45,10 @@ def atByte (bs cs : Nat) (i : Fin 16) : BytePins (FrameSize bs cs) := Arithmetic
 private theorem number_lift (l : Layout n m) (s : Frame m) (p : BytePins n) :
     number s (l.pin ∘ p) = number (l.get s) p := rfl
 
-private theorem numericExtent (p : Inputs n cells) (f : Frame n) (q : Transfer n) (ok : selected p f=some q) :
-    ValueNumber.Sufficient extent (octet f p.selector) (rowValue f q.1) := by
-  let i := number f p.selector
+theorem selectorExtent (p : Inputs n cells) (f : Frame n) (sel : UInt8) (q : Transfer n)
+    (ok : (selector p sel.toNat).eval f=some q) :
+    ValueNumber.Sufficient extent sel (rowValue f q.1) := by
+  let i := sel.toNat
   intro typed nonzero
   change (i<15 ∨ 64≤i ∧ i<128) → (rowValue f q.1).length=8 at typed
   change ¬(32≤i ∧ i<48) at nonzero
@@ -71,6 +72,10 @@ private theorem numericExtent (p : Inputs n cells) (f : Frame n) (q : Transfer n
       · contradiction
       · subst q; rw [ordinal_eq]; exact (by decide : 1≤8)
     · simp [ordinal,Route.eval] at ok
+
+private theorem numericExtent (p : Inputs n cells) (f : Frame n) (q : Transfer n) (ok : selected p f=some q) :
+    ValueNumber.Sufficient extent (octet f p.selector) (rowValue f q.1) :=
+  selectorExtent p f (octet f p.selector) q ok
 
 attribute [local irreducible] extent
 

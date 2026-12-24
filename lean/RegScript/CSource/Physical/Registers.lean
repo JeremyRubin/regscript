@@ -101,4 +101,36 @@ theorem File.write_eq (f : File) (r : Register) (v : Bytes) (short : v.length �
   have bytes : (temporary v).bytes (f.argument v).memory = v := argument_bytes f.memory 2 v
   rwa [MemoryServices.write_eq,bytes] at result
 
+/-- RESTORE selects entire register cells, lengths and bytes together.
+Every byte outside the named cells remains in the callee's state. -/
+def File.restore (mask : Nat) (saved result : File) : File where
+  memory := {result.memory with
+    length := fun i => if i < 15 ∧ ¬ mask.testBit i then saved.memory.length i
+      else result.memory.length i
+    byte := fun p => if p.block = 0 ∧ p.offset < 7800 ∧ ¬ mask.testBit (p.offset/520)
+      then saved.memory.byte p else result.memory.byte p}
+  backed := result.backed
+  sizes r := by
+    dsimp only
+    split
+    · exact saved.sizes r
+    · exact result.sizes r
+
+theorem File.restore_view (mask : Nat) (saved result : File) :
+    (File.restore mask saved result).view =
+      fun r => if mask.testBit r.val then result.view r else saved.view r := by
+  funext r
+  have live := r.isLt
+  have width : layout.width = 520 := rfl
+  have bound (i : Nat) (lt : i < 520) : 520*r.val + i < 7800 ∧ (520*r.val + i)/520 = r.val :=
+    by omega
+  cases bit : mask.testBit r.val <;>
+    simp [File.view,MemoryServices.registers,slotValue,File.restore,bit,live,width,
+      saved.sizes r,result.sizes r,address,readBytes,Pointer.add] <;>
+    intro i hi
+  · have here := bound i (Nat.lt_of_lt_of_le hi (saved.sizes r))
+    simp [here,bit]
+  · have here := bound i (Nat.lt_of_lt_of_le hi (result.sizes r))
+    simp [here,bit]
+
 end RegScript.CSource.ResidentRegisters

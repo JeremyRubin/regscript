@@ -15,11 +15,13 @@ def Plan (start : Nat) : List Bank → Nat → Prop
   | [], last => start = last ∧ last ≤ 520000
   | b :: bs, last => b.offset = start ∧ b.admitted ∧ Plan b.endOffset bs last
 
-theorem place_ok {used raw cap : Nat} {b : Bank} (ok : place used raw cap = some b) :
+theorem place_ok {used raw cap : Nat} {b : Bank} (placed : place used raw cap = some b) :
     b.offset = used ∧ b.capacity = cap ∧ b.admitted ∧ b.widthWord ≤ 1544 := by
-  let code := if raw≥2048 then raw-2048 else raw
-  let array := decide (raw≥2048)
-  change placeBank used code cap array = some b at ok
+  let base := raw % 4096
+  let code := if base≥2048 then base-2048 else base
+  let array := decide (base≥2048)
+  obtain ⟨bank,ok,rfl⟩ := Option.map_eq_some_iff.mp placed
+  change placeBank used code cap array = some bank at ok
   let w := if code≤520 then code else code-520
   let stride := if code≤520 then w else w+2
   have legal : 0<code ∧ code≤1040 ∧ 0<cap := by
@@ -28,10 +30,10 @@ theorem place_ok {used raw cap : Nat} {b : Bank} (ok : place used raw cap = some
   change (do
     guard (0<code ∧ code≤1040 ∧ 0<cap)
     guard (used+cap*stride≤520000)
-    pure (⟨used,cap,w+(if array then 1024 else 0),stride⟩ : Bank)) = some b at ok
+    pure (⟨used,cap,w+(if array then 1024 else 0),stride,0⟩ : Bank)) = some bank at ok
   by_cases space : used+cap*stride≤520000
   · simp [guard,legal,space] at ok
-    subst b
+    subst bank
     have endOk : used+stride*cap≤520000 := by simpa only [Nat.mul_comm stride cap] using space
     have narrow : w%1024=w := Nat.mod_eq_of_lt (by omega)
     cases array <;> simp [Bank.admitted,Bank.width,Bank.shape,Bank.variable,BankStorage.Shape.stride,
@@ -60,7 +62,7 @@ theorem bankTable_plan (read : Read) (n start : Nat) (wire : Wire) (bs : List Ba
 theorem parse_plan {program : List UInt8} {d : Directory} {cost : Nat}
     (ok : parse program = some (d,cost)) : Plan 0 d.banks d.bankBytes := by
   simp only [parse, layout, bind, Option.bind_eq_some_iff] at ok
-  obtain ⟨⟨h,w⟩,_,⟨⟨bs,used,w'⟩,table,⟨⟨n,w''⟩,_,⟨_,_,⟨⟨sizes,body⟩,_,⟨⟨defs,main⟩,_,eq⟩⟩⟩⟩⟩⟩ := ok
+  obtain ⟨⟨h,w⟩,_,⟨⟨bs,used,w'⟩,table,⟨_,_,⟨⟨sizes,body⟩,_,⟨⟨defs,main⟩,_,eq⟩⟩⟩⟩⟩ := ok
   rcases Option.some.inj eq with ⟨⟩
   exact bankTable_plan _ _ _ _ _ _ _ (by decide) table
 

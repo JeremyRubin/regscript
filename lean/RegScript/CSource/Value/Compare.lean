@@ -8,11 +8,9 @@ open ValueOperand RestrictedC.Verifier
 
 set_option maxRecDepth 8192
 
-private def left : Tree → Bool
-  | .node "BinaryOperator ||:int" [a,b] =>
-    match source "left" a with
-    | some (.node "CStyleCastExpr IntegralCast:uint8_t" [dst]) => destination dst && readByte "selector" b
-    | _ => false
+private def left (a : Tree) : Bool :=
+  match source "left" a with
+  | some (.node "CStyleCastExpr IntegralCast:uint8_t" [dst]) => destination dst
   | _ => false
 
 private def literal : Tree → Bool
@@ -57,12 +55,14 @@ private def compare : Tree → Bool
 
 private def fields (tree : Tree) : Option Value.VerifyEqualSpec := do
   let [.node "DeclStmt" [.node "VarDecl selector:uint8_t" [],.node "VarDecl length:uint8_t" []],
-       .node "DeclStmt" [.node "VarDecl left:RsSpan" [],.node "VarDecl right:RsSpan" []],read,select,
+       .node "DeclStmt" [.node "VarDecl left:RsSpan" [],.node "VarDecl right:RsSpan" []],read,
+       .node "IfStmt" [_,_,.node "IfStmt" [tag,_,select]],
        .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool" [
          .node "BinaryOperator &&:int" [.node "BinaryOperator &&:int" [
            .node "ImplicitCastExpr IntegralCast:int" [pay],.node "BinaryOperator ==:int" [a,b]],check]]]] ←
     handler "verify_equal" tree | none
-  guard (left (← DirectoryLoop.reject read) && length lhs a && length rhs b && compare check)
+  guard (left (← DirectoryLoop.reject read) && readByte "selector" tag &&
+    length lhs a && length rhs b && compare check)
   let (n,w) ← unitCall (← debit pay)
   return ⟨← right select,w,← bill n⟩
 

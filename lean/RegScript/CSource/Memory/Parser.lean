@@ -14,6 +14,6 @@ end RegScript.CSource.Clang.Helpers
 
 namespace RegScript.CSource.Clang.Release
 
-check_clang_table stack 5 as stack_read
+check_clang_table stack 6 as stack_read
 
 end RegScript.CSource.Clang.Release

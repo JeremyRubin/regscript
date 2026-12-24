@@ -20,7 +20,7 @@ private theorem markerReceipt (input : PooledEntry.Input) (t : UInt32) (host : R
   obtain ⟨main,dir,scanned⟩ := FlatMarker.sound input.decoded hdr tail header fast
   have body (balance : Nat) : ReleaseInterpreter.run host input.decoded input.stream balance =
       some ({stream := input.stream, remaining := balance} : ReleaseMachine.State) := by
-    simp [ReleaseInterpreter.run,ReleaseInterpreter.runWithEffects,dir,scanned,guard]
+    simp [ReleaseInterpreter.run,ReleaseInterpreter.runWithEffects,dir,scanned,guard,ReleaseControl.definitionsUsing,ReleaseControl.scanDefinitions]
   dsimp only
   rw [publish, EntryProgram.expected_entry]
   unfold PooledEntry.pooled PooledEntry.verifyInput

@@ -1,6 +1,6 @@
 import RegScript.Nano.Storage.CheckedLoad
 import RegScript.Nano.Storage.StoreFrame
-import RegScript.ReleaseBankOps
+import RegScript.Nano.Bank.Cursor
 import RegScript.Nano.Storage.LiveAges
 
 namespace RegScript.NanoBase.WalkBank
@@ -51,6 +51,14 @@ def readAge (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.ByteP
     (start limit : Nat) (read : Nat → Plan m) : Plan m :=
   .word (bytes start) 255 fun mode =>
     if mode<64 then read mode
+    else if 240≤mode ∧ mode≤247 then
+      if start+2=limit then .word (bytes (start+1)) 255 fun hi => read (64+(mode-240)+8*hi)
+      else fail
+    else if mode=248 then
+      .uleb (fun j => bytes (start+1+j)) (limit-(start+1)) 510 fun selector first =>
+        let second := start+1+first
+        .uleb (fun j => bytes (second+j)) (limit-second) (2^32-1) fun arg width =>
+          if second+width=limit then cursor state selector arg read else fail
     else if mode=255 then .uleb (fun j => bytes (start+1+j)) (limit-(start+1)) (cs-1)
       (fun age w => if start+1+w=limit then read age else fail)
     else if reg : 192≤mode ∧ mode<207 then
@@ -161,6 +169,20 @@ def indexed (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.ByteP
   let start := if short then pc+2 else pc+3
   if start≥pc+width then fail else readAge state bytes start (pc+width) next
 
+/-- The store indexes rows by age. Prepending an oldest value fills
+the first unused age without shifting any existing rows. -/
+def pushFront (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
+    (reg : Layout Width m) (count : Nat) (fee : Nat → Body m) : Plan m :=
+  if room : count < cs then
+    .word (fun i => state.pin (b.capacity i)) cs fun cap =>
+      if count < cap then
+        withWidth (rowSize reg.pin) (fun i => state.pin (b.width i)) (state.pin b.variableWidth) fun len =>
+          (Plan.action (fee (VM.units len))).seq
+            ((insertPlan reg (state.inside (b.slots ⟨count,room⟩)) []).seq
+              (.action (setWord (state.inside b.count) (count+1))))
+      else fail
+  else fail
+
 /-- Named operations share the installed bank and its live count. -/
 def operation (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m) (fee : Nat → Body m)
     (b : BankRegion (StoreFrame.size bs cs) cs) (reg : Layout Width m) (op pc width count : Nat) (short : Bool) : Plan m :=
@@ -169,6 +191,7 @@ def operation (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.Byt
   | 6 => indexed state bytes pc width short fun age => replaceAt state b reg count age fee
   | 1 => push state b reg count true fee
   | 2 => push state b reg count false fee
+  | 7 => pushFront state b reg count fee
   | 3 => pop state b reg count false fee
   | 4 => pop state b reg count true fee
   | 5 => .action (reg.link (Product.constant (BankProgram.encodeValue 520 (ReleaseWords.word count.toUInt32.toNat))))
@@ -182,6 +205,8 @@ def use (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins 
       operation state bytes fee b reg op pc width count short) fail
   else fail
 
+def front (kind id : Nat) := kind == 0xa2 && (id &&& 64) != 0
+
 /-- Both compact and extended labels use one bank store. The enclosing
 walker already charges instruction dispatch. COUNT has no value-copy fee. -/
 def plan {bs cs : Nat} (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m)
@@ -194,7 +219,9 @@ def plan {bs cs : Nat} (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebS
     let operation := if short then (k-64)/16 else k-160
     let selected := use state bytes fee reg operation pc width short
     if k<64 ∨ 166<k then fail else if short then selected (k%16) else
-      if width<3 then fail else .word (bytes (pc+2)) (bs-1) selected
+      if width<3 then fail else .word (bytes (pc+2)) (if k=162 then 255 else bs-1) fun id =>
+        if front k id then use state bytes fee reg 7 pc width false (id &&& 0xbf)
+        else selected id
   else fail
 
 end RegScript.NanoBase.WalkBank
