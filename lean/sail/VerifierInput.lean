@@ -1,5 +1,6 @@
 import VerifierPooled
 import InputEpilogue
+import InputWorkspace
 
 /-! Check verify_input's return against the linked release image. -/
 namespace RegScript.RV64.SailProof
@@ -30,6 +31,11 @@ theorem input_copy : Input.CopyCode code inputBase := by
 
 theorem input_epilogue : Input.Epilogue code inputBase :=
   ⟨input_decision, input_copy, input_return⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem input_workspace : Input.WorkspaceCode code 3151 := by
+  constructor <;> intro op w <;> rfl
 
 end
 
