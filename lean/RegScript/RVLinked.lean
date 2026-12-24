@@ -137,14 +137,15 @@ theorem Trace.prefix_reaches {t : Trace} {es rest : List Event} {finish : Trace 
     all_goals exact ⟨h.1, h.2.1, h.2.2.1, ih h.2.2.2⟩
 
 /-- Compare a leaf trace with the beginning of a longer execution.
-Only a matching return triggers the continuation. -/
-private def Extends (finish : Trace → Prop) (value : Nat)
-    (a b : Trace) : Prop :=
-  ∀ es, a.matches es value → b.prefix es finish
+An event path selects its continuation index. Use a singleton for
+fixed fuel, or the exact number of steps for a bounded segment. -/
+private def Extends {ι : Type} (finish : Trace → Prop) (value : Nat)
+    (a : Trace) (b : ι → Trace) : Prop :=
+  ∀ es, a.matches es value → ∃ j, (b j).prefix es finish
 
-private theorem Extends.read {finish value n a} {f g : Nat → Trace}
-    (resume : ∀ v, Extends finish value (f v) (g v)) :
-    Extends finish value (.read n a f) (.read n a g) := by
+private theorem Extends.read {ι : Type} {finish value n a} {f : Nat → Trace} {g : ι → Nat → Trace}
+    (resume : ∀ v, Extends finish value (f v) (fun j => g j v)) :
+    Extends finish value (.read n a f) (fun j => .read n a (g j)) := by
   intro es ok
   cases es with
   | nil => contradiction
@@ -153,11 +154,12 @@ private theorem Extends.read {finish value n a} {f g : Nat → Trace}
     | write => contradiction
     | read _ _ v =>
       obtain ⟨width, addr, bound, more⟩ := ok
-      exact ⟨width, addr, bound, resume v es more⟩
+      obtain ⟨j, proof⟩ := resume v es more
+      exact ⟨j, width, addr, bound, proof⟩
 
-private theorem Extends.write {finish value n a v} {f g : Trace}
+private theorem Extends.write {ι : Type} {finish value n a v} {f : Trace} {g : ι → Trace}
     (next : Extends finish value f g) :
-    Extends finish value (.write n a v f) (.write n a v g) := by
+    Extends finish value (.write n a v f) (fun j => .write n a v (g j)) := by
   intro es ok
   cases es with
   | nil => contradiction
@@ -166,23 +168,24 @@ private theorem Extends.write {finish value n a v} {f g : Trace}
     | read => contradiction
     | write =>
       obtain ⟨width, addr, val, more⟩ := ok
-      exact ⟨width, addr, val, next es more⟩
+      obtain ⟨j, proof⟩ := next es more
+      exact ⟨j, width, addr, val, proof⟩
 
 set_option maxHeartbeats 1200000 in
-private theorem extend_step {base pc words value : Nat} {r : Registers} {i : Insn}
-    {next follow : Nat → Registers → Trace} {finish}
+private theorem extend_step {ι : Type} {base pc words value : Nat} {r : Registers} {i : Insn}
+    {next : Nat → Registers → Trace} {follow : ι → Nat → Registers → Trace} {finish}
     (ok : allowed i = true)
-    (done : r 10 = value → finish (dispatch words (jalrTarget (r 1) 0) r follow))
-    (cont : ∀ j s, Preserved r s → Extends finish value (next j s) (follow (base+j) s)) :
+    (done : r 10 = value → ∃ k, finish (dispatch words (jalrTarget (r 1) 0) r (follow k)))
+    (cont : ∀ j s, Preserved r s → Extends finish value (next j s) (fun k => follow k (base+j) s)) :
     Extends finish value (step rv i pc r next)
-      (linkedStep rv words (relocate base i) (base+pc) r follow) := by
+      (fun k => linkedStep rv words (relocate base i) (base+pc) r (follow k)) := by
   obtain ⟨op,d,a,b⟩ := i
   cases op <;> simp only [allowed, Bool.false_eq_true, relocate, linkedStep, step,
     Nat.add_assoc] at ok ⊢
   case ret =>
     intro es proof
     cases es with
-    | nil => rw [Trace.prefix]; exact done proof
+    | nil => simpa only [Trace.prefix] using done proof
     | cons => contradiction
   all_goals first
     | contradiction
@@ -209,9 +212,51 @@ theorem compose_prefix {leaf image : List Insn} {base pc n spare value : Nat} {r
       obtain ⟨ok, located⟩ := fetch link atPC
       rw [atPC] at proof
       rw [Nat.succ_add, execute, located]
-      refine extend_step ok (fun v => after r _ (by omega) (.refl r) v) ?_ events proof
-      intro j s save es segment
-      exact ih segment (fun t k enough safe => after t k enough (save.trans safe))
+      have path := extend_step (follow := fun _ : Unit => execute rv image (n+spare))
+        (finish := finish) (next := run rv leaf n) (base := base) (pc := pc) (words := image.length)
+        (r := r) (value := value) ok
+        (fun v => ⟨(), after r _ (by omega) (.refl r) v⟩)
+        (fun _ _ save _ segment =>
+          ⟨(), ih segment (fun t k enough safe => after t k enough (save.trans safe))⟩)
+        events proof
+      exact path.choose_spec
+
+/-- Stop at the actual return, even if the leaf has shorter paths
+than its fuel bound. Each executed instruction comes from the
+relocated image. The caller supplies the zero-step continuation. -/
+theorem compose_steps {leaf image : List Insn} {base pc n value : Nat} {r : Registers}
+    {events : List Event} {finish : Trace → Prop}
+    (runAt : Nat → Nat → Registers → Trace)
+    (step : ∀ k j s, runAt (k+1) j s =
+      match image[j]? with
+      | none => .fault
+      | some i => linkedStep rv image.length i j s (runAt k))
+    (link : embedded leaf image base = true)
+    (proof : (run rv leaf n pc r).matches events value)
+    (after : ∀ s, Preserved r s → s 10 = value →
+      finish (dispatch image.length (jalrTarget (s 1) 0) s (runAt 0))) :
+    ∃ k, 0 < k ∧ k ≤ n ∧ (runAt k (base+pc) r).prefix events finish := by
+  induction n generalizing pc r events with
+  | zero => cases events <;> contradiction
+  | succ n ih =>
+    rw [run] at proof
+    cases atPC : leaf[pc]? with
+    | none => rw [atPC] at proof; cases events <;> contradiction
+    | some i =>
+      obtain ⟨ok, located⟩ := fetch link atPC
+      rw [atPC] at proof
+      have cont : ∀ j s, Preserved r s →
+          Extends finish value (run rv leaf n j s) (fun k : Fin (n+1) => runAt k.val (base+j) s) := by
+        intro j s save es segment
+        obtain ⟨k, _, bound, path⟩ :=
+          ih segment (fun t safe => after t (save.trans safe))
+        exact ⟨⟨k, Nat.lt_succ_of_le bound⟩, path⟩
+      obtain ⟨k, path⟩ := extend_step (follow := fun j : Fin (n+1) => runAt j.val)
+        (words := image.length) (pc := pc) ok
+        (fun v => ⟨⟨0, Nat.zero_lt_succ n⟩, after r (.refl r) v⟩) cont events proof
+      refine ⟨k.val+1, Nat.zero_lt_succ _, k.isLt, ?_⟩
+      rw [step, located]
+      exact path
 
 /-- Compose a proved leaf with an arbitrary linked continuation. The
 callee consumes at most its own fuel bound. Any unused instructions
