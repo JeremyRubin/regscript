@@ -27,7 +27,7 @@ structure MoveSpace (domain : Nat → Prop) (v : Registers)
   room : 768 ≤ v 2
   mapped : Mapped domain 512 (v 2-768)
   wire : origin+size ≤ v 2-768 ∨ v 2+22576 ≤ origin
-  rom : 0x1b078+romSize ≤ v 2-768
+  rom : 0x1b078+romSize ≤ v 2-768 ∨ v 2+22576 ≤ 0x1b078 ∧ v 10+360 ≤ 0x1b078
   cells : workspace+(4080+15*width) ≤ v 2-768 ∨ v 2+22576 ≤ workspace
 
 theorem MoveSpace.stack (space : MoveSpace domain v origin size romSize workspace width)

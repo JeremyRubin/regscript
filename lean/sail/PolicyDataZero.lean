@@ -23,7 +23,8 @@ theorem Linked.zero (release : Linked text bytes policy operand source writer ce
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (rom : Link.Rodata domain 0x1b078 bytes m) (safe : 0x1b078+bytes.length ≤ base v-64)
+    (rom : Link.Rodata domain 0x1b078 bytes m)
+    (safe : 0x1b078+bytes.length ≤ base v-64 ∨ v 10+360 ≤ 0x1b078)
     (lo : 32 ≤ sel.toNat) (hi : sel.toNat < 48)
     (ws : Workspace domain v m d mask workspace width)
     (small : v 13 < 15) (ordinary : 2 ^ v 13 &&& mask = 0)
@@ -40,7 +41,7 @@ theorem Linked.zero (release : Linked text bytes policy operand source writer ce
   have := stack.top
   have := release.constants.size
   obtain ⟨_, t, call, next, fields⟩ := release.move.enter release.image hit stack kind data
-    header above below wire input apart rom (.inl (by omega))
+    header above below wire input apart rom (by omega)
   have route := release.select.select release.image next call.args
   rw [SourceOp.block, if_neg (show ¬sel.toNat < 15 by omega),
     if_neg (show ¬(16 ≤ sel.toNat ∧ sel.toNat < 32) by omega),

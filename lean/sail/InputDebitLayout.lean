@@ -33,7 +33,7 @@ structure Layout (domain : Nat → Prop) (base p wire slots width : Nat)
   byte : ∀ i b, program[i]? = some b → readLE m 1 (wire + i) = b.toNat
   wireSafe : OutsideInput base wire program.length
   rom : Link.Rodata domain addr bytes m
-  constants : addr+bytes.length ≤ base-23344
+  constants : OutsideInput base addr bytes.length
   small : slots ≤ 1000
   widthBound : 0 < width ∧ width ≤ 520
   capacity : p+workspaceSize slots width ≤ 2^64
@@ -59,7 +59,7 @@ theorem Layout.keep (h : Layout domain base p wire slots width program addr byte
   have gap := h.gap
   have safe := h.wireSafe
   have const := h.constants
-  unfold OutsideInput at gap safe
+  unfold OutsideInput at gap safe const
   have := h.headerSize
   refine { h with
     byte := ?_, rom := ⟨h.rom.mapped, ?_⟩,

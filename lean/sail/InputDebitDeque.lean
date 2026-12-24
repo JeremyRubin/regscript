@@ -38,14 +38,15 @@ theorem Layout.space (h : Layout domain base p wire slots width program addr byt
 
 theorem Layout.moveSpace
     (h : Layout domain base p wire slots width program 0x1b078 bytes m)
-    (sp : w 2 = base) :
+    (sp : w 2 = base) (machine : w 10 = base+64) :
     MoveSpace domain (dequeView w) wire program.length bytes.length p width ∧
       (p+workspaceSize slots width ≤ dequeView w 2-768 ∨ base+544 ≤ p) := by
   have := h.room
   have safe := h.wireSafe
   have const := h.constants
   have gap := h.gap
-  unfold OutsideInput at safe gap
+  have target : dequeView w 10 = base+64 := machine
+  unfold OutsideInput at safe gap const
   have pos : dequeView w 2 = base-22576 := by change w 2-22576 = _; rw [sp]
   refine ⟨⟨by omega, fun k lo hi => h.stack k (by omega) (by omega), by omega,
     by omega, ?_⟩, by omega⟩
@@ -72,7 +73,7 @@ theorem Layout.deque (h : Layout domain base p wire slots width program addr byt
   have := h.capacity
   have cost := debitRAM.work m base enough
   refine ⟨call, length, h.short, arg ▸ h.nonnull, ?_, ?_, ?_, ?_, h.rom, coverage,
-    outside h.room sp machine (.inl h.constants), ?_, by omega, ?_, ?_⟩
+    outside h.room sp machine h.constants, ?_, by omega, ?_, ?_⟩
   · rw [arg]; exact h.endPtr
   · rw [arg]; exact h.mapped
   · rw [arg]; exact h.byte

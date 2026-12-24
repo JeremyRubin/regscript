@@ -28,7 +28,7 @@ theorem Layout.initialize (h : Layout domain base (r 10) wire slots width progra
   have programGap := h.apart.wire
   have constGap := h.apart.rom
   have := h.headerSize
-  unfold OutsideInput at gap safe
+  unfold OutsideInput at gap safe const
   unfold AwayFromWorkspace at programGap constGap
   unfold OutsideOutput at prog rom work
   have kept (k : Nat) (lo : r 10 ≤ k) (hi : k < r 10+4080)

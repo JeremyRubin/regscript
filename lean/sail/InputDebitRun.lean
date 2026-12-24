@@ -62,7 +62,7 @@ theorem PooledFrame.charge (h : PooledFrame domain base r m)
     have input := safe.deque (by decide +kernel) h.input held.sp machine
       (held.fits (argsFit h.caller h.regs) next) (dest := inputBase+282) rfl rfl
       (debitRegs.size length layout.short inputBase wire) fields.workspace enough
-    obtain ⟨stack, gap⟩ := safe.moveSpace held.sp
+    obtain ⟨stack, gap⟩ := safe.moveSpace held.sp machine
     refine ⟨next, input, safe.space held.sp machine, stack, gap, ?_, machine, rfl,
       ?_, ?_, ?_, ?_, ?_, ?_, h.keep (fun k _ _ away => same k away)
         (h.retain fun k away => same k (by omega)), held,
