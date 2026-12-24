@@ -31,14 +31,14 @@ variable {cost ticks rest more depth : Nat} {policy take : Nat}
   {p q : RAM → Work → UInt32 → Prop}
 
 theorem ChargedRun.prepend (run : ChargedRun text domain s v caller pc a site owner
-    work calls cost ticks p) (same : ControlWrites v a m) (entry : DequeCaller domain v caller pc) :
+    work calls cost ticks p) (same : ControlWrites v a m) :
     ChargedRun text domain s v caller pc m site owner work calls cost ticks p := by
   unfold ChargedRun at run ⊢
   split
   · rename_i enough
     rw [if_pos enough] at run
-    obtain ⟨b, table, stream, done⟩ := run
-    exact ⟨b, table.trans (same.table entry), fun h => stream (same.stream entry h), done⟩
+    obtain ⟨b, writes, done⟩ := run
+    exact ⟨b, writes.trans same.range, done⟩
   rename_i short
   rwa [if_neg short] at run
 
@@ -58,7 +58,7 @@ theorem AtRange.visits {fees dispatches : Nat → Nat}
     (deep : ∀ f ∈ fs, f.depth < cur.depth) (positive : x.width.toNat ≠ 0)
     (valid : (cur.repeatTail x).valid program)
     (bound : ord.toNat + left ≤ x.last.toNat)
-    (body : ∀ {a work calls left} {ord : UInt8}, ord.toNat ≤ x.last.toNat →
+    (body : ∀ {a work calls left} {ord : UInt8}, ord.toNat ≤ x.last.toNat → RangeWrites v a m →
       AtRange text domain s v caller pc site start owner program count addr bytes
         (cur.repeatBody x) fs (repeatFrame cur x ids left :: frames) (ord.toNat::ids) a work calls →
       ChargedRun text domain s v caller pc a site owner work calls (fees ord.toNat) (dispatches ord.toNat)
@@ -72,22 +72,23 @@ theorem AtRange.visits {fees dispatches : Nat → Nat}
   | zero =>
     simp only [visitTotal, List.range'_succ, List.range'_zero, List.map_cons, List.map_nil,
       List.sum_cons, List.sum_nil, Nat.add_zero]
-    apply (body (by omega) before).bind (rest := 0) (more := 0)
-    intro a u c after
+    apply (body (by omega) (.refl _ _) before).bind (rest := 0) (more := 0)
+    intro a u c _ after
     obtain ⟨b, same, loop, state, data⟩ := after.1.repeatLeave code.resume code.driver
       entry after.2 valid
-    exact ChargedRun.control same entry ⟨loop.nested code.driver entry state deep, data⟩
+    exact ChargedRun.control same ⟨loop.nested code.driver entry state deep, data⟩
   | succ left ih =>
     rw [visitTotal.succ, visitTotal.succ]
-    apply (body (by omega) before).bind
-    intro a u c after
+    apply (body (by omega) (.refl _ _) before).bind
+    intro a u c writes after
     obtain ⟨b, same, walk, data⟩ := after.1.repeatRewind code.resume code.driver
       entry after.2 positive
     have next : (ord+1).toNat = ord.toNat+1 := by
       have := x.last.toNat_lt
       rw [UInt8.toNat_add, UInt8.toNat_one, Nat.mod_eq_of_lt (by omega)]
     rw [← next]
-    exact (ih (ord := ord+1) ⟨walk, data⟩ (by omega)).prepend same entry
+    exact (ih (ord := ord+1) ⟨walk, data⟩ (by omega)
+      (fun bound change => body bound (change.trans (same.range.trans writes)))).prepend same
 
 end Preflight
 

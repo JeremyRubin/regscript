@@ -77,31 +77,31 @@ theorem MeteredRange.execute
     exact ChargedRun.zero before
   | pair kind _ ih =>
     apply (before.reserved code entry space deep head kind).bind
-    intro a u c after
+    intro a u c _ after
     exact ih (cur := (cur.afterId program).afterId program) after deep level (Suspended.rest_after (Suspended.rest_after head))
   | @loop ids depth rest more bs x fees dispatches room parsed positive _ _ body tail =>
     obtain ⟨inside, suffix, valid⟩ := before.1.2.driver.repeatSlices head parsed
     apply (before.repeatStart code entry room head parsed positive).bind
-    intro a u c entered
+    intro a u c _ entered
     have run := AtRange.visits (ord := 0) (fees := fees) (dispatches := dispatches)
       (left := x.last.toNat) entered code entry deep positive valid (by simp)
-      (fun {a work calls left ord} bound active =>
+      (fun {a work calls left ord} bound _ active =>
         body ord.toNat bound active (fun f h => Nat.lt_succ_of_lt (deep f h))
           (by simpa [ifs, repeatFrame] using level) inside)
     apply run.bind
-    intro b w d after
+    intro b w d _ after
     exact tail (cur := cur.repeatTail x) after deep level suffix
   | @branch ids depth cost ticks rest more sel bs x yes room read kind selected _ _ arm tail =>
     obtain ⟨inside, suffix, valid⟩ := before.1.2.driver.branchSlices (yes := yes) head read
     apply (before.branchStart code linked entry deep (by omega) head read kind selected).bind
-    intro a u c entered
+    intro a u c _ entered
     have branches : ifs (branchFrame cur x::frames) = depth+1 := by
       simpa [ifs, branchFrame, Conditional.continuation] using level
     apply (arm entered (fun f h => Nat.lt_succ_of_lt (deep f h)) branches inside).bind
-    intro b w d after
+    intro b w d _ after
     obtain ⟨z, change, next⟩ :=
       AtRange.branchEnd (cur := cur) (x := x) (yes := yes) after code entry deep valid
-    exact (tail (cur := cur.branchTail x) next deep level suffix).prepend change entry
+    exact (tail (cur := cur.branchTail x) next deep level suffix).prepend change
 
 end Preflight
 

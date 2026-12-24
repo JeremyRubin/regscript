@@ -64,7 +64,7 @@ theorem AtRange.reserved {op arg : UInt8}
   · rename_i funded
     obtain ⟨a, same, loop, state⟩ := before.1.reserved code.headers code.layout code.effect
       code.reserve code.driver entry space head kind (by omega)
-    exact ⟨a, same.table entry, fun h => same.stream entry h,
+    exact ⟨a, same.range,
       loop.nested code.driver entry state deep, before.2.read entry same rfl⟩
   have size := before.1.2.driver.unread
   rw [head, List.length_cons] at size
@@ -91,7 +91,7 @@ theorem AtRange.repeatStart
   split
   · rw [if_neg (by omega)] at start
     obtain ⟨a, same, walk, live, _⟩ := start
-    exact ⟨a, same.table entry, same.stream entry, walk, live⟩
+    exact ⟨a, same.range, walk, live⟩
   rw [if_pos (by omega)] at start
   exact start
 

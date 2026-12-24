@@ -91,9 +91,9 @@ theorem MainEntry.metered
   unfold ChargedRun at result
   split at result
   · rename_i funded
-    obtain ⟨z, _, kept, next, _⟩ := result
+    obtain ⟨z, kept, next, _⟩ := result
     obtain ⟨b, _, _, done⟩ :=
-      next.complete code.finish input.toDequeCaller rfl rfl (kept stream)
+      next.complete code.finish input.toDequeCaller rfl rfl (kept.stream input.toDequeCaller stream)
     exact ⟨b, by simpa [funded] using done⟩
   rename_i short
   simpa [short] using result

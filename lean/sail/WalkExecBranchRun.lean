@@ -125,7 +125,7 @@ theorem AtRange.branchStart
   split
   · rw [if_neg (by omega)] at result
     obtain ⟨a, change, _, after⟩ := result
-    exact ⟨a, change.table entry, change.stream entry, after⟩
+    exact ⟨a, change.range, after⟩
   rw [if_pos (by omega)] at result
   exact result
 

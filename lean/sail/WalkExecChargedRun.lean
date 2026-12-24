@@ -1,4 +1,5 @@
 import WalkExecRepeatRun
+import WalkExecRangeWrites
 
 /-! Compose exact costs across subranges. Work is checked before
   subtraction and the two machine counters use 32-bit arithmetic.
@@ -34,7 +35,7 @@ def ChargedRun (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : R
     (pc : Nat) (m : RAM) (site owner : Nat) (work : Work) (calls : UInt32)
     (cost ticks : Nat) (p : RAM → Work → UInt32 → Prop) :=
   if cost ≤ work.remaining.toNat then
-    ∃ a, TableIntact v a m ∧ KeepsStream v a m ∧
+    ∃ a, RangeWrites v a m ∧
       p a (bodyCost work cost) (calls+ticks.toUInt32)
   else ∃ a, ThroughFree text domain s v caller pc a site owner false
 
@@ -57,19 +58,19 @@ theorem bodyCost.remaining (enough : cost ≤ work.remaining.toNat) :
 theorem ChargedRun.zero (start : p m work calls) :
     ChargedRun text domain s v caller pc m site owner work calls 0 0 p := by
   rw [ChargedRun, if_pos (Nat.zero_le _)]
-  refine ⟨m, fun _ _ => rfl, fun h => h, ?_⟩
+  refine ⟨m, .refl _ _, ?_⟩
   simpa [bodyCost] using start
 
 theorem ChargedRun.bind
     (first : ChargedRun text domain s v caller pc m site owner work calls cost ticks p)
-    (later : ∀ {a u c}, p a u c →
+    (later : ∀ {a u c}, RangeWrites v a m → p a u c →
       ChargedRun text domain s v caller pc a site owner u c rest more q) :
     ChargedRun text domain s v caller pc m site owner work calls (cost+rest) (ticks+more) q := by
   unfold ChargedRun at first ⊢
   split at first
   · rename_i enough
-    obtain ⟨a, table, stream, done⟩ := first
-    have result := later done
+    obtain ⟨a, writes, done⟩ := first
+    have result := later writes done
     have fits : rest ≤ (bodyCost work cost).remaining.toNat ↔ cost+rest ≤ work.remaining.toNat := by
       rw [bodyCost.remaining enough]; omega
     rw [ChargedRun, bodyCost.add, UInt32.add_assoc] at result
@@ -77,17 +78,17 @@ theorem ChargedRun.bind
     split
     · rename_i funded
       rw [if_pos (fits.mpr funded)] at result
-      obtain ⟨b, keep, same, final⟩ := result
-      exact ⟨b, keep.trans table, fun h => same (stream h), final⟩
+      obtain ⟨b, keep, final⟩ := result
+      exact ⟨b, keep.trans writes, final⟩
     rename_i fail
     rwa [if_neg (mt fits.mp fail)] at result
   rw [if_neg (by omega)]
   exact first
 
-theorem ChargedRun.control (same : ControlWrites v a m) (entry : DequeCaller domain v caller pc)
+theorem ChargedRun.control (same : ControlWrites v a m)
     (start : p a work calls) : ChargedRun text domain s v caller pc m site owner work calls 0 0 p := by
   rw [ChargedRun, if_pos (Nat.zero_le _)]
-  refine ⟨a, same.table entry, same.stream entry, ?_⟩
+  refine ⟨a, same.range, ?_⟩
   simpa [bodyCost] using start
 
 end Preflight
