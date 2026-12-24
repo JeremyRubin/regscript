@@ -1,4 +1,4 @@
-import SailCall
+import SailTruth
 import WalkExecReservedResult
 import WalkExecSingleMain
 import WalkExecMeteredMain
@@ -161,7 +161,8 @@ theorem deque_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
   (deque_main entry ram input space header).map fun _ run =>
     run.metered input space apart decision base counters outer ops remaining services host model
       ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_reserve_code, exec_driver,
-        exec_finish, walk_repeat, walk_continuations⟩ stack
+        exec_finish, walk_repeat, walk_continuations⟩
+      ⟨rfl, source_data, _, _, exec_if⟩ stack
 
 run_cmd auditExecution (allowPlatform := true)
 

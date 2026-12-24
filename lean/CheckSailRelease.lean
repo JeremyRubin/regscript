@@ -273,7 +273,8 @@ theorem release_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
           (ReleaseInterpreter.run host program stream
             work.remaining.toNat).isSome) s :=
   deque_metered entry ram input space header apart stack decision base counters outer ops remaining
-    ReleaseInterpreter.effects host ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _⟩
+    ReleaseInterpreter.effects host
+      ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, fun _ _ _ => rfl⟩
 
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by

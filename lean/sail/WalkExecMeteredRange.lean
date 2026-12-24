@@ -1,7 +1,8 @@
 import WalkExecRepeatVisits
+import WalkExecBranchRun
 
-/-! Compute an exact budget for reserved instructions and nested
-  REPEAT. The work threshold includes a width charge at each loop
+/-! Compute an exact budget for reserved instructions, IF and
+  REPEAT. Only the selected arm contributes to a visit. The work threshold includes a width charge at each loop
   header. Only actual instructions increment the dispatch count. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -44,11 +45,19 @@ inductive MeteredRange : List Nat → Nat → List UInt8 → Nat → Nat → Pro
       MeteredRange ids depth (0x50::bs)
         ((VM.units x.width.toNat+1)+(visitTotal fees 0 (x.last.toNat+1)+rest))
         (1+(visitTotal dispatches 0 (x.last.toNat+1)+more))
+  | branch {ids : List Nat} {depth cost ticks rest more : Nat} {sel : UInt8}
+      {bs : List UInt8} {x : BranchPrefix} {yes : Bool} :
+      depth < 32 → x.Read bs → SourceOp.Immediate sel →
+      Conditional.outcome sel ids.head? = some yes →
+      MeteredRange ids (depth+1) (x.arm yes) cost ticks →
+      MeteredRange ids depth x.tail rest more →
+      MeteredRange ids depth (0x53::sel::bs) (1+(cost+rest)) (1+(ticks+more))
 
 theorem MeteredRange.execute
     (ops : MeteredRange ids depth bs cost ticks)
     (before : AtRange text domain s v caller pc site start owner program count addr bytes cur fs frames ids m work calls)
     (code : ControlCode text bytes addr site start l policy take reader)
+    (linked : BranchCode text bytes addr start reader)
     (entry : DequeCaller domain v caller pc)
     (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
@@ -82,6 +91,17 @@ theorem MeteredRange.execute
     apply run.bind
     intro b w d after
     exact tail (cur := cur.repeatTail x) after deep level suffix
+  | @branch ids depth cost ticks rest more sel bs x yes room read kind selected _ _ arm tail =>
+    obtain ⟨inside, suffix, valid⟩ := before.1.2.driver.branchSlices (yes := yes) head read
+    apply (before.branchStart code linked entry deep (by omega) head read kind selected).bind
+    intro a u c entered
+    have branches : ifs (branchFrame cur x::frames) = depth+1 := by
+      simpa [ifs, branchFrame, Conditional.continuation] using level
+    apply (arm entered (fun f h => Nat.lt_succ_of_lt (deep f h)) branches inside).bind
+    intro b w d after
+    obtain ⟨z, change, next⟩ :=
+      AtRange.branchEnd (cur := cur) (x := x) (yes := yes) after code entry deep valid
+    exact (tail (cur := cur.branchTail x) next deep level suffix).prepend change entry
 
 end Preflight
 

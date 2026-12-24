@@ -72,6 +72,7 @@ theorem MainEntry.metered
     (host : ReleaseMachine.Host)
     (model : MeteredEffects ((services {host with program}).located dir))
     (code : ControlCode text bytes addr site start l policy take reader)
+    (linked : BranchCode text bytes addr start reader)
     (space : PolicySpace domain v (caller 11) program.length addr bytes.length) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
       FinishedPaths text domain s v caller pc a site workspace slots width dir
@@ -85,7 +86,7 @@ theorem MainEntry.metered
   have data : LiveFrames v a (mainReader dir) [] [] :=
     ⟨rfl, ⟨walk.2.driver.depth, shared.loops, trivial, trivial, ordinal.trans outer⟩,
       shared.definition, rfl, by decide, by decide, fun h => False.elim (h rfl)⟩
-  have result := ops.execute ⟨walk, data⟩ code input.toDequeCaller space
+  have result := ops.execute ⟨walk, data⟩ code linked input.toDequeCaller space
     (by simp) rfl (mainReader.unread parsed)
   unfold ChargedRun at result
   split at result

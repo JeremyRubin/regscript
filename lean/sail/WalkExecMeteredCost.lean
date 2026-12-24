@@ -57,6 +57,7 @@ structure MeteredEffects (e : ReleaseControl.Effects ReleaseMachine.State) : Pro
   debit : ∀ n st, e.debit n st = (ReleaseMachine.debit n st).map Prod.snd
   dispatch : ∀ st, e.dispatch st = {st with dispatched := st.dispatched+1}
   reserved : ReservedEffects e
+  source : ∀ ids sel st, e.source ids sel st = ReleaseMachine.source ids.head? sel st
 
 theorem MeteredEffects.unit (model : MeteredEffects e) : UnitDispatch e := by
   intro st
@@ -98,6 +99,24 @@ theorem MeteredEffects.loop (model : MeteredEffects e) (ords : List Nat) (ifs : 
   split
   · omega
   rfl
+
+theorem MeteredEffects.branch {sel : UInt8} {yes : Bool} {n : Nat} {l r : Bytes}
+    (model : MeteredEffects e) (ords : List Nat) (ifs : Nat)
+    (kind : SourceOp.Immediate sel) (selected : Conditional.outcome sel ords.head? = some yes) :
+    ReleaseReplay.enter e call ords ifs pos 0x53 st (.ordinary (.branch sel n l r bs)) =
+      (meteredCost 1 1 st).map (.branch yes) := by
+  obtain ⟨value, source, truth⟩ := Option.bind_eq_some_iff.mp selected
+  simp only [ReleaseReplay.enter, model.debit, ReleaseMachine.debit, meteredCost]
+  split
+  · simp [model.dispatch, model.source, kind.release, source, truth]
+  rfl
+
+theorem BranchPrefix.Read.frame {x : BranchPrefix} (read : x.Read bs)
+    (definition : Option Nat) (depth : Nat) (sel : UInt8) :
+    ReleaseControl.frame dir definition depth 0x53 (sel::bs) = some (.ordinary
+      (.branch sel (1+1+Wire.compactWidth x.left+Wire.compactWidth x.right)
+        (x.arm true) (x.arm false) x.tail)) := by
+  simp [ReleaseControl.frame, read.release]
 
 end Preflight
 

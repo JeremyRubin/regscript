@@ -59,6 +59,24 @@ theorem MeteredRange.range {ords : List Nat} (ops : MeteredRange ords depth bs c
         (fun v ord mem hv => body ord (Nat.le_of_lt_succ (List.mem_range.mp mem)) _ inner hv),
         List.range_eq_range']
       exact meteredCost.bind h (fun v hv => tail d suffix hv)
+  | @branch ords depth cost ticks rest more sel bs x yes roomDepth read kind selected _ _ arm tail =>
+    cases fuel with
+    | zero => simp at room
+    | succ fuel =>
+      have size := read.suffix.length_le
+      simp only [List.length_cons] at room
+      have inner : (x.arm yes).length ≤ fuel := by
+        cases yes <;> simp [BranchPrefix.arm] <;> omega
+      have suffix : x.tail.length ≤ fuel := by
+        simp only [BranchPrefix.tail, List.length_drop]
+        omega
+      rw [ReleaseReplay.range, read.frame]
+      simp only [bind, Option.bind_some, model.branch ords depth kind selected,
+        Option.map_eq_bind, Option.bind_assoc, Function.comp_def]
+      apply meteredCost.bind clean
+      intro u h
+      cases yes <;> simp only [Bool.false_eq_true, ↓reduceIte] at arm inner ⊢ <;>
+        rw [arm _ inner h] <;> exact meteredCost.bind h (fun v hv => tail d suffix hv)
 
 end Preflight
 
