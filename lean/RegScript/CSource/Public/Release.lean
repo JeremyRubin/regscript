@@ -16,12 +16,14 @@ import RegScript.CSource.Memory.SegmentSize
 import RegScript.CSource.Memory.UlebCursor
 import RegScript.ReleaseCalls
 import RegScript.CSource.Batch.Footprint
+import RegScript.CSource.Physical.Cursor
 import RegScript.CSource.Batch.Shared
 import RegScript.CSource.Policy.Work
 import RegScript.CSource.Policy.Agreement
 import RegScript.CSource.Value.Agreement
 import RegScript.CSource.Hash.Agreement
 import RegScript.Verifier.Parsing
+import RegScript.Verifier.Reduction
 
 namespace RegScript.CSource.Public
 open PooledEntry
@@ -61,6 +63,7 @@ run_cmd do
       ``DequeControl.start_eq, ``DequeControl.dimensions, ``DequeControl.owns_eq, ``DequeControl.allocate_eq,
       ``Clang.tagChars_eq, ``Clang.sound, ``Clang.injective,
       ``Clang.Imported.read_all, ``Clang.Release.verifier_read, ``Clang.Release.round_trip,
+      ``Clang.Reduction.recovered, ``Clang.Reduction.generated_source, ``Clang.Reduction.imports_read,
       ``RestrictedC.Verifier.Workspace.workspace_type,
       ``RestrictedC.Verifier.Workspace.external_type, ``RestrictedC.Verifier.Workspace.error_codes,
       ``RestrictedC.Verifier.Workspace.limits, ``Workspace.lookup_writeField, ``Workspace.overflow_recovered,
@@ -82,6 +85,9 @@ run_cmd do
       ``DequeControl.storage_bounds, ``DequeControl.placement, ``DequeControl.cursor_bounds,
       ``DequeControl.arena_bounds, ``DeclaredWorkspace.array_zero,
       ``BatchCursor.reserve_bank, ``BatchCursor.reserve_table,
+      ``DeclaredWorkspace.default_roundtrip, ``DeclaredWorkspace.default_payload,
+      ``DeclaredWorkspace.default_length, ``DeclaredWorkspace.initial_view, ``DeclaredBanks.table_bounds,
+      ``DeclaredWorkspace.allocation_bounds, ``ReleaseDirectory.arity_bound, ``BatchCursor.named_of_parse,
       ``DequeBanks.decode_layout, ``DequeBanks.round_trip, ``DequeBanks.descriptor, ``ReleaseDirectory.place_eq,
       ``DequeRoutines.decode_definitions, ``DequeRoutines.round_trip, ``DequeRoutines.alias_safe, ``ReleaseDirectory.alias_previous,
       ``DequeRoutines.first_alias, ``DequeRoutines.descriptor_bind, ``ReleaseDirectory.cursor_storage,
@@ -137,7 +143,7 @@ run_cmd do
       ``Physical.withInputs, ``Physical.Compare.operation_eq, ``Physical.Compare.price,
       ``Physical.withPair, ``Physical.operand_retained, ``PolicyInline.imported,
       ``PolicyInline.equal_fee, ``PolicyInline.binary_fee, ``PolicyInline.unary_fee,
-      ``PolicyInline.literal_fee, ``PolicyInline.move_fee, ``PolicyInline.size_eq,
+      ``PolicyInline.literal_fee, ``PolicyInline.move_fee, ``PolicyInline.size_eq, ``PolicyInline.program_size,
       ``PolicyInline.compare_eq, ``PolicyInline.combine_eq, ``PolicyInline.test_eq,
       ``HeaderArms.round_trip, ``HeaderProgram.read_iff, ``HeaderProgram.selected_ok,
       ``HeaderProgram.round_trip, ``HeaderProgram.imported, ``HeaderProgram.selected_eq,
@@ -334,7 +340,10 @@ run_cmd do
       ``ReleaseBatch.directArgs_eq, ``ReleaseBatch.argument_eq, ``ReleaseBatch.nativeReplay_eq,
       ``ReleaseBatch.admitted_eq, ``ReleaseBatch.native_eq,
       ``BatchAge.change_eq, ``BatchAge.age_eq, ``BatchAge.distance_eq, ``BatchAge.lossless,
-      ``BatchAge.argument_bind, ``BatchCursor.load_eq, ``BatchCursor.load_inside,
+      ``BatchAge.argument_bind, ``BatchCursor.peek_bound, ``BatchCursor.load_inside,
+      ``Physical.cursorNext_word, ``Physical.moveCursor_step, ``Physical.moveCursor_outside,
+      ``Physical.moveCursor_live, ``Physical.moveCursor_peek, ``Physical.moveCursor_write,
+      ``Physical.Machine.memory_stable, ``ResidentRegisters.File.restore_view,
       ``Physical.Machine.get, ``Physical.Machine.put, ``Physical.Machine.reset,
       ``BatchCursor.replay_overlay, ``BatchCursor.replay_shared,
       ``BatchCursor.cursor_byte, ``BatchCursor.replay_outside, ``BatchCursor.replay_bank,
@@ -499,7 +508,11 @@ run_cmd do
         ``ResidentRegisters.File.store_bank, ``Physical.Machine.forward_eq, ``MemoryServices.write_tree,
         ``ResidentRegisters.File.popSpan_valid, ``ResidentRegisters.File.peekSpan_valid,
         ``ResidentRegisters.write_shared, ``ResidentRegisters.File.receive_computed,
-        ``Physical.Machine.borrow_saved, ``BatchCursor.replay_named, ``BatchCursor.replay_shared] do
+        ``Physical.Machine.borrow_saved, ``BatchCursor.replay_named, ``BatchCursor.replay_shared,
+        ``Physical.moveCursor_step, ``Physical.Machine.memory_stable, ``BatchCursor.transfer_eq,
+        ``ResidentRegisters.File.restore_view, ``ReleaseDirectory.arity_bound,
+        ``DeclaredBanks.table_bounds, ``DeclaredWorkspace.initial_view, ``DeclaredBody.reserved_eq,
+        ``DeclaredWorkspace.backed_table, ``DeclaredWorkspace.array_zero] do
       unless used.contains proof do
         throwError "{entry} no longer depends on {proof}"
 
