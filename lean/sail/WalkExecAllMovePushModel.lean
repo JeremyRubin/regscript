@@ -33,7 +33,7 @@ def pushHead (st : State) (xs : Bytes) : Option State :=
       some {st with banks := {bank with values := bank.values ++ [xs]} :: banks}
     else none
 
-private theorem store (st : State) (xs : Bytes) :
+theorem pushHead.store (st : State) (xs : Bytes) :
     (do
       let (_, u) ← ReleaseMachine.write 15 xs {st with code := []}
       guard u.code.isEmpty
@@ -63,7 +63,7 @@ theorem moveToBank.eq (ords : List Nat) (sel : UInt8) (st : State)
     split
     · let charged := {st with remaining := st.remaining-VM.units xs.length}
       have same : {charged with code := []} = charged := by unfold charged; rw [← clean]
-      exact (store charged xs).trans (congrArg (fun t => pushHead t xs) same)
+      exact (pushHead.store charged xs).trans (congrArg (fun t => pushHead t xs) same)
     rfl
 
 end
