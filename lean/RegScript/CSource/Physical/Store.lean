@@ -4,25 +4,25 @@ namespace RegScript.CSource.ResidentRegisters
 open VM CellWrite DeclaredBanks BankStorage
 
 /-- A materialized operand occupies a separate block. The destination
-is relative to the bank suffix, after the entire cursor prefix.
+is relative to the base of the bank reservation.
 Only the reserved bytes of the new arena can be published. -/
 def File.store (f : File) (b : BatchCursor.Storage) (bankBytes : Nat) (a : Arena)
     (d : Descriptor) (forward : Nat) (v : Bytes) : Arena :=
   let src : Pointer := ⟨b.origin.block + 1,0⟩
-  let origin := b.origin.add (4*b.slots)
+  let origin := b.origin
   let m := argumentMemory (f.shared b bankBytes a) src.block v
   let next := BankMemmove.copy m.byte (origin.add (slotStart d forward)) d.shape src v.length
   fun k => if k < bankBytes then BankMemmove.arena next origin k else a k
 
 theorem File.store_eq (f : File) (b : BatchCursor.Storage) {bankBytes : Nat} {t : Table}
-    (valid : t.valid) (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000)
+    (valid : t.valid) (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000)
     {d : Descriptor} (member : d ∈ t.banks) {forward : Nat} (live : forward ≤ d.shape.capacity)
     {v : Bytes} (size : v.length ≤ d.shape.width) :
     let i := Deque.index d.first forward d.shape.capacity
     let old := project t.arena d.offset d.shape.stride i
     f.store b bankBytes t.arena d forward v =
       replaceSlot t.arena d.offset d.shape.stride i (DeclaredBanks.put d.shape old v) := by
-  let origin := b.origin.add (4*b.slots)
+  let origin := b.origin
   let src : Pointer := ⟨b.origin.block + 1,0⟩
   let m := argumentMemory (f.shared b bankBytes t.arena) src.block v
   let i := Deque.index d.first forward d.shape.capacity

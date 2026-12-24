@@ -30,7 +30,7 @@ theorem peek_live {age count : Nat} (live : age < count) :
   omega
 
 theorem File.peek_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
-    (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000) (id age : Nat) :
+    (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000) (id age : Nat) :
     f.peek b bankBytes t id age = t.peek id age := by
   unfold File.peek File.peekSpan Table.peek
   cases selected : t.banks[id]? with
@@ -52,7 +52,7 @@ private theorem pop_live {count : Nat} (front : Bool) (nonempty : 0 < count) :
 /-- The descriptor changes before the caller debits and writes. Read
 the saved pointer from the post-pop table to check its lifetime. -/
 theorem File.pop_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
-    (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000) (id : Nat) (front : Bool) :
+    (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000) (id : Nat) (front : Bool) :
     (f.popSpan b bankBytes t id front).map
         (fun (span,next) => (span.bytes (f.shared b bankBytes next.arena),next)) = t.pop id front := by
   unfold File.popSpan Table.pop Table.update
@@ -68,7 +68,7 @@ theorem File.pop_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
     · simp [DeclaredBanks.pop,Descriptor.resident,guard,nonempty,failure]
 
 theorem File.popSpan_valid (f : File) (b : BatchCursor.Storage) (valid : t.valid)
-    (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000)
+    (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000)
     {id : Nat} {front : Bool} {span : CellWrite.Span} {next : Table}
     (hit : f.popSpan b bankBytes t id front = some (span,next)) :
     span.len ≤ 520 ∧ span.valid (f.shared b bankBytes next.arena) := by
@@ -85,7 +85,7 @@ theorem File.popSpan_valid (f : File) (b : BatchCursor.Storage) (valid : t.valid
     · simp [File.popSpan,Table.update,selected,Descriptor.resident,guard,nonempty,failure] at hit
 
 /-- The same span can be passed directly to write_cell. -/
-theorem peek_span (f : File) (b : BatchCursor.Storage) (bound : bankBytes ≤ 520000)
+theorem peek_span (f : File) (b : BatchCursor.Storage) (bound : bankBytes ≤ 522000)
     {d : Descriptor} {id age : Nat} {v : Bytes}
     (valid : t.valid) (fits : t.fits bankBytes) (selected : t.banks[id]? = some d)
     (hit : t.peek id age = some v) :

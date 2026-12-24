@@ -23,7 +23,7 @@ def File.replace (f : File) (b : BatchCursor.Storage) (bankBytes : Nat) (t : Tab
 variable {bankBytes : Nat} {t : Table}
 
 theorem File.push_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
-    (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000) (id : Nat) (ow : Bool) {x : ValueInput} {v : Bytes}
+    (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000) (id : Nat) (ow : Bool) {x : ValueInput} {v : Bytes}
     (names : x.names f b t v) :
     f.push b bankBytes t id ow x = t.push id ow v := by
   unfold File.push Table.push Table.update
@@ -66,7 +66,7 @@ def File.pushFront (f : File) (b : BatchCursor.Storage) (bankBytes : Nat) (t : T
     else none
 
 theorem File.pushFront_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
-    (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000) (id : Nat) {x : ValueInput} {v : Bytes}
+    (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000) (id : Nat) {x : ValueInput} {v : Bytes}
     (names : x.names f b t v) :
     f.pushFront b bankBytes t id x = t.pushFront id v := by
   unfold File.pushFront Table.pushFront Table.update
@@ -89,7 +89,7 @@ theorem File.pushFront_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
     · simp [ok]
 
 theorem File.replace_eq (f : File) (b : BatchCursor.Storage) (valid : t.valid)
-    (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000) (id age : Nat) {x : ValueInput} {v : Bytes}
+    (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000) (id age : Nat) {x : ValueInput} {v : Bytes}
     (names : x.names f b t v) :
     f.replace b bankBytes t id age x = t.replace id age v := by
   unfold File.replace Table.replace Table.update

@@ -23,7 +23,7 @@ theorem File.receive_eq (f : File) (p : Providers Unit) (r : Register) (span : C
   simp only [File.receive,ok,Option.get_some]
 
 theorem File.peekSpan_valid (f : File) (b : BatchCursor.Storage) {t : Table} {bankBytes : Nat}
-    (valid : t.valid) (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000)
+    (valid : t.valid) (fits : t.fits bankBytes) (bound : bankBytes ≤ 522000)
     {id age : Nat} {span : CellWrite.Span} (hit : f.peekSpan b bankBytes t id age = some span) :
     span.len ≤ 520 ∧ span.valid (f.shared b bankBytes t.arena) := by
   have read := f.peek_eq b valid fits bound id age
