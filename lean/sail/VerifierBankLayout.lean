@@ -1,5 +1,5 @@
 import VerifierPreflight
-import WalkArenaChoiceCode
+import WalkArenaOutcome
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -172,6 +172,21 @@ theorem arena_choice : WalkBatch.Preflight.ArenaChoice code routineScanSite := b
   · intro op w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+open WalkBatch.Preflight in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_arena {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width : Nat} {program : List UInt8} {work : CSource.Charge.Work}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (data : ArenaHeader m workspace slots width) :
+    Link.ThroughFills text domain (fun back =>
+      ArenaOutcome text domain back (dequeView caller) caller pc m routineScanSite
+        program dataAddress rodata workspace slots width work) s :=
+  deque_start.arena layout_code arena_start arena_choice entry ram input space data
 
 run_cmd auditExecution (allowPlatform := true)
 
