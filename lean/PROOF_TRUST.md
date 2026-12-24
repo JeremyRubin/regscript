@@ -339,6 +339,16 @@ The following paths have proofs of execution for their stated inputs.
   is at least the starting budget. This includes exact payment for
   the arguments followed by a failed first callee debit. Bank operands
   and external stores remain outside the argument loop.
+* [`release_reserved_call`](CheckSailRelease.lean) covers a funded
+  first CLOBBER, RESTORE or single-record BATCH with zero or more
+  literal arguments when the routine and main suffix contain only
+  RES1 and RES2. It combines the call and policy stack assumptions.
+  The [interpreter calculation](sail/WalkExecSingleResult.lean)
+  uses RESTORE's preservation of the stream, balance and operand
+  cursor. The [machine path](sail/WalkExecReservedPaths.lean)
+  checks the return bit under the allocation, fill, copy and free
+  contracts. The comparison stops short of final register equality,
+  full receipts and further BATCH records.
 * The [register writers](sail/VerifierPayment.lean) assume mapped
   fields and a separate stack frame. [ThroughMoves](sail/Link/Move.lean)
   models the imported `memmove` with an input snapshot and checks

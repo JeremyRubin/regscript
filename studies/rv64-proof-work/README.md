@@ -173,6 +173,13 @@ check. Both layouts compare the caller's return bit to the release
 interpreter under the dispatch and ordinary effect laws. The
 [release build](../../lean/CheckSailRelease.lean) proves both laws.
 
+Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
+with zero or more literal arguments. The body and main suffix can
+each contain reserved pairs. The proof follows the return stack,
+including the terminator read on a single-record BATCH. It covers
+CLOBBER and RESTORE and compares the caller's Boolean under the
+release effect laws.
+
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`
 call locates a candidate in the reordered image. Both layouts check

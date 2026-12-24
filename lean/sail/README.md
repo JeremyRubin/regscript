@@ -472,6 +472,24 @@ includes a failed record debit, a partial list of copies, and
 [entry into the selected routine](WalkExecCallee.lean) at exactly
 the cutoff. The theorem uses the [call assumptions](#how-far-does-a-routine-call-run)
 below and derives the selected span and compiled code from preflight.
+[`release_reserved_call`](../CheckSailRelease.lean) continues through a
+funded first CLOBBER, RESTORE or single-record BATCH. It covers zero
+or more literal arguments, a nonempty routine of RES1 and RES2 pairs
+and any number of those pairs after the call in main. The [reader
+proof](WalkExecResumeBytes.lean) handles aliased definitions. A direct
+call resumes at the first byte after the arguments. BATCH consumes
+the `ff` terminator before resuming.
+
+For a routine of `n` pairs and a suffix of `j` pairs, a successful
+call needs another `n + j` units beyond the cutoff above. For example,
+a direct call with two nine-byte literals, two pairs in its routine
+and one pair after the call takes ten units after admission. The
+same BATCH needs eleven. The [result](WalkExecSingleMain.lean) also
+checks the invocation guard and the stream. Its assumptions combine
+the call and policy stack requirements. The returned Boolean covers
+argument and body failures as well as success. It leaves final
+register contents and the full receipt open.
+
 General funded execution, the outer wrappers and the full compact
 decoder remain open.
 
@@ -583,9 +601,11 @@ and the remaining work to `ReleaseBatch.loadArgs`. It preserves the
 sum of spent and remaining work modulo 2³² across argument charges.
 [End of main](WalkExecComplete.lean) checks the stream and retains
 the work and dispatch counters before `free` for any completed main
-reader with no remaining control or return frames. Running funded
-callee bodies, bank-sourced operands, wide external writes within
-the loop and the final receipt remain open.
+reader with no remaining control or return frames. For a [reserved
+callee](WalkExecBody.lean), the driver can unwind through several
+callers and reach the next BATCH lookup. The full return comparison
+covers a single record. Other funded callees, bank-sourced operands,
+wide external writes within the loop and the final receipt remain open.
 
 ## How is the header admitted?
 
