@@ -514,7 +514,7 @@ theorem deque_literals {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (balance : st.remaining = work.remaining.toNat)
     (clear : b = 0x5e → fs = [] → readLE m 2 (dequeView caller 2+10058) = 0)
     (read : readArgs banks.length arity.toNat bs = some (values.map Arg.literal, rest))
-    (model : LiteralEffects effects) (positive : arity.toNat ≠ 0) (limit : arity.toNat ≤ 15)
+    (model : LiteralEffects effects) (limit : arity.toNat ≤ 15)
     (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width) :
     LiteralCall text domain s (dequeView caller) caller pc m routineScanSite walkStart owner
       batchId program dir.routines.length dataAddress rodata work calls cur fs live defn.peak
@@ -522,7 +522,7 @@ theorem deque_literals {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       (loadArgs effects banks (values.map Arg.literal) 0 (recordState (dispatchState st) b)) :=
   walk.loadLiterals walk_headers walk_scan.toLayout exec_driver batch_push.toGuard batch_execute
     batch_invoke batch_writers batch_arguments entry head kind shared funded data parsed recorded
-    table inputs body summary space constants regs balance clear read model positive limit capacity
+    table inputs body summary space constants regs balance clear read model limit capacity
 
 run_cmd auditExecution (allowPlatform := true)
 

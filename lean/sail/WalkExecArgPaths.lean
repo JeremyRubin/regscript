@@ -92,7 +92,7 @@ theorem Launched.firstCall
     (body : (dir.starts.2.zip dir.routines)[id.toNat]? = some (first,wire))
     (summary : defs[id.toNat]? = some defn)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (values.map Arg.literal, rest))
-    (model : LiteralEffects effects) (positive : arity.toNat ≠ 0)
+    (model : LiteralEffects effects)
     (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width)
     (headers : Headers text bytes addr start) (code : Layout text start l)
     (driver : DriverCode text site start l) (guard : Batch.Guard (loadLinked text 0) l)
@@ -108,7 +108,7 @@ theorem Launched.firstCall
   intro back z owner storage fills
   exact Link.ThroughFills.map fills fun _ ready =>
     ready.loadLiterals input arena apart sep rom data parsed recorded head kind funded inputs body
-      summary read model positive capacity headers code driver guard execute invoke writer ops
+      summary read model capacity headers code driver guard execute invoke writer ops
 
 end Preflight
 

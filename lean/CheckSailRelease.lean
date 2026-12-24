@@ -142,7 +142,6 @@ theorem release_first_literals {domain : Nat → Prop} {caller : Registers} {s :
     (body : (dir.starts.2.zip dir.routines)[id.toNat]? = some (first,wire))
     (summary : defs[id.toNat]? = some defn)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (values.map Arg.literal, rest))
-    (positive : arity.toNat ≠ 0)
     (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width) :
     Link.ThroughFills text domain (fun back =>
       ∃ a, RuntimeDirectory domain (dequeView caller) a program (caller 11) dataAddress rodata dir ∧
@@ -151,7 +150,7 @@ theorem release_first_literals {domain : Nat → Prop} {caller : Registers} {s :
           workspace slots width batchId program dir dataAddress rodata work cost calls defn.peak
           b id bs first wire.length rest stream values (mainEffects host program dir defs)) s :=
   deque_first_literals entry ram input space header apart sep decision parsed initial base ready
-    head kind funded inputs body summary read ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩ positive capacity
+    head kind funded inputs body summary read ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩ capacity
 
 private theorem releaseDispatch (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     UnitDispatch ((ReleaseInterpreter.effects host).located dir) := by
@@ -187,7 +186,6 @@ theorem release_short_call {domain : Nat → Prop} {caller : Registers} {s : Cpu
     (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (values.map Arg.literal, rest))
-    (positive : arity.toNat ≠ 0)
     (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width)
     (short : work.remaining.toNat ≤ firstCost cost b values) :
     ReleaseInterpreter.run host program stream work.remaining.toNat = none ∧
@@ -205,7 +203,7 @@ theorem release_short_call {domain : Nat → Prop} {caller : Registers} {s : Cpu
   refine ⟨preflightDecision.rejectRecord decision parsed ready head kind funded inputs read
     ReleaseInterpreter.effects host dispatch failed, ?_⟩
   have run := release_first_literals (stream := stream) host entry ram input space header apart sep
-    decision parsed initial base ready head kind funded inputs body summary read positive capacity
+    decision parsed initial base ready head kind funded inputs body summary read capacity
   exact run.map fun _ ⟨a, _, _, paths⟩ =>
     ⟨a, paths.reject funded exec_finish walk_debit input.toDequeCaller positiveBody exhausted⟩
 

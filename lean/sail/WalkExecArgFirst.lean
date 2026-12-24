@@ -62,7 +62,7 @@ theorem ReadyMain.loadLiterals
     (body : (dir.starts.2.zip dir.routines)[id.toNat]? = some (first,wire))
     (summary : defs[id.toNat]? = some defn)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (values.map Arg.literal, rest))
-    (model : LiteralEffects effects) (positive : arity.toNat ≠ 0)
+    (model : LiteralEffects effects)
     (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width)
     (headers : Headers text bytes addr start) (code : Layout text start l)
     (driver : DriverCode text site start l) (guard : Batch.Guard (loadLinked text 0) l)
@@ -78,7 +78,7 @@ theorem ReadyMain.loadLiterals
     headers code driver guard execute invoke writer ops input.toDequeCaller full kind ready.shared
     (bodyCost.funded funded) data parsed recorded ready.table inputs body summary space constants
     ready.registers (mainState.balance (Nat.le_of_lt funded)) (fun _ _ => ready.clean) read model
-    positive (inputLimit parsed inputs) capacity
+    (inputLimit parsed inputs) capacity
 
 end Preflight
 

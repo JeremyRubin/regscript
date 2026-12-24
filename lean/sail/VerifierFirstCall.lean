@@ -37,7 +37,7 @@ theorem deque_first_literals {domain : Nat → Prop} {caller : Registers} {s : C
     (body : (dir.starts.2.zip dir.routines)[id.toNat]? = some (first,wire))
     (summary : defs[id.toNat]? = some defn)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (values.map Arg.literal, rest))
-    (model : LiteralEffects effects) (positive : arity.toNat ≠ 0)
+    (model : LiteralEffects effects)
     (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width) :
     Link.ThroughFills text domain (fun back =>
       ∃ a, RuntimeDirectory domain (dequeView caller) a program (caller 11) dataAddress rodata dir ∧
@@ -49,7 +49,7 @@ theorem deque_first_literals {domain : Nat → Prop} {caller : Registers} {s : C
   rintro back ⟨a, writes, data, records, launch⟩
   have saved := records defs ready
   exact ⟨a, data, saved, launch.firstCall input space header apart sep (by decide) writes data
-    data.masksClear parsed saved head kind funded inputs body summary read model positive capacity
+    data.masksClear parsed saved head kind funded inputs body summary read model capacity
     walk_headers walk_scan.toLayout exec_driver batch_push.toGuard batch_execute batch_invoke
     batch_writers batch_arguments⟩
 

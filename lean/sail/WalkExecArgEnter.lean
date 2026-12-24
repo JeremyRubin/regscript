@@ -91,7 +91,7 @@ theorem AtArguments.loadLiterals
     (writer : WriteCode text l writePC cell) (ops : Batch.ArgumentCode text l reader take)
     (read : readArgs banks.length arity.toNat (cur.rest program) =
       some (values.map Arg.literal, rest))
-    (model : LiteralEffects effects) (positive : arity.toNat ≠ 0) (limit : arity.toNat ≤ 15)
+    (model : LiteralEffects effects) (limit : arity.toNat ≤ 15)
     (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width)
     (target : Callee v m (caller 11) program count id.toNat first len peak)
     (code : Layout text start l) (driver : DriverCode text site start l)
@@ -100,8 +100,24 @@ theorem AtArguments.loadLiterals
       (LoadedCall text domain v caller pc m site start owner l program count addr bytes work calls
         cur fs live peak b first len workspace width rest
         (loadArgs effects banks (values.map Arg.literal) 0 st)) s := by
+  by_cases zero : arity.toNat = 0
+  · have empty : arity = 0 := UInt8.toNat_inj.mp zero
+    subst arity
+    rw [zero] at read
+    simp [readArgs] at read
+    obtain ⟨rfl, rfl⟩ := read
+    have state := args.1.driver
+    have length : (cur.rest program).length = cur.len-cur.pos :=
+      CSource.Reader.unread_length (state.data.source state.bounds).live
+    have same : cur.afterArgs (cur.rest program) = cur := by
+      have := state.bounds.1
+      unfold Suspended.afterArgs
+      rw [length, show cur.len - (cur.len-cur.pos) = cur.pos by omega]
+    refine Link.ThroughMoves.done ⟨m, fun _ _ => rfl, work, rfl, balance, view, fields, ?_⟩
+    rw [same]
+    exact args.nullary code driver invoke entry target
   obtain ⟨_, _, saved, call, loaded⟩ := args.literals entry (space.cursor args.1.driver.bounds)
-    fields selection balance view writer ops read model positive limit capacity
+    fields selection balance view writer ops read model zero limit capacity
   exact loaded.map fun _ post => post.invoke saved call entry space constants args.1 args.2.1
     target code driver invoke
 

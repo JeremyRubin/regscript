@@ -1660,7 +1660,7 @@ theorem deque_literals {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (balance : st.remaining = work.remaining.toNat)
     (clear : b = 0x5e → fs = [] → readLE m 2 (dequeView caller 2+10058) = 0)
     (read : readArgs banks.length arity.toNat bs = some (values.map Arg.literal, rest))
-    (model : LiteralEffects effects) (positive : arity.toNat ≠ 0) (limit : arity.toNat ≤ 15)
+    (model : LiteralEffects effects) (limit : arity.toNat ≤ 15)
     (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width) :
     LiteralCall text domain s (dequeView caller) caller pc m routineScanSite walkStart owner
       site program dir.routines.length dataAddress rodata work calls cur fs live defn.peak
@@ -1668,7 +1668,7 @@ theorem deque_literals {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       (loadArgs effects banks (values.map Arg.literal) 0 (recordState (dispatchState st) b)) :=
   walk.loadLiterals walk_headers walk_scan.toLayout exec_driver push.toGuard batch_execute
     batch_invoke batch_writers batch_arguments entry head kind shared funded data parsed recorded
-    table inputs body summary space constants regs balance clear read model positive limit capacity
+    table inputs body summary space constants regs balance clear read model limit capacity
 
 open WalkBatch.Preflight ReleaseBatch in
 set_option maxRecDepth 65536 in
@@ -1699,7 +1699,7 @@ theorem deque_first_literals {domain : Nat → Prop} {caller : Registers} {s : C
     (body : (dir.starts.2.zip dir.routines)[id.toNat]? = some (first,wire))
     (summary : defs[id.toNat]? = some defn)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (values.map Arg.literal, rest))
-    (model : LiteralEffects effects) (positive : arity.toNat ≠ 0)
+    (model : LiteralEffects effects)
     (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width) :
     Link.ThroughFills text domain (fun back =>
       ∃ a, RuntimeDirectory domain (dequeView caller) a program (caller 11) dataAddress rodata dir ∧
@@ -1711,7 +1711,7 @@ theorem deque_first_literals {domain : Nat → Prop} {caller : Registers} {s : C
   rintro back ⟨a, writes, data, records, launch⟩
   have saved := records defs ready
   exact ⟨a, data, saved, launch.firstCall input space header apart sep (by decide) writes data
-    data.masksClear parsed saved head kind funded inputs body summary read model positive capacity
+    data.masksClear parsed saved head kind funded inputs body summary read model capacity
     walk_headers walk_scan.toLayout exec_driver push.toGuard batch_execute batch_invoke
     batch_writers batch_arguments⟩
 

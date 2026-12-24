@@ -73,7 +73,7 @@ theorem AtWalk.loadLiterals
     (balance : st.remaining = work.remaining.toNat)
     (clear : b = 0x5e → fs = [] → readLE m 2 (v 2+10058) = 0)
     (read : readArgs banks.length arity.toNat bs = some (values.map Arg.literal, rest))
-    (model : LiteralEffects effects) (positive : arity.toNat ≠ 0) (limit : arity.toNat ≤ 15)
+    (model : LiteralEffects effects) (limit : arity.toNat ≤ 15)
     (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width) :
     LiteralCall text domain s v caller pc m site start owner l program dir.routines.length addr bytes
       work calls cur fs live defn.peak b id bs first wire.length workspace width rest
@@ -112,7 +112,7 @@ theorem AtWalk.loadLiterals
     inputs body summary
   rw [← Suspended.rest_after suffix] at read
   exact args.loadLiterals entry space constants localRegs.fields selection credit localRegs.view
-    writer ops read model positive limit capacity calleeData code driver invoke
+    writer ops read model limit capacity calleeData code driver invoke
 
 end Preflight
 
