@@ -44,7 +44,7 @@ def LiteralCall (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : 
   debit 1 work = some (true, Batch.unitCost work) ∧
     ∃ w a, let initial := Batch.update w (consumed w cur.len b (id::bs) m)
                               (Batch.unitCost work) (calls+1)
-      ExecCall v w site owner ∧ VisitWrites v a initial ∧ TableIntact v a m ∧
+      ExecCall v w site owner ∧ VisitWrites v a initial ∧ TableIntact v a m ∧ KeepsStream v a m ∧
       if b = 0x5e ∧ fs ≠ [] then ThroughFree text domain s v caller pc a site owner false
       else RecordResult text domain s v caller pc a site owner (Batch.unitCost work) (calls+1) b id
         (fun mem paid number => Link.ThroughMoves text domain
@@ -82,7 +82,13 @@ theorem AtWalk.loadLiterals
     walk.instruction headers entry head kind.pending funded
   obtain ⟨a, writes, result⟩ := step.readCall code driver guard invoke entry (keep live shared) kind
   have tableNow := writes.driver.table.trans intact
-  refine ⟨paid, w, a, step.call, writes, tableNow, ?_⟩
+  have header := (step.call.consume step.args entry walk.2.driver head).1
+  have initial := writes.before.trans ((BeforeArgs.charge step.call.machine).trans header.before)
+  refine ⟨paid, w, a, step.call, writes, tableNow, ?_, ?_⟩
+  · have := entry.top
+    have := entry.high
+    have := entry.machine
+    exact fun {_ _} h => h.keep fun k lo hi => initial k (by omega) (by omega) (by omega)
   split
   · rename_i nested
     rw [if_pos nested] at result
@@ -98,8 +104,6 @@ theorem AtWalk.loadLiterals
     rw [suffix]
     simp [Batch.onWire, decideId, target.number]
   rw [choice] at out
-  have header := (step.call.consume step.args entry walk.2.driver head).1
-  have initial := writes.before.trans ((BeforeArgs.charge step.call.machine).trans header.before)
   have visible : CallRegisters v a workspace width (dispatchState st).registers :=
     regs.keep initial entry space
   have fresh (restore : b = 0x5e) : readLE a 2 (v 2+10058) = 0 :=

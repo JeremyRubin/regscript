@@ -1,4 +1,4 @@
-import WalkExecEnter
+import WalkExecCallStream
 import WalkExecDepleted
 
 /-! Follow the driver into a nonempty callee. If the last argument
@@ -62,17 +62,19 @@ theorem Entered.walk
       work calls cur fs live peak b first len)
     (entry : DequeCaller domain v caller pc) (nonempty : 0 < len)
     (admitted : Batch.admitted fs.length count live peak) :
-    ∃ a, TableIntact v a m ∧ SharedDepth v a (calleeReader cur first len) live ∧
+    ∃ a, TableIntact v a m ∧ KeepsStream v a m ∧ SharedDepth v a (calleeReader cur first len) live ∧
       AtWalk text domain s v caller pc a site start owner program count addr bytes work calls
         (calleeReader cur first len) ({cur with batch := decide (b = 0x5d)}::fs) := by
   rw [Entered, if_pos admitted] at run
-  obtain ⟨w, _, intact, state, shared, driven⟩ := run
+  obtain ⟨w, call, intact, state, shared, driven⟩ := run
   have active : (calleeReader cur first len).pos ≠ (calleeReader cur first len).len :=
     Nat.ne_of_lt nonempty
   rw [drive, if_neg (fun h => active h.1)] at driven
   obtain ⟨a, writes, next, step⟩ := driven
-  exact ⟨a, writes.table.trans intact, writes.control shared state.driver.depth next.depth,
+  have small := Nat.lt_of_lt_of_le admitted.1 state.driver.data.directory.small
+  refine ⟨a, writes.table.trans intact, ?_, writes.control shared state.driver.depth next.depth,
     step, state.driven entry writes next⟩
+  exact fun {_ _} h => writes.stream entry (pushRAM.stream entry call.reader small h)
 
 theorem Entered.depleted
     (run : Entered text domain s v caller pc m site start owner l program count addr bytes
@@ -82,7 +84,7 @@ theorem Entered.depleted
     (empty : work.remaining.toNat = 0) :
     ∃ a, ThroughFree text domain s v caller pc a site owner false := by
   by_cases admitted : Batch.admitted fs.length count live peak
-  · obtain ⟨_, _, _, walk⟩ := run.walk entry nonempty admitted
+  · obtain ⟨_, _, _, _, walk⟩ := run.walk entry nonempty admitted
     exact walk.depleted code debitCode entry nonempty empty
   rw [Entered, if_neg admitted] at run
   exact ⟨_, run⟩

@@ -1,4 +1,5 @@
 import WalkExecArgDriver
+import WalkExecCallStream
 
 /-! Join a literal list to the linked invocation and the return driver.
   An earlier failed debit restores both callers and releases the
@@ -39,7 +40,7 @@ def LoadedCall (text : List Nat) (domain : Nat → Prop) (v caller : Registers)
     (cur : Suspended) (fs : List Suspended) (live peak : RoutineDepth.Frames)
     (b : UInt8) (first len workspace width : Nat) (rest : Bytes)
     (answer : Option ReleaseMachine.State) (back : Cpu) :=
-  ∃ a, TableIntact v a m ∧
+  ∃ a, TableIntact v a m ∧ KeepsStream v a m ∧
     match answer with
     | none => ThroughFree text domain back v caller pc a site owner false
     | some final => ∃ next : Work, next.spent + next.remaining = work.spent + work.remaining ∧
@@ -66,7 +67,10 @@ theorem ArgPost.invoke
   obtain ⟨a, writes, result⟩ := post
   have held := saved.keep (writes.spills call entry space.toRegisterSpace)
   have table := writes.table call.writer entry space.toRegisterSpace
-  refine ⟨a, table, ?_⟩
+  refine ⟨a, table, ?_, ?_⟩
+  · intro length pos stream
+    exact stream.keep fun k lo hi => writes.machineByte call.writer entry space k
+      (by omega) (by omega) (by omega)
   cases answer with
   | none => exact held.failed code driver result
   | some final =>
@@ -113,7 +117,8 @@ theorem AtArguments.loadLiterals
       have := state.bounds.1
       unfold Suspended.afterArgs
       rw [length, show cur.len - (cur.len-cur.pos) = cur.pos by omega]
-    refine Link.ThroughMoves.done ⟨m, fun _ _ => rfl, work, rfl, balance, view, fields, ?_⟩
+    refine Link.ThroughMoves.done ⟨m, fun _ _ => rfl, fun {_ _} h => h,
+      work, rfl, balance, view, fields, ?_⟩
     rw [same]
     exact args.nullary code driver invoke entry target
   obtain ⟨_, _, saved, call, loaded⟩ := args.literals entry (space.cursor args.1.driver.bounds)

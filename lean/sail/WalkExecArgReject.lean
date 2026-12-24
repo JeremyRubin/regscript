@@ -56,7 +56,7 @@ theorem FirstLiteralCall.reject
       (dispatchState (mainState dir stream (work.remaining.toNat-cost))) = some final →
       final.remaining = 0) :
     RejectedMoves text domain s v caller pc site owner := by
-  obtain ⟨_, _, _, _, _, _, result⟩ := run
+  obtain ⟨_, _, _, _, _, _, _, result⟩ := run
   rw [if_neg (fun h => h.2 rfl)] at result
   apply RecordResult.reject result
   intro a paid number room moves
@@ -67,7 +67,7 @@ theorem FirstLiteralCall.reject
     fun h => room h.1 (balance.symm.trans h.2)
   simp only [recordArgs, if_neg paid] at exhausted
   apply moves.map
-  rintro back ⟨z, _, out⟩
+  rintro back ⟨z, _, _, out⟩
   generalize loadArgs _ _ _ _ _ = result at out exhausted
   cases result with
   | none => exact ⟨z, out⟩
