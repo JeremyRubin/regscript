@@ -73,7 +73,7 @@ jobs:
       - name: Check RV64 operations against the pinned Sail model
         run: |
           sudo apt-get update
-          sudo apt-get install -y elan
+          sudo apt-get install -y clang elan
           python3 -B lean/sail/check.py
   rv64-helpers:
     runs-on: ubuntu-26.04
