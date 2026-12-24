@@ -18,7 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
-import WalkLayoutDefaultCode
+import WalkLayoutDecision
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1029,6 +1029,25 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem layout_implicit : WalkBatch.Preflight.ImplicitBank code routineScanSite :=
   ⟨by intro op w; rfl⟩
+
+open WalkBatch.Preflight in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem implicit_preflight {domain : Nat → Prop} {v w caller : Registers} {s : Cpu}
+    {m : RAM} {origin fuel workspace pc : Nat} {program : List UInt8}
+    {xs : ReleaseDirectory.Wire} {hdr : Compute.Header}
+    (args : TableArgs domain v w) (bounds : FieldBounds domain v origin program.length)
+    (hit : Link.AtPC text domain s fuel (routineScanSite-164) w m)
+    (pointer : Cell domain v m 8 (v 10) workspace) (room : workspace+2046 < 2^64)
+    (data : BankState domain v m program origin dataAddress rodata hdr.routines)
+    (cursors : readLE m 4 (v 2+9736) = 0) (lenReg : w 9 = program.length)
+    (count : w 18 = hdr.routines) (small : hdr.routines ≤ 255)
+    (input : FieldReader v m origin program.length xs)
+    (frame : DequeFrame domain v w caller pc m)
+    (read : Compute.readHeader (program.map UInt8.toFin) = some (hdr,xs)) (zero : hdr.banks = 0) :
+    Outcome text domain s v caller pc m routineScanSite (programDecision program) :=
+  layout_implicit.outcome layout_end directory_code args bounds hit pointer room data
+    cursors lenReg count small input frame read zero
 
 end
 
