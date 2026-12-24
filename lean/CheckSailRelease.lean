@@ -4,6 +4,7 @@ import InputWitnessRun
 import InputPrefixReject
 import InputPrefixMemoryLayout
 import InputReceiptBytes
+import WalkExecAssignMain
 import WalkExecEarlyResult
 import WalkExecProgramBytes
 import WalkExecSpent
@@ -216,6 +217,29 @@ theorem release_short_call {domain : Nat → Prop} {caller : Registers} {s : Cpu
     decision parsed initial base ready head kind funded inputs body summary read capacity
   exact run.map fun _ ⟨a, _, _, paths⟩ =>
     ⟨a, paths.reject funded exec_finish walk_debit input.toDequeCaller positiveBody exhausted⟩
+
+theorem releaseAssign (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    AssignEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos b sel st family dst lo hi clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [0x15,sel] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  change (do
+    let (_, u) ← (do
+      let xs ← ReleaseMachine.source ords.head? sel
+      ReleaseMachine.debit (VM.units xs.length)
+      ReleaseMachine.write (b.toNat % 16) xs : ReleaseMachine.Op Unit) {st with code := []}
+    guard u.code.isEmpty
+    return u) = _
+  have literal (s : ReleaseMachine.State) :
+      ReleaseMachine.source ords.head? sel s = some ([(sel.toNat-16).toUInt8], s) := by
+    simp [ReleaseMachine.source, lo, hi, show ¬sel.toNat < 15 by omega]
+    rfl
+  simp only [bind, StateT.bind, literal, Option.bind_some, ReleaseMachine.debit]
+  by_cases enough : 1 ≤ st.remaining <;>
+    simp [VM.units, enough, ReleaseMachine.write, dst, Nat.ne_of_lt dst, guard, pure,
+      meteredCost, clean]
+  rfl
 
 private theorem releaseVerify (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     VerifyEffects ((ReleaseInterpreter.effects host).located dir) := by
