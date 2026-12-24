@@ -1,5 +1,5 @@
 import VerifierPreflight
-import WalkHeaderDebitCode
+import WalkHeaderOutcome
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -78,6 +78,22 @@ theorem layout_debit : WalkBatch.Preflight.HeaderDebit code routineScanSite := b
   constructor
   · intro op w; rfl
   · intro op w; rfl
+
+open WalkBatch.Preflight in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem header_preflight {domain : Nat → Prop} {v w caller : Registers} {s : Cpu}
+    {m : RAM} {origin fuel workspace pc : Nat} {program : List UInt8} {work : CSource.Charge.Work}
+    (args : TableArgs domain v w) (bounds : FieldBounds domain v origin program.length)
+    (input : FieldReader v m origin program.length (program.map UInt8.toFin))
+    (hit : Link.AtPC text domain s fuel (routineScanSite-329) w m)
+    (data : HeaderMemory domain v m program origin dataAddress rodata work workspace)
+    (frame : DequeFrame domain v w caller pc m) (lenReg : w 9 = program.length)
+    (zero : ∀ hdr xs next, admitHeader program work = some (hdr,xs,next) → hdr.banks = 0) :
+    Outcome text domain s v caller pc (preflightRAM v m program work) routineScanSite
+      (preflightDecision program work) :=
+  layout_header.implicit layout_debit layout_implicit layout_end directory_code args bounds
+    input hit data frame lenReg zero
 
 run_cmd auditExecution (allowPlatform := true)
 
