@@ -17,10 +17,12 @@ structure Plan where
   bankBytes : Nat
   routines : List Span
   main : Span
+  descriptors : List Descriptor
 deriving DecidableEq, Repr
 
 def Plan.materialize (p : Plan) (wire : Wire) : ReleaseDirectory.Directory :=
-  ⟨p.header,p.banks,p.bankBytes,p.routines.map (·.bytes wire),p.main.bytes wire,(p.main.start,p.routines.map Span.start)⟩
+  ⟨p.header,p.banks,p.bankBytes,p.routines.map (·.bytes wire),p.main.bytes wire,(p.main.start,p.routines.map Span.start),
+    p.descriptors.map Descriptor.arity,p.descriptors.map Descriptor.returns⟩
 
 /-- Positive lengths advance the physical cursor. An alias reuses the last
 resolved span; the suffix after the physical bodies belongs to main. -/
@@ -109,22 +111,61 @@ theorem banks_suffix (count used : Nat) (wire : Wire) (bs : List Bank) (arena : 
     cases final
     exact (ih _ _ _ _ _ recRead).trans ((u32_suffix capRead).trans (u32_suffix r1))
 
-private theorem sizes_suffix (count : Nat) (wire : Wire) (sizes : List Nat) (rem : Wire)
-    (ok : lengths Header.readU32 count wire = some (sizes,rem)) : rem <:+ wire := by
+/-- Decode the optional bytes following an already framed descriptor word. -/
+def extension (field : Nat) (bytes : Wire) : Option (Descriptor × Wire) :=
+  descriptor (fun input => some (field,input)) octet bytes
+
+theorem descriptor_eq (wire : Wire) :
+    descriptor Header.readU32 octet wire =
+      (Header.readU32 wire).bind fun (field,tail) => extension field tail := by
+  unfold extension descriptor
+  cases Header.readU32 wire with
+  | none => rfl
+  | some p => obtain ⟨n,bs⟩ := p; rfl
+
+theorem extension_suffix {wire rest : Wire} {n : Nat} {d : Descriptor}
+    (ok : extension n wire = some (d,rest)) : rest <:+ wire := by
+  simp only [extension,descriptor,bind,Option.bind_some] at ok
+  split at ok
+  · cases ok; exact List.suffix_refl _
+  cases wire with
+  | nil => contradiction
+  | cons b bs =>
+    simp only [octet,Option.bind_some,Option.bind_eq_some_iff] at ok
+    obtain ⟨_,_,ok⟩ := ok
+    split at ok
+    · cases ok; exact List.suffix_cons ..
+    cases bs with
+    | nil => contradiction
+    | cons lo bs =>
+      cases bs with
+      | nil => contradiction
+      | cons hi tail =>
+        simp only [Option.bind_some,Option.bind_eq_some_iff] at ok
+        obtain ⟨_,_,last⟩ := ok
+        cases last
+        exact (List.suffix_cons ..).trans ((List.suffix_cons ..).trans (List.suffix_cons ..))
+
+private theorem sizes_suffix (count : Nat) (wire : Wire) (sizes : List Descriptor) (rem : Wire)
+    (ok : lengths (descriptor Header.readU32 octet) count wire = some (sizes,rem)) : rem <:+ wire := by
   induction count generalizing wire sizes rem with
   | zero => cases ok; simp
   | succ count ih =>
     simp only [lengths,bind] at ok
     rcases Option.bind_eq_some_iff.mp ok with ⟨⟨size,rest⟩,read,tail⟩
     rcases Option.bind_eq_some_iff.mp tail with ⟨⟨ns,code⟩,recRead,fin⟩
-    cases fin; exact (ih _ _ _ recRead).trans (u32_suffix read)
+    cases fin
+    rw [descriptor_eq] at read
+    obtain ⟨⟨n,mid⟩,word,ext⟩ := Option.bind_eq_some_iff.mp read
+    exact (ih _ _ _ recRead).trans ((extension_suffix ext).trans (u32_suffix word))
 
 def parse (wire : Wire) : Option (Plan × Nat) := do
   let (hdr,rest) ← Compute.readHeader wire
   let (banks,used,data) ← bankTable Header.readU32 ReleaseDirectory.place hdr.banks 0 rest
-  let (sizes,code) ← lengths Header.readU32 hdr.routines data
-  let (spans,main) ← split wire.length (wire.length-code.length) sizes
-  return (⟨hdr,banks,used,spans,main⟩,hdr.banks+hdr.routines)
+  guard ((banks.map Bank.cursorCount).sum ≤ 255)
+  let (entries,code) ← lengths (descriptor Header.readU32 octet) hdr.routines data
+  let (spans,main) ← split wire.length (wire.length-code.length) (entries.map Descriptor.size)
+  return (⟨hdr,banks,used,spans,main,entries⟩,hdr.banks+hdr.routines)
 
 theorem parse_eq (wire : Wire) :
     (parse wire).map (fun (p,cost) => (p.materialize wire,cost)) = ReleaseDirectory.layout wire := by
@@ -141,11 +182,15 @@ theorem parse_eq (wire : Wire) :
       obtain ⟨bs,used,data⟩ := b
       have second := (banks_suffix _ _ _ _ _ _ slots).trans first
       simp only [Option.bind_some]
-      cases sizes : lengths Header.readU32 h.routines data with
+      by_cases enough : (bs.map Bank.cursorCount).sum ≤ 255
+      case neg => simp [guard,enough,failure]
+      simp only [guard,enough,if_true]
+      cases sizes : lengths (descriptor Header.readU32 octet) h.routines data with
       | none => rfl
       | some p =>
-        obtain ⟨ns,code⟩ := p
-        have suffix := (sizes_suffix h.routines data ns code sizes).trans second
+        obtain ⟨entries,code⟩ := p
+        let ns := entries.map Descriptor.size
+        have suffix := (sizes_suffix h.routines data entries code sizes).trans second
         have drop : wire.drop (wire.length-code.length)=code := by obtain ⟨pre,rfl⟩ := suffix; simp
         have ref := split_eq wire ns (wire.length-code.length) (Nat.sub_le ..)
         rw [drop] at ref
@@ -155,10 +200,92 @@ theorem parse_eq (wire : Wire) :
         | none => rw [win] at ref; rw [←ref]; rfl
         | some p =>
           obtain ⟨r,m⟩ := p; rw [win,Option.map_some] at ref
-          have starts : positions (wire.length-code.length) ns = (m.start,r.map Span.start) :=
+          have starts : positions (wire.length-code.length) (entries.map Descriptor.size) = (m.start,r.map Span.start) :=
             split_positions win
           rw [←ref]
           simp only [Option.bind_some,pure,Option.map_some,starts,Plan.materialize]
           <;> rfl
+
+
+structure Facts (d : ReleaseDirectory.Directory) (limit : Nat) : Prop where
+  arities : d.arities.length=d.routines.length
+  returns : d.returns.length=d.routines.length
+  starts : d.starts.2.length=d.routines.length
+  banks : d.banks.length≤64
+  routines : d.routines.length≤255
+  cursors : d.cursorBanks.length≤255
+  start : ∀ (i n : Nat), d.starts.2[i]?=some n → n<limit
+
+private theorem split_facts {limit pc : Nat} {ns : List Nat} {prev : Option Span}
+    {rs : List Span} {main : Span} (ok : split limit pc ns prev = some (rs,main))
+    (earlier : ∀ x ∈ prev, x.start<limit) :
+    rs.length=ns.length ∧ ∀ x ∈ rs, x.start<limit := by
+  induction ns generalizing pc prev rs with
+  | nil => cases ok; simp
+  | cons n ns ih =>
+    simp only [split,bind,Option.bind_eq_some_iff] at ok
+    obtain ⟨_,guarded,span,chosen,⟨rest,m⟩,rec,done⟩ := ok
+    cases done
+    have valid : span.start<limit := by
+      by_cases zero : n = 0
+      · simp [inheritBody,zero] at chosen
+        exact earlier span chosen
+      · simp [inheritBody,zero] at chosen
+        rw [←chosen]
+        have fit : pc+n≤limit := by apply Classical.byContradiction; intro h; simp [guard,h,failure] at guarded
+        dsimp; omega
+    obtain ⟨len,good⟩ := ih rec (by simpa using valid)
+    exact ⟨congrArg Nat.succ len,by simpa [valid] using good⟩
+
+theorem facts {program : Bytes} {d : ReleaseDirectory.Directory} {cost : Nat}
+    (ok : ReleaseDirectory.parse program=some (d,cost)) : Facts d program.length := by
+  let w := program.map UInt8.toFin
+  change layout w=some (d,cost) at ok
+  rw [←parse_eq] at ok
+  obtain ⟨⟨p,k⟩,got,eq⟩ := Option.map_eq_some_iff.mp ok
+  cases eq
+  simp only [parse,bind,Option.bind_eq_some_iff] at got
+  obtain ⟨⟨h,tail⟩,header,⟨bs,used,data⟩,bankRead,_,bounded,⟨ds,code⟩,read,⟨rs,main⟩,spans,done⟩ := got
+  cases done
+  have width := (Compute.header_valid header).2.1
+  have count (n : Nat) (src : Wire) (rows : List Descriptor)
+      (hit : lengths (descriptor Header.readU32 octet) n src=some (rows,code)) : rows.length=n := by
+    induction n generalizing src rows with
+    | zero => cases hit; rfl
+    | succ n ih =>
+      simp only [lengths,bind,Option.bind_eq_some_iff] at hit
+      obtain ⟨_,_,⟨_,_⟩,more,last⟩ := hit
+      cases last
+      exact congrArg Nat.succ (ih _ _ more)
+  have bindings (xs : List Bank) (i : Nat) :
+      ((xs.zipIdx i).flatMap fun (b,id) => List.replicate b.cursorCount id.toUInt8).length =
+      (xs.map Bank.cursorCount).sum := by
+    induction xs generalizing i with
+    | nil => rfl
+    | cons b xs ih => simp only [List.zipIdx_cons,List.flatMap_cons,List.length_append,List.length_replicate,ih,
+        List.map_cons,List.sum_cons]
+  have bankCount (n start : Nat) (src : Wire) (slots : List Bank)
+      (hit : bankTable Header.readU32 place n start src = some (slots,used,data)) : slots.length=n := by
+    induction n generalizing src start slots with
+    | zero => cases hit; rfl
+    | succ n ih =>
+      simp only [bankTable,bind,Option.bind_eq_some_iff] at hit
+      obtain ⟨_,_,_,_,_,_,⟨_,_,_⟩,more,last⟩ := hit
+      cases last
+      exact congrArg Nat.succ (ih _ _ _ more)
+  have amount := count _ _ _ read
+  obtain ⟨num,bounds⟩ := split_facts spans (by simp)
+  rw [List.length_map] at num
+  refine ⟨by simp [Plan.materialize,num],by simp [Plan.materialize,num],by simp [Plan.materialize],
+    Nat.le_trans (Nat.le_of_eq (bankCount _ _ _ _ bankRead)) (Compute.header_valid header).1,
+    by simp [Plan.materialize,num,amount,width],?_,?_⟩
+  · simp only [Plan.materialize,ReleaseDirectory.Directory.cursorBanks,bindings]
+    apply Classical.byContradiction; intro h
+    simp [guard,h,failure] at bounded
+  · intro i n hit
+    change (rs.map Span.start)[i]?=some n at hit
+    rw [List.getElem?_map] at hit
+    obtain ⟨s,present,rfl⟩ := Option.map_eq_some_iff.mp hit
+    simpa [w] using bounds s (List.mem_of_getElem? present)
 
 end RegScript.NanoBase.DirectorySpans

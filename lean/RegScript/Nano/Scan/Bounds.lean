@@ -12,8 +12,8 @@ private theorem bankCount (n used : Nat) (wire : Wire) (bs : List Bank) (endPos 
     obtain ⟨⟨_,_⟩,_,⟨_,_⟩,_,_,_,⟨tail,a,r⟩,rec,e⟩ := h
     cases e; simp [ih _ _ tail a r rec]
 
-private theorem lengths_fit (n : Nat) (w : Wire) (xs : List Nat) (rest : Wire)
-    (h : lengths Header.readU32 n w=some (xs,rest)) : xs.length=n := by
+private theorem lengths_fit (n : Nat) (w : Wire) (xs : List Descriptor) (rest : Wire)
+    (h : lengths (descriptor Header.readU32 octet) n w=some (xs,rest)) : xs.length=n := by
   induction n generalizing w xs rest with
   | zero => cases h; rfl
   | succ n ih =>
@@ -51,7 +51,7 @@ routines fits both the 255-row table and the byte-bounded dispatch. -/
 theorem directory (w : Wire) (p : Plan) (cost : Nat) (h : DirectoryPosition.parse w=some (p,cost)) : Fits p w.length := by
   rw [DirectoryPosition.parse_eq] at h
   simp only [DirectorySpans.parse,bind,Option.bind_eq_some_iff] at h
-  obtain ⟨⟨hdr,tail⟩,header,⟨bs,used,data⟩,banks,⟨ns,code⟩,sz,⟨rs,m⟩,spl,eq⟩ := h
+  obtain ⟨⟨hdr,tail⟩,header,⟨bs,used,data⟩,banks,_,_,⟨ns,code⟩,sz,⟨rs,m⟩,spl,eq⟩ := h
   cases eq
   have bankLen := bankCount _ _ _ _ _ _ banks
   obtain ⟨headerCap,rn,_⟩ := Compute.header_valid header
@@ -64,6 +64,7 @@ theorem directory (w : Wire) (p : Plan) (cost : Nat) (h : DirectoryPosition.pars
   have space := DirectoryPosition.sizes_space _ _ _ _ _ sizes
   have end_ := DirectoryPosition.sizes_bound _ _ _ _ _ sizes (Nat.zero_le _)
   obtain ⟨equal,fit⟩ := spans _ _ _ _ _ none (Nat.sub_le ..) (by simp) spl
+  rw [List.length_map] at equal
   dsimp only at bankLen equal suffix space count
   exact ⟨by dsimp only; omega,by dsimp only; omega,fit⟩
 
