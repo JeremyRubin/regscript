@@ -13,17 +13,17 @@ set_option maxHeartbeats 1200000
 open Verifier Verifier.Pooled WalkBatch.Preflight
 
 variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {w r : Registers}
-  {base p owner size : Nat}
+  {base p width owner size : Nat}
 variable {program : List UInt8} {work : CSource.Charge.Work}
 
-theorem Separate.cleared (space : Separate base p 0 0)
+theorem Separate.cleared (space : Separate base p width 0 0)
     (sp : w 2 = base) (machine : w 10 = base+64)
     (writes : LocalWrites (dequeView w) a (arenaReference (dequeView w) w m program work)) :
     CallerMemory base p m (clearLengths a p) :=
   space.caller sp machine (fun _ live _ => live.scanned writes)
 
 theorem CallerMemory.failed (before : CallerMemory base p m a)
-    (space : Separate base p 0 0)
+    (space : Separate base p width 0 0)
     (h : PooledFrame domain base r m) (ptr : readLE m 8 (base+32) = p)
     (data : Resident domain base p m) (zero : ZeroReceipt r (allocationError a p)) :
     let z := allocationError a p

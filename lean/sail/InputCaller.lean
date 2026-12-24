@@ -15,7 +15,7 @@ set_option maxHeartbeats 1200000
 open Verifier Verifier.Pooled WalkBatch.Preflight
 
 variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {w r : Registers}
-  {base p owner size : Nat}
+  {base p width owner size : Nat}
 
 structure CallerMemory (base p : Nat) (m a : RAM) : Prop where
   stack : ∀ k, base ≤ k → k < base+544 → (k < base+64 ∨ base+424 ≤ k) → a k = m k
@@ -60,23 +60,23 @@ theorem CallerMemory.finish (kept : CallerMemory base p m a)
   unfold workspaceOK
   rw [same 4048 4 (by decide) (by decide)]
 
-structure Separate (base p owner size : Nat) : Prop where
+structure Separate (base p width owner size : Nat) : Prop where
   room : 22576 ≤ base
-  workspace : p+4080 ≤ base-22576-768 ∨ base+544 ≤ p
+  workspace : p+(4080+15*width) ≤ base-22576-768 ∨ base+544 ≤ p
   allocation : owner = 0 ∨ owner+size ≤ base ∨ base+544 ≤ owner
   fresh : owner = 0 ∨ owner+size ≤ p ∨ p+4080 ≤ owner
 
-theorem Separate.caller (space : Separate base p owner size)
+theorem Separate.caller (space : Separate base p width owner size)
     (sp : w 2 = base) (machine : w 10 = base+64)
-    (kept : CallerBytes (dequeView w) p owner size m a) : CallerMemory base p m a := by
+    (kept : CallerBytes (dequeView w) p width owner size m a) : CallerMemory base p m a := by
   obtain ⟨room, gap, allocation, fresh⟩ := space
   have stack : dequeView w 2 = base-22576 := by change w 2-22576 = _; rw [sp]
   have arg : dequeView w 10 = base+64 := machine
   constructor
   · intro k lo hi live
-    exact kept k ⟨by omega, by omega, by omega⟩ (by omega)
+    exact kept k ⟨by omega, by omega, by omega, by omega⟩ (by omega)
   intro k lo hi live
-  exact kept k ⟨by omega, by omega, live⟩ (by omega)
+  exact kept k ⟨by omega, by omega, live, by omega⟩ (by omega)
 
 end
 

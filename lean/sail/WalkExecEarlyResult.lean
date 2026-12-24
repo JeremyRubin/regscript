@@ -18,9 +18,9 @@ namespace Preflight
 open CSource.Charge ReleaseInterpreter
 
 variable {domain : Nat → Prop} {v caller : Registers} {m a : RAM}
-  {workspace k pc : Nat} {program : List UInt8} {work : Work} {ok : Bool}
+  {workspace width k pc : Nat} {program : List UInt8} {work : Work} {ok : Bool}
 
-theorem CallerByte.preflight (live : CallerByte v workspace k)
+theorem CallerByte.preflight (live : CallerByte v workspace width k)
     (writes : LocalWrites v a (arenaReference v caller m program work)) :
     a k = m k := by
   have := live.tables

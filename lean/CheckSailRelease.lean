@@ -516,17 +516,18 @@ open Verifier.Pooled in
     at deque entry. Recover them from the write bounds and require the
     host free call to preserve the live caller data. -/
 theorem pooled_source_return {domain : Nat → Prop} {s : Cpu} {r w : Registers}
-    {m : RAM} {base p owner size : Nat} {answer : Option ReleaseMachine.State}
+    {m : RAM} {base p width owner size : Nat} {answer : Option ReleaseMachine.State}
     (entry : PooledEntry.Receipt)
     (machine : w 10 = base+64)
     (zero : readLE m 4 (w 10+24) = 0) (calls : readLE m 4 (w 10+28) = 0)
     (blocks : readLE m 4 (w 10+32) = 0)
     (frame : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
     (workspace : readLE m 8 (base+32) = p) (resident : Input.Resident domain base p m)
-    (space : Input.Separate base p owner size) (workSafe : Input.OutsideOutput r p 4080)
+    (space : Input.Separate base p width owner size)
+    (workSafe : Input.OutsideOutput r p (4080+15*width))
     (fresh : owner = 0 ∨ Input.OutsideOutput r owner size)
     (done : ResultAtFree text domain s (dequeView w) w (inputBase+282) routineScanSite
-      owner p size m ⟨entry.spent, entry.remaining⟩ answer) :
+      owner p width size m ⟨entry.spent, entry.remaining⟩ answer) :
     PooledFree domain s r w base p owner
       (if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry) else none) := by
   obtain ⟨fuel, u, a, hit, arg, link, kept, resume⟩ := done.resume
@@ -582,7 +583,7 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     (frame : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
     (workspace : readLE m 8 (base+32) = p)
     (overflow : readLE m 8 (p+4072) = 0) (external : readLE m 8 p = 0)
-    (workSafe : Input.OutsideOutput r p 4080) :
+    (workSafe : Input.OutsideOutput r p (4080+15*width)) :
     let answer := ReleaseInterpreter.run host program stream entry.remaining.toNat
     PooledExecution domain s r w m base p slots width program entry
       (if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry)
@@ -591,7 +592,8 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
   have low := input.low
   have room := space.headerSize
   have offset : dequeView w 2 = base-22576 := by omega
-  have separate : Input.Separate base p 0 0 :=
+  have cells : 4080+15*width ≤ workspaceSize slots width := Nat.le_add_right _ _
+  have separate : Input.Separate base p width 0 0 :=
     ⟨by omega, by omega, .inl rfl, .inl rfl⟩
   have resident : Input.Resident domain base p m := by
     refine ⟨by omega, ?_, space.fits, by omega, ?_, overflow, external⟩
@@ -606,7 +608,7 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     rw [decision] at run
     obtain ⟨_, _, a, writes, hit, saved, verdict⟩ := run
     refine ⟨a, writes, ?_⟩
-    have kept : CallerBytes (dequeView w) p 0 0 m a := fun _ live _ => live.preflight writes
+    have kept : CallerBytes (dequeView w) p width 0 0 m a := fun _ live _ => live.preflight writes
     have preserved := separate.caller fixed.sp machine kept
     have blank := frame.cleared.execution fixed.sp machine separate.room frame.receiptSafe
       workSafe (.inl rfl) kept
@@ -630,7 +632,7 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     · intro cpu failed
       have cleared := separate.cleared fixed.sp machine writes
       have blank := frame.cleared.allocation fixed.sp machine separate.room frame.receiptSafe
-        workSafe writes
+        workSafe.header writes
       obtain ⟨saved, pointer, data⟩ := cleared.failed separate frame workspace resident blank
       have returned := pooled_after_deque (answer := none) entry machine zero calls blocks
         failed (by simp) saved fixed pointer data
@@ -677,7 +679,7 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
     (host : ReleaseMachine.Host)
     (valid : e.admissible ticks = true)
     (layout : Input.Layout domain base p wire slots width e.decoded dataAddress rodata m)
-    (workSafe : Input.OutsideOutput r p 4080)
+    (workSafe : Input.OutsideOutput r p (4080+15*width))
     (run : Input.AfterAuth domain s r m base p wire slots width e.stream.length e.decoded ticks ok)
     (supported : ok = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       SupportedMain e.decoded ticks) :
@@ -755,7 +757,7 @@ theorem pooled_control {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : 
     (annex : Input.AuthSpan domain base (w 7) (w 5) (e.annex.getD []) m)
     (absent : e.annex = none → w 7 = 0)
     (layout : Input.Layout domain base (w 10) wire slots width e.decoded dataAddress rodata m)
-    (workSafe : Input.OutsideOutput r (w 10) 4080)
+    (workSafe : Input.OutsideOutput r (w 10) (4080+15*width))
     (supported : Compute.entry e.decoded.length ≤ ticks.toNat → SupportedMain e.decoded ticks) :
     let a := Input.authRAM m base w
     Mapped domain 4 (r 15) ∧ (r 16 ≠ 0 → Mapped domain 20 (r 16)) ∧
@@ -867,7 +869,7 @@ theorem pooled_public {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM
     (outside : code.length ≤ refs.callback)
     (prog : Input.OutsideOutput r refs.wire e.decoded.length)
     (rom : Input.OutsideOutput r dataAddress rodata.length)
-    (work : Input.OutsideOutput r (r 10) 4080)
+    (work : Input.OutsideOutput r (r 10) (4080+15*width))
     (space : e.admissible ticks = true →
       Input.Layout domain base (r 10) refs.wire slots width e.decoded dataAddress rodata m)
     (supported : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
@@ -920,7 +922,7 @@ theorem pooled_public {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM
         have extra := data.extra
         rw [none] at extra
         exact site.annex.trans extra.2
-      have layout := (space valid).initialize bounds.top prog rom work
+      have layout := (space valid).initialize bounds.top prog rom work.header
       have live := layout.keep same
       have current : Input.Layout domain base (w 10) refs.wire slots width e.decoded
           dataAddress rodata a := by rw [site.workspace]; exact live

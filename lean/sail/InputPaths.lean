@@ -32,16 +32,16 @@ variable {slots width n : Nat} {dir : ReleaseControl.Directory} {answer : Option
   {work : CSource.Charge.Work} {failed : Cpu → Prop} {done : Cpu → Nat → Prop}
 
 theorem liftPaths (r : Registers)
-    (separate : Separate base p 0 0)
+    (separate : Separate base p width 0 0)
     (run : ResultPaths text domain s (dequeView w) w (inputBase+282) a routineScanSite
       p slots width dir (fun owner => FreshSources domain (dequeView w) owner dir (w 11) n
         dataAddress rodata.length p slots width) m work answer)
     (failure : ∀ back, CallerResult text domain back w (inputBase+282)
       (allocationError (clearLengths a p) p) false → failed back)
-    (finish : ∀ state owner, Separate base p owner (storageBytes dir) →
+    (finish : ∀ state owner, Separate base p width owner (storageBytes dir) →
       (owner = 0 ∨ OutsideOutput r owner (storageBytes dir)) →
       ResultAtFree text domain state (dequeView w) w (inputBase+282) routineScanSite
-        owner p (storageBytes dir) m work answer → done state owner) :
+        owner p width (storageBytes dir) m work answer → done state owner) :
     PooledPaths domain s a base p slots width dir
       (fun owner => FreshSources domain (dequeView w) owner dir (w 11) n
         dataAddress rodata.length p slots width ∧ OutsideOutput r owner (storageBytes dir)) failed done := by

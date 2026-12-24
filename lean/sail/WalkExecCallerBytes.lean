@@ -1,7 +1,7 @@
 import WalkExecRoute
 
-/-! Footprint of a source-only main. Exclude the deque stack, machine,
-  workspace cursor and length tables, and the allocator's returned region. -/
+/-! Exclude the stack down to the MOVE writer, machine, workspace tables,
+  register payloads and allocator storage from the caller's live bytes. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -15,27 +15,28 @@ namespace Preflight
 
 open CSource.Charge
 
-structure CallerByte (v : Registers) (workspace k : Nat) : Prop where
-  stack : k < v 2-704 ∨ v 2+22576 ≤ k
+structure CallerByte (v : Registers) (workspace width k : Nat) : Prop where
+  stack : k < v 2-768 ∨ v 2+22576 ≤ k
   machine : k < v 10 ∨ v 10+360 ≤ k
   tables : k < workspace+16 ∨ workspace+2046 ≤ k
+  payload : k < workspace+4080 ∨ workspace+4080+15*width ≤ k
 
-def CallerBytes (v : Registers) (workspace owner size : Nat) (m a : RAM) :=
-  ∀ k, CallerByte v workspace k → (owner = 0 ∨ k < owner ∨ owner+size ≤ k) → a k = m k
+def CallerBytes (v : Registers) (workspace width owner size : Nat) (m a : RAM) :=
+  ∀ k, CallerByte v workspace width k → (owner = 0 ∨ k < owner ∨ owner+size ≤ k) → a k = m k
 
-variable {v caller : Registers} {m a : RAM} {workspace owner size k n count storage p : Nat}
+variable {v caller : Registers} {m a : RAM} {workspace width owner size k n count storage p : Nat}
   {program : List UInt8} {work : Work}
 
-theorem CallerByte.scanned (live : CallerByte v workspace k)
+theorem CallerByte.scanned (live : CallerByte v workspace width k)
     (writes : LocalWrites v a (arenaReference v caller m program work)) :
     clearLengths a workspace k = m k := by
-  obtain ⟨stack, machine, tables⟩ := live
+  obtain ⟨stack, machine, tables, _⟩ := live
   rw [clearLengths, Link.fillBytes, if_neg (by omega), writes k (by omega),
     arenaReference, preflightRAM.keep (by omega), dequeInstalled.outside (by omega) (by omega)]
 
-theorem CallerByte.ready (live : CallerByte v workspace k) (small : count ≤ 255) :
+theorem CallerByte.ready (live : CallerByte v workspace width k) (small : count ≤ 255) :
     firstRAM v m workspace count storage p n k = m k := by
-  obtain ⟨stack, _, tables⟩ := live
+  obtain ⟨stack, _, tables, _⟩ := live
   rw [firstRAM, execRAM.keep (by omega) (by omega), storageRAM.keep (by omega) (by omega)
     (by omega)]
 

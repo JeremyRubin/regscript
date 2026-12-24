@@ -89,10 +89,11 @@ theorem MainEntry.sources
       (.sources (mainState dir stream (work.remaining.toNat-fee)))]
     obtain ⟨z, done, same, receipt⟩ := paid.finish before parsed input.toDequeCaller code linked stack
       (RangeInputs.sources input.toDequeCaller blocks reads) (fun _ _ => idle) live
-    have preserve : CallerBytes v workspace owner (storageBytes dir) m z := by
+    have preserve : CallerBytes v workspace width owner (storageBytes dir) m z := by
       intro k byte other
       have := byte.machine
-      exact (same k byte.stack (by omega)).trans (kept k byte other)
+      have := byte.stack
+      exact (same k (by omega) (by omega)).trans (kept k byte other)
     split
     · rename_i success
       refine ⟨z, by simpa [success] using done, preserve, ?_⟩
