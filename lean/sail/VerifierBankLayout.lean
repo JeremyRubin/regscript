@@ -1,5 +1,5 @@
 import VerifierPreflight
-import WalkArenaOutcome
+import WalkArenaStorage
 
 /-! Linked header and bank setup in run_deque_program. -/
 namespace RegScript.RV64.SailProof
@@ -187,6 +187,21 @@ theorem deque_arena {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       ArenaOutcome text domain back (dequeView caller) caller pc m routineScanSite
         program dataAddress rodata workspace slots width work) s :=
   deque_start.arena layout_code arena_start arena_choice entry ram input space data
+
+open WalkBatch.Preflight in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_allocate {domain : Nat → Prop} {v w caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width : Nat} {program : List UInt8}
+    {dir : ReleaseControl.Directory} {zero : Bool}
+    (live : AtArena text domain s v w caller pc m routineScanSite program dataAddress rodata
+      workspace slots width dir)
+    (space : ArenaSpace domain v workspace slots width)
+    (request : backing dir slots width = .allocate zero) :
+    ThroughAllocation text domain s (clearLengths m workspace) routineScanSite (storageBytes dir) zero
+      (AllocationResult text domain v caller pc (clearLengths m workspace)
+        routineScanSite workspace dir.cursorBanks.length) :=
+  live.allocated arena_choice deque_exit verifier_image space request
 
 run_cmd auditExecution (allowPlatform := true)
 
