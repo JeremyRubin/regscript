@@ -51,7 +51,7 @@ theorem SetupCode.loadTicks (code : SetupCode (loadLinked text 0) start)
   exact Link.Reaches.load mapped balance (Link.Reaches.store low (Link.Reaches.tail _ _ _ _))
 
 theorem SetupCode.run (code : SetupCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+157) w m)
+    (image : Link.Image text) (ready : Ready s w (ptr (start+157))) (ram : Covers s m domain)
     (stack : Stack domain base caller pc m) (fixed : Fixed base caller w)
     (auth : w 10 ≠ 0) (declared : w 9 = 0xdb) (arg : w 18 = wire)
     (program : readLE m 8 (base+424) = wire)
@@ -67,7 +67,7 @@ theorem SetupCode.run (code : SetupCode (loadLinked text 0) start)
       t 21 = w 21 ∧ t 10 = rv.signed 32 ticks.toNat ∧ SetupWrites base a m ∧
       SetupFields a base p wire len ticks ∧
       a = setupRAM m base p (w 20) stream len wire (w 21) ticks) s := by
-  apply code.fill image hit stack fixed auth
+  apply code.fill image ready ram stack fixed auth
   intro back u ready ram same
   have initialized := code.initialize image ready ram same stack fixed arg workspace descriptor
     room apart data length

@@ -12,10 +12,10 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM}
-  {w t caller : Registers} {pc base start fuel p stream len wire q : Nat} {ticks : UInt32}
+  {w t caller : Registers} {pc base start p stream len wire q : Nat} {ticks : UInt32}
 
 theorem SetupCode.fill (code : SetupCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+157) w m)
+    (image : Link.Image text) (ready : Ready s w (ptr (start+157))) (ram : Covers s m domain)
     (stack : Stack domain base caller pc m) (fixed : Fixed base caller w)
     (auth : w 10 ≠ 0) {post : Cpu → Prop}
     (resume : ∀ back t, Ready back t (ptr (start+163)) → Covers back (clearedRAM m base) domain →
@@ -23,7 +23,10 @@ theorem SetupCode.fill (code : SetupCode (loadLinked text 0) start)
     Link.ThroughFills text domain post s := by
   have branch := code.auth rv w
   rw [if_neg auth] at branch
-  have next := hit.then_tail image (by decide) branch
+  have next : Link.AtPC text domain s 1 (start+158) w m := by
+    apply image.segment (by decide) ready ram
+    rw [branch]
+    exact Link.Reaches.tail _ _ _ _
   have args := next.then_tail image (by decide) (code.args rv w)
   have jump := args.then_tail image (by decide) (Replay.direct_call code.clear _)
   let target := put (clearArgs rv w) 1 (address (start+163))
