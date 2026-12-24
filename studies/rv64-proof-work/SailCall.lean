@@ -18,7 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
-import WalkDequePreflight
+import WalkArenaStart
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1161,6 +1161,14 @@ theorem deque_preflight {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       (dequeInstalled (dequeView caller) caller m) routineScanSite
       program (caller 11) dataAddress rodata work :=
   deque_start.preflight layout_code entry ram input
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem arena_start : WalkBatch.Preflight.ArenaStart code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro op w; rfl
 
 end
 
