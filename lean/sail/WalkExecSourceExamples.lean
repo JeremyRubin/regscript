@@ -48,6 +48,37 @@ example : initialTest bankExample 0x46 none = none ∧
     initialTest bankExample 0x47 (some 3) = none ∧ initialTest bankExample 0x43 none = none := by
   decide +kernel
 
+private def truncatedBank : ReleaseControl.Directory :=
+  {bankExample with main := [0x50,4,4,0x53,0x46,0,0]}
+
+example : preflightDecision ([1,0x88,0x10,3] ++ truncatedBank.main) ⟨0,20⟩ =
+    .inr truncatedBank := by decide +kernel
+
+private theorem emptyIf : BranchPrefix.Read ⟨0,0,[]⟩ [0,0] :=
+  ⟨⟨[0], rfl, rfl⟩, by decide⟩
+
+/-- Age three is missing. The witness stops before the fifth visit. -/
+example : RejectedRange (initialTest truncatedBank) [] 0 truncatedBank.main := by
+  refine .visit (x := ⟨4,4,[0x53,0x46,0,0]⟩) (bad := 3)
+    (fees := fun _ => 1) (dispatches := fun _ => 1)
+    (by decide) rfl (by decide) (by decide) ?_ (.invalid (by decide) emptyIf rfl)
+  intro i bound
+  refine .branch (yes := false) (by decide) emptyIf ?_ .nil .nil
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> decide +kernel
+
+private def afterLoop : ReleaseControl.Directory :=
+  {bankExample with main := [0x50,0,2,0x5a,0,0x53,0x46,0,0]}
+
+example : preflightDecision ([1,0x88,0x10,3] ++ afterLoop.main) ⟨0,20⟩ =
+    .inr afterLoop := by decide +kernel
+
+/-- The last ordinal byte is still zero. The loop is inactive, so
+    the mode-six read cannot resolve to the newest array element. -/
+example : RejectedRange (initialTest afterLoop) [] 0 afterLoop.main := by
+  exact .loopTail (x := ⟨0,2,[0x5a,0,0x53,0x46,0,0]⟩)
+    (fees := fun _ => 1) (dispatches := fun _ => 1) (by decide) rfl (by decide)
+    (fun _ _ => .pair (.inl rfl) .nil) (.invalid (by decide) emptyIf rfl)
+
 end Preflight
 
 end
