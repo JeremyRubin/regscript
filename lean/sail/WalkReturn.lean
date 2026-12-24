@@ -62,14 +62,17 @@ theorem Branch.through (code : Branch (loadLinked text 0) start l) (image : Link
       (current = none → Batch.callCount m d = 0))
     (loaded : Batch.Loaded domain (callee start w) m d p table origin dir current)
     (bindings : Batch.Bindings domain (callee start w) d dir.cursorBanks.length m) :
-    let status := Batch.frameStatus (ReleaseControl.frame dir current loops header (r.unread memory))
+    let frame := ReleaseControl.frame dir current loops header (r.unread memory)
+    let status := Batch.frameStatus frame
     ∃ cost t a, Preserved caller t ∧ t 10 = stepStatus status ∧
       Link.AtPC text domain s (fuel+10+cost+11) pc t a ∧
-      Batch.Outside (callee start w) a m := by
-  obtain ⟨cost, u, a, kept, result, done, outside⟩ :=
+      Batch.Outside (callee start w) a m ∧
+      ∀ rest, Batch.frameTail frame = some rest →
+        Verifier.OperandReader (callee start w 11) p r.len a rest := by
+  obtain ⟨cost, u, a, kept, result, done, outside, suffix⟩ :=
     code.scan (loops := loops) image headers hit hdr scan kind h live input restore loaded bindings
   obtain ⟨t, abi, value, ret⟩ := frame.finish pop image done kept outside apart
-  exact ⟨cost, t, a, abi, value.trans result, ret, outside⟩
+  exact ⟨cost, t, a, abi, value.trans result, ret, outside, suffix⟩
 
 end
 

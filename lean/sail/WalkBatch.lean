@@ -117,10 +117,13 @@ theorem Branch.scan (code : Branch (loadLinked text 0) start l) (image : Link.Im
       (current = none → Batch.callCount m d = 0))
     (loaded : Batch.Loaded domain (callee start w) m d p table origin dir current)
     (bindings : Batch.Bindings domain (callee start w) d dir.cursorBanks.length m) :
-    let status := Batch.frameStatus (ReleaseControl.frame dir current loops header (r.unread memory))
+    let frame := ReleaseControl.frame dir current loops header (r.unread memory)
+    let status := Batch.frameStatus frame
     ∃ cost u a, Restores w u ∧ u 10 = stepStatus status ∧
       Link.AtPC text domain s (fuel+10+cost+4) (start+161) u a ∧
-      Batch.Outside (callee start w) a m := by
+      Batch.Outside (callee start w) a m ∧
+      ∀ rest, Batch.frameTail frame = some rest →
+        Verifier.OperandReader (callee start w 11) p r.len a rest := by
   have arg : callee start w 12 = header.toNat := by
     change rv.plus (w 15) 0 = _
     rw [hdr]
@@ -130,12 +133,12 @@ theorem Branch.scan (code : Branch (loadLinked text 0) start l) (image : Link.Im
     rw [scan]
     rfl
   obtain ⟨t, setup, entry, covered⟩ := code.call image hit hdr kind
-  obtain ⟨cost, z, a, abi, status, ⟨cpu, steps, done⟩, outside⟩ :=
+  obtain ⟨cost, z, a, abi, status, ⟨cpu, steps, done⟩, outside, suffix⟩ :=
     headers (loops := loops) entry covered h live input arg mode rfl kind restore loaded bindings
   have back : Link.AtPC text domain s (fuel+10+cost) (start+367) z a :=
     ⟨cpu, setup.append steps, done⟩
   obtain ⟨u, kept, value, finished⟩ := code.resume image back abi
-  exact ⟨cost, u, a, kept, value.trans (congrArg stepStatus status), finished, outside⟩
+  exact ⟨cost, u, a, kept, value.trans (congrArg stepStatus status), finished, outside, suffix⟩
 
 end
 

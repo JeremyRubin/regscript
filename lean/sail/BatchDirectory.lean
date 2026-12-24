@@ -49,13 +49,23 @@ def frameStatus : Option ReleaseControl.Frame → Nat
   | some (.ordinary .success) => 2
   | some _ => 1
 
+def frameTail : Option ReleaseControl.Frame → Option Bytes
+  | some (.special _ rest) => some rest
+  | _ => none
+
+def batchTail : Option (ReleaseBatch.Result ReleaseBatch.Batch) → Option Bytes
+  | some (.parsed _ rest) => some rest
+  | _ => none
+
 theorem batch_status (dir : ReleaseControl.Directory) (current : Option Nat) (wire : Bytes) :
     frameStatus (batchFrame dir current wire) =
-      readStatus (ReleaseBatch.read (arities dir) dir.cursorBanks (callMarker dir current) wire) := by
+      readStatus (ReleaseBatch.read (arities dir) dir.cursorBanks (callMarker dir current) wire) ∧
+    frameTail (batchFrame dir current wire) =
+      batchTail (ReleaseBatch.read (arities dir) dir.cursorBanks (callMarker dir current) wire) := by
   unfold batchFrame
   cases ReleaseBatch.read (arities dir) dir.cursorBanks (callMarker dir current) wire with
-  | none => rfl
-  | some result => cases result <;> rfl
+  | none => exact ⟨rfl, rfl⟩
+  | some result => cases result <;> exact ⟨rfl, rfl⟩
 
 private theorem in_range {wire rest : Bytes} {call : ReleaseBatch.Call}
     (ok : ReleaseBatch.record (arities dir) dir.cursorBanks.length wire = some (call, rest)) :
@@ -72,17 +82,20 @@ theorem Loaded.direct_status (data : Loaded domain v m d p table start dir curre
     (restore : Bool) (wire : Bytes) (allowed : (!restore || current.isNone) = true) :
     frameStatus (directFrame dir current restore wire) =
       directStatus (callMarker dir current)
+        (ReleaseBatch.record (arities dir) dir.cursorBanks.length wire) ∧
+    frameTail (directFrame dir current restore wire) =
+      directTail (callMarker dir current)
         (ReleaseBatch.record (arities dir) dir.cursorBanks.length wire) := by
   unfold directFrame
   cases read : ReleaseBatch.record (arities dir) dir.cursorBanks.length wire with
-  | none => simp [guard, allowed, frameStatus, directStatus]
+  | none => simp [guard, allowed, frameStatus, directStatus, frameTail, directTail]
   | some pair =>
     obtain ⟨call, rest⟩ := pair
     have valid := in_range read
     have body := Nat.lt_of_lt_of_le valid data.routines
     have mask := List.getElem?_eq_getElem (l := dir.returns) (Nat.lt_of_lt_of_le valid data.returns)
     cases mark : callMarker dir current call.id <;>
-      simp [guard, allowed, body, mask, mark, directStatus, frameStatus]
+      simp [guard, allowed, body, mask, mark, directStatus, frameStatus, directTail, frameTail]
 
 end
 

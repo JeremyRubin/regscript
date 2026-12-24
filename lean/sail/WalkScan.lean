@@ -48,8 +48,10 @@ theorem Layout.route (code : Layout text start l) (entry : Ready s v (ptr start)
   exact code.dispatch.route code.image loaded pool group rfl kind jump
 
 def Returned (text : List Nat) (domain : Nat → Prop) (s : Cpu)
-    (v : Registers) (pc status : Nat) (m : RAM) : Prop :=
-  ∃ cost t a, Preserved v t ∧ t 10 = status ∧ Link.AtPC text domain s cost pc t a ∧ Outside v a m
+    (v : Registers) (pc p len : Nat) (frame : Option ReleaseControl.Frame) (m : RAM) : Prop :=
+  ∃ cost t a, Preserved v t ∧ t 10 = stepStatus (Batch.frameStatus frame) ∧
+    Link.AtPC text domain s cost pc t a ∧ Outside v a m ∧
+    ∀ rest, Batch.frameTail frame = some rest → OperandReader (v 12) p len a rest
 
 private theorem Layout.fromRange {w : Registers} (code : Layout text start l)
     (h : Caller domain v pc p r.len) (live : r.Live memory (2^64-1))
@@ -65,8 +67,7 @@ private theorem Layout.fromRange {w : Registers} (code : Layout text start l)
       d p table origin dir current)
     (bindings : Batch.Bindings domain (callee start w)
       d dir.cursorBanks.length (consumed v r.len b bs m)) :
-    Returned text domain s v pc
-      (stepStatus (Batch.frameStatus (ReleaseControl.frame dir current loops b bs))) m := by
+    Returned text domain s v pc p r.len (ReleaseControl.frame dir current loops b bs) m := by
   obtain ⟨_, _, ready, _⟩ := code.branch.call code.image hit arg kind
   have call := h.call (addr := start+367) sp rfl (frame.nested_fits h.fits ready) bindings
   have after := CSource.Reader.skip_live live (n := 1) (by
@@ -79,8 +80,9 @@ private theorem Layout.fromRange {w : Registers} (code : Layout text start l)
   have result := code.branch.through (loops := loops) code.image code.headers code.pop hit
     frame (h.apart sp reader) arg scan kind call after data restore loaded bindings
   rw [rest] at result
-  obtain ⟨_, u, out, abi, status, finish, outside⟩ := result
-  exact ⟨_, u, out, abi, status, finish, h.outside sp reader outside⟩
+  obtain ⟨_, u, out, abi, status, finish, outside, suffix⟩ := result
+  rw [reader] at suffix
+  exact ⟨_, u, out, abi, status, finish, h.outside sp reader outside, suffix⟩
 
 /-- Both the code and the data bytes are fixed by the link. -/
 structure Linked (text bytes : List Nat) (base start : Nat) (l : Site) : Prop
@@ -103,8 +105,7 @@ theorem Linked.scan {bytes : List Nat} {data : Nat} (code : Linked text bytes da
       d p table origin dir current)
     (bindings : Batch.Bindings domain (nested start v p r.len d b bs)
       d dir.cursorBanks.length (consumed v r.len b bs m)) :
-    Returned text domain s v pc
-      (stepStatus (Batch.frameStatus (ReleaseControl.frame dir current loops b bs))) m := by
+    Returned text domain s v pc p r.len (ReleaseControl.frame dir current loops b bs) m := by
   rw [wire] at input
   have hit := code.route entry ram h input pool scan kind (h.jump (code.jump rom) stack cursor) bindings
   exact code.fromRange h live wire input hit h.frame nested_sp h.args.2 rfl scan kind

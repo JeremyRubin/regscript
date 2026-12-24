@@ -23,8 +23,8 @@ def HeaderScan (text : List Nat) (l : Site) : Prop :=
     (header = 0x5c ∨ header = 0x5d ∨ header = 0x5e) →
     (header = 0x5e → GuardReads domain v m d ∧ (current = none → callCount m d = 0)) →
     Loaded domain v m d p table start dir current → Bindings domain v d dir.cursorBanks.length m →
-    ReturnedTo text domain s v pc
-      (frameStatus (ReleaseControl.frame dir current loops header (r.unread memory))) m
+    let frame := ReleaseControl.frame dir current loops header (r.unread memory)
+    ScanReturn text domain s v pc p r.len (frameStatus frame) (frameTail frame) m
 
 variable {text : List Nat} {l : Site} {reader take : Nat}
 
@@ -35,23 +35,42 @@ theorem FromEntry.headers (run : FromEntry text l) (code : ScanCode text l reade
   rcases kind with rfl | rfl | rfl
   · change v 12 = 0x5c at hdr
     have first : First domain v m d pc := ⟨h, .inl hdr, fun eq => by omega⟩
-    change ReturnedTo text domain s v pc
-      (frameStatus (directFrame dir current false (r.unread memory))) m
-    rw [loaded.direct_status false _ rfl]
+    change ScanReturn text domain s v pc p r.len
+      (frameStatus (directFrame dir current false (r.unread memory)))
+      (frameTail (directFrame dir current false (r.unread memory))) m
+    have report := loaded.direct_status false (r.unread memory) rfl
+    rw [report.1, report.2]
     exact run.single code entry ram first live data (by omega) scan fresh loaded.asTable bindings
   · change v 12 = 0x5d at hdr
-    change ReturnedTo text domain s v pc
-      (frameStatus (batchFrame dir current (r.unread memory))) m
-    rw [batch_status]
-    exact run.total code entry ram h live data hdr scan fresh loaded.asTable bindings
+    change ScanReturn text domain s v pc p r.len
+      (frameStatus (batchFrame dir current (r.unread memory)))
+      (frameTail (batchFrame dir current (r.unread memory))) m
+    have report := batch_status dir current (r.unread memory)
+    rw [report.1, report.2]
+    match parsed : ReleaseBatch.read (arities dir) dir.cursorBanks
+        (callMarker dir current) (r.unread memory) with
+    | none | some .marker =>
+      have done := run.total code (banks := dir.cursorBanks) entry ram h live data
+        hdr scan fresh loaded.asTable bindings
+      rw [parsed] at done
+      exact done.stop p r.len
+    | some (.parsed batch rest) =>
+      obtain ⟨u, out, abi, status, hit, suffix, outside⟩ :=
+        run.batch code entry ram h live data hdr scan fresh loaded.asTable bindings parsed
+      refine ⟨_, u, out, abi, status, hit, outside, ?_⟩
+      intro tail eq
+      cases eq
+      exact suffix.reader
   · change v 12 = 0x5e at hdr
     obtain ⟨fields, depth⟩ := restore rfl
-    change ReturnedTo text domain s v pc
-      (frameStatus (directFrame dir current true (r.unread memory))) m
+    change ScanReturn text domain s v pc p r.len
+      (frameStatus (directFrame dir current true (r.unread memory)))
+      (frameTail (directFrame dir current true (r.unread memory))) m
     by_cases main : current = none
     · have ok : allowed v m d := ⟨loaded.defining.mpr main, depth main⟩
       have first : First domain v m d pc := ⟨h, .inr (.inr hdr), fun _ => ⟨fields, ok⟩⟩
-      rw [loaded.direct_status true _ (by rw [main]; rfl)]
+      have report := loaded.direct_status true (r.unread memory) (by rw [main]; rfl)
+      rw [report.1, report.2]
       exact run.single code entry ram first live data (by omega) scan fresh loaded.asTable bindings
     have bad : ¬ allowed v m d := fun ok => main (loaded.defining.mp ok.1)
     obtain ⟨u, abi, status, hit⟩ := guard.reject code.byte.toImage code.args.ids code.args.pop
@@ -61,7 +80,8 @@ theorem FromEntry.headers (run : FromEntry text l) (code : ScanCode text l reade
       | none => contradiction
       | some _ => rfl
     rw [rejected]
-    exact ⟨42, u, saved v m, abi, status, hit, fun i away _ => saved_outside _ _ _ away h.room⟩
+    exact ⟨42, u, saved v m, abi, status, hit, (fun i away _ => saved_outside _ _ _ away h.room),
+      fun _ eq => nomatch eq⟩
 
 end
 
