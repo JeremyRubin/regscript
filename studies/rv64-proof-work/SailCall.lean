@@ -10,7 +10,7 @@ import WalkReduction
 import WalkEqualScan
 import WalkHashScan
 import WalkOperands
-import WalkConstant
+import WalkConstantScan
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected

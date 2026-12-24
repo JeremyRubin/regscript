@@ -1,5 +1,5 @@
 import VerifierWalkBase
-import WalkConstant
+import WalkConstantScan
 
 /-! Link both packed constant paths to the CompactSize leaf. -/
 namespace RegScript.RV64.SailProof
