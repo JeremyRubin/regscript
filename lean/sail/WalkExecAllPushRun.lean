@@ -1,7 +1,7 @@
 import WalkExecAllPushBorrow
-import WalkExecAllPushReturn
+import WalkExecAllPushCells
 
-/-! A paid MOVE with destination 15 invokes the complete linked
+/-! A paid instruction with destination 15 invokes the linked
   bank-zero writer. A failed capacity or width check reaches cleanup.
   Success carries the exact updated RAM into the next live boundary. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
@@ -13,61 +13,57 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {lengths storage pos cursor slots first : Nat} {st : State} {k : Scope}
-  {s : Cpu} {a m z : RAM} {w t u : Registers} {work : Work} {calls : UInt32}
-  {policy push ptr take reader operand source writer cell : Nat}
-  {l : BatchId.Site} {xs rest : Bytes} {sel : UInt8} {banks : List ReleaseMachine.Bank}
-  {bank : ReleaseMachine.Bank} {b : ReleaseDirectory.Bank}
+variable {e : Main} {lengths storage pos cursor slots : Nat} {st : State} {k : Scope}
+  {s : Cpu} {a m z : RAM} {w u : Registers} {work : Work} {calls : UInt32}
+  {policy push ptr take reader pc cost : Nat}
+  {l : BatchId.Site} {xs args rest : Bytes} {op : UInt8}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 theorem Paid.pushBank
-    (paid : Paid e (invariant e (Cells e lengths storage)) k pos 0xbf (0x15::sel::rest)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos op (args ++ rest)
       st s a z work calls cursor w)
-    (address : e.addr = 0x1b078) (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length)
+    (address : e.addr = 0x1b078)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
-    (linked : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
     (writerCode : PushOp.Code (loadLinked e.text 0) push)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (enough : VM.units xs.length ≤ (dispatchState st).remaining)
-    (pointer : SourcePointer e a lengths storage st xs ptr)
+    (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
+      e.addr e.bytes.length)
+    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-768 ∨ e.v 2+22576 ≤ e.workspace)
+    (enough : cost ≤ (dispatchState st).remaining)
     (read : ReadStep e.v m a)
-    (hit : MoveAtPush e.text e.domain s e.v w t u e.caller e.pc e.site e.owner e.start policy push
-      m ptr xs)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr
-      e.bytes (bodyCost (Batch.unitCost work) (VM.units xs.length)) (calls+1)
-      (k.reader e.dir (pos+3) rest) [])
-    (rows : PushRows e.domain e.v a e.workspace lengths storage e.dir st.banks)
-    (head : st.banks = bank :: banks) (decl : (residentBanks e.dir.banks)[0]? = some b)
-    (data : PushOp.Bank e.domain a (poolBase e.v) lengths storage bank b first)
-    (writable : PushOp.Permitted bank xs →
+      e.bytes (bodyCost (Batch.unitCost work) cost) (calls+1)
+      (k.reader e.dir (pos+1+args.length) rest) [])
+    (sp : e.v 2-704 ≤ u 2 ∧ u 2+40 ≤ e.v 2)
+    (stack : PushOp.Stack e.domain u pc)
+    (call : PushOp.Args u pc (poolBase e.v) ptr xs.length)
+    (hit : ∃ fuel, Link.AtPC e.text e.domain s fuel push u m)
+    (resume : WriteReturn e u m pc)
+    (borrow : ∀ {bank b first}, st.banks[0]? = some bank →
+      (residentBanks e.dir.banks)[0]? = some b →
+      PushOp.Bank e.domain a (poolBase e.v) lengths storage bank b first →
+      PushOp.Permitted bank xs →
       let i := Deque.index first bank.values.length b.capacity
-      let dst := SourceOp.slotPtr storage b i
-      PushProtected e lengths i dst xs.length b ∧
-      PushOp.Target e.domain u (poolBase e.v) lengths i dst xs.length b)
-    (stored : PushOp.Permitted bank xs → u 2+704 = e.v 2 →
-      let i := Deque.index first bank.values.length b.capacity
-      let dst := SourceOp.slotPtr storage b i
-      let out := PushOp.written u m (poolBase e.v) lengths storage ptr xs bank b first
-      PushOp.Bank e.domain m (poolBase e.v) lengths storage bank b first →
-      PushProtected e lengths i dst xs.length b →
-      SourceOp.Borrow e.domain (PushOp.lengthRAM (PushOp.saved u m) b lengths i dst xs.length) ptr xs →
-      PushWrites e (u 2) out m →
-      Cells e lengths storage (afterPush st xs ({bank with values := bank.values ++ [xs]}::banks)) out) :
+      let dest := SourceOp.slotPtr storage b i
+      PushProtected e lengths i dest xs.length b →
+      SourceOp.Borrow e.domain (PushOp.lengthRAM (PushOp.saved u m) b lengths i dest xs.length)
+        ptr xs) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
-      (pushHead {dispatchState st with remaining :=
-        (dispatchState st).remaining - VM.units xs.length} xs)
-      (e.live (invariant e (Cells e lengths storage)) k (pos+3) rest) := by
-  obtain ⟨memory, table, base⟩ := paid.data.2.pushPool space read.range
-  have stack := pushStack (e := e) space hit
-  have := hit.stack
-  have := space.room
-  have sp : u 2+704 = e.v 2 := by
-    have frame := hit.inner.sp
-    unfold PolicyOp.base at frame
-    omega
+      (pushHead {dispatchState st with remaining := (dispatchState st).remaining-cost} xs)
+      (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
+  have rows := paid.data.2.rows
+  obtain ⟨bank, banks, head⟩ : ∃ bank banks, st.banks = bank::banks := by
+    cases h : st.banks with
+    | nil => exact (rows.nonempty (by rw [h]; rfl)).elim
+    | cons bank banks => exact ⟨bank, banks, rfl⟩
   have present : st.banks[0]? = some bank := by rw [head]; rfl
+  obtain ⟨b, first, data, decl⟩ := rows.row 0 bank present
+  change PushOp.Bank e.domain a (poolBase e.v) lengths storage bank b first at data
+  obtain ⟨memory, table, base⟩ := paid.data.2.pushPool space read.range
+  have writable := pushGeometry (e := e) (xs := xs) rows decl data paid.data.2.backing
+    arena apart gap
   have current : PushOp.Bank e.domain m (poolBase e.v) lengths storage bank b first := by
     have := entry.machine
     have := entry.top
@@ -76,11 +72,12 @@ theorem Paid.pushBank
     intro i lo hi
     unfold poolBase at lo hi
     exact read i (by omega) (by omega) (by omega)
-  have sourceSpan := fun pass => pointer.pushBorrow hit stack rows present decl data address rom
-    pass (writable pass).1
-  obtain ⟨_, atWriter⟩ := hit.hit
-  have run := writerCode.run (xs := xs) linked.image atWriter hit.args stack memory rows.nonempty
-    (by unfold poolBase; omega) table base current (fun pass => ⟨(writable pass).2, sourceSpan pass⟩)
+  have sourceSpan := fun pass => borrow present decl data pass (writable pass).1
+  obtain ⟨_, atWriter⟩ := hit
+  have run := writerCode.run (xs := xs) code.driver.image atWriter call stack memory rows.nonempty
+    (by unfold poolBase; omega) table base current (fun pass => by
+      obtain ⟨safe, headerRoom, room, mapped⟩ := writable pass
+      exact ⟨safe.target (u := u) (by omega) headerRoom room mapped, sourceSpan pass⟩)
   simp only [pushHead, dispatchState, head, Nat.sub_sub]
   by_cases permitted : PushOp.Permitted bank xs
   · rw [if_pos permitted] at run
@@ -88,13 +85,14 @@ theorem Paid.pushBank
     have safe := (writable permitted).1
     have changes := PushWrites.written (m := m) (p := ptr) (bank := bank) (first := first)
       (storage := storage) (xs := xs) entry space address (u := u) (by omega) safe
-    have cells := stored permitted sp current safe (sourceSpan permitted) changes
+    have cells := paid.data.2.pushed (cost := cost) entry space arena gap head decl read
+      permitted (u := u) (by omega) current safe (sourceSpan permitted) changes
     apply Link.ThroughMoves.map run
     intro back result
-    exact paid.acceptPush address code linked entry arena enough read hit state result changes cells
+    exact paid.acceptPush code entry arena enough read sp resume state result changes cells
   rw [if_neg permitted] at run
   rw [if_neg permitted]
-  exact Link.ThroughMoves.done (paid.rejectPush address code linked read.range hit run
+  exact Link.ThroughMoves.done (paid.rejectPush code read.range sp resume run
     (fun _ away => PushOp.saved.keep stack.room away))
 
 end

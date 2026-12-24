@@ -1,4 +1,4 @@
-import WalkExecAllPushCells
+import WalkExecAllPushRun
 
 /-! The MOVE destination nibble 15 is a push to bank zero. The
   default pool also contains a bank. Obtain its row from the same
@@ -29,27 +29,21 @@ theorem PushBody.run
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-768 ∨ e.v 2+22576 ≤ e.workspace) :
     PushBody e lengths storage effects defs policy push := by
   intro k pos sel rest st s a z work calls cursor w xs t u m ptr paid _ enough pointer read hit state
-  have data := paid.data.2
-  have rows := data.rows
-  cases head : st.banks with
-  | nil => exact (rows.nonempty (by rw [head]; rfl)).elim
-  | cons bank banks =>
-    have present : st.banks[0]? = some bank := by rw [head]; rfl
-    obtain ⟨b, first, live, decl⟩ := rows.row 0 bank present
-    have sp : u 2+704 = e.v 2 := by
-      have := hit.stack
-      have := space.room
-      have frame := hit.inner.sp
-      unfold PolicyOp.base at frame
-      omega
-    apply paid.pushBank address rom code linked writerCode entry space arena enough pointer read
-      hit state rows head decl live
-    · intro pass
-      obtain ⟨safe, headerRoom, room, mapped⟩ := pushGeometry (e := e) rows decl live data.backing
-        arena apart gap pass
-      exact ⟨safe, safe.target (u := u) (by omega) headerRoom room mapped⟩
-    intro pass stack i dest out current safe borrowed writes
-    exact data.pushed entry space arena gap head decl read pass (u := u) (by omega) current safe borrowed writes
+  have stack := pushStack (e := e) space hit
+  have := hit.stack
+  have := space.room
+  have inner := hit.inner.sp
+  unfold PolicyOp.base at inner
+  have resume : WriteReturn e u m (policy+842) := by
+    intro back r ok result outer kept
+    have effect := code.effect
+    rw [address] at effect
+    exact hit.returned effect linked result outer
+      (fun i lo hi => kept i (by unfold PolicyOp.base at lo; omega) (by omega))
+  apply paid.pushBank (args := [0x15,sel]) (rest := rest) (xs := xs) address code writerCode
+    entry space arena apart gap enough read state (by omega) stack hit.args hit.hit resume
+  exact fun present decl data => pointer.pushBorrow hit stack paid.data.2.rows present decl
+    data address rom
 
 end
 

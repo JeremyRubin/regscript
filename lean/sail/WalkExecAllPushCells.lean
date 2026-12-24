@@ -1,4 +1,4 @@
-import WalkExecAllPushRun
+import WalkExecAllPushReturn
 import WalkExecAllPushUpdated
 import WalkExecAllPushGeometry
 import WalkExecAllPushBanks
@@ -18,7 +18,7 @@ variable {e : Main} {lengths storage slots first ptr : Nat} {st : State}
   {a m : RAM} {u : Registers} {xs : Bytes}
   {bank : ReleaseMachine.Bank} {banks : List ReleaseMachine.Bank} {b : ReleaseDirectory.Bank}
 
-theorem Cells.pushed
+theorem Cells.pushed {cost : Nat}
     (data : Cells e lengths storage st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
@@ -35,7 +35,7 @@ theorem Cells.pushed
     PushProtected e lengths i dest xs.length b →
     SourceOp.Borrow e.domain (PushOp.lengthRAM (PushOp.saved u m) b lengths i dest xs.length) ptr xs →
     PushWrites e (u 2) out m →
-    Cells e lengths storage (afterPush st xs ({bank with values := bank.values ++ [xs]}::banks)) out := by
+    Cells e lengths storage (afterPush st cost ({bank with values := bank.values ++ [xs]}::banks)) out := by
   intro i dest out safe borrowed changes
   have rows := data.rows.ranged entry read.range
   have fits := data.fits
