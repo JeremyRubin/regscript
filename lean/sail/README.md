@@ -430,6 +430,43 @@ two direct branches, the unsigned bounds check and all fourteen
 signed table loads. The caller supplies mapped data and separation
 from the stack, reader position and any debit stores.
 
+## What does a base scan prove?
+
+[`base_scan.run`](BaseScan.lean) follows `scan_base` from entry
+to its caller's PC with an arbitrary unread suffix and a high nibble
+below 16. The [signed dispatch](BaseSelect.lean) selects the same
+arm as the [imported C switch](../RegScript/CSourceScanBase.lean).
+The [fixed path](BaseFixed.lean) checks both the zero-width mask
+and the 16 bytes of linked read-only data. [Vector paths](BaseVector.lean)
+skip 1, 0 or 4 bytes for HASH, JOIN or CHAIN, then read a count
+and skip that many bytes. [VERIFY_EQUAL](BaseByte.lean) reads
+a selector and only reads a length and span for selector 255.
+Truncated reads and unassigned fixed widths return zero.
+
+Two [linked preflight proofs](VerifierWalkBase.lean) start at
+`walk_step` entry and run through its return, including any
+[nested scan](WalkBaseCall.lean).
+
+| Mode | Headers covered here | Reference step |
+| --- | --- | --- |
+| [Ordinary](WalkOrdinary.lean) | 175 base headers and 64 early markers | `Native.Scan.step` |
+| [Packed](WalkShared.lean) | All 96 READ, JOIN_BITS, JOIN, PATH, SIGHASH and CHAIN headers | `Grammar.step` using `ReleaseRange.physical` |
+
+[The second packed switch](WalkOperandSwitch.lean) checks all
+twelve linked targets, including those for the five specialized
+operand readers. The proof of a jump ends at the target.
+[The return check](WalkScanExit.lean) takes a boolean in the
+ordinary path and checks for COMPLETE in the packed path.
+
+On WALK_MORE, [the range proof](WalkOperand.lean) recovers a
+valid successor with the same active limit and continuation stack
+and a reader over exactly the remaining bytes. For any outcome,
+only the 256 bytes below the original stack pointer and the
+reader position may have changed. The caller supplies live inputs,
+a matching scanner state, mapped constants and separation of stack,
+reader and read-only data. Failure gives no cursor rollback guarantee.
+These results cover scanning. Execution calls `rs_base_op`.
+
 ## What does one REPEAT step prove?
 
 [The shared dispatch](WalkCommon.lean) sends byte `50` to the

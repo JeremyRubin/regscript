@@ -64,6 +64,15 @@ release image and `0x12138` in the reordered image. [Packed execution](../../lea
 that return after a successful debit. An [ordinary early marker](../../lean/sail/WalkFlat.lean)
 returns before the balance check.
 
+Both links also check the [twelve entries of the packed operand
+switch](../../lean/sail/WalkOperandSwitch.lean) and the
+[16-byte width array](../../lean/sail/BaseFixed.lean) used by
+`scan_base`. The [preflight proofs](../../lean/sail/VerifierWalkBase.lean)
+follow the caller through its return for all ordinary headers except
+POLICY and `0x50`, and for the six packed families with shared framing.
+The [successor](../../lean/sail/WalkOperand.lean) includes the
+exact remaining wire range and continuation stack.
+
 Both links check a full REPEAT step, including the two linked
 byte calls and the shared return. [Preflight](../../lean/sail/WalkLoopScan.lean)
 uses one visit. [Execution](../../lean/sail/WalkLoopRun.lean) checks

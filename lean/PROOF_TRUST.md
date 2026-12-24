@@ -223,6 +223,20 @@ The following paths have proofs of execution for their stated inputs.
   stores to preserve the saved registers. It proves release frame
   agreement for immediate packed success and identifies the first
   handler for the other packed headers.
+* [The linked base scanner](sail/BaseScan.lean) checks all sixteen
+  families against the imported C switch, including the fixed-width
+  array, zero-width mask, byte calls and span bounds. From `walk_step`
+  entry the [ordinary proof](sail/WalkOrdinary.lean) covers every
+  byte except POLICY and `0x50`. The [packed proof](sail/WalkShared.lean)
+  covers the six families with identical framing. It uses both
+  [the first](sail/WalkDispatch.lean) and [the second](sail/WalkOperandSwitch.lean)
+  linked jump tables. Preflight assumes a matching valid scan state,
+  active wire range, mapped constants and separation from stack and
+  cursor writes. Packed preflight assumes the release physical reader.
+  [A continuing step](sail/WalkOperand.lean) recovers the exact
+  next reader and stack. The memory bound allows changes to 256
+  bytes of stack and the reader position, including on failure.
+  These paths do not evaluate operand semantics or run `rs_base_op`.
 * For a live REPEAT, [preflight](sail/WalkLoopScan.lean) checks
   both scanner transitions, given a valid scan state and the
   release physical reader in packed mode. [Execution](sail/WalkLoopRun.lean)
