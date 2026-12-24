@@ -164,16 +164,17 @@ The following paths have proofs of execution for their stated inputs.
   false and zeroes the balance. Success publishes the balance and all
   requested fields.
 * [`pooled_sources`](CheckSailRelease.lean) joins that return to
-  `release_sources` when the release interpreter accepts. Its [memory
-  proof](sail/WalkExecCallerBytes.lean) recovers the [two caller
+  `release_sources` for both verdicts. The [failure proof](sail/WalkExecFailure.lean)
+  preserves write bounds even after a partially charged instruction.
+  The [memory proof](sail/WalkExecCallerBytes.lean) recovers the [two caller
   frames](sail/InputCaller.lean) from deque entry on both storage paths.
   Allocated storage must also avoid the two outer frames. The host
   `free` must preserve the spill area, receipt, live caller bytes and
   workspace fields used at return. A [null allocation](sail/InputAllocation.lean)
   bypasses `free` and returns false with zero balance. The comparison
   starts after authentication and the program debit. Public entry,
-  carrying those frames across rejected mains, overflow cleanup and
-  external providers remain open.
+  the failure output buffer, overflow cleanup and external providers
+  remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
   reads. [Embedding](sail/VerifierLeaf.lean) checks all four bodies
