@@ -98,6 +98,15 @@ At an exhausted range both links check the
 [preflight](../../lean/sail/WalkPreflight.lean) continuations,
 including the adjacent IF arm, parent return and REPEAT back-edge.
 
+[`packed_preflight`](../../lean/sail/VerifierPreflight.lean) uses
+the first two proposed `walk_step` calls to locate both inlined
+loops. Lean checks the [routine summary stores](../../lean/sail/WalkRoutineMeasure.lean),
+the [preceding-row copy](../../lean/sail/WalkDirectoryCopy.lean)
+and the [loop over descriptors](../../lean/sail/WalkDirectoryRun.lean).
+The resulting classification includes early markers. The linked
+[epilogue](../../lean/sail/WalkDirectoryReturn.lean) additionally
+supports the early return proof given a saved caller frame.
+
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`
 call locates a candidate in the reordered image. Both layouts check

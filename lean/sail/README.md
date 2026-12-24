@@ -360,6 +360,46 @@ a BATCH continues at the ID read with bit zero of `s4` set. The
 definition byte and any needed body pointer must be mapped and
 disjoint from the stack and cursor.
 
+## Which parts of packed preflight run together?
+
+[`packed_preflight`](VerifierPreflight.lean) starts at the routine
+count load in `run_deque_program`. In the release image this is
+`0x10ccc`. It checks the descriptor-table installation, routine loop
+and main scan. It assumes the caller has reached that instruction
+with a successfully parsed directory, the expected stack layout
+and memory containing its descriptors, program and constants.
+
+| First decisive result | What the machine does |
+| --- | --- |
+| Malformed routine or main | Reaches `0x10e34` with `a0 = 0` and returns false |
+| Marker in a routine or main | Reaches `0x10e34` with `a0 = 2` and returns true |
+| All routines and main complete | Reaches `0x10df4` with `a0 = 1` and the full summary table |
+
+The [routine scanner](WalkRoutineScan.lean) clears both descriptor
+words with a single store. On each continuing step it records the
+largest REPEAT count and the largest IF count separately. The latter
+is the total frame count minus the REPEAT count. [The depth proof](../RegScript/ReleaseScanDepth.lean)
+shows these are exactly the maxima of the parsed instructions. The
+[C loop](../RegScript/ReleaseDepthWalk.lean) and the Sail proof supply
+their own sequences of visited states to that theorem.
+
+For an adjacent identical pointer, [the copy path](WalkDirectoryCopy.lean)
+loads and stores both depth words together. The [directory parser](../RegScript/DirectorySpans.lean)
+proves the same start offset means the same body here. The new row
+keeps its own signature. [Induction over the rows](WalkDirectoryRun.lean)
+protects earlier summaries, skips every row after an early result and
+passes a complete table to [the main scan](WalkDirectoryScan.lean).
+
+The [input relation](WalkDirectoryMemory.lean) requires the scanned
+fields to remain readable for arbitrary contents of the scratch
+ranges and summary slots. This includes the constants and the entire
+wire. The proof bounds changes to those ranges and the table pointer.
+[`Scanned.earlyReturn`](WalkDirectoryEarly.lean) additionally needs
+the [saved ABI frame](WalkDirectoryReturn.lean) and follows the early
+status comparison through both stack adjustments and the return.
+The preparation of these inputs and execution after complete preflight
+remain separate obligations.
+
 ## How far does the packed main scan run?
 
 [`main_scan.preflight walk_preflight`](VerifierPreflight.lean) starts

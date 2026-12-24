@@ -263,6 +263,19 @@ The following paths have proofs of execution for their stated inputs.
   selected bank before returning. Scan mode bypasses the age arena.
   This obligation covers one framing step. Constructing the directory
   and executing the selected operation are separate proof obligations.
+* [Packed preflight](sail/VerifierPreflight.lean) composes the two
+  loops from the count load after directory parsing. The caller
+  supplies a successful parse, matching count and [readable input
+  fields](sail/WalkDirectoryMemory.lean) independent of the scanner
+  scratch and summary words. [The routine proof](sail/WalkRoutineScan.lean)
+  derives both maxima from the same [grammar theorem](RegScript/ReleaseScanDepth.lean)
+  as the C proof. [The row induction](sail/WalkDirectoryRun.lean)
+  includes alias copies, using the [parser's adjacency property](RegScript/DirectorySpans.lean).
+  [The combined result](sail/WalkDirectoryScan.lean) stops before
+  execution or at the early status test. Given the saved caller
+  frame, [the early path](sail/WalkDirectoryEarly.lean) proves the
+  Boolean return and restored ABI. This leaves the layout code that
+  supplies the initial RAM and the complete execution path open.
 * [The main packed preflight loop](sail/WalkPreflightMain.lean) starts
   at the program pointer and length loads. Given the caller's register
   layout, mapped input, jump tables, stack, reader space and [directory
