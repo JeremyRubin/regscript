@@ -82,7 +82,8 @@ theorem Workspace.request {input : List UInt8}
   exact (read_same _ _ (fun i lo hi => charged.keep arg.stack
     (by omega) (by omega) (by omega))).trans ws.size
 
-theorem AtSpan.resident {input : List UInt8}
+/-- Empty bank entries require no readable source in the writer's frame. -/
+theorem AtSpan.residentCopy {input : List UInt8}
     (span : AtSpan text domain s v pc policy writer (verifyRAM v len input m) work p bs)
     (code : Code (loadLinked text 0) policy operand writer)
     (layout : Layout (loadLinked text 0) policy)
@@ -91,7 +92,7 @@ theorem AtSpan.resident {input : List UInt8}
     (data : VerifyMachine domain v m work) (below : v 11+24 ≤ v 10)
     (small : v 13 < 15) (fits : bs.length ≤ width)
     (ordinary : 2 ^ v 13 &&& mask = 0)
-    (away : p+bs.length ≤ base v-64 ∨ base v ≤ p)
+    (away : bs.length ≠ 0 → p+bs.length ≤ base v-64 ∨ base v ≤ p)
     (enough : VM.units bs.length ≤ work.remaining.toNat) :
     ∃ w, w 2 = base v ∧
       let z := charged v m len input work p bs.length
@@ -110,8 +111,26 @@ theorem AtSpan.resident {input : List UInt8}
   have := ws.gap
   have := ws.location
   exact ⟨w, active.sp, active.resident code layout store image next args target
-    (fun _ => ⟨by omega, active.value.mapped, by unfold CellWrite.base; omega⟩) ordinary fits
+    (fun live => ⟨by omega, active.value.mapped, by unfold CellWrite.base; have := away live; omega⟩) ordinary fits
     (by omega)⟩
+
+theorem AtSpan.resident {input : List UInt8}
+    (span : AtSpan text domain s v pc policy writer (verifyRAM v len input m) work p bs)
+    (code : Code (loadLinked text 0) policy operand writer)
+    (layout : Layout (loadLinked text 0) policy)
+    (store : Writer (loadLinked text 0) writer cell) (image : Link.Image text)
+    (ws : Workspace domain v m d mask workspace width)
+    (data : VerifyMachine domain v m work) (below : v 11+24 ≤ v 10)
+    (small : v 13 < 15) (fits : bs.length ≤ width)
+    (ordinary : 2 ^ v 13 &&& mask = 0)
+    (away : p+bs.length ≤ base v-64 ∨ base v ≤ p)
+    (enough : VM.units bs.length ≤ work.remaining.toNat) :
+    ∃ w, w 2 = base v ∧
+      let z := charged v m len input work p bs.length
+      let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13) p bs.length
+      Link.ThroughMoves text domain (Copied text domain v pc final (workspace+2016+2*v 13)
+        (CellWrite.residentPtr workspace width (v 13)) bs) s :=
+  span.residentCopy code layout store image ws data below small fits ordinary (fun _ => away) enough
 
 end
 
