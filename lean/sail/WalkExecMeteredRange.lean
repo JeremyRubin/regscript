@@ -101,7 +101,7 @@ theorem MeteredRange.execute {answers : UInt8 → Option Nat → Option Bool}
     apply (arm entered (fun f h => Nat.lt_succ_of_lt (deep f h)) branches inside
       (reads.keep paid)).bind
     intro b w d writes after
-    obtain ⟨z, change, next⟩ :=
+    obtain ⟨z, change, next, _⟩ :=
       AtRange.branchEnd (cur := cur) (x := x) (yes := yes) after code entry deep valid
     exact (tail (cur := cur.branchTail x) next deep level suffix
       (reads.keep (change.range.trans (writes.trans paid)))).prepend change

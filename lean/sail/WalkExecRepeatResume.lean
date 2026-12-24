@@ -36,7 +36,8 @@ theorem AtWalk.repeatLeave
     (valid : (cur.repeatTail x).valid program) :
     ∃ a, ControlWrites v a m ∧ AtLoop text domain s v caller pc a site owner ∧
       ExecutionState domain v a (caller 11) program count addr bytes work calls (cur.repeatTail x) fs ∧
-      LiveFrames v a (cur.repeatTail x) frames ids := by
+      LiveFrames v a (cur.repeatTail x) frames ids ∧
+      (Inactive v m (ord.toNat::ids) → Inactive v a ids) := by
   refine walk.resume driver.status driver.image entry data rfl rfl valid ?_ ?_ ?_ ?_
     (fun atEnd => atEnd.leave code)
   · exact Nat.succ.inj data.level
@@ -64,7 +65,7 @@ theorem AtWalk.repeatRewind
     simpa [loops, List.countP_cons, repeatFrame] using data.count
   have branches : ifs (repeatFrame cur x ids left :: frames) ≤ 32 := by
     simpa [ifs, repeatFrame] using data.branches
-  obtain ⟨a, same, loop, state, live⟩ := walk.resume (f := cur.repeatBody x)
+  obtain ⟨a, same, loop, state, live, _⟩ := walk.resume (f := cur.repeatBody x)
     (next := repeatFrame cur x ids left :: frames) driver.status driver.image entry data
     rfl rfl valid data.level countEq data.limited branches (fun atEnd => atEnd.rewind code)
   exact ⟨a, same, loop.unread driver entry state more, live⟩

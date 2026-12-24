@@ -74,7 +74,7 @@ theorem AtRange.visits {fees dispatches : Nat → Nat}
       List.sum_cons, List.sum_nil, Nat.add_zero]
     apply (body (by omega) (.refl _ _) before).bind (rest := 0) (more := 0)
     intro a u c _ after
-    obtain ⟨b, same, loop, state, data⟩ := after.1.repeatLeave code.resume code.driver
+    obtain ⟨b, same, loop, state, data, _⟩ := after.1.repeatLeave code.resume code.driver
       entry after.2 valid
     exact ChargedRun.control same ⟨loop.nested code.driver entry state deep, data⟩
   | succ left ih =>

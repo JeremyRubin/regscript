@@ -130,10 +130,10 @@ theorem AtRange.branchEnd
     (valid : (cur.branchTail x).valid program) :
     ∃ a, ControlWrites v a m ∧
       AtRange text domain s v caller pc site start owner program count addr bytes
-        (cur.branchTail x) fs frames ids a work calls := by
-  obtain ⟨a, change, loop, state, data⟩ :=
+        (cur.branchTail x) fs frames ids a work calls ∧ (Inactive v m ids → Inactive v a ids) := by
+  obtain ⟨a, change, loop, state, data, idle⟩ :=
     inside.1.branchResume code.resume code.driver entry inside.2 valid
-  exact ⟨a, change, loop.nested code.driver entry state deep, data⟩
+  exact ⟨a, change, ⟨loop.nested code.driver entry state deep, data⟩, idle⟩
 
 end Preflight
 

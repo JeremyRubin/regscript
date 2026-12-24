@@ -50,7 +50,7 @@ theorem EndAt.leave
     (atEnd : EndAt domain t v w m site start owner origin (cur.bodyEnd x)
       (repeatFrame cur x ids 0 :: frames) (ord.toNat::ids))
     (code : Continuations text start) :
-    EndBack text domain t v w m site (cur.repeatTail x) frames ids := by
+    EndBack text domain t v w m site (cur.repeatTail x) frames (ord.toNat::ids) ids := by
   obtain ⟨u, regs, hit⟩ := atEnd.decrement code
   rw [if_pos rfl] at hit
   obtain ⟨slot, _⟩ := atEnd.state.frames
@@ -61,16 +61,22 @@ theorem EndAt.leave
   dsimp only [afterLast] at back
   rw [if_neg (fun ne => ne atEnd.call.execute)] at back
   refine ⟨_, EndWrites.leave atEnd.low atEnd.args atEnd.call small, back,
-    atEnd.state.popRepeat atEnd.stack atEnd.abi atEnd.machine small bound, ?_, ?_⟩
+    atEnd.state.popRepeat atEnd.stack atEnd.abi atEnd.machine small bound, ?_, ?_, ?_⟩
   · have := atEnd.machine.state
     dsimp only [restoreRange, outerState]
     iterate 3 rw [read_disjoint _ _ _ _ _ _ (by omega)]
     exact read_store _ _ _ _ (slot.outer ▸ read_fits m 1 _)
-  intro ne
+  · intro ne
+    have := atEnd.machine.state
+    dsimp only [restoreRange, outerState]
+    iterate 4 rw [read_disjoint _ _ _ _ _ _ (by omega)]
+    rw [if_neg (mt List.length_eq_zero_iff.mp ne)]
+    exact read_store _ _ _ _ (by decide)
+  intro _ empty
   have := atEnd.machine.state
   dsimp only [restoreRange, outerState]
   iterate 4 rw [read_disjoint _ _ _ _ _ _ (by omega)]
-  rw [if_neg (mt List.length_eq_zero_iff.mp ne)]
+  rw [if_pos (List.length_eq_zero_iff.mpr empty)]
   exact read_store _ _ _ _ (by decide)
 
 theorem EndAt.rewind
@@ -78,7 +84,7 @@ theorem EndAt.rewind
       (repeatFrame cur x ids (left+1) :: frames) (ord.toNat::ids))
     (code : Continuations text start) :
     EndBack text domain t v w m site (cur.repeatBody x)
-      (repeatFrame cur x ids left :: frames) ((ord+1).toNat::ids) := by
+      (repeatFrame cur x ids left :: frames) (ord.toNat::ids) ((ord+1).toNat::ids) := by
   obtain ⟨u, regs, hit⟩ := atEnd.decrement code
   rw [if_neg (Nat.succ_ne_zero _)] at hit
   obtain ⟨slot, _⟩ := atEnd.state.frames
@@ -93,7 +99,7 @@ theorem EndAt.rewind
     exact read_fits m 2 _
   have result := atEnd.state.revisit (left := left+1) atEnd.stack atEnd.abi atEnd.machine
     small bound (by omega)
-  refine ⟨_, EndWrites.rewind atEnd.low atEnd.args atEnd.call small bound, back, ?_, ?_, ?_⟩
+  refine ⟨_, EndWrites.rewind atEnd.low atEnd.args atEnd.call small bound, back, ?_, ?_, ?_, fun _ => .cons _ _ _ _⟩
   · refine ⟨?_, result.limit, result.depth, result.loops, result.frames, result.ids⟩
     have pos := result.cursor
     simp only [repeatFrame, Prefix.stop, Nat.add_sub_cancel] at pos
