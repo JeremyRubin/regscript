@@ -64,6 +64,11 @@ release image and `0x12138` in the reordered image. [Packed execution](../../lea
 that return after a successful debit. An [ordinary early marker](../../lean/sail/WalkFlat.lean)
 returns before the balance check.
 
+Both links check a full REPEAT step, including the two linked
+byte calls and the shared return. [Preflight](../../lean/sail/WalkLoopScan.lean)
+uses one visit. [Execution](../../lean/sail/WalkLoopRun.lean) checks
+both work charges, the ordinal reset and the 16-bit visit count.
+
 At an exhausted range both links check the
 [execution](../../lean/sail/WalkNative.lean) and
 [preflight](../../lean/sail/WalkPreflight.lean) continuations,

@@ -223,6 +223,19 @@ The following paths have proofs of execution for their stated inputs.
   stores to preserve the saved registers. It proves release frame
   agreement for immediate packed success and identifies the first
   handler for the other packed headers.
+* For a live REPEAT, [preflight](sail/WalkLoopScan.lean) checks
+  both scanner transitions, given a valid scan state and the
+  release physical reader in packed mode. [Execution](sail/WalkLoopRun.lean)
+  checks the shared byte against `Native.Execute.executionStep`.
+  Both start at the linked entry and return to the caller, even
+  on malformed input. The reader limit must fit in 32 bits.
+  The caller supplies a matching control stack, bounded depths,
+  memory separation and a mapped outer ordinal byte. Execution
+  also requires matching ordinal and work fields and a loop count
+  equal to the ordinal stack length. A successful return relates
+  the live frame and ordinal arrays, reader, flags and counter
+  words to RAM. Failure establishes INVALID. No other VM payload
+  or full packed program semantics are projected here.
 * For an exhausted reader, [the execution proof](sail/WalkNative.lean)
   matches `Native.Execute.executionStep` and [the scan proof](sail/WalkPreflight.lean)
   matches `Native.Scan.Grammar.step`. These use the actual linked

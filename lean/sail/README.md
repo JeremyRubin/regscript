@@ -430,6 +430,49 @@ two direct branches, the unsigned bounds check and all fourteen
 signed table loads. The caller supplies mapped data and separation
 from the stack, reader position and any debit stores.
 
+## What does one REPEAT step prove?
+
+[The shared dispatch](WalkCommon.lean) sends byte `50` to the
+same REPEAT handler in both formats. These two theorems start
+at `walk_step` entry and end at the caller's PC.
+
+| Condition | Preflight | Execution |
+| --- | --- | --- |
+| No work left | No charge | Return INVALID after reading the header |
+| Four live loops | Return INVALID before reading the count | Same, after the header debit |
+| Count or length missing, or body too long | Return INVALID | Same, after the header debit |
+| Empty body | Enter once | Return INVALID |
+| Body costs more than the remaining work | Enter once | Return INVALID |
+| Otherwise | Enter once | Enter with `last + 1` visits |
+
+The [two byte calls](WalkLoopBytes.lean) and [span check](WalkLoopRead.lean)
+preserve partial reads. A valid prefix narrows the active reader
+to the body. The [slot stores](WalkLoopStore.lean) save the old
+limit, the body's end, outer ordinal, body length and visits left.
+A last ordinal of 255 means 256 visits. Execution initializes the
+new ordinal to zero and sets the in-loop flag. The [return proof](WalkLoopEnter.lean)
+checks the saved registers on the way back to the caller.
+
+* [`walk_repeat.preflight walk_headers`](WalkLoopScan.lean)
+  compares the return to `Native.Scan.step` for ordinary code or
+  `Grammar.step` with the release physical reader for packed code.
+  A continuing scan returns WALK_MORE and a valid successor state.
+* [`walk_repeat.execute walk_headers`](WalkLoopRun.lean) compares
+  to `Native.Execute.executionStep` for this shared instruction.
+  On success it recovers the [live state](WalkLoopResident.lean),
+  ordinal flags and [three counters](WalkLoopBudget.lean). The
+  total cost is one plus the body length rounded up to units of
+  eight bytes. [The second debit](WalkLoopCharge.lean) uses the
+  imported C `chargeRepeat` result. Rejection proves the caller's
+  INVALID result. The top-level rejection statement leaves the
+  discarded machine's memory unspecified.
+
+The caller supplies a matching initial reader and live stack,
+a limit below 2³², mapped machine and stack fields, separation and
+the applicable table conditions. Execution relates the native work
+balance and ordinal to RAM. Registers of the script VM and its
+witness payload remain outside this projection.
+
 ## What happens at the end of a range?
 
 The [linked continuation proofs](VerifierWalk.lean) start at
