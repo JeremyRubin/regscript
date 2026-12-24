@@ -705,17 +705,6 @@ theorem packed_policy_switch : WalkBatch.PackedPolicy.Switch code walkStart := b
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem walk_policy :
-    WalkBatch.PackedPolicy.Reader text rodata dataAddress walkStart
-      (walkStart+679) baseSite.byte policyCompact baseSite.take := by
-  refine ⟨policy_sites, packed_kind, packed_policy_switch, ?_, walk_take, ?_⟩
-  · constructor
-    · intro w; rfl
-    all_goals intro op w; rfl
-  · intro w; rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
 theorem walk_long : WalkBatch.LongSlice.Long text walkStart (walkStart+866) baseSite.take := by
   refine ⟨walk_slice, ⟨?_, ?_, by decide +kernel, ?_⟩, ?_, ?_⟩
   · intro w; rfl
@@ -727,6 +716,17 @@ theorem walk_long : WalkBatch.LongSlice.Long text walkStart (walkStart+866) base
   · intro op w; rfl
   · intro w; rfl
   all_goals intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_policy :
+    WalkBatch.PackedPolicy.Reader text rodata dataAddress walkStart
+      (walkStart+679) baseSite.byte policyCompact baseSite.take (walkStart+866) := by
+  refine ⟨policy_sites, walk_long, packed_kind, packed_policy_switch, ?_, walk_take, ?_⟩
+  · constructor
+    · intro w; rfl
+    all_goals intro op w; rfl
+  · intro w; rfl
 
 end
 
