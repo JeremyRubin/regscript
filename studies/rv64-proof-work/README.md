@@ -186,6 +186,9 @@ visit using a literal, zero span or active ordinal. Both layouts
 also instantiate [bank-conditioned main execution](../../lean/sail/WalkExecSourceRange.lean).
 The [array example](../../lean/sail/WalkExecSourceExamples.lean)
 checks a full wire program with fixed and loop-relative ages.
+The same proof handles a missing fourth element and a loop-relative
+read outside the loop. A [structural check](../../lean/sail/WalkExecControlBytes.lean)
+produces these witnesses without expanding the loop visits.
 The [worked examples](../../lean/sail/README.md#how-far-does-execution-agree-with-the-release-interpreter)
 show why work and dispatch counts differ.
 

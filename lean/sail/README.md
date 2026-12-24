@@ -522,11 +522,24 @@ live. A fixed-width array contains zero-filled values. A variable
 array contains empty values. Other queues and registers start empty.
 
 The [range proof](WalkExecSourceRange.lean) carries the views across
-RES1, RES2, IF and REPEAT. Its witness still requires a defined
-result on every visited IF. With these initial values an eight-byte
-fixed array can supply a false condition. A register read or a
-missing element fails the test. The one-step proof covers those
-failures. General bank and register writes remain open.
+RES1, RES2, IF and REPEAT. An eight-byte fixed array can supply a
+false condition. An empty register, missing element or zero-width
+loop rejects execution. The [linked proof](WalkExecRejectExecute.lean)
+and [release replay](WalkExecRejectReplay.lean) agree even if the
+budget runs out before the error. On loop exit the proof checks
+the activation byte, so an ordinal of zero cannot by itself authorize
+another loop-relative read. General bank and register writes remain open.
+
+For this instruction subset, pass `.ofBytes (by decide +kernel)` as
+the `SourceRange` argument. The [byte check](WalkExecControlBytes.lean)
+inspects both arms and each encoded loop body once. The
+[composition proof](WalkExecSourceCompose.lean) supplies either
+metering for all visits or a path to the first failure. The
+[examples](WalkExecSourceExamples.lean) include four nested loops
+whose full execution would visit the innermost pair 2³² times.
+A manual witness can also leave skipped or unreachable code outside
+this subset. Both approaches still require preflight to scan the
+whole program.
 
 The [bank example](WalkExecSourceExamples.lean) starts with the
 wire bytes `01 88 10 03`, admitting one array of three eight-byte
@@ -534,7 +547,9 @@ elements. Its three-visit loop tests modes six and seven on every
 visit, running RES1 and skipping RES2. A final IF tests age two.
 Admission costs one unit. The loop header costs three, each visit
 costs three and the final IF costs one. The main takes **13 work
-units and 11 dispatches**.
+units and 11 dispatches**. Two more programs fail on the fourth
+lookup in a three-element array and on a mode-six read just after
+the outermost loop exits.
 
 The [checked examples](WalkExecMeteredExamples.lean) use main bytes
 after admission. For `50 02 06 53 30 02 00 5a 00 5b 00` the
@@ -546,7 +561,9 @@ RES2 costs one. That gives **8 work units and 7 dispatches**.
 Main bytes `50 02 05 50 01 02 5a 00 5b 00` run a
 two-visit loop three times, then a final reserved pair. The inner
 loop costs four units per invocation. Including the outer header,
-width charge and suffix gives **15 work units and 11 dispatches**.
+width charge and suffix gives **15 work units and 11 dispatches**. Two more programs fail on the fourth
+lookup in a three-element array and on a mode-six read just after
+the outermost loop exits.
 With 13 units left after admission the last inner visit fails.
 With 14 the suffix fails. With 15 the stream check decides the
 return value. These paths still use the allocation and cleanup
