@@ -40,16 +40,6 @@ private theorem update (acc : Bool) (b : UInt8) :
     have pos : 0 < b.toNat := Nat.pos_of_ne_zero (fun eq => zero (UInt8.toNat_inj.mp eq))
     simp [bit, rv, sltu, pos, zero]
 
-private theorem tail (value : SourceOp.Borrow domain m p (b::bs)) :
-    SourceOp.Borrow domain m (p+1) bs := by
-  have := value.room
-  simp only [List.length_cons] at this
-  refine ⟨by omega, ?_, ?_⟩
-  · exact fun i lo hi => value.mapped i (by omega) (by rw [List.length_cons]; omega)
-  intro i x found
-  rw [Nat.add_assoc, Nat.add_comm 1 i]
-  exact value.bytes (i+1) x found
-
 theorem TruthCode.bytes (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+647) w m)
@@ -91,7 +81,7 @@ theorem TruthCode.bytes (code : TruthCode (loadLinked text 0) start source)
       have endPos : r 13 = p+1+(c::cs).length := by
         change w 13 = _
         rw [limit]; omega
-      obtain ⟨n, t, same, result, back⟩ := ih step (tail value) next endPos newAcc
+      obtain ⟨n, t, same, result, back⟩ := ih step value.tail next endPos newAcc
       exact ⟨n, t, held.trans same, result, back⟩
 
 end
