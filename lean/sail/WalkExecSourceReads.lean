@@ -42,18 +42,6 @@ theorem ExactReads.defined (reads : ExactReads text domain v m file banks) :
   obtain ⟨value, resolve, eq⟩ := reads (sel := sel) (ord := actual) change args call access
   exact ⟨value, resolve, eq.trans (sourceOrdinal selected matchOrd)⟩
 
-theorem ExactReads.sources
-    (entry : DequeCaller domain v caller back) (space : ArenaSpace domain v workspace slots width)
-    (gap : workspace+workspaceSize slots width ≤ v 2-704 ∨ v 2+22576 ≤ workspace)
-    (endPtr : workspace+(4080+15*width) < 2^64)
-    (regs : CallRegisters v m workspace width file)
-    (view : BankView domain v m lengths storage banks) :
-    ExactReads text domain v m file banks := by
-  intro a w site owner source sel ord change args call access
-  have current := regs.afterControl space entry gap change
-  exact ⟨_, BankView.branchSource (view.keep change) current access space entry endPtr args call,
-    rfl⟩
-
 end Preflight
 
 end

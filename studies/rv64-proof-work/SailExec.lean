@@ -223,7 +223,9 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       remaining services host model
       ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_reserve_code, exec_driver,
         exec_finish, walk_repeat, walk_continuations⟩
-      ⟨rfl, source_data, _, _, exec_if, source_registers, source_banks, source_slots⟩ stack
+      ⟨rfl, source_data, _, _, exec_if, source_registers, source_banks, source_slots⟩
+      ⟨rfl, source_data, 4423, 4268, ⟨policy_verify_code, operand_code, policy_verify_target⟩,
+        source_code, source_registers, source_banks, source_slots⟩ stack
 
 run_cmd auditExecution (allowPlatform := true)
 

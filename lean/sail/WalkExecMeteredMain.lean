@@ -60,7 +60,7 @@ theorem preflightDecision.metered {answers : Tests}
   rename_i short
   simp [short]
 
-theorem MeteredRange.finish {answers : Tests}
+theorem MeteredRange.finish {track : Prop} {answers : Tests}
     (ops : MeteredRange answers [] 0 dir.main cost ticks)
     (before : AtRange text domain s v caller pc site start owner program dir.routines.length addr
       bytes (mainReader dir) [] [] [] m work calls)
@@ -69,11 +69,12 @@ theorem MeteredRange.finish {answers : Tests}
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
     (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
-    (reads : RangeReads text domain v m answers.branch) (stream : StreamCounters v m length pos) :
+    (reads : RangeInputs text bytes addr policy domain v m track answers)
+    (idle : track → Inactive v m []) (stream : StreamCounters v m length pos) :
     ∃ a, ThroughFree text domain s v caller pc a site owner
       (decide (cost ≤ work.remaining.toNat ∧ pos = length)) := by
-  have result := ops.execute (track := False) before code linked entry space
-    (by simp) rfl (mainReader.unread parsed) reads (fun h => h.elim)
+  have result := ops.execute before code linked entry space
+    (by simp) rfl (mainReader.unread parsed) reads idle
   unfold ChargedRun at result
   split at result
   · rename_i funded
@@ -111,7 +112,8 @@ theorem MainEntry.metered
   have data : LiveFrames v a (mainReader dir) [] [] :=
     ⟨rfl, ⟨walk.2.driver.depth, shared.loops, trivial, trivial, ordinal.trans outer⟩,
       shared.definition, rfl, by decide, by decide, fun h => False.elim (h rfl)⟩
-  exact ops.finish ⟨walk, data⟩ parsed input.toDequeCaller code linked space RangeReads.immediate stream
+  exact ops.finish ⟨walk, data⟩ parsed input.toDequeCaller code linked space
+    RangeInputs.immediate (fun h => h.elim) stream
 
 end Preflight
 

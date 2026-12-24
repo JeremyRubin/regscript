@@ -70,6 +70,7 @@ theorem MainEntry.sources
     (model : MeteredEffects ((services {host with program}).located dir))
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
+    (blocks : VerifyBlocks text bytes addr policy)
     (stack : PolicySpace domain v (caller 11) program.length addr bytes.length) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
       FinishedPaths text domain s v caller pc a site workspace slots width dir
@@ -80,16 +81,17 @@ theorem MainEntry.sources
   obtain ⟨fee, _, _, parsed, _⟩ := preflightDecision.complete decision
   apply run.finishSources input space header apart decision parsed base counters outer inactive
   intro calls back a owner lengths storage before regs banks live idle
-  have reads : ExactReads text domain v a (fun _ => []) (initialBanks dir.banks) :=
-    ExactReads.sources input.toDequeCaller space gap endPtr regs banks
+  have reads : OperandReads text domain v a (fun _ => []) (initialBanks dir.banks) :=
+    OperandReads.sources input.toDequeCaller space gap endPtr regs banks
   cases ops with
   | metered paid =>
     rw [preflightDecision.metered decision parsed paid remaining services host model
       (.sources (mainState dir stream (work.remaining.toNat-fee)))]
-    exact paid.finish before parsed input.toDequeCaller code linked stack reads.defined live
+    exact paid.finish before parsed input.toDequeCaller code linked stack
+      (RangeInputs.sources input.toDequeCaller blocks reads) (fun _ _ => idle) live
   | rejected bad =>
     rw [preflightDecision.rejected decision bad services host stream model]
-    exact bad.execute before code linked input.toDequeCaller stack (by simp) rfl
+    exact bad.execute before code linked blocks input.toDequeCaller stack (by simp) rfl
       (mainReader.unread parsed) reads (fun _ => idle)
 
 end Preflight

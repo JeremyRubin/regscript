@@ -1,6 +1,6 @@
 import WalkExecRepeatVisits
 import WalkExecBranchRun
-import WalkExecTests
+import WalkExecRangeInputs
 
 /-! Compute an exact budget for reserved instructions, IF and
   REPEAT. Only the selected arm contributes to a visit. The work threshold includes a width charge at each loop
@@ -62,7 +62,7 @@ theorem MeteredRange.execute {track : Prop} {answers : Tests}
     (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (level : ifs frames = depth) (head : cur.rest program = bs)
-    (reads : RangeReads text domain v m answers.branch) (idle : track → Inactive v m ids) :
+    (reads : RangeInputs text bytes addr policy domain v m track answers) (idle : track → Inactive v m ids) :
     ChargedRun text domain s v caller pc m site owner work calls cost ticks
       (WithInactive track v ids (AtRange text domain s v caller pc site start owner program count addr bytes
         {cur with pos := cur.len} fs frames ids)) := by
@@ -96,7 +96,7 @@ theorem MeteredRange.execute {track : Prop} {answers : Tests}
     exact tail (cur := cur.repeatTail x) after deep level suffix (reads.keep (writes.trans paid)) kept
   | @branch ids depth cost ticks rest more sel bs x yes room read selected _ _ arm tail =>
     obtain ⟨inside, suffix, valid⟩ := before.1.2.driver.branchSlices (yes := yes) head read
-    apply (before.branchStart code linked entry deep (by omega) head read reads selected idle).bind
+    apply (before.branchStart code linked entry deep (by omega) head read reads.branch selected idle).bind
     rintro a u c paid ⟨entered, active⟩
     have branches : ifs (branchFrame cur x::frames) = depth+1 := by
       simpa [ifs, branchFrame, Conditional.continuation] using level
