@@ -154,8 +154,19 @@ The following paths have proofs of execution for their stated inputs.
 
 * [Standalone](sail/VerifierEntry.lean) and [pooled](sail/VerifierPooled.lean)
   initial argument failures reach the caller with the ABI registers,
-  failure result and specified memory effects. The pooled receipt
-  theorem separately assumes the inner result at the return site.
+  failure result and specified memory effects.
+* [`pooled_after_deque`](CheckSailRelease.lean) checks the linked
+  [input suffix](sail/InputFinish.lean) and [pooled return](sail/InputPublic.lean).
+  It takes the deque verdict and its conditional receipt after `free`,
+  zero initial activity counters, the [two caller frames](sail/InputPooled.lean)
+  and a [resident workspace](sail/InputWorkspace.lean) with no overflow
+  table or external provider. A failed deque or workspace check returns
+  false and zeroes the balance. Success publishes the balance and all
+  requested fields.
+  This assumes the caller frames at the continuation. The public entry
+  through authentication and the initial debit, preservation of those
+  frames across the deque body, and the overflow and provider paths
+  remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
   reads. [Embedding](sail/VerifierLeaf.lean) checks all four bodies
@@ -361,8 +372,11 @@ The following paths have proofs of execution for their stated inputs.
   with a representable end pointer. Both those arrays and the
   workspace must avoid the 704-byte policy scratch. The register
   area end pointer must fit. The initial ordinal and loop flag
-  are zero. The proof compares the Boolean result and retains
-  the separate null allocation path.
+  are zero. The proof compares the Boolean result and [five machine
+  words](sail/WalkExecResultWords.lean) on success for this subset.
+  For the receipt comparison the host must preserve those 20 bytes
+  across `free` as well as the saved registers. A null allocation
+  remains a separate failure path.
 * [`deque_launch` and `deque_dispatch`](sail/VerifierBankLayout.lean)
   check the initialized execution state and first funded jump. Launch
   requires the original machine program base to match the caller's

@@ -196,6 +196,14 @@ tests every ordinal and accounts for both work and dispatches.
 The [worked examples](../../lean/sail/README.md#how-far-does-execution-agree-with-the-release-interpreter)
 show why work and dispatch counts differ.
 
+Both images compare all five [receipt words](../../lean/sail/WalkExecResultWords.lean)
+on success for this subset. The proposed transfers locate
+`verify_input` and `rs_workspace_finish`. Lean checks the actual
+pooled and deque call sites and the [resident workspace return](../../lean/sail/InputFinish.lean)
+in each link. The [release specialization](../../lean/CheckSailRelease.lean)
+also checks the pooled publication given the deque result and
+the saved caller frames at the continuation.
+
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can
 each contain reserved pairs. The proof follows the return stack,

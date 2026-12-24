@@ -243,6 +243,23 @@ in at most 58. The separate `pooled_commit` theorem starts after the
 internal call and assumes a Boolean result and the saved caller state.
 It checks the receipt and budget updates through return.
 
+[`pooled_after_deque`](../CheckSailRelease.lean) starts one call
+earlier. Given the deque ABI result, [`verify_input`](InputFinish.lean)
+calls [`rs_workspace_finish`](InputWorkspaceRun.lean), combines its
+status with the deque verdict, and copies the receipt on success.
+The [copy](InputCopyRun.lean) stores the hash block count first,
+then reloads four signed words and stores their low 32 bits. The
+[pooled wrapper](InputPublic.lean) consumes the balance on failure
+and publishes the remaining balance on success even if the public
+receipt pointer is null. The two returns add at most 53 and 23
+instructions respectively.
+
+This path assumes a resident workspace with a null overflow table
+and no external provider. It requires both [caller frames](InputPooled.lean)
+at the deque return, including the saved registers and output pointer.
+The proof has yet to carry those frame conditions from public entry
+through the entire deque call.
+
 [The four reader embeddings](VerifierLeaf.lean) check the actual
 instruction locations in this link. They let the reader proofs above
 run with the verifier's own branch targets. They do not assume that
@@ -530,6 +547,15 @@ budget runs out before the error. On loop exit the proof checks
 the activation byte, so an ordinal of zero cannot by itself authorize
 another loop-relative read. General bank and register writes remain open.
 
+On success the [receipt proof](WalkExecResultMetered.lean) accounts for
+the directory fee and every funded visit. The dispatch and two hash
+words accumulate from their entry values using 32-bit arithmetic.
+With zero initial activity counters the five fields equal
+`ReleaseInterpreter.bodyReceipt` for the work left after the program
+debit. The [return through free](WalkExecResultWords.lean) requires
+the host to preserve the machine's 20 receipt bytes in addition to
+the saved stack region. Failure promises no machine receipt.
+
 [VERIFY](WalkExecVerifyRun.lean) reads a selector with the shared
 [operand reader](SourceOperand.lean). The policy handler charges
 `ceil(length / 8)` after the dispatch charge. Its [truth
@@ -618,8 +644,8 @@ the call and policy stack requirements. The returned Boolean covers
 argument and body failures as well as success. It leaves final
 register contents and the full receipt open.
 
-General funded execution, the outer wrappers and the full compact
-decoder remain open.
+General funded execution, the complete outer wrappers and the full
+compact decoder remain open.
 
 To check the specialization, use a retained Sail library built with
 `--output build/sail-replay` and run these commands from the repository
