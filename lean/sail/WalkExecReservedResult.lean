@@ -46,7 +46,7 @@ theorem MainEntry.reserved {l : Site} {policy take n : Nat} {stream : List UInt8
   obtain ⟨_, _, _, parsed, _⟩ := preflightDecision.complete decision
   rw [preflightDecision.reserved decision parsed ops remaining services host dispatch effects]
   apply run.finish input arena apart decision parsed base counters
-  intro back a owner calls walk stream
+  intro back a owner calls walk stream _ _
   obtain ⟨z, done, _⟩ := walk.reservedList headers layout code handler driver finish debitCode
     input.toDequeCaller space stream rfl (mainReader.unread parsed) ops
   exact ⟨z, done⟩

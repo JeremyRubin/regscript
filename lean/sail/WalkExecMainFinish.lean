@@ -3,8 +3,9 @@ import WalkExecEmptyPaths
 import WalkExecArgInputs
 
 /-! Reduce a complete deque result to execution of the scanned main
-  range. The initial walk gets the original stream counters on both
-  storage paths. A failed allocation retains its own failure exit. -/
+  range. Both storage paths start with an empty control stack,
+  the original outer ordinal and the original stream counters.
+  A failed allocation retains its own failure exit. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -25,12 +26,13 @@ variable {domain : Nat → Prop} {v caller : Registers} {s : Cpu} {m : RAM}
 
 def MainExecution (text : List Nat) (domain : Nat → Prop) (v caller : Registers)
     (pc site start : Nat) (program : List UInt8) (dir : ReleaseControl.Directory)
-    (addr : Nat) (bytes : List Nat) (work : Work) (length pos : Nat) (ok : Bool) :=
+    (addr : Nat) (bytes : List Nat) (work : Work) (length pos ordinal : Nat) (ok : Bool) :=
   ∀ {s m owner calls}, AtWalk text domain s v caller pc m site start owner program
     dir.routines.length addr bytes work calls (mainReader dir) [] →
-    StreamCounters v m length pos → ∃ a, ThroughFree text domain s v caller pc a site owner ok
+    StreamCounters v m length pos → SharedDepth v m (mainReader dir) ⟨0,0⟩ →
+    readLE m 1 (v 10+72) = ordinal → ∃ a, ThroughFree text domain s v caller pc a site owner ok
 
-theorem toFirst.finish
+theorem toFirst.finish {ordinal : Nat}
     (first : toFirst text domain s v caller pc m site start workspace owner storage dir)
     (entry : DequeCaller domain v caller pc)
     (space : ArenaSpace domain v workspace slots width)
@@ -38,13 +40,18 @@ theorem toFirst.finish
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (data : MainData domain v m (caller 11) program dir addr bytes work calls)
     (stream : StreamCounters v m length pos)
-    (execute : MainExecution text domain v caller pc site start program dir addr bytes work length pos ok) :
+    (outer : readLE m 1 (v 10+72) = ordinal)
+    (execute : MainExecution text domain v caller pc site start program dir addr bytes work
+      length pos ordinal ok) :
     Finishing text domain s v caller pc site owner ok := by
   have small := (NanoBase.DirectorySpans.facts parsed).cursors
   apply Link.ThroughFills.map first
   intro back hit
-  exact execute ⟨hit, data.initial entry space apart parsed⟩
+  refine execute ⟨hit, data.initial entry space apart parsed⟩
     (stream.keep fun k lo hi => firstRAM.machine entry space small (by omega) (by omega))
+    firstRAM.control ?_
+  exact (read_same _ _ (fun k lo hi =>
+    firstRAM.machine entry space small (by omega) (by omega))).trans outer
 
 theorem MainEntry.finish
     (run : MainEntry text domain s v caller pc m site start program addr bytes workspace slots width work)
@@ -55,7 +62,7 @@ theorem MainEntry.finish
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (base : readLE m 8 (v 10+80) = caller 11) (stream : StreamCounters v m length pos)
     (execute : MainExecution text domain v caller pc site start program dir addr bytes
-      (bodyCost work cost) length pos ok) :
+      (bodyCost work cost) length pos (readLE m 1 (v 10+72)) ok) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
       FinishedPaths text domain s v caller pc a site workspace slots width dir
         (fun p => FreshMain v p (storageBytes dir) (caller 11) program.length addr bytes.length) ok := by
@@ -73,14 +80,23 @@ theorem MainEntry.finish
       (bodyCost work cost) c.toUInt32 :=
     ⟨driver, data.execFields space, prepared.budget, prepared.rom, input.wireSafe⟩
   have kept := stream.scanned input.toDequeCaller writes space
+  have outer : readLE (clearLengths a workspace) 1 (v 10+72) = readLE m 1 (v 10+72) := by
+    have := input.top
+    have := input.high
+    have := input.machine
+    apply read_same
+    intro k lo hi
+    rw [clearLengths.machine space k (by omega) (by omega), writes k (by omega), arenaReference,
+      preflightRAM.keep (by omega), input.keepMachine (by omega) (by omega)]
   refine ⟨a, writes, ?_⟩
   apply paths.finish (fun _ h => h.program.1)
   · intro first
-    exact first.finish input.toDequeCaller space apart parsed main kept execute
+    exact first.finish input.toDequeCaller space apart parsed main kept outer execute
   intro zero p contents back fresh first
   have := fresh.program.1.2
-  exact first.finish input.toDequeCaller space apart parsed (main.allocate fresh)
-    (kept.keep fun k lo hi => allocationRAM.outside (by omega)) execute
+  refine first.finish input.toDequeCaller space apart parsed (main.allocate fresh)
+    (kept.keep fun k lo hi => allocationRAM.outside (by omega)) ?_ execute
+  exact (read_same _ _ (fun k lo hi => allocationRAM.outside (by omega))).trans outer
 
 end Preflight
 
