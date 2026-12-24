@@ -20,7 +20,7 @@ def Rejected (domain : Nat → Prop) (s : Cpu) (r : Registers) :=
   ∃ fuel t regs a, Link.Runs text fuel s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
     Preserved r regs ∧ regs 10 = 0 ∧ Covers t a domain ∧ readLE a 4 (r 15) = 0
 
-theorem PooledFrame.reject (h : PooledFrame domain base r m)
+theorem PooledStack.reject (h : PooledStack domain base r m)
     (hit : Link.AtPC text domain s fuel (inputBase+261) w m)
     (fixed : Fixed base (args r) w) : Rejected domain s r := by
   obtain ⟨u, keep, bit, _, run, entry, ram⟩ :=

@@ -26,15 +26,18 @@ theorem Published.spills (post : Published m a base (frame r+4) ok)
   exact ⟨(same 40 (by decide)).trans ra, (same 32 (by decide)).trans fp,
     (same 24 (by decide)).trans s1, trivial⟩
 
-structure PooledFrame (domain : Nat → Prop) (base : Nat) (r : Registers) (m : RAM) : Prop where
+structure PooledStack (domain : Nat → Prop) (base : Nat) (r : Registers) (m : RAM) : Prop where
   input : Stack domain base (args r) 21 m
   caller : Caller r
   dest : Destinations r
   regs : ∀ i, r i < 2^64
   saved : consistent (restoreReads r) m
   mapped : Mapped domain 44 (frame r+4)
-  output : readLE m 8 (base+16) = frame r+4
   apart : r 16 = 0 ∨ r 16+20 ≤ r 15 ∨ r 15+4 ≤ r 16
+
+structure PooledFrame (domain : Nat → Prop) (base : Nat) (r : Registers) (m : RAM) : Prop
+    extends PooledStack domain base r m where
+  output : readLE m 8 (base+16) = frame r+4
 
 theorem PooledFrame.fits (frameOK : PooledFrame domain base r m) (i : Nat) : args r i < 2^64 := by
   simp only [args, pushed, put]
