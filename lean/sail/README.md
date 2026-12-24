@@ -424,7 +424,7 @@ handles exhaustion before any funded handler proof is needed.
 | MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankStore.lean), missing operands and self-copies. |
 | MOVE to destination 15 | [Complete bank-zero push](WalkExecAllPushBody.lean), including a full queue, width mismatch and reads from the queue being extended. |
 | Base operations | The [11 linked routes](WalkExecAllBaseBodies.lean) reach the first operand branch or call. Each continuation still owes the result. |
-| Constants | [Literal and string dispatch](WalkExecAllConstant.lean) reaches policy or the four-unit debit. The remaining reads, charges and writes are open. |
+| Constants | [Inline literals](WalkExecAllLiteralBody.lean) and [all seven string IDs](WalkExecAllStringBody.lean) reach every destination. The proof covers oversized literals, short budgets and failed pushes. |
 | Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies linked slice, product and policy entries. The selected bodies still need proofs. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
@@ -779,7 +779,9 @@ The proof follows the [linked writer](WalkExecStoreInstruction.lean)
 through `memmove`, restores the caller and shows that the length and
 payload of every other register remain unchanged. It uses 768 bytes
 below the deque, comprising 80 for the walker, 624 for the policy and
-64 for the cell writer.
+64 for the cell writer. The [shared stack bound](WalkExecStackBounds.lean)
+reserves 800 bytes because `put_bool` inserts another 32-byte frame
+between the policy and the writer.
 
 The [byte checker](WalkExecFlowBytes.lean) checks both IF arms and
 each REPEAT body once. Its [soundness proof](WalkExecFlowCompose.lean)

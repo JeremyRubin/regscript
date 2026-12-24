@@ -204,7 +204,8 @@ The following paths have proofs of execution for their stated inputs.
   must avoid the balance, stack, program, read-only data and the whole
   workspace, including resident bank storage. The workspace end
   pointer must fit in 64 bits. The public layout reserves
-  23,344 bytes below the input frame. Linked constants may lie on
+  [23,376 bytes below the input frame](sail/WalkExecStackBounds.lean).
+  Linked constants may lie on
   either side of the stack and caller state. Overflow cleanup and
   external providers remain open.
 * [`PooledPublic.execute`](CheckSailRelease.lean) connects the public
@@ -245,7 +246,11 @@ The following paths have proofs of execution for their stated inputs.
   checks capacity and width, preserves the borrowed bytes across the
   length store, and [rebuilds the bank view](sail/WalkExecAllPushBanks.lean)
   after the copy and count update. This includes the implicit queue
-  with a separate length table. [Other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
+  with a separate length table. [Inline literals](sail/WalkExecAllLiteralBody.lean)
+  and [string constants](sail/WalkExecAllStringBody.lean) use the same
+  bank path or write to a resident register. `specialBytes.release`
+  checks the linked table against all seven release values.
+  [Other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
   and [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
   uses the scanned arity and mask and checks the extra BATCH debit.
@@ -485,7 +490,8 @@ The following paths have proofs of execution for their stated inputs.
   fresh space disjoint from workspace, stack, machine, constants
   and program. Initially live arrays need mapped zeroed bytes
   with a representable end pointer. Both those arrays and the
-  workspace must avoid 768 bytes of walker, policy and writer scratch. The register
+  workspace must avoid 800 bytes of scratch for the walker, policy,
+  optional `put_bool` frame and cell writer. The register
   area end pointer must fit. The initial ordinal and loop flag
   are zero. The proof compares the Boolean result and [five machine
   words](sail/WalkExecResultWords.lean) on success for this subset.
