@@ -124,10 +124,14 @@ bank table and derives the widths and arities from the reader.
 Both layouts also check [header admission](../../lean/sail/WalkHeaderAdmission.lean)
 from the initial reader, including the short and extended counts,
 the optional contribution, the debit and both bank branches.
-[`header_preflight`](../../lean/sail/VerifierBankLayout.lean)
-combines admission with the [implicit bank stores](../../lean/sail/WalkLayoutDefault.lean),
-descriptor pass and scans. It assumes the caller has initialized the
-frame and excludes funded headers requesting explicit banks.
+[`deque_preflight`](../../lean/sail/VerifierBankLayout.lean)
+starts at the first instruction of `run_deque_program`. It composes
+the [prologue](../../lean/sail/WalkDequeTransfer.lean), header,
+[implicit stores](../../lean/sail/WalkLayoutDefault.lean) or
+[declared bank loop](../../lean/sail/WalkExplicitRun.lean), descriptor
+pass and scans. Both layouts check the transfers to the external
+`memset` and the continuations from its [host contract](../../lean/sail/Link/Fill.lean).
+The result stops at the caller on early return or just before execution.
 
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`

@@ -362,6 +362,29 @@ disjoint from the stack and cursor.
 
 ## Which parts of packed preflight run together?
 
+[`deque_preflight`](VerifierBankLayout.lean) starts at the first
+instruction of `run_deque_program` (`0x10794` in the release image).
+The [caller](WalkDequeInput.lean) supplies the program, machine,
+workspace pointer, budget, constants, return address and stack space.
+The [prologue](WalkDequeTransfer.lean) saves thirteen words, builds
+the reader and clears 1880 bytes. [Initialization](WalkDequeInitial.lean)
+derives the frame, reader and initial counters for the rest of
+preflight. All inputs satisfying the caller contract are covered,
+including truncated programs and explicit bank tables.
+
+* A malformed program or failed debit returns false. A preflight
+  success marker returns true. Both restore the caller's saved registers.
+* A complete scan reaches `0x10df4` with the frame live. The
+  [outcome](WalkLayoutOutcome.lean) records the depth summaries
+  for the definitions. Execution after this point remains open.
+
+The ELF imports `memset` at `0x40004`. [ThroughFills](Link/Fill.lean)
+requires a Sail run to the import, a mapped destination and a checked
+return address. The proof continues for every ABI-preserving return
+with the specified bytes filled. A [concrete witness](Link/Fill.lean)
+shows such returns exist. The external library instructions are
+outside the proof.
+
 [`header_preflight`](VerifierBankLayout.lean) starts at `0x10824` in
 the release image, just after the caller installs the deque pointer.
 It needs the initial reader, saved caller registers and
@@ -374,12 +397,23 @@ has zero declared banks.
 | [Malformed or truncated](WalkHeaderDecode.lean) | Return false with no debit |
 | [Insufficient balance](WalkHeaderDebit.lean) | Return false with no debit |
 | Funded with zero banks | Pay the routine count, [install the default bank](WalkLayoutDefault.lean) and run the directory and main scans |
-| Funded with declared banks | [Admission](WalkHeaderAdmission.lean) reaches explicit setup with the paid receipt, both counts and the remaining wire |
+| Funded with declared banks | Pay for the counts, [construct the bank table](WalkExplicitRun.lean) and continue with the same scans |
 
 [Payment](WalkHeaderOutcome.lean) precedes the rest of the parse.
 For example, a malformed first descriptor can return false after
 the machine has paid for the full header. The result bounds all
-other writes to the local frame and scan scratch space.
+other writes after header entry to the local frame and scan scratch
+space. The prologue also stores the pool pointer in the machine.
+
+For declared banks the [loop proof](WalkExplicitRun.lean) reads each
+pair of ULEBs, checks capacity and the remaining cursor budget, and
+[binds the cursor IDs](WalkExplicitCursors.lean) across the external
+fill. A [prefix argument](WalkExplicitPath.lean) justifies the early
+cursor rejection even though the parser checks the total at the end.
+The [width test](WalkExplicitFormat.lean) accepts codes 1 through
+1040 after removing the array flag. The [division guard](WalkExplicitQuota.lean)
+proves the product fits before the [six stores](WalkExplicitStore.lean)
+and the [offset update](WalkExplicitAdvance.lean).
 
 [`directory_code.preflight`](VerifierPreflight.lean) starts after bank
 decoding, at `0x10b18` for a nonempty routine directory in the release
@@ -449,8 +483,7 @@ throughout the scans from the initial fields and the bounds on
 writes. [The early return proof](WalkSpanReturn.lean) additionally
 needs the [saved ABI frame](WalkDirectoryReturn.lean) and follows
 the status comparison through both stack adjustments and the return.
-Function entry, explicit bank setup and execution after complete
-preflight remain separate obligations.
+The entry proof supplies that frame for both bank paths.
 
 ## How far does the packed main scan run?
 

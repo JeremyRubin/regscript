@@ -263,6 +263,22 @@ The following paths have proofs of execution for their stated inputs.
   selected bank before returning. Scan mode bypasses the age arena.
   This obligation covers one framing step. Constructing the directory
   and executing the selected operation are separate proof obligations.
+* [`deque_preflight`](sail/VerifierBankLayout.lean) starts at the
+  linked `run_deque_program` entry. [Caller premises](sail/WalkDequeInput.lean)
+  cover register values, stack space, the disjoint machine, workspace
+  pointer, meter, program and constant bytes. [Initialization](sail/WalkDequeInitial.lean)
+  supplies the saved frame, initial reader and empty counts. The
+  [declared bank loop](sail/WalkExplicitRun.lean) proves the early
+  cursor check, the division guard and the memory state needed
+  by descriptor parsing. [The composed proof](sail/WalkDequePreflight.lean)
+  reaches a Boolean return or the start of execution.
+* The initial clear and the cursor fills use the ELF's external
+  `memset`. [ThroughFills](sail/Link/Fill.lean) checks the actual
+  transfers, range and link. It quantifies over ABI-preserving
+  returns with the requested byte fill and constructs a witness
+  for each continuation. The imported libc body remains a host
+  obligation. The pure [default-bank proof](sail/WalkHeaderOutcome.lean)
+  can start after the initial fill and run without further imports.
 * [Header admission](sail/WalkHeaderAdmission.lean) starts with an
   initial reader and an installed deque pointer. It requires the
   [saved frame, initial counts and separate memory regions](sail/WalkHeaderMemory.lean).
@@ -294,8 +310,8 @@ The following paths have proofs of execution for their stated inputs.
   [The combined result](sail/WalkDirectoryScan.lean) stops before
   execution or at the early status test. Given the saved caller
   frame, [the early path](sail/WalkSpanReturn.lean) proves the
-  Boolean return and restored ABI. Function entry, explicit bank
-  construction and the complete execution path remain open.
+  Boolean return and restored ABI. Execution after complete
+  preflight and the outer caller still require composition.
 * [The main packed preflight loop](sail/WalkPreflightMain.lean) starts
   at the program pointer and length loads. Given the caller's register
   layout, mapped input, jump tables, stack, reader space and [directory
