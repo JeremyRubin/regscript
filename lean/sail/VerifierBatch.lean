@@ -1,5 +1,6 @@
 import BatchExecute
 import BatchList
+import BatchCursor
 import VerifierLeaf
 import RegScript.RV.Verifier.BatchId
 
@@ -101,6 +102,21 @@ theorem batch_order : Batch.Order code batchId := by
 
 theorem batch_scan_code : Batch.ScanCode text batchId 3228 3198 :=
   ⟨byte_leaf, batch_scan, batch_arguments, batch_order⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 6000000 in
+theorem batch_cursor : Batch.Cursor code batchId 3378 := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro w; rfl
+  · intro w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

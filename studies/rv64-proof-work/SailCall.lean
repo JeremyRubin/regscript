@@ -2,6 +2,7 @@ import Checked
 import ReplayImage
 import BatchExecute
 import BatchList
+import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
 from this particular link, including the frame restoration. -/
@@ -123,6 +124,21 @@ theorem batch_order : Batch.Order code site := by
 
 theorem batch_scan_code : Batch.ScanCode text site (callee 44) (callee 75) :=
   ⟨⟨replay_image, reader⟩, batch_scan, batch_arguments, batch_order⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 6000000 in
+theorem batch_cursor : Batch.Cursor code site (callee 58) := by
+  constructor
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro w; rfl
+  · intro w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro w; rfl
 
 end
 
