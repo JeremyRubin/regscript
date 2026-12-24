@@ -1,7 +1,7 @@
 import Checked
 import ReplayImage
 import BatchExecute
-import WalkEntry
+import WalkScan
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -195,6 +195,10 @@ theorem walk_entry : WalkBatch.Entry code walkStart := by
   · intro op v; rfl
   · intro op w; rfl
   · intro w; rfl
+
+theorem walk_scan : WalkBatch.Linked text rodata dataAddress walkStart site :=
+  ⟨⟨replay_image, walk_entry, walk_dispatch, walk_batch_branch, batch_scan_headers, walk_pop⟩,
+    walk_jump⟩
 
 end
 
