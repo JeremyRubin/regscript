@@ -1,7 +1,7 @@
 import VerifierPackedPolicy
 import VerifierWalkIf
 import WalkSpanReject
-import WalkDescriptorMaskCode
+import WalkDescriptorDecode
 
 /-! The linked packed preflight step and both inlined scan loops. -/
 namespace RegScript.RV64.SailProof
@@ -176,6 +176,12 @@ theorem descriptor_masks : WalkBatch.Preflight.MaskCode code routineScanSite := 
   · intro first op w; cases first <;> rfl
   · intro first op w; cases first <;> rfl
   · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem descriptor_code : WalkBatch.Preflight.DescriptorCode text routineScanSite :=
+  ⟨verifier_image, ⟨_, _, descriptor_calls, uleb_leaf, byte_leaf⟩,
+    descriptor_tags, descriptor_extensions, descriptor_masks⟩
 
 run_cmd auditExecution (allowPlatform := true)
 

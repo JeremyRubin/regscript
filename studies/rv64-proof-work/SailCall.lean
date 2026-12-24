@@ -18,7 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
-import WalkDescriptorMaskCode
+import WalkDescriptorDecode
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -995,6 +995,12 @@ theorem descriptor_masks : WalkBatch.Preflight.MaskCode code routineScanSite := 
   · intro first op w; cases first <;> rfl
   · intro first op w; cases first <;> rfl
   · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem descriptor_code : WalkBatch.Preflight.DescriptorCode text routineScanSite :=
+  ⟨replay_image, ⟨_, _, descriptor_calls, batch_uleb, base_scan.byte⟩,
+    descriptor_tags, descriptor_extensions, descriptor_masks⟩
 
 end
 
