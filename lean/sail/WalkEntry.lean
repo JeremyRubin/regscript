@@ -73,15 +73,15 @@ theorem Caller.keep (h : Caller domain v pc p len)
   have := h.bytes
   omega
 
-theorem Entry.enter (code : Entry (loadLinked text 0) start) (image : Link.Image text)
+theorem Entry.inspect (code : Entry (loadLinked text 0) start) (image : Link.Image text)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain)
-    (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m (b::bs)) :
-    Link.AtPC text domain s 10 (start+43) (opened v len (len-(b::bs).length)) (saved v m) := by
+    (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m bs) :
+    Link.AtPC text domain s 10 (if len-bs.length ≠ len then start+43 else start+10)
+      (opened v len (len-bs.length)) (saved v m) := by
   have r := h.keep input
   have := h.room
   have := h.fits 2
   have := r.room
-  have := r.remaining
   have sp : rv.plus (v 2) (2^64-80) = base v := by
     change (v 2+(2^64-80)) % 2^64 = v 2-80
     omega
@@ -93,8 +93,19 @@ theorem Entry.enter (code : Entry (loadLinked text 0) start) (image : Link.Image
   refine Link.Reaches.load (fun i lo hi => h.header i (by omega) (by omega)) r.size ?_
   refine Link.Reaches.load (fun i lo hi => h.header i (by omega) (by omega)) r.pos ?_
   dsimp only
-  rw [if_pos (show len-(b::bs).length ≠ len by simp only [List.length_cons] at *; omega)]
+  by_cases active : len-bs.length ≠ len
+  · rw [if_pos active, if_pos active]; exact Link.Reaches.tail _ _ _ _
+  rw [if_neg active, if_neg active]
   exact Link.Reaches.tail _ _ _ _
+
+theorem Entry.enter (code : Entry (loadLinked text 0) start) (image : Link.Image text)
+    (entry : Ready s v (ptr start)) (ram : Covers s m domain)
+    (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m (b::bs)) :
+    Link.AtPC text domain s 10 (start+43) (opened v len (len-(b::bs).length)) (saved v m) := by
+  have hit := code.inspect image entry ram h input
+  have := input.remaining
+  rw [if_pos (show len-(b::bs).length ≠ len by simp only [List.length_cons] at *; omega)] at hit
+  exact hit
 
 def consumed (v : Registers) (len : Nat) (b : UInt8) (bs : List UInt8) (m : RAM) :=
   OperandReader.advance (v 12) len (b::bs) 1 (saved v m)

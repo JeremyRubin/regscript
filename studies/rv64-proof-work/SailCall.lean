@@ -2,6 +2,7 @@ import Checked
 import ReplayImage
 import BatchExecute
 import WalkScan
+import WalkEnd
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -199,6 +200,13 @@ theorem walk_entry : WalkBatch.Entry code walkStart := by
 theorem walk_scan : WalkBatch.Linked text rodata dataAddress walkStart site :=
   ⟨⟨replay_image, walk_entry, walk_dispatch, walk_batch_branch, batch_scan_headers, walk_pop⟩,
     walk_jump⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_end : WalkBatch.EndCode code walkStart := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
 
 end
 
