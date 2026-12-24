@@ -1,6 +1,6 @@
 import VerifierPackedPolicy
 import VerifierWalkIf
-import WalkDirectoryScan
+import WalkDirectoryEarly
 
 /-! The linked packed preflight step and both inlined scan loops. -/
 namespace RegScript.RV64.SailProof
@@ -85,6 +85,14 @@ theorem packed_preflight {domain : Nat → Prop} {v r : Registers} {s : Cpu} {m 
     (count : (dir.starts.2.zip dir.routines).length = n) :
     WalkBatch.Preflight.Scanned text domain s v r m routineScanSite n dir :=
   directory_loop.preflight routine_scan main_scan walk_preflight hit args data input parsed count
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_exit : WalkBatch.Preflight.DequeExit code routineScanSite := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 
