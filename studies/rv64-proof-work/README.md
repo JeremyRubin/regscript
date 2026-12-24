@@ -216,11 +216,12 @@ the authentication request and both host replies. It also covers
 [unfunded dispatch](../../lean/sail/WalkExecSpent.lean) for any opcode.
 The [program check](../../lean/sail/WalkExecProgramBytes.lean) identifies
 covered mains without expanding loop iterations. The release proof
-also follows [leading packed MOVEs](../../lean/sail/WalkExecStoreMain.lean)
-from literal and register selectors through the imported copies,
-including repeated destinations and subsequent VERIFY reads.
-A null allocation or
-workspace error zeroes the balance and any supplied output.
+also follows [packed MOVEs](../../lean/sail/WalkExecFlowMain.lean)
+through imported copies inside IF arms and REPEAT bodies.
+[Examples](../../lean/sail/WalkExecFlowExamples.lean) check which
+value a subsequent VERIFY sees after a branch or loop.
+A null allocation or workspace error zeroes the balance and any
+supplied output.
 [`PooledPublic.execute`](../../lean/CheckSailRelease.lean) constructs
 a connected execution through the imports when requested backing is
 available. The relink experiment checks the individual segments in

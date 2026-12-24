@@ -652,8 +652,9 @@ byte is nonzero.
 
 [`release_sources`](../CheckSailRelease.lean) checks a complete
 metered main starting with [empty registers and the initial bank values](WalkExecSourceMain.lean).
-A [MOVE prefix](WalkExecStoreMain.lean) can initialize those registers
-before the first control instruction. The [bank view](WalkExecMoveBank.lean)
+[Resident MOVEs](WalkExecFlowMain.lean) can update the file between
+tests, in either IF arm and inside nested loops.
+The [bank view](WalkExecMoveBank.lean)
 survives writes to the register payloads on both storage paths.
 The [preflight proof](WalkRuntimeBanks.lean) distinguishes a null
 length-table pointer for explicit banks from the separate table
@@ -724,15 +725,24 @@ payload of every other register remain unchanged. It uses 768 bytes
 below the deque, comprising 80 for the walker, 624 for the policy and
 64 for the cell writer.
 
-The [prefix induction](WalkExecStoreSequence.lean) stops at the first
-failed debit. Earlier copies may already have occurred. On success
-[release replay](WalkExecAssignListReplay.lean) reads the same final
-register file and records the same work and dispatches. For example,
-the [checked wire](WalkExecProgramBytes.lean) loads literal one into
-register 14, copies it to 0, copies 0 to itself and clears 14 by
-copying empty register 1. That costs seven work units over four
-dispatches. VERIFY on 0 then succeeds with enough work. Bank sources
-for MOVE and MOVEs inside or after control instructions remain open.
+The [byte checker](WalkExecFlowBytes.lean) checks both IF arms and
+each REPEAT body once. Its [soundness proof](WalkExecFlowCompose.lean)
+constructs a path for any bounded incoming file. Each successful visit
+leaves another bounded file. This lets a single check cover a loop
+whose iterations take different branches and spend different amounts.
+
+The [execution proof](WalkExecFlowExecute.lean) follows only the
+selected path. On the way to the last or first failing visit, each
+[rewind](WalkExecFlowVisits.lean) increments the ordinal and keeps the
+registers written by the previous visit. [Release replay](WalkExecFlowReplayMain.lean)
+uses the same final file, work and dispatches. A failed debit stops
+execution even if earlier copies have already occurred.
+
+In the [two-visit example](WalkExecFlowExamples.lean), each visit
+copies register 0 to 1 and then writes seven to 0. The first copy
+is empty and the second copies seven. VERIFY on 1 succeeds. Including
+REPEAT and VERIFY, main costs eleven work units over six dispatches.
+MOVE from a bank and writes to a bank remain open.
 
 [VERIFY](WalkExecVerifyRun.lean) reads a selector with the shared
 [operand reader](SourceOperand.lean). The policy handler charges

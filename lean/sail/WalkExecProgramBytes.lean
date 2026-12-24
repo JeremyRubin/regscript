@@ -1,4 +1,4 @@
-import WalkExecControlBytes
+import WalkExecFlowBytes
 import WalkExecMainRange
 
 /-! Decide a sufficient condition for the public proof from the whole
@@ -13,50 +13,10 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch
 
-/-- Strip only the contiguous prefix of resident MOVEs. The classifier
-    does not need to construct or evaluate the register file. -/
-def afterMoves (width : Nat) (main : List UInt8) : List UInt8 :=
-  match main with
-  | b::0x15::sel::bs =>
-    if b.toNat / 16 = 11 ∧ b.toNat % 16 < 15 ∧
-        (sel.toNat < 15 ∨ 16 ≤ sel.toNat ∧ sel.toNat < 32 ∨
-          32 ≤ sel.toNat ∧ sel.toNat < 48 ∧ RestrictedC.zeroLength sel.toNat ≤ width) then
-      afterMoves width bs
-    else main
-  | _ => main
-
-theorem afterMoves.assigns (width : Nat) (main : List UInt8) (file : Register → Bytes)
-    (bounded : ∀ r, (file r).length ≤ 520) :
-    ∃ final price n, Assigns width main (afterMoves width main) file final price n := by
-  unfold afterMoves
-  split
-  · rename_i b sel bs
-    split
-    · rename_i ok
-      obtain ⟨family, dst, src⟩ := ok
-      have known : ∃ xs, AssignValue width file sel xs := by
-        rcases src with reg | ⟨lo, hi⟩ | ⟨lo, hi, fits⟩
-        · exact ⟨_, .register reg rfl (bounded _)⟩
-        · exact ⟨_, .literal lo hi⟩
-        exact ⟨_, .zero lo hi fits⟩
-      obtain ⟨xs, value⟩ := known
-      have next : ∀ r, (copyFile file b xs r).length ≤ 520 := by
-        intro r
-        unfold copyFile
-        split
-        · exact (value.release [] none).2
-        exact bounded r
-      obtain ⟨_, _, _, rest⟩ := afterMoves.assigns width bs (copyFile file b xs) next
-      exact ⟨_, _, _, .step family dst value rest⟩
-    exact ⟨_, _, _, .done⟩
-  exact ⟨_, _, _, .done⟩
-
 def programBytes (width : Nat) (program : List UInt8) : Bool :=
   match programDecision program with
   | .inl _ => true
-  | .inr dir =>
-    let bs := afterMoves width dir.main
-    controlBytes bs.length 0 0 bs
+  | .inr dir => flowBytes width dir.main.length 0 0 dir.main
 
 theorem programBytes.sound {width : Nat} {program : List UInt8} {work : CSource.Charge.Work}
     (checked : programBytes width program = true) (dir : ReleaseControl.Directory)
@@ -66,8 +26,7 @@ theorem programBytes.sound {width : Nat} {program : List UInt8} {work : CSource.
   split at live
   · unfold programBytes at checked
     rw [live] at checked
-    obtain ⟨_, _, _, writes⟩ := afterMoves.assigns width dir.main (fun _ => []) (fun _ => Nat.zero_le _)
-    exact ⟨_, _, _, _, writes, .ofBytes checked⟩
+    exact flowBytes.sound checked (fun _ => Nat.zero_le _)
   contradiction
 
 -- The bytes after an early SUCCESS need no main proof.
@@ -106,21 +65,28 @@ example :
     let p : List UInt8 := [0,0xbe,0x15,0x11,0xb0,0x15,14,0xb0,0x15,0,0xbe,0x15,1,0x52,0]
     (programDecision p).isRight = true ∧ programBytes 1 p = true := by decide +kernel
 
--- Four dispatches and three nonempty spans cost seven units in total.
+-- Four MOVEs cost seven units. VERIFY adds a dispatch and a one-unit read.
 example (dir : ReleaseControl.Directory) :
     let first := copyFile (fun _ => []) 0xbe [1]
     let copied := copyFile (copyFile first 0xb0 [1]) 0xb0 [1]
     let last := copyFile copied 0xbe []
     let test := Tests.sources last (ReleaseInterpreter.initialBanks dir.banks)
-    Assigns 1 [0xbe,0x15,0x11,0xb0,0x15,14,0xb0,0x15,0,0xbe,0x15,1,0x52,0]
-      [0x52,0] (fun _ => []) last 7 4 ∧
+    Flow 1 (ReleaseInterpreter.initialBanks dir.banks) [] 0 (fun _ => [])
+      [0xbe,0x15,0x11,0xb0,0x15,14,0xb0,0x15,0,0xbe,0x15,1,0x52,0] (some ⟨last,9,5⟩) ∧
       test.verify 0 none = some 1 ∧ test.verify 14 none = none := by
-  refine ⟨?_, rfl, rfl⟩
-  refine .step (price := 5) rfl (by decide) (.literal (by decide) (by decide)) ?_
-  refine .step (xs := [1]) (price := 3) rfl (by decide) (.register (by decide) rfl (by decide)) ?_
-  refine .step (xs := [1]) (price := 1) rfl (by decide) (.register (by decide) rfl (by decide)) ?_
-  refine .step (xs := []) (price := 0) rfl (by decide) (.register (by decide) rfl (by decide)) ?_
-  exact .done
+  intro first copied last test
+  refine ⟨?_, ?_, ?_⟩
+  refine .copy (out := some ⟨last,7,4⟩) rfl (by decide) (.literal (by decide) (by decide)) ?_
+  refine .copy (xs := [1]) (out := some ⟨last,5,3⟩) rfl (by decide)
+    (.register (by decide) rfl (by decide)) ?_
+  refine .copy (xs := [1]) (out := some ⟨last,3,2⟩) rfl (by decide)
+    (.register (by decide) rfl (by decide)) ?_
+  refine .copy (xs := []) (out := some ⟨last,2,1⟩) rfl (by decide)
+    (.register (by decide) rfl (by decide)) ?_
+  refine .verify (fee := 1) (out := some ⟨last,0,0⟩) rfl ?_
+  exact .metered .nil
+  · unfold test last copied first; rfl
+  · unfold test last; rfl
 
 -- A 256-byte zero source fits exactly at width 256. The following copy
 -- reads that entire register before VERIFY rejects its all-zero contents.
@@ -129,8 +95,19 @@ example :
     (programDecision p).isRight = true ∧ programBytes 256 p = true ∧
       programBytes 255 p = false := by decide +kernel
 
--- A MOVE after VERIFY falls outside this proof.
-example : programBytes 1 [0,0xb0,0x15,0x11,0x52,0,0xbe,0x15,0x1f] = false := by decide +kernel
+-- Interleave MOVEs with VERIFY, including across the boundary of a loop.
+example :
+    let p : List UInt8 := [0,0xb0,0x15,0x11,0x52,0,0xbe,0x15,0x1f]
+    let q : List UInt8 := [0,0x50,1,6,0xb1,0x15,0,0xb0,0x15,0x17,0x52,1]
+    (programDecision p).isRight = true ∧ programBytes 1 p = true ∧
+    (programDecision q).isRight = true ∧ programBytes 1 q = true := by
+  decide +kernel
+
+-- SIZE has the same operand width as MOVE but is outside this proof.
+example :
+    let p : List UInt8 := [0,0xb0,0x0b,0x11,0x52,0]
+    (programDecision p).isRight = true ∧ programBytes 1 p = false := by
+  decide +kernel
 
 end
 

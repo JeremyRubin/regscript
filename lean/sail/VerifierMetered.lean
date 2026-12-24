@@ -1,4 +1,5 @@
-import WalkExecStoreMain
+import WalkExecMainRange
+import WalkExecFlowMain
 import WalkExecMoveLinked
 import PolicyDataBound
 import VerifierPolicyVerify
@@ -99,9 +100,10 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
   apply (deque_main entry ram input space header).map
   intro back run
   obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
+  obtain ⟨_, path⟩ := ops
   exact run.finishSources input space header apart decision parsed base counters outer inactive
-    (SourceExecution.assigns input.toDequeCaller space apart decision parsed enough gap endPtr
-      ops remaining model assign code linked blocks exec_move policy_move_linked source_registers stack)
+    (SourceExecution.flow input.toDequeCaller space apart decision parsed enough gap endPtr
+      path remaining model assign code linked blocks exec_move policy_move_linked source_registers stack)
 
 run_cmd auditExecution (allowPlatform := true)
 

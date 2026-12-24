@@ -213,7 +213,7 @@ The following paths have proofs of execution for their stated inputs.
   A reached allocation needs [fresh mapped storage](sail/InputStorage.lean).
   The witness chooses zero contents and leaves RAM unchanged at `free`.
   The imported routines themselves are outside the verified image.
-* The public comparison covers an arbitrary [prefix of MOVEs](sail/WalkExecStoreSequence.lean)
+* The public comparison covers [interleaved MOVEs](sail/WalkExecFlowExecute.lean)
   from [literals](sail/PolicyDataLiteral.lean), [zero-filled spans](sail/PolicyDataZero.lean)
   and [registers](sail/PolicyDataRegisterSource.lean) into registers 0–14.
   Zero spans are limited to the supplied register width. The proof
@@ -222,9 +222,10 @@ The following paths have proofs of execution for their stated inputs.
   The host contract for `memmove` reads the original source bytes,
   including self-copies. [Register preservation](sail/WalkExecStoreRegisters.lean)
   covers all other slots. A failed debit may follow earlier writes.
-  [Replay](sail/WalkExecAssignListMain.lean) checks the work and
+  [Replay](sail/WalkExecFlowReplayMain.lean) checks the work and
   dispatch totals separately, including copies from empty registers.
-  MOVE with bank operands or interleaved with control flow remains open.
+  The next instruction sees the file left by the selected IF arm or
+  the preceding loop visit. MOVE with bank operands remains open.
 * [Direct compact Zstd](sail/ZstdInvoke.lean) reaches the block call
   on a matching prefix for positive requests up to 128 KiB with
   nonnull work and output. A [mismatch](sail/ZstdMismatch.lean)
@@ -443,11 +444,12 @@ The following paths have proofs of execution for their stated inputs.
   requirement on dead slots. The proof carries both views through
   a successful branch and follows missing values to cleanup.
 * [`release_sources`](CheckSailRelease.lean) checks a complete
-  main of optional leading MOVEs followed by reserved pairs, IF,
-  REPEAT and VERIFY, including missing or invalid conditions and
-  zero-width loops. The [program check](sail/WalkExecProgramBytes.lean)
-  derives the assignment prefix and a [control witness](sail/WalkExecControlBytes.lean)
-  for the remaining bytes. [VERIFY](sail/WalkExecVerifyInstruction.lean)
+  main combining resident MOVEs, reserved pairs, IF, REPEAT and
+  VERIFY, including missing or invalid conditions and zero-width
+  loops. The [program check](sail/WalkExecProgramBytes.lean) examines
+  each body once. Its [soundness proof](sail/WalkExecFlowCompose.lean)
+  supplies a path for each incoming file and loop ordinal.
+  [VERIFY](sail/WalkExecVerifyInstruction.lean)
   checks the shared operand reader and truth test. The proof separates
   each live source from both meter stores and derives the
   [initial rows](sail/WalkExecBankRows.lean) from preflight
