@@ -17,7 +17,7 @@ import WalkPolicyScan
 import WalkLongScan
 import WalkBankScan
 import WalkIfScan
-import WalkDirectoryImage
+import WalkSpanCode
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -906,6 +906,29 @@ set_option maxHeartbeats 8000000 in
 theorem deque_exit : WalkBatch.Preflight.DequeExit code routineScanSite := by
   constructor
   · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem main_span : WalkBatch.Preflight.MainSpan code routineScanSite (callee 75) := by
+  constructor
+  · decide +kernel
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem body_spans : WalkBatch.Preflight.BodySpans code routineScanSite (callee 75) := by
+  constructor
+  · decide +kernel
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro w; rfl
   · intro op w; rfl
   · intro op w; rfl
 
