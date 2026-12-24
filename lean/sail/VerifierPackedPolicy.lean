@@ -1,5 +1,6 @@
 import VerifierWalkPolicy
 import VerifierWalkLong
+import VerifierWalkBank
 import WalkPolicyScan
 
 /-! Check the packed POLICY dispatcher and its selected readers. -/
@@ -21,7 +22,8 @@ set_option maxHeartbeats 8000000 in
 theorem walk_policy :
     WalkBatch.PackedPolicy.Reader text rodata dataAddress walkStart
       (walkStart+679) baseSite.byte policyCompact baseSite.take (walkStart+866) := by
-  refine ⟨policy_sites, walk_long, packed_kind, packed_policy_switch, ?_, walk_take, ?_⟩
+  refine ⟨policy_sites, walk_long, ⟨_, _, _, walk_bank⟩, packed_kind, packed_policy_switch,
+    ?_, walk_take, ?_⟩
   · constructor
     · intro w; rfl
     all_goals intro op w; rfl

@@ -15,7 +15,7 @@ import PolicyScan
 import WalkEffectScan
 import WalkPolicyScan
 import WalkLongScan
-import WalkBankCode
+import WalkBankScan
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -718,17 +718,6 @@ theorem walk_long : WalkBatch.LongSlice.Long text walkStart (walkStart+866) base
   · intro w; rfl
   all_goals intro op w; rfl
 
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem walk_policy :
-    WalkBatch.PackedPolicy.Reader text rodata dataAddress walkStart
-      (walkStart+679) baseSite.byte policyCompact baseSite.take (walkStart+866) := by
-  refine ⟨policy_sites, walk_long, packed_kind, packed_policy_switch, ?_, walk_take, ?_⟩
-  · constructor
-    · intro w; rfl
-    all_goals intro op w; rfl
-  · intro w; rfl
-
 def bankSite : Nat :=
   ((Replay.proposed.find? fun t => t.pc == walkStart+573).map Transfer.dest).getD 0
 
@@ -780,6 +769,18 @@ theorem walk_bank :
     WalkBatch.Bank.Reader text walkStart bankSite baseSite.byte baseSite.take (callee 44) (callee 58) :=
   ⟨bank_entry, bank_code, bank_relative, base_scan.byte, base_scan.take, batch_uleb,
     ⟨_, batch_cursor⟩, walk_scan_exit⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_policy :
+    WalkBatch.PackedPolicy.Reader text rodata dataAddress walkStart
+      (walkStart+679) baseSite.byte policyCompact baseSite.take (walkStart+866) := by
+  refine ⟨policy_sites, walk_long, ⟨_, _, _, walk_bank⟩, packed_kind, packed_policy_switch,
+    ?_, walk_take, ?_⟩
+  · constructor
+    · intro w; rfl
+    all_goals intro op w; rfl
+  · intro w; rfl
 
 end
 

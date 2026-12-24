@@ -1,5 +1,5 @@
 import VerifierWalkBase
-import WalkBankCode
+import WalkBankScan
 
 /-! Bind the packed bank reader and its callees on the release layout. -/
 namespace RegScript.RV64.SailProof
