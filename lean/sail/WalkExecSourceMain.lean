@@ -23,7 +23,7 @@ open SourceOp ReleaseInterpreter
 variable {p n count site start addr owner : Nat} {s : Cpu}
   {text bytes : List Nat} {contents : RAM} {zero : Bool} {calls : UInt32}
   {work : CSource.Charge.Work}
-variable {ok : Bool} {length pos : Nat}
+variable {answer : Option ReleaseMachine.State} {length pos : Nat}
 
 open CSource.Charge
 
@@ -36,30 +36,30 @@ theorem MainEntry.finishSources
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (base : readLE m 8 (v 10+80) = caller 11) (stream : StreamCounters v m length pos)
     (outer : readLE m 1 (v 10+72) = 0) (inactive : readLE m 1 (v 10+73) = 0)
-    (execute : ∀ calls, SourceExecution text domain v caller pc site start program dir addr bytes
-      (bodyCost work cost) calls workspace width length pos ok) :
+    (execute : SourceExecution text domain v caller pc site start program dir addr bytes
+      (bodyCost work cost) (readLE m 4 (v 10+24)).toUInt32 workspace width length pos m work answer) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
-      FinishedPaths text domain s v caller pc a site workspace slots width dir
+      ResultPaths text domain s v caller pc a site workspace slots width dir
         (fun p => FreshSources domain v p dir (caller 11) program.length addr bytes.length
-          workspace slots width) ok := by
+          workspace slots width) m work answer := by
   let c := readLE m 4 (v 10+24)
   have initial : c = c.toUInt32.toNat := (UInt32.toNat_ofNat_of_lt' (read_fits m 4 _)).symm
   obtain ⟨a, writes, data, _, launch⟩ := run.launch input space apart decision parsed initial base
   have empty := EmptyRegisters.afterScan input space header writes data.masksClear
   have small := (NanoBase.DirectorySpans.facts parsed).cursors
   have ready := launch.registers input.toDequeCaller space small empty
-  have stable (n : Nat) (lo : 72 ≤ n) (hi : n ≤ 73) :
-      readLE (clearLengths a workspace) 1 (v 10+n) = readLE m 1 (v 10+n) := by
+  have stable (k : Nat) (lo : v 10+24 ≤ k) (hi : k < v 10+74) :
+      clearLengths a workspace k = m k := by
     have := input.top
     have := input.high
     have := input.machine
-    apply read_same
-    intro k x y
     rw [clearLengths.machine space k (by omega) (by omega), writes k (by omega), arenaReference,
       preflightRAM.keep (by omega), input.keepMachine (by omega) (by omega)]
   exact ⟨a, writes, ready.finishSources input.toDequeCaller space parsed data.storage
-    (stream.scanned input.toDequeCaller writes space) ((stable 72 (by decide) (by decide)).trans outer)
-    ((stable 73 (by decide) (by decide)).trans inactive) (execute _)⟩
+    (stream.scanned input.toDequeCaller writes space)
+    ((read_same _ _ (fun k lo hi => stable k (by omega) (by omega))).trans outer)
+    ((read_same _ _ (fun k lo hi => stable k (by omega) (by omega))).trans inactive)
+    (fun k lo hi => stable k (by omega) (by omega)) execute⟩
 
 end Preflight
 

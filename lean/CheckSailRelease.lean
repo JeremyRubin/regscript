@@ -323,11 +323,11 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     let v := dequeView caller
     Link.ThroughFills text domain (fun back =>
       ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
-        FinishedPaths text domain back v caller pc a routineScanSite workspace slots width dir
+        ResultPaths text domain back v caller pc a routineScanSite workspace slots width dir
           (fun p => FreshSources domain v p dir (caller 11) program.length
-            dataAddress rodata.length workspace slots width)
+            dataAddress rodata.length workspace slots width) m work
           (ReleaseInterpreter.run host program stream
-            work.remaining.toNat).isSome) s :=
+            work.remaining.toNat)) s :=
   deque_sources entry ram input space header apart stack decision base counters outer
     inactive gap endPtr ops remaining
     ReleaseInterpreter.effects host

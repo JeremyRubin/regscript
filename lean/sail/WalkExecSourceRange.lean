@@ -1,5 +1,5 @@
 import WalkExecSourceMain
-import WalkExecMeteredMain
+import WalkExecResultMetered
 import WalkExecRejectExecute
 import WalkExecRejectReplay
 
@@ -73,28 +73,37 @@ theorem MainEntry.sources
     (blocks : VerifyBlocks text bytes addr policy)
     (stack : PolicySpace domain v (caller 11) program.length addr bytes.length) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
-      FinishedPaths text domain s v caller pc a site workspace slots width dir
+      ResultPaths text domain s v caller pc a site workspace slots width dir
         (fun p => FreshSources domain v p dir (caller 11) program.length addr bytes.length
-          workspace slots width)
+          workspace slots width) m work
         (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
-          work.remaining.toNat).isSome := by
-  obtain ⟨fee, _, _, parsed, _⟩ := preflightDecision.complete decision
+          work.remaining.toNat) := by
+  obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
   apply run.finishSources input space header apart decision parsed base counters outer inactive
-  intro calls back a owner lengths storage before regs banks live idle
+  intro back a owner lengths storage before regs banks live idle hash
   have reads : OperandReads text domain v a (fun _ => []) (initialBanks dir.banks) :=
     OperandReads.sources input.toDequeCaller space gap endPtr regs banks
   cases ops with
   | metered paid =>
     rw [preflightDecision.metered decision parsed paid remaining services host model
-      (.sources (mainState dir stream (work.remaining.toNat-fee))), apply_ite Option.isSome]
-    simp only [Option.isSome_some, Option.isSome_none]
-    obtain ⟨z, done, _⟩ := paid.finish before parsed input.toDequeCaller code linked stack
+      (.sources (mainState dir stream (work.remaining.toNat-fee)))]
+    obtain ⟨z, done, receipt⟩ := paid.finish before parsed input.toDequeCaller code linked stack
       (RangeInputs.sources input.toDequeCaller blocks reads) (fun _ _ => idle) live
-    exact ⟨z, done⟩
+    split
+    · rename_i success
+      obtain ⟨budget, same⟩ := receipt success.1
+      refine ⟨z, by simpa [success] using done, ?_⟩
+      intro st eq
+      cases eq
+      exact ResultWords.metered enough success.1 budget
+        (fun k lo hi => (same k lo hi).trans (hash k lo hi))
+    rename_i fail
+    exact ⟨z, by simpa [fail] using done, by simp⟩
   | rejected bad =>
-    rw [preflightDecision.rejected decision bad services host stream model]
-    exact bad.execute before code linked blocks input.toDequeCaller stack (by simp) rfl
+    obtain ⟨z, done⟩ := bad.execute before code linked blocks input.toDequeCaller stack (by simp) rfl
       (mainReader.unread parsed) reads (fun _ => idle)
+    have fail := preflightDecision.rejected decision bad services host stream model
+    exact ⟨z, by rw [fail]; exact done, fun st eq => by simp [eq] at fail⟩
 
 end Preflight
 

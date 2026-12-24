@@ -1,6 +1,7 @@
 import WalkExecBankAllocate
 import WalkExecMainFinish
 import WalkExecControlCode
+import WalkExecResultWords
 
 /-! Supply both source views to the main execution proof on
   every successful backing path. Preserve the null allocator result. -/
@@ -24,19 +25,22 @@ open SourceOp ReleaseInterpreter
 variable {p n count site start addr owner : Nat} {s : Cpu}
   {text bytes : List Nat} {contents : RAM} {zero : Bool} {calls : UInt32}
   {work : CSource.Charge.Work}
-variable {ok : Bool} {length pos : Nat}
+variable {initial : RAM} {budget : CSource.Charge.Work} {answer : Option ReleaseMachine.State}
+  {length pos : Nat}
 
 def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Registers)
     (pc site start : Nat) (program : List UInt8) (dir : ReleaseControl.Directory) (addr : Nat)
     (bytes : List Nat) (work : CSource.Charge.Work) (calls : UInt32)
-    (workspace width length pos : Nat) (ok : Bool) :=
+    (workspace width length pos : Nat) (initial : RAM) (budget : CSource.Charge.Work)
+    (answer : Option ReleaseMachine.State) :=
   ∀ {s a owner lengths storage},
     AtRange text domain s v caller pc site start owner program dir.routines.length addr bytes
       (mainReader dir) [] [] [] a work calls →
     CallRegisters v a workspace width (fun _ => []) →
     BankView domain v a lengths storage (initialBanks dir.banks) →
     StreamCounters v a length pos → readLE a 1 (v 10+73) = 0 →
-    ∃ z, ThroughFree text domain s v caller pc z site owner ok
+    (∀ k, v 10+28 ≤ k → k < v 10+36 → a k = initial k) →
+    ResultAtFree text domain s v caller pc site owner initial budget answer
 
 theorem ReadyMain.sources
     (ready : ReadyMain text domain s v caller pc m a site start owner workspace width
@@ -46,9 +50,10 @@ theorem ReadyMain.sources
     (outer : readLE (clearLengths m workspace) 1 (v 10+72) = 0)
     (inactive : readLE (clearLengths m workspace) 1 (v 10+73) = 0)
     (same : ∀ k, v 10 ≤ k → k < v 10+360 → a k = clearLengths m workspace k)
+    (hash : ∀ k, v 10+28 ≤ k → k < v 10+36 → clearLengths m workspace k = initial k)
     (execute : SourceExecution text domain v caller pc site start program dir addr bytes work calls
-      workspace width length pos ok) :
-    ∃ z, ThroughFree text domain s v caller pc z site owner ok := by
+      workspace width length pos initial budget answer) :
+    ResultAtFree text domain s v caller pc site owner initial budget answer := by
   have agree (n : Nat) (small : n < 360) :
       readLE a 1 (v 10+n) = readLE (clearLengths m workspace) 1 (v 10+n) :=
     read_same _ _ (fun k lo hi => same k (by omega) (by omega))
@@ -58,6 +63,7 @@ theorem ReadyMain.sources
       fun ne => (ne rfl).elim⟩
   exact execute ⟨ready.walk, live⟩ ready.registers banks
     (stream.keep fun k lo hi => same k (by omega) (by omega)) ((agree 73 (by decide)).trans inactive)
+    (fun k lo hi => (same k (by omega) (by omega)).trans (hash k lo hi))
 
 theorem WithRegisters.finishSources
     (run : WithRegisters text domain s v caller pc m site start workspace slots width dir
@@ -68,14 +74,15 @@ theorem WithRegisters.finishSources
     (stream : StreamCounters v (clearLengths m workspace) length pos)
     (outer : readLE (clearLengths m workspace) 1 (v 10+72) = 0)
     (inactive : readLE (clearLengths m workspace) 1 (v 10+73) = 0)
+    (hash : ∀ k, v 10+28 ≤ k → k < v 10+36 → clearLengths m workspace k = initial k)
     (execute : SourceExecution text domain v caller pc site start program dir addr bytes work calls
-      workspace width length pos ok) :
-    FinishedPaths text domain s v caller pc m site workspace slots width dir
+      workspace width length pos initial budget answer) :
+    ResultPaths text domain s v caller pc m site workspace slots width dir
       (fun p => FreshSources domain v p dir (caller 11) program.length addr bytes.length
-        workspace slots width) ok := by
+        workspace slots width) initial budget answer := by
   have small := (NanoBase.DirectorySpans.facts parsed).cursors
   unfold WithRegisters AfterStorage at run
-  unfold FinishedPaths
+  unfold ResultPaths AfterStorage
   cases plan : backing dir slots width with
   | resident =>
     rw [plan] at run
@@ -83,7 +90,7 @@ theorem WithRegisters.finishSources
     intro state ready
     exact ready.sources
       (firstRAM.residentBanks data entry space parsed small plan ready.walk.2.budget.pool)
-      stream outer inactive (fun _ lo hi => firstRAM.machine entry space small lo hi) execute
+      stream outer inactive (fun _ lo hi => firstRAM.machine entry space small lo hi) hash execute
   | allocate zero =>
     rw [plan] at run
     obtain ⟨_, _, hit, call, resume⟩ := run
@@ -103,7 +110,7 @@ theorem WithRegisters.finishSources
     intro cpu ready
     refine ready.sources
       (firstRAM.allocatedBanks data entry space parsed small plan live fresh ready.walk.2.budget.pool)
-      stream outer inactive ?_ execute
+      stream outer inactive ?_ hash execute
     intro k lo hi
     exact (firstRAM.machine entry space small lo hi).trans (allocationRAM.outside (by omega))
 
