@@ -20,16 +20,20 @@ def Rejected (domain : Nat → Prop) (s : Cpu) (r : Registers) :=
   ∃ fuel t regs a, Link.Runs text fuel s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
     Preserved r regs ∧ regs 10 = 0 ∧ Covers t a domain ∧ readLE a 4 (r 15) = 0
 
-theorem PooledStack.reject (h : PooledStack domain base r m)
-    (hit : Link.AtPC text domain s fuel (inputBase+261) w m)
-    (fixed : Fixed base (args r) w) : Rejected domain s r := by
-  obtain ⟨u, keep, bit, _, run, entry, ram⟩ :=
-    input_debit.rejectRun input_return verifier_image hit h.input fixed
+theorem PooledStack.rejected (h : PooledStack domain base r m)
+    (exit : ∃ t, Preserved (args r) t ∧ t 10 = 0 ∧ Link.AtPC text domain s fuel 21 t m) :
+    Rejected domain s r := by
+  obtain ⟨u, keep, bit, _, run, entry, ram⟩ := exit
   obtain ⟨z, regs, done, ready, abi, result, mem⟩ :=
     pooled_commit entry ram h.caller h.dest h.saved keep (.inl bit) h.mapped
   rw [bit] at mem
   exact ⟨_, z, regs, _, run.append done, ready, abi, result.trans bit, mem,
     balance_value r m 0 h.apart⟩
+
+theorem PooledStack.reject (h : PooledStack domain base r m)
+    (hit : Link.AtPC text domain s fuel (inputBase+261) w m)
+    (fixed : Fixed base (args r) w) : Rejected domain s r :=
+  h.rejected (input_debit.rejectRun input_return verifier_image hit h.input fixed)
 
 theorem PooledFrame.short (h : PooledFrame domain base r m)
     (hit : Link.AtPC text domain s fuel (inputBase+258) w m)
