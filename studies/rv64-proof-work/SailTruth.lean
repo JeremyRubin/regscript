@@ -1,5 +1,6 @@
 import SailCall
 import WalkTruthHandler
+import SourceRegisterView
 
 /-! Check the source selector and execution-mode IF against the linked image. -/
 namespace RegScript.RV64.SailProof
@@ -11,6 +12,11 @@ noncomputable section
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem source_code : SourceOp.Code code 4268 := by
+  constructor <;> intros <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem source_registers : SourceOp.RegisterCode code 4268 := by
   constructor <;> intros <;> rfl
 
 set_option maxRecDepth 65536 in
