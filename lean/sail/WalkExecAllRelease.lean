@@ -1,0 +1,126 @@
+import WalkExecAllBodies
+import WalkExecAllOrdinaryBodies
+import WalkExecAllMove
+import VerifierReplay
+
+/-! Bind the full-state replay to the linked release. The outstanding
+  hypotheses concern individual handlers, with no program-specific
+  execution witness. MOVE destination 15 pushes onto bank zero. -/
+namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+open ReleaseBatch ReleaseControl
+
+open Verifier CSource.Charge
+
+variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace length slots fee pos : Nat}
+  {width lengths storage : Nat} {work : Work} {initial : RAM} {stream program : Bytes}
+  {dir : ReleaseControl.Directory} {effects : ReleaseControl.Effects State} {defs : List Routine}
+  {services : ReleaseMachine.Host → ReleaseControl.Effects State} {host : ReleaseMachine.Host}
+
+/-- The remaining opcode bodies. All control movement, early exits,
+    ordinary register copies, VERIFY and reserved effects are linked. -/
+structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
+    (defs : List Routine) : Prop where
+  push : ∀ {k pos sel rest},
+    OrdinaryStep e (Cells e lengths storage) effects defs k pos 0xbf [0x15,sel] rest
+  ordinary : OrdinaryBodies e (Cells e lengths storage) effects defs 6361 4964 6065
+  special : SpecialBodies e lengths storage effects defs batchId 3453
+
+abbrev releaseMain (domain : Nat → Prop) (v caller : Registers) (pc owner : Nat)
+    (program : Bytes) (dir : ReleaseControl.Directory) (workspace width length : Nat)
+    (initial : RAM) (work : Work) : Main :=
+  ⟨text, domain, v, caller, pc, routineScanSite, walkStart, owner, program, dir,
+    dataAddress, rodata, workspace, width, length, initial, work⟩
+
+/-- Keep the concrete storage and separation facts available to handlers.
+    The allocated addresses range over both storage plans. -/
+structure Setup (domain : Nat → Prop) (v caller : Registers) (pc : Nat)
+    (program : Bytes) (workspace slots width : Nat) (initial : RAM) (work : Work) : Prop where
+  input : DequeInput domain v caller pc initial program dataAddress rodata work workspace
+  arena : ArenaSpace domain v workspace slots width
+  apart : WorkspaceSeparation workspace slots width (caller 11) program.length dataAddress rodata.length
+  stack : MoveSpace domain v (caller 11) program.length rodata.length workspace width
+  gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace
+  endPtr : workspace+(4080+15*width) < 2^64
+
+theorem Setup.args (env : Setup domain v caller pc program workspace slots width initial work) :
+    ArgSpace domain v workspace width (caller 11) program.length := by
+  have := env.stack.room
+  have := env.stack.wire
+  have := env.stack.cells
+  have space : WriteSpace domain v := ⟨by omega,
+    fun i lo hi => env.stack.mapped i (by omega) (by omega)⟩
+  exact env.arena.argSpace space (by unfold OutsideWrite; omega)
+    env.input.nonnull (by unfold OutsideWrite; omega) env.input.wireSafe env.apart.wire
+
+theorem Remaining.handlers
+    (env : Setup domain v caller pc program workspace slots width initial work)
+    (resident : width = 520)
+    (decision : preflightDecision program work = .inr dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,fee))
+    (ready : definitionsUsing frame dir = some (.ready defs))
+    (meter : MeteredEffects effects) (copy : CopyEffects effects)
+    (bodies : Remaining (releaseMain domain v caller pc owner program dir workspace width
+      length initial work) lengths storage effects defs) :
+    (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
+      effects defs stream fee lengths storage := by
+  let e := releaseMain domain v caller pc owner program dir workspace width length initial work
+  have linked := verifier_replay
+  have entry := env.input.toDequeCaller
+  have ctrl : Control e (Cells e lengths storage) :=
+    Cells.control entry env.arena env.gap env.endPtr env.stack
+  have core : OrdinaryCore e (Cells e lengths storage) effects defs := by
+    refine ⟨?_, ctrl.verify linked.control env.stack.toPolicySpace (fun h => h.clean)
+      linked.verify meter.verifyPolicy,
+      fun kind => ctrl.reserved linked.control env.stack.toPolicySpace (fun h => h.clean)
+        meter.reserved kind⟩
+    intro k pos b sel rest family
+    by_cases dst : b.toNat % 16 < 15
+    · exact PaidStep.move520 (e := e) (k := k) (defs := defs) (pos := pos)
+        (sel := sel) (rest := rest) (lengths := lengths) (storage := storage) rfl linked.control linked.move linked.linked linked.access entry
+        env.stack env.arena env.gap env.endPtr env.apart copy resident family dst
+    have push : b = 0xbf := UInt8.toNat_inj.mp (show b.toNat = 191 by omega)
+    subst b
+    exact bodies.push
+  refine Cells.handlers ctrl linked.control linked.branch meter parsed ⟨?_, ?_⟩
+  · exact fun read => core.step (bodies.ordinary.other rfl linked.packed entry env.stack) read
+  exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
+    linked.execute entry env.stack env.args decision parsed ready meter.unit read
+
+def BodyProofs (width : Nat) (program : Bytes) (work : Work) (dir : ReleaseControl.Directory)
+    (effects : ReleaseControl.Effects State) :=
+  ∀ {domain v caller pc workspace slots initial},
+    Setup domain v caller pc program workspace slots width initial work →
+    ∀ length owner lengths storage defs, definitionsUsing frame dir = some (.ready defs) →
+      Remaining (releaseMain domain v caller pc owner program dir workspace width length initial work)
+        lengths storage effects defs
+
+theorem BodyProofs.sources
+    (env : Setup domain v caller pc program workspace slots width initial work)
+    (resident : width = 520)
+    (decision : preflightDecision program work = .inr dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,fee))
+    (remaining : length = pos + stream.length)
+    (meter : MeteredEffects ((services {host with program}).located dir))
+    (copy : CopyEffects ((services {host with program}).located dir))
+    (bodies : BodyProofs width program work dir ((services {host with program}).located dir)) :
+    SourceExecution text domain v caller pc routineScanSite walkStart program dir dataAddress rodata
+      (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace width length pos initial
+      work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+        work.remaining.toNat) := by
+  apply sourceExecution env.input.toDequeCaller verifier_replay.control.finish decision parsed
+    remaining services host
+  intro owner lengths storage defs ready
+  exact Remaining.handlers env resident decision parsed ready meter copy
+    (bodies env length owner lengths storage defs ready)
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
