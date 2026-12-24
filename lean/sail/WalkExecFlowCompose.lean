@@ -48,21 +48,25 @@ theorem FlowTotal.verify (tail : FlowTotal width banks ids depth bs) :
 
 theorem FlowTotal.copy (family : op.toNat / 16 = 11) (dst : op.toNat % 16 < 15)
     (src : sel.toNat < 15 ∨ 16 ≤ sel.toNat ∧ sel.toNat < 32 ∨
-      32 ≤ sel.toNat ∧ sel.toNat < 48 ∧ RestrictedC.zeroLength sel.toNat ≤ width)
+      32 ≤ sel.toNat ∧ sel.toNat < 48 ∧ RestrictedC.zeroLength sel.toNat ≤ width ∨
+      sel.toNat = 48 ∧ 0 < ids.length)
     (tail : FlowTotal width banks ids depth bs) :
     FlowTotal width banks ids depth (op::0x15::sel::bs) := by
   intro file bounded
-  have known : ∃ xs, AssignValue width file sel xs := by
-    rcases src with reg | ⟨lo, hi⟩ | ⟨lo, hi, fits⟩
+  have known : ∃ xs, AssignValue width file ids.head? sel xs := by
+    rcases src with reg | ⟨lo, hi⟩ | ⟨lo, hi, fits⟩ | ⟨index, active⟩
     · exact ⟨_, .register reg rfl (bounded _)⟩
     · exact ⟨_, .literal lo hi⟩
-    exact ⟨_, .zero lo hi fits⟩
+    · exact ⟨_, .zero lo hi fits⟩
+    cases ids with
+    | nil => contradiction
+    | cons i _ => exact ⟨_, .ordinal (i := i) index rfl⟩
   obtain ⟨xs, value⟩ := known
   have next : ∀ r, (copyFile file op xs r).length ≤ 520 := by
     intro r
     unfold copyFile
     split
-    · exact (value.release banks ids.head?).2
+    · exact (value.release banks).2
     exact bounded r
   obtain ⟨_, run, ok⟩ := tail _ next
   exact ⟨_, .copy family dst value run, ok.charge⟩

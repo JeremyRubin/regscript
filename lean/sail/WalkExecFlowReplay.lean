@@ -50,7 +50,7 @@ theorem Flow.range (ops : Flow width banks ids depth file bs out)
     | zero => simp at room
     | succ fuel =>
       rw [← data.regs] at value
-      rw [model.copyRange effect family dst value _ _ _ _ _ _ _ data.clean, data.regs]
+      rw [model.copyRange effect family dst value _ _ _ _ _ _ data.clean, data.regs]
       exact (data.write (copyFile file b xs)).bind (out := out) fun _ h =>
         tail d (by simp only [List.length_cons] at room; omega) h
   | @branch ids depth _ _ _ x yes next cost ticks out _ read selected _ _ arm tail =>

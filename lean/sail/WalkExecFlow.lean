@@ -36,8 +36,8 @@ inductive Flow (width : Nat) (banks : List ReleaseMachine.Bank) :
       (Tests.sources file banks).verify sel ids.head? = some fee →
       Flow width banks ids depth file bs out →
       Flow width banks ids depth file (0x52::sel::bs) (flowCharge (1+fee) 1 out)
-  | copy {ids depth file} {b sel : UInt8} {xs bs out} :
-      b.toNat / 16 = 11 → b.toNat % 16 < 15 → AssignValue width file sel xs →
+  | copy {ids : List Nat} {depth file} {b sel : UInt8} {xs bs out} :
+      b.toNat / 16 = 11 → b.toNat % 16 < 15 → AssignValue width file ids.head? sel xs →
       Flow width banks ids depth (copyFile file b xs) bs out →
       Flow width banks ids depth file (b::0x15::sel::bs) (flowCharge (1+VM.units xs.length) 1 out)
   | branch {ids : List Nat} {depth : Nat} {file sel bs} {x : BranchPrefix}

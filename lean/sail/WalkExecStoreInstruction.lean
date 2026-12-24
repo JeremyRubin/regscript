@@ -53,7 +53,7 @@ theorem Instruction.store {xs : Bytes}
     (regs : CallRegisters v m workspace width file) (idle : Inactive v m ids)
     (family : b.toNat / 16 = 11) (small : b.toNat % 16 < 15)
     (ordinary : ordinarySlot v m (b.toNat % 16))
-    (clear : readLE m 2 (v 2+10056) = 0) (value : AssignValue width file sel xs)
+    (clear : readLE m 2 (v 2+10056) = 0) (value : AssignValue width file ids.head? sel xs)
     (live : LiveFrames v m cur frames ids)
     (head : cur.rest program = 0x15::sel::bs) :
     if work.remaining.toNat < VM.units xs.length then FailedRange text domain s v caller pc m site owner
@@ -62,6 +62,7 @@ theorem Instruction.store {xs : Bytes}
       AtRange text domain back v caller pc site start owner program count 0x1b078 bytes
         ((cur.afterId program).afterId program) fs frames ids z (bodyCost work (VM.units xs.length)) calls ∧
       CallRegisters v z workspace width (copyFile file b xs) ∧ Inactive v z ids) s := by
+  rw [← live.ordinal idle] at value
   obtain ⟨t, a, frame, call, kind, state, fits, p, result⟩ := step.moveValue move linked
     registers entry space arena regs endPtr head family small ordinary clear value
   obtain ⟨writes, _, paid, spills, charged⟩ := call.meter frame entry space state head p xs.length

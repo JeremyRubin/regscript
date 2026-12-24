@@ -1,12 +1,13 @@
 import PolicyDataZero
+import PolicyDataOrdinal
 import PolicyDataRegisterSource
 import WalkExecAssignValue
 import WalkExecMoveSpace
 import WalkExecBranchRegister
+import WalkExecBranchRun
 
-/-! Load the source register from the file live at the packed header.
-  The kind read preserves that file, including the source when the two
-  register indices coincide. -/
+/-! The kind read preserves both the active loop ordinal and the
+  register file, including the source of a self-copy. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
 noncomputable section
@@ -77,7 +78,8 @@ theorem Instruction.moveValue {xs : Bytes}
     (head : cur.rest program = 0x15::sel::bs)
     (family : b.toNat / 16 = 11) (small : b.toNat % 16 < 15)
     (ordinary : ordinarySlot v m (b.toNat % 16))
-    (clear : readLE m 2 (v 2+10056) = 0) (value : AssignValue width file sel xs) :
+    (clear : readLE m 2 (v 2+10056) = 0)
+    (value : AssignValue width file (currentOrdinal v m) sel xs) :
     ∃ t a, WalkCaller domain v w t caller pc a site owner ∧
       MoveCall domain w t (site+214) start b a ∧ VisitWrites v a m ∧
       ExecutionState domain v a (caller 11) program count 0x1b078 bytes work calls
@@ -119,7 +121,7 @@ theorem Instruction.moveValue {xs : Bytes}
     simp [clear]
   rw [← call.reader] at data
   have := call.reader
-  have := call.machine.trans step.call.machine
+  have machineEq := call.machine.trans step.call.machine
   have := entry.top
   have := entry.high
   have := entry.machine
@@ -144,6 +146,18 @@ theorem Instruction.moveValue {xs : Bytes}
       linked.zero hit stack call.kind machine (by rw [call.reader]; exact abi.header)
         (by omega) (by omega) abi.program data (by omega) state.rom.toRodata (by omega) lo hi
         resident (by rw [call.dst]; exact small) (by rw [call.dst]; exact ordinary) fits⟩
+  | ordinal index active =>
+    have currentId := (writes.before.ordinal entry).trans active
+    unfold currentOrdinal at currentId
+    split at currentId
+    · contradiction
+    rename_i running
+    have ord := Option.some.inj currentId
+    rw [← machineEq] at running ord
+    exact ⟨arena.widthBound.1, t 10+72,
+      linked.ordinal hit stack call.kind machine (by rw [call.reader]; exact abi.header)
+        (by omega) (by omega) abi.program data (by omega) state.rom.toRodata (by omega)
+        index running ord resident (by rw [call.dst]; exact small) (by rw [call.dst]; exact ordinary)⟩
   | register valid known _ =>
     subst xs
     have src := current.view.moveSource entry arena endPtr valid clean'

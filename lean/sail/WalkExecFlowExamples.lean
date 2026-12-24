@@ -96,6 +96,33 @@ theorem failedAfterWrite :
   refine .copy (out := none) rfl (by decide) (.literal (by decide) (by decide)) ?_
   exact .rejected (.verifyFailed rfl)
 
+def ordinalFile : Nat → Register → Bytes
+  | 0 => blank
+  | i+1 => copyFile (ordinalFile i) 0xb0 [i.toUInt8]
+
+/-- Visit zero writes a zero byte. Visit one overwrites it with one.
+    VERIFY reads the register after the loop has deactivated. -/
+theorem savedOrdinal :
+    let main : Bytes := [0x50,1,3,0xb0,0x15,0x30,0x52,0]
+    checked main = true ∧
+    Flow 1 banks [] 0 blank main (some ⟨ordinalFile 2,8,4⟩) ∧
+    ordinalFile 1 0 = [0] ∧ ordinalFile 2 0 = [1] := by
+  intro main
+  refine ⟨by decide +kernel, ?_, rfl, rfl⟩
+  refine .loop (files := ordinalFile) (fees := fun _ => 2) (dispatches := fun _ => 1)
+    (x := ⟨1,3,[0xb0,0x15,0x30,0x52,0]⟩) (out := some ⟨ordinalFile 2,2,1⟩)
+    (by decide) rfl (by decide) ?_ ?_
+  · intro i _
+    change Flow 1 banks [i] 0 (ordinalFile i) [0xb0,0x15,0x30] (some ⟨ordinalFile (i+1),2,1⟩)
+    have cost : 1+VM.units [i.toUInt8].length = 2 := by rw [List.length_singleton]; rfl
+    rw [← show flowCharge (1+VM.units [i.toUInt8].length) 1 (some ⟨ordinalFile (i+1),0,0⟩) =
+      some ⟨ordinalFile (i+1),2,1⟩ by rw [cost]; rfl]
+    refine Flow.copy (ids := [i]) (b := 0xb0) (sel := 0x30) (xs := [i.toUInt8])
+      (out := some ⟨ordinalFile (i+1),0,0⟩) rfl (by decide) (.ordinal (i := i) rfl rfl) ?_
+    exact .metered .nil
+  refine .verify (fee := 1) (out := some ⟨ordinalFile 2,0,0⟩) rfl ?_
+  exact .metered .nil
+
 end
 
 run_cmd auditExecution (allowPlatform := true)

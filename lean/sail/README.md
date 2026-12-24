@@ -715,7 +715,10 @@ data and the first `4080 + 15 * width` bytes of the workspace.
 nibble of the header, kind `0x15` and a selector. Destinations 0–14
 can receive the previous contents of a [register](PolicyDataRegisterSource.lean)
 from selectors 0–14, a [one-byte literal](PolicyDataLiteral.lean) from
-16–31 or a [zero-filled span](PolicyDataZero.lean) from 32–47.
+16–31, a [zero-filled span](PolicyDataZero.lean) from 32–47 or
+the [innermost loop ordinal](PolicyDataOrdinal.lean) from selector 48.
+[Saving an ordinal](WalkExecFlowExamples.lean) inside REPEAT lets a
+later VERIFY read it from a register after the loop flag clears.
 The span must fit the supplied register width. A self-copy uses
 the original bytes. Dispatch costs one and the source costs
 `ceil(length / 8)`, zero for an empty register. Each assignment advances the cursor by three bytes.

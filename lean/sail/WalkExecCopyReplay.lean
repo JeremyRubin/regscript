@@ -1,6 +1,6 @@
 import WalkExecAssignValue
 
-/-! Replay a MOVE of a literal or a bounded register. The source is read
+/-! Replay a MOVE from a literal, an ordinal or a register. The source is read
   from the incoming file, so a register can be its own destination. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
@@ -40,7 +40,7 @@ theorem copyFile.self (src : sel.toNat < 15) (known : file ⟨sel.toNat, src⟩ 
     rw [show r = ⟨sel.toNat, src⟩ from Fin.ext hit, known]
   rfl
 
-/-- One handler law covers register and literal selectors. -/
+/-- One handler law covers all successful source reads. -/
 def CopyEffects (e : ReleaseControl.Effects ReleaseMachine.State) :=
   ∀ (ords : List Nat) (pos : Nat) (b sel : UInt8) (value : Bytes) (st : ReleaseMachine.State),
     b.toNat / 16 = 11 → b.toNat % 16 < 15 →
@@ -48,8 +48,8 @@ def CopyEffects (e : ReleaseControl.Effects ReleaseMachine.State) :=
     st.code = [] → e.ordinary ords pos b [0x15,sel] st =
       meteredCost (VM.units value.length) 0 {st with registers := copyFile st.registers b value}
 
-theorem AssignValue.release (value : AssignValue width file sel xs)
-    (banks : List ReleaseMachine.Bank) (ord : Option Nat) :
+theorem AssignValue.release {ord : Option Nat} (value : AssignValue width file ord sel xs)
+    (banks : List ReleaseMachine.Bank) :
     SourceOp.value file banks ord sel = some xs ∧ xs.length ≤ 520 := by
   cases value with
   | literal lo hi =>
@@ -59,15 +59,16 @@ theorem AssignValue.release (value : AssignValue width file sel xs)
     simp [SourceOp.value, SourceOp.immediateValue, lo, hi, show ¬sel.toNat < 15 by omega,
       show ¬64 ≤ sel.toNat by omega, show ¬sel.toNat < 32 by omega]
     exact Nat.le_trans (RestrictedC.zeroLength_bound _) (by decide)
+  | ordinal index active => simp [SourceOp.value, SourceOp.immediateValue, index, active]
   | register src known fits => simp [SourceOp.value, src, known, fits]
 
 theorem MeteredEffects.copy (model : MeteredEffects e) (effect : CopyEffects e)
     (family : b.toNat / 16 = 11) (dst : b.toNat % 16 < 15)
-    (value : AssignValue width st.registers sel xs)
-    (ords : List Nat) (ifs pos : Nat) (clean : st.code = []) :
+    {ords : List Nat} (value : AssignValue width st.registers ords.head? sel xs)
+    (ifs pos : Nat) (clean : st.code = []) :
     ReleaseReplay.enter e call ords ifs pos b st (.ordinary (.op [0x15,sel] bs)) =
       (meteredCost (1+VM.units xs.length) 1 {st with registers := copyFile st.registers b xs}).map .atom := by
-  obtain ⟨read, fits⟩ := value.release st.banks ords.head?
+  obtain ⟨read, fits⟩ := value.release st.banks
   rw [ReleaseReplay.enter, model.debit, ReleaseMachine.debit]
   split
   · rename_i funded
@@ -81,15 +82,15 @@ theorem MeteredEffects.copy (model : MeteredEffects e) (effect : CopyEffects e)
 
 theorem MeteredEffects.copyRange (model : MeteredEffects e) (effect : CopyEffects e)
     (family : b.toNat / 16 = 11) (dst : b.toNat % 16 < 15)
-    (value : AssignValue width st.registers sel xs)
+    {ords : List Nat} (value : AssignValue width st.registers ords.head? sel xs)
     (dir : ReleaseControl.Directory) (definition : Option Nat)
-    (fuel pos : Nat) (d : ReleaseControl.Depth) (ords : List Nat) (ifs : Nat)
+    (fuel pos : Nat) (d : ReleaseControl.Depth) (ifs : Nat)
     (clean : st.code = []) :
     ReleaseReplay.range dir definition e call (fuel+1) pos d (b::0x15::sel::bs) ords ifs st =
       (meteredCost (1+VM.units xs.length) 1 {st with registers := copyFile st.registers b xs}).bind
         (ReleaseReplay.range dir definition e call fuel (pos+3) d bs ords ifs) := by
   rw [ReleaseReplay.range, assignFrame _ _ _ family]
-  simp only [bind, Option.bind_some, model.copy effect family dst value ords ifs pos clean,
+  simp only [bind, Option.bind_some, model.copy effect family dst value ifs pos clean,
     Option.map_eq_bind, Option.bind_assoc, Function.comp_def]
   rfl
 

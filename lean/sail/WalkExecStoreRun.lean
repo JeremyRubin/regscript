@@ -44,7 +44,7 @@ theorem AtRange.assign {xs : Bytes}
     (regs : CallRegisters v m workspace width file) (idle : Inactive v m ids)
     (family : b.toNat / 16 = 11) (small : b.toNat % 16 < 15)
     (ordinary : ordinarySlot v m (b.toNat % 16))
-    (clear : readLE m 2 (v 2+10056) = 0) (value : AssignValue width file sel xs)
+    (clear : readLE m 2 (v 2+10056) = 0) (value : AssignValue width file ids.head? sel xs)
     (head : cur.rest program = b::0x15::sel::bs) :
     if work.remaining.toNat < 1+VM.units xs.length then FailedRange text domain s v caller pc m site owner
     else Link.ThroughMoves text domain (fun back => ∃ z,

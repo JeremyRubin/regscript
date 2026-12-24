@@ -24,7 +24,7 @@ theorem FlowLive.copy
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (head : cur.rest e.program = b::0x15::sel::bs)
     (family : b.toNat / 16 = 11) (dst : b.toNat % 16 < 15)
-    (value : AssignValue e.width file sel xs) :
+    (value : AssignValue e.width file ids.head? sel xs) :
     FlowRun e s m work calls (some ⟨copyFile file b xs, 1+VM.units xs.length, 1⟩)
       (FlowLive e (cur.afterAssign e.program) fs frames ids) := by
   have run := live.atOp.assign e.code e.move e.handler e.registers e.endPtr e.entry e.space
