@@ -50,7 +50,7 @@ theorem visitTotal.succ (f : Nat → Nat) (first count : Nat) :
   rw [visitTotal, List.range'_succ, List.map_cons, List.sum_cons]
   rfl
 
-theorem AtRange.visits {fees dispatches : Nat → Nat}
+theorem AtRange.visits {track : Prop} {fees dispatches : Nat → Nat}
     (before : AtRange text domain s v caller pc site start owner program count addr bytes
       (cur.repeatBody x) fs (repeatFrame cur x ids left :: frames) (ord.toNat::ids) m work calls)
     (code : ControlCode text bytes addr site start l policy take reader)
@@ -62,25 +62,26 @@ theorem AtRange.visits {fees dispatches : Nat → Nat}
       AtRange text domain s v caller pc site start owner program count addr bytes
         (cur.repeatBody x) fs (repeatFrame cur x ids left :: frames) (ord.toNat::ids) a work calls →
       ChargedRun text domain s v caller pc a site owner work calls (fees ord.toNat) (dispatches ord.toNat)
-        (AtRange text domain s v caller pc site start owner program count addr bytes
-          (cur.bodyEnd x) fs (repeatFrame cur x ids left :: frames) (ord.toNat::ids))) :
+        (WithInactive track v (ord.toNat::ids) (AtRange text domain s v caller pc site start owner program count addr bytes
+          (cur.bodyEnd x) fs (repeatFrame cur x ids left :: frames) (ord.toNat::ids)))) :
     ChargedRun text domain s v caller pc m site owner work calls
       (visitTotal fees ord.toNat (left+1)) (visitTotal dispatches ord.toNat (left+1))
-      (AtRange text domain s v caller pc site start owner program count addr bytes
-        (cur.repeatTail x) fs frames ids) := by
+      (WithInactive track v ids (AtRange text domain s v caller pc site start owner program count addr bytes
+        (cur.repeatTail x) fs frames ids)) := by
   induction left generalizing m work calls ord with
   | zero =>
     simp only [visitTotal, List.range'_succ, List.range'_zero, List.map_cons, List.map_nil,
       List.sum_cons, List.sum_nil, Nat.add_zero]
     apply (body (by omega) (.refl _ _) before).bind (rest := 0) (more := 0)
-    intro a u c _ after
-    obtain ⟨b, same, loop, state, data, _⟩ := after.1.repeatLeave code.resume code.driver
+    rintro a u c _ ⟨after, _⟩
+    obtain ⟨b, same, loop, state, data, leave⟩ := after.1.repeatLeave code.resume code.driver
       entry after.2 valid
-    exact ChargedRun.control same ⟨loop.nested code.driver entry state deep, data⟩
+    exact ChargedRun.control same ⟨⟨loop.nested code.driver entry state deep, data⟩,
+      fun _ => leave (.cons _ _ _ _)⟩
   | succ left ih =>
     rw [visitTotal.succ, visitTotal.succ]
     apply (body (by omega) (.refl _ _) before).bind
-    intro a u c writes after
+    rintro a u c writes ⟨after, _⟩
     obtain ⟨b, same, walk, data⟩ := after.1.repeatRewind code.resume code.driver
       entry after.2 positive
     have next : (ord+1).toNat = ord.toNat+1 := by

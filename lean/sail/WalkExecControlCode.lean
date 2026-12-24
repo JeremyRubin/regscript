@@ -49,23 +49,35 @@ abbrev AtRange (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : R
   AtWalk text domain s v caller pc m site start owner program count addr bytes work calls cur fs ∧
     LiveFrames v m cur frames ids
 
-theorem AtRange.reserved {op arg : UInt8}
+/-- A condition on the original state can be carried through any
+    number of steps. Immediate-only clients need no initial flag. -/
+def WithInactive (track : Prop) (v : Registers) (ids : List Nat)
+    (p : RAM → Work → UInt32 → Prop) (m : RAM) (u : Work) (c : UInt32) :=
+  p m u c ∧ (track → Inactive v m ids)
+
+theorem AtRange.reserved {track : Prop} {op arg : UInt8}
     (before : AtRange text domain s v caller pc site start owner program count addr bytes cur fs frames ids m work calls)
     (code : ControlCode text bytes addr site start l policy take reader)
     (entry : DequeCaller domain v caller pc)
     (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
-    (head : cur.rest program = op::arg::bs) (kind : IsReserved op) :
+    (head : cur.rest program = op::arg::bs) (kind : IsReserved op)
+    (idle : track → Inactive v m ids) :
     ChargedRun text domain s v caller pc m site owner work calls 1 1
-      (AtRange text domain s v caller pc site start owner program count addr bytes
-        ((cur.afterId program).afterId program) fs frames ids) := by
+      (WithInactive track v ids (AtRange text domain s v caller pc site start owner program count addr bytes
+        ((cur.afterId program).afterId program) fs frames ids)) := by
   rw [ChargedRun]
   split
   · rename_i funded
     obtain ⟨a, same, loop, state⟩ := before.1.reserved code.headers code.layout code.effect
       code.reserve code.driver entry space head kind (by omega)
-    exact ⟨a, same.range,
-      loop.nested code.driver entry state deep, before.2.read entry same rfl⟩
+    refine ⟨a, same.range, ⟨loop.nested code.driver entry state deep,
+      before.2.read entry same rfl⟩, ?_⟩
+    have := entry.top
+    have := entry.high
+    have := entry.machine
+    exact fun h empty => (read_same _ _ (fun k lo hi =>
+      same k (by omega) (by omega) (by omega))).trans (idle h empty)
   have size := before.1.2.driver.unread
   rw [head, List.length_cons] at size
   exact before.1.depleted code.finish code.headers.cost entry (by omega) (by omega)

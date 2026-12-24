@@ -52,7 +52,7 @@ inductive MeteredRange (answers : UInt8 → Option Nat → Option Bool) : List N
       MeteredRange answers ids depth x.tail rest more →
       MeteredRange answers ids depth (0x53::sel::bs) (1+(cost+rest)) (1+(ticks+more))
 
-theorem MeteredRange.execute {answers : UInt8 → Option Nat → Option Bool}
+theorem MeteredRange.execute {track : Prop} {answers : UInt8 → Option Nat → Option Bool}
     (ops : MeteredRange answers ids depth bs cost ticks)
     (before : AtRange text domain s v caller pc site start owner program count addr bytes cur fs frames ids m work calls)
     (code : ControlCode text bytes addr site start l policy take reader)
@@ -61,10 +61,10 @@ theorem MeteredRange.execute {answers : UInt8 → Option Nat → Option Bool}
     (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (level : ifs frames = depth) (head : cur.rest program = bs)
-    (reads : RangeReads text domain v m answers) :
+    (reads : RangeReads text domain v m answers) (idle : track → Inactive v m ids) :
     ChargedRun text domain s v caller pc m site owner work calls cost ticks
-      (AtRange text domain s v caller pc site start owner program count addr bytes
-        {cur with pos := cur.len} fs frames ids) := by
+      (WithInactive track v ids (AtRange text domain s v caller pc site start owner program count addr bytes
+        {cur with pos := cur.len} fs frames ids)) := by
   induction ops generalizing m cur frames work calls with
   | nil =>
     have size := before.1.2.driver.unread
@@ -74,37 +74,38 @@ theorem MeteredRange.execute {answers : UInt8 → Option Nat → Option Bool}
     have eq : {cur with pos := cur.len} = cur :=
       congrArg (fun i => {cur with pos := i}) done
     rw [eq]
-    exact ChargedRun.zero before
+    exact ChargedRun.zero ⟨before, idle⟩
   | pair kind _ ih =>
-    apply (before.reserved code entry space deep head kind).bind
-    intro a u c writes after
+    apply (before.reserved code entry space deep head kind idle).bind
+    rintro a u c writes ⟨after, active⟩
     exact ih (cur := (cur.afterId program).afterId program) after deep level (Suspended.rest_after (Suspended.rest_after head))
-      (reads.keep writes)
+      (reads.keep writes) active
   | @loop ids depth rest more bs x fees dispatches room parsed positive _ _ body tail =>
     obtain ⟨inside, suffix, valid⟩ := before.1.2.driver.repeatSlices head parsed
     apply (before.repeatStart code entry room head parsed positive).bind
     intro a u c paid entered
-    have run := AtRange.visits (ord := 0) (fees := fees) (dispatches := dispatches)
+    have run := AtRange.visits (track := track) (ord := 0) (fees := fees) (dispatches := dispatches)
       (left := x.last.toNat) entered code entry deep positive valid (by simp)
       (fun {a work calls left ord} bound change active =>
         body ord.toNat bound active (fun f h => Nat.lt_succ_of_lt (deep f h))
-          (by simpa [ifs, repeatFrame] using level) inside (reads.keep (change.trans paid)))
+          (by simpa [ifs, repeatFrame] using level) inside (reads.keep (change.trans paid))
+          (fun _ => .cons _ _ _ _))
     apply run.bind
-    intro b w d writes after
-    exact tail (cur := cur.repeatTail x) after deep level suffix (reads.keep (writes.trans paid))
+    rintro b w d writes ⟨after, kept⟩
+    exact tail (cur := cur.repeatTail x) after deep level suffix (reads.keep (writes.trans paid)) kept
   | @branch ids depth cost ticks rest more sel bs x yes room read selected _ _ arm tail =>
     obtain ⟨inside, suffix, valid⟩ := before.1.2.driver.branchSlices (yes := yes) head read
-    apply (before.branchStart code linked entry deep (by omega) head read reads selected).bind
-    intro a u c paid entered
+    apply (before.branchStart code linked entry deep (by omega) head read reads selected idle).bind
+    rintro a u c paid ⟨entered, active⟩
     have branches : ifs (branchFrame cur x::frames) = depth+1 := by
       simpa [ifs, branchFrame, Conditional.continuation] using level
     apply (arm entered (fun f h => Nat.lt_succ_of_lt (deep f h)) branches inside
-      (reads.keep paid)).bind
-    intro b w d writes after
-    obtain ⟨z, change, next, _⟩ :=
+      (reads.keep paid) active).bind
+    rintro b w d writes ⟨after, kept⟩
+    obtain ⟨z, change, next, preserve⟩ :=
       AtRange.branchEnd (cur := cur) (x := x) (yes := yes) after code entry deep valid
     exact (tail (cur := cur.branchTail x) next deep level suffix
-      (reads.keep (change.range.trans (writes.trans paid)))).prepend change
+      (reads.keep (change.range.trans (writes.trans paid))) (fun h => preserve (kept h))).prepend change
 
 end Preflight
 

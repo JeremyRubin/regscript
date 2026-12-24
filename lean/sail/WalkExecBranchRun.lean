@@ -99,7 +99,7 @@ theorem AtRange.branch {answer : Option Bool}
     exact ⟨z, change.trans writes.control, ordinal.trans (writes.ordinal entry),
       loop.nested code.driver entry state (fun f mem => Nat.lt_succ_of_lt (deep f mem)), data⟩
 
-theorem AtRange.branchStart {answers : UInt8 → Option Nat → Option Bool}
+theorem AtRange.branchStart {track : Prop} {answers : UInt8 → Option Nat → Option Bool}
     (before : AtRange text domain s v caller pc site start owner program count addr bytes
       cur fs frames ids m work calls)
     (code : ControlCode text bytes addr site start l policy take reader)
@@ -107,17 +107,24 @@ theorem AtRange.branchStart {answers : UInt8 → Option Nat → Option Bool}
     (entry : DequeCaller domain v caller pc)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (room : ifs frames < 32) (head : cur.rest program = 0x53::sel::bs) (read : x.Read bs)
-    (reads : RangeReads text domain v m answers) (selected : answers sel ids.head? = some yes) :
+    (reads : RangeReads text domain v m answers) (selected : answers sel ids.head? = some yes)
+    (idle : track → Inactive v m ids) :
     ChargedRun text domain s v caller pc m site owner work calls 1 1
-      (AtRange text domain s v caller pc site start owner program count addr bytes
-        (cur.branchArm x yes) fs (branchFrame cur x::frames) ids) := by
+      (WithInactive track v ids (AtRange text domain s v caller pc site start owner program count addr bytes
+        (cur.branchArm x yes) fs (branchFrame cur x::frames) ids)) := by
   have result := before.branch (answer := some yes) code linked entry deep room head read
     (fun args call change access => reads change.range args call access selected before.2.matchOrdinal)
   rw [ChargedRun]
   split
   · rw [if_neg (by omega)] at result
-    obtain ⟨a, change, _, after⟩ := result
-    exact ⟨a, change.range, after⟩
+    obtain ⟨a, change, eq, after⟩ := result
+    refine ⟨a, change.range, after, ?_⟩
+    intro h empty
+    unfold currentOrdinal at eq
+    rw [if_pos (idle h empty)] at eq
+    split at eq
+    · assumption
+    contradiction
   rw [if_pos (by omega)] at result
   exact result
 

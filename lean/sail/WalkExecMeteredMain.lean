@@ -72,12 +72,12 @@ theorem MeteredRange.finish {answers : UInt8 → Option Nat → Option Bool}
     (reads : RangeReads text domain v m answers) (stream : StreamCounters v m length pos) :
     ∃ a, ThroughFree text domain s v caller pc a site owner
       (decide (cost ≤ work.remaining.toNat ∧ pos = length)) := by
-  have result := ops.execute before code linked entry space
-    (by simp) rfl (mainReader.unread parsed) reads
+  have result := ops.execute (track := False) before code linked entry space
+    (by simp) rfl (mainReader.unread parsed) reads (fun h => h.elim)
   unfold ChargedRun at result
   split at result
   · rename_i funded
-    obtain ⟨z, kept, next, _⟩ := result
+    obtain ⟨z, kept, ⟨next, _⟩, _⟩ := result
     obtain ⟨b, _, _, done⟩ :=
       next.complete code.finish entry rfl rfl (kept.stream entry stream)
     exact ⟨b, by simpa [funded] using done⟩
