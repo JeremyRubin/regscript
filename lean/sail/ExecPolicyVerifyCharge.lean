@@ -37,25 +37,27 @@ theorem VerifyMachine.keep (data : VerifyMachine domain v m work)
 theorem VerifyCode.charge (code : VerifyCode (loadLinked text 0) policy operand)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (policy+145) w m)
-    (frame : Frame domain v w pc m) (kind : w 18 = 19) (machine : w 8 = v 10)
+    (frame : Active domain v w pc m)
     (data : VerifyMachine domain v m work)
     (ptr : readLE m 8 (base v+16) = p) (size : readLE m 8 (base v+24) = bs.length)
     (value : SourceOp.Borrow domain m p bs) (clear : SourceOp.MeterClear (v 10) p bs.length) :
     if work.remaining.toNat < VM.units bs.length then Answer text domain s v pc m false
-    else Answer text domain s v pc (receipt v m (bodyCost work (VM.units bs.length)))
+    else Tested text domain s v pc policy (receipt v m (bodyCost work (VM.units bs.length)))
       (ReleaseWords.truth bs) := by
+  have machine := frame.machine
   have amount := price value data.room clear
-  have next := code.balance (work := work) image hit frame machine data.room data.mapped
+  have next := code.balance (work := work) image hit frame.toFrame machine data.room data.mapped
     data.left size amount
   let r := costRegs rv w bs.length work.remaining.toNat
-  have held : Frame domain v r pc m := by
+  have held : Active domain v r pc m := by
+    apply frame.keep _ (fun _ _ _ => rfl)
     unfold r costRegs
-    iterate 4 refine Frame.put ?_ _ _ (by decide)
-    exact frame
+    iterate 3 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
+    exact .put_reg _ _ _ rfl
   split
   · rename_i short
     rw [if_pos short] at next
-    exact code.abort layout image next held
+    exact code.abort layout image next held.toFrame
   rename_i enough
   rw [if_neg enough] at next
   have debit := code.paid (work := work) (n := bs.length) image next machine data.room
@@ -66,11 +68,12 @@ theorem VerifyCode.charge (code : VerifyCode (loadLinked text 0) policy operand)
     rw [store_outside _ _ _ _ _ (by omega), store_outside _ _ _ _ _ (by omega)]
   have := data.above
   have := frame.stack.top
-  have kept : Frame domain v (chargedRegs rv r work.spent.toNat) pc z := by
+  have kept : Active domain v (chargedRegs rv r work.spent.toNat) pc z := by
+    apply held.keep _ (fun i lo hi => same i (by omega))
     unfold chargedRegs
-    iterate 3 refine Frame.put ?_ _ _ (by decide)
-    exact held.keep (.refl _) (fun i lo hi => same i (by omega))
-  refine code.test layout image debit kept kind machine data.room data.mapped ?_ rfl ?_
+    iterate 2 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
+    exact .put_reg _ _ _ rfl
+  refine code.test image debit kept data.room data.mapped ?_ rfl ?_
     (value.keep (fun i lo hi => same i (by unfold SourceOp.MeterClear at clear; omega)))
   · rw [read_same _ _ (fun i lo hi => same i (by omega))]
     exact data.packed

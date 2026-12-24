@@ -43,19 +43,31 @@ theorem VerifyCode.result {ok : Bool}
   rw [bit]
   cases ok <;> rfl
 
+theorem Active.keep (h : Active domain v w pc m) (regs : Preserved w t)
+    (same : ∀ k, base v+576 ≤ k → k < v 2 → a k = m k) : Active domain v t pc a :=
+  ⟨h.toFrame.keep regs same, (regs 8 rfl).trans h.machine, (regs 9 rfl).trans h.dest,
+    (regs 18 rfl).trans h.kind, (regs 19 rfl).trans h.reader⟩
+
+/-- The shared TRUTH, NOT and VERIFY scan has produced a Boolean.
+    The kind and destination are still live for the next branch. -/
+def Tested (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
+    (pc policy : Nat) (m : RAM) (ok : Bool) :=
+  ∃ fuel t, Active domain v t pc m ∧ t 12 = ok.toNat ∧
+    Link.AtPC text domain s fuel (policy+598) t m
+
 theorem VerifyCode.test (code : VerifyCode (loadLinked text 0) policy operand)
-    (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
+    (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (if bs.length = 0 then policy+597 else policy+156) w m)
-    (frame : Frame domain v w pc m) (kind : w 18 = 19) (machine : w 8 = v 10)
+    (frame : Active domain v w pc m)
     (room : v 10+360 ≤ 2^64) (mapped : Mapped domain 360 (v 10))
     (packed : readLE m 8 (v 10+352) ≠ 0) (size : w 10 = bs.length)
     (ptr : readLE m 8 (base v+16) = p) (value : SourceOp.Borrow domain m p bs) :
-    Answer text domain s v pc m (ReleaseWords.truth bs) := by
+    Tested text domain s v pc policy m (ReleaseWords.truth bs) := by
   cases bs with
   | nil =>
     simp only [List.length_nil, ↓reduceIte] at hit
-    exact code.result layout image (hit.then_tail image (by decide) (code.zero rv w))
-      (frame.put 12 _ (by decide)) kind rfl
+    exact ⟨_, _, frame.keep (.put_reg _ _ _ rfl) (fun _ _ _ => rfl), rfl,
+      hit.then_tail image (by decide) (code.zero rv w)⟩
   | cons b bs =>
     rw [if_neg (by simp)] at hit
     have := frame.stack.top
@@ -63,7 +75,7 @@ theorem VerifyCode.test (code : VerifyCode (loadLinked text 0) policy operand)
     let r := truthRegs rv w (readLE m 8 (v 10+352)) p
     have start : Link.AtPC text domain s (fuel+5) (policy+162) r m := by
       apply hit.then_segment image (by decide)
-      rw [code.init, machine, frame.sp,
+      rw [code.init, frame.machine, frame.sp,
         show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega),
         show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) rfl ?_
@@ -75,9 +87,7 @@ theorem VerifyCode.test (code : VerifyCode (loadLinked text 0) policy operand)
       exact .put_reg _ _ _ rfl
     obtain ⟨n, t, same, bit, back⟩ := code.scan image start value rfl
       (by change w 10 = 0 + _; rw [Nat.zero_add, size]) packed
-    have kept := held.trans same
-    exact code.result layout image back (frame.keep kept (fun _ _ _ => rfl))
-      ((kept 18 rfl).trans kind) bit
+    exact ⟨n, t, frame.keep (held.trans same) (fun _ _ _ => rfl), bit, back⟩
 
 end
 

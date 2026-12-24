@@ -20,17 +20,16 @@ open WalkBatch CSource.Charge
 variable {work : Work} {n : Nat}
 
 structure VerifyCall (domain : Nat → Prop) (v t : Registers) (pc policy : Nat)
-    (sel : UInt8) (m : RAM) : Prop extends Frame domain v t pc m where
+    (sel : UInt8) (m : RAM) : Prop where
+  active : Active domain v t pc m
   args : SourceOp.Args t (policy+144) sel
   machine : t 10 = v 10
   out : t 12 = base v+16
-  savedMachine : t 8 = v 10
-  kind : t 18 = 19
 
 theorem VerifyCode.fetch (code : VerifyCode (loadLinked text 0) policy operand)
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+139) w m)
-    (active : Active domain v w pc m) (kind : v 12 = 19)
+    (active : Active domain v w pc m)
     (room : v 10+360 ≤ 2^64) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (sel::bs)) :
@@ -56,7 +55,8 @@ theorem VerifyCode.fetch (code : VerifyCode (loadLinked text 0) policy operand)
     change rv.plus (w 19) 0 = _
     rw [active.reader]
     exact Nat.mod_eq_of_lt (active.stack.fits 11)
-  have frame : Frame domain v args pc m := by
+  have frame : Active domain v args pc m := by
+    refine ⟨?_, active.machine, active.dest, active.kind, active.reader⟩
     unfold args verifyArgs
     iterate 4 refine Frame.put ?_ _ _ (by decide)
     exact active.toFrame
@@ -66,8 +66,7 @@ theorem VerifyCode.fetch (code : VerifyCode (loadLinked text 0) policy operand)
   have ptr := current.trans machine
   have span := dest.trans out
   refine ⟨t, ⟨frame.keep kept ?_, ⟨kept 1 rfl, code.room, selector,
-    by rw [ptr]; exact room, by omega⟩, ptr, span, (kept 8 rfl).trans active.machine,
-    (kept 18 rfl).trans (active.kind.trans kind)⟩, next⟩
+    by rw [ptr]; exact room, by omega⟩, ptr, span⟩, next⟩
   exact fun k lo hi => store_outside _ _ _ _ _ (by omega)
 
 end
