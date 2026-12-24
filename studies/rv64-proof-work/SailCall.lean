@@ -2,7 +2,7 @@ import Checked
 import ReplayImage
 import BatchExecute
 import WalkScan
-import WalkBranch
+import WalkRepeat
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -227,6 +227,14 @@ theorem walk_resume : WalkBatch.Resume code walkStart := by
 
 theorem walk_ranges : WalkBatch.Ranges text walkStart :=
   ⟨replay_image, walk_entry, walk_end, walk_stack, walk_resume, walk_pop⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_count : WalkBatch.CountCode code walkStart := by
+  constructor
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro op w; rfl
 
 end
 
