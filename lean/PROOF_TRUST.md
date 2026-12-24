@@ -232,6 +232,10 @@ The following paths have proofs of execution for their stated inputs.
 * [Full-state replay](sail/WalkExecAllRelease.lean) is a second,
   conditional route to the public comparison. `LinkedBodies` requires
   520-byte register cells and supplies the missing handler proofs.
+  The linked base switch needs 1,728 bytes of address space below
+  the deque frame to avoid stack pointer underflow. The public
+  predicate checks this against the stack address at deque entry.
+  This bound alone does not establish mapping for later accesses.
   [Main induction](sail/WalkExecAllRange.lean) covers every scanned
   frame and [linked control](sail/WalkExecAllHandlers.lean) supplies
   IF and REPEAT entry and return. [Register MOVE](sail/WalkExecAllMove.lean)

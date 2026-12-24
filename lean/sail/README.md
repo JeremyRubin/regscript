@@ -401,7 +401,10 @@ The [public comparison](../CheckSailRelease.lean) has two ways to
 supply `SupportedMain`. The [byte classifier](WalkExecProgramBytes.lean)
 is sufficient for a supported program. For the 520-byte backend,
 `SupportedMain.ofBodies` instead takes [local handler proofs](WalkExecAllRelease.lean).
-This second route is conditional. The remaining hypotheses are ordinary
+This second route requires a deque entry stack pointer of at least
+22,576 + 1,728 bytes for the [base switch](WalkExecAllBase.lean).
+The [linked effect entry](WalkExecAllEffect.lean) preserves the
+reader at the first operand. The remaining hypotheses are ordinary
 Lean arguments, so an axiom audit alone cannot tell you which handlers
 are complete.
 

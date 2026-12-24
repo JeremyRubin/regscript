@@ -2,6 +2,7 @@ import WalkExecAllBodies
 import WalkExecAllOrdinaryBodies
 import WalkExecAllMove
 import VerifierReplay
+import VerifierExecBaseEntry
 import VerifierPushRoute
 import WalkExecAllPush
 
@@ -29,7 +30,7 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
 structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
   push : PushBody e lengths storage effects defs 6361 4184
-  ordinary : OrdinaryBodies e (Cells e lengths storage) effects defs 6361 4964 6065
+  ordinary : OrdinaryBodies e (Cells e lengths storage) effects defs 5192 6361 4964 6065
   special : SpecialBodies e lengths storage effects defs batchId 3453
 
 abbrev releaseMain (domain : Nat → Prop) (v caller : Registers) (pc owner : Nat)
@@ -48,6 +49,7 @@ structure Setup (domain : Nat → Prop) (v caller : Registers) (pc : Nat)
   stack : MoveSpace domain v (caller 11) program.length rodata.length workspace width
   gap : workspace+workspaceSize slots width ≤ v 2-768 ∨ v 2+22576 ≤ workspace
   endPtr : workspace+(4080+15*width) < 2^64
+  room : 1728 ≤ v 2
 
 theorem Setup.args (env : Setup domain v caller pc program workspace slots width initial work) :
     ArgSpace domain v workspace width (caller 11) program.length := by
@@ -90,7 +92,8 @@ theorem Remaining.handlers
     exact PushBody.step bodies.push ctrl rfl linked.control linked.move linked.linked linked.access
       push_route env.stack push
   refine Cells.handlers ctrl linked.control linked.branch meter parsed ⟨?_, ?_⟩
-  · exact fun read => core.step (bodies.ordinary.other rfl linked.packed entry env.stack) read
+  · exact fun read => core.step (bodies.ordinary.other linked.control exec_base_dispatch
+      env.room rfl linked.packed entry env.stack) read
   exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
 

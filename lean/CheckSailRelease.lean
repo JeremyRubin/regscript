@@ -334,19 +334,19 @@ theorem release_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
 
 /-- Local handler obligations for the release memory backend. A proof
     here applies at every cursor, regardless of the execution trace. -/
-def LinkedBodies (width : Nat) (program : List UInt8) (work : CSource.Charge.Work)
+def LinkedBodies (width base : Nat) (program : List UInt8) (work : CSource.Charge.Work)
     (dir : ReleaseControl.Directory) :=
-  width = 520 ∧ ∀ host : ReleaseMachine.Host,
+  width = 520 ∧ 22576+1728 ≤ base ∧ ∀ host : ReleaseMachine.Host,
     WalkBatch.Preflight.Replay.BodyProofs width program work dir
       ((ReleaseInterpreter.effects {host with program}).located dir)
 
 /-- Require a main proof only if the first dispatch can be funded.
     With no ticks left an empty main can succeed, while any nonempty
     main must fail its first dispatch debit. -/
-def FundedMain (width : Nat) (program : List UInt8) (work : CSource.Charge.Work)
+def FundedMain (width base : Nat) (program : List UInt8) (work : CSource.Charge.Work)
     (dir : ReleaseControl.Directory) :=
   ∀ fee, ReleaseDirectory.parse program = some (dir, fee) → fee < work.remaining.toNat →
-    MainRange width dir ∨ LinkedBodies width program work dir
+    MainRange width dir ∨ LinkedBodies width base program work dir
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -370,7 +370,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-768 ∨
       dequeView caller 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
-    (ops : FundedMain width program work dir)
+    (ops : FundedMain width (caller 2) program work dir)
     (remaining : length = pos + stream.length)
     (host : ReleaseMachine.Host) :
     let v := dequeView caller
@@ -391,20 +391,21 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     intro back run
     exact run.finishSources input space header apart decision parsed base counters outer inactive
       (SourceExecution.spent exec_finish walk_debit input.toDequeCaller stop.2)
-  have proof : MainRange width dir ∨ LinkedBodies width program work dir := by
+  have proof : MainRange width dir ∨ LinkedBodies width (caller 2) program work dir := by
     by_cases empty : dir.main = []
     · exact .inl (.sources (by rw [empty]; exact .metered .nil))
     exact ops fee parsed (Nat.lt_of_le_of_ne enough (fun eq => stop ⟨eq, empty⟩))
   have meter : MeteredEffects ((ReleaseInterpreter.effects {host with program}).located dir) :=
     ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
-  rcases proof with range | ⟨resident, bodies⟩
+  rcases proof with range | ⟨resident, room, bodies⟩
   · exact deque_sources entry ram input space header apart stack decision base counters outer
       inactive gap endPtr range remaining ReleaseInterpreter.effects host meter (releaseCopy _ _)
   apply (deque_main entry ram input space header).map
   intro back run
   exact run.finishSources input space header apart decision parsed base counters outer inactive
     (WalkBatch.Preflight.Replay.BodyProofs.sources (services := ReleaseInterpreter.effects)
-      (host := host) ⟨input, space, apart, stack, gap, endPtr⟩ resident decision parsed
+      (host := host) ⟨input, space, apart, stack, gap, endPtr, by have := input.top; omega⟩
+      resident decision parsed
       remaining meter (releaseCopy _ _) (releasePush _ _) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
@@ -595,7 +596,7 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     (gap : p+workspaceSize slots width ≤ dequeView w 2-768 ∨ base+544 ≤ p)
     (endPtr : p+(4080+15*width) < 2^64)
     (supported : ∀ dir, preflightDecision program ⟨entry.spent, entry.remaining⟩ = .inr dir →
-      FundedMain width program ⟨entry.spent, entry.remaining⟩ dir)
+      FundedMain width base program ⟨entry.spent, entry.remaining⟩ dir)
     (remaining : length = pos + stream.length)
     (machine : w 10 = base+64)
     (zero : readLE m 4 (w 10+24) = 0) (calls : readLE m 4 (w 10+28) = 0)
@@ -643,6 +644,7 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
       ReleaseInterpreter.effects host stream
   | inr dir =>
     have ops := supported dir decision
+    rw [← fixed.sp] at ops
     have run := release_sources ready ram input space header apart stack decision origin
       counters outer inactive (by omega) endPtr ops remaining host
     apply Link.ThroughFills.map run
@@ -662,18 +664,18 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
       workSafe extra done
 
 /-- A scan that returns directly needs no main execution witness. -/
-def SupportedMain (width : Nat) (program : List UInt8) (ticks : UInt32) :=
+def SupportedMain (width base : Nat) (program : List UInt8) (ticks : UInt32) :=
   let work := Input.entryWork program.length ticks
-  ∀ dir, preflightDecision program work = .inr dir → FundedMain width program work dir
+  ∀ dir, preflightDecision program work = .inr dir → FundedMain width base program work dir
 
-theorem SupportedMain.ofBytes {width : Nat} {program : List UInt8} {ticks : UInt32}
-    (checked : programBytes width program = true) : SupportedMain width program ticks :=
+theorem SupportedMain.ofBytes {width base : Nat} {program : List UInt8} {ticks : UInt32}
+    (checked : programBytes width program = true) : SupportedMain width base program ticks :=
   fun dir live _ _ _ => .inl (programBytes.sound checked dir live)
 
-theorem SupportedMain.ofBodies {program : List UInt8} {ticks : UInt32}
+theorem SupportedMain.ofBodies {base : Nat} {program : List UInt8} {ticks : UInt32}
     (bodies : ∀ dir, preflightDecision program (Input.entryWork program.length ticks) = .inr dir →
-      LinkedBodies 520 program (Input.entryWork program.length ticks) dir) :
-    SupportedMain 520 program ticks :=
+      LinkedBodies 520 base program (Input.entryWork program.length ticks) dir) :
+    SupportedMain 520 base program ticks :=
   fun dir live _ _ _ => .inr (bodies dir live)
 
 /-- Compare the real pooled entry, including its receipt construction.
@@ -708,7 +710,7 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
     (workSafe : Input.OutsideOutput r p (4080+15*width))
     (run : Input.AfterAuth domain s r m base p wire slots width e.stream.length e.decoded ticks ok)
     (supported : ok = true → Compute.entry e.decoded.length ≤ ticks.toNat →
-      SupportedMain width e.decoded ticks) :
+      SupportedMain width base e.decoded ticks) :
     PooledProgram domain s r m base p slots width wire e ticks ok host := by
   unfold Input.AfterAuth at run
   split at run
@@ -784,7 +786,7 @@ theorem pooled_control {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : 
     (absent : e.annex = none → w 7 = 0)
     (layout : Input.Layout domain base (w 10) wire slots width e.decoded dataAddress rodata m)
     (workSafe : Input.OutsideOutput r (w 10) (4080+15*width))
-    (supported : Compute.entry e.decoded.length ≤ ticks.toNat → SupportedMain width e.decoded ticks) :
+    (supported : Compute.entry e.decoded.length ≤ ticks.toNat → SupportedMain width base e.decoded ticks) :
     let a := Input.authRAM m base w
     Mapped domain 4 (r 15) ∧ (r 16 ≠ 0 → Mapped domain 20 (r 16)) ∧
     CallbackData domain base wire w a e ∧
@@ -899,7 +901,7 @@ theorem pooled_public {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM
     (space : e.admissible ticks = true →
       Input.Layout domain base (r 10) refs.wire slots width e.decoded dataAddress rodata m)
     (supported : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
-      SupportedMain width e.decoded ticks) :
+      SupportedMain width base e.decoded ticks) :
     PooledPublic domain s r m base slots width refs e ticks host := by
   have price : Input.physical e.stream.length (r 14) e.control.length e.annex = e.physical := by
     rw [sent]
