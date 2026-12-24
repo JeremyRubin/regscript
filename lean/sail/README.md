@@ -257,8 +257,8 @@ instructions respectively.
 This path assumes a resident workspace with a null overflow table
 and no external provider. It requires both [caller frames](InputPooled.lean)
 at the deque return, including the saved registers and output pointer.
-The proof has yet to carry those frame conditions from public entry
-through the entire deque call.
+For rejected mains the frame conditions at that return still need
+to be proved from earlier state.
 
 [The four reader embeddings](VerifierLeaf.lean) check the actual
 instruction locations in this link. They let the reader proofs above
@@ -555,6 +555,28 @@ With zero initial activity counters the five fields equal
 debit. The [return through free](WalkExecResultWords.lean) requires
 the host to preserve the machine's 20 receipt bytes in addition to
 the saved stack region. Failure promises no machine receipt.
+
+[`pooled_sources`](../CheckSailRelease.lean) follows **accepted**
+mains in this subset from deque entry to the pooled caller. It
+assumes authentication and the initial program debit have already
+taken place. The [write bounds](WalkExecCallerBytes.lean) exclude
+the mutable machine, the deque stack, the workspace tables and
+any allocated backing. From those bounds the proof recovers the
+[caller frames](InputCaller.lean) and workspace fields needed at
+return. The allocator must keep the two caller frames disjoint
+from new storage. The host must preserve live caller memory over
+`free`. The linked [storage paths](InputPaths.lean) distinguish
+three outcomes.
+
+| Outcome on the resident workspace backend | Public return | Balance |
+| --- | --- | --- |
+| Backing allocation returned null | False | Zero |
+| Workspace error after execution | False | Zero |
+| Successful cleanup with resident or allocated backing | True | Release receipt remaining |
+
+On the last path a supplied output gets the entire release receipt.
+The false paths make no claim about the caller's output bytes.
+The earlier code that clears them is outside this theorem.
 
 [VERIFY](WalkExecVerifyRun.lean) reads a selector with the shared
 [operand reader](SourceOperand.lean). The policy handler charges

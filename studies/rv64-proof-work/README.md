@@ -200,9 +200,11 @@ Both images compare all five [receipt words](../../lean/sail/WalkExecResultWords
 on success for this subset. The proposed transfers locate
 `verify_input` and `rs_workspace_finish`. Lean checks the actual
 pooled and deque call sites and the [resident workspace return](../../lean/sail/InputFinish.lean)
-in each link. The [release specialization](../../lean/CheckSailRelease.lean)
-also checks the pooled publication given the deque result and
-the saved caller frames at the continuation.
+in each link. For an accepted main in this subset the [release
+specialization](../../lean/CheckSailRelease.lean) also carries both
+caller frames from deque entry through the [storage decision](../../lean/sail/InputPaths.lean)
+to the pooled return. A null allocation or workspace error zeroes
+the balance even for an accepted program.
 
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can
