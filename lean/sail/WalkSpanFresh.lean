@@ -39,14 +39,22 @@ private theorem bodyArgs (op : Alu) (w : Registers) (link : Nat) :
   have free : i ≠ 10 ∧ i ≠ 12 := by simp [volatile] at quiet; omega
   simp only [routineSpanArgs, put, ne, free, ↓reduceIte]
 
-theorem BodySpans.borrow (code : BodySpans (loadLinked text 0) site take) (image : Link.Image text)
-    (leaf : Link.Leaf text take rsTakeBytes) (args : TableArgs domain v r)
+structure SpanBounds (domain : Nat → Prop) (v : Registers) (origin len : Nat) : Prop where
+  stack : Mapped domain 10088 (v 2)
+  nonnull : origin ≠ 0
+  endPtr : origin+len < 2^64
+
+theorem LayoutFields.bounds (fields : LayoutFields domain v m program origin addr bytes dir) :
+    SpanBounds domain v origin program.length :=
+  ⟨fields.stack, fields.source.nonnull, fields.endPtr⟩
+
+theorem BodySpans.callReader (code : BodySpans (loadLinked text 0) site take) (image : Link.Image text)
+    (args : TableArgs domain v r)
     (hit : Link.AtPC text domain s fuel (site-48) w m) (index : SpanIndex v r w i j)
-    (length : w 11 = n) (small : i < 255)
-    (reader : ProgramReader v m origin pos program.length)
-    (fields : LayoutFields domain v m program origin addr bytes dir) (valid : pos+n ≤ program.length) :
-    ∃ t a, Link.AtPC text domain s (fuel+6+18+1) (site-54) t a ∧ SpanIndex v r t i j ∧
-      Taken v m a origin pos program.length (row v i) n := by
+    (length : w 11 = n) (small : i < 255) :
+    Link.AtPC text domain s (fuel+6) take (bodyEntry site w) m ∧
+      Restores w (bodyEntry site w) ∧ bodyEntry site w 10 = programReader v ∧
+      bodyEntry site w 11 = n ∧ bodyEntry site w 12 = row v i := by
   have := args.stack.room
   have := args.state
   have := code.room
@@ -63,9 +71,22 @@ theorem BodySpans.borrow (code : BodySpans (loadLinked text 0) site take) (image
   have destEq : rv.plus (w 18) 0 = row v i := by
     rw [index.slot]
     exact Nat.mod_eq_of_lt (by unfold row; omega)
+  exact ⟨call, same, rd.trans pointer, count.trans length, out.trans destEq⟩
+
+theorem BodySpans.borrow (code : BodySpans (loadLinked text 0) site take) (image : Link.Image text)
+    (leaf : Link.Leaf text take rsTakeBytes) (args : TableArgs domain v r)
+    (hit : Link.AtPC text domain s fuel (site-48) w m) (index : SpanIndex v r w i j)
+    (length : w 11 = n) (small : i < 255)
+    (reader : ProgramReader v m origin pos len)
+    (bounds : SpanBounds domain v origin len) (valid : pos+n ≤ len) :
+    ∃ t a, Link.AtPC text domain s (fuel+6+18+1) (site-54) t a ∧ SpanIndex v r t i j ∧
+      Taken v m a origin pos len (row v i) n := by
+  have := args.stack.room
+  have := args.state
+  obtain ⟨call, same, rd, count, out⟩ := code.callReader image args hit index length small
   obtain ⟨t, a, backAt, abi, one, done⟩ :=
-    reader.borrow leaf call (back := site-42) rfl (rd.trans pointer) (count.trans length)
-      (out.trans destEq) fields.stack (by omega) fields.source.nonnull fields.endPtr
+    reader.borrow leaf call (back := site-42) rfl rd count out
+      bounds.stack (by omega) bounds.nonnull bounds.endPtr
       (by unfold row; omega) (by unfold row programReader; omega) valid
   have branch := code.check t
   rw [if_pos (show t 10 ≠ 0 by omega)] at branch

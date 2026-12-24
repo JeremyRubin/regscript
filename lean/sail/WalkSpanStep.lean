@@ -30,26 +30,26 @@ variable {sizes : List Nat} {spans : List Span} {span last : Span} {prior : Opti
 theorem BodySpans.select (code : BodySpans (loadLinked text 0) site take) (image : Link.Image text)
     (leaf : Link.Leaf text take rsTakeBytes) (args : TableArgs domain v r)
     (hit : Link.AtPC text domain s fuel (site-50) w m) (index : SpanIndex v r w i j)
-    (small : i < 255) (reader : ProgramReader v m origin pos program.length)
-    (fields : LayoutFields domain v m program origin addr bytes dir) (length : readLE m 8 (row v i+8) = n)
-    (old : PriorSpan v m origin i prior) (valid : pos+n ≤ program.length)
+    (small : i < 255) (reader : ProgramReader v m origin pos len)
+    (bounds : SpanBounds domain v origin len) (length : readLE m 8 (row v i+8) = n)
+    (old : PriorSpan v m origin i prior) (valid : pos+n ≤ len)
     (chosen : ReleaseDirectory.inheritBody n prior ⟨pos,n⟩ = some span) :
     ∃ cost t a, Link.AtPC text domain s cost (site-54) t a ∧ SpanIndex v r t i j ∧
-      ProgramReader v a origin (pos+n) program.length ∧ HasSpan v a origin i span ∧
+      ProgramReader v a origin (pos+n) len ∧ HasSpan v a origin i span ∧
       SpanChanges v (row v i) a m := by
-  have first := code.width image args hit index small fields.stack length
+  have first := code.width image args hit index small bounds.stack length
   have held := index.set 11 n rfl
   by_cases alias : n = 0
   · rw [alias] at first held chosen ⊢
     rw [if_pos rfl] at first
     obtain ⟨k, rfl, stored⟩ := old span chosen
     obtain ⟨t, a, hit, state, pair, same⟩ :=
-      code.copy image args first held small fields.stack stored
+      code.copy image args first held small bounds.stack stored
     exact ⟨_, _, _, hit, state, reader.alias small same, pair, fun k h _ => same k h⟩
   rw [if_neg alias] at first
   rw [ReleaseDirectory.inheritBody, if_neg alias] at chosen
   cases chosen
-  obtain ⟨t, a, done, state, taken⟩ := code.borrow image leaf args first held rfl small reader fields valid
+  obtain ⟨t, a, done, state, taken⟩ := code.borrow image leaf args first held rfl small reader bounds valid
   exact ⟨_, _, _, done, state, taken.reader, ⟨taken.pointer, taken.size⟩, taken.outside⟩
 
 def spanPC (site count : Nat) := if count = 0 then site-40 else site-50
@@ -83,7 +83,7 @@ theorem BodySpans.run (code : BodySpans (loadLinked text 0) site take) (image : 
     have bound : i < 255 := by omega
     rw [spanPC, List.length_cons, if_neg (Nat.succ_ne_zero _)] at hit
     obtain ⟨_, t, a, ready, held, next, stored, change⟩ :=
-      code.select image leaf args hit index bound reader fields (widths 0 n rfl) old fits chosen
+      code.select image leaf args hit index bound reader fields.bounds (widths 0 n rfl) old fits chosen
     obtain ⟨step, advance⟩ := code.bump image args ready held count
     have after := fields.keep change (.inr ⟨i, bound, rfl⟩) facts
     have previous : PriorSpan v a origin (i+1) (some span) := by
