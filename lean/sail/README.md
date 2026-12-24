@@ -491,6 +491,40 @@ a matching scanner state, mapped constants and separation of stack,
 reader and read-only data. Failure gives no cursor rollback guarantee.
 These results cover scanning. Execution calls `rs_base_op`.
 
+## What does the policy scanner prove?
+
+[`policy_scan.run`](PolicyScan.lean) starts at the linked
+`scan_policy` and returns to its caller for every selector byte.
+The [guard and jump table](PolicyEntry.lean) check 47 signed
+targets in mapped memory. Larger selectors take the default marker
+path. The caller supplies the reader, program and stack mappings,
+including separation of the saved registers from the table.
+
+| Selected format | What the scan consumes after the selector |
+| --- | --- |
+| [Fixed](PolicySkip.lean) | Zero through three bytes |
+| [Literal](PolicyLiteral.lean) | One CompactSize length and its payload |
+| [Curve](PolicyCurve.lean) | A nonzero width and six integers of that width, or zero and a [CompactSize ID](PolicyCurveID.lean) |
+| Marker | No operands |
+
+The [release format](../RegScript/CSourceReleaseFrame.lean) includes
+five word operations. Selectors `2a` and `2b` take zero operands,
+`2c` takes one, and `2d` and `2e` take two. The older
+[flat reference](../RegScript/CPolicyFrame.lean) treats these five
+as markers. The scanner theorem uses the release format.
+
+The [three call sites](WalkPolicyCall.lean) check their arguments,
+result branches and stack effects. The [selector reads](WalkPolicyKind.lean)
+cover both stack slots. The packed POLICY dispatcher also has separate
+paths for slices, products, banks and reserved selectors.
+
+[`walk_effect.preflight walk_headers`](WalkEffectScan.lean) covers
+the eleven packed control headers left after REPEAT, IF and the three
+batch headers. The [mask and table](WalkEffect.lean) select eight
+assigned effects and three markers. A packed effect gets its selector
+from the header, so the [shared frame rule](../RegScript/CSource/Header/EffectFrame.lean)
+removes that implicit byte when computing the next PC.
+
 ## What does one REPEAT step prove?
 
 [The shared dispatch](WalkCommon.lean) sends byte `50` to the

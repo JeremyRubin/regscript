@@ -245,6 +245,15 @@ The following paths have proofs of execution for their stated inputs.
   preflight contract. Both branches check CompactSize before using
   the decoded ID or literal length. They do not resolve a constant
   value. These scans do not evaluate operands or run `rs_base_op`.
+* [The linked policy scanner](sail/PolicyScan.lean) covers all
+  selector bytes from callee entry through return, given the mapped
+  inputs and protected jump table. It uses the [release formats](RegScript/CSourceReleaseFrame.lean)
+  for the five word operations. [The call sites](sail/WalkPolicyCall.lean)
+  check the arguments and status handling. [Packed effects](sail/WalkEffectScan.lean)
+  additionally connect the two guards, reserved mask and byte table
+  to a preflight step. The [common frame proof](RegScript/CSource/Header/EffectFrame.lean)
+  accounts for the implicit selector. These theorems concern framing.
+  The caller's separate POLICY routes and execution have their own obligations.
 * For a live REPEAT, [preflight](sail/WalkLoopScan.lean) checks
   both scanner transitions, given a valid scan state and the
   release physical reader in packed mode. [Execution](sail/WalkLoopRun.lean)

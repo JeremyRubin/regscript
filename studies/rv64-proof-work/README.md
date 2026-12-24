@@ -77,6 +77,11 @@ check both CompactSize calls and distinguish literals from escaped
 IDs. The [successor](../../lean/sail/WalkOperand.lean) includes the
 exact remaining wire range and continuation stack.
 
+Both links check the [policy scanner](../../lean/sail/PolicyScan.lean)
+for all 256 selectors, including its 47 jump-table targets, CompactSize
+calls and fixed spans. The [packed effect proof](../../lean/sail/WalkEffectScan.lean)
+also checks the caller's mask, kind table and implicit selector byte.
+
 Both links check a full REPEAT step, including the two linked
 byte calls and the shared return. [Preflight](../../lean/sail/WalkLoopScan.lean)
 uses one visit. [Execution](../../lean/sail/WalkLoopRun.lean) checks
