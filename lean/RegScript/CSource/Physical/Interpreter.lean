@@ -15,6 +15,9 @@ def effects (host : Host) : ReleaseControl.Effects (Machine ctx) where
   source ords sel := (source ords.head? sel).run
   write d v := mutate (write d v).run
   peek id age s := ((peek id age).run s).map Prod.fst
+  move selector n := (moveCursor selector n).run
+  restore mask saved result :=
+    {result with cells := ResidentRegisters.File.restore mask saved.cells result.cells}
   ordinary := ordinary host
   bank ords dst kind id age := mutate (bank ords.head? dst kind id age).run
 
@@ -49,5 +52,10 @@ theorem projects (host : Host) :
     change (ordinary host os off h args s).map view = ReleaseMachine.ordinary host os off h args (view s)
     rw [← ReleaseMachine.sourceOrdinary_eq]
     exact ordinary_eq host os off h args s
+  · intro selector n s
+    exact (moveCursor selector n).correct s
+  · intro mask saved result
+    simp only [view,effects,ResidentRegisters.File.restore_view]
+    rfl
 
 end RegScript.CSource.Physical
