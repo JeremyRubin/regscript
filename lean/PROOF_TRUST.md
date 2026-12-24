@@ -347,11 +347,13 @@ The following paths have proofs of execution for their stated inputs.
   requirement on dead slots. The proof carries both views through
   a successful branch and follows missing values to cleanup.
 * [`release_sources`](CheckSailRelease.lean) checks a complete
-  main of reserved pairs, IF and REPEAT, including missing or
+  main of reserved pairs, IF, REPEAT and VERIFY, including missing or
   invalid conditions and zero-width loops. A [byte check](sail/WalkExecControlBytes.lean)
   suffices to produce the range witness for that subset. Its
-  soundness is proved for every source function. The verifier proof derives
-  the [initial rows](sail/WalkExecBankRows.lean) from preflight
+  soundness is proved for every source function. [VERIFY](sail/WalkExecVerifyInstruction.lean)
+  checks the shared operand reader and truth test. The proof separates
+  each live source from both meter stores and derives the
+  [initial rows](sail/WalkExecBankRows.lean) from preflight
   and the bank plan, including the implicit empty queue. The
   [allocator contract](sail/WalkExecBankAllocate.lean) requires
   fresh space disjoint from workspace, stack, machine, constants

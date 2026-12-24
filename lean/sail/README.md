@@ -522,13 +522,28 @@ live. A fixed-width array contains zero-filled values. A variable
 array contains empty values. Other queues and registers start empty.
 
 The [range proof](WalkExecSourceRange.lean) carries the views across
-RES1, RES2, IF and REPEAT. An eight-byte fixed array can supply a
+RES1, RES2, IF, REPEAT and VERIFY. An eight-byte fixed array can supply a
 false condition. An empty register, missing element or zero-width
 loop rejects execution. The [linked proof](WalkExecRejectExecute.lean)
 and [release replay](WalkExecRejectReplay.lean) agree even if the
 budget runs out before the error. On loop exit the proof checks
 the activation byte, so an ordinal of zero cannot by itself authorize
 another loop-relative read. General bank and register writes remain open.
+
+[VERIFY](WalkExecVerifyRun.lean) reads a selector with the shared
+[operand reader](SourceOperand.lean). The policy handler charges
+`ceil(length / 8)` after the dispatch charge. Its [truth
+test](ExecPolicyTruth.lean) accepts any span containing a nonzero
+byte, including a final `0x80`. An empty or all-zero value fails.
+The [memory proof](ExecPolicyVerifyCharge.lean) checks that updating
+the two work counters cannot change the bytes being tested.
+
+The [VERIFY example](WalkExecVerifyExamples.lean) loops 256 times.
+IF selects literal one when the ordinal is zero and the ordinal
+itself on every later visit. The loop header costs two work units.
+Each visit costs one for IF and two for VERIFY. The proof checks
+**770 work units and 513 dispatches**. It also checks a failure
+after a successful VERIFY and one outside the loop.
 
 For this instruction subset, pass `.ofBytes (by decide +kernel)` as
 the `SourceRange` argument. The [byte check](WalkExecControlBytes.lean)
