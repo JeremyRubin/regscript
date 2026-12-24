@@ -1,8 +1,8 @@
-import WalkExecMoveLiteral
+import WalkExecMoveSpace
 import WalkExecVerifyMemory
 import WalkExecCallHeader
 
-/-! The literal selector advances the policy reader before the fee
+/-! The source selector advances the policy reader before the fee
   test. Both returns preserve the walker's spills. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
@@ -21,23 +21,22 @@ variable {caller : Registers} {bytes : List Nat} {site owner count workspace slo
   {origin size romSize operand source writer cell : Nat} {program : List UInt8} {work : Work}
   {calls : UInt32} {cur : Suspended} {fs : List Suspended} {sel : UInt8}
 
-theorem MoveCall.literalMeter (call : MoveCall domain w t (site+214) start b a)
+theorem MoveCall.meter (call : MoveCall domain w t (site+214) start b a)
     (frame : WalkCaller domain v w t caller pc a site owner)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (state : ExecutionState domain v a (caller 11) program count 0x1b078 bytes work calls
       (cur.afterId program) fs)
-    (head : cur.rest program = 0x15::sel::bs) :
-    let p := 0x1b2bc + (sel.toNat-16)
-    let span := PolicyOp.Move.spanRAM t (PolicyOp.verifyRAM t cur.len (sel::bs) a) p 1
-    let z := PolicyOp.Move.charged t a cur.len (sel::bs) work p 1
+    (head : cur.rest program = 0x15::sel::bs) (p n : Nat) :
+    let span := PolicyOp.Move.spanRAM t (PolicyOp.verifyRAM t cur.len (sel::bs) a) p n
+    let z := PolicyOp.Move.charged t a cur.len (sel::bs) work p n
     let after := (cur.afterId program).afterId program
     PolicyRead v span a ∧
       ExecutionState domain v span (caller 11) program count 0x1b078 bytes work calls after fs ∧
       ReadStep v z a ∧ WalkSpills v z a ∧
       ExecutionState domain v z (caller 11) program count 0x1b078 bytes
-        (bodyCost work 1) calls after fs := by
-  intro p span z after
+        (bodyCost work (VM.units n)) calls after fs := by
+  intro span z after
   have := space.room
   have := space.wire
   have := space.rom
@@ -65,7 +64,7 @@ theorem MoveCall.literalMeter (call : MoveCall domain w t (site+214) start b a)
     rw [store_outside _ _ _ _ _ (by omega), store_outside _ _ _ _ _ (by omega)]
     rfl
   obtain ⟨writes, read⟩ := common.verifyRead entry scratch state (Suspended.rest_after head) saved
-  exact ⟨writes, read, common.verifyMeter (next := bodyCost work 1) entry writes read⟩
+  exact ⟨writes, read, common.verifyMeter (next := bodyCost work (VM.units n)) entry writes read⟩
 
 end
 

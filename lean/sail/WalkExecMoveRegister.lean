@@ -1,4 +1,5 @@
 import PolicyDataRegisterSource
+import WalkExecAssignValue
 import WalkExecMoveSpace
 import WalkExecBranchRegister
 
@@ -49,10 +50,9 @@ theorem RegisterView.moveSource (regs : RegisterView v m workspace width file)
   unfold CellWrite.residentPtr at lo hi
   exact arena.mapped k (by omega) (by unfold workspaceSize; omega)
 
-def MoveRegisterResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (t : Registers)
+def MoveResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (t : Registers)
     (start : Nat) (a : RAM) (len workspace width : Nat) (work : Work)
-    (sel : UInt8) (bs xs : List UInt8) :=
-  let ptr := CellWrite.residentPtr workspace width sel.toNat
+    (sel : UInt8) (bs xs : List UInt8) (ptr : Nat) :=
   if work.remaining.toNat < VM.units xs.length then
     PolicyOp.Answer text domain s t (start+538)
       (PolicyOp.Move.spanRAM t (PolicyOp.verifyRAM t len (sel::bs) a) ptr xs.length) false
@@ -62,7 +62,7 @@ def MoveRegisterResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (t : 
     Link.ThroughMoves text domain (PolicyOp.Move.Copied text domain t (start+538) final
       (workspace+2016+2*t 13) (CellWrite.residentPtr workspace width (t 13)) xs) s
 
-theorem Instruction.moveRegister
+theorem Instruction.moveValue {xs : Bytes}
     (step : Instruction text domain s v w caller pc m site start owner program count 0x1b078 bytes
       work calls cur fs b (0x15::sel::bs))
     (code : MoveCode text start byte policy)
@@ -76,15 +76,13 @@ theorem Instruction.moveRegister
     (head : cur.rest program = 0x15::sel::bs)
     (family : b.toNat / 16 = 11) (small : b.toNat % 16 < 15)
     (ordinary : ordinarySlot v m (b.toNat % 16))
-    (valid : sel.toNat < 15) (clean : ordinarySlot v m sel.toNat) :
+    (clear : readLE m 2 (v 2+10056) = 0) (value : AssignValue file sel xs) :
     ∃ t a, WalkCaller domain v w t caller pc a site owner ∧
       MoveCall domain w t (site+214) start b a ∧ VisitWrites v a m ∧
       ExecutionState domain v a (caller 11) program count 0x1b078 bytes work calls
         (cur.afterId program) fs ∧
-      OperandReader (t 11) (caller 11+cur.first) cur.len a (sel::bs) ∧
-      PolicyOp.Stack domain t (start+538) ∧
-      MoveRegisterResult text domain s t start a cur.len workspace width work sel bs
-        (file ⟨sel.toNat, valid⟩) := by
+      xs.length ≤ width ∧ ∃ ptr,
+      MoveResult text domain s t start a cur.len workspace width work sel bs xs ptr := by
   obtain ⟨abi, input⟩ := step.call.active step.args entry step.state.driver
   rw [head] at input
   obtain ⟨_, t, a, same, data, call, hit⟩ := code.readKind step.hit abi step.call.execute
@@ -117,8 +115,7 @@ theorem Instruction.moveRegister
       read_same _ _ fun k lo hi => writes k (by omega) (by omega)
     unfold ordinarySlot
     rw [mask]
-    exact clean
-  have src := current.view.moveSource entry arena endPtr valid clean'
+    simp [clear]
   rw [← call.reader] at data
   have := call.reader
   have := call.machine.trans step.call.machine
@@ -131,10 +128,23 @@ theorem Instruction.moveRegister
   have := space.room
   have := space.wire
   have := space.rom
-  exact ⟨t, a, frame, call, writes, state, data, stack,
-    linked.register registers hit stack call.kind machine (by rw [call.reader]; exact abi.header)
+  refine ⟨t, a, frame, call, writes, state, ?_⟩
+  cases value with
+  | literal lo hi =>
+    refine ⟨arena.widthBound.1, 0x1b2bc + (sel.toNat-16), ?_⟩
+    have result := linked.literal hit stack call.kind machine (by rw [call.reader]; exact abi.header)
       (by omega) (by omega) abi.program data (by omega) state.rom.toRodata (by omega)
-      resident (by rw [call.dst]; exact small) (by rw [call.dst]; exact ordinary) src⟩
+      lo hi resident (by rw [call.dst]; exact small) (by rw [call.dst]; exact ordinary)
+    simp only [MoveResult, List.length_cons, List.length_nil, VM.units,
+      show (0+1+7)/8 = 1 by decide, Nat.lt_one_iff]
+    exact result
+  | register valid known _ =>
+    subst xs
+    have src := current.view.moveSource entry arena endPtr valid clean'
+    exact ⟨src.fits, CellWrite.residentPtr workspace width sel.toNat,
+      linked.register registers hit stack call.kind machine (by rw [call.reader]; exact abi.header)
+        (by omega) (by omega) abi.program data (by omega) state.rom.toRodata (by omega)
+        resident (by rw [call.dst]; exact small) (by rw [call.dst]; exact ordinary) src⟩
 
 end
 

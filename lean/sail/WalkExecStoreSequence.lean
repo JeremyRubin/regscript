@@ -37,13 +37,15 @@ theorem StoreWrites.preserve (writes : StoreWrites v workspace width a m)
   exact (read_same _ _ fun k lo hi =>
     writes k (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans clear
 
-theorem Assigns.execute
-    (seq : Assigns bs tail file final n)
+theorem Assigns.execute {price : Nat}
+    (seq : Assigns bs tail file final price n)
     (before : AtRange text domain s v caller pc site start owner program count 0x1b078 bytes
       cur [] [] [] m work calls)
     (code : ControlCode text bytes 0x1b078 site start l policy take reader)
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
+    (registers : SourceOp.RegisterCode (loadLinked text 0) source)
+    (endPtr : workspace+(4080+15*width) < 2^64)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (arena : ArenaSpace domain v workspace slots width)
@@ -53,20 +55,20 @@ theorem Assigns.execute
     (clear : readLE m 2 (v 2+10056) = 0)
     (head : cur.rest program = bs) :
     Link.ThroughMoves text domain (fun back => ∃ z, StoreWrites v workspace width z m ∧
-      if work.remaining.toNat < 2*n then ThroughFree text domain back v caller pc z site owner false
+      if work.remaining.toNat < price then ThroughFree text domain back v caller pc z site owner false
       else ∃ f : Suspended, f.rest program = tail ∧
         AtRange text domain back v caller pc site start owner program count 0x1b078 bytes
-          f [] [] [] z (bodyCost work (2*n)) (calls+n.toUInt32) ∧
+          f [] [] [] z (bodyCost work price) (calls+n.toUInt32) ∧
         CallRegisters v z workspace width final ∧ Inactive v z []) s := by
   induction seq generalizing s cur m work calls with
   | done =>
     apply Link.ThroughMoves.done
     refine ⟨m, (RangeWrites.refl v m).store, ?_⟩
-    simp only [Nat.mul_zero, Nat.not_lt_zero, ↓reduceIte]
+    simp only [Nat.not_lt_zero, ↓reduceIte]
     exact ⟨cur, head, by simpa [bodyCost] using before, regs, idle⟩
-  | @step b sel bs tail file final n family dst lo hi rest ih =>
-    have run := before.assign code move linked entry space arena gap apart (by simp) regs idle
-      family dst (by simp [ordinarySlot, clear]) lo hi head
+  | @step b sel bs tail file final xs price n family dst value rest ih =>
+    have run := before.assign code move linked registers endPtr entry space arena gap apart (by simp) regs idle
+      family dst (by simp [ordinarySlot, clear]) clear value head
     split at run
     · rename_i short
       obtain ⟨z, writes, done⟩ := run
@@ -79,14 +81,15 @@ theorem Assigns.execute
     apply more.map
     rintro cpu ⟨z, same, done⟩
     refine ⟨z, same.trans writes, ?_⟩
-    have fits : (bodyCost work 2).remaining.toNat < 2*n ↔ work.remaining.toNat < 2*(n+1) := by
+    have fits : (bodyCost work (1+VM.units xs.length)).remaining.toNat < price ↔
+        work.remaining.toNat < 1+VM.units xs.length+price := by
       rw [bodyCost.remaining (by omega)]
       omega
     have tick : (n+1).toUInt32 = 1+n.toUInt32 := by
       rw [Nat.add_comm]
       exact UInt32.ofNat_add _ _
     rw [tick, ← UInt32.add_assoc]
-    simp only [fits, bodyCost.add, show 2+2*n = 2*(n+1) by omega] at done
+    simp only [fits, bodyCost.add] at done
     exact done
 
 end

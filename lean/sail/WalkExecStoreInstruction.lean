@@ -2,11 +2,11 @@ import WalkExecStoreRegisters
 import WalkExecStoreState
 import WalkExecStoreWrites
 import WalkExecMoveMeter
-import WalkExecMoveLiteral
-import WalkExecAssignReplay
+import WalkExecMoveRegister
+import WalkExecCopyReplay
 import WalkExecBranchRegister
 
-/-! Resume the walker after a literal MOVE. Insufficient balance
+/-! Resume the walker after a resident MOVE. Insufficient balance
   returns through cleanup before the cell copy is reached. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
@@ -36,12 +36,14 @@ theorem ReadStep.ordinary (same : ReadStep v a m) (entry : DequeCaller domain v 
     (fun k lo hi => same k (by omega) (by omega) (by omega))]
   exact ordinary
 
-theorem Instruction.store
+theorem Instruction.store {xs : Bytes}
     (step : Instruction text domain s v w caller pc m site start owner program count 0x1b078 bytes
       work calls cur fs b (0x15::sel::bs))
     (code : ControlCode text bytes 0x1b078 site start l policy take reader)
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
+    (registers : SourceOp.RegisterCode (loadLinked text 0) source)
+    (endPtr : workspace+(4080+15*width) < 2^64)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (arena : ArenaSpace domain v workspace slots width)
@@ -51,18 +53,18 @@ theorem Instruction.store
     (regs : CallRegisters v m workspace width file) (idle : Inactive v m ids)
     (family : b.toNat / 16 = 11) (small : b.toNat % 16 < 15)
     (ordinary : ordinarySlot v m (b.toNat % 16))
-    (lo : 16 ≤ sel.toNat) (hi : sel.toNat < 32)
+    (clear : readLE m 2 (v 2+10056) = 0) (value : AssignValue file sel xs)
     (live : LiveFrames v m cur frames ids)
     (head : cur.rest program = 0x15::sel::bs) :
-    if work.remaining.toNat = 0 then FailedRange text domain s v caller pc m site owner
+    if work.remaining.toNat < VM.units xs.length then FailedRange text domain s v caller pc m site owner
     else Link.ThroughMoves text domain (fun back => ∃ z,
       StoreWrites v workspace width z m ∧
       AtRange text domain back v caller pc site start owner program count 0x1b078 bytes
-        ((cur.afterId program).afterId program) fs frames ids z (bodyCost work 1) calls ∧
-      CallRegisters v z workspace width (assignFile file b sel) ∧ Inactive v z ids) s := by
-  obtain ⟨t, a, frame, call, kind, state, _, _, result⟩ := step.moveLiteral move linked
-    entry space arena regs.fields head family small ordinary lo hi
-  obtain ⟨writes, _, paid, spills, charged⟩ := call.literalMeter frame entry space state head
+        ((cur.afterId program).afterId program) fs frames ids z (bodyCost work (VM.units xs.length)) calls ∧
+      CallRegisters v z workspace width (copyFile file b xs) ∧ Inactive v z ids) s := by
+  obtain ⟨t, a, frame, call, kind, state, fits, p, result⟩ := step.moveValue move linked
+    registers entry space arena regs endPtr head family small ordinary clear value
+  obtain ⟨writes, _, paid, spills, charged⟩ := call.meter frame entry space state head p xs.length
   simp only [MoveResult] at result
   split
   · rename_i empty
@@ -79,11 +81,10 @@ theorem Instruction.store
   have := space.room
   unfold PolicyOp.base at sp
   rw [call.dst] at run
-  let p := 0x1b2bc + (sel.toNat-16)
-  let z := PolicyOp.Move.charged t a cur.len (sel::bs) work p 1
-  let out := CellWrite.residentRAM (CellWrite.saved u z) workspace width (b.toNat % 16) p 1
+  let z := PolicyOp.Move.charged t a cur.len (sel::bs) work p xs.length
+  let out := CellWrite.residentRAM (CellWrite.saved u z) workspace width (b.toNat % 16) p xs.length
   have cellWrites : CellWrites v workspace width (b.toNat % 16) out z :=
-    .resident space.room (by omega) arena.widthBound.1
+    .resident space.room (by omega) fits
   have read : ReadStep v z m := fun k stack pos fee =>
     (paid k stack pos fee).trans (kind k (by omega) pos)
   have saved : WalkSpills v out a := fun k h =>
@@ -100,7 +101,7 @@ theorem Instruction.store
   refine ⟨out, (cellWrites.store small).trans read.range.store,
     ⟨loop.nested code.driver entry done deep, frames'⟩, ?_, idle'⟩
   exact cellWrites.registers small arena space entry old (read.ordinary entry ordinary)
-    arena.widthBound.1 copied.length copied.bytes
+    fits copied.length copied.bytes
 
 end
 

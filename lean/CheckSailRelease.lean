@@ -218,9 +218,9 @@ theorem release_short_call {domain : Nat → Prop} {caller : Registers} {s : Cpu
   exact run.map fun _ ⟨a, _, _, paths⟩ =>
     ⟨a, paths.reject funded exec_finish walk_debit input.toDequeCaller positiveBody exhausted⟩
 
-theorem releaseAssign (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
-    AssignEffects ((ReleaseInterpreter.effects host).located dir) := by
-  intro ords pos b sel st family dst lo hi clean
+theorem releaseCopy (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    CopyEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos b sel value st family dst read fits clean
   change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [0x15,sel] st = _
   rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
     if_pos (show (ReleaseMachine.family b).val = 11 from family)]
@@ -231,16 +231,12 @@ theorem releaseAssign (host : ReleaseMachine.Host) (dir : ReleaseControl.Directo
       ReleaseMachine.write (b.toNat % 16) xs : ReleaseMachine.Op Unit) {st with code := []}
     guard u.code.isEmpty
     return u) = _
-  have literal (s : ReleaseMachine.State) :
-      ReleaseMachine.source ords.head? sel s = some ([(sel.toNat-16).toUInt8], s) := by
-    simp [ReleaseMachine.source, lo, hi, show ¬sel.toNat < 15 by omega]
-    rfl
-  simp only [bind, StateT.bind, literal, Option.bind_some, ReleaseMachine.debit]
-  by_cases enough : 1 ≤ st.remaining <;>
-    simp [VM.units, enough, ReleaseMachine.write, dst, Nat.ne_of_lt dst, guard, pure,
+  simp only [bind, StateT.bind, SourceOp.value.release, read, Option.map_some,
+    Option.bind_some, ReleaseMachine.debit]
+  by_cases enough : VM.units value.length ≤ st.remaining <;>
+    simp [enough, ReleaseMachine.write, dst, Nat.ne_of_lt dst, fits, guard, pure,
       meteredCost, clean]
   rfl
-
 private theorem releaseVerify (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     VerifyEffects ((ReleaseInterpreter.effects host).located dir) := by
   intro ords pos sel st clean
@@ -385,7 +381,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
   exact deque_sources entry ram input space header apart stack decision base counters outer
     inactive gap endPtr range remaining ReleaseInterpreter.effects host
     ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
-    (releaseAssign _ _)
+    (releaseCopy _ _)
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=

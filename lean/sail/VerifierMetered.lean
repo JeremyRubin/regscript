@@ -78,7 +78,7 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)
     (model : MeteredEffects ((services {host with program}).located dir))
-    (assign : AssignEffects ((services {host with program}).located dir)) :
+    (assign : CopyEffects ((services {host with program}).located dir)) :
     let v := dequeView caller
     Link.ThroughFills text domain (fun back =>
       ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
@@ -101,7 +101,7 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
   obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
   exact run.finishSources input space header apart decision parsed base counters outer inactive
     (SourceExecution.assigns input.toDequeCaller space apart decision parsed enough gap endPtr
-      ops remaining model assign code linked blocks exec_move policy_move_linked stack)
+      ops remaining model assign code linked blocks exec_move policy_move_linked source_registers stack)
 
 run_cmd auditExecution (allowPlatform := true)
 

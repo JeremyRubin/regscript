@@ -3,7 +3,7 @@ import WalkExecMainRange
 import WalkExecStoreSequence
 import WalkExecAssignListMain
 
-/-! Relate a prefix of literal MOVEs and the subsequent source range
+/-! Relate a prefix of resident MOVEs and the subsequent source range
   to the release interpreter, including insufficient work at either
   debit and a false condition on the new value. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
@@ -47,20 +47,21 @@ theorem SourceExecution.assigns
     (range : MainRange dir)
     (remaining : length = pos + stream.length)
     (model : MeteredEffects ((services {host with program}).located dir))
-    (effect : AssignEffects ((services {host with program}).located dir))
+    (effect : CopyEffects ((services {host with program}).located dir))
     (code : ControlCode text bytes 0x1b078 site start l policy take reader)
     (linked : BranchCode text bytes 0x1b078 start reader)
     (blocks : VerifyBlocks text bytes 0x1b078 policy)
     (move : MoveCode text start byte policy)
     (literal : PolicyOp.Move.Linked text bytes policy operand source writer cell)
+    (registers : SourceOp.RegisterCode (loadLinked text 0) source)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width) :
     SourceExecution text domain v caller pc site start program dir 0x1b078 bytes
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace width length pos initial
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
         work.remaining.toNat) := by
   intro s a owner lengths storage before regs clear banks counters idle hash kept
-  obtain ⟨bs, file, n, seq, ops⟩ := range
-  have run := seq.execute before code move literal entry space arena gap apart
+  obtain ⟨bs, file, price, n, seq, ops⟩ := range
+  have run := seq.execute before code move literal registers endPtr entry space arena gap apart
     regs (fun _ => idle) clear (mainReader.unread parsed)
   apply run.map
   rintro back ⟨z, writes, result⟩
