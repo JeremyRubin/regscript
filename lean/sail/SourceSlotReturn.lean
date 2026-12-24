@@ -22,20 +22,26 @@ def Found (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
   ∃ fuel w, Preserved v w ∧ w 13 = v 12 ∧ w 11 = p ∧ w 10 = len ∧
     Link.AtPC text domain s fuel (source+151) w m
 
-theorem Found.finish (found : Found text domain s v source p bs.length m)
+theorem Found.returned (found : Found text domain s v source p len m)
     (code : SlotCode (loadLinked text 0) source) (image : Link.Image text)
-    (abi : Args v pc sel) (input : Borrow domain m p bs)
-    (safe : p+bs.length ≤ v 12 ∨ v 12+16 ≤ p)
-    (clear : MeterClear (v 10) p bs.length) :
-    Reads text domain s v pc m (some bs) := by
+    (abi : Args v pc sel) :
+    Back text domain s v pc 1 (output v p len m) := by
   obtain ⟨fuel, w, saved, dest, ptr, len, hit⟩ := found
   have := abi.room
-  refine ⟨p, ⟨fuel+4, put w 10 1, saved.trans (.put_reg _ _ _ rfl), rfl, ?_⟩, input.stored safe, clear⟩
+  refine ⟨fuel+4, put w 10 1, saved.trans (.put_reg _ _ _ rfl), rfl, ?_⟩
   apply hit.then_segment image (by decide)
   rw [code.write, abi.target saved, dispatch_zero, dest,
     show rv.plus (v 12) 0 = v 12 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 12) 8 = v 12+8 from Nat.mod_eq_of_lt (by omega)]
   exact Link.Reaches.store ptr (Link.Reaches.store len (Link.Reaches.tail _ _ _ _))
+
+theorem Found.finish (found : Found text domain s v source p bs.length m)
+    (code : SlotCode (loadLinked text 0) source) (image : Link.Image text)
+    (abi : Args v pc sel) (input : Borrow domain m p bs)
+    (safe : p+bs.length ≤ v 12 ∨ v 12+16 ≤ p)
+    (clear : MeterClear (v 10) p bs.length) :
+    Reads text domain s v pc m (some bs) :=
+  ⟨p, found.returned code image abi, input.stored safe, clear⟩
 
 theorem SlotCode.defaultLength (code : SlotCode (loadLinked text 0) source)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (source+108) w m)
