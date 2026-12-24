@@ -252,8 +252,17 @@ The following paths have proofs of execution for their stated inputs.
   check the arguments and status handling. [Packed effects](sail/WalkEffectScan.lean)
   additionally connect the two guards, reserved mask and byte table
   to a preflight step. The [common frame proof](RegScript/CSource/Header/EffectFrame.lean)
-  accounts for the implicit selector. These theorems concern framing.
-  The caller's separate POLICY routes and execution have their own obligations.
+  accounts for the implicit selector.
+* [Packed POLICY preflight](sail/WalkPolicyScan.lean) starts at
+  `walk_step` and covers every selector, including a missing byte.
+  [Long slices](sail/WalkLongScan.lean) require non-null program
+  data. The caller supplies a non-null deque pointer, its cursor
+  count of at most 255 and [mapped bank bytes](sail/WalkBankCursor.lean)
+  matching the directory. These fields must survive stack and reader
+  writes. The [cursor check](sail/WalkBankLookup.lean) compares the
+  selected bank before returning. Scan mode bypasses the age arena.
+  This obligation covers one framing step. Constructing the directory
+  and executing the selected operation are separate proof obligations.
 * For a live REPEAT, [preflight](sail/WalkLoopScan.lean) checks
   both scanner transitions, given a valid scan state and the
   release physical reader in packed mode. [Execution](sail/WalkLoopRun.lean)

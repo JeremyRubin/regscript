@@ -81,6 +81,12 @@ Both links check the [policy scanner](../../lean/sail/PolicyScan.lean)
 for all 256 selectors, including its 47 jump-table targets, CompactSize
 calls and fixed spans. The [packed effect proof](../../lean/sail/WalkEffectScan.lean)
 also checks the caller's mask, kind table and implicit selector byte.
+[Packed POLICY](../../lean/sail/WalkPolicyScan.lean) follows the
+dispatcher through its return for all selectors. The bank scanner
+moves relative to `walk_step` between these links. `bankSite` uses
+a proposed destination. [The entry proof](../../lean/sail/WalkBankCode.lean)
+checks the actual call pair, and separate instruction checks cover
+the body, its reader calls and the return from `rs_cursor`.
 
 Both links check a full REPEAT step, including the two linked
 byte calls and the shared return. [Preflight](../../lean/sail/WalkLoopScan.lean)

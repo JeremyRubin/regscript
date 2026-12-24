@@ -515,8 +515,28 @@ as markers. The scanner theorem uses the release format.
 
 The [three call sites](WalkPolicyCall.lean) check their arguments,
 result branches and stack effects. The [selector reads](WalkPolicyKind.lean)
-cover both stack slots. The packed POLICY dispatcher also has separate
-paths for slices, products, banks and reserved selectors.
+cover both stack slots.
+
+[`walk_policy.preflight walk_headers`](WalkPolicyScan.lean) starts
+at `walk_step` for packed headers `b0` through `bf`. It checks a missing
+selector and [all 256 selector values](WalkPolicySwitch.lean).
+A continuing scan returns the exact remaining input and stack.
+
+| Selector in hex | Route before the shared scanner |
+| --- | --- |
+| `00`, `16`, `17` | [Scalar and program slices](WalkLongScan.lean) borrow four bytes and test minimality |
+| `0c`, `b0` through `bf` | [Products](WalkPolicyProduct.lean) skip five or two bytes |
+| `40` through `a6` | [Bank operations](WalkBankScan.lean) reject destination 15 and check any ID and age |
+| Remaining values | [Reserved markers or shared scanner](WalkPolicyPhysical.lean) |
+
+The caller supplies a non-null program and deque pointer and a
+[mapped count and bank table](WalkBankCursor.lean) matching the
+directory, protected from stack and cursor writes. A cursor age
+reads [two canonical ULEB32s](WalkBankRelative.lean). The selector
+must be nonzero and the bank at slot `(selector - 1) / 2` must
+match the requested ID. Scan mode passes a null age output, so this
+proof needs no mutable age array. It proves framing through the
+return to the caller. Execution has separate obligations.
 
 [`walk_effect.preflight walk_headers`](WalkEffectScan.lean) covers
 the eleven packed control headers left after REPEAT, IF and the three
