@@ -18,7 +18,7 @@ import WalkLongScan
 import WalkBankScan
 import WalkIfScan
 import WalkSpanReject
-import WalkExecNoWork
+import WalkExecRoute
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -1340,6 +1340,34 @@ theorem deque_no_work {domain : Nat → Prop} {caller : Registers} {s : Cpu}
   (deque_main entry ram input space data).map
     (fun _ run => run.noWork exec_finish walk_debit input space separate decision nonempty cost
       services debit host stream)
+
+open WalkBatch.Preflight in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_dispatch {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width : Nat} {program : List UInt8}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
+    {b : UInt8} {bs : List UInt8} {cost : Nat} {calls : UInt32}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (data : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir) (head : dir.main = b::bs)
+    (parsed : ReleaseDirectory.parse program = some (dir,cost)) (funded : cost < work.remaining.toNat)
+    (initial : readLE m 4 (dequeView caller 10+24) = calls.toNat) :
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites (dequeView caller) a (arenaReference (dequeView caller) caller m program work) ∧
+        RuntimeDirectory domain (dequeView caller) a program (caller 11) dataAddress rodata dir ∧
+        (∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir =
+          some (ReleaseControl.Definitions.ready defs) → Recorded (dequeView caller) 0 a defs) ∧
+        DispatchPaths text domain back (dequeView caller) caller pc a routineScanSite walkStart
+          workspace slots width dir program.length dataAddress rodata.length b bs
+          (WalkBatch.bodyCost work cost) calls) s :=
+  (deque_main entry ram input space data).map
+    (fun _ run => run.funded walk_headers input space apart decision head parsed funded initial)
 
 end
 
