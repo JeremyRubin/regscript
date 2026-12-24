@@ -83,15 +83,13 @@ theorem ScanCode.records (code : ScanCode text l reader take)
 
 /-- Pin the start of the list induction to the actual prologue
 and first ID. This includes the empty reader and an initial ff. -/
-theorem FromEntry.batchHead (run : FromEntry text l)
+theorem FromEntry.head (run : FromEntry text l)
     (entry : Ready s v (ptr (l.start-36))) (ram : Covers s m domain)
-    (h : Batch.Call domain v m d pc) (live : r.Live memory (2^64-1))
+    (h : First domain v m d pc) (live : r.Live memory (2^64-1))
     (data : Operands domain v d p r.len m (r.unread memory))
-    (batch : v 12 = 0x5d) (fresh : v 14 = 0) (count : Count domain v d arities.length m) :
-    ∃ a, Next text domain s l v pc d 36 a (onWire false arities.length (r.unread memory)) ∧
+    (fresh : v 14 = 0) (count : Count domain v d arities.length m) :
+    ∃ a, Next text domain s l v pc d (guardSteps v+36) a (onWire false arities.length (r.unread memory)) ∧
       Operands domain v d p r.len a ((r.unread memory).drop 1) ∧ Outside v a m := by
-  have first : First domain v m d pc :=
-    ⟨h, Or.inr (Or.inl batch), fun restore => by omega⟩
   have sep := data.sep
   have arg : Input domain (fromCaller v d) m memory r p arities.length false := by
     have := h.top
@@ -111,15 +109,14 @@ theorem FromEntry.batchHead (run : FromEntry text l)
       refine ⟨⟨count.field.fits, count.small, count.size, count.field.mapped⟩, count.field.cursor, ?_⟩
       change d+1548 ≤ base v+31 ∨ base v+31 < d+1544
       omega
-  obtain ⟨a, done, pos, same⟩ := run entry ram first sep arg
-  have steps : guardSteps v = 0 := by unfold guardSteps; rw [if_neg (by omega)]
-  have next : Next text domain s l v pc d 36 a (onWire false arities.length (r.unread memory)) := by
+  obtain ⟨a, done, pos, same⟩ := run entry ram h sep arg
+  have next : Next text domain s l v pc d (guardSteps v+36) a (onWire false arities.length (r.unread memory)) := by
     cases choice : onWire false arities.length (r.unread memory) with
     | invalid | complete =>
-      rw [choice, FirstOutcome, steps] at done
+      rw [choice, FirstOutcome] at done
       exact done
     | routine id =>
-      rw [choice, FirstOutcome, steps] at done
+      rw [choice, FirstOutcome] at done
       obtain ⟨_, w, value, state, _, hit⟩ := done
       exact ⟨w, state, value, hit⟩
   refine ⟨a, next, ?_, same⟩
@@ -155,7 +152,9 @@ theorem FromEntry.batch (run : FromEntry text l)
   intro s domain v m pc d p table memory arities banks rest r marks b
     entry ram h live data batch scan fresh dir bindings parsed
   obtain ⟨a, next, input, same⟩ :=
-    run.batchHead (arities := arities) entry ram h live data batch fresh dir.count
+    run.head (arities := arities) entry ram
+      ⟨h, Or.inr (Or.inl batch), fun restore => by omega⟩ live data fresh dir.count
+  rw [show guardSteps v = 0 by unfold guardSteps; rw [if_neg (by omega)]] at next
   obtain ⟨_, _, nonempty, records⟩ := read_records parsed
   obtain ⟨u, z, saved, status, hit, suffix, kept⟩ :=
     code.records batch scan h.stack live (dir.keep same) next input (List.suffix_refl _)

@@ -53,6 +53,48 @@ private theorem terminator {count : Nat} {tail : Bytes} (small : count ≤ 255)
     obtain ⟨u, abi, status, hit⟩ := next
     exact ⟨_, u, m, abi, status, hit, fun _ _ _ => rfl⟩
 
+/-- A non-terminating ID starts the same record in all three modes.
+Both the validity check and the definition-order comparison are shared. -/
+theorem ScanCode.one (code : ScanCode text l reader take) {id : UInt8} {len : Nat} {tail : Bytes}
+    (scan : v 13 = 1) (stack : Mapped domain 176 (base v))
+    (dir : Table domain v d p table m arities marks)
+    (next : Next text domain s l v pc d fuel m (onWire more arities.length (id :: tail)))
+    (input : Operands domain v d p len m tail) (bindings : Bindings domain v d cursors m)
+    (ordinary : (more && id == 255) = false) :
+    match record arities cursors (id :: tail) with
+    | none => ReturnedTo text domain s v pc 0 m
+    | some (call, after) => after <:+ tail ∧
+      ∃ b, Scanned text domain s l v pc d (fuel+(45+151*call.arguments.length)) b (marks call.id) ∧
+        Operands domain v d p len b after ∧ Outside v b m := by
+  cases selected : arities[id.toNat]? with
+  | none =>
+    have bound := List.getElem?_eq_none_iff.mp selected
+    have bad : onWire more arities.length (id :: tail) = .invalid := by
+      simp [onWire, decideId, ordinary, Nat.not_lt.mpr bound]
+    rw [bad] at next
+    have fail : record arities cursors (id :: tail) = none := by simp [record, selected]
+    rw [fail]
+    exact invalid next
+  | some n =>
+    have bound := (List.getElem?_eq_some_iff.mp selected).choose
+    have choice : onWire more arities.length (id :: tail) = .routine id := by
+      simp [onWire, decideId, ordinary, bound]
+    rw [choice] at next
+    cases parsed : readArgs cursors n.toNat tail with
+    | none =>
+      have fail : record arities cursors (id :: tail) = none := by simp [record, selected, parsed]
+      rw [fail]
+      obtain ⟨fields, _, _⟩ := dir.lookup id n selected
+      exact (code.arguments scan fields next).reject code.args input stack scan
+        bindings fields.field fields.value parsed
+    | some pair =>
+      obtain ⟨args, after⟩ := pair
+      let call : ReleaseBatch.Call := ⟨id.toNat, args⟩
+      have valid : record arities cursors (id :: tail) = some (call, after) := by
+        simp [record, selected, parsed, call]
+      rw [valid]
+      exact ⟨args_suffix _ _ _ _ _ parsed, code.inspect scan stack dir next input valid bindings⟩
+
 theorem ScanCode.total (code : ScanCode text l reader take)
     (batch : v 12 = 0x5d) (scan : v 13 = 1) (stack : Mapped domain 176 (base v))
     (live : r.Live memory (2^64-1))
@@ -76,57 +118,37 @@ theorem ScanCode.total (code : ScanCode text l reader take)
         rw [if_pos rfl]
         exact terminator dir.count.small next
       rw [if_neg stop]
-      cases selected : arities[id.toNat]? with
+      have step := code.one scan stack dir next input bindings (by simp [stop])
+      cases valid : record arities cursors (id :: tail) with
       | none =>
-        have bound := List.getElem?_eq_none_iff.mp selected
-        have bad : onWire more arities.length (id :: tail) = .invalid := by
-          simp [onWire, decideId, stop, Nat.not_lt.mpr bound]
-        rw [bad] at next
-        have fail : record arities cursors (id :: tail) = none := by simp [record, selected]
-        rw [fail]
-        exact invalid next
-      | some n =>
-        have bound := (List.getElem?_eq_some_iff.mp selected).choose
-        have choice : onWire more arities.length (id :: tail) = .routine id := by
-          simp [onWire, decideId, stop, bound]
-        rw [choice] at next
-        cases parsed : readArgs cursors n.toNat tail with
-        | none =>
-          have fail : record arities cursors (id :: tail) = none := by simp [record, selected, parsed]
-          rw [fail]
-          obtain ⟨fields, _, _⟩ := dir.lookup id n selected
-          exact (code.arguments scan fields next).reject code.args input stack scan
-            bindings fields.field fields.value parsed
-        | some pair =>
-          obtain ⟨args, after⟩ := pair
-          let call : ReleaseBatch.Call := ⟨id.toNat, args⟩
-          have valid : record arities cursors (id :: tail) = some (call, after) := by
-            simp [record, selected, parsed, call]
-          obtain ⟨b, outcome, data, same⟩ :=
-            code.inspect scan stack dir next (bs := tail) input valid bindings
-          simp only [valid, bind, Option.bind_some]
-          unfold Scanned at outcome
-          cases marked : marks call.id with
-          | true =>
-            rw [marked, if_neg (by simp)] at outcome
-            obtain ⟨u, abi, result, hit⟩ := outcome
-            exact ⟨_, u, b, abi, result, hit, same⟩
-          | false =>
-            rw [marked, if_pos ⟨batch, rfl⟩] at outcome
-            obtain ⟨u, active, flag, again⟩ := outcome
-            have wire := (record_suffix valid).trans suffix
-            obtain ⟨a, decision, moreData, _, kept⟩ := active.next (more := true) again
-              code.byte code.args.ids code.args.pop flag stack (dir.keep same).count data live wire
-            have left : after.length ≤ k := by
-              have := (args_suffix _ _ _ _ _ parsed).length_le
-              simp only [List.length_cons] at enough
-              omega
-            have unchanged : Outside v a m := Outside.trans kept same
-            have result := ih (dir.keep unchanged) decision moreData wire (bindings.keep unchanged) left
-            rw [if_neg (by decide : ¬ false = true)]
-            rw [prepend_status]
-            exact result.before unchanged
-
+        rw [valid] at step
+        exact step
+      | some pair =>
+        obtain ⟨call, after⟩ := pair
+        rw [valid] at step
+        obtain ⟨short, b, outcome, data, same⟩ := step
+        simp only [bind, Option.bind_some]
+        unfold Scanned at outcome
+        cases marked : marks call.id with
+        | true =>
+          rw [marked, if_neg (by simp)] at outcome
+          obtain ⟨u, abi, result, hit⟩ := outcome
+          exact ⟨_, u, b, abi, result, hit, same⟩
+        | false =>
+          rw [marked, if_pos ⟨batch, rfl⟩] at outcome
+          obtain ⟨u, active, flag, again⟩ := outcome
+          have wire := (record_suffix valid).trans suffix
+          obtain ⟨a, decision, moreData, _, kept⟩ := active.next (more := true) again
+            code.byte code.args.ids code.args.pop flag stack (dir.keep same).count data live wire
+          have left : after.length ≤ k := by
+            have := short.length_le
+            simp only [List.length_cons] at enough
+            omega
+          have unchanged : Outside v a m := Outside.trans kept same
+          have result := ih (dir.keep unchanged) decision moreData wire (bindings.keep unchanged) left
+          rw [if_neg (by decide : ¬ false = true)]
+          rw [prepend_status]
+          exact result.before unchanged
 def readStatus : Option (Result ReleaseBatch.Batch) → Nat
   | none => 0
   | some .marker => 2
@@ -161,7 +183,8 @@ theorem FromEntry.total (run : FromEntry text l)
   intro s domain v m pc d p table memory arities banks r marks
     entry ram h live data batch scan fresh dir bindings
   obtain ⟨a, next, input, same⟩ :=
-    run.batchHead (arities := arities) entry ram h live data batch fresh dir.count
+    run.head (arities := arities) entry ram
+      ⟨h, Or.inr (Or.inl batch), fun restore => by omega⟩ live data fresh dir.count
   rw [read_status]
   have ret := code.total batch scan h.stack live (dir.keep same) next input (List.suffix_refl _)
     (bindings.keep same) (Nat.le_refl _)
