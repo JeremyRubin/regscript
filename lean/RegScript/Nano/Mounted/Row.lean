@@ -56,7 +56,8 @@ theorem tempValue (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : Re
     have packed (x : BitVec 128) : bits (fun i : Fin 128 => x.getLsbD i.val)=x :=
       BitVec.eq_of_getLsbD_eq fun j h => bits_at _ ⟨j,h⟩
     rw [packed,ExecMeter.unpack_encode]
-  apply dataEffect s extra i refs os f g st st old (unchanged.symm ▸ old.1.values) old.1.fits meter old.1.room rfl rfl rfl
+  apply dataEffect s extra i refs os f g st st old (unchanged.symm ▸ old.1.ages) rfl
+    (unchanged.symm ▸ old.1.values) old.1.fits meter old.1.room rfl rfl rfl
     (same _ (beforeRow _ _ _ _ _ (PresentedWalk.scanned_arithmetic s 64 cs w)))
     (same _ (beforeRow _ _ _ _ _ (PresentedWalk.extension_arithmetic s 64 cs w)))
   · intro j n h

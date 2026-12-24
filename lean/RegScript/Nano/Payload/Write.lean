@@ -45,7 +45,8 @@ private theorem staged (i : Input s extra) (refs os) (f : Frame (M s extra)) (st
     funext j;simp only [g,Layout.get,Layout.put,off j]
   have store := same (MountedSeed.store s extra) (workBefore s extra _ (before_symm _ _ (PresentedWalk.extension_store s 64 cs w)))
   have meter := congrArg (fun v => (StoreFrame.counters 64 cs).get v) store
-  exact stateEffect s extra i refs os f g st st old (store.symm ▸ old.1.values) old.1.fits (meter.trans old.1.counters)
+  exact stateEffect s extra i refs os f g st st old (store.symm ▸ old.1.ages) rfl
+    (store.symm ▸ old.1.values) old.1.fits (meter.trans old.1.counters)
     old.1.room rfl (same _ (workBefore s extra _ (PresentedWalk.scanned_extension s 64 cs w)))
     ((same _ (contextBefore s extra)).symm ▸ old.1.context)
     (fun j n h => same _ (workBefore s extra _ (PresentedWalk.controlField_extension s 64 cs w j n h)))

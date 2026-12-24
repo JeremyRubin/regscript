@@ -39,8 +39,10 @@ private theorem updated (i : Input s extra) (safe : ConditionSafe i) (arms : Han
   have bindings := CursorState.Bindings.transfer h.2.1 h.2.2 g (fun j =>
     get _ (ConditionLoad.control s 64 cs w (162+8*j.val) 8 (by have := j.isLt;omega) (by omega))) (fun cell src => get cell (safe cell src))
   have room := h.1.room
+  have ages := ConditionLoad.ages s 64 cs w (pc+1) (by decide) arms f g ran
   exact ⟨⟨sc ▸ h.1.record,val,h.1.fits,encoded _ g _ counter,by change st.remaining-fee<2^32;omega,
-      cursor ▸ h.1.atStream,cursor ▸ h.1.stream,ext ▸ h.1.context,zero.trans h.1.overflow⟩,bindings,h.2.2⟩
+      cursor ▸ h.1.atStream,cursor ▸ h.1.stream,ext ▸ h.1.context,zero.trans h.1.overflow,
+      h.1.ages.keep ages,h.1.count⟩,bindings,h.2.2⟩
 
 /-- The IF arm reads the exact scanned selector from the active raw
 interval and returns the numeric branch decision and complete state. -/
@@ -58,7 +60,7 @@ theorem condition (i : Input s extra) (safe : ConditionSafe i) (arms : Handlers 
   let lanes := PresentedWalk.counters s 64 cs w
   dsimp only
   obtain ⟨_,_,record⟩ := h.1.record
-  have byte := TapeBytes.conditionByte i.directory false (registers s i.admission).bytes.toList pc len refs.length sel hdr y z tok
+  have byte := TapeBytes.conditionByte i.directory none (registers s i.admission).bytes.toList pc len refs.length sel hdr y z tok
   obtain ⟨inside,value⟩ := List.getElem?_eq_some_iff.mp byte
   have bound : pc+1<PresentedScan.cap s := by simpa using inside
   have raw : octet f (p.bytes (pc+1))=sel := (TapeBytes.byte s 64 cs w f i.admission record.2 (pc+1) bound).trans value
