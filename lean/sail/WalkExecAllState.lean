@@ -42,6 +42,8 @@ structure Boundary (e : Main) (k : Scope) (pos : Nat) (wire : Bytes)
     (st : State) (s : Cpu) (a : RAM) (work : Work) (calls : UInt32) (cursor : Nat) : Prop where
   walk : AtRange e.text e.domain s e.v e.caller e.pc e.site e.start e.owner e.program
     e.dir.routines.length e.addr e.bytes (k.reader e.dir pos wire) [] k.saved k.ids a work calls
+  root : k.inMain
+  bound : st.remaining ≤ e.budget.remaining.toNat
   head : (k.reader e.dir pos wire).rest e.program = wire
   idle : Inactive e.v a k.ids
   stream : StreamCounters e.v a e.length cursor

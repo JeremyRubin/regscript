@@ -34,7 +34,8 @@ theorem Main.initialBoundary
     (kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial a) :
     Boundary e (.root [] 0) 0 e.dir.main (e.initialState stream fee) s a
       (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32 cursor := by
-  refine ⟨by rw [Scope.main]; exact before, by rw [Scope.main]; exact mainReader.unread parsed,
+  refine ⟨by rw [Scope.main]; exact before, ⟨rfl, rfl⟩, Nat.sub_le _ _,
+    by rw [Scope.main]; exact mainReader.unread parsed,
     fun _ => inactive, counters, remaining, ?_, kept⟩
   have words := ResultWords.metered (dir := e.dir) (stream := stream) (cost := 0) (ticks := 0)
     enough (Nat.zero_le _) (by simpa [bodyCost] using before.1.2.budget) hash
