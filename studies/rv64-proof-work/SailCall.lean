@@ -6,7 +6,7 @@ import WalkLoopScan
 import WalkLoopRun
 import BaseScan
 import WalkShared
-import WalkSpecial
+import WalkReduction
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -494,6 +494,19 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem walk_digits : WalkBatch.Digits text walkStart baseSite.take :=
   ⟨walk_take, fun _ _ => rfl⟩
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem walk_reduction :
+    WalkBatch.Reduction text walkStart baseSite.byte baseSite.take := by
+  refine ⟨base_scan.byte, base_scan.take, walk_scan_exit, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
+  · decide +kernel
+  · intro w; rfl
+  · intro op w; rfl
 
 end
 
