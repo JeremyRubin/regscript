@@ -9,7 +9,7 @@ import WalkShared
 import WalkReduction
 import WalkEqualScan
 import WalkHashScan
-import WalkSliceCode
+import WalkOperands
 import BatchCursor
 
 /-! Replay the same ID dispatch contract at the locations selected
@@ -583,6 +583,11 @@ theorem walk_slice : WalkBatch.Slice.Reader text walkStart (walkStart+866) baseS
   · intro op w; rfl
   · intro op w; rfl
   · intro op w; rfl
+
+theorem walk_operands : WalkBatch.Operands text rodata dataAddress walkStart baseSite
+    (walkStart+831) (walkStart+982) (walkStart+866) :=
+  ⟨walk_operand_switch, walk_shared, walk_digits, walk_reduction, walk_equal, walk_hash,
+    walk_slice⟩
 
 end
 
