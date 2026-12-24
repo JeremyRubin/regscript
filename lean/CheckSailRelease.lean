@@ -1,5 +1,6 @@
 import RegScript.CSourceReleaseBody
 import InputPaths
+import InputAfterAuth
 import VerifierFirstCall
 import VerifierReserved
 import VerifierMetered
@@ -520,6 +521,84 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
   intro cpu owner fresh done
   exact pooled_source_return entry machine zero calls blocks frame fixed workspace resident fresh done
 
+def SupportedMain (program : List UInt8) (ticks : UInt32) (dir : ReleaseControl.Directory) :=
+  preflightDecision program (Input.entryWork program.length ticks) = .inr dir ∧
+    SourceRange (initialTest dir) [] 0 dir.main
+
+/-- Compare the real pooled entry, including its receipt construction.
+    Authentication and workspace finalization are the observed outcomes.
+    The allocation contract still allows an out-of-memory return. -/
+def PooledProgram (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
+    (base p slots width : Nat) (e : PooledEntry.Input) (ticks : UInt32)
+    (ok : Bool) (dir : ReleaseControl.Directory) (host : ReleaseMachine.Host) :=
+  let services := ReleaseInterpreter.bodyServices ReleaseInterpreter.run host
+    (fun _ _ _ => ok) (Input.workspaceOK m p)
+  let result := PooledEntry.verifyInput e ticks services
+  match (if ok then PooledEntry.atEntry e.decoded.length ticks else none) with
+  | none => PooledAnswer domain s r result
+  | some entry => ∃ t a cpu, Input.SetupWrites base a m ∧
+      Link.Runs text 38 s cpu ∧ Ready cpu t (ptr (routineScanSite-365)) ∧ Covers cpu a domain ∧
+      PooledExecution domain cpu r t a base p slots width e.decoded dir entry result
+
+private theorem denied {domain : Nat → Prop} {s : Cpu} {r : Registers}
+    (rejected : Input.Rejected domain s r) : PooledAnswer domain s r none := by
+  obtain ⟨fuel, t, regs, a, run, ready, held, bit, ram, zero⟩ := rejected
+  exact ⟨fuel, t, regs, a, run, ready, held, bit, ram, zero, by simp⟩
+
+/-- Preflight and opcode hypotheses apply only when both earlier tests
+    succeed. Neither a failed authentication nor a depleted entry budget
+    needs any directory or instruction semantics. -/
+theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM}
+    {base p wire slots width : Nat} {e : PooledEntry.Input} {ticks : UInt32} {ok : Bool}
+    {dir : ReleaseControl.Directory} (host : ReleaseMachine.Host)
+    (valid : e.admissible ticks = true)
+    (layout : Input.Layout domain base p wire slots width e.decoded dataAddress rodata m)
+    (run : Input.AfterAuth domain s r m base p wire slots width e.stream.length e.decoded ticks ok)
+    (supported : ok = true → Compute.entry e.decoded.length ≤ ticks.toNat →
+      SupportedMain e.decoded ticks dir) :
+    PooledProgram domain s r m base p slots width e ticks ok dir host := by
+  unfold Input.AfterAuth at run
+  split at run
+  · rename_i paid
+    obtain ⟨rfl, enough⟩ := paid
+    obtain ⟨t, a, same, funded⟩ := run
+    obtain ⟨decision, ops⟩ := supported rfl enough
+    obtain ⟨cpu, steps, ready, ram⟩ := funded.hit
+    have safe := layout.keep same
+    let work := Input.entryWork e.decoded.length ticks
+    let entry : PooledEntry.Receipt := { spent := work.spent, remaining := work.remaining }
+    have price : PooledEntry.atEntry e.decoded.length ticks = some entry := by
+      rw [PooledEntry.atEntry_eq, if_pos enough]
+      rfl
+    have body := pooled_sources (stream := e.stream) entry host ready ram funded.input
+      funded.space safe.header (funded.arg.symm ▸ safe.apart) (funded.arg.symm ▸ funded.stack)
+      decision (funded.origin.trans funded.arg.symm) funded.counters funded.outer funded.inactive
+      funded.gap safe.cells ops (Nat.zero_add _).symm funded.machine funded.dispatches
+      funded.calls funded.blocks funded.frame funded.fixed funded.workspace safe.overflow safe.external
+    have result : PooledEntry.verifyInput e ticks
+        (ReleaseInterpreter.bodyServices ReleaseInterpreter.run host
+          (fun _ _ _ => true) (Input.workspaceOK m p)) =
+        if Input.workspaceOK m p then
+          (ReleaseInterpreter.run host e.decoded e.stream entry.remaining.toNat).map
+            (ReleaseInterpreter.bodyReceipt entry)
+        else none := by
+      simp [PooledEntry.verifyInput, valid, guard, ReleaseInterpreter.bodyServices, price]
+      cases Input.workspaceOK m p <;>
+        cases ReleaseInterpreter.run host e.decoded e.stream entry.remaining.toNat <;> rfl
+    simp only [PooledProgram, ↓reduceIte, price, result]
+    dsimp only at body
+    rw [layout.status same] at body
+    exact ⟨t, a, cpu, same, steps, ready, ram, body⟩
+  rename_i failed
+  cases ok
+  · simp [PooledProgram, PooledEntry.verifyInput, valid, guard, ReleaseInterpreter.bodyServices]
+    exact denied run
+  have short : ¬ Compute.entry e.decoded.length ≤ ticks.toNat := fun le => failed ⟨rfl, le⟩
+  have price : PooledEntry.atEntry e.decoded.length ticks = none := by
+    rw [PooledEntry.atEntry_eq, if_neg short]
+  simpa [PooledProgram, PooledEntry.verifyInput, valid, guard, ReleaseInterpreter.bodyServices,
+    price] using denied run
+
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
   refine ⟨releaseDispatch host dir, releaseReserved host dir, ?_, ?_, ?_⟩
@@ -572,6 +651,7 @@ end
 #print axioms pooled_after_deque
 #print axioms pooled_source_return
 #print axioms pooled_sources
+#print axioms pooled_program
 #print axioms release_sources
 #print axioms release_metered
 #print axioms release_reserved_call
