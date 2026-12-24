@@ -362,12 +362,25 @@ disjoint from the stack and cursor.
 
 ## Which parts of packed preflight run together?
 
-[`packed_preflight`](VerifierPreflight.lean) starts at the routine
-count load in `run_deque_program`. In the release image this is
-`0x10ccc`. It checks the descriptor-table installation, routine loop
-and main scan. It assumes the caller has reached that instruction
-with a successfully parsed directory, the expected stack layout
-and memory containing its descriptors, program and constants.
+[`span_preflight`](VerifierPreflight.lean) starts in `run_deque_program`
+after the descriptor pass. In the release image the first instruction
+is `0x10c40` with routines or `0x10ca8` without them. It assumes a
+successful [location parse](../RegScript/ReleaseLocations.lean),
+the [entry state](WalkSpanScan.lean) with raw sizes and arities,
+and the expected reader, program, bank, stack and constant data.
+
+[Positive sizes](WalkSpanFresh.lean) call `rs_take`. A [zero size](WalkSpanAlias.lean)
+copies the preceding pointer and length without consuming bytes.
+The [loop proof](WalkSpanStep.lean) protects unread widths and
+previously resolved pairs. [The main span](WalkSpanMain.lean)
+takes the remaining bytes. This supplies the [single memory image](WalkDirectoryLoaded.lean)
+for `packed_preflight` at the count load at `0x10ccc`.
+
+[`span_reject`](VerifierPreflight.lean) handles a failed body split
+after the first width has passed its nonzero check. Given the saved
+caller frame, [the first oversized request](WalkSpanShort.lean) leads
+to a [false return](WalkSpanReject.lean) even if an earlier body
+contains a marker. The machine checks all spans before scanning.
 
 | First decisive result | What the machine does |
 | --- | --- |
@@ -390,15 +403,13 @@ keeps its own signature. [Induction over the rows](WalkDirectoryRun.lean)
 protects earlier summaries, skips every row after an early result and
 passes a complete table to [the main scan](WalkDirectoryScan.lean).
 
-The [input relation](WalkDirectoryMemory.lean) requires the scanned
-fields to remain readable for arbitrary contents of the scratch
-ranges and summary slots. This includes the constants and the entire
-wire. The proof bounds changes to those ranges and the table pointer.
-[`Scanned.earlyReturn`](WalkDirectoryEarly.lean) additionally needs
-the [saved ABI frame](WalkDirectoryReturn.lean) and follows the early
-status comparison through both stack adjustments and the return.
-The preparation of these inputs and execution after complete preflight
-remain separate obligations.
+The [memory proof](WalkDirectoryImage.lean) derives readability
+throughout the scans from the initial fields and the bounds on
+writes. [The early return proof](WalkSpanReturn.lean) additionally
+needs the [saved ABI frame](WalkDirectoryReturn.lean) and follows
+the status comparison through both stack adjustments and the return.
+Header, bank and descriptor decoding before this entry and execution
+after complete preflight remain separate obligations.
 
 ## How far does the packed main scan run?
 

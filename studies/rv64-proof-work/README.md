@@ -107,6 +107,13 @@ The resulting classification includes early markers. The linked
 [epilogue](../../lean/sail/WalkDirectoryReturn.lean) additionally
 supports the early return proof given a saved caller frame.
 
+[`span_preflight`](../../lean/sail/VerifierPreflight.lean) extends
+the same proof back to the [body loop](../../lean/sail/WalkSpanStep.lean).
+Both layouts check the inlined alias copy, two calls to the linked
+`rs_take` and the [rejection path](../../lean/sail/WalkSpanReject.lean)
+for a truncated body. The input still includes the raw widths and
+arities produced by the preceding descriptor pass.
+
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`
 call locates a candidate in the reordered image. Both layouts check
