@@ -3,7 +3,7 @@ import VerifierTruth
 import VerifierSourceRegister
 import VerifierSourceBank
 import VerifierSourceSlot
-import WalkExecSourceRange
+import WalkExecControlBytes
 
 /-! From deque entry to return for a scanned main with IF and REPEAT. -/
 namespace RegScript.RV64.SailProof

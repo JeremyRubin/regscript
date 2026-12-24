@@ -1,4 +1,4 @@
-import WalkExecSourceRange
+import WalkExecControlBytes
 
 /-! One eight-byte array with three elements. Every iteration
   tests both ordinal directions. The first false arm runs RES1,
@@ -82,6 +82,24 @@ example : RejectedRange (initialTest afterLoop) [] 0 afterLoop.main := by
 /-- A zero-width loop is framed, but execution rejects it. -/
 example : RejectedRange (initialTest bankExample) [] 0 [0x50,255,0] :=
   .emptyLoop (x := ⟨255,0,[]⟩) rfl rfl
+
+example : SourceRange (initialTest bankExample) [] 0 bankExample.main :=
+  .ofBytes (by decide +kernel)
+
+example : SourceRange (initialTest afterLoop) [] 0 afterLoop.main :=
+  .ofBytes (by decide +kernel)
+
+/-- Four 256-visit loops would execute the reserved pair 2^32
+    times given unlimited work. Check the fourteen bytes directly. -/
+private def nested : ReleaseControl.Directory :=
+  {bankExample with main :=
+    [0x50,255,11, 0x50,255,8, 0x50,255,5, 0x50,255,2, 0x5a,0]}
+
+example : preflightDecision ([1,0x88,0x10,3] ++ nested.main) ⟨0,20⟩ =
+    .inr nested := by decide +kernel
+
+example : SourceRange (initialTest nested) [] 0 nested.main :=
+  .ofBytes (by decide +kernel)
 
 end Preflight
 
