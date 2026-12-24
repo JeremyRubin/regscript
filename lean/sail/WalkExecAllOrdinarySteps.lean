@@ -1,0 +1,103 @@
+import WalkExecAllOrdinary
+import WalkExecAllControl
+import WalkExecReserved
+
+/-! Apply ordinary handler proofs to the actual byte prefix supplied
+  by the scanner. MOVE, VERIFY and the two reserved effects each have
+  one operand byte and can be discharged separately from their family. -/
+namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+open ReleaseBatch ReleaseControl CSource.ReleaseFrame
+
+variable {e : Main} {k : Scope} {pos loops : Nat} {b kind : UInt8} {tail args rest : Bytes}
+  {effects : ReleaseControl.Effects State} {defs : List Routine} {data : Payload}
+
+abbrev OrdinaryStep (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
+    (defs : List Routine) (k : Scope) (pos : Nat) (b : UInt8) (args rest : Bytes) :=
+  PaidStep e (invariant e data) effects defs k pos b (args ++ rest)
+    (effects.ordinary k.ids pos b args) (e.live (invariant e data) k (pos+1+args.length) rest)
+
+structure OrdinaryCore (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
+    (defs : List Routine) : Prop where
+  move : ∀ {k pos b sel rest}, b.toNat / 16 = 11 →
+    OrdinaryStep e data effects defs k pos b [0x15,sel] rest
+  verify : ∀ {k pos sel rest}, OrdinaryStep e data effects defs k pos 0x52 [sel] rest
+  reserved : ∀ {k pos b x rest}, IsReserved b → OrdinaryStep e data effects defs k pos b [x] rest
+
+structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
+    (defs : List Routine) : Prop where
+  base : ∀ {k pos b args rest}, handler b = 206 → BaseOperands b args rest →
+    OrdinaryStep e data effects defs k pos b args rest
+  constant : ∀ {k pos b args rest}, handler b = 78 → b.toNat / 16 = 2 →
+    ReleaseConstantFields.frame (args ++ rest) = some (.op args rest) →
+    ReleaseConstantFields.Shape args → OrdinaryStep e data effects defs k pos b args rest
+  effect : ∀ {k pos b kind args rest}, handler b = 226 → Effect.handles b →
+    ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
+    ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
+    OrdinaryStep e data effects defs k pos b args rest
+  slice : ∀ {k pos b kind form ops rest}, handler b = 270 → b.toNat / 16 = 11 →
+    PackedPolicy.target kind = 286 → ReleaseSliceFields.policyForm kind = some form →
+    ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest) →
+    OrdinaryStep e data effects defs k pos b (kind::ops) rest
+  product : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
+    PackedPolicy.target kind = 454 → ReleaseProduct.handles kind = true →
+    (kind::ops).length = ReleaseProduct.width kind →
+    OrdinaryStep e data effects defs k pos b (kind::ops) rest
+  policy : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
+    PackedPolicy.target kind = 564 → kind ≠ 0x15 →
+    ops.length = (scanPolicyFormat kind).toNat →
+    OrdinaryStep e data effects defs k pos b (kind::ops) rest
+
+private theorem oneEffect (assigned : ReleaseEffectFields.kind b = some kind)
+    (single : b = 0x52 ∨ IsReserved b)
+    (read : ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest)) :
+    ∃ x, args = [x] := by
+  have short : kind ≠ 0x23 := by
+    rintro rfl
+    rcases single with rfl | rfl | rfl <;> contradiction
+  unfold ReleaseEffectFields.frame at read
+  rw [if_pos short] at read
+  exact List.length_eq_one_iff.mp (fixedWidth read)
+
+theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
+    (other : OrdinaryOther e data effects defs) (route : OrdinaryRoute b args rest) :
+    OrdinaryStep e data effects defs k pos b args rest := by
+  cases route with
+  | base go fields => exact other.base go fields
+  | constant go family read shape => exact other.constant go family read shape
+  | effect go family assigned read =>
+    by_cases verify : b = 0x52
+    · obtain ⟨x, rfl⟩ := oneEffect assigned (.inl verify) read
+      subst b
+      exact core.verify
+    by_cases reserved : IsReserved b
+    · obtain ⟨x, rfl⟩ := oneEffect assigned (.inr reserved) read
+      exact core.reserved reserved
+    exact other.effect go family assigned verify reserved read
+  | slice go family target tag read => exact other.slice go family target tag read
+  | product go family target product width => exact other.product go family target product width
+  | @policy kind ops rest go family target width =>
+    by_cases move : kind = 0x15
+    · subst kind
+      obtain ⟨sel, rfl⟩ := List.length_eq_one_iff.mp (show ops.length = 1 from width)
+      exact core.move family
+    exact other.policy go family target move width
+
+theorem OrdinaryCore.step (core : OrdinaryCore e data effects defs)
+    (other : OrdinaryOther e data effects defs)
+    (read : frame e.dir none loops b tail = some (.ordinary (.op args rest))) :
+    PaidStep e (invariant e data) effects defs k pos b tail (effects.ordinary k.ids pos b args)
+      (e.live (invariant e data) k (pos+1+args.length) rest) := by
+  obtain ⟨rfl, route⟩ := decodeOrdinary read
+  exact core.applyRoute other route
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
