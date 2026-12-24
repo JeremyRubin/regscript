@@ -23,11 +23,11 @@ structure Code (text bytes : List Nat) (addr start : Nat) : Prop
   continuations : Continuations text start
 
 def Reply (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
-    (pc : Nat) (wire : List UInt8) : Wire.PreflightResult ⊕ State → Prop
-  | .inl .malformed => ∃ a, Status text domain s v pc a 0
-  | .inl .complete => ∃ a, Status text domain s v pc a 1
-  | .inl .marker => ∃ a, Status text domain s v pc a 2
-  | .inr next => Valid wire.length next ∧ Advances text domain s v pc next
+    (pc : Nat) (m : RAM) (wire : List UInt8) : Wire.PreflightResult ⊕ State → Prop
+  | .inl .malformed => ∃ a, Status text domain s v pc a 0 ∧ ScanChanges v a m
+  | .inl .complete => ∃ a, Status text domain s v pc a 1 ∧ ScanChanges v a m
+  | .inl .marker => ∃ a, Status text domain s v pc a 2 ∧ ScanChanges v a m
+  | .inr next => Valid wire.length next ∧ Advances text domain s v pc m next
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len pos start d addr : Nat}
   {s : Cpu} {m a : RAM} {wire bs : List UInt8} {fs : List Native.Scan.Saved}
@@ -36,16 +36,16 @@ variable {domain : Nat → Prop} {v w : Registers} {pc p len pos start d addr : 
 variable {result : Wire.PreflightResult ⊕ State}
 
 theorem ofOperand (done : OperandReply text domain s v pc p m wire result) :
-    Reply text domain s v pc wire result := by
-  obtain ⟨a, _, out⟩ := done
+    Reply text domain s v pc m wire result := by
+  obtain ⟨a, same, out⟩ := done
   cases result with
   | inl status =>
-    cases status <;> first | contradiction | exact ⟨a, out⟩
-  | inr next => exact ⟨out.2.1, a, out.1, out.2.2.1⟩
+    cases status <;> first | contradiction | exact ⟨a, out, same.scanChanges⟩
+  | inr next => exact ⟨out.2.1, a, out.1, out.2.2.1, same.scanChanges⟩
 
-theorem ofControl (done : ScanReply text domain s v pc result ∧
+theorem ofControl (done : ScanReply text domain s v pc m result ∧
     ∀ next, result = .inr next → Valid wire.length next) :
-    Reply text domain s v pc wire result := by
+    Reply text domain s v pc m wire result := by
   obtain ⟨out, valid⟩ := done
   cases result with
   | inl status => cases status <;> first | contradiction | exact out
@@ -62,7 +62,7 @@ theorem Code.header (code : Code text bytes addr start)
     (stack : Stack domain v) (fits : len < 2^32) (nonnull : p ≠ 0)
     (ordinals : Ordinals v) (mapped : Mapped domain 1 (v 10+72))
     (calls : isCall b → CallData domain v m start p len d b bs dir current) :
-    Reply text domain s v pc wire ((grammar dir current).step wire ⟨pos, len, fs⟩) := by
+    Reply text domain s v pc m wire ((grammar dir current).step wire ⟨pos, len, fs⟩) := by
   have active : v 11 ≠ 0 := by omega
   have bound : v 10+360 ≤ 2^64 := fields.pool.fits
   have field := fields.pool.mapped
@@ -96,7 +96,7 @@ theorem Code.step (code : Code text bytes addr start)
     (ordinals : Ordinals v) (mapped : Mapped domain 1 (v 10+72))
     (calls : ∀ b bs, Native.rangeBytes wire pos len = b::bs → isCall b →
       CallData domain v m start p len d b bs dir current) :
-    Reply text domain s v pc wire ((grammar dir current).step wire ⟨pos, len, fs⟩) := by
+    Reply text domain s v pc m wire ((grammar dir current).step wire ⟨pos, len, fs⟩) := by
   cases wireAt : Native.rangeBytes wire pos len with
   | nil =>
     rw [wireAt] at input
@@ -109,7 +109,7 @@ theorem Code.step (code : Code text bytes addr start)
       rw [move] at cont
       cases status <;> try contradiction
       obtain ⟨t, abi, one, hit⟩ := cont
-      exact ⟨_, _, t, abi, one, hit⟩
+      exact ⟨_, ⟨_, t, abi, one, hit⟩, ScanChanges.spills h⟩
     | inr next =>
       rw [move] at cont
       exact cont

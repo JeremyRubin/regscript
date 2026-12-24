@@ -1,4 +1,4 @@
-import WalkNative
+import WalkScanChanges
 
 /-! Relate exhausted scan ranges to the native grammar step.
 Only the parent, resume and visit fields are read by scan. -/
@@ -73,15 +73,15 @@ theorem ScanState.adjacent (h : Caller domain v pc p len) (stack : Stack domain 
   exact stack.initial h i (by omega) (by omega)
 
 def Advances (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers) (pc : Nat)
-    (state : Native.Scan.State) :=
-  ∃ a, More text domain s v pc a ∧ ScanState v a state
+    (m : RAM) (state : Native.Scan.State) :=
+  ∃ a, More text domain s v pc a ∧ ScanState v a state ∧ ScanChanges v a m
 
 private theorem Continuations.scanIf (code : Continuations text start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m [])
     (stack : Stack domain v) (scan : v 11 ≠ 0)
     (state : ScanState v m ⟨len, len, ⟨false, pos, parent⟩::fs⟩) (small : fs.length < 36) :
-    Advances text domain s v pc (if len < pos then ⟨len, pos, ⟨false, pos, parent⟩::fs⟩
+    Advances text domain s v pc m (if len < pos then ⟨len, pos, ⟨false, pos, parent⟩::fs⟩
       else ⟨pos, parent, fs⟩) := by
   obtain ⟨fields, visits, lower⟩ := state.frames
   change Range v fs.length parent pos m at fields
@@ -91,7 +91,8 @@ private theorem Continuations.scanIf (code : Continuations text start)
   by_cases pending : len < pos
   · rw [if_pos ⟨scan, pending⟩] at hit
     rw [if_pos pending]
-    exact ⟨_, hit, state.adjacent h stack (by rw [List.length_cons]; omega) endPos⟩
+    exact ⟨_, hit, state.adjacent h stack (by rw [List.length_cons]; omega) endPos,
+      ScanChanges.adjacent h⟩
   rw [if_neg (fun k => pending k.2)] at hit
   rw [if_neg pending]
   have loops : readLE m 4 (v 12+464) = Native.Scan.loops fs := by
@@ -99,7 +100,7 @@ private theorem Continuations.scanIf (code : Continuations text start)
   have rest : Scanning v (saved v m) fs :=
     lower.keep fun i lo hi => stack.initial h i (by omega) (by omega)
   exact ⟨_, hit, rest.pop small (fields.size ▸ read_fits m 4 _) endPos
-    ((stack.read h (by decide)).trans loops)⟩
+    ((stack.read h (by decide)).trans loops), (ScanChanges.spills h).restore⟩
 
 private theorem Continuations.scanRepeat (code : Continuations text start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain)
@@ -107,7 +108,7 @@ private theorem Continuations.scanRepeat (code : Continuations text start)
     (stack : Stack domain v) (scan : v 11 ≠ 0)
     (state : ScanState v m ⟨len, len, ⟨true, pos, parent⟩::fs⟩)
     (small : fs.length < 36) (count : Native.Scan.loops fs < 4) :
-    Advances text domain s v pc ⟨pos, parent, fs⟩ := by
+    Advances text domain s v pc m ⟨pos, parent, fs⟩ := by
   obtain ⟨fields, visits, lower⟩ := state.frames
   change Range v fs.length parent pos m at fields
   have loops : readLE m 4 (v 12+464) = Native.Scan.loops fs+1 := by
@@ -125,7 +126,8 @@ private theorem Continuations.scanRepeat (code : Continuations text start)
     rw [unloop, counted, store_outside _ _ _ _ _ (by omega), store_outside _ _ _ _ _ (by omega)]
     exact stack.initial h i (by omega) (by omega)
   exact ⟨_, done, rest.pop small (fields.size ▸ read_fits m 4 _) (fields.resume ▸ read_fits m 4 _)
-    (read_store _ _ _ _ (show Native.Scan.loops fs < 2^32 by omega))⟩
+    (read_store _ _ _ _ (show Native.Scan.loops fs < 2^32 by omega)),
+    (ScanChanges.unloop h small).restore⟩
 
 /-- No grammar-specific header read is needed for an exhausted
 range. The two native stack bounds imply the compiled array bound. -/
@@ -137,7 +139,7 @@ theorem Continuations.preflight (code : Continuations text start)
     (state : ScanState v m ⟨len, len, fs⟩) (ok : Valid wire.length ⟨len, len, fs⟩) :
     match grammar.step wire ⟨len, len, fs⟩ with
     | .inl .complete => ∃ t, Preserved v t ∧ t 10 = 1 ∧ Link.AtPC text domain s 21 pc t (saved v m)
-    | .inr next => Valid wire.length next ∧ Advances text domain s v pc next
+    | .inr next => Valid wire.length next ∧ Advances text domain s v pc m next
     | _ => False := by
   have bounded : ifs fs ≤ 32 ∧ loops fs ≤ 4 := ⟨ok.2.2.1, ok.2.2.2⟩
   have depth := count_depth fs

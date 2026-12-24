@@ -56,7 +56,7 @@ theorem Reader.call (r : Reader text start byte compact)
     (mode : w 9 = v 11) (scanning : v 11 ≠ 0)
     (firstSize : readLE a 8 (base v+24) = yes)
     (secondSize : readLE a 8 (base v+8) = no) :
-    ScanReply text domain s v pc (arms len fs yes no bs) := by
+    ScanReply text domain s v pc a (arms len fs yes no bs) := by
   let x := readLE a 1 (base v+23)
   let t := put (arguments rv w fs.length x yes no) 1 (address (start+264))
   have := h.fits 2

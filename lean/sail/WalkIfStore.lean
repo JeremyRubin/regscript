@@ -22,10 +22,10 @@ variable {domain : Nat → Prop} {v u w t : Registers} {pc p len start byte comp
 
 theorem Reader.reject (r : Reader text start byte compact)
     (hit : Link.AtPC text domain s fuel (start+545) w a) (live : Frame domain v pc w a)
-    (zero : w 10 = 0) : ScanReply text domain s v pc (.inl .malformed) := by
+    (zero : w 10 = 0) : ScanReply text domain s v pc a (.inl .malformed) := by
   have out := r.exit_.packed hit live
   rw [zero] at out
-  exact ⟨_,out⟩
+  exact ⟨_,out,fun _ _ _ _ => rfl⟩
 
 theorem Reader.push (r : Reader text start byte compact)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+265) w a)
@@ -80,7 +80,7 @@ theorem Reader.accept (r : Reader text start byte compact)
     (saved : u 8 = v 12) (slot : w 12 = v 12+12*fs.length+24) (rd : w 11 = v 12)
     (limit : w 17 = len) (resume : w 9 = pos+yes+no) (splitPC : w 8 = pos+yes)
     (within : pos+yes+no ≤ len) (cursor : readLE a 8 (v 12+16) = pos) :
-    Advances text domain s v pc (pushed pos len yes no fs) := by
+    Advances text domain s v pc a (pushed pos len yes no fs) := by
   have done := r.stores hit stack small fits within slot rd limit resume splitPC
   have written := save.nested (len := len) (mid := pos+yes) (stop := pos+yes+no)
     live h apart small
@@ -90,8 +90,11 @@ theorem Reader.accept (r : Reader text start byte compact)
   change t 10 = 1 at out
   rw [if_neg (by omega)] at test
   have next := ret.then_tail r.exit_.image (by decide) test
-  exact ⟨_, r.push h next frame stack ((abi 8 rfl).trans saved) small (save.depth small fields),
-    savedState small fits within fields cursor⟩
+  refine ⟨_, r.push h next frame stack ((abi 8 rfl).trans saved) small (save.depth small fields),
+    savedState small fits within fields cursor, ?_⟩
+  intro i _ range count
+  rw [deepen, store_outside _ _ _ _ _ (by omega)]
+  exact save.outside i (by omega) (by omega)
 
 end Conditional
 

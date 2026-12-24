@@ -22,13 +22,40 @@ def repeatScan (len : Nat) (fs : List Saved) (bs : List UInt8) :
     | some x => .inr (x.nextScan len fs)
 
 def ScanReply (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
-    (pc : Nat) : Wire.PreflightResult ⊕ State → Prop
-  | .inl .malformed => ∃ a, Invalid text domain s v pc a
-  | .inr next => Advances text domain s v pc next
+    (pc : Nat) (m : RAM) : Wire.PreflightResult ⊕ State → Prop
+  | .inl .malformed => ∃ a, Invalid text domain s v pc a ∧ ScanChanges v a m
+  | .inr next => Advances text domain s v pc m next
   | _ => False
 
 variable {domain : Nat → Prop} {v : Registers} {pc p len start reader addr d pos : Nat}
   {m : RAM} {text bytes : List Nat} {s : Cpu} {bs wire : List UInt8} {fs : List Saved}
+
+theorem ScanReply.before {a : RAM} {result : Wire.PreflightResult ⊕ State}
+    (prior : ScanChanges v a m) (done : ScanReply text domain s v pc a result) :
+    ScanReply text domain s v pc m result := by
+  cases result with
+  | inl status =>
+    cases status <;> try contradiction
+    obtain ⟨z, out, same⟩ := done
+    exact ⟨z, out, same.trans prior⟩
+  | inr next =>
+    obtain ⟨z, out, state, same⟩ := done
+    exact ⟨z, out, state, same.trans prior⟩
+
+private theorem loop_changes (h : Caller domain v pc p len) :
+    ScanChanges v (loopRAM v len bs m) m := by
+  have := h.top
+  have := h.room
+  intro i sp range _
+  rw [loopRAM, localByte.outside i (by omega) (by omega),
+    localByte.outside i (by omega) (by omega)]
+
+private theorem loop_store_changes {n j : Nat} {x : Prefix} {ord : UInt8}
+    (scan : v 11 ≠ 0) (small : n < 36) :
+    ScanChanges v (loopPushRAM v len n j x ord m) m := by
+  intro i _ range count
+  rw [loopPushRAM, narrow.outside i (by omega) count, activateLoop, if_pos scan,
+    saveLoop.outside i (by omega)]
 
 private theorem LoopStep.validBody (code : LoopStep text start reader)
     (caller : Caller domain v pc p len) (stack : Stack domain v) (machine : Ordinals v)
@@ -36,13 +63,13 @@ private theorem LoopStep.validBody (code : LoopStep text start reader)
     (small : fs.length < 36) (limited : loops fs < 4) (fits : len < 2^32)
     (state : ScanStack v m fs) (input : OperandReader (v 12) p len m bs)
     (result : ParsedLoop text domain s start pc p len v bs m) :
-    ScanReply text domain s v pc (repeatScan len fs bs) := by
+    ScanReply text domain s v pc m (repeatScan len fs bs) := by
   rw [repeatScan, if_neg (by omega)]
   unfold ParsedLoop at result
   cases parsed : readLoop bs with
   | none =>
     rw [parsed] at result
-    exact ⟨_, result⟩
+    exact ⟨_, result, loop_changes caller⟩
   | some x =>
     rw [parsed] at result
     obtain ⟨_, u, body, hit⟩ := result
@@ -55,7 +82,8 @@ private theorem LoopStep.validBody (code : LoopStep text start reader)
     have ret := code.enter accepted caller stack machine small limited fits
       after.depth after.loops mapped outer
     exact ⟨_, ret, after.enter scan machine small limited fits body.stop
-      (caller.afterPrefix input parsed).pos⟩
+      (caller.afterPrefix input parsed).pos,
+      (loop_store_changes scan small).trans (loop_changes caller)⟩
 
 theorem LoopStep.scan (code : LoopStep text start reader) (headers : Headers text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain)
@@ -66,7 +94,7 @@ theorem LoopStep.scan (code : LoopStep text start reader) (headers : Headers tex
     (table : d ≠ 0 → Link.Rodata domain addr bytes m ∧ Protected v)
     (mapped : Mapped domain 1 (v 10+72)) (fits : len < 2^32)
     (state : ScanState v m ⟨pos, len, fs⟩) (branches : ifs fs ≤ 32) (limit : loops fs ≤ 4) :
-    ScanReply text domain s v pc (repeatScan len fs bs) := by
+    ScanReply text domain s v pc m (repeatScan len fs bs) := by
   have depth := count_depth fs
   have before : ScanStack v m fs := ⟨state.depth, state.loops, state.frames⟩
   have live : ScanStack v (consumed v len 0x50 bs m) fs :=
@@ -77,8 +105,9 @@ theorem LoopStep.scan (code : LoopStep text start reader) (headers : Headers tex
   by_cases full : 4 ≤ loops fs
   · rw [if_pos full] at read
     rw [repeatScan, if_pos full]
-    exact ⟨_, read⟩
+    exact ⟨_, read, ScanChanges.consumed caller⟩
   rw [if_neg full] at read
+  apply ScanReply.before (ScanChanges.consumed (b := 0x50) (bs := bs) caller)
   exact code.validBody caller stack machine mapped scan (by omega) (by omega) fits live r read
 
 theorem release_repeat (dir : ReleaseControl.Directory) (current : Option Nat) (depth : Nat)
@@ -134,7 +163,7 @@ theorem LoopStep.preflight (code : LoopStep text start reader)
     (packed : d ≠ 0 → grammar.read = ReleaseRange.physical dir current) :
     let result := if d = 0 then Native.Scan.step wire ⟨pos, len, fs⟩
       else grammar.step wire ⟨pos, len, fs⟩
-    ScanReply text domain s v pc result ∧
+    ScanReply text domain s v pc m result ∧
       ∀ next, result = .inr next → Valid wire.length next := by
   have cursor : len-(0x50 :: bs : List UInt8).length = pos := input.pos.symm.trans state.cursor
   have done := code.scan headers entry ram caller stack machine input scan bound field pointer

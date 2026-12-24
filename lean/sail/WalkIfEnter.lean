@@ -42,7 +42,7 @@ theorem Reader.secondBound (r : Reader text start byte compact)
     (limit : w 17 = len) (fromPC : w 5 = len-bs.length) (size : w 14 = yes)
     (other : w 15 = no) (scan : w 16 ≠ 0) (valid : yes ≤ bs.length)
     (input : OperandReader (v 12) p len a bs) :
-    ScanReply text domain s v pc (arms len fs yes no bs) := by
+    ScanReply text domain s v pc a (arms len fs yes no bs) := by
   have := input.remaining
   let t := splitAt rv w
   have now : Nested layout domain v pc u m t a := by
@@ -98,7 +98,7 @@ theorem Reader.enterScan (r : Reader text start byte compact)
     (saved : w 8 = v 12) (slot : w 12 = v 12+12*fs.length+24) (rd : w 11 = v 12)
     (size : w 14 = yes) (other : w 15 = no) (scan : w 16 ≠ 0)
     (input : OperandReader (v 12) p len a bs) :
-    ScanReply text domain s v pc (arms len fs yes no bs) := by
+    ScanReply text domain s v pc a (arms len fs yes no bs) := by
   let t := bounds rv w len (len-bs.length)
   have frame : Frame domain v pc t a := by
     unfold t bounds
@@ -123,6 +123,7 @@ theorem Reader.enterScan (r : Reader text start byte compact)
     obtain ⟨active, data, next⟩ := layout.push r.enter.push r.exit_.image first frame h
       (m := a) (fun _ _ _ => rfl) input
     have after := scanStack fields (by omega) apart active.same
+    apply ScanReply.before active.same.scanChanges
     exact r.secondBound h next active back stack apart small fits after saved slot rd rfl rfl
       size other scan ok data
   rw [if_neg ok] at first

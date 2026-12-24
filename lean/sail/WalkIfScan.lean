@@ -34,7 +34,7 @@ theorem Reader.readSelector (r : Reader text start byte compact)
     (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
     (input : OperandReader (v 12) p len a bs) (rd : w 12 = v 12)
     (mode : w 11 = v 11) (scanning : v 11 ≠ 0) (room : ifs fs < 32) :
-    ScanReply text domain s v pc (Conditional.scan len fs bs) := by
+    ScanReply text domain s v pc a (Conditional.scan len fs bs) := by
   have call := r.prefix_.args rv w
   rw [Replay.direct_call r.prefix_.call] at call
   have step := hit.then_tail r.exit_.image (by decide) call
@@ -69,6 +69,7 @@ theorem Reader.readSelector (r : Reader text start byte compact)
     have same : Outside v (localByte v len 23 (b::rest) a) a :=
       fun i away cursor => localByte.outside i (by omega) cursor
     have next := back.then_tail r.exit_.image (by decide) test
+    apply ScanReply.before same.scanChanges
     exact r.firstSize h next frame stack apart small fits
       (scanStack fields (by omega) apart same) data ((abi 8 rfl).trans reader)
       ((abi 9 rfl).trans flag) scanning
@@ -80,7 +81,7 @@ theorem Reader.guard (r : Reader text start byte compact)
     (fits : len < 2^32) (fields : ScanStack v a fs)
     (input : OperandReader (v 12) p len a bs) (rd : w 12 = v 12)
     (mode : w 11 = v 11) (scanning : v 11 ≠ 0) :
-    ScanReply text domain s v pc (Conditional.scan len fs bs) := by
+    ScanReply text domain s v pc a (Conditional.scan len fs bs) := by
   let t := depth rv w fs.length (loops fs)
   have frame (op : Alu) : Frame domain v pc (depth op w fs.length (loops fs)) a := by
     unfold depth
@@ -126,7 +127,7 @@ theorem Reader.preflight (r : Reader text start byte compact)
     (wireAt : Native.rangeBytes wire pos len = 0x53::bs)
     (grammar : Grammar) (dir : ReleaseControl.Directory) (current : Option Nat)
     (read : grammar.read = ReleaseRange.physical dir current) :
-    ScanReply text domain s v pc (grammar.step wire ⟨pos, len, fs⟩) ∧
+    ScanReply text domain s v pc m (grammar.step wire ⟨pos, len, fs⟩) ∧
       ∀ next, grammar.step wire ⟨pos, len, fs⟩ = .inr next → Valid wire.length next := by
   refine ⟨?_, fun _ eq => grammar.valid_next ok eq⟩
   rw [Conditional.step grammar dir current read wireAt input.remaining
@@ -147,6 +148,7 @@ theorem Reader.preflight (r : Reader text start byte compact)
     have : loops fs ≤ 4 := ok.2.2.2
     have := count_depth fs
     omega
+  apply ScanReply.before (ScanChanges.consumed (b := 0x53) (bs := bs) h)
   exact r.guard h next (frame.write 10 _ (by decide)) stack apart ok.2.2.1 ok.2.2.2 fits
     (scanStack fields small apart h.consumedOutside) (h.afterHeader input)
     (keep 12 (by decide) (by decide) (by decide) (by decide))
