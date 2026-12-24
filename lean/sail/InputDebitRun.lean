@@ -60,7 +60,7 @@ theorem PooledFrame.charge (h : PooledFrame domain base r m)
     have same : SetupWrites base (debitRAM m base program.length ticks) m := debitRAM.keep
     have safe := layout.keep same.frame
     have input := safe.deque (by decide +kernel) h.input held.sp machine
-      (held.fits h.fits next) (dest := inputBase+282) rfl rfl
+      (held.fits (argsFit h.caller h.regs) next) (dest := inputBase+282) rfl rfl
       (debitRegs.size length layout.short inputBase wire) fields.workspace enough
     refine ⟨next, input, safe.space held.sp machine, safe.policy held.sp, ?_, ?_, machine, rfl,
       ?_, ?_, ?_, ?_, ?_, ?_, h.keep (fun k _ _ away => same k away)

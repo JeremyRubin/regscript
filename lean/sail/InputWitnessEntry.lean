@@ -36,28 +36,17 @@ structure AtLoop (domain : Nat → Prop) (s : Cpu) (base : Nat) (r w : Registers
   cap : w 14 = 4000000
   sum : w 8 = total
 
-theorem PooledBounds.fits (h : PooledBounds domain base r) (i : Nat) : args r i < 2^64 := by
-  simp only [args, Verifier.Pooled.pushed, put]
-  have := h.call.toCaller.top
-  have := h.call.stack
-  have := h.regs i
-  have := h.regs 15
-  have := h.regs 16
-  have : address 21 < 2^64 := by decide
-  repeat' split
-  all_goals omega
-
 theorem PooledBounds.saved (h : PooledBounds domain base r)
     (stack : Stack domain base (args r) 21 a)
     (saved : consistent (restoreReads r) (initialized m r))
     (same : FrameWrites base a (initialized m r)) :
     PooledStack domain base r a := by
   have := h.top
-  refine ⟨stack, h.call.toCaller, h.call.destinations, h.regs, ?_,
-    fun k lo hi => h.stack k (by omega) (by omega), h.apart, h.receiptSafe, ?_⟩
-  case refine_2 =>
+  have zero : ZeroReceipt r a := by
     have := h.receiptSafe
     exact (initialized_output m r).keep fun live k lo hi => same k (by omega)
+  refine ⟨stack, h.call.toCaller, h.call.destinations, h.regs, ?_,
+    fun k lo hi => h.stack k (by omega) (by omega), h.apart, h.receiptSafe, zero⟩
   obtain ⟨ra, fp, s1, _⟩ := saved
   have spill (i : Nat) : readLE a 8 (frame r + i) = readLE (initialized m r) 8 (frame r + i) :=
     read_same _ _ fun k lo _ => same k (by omega)
@@ -72,7 +61,7 @@ theorem PooledBounds.enter (h : PooledBounds domain base r)
   obtain ⟨_, w, hit, regs, saved⟩ :=
     input_pooled_prefix.run input_prefix verifier_image ready ram h.call inputs
   obtain ⟨stack, live, fields, high, cap, sum, fuel, next⟩ :=
-    count_code.run verifier_image hit regs h.fits (pc := 21) rfl
+    count_code.run verifier_image hit regs (argsFit h.call.toCaller h.regs) (pc := 21) rfl
       (fun k lo hi => h.stack k lo (by omega)) h.top inputs.partial inputs.transmitted
   have same : FrameWrites base (spillRAM (initialized m r) base w) (initialized m r) :=
     spillRAM.keep

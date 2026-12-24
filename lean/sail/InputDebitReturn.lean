@@ -41,7 +41,7 @@ theorem PooledFrame.short (h : PooledFrame domain base r m)
     (workspace : readLE m 8 (base+32) = p) (resident : Resident domain base p m) :
     Rejected domain s r := by
   obtain ⟨t, a, held, same, next⟩ := input_debit.shortRun input_workspace verifier_image hit
-    h.input fixed h.fits workspace resident
+    h.input fixed (argsFit h.caller h.regs) workspace resident
   have zero : ZeroReceipt r a := h.retain fun k away => same k (by omega)
   exact (h.keep (fun k lo _ _ => same k (.inr lo)) zero).reject next held
 

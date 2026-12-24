@@ -47,13 +47,13 @@ structure PooledFrame (domain : Nat → Prop) (base : Nat) (r : Registers) (m : 
     extends PooledStack domain base r m where
   output : readLE m 8 (base+16) = frame r+4
 
-theorem PooledFrame.fits (frameOK : PooledFrame domain base r m) (i : Nat) : args r i < 2^64 := by
-  simp only [args, pushed, put]
-  have := frameOK.caller.top
-  have := frameOK.caller.stack
-  have := frameOK.regs i
-  have := frameOK.regs 15
-  have := frameOK.regs 16
+theorem argsFit (caller : Caller r) (regs : ∀ i, r i < 2^64) (i : Nat) : args r i < 2^64 := by
+  simp only [args, Verifier.Pooled.pushed, put]
+  have := caller.top
+  have := caller.stack
+  have := regs i
+  have := regs 15
+  have := regs 16
   have : address 21 < 2^64 := by decide
   repeat' split
   all_goals omega
@@ -71,8 +71,8 @@ theorem PooledFrame.resume (frameOK : PooledFrame domain base r m)
   have := frameOK.caller.stack
   have safe : Output base (frame r+4) := fun _ => ⟨by omega, .inr (by omega)⟩
   obtain ⟨u, a, kept, bit, copy, t, run, ready, ram⟩ :=
-    input_finish.run verifier_image hit frameOK.input fixed frameOK.fits result workspace resident
-      frameOK.output safe
+    input_finish.run verifier_image hit frameOK.input fixed (argsFit frameOK.caller frameOK.regs)
+      result workspace resident frameOK.output safe
   exact ⟨t, u, a, run, ready, ram, kept, bit, copy.spills top frameOK.saved, copy⟩
 
 end

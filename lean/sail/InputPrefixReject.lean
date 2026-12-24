@@ -23,6 +23,7 @@ theorem PooledBounds.badSizes (h : PooledBounds domain base r)
     (input : Witness domain base r m refs len bytes control annex ticks)
     (bad : ¬ (1 + itemSize len ≤ 4000000 ∧ bytes ≤ 4000000 ∧ r 14 ≤ 4000000)) :
     Rejected domain s r := by
+  have fits := argsFit h.call.toCaller h.regs
   have before := input.keep h.top (FrameWrites.refl base _)
   obtain ⟨_, _, enter, entry, covered⟩ := input_pooled_prefix.enter verifier_image ready ram h.call
   have output : args r 16 ≠ 0 := by change frame r+4 ≠ 0; omega
@@ -31,9 +32,9 @@ theorem PooledBounds.badSizes (h : PooledBounds domain base r)
   obtain ⟨_, _, hit, same⟩ :=
     input_prefix.rejectSizes verifier_image entry covered h.call.inputs output before.workspace
       before.verifier before.extra.count before.items slot before.target before.nonnull
-      h.call.provided (h.fits 14) before.first before.program bad
+      h.call.provided (fits 14) before.first before.program bad
   obtain ⟨_, ⟨_, returned, resume, data⟩, kept, bit⟩ :=
-    input_prefix_reject.run verifier_image hit same (pc := 21) rfl (h.fits 1)
+    input_prefix_reject.run verifier_image hit same (pc := 21) rfl (fits 1)
   have mapped : Mapped domain 44 (frame r+4) := by
     have := h.top
     exact fun k lo hi => h.stack k (by omega) (by omega)
