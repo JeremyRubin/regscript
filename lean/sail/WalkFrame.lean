@@ -21,12 +21,19 @@ def nested (start : Nat) (v : Registers) (p len d : Nat) (b : UInt8) (bs : List 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len d start : Nat}
   {m a : RAM} {b : UInt8} {bs : List UInt8}
 
-theorem Caller.frame (h : Caller domain v pc p len) :
-    Frame domain v pc (atRange start v p len d b bs) (consumed v len b bs m) := by
+theorem routed_kept (start : Nat) (w : Registers) : Restores w (routed start w) := by
+  intro i _ quiet
+  have ne : i ≠ 7 ∧ i ≠ 10 ∧ i ≠ 28 := by simp [volatile] at quiet; omega
+  simp only [routed, put, ne, ↓reduceIte]
+
+theorem Caller.frame (h : Caller domain v pc p len)
+    (kept : Restores (fetched v p len d b bs) w) :
+    Frame domain v pc w (consumed v len b bs m) := by
   have := h.top
   have := h.reader
   have := h.room
-  refine ⟨h.top, h.fits 2, h.link, ?_, ?_, ?_⟩
+  have sp : w 2 = base v := kept 2 (by decide) rfl
+  refine ⟨by rw [sp, h.top], h.fits 2, h.link, ?_, ?_, ?_⟩
   · intro i quiet other free
     have ne : i ≠ 8 ∧ i ≠ 18 := by
       simp only [slots, List.map, List.mem_cons, List.not_mem_nil] at free
@@ -35,11 +42,12 @@ theorem Caller.frame (h : Caller domain v pc p len) :
         i ≠ 17 ∧ i ≠ 28 := by
       simp [volatile] at quiet
       omega
-    simp only [atRange, routed, fetched, splitHeader, opened, put, other, ne, temp, ↓reduceIte]
-  · change Mapped domain 40 (base v+40)
+    rw [kept i (by rintro rfl; exact free (by decide)) quiet]
+    simp only [fetched, splitHeader, opened, put, other, ne, temp, ↓reduceIte]
+  · rw [sp]
     exact fun i lo hi => h.stack i (by omega) (by omega)
   · intro x mem
-    change readLE (consumed v len b bs m) 8 (base v+x.2) = v x.1
+    rw [sp]
     have := spills x mem
     have save := Link.saved_words (m := m) (base := base v) (size := 80) h.fits
       (fun y member => (spills y member).2) (by decide +kernel) x mem

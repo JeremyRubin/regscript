@@ -26,8 +26,7 @@ theorem Frame.finish (frame : Frame domain caller pc w m)
     (layout : Link.Epilogue (loadLinked text 0) (start+161) 80 slots)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+161) u a)
     (kept : Restores w u)
-    (outside : Batch.Outside (callee start w) a m)
-    (apart : callee start w 11+24 ≤ w 2+40 ∨ w 2+80 ≤ callee start w 11+16) :
+    (same : ∀ i, w 2+40 ≤ i → i < w 2+80 → a i = m i) :
     ∃ t, Preserved caller t ∧ t 10 = u 10 ∧ Link.AtPC text domain s (fuel+7) pc t a := by
   have sp := kept 2 (by decide) rfl
   refine layout.run image hit (by rw [sp, frame.top]) frame.room frame.link
@@ -41,8 +40,7 @@ theorem Frame.finish (frame : Frame domain caller pc w m)
     refine ⟨bounds.2, fun i lo hi => frame.mapped i (by omega) (by omega), ?_⟩
     refine (read_same _ _ ?_).trans (frame.saved x member)
     intro i lo hi
-    have stack : callee start w 2 = w 2 := rfl
-    exact outside i (.inr (by omega)) (by omega)
+    exact same i (by omega) (by omega)
 
 /-- Compose the range test, nested scan, status conversion and
 walk_step return. No instruction at the caller's PC is assumed. -/
@@ -71,7 +69,10 @@ theorem Branch.through (code : Branch (loadLinked text 0) start l) (image : Link
         Verifier.OperandReader (callee start w 11) p r.len a rest := by
   obtain ⟨cost, u, a, kept, result, done, outside, suffix⟩ :=
     code.scan (loops := loops) image headers hit hdr scan kind h live input restore loaded bindings
-  obtain ⟨t, abi, value, ret⟩ := frame.finish pop image done kept outside apart
+  have spills (i : Nat) (lo : w 2+40 ≤ i) (hi : i < w 2+80) : a i = m i := by
+    have stack : callee start w 2 = w 2 := rfl
+    exact outside i (.inr (by omega)) (by omega)
+  obtain ⟨t, abi, value, ret⟩ := frame.finish pop image done kept spills
   exact ⟨cost, t, a, abi, value.trans result, ret, outside, suffix⟩
 
 end

@@ -112,8 +112,8 @@ theorem Linked.scan {bytes : List Nat} {data : Nat} (code : Linked text bytes da
     Returned text domain s v pc p r.len (ReleaseControl.frame dir current loops b bs) m := by
   rw [wire] at input
   have hit := code.route entry ram h input pool scan kind (h.jump (code.jump rom) stack cursor) bindings
-  exact code.fromRange h live wire input hit h.frame nested_sp h.args.2 rfl scan kind
-    restore loaded bindings
+  exact code.fromRange h live wire input hit (h.frame (routed_kept start _)) nested_sp h.args.2
+    rfl scan kind restore loaded bindings
 
 end
 
