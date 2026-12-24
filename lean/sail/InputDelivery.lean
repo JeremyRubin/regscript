@@ -3,8 +3,8 @@ import InputExecution
 
 /-! A successful allocation is only needed when the backing decision
   requests one. Any fresh mapped region suffices. Choose a concrete
-  initial byte pattern and follow the same fill and free contracts
-  on both storage paths. -/
+  initial byte pattern and follow the same fill, move and free
+  contracts on both storage paths. -/
 namespace RegScript.RV64.SailProof.Input
 
 noncomputable section
@@ -33,7 +33,8 @@ theorem Delivers.storage
   cases plan : backing dir slots width with
   | resident =>
     rw [plan] at run
-    exact Delivers.fills run fun cpu => resume cpu 0 (.inl rfl)
+    exact Delivers.fills run fun _ moves =>
+      Delivers.moves moves fun cpu => resume cpu 0 (.inl rfl)
   | allocate zero =>
     rw [plan] at run
     obtain ⟨_, _, hit, call, cont⟩ := run
@@ -48,7 +49,8 @@ theorem Delivers.storage
     dsimp only at next
     rw [if_neg storage.nonzero] at next
     obtain ⟨sources, output, outside⟩ := storage.fresh stack machine arg room
-    exact Delivers.fills (next ⟨sources, output⟩ outside) fun cpu => resume cpu owner (.inr rfl)
+    exact Delivers.fills (next ⟨sources, output⟩ outside) fun _ moves =>
+      Delivers.moves moves fun cpu => resume cpu owner (.inr rfl)
 
 end
 

@@ -41,7 +41,9 @@ def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Regist
     StreamCounters v a length pos → readLE a 1 (v 10+73) = 0 →
     (∀ k, v 10+28 ≤ k → k < v 10+36 → a k = initial k) →
     CallerBytes v workspace width owner (storageBytes dir) initial a →
-    ResultAtFree text domain s v caller pc site owner workspace width (storageBytes dir) initial budget answer
+    Link.ThroughMoves text domain (fun state =>
+      ResultAtFree text domain state v caller pc site owner workspace width (storageBytes dir)
+        initial budget answer) s
 
 theorem ReadyMain.sources
     (ready : ReadyMain text domain s v caller pc m a site start owner workspace width
@@ -55,7 +57,9 @@ theorem ReadyMain.sources
     (hash : ∀ k, v 10+28 ≤ k → k < v 10+36 → clearLengths m workspace k = initial k)
     (execute : SourceExecution text domain v caller pc site start program dir addr bytes work calls
       workspace width length pos initial budget answer) :
-    ResultAtFree text domain s v caller pc site owner workspace width (storageBytes dir) initial budget answer := by
+    Link.ThroughMoves text domain (fun state =>
+      ResultAtFree text domain state v caller pc site owner workspace width (storageBytes dir)
+        initial budget answer) s := by
   have agree (n : Nat) (small : n < 360) :
       readLE a 1 (v 10+n) = readLE (clearLengths m workspace) 1 (v 10+n) :=
     read_same _ _ (fun k lo hi => same k (by omega) (by omega))
