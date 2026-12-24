@@ -60,22 +60,35 @@ def schnorr (host : Host) (ords : List Nat) (dst : Nat) :
   repeat' first | exact signature _ _ _ _ _ | opcodeStep
 
 /-- Only a successful physical read provides a length to the fee code. -/
-private def withOperand (ord : Option Nat) {k : Bytes → ReleaseMachine.Op Unit}
+private def withBounded {op : ReleaseMachine.Op Bytes} (reader : Action ctx op)
+    (size : Bounded reader) {k : Bytes → ReleaseMachine.Op Unit}
     (next : ∀ a : Bytes, a.length ≤ 520 → Action ctx (k a)) :
-    Action ctx (ReleaseWords.operand (ReleaseMachine.effects ord) >>= k) where
-  run m := match got : (operand ord).run m with
+    Action ctx (op >>= k) where
+  run m := match got : reader.run m with
     | none => none
-    | some (a,t) => (next a (operand_size got)).run t
+    | some (a,t) => (next a (size got)).run t
   correct m := by
-    change _ = ((ReleaseWords.operand (ReleaseMachine.effects ord) (view m)).bind fun p => k p.1 p.2)
-    rw [← (operand ord).correct m]
+    change _ = ((op (view m)).bind fun p => k p.1 p.2)
+    rw [← reader.correct m]
     dsimp only
     split
     · rename_i miss
       rw [miss]; rfl
     · rename_i a t got
       conv => rhs; rw [got]
-      exact (next a (operand_size got)).correct t
+      exact (next a (size got)).correct t
+
+private def withOperand (ord : Option Nat) {k : Bytes → ReleaseMachine.Op Unit}
+    (next : ∀ a : Bytes, a.length ≤ 520 → Action ctx (k a)) :
+    Action ctx (ReleaseWords.operand (ReleaseMachine.effects ord) >>= k) :=
+  withBounded (operand ord) (fun h => operand_size h) next
+
+private theorem selected_size (ord : Option Nat) (sel : UInt8) :
+    Bounded (ctx := ctx) (source ord sel) := by
+  intro m t v read
+  have same := (source ord sel).correct m
+  rw [read,Option.map_some] at same
+  exact source_value_size _ same.symm
 
 private def byteDebit {a b : Nat} (ha : a ≤ 520) (hb : b ≤ 520) :
     Action ctx (ReleaseMachine.debit (ByteValues.cost (a+b))) := by
@@ -180,9 +193,18 @@ def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : Rele
       apply literal n.toNat
       opcodeSteps
   case size =>
-    apply withOperand
-    intro a room
-    exact writeSize ords.head? dst a.length room
+    apply bindAction codeByte
+    intro sel
+    have tag : (15 : UInt8) = PolicyInline.sizeFields.1.toUInt8 := rfl
+    rw [tag]
+    split
+    · refine ⟨ReleaseArithmetic.put (words ords.head?) dst (PolicyInline.size host.program.length), ?_⟩
+      rw [ReleaseArithmetic.put_eq]
+      rw [show PolicyInline.size = Nat.toUInt64 from rfl,ReleaseArithmetic.word_mod]
+      exact (write dst _).correct
+    · apply withBounded (source ords.head? sel) (selected_size _ _)
+      intro a room
+      exact writeSize ords.head? dst a.length room
   case equal =>
     apply withPair ords.head?
     intro a b ha hb
