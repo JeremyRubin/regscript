@@ -482,9 +482,44 @@ installs the callee span. The [linked visitor](VerifierInvoke.lean)
 reuses the value of `s2` established during ID selection to return
 `COMPLETE`. Rejection returns `INVALID` before the first push store.
 
-These are separate local results. The full interpreter comparison
-still needs to connect every handler, including argument processing,
-to the next driver state and prove the final receipt.
+## How far does a routine call run?
+
+[`deque_call`](VerifierBankLayout.lean) starts at a funded `walk_step`
+with a matching active reader. It handles CLOBBER, BATCH and RESTORE,
+including nested RESTORE rejection. For an in-range ID with no
+arguments, [`deque_nullary`](WalkExecNullary.lean) uses the original
+directory parse, the recorded depth summary and an intact descriptor
+table. It follows both debits where applicable, checks the call and
+control-stack limits, and reaches cleanup or the [next driver
+decision](WalkExecEnter.lean). [`deque_visit`](WalkExecVisitRun.lean)
+handles the corresponding zero-argument case from a resumed BATCH.
+
+With arguments, the [first literal](WalkExecLiteral.lean) proof reads
+two ULEBs, checks the span, and [charges the value](BatchPaymentWrite.lean)
+before calling `rs_write_value`. The [register route](BatchWriteRoute.lean)
+checks the index and length and tail-jumps to `write_cell`. The linked
+[writer proofs](VerifierPayment.lean) start there with the callee's
+stack and memory layout. Registers 0 through 14 always bypass the
+overflow lookup.
+
+| Branch | Checked result |
+| --- | --- |
+| [Preservation bit set](CellWriteShadowRun.lean) | Copy into the shadow slot, set its length and OR the dirty bit |
+| [Ordinary value fits](CellWriteResidentRun.lean) | Copy into the workspace slot and set its length |
+| [Ordinary value too wide](CellWriteExternal.lean) | Load the indirect store address and arguments. On return, set the length only for a nonzero result |
+
+Empty values skip the copy. [`ThroughMoves`](Link/Move.lean) checks
+the actual `memmove` call and models overlapping spans using the input
+bytes. It constructs a matching return and quantifies over all returns
+satisfying the copy and register contract. The external store theorem
+keeps the callback's returned memory, including on failure. It assumes
+preservation of the writer's saved registers and spills. Neither proof
+verifies the imported implementation.
+
+[Resuming the visitor](BatchWriteResume.lean) requires the saved
+visitor state and descriptor arity to survive the write. Full
+execution still needs the operand loop, the remaining handlers,
+the interpreter comparison on funded main and the final receipt.
 
 ## How is the header admitted?
 

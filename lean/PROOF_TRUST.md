@@ -314,8 +314,18 @@ The following paths have proofs of execution for their stated inputs.
   returns, checked continuation ID reads, and the next dispatch,
   descriptor lookup or cleanup. The [routine push](sail/BatchInvokeRun.lean)
   starts after argument processing with matching depths and spans.
-  Handler execution must establish these preconditions on each path.
-  See [the driver transitions](sail/README.md#what-runs-after-a-funded-header).
+  [Zero-argument calls](sail/WalkExecNullary.lean) connect a funded
+  call header to cleanup or the next driver decision using the intact
+  directory and a matching control stack. See [the driver
+  transitions](sail/README.md#what-runs-after-a-funded-header).
+* The [register writers](sail/VerifierPayment.lean) assume mapped
+  fields and a separate stack frame. [ThroughMoves](sail/Link/Move.lean)
+  models the imported `memmove` with an input snapshot and checks
+  the destination, source, length and return address. The [external
+  store](sail/CellWriteExternal.lean) exposes the indirect call and
+  resumes conditionally on register and spill preservation. The
+  backend's storage semantics remain outside this proof. See [the
+  argument boundaries](sail/README.md#how-far-does-a-routine-call-run).
 * The initial clear and the cursor fills use the ELF's external
   `memset`. [ThroughFills](sail/Link/Fill.lean) checks the actual
   transfers, range and link. It quantifies over ABI-preserving

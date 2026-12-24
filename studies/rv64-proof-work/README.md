@@ -155,9 +155,11 @@ Both layouts also check the first funded dispatch, the
 [return driver](../../lean/sail/WalkExecDriveRun.lean) from
 `WALK_MORE` and the [routine push](../../lean/sail/BatchInvokeRun.lean)
 from the end of argument processing. The driver may unwind multiple
-suspended readers before reaching its next call. The
-[execution boundaries](../../lean/sail/README.md#what-runs-after-a-funded-header)
-describe the remaining gaps in funded main execution.
+suspended readers before reaching its next call. Both layouts check
+the [zero-argument route](../../lean/sail/WalkExecNullary.lean) and
+the [register writer branches](../../lean/sail/VerifierPayment.lean).
+The [execution boundaries](../../lean/sail/README.md#how-far-does-a-routine-call-run)
+distinguish the joined paths from the local writer results.
 
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`
