@@ -102,7 +102,7 @@ theorem FirstCallPaths.reject
       final.remaining = 0) :
     ReturnedCall text domain s v caller pc m site workspace slots width program dir addr bytes false := by
   apply AfterStorage.map run
-  intro back a owner storage fills
+  intro back a owner storage _ fills
   exact fills.map fun _ result => result.reject funded code debitCode entry nonempty exhausted
 
 end Preflight

@@ -38,13 +38,16 @@ variable {stream : Bytes}
 
 theorem AfterStorage.map {safe : Nat → Prop} {post result : Cpu → RAM → Nat → Nat → Prop}
     (run : AfterStorage text domain s caller pc m site workspace slots width dir safe post)
-    (step : ∀ back a owner storage, post back a owner storage → result back a owner storage) :
+    (step : ∀ back a owner storage,
+      (∀ k, (safe storage → k < storage ∨ storage+storageBytes dir ≤ k) →
+        a k = clearLengths m workspace k) →
+      post back a owner storage → result back a owner storage) :
     AfterStorage text domain s caller pc m site workspace slots width dir safe result := by
   unfold AfterStorage at *
   cases plan : backing dir slots width with
   | resident =>
     rw [plan] at run
-    exact step _ _ _ _ run
+    exact step _ _ _ _ (fun _ _ => rfl) run
   | allocate zero =>
     rw [plan] at run
     obtain ⟨_, _, hit, call, resume⟩ := run
@@ -58,7 +61,7 @@ theorem AfterStorage.map {safe : Nat → Prop} {post result : Cpu → RAM → Na
       exact out
     rename_i live
     rw [if_neg live] at out
-    exact fun fresh => step _ _ _ _ (out fresh)
+    exact fun fresh => step _ _ _ _ (fun _ away => allocationRAM.outside (away fresh)) (out fresh)
 
 def FirstCallPaths (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Registers)
     (pc : Nat) (m : RAM) (site start workspace slots width : Nat) (l : Site)
@@ -105,7 +108,7 @@ theorem Launched.firstCall
   have launched := run.registers input.toDequeCaller arena small empty
   unfold FirstCallPaths
   apply AfterStorage.map launched
-  intro back z owner storage fills
+  intro back z owner storage _ fills
   exact Link.ThroughFills.map fills fun _ ready =>
     ready.loadLiterals input arena apart sep rom data parsed recorded head kind funded inputs body
       summary read model capacity headers code driver guard execute invoke writer ops
