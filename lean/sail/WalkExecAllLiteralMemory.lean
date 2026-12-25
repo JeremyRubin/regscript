@@ -14,18 +14,18 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch Verifier CSource.Charge
 
-variable {e : Main} {k : Scope} {pos : Nat} {b : UInt8} {args rest xs : Bytes}
+variable {e : Main} {fs : List Suspended} {k : Scope} {pos : Nat} {b : UInt8} {args rest xs : Bytes}
   {w t : Registers} {z a : RAM} {work next : Work} {calls : UInt32}
 
 theorem readArgs
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls (k.reader e.dir pos (args++rest)) [])
+      e.addr e.bytes work calls (k.reader e.dir pos (args++rest)) fs)
     (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b078)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (writes : ReadStep e.v a z) (budget : ExecBudget e.v a next calls)
     (cursor : readLE a 8 (e.v 2+10104) = pos+args.length) :
     ExecutionState e.domain e.v a (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes next calls (k.reader e.dir (pos+args.length) rest) [] := by
+      e.addr e.bytes next calls (k.reader e.dir (pos+args.length) rest) fs := by
   have := entry.top
   have := entry.high
   have := entry.machine
@@ -41,11 +41,11 @@ theorem readArgs
     · exact fun i lo hi => writes i (by omega) (by omega) (by omega)
     unfold poolBase
     exact fun i lo hi => writes i (by omega) (by omega) (by omega)
-  have returns : ReturnStack e.v a [] := by
+  have returns : ReturnStack e.v a fs := by
     apply state.driver.stack.keep
     · exact fun i lo hi => writes i (by omega) (by omega) (by omega)
+    have := state.driver.stack.small
     unfold returnAddress returnBase
-    simp only [List.length_nil]
     exact fun i lo hi => writes i (by omega) (by omega) (by omega)
   have len := state.driver.current.length
   have stop := state.driver.bounds.2
@@ -65,7 +65,7 @@ theorem literalMemory
     (saved : WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner)
     (call : PackedCall e.domain w t (e.site+214) (e.start+538) b 0 z)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls (k.reader e.dir pos (args++rest)) [])
+      e.addr e.bytes work calls (k.reader e.dir pos (args++rest)) fs)
     (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b078)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
     let p := e.caller 11+e.dir.starts.1
@@ -74,7 +74,7 @@ theorem literalMemory
     PolicyRead e.v (PolicyOp.Const.checked t z p len (args++rest)) z ∧
       ReadStep e.v a z ∧ WalkSpills e.v a z ∧
       ExecutionState e.domain e.v a (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
-        (bodyCost work (VM.units xs.length)) calls (k.reader e.dir (pos+args.length) rest) [] := by
+        (bodyCost work (VM.units xs.length)) calls (k.reader e.dir (pos+args.length) rest) fs := by
   intro p len a
   have stack := space.stack entry saved call
   have := stack.top

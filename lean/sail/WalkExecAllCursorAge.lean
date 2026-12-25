@@ -13,7 +13,7 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge Native.Execute
 
-variable {e : Main} {m a z : RAM} {slot value lengths storage slots pos cursor : Nat}
+variable {e : Main} {fs : List Suspended} {m a z : RAM} {slot value lengths storage slots pos cursor : Nat}
   {k : Scope} {st : State} {work : Work} {calls : UInt32} {rest : Bytes}
   {site : BatchId.Site} {sites : BaseSites} {policy take reader writer cell : Nat}
 
@@ -78,9 +78,9 @@ private theorem CursorUpdate.executed (same : CursorUpdate e z m)
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
       e.addr e.bytes.length)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls (k.reader e.dir pos rest) []) :
+      e.addr e.bytes work calls (k.reader e.dir pos rest) fs) :
     ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls (k.reader e.dir pos rest) [] := by
+      e.addr e.bytes work calls (k.reader e.dir pos rest) fs := by
   have := arena.headerSize
   have := arena.safe.1
   have := arena.safe.2
@@ -94,12 +94,12 @@ private theorem CursorUpdate.executed (same : CursorUpdate e z m)
       (read_same _ _ ?_).trans data.directory.size, data.directory.mapped⟩
     all_goals intro i lo hi; try unfold poolBase at lo hi
     all_goals exact same i (by omega)
-  have returns : ReturnStack e.v z [] := by
+  have returns : ReturnStack e.v z fs := by
     apply state.driver.stack.keep
     · exact fun i lo hi => same i (by omega)
+    have := state.driver.stack.small
     unfold returnAddress returnBase
-    simp
-    intros; omega
+    exact fun i lo hi => same i (by omega)
   have active := state.driver.current
   refine ⟨⟨kept, returns, ⟨(read_same _ _ ?_).trans active.pointer,
     (read_same _ _ ?_).trans active.length, (read_same _ _ ?_).trans active.position⟩,

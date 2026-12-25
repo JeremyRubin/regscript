@@ -12,7 +12,7 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge Native.Execute
 
-variable {e : Main} {m z : RAM} {u : Registers} {file : Register → Bytes}
+variable {e : Main} {fs : List Suspended} {m z : RAM} {u : Registers} {file : Register → Bytes}
   {b : ReleaseDirectory.Bank} {bank : ReleaseMachine.Bank} {first lengths storage p : Nat}
   {xs : Bytes} {cur : Suspended} {work : Work} {calls : UInt32}
   {frames : List Saved} {ids : List Nat}
@@ -72,9 +72,9 @@ variable {sp : Nat}
 
 theorem PushWrites.executed (same : PushWrites e sp z m)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls cur []) :
+      e.addr e.bytes work calls cur fs) :
     ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls cur [] := by
+      e.addr e.bytes work calls cur fs := by
   have := same.top
   have data := state.driver.data
   have kept : DriverData e.domain e.v z (e.caller 11) e.program e.dir.routines.length := by
@@ -85,12 +85,12 @@ theorem PushWrites.executed (same : PushWrites e sp z m)
     · exact fun k lo hi => same.machine k (by omega) (by omega)
     unfold poolBase
     exact fun k lo hi => same.stack k (by omega) (by omega) (by omega)
-  have returns : ReturnStack e.v z [] := by
+  have returns : ReturnStack e.v z fs := by
     apply state.driver.stack.keep
     · exact fun k lo hi => same.stack k (by omega) (by omega) (by omega)
+    have := state.driver.stack.small
     unfold returnAddress returnBase
-    simp
-    intros; omega
+    exact fun k lo hi => same.stack k (by omega) (by omega) (by omega)
   have active := state.driver.current
   refine ⟨⟨kept, returns, ⟨(read_same _ _ ?_).trans active.pointer,
     (read_same _ _ ?_).trans active.length, (read_same _ _ ?_).trans active.position⟩,
