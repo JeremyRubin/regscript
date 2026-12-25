@@ -30,17 +30,22 @@ def curveResult (oracle : CurveOracle) (width : UInt8) (fields : Bytes) (st : St
     remaining := st.remaining-curveFee w, curve := .explicit w fields}
   else none
 
+theorem curveHeader {b : UInt8} (assigned : ReleaseEffectFields.kind b = some 35) :
+    b = 0x55 := by
+  unfold ReleaseEffectFields.kind at assigned
+  split at assigned <;> first | contradiction | rfl
+
 structure CurveEffects (oracle : CurveOracle) (effects : ReleaseControl.Effects State) : Prop where
-  run : ∀ (ords : List Nat) (pos : Nat) (b width : UInt8) (fields : Bytes) (st : State),
-    b.toNat/16 = 11 → st.code = [] →
-    effects.ordinary ords pos b (35::width::fields) st = curveResult oracle width fields st
+  run : ∀ (ords : List Nat) (pos : Nat) (width : UInt8) (fields : Bytes) (st : State),
+    st.code = [] →
+    effects.ordinary ords pos 0x55 (width::fields) st = curveResult oracle width fields st
 
 theorem CurveEffects.named {oracle : CurveOracle} {effects : ReleaseControl.Effects State}
-    (model : CurveEffects oracle effects) (ords : List Nat) (pos : Nat) (b id : UInt8) (st : State)
-    (family : b.toNat/16 = 11) (clean : st.code = []) (valid : id = 0 ∨ id = 1) :
-    effects.ordinary ords pos b [35,0,id] st =
+    (model : CurveEffects oracle effects) (ords : List Nat) (pos : Nat) (id : UInt8) (st : State)
+    (clean : st.code = []) (valid : id = 0 ∨ id = 1) :
+    effects.ordinary ords pos 0x55 [0,id] st =
       some {st with curve := .named (if id = 0 then 0 else 1)} := by
-  rw [model.run _ _ _ _ _ _ family clean]
+  rw [model.run _ _ _ _ _ clean]
   rcases valid with rfl | rfl <;> rfl
 
 private def named : ReleaseMachine.Op Unit := do
