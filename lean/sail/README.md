@@ -471,8 +471,11 @@ preserve it, including across register writes and bank pushes.
 
 The [entry contract](InputServiceTable.lean) binds a 72-byte table to
 the caller's context pointer, transaction version, lock time, sequence
-and two external callback addresses. Both storage paths keep this
-table intact. [Range replay](WalkExecAllRange.lean)
+and external digest, domain and signature callback addresses. Both
+storage paths keep this table intact. The [digest contract](Link/Digest.lean)
+requires a separate 32-byte output buffer and readable spans in
+descriptor order. On success the output must match the host's
+SHA256 result. On failure the buffer contents are unspecified. [Range replay](WalkExecAllRange.lean)
 uses the same host across branches, repeated visits and ordinary
 instructions. Each call recovers the [installed slots](WalkExecAllServiceInitial.lean)
 and current curve. [Pooled execution](../CheckSailRelease.lean) connects

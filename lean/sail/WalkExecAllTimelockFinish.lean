@@ -19,10 +19,10 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
   {policy writer cell take reader : Nat} {sites : BaseSites}
   {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
 
-theorem WriteState.timelockInput {svc : Link.Services} {ctx : VM.Context}
+theorem WriteState.timelockInput {svc : Link.Services}
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (installed : InstalledServices e svc ctx) (machine : t 10 = e.v 10) :
-    ∃ table, readLE m 8 (t 10+8) = table ∧ PolicyOp.Timelock.Input e.domain m table ctx := by
+    (installed : InstalledServices e svc) (machine : t 10 = e.v 10) :
+    ∃ table, readLE m 8 (t 10+8) = table ∧ PolicyOp.Timelock.Input e.domain m table svc.context := by
   rw [machine]
   refine ⟨_, read_same _ _ (fun i lo hi => ready.metadata.pointer i (.inl ⟨lo,hi⟩)),
     installed.context.keep ?_⟩

@@ -359,7 +359,12 @@ The following paths have proofs of execution for their stated inputs.
   [release comparison](CheckSailRelease.lean) supplies the same
   `host.domain` and `host.schnorr` as the interpreter. The caller
   supplies mapped table slots and external entry points. The
-  [ABI proof](sail/Link/ServiceCall.lean) requires the actual spans,
+  [digest entry](sail/InputServiceTable.lean) is at offset 40.
+  Its [contract](sail/Link/Digest.lean) requires readable descriptors
+  and borrowed payloads, and limits writes to a separate 32-byte
+  output. A successful reply must equal the interpreter context's
+  SHA256 of the concatenated spans. The backend is trusted.
+  The [ABI proof](sail/Link/ServiceCall.lean) requires the actual spans,
   curve record, context and stack argument. The host decides the
   verdict. A signature call may change only the output byte. On
   success that byte must equal the verdict, including false. On

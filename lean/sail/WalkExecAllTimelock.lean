@@ -16,15 +16,15 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge
 variable {e : Main} {k : Scope} {lengths storage slots pos : Nat} {b kind sel : UInt8}
   {rest : Bytes} {policy writer cell take reader : Nat} {sites : BaseSites}
   {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
-  {svc : Link.Services} {ctx : VM.Context}
+  {svc : Link.Services}
 
 theorem BaseHandler.timelock
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (read : PolicyOp.Timelock.ReadCode e.text e.bytes e.addr policy sites.operand)
     (decode : PolicyOp.Timelock.AmountCode (loadLinked e.text 0) policy)
     (compare : PolicyOp.Timelock.CheckCode (loadLinked e.text 0) policy)
-    (installed : InstalledServices e svc ctx)
-    (model : TimelockEffects ctx effects)
+    (installed : InstalledServices e svc)
+    (model : TimelockEffects svc.context effects)
     (family : Effect.handles b) (assigned : ReleaseEffectFields.kind b = some kind)
     (which : kind = 17 ∨ kind = 18 ∨ kind = 28 ∨ kind = 29) :
     OrdinaryStep e (Cells e lengths storage) effects defs k pos b [sel] rest := by
@@ -34,7 +34,7 @@ theorem BaseHandler.timelock
   rw [model.run _ _ _ kind _ (dispatchState st) assigned which paid.data.2.clean, timelockResult]
   change Run _ _ ((SourceOp.value st.registers st.banks k.ids.head? sel).bind fun xs =>
     (PolicyNumber.timelockAmount xs).bind fun n =>
-      if PolicyOp.Timelock.allows ctx kind n then some (dispatchState st) else none) _
+      if PolicyOp.Timelock.allows svc.context kind n then some (dispatchState st) else none) _
   cases found : SourceOp.value st.registers st.banks k.ids.head? sel with
   | none =>
     rw [found] at result

@@ -21,8 +21,10 @@ structure ServiceTable (e : Main) (svc : Link.Services) (a : RAM) (table : Nat) 
   room : table+72 ≤ 2^64
   mapped : Mapped e.domain 72 table
   user : readLE a 8 table = svc.user
+  digest : readLE a 8 (table+40) = address svc.digestPC
   domain : readLE a 8 (table+56) = address svc.domainPC
   schnorr : readLE a 8 (table+64) = address svc.schnorrPC
+  digestExternal : (loadLinked e.text 0).length ≤ svc.digestPC
   domainExternal : (loadLinked e.text 0).length ≤ svc.domainPC
   schnorrExternal : (loadLinked e.text 0).length ≤ svc.schnorrPC
   safe : ∀ i, (table ≤ i ∧ i < table+72) →
@@ -41,8 +43,9 @@ theorem ServiceTable.current (h : ServiceTable e svc a table)
     (kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) a m) :
     ServiceTable e svc m table := by
   refine ⟨h.room, h.mapped, (read_same _ _ ?_).trans h.user,
+    (read_same _ _ ?_).trans h.digest,
     (read_same _ _ ?_).trans h.domain, (read_same _ _ ?_).trans h.schnorr,
-    h.domainExternal, h.schnorrExternal, h.safe⟩
+    h.digestExternal, h.domainExternal, h.schnorrExternal, h.safe⟩
   all_goals
     intro i lo hi
     obtain ⟨live, away⟩ := h.safe i (by omega)

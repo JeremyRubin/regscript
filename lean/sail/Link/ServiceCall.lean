@@ -1,7 +1,7 @@
-import Link.Services
+import Link.Digest
 
 /-! Require the actual RV64 calling convention and the same domain
-  or signature verdict as the host, with a realizable reply. -/
+  and signature verdicts or digest as the host, with a realizable reply. -/
 namespace RegScript.RV64.SailProof.Link
 
 noncomputable section
@@ -10,9 +10,15 @@ set_option maxRecDepth 2048
 set_option maxHeartbeats 1200000
 
 /-- The return address, status and allowed memory changes are fixed
-    by the actual arguments and the embedding's two callbacks. -/
+    by the actual arguments and the embedding's callbacks. -/
 inductive ServiceCall (h : Services) (domain : Nat → Prop) (w : Registers) (m : RAM)
     (pc : Nat) : Nat → Bool → (RAM → Prop) → Prop where
+  | digest {parts : List Bytes} :
+      w 1 = address pc → w 10 = h.user → w 11 = 0 → w 13 = parts.length →
+      DigestInput domain m (w 12) (w 14) parts →
+      ServiceCall h domain w m pc h.digestPC
+        (decide ((h.context.sha256 parts.flatten).length = 32))
+        (outputRAM m (w 14) 32 (h.context.sha256 parts.flatten))
   | checkDomain {width : Nat} {fields : Bytes} :
       w 1 = address pc → w 10 = h.user → 1 ≤ width → width ≤ 66 →
       fields.length = 6*width → w 12 = fields.length+1 →
@@ -40,6 +46,7 @@ theorem ServiceCall.resume (call : ServiceCall h domain w m pc target status cha
       t 10 = status.toNat ∧ change a := by
   obtain ⟨a,legal⟩ : ∃ a, change a := by
     cases call with
+    | digest => exact outputRAM.exists _ _ _ _
     | checkDomain => exact ⟨_,rfl⟩
     | checkSignature => exact predicateRAM.exists _ _ _
   obtain ⟨back,t,ready,data,held,bit⟩ :=

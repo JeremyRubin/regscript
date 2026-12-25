@@ -14,6 +14,8 @@ set_option maxHeartbeats 1200000
 /-- Entry points and opaque context supplied by the embedding. -/
 structure Services where
   user : Nat
+  context : VM.Context
+  digestPC : Nat
   domainPC : Nat
   schnorrPC : Nat
   domain : Nat → Bytes → Bool
