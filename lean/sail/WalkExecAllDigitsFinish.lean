@@ -19,7 +19,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u : Registers} {m : 
   {base byte policy writer take reader : Nat} {site : BatchId.Site}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
-private theorem baseStatus {ok : Bool} (links : BaseReads e.text e.bytes e.addr e.start base byte)
+theorem baseStatus {ok : Bool} (links : BaseReads e.text e.bytes e.addr e.start base byte)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (answer : PolicyOp.Answer e.text e.domain s t (e.start+356) m ok) :
     AtStatus e.text e.domain s e.v e.caller e.pc m e.site e.owner (stepStatus ok.toNat) := by
