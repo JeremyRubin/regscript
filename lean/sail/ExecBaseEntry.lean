@@ -21,7 +21,7 @@ def offset : Nat → Nat
   | 4 => 173         -- JOIN_BITS
   | 6 => 77          -- JOIN
   | 9 => 218         -- DIGITS
-  | 10 => 35         -- SUM_ABS
+  | 10 => 35         -- REDUCE
   | 12 => 254        -- VERIFY_EQUAL
   | 13 => 97         -- SIGHASH
   | _ => 826

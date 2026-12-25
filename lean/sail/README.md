@@ -441,7 +441,7 @@ handles exhaustion before any funded handler proof is needed.
 | SLICE and PROGRAM | [Both entry points](WalkExecAllSliceBodies.lean) cover all short and extended forms. Program reads use the decoded leaf. Scalar reads include zero padding and fields that cross a byte boundary. |
 | JOIN_BITS | [Combine two unsigned words](WalkExecAllJoinBits.lean) with a shift from 0 to 64. Reject oversized inputs, overlapping bits or a value that cannot fit the requested width. |
 | DIGITS | [Decode and extract](WalkExecAllDigitsBody.lean) 1 to 64 fields of 1 to 8 bits. Each result occupies one byte. The charge is the number of fields. |
-| REDUCE (packed SUM_ABS) | [Run all six modes](WalkExecAllReduction.lean) with a pivot byte or a second vector. Reject unequal lengths or a result too large for the requested width. |
+| REDUCE | [Run all six modes](WalkExecAllReduction.lean) with a pivot byte or a second vector. Reject unequal lengths or a result too large for the requested width. |
 | READ | [Consume a witness prefix](WalkExecAllRead.lean) and write it to a register or bank. A zero or unavailable length fails before the cursor moves. |
 | VERIFY_EQUAL | [Read the header register and tagged operand](WalkExecAllVerifyEqual.lean), charge for the longer value and reject a mismatch. The right side may be a selector or a literal. |
 | Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies the remaining policy and effect entries. Their bodies still need proofs. |
@@ -494,7 +494,11 @@ two-byte reads. A [source placement proof](WalkExecAllPairRetained.lean)
 keeps the whole input outside the output buffer. A failed lookup,
 invalid range or short budget cannot reach the writer.
 
-[REDUCE](WalkExecAllReduction.lean) uses the packed SUM_ABS route.
+[REDUCE](WalkExecAllReduction.lean) uses [headers `0xa0` through `0xaf`](../../register-script.md#byte-strings-arithmetic-and-hashing).
+The shared C enum still calls this slot `OP_SUM_ABS`. The
+[checked deque test](WalkExecAllBaseCalls.lean) takes the
+[`reduce_bytes` branch](../../interpreter/values.c#L258-L259).
+The old `sum_abs` routine belongs to the flat interpreter.
 The high flag bit selects a second vector. Otherwise the selector
 byte itself is the pivot. The [loop invariant](ExecReductionLoopIterate.lean)
 tracks the unread suffix and the accumulator for the sum, count,
@@ -1340,7 +1344,7 @@ readers, `walk_operands.preflight walk_headers` follows these rules.
 | [HASH](WalkHashScan.lean) | Inline counts 1 through 7, extended counts 0 or at least 8, and the selector span |
 | [SLICE](WalkSliceScan.lean) | Three bytes and a width code that is absent or differs from the inferred width |
 | [DIGITS](WalkSpecial.lean) | Three bytes |
-| [SUM_ABS](WalkReduction.lean) | Two operands and one flags byte, followed by a marker for a reserved mode |
+| [REDUCE](WalkReduction.lean) | Two operands and one flags byte, followed by a marker for a reserved mode |
 | [VERIFY_EQUAL](WalkEqualScan.lean) | Selector below 128, inline length for tags 128 through 254, or an escaped length of at least 127 |
 
 The [SLICE span](WalkBorrow.lean) requires non-null program data.

@@ -2,7 +2,7 @@ import WalkExecAllReductionVector
 import WalkExecAllBaseFetch
 import WalkExecAllJoinBitsFields
 
-/-! Execute the packed SUM_ABS handler. The cleared descriptor is
+/-! Execute the REDUCE handler. The cleared descriptor is
   retained on the pivot path, while a vector performs a second lookup. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 

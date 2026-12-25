@@ -307,8 +307,10 @@ The following paths have proofs of execution for their stated inputs.
   and charges for the field count. The [extraction loop](sail/ExecDigitsBits.lean)
   covers all widths and alignments, including a final field ending
   exactly at the source boundary. It writes one byte per field.
-  [REDUCE](sail/WalkExecAllReduction.lean) follows the packed SUM_ABS
-  entry. Each of the six [ROM targets](sail/VerifierExecReductionRead.lean)
+  [REDUCE](sail/WalkExecAllReduction.lean) takes the packed branch
+  of the [shared C dispatch](../interpreter/values.c#L258-L259).
+  The public proof compares it with `ReleaseMachine.reduceBytes`.
+  Each of the six [ROM targets](sail/VerifierExecReductionRead.lean)
   reaches a [checked loop](sail/ExecReductionLoop.lean). The kernel
   checks [the Hamming bit count](sail/ExecReductionHamming.lean)
   on the full byte range. Nonzero addresses for resolved sources

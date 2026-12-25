@@ -71,7 +71,7 @@ switch](../../lean/sail/WalkOperandSwitch.lean) and the
 follows the caller through its return for all headers except POLICY
 and `0x50`. [Packed preflight](../../lean/sail/WalkOperands.lean)
 checks the same eleven base families and the immediate markers,
-including the specialized HASH, SLICE, DIGITS, SUM_ABS and
+including the specialized HASH, SLICE, DIGITS, REDUCE and
 VERIFY_EQUAL encodings. [Packed constants](../../lean/sail/WalkConstantScan.lean)
 check both CompactSize calls and distinguish literals from escaped
 IDs. The [successor](../../lean/sail/WalkOperand.lean) includes the

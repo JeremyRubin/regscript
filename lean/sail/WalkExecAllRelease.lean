@@ -88,7 +88,7 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
   {services : ReleaseMachine.Host → ReleaseControl.Effects State} {host : ReleaseMachine.Host}
 
 /-- The remaining opcode bodies. Control flow, early exits, all MOVE
-    destinations, READ, slices, JOIN_BITS, DIGITS, packed SUM_ABS, constants,
+    destinations, READ, slices, JOIN_BITS, DIGITS, REDUCE, constants,
     boolean, byte and arithmetic operations, products, VERIFY, VERIFY_EQUAL
     and reserved effects are linked. -/
 structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)

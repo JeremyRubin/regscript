@@ -1,6 +1,6 @@
 import WalkSpecial
 
-/-! SUM_ABS consumes two operands and a flags byte before it can
+/-! REDUCE consumes two operands and a flags byte before it can
   report a marker. The sign bit and low three bits do not affect framing. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

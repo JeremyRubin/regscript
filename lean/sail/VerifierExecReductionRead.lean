@@ -1,7 +1,7 @@
 import ExecReductionReadCode
 import VerifierExecPolicy
 
-/-! Check the packed SUM_ABS operand calls and jump-table dispatch
+/-! Check the REDUCE operand calls and jump-table dispatch
   against the linked base switch. -/
 namespace RegScript.RV64.SailProof
 

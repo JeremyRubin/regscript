@@ -1,7 +1,7 @@
 import WalkExecAllJoinBitsModel
 import RegScript.ReleaseReduction
 
-/-! Packed SUM_ABS accepts either a pivot byte or a second source.
+/-! REDUCE accepts either a pivot byte or a second source.
   Only the vector form looks up the second selector. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 

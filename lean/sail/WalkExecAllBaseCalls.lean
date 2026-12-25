@@ -1,7 +1,7 @@
 import WalkExecAllBaseTail
 
-/-! Check argument setup and direct call sites for JOIN_BITS, SUM_ABS,
-  JOIN and VERIFY_EQUAL, including the two scratch stores in SUM_ABS. -/
+/-! Check argument setup and direct call sites for JOIN_BITS, REDUCE,
+  JOIN and VERIFY_EQUAL, including the two scratch stores in REDUCE. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
