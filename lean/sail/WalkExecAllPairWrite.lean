@@ -22,7 +22,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
 variable {xs ys : Bytes} {putBool take reader : Nat} {site : BatchId.Site}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
-private theorem pairMeter {next : Work} {h : RAM}
+theorem policyMeter {next : Work} {h : RAM}
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (machine : t 10 = e.v 10) (spills : WalkSpills e.v m h) (read : ReadStep e.v m z)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
@@ -69,7 +69,7 @@ theorem Paid.pairWrite
   split
   · rename_i enough
     rw [if_neg (by omega)] at run
-    obtain ⟨kept, changed, charged⟩ := pairMeter
+    obtain ⟨kept, changed, charged⟩ := policyMeter
       (next := bodyCost (Batch.unitCost work) (pairCost kind xs ys)) entry
       (call.machine.trans saved.call.machine) spills read state
     apply Link.ThroughMemory.bind run
