@@ -272,6 +272,15 @@ preserves the live state after the high word. The next step observes
 that state, so two writes to one register leave the low word and two
 successful pushes append the high word first.
 
+The [slice proof](../../lean/sail/WalkExecAllSliceRoutes.lean) shares
+a handler across two different return addresses. The base switch
+tail-calls the handler. The packed switch calls it after consuming a
+kind byte. At entry the proof records how to return through that
+particular caller. The [rest of the handler](../../lean/sail/WalkExecAllSlice.lean)
+then needs only the raw field bytes, the decoded operands and the
+next reader position. One [bit loop](../../lean/sail/ExecSliceBits.lean)
+covers every alignment and width, including fields spanning two bytes.
+
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can
 each contain reserved pairs. The proof follows the return stack,

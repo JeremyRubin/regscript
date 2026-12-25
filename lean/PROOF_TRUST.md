@@ -284,6 +284,13 @@ The following paths have proofs of execution for their stated inputs.
   carries the actual register file, banks and RAM into the second
   write. This includes two pushes to bank zero. Failure of either
   write returns through the product epilogue.
+  [Packed SLICE](sail/WalkExecAllSlice.lean) covers the short form
+  and all three policy kinds. The [two call sites](sail/WalkExecAllSliceRoutes.lean)
+  use different links and positions. The shared handler checks widths,
+  ordinal availability, budget and source bounds. PROGRAM borrows from
+  the full decoded leaf. Scalar results use a 255-byte stack buffer.
+  The [bit loop](sail/ExecSliceBits.lean) proves the second source
+  byte is available whenever a field straddles a byte boundary.
   [Other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
   and [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
@@ -577,8 +584,12 @@ The following paths have proofs of execution for their stated inputs.
   resumes conditionally on register and spill preservation. The
   backend's storage semantics remain outside this proof. See [the
   argument boundaries](sail/README.md#how-far-does-a-routine-call-run).
-* [ThroughMemory](sail/Link/Memory.lean) composes the copy and
-  [comparison](sail/Link/Compare.lean) calls during execution.
+* [ThroughMemory](sail/Link/Memory.lean) composes copies, fills and
+  [comparisons](sail/Link/Compare.lean) during execution.
+  The slice proof reaches the imported `memset` at `0x40004` for
+  padding. Nonempty byte payloads use `memcpy` at `0x40000`. The
+  proof checks that both spans are mapped and disjoint. The host
+  supplies the specified byte effects and restores saved registers.
   The imported `memcmp` at `0x4000c` must preserve mapped RAM and
   return a sign-extended C `int` that is zero exactly when the bytes
   agree. Both ranges must be mapped for the same positive length

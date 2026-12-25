@@ -425,7 +425,7 @@ handles exhaustion before any funded handler proof is needed.
 | VERIFY, RES1, RES2 | [Complete local execution](WalkExecAllFlags.lean), including failed reads and short budgets. |
 | MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankStore.lean), missing operands and self-copies. |
 | MOVE to destination 15 | [Complete bank-zero push](WalkExecAllPushBody.lean), including a full queue, width mismatch and reads from the queue being extended. |
-| Base operations | The [11 linked routes](WalkExecAllBaseBodies.lean) reach the first operand branch or call. Each continuation still owes the result. |
+| Base operations | The [11 linked routes](WalkExecAllBaseBodies.lean) reach the first operand branch or call. SLICE is complete. The other ten bodies remain open. |
 | Constants | [Inline literals](WalkExecAllLiteralBody.lean) and [all seven string IDs](WalkExecAllStringBody.lean) reach every destination. The proof covers oversized literals, short budgets and failed pushes. |
 | NOT | [Read, charge and invert](WalkExecAllNot.lean) for every selector and destination. A missing operand or insufficient work fails. Policy kind `0x03` is an early SUCCESS marker. |
 | SIZE | [Write the length](WalkExecAllSize.lean) to any destination. Selector 15 reads the decoded program length. Other selectors must resolve an operand. Neither path charges for its bytes. |
@@ -435,7 +435,8 @@ handles exhaustion before any funded handler proof is needed.
 | INVERT, BYTEREV | [Read one selector](ExecPolicyByteOperands.lean) and [write the full result](ExecPolicyByteUnary.lean), including the empty value. |
 | ADD, SUB, NUMEQUAL, LT | [Read two numbers](ExecPolicyArithOperands.lean), check widths, then [write the eight-byte result](WalkExecAllArith.lean) to any destination. The header covers the charge. |
 | MUL, MULADD | [Verify both product words](ExecProductCompute.lean) and [the ordered writes](WalkExecAllProductWrite.lean), including an aliased register, two pushes or a failed second push. |
-| Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies linked slice and policy entries. The selected bodies and remaining effects still need proofs. |
+| SLICE and PROGRAM | [Both entry points](WalkExecAllSliceBodies.lean) cover all short and extended forms. Program reads use the decoded leaf. Scalar reads include zero padding and fields that cross a byte boundary. |
+| Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies the remaining policy and effect entries. Their bodies still need proofs. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
 
@@ -452,6 +453,16 @@ stack buffer. The [prefix invariant](ExecPolicyBytePrefix.lean) states
 which bytes are complete after each iteration. A store preserves both
 sources, the descriptors and the saved registers. The writer can then
 replace an input register or append to the bank that supplied it.
+
+The [slice handler](WalkExecAllSlice.lean) begins at word 4964. The
+[scanner and operand reader](WalkExecAllSliceRead.lean) agree on the
+three or four field bytes. An indexed read needs a live loop ordinal.
+The charge is one unit per eight bytes of output, rounded up. A
+[program read](ExecSliceProgram.lean) checks the end position before
+passing a pointer into the decoded leaf to the writer. A scalar read
+checks the source and output bounds before [padding](ExecSlicePad.lean)
+and [extracting the field](ExecSliceBits.lean). Both paths support
+every destination, including a failed push to bank zero.
 
 The [bank row invariant](WalkExecPushRows.lean) ties each logical bank
 to the scanned descriptor, storage address and current count. A funded
@@ -930,10 +941,12 @@ To check the specialization, use a retained Sail library built with
 `--output build/sail-replay` and run these commands from the repository
 root. The Lake path comes first so Lean resolves the full operation
 services and the Sail proofs against one copy of the release modules.
+[RVProofs](../RegScript/RVProofs.lean) imports the verifier reader
+modules so they are available in a clean release build.
 
 ```sh
 cd lean
-lake build RegScript.Release RegScript.RVProofs
+lake build RegScript.Release
 LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay" \
   lean --tstack=400000 -DwarningAsError=true CheckSailRelease.lean
 ```
