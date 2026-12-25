@@ -403,7 +403,7 @@ connection to the pooled verifier remain open.
 The [public comparison](../CheckSailRelease.lean) has two ways to
 supply `SupportedMain`. The [byte classifier](WalkExecProgramBytes.lean)
 is sufficient for a supported program. For the 520-byte backend,
-`SupportedMain.ofCalls` takes [funded call proofs](WalkExecAllRelease.lean).
+`SupportedMain.ofRoutines` takes [routine body proofs](WalkExecAllRelease.lean).
 `SupportedMain.ofNoRoutines` closes that obligation whenever successful
 preflight yields no routine arities. This includes arbitrary main control
 flow, host service calls and bank operations under the same public
@@ -466,7 +466,7 @@ handles exhaustion before any funded handler proof is needed.
 | BREAD, BWRITE | [Resolve the age](WalkExecAllBankIndexed.lean) and check it against the live count. [Read into a register](WalkExecAllBankRead.lean) or [replace a live entry](WalkExecAllBankEdit.lean). |
 | WRITE, PUSH, PUSHFRONT | [Append](WalkExecAllBankPush.lean) or [insert at the front](WalkExecAllBankEdit.lean). Only WRITE evicts the oldest entry when full. |
 | POP, POPFRONT, COUNT | [Remove the newest or oldest entry](WalkExecAllBankPop.lean), rejecting on an empty deque, or [write the count](WalkExecAllBankCount.lean). |
-| Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
+| Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Load all arguments](WalkExecAllArgBankLoop.lean), check admission and [resume the caller](WalkExecAllCallBody.lean). Execution inside admitted routines remains a premise. |
 
 [The service steps](WalkExecAllServiceRelease.lean) use the linked
 release image and the same host as `releaseServiceSteps` in the
@@ -1223,9 +1223,22 @@ sum of spent and remaining work modulo 2³² across argument charges.
 the work and dispatch counters before `free` for any completed main
 reader with no remaining control or return frames. For a [reserved
 callee](WalkExecBody.lean), the driver can unwind through several
-callers and reach the next BATCH lookup. The full return comparison
-covers a single record. Other funded callees, bank-sourced operands,
-wide external writes within the loop and the final receipt remain open.
+callers and reach the next BATCH lookup.
+
+The width-520 [full-state comparison](WalkExecAllRelease.lean) covers
+[arbitrary argument lists](WalkExecAllArgLoad.lean), including cursor
+movement followed by a failed lookup or debit. A zero-arity record
+skips the writer. [RESTORE](WalkExecAllArgRestore.lean) keeps the
+protected resident values even as their shadow slots change.
+[Batch replay](WalkExecAllBatchReplay.lean) uses the updated state for
+each later record until the visitor consumes the terminator.
+
+The [remaining body premise](WalkExecAllRoutineBody.lean) starts at the
+selected routine's first instruction with the caller suspended. It ends
+at the driver return test with the saved reader intact or at cleanup
+on failure. It includes execution of any nested calls. The [scan
+proof](WalkExecAllInherited.lean) shows that admitted caller depths
+preserve the routine's exact code.
 
 ## How is the header admitted?
 

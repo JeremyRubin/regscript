@@ -244,8 +244,8 @@ The following paths have proofs of execution for their stated inputs.
   rejects before charging for a span, including when a bank slot is
   absent. This describes the byte classifier's coverage.
 * [Full-state replay](sail/WalkExecAllRelease.lean) is a second,
-  conditional route to the public comparison. At width 520, `LinkedCalls` requires
-  proofs of funded calls. [`SupportedMain.ofNoRoutines`](CheckSailRelease.lean)
+  conditional route to the public comparison. At width 520, `LinkedRoutines` requires
+  execution proofs for admitted routine bodies. [`SupportedMain.ofNoRoutines`](CheckSailRelease.lean)
   discharges that premise for every program whose successful preflight
   returns an empty arity table. Such a table rules out a successful
   target lookup. The service and memory contracts still apply.
@@ -378,10 +378,20 @@ The following paths have proofs of execution for their stated inputs.
   BWRITE check the live count before accessing the slot. WRITE on a full
   deque [replaces the oldest entry](sail/WalkExecAllBankPush.lean).
   This proof carries the updated physical ring through the next step.
-* [Funded calls](sail/WalkExecAllBodies.lean) remain an explicit premise.
-  [Record selection](sail/WalkExecAllArguments.lean) uses the scanned
-  arity and mask and checks the extra BATCH debit. The theorem does
-  not yet establish execution of all opcodes.
+* [Call replay](sail/WalkExecAllCallBody.lean) uses the scanned arity and
+  mask and checks the extra BATCH debit. The [argument loop](sail/WalkExecAllArgBankLoop.lean)
+  handles mixed literals and bank references. It tracks each cursor
+  update, including the case where a later load fails. The [return
+  path](sail/WalkExecAllFirstReturn.lean) recovers protected registers,
+  and the [batch proof](sail/WalkExecAllBatchReplay.lean) repeats to
+  the terminator.
+* [`RoutineBody`](sail/WalkExecAllRoutineBody.lean) is still a premise.
+  It starts with a successfully pushed reader. It requires a service
+  trace to the callee's return test or the linked failure path for
+  every admitted callee, including any calls it makes. The
+  [inherited-depth proof](sail/WalkExecAllInherited.lean) identifies
+  the same decoded instructions at the caller's live loop and IF
+  depths. It does not establish execution of those instructions.
 * [Service steps](sail/WalkExecAllServiceRelease.lean) cover the
   digest, chain, sighash, domain and signature callbacks at cell width 520. The
   [release comparison](CheckSailRelease.lean) supplies the same
