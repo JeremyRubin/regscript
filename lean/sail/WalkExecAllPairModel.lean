@@ -35,7 +35,7 @@ def PairEffects (effects : ReleaseControl.Effects State) :=
       (SourceOp.value st.registers st.banks ords.head? r).bind fun ys =>
         pricedWrite st b (pairValue kind xs ys) (pairCost kind xs ys)
 
-private theorem readSelector (ord : Option Nat) (st : State) (sel : UInt8) (rest : Bytes) :
+theorem readSelector (ord : Option Nat) (st : State) (sel : UInt8) (rest : Bytes) :
     ReleaseWords.operand (ReleaseMachine.effects ord) {st with code := sel::rest} =
       (SourceOp.value st.registers st.banks ord sel).map fun xs => (xs, {st with code := rest}) :=
   SourceOp.value.release {st with code := rest} ord sel
