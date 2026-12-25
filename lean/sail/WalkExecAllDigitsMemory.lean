@@ -1,5 +1,4 @@
-import WalkExecAllBase
-import WalkExecAllWritePrepare
+import WalkExecAllBaseMemory
 
 /-! DIGITS keeps all three operand bytes in the base frame until the
   selector resolves. The reader advances past the offset before any
@@ -28,28 +27,16 @@ theorem BaseEntry.digitsReader
       Mapped e.domain 24 (t 11) ∧ Mapped e.domain total p ∧
       (p+total ≤ BaseOp.base t ∨ t 2 ≤ p) ∧ OperandReader (t 11) p total m1 (lo::off::rest) := by
   intro p total m1
-  have := initial.abi.sp
-  have := initial.abi.reader
-  have := initial.active.stack.top
-  have := space.room
-  have stop := initial.state.driver.bounds.2
+  obtain ⟨mapped, above, room, apart⟩ := initial.readerSpace entry space
   have wire := initial.wire
   have input := initial.input
+  have := initial.active.stack.top
   have size : pos+1+([hi,lo,off]++rest).length = total := by
-    change pos+1+(hi::lo::off::rest).length = pos+4+rest.length
-    simp only [List.length_cons]
-    omega
-  simp only [Scope.reader, size] at stop wire input
-  have apart : p+total ≤ BaseOp.base t ∨ t 2 ≤ p := by
-    have := space.wire
-    unfold p
-    omega
-  refine ⟨?_, by omega, by rw [initial.abi.machine, entry.machine]; exact entry.room,
-    initial.header, wire, apart, BaseOp.readRAM.tail input (by omega) (by omega)⟩
-  intro i low high
-  by_cases below : i < e.v 2-256
-  · exact space.mapped i (by omega) (by omega)
-  exact entry.stack i (by omega) (by omega)
+    rw [List.length_append, ← Nat.add_assoc]
+    rfl
+  rw [size] at wire input apart
+  exact ⟨mapped, above, room, initial.header, wire, apart,
+    BaseOp.readRAM.tail input (by omega) (by omega)⟩
 
 theorem BaseEntry.digitsMemory
     (initial : BaseEntry e base k pos b [hi,lo,off] rest s w t q m (Batch.unitCost work) (calls+1))
@@ -68,32 +55,13 @@ theorem BaseEntry.digitsMemory
       WriteState e lengths storage k (pos+4) rest (dispatchState st) m3
         (Batch.unitCost work) (calls+1) cursor := by
   intro total m1 m2 m3 input
-  have := initial.abi.sp
-  have := initial.abi.reader
   have := initial.active.stack.top
-  have same (i : Nat) (outside : i < BaseOp.base t ∨ t 2 ≤ i)
-      (cursor : i < t 11+16 ∨ t 11+24 ≤ i) : m3 i = m i := by
+  apply initial.readState entry space arena origin before paid
+  · intro i outside cursor
     unfold m3 m2 m1
     iterate 3 rw [BaseOp.readRAM.keep _ (by omega) cursor]
-  have read : ReadStep e.v m3 m := fun i area pos _ => same i (by omega) (by omega)
-  have changes : ReadStep e.v m3 a := fun i area pos fee =>
-    (read i area pos fee).trans (before i (by omega) pos fee)
-  refine ⟨changes, fun i spills => same i (by omega) (by omega), ?_⟩
-  have := entry.top
-  have := entry.high
-  have := entry.machine
-  have free : bodyCost (Batch.unitCost work) 0 = Batch.unitCost work := by simp [bodyCost]
-  have state := readArgs (args := [hi,lo,off]) (rest := rest) initial.state entry origin space read
-    (initial.state.budget.keep (fun i lo _ => same i (by omega) (by omega)))
-    (by
-      have position := input.pos
-      rw [initial.abi.reader] at position
-      exact position.trans (Nat.add_sub_cancel _ _))
-  rw [← free] at state
-  have ready := paid.writeState (args := [hi,lo,off]) (rest := rest) entry space arena
-    (Nat.zero_le _) changes state
-  rw [free] at ready
-  exact ready
+  rw [List.length_append, ← Nat.add_assoc]
+  exact input
 
 end
 
