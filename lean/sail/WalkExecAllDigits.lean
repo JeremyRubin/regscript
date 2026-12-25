@@ -66,7 +66,7 @@ theorem BaseHandler.digitsSource
       (code.missing handler.links.code layout image active src)
   | some xs =>
     rw [value] at src
-    obtain ⟨p, back, borrow, clear, apart, _, small⟩ := src
+    obtain ⟨p, _, back, borrow, clear, apart, _, small⟩ := src
     have result := code.run handler.links.code layout image active mapped target out high low
       offset back borrow clear apart small (handler.machine abi ready.state.budget)
     have balance := dispatchState.balance paid.before.balance.symm paid.funded
@@ -89,7 +89,11 @@ theorem BaseHandler.digitsSource
       (xs := digitsOutput xs off.toNat f.width.toNat f.count)
       (by
         rw [digitsOutput.length]
-        exact Nat.le_trans (ReleaseDigitFields.bounds hi lo).2.2.1 (by decide)) call
+        exact Nat.le_trans (ReleaseDigitFields.bounds hi lo).2.2.1 (by decide))
+      (by
+        rw [digitsOutput.length]
+        exact Nat.le_trans (Nat.add_le_add_left (ReleaseDigitFields.bounds hi lo).2.2.1 536)
+          (by decide)) call
 
 end
 

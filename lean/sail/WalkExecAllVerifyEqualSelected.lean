@@ -67,7 +67,7 @@ theorem BaseHandler.equalSelected
       (code.second (ok := false) layout image reached held zero)
   | some ys =>
     rw [value] at src
-    obtain ⟨p, ⟨n, r, saved, one, reached⟩, y, cy, _, _, limit⟩ := src
+    obtain ⟨p, _, ⟨n, r, saved, one, reached⟩, y, cy, _, _, limit⟩ := src
     let mem := SourceOp.output u p ys.length m
     have same (i : Nat) (away : i < BaseOp.base t+16 ∨ BaseOp.base t+32 ≤ i) :
         mem i = m i := SourceOp.output.keep (by omega)

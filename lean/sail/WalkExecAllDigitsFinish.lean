@@ -2,7 +2,7 @@ import WalkExecAllWriteState
 import WalkExecBaseByte
 import ExecDigitsWrite
 
-/-! The base writer consumes the stack span after DIGITS. It can
+/-! The base writer consumes a result span in the current frame. It can
   reject a queue push or complete a register or bank write. Both
   paths restore the two caller frames and test the base status. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
@@ -40,7 +40,7 @@ theorem WriteState.failBase
   exact Link.ThroughMemory.done ⟨m,
     failed.free control.finish.status control.finish.exit control.finish.image, ready.kept, by simp⟩
 
-theorem WriteState.finishBase
+theorem WriteState.finishBase {offset : Nat}
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
@@ -49,17 +49,18 @@ theorem WriteState.finishBase
     (store : BaseOp.DigitsWrite (loadLinked e.text 0) base writer)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (args : BaseArgs e.v t e.start b) (fits : xs.length ≤ 520)
+    (inside : offset + xs.length ≤ 1648)
     (call : BaseOp.Write e.text e.domain s t u (e.start+356) writer (base+517) m
-      (BaseOp.base t+536) xs) :
+      (BaseOp.base t+offset) xs) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s (writeValue st b xs)
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
   have := args.sp
   have := call.sp
   have := call.stack.top
-  have invoke : WriteCall e s u m writer (base+517) (b.toNat%16) (BaseOp.base t+536) xs :=
+  have invoke : WriteCall e s u m writer (base+517) (b.toNat%16) (BaseOp.base t+offset) xs :=
     ⟨call.fits, call.link, call.arg.trans args.machine, call.dst.trans args.dst,
       call.ptr, call.len, call.value, call.hit⟩
-  have source : WriterSource e u (BaseOp.base t+536) xs := fun _ => .inl (by omega)
+  have source : WriterSource e u (BaseOp.base t+offset) xs := fun _ => .inl (by omega)
   apply WriteOutcome.finish (write ready invoke (by omega) source fits) control entry
   intro back r ok returned spills kept
   exact baseStatus links (caller.keep spills)

@@ -37,11 +37,26 @@ structure BaseHandler (e : Main) (lengths storage slots : Nat) (site : BatchId.S
 def BaseSource (e : Main) (s : Cpu) (t u : Registers) (pc : Nat) (m : RAM) :
     Option Bytes → Prop
   | none => SourceOp.Back e.text e.domain s u pc 0 m
-  | some xs => ∃ ptr, SourceOp.Back e.text e.domain s u pc 1 (SourceOp.output u ptr xs.length m) ∧
+  | some xs => ∃ ptr, ptr ≠ 0 ∧ SourceOp.Back e.text e.domain s u pc 1 (SourceOp.output u ptr xs.length m) ∧
       SourceOp.Borrow e.domain (SourceOp.output u ptr xs.length m) ptr xs ∧
       SourceOp.MeterClear (u 10) ptr xs.length ∧
       (ptr+xs.length ≤ BaseOp.base t ∨ t 2 ≤ ptr) ∧
       (ptr+xs.length ≤ t 11 ∨ t 11+24 ≤ ptr) ∧ xs.length ≤ 520
+
+-- The reduction loop tests the actual pointer to distinguish a
+-- vector from a repeated byte, even for a zero-length vector.
+theorem SourcePointer.nonzero (pointer : SourcePointer e a lengths storage st xs ptr)
+    (cells : Cells e lengths storage st a) : ptr ≠ 0 := by
+  rcases pointer.source with direct | bank
+  · unfold DirectPointer at direct
+    omega
+  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := bank
+  have positive : 0 < storage := by
+    rw [cells.backing.address]
+    unfold bankBase residentBase
+    split <;> omega
+  unfold SourceOp.payloadPtr SourceOp.slotPtr
+  split <;> omega
 
 variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
 
@@ -78,7 +93,7 @@ theorem BaseHandler.source
       (RangeWrites.refl _ _) machine scratch handler.move.select handler.access
       handler.move.image hit input data
     have := ptr.outsideFrame cells handler.ctrl.entry handler.space handler.rom
-    exact ⟨p, back, borrow, clear, by unfold BaseOp.base; omega, by omega,
+    exact ⟨p, ptr.nonzero cells, back, borrow, clear, by unfold BaseOp.base; omega, by omega,
       cells.sourceBound handler.arena _ _ _ value⟩
 
 theorem BaseHandler.machine (abi : BaseArgs e.v t e.start b)

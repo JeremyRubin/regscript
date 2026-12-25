@@ -70,7 +70,7 @@ theorem BaseHandler.equalLeft
       (active regs (fun _ _ _ => rfl)) zero
   | some xs =>
     rw [value] at src
-    obtain ⟨p, ⟨n, v, regs, one, back⟩, borrow, clear, away, safe, small⟩ := src
+    obtain ⟨p, _, ⟨n, v, regs, one, back⟩, borrow, clear, away, safe, small⟩ := src
     rw [invoke.state] at clear
     let r := SourceOp.output u p xs.length m
     have same (i : Nat) (outside : i < BaseOp.base t ∨ t 2 ≤ i) : r i = m i :=

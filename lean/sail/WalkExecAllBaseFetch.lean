@@ -76,7 +76,7 @@ theorem BaseHandler.operand
         (keep 9 rfl).trans live.dest, (keep 18 rfl).trans live.reader⟩, zero, back, trivial⟩
   | some xs =>
     rw [value] at src
-    obtain ⟨p, ⟨_, r, keep, one, back⟩, borrow, _, stack, cursor, small⟩ := src
+    obtain ⟨p, _, ⟨_, r, keep, one, back⟩, borrow, _, stack, cursor, small⟩ := src
     let mem := SourceOp.output v p xs.length mid
     have held (i : Nat) (area : i < BaseOp.base t+offset ∨ BaseOp.base t+offset+16 ≤ i) :
         mem i = mid i := SourceOp.output.keep (by omega)
