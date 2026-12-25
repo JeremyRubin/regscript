@@ -37,7 +37,7 @@ theorem WriteState.programSlice
   have size : readLE m 8 (t 10+88) = e.program.length := by
     rw [caller.machine]
     refine (read_same _ _ ?_).trans length
-    exact fun i lo hi => ready.metadata.pointer i (.inr ⟨by omega, hi⟩)
+    exact fun i lo hi => ready.metadata.pointer i (.inr (.inr ⟨by omega, hi⟩))
   have machine := caller.machine.trans entry.machine
   have run := write.fromProgram (program := e.program) layout image hit live program bound
     (by rw [machine]; exact entry.room) (by rw [machine]; exact entry.mapped) ptr size

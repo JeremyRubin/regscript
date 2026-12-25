@@ -49,20 +49,22 @@ theorem MainEntry.finishSources
   have empty := EmptyRegisters.afterScan input space header writes data.masksClear
   have small := (NanoBase.DirectorySpans.facts parsed).cursors
   have ready := launch.registers input.toDequeCaller space small empty
-  have stable (k : Nat) (lo : v 10+24 ≤ k) (hi : k < v 10+96) :
+  have stable (k : Nat) (lo : v 10 ≤ k) (hi : k < v 10+352)
+      (away : k < v 10+16 ∨ v 10+24 ≤ k) :
       clearLengths a workspace k = m k := by
     have := input.top
     have := input.high
     have := input.machine
     rw [clearLengths.machine space k (by omega) (by omega), writes k (by omega), arenaReference,
-      preflightRAM.keep (by omega), input.keepMachine (by omega) (by omega)]
+      preflightRAM.keep away, input.keepMachine lo hi]
   exact ⟨a, writes, ready.finishSources input.toDequeCaller space parsed data recorded
     (fun _ byte => byte.scanned writes)
     (stream.scanned input.toDequeCaller writes space)
-    ((read_same _ _ (fun k lo hi => stable k (by omega) (by omega))).trans outer)
-    ((read_same _ _ (fun k lo hi => stable k (by omega) (by omega))).trans inactive)
-    (fun k lo hi => stable k (by omega) (by omega))
-    (fun k field => stable k (by omega) (by omega)) execute⟩
+    ((read_same _ _ (fun k lo hi => stable k (by omega) (by omega) (by omega))).trans outer)
+    ((read_same _ _ (fun k lo hi => stable k (by omega) (by omega) (by omega))).trans inactive)
+    (fun k lo hi => stable k (by omega) (by omega) (by omega))
+    ⟨fun k field => stable k (by omega) (by omega) (by omega),
+      fun k lo hi => stable k (by omega) hi (by omega)⟩ execute⟩
 
 end Preflight
 

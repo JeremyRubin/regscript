@@ -37,10 +37,16 @@ def RoutineTable (domain : Nat → Prop) (v : Registers) (a : RAM) (program : Li
   ∃ mem, RuntimeDirectory domain v mem program origin addr bytes dir ∧
     Recorded v 0 mem defs ∧ TableIntact v a mem
 
-/-- The stream pointer and the decoded program span stay fixed as
-    the interpreter advances the stream counters and updates the receipt. -/
+/-- The service table pointer, stream pointer and program span remain
+    fixed while the interpreter updates counters and the active curve. -/
 def InputFields (v : Registers) (a m : RAM) :=
-  ∀ k, (v 10+40 ≤ k ∧ k < v 10+48 ∨ v 10+80 ≤ k ∧ k < v 10+96) → a k = m k
+  ∀ k, (v 10+8 ≤ k ∧ k < v 10+16 ∨ v 10+40 ≤ k ∧ k < v 10+48 ∨
+    v 10+80 ≤ k ∧ k < v 10+96) → a k = m k
+
+/-- LOADCURVE may replace this record once the walk starts. -/
+structure StartupFields (v : Registers) (a m : RAM) : Prop where
+  fixed : InputFields v a m
+  curve : ∀ k, v 10+328 ≤ k → k < v 10+352 → a k = m k
 
 -- Zero denotes resident storage, whose separation is checked by
 -- the workspace proof. An empty stream has no bytes to protect.
@@ -61,7 +67,7 @@ def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Regist
     StreamCounters v a length pos → readLE a 1 (v 10+73) = 0 →
     (∀ k, v 10+28 ≤ k → k < v 10+36 → a k = initial k) →
     CallerBytes v workspace width owner (storageBytes dir) initial a →
-    InputFields v a initial →
+    StartupFields v a initial →
     (∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
       RoutineTable domain v a program (caller 11) addr bytes dir defs) →
     PushRows domain v a workspace lengths storage dir (initialBanks dir.banks) →
@@ -89,7 +95,7 @@ theorem ReadyMain.sources
     (kept : CallerBytes v workspace width owner (storageBytes dir) initial a)
     (same : ∀ k, v 10 ≤ k → k < v 10+360 → a k = clearLengths m workspace k)
     (hash : ∀ k, v 10+28 ≤ k → k < v 10+36 → clearLengths m workspace k = initial k)
-    (input : InputFields v (clearLengths m workspace) initial)
+    (input : StartupFields v (clearLengths m workspace) initial)
     (execute : SourceExecution text domain v caller pc site start program dir addr bytes work calls
       workspace slots width length pos initial budget answer) :
     Link.ThroughMemory text domain (fun state =>
@@ -105,7 +111,8 @@ theorem ReadyMain.sources
   exact execute ⟨ready.walk, live⟩ ready.registers ready.preserve banks
     (stream.keep fun k lo hi => same k (by omega) (by omega)) ((agree 73 (by decide)).trans inactive)
     (fun k lo hi => (same k (by omega) (by omega)).trans (hash k lo hi)) kept
-    (fun k field => (same k (by omega) (by omega)).trans (input k field))
+    ⟨fun k field => (same k (by omega) (by omega)).trans (input.fixed k field),
+      fun k lo hi => (same k (by omega) (by omega)).trans (input.curve k lo hi)⟩
     (fun defs decoded => ⟨m, data, recorded defs decoded, ready.table⟩) rows plan apart
 
 theorem WithRegisters.finishSources
@@ -121,7 +128,7 @@ theorem WithRegisters.finishSources
     (outer : readLE (clearLengths m workspace) 1 (v 10+72) = 0)
     (inactive : readLE (clearLengths m workspace) 1 (v 10+73) = 0)
     (hash : ∀ k, v 10+28 ≤ k → k < v 10+36 → clearLengths m workspace k = initial k)
-    (input : InputFields v (clearLengths m workspace) initial)
+    (input : StartupFields v (clearLengths m workspace) initial)
     (execute : SourceExecution text domain v caller pc site start program dir addr bytes work calls
       workspace slots width length pos initial budget answer) :
     ResultPaths text domain s v caller pc m site workspace slots width dir

@@ -32,7 +32,7 @@ theorem WriteState.streamView
   have len := ready.remaining.size
   have protectedBytes := ready.remaining.safe
   rw [len, ← Nat.add_assoc] at protectedBytes
-  refine ⟨read_same _ _ (fun i lo hi => ready.metadata.pointer i (.inl ⟨lo,hi⟩)), len,
+  refine ⟨read_same _ _ (fun i lo hi => ready.metadata.pointer i (.inr (.inl ⟨lo,hi⟩))), len,
     fun live => ready.remaining.nonnull (by have := List.length_pos_iff.mpr live; omega),
     ?_, protectedBytes⟩
   have value := ready.remaining.payload.keep (a := m) (fun i lo hi =>

@@ -143,7 +143,7 @@ theorem sourceExecution
     have := disjoint nz live
     omega
   have boundary := Main.initialBoundary (e := e) parsed enough remaining before counters idle hash kept
-    ⟨pointer, table⟩
+    ⟨pointer.fixed, table⟩
   have run := Main.run (e := e) (laws owner lengths storage defs ready) entry finish scan
     boundary regs clear banks rows (plan.backing arena apart gap endPtr)
   unfold ReleaseInterpreter.runWithEffects

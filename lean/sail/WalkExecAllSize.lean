@@ -57,7 +57,7 @@ theorem Control.packedSize (ctrl : Control e (Cells e lengths storage))
     refine (read_same _ _ ?_).trans length
     intro i lo hi
     exact (changes i (by omega) (by omega) (by omega) (by omega)).trans
-      (paid.before.metadata.pointer i (.inr ⟨by omega, hi⟩))
+      (paid.before.metadata.pointer i (.inr (.inr ⟨by omega, hi⟩)))
   rw [address] at step code linked
   have run := step.sizeCall code dispatch linked move access ctrl.entry space
     (Suspended.rest_after paid.before.head) reads family size
