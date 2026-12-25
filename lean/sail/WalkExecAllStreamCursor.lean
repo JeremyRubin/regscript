@@ -2,9 +2,9 @@ import WalkExecAllStreamCursorState
 import WalkExecAllCells
 import WalkExecAllPushSlot
 
-/-! Stream consumption changes neither the bank allocation nor the
-  register view. A subsequent store has the same guarantees as before
-  the cursor update because no live slot occupies the cursor word. -/
+/-! Neither the stream cursor nor the active curve overlaps a live
+  bank or register slot. Updating either field preserves the same
+  guarantees for subsequent stores. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -17,7 +17,7 @@ open ReleaseBatch ReleaseControl Verifier
 variable {e : Main} {v caller : Registers} {domain : Nat → Prop} {z m a : RAM}
   {pc slots lengths storage width workspace : Nat} {st : State} {file : Register → Bytes}
 
-private theorem CursorWrites.registers (same : CursorWrites v z m)
+private theorem MachineUpdate.registers (same : MachineUpdate v z m)
     (entry : DequeCaller domain v caller pc)
     (arena : ArenaSpace domain v workspace slots width)
     (regs : CallRegisters v m workspace width file) :
@@ -32,12 +32,13 @@ private theorem CursorWrites.registers (same : CursorWrites v z m)
     (read_same _ _ ?_).trans regs.fields.size⟩, regs.view.keep fun i region => same i (by omega)⟩
   all_goals exact fun i lo hi => same i (by omega)
 
-/-- Commute the cursor update past the writes permitted between bank
-    reads. Restore just that word to invoke the original bank view. -/
-private theorem CursorWrites.commute (same : CursorWrites v z m)
+/-- Commute the machine update past the writes permitted between
+    bank reads. Restore the fields to invoke the original bank view. -/
+private theorem MachineUpdate.commute (same : MachineUpdate v z m)
     (later : StoreWrites v workspace width a z) :
-    ∃ r, StoreWrites v workspace width r m ∧ CursorWrites v a r := by
-  refine ⟨fun i => if i < v 10+56 ∨ v 10+64 ≤ i then a i else m i, ?_, ?_⟩
+    ∃ r, StoreWrites v workspace width r m ∧ MachineUpdate v a r := by
+  refine ⟨fun i => if (i < v 10+56 ∨ v 10+64 ≤ i) ∧
+    (i < v 10+328 ∨ v 10+352 ≤ i) then a i else m i, ?_, ?_⟩
   · intro i sp pos fee flags headers payload
     dsimp only
     split
@@ -45,7 +46,7 @@ private theorem CursorWrites.commute (same : CursorWrites v z m)
     rfl
   exact fun i away => (if_pos away).symm
 
-private theorem CursorWrites.banks (same : CursorWrites e.v z m)
+private theorem MachineUpdate.banks (same : MachineUpdate e.v z m)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (data : Cells e lengths storage st m) :
@@ -94,11 +95,11 @@ private theorem CursorWrites.banks (same : CursorWrites e.v z m)
   have := arena.headerSize
   exact update i (by omega)
 
-theorem CursorWrites.cells (same : CursorWrites e.v z m)
+theorem MachineUpdate.cells (same : MachineUpdate e.v z m)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (data : Cells e lengths storage st m) (suffix : Bytes) :
-    Cells e lengths storage {st with stream := suffix} z := by
+    (data : Cells e lengths storage st m) (suffix : Bytes) (curve : VM.Domain) :
+    Cells e lengths storage {st with stream := suffix, curve := curve} z := by
   have := entry.top
   have := entry.machine
   have := entry.high

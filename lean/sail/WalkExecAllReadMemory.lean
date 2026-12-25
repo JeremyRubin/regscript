@@ -51,6 +51,21 @@ private theorem LiveStream.drop {n : Nat} (live : LiveStream e cursor xs)
   refine ⟨by rw [live.size, List.length_drop]; omega, live.nonnull, live.room, tail, ?_⟩
   exact fun i lo hi => live.safe i (by omega) hi
 
+theorem WriteState.update {next : Nat}
+    (ready : WriteState e lengths storage k pos rest st m work calls cursor)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (same : MachineUpdate e.v z m)
+    (advanced : readLE z 8 (e.v 10+56) = next)
+    (remaining : LiveStream e next xs) (curve : VM.Domain) :
+    WriteState e lengths storage k pos rest {st with stream := xs, curve := curve}
+      z work calls next := by
+  obtain ⟨frames, idle⟩ := same.live entry ready.frames ready.idle
+  exact ⟨same.executed entry ready.state, frames, ready.root, ready.head, idle,
+    same.stream ready.stream advanced, remaining, ready.bound,
+    same.words ready.words _ _, same.kept ready.kept, same.metadata entry ready.metadata,
+    ready.backed, same.cells entry arena ready.cells _ _⟩
+
 /-- On success only the local result and Machine.stream.pos may
     change after charging. First separate the stack stores, then
     transport the live memory and writer state across the cursor. -/
@@ -72,12 +87,8 @@ theorem WriteState.consume {n : Nat}
     split
     · exact outside i area (by assumption)
     rfl)
-  have same : CursorWrites e.v z localRAM := fun _ away => (if_pos away).symm
-  obtain ⟨frames, idle⟩ := same.live entry current.frames current.idle
-  exact ⟨same.executed entry current.state, frames, current.root, current.head, idle,
-    same.stream current.stream advanced, current.remaining.drop ok, current.bound,
-    same.words current.words _, same.kept current.kept, same.metadata entry current.metadata,
-    current.backed, same.cells entry arena current.cells _⟩
+  exact current.update entry arena (fun _ away => (if_pos away.1).symm)
+    advanced (current.remaining.drop ok) st.curve
 
 variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
 
