@@ -42,10 +42,9 @@ structure OrdinaryBodies (e : Main) (data : Payload) (effects : ReleaseControl.E
     ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
     ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
     EffectBody e data effects defs policyPC k pos b kind args rest
-  policy : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 564 → RemainingPolicy kind →
-    ops.length = (scanPolicyFormat kind).toNat →
-    PackedBody e data effects defs 564 policyPC k pos b kind ops rest
+  schnorr : ∀ {k pos b ops rest}, handler b = 270 → b.toNat / 16 = 11 →
+    ops.length = 3 →
+    PackedBody e data effects defs 564 policyPC k pos b 36 ops rest
 
 private theorem PackedBody.step
     (body : PackedBody e data effects defs route (packedHandler policy slice product bank route)
@@ -83,9 +82,9 @@ theorem OrdinaryBodies.other
   · intro k pos b kind form ops rest go family target tag read
     exact PackedBody.step (slices.extended go family target tag read) address packed entry space
       family target (by decide) (by decide)
-  · intro k pos b kind ops rest go family target remaining width
-    exact PackedBody.step (bodies.policy go family target remaining width) address packed entry space
-      family target (by decide) (by decide)
+  · intro k pos b ops rest go family width
+    exact PackedBody.step (bodies.schnorr go family width) address packed entry space
+      family rfl (by decide) (by decide)
 
 end
 

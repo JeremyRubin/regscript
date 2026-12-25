@@ -6,6 +6,7 @@ import WalkExecAllPairModel
 import WalkExecAllByteModel
 import WalkExecAllArithModel
 import WalkExecAllProductModel
+import WalkExecAllPackModelStore
 import WalkExecAllSliceEffects
 import InputDelivery
 import InputWitnessRun
@@ -369,6 +370,26 @@ theorem releaseRead (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory
   exact ReadEffects.store b width st clean
 
 open WalkBatch.Preflight.Replay in
+theorem releasePack (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    PackEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  · intro ords pos b sel st family clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [44,sel] st = _
+    rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+      if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+    exact PackEffects.storeCompact ords.head? b sel st clean
+  · intro ords pos b sel format st family clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [45,sel,format] st = _
+    rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+      if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+    exact PackEffects.storeUnpack ords.head? b sel format st clean
+  · intro ords pos b sel format st family clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [46,sel,format] st = _
+    rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+      if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+    exact PackEffects.storePack ords.head? b sel format st clean
+
+open WalkBatch.Preflight.Replay in
 theorem releaseReduction (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     ReductionEffects ((ReleaseInterpreter.effects host).located dir) := by
   constructor
@@ -639,7 +660,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       (releaseNot _ _) (releaseSize {host with program} dir) (releasePair _ _)
       (releaseBytes _ _) (releaseArith _ _) (releaseProduct _ _)
       (releaseSlice {host with program} dir) (releaseJoinBits _ _) (releaseDigits _ _)
-      (releaseRead _ _) (releaseArg _ _) (releaseLoad _ _)
+      (releaseRead _ _) (releaseArg _ _) (releaseLoad _ _) (releasePack _ _)
       (releaseReduction _ _) (releaseVerifyEqual _ _) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
@@ -1386,6 +1407,7 @@ end
 #print axioms releaseRead
 #print axioms releaseArg
 #print axioms releaseLoad
+#print axioms releasePack
 #print axioms releaseReduction
 #print axioms releaseVerifyEqual
 #print axioms releaseJoinBits

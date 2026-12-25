@@ -35,6 +35,12 @@ structure OrdinaryCore (e : Main) (data : Payload) (effects : ReleaseControl.Eff
     OrdinaryStep e data effects defs k pos b [kind,l,r] rest
   stream : ∀ {k pos b kind rest}, b.toNat / 16 = 11 → (kind = 1 ∨ kind = 42 ∨ kind = 43) →
     OrdinaryStep e data effects defs k pos b [kind] rest
+  packCompact : ∀ {k pos b sel rest}, b.toNat / 16 = 11 →
+    OrdinaryStep e data effects defs k pos b [44,sel] rest
+  unpack : ∀ {k pos b sel format rest}, b.toNat / 16 = 11 →
+    OrdinaryStep e data effects defs k pos b [45,sel,format] rest
+  pack : ∀ {k pos b sel format rest}, b.toNat / 16 = 11 →
+    OrdinaryStep e data effects defs k pos b [46,sel,format] rest
   product : ∀ {k pos b kind ops rest}, b.toNat / 16 = 11 →
     PackedPolicy.target kind = 454 → ReleaseProduct.handles kind = true →
     (kind::ops).length = ReleaseProduct.width kind →
@@ -52,20 +58,15 @@ def SingleSelector (kind : UInt8) : Prop :=
 def ByteSelector (kind : UInt8) : Prop :=
   ∃ op : VM.CPolicyBytes.Kind, kind = op.code
 
-/-- Only BIP340SCHNORR and the three operand conversions remain
-    after the generic policy handlers. -/
-def RemainingPolicy (kind : UInt8) : Prop :=
-  kind = 36 ∨ kind = 44 ∨ kind = 45 ∨ kind = 46
-
 private theorem policyCases (target : PackedPolicy.target kind = 564)
     (single : ¬SingleSelector kind) (pair : ¬PairPredicate kind)
     (arith : ¬PolicyOp.Arith.Simple kind) (bytes : ¬ByteSelector kind) :
-    (kind = 1 ∨ kind = 42 ∨ kind = 43) ∨ RemainingPolicy kind := by
+    (kind = 1 ∨ kind = 42 ∨ kind = 43) ∨ kind = 44 ∨ kind = 45 ∨ kind = 46 ∨ kind = 36 := by
   have all : ∀ i : Fin 256, let c := UInt8.ofFin i
       PackedPolicy.target c = 564 → ¬(c = 0x15 ∨ c = 10 ∨ c = 11) →
       ¬(c = 2 ∨ c = 8 ∨ c = 9) → ¬(c = 4 ∨ c = 5 ∨ c = 6 ∨ c = 7) →
       c = 37 ∨ c = 38 ∨ c = 39 ∨ c = 40 ∨ c = 41 ∨
-        (c = 1 ∨ c = 42 ∨ c = 43) ∨ (c = 36 ∨ c = 44 ∨ c = 45 ∨ c = 46) := by
+        (c = 1 ∨ c = 42 ∨ c = 43) ∨ c = 44 ∨ c = 45 ∨ c = 46 ∨ c = 36 := by
     decide +kernel
   rcases all kind.toFin target single pair arith with x | x | x | x | x | rest
   · exact (bytes ⟨.xor, x⟩).elim
@@ -87,10 +88,9 @@ structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Ef
     PackedPolicy.target kind = 286 → ReleaseSliceFields.policyForm kind = some form →
     ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest) →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
-  policy : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 564 → RemainingPolicy kind →
-    ops.length = (scanPolicyFormat kind).toNat →
-    OrdinaryStep e data effects defs k pos b (kind::ops) rest
+  schnorr : ∀ {k pos b ops rest}, handler b = 270 → b.toNat / 16 = 11 →
+    ops.length = 3 →
+    OrdinaryStep e data effects defs k pos b (36::ops) rest
 
 private theorem oneEffect (assigned : ReleaseEffectFields.kind b = some kind)
     (single : b = 0x52 ∨ IsReserved b)
@@ -157,13 +157,19 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
         obtain ⟨r, rfl⟩ := List.length_eq_one_iff.mp (Nat.succ.inj width)
         simpa only [VM.CPolicyBytes.args, binary, ↓reduceIte] using
           core.byteOp (kind := op) (l := l) (r := r) (k := k) (pos := pos) (rest := rest) family
-    rcases policyCases target single pair arith byteOp with stream | remaining
+    rcases policyCases target single pair arith byteOp with stream | rfl | rfl | rfl | rfl
     · have zero : (scanPolicyFormat kind).toNat = 0 := by
         rcases stream with rfl | rfl | rfl <;> rfl
       have empty := List.length_eq_zero_iff.mp (width.trans zero)
       subst ops
       exact core.stream family stream
-    exact other.policy go family target remaining width
+    · obtain ⟨sel,rfl⟩ := List.length_eq_one_iff.mp (show ops.length = 1 from width)
+      exact core.packCompact family
+    · obtain ⟨sel,format,rfl⟩ := operands rfl
+      exact core.unpack family
+    · obtain ⟨sel,format,rfl⟩ := operands rfl
+      exact core.pack family
+    exact other.schnorr go family width
 
 theorem OrdinaryCore.step (core : OrdinaryCore e data effects defs)
     (other : OrdinaryOther e data effects defs)

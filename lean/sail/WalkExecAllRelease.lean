@@ -71,6 +71,15 @@ import VerifierExecPolicyLoadCompact
 import VerifierExecPolicyLoad32
 import VerifierExecPolicyLoad32Write
 import VerifierExecReadStream
+import WalkExecAllPackCompact
+import WalkExecAllPackCompactWord
+import WalkExecAllUnpack
+import VerifierExecPolicyPackRead
+import VerifierExecPolicyPackCompact
+import VerifierExecPolicyUnpack
+import VerifierExecPolicyPackWord
+import VerifierExecPolicyScriptDecode
+import VerifierExecPolicyScriptEncode
 import WalkExecAllReduction
 import VerifierExecReductionRead
 import VerifierExecReductionLoop
@@ -97,7 +106,7 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
 
 /-- The remaining opcode bodies. Control flow, early exits, all MOVE
     destinations, READ, ARG, LOAD32, LOADCOMPACT, slices, JOIN_BITS,
-    DIGITS, REDUCE, constants,
+    PACKCOMPACT, UNPACK, PACK, DIGITS, REDUCE, constants,
     boolean, byte and arithmetic operations, products, VERIFY, VERIFY_EQUAL
     and reserved effects are linked. -/
 structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
@@ -148,7 +157,8 @@ theorem Setup.core
     (products : ProductEffects effects) (slices : SliceEffects program effects)
     (joinBits : JoinBitsEffects effects) (digits : DigitsEffects effects)
     (reads : ReadEffects effects) (arg : ArgEffects effects) (loads : LoadEffects effects)
-    (reduction : ReductionEffects effects) (equal : VerifyEqualEffects effects) :
+    (conversions : PackEffects effects) (reduction : ReductionEffects effects)
+    (equal : VerifyEqualEffects effects) :
     let e := releaseMain domain v caller pc owner program dir workspace width length initial work
     OrdinaryCore e (Cells e lengths storage) effects defs ∧
       LinkedBase e (Cells e lengths storage) effects defs releaseBaseSites ∧
@@ -183,7 +193,8 @@ theorem Setup.core
       digits_write_code⟩ step reduction,
     base.equal equal_read_code verify_equal_compare take_leaf env.input.nonnull equal⟩,
     slice.bodies releaseBaseLinks linked.packed⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ctrl.verify linked.control env.stack.toPolicySpace (fun h => h.clean)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ctrl.verify linked.control env.stack.toPolicySpace (fun h => h.clean)
     linked.verify meter.verifyPolicy,
     fun kind => ctrl.reserved linked.control env.stack.toPolicySpace (fun h => h.clean)
       meter.reserved kind, ?_⟩
@@ -227,6 +238,15 @@ theorem Setup.core
         policy_load32_writer policy_arith_result loads family
     exact base.loadCompact linked.packed policy_word_route step policy_load_compact_code
       policy_arith_result loads family
+  · intro k pos b sel rest family
+    exact base.packCompact linked.packed policy_word_route step policy_pack_read
+      policy_pack_compact_code conversions family
+  · intro k pos b sel format rest family
+    exact base.unpack linked.packed policy_word_route step policy_pack_read policy_unpack_code
+      policy_script_decode policy_script_encode policy_write_word conversions family
+  · intro k pos b sel format rest family
+    exact base.pack linked.packed policy_word_route step policy_pack_read policy_pack_word
+      policy_script_encode conversions family
   · intro k pos b kind ops rest family target allowed width
     obtain ⟨high, l, r, c, d, route, shape⟩ := productArgs.decode allowed width
     rw [shape]
@@ -261,7 +281,8 @@ theorem Remaining.handlers
     (products : ProductEffects effects) (slices : SliceEffects program effects)
     (joinBits : JoinBitsEffects effects) (digits : DigitsEffects effects)
     (reads : ReadEffects effects) (arg : ArgEffects effects) (loads : LoadEffects effects)
-    (reduction : ReductionEffects effects) (equal : VerifyEqualEffects effects)
+    (conversions : PackEffects effects) (reduction : ReductionEffects effects)
+    (equal : VerifyEqualEffects effects)
     (bodies : Remaining (releaseMain domain v caller pc owner program dir workspace width
       length initial work) lengths storage effects defs) :
     (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
@@ -273,7 +294,8 @@ theorem Remaining.handlers
     Cells.control entry env.arena env.gap env.endPtr env.stack
   obtain ⟨core, base, sliceBodies⟩ := env.core (owner := owner) (length := length) (defs := defs)
     (lengths := lengths) (storage := storage) (dir := dir)
-    resident meter copy push constants negate size pair byteOps arith products slices joinBits digits reads arg loads reduction equal
+    resident meter copy push constants negate size pair byteOps arith products slices joinBits digits reads arg loads
+    conversions reduction equal
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
   · exact fun read => core.step (bodies.ordinary.other base sliceBodies linked.control releaseBaseLinks
       rfl linked.packed entry env.stack) read
@@ -313,6 +335,7 @@ theorem BodyProofs.sources
     (reads : ReadEffects ((services {host with program}).located dir))
     (arg : ArgEffects ((services {host with program}).located dir))
     (loads : LoadEffects ((services {host with program}).located dir))
+    (conversions : PackEffects ((services {host with program}).located dir))
     (reduction : ReductionEffects ((services {host with program}).located dir))
     (equal : VerifyEqualEffects ((services {host with program}).located dir))
     (bodies : BodyProofs width program work dir ((services {host with program}).located dir)) :
@@ -324,7 +347,8 @@ theorem BodyProofs.sources
     view room safe separate services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready
   exact Remaining.handlers env resident decision parsed ready meter copy push constants negate size pair
-    byteOps arith products slices joinBits digits reads arg loads reduction equal (bodies env length owner lengths storage defs ready)
+    byteOps arith products slices joinBits digits reads arg loads
+    conversions reduction equal (bodies env length owner lengths storage defs ready)
 
 end
 
