@@ -452,7 +452,8 @@ handles exhaustion before any funded handler proof is needed.
 | VERIFY_EQUAL | [Read the header register and tagged operand](WalkExecAllVerifyEqual.lean), charge for the longer value and reject a mismatch. The right side may be a selector or a literal. |
 | LOADCURVE | [Service step](WalkExecAllCurve.lean) for the effect header `0x55`. A named ID installs width 32 or 66 and clears the descriptor. An explicit domain checks the fields, charges, calls out and retains the program span on success. |
 | BIP340SCHNORR | [Service step](WalkExecAllSchnorr.lean) through operand reads, length checks, pricing, the host call and the predicate write. A failed call rejects. A successful negative verdict writes false. |
-| Other ordinary operations | [Range replay](WalkExecAllOrdinaryCore.lean) still requires the timelock and remaining [base bodies](WalkExecAllBaseBodies.lean). |
+| ABS_HEIGHT, ABS_TIME, REL_BLOCKS, REL_TIME512 | [Read the selector and check the time bound](WalkExecAllTimelock.lean). The [amount decoder](ExecPolicyTimelockAmount.lean) accepts only minimal, nonnegative Script numbers of at most five bytes. The [mode check](ExecPolicyTimelockCheck.lean) uses the original transaction fields. |
+| Other ordinary operations | [Range replay](WalkExecAllOrdinaryCore.lean) still requires the five [base bodies](WalkExecAllBaseBodies.lean) for HASH, JOIN, PATH, SIGHASH and CHAIN. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
 
@@ -467,8 +468,9 @@ establishes this invariant for its new curve. The other linked handlers
 preserve it, including across register writes and bank pushes.
 
 The [entry contract](InputServiceTable.lean) binds a 72-byte table to
-the caller's context pointer and the two external callback addresses.
-Both storage paths keep this table intact. [Range replay](WalkExecAllRange.lean)
+the caller's context pointer, transaction version, lock time, sequence
+and two external callback addresses. Both storage paths keep this
+table intact. [Range replay](WalkExecAllRange.lean)
 uses the same host across branches, repeated visits and ordinary
 instructions. Each call recovers the [installed slots](WalkExecAllServiceInitial.lean)
 and current curve. [Pooled execution](../CheckSailRelease.lean) connects

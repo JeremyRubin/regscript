@@ -332,8 +332,14 @@ The following paths have proofs of execution for their stated inputs.
   against a selector or an inline literal. The two source spans may
   overlap. Equal positive lengths use the same [comparison contract](sail/Link/Compare.lean)
   as EQUAL. Success preserves the cells after charging for the longer span.
-  [Other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
-  and [funded calls and bank operations](sail/WalkExecAllBodies.lean)
+  The [four timelocks](sail/WalkExecAllTimelock.lean) share the
+  [canonical amount decoder](sail/ExecPolicyTimelockAmount.lean).
+  The caller supplies the low 32 bits of the version, lock time and
+  sequence in the verifier table. The [linked comparisons](sail/ExecPolicyTimelockCheck.lean)
+  check the absolute threshold or the relative delay and clock bit.
+  The [five remaining base handlers](sail/WalkExecAllBaseBodies.lean)
+  for HASH, JOIN, PATH, SIGHASH and CHAIN and
+  [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
   uses the scanned arity and mask and checks the extra BATCH debit.
   The theorem does not yet establish execution of all opcodes.
