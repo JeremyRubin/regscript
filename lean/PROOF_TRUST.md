@@ -244,8 +244,11 @@ The following paths have proofs of execution for their stated inputs.
   rejects before charging for a span, including when a bank slot is
   absent. This describes the byte classifier's coverage.
 * [Full-state replay](sail/WalkExecAllRelease.lean) is a second,
-  conditional route to the public comparison. `LinkedBodies` requires
-  520-byte register cells and supplies the missing handler proofs.
+  conditional route to the public comparison. At width 520, `LinkedCalls` requires
+  proofs of funded calls. [`SupportedMain.ofNoRoutines`](CheckSailRelease.lean)
+  discharges that premise for every program whose successful preflight
+  returns an empty arity table. Such a table rules out a successful
+  target lookup. The service and memory contracts still apply.
   The shared layout maps the full 1,648-byte base frame below the
   80-byte walker frame, plus 16 bytes for `write_uint` and 64 for the
   cell writer. The base stack bound follows from this layout.
@@ -367,10 +370,18 @@ The following paths have proofs of execution for their stated inputs.
   an optional leaf and every encoded depth. The [level induction](sail/ExecHashPathRun.lean)
   reconstructs the ordered input spans on each iteration and
   assumes the same digest contract as HASH. The linked dispatcher
-  now supplies every ordinary operation. Its remaining handler
-  premises are [funded calls and bank operations](sail/WalkExecAllBodies.lean). [Record selection](sail/WalkExecAllArguments.lean)
-  uses the scanned arity and mask and checks the extra BATCH debit.
-  The theorem does not yet establish execution of all opcodes.
+  supplies every ordinary operation.
+* [Bank dispatch](sail/WalkExecAllBankStep.lean) covers all eight operations.
+  The [release model](sail/WalkExecAllBankModel.lean) relates each kind
+  and bank ID to the live deque. [Age decoding](sail/WalkExecAllBankIndexed.lean)
+  includes ordinal, register, immediate and cursor operands. BREAD and
+  BWRITE check the live count before accessing the slot. WRITE on a full
+  deque [replaces the oldest entry](sail/WalkExecAllBankPush.lean).
+  This proof carries the updated physical ring through the next step.
+* [Funded calls](sail/WalkExecAllBodies.lean) remain an explicit premise.
+  [Record selection](sail/WalkExecAllArguments.lean) uses the scanned
+  arity and mask and checks the extra BATCH debit. The theorem does
+  not yet establish execution of all opcodes.
 * [Service steps](sail/WalkExecAllServiceRelease.lean) cover the
   digest, chain, sighash, domain and signature callbacks at cell width 520. The
   [release comparison](CheckSailRelease.lean) supplies the same

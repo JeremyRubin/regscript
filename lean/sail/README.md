@@ -403,7 +403,11 @@ connection to the pooled verifier remain open.
 The [public comparison](../CheckSailRelease.lean) has two ways to
 supply `SupportedMain`. The [byte classifier](WalkExecProgramBytes.lean)
 is sufficient for a supported program. For the 520-byte backend,
-`SupportedMain.ofBodies` instead takes [local handler proofs](WalkExecAllRelease.lean).
+`SupportedMain.ofCalls` takes [funded call proofs](WalkExecAllRelease.lean).
+`SupportedMain.ofNoRoutines` closes that obligation whenever successful
+preflight yields no routine arities. This includes arbitrary main control
+flow, host service calls and bank operations under the same public
+memory and callback contracts.
 Both routes use the [same stack layout](WalkExecStackBounds.lean).
 The 22,576-byte deque frame has 1,904 bytes of mapped scratch below
 it. This covers the walker (80), [base switch](WalkExecAllBase.lean)
@@ -459,7 +463,9 @@ handles exhaustion before any funded handler proof is needed.
 | LOADCURVE | [Service step](WalkExecAllCurve.lean) for the effect header `0x55`. A named ID installs width 32 or 66 and clears the descriptor. An explicit domain checks the fields, charges, calls out and retains the program span on success. |
 | BIP340SCHNORR | [Service step](WalkExecAllSchnorr.lean) through operand reads, length checks, pricing, the host call and the predicate write. A failed call rejects. A successful negative verdict writes false. |
 | ABS_HEIGHT, ABS_TIME, REL_BLOCKS, REL_TIME512 | [Read the selector and check the time bound](WalkExecAllTimelock.lean). The [amount decoder](ExecPolicyTimelockAmount.lean) accepts only minimal, nonnegative Script numbers of at most five bytes. The [mode check](ExecPolicyTimelockCheck.lean) uses the original transaction fields. |
-| Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
+| BREAD, BWRITE | [Resolve the age](WalkExecAllBankIndexed.lean) and check it against the live count. [Read into a register](WalkExecAllBankRead.lean) or [replace a live entry](WalkExecAllBankEdit.lean). |
+| WRITE, PUSH, PUSHFRONT | [Append](WalkExecAllBankPush.lean) or [insert at the front](WalkExecAllBankEdit.lean). Only WRITE evicts the oldest entry when full. |
+| POP, POPFRONT, COUNT | [Remove the newest or oldest entry](WalkExecAllBankPop.lean), rejecting on an empty deque, or [write the count](WalkExecAllBankCount.lean). |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
 
 [The service steps](WalkExecAllServiceRelease.lean) use the linked
@@ -630,7 +636,15 @@ leaves the source intact even when the source is a live value in the
 same circular queue. The [linked writer](PushRun.lean) copies the bytes
 and increments the count. [Later reads](WalkExecAllPushBanks.lean) see
 both the appended value and all previously live values. This proof uses
-the host contract for `memmove`. It does not cover overwriting pushes.
+the host contract for `memmove`.
+
+[Bank dispatch](WalkExecAllBankStep.lean) runs the linked kind and
+bank ID selection against the [release operations](WalkExecAllBankModel.lean).
+WRITE shares the push path. With a full ring it reuses the head slot,
+advances the head and leaves the count unchanged. The next BREAD sees
+the new value at age zero. [Cursor resolution](ExecBankCursorModel.lean)
+updates the cursor before the indexed operation. All these paths use
+the current ring layout, including after an earlier pop or overwrite.
 
 ## How does packed batch dispatch use a reader?
 
