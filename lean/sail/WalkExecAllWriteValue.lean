@@ -17,11 +17,11 @@ open Verifier CSource.Charge
 variable {e : Main} {lengths storage slots writer cell push policy take reader : Nat}
   {l : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
 
-theorem ValueWriter.run
+theorem StepWriter.run
     (store : PolicyOp.Move.Writer (loadLinked e.text 0) writer cell)
     (route : PushOp.Route (loadLinked e.text 0) writer push)
     (writerCode : PushOp.Code (loadLinked e.text 0) push)
-    (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
+    (image : Link.Image e.text)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
@@ -29,22 +29,17 @@ theorem ValueWriter.run
       e.addr e.bytes.length)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (address : e.addr = 0x1b078) (width : e.width = 520) :
-    ValueWriter e lengths storage effects defs writer := by
-  intro k pos b args rest st start s a z work calls cursor w m pc u p xs cost
-    paid call read state sp source fits enough returned
-  have image := control.driver.image
+    StepWriter e lengths storage writer := by
+  intro k pos rest st m work calls cursor s u pc b p xs ready call sp source fits
   by_cases small : b.toNat%16 < 15
-  · exact call.registerStep paid read state sp source fits enough returned image store
-      entry space arena apart address control width small
+  · exact call.registerStep ready sp source fits image store entry space arena apart address width small
   have dst : b.toNat%16 = 15 := by omega
-  have changes : ReadStep e.v m a :=
-    read.trans (fun i stack pos fee => paid.writes i (by omega) pos fee)
   obtain ⟨_, hit⟩ := call.hit
   have machine := call.machine.trans entry.machine
   obtain ⟨t, kept, request, next⟩ := route.run store.route image hit call.link
     (call.dst.trans dst) (by rw [machine]; exact entry.room)
     (fun i lo hi => entry.mapped i (by omega) (by omega))
-    (by rw [call.machine]; exact state.budget.pool)
+    (by rw [call.machine]; exact ready.state.budget.pool)
     (show poolBase e.v ≠ 0 by unfold poolBase; omega)
   rw [call.ptr, call.len] at request
   have frame := call.stack entry space sp kept request.link next
@@ -55,26 +50,39 @@ theorem ValueWriter.run
     intro i lo hi
     unfold PushOp.base at lo hi
     exact frame.mapped i (by unfold CellWrite.base; omega) (by unfold CellWrite.base; omega)
-  have resume : WriteReturn e t m pc := by
-    rintro back r ok ⟨fuel, v, regs, answer, reached⟩ saved spills
-    exact returned ⟨fuel, v, kept.trans regs, answer, reached⟩ saved
-      (fun i lo hi => spills i (by omega) hi)
   rw [writeValue, if_pos dst]
-  apply paid.pushBank (xs := xs) address control writerCode entry space arena apart gap
-    enough changes state (by omega) stack request ⟨_, next⟩ resume
-  intro bank desc first _ _ _ _ i dest safe
-  apply call.value.keep
-  intro j lo hi
-  have away : PushOp.Outside desc lengths i dest xs.length j := by
-    rcases source (by omega) with localSpan | rom | wire
-    · exact safe.stack j (by omega) (by omega)
-    · exact safe.rom j (by omega) (by omega)
-    exact safe.wire j (by omega) (by omega)
-  have := space.wire
-  have := space.rom
-  have := source (by omega)
-  exact (PushOp.lengthRAM.keep away.1).trans (PushOp.saved.keep stack.room
-    (by unfold PushOp.base; omega))
+  refine Link.ThroughMemory.map (ready.pushBank (xs := xs) address image writerCode entry
+    space arena apart gap (by omega) stack request ⟨_, next⟩ ?_) ?_
+  · intro bank desc first _ _ _ _ i dest safe
+    apply call.value.keep
+    intro j lo hi
+    have away : PushOp.Outside desc lengths i dest xs.length j := by
+      rcases source (by omega) with localSpan | rom | wire
+      · exact safe.stack j (by omega) (by omega)
+      · exact safe.rom j (by omega) (by omega)
+      exact safe.wire j (by omega) (by omega)
+    have := space.wire
+    have := space.rom
+    have := source (by omega)
+    exact (PushOp.lengthRAM.keep away.1).trans (PushOp.saved.keep stack.room
+      (by unfold PushOp.base; omega))
+  rintro back ⟨r, ⟨fuel, v, regs, answer, reached⟩, spills, same, outcome⟩
+  exact ⟨r, ⟨fuel, v, kept.trans regs, answer, reached⟩, spills,
+    fun i lo hi => same i (by omega) hi, outcome⟩
+
+theorem StepWriter.value
+    (write : StepWriter e lengths storage writer)
+    (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width) :
+    ValueWriter e lengths storage effects defs writer := by
+  intro k pos b args rest st start s a z work calls cursor w m pc u p xs cost
+    paid call read state sp source fits enough returned
+  have changes : ReadStep e.v m a :=
+    read.trans (fun i stack pos fee => paid.writes i (by omega) pos fee)
+  have ready := paid.writeState (args := args) (rest := rest) entry space arena enough changes state
+  exact WriteOutcome.finish (write (b := b) ready call sp source fits) control entry returned
 
 end
 

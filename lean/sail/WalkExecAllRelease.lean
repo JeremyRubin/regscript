@@ -108,9 +108,11 @@ theorem Setup.core
   have entry := env.input.toDequeCaller
   have ctrl : Control e (Cells e lengths storage) :=
     Cells.control entry env.arena env.gap env.endPtr env.stack
-  have write : ValueWriter e lengths storage effects defs 4027 :=
-    ValueWriter.run (e := e) linked.linked.store push_route push_code linked.control
+  have step : StepWriter e lengths storage 4027 :=
+    StepWriter.run (e := e) linked.linked.store push_route push_code linked.control.driver.image
       entry env.stack env.arena env.apart env.gap rfl resident
+  have write : ValueWriter e lengths storage effects defs 4027 :=
+    step.value linked.control entry env.stack env.arena
   have rom : 0x1b3cc ≤ 0x1b078+rodata.length := by decide +kernel
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ctrl.verify linked.control env.stack.toPolicySpace (fun h => h.clean)
     linked.verify meter.verifyPolicy,

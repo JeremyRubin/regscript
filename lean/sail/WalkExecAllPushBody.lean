@@ -40,10 +40,19 @@ theorem PushBody.run
     rw [address] at effect
     exact hit.returned effect linked result outer
       (fun i lo hi => kept i (by unfold PolicyOp.base at lo; omega) (by omega))
-  apply paid.pushBank (args := [0x15,sel]) (rest := rest) (xs := xs) address code writerCode
-    entry space arena apart gap enough read state (by omega) stack hit.args hit.hit resume
-  exact fun present decl data => pointer.pushBorrow hit stack paid.data.2.rows present decl
-    data address rom
+  have ready := paid.writeState (args := [0x15,sel]) (rest := rest)
+    entry space arena enough read state
+  refine WriteOutcome.finish (ready.pushBank (xs := xs) address code.driver.image writerCode
+    entry space arena apart gap (by omega) stack hit.args hit.hit ?_) code entry resume
+  intro bank desc first present decl current
+  refine pointer.pushBorrow hit stack paid.data.2.rows present decl ?_ address rom
+  have := entry.machine
+  have := entry.top
+  have := entry.high
+  apply current.keep
+  intro i lo hi
+  unfold poolBase at lo hi
+  exact (read i (by omega) (by omega) (by omega)).symm
 
 end
 
