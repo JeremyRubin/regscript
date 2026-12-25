@@ -1,9 +1,8 @@
 import WalkExecAllWriteRegisterStep
 import WalkExecAllPushRun
 
-/-! Both forms of constant call the same value writer. Their source
-  is in the program or the read-only table, so it remains valid across
-  the spill frame and either kind of length store. -/
+/-! Discharge the shared write for a source on the caller's stack,
+  in the program, or in the linked table. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -67,7 +66,8 @@ theorem ValueWriter.run
   apply call.value.keep
   intro j lo hi
   have away : PushOp.Outside desc lengths i dest xs.length j := by
-    rcases source (by omega) with rom | wire
+    rcases source (by omega) with localSpan | rom | wire
+    · exact safe.stack j (by omega) (by omega)
     · exact safe.rom j (by omega) (by omega)
     exact safe.wire j (by omega) (by omega)
   have := space.wire

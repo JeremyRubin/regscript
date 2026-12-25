@@ -38,6 +38,7 @@ theorem ConstantBody.string
     refine write (args := [255,id]) (rest := rest) paid call changed state
       ⟨by omega, by omega⟩ ?_ size enough ?_
     · intro _
+      right
       left
       have := state.rom.coverage
       unfold ReleaseConstantFields.lastID at valid

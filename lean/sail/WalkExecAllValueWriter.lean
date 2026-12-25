@@ -3,8 +3,8 @@ import WalkExecAllConstantModel
 import WalkExecAllConstant
 import WalkExecAllCells
 
-/-! Common post-debit continuation for literal and string writes.
-  The two callers supply different stack depths and return PCs. -/
+/-! The borrowed source for a value write must survive both the
+  writer's own spill frame and a possible bank length update. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -16,6 +16,12 @@ open ReleaseBatch ReleaseControl
 
 open Verifier CSource.Charge
 
+def WriterSource (e : Main) (u : Registers) (p : Nat) (xs : Bytes) : Prop :=
+  xs.length ≠ 0 →
+    (u 2 ≤ p ∧ p+xs.length ≤ e.v 2) ∨
+    (e.addr ≤ p ∧ p+xs.length ≤ e.addr+e.bytes.length) ∨
+    (e.caller 11 ≤ p ∧ p+xs.length ≤ e.caller 11+e.program.length)
+
 def ValueWriter (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (writer : Nat) :=
   ∀ {k pos b} {args rest : Bytes} {st s a z work calls cursor w m pc u p xs cost},
@@ -26,8 +32,7 @@ def ValueWriter (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Eff
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
       (bodyCost (Batch.unitCost work) cost) (calls+1) (k.reader e.dir (pos+1+args.length) rest) [] →
     (e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2) →
-    (xs.length ≠ 0 → (e.addr ≤ p ∧ p+xs.length ≤ e.addr+e.bytes.length) ∨
-      (e.caller 11 ≤ p ∧ p+xs.length ≤ e.caller 11+e.program.length)) →
+    WriterSource e u p xs →
     xs.length ≤ 520 → cost ≤ (dispatchState st).remaining →
     WriteReturn e u m pc →
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s

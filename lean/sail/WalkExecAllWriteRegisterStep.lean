@@ -2,7 +2,7 @@ import WalkExecAllWriteRegister
 import WalkExecAllValueWriter
 
 /-! Return a funded register write to the enclosing replay scope. The
-  source may be an immediate program span or a linked constant. -/
+  input bytes must lie outside the writer's scratch frame. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -44,8 +44,7 @@ theorem WriteCall.registerStep
       e.addr e.bytes (bodyCost (Batch.unitCost work) cost) (calls+1)
       (k.reader e.dir (pos+1+args.length) rest) [])
     (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2)
-    (source : xs.length ≠ 0 → (e.addr ≤ p ∧ p+xs.length ≤ e.addr+e.bytes.length) ∨
-      (e.caller 11 ≤ p ∧ p+xs.length ≤ e.caller 11+e.program.length))
+    (source : WriterSource e u p xs)
     (fits : xs.length ≤ 520) (enough : cost ≤ (dispatchState st).remaining)
     (returned : WriteReturn e u m pc)
     (image : Link.Image e.text) (store : PolicyOp.Move.Writer (loadLinked e.text 0) writer cell)
@@ -63,7 +62,7 @@ theorem WriteCall.registerStep
   have inputs : ReadStep e.v m a :=
     read.trans (fun i stack pos fee => paid.writes i (by omega) pos fee)
   have data := paid.data.2.readStep entry space arena inputs
-  have outside (live : xs.length ≠ 0) : p+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2 ≤ p := by
+  have outside (live : xs.length ≠ 0) : p+xs.length ≤ u 2-64 ∨ u 2 ≤ p := by
     have := space.wire
     have := space.rom
     have := source live

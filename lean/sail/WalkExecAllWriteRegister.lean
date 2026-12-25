@@ -50,7 +50,7 @@ theorem WriteCall.register
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (data : Cells e lengths storage st m)
     (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2)
-    (source : xs.length ≠ 0 → p+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2 ≤ p)
+    (source : xs.length ≠ 0 → p+xs.length ≤ u 2-64 ∨ u 2 ≤ p)
     (small : b.toNat%16 < 15) (fits : xs.length ≤ e.width) :
     Link.ThroughMoves e.text e.domain (fun back => ∃ r,
       Batch.CallResult e.text e.domain back u pc r true ∧
