@@ -87,8 +87,8 @@ theorem Writer.stepLiteral (visit : Writer v w) (entry : DequeCaller domain v ca
   have after := paid.written (src := src) visit entry space sp small bound (fun _ => room)
   refine ⟨_, (ArgWrites.write (p := src) visit space.toWriteSpace sp small bound (fun _ => room)).trans before,
     fee, k, z, valueCost.total, ⟨after, loadedLiteral.balance state.balance (by omega), ?_⟩, step⟩
-  exact view.updated visit entry space.toRegisterSpace sp (literal fee) source small bound
-    (fun _ => room)
+  exact view.updated (visit.cellArea space.toRegisterSpace sp)
+    ((literal fee).saved source visit space.toWriteSpace sp) small bound (fun _ => room)
 
 end Preflight
 

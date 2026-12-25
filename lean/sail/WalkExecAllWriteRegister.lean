@@ -81,27 +81,17 @@ theorem WriteCall.register
         .inr (by omega), data.regs.fields.pool⟩, by omega,
       ⟨by omega, fun k lo hi => entry.stack k (by omega) (by omega),
         .inr (by omega), rfl⟩⟩
-  have resident : CellWrite.Resident e.domain t m (e.v 10) e.workspace e.width := by
+  have region : CellWrite.Region e.domain t e.workspace (4080+15*e.width) := by
     have room := arena.room
     unfold workspaceSize at room
-    exact ⟨⟨by omega, fun k lo hi => entry.mapped k (by omega) (by omega), .inr (by omega),
-      data.regs.fields.pointer⟩, ⟨by omega, fun k lo hi =>
-        arena.mapped k lo (by unfold workspaceSize; omega), by unfold CellWrite.base; omega⟩,
-      data.regs.fields.size, arena.widthBound.1, arena.widthBound.2⟩
+    exact ⟨by omega, fun k lo hi => arena.mapped k lo (by unfold workspaceSize; omega),
+      by unfold CellWrite.base; omega⟩
+  have below : t 2 ≤ e.v 2 := by omega
+  have resident := data.regs.fields.residentTarget entry below region arena.widthBound
+  have shadow := data.regs.fields.shadowTarget entry below
   have input (live : xs.length ≠ 0) : CellWrite.Region e.domain t p xs.length := by
     have := source live
     exact ⟨Nat.le_of_lt call.value.room, call.value.mapped, by unfold CellWrite.base; omega⟩
-  have shadow : CellWrite.Shadow e.domain t m (e.v 10) (poolBase e.v) (e.v 2+10560)
-      (readLE m 2 (e.v 2+10058)) := by
-    have := entry.low
-    unfold poolBase
-    refine ⟨⟨by omega, ?_, .inr (by omega)⟩, ⟨by omega, ?_, .inr (by omega), data.regs.fields.shadow⟩,
-      ⟨by omega, ?_, .inr (by omega), data.regs.fields.pool⟩, ⟨by omega, ?_, .inr (by omega), rfl⟩,
-      .inl (by omega), .inr (by omega)⟩
-    · exact fun k lo hi => entry.stack k (by omega) (by omega)
-    · exact fun k lo hi => entry.stack k (by omega) (by omega)
-    · exact fun k lo hi => entry.mapped k (by omega) (by omega)
-    exact fun k lo hi => entry.stack k (by omega) (by omega)
   let r := registerRAM e.v t m e.workspace e.width (b.toNat%16) p xs.length
   have run : Link.ThroughMoves e.text e.domain (CellWrite.Wrote e.text e.domain t pc r) s := by
     unfold r registerRAM
@@ -120,9 +110,9 @@ theorem WriteCall.register
     exact CellWrite.saved.keep frame.room (by omega)
   apply run.map
   rintro back ⟨_, _, abi, ok, done⟩
-  refine ⟨r, ⟨_, _, kept.trans abi, ok, done⟩, writes, .cell area small bound (fun _ => fits), ?_,
+  refine ⟨r, ⟨_, _, kept.trans abi, ok, done⟩, writes, .write area small bound (fun _ => fits), ?_,
     writes.fields arena entry space data.regs.fields,
-    data.regs.view.cellWrite area copied small bound (fun _ => fits)⟩
+    data.regs.view.updated area copied small bound (fun _ => fits)⟩
   intro i lo hi
   exact registerRAM.keep small bound (fun _ => fits) frame.room (.inr (by omega)) (by omega)
     (by omega) (by omega) (by omega)

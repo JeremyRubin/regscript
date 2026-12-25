@@ -50,15 +50,17 @@ theorem Writer.write (visit : Writer v w)
     intro live
     obtain ⟨room, mapped, away⟩ := source live
     exact visit.region sp room mapped away
+  have top : t 2 ≤ v 2 := by have := visit.stack; omega
   have req := visit.request entry space.toWriteSpace arg small bound fields.pool rfl
   obtain ⟨_, hit⟩ := arg.hit
   unfold registerRAM
   split
   · rename_i ordinary
-    exact code.resident.run code.layout code.select image hit req (visit.resident entry space fields sp)
-      src ordinary (fits ordinary)
+    have region := visit.region sp space.roomEnd space.mapped space.away
+    exact code.resident.run code.layout code.select image hit req
+      (fields.residentTarget entry top region space.bound) src ordinary (fits ordinary)
   rename_i preserved
-  exact code.shadow.run code.layout code.select image hit req (visit.shadow entry fields sp rfl)
+  exact code.shadow.run code.layout code.select image hit req (fields.shadowTarget entry top)
     src preserved
 
 def Written (text : List Nat) (domain : Nat → Prop) (l : Site) (v w : Registers) (backPC : Nat)

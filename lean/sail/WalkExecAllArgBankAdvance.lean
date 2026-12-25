@@ -48,7 +48,8 @@ theorem ArgPaid.finish
       unfold loadedLiteral
       rw [balance]
       exact after
-    exact (ArgSaved.write visit entry space.toRegisterSpace sp small bound (fun _ => room)).trans
+    exact (ArgSaved.write (visit.cellArea space.toRegisterSpace sp)
+      small bound (fun _ => room)).trans
       ((ArgSaved.charge visit entry space).trans saved)
 
 theorem ArgBankState.readLiteral

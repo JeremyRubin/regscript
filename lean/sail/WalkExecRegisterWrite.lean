@@ -42,7 +42,7 @@ theorem LiteralAt.saved (input : LiteralAt m src value) (source : WriteSource do
   unfold OutsideWrite at away
   exact CellWrite.saved.keep (by omega) (by unfold CellWrite.base; omega)
 
-theorem RegisterView.cellWrite (view : RegisterView v m workspace width file)
+theorem RegisterView.updated (view : RegisterView v m workspace width file)
     (area : CellArea v t workspace width) (copied : LiteralAt (CellWrite.saved t m) src value)
     (small : index < 15) (bound : value.length ≤ 520)
     (fits : ordinarySlot v m index → value.length ≤ width) :
@@ -83,17 +83,6 @@ theorem RegisterView.cellWrite (view : RegisterView v m workspace width file)
   rw [if_neg dst]
   have same := (view.live r).other (p := src) area small bound fits r.isLt dst
   simpa [dst] using same
-
-theorem RegisterView.updated (view : RegisterView v m workspace width file)
-    (visit : Writer v w) (_entry : DequeCaller domain v caller pc)
-    (space : RegisterSpace domain v workspace width) (sp : t 2+176 = w 2)
-    (input : LiteralAt m src value) (source : WriteSource domain v src value.length)
-    (small : index < 15) (bound : value.length ≤ 520)
-    (fits : ordinarySlot v m index → value.length ≤ width) :
-    RegisterView v (registerRAM v t m workspace width index src value.length) workspace width
-      (fun r => if r.val = index then value else file r) := by
-  exact view.cellWrite (visit.cellArea space sp) (input.saved source visit space.toWriteSpace sp)
-    small bound fits
 
 end Preflight
 

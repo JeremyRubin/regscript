@@ -46,23 +46,21 @@ theorem ArenaSpace.registerSpace (arena : ArenaSpace domain v workspace slots wi
   unfold workspaceSize at room
   exact ⟨space, by omega, fun k lo hi => arena.mapped k lo (by unfold workspaceSize; omega), safe, arena.widthBound⟩
 
-theorem Writer.resident (visit : Writer v w) (entry : DequeCaller domain v caller pc)
-    (space : RegisterSpace domain v workspace width) (fields : RegisterFields v m workspace width)
-    (sp : t 2+176 = w 2) : CellWrite.Resident domain t m (v 10) workspace width := by
-  have := visit.stack
+theorem RegisterFields.residentTarget (fields : RegisterFields v m workspace width)
+    (entry : DequeCaller domain v caller pc) (top : t 2 ≤ v 2)
+    (region : CellWrite.Region domain t workspace (4080+15*width))
+    (bound : 0 < width ∧ width ≤ 520) :
+    CellWrite.Resident domain t m (v 10) workspace width := by
   have := entry.top
   have := entry.high
   have := entry.machine
   have := entry.room
   exact ⟨⟨by omega, fun k lo hi => entry.mapped k (by omega) (by omega), .inr (by omega),
-    fields.pointer⟩, visit.region sp space.roomEnd space.mapped space.away, fields.size,
-    space.bound.1, space.bound.2⟩
+    fields.pointer⟩, region, fields.size, bound.1, bound.2⟩
 
-theorem Writer.shadow (visit : Writer v w) (entry : DequeCaller domain v caller pc)
-    (fields : RegisterFields v m workspace width) (sp : t 2+176 = w 2)
-    (flags : readLE m 2 (v 2+10058) = dirty) :
-    CellWrite.Shadow domain t m (v 10) (poolBase v) (v 2+10560) dirty := by
-  have := visit.stack
+theorem RegisterFields.shadowTarget (fields : RegisterFields v m workspace width)
+    (entry : DequeCaller domain v caller pc) (top : t 2 ≤ v 2) :
+    CellWrite.Shadow domain t m (v 10) (poolBase v) (v 2+10560) (readLE m 2 (v 2+10058)) := by
   have := entry.top
   have := entry.high
   have := entry.machine
@@ -70,7 +68,7 @@ theorem Writer.shadow (visit : Writer v w) (entry : DequeCaller domain v caller 
   have := entry.low
   unfold poolBase
   refine ⟨⟨by omega, ?_, .inr (by omega)⟩, ⟨by omega, ?_, .inr (by omega), fields.shadow⟩,
-    ⟨by omega, ?_, .inr (by omega), fields.pool⟩, ⟨by omega, ?_, .inr (by omega), flags⟩,
+    ⟨by omega, ?_, .inr (by omega), fields.pool⟩, ⟨by omega, ?_, .inr (by omega), rfl⟩,
     .inl (by omega), .inr (by omega)⟩
   · exact fun k lo hi => entry.stack k (by omega) (by omega)
   · exact fun k lo hi => entry.stack k (by omega) (by omega)

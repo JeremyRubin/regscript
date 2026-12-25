@@ -59,7 +59,7 @@ theorem ArgSaved.charge
   have := space.machine
   exact .keep (fun i region => receipt_outside _ _ _ _ (by omega))
 
-theorem ArgSaved.cell
+theorem ArgSaved.write
     (area : CellArea e.v t e.workspace e.width) (small : index < 15) (bound : n ≤ 520)
     (fits : ordinarySlot e.v m index → n ≤ e.width) :
     ArgSaved e (registerRAM e.v t m e.workspace e.width index src n) m := by
@@ -79,14 +79,6 @@ theorem ArgSaved.cell
   rw [CellWrite.shadowRAM.keep (by unfold CellWrite.payload; omega) (by omega)
     (by unfold poolBase; omega)]
   exact CellWrite.saved.keep (by omega) (by unfold CellWrite.base; omega)
-
-theorem ArgSaved.write
-    (visit : Writer e.v w) (_entry : DequeCaller e.domain e.v e.caller e.pc)
-    (space : RegisterSpace e.domain e.v e.workspace e.width)
-    (sp : t 2+176 = w 2) (small : index < 15) (bound : n ≤ 520)
-    (fits : ordinarySlot e.v m index → n ≤ e.width) :
-    ArgSaved e (registerRAM e.v t m e.workspace e.width index src n) m := by
-  exact ArgSaved.cell (visit.cellArea space sp) small bound fits
 
 end
 

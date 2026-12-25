@@ -57,7 +57,8 @@ theorem ArgBankState.written
     ArgBankState e lengths storage w (registerRAM e.v t m e.workspace e.width index src xs.length)
       p len id arity work calls bs
       {st with registers := fun r => if r.val = index then xs else st.registers r} := by
-  have updated := state.view.updated visit entry space.toRegisterSpace sp input source small bound fits
+  have updated := state.view.updated (visit.cellArea space.toRegisterSpace sp)
+    (input.saved source visit space.toWriteSpace sp) small bound fits
   refine ⟨⟨state.toArgMemory.written visit entry space sp small bound fits, state.balance, updated⟩,
     state.toArgBanks.unchanged visit entry space arena
       (.write visit space.toWriteSpace sp small bound fits) rfl rfl ?_⟩
