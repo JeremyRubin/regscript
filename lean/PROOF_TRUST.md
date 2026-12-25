@@ -372,7 +372,10 @@ The following paths have proofs of execution for their stated inputs.
   digest, chain, sighash, domain and signature callbacks at cell width 520. The
   [release comparison](CheckSailRelease.lean) supplies the same
   `host.context`, `host.domain` and `host.schnorr` as the interpreter. The caller
-  supplies mapped table slots and external entry points. The
+  supplies mapped table slots and external entry points. Service
+  replay requires the stack pointer to be a multiple of eight.
+  This [alignment](sail/ExecHashPathLevel.lean) makes the compiled
+  PATH height address equal to the counter base plus the byte offset. The
   [digest entry](sail/InputServiceTable.lean) is at offset 40.
   Its [contract](sail/Link/Digest.lean) requires readable descriptors
   and borrowed payloads, and limits writes to a separate 32-byte

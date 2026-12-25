@@ -475,7 +475,10 @@ preserve it, including across register writes and bank pushes.
 The [entry contract](InputServiceTable.lean) binds a 72-byte table to
 the caller's context pointer, transaction version, lock time, sequence
 and external callback addresses. Both
-storage paths keep this table intact. The [digest contract](Link/Digest.lean)
+storage paths keep this table intact. Service replay also requires
+an eight-byte aligned stack. The input frame and walker preserve
+that alignment. In the [PATH loop](ExecHashPathLevel.lean) the compiler
+uses OR to add a byte offset from 0 to 7 to an aligned pointer. The [digest contract](Link/Digest.lean)
 requires a separate 32-byte output buffer and readable spans in
 descriptor order. On success the output must match the host's
 SHA256 result. On failure the buffer contents are unspecified.

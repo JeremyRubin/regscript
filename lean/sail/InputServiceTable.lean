@@ -19,6 +19,8 @@ structure CallbackTable (domain : Nat → Prop) (base p slots width table : Nat)
   context : PolicyOp.Timelock.Input domain m table svc.context
   room : table+72 ≤ 2^64
   mapped : Mapped domain 72 table
+  /-- The caller and the 496-byte entry frame have the same alignment. -/
+  aligned : base % 8 = 0
   stack : OutsideInput base table 72
   workspace : AwayFromWorkspace p slots width table 72
   user : readLE m 8 table = svc.user
@@ -75,6 +77,7 @@ theorem CallbackTable.installed {e : Main}
     (fresh : e.owner ≠ 0 → table+72 ≤ e.owner ∨ e.owner+storageBytes e.dir ≤ table) :
     InstalledServices e svc := by
   constructor
+  case aligned => have := h.aligned; omega
   case context => rw [pointer]; exact h.context
   rw [pointer]
   refine ⟨h.room, h.mapped, h.user, h.sighash, h.chain, h.digest, h.domain, h.schnorr,

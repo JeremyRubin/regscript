@@ -12,6 +12,8 @@ open ReleaseBatch CSource.Charge
 /-- The transaction fields and callbacks remain fixed even when
     LOADCURVE changes the selected curve. -/
 structure InstalledServices (e : Main) (svc : Link.Services) : Prop where
+  /-- PATH uses an aligned stack address as the high bits of a byte pointer. -/
+  aligned : e.v 2 % 8 = 0
   table : ServiceTable e svc e.initial (readLE e.initial 8 (e.v 10+8))
   context : PolicyOp.Timelock.Input e.domain e.initial (readLE e.initial 8 (e.v 10+8)) svc.context
 
