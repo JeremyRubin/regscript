@@ -26,7 +26,7 @@ structure MoveAtPush (text : List Nat) (domain : Nat → Prop) (s : Cpu)
   outer : WalkCaller domain v w t caller pc m site owner
   inner : PolicyOp.Frame domain t u (start+538) m
   stack : t 2+80 = v 2
-  args : PushOp.Args u (policy+843) (poolBase v) ptr xs.length
+  args : PushOp.Args u (policy+843) (poolBase v) ptr xs.length 0 false
   value : SourceOp.Borrow domain m ptr xs
   hit : ∃ fuel, Link.AtPC text domain s fuel push u m
 

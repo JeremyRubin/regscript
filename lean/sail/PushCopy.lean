@@ -10,7 +10,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM}
-  {v w t : Registers} {push fuel pc pool count capacity target p : Nat} {xs : List UInt8}
+  {v w t : Registers} {push fuel pc pool count first arena target p : Nat} {b : ReleaseDirectory.Bank} {xs : List UInt8}
 
 structure CopyCode (code : List Insn) (push : Nat) : Prop where
   empty : ∀ op w, runSegment code op 1 (push+60) w =
@@ -35,10 +35,10 @@ theorem CopyCode.run (code : CopyCode (loadLinked text 0) push)
     (room : target + xs.length ≤ 2^64) (mapped : Mapped domain xs.length target)
     (apart : ∀ i, base v ≤ i → i < v 2 → i < target ∨ target+xs.length ≤ i)
     (away : v 2 ≤ pool)
-    (data : Counts domain (Link.moveBytes m target p xs.length) pool count capacity) :
+    (data : SourceOp.Row domain (Link.moveBytes m target p xs.length) pool arena b first count) :
     Link.ThroughMoves text domain (fun back =>
       Batch.CallResult text domain back v pc
-        (increment (Link.moveBytes m target p xs.length) pool count) true) s := by
+        (commitRow (Link.moveBytes m target p xs.length) pool first count b.capacity) true) s := by
   have branch := code.empty rv w
   rw [payload.size] at branch
   by_cases empty : xs.length = 0

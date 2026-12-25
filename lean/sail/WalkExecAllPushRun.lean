@@ -30,7 +30,7 @@ theorem WriteState.pushBank
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2)
     (stack : PushOp.Stack e.domain u pc)
-    (call : PushOp.Args u pc (poolBase e.v) ptr xs.length)
+    (call : PushOp.Args u pc (poolBase e.v) ptr xs.length 0 false)
     (hit : ∃ fuel, Link.AtPC e.text e.domain s fuel push u m)
     (borrow : ∀ {bank b first}, st.banks[0]? = some bank →
       (residentBanks e.dir.banks)[0]? = some b →
@@ -58,14 +58,18 @@ theorem WriteState.pushBank
       (SourceOp.wrapped.small data.row.cursor (data.capacity ▸ pass.1)) (data.accepts.mp pass.2).1
   have sourceSpan := fun pass => borrow present decl data pass (writable pass).1
   obtain ⟨_, atWriter⟩ := hit
-  have run := writerCode.run (xs := xs) image atWriter call stack memory rows.nonempty
-    (by unfold poolBase; omega) table base data (fun pass => by
+  have run := writerCode.run (xs := xs) image atWriter call stack memory (Nat.pos_of_ne_zero rows.nonempty)
+    (by unfold poolBase; omega) table base data (fun accepted => by
+      have pass : PushOp.Permitted bank xs := ⟨accepted.1.resolve_left (by decide), accepted.2⟩
       obtain ⟨safe, headerRoom, room, mapped⟩ := writable pass
       exact ⟨safe.target (u := u) (by omega) headerRoom room mapped, sourceSpan pass⟩)
+  simp only [PushOp.Allowed, Bool.false_eq_true, false_or] at run
   simp only [pushHead, head]
   by_cases permitted : PushOp.Permitted bank xs
   · rw [if_pos permitted] at run
     rw [if_pos permitted]
+    have free : bank.values.length < b.capacity := data.capacity ▸ permitted.1
+    simp only [PushOp.committed, PushOp.commitRow, if_pos free] at run
     have safe := (writable permitted).1
     have changes := PushWrites.written (m := m) (p := ptr) (bank := bank) (first := first)
       (storage := storage) (xs := xs) entry space address (u := u) (by omega) safe

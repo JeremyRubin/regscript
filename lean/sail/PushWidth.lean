@@ -11,7 +11,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m : RAM}
-  {v w : Registers} {push fuel pc pool ptr len n first count arena lengths : Nat}
+  {v w : Registers} {push fuel pc pool row ptr len n first count arena lengths : Nat}
   {b : ReleaseDirectory.Bank}
 
 def fixedWidth (lengths : Nat) (b : ReleaseDirectory.Bank) : Nat :=
@@ -51,23 +51,24 @@ private theorem xorZero (i j : Nat) : rv.xor i j = 0 ↔ i = j := by
   exact Nat.xor_self _
 
 structure Checked (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
-    (pool ptr len count lengths : Nat) (b : ReleaseDirectory.Bank) : Prop
-    extends Selected domain v w pc m pool ptr len count where
+    (pool row ptr len count lengths : Nat) (b : ReleaseDirectory.Bank) : Prop
+    extends Selected domain v w pc m pool row ptr len count where
   table : w 14 = lengths
   fixedEq : w 16 = fixedWidth lengths b
 
 theorem WidthCode.mode (code : WidthCode (loadLinked text 0) push) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (push+17) w m)
-    (fields : Selected domain v w pc m pool ptr len count)
+    (fields : Selected domain v w pc m pool row ptr len count)
     (memory : Pool domain m pool n) (table : readLE m 8 (pool+1560) = lengths)
-    (data : SourceOp.Row domain m pool arena b first count) :
-    ∃ f t, Checked domain v t pc m pool ptr len count lengths b ∧ t 11 = b.width ∧
+    (data : SourceOp.Row domain m row arena b first count) :
+    ∃ f t, Checked domain v t pc m pool row ptr len count lengths b ∧ t 11 = b.width ∧
       Link.AtPC text domain s f (push+26) t m := by
   have := memory.room
+  have := data.room
   have width : b.width < 1024 := Nat.mod_lt _ (by decide)
   have sign : rv.signed 32 b.width = b.width := if_pos (by omega)
-  have size : rv.plus (w 8) 16 = pool+16 := by rw [fields.bankPtr]; exact Nat.mod_eq_of_lt (by omega)
-  have mapped : Mapped domain 4 (pool+16) := fun i lo hi => data.mapped i (by omega) (by omega)
+  have size : rv.plus (w 8) 16 = row+16 := by rw [fields.bankPtr]; exact Nat.mod_eq_of_lt (by omega)
+  have mapped : Mapped domain 4 (row+16) := fun i lo hi => data.mapped i (by omega) (by omega)
   have loaded : Link.AtPC text domain s (fuel+2) (if lengths = 0 then push+22 else push+19)
       (put w 14 lengths) m := by
     apply hit.then_segment image (by decide)
@@ -92,7 +93,7 @@ theorem WidthCode.mode (code : WidthCode (loadLinked text 0) push) (image : Link
       fields.data, fields.size, fields.countEq⟩, rfl, rfl⟩, rfl, ?_⟩
     apply loaded.then_segment image (by decide)
     rw [code.inline, show put w 14 lengths 8 = w 8 from rfl, size, fields.bankPtr,
-      show rv.plus pool 20 = pool+20 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus row 20 = row+20 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load mapped data.width (.load
       (fun i lo hi => data.mapped i (by omega) (by omega)) data.stride ?_)
     dsimp only
@@ -124,9 +125,9 @@ private theorem exactTest :
 theorem WidthCode.accepts (code : WidthCode (loadLinked text 0) push)
     (layout : Layout (loadLinked text 0) push) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (push+26) w m)
-    (fields : Checked domain v w pc m pool ptr len count lengths b) (width : w 11 = b.width) :
+    (fields : Checked domain v w pc m pool row ptr len count lengths b) (width : w 11 = b.width) :
     if Accepts lengths b len then
-      ∃ t, Checked domain v t pc m pool ptr len count lengths b ∧
+      ∃ t, Checked domain v t pc m pool row ptr len count lengths b ∧
         Link.AtPC text domain s (fuel+8) (push+34) t m
     else Batch.CallResult text domain s v pc m false := by
   have small : b.width < 1024 := Nat.mod_lt _ (by decide)

@@ -1,6 +1,6 @@
 import PushWidth
 
-/-! Locate the next unused slot. The compiled producer wraps the
+/-! Locate the next slot, including the oldest slot on overwrite. The compiled producer wraps the
   sum of first and count using the same mask as the bank reader. -/
 namespace RegScript.RV64.SailProof.PushOp
 
@@ -10,7 +10,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m : RAM}
-  {v w : Registers} {push fuel pc pool ptr len n first count arena lengths : Nat}
+  {v w : Registers} {push fuel pc pool row ptr len n first count arena lengths : Nat}
   {b : ReleaseDirectory.Bank}
 
 def metadata (op : Alu) (w : Registers) (arena offset first capacity stride : Nat) :=
@@ -56,14 +56,14 @@ structure Located (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
   table : w 14 = lengths
   fixedEq : w 16 = fixedWidth lengths b
 
-private theorem ringIndex (fields : Checked domain v w pc m pool ptr len count lengths b)
-    (data : SourceOp.Row domain m pool arena b first count) (space : count < b.capacity) :
+private theorem ringIndex (fields : Checked domain v w pc m pool row ptr len count lengths b)
+    (data : SourceOp.Row domain m row arena b first count) :
     ring rv (metadata rv w arena b.offset first b.capacity b.stride) 11 =
       Deque.index first count b.capacity := by
   have add : rv.addWord (rv.signed 32 first) count = rv.addWord count (rv.signed 32 first) := by
     simp only [rv, addw, Nat.add_comm count]
   simp [ring, metadata, put, fields.countEq, add]
-  exact SourceOp.wrapped.index data.cursor (Nat.le_of_lt space) data.small
+  exact SourceOp.wrapped.index data.cursor data.live data.small
 
 private theorem keptRegs (op : Alu) (w : Registers) (b : ReleaseDirectory.Bank) (arena first : Nat) :
     let t := metadata op w arena b.offset first b.capacity b.stride
@@ -83,16 +83,17 @@ private theorem slotAddress (op : Alu) (w : Registers) (b : ReleaseDirectory.Ban
     locate op u 10 = op.plus (op.plus arena b.offset)
       (op.right (op.left (op.mul (u 11) (op.signed 32 b.stride)) 32) 32) := rfl
 
-theorem Checked.located (fields : Checked domain v w pc m pool ptr len count lengths b)
-    (data : SourceOp.Row domain m pool arena b first count) (space : count < b.capacity) :
+theorem Checked.located (fields : Checked domain v w pc m pool row ptr len count lengths b)
+    (data : SourceOp.Row domain m row arena b first count) :
     let i := Deque.index first count b.capacity
     let t := metadata rv w arena b.offset first b.capacity b.stride
-    Located domain v (locate rv (ring rv t)) pc m pool ptr len lengths i
+    Located domain v (locate rv (ring rv t)) pc m row ptr len lengths i
       (SourceOp.slotPtr arena b i) b := by
   obtain ⟨kept, bank, indexEq, ptrEq, size, table, mode⟩ := keptRegs rv w b arena first
-  have i := ringIndex fields data space
-  obtain ⟨offset, dest⟩ := data.slot (SourceOp.wrapped.small data.cursor space)
+  have i := ringIndex fields data
+  obtain ⟨offset, dest⟩ := data.slot (Deque.index_lt data.cursor data.live)
   have := data.limit
+  have := data.cursor
   have := Nat.mul_le_mul_right b.stride (show 1 ≤ b.capacity by omega)
   have stage := slotAddress rv w b arena first
   dsimp only at stage
@@ -105,22 +106,23 @@ theorem Checked.located (fields : Checked domain v w pc m pool ptr len count len
 
 theorem SlotCode.find (code : SlotCode (loadLinked text 0) push)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (push+34) w m)
-    (fields : Checked domain v w pc m pool ptr len count lengths b)
+    (fields : Checked domain v w pc m pool row ptr len count lengths b)
     (memory : Pool domain m pool n) (addressEq : readLE m 8 (pool+1584) = arena)
-    (data : SourceOp.Row domain m pool arena b first count) (space : count < b.capacity) :
+    (data : SourceOp.Row domain m row arena b first count) :
     let i := Deque.index first count b.capacity
-    ∃ t, Located domain v t pc m pool ptr len lengths i (SourceOp.slotPtr arena b i) b ∧
+    ∃ t, Located domain v t pc m row ptr len lengths i (SourceOp.slotPtr arena b i) b ∧
       Link.AtPC text domain s (fuel+16) (if lengths = 0 then push+55 else push+50) t m := by
   let t := metadata rv w arena b.offset first b.capacity b.stride
   have := memory.room
+  have := data.room
   have loaded : Link.AtPC text domain s (fuel+5) (push+39) t m := by
     apply hit.then_segment image (by decide)
     rw [code.fields, fields.poolPtr, fields.bankPtr,
       show rv.plus pool 1584 = pool+1584 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus pool 0 = pool from Nat.mod_eq_of_lt (by omega),
-      show rv.plus pool 8 = pool+8 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus pool 4 = pool+4 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus pool 20 = pool+20 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus row 0 = row from Nat.mod_eq_of_lt (by omega),
+      show rv.plus row 8 = row+8 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus row 4 = row+4 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus row 20 = row+20 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load (fun k lo hi => memory.mapped k (by omega) (by omega)) addressEq
       (.load (fun k lo hi => data.mapped k lo (by omega)) data.offset
       (.load (fun k lo hi => data.mapped k (by omega) (by omega)) data.start
@@ -129,7 +131,7 @@ theorem SlotCode.find (code : SlotCode (loadLinked text 0) push)
         (.tail _ _ _ _)))))
   let u := ring rv t
   have wrapped := loaded.then_tail image (by decide) (code.wrap rv t)
-  have placed := fields.located data space
+  have placed := fields.located data
   refine ⟨_, placed, ?_⟩
   have move := code.slot rv u
   dsimp only at move

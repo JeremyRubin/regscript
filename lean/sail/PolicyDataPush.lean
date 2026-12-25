@@ -23,13 +23,13 @@ structure Route (code : List Insn) (writer push : Nat) : Prop where
     .tail (address (writer+7)) t
   target : Link.tailTarget code (writer+7) = some (address push)
 
-structure Args (v : Registers) (pc pool ptr len : Nat) : Prop where
+structure Args (v : Registers) (pc pool ptr len bank : Nat) (replace : Bool) : Prop where
   link : v 1 = address pc
   pointer : v 10 = pool
-  id : v 11 = 0
+  id : v 11 = bank
   data : v 12 = ptr
   size : v 13 = len
-  overwrite : v 14 = 0
+  overwrite : v 14 = replace.toNat
 
 theorem Route.run (route : Route (loadLinked text 0) writer push)
     (path : Batch.RegisterPath (loadLinked text 0) writer cell) (image : Link.Image text)
@@ -37,7 +37,7 @@ theorem Route.run (route : Route (loadLinked text 0) writer push)
     (dst : w 11 = 15) (room : w 10+360 ≤ 2^64)
     (field : Mapped domain 8 (w 10+352)) (pointer : readLE m 8 (w 10+352) = pool)
     (packed : pool ≠ 0) :
-    ∃ t, Preserved w t ∧ Args t pc pool (w 12) (w 13) ∧
+    ∃ t, Preserved w t ∧ Args t pc pool (w 12) (w 13) 0 false ∧
       Link.AtPC text domain s (fuel+9) push t m := by
   have first := path.push rv w
   dsimp only at first
