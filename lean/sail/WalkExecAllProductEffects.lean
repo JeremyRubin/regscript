@@ -20,6 +20,25 @@ theorem productArgs.shape (kind high l r c d : UInt8) (rest : Bytes) :
   unfold productArgs ProductOp.inputs
   split <;> simp [List.append_assoc]
 
+theorem productArgs.decode {kind : UInt8} {ops : Bytes}
+    (allowed : ReleaseProduct.handles kind = true)
+    (width : (kind::ops).length = ReleaseProduct.width kind) :
+    ∃ high l r c d, (kind = 12 ∨ (176 ≤ kind.toNat ∧ kind.toNat ≤ 191 ∧ high = kind)) ∧
+      kind::ops = productArgs kind high l r c d := by
+  by_cases extra : kind = 12
+  · subst kind
+    have len : ops.length = 5 := Nat.succ.inj width
+    rcases ops with _ | ⟨high, _ | ⟨l, _ | ⟨r, _ | ⟨c, tail⟩⟩⟩⟩ <;> simp at len
+    obtain ⟨d, rfl⟩ := List.length_eq_one_iff.mp len
+    exact ⟨high, l, r, c, d, .inl rfl, rfl⟩
+  simp [ReleaseProduct.handles, extra] at allowed
+  simp [ReleaseProduct.width, extra] at width
+  rcases ops with _ | ⟨l, tail⟩
+  · contradiction
+  obtain ⟨r, rfl⟩ := List.length_eq_one_iff.mp (Nat.succ.inj width)
+  exact ⟨kind, l, r, 0, 0, .inr ⟨allowed.1, allowed.2, rfl⟩,
+    by simp [productArgs, highPrefix, ProductOp.inputs, extra]⟩
+
 theorem ProductEffects.run {effects : ReleaseControl.Effects State} (model : ProductEffects effects)
     (ords : List Nat) (pos : Nat) (b kind high l r c d : UInt8) (st : State)
     (family : b.toNat/16 = 11)

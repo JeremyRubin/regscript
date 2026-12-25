@@ -4,6 +4,7 @@ import WalkExecAllConstantModel
 import WalkExecAllPairModel
 import WalkExecAllByteModel
 import WalkExecAllArithModel
+import WalkExecAllProductModel
 import InputDelivery
 import InputWitnessRun
 import InputPrefixReject
@@ -314,6 +315,30 @@ theorem releaseArith (host : ReleaseMachine.Host) (dir : ReleaseControl.Director
   have store := ArithEffects.store ords b kind l r st clean
   rcases simple with rfl | rfl | rfl | rfl <;> exact store
 
+open WalkBatch.Preflight.Replay in
+theorem releaseProduct (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ProductEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  · intro ords pos b high l r st family range clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [high,l,r] st = _
+    rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+      if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+    have plain : ReleaseSliceFields.policyForm high = none := by
+      unfold ReleaseSliceFields.policyForm
+      split <;> first | rfl | exact absurd range (by decide)
+    have selected : ReleaseProduct.handles high = true := by
+      simp [ReleaseProduct.handles, range.1, range.2]
+    have short : high ≠ 12 := by rintro rfl; exact absurd range (by decide)
+    simp only [ReleaseMachine.framed, StateT.run, ReleaseMachine.policy, bind, StateT.bind,
+      ReleaseMachine.codeByte, pure, Option.bind_some, plain, selected, ↓reduceIte,
+      ReleaseProduct.execute, short]
+    exact ProductEffects.mulStore ords b high l r st clean
+  intro ords pos b high l r c d st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [12,high,l,r,c,d] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  exact ProductEffects.muladdStore ords b high l r c d st clean
+
 theorem releasePush (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     WalkBatch.Preflight.Replay.PushEffects ((ReleaseInterpreter.effects host).located dir) := by
   intro ords pos sel st
@@ -505,7 +530,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       resident decision parsed
       remaining meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
       (releaseNot _ _) (releaseSize {host with program} dir) (releasePair _ _)
-      (releaseBytes _ _) (releaseArith _ _) (bodies host))
+      (releaseBytes _ _) (releaseArith _ _) (releaseProduct _ _) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
@@ -1217,6 +1242,7 @@ end
 #print axioms releasePair
 #print axioms releaseBytes
 #print axioms releaseArith
+#print axioms releaseProduct
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes

@@ -28,7 +28,7 @@ def PackedBody (e : Main) (data : Payload) (effects : ReleaseControl.Effects Sta
       (e.live (invariant e data) k (pos+1+(kind::ops).length) rest)
 
 structure OrdinaryBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
-    (defs : List Routine) (sites : BaseSites) (policyPC slicePC productPC : Nat) : Prop where
+    (defs : List Routine) (sites : BaseSites) (policyPC slicePC : Nat) : Prop where
   base : BaseBodies e data effects defs sites
   effect : ∀ {k pos b kind args rest}, handler b = 226 → Effect.handles b →
     ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
@@ -38,10 +38,6 @@ structure OrdinaryBodies (e : Main) (data : Payload) (effects : ReleaseControl.E
     PackedPolicy.target kind = 286 → ReleaseSliceFields.policyForm kind = some form →
     ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest) →
     PackedBody e data effects defs 286 slicePC k pos b kind ops rest
-  product : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 454 → ReleaseProduct.handles kind = true →
-    (kind::ops).length = ReleaseProduct.width kind →
-    PackedBody e data effects defs 454 productPC k pos b kind ops rest
   policy : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
     PackedPolicy.target kind = 564 → ¬SingleSelector kind → ¬PairPredicate kind →
     ¬PolicyOp.Arith.Simple kind → ¬ByteSelector kind →
@@ -64,7 +60,7 @@ private theorem PackedBody.step
   exact body paid writes hit
 
 theorem OrdinaryBodies.other
-    (bodies : OrdinaryBodies e data effects defs sites policy slice product)
+    (bodies : OrdinaryBodies e data effects defs sites policy slice)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (links : BaseLinks e.text e.bytes e.addr e.start sites)
     (room : 1728 ≤ e.v 2)
@@ -81,9 +77,6 @@ theorem OrdinaryBodies.other
       control entry space family assigned
   · intro k pos b kind form ops rest go family target tag read
     exact PackedBody.step (bodies.slice go family target tag read) address packed entry space
-      family target (by decide) (by decide)
-  · intro k pos b kind ops rest go family target product width
-    exact PackedBody.step (bodies.product go family target product width) address packed entry space
       family target (by decide) (by decide)
   · intro k pos b kind ops rest go family target single pair arith byteOp width
     exact PackedBody.step (bodies.policy go family target single pair arith byteOp width) address packed entry space

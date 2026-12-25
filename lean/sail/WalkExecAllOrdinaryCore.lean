@@ -5,7 +5,7 @@ import ExecPolicyArithResultCode
 
 /-! Apply ordinary handler proofs to the actual byte prefix supplied
   by the scanner. The core covers MOVE, NOT, SIZE, paired predicates, byte
-  operations, single-result arithmetic, constants, VERIFY and both
+  operations, arithmetic, products, constants, VERIFY and both
   reserved effects. Other families provide their own local steps. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
@@ -33,6 +33,10 @@ structure OrdinaryCore (e : Main) (data : Payload) (effects : ReleaseControl.Eff
     OrdinaryStep e data effects defs k pos b (VM.CPolicyBytes.args kind l r) rest
   arith : ∀ {k pos b kind l r rest}, b.toNat / 16 = 11 → PolicyOp.Arith.Simple kind →
     OrdinaryStep e data effects defs k pos b [kind,l,r] rest
+  product : ∀ {k pos b kind ops rest}, b.toNat / 16 = 11 →
+    PackedPolicy.target kind = 454 → ReleaseProduct.handles kind = true →
+    (kind::ops).length = ReleaseProduct.width kind →
+    OrdinaryStep e data effects defs k pos b (kind::ops) rest
   verify : ∀ {k pos sel rest}, OrdinaryStep e data effects defs k pos 0x52 [sel] rest
   reserved : ∀ {k pos b x rest}, IsReserved b → OrdinaryStep e data effects defs k pos b [x] rest
   constant : ∀ {k pos b args rest}, handler b = 78 → b.toNat / 16 = 2 →
@@ -57,10 +61,6 @@ structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Ef
   slice : ∀ {k pos b kind form ops rest}, handler b = 270 → b.toNat / 16 = 11 →
     PackedPolicy.target kind = 286 → ReleaseSliceFields.policyForm kind = some form →
     ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest) →
-    OrdinaryStep e data effects defs k pos b (kind::ops) rest
-  product : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 454 → ReleaseProduct.handles kind = true →
-    (kind::ops).length = ReleaseProduct.width kind →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
   policy : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
     PackedPolicy.target kind = 564 → ¬SingleSelector kind → ¬PairPredicate kind →
@@ -95,7 +95,7 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
       exact core.reserved reserved
     exact other.effect go family assigned verify reserved read
   | slice go family target tag read => exact other.slice go family target tag read
-  | product go family target product width => exact other.product go family target product width
+  | product _ family target product width => exact core.product family target product width
   | @policy kind ops rest go family target width =>
     by_cases single : SingleSelector kind
     · have one : (scanPolicyFormat kind).toNat = 1 := by
