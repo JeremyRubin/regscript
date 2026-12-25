@@ -1,8 +1,9 @@
 import WalkExecAllOrdinarySteps
 import WalkExecAllPairModel
+import RegScript.CPolicyBytes
 
 /-! Apply ordinary handler proofs to the actual byte prefix supplied
-  by the scanner. The core covers MOVE, NOT, SIZE, paired predicates,
+  by the scanner. The core covers MOVE, NOT, SIZE, paired predicates, byte operations,
   constants, VERIFY and both reserved effects. Other families provide
   their own local steps. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
@@ -27,15 +28,20 @@ structure OrdinaryCore (e : Main) (data : Payload) (effects : ReleaseControl.Eff
     OrdinaryStep e data effects defs k pos b [11,sel] rest
   pair : ∀ {k pos b kind l r rest}, b.toNat / 16 = 11 → PairPredicate kind →
     OrdinaryStep e data effects defs k pos b [kind,l,r] rest
+  byteOp : ∀ {k pos b kind l r rest}, b.toNat / 16 = 11 →
+    OrdinaryStep e data effects defs k pos b (VM.CPolicyBytes.args kind l r) rest
   verify : ∀ {k pos sel rest}, OrdinaryStep e data effects defs k pos 0x52 [sel] rest
   reserved : ∀ {k pos b x rest}, IsReserved b → OrdinaryStep e data effects defs k pos b [x] rest
   constant : ∀ {k pos b args rest}, handler b = 78 → b.toNat / 16 = 2 →
     ReleaseConstantFields.frame (args ++ rest) = some (.op args rest) →
     ReleaseConstantFields.Shape args → OrdinaryStep e data effects defs k pos b args rest
 
-/-- The three linked policy bodies with one packed selector. -/
+/-- MOVE, NOT and SIZE use a single selector. -/
 def SingleSelector (kind : UInt8) : Prop :=
   kind = 0x15 ∨ kind = 10 ∨ kind = 11
+
+def ByteSelector (kind : UInt8) : Prop :=
+  ∃ op : VM.CPolicyBytes.Kind, kind = op.code
 
 structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
@@ -54,7 +60,7 @@ structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Ef
     (kind::ops).length = ReleaseProduct.width kind →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
   policy : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 564 → ¬SingleSelector kind → ¬PairPredicate kind →
+    PackedPolicy.target kind = 564 → ¬SingleSelector kind → ¬PairPredicate kind → ¬ByteSelector kind →
     ops.length = (scanPolicyFormat kind).toNat →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
 
@@ -104,7 +110,22 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
       | cons l tail =>
         obtain ⟨r, rfl⟩ := List.length_eq_one_iff.mp (Nat.succ.inj len)
         exact core.pair family pair
-    exact other.policy go family target single pair width
+    by_cases byteOp : ByteSelector kind
+    · obtain ⟨op, rfl⟩ := byteOp
+      have size : (scanPolicyFormat op.code).toNat = (if op.binary then 2 else 1) := by
+        cases op <;> rfl
+      rw [size] at width
+      cases binary : op.binary <;> rw [binary] at width
+      · obtain ⟨l, rfl⟩ := List.length_eq_one_iff.mp width
+        simpa only [VM.CPolicyBytes.args, binary, Bool.false_eq_true, ↓reduceIte] using
+          core.byteOp (kind := op) (l := l) (r := 0) (k := k) (pos := pos) (rest := rest) family
+      cases ops with
+      | nil => contradiction
+      | cons l tail =>
+        obtain ⟨r, rfl⟩ := List.length_eq_one_iff.mp (Nat.succ.inj width)
+        simpa only [VM.CPolicyBytes.args, binary, ↓reduceIte] using
+          core.byteOp (kind := op) (l := l) (r := r) (k := k) (pos := pos) (rest := rest) family
+    exact other.policy go family target single pair byteOp width
 
 theorem OrdinaryCore.step (core : OrdinaryCore e data effects defs)
     (other : OrdinaryOther e data effects defs)
