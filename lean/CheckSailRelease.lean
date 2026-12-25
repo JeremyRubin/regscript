@@ -1,4 +1,5 @@
 import RegScript.CSourceReleaseBody
+import RegScript.Scheduled
 import RegScript.Nano.Values.SpecialString
 import RegScript.Nano.Values.SliceSource
 import WalkExecAllConstantModel
@@ -1355,37 +1356,48 @@ def PooledPublic (ports : Option ServicePCs) (domain : Nat → Prop) (s : Cpu) (
   else ∀ services, PooledAnswer domain s r (PooledEntry.verifyInput e ticks services)
 
 open Verifier.Pooled in
+/-- Memory and host contracts at the public pooled entry. An input that
+    fails initial admission needs neither a resident layout nor a service table. -/
+structure PooledABI (ports : Option ServicePCs) (domain : Nat → Prop) (s : Cpu)
+    (r : Registers) (m : RAM) (base slots width : Nat) (refs : Input.Pointers)
+    (e : PooledEntry.Input) (ticks : UInt32) (host : ReleaseMachine.Host) : Prop where
+  ready : Ready s r (ptr 5)
+  ram : Covers s m domain
+  bounds : Input.PooledBounds domain base r
+  input : Input.Witness domain base r m refs e.stream.length e.decoded.length
+      e.control e.annex ticks
+  sent : r 14 = e.transmittedLength
+  mapped : r 16 ≠ 0 → Mapped domain 20 (r 16)
+  outside : code.length ≤ refs.callback
+  prog : Input.OutsideOutput r refs.wire e.decoded.length
+  rom : Input.OutsideOutput r dataAddress rodata.length
+  work : Input.OutsideOutput r (r 10) (workspaceSize slots width)
+  space : e.admissible ticks = true →
+      Input.Layout domain base (r 10) refs.wire slots width e.decoded dataAddress rodata m
+  streamMemory : e.admissible ticks = true →
+      StreamPayload domain m refs.stream e.stream ∧ refs.stream + e.stream.length < 2^64 ∧
+      (e.stream.length ≠ 0 → Input.OutsideInput base refs.stream e.stream.length ∧
+        Input.OutsideOutput r refs.stream e.stream.length ∧
+        AwayFromWorkspace (r 10) slots width refs.stream e.stream.length)
+  callbacks : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
+      ∀ pc, ports = some pc →
+        Input.CallbackTable domain base (r 10) slots width (r 11) m (pc.bindHost refs.user host) ∧
+        Input.OutsideOutput r (r 11) 72
+
+open Verifier.Pooled in
 /-- Run the linked verifier from the public ABI. Size, annex, leaf,
     tick and expansion failures require no preflight or interpreter
     hypothesis. Only admissible inputs require the stream payload.
     For an empty payload the stream has no separation constraints. -/
 theorem pooled_public {ports : Option ServicePCs} {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM}
     {base slots width : Nat} {refs : Input.Pointers} {e : PooledEntry.Input} {ticks : UInt32}
-    (host : ReleaseMachine.Host)
-    (ready : Ready s r (ptr 5)) (ram : Covers s m domain)
-    (bounds : Input.PooledBounds domain base r)
-    (input : Input.Witness domain base r m refs e.stream.length e.decoded.length
-      e.control e.annex ticks)
-    (sent : r 14 = e.transmittedLength)
-    (mapped : r 16 ≠ 0 → Mapped domain 20 (r 16))
-    (outside : code.length ≤ refs.callback)
-    (prog : Input.OutsideOutput r refs.wire e.decoded.length)
-    (rom : Input.OutsideOutput r dataAddress rodata.length)
-    (work : Input.OutsideOutput r (r 10) (workspaceSize slots width))
-    (space : e.admissible ticks = true →
-      Input.Layout domain base (r 10) refs.wire slots width e.decoded dataAddress rodata m)
-    (streamMemory : e.admissible ticks = true →
-      StreamPayload domain m refs.stream e.stream ∧ refs.stream + e.stream.length < 2^64 ∧
-      (e.stream.length ≠ 0 → Input.OutsideInput base refs.stream e.stream.length ∧
-        Input.OutsideOutput r refs.stream e.stream.length ∧
-        AwayFromWorkspace (r 10) slots width refs.stream e.stream.length))
-    (callbacks : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
-      ∀ pc, ports = some pc →
-        Input.CallbackTable domain base (r 10) slots width (r 11) m (pc.bindHost refs.user host) ∧
-        Input.OutsideOutput r (r 11) 72)
+    {host : ReleaseMachine.Host}
+    (abi : PooledABI ports domain s r m base slots width refs e ticks host)
     (supported : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       SupportedMain ports width e.decoded ticks) :
     PooledPublic ports domain s r m base slots width refs e ticks host := by
+  obtain ⟨ready, ram, bounds, input, sent, mapped, outside, prog, rom, work, space,
+    streamMemory, callbacks⟩ := abi
   have price : Input.physical e.stream.length (r 14) e.control.length e.annex = e.physical := by
     rw [sent]
     rfl
@@ -1608,6 +1620,241 @@ theorem release_reserved_call {domain : Nat → Prop} {caller : Registers} {s : 
     remaining head kind funded inputs read capacity selected ops suffix ReleaseInterpreter.effects
     host (releaseSingle _ _)
 
+/-! Connect the pooled entry to the original witness. The host supplies
+  the authenticated envelope, decoded program and execution-read check.
+  The linked verifier accounts for the original item length. -/
+namespace Transport
+
+open CSource
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+/-- The reply at the ABI callback after transport authentication. An unfunded
+    entry is rejected by the verifier itself. Plain and resident programs have
+    no schedule, so every funded entry on those paths gets a positive reply. -/
+def reply (host : ReleaseMachine.Host) (schedule : Option ByteArray)
+    (e : PooledEntry.Input) (ticks : UInt32) :=
+  match PooledEntry.atEntry e.decoded.length ticks with
+  | none => true
+  | some entry => ExecutionReads.permitted host schedule e entry
+
+theorem reply_none (host : ReleaseMachine.Host) (e : PooledEntry.Input) (ticks : UInt32) :
+    reply host none e ticks = true := by
+  unfold reply
+  split <;> rfl
+
+/-- The P2 check replays the modeled body. A failed read or a failed body
+    can reject at the callback. Either way the public receipt agrees. -/
+theorem pooled (host : ReleaseMachine.Host) (schedule : Option ByteArray)
+    (e : PooledEntry.Input) (ticks : UInt32) :
+    PooledEntry.pooled e ticks (ReleaseInterpreter.bodyServices ReleaseInterpreter.run host
+      (fun _ _ _ => reply host schedule e ticks) true) =
+    PooledEntry.pooled e ticks (ReleaseInterpreter.bodyServices (ExecutionReads.run schedule)
+      host (fun _ _ _ => true) true) := by
+  unfold PooledEntry.pooled
+  suffices PooledEntry.verifyInput e ticks
+      (ReleaseInterpreter.bodyServices ReleaseInterpreter.run host
+        (fun _ _ _ => reply host schedule e ticks) true) =
+      PooledEntry.verifyInput e ticks
+        (ReleaseInterpreter.bodyServices (ExecutionReads.run schedule)
+          host (fun _ _ _ => true) true) by rw [this]
+  cases check : e.admissible ticks with
+  | false => simp [PooledEntry.verifyInput, check, guard, failure]
+  | true =>
+    cases paid : PooledEntry.atEntry e.decoded.length ticks with
+    | none => simp [PooledEntry.verifyInput, check, guard, reply, paid, ReleaseInterpreter.bodyServices]
+    | some entry =>
+      have fields := ExecutionReads.permitted_eq host schedule e entry
+      cases allow : ExecutionReads.permitted host schedule e entry <;>
+        simp [PooledEntry.verifyInput, check, guard, failure, reply, paid,
+          ReleaseInterpreter.bodyServices, allow] at fields ⊢ <;> rw [fields]
+
+def host (tx : Host.Tx) (idx : UInt32) (spent : Host.Input) (resolved : ReleaseTransport.Input) :
+    ReleaseMachine.Host :=
+  let ctx := ReleaseHost.context tx idx spent resolved.envelope
+  { context := ctx, program := resolved.envelope.program,
+    schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
+
+/-- The selected program, stream and annex come from the authenticated
+    envelope. Only the second item's physical length is taken from the wire. -/
+def input (resolved : ReleaseTransport.Input) (item path : Bytes) : PooledEntry.Input :=
+  ⟨resolved.envelope.stream, resolved.envelope.program, item.length, 0xdb :: path,
+    resolved.envelope.annex⟩
+
+def wire (resolved : ReleaseTransport.Input) (item path : Bytes) :=
+  [resolved.envelope.stream, item, 0xdb :: path] ++ resolved.envelope.annex.toList
+
+private theorem compact (n : Nat) (fits : n ≤ 4000000) :
+    Input.itemSize n = (Host.compact n).length + n := by
+  unfold Input.itemSize Host.compact
+  (repeat' split) <;> simp only [Host.le, List.length_cons, List.length_map,
+    List.length_range] <;> omega
+
+private theorem physical (stream item control : Bytes) (annex : Option Bytes)
+    (bounded : Host.witnessSize ([stream,item,control] ++ annex.toList) ≤ 4000000) :
+    Input.physical stream.length item.length control.length annex =
+      Host.witnessSize ([stream,item,control] ++ annex.toList) := by
+  cases annex with
+  | none =>
+    change 1 + Input.itemSize stream.length + Input.itemSize item.length +
+      Input.itemSize control.length + 0 = Host.witnessSize [stream,item,control]
+    change Host.witnessSize [stream,item,control] ≤ 4000000 at bounded
+    simp only [Host.witnessSize, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at *
+    rw [compact stream.length (by omega), compact item.length (by omega),
+      compact control.length (by omega), show (Host.compact [stream,item,control].length).length = 1 from rfl]
+    omega
+  | some a =>
+    change 1 + Input.itemSize stream.length + Input.itemSize item.length +
+      Input.itemSize control.length + Input.itemSize a.length =
+        Host.witnessSize [stream,item,control,a]
+    change Host.witnessSize [stream,item,control,a] ≤ 4000000 at bounded
+    simp only [Host.witnessSize, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at *
+    rw [compact stream.length (by omega), compact item.length (by omega),
+      compact control.length (by omega), compact a.length (by omega),
+      show (Host.compact [stream,item,control,a].length).length = 1 from rfl]
+    omega
+
+/-- Transport authentication discharges all the pooled witness checks.
+    The caller's balance is the only remaining input to admissibility. -/
+theorem admitted {spent : Host.Input} {resolved : ReleaseTransport.Input} {witness : List Bytes}
+    (accepted : ReleaseTransport.authenticate ZstdTransport.decode spent.spent witness = some resolved) :
+    ∃ item path, witness = wire resolved item path ∧
+      (input resolved item path).physical = resolved.envelope.physical ∧
+      ∀ ticks, (input resolved item path).admissible ticks = true ↔ ticks.toNat ≤ 16000000 := by
+  obtain ⟨item,path,shape,annex,aligned,bound,size,small,cap,_,_,_,choice⟩ :=
+    ReleaseTransport.authenticate_valid accepted
+  change resolved.envelope.physical ≤ 4000000 at cap
+  let e := input resolved item path
+  have count : e.physical = resolved.envelope.physical := by
+    rw [size,shape]
+    exact physical resolved.envelope.stream item (0xdb :: path) resolved.envelope.annex
+      (by rw [← shape, ← size]; exact cap)
+  have decoded : e.decoded.length ≤ 4000000 ∧ e.decoded.length ≤ 16 * e.physical := by
+    change resolved.envelope.program.length ≤ 4000000 ∧
+      resolved.envelope.program.length ≤ 16 * e.physical
+    rw [count]
+    rcases choice with ⟨raw,_⟩ | ⟨_,result⟩
+    · rw [raw]; omega
+    rw [ZstdTransport.decode_eq] at result
+    obtain ⟨_,limit,ratio,_⟩ := ZstdTransport.spec_bounds result
+    exact ⟨limit,ratio⟩
+  have opt : e.annex.all (fun a => a.head? == some 0x50) = true := by
+    change resolved.envelope.annex.all _ = true
+    cases h : resolved.envelope.annex with
+    | none => rfl
+    | some a =>
+      have start := annex a (by simp [h])
+      simp [start]
+  refine ⟨item,path,shape,count,?_⟩
+  intro ticks
+  simp only [PooledEntry.Input.admissible, Bool.and_eq_true, decide_eq_true_eq]
+  have sizeOK : e.physical ≤ 4000000 := count ▸ cap
+  have n : e.control.length = path.length + 1 := rfl
+  constructor
+  · exact fun h => h.1.2
+  intro balance
+  exact ⟨⟨⟨⟨⟨⟨⟨sizeOK,decoded.1⟩,opt⟩,show e.control.length ≤ 4097 by omega⟩,
+    show (e.control.length % 32 == 1) = true from beq_iff_eq.mpr (by omega)⟩,rfl⟩,balance⟩,decoded.2⟩
+
+
+theorem verify {tx : Host.Tx} {idx : UInt32} {spent : Host.Input} {resolved : ReleaseTransport.Input}
+    {item path : Bytes} (ticks : UInt32)
+    (found : tx.inputs[idx.toNat]? = some spent)
+    (accepted : ReleaseTransport.authenticate ZstdTransport.decode spent.spent
+      (wire resolved item path) = some resolved) :
+    let h := host tx idx spent resolved
+    let e := input resolved item path
+    Scheduled.verify tx idx (wire resolved item path) ticks =
+      PooledEntry.pooled e ticks (ReleaseInterpreter.bodyServices ReleaseInterpreter.run h
+        (fun _ _ _ => reply h resolved.schedule e ticks) true) := by
+  dsimp only
+  rw [pooled]
+  unfold Scheduled.verify Scheduled.present
+  simp only [found, accepted, bind, Option.bind_some]
+  unfold wire input
+  cases resolved.envelope.annex <;> rfl
+
+/-- If the host cannot select an authenticated envelope there is no
+    linked verifier call. The public observation is the zero receipt. -/
+theorem rejected {tx : Host.Tx} {idx : UInt32} {witness : List Bytes} (ticks : UInt32)
+    (failed : (tx.inputs[idx.toNat]?.bind fun spent =>
+      ReleaseTransport.authenticate ZstdTransport.decode spent.spent witness) = none) :
+    Scheduled.verify tx idx witness ticks = ReleasePublic.zero := by
+  unfold Scheduled.verify Scheduled.present
+  cases found : tx.inputs[idx.toNat]? with
+  | none => rfl
+  | some spent =>
+    rw [found, Option.bind_some] at failed
+    simp only [bind, Option.bind_some, failed, Option.bind_none, Option.getD_none]
+
+end Transport
+
+/-- For every serialized witness, either selection fails on the host or
+    the selected input admits a Sail execution returning the scheduled
+    result. The caller supplies memory, service entry points and any
+    backing storage actually requested by the linked verifier. -/
+def ScheduledExecution (decoder : ZstdTransport.Decoder) (tx : Host.Tx) (idx : UInt32)
+    (witness : List Bytes) (ticks : UInt32) (expected : PooledEntry.Observation) : Prop :=
+    match tx.inputs[idx.toNat]? with
+    | none => expected = CSource.ReleasePublic.zero
+    | some spent =>
+      match ReleaseTransport.authenticate decoder spent.spent witness with
+      | none => expected = CSource.ReleasePublic.zero
+      | some resolved =>
+        ∃ item path, witness = Transport.wire resolved item path ∧
+          let e := Transport.input resolved item path
+          let host := Transport.host tx idx spent resolved
+          let ok := Transport.reply host resolved.schedule e ticks
+          e.physical = resolved.envelope.physical ∧
+          (e.admissible ticks = true ↔ ticks.toNat ≤ 16000000) ∧
+          ∀ {pc : ServicePCs} {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM}
+            {base slots : Nat} {refs : Input.Pointers},
+          PooledABI (some pc) domain s r m base slots 520 refs e ticks host →
+          ∀ owner : Nat,
+          (e.admissible ticks = true → ok = true →
+            ∀ entry, PooledEntry.atEntry e.decoded.length ticks = some entry →
+            ∀ dir, preflightDecision e.decoded ⟨entry.spent, entry.remaining⟩ = .inr dir →
+            ∀ zero, backing dir slots 520 = .allocate zero →
+              Input.Storage domain r base (r 10) slots 520 refs.wire e.decoded.length owner
+                (storageBytes dir) ∧
+              BorrowedInputs (serviceCalls (some pc) refs.user host) (r 11)
+                refs.stream e.stream.length (storageBytes dir) owner) →
+          ∃ t regs a,
+            Input.Execution domain refs.callback ok owner (serviceCalls (some pc) refs.user host) s t ∧
+            Ready t regs (BitVec.ofNat 64 (r 1)) ∧ Preserved r regs ∧
+            regs 10 = expected.ok.toNat ∧ Covers t a domain ∧
+            readLE a 4 (r 15) = expected.balance.toNat ∧
+            (r 16 ≠ 0 → readReceipt a (r 16) = expected.result)
+
+theorem scheduled_public (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :
+    ScheduledExecution ZstdTransport.decode tx idx witness ticks (Scheduled.verify tx idx witness ticks) := by
+  unfold ScheduledExecution
+  cases found : tx.inputs[idx.toNat]? with
+  | none => exact Transport.rejected ticks (by rw [found]; rfl)
+  | some spent =>
+    dsimp only
+    cases selected : ReleaseTransport.authenticate ZstdTransport.decode spent.spent witness with
+    | none => exact Transport.rejected ticks (by rw [found, Option.bind_some]; exact selected)
+    | some resolved =>
+      dsimp only
+      obtain ⟨item, path, rfl, size, valid⟩ := Transport.admitted selected
+      refine ⟨item, path, rfl, size, valid ticks, ?_⟩
+      intro pc domain s r m base slots refs abi owner available
+      rw [Transport.verify ticks found selected]
+      exact (pooled_public abi (fun _ _ => SupportedMain.ofServices)).execute _ owner available
+
+/-- Use the modeled C decoder entries, with arbitrary initial slot
+    contents, and compare with the source-level receipt. Only the
+    verifier runs as linked Sail instructions in this theorem. -/
+theorem scheduled_source (env : CSource.ReleaseVerifier.Environment)
+    (available : env.workspace.available) (initial : FourHNative.Memory)
+    (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :
+    ScheduledExecution (ZstdTransport.native initial) tx idx witness ticks
+      (Scheduled.source env initial tx idx witness ticks) := by
+  rw [Scheduled.source_eq env available, ZstdTransport.native_eq, ← ZstdTransport.decode_eq]
+  exact scheduled_public tx idx witness ticks
+
 end
 
 #print axioms releaseConstant
@@ -1646,6 +1893,10 @@ end
 #print axioms pooled_sources
 #print axioms pooled_public
 #print axioms PooledPublic.execute
+#print axioms Transport.verify
+#print axioms Transport.admitted
+#print axioms scheduled_public
+#print axioms scheduled_source
 #print axioms pooled_invalid
 #print axioms pooled_control
 #print axioms pooled_program
