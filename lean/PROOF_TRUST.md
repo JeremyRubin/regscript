@@ -353,8 +353,15 @@ The following paths have proofs of execution for their stated inputs.
   and the final debit. The [digest request](sail/WalkExecAllHashVectorInput.lean)
   uses the actual descriptors and the [return proof](sail/WalkExecAllHashVectorDone.lean)
   checks the wrapping counters and writes the requested prefix.
-  The [three remaining base handlers](sail/WalkExecAllBaseBodies.lean)
-  for PATH, SIGHASH and CHAIN and
+  [CHAIN](sail/WalkExecAllChainBody.lean) covers all byte intervals.
+  A zero-length interval charges setup and uses the original seed.
+  With a null accelerator slot, [the linked loop](sail/ExecHashRoundsRun.lean)
+  refines `VM.chainRounds` by induction, assuming one SHA256 reply per
+  attempted round. With a non-null slot, the host must implement
+  the same function. Both paths check failure before updating the
+  counters or writing the result.
+  The [remaining base handlers](sail/WalkExecAllBaseBodies.lean)
+  for PATH and SIGHASH and
   [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
   uses the scanned arity and mask and checks the extra BATCH debit.

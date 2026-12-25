@@ -111,7 +111,6 @@ structure BaseBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effec
     (defs : List Routine) (sites : BaseSites) : Prop where
   path : BaseBody e data effects defs sites 7
   sighash : BaseBody e data effects defs sites 13
-  chain : BaseBody e data effects defs sites 14
 
 structure LinkedBase (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (sites : BaseSites) : Prop where
@@ -125,6 +124,7 @@ structure LinkedBase (e : Main) (data : Payload) (effects : ReleaseControl.Effec
 theorem BaseBodies.step {svc : Link.Services} (bodies : BaseBodies e data effects defs sites)
     (known : LinkedBase e data effects defs sites)
     (hash : ServiceBaseBody svc e data effects defs sites 1)
+    (chain : ServiceBaseBody svc e data effects defs sites 14)
     (short : BaseBody e data effects defs sites 3)
     (links : BaseLinks e.text e.bytes e.addr e.start sites) (route : handler b = 206) :
     BaseStep svc e data effects defs sites.base k pos b args rest := by
@@ -143,7 +143,7 @@ theorem BaseBodies.step {svc : Link.Services} (bodies : BaseBodies e data effect
   · exact Run.services (known.reduction eq route paid kept h ready)
   · exact Run.services (known.equal eq route paid kept h ready)
   · exact Run.services (bodies.sighash eq route paid kept h ready)
-  exact Run.services (bodies.chain eq route paid kept h ready)
+  exact chain eq paid kept h ready
 
 end
 

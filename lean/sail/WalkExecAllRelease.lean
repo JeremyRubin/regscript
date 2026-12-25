@@ -300,6 +300,8 @@ structure ServiceSteps (e : Main) (svc : Link.Services)
     (effects : ReleaseControl.Effects State) (defs : List Routine) : Prop where
   hash : InstalledServices e svc →
     ServiceBaseBody svc e (Cells e lengths storage) effects defs releaseBaseSites 1
+  chain : InstalledServices e svc →
+    ServiceBaseBody svc e (Cells e lengths storage) effects defs releaseBaseSites 14
   load : InstalledServices e svc → ∀ {k pos b args rest},
     Effect.handles b → ReleaseEffectFields.kind b = some 35 →
     ReleaseEffectFields.frame 35 (args ++ rest) = some (.op args rest) →
@@ -348,7 +350,8 @@ theorem Remaining.handlers
     conversions reduction equal
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
   · exact fun read => core.step (bodies.base.other base sliceBodies releaseBaseLinks
-      rfl linked.packed entry env.stack (steps.hash installed) (steps.load installed) (steps.timelock installed)
+      rfl linked.packed entry env.stack (steps.hash installed) (steps.chain installed)
+      (steps.load installed) (steps.timelock installed)
       (steps.signature installed)) read
   exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read

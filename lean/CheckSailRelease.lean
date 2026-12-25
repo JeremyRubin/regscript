@@ -466,6 +466,24 @@ theorem releaseTimelock (host : ReleaseMachine.Host) (dir : ReleaseControl.Direc
   rcases which with rfl | rfl | rfl | rfl <;>
     exact TimelockEffects.store host.context ords.head? _ sel st clean (by decide)
 
+open WalkBatch.Preflight.Replay in
+theorem releaseChain (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ChainEffects host.context ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b seed start stop packed count tags st family number clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b _ st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.chain false Compute.chain host ords.head? (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 14 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire]
+    rfl
+  rw [ReleaseMachine.ordinary, op]
+  refine ChainEffects.store host.context (CSource.ReleaseHashRounds.chain false host.context) ?_
+    ords.head? b seed start stop packed count tags st number clean
+  intro parts width size first last state valid
+  simp only [CSource.ReleaseHashRounds.chain, guard, if_pos valid, ↓reduceIte, Bool.false_eq_true,
+    BaseMode.chain_eq, bind, pure, Option.bind_some]
+
 /-- The embedding supplies entry points. The context and the callback
     functions come from the same public input and interpreter host. -/
 structure ServicePCs where
@@ -498,6 +516,7 @@ theorem releaseServiceSteps {domain : Nat → Prop} {v caller : Registers}
     (effects := (ReleaseInterpreter.effects h).located dir) (dir := dir) (defs := defs)
     (owner := owner) (length := length) (lengths := lengths) (storage := storage)
     rfl (releaseCurve h dir) (releaseSchnorr h dir) (releaseTimelock h dir) (releaseHash h dir)
+    (releaseChain h dir)
 
 open WalkBatch.Preflight.Replay in
 theorem releaseVerifyEqual (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
@@ -1569,6 +1588,7 @@ end
 #print axioms releaseJoinBits
 #print axioms releaseJoin
 #print axioms releaseHash
+#print axioms releaseChain
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes
