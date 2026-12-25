@@ -1,4 +1,5 @@
 import WalkExecAllServiceView
+import ExecPolicyTimelockContext
 
 /-! Recover the installed service table and current curve at any
   instruction boundary from the table handed to the interpreter. -/
@@ -8,18 +9,20 @@ noncomputable section
 
 open ReleaseBatch CSource.Charge
 
-/-- The table pointer, user context pointer and two callback slots
-    remain fixed even when LOADCURVE changes the selected curve. -/
-def InstalledServices (e : Main) (svc : Link.Services) :=
-  ServiceTable e svc e.initial (readLE e.initial 8 (e.v 10+8))
+/-- The transaction fields and callbacks remain fixed even when
+    LOADCURVE changes the selected curve. -/
+structure InstalledServices (e : Main) (svc : Link.Services) (ctx : VM.Context) : Prop where
+  table : ServiceTable e svc e.initial (readLE e.initial 8 (e.v 10+8))
+  context : PolicyOp.Timelock.Input e.domain e.initial (readLE e.initial 8 (e.v 10+8)) ctx
 
 theorem Boundary.services {e : Main} {k : Scope} {pos cursor : Nat} {wire : Bytes}
     {st : State} {s : Cpu} {a : RAM} {work : Work} {calls : UInt32} {svc : Link.Services}
+    {ctx : VM.Context}
     (before : Boundary e k pos wire st s a work calls cursor)
-    (installed : InstalledServices e svc) :
+    (installed : InstalledServices e svc ctx) :
     ServiceView e svc st a := by
   exact ⟨⟨_, read_same _ _ (fun i lo hi => before.metadata.pointer i (.inl ⟨lo,hi⟩)),
-    ServiceTable.current installed before.kept⟩, before.metadata.active⟩
+    ServiceTable.current installed.table before.kept⟩, before.metadata.active⟩
 
 end
 

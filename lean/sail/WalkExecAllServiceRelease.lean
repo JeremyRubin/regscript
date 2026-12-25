@@ -25,14 +25,14 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge
 variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace length slots : Nat}
   {width lengths storage : Nat} {work : Work} {initial : RAM} {program : Bytes}
   {dir : ReleaseControl.Directory} {effects : ReleaseControl.Effects State} {defs : List Routine}
-  {svc : Link.Services}
+  {svc : Link.Services} {ctx : VM.Context}
 
 theorem Setup.serviceSteps
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
     (curve : CurveEffects svc.domain effects) (signature : SchnorrEffects svc.schnorr effects) :
     ServiceSteps (releaseMain domain v caller pc owner program dir workspace width length initial work)
-      svc lengths storage effects defs := by
+      svc ctx lengths storage effects defs := by
   obtain ⟨base,step⟩ := env.handlers (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
   constructor

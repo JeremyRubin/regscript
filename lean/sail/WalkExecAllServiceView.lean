@@ -15,8 +15,8 @@ set_option maxHeartbeats 300000
 
 open ReleaseBatch ReleaseControl Verifier
 
-/-- Only the opaque user pointer and the two callback slots have to
-    survive workspace and bank writes. -/
+/-- The caller's whole verifier table survives workspace and bank
+    writes, including the transaction fields before the callbacks. -/
 structure ServiceTable (e : Main) (svc : Link.Services) (a : RAM) (table : Nat) : Prop where
   room : table+72 ≤ 2^64
   mapped : Mapped e.domain 72 table
@@ -25,7 +25,7 @@ structure ServiceTable (e : Main) (svc : Link.Services) (a : RAM) (table : Nat) 
   schnorr : readLE a 8 (table+64) = address svc.schnorrPC
   domainExternal : (loadLinked e.text 0).length ≤ svc.domainPC
   schnorrExternal : (loadLinked e.text 0).length ≤ svc.schnorrPC
-  safe : ∀ i, (table ≤ i ∧ i < table+8 ∨ table+56 ≤ i ∧ i < table+72) →
+  safe : ∀ i, (table ≤ i ∧ i < table+72) →
     CallerByte e.v e.workspace e.width i ∧
       (i < bankBase e.workspace e.width e.owner ∨
         bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i)

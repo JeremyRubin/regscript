@@ -3,6 +3,7 @@ import RegScript.Nano.Values.SpecialString
 import RegScript.Nano.Values.SliceSource
 import WalkExecAllConstantModel
 import WalkExecAllPairModel
+import WalkExecAllTimelockModel
 import WalkExecAllByteModel
 import WalkExecAllArithModel
 import WalkExecAllProductModel
@@ -422,6 +423,20 @@ theorem releaseSchnorr (host : ReleaseMachine.Host) (dir : ReleaseControl.Direct
   exact SchnorrEffects.store host.schnorr ords.head? b l r q st clean
 
 open WalkBatch.Preflight.Replay in
+theorem releaseTimelock (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    TimelockEffects host.context ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b kind sel st assigned which clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [sel] st = _
+  have family : (ReleaseMachine.family b).val = 5 := by
+    unfold ReleaseEffectFields.kind at assigned
+    split at assigned <;> first | rfl | contradiction
+  simp only [ReleaseMachine.ordinary, ReleaseMachine.execute, family, assigned,
+    show (5 : Nat) ≠ 11 by decide, show (5 : Nat) ≠ 2 by decide, ↓reduceIte]
+  rcases which with rfl | rfl | rfl | rfl <;>
+    exact TimelockEffects.store host.context ords.head? _ sel st clean (by decide)
+
+open WalkBatch.Preflight.Replay in
 /-- Local service steps share their two verdict functions with the
     release interpreter. The caller supplies the installed entry points. -/
 theorem releaseServiceSteps {domain : Nat → Prop} {v caller : Registers}
@@ -432,7 +447,7 @@ theorem releaseServiceSteps {domain : Nat → Prop} {v caller : Registers}
     (host : ReleaseMachine.Host) (user domainPC schnorrPC : Nat) :
     let h := {host with program}
     ServiceSteps (releaseMain domain v caller pc owner program dir workspace 520 length initial work)
-      ⟨user,domainPC,schnorrPC,h.domain,h.schnorr⟩ lengths storage
+      ⟨user,domainPC,schnorrPC,h.domain,h.schnorr⟩ h.context lengths storage
       ((ReleaseInterpreter.effects h).located dir) defs := by
   intro h
   exact env.serviceSteps (svc := ⟨user,domainPC,schnorrPC,h.domain,h.schnorr⟩)
@@ -684,7 +699,7 @@ theorem release_sources {ports : Option ServicePCs} {user table baseAddr : Nat}
     (streamWork : length ≠ 0 → AwayFromWorkspace workspace slots width src length)
     (host : ReleaseMachine.Host)
     (callbacks : ∀ pc, ports = some pc →
-      Input.CallbackTable domain baseAddr workspace slots width table m (pc.bindHost user host)) :
+      Input.CallbackTable domain baseAddr workspace slots width table m (pc.bindHost user host) host.context) :
     let v := dequeView caller
     Link.ThroughFills text domain (fun back =>
       ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
@@ -937,7 +952,7 @@ theorem pooled_sources {ports : Option ServicePCs} {user : Nat} {domain : Nat �
     (streamWork : length ≠ 0 → AwayFromWorkspace p slots width src length)
     (fields : Input.ServiceFields domain (dequeView w) m (r 11))
     (callbacks : ∀ pc, ports = some pc →
-      Input.CallbackTable domain base p slots width (r 11) m (pc.bindHost user host))
+      Input.CallbackTable domain base p slots width (r 11) m (pc.bindHost user host) host.context)
     (machine : w 10 = base+64)
     (zero : readLE m 4 (w 10+24) = 0) (calls : readLE m 4 (w 10+28) = 0)
     (blocks : readLE m 4 (w 10+32) = 0)
@@ -1058,7 +1073,7 @@ theorem pooled_program {ports : Option ServicePCs} {user : Nat} {domain : Nat �
     (run : Input.AfterAuth domain s r m base p wire slots width src (r 11) e.stream e.decoded ticks ok)
     (callbacks : ok = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       ∀ pc, ports = some pc →
-        Input.CallbackTable domain base p slots width (r 11) m (pc.bindHost user host))
+        Input.CallbackTable domain base p slots width (r 11) m (pc.bindHost user host) host.context)
     (supported : ok = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       SupportedMain ports width e.decoded ticks) :
     PooledProgram ports user domain s r m base p slots width wire src e ticks ok host := by
@@ -1141,7 +1156,7 @@ theorem pooled_control {ports : Option ServicePCs} {domain : Nat → Prop} {s : 
     (layout : Input.Layout domain base (w 10) wire slots width e.decoded dataAddress rodata m)
     (workSafe : Input.OutsideOutput r (w 10) (workspaceSize slots width))
     (callbacks : Compute.entry e.decoded.length ≤ ticks.toNat → ∀ pc, ports = some pc →
-      Input.CallbackTable domain base (w 10) slots width (r 11) m (pc.bindHost user host))
+      Input.CallbackTable domain base (w 10) slots width (r 11) m (pc.bindHost user host) host.context)
     (supported : Compute.entry e.decoded.length ≤ ticks.toNat → SupportedMain ports width e.decoded ticks) :
     let a := Input.authRAM m base w
     Mapped domain 4 (r 15) ∧ (r 16 ≠ 0 → Mapped domain 20 (r 16)) ∧
@@ -1268,7 +1283,7 @@ theorem pooled_public {ports : Option ServicePCs} {domain : Nat → Prop} {s : C
         AwayFromWorkspace (r 10) slots width refs.stream e.stream.length))
     (callbacks : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       ∀ pc, ports = some pc →
-        Input.CallbackTable domain base (r 10) slots width (r 11) m (pc.bindHost refs.user host) ∧
+        Input.CallbackTable domain base (r 10) slots width (r 11) m (pc.bindHost refs.user host) host.context ∧
         Input.OutsideOutput r (r 11) 72)
     (supported : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       SupportedMain ports width e.decoded ticks) :
@@ -1333,7 +1348,7 @@ theorem pooled_public {ports : Option ServicePCs} {domain : Nat → Prop} {s : C
           dataAddress rodata a := by rw [site.workspace]; exact live
       have installed (enough : Compute.entry e.decoded.length ≤ ticks.toNat)
           (pc : ServicePCs) (on : ports = some pc) :
-          Input.CallbackTable domain base (w 10) slots width (r 11) a (pc.bindHost refs.user host) := by
+          Input.CallbackTable domain base (w 10) slots width (r 11) a (pc.bindHost refs.user host) host.context := by
         rw [site.workspace]
         obtain ⟨table, away⟩ := callbacks valid enough pc on
         exact (table.initialize bounds.top away).keep same
@@ -1510,6 +1525,7 @@ end
 #print axioms releaseArg
 #print axioms releaseLoad
 #print axioms releasePack
+#print axioms releaseTimelock
 #print axioms releaseCurve
 #print axioms releaseSchnorr
 #print axioms releaseServiceSteps

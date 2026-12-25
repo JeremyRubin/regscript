@@ -15,7 +15,8 @@ set_option maxHeartbeats 1200000
 open Verifier Verifier.Pooled WalkBatch.Preflight WalkBatch.Preflight.Replay
 
 structure CallbackTable (domain : Nat → Prop) (base p slots width table : Nat) (m : RAM)
-    (svc : Link.Services) : Prop where
+    (svc : Link.Services) (ctx : VM.Context) : Prop where
+  context : PolicyOp.Timelock.Input domain m table ctx
   room : table+72 ≤ 2^64
   mapped : Mapped domain 72 table
   stack : OutsideInput base table 72
@@ -27,20 +28,21 @@ structure CallbackTable (domain : Nat → Prop) (base p slots width table : Nat)
   schnorrExternal : code.length ≤ svc.schnorrPC
 
 variable {domain : Nat → Prop} {m a : RAM} {r : Registers}
-  {base p slots width table storage : Nat} {svc : Link.Services}
+  {base p slots width table storage : Nat} {svc : Link.Services} {ctx : VM.Context}
 
-private theorem CallbackTable.preserve (h : CallbackTable domain base p slots width table m svc)
+private theorem CallbackTable.preserve (h : CallbackTable domain base p slots width table m svc ctx)
     (same : ∀ i, table ≤ i → i < table+72 → a i = m i) :
-    CallbackTable domain base p slots width table a svc := by
+    CallbackTable domain base p slots width table a svc ctx := by
   refine { h with
+    context := h.context.keep ?_
     user := (read_same _ _ ?_).trans h.user
     domain := (read_same _ _ ?_).trans h.domain
     schnorr := (read_same _ _ ?_).trans h.schnorr }
   all_goals exact fun i lo hi => same i (by omega) (by omega)
 
-theorem CallbackTable.initialize (h : CallbackTable domain base (r 10) slots width table m svc)
+theorem CallbackTable.initialize (h : CallbackTable domain base (r 10) slots width table m svc ctx)
     (top : base+496 = frame r) (out : OutsideOutput r table 72) :
-    CallbackTable domain base (r 10) slots width table (initialized m r) svc := by
+    CallbackTable domain base (r 10) slots width table (initialized m r) svc ctx := by
   have stack := h.stack
   have work := h.workspace
   unfold OutsideInput at stack
@@ -48,22 +50,23 @@ theorem CallbackTable.initialize (h : CallbackTable domain base (r 10) slots wid
   unfold OutsideOutput at out
   exact h.preserve fun i lo hi => initialized_keep r m i (by omega) (by omega) (by omega)
 
-theorem CallbackTable.keep (h : CallbackTable domain base p slots width table m svc)
-    (same : FrameWrites base a m) : CallbackTable domain base p slots width table a svc := by
+theorem CallbackTable.keep (h : CallbackTable domain base p slots width table m svc ctx)
+    (same : FrameWrites base a m) : CallbackTable domain base p slots width table a svc ctx := by
   have stack := h.stack
   unfold OutsideInput at stack
   exact h.preserve fun i lo hi => same i (by omega)
 
 theorem CallbackTable.installed {e : Main}
-    (h : CallbackTable e.domain base e.workspace slots e.width table e.initial svc)
+    (h : CallbackTable e.domain base e.workspace slots e.width table e.initial svc ctx)
     (pointer : readLE e.initial 8 (e.v 10+8) = table)
     (stack : e.v 2 = base-22576) (machine : e.v 10 = base+64)
     (room : 22576 ≤ base) (image : e.text = text)
     (plan : BankPlan e.domain e.v e.dir (e.caller 11) e.program.length e.addr e.bytes.length
       e.workspace slots e.width e.owner storage)
     (fresh : e.owner ≠ 0 → table+72 ≤ e.owner ∨ e.owner+storageBytes e.dir ≤ table) :
-    InstalledServices e svc := by
-  unfold InstalledServices
+    InstalledServices e svc ctx := by
+  constructor
+  case context => rw [pointer]; exact h.context
   rw [pointer]
   refine ⟨h.room, h.mapped, h.user, h.domain, h.schnorr, ?_, ?_, ?_⟩
   · rw [image]
