@@ -29,7 +29,7 @@ theorem Scratch.span {z : RAM} (same : Scratch v a m)
   fun k area cursor => (written k (by omega)).trans (same _ area cursor)
 
 def Retained (v : Registers) (p : Nat) (xs : Bytes) :=
-  xs.length ≠ 0 → (p+xs.length ≤ base v+560 ∨ base v+576 ≤ p) ∧
+  xs.length ≠ 0 → (p+xs.length ≤ base v ∨ v 2 ≤ p) ∧
     (p+xs.length ≤ v 11+16 ∨ v 11+24 ≤ p)
 
 def First (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v t : Registers)
@@ -40,11 +40,13 @@ def First (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v t : Registers)
       SourceOp.Borrow domain (SourceOp.output t p value.length m) p value ∧
       SourceOp.MeterClear (t 10) p value.length ∧ Retained v p value
 
-theorem Span.second (span : Span domain v m 16 p xs) (kept : Retained v p xs)
+theorem Span.second {other : Nat} (span : Span domain v m offset p xs)
+    (kept : Retained v p xs) (inside : offset+16 ≤ 576)
+    (slot : other+16 ≤ 576) (apart : offset+16 ≤ other ∨ other+16 ≤ offset)
     (top : base v+624 = v 2) (above : v 2 ≤ v 11)
-    (same : ∀ k, (k < base v+560 ∨ base v+576 ≤ k) →
+    (same : ∀ k, (k < base v+other ∨ base v+other+16 ≤ k) →
       (k < v 11+16 ∨ v 11+24 ≤ k) → a k = m k) :
-    Span domain v a 16 p xs := by
+    Span domain v a offset p xs := by
   refine ⟨(read_same _ _ ?_).trans span.pointer, (read_same _ _ ?_).trans span.size,
     span.value.keep ?_, span.clear⟩
   · exact fun k lo hi => same k (by omega) (by omega)

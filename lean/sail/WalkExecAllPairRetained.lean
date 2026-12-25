@@ -1,8 +1,8 @@
 import WalkExecAllBorrow
 import ExecPolicyPairRun
 
-/-! The first operand lies outside both the second span and the
-  reader cursor. For a bank operand the live row determines its
+/-! Borrowed operands lie outside the whole policy frame and
+  the reader cursor. For a bank operand the live row determines its
   slot in the preflight allocation plan. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 

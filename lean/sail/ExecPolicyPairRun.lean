@@ -62,7 +62,7 @@ private theorem Code.secondRead (code : Code (loadLinked text 0) policy operand 
     have changed := read.span top (by decide : 560+16 ≤ 576) same
     refine ⟨_, changed, n, u, q, j, frame, data.keep ?_,
       slotKeepsReader cursor top above apart (by decide : 560+16 ≤ 576) same,
-      left.second keep top above ?_, span, endPC⟩
+      left.second (other := 560) keep (by decide) (by decide) (by decide) top above ?_, span, endPC⟩
     · exact fun i lo hi => changed i (by omega) (by omega)
     exact fun i slot pos => (same i slot).trans (store_outside _ _ _ _ _ pos)
 
