@@ -41,7 +41,7 @@ structure VerifyBlocks (text bytes : List Nat) (addr policy : Nat) : Prop where
   handler : ∃ operand source, PolicyOp.VerifyHandler text bytes addr policy operand source ∧
     SourceOp.Code (loadLinked text 0) source ∧ SourceOp.AccessCode (loadLinked text 0) source
 
-theorem EffectCall.verifyMachine (call : EffectCall v t start 19)
+theorem EffectCall.verifyMachine {kind : UInt8} (call : EffectCall v t start kind)
     (entry : DequeCaller domain v caller pc)
     (data : ExecBudget v m work calls) :
     PolicyOp.VerifyMachine domain t m work := by
