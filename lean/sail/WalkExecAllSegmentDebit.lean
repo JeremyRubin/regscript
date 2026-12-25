@@ -58,11 +58,14 @@ theorem SegmentState.debit
     Nat.le_trans (Nat.sub_le _ _) ready.bound, words, ready.kept.store read.range.store,
     ready.metadata.control entry read.range, ready.backed,
     handler.ctrl.keep (ticks := 0) ready.cells read.range enough⟩,
-    fun i region => (meter.stack entry i (by omega)).trans (current.saved i region),
+    fun i region => Eq.trans ?_ (current.saved i region),
     current.bound, ?_⟩
   · apply readArgs (args := []) ready.state entry handler.origin handler.space read budget
     exact (read_same _ _ fun i lo hi => meter.stack entry i (by omega)).trans
       ready.state.driver.current.position
+  · by_cases low : i < e.v 2+22576
+    · exact meter.stack entry i low
+    exact receipt_outside _ _ _ _ (by rw [args.machine]; omega)
   have := args.hi
   have := current.bound
   exact current.table.keep (fun i lo hi => meter.stack entry i (by omega))

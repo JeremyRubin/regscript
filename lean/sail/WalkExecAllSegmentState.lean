@@ -39,7 +39,16 @@ theorem SegmentArgs.lo (args : SegmentArgs e v) : e.v 2-writerDepth ≤ v 12 :=
     64 descriptors and the output count. -/
 def SegmentSaved (e : Main) (v : Registers) (m a : RAM) :=
   ∀ j, (v 2 ≤ j ∧ j < e.v 2 ∧ (j < v 12 ∨ v 12+1024 ≤ j) ∧
-    (j < v 13 ∨ v 13+8 ≤ j) ∨ e.v 2+22472 ≤ j ∧ j < e.v 2+22576) → m j = a j
+    (j < v 13 ∨ v 13+8 ≤ j) ∨ e.v 2+22472 ≤ j ∧ j < e.v 2+22576 ∨
+    (j < e.v 2-execStackDepth ∨ e.v 2+22576 ≤ j) ∧
+    (j < e.v 10+16 ∨ e.v 10+24 ≤ j)) → m j = a j
+
+/-- CHAIN resolves its seed before the prefix selectors. Even a plural
+    pop of the seed slot leaves the bytes available to the caller. -/
+theorem SegmentSaved.borrow {xs : Bytes} {p : Nat} (saved : SegmentSaved e v m a)
+    (valid : SegmentValid e p xs.length) (old : SourceOp.Borrow e.domain a p xs) :
+    SourceOp.Borrow e.domain m p xs :=
+  old.keep (valid.keep fun j stack meter => saved j (.inr (.inr ⟨stack, meter⟩)))
 
 theorem SegmentSaved.spills (h : SegmentSaved e v m a) (args : SegmentArgs e v) :
     WalkSpills e.v m a := by
