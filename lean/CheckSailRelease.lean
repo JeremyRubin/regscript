@@ -466,6 +466,17 @@ theorem releaseTimelock (host : ReleaseMachine.Host) (dir : ReleaseControl.Direc
   rcases which with rfl | rfl | rfl | rfl <;>
     exact TimelockEffects.store host.context ords.head? _ sel st clean (by decide)
 
+/-- The embedding supplies entry points. The context and the callback
+    functions come from the same public input and interpreter host. -/
+structure ServicePCs where
+  digest : Nat
+  domain : Nat
+  schnorr : Nat
+
+def ServicePCs.bindHost (pc : ServicePCs) (user : Nat) (host : ReleaseMachine.Host) :
+    Link.Services :=
+  ⟨user, host.context, pc.digest, pc.domain, pc.schnorr, host.domain, host.schnorr⟩
+
 open WalkBatch.Preflight.Replay in
 /-- The installed table supplies the release transaction fields and
     the host functions at each instruction boundary. -/
@@ -658,17 +669,6 @@ theorem release_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
   deque_metered entry ram input space header apart stack decision base counters outer ops remaining
     ReleaseInterpreter.effects host
       ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
-
-/-- The embedding supplies entry points. The context and the callback
-    functions come from the same public input and interpreter host. -/
-structure ServicePCs where
-  digest : Nat
-  domain : Nat
-  schnorr : Nat
-
-def ServicePCs.bindHost (pc : ServicePCs) (user : Nat) (host : ReleaseMachine.Host) :
-    Link.Services :=
-  ⟨user, host.context, pc.digest, pc.domain, pc.schnorr, host.domain, host.schnorr⟩
 
 def serviceCalls (ports : Option ServicePCs) (user : Nat) (host : ReleaseMachine.Host) :=
   ports.map fun pc => pc.bindHost user host
