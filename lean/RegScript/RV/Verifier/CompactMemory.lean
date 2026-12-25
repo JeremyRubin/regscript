@@ -33,22 +33,29 @@ theorem payload_stores (p : Nat) (bs : List UInt8) (m : RAM) :
   | nil => rfl
   | cons b bs ih => exact ih (p+1)
 
-theorem memory (h : OperandReader rd p n m bs) (dst : Nat) :
+/-- A cursor write only needs to clear the unread suffix. -/
+theorem memoryOfSuffix (left : bs.length ≤ n) (data : readLE m 8 rd = p)
+    (len : readLE m 8 (rd+8) = n) (idx : readLE m 8 (rd+16) = n-bs.length)
+    (bytes : ∀ i b, bs[i]? = some b → readLE m 1 (p+(n-bs.length)+i) = b.toNat)
+    (safe : ∀ i, p+(n-bs.length) ≤ i → i < p+n → i < rd+16 ∨ rd+24 ≤ i) (dst : Nat) :
     consistent (compactEvents rd dst p (n-bs.length) bs) m := by
-  have size := Nat.sub_add_cancel h.remaining
+  have size := Nat.sub_add_cancel left
   cases bs with
   | nil =>
-    exact ⟨h.size.trans size.symm, h.pos, trivial⟩
+    exact ⟨len.trans size.symm, idx, trivial⟩
   | cons tag tail =>
-    have separate := h.separate
-    have left := h.remaining
     let pos := n-(tag::tail).length
     change readLE m 8 (rd+8) = pos+(tag::tail).length ∧ readLE m 8 (rd+16) = pos ∧
       readLE m 8 rd = p ∧ readLE (storeLE m 8 (rd+16) (pos+1)) 1 (p+pos) = tag.toNat ∧
       consistent (tailEvents rd dst p pos tag tail) (storeLE m 8 (rd+16) (pos+1))
     have bound : pos+tail.length+1 = n := by rw [List.length_cons] at size; unfold pos; omega
-    refine ⟨h.size.trans size.symm, h.pos, h.data,
-      (read_disjoint _ _ _ _ _ _ (by omega)).trans h.head, ?_⟩
+    have clear (i : Nat) (ok : i < (tag::tail).length) :
+        p+pos+i+1 ≤ rd+16 ∨ rd+24 ≤ p+pos+i := by
+      have := safe (p+pos+i) (by unfold pos; omega) (by unfold pos; omega)
+      omega
+    have first := clear 0 (by simp)
+    refine ⟨len.trans size.symm, idx, data,
+      (read_disjoint _ _ _ _ _ _ (by omega)).trans (bytes 0 tag rfl), ?_⟩
     unfold tailEvents
     split
     · trivial
@@ -60,11 +67,17 @@ theorem memory (h : OperandReader rd p n m bs) (dst : Nat) :
       rw [List.getElem?_take] at found
       split at found
       · have := (List.getElem?_eq_some_iff.mp found).1
+        have := clear (i+1) (by simp; omega)
         rw [read_disjoint _ _ _ _ _ _ (by omega), read_disjoint _ _ _ _ _ _ (by omega),
           show p+(pos+1)+i = p+pos+(i+1) by omega]
-        exact h.bytes (i+1) b found
+        exact bytes (i+1) b found
       contradiction
     trivial
+
+theorem memory (h : OperandReader rd p n m bs) (dst : Nat) :
+    consistent (compactEvents rd dst p (n-bs.length) bs) m := by
+  exact memoryOfSuffix h.remaining h.data h.size h.pos h.bytes
+    (fun i lo hi => by have := h.separate; omega) dst
 
 theorem outside (i : Nat) (cursor : i < rd+16 ∨ rd+24 ≤ i)
     (output : i < dst ∨ dst+8 ≤ i) : after rd dst p n bs m i = m i := by

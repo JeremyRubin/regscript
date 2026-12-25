@@ -26,7 +26,8 @@ private theorem payload_mapped (h : Mapped domain bs.length p) (k a v : Nat)
     · exact fun i lo hi => h i lo (by omega)
     exact ih (fun i lo hi => h i (by omega) (by omega)) rest
 
-private theorem compact_mapped (head : Mapped domain 24 rd) (program : Mapped domain n p)
+theorem compact_mapped (head : Mapped domain 24 rd)
+    (program : Mapped domain bs.length (p+(n-bs.length)))
     (bound : bs.length ≤ n) (k a v : Nat)
     (mem : Event.read k a v ∈ compactEvents rd dst p (n-bs.length) bs) :
     Mapped domain k a := by
@@ -40,7 +41,7 @@ private theorem compact_mapped (head : Mapped domain 24 rd) (program : Mapped do
   | cons tag tail =>
     simp only [visit, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
       reduceCtorEq, false_or, Event.read.injEq, List.length_cons] at more
-    rw [List.length_cons] at bound
+    rw [List.length_cons] at bound program
     rcases more with (⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩) | last
     · exact fun i lo hi => head i lo (by omega)
     · exact fun i lo hi => program i (by omega) (by omega)
@@ -68,7 +69,8 @@ theorem verifier_compact {image : List Nat} {base : Nat} (leaf : Link.Leaf image
     (by rw [total]; exact h.fits) (by rw [total]; exact h.range)
   rw [call, put_same reader, put_same output] at path
   exact leaf.invoke entry cover link
-    path (Compact.memory h dst) (compact_mapped mapped program h.remaining)
+    path (Compact.memory h dst) (compact_mapped mapped
+      (fun i lo hi => program i (by omega) (by have := h.remaining; omega)) h.remaining)
 
 theorem operand_compact {image : List Nat} {base : Nat} (leaf : Link.Leaf image base rsCompactBytes)
     (first : Link.AtPC image domain s fuel base v m)
