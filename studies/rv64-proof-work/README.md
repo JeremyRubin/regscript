@@ -282,7 +282,8 @@ next reader position. One [bit loop](../../lean/sail/ExecSliceBits.lean)
 covers every alignment and width, including fields spanning two bytes.
 
 The [base switch](../../lean/sail/WalkExecAllBaseSource.lean)
-reuses source resolution for JOIN_BITS, DIGITS and VERIFY_EQUAL. A descriptor
+reuses source resolution for JOIN_BITS, DIGITS, REDUCE and VERIFY_EQUAL.
+A descriptor
 can occupy either scratch slot. The placement proof protects the
 borrowed data from the entire stack frame and reader cursor. This
 lets the [DIGITS loop](../../lean/sail/ExecDigitsBits.lean) write
@@ -293,6 +294,13 @@ share the [receipt update](../../lean/sail/WalkExecAllBaseCharge.lean).
 extra debit. Its two [operand calls](../../lean/sail/WalkExecAllBaseFetch.lean)
 use the cursor after the scanned prefix, so the second call can
 consume another selector without replaying the first.
+
+For [REDUCE](../../lean/sail/WalkExecAllReduction.lean) the mode
+determines the arithmetic step and which register holds the accumulator.
+The [induction](../../lean/sail/ExecReductionLoopIterate.lean) is common
+to all six loops. The Hamming case first takes the XOR of two bytes.
+This leaves only 256 possible inputs to the [bit counter](../../lean/sail/ExecReductionHamming.lean).
+Splitting that byte into two nibbles keeps kernel evaluation shallow.
 
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can

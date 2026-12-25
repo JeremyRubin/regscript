@@ -299,6 +299,12 @@ The following paths have proofs of execution for their stated inputs.
   and charges for the field count. The [extraction loop](sail/ExecDigitsBits.lean)
   covers all widths and alignments, including a final field ending
   exactly at the source boundary. It writes one byte per field.
+  [REDUCE](sail/WalkExecAllReduction.lean) follows the packed SUM_ABS
+  entry. Each of the six [ROM targets](sail/VerifierExecReductionRead.lean)
+  reaches a [checked loop](sail/ExecReductionLoop.lean). The kernel
+  checks [the Hamming bit count](sail/ExecReductionHamming.lean)
+  on the full byte range. Nonzero addresses for resolved sources
+  distinguish vector reads from a repeated byte.
   [VERIFY_EQUAL](sail/WalkExecAllVerifyEqual.lean) checks a register
   against a selector or an inline literal. The two source spans may
   overlap. Equal positive lengths use the same [comparison contract](sail/Link/Compare.lean)

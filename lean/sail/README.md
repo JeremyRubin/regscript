@@ -427,7 +427,7 @@ handles exhaustion before any funded handler proof is needed.
 | VERIFY, RES1, RES2 | [Complete local execution](WalkExecAllFlags.lean), including failed reads and short budgets. |
 | MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankStore.lean), missing operands and self-copies. |
 | MOVE to destination 15 | [Complete bank-zero push](WalkExecAllPushBody.lean), including a full queue, width mismatch and reads from the queue being extended. |
-| Base operations | The [11 linked routes](WalkExecAllBaseBodies.lean) reach the first operand branch or call. SLICE is complete. The other ten bodies remain open. |
+| Base operations | The [11 linked routes](WalkExecAllBaseBodies.lean) reach the first operand branch or call. Six bodies remain open at this layer, covering READ, HASH, JOIN, PATH, SIGHASH and CHAIN. |
 | Constants | [Inline literals](WalkExecAllLiteralBody.lean) and [all seven string IDs](WalkExecAllStringBody.lean) reach every destination. The proof covers oversized literals, short budgets and failed pushes. |
 | NOT | [Read, charge and invert](WalkExecAllNot.lean) for every selector and destination. A missing operand or insufficient work fails. Policy kind `0x03` is an early SUCCESS marker. |
 | SIZE | [Write the length](WalkExecAllSize.lean) to any destination. Selector 15 reads the decoded program length. Other selectors must resolve an operand. Neither path charges for its bytes. |
@@ -440,6 +440,8 @@ handles exhaustion before any funded handler proof is needed.
 | SLICE and PROGRAM | [Both entry points](WalkExecAllSliceBodies.lean) cover all short and extended forms. Program reads use the decoded leaf. Scalar reads include zero padding and fields that cross a byte boundary. |
 | JOIN_BITS | [Combine two unsigned words](WalkExecAllJoinBits.lean) with a shift from 0 to 64. Reject oversized inputs, overlapping bits or a value that cannot fit the requested width. |
 | DIGITS | [Decode and extract](WalkExecAllDigitsBody.lean) 1 to 64 fields of 1 to 8 bits. Each result occupies one byte. The charge is the number of fields. |
+| REDUCE (packed SUM_ABS) | [Run all six modes](WalkExecAllReduction.lean) with a pivot byte or a second vector. Reject unequal lengths or a result too large for the requested width. |
+| READ | [The compiled handler](ExecReadStream.lean) rejects a zero or unavailable length and otherwise reaches the writer with the requested prefix. The [release model](WalkExecAllReadModel.lean) is checked separately. Replay still needs a proof that the witness bytes survive allocation and earlier writes. |
 | VERIFY_EQUAL | [Read the header register and tagged operand](WalkExecAllVerifyEqual.lean), charge for the longer value and reject a mismatch. The right side may be a selector or a literal. |
 | Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies the remaining policy and effect entries. Their bodies still need proofs. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
@@ -482,6 +484,16 @@ charging. The [loop](ExecDigitsBits.lean) starts field `i` at
 two-byte reads. A [source placement proof](WalkExecAllPairRetained.lean)
 keeps the whole input outside the output buffer. A failed lookup,
 invalid range or short budget cannot reach the writer.
+
+[REDUCE](WalkExecAllReduction.lean) uses the packed SUM_ABS route.
+The high flag bit selects a second vector. Otherwise the selector
+byte itself is the pivot. The [loop invariant](ExecReductionLoopIterate.lean)
+tracks the unread suffix and the accumulator for the sum, count,
+sum of squares, maximum, dot product and Hamming distance. For example,
+a vector of 520 byte pairs can contribute at most 520 × 255² to the
+dot product. It therefore fits in the 32-bit accumulator. The
+[output loop](ExecReductionWrite.lean) still checks whether that
+value fits in the requested one to eight bytes.
 
 For [VERIFY_EQUAL](WalkExecAllVerifyEqual.lean), the header selects
 the first register. The [tag reader](ExecVerifyEqualRead.lean) can
