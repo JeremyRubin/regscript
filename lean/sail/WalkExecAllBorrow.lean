@@ -30,7 +30,7 @@ structure SourcePointer (e : Main) (a : RAM) (lengths storage : Nat)
 def ReadsPointer (text : List Nat) (domain : Nat → Prop) (v : Registers) (m : RAM)
     (sel : UInt8) (xs : Bytes) (safe : Nat → Prop) :=
   ∀ {a t s fuel pc source}, RangeWrites v a m → t 10 = v 10 →
-    v 2-704 ≤ t 12 ∧ t 12+16 ≤ v 2 →
+    v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ v 2 →
     SourceOp.Code (loadLinked text 0) source → SourceOp.AccessCode (loadLinked text 0) source →
     Link.Image text → Link.AtPC text domain s fuel source t a → SourceOp.Args t pc sel →
     SourceOp.Inputs domain t a (currentOrdinal v m) →

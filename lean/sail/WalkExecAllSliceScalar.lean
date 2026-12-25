@@ -50,7 +50,7 @@ theorem WriteState.scalarSlice
   have target := machine.trans caller.machine
   have := live.stack.top
   have := caller.sp
-  have scratch : e.v 2-704 ≤ u 12 ∧ u 12+16 ≤ e.v 2 := by omega
+  have scratch : e.v 2-writerDepth ≤ u 12 ∧ u 12+16 ≤ e.v 2 := by omega
   have := space.rom
   have state := ready.state
   rw [origin] at state

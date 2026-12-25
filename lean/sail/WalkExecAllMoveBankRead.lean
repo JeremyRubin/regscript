@@ -53,7 +53,7 @@ private theorem bankReady
   exact code.loopSlot image bounds memory data.countBound live (by omega)
 
 theorem MoveBanks.read (view : MoveBanks domain v m workspace width lengths arena banks)
-    (machine : t 10 = v 10) (scratch : v 2-704 ≤ t 12 ∧ t 12+16 ≤ v 2)
+    (machine : t 10 = v 10) (scratch : v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ v 2)
     (common : SourceOp.Code (loadLinked text 0) source) (access : AccessCode (loadLinked text 0) source)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel source t m)
     (abi : SourceOp.Args t pc sel) (input : Inputs domain t m ord)

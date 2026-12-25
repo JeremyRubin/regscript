@@ -41,7 +41,7 @@ theorem Cells.resolveProduct {start : Nat} {sel : UInt8}
   intro mem u n same invoked next
   have view := productRead sp rd (same.scratch invoked.active.stack.top)
   have target := invoked.machine.trans machine
-  have scratch : e.v 2-704 ≤ u 12 ∧ u 12+16 ≤ e.v 2 := by
+  have scratch : e.v 2-writerDepth ≤ u 12 ∧ u 12+16 ≤ e.v 2 := by
     rw [invoked.out, ProductOp.base]
     omega
   have input := state.operandInputs ctrl.entry move.constants (by omega) view target scratch

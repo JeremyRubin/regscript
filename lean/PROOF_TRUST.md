@@ -207,7 +207,7 @@ The following paths have proofs of execution for their stated inputs.
   must avoid the balance, stack, program, read-only data and the whole
   workspace, including resident bank storage. The workspace end
   pointer must fit in 64 bits. The public layout reserves
-  [23,376 bytes below the input frame](sail/WalkExecStackBounds.lean).
+  [24,368 bytes below the input frame](sail/WalkExecStackBounds.lean).
   Linked constants may lie on
   either side of the stack and caller state. Overflow cleanup and
   external providers remain open.
@@ -237,10 +237,9 @@ The following paths have proofs of execution for their stated inputs.
 * [Full-state replay](sail/WalkExecAllRelease.lean) is a second,
   conditional route to the public comparison. `LinkedBodies` requires
   520-byte register cells and supplies the missing handler proofs.
-  The linked base switch needs 1,728 bytes of address space below
-  the deque frame to avoid stack pointer underflow. The public
-  predicate checks this against the stack address at deque entry.
-  This bound alone does not establish mapping for later accesses.
+  The shared layout maps the full 1,648-byte base frame below the
+  80-byte walker frame, plus 64 bytes for the cell writer. This
+  supplies the base stack bound independently of opcode coverage.
   [Main induction](sail/WalkExecAllRange.lean) covers every scanned
   frame and [linked control](sail/WalkExecAllHandlers.lean) supplies
   IF and REPEAT entry and return. [Register MOVE](sail/WalkExecAllMove.lean)
@@ -531,8 +530,9 @@ The following paths have proofs of execution for their stated inputs.
   fresh space disjoint from workspace, stack, machine, constants
   and program. Initially live arrays need mapped zeroed bytes
   with a representable end pointer. Both those arrays and the
-  workspace must avoid 800 bytes of scratch for the walker, policy,
-  optional `put_bool` frame and cell writer. The register
+  workspace must avoid 1,792 bytes of scratch for the walker, base
+  switch and cell writer. This also covers the policy path through
+  `put_bool`. The register
   area end pointer must fit. The initial ordinal and loop flag
   are zero. The proof compares the Boolean result and [five machine
   words](sail/WalkExecResultWords.lean) on success for this subset.

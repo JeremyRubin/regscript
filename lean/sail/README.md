@@ -403,8 +403,9 @@ The [public comparison](../CheckSailRelease.lean) has two ways to
 supply `SupportedMain`. The [byte classifier](WalkExecProgramBytes.lean)
 is sufficient for a supported program. For the 520-byte backend,
 `SupportedMain.ofBodies` instead takes [local handler proofs](WalkExecAllRelease.lean).
-This second route requires a deque entry stack pointer of at least
-22,576 + 1,728 bytes for the [base switch](WalkExecAllBase.lean).
+Both routes use the [same stack layout](WalkExecStackBounds.lean).
+The 22,576-byte deque frame has 1,792 bytes of mapped scratch below
+it for the walker, [base switch](WalkExecAllBase.lean) and cell writer.
 The [linked effect entry](WalkExecAllEffect.lean) preserves the
 reader at the first operand. The remaining hypotheses are ordinary
 Lean arguments, so an axiom audit alone cannot tell you which handlers
@@ -815,8 +816,8 @@ through `memmove`, restores the caller and shows that the length and
 payload of every other register remain unchanged. It uses 768 bytes
 below the deque, comprising 80 for the walker, 624 for the policy and
 64 for the cell writer. The [shared stack bound](WalkExecStackBounds.lean)
-reserves 800 bytes because `put_bool` inserts another 32-byte frame
-between the policy and the writer.
+covers the 800-byte path through `put_bool` and the deeper 1,792-byte
+path through the base switch.
 
 The [byte checker](WalkExecFlowBytes.lean) checks both IF arms and
 each REPEAT body once. Its [soundness proof](WalkExecFlowCompose.lean)

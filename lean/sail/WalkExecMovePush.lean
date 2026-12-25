@@ -63,7 +63,7 @@ theorem Instruction.pushMove
     machine args.header args.above args.below args.wire args.input args.apart state.rom.toRodata
     (by omega)
   have same := invoked.target.trans (call.machine.trans step.call.machine)
-  have scratch : v 2-704 ≤ src 12 ∧ src 12+16 ≤ v 2 := by rw [invoked.out]; omega
+  have scratch : v 2-writerDepth ≤ src 12 ∧ src 12+16 ≤ v 2 := by rw [invoked.out]; omega
   have input := state.operandInputs entry linked.constants (by omega) writes same scratch
   rw [kind.before.ordinal entry] at input
   obtain ⟨p, back, bytes, clear, pointer⟩ := reads (writes.range.trans kind.range) same scratch

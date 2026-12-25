@@ -68,7 +68,6 @@ theorem OrdinaryBodies.other
     (slices : SliceBodies e data effects defs sites)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (links : BaseLinks e.text e.bytes e.addr e.start sites)
-    (room : 1728 ≤ e.v 2)
     (address : e.addr = 0x1b078)
     (packed : PackedCode e.text e.start byte policy sites.slice product bank)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
@@ -76,7 +75,8 @@ theorem OrdinaryBodies.other
     OrdinaryOther e data effects defs := by
   constructor
   · intro k pos b args rest go fields
-    exact BaseStep.paid (bodies.base.step slices.short links go) links.reads.toBaseDispatch entry room go fields
+    exact BaseStep.paid (bodies.base.step slices.short links go) links.reads.toBaseDispatch entry
+      (by have := space.room; omega) go fields
   · intro k pos b kind args rest go family assigned verify reserved read
     exact EffectBody.step (bodies.effect go family assigned verify reserved read)
       control entry space family assigned

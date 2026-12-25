@@ -74,7 +74,7 @@ theorem Instruction.sizeCall
     move.move.entry move.image hit stack call.kind machine size args.header args.above args.below
     args.wire args.input args.apart state.rom.toRodata (by omega) (by
       intro u k machine out invoked next
-      have scratch : v 2-704 ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [out]; omega
+      have scratch : v 2-writerDepth ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [out]; omega
       have input := state.operandInputs entry move.constants (by omega) held
         (machine.trans target) scratch
       rw [writes.before.ordinal entry] at input

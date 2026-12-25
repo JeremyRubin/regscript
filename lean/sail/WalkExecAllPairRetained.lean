@@ -16,15 +16,12 @@ open ReleaseBatch ReleaseControl SourceOp
 variable {e : Main} {a : RAM} {lengths storage ptr : Nat} {st : State}
   {xs : Bytes} {t : Registers}
 
-theorem SourcePointer.retained (pointer : SourcePointer e a lengths storage st xs ptr)
+theorem SourcePointer.outsideFrame (pointer : SourcePointer e a lengths storage st xs ptr)
     (cells : Cells e lengths storage st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length)
-    (sp : t 2+80 = e.v 2) (rd : t 11 = e.v 2+10088) :
-    PolicyOp.Pair.Retained t ptr xs := by
-  intro _
-  unfold PolicyOp.base
+    (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length) :
+    ptr+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ ptr := by
   have := space.room
   rcases pointer.source with direct | stored
   · have := space.cells
@@ -54,6 +51,18 @@ theorem SourcePointer.retained (pointer : SourcePointer e a lengths storage st x
   have := cells.backing.stack
   unfold payloadPtr at here
   split at here <;> omega
+
+theorem SourcePointer.retained (pointer : SourcePointer e a lengths storage st xs ptr)
+    (cells : Cells e lengths storage st a)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
+    (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length)
+    (sp : t 2+80 = e.v 2) (rd : t 11 = e.v 2+10088) :
+    PolicyOp.Pair.Retained t ptr xs := by
+  intro _
+  have := pointer.outsideFrame cells entry space rom
+  unfold PolicyOp.base
+  omega
 
 end
 

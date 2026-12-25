@@ -61,7 +61,7 @@ theorem Instruction.bankStore
   obtain ⟨_, u, invoked, next, fields⟩ := linked.move.enter linked.image hit stack call.kind machine
     args.header args.above args.below args.wire args.input args.apart state.rom.toRodata (by omega)
   have same := invoked.target.trans (call.machine.trans step.call.machine)
-  have scratch : v 2-704 ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
+  have scratch : v 2-writerDepth ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
   have writes : PolicyRead v (PolicyOp.verifyRAM t cur.len (sel::bs) a) a :=
     fun i out pos => PolicyOp.verifyRAM.keep stack (by omega) (by omega)
   have updated : MoveBanks domain v (PolicyOp.verifyRAM t cur.len (sel::bs) a)

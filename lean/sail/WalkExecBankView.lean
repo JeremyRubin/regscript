@@ -29,7 +29,7 @@ variable {site owner : Nat}
 def BankView (domain : Nat → Prop) (v : Registers) (m : RAM)
     (lengths storage : Nat) (banks : List ReleaseMachine.Bank) :=
   ∀ {a : RAM} {t : Registers}, RangeWrites v a m → t 10 = v 10 →
-    v 2-704 ≤ t 12 ∧ t 12+16 ≤ v 2 →
+    v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ v 2 →
     SourceOp.Banks domain a t (poolBase v) lengths storage banks
 
 theorem BankView.keep (data : BankView domain v m lengths storage banks)
@@ -49,7 +49,7 @@ theorem BankView.branchSource (data : BankView domain v m lengths storage banks)
   have := entry.low
   have := args.sp
   change t 12 = w 2-80-80+8 at dest
-  have scratch : v 2-704 ≤ t 12 ∧ t 12+16 ≤ v 2 := by omega
+  have scratch : v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ v 2 := by omega
   have ptr := machine.trans call.machine
   exact common.read code image hit abi input entry arena (regs.control arena entry change)
     (data change.range ptr scratch) ptr (by have := arena.safe.1; omega) endPtr

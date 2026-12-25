@@ -1,3 +1,4 @@
+import WalkExecStackBounds
 import SourceRead
 
 /-! Preserve the address returned by rs_source for a resident register
@@ -74,9 +75,9 @@ theorem CallRegisters.movePointer (regs : CallRegisters v m workspace width file
     (clear : readLE m 2 (v 2+10056) = 0)
     (entry : DequeCaller domain v caller back)
     (arena : ArenaSpace domain v workspace slots width)
-    (gap : workspace+workspaceSize slots width ≤ v 2-704 ∨ v 2+22576 ≤ workspace)
+    (gap : workspace+workspaceSize slots width ≤ v 2-writerDepth ∨ v 2+22576 ≤ workspace)
     (endPtr : workspace+(4080+15*width) < 2^64)
-    (machine : t 10 = v 10) (scratch : v 2-704 ≤ t 12 ∧ t 12+16 ≤ v 2)
+    (machine : t 10 = v 10) (scratch : v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ v 2)
     (common : SourceOp.Code (loadLinked text 0) source) (access : AccessCode (loadLinked text 0) source)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel source t m)
     (abi : SourceOp.Args t pc sel) (input : Inputs domain t m ord)

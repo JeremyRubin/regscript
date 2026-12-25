@@ -92,7 +92,6 @@ structure Setup (domain : Nat → Prop) (v caller : Registers) (pc : Nat)
   stack : MoveSpace domain v (caller 11) program.length rodata.length workspace width
   gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace
   capacity : workspace+workspaceSize slots width < 2^64
-  room : 1728 ≤ v 2
   programLength : readLE initial 8 (v 10+88) = program.length
 
 theorem Setup.endPtr (env : Setup domain v caller pc program workspace slots width initial work) :
@@ -223,7 +222,7 @@ theorem Remaining.handlers
     resident meter copy push constants negate size pair byteOps arith products slices
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
   · exact fun read => core.step (bodies.ordinary.other sliceBodies linked.control releaseBaseLinks
-      env.room rfl linked.packed entry env.stack) read
+      rfl linked.packed entry env.stack) read
   exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
 

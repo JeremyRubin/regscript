@@ -51,7 +51,7 @@ theorem Instruction.shortMove
     (by omega) (by
       intro u n invoked next
       have same := invoked.target.trans (call.machine.trans step.call.machine)
-      have scratch : v 2-704 ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
+      have scratch : v 2-writerDepth ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
       have input := state.operandInputs entry linked.constants (by omega) writes same scratch
       have read := reads (writes.range.trans kind.range) same scratch linked.select access
         linked.image next invoked.args input

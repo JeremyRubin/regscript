@@ -37,7 +37,7 @@ theorem unaryWrite
       ExecutionState e.domain e.v a (e.caller 11) e.program e.dir.routines.length
         e.addr e.bytes work calls (k.reader e.dir pos rest) [] ∧
       WriteCall e s u a writer (putBool+21) (b.toNat%16) (u 2+16) (ReleaseWords.predicate bit) ∧
-      u 2+writerDepth = e.v 2 ∧ WriteReturn e u a (putBool+21) := by
+      u 2+(80+624+32) = e.v 2 ∧ WriteReturn e u a (putBool+21) := by
   obtain ⟨_, v, frame, hit⟩ := put
   have machine := frame.machine.trans (call.machine.trans saved.call.machine)
   have := frame.sp

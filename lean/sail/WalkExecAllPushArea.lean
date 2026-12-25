@@ -35,7 +35,7 @@ theorem pushArea
     (rows : PushRows e.domain e.v m e.workspace lengths storage e.dir banks)
     (decl : (residentBanks e.dir.banks)[id]? = some b)
     (valid : i < b.capacity) (machine : t 10 = e.v 10)
-    (scratch : e.v 2-704 ≤ t 12 ∧ t 12+16 ≤ e.v 2) :
+    (scratch : e.v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ e.v 2) :
     SlotArea e.domain (t 10) (t 12) lengths storage i b := by
   obtain ⟨low, high⟩ := (rows.placement decl).slot (storage := storage) valid
   have := backing.bound

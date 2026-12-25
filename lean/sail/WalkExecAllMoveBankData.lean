@@ -51,7 +51,7 @@ theorem BankPointer.original {p : Nat} {caller : Registers} {pc : Nat}
   let probe := put v 12 (v 2-16)
   have same := RangeWrites.refl v m
   have memory := view same.store same (t := probe) (by rfl) (by
-    change v 2-704 ≤ v 2-16 ∧ v 2-16+16 ≤ v 2
+    change v 2-writerDepth ≤ v 2-16 ∧ v 2-16+16 ≤ v 2
     omega)
   obtain ⟨c, start, data⟩ := memory.cells id bank item
   have := memory.bound
@@ -65,7 +65,7 @@ theorem BankPointer.original {p : Nat} {caller : Registers} {pc : Nat}
     If its bytes met the scratch area, changing one of those bytes
     would produce two different reads of the same bank value. -/
 theorem MoveBanks.away (view : MoveBanks domain v m workspace width lengths arena banks)
-    (machine : t 10 = v 10) (scratch : v 2-704 ≤ t 12 ∧ t 12+16 ≤ v 2)
+    (machine : t 10 = v 10) (scratch : v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ v 2)
     (item : banks[id]? = some bank)
     (cells : Cells domain m (t 10) (t 12) (poolBase v+24 * id) arena lengths bank b first)
     (live : bank.values[f]? = some xs) (nonempty : xs.length ≠ 0) :

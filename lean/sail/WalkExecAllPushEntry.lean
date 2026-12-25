@@ -50,8 +50,8 @@ theorem Cells.pushPool (cells : Cells e lengths storage st a)
   let probe := put e.v 12 (e.v 2-16)
   have := space.room
   have machine : probe 10 = e.v 10 := rfl
-  have scratch : e.v 2-704 ≤ probe 12 ∧ probe 12+16 ≤ e.v 2 := by
-    change e.v 2-704 ≤ e.v 2-16 ∧ e.v 2-16+16 ≤ e.v 2
+  have scratch : e.v 2-writerDepth ≤ probe 12 ∧ probe 12+16 ≤ e.v 2 := by
+    change e.v 2-writerDepth ≤ e.v 2-16 ∧ e.v 2-16+16 ≤ e.v 2
     omega
   have memory := cells.banks writes.store (RangeWrites.refl e.v m) machine scratch
   exact ⟨⟨memory.room, memory.mapped, memory.count, memory.bound⟩, memory.table, memory.base⟩

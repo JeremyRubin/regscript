@@ -99,7 +99,7 @@ theorem Instruction.verifyCall
     fun i scratch pos => PolicyOp.verifyRAM.keep stack (by omega) (by omega)
   have machine := invoked.machine.trans call.machine
   have scratch : v 2-704 ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
-  exact reads writes.range machine scratch common access code.layout.image next invoked.args
+  exact reads writes.range machine (by omega) common access code.layout.image next invoked.args
     (step.state.operandInputs entry linked.constants space.rom writes machine scratch)
 
 end Preflight

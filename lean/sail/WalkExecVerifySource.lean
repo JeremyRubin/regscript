@@ -36,12 +36,12 @@ variable {t u r : Registers} {fuel operand : Nat}
 theorem PolicyRead.range (same : PolicyRead v a m) : RangeWrites v a m :=
   fun k scratch cursor _ _ => same k (by omega) (by omega)
 
-theorem ExecutionState.operandInputs
+theorem ExecutionState.operandInputs {depth : Nat}
     (state : ExecutionState domain v m (caller 11) program count 0x1b078 bytes work calls cur fs)
     (entry : DequeCaller domain v caller pc) (data : SourceOp.Data bytes)
-    (rom : 0x1b078+bytes.length ≤ v 2-704 ∨ v 2+22576 ≤ 0x1b078)
+    (rom : 0x1b078+bytes.length ≤ v 2-depth ∨ v 2+22576 ≤ 0x1b078)
     (writes : PolicyRead v a m) (machine : t 10 = v 10)
-    (scratch : v 2-704 ≤ t 12 ∧ t 12+16 ≤ v 2) :
+    (scratch : v 2-depth ≤ t 12 ∧ t 12+16 ≤ v 2) (deep : 704 ≤ depth := by decide) :
     SourceOp.Inputs domain t a (currentOrdinal v m) := by
   have := entry.top
   have := entry.high
@@ -69,7 +69,7 @@ theorem ExecutionState.operandInputs
 def OperandReads (text : List Nat) (domain : Nat → Prop) (v : Registers) (m : RAM)
     (file : Register → Bytes) (banks : List ReleaseMachine.Bank) :=
   ∀ {a t s fuel pc source sel ord}, RangeWrites v a m → t 10 = v 10 →
-    v 2-704 ≤ t 12 ∧ t 12+16 ≤ v 2 →
+    v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ v 2 →
     SourceOp.Code (loadLinked text 0) source → SourceOp.AccessCode (loadLinked text 0) source →
     Link.Image text → Link.AtPC text domain s fuel source t a → SourceOp.Args t pc sel →
     SourceOp.Inputs domain t a ord →

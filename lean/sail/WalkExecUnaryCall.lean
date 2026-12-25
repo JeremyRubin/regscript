@@ -74,7 +74,7 @@ theorem Instruction.unaryCall
     args.wire args.input args.apart state.rom.toRodata (by omega) (by
       intro u n invoked next
       have target := invoked.machine.trans (call.machine.trans step.call.machine)
-      have scratch : v 2-704 ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
+      have scratch : v 2-writerDepth ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
       have input := state.operandInputs entry move.constants (by omega) held target scratch
       rw [writes.before.ordinal entry] at input
       exact reads (held.range.trans writes.range) target scratch move.select access move.image
