@@ -17,30 +17,35 @@ structure ReturnCode (code : List Insn) (policy : Nat) : Prop where
       .tail (address (policy+959)) (put w 12 bit)
 
 variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
-  {text : List Nat} {pc policy putBool fuel : Nat} {result : Option Bool}
+  {text : List Nat} {pc policy putBool : Nat} {result : Option Bool}
 
 theorem ReturnCode.run (code : ReturnCode (loadLinked text 0) policy)
     (unary : Unary.Code (loadLinked text 0) policy putBool)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+1126) w m) (active : Active domain v w pc m)
+    (ready : Ready s w (ptr (policy+1126))) (mem : Covers s m domain)
+    (active : Active domain v w pc m)
     (status : w 10 = result.isSome.toNat)
     (output : ∀ bit, result = some bit → readLE m 1 (base v+543) = bit.toNat) :
     match (generalizing := false) result with
     | none => Answer text domain s v pc m false
     | some bit => Unary.AtPut text domain s v pc policy putBool m bit := by
-  have branch := code.status w
+  have branch : Link.AtPC text domain s 1
+      (if w 10 = 0 then policy+988 else policy+1127) w m := by
+    apply image.segment (by decide) ready mem
+    rw [code.status]
+    split <;> exact Link.Reaches.tail _ _ _ _
   cases result with
   | none =>
     change w 10 = 0 at status
     rw [if_pos status] at branch
-    exact active.toFrame.answer layout image (hit.then_tail image (by decide) branch) status
+    exact active.toFrame.answer layout image branch status
   | some bit =>
     change w 10 = 1 at status
     rw [status, if_neg (by decide)] at branch
     have := active.stack.top
     have := active.stack.fits 2
-    have next : Link.AtPC text domain s (fuel+1+2) (policy+959) (put w 12 bit.toNat) m := by
-      apply (hit.then_tail image (by decide) branch).then_segment image (by decide)
+    have next : Link.AtPC text domain s (1+2) (policy+959) (put w 12 bit.toNat) m := by
+      apply branch.then_segment image (by decide)
       rw [code.value, active.sp,
         show rv.plus (base v) 543 = base v+543 from Nat.mod_eq_of_lt (by omega)]
       exact Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega))
