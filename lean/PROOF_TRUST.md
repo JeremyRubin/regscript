@@ -189,8 +189,12 @@ The following paths have proofs of execution for their stated inputs.
   limits](sail/InputPrefixReject.lean), [witness size and annex](sail/InputWitnessRun.lean),
   control, budget and expansion. Physical size uses the transmitted
   program length passed by the caller. The theorem assumes the
-  transport has supplied the decoded program. The stream contributes
-  only its length on these paths.
+  transport has supplied the decoded program. On admissible inputs
+  the [stream bytes](sail/InputStreamPayload.lean) must be mapped
+  with an end address representable in 64 bits. Nonempty streams must
+  be disjoint from the stack, workspace, balance and optional receipt.
+  The [funded path](sail/InputStreamEntry.lean) preserves the actual
+  witness pointer, payload and initial cursor.
   On admissible inputs the [callback](sail/InputCallback.lean) gets the
   mapped program, control and annex bytes. Both host replies are covered,
   assuming ABI preservation and unchanged mapped memory. No claim is
@@ -215,7 +219,8 @@ The following paths have proofs of execution for their stated inputs.
   entry CPU to a returning CPU for either authentication reply. It
   constructs [host returns between Sail segments](sail/InputExecution.lean)
   and checks the public observation against `PooledEntry.pooled`.
-  A reached allocation needs [fresh mapped storage](sail/InputStorage.lean).
+  A reached allocation needs [fresh mapped storage](sail/InputStorage.lean)
+  [separate from the stream](sail/WalkExecBankFinish.lean).
   The witness chooses zero contents and leaves RAM unchanged at `free`.
   The imported routines themselves are outside the verified image.
 * The public comparison covers [interleaved MOVEs](sail/WalkExecFlowExecute.lean)
@@ -290,6 +295,9 @@ The following paths have proofs of execution for their stated inputs.
   the full decoded leaf. Scalar results use a 255-byte stack buffer.
   The [bit loop](sail/ExecSliceBits.lean) proves the second source
   byte is available whenever a field straddles a byte boundary.
+  [READ](sail/WalkExecAllRead.lean) passes a nonempty witness prefix
+  to the writer. Its [cursor proof](sail/WalkExecAllReadMemory.lean)
+  keeps the unread suffix available at every later instruction.
   [JOIN_BITS](sail/WalkExecAllJoinBits.lean) follows both operand
   lookups, including overlapping spans. The [word combination](sail/ExecJoinBitsShift.lean)
   checks both inputs against the shift, including the case of 64.

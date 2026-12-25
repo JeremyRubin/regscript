@@ -295,6 +295,13 @@ extra debit. Its two [operand calls](../../lean/sail/WalkExecAllBaseFetch.lean)
 use the cursor after the scanned prefix, so the second call can
 consume another selector without replaying the first.
 
+[READ](../../lean/sail/WalkExecAllRead.lean) needs the actual witness
+bytes at an arbitrary later cursor. The [boundary](../../lean/sail/WalkExecAllState.lean)
+records the original bytes and their placement. Every handler already
+preserves caller memory outside the bank arena. Applying that result
+at the read site avoids a separate payload proof in each handler.
+The allocation contract has to exclude the input stream for this to work.
+
 For [REDUCE](../../lean/sail/WalkExecAllReduction.lean) the mode
 determines the arithmetic step and which register holds the accumulator.
 The [induction](../../lean/sail/ExecReductionLoopIterate.lean) is common

@@ -273,10 +273,11 @@ a matching function name implies a matching implementation.
 instruction of `rs_verify_pooled` (word 5). It takes the [caller
 bounds](InputWitnessEntry.lean), a [witness array](InputWitness.lean)
 of three or four C spans, a balance and an optional receipt. Nonempty
-items need nonnull pointers. The theorem uses only the stream length
-because this subset reads no stream bytes. Admissible inputs also need
-the [resident layout](InputDebitLayout.lean), including the decoded
-program bytes and linked read-only data.
+items need nonnull pointers. Admissible inputs also need the
+[resident layout](InputDebitLayout.lean), including the decoded program
+bytes and linked read-only data, and a [backed witness stream](InputStreamSetup.lean).
+The end of the stream must fit in 64 bits. Nonempty streams must avoid
+the stack, workspace, balance, receipt and any allocated bank storage.
 
 * [Entry](InputPrefixPooled.lean) clears the optional receipt, passes a
   temporary receipt to `verify_input` and resets the workspace error.
@@ -427,7 +428,7 @@ handles exhaustion before any funded handler proof is needed.
 | VERIFY, RES1, RES2 | [Complete local execution](WalkExecAllFlags.lean), including failed reads and short budgets. |
 | MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankStore.lean), missing operands and self-copies. |
 | MOVE to destination 15 | [Complete bank-zero push](WalkExecAllPushBody.lean), including a full queue, width mismatch and reads from the queue being extended. |
-| Base operations | The [11 linked routes](WalkExecAllBaseBodies.lean) reach the first operand branch or call. Six bodies remain open at this layer, covering READ, HASH, JOIN, PATH, SIGHASH and CHAIN. |
+| Base operations | The [11 linked routes](WalkExecAllBaseBodies.lean) reach the first operand branch or call. Five bodies remain open at this layer, covering HASH, JOIN, PATH, SIGHASH and CHAIN. |
 | Constants | [Inline literals](WalkExecAllLiteralBody.lean) and [all seven string IDs](WalkExecAllStringBody.lean) reach every destination. The proof covers oversized literals, short budgets and failed pushes. |
 | NOT | [Read, charge and invert](WalkExecAllNot.lean) for every selector and destination. A missing operand or insufficient work fails. Policy kind `0x03` is an early SUCCESS marker. |
 | SIZE | [Write the length](WalkExecAllSize.lean) to any destination. Selector 15 reads the decoded program length. Other selectors must resolve an operand. Neither path charges for its bytes. |
@@ -441,11 +442,19 @@ handles exhaustion before any funded handler proof is needed.
 | JOIN_BITS | [Combine two unsigned words](WalkExecAllJoinBits.lean) with a shift from 0 to 64. Reject oversized inputs, overlapping bits or a value that cannot fit the requested width. |
 | DIGITS | [Decode and extract](WalkExecAllDigitsBody.lean) 1 to 64 fields of 1 to 8 bits. Each result occupies one byte. The charge is the number of fields. |
 | REDUCE (packed SUM_ABS) | [Run all six modes](WalkExecAllReduction.lean) with a pivot byte or a second vector. Reject unequal lengths or a result too large for the requested width. |
-| READ | [The compiled handler](ExecReadStream.lean) rejects a zero or unavailable length and otherwise reaches the writer with the requested prefix. The [release model](WalkExecAllReadModel.lean) is checked separately. Replay still needs a proof that the witness bytes survive allocation and earlier writes. |
+| READ | [Consume a witness prefix](WalkExecAllRead.lean) and write it to a register or bank. A zero or unavailable length fails before the cursor moves. |
 | VERIFY_EQUAL | [Read the header register and tagged operand](WalkExecAllVerifyEqual.lean), charge for the longer value and reject a mismatch. The right side may be a selector or a literal. |
 | Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies the remaining policy and effect entries. Their bodies still need proofs. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
+
+[READ](ExecReadStream.lean) uses a second cursor for the witness stream.
+The [replay invariant](WalkExecAllState.lean) records the unread suffix
+in the original caller memory. [Caller-byte preservation](WalkExecAllReadMemory.lean)
+recovers that suffix in the current machine, even after a bank push.
+A successful read advances the stream cursor by exactly the width byte.
+The [cursor write](WalkExecAllStreamCursor.lean) preserves all live cells.
+The usual final stream check still rejects unused input.
 
 The [paired predicates](WalkExecAllPair.lean) read both selectors from
 the same register file, banks and loop ordinal. The [first operand](WalkExecAllPairRetained.lean)
