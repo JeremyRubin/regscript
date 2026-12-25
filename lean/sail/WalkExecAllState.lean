@@ -1,3 +1,4 @@
+import Link.Services
 import InputStreamPayload
 import WalkExecAllFrames
 import WalkExecAllRange
@@ -39,17 +40,66 @@ structure Main where
 
 abbrev DataInvariant := Scope → Nat → Bytes → State → RAM → Prop
 
+/-- A named curve has no borrowed bytes. An explicit descriptor may
+    occupy any subrange of the original program. -/
+def DescriptorSafe (e : Main) (a : RAM) :=
+  ∀ i, readLE a 8 (e.v 10+336) ≤ i →
+    i < readLE a 8 (e.v 10+336)+readLE a 8 (e.v 10+344) →
+    CallerByte e.v e.workspace e.width i ∧
+      (i < bankBase e.workspace e.width e.owner ∨
+        bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i)
+
+structure ActiveCurve (e : Main) (a : RAM) (d : VM.Domain) : Prop where
+  curve : Link.Curve e.domain a (e.v 10+328) d
+  fields : DescriptorSafe e a
+
+theorem ActiveCurve.keep {e : Main} {a z : RAM} {d : VM.Domain}
+    (h : ActiveCurve e a d)
+    (same : ∀ i, e.v 10+328 ≤ i → i < e.v 10+352 → z i = a i)
+    (caller : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) a z) :
+    ActiveCurve e z d := by
+  refine ⟨h.curve.keep (fun i lo hi => same i lo hi) ?_, ?_⟩
+  · intro i lo hi
+    obtain ⟨live, away⟩ := h.fields i lo hi
+    exact caller i live away
+  have pointer : readLE z 8 (e.v 10+336) = readLE a 8 (e.v 10+336) :=
+    read_same _ _ (fun i lo hi => same i (by omega) (by omega))
+  have size : readLE z 8 (e.v 10+344) = readLE a 8 (e.v 10+344) :=
+    read_same _ _ (fun i lo hi => same i (by omega) (by omega))
+  unfold DescriptorSafe
+  rw [pointer, size]
+  exact h.fields
+
+theorem ActiveCurve.initial {e : Main} {a : RAM}
+    (input : Link.Curve e.domain e.initial (e.v 10+328) (.named 1))
+    (setup : StartupFields e.v a e.initial) :
+    ActiveCurve e a (.named 1) := by
+  have zero : readLE e.initial 8 (e.v 10+344) = 0 := input.fields.2.2
+  have current : Link.Curve e.domain a (e.v 10+328) (.named 1) := by
+    apply input.keep setup.curve
+    intro i lo hi
+    change readLE e.initial 8 (e.v 10+336) ≤ i at lo
+    change i < readLE e.initial 8 (e.v 10+336)+readLE e.initial 8 (e.v 10+344) at hi
+    rw [zero] at hi
+    omega
+  refine ⟨current, ?_⟩
+  have empty : readLE a 8 (e.v 10+344) = 0 := current.fields.2.2
+  intro i lo hi
+  rw [empty] at hi
+  omega
+
 /-- Dispatch consults the rows installed by preflight. The input
     spans stay fixed while the stream counters move forward. -/
-structure Metadata (e : Main) (a : RAM) : Prop where
+structure Metadata (e : Main) (a : RAM) (d : VM.Domain) : Prop where
+  active : ActiveCurve e a d
   pointer : InputFields e.v a e.initial
   table : ∀ defs, definitionsUsing frame e.dir = some (.ready defs) →
     RoutineTable e.domain e.v a e.program (e.caller 11) e.addr e.bytes e.dir defs
 
-theorem Metadata.keep {e : Main} {a z : RAM} (h : Metadata e a)
+theorem Metadata.keep {e : Main} {a z : RAM} {d next : VM.Domain} (h : Metadata e a d)
     (ptr : InputFields e.v z a)
-    (rows : TableIntact e.v z a) : Metadata e z := by
-  refine ⟨fun i field => (ptr i field).trans (h.pointer i field), ?_⟩
+    (rows : TableIntact e.v z a) (active : ActiveCurve e z next) : Metadata e z next := by
+  refine ⟨active, fun i field => (ptr i field).trans (h.pointer i field), ?_⟩
   intro defs ready
   obtain ⟨mem, data, recorded, same⟩ := h.table defs ready
   exact ⟨mem, data, recorded, rows.trans same⟩
@@ -79,7 +129,7 @@ structure Boundary (e : Main) (k : Scope) (pos : Nat) (wire : Bytes)
   remaining : LiveStream e cursor st.stream
   words : ResultWords e.v e.initial e.budget st a
   kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial a
-  metadata : Metadata e a
+  metadata : Metadata e a st.curve
 
 def Main.live (e : Main) (inv : DataInvariant) (k : Scope) (pos : Nat)
     (wire : Bytes) (st : State) (s : Cpu) :=

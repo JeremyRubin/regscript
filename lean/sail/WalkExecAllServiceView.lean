@@ -30,15 +30,6 @@ structure ServiceTable (e : Main) (svc : Link.Services) (a : RAM) (table : Nat) 
       (i < bankBase e.workspace e.width e.owner ∨
         bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i)
 
-/-- A named curve has no borrowed bytes. An explicit descriptor may
-    occupy any subrange of the original program. -/
-def DescriptorSafe (e : Main) (a : RAM) :=
-  ∀ i, readLE a 8 (e.v 10+336) ≤ i →
-    i < readLE a 8 (e.v 10+336)+readLE a 8 (e.v 10+344) →
-    CallerByte e.v e.workspace e.width i ∧
-      (i < bankBase e.workspace e.width e.owner ∨
-        bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i)
-
 structure ServiceView (e : Main) (svc : Link.Services) (st : State) (a : RAM) : Prop where
   table : ∃ table, readLE a 8 (e.v 10+8) = table ∧ ServiceTable e svc a table
   curve : Link.Curve e.domain a (e.v 10+328) st.curve

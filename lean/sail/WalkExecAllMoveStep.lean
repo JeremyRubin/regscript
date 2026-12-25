@@ -39,18 +39,19 @@ theorem Scope.readArgs {dir : ReleaseControl.Directory} {program args : Bytes}
     rw [List.length_cons, show pos+(args.length+1) = pos+1+args.length by omega]
     exact next
 
-theorem Metadata.store (old : Metadata e a)
+theorem Metadata.store {d : VM.Domain} (old : Metadata e a d)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (writes : StoreWrites e.v e.workspace e.width z a) : Metadata e z := by
+    (writes : StoreWrites e.v e.workspace e.width z a) : Metadata e z d := by
   have gap := arena.safe.2
   unfold workspaceSize at gap
   have := space.cells
   have := entry.top
   have := entry.high
   have := entry.machine
-  apply old.keep <;> intro i live <;>
+  refine old.keep ?_ ?_ (old.active.keep ?_ (CallerBytes.store (fun _ _ _ => rfl) writes))
+  all_goals intros i <;> intros <;>
     exact writes i (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
 
 theorem Boundary.store {j cost : Nat} {wire : Bytes} {back : Cpu} {file : Register → Bytes}

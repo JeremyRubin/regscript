@@ -36,12 +36,13 @@ theorem MachineUpdate.kept (same : MachineUpdate v z m)
   have := byte.machine
   exact (same i (by omega)).trans (old i byte away)
 
-theorem MachineUpdate.metadata (same : MachineUpdate e.v z m)
-    (entry : DequeCaller e.domain e.v e.caller e.pc) (old : Metadata e m) : Metadata e z := by
+theorem MachineUpdate.metadata {d next : VM.Domain} (same : MachineUpdate e.v z m)
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (old : Metadata e m d)
+    (active : ActiveCurve e z next) : Metadata e z next := by
   have := entry.top
   have := entry.machine
   have := entry.high
-  apply old.keep <;> intro i live <;> exact same i (by omega)
+  exact old.keep (fun i live => same i (by omega)) (fun i live => same i (by omega)) active
 
 theorem MachineUpdate.live (same : MachineUpdate v z m)
     (entry : DequeCaller domain v caller pc) (old : LiveFrames v m cur frames ids)

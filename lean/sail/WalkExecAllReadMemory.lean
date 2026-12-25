@@ -57,13 +57,13 @@ theorem WriteState.update {next : Nat}
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (same : MachineUpdate e.v z m)
     (advanced : readLE z 8 (e.v 10+56) = next)
-    (remaining : LiveStream e next xs) (curve : VM.Domain) :
+    (remaining : LiveStream e next xs) {curve : VM.Domain} (active : ActiveCurve e z curve) :
     WriteState e lengths storage k pos rest {st with stream := xs, curve := curve}
       z work calls next := by
   obtain ⟨frames, idle⟩ := same.live entry ready.frames ready.idle
   exact ⟨same.executed entry ready.state, frames, ready.root, ready.head, idle,
     same.stream ready.stream advanced, remaining, ready.bound,
-    same.words ready.words _ _, same.kept ready.kept, same.metadata entry ready.metadata,
+    same.words ready.words _ _, same.kept ready.kept, same.metadata entry ready.metadata active,
     ready.backed, same.cells entry arena ready.cells _ _⟩
 
 /-- On success only the local result and Machine.stream.pos may
@@ -87,8 +87,10 @@ theorem WriteState.consume {n : Nat}
     split
     · exact outside i area (by assumption)
     rfl)
-  exact current.update entry arena (fun _ away => (if_pos away.1).symm)
-    advanced (current.remaining.drop ok) st.curve
+  have update : MachineUpdate e.v z localRAM := fun _ away => (if_pos away.1).symm
+  exact current.update entry arena update advanced (current.remaining.drop ok)
+    (current.metadata.active.keep (fun i lo hi => (if_pos (by omega)).symm)
+      (update.kept (fun _ _ _ => rfl)))
 
 variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
 

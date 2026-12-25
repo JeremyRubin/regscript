@@ -31,7 +31,7 @@ private theorem installCurve
   have position : readLE r 8 (e.v 10+56) = cursor :=
     (read_same _ _ (fun i lo hi => same i (by omega))).trans ready.stream.position
   obtain ⟨table, ptr, slots⟩ := view.table
-  refine ⟨ready.update entry arena (fun i away => same i away.2) position ready.remaining d,
+  refine ⟨ready.update entry arena (fun i away => same i away.2) position ready.remaining ⟨curve, safe⟩,
     ⟨table, (read_same _ _ (fun i lo hi => same i (by omega))).trans ptr,
       slots.current ?_⟩, curve, safe⟩
   intro i byte _

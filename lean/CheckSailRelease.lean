@@ -653,6 +653,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       dequeView caller 2+22576 ≤ workspace)
     (endPtr : workspace+workspaceSize slots width < 2^64)
     (ops : FundedMain width program work dir)
+    (curve : Link.Curve domain m (dequeView caller 10+328) (.named 1))
     (streamRoom : src + length < 2^64)
     (streamSafe : StreamSafe (dequeView caller) workspace width src length)
     (streamWork : length ≠ 0 → AwayFromWorkspace workspace slots width src length)
@@ -693,7 +694,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (WalkBatch.Preflight.Replay.BodyProofs.sources (services := ReleaseInterpreter.effects)
       (host := host) ⟨input, space, apart, stack, gap, endPtr, programLength⟩
       resident decision parsed
-      view streamRoom streamSafe streamWork meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
+      view streamRoom streamSafe streamWork curve meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
       (releaseNot _ _) (releaseSize {host with program} dir) (releasePair _ _)
       (releaseBytes _ _) (releaseArith _ _) (releaseProduct _ _)
       (releaseSlice {host with program} dir) (releaseJoinBits _ _) (releaseDigits _ _)
@@ -895,6 +896,7 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     (streamRoom : src + length < 2^64)
     (streamStack : length ≠ 0 → Input.OutsideInput base src length)
     (streamWork : length ≠ 0 → AwayFromWorkspace p slots width src length)
+    (curve : Link.Curve domain m (dequeView w 10+328) (.named 1))
     (machine : w 10 = base+64)
     (zero : readLE m 4 (w 10+24) = 0) (calls : readLE m 4 (w 10+28) = 0)
     (blocks : readLE m 4 (w 10+32) = 0)
@@ -944,7 +946,7 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     have streamSafe := StreamSafe.pooled (by omega : 22576 ≤ base) fixed.sp machine
       streamStack streamWork
     have run := release_sources ready ram input space header apart stack decision origin
-      programLength view outer inactive (by omega) endPtr ops streamRoom streamSafe streamWork host
+      programLength view outer inactive (by omega) endPtr ops curve streamRoom streamSafe streamWork host
     apply Link.ThroughFills.map run
     intro back state
     obtain ⟨a, writes, paths⟩ := state
@@ -1018,7 +1020,7 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
   split at run
   · rename_i paid
     obtain ⟨rfl, enough⟩ := paid
-    obtain ⟨t, a, same, funded, view, _services⟩ := run
+    obtain ⟨t, a, same, funded, view, services⟩ := run
     obtain ⟨cpu, steps, ready, ram⟩ := funded.hit
     have safe := layout.keep same.frame
     let work := Input.entryWork e.decoded.length ticks
@@ -1029,7 +1031,8 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
     have body := pooled_sources (stream := e.stream) entry host ready ram funded.input
       funded.space safe.header (funded.arg.symm ▸ safe.apart) (funded.arg.symm ▸ funded.stack)
       (funded.origin.trans funded.arg.symm) funded.programLength view funded.outer funded.inactive
-      funded.gap safe.capacity (supported rfl enough) streamRoom streamStack streamWork funded.machine
+      funded.gap safe.capacity (supported rfl enough) streamRoom streamStack streamWork services.curve
+      funded.machine
       funded.dispatches funded.calls funded.blocks funded.frame funded.fixed funded.workspace
       safe.overflow safe.external workSafe
     have result : PooledEntry.verifyInput e ticks
