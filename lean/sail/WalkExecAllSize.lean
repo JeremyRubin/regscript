@@ -78,7 +78,8 @@ theorem Control.packedSize (ctrl : Control e (Cells e lengths storage))
     rw [← address, Scope.packedCursor paid.before.head] at state
     rw [← address] at code
     obtain ⟨p, u, written, next, call, sp, returned⟩ :=
-      sizeWrite hit saved args spills state ctrl.entry space address code put
+      sizeWrite hit saved (args.top.trans saved.args.sp) (args.machine.trans saved.call.machine)
+        args.dst spills state ctrl.entry space address code put
     have free : bodyCost (Batch.unitCost work) 0 = Batch.unitCost work := by
       simp [bodyCost]
     have len : (ReleaseWords.word n).length = 8 := by simp [ReleaseWords.word]

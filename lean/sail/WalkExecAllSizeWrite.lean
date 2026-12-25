@@ -17,13 +17,13 @@ set_option maxHeartbeats 1200000
 open Verifier CSource.Charge PolicyOp.WriteWord
 
 variable {e : Main} {k : Scope} {pos policy word take reader writer n : Nat}
-  {l : BatchId.Site} {b kind : UInt8} {rest : Bytes}
+  {l : BatchId.Site} {b : UInt8} {rest : Bytes}
   {s : Cpu} {w t : Registers} {z m : RAM} {work : Work} {calls : UInt32}
 
 theorem sizeWrite
     (put : PolicyOp.Size.AtWord e.text e.domain s t (e.start+538) word m n)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner)
-    (call : PackedCall e.domain w t (e.site+214) (e.start+538) b kind z)
+    (top : t 2+80 = e.v 2) (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
     (spills : WalkSpills e.v m z)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes work calls (k.reader e.dir pos rest) [])
@@ -37,16 +37,14 @@ theorem sizeWrite
         e.addr e.bytes work calls (k.reader e.dir pos rest) [] ∧
       WriteCall e s u a writer (word+21) (b.toNat%16) (u 2) (ReleaseWords.word n) ∧
       (e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2) ∧ WriteReturn e u a (word+21) := by
-  obtain ⟨ret, _, v, hit, fits, link, machine, dst, value, lo, hi, resume⟩ := put
-  have := call.top
-  have := saved.args.sp
+  obtain ⟨ret, _, v, hit, fits, link, ptr, dest, value, lo, hi, resume⟩ := put
   have := entry.top
   have := entry.high
   have := entry.machine
   have := space.room
   unfold PolicyOp.base at lo
   have room : 16 ≤ v 2 := by omega
-  have top : PolicyOp.WriteWord.base v+16 = v 2 := Nat.sub_add_cancel room
+  have frame : PolicyOp.WriteWord.base v+16 = v 2 := Nat.sub_add_cancel room
   have stack : Mapped e.domain 16 (PolicyOp.WriteWord.base v) := by
     intro i lower upper
     by_cases old : e.v 2-256 ≤ i
@@ -61,7 +59,7 @@ theorem sizeWrite
   have outer : WalkSpills e.v a m :=
     fun i live => PolicyOp.WriteWord.saved.keep room (by omega)
   refine ⟨a, u, writes, ?_, ⟨writerRegs.fits fits entered, rfl,
-    machine.trans (call.machine.trans saved.call.machine), dst.trans call.dst,
+    ptr.trans machine, dest.trans dst,
     Nat.mod_eq_of_lt (by have := fits 2; omega : PolicyOp.WriteWord.base v+0 < 2^64),
     rfl, PolicyOp.WriteWord.saved.value room (fits 2) stack, _, entered⟩, by omega, ?_⟩
   · apply readArgs (args := []) state entry origin space writes
