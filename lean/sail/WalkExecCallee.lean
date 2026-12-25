@@ -67,7 +67,7 @@ theorem Entered.walk
       AtWalk text domain s v caller pc a site start owner program count addr bytes work calls
         (calleeReader cur first len) ({cur with batch := decide (b = 0x5d)}::fs) := by
   rw [Entered, if_pos admitted] at run
-  obtain ⟨w, call, intact, state, shared, driven⟩ := run
+  obtain ⟨w, call, intact, state, shared, _, driven⟩ := run
   have active : (calleeReader cur first len).pos ≠ (calleeReader cur first len).len :=
     Nat.ne_of_lt nonempty
   rw [drive, if_neg (fun h => active h.1)] at driven

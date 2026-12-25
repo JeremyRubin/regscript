@@ -60,6 +60,7 @@ def Entered (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Regi
       DirectCall v w start b ∧ TableIntact v a m ∧
       ExecutionState domain v a (caller 11) program count addr bytes work calls active stack ∧
       SharedDepth v a active live ∧
+      AtLoop text domain s v caller pc a site owner ∧
       Driven text domain s v caller pc a site start owner l (caller 11) program count
         (drive program count stack active)
   else ThroughFree text domain s v caller pc m site owner false
@@ -86,13 +87,14 @@ theorem WalkCaller.invoke
     have small : fs.length < 255 := Nat.lt_of_lt_of_le pass.1 state.driver.data.directory.small
     have back := (saved.keep (pushRAM.walkSpills call.reader small)).returned code result
     have more : AtStatus text domain s v caller pc _ site owner 3 := back
-    have next := more.run driver entry pushed
+    have loop := more.more driver.status driver.image
+    have next := loop.run driver entry pushed
     have mark : suspendedCaller (callee start t) cur = {cur with batch := decide (b = 0x5d)} := by
       simp only [suspendedCaller, call.byte,
         show b.toNat = 93 ↔ b = 0x5d from UInt8.toNat_inj (b := 0x5d)]
     have full := state.enter entry call.reader small pushed
     rw [mark] at full next
-    exact ⟨_, call, pushRAM.intact call.reader small, full, kept, next⟩
+    exact ⟨_, call, pushRAM.intact call.reader small, full, kept, loop, next⟩
   rename_i fail
   rw [if_neg fail] at out
   exact saved.failed code driver out
