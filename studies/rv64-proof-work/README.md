@@ -234,7 +234,7 @@ accounts for every branch and loop visit, so each new handler only
 proves one step from the funded cursor. The [coverage table](../../lean/sail/README.md#how-much-of-the-full-opcode-replay-is-linked)
 separates the completed steps from the remaining hypotheses.
 For MOVE, all 16 destinations now have a linked step at width 520.
-The [push case](../../lean/sail/WalkExecAllPushBody.lean) also proves
+The [push case](../../lean/sail/WalkExecAllPushRun.lean) also proves
 that later source reads observe the appended value. [Inline literals](../../lean/sail/WalkExecAllLiteralBody.lean)
 and [assigned strings](../../lean/sail/WalkExecAllStringBody.lean) use
 one continuation for both kinds of destination. Each handler proves

@@ -26,7 +26,7 @@ theorem ArgBanks.driver (data : ArgBanks e lengths storage st m)
     (space : ArgSpace e.domain e.v e.workspace e.width p len)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (same : CallWrites e.v a m) : ArgBanks e lengths storage st a := by
-  refine data.transfer entry space arena ?_ ?_ ?_ rfl (data.cursors.keep ?_ ?_)
+  refine data.transfer entry (depth := 320) (by decide) space.away arena ?_ ?_ ?_ rfl (data.cursors.keep ?_ ?_)
   · intro i lo hi
     unfold poolBase at lo hi
     exact same i (by omega) (by omega) (by omega) (by omega) (by omega)

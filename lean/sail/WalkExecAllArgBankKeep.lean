@@ -19,8 +19,10 @@ variable {e : Main} {m a z : RAM} {w t u : Registers} {s : Cpu}
 
 private theorem ArgBanks.stable
     (data : ArgBanks e lengths storage st m)
-    (space : ArgSpace e.domain e.v e.workspace e.width p len)
-    (payload : ∀ i, (i < e.v 2-320 ∨ e.v 2+22576 ≤ i) →
+    {depth : Nat} (bound : depth ≤ execStackDepth)
+    (away : e.workspace+(4080+15*e.width) ≤ e.v 2-depth ∨ e.v 2+22576 ≤ e.workspace)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (payload : ∀ i, (i < e.v 2-depth ∨ e.v 2+22576 ≤ i) →
       (i < e.v 10 ∨ e.v 10+360 ≤ i) →
       (i < e.workspace+16 ∨ e.workspace+2046 ≤ i) →
       (i < e.workspace+4080 ∨ e.workspace+4080+15*e.width ≤ i) → a i = m i)
@@ -39,19 +41,19 @@ private theorem ArgBanks.stable
     cases index with
     | zero => cases decl; rfl
     | succ => contradiction
-  have away := space.away
-  unfold OutsideWrite at away
-  have := space.machine
+  have machine := arena.safe.2
+  unfold workspaceSize at machine
   exact payload i (by omega) (by omega) (by omega) (by omega)
 
 theorem ArgBanks.transfer
     (data : ArgBanks e lengths storage st m)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
-    (space : ArgSpace e.domain e.v e.workspace e.width p len)
+    {depth : Nat} (bound : depth ≤ execStackDepth)
+    (away : e.workspace+(4080+15*e.width) ≤ e.v 2-depth ∨ e.v 2+22576 ≤ e.workspace)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (records : ∀ i, poolBase e.v ≤ i → i < poolBase e.v+1592 → a i = m i)
     (pointer : ∀ i, e.v 10+352 ≤ i → i < e.v 10+360 → a i = m i)
-    (payload : ∀ i, (i < e.v 2-320 ∨ e.v 2+22576 ≤ i) →
+    (payload : ∀ i, (i < e.v 2-depth ∨ e.v 2+22576 ≤ i) →
       (i < e.v 10 ∨ e.v 10+360 ≤ i) →
       (i < e.workspace+16 ∨ e.workspace+2046 ≤ i) →
       (i < e.workspace+4080 ∨ e.workspace+4080+15*e.width ≤ i) → a i = m i)
@@ -94,7 +96,7 @@ theorem ArgBanks.transfer
     have valid := SourceOp.wrapped.small row.row.cursor
       (Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp live).choose row.row.live)
     exact row.keepStored fits (row.values cells live)
-      (fun i slot => delta i (data.stable space payload decl valid i slot))
+      (fun i slot => delta i (data.stable bound away arena payload decl valid i slot))
   · rw [same]
     refine { data.rows with row := ?_ }
     intro idx bank found
@@ -115,7 +117,7 @@ theorem ArgBanks.keep
     ArgBanks e lengths storage next a := by
   have := visit.low
   have := visit.stack
-  refine data.transfer entry space arena ?_ ?_ ?_ same cursors
+  refine data.transfer entry (depth := 320) (by decide) space.away arena ?_ ?_ ?_ same cursors
   · intro i lo hi
     unfold poolBase at lo hi
     exact writes.localByte visit entry space.toRegisterSpace i (by omega) (by omega)

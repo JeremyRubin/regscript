@@ -1,8 +1,8 @@
-import WalkExecAllPush
+import WalkExecAllMove
 import PushSelect
 
-/-! Establish the bank-zero writer's concrete stack frame, pool
-  header and data pointers from the live MOVE invariant. -/
+/-! Obtain the bank writer's pool header and data pointers
+  from the live register and bank invariant. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -15,32 +15,6 @@ open ReleaseBatch ReleaseControl
 open Verifier CSource.Charge
 
 variable {e : Main} {lengths storage : Nat} {st : State} {s : Cpu} {a m : RAM}
-  {w t u : Registers} {policy push ptr : Nat} {xs : Bytes}
-
-theorem pushStack
-    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (hit : MoveAtPush e.text e.domain s e.v w t u e.caller e.pc e.site e.owner e.start policy push
-      m ptr xs) :
-    PushOp.Stack e.domain u (policy+843) := by
-  have := space.room
-  have := hit.stack
-  have sp := hit.inner.sp
-  unfold PolicyOp.base at sp
-  refine ⟨?_, hit.args.link, by omega, ?_⟩
-  · intro i
-    by_cases physical : 0 < i ∧ i < 32
-    · obtain ⟨_, _, _, ready, _⟩ := hit.hit
-      obtain ⟨word, eq, _⟩ := ready.gprs ⟨i-1, by omega⟩
-      change word.toNat = u (i-1+1) at eq
-      rw [Nat.sub_add_cancel physical.1] at eq
-      rw [← eq]
-      exact word.isLt
-    have quiet : volatile i = false := by simp [volatile]; omega
-    have outside : i ∉ PolicyOp.slots.map Prod.fst := by simp [PolicyOp.slots]; omega
-    rw [hit.inner.fixed i quiet (by omega) outside]
-    exact hit.inner.stack.fits i
-  unfold PushOp.base
-  exact fun i lo hi => space.mapped i (by omega) (by omega)
 
 theorem Cells.pushPool (cells : Cells e lengths storage st a)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)

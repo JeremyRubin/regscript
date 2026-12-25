@@ -256,7 +256,7 @@ The following paths have proofs of execution for their stated inputs.
   frame and [linked control](sail/WalkExecAllHandlers.lean) supplies
   IF and REPEAT entry and return. [Register MOVE](sail/WalkExecAllMove.lean)
   covers every selector, including successful bank reads. Destination
-  15 [pushes onto bank zero](sail/WalkExecAllPushBody.lean). The proof
+  15 [pushes onto bank zero](sail/WalkExecAllPushRun.lean). The proof
   checks capacity and width, preserves the borrowed bytes across the
   length store, and [rebuilds the bank view](sail/WalkExecAllPushBanks.lean)
   after the copy and count update. This includes the implicit queue

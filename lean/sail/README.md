@@ -431,8 +431,8 @@ handles exhaustion before any funded handler proof is needed.
 | Instruction | Linked result and remaining work |
 | --- | --- |
 | VERIFY, RES1, RES2 | [Complete local execution](WalkExecAllFlags.lean), including failed reads and short budgets. |
-| MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankStore.lean), missing operands and self-copies. |
-| MOVE to destination 15 | [Complete bank-zero push](WalkExecAllPushBody.lean), including a full queue, width mismatch and reads from the queue being extended. |
+| MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankRead.lean), missing operands and self-copies. |
+| MOVE to destination 15 | [Complete bank-zero push](WalkExecAllPushRun.lean), including a full queue, width mismatch and reads from the queue being extended. |
 | Base operations | All [11 routes](WalkExecAllBaseBodies.lean) use linked bodies, including the four that consult the service table. |
 | Constants | [Inline literals](WalkExecAllLiteralBody.lean) and [all seven string IDs](WalkExecAllStringBody.lean) reach every destination. The proof covers oversized literals, short budgets and failed pushes. |
 | NOT | [Read, charge and invert](WalkExecAllNot.lean) for every selector and destination. A missing operand or insufficient work fails. Policy kind `0x03` is an early SUCCESS marker. |

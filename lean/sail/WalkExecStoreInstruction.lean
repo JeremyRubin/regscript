@@ -88,8 +88,8 @@ theorem MoveResult.store {p : Nat} {xs : Bytes}
     (paid k stack pos fee).trans (kind k (by omega) pos)
   have saved : WalkSpills v out a := fun k h =>
     (cellWrites.spills small space k h).trans (spills k h)
-  have done := cellWrites.executed small arena entry space apart charged
-  obtain ⟨frames', idle'⟩ := cellWrites.live small arena entry space
+  have done := (cellWrites.toRegisters small).executed arena entry space apart charged
+  obtain ⟨frames', idle'⟩ := (cellWrites.toRegisters small).live arena entry space
     (live.read (f := (cur.afterId program).afterId program) entry read rfl)
     (read.inactive entry idle)
   have old := regs.afterControl arena entry (depth := writerDepth) (by omega) read.range

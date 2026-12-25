@@ -27,7 +27,6 @@ import VerifierReplay
 import WalkExecAllBaseLinked
 import WalkExecConstantLinked
 import VerifierPushRoute
-import WalkExecAllPushBody
 import VerifierPush
 import WalkExecAllStringBody
 import WalkExecAllLiteralBody
@@ -242,18 +241,8 @@ theorem Setup.core
     fun kind => ctrl.reserved linked.control env.stack.toPolicySpace (fun h => h.clean)
       meter.reserved kind, ?_⟩
   · intro k pos b sel rest family
-    by_cases dst : b.toNat % 16 < 15
-    · exact PaidStep.move520 (e := e) (k := k) (defs := defs) (pos := pos)
-        (sel := sel) (rest := rest) (lengths := lengths) (storage := storage)
-        rfl linked.control linked.move linked.linked linked.access entry
-        env.stack env.arena env.gap env.endPtr env.apart copy resident family dst
-    have last : b = 0xbf := UInt8.toNat_inj.mp (show b.toNat = 191 by omega)
-    subst b
-    have bank : PushBody e lengths storage effects defs 6361 4184 :=
-      PushBody.run (e := e) rfl rom linked.control linked.linked push_code entry env.stack
-        env.arena env.apart env.gap
-    exact bank.step ctrl rfl linked.control linked.move linked.linked linked.access
-      push_route env.stack env.arena env.gap env.endPtr rom push
+    exact write.move ctrl rfl linked.control linked.move linked.linked linked.access
+      env.stack env.arena env.gap env.endPtr rom copy push family
   · intro k pos b sel rest family
     exact ctrl.packedNot rfl linked.control linked.move policy_unary_linked linked.linked
       linked.access policy_put_bool env.stack negate write family

@@ -57,7 +57,7 @@ theorem recordRAM.banks
   have := data.cursors.small
   have away := space.away
   unfold OutsideWrite at away
-  refine data.transfer entry space arena ?_ ?_ ?_ ?_ ?_
+  refine data.transfer entry (depth := 320) (by decide) space.away arena ?_ ?_ ?_ ?_ ?_
   · intro i lo hi
     unfold poolBase at lo hi
     exact keep i (by omega) (by omega) (by omega) (by omega)
