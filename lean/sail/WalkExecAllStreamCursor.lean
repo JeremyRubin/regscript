@@ -103,10 +103,15 @@ theorem MachineUpdate.cells (same : MachineUpdate e.v z m)
   have := entry.top
   have := entry.machine
   have := entry.high
+  have := arena.safe.2
+  have := arena.headerSize
+  have := data.cursors.small
+  have := data.cursors.length
   exact ⟨same.registers entry arena data.regs,
     (read_same _ _ (fun i lo hi => same i (by omega))).trans data.clear,
     same.banks entry arena data, data.clean, data.fits,
-    data.rows.keep (fun i lo hi => same i (by omega)), data.backing⟩
+    data.rows.keep (fun i lo hi => same i (by omega)), data.backing,
+    data.cursors.keep (fun i lo hi => same i (by omega)) (fun i lo hi => same i (by omega))⟩
 
 end
 

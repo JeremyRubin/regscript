@@ -60,8 +60,8 @@ theorem Cells.handlers (ctrl : Control e (Cells e lengths storage))
     (atoms : Atoms svc e (Cells e lengths storage) effects defs) :
     e.handlers svc effects defs stream fee lengths storage := by
   refine ⟨_, ctrl.steps code linked model atoms, ?_⟩
-  intro s a cursor _ regs clear banks rows backing
-  exact ⟨trivial, Cells.initial regs clear banks rows backing⟩
+  intro s a cursor _ regs clear banks rows cursors backing
+  exact ⟨trivial, Cells.initial regs clear banks rows cursors backing⟩
 
 end
 

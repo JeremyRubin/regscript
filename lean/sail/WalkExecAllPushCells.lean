@@ -53,6 +53,11 @@ theorem Cells.pushed
     fits := PushRows.pushFits fits pass
     rows := after
     backing := data.backing
+    cursors := data.cursors.keep (fun j lo hi => changes.stack j (by omega) (by omega) (by omega))
+      (fun j lo hi => changes.regs j (.inl (by
+        have := data.cursors.small
+        have := data.cursors.length
+        omega)))
   }
 
 end

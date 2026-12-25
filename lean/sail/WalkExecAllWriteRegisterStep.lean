@@ -73,7 +73,7 @@ theorem WriteCall.registerStep
     ready.stream.keep (fun i lo hi => machine i (by omega) (by omega)),
     ready.remaining, ready.bound, words.registers _, ready.kept.store same,
     ready.metadata.store entry space arena same, ready.backed,
-    ready.cells.stored entry space arena same regs rfl ready.cells.clean⟩
+    ready.cells.stored entry space arena same regs rfl rfl ready.cells.clean⟩
 
 end
 

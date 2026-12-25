@@ -1,4 +1,5 @@
 import WalkExecPushInitial
+import WalkExecCursorRows
 import WalkExecBankBacking
 import WalkExecMainFinish
 import WalkExecControlCode
@@ -75,6 +76,7 @@ def SourceExecution (svc : Option Link.Services) (extra : Nat → Prop)
     (∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
       RoutineTable domain v a program (caller 11) addr bytes dir defs) →
     PushRows domain v a workspace lengths storage dir (initialBanks dir.banks) →
+    CursorRows v a workspace dir.cursorBanks (List.replicate dir.cursorBanks.length 0) →
     BankPlan domain v dir (caller 11) program.length addr bytes.length workspace slots width
       owner storage →
     StreamApart (readLE initial 8 (v 10+40)) length owner (storageBytes dir) →
@@ -93,6 +95,7 @@ theorem ReadyMain.sources
       Recorded v 0 m defs)
     (banks : MoveBanks domain v a workspace width lengths storage (initialBanks dir.banks))
     (rows : PushRows domain v a workspace lengths storage dir (initialBanks dir.banks))
+    (cursors : CursorRows v a workspace dir.cursorBanks (List.replicate dir.cursorBanks.length 0))
     (plan : BankPlan domain v dir (caller 11) program.length addr bytes.length workspace slots width
       owner storage)
     (apart : StreamApart (readLE initial 8 (v 10+40)) length owner (storageBytes dir))
@@ -121,7 +124,7 @@ theorem ReadyMain.sources
     (fun k lo hi => (same k (by omega) (by omega)).trans (hash k lo hi)) kept
     ⟨fun k field => (same k (by omega) (by omega)).trans (input.fixed k field),
       fun k lo hi => (same k (by omega) (by omega)).trans (input.records k lo hi)⟩
-    (fun defs decoded => ⟨m, data, recorded defs decoded, ready.table⟩) rows plan apart protectedBytes
+    (fun defs decoded => ⟨m, data, recorded defs decoded, ready.table⟩) rows cursors plan apart protectedBytes
 
 theorem WithRegisters.finishSources
     (run : WithRegisters text domain s v caller pc m site start workspace slots width dir
@@ -154,6 +157,7 @@ theorem WithRegisters.finishSources
     exact ready.sources data recorded
       (firstRAM.residentMoveBanks data.storage entry space parsed small plan ready.walk.2.budget.pool)
       (firstRAM.residentPushRows data.storage entry space parsed small plan ready.registers.fields.pointer)
+      (firstRAM.residentCursorRows data space parsed small plan)
       (.resident (backing.fits plan)) (by intro h; contradiction) (by intro h; contradiction)
       stream outer inactive
       (fun k live _ => (live.ready small).trans (preserved k live))
@@ -178,6 +182,7 @@ theorem WithRegisters.finishSources
     refine ready.sources data recorded
       (firstRAM.allocatedMoveBanks data.storage entry space parsed small plan live fresh ready.walk.2.budget.pool)
       (firstRAM.allocatedPushRows data.storage entry space parsed small fresh ready.registers.fields.pointer)
+      (firstRAM.allocatedCursorRows data space small fresh)
       (.allocated live fresh) apart protectedBytes stream outer inactive ?_ ?_ hash input execute
     · intro k byte outside
       exact (byte.ready small).trans

@@ -22,7 +22,7 @@ theorem SourceExecution.spent {svc : Option Link.Services} {extra : Nat → Prop
     (entry : DequeCaller domain v caller pc) (more : dir.main ≠ []) :
     SourceExecution svc extra text domain v caller pc site start program dir addr bytes
       (bodyCost work work.remaining.toNat) calls workspace slots width length pos m work none := by
-  intro s a owner lengths storage before _ _ _ _ _ _ kept _ _ _ _ _ _
+  intro s a owner lengths storage before _ _ _ _ _ _ kept _ _ _ _ _ _ _
   apply Link.ThroughMemory.calls
   apply Link.ThroughMemory.done
   have nonempty : (mainReader dir).pos < (mainReader dir).len :=

@@ -17,7 +17,7 @@ structure PushProtected (e : Main) (lengths i dest len : Nat) (b : ReleaseDirect
   machine : ∀ k, e.v 10 ≤ k → k < e.v 10+360 → PushOp.Outside b lengths i dest len k
   wire : ∀ k, e.caller 11 ≤ k → k < e.caller 11+e.program.length → PushOp.Outside b lengths i dest len k
   rom : ∀ k, e.addr ≤ k → k < e.addr+e.bytes.length → PushOp.Outside b lengths i dest len k
-  regs : ∀ k, (e.workspace+2016 ≤ k ∧ k < e.workspace+2046) ∨
+  regs : ∀ k, (e.workspace+16 ≤ k ∧ k < e.workspace+2046) ∨
     (e.workspace+4056 ≤ k ∧ k < e.workspace+4060) ∨
     (e.workspace+4080 ≤ k ∧ k < e.workspace+4080+15*e.width) → PushOp.Outside b lengths i dest len k
   caller : ∀ a z : RAM, (∀ k, PushOp.Outside b lengths i dest len k → z k = a k) →

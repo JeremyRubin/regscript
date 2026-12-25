@@ -24,7 +24,7 @@ structure PushWrites (e : Main) (sp : Nat) (z m : RAM) : Prop where
   machine : ∀ k, e.v 10 ≤ k → k < e.v 10+360 → z k = m k
   wire : ∀ k, e.caller 11 ≤ k → k < e.caller 11+e.program.length → z k = m k
   rom : ∀ k, e.addr ≤ k → k < e.addr+e.bytes.length → z k = m k
-  regs : ∀ k, (e.workspace+2016 ≤ k ∧ k < e.workspace+2046) ∨
+  regs : ∀ k, (e.workspace+16 ≤ k ∧ k < e.workspace+2046) ∨
     (e.workspace+4056 ≤ k ∧ k < e.workspace+4060) ∨
     (e.workspace+4080 ≤ k ∧ k < e.workspace+4080+15*e.width) → z k = m k
   caller : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) m z
@@ -129,7 +129,7 @@ theorem PushWrites.registers (same : PushWrites e sp z m)
   rcases region with active | shadow | lengths | data
   · exact same.stack k (by omega) (by omega) (by omega)
   · exact same.stack k (by omega) (by omega) (by omega)
-  · exact same.regs k (.inl lengths)
+  · exact same.regs k (.inl (by omega))
   exact same.regs k (.inr (.inr data))
 
 end

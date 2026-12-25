@@ -26,6 +26,7 @@ structure Cells (e : Main) (lengths storage : Nat) (st : State) (a : RAM) : Prop
   rows : PushRows e.domain e.v a e.workspace lengths storage e.dir st.banks
   backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length e.addr
     e.bytes.length e.workspace e.width storage
+  cursors : CursorRows e.v a e.workspace e.dir.cursorBanks st.ages
 
 theorem Cells.bounded (data : Cells e lengths storage st a) :
     ∀ bank ∈ st.banks, ∀ xs ∈ bank.values, xs.length ≤ 520 :=
@@ -36,10 +37,11 @@ theorem Cells.initial
     (clear : readLE a 2 (e.v 2+10056) = 0)
     (banks : MoveBanks e.domain e.v a e.workspace e.width lengths storage (initialBanks e.dir.banks))
     (rows : PushRows e.domain e.v a e.workspace lengths storage e.dir (initialBanks e.dir.banks))
+    (cursors : CursorRows e.v a e.workspace e.dir.cursorBanks (List.replicate e.dir.cursorBanks.length 0))
     (backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length e.addr
       e.bytes.length e.workspace e.width storage) :
     Cells e lengths storage (e.initialState stream fee) a := by
-  refine ⟨regs, clear, banks, rfl, ?_, rows, backing⟩
+  refine ⟨regs, clear, banks, rfl, ?_, rows, backing, cursors⟩
   intro bank member xs live
   change bank ∈ initialBanks e.dir.banks at member
   cases decl : e.dir.banks with
@@ -61,15 +63,17 @@ theorem Cells.stored (data : Cells e lengths storage st a)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (writes : StoreWrites e.v e.workspace e.width z a)
     (regs : CallRegisters e.v z e.workspace e.width next.registers)
-    (banks : next.banks = st.banks) (clean : next.code = []) :
+    (banks : next.banks = st.banks) (ages : next.ages = st.ages) (clean : next.code = []) :
     Cells e lengths storage next z := by
-  refine ⟨regs, writes.preserve entry space data.clear, ?_, clean, ?_, ?_, data.backing⟩
+  refine ⟨regs, writes.preserve entry space data.clear, ?_, clean, ?_, ?_, data.backing, ?_⟩
   · rw [banks]
     exact fun later => data.banks (later.trans writes)
   · rw [banks]
     exact data.fits
-  rw [banks]
-  exact data.rows.stored entry arena writes
+  · rw [banks]
+    exact data.rows.stored entry arena writes
+  rw [ages]
+  exact data.cursors.stored entry space arena writes
 
 theorem Cells.control (entry : DequeCaller e.domain e.v e.caller e.pc)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
@@ -80,7 +84,7 @@ theorem Cells.control (entry : DequeCaller e.domain e.v e.caller e.pc)
   refine ⟨entry, ?_, ?_⟩
   · intro st a z cost ticks data writes _
     exact data.stored entry space arena writes.store
-      (data.regs.afterControl arena entry (depth := writerDepth) (by omega) writes) rfl data.clean
+      (data.regs.afterControl arena entry (depth := writerDepth) (by omega) writes) rfl rfl data.clean
   intro st a data
   exact OperandReads.sources entry arena (by omega) endPtr data.regs
     (data.banks (RangeWrites.refl e.v a).store)

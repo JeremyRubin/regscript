@@ -76,7 +76,7 @@ theorem Boundary.store {j cost : Nat} {wire : Bytes} {back : Cpu} {file : Regist
   exact ⟨z, _, _, cursor, ⟨walk, before.root, Nat.le_trans (Nat.sub_le _ _) before.bound,
     head, idle, stream, before.remaining, counters.registers file, before.kept.store writes,
     before.metadata.store entry space arena writes⟩,
-    values.1, values.2.stored entry space arena writes regs rfl values.2.clean⟩
+    values.1, values.2.stored entry space arena writes regs rfl rfl values.2.clean⟩
 
 theorem Cells.residentValue (data : Cells e lengths storage st a)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)

@@ -55,6 +55,7 @@ def Main.handlers (e : Main) (svc : Link.Services) (effects : ReleaseControl.Eff
       readLE a 2 (e.v 2+10056) = 0 →
       MoveBanks e.domain e.v a e.workspace e.width lengths storage (initialBanks e.dir.banks) →
       PushRows e.domain e.v a e.workspace lengths storage e.dir (initialBanks e.dir.banks) →
+      CursorRows e.v a e.workspace e.dir.cursorBanks (List.replicate e.dir.cursorBanks.length 0) →
       BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length e.addr
         e.bytes.length e.workspace e.width storage →
       inv (.root [] 0) 0 e.dir.main (e.initialState stream fee) a
@@ -69,6 +70,7 @@ theorem Main.run {svc : Link.Services} {effects : ReleaseControl.Effects State} 
     (clear : readLE a 2 (e.v 2+10056) = 0)
     (banks : MoveBanks e.domain e.v a e.workspace e.width lengths storage (initialBanks e.dir.banks))
     (rows : PushRows e.domain e.v a e.workspace lengths storage e.dir (initialBanks e.dir.banks))
+    (cursors : CursorRows e.v a e.workspace e.dir.cursorBanks (List.replicate e.dir.cursorBanks.length 0))
     (backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length e.addr
       e.bytes.length e.workspace e.width storage) :
     Link.ThroughServices e.text e.domain svc (e.result
@@ -76,7 +78,7 @@ theorem Main.run {svc : Link.Services} {effects : ReleaseControl.Effects State} 
         finishStream)) s := by
   obtain ⟨rep, steps, install⟩ := handlers
   have live : e.live rep (.root [] 0) 0 e.dir.main (e.initialState stream fee) s :=
-    ⟨_, _, _, _, initial, install initial regs clear banks rows backing⟩
+    ⟨_, _, _, _, initial, install initial regs clear banks rows cursors backing⟩
   exact Main.finish (e := e) (inv := rep) (effects := effects) (defs := defs)
     (steps.scanned (k := .root [] 0) scan rfl live) entry finish
 
@@ -114,7 +116,7 @@ theorem sourceExecution {svc : Link.Services} {extra : Nat → Prop}
   obtain ⟨_, defs, code, valid, enough, ready, scan⟩ := preflightDecision.complete decision
   rw [parsed] at valid
   cases valid
-  intro s a owner lengths storage before regs clear banks counters idle hash kept pointer table rows plan disjoint protectedBytes
+  intro s a owner lengths storage before regs clear banks counters idle hash kept pointer table rows cursors plan disjoint protectedBytes
   let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
     bytes, workspace, width, length, initial, work⟩
   have remaining : LiveStream e cursor stream := by
@@ -151,7 +153,7 @@ theorem sourceExecution {svc : Link.Services} {extra : Nat → Prop}
     ⟨ActiveCurve.initial curve pointer, cache.keep (fun i lo hi => pointer.records i lo (by omega)),
       pointer.fixed, table⟩
   have run := Main.run (e := e) (laws owner lengths storage defs ready plan protectedBytes) entry finish scan
-    boundary regs clear banks rows (plan.backing arena apart gap endPtr)
+    boundary regs clear banks rows cursors (plan.backing arena apart gap endPtr)
   unfold ReleaseInterpreter.runWithEffects
   simp only [parsed, bind, Option.bind_some, guard, enough, ↓reduceIte, pure, ready, scan]
   exact run

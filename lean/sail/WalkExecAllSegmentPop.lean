@@ -179,13 +179,18 @@ theorem Cells.popped
   have fits := data.fits
   rw [head] at rows view fits
   have small : bank.values.length-k ≤ bank.values.length := Nat.le.intro (Nat.sub_add_cancel bound)
+  have cursors := data.cursors
+  have := cursors.small
+  have := cursors.length
+  have := space.cells
   refine ⟨?_, (read_same _ _ (fun j lo hi => same j (by unfold poolBase; omega))).trans data.clear,
     popBanks entry space arena data.backing view rows fits small same count,
-    data.clean, ?_, popRows rows small same count, data.backing⟩
+    data.clean, ?_, popRows rows small same count, data.backing,
+    cursors.keep (fun j lo hi => same j (by unfold poolBase; omega))
+      (fun j lo hi => same j (by unfold poolBase; omega))⟩
   · have := entry.top
     have := entry.high
     have := entry.machine
-    have := space.cells
     have regs := data.regs
     refine ⟨⟨(read_same _ _ ?_).trans regs.fields.pool,
       (read_same _ _ ?_).trans regs.fields.shadow, (read_same _ _ ?_).trans regs.fields.pointer,
