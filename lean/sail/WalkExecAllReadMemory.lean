@@ -51,20 +51,21 @@ private theorem LiveStream.drop {n : Nat} (live : LiveStream e cursor xs)
   refine ⟨by rw [live.size, List.length_drop]; omega, live.nonnull, live.room, tail, ?_⟩
   exact fun i lo hi => live.safe i (by omega) hi
 
-theorem WriteState.update {next : Nat}
+theorem WriteState.update {next hashCalls hashBlocks : Nat}
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (same : MachineUpdate e.v z m)
     (advanced : readLE z 8 (e.v 10+56) = next)
-    (remaining : LiveStream e next xs) {curve : VM.Domain} (active : ActiveCurve e z curve) :
-    WriteState e lengths storage k pos rest {st with stream := xs, curve := curve}
+    (remaining : LiveStream e next xs) {curve : VM.Domain} (active : ActiveCurve e z curve)
+    (words : ResultWords e.v e.initial e.budget {st with stream := xs, curve, hashCalls, hashBlocks} z) :
+    WriteState e lengths storage k pos rest {st with stream := xs, curve, hashCalls, hashBlocks}
       z work calls next := by
   obtain ⟨frames, idle⟩ := same.live entry ready.frames ready.idle
   exact ⟨same.executed entry ready.state, frames, ready.root, ready.head, idle,
     same.stream ready.stream advanced, remaining, ready.bound,
-    same.words ready.words _ _, same.kept ready.kept, same.metadata entry ready.metadata active,
-    ready.backed, same.cells entry arena ready.cells _ _⟩
+    words, same.kept ready.kept, same.metadata entry ready.metadata active,
+    ready.backed, same.cells entry arena ready.cells _ _ _ _⟩
 
 /-- On success only the local result and Machine.stream.pos may
     change after charging. First separate the stack stores, then
@@ -87,10 +88,11 @@ theorem WriteState.consume {n : Nat}
     split
     · exact outside i area (by assumption)
     rfl)
-  have update : MachineUpdate e.v z localRAM := fun _ away => (if_pos away.1).symm
+  have update : MachineUpdate e.v z localRAM := fun _ away => (if_pos away.2.1).symm
   exact current.update entry arena update advanced (current.remaining.drop ok)
     (current.metadata.active.keep (fun i lo hi => (if_pos (by omega)).symm)
       (update.kept (fun _ _ _ => rfl)))
+    (update.words current.words (fun i lo hi => (if_pos (by omega)).symm) _ _)
 
 variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
 

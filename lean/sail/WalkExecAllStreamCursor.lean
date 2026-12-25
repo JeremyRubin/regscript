@@ -2,9 +2,8 @@ import WalkExecAllStreamCursorState
 import WalkExecAllCells
 import WalkExecAllPushSlot
 
-/-! Neither the stream cursor nor the active curve overlaps a live
-  bank or register slot. Updating either field preserves the same
-  guarantees for subsequent stores. -/
+/-! Updating the hash counters, stream cursor or active curve preserves
+  every live bank and register slot across subsequent stores. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -37,7 +36,7 @@ private theorem MachineUpdate.registers (same : MachineUpdate v z m)
 private theorem MachineUpdate.commute (same : MachineUpdate v z m)
     (later : StoreWrites v workspace width a z) :
     ∃ r, StoreWrites v workspace width r m ∧ MachineUpdate v a r := by
-  refine ⟨fun i => if (i < v 10+56 ∨ v 10+64 ≤ i) ∧
+  refine ⟨fun i => if (i < v 10+28 ∨ v 10+36 ≤ i) ∧ (i < v 10+56 ∨ v 10+64 ≤ i) ∧
     (i < v 10+328 ∨ v 10+352 ≤ i) then a i else m i, ?_, ?_⟩
   · intro i sp pos fee flags headers payload
     dsimp only
@@ -98,8 +97,9 @@ private theorem MachineUpdate.banks (same : MachineUpdate e.v z m)
 theorem MachineUpdate.cells (same : MachineUpdate e.v z m)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (data : Cells e lengths storage st m) (suffix : Bytes) (curve : VM.Domain) :
-    Cells e lengths storage {st with stream := suffix, curve := curve} z := by
+    (data : Cells e lengths storage st m) (suffix : Bytes) (curve : VM.Domain)
+    (hashCalls hashBlocks : Nat) :
+    Cells e lengths storage {st with stream := suffix, curve, hashCalls, hashBlocks} z := by
   have := entry.top
   have := entry.machine
   have := entry.high

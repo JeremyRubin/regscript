@@ -1,8 +1,7 @@
 import WalkExecAllState
 
-/-! The stream cursor and active curve lie outside the instruction
-  reader, return stack, receipt and program. The shared preservation
-  lemmas apply independently to each field update. -/
+/-! The hash counters, stream cursor and active curve lie outside the
+  instruction reader, return stack, work budget and program. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -13,7 +12,8 @@ set_option maxHeartbeats 1200000
 open ReleaseBatch ReleaseControl Verifier CSource.Charge Native.Execute
 
 def MachineUpdate (v : Registers) (z m : RAM) :=
-  ∀ i, (i < v 10+56 ∨ v 10+64 ≤ i) ∧ (i < v 10+328 ∨ v 10+352 ≤ i) → z i = m i
+  ∀ i, (i < v 10+28 ∨ v 10+36 ≤ i) ∧ (i < v 10+56 ∨ v 10+64 ≤ i) ∧
+    (i < v 10+328 ∨ v 10+352 ≤ i) → z i = m i
 
 variable {e : Main} {v caller : Registers} {domain : Nat → Prop} {z m a : RAM}
   {pc origin count addr length cursor next owner size workspace width : Nat}
@@ -25,8 +25,12 @@ theorem MachineUpdate.stream (same : MachineUpdate v z m) (old : StreamCounters 
   ⟨(read_same _ _ fun i lo hi => same i (by omega)).trans old.size, advanced⟩
 
 theorem MachineUpdate.words (same : MachineUpdate v z m) (old : ResultWords v a work st m)
-    (suffix : Bytes) (curve : VM.Domain) : ResultWords v a work {st with stream := suffix, curve := curve} z := by
-  have kept := old.keep (z := z) fun i lo hi => same i (by omega)
+    (hashes : ∀ i, v 10+28 ≤ i → i < v 10+36 → z i = m i) (suffix : Bytes) (curve : VM.Domain) :
+    ResultWords v a work {st with stream := suffix, curve := curve} z := by
+  have kept := old.keep (z := z) fun i lo hi => by
+    by_cases fee : i < v 10+28
+    · exact same i (by omega)
+    exact hashes i (by omega) hi
   exact ⟨kept.spent, kept.remaining, kept.dispatched, kept.hashCalls, kept.hashBlocks⟩
 
 theorem MachineUpdate.kept (same : MachineUpdate v z m)
