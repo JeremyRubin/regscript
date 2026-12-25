@@ -23,7 +23,7 @@ private theorem indexEq (row : SourceOp.Row domain m pool arena b first n) (live
   have add : rv.addWord f first = first+f := by
     change sx 32 ((f+first)%2^32) = _
     rw [Nat.mod_eq_of_lt (by omega), sx, if_pos (by omega), Nat.add_comm]
-  have h := SourceOp.wrapped.index row.cursor (Nat.lt_of_lt_of_le live row.live) row.small
+  have h := SourceOp.wrapped.index row.cursor (Nat.le_trans (Nat.le_of_lt live) row.live) row.small
   rw [SourceOp.wrapped, show rv.signed 32 first = first from if_pos (by omega),
     show rv.signed 32 b.capacity = b.capacity from if_pos (by omega), add] at h
   exact h

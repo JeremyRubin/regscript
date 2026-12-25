@@ -54,11 +54,6 @@ theorem Cells.read (cells : Cells domain m (v 10) (v 12) row arena lengths bank 
   rw [List.getElem?_eq_getElem live]
   exact code.read image hit abi fields cells.data live stored
 
-theorem rowOffset (small : id < 8) (room : pool+1592 ≤ 2^64) :
-    rv.plus pool (rv.minus (rv.left id 5) (rv.left id 3)) = pool+24 * id := by
-  simp only [rv, add, sub, slli, Nat.shiftLeft_eq]
-  omega
-
 private theorem invert (small : age < 2^64) : rv.xor age (2^64-1) = 2^64-1-age := by
   have eq := congrArg BitVec.toNat (BitVec.xor_allOnes (x := BitVec.ofNatLT age small))
   rw [BitVec.toNat_xor, BitVec.toNat_allOnes, BitVec.toNat_not, BitVec.toNat_ofNatLT] at eq

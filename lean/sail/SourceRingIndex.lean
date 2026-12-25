@@ -2,7 +2,7 @@ import SourceSlotCode
 import RegScript.Deque
 
 /-! The compiled wrap uses an unsigned comparison and a mask.
-  Both inputs address live positions, so one subtraction suffices. -/
+  An offset up to and including capacity needs one subtraction. -/
 namespace RegScript.RV64.SailProof.SourceOp
 
 noncomputable section
@@ -16,12 +16,17 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
 variable {width : Nat}
 variable {id mode count age first capacity stride lengths arena forward offset : Nat}
 
+theorem rowOffset (small : id < 64) (room : pool+1592 ≤ 2^64) :
+    rv.plus pool (rv.minus (rv.left id 5) (rv.left id 3)) = pool+24 * id := by
+  simp only [rv, add, sub, slli, Nat.shiftLeft_eq]
+  omega
+
 def wrapped (op : Alu) (first forward capacity : Nat) :=
   let i := op.addWord forward (op.signed 32 first)
   let n := op.signed 32 capacity
   op.subWord i (op.mask (op.plus (op.ltU i n) (2^64-1)) n)
 
-theorem wrapped.index (h : first < capacity) (live : forward < capacity)
+theorem wrapped.index (h : first < capacity) (live : forward ≤ capacity)
     (small : capacity ≤ 520000) :
     wrapped rv first forward capacity = Deque.index first forward capacity := by
   have sign : rv.signed 32 first = first := if_pos (by omega)

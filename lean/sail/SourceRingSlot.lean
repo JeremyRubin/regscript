@@ -63,7 +63,7 @@ theorem Lookup.located (fields : Lookup v w row arena lengths forward)
   have pos := wrapped.small data.cursor valid
   obtain ⟨small, bound⟩ := data.slot pos
   obtain ⟨i, base, pointer⟩ := calculation rv w b first
-  rw [fields.index, wrapped.index data.cursor valid data.small] at i
+  rw [fields.index, wrapped.index data.cursor (Nat.le_of_lt valid) data.small] at i
   rw [fields.base, show rv.plus arena b.offset = arena+b.offset from Nat.mod_eq_of_lt data.base] at base
   rw [base, i, slotOffset _ _ small] at pointer
   obtain ⟨saved, stride, physical, dest, descriptor, table⟩ := rowValues rv w b first

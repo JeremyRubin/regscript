@@ -63,7 +63,7 @@ private theorem ringIndex (fields : Checked domain v w pc m pool ptr len count l
   have add : rv.addWord (rv.signed 32 first) count = rv.addWord count (rv.signed 32 first) := by
     simp only [rv, addw, Nat.add_comm count]
   simp [ring, metadata, put, fields.countEq, add]
-  exact SourceOp.wrapped.index data.cursor space data.small
+  exact SourceOp.wrapped.index data.cursor (Nat.le_of_lt space) data.small
 
 private theorem keptRegs (op : Alu) (w : Registers) (b : ReleaseDirectory.Bank) (arena first : Nat) :
     let t := metadata op w arena b.offset first b.capacity b.stride
