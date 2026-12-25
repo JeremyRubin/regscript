@@ -29,13 +29,15 @@ system has already chosen RIPEMD-160 or SHA-1 for its commitment.
 ## Specification
 
 Apply the base RegScript rules after authenticating the extension leaf.
-This leaf assigns the following three hexadecimal headers to hash
-instructions. In the base leaf those headers are `SUCCESS` markers.
+This leaf assigns two hexadecimal headers to hash instructions.
+In the base leaf both headers are `SUCCESS` markers.
 The base scanner stops at the header, before reading a selector.
 A verifier must select the rules for the authenticated leaf before
 scanning any routine or main program.
-At each instruction boundary, including in routines, scan the two-byte
-header and one scalar source selector.
+
+On the extension leaf, scan each assigned two-byte header and one
+scalar source selector. The header `bD 0f` remains a `SUCCESS` marker
+for every destination on both leaves.
 
 To execute the instruction, read the selected string of `L` bytes, with
 `L` in 0 through 520. Debit the work and write the 20 digest bytes in
@@ -46,21 +48,39 @@ destination, and failure rules.
 [RIPEMD-160 specification](https://homes.esat.kuleuven.be/~bosselae/ripemd160.html) ·
 [SHA-1 and SHA-256 specification](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)
 
-| Encoding | Instruction | Result | Additional work units |
+| Encoding | Instruction | Result | Additional ticks |
 | --- | --- | --- | --- |
-| `bD 10 a` | `RIPEMD160 a` | RIPEMD-160 of `a` | `1 + B(L) + ceil(B(L)/4)` |
-| `bD 0d a` | `SHA1 a` | SHA-1 of `a` | `1 + B(L)` |
-| `bD 0f a` | `HASH160 a` | RIPEMD-160 of the 32 raw bytes of SHA-256 of `a` | `1 + B(L) + 1 + B(32) + 1` |
+| `bD 10 a` | `RIPEMD160 D a` | RIPEMD-160 of `a` | `1 + B(L) + ceil(B(L)/4)` |
+| `bD 0d a` | `SHA1 D a` | SHA-1 of `a` | `1 + B(L)` |
 
 Here `B(L) = ceil((L + 9)/64)` counts padded compression blocks.
-Add the base dispatch unit. For an empty operand
-selected with `20` and a register destination, the total charges are 4,
-3 and 6 units respectively. [Base work accounting](register-script.md#work-accounting)
+Add one tick for dispatch. For the empty operand selected with `20`
+and a register destination, RIPEMD160 costs four ticks and SHA1
+costs three ticks. [Base work accounting](register-script.md#work-accounting)
+
+### Checking a Bitcoin HASH160 commitment
+
+Use the base [`HASH` instruction](register-script.md#op-hash) to
+produce all 32 bytes of SHA256. Feed those raw bytes directly into
+RIPEMD160. For example, with the public key in `r1` and the result
+in `r0`, the extension program can use the following two instructions.
+
+```text
+HASH r0 32 r1;
+RIPEMD160 r0 r0;
+```
+
+The encoding is `10 3f 01 b0 10 00`. Reusing `r0` for both results
+keeps `r1` intact. For one register input of length `L` the first
+instruction costs `1 + U(1) + U(1) + B(L) + U(1)` ticks, including
+dispatch and vector traversal. The second costs four ticks because
+`B(32) = 1`. For a 33-byte public key the pair costs nine ticks,
+excluding program admission and any subsequent comparison.
 
 ## Rationale
 
 **Commitment size.** New protocols can already commit to the first 20
-bytes of SHA-256 with `HASH 20`. Both choices save 12 bytes per digest
+bytes of SHA-256 with `HASH r0 20 r1;`. Both choices save 12 bytes per digest
 relative to a full SHA-256 commitment. They yield different bytes, so
 only the original algorithm can verify an existing commitment. An ideal
 160-bit digest offers about 80 bits of generic collision resistance.
@@ -81,28 +101,26 @@ across implementations and CPUs, including HASH160's fixed 32-byte
 second stage. These timings cover the digest service alone.
 [Benchmark and samples](studies/normalized-ops/README.md#capacity-and-digest-cost)
 
-**Which instructions merit inclusion?** A demonstrated HASH160 use case
-could justify exposing only the composed operation. Conversely, if
-direct RIPEMD-160 is needed, a program can compose it with base SHA-256
-in two instructions. The dedicated HASH160 form saves one dispatch and
-keeps the intermediate digest inside the instruction. Direct SHA-1 needs
-its own interoperability case. Each extra primitive adds a consensus
-dependency, test vectors and a work price for validators to maintain.
-The base leaf already covers fresh hashlocks, short key commitments and
-double SHA-256.
+**Why compose HASH160?** A dedicated instruction would save three
+program bytes and one dispatch for a scalar input. Composition reuses
+the existing work prices and the destination register. It also keeps
+one fewer opcode in the scanner, interpreter and proofs. Direct SHA-1
+needs its own interoperability case.
 
 ## Test vectors
 
 Each main fragment writes a digest to `r0` in the proposed extension
 leaf. Prefix it with `00` for an empty directory,
 and supply an empty witness stream. With input `abc`, first load `r0`
-with `20 03 61 62 63`, then select it with `00` in place of `20`.
+with `20 03 61 62 63`, then replace the source selector `20` with `00`.
+The last row checks the composition. Its second instruction always
+reads the full digest from `r0`.
 
 | Main for empty input | Digest of empty input | Digest of ASCII `abc` |
 | --- | --- | --- |
 | `b0 10 20` | `9c1185a5c5e9fc54612808977ee8f548b2258d31` | `8eb208f7e05d987a9b044a8e98c6b087f15a0bfc` |
 | `b0 0d 20` | `da39a3ee5e6b4b0d3255bfef95601890afd80709` | `a9993e364706816aba3e25717850c26c9cd0d89d` |
-| `b0 0f 20` | `b472a266d0bd89c13706a4132ccfb16f7c3b9fcb` | `bb1be98c142444d7a56aa3981c3942a978e4dc33` |
+| `10 3f 20 b0 10 00` | `b472a266d0bd89c13706a4132ccfb16f7c3b9fcb` | `bb1be98c142444d7a56aa3981c3942a978e4dc33` |
 
 ## Backward compatibility and deployment
 

@@ -42,7 +42,7 @@ describe what wallets and signers can do with those rules.
 | Draft | Layer | What it specifies |
 | --- | --- | --- |
 | [Register Script curve instructions](register-curves.md) | Consensus (soft fork) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORR` checks an x-only signature over a 32-byte message. |
-| [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Consensus (soft fork) | Optional leaf for verifying existing RIPEMD-160, SHA-1 and Bitcoin HASH160 commitments |
+| [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Consensus (soft fork) | Optional leaf for RIPEMD-160 and SHA-1, with Bitcoin HASH160 composed from SHA256 and RIPEMD-160 |
 | [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | Applications | A 182-byte program that checks a standard signature on the transaction digest |
 | [Certified subtree directory](compact-slh-signatures.md) | Applications | Save 416 signature bytes per spend by enrolling 512 subtrees before funding |
 | [Compact one-time Winternitz](one-time-wots.md) | Applications | A 577-byte witness with a key the wallet retires before signing |
