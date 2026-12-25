@@ -51,7 +51,7 @@ theorem SlotCode.declared (code : SlotCode (loadLinked text 0) source)
   rw [if_neg variableWidth] at ready
   exact ⟨_, saved, fields.dest, fields.pointer, ready⟩
 
-private theorem little (m : RAM) (p : Nat) :
+theorem joinedLength (m : RAM) (p : Nat) :
     rv.join (rv.left (readLE m 1 (p+1)) 8) (readLE m 1 p) = readLE m 2 p := by
   have lo : readLE m 1 p < 256 := read_fits m 1 _
   have hi : readLE m 1 (p+1) < 256 := read_fits m 1 _
@@ -76,7 +76,7 @@ theorem SlotCode.prefixed (code : SlotCode (loadLinked text 0) source)
     iterate 5 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
     exact saved
   refine ⟨fuel+5, u, kept, dest, show rv.plus (w 11) 2 = p+2 by rw [ptr]; exact Nat.mod_eq_of_lt (by omega),
-    (little m p).trans size, ?_⟩
+    (joinedLength m p).trans size, ?_⟩
   apply hit.then_segment image (by decide)
   rw [code.variable_, ptr, show rv.plus p 1 = p+1 from Nat.mod_eq_of_lt (by omega),
     show rv.plus p 0 = p from Nat.mod_eq_of_lt (by omega)]

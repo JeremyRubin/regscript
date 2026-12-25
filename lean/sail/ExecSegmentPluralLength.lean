@@ -1,3 +1,4 @@
+import SourceSlotWidth
 import ExecSegmentPluralSlot
 
 /-! The payload can have a separate length table, fixed width,
@@ -42,16 +43,6 @@ private theorem PluralCode.external (code : PluralCode (loadLinked text 0) start
     show rv.plus (lengths+2*k) 0 = lengths+2*k from Nat.mod_eq_of_lt (by omega)]
   exact Link.Reaches.load mapped size (Link.Reaches.tail _ _ _ _)
 
-private theorem little (a : RAM) (p : Nat) :
-    rv.join (rv.left (readLE a 1 (p+1)) 8) (readLE a 1 p) = readLE a 2 p := by
-  have lo : readLE a 1 p < 256 := read_fits a 1 _
-  have hi : readLE a 1 (p+1) < 256 := read_fits a 1 _
-  have fits : readLE a 1 (p+1) <<< 8 < 2^64 := by rw [Nat.shiftLeft_eq]; omega
-  change ((readLE a 1 (p+1) <<< 8) % 2^64 ||| readLE a 1 p) = _
-  rw [Nat.mod_eq_of_lt fits, ← Nat.shiftLeft_add_eq_or_of_lt (i := 8) lo, Nat.shiftLeft_eq]
-  simp only [readLE]
-  omega
-
 private theorem PluralCode.inlineSize (code : PluralCode (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+127) w a)
     (c : Cursor domain v w pc a i n pool lengths b first f j)
@@ -67,7 +58,7 @@ private theorem PluralCode.inlineSize (code : PluralCode (loadLinked text 0) sta
     change rv.plus (w 5) 2 = _
     rw [ptr]
     exact Nat.mod_eq_of_lt room
-  refine ⟨fuel+6, _, current, out, (little a p).trans size, ?_⟩
+  refine ⟨fuel+6, _, current, out, (SourceOp.joinedLength a p).trans size, ?_⟩
   apply hit.then_segment image (by decide)
   rw [code.prefixed, ptr, show rv.plus p 1 = p+1 from Nat.mod_eq_of_lt (by omega),
     show rv.plus p 0 = p from Nat.mod_eq_of_lt (by omega)]
