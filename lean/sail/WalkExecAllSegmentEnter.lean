@@ -18,34 +18,37 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t r u v : Registers}
   {b count : UInt8} {work : Work} {calls : UInt32} {tags rest : Bytes}
   {policy writer cell take reader : Nat} {sites : BaseSites} {site : BatchId.Site}
 
-/-- The base frame ends 80 bytes below the walker. The segment frame
-    takes another 112 bytes below the 1648-byte base frame. -/
-private theorem segmentStack {depth pc : Nat}
-    (top : v 2+1728 = e.v 2) (room : depth+64 ≤ e.v 2)
-    (mapped : Mapped e.domain (depth+64-256) (e.v 2-(depth+64)))
-    (fits : ∀ i, v i < 2^64) (link : v 1 = address pc)
-    (deep : 1840 ≤ depth) :
-    SegmentOp.Stack e.domain v pc ∧
-    ∀ j, j < e.v 2-depth ∨ e.v 2 ≤ j → SegmentOp.saved v a j = a j := by
-  have space : 112 ≤ v 2 := by omega
-  refine ⟨⟨fits, link, space, ?_⟩, ?_⟩
-  · intro j lo hi
-    unfold SegmentOp.base at lo hi
-    exact mapped j (by omega) (by omega)
-  intro j away
-  exact SegmentOp.saved.keep space (by unfold SegmentOp.base; omega)
-
-private theorem segmentSaved {len : Nat}
-    (top : v 2+1728 = e.v 2) (room : 112 ≤ v 2) (rd : u 11 = e.v 2+10088) :
-    SegmentSaved e v (SegmentOp.saved v
-      (OperandReader.advance (u 11) len (count::(tags++rest)) 1 m)) m := by
-  intro j region
-  exact (SegmentOp.saved.keep room (by unfold SegmentOp.base; omega)).trans
-    (store_outside _ _ _ _ _ (by omega))
-
 variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
 
 include handler
+
+/-- Both the base and hash handlers call the same segment loop. The
+    stack pointer determines which caller bytes have to survive. -/
+theorem BaseHandler.segmentFrame {pc : Nat}
+    (layout : SegmentOp.Layout (loadLinked e.text 0) start)
+    (ready : WriteState e lengths storage k pos rest st m work calls cursor)
+    (args : SegmentArgs e v) (top : v 2+256 ≤ e.v 2)
+    (fits : ∀ i, v i < 2^64) (link : v 1 = address pc)
+    (saved : SegmentSaved e v m a)
+    (hit : Link.AtPC e.text e.domain s fuel start v m) :
+    let h := SegmentOp.saved v m
+    SegmentState e v lengths storage k pos rest st h a work calls cursor [] ∧
+    SegmentOp.Frame e.domain v (put v 2 (SegmentOp.base v)) pc h ∧
+    Link.AtPC e.text e.domain s (fuel+14) (start+14) (put v 2 (SegmentOp.base v)) h := by
+  have := handler.space.room
+  have below := args.stack
+  unfold SegmentOp.base at below
+  have stack : SegmentOp.Stack e.domain v pc :=
+    ⟨fits, link, by omega, fun j lo hi => handler.space.mapped j
+      (by unfold SegmentOp.base at lo; omega) (by unfold SegmentOp.base at hi; omega)⟩
+  have same (i : Nat) (outside : i < e.v 2-writerDepth ∨ v 2 ≤ i) :
+      SegmentOp.saved v m i = m i :=
+    SegmentOp.saved.keep stack.room (by unfold SegmentOp.base; omega)
+  obtain ⟨step, frame⟩ := layout.enter handler.move.image hit stack
+  have current := ready.scratch handler.ctrl.entry handler.space handler.arena handler.origin
+    (z := SegmentOp.saved v m) (fun i away => same i (by omega))
+  exact ⟨⟨current, fun j r => (same j (by omega)).trans (saved j r),
+    by decide, SegmentOp.Descriptors.nil⟩, frame, step⟩
 
 private theorem dispatched
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b ((count::tags)++rest)
@@ -96,13 +99,12 @@ theorem BaseHandler.segmentEnter
     all_goals try unfold SegmentOp.base
     all_goals omega
   have advanced := ready.segmentAdvance handler rd
-  obtain ⟨stack, same⟩ := segmentStack (depth := writerDepth) (v := v)
-    (a := OperandReader.advance (u 11) (pos+1+(count::(tags++rest)).length) (count::(tags++rest)) 1 m)
-    top handler.space.room handler.space.mapped fits (link.trans invoke.link) (by decide)
-  obtain ⟨step, frame⟩ := layout.enter handler.move.image entered stack
-  have current := advanced.scratch handler.ctrl.entry handler.space handler.arena handler.origin same
-  exact ⟨v, _, _, held, size, call, ⟨current, segmentSaved top stack.room rd, by decide,
-    SegmentOp.Descriptors.nil⟩, frame, step⟩
+  have kept : SegmentSaved e v
+      (OperandReader.advance (u 11) (pos+1+(count::(tags++rest)).length) (count::(tags++rest)) 1 m)
+      m := fun j region => store_outside _ _ _ _ _ (by omega)
+  obtain ⟨current, frame, step⟩ := handler.segmentFrame layout advanced call.toSegmentArgs
+    (by omega) fits (link.trans invoke.link) kept entered
+  exact ⟨v, _, _, held, size, call, current, frame, step⟩
 
 end
 
