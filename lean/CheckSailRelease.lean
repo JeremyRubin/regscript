@@ -437,8 +437,8 @@ theorem releaseTimelock (host : ReleaseMachine.Host) (dir : ReleaseControl.Direc
     exact TimelockEffects.store host.context ords.head? _ sel st clean (by decide)
 
 open WalkBatch.Preflight.Replay in
-/-- Local service steps share their two verdict functions with the
-    release interpreter. The caller supplies the installed entry points. -/
+/-- The installed table supplies the release transaction fields and
+    both host functions at each instruction boundary. -/
 theorem releaseServiceSteps {domain : Nat → Prop} {v caller : Registers}
     {pc owner workspace slots length lengths storage : Nat} {program : Bytes}
     {dir : ReleaseControl.Directory} {initial : RAM} {work : CSource.Charge.Work}
@@ -453,7 +453,7 @@ theorem releaseServiceSteps {domain : Nat → Prop} {v caller : Registers}
   exact env.serviceSteps (svc := ⟨user,domainPC,schnorrPC,h.domain,h.schnorr⟩)
     (effects := (ReleaseInterpreter.effects h).located dir) (dir := dir) (defs := defs)
     (owner := owner) (length := length) (lengths := lengths) (storage := storage)
-    rfl (releaseCurve h dir) (releaseSchnorr h dir)
+    rfl (releaseCurve h dir) (releaseSchnorr h dir) (releaseTimelock h dir)
 
 open WalkBatch.Preflight.Replay in
 theorem releaseVerifyEqual (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :

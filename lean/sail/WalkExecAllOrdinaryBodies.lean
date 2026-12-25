@@ -14,7 +14,7 @@ open ReleaseBatch ReleaseControl CSource.ReleaseFrame
 
 variable {e : Main} {k : Scope} {pos : Nat} {b kind : UInt8} {ops rest : Bytes}
   {effects : ReleaseControl.Effects State} {defs : List Routine} {data : Payload}
-  {byte policy slice product bank route take reader : Nat} {sites : BaseSites} {l : BatchId.Site}
+  {byte policy slice product bank route : Nat} {sites : BaseSites}
 
 def PackedBody (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (route pc : Nat) (k : Scope) (pos : Nat) (b kind : UInt8)
@@ -35,14 +35,6 @@ structure SliceBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effe
     ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest) →
     PackedBody e data effects defs 286 sites.slice k pos b kind ops rest
 
-structure OrdinaryBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
-    (defs : List Routine) (sites : BaseSites) (policyPC : Nat) : Prop where
-  base : BaseBodies e data effects defs sites
-  effect : ∀ {k pos b kind args rest}, handler b = 226 → Effect.handles b →
-    ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b → kind ≠ 35 →
-    ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
-    EffectBody e data effects defs policyPC k pos b kind args rest
-
 private theorem PackedBody.step
     (body : PackedBody e data effects defs route (packedHandler policy slice product bank route)
       k pos b kind ops rest)
@@ -58,11 +50,16 @@ private theorem PackedBody.step
     (fun eq => (ordinary eq).elim)
   exact body paid writes hit
 
-theorem OrdinaryBodies.other {svc : Link.Services}
-    (bodies : OrdinaryBodies e data effects defs sites policy)
+private theorem timelockKind (assigned : ReleaseEffectFields.kind b = some kind)
+    (verify : b ≠ 0x52) (reserved : ¬ IsReserved b) (curve : kind ≠ 35) :
+    kind = 17 ∨ kind = 18 ∨ kind = 28 ∨ kind = 29 := by
+  unfold ReleaseEffectFields.kind at assigned
+  split at assigned <;> simp_all [IsReserved]
+
+theorem BaseBodies.other {svc : Link.Services}
+    (bodies : BaseBodies e data effects defs sites)
     (known : LinkedBase e data effects defs sites)
     (slices : SliceBodies e data effects defs sites)
-    (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (links : BaseLinks e.text e.bytes e.addr e.start sites)
     (address : e.addr = 0x1b078)
     (packed : PackedCode e.text e.start byte policy sites.slice product bank)
@@ -71,20 +68,25 @@ theorem OrdinaryBodies.other {svc : Link.Services}
     (load : ∀ {k pos b args rest}, Effect.handles b → ReleaseEffectFields.kind b = some 35 →
       ReleaseEffectFields.frame 35 (args ++ rest) = some (.op args rest) →
       ServiceOrdinaryStep svc e data effects defs k pos b args rest)
+    (timelock : ∀ {k pos b kind sel rest}, Effect.handles b → ReleaseEffectFields.kind b = some kind →
+      (kind = 17 ∨ kind = 18 ∨ kind = 28 ∨ kind = 29) →
+      OrdinaryStep e data effects defs k pos b [sel] rest)
     (signature : ∀ {k pos} {b l r msg : UInt8} {rest}, b.toNat / 16 = 11 →
       ServiceOrdinaryStep svc e data effects defs k pos b [36,l,r,msg] rest) :
     OrdinaryOther svc e data effects defs := by
   constructor
   · intro k pos b args rest go fields
-    exact BaseStep.paid (bodies.base.step known slices.short links go) links.reads.toBaseDispatch entry
+    exact BaseStep.paid (bodies.step known slices.short links go) links.reads.toBaseDispatch entry
       (by have := space.room; omega) go fields
-  · intro k pos b kind args rest go family assigned verify reserved read
+  · intro k pos b kind args rest _ family assigned verify reserved read
     by_cases curve : kind = 35
     · subst kind
       exact load family assigned read
-    apply PaidStep.services
-    exact EffectBody.step (bodies.effect go family assigned verify reserved curve read)
-      control entry space family assigned
+    have which := timelockKind assigned verify reserved curve
+    unfold ReleaseEffectFields.frame at read
+    rw [if_pos curve] at read
+    obtain ⟨sel,rfl⟩ := List.length_eq_one_iff.mp (fixedWidth read)
+    exact PaidStep.services (timelock family assigned which)
   · intro k pos b kind form ops rest go family target tag read
     exact PackedBody.step (slices.extended go family target tag read) address packed entry space
       family target (by decide) (by decide)

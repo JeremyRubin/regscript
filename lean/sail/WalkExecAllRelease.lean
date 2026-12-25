@@ -108,11 +108,11 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
 /-- The remaining opcode bodies. Control flow, early exits, all MOVE
     destinations, READ, ARG, LOAD32, LOADCOMPACT, slices, JOIN_BITS,
     PACKCOMPACT, UNPACK, PACK, DIGITS, REDUCE, constants,
-    boolean, byte and arithmetic operations, products, VERIFY, VERIFY_EQUAL
-    LOADCURVE, BIP340SCHNORR and reserved effects are linked. -/
+    boolean, byte and arithmetic operations, products, VERIFY, VERIFY_EQUAL,
+    LOADCURVE, BIP340SCHNORR, timelocks and reserved effects are linked. -/
 structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
-  ordinary : OrdinaryBodies e (Cells e lengths storage) effects defs releaseBaseSites 6361
+  base : BaseBodies e (Cells e lengths storage) effects defs releaseBaseSites
   special : SpecialBodies e lengths storage effects defs batchId 3453
 
 abbrev releaseMain (domain : Nat → Prop) (v caller : Registers) (pc owner : Nat)
@@ -284,7 +284,7 @@ theorem Setup.core
   intro st s a z work' calls cursor w paid
   exact ConstantBody.step body exec_constant entry env.stack route family shape paid
 
-/-- The same installed table supplies both handlers at every cursor. -/
+/-- All effects that consult the verifier table share its original contents. -/
 structure ServiceSteps (e : Main) (svc : Link.Services) (ctx : VM.Context)
     (lengths storage : Nat)
     (effects : ReleaseControl.Effects State) (defs : List Routine) : Prop where
@@ -292,6 +292,10 @@ structure ServiceSteps (e : Main) (svc : Link.Services) (ctx : VM.Context)
     Effect.handles b → ReleaseEffectFields.kind b = some 35 →
     ReleaseEffectFields.frame 35 (args ++ rest) = some (.op args rest) →
     ServiceOrdinaryStep svc e (Cells e lengths storage) effects defs k pos b args rest
+  timelock : InstalledServices e svc ctx → ∀ {k pos b kind sel rest},
+    Effect.handles b → ReleaseEffectFields.kind b = some kind →
+    (kind = 17 ∨ kind = 18 ∨ kind = 28 ∨ kind = 29) →
+    OrdinaryStep e (Cells e lengths storage) effects defs k pos b [sel] rest
   signature : InstalledServices e svc ctx → ∀ {k pos} {b l r msg : UInt8} {rest},
     b.toNat/16 = 11 →
     ServiceOrdinaryStep svc e (Cells e lengths storage) effects defs k pos b [36,l,r,msg] rest
@@ -331,8 +335,9 @@ theorem Remaining.handlers
     resident meter copy push constants negate size pair byteOps arith products slices joinBits digits reads arg loads
     conversions reduction equal
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
-  · exact fun read => core.step (bodies.ordinary.other base sliceBodies linked.control releaseBaseLinks
-      rfl linked.packed entry env.stack (steps.load installed) (steps.signature installed)) read
+  · exact fun read => core.step (bodies.base.other base sliceBodies releaseBaseLinks
+      rfl linked.packed entry env.stack (steps.load installed) (steps.timelock installed)
+      (steps.signature installed)) read
   exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
 

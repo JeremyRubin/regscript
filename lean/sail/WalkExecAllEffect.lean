@@ -13,10 +13,9 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {k : Scope} {pos cursor : Nat} {b kind : UInt8} {bs args rest : Bytes}
+variable {e : Main} {k : Scope} {pos cursor : Nat} {b kind : UInt8} {bs : Bytes}
   {s : Cpu} {a z : RAM} {w : Registers} {work : Work} {calls : UInt32}
   {st : State} {inv : DataInvariant} {policy take reader : Nat} {l : BatchId.Site}
-  {effects : ReleaseControl.Effects State} {defs : List Routine} {data : Payload}
 
 def EffectEntry (e : Main) (policy : Nat) (k : Scope) (pos : Nat)
     (b kind : UInt8) (bs : Bytes) (s : Cpu) (w : Registers) (m : RAM)
@@ -56,25 +55,6 @@ theorem Paid.enterEffect
   exact ⟨effectRoute family, assigned, fuel, t, saved, call, call.stack entry space.toPolicySpace,
     state, ⟨by rw [rd]; exact abi.header, by omega, by omega, abi.program, input,
       by unfold PolicyOp.base; omega, by unfold PolicyOp.base; omega⟩, hit⟩
-
-def EffectBody (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
-    (defs : List Routine) (policy : Nat) (k : Scope) (pos : Nat) (b kind : UInt8)
-    (args rest : Bytes) :=
-  ∀ {st s a z work calls cursor w},
-    Paid e (invariant e data) k pos b (args ++ rest) st s a z work calls cursor w →
-    EffectEntry e policy k pos b kind (args ++ rest) s w z (Batch.unitCost work) (calls+1) →
-    Run (e.model (invariant e data) effects defs) s
-      (effects.ordinary k.ids pos b args (dispatchState st))
-      (e.live (invariant e data) k (pos+1+args.length) rest)
-
-theorem EffectBody.step (body : EffectBody e data effects defs policy k pos b kind args rest)
-    (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
-    (entry : DequeCaller e.domain e.v e.caller e.pc)
-    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (family : Effect.handles b) (assigned : ReleaseEffectFields.kind b = some kind) :
-    OrdinaryStep e data effects defs k pos b args rest := by
-  intro st s a z work calls cursor w paid
-  exact body paid (paid.enterEffect code entry space family assigned)
 
 end
 

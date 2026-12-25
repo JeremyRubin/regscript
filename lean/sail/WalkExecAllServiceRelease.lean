@@ -2,6 +2,10 @@ import WalkExecAllRelease
 import WalkExecAllServiceInitial
 import WalkExecAllCurve
 import WalkExecAllSchnorr
+import WalkExecAllTimelock
+import VerifierExecPolicyTimelockRead
+import VerifierExecPolicyTimelockAmount
+import VerifierExecPolicyTimelockCheck
 import VerifierExecPolicyCurveRead
 import VerifierExecPolicyCurveNamed
 import VerifierExecPolicyCurveExplicit
@@ -11,7 +15,7 @@ import VerifierExecPolicySchnorrPrice
 import VerifierExecPolicySchnorrCall
 import VerifierExecPolicySchnorrReturn
 
-/-! Bind both local service steps to the same release image,
+/-! Bind the operations that read the verifier table to the same release image,
   dispatch tables and writer as the ordinary proof. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
@@ -30,7 +34,8 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
 theorem Setup.serviceSteps
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
-    (curve : CurveEffects svc.domain effects) (signature : SchnorrEffects svc.schnorr effects) :
+    (curve : CurveEffects svc.domain effects) (signature : SchnorrEffects svc.schnorr effects)
+    (locks : TimelockEffects ctx effects) :
     ServiceSteps (releaseMain domain v caller pc owner program dir workspace width length initial work)
       svc ctx lengths storage effects defs := by
   obtain ⟨base,step⟩ := env.handlers (owner := owner) (dir := dir) (length := length)
@@ -41,6 +46,9 @@ theorem Setup.serviceSteps
     exact base.loadCurve policy_curve_read policy_curve_named policy_curve_explicit take_leaf
       env.input.nonnull env.apart.wire curve assigned framed paid entered
       (paid.before.services installed)
+  · intro installed k pos b kind sel rest family assigned which
+    exact base.timelock policy_timelock_read policy_timelock_amount policy_timelock_check
+      installed locks family assigned which
   intro installed k pos b l r msg rest family st s a z budget calls cursor w paid
   have code : PolicyOp.Schnorr.Code Verifier.code 6361 7620 :=
     ⟨policy_schnorr_lengths, policy_schnorr_price, policy_schnorr_call, policy_schnorr_return,
