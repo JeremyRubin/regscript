@@ -31,6 +31,35 @@ variable {value : List UInt8} {values : List (List UInt8)}
 open ReleaseBatch
 variable {file : Register → Bytes} {i j src : Nat} {flag : Bool}
 
+/-- The argument loader and the opcode writer enter the same cell
+    routine at different stack depths. Its spills must remain separate
+    from the resident cells and below the shadow array. -/
+structure CellArea (v t : Registers) (workspace width : Nat) : Prop where
+  room : 64 ≤ t 2
+  top : t 2 ≤ v 2
+  away : workspace+(4080+15*width) ≤ CellWrite.base t ∨ v 2+22576 ≤ workspace
+
+theorem Writer.cellArea (visit : Writer v w) (space : RegisterSpace domain v workspace width)
+    (sp : t 2+176 = w 2) : CellArea v t workspace width := by
+  have := visit.stack
+  have := visit.low
+  have := space.room
+  have away := space.away
+  unfold OutsideWrite at away
+  exact ⟨by omega, by omega, by unfold CellWrite.base; omega⟩
+
+theorem CellArea.maskEq (area : CellArea v t workspace width)
+    (small : index < 15) (bound : n ≤ 520) (fits : ordinarySlot v m index → n ≤ width) :
+    readLE (registerRAM v t m workspace width index p n) 2 (v 2+10056) =
+      readLE m 2 (v 2+10056) := by
+  have := area.top
+  have away := area.away
+  unfold CellWrite.base at away
+  apply read_same
+  intro k lo hi
+  exact registerRAM.keep small bound fits area.room (.inr (by omega)) (by omega)
+    (by omega) (by omega) (by omega)
+
 private theorem stride (ne : i ≠ index) :
     width * i + width ≤ width * index ∨ width * index + width ≤ width * i := by
   rw [← Nat.mul_succ, ← Nat.mul_succ]
@@ -38,8 +67,7 @@ private theorem stride (ne : i ≠ index) :
   · exact .inl (Nat.mul_le_mul_left width lt)
   exact .inr (Nat.mul_le_mul_left width gt)
 
-private theorem keepByte (visit : Writer v w) (space : RegisterSpace domain v workspace width)
-    (sp : t 2+176 = w 2) (small : index < 15) (bound : n ≤ 520)
+private theorem keepByte (area : CellArea v t workspace width) (small : index < 15) (bound : n ≤ 520)
     (fits : ordinarySlot v m index → n ≤ width)
     (k : Nat) (loc : (v 2+10560 ≤ k ∧ k < v 2+18390) ∨
       (workspace+2016 ≤ k ∧ k < workspace+4080+15*width))
@@ -48,11 +76,10 @@ private theorem keepByte (visit : Writer v w) (space : RegisterSpace domain v wo
     (shadow : k < v 2+10560+2 * index ∨ v 2+10560+2 * index+2 ≤ k)
     (data : k < v 2+10590+520 * index ∨ v 2+10590+520 * index+520 ≤ k) :
     registerRAM v t m workspace width index p n k = m k := by
-  have := visit.stack
-  have := visit.low
-  have := space.room
-  have away := space.away
-  unfold OutsideWrite at away
+  have := area.room
+  have := area.top
+  have away := area.away
+  unfold CellWrite.base at away
   have saved : CellWrite.saved t m k = m k :=
     CellWrite.saved.keep (by omega) (by unfold CellWrite.base; omega)
   unfold registerRAM
@@ -64,32 +91,30 @@ private theorem keepByte (visit : Writer v w) (space : RegisterSpace domain v wo
     (by unfold poolBase; omega), saved]
 
 theorem SlotValue.other (slot : SlotValue v m workspace width i flag value)
-    (visit : Writer v w) (space : RegisterSpace domain v workspace width)
-    (sp : t 2+176 = w 2) (small : index < 15) (bound : n ≤ 520)
+    (area : CellArea v t workspace width) (small : index < 15) (bound : n ≤ 520)
     (fits : ordinarySlot v m index → n ≤ width) (valid : i < 15) (ne : i ≠ index) :
     SlotValue v (registerRAM v t m workspace width index p n) workspace width i flag value := by
   have separation := stride (width := width) ne
   have := CellWrite.residentBound (width := width) small
   have := CellWrite.residentBound (width := width) valid
-  have away := space.away
-  unfold OutsideWrite at away
+  have away := area.away
+  unfold CellWrite.base at away
+  have := area.top
   have size := slot.fits
   cases flag <;> apply slot.keep <;> intro k lo hi <;>
     simp only [regLength, regBytes, CellWrite.payload, CellWrite.residentPtr,
       Bool.false_eq_true, ↓reduceIte] at lo hi size <;>
-    exact keepByte visit space sp small bound fits k (by omega) (by omega) (by omega)
+    exact keepByte area small bound fits k (by omega) (by omega) (by omega)
       (by omega) (by omega)
 
-theorem Writer.dirtyAfter (visit : Writer v w) (space : RegisterSpace domain v workspace width)
-    (sp : t 2+176 = w 2) (small : index < 15) (bound : n ≤ 520)
+theorem CellArea.dirtyAfter (area : CellArea v t workspace width) (small : index < 15) (bound : n ≤ 520)
     (fits : ordinarySlot v m index → n ≤ width) :
     dirtyBit v (registerRAM v t m workspace width index p n) i =
       if ordinarySlot v m index then dirtyBit v m i else dirtyBit v m i || decide (i = index) := by
-  have := visit.low
-  have := visit.stack
-  have := space.room
-  have away := space.away
-  unfold OutsideWrite at away
+  have := area.room
+  have := area.top
+  have away := area.away
+  unfold CellWrite.base at away
   unfold dirtyBit registerRAM
   split
   · rename_i ordinary

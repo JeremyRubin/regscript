@@ -59,26 +59,19 @@ theorem ArgSaved.charge
   have := space.machine
   exact .keep (fun i region => receipt_outside _ _ _ _ (by omega))
 
-theorem ArgSaved.write
-    (visit : Writer e.v w) (entry : DequeCaller e.domain e.v e.caller e.pc)
-    (space : RegisterSpace e.domain e.v e.workspace e.width)
-    (sp : t 2+176 = w 2) (small : index < 15) (bound : n ≤ 520)
+theorem ArgSaved.cell
+    (area : CellArea e.v t e.workspace e.width) (small : index < 15) (bound : n ≤ 520)
     (fits : ordinarySlot e.v m index → n ≤ e.width) :
     ArgSaved e (registerRAM e.v t m e.workspace e.width index src n) m := by
-  have writes := ArgWrites.write (p := src) (workspace := e.workspace)
-    visit space.toWriteSpace sp small bound fits
-  have := visit.stack
-  have := visit.low
-  have := space.room
-  have away := space.away
-  unfold OutsideWrite at away
-  have mask : readLE (registerRAM e.v t m e.workspace e.width index src n) 2 (e.v 2+10056) =
-      readLE m 2 (e.v 2+10056) := read_same _ _ fun i lo hi =>
-    writes.localByte visit entry space i (by omega) (by omega) (by omega) (by omega) (by omega)
+  have := area.room
+  have := area.top
+  have away := area.away
+  unfold CellWrite.base at away
+  have mask := area.maskEq (p := src) small bound fits
   by_cases ordinary : ordinarySlot e.v m index
   · refine ⟨mask, ?_⟩
     intro r xs special val
-    exact val.other visit space sp small bound fits r.isLt (by rintro rfl; contradiction)
+    exact val.other area small bound fits r.isLt (by rintro rfl; contradiction)
   apply ArgSaved.resident mask
   intro i loc
   rw [registerRAM, if_neg ordinary]
@@ -86,6 +79,14 @@ theorem ArgSaved.write
   rw [CellWrite.shadowRAM.keep (by unfold CellWrite.payload; omega) (by omega)
     (by unfold poolBase; omega)]
   exact CellWrite.saved.keep (by omega) (by unfold CellWrite.base; omega)
+
+theorem ArgSaved.write
+    (visit : Writer e.v w) (_entry : DequeCaller e.domain e.v e.caller e.pc)
+    (space : RegisterSpace e.domain e.v e.workspace e.width)
+    (sp : t 2+176 = w 2) (small : index < 15) (bound : n ≤ 520)
+    (fits : ordinarySlot e.v m index → n ≤ e.width) :
+    ArgSaved e (registerRAM e.v t m e.workspace e.width index src n) m := by
+  exact ArgSaved.cell (visit.cellArea space sp) small bound fits
 
 end
 

@@ -42,20 +42,19 @@ theorem LiteralAt.saved (input : LiteralAt m src value) (source : WriteSource do
   unfold OutsideWrite at away
   exact CellWrite.saved.keep (by omega) (by unfold CellWrite.base; omega)
 
-theorem RegisterView.updated (view : RegisterView v m workspace width file)
-    (visit : Writer v w) (entry : DequeCaller domain v caller pc)
-    (space : RegisterSpace domain v workspace width) (sp : t 2+176 = w 2)
-    (input : LiteralAt m src value) (source : WriteSource domain v src value.length)
+theorem RegisterView.cellWrite (view : RegisterView v m workspace width file)
+    (area : CellArea v t workspace width) (copied : LiteralAt (CellWrite.saved t m) src value)
     (small : index < 15) (bound : value.length ≤ 520)
     (fits : ordinarySlot v m index → value.length ≤ width) :
     RegisterView v (registerRAM v t m workspace width index src value.length) workspace width
       (fun r => if r.val = index then value else file r) := by
-  have writes := ArgWrites.write (workspace := workspace) (p := src)
-    visit space.toWriteSpace sp small bound fits
-  have dirtyEq := fun i => visit.dirtyAfter (p := src) (i := i) space sp small bound fits
+  have mask := area.maskEq (p := src) small bound fits
+  have dirtyEq := fun i => area.dirtyAfter (p := src) (i := i) small bound fits
   constructor
   · intro r ordinary
-    have old := (writes.slot visit entry space).mp ordinary
+    have old : ordinarySlot v m r.val := by
+      unfold ordinarySlot at ordinary
+      rwa [mask] at ordinary
     rw [dirtyEq, view.clean r old]
     split
     · rfl
@@ -67,7 +66,6 @@ theorem RegisterView.updated (view : RegisterView v m workspace width file)
   by_cases dst : r.val = index
   · subst index
     rw [if_pos rfl]
-    have copied := input.saved source visit space.toWriteSpace sp
     by_cases localSlot : ordinarySlot v m r.val
     · rw [if_pos localSlot, view.clean r localSlot, registerRAM, if_pos localSlot]
       refine ⟨fits localSlot, CellWrite.residentRAM.length bound, copied.copy ?_⟩
@@ -83,8 +81,19 @@ theorem RegisterView.updated (view : RegisterView v m workspace width file)
     exact ⟨bound, CellWrite.shadowRAM.length small bound apart,
       copied.copy (CellWrite.shadowRAM.bytes small bound apart)⟩
   rw [if_neg dst]
-  have same := (view.live r).other (p := src) visit space sp small bound fits r.isLt dst
+  have same := (view.live r).other (p := src) area small bound fits r.isLt dst
   simpa [dst] using same
+
+theorem RegisterView.updated (view : RegisterView v m workspace width file)
+    (visit : Writer v w) (_entry : DequeCaller domain v caller pc)
+    (space : RegisterSpace domain v workspace width) (sp : t 2+176 = w 2)
+    (input : LiteralAt m src value) (source : WriteSource domain v src value.length)
+    (small : index < 15) (bound : value.length ≤ 520)
+    (fits : ordinarySlot v m index → value.length ≤ width) :
+    RegisterView v (registerRAM v t m workspace width index src value.length) workspace width
+      (fun r => if r.val = index then value else file r) := by
+  exact view.cellWrite (visit.cellArea space sp) (input.saved source visit space.toWriteSpace sp)
+    small bound fits
 
 end Preflight
 
