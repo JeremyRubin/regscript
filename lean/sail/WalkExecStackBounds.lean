@@ -9,8 +9,8 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
--- walk_step and rs_base_op, the deepest caller of rs_write_value.
-scoped notation "writerDepth" => (80 + 1648 : Nat)
+-- JOIN_BITS reaches rs_write_value via walk_step, rs_base_op and write_uint.
+scoped notation "writerDepth" => (80 + 1648 + 16 : Nat)
 -- write_cell spills 64 bytes and deque_push spills 16.
 scoped notation "execStackDepth" => (writerDepth + 64 : Nat)
 -- verify_input also allocates the deque frame above walk_step.

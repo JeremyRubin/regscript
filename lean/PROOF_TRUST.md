@@ -207,7 +207,7 @@ The following paths have proofs of execution for their stated inputs.
   must avoid the balance, stack, program, read-only data and the whole
   workspace, including resident bank storage. The workspace end
   pointer must fit in 64 bits. The public layout reserves
-  [24,368 bytes below the input frame](sail/WalkExecStackBounds.lean).
+  [24,384 bytes below the input frame](sail/WalkExecStackBounds.lean).
   Linked constants may lie on
   either side of the stack and caller state. Overflow cleanup and
   external providers remain open.
@@ -238,8 +238,8 @@ The following paths have proofs of execution for their stated inputs.
   conditional route to the public comparison. `LinkedBodies` requires
   520-byte register cells and supplies the missing handler proofs.
   The shared layout maps the full 1,648-byte base frame below the
-  80-byte walker frame, plus 64 bytes for the cell writer. This
-  supplies the base stack bound independently of opcode coverage.
+  80-byte walker frame, plus 16 bytes for `write_uint` and 64 for the
+  cell writer. The base stack bound follows from this layout.
   [Main induction](sail/WalkExecAllRange.lean) covers every scanned
   frame and [linked control](sail/WalkExecAllHandlers.lean) supplies
   IF and REPEAT entry and return. [Register MOVE](sail/WalkExecAllMove.lean)
@@ -538,10 +538,10 @@ The following paths have proofs of execution for their stated inputs.
   fresh space disjoint from workspace, stack, machine, constants
   and program. Initially live arrays need mapped zeroed bytes
   with a representable end pointer. Both those arrays and the
-  workspace must avoid 1,792 bytes of scratch for the walker, base
-  switch and cell writer. This also covers the policy path through
-  `put_bool`. The register
-  area end pointer must fit. The initial ordinal and loop flag
+  workspace must avoid 1,808 bytes of scratch for the walker, base
+  switch, `write_uint` and cell writer. This also covers the policy path
+  through `put_bool`. The register area end pointer must fit. The
+  initial ordinal and loop flag
   are zero. The proof compares the Boolean result and [five machine
   words](sail/WalkExecResultWords.lean) on success for this subset.
   For the receipt comparison the host must preserve those 20 bytes
