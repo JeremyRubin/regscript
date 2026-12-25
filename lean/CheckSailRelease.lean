@@ -552,6 +552,12 @@ theorem releaseServiceSteps {domain : Nat → Prop} {v caller : Registers}
     (releasePath h dir)
 
 open WalkBatch.Preflight.Replay in
+theorem releaseRecords (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    RecordEffects ((ReleaseInterpreter.effects host).located dir) :=
+  ⟨fun _ _ _ => ⟨⟨fun _ _ => rfl, fun _ _ _ => rfl⟩,
+    fun _ _ _ => rfl, fun _ _ _ => rfl⟩, fun _ _ _ => rfl⟩
+
+open WalkBatch.Preflight.Replay in
 theorem releaseBank (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     BankEffects ((ReleaseInterpreter.effects host).located dir) := by
   constructor
@@ -743,12 +749,12 @@ def TableApart (svc : Option Link.Services) (table size owner : Nat) :=
 def BorrowedInputs (svc : Option Link.Services) (table src len size owner : Nat) :=
   StreamApart src len owner size ∧ (owner ≠ 0 → TableApart svc table size owner)
 
-/-- Funded call obligations for the release memory backend. The linked
-    bank dispatcher is already proved for every cursor. -/
-def LinkedCalls (width : Nat) (program : List UInt8) (work : CSource.Charge.Work)
+/-- Routine execution at width 520. The caller supplies the body replay
+    after admission. All argument loads and the return path are linked. -/
+def LinkedRoutines (width : Nat) (program : List UInt8) (work : CSource.Charge.Work)
     (dir : ReleaseControl.Directory) :=
   width = 520 ∧ ∀ host : ReleaseMachine.Host,
-    WalkBatch.Preflight.Replay.CallProofs width program work dir
+    WalkBatch.Preflight.Replay.RoutineProofs width program work dir
       ((ReleaseInterpreter.effects {host with program}).located dir)
 
 /-- Require a main proof only if the first dispatch can be funded.
@@ -757,7 +763,7 @@ def LinkedCalls (width : Nat) (program : List UInt8) (work : CSource.Charge.Work
 def FundedMain (ports : Option ServicePCs) (width : Nat) (program : List UInt8) (work : CSource.Charge.Work)
     (dir : ReleaseControl.Directory) :=
   ∀ fee, ReleaseDirectory.parse program = some (dir, fee) → fee < work.remaining.toNat →
-    MainRange width dir ∨ ports.isSome = true ∧ LinkedCalls width program work dir
+    MainRange width dir ∨ ports.isSome = true ∧ LinkedRoutines width program work dir
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -815,13 +821,13 @@ theorem release_sources {ports : Option ServicePCs} {user table baseAddr : Nat}
     intro back run
     exact run.finishSources input space header apart decision parsed base counters outer inactive
       (SourceExecution.spent exec_finish walk_debit input.toDequeCaller stop.2)
-  have proof : MainRange width dir ∨ ports.isSome = true ∧ LinkedCalls width program work dir := by
+  have proof : MainRange width dir ∨ ports.isSome = true ∧ LinkedRoutines width program work dir := by
     by_cases empty : dir.main = []
     · exact .inl (.sources (by rw [empty]; exact .metered .nil))
     exact ops fee parsed (Nat.lt_of_le_of_ne enough (fun eq => stop ⟨eq, empty⟩))
   have meter : MeteredEffects ((ReleaseInterpreter.effects {host with program}).located dir) :=
     ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
-  rcases proof with range | ⟨enabled, resident, calls⟩
+  rcases proof with range | ⟨enabled, resident, bodies⟩
   · exact deque_sources entry ram input space header apart stack decision base counters outer
       inactive gap (by unfold workspaceSize at endPtr; omega) range remaining ReleaseInterpreter.effects host meter (releaseCopy _ _)
   obtain ⟨pc', rfl⟩ := Option.isSome_iff_exists.mp enabled
@@ -834,7 +840,7 @@ theorem release_sources {ports : Option ServicePCs} {user table baseAddr : Nat}
   intro back run
   refine run.finishSources (svc := some svc) (extra := TableApart (some svc) table (storageBytes dir))
     input space header apart decision parsed base counters outer inactive
-    (WalkBatch.Preflight.Replay.CallProofs.sources (services := ReleaseInterpreter.effects)
+    (WalkBatch.Preflight.Replay.RoutineProofs.sources (services := ReleaseInterpreter.effects)
       (host := host) env rfl decision parsed
       view streamRoom streamSafe streamWork fields.curve fields.cache meter
       (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
@@ -842,7 +848,8 @@ theorem release_sources {ports : Option ServicePCs} {user table baseAddr : Nat}
       (releaseBytes _ _) (releaseArith _ _) (releaseProduct _ _)
       (releaseSlice {host with program} dir) (releaseJoinBits _ _) (releaseJoin _ _) (releaseDigits _ _)
       (releaseRead _ _) (releaseArg _ _) (releaseLoad _ _) (releasePack _ _)
-      (releaseReduction _ _) (releaseVerifyEqual _ _) (releaseBank _ _) ?_ ?_ (calls host))
+      (releaseReduction _ _) (releaseVerifyEqual _ _) (releaseBank _ _) ?_ ?_
+      (releaseRecords _ _) (bodies host))
   · intro owner lengths storage defs
     exact releaseServiceSteps env host user pc'
   intro owner storage plan fresh
@@ -1125,11 +1132,11 @@ theorem SupportedMain.ofBytes {ports : Option ServicePCs} {width : Nat} {program
     (checked : programBytes width program = true) : SupportedMain ports width program ticks :=
   fun dir live _ _ _ => .inl (programBytes.sound checked dir live)
 
-theorem SupportedMain.ofCalls {pc : ServicePCs} {program : List UInt8} {ticks : UInt32}
-    (calls : ∀ dir, preflightDecision program (Input.entryWork program.length ticks) = .inr dir →
-      LinkedCalls 520 program (Input.entryWork program.length ticks) dir) :
+theorem SupportedMain.ofRoutines {pc : ServicePCs} {program : List UInt8} {ticks : UInt32}
+    (bodies : ∀ dir, preflightDecision program (Input.entryWork program.length ticks) = .inr dir →
+      LinkedRoutines 520 program (Input.entryWork program.length ticks) dir) :
     SupportedMain (some pc) 520 program ticks :=
-  fun dir live _ _ _ => .inr ⟨rfl, calls dir live⟩
+  fun dir live _ _ _ => .inr ⟨rfl, bodies dir live⟩
 
 /-- A directory with no routine arities cannot supply a call target.
     This applies to every main body that passes preflight, including
@@ -1138,13 +1145,17 @@ theorem SupportedMain.ofNoRoutines {pc : ServicePCs} {program : List UInt8} {tic
     (empty : ∀ dir, preflightDecision program (Input.entryWork program.length ticks) = .inr dir →
       dir.arities = []) :
     SupportedMain (some pc) 520 program ticks := by
-  apply SupportedMain.ofCalls
+  apply SupportedMain.ofRoutines
   intro dir live
   refine ⟨rfl, ?_⟩
-  intro host domain v caller pc workspace slots initial env length owner lengths storage defs ready
-    e svc steps installed k pos b id arity bs args next atom rest st s a z work calls cursor w lookup
-  have none : e.dir.arities = [] := empty dir live
-  simp [ReleaseControl.arities, none] at lookup
+  intro host domain v caller pc workspace slots initial env fee parsed length owner lengths storage
+    defs ready e svc steps installed id first wire defn cursor callerRAM f frames ids st s a work calls row
+  have none : dir.routines = [] := by
+    apply List.length_eq_zero_iff.mp
+    rw [← (NanoBase.DirectorySpans.facts parsed).arities, empty dir live]
+    rfl
+  change (dir.starts.2.zip dir.routines)[id]? = some (first, wire) at row
+  simp [none] at row
 
 /-- Compare the real pooled entry, including its receipt construction.
     Authentication and workspace finalization are the observed outcomes.
@@ -1639,6 +1650,7 @@ end
 #print axioms releaseSchnorr
 #print axioms releaseServiceSteps
 #print axioms releaseReduction
+#print axioms releaseRecords
 #print axioms releaseBank
 #print axioms releaseVerifyEqual
 #print axioms releaseJoinBits
@@ -1650,7 +1662,7 @@ end
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes
-#print axioms SupportedMain.ofCalls
+#print axioms SupportedMain.ofRoutines
 #print axioms SupportedMain.ofNoRoutines
 #print axioms pooled_after_deque
 #print axioms pooled_source_return

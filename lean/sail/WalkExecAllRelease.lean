@@ -1,3 +1,5 @@
+import WalkExecAllCallBody
+import VerifierExecBatchPeek
 import WalkExecAllBankStep
 import WalkExecAllBankIndexed
 import WalkExecAllBankPop
@@ -113,7 +115,7 @@ import VerifierExecReductionLoop
 import VerifierExecReductionWrite
 
 /-! Bind the full-state replay to the linked release. The bank dispatcher
-  covers all eight operations. Only funded calls require a body proof. -/
+  covers all eight operations. The remaining premise covers routine bodies. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -161,6 +163,13 @@ theorem Setup.args (env : Setup domain v caller pc program workspace slots width
     fun i lo hi => env.stack.mapped i (by omega) (by omega)⟩
   exact env.arena.argSpace space (by unfold OutsideWrite; omega)
     env.input.nonnull (by unfold OutsideWrite; omega) env.input.wireSafe env.apart.wire
+
+theorem Setup.constantArgs (env : Setup domain v caller pc program workspace slots width initial work) :
+    ArgSpace domain v workspace width dataAddress rodata.length := by
+  have := env.stack.rom
+  exact env.arena.argSpace env.args.toWriteSpace env.args.away (by decide)
+    (by unfold OutsideWrite; change 0x1b078 + rodata.length ≤ _ ∨ _ ≤ 0x1b078; omega)
+    env.input.constants env.apart.rom
 
 theorem Setup.handlers
     (env : Setup domain v caller pc program workspace slots width initial work)
@@ -394,16 +403,17 @@ theorem CallBody.handlers
   exact fun read => calls.step (env.bankBody resident banks) rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
 
-def CallProofs (width : Nat) (program : Bytes) (work : Work) (dir : ReleaseControl.Directory)
+def RoutineProofs (width : Nat) (program : Bytes) (work : Work) (dir : ReleaseControl.Directory)
     (effects : ReleaseControl.Effects State) :=
   ∀ {domain v caller pc workspace slots initial},
     Setup domain v caller pc program workspace slots width initial work →
+    ∀ fee, ReleaseDirectory.parse program = some (dir,fee) →
     ∀ length owner lengths storage defs, definitionsUsing frame dir = some (.ready defs) →
       let e := releaseMain domain v caller pc owner program dir workspace width length initial work
       ∀ {svc}, ServiceSteps e svc lengths storage effects defs → InstalledServices e svc →
-        CallBody svc e lengths storage effects defs batchId
+        RoutineBody svc e lengths storage effects defs []
 
-theorem CallProofs.sources
+theorem RoutineProofs.sources
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
     (decision : preflightDecision program work = .inr dir)
@@ -443,7 +453,8 @@ theorem CallProofs.sources
         owner storage →
       (owner ≠ 0 → extra owner) →
       InstalledServices (releaseMain domain v caller pc owner program dir workspace width length initial work) svc)
-    (calls : CallProofs width program work dir ((services {host with program}).located dir)) :
+    (records : RecordEffects ((services {host with program}).located dir))
+    (routines : RoutineProofs width program work dir ((services {host with program}).located dir)) :
     SourceExecution (some svc) extra text domain v caller pc routineScanSite walkStart program dir dataAddress rodata
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length pos initial
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
@@ -451,11 +462,18 @@ theorem CallProofs.sources
   apply sourceExecution env.input.toDequeCaller verifier_replay.control.finish decision parsed
     view room safe separate curve cache services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready _ plan protectedBytes
-  exact CallBody.handlers env resident decision parsed ready meter copy push constants negate size pair
+  have service := steps owner lengths storage defs
+  have table := installed owner storage plan protectedBytes
+  refine CallBody.handlers env resident decision parsed ready meter copy push constants negate size pair
     byteOps arith products slices joinBits join digits reads arg loads
-    conversions reduction equal banks (steps owner lengths storage defs) (installed owner storage plan protectedBytes)
-    (calls env length owner lengths storage defs ready (steps owner lengths storage defs)
-      (installed owner storage plan protectedBytes))
+    conversions reduction equal banks service table ?_
+  exact CallBody.ofRoutines
+    (e := releaseMain domain v caller pc owner program dir workspace width length initial work)
+    (l := batchId) (cursorPC := 3378) (helper := 3331)
+    env.input.toDequeCaller env.args env.constantArgs env.arena
+    verifier_replay.control batch_writers batch_arguments batch_cursor bank_cursor batch_peek
+    verifier_replay.invoke verifier_replay.execute decision parsed ready meter.unit records resident
+    (routines env fee parsed length owner lengths storage defs ready service table)
 
 end
 
