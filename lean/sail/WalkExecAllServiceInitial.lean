@@ -1,47 +1,25 @@
-import InputServiceFields
 import WalkExecAllServiceView
-import WalkExecAllMain
 
-/-! Initialize the service view after either bank setup. The default
-  curve has no descriptor to preserve in caller memory. -/
+/-! Recover the installed service table and current curve at any
+  instruction boundary from the table handed to the interpreter. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1200000
+open ReleaseBatch CSource.Charge
 
-open ReleaseBatch ReleaseControl Verifier CSource.Charge
+/-- The table pointer, user context pointer and two callback slots
+    remain fixed even when LOADCURVE changes the selected curve. -/
+def InstalledServices (e : Main) (svc : Link.Services) :=
+  ServiceTable e svc e.initial (readLE e.initial 8 (e.v 10+8))
 
-variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
-  {a z m h : RAM} {lengths storage slots pos cursor ptr fuel pc cost : Nat}
-  {b hi lo off sel : UInt8} {work : Work} {calls : UInt32} {args rest xs : Bytes}
-  {policy writer cell take reader : Nat} {sites : BaseSites}
-  {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
-
-variable {svc : Link.Services} {table : Nat} {stream : Bytes} {fee : Nat}
-
-theorem ServiceView.initial
-    (input : Input.ServiceFields e.domain e.v e.initial table)
-    (slots : ServiceTable e svc e.initial table)
-    (kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial a)
-    (setup : StartupFields e.v a e.initial) :
-    ServiceView e svc (e.initialState stream fee) a := by
-  have zero : readLE e.initial 8 (e.v 10+344) = 0 := input.curve.fields.2.2
-  have curve : Link.Curve e.domain a (e.v 10+328) (.named 1) := by
-    apply input.curve.keep
-    · exact fun i lo hi => setup.curve i lo (by omega)
-    intro i lo hi
-    change readLE e.initial 8 (e.v 10+336) ≤ i at lo
-    change i < readLE e.initial 8 (e.v 10+336)+readLE e.initial 8 (e.v 10+344) at hi
-    rw [zero] at hi
-    omega
-  refine ⟨⟨table,?_,slots.current kept⟩,curve,?_⟩
-  · exact (read_same _ _ (fun i lo hi => setup.fixed i (.inl ⟨lo,hi⟩))).trans input.table
-  intro i lo hi
-  have empty : readLE a 8 (e.v 10+344) = 0 := curve.fields.2.2
-  rw [empty] at hi
-  omega
+theorem Boundary.services {e : Main} {k : Scope} {pos cursor : Nat} {wire : Bytes}
+    {st : State} {s : Cpu} {a : RAM} {work : Work} {calls : UInt32} {svc : Link.Services}
+    (before : Boundary e k pos wire st s a work calls cursor)
+    (installed : InstalledServices e svc) :
+    ServiceView e svc st a := by
+  exact ⟨⟨_, read_same _ _ (fun i lo hi => before.metadata.pointer i (.inl ⟨lo,hi⟩)),
+    ServiceTable.current installed before.kept⟩, before.metadata.active⟩
 
 end
 

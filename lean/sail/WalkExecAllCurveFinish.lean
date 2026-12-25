@@ -17,13 +17,12 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge PolicyOp.Curve
 variable {e : Main} {k : Scope} {st : State} {s back : Cpu} {w t : Registers}
   {a z m r : RAM} {lengths storage slots pos cursor : Nat} {b id width : UInt8}
   {work : Work} {calls : UInt32} {fields rest : Bytes} {site : BatchId.Site} {sites : BaseSites}
-  {policy take reader writer cell : Nat} {svc : Link.Services}
+  {policy take reader writer cell : Nat}
 
 theorem BaseHandler.namedFinish
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
       ([0,id] ++ rest) st s a z work calls cursor w)
-    (view : ServiceView e svc st a)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (call : EffectCall e.v t e.start 35) (held : PolicyRead e.v m z)
     (valid : id = 0 ∨ id = 1)
@@ -34,8 +33,7 @@ theorem BaseHandler.namedFinish
     (ptr : readLE r 8 (t 10+336) = 0) (size : readLE r 8 (t 10+344) = 0)
     (outside : ∀ i, (i < PolicyOp.base t+16 ∨ PolicyOp.base t+24 ≤ i) →
       (i < t 11+16 ∨ t 11+24 ≤ i) → (i < t 10+328 ∨ t 10+352 ≤ i) → r i = m i) :
-    e.live (fun k pos wire st a => invariant e (Cells e lengths storage) k pos wire st a ∧
-      ServiceView e svc st a) k (pos+1+2) rest
+    e.live (invariant e (Cells e lengths storage)) k (pos+1+2) rest
       {dispatchState st with curve := .named (if id = 0 then 0 else 1)} back := by
   have entry := handler.ctrl.entry
   have := entry.top
@@ -63,7 +61,7 @@ theorem BaseHandler.namedFinish
     unfold DescriptorSafe
     rw [← call.machine, size]
     omega
-  exact handler.curveFinish (args := [0,id]) (rest := rest) paid view caller call held
+  exact handler.curveFinish (args := [0,id]) (rest := rest) paid caller call held
     (Nat.zero_le _) answer current scratch (.inl ⟨rfl, rfl⟩)
     (fun _ away => (if_pos away).symm) curve safe
 
@@ -72,7 +70,6 @@ theorem BaseHandler.explicitFinish
     (separate : AwayFromWorkspace e.workspace slots e.width (e.caller 11) e.program.length)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
       ((width::fields) ++ rest) st s a z work calls cursor w)
-    (view : ServiceView e svc st a)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (call : EffectCall e.v t e.start 35) (held : PolicyRead e.v m z)
     (stack : PolicyOp.Stack e.domain t (e.start+538)) :
@@ -87,8 +84,7 @@ theorem BaseHandler.explicitFinish
     explicitFee width.toNat ≤ (dispatchState st).remaining →
     PolicyOp.Answer e.text e.domain back t (e.start+538)
       (installExplicit t h width start (fields.length+1)) true →
-    e.live (fun k pos wire st a => invariant e (Cells e lengths storage) k pos wire st a ∧
-      ServiceView e svc st a) k (pos+1+(width::fields).length) rest
+    e.live (invariant e (Cells e lengths storage)) k (pos+1+(width::fields).length) rest
       {dispatchState st with
         remaining := (dispatchState st).remaining-explicitFee width.toNat
         curve := .explicit width.toNat fields} back := by
@@ -110,7 +106,7 @@ theorem BaseHandler.explicitFinish
   have current : readLE h 8 (t 11+16) = len-rest.length :=
     (paidFields.reader (width := width) (work := Batch.unitCost work) stack input.above
       input.below input.input input.apart safe).pos
-  refine handler.curveFinish (args := width::fields) (rest := rest) paid view caller call held
+  refine handler.curveFinish (args := width::fields) (rest := rest) paid caller call held
     enough answer current (fieldRAM.keep stack) (.inr rfl) (fun _ away => installExplicit.keep _ away)
     curve ?_
   apply DescriptorSafe.program separate paid.data.2.backing handler.space.wire

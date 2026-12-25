@@ -24,10 +24,6 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
 
 variable {svc : Link.Services} {compact : Nat}
 
-def serviceInvariant (e : Main) (svc : Link.Services) (lengths storage : Nat) : DataInvariant :=
-  fun k pos wire st m => invariant e (Cells e lengths storage) k pos wire st m ∧
-    ServiceView e svc st m
-
 theorem BaseHandler.loadCurve
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : PolicyOp.Curve.ReadCode e.text e.bytes e.addr policy sites.byte)
@@ -45,7 +41,7 @@ theorem BaseHandler.loadCurve
     (view : ServiceView e svc st a) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (effects.ordinary k.ids pos b args (dispatchState st))
-      (e.live (serviceInvariant e svc lengths storage) k (pos+1+args.length) rest) := by
+      (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
   obtain rfl := curveHeader assigned
   obtain ⟨width,fields,rfl,shape,read⟩ := handler.curveRead code nonnull framed paid initial
   have clean : (dispatchState st).code = [] := paid.data.2.clean
@@ -65,7 +61,7 @@ theorem BaseHandler.loadCurve
     obtain ⟨_,answer,advanced,tag,sizeWord,ptr,len,outside⟩ := named.run layout hit live machine
       input.header input.above input.below input.wire input.input input.apart valid
     exact Link.ThroughServices.done
-      (handler.namedFinish paid view caller call held valid answer advanced tag sizeWord ptr len outside)
+      (handler.namedFinish paid caller call held valid answer advanced tag sizeWord ptr len outside)
   rw [if_neg zero] at shape hit
   have positive : 1 ≤ width.toNat := Nat.pos_of_ne_zero (fun h => zero (UInt8.toNat.inj h))
   have small := Nat.le_of_not_gt wide
@@ -93,7 +89,7 @@ theorem BaseHandler.loadCurve
   intro back answer
   by_cases yes : svc.domain width.toNat fields = true
   · rw [if_pos yes] at answer ⊢
-    exact Link.ThroughServices.done (handler.explicitFinish separate paid view caller call held live.stack
+    exact Link.ThroughServices.done (handler.explicitFinish separate paid caller call held live.stack
       input safe span positive small shape (Nat.le_of_not_gt short) answer)
   rw [if_neg yes] at answer ⊢
   exact Link.ThroughServices.done (handler.curveReject paid caller call held

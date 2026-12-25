@@ -32,8 +32,7 @@ structure ServiceTable (e : Main) (svc : Link.Services) (a : RAM) (table : Nat) 
 
 structure ServiceView (e : Main) (svc : Link.Services) (st : State) (a : RAM) : Prop where
   table : ∃ table, readLE a 8 (e.v 10+8) = table ∧ ServiceTable e svc a table
-  curve : Link.Curve e.domain a (e.v 10+328) st.curve
-  fields : DescriptorSafe e a
+  active : ActiveCurve e a st.curve
 
 variable {e : Main} {svc : Link.Services} {st : State} {t : Registers}
   {a m z : RAM} {table : Nat}
@@ -84,24 +83,13 @@ theorem ServiceView.read (view : ServiceView e svc st a)
   have record : ∀ i, e.v 10+328 ≤ i → i < e.v 10+352 → m i = a i :=
     fun i lo hi => changed i (by omega) (by omega) (by omega)
   obtain ⟨table, ptr, slots⟩ := view.table
-  refine ⟨⟨table, (read_same _ _ (fun i lo hi => changed i (by omega) (by omega)
-    (by omega))).trans ptr, slots.current ?_⟩, view.curve.keep record ?_, ?_⟩
-  · intro i byte _
+  have kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) a m := by
+    intro i byte _
     have := byte.stack
     have := byte.machine
     exact changed i (by omega) (by omega) (by omega)
-  · intro i lo hi
-    have live := (view.fields i lo hi).1
-    have := live.stack
-    have := live.machine
-    exact changed i (by omega) (by omega) (by omega)
-  have pointer : readLE m 8 (e.v 10+336) = readLE a 8 (e.v 10+336) :=
-    read_same _ _ (fun i lo hi => record i (by omega) (by omega))
-  have size : readLE m 8 (e.v 10+344) = readLE a 8 (e.v 10+344) :=
-    read_same _ _ (fun i lo hi => record i (by omega) (by omega))
-  unfold DescriptorSafe
-  rw [pointer, size]
-  exact view.fields
+  exact ⟨⟨table, (read_same _ _ (fun i lo hi => changed i (by omega) (by omega)
+    (by omega))).trans ptr, slots.current kept⟩, view.active.keep record kept⟩
 
 theorem ServiceView.access (view : ServiceView e svc st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
@@ -112,10 +100,10 @@ theorem ServiceView.access (view : ServiceView e svc st a)
   obtain ⟨table, ptr, slots⟩ := current.table
   have := slots.apart.2
   refine ⟨table, by rw [machine]; exact ptr, slots.room, slots.mapped, by omega,
-    slots.user, slots.schnorr, slots.schnorrExternal, by rw [machine]; exact current.curve, ?_⟩
+    slots.user, slots.schnorr, slots.schnorrExternal, by rw [machine]; exact current.active.curve, ?_⟩
   rw [machine]
   intro i lo hi
-  have live := (current.fields i lo hi).1
+  have live := (current.active.fields i lo hi).1
   have := live.stack
   have := live.machine
   unfold PolicyOp.base

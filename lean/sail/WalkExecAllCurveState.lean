@@ -14,29 +14,22 @@ set_option maxHeartbeats 500000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {k : Scope} {st old : State} {s back : Cpu} {w t : Registers}
+variable {e : Main} {k : Scope} {st : State} {s back : Cpu} {w t : Registers}
   {a z m src h r : RAM} {lengths storage slots pos cursor cost : Nat} {b : UInt8}
   {work : Work} {calls : UInt32} {args rest : Bytes} {site : BatchId.Site} {sites : BaseSites}
-  {policy take reader writer cell : Nat} {svc : Link.Services} {d : VM.Domain}
+  {policy take reader writer cell : Nat} {d : VM.Domain}
 
 private theorem installCurve
     (ready : WriteState e lengths storage k pos rest st h work calls cursor)
-    (view : ServiceView e svc old h)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (same : ∀ i, i < e.v 10+328 ∨ e.v 10+352 ≤ i → r i = h i)
     (curve : Link.Curve e.domain r (e.v 10+328) d) (safe : DescriptorSafe e r) :
-    WriteState e lengths storage k pos rest {st with curve := d} r work calls cursor ∧
-    ServiceView e svc {st with curve := d} r := by
+    WriteState e lengths storage k pos rest {st with curve := d} r work calls cursor := by
   have position : readLE r 8 (e.v 10+56) = cursor :=
     (read_same _ _ (fun i lo hi => same i (by omega))).trans ready.stream.position
-  obtain ⟨table, ptr, slots⟩ := view.table
-  refine ⟨ready.update entry arena (fun i away => same i away.2) position ready.remaining ⟨curve, safe⟩,
-    ⟨table, (read_same _ _ (fun i lo hi => same i (by omega))).trans ptr,
-      slots.current ?_⟩, curve, safe⟩
-  intro i byte _
-  have := byte.machine
-  exact same i (by omega)
+  exact ready.update entry arena (fun i away => same i away.2) position ready.remaining
+    ⟨curve, safe⟩
 
 private theorem curveReads
     (entry : DequeCaller e.domain e.v e.caller e.pc)
@@ -78,7 +71,6 @@ theorem BaseHandler.curveFinish
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
       (args ++ rest) st s a z work calls cursor w)
-    (view : ServiceView e svc st a)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (call : EffectCall e.v t e.start 35) (held : PolicyRead e.v m z)
     (enough : cost ≤ (dispatchState st).remaining)
@@ -88,8 +80,7 @@ theorem BaseHandler.curveFinish
     (charge : h = src ∧ cost = 0 ∨ h = receipt t src (bodyCost (Batch.unitCost work) cost))
     (outside : ∀ i, i < t 10+328 ∨ t 10+352 ≤ i → r i = h i)
     (curve : Link.Curve e.domain r (t 10+328) d) (safe : DescriptorSafe e r) :
-    e.live (fun k pos wire st a => invariant e (Cells e lengths storage) k pos wire st a ∧
-      ServiceView e svc st a) k (pos+1+args.length) rest
+    e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest
       {dispatchState st with remaining := (dispatchState st).remaining-cost, curve := d} back := by
   have entry := handler.ctrl.entry
   have code := handler.control
@@ -114,8 +105,7 @@ theorem BaseHandler.curveFinish
         rw [show e.v 2+10088+16 = e.v 2+10104 from rfl] at current
         omega))
   rw [call.machine] at outside curve
-  obtain ⟨updated, service⟩ := installCurve ready (view.read entry step)
-    entry handler.arena outside curve safe
+  have updated := installCurve ready entry handler.arena outside curve safe
   have := entry.top
   have := entry.machine
   have := entry.high
@@ -126,7 +116,7 @@ theorem BaseHandler.curveFinish
   have walk := loop.nested code.driver entry updated.state (by simp)
   exact ⟨r, _, _, cursor, ⟨⟨walk, updated.frames⟩, updated.root, updated.bound, updated.head,
     updated.idle, updated.stream, updated.remaining, updated.words, updated.kept, updated.metadata⟩,
-    ⟨updated.backed, updated.cells⟩, service⟩
+    updated.backed, updated.cells⟩
 
 end
 
