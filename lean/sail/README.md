@@ -450,9 +450,21 @@ handles exhaustion before any funded handler proof is needed.
 | PACK | [Convert a word](WalkExecAllPackCompactWord.lean) to a script number or a minimal unsigned magnitude in either byte order. |
 | UNPACK | [Convert back to a word](WalkExecAllUnpack.lean). Unsigned inputs may have padding up to eight bytes. Signed inputs must be canonical. |
 | VERIFY_EQUAL | [Read the header register and tagged operand](WalkExecAllVerifyEqual.lean), charge for the longer value and reject a mismatch. The right side may be a selector or a literal. |
-| Other ordinary operations | The [selector proof](WalkExecAllOrdinaryCore.lean) leaves only BIP340SCHNORR on the ordinary policy route. The [effect route](WalkExecAllOrdinaryBodies.lean) also needs body proofs. |
+| LOADCURVE | [Local service step](WalkExecAllCurve.lean) for the effect header `0x55`. A named ID installs width 32 or 66 and clears the descriptor. An explicit domain checks the fields, charges, calls out and retains the program span on success. |
+| BIP340SCHNORR | [Local service step](WalkExecAllSchnorr.lean) through operand reads, length checks, pricing, the host call and the predicate write. A failed call rejects. A successful negative verdict writes false. |
+| Other ordinary operations | [Range replay](WalkExecAllOrdinaryCore.lean) still requires the BIP340SCHNORR step and [effect bodies](WalkExecAllOrdinaryBodies.lean), including LOADCURVE, until it can carry service calls. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
+
+[The two service steps](WalkExecAllServiceRelease.lean) use the linked
+release image and the same host as `releaseServiceSteps` in the
+[public comparison](../CheckSailRelease.lean). They take the [active
+curve and installed callbacks](WalkExecAllServiceView.lean) at the
+instruction boundary. [Setup](InputServiceFields.lean) establishes
+the initial named curve and table pointer. [Bank setup](WalkExecAllServiceInitial.lean)
+preserves them. The full proof still has to preserve the active
+descriptor across intervening operations and include these calls in
+the execution from the pooled entry through return.
 
 [READ](ExecReadStream.lean) uses a second cursor for the witness stream.
 The [replay invariant](WalkExecAllState.lean) records the unread suffix

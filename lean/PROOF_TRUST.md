@@ -337,6 +337,18 @@ The following paths have proofs of execution for their stated inputs.
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
   uses the scanned arity and mask and checks the extra BATCH debit.
   The theorem does not yet establish execution of all opcodes.
+* [Local service steps](sail/WalkExecAllServiceRelease.lean) cover the
+  domain and signature callbacks at cell width 520. The
+  [release comparison](CheckSailRelease.lean) supplies the same
+  `host.domain` and `host.schnorr` as the interpreter. The caller
+  supplies mapped table slots and external entry points. The
+  [ABI proof](sail/Link/ServiceCall.lean) requires the actual spans,
+  curve record, context and stack argument. The host decides the
+  verdict. A signature call may change only the output byte. On
+  success that byte must equal the verdict, including false. On
+  failure the verifier skips the byte. Both continuations quantify
+  over every allowed return. These steps still need to be composed
+  with the range proof and the public execution relation.
 * [Direct compact Zstd](sail/ZstdInvoke.lean) reaches the block call
   on a matching prefix for positive requests up to 128 KiB with
   nonnull work and output. A [mismatch](sail/ZstdMismatch.lean)
