@@ -257,6 +257,14 @@ remain. This handles zero padding after the shorter input ends and
 the final decrement in BYTEREV, even if the pointer wraps. The next
 load always requires a live byte.
 
+The [numeric readers](../../lean/sail/ExecPolicyNumberFold.lean)
+accumulate a big-endian value modulo 2^64. The first preserves the
+reader pointer. The second reuses that register and preserves the
+first number. The [second dispatch](../../lean/sail/ExecPolicyArithResult.lean)
+then handles ADD, SUB, NUMEQUAL and LT. Packed MUL and MULADD enter
+a separate product handler. Kind `0x20` is an early-success marker
+in packed execution.
+
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can
 each contain reserved pairs. The proof follows the return stack,

@@ -433,6 +433,7 @@ handles exhaustion before any funded handler proof is needed.
 | BOOLAND, BOOLOR | [Charge the combined length](ExecPolicyPairBool.lean) before the [short-circuit scans](ExecPolicyPairShort.lean). A missing second operand fails even if the first determines the result. |
 | XOR, AND, OR | [Pad the shorter input with zeros](ExecPolicyByteBinary.lean) and write exactly the longer length. The charge uses both lengths. |
 | INVERT, BYTEREV | [Read one selector](ExecPolicyByteOperands.lean) and [write the full result](ExecPolicyByteUnary.lean), including the empty value. |
+| ADD, SUB, NUMEQUAL, LT | [Read two numbers](ExecPolicyArithOperands.lean), check widths, then [write the eight-byte result](WalkExecAllArith.lean) to any destination. The header covers the charge. |
 | Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies linked slice, product and policy entries. The selected bodies still need proofs. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |

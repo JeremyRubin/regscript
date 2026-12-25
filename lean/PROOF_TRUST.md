@@ -272,6 +272,12 @@ The following paths have proofs of execution for their stated inputs.
   [construct the output in the frame](sail/ExecPolicyBytePrefix.lean)
   before calling the same writer. They require no additional host
   contract. The scanner supplies exactly one or two selectors.
+  [ADD, SUB, NUMEQUAL and LT](sail/WalkExecAllArith.lean) use the
+  [numeric reader](sail/ExecPolicyNumber.lean) twice. The second
+  [jump table](sail/ExecPolicyArithResultDispatch.lean) and the
+  packed comparison mode are checked against live memory. The two
+  [word store orders](sail/ExecPolicyArithResultMemory.lean) produce
+  the same big-endian layout.
   [Other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
   and [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
