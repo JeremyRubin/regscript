@@ -48,6 +48,11 @@ import VerifierExecSliceRange
 import VerifierExecSlicePad
 import VerifierExecSliceBits
 import VerifierExecSliceWrite
+import WalkExecAllDigitsBody
+import VerifierExecDigitsRead
+import VerifierExecDigitsCharge
+import VerifierExecDigitsBits
+import VerifierExecDigitsWrite
 
 /-! Bind the full-state replay to the linked release. The outstanding
   hypotheses concern individual handlers, with no program-specific
@@ -69,7 +74,7 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
   {services : ReleaseMachine.Host → ReleaseControl.Effects State} {host : ReleaseMachine.Host}
 
 /-- The remaining opcode bodies. Control flow, early exits, all MOVE
-    destinations, slices, constants, boolean, byte and arithmetic
+    destinations, slices, digits, constants, boolean, byte and arithmetic
     operations, products, VERIFY and reserved effects are linked. -/
 structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
@@ -116,9 +121,11 @@ theorem Setup.core
     (constants : ConstantEffects effects rodata) (negate : NotEffects effects)
     (size : SizeEffects effects program.length) (pair : PairEffects effects)
     (byteOps : ByteEffects effects) (arith : ArithEffects effects)
-    (products : ProductEffects effects) (slices : SliceEffects program effects) :
+    (products : ProductEffects effects) (slices : SliceEffects program effects)
+    (digits : DigitsEffects effects) :
     let e := releaseMain domain v caller pc owner program dir workspace width length initial work
     OrdinaryCore e (Cells e lengths storage) effects defs ∧
+      LinkedBase e (Cells e lengths storage) effects defs releaseBaseSites ∧
       SliceBodies e (Cells e lengths storage) effects defs releaseBaseSites := by
   intro e
   have linked := verifier_replay
@@ -138,7 +145,12 @@ theorem Setup.core
         slice_source_code, slice_range_code, slice_pad_code, slice_bits_code, slice_write_code⟩,
       linked.linked, linked.access, env.stack, env.arena, env.gap, env.endPtr, rom,
       env.input.nonnull, env.programLength, slices, step⟩
-  refine ⟨?_, slice.bodies releaseBaseLinks linked.packed⟩
+  have base : BaseHandler e lengths storage slots batchId 6361 3198 batchId.reader
+      releaseBaseSites 4027 4435 :=
+    ⟨ctrl, rfl, linked.control, releaseBaseLinks.reads, linked.linked, linked.access,
+      env.stack, env.arena, env.gap, env.endPtr, rom⟩
+  refine ⟨?_, ⟨base.digits ⟨digits_read_code, digits_charge_code, digits_bits_code,
+    digits_write_code⟩ step digits⟩, slice.bodies releaseBaseLinks linked.packed⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ctrl.verify linked.control env.stack.toPolicySpace (fun h => h.clean)
     linked.verify meter.verifyPolicy,
     fun kind => ctrl.reserved linked.control env.stack.toPolicySpace (fun h => h.clean)
@@ -208,6 +220,7 @@ theorem Remaining.handlers
     (size : SizeEffects effects program.length) (pair : PairEffects effects)
     (byteOps : ByteEffects effects) (arith : ArithEffects effects)
     (products : ProductEffects effects) (slices : SliceEffects program effects)
+    (digits : DigitsEffects effects)
     (bodies : Remaining (releaseMain domain v caller pc owner program dir workspace width
       length initial work) lengths storage effects defs) :
     (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
@@ -217,11 +230,11 @@ theorem Remaining.handlers
   have entry := env.input.toDequeCaller
   have ctrl : Control e (Cells e lengths storage) :=
     Cells.control entry env.arena env.gap env.endPtr env.stack
-  obtain ⟨core, sliceBodies⟩ := env.core (owner := owner) (length := length) (defs := defs)
+  obtain ⟨core, base, sliceBodies⟩ := env.core (owner := owner) (length := length) (defs := defs)
     (lengths := lengths) (storage := storage) (dir := dir)
-    resident meter copy push constants negate size pair byteOps arith products slices
+    resident meter copy push constants negate size pair byteOps arith products slices digits
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
-  · exact fun read => core.step (bodies.ordinary.other sliceBodies linked.control releaseBaseLinks
+  · exact fun read => core.step (bodies.ordinary.other base sliceBodies linked.control releaseBaseLinks
       rfl linked.packed entry env.stack) read
   exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
@@ -251,6 +264,7 @@ theorem BodyProofs.sources
     (arith : ArithEffects ((services {host with program}).located dir))
     (products : ProductEffects ((services {host with program}).located dir))
     (slices : SliceEffects program ((services {host with program}).located dir))
+    (digits : DigitsEffects ((services {host with program}).located dir))
     (bodies : BodyProofs width program work dir ((services {host with program}).located dir)) :
     SourceExecution text domain v caller pc routineScanSite walkStart program dir dataAddress rodata
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length pos initial
@@ -260,7 +274,7 @@ theorem BodyProofs.sources
     remaining services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready
   exact Remaining.handlers env resident decision parsed ready meter copy push constants negate size pair
-    byteOps arith products slices (bodies env length owner lengths storage defs ready)
+    byteOps arith products slices digits (bodies env length owner lengths storage defs ready)
 
 end
 

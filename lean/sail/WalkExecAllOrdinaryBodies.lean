@@ -65,6 +65,7 @@ private theorem PackedBody.step
 
 theorem OrdinaryBodies.other
     (bodies : OrdinaryBodies e data effects defs sites policy)
+    (known : LinkedBase e data effects defs sites)
     (slices : SliceBodies e data effects defs sites)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (links : BaseLinks e.text e.bytes e.addr e.start sites)
@@ -75,7 +76,7 @@ theorem OrdinaryBodies.other
     OrdinaryOther e data effects defs := by
   constructor
   · intro k pos b args rest go fields
-    exact BaseStep.paid (bodies.base.step slices.short links go) links.reads.toBaseDispatch entry
+    exact BaseStep.paid (bodies.base.step known slices.short links go) links.reads.toBaseDispatch entry
       (by have := space.room; omega) go fields
   · intro k pos b kind args rest go family assigned verify reserved read
     exact EffectBody.step (bodies.effect go family assigned verify reserved read)
