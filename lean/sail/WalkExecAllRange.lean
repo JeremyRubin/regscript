@@ -130,12 +130,12 @@ theorem Steps.range (rules : Steps svc m)
 /-- The same local obligations apply at arbitrary routine entries.
     The directory, enclosing ordinals and incoming state are parameters. -/
 theorem Steps.scanned (rules : Steps svc m)
-    (scan : ReleaseControl.scan m.dir m.definition wire = .code code)
-    (level : k.depth = ⟨0,0⟩) (live : m.live k 0 wire st s) :
+    (scan : scanRange m.dir m.definition wire.length 0 d wire [] = .code code)
+    (level : k.depth = d) (live : m.live k 0 wire st s) :
     ServiceRun svc m s (execList m.effects m.invoke k.ids k.ifs st code) (m.live k wire.length []) := by
-  rw [ReleaseReplay.range_eq _ _ _ _ wire.length 0 ⟨0,0⟩ wire [] code scan]
+  rw [ReleaseReplay.range_eq _ _ _ _ wire.length 0 d wire [] code scan]
   simp only [List.reverse_nil, execList, Option.bind_some]
-  have run := rules.range (fuel := wire.length) (rev := []) (d := ⟨0,0⟩) (code := code) scan level live
+  have run := rules.range (fuel := wire.length) (rev := []) (d := d) (code := code) scan level live
   rwa [Nat.zero_add] at run
 
 end

@@ -30,9 +30,9 @@ def Scope.ifs : Scope → Nat
   | .arm outer .. => outer.ifs+1
   | .visit outer .. => outer.ifs
 
-/-- Scan limits are relative to the start of this definition. -/
+/-- The linked driver shares the frame arrays with the caller. -/
 def Scope.depth : Scope → Depth
-  | .root .. => ⟨0, 0⟩
+  | .root ids n => ⟨ids.length, n⟩
   | .arm outer .. => {outer.depth with branches := outer.depth.branches+1}
   | .visit outer .. => {outer.depth with loops := outer.depth.loops+1}
 
