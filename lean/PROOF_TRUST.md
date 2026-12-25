@@ -220,7 +220,7 @@ The following paths have proofs of execution for their stated inputs.
   constructs [host returns between Sail segments](sail/InputExecution.lean)
   and checks the public observation against `PooledEntry.pooled`.
   A reached allocation needs [fresh mapped storage](sail/InputStorage.lean)
-  [separate from the stream](sail/WalkExecBankFinish.lean).
+  [separate from the stream and any installed service table](sail/WalkExecBankFinish.lean).
   The witness chooses zero contents and leaves RAM unchanged at `free`.
   The imported routines themselves are outside the verified image.
 * The public comparison covers [interleaved MOVEs](sail/WalkExecFlowExecute.lean)
@@ -337,7 +337,7 @@ The following paths have proofs of execution for their stated inputs.
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
   uses the scanned arity and mask and checks the extra BATCH debit.
   The theorem does not yet establish execution of all opcodes.
-* [Local service steps](sail/WalkExecAllServiceRelease.lean) cover the
+* [Service steps](sail/WalkExecAllServiceRelease.lean) cover the
   domain and signature callbacks at cell width 520. The
   [release comparison](CheckSailRelease.lean) supplies the same
   `host.domain` and `host.schnorr` as the interpreter. The caller
@@ -351,10 +351,13 @@ The following paths have proofs of execution for their stated inputs.
   relates the active curve to the release state and protects its
   descriptor. [Service access](sail/WalkExecAllServiceInitial.lean)
   recovers the original callback slots from that boundary.
-  [Connected service executions](sail/InputExecution.lean) require
-  a fixed host throughout the trace. The public execution theorem
-  still excludes these calls. Connecting them requires the callback
-  table contract at entry and service calls in range replay.
+  [Range replay](sail/WalkExecAllRange.lean) and
+  [pooled execution](sail/InputExecution.lean) now carry one fixed
+  host from entry to return. The 520-byte cell proof uses the
+  [original table](sail/InputServiceTable.lean) across initialization
+  and either bank placement. LOADCURVE and BIP340SCHNORR are proved
+  under this contract. The byte checker can still use memory-only
+  execution. The host's implementations remain outside the proof.
 * [Direct compact Zstd](sail/ZstdInvoke.lean) reaches the block call
   on a matching prefix for positive requests up to 128 KiB with
   nonnull work and output. A [mismatch](sail/ZstdMismatch.lean)

@@ -450,9 +450,9 @@ handles exhaustion before any funded handler proof is needed.
 | PACK | [Convert a word](WalkExecAllPackCompactWord.lean) to a script number or a minimal unsigned magnitude in either byte order. |
 | UNPACK | [Convert back to a word](WalkExecAllUnpack.lean). Unsigned inputs may have padding up to eight bytes. Signed inputs must be canonical. |
 | VERIFY_EQUAL | [Read the header register and tagged operand](WalkExecAllVerifyEqual.lean), charge for the longer value and reject a mismatch. The right side may be a selector or a literal. |
-| LOADCURVE | [Local service step](WalkExecAllCurve.lean) for the effect header `0x55`. A named ID installs width 32 or 66 and clears the descriptor. An explicit domain checks the fields, charges, calls out and retains the program span on success. |
-| BIP340SCHNORR | [Local service step](WalkExecAllSchnorr.lean) through operand reads, length checks, pricing, the host call and the predicate write. A failed call rejects. A successful negative verdict writes false. |
-| Other ordinary operations | [Range replay](WalkExecAllOrdinaryCore.lean) still requires the BIP340SCHNORR step and [effect bodies](WalkExecAllOrdinaryBodies.lean), including LOADCURVE, until it can carry service calls. |
+| LOADCURVE | [Service step](WalkExecAllCurve.lean) for the effect header `0x55`. A named ID installs width 32 or 66 and clears the descriptor. An explicit domain checks the fields, charges, calls out and retains the program span on success. |
+| BIP340SCHNORR | [Service step](WalkExecAllSchnorr.lean) through operand reads, length checks, pricing, the host call and the predicate write. A failed call rejects. A successful negative verdict writes false. |
+| Other ordinary operations | [Range replay](WalkExecAllOrdinaryCore.lean) still requires the timelock and remaining [base bodies](WalkExecAllBaseBodies.lean). |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
 
@@ -466,13 +466,15 @@ machine, writable cells and both kinds of bank storage. LOADCURVE
 establishes this invariant for its new curve. The other linked handlers
 preserve it, including across register writes and bank pushes.
 
-Given the [original callback slots](WalkExecAllServiceInitial.lean),
-each step recovers the current curve and the same callbacks.
-[`Delivers.services`](InputExecution.lean) connects a sequence of these
-calls and memory operations using one fixed host. The full range proof
-still uses memory operations alone. `PooledPublic.execute` selects
-`none` for the service interface until that proof also carries the
-callbacks from entry through return.
+The [entry contract](InputServiceTable.lean) binds a 72-byte table to
+the caller's context pointer and the two external callback addresses.
+Both storage paths keep this table intact. [Range replay](WalkExecAllRange.lean)
+uses the same host across branches, repeated visits and ordinary
+instructions. Each call recovers the [installed slots](WalkExecAllServiceInitial.lean)
+and current curve. [Pooled execution](../CheckSailRelease.lean) connects
+these steps to the public return under the remaining body premises.
+Programs covered by the byte checker can use the memory-only route
+without supplying callbacks.
 
 [READ](ExecReadStream.lean) uses a second cursor for the witness stream.
 The [replay invariant](WalkExecAllState.lean) records the unread suffix
