@@ -146,6 +146,27 @@ theorem Setup.args (env : Setup domain v caller pc program workspace slots width
   exact env.arena.argSpace space (by unfold OutsideWrite; omega)
     env.input.nonnull (by unfold OutsideWrite; omega) env.input.wireSafe env.apart.wire
 
+theorem Setup.handlers
+    (env : Setup domain v caller pc program workspace slots width initial work)
+    (resident : width = 520) :
+    let e := releaseMain domain v caller pc owner program dir workspace width length initial work
+    BaseHandler e lengths storage slots batchId 6361 3198 batchId.reader releaseBaseSites 4027 4435 ∧
+      StepWriter e lengths storage 4027 := by
+  intro e
+  have linked := verifier_replay
+  have entry := env.input.toDequeCaller
+  have ctrl : Control e (Cells e lengths storage) :=
+    Cells.control entry env.arena env.gap env.endPtr env.stack
+  have step : StepWriter e lengths storage 4027 :=
+    StepWriter.run (e := e) linked.linked.store push_route push_code linked.control.driver.image
+      entry env.stack env.arena env.apart env.gap rfl resident
+  have rom : 0x1b3cc ≤ 0x1b078+rodata.length := by decide +kernel
+  have base : BaseHandler e lengths storage slots batchId 6361 3198 batchId.reader
+      releaseBaseSites 4027 4435 :=
+    ⟨ctrl, rfl, linked.control, releaseBaseLinks.reads, linked.linked, linked.access,
+      env.stack, env.arena, env.gap, env.endPtr, rom⟩
+  exact ⟨base,step⟩
+
 /-- Complete local steps independent of the outstanding handler proofs. -/
 theorem Setup.core
     (env : Setup domain v caller pc program workspace slots width initial work)
@@ -166,14 +187,12 @@ theorem Setup.core
   intro e
   have linked := verifier_replay
   have entry := env.input.toDequeCaller
-  have ctrl : Control e (Cells e lengths storage) :=
-    Cells.control entry env.arena env.gap env.endPtr env.stack
-  have step : StepWriter e lengths storage 4027 :=
-    StepWriter.run (e := e) linked.linked.store push_route push_code linked.control.driver.image
-      entry env.stack env.arena env.apart env.gap rfl resident
+  obtain ⟨base,step⟩ := env.handlers (owner := owner) (dir := dir) (length := length)
+    (lengths := lengths) (storage := storage) resident
+  have ctrl : Control e (Cells e lengths storage) := base.ctrl
+  have rom : 0x1b3cc ≤ 0x1b078+rodata.length := base.rom
   have write : ValueWriter e lengths storage effects defs 4027 :=
     step.value linked.control entry env.stack env.arena
-  have rom : 0x1b3cc ≤ 0x1b078+rodata.length := by decide +kernel
   have slice : SliceHandler e lengths storage slots effects batchId 6361 3198 batchId.reader
       releaseBaseSites.slice 4423 4268 4027 4435 :=
     ⟨ctrl, rfl, linked.control,
@@ -181,10 +200,6 @@ theorem Setup.core
         slice_source_code, slice_range_code, slice_pad_code, slice_bits_code, slice_write_code⟩,
       linked.linked, linked.access, env.stack, env.arena, env.gap, env.endPtr, rom,
       env.input.nonnull, env.programLength, slices, step⟩
-  have base : BaseHandler e lengths storage slots batchId 6361 3198 batchId.reader
-      releaseBaseSites 4027 4435 :=
-    ⟨ctrl, rfl, linked.control, releaseBaseLinks.reads, linked.linked, linked.access,
-      env.stack, env.arena, env.gap, env.endPtr, rom⟩
   refine ⟨?_, ⟨base.read read_stream_code digits_write_code step reads,
     base.joinBits join_bits_read join_bits_words join_bits_shift_code
     write_uint_code step joinBits, base.digits ⟨digits_read_code, digits_charge_code, digits_bits_code,
