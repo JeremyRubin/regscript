@@ -1,0 +1,114 @@
+import WalkExecAllStreamCursorState
+import WalkExecAllCells
+import WalkExecAllPushSlot
+
+/-! Stream consumption changes neither the bank allocation nor the
+  register view. A subsequent store has the same guarantees as before
+  the cursor update because no live slot occupies the cursor word. -/
+namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+open ReleaseBatch ReleaseControl Verifier
+
+variable {e : Main} {v caller : Registers} {domain : Nat → Prop} {z m a : RAM}
+  {pc slots lengths storage width workspace : Nat} {st : State} {file : Register → Bytes}
+
+private theorem CursorWrites.registers (same : CursorWrites v z m)
+    (entry : DequeCaller domain v caller pc)
+    (arena : ArenaSpace domain v workspace slots width)
+    (regs : CallRegisters v m workspace width file) :
+    CallRegisters v z workspace width file := by
+  have := entry.top
+  have := entry.machine
+  have := entry.high
+  have gap := arena.safe.2
+  unfold workspaceSize at gap
+  refine ⟨⟨(read_same _ _ ?_).trans regs.fields.pool,
+    (read_same _ _ ?_).trans regs.fields.shadow, (read_same _ _ ?_).trans regs.fields.pointer,
+    (read_same _ _ ?_).trans regs.fields.size⟩, regs.view.keep fun i region => same i (by omega)⟩
+  all_goals exact fun i lo hi => same i (by omega)
+
+/-- Commute the cursor update past the writes permitted between bank
+    reads. Restore just that word to invoke the original bank view. -/
+private theorem CursorWrites.commute (same : CursorWrites v z m)
+    (later : StoreWrites v workspace width a z) :
+    ∃ r, StoreWrites v workspace width r m ∧ CursorWrites v a r := by
+  refine ⟨fun i => if i < v 10+56 ∨ v 10+64 ≤ i then a i else m i, ?_, ?_⟩
+  · intro i sp pos fee flags headers payload
+    dsimp only
+    split
+    · exact (later i sp pos fee flags headers payload).trans (same i (by assumption))
+    rfl
+  exact fun i away => (if_pos away).symm
+
+private theorem CursorWrites.banks (same : CursorWrites e.v z m)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (data : Cells e lengths storage st m) :
+    MoveBanks e.domain e.v z e.workspace e.width lengths storage st.banks := by
+  intro _ stored _ t more machine scratch
+  obtain ⟨r, writes, update⟩ := same.commute (more.store.trans stored)
+  have rows := data.rows.stored entry arena writes
+  have view := data.banks writes (RangeWrites.refl e.v r) machine scratch
+  have := entry.top
+  have := entry.machine
+  have := entry.high
+  refine ⟨(read_same _ _ ?_).trans view.pointer, view.room, view.mapped,
+    (read_same _ _ ?_).trans view.count, view.bound,
+    (read_same _ _ ?_).trans view.table, (read_same _ _ ?_).trans view.base, ?_⟩
+  · exact fun i lo hi => update i (by omega)
+  · exact fun i lo hi => update i (by unfold poolBase at lo hi; omega)
+  · exact fun i lo hi => update i (by unfold poolBase at lo hi; omega)
+  · exact fun i lo hi => update i (by unfold poolBase at lo hi; omega)
+  intro id bank found
+  obtain ⟨b, first, row, decl⟩ := rows.row id bank found
+  obtain ⟨_, _, old⟩ := view.cells id bank found
+  have := (List.getElem?_eq_some_iff.mp found).choose
+  have := rows.limit
+  refine ⟨b, first, (row.keep ?_).row, ?_⟩
+  · intro i lo hi
+    unfold poolBase at lo hi
+    exact update i (by omega)
+  intro j xs live
+  have fits := data.fits bank (List.mem_of_getElem? found) xs (List.mem_of_getElem? live)
+  rw [row.shape] at fits
+  apply row.keepStored fits (row.values old live)
+  intro i byte
+  have valid := SourceOp.wrapped.small row.row.cursor
+    (Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp live).choose row.row.live)
+  rcases byte with payload | ⟨side, lo, hi⟩
+  · obtain ⟨low, high⟩ := (rows.placement decl).slot (storage := storage) valid
+    have := data.backing.machine
+    exact update i (by omega)
+  obtain ⟨empty, ptr⟩ := rows.side side
+  have cap : b.capacity = 1000 := by
+    rw [empty] at decl
+    cases id with
+    | zero => cases decl; rfl
+    | succ => contradiction
+  have gap := arena.safe.2
+  have := arena.headerSize
+  exact update i (by omega)
+
+theorem CursorWrites.cells (same : CursorWrites e.v z m)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (data : Cells e lengths storage st m) (suffix : Bytes) :
+    Cells e lengths storage {st with stream := suffix} z := by
+  have := entry.top
+  have := entry.machine
+  have := entry.high
+  exact ⟨same.registers entry arena data.regs,
+    (read_same _ _ (fun i lo hi => same i (by omega))).trans data.clear,
+    same.banks entry arena data, data.clean, data.fits,
+    data.rows.keep (fun i lo hi => same i (by omega)), data.backing⟩
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
