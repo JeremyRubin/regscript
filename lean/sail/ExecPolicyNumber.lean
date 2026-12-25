@@ -15,7 +15,7 @@ open Verifier
 variable {domain : Nat → Prop} {v w t : Registers} {m : RAM} {s : Cpu} {text : List Nat}
   {pc policy fuel i : Nat} {side : Bool} {sel : UInt8} {xs : Bytes}
 
-private theorem selector (sel : UInt8) :
+theorem selector (sel : UInt8) :
     (rv.signedKey (srai (rv.left sel.toNat 56) 56) < rv.signedKey 64 ↔
       ¬ (64 ≤ sel.toNat ∧ sel.toNat < 128)) ∧
     (rv.mask sel.toNat 240 = 32 ↔ 32 ≤ sel.toNat ∧ sel.toNat < 48) :=
@@ -23,10 +23,10 @@ private theorem selector (sel : UInt8) :
     (rv.signedKey (srai (rv.left i.val 56) 56) < rv.signedKey 64 ↔ ¬ (64 ≤ i.val ∧ i.val < 128)) ∧
     (rv.mask i.val 240 = 32 ↔ 32 ≤ i.val ∧ i.val < 48) by decide +kernel) sel.toFin
 
-private def number (sel : UInt8) (xs : Bytes) : UInt64 :=
+def number (sel : UInt8) (xs : Bytes) : UInt64 :=
   if 32 ≤ sel.toNat ∧ sel.toNat < 48 then 0 else (VM.unsigned xs).toUInt64
 
-private theorem numeric (sel : UInt8) (xs : Bytes) :
+theorem numeric (sel : UInt8) (xs : Bytes) :
     ReleaseWords.numeric sel xs =
       if (sel.toNat < 15 ∨ 64 ≤ sel.toNat ∧ sel.toNat < 128) ∧ xs.length ≠ 8 then none
       else some (number sel xs) := by

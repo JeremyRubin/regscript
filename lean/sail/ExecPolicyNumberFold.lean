@@ -51,7 +51,7 @@ theorem Live.result {x : UInt64} (live : Live domain v w t pc m side)
     Converted text domain s v w pc policy m side x :=
   ⟨_, _, live.toFrame, live.machine, live.dest, live.kind, live.other, value, hit⟩
 
-private theorem joined (a : Nat) (b : UInt8) :
+theorem joined (a : Nat) (b : UInt8) :
     rv.join (rv.left a.toUInt64.toNat 8) b.toNat = (a*256+b.toNat).toUInt64.toNat := by
   change (((a%2^64) <<< 8) % 2^64 ||| b.toNat) = (a*2^8+b.toNat) % 2^64
   rw [← Nat.shiftLeft_eq, Nat.shiftLeft_add_eq_or_of_lt (show b.toNat < 2^8 from b.toNat_lt),
