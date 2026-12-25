@@ -1,10 +1,12 @@
 import RegScript.CSourceReleaseBody
 import RegScript.Nano.Values.SpecialString
+import RegScript.Nano.Values.SliceSource
 import WalkExecAllConstantModel
 import WalkExecAllPairModel
 import WalkExecAllByteModel
 import WalkExecAllArithModel
 import WalkExecAllProductModel
+import WalkExecAllSliceEffects
 import InputDelivery
 import InputWitnessRun
 import InputPrefixReject
@@ -316,6 +318,17 @@ theorem releaseArith (host : ReleaseMachine.Host) (dir : ReleaseControl.Director
   rcases simple with rfl | rfl | rfl | rfl <;> exact store
 
 open WalkBatch.Preflight.Replay in
+theorem releaseSlice (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    SliceEffects host.program ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b args f st read clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b args st = _
+  have store := SliceEffects.store host.program ords.head? b f st (SliceBounds.instruction read) clean
+  rcases sliceInstruction read with ⟨short, size, spec⟩ | ⟨family, kind, form, raw, rfl, tag, size, spec⟩
+  · exact (NanoBase.WalkFields.shortSource host ords _ b args st f short size spec).trans store
+  exact (NanoBase.WalkFields.extendedSource host ords _ b kind raw st f family form tag size spec).trans store
+
+open WalkBatch.Preflight.Replay in
 theorem releaseProduct (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     ProductEffects ((ReleaseInterpreter.effects host).located dir) := by
   constructor
@@ -530,7 +543,8 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       resident decision parsed
       remaining meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
       (releaseNot _ _) (releaseSize {host with program} dir) (releasePair _ _)
-      (releaseBytes _ _) (releaseArith _ _) (releaseProduct _ _) (bodies host))
+      (releaseBytes _ _) (releaseArith _ _) (releaseProduct _ _)
+      (releaseSlice {host with program} dir) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
@@ -1243,6 +1257,7 @@ end
 #print axioms releaseBytes
 #print axioms releaseArith
 #print axioms releaseProduct
+#print axioms releaseSlice
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes

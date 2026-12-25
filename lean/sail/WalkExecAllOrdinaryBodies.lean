@@ -27,17 +27,21 @@ def PackedBody (e : Main) (data : Payload) (effects : ReleaseControl.Effects Sta
       (effects.ordinary k.ids pos b (kind::ops) (dispatchState st))
       (e.live (invariant e data) k (pos+1+(kind::ops).length) rest)
 
+structure SliceBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
+    (defs : List Routine) (sites : BaseSites) : Prop where
+  short : BaseBody e data effects defs sites 3
+  extended : ∀ {k pos b kind form ops rest}, handler b = 270 → b.toNat / 16 = 11 →
+    PackedPolicy.target kind = 286 → ReleaseSliceFields.policyForm kind = some form →
+    ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest) →
+    PackedBody e data effects defs 286 sites.slice k pos b kind ops rest
+
 structure OrdinaryBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
-    (defs : List Routine) (sites : BaseSites) (policyPC slicePC : Nat) : Prop where
+    (defs : List Routine) (sites : BaseSites) (policyPC : Nat) : Prop where
   base : BaseBodies e data effects defs sites
   effect : ∀ {k pos b kind args rest}, handler b = 226 → Effect.handles b →
     ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
     ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
     EffectBody e data effects defs policyPC k pos b kind args rest
-  slice : ∀ {k pos b kind form ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 286 → ReleaseSliceFields.policyForm kind = some form →
-    ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest) →
-    PackedBody e data effects defs 286 slicePC k pos b kind ops rest
   policy : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
     PackedPolicy.target kind = 564 → ¬SingleSelector kind → ¬PairPredicate kind →
     ¬PolicyOp.Arith.Simple kind → ¬ByteSelector kind →
@@ -60,23 +64,24 @@ private theorem PackedBody.step
   exact body paid writes hit
 
 theorem OrdinaryBodies.other
-    (bodies : OrdinaryBodies e data effects defs sites policy slice)
+    (bodies : OrdinaryBodies e data effects defs sites policy)
+    (slices : SliceBodies e data effects defs sites)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (links : BaseLinks e.text e.bytes e.addr e.start sites)
     (room : 1728 ≤ e.v 2)
     (address : e.addr = 0x1b078)
-    (packed : PackedCode e.text e.start byte policy slice product bank)
+    (packed : PackedCode e.text e.start byte policy sites.slice product bank)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
     OrdinaryOther e data effects defs := by
   constructor
   · intro k pos b args rest go fields
-    exact BaseStep.paid (bodies.base.step links go) links.reads.toBaseDispatch entry room go fields
+    exact BaseStep.paid (bodies.base.step slices.short links go) links.reads.toBaseDispatch entry room go fields
   · intro k pos b kind args rest go family assigned verify reserved read
     exact EffectBody.step (bodies.effect go family assigned verify reserved read)
       control entry space family assigned
   · intro k pos b kind form ops rest go family target tag read
-    exact PackedBody.step (bodies.slice go family target tag read) address packed entry space
+    exact PackedBody.step (slices.extended go family target tag read) address packed entry space
       family target (by decide) (by decide)
   · intro k pos b kind ops rest go family target single pair arith byteOp width
     exact PackedBody.step (bodies.policy go family target single pair arith byteOp width) address packed entry space

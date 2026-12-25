@@ -39,6 +39,15 @@ import VerifierProductNumber
 import VerifierProductMul
 import VerifierProductMulAccumulate
 import VerifierProductWrite
+import WalkExecAllSliceBodies
+import VerifierExecSliceEntry
+import VerifierExecSliceDecode
+import VerifierExecSliceCharge
+import VerifierExecSliceSource
+import VerifierExecSliceRange
+import VerifierExecSlicePad
+import VerifierExecSliceBits
+import VerifierExecSliceWrite
 
 /-! Bind the full-state replay to the linked release. The outstanding
   hypotheses concern individual handlers, with no program-specific
@@ -60,11 +69,11 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
   {services : ReleaseMachine.Host → ReleaseControl.Effects State} {host : ReleaseMachine.Host}
 
 /-- The remaining opcode bodies. Control flow, early exits, all MOVE
-    destinations, NOT, SIZE, EQUAL, BOOLAND, BOOLOR, constants,
-    VERIFY and reserved effects are linked. -/
+    destinations, slices, constants, boolean, byte and arithmetic
+    operations, products, VERIFY and reserved effects are linked. -/
 structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
-  ordinary : OrdinaryBodies e (Cells e lengths storage) effects defs releaseBaseSites 6361 4964
+  ordinary : OrdinaryBodies e (Cells e lengths storage) effects defs releaseBaseSites 6361
   special : SpecialBodies e lengths storage effects defs batchId 3453
 
 abbrev releaseMain (domain : Nat → Prop) (v caller : Registers) (pc owner : Nat)
@@ -108,9 +117,10 @@ theorem Setup.core
     (constants : ConstantEffects effects rodata) (negate : NotEffects effects)
     (size : SizeEffects effects program.length) (pair : PairEffects effects)
     (byteOps : ByteEffects effects) (arith : ArithEffects effects)
-    (products : ProductEffects effects) :
+    (products : ProductEffects effects) (slices : SliceEffects program effects) :
     let e := releaseMain domain v caller pc owner program dir workspace width length initial work
-    OrdinaryCore e (Cells e lengths storage) effects defs := by
+    OrdinaryCore e (Cells e lengths storage) effects defs ∧
+      SliceBodies e (Cells e lengths storage) effects defs releaseBaseSites := by
   intro e
   have linked := verifier_replay
   have entry := env.input.toDequeCaller
@@ -122,6 +132,14 @@ theorem Setup.core
   have write : ValueWriter e lengths storage effects defs 4027 :=
     step.value linked.control entry env.stack env.arena
   have rom : 0x1b3cc ≤ 0x1b078+rodata.length := by decide +kernel
+  have slice : SliceHandler e lengths storage slots effects batchId 6361 3198 batchId.reader
+      releaseBaseSites.slice 4423 4268 4027 4435 :=
+    ⟨ctrl, rfl, linked.control,
+      ⟨⟨slice_entry_code, take_leaf, slice_decode_code, slice_charge_code⟩,
+        slice_source_code, slice_range_code, slice_pad_code, slice_bits_code, slice_write_code⟩,
+      linked.linked, linked.access, env.stack, env.arena, env.gap, env.endPtr, rom,
+      env.input.nonnull, env.programLength, slices, step⟩
+  refine ⟨?_, slice.bodies releaseBaseLinks linked.packed⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ctrl.verify linked.control env.stack.toPolicySpace (fun h => h.clean)
     linked.verify meter.verifyPolicy,
     fun kind => ctrl.reserved linked.control env.stack.toPolicySpace (fun h => h.clean)
@@ -190,7 +208,7 @@ theorem Remaining.handlers
     (constants : ConstantEffects effects rodata) (negate : NotEffects effects)
     (size : SizeEffects effects program.length) (pair : PairEffects effects)
     (byteOps : ByteEffects effects) (arith : ArithEffects effects)
-    (products : ProductEffects effects)
+    (products : ProductEffects effects) (slices : SliceEffects program effects)
     (bodies : Remaining (releaseMain domain v caller pc owner program dir workspace width
       length initial work) lengths storage effects defs) :
     (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
@@ -200,10 +218,11 @@ theorem Remaining.handlers
   have entry := env.input.toDequeCaller
   have ctrl : Control e (Cells e lengths storage) :=
     Cells.control entry env.arena env.gap env.endPtr env.stack
-  have core : OrdinaryCore e (Cells e lengths storage) effects defs :=
-    env.core resident meter copy push constants negate size pair byteOps arith products
+  obtain ⟨core, sliceBodies⟩ := env.core (owner := owner) (length := length) (defs := defs)
+    (lengths := lengths) (storage := storage) (dir := dir)
+    resident meter copy push constants negate size pair byteOps arith products slices
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
-  · exact fun read => core.step (bodies.ordinary.other linked.control releaseBaseLinks
+  · exact fun read => core.step (bodies.ordinary.other sliceBodies linked.control releaseBaseLinks
       env.room rfl linked.packed entry env.stack) read
   exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
@@ -232,6 +251,7 @@ theorem BodyProofs.sources
     (byteOps : ByteEffects ((services {host with program}).located dir))
     (arith : ArithEffects ((services {host with program}).located dir))
     (products : ProductEffects ((services {host with program}).located dir))
+    (slices : SliceEffects program ((services {host with program}).located dir))
     (bodies : BodyProofs width program work dir ((services {host with program}).located dir)) :
     SourceExecution text domain v caller pc routineScanSite walkStart program dir dataAddress rodata
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length pos initial
@@ -241,7 +261,7 @@ theorem BodyProofs.sources
     remaining services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready
   exact Remaining.handlers env resident decision parsed ready meter copy push constants negate size pair
-    byteOps arith products (bodies env length owner lengths storage defs ready)
+    byteOps arith products slices (bodies env length owner lengths storage defs ready)
 
 end
 

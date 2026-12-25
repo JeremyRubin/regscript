@@ -98,7 +98,6 @@ structure BaseBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effec
     (defs : List Routine) (sites : BaseSites) : Prop where
   read : BaseBody e data effects defs sites 0
   hash : BaseBody e data effects defs sites 1
-  slice : BaseBody e data effects defs sites 3
   joinBits : BaseBody e data effects defs sites 4
   join : BaseBody e data effects defs sites 6
   path : BaseBody e data effects defs sites 7
@@ -109,6 +108,7 @@ structure BaseBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effec
   chain : BaseBody e data effects defs sites 14
 
 theorem BaseBodies.step (bodies : BaseBodies e data effects defs sites)
+    (short : BaseBody e data effects defs sites 3)
     (links : BaseLinks e.text e.bytes e.addr e.start sites) (route : handler b = 206) :
     BaseStep e data effects defs sites.base k pos b args rest := by
   intro st s a z work calls cursor w t r m paid kept h
@@ -118,7 +118,7 @@ theorem BaseBodies.step (bodies : BaseBodies e data effects defs sites)
   rcases allowed with eq|eq|eq|eq|eq|eq|eq|eq|eq|eq|eq <;> rw [eq] at ready
   · exact bodies.read eq route paid kept h ready
   · exact bodies.hash eq route paid kept h ready
-  · exact bodies.slice eq route paid kept h ready
+  · exact short eq route paid kept h ready
   · exact bodies.joinBits eq route paid kept h ready
   · exact bodies.join eq route paid kept h ready
   · exact bodies.path eq route paid kept h ready
