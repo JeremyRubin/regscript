@@ -34,6 +34,7 @@ theorem BaseHandler.loadCurve
     (named : PolicyOp.Curve.Named.Code e.text policy compact)
     (explicitCode : PolicyOp.Curve.ExplicitCode (loadLinked e.text 0) policy take)
     (leaf : Link.Leaf e.text take rsTakeBytes) (nonnull : e.caller 11 ≠ 0)
+    (separate : AwayFromWorkspace e.workspace slots e.width (e.caller 11) e.program.length)
     (model : CurveEffects svc.domain effects)
     (assigned : ReleaseEffectFields.kind b = some 35)
     (framed : ReleaseEffectFields.frame 35 (args ++ rest) = some (.op args rest))
@@ -92,7 +93,7 @@ theorem BaseHandler.loadCurve
   intro back answer
   by_cases yes : svc.domain width.toNat fields = true
   · rw [if_pos yes] at answer ⊢
-    exact Link.ThroughServices.done (handler.explicitFinish paid view caller call held live.stack
+    exact Link.ThroughServices.done (handler.explicitFinish separate paid view caller call held live.stack
       input safe span positive small shape (Nat.le_of_not_gt short) answer)
   rw [if_neg yes] at answer ⊢
   exact Link.ThroughServices.done (handler.curveReject paid caller call held

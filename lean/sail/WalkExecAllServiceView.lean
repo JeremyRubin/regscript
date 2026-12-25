@@ -35,8 +35,9 @@ structure ServiceTable (e : Main) (svc : Link.Services) (a : RAM) (table : Nat) 
 def DescriptorSafe (e : Main) (a : RAM) :=
   ∀ i, readLE a 8 (e.v 10+336) ≤ i →
     i < readLE a 8 (e.v 10+336)+readLE a 8 (e.v 10+344) →
-    (i < e.v 2-execStackDepth ∨ e.v 2+22576 ≤ i) ∧
-    (i < e.v 10 ∨ e.v 10+360 ≤ i)
+    CallerByte e.v e.workspace e.width i ∧
+      (i < bankBase e.workspace e.width e.owner ∨
+        bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i)
 
 structure ServiceView (e : Main) (svc : Link.Services) (st : State) (a : RAM) : Prop where
   table : ∃ table, readLE a 8 (e.v 10+8) = table ∧ ServiceTable e svc a table
@@ -65,7 +66,10 @@ private theorem ServiceTable.apart (h : ServiceTable e svc a table) :
   exact ⟨by have := low.stack; have := high.stack; omega,
     by have := low.machine; have := high.machine; omega⟩
 
-theorem DescriptorSafe.program
+theorem DescriptorSafe.program {slots storage : Nat}
+    (separate : AwayFromWorkspace e.workspace slots e.width (e.caller 11) e.program.length)
+    (backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length e.addr
+      e.bytes.length e.workspace e.width storage)
     (stack : e.caller 11+e.program.length ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.caller 11)
     (apart : e.caller 11+e.program.length ≤ e.v 10 ∨ e.v 10+360 ≤ e.caller 11)
     (inside : readLE a 8 (e.v 10+344) ≠ 0 →
@@ -74,7 +78,10 @@ theorem DescriptorSafe.program
     DescriptorSafe e a := by
   intro i lo hi
   have := inside (by omega)
-  omega
+  have bank := backing.wire
+  rw [backing.address] at bank
+  unfold AwayFromWorkspace workspaceSize at separate
+  exact ⟨⟨by omega, by omega, by omega, by omega⟩, by omega⟩
 
 theorem ServiceView.read (view : ServiceView e svc st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
@@ -93,7 +100,9 @@ theorem ServiceView.read (view : ServiceView e svc st a)
     have := byte.machine
     exact changed i (by omega) (by omega) (by omega)
   · intro i lo hi
-    obtain ⟨stack, away⟩ := view.fields i lo hi
+    have live := (view.fields i lo hi).1
+    have := live.stack
+    have := live.machine
     exact changed i (by omega) (by omega) (by omega)
   have pointer : readLE m 8 (e.v 10+336) = readLE a 8 (e.v 10+336) :=
     read_same _ _ (fun i lo hi => record i (by omega) (by omega))
@@ -115,7 +124,9 @@ theorem ServiceView.access (view : ServiceView e svc st a)
     slots.user, slots.schnorr, slots.schnorrExternal, by rw [machine]; exact current.curve, ?_⟩
   rw [machine]
   intro i lo hi
-  obtain ⟨stack, away⟩ := current.fields i lo hi
+  have live := (current.fields i lo hi).1
+  have := live.stack
+  have := live.machine
   unfold PolicyOp.base
   omega
 

@@ -60,7 +60,7 @@ theorem Setup.serviceSteps
   · intro k pos b args rest st s a z budget calls cursor w family assigned framed paid view
     have entered := paid.enterEffect base.control base.ctrl.entry base.space family assigned
     exact base.loadCurve policy_curve_read policy_curve_named policy_curve_explicit take_leaf
-      env.input.nonnull curve assigned framed paid entered view
+      env.input.nonnull env.apart.wire curve assigned framed paid entered view
   intro k pos b l r msg rest st s a z budget calls cursor w family paid view
   have code : PolicyOp.Schnorr.Code Verifier.code 6361 7620 :=
     ⟨policy_schnorr_lengths, policy_schnorr_price, policy_schnorr_call, policy_schnorr_return,

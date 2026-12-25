@@ -69,6 +69,7 @@ theorem BaseHandler.namedFinish
 
 theorem BaseHandler.explicitFinish
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
+    (separate : AwayFromWorkspace e.workspace slots e.width (e.caller 11) e.program.length)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
       ((width::fields) ++ rest) st s a z work calls cursor w)
     (view : ServiceView e svc st a)
@@ -112,7 +113,8 @@ theorem BaseHandler.explicitFinish
   refine handler.curveFinish (args := width::fields) (rest := rest) paid view caller call held
     enough answer current (fieldRAM.keep stack) (.inr rfl) (fun _ away => installExplicit.keep _ away)
     curve ?_
-  apply DescriptorSafe.program handler.space.wire paid.op.state.outside.2
+  apply DescriptorSafe.program separate paid.data.2.backing handler.space.wire
+    paid.op.state.outside.2
   have limit := paid.op.state.driver.bounds.2
   rw [Scope.afterByte paid.before.head] at limit
   change e.dir.starts.1+len ≤ e.program.length at limit
