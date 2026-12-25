@@ -15,7 +15,7 @@ open Verifier
 variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m : RAM}
   {text : List Nat} {pc policy fuel p q putBool : Nat} {xs ys : Bytes}
 
-private theorem sameBytes (first : SourceOp.Borrow domain m p xs)
+theorem sameBytes (first : SourceOp.Borrow domain m p xs)
     (second : SourceOp.Borrow domain m q ys) (sizes : xs.length = ys.length) :
     (∀ i < xs.length, readLE m 1 (p + i) = readLE m 1 (q + i)) ↔ xs = ys := by
   constructor
