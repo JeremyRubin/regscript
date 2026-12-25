@@ -211,7 +211,11 @@ The following paths have proofs of execution for their stated inputs.
   must avoid the balance, stack, program, read-only data and the whole
   workspace, including resident bank storage. The workspace end
   pointer must fit in 64 bits. The public layout reserves
-  [24,384 bytes below the input frame](sail/WalkExecStackBounds.lean).
+  [24,480 bytes below the input frame](sail/WalkExecStackBounds.lean).
+  This covers the 22,576-byte deque frame, 80 bytes for the step,
+  1,648 for the base operation and 112 for JOIN's segment reader.
+  The uniform bound also allows a 64-byte cell writer below this
+  region. The bound is conservative.
   Linked constants may lie on
   either side of the stack and caller state. Overflow cleanup and
   external providers remain open.
@@ -599,9 +603,9 @@ The following paths have proofs of execution for their stated inputs.
   fresh space disjoint from workspace, stack, machine, constants
   and program. Initially live arrays need mapped zeroed bytes
   with a representable end pointer. Both those arrays and the
-  workspace must avoid 1,808 bytes of scratch for the walker, base
-  switch, `write_uint` and cell writer. This also covers the policy path
-  through `put_bool`. The register area end pointer must fit. The
+  workspace must avoid 1,904 bytes of scratch for the walker, base
+  switch, segment reader and cell writer. This also covers `write_uint`
+  and the policy path through `put_bool`. The register area end pointer must fit. The
   initial ordinal and loop flag
   are zero. The proof compares the Boolean result and [five machine
   words](sail/WalkExecResultWords.lean) on success for this subset.
