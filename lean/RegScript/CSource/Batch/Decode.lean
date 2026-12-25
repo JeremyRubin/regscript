@@ -30,17 +30,17 @@ private def start : Tree → Option Nat
   | _ => none
 
 /-- Recover the cursor representation from the saved word. The complete
-tree check below also requires this width for every offset, memcpy,
-capacity check and reset. -/
+tree check below requires the matching indexed load, store, capacity
+check and reset. -/
 private def width : Tree → Option Nat
-  | .node "DeclStmt" [.node "VarDecl previous:uint32_t" []] => some 32
+  | .node "DeclStmt" [.node "VarDecl previous:uint32_t" [_]] => some 32
   | _ => none
 
 /-- The shared cursor helper owns age arithmetic. The wrapper clears
 the active workspace ages once without a storage or tick debit. -/
 private def fields (arg visit _frame access _layout run : Tree) : Option BatchRules := do
-  let .node _ [_,_,_,_,_,.node "CompoundStmt" [_,slot,_,_,_,_,adjust,_,_,_,_,_]] := access | none
-  let .node "IfStmt" [_,.node "CompoundStmt" [word,_,delta,sign,_]] := adjust | none
+  let .node _ [_,_,_,_,_,.node "CompoundStmt" [_,slot,_,_,_,adjust,_,_,_,_,_]] := access | none
+  let .node "IfStmt" [_,.node "CompoundStmt" [word,delta,sign,_]] := adjust | none
   let .node "DeclStmt" [.node "VarDecl slot:unsigned int" [
     .node "BinaryOperator /:uint32_t" [.node "BinaryOperator -:uint32_t" [_,.node _ [base]],_]]] :=
       slot | none

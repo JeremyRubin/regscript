@@ -79,7 +79,7 @@ private def signature : Tree :=
     [.load (.param "r" "Reader *"),.unary "&" "uint8_t *" (byte name)])
   let fail := fun (x : Expr) => Stmt.branch x (.ret (.convert .truth b .no)) .absent
   let store := fun (x : Expr) => Stmt.eval
-    (.op "=" w16 (.dot "returns" w16 slot) (.convert .integral w16 x))
+    (.op "=" w16 (.dot "return_mask" w16 slot) (.convert .integral w16 x))
   let full := Stmt.block [
     .declare [.named "lo" w8,.named "hi" w8],
     fail (.op "||" i (read "lo") (read "hi")),

@@ -51,10 +51,8 @@ theorem register_write (p : Providers σ) (d : Decoder σ) (l : Layout)
     write r.val (v.bytes m) s = some ((),{s with registers := registers d l next}) := by
   have reg := r.isLt
   have ne : r.val ≠ 15 := by omega
-  have res : l.resident r.val := Layout.resident_iff.mpr (Or.inl reg)
-  have slots : r.val < slotCount := by change r.val < 1015; omega
   have size := Nat.le_trans short width
-  obtain ⟨callEq,obs⟩ := resident_replaces p d l m r.val v res slots valid short (by omega) backing
+  obtain ⟨callEq,obs⟩ := resident_replaces p d l m r.val v reg valid short (by omega) backing
   have byteCount : (v.bytes m).length = v.len := by
     cases pv : v.data with
     | none => simpa [CellWrite.Span.bytes, CellWrite.Span.valid, pv] using (show v.len = 0 by simpa [CellWrite.Span.valid,pv] using valid).symm
@@ -62,10 +60,9 @@ theorem register_write (p : Providers σ) (d : Decoder σ) (l : Layout)
   have fields : (fun j : Register => if j.val = r.val then v.bytes m else s.registers j) =
       registers d l (inlineWrite m (l.ptr r.val) r.val v) := by
     funext j
-    have jbound : j.val < slotCount := by change j.val < 1015; have := j.isLt; omega
     rw [view]
     exact (obs j.val (fun away =>
-      l.resident_apart res (Or.inl j.isLt) slots jbound width away.symm)).symm
+      l.resident_apart reg j.isLt width away.symm)).symm
   refine ⟨callEq,?_⟩
   rw [write_eq]
   simp [ReleaseMachine.write, ne, reg, byteCount, size, guard]

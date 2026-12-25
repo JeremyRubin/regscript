@@ -73,11 +73,7 @@ private def cost (fn : String) : Tree → Bool
     pre p && HashVector.count c && width w && loaded "size" "unsigned int" s && rounds n
   | _ => false
 
-private def pricing : Tree → Bool
-  | .node "ConditionalOperator:size_t" [
-      .node "ImplicitCastExpr LValueToRValue:Deques *" [.node "MemberExpr ->deques:Deques *" [m]],a,b] =>
-    DirectoryLoop.machine m && cost "declared_chain_work" a && cost "chain_work" b
-  | _ => false
+private def pricing := cost "declared_chain_work"
 
 private def zeroRounds : Tree → Bool
   | .node "IfStmt" [.node "UnaryOperator !:int" [r],.node "ReturnStmt" [.node "CallExpr:_Bool" [

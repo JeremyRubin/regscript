@@ -7,9 +7,9 @@ open RestrictedC.Verifier Clang BaseValue VM
 
 set_option maxRecDepth 16384
 
-def imported : {p : Program // Clang.read Value.importedSlice = some p ∧
-    Dispatch.lookup "slice" = some p} := by
-  let body := Release.value[1]
+def imported : {p : Program // Clang.read Value.importedPackedSlice = some p ∧
+    Dispatch.lookup "rs_packed_slice" = some p} := by
+  let body := Release.value[9]
   have mem : body ∈ Release.value := List.getElem_mem (by decide)
   have all : body ∈ Release.imports :=
     List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ mem))
@@ -20,8 +20,8 @@ private def result : Expr → Bool
   | _ => false
 
 private def remainder : Expr → Option Nat
-  | .op "%" "size_t" (.load (.var "bits" "size_t"))
-      (.convert .integral "size_t" (.num n "int")) => some n
+  | .op "%" "unsigned int" (.load (.var "bits" "unsigned int"))
+      (.convert .integral "unsigned int" (.num n "int")) => some n
   | _ => none
 
 structure StepWidth where
@@ -31,60 +31,59 @@ structure StepWidth where
 
 private def parseLoop : Stmt → Option StepWidth
   | .block [.forLoop
-      (.declare [⟨"i","size_t",some (.load (.var "padding" "size_t")),none,false⟩])
+      (.declare [⟨"i","size_t",some (.load (.var "pad" "size_t")),none,false⟩])
       (.op "<" "int" (.load (.var "i" "size_t"))
-        (.convert .integral "size_t" (.load (.var "width" "uint8_t"))))
+        (.convert .integral "size_t" (.load (.dot "width" "uint32_t" (.var "spec" "RsSlice")))))
       (.unary "++" "size_t" (.var "i" "size_t"))
       (.block [
         .declare [⟨"n","unsigned int",some (.cond "unsigned int" test
-          (.cast .integral "unsigned int" n) (.convert .integral "unsigned int" (.num w "int"))),
+          n (.convert .integral "unsigned int" (.num w "int"))),
           none,false⟩],
         .eval (.op "=" "uint8_t" (.index "uint8_t" dst (.load (.var "i" "size_t")))
           (.call "uint8_t" (.convert .function _ (.fn "field" _))
-            [.load (.var "value" "RsSpan"),.load (.var "offset" "size_t"),
+            [.load (.var "value" "RsSpan"),.convert .integral "size_t" (.load (.var "offset" "unsigned int")),
               .load (.var "n" "unsigned int")])),
-        .eval (.update "+=" "size_t" "size_t" (.var "offset" "size_t")
-          (.convert .integral "size_t" (.load (.var "n" "unsigned int")))),
-        .eval (.update "-=" "size_t" "size_t" (.var "bits" "size_t")
-          (.convert .integral "size_t" (.load (.var "n" "unsigned int"))))])] => do
+        .eval (.update "+=" "unsigned int" "unsigned int" (.var "offset" "unsigned int")
+          (.load (.var "n" "unsigned int"))),
+        .eval (.update "-=" "unsigned int" "unsigned int" (.var "bits" "unsigned int")
+          (.load (.var "n" "unsigned int")))])] => do
     guard (result dst)
     return ⟨← remainder test,← remainder n,w⟩
   | _ => none
 
-private def parseCopy : Stmt → Option Nat
-  | .block [.branch (.load (.var "length" "uint8_t"))
+private def byteCopy : Stmt → Bool
+  | .block [.branch (.load (.dot "length" "uint32_t" (.var "spec" "RsSlice")))
       (.eval (.call "void *" (.convert .function _ (.fn "memcpy" _))
-        [.convert .bit "void *" (.op "+" "uint8_t *" dst (.load (.var "padding" "size_t"))),
+        [.convert .bit "void *" (.op "+" "uint8_t *" dst (.load (.var "pad" "size_t"))),
          .convert .bit "const void *" (.op "+" "const uint8_t *"
            (.load (.dot "data" "const uint8_t *" (.var "value" "RsSpan")))
-           (.op "/" "size_t" (.load (.var "offset" "size_t"))
-             (.convert .integral "size_t" (.num divisor "int")))),
-         .convert .integral "unsigned long" (.load (.var "length" "uint8_t"))])) .absent] => do
-    guard (result dst)
-    return divisor
-  | _ => none
+           (.load (.dot "start" "uint32_t" (.var "spec" "RsSlice")))),
+         .convert .integral "unsigned long"
+           (.load (.dot "length" "uint32_t" (.var "spec" "RsSlice")))])) .absent] => result dst
+  | _ => false
 
 structure Body where
   unit : Nat
   clear : UInt8
-  divisor : Nat
   step : StepWidth
 
 private def parse (p : Program) : Option Body := do
-  let .block [_,_,_,_,_,_,_,_,_,
-    .declare [⟨"padding","size_t",some (.op "-" "size_t"
-      (.convert .integral "size_t" (.load (.var "width" "uint8_t")))
+  let .block [_,_,_,_,_,_,_,_,_,_,
+    .declare [⟨"result","uint8_t[255]",none,none,false⟩],
+    .declare [⟨"pad","size_t",some (.op "-" "size_t"
+      (.convert .integral "size_t" (.load (.dot "width" "uint32_t" (.var "spec" "RsSlice"))))
       (.call "size_t" (.convert .function _ (.fn "units" _))
-        [.load (.var "bits" "size_t"),.convert .integral "size_t" (.num w "int")])),none,false⟩],
+        [.convert .integral "size_t" (.load (.var "bits" "unsigned int")),
+         .convert .integral "size_t" (.num w "int")])),none,false⟩],
     .eval (.call "void *" (.convert .function _ (.fn "memset" _))
-      [.convert .bit "void *" dst,.num c "int",.load (.var "padding" "size_t")]),
-    .branch (.load (.var "byte_mode" "_Bool")) copy bits,
+      [.convert .bit "void *" dst,.num c "int",.load (.var "pad" "size_t")]),
+    .branch (.load (.dot "bytes" "_Bool" (.var "spec" "RsSlice"))) copy bits,
     .ret (.call "_Bool" (.convert .function _ (.fn "rs_write_value" _))
       [.load (.param "m" "Machine *"),.load (.param "dst" "unsigned int"),
        .load (.literal "RsSpan" (.init "RsSpan" [.convert .noop "const uint8_t *" out,
-         .convert .integral "size_t" (.load (.var "width" "uint8_t"))]))])] := p.body | none
-  guard (result dst && result out)
-  return ⟨w,c.toUInt8,← parseCopy copy,← parseLoop bits⟩
+         .convert .integral "size_t" (.load (.dot "width" "uint32_t" (.var "spec" "RsSlice")))]))])] := p.body | none
+  guard (result dst && result out && byteCopy copy)
+  return ⟨w,c.toUInt8,← parseLoop bits⟩
 
 def code := (parse imported.val).get (by rfl)
 
@@ -126,7 +125,7 @@ theorem loop_eq (v : Bytes) (width k i offset bits : Nat) (buf : Bytes)
     rw [List.take_succ_eq_append_getElem slot,List.take_set_of_le (Nat.le_refl _),
       List.getElem_set_self,List.drop_set_of_lt (by omega)] at rest
     have recovered : code.step = ⟨8,8,8⟩ := rfl
-    rw [loop,recovered,emit,ValueSlice.masks]
+    rw [loop,recovered,emit]
     simp only [show ¬i ≥ width by omega,↓reduceIte,guard,show 0 < 8 by decide,
       true_and,bind,pure,Option.bind_some]
     have ok : 0 < n ∧ n ≤ 8 ∧ n ≤ bits ∧ offset+n ≤ 8*v.length ∧ i < buf.length := by omega

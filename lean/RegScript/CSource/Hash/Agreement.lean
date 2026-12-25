@@ -1,7 +1,6 @@
 import RegScript.CSource.Dispatch.Agreement
 import RegScript.CSource.Hash.Chain
 import RegScript.CSource.Hash.Path
-import RegScript.CSource.Hash.Policy
 import RegScript.CSource.Hash.Vector
 import RegScript.CSource.Hash.Rounds
 import RegScript.CSource.Value.Read
@@ -65,11 +64,5 @@ theorem HashPath.release_iff (tree : Tree) :
 theorem HashExec.release_iff (tree : Tree) :
     tree = Hash.rsHashOp.tree false ↔ Clang.read tree = Dispatch.lookup "rs_hash_op" :=
   Dispatch.selected included ⟨8,by decide⟩ tree rfl
-
-theorem PolicyHash.release_iff (tree : Tree) :
-    PolicyHash.decode tree = some PolicyHash.rules ↔ Clang.read tree = Dispatch.lookup "rs_policy_hash" := by
-  apply Dispatch.agree included ⟨9,by decide⟩
-  · exact (Option.some_get PolicyHash.decoded).symm
-  · rfl
 
 end RegScript.CSource

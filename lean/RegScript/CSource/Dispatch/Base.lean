@@ -19,11 +19,11 @@ namespace BaseExec
 
 inductive Helper where
   | hash (family : Nat)
-  | slice | joinBits | join | digits | sumAbs | verifyEqual | sighash
+  | slice | joinBits | join | digits | reduce | verifyEqual | sighash
   deriving DecidableEq
 
 private inductive Arm where
-  | read | hash | slice | joinBits | join | digits | sumAbs | verifyEqual | sighash
+  | read | hash | slice | joinBits | join | digits | reduce | verifyEqual | sighash
   deriving Lean.ToExpr
 
 private def readCode : Expr :=
@@ -36,27 +36,20 @@ private def readCode : Expr :=
   .convert .truth b ([Expr.load n,take,write].foldl
     (fun acc x => .op "&&" i acc (.convert .integral i x)) (.convert .integral i byte))
 
-private def byLayout (packed flat : Expr) : Expr :=
-  .convert .truth b (.cond i (.load (.arrow "deques" "Deques *" machine))
-    (.convert .integral i packed) (.convert .integral i flat))
-
 private def Arm.code : Arm → Expr
   | .read => readCode
   | .hash => invoke "rs_hash_op" [machine,reader,opcode,destination]
-  | .slice => byLayout
-      (invoke "rs_packed_slice" [machine,reader,.convert .integral u (.enumVal "RS_SLICE_SHORT"),destination])
-      (invoke "slice" [machine,reader,destination])
+  | .slice => (invoke "rs_packed_slice" [machine,reader,.convert .integral u (.enumVal "RS_SLICE_SHORT"),destination])
   | .joinBits => invoke "join_bits" [machine,reader,destination]
   | .join => invoke "join" [machine,reader,destination]
   | .digits => invoke "digits" [machine,reader,destination]
-  | .sumAbs => byLayout (invoke "reduce_bytes" [machine,reader,destination])
-      (invoke "sum_abs" [machine,reader,destination])
+  | .reduce => (invoke "reduce_bytes" [machine,reader,destination])
   | .verifyEqual => invoke "verify_equal" [machine,reader,destination]
   | .sighash => invoke "sighash" [machine,reader,destination]
 
 local elab "baseArms!" : term => do
   return Lean.toExpr (← readArms "values.c" "rs_base_op"
-    [.read, .hash, .slice, .joinBits, .join, .digits, .sumAbs, .verifyEqual, .sighash]
+    [.read, .hash, .slice, .joinBits, .join, .digits, .reduce, .verifyEqual, .sighash]
     (fun a => [.ret (Arm.code a)]))
 
 private def arms : Arms Arm := baseArms!
@@ -86,7 +79,7 @@ def route (family : Nat) : Target :=
   | some .joinBits => .helper .joinBits
   | some .join => .helper .join
   | some .digits => .helper .digits
-  | some .sumAbs => .helper .sumAbs
+  | some .reduce => .helper .reduce
   | some .verifyEqual => .helper .verifyEqual
   | some .sighash => .helper .sighash
 
@@ -98,7 +91,7 @@ def wire (family : Fin 16) : Target :=
     | 4 => .helper .joinBits
     | 6 => .helper .join
     | 9 => .helper .digits
-    | 10 => .helper .sumAbs
+    | 10 => .helper .reduce
     | 12 => .helper .verifyEqual
     | 13 => .helper .sighash
     | _ => .reject

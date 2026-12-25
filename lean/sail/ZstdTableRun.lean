@@ -24,7 +24,7 @@ def installedLL (w t : Registers) (m : RAM) :=
 
 variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m : RAM} {fuel pc : Nat}
 
-theorem FirstTable.cursor (call : FirstTable w m t 8813) (h : Input domain w)
+theorem FirstTable.cursor (call : FirstTable w m t 6833) (h : Input domain w)
     (present : modeIndex w m < w 12) (mode : modeByte w m/64 = 1) :
     Table.Cursor domain t (tableRAM w m) (symbolPtr w m) (symbolLeft w m) := by
   have := h.top
@@ -37,8 +37,8 @@ theorem FirstTable.cursor (call : FirstTable w m t 8813) (h : Input domain w)
   · rw [call.data]; exact ptr
   rw [call.data]; exact size
 
-theorem zstdFirstMissing (hit : Link.AtPC text domain s fuel 10677 t (tableRAM w m))
-    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 8813)
+theorem zstdFirstMissing (hit : Link.AtPC text domain s fuel 8697 t (tableRAM w m))
+    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 6833)
     (mode : modeByte w m/64 = 1) (empty : w 12 = modeIndex w m+1) :
     Rejected domain s fuel pc w m := by
   have cursor := call.cursor input (by omega) mode
@@ -52,10 +52,10 @@ theorem zstdFirstMissing (hit : Link.AtPC text domain s fuel 10677 t (tableRAM w
   rw [show 48+(fuel+10+18) = fuel+76 by omega] at full
   exact ⟨_, _, same, status, (tableRAM.scratch w m).outside input.space, full⟩
 
-private theorem inputSymbol (call : FirstTable w m t 8813) (h : Input domain w)
+private theorem inputSymbol (call : FirstTable w m t 6833) (h : Input domain w)
     (mode : modeByte w m/64 = 1) (more : modeIndex w m+1 < w 12)
     (rom : Link.Rodata domain dataAddress rodata m)
-    (away : 0x1b734 ≤ sp w ∨ w 2 ≤ 0x1b730) :
+    (away : 0x197d0 ≤ sp w ∨ w 2 ≤ 0x197cc) :
     Table.SymbolInput domain t (tableRAM w m) (symbolPtr w m) (symbolLeft w m) ∧
       readLE (tableRAM w m) 1 (symbolPtr w m) = llSymbol w m := by
   have := h.top
@@ -76,16 +76,16 @@ private theorem inputSymbol (call : FirstTable w m t 8813) (h : Input domain w)
   · rw [call.ll, call.data]; omega
   exact read_same _ _ (fun i lo hi => hold i (by omega))
 
-theorem zstdFirstSymbol (hit : Link.AtPC text domain s fuel 10677 t (tableRAM w m))
-    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 8813)
+theorem zstdFirstSymbol (hit : Link.AtPC text domain s fuel 8697 t (tableRAM w m))
+    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 6833)
     (mode : modeByte w m/64 = 1) (more : modeIndex w m+1 < w 12)
     (rom : Link.Rodata domain dataAddress rodata m)
-    (away : 0x1b734 ≤ sp w ∨ w 2 ≤ 0x1b730) (above : w 2 ≤ w 10)
+    (away : 0x197d0 ≤ sp w ∨ w 2 ≤ 0x197cc) (above : w 2 ≤ w 10)
     (frame : w 10+16 ≤ 2^64) (work : w 2 ≤ readLE m 8 (w 10))
     (fits : readLE m 8 (w 10)+4 ≤ 2^64) :
     if llSymbol w m < 36 then
       ∃ u, Preserved t u ∧ u 10 = 1 ∧
-        Link.AtPC text domain s (fuel+28) (8813+166) u (installedLL w t m)
+        Link.AtPC text domain s (fuel+28) (6833+166) u (installedLL w t m)
     else ∃ r, Preserved w r ∧ r 10 = 0 ∧
       Link.AtPC text domain s (fuel+45) pc r (consumedLL w t m) := by
   obtain ⟨symbol, value⟩ := inputSymbol call input mode more rom away

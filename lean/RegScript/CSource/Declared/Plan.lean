@@ -9,8 +9,7 @@ set_option maxHeartbeats 1800000
 
 /-- Recognize the machine's initial state in Clang field order.
 The declared driver requires these defaults, including zero result,
-empty stacks, the free-list sentinel, the program origin and length, an empty
-digest cache and curve 1.
+the program origin and length, an empty digest cache and curve 1.
 Keep the reader source as an expression for evaluation at the call. -/
 private def machine : Tree → Option Tree
   | .node "DeclStmt" [.node "VarDecl m:Machine" [.node "InitListExpr:Machine" [
@@ -21,9 +20,6 @@ private def machine : Tree → Option Tree
       .node "ImplicitValueInitExpr:RsResult" [],
       .node "InitListExpr:Reader" [stream,
         .node "ImplicitCastExpr IntegralCast:size_t" [.node "IntegerLiteral 0:int" []]],
-      .node "ImplicitValueInitExpr:uint16_t" [], .node "ImplicitValueInitExpr:uint16_t" [],
-      .node "ImplicitValueInitExpr:uint16_t" [],
-      .node "ImplicitCastExpr IntegralCast:uint16_t" [.node "IntegerLiteral 65535:int" []],
       .node "ImplicitValueInitExpr:uint8_t" [], .node "ImplicitValueInitExpr:_Bool" [],
       .node "ImplicitCastExpr LValueToRValue:const uint8_t *" [
         .node "MemberExpr .data:const uint8_t *" [.node "DeclRefExpr VarDecl program:RsSpan" []]],
@@ -93,19 +89,14 @@ private def dispatch : Tree → Option Dispatch
 
 structure Driver where
   stream : Tree
-  routines : Tree
-  declared : Tree
   fund : Funding
   invoke : Dispatch
   epilogue : List Tree
 
-/-- The legacy arm is left uninterpreted. Execution below requires
-the actual branch test to select the declared arm. -/
 def decode : List Tree → Option Driver
-  | init :: .node "DeclStmt" [.node "VarDecl routines:_Bool" [routines]] ::
-    .node "DeclStmt" [.node "VarDecl valid:_Bool" []] ::
-    .node "IfStmt" [declared,.node "CompoundStmt" [fund,invoke],_] :: rest => do
-    return ⟨← machine init,routines,declared,← funding fund,← dispatch invoke,rest⟩
+  | init :: .node "DeclStmt" [.node "VarDecl valid:_Bool" []] ::
+    fund :: invoke :: rest => do
+    return ⟨← machine init,← funding fund,← dispatch invoke,rest⟩
   | _ => none
 
 theorem decoded : (decode plan.rest).isSome = true := by rfl

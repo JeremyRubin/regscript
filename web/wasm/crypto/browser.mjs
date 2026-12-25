@@ -4,7 +4,6 @@ import {weierstrassN} from "@noble/curves/abstract/weierstrass";
 import {Field} from "@noble/curves/abstract/modular";
 import {decodeDomain, explicitEquation} from "./explicit.mjs";
 import {bytesToNumberBE} from "@noble/curves/utils";
-import {sha1, ripemd160} from "@noble/hashes/legacy";
 import {sha256} from "@noble/hashes/sha2";
 import {concatBytes} from "@noble/hashes/utils";
 
@@ -62,11 +61,6 @@ export function cryptoImports(getMemory) {
   }
 
   return {
-    legacy_hash(kind, input, length, output) {
-      const memory = getMemory();
-      const value = memory.subarray(input, input + length);
-      memory.set((kind === 1 ? sha1 : ripemd160)(value), output);
-    },
     registered_schnorr(id, width, pk, signature, message) {
       const Point = curves[id];
       return check(Point.CURVE(), Point, width, pk, signature, message);

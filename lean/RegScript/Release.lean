@@ -16,7 +16,6 @@ import RegScript.Verifier.Source.Hash
 import RegScript.Verifier.Source.Batch
 import RegScript.Verifier.Source.Policy
 import RegScript.Verifier.Source.Value
-import RegScript.Verifier.Source.Routine
 import RegScript.Verifier.Source.Stack
 import RegScript.Nano.Mounted.ProductPlan
 import RegScript.CSource.Header.Effects

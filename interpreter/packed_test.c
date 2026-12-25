@@ -27,9 +27,9 @@ static void check_directory(void)
     DequeRoutine defs[3];
     CHECK(rs_directory_ranges(&r, defs, 3));
     CHECK(defs[0].body.data == defs[1].body.data && defs[1].body.len == 1);
-    CHECK(defs[0].arity == 1 && !defs[0].returns);
-    CHECK(defs[1].arity == 2 && defs[1].returns == 2);
-    CHECK(defs[2].arity == 0 && defs[2].returns == 1);
+    CHECK(defs[0].arity == 1 && !defs[0].return_mask);
+    CHECK(defs[1].arity == 2 && defs[1].return_mask == 2);
+    CHECK(defs[2].arity == 0 && defs[2].return_mask == 1);
     CHECK(defs[2].body.data == bodies + 8 && r.pos == sizeof(bodies));
     r.pos = 0;
     --r.bytes.len;
@@ -44,7 +44,7 @@ static void check_directory(void)
         for (unsigned n = 0; n < RS_REGISTERS; ++n)
             if (mask == (1u << n) - 1) minimal = false;
         CHECK(rs_directory_ranges(&r, defs, 1) == minimal);
-        if (minimal) CHECK(defs[0].returns == mask);
+        if (minimal) CHECK(defs[0].return_mask == mask);
     }
 }
 

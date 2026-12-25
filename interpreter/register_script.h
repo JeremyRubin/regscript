@@ -14,8 +14,6 @@ typedef struct {
     size_t len;
 } RsSpan;
 
-typedef enum { RS_SHA256, RS_SHA1, RS_RIPEMD160 } RsHash;
-
 typedef struct {
     int id;                 /* 0 = secp256k1, 1 = P-521, -1 = explicit */
     unsigned width;         /* bytes per field element */
@@ -34,9 +32,8 @@ typedef struct {
     bool (*authenticate)(void *, RsSpan program, RsSpan control, RsSpan annex);
     bool (*sighash)(void *, uint8_t flag, uint32_t site, uint8_t out[32]);
 
-    /* Hash concatenated segments. The declared-bank leaf requests only
-     * SHA256 (32 bytes). Historical leaves can also request 20-byte hashes. */
-    bool (*digest)(void *, RsHash, const RsSpan *, size_t count, uint8_t *out);
+    /* SHA256 of the concatenated segments. Write all 32 bytes. */
+    bool (*digest)(void *, const RsSpan *, size_t count, uint8_t *out);
     /* Optional acceleration for [start,end). Write state.len result bytes.
      * With no callback, CHAIN uses digest for each round. */
     bool (*chain)(void *, const RsSpan *prefix, size_t count, RsSpan state,
@@ -52,8 +49,8 @@ typedef struct {
     uint32_t spent, remaining, dispatches, hash_calls, hash_blocks;
 } RsResult;
 
-/* Private leaf versions used by the draft vectors. */
-enum { RS_REGISTER_LEAF_VERSION = 0xda, RS_FLAT_LEAF_VERSION = 0xe8, RS_ROUTINE_LEAF_VERSION = 0xf6 };
+/* Provisional version of the Register Script leaf. */
+enum { RS_REGISTER_LEAF_VERSION = 0xda };
 enum { RS_VALUE_BYTES = 520, RS_REGISTERS = 15, RS_STACK_LIMIT = 1000, RS_MAX_WITNESS = 4000000 };
 enum { RS_BLOCK_COMPUTE_LIMIT = 4000000, RS_TICKS_PER_CU = 4 };
 
@@ -78,13 +75,9 @@ typedef enum {
     RS_WORKSPACE_OK, RS_WORKSPACE_ALLOCATION, RS_WORKSPACE_BACKEND, RS_WORKSPACE_INTEGRITY
 } RsWorkspaceError;
 
-/* Reserve space for the registers and prealloc stack cells (0..1000).
- * Additional cells are allocated on demand and freed when rs_verify returns.
- * A full reserve covers ordinary VM execution. Routine schedules also
- * allocate a result tape of at most 4,000,000 bytes. Deque leaves store
- * cursor ages separately in the workspace. Their slot arena (520,000 B
- * max) reuses reserved stack cells unless it exceeds the reserve or a
- * filled region requires fresh zero backing.
+/* Reserve the registers and prealloc cells (0..1000) for the bank arena.
+ * A larger arena uses a temporary allocation. Initially filled banks
+ * always use fresh zeroed backing. Cursor ages live in the workspace.
  * Returns NULL for invalid arguments or allocation failure. Allocate one
  * workspace per concurrent or nested verification. */
 RsWorkspace *rs_workspace_create_memory(size_t prealloc);
@@ -94,7 +87,7 @@ void rs_workspace_destroy(RsWorkspace *); /* Accepts NULL. */
  * callbacks report operational failures through their own context. */
 RsWorkspaceError rs_workspace_error(const RsWorkspace *);
 
-/* Execute the selected Register Script leaf on a parsed input witness in wire
+/* Execute a single 0xda leaf on a parsed input witness in wire
  * order. Its bytes must stay immutable throughout this call. Workspace and
  * result must be disjoint from each other, the verifier, and all input storage.
  * Pass NULL result to omit counters. A failed execution leaves zero counters. */
@@ -105,8 +98,9 @@ bool rs_verify(RsWorkspace *, const RsVerifier *, const RsSpan *items, size_t co
  * must validate/decode the transmitted item before substituting its decoded
  * span at items[1]. Supply the transmitted item's payload length (without
  * its CompactSize prefix). Authentication receives the decoded span.
- * Serialize updates to remaining_ticks. On failure the balance becomes zero
- * and the transaction is invalid. All rules on rs_verify's arguments apply. */
+ * Serialize updates to remaining_ticks. A false return zeros the balance.
+ * Check workspace and host errors before treating it as a consensus
+ * rejection. All rules on rs_verify's arguments apply. */
 bool rs_verify_pooled(RsWorkspace *, const RsVerifier *, const RsSpan *items, size_t count,
                       size_t physical_program_bytes, uint32_t *remaining_ticks, RsResult *);
 

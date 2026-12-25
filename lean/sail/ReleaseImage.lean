@@ -1,0 +1,28 @@
+import VerifierControl
+import VerifierPooled
+import VerifierInvoke
+import BatchInvokeFields
+import Readers
+import Readers.Compact
+import Execution.Leaves
+import ZstdFseRun
+import ZstdFseWidth
+import ZstdFseWidthVerifier
+import ZstdRawRun
+import ZstdRepeatVerdict
+import ZstdSequenceDirect
+import ZstdTableReuse
+
+/-! Sail checks for the release-only image. The word checks cover the
+entire link. The imported execution proofs cover the entry gates, readers,
+batch dispatcher and the listed Zstd paths. -/
+namespace RegScript.RV64.SailProof
+
+open Verifier
+
+theorem entry_points : rs_verify = address 0 ∧ rs_verify_pooled = address 5 ∧
+    z16_decode = address 6551 := by decide +kernel
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof

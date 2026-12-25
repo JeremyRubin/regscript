@@ -62,9 +62,8 @@ static bool authenticate(void* user, RsSpan program, RsSpan control, RsSpan anne
                               {program.data, program.len}) == expected;
 }
 
-static bool digest(void*, RsHash kind, const RsSpan* segments, size_t count, uint8_t* out)
+static bool digest(void*, const RsSpan* segments, size_t count, uint8_t* out)
 {
-    if (kind != RS_SHA256) return false;
     CSHA256 hash;
     for (size_t i = 0; i < count; ++i) {
         if (segments[i].len) hash.Write(segments[i].data, segments[i].len);

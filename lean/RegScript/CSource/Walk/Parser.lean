@@ -15,7 +15,6 @@ end RegScript.CSource.Clang.Helpers
 
 namespace RegScript.CSource.Clang.Release
 
-check_clang_table routine 6 as routine_read
-check_clang_table walk 21 as walk_read
+check_clang_table walk 20 as walk_read
 
 end RegScript.CSource.Clang.Release

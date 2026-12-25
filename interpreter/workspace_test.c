@@ -1,6 +1,5 @@
 #include "hash_cells.h"
 #include "register_script.h"
-#include "policy.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,11 +15,12 @@
 #define SPAN(array) ((RsSpan){(array), sizeof(array)})
 
 /* The stream and the expected concatenation contain two distinct 33-byte
- * values. JOIN pops both sources and writes back to a recycled stack slot. */
+ * values. JOIN pops both sources and writes back to the first slot. */
 static const uint8_t join_program[] = {
-    0x0f, 33, 0x0f, 33,        /* READ stack twice */
-    0x6f, 1, 0x81,             /* JOIN stack, top two in push order */
-    0xb0, P_TAKE, 0x10,        /* TAKE r0, index 0 */
+    0,                         /* Default bank, no routines */
+    0x0f, 33, 0x0f, 33,        /* READ to bank 0 twice */
+    0x6f, 1, 0x81,             /* JOIN top two in push order */
+    0xb0, 0x70,                /* POP bank 0 to r0 */
     0x01, 66, 0xc0, 1          /* READ r1, 66; VERIFY_EQUAL r0, r1 */
 };
 static uint8_t stream[132];
@@ -33,13 +33,9 @@ static const uint8_t hash33b[32] =
 static const uint8_t hash66[32] =
     "\x20\x6f\xf7\x9c\x35\x9d\x55\x62\x74\xa3\x34\x9a\xe2\x38\xef\x48"
     "\x2b\xa3\x93\xa2\xd6\x67\x45\x25\x65\xc8\xcc\x41\x51\xff\x72\xb4";
-static const uint8_t hash_truncated[32] =
-    "\x02\xd4\x49\xa3\x1f\xbb\x26\x7c\x8f\x35\x2e\x99\x68\xa7\x9e\x3e"
-    "\x5f\xc9\x5c\x1b\xbe\xaa\x50\x2f\xd6\x45\x4e\xbd\xe5\xa4\xbe\xdc";
-
 static const struct { RsSpan value; const uint8_t *hash; } blobs[] = {
     {{stream, 33}, hash33a}, {{stream + 33, 33}, hash33b},
-    {{stream, 66}, hash66}, {{stream, 32}, hash_truncated}
+    {{stream, 66}, hash66}
 };
 enum { BLOB_COUNT = sizeof(blobs) / sizeof(*blobs) };
 
@@ -51,10 +47,10 @@ typedef struct {
 } Store;
 
 /* Known SHA-256 answers for the test's backing-store objects. */
-static bool digest(void *user, RsHash kind, const RsSpan *parts, size_t count, uint8_t *out)
+static bool digest(void *user, const RsSpan *parts, size_t count, uint8_t *out)
 {
     if (((Store *)user)->fault == FAIL_HASH) return false;
-    CHECK(kind == RS_SHA256 && count == 1);
+    CHECK(count == 1);
     for (size_t i = 0; i < BLOB_COUNT; ++i) {
         RsSpan value = blobs[i].value;
         if (value.len == parts[0].len && !memcmp(value.data, parts[0].data, value.len)) {
@@ -74,7 +70,7 @@ static bool authenticate(void *user, RsSpan program, RsSpan control, RsSpan anne
 static bool execute(RsWorkspace *w, const RsVerifier *verifier, RsSpan program, RsSpan input,
                     RsResult *result)
 {
-    static const uint8_t control[33] = {0xe9};
+    static const uint8_t control[] = {RS_REGISTER_LEAF_VERSION | 1};
     const RsSpan items[] = {input, program, SPAN(control)};
     return rs_verify(w, verifier, items, 3, result);
 }
@@ -140,12 +136,10 @@ static void check_deque_workspace(RsWorkspace *w, const RsVerifier *verifier)
         0x5d, 0, 0xfd, 3, 2, 0, 0xfd, 3, 0, 0xff,  /* Advance c254 by 1, then reuse it. */
         0x5e, 0, 0xfd, 3, 0             /* RESTORE through the same cursor. */
     };
-    static const uint8_t control[] = {RS_REGISTER_LEAF_VERSION | 1};
     static const uint8_t input[] = {0x21, 0xff};
-    const RsSpan items[] = {SPAN(input), SPAN(program), SPAN(control)};
-    CHECK(rs_verify(w, verifier, items, 3, NULL));
+    CHECK(execute(w, verifier, SPAN(program), SPAN(input), NULL));
     /* Only two entries are live. An unreset c254 would advance to age 2. */
-    CHECK(rs_verify(w, verifier, items, 3, NULL));
+    CHECK(execute(w, verifier, SPAN(program), SPAN(input), NULL));
 
     /* Values longer than the hash workspace's inline width cross the
      * shadow boundary. The caller keeps its old r0 and gets the new r1. */
@@ -155,8 +149,7 @@ static void check_deque_workspace(RsWorkspace *w, const RsVerifier *verifier)
         0, 33, 0x5e, 0,          /* READ r0 then call f0 with RESTORE */
         2, 33, 0xc0, 2, 2, 33, 0xc1, 2
     };
-    const RsSpan call[] = {SPAN(stream), SPAN(restore), SPAN(control)};
-    CHECK(rs_verify(w, verifier, call, 3, NULL));
+    CHECK(execute(w, verifier, SPAN(restore), SPAN(stream), NULL));
 }
 
 int main(void)
@@ -168,9 +161,9 @@ int main(void)
     Store s = {0};
     RsVerifier v = {.user = &s, .authenticate = authenticate, .digest = digest};
     RsCellStore storage = {.user = &s, .put = put, .get = get, .clear = clear};
-    const uint8_t dirty_stack[] = {0x0f, 33};  /* Fails the clean-stack check. */
-    const uint8_t inline32[] = {0x0f, 32, 0xb0, P_TAKE, 0x10, 0xb0, P_VERIFY, 0};
-    const uint8_t spill33[] = {0x00, 33, 0xb0, P_VERIFY, 0};
+    const uint8_t unread[] = {0, 0x0f, 32};  /* One byte left in the input. */
+    const uint8_t inline32[] = {0, 0x00, 32, 0x52, 0};
+    const uint8_t spill33[] = {0, 0x00, 33, 0x52, 0};
     RsResult baseline = {0};
 
     CHECK(!rs_workspace_create_memory(RS_STACK_LIMIT + 1));
@@ -183,7 +176,7 @@ int main(void)
             RsWorkspace *w = off_device ? rs_workspace_create_hash_cells(reserves[i], &storage)
                                         : rs_workspace_create_memory(reserves[i]);
             CHECK(w);
-            expect_failure(w, &v, SPAN(dirty_stack), blobs[0].value, RS_WORKSPACE_OK);
+            expect_failure(w, &v, SPAN(unread), blobs[0].value, RS_WORKSPACE_OK);
             check_deque_workspace(w, &v);
             RsResult r;
             CHECK(execute(w, &v, SPAN(join_program), SPAN(stream), &r));

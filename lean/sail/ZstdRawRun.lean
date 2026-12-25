@@ -25,7 +25,7 @@ def rawStart (v : Registers) (f : RunForm) := v 11+(sizeField (v 14)).length+f.w
 variable {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
   {pc : Nat} {f : RunForm} {xs : List Byte}
 
-theorem zstdRawVerdict (entry : Ready s v (ptr 8531)) (ram : Covers s m domain)
+theorem zstdRawVerdict (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : LiteralEntry domain v m (f.raw xs))
     (fits : xs.length < f.capacity)
     (apart : 1 < (rawLiterals (v 14) f xs).length →

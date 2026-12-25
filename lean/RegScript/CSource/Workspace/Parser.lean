@@ -9,7 +9,7 @@ set_option maxRecDepth 16384
 proofs and check the record and position of each function here. -/
 theorem workspace_read : ∀ x ∈ workspace, read x.source = some x.program := by
   simp only [workspace,List.forall_mem_cons]
-  exact ⟨Workspace.alloc_recovered,Workspace.memory_recovered,Workspace.overflow_recovered,
+  exact ⟨Workspace.alloc_recovered,Workspace.memory_recovered,
     Workspace.finish_recovered,Workspace.destroy_recovered,Workspace.error_recovered,by simp⟩
 
 end RegScript.CSource.Clang.Release

@@ -108,7 +108,7 @@ def callDequeRoutine : Program :=
           [
             .initialized "saved" "ReturnFrame *"
               (.unary "&" "ReturnFrame *"
-                (.index "ReturnFrame" (.load (.arrow "returns" "ReturnFrame *" (.load d)))
+                (.index "ReturnFrame" (.load (.arrow "frames" "ReturnFrame *" (.load d)))
                   (.post "++" u (.arrow "call_count" u (.load d)))))],
         .eval
           (.op "=" w32 (.arrow "start" w32 (.load saved))
@@ -120,7 +120,7 @@ def callDequeRoutine : Program :=
                       (.dot "bytes" "RsSpan" (.arrow "reader" "Reader" (.load s)))))
                   (.load (.arrow "program_start" "const uint8_t *" (.load m))))))),
         .eval
-          (.op "=" w32 (.arrow "end" w32 (.load saved))
+          (.op "=" w32 (.arrow "length" w32 (.load saved))
             (.cast .integral w32
               (.load (.dot "len" sz (.dot "bytes" "RsSpan" (.arrow "reader" "Reader" (.load s))))))),
         .eval
@@ -352,7 +352,7 @@ def BatchRules.visit (p : BatchRules) : Program :=
                     (.convert .integral w16
                       (.op "^" i (.hex 0x7fff i)
                         (.convert .integral i
-                          (.convert .unqual w16 (.arrow "returns" "const uint16_t" (.load vDef))))))))
+                          (.convert .unqual w16 (.arrow "return_mask" "const uint16_t" (.load vDef))))))))
                 .absent,
               .forLoop (.declare [.initialized "i" u (.convert .integral u (.num p.firstRegister i))])
                 (.op "<" i (.load idx)
@@ -385,7 +385,7 @@ def BatchRules.visit (p : BatchRules) : Program :=
 def BatchRules.frame (_p : BatchRules) : Program :=
   let m : Expr := .param "m" "Machine *"
   let d : Expr := .var "d" "Deques *"
-  let returns : Expr := .var "returns" "ReturnFrame[255]"
+  let returns : Expr := .var "frames" "ReturnFrame[255]"
   let shadow : Expr := .var "shadow" "RegisterShadow"
   let s : Expr := .var "s" "WalkState"
   let main : Expr := .param "main" "RsSpan"
@@ -394,11 +394,11 @@ def BatchRules.frame (_p : BatchRules) : Program :=
   ⟨"run_deque_main", b, "static ", [.named "m" "Machine *", .named "main" "RsSpan"],
     .block
       [
-        .declare [{ name := "returns", ty := "ReturnFrame[255]", bound := some "MAX_ROUTINES" }],
+        .declare [{ name := "frames", ty := "ReturnFrame[255]", bound := some "MAX_ROUTINES" }],
         .declare [.named "shadow" "RegisterShadow"],
         .declare [.initialized "d" "Deques *" (.load (.arrow "deques" "Deques *" (.load m)))],
         .eval
-          (.op "=" "ReturnFrame *" (.arrow "returns" "ReturnFrame *" (.load d))
+          (.op "=" "ReturnFrame *" (.arrow "frames" "ReturnFrame *" (.load d))
             (.convert .array "ReturnFrame *" returns)),
         .eval
           (.op "=" "RegisterShadow *" (.arrow "shadow" "RegisterShadow *" (.load d))
@@ -417,7 +417,7 @@ def BatchRules.frame (_p : BatchRules) : Program :=
                     (.convert .integral u
                       (.load
                         (.dot "depth" w8
-                          (.index "ReturnFrame" (.load (.arrow "returns" "ReturnFrame *" (.load d)))
+                          (.index "ReturnFrame" (.load (.arrow "frames" "ReturnFrame *" (.load d)))
                             (.op "-" u (.load (.arrow "call_count" u (.load d)))
                               (.convert .integral u (.num 1 i)))))))))
                 (.block
@@ -428,7 +428,7 @@ def BatchRules.frame (_p : BatchRules) : Program :=
                           (.convert .noop "const ReturnFrame *"
                             (.unary "&" "ReturnFrame *"
                               (.index "ReturnFrame"
-                                (.load (.arrow "returns" "ReturnFrame *" (.load d)))
+                                (.load (.arrow "frames" "ReturnFrame *" (.load d)))
                                 (.unary "--" u (.arrow "call_count" u (.load d))))))],
                     .eval
                       (.op "=" "const uint8_t *"
@@ -440,7 +440,7 @@ def BatchRules.frame (_p : BatchRules) : Program :=
                     .eval
                       (.op "=" sz (.dot "len" sz (.dot "bytes" "RsSpan" (.dot "reader" "Reader" s)))
                         (.convert .integral sz
-                          (.convert .unqual w32 (.arrow "end" "const uint32_t" (.load saved))))),
+                          (.convert .unqual w32 (.arrow "length" "const uint32_t" (.load saved))))),
                     .eval
                       (.op "=" sz (.dot "pos" sz (.dot "reader" "Reader" s))
                         (.convert .integral sz
@@ -753,7 +753,7 @@ def DirectoryRules.ranges (directory : DirectoryRules) : Program :=
   let mask := Expr.var "mask" i
   let defn := Expr.index "DequeRoutine" (.load (.param "defs" "DequeRoutine *")) (.load idx)
   let arity := Expr.dot "arity" w8 defn
-  let returns := Expr.dot "returns" w16 defn
+  let returns := Expr.dot "return_mask" w16 defn
   let small := fun (x : Expr) => Expr.convert .integral i (.load x)
   let digit := fun (n : Nat) => Expr.convert .integral w32 (.num n)
   let read := fun (x : Expr) => Expr.unary "!" i
@@ -876,7 +876,7 @@ def BatchRules.run (rules : BatchRules) : Program :=
                   (.zero u),
                   (.zero u),
                   (.zero "uint16_t *"),
-                  (.zero "uint8_t *"),
+                  (.zero "uint32_t *"),
                   (.zero "const DequeRoutine *"),
                   (.zero "uint8_t *"),
                   (.zero rules.bindingType),
@@ -978,7 +978,7 @@ def BatchRules.run (rules : BatchRules) : Program :=
                         (.arrow "length" "uint16_t[1015]"
                           (.load (.arrow "w" "RsWorkspace *" (.load m)))))
                       (.num 0 i)))))])),
-        (.comment "Banks replace the stacks for this entire leaf. Reuse the resident stack cells after the named registers whenever the arena fits."),
+        (.comment "Reuse the reserved bytes after the registers when the arena fits."),
         (.declare
           [
             (.initialized "cursor_bytes" sz
@@ -1034,15 +1034,14 @@ def BatchRules.run (rules : BatchRules) : Program :=
               (.eval (.op "=" "uint8_t *" storage (.load owned)))])
           .absent),
         (.eval
-          (.op "=" "uint8_t *" (.dot "ages" "uint8_t *" d)
-            (.cast .bit "uint8_t *"
-              (.unary "&" "uint16_t (*)[1000]" (.arrow "order" "uint16_t[1000]" (.load w)))))),
+          (.op "=" "uint32_t *" (.dot "ages" "uint32_t *" d)
+            (.convert .array "uint32_t *" (.arrow "ages" "uint32_t[255]" (.load w))))),
         (.branch
           (.load cursorBytes)
           (.eval
             (.call "void *" callMemset
               [
-                (.convert .bit "void *" (.load (.dot "ages" "uint8_t *" d))),
+                (.convert .bit "void *" (.load (.dot "ages" "uint32_t *" d))),
                 (.num rules.clearByte i),
                 (.load cursorBytes)]))
           .absent),

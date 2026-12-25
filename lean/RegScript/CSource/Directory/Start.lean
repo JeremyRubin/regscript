@@ -26,7 +26,7 @@ private def emptyDirectory : Tree → Bool
       .node "ImplicitValueInitExpr:_Bool" [],.node "ImplicitValueInitExpr:unsigned int" [],
       .node "ImplicitValueInitExpr:unsigned int" [],.node "ImplicitValueInitExpr:unsigned int" [],
       .node "ImplicitValueInitExpr:unsigned int" [],.node "ImplicitValueInitExpr:uint16_t *" [],
-      .node "ImplicitValueInitExpr:uint8_t *" [],
+      .node "ImplicitValueInitExpr:uint32_t *" [],
       .node "ImplicitValueInitExpr:const DequeRoutine *" [],.node "ImplicitValueInitExpr:uint8_t *" [],
       .node "ImplicitValueInitExpr:uint8_t[255]" [],.node "ImplicitValueInitExpr:unsigned int" [],
       .node "ImplicitValueInitExpr:ReturnFrame *" [],.node "ImplicitValueInitExpr:RegisterShadow *" [],

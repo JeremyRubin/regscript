@@ -47,11 +47,6 @@ private def charge : Stmt → Option Nat
     number n
   | _ => none
 
-private def predicate (name : String) : Expr → Bool
-  | .call "_Bool" (.convert .function "_Bool (*)(unsigned int)" (.fn fn "_Bool (unsigned int)")) [k] =>
-    fn == name && kindArg k
-  | _ => false
-
 private def banks : Expr → Option (Nat × Nat)
   | .op "&&" "int" (.op ">=" "int" (.convert .integral "int" a) lo)
       (.op "<=" "int" (.convert .integral "int" b) hi) => do
@@ -61,15 +56,10 @@ private def banks : Expr → Option (Nat × Nat)
 
 def decode (a : HeaderArms.Arms) (packed : PackedArms.Arms) : Option Fields := do
   let (shift,mask) ← HeaderOperand.parts a.split
-  let .op "&&" "int" (.unary "!" "int" (.load (.arrow "deques" "Deques *" m))) early ←
-    markerTest a.early | none
-  guard (machine m)
-  let marker ← HeaderOperand.marker early
+  let marker ← HeaderOperand.marker (← markerTest a.early)
   let isRepeat ← family a.repeatTest
   let isPolicy ← family a.policyTest
   let (lo,hi) ← banks packed.bankTest
-  let .op "&&" "int" dst (.convert .integral "int" test) ← markerTest a.zero | none
-  guard (word "dst" dst && predicate "requires_zero_destination" test && kindIs "P_IF" a.ifTest)
   return ⟨shift,mask,marker,isRepeat,isPolicy,← charge a.charge,lo,hi⟩
 
 def fields := (decode HeaderArms.arms PackedArms.arms).get (by rfl)
@@ -87,8 +77,7 @@ theorem repeat_eq (op : Nat) : fields.isRepeat op = (op == 5) := by rfl
 theorem policy_eq (op : Nat) : fields.isPolicy op = (op == 11) := by rfl
 
 theorem marker_eq (s : Inputs) :
-    fields.marker s = (s.op == 2 || s.op == 8 || s.op == 15 ||
-      (s.op == s.repeatOp && s.dst != 0) || s.header == 0xcf) := by rfl
+    fields.marker s = (s.op == 8 || s.op == 15 || s.header == 0xcf) := by rfl
 
 /-- The execution arm increments dispatches only after a successful
 debit. The scan arm bypasses this block entirely. -/

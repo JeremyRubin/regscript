@@ -1,11 +1,13 @@
-# Alternative memory profiles for Register Script
+# Alternative memory profiles for the archived flat leaf
+
+This study uses the [flat interpreter](https://github.com/JeremyRubin/regscript/blob/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d/interpreter/README.md) at `6a7337985f`. The current [hash-backed runner](hash-cells.md) keeps bank entries resident.
 
 One 32-byte Merkle root could replace the local digest table for 1,015
 off-device slots. Each read would then need ten sibling hashes. A
 session with one authentication tag per value sends fewer bytes per read
 and keeps a ticket for every slot. The implemented C runner instead
 keeps short values or their SHA-256 digests in a local table.
-[Hash-backed cell runner](hash-cells.md)
+[Archived hash-backed cell runner](https://github.com/JeremyRubin/regscript/blob/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d/interpreter/hash-cells.md)
 
 | Profile | Trusted state for the 1,015 slot payloads | What an external read returns |
 | --- | --- | --- |
@@ -22,7 +24,7 @@ operand available until its instruction consumes it, including when the
 destination reuses a popped slot. Missing data, failed authentication, or
 failed storage are local verification errors. These profiles would require
 new storage interfaces and would leave Script, witness encoding, and work
-charges unchanged. [Implemented workspace](README.md#memory-bound)
+charges unchanged. [Archived workspace](https://github.com/JeremyRubin/regscript/blob/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d/interpreter/README.md#memory-bound)
 
 ## Merkleized cells
 
@@ -89,7 +91,7 @@ identifies which object is current for each slot. If an alternative issues
 tickets from independent per-slot counters, its tag must also bind the
 physical slot, and its counter must survive freeing and reusing that slot.
 
-Under today's work limit there are at most 16,000,656 dispatches and at
+Under the flat leaf's work limit there are at most 16,000,656 dispatches and at
 most two value writes per dispatch, including both halves of `MUL`.
 Issuing a ticket on every write fits in 24 bits (3,045 B for a packed
 table). The example uses 32 bits and forbids wraparound. [Work accounting](../register-script.md#work-accounting)

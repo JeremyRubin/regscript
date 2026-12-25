@@ -101,11 +101,7 @@ private def cost (name : String) (arg : Tree → Bool) : Tree → Bool
     arg x && uint "depth" d && uint "leaf" f
   | _ => false
 
-private def pricing : Tree → Bool
-  | .node "ConditionalOperator:size_t" [
-      .node "ImplicitCastExpr LValueToRValue:Deques *" [.node "MemberExpr ->deques:Deques *" [m]],a,b] =>
-    DirectoryLoop.machine m && cost "declared_path_work" pre a && cost "path_work" logical b
-  | _ => false
+private def pricing := cost "declared_path_work" pre
 
 private def pay : Tree → Option Nat
   | .node "BinaryOperator ||:int" [.node "BinaryOperator >:int" [p,n],charge] => do

@@ -3,7 +3,6 @@ import RegScript.CSource.Value.Digits
 import RegScript.CSource.Value.JoinBits
 import RegScript.CSource.Value.ReadProgram
 import RegScript.CSource.Value.Slice
-import RegScript.CSource.Value.Sum
 import RegScript.CSource.Value.WriteProgram
 
 namespace RegScript.CSource.ReleaseFieldOps
@@ -15,13 +14,6 @@ def fixed (n width : Nat) : Option Bytes :=
 theorem serialize_eq (x : UInt64) (w : UInt8) :
     WordStore.serialize x w = fixed x.toNat w.toNat := by
   rw [WordStore.serialize_eq, WordWrite.run_eq, fixed]
-
-def sum (v : Bytes) (pivot w : UInt8) : Option Bytes :=
-  WordStore.serialize (sumLoop v pivot).toUInt64 w
-
-theorem sum_eq (v : Bytes) (pivot w : UInt8) (bound : v.length ≤ 64) :
-    sum v pivot w = fixed (v.foldl (fun n x => n+(x.toNat-pivot.toNat)+(pivot.toNat-x.toNat)) 0) w.toNat := by
-  simp [sum, serialize_eq, sumLoop_exact _ _ bound, absTotal, absTerm_correct, Nat.add_assoc]
 
 def joined (a b : Bytes) (shift w : UInt8) : Option Bytes := do
   let v ← joinWord (← WordLoop.operand a) (← WordLoop.operand b) shift
@@ -49,10 +41,10 @@ theorem joined_eq (a b : Bytes) (shift w : UInt8) (ha : a.length ≤ 8) (hb : b.
     · rfl
 
 def sliceCharge (w : UInt8) : Nat :=
-  Charge.spanUnits .word64 w.toNat ValueSlice.rules.chargeWidth
+  Charge.spanUnits .word64 w.toNat ValueSlice.chargeWidth
 
 theorem sliceCharge_eq (w : UInt8) : sliceCharge w = units w.toNat := by
-  rw [sliceCharge, ValueSlice.masks]
+  rw [sliceCharge, ValueSlice.charge]
   exact Charge.spanUnits_eq .word64 _ (by have := w.toNat_lt; omega)
 
 def slice (v : Bytes) (bytes : Bool) (start size width : Nat) : Bytes :=

@@ -78,7 +78,23 @@ jobs:
       - name: Check RV64 operations against the pinned Sail model
         run: python3 -B lean/sail/check.py --output build/sail-replay
       - uses: ./.github/actions/release-lean
-      - name: Check the public verifier theorem against the release
+      - name: Check the rebound Sail proofs against the release
+        working-directory: lean
+        run: |
+          LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay" \
+            lean --tstack=400000 -DwarningAsError=true CheckSailImage.lean
+  # This proof uses exact PCs, registers and offsets in the earlier link.
+  rv64-sail-legacy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 6a7337985f23d0e1b975a54a7aa93aa19fca4c2d
+      - *proof-tools
+      - name: Replay the last multi-leaf image against Sail
+        run: python3 -B lean/sail/check.py --output build/sail-replay
+      - uses: ./.github/actions/release-lean
+      - name: Check the corresponding public verifier theorem
         working-directory: lean
         run: |
           LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay" \

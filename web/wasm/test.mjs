@@ -12,7 +12,7 @@ import {createRunner} from "./runtime.mjs";
 const directory = process.argv[2];
 const wasmBytes = await readFile(join(directory, "register.wasm"));
 const {instance: abi} = await WebAssembly.instantiate(wasmBytes, {
-  crypto: {legacy_hash() {}, registered_schnorr() {}, explicit_domain() {}, explicit_schnorr() {}},
+  crypto: {registered_schnorr() {}, explicit_domain() {}, explicit_schnorr() {}},
 });
 assert.equal(abi.exports.play_run.length, 4, "existing browser callers use the four-argument verifier");
 const runner = await createRunner({wasmBytes});
@@ -208,26 +208,16 @@ const tagged = (tag, ...parts) => {
   return hash(Buffer.concat([prefix, prefix, ...parts]));
 };
 
-// One routine consumes a LE32 witness, returns its eight-byte word and
-// compares it to the literal at its second instruction.
-const routine = hex("0100010db02ac0ff08000000000000010202");
-const routineRoot = tagged("TapLeaf", Uint8Array.of(0xf6, routine.length), routine);
-const routineInput = {program: routine, stream: hex("02010000"),
-  context: {...delayed.context, controlHex: "f7", spentScriptHex: "5220" + routineRoot.toString("hex")}};
-assert.ok(runner.run(routineInput).ok);
-assert.ok(runner.run({...routineInput, context: undefined, leafVersion: 0xf6}).ok);
-assert.equal(runner.debug(routineInput, 1).offset, 6);
-assert.equal(runner.debug(routineInput, "end").state, "accepted");
-assert.equal(runner.run({...routineInput, stream: hex("02000000")}).ok, false);
-assert.equal(runner.run({...routineInput, context: {...routineInput.context, controlHex: "e9"}}).ok, false);
-
-const unused = hex("01000002b02a");
-const unusedRoot = tagged("TapLeaf", Uint8Array.of(0xf6, unused.length), unused);
-const idleRoutine = runner.run({program: unused, stream: hex(""),
-  context: {...delayed.context, controlHex: "f7", spentScriptHex: "5220" + unusedRoot.toString("hex")}});
-assert.ok(idleRoutine.ok);
-assert.equal(idleRoutine.dispatches, 0);
-assert.equal(idleRoutine.successMarker, false);
+// The former result-tape and flat control headers are no longer spendable
+// even when the output commits to the exact historical program.
+for (const [leaf, programHex, streamHex] of [[0xf6, "0100010db02ac0ff08000000000000010202", "02010000"],
+                                            [0xe8, "0001", "02"]]) {
+  const program = hex(programHex);
+  const root = tagged("TapLeaf", Uint8Array.of(leaf, program.length), program);
+  const context = {...delayed.context, controlHex: (leaf | 1).toString(16), spentScriptHex: "5220" + root.toString("hex")};
+  assert.equal(runner.run({program, stream: hex(streamHex), context}).ok, false);
+  assert.throws(() => runner.run({program, stream: hex(streamHex), leafVersion: leaf}), /leaf version/);
+}
 
 // Replay the complete program in the draft through the default leaf entry.
 const wrapped = assemble(`EMPTY u8 m0[2];
@@ -336,10 +326,10 @@ assert.deepEqual(sharedEnd.cursors, [{bank: 0, age: 1}, {bank: 0, age: 2}]);
 assert.deepEqual(runner.debug(sharedInput, 0).cursors, [{bank: 0, age: 0}, {bank: 0, age: 0}]);
 
 // At input index zero, SINGLE still hashes output zero when a caboose is appended.
-const scopes = assemble("SIGHASH r0 DEFAULT; SIGHASH r1 SINGLE;", 0xe8);
-const leaf = tagged("TapLeaf", Uint8Array.of(0xe8, scopes.length), scopes);
+const scopes = assemble("MAIN { SIGHASH r0 DEFAULT; SIGHASH r1 SINGLE; }");
+const leaf = tagged("TapLeaf", Uint8Array.of(0xda, scopes.length), scopes);
 const sibling = Buffer.alloc(32);
-const scopesContext = {...delayed.context, controlHex: "e9" + sibling.toString("hex"),
+const scopesContext = {...delayed.context, controlHex: "db" + sibling.toString("hex"),
   spentScriptHex: "5220" + tagged("TapBranch", sibling, leaf).toString("hex")};
 const scopesInput = {program: scopes, stream: hex(""), context: scopesContext};
 const oneOutput = runner.debug(scopesInput, "end");
@@ -502,7 +492,7 @@ assert.equal(scopeResults.get("E()").steps.length, 0, "an empty program requires
 assert.equal(scopeResults.get("F()").steps[0].pending, 1, "a depth-zero root request has no earlier source");
 
 function local(program, stream = "") {
-  return runner.run({program: hex(program), stream: hex(stream), leafVersion: 0xe8});
+  return runner.run({program: hex("00" + program), stream: hex(stream)});
 }
 
 assert.equal(local("").ok, true);
@@ -511,24 +501,15 @@ assert.equal(local("f0").successMarker, true);
 assert.equal(local("0001", "ab").ok, true);
 assert.equal(local("0001", "").ok, false);
 assert.equal(local("", "ab").ok, false);
-// Historical flat leaves use host hash callbacks.
-for (const [kind, expected] of [
-  [0x0d, "a9993e364706816aba3e25717850c26c9cd0d89d"],
-  [0x0c, "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"],
-  [0x0f, "bb1be98c142444d7a56aa3981c3942a978e4dc33"],
-]) {
-  const program = "0003b1" + kind.toString(16).padStart(2, "0") + "00c1ff14" + expected;
-  assert.ok(local(program, "616263").ok);
-}
 // The current leaf reserves the former SHA1, HASH256 and HASH160 headers.
 // The old RIPEMD160 operation byte now encodes MULADD.
 for (const kind of [0x0d, 0x0e, 0x0f, 0x10]) {
-  const result = runner.run({program: hex("00b1" + kind.toString(16).padStart(2, "0")), stream: hex(""), leafVersion: 0xda});
+  const result = local("b1" + kind.toString(16).padStart(2, "0"));
   assert.ok(result.ok && result.successMarker);
 }
 // The explicit-domain schedule is defined even over a composite modulus.
-const ringDomain = "b023010f0001000107";  // p=15, a=0, b=1, G=(0,1), n=7
-const ringCheck = "00020120b224100001b01302";
+const ringDomain = "55010f0001000107";  // p=15, a=0, b=1, G=(0,1), n=7
+const ringCheck = "00020120b2241000015202";
 assert.ok(local(ringDomain + ringCheck, "0001" + "00".repeat(32)).ok);
 assert.equal(local(ringDomain + ringCheck, "0002" + "00".repeat(32)).ok, false);
 for (const descriptor of [
@@ -536,26 +517,26 @@ for (const descriptor of [
   "01100001000107",             // Even modulus.
   "02000f00000001000000010007", // Modulus width is nonminimal.
   "010f0001000101",             // Order is too small.
-]) assert.equal(local("b023" + descriptor).ok, false, descriptor);
+]) assert.equal(local("55" + descriptor).ok, false, descriptor);
 const zeroMessage = "00".repeat(32);
 for (const signature of ["0f01", "0007"])
   assert.equal(local(ringDomain + ringCheck, signature + zeroMessage).ok, false);
-assert.equal(local("b02301110202000613" + ringCheck, "0001" + zeroMessage).ok, false,
+assert.equal(local("5501110202000613" + ringCheck, "0001" + zeroMessage).ok, false,
              "p = 1 mod 4 is accepted by LOADCURVE but fails the Schnorr lift");
 
-// Python SighashContext.digest answers with CODEPOSITION at byte zero.
+// Python SighashContext.digest with CODEPOSITION after the one-byte directory.
 const sighashes = [
-  [0, "a7639d03066ea5ed03488355da1113ac1fc3abc2e58de7261e62c63b3d76eba1"],
-  [1, "99a0444f8c99d562249fc17fcea7f139355e9b50e06a3688583e5a24332a5191"],
-  [2, "bb8e3aa33b7cfc791463459a5e4d2e081b78d21ddb72bca48cecbde2b6f36bc5"],
-  [3, "38258f97de6d8ca7108f31a83a92d87edd38f08a177cf450b11158fe978c0685"],
-  [0x81, "2759fbed7dad675f5b11c91aaf107abfff1a125fd497e12b2772a01a51e9ed62"],
-  [0x82, "41639fa6ceef8c446bff2760ec60f7f1096d495f112df48aae5a066363a02bca"],
-  [0x83, "d43a0cf6be484944725d0b35b45bce7dc5b24e48b7410253ac609c496137a6ef"],
+  [0, "8bb4613c820ad56d9e31b1f26fbe1cae902aa0f3ed5ae139d2710f4fc861f414"],
+  [1, "aa062da4cbad78d6624bf67c06cc871819a6dc196e4d1fef92a1da094c82cd8a"],
+  [2, "78ed7f42bbadf21d878ce3c374ee0c43d3f5208d63d15c0c1d4b5e0db0c0b3e4"],
+  [3, "d895ef665b7b430421a2bbd0e4a9a1f4187922bd860582266d0089139dbeded4"],
+  [0x81, "99eac476c5d9593e5690c663144b6a613003b2f61edb6e0c7cbfcea30ed0c764"],
+  [0x82, "12a885a7fbe44890cedde5b77a8e8e524a34980999b434d6f3254f45d05eac67"],
+  [0x83, "3896ac34308954965020b7225c42139ab3ee2df34452b8be42fb46ab9df4c4be"],
 ];
 for (const [flag, digest] of sighashes) {
-  const code = Uint8Array.of(0xd0, flag | 0x40, 0x01, 0x20, 0xc0, 0x01);
-  assert.ok(runner.run({program: code, stream: hex(digest), leafVersion: 0xe8}).ok);
+  const code = Uint8Array.of(0, 0xd0, flag | 0x40, 0x01, 0x20, 0xc0, 0x01);
+  assert.ok(runner.run({program: code, stream: hex(digest)}).ok);
 }
 console.log(`WASM matched the reference for ${signed.length} signed spends and ${scan.length} scan vectors.`);
 console.log(`WASM matched ${introspection.size} transaction introspection spends and rejected the altered vault and counter spends.`);
@@ -564,70 +545,66 @@ console.log(`Delegation verified the signed transaction, ${mutations.size} mutat
 // Each step is a boundary in actual execution. Repeated loop body visits
 // have the same byte offset but distinct ordinals, stream positions and data.
 function debug(program, stream, step) {
-  return runner.debug({program: hex(program), stream: hex(stream), leafVersion: 0xe8}, step);
+  return runner.debug({program: hex(program), stream: hex(stream)}, step);
 }
-const loop = "5001020f01b01911b00000b01a";
+const loop = "0101025001020f01b01511"; // Two reads into m0, followed by MOVE.
 const start = debug(loop, "abcd", 0);
 assert.equal(start.state, "paused");
-assert.equal(start.offset, 0);
+assert.equal(start.offset, 3);
 assert.equal(start.previousOffset, null);
-assert.equal(start.spent, 0);
+assert.equal(start.spent, 3);
 assert.deepEqual(start.registers, Array(15).fill(""));
 const first = debug(loop, "abcd", 1);
-assert.equal(first.offset, 3);
+assert.equal(first.offset, 6);
 assert.equal(first.ordinal, 0);
 const second = debug(loop, "abcd", 2);
-assert.equal(second.offset, 3);
-assert.equal(second.previousOffset, 3);
+assert.equal(second.offset, 6);
+assert.equal(second.previousOffset, 6);
 assert.equal(second.ordinal, 1);
 assert.equal(second.streamOffset, 1);
-assert.deepEqual(second.mainTop, ["ab"]);
+assert.deepEqual(second.banks[0].newest, ["ab"]);
 const lastRead = debug(loop, "abcd", 3);
-assert.deepEqual(lastRead.mainTop, ["cd", "ab"]);
+assert.deepEqual(lastRead.banks[0].newest, ["cd", "ab"]);
 assert.equal(lastRead.ordinal, null);
-const moved = debug(loop, "abcd", 4);
-assert.equal(moved.altDepth, 1);
-assert.deepEqual(moved.altTop, ["01"]);
 assert.deepEqual(debug(loop, "abcd", 2), second);
-const unclean = debug(loop, "abcd", "end");
-assert.equal(unclean.state, "rejected");
-assert.equal(unclean.phase, "exit");
-assert.equal(unclean.offset, null);
-assert.equal(unclean.mainDepth, 2);
-assert.match(unclean.reason, /main stack/);
+const finished = debug(loop, "abcd", "end");
+assert.equal(finished.state, "accepted");
+assert.equal(finished.phase, "exit");
+assert.equal(finished.offset, null);
+assert.deepEqual(finished.banks[0].newest, ["cd", "ab"]);
 
-const failedRead = debug("00010001", "ab", "end");
+const failedRead = debug("0000010001", "ab", "end");
 assert.equal(failedRead.state, "rejected");
 assert.equal(failedRead.phase, "execute");
 assert.equal(failedRead.step, 2);
-assert.equal(failedRead.offset, 2);
-assert.equal(failedRead.previousOffset, 0);
-const beforeRead = debug("00010001", "ab", failedRead.step - 1);
+assert.equal(failedRead.offset, 3);
+assert.equal(failedRead.previousOffset, 1);
+const beforeRead = debug("0000010001", "ab", failedRead.step - 1);
 assert.equal(beforeRead.state, "paused");
 assert.equal(beforeRead.offset, failedRead.offset);
 assert.equal(beforeRead.spent, failedRead.spent);
 assert.equal(beforeRead.streamOffset, failedRead.streamOffset);
 assert.equal(failedRead.registers[0], "ab");
-assert.equal(debug("0001", "ab", 1).state, "accepted");
-assert.equal(debug("0001", "ab", 1).previousOffset, 0);
-assert.match(debug("", "ab", "end").reason, /unread witness/);
+assert.equal(debug("000001", "ab", 1).state, "accepted");
+assert.equal(debug("000001", "ab", 1).previousOffset, 1);
+assert.match(debug("00", "ab", "end").reason, /unread witness/);
 
 // An unchosen IF arm is structurally scanned; its ordinary instructions
 // do not appear as executable steps. Reserved success still precedes execution.
-const conditional = "b01420020200010001";
+const conditional = "005320020200010001";
 assert.equal(debug(conditional, "cd", 1).offset, 7);
 assert.equal(debug(conditional, "cd", 2).registers[0], "cd");
-const marker = debug("b014200100f0", "", 0);
+const marker = debug("0053200100f0", "", 0);
 assert.equal(marker.state, "reserved");
 assert.equal(marker.phase, "scan");
 assert.equal(marker.offset, 5);
 assert.equal(marker.step, 0);
 assert.deepEqual(marker.registers, []);
-const malformed = debug("0001b0", "ab", 0);
+const malformed = debug("000001b0", "ab", 0);
 assert.equal(malformed.phase, "scan");
 assert.equal(malformed.state, "rejected");
-assert.equal(malformed.offset, 2);
+assert.equal(malformed.offset, 3);
 assert.equal(malformed.dispatches, 0);
-assert.equal(debug("", "", 0).state, "accepted");
+assert.equal(debug("00", "", 0).state, "accepted");
 assert.equal(local("0001", "ab").ok, true);
 console.log("WASM debug boundaries matched execution, control flow, final checks and failure state.");

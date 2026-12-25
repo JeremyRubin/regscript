@@ -109,9 +109,9 @@ def reduceBytes (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
 def verifyEqual (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let a ← (ReleaseEffects.choose fromC ord).source dst.toUInt8
   let sel ← (ReleaseEffects.choose fromC ord).codeByte
-  let marker := if fromC then VerifyEqual.program.marker else 0xff
-  let b ← if sel = marker then do
-    ReleaseEffects.takeCode fromC (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+  let b ← if sel = 255 then do
+    let n ← (ReleaseEffects.choose fromC ord).codeByte
+    if n.toNat < 127 then failure else ReleaseEffects.takeCode fromC n.toNat
   else if sel.toNat ≥ 128 then ReleaseEffects.takeCode fromC (sel.toNat - 128)
   else (ReleaseEffects.choose fromC ord).source sel
   debit (if fromC then VerifyEqual.cost a.length b.length else units (max a.length b.length))
@@ -231,7 +231,7 @@ def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (offset dst : Nat
     let out := if fromC then ValueConcat.output parts (List.replicate 520 0) else parts.flatten
     (ReleaseEffects.choose fromC ord).write dst out
   | .helper .digits => digits fromC ord dst
-  | .helper .sumAbs => reduceBytes fromC ord dst
+  | .helper .reduce => reduceBytes fromC ord dst
   | .helper .verifyEqual => verifyEqual fromC ord dst
   | .helper .sighash => sigHash fromC host ord offset dst
   | .reject => failure
@@ -386,9 +386,9 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         apply after_guard; intro fits
         rw [ValueConcat.charged _ fits, ValueConcat.cost_eq]
       | slice => exact slice_eq ..
-      | digits | joinBits | sumAbs | verifyEqual | sighash =>
+      | digits | joinBits | reduce | verifyEqual | sighash =>
         simp [baseTarget, readValue, digits, joinBits, reduceBytes, verifyEqual, sigHash, Sighash.select_eq, Sighash.charge, Sighash.output, fetch,
-          digitsOut_eq, joinChecked_eq, VerifyEqual.selector, VerifyEqual.cost_eq,
+          digitsOut_eq, joinChecked_eq, VerifyEqual.cost_eq,
           VerifyEqual.equalBytes_eq]
   simp [sourceOrdinary, sourceExecute_route, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, constant_eq, targets,
     HeaderEffects.kind_eq,ReleaseRoute.route_eq,runArm_eq]

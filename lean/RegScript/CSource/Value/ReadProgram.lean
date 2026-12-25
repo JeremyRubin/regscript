@@ -22,7 +22,7 @@ private def fold (bs : Bytes) := Counted.loop (Counted.test bs.length) (update b
 theorem programs :
     Clang.read Value.importedReadUint = Dispatch.lookup "read_uint" ∧
     Clang.read Hash.importedReadInteger = Dispatch.lookup "read_integer" :=
-  ⟨Release.value_read _ (List.getElem_mem (l := Release.value) (n := 4) (by decide)),
+  ⟨Release.value_read _ (List.getElem_mem (l := Release.value) (n := 3) (by decide)),
    Release.hash_read _ (List.getElem_mem (l := Release.hash) (n := 3) (by decide))⟩
 
 private theorem direct_body (bs : Bytes) :

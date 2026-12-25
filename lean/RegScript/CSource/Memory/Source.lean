@@ -15,11 +15,9 @@ private def rule (test action : Tree) : Option SourceRule := do
   match test with
   | .node "BinaryOperator &&:int" [.node "BinaryOperator ==:int" [_,n],_] =>
     return .ordinal (← Tree.literal "int" n)
-  | .node "BinaryOperator &&:int" [range,.node "ImplicitCastExpr LValueToRValue:Deques *" [_]] =>
-    let (lo,hi) ← bounds range
-    return .bank lo hi
   | _ =>
     let (lo,hi) ← bounds test
+    if let .node "ReturnStmt" [_] := action then return .bank lo hi
     let .node "BinaryOperator =:RsSpan" [_,.node "ImplicitCastExpr LValueToRValue:RsSpan" [
       .node "CompoundLiteralExpr:RsSpan" [.node "InitListExpr:RsSpan" [data,_]]]] := action | none
     match data with
@@ -46,18 +44,17 @@ private def fields : Tree → Option SourceProgram
     return ⟨← values.mapM Memory.byte,← extent zero,← chain rules⟩
   | _ => none
 
-def read (t : Tree) := (fields t).filter fun p => t.same (p.tree false) || t.same (p.tree true)
+def read (t : Tree) := (fields t).filter fun p => t.same p.tree
 
 theorem sound {t : Tree} {p : SourceProgram} (ok : read t = some p) :
-    ∃ size32, t = p.tree size32 := by
-  simpa [Bool.exists_bool] using (Option.filter_eq_some_iff.mp ok).2
+    t = p.tree := by
+  simpa only [Tree.same_iff] using (Option.filter_eq_some_iff.mp ok).2
 
 deriving instance DecidableEq for SourceRule, SourceProgram
 
 set_option maxHeartbeats 600000 in
-theorem round_trip (size32 : Bool) : read (sourceProgram.tree size32) = some sourceProgram := by
-  have parsed : fields (sourceProgram.tree size32) = some sourceProgram := by
-    cases size32 <;> decide +kernel
-  cases size32 <;> simp [read, parsed]
+theorem round_trip : read sourceProgram.tree = some sourceProgram := by
+  have parsed : fields sourceProgram.tree = some sourceProgram := by decide +kernel
+  simp [read, parsed]
 
 end RegScript.CSource.SourceTable

@@ -57,29 +57,18 @@ bool rs_compact(Reader *r, uint64_t *out)
 }
 /* END Lean: rs_compact */
 
-/* The register test lets named-register access skip the stack reserve check.
- * Every live overflow slot was allocated by a previous write. */
-/* BEGIN Lean: cell_is_resident */
-static bool cell_is_resident(const RsWorkspace *w, unsigned slot)
-{
-    return slot < RS_REGISTERS || slot < w->resident_slots;
-}
-/* END Lean: cell_is_resident */
-
-/* In a declared layout only registers use this path. The first write
- * to a preserved register makes its shadow readable for this call. */
+/* The first write to a preserved register makes its shadow readable
+ * for the rest of this call. */
 /* BEGIN Lean: read_cell */
 static bool read_cell(Machine *m, unsigned slot, RsSpan *out)
 {
-    if (m->deques && (m->deques->dirty & (1u << slot))) {
+    if (m->deques->dirty & (1u << slot)) {
         RegisterShadow *shadow = m->deques->shadow;
         *out = (RsSpan){shadow->data[slot], shadow->length[slot]};
         return true;
     }
     RsWorkspace *w = m->w;
-    const uint8_t *data = cell_is_resident(w, slot)
-        ? w->payload + slot * w->cell_width
-        : w->overflow[slot - w->resident_slots];
+    const uint8_t *data = w->payload + slot * w->cell_width;
     size_t len = w->length[slot];
     if (len > w->cell_width) return w->external->fetch(m, data, len, out);
     *out = (RsSpan){data, len};
@@ -197,18 +186,16 @@ bool rs_cursor(Deques *d, uint32_t selector, uint32_t n, unsigned *bank, uint64_
     unsigned slot = (selector - 1) / 2;
     *bank = d->cursor_banks[slot];
     if (!age) return true;
-    uint8_t *position = d->ages + sizeof(uint32_t) * slot;
     int64_t next = n;
     if (selector & 1) {
-        uint32_t previous;
-        memcpy(&previous, position, sizeof(previous));
+        uint32_t previous = d->ages[slot];
         int64_t delta = n >> 1;
         if (n & 1) delta = -delta - 1;
         next = previous + delta;
     }
     if (next < 0 || next >= d->banks[*bank].count) return false;
     uint32_t live = (uint32_t)next;
-    memcpy(position, &live, sizeof(live));
+    d->ages[slot] = live;
     *age = live;
     return true;
 }
@@ -318,9 +305,9 @@ bool rs_source(Machine *m, uint8_t selector, RsSpan *out)
     static const uint16_t lengths[16] = {0, 256, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 48, 64, 128};
     if (selector < RS_REGISTERS) return read_cell(m, selector, out);
     if (selector >= 0x10 && selector <= 0x1f) *out = (RsSpan){small + (selector - 0x10), 1};
-    else if (selector >= 0x20 && selector <= 0x2f) *out = (RsSpan){zeros, m->deques ? lengths[selector & 15] : selector - 0x20u};
+    else if (selector >= 0x20 && selector <= 0x2f) *out = (RsSpan){zeros, lengths[selector & 15]};
     else if (selector == 0x30 && m->in_loop) *out = (RsSpan){&m->ordinal, 1};
-    else if (selector >= 0x40 && selector <= 0x7f && m->deques) return deque_source(m, selector, out);
+    else if (selector >= 0x40 && selector <= 0x7f) return deque_source(m, selector, out);
     else return false;
     return true;
 }
@@ -334,31 +321,10 @@ bool rs_operand(Machine *m, Reader *r, RsSpan *out)
 }
 /* END Lean: rs_operand */
 
-/* Stack cells have one owner. Live indices occupy opposite ends of order[].
- * A released cell keeps the free-list link in its length entry. Its bytes
- * remain readable by the current instruction until the next value write. */
-/* BEGIN Lean: alloc_cell */
-static uint16_t alloc_cell(Machine *m)
-{
-    if (m->free_head == UINT16_MAX) return m->used++;
-    uint16_t id = m->free_head;
-    m->free_head = m->w->length[RS_REGISTERS + id];
-    return id;
-}
-/* END Lean: alloc_cell */
-
-/* BEGIN Lean: release_cell */
-static void release_cell(Machine *m, uint16_t id)
-{
-    m->w->length[RS_REGISTERS + id] = m->free_head;
-    m->free_head = id;
-}
-/* END Lean: release_cell */
-
 /* BEGIN Lean: write_cell */
 static bool write_cell(Machine *m, unsigned slot, RsSpan value)
 {
-    if (m->deques && (m->deques->preserve & (1u << slot))) {
+    if (m->deques->preserve & (1u << slot)) {
         RegisterShadow *shadow = m->deques->shadow;
         if (value.len) memmove(shadow->data[slot], value.data, value.len);
         shadow->length[slot] = (uint16_t)value.len;
@@ -366,13 +332,7 @@ static bool write_cell(Machine *m, unsigned slot, RsSpan value)
         return true;
     }
     RsWorkspace *w = m->w;
-    uint8_t *data;
-    if (cell_is_resident(w, slot)) {
-        data = w->payload + slot * w->cell_width;
-    } else {
-        data = rs_overflow_data(w, slot - w->resident_slots);
-        if (!data) return false;
-    }
+    uint8_t *data = w->payload + slot * w->cell_width;
     if (value.len > w->cell_width) {
         if (!w->external->store(m, data, value)) return false;
     } else if (value.len) {
@@ -383,88 +343,26 @@ static bool write_cell(Machine *m, unsigned slot, RsSpan value)
 }
 /* END Lean: write_cell */
 
-/* BEGIN Lean: push */
-static bool push(Machine *m, bool alt, RsSpan value)
-{
-    if (m->deques) return !alt && deque_push(m->deques, 0, value, false);
-    if (value.len > RS_VALUE_BYTES || m->main_count + m->alt_count == RS_STACK_LIMIT) return false;
-    uint16_t id = alloc_cell(m);
-    size_t pos = alt ? RS_STACK_LIMIT - 1 - m->alt_count++ : m->main_count++;
-    m->w->order[pos] = id;
-    return write_cell(m, RS_REGISTERS + id, value);
-}
-/* END Lean: push */
-
 /* BEGIN Lean: rs_write_value */
 bool rs_write_value(Machine *m, unsigned dst, RsSpan value)
 {
-    if (dst == RS_REGISTERS) return push(m, false, value);
+    if (dst == RS_REGISTERS) return deque_push(m->deques, 0, value, false);
     if (dst >= RS_REGISTERS || value.len > RS_VALUE_BYTES) return false;
     return write_cell(m, dst, value);
 }
 /* END Lean: rs_write_value */
-
-/* BEGIN Lean: rs_alt_push */
-bool rs_alt_push(Machine *m, RsSpan value)
-{
-    return push(m, true, value);
-}
-/* END Lean: rs_alt_push */
-
-/* BEGIN Lean: rs_alt_pop */
-bool rs_alt_pop(Machine *m, RsSpan *out)
-{
-    if (m->deques) return false;
-    if (!m->alt_count) return false;
-    uint16_t id = m->w->order[RS_STACK_LIMIT - m->alt_count--];
-    if (!read_cell(m, RS_REGISTERS + id, out)) return false;
-    release_cell(m, id);
-    return true;
-}
-/* END Lean: rs_alt_pop */
-
-/* BEGIN Lean: rs_stack_at */
-bool rs_stack_at(Machine *m, size_t index, bool remove, RsSpan *out)
-{
-    if (m->deques) return false;
-    if (index >= m->main_count) return false;
-    size_t pos = m->main_count - 1 - index;
-    uint16_t *order = m->w->order;
-    uint16_t id = order[pos];
-    unsigned slot = RS_REGISTERS + id;
-    /* PEEK and TAKE pay for the value and any index shift before fetching. */
-    if (!debit(m, units(m->w->length[slot], 8) + (remove ? index : 0)) || !read_cell(m,
-            slot, out)) return false;
-    if (remove) {
-        memmove(order + pos, order + pos + 1, index * sizeof(*order));
-        --m->main_count;
-        release_cell(m, id);
-    }
-    return true;
-}
-/* END Lean: rs_stack_at */
 
 /* BEGIN Lean: append_segment */
 static bool append_segment(Machine *m, uint8_t selector, RsSpan parts[64], size_t *used)
 {
     if (selector >= 0x80 && selector <= 0xbf) {
         unsigned k = selector - 0x80 + 1;
-        if (m->deques) {
-            if (!m->deques->count || *used + k > 64) return false;
-            DequeBank *bank = &m->deques->banks[0];
-            if (k > bank->count) return false;
-            bank->count -= k;
-            for (unsigned i = 0; i < k; ++i)
-                parts[(*used)++] = deque_value(m->deques, bank, bank->count + i);
-            return true;
-        }
-        if (k > m->main_count || *used + k > 64) return false;
-        m->main_count -= (uint16_t)k;
-        for (unsigned j = 0; j < k; ++j) {
-            uint16_t id = m->w->order[m->main_count + j];
-            if (!read_cell(m, RS_REGISTERS + id, &parts[(*used)++])) return false;
-            release_cell(m, id);
-        }
+        if (!m->deques->count || *used + k > 64) return false;
+        DequeBank *bank = &m->deques->banks[0];
+        if (k > bank->count) return false;
+        bank->count -= k;
+        for (unsigned i = 0; i < k; ++i)
+            parts[(*used)++] = deque_value(m->deques, bank, bank->count + i);
     } else {
         if (*used == 64 || !rs_source(m, selector, &parts[*used])) return false;
         ++*used;

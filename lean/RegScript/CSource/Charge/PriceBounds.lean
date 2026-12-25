@@ -10,10 +10,10 @@ attribute [local irreducible] Compute.code
 -- Reduce the safety conditions on the imported tree, keeping each
 -- operator's obligation even when its result would be rounded away.
 local macro "reducePrice" : tactic => `(tactic|
-  (obtain ⟨s₁,s₂,s₃,s₄,s₅,s₆,s₇⟩ := Compute.signatures
-   simp only [s₁,s₂,s₃,s₄,s₅,s₆,s₇]
+  (obtain ⟨s₁,s₂,s₃,s₄,s₅⟩ := Compute.signatures
+   simp only [s₁,s₂,s₃,s₄,s₅]
    rw [code_eq]
-   simp +decide only [emitted,blocksProgram,vector,chain,declaredChain,pathBlocks,path,declaredPath,
+   simp +decide only [emitted,blocksProgram,vector,declaredChain,pathBlocks,declaredPath,
      setup,parent,pathSetup,Program.safe,Expr.safe,Op.safe,Expr.eval,Op.eval,arguments,
      generated,Padding.run,padding,units_eval,↓reduceIte,true_and,and_true]))
 
@@ -26,14 +26,6 @@ theorem vector_safe (n count : Nat) (len : n ≤ 1024) (parts : count ≤ 64) :
     code.vector.safe (arguments code.vector.args [n,count]) := by
   reducePrice
   omega
-
-theorem chain_safe (pre parts width size rounds : Nat) (space : pre + width + size ≤ 1024)
-    (table : parts ≤ 62) (limit : rounds ≤ 255) :
-    code.chain.safe (arguments code.chain.args [pre,parts,width,size,rounds]) := by
-  have work := Nat.mul_le_mul limit
-    (show (pre % 64 + width + size + 9 + 64 - 1) / 64 ≤ 17 by omega)
-  reducePrice
-  split <;> omega
 
 theorem declared_chain_safe (pre parts width size rounds : Nat) (space : pre + width + size ≤ 1024)
     (table : parts ≤ 62) (limit : rounds ≤ 255) :
@@ -51,12 +43,6 @@ theorem path_blocks_safe (n size depth leaf : Nat) (fits : size ≤ n)
     code.pathBlocks.safe (arguments code.pathBlocks.args [n,size,depth,leaf]) := by
   have parents := Nat.mul_le_mul levels (show (n + 9 + 64 - 1) / 64 ≤ 62502 by omega)
   have first := Nat.mul_le_mul flag (show (n - size + 9 + 64 - 1) / 64 ≤ 62502 by omega)
-  reducePrice
-  omega
-
-theorem path_safe (logical depth leaf : Nat) (count : logical ≤ 128 * 62502)
-    (levels : depth ≤ 127) (flag : leaf ≤ 1) :
-    code.path.safe (arguments code.path.args [logical,depth,leaf]) := by
   reducePrice
   omega
 

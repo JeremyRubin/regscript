@@ -78,15 +78,6 @@ def join (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
     (p.fee.plan (VM.units used)).seq
       ((table.loadPlan out (WalkFields.row used (fun i j => WalkSegments.byte i ⟨j%8,by omega⟩))).seq (writeNode p w short dst))
 
-def doubleHash (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
-    (charge : Charge m) (dst pc len : Nat) : Plan m :=
-  if len=3 then .word (code p (pc+2)) 255 fun tag =>
-    let r := (data w).inside node
-    WalkValue.source p.store r short p.fee tag (.word (rowSize r.pin) 520 fun size =>
-      (charge (VM.policyHashWork 14 size) 2 (Compute.blocks size+1)).seq
-        ((hash w 32 size (rowByte node)).seq ((hash w 32 32 (rowByte node)).seq (writeNode p w short dst))))
-  else WalkValue.fail
-
 def allZero (row : Layout Width m) (n : Nat) (next : Plan m) : Plan m :=
   (List.range n).foldr (fun i tail => .word (fun j : Fin 8 => row.pin ⟨11+8*(i%520)+j.val,by have := j.isLt; change _<4171; omega⟩)
     0 (fun _ => tail)) next
@@ -196,7 +187,6 @@ def plan (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
   | 7 => path p w short charge dst pc len
   | 6 => join p w short dst pc len
   | 14 => chain p w short charge dst pc len
-  | 11 => .word (code p (pc+1)) 255 fun k => if k=14 then doubleHash p w short charge dst pc len else next h pc len
   | _ => next h pc len
 
 end RegScript.NanoBase.WalkHashOps

@@ -11,13 +11,13 @@ set_option maxHeartbeats 6000000
 
 namespace Helpers
 
-check_clang_table pricing 7 as pricing_read
+check_clang_table pricing 5 as pricing_read
 
 end Helpers
 
 namespace Release
 
-check_clang_table hash 10 as hash_read
+check_clang_table hash 9 as hash_read
 
 end Release
 end RegScript.CSource.Clang

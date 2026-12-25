@@ -15,7 +15,6 @@ structure Plan where
   annex : Tree
   badAnnex : Tree
   badControl : Tree
-  declared : Tree
   badBalance : Tree
   denied : Tree
   rest : List Tree
@@ -26,7 +25,7 @@ private def rejection : Tree → Option Tree
   | _ => none
 
 /-- Decode the statements after the size loop, including the initial
-absent annex, early returns and the declaration of the branch flag. -/
+absent annex, control check, balance guard and callback. -/
 def read : List Tree → Option Plan
   | .node "DeclStmt" [.node "VarDecl program:RsSpan" [p], .node "VarDecl control:RsSpan" [c],
       .node "VarDecl annex:RsSpan" [.node "InitListExpr:RsSpan"
@@ -34,25 +33,23 @@ def read : List Tree → Option Plan
          .node "ImplicitValueInitExpr:size_t" []]]] ::
     .node "IfStmt" [has, .node "CompoundStmt"
       [.node "BinaryOperator =:RsSpan" [.node "DeclRefExpr VarDecl annex:RsSpan" [],a],badA]] ::
-    badC :: .node "DeclStmt" [.node "VarDecl declared:_Bool" [flag]] :: badB :: denied :: rest => do
-    return ⟨p,c,has,a,← rejection badA,← rejection badC,flag,← rejection badB,← rejection denied,rest⟩
+    badC :: badB :: denied :: rest => do
+    return ⟨p,c,has,a,← rejection badA,← rejection badC,← rejection badB,← rejection denied,rest⟩
   | _ => none
 
 inductive Result where
   | rejected
-  | accepted (declared : Bool) (code control : Buffer) (annex : Option Buffer) (rest : List Tree)
+  | accepted (code control : Buffer) (annex : Option Buffer) (rest : List Tree)
 
 def checkControl (p : Plan) (auth : Authenticate) (s : Locals) : Option Result := do
   if ← test s auth p.badControl then return .rejected
-  let d ← test s auth p.declared
-  let next := {s with declared := some d}
-  if ← test next auth p.badBalance then return .rejected
-  if ← test next auth p.denied then return .rejected
-  return .accepted d s.code s.control s.annex p.rest
+  if ← test s auth p.badBalance then return .rejected
+  if ← test s auth p.denied then return .rejected
+  return .accepted s.code s.control s.annex p.rest
 
 def check (p : Plan) (auth : Authenticate) (items : List Buffer)
     (physical : Nat) (ticks : Option UInt32) : Option Result := do
-  let s : Locals := ⟨items.length,← item items p.code,← item items p.control,none,physical,ticks,none⟩
+  let s : Locals := ⟨items.length,← item items p.code,← item items p.control,none,physical,ticks⟩
   if ← test s auth p.hasAnnex then
     let next := {s with annex := some (← item items p.annex)}
     if ← test next auth p.badAnnex then return .rejected

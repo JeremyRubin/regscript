@@ -5,7 +5,7 @@ import RegScript.CSource.Memory.Operand
 import RegScript.CSource.Memory.Write
 import RegScript.CSource.Memory.Segments
 
-/-! Checked trees for the declared (nonnull deques) memory path. The C
+/-! Checked trees for the memory operations. The C
 takes and writes of spans act on named cells or one of the projected live
 bank records. All borrowed bytes in a group are captured before its write. -/
 namespace RegScript.CSource.MemoryServices
@@ -15,10 +15,7 @@ set_option maxRecDepth 4096
 def importedSource := cTree! "memory.c" "rs_source" []
 
 theorem source_tree : SourceTable.read importedSource = some RestrictedC.sourceProgram := by
-  have matched : ∃ size32, importedSource = RestrictedC.sourceProgram.tree size32 := by
-    first | exact ⟨false,rfl⟩ | exact ⟨true,rfl⟩
-  obtain ⟨size32,h⟩ := matched
-  rw [h, SourceTable.round_trip]
+  rw [show importedSource = RestrictedC.sourceProgram.tree by rfl, SourceTable.round_trip]
 
 def sourceCode := (SourceTable.read importedSource).get (by rw [source_tree]; rfl)
 
@@ -60,14 +57,11 @@ theorem selector_code : bankSelector = RestrictedC.selectorProgram :=
   Option.some.inj ((Option.some_get _).trans bank_selector_tree)
 
 def importedWrite := cTree! "memory.c" "rs_write_value" []
-def importedPush := cTree! "memory.c" "push" []
 
-theorem write_tree :
-    Destination.read importedWrite importedPush = some RestrictedC.writeProgram := by
-  rw [show importedWrite = RestrictedC.writeProgram.writeTree by rfl,
-    show importedPush = RestrictedC.writeProgram.pushTree by rfl, Destination.round_trip _ (by decide)]
+theorem write_tree : Destination.read importedWrite = some RestrictedC.writeProgram := by
+  rw [show importedWrite = RestrictedC.writeProgram.writeTree by rfl, Destination.round_trip _ (by decide)]
 
-def writeCode := (Destination.read importedWrite importedPush).get (by rw [write_tree]; rfl)
+def writeCode := (Destination.read importedWrite).get (by rw [write_tree]; rfl)
 
 theorem write_code : writeCode = RestrictedC.writeProgram :=
   Option.some.inj ((Option.some_get _).trans write_tree)

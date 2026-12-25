@@ -1,12 +1,11 @@
-/* The browser keeps its fully resident VM workspace and reuses one auxiliary arena
- * for the active leaf (declared banks or the historical result tape). */
+/* Filled banks need a zeroed arena separate from the resident workspace. */
 #include "internal.h"
 #include <stdlib.h>
 #include <string.h>
 
 _Alignas(max_align_t) static uint8_t workspace[sizeof(RsWorkspace)
     + (RS_REGISTERS + RS_STACK_LIMIT) * RS_VALUE_BYTES];
-_Alignas(max_align_t) static uint8_t arena[RS_MAX_WITNESS];
+_Alignas(max_align_t) static uint8_t arena[RS_DEQUE_BYTES];
 static bool workspace_in_use, arena_in_use;
 
 void *malloc(size_t n)
@@ -27,12 +26,6 @@ void *calloc(size_t count, size_t width)
     void *p = malloc(n);
     if (p) memset(p, 0, n);
     return p;
-}
-
-void *realloc(void *p, size_t n)
-{
-    (void)p; (void)n;
-    return NULL;
 }
 
 void free(void *p)

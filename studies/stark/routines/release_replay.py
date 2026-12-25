@@ -87,11 +87,9 @@ def check_transcript(vm, program, proof, tx, *, compute_ticks=None, physical_pro
 
     native_digest = conformance.python_digest
 
-    def record_native(user, kind, parts, count, output):
-        if kind != 0:
-            raise ValueError("unexpected hash algorithm in the Stwo verifier")
+    def record_native(user, parts, count, output):
         record(native_transcript, b"".join(parts[i].bytes() for i in range(count)))
-        return native_digest(user, kind, parts, count, output)
+        return native_digest(user, parts, count, output)
 
     with patch.object(register_vm, "sha256", record_python), patch.object(conformance, "python_digest", record_native):
         raw = vm.execute(program, [proof], tx.control_block, sighash_context=tx.context,

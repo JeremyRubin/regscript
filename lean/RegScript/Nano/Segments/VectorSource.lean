@@ -1,5 +1,8 @@
 import RegScript.Nano.Segments.HashArgs
-import RegScript.Nano.Hashing.DoubleHashSource
+import RegScript.Nano.Hashing.HashCharge
+import RegScript.Nano.Mounted.Row
+import RegScript.Nano.Operand.Bounds
+import RegScript.Nano.Program.FramedPolicy
 import RegScript.Nano.Segments.SegmentEntry
 
 namespace RegScript.NanoBase.WalkHashOps

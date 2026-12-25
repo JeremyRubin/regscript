@@ -2,9 +2,9 @@ import RegScript.RV64
 import RegScript.RVLeaves
 import RegScript.CSourceCompute
 
-/-! Hash prices for the ordinary and declared banks. The proof uses the
+/-! Hash prices for declared banks. The proof uses the
 restricted pricing expressions checked against Clang in CSourceCompute.
-All seven entries return without accessing data memory. -/
+All five entries return without accessing data memory. -/
 namespace RegScript.RVPricing
 open RV64 RestrictedC
 
@@ -80,22 +80,6 @@ private theorem setup_eq {d : Nat} (h : d ≤ 127) : pathSetup rv d = (2 + d + 7
   simp only [rounded, rv, add, Nat.shiftRight_eq_div_pow]
   omega
 
-private theorem exec_path (m : Alu) (r : Registers) :
-    run m (load pathWorkBytes 0) 14 0 r =
-      .ret (m.plus (m.plus (m.plus (m.plus (r 10) (narrow m (r 11))) (narrow m (r 12)))
-        (pathSetup m (r 11))) 1) := by rfl
-
-theorem call_path (r : Registers) {logical depth leaf : Nat}
-    (len : logical ≤ 4000000) (d : depth ≤ 127) (f : leaf ≤ 1) :
-    (call3 pathWorkBytes 14 logical depth leaf r).matches [] (Pricing.path.run Pricing.generated fun
-      | .logical => logical | .depth => depth | .leaf => leaf | _ => 0) := by
-  rw [call3, exec_path]
-  change add (add (add (add logical (narrow rv depth)) (narrow rv leaf))
-    (pathSetup rv depth)) 1 = 1 + (2 + depth + 7) / 8 + logical + depth + leaf
-  rw [setup_eq d, narrow_eq (by omega), narrow_eq (by omega)]
-  unfold add
-  omega
-
 private theorem exec_declared_path (m : Alu) (r : Registers) :
     run m (load declaredPathWorkBytes 0) 15 0 r =
       .ret (m.plus (m.plus (pathSetup m (r 11))
@@ -115,49 +99,6 @@ theorem call_declared_path (r : Registers) {n depth leaf : Nat}
   unfold add mul
   omega
 
-private def chain (m : Alu) (pre parts width size rounds : Nat) : Trace :=
-  let setup := m.plus (m.right (m.plus parts 9) 3) 1
-  if rounds = 0 then .ret setup else
-  let pre := m.plus pre 0
-  let tail := m.plus (m.plus (m.mask pre 63) (narrow m width)) (narrow m size)
-  .ret (m.plus (m.plus setup (m.right pre 6)) (m.mul (padded m tail) (narrow m rounds)))
-
-private theorem exec_chain (m : Alu) (r : Registers) :
-    run m (load chainWorkBytes 0) 21 0 r = chain m (r 10) (r 11) (r 12) (r 13) (r 14) := by rfl
-
-theorem call_chain (r : Registers) {pre parts width size rounds : Nat}
-    (len : pre + width + size ≤ 1024) (count : parts ≤ 62) (h : rounds ≤ 255) :
-    (call5 chainWorkBytes 21 pre parts width size rounds r).matches [] (Pricing.chain.run Pricing.generated fun
-      | .pre => pre | .parts => parts | .width => width | .size => size
-      | .rounds => rounds | _ => 0) := by
-  rw [call5, exec_chain]
-  let setup := 1 + (parts + 9) / 8
-  change (chain rv pre parts width size rounds).matches []
-    (if rounds = 0 then setup else
-      setup + pre / 64 + rounds * Compute.blocks (pre % 64 + width + size))
-  have start : add (add parts 9 >>> 3) 1 = setup := by
-    rw [Nat.shiftRight_eq_div_pow, add, add]
-    unfold setup
-    omega
-  have mask : pre &&& 63 = pre % 64 := Nat.and_two_pow_sub_one_eq_mod pre 6
-  have b : Compute.blocks (pre % 64 + width + size) ≤ 18 := by unfold Compute.blocks; omega
-  have p := Nat.mul_le_mul b h
-  unfold chain
-  change (if rounds = 0 then Trace.ret (add (add parts 9 >>> 3) 1) else
-    .ret (add (add (add (add parts 9 >>> 3) 1) (add pre 0 >>> 6))
-      (mul (padded rv (add (add (add pre 0 &&& 63) (narrow rv width)) (narrow rv size)))
-        (narrow rv rounds)))).matches [] _
-  rw [start, show add pre 0 = pre by unfold add; omega, mask,
-    narrow_eq (by omega), narrow_eq (by omega), narrow_eq (by omega),
-    sum (x := pre % 64) (by omega), sum (x := pre % 64 + width) (by omega),
-    padded_eq (by omega), Nat.shiftRight_eq_div_pow, Nat.mul_comm rounds]
-  split
-  · rfl
-  · simp only [Trace.matches, Trace.reaches, add, mul, setup]
-    omega
-
-/-- The compiler creates a mask by comparing rounds with the
-sign-extended word decrement. Exactly zero rounds gives a zero mask. -/
 private def revisits (m : Alu) (n : Nat) :=
   let prev := m.addWord n (2^64 - 1)
   narrow m (m.mask (m.plus (m.ltU n prev) (2^64 - 1)) prev)

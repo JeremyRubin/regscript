@@ -11,7 +11,7 @@ set_option maxHeartbeats 2000000
 
 theorem imported :
     (Dispatch.lookup "reduce_bytes").map (fun p => p.tree false) = some (Value.reduceBytes.tree false) := by
-  let body := Release.value[12]
+  let body := Release.value[10]
   have mem : body ∈ Release.value := List.getElem_mem (by decide)
   have all : body ∈ Release.imports :=
     List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ mem))

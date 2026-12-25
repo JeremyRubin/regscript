@@ -27,23 +27,23 @@ def banks := cPrograms! "memory.c" [
   "rs_deque_peek", "deque_read", "deque_source", "deque_age", "rs_deque_op"]
 
 def pricing := cPrograms! "hash.c" [
-  "blocks", "vector_work", "chain_work", "declared_chain_work",
-  "path_blocks", "path_work", "declared_path_work"]
+  "blocks", "vector_work", "declared_chain_work",
+  "path_blocks", "declared_path_work"]
 
 def imports := reader ++ memory ++ banks ++ pricing
 
 def checked : List Tree :=
   [PolicyRead.importedLiteral,Charge.importedChargeRepeat,Charge.importedUnits,Charge.importedDebit,
    Reader.importedTake,Reader.importedByte,Header.importedUleb,PolicyRead.importedCompact,
-   CellWrite.importedResident,CellWrite.importedRead,MemoryServices.importedSource,
-   MemoryServices.importedOperand,CellWrite.importedWrite,MemoryServices.importedPush,
+   CellWrite.importedRead,MemoryServices.importedSource,
+   MemoryServices.importedOperand,CellWrite.importedWrite,
    MemoryServices.importedWrite,MemoryServices.importedAppend,
    MemoryServices.importedSegmentsWrapper,MemoryServices.importedSegments,
    Deque.importedIndex,DeclaredBanks.importedSlot,DeclaredBanks.importedValue,
    DeclaredBanks.importedStore,DeclaredBanks.importedPush,DeclaredBanks.importedPop,
    DeclaredBanks.importedPeek,MemoryServices.importedRead,MemoryServices.importedSelector,
    DeclaredBankOps.importedAge,DeclaredBankOps.importedOp,Compute.source.blocks,Compute.source.vector,
-   Compute.source.chain,Compute.source.declaredChain,Compute.source.pathBlocks,Compute.source.path,
+   Compute.source.declaredChain,Compute.source.pathBlocks,
    Compute.source.declaredPath]
 
 theorem recovered : (imports.map Imported.program).map (fun p => p.tree false) = checked := by

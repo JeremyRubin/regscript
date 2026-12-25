@@ -1,7 +1,7 @@
 import RegScript.CSourceWrite
 
 namespace RegScript.CSource.Operand
-open CellWrite VM
+open CellWrite
 
 /-- A register result keeps the C pointer and its captured length. Other
 operands borrow the constant tables or the current instruction's ordinal. -/

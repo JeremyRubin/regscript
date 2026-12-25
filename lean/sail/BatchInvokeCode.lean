@@ -37,7 +37,7 @@ def callSnapshot (op : Alu) (w : Registers) (data origin len pos : Nat) :=
 
 structure InvokeCode (code : List Insn) (l : Site) : Prop where
   count : ∀ op w, runSegment code op 5 (l.start+136) w =
-    .read 8 (op.plus (w 9) 352) fun pool =>
+    .read 8 (op.plus (w 9) 344) fun pool =>
     .read 4 (op.plus pool 1848) fun n =>
     .read 4 (op.plus pool 1544) fun count =>
     let t := countRegs op w pool n count
@@ -59,7 +59,7 @@ structure InvokeCode (code : List Insn) (l : Site) : Prop where
     .tail (address (l.start+156)) t
   save : ∀ op w, runSegment code op 11 (l.start+156) w =
     .read 8 (op.plus (w 8) 0) fun data =>
-    .read 8 (op.plus (w 9) 80) fun origin =>
+    .read 8 (op.plus (w 9) 72) fun origin =>
     .read 8 (op.plus (w 8) 8) fun len =>
     .read 8 (op.plus (w 8) 16) fun pos =>
     let t := callSnapshot op w data origin len pos

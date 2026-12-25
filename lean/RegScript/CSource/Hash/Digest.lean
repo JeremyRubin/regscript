@@ -1,4 +1,3 @@
-import RegScript.Verifier.Programs.HashSpec
 import RegScript.CSourceCompute
 import RegScript.CSource.Dispatch.Switch
 import RegScript.CSource.Hash.Parser
@@ -6,91 +5,77 @@ import RegScript.Verifier.Source.Hash
 import RegScript.CSourceCharge
 import RegScript.Common
 
-namespace RegScript
-open VM
-
-def HashAlgorithm.width : HashAlgorithm → Nat
-  | .sha256 => 32
-  | .ripemd160 | .sha1 => 20
-
-def HashAlgorithm.run (ctx : Context) : HashAlgorithm → Bytes → Bytes
-  | .sha256 => ctx.sha256
-  | .ripemd160 => ctx.ripemd160
-  | .sha1 => ctx.sha1
-
-end RegScript
-
 namespace RegScript.CSource.Digest
 open VM
 open RestrictedC.Verifier Clang
 
-abbrev Output (alg : HashAlgorithm) := {bs : Bytes // bs.length = alg.width}
-abbrev Provider := (alg : HashAlgorithm) → List Bytes → Option (Output alg)
+abbrev Output := {bs : Bytes // bs.length = 32}
+abbrev Provider := List Bytes → Option Output
 
 private def verifier : Expr → Bool
   | .load (.arrow "v" "const RsVerifier *" (.load (.param "m" "Machine *"))) => true
   | _ => false
 
 private def callback : Expr → Bool
-  | .convert .unqual "_Bool (*)(void *, RsHash, const RsSpan *, size_t, uint8_t *)"
-      (.arrow "digest" "_Bool (*const)(void *, RsHash, const RsSpan *, size_t, uint8_t *)" base) =>
+  | .convert .unqual "_Bool (*)(void *, const RsSpan *, size_t, uint8_t *)"
+      (.arrow "digest" "_Bool (*const)(void *, const RsSpan *, size_t, uint8_t *)" base) =>
     verifier base
   | _ => false
 
-private def applyCallback (f : Provider) (alg : HashAlgorithm) (parts : List Bytes) :
-    Expr → Option (Option (Output alg))
+private def applyCallback (f : Provider) (parts : List Bytes) :
+    Expr → Option (Option Output)
   | .convert .integral "int" (.call "_Bool" fn
       [.convert .unqual "void *" (.arrow "user" "void *const" base),
-       .load (.param "algorithm" "RsHash"),.load (.param "parts" "const RsSpan *"),
+       .load (.param "parts" "const RsSpan *"),
        .load (.param "count" "size_t"),.load (.param "out" "uint8_t *")]) => do
     guard (callback fn && verifier base)
-    return f alg parts
+    return f parts
   | _ => none
 
 /-- A null pointer returns false without evaluating the call. The host
 closure captures its user pointer and fills the whole fixed-width span
 on success. A stuck evaluation has no outer result. -/
-def run (provider : Option Provider) (alg : HashAlgorithm) (parts : List Bytes) (p : Program) :
-    Option (Option (Output alg)) := do
-  let [⟨"m","Machine *",none,none,false⟩,⟨"algorithm","RsHash",none,none,false⟩,
+def run (provider : Option Provider) (parts : List Bytes) (p : Program) :
+    Option (Option Output) := do
+  let [⟨"m","Machine *",none,none,false⟩,
        ⟨"parts","const RsSpan *",none,none,false⟩,⟨"count","size_t",none,none,false⟩,
        ⟨"out","uint8_t *",none,none,false⟩] := p.params | none
   let .block [.ret (.convert .truth "_Bool" (.op "&&" "int" test call))] := p.body | none
   guard (callback test)
   let some f := provider | return none
-  applyCallback f alg parts call
+  applyCallback f parts call
 
 theorem program : Clang.read Hash.importedDigest = Dispatch.lookup "digest" :=
   Release.hash_read _ (List.getElem_mem (l := Release.hash) (n := 1) (by decide))
 
-theorem digest (provider : Option Provider) (alg : HashAlgorithm) (parts : List Bytes) :
-    (Clang.read Hash.importedDigest).bind (run provider alg parts) =
-      some (provider.bind fun f => f alg parts) := by
+theorem digest (provider : Option Provider) (parts : List Bytes) :
+    (Clang.read Hash.importedDigest).bind (run provider parts) =
+      some (provider.bind fun f => f parts) := by
   rw [program]
   cases provider <;> rfl
 
-def invoke (provider : Option Provider) (alg : HashAlgorithm) (parts : List Bytes) : Option (Output alg) :=
-  ((Dispatch.lookup "digest").bind (run provider alg parts)).join
+def invoke (provider : Option Provider) (parts : List Bytes) : Option Output :=
+  ((Dispatch.lookup "digest").bind (run provider parts)).join
 
-theorem invoke_eq (provider : Option Provider) (alg : HashAlgorithm) (parts : List Bytes) :
-    invoke provider alg parts = (provider.bind fun f => f alg parts) := by
+theorem invoke_eq (provider : Option Provider) (parts : List Bytes) :
+    invoke provider parts = (provider.bind fun f => f parts) := by
   rw [invoke,← program,digest]
   rfl
 
-def canonical (ctx : Context) : Provider := fun alg parts =>
-  let bs := alg.run ctx parts.flatten
-  if h : bs.length = alg.width then some ⟨bs, h⟩ else none
+def canonical (ctx : Context) : Provider := fun parts =>
+  let bs := ctx.sha256 parts.flatten
+  if h : bs.length = 32 then some ⟨bs, h⟩ else none
 
-def call (ctx : Context) (alg : HashAlgorithm) (parts : List Bytes) : Option Bytes :=
-  (invoke (some (canonical ctx)) alg parts).map Subtype.val
+def call (ctx : Context) (parts : List Bytes) : Option Bytes :=
+  (invoke (some (canonical ctx)) parts).map Subtype.val
 
-theorem call_eq (ctx : Context) (alg : HashAlgorithm) (parts : List Bytes) :
-    call ctx alg parts = (do
-      let bs := alg.run ctx parts.flatten
-      guard (bs.length = alg.width)
+theorem call_eq (ctx : Context) (parts : List Bytes) :
+    call ctx parts = (do
+      let bs := ctx.sha256 parts.flatten
+      guard (bs.length = 32)
       return bs) := by
   rw [call,invoke_eq]
-  by_cases h : (alg.run ctx parts.flatten).length = alg.width <;>
+  by_cases h : (ctx.sha256 parts.flatten).length = 32 <;>
     simp [canonical, guard, h, failure, Alternative.failure]
 
 def blocks (abi : Charge.SizeABI) (n : Nat) :=

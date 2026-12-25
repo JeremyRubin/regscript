@@ -18,7 +18,7 @@ namespace Release
 
 theorem imports_read : ∀ x ∈ imports, read x.source = some x.program := by
   simp only [imports,List.forall_mem_append,and_assoc]
-  exact ⟨walk_read,batch_read,routine_read,workspace_read,stack_read,value_read,policy_read,hash_read⟩
+  exact ⟨walk_read,batch_read,workspace_read,stack_read,value_read,policy_read,hash_read⟩
 
 /-- Check the whole verifier, including the functions whose generators
 use domain-specific languages. The actual import lists determine the

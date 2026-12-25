@@ -180,11 +180,10 @@ theorem register_safe (l : Layout) (r : Register) (n cursor offset : Nat)
     (fits : n ≤ l.width) :
     Safe (l.ptr r.val) n ((l.payload.add (15*l.width+cursor)).add offset) := by
   apply before
-  have resident : l.resident r.val := Layout.resident_iff.mpr (Or.inl r.isLt)
   have lim := Nat.mul_le_mul_right l.width (show r.val+1 ≤ 15 from r.isLt)
   rw [Nat.add_mul, Nat.one_mul] at lim
   have wrapped := Nat.mod_le (r.val*l.width) (2^32)
-  simp only [Layout.ptr, resident, ↓reduceIte, Layout.inlinePtr, Pointer.add]
+  simp only [Layout.ptr, Pointer.add]
   omega
 
 private theorem start_width (s : Shape) : payloadStart s + s.width = s.stride := by

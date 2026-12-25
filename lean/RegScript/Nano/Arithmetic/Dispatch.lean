@@ -55,24 +55,29 @@ private theorem stage_eq (ord : Option Nat) (op : UInt8) (dst upper : Nat) :
     · rfl
   · rfl
 
-def arithmetic (ord : Option Nat) (op : UInt8) (dst : Nat) : Op Unit := do
-  let high ← if op=0x20 then do
-    let h ← codeByte
-    guard (h<16)
-    pure h.toNat
-  else pure 0
-  stage ord op dst high
+def arithmetic (ord : Option Nat) (op : UInt8) (dst : Nat) : Op Unit :=
+  if Opcode.arithmeticKind op.toNat then stage ord op dst 0 else failure
 
 theorem arithmetic_eq (ord : Option Nat) :
     arithmetic ord = ReleaseWords.arithmetic (effects ord) := by
-  rw [←Opcode.arithmetic_eq]
   funext op dst
-  simp only [arithmetic,Opcode.arithmetic,stage_eq,reference_eq]
-  by_cases mul : op=32
-  · subst op; simp only [↓reduceIte,decide_true,Bool.toNat_true,pure_bind]
-    rfl
-  · simp only [mul,↓reduceIte,decide_false,Bool.toNat_false,pure_bind]
+  unfold arithmetic
+  split
+  · rename_i live
+    have no : op ≠ 32 := by rintro rfl; contradiction
+    rw [stage_eq,reference_eq,Opcode.arithmetic_eq _ _ _ live]
+    simp only [no,decide_false,Bool.toNat_false]
     funext st
     simp [bind,StateT.bind,debit]
+  · rename_i other
+    rw [Opcode.arithmeticKind_iff] at other
+    funext st
+    simp only [ReleaseWords.arithmetic,bind,StateT.bind]
+    apply Eq.symm
+    apply Option.bind_eq_none_iff.mpr
+    intro x _
+    apply Option.bind_eq_none_iff.mpr
+    intro y _
+    split <;> first | rfl | simp_all
 
 end RegScript.NanoBase.ArithmeticCall

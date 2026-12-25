@@ -41,8 +41,4 @@ theorem alloc_recovered : Clang.read importedAlloc = some (code rsWorkspaceAlloc
   rw [rs_workspace_alloc_source]
   apply Clang.recover <;> rfl
 
-theorem overflow_recovered : Clang.read importedOverflow = some (code rsOverflowData) := by
-  rw [rs_overflow_data_source]
-  apply Clang.recover <;> rfl
-
 end RegScript.CSource.Workspace

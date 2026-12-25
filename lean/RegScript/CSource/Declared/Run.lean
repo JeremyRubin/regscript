@@ -46,15 +46,12 @@ def invoke (call : Dispatch) (s : Locals) (stream : Buffer)
   let e : Input := ⟨stream, code, (s.ticks.map fun _ => wire).getD code.length, s.control, s.annex⟩
   return some (e,{spent := w.spent, remaining := w.remaining})
 
-/-- Continue after authentication, with the selected spans and
-branch flag. The only unexecuted arm is the legacy driver. -/
+/-- Continue after authentication, with the selected input spans. -/
 def run (rest : List Tree) (auth : Auth)
     (items : List Bytes) (wire : Nat) (frame : Frame) (s : Locals) :
     Option Next := do
   let p ← decode rest
   let stream ← item items p.stream
-  let _ ← test s auth p.routines
-  guard (← test s auth p.declared)
   let some ticks ← fund p.fund auth s | return .returned false frame
   let call ← invoke p.invoke s stream wire ticks
   return .finish p.epilogue ⟨items.length,wire⟩ frame call

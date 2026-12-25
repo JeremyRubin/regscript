@@ -59,7 +59,7 @@ theorem prepare_bad (auth : Auth)
 theorem prepare_sized (auth : Auth)
     {items : List Bytes} {e : Input} (physical : Nat) (ticks : Option UInt32) (out : Option Receipt)
     (found : unpack items (ticks.map fun _ => physical) = some e)
-    (standalone : ticks = none → physical = 0) (scope : ticks = none → standaloneScope items) :
+    (standalone : ticks = none → physical = 0) :
     prepare source auth items physical ticks out =
       some (if sizeOK e then checked e auth physical (cleared ticks out)
         else .returned false (cleared ticks out)) := by
@@ -79,7 +79,7 @@ theorem prepare_sized (auth : Auth)
   rw [head]
   by_cases sizes : sizeOK e
   · simp only [if_pos sizes]
-    exact authenticate_eq auth (cleared ticks out) found sizes scope
+    exact authenticate_eq auth (cleared ticks out) found sizes
   simp only [if_neg sizes]
 
 private theorem answer_sized (body : ReceiptBody) (auth : Auth) (finish : Bool)
@@ -93,7 +93,7 @@ private theorem answer_sized (body : ReceiptBody) (auth : Auth) (finish : Bool)
   · cases out <;> rfl
 
 theorem verify_standalone (body : ReceiptBody) (auth : Auth) (finish : Bool)
-    (items : List Bytes) (out : Option Receipt) (scope : standaloneScope items) :
+    (items : List Bytes) (out : Option Receipt) :
     let result := standaloneEntry body auth finish items
     verifyInput source body auth finish items
       ⟨items.length,0,none,if out.isSome then .result else .null,out⟩ =
@@ -108,7 +108,7 @@ theorem verify_standalone (body : ReceiptBody) (auth : Auth) (finish : Bool)
     rw [prepare_bad auth _ _ _ found, standaloneEntry, found]
     cases out <;> rfl
   | some e =>
-    rw [prepare_sized auth 0 none out found (fun _ => rfl) (fun _ => scope),
+    rw [prepare_sized auth 0 none out found (fun _ => rfl),
       Option.bind_some,answer_sized,
       ← after_standalone body auth finish found]
     cases (if sizeOK e then afterSizing body auth finish e e.physical none else none) <;>
@@ -123,7 +123,7 @@ theorem verify_pooled (body : ReceiptBody) (auth : Auth) (finish : Bool)
   cases found : unpack items (some physical) with
   | none => rw [prepare_bad auth _ _ _ found]; rfl
   | some e =>
-    rw [prepare_sized auth physical (some n) (some {}) found (by simp) (by simp),
+    rw [prepare_sized auth physical (some n) (some {}) found (by simp),
       Option.bind_some,answer_sized,
       after_pooled]
     simp only [PooledEntry.pooled]

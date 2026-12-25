@@ -36,7 +36,7 @@ structure LiteralInput (domain : Nat → Prop) (w : Registers) (m : RAM) (dst ta
 variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m : RAM} {fuel dst pc : Nat}
 
 theorem LiteralInput.call {tag : Nat} (h : LiteralInput domain w m dst tag) (plain : tag ≤ 1)
-    (call : EmitCall w m t 8813) (hit : Link.AtPC text domain s fuel 10299 t (prepared w m)) :
+    (call : EmitCall w m t 6833) (hit : Link.AtPC text domain s fuel 8319 t (prepared w m)) :
     Emit.Resident domain t (prepared w m) dst (w 11+width w m) tag := by
   have := h.above
   have := h.data
@@ -77,9 +77,9 @@ theorem LiteralInput.call {tag : Nat} (h : LiteralInput domain w m dst tag) (pla
   exact length
 
 theorem LiteralInput.invoke {tag : Nat} (h : LiteralInput domain w m dst tag)
-    (plain : tag ≤ 1) (hit : Link.AtPC text domain s fuel 8813 w m) (link : w 1 = address pc) :
-    ∃ t, EmitCall w m t 8813 ∧ Emit.Resident domain t (prepared w m) dst (w 11+width w m) tag ∧
-      Emit.Destination domain t dst ∧ Link.AtPC text domain s (fuel+65) 10299 t (prepared w m) := by
+    (plain : tag ≤ 1) (hit : Link.AtPC text domain s fuel 6833 w m) (link : w 1 = address pc) :
+    ∃ t, EmitCall w m t 6833 ∧ Emit.Resident domain t (prepared w m) dst (w 11+width w m) tag ∧
+      Emit.Destination domain t dst ∧ Link.AtPC text domain s (fuel+65) 8319 t (prepared w m) := by
   have := h.exactSize
   have := h.positive
   have := h.top
@@ -111,7 +111,7 @@ structure Written (w : Registers) (m a : RAM) (dst tag : Nat) : Prop where
   keep : ∀ i, w 2 ≤ i → i < dst → (i < w 13+8 ∨ w 13+12 ≤ i) → a i = m i
 
 theorem LiteralInput.written {tag : Nat} {a : RAM} (h : LiteralInput domain w m dst tag)
-    (call : EmitCall w m t 8813)
+    (call : EmitCall w m t 6833)
     (emitter : Emit.Resident domain t (prepared w m) dst (w 11+width w m) tag)
     (before : ∀ i, sp w+744 ≤ i → i < dst → a i = Emit.advanced t (prepared w m) i)
     (output : ∀ i, i < literalCount w m →
@@ -135,7 +135,7 @@ theorem LiteralInput.written {tag : Nat} {a : RAM} (h : LiteralInput domain w m 
   exact (outer i (by omega) hi away).trans ((prepared.scratch w m).outside h.space i (.inr lo))
 
 theorem LiteralInput.result (h : LiteralInput domain w m dst 1)
-    (call : EmitCall w m t 8813)
+    (call : EmitCall w m t 6833)
     (emitter : Emit.Resident domain t (prepared w m) dst (w 11+width w m) 1) :
     (∀ i, sp w+744 ≤ i → i < w 2 → repeated w t m dst i = prepared w m i) ∧
       Written w m (repeated w t m dst) dst 1 := by
@@ -153,7 +153,7 @@ theorem LiteralInput.result (h : LiteralInput domain w m dst 1)
     (prepared.scratch w m).outside h.space _ (.inr (by omega))]
   simp
 
-theorem zstdRepeatBlock (hit : Link.AtPC text domain s fuel 8813 w m)
+theorem zstdRepeatBlock (hit : Link.AtPC text domain s fuel 6833 w m)
     (h : LiteralInput domain w m dst 1) (link : w 1 = address pc) :
     Link.ThroughFills text domain (fun back => ∃ r a, Preserved w r ∧ r 10 = 1 ∧
       Written w m a dst 1 ∧ Link.AtPC text domain back 38 pc r a) s := by

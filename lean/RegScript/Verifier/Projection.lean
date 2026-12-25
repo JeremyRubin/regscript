@@ -2,7 +2,6 @@ import RegScript.CSource.Clang.Canonical
 import RegScript.Verifier.Programs.Walk
 import RegScript.Verifier.Programs.Batch
 import RegScript.Verifier.Programs.Stack
-import RegScript.Verifier.Programs.Routine
 import RegScript.Verifier.Programs.Hash
 import RegScript.Verifier.Programs.Policy
 import RegScript.Verifier.Programs.Value
@@ -11,7 +10,7 @@ import RegScript.Verifier.Programs.Workspace
 namespace RegScript.CSource.Clang.Release
 open RestrictedC.Verifier
 
-def generators := Walk.programs ++ Batch.programs ++ Routine.programs ++ Workspace.programs ++
+def generators := Walk.programs ++ Batch.programs ++ Workspace.programs ++
   Stack.programs ++ Value.programs ++ Value.headerPrograms ++
   Policy.programs ++ Policy.headerPrograms ++
   Hash.programs

@@ -23,7 +23,7 @@ structure Destination (domain : Nat → Prop) (w : Registers) (dst : Nat) : Prop
 variable {domain : Nat → Prop} {s : Cpu} {w : Registers}
   {m : RAM} {fuel dst src pc : Nat}
 
-theorem zstdEmitInline (hit : Link.AtPC text domain s fuel 10299 w m)
+theorem zstdEmitInline (hit : Link.AtPC text domain s fuel 8319 w m)
     (h : Resident domain w m dst src 0) (link : w 1 = address pc)
     (one : w 13 = 1) (mapped : Mapped domain 1 src)
     (source : w 2 ≤ src) (away : src < w 11+8 ∨ w 11+12 ≤ src)
@@ -40,7 +40,7 @@ theorem zstdEmitInline (hit : Link.AtPC text domain s fuel 10299 w m)
     (fun _ lo hi => store_outside _ _ _ _ _ (by omega))
   exact zstd_emit_return.afterCopy verifier_image h link fixed len bound live ptr done
 
-theorem zstdEmitRle (hit : Link.AtPC text domain s fuel 10299 w m)
+theorem zstdEmitRle (hit : Link.AtPC text domain s fuel 8319 w m)
     (h : Resident domain w m dst src 1) (link : w 1 = address pc)
     (mapped : Mapped domain 1 src) (source : w 2 ≤ src)
     (away : src < w 11+8 ∨ w 11+12 ≤ src) (output : Destination domain w dst) :
@@ -53,7 +53,7 @@ theorem zstdEmitRle (hit : Link.AtPC text domain s fuel 10299 w m)
   intro back t ready ram same
   rw [target, val, size] at ram
   let after := Link.fillBytes (advanced w m) dst (m src).toNat (w 13)
-  have step : Link.AtPC text domain back 1 (10299+357) t after := by
+  have step : Link.AtPC text domain back 1 (8319+357) t after := by
     apply verifier_image.segment (after := after) (v := t) (by decide) ready ram
     rw [← Verifier.code, zstd_emit_return.filled]
     exact Link.Reaches.tail _ _ _ _
@@ -66,17 +66,17 @@ theorem zstdEmitRle (hit : Link.AtPC text domain s fuel 10299 w m)
 /-- memcpy and memmove have identical byte effects on disjoint spans.
   Source bytes are read from the RAM at the host call, after the spills
   and position update. The call target is the memcpy import. -/
-theorem zstdEmitRaw (hit : Link.AtPC text domain s fuel 10299 w m)
+theorem zstdEmitRaw (hit : Link.AtPC text domain s fuel 8319 w m)
     (h : Resident domain w m dst src 0) (link : w 1 = address pc)
     (many : w 13 ≠ 1) (mapped : Mapped domain (w 13) src)
     (bound : src+w 13 < 2^64) (output : Destination domain w dst)
     (apart : src+w 13 ≤ dst ∨ dst+w 13 ≤ src) :
     let after := Link.moveBytes (advanced w m) dst src (w 13)
     ∃ r, Link.AtPC text domain s (fuel+37) 49152 r (advanced w m) ∧
-      Link.MoveCall domain r 10653 ∧ r 10 = dst ∧ r 11 = src ∧ r 12 = w 13 ∧
+      Link.MoveCall domain r 8673 ∧ r 10 = dst ∧ r 11 = src ∧ r 12 = w 13 ∧
       (r 11+r 12 ≤ r 10 ∨ r 10+r 12 ≤ r 11) ∧
-      (∃ back t, Ready back t (ptr 10653) ∧ Covers back after domain ∧ Restores r t ∧ t 10 = dst) ∧
-      ∀ back t, Ready back t (ptr 10653) → Covers back after domain → Restores r t →
+      (∃ back t, Ready back t (ptr 8673) ∧ Covers back after domain ∧ Restores r t ∧ t 10 = dst) ∧
+      ∀ back t, Ready back t (ptr 8673) → Covers back after domain → Restores r t →
         ∃ u, Preserved w u ∧ u 10 = 1 ∧
           Link.AtPC text domain back 22 pc u (drained w (shifted w src after)) := by
   obtain ⟨r, fixed, ret, target, data, len, n, jump⟩ :=
@@ -99,7 +99,7 @@ theorem zstdEmitRaw (hit : Link.AtPC text domain s fuel 10299 w m)
   obtain ⟨live, pointer⟩ := liveAfter (a := after) h (fun _ lo hi => if_neg (by omega))
     (fun _ lo hi => if_neg (by omega))
   let u := put (put t 10 src) 10 (src+w 13)
-  have go : Link.AtPC text domain back 3 (10299+357) u (shifted w src after) := by
+  have go : Link.AtPC text domain back 3 (8319+357) u (shifted w src after) := by
     apply verifier_image.segment (v := u) (after := shifted w src after) (by decide) ready ram
     rw [← Verifier.code, zstd_emit_return.copied, (fixed.keep same).lit,
       show rv.plus (w 12) 0 = w 12 from Nat.mod_eq_of_lt (h.fits 12)]

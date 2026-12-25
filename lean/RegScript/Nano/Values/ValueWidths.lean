@@ -13,15 +13,14 @@ theorem fixedLength (n : Nat) (wire args rest : Bytes) (yes : Wire.fixed n wire=
     simp [Wire.fixed,Wire.span,has] at yes
 
 private def operandCount (k : UInt8) :=
-  if k=32 then 4 else if k.toNat ∈ [2,4,5,6,7,8,9,37,38,39] then 3 else 2
+  if k.toNat ∈ [2,4,5,6,7,8,9,37,38,39] then 3 else 2
 
-private theorem nums (k : UInt8) (ok : WalkArithmetic.handles k.toNat) : k=4 ∨ k=5 ∨ k=6 ∨ k=7 ∨ k=32 := by
-  rcases ok with h|h|h|h|h
+private theorem nums (k : UInt8) (ok : WalkArithmetic.handles k.toNat) : k=4 ∨ k=5 ∨ k=6 ∨ k=7 := by
+  rcases ok with h|h|h|h
   · exact .inl (UInt8.toNat_inj.mp h)
   · exact .inr (.inl (UInt8.toNat_inj.mp h))
   · exact .inr (.inr (.inl (UInt8.toNat_inj.mp h)))
-  · exact .inr (.inr (.inr (.inl (UInt8.toNat_inj.mp h))))
-  · exact .inr (.inr (.inr (.inr (UInt8.toNat_inj.mp h))))
+  · exact .inr (.inr (.inr (UInt8.toNat_inj.mp h)))
 
 private theorem classified (h k : UInt8) (input : Bytes)
     (known : (∃ op : OrdinaryRow.Op,k=OrdinaryRow.opcode op) ∨ WalkArithmetic.handles k.toNat) :
@@ -35,7 +34,7 @@ private theorem classified (h k : UInt8) (input : Bytes)
     | _ => by_cases eq : h=176 <;> simp [ReleaseControl.policy,Wire.policyFrame,OrdinaryRow.opcode,operandCount,eq] <;> rfl
   rcases known with ⟨op,rfl⟩|a
   · exact value op
-  · rcases nums k a with rfl|rfl|rfl|rfl|rfl <;>
+  · rcases nums k a with rfl|rfl|rfl|rfl <;>
       simp [ReleaseControl.policy,Wire.policyFrame,operandCount] <;> rfl
 
 private theorem classify (d : Directory) (mode : Option Nat) (depth : Nat) (h k : UInt8) (rest : Bytes)
@@ -60,7 +59,7 @@ private theorem policySize (d : Directory) (mode : Option Nat) (wire : Bytes) (p
       | bytes b => cases b <;> decide
       | logic b => cases b <;> decide
       | _ => decide
-    · rcases nums k num with rfl|rfl|rfl|rfl|rfl <;> decide
+    · rcases nums k num with rfl|rfl|rfl|rfl <;> decide
   obtain ⟨width,rest,split_⟩ := ordinaryPrefix d mode wire pc len depth w h (k::args) hit
   simp only [ProgramTokens.source,split_,List.cons_append,CompiledScan.read_eq,Scanner.frame_eq,
     classify d mode depth h k _ header small,classified h k (args++rest) kind] at hit
@@ -90,6 +89,6 @@ theorem numericSize (d : Directory) (mode : Option Nat) (wire : Bytes) (pc len d
     (args : Bytes) (header : h.toNat/16=11) (num : WalkArithmetic.handles k.toNat)
     (hit : ProgramTokens.source d mode wire pc len depth=.atom w (.ordinary h (k::args))) : w=if k=32 then 5 else 4 := by
   rw [policySize d mode wire pc len depth w h k args header (.inr num) hit]
-  rcases nums k num with rfl|rfl|rfl|rfl|rfl <;> rfl
+  rcases nums k num with rfl|rfl|rfl|rfl <;> rfl
 
 end RegScript.NanoBase.TapeBytes

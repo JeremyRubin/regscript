@@ -5,7 +5,7 @@ namespace RegScript.CSource.Workspace
 open BankStorage
 
 /-- Host layout and contents of a successful allocation. The second
-allocator supplies any separate cursor and bank storage. -/
+allocator supplies any separate bank storage. -/
 structure Storage where
   offset : Nat
   contents : Arena

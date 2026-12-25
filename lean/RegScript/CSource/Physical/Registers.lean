@@ -5,16 +5,14 @@ open VM CellWrite
 
 /-- The standard memory workspace stores the fifteen named cells in the
 first 7800 payload bytes. Block zero names this workspace allocation. -/
-def layout : Layout := ⟨⟨0,0⟩,520,15,fun i => ⟨i+2,0⟩⟩
+def layout : Layout := ⟨⟨0,0⟩,520⟩
 
-def providers : Providers Unit := ⟨fun m _ => (none,m),fun m _ _ => (false,m)⟩
+def providers : Providers Unit := ⟨fun m _ _ => (false,m)⟩
 private def decoder : Decoder Unit := fun _ _ _ => []
 private def fetch : Operand.Fetch Unit := fun _ _ _ => none
 
 theorem address (r : Register) : layout.ptr r.val = ⟨0,520*r.val⟩ := by
-  have live : layout.resident r.val := Layout.resident_iff.mpr (Or.inl r.isLt)
   have bound := r.isLt
-  rw [Layout.ptr,if_pos live]
   change (⟨0,0+(r.val*520)%2^32⟩ : Pointer) = ⟨0,520*r.val⟩
   rw [Nat.mod_eq_of_lt (by omega),Nat.zero_add,Nat.mul_comm]
 

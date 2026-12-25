@@ -78,8 +78,7 @@ LEAVES = {
     "interpreter/memory.c": ("rs_byte", "rs_take", "rs_compact"),
     "interpreter/verify.c": ("units", "debit", "charge_repeat"),
     "interpreter/hash.c": (
-        "blocks", "vector_work", "path_blocks", "path_work", "declared_path_work",
-        "chain_work", "declared_chain_work",
+        "blocks", "vector_work", "path_blocks", "declared_path_work", "declared_chain_work",
     ),
     "p2mr-program-compression/z16.c": (
         "le16", "le32", "take", "smaller", "floor_log2", "start_bits", "field",

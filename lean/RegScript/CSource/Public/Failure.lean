@@ -19,7 +19,7 @@ def failedRequest (m : Machine) (w : Workspace) (auth : Auth) (items : List Byte
 theorem prepare_respond (a : Allocator) (c : Cleanup) (m : Machine) (w : Workspace)
     (bytes slots : Nat) (prior : Bool) (auth : Auth) (items : List Bytes)
     (physical : Nat) (ticks : Option UInt32) (out : Option Receipt)
-    (standalone : ticks = none → physical = 0) (scope : ticks = none → standaloneScope items) :
+    (standalone : ticks = none → physical = 0) :
     let plan := prepare Witness.source auth items physical ticks out
     plan.bind (respond a c m w bytes (Workspace.finalFields prior slots)) =
       observed slots (failedRequest m w auth items physical ticks)
@@ -30,7 +30,7 @@ theorem prepare_respond (a : Allocator) (c : Cleanup) (m : Machine) (w : Workspa
     rw [prepare_bad auth _ _ _ found,failedRequest,found]
     cases prior <;> rfl
   | some e =>
-    rw [prepare_sized auth _ _ _ found standalone scope,failedRequest,found]
+    rw [prepare_sized auth _ _ _ found standalone,failedRequest,found]
     simp only [bind,guard,Option.bind_some]
     by_cases size : sizeOK e
     · have balance : (Witness.cleared ticks out).balance = ticks := rfl

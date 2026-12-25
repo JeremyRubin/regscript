@@ -13,23 +13,6 @@ private def left (a : Tree) : Bool :=
   | some (.node "CStyleCastExpr IntegralCast:uint8_t" [dst]) => destination dst
   | _ => false
 
-private def literal : Tree → Bool
-  | .node "BinaryOperator ||:int" [read,.node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Reader *, size_t, RsSpan *)"
-        [.node "DeclRefExpr FunctionDecl rs_take:_Bool (Reader *, size_t, RsSpan *)" []],r,n,
-      .node "UnaryOperator &:RsSpan *" [dst]]]] =>
-    readByte "length" read && DirectoryLoop.reader r && extent "length" n &&
-      variableRef "right" "RsSpan" dst
-  | _ => false
-
-private def right : Tree → Option UInt8
-  | .node "IfStmt" [.node "BinaryOperator ==:int" [x,n],.node "CompoundStmt" [inlineRead],lookup] => do
-    let sel ← source "right" (← DirectoryLoop.reject lookup)
-    guard (promoted "selector" x && literal (← DirectoryLoop.reject inlineRead) &&
-      loaded "selector" "uint8_t" sel)
-    return (← number n).toUInt8
-  | _ => none
-
 private def lhs := variableRef "left" "RsSpan"
 private def rhs := variableRef "right" "RsSpan"
 
@@ -54,17 +37,17 @@ private def compare : Tree → Bool
   | _ => false
 
 private def fields (tree : Tree) : Option Value.VerifyEqualSpec := do
-  let [.node "DeclStmt" [.node "VarDecl selector:uint8_t" [],.node "VarDecl length:uint8_t" []],
+  let [.node "DeclStmt" [.node "VarDecl selector:uint8_t" []],
        .node "DeclStmt" [.node "VarDecl left:RsSpan" [],.node "VarDecl right:RsSpan" []],read,
-       .node "IfStmt" [_,_,.node "IfStmt" [tag,_,select]],
+       _,_,
        .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool" [
          .node "BinaryOperator &&:int" [.node "BinaryOperator &&:int" [
            .node "ImplicitCastExpr IntegralCast:int" [pay],.node "BinaryOperator ==:int" [a,b]],check]]]] ←
     handler "verify_equal" tree | none
-  guard (left (← DirectoryLoop.reject read) && readByte "selector" tag &&
+  guard (left (← DirectoryLoop.reject read) &&
     length lhs a && length rhs b && compare check)
   let (n,w) ← unitCall (← debit pay)
-  return ⟨← right select,w,← bill n⟩
+  return ⟨w,← bill n⟩
 
 def decode := decodeHandler fields Value.VerifyEqualSpec.handler
 
@@ -83,7 +66,6 @@ private theorem bill_tree (choice : Value.LengthChoice) :
 
 /-- Every comparison and result operand can vary independently. -/
 theorem decode_iff (tree : Tree) (spec : Value.VerifyEqualSpec)
-    (marker : readLiteral spec.marker.toNat = some spec.marker.toNat)
     (width : readLiteral spec.width = some spec.width) :
     decode tree = some spec ↔ tree = spec.handler.tree false := by
   apply decodeHandler.exact_iff
@@ -91,9 +73,8 @@ theorem decode_iff (tree : Tree) (spec : Value.VerifyEqualSpec)
     show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   change (do
     let (n,w) ← (do return (spec.measure.expr.tree .ullong,← readLiteral spec.width))
-    let sel ← (do return (← readLiteral spec.marker.toNat).toUInt8)
-    return (⟨sel,w,← bill n⟩ : Value.VerifyEqualSpec)) = _
-  simp only [width,marker,bill_tree,bind,pure,Option.bind_some,Nat.toUInt8,UInt8.ofNat_toNat]
+    return (⟨w,← bill n⟩ : Value.VerifyEqualSpec)) = _
+  simp only [width,bill_tree,bind,pure,Option.bind_some]
 
 theorem decoded : (decode Value.importedVerifyEqual).isSome = true := by
   rw [Value.verify_equal_source]
@@ -113,7 +94,6 @@ private def measured (test : Value.LengthChoice) (a b : Nat) : Nat :=
     | .right => b
   if size test.lhs > size test.rhs then size test.greater else size test.otherwise
 
-theorem selector : program.marker = 255 := by rfl
 theorem width : program.width = 8 := by rfl
 
 theorem measured_eq (a b : Nat) : measured program.measure a b = max a b := by

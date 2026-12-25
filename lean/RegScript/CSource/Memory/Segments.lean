@@ -9,8 +9,7 @@ private def fields (append loop : Tree) : Option SegmentProgram := do
   let .node _ [_,_,_,_,.node "CompoundStmt" [.node "IfStmt" [range,group,_],_]] := append | none
   let .node "BinaryOperator &&:int" [.node "BinaryOperator >=:int" [_,lo],
     .node "BinaryOperator <=:int" [_,hi]] := range | none
-  let .node "CompoundStmt" [_,.node "IfStmt" [_,.node "CompoundStmt" [_,decl,_,_,_,_]],_,_,_] :=
-    group | none
+  let .node "CompoundStmt" [_,_,decl,_,_,_] := group | none
   let .node "DeclStmt" [.node "VarDecl bank:DequeBank *" [.node "UnaryOperator &:DequeBank *" [
     .node "ArraySubscriptExpr:DequeBank" [_,bank]]]] := decl | none
   let .node _ [_,_,_,_,_,.node "CompoundStmt" [start,_,_,_,finish]] := loop | none

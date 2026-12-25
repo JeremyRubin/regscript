@@ -7,10 +7,10 @@ namespace RegScript.RV64.Verifier.Pooled
 structure Call (r : Registers) : Prop extends Caller r where
   destinations : Destinations r
   provided : r 15 ≠ 0
-  workspace : r 10 + 4052 ≤ 2^64
+  workspace : r 10 + 3072 ≤ 2^64
   verifier : r 11 + 32 ≤ 2^64
   count : r 13 < 2^64
-  error : separate r (r 10) 4052
+  error : separate r (r 10) 3072
 
 def initialized (m : RAM) (r : Registers) := initial (start m r) (args r)
 

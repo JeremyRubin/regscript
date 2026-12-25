@@ -56,16 +56,4 @@ theorem rs_hash_op_source :
     cTree! "hash.c" "rs_hash_op" ["-D_FORTIFY_SOURCE=0"] =
       rsHashOp.tree false := rfl
 
-def policySelector : PolicyHashSpec.Label → Nat
-  | .ripemd160 => cEnumValue! "P_RIPEMD160"
-  | .sha1 => cEnumValue! "P_SHA1"
-  | .hash256 => cEnumValue! "P_HASH256"
-  | .hash160 => cEnumValue! "P_HASH160"
-
-def importedRsPolicyHash := cTree! "hash.c" "rs_policy_hash" ["-D_FORTIFY_SOURCE=0"]
-
-theorem rs_policy_hash_source :
-    importedRsPolicyHash =
-      rsPolicyHash.tree false := rfl
-
 end RegScript.RestrictedC.Verifier.Hash

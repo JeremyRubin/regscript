@@ -19,8 +19,6 @@ private def variableName : String → Option Arg
   | "preimage" => some .preimage
   | "depth" => some .depth
   | "leaf" => some .leaf
-  | "logical_blocks" => some .logical
-  | "setup" => some .setup
   | "revisits" => some .revisits
   | _ => none
 
@@ -92,20 +90,12 @@ theorem vector_round_trip : read vector.tree = some vector := by
   have parsed : parse vector.tree = some vector := by rfl
   simp [read,parsed]
 
-theorem chain_round_trip : read chain.tree = some chain := by
-  have parsed : parse chain.tree = some chain := by rfl
-  simp [read,parsed]
-
 theorem declared_chain_round_trip : read declaredChain.tree = some declaredChain := by
   have parsed : parse declaredChain.tree = some declaredChain := by rfl
   simp [read,parsed]
 
 theorem path_blocks_round_trip : read pathBlocks.tree = some pathBlocks := by
   have parsed : parse pathBlocks.tree = some pathBlocks := by rfl
-  simp [read,parsed]
-
-theorem path_round_trip : read path.tree = some path := by
-  have parsed : parse path.tree = some path := by rfl
   simp [read,parsed]
 
 theorem declared_path_round_trip : read declaredPath.tree = some declaredPath := by

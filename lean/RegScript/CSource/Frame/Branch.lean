@@ -9,7 +9,7 @@ open Clang
 condition and stores. Selection also checks the helper's name. -/
 theorem selected : (Dispatch.lookup "enter_branch").bind IR.read =
     some (IR.code Release.layout.val) := by
-  have generated := Walk.generated enterBranch ⟨6,by decide⟩ rfl
+  have generated := Walk.generated enterBranch ⟨5,by decide⟩ rfl
   have same : Clang.read (enterBranch.tree false Release.layout.val) = Dispatch.lookup "enter_branch" :=
     (Dispatch.generator_iff generated _).mpr rfl
   rw [← same, IR.round_trip]

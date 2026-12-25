@@ -39,12 +39,8 @@ static size_t encode_script_number(uint8_t encoded[9], uint64_t bits)
 /* BEGIN Lean: put_bool */
 static bool put_bool(Machine *m, unsigned dst, bool value)
 {
-    if (m->deques) {
-        uint8_t word[8] = {0, 0, 0, 0, 0, 0, 0, value};
-        return rs_write_value(m, dst, (RsSpan){word, sizeof(word)});
-    }
-    uint8_t one = 1;
-    return rs_write_value(m, dst, (RsSpan){&one, value ? 1u : 0u});
+    uint8_t word[8] = {0, 0, 0, 0, 0, 0, 0, value};
+    return rs_write_value(m, dst, (RsSpan){word, sizeof(word)});
 }
 /* END Lean: put_bool */
 
@@ -171,8 +167,6 @@ bool rs_packed_product(Machine *m, Reader *r, unsigned op, unsigned dst)
 static bool arithmetic(Machine *m, Reader *r, unsigned kind, unsigned dst)
 {
     uint64_t x, y;
-    uint8_t high = 0;
-    if (kind == P_MUL && (!rs_byte(r, &high) || high > 15 || !debit(m, 1))) return false;
     if (!numeric_operand(m, r, &x) || !numeric_operand(m, r, &y)) return false;
     switch (kind) {
     case P_ADD:
@@ -182,9 +176,7 @@ static bool arithmetic(Machine *m, Reader *r, unsigned kind, unsigned dst)
     case P_NUMEQUAL:
         return put_bool(m, dst, x == y);
     case P_LT:
-        return put_bool(m, dst, m->deques ? x < y : (x ^ SIGN_BIT) < (y ^ SIGN_BIT));
-    case P_MUL:
-        return write_word(m, high, product_high(x, y)) && write_word(m, dst, x * y);
+        return put_bool(m, dst, x < y);
     default:
         return false;
     }
@@ -192,10 +184,10 @@ static bool arithmetic(Machine *m, Reader *r, unsigned kind, unsigned dst)
 /* END Lean: arithmetic */
 
 /* BEGIN Lean: truth */
-static bool truth(RsSpan a, bool packed)
+static bool truth(RsSpan a)
 {
     for (size_t i = 0; i < a.len; ++i) {
-        if (a.data[i] && (packed || i + 1 < a.len || a.data[i] != 0x80)) return true;
+        if (a.data[i]) return true;
     }
     return false;
 }
@@ -329,7 +321,6 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
     case P_SUB:
     case P_NUMEQUAL:
     case P_LT:
-    case P_MUL:
         return arithmetic(m, r, kind, dst);
     case P_XOR:
     case P_AND:
@@ -337,11 +328,6 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
     case P_INVERT:
     case P_BYTEREV:
         return byteop(m, r, kind, dst);
-    case P_RIPEMD160:
-    case P_SHA1:
-    case P_HASH256:
-    case P_HASH160:
-        return rs_operand(m, r, &a) && rs_policy_hash(m, kind, a, dst);
     case P_EQUAL:
         if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b)) return false;
         if (!debit(m, units(a.len > b.len ? a.len : b.len, 8))) return false;
@@ -350,34 +336,22 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
     case P_BOOLOR:
         if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b) || !debit(m, units(a.len + b.len,
                 8))) return false;
-        value = kind == P_BOOLAND ? truth(a, m->deques != NULL) && truth(b, m->deques != NULL) : truth(a,
-                m->deques != NULL) || truth(b, m->deques != NULL);
+        value = kind == P_BOOLAND ? truth(a) && truth(b) : truth(a) || truth(b);
         return put_bool(m, dst, value);
     case P_NOT:
     case P_VERIFY:
         if (!rs_operand(m, r, &a) || !debit(m, units(a.len, 8))) return false;
-        value = truth(a, m->deques != NULL);
+        value = truth(a);
         if (kind == P_VERIFY) return value;
         return put_bool(m, dst, !value);
     case P_SIZE:
-        if (m->deques && r->pos < r->bytes.len && r->bytes.data[r->pos] == 0xf) {
+        if (r->pos < r->bytes.len && r->bytes.data[r->pos] == 0xf) {
             ++r->pos;
             return write_word(m, dst, m->program_length);
         }
         return rs_operand(m, r, &a) && write_word(m, dst, a.len);
     case P_MOVE:
         return rs_operand(m, r, &a) && debit(m, units(a.len, 8)) && rs_write_value(m, dst, a);
-    case P_DEPTH:
-        if (m->deques) return false;
-        return write_word(m, dst, m->main_count);
-    case P_PEEK:
-    case P_TAKE:
-        if (!numeric_operand(m, r, &n) || n > SIZE_MAX) return false;
-        return rs_stack_at(m, (size_t)n, kind == P_TAKE, &b) && rs_write_value(m, dst, b);
-    case P_TOALT:
-        return rs_operand(m, r, &a) && debit(m, units(a.len, 8)) && rs_alt_push(m, a);
-    case P_FROMALT:
-        return rs_alt_pop(m, &a) && debit(m, units(a.len, 8)) && rs_write_value(m, dst, a);
     case P_ABS_HEIGHT:
     case P_ABS_TIME:
     case P_REL_BLOCKS:

@@ -1240,11 +1240,6 @@ def units(n, width=8):
     return (n+width-1)//width
 
 
-def chain(pre, parts, width, size, rounds):
-    setup = 1 + units(parts+2)
-    return setup + pre//64 + rounds*blocks(pre%64+width+size) if rounds else setup
-
-
 def declared_chain(pre, parts, width, size, rounds):
     return 1 + units(parts+2) + rounds*blocks(pre+width+size) + units(max(0, rounds-1)*parts)
 
@@ -1262,10 +1257,8 @@ def check_prices():
                                    lambda n, k: blocks(n) + units(k)), rng)
     execute("pathBlocks", 14, prices(((p, s, d, f) for p, d, f in paths for s in (1, 32)),
                                     lambda p, s, d, f: d*blocks(p) + f*blocks(p-s)), rng)
-    execute("pathWork", 14, prices(paths, lambda b, d, f: 1 + units(2+d) + b + d + f), rng)
     execute("declaredPathWork", 15, prices(paths,
             lambda p, d, f: 1 + units(2+d) + (d+f)*(blocks(p)+1)), rng)
-    execute("chainWork", 21, prices(chains, chain), rng)
     execute("declaredChainWork", 26, prices(chains, declared_chain), rng)
 
 

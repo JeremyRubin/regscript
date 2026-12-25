@@ -23,8 +23,8 @@ structure SymbolInput (domain : Nat → Prop) (w : Registers) (m : RAM) (src n :
   bound : src+1 < 2^64
   source : Mapped domain 1 src
   away : src < w 11 ∨ w 11+16 ≤ src
-  rom : WordAt domain m 4 (0x1b730+w 13*4) (alphabet (w 13))
-  separate : 0x1b730+w 13*4+4 ≤ w 11 ∨ w 11+16 ≤ 0x1b730+w 13*4
+  rom : WordAt domain m 4 (0x197cc+w 13*4) (alphabet (w 13))
+  separate : 0x197cc+w 13*4+4 ≤ w 11 ∨ w 11+16 ≤ 0x197cc+w 13*4
 
 structure Target (w : Registers) : Prop where
   table : w 12+4 ≤ 2^64
@@ -39,7 +39,7 @@ theorem alphabet.small (i : Nat) : alphabet i ≤ 53 := by
   all_goals omega
 
 private theorem symbolAddress (op : Alu) (t : Registers) (x : Nat) :
-    alphabetPtr op t x 11 = op.plus (op.plus 0x1b000 0x730) (t 16) := rfl
+    alphabetPtr op t x 11 = op.plus (op.plus 0x19000 0x7cc) (t 16) := rfl
 
 structure SymbolRegs (w : Registers) (x : Nat) (t : Registers) : Prop where
   same : Preserved w t
@@ -52,11 +52,11 @@ private theorem stepSymbol {r : Registers} {x y i : Nat}
     (hit : Link.AtPC text domain s fuel (start+54) r a)
     (idx : i < 3) (offset : r 16 = i*4) (data : r 10 = src) (bound : src < 2^64)
     (source : Mapped domain 1 src) (value : readLE a 1 src = x)
-    (rom : WordAt domain a 4 (0x1b730 + i*4) y) (small : y ≤ 53) :
+    (rom : WordAt domain a 4 (0x197cc + i*4) y) (small : y ≤ 53) :
     Link.AtPC text domain s (fuel+6) (if x ≥ y then start+70 else start+60)
       (put (alphabetPtr rv r x) 11 y) a := by
-  have addr : alphabetPtr rv r x 11 = 0x1b730 + i*4 := by
-    rw [symbolAddress, offset, show rv.plus 0x1b000 0x730 = 0x1b730 from rfl]
+  have addr : alphabetPtr rv r x 11 = 0x197cc + i*4 := by
+    rw [symbolAddress, offset, show rv.plus 0x19000 0x7cc = 0x197cc from rfl]
     exact Nat.mod_eq_of_lt (by omega)
   have signed : rv.signed 32 y = y := by
     change sx 32 y = _
@@ -65,7 +65,7 @@ private theorem stepSymbol {r : Registers} {x y i : Nat}
   rw [code.symbol, data, show rv.plus src 0 = src from Nat.mod_eq_of_lt bound]
   refine Link.Reaches.load source value ?_
   dsimp only
-  rw [addr, show rv.plus (0x1b730 + i*4) 0 = 0x1b730 + i*4 from Nat.mod_eq_of_lt (by omega)]
+  rw [addr, show rv.plus (0x197cc + i*4) 0 = 0x197cc + i*4 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load rom.1 rom.2 ?_
   rw [signed]
   split <;> exact Link.Reaches.tail _ _ _ _
@@ -97,7 +97,7 @@ theorem Code.readSymbol (code : Code (loadLinked text 0) start build) (image : L
   have := h.bound
   have value : readLE (taken w m src n) 1 src = x :=
     read_same _ _ (fun i lo hi => taken.keep (by have := h.away; omega))
-  have rom : readLE (taken w m src n) 4 (0x1b730+w 13*4) = y :=
+  have rom : readLE (taken w m src n) 4 (0x197cc+w 13*4) = y :=
     (read_same _ _ (fun i lo hi => taken.keep (by have := h.separate; omega))).trans h.rom.2
   obtain ⟨off, ptr⟩ := symbolValues rv (enter rv w) src n
   refine ⟨put p 11 y, savedRegs _ _ _ _ _, ?_⟩

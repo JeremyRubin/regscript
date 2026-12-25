@@ -36,7 +36,7 @@ private def eval (host : Host) (ord : Option Nat) (dst : Nat) :
     eval host ord dst rest s
   | .digest :: rest, s => do
     let some parts := s.parts | failure
-    let out ← liftM (Digest.call host.context .sha256 parts)
+    let out ← liftM (Digest.call host.context parts)
     eval host ord dst rest {s with out := some out}
   | .increment :: rest, s => do
     (hashCount 1 0).run
@@ -52,7 +52,7 @@ private def eval (host : Host) (ord : Option Nat) (dst : Nat) :
   | _, _ => failure
 
 def run (host : Host) (ord : Option Nat) (dst : Nat) : Step (Machine ctx) Unit :=
-  let code := (Dispatch.lookup "hash_vector").bind (VectorCode.read true)
+  let code := (Dispatch.lookup "hash_vector").bind VectorCode.read
   eval host ord dst (code.get (by simp only [code,← VectorCode.program,VectorCode.packed_imported]; rfl)) {}
 
 private def effects (host : Host) (ord : Option Nat) (dst : Nat) : ReleaseMachine.Op Unit := do
@@ -60,7 +60,7 @@ private def effects (host : Host) (ord : Option Nat) (dst : Nat) : ReleaseMachin
   let (parts,n) ← measuredList ord count
   guard (n ≤ 1024)
   ReleaseMachine.debit (Price.vector .word64 n parts.length)
-  let out ← liftM (Digest.call host.context .sha256 parts)
+  let out ← liftM (Digest.call host.context parts)
   ReleaseMachine.hashCount 1 0
   ReleaseMachine.hashCount 0 (Price.pad .word64 n)
   ReleaseMachine.write dst (out.take w)
@@ -101,7 +101,7 @@ private theorem effects_eq (host : Host) (ord : Option Nat) (dst : Nat) :
   apply bind_same; intro _
   apply bind_same; intro _
   unfold HashExec.digestN
-  cases Digest.call host.context .sha256 parts <;> rfl
+  cases Digest.call host.context parts <;> rfl
 
 theorem correct (host : Host) (ord : Option Nat) (dst : Nat) :
     Refines (view (ctx := ctx)) (run host ord dst) (ReleaseMachine.hashVector true host ord dst) := by

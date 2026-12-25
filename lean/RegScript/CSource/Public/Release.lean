@@ -1,10 +1,8 @@
-import RegScript.CSource.Value.SumLoop
 import Lean.Util.CollectAxioms
 import Lean.Util.FoldConsts
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
 import RegScript.CSource.Physical.Transfer
-import RegScript.CSource.Workspace.ReleaseCells
 import RegScript.CSource.Workspace.Registers
 import RegScript.CSource.Frame.Admission
 import RegScript.CSource.Bank.Age
@@ -45,12 +43,12 @@ theorem imported_pooled (env : ReleaseVerifier.Environment) (available : env.wor
 
 theorem imported_standalone (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (host : ReleaseMachine.Host) (auth : Auth) (finish : Bool) (items : List Bytes)
-    (out : Option Receipt) (scope : standaloneScope items) :
+    (out : Option Receipt) :
     let result := standalone budget ReleaseInterpreter.run host auth finish items
     (run .standalone standaloneCode.val ⟨items.length,0⟩ none out).answer
         (verifyInput inputCode.val (ReleaseVerifier.body env host) auth finish items) =
       some ⟨result.2, none, written out result.1, false⟩ := by
-  rw [standalone_code, input_code, standalone_entry _ _ _ _ _ scope, ← ReleaseVerifier.standalone_eq env available]
+  rw [standalone_code, input_code, standalone_entry _ _ _ _ _, ← ReleaseVerifier.standalone_eq env available]
   rfl
 
 open Lean in
@@ -66,16 +64,11 @@ run_cmd do
       ``Clang.Reduction.recovered, ``Clang.Reduction.generated_source, ``Clang.Reduction.imports_read,
       ``RestrictedC.Verifier.Workspace.workspace_type,
       ``RestrictedC.Verifier.Workspace.external_type, ``RestrictedC.Verifier.Workspace.error_codes,
-      ``RestrictedC.Verifier.Workspace.limits, ``Workspace.lookup_writeField, ``Workspace.overflow_recovered,
-      ``Workspace.Overflow.choose_eq, ``Workspace.Overflow.target_bounds,
-      ``Workspace.Overflow.resize_eq, ``Workspace.Overflow.extension,
-      ``Workspace.Overflow.access_eq, ``Workspace.Overflow.run_eq,
-      ``Workspace.Overflow.preserves, ``Workspace.Overflow.reuse_after,
-      ``Workspace.Overflow.distinct_after, ``Workspace.Overflow.free_once,
+      ``RestrictedC.Verifier.Workspace.limits, ``Workspace.lookup_writeField,
       ``Workspace.too_large, ``Workspace.create_eq, ``Workspace.payload_bound,
       ``Workspace.bankError_eq, ``Workspace.bankError_finish, ``Workspace.enter_eq, ``Workspace.status_eq,
       ``Workspace.register_bound, ``Workspace.register_read, ``Workspace.register_write,
-      ``Workspace.table_finish, ``Workspace.without_table, ``Workspace.resident_finish,
+      ``Workspace.finish_eq, ``Workspace.resident_finish,
       ``Workspace.destroy_eq, ``Workspace.withMemory_eq,
       ``respond_funded, ``prepare_respond, ``execute_pooled, ``execute_standalone,
       ``resident_pooled, ``resident_standalone,
@@ -106,7 +99,6 @@ run_cmd do
       ``Walk.Returned.unique, ``Walk.result_eq,
       ``Physical.main_agrees,
       ``ReleaseMachine.sourcePolicy_eq,
-      ``HeaderPredicate.zero_iff, ``HeaderPredicate.zero_selected, ``HeaderPredicate.zero_eq,
       ``HeaderPredicate.marker_iff, ``HeaderPredicate.marker_selected, ``HeaderPredicate.marker_eq,
       ``Cursor.read_iff, ``Cursor.injective, ``Reader.take_source, ``Reader.byte_source,
       ``CursorIR.read_iff, ``CursorIR.byte_eq, ``CursorIR.span_eq, ``Reader.byte_iff, ``Reader.span_iff,
@@ -135,11 +127,10 @@ run_cmd do
       ``HeaderProgram.ordinary_eq, ``HeaderProgram.policyCall_eq, ``ReleaseMachine.sourceExecute_route,
       ``Physical.execute, ``Physical.policy,
       ``Physical.Source.consume, ``Physical.digits, ``DigitProgram.imported,
-      ``DigitProgram.charge_eq, ``DigitProgram.fill_eq, ``DigitProgram.output_eq,
+      ``DigitProgram.unpack_eq, ``DigitProgram.packedCharge_eq, ``DigitProgram.fill_eq, ``DigitProgram.output_eq,
       ``Physical.slice, ``Physical.Slice.operation_eq, ``Physical.Slice.checked_eq, ``ReleaseMachine.slice_eq,
       ``SliceBuffer.imported, ``SliceBuffer.loop_eq, ``SliceBuffer.fill_eq, ``SliceBuffer.output_eq,
       ``Physical.reduceBytes, ``Reduction.imported, ``Reduction.fields_eq, ``Reduction.output_eq,
-      ``SumLoop.imported, ``SumLoop.accumulate_eq, ``SumLoop.checked_eq,
       ``Physical.withInputs, ``Physical.Compare.operation_eq, ``Physical.Compare.price,
       ``Physical.withPair, ``Physical.operand_retained, ``PolicyInline.imported,
       ``PolicyInline.equal_fee, ``PolicyInline.binary_fee, ``PolicyInline.unary_fee,
@@ -193,8 +184,8 @@ run_cmd do
       ``MemoryServices.decode_eq, ``MemoryServices.source_eq, ``OperandRead.read_iff,
       ``MemoryServices.operand_tree, ``MemoryServices.operand_eq, ``Destination.sound,
       ``Destination.round_trip, ``MemoryServices.write_tree, ``MemoryServices.write_eq,
-      ``Cells.resident_iff, ``Cells.read_iff, ``CellWrite.resident_source, ``CellWrite.cells_source,
-      ``CellWrite.Layout.resident_iff, ``CellWrite.call_eq, ``CellWrite.memmove_read,
+      ``Cells.read_iff, ``CellWrite.cells_source,
+      ``CellWrite.call_eq, ``CellWrite.memmove_read,
       ``MemoryServices.register_source, ``MemoryServices.register_write,
       ``SegmentRead.sound, ``SegmentRead.round_trip, ``MemoryServices.segments_tree,
       ``MemoryServices.append_eq, ``MemoryServices.segmentList_eq,
@@ -203,7 +194,7 @@ run_cmd do
       ``MemoryServices.group_total,
       ``MemoryServices.group_span, ``DeclaredBanks.append_capture,
       ``MemoryServices.consumption, ``MemoryServices.physical_consumption,
-      ``StackMarker.selected, ``StackMarker.scan, ``StackMarker.no_dispatch, ``StackMarker.direct,
+      ``StackMarker.scan, ``StackMarker.no_dispatch,
       ``BaseScan.vector_iff, ``BaseScan.base_iff, ``BaseScan.vector_round_trip, ``BaseScan.round_trip,
       ``BaseScan.vector_order, ``BaseScan.result_eq, ``BaseScan.run_eq, ``BaseScan.execute_eq,
       ``HeaderOrdinary.scanBase_eq, ``BaseScan.scanBase_frame,
@@ -233,16 +224,13 @@ run_cmd do
       ``WordStore.programs, ``WordStore.fill_eq, ``WordStore.write_uint, ``WordStore.put_be,
       ``WordStore.serialize_eq, ``WordStore.pathBytes_eq, ``HashExec.PathRounds.address_eq,
       ``HashExec.PathRounds.stored_address, ``ReleaseHashRounds.leaf_eq,
-      ``ValueSum.decode_iff, ``ValueSum.emitted, ``ValueSum.release_iff,
-      ``ValueSum.round_trip, ``ValueSum.distance, ``BaseValue.sumLoop_exact,
       ``ValueJoin.decode_iff, ``ValueJoin.emitted, ``ValueJoin.release_iff,
       ``ValueJoin.round_trip, ``ValueJoin.shift_safe, ``BaseValue.joinWord_eq, ``ReleaseMachine.joinChecked_eq,
       ``ValueField.decode_iff, ``ValueField.emitted, ``ValueField.release_iff,
       ``ValueField.round_trip, ``ValueField.accesses, ``BaseValue.fieldAt_eq,
       ``ValueDigits.decode_iff, ``ValueDigits.emitted, ``ValueDigits.release_iff,
       ``ValueDigits.round_trip, ``ValueDigits.access, ``ReleaseMachine.digitsOut_eq,
-      ``ValueSlice.decode_iff, ``ValueSlice.emitted, ``ValueSlice.release_iff,
-      ``ValueSlice.round_trip, ``ValueSlice.extent_safe, ``ValueSlice.padding_safe, ``ReleaseMachine.sliceOut_eq,
+      ``ReleaseMachine.sliceOut_eq,
       ``ValueOperand.sum_safe, ``Physical.segment_sizes, ``Physical.segment_total,
       ``HashVector.total_iff, ``HashVector.total_emitted, ``HashVector.total_release_iff,
       ``HashVector.decode_iff, ``HashVector.emitted, ``HashVector.release_iff,
@@ -253,11 +241,10 @@ run_cmd do
       ``HashChain.decode_iff, ``HashChain.emitted, ``HashChain.release_iff,
       ``decodeWordHandler.rebuild, ``decodeWordHandler.unique,
       ``HashPath.decode_iff, ``HashPath.emitted, ``HashPath.release_iff,
-      ``PolicyHash.decode_iff, ``PolicyHash.emitted, ``PolicyHash.release_iff,
       ``HashVector.round_trip, ``HashVector.total_eq, ``SpanLength.program, ``SpanLength.total_length,
       ``SpanLength.measure_eq, ``Physical.preserves_measured,
       ``Digest.program, ``Digest.digest, ``Digest.invoke_eq, ``Digest.call_eq,
-      ``VectorCode.program, ``VectorCode.imported, ``VectorCode.packed_imported, ``Physical.Vector.correct,
+      ``VectorCode.program, ``VectorCode.packed_imported, ``Physical.Vector.correct,
       ``Price.sound, ``Price.injective, ``Compute.recovered, ``Compute.code_eq,
       ``Compute.signatures, ``Compute.arguments,
       ``Charge.spanUnits_exact, ``Digest.blocks_eq, ``Compute.padding_eq, ``Compute.blocks_eq,
@@ -269,16 +256,13 @@ run_cmd do
       ``PathLoop.outcome_write, ``PathLoop.loop_eq, ``PathLoop.run_eq, ``PathLoop.execute_eq,
       ``PathCode.program, ``PathCode.imported, ``PathCode.code_eq,
       ``PathPrice.siblingBytes_eq, ``PathPrice.preimage_eq, ``PathPrice.meter_eq,
-      ``Price.pad_exact, ``Price.chain_safe, ``Price.before_guard,
+      ``Price.pad_exact, ``Price.declared_chain_safe, ``Price.declared_path_safe,
+      ``Price.before_guard,
       ``ReleaseMachine.sourceVector_eq, ``ReleaseMachine.sourceChain_eq, ``ReleaseMachine.sourcePath_eq,
       ``PortableChain.program, ``PortableChain.decoded, ``PortableChain.loaded, ``PortableChain.spans,
       ``PortableChain.empty, ``PortableChain.digest_chain, ``PortableChain.execute_eq,
       ``ChainRound.round_trip, ``ChainRound.counter_eq, ``ChainRound.bounds, ``HashExec.rounds_eq,
-      ``PolicyDigest.program, ``PolicyDigest.imported, ``PolicyDigest.code_eq, ``PolicyDigest.rejected,
-      ``PolicyDigest.store_eq, ``PolicyDigest.span_eq, ``PolicyDigest.run_eq, ``PolicyDigest.execute_eq,
-      ``PolicyHash.round_trip, ``PolicyHash.selection, ``PolicyExec.Hash.choose, ``PolicyExec.Hash.spans,
-      ``PolicyExec.Hash.charge_eq, ``PolicyExec.Hash.meter_eq, ``PolicyExec.Hash.hash256_eq,
-      ``Physical.operand_size, ``PolicyExec.Hash.wordCharge_eq, ``PolicyExec.Hash.wordMeter_eq,
+      ``Physical.operand_size,
       ``HashPath.round_trip, ``HashPath.inputs, ``HashPath.first, ``HashPath.rounds, ``HashPath.width_bounds,
       ``HashPath.fits_iff, ``HashPath.level_bounds, ``HashExec.PathRounds.inputs_eq, ``HashExec.PathRounds.levels_eq,
       ``ScriptNumber.emitted, ``ScriptNumber.decode_iff, ``ScriptNumber.release_iff,
@@ -288,7 +272,7 @@ run_cmd do
       ``UnsignedWord.write_emitted, ``UnsignedWord.write_iff, ``UnsignedWord.write_release_iff,
       ``WordBytes.address_bounds, ``WordBytes.read_eq, ``WordBytes.fill_outside, ``WordBytes.write_eq,
       ``WordBoundary.emitted, ``WordBoundary.decode_iff, ``WordBoundary.release_iff,
-      ``PolicyTruth.emitted, ``PolicyTruth.decode_iff, ``PolicyTruth.release_iff,
+      ``PolicyTruth.decode_iff, ``PolicyTruth.release_iff,
       ``PolicyBytes.emitted, ``PolicyBytes.decode_iff, ``PolicyBytes.release_iff,
       ``Curves.load_emitted, ``Curves.load_decode_iff, ``Curves.load_release_iff,
       ``Curves.verify_emitted, ``Curves.verify_decode_iff, ``Curves.verify_release_iff,
@@ -298,7 +282,7 @@ run_cmd do
       ``ReleaseArithmetic.value_eq, ``ReleaseArithmetic.put_eq, ``ReleaseArithmetic.putBool_eq,
       ``ReleaseArithmetic.high_eq, ``ReleaseArithmetic.execute_eq,
       ``PolicyWork.byte_price, ``PolicyWork.descriptor_price, ``PolicyWork.limb_counts,
-      ``PolicyTruth.round_trip, ``TruthValue.truth_eq, ``TruthValue.packed_eq, ``PolicyBytes.round_trip, ``PolicyBytes.bounds,
+      ``PolicyTruth.round_trip, ``TruthValue.packed_eq, ``PolicyBytes.round_trip, ``PolicyBytes.bounds,
       ``ByteValues.byte_eq, ``ByteValues.cost_eq, ``ReleaseMachine.bytesOp_eq,
       ``ScriptNumber.round_trip, ``ScriptNumber.bounds, ``PolicyExec.Number.decode_eq,
       ``ScriptEncode.round_trip, ``PolicyExec.Word.room, ``PolicyExec.Word.encode_eq,
@@ -408,7 +392,6 @@ run_cmd do
         ``ReleaseMachine.sourcePolicy_eq,
         ``Site.read_iff, ``Sighash.select_site_source,
         ``Sighash.select_view, ``Sighash.select_eq,
-        ``HeaderPredicate.zero_iff, ``HeaderPredicate.zero_selected, ``HeaderPredicate.zero_eq,
         ``HeaderPredicate.marker_iff, ``HeaderPredicate.marker_selected, ``HeaderPredicate.marker_eq,
         ``BaseScan.vector_iff, ``BaseScan.base_iff, ``BaseScan.vector_round_trip, ``BaseScan.round_trip,
         ``BaseScan.vector_order, ``BaseScan.result_eq, ``BaseScan.run_eq, ``BaseScan.execute_eq,
@@ -433,7 +416,7 @@ run_cmd do
         ``HeaderProgram.ordinary_eq, ``HeaderProgram.policyCall_eq, ``ReleaseMachine.sourceExecute_route,
         ``ReleaseMachine.sourceOrdinary_eq, ``Physical.execute, ``Physical.policy,
         ``Physical.Source.consume, ``Physical.digits, ``DigitProgram.imported,
-        ``DigitProgram.charge_eq, ``DigitProgram.fill_eq, ``DigitProgram.output_eq,
+        ``DigitProgram.unpack_eq, ``DigitProgram.packedCharge_eq, ``DigitProgram.fill_eq, ``DigitProgram.output_eq,
         ``Physical.slice, ``Physical.Slice.operation_eq, ``Physical.Slice.checked_eq, ``ReleaseMachine.slice_eq,
         ``SliceBuffer.imported, ``SliceBuffer.loop_eq, ``SliceBuffer.fill_eq, ``SliceBuffer.output_eq,
         ``Physical.reduceBytes, ``Reduction.imported, ``Reduction.fields_eq, ``Reduction.output_eq,
@@ -465,7 +448,7 @@ run_cmd do
         ``Price.before_guard, ``PathPrice.meter_eq, ``Physical.operand_size,
         ``Physical.segment_sizes, ``SpanLength.total_length, ``Physical.preserves_measured,
         ``HashVector.total_ok, ``HashVector.decoded, ``WordRead.checked_ok, ``WordWrite.address_ok,
-        ``HashChain.decoded, ``HashPath.decoded, ``PolicyHash.decoded,
+        ``HashChain.decoded, ``HashPath.decoded,
         ``ScriptNumber.decoded, ``ScriptEncode.decoded, ``PolicyLock.decoded,
         ``UnsignedWord.read_ok, ``UnsignedWord.write_ok, ``WordBytes.read_eq, ``WordBytes.write_eq,
         ``WordBoundary.decoded, ``TruthValue.packed_eq, ``ReleaseWords.truth, ``ReleaseWords.predicate, ``PolicyBytes.decoded,
@@ -479,15 +462,12 @@ run_cmd do
         ``ReleaseRoute.Test.label_value, ``ReleaseRoute.Test.matches_eq,
         ``ReleaseArithmetic.execute_eq, ``ReleaseArithmetic.high_eq, ``ReleaseBoundary.execute_eq,
         ``ReleaseBoundary.compact_buffer, ``Charge.spanUnits_eq,
-        ``PolicyDigest.imported, ``PolicyDigest.store_eq, ``PolicyDigest.span_eq,
-        ``PolicyDigest.run_eq, ``PolicyDigest.execute_eq, ``PolicyExec.Hash.wordMeter_eq,
         ``Digest.digest, ``HashFields.scan_eq, ``ReleaseHashFields.read, ``SliceFields.scan_eq,
         ``ReleaseSliceFields.decode, ``Physical.segmentList_sizes,
         ``VectorCode.packed_imported, ``Physical.Vector.correct,
         ``ChainCall.imported, ``ChainCall.rounds_eq, ``ChainCall.installed, ``ChainCall.invoke_eq,
         ``ChainRound.decoded, ``PortableChain.decoded, ``PortableChain.digest_chain, ``PortableChain.execute_eq,
         ``RestrictedC.Verifier.Value.field_source, ``ValueField.decoded,
-        ``RestrictedC.Verifier.Value.slice_source, ``ValueSlice.decoded,
         ``RestrictedC.Verifier.Value.digits_source, ``ValueDigits.decoded,
         ``RestrictedC.Verifier.Value.read_uint_source, ``WordRead.direct_ok,
         ``WordLoop.read_uint, ``WordLoop.read_integer,

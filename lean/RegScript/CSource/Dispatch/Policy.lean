@@ -6,8 +6,8 @@ namespace RegScript.CSource.ReleaseRoute
 /-- The effects selected by the production rs_policy_op switch after the
 header has handled IF and upgrade markers. -/
 inductive Arm where
-  | literal | boundary | arithmetic | byteop | hash | equal | binaryTruth | unaryTruth
-  | size | move | depth | stackAt | toAlt | fromAlt | timelock | reserved
+  | literal | boundary | arithmetic | byteop | equal | binaryTruth | unaryTruth
+  | size | move | timelock | reserved
   | loadCurve | schnorr | reject
   deriving DecidableEq, Repr, Lean.ToExpr
 
@@ -61,9 +61,8 @@ private def debit (x : Expr) := invoke "debit" [m,invoke "units" [x,.convert .in
 private def rejectStmt := Stmt.ret (boolVal .no)
 private def guardFail (cond : Expr) := Stmt.branch cond rejectStmt .absent
 private def failedPair := Expr.op "||" i (neg (operand left)) (neg (operand right))
-private def deques := Expr.load (.arrow "deques" "Deques *" m)
 private def truth (x : Expr) := invoke "truth"
-  [.load x, boolVal (.op "!=" i deques (.convert .bit "Deques *" .null))]
+  [.load x]
 private def truthPair (op : String) := Expr.op op i (intVal (truth left)) (intVal (truth right))
 private def chain (first : Expr) (rest : List Expr) :=
   Stmt.ret (boolVal (rest.foldl (fun acc x => .op "&&" i acc (intVal x)) (intVal first)))
@@ -84,7 +83,6 @@ private def Arm.code : Arm → List Stmt
   | .boundary => [.ret (invoke "word_boundary" [m,r,kind,dst])]
   | .arithmetic => [.ret (invoke "arithmetic" [m,r,kind,dst])]
   | .byteop => [.ret (invoke "byteop" [m,r,kind,dst])]
-  | .hash => [chain (operand left) [invoke "rs_policy_hash" [m,kind,.load left,dst]]]
   | .equal =>
     let a := length left
     let bLen := length right
@@ -106,18 +104,10 @@ private def Arm.code : Arm → List Stmt
     let available := Expr.op "<" i (.load pos) (length bytes)
     let selector := Expr.index "const uint8_t" (.load (.dot "data" "const uint8_t *" bytes)) (.load pos)
     let program := Expr.op "==" i (intVal (.convert .unqual w8 selector)) (.hex 0x0f)
-    [.branch (.op "&&" i (.op "&&" i deques available) program)
+    [.branch (.op "&&" i available program)
        (.block [.eval (.unary "++" sz pos), .ret (putWord (.load (.arrow "program_length" sz m)))]) .absent,
      chain (operand left) [putWord (length left)]]
   | .move => [chain (operand left) [debit (length left),put left]]
-  | .depth => [guardFail (.load (.arrow "deques" "Deques *" m)),
-      .ret (putWord (.load (.arrow "main_count" w16 m)))]
-  | .stackAt =>
-    [guardFail (.op "||" i (neg (invoke "numeric_operand" [m,r,address n]))
-       (.op ">" i (.load n) (.convert .integral w64 (.maxVal 0)))),
-     chain (invoke "rs_stack_at" [m,readSize,boolVal (isOp "P_TAKE"),address right]) [put right]]
-  | .toAlt => [chain (operand left) [debit (length left),invoke "rs_alt_push" [m,.load left]]]
-  | .fromAlt => [chain (invoke "rs_alt_pop" [m,address left]) [debit (length left),put left]]
   | .timelock => [chain (operand left)
       [invoke "timelock" [.load (.arrow "v" "const RsVerifier *" m),kind,.load left]]]
   | .reserved => [.ret (invoke "rs_take" [r,.convert .integral sz (.num 1),address left])]
@@ -127,8 +117,8 @@ private def Arm.code : Arm → List Stmt
 
 local elab "policyArms!" : term => do
   return Lean.toExpr (← readArms "policy.c" "rs_policy_op"
-    [.literal, .boundary, .arithmetic, .byteop, .hash, .equal, .binaryTruth,
-     .unaryTruth, .size, .move, .depth, .stackAt, .toAlt, .fromAlt, .timelock,
+    [.literal, .boundary, .arithmetic, .byteop, .equal, .binaryTruth,
+     .unaryTruth, .size, .move, .timelock,
      .reserved, .loadCurve, .schnorr] Arm.code)
 
 private def arms : Arms Arm := policyArms!
@@ -169,18 +159,13 @@ def route (kind : UInt8) : Arm := (table.select kind.toNat).getD .reject
 def wireArm (kind : UInt8) : Arm := match kind.toNat with
   | 0x00 | 0x01 => .literal
   | 0x2a | 0x2b | 0x2c | 0x2d | 0x2e => .boundary
-  | 0x04 | 0x05 | 0x06 | 0x07 | 0x20 => .arithmetic
+  | 0x04 | 0x05 | 0x06 | 0x07 => .arithmetic
   | 0x25 | 0x26 | 0x27 | 0x28 | 0x29 => .byteop
-  | 0x0c | 0x0d | 0x0e | 0x0f => .hash
   | 0x02 => .equal
   | 0x08 | 0x09 => .binaryTruth
   | 0x0a | 0x13 => .unaryTruth
   | 0x0b => .size
   | 0x15 => .move
-  | 0x16 => .depth
-  | 0x17 | 0x18 => .stackAt
-  | 0x19 => .toAlt
-  | 0x1a => .fromAlt
   | 0x11 | 0x1c | 0x12 | 0x1d => .timelock
   | 0x1e | 0x1f => .reserved
   | 0x23 => .loadCurve

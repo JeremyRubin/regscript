@@ -11,8 +11,6 @@ uint8_t *play_input(void) { return input; }
 uint32_t *play_lengths(void) { return lengths; }
 const RsResult *play_result(void) { return &result; }
 
-__attribute__((import_module("crypto"), import_name("legacy_hash")))
-extern void legacy_hash(RsHash kind, const uint8_t *input, size_t length, uint8_t *out);
 __attribute__((import_module("crypto"), import_name("registered_schnorr")))
 extern int registered_schnorr(int id, unsigned width, const uint8_t *pk,
                              const uint8_t *signature, const uint8_t *message);
@@ -23,18 +21,11 @@ __attribute__((import_module("crypto"), import_name("explicit_schnorr")))
 extern int explicit_schnorr(const uint8_t *descriptor, unsigned width, const uint8_t *pk,
                             const uint8_t *signature, const uint8_t *message);
 
-static bool digest(void *user, RsHash kind, const RsSpan *parts, size_t count, uint8_t *out)
+static bool digest(void *user, const RsSpan *parts, size_t count, uint8_t *out)
 {
-    if (kind == RS_SHA256) {
-        sha256_segments(parts, count, out);
-        return true;
-    }
-    if ((kind == RS_SHA1 || kind == RS_RIPEMD160) && count == 1) {
-        legacy_hash(kind, parts[0].data, parts[0].len, out);
-        return true;
-    }
-    ((Tx *)user)->error = HOST_ERROR;
-    return false;
+    (void)user;
+    sha256_segments(parts, count, out);
+    return true;
 }
 
 static bool domain(void *user, RsSpan descriptor)

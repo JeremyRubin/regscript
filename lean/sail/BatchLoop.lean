@@ -109,8 +109,8 @@ theorem PairResult.scanArgument {index cursors c : Nat}
             have := input.sep.reader
             have := input.sep.program
             exact bankWrite_outside _ _ _ _ i (by omega)
-          · rw [show fuel+148 = 8+(fuel+120+20) by omega]
-            exact done.weaken 8
+          · rw [show fuel+148 = 7+(fuel+120+21) by omega]
+            exact done.weaken 7
         · contradiction
 
 structure ArgumentCode (text : List Nat) (l : Site) (reader take : Nat) : Prop where

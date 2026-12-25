@@ -74,10 +74,10 @@ theorem PolicyCode.arithmetic.release_iff (tree : Tree) :
   Dispatch.selected included ⟨9,by decide⟩ tree rfl
 
 theorem PolicyTruth.release_iff (tree : Tree) :
-    PolicyTruth.decode tree = some PolicyTruth.sign ↔
+    PolicyTruth.decode tree = some () ↔
       Clang.read tree = Dispatch.lookup "truth" := by
   apply Dispatch.agree included ⟨10,by decide⟩
-  · exact (Option.some_get PolicyTruth.decoded).symm
+  · exact PolicyTruth.round_trip
   · rfl
 
 theorem PolicyBytes.release_iff (tree : Tree) :

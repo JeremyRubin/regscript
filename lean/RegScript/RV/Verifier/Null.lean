@@ -17,14 +17,14 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 def errorStore (r : Registers) : List Event :=
-  if r 10 = 0 then [] else [.write 4 (r 10 + 4048) 0]
+  if r 10 = 0 then [] else [.write 4 (r 10 + 3068) 0]
 
 def events (r : Registers) := stores r ++ (errorStore r ++ restoreReads r)
 
 structure Missing (r : Registers) : Prop extends Caller r where
   null : r 15 = 0
-  roomForError : r 10 + 4052 ≤ 2^64
-  error : separate r (r 10) 4052
+  roomForError : r 10 + 3072 ≤ 2^64
+  error : separate r (r 10) 3072
 
 variable {r : Registers}
 
@@ -32,7 +32,7 @@ private theorem onNull (a : Alu) (s : Registers) (k : Nat) :
     execute a code (k+4) 39 s =
       if s 10 = 0 then execute a code (k+3) 43 s else
       let t := put (put s 12 (a.plus (s 10) 2047)) 10 (a.plus 0 0)
-      .write 4 (a.plus (t 12) 2001) (a.low 0) (execute a code k 43 t) := by rfl
+      .write 4 (a.plus (t 12) 1021) (a.low 0) (execute a code k 43 t) := by rfl
 
 private theorem reject (h : Missing r) (k : Nat) :
     (execute rv code (k+5+4) 39 (pushed r)).reaches
@@ -47,8 +47,8 @@ private theorem reject (h : Missing r) (k : Nat) :
     rw [show pushed r 10 = 0 from nil] at done
     exact done
   rw [if_neg nil, if_neg (show pushed r 10 ≠ 0 from nil)]
-  have addr : rv.plus (rv.plus (r 10) 2047) 2001 = r 10 + 4048 := by
-    change ((r 10 + 2047) % 2^64 + 2001) % 2^64 = _
+  have addr : rv.plus (rv.plus (r 10) 2047) 1021 = r 10 + 3068 := by
+    change ((r 10 + 2047) % 2^64 + 1021) % 2^64 = _
     have := h.roomForError
     omega
   let t := put (put (pushed r) 12 (rv.plus (r 10) 2047)) 10 (rv.plus 0 0)

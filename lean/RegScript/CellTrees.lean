@@ -10,21 +10,11 @@ private def w := var "w" workspaceTy
 private def init := decl "w" workspaceTy (getField machine "->w" workspaceTy)
 private def slot := arg "slot" u
 private def width := getField w "->cell_width" u
-private def resident := call "cell_is_resident" boolean [ro workspaceTy,u] [qual workspaceTy w,slot]
-private def offset := bin "-" u slot (getField w "->resident_slots" u)
 private def payload := bin "+" ptr
   (.node "ImplicitCastExpr ArrayToPointerDecay:uint8_t *" [field w "->payload" "uint8_t[]"])
   (bin "*" u slot width)
 private def lengthAt := subscript "uint16_t"
   (.node "ImplicitCastExpr ArrayToPointerDecay:uint16_t *" [field w "->length" "uint16_t[1015]"]) slot
-
-private def CellBound.tree : CellBound → Tree
-  | .registers => asTy u (.node "DeclRefExpr EnumConstantDecl RS_REGISTERS:int" [])
-  | .residentSlots => getConst (arg "w" (ro workspaceTy)) "->resident_slots" u
-
-def residentTree (bounds : CellBound × CellBound) : Tree :=
-  fn "static cell_is_resident" boolean [("w",ro workspaceTy),("slot",u)] [
-    ret (truth (cmp "||" (cmp "<" slot bounds.1.tree) (cmp "<" slot bounds.2.tree)))]
 
 private def callback (name args : String) (values : List Tree) : Tree :=
   let external := getField w "->external" "const RsExternalCells *"
@@ -38,7 +28,7 @@ private def CellLimit.tree (c : CellLimit) (size32 : Bool) (len : Tree) :=
 private def maskBit := bin "<<" u (ulit 1) slot
 private def scratch (mask : String) (steps : List Tree) :=
   let ty := "RegisterShadow *"
-  test (cmp "&&" deques (bin "&" u (asTy u (getField deques mask "uint16_t")) maskBit))
+  test (bin "&" u (asTy u (getField deques mask "uint16_t")) maskBit)
     (.node "CompoundStmt" (decl "shadow" ty (getField deques "->shadow" ty) :: steps ++ [yes]))
 
 private def shadow := var "shadow" "RegisterShadow *"
@@ -56,25 +46,19 @@ private def returnSpan (bytes length : Tree) :=
 def readCellTree (limit : CellLimit) (size32 : Bool) : Tree :=
   let data := var "data" cptr
   let len := var "len" size
-  let overflow := load ptr (subscript ptr (getField w "->overflow" "uint8_t **") offset)
   let fetch := callback "fetch" "Machine *, const uint8_t *, size_t, RsSpan *" [machine,data,len,out]
   fn "static read_cell" boolean [("m",machineTy),("slot",u),("out",outTy)] [
     scratch "->dirty" [returnSpan (qual ptr shadowData) (asTy size (load "uint16_t" shadowLength))],
-    init, decl "data" cptr (qual ptr (.node "ConditionalOperator:uint8_t *" [
-      asTy "int" resident,payload,overflow])),
+    init, decl "data" cptr (qual ptr payload),
     decl "len" size (asTy size (load "uint16_t" lengthAt)),
     test (limit.tree size32 len) (ret fetch),
     returnSpan data len, yes]
 
 private def data := var "data" ptr
 private def len := getField (parm "value" span) ".len" size
-private def assign (x : Tree) := bin "=" ptr (refVar "data" ptr) x
 
 def CellStep.tree (size32 : Bool) (name : SizeName) : CellStep → Tree
-  | .address =>
-    let overflow := call "rs_overflow_data" ptr [workspaceTy,u] [w,offset]
-    .node "IfStmt" [resident, .node "CompoundStmt" [assign payload],
-      .node "CompoundStmt" [assign overflow, test (neg data) no]]
+  | .address => decl "data" ptr payload
   | .transfer limit =>
     let store := callback "store" "Machine *, uint8_t *, RsSpan" [machine,data,arg "value" span]
     let copy := moveBytes name data (getField (parm "value" span) ".data" cptr) len
@@ -90,6 +74,6 @@ def writeCellTree (steps : List CellStep) (size32 : Bool) (name : SizeName) : Tr
         bin "=" "uint16_t" shadowLength (cCast "uint16_t" len),
         .node "CompoundAssignOperator |= [unsigned int,unsigned int]:uint16_t" [
           field deques "->dirty" "uint16_t",maskBit]],
-      init, .node "DeclStmt" [.node "VarDecl data:uint8_t *" []]] ++ steps.map (CellStep.tree size32 name))
+      init] ++ steps.map (CellStep.tree size32 name))
 
 end RegScript.RestrictedC

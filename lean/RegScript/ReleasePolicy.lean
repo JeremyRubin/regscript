@@ -8,7 +8,6 @@ import RegScript.CSource.Dispatch.Policy
 import RegScript.CSourceValueOperations
 import RegScript.CSourceTimelockValue
 import RegScript.CSourceCurves
-import RegScript.CSource.Hash.PolicyValue
 
 namespace RegScript.ReleaseMachine
 open VM CSource
@@ -92,17 +91,6 @@ theorem bytesOp_eq (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) :
   · have eq (a : Bytes) := ByteValues.byte_eq k a [] (by simp)
     simp [bytesOp, input, ByteValues.binary_eq, ByteValues.cost_eq, binary] <;> simp_all
 
-/-- The declared leaf disables the three legacy hash codes in its scanner.
-Only HASH256 reaches the policy hash arm in this release. -/
-def hash256 (fromC : Bool) (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
-  let a ← input fromC ords
-  let work := if fromC then PolicyExec.Hash.meter a.length
-    else ⟨policyHashWork 0x0e a.length,2,blocks a.length + 1⟩
-  debit work.ticks
-  let bytes ← liftM (if fromC then PolicyExec.Hash.hash256 host.context a else hashValue host.context 0x0e a)
-  hashCount work.calls work.blocks
-  (ReleaseEffects.choose fromC ords.head?).write dst bytes
-
 private def lockMode : UInt8 → Option CTimelock.Mode
   | 0x11 => some .height | 0x12 => some .blocks | 0x1c => some .time
   | 0x1d => some .intervals | _ => none
@@ -133,9 +121,6 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     let a ← input fromC ords
     debit (units a.length)
     (ReleaseEffects.choose fromC ords.head?).write dst a
-  -- Declared headers intercept these as markers. A direct call into
-  -- the policy switch with nonnull deques also cannot succeed.
-  | .depth | .stackAt | .toAlt | .fromAlt => failure
   | .equal => do
     let a ← input fromC ords
     let b ← input fromC ords
@@ -161,7 +146,6 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     if fromC then liftM (PolicyExec.Timelock.evaluate mode host.context a)
     else liftM (VM.timelock host.context mode.op a)
   | .reserved => do let _ ← (ReleaseEffects.choose fromC ords.head?).codeByte; pure ()
-  | .hash => do guard (op = 0x0e); hash256 fromC host ords dst
   | .loadCurve => curve fromC host
   | .schnorr => verifySchnorr fromC host ords dst
   | .reject => failure
@@ -190,7 +174,7 @@ theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : 
   have tr : TruthValue.packed = ReleaseWords.truth := funext TruthValue.packed_eq
   cases a <;> simp [runArm, ReleaseRoute.Test.matches_eq, ReleaseRoute.Test.wire,
     input, curve, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq,
-    PolicyExec.Timelock.evaluate_eq, tr, hash256, PolicyExec.Hash.meter_eq, PolicyExec.Hash.hash256_eq,
+    PolicyExec.Timelock.evaluate_eq, tr,
     verifySchnorr, signature_eq]
   cases h : boundKind op with
   | none => rfl

@@ -52,7 +52,7 @@ private def loop : Tree → Option (Nat × Nat × Nat)
       .node "CompoundStmt" [store,call,save,install]] => do
     guard (load "unsigned int" (param "start" "unsigned int") first && loaded "j" "unsigned int" j &&
       load "unsigned int" (param "end" "unsigned int") last)
-    let n ← digest sha256 parts (array "next" 32) (← DirectoryLoop.reject call)
+    let n ← digest parts (array "next" 32) (← DirectoryLoop.reject call)
     let len ← copy out (array "next" 32) save
     let (dst,size) ← assignSpan out install
     guard (length state len && length state size)
