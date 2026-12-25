@@ -24,7 +24,7 @@ def PathLeafResult (text : List Nat) (domain : Nat → Prop) (v : Registers)
   | some xs, back =>
     ∃ a t n, PathCurrent domain v m a width size xs ∧
       PathLive domain v t pc a index width size depth ∧
-      (leaf = 0 ∨ readLE a 8 (base v+104) = base v+32) ∧
+      (leaf = 0 ∧ a = m ∨ readLE a 8 (base v+104) = base v+32) ∧
       Link.AtPC text domain back n (if depth = 0 then start+501 else start+417) t a
 
 private theorem zeroHeight (stack : Stack domain v pc) (high : width ≤ 8)
@@ -104,7 +104,7 @@ theorem PathStartCode.runLeaf (code : PathStartCode (loadLinked text 0) start)
           [pre,VM.bigEndian 0 width,VM.bigEndian index width,node].flatten)) s := by
   by_cases skip : leaf = 0
   · rw [if_pos skip] at hit ⊢
-    exact .done ⟨_, _, _, current, live, .inl skip, code.skip image hit live⟩
+    exact .done ⟨_, _, _, current, live, .inl ⟨skip,rfl⟩, code.skip image hit live⟩
   rw [if_neg skip] at hit ⊢
   obtain ⟨_, u, a, frame, regs, same, addr, call⟩ :=
     addressCode.leaf image hit live.toFrame dst live.high live.idx data.low data.high fits
