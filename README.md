@@ -111,8 +111,9 @@ to the same instruction must authorize different actions. The BIP
 
 The [SIGHASH receipt theorem](lean/RegScript/CSighashReceipt.lean)
 covers a two-instruction program that compares the digest with a literal.
-The [symbolic C check](interpreter/proofs/README.md) covers every operand
-byte at control-block depths zero and one.
+The [historical symbolic C check](interpreter/proofs/README.md#historical-opcode-coverage)
+covers every operand byte at control-block depths zero and one for the
+flat verifier at revision `6a733798`.
 
 Lean compares the executable specification with a model of the C verifier
 for the `0xda` leaf. For every witness, both agree on whether the

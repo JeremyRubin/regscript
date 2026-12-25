@@ -879,8 +879,9 @@ absolute byte offsets, saved frame boundaries and active ordinals.
 any initial state and admitted program.
 [Public receipt](RegScript/NativeReceipt.lean) · [Execution proof](RegScript/NativeExecuteCorrect.lean)
 
-Run the end-to-end template checks through **handwritten C** from the
-repository root.
+Run the end-to-end template checks from a separate checkout of the
+[flat verifier at `6a733798`](../interpreter/proofs/README.md#historical-opcode-coverage).
+That revision contains both the C entry point and its symbolic harnesses.
 
 ~~~sh
 sh interpreter/proofs/check_literal_receipt.sh
