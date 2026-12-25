@@ -1,4 +1,4 @@
-import WalkExecAllPairWrite
+import WalkExecAllPolicyWrite
 import WalkExecAllByteCall
 import ExecPolicyByteRun
 import ExecPolicyByteWriter
@@ -54,37 +54,11 @@ theorem Paid.byteWrite
     obtain ⟨kept, changed, charged⟩ := policyMeter
       (next := bodyCost (Batch.unitCost work) (VM.units (xs.length+ys.length)))
       entry machine spills read state
-    obtain ⟨_, u, out, arg, regs, same, entered⟩ :=
-      result.write writerCode move.move.handler move.image
-    have := arg.stack.top
-    have := call.top.trans saved.args.sp
-    have := arg.sp
-    have written : ReadStep e.v out _ := fun i stack _ _ => same i (by omega)
-    have args : WriteCall e s u out writer (policy+843) (b.toNat%16) (PolicyOp.base t+16)
-        (kind.output xs ys) :=
-      ⟨regs, arg.link, arg.machine.trans machine, arg.dest.trans call.dst, arg.ptr, arg.len,
-        arg.value, _, entered⟩
-    refine write (args := VM.CPolicyBytes.args kind l r) (rest := rest) paid args
-      (written.trans changed) ?_ ⟨by omega, by omega⟩ ?_ fits enough ?_
-    · have := entry.top
-      have := entry.high
-      have := entry.machine
-      apply readArgs (args := []) charged entry origin space written
-      · exact charged.budget.keep fun i lo hi => same i (by omega)
-      exact (read_same _ _ fun i lo hi => same i (by omega)).trans charged.driver.current.position
-    · exact fun _ => .inl ⟨by omega, by omega⟩
-    intro back r ok result spills low
-    obtain ⟨_, _, preserved, value, next⟩ := result
-    apply (saved.keep kept).verifyStatus code.effect
-      (fun i live => (spills i live).trans (same i (by omega)))
-    exact move.move.handler.finish move.move.entry.toLayout move.image next
-      (arg.toFrame.keep preserved (fun i lo hi => low i (by omega) (by omega))) value
+    exact paid.policyWrite (args := VM.CPolicyBytes.args kind l r) (rest := rest)
+      origin code entry space move write saved call kept changed charged fits enough
+      (result.write writerCode move.move.handler move.image)
   rw [if_pos (by omega)] at result
-  have status := saved.verifyStatus code.effect spills result
-  have failed := (status.failed code.finish.status code.finish.image (by decide) (by decide)).free
-    code.finish.status code.finish.exit code.finish.image
-  exact Link.ThroughMemory.done (paid.before.reject
-    ⟨_, read.range.trans paid.writes.control.range, failed⟩)
+  exact Link.ThroughMemory.done (paid.policyReject code saved spills read result)
 
 end
 
