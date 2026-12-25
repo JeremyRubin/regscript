@@ -1,4 +1,5 @@
 import WalkExecAllWriteRegister
+import WalkExecAllPairRetained
 import WalkExecAllWritePrepare
 
 /-! A resident register write changes the selected cell, leaving
@@ -17,19 +18,22 @@ variable {e : Main} {k : Scope} {slots lengths storage writer pc cell p pos curs
   {work : Work} {calls : UInt32} {st : State}
 
 theorem WriterSource.outside (source : WriterSource e u p xs)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (address : e.addr = 0x1b078)
     (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2) (live : xs.length ≠ 0) :
     p+xs.length ≤ u 2-64 ∨ u 2 ≤ p := by
-  rcases source live with frame | rom | wire | stream
+  rcases source live with frame | rom | wire | stream | ⟨rom, _, _, _, _, cells, pointer⟩
   · omega
   · have := space.rom
     omega
   · have := space.wire
     omega
-  apply Decidable.byContradiction
-  intro overlap
-  have := (stream (max p (u 2-64)) (by omega) (by omega)).1.stack
+  · apply Decidable.byContradiction
+    intro overlap
+    have := (stream (max p (u 2-64)) (by omega) (by omega)).1.stack
+    omega
+  have := pointer.outsideFrame cells entry space rom
   omega
 
 theorem WriteCall.registerStep
@@ -48,7 +52,7 @@ theorem WriteCall.registerStep
     Link.ThroughMemory e.text e.domain
       (WriteOutcome e lengths storage k pos rest work calls cursor u pc m (writeValue st b xs)) s := by
   have run := call.register image store entry space arena ready.cells sp
-    (source.outside space address sp) small (by omega)
+    (source.outside entry space address sp) small (by omega)
   rw [writeValue, if_neg (Nat.ne_of_lt small)]
   apply Link.ThroughMemory.map run.memory
   rintro back ⟨r, result, writes, frame, regs⟩

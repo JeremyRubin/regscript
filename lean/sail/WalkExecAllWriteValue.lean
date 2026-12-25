@@ -53,18 +53,22 @@ theorem StepWriter.run
   rw [writeValue, if_pos dst]
   refine Link.ThroughMemory.map (ready.pushBank (xs := xs) address image writerCode entry
     space arena apart gap (by omega) stack request ⟨_, next⟩ ?_) ?_
-  · intro bank desc first _ _ _ _ i dest safe
+  · intro bank desc first _ decl data allowed i dest safe
     apply call.value.keep
     intro j lo hi
     have live : xs.length ≠ 0 := by omega
-    have := source.outside space address sp live
+    have := source.outside entry space address sp live
     refine Eq.trans ?_ (PushOp.saved.keep stack.room (by unfold PushOp.base; omega))
-    rcases source live with localSpan | rom | wire | stream
+    rcases source live with localSpan | rom | wire | stream | ⟨rom, _, _, _, _, old, pointer⟩
     · exact PushOp.lengthRAM.keep (safe.stack j (by omega) (by omega)).1
     · exact PushOp.lengthRAM.keep (safe.rom j (by omega) (by omega)).1
     · exact PushOp.lengthRAM.keep (safe.wire j (by omega) (by omega)).1
-    obtain ⟨byte, away⟩ := stream j lo hi
-    exact safe.caller _ _ (fun _ outside => PushOp.lengthRAM.keep outside.1) j byte away
+    · obtain ⟨byte, away⟩ := stream j lo hi
+      exact safe.caller _ _ (fun _ outside => PushOp.lengthRAM.keep outside.1) j byte away
+    have free := allowed.1
+    rw [data.capacity] at free
+    exact PushOp.lengthRAM.keep (pointer.pushHeader old ready.cells address rom decl
+      (SourceOp.wrapped.small data.row.cursor free) safe lo hi)
   rintro back ⟨r, ⟨fuel, v, regs, answer, reached⟩, spills, same, outcome⟩
   exact ⟨r, ⟨fuel, v, kept.trans regs, answer, reached⟩, spills,
     fun i lo hi => same i (by omega) hi, outcome⟩

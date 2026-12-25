@@ -79,7 +79,7 @@ private theorem BaseHandler.readStream
       call.ptr, call.len, call.value, call.hit⟩
   have source : WriterSource e r (p+cursor) (st.stream.take width.toNat) := by
     intro _
-    refine .inr (.inr (.inr ?_))
+    refine .inr (.inr (.inr (.inl ?_)))
     intro i lo hi
     rw [List.length_take] at hi
     exact away i lo (by omega)

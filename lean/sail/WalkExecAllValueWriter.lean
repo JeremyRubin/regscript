@@ -1,7 +1,7 @@
 import WalkExecAllWriteCall
 import WalkExecAllConstantModel
 import WalkExecAllConstant
-import WalkExecAllCells
+import WalkExecAllBorrow
 
 /-! The borrowed source for a value write must survive both the
   writer's own spill frame and a possible bank length update.
@@ -25,7 +25,18 @@ def WriterSource (e : Main) (u : Registers) (p : Nat) (xs : Bytes) : Prop :=
     (e.caller 11 ≤ p ∧ p+xs.length ≤ e.caller 11+e.program.length) ∨
     (∀ i, p ≤ i → i < p+xs.length → CallerByte e.v e.workspace e.width i ∧
       (i < bankBase e.workspace e.width e.owner ∨
-        bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i))
+        bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i)) ∨
+    (0x1b3cc ≤ 0x1b078+e.bytes.length ∧
+      ∃ lengths storage st a, Cells e lengths storage st a ∧
+        SourcePointer e a lengths storage st xs p)
+
+/-- The reference can predate segment pops. The later write call
+    independently supplies a borrow of the same bytes in current RAM. -/
+theorem SourcePointer.writerSource {e : Main} {u : Registers} {p lengths storage : Nat}
+    {xs : Bytes} {st : State} {a : RAM} (pointer : SourcePointer e a lengths storage st xs p)
+    (cells : Cells e lengths storage st a) (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length) :
+    WriterSource e u p xs :=
+  fun _ => .inr (.inr (.inr (.inr ⟨rom, lengths, storage, st, a, cells, pointer⟩)))
 
 def ValueWriter (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (writer : Nat) :=

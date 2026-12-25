@@ -101,10 +101,9 @@ private theorem differentSlot
 private theorem sameBank
     (head : banks[0]? = some bank) (found : banks[0]? = some source)
     (data : PushOp.Bank domain m (poolBase v) lengths arena bank b first)
-    (free : bank.values.length < b.capacity)
+    (dest : i < b.capacity)
     (src : SourceOp.Row domain m (poolBase v+24 * 0) arena c next source.values.length)
     (live : j < source.values.length) (size : source = bank → xs.length ≤ b.width) :
-    let i := Deque.index first bank.values.length b.capacity
     let dest := slotPtr arena b i
     let p := payloadPtr c lengths (slotPtr arena c (Deque.index next j c.capacity))
     fixedWidth lengths b = 1 ∨ p+xs.length ≤ header lengths i dest ∨ header lengths i dest+2 ≤ p := by
@@ -112,15 +111,30 @@ private theorem sameBank
   subst source
   simp only [Nat.mul_zero, Nat.add_zero] at src
   rw [sameSlot src data]
-  exact data.fresh free live (size rfl)
+  have srcValid := wrapped.small data.row.cursor (Nat.lt_of_lt_of_le live data.row.live)
+  by_cases diff : i ≠ Deque.index first j b.capacity
+  · exact data.apart dest srcValid diff (size rfl)
+  -- A pop can free the source slot. Its own header still precedes the
+  -- payload or lives in a separate table, and the copy allows aliasing.
+  rw [show Deque.index first j b.capacity = i by omega]
+  have bound := data.slotBound (i := i) (xs := xs) (size rfl)
+  dsimp only [slotPtr, payloadPtr, header] at bound ⊢
+  by_cases inline : lengths = 0
+  · by_cases fixed : b.stride = b.width
+    · left; simp [fixedWidth, inline, fixed]
+    simp [inline, fixed]
+  have := data.side inline
+  have room := Nat.mul_le_mul_right b.stride dest
+  rw [Nat.succ_mul] at room
+  simp only [inline, false_and, ↓reduceIte] at bound ⊢
+  omega
 
 theorem BankPointer.apart (ptr : BankPointer domain v m lengths arena banks p xs)
     (head : banks[0]? = some bank)
     (data : PushOp.Bank domain m (poolBase v) lengths arena bank b first)
-    (free : bank.values.length < b.capacity)
+    (dest : i < b.capacity)
     (bounded : ∀ bank ∈ banks, ∀ xs ∈ bank.values, xs.length ≤ bank.shape.width)
     (other : OtherBanks domain v m lengths arena banks b) :
-    let i := Deque.index first bank.values.length b.capacity
     let dest := slotPtr arena b i
     fixedWidth lengths b = 1 ∨ p+xs.length ≤ header lengths i dest ∨ header lengths i dest+2 ≤ p := by
   obtain ⟨id, source, j, desc, start, found, item, row, rfl⟩ := ptr
@@ -128,14 +142,14 @@ theorem BankPointer.apart (ptr : BankPointer domain v m lengths arena banks p xs
   have live := (List.getElem?_eq_some_iff.mp item).choose
   by_cases same : id = 0
   · subst id
-    apply sameBank head found data free row live
+    apply sameBank head found data dest row live
     intro eq
     rw [eq, data.shape] at size
     exact size
   obtain ⟨c, next, src, disjoint, table⟩ := other id source same found
   rw [sameSlot row src]
   rw [src.shape] at size
-  exact differentSlot data src (wrapped.small data.row.cursor free)
+  exact differentSlot data src dest
     (wrapped.small src.row.cursor (Nat.lt_of_lt_of_le live src.row.live)) size disjoint table
 
 /-- With sorted extents a nonzero source starts beyond the destination
@@ -154,7 +168,8 @@ theorem BankPointer.apartSorted (ptr : BankPointer domain v m lengths arena bank
   obtain ⟨id, source, j, desc, start, found, item, row, rfl⟩ := ptr
   by_cases same : id = 0
   · subst id
-    exact sameBank head found data free row (List.getElem?_eq_some_iff.mp item).choose
+    exact sameBank head found data (wrapped.small data.row.cursor free) row
+      (List.getElem?_eq_some_iff.mp item).choose
       (fun _ => (data.accepts.mp accepted).1)
   obtain ⟨c, next, src, after⟩ := rows id source same found
   have := (List.getElem?_eq_some_iff.mp found).choose

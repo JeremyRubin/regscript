@@ -80,7 +80,7 @@ theorem BaseHandler.arg
       rw [suffix, List.drop_drop]
     have src : WriterSource e v (p+(e.length-tail.length)) (tail.take n) := by
       intro _
-      refine .inr (.inr (.inr ?_))
+      refine .inr (.inr (.inr (.inl ?_)))
       intro i lo hi
       rw [List.length_take] at hi
       unfold p at lo hi
