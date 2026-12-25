@@ -1,4 +1,12 @@
 import WalkExecAllRelease
+import WalkExecAllHashBody
+import VerifierExecHashFrame
+import VerifierExecHashSelect
+import VerifierExecHashHeader
+import VerifierExecHashLength
+import VerifierExecHashFee
+import VerifierExecHashVectorCall
+import VerifierExecHashWrite
 import WalkExecAllServiceInitial
 import WalkExecAllCurve
 import WalkExecAllSchnorr
@@ -35,12 +43,16 @@ theorem Setup.serviceSteps
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
     (curve : CurveEffects svc.domain effects) (signature : SchnorrEffects svc.schnorr effects)
-    (locks : TimelockEffects svc.context effects) :
+    (locks : TimelockEffects svc.context effects) (digest : HashEffects svc.context effects) :
     ServiceSteps (releaseMain domain v caller pc owner program dir workspace width length initial work)
       svc lengths storage effects defs := by
   obtain ⟨base,step⟩ := env.handlers (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
   constructor
+  · intro installed k pos b args rest st s a z budget calls cursor w t r m family paid before initial ready
+    exact base.hash (start := 4734) hash_layout hash_select hash_header
+      ⟨segment_count, segment_layout, segment_charge, segment_select, segment_plural, segment_single⟩
+      hash_length hash_fee hash_vector_call hash_write step installed digest family paid before initial ready
   · intro installed k pos b args rest family assigned framed st s a z budget calls cursor w paid
     have entered := paid.enterEffect base.control base.ctrl.entry base.space family assigned
     exact base.loadCurve policy_curve_read policy_curve_named policy_curve_explicit take_leaf

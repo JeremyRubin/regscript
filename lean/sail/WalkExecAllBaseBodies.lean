@@ -94,9 +94,21 @@ def BaseBody (e : Main) (data : Payload) (effects : ReleaseControl.Effects State
       (effects.ordinary k.ids pos b args (dispatchState st))
       (e.live (invariant e data) k (pos+1+args.length) rest)
 
+/-- A base operation that may call the installed service table. -/
+def ServiceBaseBody (svc : Link.Services) (e : Main) (data : Payload)
+    (effects : ReleaseControl.Effects State) (defs : List Routine) (sites : BaseSites) (kind : Nat) :=
+  ∀ {k pos b args rest st s a z work calls cursor w t r m},
+    UInt8.toNat b / 16 = kind →
+    Paid e (invariant e data) k pos b (args++rest) st s a z work calls cursor w →
+    BeforeArgs e.v m a →
+    BaseEntry e sites.base k pos b args rest s w t r m (Batch.unitCost work) (calls+1) →
+    BaseReady e sites kind pos args rest s t m →
+    ServiceRun svc (e.model (invariant e data) effects defs) s
+      (effects.ordinary k.ids pos b args (dispatchState st))
+      (e.live (invariant e data) k (pos+1+args.length) rest)
+
 structure BaseBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (sites : BaseSites) : Prop where
-  hash : BaseBody e data effects defs sites 1
   path : BaseBody e data effects defs sites 7
   sighash : BaseBody e data effects defs sites 13
   chain : BaseBody e data effects defs sites 14
@@ -110,27 +122,28 @@ structure LinkedBase (e : Main) (data : Payload) (effects : ReleaseControl.Effec
   reduction : BaseBody e data effects defs sites 10
   equal : BaseBody e data effects defs sites 12
 
-theorem BaseBodies.step (bodies : BaseBodies e data effects defs sites)
+theorem BaseBodies.step {svc : Link.Services} (bodies : BaseBodies e data effects defs sites)
     (known : LinkedBase e data effects defs sites)
+    (hash : ServiceBaseBody svc e data effects defs sites 1)
     (short : BaseBody e data effects defs sites 3)
     (links : BaseLinks e.text e.bytes e.addr e.start sites) (route : handler b = 206) :
-    BaseStep e data effects defs sites.base k pos b args rest := by
+    BaseStep svc e data effects defs sites.base k pos b args rest := by
   intro st s a z work calls cursor w t r m paid kept h
   have ready := h.ready links route
   have allowed := ((baseRoute b).mp route).1
   simp only [List.mem_cons, List.not_mem_nil, or_false] at allowed
   rcases allowed with eq|eq|eq|eq|eq|eq|eq|eq|eq|eq|eq <;> rw [eq] at ready
-  · exact known.read eq route paid kept h ready
-  · exact bodies.hash eq route paid kept h ready
-  · exact short eq route paid kept h ready
-  · exact known.joinBits eq route paid kept h ready
-  · exact known.join eq route paid kept h ready
-  · exact bodies.path eq route paid kept h ready
-  · exact known.digits eq route paid kept h ready
-  · exact known.reduction eq route paid kept h ready
-  · exact known.equal eq route paid kept h ready
-  · exact bodies.sighash eq route paid kept h ready
-  exact bodies.chain eq route paid kept h ready
+  · exact Run.services (known.read eq route paid kept h ready)
+  · exact hash eq paid kept h ready
+  · exact Run.services (short eq route paid kept h ready)
+  · exact Run.services (known.joinBits eq route paid kept h ready)
+  · exact Run.services (known.join eq route paid kept h ready)
+  · exact Run.services (bodies.path eq route paid kept h ready)
+  · exact Run.services (known.digits eq route paid kept h ready)
+  · exact Run.services (known.reduction eq route paid kept h ready)
+  · exact Run.services (known.equal eq route paid kept h ready)
+  · exact Run.services (bodies.sighash eq route paid kept h ready)
+  exact Run.services (bodies.chain eq route paid kept h ready)
 
 end
 

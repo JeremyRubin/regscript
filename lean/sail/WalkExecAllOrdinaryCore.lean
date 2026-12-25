@@ -80,7 +80,7 @@ structure OrdinaryOther (svc : Link.Services) (e : Main) (data : Payload)
     (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
   base : ∀ {k pos b args rest}, handler b = 206 → BaseOperands b args rest →
-    OrdinaryStep e data effects defs k pos b args rest
+    ServiceOrdinaryStep svc e data effects defs k pos b args rest
   effect : ∀ {k pos b kind args rest}, handler b = 226 → Effect.handles b →
     ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
     ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
@@ -110,7 +110,7 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
     (other : OrdinaryOther svc e data effects defs) (route : OrdinaryRoute b args rest) :
     ServiceOrdinaryStep svc e data effects defs k pos b args rest := by
   cases route with
-  | base go fields => exact PaidStep.services (other.base go fields)
+  | base go fields => exact other.base go fields
   | constant go family read shape => exact PaidStep.services (core.constant go family read shape)
   | effect go family assigned read =>
     by_cases verify : b = 0x52

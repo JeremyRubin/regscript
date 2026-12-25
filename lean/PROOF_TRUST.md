@@ -348,16 +348,21 @@ The following paths have proofs of execution for their stated inputs.
   The caller supplies the low 32 bits of the version, lock time and
   sequence in the verifier table. The [linked comparisons](sail/ExecPolicyTimelockCheck.lean)
   check the absolute threshold or the relative delay and clock bit.
-  The [four remaining base handlers](sail/WalkExecAllBaseBodies.lean)
-  for HASH, PATH, SIGHASH and CHAIN and
+  [HASH](sail/WalkExecAllHashBody.lean) replays both packed count
+  forms through the shared segment traversal, the 1,024-byte limit
+  and the final debit. The [digest request](sail/WalkExecAllHashVectorInput.lean)
+  uses the actual descriptors and the [return proof](sail/WalkExecAllHashVectorDone.lean)
+  checks the wrapping counters and writes the requested prefix.
+  The [three remaining base handlers](sail/WalkExecAllBaseBodies.lean)
+  for PATH, SIGHASH and CHAIN and
   [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
   uses the scanned arity and mask and checks the extra BATCH debit.
   The theorem does not yet establish execution of all opcodes.
 * [Service steps](sail/WalkExecAllServiceRelease.lean) cover the
-  domain and signature callbacks at cell width 520. The
+  digest, domain and signature callbacks at cell width 520. The
   [release comparison](CheckSailRelease.lean) supplies the same
-  `host.domain` and `host.schnorr` as the interpreter. The caller
+  `host.context`, `host.domain` and `host.schnorr` as the interpreter. The caller
   supplies mapped table slots and external entry points. The
   [digest entry](sail/InputServiceTable.lean) is at offset 40.
   Its [contract](sail/Link/Digest.lean) requires readable descriptors

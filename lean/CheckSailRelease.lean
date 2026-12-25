@@ -2,6 +2,7 @@ import RegScript.CSourceReleaseBody
 import RegScript.Nano.Values.SpecialString
 import RegScript.Nano.Values.SliceSource
 import WalkExecAllConstantModel
+import WalkExecAllHashModel
 import WalkExecAllJoinModel
 import WalkExecAllPairModel
 import WalkExecAllTimelockModel
@@ -322,6 +323,20 @@ theorem releaseArith (host : ReleaseMachine.Host) (dir : ReleaseControl.Director
   rcases simple with rfl | rfl | rfl | rfl <;> exact store
 
 open WalkBatch.Preflight.Replay in
+theorem releaseHash (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    HashEffects host.context ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b args width tags st family header clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b args st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.hashVector false host ords.head? (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 1 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire]
+    rfl
+  rw [ReleaseMachine.ordinary, op]
+  exact HashEffects.store host.context ords.head? b args width tags st header clean
+
+open WalkBatch.Preflight.Replay in
 theorem releaseJoin (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     JoinEffects ((ReleaseInterpreter.effects host).located dir) := by
   constructor
@@ -468,7 +483,7 @@ theorem releaseServiceSteps {domain : Nat → Prop} {v caller : Registers}
   exact env.serviceSteps (svc := ⟨user,h.context,digestPC,domainPC,schnorrPC,h.domain,h.schnorr⟩)
     (effects := (ReleaseInterpreter.effects h).located dir) (dir := dir) (defs := defs)
     (owner := owner) (length := length) (lengths := lengths) (storage := storage)
-    rfl (releaseCurve h dir) (releaseSchnorr h dir) (releaseTimelock h dir)
+    rfl (releaseCurve h dir) (releaseSchnorr h dir) (releaseTimelock h dir) (releaseHash h dir)
 
 open WalkBatch.Preflight.Replay in
 theorem releaseVerifyEqual (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
@@ -1549,6 +1564,7 @@ end
 #print axioms releaseVerifyEqual
 #print axioms releaseJoinBits
 #print axioms releaseJoin
+#print axioms releaseHash
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes

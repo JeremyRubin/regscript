@@ -63,21 +63,21 @@ theorem Paid.baseEntry
   exact ⟨_, t, r, changes.before.trans h.writes, fields, frame, abi, state, active, packed,
     by rw [rd]; exact caller.header, caller.program, input, fuel, hit⟩
 
-def BaseStep (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
+def BaseStep (svc : Link.Services) (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (base : Nat) (k : Scope) (pos : Nat) (b : UInt8) (args rest : Bytes) :=
   ∀ {st s a z work calls cursor w t r m},
     Paid e (invariant e data) k pos b (args++rest) st s a z work calls cursor w →
     BeforeArgs e.v m a →
     BaseEntry e base k pos b args rest s w t r m (Batch.unitCost work) (calls+1) →
-    Run (e.model (invariant e data) effects defs) s
+    ServiceRun svc (e.model (invariant e data) effects defs) s
       (effects.ordinary k.ids pos b args (dispatchState st))
       (e.live (invariant e data) k (pos+1+args.length) rest)
 
-theorem BaseStep.paid (step : BaseStep e data effects defs base k pos b args rest)
+theorem BaseStep.paid {svc : Link.Services} (step : BaseStep svc e data effects defs base k pos b args rest)
     (code : BaseDispatch e.text e.bytes e.addr e.start base)
     (entry : DequeCaller e.domain e.v e.caller e.pc) (room : 1728 ≤ e.v 2)
     (route : handler b = 206) (fields : BaseOperands b args rest) :
-    OrdinaryStep e data effects defs k pos b args rest := by
+    ServiceOrdinaryStep svc e data effects defs k pos b args rest := by
   intro st s a z work calls cursor w h
   obtain ⟨m, t, r, kept, live⟩ := h.baseEntry code entry room route fields
   exact step h kept live
