@@ -1,7 +1,7 @@
 import WalkExecStackBounds
 import SourceRead
 
-/-! Preserve the address returned by rs_source for a resident register
+/-! Preserve the address returned by rs_source for a register
   or an immediate. The linked push can then check its own frame and
   length writes against the bytes it is about to copy. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
@@ -19,7 +19,8 @@ variable {domain : Nat → Prop} {v t caller : Registers} {m : RAM} {s : Cpu} {t
 
 def DirectPointer (v : Registers) (workspace width p : Nat) (xs : Bytes) :=
   (workspace+4080 ≤ p ∧ p+xs.length ≤ workspace+4080+15*width) ∨
-  (p = v 10+72 ∧ xs.length = 1) ∨ (0x1b2bc ≤ p ∧ p+xs.length ≤ 0x1b3cc)
+  (p = v 10+72 ∧ xs.length = 1) ∨ (0x1b2bc ≤ p ∧ p+xs.length ≤ 0x1b3cc) ∨
+  (v 2+10590 ≤ p ∧ p+xs.length ≤ v 2+18390)
 
 private theorem immediatePointer
     (machine : t 10 = v 10)
@@ -43,7 +44,7 @@ private theorem immediatePointer
     exact ⟨_, common.small image route abi small.1 small.2,
       byte.stored (by rw [List.length_singleton]; omega),
       by unfold MeterClear; rw [List.length_singleton]; omega,
-      .inr (.inr (by rw [List.length_singleton]; omega))⟩
+      .inr (.inr (.inl (by rw [List.length_singleton]; omega)))⟩
   rename_i other
   rw [if_neg other] at route
   split at value
@@ -53,7 +54,7 @@ private theorem immediatePointer
     have bound := RestrictedC.zeroLength_bound sel.toNat
     have span := common.zeroSpan image route abi
       (fun k lo hi => input.machine k (by omega) (by omega)) rfl input.deque input.constants
-    refine ⟨0x1b2cc, ?_, (input.constants.zeroSpan _ bound).stored ?_, ?_, .inr (.inr ?_)⟩
+    refine ⟨0x1b2cc, ?_, (input.constants.zeroSpan _ bound).stored ?_, ?_, .inr (.inr (.inl ?_))⟩
     · rwa [List.length_replicate]
     · rw [List.length_replicate]; omega
     · unfold MeterClear; rw [List.length_replicate]; omega
@@ -72,7 +73,6 @@ private theorem immediatePointer
   contradiction
 
 theorem CallRegisters.movePointer (regs : CallRegisters v m workspace width file)
-    (clear : readLE m 2 (v 2+10056) = 0)
     (entry : DequeCaller domain v caller back)
     (arena : ArenaSpace domain v workspace slots width)
     (gap : workspace+workspaceSize slots width ≤ v 2-writerDepth ∨ v 2+22576 ≤ workspace)
@@ -92,32 +92,18 @@ theorem CallRegisters.movePointer (regs : CallRegisters v m workspace width file
   · rw [dif_pos small] at value
     cases value
     let r : Register := ⟨sel.toNat, small⟩
-    have clean := regs.view.clean r (by simp [ordinarySlot, clear])
-    have slot := regs.view.live r
-    rw [clean] at slot
-    obtain ⟨borrow, meter⟩ := registerBorrow (t := t) slot small arena entry endPtr (by omega)
-    rw [← machine] at meter
-    have first := common.first image hit abi
-    rw [firstBlock, if_pos small] at first
-    have pool : readLE m 8 (t 10+352) = poolBase v := by rw [machine]; exact regs.fields.pool
-    have := entry.machine
-    have := entry.top
-    have := entry.high
-    have := entry.room
-    obtain ⟨_, _, fields, _, next⟩ := access.registers.select image first abi small
-      (fun k lo hi => input.machine k (by omega) (by omega)) pool (by unfold poolBase; omega)
-      (by unfold poolBase; omega)
-      (fun k lo hi => entry.stack k (by unfold poolBase at lo; omega)
-        (by unfold poolBase at hi; omega))
-      (show readLE m 2 (poolBase v+1874) = readLE m 2 (v 2+10058) from rfl)
-    change (readLE m 2 (v 2+10058)).testBit sel.toNat = false at clean
-    rw [clean, if_neg (by decide)] at next
-    have data := workspaceOf regs.fields arena entry
-    rw [← machine] at data
-    have returned := access.registers.resident image next abi fields small data slot.length slot.fits
-    refine ⟨_, returned, borrow, meter, .inl ?_⟩
+    obtain ⟨returned, borrow, meter⟩ :=
+      access.registers.pointer common image hit abi small entry arena regs machine (by omega) endPtr
+    refine ⟨_, returned, borrow, meter, ?_⟩
     have := CellWrite.residentBound (width := width) small
-    have len : (file ⟨sel.toNat, small⟩).length ≤ width := slot.fits
+    have slot := (regs.view.live r).fits
+    change (file ⟨sel.toNat, small⟩).length ≤ if dirtyBit v m sel.toNat then 520 else width at slot
+    unfold DirectPointer regBytes
+    split at slot <;> rename_i flag
+    · rw [if_pos flag]
+      unfold CellWrite.payload
+      omega
+    rw [if_neg flag]
     unfold CellWrite.residentPtr
     omega
   rw [dif_neg small] at value

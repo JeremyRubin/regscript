@@ -46,6 +46,7 @@ theorem WriteState.editPay
     if VM.units len ≤ st.remaining then
       ∃ a u f, WriteState e lengths storage k pos rest {st with remaining := st.remaining-VM.units len}
           a (bodyCost work (VM.units len)) calls cursor ∧
+        readLE a 2 (e.v 2+10058) = readLE m 2 (e.v 2+10058) ∧
         SliceCaller e v pc op a ∧ EditPaid e v u pc a id front age p len ∧
         Link.AtPC e.text e.domain s f (BankOp.feePC start front+9) u a
     else e.result none s := by
@@ -76,7 +77,10 @@ theorem WriteState.editPay
     have after : SliceCaller e v pc op a :=
       outer.keep (fun i area => receipt_outside _ _ _ _ (by omega))
     obtain ⟨src,size⟩ := BankOp.span.fields (v := v) (m := m) ptr (show len < 2^64 by omega)
-    refine ⟨a,u,_,paid,after,⟨frame,(held 8 rfl).trans current.deques,
+    have flags : readLE a 2 (e.v 2+10058) = readLE m 2 (e.v 2+10058) :=
+      read_same _ _ fun i lo hi =>
+        (receipt_outside _ _ _ _ (by omega)).trans (BankOp.span.keep (by omega))
+    refine ⟨a,u,_,paid,flags,after,⟨frame,(held 8 rfl).trans current.deques,
       (held 9 rfl).trans current.descriptor,fun h => (held 18 rfl).trans (current.offset h),?_,?_,?_⟩,step⟩
     · intro replace
       subst front

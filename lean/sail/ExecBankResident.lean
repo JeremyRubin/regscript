@@ -1,7 +1,7 @@
-import ExecBankResidentCode
+import ExecBankCellCode
 
-/-! The index is below fifteen and the live value fits. Both reads
-  therefore bypass overflow and materialization, even when empty. -/
+/-! The dirty mask chooses a fixed shadow slot or the resident workspace.
+  Both paths publish a pointer and length even when the value is empty. -/
 namespace RegScript.RV64.SailProof.BankOp
 
 noncomputable section
@@ -65,7 +65,22 @@ private theorem cellFields (front : Bool) (dst : w 13 = reg) (small : reg < 15)
     exact lengthAddress small data.space
   exact address
 
-theorem ResidentCode.read (code : ResidentCode (loadLinked text 0) start)
+private theorem ResidentCode.spill (code : ResidentCode (loadLinked text 0) start)
+    (image : Link.Image text) (front : Bool)
+    (slots : Link.AtPC text domain s fuel (start + if front then 399 else 297) w m)
+    (frame : Frame domain v w pc m) (ptr : w 11 = p) (n : w (sizeReg front) = len) :
+    Frame domain v w pc (span v m p len) ∧
+    Link.AtPC text domain s (fuel+2) (start + if front then 401 else 299) w (span v m p len) := by
+  refine ⟨frame.keep (.refl w) (fun k lo _ => span.keep (by omega)), ?_⟩
+  have := frame.stack.top
+  have := frame.stack.fits 2
+  apply slots.then_segment image (k := 2) (by decide)
+  rw [code.publish, frame.sp,
+    show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
+  exact Link.Reaches.store ptr (Link.Reaches.store n (.tail _ _ _ _))
+
+private theorem ResidentCode.readClean (code : ResidentCode (loadLinked text 0) start)
     (image : Link.Image text) (front : Bool)
     (hit : Link.AtPC text domain s fuel (start + if front then 261 else 168) w m)
     (frame : Frame domain v w pc m) (machine : w 10 = v 10) (room : v 10 < 2^64)
@@ -110,15 +125,62 @@ theorem ResidentCode.read (code : ResidentCode (loadLinked text 0) start)
     change t (sizeReg front) = len at n
     rw [count, n, if_pos fits]
     exact Link.Reaches.tail _ _ _ _
-  have live : Frame domain v t pc a := frame.keep kept fun k lo _ => span.keep (by omega)
-  refine ⟨fuel+4+8+5+2, t, live, mach.trans machine, pool, bank, op, n, ?_⟩
-  have := frame.stack.top
-  have := frame.stack.fits 2
-  apply slots.then_segment image (k := 2) (by decide)
-  rw [code.publish, live.sp,
-    show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
-  exact Link.Reaches.store ptr (Link.Reaches.store n (.tail _ _ _ _))
+  obtain ⟨live, exit⟩ := code.spill image front slots (frame.keep kept (fun _ _ _ => rfl)) ptr n
+  exact ⟨_, t, live, mach.trans machine, pool, bank, op, n, exit⟩
+
+private theorem shadowOutputs (op : Alu) (front : Bool) (w : Registers) (shadow len : Nat) :
+    let r := shadowIndex op 11 13 (workReg front) w shadow
+    let t := shadowValue op 11 (workReg front) (sizeReg front) r len
+    r 13 = op.plus shadow (op.right (op.left (w 13) 32) 31) ∧
+    t 11 = op.plus (op.plus shadow (op.plus (op.right (op.left (w 13) 32) 23)
+      (op.right (op.left (w 13) 32) 29))) 30 ∧ t (sizeReg front) = len ∧
+    Preserved w t ∧ t 10 = w 10 ∧ t 8 = w 8 ∧ t 9 = w 9 ∧ t 19 = w 19 := by
+  cases front <;> refine ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl⟩ <;>
+    unfold shadowValue shadowIndex <;>
+    (iterate 9 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)) <;>
+    exact .put_reg _ _ _ rfl
+
+theorem ResidentCode.read (code : ResidentCode (loadLinked text 0) start)
+    (image : Link.Image text) (front : Bool)
+    (hit : Link.AtPC text domain s fuel
+      (if dirty m pool reg then start + if front then 137 else 115
+       else start + if front then 261 else 168) w m)
+    (frame : Frame domain v w pc m) (machine : w 10 = v 10)
+    (dst : w 13 = reg) (deques : w 8 = pool)
+    (data : EditSource domain v m pool workspace width reg len) :
+    let a := span v m (selected m pool workspace width reg) len
+    ∃ f t, Frame domain v t pc a ∧ t 10 = v 10 ∧ t 8 = w 8 ∧ t 9 = w 9 ∧ t 19 = w 19 ∧
+      t (if front then 12 else 15) = len ∧
+      Link.AtPC text domain s f (start + if front then 401 else 299) t a := by
+  have slot := data.slot
+  unfold Slot at slot
+  unfold selected
+  have := data.machine
+  by_cases flag : dirty m pool reg
+  · rw [if_pos flag] at slot hit ⊢
+    let r := shadowIndex rv 11 13 (workReg front) w (pool+2376)
+    let t := shadowValue rv 11 (workReg front) (sizeReg front) r len
+    obtain ⟨idx, ptr, size, kept, mach, poolEq, bank, kind⟩ :=
+      shadowOutputs rv front w (pool+2376) len
+    obtain ⟨offset, payload⟩ := slot.address data.index
+    have address : rv.plus (r 13) 0 = pool+2376+2*reg := by
+      unfold r; rw [idx,dst]; exact offset
+    have value : t 11 = CellWrite.payload (pool+2376) reg := by
+      unfold t r; rw [ptr,dst]; exact payload
+    have := data.room
+    have := data.index
+    have slots : Link.AtPC text domain s (fuel+11) (start + if front then 399 else 297) t m := by
+      apply hit.then_segment image (by decide)
+      rw [code.shadow, deques, show rv.plus pool 1864 = pool+1864 from Nat.mod_eq_of_lt (by omega)]
+      refine Link.Reaches.load slot.mapped slot.pointer ?_
+      change Link.Reaches _ (.read 2 (rv.plus (r 13) 0) _) _ _
+      rw [address]
+      exact Link.Reaches.load (fun i lo hi => slot.lengths i (by omega) (by omega)) slot.size
+        (.tail _ _ _ _)
+    obtain ⟨live, exit⟩ := code.spill image front slots (frame.keep kept (fun _ _ _ => rfl)) value size
+    exact ⟨_, t, live, mach.trans machine, poolEq, bank, kind, size, exit⟩
+  rw [if_neg flag] at slot hit ⊢
+  exact code.readClean image front hit frame machine (by omega) dst data.index data.data slot.1 slot.2
 
 end
 

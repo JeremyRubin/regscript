@@ -22,7 +22,7 @@ private theorem EditReadCode.callInput (code : EditReadCode (loadLinked text 0) 
     (hit : Link.AtPC text domain s fuel (start+336) w m)
     (frame : Frame domain v w pc m) (deques : w 8 = pool) (dst : w 13 = v 13)
     (machine : w 10 = v 10) (input : EditSource domain v m pool workspace width reg len) :
-    let a := span v m (CellWrite.residentPtr workspace width reg) len
+    let a := span v m (selected m pool workspace width reg) len
     ∃ f t, EditReady domain v t pc a pool (w 9) false (w 18) len ∧
       Link.AtPC text domain s f (feePC start false) t a := by
   intro a
@@ -30,11 +30,7 @@ private theorem EditReadCode.callInput (code : EditReadCode (loadLinked text 0) 
   have := frame.stack.fits 2
   have := input.index
   have := input.machine
-  have := input.data.space
-  have := input.data.bound
-  have := input.data.positive
-  have := input.fits
-  have := CellWrite.residentBound (width := width) input.index
+  have := input.bounds
   let r := put (editInput rv w) 1 (address (start+341))
   have init := hit.then_tail image (by decide) (code.input rv w)
   have first : Link.AtPC text domain s (fuel+3+2) entry r m :=
@@ -59,8 +55,8 @@ private theorem EditReadCode.callInput (code : EditReadCode (loadLinked text 0) 
   rw [if_neg (by omega)] at step
   have next := back.then_tail image (by decide) step
   have data : readLE a 8 (base v+24) = len :=
-    (span.fields (v := v) (m := m) (p := CellWrite.residentPtr workspace width reg)
-      (len := len) (by unfold CellWrite.residentPtr; omega) (by omega)).2
+    (span.fields (v := v) (m := m) (p := selected m pool workspace width reg)
+      (len := len) input.bounds.1 (by omega)).2
   refine ⟨f+1+1, put t 14 len, ⟨live.put 14 _ (by decide), (same 19 rfl).trans mach,
     (same 8 rfl).trans deques, same 9 rfl, rfl, fun _ => same 18 rfl⟩,?_⟩
   apply next.then_segment image (by decide)
@@ -75,7 +71,7 @@ theorem EditReadCode.replace (code : EditReadCode (loadLinked text 0) start entr
     (data : SourceOp.Row domain m (pool+24 * id) arena b first count)
     (input : EditSource domain v m pool workspace width reg len) :
     if age < count then
-      let a := span v m (CellWrite.residentPtr workspace width reg) len
+      let a := span v m (selected m pool workspace width reg) len
       ∃ f t, EditReady domain v t pc a pool (pool+24 * id) false age len ∧
         Link.AtPC text domain s f (feePC start false) t a
     else PolicyOp.Answer text domain s v pc m false := by

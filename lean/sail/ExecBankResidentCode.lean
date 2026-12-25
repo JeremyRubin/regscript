@@ -1,7 +1,6 @@
-import ExecBankFrame
-import SourceRegisterWorkspace
+import ExecBankShadow
 
-/-! The three pushing arms have two inlined resident-register paths.
+/-! The pushing arms have two inlined register paths.
   Their temporary registers differ, but they write the same span. -/
 namespace RegScript.RV64.SailProof.BankOp
 
@@ -48,6 +47,12 @@ def cellIndex (op : Alu) (front : Bool) (w : Registers) :=
   put t 13 (op.plus (t (workReg front)) (t 13))
 
 structure ResidentCode (code : List Insn) (start : Nat) : Prop where
+  shadow : ∀ (front : Bool) (op : Alu) w, runSegment code op 11 (start + if front then 137 else 115) w =
+    .read 8 (op.plus (w 8) 1864) fun shadow =>
+      let t := shadowIndex op 11 13 (workReg front) w shadow
+      .read 2 (op.plus (t 13) 0) fun len =>
+        .tail (address (start + if front then 399 else 297))
+          (shadowValue op 11 (workReg front) (sizeReg front) t len)
   cell : ∀ (front : Bool) (op : Alu) w, runSegment code op 4 (start + if front then 261 else 168) w =
     .read 8 (op.plus (w 10) 0) fun ws =>
       let t := cellBase op front w ws

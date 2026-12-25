@@ -59,9 +59,8 @@ theorem Cells.resolve (cells : Cells e lengths storage st a)
       view.read machine scratch common access image hit abi input bank.1 bank.2 value
     exact ⟨p, back, span, clear, away, .inr (ptr.original cells.banks entry all)⟩
   have registers := cells.regs.afterControl (depth := writerDepth) arena entry (by omega) all
-  have clean := all.store.preserve entry space cells.clear
   obtain ⟨p, back, span, clear, ptr⟩ :=
-    registers.movePointer clean entry arena (by omega) endPtr machine scratch common access
+    registers.movePointer entry arena (by omega) endPtr machine scratch common access
       image hit abi input bank value
   refine ⟨p, back, span, clear, ?_, .inl ptr⟩
   have := space.cells

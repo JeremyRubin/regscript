@@ -3,8 +3,8 @@ import WalkExecAllBaseSource
 import WalkExecAllPushSlot
 
 /-! A descriptor may hold the current ordinal inside the machine.
-  All sources avoid the meter and stack. Bank slots and side-table
-  lengths also survive changes to the first row's count. -/
+  Sources avoid the meter and all stack writes below the shadow payloads.
+  Bank slots and side lengths also survive changes to the first row's count. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -19,10 +19,10 @@ variable {e : Main} {m a : RAM} {v : Registers} {st : State}
   {site : BatchId.Site} {sites : BaseSites} {xs : Bytes}
 
 def SegmentValid (e : Main) (p len : Nat) :=
-  (p+len ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ p) ∧ SourceOp.MeterClear (e.v 10) p len
+  (p+len ≤ e.v 2-execStackDepth ∨ e.v 2+10590 ≤ p) ∧ SourceOp.MeterClear (e.v 10) p len
 
 theorem SegmentValid.keep (valid : SegmentValid e p len)
-    (same : ∀ k, (k < e.v 2-execStackDepth ∨ e.v 2+22576 ≤ k) →
+    (same : ∀ k, (k < e.v 2-execStackDepth ∨ e.v 2+10590 ≤ k) →
       (k < e.v 10+16 ∨ e.v 10+24 ≤ k) → a k = m k) :
     ∀ k, p ≤ k → k < p+len → a k = m k := by
   unfold SegmentValid SourceOp.MeterClear at valid
@@ -79,7 +79,7 @@ private theorem BaseHandler.firstRow (cells : Cells e lengths storage st m)
     exact writes k (by omega) (by omega)
   · have bound := data.slotBound (i := i) (xs := xs) fits
     change SourceOp.payloadPtr b lengths (SourceOp.slotPtr storage b i) + xs.length ≤
-      e.v 2-execStackDepth ∨ e.v 2+22576 ≤ SourceOp.payloadPtr b lengths (SourceOp.slotPtr storage b i)
+      e.v 2-execStackDepth ∨ e.v 2+10590 ≤ SourceOp.payloadPtr b lengths (SourceOp.slotPtr storage b i)
     have lower : SourceOp.slotPtr storage b i ≤
         SourceOp.payloadPtr b lengths (SourceOp.slotPtr storage b i) := by
       unfold SourceOp.payloadPtr

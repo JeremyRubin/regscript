@@ -49,18 +49,12 @@ theorem BaseHandler.bankPush {op : Nat}
   have small := Nat.lt_of_lt_of_le inside ready.cells.rows.limit
   let r : Register := ⟨b.toNat%16,dst⟩
   let xs := st.registers r
-  let p := CellWrite.residentPtr e.workspace e.width r.val
+  let p := BankOp.selected m (poolBase e.v) e.workspace e.width r.val
   let a := BankOp.span v m p xs.length
-  have len : xs.length ≤ e.width := ready.cells.resident r
-  have fits : xs.length ≤ 520 := Nat.le_trans len handler.arena.widthBound.2
-  have bound := CellWrite.residentBound (width := e.width) r.isLt
-  have region : e.workspace+4080 ≤ p ∧ p+xs.length ≤ e.workspace+4080+15*e.width := by
-    unfold p CellWrite.residentPtr
-    omega
-  have := handler.endPtr
-  have span : readLE a 8 (BankOp.base v+16) = p :=
-    (BankOp.span.fields (p := p) (len := xs.length) (v := v) (m := m) (by omega) (by omega)).1
   have src := ready.cells.editSource handler caller dst
+  have fits : xs.length ≤ 520 := src.bounds.2
+  have span : readLE a 8 (BankOp.base v+16) = p :=
+    (BankOp.span.fields (p := p) (len := xs.length) (v := v) (m := m) src.bounds.1 (by omega)).1
   rw [show BankOp.arm op = 111 by rcases mode with rfl | rfl <;> rfl] at hit
   obtain ⟨_, _, frame, machine, pool, bankEq, kind, size, atFee⟩ := code.operand read image hit live src
   have := caller.sp
@@ -85,7 +79,13 @@ theorem BaseHandler.bankPush {op : Nat}
     obtain ⟨memory, _, _⟩ := paid.cells.pushPool handler.space (RangeWrites.refl e.v _)
     obtain ⟨_, call⟩ := code.invoke image atArgs active deques selected source length choice
       mode memory.room small fits
-    have borrowed := (paid.cells.bankSource handler r).2.2.2
+    have := entry.machine
+    have := entry.top
+    have := entry.high
+    have flags : readLE (receipt v a (bodyCost work (VM.units xs.length))) 2 (e.v 2+10058) =
+        readLE m 2 (e.v 2+10058) := read_same _ _ fun i lo hi =>
+      (meter i (by omega)).trans (BankOp.span.keep (by omega))
+    obtain ⟨borrowed,region⟩ := paid.cells.editBorrow handler r flags
     exact paid.runPush handler apart layout code body final found borrowed region call
   rw [if_neg enough] at result ⊢
   exact Link.ThroughMemory.done (current.bankFailure handler staged result)

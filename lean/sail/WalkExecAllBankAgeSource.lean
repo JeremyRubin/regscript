@@ -2,7 +2,7 @@ import WalkExecAllBankResident
 import WalkExecAllSliceEntry
 import ExecBankAgeRegisterSource
 
-/-! Register ages are ordinary register reads independent of the destination. -/
+/-! Register ages use the live slot independently of the destination. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -25,21 +25,20 @@ theorem Cells.bankAgeSource
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (caller : SliceCaller e v pc op m) (r : Register) :
     BankOp.Age.RegisterSource e.domain v m (poolBase e.v) r.val (st.registers r) := by
-  obtain ⟨ws,size,fits,value⟩ := data.bankSource handler r
+  obtain ⟨ws,slot,value,region⟩ := data.bankSource handler r
   have entry := handler.ctrl.entry
   have := entry.top
   have := entry.fits 2
   have := entry.low
-  have clean := data.regs.view.clean r (by simp [ordinarySlot, data.clear])
   rw [← caller.machine] at ws
-  refine ⟨by unfold poolBase; omega,?_,clean,e.workspace,e.width,ws,size,fits,value,?_⟩
+  refine ⟨by unfold poolBase; omega,?_,e.workspace,e.width,ws,slot,value,?_⟩
   · intro i lo hi
     unfold poolBase at lo hi
     exact entry.stack i (by omega) (by omega)
   have := caller.sp
   have := handler.space.cells
-  have := CellWrite.residentBound (width := e.width) r.isLt
-  dsimp only [CellWrite.residentPtr,BankOp.base]
+  unfold CellRegion at region
+  unfold BankOp.base
   omega
 
 end

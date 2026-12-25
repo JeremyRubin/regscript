@@ -20,10 +20,11 @@ private theorem PushProtected.direct
     (source : DirectPointer e.v e.workspace e.width ptr xs)
     (k : Nat) (lo : ptr ≤ k) (hi : k < ptr+xs.length) :
     PushOp.Outside b lengths i dest xs.length k := by
-  rcases source with regs | ordinal | constants
+  rcases source with regs | ordinal | constants | shadow
   · exact safe.regs k (.inr (.inr (by omega)))
   · exact safe.machine k (by omega) (by omega)
-  exact safe.rom k (by omega) (by omega)
+  · exact safe.rom k (by omega) (by omega)
+  exact safe.stack k (by omega) (by omega)
 
 /-- A previous selector remains clear of the length header of any
     writable slot in the original arena, even after a segment pop. -/

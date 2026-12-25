@@ -1,6 +1,7 @@
 import WalkExecAllBankPushRow
 import WalkExecAllPushGeometry
 import WalkExecAllSliceEntry
+import WalkExecAllBankResident
 
 /-! Protect the source register across length writes and restore the caller
   after either successful descriptor update. -/
@@ -32,7 +33,7 @@ theorem Cells.pushSource
     (decl : (residentBanks e.dir.banks)[id]? = some d)
     (row : PushOp.Bank e.domain m (poolBase e.v+24 * id) lengths storage bank d first)
     (source : Borrow e.domain m p xs)
-    (bounds : e.workspace+4080 ≤ p ∧ p+xs.length ≤ e.workspace+4080+15*e.width)
+    (bounds : CellRegion e p xs)
     (sp : e.v 2-writerDepth+16 ≤ u 2 ∧ u 2+40 ≤ e.v 2)
     (pass : bank.shape.accepts xs = true) :
     let i := Deque.index first bank.values.length d.capacity
@@ -57,7 +58,10 @@ theorem Cells.pushSource
   intro j lo hi
   have gap := handler.gap
   unfold workspaceSize at gap
-  exact (PushOp.lengthRAM.keep (safe.regs j (.inr (.inr (by omega)))).1).trans
+  rcases bounds with resident | shadow
+  · exact (PushOp.lengthRAM.keep (safe.regs j (.inr (.inr (by omega)))).1).trans
+      (PushOp.saved.keep (by omega) (by unfold PushOp.base; omega))
+  exact (PushOp.lengthRAM.keep (safe.stack j (by omega) (by omega)).1).trans
     (PushOp.saved.keep (by omega) (by unfold PushOp.base; omega))
 
 theorem WriteState.pushedBank

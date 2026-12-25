@@ -64,7 +64,7 @@ theorem registerBorrow (slot : SlotValue v m workspace width index flag bs)
   cases flag <;> simp only [regBytes, CellWrite.payload, CellWrite.residentPtr,
     Bool.false_eq_true, ↓reduceIte] at fits ⊢ <;> omega
 
-theorem RegisterCode.read (code : RegisterCode (loadLinked text 0) source)
+theorem RegisterCode.pointer (code : RegisterCode (loadLinked text 0) source)
     (common : Code (loadLinked text 0) source) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel source t m) (abi : Args t pc sel)
     (small : sel.toNat < 15) (entry : DequeCaller domain v caller back)
@@ -72,7 +72,10 @@ theorem RegisterCode.read (code : RegisterCode (loadLinked text 0) source)
     (machine : t 10 = v 10) (scratch : t 12+16 ≤ v 2 ∧
       (t 12+16 ≤ workspace ∨ workspace+workspaceSize slots width ≤ t 12))
     (endPtr : workspace+(4080+15*width) < 2^64) :
-    Reads text domain s t pc m (some (file ⟨sel.toNat, small⟩)) := by
+    let p := regBytes v workspace width sel.toNat (dirtyBit v m sel.toNat)
+    let xs := file ⟨sel.toNat,small⟩
+    Back text domain s t pc 1 (output t p xs.length m) ∧
+      Borrow domain (output t p xs.length m) p xs ∧ MeterClear (t 10) p xs.length := by
   have first := common.first image hit abi
   rw [firstBlock, if_pos small] at first
   have := entry.machine
@@ -92,7 +95,7 @@ theorem RegisterCode.read (code : RegisterCode (loadLinked text 0) source)
     regs.view.live r
   obtain ⟨bytes, clear⟩ := registerBorrow slot small arena entry endPtr scratch
   rw [← machine] at clear
-  refine ⟨_, ?_, bytes, clear⟩
+  refine ⟨?_, bytes, clear⟩
   unfold dirtyBit at slot ⊢
   cases flag : (readLE m 2 (v 2+10058)).testBit sel.toNat
   · rw [flag] at slot next
@@ -104,6 +107,17 @@ theorem RegisterCode.read (code : RegisterCode (loadLinked text 0) source)
     (fun i lo hi => entry.stack i (by unfold poolBase at lo; omega)
       (by unfold poolBase at hi; omega)) regs.fields.shadow (by omega)
     (fun i lo hi => entry.stack i (by omega) (by omega)) slot.length
+
+theorem RegisterCode.read (code : RegisterCode (loadLinked text 0) source)
+    (common : Code (loadLinked text 0) source) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel source t m) (abi : Args t pc sel)
+    (small : sel.toNat < 15) (entry : DequeCaller domain v caller back)
+    (arena : ArenaSpace domain v workspace slots width) (regs : CallRegisters v m workspace width file)
+    (machine : t 10 = v 10) (scratch : t 12+16 ≤ v 2 ∧
+      (t 12+16 ≤ workspace ∨ workspace+workspaceSize slots width ≤ t 12))
+    (endPtr : workspace+(4080+15*width) < 2^64) :
+    Reads text domain s t pc m (some (file ⟨sel.toNat, small⟩)) := by
+  exact ⟨_, code.pointer common image hit abi small entry arena regs machine scratch endPtr⟩
 
 end
 

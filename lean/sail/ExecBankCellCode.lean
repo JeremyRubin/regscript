@@ -1,7 +1,7 @@
 import ExecBankResidentCode
 
 /-! The out-of-line read_cell call used by BWRITE reads an ordinary
-  register. Its slot is clean and its value already fits the arena. -/
+  register. Its dirty bit selects the live slot. -/
 namespace RegScript.RV64.SailProof.BankOp
 
 noncomputable section
@@ -22,24 +22,32 @@ structure EditSource (domain : Nat → Prop) (v : Registers) (m : RAM)
   nonzero : pool ≠ 0
   room : pool+1876 ≤ 2^64
   flags : Mapped domain 2 (pool+1874)
-  clean : (readLE m 2 (pool+1874)).testBit reg = false
   data : SourceOp.Workspace domain m (v 10) workspace width
-  size : readLE m 2 (workspace+2016+2 * reg) = len
-  fits : len ≤ width
+  slot : Slot domain m pool workspace width reg len
 
 theorem EditSource.mask (data : EditSource domain v m pool workspace width reg len) :
-    rv.mask (rv.shift (readLE m 2 (pool+1874)) reg) 1 = 0 := by
-  let flags := readLE m 2 (pool+1874)
+    rv.mask (rv.shift (readLE m 2 (pool+1874)) reg) 1 = (dirty m pool reg).toNat :=
+  dirtyMask m pool (Nat.mod_eq_of_lt (by have := data.index; omega))
+
+theorem EditSource.bounds (data : EditSource domain v m pool workspace width reg len) :
+    selected m pool workspace width reg < 2^64 ∧ len ≤ 520 := by
   have := data.index
-  have bound : flags < 65536 := read_fits _ _ _
-  have := Nat.shiftRight_le flags reg
-  change (srlw flags reg &&& 1) = 0
-  rw [srlw, Nat.mod_eq_of_lt (show flags < 2^32 by omega),
-    Nat.mod_eq_of_lt (show reg < 32 by omega), sx, if_pos (by omega), Nat.and_one_is_mod]
-  have bit := Nat.testBit_shiftRight (i := reg) (j := 0) flags
-  have clean : flags.testBit reg = false := data.clean
-  rw [Nat.testBit_zero, Nat.add_zero,clean] at bit
-  rw [decide_eq_false_iff_not] at bit
+  have slot := data.slot
+  unfold Slot at slot
+  unfold selected
+  split at slot
+  · rename_i flag
+    have := slot.room
+    rw [if_pos flag]
+    unfold CellWrite.payload
+    exact ⟨by omega, slot.fits⟩
+  rename_i flag
+  have := data.data.space
+  have := data.data.bound
+  have := data.data.positive
+  have := CellWrite.residentBound (width := width) data.index
+  rw [if_neg flag]
+  unfold CellWrite.residentPtr
   omega
 
 def flagRegs (op : Alu) (w : Registers) (i j flags : Nat) :=
@@ -73,6 +81,14 @@ structure ReadCellCode (code : List Insn) (entry : Nat) : Prop where
     .read 2 (op.plus (w 12) 1874) fun flags =>
       let t := flagRegs op w 14 11 flags
       if t 14 = 0 then .tail (address (entry+21)) t else .tail (address (entry+7)) t
+  shadow : ∀ op w, runSegment code op 14 (entry+7) w =
+    .read 8 (op.plus (w 12) 1864) fun shadow =>
+      let t := shadowIndex op 10 11 12 w shadow
+      .read 2 (op.plus (t 11) 0) fun len =>
+        let u := shadowValue op 10 12 11 t len
+        (.write 8 (op.plus (u 13) 0) (u 10) <|
+         .write 8 (op.plus (u 13) 8) (u 11) <|
+           dispatch code.length (jalrTarget (u 1) 0) (put u 10 (op.plus 0 1)) (runSegment code op 0))
   cell : ∀ op w, runSegment code op 4 (entry+21) w =
     .read 8 (op.plus (w 10) 0) fun ws =>
       let t := readBase op w ws

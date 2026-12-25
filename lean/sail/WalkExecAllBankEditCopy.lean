@@ -4,7 +4,7 @@ import WalkExecAllPushEntry
 import WalkExecAllPushGeometry
 import ExecBankEdit
 
-/-! deque_store borrows a resident register. The stack save and
+/-! deque_store borrows the selected register. The stack save and
   optional length update both miss it, even for the implicit bank
   with an out-of-line length table. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
@@ -23,21 +23,6 @@ variable {e : Main} {m a z : RAM} {lengths storage slots id first next i j p : N
 variable {k : Scope} {pos cursor pc fuel start entry store ret fwd age reg : Nat}
   {s back : Cpu} {v u w : Registers} {rest : Bytes} {work : Work} {calls : UInt32}
   {op : UInt8} {effects : ReleaseControl.Effects State} {defs : List Routine}
-
-def CellRegion (e : Main) (p : Nat) (xs : Bytes) :=
-  e.workspace+4080 ≤ p ∧ p+xs.length ≤ e.workspace+4080+15*e.width
-
-theorem Cells.editBorrow
-    (cells : Cells e lengths storage st m)
-    (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-    (dst : op.toNat%16 < 15) :
-    let r : Register := ⟨op.toNat%16,dst⟩
-    let p := CellWrite.residentPtr e.workspace e.width r.val
-    SourceOp.Borrow e.domain m p (st.registers r) ∧ CellRegion e p (st.registers r) := by
-  intro r p
-  obtain ⟨_,_,fits,value⟩ := cells.bankSource handler r
-  have := CellWrite.residentBound (width := e.width) r.isLt
-  exact ⟨value,by unfold p CellWrite.residentPtr; omega,by unfold p CellWrite.residentPtr; omega⟩
 
 structure StorePreserved (e : Main) (v : Registers) (id : Nat) (a z m : RAM) : Prop where
   frame : ∀ j, BankOp.base v+40 ≤ j → j < v 2 → a j = z j
@@ -113,9 +98,11 @@ private theorem editTarget
   have before := (BankTouch.saved sp stack.room changed).control handler small
   apply source.keep
   intro j lo hi
-  unfold CellRegion at region
-  exact (PushOp.lengthRAM.keep (safe.regs j (.inr (.inr (by omega)))).1).trans
-    (before.regs j (.inr (.inr (by omega))))
+  rcases region with resident | shadow
+  · exact (PushOp.lengthRAM.keep (safe.regs j (.inr (.inr (by omega)))).1).trans
+      (before.regs j (.inr (.inr (by omega))))
+  exact (PushOp.lengthRAM.keep (safe.stack j (by omega) (by omega)).1).trans
+    (before.stack j (by omega) (by omega) (by omega))
 
 theorem Cells.copyBank
     (cells : Cells e lengths storage st m)

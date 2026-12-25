@@ -1,4 +1,5 @@
 import ExecBankAgeStore
+import ExecBankShadow
 import ExecPolicyPackCompactBytes
 
 /-! The indexed reader selects a register, requires eight bytes and assembles a big-endian age. -/
@@ -12,6 +13,14 @@ set_option maxHeartbeats 1200000
 def flag (alu : Alu) (w : Registers) (mask : Nat) :=
   let t := put (put w 11 mask) 11 (alu.shift mask (w 12))
   put t 11 (alu.mask (t 11) 1)
+
+def shadowIndex (alu : Alu) (w : Registers) (shadow : Nat) :=
+  let t := put w 11 shadow
+  let t := put t 12 (alu.left (t 14) 3)
+  let t := put t 15 (alu.left (t 14) 9)
+  let t := put t 14 (alu.left (t 14) 1)
+  let t := put t 15 (alu.plus (t 15) (t 12))
+  put t 14 (alu.plus (t 11) (t 14))
 
 def arena (alu : Alu) (w : Registers) (workspace : Nat) :=
   put (put (put w 15 workspace) 12 (alu.plus 0 15)) 11 (alu.plus workspace 2047)
@@ -51,6 +60,11 @@ structure RegisterCode (code : List Insn) (start : Nat) : Prop where
     .read 2 (alu.plus (w 8) 1874) fun mask =>
       let t := flag alu w mask
       if t 11 = 0 then .tail (address (start+436)) t else .tail (address (start+368)) t
+  shadow : ∀ alu w, runSegment code alu 10 (start+368) w =
+    .read 8 (alu.plus (w 8) 1864) fun shadow =>
+      let t := shadowIndex alu w shadow
+      .read 2 (alu.plus (t 14) 0) fun len =>
+        .tail (address (start+480)) (shadowValue alu 11 15 12 t len)
   basePtr : ∀ alu w, runSegment code alu 4 (start+436) w =
     .read 8 (alu.plus (w 10) 0) fun ws =>
       let t := arena alu w ws

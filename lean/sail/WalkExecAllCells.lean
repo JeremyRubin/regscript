@@ -101,7 +101,9 @@ theorem Cells.sourceBound (data : Cells e lengths storage st a)
   unfold SourceOp.value at hit
   split at hit
   · cases hit
-    exact Nat.le_trans (data.resident _) arena.widthBound.2
+    have fits := (data.regs.view.live ⟨sel.toNat, by assumption⟩).fits
+    have := arena.widthBound.2
+    split at fits <;> omega
   split at hit
   · simp only [SourceOp.bankValue, Option.bind_eq_some_iff] at hit
     obtain ⟨_, _, bank, found, cell⟩ := hit

@@ -38,17 +38,6 @@ private theorem storeEdit {ok : Prop} [Decidable ok] :
   · by_cases accept : bank.shape.accepts xs = true <;> simp [check, accept, BankSemantics.store]
   simp [check, BankSemantics.store]
 
-private theorem editBounds
-    (input : BankOp.EditSource e.domain v m (poolBase e.v) e.workspace e.width reg xs.length) :
-    CellWrite.residentPtr e.workspace e.width reg < 2^64 ∧ xs.length ≤ 520 := by
-  have := input.data.space
-  have := input.data.positive
-  have := input.data.bound
-  have := input.fits
-  have := CellWrite.residentBound (width := e.width) input.index
-  unfold CellWrite.residentPtr
-  omega
-
 theorem BaseHandler.bankReplace
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
@@ -66,13 +55,13 @@ theorem BaseHandler.bankReplace
   · rename_i valid
     rw [if_pos valid] at read
     obtain ⟨_,_,current,step⟩ := read
-    obtain ⟨ptr,size⟩ := editBounds input
+    obtain ⟨ptr,size⟩ := input.bounds
     have debit := ready.editPay handler layout code caller ptr size current step
     split
     · rename_i enough
       rw [if_pos enough] at debit
-      obtain ⟨a,w,n,paid,outer,active,call⟩ := debit
-      obtain ⟨source,region⟩ := paid.cells.editBorrow (op := op) handler dst
+      obtain ⟨a,w,n,paid,flags,outer,active,call⟩ := debit
+      obtain ⟨source,region⟩ := paid.cells.editBorrow handler ⟨op.toNat%16,dst⟩ flags
       exact paid.replaceSlot handler apart layout code outer found active call valid source region
     rename_i short
     rw [if_neg short] at debit
@@ -99,13 +88,13 @@ theorem BaseHandler.bankPushFront
   · rename_i free
     rw [if_pos free] at read
     obtain ⟨_,_,current,step⟩ := read
-    obtain ⟨ptr,size⟩ := editBounds input
+    obtain ⟨ptr,size⟩ := input.bounds
     have debit := ready.editPay handler layout code caller ptr size current step
     split
     · rename_i enough
       rw [if_pos enough] at debit
-      obtain ⟨a,w,n,paid,outer,active,call⟩ := debit
-      obtain ⟨source,region⟩ := paid.cells.editBorrow (op := op) handler dst
+      obtain ⟨a,w,n,paid,flags,outer,active,call⟩ := debit
+      obtain ⟨source,region⟩ := paid.cells.editBorrow handler ⟨op.toNat%16,dst⟩ flags
       exact paid.frontSlot handler apart layout code outer found active call free source region
     rename_i short
     rw [if_neg short] at debit

@@ -20,24 +20,29 @@ theorem PushCode.operand (code : PushCode (loadLinked text 0) start push)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+111) w m)
     (live : Active domain v w pc m id op pool)
     (src : EditSource domain v m pool workspace width reg len) :
-    let a := span v m (CellWrite.residentPtr workspace width reg) len
+    let a := span v m (selected m pool workspace width reg) len
     ∃ f t, Frame domain v t pc a ∧ t 10 = v 10 ∧ t 8 = pool ∧ t 9 = id ∧ t 19 = op ∧
       t 15 = len ∧ Link.AtPC text domain s f (start+299) t a := by
   let mask := readLE m 2 (pool+1874)
-  let r := put (put (put w 11 mask) 11 (rv.shift mask reg)) 11 0
-  have frame := ((live.toFrame.put 11 mask (by decide)).put 11 (rv.shift mask reg)
-    (by decide)).put 11 0 (by decide)
+  let r := flagRegs rv w 11 13 mask
+  have frame : Frame domain v r pc m := by
+    unfold r flagRegs
+    iterate 3 apply Frame.put _ _ _ (by decide)
+    exact live.toFrame
+  have bit : r 11 = (dirty m pool reg).toNat := by
+    change rv.mask (rv.shift mask (w 13)) 1 = _
+    rw [live.dst,src.dst]; exact src.mask
   have := src.room
-  have := src.machine
-  have next : Link.AtPC text domain s (fuel+4) (start+168) r m := by
+  have next : Link.AtPC text domain s (fuel+4)
+      (if dirty m pool reg then start+115 else start+168) r m := by
     apply hit.then_segment image (by decide)
     rw [code.clean, live.deques, show rv.plus pool 1874 = pool+1874 from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.load src.flags rfl ?_
-    simp [put, live.dst, src.dst, src.mask]
-    exact Link.Reaches.tail _ _ _ _
+    refine Link.Reaches.load src.flags (show readLE m 2 (pool+1874) = mask from rfl) ?_
+    change Link.Reaches _ (if r 11 = 0 then _ else _) _ _
+    rw [bit]
+    cases dirty m pool reg <;> exact Link.Reaches.tail _ _ _ _
   obtain ⟨f, t, kept, mach, deques, bank, kind, size, endAt⟩ :=
-    read.read image false next frame live.machine (by omega) (live.dst.trans src.dst) src.index
-      src.data src.size src.fits
+    read.read image false next frame live.machine (live.dst.trans src.dst) live.deques src
   exact ⟨f, t, kept, mach, deques.trans live.deques, bank.trans live.bank, kind.trans live.index,
     size, endAt⟩
 

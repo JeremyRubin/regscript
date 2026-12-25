@@ -16,17 +16,17 @@ variable {text : List Nat} {domain : Nat → Prop} {s back : Cpu} {m a z : RAM} 
 
 variable {entry : Nat}
 
-private theorem EditReadCode.clean (code : EditReadCode (loadLinked text 0) start entry)
+private theorem EditReadCode.selectSlot (code : EditReadCode (loadLinked text 0) start entry)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+133) w m)
     (frame : Frame domain v w pc m) (deques : w 8 = pool) (dst : w 13 = v 13)
     (input : EditSource domain v m pool workspace width reg len) :
     ∃ f t, Frame domain v t pc m ∧ t 10 = w 10 ∧ t 13 = reg ∧ t 8 = w 8 ∧ t 9 = w 9 ∧
-      Link.AtPC text domain s f (start+261) t m := by
+      Link.AtPC text domain s f (if BankOp.dirty m pool reg then start+137 else start+261) t m := by
   have := input.room
   let flags := readLE m 2 (pool+1874)
   let t := flagRegs rv w 11 13 flags
-  have bit : t 11 = 0 := by
-    change rv.mask (rv.shift flags (w 13)) 1 = 0
+  have bit : t 11 = (BankOp.dirty m pool reg).toNat := by
+    change rv.mask (rv.shift flags (w 13)) 1 = (BankOp.dirty m pool reg).toNat
     rw [dst,input.dst]; exact input.mask
   refine ⟨fuel+4,t,?_,rfl,dst.trans input.dst,rfl,rfl,?_⟩
   · unfold t flagRegs
@@ -36,8 +36,8 @@ private theorem EditReadCode.clean (code : EditReadCode (loadLinked text 0) star
   rw [code.dirty,deques,show rv.plus pool 1874 = pool+1874 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load input.flags (show readLE m 2 (pool+1874) = flags from rfl) ?_
   change Link.Reaches _ (if t 11 = 0 then _ else _) _ _
-  rw [if_pos bit]
-  exact Link.Reaches.tail _ _ _ _
+  rw [bit]
+  cases BankOp.dirty m pool reg <;> exact Link.Reaches.tail _ _ _ _
 
 theorem EditReadCode.pushFront (code : EditReadCode (loadLinked text 0) start entry)
     (layout : Layout (loadLinked text 0) start) (resident : ResidentCode (loadLinked text 0) start)
@@ -46,7 +46,7 @@ theorem EditReadCode.pushFront (code : EditReadCode (loadLinked text 0) start en
     (data : SourceOp.Row domain m (pool+24 * id) arena b first count)
     (input : EditSource domain v m pool workspace width reg len) :
     if count < b.capacity then
-      let a := span v m (CellWrite.residentPtr workspace width reg) len
+      let a := span v m (selected m pool workspace width reg) len
       ∃ f t, EditReady domain v t pc a pool (pool+24 * id) true 0 len ∧
         Link.AtPC text domain s f (feePC start true) t a
     else PolicyOp.Answer text domain s v pc m false := by
@@ -76,11 +76,11 @@ theorem EditReadCode.pushFront (code : EditReadCode (loadLinked text 0) start en
   split
   · rename_i free
     rw [if_neg (by omega)] at next
-    obtain ⟨_,_,live,mach,dst,baseEq,rowEq,clean⟩ :=
-      code.clean image next here frame.deques frame.dst input
+    obtain ⟨_,_,live,mach,dst,baseEq,rowEq,chosen⟩ :=
+      code.selectSlot image next here frame.deques frame.dst input
     obtain ⟨f,t,done,machine,bank,row,_,size,exit⟩ :=
-      resident.read image true clean live (mach.trans frame.machine) (by omega)
-        dst input.index input.data input.size input.fits
+      resident.read image true chosen live (mach.trans frame.machine)
+        dst (baseEq.trans frame.deques) input
     exact ⟨f,t,⟨done,machine,bank.trans (baseEq.trans frame.deques),
       row.trans (rowEq.trans frame.descriptor),size,by simp⟩,exit⟩
   rw [if_pos (by omega)] at next

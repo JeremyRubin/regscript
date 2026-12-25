@@ -25,11 +25,11 @@ structure PathBytes (e : Main) (m : RAM) (p : Nat) (xs : Bytes) : Prop where
   borrow : SourceOp.Borrow e.domain m p xs
   writer : ∀ u, WriterSource e u p xs
   outside : ∀ i, p ≤ i → i < p+xs.length →
-    (i < e.v 2-execStackDepth ∨ e.v 2+22576 ≤ i) ∧
+    (i < e.v 2-execStackDepth ∨ e.v 2+10590 ≤ i) ∧
     (i < e.v 10+16 ∨ e.v 10+24 ≤ i) ∧ (i < e.v 10+56 ∨ e.v 10+64 ≤ i)
 
 theorem PathBytes.keep (value : PathBytes e m p xs)
-    (same : ∀ i, (i < e.v 2-execStackDepth ∨ e.v 2+22576 ≤ i) →
+    (same : ∀ i, (i < e.v 2-execStackDepth ∨ e.v 2+10590 ≤ i) →
       (i < e.v 10+16 ∨ e.v 10+24 ≤ i) → (i < e.v 10+56 ∨ e.v 10+64 ≤ i) → a i = m i) :
     PathBytes e a p xs := by
   refine ⟨value.borrow.keep ?_, value.writer, value.outside⟩
@@ -41,7 +41,7 @@ theorem PathBytes.safe (value : PathBytes e m p xs) (abi : BaseArgs e.v v e.star
     (nonempty : xs.length ≠ 0) : p+xs.length ≤ HashOp.base v ∨ v 2 ≤ p := by
   have := abi.sp
   have := (value.outside p (by omega) (by omega)).1
-  by_cases clear : p+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ p
+  by_cases clear : p+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2+10590 ≤ p
   · unfold HashOp.base; omega
   have := (value.outside (e.v 2-execStackDepth) (by omega) (by omega)).1
   omega
@@ -103,7 +103,7 @@ theorem WriteState.pathBytes (ready : WriteState e lengths storage k pos rest st
   intro i lo hi
   have data := (safe i lo (by rw [List.length_take] at hi; omega)).1
   have := data.machine
-  exact ⟨data.stack, by omega, by omega⟩
+  exact ⟨by have := data.stack; omega, by omega, by omega⟩
 
 def PathSlotWrites (e : Main) (v : Registers) (slot : Nat) (a m : RAM) :=
   ∀ i, (i < HashOp.base v+slot ∨ HashOp.base v+slot+16 ≤ i) →

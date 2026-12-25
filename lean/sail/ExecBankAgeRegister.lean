@@ -69,10 +69,18 @@ theorem RegisterCode.run (code : RegisterCode (loadLinked text 0) start)
     ∃ z, (∀ i, i < base v ∨ v 2 ≤ i → z i = m i) ∧
       Result text domain s v pc start id op pool z
         (if xs.length = 8 then some (VM.unsigned xs) else none) := by
-  obtain ⟨_,live,sel,next⟩ := code.ordinary image hit data operand index range source
-  obtain ⟨ws,width,arena,size,fits,value,away⟩ := source.resident
-  obtain ⟨_,active,src,n,step⟩ := code.readValue image next live sel (by omega) arena size fits
+  obtain ⟨_,live,sel,next⟩ := code.choose image hit data operand index range source
+  obtain ⟨ws,width,arena,slot,value,away⟩ := source.live
   have := data.stack.top
+  unfold Slot at slot
+  unfold selected at value away
+  by_cases flag : dirty m pool (tag.toNat-192)
+  · rw [if_pos flag] at slot value away next
+    obtain ⟨_,active,src,n,step⟩ := code.readShadow image next live sel (by omega) slot
+    exact ⟨_,fun _ h => BankOp.span.keep (by omega),
+      code.decode layout write image step active src n value away⟩
+  rw [if_neg flag] at slot value away next
+  obtain ⟨_,active,src,n,step⟩ := code.readValue image next live sel (by omega) arena slot.1 slot.2
   exact ⟨_,fun _ h => BankOp.span.keep (by omega),
     code.decode layout write image step active src n value away⟩
 

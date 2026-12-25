@@ -21,7 +21,7 @@ theorem SourcePointer.outsideFrame (pointer : SourcePointer e a lengths storage 
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length) :
-    ptr+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ ptr := by
+    ptr+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2+10590 ≤ ptr := by
   have := space.room
   rcases pointer.source with direct | stored
   · have := space.cells

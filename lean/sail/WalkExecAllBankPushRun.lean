@@ -36,7 +36,7 @@ theorem WriteState.runPush {op : Nat}
     (caller : SliceCaller e v pc b m)
     (found : st.banks[id]? = some bank)
     (source : Borrow e.domain m p xs)
-    (bounds : e.workspace+4080 ≤ p ∧ p+xs.length ≤ e.workspace+4080+15*e.width)
+    (bounds : CellRegion e p xs)
     (call : BankOp.PushCall e.text e.domain s v u pc start push m (poolBase e.v) id op p xs.length) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       ((BankStorage.push bank.shape (decide (op = 1)) xs bank.values).map

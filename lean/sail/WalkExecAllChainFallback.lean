@@ -80,7 +80,7 @@ theorem BaseHandler.chainSetup
   have := data.above
   obtain ⟨lower,upper⟩ := chainBounds req count
   have outside (q sz : Nat)
-      (gap : q+sz ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ q) :
+      (gap : q+sz ≤ e.v 2-execStackDepth ∨ e.v 2+10590 ≤ q) :
       Rounds.Outside t q sz := by unfold Rounds.Outside; omega
   refine ⟨handler.roundsStack abi req hit, by omega, by omega, ?_, by omega,
     by omega, by omega, by omega, by omega, req.count, by omega, by omega, ?_,
