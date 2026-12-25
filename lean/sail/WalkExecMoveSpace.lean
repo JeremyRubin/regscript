@@ -45,8 +45,8 @@ theorem MoveSpace.stack (space : MoveSpace domain v origin size romSize workspac
   · exact space.mapped k (by omega) (by omega)
   exact entry.stack k (by omega) (by omega)
 
-theorem PackedCall.verifyMachine
-    (call : PackedCall domain w t (site+214) (start+538) b kind a)
+theorem PackedCall.verifyMachine {ret : Nat}
+    (call : PackedCall domain w t (site+214) ret b kind a)
     (entry : DequeCaller domain v caller pc)
     (frame : WalkCaller domain v w t caller pc a site owner)
     (data : ExecBudget v a work calls) :
