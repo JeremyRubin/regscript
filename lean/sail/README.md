@@ -443,8 +443,11 @@ handles exhaustion before any funded handler proof is needed.
 | DIGITS | [Decode and extract](WalkExecAllDigitsBody.lean) 1 to 64 fields of 1 to 8 bits. Each result occupies one byte. The charge is the number of fields. |
 | REDUCE | [Run all six modes](WalkExecAllReduction.lean) with a pivot byte or a second vector. Reject unequal lengths or a result too large for the requested width. |
 | READ | [Consume a witness prefix](WalkExecAllRead.lean) and write it to a register or bank. A zero or unavailable length fails before the cursor moves. |
+| ARG | [Read a CompactSize length and borrow the payload](WalkExecAllArg.lean). Accept an empty value. Reject a length above 520, insufficient work or missing bytes. |
+| LOAD32 | [Debit and consume four little-endian bytes](WalkExecAllLoad32.lean). Write the zero-extended value as an eight-byte big-endian word. |
+| LOADCOMPACT | [Decode a canonical CompactSize](WalkExecAllLoadCompact.lean) and charge one tick through `0xffffffff`, two above it. Write the same word format as LOAD32. |
 | VERIFY_EQUAL | [Read the header register and tagged operand](WalkExecAllVerifyEqual.lean), charge for the longer value and reject a mismatch. The right side may be a selector or a literal. |
-| Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies the remaining policy and effect entries. Their bodies still need proofs. |
+| Other ordinary operations | The [selector proof](WalkExecAllOrdinaryCore.lean) leaves BIP340SCHNORR, PACKCOMPACT, UNPACK and PACK on the ordinary policy route. The [effect route](WalkExecAllOrdinaryBodies.lean) also needs body proofs. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
 
@@ -455,6 +458,14 @@ recovers that suffix in the current machine, even after a bank push.
 A successful read advances the stream cursor by exactly the width byte.
 The [cursor write](WalkExecAllStreamCursor.lean) preserves all live cells.
 The usual final stream check still rejects unused input.
+
+[ARG and LOADCOMPACT](VerifierStreamCompact.lean) use the same linked
+CompactSize reader as program operands. Only the unread witness bytes
+need a mapping. A failed decode can already have advanced the cursor.
+[LOAD32](ExecPolicyLoad32.lean) debits before reading, while ARG and
+LOADCOMPACT debit after parsing the prefix. The [writer proof](WalkExecAllStreamWrite.lean)
+separates the receipt stores from the cursor update and reuses one
+argument for both orders. All three cover all 16 destinations.
 
 The [paired predicates](WalkExecAllPair.lean) read both selectors from
 the same register file, banks and loop ordinal. The [first operand](WalkExecAllPairRetained.lean)

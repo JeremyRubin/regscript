@@ -298,6 +298,12 @@ The following paths have proofs of execution for their stated inputs.
   [READ](sail/WalkExecAllRead.lean) passes a nonempty witness prefix
   to the writer. Its [cursor proof](sail/WalkExecAllReadMemory.lean)
   keeps the unread suffix available at every later instruction.
+  [ARG](sail/WalkExecAllArg.lean) and [LOADCOMPACT](sail/WalkExecAllLoadCompact.lean)
+  use the [linked CompactSize reader](sail/VerifierStreamCompact.lean)
+  on that suffix. [LOAD32](sail/WalkExecAllLoad32.lean) reads four
+  bytes backwards after charging. The [shared writer](sail/WalkExecAllStreamWrite.lean)
+  preserves the charged state and the exact remaining stream. These
+  three proofs reuse the existing stream separation assumptions.
   [JOIN_BITS](sail/WalkExecAllJoinBits.lean) follows both operand
   lookups, including overlapping spans. The [word combination](sail/ExecJoinBitsShift.lean)
   checks both inputs against the shift, including the case of 64.
