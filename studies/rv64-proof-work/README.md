@@ -282,13 +282,17 @@ next reader position. One [bit loop](../../lean/sail/ExecSliceBits.lean)
 covers every alignment and width, including fields spanning two bytes.
 
 The [base switch](../../lean/sail/WalkExecAllBaseSource.lean)
-reuses source resolution for DIGITS and VERIFY_EQUAL. A descriptor
+reuses source resolution for JOIN_BITS, DIGITS and VERIFY_EQUAL. A descriptor
 can occupy either scratch slot. The placement proof protects the
 borrowed data from the entire stack frame and reader cursor. This
 lets the [DIGITS loop](../../lean/sail/ExecDigitsBits.lean) write
 its output in the frame and the [equality reader](../../lean/sail/ExecVerifyEqualRead.lean)
-resolve a second operand without losing the first. Both handlers use
-the same [receipt update](../../lean/sail/WalkExecAllBaseCharge.lean).
+resolve a second operand without losing the first. Those two handlers
+share the [receipt update](../../lean/sail/WalkExecAllBaseCharge.lean).
+[JOIN_BITS](../../lean/sail/WalkExecAllJoinBits.lean) needs no
+extra debit. Its two [operand calls](../../lean/sail/WalkExecAllBaseFetch.lean)
+use the cursor after the scanned prefix, so the second call can
+consume another selector without replaying the first.
 
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can

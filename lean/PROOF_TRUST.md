@@ -290,6 +290,11 @@ The following paths have proofs of execution for their stated inputs.
   the full decoded leaf. Scalar results use a 255-byte stack buffer.
   The [bit loop](sail/ExecSliceBits.lean) proves the second source
   byte is available whenever a field straddles a byte boundary.
+  [JOIN_BITS](sail/WalkExecAllJoinBits.lean) follows both operand
+  lookups, including overlapping spans. The [word combination](sail/ExecJoinBitsShift.lean)
+  checks both inputs against the shift, including the case of 64.
+  The [integer writer](sail/ExecWriteUint.lean) checks the final width
+  and passes the exact big-endian result to the cell writer.
   [DIGITS](sail/WalkExecAllDigitsBody.lean) resolves the packed selector
   and charges for the field count. The [extraction loop](sail/ExecDigitsBits.lean)
   covers all widths and alignments, including a final field ending

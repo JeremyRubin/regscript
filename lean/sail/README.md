@@ -438,6 +438,7 @@ handles exhaustion before any funded handler proof is needed.
 | ADD, SUB, NUMEQUAL, LT | [Read two numbers](ExecPolicyArithOperands.lean), check widths, then [write the eight-byte result](WalkExecAllArith.lean) to any destination. The header covers the charge. |
 | MUL, MULADD | [Verify both product words](ExecProductCompute.lean) and [the ordered writes](WalkExecAllProductWrite.lean), including an aliased register, two pushes or a failed second push. |
 | SLICE and PROGRAM | [Both entry points](WalkExecAllSliceBodies.lean) cover all short and extended forms. Program reads use the decoded leaf. Scalar reads include zero padding and fields that cross a byte boundary. |
+| JOIN_BITS | [Combine two unsigned words](WalkExecAllJoinBits.lean) with a shift from 0 to 64. Reject oversized inputs, overlapping bits or a value that cannot fit the requested width. |
 | DIGITS | [Decode and extract](WalkExecAllDigitsBody.lean) 1 to 64 fields of 1 to 8 bits. Each result occupies one byte. The charge is the number of fields. |
 | VERIFY_EQUAL | [Read the header register and tagged operand](WalkExecAllVerifyEqual.lean), charge for the longer value and reject a mismatch. The right side may be a selector or a literal. |
 | Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies the remaining policy and effect entries. Their bodies still need proofs. |
@@ -467,6 +468,13 @@ passing a pointer into the decoded leaf to the writer. A scalar read
 checks the source and output bounds before [padding](ExecSlicePad.lean)
 and [extracting the field](ExecSliceBits.lean). Both paths support
 every destination, including a failed push to bank zero.
+
+[JOIN_BITS](WalkExecAllJoinBitsFields.lean) reads two spans of at
+most eight bytes each. A [shift of 64](ExecJoinBitsShift.lean)
+requires a zero high word. The [integer writer](ExecWriteUint.lean)
+emits one to eight bytes in big-endian order, rejecting a value that
+would lose high bits. Its 16-byte stack frame accounts for the extra
+space below the base switch.
 
 [DIGITS](WalkExecAllDigits.lean) checks the final bit position before
 charging. The [loop](ExecDigitsBits.lean) starts field `i` at
