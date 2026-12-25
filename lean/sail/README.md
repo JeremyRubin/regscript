@@ -458,13 +458,21 @@ handles exhaustion before any funded handler proof is needed.
 
 [The two service steps](WalkExecAllServiceRelease.lean) use the linked
 release image and the same host as `releaseServiceSteps` in the
-[public comparison](../CheckSailRelease.lean). They take the [active
-curve and installed callbacks](WalkExecAllServiceView.lean) at the
-instruction boundary. [Setup](InputServiceFields.lean) establishes
-the initial named curve and table pointer. [Bank setup](WalkExecAllServiceInitial.lean)
-preserves them. The full proof still has to preserve the active
-descriptor across intervening operations and include these calls in
-the execution from the pooled entry through return.
+[public comparison](../CheckSailRelease.lean). [Setup](InputServiceFields.lean)
+establishes the default named curve and service table pointer. At every
+[instruction boundary](WalkExecAllState.lean), the physical curve must
+match the release state. Explicit descriptors stay outside the stack,
+machine, writable cells and both kinds of bank storage. LOADCURVE
+establishes this invariant for its new curve. The other linked handlers
+preserve it, including across register writes and bank pushes.
+
+Given the [original callback slots](WalkExecAllServiceInitial.lean),
+each step recovers the current curve and the same callbacks.
+[`Delivers.services`](InputExecution.lean) connects a sequence of these
+calls and memory operations using one fixed host. The full range proof
+still uses memory operations alone. `PooledPublic.execute` selects
+`none` for the service interface until that proof also carries the
+callbacks from entry through return.
 
 [READ](ExecReadStream.lean) uses a second cursor for the witness stream.
 The [replay invariant](WalkExecAllState.lean) records the unread suffix

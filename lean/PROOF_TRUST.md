@@ -347,8 +347,14 @@ The following paths have proofs of execution for their stated inputs.
   verdict. A signature call may change only the output byte. On
   success that byte must equal the verdict, including false. On
   failure the verifier skips the byte. Both continuations quantify
-  over every allowed return. These steps still need to be composed
-  with the range proof and the public execution relation.
+  over every allowed return. The [instruction boundary](sail/WalkExecAllState.lean)
+  relates the active curve to the release state and protects its
+  descriptor. [Service access](sail/WalkExecAllServiceInitial.lean)
+  recovers the original callback slots from that boundary.
+  [Connected service executions](sail/InputExecution.lean) require
+  a fixed host throughout the trace. The public execution theorem
+  still excludes these calls. Connecting them requires the callback
+  table contract at entry and service calls in range replay.
 * [Direct compact Zstd](sail/ZstdInvoke.lean) reaches the block call
   on a matching prefix for positive requests up to 128 KiB with
   nonnull work and output. A [mismatch](sail/ZstdMismatch.lean)
