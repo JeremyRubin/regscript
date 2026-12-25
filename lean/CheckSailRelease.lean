@@ -14,7 +14,7 @@ import InputPrefixReject
 import InputPrefixMemoryLayout
 import InputReceiptBytes
 import WalkExecFlowReplayMain
-import WalkExecAllRelease
+import WalkExecAllServiceRelease
 import WalkExecEarlyResult
 import WalkExecProgramBytes
 import WalkExecSpent
@@ -401,6 +401,43 @@ theorem releaseReduction (host : ReleaseMachine.Host) (dir : ReleaseControl.Dire
     simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
   rw [ReleaseMachine.ordinary, op]
   exact ReductionEffects.store ords.head? b l r flags st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseCurve (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    CurveEffects host.domain ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos width fields st clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) 0x55 (width::fields) st = _
+  exact CurveEffects.store host.domain width fields st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseSchnorr (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    SchnorrEffects host.schnorr ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b l r q st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [36,l,r,q] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  exact SchnorrEffects.store host.schnorr ords.head? b l r q st clean
+
+open WalkBatch.Preflight.Replay in
+/-- Local service steps share their two verdict functions with the
+    release interpreter. The caller supplies the installed entry points. -/
+theorem releaseServiceSteps {domain : Nat → Prop} {v caller : Registers}
+    {pc owner workspace slots length lengths storage : Nat} {program : Bytes}
+    {dir : ReleaseControl.Directory} {initial : RAM} {work : CSource.Charge.Work}
+    {defs : List ReleaseControl.Routine}
+    (env : Setup domain v caller pc program workspace slots 520 initial work)
+    (host : ReleaseMachine.Host) (user domainPC schnorrPC : Nat) :
+    let h := {host with program}
+    ServiceSteps (releaseMain domain v caller pc owner program dir workspace 520 length initial work)
+      ⟨user,domainPC,schnorrPC,h.domain,h.schnorr⟩ lengths storage
+      ((ReleaseInterpreter.effects h).located dir) defs := by
+  intro h
+  exact env.serviceSteps (svc := ⟨user,domainPC,schnorrPC,h.domain,h.schnorr⟩)
+    (effects := (ReleaseInterpreter.effects h).located dir) (dir := dir) (defs := defs)
+    (owner := owner) (length := length) (lengths := lengths) (storage := storage)
+    rfl (releaseCurve h dir) (releaseSchnorr h dir)
 
 open WalkBatch.Preflight.Replay in
 theorem releaseVerifyEqual (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
@@ -1410,6 +1447,9 @@ end
 #print axioms releaseArg
 #print axioms releaseLoad
 #print axioms releasePack
+#print axioms releaseCurve
+#print axioms releaseSchnorr
+#print axioms releaseServiceSteps
 #print axioms releaseReduction
 #print axioms releaseVerifyEqual
 #print axioms releaseJoinBits
