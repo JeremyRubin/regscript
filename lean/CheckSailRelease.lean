@@ -3,6 +3,7 @@ import RegScript.Nano.Values.SpecialString
 import WalkExecAllConstantModel
 import WalkExecAllPairModel
 import WalkExecAllByteModel
+import WalkExecAllArithModel
 import InputDelivery
 import InputWitnessRun
 import InputPrefixReject
@@ -303,6 +304,16 @@ theorem releaseBytes (host : ReleaseMachine.Host) (dir : ReleaseControl.Director
   have store := ByteEffects.store ords b kind l r st clean bound
   cases kind <;> exact store
 
+open WalkBatch.Preflight.Replay in
+theorem releaseArith (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ArithEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos b kind l r st family simple clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [kind,l,r] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  have store := ArithEffects.store ords b kind l r st clean
+  rcases simple with rfl | rfl | rfl | rfl <;> exact store
+
 theorem releasePush (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     WalkBatch.Preflight.Replay.PushEffects ((ReleaseInterpreter.effects host).located dir) := by
   intro ords pos sel st
@@ -494,7 +505,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       resident decision parsed
       remaining meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
       (releaseNot _ _) (releaseSize {host with program} dir) (releasePair _ _)
-      (releaseBytes _ _) (bodies host))
+      (releaseBytes _ _) (releaseArith _ _) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
@@ -1205,6 +1216,7 @@ end
 #print axioms releaseSize
 #print axioms releasePair
 #print axioms releaseBytes
+#print axioms releaseArith
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes

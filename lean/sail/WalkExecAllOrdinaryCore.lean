@@ -1,11 +1,12 @@
 import WalkExecAllOrdinarySteps
 import WalkExecAllPairModel
 import RegScript.CPolicyBytes
+import ExecPolicyArithResultCode
 
 /-! Apply ordinary handler proofs to the actual byte prefix supplied
-  by the scanner. The core covers MOVE, NOT, SIZE, paired predicates, byte operations,
-  constants, VERIFY and both reserved effects. Other families provide
-  their own local steps. -/
+  by the scanner. The core covers MOVE, NOT, SIZE, paired predicates, byte
+  operations, single-result arithmetic, constants, VERIFY and both
+  reserved effects. Other families provide their own local steps. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -30,6 +31,8 @@ structure OrdinaryCore (e : Main) (data : Payload) (effects : ReleaseControl.Eff
     OrdinaryStep e data effects defs k pos b [kind,l,r] rest
   byteOp : ∀ {k pos b kind l r rest}, b.toNat / 16 = 11 →
     OrdinaryStep e data effects defs k pos b (VM.CPolicyBytes.args kind l r) rest
+  arith : ∀ {k pos b kind l r rest}, b.toNat / 16 = 11 → PolicyOp.Arith.Simple kind →
+    OrdinaryStep e data effects defs k pos b [kind,l,r] rest
   verify : ∀ {k pos sel rest}, OrdinaryStep e data effects defs k pos 0x52 [sel] rest
   reserved : ∀ {k pos b x rest}, IsReserved b → OrdinaryStep e data effects defs k pos b [x] rest
   constant : ∀ {k pos b args rest}, handler b = 78 → b.toNat / 16 = 2 →
@@ -60,7 +63,8 @@ structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Ef
     (kind::ops).length = ReleaseProduct.width kind →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
   policy : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 564 → ¬SingleSelector kind → ¬PairPredicate kind → ¬ByteSelector kind →
+    PackedPolicy.target kind = 564 → ¬SingleSelector kind → ¬PairPredicate kind →
+    ¬PolicyOp.Arith.Simple kind → ¬ByteSelector kind →
     ops.length = (scanPolicyFormat kind).toNat →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
 
@@ -101,15 +105,19 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
       · exact core.move family
       · exact core.negate family
       exact core.size family
-    by_cases pair : PairPredicate kind
-    · have two : (scanPolicyFormat kind).toNat = 2 := by
-        rcases pair with rfl | rfl | rfl <;> rfl
+    have operands (two : (scanPolicyFormat kind).toNat = 2) : ∃ l r, ops = [l,r] := by
       have len := width.trans two
       cases ops with
       | nil => contradiction
       | cons l tail =>
         obtain ⟨r, rfl⟩ := List.length_eq_one_iff.mp (Nat.succ.inj len)
-        exact core.pair family pair
+        exact ⟨l, r, rfl⟩
+    by_cases pair : PairPredicate kind
+    · obtain ⟨l, r, rfl⟩ := operands (by rcases pair with rfl | rfl | rfl <;> rfl)
+      exact core.pair family pair
+    by_cases arith : PolicyOp.Arith.Simple kind
+    · obtain ⟨l, r, rfl⟩ := operands (by rcases arith with rfl | rfl | rfl | rfl <;> rfl)
+      exact core.arith family arith
     by_cases byteOp : ByteSelector kind
     · obtain ⟨op, rfl⟩ := byteOp
       have size : (scanPolicyFormat op.code).toNat = (if op.binary then 2 else 1) := by
@@ -125,7 +133,7 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
         obtain ⟨r, rfl⟩ := List.length_eq_one_iff.mp (Nat.succ.inj width)
         simpa only [VM.CPolicyBytes.args, binary, ↓reduceIte] using
           core.byteOp (kind := op) (l := l) (r := r) (k := k) (pos := pos) (rest := rest) family
-    exact other.policy go family target single pair byteOp width
+    exact other.policy go family target single pair arith byteOp width
 
 theorem OrdinaryCore.step (core : OrdinaryCore e data effects defs)
     (other : OrdinaryOther e data effects defs)

@@ -28,6 +28,10 @@ import VerifierPolicyByteUnary
 import VerifierPolicyByteBinary
 import VerifierPolicyByteCharge
 import VerifierPolicyByteWriter
+import WalkExecAllArith
+import VerifierPolicyArithRead
+import VerifierPolicyNumber
+import VerifierPolicyArithResult
 
 /-! Bind the full-state replay to the linked release. The outstanding
   hypotheses concern individual handlers, with no program-specific
@@ -96,7 +100,7 @@ theorem Setup.core
     (meter : MeteredEffects effects) (copy : CopyEffects effects) (push : PushEffects effects)
     (constants : ConstantEffects effects rodata) (negate : NotEffects effects)
     (size : SizeEffects effects program.length) (pair : PairEffects effects)
-    (byteOps : ByteEffects effects) :
+    (byteOps : ByteEffects effects) (arith : ArithEffects effects) :
     let e := releaseMain domain v caller pc owner program dir workspace width length initial work
     OrdinaryCore e (Cells e lengths storage) effects defs := by
   intro e
@@ -108,7 +112,7 @@ theorem Setup.core
     ValueWriter.run (e := e) linked.linked.store push_route push_code linked.control
       entry env.stack env.arena env.apart env.gap rfl resident
   have rom : 0x1b3cc ≤ 0x1b078+rodata.length := by decide +kernel
-  refine ⟨?_, ?_, ?_, ?_, ?_, ctrl.verify linked.control env.stack.toPolicySpace (fun h => h.clean)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ctrl.verify linked.control env.stack.toPolicySpace (fun h => h.clean)
     linked.verify meter.verifyPolicy,
     fun kind => ctrl.reserved linked.control env.stack.toPolicySpace (fun h => h.clean)
       meter.reserved kind, ?_⟩
@@ -141,6 +145,10 @@ theorem Setup.core
       linked.access env.stack env.arena env.gap env.endPtr rom
       ⟨policy_byte_charge_code, policy_byte_binary, policy_byte_unary⟩ policy_byte_writer_code
       byteOps write family
+  · intro k pos b kind l r rest family simple
+    exact ctrl.packedArith rfl linked.control linked.move policy_arith_input policy_number_code
+      linked.linked linked.access env.stack env.arena env.gap env.endPtr rom policy_arith_result
+      arith write family simple
   intro k pos b args rest route family read shape
   have body : ConstantBody e (Cells e lengths storage) effects defs 6361 k pos b args rest := by
     cases shape with
@@ -164,7 +172,7 @@ theorem Remaining.handlers
     (meter : MeteredEffects effects) (copy : CopyEffects effects) (push : PushEffects effects)
     (constants : ConstantEffects effects rodata) (negate : NotEffects effects)
     (size : SizeEffects effects program.length) (pair : PairEffects effects)
-    (byteOps : ByteEffects effects)
+    (byteOps : ByteEffects effects) (arith : ArithEffects effects)
     (bodies : Remaining (releaseMain domain v caller pc owner program dir workspace width
       length initial work) lengths storage effects defs) :
     (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
@@ -175,7 +183,7 @@ theorem Remaining.handlers
   have ctrl : Control e (Cells e lengths storage) :=
     Cells.control entry env.arena env.gap env.endPtr env.stack
   have core : OrdinaryCore e (Cells e lengths storage) effects defs :=
-    env.core resident meter copy push constants negate size pair byteOps
+    env.core resident meter copy push constants negate size pair byteOps arith
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
   · exact fun read => core.step (bodies.ordinary.other linked.control releaseBaseLinks
       env.room rfl linked.packed entry env.stack) read
@@ -204,6 +212,7 @@ theorem BodyProofs.sources
     (size : SizeEffects ((services {host with program}).located dir) program.length)
     (pair : PairEffects ((services {host with program}).located dir))
     (byteOps : ByteEffects ((services {host with program}).located dir))
+    (arith : ArithEffects ((services {host with program}).located dir))
     (bodies : BodyProofs width program work dir ((services {host with program}).located dir)) :
     SourceExecution text domain v caller pc routineScanSite walkStart program dir dataAddress rodata
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length pos initial
@@ -212,8 +221,8 @@ theorem BodyProofs.sources
   apply sourceExecution env.input.toDequeCaller verifier_replay.control.finish decision parsed
     remaining services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready
-  exact Remaining.handlers env resident decision parsed ready meter copy push constants negate size pair byteOps
-    (bodies env length owner lengths storage defs ready)
+  exact Remaining.handlers env resident decision parsed ready meter copy push constants negate size pair
+    byteOps arith (bodies env length owner lengths storage defs ready)
 
 end
 
