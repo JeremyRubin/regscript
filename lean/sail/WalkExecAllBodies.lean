@@ -1,7 +1,7 @@
 import WalkExecAllArguments
 import WalkExecAllBank
 
-/-! Expose only funded call bodies and selected bank operations.
+/-! Separate funded calls from the linked bank dispatcher.
   A failed record debit exits through the linked cleanup path and
   does not require a hypothesis about argument handling. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
@@ -31,9 +31,9 @@ abbrev CellStep (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Eff
     (runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos (dispatchState st) atom)
     (e.live inv k (pos+1+tail.length-rest.length) rest)
 
-structure SpecialBodies (e : Main) (lengths storage : Nat)
-    (effects : ReleaseControl.Effects State) (defs : List Routine) (l : Site) (bankPC : Nat) : Prop where
-  call : ∀ {k pos b id arity bs args next atom rest st s a z work calls cursor w},
+def CallBody (e : Main) (lengths storage : Nat)
+    (effects : ReleaseControl.Effects State) (defs : List Routine) (l : Site) : Prop :=
+  ∀ {k pos b id arity bs args next atom rest st s a z work calls cursor w},
     (arities e.dir)[UInt8.toNat id]? = some arity →
     readArgs e.dir.cursorBanks.length arity.toNat bs = some (args,next) →
     AfterRecord e.dir id args next b atom rest →
@@ -41,7 +41,10 @@ structure SpecialBodies (e : Main) (lengths storage : Nat)
     (b = 0x5d → (dispatchState st).remaining ≠ 0) →
     Arguments e l defs k pos b id arity bs (dispatchState st) s a (Batch.unitCost work) (calls+1) →
     CellStep e lengths storage effects defs k pos (id::bs) rest atom st s
-  bank : ∀ {k pos b kind bs id age rest st s a z work calls cursor w m},
+
+def BankBody (e : Main) (lengths storage : Nat)
+    (effects : ReleaseControl.Effects State) (defs : List Routine) (bankPC : Nat) : Prop :=
+  ∀ {k pos b kind bs id age rest st s a z work calls cursor w m},
     b.toNat / 16 = 11 → b.toNat % 16 < 15 → 64 ≤ kind.toNat ∧ kind.toNat ≤ 166 →
     bankFrame e.dir.cursorBanks (b.toNat%16) kind.toNat bs =
       some (.special (.bank (b.toNat%16) kind.toNat id age) rest) →
@@ -51,7 +54,8 @@ structure SpecialBodies (e : Main) (lengths storage : Nat)
     CellStep e lengths storage effects defs k pos (kind::bs) rest
       (.bank (b.toNat%16) kind.toNat id age) st s
 
-theorem SpecialBodies.step (bodies : SpecialBodies e lengths storage effects defs l bank)
+theorem CallBody.step (call : CallBody e lengths storage effects defs l)
+    (banks : BankBody e lengths storage effects defs bank)
     (address : e.addr = 0x1b078)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (packed : PackedCode e.text e.start byte policy slice product bank)
@@ -80,12 +84,12 @@ theorem SpecialBodies.step (bodies : SpecialBodies e lengths storage effects def
       simp only [fail]
       exact Link.ThroughMemory.done run
     rename_i enough
-    exact bodies.call lookup args after paid (fun batch depleted => enough ⟨batch, depleted⟩) run
+    exact call lookup args after paid (fun batch depleted => enough ⟨batch, depleted⟩) run
   | bank family dst range operand =>
     intro st s a z work calls cursor w paid
     obtain ⟨m, writes, hit⟩ := paid.enterPacked address packed entry space family
       (bankRoute range) (by decide) (fun _ => dst)
-    exact bodies.bank family dst range operand paid writes hit
+    exact banks family dst range operand paid writes hit
 
 end
 

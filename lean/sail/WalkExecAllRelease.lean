@@ -1,4 +1,23 @@
-import WalkExecAllBodies
+import WalkExecAllBankStep
+import WalkExecAllBankIndexed
+import WalkExecAllBankPop
+import WalkExecAllBankPush
+import WalkExecAllBankEdit
+import WalkExecAllBankRead
+import WalkExecAllBankCount
+import VerifierExecBankCount
+import VerifierExecBankPop
+import VerifierExecBankPush
+import VerifierExecBankEdit
+import VerifierExecBankRead
+import VerifierExecBankDispatch
+import VerifierExecBankKind
+import VerifierExecBankAge
+import VerifierExecBankAgeOrdinal
+import VerifierExecBankAgeRegister
+import VerifierExecBankAgeWord
+import VerifierExecBankCursorCall
+import VerifierLeaf
 import WalkExecAllServiceInitial
 import WalkExecAllOrdinaryBodies
 import WalkExecAllMove
@@ -93,9 +112,8 @@ import VerifierExecReductionRead
 import VerifierExecReductionLoop
 import VerifierExecReductionWrite
 
-/-! Bind the full-state replay to the linked release. The outstanding
-  hypotheses concern individual handlers, with no program-specific
-  execution witness. MOVE destination 15 pushes onto bank zero. -/
+/-! Bind the full-state replay to the linked release. The bank dispatcher
+  covers all eight operations. Only funded calls require a body proof. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -310,7 +328,33 @@ structure ServiceSteps (e : Main) (svc : Link.Services)
 
 variable {svc : Link.Services} {extra : Nat → Prop}
 
-theorem SpecialBodies.handlers
+theorem Setup.bankBody
+    (env : Setup domain v caller pc program workspace slots width initial work)
+    (resident : width = 520) (model : BankEffects effects) :
+    BankBody (releaseMain domain v caller pc owner program dir workspace width length initial work)
+      lengths storage effects defs 3453 := by
+  let e := releaseMain domain v caller pc owner program dir workspace width length initial work
+  obtain ⟨base, write⟩ := env.handlers (owner := owner) (dir := dir) (length := length)
+    (lengths := lengths) (storage := storage) resident
+  have branches : BankBranches e lengths storage 3453 effects defs := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · exact base.bankIndexed bank_layout bank_age_decode bank_age_store bank_age_word
+        bank_age_ordinal bank_age_register bank_cursor_call bank_cursor uleb_leaf env.apart
+        (.inl rfl) (base.bankRead bank_layout bank_read bank_write write)
+    · exact base.bankPush env.apart bank_layout bank_resident bank_push push_code (.inl rfl)
+    · exact base.bankPush env.apart bank_layout bank_resident bank_push push_code (.inr rfl)
+    · exact base.bankPop bank_layout bank_pop bank_write write (.inl rfl)
+    · exact base.bankPop bank_layout bank_pop bank_write write (.inr rfl)
+    · exact base.bankCount bank_layout bank_count bank_write write
+    · exact base.bankIndexed bank_layout bank_age_decode bank_age_store bank_age_word
+        bank_age_ordinal bank_age_register bank_cursor_call bank_cursor uleb_leaf env.apart
+        (.inr rfl) (base.bankReplace env.apart bank_layout bank_edit)
+    exact base.bankPushFront env.apart bank_layout bank_edit
+  intro k pos b kind bs id age rest st s a z work calls cursor w m _ dst range read paid before initial
+  exact base.bankStep verifier_replay.packed bank_layout bank_decode bank_dispatch model branches
+    dst range read paid before initial
+
+theorem CallBody.handlers
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
     (decision : preflightDecision program work = .inr dir)
@@ -324,13 +368,13 @@ theorem SpecialBodies.handlers
     (joinBits : JoinBitsEffects effects) (join : JoinEffects effects) (digits : DigitsEffects effects)
     (reads : ReadEffects effects) (arg : ArgEffects effects) (loads : LoadEffects effects)
     (conversions : PackEffects effects) (reduction : ReductionEffects effects)
-    (equal : VerifyEqualEffects effects)
+    (equal : VerifyEqualEffects effects) (banks : BankEffects effects)
     (steps : ServiceSteps (releaseMain domain v caller pc owner program dir workspace width
       length initial work) svc lengths storage effects defs)
     (installed : InstalledServices (releaseMain domain v caller pc owner program dir workspace width
       length initial work) svc)
-    (bodies : SpecialBodies (releaseMain domain v caller pc owner program dir workspace width
-      length initial work) lengths storage effects defs batchId 3453) :
+    (calls : CallBody (releaseMain domain v caller pc owner program dir workspace width
+      length initial work) lengths storage effects defs batchId) :
     (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
       svc effects defs stream fee lengths storage := by
   let e := releaseMain domain v caller pc owner program dir workspace width length initial work
@@ -347,18 +391,18 @@ theorem SpecialBodies.handlers
       rfl linked.packed entry env.stack (steps.hash installed) (steps.path installed) (steps.chain installed)
       (steps.sighash installed) (steps.load installed) (steps.timelock installed)
       (steps.signature installed)) read
-  exact fun read => bodies.step rfl linked.control linked.packed linked.guard linked.invoke
+  exact fun read => calls.step (env.bankBody resident banks) rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
 
-def BodyProofs (width : Nat) (program : Bytes) (work : Work) (dir : ReleaseControl.Directory)
+def CallProofs (width : Nat) (program : Bytes) (work : Work) (dir : ReleaseControl.Directory)
     (effects : ReleaseControl.Effects State) :=
   ∀ {domain v caller pc workspace slots initial},
     Setup domain v caller pc program workspace slots width initial work →
     ∀ length owner lengths storage defs, definitionsUsing frame dir = some (.ready defs) →
-      SpecialBodies (releaseMain domain v caller pc owner program dir workspace width length initial work)
-        lengths storage effects defs batchId 3453
+      CallBody (releaseMain domain v caller pc owner program dir workspace width length initial work)
+        lengths storage effects defs batchId
 
-theorem BodyProofs.sources
+theorem CallProofs.sources
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
     (decision : preflightDecision program work = .inr dir)
@@ -389,6 +433,7 @@ theorem BodyProofs.sources
     (conversions : PackEffects ((services {host with program}).located dir))
     (reduction : ReductionEffects ((services {host with program}).located dir))
     (equal : VerifyEqualEffects ((services {host with program}).located dir))
+    (banks : BankEffects ((services {host with program}).located dir))
     (steps : ∀ owner lengths storage defs,
       ServiceSteps (releaseMain domain v caller pc owner program dir workspace width length initial work)
         svc lengths storage ((services {host with program}).located dir) defs)
@@ -397,7 +442,7 @@ theorem BodyProofs.sources
         owner storage →
       (owner ≠ 0 → extra owner) →
       InstalledServices (releaseMain domain v caller pc owner program dir workspace width length initial work) svc)
-    (bodies : BodyProofs width program work dir ((services {host with program}).located dir)) :
+    (calls : CallProofs width program work dir ((services {host with program}).located dir)) :
     SourceExecution (some svc) extra text domain v caller pc routineScanSite walkStart program dir dataAddress rodata
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length pos initial
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
@@ -405,10 +450,10 @@ theorem BodyProofs.sources
   apply sourceExecution env.input.toDequeCaller verifier_replay.control.finish decision parsed
     view room safe separate curve cache services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready _ plan protectedBytes
-  exact SpecialBodies.handlers env resident decision parsed ready meter copy push constants negate size pair
+  exact CallBody.handlers env resident decision parsed ready meter copy push constants negate size pair
     byteOps arith products slices joinBits join digits reads arg loads
-    conversions reduction equal (steps owner lengths storage defs) (installed owner storage plan protectedBytes)
-    (bodies env length owner lengths storage defs ready)
+    conversions reduction equal banks (steps owner lengths storage defs) (installed owner storage plan protectedBytes)
+    (calls env length owner lengths storage defs ready)
 
 end
 
