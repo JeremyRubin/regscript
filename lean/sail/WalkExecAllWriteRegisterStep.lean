@@ -1,5 +1,5 @@
 import WalkExecAllWriteRegister
-import WalkExecAllConstantWriter
+import WalkExecAllValueWriter
 
 /-! Return a funded register write to the enclosing replay scope. The
   source may be an immediate program span or a linked constant. -/

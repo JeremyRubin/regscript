@@ -11,7 +11,7 @@ import WalkExecAllStringBody
 import WalkExecAllLiteralBody
 import WalkExecStringLinked
 import VerifierPolicyConst
-import WalkExecAllWriteConstant
+import WalkExecAllWriteValue
 
 /-! Bind the full-state replay to the linked release. The outstanding
   hypotheses concern individual handlers, with no program-specific
@@ -103,8 +103,8 @@ theorem Setup.core
     exact bank.step ctrl rfl linked.control linked.move linked.linked linked.access
       push_route env.stack env.arena env.gap env.endPtr rom push
   intro k pos b args rest route family read shape
-  have write : ConstantWriter e lengths storage effects defs 4027 :=
-    ConstantWriter.run (e := e) linked.linked.store push_route push_code linked.control
+  have write : ValueWriter e lengths storage effects defs 4027 :=
+    ValueWriter.run (e := e) linked.linked.store push_route push_code linked.control
       entry env.stack env.arena env.apart env.gap rfl resident
   have body : ConstantBody e (Cells e lengths storage) effects defs 6361 k pos b args rest := by
     cases shape with

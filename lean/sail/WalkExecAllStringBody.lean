@@ -1,5 +1,5 @@
 import WalkExecAllString
-import WalkExecAllConstantWriter
+import WalkExecAllValueWriter
 
 /-! Compare all assigned string constants with the release operation.
   The budget test precedes the write, including a push to bank zero. -/
@@ -22,7 +22,7 @@ theorem ConstantBody.string
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b078)
     (model : ConstantEffects effects e.bytes)
-    (write : ConstantWriter e lengths storage effects defs writer)
+    (write : ValueWriter e lengths storage effects defs writer)
     (family : b.toNat/16 = 2) (valid : id.toNat ≤ ReleaseConstantFields.lastID) :
     ConstantBody e (Cells e lengths storage) effects defs policy k pos b [255,id] rest := by
   intro st s a z work calls cursor w paid input

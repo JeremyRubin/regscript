@@ -18,7 +18,7 @@ open Verifier CSource.Charge
 variable {e : Main} {lengths storage slots writer cell push policy take reader : Nat}
   {l : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
 
-theorem ConstantWriter.run
+theorem ValueWriter.run
     (store : PolicyOp.Move.Writer (loadLinked e.text 0) writer cell)
     (route : PushOp.Route (loadLinked e.text 0) writer push)
     (writerCode : PushOp.Code (loadLinked e.text 0) push)
@@ -30,7 +30,7 @@ theorem ConstantWriter.run
       e.addr e.bytes.length)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (address : e.addr = 0x1b078) (width : e.width = 520) :
-    ConstantWriter e lengths storage effects defs writer := by
+    ValueWriter e lengths storage effects defs writer := by
   intro k pos b args rest st s a z work calls cursor w m pc u p xs cost
     paid call read state sp source fits enough returned
   have image := control.driver.image

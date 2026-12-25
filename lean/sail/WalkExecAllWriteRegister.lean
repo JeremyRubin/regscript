@@ -1,4 +1,4 @@
-import WalkExecAllConstantWriter
+import WalkExecAllValueWriter
 import WalkExecAllMoveStep
 
 /-! The main walker has no shadowed registers. For a resident write

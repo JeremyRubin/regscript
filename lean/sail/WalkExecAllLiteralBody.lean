@@ -1,5 +1,5 @@
 import WalkExecAllLiteral
-import WalkExecAllConstantWriter
+import WalkExecAllValueWriter
 
 /-! A scanned plain literal reaches the same paid write as the
   release operation, or rejects before any write on either guard. -/
@@ -24,7 +24,7 @@ theorem ConstantBody.literal
     (nonnull : e.caller 11 ≠ 0)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (model : ConstantEffects effects e.bytes)
-    (write : ConstantWriter e lengths storage effects defs writer)
+    (write : ValueWriter e lengths storage effects defs writer)
     (family : b.toNat/16 = 2)
     (frame : ReleaseConstantFields.frame (args ++ rest) = some (.op args rest))
     (plain : args.head? ≠ some 255) :

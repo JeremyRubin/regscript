@@ -16,7 +16,7 @@ open ReleaseBatch ReleaseControl
 
 open Verifier CSource.Charge
 
-def ConstantWriter (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
+def ValueWriter (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (writer : Nat) :=
   ∀ {k pos b} {args rest : Bytes} {st s a z work calls cursor w m pc u p xs cost},
     Paid e (invariant e (Cells e lengths storage)) k pos b (args ++ rest)
