@@ -72,9 +72,9 @@ def stateful_program(public_key, *, witness_message=False, grind_padding=8, decl
         # The randomizer register is free by the time the path begins.
         children = b"".join((
             emit(Op.READ, randomizer, 16), emit(Op.SLICE, digit, index, 7, 1, 1),
-            policy_op(PolicyOp.TRUTH, digit, digit),
-            policy_if(digit, emit(Op.JOIN, randomizer, 2, randomizer, node),
-                      emit(Op.JOIN, randomizer, 2, node, randomizer))))
+            policy_op(PolicyOp.NOT, digit, digit),
+            policy_if(digit, emit(Op.JOIN, randomizer, 2, node, randomizer),
+                      emit(Op.JOIN, randomizer, 2, randomizer, node))))
         child_source = randomizer
     else:
         children = b"".join((

@@ -1,26 +1,8 @@
+import RegScript.NativeScanGuard
 import RegScript.CSourceReleaseScan
 
 namespace RegScript.CSource.RoutineWalk
 open Native Wire Driver
-
-private theorem complete_iff (g : Scan.Grammar) (wire : Bytes) (s : Scan.State) :
-    g.step wire s = .inl .complete ↔ s.pc = s.limit ∧ s.frames.isEmpty := by
-  by_cases e : s.pc = s.limit
-  · cases fs : s.frames with
-    | nil => simp [Scan.Grammar.step, e, fs]
-    | cons f rest =>
-      simp only [Scan.Grammar.step, e, if_true, fs, List.isEmpty_cons, Bool.false_eq_true,
-        and_false, iff_false]
-      split <;> simp
-  · simp only [Scan.Grammar.step, e, if_false, false_and, iff_false]
-    cases bs : rangeBytes wire s.pc s.limit with
-    | nil => simp
-    | cons h tail =>
-      dsimp only
-      cases raw : g.read (Scan.loops s.frames) h tail with
-      | none => simp
-      | some f =>
-        cases f <;> dsimp only <;> (try split) <;> simp
 
 /-- Actual loop guard and maxima recorded after every continuing walk_step. -/
 def pending (c : Step.State μ) : Bool := c.depth != 0 || c.pos < c.limit
@@ -63,7 +45,7 @@ private theorem runs_of_native (decoder : ScanEngine.Decoder) (wire : Bytes)
   induction fuel generalizing c s with
   | zero => cases finished
   | succ fuel ih =>
-    have boundary := (ready rep safe).trans (complete_iff decoder.grammar wire s).symm
+    have boundary := (ready rep safe).trans (decoder.grammar.complete_iff wire s).symm
     have same := ScanEngine.step_agrees decoder rep safe size
     unfold ScanEngine.Agrees at same
     rw [Scan.Grammar.run] at finished

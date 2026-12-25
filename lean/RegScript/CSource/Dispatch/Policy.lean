@@ -14,19 +14,17 @@ inductive Arm where
 /-- Operations that share a live switch arm and test the kind again.
 The label names the operand in the typed C expression. -/
 inductive Test where
-  | constant | conjunction | verify | negate
+  | constant | conjunction | verify
 
 private def Test.label : Test → String
   | .constant => "P_CONST"
   | .conjunction => "P_BOOLAND"
   | .verify => "P_VERIFY"
-  | .negate => "P_NOT"
 
 def Test.wire : Test → UInt8
   | .constant => 0x00
   | .conjunction => 0x08
   | .verify => 0x13
-  | .negate => 0x0a
 
 open RestrictedC.Verifier
 
@@ -101,7 +99,7 @@ private def Arm.code : Arm → List Stmt
   | .unaryTruth =>
     [guardFail (.op "||" i (neg (operand left)) (neg (debit (length left)))),
      .eval (.op "=" b value (truth left)), .branch (isOp Test.verify.label) (.ret (.load value)) .absent,
-     putBool (boolVal (.cond i (isOp Test.negate.label) (neg (.load value)) (intVal (.load value))))]
+     putBool (boolVal (neg (.load value)))]
   | .size =>
     let pos := Expr.arrow "pos" sz r
     let bytes := Expr.arrow "bytes" "RsSpan" r
@@ -176,7 +174,7 @@ def wireArm (kind : UInt8) : Arm := match kind.toNat with
   | 0x0c | 0x0d | 0x0e | 0x0f => .hash
   | 0x02 => .equal
   | 0x08 | 0x09 => .binaryTruth
-  | 0x03 | 0x0a | 0x13 => .unaryTruth
+  | 0x0a | 0x13 => .unaryTruth
   | 0x0b => .size
   | 0x15 => .move
   | 0x16 => .depth

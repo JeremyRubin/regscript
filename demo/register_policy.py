@@ -12,7 +12,6 @@ class PolicyOp(IntEnum):
     CONST = 0
     ARG = 1
     EQUAL = 2
-    TRUTH = 3
     ADD = 4
     SUB = 5
     NUMEQUAL = 6
@@ -107,7 +106,6 @@ VALUE_ARITY = {
     PolicyOp.BYTEREV: 1,
     **dict.fromkeys(_HASH_CALLS, 1),
     PolicyOp.EQUAL: 2,
-    PolicyOp.TRUTH: 1,
     PolicyOp.BOOLAND: 2,
     PolicyOp.BOOLOR: 2,
     PolicyOp.NOT: 1,

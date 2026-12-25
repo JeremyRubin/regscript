@@ -39,7 +39,7 @@ private def Arm.lines : Arm → List String
     "        value = truth(a);",
     "        if (kind == P_VERIFY)",
     "            return value;",
-    "        return put_word(m, dst, kind == P_NOT ? !value : value);"]
+    "        return put_word(m, dst, !value);"]
   | .size => [
     "        return rs_operand(m, r, &a) && put_word(m, dst, a.len);"]
   | .move => [
@@ -87,7 +87,7 @@ private def imported : { s : Switch // (cHandlerLines! "policy.c" "rs_policy_op"
     ([label! "P_RIPEMD160", label! "P_SHA1", label! "P_HASH256", label! "P_HASH160"], .hash),
     ([label! "P_EQUAL"], .equal),
     ([label! "P_BOOLAND", label! "P_BOOLOR"], .binaryTruth),
-    ([label! "P_TRUTH", label! "P_NOT", label! "P_VERIFY"], .unaryTruth),
+    ([label! "P_NOT", label! "P_VERIFY"], .unaryTruth),
     ([label! "P_SIZE"], .size),
     ([label! "P_MOVE"], .move),
     ([label! "P_DEPTH"], .depth),
@@ -110,7 +110,7 @@ def wireArm (kind : UInt8) : Arm := match kind.toNat with
   | 0x0c | 0x0d | 0x0e | 0x0f => .hash
   | 0x02 => .equal
   | 0x08 | 0x09 => .binaryTruth
-  | 0x03 | 0x0a | 0x13 => .unaryTruth
+  | 0x0a | 0x13 => .unaryTruth
   | 0x0b => .size
   | 0x15 => .move
   | 0x16 => .depth

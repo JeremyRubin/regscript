@@ -176,6 +176,14 @@ def check_rv_images(directory, env):
         for module, theorem in proofs:
             expect_failure(redirect(module), theorem, env)
 
+    text = (LEAN / "RegScript/RV/Verifier/Image.lean").read_text()
+    # Enter verify_input one word late and compare the ID against 254.
+    text = change(text, "0x2c030067", "0x2c430067")
+    text = change(text, "0xf0150593", "0xf0250593")
+    reject("RV.Verifier.Image", text,
+           [("RV.Verifier.Entry", "forward"), ("RV.Verifier.BatchId", "batch_layout")],
+           via=("RV.Verifier.Code",))
+
     text = (LEAN / "RegScript/RV/Load/Image.lean").read_text()
     # Reverse the empty-input branch before the 640-byte stack allocation.
     text = change(text, "0x63, 0x88, 0x08, 0x08", "0x63, 0x98, 0x08, 0x08")
@@ -221,7 +229,8 @@ def check_rv_images(directory, env):
     text = change(text, "0x1b, 0x05, 0xf5, 0xff", "0x1b, 0x05, 0xe5, 0xff")
     reject("RVLeaves", text, [("RVOffset", "run_offset"),
                              ("RVCharge", "debit_exec"), ("RVAdvance", "execute"),
-                             ("RVPrefixMachine", "execute"), ("RVDestination", "execute")])
+                             ("RVPrefixMachine", "execute"), ("RVDestination", "execute")],
+           via=("RV.Charge.Units",))
 
     text = (LEAN / "RegScript/RVLinkedImages.lean").read_text()
     # Add four to skip_vector's first JALR displacement, skipping rs_take's entry.

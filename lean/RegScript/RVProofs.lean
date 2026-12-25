@@ -1,5 +1,11 @@
 import Lean.Util.CollectAxioms
 import RegScript.RVImage
+import RegScript.RV.Verifier.BatchId
+import RegScript.RV.Verifier.CompactResult
+import RegScript.RV.Verifier.Null
+import RegScript.RV.Verifier.OperandWord
+import RegScript.RV.Verifier.PooledEntry
+import RegScript.RV.Verifier.Take
 import RegScript.RVLeaves
 import RegScript.RVLinkedImages
 import RegScript.RV.Load.Image
@@ -48,6 +54,11 @@ private partial def conclusion : Expr → Expr
 
 run_cmd do
   let env ← getEnv
+  let entry := conclusion (← getConstInfo ``Verifier.drive_entry).type
+  unless entry.isAppOf ``Verifier.Gate && (entry.find? fun e =>
+      e.isAppOf ``Trace.drive && e.getAppArgs[0]?.any fun t =>
+        t.isAppOf ``linked && t.getAppArgs[0]?.any (·.isConstOf ``Verifier.text)).isSome do
+    throwError "missing execution from the linked verifier entry"
   -- Pin the byte-RAM results separately from the register transfers.
   for name in [``RegScript.RVOffset.drive_resolve, ``RegScript.RVOffset.drive_step] do
     let result := conclusion (← getConstInfo name).type

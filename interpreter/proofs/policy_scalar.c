@@ -66,7 +66,7 @@ bool rs_write_value(Machine *m, unsigned dst, RsSpan value)
 int main(void)
 {
     bool binary = CHECK_OP == P_EQUAL || CHECK_OP == P_BOOLAND || CHECK_OP == P_BOOLOR;
-    bool truth = CHECK_OP == P_TRUTH || CHECK_OP == P_NOT || CHECK_OP == P_VERIFY ||
+    bool truth = CHECK_OP == P_NOT || CHECK_OP == P_VERIFY ||
                  CHECK_OP == P_BOOLAND || CHECK_OP == P_BOOLOR;
     left_len = nondet_size();
     right_len = binary ? nondet_size() : 0;

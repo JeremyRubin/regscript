@@ -80,7 +80,7 @@ private def scanCases : List Group := [
   ⟨[policyConstant! "P_CONST"], .literal⟩,
   ⟨[policyConstant! "P_SIGSITE"], .site⟩,
   ⟨[policyConstant! "P_ARG", policyConstant! "P_DEPTH", policyConstant! "P_FROMALT"], .fixed 0⟩,
-  ⟨[policyConstant! "P_TRUTH", policyConstant! "P_NOT", policyConstant! "P_SIZE",
+  ⟨[policyConstant! "P_NOT", policyConstant! "P_SIZE",
     policyConstant! "P_RIPEMD160", policyConstant! "P_SHA1", policyConstant! "P_HASH256",
     policyConstant! "P_HASH160", policyConstant! "P_VERIFY", policyConstant! "P_MOVE",
     policyConstant! "P_PEEK", policyConstant! "P_TAKE", policyConstant! "P_TOALT",

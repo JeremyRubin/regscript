@@ -1,17 +1,10 @@
 import RegScript.ReleaseRepeatBounds
 import RegScript.CSourceScanEngine
 import RegScript.CSourceReleaseHeader
-import RegScript.ReleaseRangeWalk
+import RegScript.CSource.ReleaseScanGrammar
 
 namespace RegScript.CSource.ReleaseScan
 open Native Wire
-
-def grammar (d : ReleaseControl.Directory) (definition : Option Nat) : Scan.Grammar where
-  read := ReleaseRange.physical d definition
-  part := ReleaseRange.scanPart d definition
-  empty := ReleaseRange.scanPart_nil d definition
-  parts := ReleaseRange.partition d definition
-  next := ReleaseRange.scanPart_cons d definition
 
 /-- Read directly at an absolute cursor and project its consumed operand range.
 Routine and main scans both propagate the first marker. -/
@@ -55,13 +48,6 @@ private theorem bounded_body (d : ReleaseControl.Directory) (definition : Option
 
 def decoder (d : ReleaseControl.Directory) (definition : Option Nat) : ScanEngine.Decoder :=
   ⟨grammar d definition, read d definition, read_eq d definition, bounded_body d definition⟩
-
-theorem root_part (d : ReleaseControl.Directory) (definition : Option Nat) (wire : Bytes) :
-    ((grammar d definition).part 0 0 wire) =
-      ReleaseRange.status (ReleaseControl.scan d definition wire).status := by
-  change ReleaseRange.scanFuel d definition wire.length 0 0 wire = _
-  rw [ReleaseRange.scanFuel_eq, ReleaseControl.scanBytes_eq d definition wire.length ⟨0,0⟩ 0 wire []]
-  rfl
 
 /-- Running the imported do/while with either header mode starts from arbitrary
 scratch cells and returns the release scanner status in both modes.

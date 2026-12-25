@@ -1,0 +1,94 @@
+import InputDecision
+import Link.Host
+
+/-! The declared pooled path calls the verifier's authentication hook with
+  three spans passed by value. The callback reports a Boolean and preserves
+  the verifier's mapped bytes. It may clobber all caller-saved registers. -/
+namespace RegScript.RV64.SailProof.Input
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+structure AuthInput (domain : Nat → Prop) (base : Nat) (w : Registers) (m : RAM)
+    (callback user wire bytes : Nat) (ticks : UInt32) : Prop where
+  declared : w 9 = 0xdb
+  physical : w 8 ≤ 4000000
+  program : readLE m 8 (base+424) = wire
+  length : readLE m 8 (base+432) = bytes
+  pool : w 15 ≠ 0
+  mapped : Mapped domain 4 (w 15)
+  safe : w 15+4 ≤ base+8 ∨ base+40 ≤ w 15
+  balance : readLE m 4 (w 15) = ticks.toNat
+  verifier : Mapped domain 8 (w 11)
+  apart : w 11+8 ≤ base+8 ∨ base+40 ≤ w 11
+  context : readLE m 8 (w 11) = user
+  slot : readLE m 8 (w 11+24) = w 28
+  target : w 28 = address callback
+
+def authSpills (m : RAM) (base : Nat) (w : Registers) : RAM :=
+  let a := storeLE m 8 (base+32) (w 10)
+  let a := storeLE a 8 (base+16) (w 16)
+  storeLE a 8 (base+24) (w 15)
+
+def authRAM (m : RAM) (base : Nat) (w : Registers) : RAM :=
+  storeLE (authSpills m base w) 8 (base+8) (w 6)
+
+def AuthWrites (base : Nat) (a m : RAM) : Prop :=
+  ∀ k, (k < base+8 ∨ base+40 ≤ k) → a k = m k
+
+structure AuthFields (a : RAM) (base : Nat) (w : Registers) (wire bytes : Nat)
+    (ticks : UInt32) : Prop where
+  output : readLE a 8 (base+16) = w 16
+  pool : readLE a 8 (base+24) = w 15
+  workspace : readLE a 8 (base+32) = w 10
+  program : readLE a 8 (base+424) = wire
+  length : readLE a 8 (base+432) = bytes
+  balance : readLE a 4 (w 15) = ticks.toNat
+
+structure AuthRequest (w t : Registers) (start user wire bytes : Nat) : Prop where
+  link : t 1 = address (start+157)
+  context : t 10 = user
+  program : t 11 = wire
+  length : t 12 = bytes
+  control : t 13 = w 6
+  controlLen : t 14 = w 14
+  annex : t 15 = w 7
+  annexLen : t 16 = w 5
+
+structure AuthReturn (domain : Nat → Prop) (base start : Nat) (caller w : Registers)
+    (a : RAM) (wire bytes : Nat) (ok : Bool) (back : Cpu) (t : Registers) : Prop where
+  ready : Ready back t (ptr (start+157))
+  ram : Covers back a domain
+  fixed : Fixed base caller t
+  declared : t 9 = 0xdb
+  arg : t 18 = wire
+  items : t 19 = w 12
+  verifier : t 20 = w 11
+  length : t 21 = bytes
+  verdict : t 10 = ok.toNat
+
+def ThroughAuth (text : List Nat) (domain : Nat → Prop) (s : Cpu) (a : RAM) (w : Registers)
+    (start callback user wire bytes : Nat) (post : Bool → Cpu → Prop) : Prop :=
+  ∃ fuel t, Link.AtPC text domain s fuel callback t a ∧ AuthRequest w t start user wire bytes ∧
+    ∀ (ok : Bool) back u, Ready back u (ptr (start+157)) → Covers back a domain →
+      Restores t u → u 10 = ok.toNat → post ok back
+
+variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM}
+  {w t caller : Registers} {pc base start fuel callback user wire bytes : Nat} {ticks : UInt32}
+variable {post : Bool → Cpu → Prop}
+
+theorem ThroughAuth.realize (run : ThroughAuth text domain s a w start callback user wire bytes post)
+    (ok : Bool) : ∃ back, post ok back := by
+  obtain ⟨_, _, reached, request, resume⟩ := run
+  obtain ⟨back, u, ready, ram, kept, value⟩ :=
+    reached.hostReturn a (p := ok.toNat) (by cases ok <;> decide)
+  rw [request.link] at ready
+  exact ⟨back, resume ok back u ready ram kept value⟩
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof.Input

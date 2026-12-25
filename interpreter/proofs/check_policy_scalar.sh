@@ -5,7 +5,7 @@ lake build +RegScript.CPolicyScalar:c
 proof_dir=$(mktemp -d)
 trap 'rm -rf "$proof_dir"' EXIT
 lean_include="$(lean --print-prefix)/include"
-for kind in P_TRUTH P_NOT P_BOOLAND P_BOOLOR P_VERIFY P_EQUAL P_SIZE P_DEPTH P_MOVE; do
+for kind in P_NOT P_BOOLAND P_BOOLOR P_VERIFY P_EQUAL P_SIZE P_DEPTH P_MOVE; do
     goto-cc -DCHECK_OP="$kind" -I "$lean_include" ../interpreter/proofs/policy_scalar.c \
         ../interpreter/policy.c .lake/build/ir/RegScript/CPolicyScalar.c -o "$proof_dir/handler"
     goto-instrument --loop-contracts-file ../interpreter/proofs/policy_truth_loop.json \

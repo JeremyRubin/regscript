@@ -65,11 +65,12 @@ class RegisterControlTests(unittest.TestCase):
                 result = run_program(bytes([header, operation]), b"unused witness")
                 self.assertEqual(result.decoded_positions, 0)
 
-    def test_reserved_operation_10_is_complete_at_every_destination(self):
-        for header in range(0xb0, 0xc0):
-            with self.subTest(header=hex(header)):
-                result = run_program(bytes((header, 0x10)), b"unread")
-                self.assertEqual((result.decoded_positions, result.budget_spent), (0, 0))
+    def test_retired_policy_kinds_are_complete_at_every_destination(self):
+        for operation in (0x03, 0x10):
+            for header in range(0xb0, 0xc0):
+                with self.subTest(header=hex(header), operation=hex(operation)):
+                    result = run_program(bytes((header, operation)), b"unread")
+                    self.assertEqual((result.decoded_positions, result.budget_spent), (0, 0))
 
     def test_unused_policy_effect_destinations_are_complete_success_markers(self):
         for operation in (0x11, 0x12, 0x13, 0x14, 0x19, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f):

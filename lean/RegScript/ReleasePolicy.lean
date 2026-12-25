@@ -13,14 +13,6 @@ import RegScript.CSource.Hash.PolicyValue
 namespace RegScript.ReleaseMachine
 open VM CSource
 
-/-- Named and explicit curves may have different callback implementations. -/
-structure Host where
-  context : VM.Context
-  /-- The complete decoded leaf, shared by main and all callees. -/
-  program : Bytes
-  domain : Nat → Bytes → Bool := VM.validDomain
-  schnorr : VM.Domain → Bytes → Bytes → Bytes → Option Bool
-
 def input (fromC : Bool) (ords : List Nat) := ReleaseEffects.operand fromC ords.head?
 
 def curve (fromC : Bool) (host : Host) : Op Unit := do
@@ -162,8 +154,7 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     let b := if fromC then TruthValue.packed a else ReleaseWords.truth a
     let verify := if fromC then ReleaseRoute.Test.verify.matchesKind op else op == 0x13
     if verify then guard b else
-      let negate := if fromC then ReleaseRoute.Test.negate.matchesKind op else op == 0x0a
-      (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.predicate (if negate then !b else b))
+      (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.predicate (!b))
   | .timelock => do
     let a ← input fromC ords
     let mode ← liftM (lockMode op)

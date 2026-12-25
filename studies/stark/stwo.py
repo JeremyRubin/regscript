@@ -713,19 +713,19 @@ def lower(step, args, dsts):
             raise ValueError("oversized GSR concatenation")
         return vector(Op.JOIN, dst, a, b)
     if op == "ordered_hash":
-        return (policy_op(PolicyOp.TRUTH, AUX, a)
-                + policy_if(AUX, vector(Op.HASH, dst, args[2], b),
-                            vector(Op.HASH, dst, b, args[2])))
+        return (policy_op(PolicyOp.NOT, AUX, a)
+                + policy_if(AUX, vector(Op.HASH, dst, b, args[2]),
+                            vector(Op.HASH, dst, args[2], b)))
     if op == "swap_if":
         x, y = dsts
         c = args[2]
-        return (policy_op(PolicyOp.TRUTH, AUX, a)
-                + policy_if(AUX, policy_op(PolicyOp.MOVE, x, c) + policy_op(PolicyOp.MOVE, y, b),
-                            policy_op(PolicyOp.MOVE, x, b) + policy_op(PolicyOp.MOVE, y, c)))
+        return (policy_op(PolicyOp.NOT, AUX, a)
+                + policy_if(AUX, policy_op(PolicyOp.MOVE, x, b) + policy_op(PolicyOp.MOVE, y, c),
+                            policy_op(PolicyOp.MOVE, x, c) + policy_op(PolicyOp.MOVE, y, b)))
     if op == "subtract_if_ge":
         return (policy_op(PolicyOp.MOVE, dst, a)
-                + policy_op(PolicyOp.TRUTH, AUX, args[2])
-                + policy_if(AUX, policy_op(PolicyOp.SUB, dst, a, b)))
+                + policy_op(PolicyOp.NOT, AUX, args[2])
+                + policy_if(AUX, b"", policy_op(PolicyOp.SUB, dst, a, b)))
     if op == "slice":
         return slice_bytes(dst, a, step.param, step.outputs[0].limit)
     if op == "reverse":
@@ -734,7 +734,7 @@ def lower(step, args, dsts):
         return as_big_endian(a, 4) + policy_op(PolicyOp.MOVE, dst, AUX)
     if op == "bit":
         return (slice_bits(dst, a, 31 - step.param, 1, 1)
-                + policy_op(PolicyOp.TRUTH, dst, dst))
+                + policy_op(PolicyOp.BOOLOR, dst, dst, EMPTY))
     if op == "low_bits":
         return slice_bits(dst, a, 32 - step.param, step.param, 4) + policy_op(PolicyOp.BYTEREV, dst, dst)
     if op == "mod":

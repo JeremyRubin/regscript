@@ -6,7 +6,7 @@ namespace RegScript.Wire.CPolicyFrame
 identify CONST, IF and LOADCURVE. 8 denotes unconditional success. -/
 @[export regscript_policy_format]
 def format (k : UInt8) : UInt8 :=
-  if k == 0x1b || k == 0x10 || k == 0x21 || k == 0x22 || k ≥ 0x2a then 8 else
+  if k == 0x03 || k == 0x1b || k == 0x10 || k == 0x21 || k == 0x22 || k ≥ 0x2a then 8 else
   match k with
   | 0 => 4 | 0x14 => 5 | 0x23 => 6
   | 1 | 0x16 | 0x1a => 0
@@ -19,7 +19,7 @@ def requiresZero (k : UInt8) : Bool :=
   (0x11 ≤ k && k ≤ 0x14) || k == 0x19 || (0x1c ≤ k && k ≤ 0x1f) || k == 0x23
 
 private def rawFormat (k : Nat) : Nat :=
-  if k = 0x1b || k = 0x10 || k = 0x21 || k = 0x22 || k ≥ 0x2a then 8 else
+  if k = 0x03 || k = 0x1b || k = 0x10 || k = 0x21 || k = 0x22 || k ≥ 0x2a then 8 else
   match k with
   | 0 => 4 | 0x14 => 5 | 0x23 => 6
   | 1 | 0x16 | 0x1a => 0

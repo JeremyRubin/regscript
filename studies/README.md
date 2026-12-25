@@ -6,7 +6,8 @@ for the proposed rules. To reproduce a historical measurement, use its
 pinned interpreter and signed transaction. A leaf byte or program size
 can recur in different experiments.
 [Current Register Script draft](../register-script.md) ·
-[Replay guide](../demo/README.md)
+[Replay guide](../demo/README.md) ·
+[Replaying RV64 proofs after relinking](rv64-proof-work/README.md)
 
 ## Program sizes
 

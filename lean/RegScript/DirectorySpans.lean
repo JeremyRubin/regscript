@@ -114,4 +114,44 @@ theorem slice_size {program : Bytes} {d : Directory} {cost : Nat}
   apply slices_le _ _ none program.length _ (by simp) e body mem
   simpa using Nat.le_trans (lengths_le _ _ c) (Nat.le_trans (banks_le _ _ _ a) (header h))
 
+/-- An adjacent descriptor may reuse a body pointer only for the same
+body. Its signature is a separate field and need not be inherited. -/
+def Adjacent (prev : Option (Nat × Bytes)) : List (Nat × Bytes) → Prop
+  | [] => True
+  | b :: bs => (∀ a, prev = some a → a.1 = b.1 → a = b) ∧ Adjacent (some b) bs
+
+private theorem adjacent_slices (ns : List Nat) (w : Wire) (prev : Option Bytes)
+    (pc last : Nat) (behind : prev ≠ none → last < pc) {defs : List Bytes} {main : Bytes}
+    (h : splitBodies ns w prev = some (defs,main)) :
+    Adjacent (prev.map (last, ·)) ((positions pc ns last).2.zip defs) := by
+  induction ns generalizing w prev pc last defs main with
+  | nil => cases h; trivial
+  | cons n ns ih =>
+    simp only [splitBodies, bind, Option.bind_eq_some_iff] at h
+    obtain ⟨_,_,body,selected,⟨tail,rest⟩,rec,eq⟩ := h
+    cases eq
+    by_cases alias : n = 0
+    · subst n
+      simp only [inheritBody, if_true] at selected
+      subst prev
+      have before := behind (by simp)
+      simp only [positions, if_true, List.zip_cons_cons, Adjacent, Option.map_some]
+      exact ⟨fun a eq _ => (Option.some.inj eq).symm,
+        ih _ (some body) pc last (fun _ => before) rec⟩
+    simp only [positions, if_neg alias, List.zip_cons_cons, Adjacent]
+    refine ⟨?_, ih _ (some body) (pc+n) pc (by omega) rec⟩
+    intro a atPrev same
+    cases prev with
+    | none => contradiction
+    | some previous =>
+      cases atPrev
+      exact ((Nat.ne_of_lt (behind (by simp))) same).elim
+
+theorem parsed_adjacent {program : Bytes} {d : Directory} {cost : Nat}
+    (parsed : parse program = some (d,cost)) : Adjacent none (d.starts.2.zip d.routines) := by
+  simp only [parse,layout,bind,Option.bind_eq_some_iff] at parsed
+  obtain ⟨⟨_,_⟩,_,⟨⟨_,_,_⟩,_,_,_,⟨⟨_,_⟩,_,⟨⟨_,_⟩,e,eq⟩⟩⟩⟩ := parsed
+  cases eq
+  exact adjacent_slices _ _ none _ 0 (by simp) e
+
 end RegScript.ReleaseDirectory

@@ -1,0 +1,1913 @@
+import RegScript.CSourceReleaseBody
+import RegScript.Scheduled
+import RegScript.Nano.Values.SpecialString
+import RegScript.Nano.Values.SliceSource
+import WalkExecAllConstantModel
+import WalkExecAllHashModel
+import WalkExecAllJoinModel
+import WalkExecAllPairModel
+import WalkExecAllTimelockModel
+import WalkExecAllByteModel
+import WalkExecAllArithModel
+import WalkExecAllProductModel
+import WalkExecAllPackModelStore
+import WalkExecAllSliceEffects
+import InputDelivery
+import InputServiceTable
+import InputWitnessRun
+import InputPrefixReject
+import InputPrefixMemoryLayout
+import InputReceiptBytes
+import WalkExecFlowReplayMain
+import WalkExecAllServiceRelease
+import WalkExecEarlyResult
+import WalkExecProgramBytes
+import WalkExecSpent
+import VerifierFirstCall
+import VerifierReserved
+import VerifierMetered
+import WalkExecArgCost
+import WalkExecArgReject
+import WalkExecTarget
+import WalkExecCalleeReplay
+
+/-! Instantiate the standalone Sail proofs with the same services and
+  main result as the Lake release build. The input condition includes
+  every early exit and all complete scans that can stop before dispatch. -/
+namespace RegScript.RV64.SailProof
+
+open Verifier WalkBatch.Preflight
+
+noncomputable section
+
+private theorem restrictFresh {domain safe fresh : Nat → Prop} {v caller : Registers}
+    {s : Cpu} {m : RAM} {workspace pc slots width : Nat} {dir : ReleaseControl.Directory} {ok : Bool}
+    (run : FinishedPaths text domain s v caller pc m routineScanSite workspace slots width dir safe ok)
+    (narrow : ∀ p, fresh p → safe p) :
+    FinishedPaths text domain s v caller pc m routineScanSite workspace slots width dir fresh ok := by
+  unfold FinishedPaths at *
+  cases plan : backing dir slots width with
+  | resident => rw [plan] at run; exact run
+  | allocate zero =>
+    rw [plan] at run
+    obtain ⟨_, _, hit, call, resume⟩ := run
+    refine ⟨_, _, hit, call, ?_⟩
+    intro p contents fits back t ready ram same value
+    have next := resume p contents fits back t ready ram same value
+    dsimp only at next
+    split
+    · rename_i null
+      rw [if_pos null] at next
+      exact next
+    rename_i live
+    rw [if_neg live] at next
+    exact fun h => next (narrow p h)
+
+private theorem noWork (host : ReleaseMachine.Host) (state : ReleaseMachine.State)
+    (zero : state.remaining = 0) :
+    (ReleaseInterpreter.effects host).debit 1 state = none := by
+  change Option.map Prod.snd (ReleaseMachine.debit 1 state) = none
+  simp [ReleaseMachine.debit, zero]
+
+theorem deque_run {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width length pos : Nat} {program stream : List UInt8}
+    {work : CSource.Charge.Work} (host : ReleaseMachine.Host)
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (data : ArenaHeader m workspace slots width)
+    (separate : AwayFromWorkspace workspace slots width (caller 11) program.length)
+    (counters : StreamCounters (dequeView caller) m length pos) (remaining : length = pos + stream.length)
+    (closed : ∀ dir, preflightDecision program work = .inr dir →
+      dir.main = [] ∨ ReleaseDirectory.parse program = some (dir, work.remaining.toNat)) :
+    let v := dequeView caller
+    let accepted := (ReleaseInterpreter.run host program stream work.remaining.toNat).isSome
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
+        match preflightDecision program work with
+        | .inl _ => CallerResult text domain back caller pc a accepted
+        | .inr dir => FinishedPaths text domain back v caller pc a routineScanSite workspace
+            slots width dir (fun p => FreshProgram v p (storageBytes dir) (caller 11) program.length)
+            accepted) s := by
+  apply (deque_main entry ram input space data).map
+  intro back run
+  cases decision : preflightDecision program work with
+  | inl ok =>
+    have out := run.compare exec_finish input space (by simp [decision]) counters remaining
+      ReleaseInterpreter.effects host
+    unfold ClosedResult at out
+    rw [decision] at out
+    exact out
+  | inr d =>
+    by_cases empty : d.main = []
+    · have out := run.compare exec_finish input space (by simp [decision, empty]) counters remaining
+        ReleaseInterpreter.effects host
+      unfold ClosedResult at out
+      rw [decision] at out
+      obtain ⟨_, writes, result⟩ := out
+      exact ⟨_, writes, restrictFresh result (fun _ h => h.1)⟩
+    exact run.noWork exec_finish walk_debit input space separate decision empty
+      ((closed d decision).resolve_left empty) ReleaseInterpreter.effects noWork host stream
+
+/- Use the actual release services for every literal debit and write.
+    The invoked routine is downstream of this result. -/
+open ReleaseBatch in
+theorem release_literals {domain : Nat → Prop} {v w caller : Registers} {s : Cpu} {m : RAM}
+    {pc backPC fuel workspace width p len : Nat} {id arity : UInt8}
+    {work : CSource.Charge.Work} {calls : UInt32} {bs rest banks : Bytes}
+    {values : List Bytes} {st : ReleaseMachine.State}
+    (visit : Writer v w) (entry : DequeCaller domain v caller pc)
+    (space : ArgSpace domain v workspace width p len)
+    (state : ArgState domain v w m workspace width p len id arity work calls bs st)
+    (args : Batch.Arguments text domain s batchId w backPC (poolBase v) fuel m (row v id.toNat) arity)
+    (read : readArgs banks.length arity.toNat bs = some (values.map Arg.literal, rest))
+    (positive : arity.toNat ≠ 0) (limit : arity.toNat ≤ 15)
+    (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width)
+    (host : ReleaseMachine.Host) (invoke : ReleaseControl.Invoke ReleaseMachine.State)
+    (ords : List Nat) (ifs : Nat) :
+    let effects := ReleaseControl.callEffects (ReleaseInterpreter.effects host) invoke ords ifs
+    Link.ThroughMoves text domain
+      (ArgPost text domain batchId v w backPC m workspace width p len id arity work calls 0 rest
+        (loadArgs effects banks (values.map Arg.literal) 0 st)) s :=
+  batch_literals visit entry space state args read
+    ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩ positive limit capacity
+
+/-- The services used when the release interpreter starts main. -/
+def mainEffects (host : ReleaseMachine.Host) (program : List UInt8) (dir : ReleaseControl.Directory)
+    (defs : List ReleaseControl.Routine) : ReleaseBatch.Effects ReleaseMachine.State :=
+  let e := (ReleaseInterpreter.effects {host with program}).located dir
+  ReleaseControl.callEffects e (ReleaseControl.invoke e defs) [] 0
+
+open WalkBatch.Preflight ReleaseBatch in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem release_first_literals {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width first cost : Nat} {program : Bytes}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory} {calls : UInt32}
+    {b id arity : UInt8} {bs wire rest stream : Bytes} {values : List Bytes}
+    {defs : List ReleaseControl.Routine} {defn : ReleaseControl.Routine}
+    (host : ReleaseMachine.Host)
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (sep : WriteSeparation domain (dequeView caller) workspace width (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,cost))
+    (initial : readLE m 4 (dequeView caller 10+24) = calls.toNat)
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (ready : ReleaseControl.definitionsUsing ReleaseControl.frame dir =
+      some (ReleaseControl.Definitions.ready defs))
+    (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
+    (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
+    (body : (dir.starts.2.zip dir.routines)[id.toNat]? = some (first,wire))
+    (summary : defs[id.toNat]? = some defn)
+    (read : readArgs dir.cursorBanks.length arity.toNat bs = some (values.map Arg.literal, rest))
+    (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width) :
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, RuntimeDirectory domain (dequeView caller) a program (caller 11) dataAddress rodata dir ∧
+        Recorded (dequeView caller) 0 a defs ∧
+        FirstCallPaths text domain back (dequeView caller) caller pc a routineScanSite walkStart
+          workspace slots width batchId program dir dataAddress rodata work cost calls defn.peak
+          b id bs first wire.length rest stream values (mainEffects host program dir defs)) s :=
+  deque_first_literals entry ram input space header apart sep decision parsed initial base ready
+    head kind funded inputs body summary read ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩ capacity
+
+private theorem releaseDispatch (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    UnitDispatch ((ReleaseInterpreter.effects host).located dir) := by
+  intro st
+  change ((ReleaseMachine.debit 1 st).map Prod.snd).map
+    (fun s => {s with dispatched := s.dispatched+1}) = _
+  unfold ReleaseMachine.debit
+  split <;> split <;> first | rfl | omega
+
+/- A funded header with no work left to execute the callee.
+    The threshold includes the additional BATCH record charge. -/
+open ReleaseBatch in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem release_short_call {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width cost : Nat} {program : Bytes}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory} {calls : UInt32}
+    {b id arity : UInt8} {bs rest stream : Bytes} {values : List Bytes}
+    (host : ReleaseMachine.Host)
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (sep : WriteSeparation domain (dequeView caller) workspace width (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,cost))
+    (initial : readLE m 4 (dequeView caller 10+24) = calls.toNat)
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
+    (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
+    (read : readArgs dir.cursorBanks.length arity.toNat bs = some (values.map Arg.literal, rest))
+    (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width)
+    (short : work.remaining.toNat ≤ firstCost cost b values) :
+    ReleaseInterpreter.run host program stream work.remaining.toNat = none ∧
+      Link.ThroughFills text domain (fun back =>
+        ∃ a, ReturnedCall text domain back (dequeView caller) caller pc a routineScanSite
+          workspace slots width program dir dataAddress rodata false) s := by
+  obtain ⟨defs, first, wire, defn, ready, body, summary, compiled⟩ :=
+    preflightDecision.target decision parsed inputs
+  have effects : LiteralEffects (mainEffects host program dir defs) :=
+    ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩
+  have exhausted := (effects.firstBalance (stream := stream) parsed inputs read funded).exhausted short
+  have positiveBody := routine_nonempty parsed body
+  have dispatch := releaseDispatch {host with program} dir
+  have failed := dispatch.reject (id := id) summary compiled positiveBody exhausted
+  refine ⟨preflightDecision.rejectRecord decision parsed ready head kind funded inputs read
+    ReleaseInterpreter.effects host dispatch failed, ?_⟩
+  have run := release_first_literals (stream := stream) host entry ram input space header apart sep
+    decision parsed initial base ready head kind funded inputs body summary read capacity
+  exact run.map fun _ ⟨a, _, _, paths⟩ =>
+    ⟨a, paths.reject funded exec_finish walk_debit input.toDequeCaller positiveBody exhausted⟩
+
+set_option maxHeartbeats 8000000 in
+set_option maxRecDepth 65536 in
+theorem specialBytes.release {id : UInt8} (valid : id.toNat ≤ ReleaseConstantFields.lastID) :
+    ReleaseMachine.specialStrings[id.toNat]? = some (specialBytes rodata id) := by
+  have checked : ∀ i : Fin 7,
+      ReleaseMachine.specialStrings[i.val]? = some (specialBytes rodata i.val.toUInt8) := by
+    decide +kernel
+  simpa using checked ⟨id.toNat, Nat.lt_succ_of_le valid⟩
+
+open NanoBase WalkBatch.Preflight.Replay in
+private theorem releasePricedWrite (st : ReleaseMachine.State) (b : UInt8) (xs : Bytes)
+    (cost : Nat) (fits : xs.length ≤ 520) (clean : st.code = []) :
+    ((WalkMeter.chargeState {st with code := []} cost 0).bind fun paid =>
+      (ReleaseMachine.write (b.toNat % 16) xs paid).map Prod.snd) = pricedWrite st b xs cost := by
+  simp only [WalkMeter.chargeState, WalkMeter.paid, pricedWrite, fits, ↓reduceIte, Nat.add_zero]
+  split
+  · let paid := {st with remaining := st.remaining-cost}
+    have write := writeValue.store paid b xs fits
+    simp only [bind, guard, pure, failure, WalkPayload.frameResult, List.isEmpty_nil, ↓reduceIte] at write
+    have code : {paid with code := []} = paid := by unfold paid; rw [← clean]
+    simp only [Option.bind_some, Option.map_eq_bind]
+    exact write.trans (congrArg (fun t => writeValue t b xs) code)
+  rfl
+
+open NanoBase WalkBatch.Preflight.Replay in
+theorem releaseConstant (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ConstantEffects ((ReleaseInterpreter.effects host).located dir) rodata := by
+  constructor
+  · intro ords pos b args xs st family plain read clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b args st = _
+    rw [WalkPayload.constantSource host ords _ _ _ _ family plain]
+    by_cases fits : xs.length ≤ 520
+    · simp only [WalkPayload.literal, read, bind, Option.bind_some, ↓reduceIte, fits,
+        and_self, guard, pure, List.take_length]
+      simpa only [Option.map_eq_bind, Function.comp_def] using
+        releasePricedWrite st b xs (VM.units xs.length) fits clean
+    simp [WalkPayload.literal, read, fits, guard, failure, pricedWrite]
+  · intro ords pos b id st family valid clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [255,id] st = _
+    rw [WalkPayload.specialSource host ords _ _ _ _ family valid _ (specialBytes.release valid)]
+    exact releasePricedWrite st b _ _ (by rw [specialBytes.length]; decide) clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseNot (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    NotEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos b sel st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [10,sel] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  exact notValue.store ords b sel st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseSize (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    SizeEffects ((ReleaseInterpreter.effects host).located dir) host.program.length := by
+  intro ords pos b sel st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [11,sel] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  exact SizeEffects.store host.program.length ords b sel st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releasePair (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    PairEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos b kind l r st family pair clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [kind,l,r] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  have store := PairEffects.store ords b kind l r st clean
+  rcases pair with rfl | rfl | rfl <;> exact store
+
+open WalkBatch.Preflight.Replay in
+theorem releaseBytes (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ByteEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos b kind l r st family clean bound
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b (VM.CPolicyBytes.args kind l r) st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  have store := ByteEffects.store ords b kind l r st clean bound
+  cases kind <;> exact store
+
+open WalkBatch.Preflight.Replay in
+theorem releaseArith (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ArithEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos b kind l r st family simple clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [kind,l,r] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  have store := ArithEffects.store ords b kind l r st clean
+  rcases simple with rfl | rfl | rfl | rfl <;> exact store
+
+open WalkBatch.Preflight.Replay in
+theorem releaseHash (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    HashEffects host.context ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b args width tags st family header clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b args st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.hashVector false host ords.head? (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 1 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire]
+    rfl
+  rw [ReleaseMachine.ordinary, op]
+  exact HashEffects.store host.context ords.head? b args width tags st header clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseJoin (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    JoinEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b count tags st family width clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b (count::tags) st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.baseTarget false host ords.head? (dir.starts.1+pos) (b.toNat%16)
+        (.helper .join) := by
+    have fam : (ReleaseMachine.family b).val = 6 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire]
+  rw [ReleaseMachine.ordinary, op]
+  exact JoinEffects.store ords.head? b count tags st width clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseJoinBits (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    JoinBitsEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b l r shift width st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [l,r,shift,width] st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.joinBits false ords.head? (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 4 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
+  rw [ReleaseMachine.ordinary, op]
+  exact JoinBitsEffects.store ords.head? b l r shift width st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseLoad (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    LoadEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  · intro ords pos b st family clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [42] st = _
+    rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+      if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+    exact LoadEffects.storeNarrow b st clean
+  · intro ords pos b st family clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [43] st = _
+    rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+      if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+    exact LoadEffects.storeCompact b st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseArg (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ArgEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [1] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  exact ArgEffects.store b st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseRead (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ReadEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b width st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [width] st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.baseTarget false host ords.head? (dir.starts.1+pos) (b.toNat%16) .read := by
+    have fam : (ReleaseMachine.family b).val = 0 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire]
+  rw [ReleaseMachine.ordinary, op]
+  exact ReadEffects.store b width st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releasePack (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    PackEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  · intro ords pos b sel st family clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [44,sel] st = _
+    rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+      if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+    exact PackEffects.storeCompact ords.head? b sel st clean
+  · intro ords pos b sel format st family clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [45,sel,format] st = _
+    rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+      if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+    exact PackEffects.storeUnpack ords.head? b sel format st clean
+  · intro ords pos b sel format st family clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [46,sel,format] st = _
+    rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+      if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+    exact PackEffects.storePack ords.head? b sel format st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseReduction (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ReductionEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b l r flags st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [l,r,flags] st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.reduceBytes false ords.head? (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 10 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
+  rw [ReleaseMachine.ordinary, op]
+  exact ReductionEffects.store ords.head? b l r flags st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseCurve (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    CurveEffects host.domain ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos width fields st clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) 0x55 (width::fields) st = _
+  exact CurveEffects.store host.domain width fields st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseSchnorr (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    SchnorrEffects host.schnorr ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b l r q st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [36,l,r,q] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  exact SchnorrEffects.store host.schnorr ords.head? b l r q st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseTimelock (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    TimelockEffects host.context ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b kind sel st assigned which clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [sel] st = _
+  have family : (ReleaseMachine.family b).val = 5 := by
+    unfold ReleaseEffectFields.kind at assigned
+    split at assigned <;> first | rfl | contradiction
+  simp only [ReleaseMachine.ordinary, ReleaseMachine.execute, family, assigned,
+    show (5 : Nat) ≠ 11 by decide, show (5 : Nat) ≠ 2 by decide, ↓reduceIte]
+  rcases which with rfl | rfl | rfl | rfl <;>
+    exact TimelockEffects.store host.context ords.head? _ sel st clean (by decide)
+
+open WalkBatch.Preflight.Replay in
+theorem releaseChain (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ChainEffects host.context ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b seed start stop packed count tags st family number clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b _ st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.chain false Compute.chain host ords.head? (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 14 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire]
+    rfl
+  rw [ReleaseMachine.ordinary, op]
+  refine ChainEffects.store host.context (CSource.ReleaseHashRounds.chain false host.context) ?_
+    ords.head? b seed start stop packed count tags st number clean
+  intro parts width size first last state valid
+  simp only [CSource.ReleaseHashRounds.chain, guard, if_pos valid, ↓reduceIte, Bool.false_eq_true,
+    BaseMode.chain_eq, bind, pure, Option.bind_some]
+
+open WalkBatch.Preflight.Replay in
+theorem releaseSighash (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    SighashEffects host.context dir.starts.1 ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b operand st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [operand] st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.sigHash false host ords.head? (dir.starts.1+pos) (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 13 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
+  rw [ReleaseMachine.ordinary, op]
+  exact SighashEffects.store host.context (dir.starts.1+pos) b operand st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releasePath (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    PathEffects host.context ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b pre index mode packed node st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b _ st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.path false Compute.path host ords.head? (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 7 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire]
+    rfl
+  rw [ReleaseMachine.ordinary, op]
+  refine PathEffects.store host.context (CSource.ReleaseHashRounds.path false host.context) ?_
+    ords.head? b pre index mode packed node st clean
+  intro pre width size index depth initial siblings valid
+  simp only [CSource.ReleaseHashRounds.path, guard, if_pos valid, ↓reduceIte, Bool.false_eq_true,
+    BaseMode.path_eq, bind, pure, Option.bind_some]
+
+/-- The embedding supplies entry points. The context and the callback
+    functions come from the same public input and interpreter host. -/
+structure ServicePCs where
+  sighash : Nat
+  digest : Nat
+  chain : Option Nat
+  domain : Nat
+  schnorr : Nat
+
+def ServicePCs.bindHost (pc : ServicePCs) (user : Nat) (host : ReleaseMachine.Host) :
+    Link.Services :=
+  ⟨user, host.context, pc.sighash, pc.digest, pc.chain, pc.domain, pc.schnorr,
+    host.domain, host.schnorr⟩
+
+open WalkBatch.Preflight.Replay in
+/-- The installed table supplies the release transaction fields and
+    the host functions at each instruction boundary. -/
+theorem releaseServiceSteps {domain : Nat → Prop} {v caller : Registers}
+    {pc owner workspace slots length lengths storage : Nat} {program : Bytes}
+    {dir : ReleaseControl.Directory} {initial : RAM} {work : CSource.Charge.Work}
+    {defs : List ReleaseControl.Routine} {act : Activation}
+    (env : Setup domain v caller pc program workspace slots 520 initial work)
+    (host : ReleaseMachine.Host) (user : Nat) (ports : ServicePCs) :
+    let h := {host with program}
+    let loc := act.locations dir
+    ServiceSteps (releaseAt domain v caller pc owner program dir workspace 520 length initial work act)
+      (ports.bindHost user h) lengths storage
+      ((ReleaseInterpreter.effects h).located loc) defs := by
+  intro h loc
+  exact env.serviceSteps (act := act) (svc := ports.bindHost user h)
+    (effects := (ReleaseInterpreter.effects h).located loc) (dir := dir) (defs := defs)
+    (owner := owner) (length := length) (lengths := lengths) (storage := storage)
+    rfl (releaseCurve h loc) (releaseSchnorr h loc) (releaseTimelock h loc) (releaseHash h loc)
+    (releaseChain h loc)
+    (releaseSighash h loc)
+    (releasePath h loc)
+
+open WalkBatch.Preflight.Replay in
+theorem releaseRecords (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    RecordEffects ((ReleaseInterpreter.effects host).located dir) :=
+  ⟨fun _ _ _ => ⟨⟨fun _ _ => rfl, fun _ _ _ => rfl⟩,
+    fun _ _ _ => rfl, fun _ _ _ => rfl⟩, fun _ _ _ => rfl⟩
+
+open WalkBatch.Preflight.Replay in
+theorem releaseBank (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    BankEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords b kind id age st dst
+  exact BankSemantics.release ords.head? b kind id age st dst
+
+open WalkBatch.Preflight.Replay in
+theorem releaseVerifyEqual (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    VerifyEqualEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b rhs st family _ clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b rhs.wire st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.verifyEqual false ords.head? (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 12 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
+  rw [ReleaseMachine.ordinary, op]
+  exact VerifyEqualEffects.store ords.head? b rhs st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseDigits (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    DigitsEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b hi lo off st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [hi,lo,off] st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.digits false ords.head? (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 9 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
+  rw [ReleaseMachine.ordinary, op]
+  exact DigitsEffects.store ords.head? b hi lo off st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releaseSlice (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    SliceEffects host.program ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b args f st read clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b args st = _
+  have store := SliceEffects.store host.program ords.head? b f st (SliceBounds.instruction read) clean
+  rcases sliceInstruction read with ⟨short, size, spec⟩ | ⟨family, kind, form, raw, rfl, tag, size, spec⟩
+  · exact (NanoBase.WalkFields.shortSource host ords _ b args st f short size spec).trans store
+  exact (NanoBase.WalkFields.extendedSource host ords _ b kind raw st f family form tag size spec).trans store
+
+open WalkBatch.Preflight.Replay in
+theorem releaseProduct (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ProductEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  · intro ords pos b high l r st family range clean
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [high,l,r] st = _
+    rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+      if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+    have plain : ReleaseSliceFields.policyForm high = none := by
+      unfold ReleaseSliceFields.policyForm
+      split <;> first | rfl | exact absurd range (by decide)
+    have selected : ReleaseProduct.handles high = true := by
+      simp [ReleaseProduct.handles, range.1, range.2]
+    have short : high ≠ 12 := by rintro rfl; exact absurd range (by decide)
+    simp only [ReleaseMachine.framed, StateT.run, ReleaseMachine.policy, bind, StateT.bind,
+      ReleaseMachine.codeByte, pure, Option.bind_some, plain, selected, ↓reduceIte,
+      ReleaseProduct.execute, short]
+    exact ProductEffects.mulStore ords b high l r st clean
+  intro ords pos b high l r c d st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [12,high,l,r,c,d] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  exact ProductEffects.muladdStore ords b high l r c d st clean
+
+theorem releasePush (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    WalkBatch.Preflight.Replay.PushEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos sel st
+  rfl
+
+theorem releaseCopy (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    CopyEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos b sel value st family dst read fits clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [0x15,sel] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  change (do
+    let (_, u) ← (do
+      let xs ← ReleaseMachine.source ords.head? sel
+      ReleaseMachine.debit (VM.units xs.length)
+      ReleaseMachine.write (b.toNat % 16) xs : ReleaseMachine.Op Unit) {st with code := []}
+    guard u.code.isEmpty
+    return u) = _
+  obtain _|value := value
+  · simp only [bind, StateT.bind, SourceOp.value.release, read, Option.map_none, Option.bind_none]
+  have bound := fits value rfl
+  simp only [bind, StateT.bind, SourceOp.value.release, read, Option.map_some,
+    Option.bind_some, ReleaseMachine.debit]
+  by_cases enough : VM.units value.length ≤ st.remaining <;>
+    simp [enough, ReleaseMachine.write, dst, Nat.ne_of_lt dst, bound, guard, pure,
+      meteredCost, clean]
+  rfl
+private theorem releaseVerify (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    VerifyEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos sel st clean
+  change (do
+    let (_, u) ← (do
+      let xs ← ReleaseMachine.source ords.head? sel
+      ReleaseMachine.debit (VM.units xs.length)
+      guard (ReleaseWords.truth xs) : ReleaseMachine.Op Unit) {st with code := []}
+    guard u.code.isEmpty
+    return u) = _
+  simp only [bind, StateT.bind, SourceOp.value.release, verifyCost]
+  cases SourceOp.value st.registers st.banks ords.head? sel with
+  | none => rfl
+  | some xs =>
+    simp only [Option.map_some, Option.bind_some, ReleaseMachine.debit]
+    cases ReleaseWords.truth xs <;> by_cases enough : VM.units xs.length ≤ st.remaining <;>
+      simp [enough, guard, failure, pure, StateT.failure, StateT.pure, meteredCost, clean]
+
+private theorem releaseReserved (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ReservedEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos b x st op
+  rcases op with rfl|rfl <;> rfl
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem release_reserved {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width length pos n : Nat} {program stream : List UInt8}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (stack : PolicySpace domain (dequeView caller) (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir)
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (counters : StreamCounters (dequeView caller) m length pos)
+    (ops : ReservedList dir.main n) (remaining : length = pos + stream.length)
+    (host : ReleaseMachine.Host) :
+    let v := dequeView caller
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
+        FinishedPaths text domain back v caller pc a routineScanSite workspace slots width dir
+          (fun p => FreshMain v p (storageBytes dir) (caller 11) program.length
+            dataAddress rodata.length)
+          (ReleaseInterpreter.run host program stream
+            work.remaining.toNat).isSome) s :=
+  deque_reserved entry ram input space header apart stack decision base counters ops remaining
+    ReleaseInterpreter.effects host (releaseDispatch _ _) (releaseReserved _ _)
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem release_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width length pos cost ticks : Nat} {program stream : List UInt8}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (stack : PolicySpace domain (dequeView caller) (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir)
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (counters : StreamCounters (dequeView caller) m length pos)
+    (outer : readLE m 1 (dequeView caller 10+72) = 0)
+    (ops : MeteredRange Tests.immediate [] 0 dir.main cost ticks)
+    (remaining : length = pos + stream.length)
+    (host : ReleaseMachine.Host) :
+    let v := dequeView caller
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
+        FinishedPaths text domain back v caller pc a routineScanSite workspace slots width dir
+          (fun p => FreshMain v p (storageBytes dir) (caller 11) program.length
+            dataAddress rodata.length)
+          (ReleaseInterpreter.run host program stream
+            work.remaining.toNat).isSome) s :=
+  deque_metered entry ram input space header apart stack decision base counters outer ops remaining
+    ReleaseInterpreter.effects host
+      ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
+
+def serviceCalls (ports : Option ServicePCs) (user : Nat) (host : ReleaseMachine.Host) :=
+  ports.map fun pc => pc.bindHost user host
+
+/-- A successful external allocation must leave the verifier table
+    untouched when execution uses the service callbacks. -/
+def TableApart (svc : Option Link.Services) (table size owner : Nat) :=
+  svc.isSome = true → table+72 ≤ owner ∨ owner+size ≤ table
+
+def BorrowedInputs (svc : Option Link.Services) (table src len size owner : Nat) :=
+  StreamApart src len owner size ∧ (owner ≠ 0 → TableApart svc table size owner)
+
+/-- Require a main proof only if the first dispatch can be funded.
+    With no ticks left an empty main can succeed, while any nonempty
+    main must fail its first dispatch debit. -/
+def FundedMain (ports : Option ServicePCs) (width : Nat) (program : List UInt8) (work : CSource.Charge.Work)
+    (dir : ReleaseControl.Directory) :=
+  ∀ fee, ReleaseDirectory.parse program = some (dir, fee) → fee < work.remaining.toNat →
+    MainRange width dir ∨ ports.isSome = true ∧ width = 520
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem release_sources {ports : Option ServicePCs} {user table baseAddr : Nat}
+    {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width length pos src : Nat} {program stream : List UInt8}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (stack : MoveSpace domain (dequeView caller) (caller 11) program.length
+      rodata.length workspace width)
+    (decision : preflightDecision program work = .inr dir)
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (programLength : readLE m 8 (dequeView caller 10+88) = program.length)
+    (view : StreamView domain (dequeView caller) m src length pos stream)
+    (outer : readLE m 1 (dequeView caller 10+72) = 0)
+    (inactive : readLE m 1 (dequeView caller 10+73) = 0)
+    (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-execStackDepth ∨
+      dequeView caller 2+22576 ≤ workspace)
+    (endPtr : workspace+workspaceSize slots width < 2^64)
+    (ops : FundedMain ports width program work dir)
+    (fields : Input.ServiceFields domain (dequeView caller) m table)
+    (sp : dequeView caller 2 = baseAddr-22576)
+    (machine : dequeView caller 10 = baseAddr+64) (room : 22576 ≤ baseAddr)
+    (streamRoom : src + length < 2^64)
+    (streamSafe : StreamSafe (dequeView caller) workspace width src length)
+    (streamWork : length ≠ 0 → AwayFromWorkspace workspace slots width src length)
+    (host : ReleaseMachine.Host)
+    (callbacks : ∀ pc, ports = some pc →
+      Input.CallbackTable domain baseAddr workspace slots width table m (pc.bindHost user host)) :
+    let v := dequeView caller
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
+        ResultPaths (serviceCalls ports user host) text domain back v caller pc a routineScanSite workspace slots width dir
+          (fun p => FreshSources domain v p dir (caller 11) program.length
+            dataAddress rodata.length workspace slots width ∧
+              BorrowedInputs (serviceCalls ports user host) table (readLE m 8 (v 10+40)) length
+                (storageBytes dir) p) m work
+          (ReleaseInterpreter.run host program stream
+            work.remaining.toNat)) s := by
+  have counters := view.toStreamCounters
+  have remaining := view.remaining
+  obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
+  by_cases stop : fee = work.remaining.toNat ∧ dir.main ≠ []
+  · rw [stop.1] at parsed
+    have failed : ReleaseInterpreter.run host program stream work.remaining.toNat = none :=
+      preflightDecision.depleted decision stop.2 parsed ReleaseInterpreter.effects noWork host stream
+    rw [failed]
+    apply (deque_main entry ram input space header).map
+    intro back run
+    exact run.finishSources input space header apart decision parsed base counters outer inactive
+      (SourceExecution.spent exec_finish walk_debit input.toDequeCaller stop.2)
+  have proof : MainRange width dir ∨ ports.isSome = true ∧ width = 520 := by
+    by_cases empty : dir.main = []
+    · exact .inl (.sources (by rw [empty]; exact .metered .nil))
+    exact ops fee parsed (Nat.lt_of_le_of_ne enough (fun eq => stop ⟨eq, empty⟩))
+  have meter : MeteredEffects ((ReleaseInterpreter.effects {host with program}).located dir) :=
+    ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
+  rcases proof with range | ⟨enabled, resident⟩
+  · exact deque_sources entry ram input space header apart stack decision base counters outer
+      inactive gap (by unfold workspaceSize at endPtr; omega) range remaining ReleaseInterpreter.effects host meter (releaseCopy _ _)
+  obtain ⟨pc', rfl⟩ := Option.isSome_iff_exists.mp enabled
+  subst width
+  have installed := callbacks pc' rfl
+  let svc := pc'.bindHost user host
+  let env : WalkBatch.Preflight.Replay.Setup domain (dequeView caller) caller pc program workspace
+      slots 520 m work := ⟨input, space, apart, stack, gap, endPtr, programLength⟩
+  apply (deque_main entry ram input space header).map
+  intro back run
+  refine run.finishSources (svc := some svc) (extra := TableApart (some svc) table (storageBytes dir))
+    input space header apart decision parsed base counters outer inactive
+    (WalkBatch.Preflight.Replay.Setup.sources (services := ReleaseInterpreter.effects)
+      (host := host) env decision parsed
+      view streamRoom streamSafe streamWork fields.curve fields.cache ?_)
+  intro owner lengths storage defs ready plan fresh act e fx routines
+  have unit : MeteredEffects ((ReleaseInterpreter.effects {host with program}).located
+      (act.locations dir)) :=
+    ⟨fun _ _ => rfl, fun _ => rfl, releaseReserved _ _, releaseVerify _ _, fun _ _ _ => rfl⟩
+  refine env.steps (act := act) (owner := owner)
+    (lengths := lengths) (storage := storage) (svc := svc) rfl decision parsed ready unit
+    (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
+    (releaseNot _ _) (releaseSize {host with program} (act.locations dir)) (releasePair _ _)
+    (releaseBytes _ _) (releaseArith _ _) (releaseProduct _ _)
+    (releaseSlice {host with program} (act.locations dir)) (releaseJoinBits _ _)
+    (releaseJoin _ _) (releaseDigits _ _) (releaseRead _ _) (releaseArg _ _)
+    (releaseLoad _ _) (releasePack _ _) (releaseReduction _ _) (releaseVerifyEqual _ _)
+    (releaseBank _ _) (releaseServiceSteps (act := act) env host user pc') ?_ (releaseRecords _ _) routines
+  exact installed.installed fields.table sp machine room rfl plan (fun live => fresh live rfl)
+
+/-- The five consecutive uint32_t fields of an RsResult. -/
+def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
+  ⟨(readLE m 4 base).toUInt32, (readLE m 4 (base+4)).toUInt32,
+    (readLE m 4 (base+8)).toUInt32, (readLE m 4 (base+12)).toUInt32,
+    (readLE m 4 (base+16)).toUInt32⟩
+
+/-- verify_input initializes the activity counters before paying for
+    the program. The entry receipt includes that payment. -/
+theorem release_receipt {v : Registers} {m a : RAM} {st : ReleaseMachine.State}
+    (entry : PooledEntry.Receipt)
+    (zero : readLE m 4 (v 10+24) = 0) (calls : readLE m 4 (v 10+28) = 0)
+    (blocks : readLE m 4 (v 10+32) = 0)
+    (words : ResultWords v m ⟨entry.spent, entry.remaining⟩ st a) :
+    readReceipt a (v 10+16) = ReleaseInterpreter.bodyReceipt entry st := by
+  have cast (x : UInt32) : x.toNat.toUInt32 = x := UInt32.ofNat_toNat
+  have add (n : Nat) : (0 : Nat).toUInt32+n.toUInt32 = n.toUInt32 := UInt32.zero_add _
+  unfold readReceipt
+  rw [words.spent, words.remaining, words.dispatched, words.hashCalls, words.hashBlocks]
+  simp only [addCounter, zero, calls, blocks, add, cast]
+  rfl
+
+/-- Failure leaves the public receipt and balance at zero. -/
+def PooledAnswer (domain : Nat → Prop) (s : Cpu) (r : Registers)
+    (result : Option PooledEntry.Receipt) :=
+    ∃ fuel t regs a, Link.Runs text fuel s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
+      Preserved r regs ∧ regs 10 = result.isSome.toNat ∧ Covers t a domain ∧
+      readLE a 4 (r 15) = ((result.map PooledEntry.Receipt.remaining).getD 0).toNat ∧
+      (result = none → Input.ZeroReceipt r a) ∧
+      (r 16 ≠ 0 → ∀ receipt, result = some receipt → readReceipt a (r 16) = receipt)
+
+/-- Project the actual return register, balance and optional receipt onto
+    the caller-visible release observation, including every failure word. -/
+theorem PooledAnswer.observation {domain : Nat → Prop} {s : Cpu} {r : Registers}
+    {e : PooledEntry.Input} {ticks : UInt32} {svc : PooledEntry.Services}
+    (answer : PooledAnswer domain s r (PooledEntry.verifyInput e ticks svc)) :
+    let expected := PooledEntry.pooled e ticks svc
+    ∃ fuel t regs a, Link.Runs text fuel s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
+      Preserved r regs ∧ regs 10 = expected.ok.toNat ∧ Covers t a domain ∧
+      readLE a 4 (r 15) = expected.balance.toNat ∧
+      (r 16 ≠ 0 → readReceipt a (r 16) = expected.result) := by
+  obtain ⟨fuel, t, regs, a, run, ready, held, bit, ram, balance, failed, copied⟩ := answer
+  unfold PooledEntry.pooled
+  cases done : PooledEntry.verifyInput e ticks svc with
+  | none =>
+    rw [done] at bit balance failed
+    refine ⟨fuel, t, regs, a, run, ready, held, bit, ram, balance, ?_⟩
+    intro present
+    have zero := (failed rfl).words present
+    have first := zero 0 (by decide)
+    rw [Nat.add_zero] at first
+    unfold readReceipt
+    rw [first, zero 4 (by decide), zero 8 (by decide),
+      zero 12 (by decide), zero 16 (by decide)]
+    rfl
+  | some receipt =>
+    rw [done] at bit balance
+    exact ⟨fuel, t, regs, a, run, ready, held, bit, ram, balance, fun h => copied h receipt done⟩
+
+open Verifier.Pooled in
+/-- Use the deque result after free. Compare the balance and the optional
+    public output all the way through both returns. The input and pooled
+    frame assumptions describe memory at the deque continuation. -/
+theorem pooled_after_deque {domain : Nat → Prop} {s : Cpu} {r w : Registers}
+    {initial m : RAM} {base p : Nat} {answer : Option ReleaseMachine.State}
+    (entry : PooledEntry.Receipt)
+    (machine : w 10 = base+64)
+    (zero : readLE initial 4 (w 10+24) = 0) (calls : readLE initial 4 (w 10+28) = 0)
+    (blocks : readLE initial 4 (w 10+32) = 0)
+    (deque : CallerResult text domain s w (inputBase+282) m answer.isSome)
+    (words : ∀ st, answer = some st →
+      ResultWords (dequeView w) initial ⟨entry.spent, entry.remaining⟩ st m)
+    (h : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
+    (workspace : readLE m 8 (base+32) = p) (resident : Input.Resident domain base p m) :
+    let result := if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry)
+      else none
+    PooledAnswer domain s r result := by
+  obtain ⟨fuel, t, regs, a, run, ready, preserved, bit, ram, post⟩ :=
+    h.run deque fixed workspace resident
+  have body (st : ReleaseMachine.State) (eq : answer = some st) :
+      readReceipt m (base+80) = ReleaseInterpreter.bodyReceipt entry st := by
+    have receipt := release_receipt (v := dequeView w) entry zero calls blocks (words st eq)
+    change readReceipt m (w 10+16) = _ at receipt
+    rw [machine] at receipt
+    exact receipt
+  refine ⟨fuel, t, regs, a, run, ready, preserved, ?_, ram, ?_, ?_, ?_⟩
+  · rw [bit]
+    cases Input.workspaceOK m p <;> cases answer <;> rfl
+  · rw [post.ticks]
+    cases good : Input.workspaceOK m p
+    · rfl
+    cases answer with
+    | none => rfl
+    | some st =>
+      change readLE m 4 (base+84) = (ReleaseInterpreter.bodyReceipt entry st).remaining.toNat
+      rw [← body st rfl]
+      exact (UInt32.toNat_ofNat_of_lt' (read_fits m 4 (base+84))).symm
+  · intro failure
+    apply post.failed
+    cases status : Input.workspaceOK m p <;> cases answer <;> first | rfl | simp [status] at failure
+  intro present receipt success
+  split at success
+  · rename_i good
+    obtain ⟨st, eq, rfl⟩ := Option.map_eq_some_iff.mp success
+    have copied := post.receipt present (by simp [good, eq])
+    have first := copied 0 (by decide)
+    rw [Nat.add_zero, Nat.add_zero] at first
+    rw [← body st eq]
+    unfold readReceipt
+    rw [first, copied 4 (by decide), copied 8 (by decide),
+      copied 12 (by decide), copied 16 (by decide)]
+  contradiction
+
+def PooledFree (domain : Nat → Prop) (s : Cpu) (r w : Registers) (base p owner : Nat)
+    (result : Option PooledEntry.Receipt) :=
+    let v := dequeView w
+    ∃ fuel u a, Link.AtPC text domain s fuel 49159 u a ∧
+      u 10 = owner ∧ u 1 = address (routineScanSite+266) ∧
+      ∀ back t z, Ready back t (ptr (routineScanSite+266)) → Covers back z domain → Restores u t →
+        (∀ k, v 2+20544 ≤ k → k < v 2+22576 → z k = a k) →
+        (∀ k, v 10+16 ≤ k → k < v 10+36 → z k = a k) →
+        Input.CallerMemory base p a z →
+        (r 16 ≠ 0 → ∀ k, r 16 ≤ k → k < r 16+20 → z k = a k) →
+        PooledAnswer domain back r result
+
+open Verifier.Pooled in
+/-- For any source main, both frame contracts are needed only
+    at deque entry. Recover them from the write bounds and require the
+    host free call to preserve the live caller data. -/
+theorem pooled_source_return {domain : Nat → Prop} {s : Cpu} {r w : Registers}
+    {m : RAM} {base p width owner size : Nat} {answer : Option ReleaseMachine.State}
+    (entry : PooledEntry.Receipt)
+    (machine : w 10 = base+64)
+    (zero : readLE m 4 (w 10+24) = 0) (calls : readLE m 4 (w 10+28) = 0)
+    (blocks : readLE m 4 (w 10+32) = 0)
+    (frame : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
+    (workspace : readLE m 8 (base+32) = p) (resident : Input.Resident domain base p m)
+    (space : Input.Separate base p width owner size)
+    (workSafe : Input.OutsideOutput r p (4080+15*width))
+    (fresh : Input.OutsideOutput r (bankBase p width owner) size)
+    (done : ResultAtFree text domain s (dequeView w) w (inputBase+282) routineScanSite
+      owner p width size m ⟨entry.spent, entry.remaining⟩ answer) :
+    PooledFree domain s r w base p owner
+      (if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry) else none) := by
+  obtain ⟨fuel, u, a, hit, arg, link, kept, resume⟩ := done.resume
+  refine ⟨fuel, u, a, hit, arg, link, ?_⟩
+  intro back t z ready ram abi spills receipt host output
+  obtain ⟨deque, words⟩ := resume back t z ready ram abi spills receipt
+  have preserved := (space.caller fixed.sp machine kept).trans host
+  have blank := frame.cleared.execution fixed.sp machine space.room frame.receiptSafe
+    workSafe (.inr fresh) kept
+  obtain ⟨pointer, data, status⟩ := preserved.finish workspace resident
+  rw [← status]
+  exact pooled_after_deque (answer := answer) entry machine zero calls blocks
+    deque words (frame.keep preserved.stack (blank.keep output)) fixed pointer data
+
+def PooledExecution (svc : Option Link.Services) (domain : Nat → Prop) (s : Cpu) (r w : Registers) (m : RAM)
+    (base p slots width src len : Nat) (program : List UInt8)
+    (entry : PooledEntry.Receipt) (result : Option PooledEntry.Receipt) :=
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites (dequeView w) a (arenaReference (dequeView w) w m program
+        ⟨entry.spent, entry.remaining⟩) ∧
+        match preflightDecision program ⟨entry.spent, entry.remaining⟩ with
+        | .inl _ => PooledAnswer domain back r result
+        | .inr dir => Input.PooledPaths svc domain back a base p slots width dir
+          (fun owner => FreshSources domain (dequeView w) owner dir (w 11) program.length
+            dataAddress rodata.length p slots width ∧
+            BorrowedInputs svc (r 11) src len (storageBytes dir) owner ∧
+            Input.OutsideOutput r owner (storageBytes dir))
+          (fun cpu => PooledAnswer domain cpu r none)
+          (fun cpu owner => PooledFree domain cpu r w base p owner result)) s
+
+open Verifier.Pooled in
+/-- Check both verdicts from deque entry out through the pooled wrapper.
+    An early verdict returns directly, including SUCCESS during the scan.
+    A null allocation or failed workspace check still returns false. -/
+theorem pooled_sources {ports : Option ServicePCs} {user : Nat} {domain : Nat → Prop} {w r : Registers} {s : Cpu}
+    {m : RAM} {p base slots width length pos src : Nat} {program stream : List UInt8}
+    (entry : PooledEntry.Receipt) (host : ReleaseMachine.Host)
+    (ready : Ready s w (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView w) w (inputBase+282) m program dataAddress rodata
+      ⟨entry.spent, entry.remaining⟩ p)
+    (space : ArenaSpace domain (dequeView w) p slots width)
+    (header : ArenaHeader m p slots width)
+    (apart : WorkspaceSeparation p slots width (w 11) program.length dataAddress rodata.length)
+    (stack : MoveSpace domain (dequeView w) (w 11) program.length rodata.length p width)
+    (origin : readLE m 8 (w 10+80) = w 11)
+    (programLength : readLE m 8 (w 10+88) = program.length)
+    (view : StreamView domain (dequeView w) m src length pos stream)
+    (outer : readLE m 1 (w 10+72) = 0) (inactive : readLE m 1 (w 10+73) = 0)
+    (gap : p+workspaceSize slots width ≤ dequeView w 2-execStackDepth ∨ base+544 ≤ p)
+    (endPtr : p+workspaceSize slots width < 2^64)
+    (supported : ∀ dir, preflightDecision program ⟨entry.spent, entry.remaining⟩ = .inr dir →
+      FundedMain ports width program ⟨entry.spent, entry.remaining⟩ dir)
+    (streamRoom : src + length < 2^64)
+    (streamStack : length ≠ 0 → Input.OutsideInput base src length)
+    (streamWork : length ≠ 0 → AwayFromWorkspace p slots width src length)
+    (fields : Input.ServiceFields domain (dequeView w) m (r 11))
+    (callbacks : ∀ pc, ports = some pc →
+      Input.CallbackTable domain base p slots width (r 11) m (pc.bindHost user host))
+    (machine : w 10 = base+64)
+    (zero : readLE m 4 (w 10+24) = 0) (calls : readLE m 4 (w 10+28) = 0)
+    (blocks : readLE m 4 (w 10+32) = 0)
+    (frame : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
+    (workspace : readLE m 8 (base+32) = p)
+    (overflow : readLE m 8 (p+4072) = 0) (external : readLE m 8 p = 0)
+    (workSafe : Input.OutsideOutput r p (workspaceSize slots width)) :
+    let answer := ReleaseInterpreter.run host program stream entry.remaining.toNat
+    PooledExecution (serviceCalls ports user host) domain s r w m base p slots width src length program entry
+      (if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry)
+       else none) := by
+  have top := input.top.trans fixed.sp
+  have low := input.low
+  have room := space.headerSize
+  have offset : dequeView w 2 = base-22576 := by omega
+  have cells : 4080+15*width ≤ workspaceSize slots width := Nat.le_add_right _ _
+  have separate : Input.Separate base p width 0 0 :=
+    ⟨by omega, by omega, by simp only [bankBase, if_true, residentBase]; omega, .inl rfl⟩
+  have resident : Input.Resident domain base p m := by
+    refine ⟨by omega, ?_, space.fits, by omega, ?_, overflow, external⟩
+    · exact fun k lo hi => input.stack k (by omega) (by omega)
+    exact fun k lo hi => space.mapped k lo (by omega)
+  unfold PooledExecution
+  cases decision : preflightDecision program ⟨entry.spent, entry.remaining⟩ with
+  | inl ok =>
+    apply (deque_main ready ram input space header).map
+    intro back run
+    unfold MainEntry at run
+    rw [decision] at run
+    obtain ⟨_, _, a, writes, hit, saved, verdict⟩ := run
+    refine ⟨a, writes, ?_⟩
+    have kept : CallerBytes (dequeView w) p width 0 0 m a := fun _ live _ => live.preflight writes
+    have preserved := separate.caller fixed.sp machine kept
+    have blank := frame.cleared.execution fixed.sp machine separate.room frame.receiptSafe
+      workSafe.cells (.inl rfl) kept
+    obtain ⟨pointer, data, status⟩ := preserved.finish workspace resident
+    rw [← status]
+    refine pooled_after_deque (answer := ReleaseInterpreter.run host program stream
+      entry.remaining.toNat) entry machine zero calls blocks ?_ ?_
+      (frame.keep preserved.stack blank) fixed pointer data
+    · have bit := preflightDecision.returned decision ReleaseInterpreter.effects host stream
+      exact ⟨_, _, saved, verdict.trans (congrArg Bool.toNat bit.symm), hit⟩
+    exact preflightDecision.words decision input.toDequeCaller writes
+      ReleaseInterpreter.effects host stream
+  | inr dir =>
+    have ops := supported dir decision
+    have streamSafe := StreamSafe.pooled (by omega : 22576 ≤ base) fixed.sp machine
+      streamStack streamWork
+    have run := release_sources ready ram input space header apart stack decision origin
+      programLength view outer inactive (by omega) endPtr ops fields offset machine (by omega)
+      streamRoom streamSafe streamWork host callbacks
+    apply Link.ThroughFills.map run
+    intro back state
+    obtain ⟨a, writes, paths⟩ := state
+    rw [view.pointer] at paths
+    refine ⟨a, writes, Input.liftPaths r (extra := BorrowedInputs (serviceCalls ports user host)
+      (r 11) src length (storageBytes dir)) separate (by omega) workSafe paths ?_ ?_⟩
+    · intro cpu failed
+      have cleared := separate.cleared fixed.sp machine writes
+      have blank := frame.cleared.allocation fixed.sp machine separate.room frame.receiptSafe
+        workSafe.cells.header writes
+      obtain ⟨saved, pointer, data⟩ := cleared.failed separate frame workspace resident blank
+      have returned := pooled_after_deque (answer := none) entry machine zero calls blocks
+        failed (by simp) saved fixed pointer data
+      simpa using returned
+    intro cpu owner fresh extra done
+    exact pooled_source_return entry machine zero calls blocks frame fixed workspace resident fresh
+      workSafe.cells extra done
+
+/-- A scan that returns directly needs no main execution witness. -/
+def SupportedMain (ports : Option ServicePCs) (width : Nat) (program : List UInt8) (ticks : UInt32) :=
+  let work := Input.entryWork program.length ticks
+  ∀ dir, preflightDecision program work = .inr dir → FundedMain ports width program work dir
+
+theorem SupportedMain.ofBytes {ports : Option ServicePCs} {width : Nat} {program : List UInt8} {ticks : UInt32}
+    (checked : programBytes width program = true) : SupportedMain ports width program ticks :=
+  fun dir live _ _ _ => .inl (programBytes.sound checked dir live)
+
+/-- At full register width the linked service table suffices for
+    every program. Preflight and dynamic admission decide which
+    definitions run, including nested calls and repeated records. -/
+theorem SupportedMain.ofServices {pc : ServicePCs} {program : List UInt8} {ticks : UInt32} :
+    SupportedMain (some pc) 520 program ticks :=
+  fun _ _ _ _ _ => .inr ⟨rfl, rfl⟩
+
+/-- Compare the real pooled entry, including its receipt construction.
+    Authentication and workspace finalization are the observed outcomes.
+    The allocation contract still allows an out-of-memory return. -/
+def PooledProgram (ports : Option ServicePCs) (user : Nat) (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
+    (base p slots width wire src : Nat) (e : PooledEntry.Input) (ticks : UInt32)
+    (ok : Bool) (host : ReleaseMachine.Host) :=
+  let services := ReleaseInterpreter.bodyServices ReleaseInterpreter.run host
+    (fun _ _ _ => ok) (Input.workspaceOK m p)
+  let result := PooledEntry.verifyInput e ticks services
+  match (if ok then PooledEntry.atEntry e.decoded.length ticks else none) with
+  | none => PooledAnswer domain s r result
+  | some entry => ∃ t a cpu, Input.SetupWrites base a m ∧
+      Link.Runs text 38 s cpu ∧ Ready cpu t (ptr (routineScanSite-365)) ∧ Covers cpu a domain ∧
+      t 2 = base ∧ t 10 = base+64 ∧ t 11 = wire ∧ inputStackDepth ≤ base ∧
+      PooledExecution (serviceCalls ports user host) domain cpu r t a base p slots width src e.stream.length e.decoded entry result
+
+private theorem denied {domain : Nat → Prop} {s : Cpu} {r : Registers}
+    (rejected : Input.Rejected domain s r) : PooledAnswer domain s r none := by
+  obtain ⟨fuel, t, regs, a, run, ready, held, bit, ram, zero, blank⟩ := rejected
+  exact ⟨fuel, t, regs, a, run, ready, held, bit, ram, zero, fun _ => blank, by simp⟩
+
+/-- Preflight and opcode hypotheses apply only when both earlier tests
+    succeed. Neither a failed authentication nor a depleted entry budget
+    needs any directory or instruction semantics. -/
+theorem pooled_program {ports : Option ServicePCs} {user : Nat} {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM}
+    {base p wire slots width src : Nat} {e : PooledEntry.Input} {ticks : UInt32} {ok : Bool}
+    (host : ReleaseMachine.Host)
+    (valid : e.admissible ticks = true)
+    (layout : Input.Layout domain base p wire slots width e.decoded dataAddress rodata m)
+    (workSafe : Input.OutsideOutput r p (workspaceSize slots width))
+    (streamRoom : src + e.stream.length < 2^64)
+    (streamStack : e.stream.length ≠ 0 → Input.OutsideInput base src e.stream.length)
+    (streamWork : e.stream.length ≠ 0 → AwayFromWorkspace p slots width src e.stream.length)
+    (run : Input.AfterAuth domain s r m base p wire slots width src (r 11) e.stream e.decoded ticks ok)
+    (callbacks : ok = true → Compute.entry e.decoded.length ≤ ticks.toNat →
+      ∀ pc, ports = some pc →
+        Input.CallbackTable domain base p slots width (r 11) m (pc.bindHost user host))
+    (supported : ok = true → Compute.entry e.decoded.length ≤ ticks.toNat →
+      SupportedMain ports width e.decoded ticks) :
+    PooledProgram ports user domain s r m base p slots width wire src e ticks ok host := by
+  unfold Input.AfterAuth at run
+  split at run
+  · rename_i paid
+    obtain ⟨rfl, enough⟩ := paid
+    obtain ⟨t, a, same, funded, view, services⟩ := run
+    obtain ⟨cpu, steps, ready, ram⟩ := funded.hit
+    have safe := layout.keep same.frame
+    let work := Input.entryWork e.decoded.length ticks
+    let entry : PooledEntry.Receipt := { spent := work.spent, remaining := work.remaining }
+    have price : PooledEntry.atEntry e.decoded.length ticks = some entry := by
+      rw [PooledEntry.atEntry_eq, if_pos enough]
+      rfl
+    have body := pooled_sources (stream := e.stream) entry host ready ram funded.input
+      funded.space safe.header (funded.arg.symm ▸ safe.apart) (funded.arg.symm ▸ funded.stack)
+      (funded.origin.trans funded.arg.symm) funded.programLength view funded.outer funded.inactive
+      funded.gap safe.capacity (supported rfl enough) streamRoom streamStack streamWork services
+      (fun pc on => (callbacks rfl enough pc on).keep same.frame) funded.machine
+      funded.dispatches funded.calls funded.blocks funded.frame funded.fixed funded.workspace
+      safe.overflow safe.external workSafe
+    have result : PooledEntry.verifyInput e ticks
+        (ReleaseInterpreter.bodyServices ReleaseInterpreter.run host
+          (fun _ _ _ => true) (Input.workspaceOK m p)) =
+        if Input.workspaceOK m p then
+          (ReleaseInterpreter.run host e.decoded e.stream entry.remaining.toNat).map
+            (ReleaseInterpreter.bodyReceipt entry)
+        else none := by
+      simp [PooledEntry.verifyInput, valid, guard, ReleaseInterpreter.bodyServices, price]
+      cases Input.workspaceOK m p <;>
+        cases ReleaseInterpreter.run host e.decoded e.stream entry.remaining.toNat <;> rfl
+    simp only [PooledProgram, ↓reduceIte, price, result]
+    dsimp only at body
+    rw [layout.status same.frame] at body
+    exact ⟨t, a, cpu, same, steps, ready, ram, funded.fixed.sp, funded.machine, funded.arg,
+      layout.room, body⟩
+  rename_i failed
+  cases ok
+  · simp [PooledProgram, PooledEntry.verifyInput, valid, guard, ReleaseInterpreter.bodyServices]
+    exact denied run
+  have short : ¬ Compute.entry e.decoded.length ≤ ticks.toNat := fun le => failed ⟨rfl, le⟩
+  have price : PooledEntry.atEntry e.decoded.length ticks = none := by
+    rw [PooledEntry.atEntry_eq, if_neg short]
+  simpa [PooledProgram, PooledEntry.verifyInput, valid, guard, ReleaseInterpreter.bodyServices,
+    price] using denied run
+
+/-- Spans observed by the host at the call site. An absent annex is
+    represented by a null pointer and length zero. -/
+structure CallbackData (domain : Nat → Prop) (base wire : Nat) (w : Registers)
+    (m : RAM) (e : PooledEntry.Input) : Prop where
+  program : Input.AuthSpan domain base wire e.decoded.length e.decoded m
+  control : Input.AuthSpan domain base (w 6) (w 14) e.control m
+  annex : Input.AuthSpan domain base (w 7) (w 5) (e.annex.getD []) m
+  absent : e.annex = none → w 7 = 0
+
+open Verifier.Pooled in
+/-- Start before the control length check. The caller supplies the
+    results of the witness loop and the saved stack frames. For either
+    callback reply the comparison uses the bytes passed to the host. -/
+theorem pooled_control {ports : Option ServicePCs} {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : RAM}
+    {base wire slots width fuel callback user src : Nat} {e : PooledEntry.Input} {ticks : UInt32}
+    (host : ReleaseMachine.Host)
+    (hit : Link.AtPC text domain s fuel (inputBase+110) w m)
+    (frame : Input.PooledStack domain base r m) (fixed : Input.Fixed base (args r) w)
+    (valid : e.admissible ticks = true) (physical : w 8 = e.physical)
+    (auth : Input.AuthInput domain base (Input.declaredRegs w) m callback user wire
+      e.decoded.length ticks)
+    (outside : code.length ≤ callback)
+    (output : w 16 = Verifier.Pooled.frame r+4) (balance : w 15 = r 15)
+    (verifier : w 11 = r 11) (safe : r 15+4 ≤ base ∨ base+496 ≤ r 15)
+    (mapped : r 16 ≠ 0 → Mapped domain 20 (r 16))
+    (stream : Input.StreamSource domain base m (w 12) src e.stream)
+    (streamRoom : src + e.stream.length < 2^64)
+    (streamStack : e.stream.length ≠ 0 → Input.OutsideInput base src e.stream.length)
+    (streamWork : e.stream.length ≠ 0 → AwayFromWorkspace (w 10) slots width src e.stream.length)
+    (control : Input.AuthSpan domain base (w 6) (w 14) e.control m)
+    (annex : Input.AuthSpan domain base (w 7) (w 5) (e.annex.getD []) m)
+    (absent : e.annex = none → w 7 = 0)
+    (layout : Input.Layout domain base (w 10) wire slots width e.decoded dataAddress rodata m)
+    (workSafe : Input.OutsideOutput r (w 10) (workspaceSize slots width))
+    (callbacks : Compute.entry e.decoded.length ≤ ticks.toNat → ∀ pc, ports = some pc →
+      Input.CallbackTable domain base (w 10) slots width (r 11) m (pc.bindHost user host))
+    (supported : Compute.entry e.decoded.length ≤ ticks.toNat → SupportedMain ports width e.decoded ticks) :
+    let a := Input.authRAM m base w
+    Mapped domain 4 (r 15) ∧ (r 16 ≠ 0 → Mapped domain 20 (r 16)) ∧
+    CallbackData domain base wire w a e ∧
+    Input.ThroughAuth text domain s a w inputBase callback user wire e.decoded.length
+      (fun ok back => Link.ThroughFills text domain (fun cpu =>
+        PooledProgram ports user domain cpu r a base (w 10) slots width wire src e ticks ok host) back) := by
+  have checks := valid
+  simp only [PooledEntry.Input.admissible, Bool.and_eq_true, decide_eq_true_eq,
+    beq_iff_eq] at checks
+  obtain ⟨⟨⟨⟨⟨_, bound⟩, size⟩, head⟩, cap⟩, fits⟩ := checks
+  obtain ⟨access, tag⟩ := control.declared head
+  obtain ⟨next, live, _⟩ := input_auth_leaf.run verifier_image hit fixed
+    (control.length ▸ bound) (control.length ▸ size) access tag
+  have ratio : e.decoded.length ≤ 16 * Input.declaredRegs w 8 := by
+    change e.decoded.length ≤ 16 * w 8
+    rw [physical]
+    exact fits
+  have called := frame.authenticate next live auth outside cap ratio output balance safe stream layout
+  have same : Input.FrameWrites base (Input.authRAM m base w) m := Input.authRAM.keep.frame
+  have data := layout.keep same
+  refine ⟨by rw [← balance]; exact auth.mapped, mapped,
+    ⟨data.programSpan, control.keep same, annex.keep same, absent⟩, ?_⟩
+  obtain ⟨n, t, reached, request, resume⟩ := called
+  refine ⟨n, t, reached, ⟨request.link, request.context, request.program, request.length,
+    request.control, request.controlLen, request.annex, request.annexLen⟩, ?_⟩
+  intro ok back u ready ram sameRegs answer
+  have result := resume ok back u ready ram sameRegs answer
+  have env : Input.declaredRegs w 11 = r 11 := verifier
+  rw [env] at result
+  exact result.map fun _ run =>
+    pooled_program host valid data workSafe streamRoom streamStack streamWork run
+      (fun _ enough pc on => (callbacks enough pc on).keep same) (fun _ => supported)
+
+open Verifier.Pooled in
+/-- A failed control, tick cap or expansion check returns to the
+    pooled caller without invoking any service. Earlier item sizing
+    and the optional annex check have already succeeded. -/
+theorem pooled_invalid {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : RAM}
+    {base wire fuel callback user : Nat} {e : PooledEntry.Input} {ticks : UInt32}
+    (hit : Link.AtPC text domain s fuel (inputBase+110) w m)
+    (frame : Input.PooledStack domain base r m) (fixed : Input.Fixed base (args r) w)
+    (physical : w 8 = e.physical) (decoded : e.decoded.length ≤ 4000000)
+    (annex : e.annex.all (fun a => a.head? == some 0x50) = true)
+    (auth : Input.AuthInput domain base (Input.declaredRegs w) m callback user wire
+      e.decoded.length ticks)
+    (control : Input.AuthSpan domain base (w 6) (w 14) e.control m)
+    (invalid : e.admissible ticks = false) (services : PooledEntry.Services) :
+    PooledAnswer domain s r (PooledEntry.verifyInput e ticks services) := by
+  have none : PooledEntry.verifyInput e ticks services = none := by
+    simp [PooledEntry.verifyInput, invalid, guard]
+  rw [none]
+  apply denied
+  by_cases shape : w 14 ≤ 4097 ∧ w 14 % 32 = 1
+  · have present : 0 < e.control.length := by have := control.length; omega
+    have first := List.getElem?_eq_getElem present
+    have tag : readLE m 1 (w 6) = e.control[0].toNat := control.bytes 0 _ first
+    have access : Mapped domain 1 (w 6) := by
+      have := control.length
+      exact fun k lo hi => control.mapped k lo (by omega)
+    by_cases declared : readLE m 1 (w 6) = 0xdb
+    · obtain ⟨next, live, _⟩ := input_auth_leaf.run verifier_image hit fixed
+        shape.1 shape.2 access declared
+      apply frame.limit next live auth
+      rintro ⟨cap, ratio⟩
+      have len : e.control.length ≤ 4097 := control.length ▸ shape.1
+      have size : e.control.length % 32 = 1 := control.length ▸ shape.2
+      have head : e.control.head? = some 0xdb := by
+        have byte : e.control[0] = 0xdb := UInt8.toNat_inj.mp (tag.symm.trans declared)
+        rw [List.head?_eq_getElem?]
+        exact first.trans (congrArg some byte)
+      have small : e.physical ≤ 4000000 := by rw [← physical]; exact auth.physical
+      change e.decoded.length ≤ 16 * w 8 at ratio
+      rw [physical] at ratio
+      have allowed : e.admissible ticks = true := by
+        simp only [PooledEntry.Input.admissible, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+        exact ⟨⟨⟨⟨⟨⟨⟨small, decoded⟩, annex⟩, len⟩, size⟩, head⟩, cap⟩, ratio⟩
+      exact Bool.false_ne_true (invalid.symm.trans allowed)
+    exact frame.badControl hit fixed (.inr ⟨access, declared, auth.pool⟩)
+  exact frame.badControl hit fixed (.inl shape)
+
+open Verifier.Pooled in
+/-- Agreement from rs_verify_pooled. For a malformed witness the
+    result holds independently of host services. For a valid witness,
+    the callback observes the three selected spans and both replies
+    are related to the release interpreter under its storage contracts. -/
+def PooledPublic (ports : Option ServicePCs) (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
+    (base slots width : Nat) (refs : Input.Pointers)
+    (e : PooledEntry.Input) (ticks : UInt32)
+    (host : ReleaseMachine.Host) :=
+  Mapped domain 4 (r 15) ∧ (r 16 ≠ 0 → Mapped domain 20 (r 16)) ∧
+  if e.admissible ticks then
+    ∃ w a, Input.FrameWrites base a (initialized m r) ∧ Input.workspaceOK a (r 10) = true ∧
+      CallbackData domain base refs.wire w a e ∧
+      Input.ThroughAuth text domain s a w inputBase refs.callback refs.user refs.wire
+        e.decoded.length (fun ok back => Link.ThroughFills text domain (fun cpu =>
+          PooledProgram ports refs.user domain cpu r a base (r 10) slots width refs.wire refs.stream e ticks ok host) back)
+  else ∀ services, PooledAnswer domain s r (PooledEntry.verifyInput e ticks services)
+
+open Verifier.Pooled in
+/-- Memory and host contracts at the public pooled entry. An input that
+    fails initial admission needs neither a resident layout nor a service table. -/
+structure PooledABI (ports : Option ServicePCs) (domain : Nat → Prop) (s : Cpu)
+    (r : Registers) (m : RAM) (base slots width : Nat) (refs : Input.Pointers)
+    (e : PooledEntry.Input) (ticks : UInt32) (host : ReleaseMachine.Host) : Prop where
+  ready : Ready s r (ptr 5)
+  ram : Covers s m domain
+  bounds : Input.PooledBounds domain base r
+  input : Input.Witness domain base r m refs e.stream.length e.decoded.length
+      e.control e.annex ticks
+  sent : r 14 = e.transmittedLength
+  mapped : r 16 ≠ 0 → Mapped domain 20 (r 16)
+  outside : code.length ≤ refs.callback
+  prog : Input.OutsideOutput r refs.wire e.decoded.length
+  rom : Input.OutsideOutput r dataAddress rodata.length
+  work : Input.OutsideOutput r (r 10) (workspaceSize slots width)
+  space : e.admissible ticks = true →
+      Input.Layout domain base (r 10) refs.wire slots width e.decoded dataAddress rodata m
+  streamMemory : e.admissible ticks = true →
+      StreamPayload domain m refs.stream e.stream ∧ refs.stream + e.stream.length < 2^64 ∧
+      (e.stream.length ≠ 0 → Input.OutsideInput base refs.stream e.stream.length ∧
+        Input.OutsideOutput r refs.stream e.stream.length ∧
+        AwayFromWorkspace (r 10) slots width refs.stream e.stream.length)
+  callbacks : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
+      ∀ pc, ports = some pc →
+        Input.CallbackTable domain base (r 10) slots width (r 11) m (pc.bindHost refs.user host) ∧
+        Input.OutsideOutput r (r 11) 72
+
+open Verifier.Pooled in
+/-- Run the linked verifier from the public ABI. Size, annex, leaf,
+    tick and expansion failures require no preflight or interpreter
+    hypothesis. Only admissible inputs require the stream payload.
+    For an empty payload the stream has no separation constraints. -/
+theorem pooled_public {ports : Option ServicePCs} {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM}
+    {base slots width : Nat} {refs : Input.Pointers} {e : PooledEntry.Input} {ticks : UInt32}
+    {host : ReleaseMachine.Host}
+    (abi : PooledABI ports domain s r m base slots width refs e ticks host)
+    (supported : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
+      SupportedMain ports width e.decoded ticks) :
+    PooledPublic ports domain s r m base slots width refs e ticks host := by
+  obtain ⟨ready, ram, bounds, input, sent, mapped, outside, prog, rom, work, space,
+    streamMemory, callbacks⟩ := abi
+  have price : Input.physical e.stream.length (r 14) e.control.length e.annex = e.physical := by
+    rw [sent]
+    rfl
+  refine ⟨input.pool, mapped, ?_⟩
+  by_cases sizes : 1 + Input.itemSize e.stream.length ≤ 4000000 ∧
+      e.decoded.length ≤ 4000000 ∧ r 14 ≤ 4000000
+  case neg =>
+    have rejected := bounds.badSizes ready ram input sizes
+    have invalid : e.admissible ticks = false := by
+      apply Bool.eq_false_iff.mpr
+      intro valid
+      simp only [PooledEntry.Input.admissible, Bool.and_eq_true, decide_eq_true_eq] at valid
+      obtain ⟨⟨⟨⟨⟨⟨⟨small, decoded⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := valid
+      change e.physical ≤ 4000000 at small
+      rw [← price, Input.physical] at small
+      have := Input.itemSize.bounds (r 14)
+      exact sizes ⟨by omega, decoded, by omega⟩
+    rw [if_neg (by simp [invalid])]
+    intro services
+    simp only [PooledEntry.verifyInput, invalid, guard, Bool.false_eq_true, ↓reduceIte]
+    exact denied rejected
+  obtain ⟨streamFits, decoded, transmitted⟩ := sizes
+  have run := bounds.witness ready ram input streamFits decoded transmitted
+  dsimp only at run
+  rw [price] at run
+  split at run
+  · rename_i checked
+    obtain ⟨w, a, same, site⟩ := run
+    obtain ⟨_, hit⟩ := site.hit
+    have data := input.keep bounds.top same
+    have auth := data.auth site bounds.call.provided checked.1
+    have control : Input.AuthSpan domain base (w 6) (w 14) e.control a := by
+      rw [site.control, site.size]
+      exact data.leaf
+    split
+    · rename_i valid
+      have stack := data.balanceSafe.stack
+      obtain ⟨payload, streamRoom, separated⟩ := streamMemory valid
+      have stable (live : e.stream.length ≠ 0) : Input.StableInput r base refs.stream e.stream.length := by
+        obtain ⟨outsideInput, output, workspace⟩ := separated live
+        have := (space valid).headerSize
+        unfold Input.OutsideInput at outsideInput
+        unfold AwayFromWorkspace at workspace
+        exact ⟨by omega, output, by omega⟩
+      have stream : Input.StreamSource domain base a (w 12) refs.stream e.stream := by
+        rw [site.items]
+        exact input.streamSource payload stable bounds.top same
+      have annex : Input.AuthSpan domain base (w 7) (w 5) (e.annex.getD []) a := by
+        rw [site.annex, site.annexLen]
+        exact data.payload
+      have absent (none : e.annex = Option.none) : w 7 = 0 := by
+        have extra := data.extra
+        rw [none] at extra
+        exact site.annex.trans extra.2
+      have layout := (space valid).initialize bounds.top prog rom work.cells.header
+      have live := layout.keep same
+      have current : Input.Layout domain base (w 10) refs.wire slots width e.decoded
+          dataAddress rodata a := by rw [site.workspace]; exact live
+      have installed (enough : Compute.entry e.decoded.length ≤ ticks.toNat)
+          (pc : ServicePCs) (on : ports = some pc) :
+          Input.CallbackTable domain base (w 10) slots width (r 11) a (pc.bindHost refs.user host) := by
+        rw [site.workspace]
+        obtain ⟨table, away⟩ := callbacks valid enough pc on
+        exact (table.initialize bounds.top away).keep same
+      obtain ⟨_, _, spans, called⟩ := pooled_control host hit site.frame site.fixed valid
+        site.sum auth outside site.output site.pool site.verifier (by omega) mapped stream streamRoom
+        (fun live => (separated live).1)
+        (fun live => by rw [site.workspace]; exact (separated live).2.2)
+        control annex absent current (by rw [site.workspace]; exact work) installed (supported valid)
+      have changed : Input.FrameWrites base (Input.authRAM a base w) (initialized m r) :=
+        Input.AuthWrites.frame Input.authRAM.keep |>.trans same
+      have clear := (layout.status changed).trans (Input.initialized_ok m input.workspace)
+      rw [site.workspace] at called
+      exact ⟨w, _, changed, clear, spans, called⟩
+    rename_i invalid
+    exact pooled_invalid hit site.frame site.fixed site.sum decoded checked.2 auth control
+      (Bool.eq_false_iff.mpr invalid)
+  rename_i failed
+  have invalid : e.admissible ticks = false := by
+    apply Bool.eq_false_iff.mpr
+    intro valid
+    simp only [PooledEntry.Input.admissible, Bool.and_eq_true, decide_eq_true_eq] at valid
+    obtain ⟨⟨⟨⟨⟨⟨⟨small, _⟩, tag⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := valid
+    exact failed ⟨small, tag⟩
+  rw [if_neg (by simp [invalid])]
+  intro services
+  simp only [PooledEntry.verifyInput, invalid, guard, Bool.false_eq_true, ↓reduceIte]
+  exact denied run
+
+private theorem PooledExecution.delivers {domain : Nat → Prop} {s : Cpu}
+    {r w : Registers} {m : RAM} {base p slots width wire callback owner src len : Nat}
+    {program : List UInt8} {entry : PooledEntry.Receipt} {answer : Option PooledEntry.Receipt}
+    {ok : Bool} {svc : Option Link.Services} {goal : Cpu → Prop}
+    (run : PooledExecution svc domain s r w m base p slots width src len program entry answer)
+    (stack : w 2 = base) (machine : w 10 = base+64) (arg : w 11 = wire) (room : inputStackDepth ≤ base)
+    (available : ∀ dir, preflightDecision program ⟨entry.spent, entry.remaining⟩ = .inr dir →
+      ∀ zero, backing dir slots width = .allocate zero →
+        Input.Storage domain r base p slots width wire program.length owner (storageBytes dir) ∧
+        BorrowedInputs svc (r 11) src len (storageBytes dir) owner)
+    (finish : ∀ cpu, PooledAnswer domain cpu r answer →
+      Input.Delivers domain callback ok owner svc cpu goal) :
+    Input.Delivers domain callback ok owner svc s goal := by
+  apply Input.Delivers.fills run
+  rintro cpu ⟨a, _, paths⟩
+  cases scan : preflightDecision program ⟨entry.spent, entry.remaining⟩ with
+  | inl verdict =>
+    rw [scan] at paths
+    exact finish cpu paths
+  | inr dir =>
+    rw [scan] at paths
+    apply Input.Delivers.storage paths (available dir scan) stack machine arg room
+    intro state addr valid done
+    obtain ⟨_, _, z, hit, ptrArg, link, resume⟩ := done
+    obtain ⟨back, t, ready, ram, abi, _⟩ := hit.hostReturn z (p := 0) (by decide)
+    apply Input.Delivers.call hit (.free link (by rw [ptrArg]; exact valid)) ready ram abi
+    rw [link] at ready
+    exact finish back (resume back t z ready ram abi (fun _ _ _ => rfl)
+      (fun _ _ _ => rfl) ⟨fun _ _ _ _ => rfl, fun _ _ _ _ => rfl⟩ (fun _ _ _ _ => rfl))
+
+/-- For either authentication result, exhibit a connected execution
+    through all host returns. Only a reached allocation needs backing.
+    This chooses successful storage and cleanup, with no external
+    workspace provider. The universal proof also covers a null reply. -/
+theorem PooledPublic.execute {ports : Option ServicePCs} {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM}
+    {base slots width : Nat} {refs : Input.Pointers} {e : PooledEntry.Input} {ticks : UInt32}
+    {host : ReleaseMachine.Host}
+    (run : PooledPublic ports domain s r m base slots width refs e ticks host)
+    (ok : Bool) (owner : Nat)
+    (available : e.admissible ticks = true → ok = true →
+      ∀ entry, PooledEntry.atEntry e.decoded.length ticks = some entry →
+      ∀ dir, preflightDecision e.decoded ⟨entry.spent, entry.remaining⟩ = .inr dir →
+      ∀ zero, backing dir slots width = .allocate zero →
+        Input.Storage domain r base (r 10) slots width refs.wire e.decoded.length owner
+          (storageBytes dir) ∧ BorrowedInputs (serviceCalls ports refs.user host) (r 11)
+            refs.stream e.stream.length (storageBytes dir) owner) :
+    let svc := ReleaseInterpreter.bodyServices ReleaseInterpreter.run host (fun _ _ _ => ok) true
+    let expected := PooledEntry.pooled e ticks svc
+    ∃ t regs a, Input.Execution domain refs.callback ok owner (serviceCalls ports refs.user host) s t ∧
+      Ready t regs (BitVec.ofNat 64 (r 1)) ∧ Preserved r regs ∧
+      regs 10 = expected.ok.toNat ∧ Covers t a domain ∧
+      readLE a 4 (r 15) = expected.balance.toNat ∧
+      (r 16 ≠ 0 → readReceipt a (r 16) = expected.result) := by
+  let svc := ReleaseInterpreter.bodyServices ReleaseInterpreter.run host (fun _ _ _ => ok) true
+  let expected := PooledEntry.pooled e ticks svc
+  let goal := fun t => ∃ regs a, Ready t regs (BitVec.ofNat 64 (r 1)) ∧ Preserved r regs ∧
+    regs 10 = expected.ok.toNat ∧ Covers t a domain ∧ readLE a 4 (r 15) = expected.balance.toNat ∧
+      (r 16 ≠ 0 → readReceipt a (r 16) = expected.result)
+  have finish (cpu : Cpu) (out : PooledAnswer domain cpu r (PooledEntry.verifyInput e ticks svc)) :
+      Input.Delivers domain refs.callback ok owner (serviceCalls ports refs.user host) cpu goal := by
+    obtain ⟨_, t, regs, a, steps, data⟩ := out.observation
+    exact ⟨t, .done steps, regs, a, data⟩
+  suffices Input.Delivers domain refs.callback ok owner (serviceCalls ports refs.user host) s goal by
+    obtain ⟨t, steps, regs, a, data⟩ := this
+    exact ⟨t, regs, a, steps, data⟩
+  obtain ⟨_, _, gate⟩ := run
+  split at gate
+  case isFalse => exact finish s (gate svc)
+  rename_i valid
+  obtain ⟨_, _, _, clear, _, request⟩ := gate
+  apply Input.Delivers.auth request
+  intro back fills
+  apply Input.Delivers.fills fills
+  intro cpu body
+  unfold PooledProgram at body
+  rw [clear] at body
+  split at body
+  · exact finish cpu body
+  rename_i entry paid
+  split at paid
+  case isFalse => contradiction
+  rename_i approved
+  obtain ⟨w, a, start, _, steps, _, _, stack, machine, arg, room, execute⟩ := body
+  obtain ⟨t, tail, data⟩ := execute.delivers stack machine arg room
+    (available valid approved entry paid) finish
+  exact ⟨t, tail.prepend steps, data⟩
+
+private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    SingleEffects ((ReleaseInterpreter.effects host).located dir) := by
+  refine ⟨releaseDispatch host dir, releaseReserved host dir, ?_, ?_, ?_⟩
+  · intro i ords pos b x st op
+    rcases op with rfl|rfl <;> rfl
+  · exact fun _ _ _ => ⟨rfl, rfl, rfl⟩
+  exact fun _ => ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩
+
+open ReleaseBatch in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem release_reserved_call {domain : Nat → Prop} {caller : Registers} {s : Cpu} {m : RAM}
+    {workspace pc slots width length pos cost n j : Nat}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
+    {program bs wire rest stream : Bytes} {b id arity : UInt8} {values : List Bytes}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program
+      dataAddress rodata work workspace)
+    (arena : ArenaSpace domain (dequeView caller) workspace slots width) (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (sep : WriteSeparation domain (dequeView caller) workspace width (caller 11) program.length
+      dataAddress rodata.length)
+    (space : PolicySpace domain (dequeView caller) (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,cost))
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (counters : StreamCounters (dequeView caller) m length pos) (remaining : length = pos + stream.length)
+    (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
+    (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
+    (read : readArgs dir.cursorBanks.length arity.toNat bs =
+      some (values.map Arg.literal, recordTail b rest))
+    (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width)
+    (selected : dir.routines[id.toNat]? = some wire)
+    (ops : ReservedList wire n) (suffix : ReservedList rest j)
+    (host : ReleaseMachine.Host) :
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, ReturnedCall text domain back (dequeView caller) caller pc a routineScanSite
+        workspace slots width program dir dataAddress rodata
+        (ReleaseInterpreter.run host program stream
+          work.remaining.toNat).isSome) s :=
+  deque_reserved_call entry ram input arena header apart sep space decision parsed base counters
+    remaining head kind funded inputs read capacity selected ops suffix ReleaseInterpreter.effects
+    host (releaseSingle _ _)
+
+/-! Connect the pooled entry to the original witness. The host supplies
+  the authenticated envelope, decoded program and execution-read check.
+  The linked verifier accounts for the original item length. -/
+namespace Transport
+
+open CSource
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+/-- The reply at the ABI callback after transport authentication. An unfunded
+    entry is rejected by the verifier itself. Plain and resident programs have
+    no schedule, so every funded entry on those paths gets a positive reply. -/
+def reply (host : ReleaseMachine.Host) (schedule : Option ByteArray)
+    (e : PooledEntry.Input) (ticks : UInt32) :=
+  match PooledEntry.atEntry e.decoded.length ticks with
+  | none => true
+  | some entry => ExecutionReads.permitted host schedule e entry
+
+theorem reply_none (host : ReleaseMachine.Host) (e : PooledEntry.Input) (ticks : UInt32) :
+    reply host none e ticks = true := by
+  unfold reply
+  split <;> rfl
+
+/-- The P2 check replays the modeled body. A failed read or a failed body
+    can reject at the callback. Either way the public receipt agrees. -/
+theorem pooled (host : ReleaseMachine.Host) (schedule : Option ByteArray)
+    (e : PooledEntry.Input) (ticks : UInt32) :
+    PooledEntry.pooled e ticks (ReleaseInterpreter.bodyServices ReleaseInterpreter.run host
+      (fun _ _ _ => reply host schedule e ticks) true) =
+    PooledEntry.pooled e ticks (ReleaseInterpreter.bodyServices (ExecutionReads.run schedule)
+      host (fun _ _ _ => true) true) := by
+  unfold PooledEntry.pooled
+  suffices PooledEntry.verifyInput e ticks
+      (ReleaseInterpreter.bodyServices ReleaseInterpreter.run host
+        (fun _ _ _ => reply host schedule e ticks) true) =
+      PooledEntry.verifyInput e ticks
+        (ReleaseInterpreter.bodyServices (ExecutionReads.run schedule)
+          host (fun _ _ _ => true) true) by rw [this]
+  cases check : e.admissible ticks with
+  | false => simp [PooledEntry.verifyInput, check, guard, failure]
+  | true =>
+    cases paid : PooledEntry.atEntry e.decoded.length ticks with
+    | none => simp [PooledEntry.verifyInput, check, guard, reply, paid, ReleaseInterpreter.bodyServices]
+    | some entry =>
+      have fields := ExecutionReads.permitted_eq host schedule e entry
+      cases allow : ExecutionReads.permitted host schedule e entry <;>
+        simp [PooledEntry.verifyInput, check, guard, failure, reply, paid,
+          ReleaseInterpreter.bodyServices, allow] at fields ⊢ <;> rw [fields]
+
+def host (tx : Host.Tx) (idx : UInt32) (spent : Host.Input) (resolved : ReleaseTransport.Input) :
+    ReleaseMachine.Host :=
+  let ctx := ReleaseHost.context tx idx spent resolved.envelope
+  { context := ctx, program := resolved.envelope.program,
+    schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
+
+/-- The selected program, stream and annex come from the authenticated
+    envelope. Only the second item's physical length is taken from the wire. -/
+def input (resolved : ReleaseTransport.Input) (item path : Bytes) : PooledEntry.Input :=
+  ⟨resolved.envelope.stream, resolved.envelope.program, item.length, 0xdb :: path,
+    resolved.envelope.annex⟩
+
+def wire (resolved : ReleaseTransport.Input) (item path : Bytes) :=
+  [resolved.envelope.stream, item, 0xdb :: path] ++ resolved.envelope.annex.toList
+
+private theorem compact (n : Nat) (fits : n ≤ 4000000) :
+    Input.itemSize n = (Host.compact n).length + n := by
+  unfold Input.itemSize Host.compact
+  (repeat' split) <;> simp only [Host.le, List.length_cons, List.length_map,
+    List.length_range] <;> omega
+
+private theorem physical (stream item control : Bytes) (annex : Option Bytes)
+    (bounded : Host.witnessSize ([stream,item,control] ++ annex.toList) ≤ 4000000) :
+    Input.physical stream.length item.length control.length annex =
+      Host.witnessSize ([stream,item,control] ++ annex.toList) := by
+  cases annex with
+  | none =>
+    change 1 + Input.itemSize stream.length + Input.itemSize item.length +
+      Input.itemSize control.length + 0 = Host.witnessSize [stream,item,control]
+    change Host.witnessSize [stream,item,control] ≤ 4000000 at bounded
+    simp only [Host.witnessSize, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at *
+    rw [compact stream.length (by omega), compact item.length (by omega),
+      compact control.length (by omega), show (Host.compact [stream,item,control].length).length = 1 from rfl]
+    omega
+  | some a =>
+    change 1 + Input.itemSize stream.length + Input.itemSize item.length +
+      Input.itemSize control.length + Input.itemSize a.length =
+        Host.witnessSize [stream,item,control,a]
+    change Host.witnessSize [stream,item,control,a] ≤ 4000000 at bounded
+    simp only [Host.witnessSize, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at *
+    rw [compact stream.length (by omega), compact item.length (by omega),
+      compact control.length (by omega), compact a.length (by omega),
+      show (Host.compact [stream,item,control,a].length).length = 1 from rfl]
+    omega
+
+/-- Transport authentication discharges all the pooled witness checks.
+    The caller's balance is the only remaining input to admissibility. -/
+theorem admitted {spent : Host.Input} {resolved : ReleaseTransport.Input} {witness : List Bytes}
+    (accepted : ReleaseTransport.authenticate ZstdTransport.decode spent.spent witness = some resolved) :
+    ∃ item path, witness = wire resolved item path ∧
+      (input resolved item path).physical = resolved.envelope.physical ∧
+      ∀ ticks, (input resolved item path).admissible ticks = true ↔ ticks.toNat ≤ 16000000 := by
+  obtain ⟨item,path,shape,annex,aligned,bound,size,small,cap,_,_,_,choice⟩ :=
+    ReleaseTransport.authenticate_valid accepted
+  change resolved.envelope.physical ≤ 4000000 at cap
+  let e := input resolved item path
+  have count : e.physical = resolved.envelope.physical := by
+    rw [size,shape]
+    exact physical resolved.envelope.stream item (0xdb :: path) resolved.envelope.annex
+      (by rw [← shape, ← size]; exact cap)
+  have decoded : e.decoded.length ≤ 4000000 ∧ e.decoded.length ≤ 16 * e.physical := by
+    change resolved.envelope.program.length ≤ 4000000 ∧
+      resolved.envelope.program.length ≤ 16 * e.physical
+    rw [count]
+    rcases choice with ⟨raw,_⟩ | ⟨_,result⟩
+    · rw [raw]; omega
+    rw [ZstdTransport.decode_eq] at result
+    obtain ⟨_,limit,ratio,_⟩ := ZstdTransport.spec_bounds result
+    exact ⟨limit,ratio⟩
+  have opt : e.annex.all (fun a => a.head? == some 0x50) = true := by
+    change resolved.envelope.annex.all _ = true
+    cases h : resolved.envelope.annex with
+    | none => rfl
+    | some a =>
+      have start := annex a (by simp [h])
+      simp [start]
+  refine ⟨item,path,shape,count,?_⟩
+  intro ticks
+  simp only [PooledEntry.Input.admissible, Bool.and_eq_true, decide_eq_true_eq]
+  have sizeOK : e.physical ≤ 4000000 := count ▸ cap
+  have n : e.control.length = path.length + 1 := rfl
+  constructor
+  · exact fun h => h.1.2
+  intro balance
+  exact ⟨⟨⟨⟨⟨⟨⟨sizeOK,decoded.1⟩,opt⟩,show e.control.length ≤ 4097 by omega⟩,
+    show (e.control.length % 32 == 1) = true from beq_iff_eq.mpr (by omega)⟩,rfl⟩,balance⟩,decoded.2⟩
+
+
+theorem verify {tx : Host.Tx} {idx : UInt32} {spent : Host.Input} {resolved : ReleaseTransport.Input}
+    {item path : Bytes} (ticks : UInt32)
+    (found : tx.inputs[idx.toNat]? = some spent)
+    (accepted : ReleaseTransport.authenticate ZstdTransport.decode spent.spent
+      (wire resolved item path) = some resolved) :
+    let h := host tx idx spent resolved
+    let e := input resolved item path
+    Scheduled.verify tx idx (wire resolved item path) ticks =
+      PooledEntry.pooled e ticks (ReleaseInterpreter.bodyServices ReleaseInterpreter.run h
+        (fun _ _ _ => reply h resolved.schedule e ticks) true) := by
+  dsimp only
+  rw [pooled]
+  unfold Scheduled.verify Scheduled.present
+  simp only [found, accepted, bind, Option.bind_some]
+  unfold wire input
+  cases resolved.envelope.annex <;> rfl
+
+/-- If the host cannot select an authenticated envelope there is no
+    linked verifier call. The public observation is the zero receipt. -/
+theorem rejected {tx : Host.Tx} {idx : UInt32} {witness : List Bytes} (ticks : UInt32)
+    (failed : (tx.inputs[idx.toNat]?.bind fun spent =>
+      ReleaseTransport.authenticate ZstdTransport.decode spent.spent witness) = none) :
+    Scheduled.verify tx idx witness ticks = ReleasePublic.zero := by
+  unfold Scheduled.verify Scheduled.present
+  cases found : tx.inputs[idx.toNat]? with
+  | none => rfl
+  | some spent =>
+    rw [found, Option.bind_some] at failed
+    simp only [bind, Option.bind_some, failed, Option.bind_none, Option.getD_none]
+
+end Transport
+
+/-- For every serialized witness, either selection fails on the host or
+    the selected input admits a Sail execution returning the scheduled
+    result. The caller supplies memory, service entry points and any
+    backing storage actually requested by the linked verifier. -/
+def ScheduledExecution (decoder : ZstdTransport.Decoder) (tx : Host.Tx) (idx : UInt32)
+    (witness : List Bytes) (ticks : UInt32) (expected : PooledEntry.Observation) : Prop :=
+    match tx.inputs[idx.toNat]? with
+    | none => expected = CSource.ReleasePublic.zero
+    | some spent =>
+      match ReleaseTransport.authenticate decoder spent.spent witness with
+      | none => expected = CSource.ReleasePublic.zero
+      | some resolved =>
+        ∃ item path, witness = Transport.wire resolved item path ∧
+          let e := Transport.input resolved item path
+          let host := Transport.host tx idx spent resolved
+          let ok := Transport.reply host resolved.schedule e ticks
+          e.physical = resolved.envelope.physical ∧
+          (e.admissible ticks = true ↔ ticks.toNat ≤ 16000000) ∧
+          ∀ {pc : ServicePCs} {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM}
+            {base slots : Nat} {refs : Input.Pointers},
+          PooledABI (some pc) domain s r m base slots 520 refs e ticks host →
+          ∀ owner : Nat,
+          (e.admissible ticks = true → ok = true →
+            ∀ entry, PooledEntry.atEntry e.decoded.length ticks = some entry →
+            ∀ dir, preflightDecision e.decoded ⟨entry.spent, entry.remaining⟩ = .inr dir →
+            ∀ zero, backing dir slots 520 = .allocate zero →
+              Input.Storage domain r base (r 10) slots 520 refs.wire e.decoded.length owner
+                (storageBytes dir) ∧
+              BorrowedInputs (serviceCalls (some pc) refs.user host) (r 11)
+                refs.stream e.stream.length (storageBytes dir) owner) →
+          ∃ t regs a,
+            Input.Execution domain refs.callback ok owner (serviceCalls (some pc) refs.user host) s t ∧
+            Ready t regs (BitVec.ofNat 64 (r 1)) ∧ Preserved r regs ∧
+            regs 10 = expected.ok.toNat ∧ Covers t a domain ∧
+            readLE a 4 (r 15) = expected.balance.toNat ∧
+            (r 16 ≠ 0 → readReceipt a (r 16) = expected.result)
+
+theorem scheduled_public (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :
+    ScheduledExecution ZstdTransport.decode tx idx witness ticks (Scheduled.verify tx idx witness ticks) := by
+  unfold ScheduledExecution
+  cases found : tx.inputs[idx.toNat]? with
+  | none => exact Transport.rejected ticks (by rw [found]; rfl)
+  | some spent =>
+    dsimp only
+    cases selected : ReleaseTransport.authenticate ZstdTransport.decode spent.spent witness with
+    | none => exact Transport.rejected ticks (by rw [found, Option.bind_some]; exact selected)
+    | some resolved =>
+      dsimp only
+      obtain ⟨item, path, rfl, size, valid⟩ := Transport.admitted selected
+      refine ⟨item, path, rfl, size, valid ticks, ?_⟩
+      intro pc domain s r m base slots refs abi owner available
+      rw [Transport.verify ticks found selected]
+      exact (pooled_public abi (fun _ _ => SupportedMain.ofServices)).execute _ owner available
+
+/-- Use the modeled C decoder entries, with arbitrary initial slot
+    contents, and compare with the source-level receipt. Only the
+    verifier runs as linked Sail instructions in this theorem. -/
+theorem scheduled_source (env : CSource.ReleaseVerifier.Environment)
+    (available : env.workspace.available) (initial : FourHNative.Memory)
+    (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :
+    ScheduledExecution (ZstdTransport.native initial) tx idx witness ticks
+      (Scheduled.source env initial tx idx witness ticks) := by
+  rw [Scheduled.source_eq env available, ZstdTransport.native_eq, ← ZstdTransport.decode_eq]
+  exact scheduled_public tx idx witness ticks
+
+end
+
+#print axioms releaseConstant
+#print axioms releaseNot
+#print axioms releaseSize
+#print axioms releasePair
+#print axioms releaseBytes
+#print axioms releaseArith
+#print axioms releaseProduct
+#print axioms releaseSlice
+#print axioms releaseDigits
+#print axioms releaseRead
+#print axioms releaseArg
+#print axioms releaseLoad
+#print axioms releasePack
+#print axioms releaseTimelock
+#print axioms releaseCurve
+#print axioms releaseSchnorr
+#print axioms releaseServiceSteps
+#print axioms releaseReduction
+#print axioms releaseRecords
+#print axioms releaseBank
+#print axioms releaseVerifyEqual
+#print axioms releaseJoinBits
+#print axioms releaseJoin
+#print axioms releaseHash
+#print axioms releaseChain
+#print axioms releaseSighash
+#print axioms releasePath
+#print axioms release_receipt
+#print axioms PooledAnswer.observation
+#print axioms SupportedMain.ofBytes
+#print axioms SupportedMain.ofServices
+#print axioms pooled_after_deque
+#print axioms pooled_source_return
+#print axioms pooled_sources
+#print axioms pooled_public
+#print axioms PooledPublic.execute
+#print axioms Transport.verify
+#print axioms Transport.admitted
+#print axioms scheduled_public
+#print axioms scheduled_source
+#print axioms pooled_invalid
+#print axioms pooled_control
+#print axioms pooled_program
+#print axioms release_sources
+#print axioms release_metered
+#print axioms release_reserved_call
+#print axioms release_reserved
+#print axioms release_short_call
+#print axioms release_first_literals
+#print axioms release_literals
+#print axioms deque_run
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof

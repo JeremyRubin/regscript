@@ -1,0 +1,26 @@
+import VerifierLeaf
+import ExecBaseByteCode
+
+/-! Verify the READ, DIGITS and SIGHASH byte calls and the
+  branches which handle a missing operand in the release image. -/
+namespace RegScript.RV64.SailProof
+
+open Verifier
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+
+theorem base_op_byte : BaseOp.ByteCode code 5192 3216 := by
+  constructor
+  · exact ⟨fun _ _ => rfl, by decide +kernel⟩
+  · exact ⟨fun _ _ => rfl, by decide +kernel⟩
+  · exact ⟨fun _ _ => rfl, by decide +kernel⟩
+  · intro op w; rfl
+  · intro op w; rfl
+  · intro w; rfl
+  · intro w; rfl
+  · intro op w; rfl
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof

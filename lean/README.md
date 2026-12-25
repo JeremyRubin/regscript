@@ -122,6 +122,7 @@ handwritten interpretation. The following paths are relative to
 | `Public/` transactions | [Ordered execution](RegScript/CSource/Public/Pool.lean) and [reservation through destruction](RegScript/CSource/Public/Settlement.lean) |
 | `Witness/` | [Sizing](RegScript/CSource/Witness/Start.lean), [leaf checks and authentication](RegScript/CSource/Witness/Authenticate.lean) |
 | `Declared/` | [Funding and deque arguments](RegScript/CSource/Declared/Run.lean), [result stores and return](RegScript/CSource/Declared/Return.lean) |
+| `Verifier/` | [Linked image](RegScript/RV/Verifier/Code.lean), [entry gates](RegScript/RV/Verifier/Entry.lean), [packed ID decision](RegScript/RV/Verifier/BatchId.lean) and [Sail execution](sail/README.md) |
 | `Reserve/` | [Transaction input checks and settlement](RegScript/CSource/Reserve/Entry.lean), [standalone call](RegScript/CSource/Reserve/Single.lean), [authenticated records](RegScript/CSource/Reserve/Transaction.lean) |
 | `Directory/` | [Header reader](RegScript/CSource/Directory/Reader.lean), [bank table](RegScript/CSource/Directory/BankTable.lean), [placement](RegScript/CSource/Directory/Placement.lean), [routine lengths](RegScript/CSource/Directory/Lengths.lean) and [alias copies](RegScript/CSource/Directory/Definitions.lean) |
 | `Directory/` wrapper | [Call arguments](RegScript/CSource/Directory/Start.lean), [recovered plan](RegScript/CSource/Directory/Plan.lean), [walk decisions](RegScript/CSource/Directory/Control.lean), [storage choices](RegScript/CSource/Directory/Storage.lean) and [arithmetic bounds](RegScript/CSource/Directory/Bounds.lean) |
@@ -240,12 +241,13 @@ proves the scanner cannot emit an ordinary operation for any of them.
 
 Start with the [release inventory](RegScript/RVProofs.lean) for the
 theorems required by the build. Under `RegScript/RV/` each directory
-groups the proofs for one linked helper. The shared instruction model
+groups the proofs for a linked image or operation. The shared instruction model
 and the [linked execution rules](RegScript/RVLinked.lean) live in
 `RegScript/`.
 
 | Directory | Entry point for review |
 | --- | --- |
+| `Verifier/` | [Linked image](RegScript/RV/Verifier/Code.lean), [entry gates](RegScript/RV/Verifier/Entry.lean), [packed ID decision](RegScript/RV/Verifier/BatchId.lean) and [Sail execution](sail/README.md) |
 | `Reserve/` | [Check transaction reservation arguments](RegScript/RV/Reserve/Entry.lean), [select one item](RegScript/RV/Reserve/Item.lean), [advance](RegScript/RV/Reserve/Add.lean) and [return](RegScript/RV/Reserve/Return.lean) |
 | `Tree/` | [Read the Huffman weight header](RegScript/RV/Tree/Header.lean) and [unpack one direct weight](RegScript/RV/Tree/Nibble.lean) |
 | `Load/` | [Check all header widths](RegScript/RV/Load/Width.lean), [load flat sections](RegScript/RV/Load/Parsed.lean), [dispatch Huffman sections](RegScript/RV/Load/CodedInput.lean), [reject missing trees](RegScript/RV/Load/Tree.lean), [load four reused streams](RegScript/RV/Load/FourReuse.lean) and [follow raw, repeated and reused literals through paged emission](RegScript/RV/Load/Emit.lean) |
@@ -282,7 +284,8 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
-| Linked RV64 helpers | [36 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. The host supplies `memcpy`, `memset` and the visitor. [Sail checks](sail/README.md) cover individual instruction cases. |
+| Linked RV64 verifier | [11,293 instruction words](PROOF_TRUST.md#linked-rv64-verifier) with Sail fetch and conditional simulation. Execution proofs cover initial argument failures, readers, batch ID dispatch and scan-mode arity selection. |
+| Linked RV64 helpers | [35 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. The host supplies `memcpy`, `memset` and the visitor. [Sail checks](sail/README.md) also cover the ten leaves without data accesses. |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
 | Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
 | Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Imported function](RegScript/CSource/Reserve/Entry.lean) · [Arithmetic](RegScript/Admission.lean) |
@@ -1022,7 +1025,8 @@ builds with Lean and a host C11 Clang toolchain.
 
 ### Checking the linked RV64 helpers
 
-The release build checks all 36 [linked entries](PROOF_TRUST.md#linked-rv64-helpers)
+The release build checks the [35 helper images](PROOF_TRUST.md#linked-rv64-helpers)
+and the [linked verifier](PROOF_TRUST.md#linked-rv64-verifier)
 without a cross compiler. To reproduce the [first two images](RegScript/RVImage.lean),
 [additional leaves](RegScript/RVLeaves.lean) and
 [callers with their callees](RegScript/RVLinkedImages.lean) from the committed C,
@@ -1050,8 +1054,8 @@ check that altered instructions break the expected proofs.
 
 CI also runs `python3 -B sail/check.py` in a separate job.
 The [Sail checks](sail/README.md) build pinned external Lean sources
-and compare arithmetic, branch and jump operations after decoding.
-They also re-encode every decoded word through Sail's encoder.
+and compare decoding, encoding and execution on the RV64IM profile.
+See the [path inventory](PROOF_TRUST.md#linked-rv64-verifier) for coverage.
 The first run needs network access.
 
 ### Generating the verifier and compact decoder

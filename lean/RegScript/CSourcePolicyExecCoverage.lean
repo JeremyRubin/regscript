@@ -113,7 +113,7 @@ private theorem load {args tail : Bytes}
               · exact .load .p521
 
 private def fixedKinds : List UInt8 := [
-  1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,
+  1,2,4,5,6,7,8,9,10,11,12,13,14,15,
   17,18,19,21,22,23,24,25,26,28,29,30,31,32,36,37,38,39,40,41]
 
 private theorem lengths_one {args : Bytes} (h : args.length = 1) : ∃ a, args = [a] := by
@@ -153,7 +153,7 @@ private theorem fixed {dst : Nat} {kind : UInt8} {args tail : Bytes}
   have arity : args.length = (CPolicyFrame.format kind).toNat := by
     simpa only [List.length_cons, Nat.add_one_inj] using fixedLength h
   simp only [fixedKinds, List.mem_cons, List.not_mem_nil, or_false] at selected
-  rcases selected with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+  rcases selected with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals try (have z := zero (by decide); subst dst)

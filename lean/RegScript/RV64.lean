@@ -48,7 +48,13 @@ def sltu (x y : Nat) := if x < y then 1 else 0
 def addw (x y : Nat) := sx 32 ((x + y) % 2^32)
 def sllw (x y : Nat) := sx 32 (slli x (y % 32) % 2^32)
 def mul (x y : Nat) := (x * y) % 2^64
+def mulhu (x y : Nat) := x * y / 2^64
 def divu (x y : Nat) := if y = 0 then 2^64-1 else x / y
+
+/-- DIVUW tests the low 32 bits of the divisor and sign-extends even
+an unsigned quotient, including the all-ones result for zero. -/
+def divuw (x y : Nat) :=
+  sx 32 (if y % 2^32 = 0 then 2^32-1 else (x % 2^32) / (y % 2^32))
 
 def auipc (pc imm : Nat) := add pc imm
 def jalrTarget (base imm : Nat) := add base imm &&& (2^64-2)
@@ -65,6 +71,7 @@ inductive Op where
   | lui | srli | srai | xori | ori | sltiu | addiw | slliw
   | sub | sll | sltu | xor | srl | and | addw | sllw | mul | divu
   | addi | slli | andi | srliw | add | or | subw | srlw
+  | slt | slti | mulhu | divuw
   | auipc | jal | jalr | illegal
   deriving DecidableEq
 
@@ -121,6 +128,7 @@ private def decodeCore (linked : Bool) (pc w : Nat) : Insn :=
     | 0x03, 4 => .mk .lbu d a imm
     | 0x13, 0 => .mk .addi d a imm
     | 0x13, 1 => if bits w 26 6 = 0 then .mk .slli d a (bits w 20 6) else bad
+    | 0x13, 2 => .mk .slti d a imm
     | 0x13, 3 => .mk .sltiu d a imm
     | 0x13, 4 => .mk .xori d a imm
     | 0x13, 5 => match bits w 26 6 with
@@ -135,7 +143,9 @@ private def decodeCore (linked : Bool) (pc w : Nat) : Insn :=
     | 0x33, 0 => match top with
       | 0 => .mk .add d a b | 1 => .mk .mul d a b | 32 => .mk .sub d a b | _ => bad
     | 0x33, 1 => if top = 0 then .mk .sll d a b else bad
-    | 0x33, 3 => if top = 0 then .mk .sltu d a b else bad
+    | 0x33, 2 => if top = 0 then .mk .slt d a b else bad
+    | 0x33, 3 => match top with
+      | 0 => .mk .sltu d a b | 1 => .mk .mulhu d a b | _ => bad
     | 0x33, 4 => if top = 0 then .mk .xor d a b else bad
     | 0x33, 5 => match top with
       | 0 => .mk .srl d a b | 1 => .mk .divu d a b | _ => bad
@@ -144,7 +154,8 @@ private def decodeCore (linked : Bool) (pc w : Nat) : Insn :=
     | 0x3b, 0 => match top with
       | 0 => .mk .addw d a b | 32 => .mk .subw d a b | _ => bad
     | 0x3b, 1 => if top = 0 then .mk .sllw d a b else bad
-    | 0x3b, 5 => if top = 0 then .mk .srlw d a b else bad
+    | 0x3b, 5 => match top with
+      | 0 => .mk .srlw d a b | 1 => .mk .divuw d a b | _ => bad
     | _, _ => bad
 
 def decode := decodeCore false
@@ -186,7 +197,9 @@ structure Alu where
   leftWord : Nat → Nat → Nat
   addWord : Nat → Nat → Nat
   mul : Nat → Nat → Nat
+  mulHigh : Nat → Nat → Nat
   divide : Nat → Nat → Nat
+  divideWord : Nat → Nat → Nat
   byte : Nat → Nat
   half : Nat → Nat
 
@@ -207,7 +220,9 @@ def rv : Alu where
   leftWord := sllw
   addWord := addw
   mul := mul
+  mulHigh := mulhu
   divide := divu
+  divideWord := divuw
   byte := (· % 256)
   half := (· % 65536)
 
@@ -242,11 +257,13 @@ def step (m : Alu) (ins : Insn) (pc : Nat) (r : Registers) (next : Nat → Regis
   | .srai => assign (srai x b)
   | .xori => assign (m.xor x b)
   | .ori => assign (m.join x b)
+  | .slti => assign (m.ltU (m.signedKey x) (m.signedKey b))
   | .sltiu => assign (m.ltU x b)
   | .addiw => assign (m.addWord x b)
   | .slliw => assign (m.leftWord x b)
   | .sub => assign (m.minus x y)
   | .sll => assign (m.left x (y % 64))
+  | .slt => assign (m.ltU (m.signedKey x) (m.signedKey y))
   | .sltu => assign (m.ltU x y)
   | .xor => assign (m.xor x y)
   | .srl => assign (m.right x (y % 64))
@@ -254,7 +271,9 @@ def step (m : Alu) (ins : Insn) (pc : Nat) (r : Registers) (next : Nat → Regis
   | .addw => assign (m.addWord x y)
   | .sllw => assign (m.leftWord x y)
   | .mul => assign (m.mul x y)
+  | .mulhu => assign (m.mulHigh x y)
   | .divu => assign (m.divide x y)
+  | .divuw => assign (m.divideWord x y)
   | .addi => assign (m.plus x b)
   | .slli => assign (m.left x b)
   | .andi => assign (m.mask x b)

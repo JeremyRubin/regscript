@@ -117,7 +117,7 @@ static unsigned policy_hash_work(Lengths *lengths, const Deques *banks, unsigned
     case P_ADD: case P_SUB: case P_SIZE: case P_DEPTH: case P_LOAD32: case P_LOADCOMPACT:
     case P_UNPACK: bytes = 8; break;
     case P_PACK: case P_PACKCOMPACT: bytes = 9; break;
-    case P_TRUTH: case P_NOT: case P_EQUAL: case P_LT: case P_NUMEQUAL: case P_BOOLAND:
+    case P_NOT: case P_EQUAL: case P_LT: case P_NUMEQUAL: case P_BOOLAND:
     case P_BOOLOR: case P_BIP340SCHNORR: bytes = 1; break;
     case P_TAKE: case P_PEEK: bytes = bank_width(banks, 0); break;
     case P_FROMALT: bytes = bank_width(banks, 1); break;

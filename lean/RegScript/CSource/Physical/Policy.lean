@@ -159,8 +159,7 @@ private def finishTest (dst : Nat) : PolicyInline.Result → ReleaseMachine.Op U
 
 private def test (ord : Option Nat) (op : UInt8) (dst : Nat) (a : Bytes) :
     Action ctx (if ReleaseRoute.Test.verify.matchesKind op then guard (TruthValue.packed a)
-      else ReleaseMachine.write dst (ReleaseWords.predicate (if ReleaseRoute.Test.negate.matchesKind op
-        then !(TruthValue.packed a) else TruthValue.packed a))) := by
+      else ReleaseMachine.write dst (ReleaseWords.predicate (!(TruthValue.packed a)))) := by
   have action := evaluated (ctx := ctx) (k := finishTest dst)
     (PolicyInline.test op a) (PolicyInline.test_eq op a) fun
       | .verify _ => guardAction _

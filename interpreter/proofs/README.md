@@ -19,6 +19,11 @@ in both verifiers.
 [Reviewing the C to Lean correspondence](../../lean/PROOF_TRUST.md) ·
 [Native checks](../README.md#building-and-testing)
 
+Policy kind `0x03` is unassigned and triggers structural SUCCESS.
+The historical scalar suite below predates the removal of TRUTH.
+The packed leaf treats any nonzero byte as true. The flat leaf keeps
+Bitcoin’s negative-zero rule for NOT, VERIFY, BOOLAND and BOOLOR.
+
 The flat-leaf checks compare operands, stack state, and instruction
 headers against the earlier interpreter model. They set the machine’s
 memory context to null. The wrapper check covers the flat leaf and invalid

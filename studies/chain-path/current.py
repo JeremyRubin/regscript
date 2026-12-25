@@ -48,7 +48,7 @@ def compile_program(key, *, lower_chain=False, lower_path=False, midstate=False,
             return emit(8, dst, r.SEED, 16, len(sources), *sources)
         return digest(dst, 16, *sources)
 
-    start = (_metadata(key, True, True, opening="witness")
+    start = (_metadata(key, True)
              + emit(Op.READ, r.R, 16) + emit(Op.SIGHASH, r.SIGHASH, 0)
              + digest(r.INNER, 32, r.R, r.SEED, r.PUBLIC_ROOT, r.HEADER, r.SIGHASH)
              + digest(r.DIGEST, 30, r.R, r.SEED, r.INNER, zeros(4))
@@ -136,8 +136,8 @@ def compile_program(key, *, lower_chain=False, lower_path=False, midstate=False,
         wots += emit(Op.JOIN_BITS, r.SIGHASH, i, r.METADATA, 32, 8)
         for count in (8, 4, 2, 1):
             wots += (policy_op(PolicyOp.AND, r.INNER, r.METADATA, byte(count))
-                     + policy_op(PolicyOp.TRUTH, r.INNER, r.INNER)
-                     + policy_if(r.INNER, b"", static_repeat(count, count_and_hash)
+                     + policy_op(PolicyOp.NOT, r.INNER, r.INNER)
+                     + policy_if(r.INNER, static_repeat(count, count_and_hash)
                                  if count > 1 else count_and_hash))
         wots += move(STACK_DEST, r.R)
     layer += (static_repeat(35, wots)

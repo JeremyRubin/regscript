@@ -108,8 +108,8 @@ class CustomVMTests(unittest.TestCase):
         args = policy_const(2, bytes((0, 1))) + policy_const(3, bytes(32))
         check = policy_op(PolicyOp.BIP340SCHNORR, 1, byte(0), 2, 3)
         verify_second = check + expected(1, b"\x01")
-        loop = static_repeat(2, policy_op(PolicyOp.TRUTH, 4, ITERATION),
-                             policy_if(4, verify_second, load + second))
+        loop = static_repeat(2, policy_op(PolicyOp.NOT, 4, ITERATION),
+                             policy_if(4, load + second, verify_second))
         code = args + load + first + check + expected(1, b"") + loop + verify_second
         self.assertFalse(_scan_success(code, 0, len(code)))
         self.assertGreater(execute(code, annex=b"\x50" + bytes(150)).decoded_positions, 0)

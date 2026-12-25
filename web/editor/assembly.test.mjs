@@ -59,7 +59,7 @@ test("word loads and conversions round-trip with explicit encodings", () => {
 
 test("accidental success markers and malformed assembly get source line diagnostics", () => {
     for (const [source, line] of [
-        ["READ r15 4;", 1], ["VERIFY r0 r1;", 1], ["VERIFY_EQUAL stack z0;", 1],
+        ["TRUTH r0 r1;", 1], ["READ r15 4;", 1], ["VERIFY r0 r1;", 1], ["VERIFY_EQUAL stack z0;", 1],
         ["READ r0 5;\nSHA256 r1 r0;", 2], ["CONST r0 0xf;", 1],
         ["LOADCURVE 2;", 1], ["TIMELOCK RESERVED1 b0;", 1], ["MOVE r0 i;", 1],
         ["REPEAT(0..=256) {\n}", 1], ["IF r0 {\nRAW 0x00;", 1],
@@ -68,7 +68,7 @@ test("accidental success markers and malformed assembly get source line diagnost
     assert.throws(() => decode("b0"), /Truncated/);
     assert.throws(() => decode("b000fd0000"), /Nonminimal/);
     assert.throws(() => decode("b014110104f0"), /Truncated/);
-    for (const bytes of ["f0ab", "b113", "b02300fd2c01", "b014110101f0b0", "b01ef0"]) {
+    for (const bytes of ["f0ab", "b00310", "bf03", "b113", "b02300fd2c01", "b014110101f0b0", "b01ef0"]) {
         const source = decode(bytes);
         assert.match(source, /RAW/);
         assert.equal(encode(source), bytes);

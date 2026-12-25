@@ -1,5 +1,5 @@
 import Lean.Util.CollectAxioms
-import LeanRV64D.PlatformConfig
+import Execution.Decode
 import RegScript.RV64
 import RegScript.RVImage
 import RegScript.RVLeaves
@@ -7,37 +7,42 @@ import RegScript.RVLinkedImages
 import RegScript.RV.Load.Image
 import RegScript.RV.Reserve.Image
 
-/-! Re-encode the model's decoded instructions through the full upstream
-Sail encoder. No raw instruction bits are available to `toSail`. -/
+/-! Compare model instructions with Sail decoding and re-encoding.
+No raw instruction bits are available to `toSail`. -/
 namespace RegScript.RV64.SailProof
 
 noncomputable section
 
 open LeanRV64D.Defs LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 
-private def field (n x : Nat) : Option (BitVec n) :=
+namespace Operand
+
+def field (n x : Nat) : Option (BitVec n) :=
   if x < 2^n then some (BitVec.ofNat n x) else none
 
-private def reg (x : Nat) : Option regidx := do
+def reg (x : Nat) : Option regidx := do
   return .Regidx (← field 5 x)
 
-private def imm (n x : Nat) : Option (BitVec n) := do
+def imm (n x : Nat) : Option (BitVec n) := do
   let bits := BitVec.ofNat n x
   guard (sx n bits.toNat == x)
   return bits
 
-private def upper (x : Nat) : Option (BitVec 20) := do
+def upper (x : Nat) : Option (BitVec 20) := do
   let bits := BitVec.ofNat 20 (x >>> 12)
   guard (sx 32 (bits.toNat * 4096) == x)
   return bits
 
 /-- Recover the signed byte displacement from an absolute word index.
 Check the reconstructed address to reject truncation and sentinels. -/
-private def offset (n pc target : Nat) : Option (BitVec n) := do
+def offset (n pc target : Nat) : Option (BitVec n) := do
   let bits := BitVec.ofNat n (sub (4*target) (4*pc))
   guard (add (4*pc) (sx n bits.toNat) == 4*target)
   return bits
 
+end Operand
+
+open Operand in
 /-- Operand positions follow `RV64.step`. All registers, signed immediates
 and shift counts must fit their instruction fields exactly. -/
 def toSail (pc : Nat) (ins : Insn) : Option instruction := do
@@ -69,6 +74,7 @@ def toSail (pc : Nat) (ins : Insn) : Option instruction := do
   | .lhu => return .LOAD (← imm 12 b, x, ← reg d, true, 2)
   | .lwu => return .LOAD (← imm 12 b, x, ← reg d, true, 4)
   | .addi => return .ITYPE (← imm 12 b, x, ← reg d, .ADDI)
+  | .slti => return .ITYPE (← imm 12 b, x, ← reg d, .SLTI)
   | .sltiu => return .ITYPE (← imm 12 b, x, ← reg d, .SLTIU)
   | .andi => return .ITYPE (← imm 12 b, x, ← reg d, .ANDI)
   | .ori => return .ITYPE (← imm 12 b, x, ← reg d, .ORI)
@@ -83,6 +89,7 @@ def toSail (pc : Nat) (ins : Insn) : Option instruction := do
   | .sub => return .RTYPE (← reg b, x, ← reg d, .SUB)
   | .sll => return .RTYPE (← reg b, x, ← reg d, .SLL)
   | .srl => return .RTYPE (← reg b, x, ← reg d, .SRL)
+  | .slt => return .RTYPE (← reg b, x, ← reg d, .SLT)
   | .sltu => return .RTYPE (← reg b, x, ← reg d, .SLTU)
   | .and => return .RTYPE (← reg b, x, ← reg d, .AND)
   | .or => return .RTYPE (← reg b, x, ← reg d, .OR)
@@ -92,10 +99,10 @@ def toSail (pc : Nat) (ins : Insn) : Option instruction := do
   | .sllw => return .RTYPEW (← reg b, x, ← reg d, .SLLW)
   | .srlw => return .RTYPEW (← reg b, x, ← reg d, .SRLW)
   | .mul => return .MUL (← reg b, x, ← reg d, ⟨.Low, .Signed, .Signed⟩)
+  | .mulhu => return .MUL (← reg b, x, ← reg d, ⟨.High, .Unsigned, .Unsigned⟩)
+  | .divuw => return .DIVW (← reg b, x, ← reg d, true)
   | .divu => return .DIV (← reg b, x, ← reg d, true)
   | .illegal => none
-
-abbrev Cpu := SequentialState RegisterType trivialChoiceSource
 
 /-- The M-extension condition used below has a concrete witness. -/
 theorem mEnabled : ∃ s : Cpu, currentlyEnabled .Ext_M s = .ok true s := by
@@ -121,26 +128,64 @@ private theorem zmmul_of_m (s : Cpu) (m : currentlyEnabled .Ext_M s = .ok true s
   rw [Bool.or_true]
   rfl
 
-/-- For MUL and DIVU the encoder queries the hardware extension settings.
+/-- For M instructions the encoder queries the hardware extension settings.
 All other cases require equality of the entire Sail computation to `pure`. -/
 def Encodes (pc : Nat) (i : Insn) (w : Nat) : Prop :=
   match toSail pc i with
   | some op =>
     match i with
-    | .mk .mul .. | .mk .divu .. =>
+    | .mk .mul .. | .mk .mulhu .. | .mk .divu .. | .mk .divuw .. =>
       ∀ s : Cpu, currentlyEnabled .Ext_M s = .ok true s →
         encdec_forwards op s = .ok (BitVec.ofNat 32 w) s
     | _ => encdec_forwards op = pure (BitVec.ofNat 32 w)
   | none => False
 
+def Agrees (pc : Nat) (i : Insn) (w : Nat) : Prop :=
+  Encodes pc i w ∧ match toSail pc i with
+    | some op => Decodes w op
+    | none => False
+
 private def AllEncoded : Nat → List Insn → List Nat → Prop
   | _, [], [] => True
   | pc, i::is, a::b::c::d::rest =>
-    Encodes pc i (a+b*256+c*65536+d*16777216) ∧ AllEncoded (pc+1) is rest
+    Agrees pc i (a+b*256+c*65536+d*16777216) ∧ AllEncoded (pc+1) is rest
   | _, _, _ => False
 
 def RoundTrips (loader : List Nat → Nat → List Insn) (bytes : List Nat) : Prop :=
   AllEncoded 0 (loader bytes 0) bytes
+
+/-- Select a little-endian word by its zero-based instruction index. -/
+def wordAt : List Nat → Nat → Option Nat
+  | a::b::c::d::_, 0 => some (a+b*256+c*65536+d*16777216)
+  | _::_::_::_::rest, n+1 => wordAt rest n
+  | _, _ => none
+
+private theorem AllEncoded.lookup {pc n : Nat} {code : List Insn} {bytes : List Nat}
+    {i : Insn} (ok : AllEncoded pc code bytes) (atPC : code[n]? = some i) :
+    ∃ w, wordAt bytes n = some w ∧ Agrees (pc+n) i w := by
+  induction n generalizing pc code bytes with
+  | zero =>
+    cases code with
+    | nil => simp at atPC
+    | cons a rest =>
+      obtain rfl := Option.some.inj atPC
+      match bytes with
+      | _::_::_::_::_ => exact ⟨_, rfl, ok.1⟩
+      | [] | [_] | [_,_] | [_,_,_] => exact False.elim ok
+  | succ n ih =>
+    cases code with
+    | nil => simp at atPC
+    | cons a rest =>
+      match bytes with
+      | _::_::_::_::bs =>
+        rw [wordAt, show pc + (n+1) = pc+1+n by omega]
+        exact ih (pc := pc+1) (code := rest) ok.2 atPC
+      | [] | [_] | [_,_] | [_,_,_] => exact False.elim ok
+
+theorem RoundTrips.lookup {loader : List Nat → Nat → List Insn} {bytes : List Nat}
+    {pc : Nat} {i : Insn} (ok : RoundTrips loader bytes) (atPC : (loader bytes 0)[pc]? = some i) :
+    ∃ w, wordAt bytes pc = some w ∧ Agrees pc i w := by
+  simpa only [Nat.zero_add] using AllEncoded.lookup ok atPC
 
 set_option maxHeartbeats 10000000
 set_option maxRecDepth 65536
@@ -150,6 +195,7 @@ macro "roundTrip" : tactic => `(tactic|
     | exact True.intro
     | apply And.intro
     | rfl
+    | checkDecode
     | (intro s m
        have z := zmmul_of_m s m
        unfold encdec_forwards
@@ -213,7 +259,7 @@ run_cmd do
         unless proofs.any (fun decl => decl.isTheorem && decl.type == expected) do
           throwError "missing round trip for {defn.name}"
         count := count + 1
-  logInfo m!"Checked {count} RV64 images against Sail's encoder"
+  logInfo m!"Checked {count} RV64 images against Sail decoding and encoding"
 
 /- The complete encoder imports the same platform flag as Sail's jumps. -/
 open Lean in

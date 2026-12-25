@@ -2,7 +2,7 @@
 #define REGISTER_SCRIPT_POLICY_H
 
 enum {
-    P_CONST = 0x00, P_ARG = 0x01, P_EQUAL = 0x02, P_TRUTH = 0x03,
+    P_CONST = 0x00, P_ARG = 0x01, P_EQUAL = 0x02,
     P_ADD = 0x04, P_SUB = 0x05, P_NUMEQUAL = 0x06, P_LT = 0x07,
     P_BOOLAND = 0x08, P_BOOLOR = 0x09, P_NOT = 0x0a, P_SIZE = 0x0b,
     P_RIPEMD160 = 0x0c, P_SHA1 = 0x0d, P_HASH256 = 0x0e, P_HASH160 = 0x0f,

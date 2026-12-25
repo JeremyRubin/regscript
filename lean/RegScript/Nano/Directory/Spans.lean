@@ -1,4 +1,5 @@
-import RegScript.Nano.Admission.SizedHeader
+import RegScript.Nano.Admission.HeaderSize
+import RegScript.ReleaseDirectory
 
 namespace RegScript.NanoBase.DirectorySpans
 open ReleaseDirectory

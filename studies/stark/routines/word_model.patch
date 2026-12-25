@@ -87,7 +87,7 @@
 +
 @@ -104,0 +127 @@
 +    LOAD_LE: 1, FROM_LE: 1, PACK: 2,
-@@ -409,0 +433,40 @@
+@@ -409,0 +433,38 @@
 +        if kind == LOAD_LE:
 +            width = reader.byte()
 +            if not 1 <= width <= 8:
@@ -118,8 +118,6 @@
 +            return word(left == right)
 +        if kind == PolicyOp.EQUAL:
 +            return word(operand() == operand())
-+        if kind == PolicyOp.TRUTH:
-+            return word(integer(operand()) != 0)
 +        if kind == PolicyOp.NOT:
 +            return word(integer(operand()) == 0)
 +        if kind == PolicyOp.VERIFY:
@@ -128,9 +126,9 @@
 +            return None
 +        if kind not in (PolicyOp.AND, PolicyOp.BYTEREV, PolicyOp.CONST, PolicyOp.MOVE):
 +            raise ScriptFailure("operation outside the Stwo word model")
-@@ -580 +643 @@
+@@ -580 +641 @@
 -                    if condition not in (b"", b"\x01"):
 +                    if condition not in (word(0), word(1)):
-@@ -583 +646 @@
+@@ -583 +644 @@
 -                    branch = yes if condition else no
 +                    branch = yes if integer(condition) else no

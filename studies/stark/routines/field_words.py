@@ -35,7 +35,8 @@ def lower(step, args, dsts, *, extract=slice_bits, branch=policy_if):
     if op == "bit_window":
         return policy_op(PolicyOp.MOVE, dst, a)
     if op == "bit":
-        return slice_bits(dst, a, 63 - step.param, 1, 1) + policy_op(PolicyOp.TRUTH, dst, dst)
+        return (slice_bits(dst, a, 63 - step.param, 1, 1)
+                + policy_op(PolicyOp.BOOLOR, dst, dst, EMPTY))
     if op == "low_bits":
         return slice_bits(dst, a, 64 - step.param, step.param, 8)
     if op == "num_equal":

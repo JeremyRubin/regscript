@@ -50,7 +50,7 @@ def vector (prefixBytes : Nat) (wire : Bytes) : Option Frame := do
 def policyFrame (header : UInt8) (wire : Bytes) : Option Frame := do
   let kind :: args := wire | none
   let k := kind.toNat
-  if k = 0x1b || k = 0x10 || k = 0x21 || k = 0x22 || k ≥ 0x2a then return .success
+  if k = 0x03 || k = 0x1b || k = 0x10 || k = 0x21 || k = 0x22 || k ≥ 0x2a then return .success
   if header != 0xb0 && ((0x11 ≤ k && k ≤ 0x14) || k = 0x19 ||
       (0x1c ≤ k && k ≤ 0x1f) || k = 0x23) then return .success
   match k with

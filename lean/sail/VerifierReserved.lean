@@ -1,0 +1,89 @@
+import VerifierExecEffect
+import WalkExecReservedResult
+import WalkExecSingleMain
+
+/-! From deque entry to return for a scanned RES1/RES2 main. -/
+namespace RegScript.RV64.SailProof
+
+open Verifier WalkBatch.Preflight
+
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_reserved {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+    {m : RAM} {workspace pc slots width length pos n : Nat} {program stream : List UInt8}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program dataAddress rodata
+      work workspace)
+    (space : ArenaSpace domain (dequeView caller) workspace slots width)
+    (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (stack : PolicySpace domain (dequeView caller) (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir)
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (counters : StreamCounters (dequeView caller) m length pos)
+    (ops : ReservedList dir.main n) (remaining : length = pos + stream.length)
+    (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
+    (host : ReleaseMachine.Host)
+    (dispatch : UnitDispatch ((services {host with program}).located dir))
+    (effects : ReservedEffects ((services {host with program}).located dir)) :
+    let v := dequeView caller
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
+        FinishedPaths text domain back v caller pc a routineScanSite workspace slots width dir
+          (fun p => FreshMain v p (storageBytes dir) (caller 11) program.length
+            dataAddress rodata.length)
+          (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+            work.remaining.toNat).isSome) s :=
+  (deque_main entry ram input space header).map fun _ run =>
+    run.reserved input space apart decision base counters ops remaining services host dispatch effects
+      walk_headers walk_scan.toLayout exec_effect policy_reserve_code exec_driver exec_finish
+      walk_debit stack
+
+open ReleaseBatch in
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 8000000 in
+theorem deque_reserved_call {domain : Nat → Prop} {caller : Registers} {s : Cpu} {m : RAM}
+    {workspace pc slots width length pos cost n j : Nat}
+    {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
+    {program bs wire rest stream : Bytes} {b id arity : UInt8} {values : List Bytes}
+    (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
+    (input : DequeInput domain (dequeView caller) caller pc m program
+      dataAddress rodata work workspace)
+    (arena : ArenaSpace domain (dequeView caller) workspace slots width) (header : ArenaHeader m workspace slots width)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
+      dataAddress rodata.length)
+    (sep : WriteSeparation domain (dequeView caller) workspace width (caller 11) program.length
+      dataAddress rodata.length)
+    (space : PolicySpace domain (dequeView caller) (caller 11) program.length
+      dataAddress rodata.length)
+    (decision : preflightDecision program work = .inr dir)
+    (parsed : ReleaseDirectory.parse program = some (dir,cost))
+    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (counters : StreamCounters (dequeView caller) m length pos) (remaining : length = pos + stream.length)
+    (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
+    (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
+    (read : readArgs dir.cursorBanks.length arity.toNat bs =
+      some (values.map Arg.literal, recordTail b rest))
+    (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width)
+    (selected : dir.routines[id.toNat]? = some wire)
+    (ops : ReservedList wire n) (suffix : ReservedList rest j)
+    (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
+    (host : ReleaseMachine.Host)
+    (model : SingleEffects ((services {host with program}).located dir)) :
+    Link.ThroughFills text domain (fun back =>
+      ∃ a, ReturnedCall text domain back (dequeView caller) caller pc a routineScanSite
+        workspace slots width program dir dataAddress rodata
+        (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+          work.remaining.toNat).isSome) s :=
+  (deque_main entry ram input arena header).map fun _ run =>
+    run.reservedCall input arena header apart sep space decision parsed base counters remaining
+      head kind funded inputs read capacity selected ops suffix services host model (by decide)
+      walk_headers walk_scan.toLayout exec_effect policy_reserve_code exec_driver exec_finish
+      walk_debit batch_push.toGuard batch_execute batch_invoke batch_writers batch_arguments
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof

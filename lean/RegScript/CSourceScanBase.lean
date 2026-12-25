@@ -79,26 +79,58 @@ private def exec (steps : List VectorOp) (ops : Ops σ) (fmt : Format) (r : σ) 
     let (n, body) ← ops.byte next
     ops.take n.toNat body
 
+def skip (n : Nat) (bs : Bytes) := if n ≤ bs.length then some (bs.drop n) else none
+
 private def sliceOps : Ops Bytes :=
-  ⟨fun n bs => if n ≤ bs.length then some (bs.drop n) else none,
+  ⟨skip,
    fun | [] => none | x :: xs => some (x,xs)⟩
 
-private def framed (bs : Bytes) (rest : Option Bytes) : Option Frame :=
+/-- The suffix returned by the imported switch using a byte list as its reader. -/
+def suffix (fmt : Format) (bs : Bytes) := exec vectorOps sliceOps fmt bs
+
+def counted : Bytes → Option Bytes
+  | [] => none
+  | n :: bs => skip n.toNat bs
+
+theorem suffix_fixed (n : Nat) (bs : Bytes) :
+    suffix (.fixed n) bs = if n = 0 then none else skip n bs := rfl
+
+theorem suffix_vector (p : Nat) (bs : Bytes) :
+    suffix (.special (.vector p)) bs = (skip p bs).bind counted := by
+  unfold suffix exec
+  rw [vector_order]
+  simp only [runVector, Option.bind_fun_some]
+  apply congrArg (Option.bind (skip p bs))
+  funext rest
+  cases rest <;> rfl
+
+theorem suffix_equal (tag : UInt8) (bs : Bytes) :
+    suffix (.special (.equal tag)) bs =
+      match bs with
+      | [] => none
+      | b :: rest => if b = tag then counted rest else some rest := by
+  cases bs with
+  | nil => rfl
+  | cons b rest =>
+    cases rest <;> by_cases eq : b = tag <;>
+      simp [suffix, exec, sliceOps, eq, counted, skip]
+
+def framed (bs : Bytes) (rest : Option Bytes) : Option Frame :=
   rest.map (fun xs => .op (bs.take (bs.length - xs.length)) xs)
 
 private theorem framed_take (n : Nat) (bs : Bytes) :
     framed bs (sliceOps.take n bs) = fixed n bs := by
   by_cases enough : n ≤ bs.length
-  · simp [framed, sliceOps, fixed, span, enough, Nat.min_eq_left enough,
+  · simp [framed, sliceOps, skip, fixed, span, enough, Nat.min_eq_left enough,
       show bs.length - (bs.length - n) = n from by omega]
-  · simp [framed, sliceOps, fixed, span, enough, Nat.min_eq_right (by omega : bs.length ≤ n),
+  · simp [framed, sliceOps, skip, fixed, span, enough, Nat.min_eq_right (by omega : bs.length ≤ n),
       show bs.length ≠ n from by omega]
 
 private theorem framed_vector (p : Nat) (bs : Bytes) :
     framed bs (exec vectorOps sliceOps (.special (.vector p)) bs) = vector p bs := by
   unfold exec
   rw [vector_order]
-  simp only [runVector, sliceOps, Option.bind_fun_some]
+  simp only [runVector, sliceOps, skip, Option.bind_fun_some]
   by_cases enough : p < bs.length
   · have hp : p ≤ bs.length := by omega
     let b := bs[p]'enough
@@ -109,7 +141,7 @@ private theorem framed_vector (p : Nat) (bs : Bytes) :
     change framed bs (if b.toNat ≤ (bs.drop (p+1)).length then some _ else none) =
       fixed (p + 1 + b.toNat) bs
     rw [← framed_take]
-    simp [sliceOps, show b.toNat ≤ bs.length - (p+1) ↔ p + 1 + b.toNat ≤ bs.length from by omega]
+    simp [sliceOps, skip, show b.toNat ≤ bs.length - (p+1) ↔ p + 1 + b.toNat ≤ bs.length from by omega]
   · have miss := List.getElem?_eq_none (show bs.length ≤ p from by omega)
     by_cases hp : p ≤ bs.length
     · have eq : p = bs.length := by omega
@@ -134,7 +166,7 @@ private theorem framed_equal (bs : Bytes) :
         change framed (255 :: n :: body) (sliceOps.take n.toNat body) = fixed (2+n.toNat) _
         rw [← framed_take]
         congr 1
-        simp [sliceOps, show 2 + n.toNat = n.toNat + 1 + 1 from by omega]
+        simp [sliceOps, skip, show 2 + n.toNat = n.toNat + 1 + 1 from by omega]
     · simp [exec, sliceOps, framed, fixed, span, ff]
 
 private def atomFormat : CScanBase.Atom → Format
@@ -152,10 +184,10 @@ private theorem selected_atom (a : CScanBase.Atom) : selected a.family = atomFor
 
 /-- For every ordinary base header, all suffix bytes and all truncations,
 the imported scanner determines the reference operand span and remainder. -/
-private theorem suffix_eq (atom : CScanBase.Atom) (header : UInt8) (bs : Bytes)
+theorem suffix_eq (atom : CScanBase.Atom) (header : UInt8) (bs : Bytes)
     (family : header.toNat / 16 = atom.family) (ordinary : header ≠ 0xcf) :
-    framed bs (exec vectorOps sliceOps (selected atom.family) bs) = frame header bs := by
-  rw [selected_atom]
+    framed bs (suffix (selected atom.family) bs) = frame header bs := by
+  rw [suffix, selected_atom]
   cases atom <;> simp only [CScanBase.Atom.family] at family
   all_goals first
     | simpa [atomFormat, frame, family] using framed_vector _ bs

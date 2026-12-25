@@ -78,7 +78,7 @@ private theorem finish_matches (n out code value : Nat) (dst : out + 8 ≤ 2^64)
         show add 0 1 = 1 by decide, show slli 1 32 = 4294967296 by decide,
         ne_eq, Nat.one_ne_zero, ↓reduceIte, not_false_eq_true, Trace.matches, Trace.reaches, not_lt, and_self]
 
-private def payloadReads (p : Nat) : Bytes → List Event
+def payloadReads (p : Nat) : Bytes → List Event
   | [] => []
   | b :: bs => .read 1 p b.toNat :: payloadReads (p+1) bs
 
@@ -139,7 +139,7 @@ private theorem digits_match (out code : Nat) (dst : out + 8 ≤ 2^64)
 
 private def width (code : Nat) := 2 <<< code
 
-private def tailEvents (r out data pos : Nat) (tag : UInt8) (tail : Bytes) : List Event :=
+def tailEvents (r out data pos : Nat) (tag : UInt8) (tail : Bytes) : List Event :=
   if tag < 253 then [.write 8 out tag.toNat] else
     let n := width (tag.toNat-253)
     if n ≤ tail.length then
@@ -249,6 +249,21 @@ theorem call_compact (regs : Registers) (r out data pos : Nat) (wire : Bytes)
       rfl, ?_, by omega, rfl, plus _ _ (by omega), plus _ _ (by omega), rfl, ptr,
       tag.toNat_lt, afterTag_matches _ _ _ _ _ _ reader dst length space⟩
     rw [plus _ _ (by omega), Nat.add_zero]
+
+theorem compact_bounds (tag : UInt8) (tail rest : Bytes) (value : Nat)
+    (parsed : VM.readCompact (tag::tail) = some (value,rest)) :
+    0 < Wire.compactWidth value ∧ Wire.compactWidth value ≤ (tag::tail).length ∧ value < 2^64 := by
+  have width := (Wire.CPolicyFrame.prefix_width tag tail rest value parsed).1
+  rw [Wire.CPolicyFrame.compact_eq] at parsed
+  by_cases fits : (Wire.CPolicyFrame.fieldWidth tag).toNat ≤ tail.length
+  · simp [Wire.CPolicyFrame.parseCompact, guard, fits] at parsed
+    refine ⟨by omega, by rw [List.length_cons]; omega, ?_⟩
+    split at parsed <;> split at parsed <;>
+      simp [failure, Alternative.failure] at parsed <;> rw [← parsed.1]
+    · have := tag.toNat_lt
+      omega
+    · exact UInt64.toNat_lt _
+  · simp [Wire.CPolicyFrame.parseCompact, guard, fits, failure, Alternative.failure] at parsed
 
 /-- On success the output store contains the parsed value and the
 cursor moves by exactly its canonical width. The returned suffix

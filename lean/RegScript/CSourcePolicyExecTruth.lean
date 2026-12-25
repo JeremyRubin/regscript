@@ -16,7 +16,7 @@ def truthOp (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind :
       putBool e st dst (if kind == 0x08 then x && y else x || y)
     else if kind == 0x13 then
       if x then some st else none
-    else putBool e st dst (if kind == 0x0a then !x else x)
+    else putBool e st dst (!x)
 
 theorem truthOp_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat)
     (op : CPolicyScalar.TruthOp) (a b : UInt8) (tail : Bytes) (frame : ExecFrame) (offset : Nat)
@@ -34,7 +34,7 @@ theorem truthOp_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat)
   change Option.Rel _ (if op.binary then _ else _) _
   simp only [truth_eq, ← h.2]
   cases op with
-  | truth | not | both | either =>
+  | not | both | either =>
     simp [CPolicyScalar.TruthOp.binary, CPolicyScalar.TruthOp.code, CPolicyScalar.truthResult]
     simpa only [endCode] using putBool_eq e {s with code, work := w} dst _ h.1
   | verify =>

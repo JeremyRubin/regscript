@@ -31,8 +31,8 @@ def partial_product(left, right, width, use_mul):
         8 * width,
         policy_op(PolicyOp.ADD, PRODUCT, PRODUCT, PRODUCT),
         emit(Op.SLICE, BIT, INDEX_BY_ITERATION | right, 0, 1, 1),
-        policy_op(PolicyOp.TRUTH, BIT, BIT),
-        policy_if(BIT, policy_op(PolicyOp.ADD, PRODUCT, PRODUCT, left)),
+        policy_op(PolicyOp.NOT, BIT, BIT),
+        policy_if(BIT, b"", policy_op(PolicyOp.ADD, PRODUCT, PRODUCT, left)),
     )
 
 

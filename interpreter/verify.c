@@ -100,7 +100,6 @@ static Outcome scan_policy(Reader *r, unsigned kind)
     case P_LOADCOMPACT:
         arity = 0;
         break;
-    case P_TRUTH:
     case P_NOT:
     case P_SIZE:
     case P_RIPEMD160:
