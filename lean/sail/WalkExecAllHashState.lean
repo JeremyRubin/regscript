@@ -27,6 +27,7 @@ theorem WriteState.hashed
     ((hashReceipt.read _ _ _ _ _ _ (by omega)).trans ready.stream.position) ready.remaining
     (ready.metadata.active.keep (fun i lo _ => hashReceipt.outside _ _ _ _ i (by omega))
       (update.kept (fun _ _ _ => rfl)))
+    (ready.metadata.cache.keep fun i lo hi => hashReceipt.outside _ _ _ _ i (by omega))
     (ready.words.hashed n blocks)
 
 end

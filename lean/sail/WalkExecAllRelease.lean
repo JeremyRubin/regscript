@@ -371,6 +371,7 @@ theorem BodyProofs.sources
     (safe : StreamSafe v workspace width origin length)
     (separate : length ≠ 0 → AwayFromWorkspace workspace slots width origin length)
     (curve : Link.Curve domain initial (v 10+328) (.named 1))
+    (cache : SighashCache domain v initial SighashCache.empty)
     (meter : MeteredEffects ((services {host with program}).located dir))
     (copy : CopyEffects ((services {host with program}).located dir))
     (push : PushEffects ((services {host with program}).located dir))
@@ -405,7 +406,7 @@ theorem BodyProofs.sources
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
         work.remaining.toNat) := by
   apply sourceExecution env.input.toDequeCaller verifier_replay.control.finish decision parsed
-    view room safe separate curve services host env.arena env.apart env.gap env.capacity
+    view room safe separate curve cache services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready _ plan protectedBytes
   exact Remaining.handlers env resident decision parsed ready meter copy push constants negate size pair
     byteOps arith products slices joinBits join digits reads arg loads

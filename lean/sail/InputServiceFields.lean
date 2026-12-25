@@ -1,6 +1,6 @@
 import InputSetupMemory
 import InputDebitFields
-import Link.Services
+import WalkExecAllSighashCache
 
 /-! The caller's verifier table is stored separately from the receipt.
   The packed doubleword at frame offset 392 sets the two 32-bit curve
@@ -15,6 +15,8 @@ set_option maxHeartbeats 1200000
 structure ServiceFields (domain : Nat → Prop) (v : Registers) (m : RAM) (env : Nat) : Prop where
   table : readLE m 8 (v 10+8) = env
   curve : Link.Curve domain m (v 10+328) (.named 1)
+  cache : WalkBatch.Preflight.Replay.SighashCache domain v m
+    WalkBatch.Preflight.Replay.SighashCache.empty
 
 variable {domain : Nat → Prop} {v caller : Registers} {a m : RAM} {ticks : UInt32}
   {base p env stream len wire bytes pc : Nat}
@@ -42,7 +44,7 @@ theorem debitRAM.services (stack : Stack domain base caller pc m)
     simp (disch := omega) only [setupRAM, machineRAM, Verifier.read_disjoint]
     exact (read_same _ _ (other := fun _ => 0) (fun i _ _ => if_pos (by omega))).trans rfl
   obtain ⟨id, width⟩ := packedCurve both
-  constructor
+  refine ⟨?_, ?_, debitRAM.sighashCache stack eq machine⟩
   · rw [machine, show base+64+8 = base+72 by omega, debitRAM.read 8 72 (by decide), eq]
     simp (disch := omega) only [setupRAM, machineRAM, Verifier.read_disjoint, read_store]
   rw [machine]

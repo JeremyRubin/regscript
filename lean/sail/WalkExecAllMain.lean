@@ -33,7 +33,7 @@ theorem Main.initialBoundary
     (inactive : readLE a 1 (e.v 10+73) = 0)
     (hash : ∀ i, e.v 10+28 ≤ i → i < e.v 10+36 → a i = e.initial i)
     (kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial a)
-    (metadata : Metadata e a (.named 1)) :
+    (metadata : Metadata e a (.named 1) SighashCache.empty) :
     Boundary e (.root [] 0) 0 e.dir.main (e.initialState stream fee) s a
       (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32 cursor := by
   refine ⟨by rw [Scope.main]; exact before, ⟨rfl, rfl⟩, Nat.sub_le _ _,
@@ -92,6 +92,7 @@ theorem sourceExecution {svc : Link.Services} {extra : Nat → Prop}
     (safe : StreamSafe v workspace width origin length)
     (separate : length ≠ 0 → AwayFromWorkspace workspace slots width origin length)
     (curve : Link.Curve domain initial (v 10+328) (.named 1))
+    (cache : SighashCache domain v initial SighashCache.empty)
     (services : ReleaseMachine.Host → ReleaseControl.Effects State)
     (host : ReleaseMachine.Host)
     (arena : ArenaSpace domain v workspace slots width)
@@ -147,7 +148,8 @@ theorem sourceExecution {svc : Link.Services} {extra : Nat → Prop}
     have := disjoint nz live
     omega
   have boundary := Main.initialBoundary (e := e) parsed enough remaining before counters idle hash kept
-    ⟨ActiveCurve.initial curve pointer, pointer.fixed, table⟩
+    ⟨ActiveCurve.initial curve pointer, cache.keep (fun i lo hi => pointer.records i lo (by omega)),
+      pointer.fixed, table⟩
   have run := Main.run (e := e) (laws owner lengths storage defs ready plan protectedBytes) entry finish scan
     boundary regs clear banks rows (plan.backing arena apart gap endPtr)
   unfold ReleaseInterpreter.runWithEffects

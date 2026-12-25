@@ -28,6 +28,7 @@ theorem WriteState.acceptPush
   have metadata := ready.metadata.keep (fun i field => same.machine i (by omega) (by omega))
     (fun i relevant => same.stack i (by omega) (by omega) (by omega))
     (ready.metadata.active.keep (fun i lo hi => same.machine i (by omega) (by omega)) same.caller)
+    (ready.metadata.cache.machine same.machine)
   refine ⟨r, result, fun i live => same.stack i (by omega) (by omega) (by omega),
     fun i lo hi => same.stack i lo (by omega) (by omega), ?_⟩
   exact ⟨same.executed ready.state, frames, ready.root, ready.head, idle,

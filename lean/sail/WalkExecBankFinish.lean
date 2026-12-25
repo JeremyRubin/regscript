@@ -43,10 +43,11 @@ def InputFields (v : Registers) (a m : RAM) :=
   ∀ k, (v 10+8 ≤ k ∧ k < v 10+16 ∨ v 10+40 ≤ k ∧ k < v 10+48 ∨
     v 10+80 ≤ k ∧ k < v 10+96) → a k = m k
 
-/-- LOADCURVE may replace this record once the walk starts. -/
+/-- The cache and curve start with the input setup values. Both may
+    change once the walk starts. -/
 structure StartupFields (v : Registers) (a m : RAM) : Prop where
   fixed : InputFields v a m
-  curve : ∀ k, v 10+328 ≤ k → k < v 10+352 → a k = m k
+  records : ∀ k, v 10+96 ≤ k → k < v 10+352 → a k = m k
 
 -- Zero denotes resident storage, whose separation is checked by
 -- the workspace proof. An empty stream has no bytes to protect.
@@ -119,7 +120,7 @@ theorem ReadyMain.sources
     (stream.keep fun k lo hi => same k (by omega) (by omega)) ((agree 73 (by decide)).trans inactive)
     (fun k lo hi => (same k (by omega) (by omega)).trans (hash k lo hi)) kept
     ⟨fun k field => (same k (by omega) (by omega)).trans (input.fixed k field),
-      fun k lo hi => (same k (by omega) (by omega)).trans (input.curve k lo hi)⟩
+      fun k lo hi => (same k (by omega) (by omega)).trans (input.records k lo hi)⟩
     (fun defs decoded => ⟨m, data, recorded defs decoded, ready.table⟩) rows plan apart protectedBytes
 
 theorem WithRegisters.finishSources

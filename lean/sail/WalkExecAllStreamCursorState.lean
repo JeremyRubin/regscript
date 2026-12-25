@@ -1,7 +1,7 @@
 import WalkExecAllState
 
-/-! The hash counters, stream cursor and active curve lie outside the
-  instruction reader, return stack, work budget and program. -/
+/-! The hash counters, stream cursor, SIGHASH cache and active curve lie
+  outside the instruction reader, return stack, work budget and program. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -13,7 +13,7 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge Native.Execute
 
 def MachineUpdate (v : Registers) (z m : RAM) :=
   ∀ i, (i < v 10+28 ∨ v 10+36 ≤ i) ∧ (i < v 10+56 ∨ v 10+64 ≤ i) ∧
-    (i < v 10+328 ∨ v 10+352 ≤ i) → z i = m i
+    (i < v 10+96 ∨ v 10+352 ≤ i) → z i = m i
 
 variable {e : Main} {v caller : Registers} {domain : Nat → Prop} {z m a : RAM}
   {pc origin count addr length cursor next owner size workspace width : Nat}
@@ -25,8 +25,9 @@ theorem MachineUpdate.stream (same : MachineUpdate v z m) (old : StreamCounters 
   ⟨(read_same _ _ fun i lo hi => same i (by omega)).trans old.size, advanced⟩
 
 theorem MachineUpdate.words (same : MachineUpdate v z m) (old : ResultWords v a work st m)
-    (hashes : ∀ i, v 10+28 ≤ i → i < v 10+36 → z i = m i) (suffix : Bytes) (curve : VM.Domain) :
-    ResultWords v a work {st with stream := suffix, curve := curve} z := by
+    (hashes : ∀ i, v 10+28 ≤ i → i < v 10+36 → z i = m i) (suffix : Bytes) (curve : VM.Domain)
+    (cache : CSource.Sighash.Cache) :
+    ResultWords v a work {st with stream := suffix, curve, cache} z := by
   have kept := old.keep (z := z) fun i lo hi => by
     by_cases fee : i < v 10+28
     · exact same i (by omega)
@@ -40,13 +41,15 @@ theorem MachineUpdate.kept (same : MachineUpdate v z m)
   have := byte.machine
   exact (same i (by omega)).trans (old i byte away)
 
-theorem MachineUpdate.metadata {d next : VM.Domain} (same : MachineUpdate e.v z m)
-    (entry : DequeCaller e.domain e.v e.caller e.pc) (old : Metadata e m d)
-    (active : ActiveCurve e z next) : Metadata e z next := by
+theorem MachineUpdate.metadata {d next : VM.Domain} {c cache : CSource.Sighash.Cache}
+    (same : MachineUpdate e.v z m)
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (old : Metadata e m d c)
+    (active : ActiveCurve e z next) (current : SighashCache e.domain e.v z cache) :
+    Metadata e z next cache := by
   have := entry.top
   have := entry.machine
   have := entry.high
-  exact old.keep (fun i live => same i (by omega)) (fun i live => same i (by omega)) active
+  exact old.keep (fun i live => same i (by omega)) (fun i live => same i (by omega)) active current
 
 theorem MachineUpdate.live (same : MachineUpdate v z m)
     (entry : DequeCaller domain v caller pc) (old : LiveFrames v m cur frames ids)

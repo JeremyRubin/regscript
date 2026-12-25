@@ -58,14 +58,29 @@ theorem WriteState.update {next hashCalls hashBlocks : Nat}
     (same : MachineUpdate e.v z m)
     (advanced : readLE z 8 (e.v 10+56) = next)
     (remaining : LiveStream e next xs) {curve : VM.Domain} (active : ActiveCurve e z curve)
-    (words : ResultWords e.v e.initial e.budget {st with stream := xs, curve, hashCalls, hashBlocks} z) :
-    WriteState e lengths storage k pos rest {st with stream := xs, curve, hashCalls, hashBlocks}
+    {cache : CSource.Sighash.Cache} (current : SighashCache e.domain e.v z cache)
+    (words : ResultWords e.v e.initial e.budget
+      {st with stream := xs, curve, cache, hashCalls, hashBlocks} z) :
+    WriteState e lengths storage k pos rest {st with stream := xs, curve, cache, hashCalls, hashBlocks}
       z work calls next := by
   obtain ⟨frames, idle⟩ := same.live entry ready.frames ready.idle
   exact ⟨same.executed entry ready.state, frames, ready.root, ready.head, idle,
     same.stream ready.stream advanced, remaining, ready.bound,
-    words, same.kept ready.kept, same.metadata entry ready.metadata active,
-    ready.backed, same.cells entry arena ready.cells _ _ _ _⟩
+    words, same.kept ready.kept, same.metadata entry ready.metadata active current,
+    ready.backed, same.cells entry arena ready.cells _ _ _ _ _⟩
+
+theorem WriteState.cached {cache : CSource.Sighash.Cache}
+    (ready : WriteState e lengths storage k pos rest st m work calls cursor)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (same : SighashWrites e.v z m) (current : SighashCache e.domain e.v z cache) :
+    WriteState e lengths storage k pos rest {st with cache} z work calls cursor := by
+  have update : MachineUpdate e.v z m := fun i away => same i (by omega)
+  exact ready.update entry arena update
+    ((read_same _ _ fun i lo hi => same i (by omega)).trans ready.stream.position) ready.remaining
+    (ready.metadata.active.keep (fun i lo hi => same i (by omega))
+      (update.kept (fun _ _ _ => rfl)))
+    current (update.words ready.words (fun i lo hi => same i (by omega)) _ _ _)
 
 /-- On success only the local result and Machine.stream.pos may
     change after charging. First separate the stack stores, then
@@ -92,7 +107,8 @@ theorem WriteState.consume {n : Nat}
   exact current.update entry arena update advanced (current.remaining.drop ok)
     (current.metadata.active.keep (fun i lo hi => (if_pos (by omega)).symm)
       (update.kept (fun _ _ _ => rfl)))
-    (update.words current.words (fun i lo hi => (if_pos (by omega)).symm) _ _)
+    (current.metadata.cache.keep fun i lo hi => (if_pos (by omega)).symm)
+    (update.words current.words (fun i lo hi => (if_pos (by omega)).symm) _ _ _)
 
 variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
 

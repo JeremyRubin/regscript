@@ -59,18 +59,19 @@ structure Control (e : Main) (data : Payload) : Prop where
 
 variable {data : Payload} {cost ticks : Nat}
 
-theorem Metadata.control {d : VM.Domain} (old : Metadata e a d)
+theorem Metadata.control {d : VM.Domain} {c : CSource.Sighash.Cache} (old : Metadata e a d c)
     (entry : DequeCaller e.domain e.v e.caller e.pc) (writes : RangeWrites e.v z a) :
-    Metadata e z d := by
+    Metadata e z d c := by
   have := entry.top
   have := entry.high
   have := entry.machine
   apply old.keep
   · exact fun i field => writes i (by omega) (by omega) (by omega) (by omega)
   · exact fun i live => writes i (by omega) (by omega) (by omega) (by omega)
-  apply old.active.keep
-  · exact fun i lo hi => writes i (by omega) (by omega) (by omega) (by omega)
-  exact CallerBytes.store (fun _ _ _ => rfl) writes.store
+  · apply old.active.keep
+    · exact fun i lo hi => writes i (by omega) (by omega) (by omega) (by omega)
+    exact CallerBytes.store (fun _ _ _ => rfl) writes.store
+  exact old.cache.keep fun i lo hi => writes i (by omega) (by omega) (by omega) (by omega)
 
 theorem Control.advance (h : Control e data)
     (before : Boundary e k pos wire st s a work calls cursor)

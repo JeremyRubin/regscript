@@ -68,6 +68,7 @@ theorem WriteState.segmentPop
     (fun i relevant => changed.stack i (by omega) (by omega) (by omega))
     (staged.metadata.active.keep (fun i lo hi => changed.machine i (by omega) (by omega))
       changed.caller)
+    (staged.metadata.cache.machine changed.machine)
   exact ⟨changed.executed staged.state, frames, staged.root, staged.head, idle,
     staged.stream.keep (fun i lo hi => changed.machine i (by omega) (by omega)),
     staged.remaining, staged.bound,

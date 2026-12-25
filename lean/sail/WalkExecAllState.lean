@@ -1,4 +1,4 @@
-import Link.Services
+import WalkExecAllSighashCache
 import InputStreamPayload
 import WalkExecAllFrames
 import WalkExecAllRange
@@ -76,7 +76,7 @@ theorem ActiveCurve.initial {e : Main} {a : RAM}
     ActiveCurve e a (.named 1) := by
   have zero : readLE e.initial 8 (e.v 10+344) = 0 := input.fields.2.2
   have current : Link.Curve e.domain a (e.v 10+328) (.named 1) := by
-    apply input.keep setup.curve
+    apply input.keep (fun i lo hi => setup.records i (by omega) hi)
     intro i lo hi
     change readLE e.initial 8 (e.v 10+336) ≤ i at lo
     change i < readLE e.initial 8 (e.v 10+336)+readLE e.initial 8 (e.v 10+344) at hi
@@ -90,16 +90,19 @@ theorem ActiveCurve.initial {e : Main} {a : RAM}
 
 /-- Dispatch consults the rows installed by preflight. The input
     spans stay fixed while the stream counters move forward. -/
-structure Metadata (e : Main) (a : RAM) (d : VM.Domain) : Prop where
+structure Metadata (e : Main) (a : RAM) (d : VM.Domain) (c : CSource.Sighash.Cache) : Prop where
   active : ActiveCurve e a d
+  cache : SighashCache e.domain e.v a c
   pointer : InputFields e.v a e.initial
   table : ∀ defs, definitionsUsing frame e.dir = some (.ready defs) →
     RoutineTable e.domain e.v a e.program (e.caller 11) e.addr e.bytes e.dir defs
 
-theorem Metadata.keep {e : Main} {a z : RAM} {d next : VM.Domain} (h : Metadata e a d)
+theorem Metadata.keep {e : Main} {a z : RAM} {d next : VM.Domain}
+    {c cache : CSource.Sighash.Cache} (h : Metadata e a d c)
     (ptr : InputFields e.v z a)
-    (rows : TableIntact e.v z a) (active : ActiveCurve e z next) : Metadata e z next := by
-  refine ⟨active, fun i field => (ptr i field).trans (h.pointer i field), ?_⟩
+    (rows : TableIntact e.v z a) (active : ActiveCurve e z next)
+    (current : SighashCache e.domain e.v z cache) : Metadata e z next cache := by
+  refine ⟨active, current, fun i field => (ptr i field).trans (h.pointer i field), ?_⟩
   intro defs ready
   obtain ⟨mem, data, recorded, same⟩ := h.table defs ready
   exact ⟨mem, data, recorded, rows.trans same⟩
@@ -129,7 +132,7 @@ structure Boundary (e : Main) (k : Scope) (pos : Nat) (wire : Bytes)
   remaining : LiveStream e cursor st.stream
   words : ResultWords e.v e.initial e.budget st a
   kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial a
-  metadata : Metadata e a st.curve
+  metadata : Metadata e a st.curve st.cache
 
 def Main.live (e : Main) (inv : DataInvariant) (k : Scope) (pos : Nat)
     (wire : Bytes) (st : State) (s : Cpu) :=

@@ -28,9 +28,10 @@ private theorem installCurve
     WriteState e lengths storage k pos rest {st with curve := d} r work calls cursor := by
   have position : readLE r 8 (e.v 10+56) = cursor :=
     (read_same _ _ (fun i lo hi => same i (by omega))).trans ready.stream.position
-  have update : MachineUpdate e.v r h := fun i away => same i away.2.2
+  have update : MachineUpdate e.v r h := fun i away => same i (by omega)
   exact ready.update entry arena update position ready.remaining ⟨curve, safe⟩
-    (update.words ready.words (fun i lo hi => same i (by omega)) _ _)
+    (ready.metadata.cache.keep fun i lo hi => same i (by omega))
+    (update.words ready.words (fun i lo hi => same i (by omega)) _ _ _)
 
 private theorem curveReads
     (entry : DequeCaller e.domain e.v e.caller e.pc)

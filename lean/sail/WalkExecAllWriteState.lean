@@ -25,7 +25,7 @@ structure WriteState (e : Main) (lengths storage : Nat) (k : Scope) (pos : Nat) 
   bound : st.remaining ≤ e.budget.remaining.toNat
   words : ResultWords e.v e.initial e.budget st m
   kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial m
-  metadata : Metadata e m st.curve
+  metadata : Metadata e m st.curve st.cache
   backed : k.backed e
   cells : Cells e lengths storage st m
 

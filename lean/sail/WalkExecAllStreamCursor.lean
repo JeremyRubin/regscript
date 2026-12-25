@@ -2,8 +2,8 @@ import WalkExecAllStreamCursorState
 import WalkExecAllCells
 import WalkExecAllPushSlot
 
-/-! Updating the hash counters, stream cursor or active curve preserves
-  every live bank and register slot across subsequent stores. -/
+/-! Updating the hash counters, stream cursor, SIGHASH cache or active
+  curve preserves every live bank and register slot across subsequent stores. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -37,7 +37,7 @@ private theorem MachineUpdate.commute (same : MachineUpdate v z m)
     (later : StoreWrites v workspace width a z) :
     ∃ r, StoreWrites v workspace width r m ∧ MachineUpdate v a r := by
   refine ⟨fun i => if (i < v 10+28 ∨ v 10+36 ≤ i) ∧ (i < v 10+56 ∨ v 10+64 ≤ i) ∧
-    (i < v 10+328 ∨ v 10+352 ≤ i) then a i else m i, ?_, ?_⟩
+    (i < v 10+96 ∨ v 10+352 ≤ i) then a i else m i, ?_, ?_⟩
   · intro i sp pos fee flags headers payload
     dsimp only
     split
@@ -98,8 +98,8 @@ theorem MachineUpdate.cells (same : MachineUpdate e.v z m)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (data : Cells e lengths storage st m) (suffix : Bytes) (curve : VM.Domain)
-    (hashCalls hashBlocks : Nat) :
-    Cells e lengths storage {st with stream := suffix, curve, hashCalls, hashBlocks} z := by
+    (cache : CSource.Sighash.Cache) (hashCalls hashBlocks : Nat) :
+    Cells e lengths storage {st with stream := suffix, curve, cache, hashCalls, hashBlocks} z := by
   have := entry.top
   have := entry.machine
   have := entry.high

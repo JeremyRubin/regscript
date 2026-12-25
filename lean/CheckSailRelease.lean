@@ -774,7 +774,8 @@ theorem release_sources {ports : Option ServicePCs} {user table baseAddr : Nat}
     input space header apart decision parsed base counters outer inactive
     (WalkBatch.Preflight.Replay.BodyProofs.sources (services := ReleaseInterpreter.effects)
       (host := host) env rfl decision parsed
-      view streamRoom streamSafe streamWork fields.curve meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
+      view streamRoom streamSafe streamWork fields.curve fields.cache meter
+      (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
       (releaseNot _ _) (releaseSize {host with program} dir) (releasePair _ _)
       (releaseBytes _ _) (releaseArith _ _) (releaseProduct _ _)
       (releaseSlice {host with program} dir) (releaseJoinBits _ _) (releaseJoin _ _) (releaseDigits _ _)
