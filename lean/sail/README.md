@@ -446,8 +446,11 @@ handles exhaustion before any funded handler proof is needed.
 | ARG | [Read a CompactSize length and borrow the payload](WalkExecAllArg.lean). Accept an empty value. Reject a length above 520, insufficient work or missing bytes. |
 | LOAD32 | [Debit and consume four little-endian bytes](WalkExecAllLoad32.lean). Write the zero-extended value as an eight-byte big-endian word. |
 | LOADCOMPACT | [Decode a canonical CompactSize](WalkExecAllLoadCompact.lean) and charge one tick through `0xffffffff`, two above it. Write the same word format as LOAD32. |
+| PACKCOMPACT | [Encode an eight-byte word](WalkExecAllPackCompact.lean) as a canonical CompactSize, including the nine-byte form. |
+| PACK | [Convert a word](WalkExecAllPackCompactWord.lean) to a script number or a minimal unsigned magnitude in either byte order. |
+| UNPACK | [Convert back to a word](WalkExecAllUnpack.lean). Unsigned inputs may have padding up to eight bytes. Signed inputs must be canonical. |
 | VERIFY_EQUAL | [Read the header register and tagged operand](WalkExecAllVerifyEqual.lean), charge for the longer value and reject a mismatch. The right side may be a selector or a literal. |
-| Other ordinary operations | The [selector proof](WalkExecAllOrdinaryCore.lean) leaves BIP340SCHNORR, PACKCOMPACT, UNPACK and PACK on the ordinary policy route. The [effect route](WalkExecAllOrdinaryBodies.lean) also needs body proofs. |
+| Other ordinary operations | The [selector proof](WalkExecAllOrdinaryCore.lean) leaves only BIP340SCHNORR on the ordinary policy route. The [effect route](WalkExecAllOrdinaryBodies.lean) also needs body proofs. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
 
@@ -466,6 +469,15 @@ need a mapping. A failed decode can already have advanced the cursor.
 LOADCOMPACT debit after parsing the prefix. The [writer proof](WalkExecAllStreamWrite.lean)
 separates the receipt stores from the cursor update and reuses one
 argument for both orders. All three cover all 16 destinations.
+
+For signed UNPACK, the [reader](ExecPolicyScriptDecode.lean) accepts
+an empty input as zero. A ninth byte may contain only the sign bit.
+The [writer](ExecPolicyScriptEncode.lean) produces the unique encoding
+of the decoded word. [Comparing the bytes](ExecPolicyUnpackCompare.lean)
+rejects negative zero and redundant sign bytes. The conversion charge
+is one unit for up to eight bytes and two for nine. A failed conversion
+skips the debit. The [final writer](WalkExecAllPackCompactWrite.lean)
+handles both register replacement and a bank push for PACK and PACKCOMPACT.
 
 The [paired predicates](WalkExecAllPair.lean) read both selectors from
 the same register file, banks and loop ordinal. The [first operand](WalkExecAllPairRetained.lean)

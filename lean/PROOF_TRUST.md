@@ -304,6 +304,13 @@ The following paths have proofs of execution for their stated inputs.
   bytes backwards after charging. The [shared writer](sail/WalkExecAllStreamWrite.lean)
   preserves the charged state and the exact remaining stream. These
   three proofs reuse the existing stream separation assumptions.
+  [PACKCOMPACT](sail/WalkExecAllPackCompact.lean), [PACK](sail/WalkExecAllPackCompactWord.lean)
+  and [UNPACK](sail/WalkExecAllUnpack.lean) use the linked word
+  conversions. For signed inputs, the [script number reader](sail/VerifierExecPolicyScriptDecode.lean)
+  proves the value and range checks. The [writer](sail/VerifierExecPolicyScriptEncode.lean)
+  re-encodes that value into a nine-byte scratch area. UNPACK checks
+  the length and uses the existing `memcmp` contract for nonempty
+  inputs of matching length. Neither helper assumes canonical input.
   [JOIN_BITS](sail/WalkExecAllJoinBits.lean) follows both operand
   lookups, including overlapping spans. The [word combination](sail/ExecJoinBitsShift.lean)
   checks both inputs against the shift, including the case of 64.
