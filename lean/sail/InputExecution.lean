@@ -18,6 +18,8 @@ inductive Reply (domain : Nat → Prop) (callback : Nat) (ok : Bool) (owner : Na
     (w u : Registers) (m : RAM) : Nat → RAM → Prop where
   | auth : w 1 = address (inputBase+157) → u 10 = ok.toNat →
       Reply domain callback ok owner w u m callback m
+  | copy {pc} : Link.CopyCall domain w pc → u 10 = w 10 →
+      Reply domain callback ok owner w u m 49152 (Link.moveBytes m (w 10) (w 11) (w 12))
   | fill {pc} : Link.FillCall domain w pc → u 10 = w 10 →
       Reply domain callback ok owner w u m 49153 (Link.fillBytes m (w 10) (w 11) (w 12))
   | move {pc} : Link.MoveCall domain w pc → u 10 = w 10 →
@@ -78,6 +80,16 @@ theorem Delivers.memory (run : Link.ThroughMemory text domain post s)
     Delivers domain callback ok owner s goal := by
   induction run with
   | done h => exact resume _ h
+  | copy hit valid _ ih =>
+    obtain ⟨back, t, ready, covered, same, result⟩ := valid.resume hit
+    apply Delivers.call hit (.copy valid result) ready covered same
+    rw [valid.link] at ready
+    exact ih back t ready covered same
+  | fill hit valid _ ih =>
+    obtain ⟨back, ready, covered⟩ := valid.resume hit
+    apply Delivers.call hit (.fill valid rfl) ready covered (.refl _)
+    rw [valid.link] at ready
+    exact ih back _ ready covered (.refl _)
   | move hit valid _ ih =>
     obtain ⟨back, ready, covered⟩ := valid.resume hit
     apply Delivers.call hit (.move valid rfl) ready covered (.refl _)
