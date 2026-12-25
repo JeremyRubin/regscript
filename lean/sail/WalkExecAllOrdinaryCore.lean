@@ -33,6 +33,8 @@ structure OrdinaryCore (e : Main) (data : Payload) (effects : ReleaseControl.Eff
     OrdinaryStep e data effects defs k pos b (VM.CPolicyBytes.args kind l r) rest
   arith : ∀ {k pos b kind l r rest}, b.toNat / 16 = 11 → PolicyOp.Arith.Simple kind →
     OrdinaryStep e data effects defs k pos b [kind,l,r] rest
+  stream : ∀ {k pos b kind rest}, b.toNat / 16 = 11 → (kind = 1 ∨ kind = 42 ∨ kind = 43) →
+    OrdinaryStep e data effects defs k pos b [kind] rest
   product : ∀ {k pos b kind ops rest}, b.toNat / 16 = 11 →
     PackedPolicy.target kind = 454 → ReleaseProduct.handles kind = true →
     (kind::ops).length = ReleaseProduct.width kind →
@@ -50,6 +52,29 @@ def SingleSelector (kind : UInt8) : Prop :=
 def ByteSelector (kind : UInt8) : Prop :=
   ∃ op : VM.CPolicyBytes.Kind, kind = op.code
 
+/-- Only BIP340SCHNORR and the three operand conversions remain
+    after the generic policy handlers. -/
+def RemainingPolicy (kind : UInt8) : Prop :=
+  kind = 36 ∨ kind = 44 ∨ kind = 45 ∨ kind = 46
+
+private theorem policyCases (target : PackedPolicy.target kind = 564)
+    (single : ¬SingleSelector kind) (pair : ¬PairPredicate kind)
+    (arith : ¬PolicyOp.Arith.Simple kind) (bytes : ¬ByteSelector kind) :
+    (kind = 1 ∨ kind = 42 ∨ kind = 43) ∨ RemainingPolicy kind := by
+  have all : ∀ i : Fin 256, let c := UInt8.ofFin i
+      PackedPolicy.target c = 564 → ¬(c = 0x15 ∨ c = 10 ∨ c = 11) →
+      ¬(c = 2 ∨ c = 8 ∨ c = 9) → ¬(c = 4 ∨ c = 5 ∨ c = 6 ∨ c = 7) →
+      c = 37 ∨ c = 38 ∨ c = 39 ∨ c = 40 ∨ c = 41 ∨
+        (c = 1 ∨ c = 42 ∨ c = 43) ∨ (c = 36 ∨ c = 44 ∨ c = 45 ∨ c = 46) := by
+    decide +kernel
+  rcases all kind.toFin target single pair arith with x | x | x | x | x | rest
+  · exact (bytes ⟨.xor, x⟩).elim
+  · exact (bytes ⟨.and, x⟩).elim
+  · exact (bytes ⟨.or, x⟩).elim
+  · exact (bytes ⟨.invert, x⟩).elim
+  · exact (bytes ⟨.reverse, x⟩).elim
+  exact rest
+
 structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
   base : ∀ {k pos b args rest}, handler b = 206 → BaseOperands b args rest →
@@ -63,8 +88,7 @@ structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Ef
     ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest) →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
   policy : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 564 → ¬SingleSelector kind → ¬PairPredicate kind →
-    ¬PolicyOp.Arith.Simple kind → ¬ByteSelector kind →
+    PackedPolicy.target kind = 564 → RemainingPolicy kind →
     ops.length = (scanPolicyFormat kind).toNat →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
 
@@ -133,7 +157,13 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
         obtain ⟨r, rfl⟩ := List.length_eq_one_iff.mp (Nat.succ.inj width)
         simpa only [VM.CPolicyBytes.args, binary, ↓reduceIte] using
           core.byteOp (kind := op) (l := l) (r := r) (k := k) (pos := pos) (rest := rest) family
-    exact other.policy go family target single pair arith byteOp width
+    rcases policyCases target single pair arith byteOp with stream | remaining
+    · have zero : (scanPolicyFormat kind).toNat = 0 := by
+        rcases stream with rfl | rfl | rfl <;> rfl
+      have empty := List.length_eq_zero_iff.mp (width.trans zero)
+      subst ops
+      exact core.stream family stream
+    exact other.policy go family target remaining width
 
 theorem OrdinaryCore.step (core : OrdinaryCore e data effects defs)
     (other : OrdinaryOther e data effects defs)

@@ -43,8 +43,7 @@ structure OrdinaryBodies (e : Main) (data : Payload) (effects : ReleaseControl.E
     ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
     EffectBody e data effects defs policyPC k pos b kind args rest
   policy : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 564 → ¬SingleSelector kind → ¬PairPredicate kind →
-    ¬PolicyOp.Arith.Simple kind → ¬ByteSelector kind →
+    PackedPolicy.target kind = 564 → RemainingPolicy kind →
     ops.length = (scanPolicyFormat kind).toNat →
     PackedBody e data effects defs 564 policyPC k pos b kind ops rest
 
@@ -84,8 +83,8 @@ theorem OrdinaryBodies.other
   · intro k pos b kind form ops rest go family target tag read
     exact PackedBody.step (slices.extended go family target tag read) address packed entry space
       family target (by decide) (by decide)
-  · intro k pos b kind ops rest go family target single pair arith byteOp width
-    exact PackedBody.step (bodies.policy go family target single pair arith byteOp width) address packed entry space
+  · intro k pos b kind ops rest go family target remaining width
+    exact PackedBody.step (bodies.policy go family target remaining width) address packed entry space
       family target (by decide) (by decide)
 
 end
