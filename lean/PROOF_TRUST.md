@@ -256,6 +256,10 @@ The following paths have proofs of execution for their stated inputs.
   [NOT](sail/WalkExecAllNot.lean) uses the same writer. Its eight-byte
   result lies on the caller’s stack. The [source bounds](sail/WalkExecAllValueWriter.lean)
   protect those bytes during the register spill or bank length update.
+  [SIZE](sail/WalkExecAllSize.lean) writes the length of a resolved
+  operand or the decoded program length for selector 15. The public
+  path derives the latter from [machine setup](sail/InputSetup.lean)
+  and [preserves it through admission](sail/InputDebitRun.lean). It requires no extra host reply.
   [Other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
   and [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)

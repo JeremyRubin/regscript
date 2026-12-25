@@ -272,6 +272,15 @@ theorem releaseNot (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory)
     if_pos (show (ReleaseMachine.family b).val = 11 from family)]
   exact notValue.store ords b sel st clean
 
+open WalkBatch.Preflight.Replay in
+theorem releaseSize (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    SizeEffects ((ReleaseInterpreter.effects host).located dir) host.program.length := by
+  intro ords pos b sel st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [11,sel] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  exact SizeEffects.store host.program.length ords b sel st clean
+
 theorem releasePush (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     WalkBatch.Preflight.Replay.PushEffects ((ReleaseInterpreter.effects host).located dir) := by
   intro ords pos sel st
@@ -417,6 +426,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       rodata.length workspace width)
     (decision : preflightDecision program work = .inr dir)
     (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (programLength : readLE m 8 (dequeView caller 10+88) = program.length)
     (counters : StreamCounters (dequeView caller) m length pos)
     (outer : readLE m 1 (dequeView caller 10+72) = 0)
     (inactive : readLE m 1 (dequeView caller 10+73) = 0)
@@ -457,10 +467,12 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
   intro back run
   exact run.finishSources input space header apart decision parsed base counters outer inactive
     (WalkBatch.Preflight.Replay.BodyProofs.sources (services := ReleaseInterpreter.effects)
-      (host := host) ⟨input, space, apart, stack, gap, endPtr, by have := input.top; omega⟩
+      (host := host) ⟨input, space, apart, stack, gap, endPtr, by have := input.top; omega,
+        programLength⟩
       resident decision parsed
       remaining meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
-      (releaseNot _ _) (bodies host))
+      (releaseNot _ _)
+      (releaseSize {host with program} dir) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
@@ -645,7 +657,9 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     (header : ArenaHeader m p slots width)
     (apart : WorkspaceSeparation p slots width (w 11) program.length dataAddress rodata.length)
     (stack : MoveSpace domain (dequeView w) (w 11) program.length rodata.length p width)
-    (origin : readLE m 8 (w 10+80) = w 11) (counters : StreamCounters (dequeView w) m length pos)
+    (origin : readLE m 8 (w 10+80) = w 11)
+    (programLength : readLE m 8 (w 10+88) = program.length)
+    (counters : StreamCounters (dequeView w) m length pos)
     (outer : readLE m 1 (w 10+72) = 0) (inactive : readLE m 1 (w 10+73) = 0)
     (gap : p+workspaceSize slots width ≤ dequeView w 2-execStackDepth ∨ base+544 ≤ p)
     (endPtr : p+workspaceSize slots width < 2^64)
@@ -700,7 +714,7 @@ theorem pooled_sources {domain : Nat → Prop} {w r : Registers} {s : Cpu}
     have ops := supported dir decision
     rw [← fixed.sp] at ops
     have run := release_sources ready ram input space header apart stack decision origin
-      counters outer inactive (by omega) endPtr ops remaining host
+      programLength counters outer inactive (by omega) endPtr ops remaining host
     apply Link.ThroughFills.map run
     intro back state
     obtain ⟨a, writes, paths⟩ := state
@@ -780,7 +794,7 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
       rfl
     have body := pooled_sources (stream := e.stream) entry host ready ram funded.input
       funded.space safe.header (funded.arg.symm ▸ safe.apart) (funded.arg.symm ▸ funded.stack)
-      (funded.origin.trans funded.arg.symm) funded.counters funded.outer funded.inactive
+      (funded.origin.trans funded.arg.symm) funded.programLength funded.counters funded.outer funded.inactive
       funded.gap safe.capacity (supported rfl enough) (Nat.zero_add _).symm funded.machine
       funded.dispatches funded.calls funded.blocks funded.frame funded.fixed funded.workspace
       safe.overflow safe.external workSafe
@@ -1166,6 +1180,7 @@ end
 
 #print axioms releaseConstant
 #print axioms releaseNot
+#print axioms releaseSize
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes

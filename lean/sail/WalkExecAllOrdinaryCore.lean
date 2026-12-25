@@ -1,7 +1,7 @@
 import WalkExecAllOrdinarySteps
 
 /-! Apply ordinary handler proofs to the actual byte prefix supplied
-  by the scanner. The core covers MOVE, NOT, constants, VERIFY and both
+  by the scanner. The core covers MOVE, NOT, SIZE, constants, VERIFY and both
   reserved effects. Other families provide their own local steps. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
@@ -21,11 +21,17 @@ structure OrdinaryCore (e : Main) (data : Payload) (effects : ReleaseControl.Eff
     OrdinaryStep e data effects defs k pos b [0x15,sel] rest
   negate : ∀ {k pos b sel rest}, b.toNat / 16 = 11 →
     OrdinaryStep e data effects defs k pos b [10,sel] rest
+  size : ∀ {k pos b sel rest}, b.toNat / 16 = 11 →
+    OrdinaryStep e data effects defs k pos b [11,sel] rest
   verify : ∀ {k pos sel rest}, OrdinaryStep e data effects defs k pos 0x52 [sel] rest
   reserved : ∀ {k pos b x rest}, IsReserved b → OrdinaryStep e data effects defs k pos b [x] rest
   constant : ∀ {k pos b args rest}, handler b = 78 → b.toNat / 16 = 2 →
     ReleaseConstantFields.frame (args ++ rest) = some (.op args rest) →
     ReleaseConstantFields.Shape args → OrdinaryStep e data effects defs k pos b args rest
+
+/-- The three linked policy bodies with one packed selector. -/
+def SingleSelector (kind : UInt8) : Prop :=
+  kind = 0x15 ∨ kind = 10 ∨ kind = 11
 
 structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
@@ -44,7 +50,7 @@ structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Ef
     (kind::ops).length = ReleaseProduct.width kind →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
   policy : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 564 → kind ≠ 0x15 → kind ≠ 10 →
+    PackedPolicy.target kind = 564 → ¬SingleSelector kind →
     ops.length = (scanPolicyFormat kind).toNat →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
 
@@ -77,15 +83,15 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
   | slice go family target tag read => exact other.slice go family target tag read
   | product go family target product width => exact other.product go family target product width
   | @policy kind ops rest go family target width =>
-    by_cases move : kind = 0x15
-    · subst kind
-      obtain ⟨sel, rfl⟩ := List.length_eq_one_iff.mp (show ops.length = 1 from width)
-      exact core.move family
-    by_cases negate : kind = 10
-    · subst kind
-      obtain ⟨sel, rfl⟩ := List.length_eq_one_iff.mp (show ops.length = 1 from width)
-      exact core.negate family
-    exact other.policy go family target move negate width
+    by_cases single : SingleSelector kind
+    · have one : (scanPolicyFormat kind).toNat = 1 := by
+        rcases single with rfl | rfl | rfl <;> rfl
+      obtain ⟨sel, rfl⟩ := List.length_eq_one_iff.mp (width.trans one)
+      rcases single with rfl | rfl | rfl
+      · exact core.move family
+      · exact core.negate family
+      exact core.size family
+    exact other.policy go family target single width
 
 theorem OrdinaryCore.step (core : OrdinaryCore e data effects defs)
     (other : OrdinaryOther e data effects defs)

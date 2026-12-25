@@ -239,6 +239,10 @@ that later source reads observe the appended value. [Inline literals](../../lean
 and [assigned strings](../../lean/sail/WalkExecAllStringBody.lean) use
 one continuation for both kinds of destination. Each handler proves
 where its bytes live and how much work it has charged at writer entry.
+[NOT](../../lean/sail/WalkExecAllNot.lean) and [SIZE](../../lean/sail/WalkExecAllSize.lean)
+reuse that continuation with an eight-byte result on the caller’s stack.
+The [write proof](../../lean/sail/WalkExecAllWriteValue.lean) keeps it
+intact across register spills and bank length updates.
 
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can
