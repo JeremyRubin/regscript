@@ -89,7 +89,7 @@ private theorem Cells.registerWrite {a : RAM} {file : Register → Bytes}
     have := old.cursors.small
     have := space.cells
     exact fun i lo hi => writes i (by omega) (by omega) (by omega) (by omega) (by omega)
-  exact ⟨regs, saved.mask.trans old.clear, banks.banks, old.clean, banks.fits, banks.rows,
+  exact ⟨regs, old.protected.trans saved, banks.banks, old.clean, banks.fits, banks.rows,
     banks.backing, banks.cursors⟩
 
 theorem WriteCall.registerStep

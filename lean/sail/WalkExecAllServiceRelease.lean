@@ -58,17 +58,17 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
   {dir : ReleaseControl.Directory} {effects : ReleaseControl.Effects State} {defs : List Routine}
   {svc : Link.Services}
 
-theorem Setup.serviceSteps
+theorem Setup.serviceSteps {act : Activation}
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
     (curve : CurveEffects svc.domain effects) (signature : SchnorrEffects svc.schnorr effects)
     (locks : TimelockEffects svc.context effects) (digest : HashEffects svc.context effects)
     (chain : ChainEffects svc.context effects)
-    (sighash : SighashEffects svc.context dir.starts.1 effects)
+    (sighash : SighashEffects svc.context (act.origin dir) effects)
     (path : PathEffects svc.context effects) :
-    ServiceSteps (releaseMain domain v caller pc owner program dir workspace width length initial work)
+    ServiceSteps (releaseAt domain v caller pc owner program dir workspace width length initial work act)
       svc lengths storage effects defs := by
-  obtain ⟨base,step⟩ := env.handlers (owner := owner) (dir := dir) (length := length)
+  obtain ⟨base,step⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
   constructor
   · intro installed k pos b args rest st s a z budget calls cursor w t r m family paid before initial ready

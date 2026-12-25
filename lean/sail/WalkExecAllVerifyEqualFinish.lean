@@ -64,7 +64,7 @@ theorem BaseHandler.compareEqual
     have status := baseStatus handler.links saved answer
     have driver := handler.control.driver
     have loop := status.more driver.status driver.image
-    have walk := loop.nested driver handler.ctrl.entry current.state (by simp)
+    have walk := loop.cursor driver handler.ctrl.entry current.state
     exact Link.ThroughMemory.done ⟨_, _, _, cursor,
       ⟨⟨walk, current.frames⟩, current.root, current.bound, current.head, current.idle,
         current.stream, current.remaining, current.words, current.kept, current.metadata⟩,

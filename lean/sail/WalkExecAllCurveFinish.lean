@@ -73,7 +73,7 @@ theorem BaseHandler.explicitFinish
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (call : EffectCall e.v t e.start 35) (held : PolicyRead e.v m z)
     (stack : PolicyOp.Stack e.domain t (e.start+538)) :
-    let p := e.caller 11+e.dir.starts.1
+    let p := e.caller 11+(e.activation.origin e.dir)
     let len := pos+1+((width::fields)++rest).length
     let start := p+(len-(width::(fields++rest)).length)
     let h := paidFields t m p len width fields rest (Batch.unitCost work)
@@ -113,7 +113,7 @@ theorem BaseHandler.explicitFinish
     paid.op.state.outside.2
   have limit := paid.op.state.driver.bounds.2
   rw [Scope.afterByte paid.before.head] at limit
-  change e.dir.starts.1+len ≤ e.program.length at limit
+  change (e.activation.origin e.dir)+len ≤ e.program.length at limit
   obtain ⟨_, _, ptr, size⟩ := installExplicit.words t h width
     (show start+(fields.length+1) < 2^64 from data.room)
   rw [← call.machine, ptr, size]

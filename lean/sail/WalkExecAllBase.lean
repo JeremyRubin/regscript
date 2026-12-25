@@ -26,12 +26,12 @@ structure BaseEntry (e : Main) (base : Nat) (k : Scope) (pos : Nat) (b : UInt8)
   caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner
   abi : BaseArgs e.v t e.start b
   state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-    e.addr e.bytes work calls (k.reader e.dir (pos+1) (args++rest)) []
+    e.addr e.bytes work calls (k.reader e.activation e.dir (pos+1) (args++rest)) e.activation.stack
   active : BaseOp.Active e.domain t r (e.start+356) m
   packed : BaseOp.Packed e.domain t m
   header : Mapped e.domain 24 (t 11)
-  wire : Mapped e.domain (pos+1+(args++rest).length) (e.caller 11+e.dir.starts.1)
-  input : OperandReader (t 11) (e.caller 11+e.dir.starts.1) (pos+1+(args++rest).length)
+  wire : Mapped e.domain (pos+1+(args++rest).length) (e.caller 11+(e.activation.origin e.dir))
+  input : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+1+(args++rest).length)
     m (args++rest)
   hit : ∃ fuel, Link.AtPC e.text e.domain s fuel (base+BaseOp.offset (b.toNat/16)) r m
 

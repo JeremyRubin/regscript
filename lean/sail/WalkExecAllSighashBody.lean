@@ -31,7 +31,7 @@ theorem BaseHandler.sighash
     (store : DigitsWrite (loadLinked e.text 0) sites.base writer)
     (write : StepWriter e lengths storage writer)
     (installed : InstalledServices e svc)
-    (model : SighashEffects svc.context e.dir.starts.1 effects) :
+    (model : SighashEffects svc.context (e.activation.origin e.dir) effects) :
     ServiceBaseBody svc e (Cells e lengths storage) effects defs sites 13 := by
   intro k pos b args rest st s a z work calls cursor w t q m family paid before initial ready
   obtain ⟨operand, rfl⟩ := sighashFields initial.fields family

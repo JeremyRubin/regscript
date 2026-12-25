@@ -43,10 +43,10 @@ structure SliceEntry (e : Main) (k : Scope) (pos : Nat) (b : UInt8)
   link : t 1 = address pc
   tag : t 12 = SliceOp.formCode form
   state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-    e.addr e.bytes work calls (k.reader e.dir pos (raw++rest)) []
+    e.addr e.bytes work calls (k.reader e.activation e.dir pos (raw++rest)) e.activation.stack
   header : Mapped e.domain 24 (t 11)
-  wire : Mapped e.domain (pos+(raw++rest).length) (e.caller 11+e.dir.starts.1)
-  input : OperandReader (t 11) (e.caller 11+e.dir.starts.1) (pos+(raw++rest).length) m (raw++rest)
+  wire : Mapped e.domain (pos+(raw++rest).length) (e.caller 11+(e.activation.origin e.dir))
+  input : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+(raw++rest).length) m (raw++rest)
   hit : ∃ fuel, Link.AtPC e.text e.domain s fuel slice t m
 
 end

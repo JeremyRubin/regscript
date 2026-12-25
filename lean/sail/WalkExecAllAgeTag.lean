@@ -38,7 +38,7 @@ theorem BaseHandler.ageTag
     (hit : Link.AtPC e.text e.domain s fuel (start+24) w m) :
     ∃ t a, SliceCaller e v pc b a ∧
       WriteState e lengths storage k (pos+1) bs st a work calls cursor ∧
-      BankOp.Age.Tag e.domain v t pc a id op (poolBase e.v) (e.caller 11+e.dir.starts.1)
+      BankOp.Age.Tag e.domain v t pc a id op (poolBase e.v) (e.caller 11+(e.activation.origin e.dir))
         (pos+1+bs.length) (pos+1+bs.length-bs.length) tag ∧
       Link.AtPC e.text e.domain s (fuel+3+7) (start+(if tag.toNat < 64 then 34 else 182)) t a := by
   have := caller.sp
@@ -57,7 +57,7 @@ theorem BaseHandler.ageUpper
     (ready : WriteState e lengths storage k pos (upper::rest) st m work calls cursor)
     (caller : SliceCaller e v pc b m) (dst : b.toNat%16 < 15)
     (found : st.banks[id]? = some bank)
-    (data : BankOp.Age.Tag e.domain v w pc m id op (poolBase e.v) (e.caller 11+e.dir.starts.1)
+    (data : BankOp.Age.Tag e.domain v w pc m id op (poolBase e.v) (e.caller 11+(e.activation.origin e.dir))
         (pos+(upper::rest).length) (pos+(upper::rest).length-(upper::rest).length) tag)
     (hit : Link.AtPC e.text e.domain s fuel (start+185) w m)
     (range : 240 ≤ tag.toNat ∧ tag.toNat ≤ 247) :

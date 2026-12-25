@@ -20,12 +20,12 @@ variable {e : Main} {k : Scope} {pos cursor : Nat} {b kind : UInt8} {bs : Bytes}
 def EffectEntry (e : Main) (policy : Nat) (k : Scope) (pos : Nat)
     (b kind : UInt8) (bs : Bytes) (s : Cpu) (w : Registers) (m : RAM)
     (work : Work) (calls : UInt32) :=
-  let cur := k.reader e.dir (pos+1) bs
+  let cur := k.reader e.activation e.dir (pos+1) bs
   handler b = 226 ∧ ReleaseEffectFields.kind b = some kind ∧
   ∃ fuel t, WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner ∧
     EffectCall e.v t e.start kind ∧ PolicyOp.Stack e.domain t (e.start+538) ∧
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls cur [] ∧
+      e.addr e.bytes work calls cur e.activation.stack ∧
     PolicyInputs e.domain t m (e.caller 11+cur.first) cur.len e.bytes.length bs ∧
     Link.AtPC e.text e.domain s fuel policy t m
 

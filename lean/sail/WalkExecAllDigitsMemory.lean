@@ -20,7 +20,7 @@ theorem BaseEntry.digitsReader
     (initial : BaseEntry e base k pos b [hi,lo,off] rest s w t q m work calls)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
-    let p := e.caller 11+e.dir.starts.1
+    let p := e.caller 11+(e.activation.origin e.dir)
     let total := pos+4+rest.length
     let m1 := BaseOp.readRAM t 536 total (hi::lo::off::rest) m
     Mapped e.domain 1648 (BaseOp.base t) ∧ t 2 ≤ t 11 ∧ t 10+360 ≤ 2^64 ∧
@@ -50,7 +50,7 @@ theorem BaseEntry.digitsMemory
     let m1 := BaseOp.readRAM t 536 total (hi::lo::off::rest) m
     let m2 := BaseOp.readRAM t 1566 total (lo::off::rest) m1
     let m3 := BaseOp.readRAM t 1568 total (off::rest) m2
-    OperandReader (t 11) (e.caller 11+e.dir.starts.1) total m3 rest →
+    OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) total m3 rest →
       ReadStep e.v m3 a ∧ WalkSpills e.v m3 m ∧
       WriteState e lengths storage k (pos+4) rest (dispatchState st) m3
         (Batch.unitCost work) (calls+1) cursor := by

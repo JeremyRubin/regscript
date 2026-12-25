@@ -46,7 +46,7 @@ theorem Paid.policyWrite {args rest out : Bytes} {cost : Nat}
     (kept : WalkSpills e.v m h) (changed : ReadStep e.v m z)
     (charged : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes (bodyCost (Batch.unitCost work) cost) (calls+1)
-      (k.reader e.dir (pos+1+args.length) rest) [])
+      (k.reader e.activation e.dir (pos+1+args.length) rest) e.activation.stack)
     (fits : out.length ≤ 520) (enough : cost ≤ (dispatchState st).remaining)
     (result : ∃ n u r, PolicyOp.Move.Write e.domain t u (e.start+538) policy r
         (PolicyOp.base t+16) out ∧ (∀ i, u i < 2^64) ∧

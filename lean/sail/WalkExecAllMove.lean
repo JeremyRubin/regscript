@@ -53,7 +53,7 @@ theorem ValueWriter.move
   intro st s a z work calls cursor w paid
   have op := paid.op
   have head := paid.before.head
-  change (k.reader e.dir pos (b::0x15::sel::rest)).rest e.program = b::0x15::sel::rest at head
+  change (k.reader e.activation e.dir pos (b::0x15::sel::rest)).rest e.program = b::0x15::sel::rest at head
   have tail := Suspended.rest_after head
   have writes := paid.writes.control.range
   have reads : OperandReads e.text e.domain e.v z st.registers st.banks :=

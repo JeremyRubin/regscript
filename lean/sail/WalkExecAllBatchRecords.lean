@@ -104,17 +104,17 @@ theorem Records.replay
 
 /-- The terminator belongs to the batch, so only the caller's suffix
     is visible to the following instruction. -/
-theorem BatchPending.main {k : Scope} {pos : Nat}
-    (pending : BatchPending e lengths storage callerRAM [] k.saved k.ids
-      e.dir.starts.1 (pos+bs.length) (255::bs) st s)
+theorem BatchPending.resume {k : Scope} {pos : Nat}
+    (pending : BatchPending e lengths storage callerRAM e.activation.stack (k.saved e.activation) k.ids
+      (e.activation.origin e.dir) (pos+bs.length) (255::bs) st s)
     (code : DriverCode e.text e.site e.start l)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : ArgSpace e.domain e.v e.workspace e.width p len)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (clear : readLE callerRAM 2 (e.v 2+10056) = 0) (root : k.inMain) (backed : k.backed e) :
+    (caller : Protected e callerRAM) (root : k.aligned e.activation) (backed : k.backed e) :
     e.live (invariant e (Cells e lengths storage)) k pos bs st s := by
   obtain ⟨f,batch,first,size,head,_,_,_,_,back,ready⟩ := pending
-  exact back.resumeMain ready code entry space arena (ready.saved.mask.trans clear) root backed
+  exact back.resume ready code entry space arena caller root backed
     first size (by rw [batch]; exact head)
 
 end

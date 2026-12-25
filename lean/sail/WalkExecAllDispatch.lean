@@ -35,9 +35,9 @@ structure Paid (e : Main) (inv : DataInvariant) (k : Scope) (pos : Nat)
   funded : work.remaining.toNat ≠ 0
   op : Instruction e.text e.domain s e.v w e.caller e.pc z e.site e.start e.owner e.program
     e.dir.routines.length e.addr e.bytes (Batch.unitCost work) (calls+1)
-    ((k.reader e.dir pos (b::tail)).afterId e.program) [] b tail
+    ((k.reader e.activation e.dir pos (b::tail)).afterId e.program) e.activation.stack b tail
   writes : BeforeArgs e.v z a
-  frames : LiveFrames e.v z ((k.reader e.dir pos (b::tail)).afterId e.program) k.saved k.ids
+  frames : LiveFrames e.v z ((k.reader e.activation e.dir pos (b::tail)).afterId e.program) (k.saved e.activation) k.ids
 
 def PaidStep {α : Type} (e : Main) (inv : DataInvariant) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (k : Scope) (pos : Nat) (b : UInt8) (tail : Bytes)
@@ -69,17 +69,18 @@ theorem ServicePaidStep.dispatch {α : Type} {f : ReleaseControl.Frame}
     (live : e.live inv k pos (b::tail) st s) :
     ServiceRun svc (e.model inv effects defs) s ((effects.debit 1 st).bind fun u => action (effects.dispatch u)) post := by
   obtain ⟨a, work, calls, cursor, h, data⟩ := live
+  have active := h.walk.inside (by rw [h.head]; simp)
   rw [show ((effects.debit 1 st).bind fun u => action (effects.dispatch u)) =
         ((effects.debit 1 st).map effects.dispatch).bind action by
           cases effects.debit 1 st <;> rfl, meter, ← h.balance]
   split
   · rename_i empty
-    have more : (k.reader e.dir pos (b::tail)).pos < (k.reader e.dir pos (b::tail)).len := by
+    have more : (k.reader e.activation e.dir pos (b::tail)).pos < (k.reader e.activation e.dir pos (b::tail)).len := by
       simp [Scope.reader]
-    have failed := h.walk.1.depleted finish headers.cost entry more empty
+    have failed := active.1.depleted finish headers.cost entry more empty
     exact Link.ThroughServices.done (h.reject failed)
   rename_i funded
-  obtain ⟨w, z, op, writes, frames⟩ := h.walk.1.paid headers entry h.walk.2 h.head
+  obtain ⟨w, z, op, writes, frames⟩ := active.1.paid headers entry h.walk.2 h.head
     (frameFacts (v := e.v) read normal).1 funded
   exact step ⟨h, data, funded, op, writes, frames⟩
 

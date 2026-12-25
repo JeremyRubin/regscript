@@ -47,7 +47,7 @@ theorem Cells.pushed
       pass safe borrowed
   exact {
     regs := changes.registers data.regs
-    clear := (read_same _ _ (fun k lo hi => changes.stack k (by omega) (by omega) (by omega))).trans data.clear
+    «protected» := data.protected.trans (.keep changes.sameRegisters)
     banks := updated
     clean := data.clean
     fits := PushRows.pushFits fits pass

@@ -28,6 +28,7 @@ def RoutineBody (svc : Link.Services) (e : Main) (lengths storage : Nat)
     (e.dir.starts.2.zip e.dir.routines)[id]? = some (first,wire) →
     defs[id]? = some defn → routineUsing frame e.dir (first,wire) = some defn →
     Batch.admitted fs.length e.dir.routines.length ⟨ids.length, ifs frames⟩ defn.peak →
+    (∀ g ∈ fs, g.depth ≤ frames.length) →
     CallReady e lengths storage cursor callerRAM (calleeReader f first wire.length)
       frames ids st a →
     AtRange e.text e.domain s e.v e.caller e.pc e.site e.start e.owner e.program

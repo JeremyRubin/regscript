@@ -56,16 +56,20 @@ theorem Paid.arguments
     (decision : preflightDecision e.program e.budget = .inr e.dir)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
     (ready : definitionsUsing frame e.dir = some (.ready defs))
-    (inputs : (arities e.dir)[id.toNat]? = some arity) (kind : IsCall b) :
+    (inputs : (arities e.dir)[id.toNat]? = some arity) (kind : IsCall b)
+    (top : b = 0x5e → e.activation = .main) :
     if b = 0x5d ∧ (dispatchState st).remaining = 0 then e.result none s
     else Arguments e l defs k pos b id arity bs (dispatchState st) s a
       (Batch.unitCost work) (calls+1) := by
-  obtain ⟨m, before, out⟩ := paid.call code guard invoke execute entry decision parsed ready inputs kind
+  obtain ⟨m, before, out⟩ :=
+    paid.call code guard invoke execute entry decision parsed ready inputs kind top
   have visible := paid.data.2.regs.keep before entry space
-  have clean (_ : b = 0x5e) (r : Register) : dirtyBit e.v m r.val = false := by
+  have clean (restore : b = 0x5e) (r : Register) : dirtyBit e.v m r.val = false := by
     unfold dirtyBit
     rw [before.dirtyWord entry]
-    exact paid.data.2.regs.view.clean r (by simp [ordinarySlot, paid.data.2.clear])
+    have clear : readLE a 2 (e.v 2+10056) = 0 := by
+      simpa [Protected, top restore] using paid.data.2.«protected»
+    exact paid.data.2.regs.view.clean r (by simp [ordinarySlot, clear])
   have balance := dispatchState.balance paid.before.balance.symm paid.funded
   have result := out.withRegisters (st := dispatchState st)
     (nextPost := fun t budget count =>

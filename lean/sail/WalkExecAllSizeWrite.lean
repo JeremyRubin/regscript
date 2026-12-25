@@ -26,7 +26,7 @@ theorem sizeWrite
     (top : t 2+80 = e.v 2) (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
     (spills : WalkSpills e.v m z)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls (k.reader e.dir pos rest) [])
+      e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (origin : e.addr = 0x1b078)
@@ -34,7 +34,7 @@ theorem sizeWrite
     (code : PolicyOp.WriteWord.Code (loadLinked e.text 0) word writer) :
     ∃ a u, ReadStep e.v a m ∧
       ExecutionState e.domain e.v a (e.caller 11) e.program e.dir.routines.length
-        e.addr e.bytes work calls (k.reader e.dir pos rest) [] ∧
+        e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
       WriteCall e s u a writer (word+21) (b.toNat%16) (u 2) (ReleaseWords.word n) ∧
       (e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2) ∧ WriteReturn e u a (word+21) := by
   obtain ⟨ret, _, v, hit, fits, link, ptr, dest, value, lo, hi, resume⟩ := put

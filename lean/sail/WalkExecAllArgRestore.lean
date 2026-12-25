@@ -89,9 +89,16 @@ theorem ArgSaved.clobber (saved : ArgSaved e a m)
   rw [current.clean r (by simp [ordinarySlot, saved.mask, mask])] at val
   exact val
 
+theorem Protected.empty (caller : Protected e a) (empty : e.activation.stack = []) :
+    readLE a 2 (e.v 2+10056) = 0 := by
+  cases active : e.activation with
+  | main => simpa [Protected, active] using caller
+  | routine => simp [active, Activation.stack] at empty
+
 theorem recordRAM.clean (entry : DequeCaller e.domain e.v e.caller e.pc)
     (before : BeforeArgs e.v m a) (cells : Cells e lengths storage st a)
-    (b id : UInt8) (work : Work) (calls : UInt32) (r : Register) :
+    (main : e.activation = .main) (b id : UInt8) (work : Work) (calls : UInt32)
+    (r : Register) :
     dirtyBit e.v (recordRAM e b id m work calls) r.val = false := by
   have := entry.top
   have := entry.machine
@@ -108,18 +115,24 @@ theorem recordRAM.clean (entry : DequeCaller e.domain e.v e.caller e.pc)
     rfl
   unfold dirtyBit
   rw [same, before.dirtyWord entry]
-  exact cells.regs.view.clean r (by simp [ordinarySlot, cells.clear])
+  have clear := cells.«protected».empty (by rw [main]; rfl)
+  exact cells.regs.view.clean r (by simp [ordinarySlot, clear])
 
-theorem recordRAM.clear (entry : DequeCaller e.domain e.v e.caller e.pc)
-    (before : BeforeArgs e.v m a) (cells : Cells e lengths storage st a)
+/-- Direct and batched calls preserve the caller's hidden resident slots. -/
+theorem recordRAM.saved {p len : Nat} (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (space : ArgSpace e.domain e.v e.workspace e.width p len)
+    (before : BeforeArgs e.v m a) (caller : Protected e a)
     {b : UInt8} (other : b ≠ 0x5e) (id : UInt8) (work : Work) (calls : UInt32) :
-    readLE (recordRAM e b id m work calls) 2 (e.v 2+10056) = 0 := by
+    Protected e (recordRAM e b id m work calls) := by
   have := entry.top
   have := entry.machine
   have := entry.high
-  refine Eq.trans ?_ cells.clear
-  apply read_same
-  intro i lo hi
+  have := space.machine
+  have away := space.away
+  unfold OutsideWrite at away
+  apply caller.trans
+  apply ArgSaved.keep
+  intro i region
   refine Eq.trans ?_ (before i (by omega) (by omega) (by omega))
   unfold recordRAM
   rw [if_neg other]

@@ -14,7 +14,7 @@ open ReleaseBatch ReleaseControl
 
 variable {dir : ReleaseControl.Directory} {pos loops fuel fee : Nat} {id arity b kind : UInt8}
   {tail next rest bs program : Bytes} {args : List Arg} {more : List Call}
-  {atom : ReleaseControl.Atom} {defs : List Routine}
+  {atom : ReleaseControl.Atom} {call : ReleaseControl.Invoke State}
 
 /-- The IDs are resolved against the same directory at every iteration. -/
 inductive Records (dir : ReleaseControl.Directory) : Bytes → List Call → Bytes → Prop where
@@ -89,9 +89,9 @@ theorem AfterRecord.header (after : AfterRecord dir id args next b atom rest) : 
 
 theorem AfterRecord.reject {effects : ReleaseControl.Effects State} {k : Scope} {st : State}
     (after : AfterRecord dir id args next b atom rest) (meter : UnitDispatch effects)
-    (failed : invokeRecord (callEffects effects (ReleaseControl.invoke effects defs) k.ids k.ifs)
+    (failed : invokeRecord (callEffects effects call k.ids k.ifs)
       dir.cursorBanks b id args st = none) :
-    runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos st atom = none := by
+    runAtom effects call k.ids k.ifs pos st atom = none := by
   cases after with
   | direct | restore =>
     simp only [invokeRecord, recordArgs, recordState, show (0x5c : UInt8) ≠ 0x5d by decide,

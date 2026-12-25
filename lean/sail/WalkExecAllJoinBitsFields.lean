@@ -58,7 +58,7 @@ theorem BaseHandler.joinFields
     (initial : BaseEntry e sites.base k pos b [l,r,shift,width] rest s w t q m
       (Batch.unitCost work) (calls+1))
     (same : ∀ i, (i < BaseOp.base t ∨ t 2 ≤ i) → (i < t 11+16 ∨ t 11+24 ≤ i) → h i = m i)
-    (input : OperandReader (t 11) (e.caller 11+e.dir.starts.1)
+    (input : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir))
       (pos+1+([l,r,shift,width]++rest).length) h (shift::width::rest))
     (hit : Link.AtPC e.text e.domain s fuel (sites.base+184) u h)
     (active : BaseOp.ByteCaller e.domain t u (e.start+356) h)

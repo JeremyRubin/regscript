@@ -183,7 +183,9 @@ theorem Cells.popped
   have := cursors.small
   have := cursors.length
   have := space.cells
-  refine ⟨?_, (read_same _ _ (fun j lo hi => same j (by unfold poolBase; omega))).trans data.clear,
+  have live : SameRegisters e.v e.workspace e.width a m :=
+    fun j region => same j (by unfold poolBase; omega)
+  refine ⟨?_, data.protected.trans (.keep live),
     popBanks entry space arena data.backing view rows fits small same count,
     data.clean, ?_, popRows rows small same count, data.backing,
     cursors.keep (fun j lo hi => same j (by unfold poolBase; omega))
@@ -195,7 +197,7 @@ theorem Cells.popped
     refine ⟨⟨(read_same _ _ ?_).trans regs.fields.pool,
       (read_same _ _ ?_).trans regs.fields.shadow, (read_same _ _ ?_).trans regs.fields.pointer,
       (read_same _ _ ?_).trans regs.fields.size⟩,
-      regs.view.keep (fun j region => same j (by unfold poolBase; omega))⟩
+      regs.view.keep live⟩
     all_goals intros; apply same; unfold poolBase; omega
   intro source mem xs live
   rcases List.mem_cons.mp mem with rfl | later

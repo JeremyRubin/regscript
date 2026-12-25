@@ -33,40 +33,38 @@ theorem argumentSuffix
 private theorem returnedReader
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes work calls f fs)
-    (live : LiveFrames e.v m f k.saved k.ids)
-    (base : f.first = e.dir.starts.1) (limit : f.len = pos+bs.length)
+    (live : LiveFrames e.v m f (k.saved e.activation) k.ids)
+    (base : f.first = e.activation.origin e.dir) (limit : f.len = pos+bs.length)
     (head : f.rest e.program = bs) :
-    {f with batch := false} = k.reader e.dir pos bs := by
+    {f with batch := false} = k.reader e.activation e.dir pos bs := by
   have size := state.driver.unread
   rw [head] at size
   have := state.driver.bounds.1
   have position : f.pos = pos := by omega
   simp only [Scope.reader, base, limit, position, live.level]
 
-theorem CalleeReturn.resumeMain (back : CalleeReturn e s m work calls f [])
-    (ready : CallReady e lengths storage cursor callerRAM f k.saved k.ids st m)
+theorem CalleeReturn.resume (back : CalleeReturn e s m work calls f e.activation.stack)
+    (ready : CallReady e lengths storage cursor callerRAM f (k.saved e.activation) k.ids st m)
     (code : DriverCode e.text e.site e.start l)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : ArgSpace e.domain e.v e.workspace e.width p len)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (clear : readLE m 2 (e.v 2+10056) = 0) (root : k.inMain) (backed : k.backed e)
-    (base : f.first = e.dir.starts.1) (limit : f.len = pos+bs.length)
+    (caller : Protected e callerRAM) (root : k.aligned e.activation) (backed : k.backed e)
+    (base : f.first = e.activation.origin e.dir) (limit : f.len = pos+bs.length)
     (head : f.rest e.program = if f.batch then 255::bs else bs) :
     e.live (invariant e (Cells e lengths storage)) k pos bs st s := by
   split at head
   · rename_i batch
-    obtain ⟨z, writes, state, next, step⟩ := back.batchReady ready code entry space arena batch
+    obtain ⟨_, _, state, next, step⟩ := back.batchReady ready code entry space arena batch
     rw [head] at step
-    have cleared : readLE z 2 (e.v 2+10056) = 0 :=
-      (read_same _ _ (fun i lo hi => writes i (by omega) (by omega))).trans clear
     have tail := Suspended.rest_after head
     have reader := returnedReader state next.live base limit tail
-    obtain ⟨boundary, cells⟩ := next.resumeMain step state code entry cleared root reader tail
+    obtain ⟨boundary, cells⟩ := next.resume step state code entry caller root reader tail
     exact ⟨_, _, _, _, boundary, backed, cells⟩
   rename_i direct
   have reader := returnedReader back.state ready.live base limit head
-  obtain ⟨boundary, cells⟩ := ready.resumeMain (back.direct (Bool.not_eq_true _ |>.mp direct))
-    back.state code entry clear root reader head
+  obtain ⟨boundary, cells⟩ := ready.resume (back.direct (Bool.not_eq_true _ |>.mp direct))
+    back.state code entry caller root reader head
   exact ⟨_, _, _, _, boundary, backed, cells⟩
 
 end

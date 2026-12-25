@@ -1,8 +1,8 @@
-import WalkExecAllControl
+import WalkExecAllArgSaved
 import WalkExecPushBounds
 
-/-! Main uses the current release registers and banks. The clear
-  preservation mask keeps every register in its resident slot. -/
+/-! The same live register view serves main and routine bodies. The
+  activation protects the caller's unmodified register bytes. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -19,7 +19,7 @@ variable {e : Main} {lengths storage slots fee : Nat} {st next : State}
 
 structure Cells (e : Main) (lengths storage : Nat) (st : State) (a : RAM) : Prop where
   regs : CallRegisters e.v a e.workspace e.width st.registers
-  clear : readLE a 2 (e.v 2+10056) = 0
+  «protected» : Protected e a
   banks : MoveBanks e.domain e.v a e.workspace e.width lengths storage st.banks
   clean : st.code = []
   fits : ∀ bank ∈ st.banks, ∀ xs ∈ bank.values, xs.length ≤ bank.shape.width
@@ -34,7 +34,7 @@ theorem Cells.bounded (data : Cells e lengths storage st a) :
 
 theorem Cells.initial
     (regs : CallRegisters e.v a e.workspace e.width (fun _ => []))
-    (clear : readLE a 2 (e.v 2+10056) = 0)
+    (clear : Protected e a)
     (banks : MoveBanks e.domain e.v a e.workspace e.width lengths storage (initialBanks e.dir.banks))
     (rows : PushRows e.domain e.v a e.workspace lengths storage e.dir (initialBanks e.dir.banks))
     (cursors : CursorRows e.v a e.workspace e.dir.cursorBanks (List.replicate e.dir.cursorBanks.length 0))
@@ -61,11 +61,20 @@ theorem Cells.stored (data : Cells e lengths storage st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (writes : StoreWrites e.v e.workspace e.width z a)
+    (change : RangeWrites e.v z a)
     (regs : CallRegisters e.v z e.workspace e.width next.registers)
     (banks : next.banks = st.banks) (ages : next.ages = st.ages) (clean : next.code = []) :
     Cells e lengths storage next z := by
-  refine ⟨regs, writes.preserve entry space data.clear, ?_, clean, ?_, ?_, data.backing, ?_⟩
+  have saved : ArgSaved e z a := by
+    have := space.cells
+    have := entry.machine
+    have := entry.top
+    have := entry.high
+    have machine := arena.safe.2
+    unfold workspaceSize at machine
+    exact .keep (fun i region => change i (by omega) (by omega) (by omega) (by omega))
+  have writes : StoreWrites e.v e.workspace e.width z a := change.store
+  refine ⟨regs, data.protected.trans saved, ?_, clean, ?_, ?_, data.backing, ?_⟩
   · rw [banks]
     exact fun later => data.banks (later.trans writes)
   · rw [banks]
@@ -83,16 +92,11 @@ theorem Cells.control (entry : DequeCaller e.domain e.v e.caller e.pc)
     Control e (Cells e lengths storage) := by
   refine ⟨entry, ?_, ?_⟩
   · intro st a z cost ticks data writes _
-    exact data.stored entry space arena writes.store
+    exact data.stored entry space arena writes
       (data.regs.afterControl arena entry (depth := writerDepth) (by omega) writes) rfl rfl data.clean
   intro st a data
   exact OperandReads.sources entry arena (by omega) endPtr data.regs
     (data.banks (RangeWrites.refl e.v a).store)
-
-theorem Cells.resident (data : Cells e lengths storage st a) (r : Register) :
-    (st.registers r).length ≤ e.width := by
-  have clean := data.regs.view.clean r (by simp [ordinarySlot, data.clear])
-  simpa [clean] using (data.regs.view.live r).fits
 
 theorem Cells.sourceBound (data : Cells e lengths storage st a)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)

@@ -21,8 +21,8 @@ variable {e : Main} {k parent : Scope} {pos j cursor stop i : Nat} {wire tail bo
   {l : BatchId.Site} {policy take reader : Nat} {last sel : UInt8}
 
 def Main.suffix (e : Main) (k : Scope) (pos : Nat) (rest : Bytes) :=
-  (k.reader e.dir pos rest).valid e.program ∧
-    (k.reader e.dir pos rest).rest e.program = rest
+  (k.reader e.activation e.dir pos rest).valid e.program ∧
+    (k.reader e.activation e.dir pos rest).rest e.program = rest
 
 def Scope.backed (e : Main) : Scope → Prop
   | .root .. => True
@@ -31,13 +31,11 @@ def Scope.backed (e : Main) : Scope → Prop
     outer.backed e ∧ e.suffix outer (start+body.length) rest ∧
       e.suffix outer start body ∧ 0 < body.length ∧ body.length < 256
 
-theorem Scope.limits (root : k.inMain) :
-    k.depth.branches = Native.Execute.ifs k.saved ∧ k.depth.loops = k.ids.length := by
+theorem Scope.limits {a : Activation} (root : k.aligned a) :
+    k.depth.branches = Native.Execute.ifs (k.saved a) ∧ k.depth.loops = k.ids.length := by
   rw [(Scope.depths root).1]
   induction k with
-  | root ids n =>
-    obtain ⟨rfl, rfl⟩ : ids = [] ∧ n = 0 := root
-    exact ⟨rfl, rfl⟩
+  | root => exact ⟨rfl, rfl⟩
   | arm outer stop rest ih =>
     exact ⟨congrArg Nat.succ (ih root).1, (ih root).2⟩
   | visit outer start last body rest i ih =>
@@ -76,11 +74,11 @@ theorem Metadata.control {d : VM.Domain} {c : CSource.Sighash.Cache} (old : Meta
 theorem Control.advance (h : Control e data)
     (before : Boundary e k pos wire st s a work calls cursor)
     (values : data st a) (writes : RangeWrites e.v z a) (paid : cost ≤ st.remaining)
-    (walk : AtRange e.text e.domain s e.v e.caller e.pc e.site e.start e.owner e.program
-      e.dir.routines.length e.addr e.bytes (parent.reader e.dir j rest) [] parent.saved parent.ids z
+    (walk : AtCursor e.text e.domain s e.v e.caller e.pc e.site e.start e.owner e.program
+      e.dir.routines.length e.addr e.bytes (parent.reader e.activation e.dir j rest) e.activation.stack (parent.saved e.activation) parent.ids z
         (bodyCost work cost) (calls+ticks.toUInt32))
-    (root : parent.inMain) (safe : parent.backed e)
-    (head : (parent.reader e.dir j rest).rest e.program = rest) (idle : Inactive e.v z parent.ids) :
+    (root : parent.aligned e.activation) (safe : parent.backed e)
+    (head : (parent.reader e.activation e.dir j rest).rest e.program = rest) (idle : Inactive e.v z parent.ids) :
     e.live (invariant e data) parent j rest (chargedState st cost ticks) s := by
   refine ⟨z, _, _, cursor, ⟨walk, root, Nat.le_trans (Nat.sub_le _ _) before.bound,
     head, idle, writes.stream h.entry before.stream, before.remaining, ?_,
@@ -91,10 +89,10 @@ theorem Control.advance (h : Control e data)
 theorem Control.resume (h : Control e data)
     (before : Boundary e k pos wire st s a work calls cursor)
     (values : data st a) (writes : ControlWrites e.v z a)
-    (walk : AtRange e.text e.domain s e.v e.caller e.pc e.site e.start e.owner e.program
-      e.dir.routines.length e.addr e.bytes (parent.reader e.dir j rest) [] parent.saved parent.ids z
+    (walk : AtCursor e.text e.domain s e.v e.caller e.pc e.site e.start e.owner e.program
+      e.dir.routines.length e.addr e.bytes (parent.reader e.activation e.dir j rest) e.activation.stack (parent.saved e.activation) parent.ids z
         work calls)
-    (root : parent.inMain) (safe : parent.backed e) (suffix : e.suffix parent j rest)
+    (root : parent.aligned e.activation) (safe : parent.backed e) (suffix : e.suffix parent j rest)
     (idle : Inactive e.v z parent.ids) :
     e.live (invariant e data) parent j rest st s := by
   have eq : chargedState st 0 0 = st := rfl

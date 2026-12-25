@@ -40,7 +40,7 @@ def ProductResult (e : Main) (k : Scope) (pos : Nat) (rest : Bytes) (s : Cpu) (w
     WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner ∧
     t 10 = e.v 10 ∧ t 13 = b.toNat%16 ∧ ReadStep e.v m a ∧
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
-      work calls (k.reader e.dir pos rest) [] ∧
+      work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
     ProductOp.Context e.domain t u (e.start+523) m ∧
     u 20 = n%2^64 ∧ u 21 = n/2^64 ∧ readLE m 1 (ProductOp.base t+15) = high.toNat%16 ∧
     Link.AtPC e.text e.domain s fuel (product+228) u m

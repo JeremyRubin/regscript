@@ -19,9 +19,9 @@ variable {e : Main} {k : Scope} {pos cursor : Nat} {rest : Bytes}
   {effects : ReleaseControl.Effects State} {defs : List Routine} {data : Payload}
   {l : BatchId.Site} {policy take reader : Nat} {b sel : UInt8}
 
-theorem Scope.afterByte {dir : ReleaseControl.Directory} {program : Bytes}
-    (head : (k.reader dir pos (b::rest)).rest program = b::rest) :
-    (k.reader dir pos (b::rest)).afterId program = k.reader dir (pos+1) rest := by
+theorem Scope.afterByte {activation : Activation} {dir : ReleaseControl.Directory} {program : Bytes}
+    (head : (k.reader activation dir pos (b::rest)).rest program = b::rest) :
+    (k.reader activation dir pos (b::rest)).afterId program = k.reader activation dir (pos+1) rest := by
   unfold Suspended.afterId
   rw [head]
   simp [Scope.reader, Nat.add_assoc, Nat.add_comm 1]
@@ -33,7 +33,7 @@ private theorem Paid.resumeFlag {cost : Nat}
     (status : AtStatus e.text e.domain s e.v e.caller e.pc m e.site e.owner 3)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes (bodyCost work cost) (calls+1)
-      (((k.reader e.dir pos (b::sel::rest)).afterId e.program).afterId e.program) []) :
+      (((k.reader e.activation e.dir pos (b::sel::rest)).afterId e.program).afterId e.program) e.activation.stack) :
     e.live (invariant e data) k (pos+2) rest (chargedState st cost 1) s := by
   have done : ReadStep e.v m a :=
     fun i sp pos fee => (writes i sp pos fee).trans (paid.writes i (by omega) pos fee)
@@ -43,7 +43,7 @@ private theorem Paid.resumeFlag {cost : Nat}
   rw [Scope.afterByte arg] at state head
   have next := status.more driver.status driver.image
   exact ctrl.advance (parent := k) (j := pos+2) (rest := rest) paid.before paid.data.2
-    done.range enough ⟨next.nested driver ctrl.entry state (by simp),
+    done.range enough ⟨next.cursor driver ctrl.entry state,
       paid.frames.read ctrl.entry writes rfl⟩ paid.before.root paid.data.1 head
     (done.inactive ctrl.entry paid.before.idle)
 

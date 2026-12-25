@@ -22,7 +22,7 @@ theorem WriteState.hashRead
     (ready : WriteState e lengths storage k pos bs st m work calls cursor)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (abi : BaseArgs e.v v e.start b) :
-    let p := e.caller 11+e.dir.starts.1
+    let p := e.caller 11+(e.activation.origin e.dir)
     let len := pos+bs.length
     v 2 ≤ v 11 ∧ (p+len ≤ HashOp.base v ∨ v 2 ≤ p) ∧
       Mapped e.domain 24 (v 11) ∧ Mapped e.domain len p ∧
@@ -41,8 +41,8 @@ theorem WriteState.hashRead
     fun i lo hi => entry.stack i (by omega) (by omega), ?_, ?_⟩
   · exact fun i lo hi => data.bytes.mapped i lo
       (Nat.lt_of_lt_of_le hi (Nat.add_le_add_left data.window.2 _))
-  have current : OperandReader (e.v 2+10088) (e.caller 11+e.dir.starts.1)
-      (pos+bs.length) m ((k.reader e.dir pos bs).rest e.program) :=
+  have current : OperandReader (e.v 2+10088) (e.caller 11+(e.activation.origin e.dir))
+      (pos+bs.length) m ((k.reader e.activation e.dir pos bs).rest e.program) :=
     data.operand driver.current entry
   rw [ready.head] at current
   exact current
@@ -51,7 +51,7 @@ theorem WriteState.hashAdvance
     (ready : WriteState e lengths storage k pos (pre++tail) st m work calls cursor)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (abi : BaseArgs e.v v e.start b)
-    (input : OperandReader (v 11) (e.caller 11+e.dir.starts.1) (pos+(pre++tail).length) z tail)
+    (input : OperandReader (v 11) (e.caller 11+(e.activation.origin e.dir)) (pos+(pre++tail).length) z tail)
     (writes : HashOp.HeaderWrites v z m) :
     WriteState e lengths storage k (pos+pre.length) tail st z work calls cursor ∧
       WalkSpills e.v z m := by
@@ -80,7 +80,7 @@ theorem WriteState.hashHeader
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (abi : BaseArgs e.v v e.start b)
     (fields : ReleaseHashFields.read ReleaseHashFields.byte bs = some ((width,count),tail))
-    (input : OperandReader (v 11) (e.caller 11+e.dir.starts.1) (pos+bs.length) z tail)
+    (input : OperandReader (v 11) (e.caller 11+(e.activation.origin e.dir)) (pos+bs.length) z tail)
     (writes : HashOp.HeaderWrites v z m) :
     WriteState e lengths storage k (pos+ReleaseHashFields.headerSize count) tail st z work calls cursor ∧
       WalkSpills e.v z m := by

@@ -78,9 +78,9 @@ private theorem CursorUpdate.executed (same : CursorUpdate e z m)
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
       e.addr e.bytes.length)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls (k.reader e.dir pos rest) fs) :
+      e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) fs) :
     ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls (k.reader e.dir pos rest) fs := by
+      e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) fs := by
   have := arena.headerSize
   have := arena.safe.1
   have := arena.safe.2
@@ -131,11 +131,13 @@ theorem WriteState.cursorAge
     (fun i relevant => same i (by omega))
     (ready.metadata.active.keep (fun i lo hi => same i (by omega)) kept)
     (ready.metadata.cache.machine machine)
+  have live : SameRegisters e.v e.workspace e.width z m :=
+    fun i region => same i (by omega)
   have registers : CallRegisters e.v z e.workspace e.width st.registers := by
     have regs := data.regs
     refine ⟨⟨(read_same _ _ ?_).trans regs.fields.pool,
       (read_same _ _ ?_).trans regs.fields.shadow, (read_same _ _ ?_).trans regs.fields.pointer,
-      (read_same _ _ ?_).trans regs.fields.size⟩, regs.view.keep (fun i region => same i (by omega))⟩
+      (read_same _ _ ?_).trans regs.fields.size⟩, regs.view.keep live⟩
     all_goals exact fun i lo hi => same i (by omega)
   have counters := ready.words.keep (fun i lo hi => same i (by omega))
   have active : readLE z 1 (e.v 10+73) = readLE m 1 (e.v 10+73) :=
@@ -149,7 +151,7 @@ theorem WriteState.cursorAge
     ready.stream.keep (fun i lo hi => same i (by omega)), ready.remaining, ready.bound,
     ⟨counters.spent, counters.remaining, counters.dispatched, counters.hashCalls, counters.hashBlocks⟩,
     fun i live away => (kept i live away).trans (ready.kept i live away), metadata, ready.backed,
-    ⟨registers, (read_same _ _ (fun i lo hi => same i (by omega))).trans data.clear,
+    ⟨registers, data.protected.trans (.keep live),
       same.banks handler.ctrl.entry handler.arena data, data.clean, data.fits,
       data.rows.keep (fun i lo hi => same i (by omega)), data.backing,
       data.cursors.set handler.arena slot inside value fits⟩⟩

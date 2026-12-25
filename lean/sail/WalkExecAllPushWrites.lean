@@ -114,23 +114,27 @@ theorem PushWrites.live (same : PushWrites e sp z m)
     exact same.machine i (by omega) (by omega)
   exact fun k lo hi => same.stack k (by omega) (by omega) (by omega)
 
-theorem PushWrites.registers (same : PushWrites e sp z m)
-    (regs : CallRegisters e.v m e.workspace e.width file) :
-    CallRegisters e.v z e.workspace e.width file := by
+theorem PushWrites.sameRegisters (same : PushWrites e sp z m) :
+    SameRegisters e.v e.workspace e.width z m := by
   have := same.top
-  refine ⟨⟨(read_same _ _ ?_).trans regs.fields.pool,
-    (read_same _ _ ?_).trans regs.fields.shadow, (read_same _ _ ?_).trans regs.fields.pointer,
-    (read_same _ _ ?_).trans regs.fields.size⟩, regs.view.keep ?_⟩
-  · exact fun k lo hi => same.machine k (by omega) (by omega)
-  · exact fun k lo hi => same.stack k (by omega) (by omega) (by omega)
-  · exact fun k lo hi => same.machine k lo (by omega)
-  · exact fun k lo hi => same.regs k (by omega)
   intro k region
   rcases region with active | shadow | lengths | data
   · exact same.stack k (by omega) (by omega) (by omega)
   · exact same.stack k (by omega) (by omega) (by omega)
   · exact same.regs k (.inl (by omega))
   exact same.regs k (.inr (.inr data))
+
+theorem PushWrites.registers (same : PushWrites e sp z m)
+    (regs : CallRegisters e.v m e.workspace e.width file) :
+    CallRegisters e.v z e.workspace e.width file := by
+  have := same.top
+  refine ⟨⟨(read_same _ _ ?_).trans regs.fields.pool,
+    (read_same _ _ ?_).trans regs.fields.shadow, (read_same _ _ ?_).trans regs.fields.pointer,
+    (read_same _ _ ?_).trans regs.fields.size⟩, regs.view.keep same.sameRegisters⟩
+  · exact fun k lo hi => same.machine k (by omega) (by omega)
+  · exact fun k lo hi => same.stack k (by omega) (by omega) (by omega)
+  · exact fun k lo hi => same.machine k lo (by omega)
+  · exact fun k lo hi => same.regs k (by omega)
 
 end
 

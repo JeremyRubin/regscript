@@ -23,6 +23,7 @@ theorem BatchPending.run
     (pending : BatchPending e lengths storage callerRAM fs frames ids base limit bs st s)
     (records : Records e.dir bs more rest)
     (body : RoutineBody svc e lengths storage effects defs fs)
+    (depths : ∀ g ∈ fs, g.depth ≤ frames.length)
     (driver : DriverCode e.text e.site e.start l)
     (execute : Batch.Execute (loadLinked e.text 0) l)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
@@ -48,16 +49,17 @@ theorem BatchPending.run
   apply records.replay driver execute entry space arena decision parsed compiled meter _ pending
   intro id arity args next cursor cur u t m work calls _ inputs start stop read paid
   have result := paid.step entry space constants arena writer ops advance linked peek read
-    model (inputLimit parsed inputs) width driver invoke parsed body
+    model (inputLimit parsed inputs) width driver invoke parsed body depths
   exact result.map fun ended =>
     ended.batchPending driver entry space arena rfl start stop
       (argumentSuffix paid.state rfl read true) clear
 
 theorem BatchPending.replay
-    (pending : BatchPending e lengths storage callerRAM [] k.saved k.ids e.dir.starts.1
+    (pending : BatchPending e lengths storage callerRAM e.activation.stack (k.saved e.activation) k.ids
+      (e.activation.origin e.dir)
       (pos+rest.length) bs st s)
     (records : Records e.dir bs more rest)
-    (body : RoutineBody svc e lengths storage effects defs [])
+    (body : RoutineBody svc e lengths storage effects defs e.activation.stack)
     (driver : DriverCode e.text e.site e.start l)
     (execute : Batch.Execute (loadLinked e.text 0) l)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
@@ -73,17 +75,20 @@ theorem BatchPending.replay
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
     (compiled : definitionsUsing frame e.dir = some (.ready defs))
     (meter : UnitDispatch effects)
-    (model : BankArgEffects (callEffects effects (ReleaseControl.invoke effects defs) k.ids k.ifs))
-    (width : e.width = 520) (clear : readLE callerRAM 2 (e.v 2+10056) = 0)
-    (root : k.inMain) (backed : k.backed e) :
+    (model : BankArgEffects (callEffects effects
+      (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs))
+    (width : e.width = 520) (caller : Protected e callerRAM)
+    (root : k.aligned e.activation) (backed : k.backed e) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
-      (visit (callEffects effects (ReleaseControl.invoke effects defs) k.ids k.ifs)
+      (visit (callEffects effects
+        (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs)
         e.dir.cursorBanks more st)
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
-  rw [invoke_start parsed compiled, ← (Scope.depths root).1] at model ⊢
-  have result := pending.run records body driver execute entry space constants arena writer
-    ops advance linked peek invoke decision parsed compiled meter model width (fun _ => clear)
-  exact result.map fun final => final.main driver entry space arena clear root backed
+  rw [← (Scope.depths root).1] at model ⊢
+  have result := pending.run records body (Scope.deep root) driver execute entry space
+    constants arena writer
+    ops advance linked peek invoke decision parsed compiled meter model width caller.empty
+  exact result.map fun final => final.resume driver entry space arena caller root backed
 
 end
 

@@ -26,7 +26,7 @@ theorem unaryWrite
     (call : PackedCall e.domain w t (e.site+214) (e.start+538) b kind z)
     (spills : WalkSpills e.v m z)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls (k.reader e.dir pos rest) [])
+      e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (origin : e.addr = 0x1b078)
@@ -35,7 +35,7 @@ theorem unaryWrite
     (code : PolicyOp.PutBool.Code (loadLinked e.text 0) putBool writer) :
     ∃ a u, ReadStep e.v a m ∧
       ExecutionState e.domain e.v a (e.caller 11) e.program e.dir.routines.length
-        e.addr e.bytes work calls (k.reader e.dir pos rest) [] ∧
+        e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
       WriteCall e s u a writer (putBool+21) (b.toNat%16) (u 2+16) (ReleaseWords.predicate bit) ∧
       u 2+(80+624+32) = e.v 2 ∧ WriteReturn e u a (putBool+21) := by
   obtain ⟨_, v, frame, hit⟩ := put

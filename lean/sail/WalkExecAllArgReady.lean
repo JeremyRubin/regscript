@@ -38,7 +38,7 @@ theorem Paid.readyRecord
     (banks : ArgBanks e lengths storage final out)
     (saved : ArgSaved e out (recordRAM e b id m (Batch.unitCost work) (calls+1))) :
     CallReady e lengths storage cursor (recordRAM e b id m (Batch.unitCost work) (calls+1))
-      ((k.reader e.dir (pos+2) bs).afterArgs rest) k.saved k.ids final out := by
+      ((k.reader e.activation e.dir (pos+2) bs).afterArgs rest) (k.saved e.activation) k.ids final out := by
   unfold recordArgs at result
   split at result
   · contradiction

@@ -28,7 +28,7 @@ theorem ConstantEntry.string
     else
       ∃ a u, ReadStep e.v a z ∧ WalkCaller e.domain e.v w u e.caller e.pc a e.site e.owner ∧
         ExecutionState e.domain e.v a (e.caller 11) e.program e.dir.routines.length
-          e.addr e.bytes (bodyCost work 4) calls (k.reader e.dir (pos+3) rest) [] ∧
+          e.addr e.bytes (bodyCost work 4) calls (k.reader e.activation e.dir (pos+3) rest) e.activation.stack ∧
         u 2+80 = e.v 2 ∧
         WriteCall e s u a writer (e.start+439) (b.toNat%16) (specialPtr id)
           (specialBytes e.bytes id) := by

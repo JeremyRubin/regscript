@@ -26,7 +26,7 @@ def PairReady (e : Main) (k : Scope) (pos : Nat) (rest : Bytes)
     PackedCall e.domain w t (e.site+214) (e.start+538) b kind h ∧
     WalkSpills e.v m h ∧ ReadStep e.v m z ∧
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
-      work calls (k.reader e.dir pos rest) [] ∧
+      work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
     PolicyOp.Active e.domain t u (e.start+538) m ∧
     PolicyOp.VerifyMachine e.domain t m work ∧
     PolicyOp.Pair.Span e.domain t m 16 i xs ∧ PolicyOp.Pair.Span e.domain t m 560 j ys ∧

@@ -19,7 +19,7 @@ variable {e : Main} {k : Scope} {pos cursor lengths storage slots p len : Nat}
 
 theorem Paid.argRest
     (paid : Paid e inv k pos b (id::bs) st s a z work calls cursor w) :
-    (k.reader e.dir (pos+2) bs).rest e.program = bs := by
+    (k.reader e.activation e.dir (pos+2) bs).rest e.program = bs := by
   have head := paid.before.head
   have tail := Suspended.rest_after head
   rw [Scope.afterByte head] at tail

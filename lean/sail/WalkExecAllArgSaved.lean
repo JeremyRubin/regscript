@@ -1,4 +1,5 @@
-import WalkExecAllArgBankState
+import WalkExecAllControl
+import WalkExecArgStep
 
 /-! The register view follows a dirty bit into shadow storage. RESTORE
     also needs the original resident bytes behind that shadow, including
@@ -79,6 +80,19 @@ theorem ArgSaved.write
   rw [CellWrite.shadowRAM.keep (by unfold CellWrite.payload; omega) (by omega)
     (by unfold poolBase; omega)]
   exact CellWrite.saved.keep (by omega) (by unfold CellWrite.base; omega)
+
+/-- A top-level caller owns all slots. A routine may only edit
+    shadow storage for the slots protected by its caller. -/
+def Protected (e : Main) (a : RAM) : Prop :=
+  match e.activation with
+  | .main => readLE a 2 (e.v 2+10056) = 0
+  | .routine _ _ _ _ original => ArgSaved e a original
+
+theorem Protected.trans (earlier : Protected e m) (saved : ArgSaved e a m) : Protected e a := by
+  unfold Protected at *
+  split at earlier
+  · exact saved.mask.trans earlier
+  exact saved.trans earlier
 
 end
 

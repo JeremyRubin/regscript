@@ -27,7 +27,7 @@ def ArithReady (e : Main) (k : Scope) (pos : Nat) (rest : Bytes)
     PackedCall e.domain w t (e.site+214) (e.start+538) b kind h ∧
     WalkSpills e.v m h ∧ ReadStep e.v m z ∧
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
-      work calls (k.reader e.dir pos rest) [] ∧
+      work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
     PolicyOp.Frame e.domain t u (e.start+538) m ∧
     PolicyOp.VerifyMachine e.domain t m work ∧ u 8 = t 10 ∧ u 9 = t 13 ∧ u 18 = t 12 ∧
     u 20 = x.toNat ∧ u 19 = y.toNat ∧ Link.AtPC e.text e.domain s fuel (policy+1023) u m

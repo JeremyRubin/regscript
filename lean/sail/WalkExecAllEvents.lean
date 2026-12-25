@@ -30,18 +30,18 @@ theorem Dispatch.ordinary (d : Dispatch e effects)
       (e.live inv k (pos+1+args.length) rest))
     (live : e.live inv k pos (b::tail) st s) :
     ServiceRun svc (e.model inv effects defs) s
-      (execInstr effects (ReleaseControl.invoke effects defs) k.ids k.ifs st
+      (execInstr effects (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs st
         (.atom pos (.ordinary b args))) (e.live inv k (pos+1+args.length) rest) :=
   step.dispatch d.headers d.finish d.entry d.meter read (by simp) live
 
 theorem Dispatch.special (d : Dispatch e effects)
     (read : frame e.dir none loops b tail = some (.special atom rest))
     (step : ServicePaidStep svc e inv effects defs k pos b tail
-      (fun u => runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos u atom)
+      (fun u => runAtom effects (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs pos u atom)
       (e.live inv k (pos+1+tail.length-rest.length) rest))
     (live : e.live inv k pos (b::tail) st s) :
     ServiceRun svc (e.model inv effects defs) s
-      (execInstr effects (ReleaseControl.invoke effects defs) k.ids k.ifs st (.atom pos atom))
+      (execInstr effects (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs st (.atom pos atom))
       (e.live inv k (pos+1+tail.length-rest.length) rest) :=
   step.dispatch d.headers d.finish d.entry d.meter read (by simp) live
 

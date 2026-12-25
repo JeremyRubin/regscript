@@ -68,7 +68,7 @@ theorem BaseEntry.reductionInput
     (initial : BaseEntry e sites.base k pos b [l,r,flags] rest s w t q m work calls)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
-    OperandReader (t 11) (e.caller 11+e.dir.starts.1) (pos+1+([l,r,flags]++rest).length)
+    OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+1+([l,r,flags]++rest).length)
       (reductionRAM t m) (l::r::flags::rest) := by
   obtain ⟨_, above, _, apart⟩ := initial.readerSpace entry space
   have := initial.active.stack.top

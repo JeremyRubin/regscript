@@ -49,31 +49,31 @@ theorem CallReady.outerReturn
 
 /-- The batch bit is only read from a suspended ReturnFrame. It has no
     effect on the reader after the optional continuation ID is consumed. -/
-theorem CallReady.resumeMain
-    (ready : CallReady e lengths storage cursor callerRAM f k.saved k.ids st m)
+theorem CallReady.resume
+    (ready : CallReady e lengths storage cursor callerRAM f (k.saved e.activation) k.ids st m)
     (loop : AtLoop e.text e.domain s e.v e.caller e.pc m e.site e.owner)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls f [])
+      e.addr e.bytes work calls f e.activation.stack)
     (code : DriverCode e.text e.site e.start l)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
-    (clear : readLE m 2 (e.v 2+10056) = 0) (root : k.inMain)
-    (reader : {f with batch := false} = k.reader e.dir pos bs)
+    (caller : Protected e callerRAM) (root : k.aligned e.activation)
+    (reader : {f with batch := false} = k.reader e.activation e.dir pos bs)
     (head : f.rest e.program = bs) :
     Boundary e k pos bs st s m work calls cursor ∧ Cells e lengths storage st m := by
   have reset : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls {f with batch := false} [] := by
+      e.addr e.bytes work calls {f with batch := false} e.activation.stack := by
     have d := state.driver
     exact ⟨⟨d.data, d.stack, ⟨d.current.pointer, d.current.length, d.current.position⟩,
       d.depth, d.bounds, d.valid⟩, state.budget, state.rom, state.outside⟩
   have live := ready.live
-  have frames : LiveFrames e.v m {f with batch := false} k.saved k.ids :=
+  have frames : LiveFrames e.v m {f with batch := false} (k.saved e.activation) k.ids :=
     ⟨live.level, live.stack, live.definition, live.count, live.limited, live.branches, live.active⟩
   have rest : ({f with batch := false} : Suspended).rest e.program = bs := head
   rw [reader] at reset frames rest
   have banks := ready.banks
-  exact ⟨⟨⟨loop.nested code entry reset (by simp), frames⟩, root, ready.bound, rest, ready.idle,
+  exact ⟨⟨⟨loop.cursor code entry reset, frames⟩, root, ready.bound, rest, ready.idle,
     ready.stream, ready.remaining, ready.words, ready.kept, ready.metadata⟩,
-    ready.regs, clear, banks.banks, ready.clean, banks.fits, banks.rows, banks.backing, banks.cursors⟩
+    ready.regs, caller.trans ready.saved, banks.banks, ready.clean, banks.fits, banks.rows, banks.backing, banks.cursors⟩
 
 end
 

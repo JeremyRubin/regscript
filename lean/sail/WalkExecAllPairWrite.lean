@@ -26,11 +26,11 @@ theorem policyMeter {next : Work} {h : RAM}
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (machine : t 10 = e.v 10) (spills : WalkSpills e.v m h) (read : ReadStep e.v m z)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls (k.reader e.dir pos rest) []) :
+      e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack) :
     let p := receipt t m next
     WalkSpills e.v p h ∧ ReadStep e.v p z ∧
       ExecutionState e.domain e.v p (e.caller 11) e.program e.dir.routines.length
-        e.addr e.bytes next calls (k.reader e.dir pos rest) [] := by
+        e.addr e.bytes next calls (k.reader e.activation e.dir pos rest) e.activation.stack := by
   have same : MeterWrites e.v (receipt t m next) m :=
     fun i away => receipt_outside _ _ _ _ (by omega)
   have := state.rom.outside.2

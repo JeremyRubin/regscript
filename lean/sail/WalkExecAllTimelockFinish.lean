@@ -46,7 +46,7 @@ theorem WriteState.timelockFinish {ok : Bool}
       code.finish.status code.finish.exit code.finish.image
     exact Link.ThroughMemory.done ⟨m, failed, ready.kept, by simp⟩
   have loop := status.more code.driver.status code.driver.image
-  have walk := loop.nested code.driver handler.ctrl.entry ready.state (by simp)
+  have walk := loop.cursor code.driver handler.ctrl.entry ready.state
   exact Link.ThroughMemory.done ⟨m, _, _, cursor, ⟨⟨walk, ready.frames⟩, ready.root,
     ready.bound, ready.head, ready.idle, ready.stream, ready.remaining, ready.words, ready.kept,
     ready.metadata⟩, ready.backed, ready.cells⟩

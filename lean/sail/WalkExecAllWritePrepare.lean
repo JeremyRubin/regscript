@@ -32,7 +32,7 @@ private theorem Cells.readStep (data : Cells e lengths storage st a)
     exact ⟨by decide, arena.widthBound, by omega,
       fun i lo hi => arena.mapped i lo (by omega), by unfold OutsideDeque; omega⟩
   have gap := space.cells
-  apply data.stored entry space arena read.range.store _ rfl rfl data.clean
+  apply data.stored entry space arena read.range _ rfl rfl data.clean
   exact data.regs.afterControl regs entry (depth := writerDepth) (by simp [workspaceSize]; omega) read.range
 
 theorem Paid.writeState
@@ -45,7 +45,7 @@ theorem Paid.writeState
     (read : ReadStep e.v m a)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes (bodyCost (Batch.unitCost work) cost) (calls+1)
-      (k.reader e.dir (pos+1+args.length) rest) []) :
+      (k.reader e.activation e.dir (pos+1+args.length) rest) e.activation.stack) :
     WriteState e lengths storage k (pos+1+args.length) rest
       {dispatchState st with remaining := (dispatchState st).remaining-cost}
       m (bodyCost (Batch.unitCost work) cost) (calls+1) cursor := by
@@ -67,7 +67,7 @@ theorem Paid.writeState
     paid.data.1, ?_⟩
   · exact Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans (Nat.sub_le _ _) paid.before.bound)
   · simpa only [dispatchState, Nat.sub_sub] using words
-  exact ⟨data.regs, data.clear, data.banks, data.clean, data.fits, data.rows, data.backing, data.cursors⟩
+  exact ⟨data.regs, data.protected, data.banks, data.clean, data.fits, data.rows, data.backing, data.cursors⟩
 
 theorem WriteState.scratch
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)

@@ -115,7 +115,7 @@ theorem BaseHandler.curveFinish
     (outside i (by omega)).trans (spills i live)
   have status := caller.verifyStatus code.effect restored answer
   have loop := status.more code.driver.status code.driver.image
-  have walk := loop.nested code.driver entry updated.state (by simp)
+  have walk := loop.cursor code.driver entry updated.state
   exact ⟨r, _, _, cursor, ⟨⟨walk, updated.frames⟩, updated.root, updated.bound, updated.head,
     updated.idle, updated.stream, updated.remaining, updated.words, updated.kept, updated.metadata⟩,
     updated.backed, updated.cells⟩

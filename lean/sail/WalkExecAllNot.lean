@@ -19,10 +19,10 @@ variable {e : Main} {k : Scope} {lengths storage pos : Nat} {b kind sel : UInt8}
   {rest : Bytes} {effects : ReleaseControl.Effects State} {defs : List Routine}
   {l : BatchId.Site} {policy take reader byte operand source putBool writer cell : Nat}
 
-theorem Scope.packedCursor {dir : ReleaseControl.Directory} {program : Bytes}
-    (head : (k.reader dir pos (b::kind::sel::rest)).rest program = b::kind::sel::rest) :
-    ((((k.reader dir pos (b::kind::sel::rest)).afterId program).afterId program).afterId program) =
-      k.reader dir (pos+1+2) rest := by
+theorem Scope.packedCursor {activation : Activation} {dir : ReleaseControl.Directory} {program : Bytes}
+    (head : (k.reader activation dir pos (b::kind::sel::rest)).rest program = b::kind::sel::rest) :
+    ((((k.reader activation dir pos (b::kind::sel::rest)).afterId program).afterId program).afterId program) =
+      k.reader activation dir (pos+1+2) rest := by
   obtain ⟨header, rest1⟩ := Scope.readByte head
   obtain ⟨tag, rest2⟩ := Scope.readByte rest1
   rw [header, tag, (Scope.readByte rest2).1]

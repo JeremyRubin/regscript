@@ -65,7 +65,7 @@ include handler
 theorem BaseHandler.source
     (cells : Cells e lengths storage st m)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes work calls (k.reader e.dir pos rest) [])
+      e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack)
     (ordinal : currentOrdinal e.v m = k.ids.head?)
     (abi : BaseArgs e.v t e.start b)
     (target : u 10 = t 10) (inside : BaseOp.base t ≤ u 12 ∧ u 12+16 ≤ t 2)

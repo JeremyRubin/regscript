@@ -33,7 +33,7 @@ theorem Cells.bankEdit
   have same := memory.control
   exact {
     regs := same.registers data.regs
-    clear := (read_same _ _ (fun k lo hi => same.stack k (by omega) (by omega) (by omega))).trans data.clear
+    «protected» := data.protected.trans (.keep same.sameRegisters)
     banks := memory.moveBanks handler data found decl row plan.2.2 head rows
     clean := data.clean
     fits := memory.fits data found row plan.2.2

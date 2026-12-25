@@ -28,7 +28,8 @@ abbrev CellStep (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Eff
     (atom : ReleaseControl.Atom) (st : State) (s : Cpu) :=
   let inv := invariant e (Cells e lengths storage)
   Run (e.model inv effects defs) s
-    (runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos (dispatchState st) atom)
+    (runAtom effects (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length))
+      k.ids k.ifs pos (dispatchState st) atom)
     (e.live inv k (pos+1+tail.length-rest.length) rest)
 
 def CallBody (svc : Link.Services) (e : Main) (lengths storage : Nat)
@@ -37,12 +38,14 @@ def CallBody (svc : Link.Services) (e : Main) (lengths storage : Nat)
     (arities e.dir)[UInt8.toNat id]? = some arity →
     readArgs e.dir.cursorBanks.length arity.toNat bs = some (args,next) →
     AfterRecord e.dir id args next b atom rest →
+    (b = 0x5e → e.activation = .main) →
     Paid e (invariant e (Cells e lengths storage)) k pos b (id::bs) st s a z work calls cursor w →
     (b = 0x5d → (dispatchState st).remaining ≠ 0) →
     Arguments e l defs k pos b id arity bs (dispatchState st) s a (Batch.unitCost work) (calls+1) →
     let inv := invariant e (Cells e lengths storage)
     ServiceRun svc (e.model inv effects defs) s
-      (runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos (dispatchState st) atom)
+      (runAtom effects (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length))
+        k.ids k.ifs pos (dispatchState st) atom)
       (e.live inv k (pos+1+(id::bs).length-rest.length) rest)
 
 def BankBody (e : Main) (lengths storage : Nat)
@@ -71,23 +74,33 @@ theorem CallBody.step (call : CallBody svc e lengths storage effects defs l)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
     (ready : definitionsUsing frame e.dir = some (.ready defs))
     (meter : UnitDispatch effects)
-    (read : frame e.dir none loops b tail = some (.special atom rest)) :
+    (read : frame e.dir e.activation.definition loops b tail = some (.special atom rest)) :
     ServicePaidStep svc e (invariant e (Cells e lengths storage)) effects defs k pos b tail
-      (fun u => runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos u atom)
+      (fun u => runAtom effects
+        (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs pos u atom)
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+tail.length-rest.length) rest) := by
-  cases decodeSpecial read with
+  have top : b = 0x5e → e.activation = .main := by
+    intro restore
+    subst b
+    have main := restore_main read
+    cases act : e.activation with
+    | main => rfl
+    | routine => simp [act, Activation.definition] at main
+  cases decodeSpecial (routineFrame read (by simp)) with
   | call lookup args after =>
     intro st s a z work calls cursor w paid
     have run := paid.arguments code guard invoke execute entry inputs decision parsed ready
-      lookup after.header
+      lookup after.header top
     split at run
     · rename_i short
-      have fail := after.reject (defs := defs) (k := k) (pos := pos) (st := dispatchState st)
+      have fail := after.reject
+        (call := invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length))
+        (k := k) (pos := pos) (st := dispatchState st)
         meter (by simp [invokeRecord, recordArgs, short])
       simp only [fail]
       exact Link.ThroughServices.done run
     rename_i enough
-    exact call lookup args after paid (fun batch depleted => enough ⟨batch, depleted⟩) run
+    exact call lookup args after top paid (fun batch depleted => enough ⟨batch, depleted⟩) run
   | bank family dst range operand =>
     intro st s a z work calls cursor w paid
     obtain ⟨m, writes, hit⟩ := paid.enterPacked address packed entry space family

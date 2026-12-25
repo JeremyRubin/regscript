@@ -21,7 +21,7 @@ theorem BaseEntry.readerSpace
     (initial : BaseEntry e base k pos b args rest s w t q m work calls)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
-    let p := e.caller 11+e.dir.starts.1
+    let p := e.caller 11+(e.activation.origin e.dir)
     let total := pos+1+(args++rest).length
     Mapped e.domain 1648 (BaseOp.base t) ∧ t 2 ≤ t 11 ∧ t 10+360 ≤ 2^64 ∧
       (p+total ≤ BaseOp.base t ∨ t 2 ≤ p) := by
@@ -47,7 +47,7 @@ theorem BaseEntry.readState
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args++rest)
       st s a z work calls cursor w)
     (same : ∀ i, (i < BaseOp.base t ∨ t 2 ≤ i) → (i < t 11+16 ∨ t 11+24 ≤ i) → mem i = m i)
-    (input : OperandReader (t 11) (e.caller 11+e.dir.starts.1) (pos+1+(args++rest).length) mem rest) :
+    (input : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+1+(args++rest).length) mem rest) :
     ReadStep e.v mem a ∧ WalkSpills e.v mem m ∧
       WriteState e lengths storage k (pos+1+args.length) rest (dispatchState st) mem
         (Batch.unitCost work) (calls+1) cursor := by

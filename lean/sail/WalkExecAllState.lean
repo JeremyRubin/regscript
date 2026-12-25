@@ -1,6 +1,7 @@
 import WalkExecAllSighashCache
 import InputStreamPayload
 import WalkExecAllFrames
+import WalkExecCursor
 import WalkExecAllRange
 import WalkExecSourceMain
 import WalkExecResultMetered
@@ -37,6 +38,7 @@ structure Main where
   length : Nat
   initial : RAM
   budget : Work
+  activation : Activation
 
 abbrev DataInvariant := Scope → Nat → Bytes → State → RAM → Prop
 
@@ -122,11 +124,11 @@ structure LiveStream (e : Main) (cursor : Nat) (xs : Bytes) : Prop where
 
 structure Boundary (e : Main) (k : Scope) (pos : Nat) (wire : Bytes)
     (st : State) (s : Cpu) (a : RAM) (work : Work) (calls : UInt32) (cursor : Nat) : Prop where
-  walk : AtRange e.text e.domain s e.v e.caller e.pc e.site e.start e.owner e.program
-    e.dir.routines.length e.addr e.bytes (k.reader e.dir pos wire) [] k.saved k.ids a work calls
-  root : k.inMain
+  walk : AtCursor e.text e.domain s e.v e.caller e.pc e.site e.start e.owner e.program
+    e.dir.routines.length e.addr e.bytes (k.reader e.activation e.dir pos wire) e.activation.stack (k.saved e.activation) k.ids a work calls
+  root : k.aligned e.activation
   bound : st.remaining ≤ e.budget.remaining.toNat
-  head : (k.reader e.dir pos wire).rest e.program = wire
+  head : (k.reader e.activation e.dir pos wire).rest e.program = wire
   idle : Inactive e.v a k.ids
   stream : StreamCounters e.v a e.length cursor
   remaining : LiveStream e cursor st.stream
@@ -142,9 +144,13 @@ abbrev Main.result (e : Main) (answer : Option State) (s : Cpu) :=
   ResultAtFree e.text e.domain s e.v e.caller e.pc e.site e.owner e.workspace e.width
     (storageBytes e.dir) e.initial e.budget answer
 
+def Activation.definition : Activation → Option Nat
+  | .main => none
+  | .routine first .. => some first
+
 def Main.model (e : Main) (inv : DataInvariant) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Model :=
-  ⟨e.text, e.domain, e.dir, none, effects, ReleaseControl.invoke effects defs,
+  ⟨e.text, e.domain, e.dir, e.activation.definition, effects, invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length),
     e.live inv, e.result none⟩
 
 def finishStream (st : State) : Option State := do
@@ -158,11 +164,13 @@ theorem Boundary.balance (h : Boundary e k pos wire st s a work calls cursor) :
     work.remaining.toNat = st.remaining :=
   h.walk.1.2.budget.balance.symm.trans h.words.remaining
 
-theorem Boundary.close (h : Boundary e (.root [] 0) pos [] st s a work calls cursor)
+theorem Boundary.close (top : e.activation = .main) (h : Boundary e (.root [] 0) pos [] st s a work calls cursor)
     (entry : DequeCaller e.domain e.v e.caller e.pc) (finish : ExecFinish e.text e.site e.start) :
     e.result (finishStream st) s := by
+  have walk := h.walk
+  rw [top] at walk
   obtain ⟨z, _, _, writes, done⟩ :=
-    h.walk.1.complete finish entry rfl rfl h.stream
+    AtWalk.complete (cur := (Scope.root [] 0).reader .main e.dir pos []) walk.1 finish entry rfl rfl h.stream
   have keep : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial z := by
     intro i byte away
     have := byte.stack
@@ -187,7 +195,7 @@ theorem Boundary.close (h : Boundary e (.root [] 0) pos [] st s a work calls cur
 
 theorem Main.finish {svc : Link.Services} {defs : List Routine} {effects : ReleaseControl.Effects State}
     {out : Option State}
-    (run : ServiceRun svc (e.model inv effects defs) s out (e.live inv (.root [] 0) pos []))
+    (top : e.activation = .main) (run : ServiceRun svc (e.model inv effects defs) s out (e.live inv (.root [] 0) pos []))
     (entry : DequeCaller e.domain e.v e.caller e.pc) (finish : ExecFinish e.text e.site e.start) :
     Link.ThroughServices e.text e.domain svc (e.result (out.bind finishStream)) s := by
   apply Link.ThroughServices.map run
@@ -197,7 +205,7 @@ theorem Main.finish {svc : Link.Services} {defs : List Routine} {effects : Relea
   | some u =>
     change e.live inv (.root [] 0) pos [] u t at result
     obtain ⟨_, _, _, _, boundary, _⟩ := result
-    exact boundary.close entry finish
+    exact boundary.close top entry finish
 
 end
 

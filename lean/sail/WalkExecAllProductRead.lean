@@ -32,7 +32,7 @@ theorem Cells.resolveProduct {start : Nat} {sel : UInt8}
     (before : BeforeArgs e.v z a) (ord : currentOrdinal e.v a = k.ids.head?)
     (sp : t 2+80 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x1b078 e.bytes work calls (k.reader e.dir pos args) []) :
+      0x1b078 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack) :
     Resolve e.text e.domain s t (e.start+523) start source z sel
       (SourceOp.value st.registers st.banks k.ids.head? sel) := by
   have reads : OperandReads e.text e.domain e.v a st.registers st.banks := ctrl.reads cells

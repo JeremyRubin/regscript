@@ -29,8 +29,8 @@ def ProductReady (e : Main) (k : Scope) (pos : Nat) (bs : Bytes) (s : Cpu) (w : 
     t 10 = e.v 10 ∧ t 11 = e.v 2+10088 ∧ t 12 = kind.toNat ∧ t 13 = b.toNat%16 ∧
     BeforeArgs e.v m a ∧
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
-      work calls (k.reader e.dir pos bs) [] ∧
-    PolicyInputs e.domain t m (e.caller 11+e.dir.starts.1) (pos+bs.length) e.bytes.length bs ∧
+      work calls (k.reader e.activation e.dir pos bs) e.activation.stack ∧
+    PolicyInputs e.domain t m (e.caller 11+(e.activation.origin e.dir)) (pos+bs.length) e.bytes.length bs ∧
     Active e.domain t u (e.start+523) m ∧
     readLE m 1 (ProductOp.base t+15) = ProductOp.destination kind high ∧
     Link.AtPC e.text e.domain s fuel (product+38) u m
@@ -90,7 +90,7 @@ theorem Paid.productEntry
     fun i away => receipt_outside _ _ _ _ (by omega)
   have updates : BeforeArgs e.v (receipt t r cost) h :=
     fun i room cursor fee => (receiptSame i fee).trans (change i room cursor fee)
-  have len : (k.reader e.dir (pos+2) (highPrefix kind high ++ bs)).len =
+  have len : (k.reader e.activation e.dir (pos+2) (highPrefix kind high ++ bs)).len =
       pos+2+(highPrefix kind high).length+bs.length := by
     simp [Scope.reader, Nat.add_assoc]
   rw [len] at tail

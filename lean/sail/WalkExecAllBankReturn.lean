@@ -28,7 +28,7 @@ theorem WriteState.bankSuccess
   have status := caller.status (fun _ _ => rfl) answer
   have code := handler.control.driver
   have loop := status.more code.status code.image
-  have walk := loop.nested code handler.ctrl.entry ready.state (by simp)
+  have walk := loop.cursor code handler.ctrl.entry ready.state
   exact ⟨m, work, calls, cursor, ⟨⟨walk, ready.frames⟩, ready.root, ready.bound, ready.head,
     ready.idle, ready.stream, ready.remaining, ready.words, ready.kept, ready.metadata⟩,
     ready.backed, ready.cells⟩

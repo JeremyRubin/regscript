@@ -26,8 +26,8 @@ inductive ConstantEntry (e : Main) (policy : Nat) (k : Scope) (pos : Nat) (b : U
       (saved : WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner)
       (call : PackedCall e.domain w t (e.site+214) (e.start+538) b 0 z)
       (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-        e.addr e.bytes work calls (k.reader e.dir (pos+1) (tag::(tail ++ rest))) [])
-      (inputs : PolicyInputs e.domain t z (e.caller 11+e.dir.starts.1)
+        e.addr e.bytes work calls (k.reader e.activation e.dir (pos+1) (tag::(tail ++ rest))) e.activation.stack)
+      (inputs : PolicyInputs e.domain t z (e.caller 11+(e.activation.origin e.dir))
         (pos+1+(tag::(tail ++ rest)).length) e.bytes.length (tag::(tail ++ rest)))
       (hit : Link.AtPC e.text e.domain s fuel policy t z) :
       ConstantEntry e policy k pos b rest s w z work calls (tag::tail)
@@ -36,17 +36,17 @@ inductive ConstantEntry (e : Main) (policy : Nat) (k : Scope) (pos : Nat) (b : U
       (saved : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
       (dst : t 8 = lo b) (machine : t 18 = e.v 10) (index : t 12 = id.toNat)
       (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-        e.addr e.bytes work calls (k.reader e.dir (pos+3) rest) [])
+        e.addr e.bytes work calls (k.reader e.activation e.dir (pos+3) rest) e.activation.stack)
       (hit : Link.AtPC e.text e.domain s fuel (e.start+422) t m) :
       ConstantEntry e policy k pos b rest s w z work calls [255,id]
 
 private theorem Paid.constantState {id : UInt8}
     (paid : Paid e inv k pos b (255::id::rest) st s a z work calls cursor w)
     (entry : DequeCaller e.domain e.v e.caller e.pc) (writes : VisitWrites e.v m z)
-    (input : OperandReader (w 12) (e.caller 11+e.dir.starts.1)
+    (input : OperandReader (w 12) (e.caller 11+(e.activation.origin e.dir))
       (pos+1+(255::id::rest).length) m rest) :
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes (Batch.unitCost work) (calls+1) (k.reader e.dir (pos+3) rest) [] := by
+      e.addr e.bytes (Batch.unitCost work) (calls+1) (k.reader e.activation e.dir (pos+3) rest) e.activation.stack := by
   have state := paid.op.state
   rw [Scope.afterByte paid.before.head] at state
   have size : pos+1+(255::id::rest).length = pos+3+rest.length := by simp; omega

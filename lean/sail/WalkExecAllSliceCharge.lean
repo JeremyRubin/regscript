@@ -31,7 +31,7 @@ def SliceReady (e : Main) (k : Scope) (pos : Nat) (b : UInt8) (rest : Bytes) (s 
     (f : ReleaseSliceFields.Fields) (off : Nat) :=
   ∃ m n u, SliceCaller e t pc b m ∧ ReadStep e.v m a ∧
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-      e.addr e.bytes (bodyCost work (VM.units f.width)) calls (k.reader e.dir pos rest) [] ∧
+      e.addr e.bytes (bodyCost work (VM.units f.width)) calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
     SliceOp.Charged e.domain t u pc m f off ∧ Link.AtPC e.text e.domain s n (slice+122) u m
 
 theorem SliceEntry.charge

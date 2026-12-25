@@ -35,7 +35,7 @@ theorem Cells.resolveSpan {start offset : Nat} {args : Bytes} {sel : UInt8}
     (before : RangeWrites e.v z a) (ordinal : currentOrdinal e.v z = k.ids.head?)
     (sp : t 2+80 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x1b078 e.bytes work calls (k.reader e.dir pos args) [])
+      0x1b078 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack)
     (inside : offset+16 ≤ 576)
     {mem : RAM} {u : Registers} {n : Nat}
     (same : PolicyOp.Pair.Scratch t mem z)
@@ -77,7 +77,7 @@ theorem Cells.resolvePair {start : Nat}
     (before : RangeWrites e.v z a) (ordinal : currentOrdinal e.v z = k.ids.head?)
     (sp : t 2+80 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x1b078 e.bytes work calls (k.reader e.dir pos (l::r::rest)) []) :
+      0x1b078 e.bytes work calls (k.reader e.activation e.dir pos (l::r::rest)) e.activation.stack) :
     PolicyOp.Pair.Resolve e.text e.domain s t (e.start+538) start source z l r
       (SourceOp.value st.registers st.banks k.ids.head? l)
       (SourceOp.value st.registers st.banks k.ids.head? r) := by

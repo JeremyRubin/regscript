@@ -54,7 +54,7 @@ def ValueWriter (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Eff
     WriteCall e s u m writer pc (b.toNat%16) p xs →
     ReadStep e.v m z →
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
-      (bodyCost (Batch.unitCost work) cost) (calls+1) (k.reader e.dir (pos+1+args.length) rest) [] →
+      (bodyCost (Batch.unitCost work) cost) (calls+1) (k.reader e.activation e.dir (pos+1+args.length) rest) e.activation.stack →
     (e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2) →
     WriterSource e u p xs →
     xs.length ≤ 520 → cost ≤ (dispatchState st).remaining →

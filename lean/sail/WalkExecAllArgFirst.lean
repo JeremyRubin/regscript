@@ -32,7 +32,8 @@ def FirstLoaded (e : Main) (lengths storage : Nat) (l : Site) (defs : List Routi
     CallRegisters e.v next e.workspace e.width (recordState st b).registers ∧
     ∃ first wire defn, (e.dir.starts.2.zip e.dir.routines)[id.toNat]? = some (first,wire) ∧
       defs[id.toNat]? = some defn ∧ routineUsing frame e.dir (first,wire) = some defn ∧
-      LoadedRecord e lengths storage next l budget count (k.reader e.dir (pos+2) bs) []
+      LoadedRecord e lengths storage next l budget count
+        (k.reader e.activation e.dir (pos+2) bs) e.activation.stack
         ⟨k.ids.length, k.ifs⟩ defn.peak b first wire.length rest (some loaded) back
 
 private theorem failedLoad {u : Registers} {out : RAM}
@@ -75,12 +76,14 @@ theorem Paid.loadFirst
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
     (lookup : (arities e.dir)[id.toNat]? = some arity)
     (read : ReleaseBatch.readArgs e.dir.cursorBanks.length arity.toNat bs = some (args, rest))
-    (model : BankArgEffects (callEffects effects (ReleaseControl.invoke effects defs) k.ids k.ifs))
+    (model : BankArgEffects (callEffects effects
+      (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs))
     (width : e.width = 520) (funded : b = 0x5d → (dispatchState st).remaining ≠ 0)
     (start : Arguments e l defs k pos b id arity bs (dispatchState st) s a
       (Batch.unitCost work) (calls+1)) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
-      (recordArgs (callEffects effects (ReleaseControl.invoke effects defs) k.ids k.ifs)
+      (recordArgs (callEffects effects
+        (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs)
         e.dir.cursorBanks b args (dispatchState st))
       (FirstLoaded e lengths storage l defs k pos b id bs rest (dispatchState st) a
         (Batch.unitCost work) (calls+1)) := by
@@ -94,7 +97,8 @@ theorem Paid.loadFirst
   rw [recordArgs, if_neg (fun h => funded h.1 h.2)]
   apply run.map
   intro back done
-  cases result : loadArgs (callEffects effects (ReleaseControl.invoke effects defs) k.ids k.ifs)
+  cases result : loadArgs (callEffects effects
+      (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs)
       e.dir.cursorBanks args 0 (recordState (dispatchState st) b) with
   | none =>
     rw [result] at done

@@ -31,7 +31,7 @@ theorem Control.join (le : pos ≤ stop)
       (e.live (invariant e data) k stop rest) := by
   obtain ⟨a, work, calls, cursor, before, safe, values⟩ := live
   obtain ⟨outer, suffix⟩ := safe
-  obtain ⟨z, writes, walk, idle⟩ := k.join before.walk code ctrl.entry le suffix.1
+  obtain ⟨z, writes, walk, idle⟩ := k.join before.walk code ctrl.entry before.root le suffix.1
   exact .done (ctrl.resume before values writes walk before.root outer suffix (idle before.idle))
 
 theorem Control.rewind (more : i < last.toNat)
@@ -41,7 +41,7 @@ theorem Control.rewind (more : i < last.toNat)
   obtain ⟨a, work, calls, cursor, before, safe, values⟩ := live
   have again := safe
   obtain ⟨_, _, span, positive, small⟩ := safe
-  obtain ⟨z, writes, walk, idle⟩ := k.rewind before.walk code ctrl.entry positive small more
+  obtain ⟨z, writes, walk, idle⟩ := k.rewind before.walk code ctrl.entry before.root positive small more
   have suffix : e.suffix (k.visit pos last body rest (i+1)) pos body := ⟨span.1, span.2⟩
   exact .done (ctrl.resume before values writes walk before.root again suffix idle)
 
@@ -52,7 +52,7 @@ theorem Control.leave
       (e.live (invariant e data) k (pos+body.length) rest) := by
   obtain ⟨a, work, calls, cursor, before, safe, values⟩ := live
   obtain ⟨outer, suffix, _, _, small⟩ := safe
-  obtain ⟨z, writes, walk, idle⟩ := k.leave before.walk code ctrl.entry small suffix.1
+  obtain ⟨z, writes, walk, idle⟩ := k.leave before.walk code ctrl.entry before.root small suffix.1
   exact .done (ctrl.resume before values writes walk before.root outer suffix idle)
 
 end

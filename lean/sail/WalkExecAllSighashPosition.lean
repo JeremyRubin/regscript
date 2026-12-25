@@ -62,7 +62,7 @@ theorem BaseHandler.sighashPosition
     (hit : if operand &&& 0x40 == 0 then
         u 12 = 2^64-1 ∧ Link.AtPC e.text e.domain s fuel (sites.base+498) u m
       else Link.AtPC e.text e.domain s fuel (sites.base+492) u m) :
-    let position := (VM.codePosition (e.dir.starts.1+pos) operand).toUInt32
+    let position := (VM.codePosition ((e.activation.origin e.dir)+pos) operand).toUInt32
     let i : Fin 7 := ⟨(VM.CCrypto.sighashSlot flag).toNat, ok⟩
     let a := SighashCache.selectRAM t m st.cache position
     let next := st.cache.atSite position
@@ -87,7 +87,7 @@ theorem BaseHandler.sighashPosition
   have rd : Mapped e.domain 24 (t 11) := fun j lo hi => entry.stack j (by omega) (by omega)
   have mapped : Mapped e.domain 360 (t 10) := by rw [machine]; exact entry.mapped
   have room : t 10+360 ≤ 2^64 := by omega
-  have data : readLE m 8 (t 11) = e.caller 11+e.dir.starts.1 := by
+  have data : readLE m 8 (t 11) = e.caller 11+(e.activation.origin e.dir) := by
     rw [abi.reader]
     exact ready.state.driver.current.pointer
   have offset : readLE m 8 (t 11+16) = pos+2 := by
@@ -96,7 +96,7 @@ theorem BaseHandler.sighashPosition
   have origin : readLE m 8 (t 10+80) = e.caller 11 := by
     rw [abi.machine]
     exact ready.state.driver.data.programBase
-  obtain ⟨_, _, located, compare⟩ := code.positioned (offset := e.dir.starts.1+pos)
+  obtain ⟨_, _, located, compare⟩ := code.positioned (offset := (e.activation.origin e.dir)+pos)
     image hit live byte index rd (by omega) mapped room data offset origin (by omega)
   have old := ready.metadata.cache.atMachine abi.machine
   have selected : SighashCache e.domain t a next := old.select position

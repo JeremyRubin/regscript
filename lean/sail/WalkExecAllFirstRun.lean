@@ -3,8 +3,8 @@ import WalkExecAllArgReady
 import WalkExecAllRoutineBody
 import WalkExecAllRecordRun
 
-/-! Connect the first argument list to the actual admission and stack
-  push. The only remaining execution obligation here is the routine body. -/
+/-! Connect the first argument list to admission and the stack push.
+  The depth induction supplies the callee's execution after admission. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -24,7 +24,7 @@ variable {svc : Link.Services}
 
 def afterRecordReader (e : Main) (k : Scope) (pos : Nat) (b : UInt8) (bs rest : Bytes) :
     Suspended :=
-  {(k.reader e.dir (pos+2) bs).afterArgs rest with batch := decide (b = 0x5d)}
+  {(k.reader e.activation e.dir (pos+2) bs).afterArgs rest with batch := decide (b = 0x5d)}
 
 def FirstReturned (e : Main) (lengths storage : Nat) (k : Scope) (pos : Nat)
     (b id : UInt8) (bs rest : Bytes) (st : State) (a : RAM) (work : Work) (calls : UInt32)
@@ -34,7 +34,8 @@ def FirstReturned (e : Main) (lengths storage : Nat) (k : Scope) (pos : Nat)
     (b = 0x5e → ∀ mask, e.dir.returns[id.toNat]? = some mask →
       readLE next 2 (e.v 2+10056) = 32767 ^^^ mask) ∧
     CallRegisters e.v next e.workspace e.width (recordState st b).registers ∧
-    RoutineEnd e lengths storage next (afterRecordReader e k pos b bs rest) [] k.saved k.ids result s
+    RoutineEnd e lengths storage next (afterRecordReader e k pos b bs rest)
+      e.activation.stack (k.saved e.activation) k.ids result s
 
 theorem Paid.invokeFirst
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (id::bs) st s a z
@@ -50,16 +51,17 @@ theorem Paid.invokeFirst
     (peek : Batch.Peek.Code (loadLinked e.text 0) l helper)
     (invoke : Batch.Invoke e.text l)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
-    (compiled : definitionsUsing frame e.dir = some (.ready defs))
-    (routines : RoutineBody svc e lengths storage effects defs [])
+    (routines : RoutineBody svc e lengths storage effects defs e.activation.stack)
     (lookup : (arities e.dir)[id.toNat]? = some arity)
     (read : ReleaseBatch.readArgs e.dir.cursorBanks.length arity.toNat bs = some (args, rest))
-    (model : BankArgEffects (callEffects effects (ReleaseControl.invoke effects defs) k.ids k.ifs))
+    (model : BankArgEffects (callEffects effects
+      (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs))
     (width : e.width = 520) (funded : b = 0x5d → (dispatchState st).remaining ≠ 0)
     (start : Arguments e l defs k pos b id arity bs (dispatchState st) s a
       (Batch.unitCost work) (calls+1)) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
-      (invokeRecord (callEffects effects (ReleaseControl.invoke effects defs) k.ids k.ifs)
+      (invokeRecord (callEffects effects
+        (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs)
         e.dir.cursorBanks b id args (dispatchState st))
       (FirstReturned e lengths storage k pos b id bs rest (dispatchState st) a
         (Batch.unitCost work) (calls+1)) := by
@@ -72,8 +74,9 @@ theorem Paid.invokeFirst
   have ready := paid.readyRecord (rest := rest) entry space model result before visit
     writes total balance budget registers banks saved
   change ServiceRun svc _ t
-    (ReleaseControl.invoke effects defs k.ids k.ifs id.toNat loaded) _
-  rw [invoke_start parsed compiled, invoke_admission found]
+    (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)
+      k.ids k.ifs id.toNat loaded) _
+  rw [invoke_admission found]
   split
   · rename_i admitted
     obtain ⟨ram, active, walk⟩ :=
@@ -81,10 +84,10 @@ theorem Paid.invokeFirst
     have same := (Scope.depths paid.before.root).1
     rw [← same] at admitted ⊢
     have run := routines (f := afterRecordReader e k pos b bs rest) row found built
-      admitted active walk
+      admitted (Scope.deep paid.before.root) active walk
     exact run.map fun post => ⟨m, before, mask, regs, post⟩
   rename_i denied
-  rw [Entered, List.length_nil, if_neg denied] at entered
+  rw [Entered, if_neg denied] at entered
   exact .reject ⟨out, entered, ready.kept, by simp⟩
 
 end

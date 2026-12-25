@@ -34,7 +34,7 @@ theorem BaseHandler.equalLeft
     | some xs => ∃ p r v n, (∀ i, i < BaseOp.base t ∨ t 2 ≤ i → r i = m i) ∧
         BaseOp.EqualActive e.domain t v (e.start+356) r ∧ v 10 = 1 ∧
         BaseOp.Packed e.domain t r ∧
-        OperandReader (t 11) (e.caller 11+e.dir.starts.1) (pos+1+(rhs.wire++rest).length)
+        OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+1+(rhs.wire++rest).length)
           r (rhs.wire++rest) ∧
         readLE r 8 (BaseOp.base t+536) = p ∧ readLE r 8 (BaseOp.base t+544) = xs.length ∧
         SourceOp.Borrow e.domain r p xs ∧ SourceOp.MeterClear (t 10) p xs.length ∧

@@ -50,7 +50,7 @@ theorem BaseSpan.keep (span : BaseSpan e t m offset ptr xs)
 def BaseOperand (e : Main) (s : Cpu) (t : Registers) (m : RAM)
     (offset ret total : Nat) (tail : Bytes) (value : Option Bytes) :=
   ∃ a u n, BaseScratch t offset a m ∧
-    OperandReader (t 11) (e.caller 11+e.dir.starts.1) total a tail ∧
+    OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) total a tail ∧
     BaseOp.ByteCaller e.domain t u (e.start+356) a ∧ u 10 = value.isSome.toNat ∧
     Link.AtPC e.text e.domain s n ret u a ∧
     match value with
@@ -68,7 +68,7 @@ theorem BaseHandler.prefixSource
     (initial : BaseEntry e sites.base k pos b args rest s w t q m (Batch.unitCost work) (calls+1))
     (shape : args++rest = prior++tail)
     (same : ∀ i, (i < BaseOp.base t ∨ t 2 ≤ i) → (i < t 11+16 ∨ t 11+24 ≤ i) → h i = m i)
-    (reader : OperandReader (t 11) (e.caller 11+e.dir.starts.1) (pos+1+(args++rest).length) h tail)
+    (reader : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+1+(args++rest).length) h tail)
     (target : u 10 = t 10) (inside : BaseOp.base t ≤ u 12 ∧ u 12+16 ≤ t 2)
     (input : SourceOp.Args u ret sel)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u h) :

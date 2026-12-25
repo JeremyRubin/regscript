@@ -15,10 +15,10 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge Native.Execute
 structure WriteState (e : Main) (lengths storage : Nat) (k : Scope) (pos : Nat) (rest : Bytes)
     (st : State) (m : RAM) (work : Work) (calls : UInt32) (cursor : Nat) : Prop where
   state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
-    e.addr e.bytes work calls (k.reader e.dir pos rest) []
-  frames : LiveFrames e.v m (k.reader e.dir pos rest) k.saved k.ids
-  root : k.inMain
-  head : (k.reader e.dir pos rest).rest e.program = rest
+    e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack
+  frames : LiveFrames e.v m (k.reader e.activation e.dir pos rest) (k.saved e.activation) k.ids
+  root : k.aligned e.activation
+  head : (k.reader e.activation e.dir pos rest).rest e.program = rest
   idle : Inactive e.v m k.ids
   stream : StreamCounters e.v m e.length cursor
   remaining : LiveStream e cursor st.stream
@@ -81,7 +81,7 @@ theorem WriteOutcome.finish
     have status := resume call spills same
     change WriteState e lengths storage k pos rest st r work calls cursor at ready
     have loop := status.more code.driver.status code.driver.image
-    have walk := loop.nested code.driver entry ready.state (by simp)
+    have walk := loop.cursor code.driver entry ready.state
     exact ⟨r, work, calls, cursor, ⟨⟨walk, ready.frames⟩, ready.root, ready.bound, ready.head,
       ready.idle, ready.stream, ready.remaining, ready.words, ready.kept, ready.metadata⟩,
       ready.backed, ready.cells⟩

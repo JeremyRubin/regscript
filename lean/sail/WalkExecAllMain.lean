@@ -1,3 +1,4 @@
+import WalkExecAllAdmission
 import WalkExecAllState
 import InputStreamPreserve
 
@@ -22,7 +23,7 @@ variable {e : Main} {inv : DataInvariant} {fee cursor lengths storage : Nat}
 abbrev Main.initialState (e : Main) (stream : Bytes) (fee : Nat) :=
   mainState e.dir stream (e.budget.remaining.toNat-fee)
 
-theorem Main.initialBoundary
+theorem Main.initialBoundary (top : e.activation = .main)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
     (enough : fee ≤ e.budget.remaining.toNat)
     (remaining : LiveStream e cursor stream)
@@ -36,8 +37,8 @@ theorem Main.initialBoundary
     (metadata : Metadata e a (.named 1) SighashCache.empty) :
     Boundary e (.root [] 0) 0 e.dir.main (e.initialState stream fee) s a
       (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32 cursor := by
-  refine ⟨by rw [Scope.main]; exact before, ⟨rfl, rfl⟩, Nat.sub_le _ _,
-    by rw [Scope.main]; exact mainReader.unread parsed,
+  refine ⟨by rw [top, Scope.main]; exact before, by rw [top]; exact Scope.alignedMain, Nat.sub_le _ _,
+    by rw [top, Scope.main]; exact mainReader.unread parsed,
     fun _ => inactive, counters, remaining, ?_, kept, metadata⟩
   have words := ResultWords.metered (dir := e.dir) (stream := stream) (cost := 0) (ticks := 0)
     enough (Nat.zero_le _) (by simpa [bodyCost] using before.1.2.budget) hash
@@ -61,6 +62,9 @@ def Main.handlers (e : Main) (svc : Link.Services) (effects : ReleaseControl.Eff
       inv (.root [] 0) 0 e.dir.main (e.initialState stream fee) a
 
 theorem Main.run {svc : Link.Services} {effects : ReleaseControl.Effects State} {code : List ReleaseControl.Instr}
+    (top : e.activation = .main)
+    (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
+    (ready : definitionsUsing frame e.dir = some (.ready defs))
     (handlers : e.handlers svc effects defs stream fee lengths storage)
     (entry : DequeCaller e.domain e.v e.caller e.pc) (finish : ExecFinish e.text e.site e.start)
     (scan : ReleaseControl.scan e.dir none e.dir.main = .code code)
@@ -79,8 +83,19 @@ theorem Main.run {svc : Link.Services} {effects : ReleaseControl.Effects State} 
   obtain ⟨rep, steps, install⟩ := handlers
   have live : e.live rep (.root [] 0) 0 e.dir.main (e.initialState stream fee) s :=
     ⟨_, _, _, _, initial, install initial regs clear banks rows cursors backing⟩
+  have scan' : scanRange e.dir (e.model rep effects defs).definition e.dir.main.length 0
+      ⟨0,0⟩ e.dir.main [] = .code code := by
+    change scanRange e.dir e.activation.definition _ _ _ _ _ = _
+    rw [top]
+    exact scan
+  have eq : ReleaseControl.invoke effects defs = (e.model rep effects defs).invoke := by
+    rw [invoke_start parsed ready]
+    change _ = invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)
+    rw [top]
+    rfl
+  rw [eq]
   exact Main.finish (e := e) (inv := rep) (effects := effects) (defs := defs)
-    (steps.scanned (k := .root [] 0) scan rfl live) entry finish
+    top (steps.scanned (k := .root [] 0) scan' rfl live) entry finish
 
 theorem sourceExecution {svc : Link.Services} {extra : Nat → Prop}
     {text bytes : List Nat} {domain : Nat → Prop} {v caller : Registers}
@@ -104,7 +119,7 @@ theorem sourceExecution {svc : Link.Services} {extra : Nat → Prop}
     (laws : ∀ owner lengths storage defs,
       definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
       let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
-        bytes, workspace, width, length, initial, work⟩
+        bytes, workspace, width, length, initial, work, .main⟩
       BankPlan domain v dir (caller 11) program.length addr bytes.length workspace slots width
         owner storage →
       (owner ≠ 0 → extra owner) →
@@ -118,7 +133,7 @@ theorem sourceExecution {svc : Link.Services} {extra : Nat → Prop}
   cases valid
   intro s a owner lengths storage before regs clear banks counters idle hash kept pointer table rows cursors plan disjoint protectedBytes
   let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
-    bytes, workspace, width, length, initial, work⟩
+    bytes, workspace, width, length, initial, work, .main⟩
   have remaining : LiveStream e cursor stream := by
     refine ⟨view.remaining, ?_, ?_, ?_, ?_⟩
     · exact view.pointer.symm ▸ view.nonnull
@@ -149,10 +164,10 @@ theorem sourceExecution {svc : Link.Services} {extra : Nat → Prop}
     rename_i nz
     have := disjoint nz live
     omega
-  have boundary := Main.initialBoundary (e := e) parsed enough remaining before counters idle hash kept
+  have boundary := Main.initialBoundary (e := e) rfl parsed enough remaining before counters idle hash kept
     ⟨ActiveCurve.initial curve pointer, cache.keep (fun i lo hi => pointer.records i lo (by omega)),
       pointer.fixed, table⟩
-  have run := Main.run (e := e) (laws owner lengths storage defs ready plan protectedBytes) entry finish scan
+  have run := Main.run (e := e) rfl parsed ready (laws owner lengths storage defs ready plan protectedBytes) entry finish scan
     boundary regs clear banks rows cursors (plan.backing arena apart gap endPtr)
   unfold ReleaseInterpreter.runWithEffects
   simp only [parsed, bind, Option.bind_some, guard, enough, ↓reduceIte, pure, ready, scan]

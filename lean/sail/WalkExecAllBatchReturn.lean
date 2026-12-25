@@ -37,6 +37,39 @@ private theorem ordinaryReturn
     exact False.elim (held (by simp [ordinarySlot, clear]))
   exact {returned with saved := restored}
 
+/-- A nested pop keeps the active shadow and preservation mask.
+    Only an outermost clobbering call needs a zero mask. -/
+theorem RoutineEnd.pop
+    (result : RoutineEnd e lengths storage callerRAM f fs frames ids st s)
+    (code : DriverCode e.text e.site e.start l)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (space : ArgSpace e.domain e.v e.workspace e.width p len)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (clear : fs = [] → readLE callerRAM 2 (e.v 2+10056) = 0) :
+    ∃ z work calls cursor, CalleeReturn e s z work calls f fs ∧
+      CallReady e lengths storage cursor callerRAM f frames ids st z := by
+  obtain ⟨m,work,calls,cursor,cur,done,depth,loop,state,ready⟩ := result
+  have back := CalleeReturn.run loop code entry state done depth
+  refine ⟨_,work,calls,cursor,back,?_⟩
+  by_cases outer : fs = []
+  · rw [outer, List.length_nil]
+    exact ordinaryReturn ready entry space arena (clear outer) depth
+  exact ready.nestedReturn entry space arena outer depth
+
+theorem RoutineEnd.resume {k : Scope} {pos : Nat}
+    (result : RoutineEnd e lengths storage callerRAM f e.activation.stack
+      (k.saved e.activation) k.ids st s)
+    (code : DriverCode e.text e.site e.start l)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (space : ArgSpace e.domain e.v e.workspace e.width p len)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (caller : Protected e callerRAM) (root : k.aligned e.activation) (backed : k.backed e)
+    (start : f.first = e.activation.origin e.dir) (stop : f.len = pos+bs.length)
+    (head : f.rest e.program = if f.batch then 255::bs else bs) :
+    e.live (invariant e (Cells e lengths storage)) k pos bs st s := by
+  obtain ⟨_, _, _, _, back, ready⟩ := result.pop code entry space arena caller.empty
+  exact back.resume ready code entry space arena caller root backed start stop head
+
 theorem RoutineEnd.batchPending
     (result : RoutineEnd e lengths storage callerRAM f fs frames ids st s)
     (code : DriverCode e.text e.site e.start l)
@@ -47,13 +80,7 @@ theorem RoutineEnd.batchPending
     (head : f.rest e.program = bs)
     (clear : fs = [] → readLE callerRAM 2 (e.v 2+10056) = 0) :
     BatchPending e lengths storage callerRAM fs frames ids base limit bs st s := by
-  obtain ⟨m,work,calls,cursor,cur,done,depth,loop,state,ready⟩ := result
-  have back := CalleeReturn.run loop code entry state done depth
-  refine ⟨f,batch,start,stop,head,_,work,calls,cursor,back,?_⟩
-  by_cases outer : fs = []
-  · rw [outer, List.length_nil]
-    exact ordinaryReturn ready entry space arena (clear outer) depth
-  exact ready.nestedReturn entry space arena outer depth
+  exact ⟨f,batch,start,stop,head,result.pop code entry space arena clear⟩
 
 /-- At nonzero caller depth another pop may follow the terminator
     without an intervening walk step, so retain the pre-test driver PC. -/

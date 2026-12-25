@@ -33,7 +33,7 @@ theorem BaseHandler.curveRead
     ∃ width fields, args = width::fields ∧ CurveFields width fields ∧
       if 66 < width.toNat then e.result none s
       else
-        let p := e.caller 11+e.dir.starts.1
+        let p := e.caller 11+(e.activation.origin e.dir)
         let len := pos+1+(args++rest).length
         ∃ t m u fuel,
           WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner ∧

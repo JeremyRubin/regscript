@@ -88,7 +88,7 @@ theorem BaseHandler.hashOperand
   let mid := OperandReader.advance (v 11) (pos+(sel::tail).length) (sel::tail) 1 m
   have advance (i : Nat) (away : i < v 11+16 ∨ v 11+24 ≤ i) : mid i = m i :=
     store_outside _ _ _ _ i away
-  have remaining : OperandReader (v 11) (e.caller 11+e.dir.starts.1) (pos+(sel::tail).length)
+  have remaining : OperandReader (v 11) (e.caller 11+(e.activation.origin e.dir)) (pos+(sel::tail).length)
       mid tail := input.skip (k := 1) (by simp)
   have live : HashOp.Active e.domain v t (e.start+356) mid :=
     frame.keep regs (fun i _ hi => advance i (by omega))

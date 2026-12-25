@@ -30,7 +30,7 @@ theorem BaseHandler.operand
     (initial : BaseEntry e sites.base k pos b args rest s w t q m (Batch.unitCost work) (calls+1))
     (shape : args++rest = prior++(sel::tail))
     (same : ∀ i, (i < BaseOp.base t ∨ t 2 ≤ i) → (i < t 11+16 ∨ t 11+24 ≤ i) → h i = m i)
-    (input : OperandReader (t 11) (e.caller 11+e.dir.starts.1) (pos+1+(args++rest).length)
+    (input : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+1+(args++rest).length)
       h (sel::tail))
     (active : BaseOp.ByteCaller e.domain t u (e.start+356) h)
     (link : u 1 = address ret) (machine : u 10 = t 10) (rd : u 11 = t 11)
@@ -55,7 +55,7 @@ theorem BaseHandler.operand
   let mid := OperandReader.advance (t 11) len (sel::tail) 1 h
   have advance (i : Nat) (away : i < t 11+16 ∨ t 11+24 ≤ i) : mid i = h i :=
     store_outside _ _ _ _ _ away
-  have remaining : OperandReader (t 11) (e.caller 11+e.dir.starts.1) len mid tail :=
+  have remaining : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) len mid tail :=
     input.skip (k := 1) (by simp)
   have abi : SourceOp.Args v ret sel :=
     ⟨(regs 1 rfl).trans link, retFits, selector, by omega, by omega⟩

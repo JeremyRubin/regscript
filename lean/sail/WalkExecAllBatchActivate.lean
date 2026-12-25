@@ -20,7 +20,8 @@ variable {svc : Link.Services} {e : Main} {lengths storage cursor fee slots : Na
 
 theorem BatchLoaded.activate
     (loaded : BatchLoaded e lengths storage cursor callerRAM defs cur fs frames ids id rest calls st s)
-    (body : RoutineBody svc e lengths storage effects defs fs) :
+    (body : RoutineBody svc e lengths storage effects defs fs)
+    (depths : ∀ g ∈ fs, g.depth ≤ frames.length) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (invokeFuel effects defs (e.dir.routines.length-fs.length) ids (ifs frames) id.toNat st)
       (RoutineEnd e lengths storage callerRAM {cur.afterArgs rest with batch := true} fs frames ids) := by
@@ -31,7 +32,7 @@ theorem BatchLoaded.activate
   · rename_i admit
     rw [if_pos admit]
     obtain ⟨a, ready, walk⟩ := enter
-    exact body row found compiled admit ready walk
+    exact body row found compiled admit depths ready walk
   rename_i refused
   rw [if_neg refused]
   exact .reject enter
@@ -53,7 +54,8 @@ theorem BatchPaid.step
     (limit : arity.toNat ≤ 15) (width : e.width = 520)
     (driver : DriverCode e.text e.site e.start l) (invoke : Batch.Invoke e.text l)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
-    (body : RoutineBody svc e lengths storage effects defs fs) :
+    (body : RoutineBody svc e lengths storage effects defs fs)
+    (depths : ∀ g ∈ fs, g.depth ≤ frames.length) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       ((loadArgs (callEffects effects (invokeFuel effects defs (e.dir.routines.length-fs.length))
         ids (ifs frames)) e.dir.cursorBanks args 0 st).bind
@@ -62,7 +64,7 @@ theorem BatchPaid.step
   have load := paid.load (inv := invariant e (Cells e lengths storage)) (opsModel := effects)
     entry space constants arena writer ops advance linked peek read model limit width
     driver invoke parsed
-  exact load.services.bind fun loaded => loaded.activate body
+  exact load.services.bind fun loaded => loaded.activate body depths
 
 end
 

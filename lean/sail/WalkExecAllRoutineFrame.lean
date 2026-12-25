@@ -1,4 +1,4 @@
-import WalkExecAllSpecial
+import WalkExecAllDecode
 
 /-! A successful routine scan has ruled out aliases, later calls and nested RESTORE. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay

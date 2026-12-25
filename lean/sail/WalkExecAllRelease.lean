@@ -1,3 +1,4 @@
+import WalkExecAllRoutineSteps
 import WalkExecAllCallBody
 import VerifierExecBatchPeek
 import WalkExecAllBankStep
@@ -113,8 +114,8 @@ import VerifierExecReductionRead
 import VerifierExecReductionLoop
 import VerifierExecReductionWrite
 
-/-! Bind the full-state replay to the linked release. The bank dispatcher
-  covers all eight operations. The remaining premise covers routine bodies. -/
+/-! Instantiate the same linked rules for main and admitted routines.
+  Nested calls consume one unit of the directory depth bound. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -124,18 +125,18 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl
 
-open Verifier CSource.Charge
+open Verifier CSource.Charge Native.Execute
 
 variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace length slots fee pos origin : Nat}
   {width lengths storage : Nat} {work : Work} {initial : RAM} {stream program : Bytes}
   {dir : ReleaseControl.Directory} {effects : ReleaseControl.Effects State} {defs : List Routine}
   {services : ReleaseMachine.Host → ReleaseControl.Effects State} {host : ReleaseMachine.Host}
 
-abbrev releaseMain (domain : Nat → Prop) (v caller : Registers) (pc owner : Nat)
+abbrev releaseAt (domain : Nat → Prop) (v caller : Registers) (pc owner : Nat)
     (program : Bytes) (dir : ReleaseControl.Directory) (workspace width length : Nat)
-    (initial : RAM) (work : Work) : Main :=
+    (initial : RAM) (work : Work) (act : Activation) : Main :=
   ⟨text, domain, v, caller, pc, routineScanSite, walkStart, owner, program, dir,
-    dataAddress, rodata, workspace, width, length, initial, work⟩
+    dataAddress, rodata, workspace, width, length, initial, work, act⟩
 
 /-- Keep the concrete storage and separation facts available to handlers.
     The allocated addresses range over both storage plans. -/
@@ -170,10 +171,12 @@ theorem Setup.constantArgs (env : Setup domain v caller pc program workspace slo
     (by unfold OutsideWrite; change 0x1b078 + rodata.length ≤ _ ∨ _ ≤ 0x1b078; omega)
     env.input.constants env.apart.rom
 
+variable {act : Activation}
+
 theorem Setup.handlers
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520) :
-    let e := releaseMain domain v caller pc owner program dir workspace width length initial work
+    let e := releaseAt domain v caller pc owner program dir workspace width length initial work act
     BaseHandler e lengths storage slots batchId 6361 3198 batchId.reader releaseBaseSites 4027 4435 ∧
       StepWriter e lengths storage 4027 := by
   intro e
@@ -204,14 +207,14 @@ theorem Setup.core
     (reads : ReadEffects effects) (arg : ArgEffects effects) (loads : LoadEffects effects)
     (conversions : PackEffects effects) (reduction : ReductionEffects effects)
     (equal : VerifyEqualEffects effects) :
-    let e := releaseMain domain v caller pc owner program dir workspace width length initial work
+    let e := releaseAt domain v caller pc owner program dir workspace width length initial work act
     OrdinaryCore e (Cells e lengths storage) effects defs ∧
       LinkedBase e (Cells e lengths storage) effects defs releaseBaseSites ∧
       SliceBodies e (Cells e lengths storage) effects defs releaseBaseSites := by
   intro e
   have linked := verifier_replay
   have entry := env.input.toDequeCaller
-  obtain ⟨base,step⟩ := env.handlers (owner := owner) (dir := dir) (length := length)
+  obtain ⟨base,step⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
   have ctrl : Control e (Cells e lengths storage) := base.ctrl
   have rom : 0x1b3cc ≤ 0x1b078+rodata.length := base.rom
@@ -329,10 +332,10 @@ variable {svc : Link.Services} {extra : Nat → Prop}
 theorem Setup.bankBody
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520) (model : BankEffects effects) :
-    BankBody (releaseMain domain v caller pc owner program dir workspace width length initial work)
+    BankBody (releaseAt domain v caller pc owner program dir workspace width length initial work act)
       lengths storage effects defs 3453 := by
-  let e := releaseMain domain v caller pc owner program dir workspace width length initial work
-  obtain ⟨base, write⟩ := env.handlers (owner := owner) (dir := dir) (length := length)
+  let e := releaseAt domain v caller pc owner program dir workspace width length initial work act
+  obtain ⟨base, write⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
   have branches : BankBranches e lengths storage 3453 effects defs := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -352,7 +355,7 @@ theorem Setup.bankBody
   exact base.bankStep verifier_replay.packed bank_layout bank_decode bank_dispatch model branches
     dst range read paid before initial
 
-theorem CallBody.handlers
+theorem Setup.steps
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
     (decision : preflightDecision program work = .inr dir)
@@ -367,44 +370,53 @@ theorem CallBody.handlers
     (reads : ReadEffects effects) (arg : ArgEffects effects) (loads : LoadEffects effects)
     (conversions : PackEffects effects) (reduction : ReductionEffects effects)
     (equal : VerifyEqualEffects effects) (banks : BankEffects effects)
-    (steps : ServiceSteps (releaseMain domain v caller pc owner program dir workspace width
-      length initial work) svc lengths storage effects defs)
-    (installed : InstalledServices (releaseMain domain v caller pc owner program dir workspace width
-      length initial work) svc)
-    (calls : CallBody svc (releaseMain domain v caller pc owner program dir workspace width
-      length initial work) lengths storage effects defs batchId) :
-    (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
-      svc effects defs stream fee lengths storage := by
-  let e := releaseMain domain v caller pc owner program dir workspace width length initial work
+    (steps : ServiceSteps (releaseAt domain v caller pc owner program dir workspace width
+      length initial work act) svc lengths storage effects defs)
+    (installed : InstalledServices (releaseAt domain v caller pc owner program dir workspace width
+      length initial work act) svc)
+    (records : RecordEffects effects)
+    (routines : RoutineBody svc (releaseAt domain v caller pc owner program dir workspace width
+      length initial work act) lengths storage effects defs act.stack) :
+    let e := releaseAt domain v caller pc owner program dir workspace width length initial work act
+    Steps svc (e.model (invariant e (Cells e lengths storage)) effects defs) := by
+  intro e
+  have calls : CallBody svc e lengths storage effects defs batchId :=
+    CallBody.ofRoutines (e := e) (l := batchId) (cursorPC := 3378) (helper := 3331)
+      env.input.toDequeCaller env.args env.constantArgs env.arena
+      verifier_replay.control batch_writers batch_arguments batch_cursor bank_cursor batch_peek
+      verifier_replay.invoke verifier_replay.execute decision parsed ready meter.unit records resident routines
   have linked := verifier_replay
   have entry := env.input.toDequeCaller
   have ctrl : Control e (Cells e lengths storage) :=
     Cells.control entry env.arena env.gap env.endPtr env.stack
-  obtain ⟨core, base, sliceBodies⟩ := env.core (owner := owner) (length := length) (defs := defs)
+  obtain ⟨core, base, sliceBodies⟩ := env.core (act := act) (owner := owner) (length := length) (defs := defs)
     (lengths := lengths) (storage := storage) (dir := dir)
     resident meter copy push constants negate size pair byteOps arith products slices joinBits join digits reads arg loads
     conversions reduction equal
-  refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
+  refine ctrl.steps linked.control linked.branch meter ⟨?_, ?_⟩
   · exact fun read => core.step (base.other sliceBodies releaseBaseLinks
       rfl linked.packed entry env.stack (steps.hash installed) (steps.path installed) (steps.chain installed)
       (steps.sighash installed) (steps.load installed) (steps.timelock installed)
       (steps.signature installed)) read
-  exact fun read => calls.step (env.bankBody resident banks) rfl linked.control linked.packed linked.guard linked.invoke
+  exact fun read => calls.step (env.bankBody (act := act) resident banks) rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
 
-def RoutineProofs (width : Nat) (program : Bytes) (work : Work) (dir : ReleaseControl.Directory)
-    (effects : ReleaseControl.Effects State) :=
-  ∀ {domain v caller pc workspace slots initial},
-    Setup domain v caller pc program workspace slots width initial work →
-    ∀ fee, ReleaseDirectory.parse program = some (dir,fee) →
-    ∀ length owner lengths storage defs, definitionsUsing frame dir = some (.ready defs) →
-      let e := releaseMain domain v caller pc owner program dir workspace width length initial work
-      ∀ {svc}, ServiceSteps e svc lengths storage effects defs → InstalledServices e svc →
-        RoutineBody svc e lengths storage effects defs []
+/-- Only the base for ordinary instruction offsets changes on a call.
+    The routine start table is shared by all levels of recursion. -/
+def Activation.locations (a : Activation) (d : ReleaseControl.Directory) : ReleaseControl.Directory :=
+  {d with starts := (a.origin d, d.starts.2)}
 
-theorem RoutineProofs.sources
+private theorem located_callee {id first : Nat} {wire : Bytes}
+    (row : (dir.starts.2.zip dir.routines)[id]? = some (first, wire))
+    (fx : ReleaseControl.Effects State) :
+    (fx.located dir).callee id = fx.located {dir with starts := (first, dir.starts.2)} := by
+  have start := (List.getElem?_zip_eq_some.mp row).1
+  simp only [Effects.callee, Effects.located, start, Option.getD_some]
+
+/-- Instantiate the linked opcode rules at the root and every admitted
+    routine. The directory bounds the induction, including BATCH calls. -/
+theorem Setup.sources
     (env : Setup domain v caller pc program workspace slots width initial work)
-    (resident : width = 520)
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
     (view : StreamView domain v initial origin length pos stream)
@@ -413,37 +425,16 @@ theorem RoutineProofs.sources
     (separate : length ≠ 0 → AwayFromWorkspace workspace slots width origin length)
     (curve : Link.Curve domain initial (v 10+328) (.named 1))
     (cache : SighashCache domain v initial SighashCache.empty)
-    (meter : MeteredEffects ((services {host with program}).located dir))
-    (copy : CopyEffects ((services {host with program}).located dir))
-    (push : PushEffects ((services {host with program}).located dir))
-    (constants : ConstantEffects ((services {host with program}).located dir) rodata)
-    (negate : NotEffects ((services {host with program}).located dir))
-    (size : SizeEffects ((services {host with program}).located dir) program.length)
-    (pair : PairEffects ((services {host with program}).located dir))
-    (byteOps : ByteEffects ((services {host with program}).located dir))
-    (arith : ArithEffects ((services {host with program}).located dir))
-    (products : ProductEffects ((services {host with program}).located dir))
-    (slices : SliceEffects program ((services {host with program}).located dir))
-    (joinBits : JoinBitsEffects ((services {host with program}).located dir))
-    (join : JoinEffects ((services {host with program}).located dir))
-    (digits : DigitsEffects ((services {host with program}).located dir))
-    (reads : ReadEffects ((services {host with program}).located dir))
-    (arg : ArgEffects ((services {host with program}).located dir))
-    (loads : LoadEffects ((services {host with program}).located dir))
-    (conversions : PackEffects ((services {host with program}).located dir))
-    (reduction : ReductionEffects ((services {host with program}).located dir))
-    (equal : VerifyEqualEffects ((services {host with program}).located dir))
-    (banks : BankEffects ((services {host with program}).located dir))
-    (steps : ∀ owner lengths storage defs,
-      ServiceSteps (releaseMain domain v caller pc owner program dir workspace width length initial work)
-        svc lengths storage ((services {host with program}).located dir) defs)
-    (installed : ∀ owner storage,
+    (rules : ∀ owner lengths storage defs,
+      definitionsUsing frame dir = some (.ready defs) →
       BankPlan domain v dir (caller 11) program.length dataAddress rodata.length workspace slots width
         owner storage →
       (owner ≠ 0 → extra owner) →
-      InstalledServices (releaseMain domain v caller pc owner program dir workspace width length initial work) svc)
-    (records : RecordEffects ((services {host with program}).located dir))
-    (routines : RoutineProofs width program work dir ((services {host with program}).located dir)) :
+      ∀ act : Activation,
+        let e := releaseAt domain v caller pc owner program dir workspace width length initial work act
+        let fx := (services {host with program}).located (act.locations dir)
+        RoutineBody svc e lengths storage fx defs act.stack →
+        Steps svc (e.model (invariant e (Cells e lengths storage)) fx defs)) :
     SourceExecution (some svc) extra text domain v caller pc routineScanSite walkStart program dir dataAddress rodata
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length pos initial
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
@@ -451,18 +442,15 @@ theorem RoutineProofs.sources
   apply sourceExecution env.input.toDequeCaller verifier_replay.control.finish decision parsed
     view room safe separate curve cache services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready _ plan protectedBytes
-  have service := steps owner lengths storage defs
-  have table := installed owner storage plan protectedBytes
-  refine CallBody.handlers env resident decision parsed ready meter copy push constants negate size pair
-    byteOps arith products slices joinBits join digits reads arg loads
-    conversions reduction equal banks service table ?_
-  exact CallBody.ofRoutines
-    (e := releaseMain domain v caller pc owner program dir workspace width length initial work)
-    (l := batchId) (cursorPC := 3378) (helper := 3331)
-    env.input.toDequeCaller env.args env.constantArgs env.arena
-    verifier_replay.control batch_writers batch_arguments batch_cursor bank_cursor batch_peek
-    verifier_replay.invoke verifier_replay.execute decision parsed ready meter.unit records resident
-    (routines env fee parsed length owner lengths storage defs ready service table)
+  have atBody := rules owner lengths storage defs ready plan protectedBytes
+  let main := releaseAt domain v caller pc owner program dir workspace width length initial work .main
+  let fx := services {host with program}
+  have sub : ChildSteps svc main lengths storage (fx.located dir) defs := by
+    intro id first wire defn f fs frames callerRAM ids row _ _ _ child nested
+    change (dir.starts.2.zip dir.routines)[id]? = some (first, wire) at row
+    rw [located_callee row fx] at nested ⊢
+    exact atBody (.routine first f fs frames callerRAM) nested
+  exact Cells.handlers (e := main) rfl (atBody .main (sub.routines parsed))
 
 end
 

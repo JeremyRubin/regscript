@@ -26,7 +26,8 @@ variable {e : Main} {k : Scope} {pos cursor fee : Nat} {b id arity kind : UInt8}
 def Selected (e : Main) (l : Site) (defs : List Routine) (k : Scope) (pos : Nat)
     (b id arity : UInt8) (bs : Bytes) (s : Cpu) (m : RAM) (work : Work) (calls : UInt32) :=
   AtArguments e.text e.domain s e.v e.caller e.pc m e.site e.start e.owner l e.program
-    e.dir.routines.length e.addr e.bytes work calls (k.reader e.dir (pos+2) bs) []
+    e.dir.routines.length e.addr e.bytes work calls
+    (k.reader e.activation e.dir (pos+2) bs) e.activation.stack
     ⟨k.ids.length, k.ifs⟩ b id arity ∧
   Selection e.v m id arity ∧
   ∃ first wire defn, (e.dir.starts.2.zip e.dir.routines)[id.toNat]? = some (first,wire) ∧
@@ -42,13 +43,14 @@ theorem Paid.call
     (decision : preflightDecision e.program e.budget = .inr e.dir)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
     (ready : definitionsUsing frame e.dir = some (.ready defs))
-    (inputs : (arities e.dir)[id.toNat]? = some arity) (kind : IsCall b) :
+    (inputs : (arities e.dir)[id.toNat]? = some arity) (kind : IsCall b)
+    (top : b = 0x5e → e.activation = .main) :
     ∃ m, BeforeArgs e.v m a ∧
       RecordResult e.text e.domain s e.v e.caller e.pc m e.site e.owner
         (Batch.unitCost work) (calls+1) b id (Selected e l defs k pos b id arity bs s) := by
   obtain ⟨m, changes, result⟩ :=
     paid.op.readCall code.layout code.driver guard invoke entry paid.frames.shared kind
-  rw [if_neg (by simp)] at result
+  rw [if_neg (fun bad => bad.2 (by rw [top bad.1]; rfl))] at result
   obtain ⟨state, shared, out⟩ := result
   have before := changes.before.trans paid.writes
   have writes : ReadStep e.v m a := fun i sp pc fee => before i (by omega) pc fee
@@ -65,7 +67,7 @@ theorem Paid.call
   rw [Scope.afterByte arg] at state shared
   rw [(Scope.depths paid.before.root).1] at shared
   have choice : Batch.onWire false e.dir.routines.length
-      ((k.reader e.dir (pos+1) (id::bs)).rest e.program) = .routine id := by
+      ((k.reader e.activation e.dir (pos+1) (id::bs)).rest e.program) = .routine id := by
     rw [arg]
     simp [Batch.onWire, decideId, target.number]
   rw [choice] at out

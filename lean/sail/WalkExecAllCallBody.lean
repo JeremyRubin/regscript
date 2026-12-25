@@ -46,12 +46,12 @@ theorem CallBody.ofRoutines {svc : Link.Services} {word : Nat}
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
     (compiled : definitionsUsing frame e.dir = some (.ready defs))
     (meter : UnitDispatch effects) (model : RecordEffects effects) (width : e.width = 520)
-    (routines : RoutineBody svc e lengths storage effects defs []) :
+    (routines : RoutineBody svc e lengths storage effects defs e.activation.stack) :
     CallBody svc e lengths storage effects defs l := by
   intro k pos b id arity bs args next atom rest st s a z work calls cursor w
-    lookup read after paid funded start
+    lookup read after top paid funded start
   have first := paid.invokeFirst entry space constants arena code writer ops advance linked peek
-    invoke parsed compiled routines lookup read (model.arguments _ _ _) width funded start
+    invoke parsed routines lookup read (model.arguments _ _ _) width funded start
   apply after.run meter first
   · intro direct result t done
     subst b
@@ -61,7 +61,7 @@ theorem CallBody.ofRoutines {svc : Link.Services} {word : Nat}
     subst b
     cases after
     rw [model.restore]
-    exact .done (done.restore paid code.driver entry space arena read found)
+    exact .done (done.restore paid code.driver entry space arena read found (top rfl))
   intro batch more records result t done
   subst b
   obtain ⟨m, before, _, _, finished⟩ := done
@@ -72,14 +72,14 @@ theorem CallBody.ofRoutines {svc : Link.Services} {word : Nat}
     change pos+2+bs.length = pos'+rest.length
     simp only [pos', List.length_cons]
     omega
-  have clear := recordRAM.clear entry before paid.data.2 (b := 0x5d) (by decide)
+  have caller := recordRAM.saved entry space before paid.data.2.«protected» (b := 0x5d) (by decide)
     id (Batch.unitCost work) (calls+1)
   have pending := finished.batchPending code.driver entry space arena rfl
-    (show (afterRecordReader e k pos 0x5d bs next).first = e.dir.starts.1 from rfl)
-    limit (paid.afterRecord read) (fun _ => clear)
+    (show (afterRecordReader e k pos 0x5d bs next).first = (e.activation.origin e.dir) from rfl)
+    limit (paid.afterRecord read) caller.empty
   exact pending.replay records routines code.driver execute entry space constants arena writer ops
     advance linked peek invoke decision parsed compiled meter (model.arguments _ _ _)
-    width clear paid.before.root paid.data.1
+    width caller paid.before.root paid.data.1
 
 end
 

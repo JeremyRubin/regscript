@@ -24,10 +24,10 @@ theorem WriteState.ageRead
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (caller : SliceCaller e v pc b m) :
     Mapped e.domain 24 (v 11) ∧
-    Mapped e.domain (pos+bs.length) (e.caller 11+e.dir.starts.1) ∧
-    OperandReader (v 11) (e.caller 11+e.dir.starts.1) (pos+bs.length) m bs ∧
-    (e.caller 11+e.dir.starts.1+(pos+bs.length) ≤ BankOp.base v ∨
-      v 2 ≤ e.caller 11+e.dir.starts.1) := by
+    Mapped e.domain (pos+bs.length) (e.caller 11+(e.activation.origin e.dir)) ∧
+    OperandReader (v 11) (e.caller 11+(e.activation.origin e.dir)) (pos+bs.length) m bs ∧
+    (e.caller 11+(e.activation.origin e.dir)+(pos+bs.length) ≤ BankOp.base v ∨
+      v 2 ≤ e.caller 11+(e.activation.origin e.dir)) := by
   have entry := handler.ctrl.entry
   have state := ready.state.driver
   have data := state.data.source state.bounds
@@ -36,13 +36,13 @@ theorem WriteState.ageRead
   rw [caller.reader]
   refine ⟨fun r lo hi => entry.stack r (by omega) (by omega), ?_, ?_, ?_⟩
   · exact fun r lo hi => data.bytes.mapped r lo (Nat.lt_of_lt_of_le hi (Nat.add_le_add_left window.2 _))
-  · have active : OperandReader (e.v 2+10088) (e.caller 11+e.dir.starts.1)
-        (pos+bs.length) m ((k.reader e.dir pos bs).rest e.program) :=
+  · have active : OperandReader (e.v 2+10088) (e.caller 11+(e.activation.origin e.dir))
+        (pos+bs.length) m ((k.reader e.activation e.dir pos bs).rest e.program) :=
       data.operand state.current entry
     rw [ready.head] at active
     exact active
-  have inside : e.caller 11+e.dir.starts.1+(pos+bs.length) ≤ e.v 2-256 ∨
-      e.v 2+22576 ≤ e.caller 11+e.dir.starts.1 :=
+  have inside : e.caller 11+(e.activation.origin e.dir)+(pos+bs.length) ≤ e.v 2-256 ∨
+      e.v 2+22576 ≤ e.caller 11+(e.activation.origin e.dir) :=
     data.bytes.outside.imp_left (Nat.le_trans (Nat.add_le_add_left window.2 _))
   have := caller.sp
   unfold BankOp.base
