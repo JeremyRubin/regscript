@@ -90,6 +90,21 @@ theorem AtCursor.deeper
     rw [CursorTarget, if_neg (fun h => Nat.ne_of_lt (deeper f List.mem_cons_self) h.2)] at target
     exact target
 
+/-- A newly entered arm is deeper than every suspended caller.
+    Its first driver check cannot return, even for an empty arm. -/
+theorem AtRange.cursorDeeper
+    (run : AtRange text domain s v caller pc site start owner program count addr bytes
+      cur fs frames ids m work calls)
+    (deeper : ∀ f ∈ fs, f.depth < cur.depth) :
+    AtCursor text domain s v caller pc site start owner program count addr bytes
+      cur fs frames ids m work calls := by
+  refine ⟨⟨?_,run.1.2⟩,run.2⟩
+  cases fs with
+  | nil => exact run.1.1
+  | cons f fs =>
+    rw [CursorTarget, if_neg (fun h => Nat.ne_of_lt (deeper f List.mem_cons_self) h.2)]
+    exact run.1.1
+
 theorem AtCursor.returning
     (run : AtCursor text domain s v caller pc site start owner program count addr bytes
       cur (f::fs) frames ids m work calls)
@@ -98,6 +113,21 @@ theorem AtCursor.returning
   have target := run.1.1
   rw [CursorTarget, if_pos ⟨done,depth⟩] at target
   exact target
+
+theorem AtCursor.repeatLeave {x : Prefix} {ord : UInt8} {policy take reader : Nat}
+    (inside : AtCursor text domain s v caller pc site start owner program count addr bytes
+      (cur.bodyEnd x) fs (repeatFrame cur x ids 0 :: frames) (ord.toNat::ids) m work calls)
+    (code : ControlCode text bytes addr site start l policy take reader)
+    (entry : DequeCaller domain v caller pc)
+    (deep : ∀ f ∈ fs, f.depth ≤ cur.depth)
+    (valid : (cur.repeatTail x).valid program) :
+    ∃ a, ControlWrites v a m ∧
+      AtCursor text domain s v caller pc site start owner program count addr bytes
+        (cur.repeatTail x) fs frames ids a work calls ∧ Inactive v a ids := by
+  have body := inside.deeper (fun f h => Nat.lt_succ_of_le (deep f h))
+  obtain ⟨a, same, loop, state, live, idle⟩ :=
+    body.1.repeatLeave code.resume code.driver entry body.2 valid
+  exact ⟨a, same, ⟨loop.cursor code.driver entry state, live⟩, idle (.cons _ _ _ _)⟩
 
 end
 

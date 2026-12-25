@@ -1,4 +1,4 @@
-import WalkExecControlCode
+import WalkExecCursor
 import WalkExecBranchResume
 import WalkExecSelections
 
@@ -70,7 +70,7 @@ theorem AtRange.branch {answer : Option Bool}
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
     (entry : DequeCaller domain v caller pc)
-    (deep : ∀ f ∈ fs, f.depth < cur.depth)
+    (deep : ∀ f ∈ fs, f.depth ≤ cur.depth)
     (room : ifs frames < 32) (head : cur.rest program = 0x53::sel::bs) (read : x.Read bs)
     (choose : ∀ {w a source}, TableArgs domain v w → ExecCall v w site owner →
       ControlWrites v a m →
@@ -109,7 +109,7 @@ theorem AtRange.branch {answer : Option Bool}
     obtain ⟨z, change, loop, state, data, ordinal⟩ :=
       step.branchEnter entry live room rest read code.finish reply
     exact ⟨z, change.trans writes.control, ordinal.trans (writes.ordinal entry),
-      loop.nested code.driver entry state (fun f mem => Nat.lt_succ_of_lt (deep f mem)), data⟩
+      loop.nested code.driver entry state (fun f mem => Nat.lt_succ_of_le (deep f mem)), data⟩
 
 theorem AtRange.branchStart {track : Prop} {answers : UInt8 → Option Nat → Option Bool}
     (before : AtRange text domain s v caller pc site start owner program count addr bytes
@@ -117,7 +117,7 @@ theorem AtRange.branchStart {track : Prop} {answers : UInt8 → Option Nat → O
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
     (entry : DequeCaller domain v caller pc)
-    (deep : ∀ f ∈ fs, f.depth < cur.depth)
+    (deep : ∀ f ∈ fs, f.depth ≤ cur.depth)
     (room : ifs frames < 32) (head : cur.rest program = 0x53::sel::bs) (read : x.Read bs)
     (reads : RangeReads text domain v m answers) (selected : answers sel ids.head? = some yes)
     (idle : track → Inactive v m ids) :
@@ -140,6 +140,32 @@ theorem AtRange.branchStart {track : Prop} {answers : UInt8 → Option Nat → O
   rw [if_pos (by omega)] at result
   exact result
 
+theorem AtRange.branchExit
+    (inside : AtRange text domain s v caller pc site start owner program count addr bytes
+      (cur.armEnd x yes) fs (branchFrame cur x::frames) ids m work calls)
+    (code : ControlCode text bytes addr site start l policy take reader)
+    (entry : DequeCaller domain v caller pc)
+    (valid : (cur.branchTail x).valid program) :
+    ∃ a, ControlWrites v a m ∧
+      AtCursor text domain s v caller pc site start owner program count addr bytes
+        (cur.branchTail x) fs frames ids a work calls ∧ (Inactive v m ids → Inactive v a ids) := by
+  obtain ⟨a, change, loop, state, data, idle⟩ :=
+    inside.1.branchResume code.resume code.driver entry inside.2 valid
+  exact ⟨a, change, ⟨loop.cursor code.driver entry state, data⟩, idle⟩
+
+theorem AtCursor.branchEnd
+    (inside : AtCursor text domain s v caller pc site start owner program count addr bytes
+      (cur.armEnd x yes) fs (branchFrame cur x::frames) ids m work calls)
+    (code : ControlCode text bytes addr site start l policy take reader)
+    (entry : DequeCaller domain v caller pc)
+    (deep : ∀ f ∈ fs, f.depth ≤ cur.depth)
+    (valid : (cur.branchTail x).valid program) :
+    ∃ a, ControlWrites v a m ∧
+      AtCursor text domain s v caller pc site start owner program count addr bytes
+        (cur.branchTail x) fs frames ids a work calls ∧ (Inactive v m ids → Inactive v a ids) := by
+  have arm := inside.deeper (fun f h => Nat.lt_succ_of_le (deep f h))
+  exact arm.branchExit code entry valid
+
 theorem AtRange.branchEnd
     (inside : AtRange text domain s v caller pc site start owner program count addr bytes
       (cur.armEnd x yes) fs (branchFrame cur x::frames) ids m work calls)
@@ -150,9 +176,8 @@ theorem AtRange.branchEnd
     ∃ a, ControlWrites v a m ∧
       AtRange text domain s v caller pc site start owner program count addr bytes
         (cur.branchTail x) fs frames ids a work calls ∧ (Inactive v m ids → Inactive v a ids) := by
-  obtain ⟨a, change, loop, state, data, idle⟩ :=
-    inside.1.branchResume code.resume code.driver entry inside.2 valid
-  exact ⟨a, change, ⟨loop.nested code.driver entry state deep, data⟩, idle⟩
+  obtain ⟨a, change, after, idle⟩ := inside.branchExit code entry valid
+  exact ⟨a, change, after.deeper deep, idle⟩
 
 end Preflight
 

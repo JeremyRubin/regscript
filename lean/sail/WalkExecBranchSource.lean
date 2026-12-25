@@ -61,7 +61,7 @@ theorem AtRange.sourceIf
       | some _ => False := by
   have ordinal := before.2.ordinal inactive
   have result := before.branch (answer := condition st ids sel)
-    code linked entry deep room head read (by
+    code linked entry (fun f h => Nat.le_of_lt (deep f h)) room head read (by
       intro w a source args call change access
       rw [ordinal]
       exact ⟨_, BankView.branchSource (banks.keep change.range) (regs.control arena entry change)

@@ -75,7 +75,7 @@ theorem AtRange.registerIf
       | some _ => False := by
   have result := before.branch
     (answer := ReleaseControl.branchTruth sel (st.registers ⟨sel.toNat, small⟩))
-    code linked entry deep room head read (fun args call change access =>
+    code linked entry (fun f h => Nat.le_of_lt (deep f h)) room head read (fun args call change access =>
       ⟨_, (regs.control arena entry change).branchSource access.registers small arena entry endPtr
         args call, rfl⟩)
   rw [model.registerIf small ids (ifs frames) cur.pos read, ← balance]

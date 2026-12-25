@@ -92,7 +92,7 @@ theorem AtRange.invalid
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
     (entry : DequeCaller domain v caller pc)
-    (deep : ∀ f ∈ fs, f.depth < cur.depth)
+    (deep : ∀ f ∈ fs, f.depth ≤ cur.depth)
     (room : ifs frames < 32) (head : cur.rest program = 0x53::sel::bs) (read : x.Read bs)
     (reads : ExactReads text domain v m file banks) (idle : Inactive v m ids)
     (invalid : testSource file banks sel ids.head? = none) :

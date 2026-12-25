@@ -110,7 +110,8 @@ theorem MeteredRange.execute {track : Prop} {answers : Tests}
     exact tail (cur := cur.repeatTail x) after deep level suffix (reads.keep (writes.trans paid)) kept
   | @branch ids depth cost ticks rest more sel bs x yes room read selected _ _ arm tail =>
     obtain ⟨inside, suffix, valid⟩ := before.1.2.driver.branchSlices (yes := yes) head read
-    apply (before.branchStart code linked entry deep (by omega) head read reads.branch selected idle).bind
+    apply (before.branchStart code linked entry
+      (fun f h => Nat.le_of_lt (deep f h)) (by omega) head read reads.branch selected idle).bind
     rintro a u c paid ⟨entered, active⟩
     have branches : ifs (branchFrame cur x::frames) = depth+1 := by
       simpa [ifs, branchFrame, Conditional.continuation] using level

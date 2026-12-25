@@ -25,7 +25,8 @@ theorem FlowLive.branchStart (live : FlowLive e cur fs frames ids s m work calls
     (selected : (Tests.sources file e.banks).branch sel ids.head? = some yes) :
     FlowRun e s m work calls (some ⟨file, 1, 1⟩)
       (FlowLive e (cur.branchArm branch yes) fs (branchFrame cur branch::frames) ids) := by
-  have run := live.atOp.branchStart (track := True) e.code e.linked e.entry deep room head read
+  have run := live.atOp.branchStart (track := True) e.code e.linked e.entry
+    (fun f h => Nat.le_of_lt (deep f h)) room head read
     (ExactReads.defined (OperandReads.conditions live.reads e.entry)) selected (fun _ => live.idle)
   exact .charged run fun same done => live.control same done.1 (done.2 trivial)
 

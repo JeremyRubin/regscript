@@ -43,7 +43,8 @@ theorem RejectedRange.execute
     FailedRange text domain s v caller pc m site owner := by
   induction ops generalizing m cur frames work calls with
   | invalid room read missing =>
-    exact before.invalid code linked entry deep (by omega) head read (reads.conditions entry) idle missing
+    exact before.invalid code linked entry
+      (fun f h => Nat.le_of_lt (deep f h)) (by omega) head read (reads.conditions entry) idle missing
   | @verifyFailed ids depth sel bs failed =>
     have run := before.verify code blocks entry space deep head reads idle
     change verifyCost (SourceOp.value file banks ids.head? sel) = none at failed
@@ -64,7 +65,8 @@ theorem RejectedRange.execute
       (reads.keep writes) (active trivial)
   | @arm ids depth sel bs x yes room read selected _ arm =>
     obtain ⟨inside, _, _⟩ := before.1.2.driver.branchSlices (yes := yes) head read
-    apply (before.branchStart (track := True) code linked entry deep (by omega) head read
+    apply (before.branchStart (track := True) code linked entry
+      (fun f h => Nat.le_of_lt (deep f h)) (by omega) head read
       (ExactReads.defined (reads.conditions entry)) selected (fun _ => idle)).reject
     rintro a u c paid ⟨entered, active⟩
     exact arm entered (fun f h => Nat.lt_succ_of_lt (deep f h))
@@ -72,7 +74,8 @@ theorem RejectedRange.execute
       inside (reads.keep paid) (active trivial)
   | @branchTail ids depth cost ticks sel bs x yes room read selected arm _ tail =>
     obtain ⟨inside, suffix, valid⟩ := before.1.2.driver.branchSlices (yes := yes) head read
-    apply (before.branchStart (track := True) code linked entry deep (by omega) head read
+    apply (before.branchStart (track := True) code linked entry
+      (fun f h => Nat.le_of_lt (deep f h)) (by omega) head read
       (ExactReads.defined (reads.conditions entry)) selected (fun _ => idle)).reject
     rintro a u c paid ⟨entered, active⟩
     apply (arm.execute entered code linked entry space (fun f h => Nat.lt_succ_of_lt (deep f h))
