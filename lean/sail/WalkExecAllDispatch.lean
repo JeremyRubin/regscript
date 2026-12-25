@@ -45,6 +45,20 @@ def PaidStep {α : Type} (e : Main) (inv : DataInvariant) (effects : ReleaseCont
   ∀ {st s a z work calls cursor w}, Paid e inv k pos b tail st s a z work calls cursor w →
     Run (e.model inv effects defs) s (action (dispatchState st)) post
 
+def ServicePaidStep {α : Type} (svc : Link.Services)
+    (e : Main) (inv : DataInvariant) (effects : ReleaseControl.Effects State)
+    (defs : List Routine) (k : Scope) (pos : Nat) (b : UInt8) (tail : Bytes)
+    (action : State → Option α) (post : α → Cpu → Prop) :=
+  ∀ {st s a z work calls cursor w}, Paid e inv k pos b tail st s a z work calls cursor w →
+    ServiceRun svc (e.model inv effects defs) s (action (dispatchState st)) post
+
+variable {svc : Link.Services}
+
+theorem PaidStep.services {α : Type} {action : State → Option α} {post : α → Cpu → Prop}
+    (step : PaidStep e inv effects defs k pos b tail action post) :
+    ServicePaidStep svc e inv effects defs k pos b tail action post :=
+  fun paid => (step paid).services
+
 theorem PaidStep.dispatch {α : Type} {f : ReleaseControl.Frame}
     {action : State → Option α} {post : α → Cpu → Prop}
     (step : PaidStep e inv effects defs k pos b tail action post)
