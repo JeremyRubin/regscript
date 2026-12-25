@@ -16,7 +16,7 @@ open Verifier WalkBatch.Preflight
 
 variable {domain : Nat → Prop} {s : Cpu} {m : RAM} {r w : Registers}
   {base p slots width callback wire len owner : Nat} {dir : ReleaseControl.Directory}
-  {ok : Bool} {goal failed : Cpu → Prop} {done : Cpu → Nat → Prop}
+  {ok : Bool} {svc : Option Link.Services} {goal failed : Cpu → Prop} {done : Cpu → Nat → Prop}
 
 theorem Delivers.storage {extra : Nat → Prop}
     (run : PooledPaths domain s m base p slots width dir
@@ -27,8 +27,8 @@ theorem Delivers.storage {extra : Nat → Prop}
       Storage domain r base p slots width wire len owner (storageBytes dir) ∧ extra owner)
     (stack : w 2 = base) (machine : w 10 = base+64) (arg : w 11 = wire) (room : inputStackDepth ≤ base)
     (resume : ∀ cpu addr, addr = 0 ∨ addr = owner → done cpu addr →
-      Delivers domain callback ok owner cpu goal) :
-    Delivers domain callback ok owner s goal := by
+      Delivers domain callback ok owner svc cpu goal) :
+    Delivers domain callback ok owner svc s goal := by
   unfold PooledPaths at run
   cases plan : backing dir slots width with
   | resident =>

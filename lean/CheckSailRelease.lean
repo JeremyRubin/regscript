@@ -1303,7 +1303,7 @@ theorem pooled_public {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM
 private theorem PooledExecution.delivers {domain : Nat → Prop} {s : Cpu}
     {r w : Registers} {m : RAM} {base p slots width wire callback owner src len : Nat}
     {program : List UInt8} {entry : PooledEntry.Receipt} {answer : Option PooledEntry.Receipt}
-    {ok : Bool} {goal : Cpu → Prop}
+    {ok : Bool} {svc : Option Link.Services} {goal : Cpu → Prop}
     (run : PooledExecution domain s r w m base p slots width src len program entry answer)
     (stack : w 2 = base) (machine : w 10 = base+64) (arg : w 11 = wire) (room : inputStackDepth ≤ base)
     (available : ∀ dir, preflightDecision program ⟨entry.spent, entry.remaining⟩ = .inr dir →
@@ -1311,8 +1311,8 @@ private theorem PooledExecution.delivers {domain : Nat → Prop} {s : Cpu}
         Input.Storage domain r base p slots width wire program.length owner (storageBytes dir) ∧
         StreamApart src len owner (storageBytes dir))
     (finish : ∀ cpu, PooledAnswer domain cpu r answer →
-      Input.Delivers domain callback ok owner cpu goal) :
-    Input.Delivers domain callback ok owner s goal := by
+      Input.Delivers domain callback ok owner svc cpu goal) :
+    Input.Delivers domain callback ok owner svc s goal := by
   apply Input.Delivers.fills run
   rintro cpu ⟨a, _, paths⟩
   cases scan : preflightDecision program ⟨entry.spent, entry.remaining⟩ with
@@ -1347,7 +1347,7 @@ theorem PooledPublic.execute {domain : Nat → Prop} {s : Cpu} {r : Registers} {
           (storageBytes dir) ∧ StreamApart refs.stream e.stream.length owner (storageBytes dir)) :
     let svc := ReleaseInterpreter.bodyServices ReleaseInterpreter.run host (fun _ _ _ => ok) true
     let expected := PooledEntry.pooled e ticks svc
-    ∃ t regs a, Input.Execution domain refs.callback ok owner s t ∧
+    ∃ t regs a, Input.Execution domain refs.callback ok owner none s t ∧
       Ready t regs (BitVec.ofNat 64 (r 1)) ∧ Preserved r regs ∧
       regs 10 = expected.ok.toNat ∧ Covers t a domain ∧
       readLE a 4 (r 15) = expected.balance.toNat ∧
@@ -1358,10 +1358,10 @@ theorem PooledPublic.execute {domain : Nat → Prop} {s : Cpu} {r : Registers} {
     regs 10 = expected.ok.toNat ∧ Covers t a domain ∧ readLE a 4 (r 15) = expected.balance.toNat ∧
       (r 16 ≠ 0 → readReceipt a (r 16) = expected.result)
   have finish (cpu : Cpu) (out : PooledAnswer domain cpu r (PooledEntry.verifyInput e ticks svc)) :
-      Input.Delivers domain refs.callback ok owner cpu goal := by
+      Input.Delivers domain refs.callback ok owner none cpu goal := by
     obtain ⟨_, t, regs, a, steps, data⟩ := out.observation
     exact ⟨t, .done steps, regs, a, data⟩
-  suffices Input.Delivers domain refs.callback ok owner s goal by
+  suffices Input.Delivers domain refs.callback ok owner none s goal by
     obtain ⟨t, steps, regs, a, data⟩ := this
     exact ⟨t, regs, a, steps, data⟩
   obtain ⟨_, _, gate⟩ := run
