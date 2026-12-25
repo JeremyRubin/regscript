@@ -31,6 +31,9 @@ system has already chosen RIPEMD-160 or SHA-1 for its commitment.
 Apply the base RegScript rules after authenticating the extension leaf.
 This leaf assigns the following three hexadecimal headers to hash
 instructions. In the base leaf those headers are `SUCCESS` markers.
+The base scanner stops at the header, before reading a selector.
+A verifier must select the rules for the authenticated leaf before
+scanning any routine or main program.
 At each instruction boundary, including in routines, scan the two-byte
 header and one scalar source selector.
 
