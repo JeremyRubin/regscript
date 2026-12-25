@@ -30,7 +30,7 @@ variable {len remaining cursors : Nat} {bs tail rest : List UInt8} {next : Work}
 def ArgWrites (v w : Registers) (workspace width : Nat) (a m : RAM) :=
   ∀ k, (k < w 2-240 ∨ w 2 ≤ k) → (k < v 2+10058 ∨ v 2+10060 ≤ k) →
     (k < v 2+10104 ∨ v 2+10112 ≤ k) → (k < v 2+10560 ∨ v 2+18390 ≤ k) →
-    (k < v 10+16 ∨ v 10+24 ≤ k) → (k < workspace+2016 ∨ workspace+2046 ≤ k) →
+    (k < v 10+16 ∨ v 10+24 ≤ k) → (k < workspace+16 ∨ workspace+2046 ≤ k) →
     (k < workspace+4080 ∨ workspace+4080+15*width ≤ k) → a k = m k
 
 theorem ArgWrites.refl : ArgWrites v w workspace width m m := fun _ _ _ _ _ _ _ _ => rfl
@@ -71,7 +71,7 @@ theorem ArgWrites.write (visit : Writer v w) (space : WriteSpace domain v)
   have := space.room
   intro k scratch flags _ shadow _ lengths cells
   exact registerRAM.keep small bound fits (by omega) (by unfold CellWrite.base; omega)
-    shadow flags lengths cells
+    shadow flags (by omega) cells
 
 structure ArgSpace (domain : Nat → Prop) (v : Registers) (workspace width p len : Nat) : Prop
     extends RegisterSpace domain v workspace width where
