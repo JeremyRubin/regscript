@@ -9,6 +9,10 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
+/-- EQUAL, BOOLAND and BOOLOR consume two packed selectors. -/
+def PairPredicate (kind : UInt8) : Prop :=
+  kind = 2 ∨ kind = 8 ∨ kind = 9
+
 def pairCost (kind : UInt8) (xs ys : Bytes) : Nat :=
   VM.units (if kind = 2 then max xs.length ys.length else xs.length + ys.length)
 
@@ -25,7 +29,7 @@ theorem pairValue.length (kind : UInt8) (xs ys : Bytes) : (pairValue kind xs ys)
 
 def PairEffects (effects : ReleaseControl.Effects State) :=
   ∀ (ords : List Nat) (pos : Nat) (b kind l r : UInt8) (st : State),
-    b.toNat / 16 = 11 → (kind = 2 ∨ kind = 8 ∨ kind = 9) → st.code = [] →
+    b.toNat / 16 = 11 → PairPredicate kind → st.code = [] →
     effects.ordinary ords pos b [kind,l,r] st =
       (SourceOp.value st.registers st.banks ords.head? l).bind fun xs =>
       (SourceOp.value st.registers st.banks ords.head? r).bind fun ys =>

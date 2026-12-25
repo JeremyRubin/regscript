@@ -1,4 +1,5 @@
 import WalkExecAllPairRead
+import WalkExecAllPairModel
 import WalkExecAllLiteralMemory
 
 /-! Link the two calls to the paid instruction. Rejection unwinds the
@@ -46,7 +47,7 @@ theorem Paid.pairRead {site : BatchId.Site} {take reader : Nat}
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(4080+15*e.width) < 2^64)
     (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length)
-    (family : b.toNat / 16 = 11) (pair : kind = 2 ∨ kind = 8 ∨ kind = 9) :
+    (family : b.toNat / 16 = 11) (pair : PairPredicate kind) :
     match SourceOp.value st.registers st.banks k.ids.head? l,
         SourceOp.value st.registers st.banks k.ids.head? r with
     | some xs, some ys => PairReady e k (pos+1+3) rest s w z (Batch.unitCost work)

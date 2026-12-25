@@ -28,7 +28,7 @@ theorem pairResult
     (scan : PolicyOp.Pair.ShortCircuit (loadLinked e.text 0) policy)
     (unary : PolicyOp.Unary.Code (loadLinked e.text 0) policy putBool)
     (layout : PolicyOp.Layout (loadLinked e.text 0) policy)
-    (image : Link.Image e.text) (pair : kind = 2 ∨ kind = 8 ∨ kind = 9)
+    (image : Link.Image e.text) (pair : PairPredicate kind)
     (tag : t 12 = kind.toNat)
     (active : PolicyOp.Active e.domain t w (e.start+538) m)
     (data : PolicyOp.VerifyMachine e.domain t m work)
