@@ -74,14 +74,12 @@ theorem extendedRoute (s : PresentedFrame.Shape) (cells extra : Nat) (ops : Hand
     unfold ReleaseSliceFields.policyForm at selected
     split at selected <;> simp_all
   have routes : k.toNat<64 ∧ ¬WalkArithmetic.handles k.toNat ∧ ¬(44≤k.toNat ∧ k.toNat≤46) ∧
-      WalkOrdinary.decode k.toNat=none ∧ ¬(24≤k.toNat ∧ k.toNat≤26) ∧ k.toNat≠14 := by
+      WalkOrdinary.decode k.toNat=none ∧ ¬(24≤k.toNat ∧ k.toNat≤26) := by
     rcases codes with rfl|rfl|rfl <;> decide
   rw [TapeBytes.policy _ _ _ _ _ _ _ _ _ _ _ header kind family (.inl routes.1)]
-  obtain ⟨_,arith,encoding,ordinary,stack,hash⟩ := routes
+  obtain ⟨_,arith,encoding,ordinary,stack⟩ := routes
   simp only [PresentedWalk.arms,if_neg arith,if_neg encoding,ordinary,if_neg stack,
-    PresentedExecution.handlers,WalkHashOps.plan,family]
-  erw [byte _ _ _ _ kind]
-  simp only [if_neg hash,plan,family]
+    PresentedExecution.handlers,WalkHashOps.plan,plan,family]
   erw [byte _ _ _ _ kind]
   simp only [UInt8.ofNat_toNat,selected,if_true]
   rfl

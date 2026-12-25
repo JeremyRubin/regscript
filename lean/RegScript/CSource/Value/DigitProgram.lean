@@ -68,19 +68,29 @@ theorem unpack_eq (hi lo offset : UInt8) :
     let f := ReleaseDigitFields.decode hi lo
     unpack hi lo offset = (f.source,⟨offset,f.width,f.count.toUInt8⟩) := by
   rw [ReleaseDigitFields.bytewise]
-  have src : hi.toNat / 2 = (hi / 2).toNat := by rw [UInt8.toNat_div]; rfl
-  have w : lo.toNat % 8 = (lo % 8).toNat := by rw [UInt8.toNat_mod]; rfl
-  have h : hi.toNat % 2 = (hi % 2).toNat := by rw [UInt8.toNat_mod]; rfl
-  have l : lo.toNat / 8 = (lo / 8).toNat := by rw [UInt8.toNat_div]; rfl
-  simp only [unpack,src,w,h,l,Nat.toUInt8,UInt8.ofNat_add,UInt8.ofNat_mul,UInt8.ofNat_toNat,
-    show UInt8.ofNat 1 = 1 from rfl,show UInt8.ofNat 32 = 32 from rfl]
-  congr 2 <;> bv_decide
+  simp only [unpack]
+  congr 2 <;> apply UInt8.toNat_inj.mp <;>
+    simp only [Nat.toUInt8, UInt8.toNat_ofNat', UInt8.toNat_add, UInt8.toNat_shiftLeft,
+      UInt8.toNat_shiftRight, UInt8.toNat_and, UInt8.toNat_or, UInt8.reduceToNat]
+  · rw [Nat.shiftRight_eq_div_pow]
+    have := hi.toNat_lt
+    exact (Nat.mod_eq_of_lt (show hi.toNat / 2 < 2^8 by omega)).symm
+  · rw [show lo.toNat &&& 7 = lo.toNat % 8 from Nat.and_two_pow_sub_one_eq_mod _ 3]
+  · have := lo.toNat_lt
+    have low : lo.toNat / 8 < 2^5 := by omega
+    have high : (hi.toNat % 2) <<< 5 < 2^8 := by rw [Nat.shiftLeft_eq]; omega
+    rw [show hi.toNat &&& 1 = hi.toNat % 2 from Nat.and_two_pow_sub_one_eq_mod _ 1,
+      Nat.shiftRight_eq_div_pow, Nat.mod_eq_of_lt high, ← Nat.shiftLeft_add_eq_or_of_lt low,
+      Nat.shiftLeft_eq]
 
 theorem unpack_bounds (hi lo offset : UInt8) :
     let (src,a) := unpack hi lo offset
     src < 128 ∧ 1 ≤ a.width ∧ a.width ≤ 8 ∧ 1 ≤ a.count ∧ a.count ≤ 64 := by
-  simp only [unpack]
-  bv_decide
+  rw [unpack_eq]
+  have bounds := ReleaseDigitFields.bounds hi lo
+  simp only [UInt8.lt_iff_toNat_lt, UInt8.le_iff_toNat_le, UInt8.reduceToNat,
+    Nat.toUInt8, UInt8.toNat_ofNat']
+  omega
 
 structure Body where
   capacity : Expr
