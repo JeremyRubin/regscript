@@ -1,8 +1,8 @@
 import WalkExecAllPushProtected
 
-/-! Separate the two scratch spills and count update from the new
-  bank slot. The driver still observes the same cursor, receipt,
-  register file and saved control frames. -/
+/-! Exclude the bank table from the unchanged control state.
+  PushRows tracks each affected row independently. The driver still
+  observes the same cursor, receipt, registers and saved frames. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -20,7 +20,7 @@ variable {e : Main} {m z : RAM} {u : Registers} {file : Register → Bytes}
 structure PushWrites (e : Main) (sp : Nat) (z m : RAM) : Prop where
   top : sp ≤ e.v 2
   stack : ∀ k, sp ≤ k → k < e.v 2+22576 →
-    (k < e.v 2+8196 ∨ e.v 2+8200 ≤ k) → z k = m k
+    (k < e.v 2+8184 ∨ e.v 2+9720 ≤ k) → z k = m k
   machine : ∀ k, e.v 10 ≤ k → k < e.v 10+360 → z k = m k
   wire : ∀ k, e.caller 11 ≤ k → k < e.caller 11+e.program.length → z k = m k
   rom : ∀ k, e.addr ≤ k → k < e.addr+e.bytes.length → z k = m k
@@ -51,7 +51,7 @@ theorem PushWrites.written (entry : DequeCaller e.domain e.v e.caller e.pc)
   constructor
   · exact sp.2
   · intro k lo hi away
-    exact (preserve k (by omega) away).mpr (PushOp.copied.keep (safe.stack k (by omega) hi))
+    exact (preserve k (by omega) (by omega)).mpr (PushOp.copied.keep (safe.stack k (by omega) hi))
   · intro k lo hi
     exact (preserve k (by omega) (by omega)).mpr (PushOp.copied.keep (safe.machine k lo hi))
   · intro k lo hi

@@ -20,28 +20,23 @@ variable {e : Main} {a : RAM} {lengths storage first slots : Nat}
   {bank : ReleaseMachine.Bank} {banks : List ReleaseMachine.Bank}
   {b : ReleaseDirectory.Bank} {xs : Bytes}
 
-theorem pushGeometry
+theorem bankGeometry {id i : Nat}
     (rows : PushRows e.domain e.v a e.workspace lengths storage e.dir banks)
-    (decl : (residentBanks e.dir.banks)[0]? = some b)
-    (data : PushOp.Bank e.domain a (poolBase e.v) lengths storage bank b first)
+    (decl : (residentBanks e.dir.banks)[id]? = some b)
+    (data : PushOp.Bank e.domain a (poolBase e.v+24 * id) lengths storage bank b first)
     (backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length
       e.addr e.bytes.length e.workspace e.width storage)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
       e.addr e.bytes.length)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
-    (permitted : Permitted bank xs) :
-    let i := Deque.index first bank.values.length b.capacity
+    (valid : i < b.capacity) (size : xs.length ≤ b.width) :
     let dest := slotPtr storage b i
     PushProtected e lengths i dest xs.length b ∧
       (PushOp.fixedWidth lengths b ≠ 1 → header lengths i dest+2 < 2^64) ∧
       payloadPtr b lengths dest+xs.length ≤ 2^64 ∧
       Mapped e.domain xs.length (payloadPtr b lengths dest) := by
-  intro i dest
-  have free := permitted.1
-  rw [data.capacity] at free
-  have valid : i < b.capacity := wrapped.small data.row.cursor free
-  have size := (data.accepts.mp permitted.2).1
+  intro dest
   have bound := backing.bound
   have start : storage ≤ dest := by unfold dest slotPtr; omega
   have limit : dest+b.stride ≤ storage+storageBytes e.dir := by
@@ -69,10 +64,9 @@ theorem pushGeometry
     obtain ⟨empty, table⟩ := rows.side side
     rw [empty] at decl
     have cap : b.capacity = 1000 := by
-      simp only [residentBanks, List.isEmpty_nil, if_true, List.getElem?_cons_zero,
-        Option.some.injEq] at decl
-      subst b
-      rfl
+      cases id with
+      | zero => cases decl; rfl
+      | succ => contradiction
     rw [header, if_neg side]
     omega
   have outside (k : Nat) (out : k < storage ∨ storage+storageBytes e.dir ≤ k)

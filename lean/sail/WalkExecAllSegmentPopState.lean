@@ -33,7 +33,7 @@ private theorem countWrites
   have := handler.space.rom
   have := handler.space.cells
   have := handler.origin
-  refine ⟨Nat.le_refl _, fun i _ _ apart => same i apart, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨Nat.le_refl _, fun i _ _ apart => same i (by omega), ?_, ?_, ?_, ?_, ?_⟩
   · exact fun i lo hi => same i (by omega)
   · exact fun i lo hi => same i (by omega)
   · exact fun i lo hi => same i (by omega)

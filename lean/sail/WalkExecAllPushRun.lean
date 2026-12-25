@@ -52,8 +52,10 @@ theorem WriteState.pushBank
   obtain ⟨b, first, data, decl⟩ := rows.row 0 bank present
   change PushOp.Bank e.domain m (poolBase e.v) lengths storage bank b first at data
   obtain ⟨memory, table, base⟩ := ready.cells.pushPool space (RangeWrites.refl e.v m)
-  have writable := pushGeometry (e := e) (xs := xs) rows decl data ready.cells.backing
-    arena apart gap
+  have writable := fun (pass : PushOp.Permitted bank xs) =>
+    bankGeometry (e := e) (xs := xs) (i := Deque.index first bank.values.length b.capacity)
+      rows decl data ready.cells.backing arena apart gap
+      (SourceOp.wrapped.small data.row.cursor (data.capacity ▸ pass.1)) (data.accepts.mp pass.2).1
   have sourceSpan := fun pass => borrow present decl data pass (writable pass).1
   obtain ⟨_, atWriter⟩ := hit
   have run := writerCode.run (xs := xs) image atWriter call stack memory rows.nonempty
