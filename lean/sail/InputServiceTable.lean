@@ -22,9 +22,13 @@ structure CallbackTable (domain : Nat → Prop) (base p slots width table : Nat)
   stack : OutsideInput base table 72
   workspace : AwayFromWorkspace p slots width table 72
   user : readLE m 8 table = svc.user
+  sighash : readLE m 8 (table+32) = address svc.sighashPC
+  chain : readLE m 8 (table+48) = svc.chainTarget
   digest : readLE m 8 (table+40) = address svc.digestPC
   domain : readLE m 8 (table+56) = address svc.domainPC
   schnorr : readLE m 8 (table+64) = address svc.schnorrPC
+  sighashExternal : code.length ≤ svc.sighashPC
+  chainExternal : ∀ pc, svc.chainPC = some pc → code.length ≤ pc
   digestExternal : code.length ≤ svc.digestPC
   domainExternal : code.length ≤ svc.domainPC
   schnorrExternal : code.length ≤ svc.schnorrPC
@@ -38,6 +42,8 @@ private theorem CallbackTable.preserve (h : CallbackTable domain base p slots wi
   refine { h with
     context := h.context.keep ?_
     user := (read_same _ _ ?_).trans h.user
+    sighash := (read_same _ _ ?_).trans h.sighash
+    chain := (read_same _ _ ?_).trans h.chain
     digest := (read_same _ _ ?_).trans h.digest
     domain := (read_same _ _ ?_).trans h.domain
     schnorr := (read_same _ _ ?_).trans h.schnorr }
@@ -71,7 +77,12 @@ theorem CallbackTable.installed {e : Main}
   constructor
   case context => rw [pointer]; exact h.context
   rw [pointer]
-  refine ⟨h.room, h.mapped, h.user, h.digest, h.domain, h.schnorr, ?_, ?_, ?_, ?_⟩
+  refine ⟨h.room, h.mapped, h.user, h.sighash, h.chain, h.digest, h.domain, h.schnorr,
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [image]
+    exact h.sighashExternal
+  · rw [image]
+    exact h.chainExternal
   · rw [image]
     exact h.digestExternal
   · rw [image]

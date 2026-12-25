@@ -15,11 +15,16 @@ set_option maxHeartbeats 1200000
 structure Services where
   user : Nat
   context : VM.Context
+  sighashPC : Nat
   digestPC : Nat
+  chainPC : Option Nat
   domainPC : Nat
   schnorrPC : Nat
   domain : Nat → Bytes → Bool
   schnorr : VM.Domain → Bytes → Bytes → Bytes → Option Bool
+
+/-- A null chain entry selects the linked digest loop. -/
+def Services.chainTarget (h : Services) := (h.chainPC.map address).getD 0
 
 /-- An explicit RsCurve points to a descriptor prefixed by its width. -/
 structure Curve (domain : Nat → Prop) (m : RAM) (p : Nat) (d : VM.Domain) : Prop where

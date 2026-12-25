@@ -469,13 +469,16 @@ theorem releaseTimelock (host : ReleaseMachine.Host) (dir : ReleaseControl.Direc
 /-- The embedding supplies entry points. The context and the callback
     functions come from the same public input and interpreter host. -/
 structure ServicePCs where
+  sighash : Nat
   digest : Nat
+  chain : Option Nat
   domain : Nat
   schnorr : Nat
 
 def ServicePCs.bindHost (pc : ServicePCs) (user : Nat) (host : ReleaseMachine.Host) :
     Link.Services :=
-  ⟨user, host.context, pc.digest, pc.domain, pc.schnorr, host.domain, host.schnorr⟩
+  ⟨user, host.context, pc.sighash, pc.digest, pc.chain, pc.domain, pc.schnorr,
+    host.domain, host.schnorr⟩
 
 open WalkBatch.Preflight.Replay in
 /-- The installed table supplies the release transaction fields and
@@ -485,13 +488,13 @@ theorem releaseServiceSteps {domain : Nat → Prop} {v caller : Registers}
     {dir : ReleaseControl.Directory} {initial : RAM} {work : CSource.Charge.Work}
     {defs : List ReleaseControl.Routine}
     (env : Setup domain v caller pc program workspace slots 520 initial work)
-    (host : ReleaseMachine.Host) (user digestPC domainPC schnorrPC : Nat) :
+    (host : ReleaseMachine.Host) (user : Nat) (ports : ServicePCs) :
     let h := {host with program}
     ServiceSteps (releaseMain domain v caller pc owner program dir workspace 520 length initial work)
-      ⟨user,h.context,digestPC,domainPC,schnorrPC,h.domain,h.schnorr⟩ lengths storage
+      (ports.bindHost user h) lengths storage
       ((ReleaseInterpreter.effects h).located dir) defs := by
   intro h
-  exact env.serviceSteps (svc := ⟨user,h.context,digestPC,domainPC,schnorrPC,h.domain,h.schnorr⟩)
+  exact env.serviceSteps (svc := ports.bindHost user h)
     (effects := (ReleaseInterpreter.effects h).located dir) (dir := dir) (defs := defs)
     (owner := owner) (length := length) (lengths := lengths) (storage := storage)
     rfl (releaseCurve h dir) (releaseSchnorr h dir) (releaseTimelock h dir) (releaseHash h dir)
@@ -782,7 +785,7 @@ theorem release_sources {ports : Option ServicePCs} {user table baseAddr : Nat}
       (releaseRead _ _) (releaseArg _ _) (releaseLoad _ _) (releasePack _ _)
       (releaseReduction _ _) (releaseVerifyEqual _ _) ?_ ?_ (bodies host))
   · intro owner lengths storage defs
-    exact releaseServiceSteps env host user pc'.digest pc'.domain pc'.schnorr
+    exact releaseServiceSteps env host user pc'
   intro owner storage plan fresh
   exact installed.installed fields.table sp machine room rfl plan (fun live => fresh live rfl)
 

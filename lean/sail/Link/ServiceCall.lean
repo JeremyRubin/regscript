@@ -1,4 +1,5 @@
 import Link.Digest
+import RegScript.Base
 
 /-! Require the actual RV64 calling convention and the same domain
   and signature verdicts or digest as the host, with a realizable reply. -/
@@ -19,6 +20,24 @@ inductive ServiceCall (h : Services) (domain : Nat → Prop) (w : Registers) (m 
       ServiceCall h domain w m pc h.digestPC
         (decide ((h.context.sha256 parts.flatten).length = 32))
         (outputRAM m (w 14) 32 (h.context.sha256 parts.flatten))
+  | sighash {site : UInt32} {flag : UInt8} :
+      w 1 = address pc → w 10 = h.user → w 11 = flag.toNat → w 12 = rv.signed 32 site.toNat →
+      w 13+32 ≤ 2^64 → Mapped domain 32 (w 13) →
+      ServiceCall h domain w m pc h.sighashPC
+        (decide (((h.context.sighash site.toNat flag).getD []).length = 32))
+        (outputRAM m (w 13) 32 ((h.context.sighash site.toNat flag).getD []))
+  | chain {target out first stop width size : Nat} {parts : List Bytes} {seed : Bytes} :
+      h.chainPC = some target → w 1 = address pc → w 10 = h.user →
+      w 12 = parts.length → w 14 = size → w 15 = first → w 16 = stop → w 17 = width →
+      Mapped domain 8 (w 2) → readLE m 8 (w 2) = out →
+      DigestInput domain m (w 11) out parts → SourceOp.Borrow domain m (w 13) seed →
+      (w 13+seed.length ≤ out ∨ out+32 ≤ w 13) →
+      first < stop → stop ≤ 255 → 1 ≤ width → width ≤ 8 → 1 ≤ size → size ≤ 32 →
+      seed.length = size → parts.length ≤ 62 → parts.flatten.length+width+size ≤ 1024 →
+      ServiceCall h domain w m pc target
+        (VM.chainRounds h.context parts.flatten width size first (stop-first) seed).isSome
+        (outputRAM m out size
+          ((VM.chainRounds h.context parts.flatten width size first (stop-first) seed).getD []))
   | checkDomain {width : Nat} {fields : Bytes} :
       w 1 = address pc → w 10 = h.user → 1 ≤ width → width ≤ 66 →
       fields.length = 6*width → w 12 = fields.length+1 →
@@ -46,7 +65,7 @@ theorem ServiceCall.resume (call : ServiceCall h domain w m pc target status cha
       t 10 = status.toNat ∧ change a := by
   obtain ⟨a,legal⟩ : ∃ a, change a := by
     cases call with
-    | digest => exact outputRAM.exists _ _ _ _
+    | digest | sighash | chain => exact outputRAM.exists _ _ _ _
     | checkDomain => exact ⟨_,rfl⟩
     | checkSignature => exact predicateRAM.exists _ _ _
   obtain ⟨back,t,ready,data,held,bit⟩ :=
