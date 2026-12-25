@@ -49,7 +49,7 @@ theorem WriteState.programSlice
     obtain ⟨u, call⟩ := run
     refine ⟨u, _, call, ?_⟩
     intro _
-    refine .inr (.inr ⟨by omega, ?_⟩)
+    refine .inr (.inr (.inl ⟨by omega, ?_⟩))
     rw [List.length_take, List.length_drop]
     omega
   rw [if_neg valid] at run ⊢

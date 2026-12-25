@@ -22,7 +22,10 @@ def WriterSource (e : Main) (u : Registers) (p : Nat) (xs : Bytes) : Prop :=
   xs.length ≠ 0 →
     (u 2 ≤ p ∧ p+xs.length ≤ e.v 2) ∨
     (e.addr ≤ p ∧ p+xs.length ≤ e.addr+e.bytes.length) ∨
-    (e.caller 11 ≤ p ∧ p+xs.length ≤ e.caller 11+e.program.length)
+    (e.caller 11 ≤ p ∧ p+xs.length ≤ e.caller 11+e.program.length) ∨
+    (∀ i, p ≤ i → i < p+xs.length → CallerByte e.v e.workspace e.width i ∧
+      (i < bankBase e.workspace e.width e.owner ∨
+        bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i))
 
 def ValueWriter (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (writer : Nat) :=

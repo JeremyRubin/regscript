@@ -2,7 +2,7 @@ import WalkExecAllWriteRegisterStep
 import WalkExecAllPushRun
 
 /-! Discharge the shared write for a source on the caller's stack,
-  in the program, or in the linked table. -/
+  in the program, in the linked table, or in the input stream. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -56,16 +56,15 @@ theorem StepWriter.run
   · intro bank desc first _ _ _ _ i dest safe
     apply call.value.keep
     intro j lo hi
-    have away : PushOp.Outside desc lengths i dest xs.length j := by
-      rcases source (by omega) with localSpan | rom | wire
-      · exact safe.stack j (by omega) (by omega)
-      · exact safe.rom j (by omega) (by omega)
-      exact safe.wire j (by omega) (by omega)
-    have := space.wire
-    have := space.rom
-    have := source (by omega)
-    exact (PushOp.lengthRAM.keep away.1).trans (PushOp.saved.keep stack.room
-      (by unfold PushOp.base; omega))
+    have live : xs.length ≠ 0 := by omega
+    have := source.outside space address sp live
+    refine Eq.trans ?_ (PushOp.saved.keep stack.room (by unfold PushOp.base; omega))
+    rcases source live with localSpan | rom | wire | stream
+    · exact PushOp.lengthRAM.keep (safe.stack j (by omega) (by omega)).1
+    · exact PushOp.lengthRAM.keep (safe.rom j (by omega) (by omega)).1
+    · exact PushOp.lengthRAM.keep (safe.wire j (by omega) (by omega)).1
+    obtain ⟨byte, away⟩ := stream j lo hi
+    exact safe.caller _ _ (fun _ outside => PushOp.lengthRAM.keep outside.1) j byte away
   rintro back ⟨r, ⟨fuel, v, regs, answer, reached⟩, spills, same, outcome⟩
   exact ⟨r, ⟨fuel, v, kept.trans regs, answer, reached⟩, spills,
     fun i lo hi => same i (by omega) hi, outcome⟩

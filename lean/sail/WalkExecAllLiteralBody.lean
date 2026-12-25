@@ -49,7 +49,7 @@ theorem ConstantBody.literal
   have enough : VM.units xs.length ≤ (dispatchState st).remaining := by omega
   rw [pricedWrite, if_pos size, if_pos enough]
   exact write (args := args) (rest := rest) paid call changed state ⟨by omega, by omega⟩
-    (fun _ => .inr (.inr span)) size enough returned
+    (fun _ => .inr (.inr (.inl span))) size enough returned
 
 end
 

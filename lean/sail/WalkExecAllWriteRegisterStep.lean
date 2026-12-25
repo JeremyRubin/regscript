@@ -16,6 +16,22 @@ variable {e : Main} {k : Scope} {slots lengths storage writer pc cell p pos curs
   {s : Cpu} {u : Registers} {m : RAM} {b : UInt8} {rest xs : Bytes}
   {work : Work} {calls : UInt32} {st : State}
 
+theorem WriterSource.outside (source : WriterSource e u p xs)
+    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
+    (address : e.addr = 0x1b078)
+    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2) (live : xs.length ≠ 0) :
+    p+xs.length ≤ u 2-64 ∨ u 2 ≤ p := by
+  rcases source live with frame | rom | wire | stream
+  · omega
+  · have := space.rom
+    omega
+  · have := space.wire
+    omega
+  apply Decidable.byContradiction
+  intro overlap
+  have := (stream (max p (u 2-64)) (by omega) (by omega)).1.stack
+  omega
+
 theorem WriteCall.registerStep
     (call : WriteCall e s u m writer pc (b.toNat%16) p xs)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
@@ -31,12 +47,8 @@ theorem WriteCall.registerStep
     (width : e.width = 520) (small : b.toNat%16 < 15) :
     Link.ThroughMemory e.text e.domain
       (WriteOutcome e lengths storage k pos rest work calls cursor u pc m (writeValue st b xs)) s := by
-  have outside (live : xs.length ≠ 0) : p+xs.length ≤ u 2-64 ∨ u 2 ≤ p := by
-    have := space.wire
-    have := space.rom
-    have := source live
-    omega
-  have run := call.register image store entry space arena ready.cells sp outside small (by omega)
+  have run := call.register image store entry space arena ready.cells sp
+    (source.outside space address sp) small (by omega)
   rw [writeValue, if_neg (Nat.ne_of_lt small)]
   apply Link.ThroughMemory.map run.memory
   rintro back ⟨r, result, writes, frame, regs⟩
