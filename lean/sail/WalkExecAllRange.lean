@@ -12,13 +12,13 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl
 
-variable {m : Model} {k : Scope} {pos fuel : Nat} {d : Depth} {wire : Bytes}
+variable {svc : Link.Services} {m : Model} {k : Scope} {pos fuel : Nat} {d : Depth} {wire : Bytes}
   {rev code : List ReleaseControl.Instr} {st : State} {s : Cpu}
 
-theorem Steps.range (rules : Steps m)
+theorem Steps.range (rules : Steps svc m)
     (scan : scanRange m.dir m.definition fuel pos d wire rev = .code code)
     (level : k.depth = d) (live : m.live k pos wire st s) :
-    Run m s (ReleaseReplay.range m.dir m.definition m.effects m.invoke fuel pos d wire
+    ServiceRun svc m s (ReleaseReplay.range m.dir m.definition m.effects m.invoke fuel pos d wire
       k.ids k.ifs st) (m.live k (pos+wire.length) []) := by
   induction fuel generalizing pos d wire rev code k st s with
   | zero =>
@@ -108,9 +108,9 @@ theorem Steps.range (rules : Steps m)
                 rintro ⟨truth, u⟩ t entered
                 have resume {i v cpu} (le : i ≤ stop)
                     (done : m.live (k.arm stop rest) i [] v cpu) :
-                    Run m cpu (ReleaseReplay.range m.dir m.definition m.effects m.invoke fuel
+                    ServiceRun svc m cpu (ReleaseReplay.range m.dir m.definition m.effects m.invoke fuel
                       stop d rest k.ids k.ifs v) (m.live k (stop+rest.length) []) := by
-                  apply Link.ThroughMemory.bind (rules.join le done)
+                  apply Link.ThroughServices.bind (rules.join le done)
                   intro back ready
                   exact ih scan (k := k) (st := v) level ready
                 cases truth with
@@ -129,10 +129,10 @@ theorem Steps.range (rules : Steps m)
 
 /-- The same local obligations apply at arbitrary routine entries.
     The directory, enclosing ordinals and incoming state are parameters. -/
-theorem Steps.scanned (rules : Steps m)
+theorem Steps.scanned (rules : Steps svc m)
     (scan : ReleaseControl.scan m.dir m.definition wire = .code code)
     (level : k.depth = ⟨0,0⟩) (live : m.live k 0 wire st s) :
-    Run m s (execList m.effects m.invoke k.ids k.ifs st code) (m.live k wire.length []) := by
+    ServiceRun svc m s (execList m.effects m.invoke k.ids k.ifs st code) (m.live k wire.length []) := by
   rw [ReleaseReplay.range_eq _ _ _ _ wire.length 0 ⟨0,0⟩ wire [] code scan]
   simp only [List.reverse_nil, execList, Option.bind_some]
   have run := rules.range (fuel := wire.length) (rev := []) (d := ⟨0,0⟩) (code := code) scan level live

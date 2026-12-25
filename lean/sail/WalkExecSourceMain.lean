@@ -27,7 +27,7 @@ variable {answer : Option ReleaseMachine.State} {length pos : Nat}
 
 open CSource.Charge
 
-theorem MainEntry.finishSources
+theorem MainEntry.finishSources {svc : Option Link.Services} {extra : Nat → Prop}
     (run : MainEntry text domain s v caller pc m site start program addr bytes workspace slots width work)
     (input : DequeInput domain v caller pc m program addr bytes work workspace)
     (space : ArenaSpace domain v workspace slots width) (header : ArenaHeader m workspace slots width)
@@ -36,13 +36,14 @@ theorem MainEntry.finishSources
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (base : readLE m 8 (v 10+80) = caller 11) (stream : StreamCounters v m length pos)
     (outer : readLE m 1 (v 10+72) = 0) (inactive : readLE m 1 (v 10+73) = 0)
-    (execute : SourceExecution text domain v caller pc site start program dir addr bytes
+    (execute : SourceExecution svc extra text domain v caller pc site start program dir addr bytes
       (bodyCost work cost) (readLE m 4 (v 10+24)).toUInt32 workspace slots width length pos m work answer) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
-      ResultPaths text domain s v caller pc a site workspace slots width dir
+      ResultPaths svc text domain s v caller pc a site workspace slots width dir
         (fun p => FreshSources domain v p dir (caller 11) program.length addr bytes.length
           workspace slots width ∧
-            StreamApart (readLE m 8 (v 10+40)) length p (storageBytes dir)) m work answer := by
+            StreamApart (readLE m 8 (v 10+40)) length p (storageBytes dir) ∧
+            (p ≠ 0 → extra p)) m work answer := by
   let c := readLE m 4 (v 10+24)
   have initial : c = c.toUInt32.toNat := (UInt32.toNat_ofNat_of_lt' (read_fits m 4 _)).symm
   obtain ⟨a, writes, data, recorded, launch⟩ := run.launch input space apart decision parsed initial base

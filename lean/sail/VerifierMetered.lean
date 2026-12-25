@@ -54,7 +54,8 @@ theorem deque_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
+theorem deque_sources {svc : Option Link.Services} {extra : Nat → Prop}
+    {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     {m : RAM} {workspace pc slots width length pos : Nat} {program stream : List UInt8}
     {work : CSource.Charge.Work} {dir : ReleaseControl.Directory}
     (entry : Ready s caller (ptr (routineScanSite-365))) (ram : Covers s m domain)
@@ -83,10 +84,11 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     let v := dequeView caller
     Link.ThroughFills text domain (fun back =>
       ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
-        ResultPaths text domain back v caller pc a routineScanSite workspace slots width dir
+        ResultPaths svc text domain back v caller pc a routineScanSite workspace slots width dir
           (fun p => FreshSources domain v p dir (caller 11) program.length
             dataAddress rodata.length workspace slots width ∧
-            StreamApart (readLE m 8 (v 10+40)) length p (storageBytes dir)) m work
+            StreamApart (readLE m 8 (v 10+40)) length p (storageBytes dir) ∧
+            (p ≠ 0 → extra p)) m work
           (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
             work.remaining.toNat)) s := by
   have code : ControlCode text rodata dataAddress routineScanSite walkStart batchId

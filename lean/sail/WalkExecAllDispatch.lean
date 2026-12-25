@@ -59,15 +59,15 @@ theorem PaidStep.services {α : Type} {action : State → Option α} {post : α 
     ServicePaidStep svc e inv effects defs k pos b tail action post :=
   fun paid => (step paid).services
 
-theorem PaidStep.dispatch {α : Type} {f : ReleaseControl.Frame}
+theorem ServicePaidStep.dispatch {α : Type} {f : ReleaseControl.Frame}
     {action : State → Option α} {post : α → Cpu → Prop}
-    (step : PaidStep e inv effects defs k pos b tail action post)
+    (step : ServicePaidStep svc e inv effects defs k pos b tail action post)
     (headers : Headers e.text e.bytes e.addr e.start)
     (finish : ExecFinish e.text e.site e.start) (entry : DequeCaller e.domain e.v e.caller e.pc)
     (meter : UnitDispatch effects)
     (read : frame e.dir none loops b tail = some f) (normal : f ≠ .ordinary .success)
     (live : e.live inv k pos (b::tail) st s) :
-    Run (e.model inv effects defs) s ((effects.debit 1 st).bind fun u => action (effects.dispatch u)) post := by
+    ServiceRun svc (e.model inv effects defs) s ((effects.debit 1 st).bind fun u => action (effects.dispatch u)) post := by
   obtain ⟨a, work, calls, cursor, h, data⟩ := live
   rw [show ((effects.debit 1 st).bind fun u => action (effects.dispatch u)) =
         ((effects.debit 1 st).map effects.dispatch).bind action by
@@ -77,7 +77,7 @@ theorem PaidStep.dispatch {α : Type} {f : ReleaseControl.Frame}
     have more : (k.reader e.dir pos (b::tail)).pos < (k.reader e.dir pos (b::tail)).len := by
       simp [Scope.reader]
     have failed := h.walk.1.depleted finish headers.cost entry more empty
-    exact Link.ThroughMemory.done (h.reject failed)
+    exact Link.ThroughServices.done (h.reject failed)
   rename_i funded
   obtain ⟨w, z, op, writes, frames⟩ := h.walk.1.paid headers entry h.walk.2 h.head
     (frameFacts (v := e.v) read normal).1 funded

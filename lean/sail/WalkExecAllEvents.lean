@@ -13,7 +13,7 @@ open ReleaseBatch ReleaseControl
 
 open Verifier
 
-variable {e : Main} {k : Scope} {pos n loops : Nat} {tail args rest body yes no : Bytes}
+variable {svc : Link.Services} {e : Main} {k : Scope} {pos n loops : Nat} {tail args rest body yes no : Bytes}
   {b cond last : UInt8} {atom : ReleaseControl.Atom} {st : State} {s : Cpu}
   {inv : DataInvariant} {effects : ReleaseControl.Effects State} {defs : List Routine}
 
@@ -26,10 +26,10 @@ structure Dispatch (e : Main) (effects : ReleaseControl.Effects State) : Prop wh
 
 theorem Dispatch.ordinary (d : Dispatch e effects)
     (read : frame e.dir none loops b tail = some (.ordinary (.op args rest)))
-    (step : PaidStep e inv effects defs k pos b tail (effects.ordinary k.ids pos b args)
+    (step : ServicePaidStep svc e inv effects defs k pos b tail (effects.ordinary k.ids pos b args)
       (e.live inv k (pos+1+args.length) rest))
     (live : e.live inv k pos (b::tail) st s) :
-    Run (e.model inv effects defs) s
+    ServiceRun svc (e.model inv effects defs) s
       (execInstr effects (ReleaseControl.invoke effects defs) k.ids k.ifs st
         (.atom pos (.ordinary b args))) (e.live inv k (pos+1+args.length) rest) :=
   step.dispatch d.headers d.finish d.entry d.meter read (by simp) live
@@ -40,10 +40,13 @@ theorem Dispatch.special (d : Dispatch e effects)
       (fun u => runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos u atom)
       (e.live inv k (pos+1+tail.length-rest.length) rest))
     (live : e.live inv k pos (b::tail) st s) :
-    Run (e.model inv effects defs) s
+    ServiceRun svc (e.model inv effects defs) s
       (execInstr effects (ReleaseControl.invoke effects defs) k.ids k.ifs st (.atom pos atom))
       (e.live inv k (pos+1+tail.length-rest.length) rest) :=
-  step.dispatch d.headers d.finish d.entry d.meter read (by simp) live
+  ServicePaidStep.dispatch (svc := svc) (defs := defs)
+    (action := fun u => runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos u atom)
+    (post := e.live inv k (pos+1+tail.length-rest.length) rest)
+    (fun paid => (step paid).services) d.headers d.finish d.entry d.meter read (by simp) live
 
 def choose (effects : ReleaseControl.Effects State) (k : Scope) (cond : UInt8)
     (st : State) : Option (Bool × State) := do
@@ -61,9 +64,10 @@ theorem Dispatch.branch (d : Dispatch e effects)
     (step : PaidStep e inv effects defs k pos b tail (choose effects k cond)
       (armPost e inv k (pos+n) yes no rest))
     (live : e.live inv k pos (b::tail) st s) :
-    Run (e.model inv effects defs) s (branchAction effects k.ids cond st)
+    ServiceRun svc (e.model inv effects defs) s (branchAction effects k.ids cond st)
       (armPost e inv k (pos+n) yes no rest) :=
-  step.dispatch d.headers d.finish d.entry d.meter read (by simp) live
+  ServicePaidStep.dispatch (svc := svc) (defs := defs) (PaidStep.services step)
+    d.headers d.finish d.entry d.meter read (by simp) live
 
 def payBody (effects : ReleaseControl.Effects State) (body : Bytes) (st : State) : Option State := do
   guard (body.length > 0)
@@ -74,9 +78,10 @@ theorem Dispatch.loop (d : Dispatch e effects)
     (step : PaidStep e inv effects defs k pos b tail (payBody effects body)
       (e.live inv (k.visit (pos+3) last body rest 0) (pos+3) body))
     (live : e.live inv k pos (b::tail) st s) :
-    Run (e.model inv effects defs) s (loopAction effects body st)
+    ServiceRun svc (e.model inv effects defs) s (loopAction effects body st)
       (e.live inv (k.visit (pos+3) last body rest 0) (pos+3) body) :=
-  step.dispatch d.headers d.finish d.entry d.meter read (by simp) live
+  ServicePaidStep.dispatch (svc := svc) (defs := defs) (PaidStep.services step)
+    d.headers d.finish d.entry d.meter read (by simp) live
 
 end
 

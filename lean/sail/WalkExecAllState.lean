@@ -182,12 +182,12 @@ theorem Boundary.close (h : Boundary e (.root [] 0) pos [] st s a work calls cur
     rw [show finishStream st = none by simp [finishStream, rest, guard, failure]]
     exact ⟨z, by simpa [short] using done, keep, by simp⟩
 
-theorem Main.finish {defs : List Routine} {effects : ReleaseControl.Effects State}
+theorem Main.finish {svc : Link.Services} {defs : List Routine} {effects : ReleaseControl.Effects State}
     {out : Option State}
-    (run : Run (e.model inv effects defs) s out (e.live inv (.root [] 0) pos []))
+    (run : ServiceRun svc (e.model inv effects defs) s out (e.live inv (.root [] 0) pos []))
     (entry : DequeCaller e.domain e.v e.caller e.pc) (finish : ExecFinish e.text e.site e.start) :
-    Link.ThroughMemory e.text e.domain (e.result (out.bind finishStream)) s := by
-  apply Link.ThroughMemory.map run
+    Link.ThroughServices e.text e.domain svc (e.result (out.bind finishStream)) s := by
+  apply Link.ThroughServices.map run
   intro t result
   cases out with
   | none => exact result

@@ -27,27 +27,6 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
   {dir : ReleaseControl.Directory} {effects : ReleaseControl.Effects State} {defs : List Routine}
   {svc : Link.Services}
 
-/-- Both instructions recover their inputs from the ordinary boundary.
-    The caller supplies only the original service table. -/
-structure ServiceSteps (e : Main) (svc : Link.Services) (lengths storage : Nat)
-    (effects : ReleaseControl.Effects State) (defs : List Routine) : Prop where
-  load : ∀ {k pos b args rest st s a z budget calls cursor w},
-    Effect.handles b → ReleaseEffectFields.kind b = some 35 →
-    ReleaseEffectFields.frame 35 (args ++ rest) = some (.op args rest) →
-    Paid e (invariant e (Cells e lengths storage)) k pos b (args ++ rest)
-      st s a z budget calls cursor w →
-    InstalledServices e svc →
-    ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
-      (effects.ordinary k.ids pos b args (dispatchState st))
-      (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest)
-  signature : ∀ {k pos} {b l r msg : UInt8} {rest st s a z budget calls cursor w}, b.toNat/16 = 11 →
-    Paid e (invariant e (Cells e lengths storage)) k pos b ([36,l,r,msg] ++ rest)
-      st s a z budget calls cursor w →
-    InstalledServices e svc →
-    ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
-      (effects.ordinary k.ids pos b [36,l,r,msg] (dispatchState st))
-      (e.live (invariant e (Cells e lengths storage)) k (pos+1+4) rest)
-
 theorem Setup.serviceSteps
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
@@ -57,12 +36,12 @@ theorem Setup.serviceSteps
   obtain ⟨base,step⟩ := env.handlers (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
   constructor
-  · intro k pos b args rest st s a z budget calls cursor w family assigned framed paid installed
+  · intro installed k pos b args rest family assigned framed st s a z budget calls cursor w paid
     have entered := paid.enterEffect base.control base.ctrl.entry base.space family assigned
     exact base.loadCurve policy_curve_read policy_curve_named policy_curve_explicit take_leaf
       env.input.nonnull env.apart.wire curve assigned framed paid entered
       (paid.before.services installed)
-  intro k pos b l r msg rest st s a z budget calls cursor w family paid installed
+  intro installed k pos b l r msg rest family st s a z budget calls cursor w paid
   have code : PolicyOp.Schnorr.Code Verifier.code 6361 7620 :=
     ⟨policy_schnorr_lengths, policy_schnorr_price, policy_schnorr_call, policy_schnorr_return,
       policy_unary_code⟩

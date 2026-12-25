@@ -76,21 +76,22 @@ private theorem policyCases (target : PackedPolicy.target kind = 564)
   · exact (bytes ⟨.reverse, x⟩).elim
   exact rest
 
-structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
+structure OrdinaryOther (svc : Link.Services) (e : Main) (data : Payload)
+    (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
   base : ∀ {k pos b args rest}, handler b = 206 → BaseOperands b args rest →
     OrdinaryStep e data effects defs k pos b args rest
   effect : ∀ {k pos b kind args rest}, handler b = 226 → Effect.handles b →
     ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
     ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
-    OrdinaryStep e data effects defs k pos b args rest
+    ServiceOrdinaryStep svc e data effects defs k pos b args rest
   slice : ∀ {k pos b kind form ops rest}, handler b = 270 → b.toNat / 16 = 11 →
     PackedPolicy.target kind = 286 → ReleaseSliceFields.policyForm kind = some form →
     ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest) →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
   schnorr : ∀ {k pos b ops rest}, handler b = 270 → b.toNat / 16 = 11 →
     ops.length = 3 →
-    OrdinaryStep e data effects defs k pos b (36::ops) rest
+    ServiceOrdinaryStep svc e data effects defs k pos b (36::ops) rest
 
 private theorem oneEffect (assigned : ReleaseEffectFields.kind b = some kind)
     (single : b = 0x52 ∨ IsReserved b)
@@ -103,28 +104,32 @@ private theorem oneEffect (assigned : ReleaseEffectFields.kind b = some kind)
   rw [if_pos short] at read
   exact List.length_eq_one_iff.mp (fixedWidth read)
 
+variable {svc : Link.Services}
+
 theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
-    (other : OrdinaryOther e data effects defs) (route : OrdinaryRoute b args rest) :
-    OrdinaryStep e data effects defs k pos b args rest := by
+    (other : OrdinaryOther svc e data effects defs) (route : OrdinaryRoute b args rest) :
+    ServiceOrdinaryStep svc e data effects defs k pos b args rest := by
   cases route with
-  | base go fields => exact other.base go fields
-  | constant go family read shape => exact core.constant go family read shape
+  | base go fields => exact PaidStep.services (other.base go fields)
+  | constant go family read shape => exact PaidStep.services (core.constant go family read shape)
   | effect go family assigned read =>
     by_cases verify : b = 0x52
     · obtain ⟨x, rfl⟩ := oneEffect assigned (.inl verify) read
       subst b
-      exact core.verify
+      exact PaidStep.services core.verify
     by_cases reserved : IsReserved b
     · obtain ⟨x, rfl⟩ := oneEffect assigned (.inr reserved) read
-      exact core.reserved reserved
+      exact PaidStep.services (core.reserved reserved)
     exact other.effect go family assigned verify reserved read
-  | slice go family target tag read => exact other.slice go family target tag read
-  | product _ family target product width => exact core.product family target product width
+  | slice go family target tag read => exact PaidStep.services (other.slice go family target tag read)
+  | product _ family target product width =>
+    exact PaidStep.services (core.product family target product width)
   | @policy kind ops rest go family target width =>
     by_cases single : SingleSelector kind
     · have one : (scanPolicyFormat kind).toNat = 1 := by
         rcases single with rfl | rfl | rfl <;> rfl
       obtain ⟨sel, rfl⟩ := List.length_eq_one_iff.mp (width.trans one)
+      apply PaidStep.services
       rcases single with rfl | rfl | rfl
       · exact core.move family
       · exact core.negate family
@@ -138,10 +143,10 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
         exact ⟨l, r, rfl⟩
     by_cases pair : PairPredicate kind
     · obtain ⟨l, r, rfl⟩ := operands (by rcases pair with rfl | rfl | rfl <;> rfl)
-      exact core.pair family pair
+      exact PaidStep.services (core.pair family pair)
     by_cases arith : PolicyOp.Arith.Simple kind
     · obtain ⟨l, r, rfl⟩ := operands (by rcases arith with rfl | rfl | rfl | rfl <;> rfl)
-      exact core.arith family arith
+      exact PaidStep.services (core.arith family arith)
     by_cases byteOp : ByteSelector kind
     · obtain ⟨op, rfl⟩ := byteOp
       have size : (scanPolicyFormat op.code).toNat = (if op.binary then 2 else 1) := by
@@ -149,32 +154,32 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
       rw [size] at width
       cases binary : op.binary <;> rw [binary] at width
       · obtain ⟨l, rfl⟩ := List.length_eq_one_iff.mp width
-        simpa only [VM.CPolicyBytes.args, binary, Bool.false_eq_true, ↓reduceIte] using
-          core.byteOp (kind := op) (l := l) (r := 0) (k := k) (pos := pos) (rest := rest) family
+        rw [show [op.code,l] = VM.CPolicyBytes.args op l 0 by simp [VM.CPolicyBytes.args, binary]]
+        exact PaidStep.services (core.byteOp family)
       cases ops with
       | nil => contradiction
       | cons l tail =>
         obtain ⟨r, rfl⟩ := List.length_eq_one_iff.mp (Nat.succ.inj width)
-        simpa only [VM.CPolicyBytes.args, binary, ↓reduceIte] using
-          core.byteOp (kind := op) (l := l) (r := r) (k := k) (pos := pos) (rest := rest) family
+        rw [show [op.code,l,r] = VM.CPolicyBytes.args op l r by simp [VM.CPolicyBytes.args, binary]]
+        exact PaidStep.services (core.byteOp family)
     rcases policyCases target single pair arith byteOp with stream | rfl | rfl | rfl | rfl
     · have zero : (scanPolicyFormat kind).toNat = 0 := by
         rcases stream with rfl | rfl | rfl <;> rfl
       have empty := List.length_eq_zero_iff.mp (width.trans zero)
       subst ops
-      exact core.stream family stream
+      exact PaidStep.services (core.stream family stream)
     · obtain ⟨sel,rfl⟩ := List.length_eq_one_iff.mp (show ops.length = 1 from width)
-      exact core.packCompact family
+      exact PaidStep.services (core.packCompact family)
     · obtain ⟨sel,format,rfl⟩ := operands rfl
-      exact core.unpack family
+      exact PaidStep.services (core.unpack family)
     · obtain ⟨sel,format,rfl⟩ := operands rfl
-      exact core.pack family
+      exact PaidStep.services (core.pack family)
     exact other.schnorr go family width
 
 theorem OrdinaryCore.step (core : OrdinaryCore e data effects defs)
-    (other : OrdinaryOther e data effects defs)
+    (other : OrdinaryOther svc e data effects defs)
     (read : frame e.dir none loops b tail = some (.ordinary (.op args rest))) :
-    PaidStep e (invariant e data) effects defs k pos b tail (effects.ordinary k.ids pos b args)
+    ServicePaidStep svc e (invariant e data) effects defs k pos b tail (effects.ordinary k.ids pos b args)
       (e.live (invariant e data) k (pos+1+args.length) rest) := by
   obtain ⟨rfl, route⟩ := decodeOrdinary read
   exact core.applyRoute other route

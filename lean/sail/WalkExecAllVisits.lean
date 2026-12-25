@@ -12,15 +12,15 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl
 
-variable {m : Model} {k : Scope} {pos first n : Nat} {last : UInt8} {body rest : Bytes}
+variable {svc : Link.Services} {m : Model} {k : Scope} {pos first n : Nat} {last : UInt8} {body rest : Bytes}
   {st : State} {s : Cpu} {step : State → Nat → Option State}
 
-theorem Steps.visits (rules : Steps m) (count : first+n = last.toNat)
+theorem Steps.visits (rules : Steps svc m) (count : first+n = last.toNat)
     (each : ∀ {i u t}, i ≤ last.toNat →
       m.live (k.visit pos last body rest i) pos body u t →
-      Run m t (step u i) (m.live (k.visit pos last body rest i) (pos+body.length) []))
+      ServiceRun svc m t (step u i) (m.live (k.visit pos last body rest i) (pos+body.length) []))
     (live : m.live (k.visit pos last body rest first) pos body st s) :
-    Run m s ((List.range' first (n+1)).foldlM step st)
+    ServiceRun svc m s ((List.range' first (n+1)).foldlM step st)
       (m.live k (pos+body.length) rest) := by
   induction n generalizing first st s with
   | zero =>
@@ -34,16 +34,16 @@ theorem Steps.visits (rules : Steps m) (count : first+n = last.toNat)
     rw [List.range'_succ, List.foldlM_cons]
     apply (each (by omega) live).bind
     intro u t done
-    apply Link.ThroughMemory.bind (rules.rewind (by omega) done)
+    apply Link.ThroughServices.bind (rules.rewind (by omega) done)
     intro cpu ready
     exact ih (first := first+1) (st := u) (by omega) ready
 
-theorem Steps.fold (rules : Steps m)
+theorem Steps.fold (rules : Steps svc m)
     (each : ∀ {i u t}, i ≤ last.toNat →
       m.live (k.visit pos last body rest i) pos body u t →
-      Run m t (step u i) (m.live (k.visit pos last body rest i) (pos+body.length) []))
+      ServiceRun svc m t (step u i) (m.live (k.visit pos last body rest i) (pos+body.length) []))
     (live : m.live (k.visit pos last body rest 0) pos body st s) :
-    Run m s ((List.range (last.toNat+1)).foldlM step st)
+    ServiceRun svc m s ((List.range (last.toNat+1)).foldlM step st)
       (m.live k (pos+body.length) rest) := by
   rw [List.range_eq_range']
   exact rules.visits (Nat.zero_add _) each live

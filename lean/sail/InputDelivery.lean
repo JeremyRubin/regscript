@@ -18,8 +18,15 @@ variable {domain : Nat → Prop} {s : Cpu} {m : RAM} {r w : Registers}
   {base p slots width callback wire len owner : Nat} {dir : ReleaseControl.Directory}
   {ok : Bool} {svc : Option Link.Services} {goal failed : Cpu → Prop} {done : Cpu → Nat → Prop}
 
+theorem Delivers.calls {post : Cpu → Prop} (run : Link.ThroughCalls text domain svc post s)
+    (resume : ∀ cpu, post cpu → Delivers domain callback ok owner svc cpu goal) :
+    Delivers domain callback ok owner svc s goal := by
+  cases svc with
+  | none => exact Delivers.memory run resume
+  | some h => exact Delivers.services run resume
+
 theorem Delivers.storage {extra : Nat → Prop}
-    (run : PooledPaths domain s m base p slots width dir
+    (run : PooledPaths svc domain s m base p slots width dir
       (fun addr => FreshSources domain (dequeView w) addr dir (w 11) len
         dataAddress rodata.length p slots width ∧ extra addr ∧ OutsideOutput r addr (storageBytes dir))
       failed done)
@@ -33,8 +40,8 @@ theorem Delivers.storage {extra : Nat → Prop}
   cases plan : backing dir slots width with
   | resident =>
     rw [plan] at run
-    exact Delivers.fills run fun _ memory =>
-      Delivers.memory memory fun cpu => resume cpu 0 (.inl rfl)
+    exact Delivers.fills run fun _ calls =>
+      Delivers.calls calls fun cpu => resume cpu 0 (.inl rfl)
   | allocate zero =>
     rw [plan] at run
     obtain ⟨_, _, hit, call, cont⟩ := run
@@ -49,8 +56,8 @@ theorem Delivers.storage {extra : Nat → Prop}
     dsimp only at next
     rw [if_neg storage.nonzero] at next
     obtain ⟨sources, output, outside⟩ := storage.fresh stack machine arg room
-    exact Delivers.fills (next ⟨sources, separation, output⟩ outside) fun _ memory =>
-      Delivers.memory memory fun cpu => resume cpu owner (.inr rfl)
+    exact Delivers.fills (next ⟨sources, separation, output⟩ outside) fun _ calls =>
+      Delivers.calls calls fun cpu => resume cpu owner (.inr rfl)
 
 end
 

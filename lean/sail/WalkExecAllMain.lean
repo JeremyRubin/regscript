@@ -45,9 +45,9 @@ theorem Main.initialBoundary
 
 /-- A handler proof has to work for every state satisfying its data
     invariant. That invariant must hold after either kind of bank setup. -/
-def Main.handlers (e : Main) (effects : ReleaseControl.Effects State)
+def Main.handlers (e : Main) (svc : Link.Services) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (stream : Bytes) (fee lengths storage : Nat) :=
-  ∃ inv : DataInvariant, Steps (e.model inv effects defs) ∧
+  ∃ inv : DataInvariant, Steps svc (e.model inv effects defs) ∧
     ∀ {s a cursor},
       Boundary e (.root [] 0) 0 e.dir.main (e.initialState stream fee) s a
         (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32 cursor →
@@ -59,8 +59,8 @@ def Main.handlers (e : Main) (effects : ReleaseControl.Effects State)
         e.bytes.length e.workspace e.width storage →
       inv (.root [] 0) 0 e.dir.main (e.initialState stream fee) a
 
-theorem Main.run {effects : ReleaseControl.Effects State} {code : List ReleaseControl.Instr}
-    (handlers : e.handlers effects defs stream fee lengths storage)
+theorem Main.run {svc : Link.Services} {effects : ReleaseControl.Effects State} {code : List ReleaseControl.Instr}
+    (handlers : e.handlers svc effects defs stream fee lengths storage)
     (entry : DequeCaller e.domain e.v e.caller e.pc) (finish : ExecFinish e.text e.site e.start)
     (scan : ReleaseControl.scan e.dir none e.dir.main = .code code)
     (initial : Boundary e (.root [] 0) 0 e.dir.main (e.initialState stream fee) s a
@@ -71,7 +71,7 @@ theorem Main.run {effects : ReleaseControl.Effects State} {code : List ReleaseCo
     (rows : PushRows e.domain e.v a e.workspace lengths storage e.dir (initialBanks e.dir.banks))
     (backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length e.addr
       e.bytes.length e.workspace e.width storage) :
-    Link.ThroughMemory e.text e.domain (e.result
+    Link.ThroughServices e.text e.domain svc (e.result
       ((execList effects (ReleaseControl.invoke effects defs) [] 0 (e.initialState stream fee) code).bind
         finishStream)) s := by
   obtain ⟨rep, steps, install⟩ := handlers
@@ -80,7 +80,7 @@ theorem Main.run {effects : ReleaseControl.Effects State} {code : List ReleaseCo
   exact Main.finish (e := e) (inv := rep) (effects := effects) (defs := defs)
     (steps.scanned (k := .root [] 0) scan rfl live) entry finish
 
-theorem sourceExecution
+theorem sourceExecution {svc : Link.Services} {extra : Nat → Prop}
     {text bytes : List Nat} {domain : Nat → Prop} {v caller : Registers}
     {pc site start addr workspace slots width length origin : Nat} {program : Bytes}
     {dir : ReleaseControl.Directory} {initial : RAM} {work : Work}
@@ -102,15 +102,18 @@ theorem sourceExecution
       definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
       let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
         bytes, workspace, width, length, initial, work⟩
-      e.handlers ((services {host with program}).located dir) defs stream fee lengths storage) :
-    SourceExecution text domain v caller pc site start program dir addr bytes
+      BankPlan domain v dir (caller 11) program.length addr bytes.length workspace slots width
+        owner storage →
+      (owner ≠ 0 → extra owner) →
+      e.handlers svc ((services {host with program}).located dir) defs stream fee lengths storage) :
+    SourceExecution (some svc) extra text domain v caller pc site start program dir addr bytes
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length cursor
       initial work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
         work.remaining.toNat) := by
   obtain ⟨_, defs, code, valid, enough, ready, scan⟩ := preflightDecision.complete decision
   rw [parsed] at valid
   cases valid
-  intro s a owner lengths storage before regs clear banks counters idle hash kept pointer table rows plan disjoint
+  intro s a owner lengths storage before regs clear banks counters idle hash kept pointer table rows plan disjoint protectedBytes
   let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
     bytes, workspace, width, length, initial, work⟩
   have remaining : LiveStream e cursor stream := by
@@ -145,7 +148,7 @@ theorem sourceExecution
     omega
   have boundary := Main.initialBoundary (e := e) parsed enough remaining before counters idle hash kept
     ⟨ActiveCurve.initial curve pointer, pointer.fixed, table⟩
-  have run := Main.run (e := e) (laws owner lengths storage defs ready) entry finish scan
+  have run := Main.run (e := e) (laws owner lengths storage defs ready plan protectedBytes) entry finish scan
     boundary regs clear banks rows (plan.backing arena apart gap endPtr)
   unfold ReleaseInterpreter.runWithEffects
   simp only [parsed, bind, Option.bind_some, guard, enough, ↓reduceIte, pure, ready, scan]

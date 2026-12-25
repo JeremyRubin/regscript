@@ -21,7 +21,7 @@ variable {domain : Nat → Prop} {v caller : Registers} {text bytes : List Nat}
   {dir : ReleaseControl.Directory} {out : Option FlowResult}
   {host : ReleaseMachine.Host} {services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State}
 
-theorem SourceExecution.flow
+theorem SourceExecution.flow {svc : Option Link.Services} {extra : Nat → Prop}
     (entry : DequeCaller domain v caller pc)
     (arena : ArenaSpace domain v workspace slots width)
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x1b078 bytes.length)
@@ -41,12 +41,12 @@ theorem SourceExecution.flow
     (literal : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width) :
-    SourceExecution text domain v caller pc site start program dir 0x1b078 bytes
+    SourceExecution svc extra text domain v caller pc site start program dir 0x1b078 bytes
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length pos initial
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
         work.remaining.toNat) := by
   rw [preflightDecision.flow decision parsed ops remaining services host model effect]
-  intro s a owner lengths storage before regs clear banks counters idle hash kept _ _ _ _ _
+  intro s a owner lengths storage before regs clear banks counters idle hash kept _ _ _ _ _ _
   let e : FlowContext :=
     ⟨text, domain, v, caller, pc, site, start, owner, program, dir.routines.length, bytes,
       workspace, slots, width, lengths, storage, initialBanks dir.banks, l, policy, take,
@@ -56,7 +56,7 @@ theorem SourceExecution.flow
       (readLE initial 4 (v 10+24)).toUInt32 (fun _ => []) :=
     ⟨before, regs, banks, clear, fun _ => idle⟩
   have run := ops.execute (e := e) live (by simp) rfl (mainReader.unread parsed)
-  exact (run.finish (cur := mainReader dir) counters enough hash kept dir stream).memory
+  exact (run.finish (cur := mainReader dir) counters enough hash kept dir stream).memory.calls
 
 end
 

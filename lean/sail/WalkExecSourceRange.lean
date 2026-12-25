@@ -53,7 +53,7 @@ theorem preflightDecision.rejected
   rw [ops.range model none _ (Nat.le_refl _) ⟨rfl, rfl⟩]
   rfl
 
-theorem MainEntry.sources
+theorem MainEntry.sources {svc : Option Link.Services} {extra : Nat → Prop}
     (run : MainEntry text domain s v caller pc m site start program addr bytes workspace slots width work)
     (input : DequeInput domain v caller pc m program addr bytes work workspace)
     (space : ArenaSpace domain v workspace slots width) (header : ArenaHeader m workspace slots width)
@@ -73,15 +73,17 @@ theorem MainEntry.sources
     (blocks : VerifyBlocks text bytes addr policy)
     (stack : PolicySpace domain v (caller 11) program.length addr bytes.length) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
-      ResultPaths text domain s v caller pc a site workspace slots width dir
+      ResultPaths svc text domain s v caller pc a site workspace slots width dir
         (fun p => FreshSources domain v p dir (caller 11) program.length addr bytes.length
           workspace slots width ∧
-            StreamApart (readLE m 8 (v 10+40)) length p (storageBytes dir)) m work
+            StreamApart (readLE m 8 (v 10+40)) length p (storageBytes dir) ∧
+            (p ≠ 0 → extra p)) m work
         (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
           work.remaining.toNat) := by
   obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
   apply run.finishSources input space header apart decision parsed base counters outer inactive
-  intro back a owner lengths storage before regs _ banks live idle hash kept _ _ _ _ _
+  intro back a owner lengths storage before regs _ banks live idle hash kept _ _ _ _ _ _
+  apply Link.ThroughMemory.calls
   apply Link.ThroughMemory.done
   have reads : OperandReads text domain v a (fun _ => []) (initialBanks dir.banks) :=
     OperandReads.sources input.toDequeCaller space gap endPtr regs (banks (RangeWrites.refl v a).store)

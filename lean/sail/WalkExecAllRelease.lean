@@ -1,4 +1,5 @@
 import WalkExecAllBodies
+import WalkExecAllServiceInitial
 import WalkExecAllOrdinaryBodies
 import WalkExecAllMove
 import VerifierReplay
@@ -108,7 +109,7 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
     destinations, READ, ARG, LOAD32, LOADCOMPACT, slices, JOIN_BITS,
     PACKCOMPACT, UNPACK, PACK, DIGITS, REDUCE, constants,
     boolean, byte and arithmetic operations, products, VERIFY, VERIFY_EQUAL
-    and reserved effects are linked. -/
+    LOADCURVE, BIP340SCHNORR and reserved effects are linked. -/
 structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
   ordinary : OrdinaryBodies e (Cells e lengths storage) effects defs releaseBaseSites 6361
@@ -283,6 +284,19 @@ theorem Setup.core
   intro st s a z work' calls cursor w paid
   exact ConstantBody.step body exec_constant entry env.stack route family shape paid
 
+/-- The same installed table supplies both handlers at every cursor. -/
+structure ServiceSteps (e : Main) (svc : Link.Services) (lengths storage : Nat)
+    (effects : ReleaseControl.Effects State) (defs : List Routine) : Prop where
+  load : InstalledServices e svc → ∀ {k pos b args rest},
+    Effect.handles b → ReleaseEffectFields.kind b = some 35 →
+    ReleaseEffectFields.frame 35 (args ++ rest) = some (.op args rest) →
+    ServiceOrdinaryStep svc e (Cells e lengths storage) effects defs k pos b args rest
+  signature : InstalledServices e svc → ∀ {k pos} {b l r msg : UInt8} {rest},
+    b.toNat/16 = 11 →
+    ServiceOrdinaryStep svc e (Cells e lengths storage) effects defs k pos b [36,l,r,msg] rest
+
+variable {svc : Link.Services} {extra : Nat → Prop}
+
 theorem Remaining.handlers
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
@@ -298,10 +312,14 @@ theorem Remaining.handlers
     (reads : ReadEffects effects) (arg : ArgEffects effects) (loads : LoadEffects effects)
     (conversions : PackEffects effects) (reduction : ReductionEffects effects)
     (equal : VerifyEqualEffects effects)
+    (steps : ServiceSteps (releaseMain domain v caller pc owner program dir workspace width
+      length initial work) svc lengths storage effects defs)
+    (installed : InstalledServices (releaseMain domain v caller pc owner program dir workspace width
+      length initial work) svc)
     (bodies : Remaining (releaseMain domain v caller pc owner program dir workspace width
       length initial work) lengths storage effects defs) :
     (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
-      effects defs stream fee lengths storage := by
+      svc effects defs stream fee lengths storage := by
   let e := releaseMain domain v caller pc owner program dir workspace width length initial work
   have linked := verifier_replay
   have entry := env.input.toDequeCaller
@@ -313,7 +331,7 @@ theorem Remaining.handlers
     conversions reduction equal
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
   · exact fun read => core.step (bodies.ordinary.other base sliceBodies linked.control releaseBaseLinks
-      rfl linked.packed entry env.stack) read
+      rfl linked.packed entry env.stack (steps.load installed) (steps.signature installed)) read
   exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
 
@@ -354,17 +372,26 @@ theorem BodyProofs.sources
     (conversions : PackEffects ((services {host with program}).located dir))
     (reduction : ReductionEffects ((services {host with program}).located dir))
     (equal : VerifyEqualEffects ((services {host with program}).located dir))
+    (steps : ∀ owner lengths storage defs,
+      ServiceSteps (releaseMain domain v caller pc owner program dir workspace width length initial work)
+        svc lengths storage ((services {host with program}).located dir) defs)
+    (installed : ∀ owner storage,
+      BankPlan domain v dir (caller 11) program.length dataAddress rodata.length workspace slots width
+        owner storage →
+      (owner ≠ 0 → extra owner) →
+      InstalledServices (releaseMain domain v caller pc owner program dir workspace width length initial work) svc)
     (bodies : BodyProofs width program work dir ((services {host with program}).located dir)) :
-    SourceExecution text domain v caller pc routineScanSite walkStart program dir dataAddress rodata
+    SourceExecution (some svc) extra text domain v caller pc routineScanSite walkStart program dir dataAddress rodata
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length pos initial
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
         work.remaining.toNat) := by
   apply sourceExecution env.input.toDequeCaller verifier_replay.control.finish decision parsed
     view room safe separate curve services host env.arena env.apart env.gap env.capacity
-  intro owner lengths storage defs ready
+  intro owner lengths storage defs ready _ plan protectedBytes
   exact Remaining.handlers env resident decision parsed ready meter copy push constants negate size pair
     byteOps arith products slices joinBits digits reads arg loads
-    conversions reduction equal (bodies env length owner lengths storage defs ready)
+    conversions reduction equal (steps owner lengths storage defs) (installed owner storage plan protectedBytes)
+    (bodies env length owner lengths storage defs ready)
 
 end
 

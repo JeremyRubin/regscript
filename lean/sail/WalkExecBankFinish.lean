@@ -53,7 +53,10 @@ structure StartupFields (v : Registers) (a m : RAM) : Prop where
 def StreamApart (p len owner size : Nat) :=
   owner ≠ 0 → len ≠ 0 → p+len ≤ owner ∨ owner+size ≤ p
 
-def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Registers)
+/-- Extra separation requirements concern allocated banks only.
+    A resident bank already lies inside the supplied workspace. -/
+def SourceExecution (svc : Option Link.Services) (extra : Nat → Prop)
+    (text : List Nat) (domain : Nat → Prop) (v caller : Registers)
     (pc site start : Nat) (program : List UInt8) (dir : ReleaseControl.Directory) (addr : Nat)
     (bytes : List Nat) (work : CSource.Charge.Work) (calls : UInt32)
     (workspace slots width length pos : Nat) (initial : RAM) (budget : CSource.Charge.Work)
@@ -74,9 +77,12 @@ def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Regist
     BankPlan domain v dir (caller 11) program.length addr bytes.length workspace slots width
       owner storage →
     StreamApart (readLE initial 8 (v 10+40)) length owner (storageBytes dir) →
-    Link.ThroughMemory text domain (fun state =>
+    (owner ≠ 0 → extra owner) →
+    Link.ThroughCalls text domain svc (fun state =>
       ResultAtFree text domain state v caller pc site owner workspace width (storageBytes dir)
         initial budget answer) s
+
+variable {svc : Option Link.Services} {extra : Nat → Prop}
 
 theorem ReadyMain.sources
     (ready : ReadyMain text domain s v caller pc m a site start owner workspace width
@@ -89,6 +95,7 @@ theorem ReadyMain.sources
     (plan : BankPlan domain v dir (caller 11) program.length addr bytes.length workspace slots width
       owner storage)
     (apart : StreamApart (readLE initial 8 (v 10+40)) length owner (storageBytes dir))
+    (protectedBytes : owner ≠ 0 → extra owner)
     (stream : StreamCounters v (clearLengths m workspace) length pos)
     (outer : readLE (clearLengths m workspace) 1 (v 10+72) = 0)
     (inactive : readLE (clearLengths m workspace) 1 (v 10+73) = 0)
@@ -96,9 +103,9 @@ theorem ReadyMain.sources
     (same : ∀ k, v 10 ≤ k → k < v 10+360 → a k = clearLengths m workspace k)
     (hash : ∀ k, v 10+28 ≤ k → k < v 10+36 → clearLengths m workspace k = initial k)
     (input : StartupFields v (clearLengths m workspace) initial)
-    (execute : SourceExecution text domain v caller pc site start program dir addr bytes work calls
+    (execute : SourceExecution svc extra text domain v caller pc site start program dir addr bytes work calls
       workspace slots width length pos initial budget answer) :
-    Link.ThroughMemory text domain (fun state =>
+    Link.ThroughCalls text domain svc (fun state =>
       ResultAtFree text domain state v caller pc site owner workspace width (storageBytes dir)
         initial budget answer) s := by
   have agree (n : Nat) (small : n < 360) :
@@ -113,7 +120,7 @@ theorem ReadyMain.sources
     (fun k lo hi => (same k (by omega) (by omega)).trans (hash k lo hi)) kept
     ⟨fun k field => (same k (by omega) (by omega)).trans (input.fixed k field),
       fun k lo hi => (same k (by omega) (by omega)).trans (input.curve k lo hi)⟩
-    (fun defs decoded => ⟨m, data, recorded defs decoded, ready.table⟩) rows plan apart
+    (fun defs decoded => ⟨m, data, recorded defs decoded, ready.table⟩) rows plan apart protectedBytes
 
 theorem WithRegisters.finishSources
     (run : WithRegisters text domain s v caller pc m site start workspace slots width dir
@@ -129,12 +136,12 @@ theorem WithRegisters.finishSources
     (inactive : readLE (clearLengths m workspace) 1 (v 10+73) = 0)
     (hash : ∀ k, v 10+28 ≤ k → k < v 10+36 → clearLengths m workspace k = initial k)
     (input : StartupFields v (clearLengths m workspace) initial)
-    (execute : SourceExecution text domain v caller pc site start program dir addr bytes work calls
+    (execute : SourceExecution svc extra text domain v caller pc site start program dir addr bytes work calls
       workspace slots width length pos initial budget answer) :
-    ResultPaths text domain s v caller pc m site workspace slots width dir
+    ResultPaths svc text domain s v caller pc m site workspace slots width dir
       (fun p => FreshSources domain v p dir (caller 11) program.length addr bytes.length
         workspace slots width ∧ StreamApart (readLE initial 8 (v 10+40)) length p
-          (storageBytes dir)) initial budget answer := by
+          (storageBytes dir) ∧ (p ≠ 0 → extra p)) initial budget answer := by
   have small := (NanoBase.DirectorySpans.facts parsed).cursors
   unfold WithRegisters AfterStorage at run
   unfold ResultPaths AfterStorage
@@ -146,7 +153,8 @@ theorem WithRegisters.finishSources
     exact ready.sources data recorded
       (firstRAM.residentMoveBanks data.storage entry space parsed small plan ready.walk.2.budget.pool)
       (firstRAM.residentPushRows data.storage entry space parsed small plan ready.registers.fields.pointer)
-      (.resident (backing.fits plan)) (by intro h; contradiction) stream outer inactive
+      (.resident (backing.fits plan)) (by intro h; contradiction) (by intro h; contradiction)
+      stream outer inactive
       (fun k live _ => (live.ready small).trans (preserved k live))
       (fun _ lo hi => firstRAM.machine entry space small lo hi) hash input execute
   | allocate zero =>
@@ -162,14 +170,14 @@ theorem WithRegisters.finishSources
       exact out
     rename_i live
     rw [if_neg live] at out
-    rintro ⟨fresh, apart⟩
+    rintro ⟨fresh, apart, protectedBytes⟩
     have := fresh.fresh.1.program.1.2
     apply Link.ThroughFills.map (out fresh.fresh)
     intro cpu ready
     refine ready.sources data recorded
       (firstRAM.allocatedMoveBanks data.storage entry space parsed small plan live fresh ready.walk.2.budget.pool)
       (firstRAM.allocatedPushRows data.storage entry space parsed small fresh ready.registers.fields.pointer)
-      (.allocated live fresh) apart stream outer inactive ?_ ?_ hash input execute
+      (.allocated live fresh) apart protectedBytes stream outer inactive ?_ ?_ hash input execute
     · intro k byte outside
       exact (byte.ready small).trans
         ((allocationRAM.outside (by simpa [bankBase, live] using outside)).trans (preserved k byte))

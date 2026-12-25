@@ -17,11 +17,12 @@ open Verifier Verifier.Pooled WalkBatch.Preflight
 variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {w r : Registers}
   {base p owner size : Nat}
 
-def PooledPaths (domain : Nat → Prop) (s : Cpu) (a : RAM) (base p slots width : Nat)
+def PooledPaths (svc : Option Link.Services) (domain : Nat → Prop) (s : Cpu) (a : RAM)
+    (base p slots width : Nat)
     (dir : ReleaseControl.Directory) (safe : Nat → Prop) (failed : Cpu → Prop)
     (done : Cpu → Nat → Prop) :=
   let complete := fun back owner => Link.ThroughFills text domain
-    (Link.ThroughMemory text domain (fun state => done state owner)) back
+    (Link.ThroughCalls text domain svc (fun state => done state owner)) back
   match backing dir slots width with
   | .resident => complete s 0
   | .allocate zero =>
@@ -32,11 +33,11 @@ def PooledPaths (domain : Nat → Prop) (s : Cpu) (a : RAM) (base p slots width 
 variable {slots width n : Nat} {dir : ReleaseControl.Directory} {answer : Option ReleaseMachine.State}
   {work : CSource.Charge.Work} {failed : Cpu → Prop} {done : Cpu → Nat → Prop}
 
-theorem liftPaths (r : Registers) {extra : Nat → Prop}
+theorem liftPaths (r : Registers) {svc : Option Link.Services} {extra : Nat → Prop}
     (separate : Separate base p width 0 0)
     (gap : p+workspaceSize slots width ≤ base ∨ base+544 ≤ p)
     (output : OutsideOutput r p (workspaceSize slots width))
-    (run : ResultPaths text domain s (dequeView w) w (inputBase+282) a routineScanSite
+    (run : ResultPaths svc text domain s (dequeView w) w (inputBase+282) a routineScanSite
       p slots width dir (fun owner => FreshSources domain (dequeView w) owner dir (w 11) n
         dataAddress rodata.length p slots width ∧ extra owner) m work answer)
     (failure : ∀ back, CallerResult text domain back w (inputBase+282)
@@ -45,7 +46,7 @@ theorem liftPaths (r : Registers) {extra : Nat → Prop}
       OutsideOutput r (bankBase p width owner) (storageBytes dir) →
       ResultAtFree text domain state (dequeView w) w (inputBase+282) routineScanSite
         owner p width (storageBytes dir) m work answer → done state owner) :
-    PooledPaths domain s a base p slots width dir
+    PooledPaths svc domain s a base p slots width dir
       (fun owner => FreshSources domain (dequeView w) owner dir (w 11) n
         dataAddress rodata.length p slots width ∧ extra owner ∧ OutsideOutput r owner (storageBytes dir)) failed done := by
   unfold ResultPaths AfterStorage at run
@@ -56,7 +57,7 @@ theorem liftPaths (r : Registers) {extra : Nat → Prop}
     have fits := backing.fits plan
     unfold OutsideOutput workspaceSize at output
     unfold workspaceSize at gap
-    refine Link.ThroughFills.map run fun _ memory => Link.ThroughMemory.map memory fun state =>
+    refine Link.ThroughFills.map run fun _ memory => Link.ThroughCalls.map memory fun state =>
       finish state 0 ⟨separate.room, separate.workspace, ?_, .inl rfl⟩ ?_
     · simp only [bankBase, if_true, residentBase]
       omega
@@ -80,7 +81,7 @@ theorem liftPaths (r : Registers) {extra : Nat → Prop}
     unfold AwayFromWorkspace workspaceSize at away
     have address : bankBase p width owner = owner := if_neg live
     exact Link.ThroughFills.map (out ⟨fresh, separation⟩) fun _ memory =>
-      Link.ThroughMemory.map memory fun cpu =>
+      Link.ThroughCalls.map memory fun cpu =>
         finish cpu owner ⟨separate.room, separate.workspace, by rw [address]; exact frame, by omega⟩
           (by rw [address]; exact receipt)
 

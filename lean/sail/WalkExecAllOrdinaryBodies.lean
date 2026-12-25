@@ -39,12 +39,9 @@ structure OrdinaryBodies (e : Main) (data : Payload) (effects : ReleaseControl.E
     (defs : List Routine) (sites : BaseSites) (policyPC : Nat) : Prop where
   base : BaseBodies e data effects defs sites
   effect : ∀ {k pos b kind args rest}, handler b = 226 → Effect.handles b →
-    ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
+    ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b → kind ≠ 35 →
     ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
     EffectBody e data effects defs policyPC k pos b kind args rest
-  schnorr : ∀ {k pos b ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    ops.length = 3 →
-    PackedBody e data effects defs 564 policyPC k pos b 36 ops rest
 
 private theorem PackedBody.step
     (body : PackedBody e data effects defs route (packedHandler policy slice product bank route)
@@ -61,7 +58,7 @@ private theorem PackedBody.step
     (fun eq => (ordinary eq).elim)
   exact body paid writes hit
 
-theorem OrdinaryBodies.other
+theorem OrdinaryBodies.other {svc : Link.Services}
     (bodies : OrdinaryBodies e data effects defs sites policy)
     (known : LinkedBase e data effects defs sites)
     (slices : SliceBodies e data effects defs sites)
@@ -70,21 +67,34 @@ theorem OrdinaryBodies.other
     (address : e.addr = 0x1b078)
     (packed : PackedCode e.text e.start byte policy sites.slice product bank)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
-    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
-    OrdinaryOther e data effects defs := by
+    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
+    (load : ∀ {k pos b args rest}, Effect.handles b → ReleaseEffectFields.kind b = some 35 →
+      ReleaseEffectFields.frame 35 (args ++ rest) = some (.op args rest) →
+      ServiceOrdinaryStep svc e data effects defs k pos b args rest)
+    (signature : ∀ {k pos} {b l r msg : UInt8} {rest}, b.toNat / 16 = 11 →
+      ServiceOrdinaryStep svc e data effects defs k pos b [36,l,r,msg] rest) :
+    OrdinaryOther svc e data effects defs := by
   constructor
   · intro k pos b args rest go fields
     exact BaseStep.paid (bodies.base.step known slices.short links go) links.reads.toBaseDispatch entry
       (by have := space.room; omega) go fields
   · intro k pos b kind args rest go family assigned verify reserved read
-    exact EffectBody.step (bodies.effect go family assigned verify reserved read)
+    by_cases curve : kind = 35
+    · subst kind
+      exact load family assigned read
+    apply PaidStep.services
+    exact EffectBody.step (bodies.effect go family assigned verify reserved curve read)
       control entry space family assigned
   · intro k pos b kind form ops rest go family target tag read
     exact PackedBody.step (slices.extended go family target tag read) address packed entry space
       family target (by decide) (by decide)
-  · intro k pos b ops rest go family width
-    exact PackedBody.step (bodies.schnorr go family width) address packed entry space
-      family rfl (by decide) (by decide)
+  · intro k pos b ops rest _ family width
+    obtain _ | ⟨l, tail⟩ := ops
+    · simp at width
+    obtain _ | ⟨r, tail⟩ := tail
+    · simp at width
+    obtain ⟨msg,rfl⟩ := List.length_eq_one_iff.mp (Nat.succ.inj (Nat.succ.inj width))
+    exact signature family
 
 end
 

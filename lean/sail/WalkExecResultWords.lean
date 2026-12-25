@@ -1,4 +1,4 @@
-import Link.Memory
+import Link.Calls
 import WalkExecCallerBytes
 
 /-! Relate the five RsResult words to a release run from deque entry.
@@ -66,12 +66,13 @@ theorem ResultAtFree.resume
   exact ⟨fuel, w, a, hit, arg, link, kept, fun back t z ready ram abi spills same =>
     ⟨resume back t z ready ram abi spills, fun st eq => (words st eq).keep same⟩⟩
 
-def ResultPaths (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Registers)
+def ResultPaths (svc : Option Link.Services) (text : List Nat) (domain : Nat → Prop)
+    (s : Cpu) (v caller : Registers)
     (pc : Nat) (a : RAM) (site workspace slots width : Nat)
     (dir : ReleaseControl.Directory) (safe : Nat → Prop)
     (m : RAM) (work : Work) (answer : Option ReleaseMachine.State) :=
   AfterStorage text domain s caller pc a site workspace slots width dir safe
-    (fun back _ owner _ => Link.ThroughFills text domain (Link.ThroughMemory text domain
+    (fun back _ owner _ => Link.ThroughFills text domain (Link.ThroughCalls text domain svc
       (fun state => ResultAtFree text domain state v caller pc site owner workspace width
         (storageBytes dir) m work answer)) back)
 
