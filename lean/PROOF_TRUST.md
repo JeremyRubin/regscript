@@ -363,9 +363,12 @@ The following paths have proofs of execution for their stated inputs.
   [SIGHASH](sail/WalkExecAllSighashBody.lean) tracks the position,
   presence mask and contents of all seven cache slots. On a miss the
   callback at offset 32 supplies the digest for that position and flag.
-  The [PATH body](sail/WalkExecAllBaseBodies.lean) and
-  [funded calls and bank operations](sail/WalkExecAllBodies.lean)
-  remain premises. [Record selection](sail/WalkExecAllArguments.lean)
+  [PATH](sail/WalkExecAllPathBody.lean) covers both node sources,
+  an optional leaf and every encoded depth. The [level induction](sail/ExecHashPathRun.lean)
+  reconstructs the ordered input spans on each iteration and
+  assumes the same digest contract as HASH. The linked dispatcher
+  now supplies every ordinary operation. Its remaining handler
+  premises are [funded calls and bank operations](sail/WalkExecAllBodies.lean). [Record selection](sail/WalkExecAllArguments.lean)
   uses the scanned arity and mask and checks the extra BATCH debit.
   The theorem does not yet establish execution of all opcodes.
 * [Service steps](sail/WalkExecAllServiceRelease.lean) cover the

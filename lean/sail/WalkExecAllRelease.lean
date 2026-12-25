@@ -112,16 +112,6 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
   {dir : ReleaseControl.Directory} {effects : ReleaseControl.Effects State} {defs : List Routine}
   {services : ReleaseMachine.Host → ReleaseControl.Effects State} {host : ReleaseMachine.Host}
 
-/-- The remaining opcode bodies. Control flow, early exits, all MOVE
-    destinations, READ, ARG, LOAD32, LOADCOMPACT, slices, JOIN_BITS, JOIN,
-    PACKCOMPACT, UNPACK, PACK, DIGITS, REDUCE, constants,
-    boolean, byte and arithmetic operations, products, VERIFY, VERIFY_EQUAL,
-    HASH, LOADCURVE, BIP340SCHNORR, timelocks and reserved effects are linked. -/
-structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
-    (defs : List Routine) : Prop where
-  base : BaseBodies e (Cells e lengths storage) effects defs releaseBaseSites
-  special : SpecialBodies e lengths storage effects defs batchId 3453
-
 abbrev releaseMain (domain : Nat → Prop) (v caller : Registers) (pc owner : Nat)
     (program : Bytes) (dir : ReleaseControl.Directory) (workspace width length : Nat)
     (initial : RAM) (work : Work) : Main :=
@@ -300,6 +290,8 @@ structure ServiceSteps (e : Main) (svc : Link.Services)
     (effects : ReleaseControl.Effects State) (defs : List Routine) : Prop where
   hash : InstalledServices e svc →
     ServiceBaseBody svc e (Cells e lengths storage) effects defs releaseBaseSites 1
+  path : InstalledServices e svc →
+    ServiceBaseBody svc e (Cells e lengths storage) effects defs releaseBaseSites 7
   chain : InstalledServices e svc →
     ServiceBaseBody svc e (Cells e lengths storage) effects defs releaseBaseSites 14
   sighash : InstalledServices e svc →
@@ -318,7 +310,7 @@ structure ServiceSteps (e : Main) (svc : Link.Services)
 
 variable {svc : Link.Services} {extra : Nat → Prop}
 
-theorem Remaining.handlers
+theorem SpecialBodies.handlers
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
     (decision : preflightDecision program work = .inr dir)
@@ -337,8 +329,8 @@ theorem Remaining.handlers
       length initial work) svc lengths storage effects defs)
     (installed : InstalledServices (releaseMain domain v caller pc owner program dir workspace width
       length initial work) svc)
-    (bodies : Remaining (releaseMain domain v caller pc owner program dir workspace width
-      length initial work) lengths storage effects defs) :
+    (bodies : SpecialBodies (releaseMain domain v caller pc owner program dir workspace width
+      length initial work) lengths storage effects defs batchId 3453) :
     (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
       svc effects defs stream fee lengths storage := by
   let e := releaseMain domain v caller pc owner program dir workspace width length initial work
@@ -351,11 +343,11 @@ theorem Remaining.handlers
     resident meter copy push constants negate size pair byteOps arith products slices joinBits join digits reads arg loads
     conversions reduction equal
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
-  · exact fun read => core.step (bodies.base.other base sliceBodies releaseBaseLinks
-      rfl linked.packed entry env.stack (steps.hash installed) (steps.chain installed)
+  · exact fun read => core.step (base.other sliceBodies releaseBaseLinks
+      rfl linked.packed entry env.stack (steps.hash installed) (steps.path installed) (steps.chain installed)
       (steps.sighash installed) (steps.load installed) (steps.timelock installed)
       (steps.signature installed)) read
-  exact fun read => bodies.special.step rfl linked.control linked.packed linked.guard linked.invoke
+  exact fun read => bodies.step rfl linked.control linked.packed linked.guard linked.invoke
     linked.execute entry env.stack env.args decision parsed ready meter.unit read
 
 def BodyProofs (width : Nat) (program : Bytes) (work : Work) (dir : ReleaseControl.Directory)
@@ -363,8 +355,8 @@ def BodyProofs (width : Nat) (program : Bytes) (work : Work) (dir : ReleaseContr
   ∀ {domain v caller pc workspace slots initial},
     Setup domain v caller pc program workspace slots width initial work →
     ∀ length owner lengths storage defs, definitionsUsing frame dir = some (.ready defs) →
-      Remaining (releaseMain domain v caller pc owner program dir workspace width length initial work)
-        lengths storage effects defs
+      SpecialBodies (releaseMain domain v caller pc owner program dir workspace width length initial work)
+        lengths storage effects defs batchId 3453
 
 theorem BodyProofs.sources
     (env : Setup domain v caller pc program workspace slots width initial work)
@@ -413,7 +405,7 @@ theorem BodyProofs.sources
   apply sourceExecution env.input.toDequeCaller verifier_replay.control.finish decision parsed
     view room safe separate curve cache services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready _ plan protectedBytes
-  exact Remaining.handlers env resident decision parsed ready meter copy push constants negate size pair
+  exact SpecialBodies.handlers env resident decision parsed ready meter copy push constants negate size pair
     byteOps arith products slices joinBits join digits reads arg loads
     conversions reduction equal (steps owner lengths storage defs) (installed owner storage plan protectedBytes)
     (bodies env length owner lengths storage defs ready)

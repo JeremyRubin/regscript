@@ -107,10 +107,6 @@ def ServiceBaseBody (svc : Link.Services) (e : Main) (data : Payload)
       (effects.ordinary k.ids pos b args (dispatchState st))
       (e.live (invariant e data) k (pos+1+args.length) rest)
 
-structure BaseBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
-    (defs : List Routine) (sites : BaseSites) : Prop where
-  path : BaseBody e data effects defs sites 7
-
 structure LinkedBase (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (sites : BaseSites) : Prop where
   read : BaseBody e data effects defs sites 0
@@ -120,9 +116,10 @@ structure LinkedBase (e : Main) (data : Payload) (effects : ReleaseControl.Effec
   reduction : BaseBody e data effects defs sites 10
   equal : BaseBody e data effects defs sites 12
 
-theorem BaseBodies.step {svc : Link.Services} (bodies : BaseBodies e data effects defs sites)
+theorem LinkedBase.step {svc : Link.Services}
     (known : LinkedBase e data effects defs sites)
     (hash : ServiceBaseBody svc e data effects defs sites 1)
+    (path : ServiceBaseBody svc e data effects defs sites 7)
     (chain : ServiceBaseBody svc e data effects defs sites 14)
     (sighash : ServiceBaseBody svc e data effects defs sites 13)
     (short : BaseBody e data effects defs sites 3)
@@ -138,7 +135,7 @@ theorem BaseBodies.step {svc : Link.Services} (bodies : BaseBodies e data effect
   · exact Run.services (short eq route paid kept h ready)
   · exact Run.services (known.joinBits eq route paid kept h ready)
   · exact Run.services (known.join eq route paid kept h ready)
-  · exact Run.services (bodies.path eq route paid kept h ready)
+  · exact path eq paid kept h ready
   · exact Run.services (known.digits eq route paid kept h ready)
   · exact Run.services (known.reduction eq route paid kept h ready)
   · exact Run.services (known.equal eq route paid kept h ready)

@@ -497,6 +497,24 @@ theorem releaseSighash (host : ReleaseMachine.Host) (dir : ReleaseControl.Direct
   rw [ReleaseMachine.ordinary, op]
   exact SighashEffects.store host.context (dir.starts.1+pos) b operand st clean
 
+open WalkBatch.Preflight.Replay in
+theorem releasePath (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    PathEffects host.context ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b pre index mode packed node st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b _ st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.path false Compute.path host ords.head? (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 7 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire]
+    rfl
+  rw [ReleaseMachine.ordinary, op]
+  refine PathEffects.store host.context (CSource.ReleaseHashRounds.path false host.context) ?_
+    ords.head? b pre index mode packed node st clean
+  intro pre width size index depth initial siblings valid
+  simp only [CSource.ReleaseHashRounds.path, guard, if_pos valid, ↓reduceIte, Bool.false_eq_true,
+    BaseMode.path_eq, bind, pure, Option.bind_some]
+
 /-- The embedding supplies entry points. The context and the callback
     functions come from the same public input and interpreter host. -/
 structure ServicePCs where
@@ -531,6 +549,7 @@ theorem releaseServiceSteps {domain : Nat → Prop} {v caller : Registers}
     rfl (releaseCurve h dir) (releaseSchnorr h dir) (releaseTimelock h dir) (releaseHash h dir)
     (releaseChain h dir)
     (releaseSighash h dir)
+    (releasePath h dir)
 
 open WalkBatch.Preflight.Replay in
 theorem releaseVerifyEqual (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
@@ -1604,6 +1623,7 @@ end
 #print axioms releaseHash
 #print axioms releaseChain
 #print axioms releaseSighash
+#print axioms releasePath
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes

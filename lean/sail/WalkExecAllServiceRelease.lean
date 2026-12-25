@@ -1,5 +1,14 @@
 import WalkExecAllRelease
 import WalkExecAllHashBody
+import WalkExecAllPathBody
+import VerifierExecHashPathRead
+import VerifierExecHashPathNodeCode
+import VerifierExecHashPathFeeCode
+import VerifierExecHashPathStartCode
+import VerifierExecHashPathLoopCode
+import VerifierExecHashPathAddress
+import VerifierExecHashPathDigest
+import VerifierExecHashPathReturn
 import WalkExecAllChainBody
 import WalkExecAllSighashBody
 import VerifierExecSighashFlag
@@ -55,7 +64,8 @@ theorem Setup.serviceSteps
     (curve : CurveEffects svc.domain effects) (signature : SchnorrEffects svc.schnorr effects)
     (locks : TimelockEffects svc.context effects) (digest : HashEffects svc.context effects)
     (chain : ChainEffects svc.context effects)
-    (sighash : SighashEffects svc.context dir.starts.1 effects) :
+    (sighash : SighashEffects svc.context dir.starts.1 effects)
+    (path : PathEffects svc.context effects) :
     ServiceSteps (releaseMain domain v caller pc owner program dir workspace width length initial work)
       svc lengths storage effects defs := by
   obtain ⟨base,step⟩ := env.handlers (owner := owner) (dir := dir) (length := length)
@@ -65,6 +75,11 @@ theorem Setup.serviceSteps
     exact base.hash (start := 4734) hash_layout hash_select hash_header
       ⟨segment_count, segment_layout, segment_charge, segment_select, segment_plural, segment_single⟩
       hash_length hash_fee hash_vector_call hash_write step installed digest family paid before initial ready
+  · intro installed
+    exact base.path
+      ⟨hash_layout, hash_path_start, hash_path_address, hash_path_digest, hash_path_loop,
+        hash_path_return, hash_vector_call, hash_write⟩ hash_select hash_path_read
+      hash_path_node hash_path_fee step installed path
   · intro installed k pos b args rest st s a z budget calls cursor w t r m family paid before initial ready
     exact base.chain (start := 4734) (helper := 8355)
       ⟨hash_layout, hash_chain_dispatch, hash_chain_return, hash_vector_call, hash_write,

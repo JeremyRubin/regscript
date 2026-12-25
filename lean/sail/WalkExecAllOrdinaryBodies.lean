@@ -56,8 +56,7 @@ private theorem timelockKind (assigned : ReleaseEffectFields.kind b = some kind)
   unfold ReleaseEffectFields.kind at assigned
   split at assigned <;> simp_all [IsReserved]
 
-theorem BaseBodies.other {svc : Link.Services}
-    (bodies : BaseBodies e data effects defs sites)
+theorem LinkedBase.other {svc : Link.Services}
     (known : LinkedBase e data effects defs sites)
     (slices : SliceBodies e data effects defs sites)
     (links : BaseLinks e.text e.bytes e.addr e.start sites)
@@ -66,6 +65,7 @@ theorem BaseBodies.other {svc : Link.Services}
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (hash : ServiceBaseBody svc e data effects defs sites 1)
+    (path : ServiceBaseBody svc e data effects defs sites 7)
     (chain : ServiceBaseBody svc e data effects defs sites 14)
     (sighash : ServiceBaseBody svc e data effects defs sites 13)
     (load : ∀ {k pos b args rest}, Effect.handles b → ReleaseEffectFields.kind b = some 35 →
@@ -79,7 +79,7 @@ theorem BaseBodies.other {svc : Link.Services}
     OrdinaryOther svc e data effects defs := by
   constructor
   · intro k pos b args rest go fields
-    exact BaseStep.paid (bodies.step known hash chain sighash slices.short links go) links.reads.toBaseDispatch entry
+    exact BaseStep.paid (known.step hash path chain sighash slices.short links go) links.reads.toBaseDispatch entry
       (by have := space.room; omega) go fields
   · intro k pos b kind args rest _ family assigned verify reserved read
     by_cases curve : kind = 35
