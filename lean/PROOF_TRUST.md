@@ -290,6 +290,14 @@ The following paths have proofs of execution for their stated inputs.
   the full decoded leaf. Scalar results use a 255-byte stack buffer.
   The [bit loop](sail/ExecSliceBits.lean) proves the second source
   byte is available whenever a field straddles a byte boundary.
+  [DIGITS](sail/WalkExecAllDigitsBody.lean) resolves the packed selector
+  and charges for the field count. The [extraction loop](sail/ExecDigitsBits.lean)
+  covers all widths and alignments, including a final field ending
+  exactly at the source boundary. It writes one byte per field.
+  [VERIFY_EQUAL](sail/WalkExecAllVerifyEqual.lean) checks a register
+  against a selector or an inline literal. The two source spans may
+  overlap. Equal positive lengths use the same [comparison contract](sail/Link/Compare.lean)
+  as EQUAL. Success preserves the cells after charging for the longer span.
   [Other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
   and [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)

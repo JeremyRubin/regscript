@@ -281,6 +281,15 @@ then needs only the raw field bytes, the decoded operands and the
 next reader position. One [bit loop](../../lean/sail/ExecSliceBits.lean)
 covers every alignment and width, including fields spanning two bytes.
 
+The [base switch](../../lean/sail/WalkExecAllBaseSource.lean)
+reuses source resolution for DIGITS and VERIFY_EQUAL. A descriptor
+can occupy either scratch slot. The placement proof protects the
+borrowed data from the entire stack frame and reader cursor. This
+lets the [DIGITS loop](../../lean/sail/ExecDigitsBits.lean) write
+its output in the frame and the [equality reader](../../lean/sail/ExecVerifyEqualRead.lean)
+resolve a second operand without losing the first. Both handlers use
+the same [receipt update](../../lean/sail/WalkExecAllBaseCharge.lean).
+
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can
 each contain reserved pairs. The proof follows the return stack,

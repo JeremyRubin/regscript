@@ -437,6 +437,8 @@ handles exhaustion before any funded handler proof is needed.
 | ADD, SUB, NUMEQUAL, LT | [Read two numbers](ExecPolicyArithOperands.lean), check widths, then [write the eight-byte result](WalkExecAllArith.lean) to any destination. The header covers the charge. |
 | MUL, MULADD | [Verify both product words](ExecProductCompute.lean) and [the ordered writes](WalkExecAllProductWrite.lean), including an aliased register, two pushes or a failed second push. |
 | SLICE and PROGRAM | [Both entry points](WalkExecAllSliceBodies.lean) cover all short and extended forms. Program reads use the decoded leaf. Scalar reads include zero padding and fields that cross a byte boundary. |
+| DIGITS | [Decode and extract](WalkExecAllDigitsBody.lean) 1 to 64 fields of 1 to 8 bits. Each result occupies one byte. The charge is the number of fields. |
+| VERIFY_EQUAL | [Read the header register and tagged operand](WalkExecAllVerifyEqual.lean), charge for the longer value and reject a mismatch. The right side may be a selector or a literal. |
 | Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies the remaining policy and effect entries. Their bodies still need proofs. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
@@ -464,6 +466,21 @@ passing a pointer into the decoded leaf to the writer. A scalar read
 checks the source and output bounds before [padding](ExecSlicePad.lean)
 and [extracting the field](ExecSliceBits.lean). Both paths support
 every destination, including a failed push to bank zero.
+
+[DIGITS](WalkExecAllDigits.lean) checks the final bit position before
+charging. The [loop](ExecDigitsBits.lean) starts field `i` at
+`offset + i * width`. It reuses the slice proofs for one-byte and
+two-byte reads. A [source placement proof](WalkExecAllPairRetained.lean)
+keeps the whole input outside the output buffer. A failed lookup,
+invalid range or short budget cannot reach the writer.
+
+For [VERIFY_EQUAL](WalkExecAllVerifyEqual.lean), the header selects
+the first register. The [tag reader](ExecVerifyEqualRead.lean) can
+read a selector, a short literal, or a literal whose length follows
+`0xff`. The first span survives the second lookup, including aliases.
+The [comparison](ExecVerifyEqualCompare.lean) uses the same `memcmp`
+contract as EQUAL. Success resumes with the original cells and the
+updated receipt.
 
 The [bank row invariant](WalkExecPushRows.lean) ties each logical bank
 to the scanned descriptor, storage address and current count. A funded
