@@ -1,4 +1,5 @@
 import WalkExecAllState
+import InputStreamPreserve
 
 /-! Initialize the full-state invariant from preflight once. The public
   caller can use the resulting SourceExecution for any successfully
@@ -24,7 +25,7 @@ abbrev Main.initialState (e : Main) (stream : Bytes) (fee : Nat) :=
 theorem Main.initialBoundary
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
     (enough : fee ≤ e.budget.remaining.toNat)
-    (remaining : e.length = cursor+stream.length)
+    (remaining : LiveStream e cursor stream)
     (before : AtRange e.text e.domain s e.v e.caller e.pc e.site e.start e.owner
       e.program e.dir.routines.length e.addr e.bytes (mainReader e.dir) [] [] [] a
       (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32)
@@ -81,12 +82,15 @@ theorem Main.run {effects : ReleaseControl.Effects State} {code : List ReleaseCo
 
 theorem sourceExecution
     {text bytes : List Nat} {domain : Nat → Prop} {v caller : Registers}
-    {pc site start addr workspace slots width length : Nat} {program : Bytes}
+    {pc site start addr workspace slots width length origin : Nat} {program : Bytes}
     {dir : ReleaseControl.Directory} {initial : RAM} {work : Work}
     (entry : DequeCaller domain v caller pc) (finish : ExecFinish text site start)
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
-    (remaining : length = cursor+stream.length)
+    (view : StreamView domain v initial origin length cursor stream)
+    (room : origin + length < 2^64)
+    (safe : StreamSafe v workspace width origin length)
+    (separate : length ≠ 0 → AwayFromWorkspace workspace slots width origin length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects State)
     (host : ReleaseMachine.Host)
     (arena : ArenaSpace domain v workspace slots width)
@@ -105,9 +109,39 @@ theorem sourceExecution
   obtain ⟨_, defs, code, valid, enough, ready, scan⟩ := preflightDecision.complete decision
   rw [parsed] at valid
   cases valid
-  intro s a owner lengths storage before regs clear banks counters idle hash kept pointer table rows plan
+  intro s a owner lengths storage before regs clear banks counters idle hash kept pointer table rows plan disjoint
   let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
     bytes, workspace, width, length, initial, work⟩
+  have remaining : LiveStream e cursor stream := by
+    refine ⟨view.remaining, ?_, ?_, ?_, ?_⟩
+    · exact view.pointer.symm ▸ view.nonnull
+    · change readLE initial 8 (v 10+40)+length < 2^64
+      rwa [view.pointer]
+    · change StreamPayload domain initial (readLE initial 8 (v 10+40)+cursor) stream
+      rw [view.pointer]
+      exact view.payload
+    intro i lo hi
+    change readLE initial 8 (v 10+40)+cursor ≤ i at lo
+    change i < readLE initial 8 (v 10+40)+length at hi
+    rw [view.pointer] at lo hi disjoint
+    refine ⟨safe i (by omega) hi, ?_⟩
+    have live : length ≠ 0 := by omega
+    change i < bankBase workspace width owner ∨
+      bankBase workspace width owner+storageBytes dir ≤ i
+    unfold bankBase
+    split
+    · rename_i zero
+      have capacity : storageBytes dir ≤ slots*width := by
+        cases plan with
+        | resident fits => exact fits
+        | allocated nz _ => contradiction
+      have := separate live
+      unfold AwayFromWorkspace workspaceSize at this
+      unfold residentBase
+      omega
+    rename_i nz
+    have := disjoint nz live
+    omega
   have boundary := Main.initialBoundary (e := e) parsed enough remaining before counters idle hash kept
     ⟨pointer, table⟩
   have run := Main.run (e := e) (laws owner lengths storage defs ready) entry finish scan

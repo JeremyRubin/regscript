@@ -21,7 +21,7 @@ structure WriteState (e : Main) (lengths storage : Nat) (k : Scope) (pos : Nat) 
   head : (k.reader e.dir pos rest).rest e.program = rest
   idle : Inactive e.v m k.ids
   stream : StreamCounters e.v m e.length cursor
-  remaining : e.length = cursor + st.stream.length
+  remaining : LiveStream e cursor st.stream
   bound : st.remaining ≤ e.budget.remaining.toNat
   words : ResultWords e.v e.initial e.budget st m
   kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial m

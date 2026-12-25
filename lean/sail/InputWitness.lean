@@ -1,4 +1,5 @@
 import InputWitnessMemory
+import InputStreamSetup
 
 /-! Memory supplied by the pooled caller. The length in descriptor
   one is the decoded length. The wire length arrives separately in a4. -/
@@ -17,7 +18,7 @@ structure Pointers where
   user : Nat
   callback : Nat
 
-open Verifier Verifier.Pooled
+open Verifier Verifier.Pooled WalkBatch.Preflight
 
 variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w t r : Registers}
   {base callback stream len wire bytes c n p k fuel total : Nat}
@@ -70,11 +71,19 @@ theorem Witness.prefix (h : Witness domain base r m refs len bytes control annex
     fun k lo hi => h.host k (by change r 11+24 ≤ k at lo; omega) hi,
     h.target, h.nonnull, h.first, h.program, streamFits, decoded, sent⟩
 
-theorem Witness.descriptor (h : Witness domain base r m refs len bytes control annex ticks) :
-    Descriptor domain base (r 12) len m := by
-  have := h.extra.count
-  have := h.arraySafe.stack
-  exact ⟨h.first.mapped, h.first.room, by omega, h.first.length⟩
+theorem Witness.streamSource {xs : List UInt8}
+    (input : Witness domain base r m refs xs.length n control annex ticks)
+    (payload : StreamPayload domain m refs.stream xs)
+    (stable : xs.length ≠ 0 → StableInput r base refs.stream xs.length)
+    (top : base+496 = frame r) (same : FrameWrites base a (initialized m r)) :
+    StreamSource domain base a (r 12) refs.stream xs := by
+  have := input.extra.count
+  have := input.arraySafe.stack
+  refine ⟨(input.keep top same).first, by omega,
+    payload.keep (fun k lo hi => (stable (by omega)).keep top same k lo hi), ?_⟩
+  intro live
+  have := (stable live).stack
+  omega
 
 theorem Witness.auth (h : Witness domain base r m refs len bytes control annex ticks)
     (site : AtControl domain s base r w (address refs.callback) total refs.wire bytes

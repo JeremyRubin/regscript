@@ -1,5 +1,7 @@
 import InputStreamPayload
-import InputWitness
+import InputItem
+import InputSetupMemory
+import InputDebitLayout
 
 /-! Carry the first witness item through the pooled clears and spills.
   An empty stream never needs a mapped byte or disjoint storage. -/
@@ -10,11 +12,10 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-open Verifier Verifier.Pooled WalkBatch.Preflight
+open Verifier WalkBatch.Preflight
 
-variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r v : Registers}
-  {base p wire env slot stream slots width : Nat} {ticks : UInt32}
-  {program xs : List UInt8}
+variable {domain : Nat → Prop} {m a : RAM} {v : Registers}
+  {base p wire env slot stream : Nat} {ticks : UInt32} {xs : List UInt8}
 
 structure StreamSource (domain : Nat → Prop) (base : Nat) (m : RAM)
     (slot stream : Nat) (xs : List UInt8) : Prop where
@@ -22,21 +23,6 @@ structure StreamSource (domain : Nat → Prop) (base : Nat) (m : RAM)
   apart : slot+16 ≤ base ∨ base+496 ≤ slot
   payload : StreamPayload domain m stream xs
   safe : xs.length ≠ 0 → stream+xs.length ≤ base ∨ base+496 ≤ stream
-
-theorem Witness.streamSource {refs : Pointers} {n : Nat} {control : List UInt8}
-    {annex : Option (List UInt8)}
-    (input : Witness domain base r m refs xs.length n control annex ticks)
-    (payload : StreamPayload domain m refs.stream xs)
-    (stable : xs.length ≠ 0 → StableInput r base refs.stream xs.length)
-    (top : base+496 = frame r) (same : FrameWrites base a (initialized m r)) :
-    StreamSource domain base a (r 12) refs.stream xs := by
-  have := input.extra.count
-  have := input.arraySafe.stack
-  refine ⟨(input.keep top same).first, by omega,
-    payload.keep (fun k lo hi => (stable (by omega)).keep top same k lo hi), ?_⟩
-  intro live
-  have := (stable live).stack
-  omega
 
 theorem StreamSource.keep (input : StreamSource domain base m slot stream xs)
     (same : FrameWrites base a m) : StreamSource domain base a slot stream xs := by

@@ -80,7 +80,7 @@ open ReleaseBatch ReleaseControl
 
 open Verifier CSource.Charge
 
-variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace length slots fee pos : Nat}
+variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace length slots fee pos origin : Nat}
   {width lengths storage : Nat} {work : Work} {initial : RAM} {stream program : Bytes}
   {dir : ReleaseControl.Directory} {effects : ReleaseControl.Effects State} {defs : List Routine}
   {services : ReleaseMachine.Host → ReleaseControl.Effects State} {host : ReleaseMachine.Host}
@@ -272,7 +272,10 @@ theorem BodyProofs.sources
     (resident : width = 520)
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
-    (remaining : length = pos + stream.length)
+    (view : StreamView domain v initial origin length pos stream)
+    (room : origin + length < 2^64)
+    (safe : StreamSafe v workspace width origin length)
+    (separate : length ≠ 0 → AwayFromWorkspace workspace slots width origin length)
     (meter : MeteredEffects ((services {host with program}).located dir))
     (copy : CopyEffects ((services {host with program}).located dir))
     (push : PushEffects ((services {host with program}).located dir))
@@ -294,7 +297,7 @@ theorem BodyProofs.sources
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
         work.remaining.toNat) := by
   apply sourceExecution env.input.toDequeCaller verifier_replay.control.finish decision parsed
-    remaining services host env.arena env.apart env.gap env.capacity
+    view room safe separate services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready
   exact Remaining.handlers env resident decision parsed ready meter copy push constants negate size pair
     byteOps arith products slices joinBits digits reduction equal (bodies env length owner lengths storage defs ready)

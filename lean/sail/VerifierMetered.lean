@@ -85,7 +85,8 @@ theorem deque_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
         ResultPaths text domain back v caller pc a routineScanSite workspace slots width dir
           (fun p => FreshSources domain v p dir (caller 11) program.length
-            dataAddress rodata.length workspace slots width) m work
+            dataAddress rodata.length workspace slots width ∧
+            StreamApart (readLE m 8 (v 10+40)) length p (storageBytes dir)) m work
           (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
             work.remaining.toNat)) s := by
   have code : ControlCode text rodata dataAddress routineScanSite walkStart batchId

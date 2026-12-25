@@ -32,13 +32,13 @@ def PooledPaths (domain : Nat → Prop) (s : Cpu) (a : RAM) (base p slots width 
 variable {slots width n : Nat} {dir : ReleaseControl.Directory} {answer : Option ReleaseMachine.State}
   {work : CSource.Charge.Work} {failed : Cpu → Prop} {done : Cpu → Nat → Prop}
 
-theorem liftPaths (r : Registers)
+theorem liftPaths (r : Registers) {extra : Nat → Prop}
     (separate : Separate base p width 0 0)
     (gap : p+workspaceSize slots width ≤ base ∨ base+544 ≤ p)
     (output : OutsideOutput r p (workspaceSize slots width))
     (run : ResultPaths text domain s (dequeView w) w (inputBase+282) a routineScanSite
       p slots width dir (fun owner => FreshSources domain (dequeView w) owner dir (w 11) n
-        dataAddress rodata.length p slots width) m work answer)
+        dataAddress rodata.length p slots width ∧ extra owner) m work answer)
     (failure : ∀ back, CallerResult text domain back w (inputBase+282)
       (allocationError (clearLengths a p) p) false → failed back)
     (finish : ∀ state owner, Separate base p width owner (storageBytes dir) →
@@ -47,7 +47,7 @@ theorem liftPaths (r : Registers)
         owner p width (storageBytes dir) m work answer → done state owner) :
     PooledPaths domain s a base p slots width dir
       (fun owner => FreshSources domain (dequeView w) owner dir (w 11) n
-        dataAddress rodata.length p slots width ∧ OutsideOutput r owner (storageBytes dir)) failed done := by
+        dataAddress rodata.length p slots width ∧ extra owner ∧ OutsideOutput r owner (storageBytes dir)) failed done := by
   unfold ResultPaths AfterStorage at run
   unfold PooledPaths
   cases plan : backing dir slots width with
@@ -75,11 +75,11 @@ theorem liftPaths (r : Registers)
       exact failure back out
     rename_i live
     rw [if_neg live] at out
-    rintro ⟨fresh, receipt⟩ frame
+    rintro ⟨fresh, separation, receipt⟩ frame
     have away := fresh.fresh.2
     unfold AwayFromWorkspace workspaceSize at away
     have address : bankBase p width owner = owner := if_neg live
-    exact Link.ThroughFills.map (out fresh) fun _ memory =>
+    exact Link.ThroughFills.map (out ⟨fresh, separation⟩) fun _ memory =>
       Link.ThroughMemory.map memory fun cpu =>
         finish cpu owner ⟨separate.room, separate.workspace, by rw [address]; exact frame, by omega⟩
           (by rw [address]; exact receipt)

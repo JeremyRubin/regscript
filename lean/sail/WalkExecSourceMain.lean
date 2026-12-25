@@ -41,7 +41,8 @@ theorem MainEntry.finishSources
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
       ResultPaths text domain s v caller pc a site workspace slots width dir
         (fun p => FreshSources domain v p dir (caller 11) program.length addr bytes.length
-          workspace slots width) m work answer := by
+          workspace slots width ∧
+            StreamApart (readLE m 8 (v 10+40)) length p (storageBytes dir)) m work answer := by
   let c := readLE m 4 (v 10+24)
   have initial : c = c.toUInt32.toNat := (UInt32.toNat_ofNat_of_lt' (read_fits m 4 _)).symm
   obtain ⟨a, writes, data, recorded, launch⟩ := run.launch input space apart decision parsed initial base

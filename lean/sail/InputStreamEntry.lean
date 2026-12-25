@@ -1,7 +1,10 @@
 import InputStreamSetup
+import InputSetupRun
+import InputSetupLinked
+import InputDebitRun
 
-/-! Enter the linked deque with the original stream pointer, exact
-  payload and a zero cursor on the authenticated, funded path. -/
+/-! A funded program reaches the deque with the original stream pointer,
+  exact payload and a zero cursor. Insufficient payment returns early. -/
 namespace RegScript.RV64.SailProof.Input
 
 noncomputable section
@@ -26,11 +29,13 @@ theorem PooledFrame.streamEntry {q : Nat}
     (pool : readLE m 8 (base+24) = q) (nonnull : q ≠ 0)
     (mapped : Mapped domain 4 q) (safe : q+4 ≤ base+64 ∨ base+424 ≤ q)
     (balance : readLE m 4 q = ticks.toNat)
-    (layout : Layout domain base p wire slots width program dataAddress rodata m)
-    (enough : Compute.entry program.length ≤ ticks.toNat) :
-    Link.ThroughFills text domain (fun back => ∃ t a, SetupWrites base a m ∧
-      Funded domain back r t a base p wire slots width xs.length 38 program ticks ∧
-      StreamView domain (dequeView t) a stream xs.length 0 xs) s := by
+    (layout : Layout domain base p wire slots width program dataAddress rodata m) :
+    Link.ThroughFills text domain (fun back =>
+      if Compute.entry program.length ≤ ticks.toNat then
+        ∃ t a, SetupWrites base a m ∧
+          Funded domain back r t a base p wire slots width xs.length 38 program ticks ∧
+          StreamView domain (dequeView t) a stream xs.length 0 xs
+      else Rejected domain back r) s := by
   have := input.apart
   have setup := input_setup.run verifier_image ready ram h.input fixed accepted
     declared arg programPtr workspace input.first.mapped input.first.room (by omega)
@@ -40,10 +45,14 @@ theorem PooledFrame.streamEntry {q : Nat}
   have frame := h.keep (fun k _ _ away => same k away) (h.retain fun k away => same k (by omega))
   rw [size] at fields
   have step := frame.charge hit held (count.trans size) loaded fields (layout.keep same.frame)
-  rw [if_pos enough] at step
-  rw [size] at eq
-  exact ⟨_, _, debitRAM.keep.trans same, step,
-    input.debit eq (step.input.machine.trans step.machine) step.counters⟩
+  split
+  · rename_i enough
+    rw [if_pos enough] at step
+    rw [size] at eq
+    exact ⟨_, _, debitRAM.keep.trans same, step,
+      input.debit eq (step.input.machine.trans step.machine) step.counters⟩
+  rename_i short
+  rwa [if_neg short] at step
 
 end
 

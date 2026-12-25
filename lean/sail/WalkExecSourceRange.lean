@@ -75,12 +75,13 @@ theorem MainEntry.sources
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
       ResultPaths text domain s v caller pc a site workspace slots width dir
         (fun p => FreshSources domain v p dir (caller 11) program.length addr bytes.length
-          workspace slots width) m work
+          workspace slots width ∧
+            StreamApart (readLE m 8 (v 10+40)) length p (storageBytes dir)) m work
         (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
           work.remaining.toNat) := by
   obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
   apply run.finishSources input space header apart decision parsed base counters outer inactive
-  intro back a owner lengths storage before regs _ banks live idle hash kept _ _ _ _
+  intro back a owner lengths storage before regs _ banks live idle hash kept _ _ _ _ _
   apply Link.ThroughMemory.done
   have reads : OperandReads text domain v a (fun _ => []) (initialBanks dir.banks) :=
     OperandReads.sources input.toDequeCaller space gap endPtr regs (banks (RangeWrites.refl v a).store)

@@ -1,3 +1,4 @@
+import InputStreamPayload
 import WalkExecAllFrames
 import WalkExecAllRange
 import WalkExecSourceMain
@@ -53,6 +54,19 @@ theorem Metadata.keep {e : Main} {a z : RAM} (h : Metadata e a)
   obtain ⟨mem, data, recorded, same⟩ := h.table defs ready
   exact ⟨mem, data, recorded, rows.trans same⟩
 
+/-- The unread suffix is recorded against the caller's original RAM.
+    CallerBytes transfers it to the current RAM on demand. -/
+structure LiveStream (e : Main) (cursor : Nat) (xs : Bytes) : Prop where
+  size : e.length = cursor + xs.length
+  nonnull : e.length ≠ 0 → readLE e.initial 8 (e.v 10+40) ≠ 0
+  room : readLE e.initial 8 (e.v 10+40) + e.length < 2^64
+  payload : StreamPayload e.domain e.initial (readLE e.initial 8 (e.v 10+40)+cursor) xs
+  safe : ∀ i, readLE e.initial 8 (e.v 10+40)+cursor ≤ i →
+    i < readLE e.initial 8 (e.v 10+40)+e.length →
+    CallerByte e.v e.workspace e.width i ∧
+      (i < bankBase e.workspace e.width e.owner ∨
+       bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i)
+
 structure Boundary (e : Main) (k : Scope) (pos : Nat) (wire : Bytes)
     (st : State) (s : Cpu) (a : RAM) (work : Work) (calls : UInt32) (cursor : Nat) : Prop where
   walk : AtRange e.text e.domain s e.v e.caller e.pc e.site e.start e.owner e.program
@@ -62,7 +76,7 @@ structure Boundary (e : Main) (k : Scope) (pos : Nat) (wire : Bytes)
   head : (k.reader e.dir pos wire).rest e.program = wire
   idle : Inactive e.v a k.ids
   stream : StreamCounters e.v a e.length cursor
-  remaining : e.length = cursor + st.stream.length
+  remaining : LiveStream e cursor st.stream
   words : ResultWords e.v e.initial e.budget st a
   kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial a
   metadata : Metadata e a
@@ -100,7 +114,7 @@ theorem Boundary.close (h : Boundary e (.root [] 0) pos [] st s a work calls cur
     intro i byte away
     have := byte.stack
     exact (writes i (by omega)).trans (h.kept i byte away)
-  have len := h.remaining
+  have len := h.remaining.size
   cases rest : st.stream with
   | nil =>
     rw [rest, List.length_nil, Nat.add_zero] at len
