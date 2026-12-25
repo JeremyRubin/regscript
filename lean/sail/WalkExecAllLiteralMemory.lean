@@ -97,16 +97,8 @@ theorem literalMemory
   refine ⟨first, changed, fun i h => (last.spills i h).trans
     ((same.stack entry i (by omega)).trans (first.spills i h)),
     readArgs state entry origin space changed ?_ ?_⟩
-  · -- The receipt depends only on the machine pointer, not the destination.
-    have visit : Writer e.v (put t 13 0) := by
-      refine ⟨⟨show t 2 ≤ e.v 2 by omega, target, rd, rfl⟩, ?_, Nat.le_of_eq sp.symm⟩
-      intro i
-      unfold put
-      split
-      · decide
-      exact call.fits i
-    apply ExecBudget.keep (m := receipt t m fee) _ (fun i lo _ => last.field entry i lo)
-    exact (state.budget.keep (fun i lo _ => first.field entry i lo)).receipt visit fee
+  · apply ExecBudget.keep (m := receipt t m fee) _ (fun i lo _ => last.field entry i lo)
+    exact (state.budget.keep (fun i lo _ => first.field entry i lo)).receipt target fee
   have bound : len < 2^64 := by
     have stop := state.driver.bounds.2
     have := state.driver.data.bytes.small

@@ -60,7 +60,7 @@ theorem ArgMemory.charged
   have := visit.machine
   have := space.input
   exact ⟨writes.registers visit entry space mem.fields,
-    writes.selection visit entry space.toRegisterSpace mem.selection, mem.budget.receipt visit next,
+    writes.selection visit entry space.toRegisterSpace mem.selection, mem.budget.receipt visit.machine next,
     mem.input.keep fun k loc => receipt_outside _ _ _ _ (by omega)⟩
 
 theorem ArgMemory.written {src : Nat}

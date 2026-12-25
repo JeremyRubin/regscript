@@ -75,13 +75,10 @@ theorem EffectCall.verifyMeter {next : Work}
     intro k apart
     unfold z receipt
     rw [call.machine, store_outside _ _ _ _ _ (by omega), store_outside _ _ _ _ _ (by omega)]
-  have := call.sp
-  have visit : Writer v t :=
-    ⟨⟨by omega, call.machine, call.reader, call.dst⟩, call.fits, by omega⟩
   have := state.rom.outside.2
   exact ⟨fun i sp pos fee => (same i fee).trans (writes i (by omega) pos),
     fun i h => (same.stack entry i (by omega)).trans (writes.spills i h),
-    same.driver entry state.driver state.outside, state.budget.receipt visit next,
+    same.driver entry state.driver state.outside, state.budget.receipt call.machine next,
     state.rom.keep (fun i lo hi => same i (by omega)), state.outside⟩
 
 theorem WalkCaller.verifyStatus {ok : Bool}

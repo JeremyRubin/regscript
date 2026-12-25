@@ -84,9 +84,9 @@ theorem ArgWrites.slot (writes : ArgWrites v w workspace width a m)
   rw [same]
 
 theorem ExecBudget.receipt (budget : ExecBudget v m work calls)
-    (visit : Writer v w) (next : Work) : ExecBudget v (WalkBatch.receipt w m next) next calls := by
+    (machine : w 10 = v 10) (next : Work) : ExecBudget v (WalkBatch.receipt w m next) next calls := by
   unfold WalkBatch.receipt
-  rw [visit.machine]
+  rw [machine]
   refine ⟨?_, read_store _ _ _ _ next.remaining.toNat_lt, ?_, ?_⟩
   · rw [read_disjoint _ _ _ _ _ _ (by omega)]
     exact read_store _ _ _ _ next.spent.toNat_lt
