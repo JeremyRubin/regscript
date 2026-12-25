@@ -1,6 +1,9 @@
 import WalkExecAllRelease
 import WalkExecAllHashBody
 import WalkExecAllChainBody
+import WalkExecAllSighashBody
+import VerifierExecSighashFlag
+import VerifierExecSighashCache
 import VerifierExecHashChainRead
 import VerifierExecHashChainFee
 import VerifierExecHashChainDispatch
@@ -51,7 +54,8 @@ theorem Setup.serviceSteps
     (resident : width = 520)
     (curve : CurveEffects svc.domain effects) (signature : SchnorrEffects svc.schnorr effects)
     (locks : TimelockEffects svc.context effects) (digest : HashEffects svc.context effects)
-    (chain : ChainEffects svc.context effects) :
+    (chain : ChainEffects svc.context effects)
+    (sighash : SighashEffects svc.context dir.starts.1 effects) :
     ServiceSteps (releaseMain domain v caller pc owner program dir workspace width length initial work)
       svc lengths storage effects defs := by
   obtain ⟨base,step⟩ := env.handlers (owner := owner) (dir := dir) (length := length)
@@ -67,6 +71,8 @@ theorem Setup.serviceSteps
         hash_rounds_layout, hash_rounds_code⟩ hash_select hash_chain_read
       ⟨segment_count, segment_layout, segment_charge, segment_select, segment_plural, segment_single⟩
       hash_chain_fee step installed chain family paid before initial ready
+  · intro installed
+    exact base.sighash sighash_flag_code sighash_cache_code digits_write_code step installed sighash
   · intro installed k pos b args rest family assigned framed st s a z budget calls cursor w paid
     have entered := paid.enterEffect base.control base.ctrl.entry base.space family assigned
     exact base.loadCurve policy_curve_read policy_curve_named policy_curve_explicit take_leaf

@@ -429,7 +429,7 @@ handles exhaustion before any funded handler proof is needed.
 | VERIFY, RES1, RES2 | [Complete local execution](WalkExecAllFlags.lean), including failed reads and short budgets. |
 | MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankStore.lean), missing operands and self-copies. |
 | MOVE to destination 15 | [Complete bank-zero push](WalkExecAllPushBody.lean), including a full queue, width mismatch and reads from the queue being extended. |
-| Base operations | The [11 linked routes](WalkExecAllBaseBodies.lean) reach the first operand branch or call. PATH and SIGHASH still need body proofs. |
+| Base operations | The [11 linked routes](WalkExecAllBaseBodies.lean) reach the first operand branch or call. Only PATH still needs a body proof. |
 | Constants | [Inline literals](WalkExecAllLiteralBody.lean) and [all seven string IDs](WalkExecAllStringBody.lean) reach every destination. The proof covers oversized literals, short budgets and failed pushes. |
 | NOT | [Read, charge and invert](WalkExecAllNot.lean) for every selector and destination. A missing operand or insufficient work fails. Policy kind `0x03` is an early SUCCESS marker. |
 | SIZE | [Write the length](WalkExecAllSize.lean) to any destination. Selector 15 reads the decoded program length. Other selectors must resolve an operand. Neither path charges for its bytes. |
@@ -441,6 +441,7 @@ handles exhaustion before any funded handler proof is needed.
 | MUL, MULADD | [Verify both product words](ExecProductCompute.lean) and [the ordered writes](WalkExecAllProductWrite.lean), including an aliased register, two pushes or a failed second push. |
 | SLICE and PROGRAM | [Both entry points](WalkExecAllSliceBodies.lean) cover all short and extended forms. Program reads use the decoded leaf. Scalar reads include zero padding and fields that cross a byte boundary. |
 | HASH | [Decode the width and count](WalkExecAllHashVectorRead.lean), limit input to 1,024 bytes and [check the digest call and write](WalkExecAllHashBody.lean). The host supplies SHA256. |
+| SIGHASH | [Charge 25 ticks, resolve the flag and select the site](WalkExecAllSighashBody.lean). A hit uses the existing digest. On a miss, [publish the cache bit](WalkExecAllSighashFetch.lean) only after a successful 32-byte reply. |
 | CHAIN | [Read the seed, start and prefix](WalkExecAllChainRead.lean), [check the shape and charge](WalkExecAllChainPay.lean), then [run the selected implementation](WalkExecAllChainRun.lean). An empty interval writes the original seed, even if a prefix selector popped its slot. |
 | JOIN | [Expand selectors](WalkExecAllSegmentDecode.lean), check the combined length and [write the concatenation](WalkExecAllJoinBody.lean). Both selector and span counts are limited to 64. |
 | JOIN_BITS | [Combine two unsigned words](WalkExecAllJoinBits.lean) with a shift from 0 to 64. Reject oversized inputs, overlapping bits or a value that cannot fit the requested width. |
@@ -457,14 +458,14 @@ handles exhaustion before any funded handler proof is needed.
 | LOADCURVE | [Service step](WalkExecAllCurve.lean) for the effect header `0x55`. A named ID installs width 32 or 66 and clears the descriptor. An explicit domain checks the fields, charges, calls out and retains the program span on success. |
 | BIP340SCHNORR | [Service step](WalkExecAllSchnorr.lean) through operand reads, length checks, pricing, the host call and the predicate write. A failed call rejects. A successful negative verdict writes false. |
 | ABS_HEIGHT, ABS_TIME, REL_BLOCKS, REL_TIME512 | [Read the selector and check the time bound](WalkExecAllTimelock.lean). The [amount decoder](ExecPolicyTimelockAmount.lean) accepts only minimal, nonnegative Script numbers of at most five bytes. The [mode check](ExecPolicyTimelockCheck.lean) uses the original transaction fields. |
-| Other ordinary operations | [Range replay](WalkExecAllOrdinaryCore.lean) still requires the [base bodies](WalkExecAllBaseBodies.lean) for PATH and SIGHASH. |
+| Other ordinary operations | [Range replay](WalkExecAllOrdinaryCore.lean) still requires the [PATH body](WalkExecAllBaseBodies.lean). |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
 
 [The service steps](WalkExecAllServiceRelease.lean) use the linked
 release image and the same host as `releaseServiceSteps` in the
 [public comparison](../CheckSailRelease.lean). [Setup](InputServiceFields.lean)
-establishes the default named curve and service table pointer. At every
+establishes the default named curve, empty digest cache and service table pointer. At every
 [instruction boundary](WalkExecAllState.lean), the physical curve must
 match the release state. Explicit descriptors stay outside the stack,
 machine, writable cells and both kinds of bank storage. LOADCURVE
@@ -478,6 +479,13 @@ storage paths keep this table intact. The [digest contract](Link/Digest.lean)
 requires a separate 32-byte output buffer and readable spans in
 descriptor order. On success the output must match the host's
 SHA256 result. On failure the buffer contents are unspecified.
+
+The [SIGHASH cache](WalkExecAllSighashCache.lean) tracks the site,
+a mask and seven 32-byte slots across all replayed instructions.
+Changing the site resets the mask. An invalid flag or an unfunded
+request fails before the host call at table offset 32. The linked
+code derives the position from the program reader, including the
+two bytes already consumed by this instruction.
 
 CHAIN reads the optional callback at byte 48. With a null pointer
 the [linked loop](ExecHashRoundsRun.lean) calls the digest at byte 40

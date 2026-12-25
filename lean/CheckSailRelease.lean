@@ -484,6 +484,19 @@ theorem releaseChain (host : ReleaseMachine.Host) (dir : ReleaseControl.Director
   simp only [CSource.ReleaseHashRounds.chain, guard, if_pos valid, ↓reduceIte, Bool.false_eq_true,
     BaseMode.chain_eq, bind, pure, Option.bind_some]
 
+open WalkBatch.Preflight.Replay in
+theorem releaseSighash (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    SighashEffects host.context dir.starts.1 ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b operand st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [operand] st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.sigHash false host ords.head? (dir.starts.1+pos) (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 13 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
+  rw [ReleaseMachine.ordinary, op]
+  exact SighashEffects.store host.context (dir.starts.1+pos) b operand st clean
+
 /-- The embedding supplies entry points. The context and the callback
     functions come from the same public input and interpreter host. -/
 structure ServicePCs where
@@ -517,6 +530,7 @@ theorem releaseServiceSteps {domain : Nat → Prop} {v caller : Registers}
     (owner := owner) (length := length) (lengths := lengths) (storage := storage)
     rfl (releaseCurve h dir) (releaseSchnorr h dir) (releaseTimelock h dir) (releaseHash h dir)
     (releaseChain h dir)
+    (releaseSighash h dir)
 
 open WalkBatch.Preflight.Replay in
 theorem releaseVerifyEqual (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
@@ -1589,6 +1603,7 @@ end
 #print axioms releaseJoin
 #print axioms releaseHash
 #print axioms releaseChain
+#print axioms releaseSighash
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes

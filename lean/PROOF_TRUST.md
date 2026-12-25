@@ -360,14 +360,16 @@ The following paths have proofs of execution for their stated inputs.
   attempted round. With a non-null slot, the host must implement
   the same function. Both paths check failure before updating the
   counters or writing the result.
-  The [remaining base handlers](sail/WalkExecAllBaseBodies.lean)
-  for PATH and SIGHASH and
+  [SIGHASH](sail/WalkExecAllSighashBody.lean) tracks the position,
+  presence mask and contents of all seven cache slots. On a miss the
+  callback at offset 32 supplies the digest for that position and flag.
+  The [PATH body](sail/WalkExecAllBaseBodies.lean) and
   [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
   uses the scanned arity and mask and checks the extra BATCH debit.
   The theorem does not yet establish execution of all opcodes.
 * [Service steps](sail/WalkExecAllServiceRelease.lean) cover the
-  digest, domain and signature callbacks at cell width 520. The
+  digest, chain, sighash, domain and signature callbacks at cell width 520. The
   [release comparison](CheckSailRelease.lean) supplies the same
   `host.context`, `host.domain` and `host.schnorr` as the interpreter. The caller
   supplies mapped table slots and external entry points. The
