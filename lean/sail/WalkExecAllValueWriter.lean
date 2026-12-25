@@ -4,7 +4,9 @@ import WalkExecAllConstant
 import WalkExecAllCells
 
 /-! The borrowed source for a value write must survive both the
-  writer's own spill frame and a possible bank length update. -/
+  writer's own spill frame and a possible bank length update.
+  A comparison can resume on a different CPU state between the
+  header debit and the writer call. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -24,9 +26,9 @@ def WriterSource (e : Main) (u : Registers) (p : Nat) (xs : Bytes) : Prop :=
 
 def ValueWriter (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (writer : Nat) :=
-  ∀ {k pos b} {args rest : Bytes} {st s a z work calls cursor w m pc u p xs cost},
+  ∀ {k pos b} {args rest : Bytes} {st start s a z work calls cursor w m pc u p xs cost},
     Paid e (invariant e (Cells e lengths storage)) k pos b (args ++ rest)
-      st s a z work calls cursor w →
+      st start a z work calls cursor w →
     WriteCall e s u m writer pc (b.toNat%16) p xs →
     ReadStep e.v m z →
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes

@@ -30,7 +30,7 @@ theorem ValueWriter.run
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (address : e.addr = 0x1b078) (width : e.width = 520) :
     ValueWriter e lengths storage effects defs writer := by
-  intro k pos b args rest st s a z work calls cursor w m pc u p xs cost
+  intro k pos b args rest st start s a z work calls cursor w m pc u p xs cost
     paid call read state sp source fits enough returned
   have image := control.driver.image
   by_cases small : b.toNat%16 < 15

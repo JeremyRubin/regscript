@@ -35,9 +35,9 @@ private theorem Cells.readStep (data : Cells e lengths storage st a)
   apply data.stored entry space arena read.range.store _ rfl data.clean
   exact data.regs.afterControl regs entry (depth := writerDepth) (by simp [workspaceSize]; omega) read.range
 
-theorem WriteCall.registerStep
+theorem WriteCall.registerStep {start : Cpu}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args ++ rest)
-      st s a z work calls cursor w)
+      st start a z work calls cursor w)
     (call : WriteCall e s u m writer pc (b.toNat%16) p xs)
     (read : ReadStep e.v m z)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length

@@ -19,9 +19,9 @@ variable {e : Main} {lengths storage pos cursor slots : Nat} {st : State} {k : S
   {l : BatchId.Site} {xs args rest : Bytes} {op : UInt8}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
-theorem Paid.pushBank
+theorem Paid.pushBank {start : Cpu}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos op (args ++ rest)
-      st s a z work calls cursor w)
+      st start a z work calls cursor w)
     (address : e.addr = 0x1b078)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (writerCode : PushOp.Code (loadLinked e.text 0) push)

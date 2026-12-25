@@ -17,9 +17,9 @@ variable {e : Main} {lengths storage pos cursor : Nat} {st : State} {k : Scope}
   {s : Cpu} {a m z r : RAM} {w u : Registers} {work : Work} {calls : UInt32}
   {policy pc take reader : Nat} {l : BatchId.Site} {wire : Bytes} {op : UInt8}
 
-theorem Paid.rejectPush
+theorem Paid.rejectPush {start : Cpu}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos op wire
-      st s a z work calls cursor w)
+      st start a z work calls cursor w)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (writes : RangeWrites e.v m a)
     (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2)
