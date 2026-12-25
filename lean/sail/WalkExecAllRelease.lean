@@ -57,6 +57,13 @@ import VerifierExecDigitsWrite
 import WalkExecAllVerifyEqual
 import VerifierExecVerifyEqualRead
 import VerifierExecVerifyEqualCompare
+import WalkExecAllJoinBody
+import VerifierExecJoin
+import VerifierExecSegmentEntry
+import VerifierExecSegmentCharge
+import VerifierExecSegmentSelect
+import VerifierExecSegmentPlural
+import VerifierExecSegmentSingle
 import WalkExecAllJoinBits
 import VerifierExecJoinBitsRead
 import VerifierExecJoinBitsWords
@@ -106,7 +113,7 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
   {services : ReleaseMachine.Host → ReleaseControl.Effects State} {host : ReleaseMachine.Host}
 
 /-- The remaining opcode bodies. Control flow, early exits, all MOVE
-    destinations, READ, ARG, LOAD32, LOADCOMPACT, slices, JOIN_BITS,
+    destinations, READ, ARG, LOAD32, LOADCOMPACT, slices, JOIN_BITS, JOIN,
     PACKCOMPACT, UNPACK, PACK, DIGITS, REDUCE, constants,
     boolean, byte and arithmetic operations, products, VERIFY, VERIFY_EQUAL,
     LOADCURVE, BIP340SCHNORR, timelocks and reserved effects are linked. -/
@@ -177,7 +184,7 @@ theorem Setup.core
     (size : SizeEffects effects program.length) (pair : PairEffects effects)
     (byteOps : ByteEffects effects) (arith : ArithEffects effects)
     (products : ProductEffects effects) (slices : SliceEffects program effects)
-    (joinBits : JoinBitsEffects effects) (digits : DigitsEffects effects)
+    (joinBits : JoinBitsEffects effects) (join : JoinEffects effects) (digits : DigitsEffects effects)
     (reads : ReadEffects effects) (arg : ArgEffects effects) (loads : LoadEffects effects)
     (conversions : PackEffects effects) (reduction : ReductionEffects effects)
     (equal : VerifyEqualEffects effects) :
@@ -203,7 +210,10 @@ theorem Setup.core
       env.input.nonnull, env.programLength, slices, step⟩
   refine ⟨?_, ⟨base.read read_stream_code digits_write_code step reads,
     base.joinBits join_bits_read join_bits_words join_bits_shift_code
-    write_uint_code step joinBits, base.digits ⟨digits_read_code, digits_charge_code, digits_bits_code,
+      write_uint_code step joinBits,
+    base.join (start := 4734) ⟨segment_count, segment_layout, segment_charge, segment_select,
+      segment_plural, segment_single⟩ join_code digits_write_code step join,
+    base.digits ⟨digits_read_code, digits_charge_code, digits_bits_code,
     digits_write_code⟩ step digits,
     base.reduction ⟨reduction_read, reduction_table, reduction_loop_code, reduction_write_code,
       digits_write_code⟩ step reduction,
@@ -313,7 +323,7 @@ theorem Remaining.handlers
     (size : SizeEffects effects program.length) (pair : PairEffects effects)
     (byteOps : ByteEffects effects) (arith : ArithEffects effects)
     (products : ProductEffects effects) (slices : SliceEffects program effects)
-    (joinBits : JoinBitsEffects effects) (digits : DigitsEffects effects)
+    (joinBits : JoinBitsEffects effects) (join : JoinEffects effects) (digits : DigitsEffects effects)
     (reads : ReadEffects effects) (arg : ArgEffects effects) (loads : LoadEffects effects)
     (conversions : PackEffects effects) (reduction : ReductionEffects effects)
     (equal : VerifyEqualEffects effects)
@@ -332,7 +342,7 @@ theorem Remaining.handlers
     Cells.control entry env.arena env.gap env.endPtr env.stack
   obtain ⟨core, base, sliceBodies⟩ := env.core (owner := owner) (length := length) (defs := defs)
     (lengths := lengths) (storage := storage) (dir := dir)
-    resident meter copy push constants negate size pair byteOps arith products slices joinBits digits reads arg loads
+    resident meter copy push constants negate size pair byteOps arith products slices joinBits join digits reads arg loads
     conversions reduction equal
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
   · exact fun read => core.step (bodies.base.other base sliceBodies releaseBaseLinks
@@ -371,6 +381,7 @@ theorem BodyProofs.sources
     (products : ProductEffects ((services {host with program}).located dir))
     (slices : SliceEffects program ((services {host with program}).located dir))
     (joinBits : JoinBitsEffects ((services {host with program}).located dir))
+    (join : JoinEffects ((services {host with program}).located dir))
     (digits : DigitsEffects ((services {host with program}).located dir))
     (reads : ReadEffects ((services {host with program}).located dir))
     (arg : ArgEffects ((services {host with program}).located dir))
@@ -395,7 +406,7 @@ theorem BodyProofs.sources
     view room safe separate curve services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready _ plan protectedBytes
   exact Remaining.handlers env resident decision parsed ready meter copy push constants negate size pair
-    byteOps arith products slices joinBits digits reads arg loads
+    byteOps arith products slices joinBits join digits reads arg loads
     conversions reduction equal (steps owner lengths storage defs) (installed owner storage plan protectedBytes)
     (bodies env length owner lengths storage defs ready)
 

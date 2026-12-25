@@ -429,7 +429,7 @@ handles exhaustion before any funded handler proof is needed.
 | VERIFY, RES1, RES2 | [Complete local execution](WalkExecAllFlags.lean), including failed reads and short budgets. |
 | MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankStore.lean), missing operands and self-copies. |
 | MOVE to destination 15 | [Complete bank-zero push](WalkExecAllPushBody.lean), including a full queue, width mismatch and reads from the queue being extended. |
-| Base operations | The [11 linked routes](WalkExecAllBaseBodies.lean) reach the first operand branch or call. Five bodies remain open at this layer, covering HASH, JOIN, PATH, SIGHASH and CHAIN. |
+| Base operations | The [11 linked routes](WalkExecAllBaseBodies.lean) reach the first operand branch or call. Four bodies remain open at this layer, covering HASH, PATH, SIGHASH and CHAIN. |
 | Constants | [Inline literals](WalkExecAllLiteralBody.lean) and [all seven string IDs](WalkExecAllStringBody.lean) reach every destination. The proof covers oversized literals, short budgets and failed pushes. |
 | NOT | [Read, charge and invert](WalkExecAllNot.lean) for every selector and destination. A missing operand or insufficient work fails. Policy kind `0x03` is an early SUCCESS marker. |
 | SIZE | [Write the length](WalkExecAllSize.lean) to any destination. Selector 15 reads the decoded program length. Other selectors must resolve an operand. Neither path charges for its bytes. |
@@ -440,6 +440,7 @@ handles exhaustion before any funded handler proof is needed.
 | ADD, SUB, NUMEQUAL, LT | [Read two numbers](ExecPolicyArithOperands.lean), check widths, then [write the eight-byte result](WalkExecAllArith.lean) to any destination. The header covers the charge. |
 | MUL, MULADD | [Verify both product words](ExecProductCompute.lean) and [the ordered writes](WalkExecAllProductWrite.lean), including an aliased register, two pushes or a failed second push. |
 | SLICE and PROGRAM | [Both entry points](WalkExecAllSliceBodies.lean) cover all short and extended forms. Program reads use the decoded leaf. Scalar reads include zero padding and fields that cross a byte boundary. |
+| JOIN | [Expand selectors](WalkExecAllSegmentDecode.lean), check the combined length and [write the concatenation](WalkExecAllJoinBody.lean). Both selector and span counts are limited to 64. |
 | JOIN_BITS | [Combine two unsigned words](WalkExecAllJoinBits.lean) with a shift from 0 to 64. Reject oversized inputs, overlapping bits or a value that cannot fit the requested width. |
 | DIGITS | [Decode and extract](WalkExecAllDigitsBody.lean) 1 to 64 fields of 1 to 8 bits. Each result occupies one byte. The charge is the number of fields. |
 | REDUCE | [Run all six modes](WalkExecAllReduction.lean) with a pivot byte or a second vector. Reject unequal lengths or a result too large for the requested width. |
@@ -454,7 +455,7 @@ handles exhaustion before any funded handler proof is needed.
 | LOADCURVE | [Service step](WalkExecAllCurve.lean) for the effect header `0x55`. A named ID installs width 32 or 66 and clears the descriptor. An explicit domain checks the fields, charges, calls out and retains the program span on success. |
 | BIP340SCHNORR | [Service step](WalkExecAllSchnorr.lean) through operand reads, length checks, pricing, the host call and the predicate write. A failed call rejects. A successful negative verdict writes false. |
 | ABS_HEIGHT, ABS_TIME, REL_BLOCKS, REL_TIME512 | [Read the selector and check the time bound](WalkExecAllTimelock.lean). The [amount decoder](ExecPolicyTimelockAmount.lean) accepts only minimal, nonnegative Script numbers of at most five bytes. The [mode check](ExecPolicyTimelockCheck.lean) uses the original transaction fields. |
-| Other ordinary operations | [Range replay](WalkExecAllOrdinaryCore.lean) still requires the five [base bodies](WalkExecAllBaseBodies.lean) for HASH, JOIN, PATH, SIGHASH and CHAIN. |
+| Other ordinary operations | [Range replay](WalkExecAllOrdinaryCore.lean) still requires the four [base bodies](WalkExecAllBaseBodies.lean) for HASH, PATH, SIGHASH and CHAIN. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
 
@@ -534,6 +535,16 @@ requires a zero high word. The [integer writer](ExecWriteUint.lean)
 emits one to eight bytes in big-endian order, rejecting a value that
 would lose high bits. Its 16-byte stack frame accounts for the extra
 space below the base switch.
+
+[JOIN](WalkExecAllJoinBody.lean) charges for the encoded selector
+count, then for the expanded span count, then for the output length.
+A selector can [pop several values](WalkExecAllSegmentAppend.lean)
+from bank zero. The [loop invariant](WalkExecAllSegmentState.lean)
+keeps earlier spans readable even if their bank slots are no longer
+live. Later selectors use the new bank size. The
+[return proof](WalkExecAllJoinReturn.lean) transfers that table to
+the copy loop before any destination write can reuse a source slot.
+The empty list produces an empty value.
 
 [DIGITS](WalkExecAllDigits.lean) checks the final bit position before
 charging. The [loop](ExecDigitsBits.lean) starts field `i` at

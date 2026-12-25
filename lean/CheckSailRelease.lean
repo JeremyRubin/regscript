@@ -2,6 +2,7 @@ import RegScript.CSourceReleaseBody
 import RegScript.Nano.Values.SpecialString
 import RegScript.Nano.Values.SliceSource
 import WalkExecAllConstantModel
+import WalkExecAllJoinModel
 import WalkExecAllPairModel
 import WalkExecAllTimelockModel
 import WalkExecAllByteModel
@@ -319,6 +320,20 @@ theorem releaseArith (host : ReleaseMachine.Host) (dir : ReleaseControl.Director
     if_pos (show (ReleaseMachine.family b).val = 11 from family)]
   have store := ArithEffects.store ords b kind l r st clean
   rcases simple with rfl | rfl | rfl | rfl <;> exact store
+
+open WalkBatch.Preflight.Replay in
+theorem releaseJoin (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    JoinEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b count tags st family width clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b (count::tags) st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.baseTarget false host ords.head? (dir.starts.1+pos) (b.toNat%16)
+        (.helper .join) := by
+    have fam : (ReleaseMachine.family b).val = 6 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire]
+  rw [ReleaseMachine.ordinary, op]
+  exact JoinEffects.store ords.head? b count tags st width clean
 
 open WalkBatch.Preflight.Replay in
 theorem releaseJoinBits (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
@@ -746,7 +761,7 @@ theorem release_sources {ports : Option ServicePCs} {user table baseAddr : Nat}
       view streamRoom streamSafe streamWork fields.curve meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
       (releaseNot _ _) (releaseSize {host with program} dir) (releasePair _ _)
       (releaseBytes _ _) (releaseArith _ _) (releaseProduct _ _)
-      (releaseSlice {host with program} dir) (releaseJoinBits _ _) (releaseDigits _ _)
+      (releaseSlice {host with program} dir) (releaseJoinBits _ _) (releaseJoin _ _) (releaseDigits _ _)
       (releaseRead _ _) (releaseArg _ _) (releaseLoad _ _) (releasePack _ _)
       (releaseReduction _ _) (releaseVerifyEqual _ _) ?_ ?_ (bodies host))
   · intro owner lengths storage defs
@@ -1532,6 +1547,7 @@ end
 #print axioms releaseReduction
 #print axioms releaseVerifyEqual
 #print axioms releaseJoinBits
+#print axioms releaseJoin
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes

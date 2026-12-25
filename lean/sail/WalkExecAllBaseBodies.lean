@@ -97,7 +97,6 @@ def BaseBody (e : Main) (data : Payload) (effects : ReleaseControl.Effects State
 structure BaseBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (sites : BaseSites) : Prop where
   hash : BaseBody e data effects defs sites 1
-  join : BaseBody e data effects defs sites 6
   path : BaseBody e data effects defs sites 7
   sighash : BaseBody e data effects defs sites 13
   chain : BaseBody e data effects defs sites 14
@@ -106,6 +105,7 @@ structure LinkedBase (e : Main) (data : Payload) (effects : ReleaseControl.Effec
     (defs : List Routine) (sites : BaseSites) : Prop where
   read : BaseBody e data effects defs sites 0
   joinBits : BaseBody e data effects defs sites 4
+  join : BaseBody e data effects defs sites 6
   digits : BaseBody e data effects defs sites 9
   reduction : BaseBody e data effects defs sites 10
   equal : BaseBody e data effects defs sites 12
@@ -124,7 +124,7 @@ theorem BaseBodies.step (bodies : BaseBodies e data effects defs sites)
   · exact bodies.hash eq route paid kept h ready
   · exact short eq route paid kept h ready
   · exact known.joinBits eq route paid kept h ready
-  · exact bodies.join eq route paid kept h ready
+  · exact known.join eq route paid kept h ready
   · exact bodies.path eq route paid kept h ready
   · exact known.digits eq route paid kept h ready
   · exact known.reduction eq route paid kept h ready

@@ -320,6 +320,13 @@ The following paths have proofs of execution for their stated inputs.
   checks both inputs against the shift, including the case of 64.
   The [integer writer](sail/ExecWriteUint.lean) checks the final width
   and passes the exact big-endian result to the cell writer.
+  [JOIN](sail/WalkExecAllJoinBody.lean) reads the count and proves
+  [both segment fees](sail/WalkExecAllSegmentDecode.lean) for every
+  scanned selector list. A plural selector pops a suffix from bank
+  zero. The [loop invariant](sail/WalkExecAllSegmentLoop.lean) keeps
+  those bytes readable while later selectors see the shorter bank.
+  The [copy and write proof](sail/WalkExecAllJoin.lean) checks the
+  combined length and charges for the output before writing it.
   [DIGITS](sail/WalkExecAllDigitsBody.lean) resolves the packed selector
   and charges for the field count. The [extraction loop](sail/ExecDigitsBits.lean)
   covers all widths and alignments, including a final field ending
@@ -341,8 +348,8 @@ The following paths have proofs of execution for their stated inputs.
   The caller supplies the low 32 bits of the version, lock time and
   sequence in the verifier table. The [linked comparisons](sail/ExecPolicyTimelockCheck.lean)
   check the absolute threshold or the relative delay and clock bit.
-  The [five remaining base handlers](sail/WalkExecAllBaseBodies.lean)
-  for HASH, JOIN, PATH, SIGHASH and CHAIN and
+  The [four remaining base handlers](sail/WalkExecAllBaseBodies.lean)
+  for HASH, PATH, SIGHASH and CHAIN and
   [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
   uses the scanned arity and mask and checks the extra BATCH debit.
