@@ -51,6 +51,34 @@ private theorem LiveStream.drop {n : Nat} (live : LiveStream e cursor xs)
   refine ⟨by rw [live.size, List.length_drop]; omega, live.nonnull, live.room, tail, ?_⟩
   exact fun i lo hi => live.safe i (by omega) hi
 
+/-- On success only the local result and Machine.stream.pos may
+    change after charging. First separate the stack stores, then
+    transport the live memory and writer state across the cursor. -/
+theorem WriteState.consume {n : Nat}
+    (ready : WriteState e lengths storage k pos rest st m work calls cursor)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (origin : e.addr = 0x1b078) (ok : n ≤ st.stream.length)
+    (outside : ∀ i, (i < e.v 2-writerDepth ∨ e.v 2 ≤ i) →
+      (i < e.v 10+56 ∨ e.v 10+64 ≤ i) → z i = m i)
+    (advanced : readLE z 8 (e.v 10+56) = cursor+n) :
+    WriteState e lengths storage k pos rest {st with stream := st.stream.drop n}
+      z work calls (cursor+n) := by
+  let localRAM : RAM := fun i => if i < e.v 10+56 ∨ e.v 10+64 ≤ i then z i else m i
+  have current := ready.scratch (z := localRAM) entry space arena origin (by
+    intro i area
+    unfold localRAM
+    split
+    · exact outside i area (by assumption)
+    rfl)
+  have same : CursorWrites e.v z localRAM := fun _ away => (if_pos away).symm
+  obtain ⟨frames, idle⟩ := same.live entry current.frames current.idle
+  exact ⟨same.executed entry current.state, frames, current.root, current.head, idle,
+    same.stream current.stream advanced, current.remaining.drop ok, current.bound,
+    same.words current.words _, same.kept current.kept, same.metadata entry current.metadata,
+    current.backed, same.cells entry arena current.cells _⟩
+
 variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
 
 include handler
@@ -60,29 +88,13 @@ theorem BaseHandler.consume
     (abi : BaseArgs e.v t e.start b) {p n : Nat} (ok : n ≤ st.stream.length) :
     WriteState e lengths storage k pos rest {st with stream := st.stream.drop n}
       (BaseOp.ReadStream.after t m p cursor n st.stream.length) work calls (cursor+n) := by
-  let z := BaseOp.ReadStream.after t m p cursor n st.stream.length
-  let localRAM : RAM := fun i => if i < e.v 10+56 ∨ e.v 10+64 ≤ i then z i else m i
-  have entry := handler.ctrl.entry
   have := abi.machine
   have := abi.sp
   have := handler.space.room
-  have current := ready.scratch (z := localRAM) entry handler.space handler.arena handler.origin
-    (by
-      intro i area
-      unfold localRAM
-      split
-      · rename_i away
-        exact BaseOp.ReadStream.outside i (by unfold BaseOp.base; omega) (by omega)
-      rfl)
-  have same : CursorWrites e.v z localRAM := fun _ away => (if_pos away).symm
-  have advanced : readLE z 8 (e.v 10+56) = cursor+n := by
-    rw [← abi.machine]
-    exact BaseOp.ReadStream.cursor (by rw [abi.machine, ready.stream.size, ready.remaining.size]) ok
-  obtain ⟨frames, idle⟩ := same.live entry current.frames current.idle
-  exact ⟨same.executed entry current.state, frames, current.root, current.head, idle,
-    same.stream current.stream advanced, current.remaining.drop ok, current.bound,
-    same.words current.words _, same.kept current.kept, same.metadata entry current.metadata,
-    current.backed, same.cells entry handler.arena current.cells _⟩
+  refine ready.consume handler.ctrl.entry handler.space handler.arena handler.origin ok ?_ ?_
+  · exact fun i area away => BaseOp.ReadStream.outside i (by unfold BaseOp.base; omega) (by omega)
+  rw [← abi.machine]
+  exact BaseOp.ReadStream.cursor (by rw [abi.machine, ready.stream.size, ready.remaining.size]) ok
 
 end
 
