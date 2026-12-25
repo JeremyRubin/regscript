@@ -50,7 +50,7 @@ theorem VerifyCode.balance (code : VerifyCode (loadLinked text 0) policy operand
   rw [show costRegs rv w n work.remaining.toNat 12 = VM.units n from unitsEq]
   split <;> exact Link.Reaches.tail _ _ _ _
 
-private theorem addPrice (x : UInt32) (small : n < 2^32) :
+theorem addPrice (x : UInt32) (small : n < 2^32) :
     rv.low (rv.plus (rv.signed 32 x.toNat) n) = (x+n.toUInt32).toNat := by
   have := x.toNat_lt
   have cast : n.toUInt32.toNat = n := UInt32.toNat_ofNat_of_lt' small
