@@ -1142,8 +1142,9 @@ theorem SupportedMain.ofNoRoutines {pc : ServicePCs} {program : List UInt8} {tic
   intro dir live
   refine ⟨rfl, ?_⟩
   intro host domain v caller pc workspace slots initial env length owner lengths storage defs ready
-    k pos b id arity bs args next atom rest st s a z work calls cursor w lookup
-  simp [ReleaseControl.arities, empty dir live] at lookup
+    e svc steps installed k pos b id arity bs args next atom rest st s a z work calls cursor w lookup
+  have none : e.dir.arities = [] := empty dir live
+  simp [ReleaseControl.arities, none] at lookup
 
 /-- Compare the real pooled entry, including its receipt construction.
     Authentication and workspace finalization are the observed outcomes.

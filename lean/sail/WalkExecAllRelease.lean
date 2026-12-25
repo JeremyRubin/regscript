@@ -373,7 +373,7 @@ theorem CallBody.handlers
       length initial work) svc lengths storage effects defs)
     (installed : InstalledServices (releaseMain domain v caller pc owner program dir workspace width
       length initial work) svc)
-    (calls : CallBody (releaseMain domain v caller pc owner program dir workspace width
+    (calls : CallBody svc (releaseMain domain v caller pc owner program dir workspace width
       length initial work) lengths storage effects defs batchId) :
     (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
       svc effects defs stream fee lengths storage := by
@@ -399,8 +399,9 @@ def CallProofs (width : Nat) (program : Bytes) (work : Work) (dir : ReleaseContr
   ∀ {domain v caller pc workspace slots initial},
     Setup domain v caller pc program workspace slots width initial work →
     ∀ length owner lengths storage defs, definitionsUsing frame dir = some (.ready defs) →
-      CallBody (releaseMain domain v caller pc owner program dir workspace width length initial work)
-        lengths storage effects defs batchId
+      let e := releaseMain domain v caller pc owner program dir workspace width length initial work
+      ∀ {svc}, ServiceSteps e svc lengths storage effects defs → InstalledServices e svc →
+        CallBody svc e lengths storage effects defs batchId
 
 theorem CallProofs.sources
     (env : Setup domain v caller pc program workspace slots width initial work)
@@ -453,7 +454,8 @@ theorem CallProofs.sources
   exact CallBody.handlers env resident decision parsed ready meter copy push constants negate size pair
     byteOps arith products slices joinBits join digits reads arg loads
     conversions reduction equal banks (steps owner lengths storage defs) (installed owner storage plan protectedBytes)
-    (calls env length owner lengths storage defs ready)
+    (calls env length owner lengths storage defs ready (steps owner lengths storage defs)
+      (installed owner storage plan protectedBytes))
 
 end
 

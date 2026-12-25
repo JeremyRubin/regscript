@@ -30,7 +30,7 @@ structure Atoms (svc : Link.Services) (e : Main) (data : Payload) (effects : Rel
       (e.live (invariant e data) k (pos+1+args.length) rest)
   special : ∀ {k : Scope} {pos b tail atom rest loops},
     frame e.dir none loops b tail = some (.special atom rest) →
-    PaidStep e (invariant e data) effects defs k pos b tail
+    ServicePaidStep svc e (invariant e data) effects defs k pos b tail
       (fun u => runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos u atom)
       (e.live (invariant e data) k (pos+1+tail.length-rest.length) rest)
 

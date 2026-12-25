@@ -15,7 +15,7 @@ open ReleaseBatch ReleaseControl
 
 open Verifier BatchId CSource.Charge Native.Execute
 
-variable {e : Main} {k : Scope} {pos cursor fee : Nat} {b id arity kind : UInt8}
+variable {svc : Link.Services} {e : Main} {k : Scope} {pos cursor fee : Nat} {b id arity kind : UInt8}
   {bs next rest : Bytes} {s : Cpu} {a z : RAM} {w : Registers} {work : Work} {calls : UInt32}
   {st : State} {inv : DataInvariant} {effects : ReleaseControl.Effects State} {defs : List Routine}
   {l : Site} {policy take reader byte slice product bank : Nat} {atom : ReleaseControl.Atom}
@@ -31,7 +31,7 @@ abbrev CellStep (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Eff
     (runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos (dispatchState st) atom)
     (e.live inv k (pos+1+tail.length-rest.length) rest)
 
-def CallBody (e : Main) (lengths storage : Nat)
+def CallBody (svc : Link.Services) (e : Main) (lengths storage : Nat)
     (effects : ReleaseControl.Effects State) (defs : List Routine) (l : Site) : Prop :=
   ∀ {k pos b id arity bs args next atom rest st s a z work calls cursor w},
     (arities e.dir)[UInt8.toNat id]? = some arity →
@@ -40,7 +40,10 @@ def CallBody (e : Main) (lengths storage : Nat)
     Paid e (invariant e (Cells e lengths storage)) k pos b (id::bs) st s a z work calls cursor w →
     (b = 0x5d → (dispatchState st).remaining ≠ 0) →
     Arguments e l defs k pos b id arity bs (dispatchState st) s a (Batch.unitCost work) (calls+1) →
-    CellStep e lengths storage effects defs k pos (id::bs) rest atom st s
+    let inv := invariant e (Cells e lengths storage)
+    ServiceRun svc (e.model inv effects defs) s
+      (runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos (dispatchState st) atom)
+      (e.live inv k (pos+1+(id::bs).length-rest.length) rest)
 
 def BankBody (e : Main) (lengths storage : Nat)
     (effects : ReleaseControl.Effects State) (defs : List Routine) (bankPC : Nat) : Prop :=
@@ -54,7 +57,7 @@ def BankBody (e : Main) (lengths storage : Nat)
     CellStep e lengths storage effects defs k pos (kind::bs) rest
       (.bank (b.toNat%16) kind.toNat id age) st s
 
-theorem CallBody.step (call : CallBody e lengths storage effects defs l)
+theorem CallBody.step (call : CallBody svc e lengths storage effects defs l)
     (banks : BankBody e lengths storage effects defs bank)
     (address : e.addr = 0x1b078)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
@@ -69,7 +72,7 @@ theorem CallBody.step (call : CallBody e lengths storage effects defs l)
     (ready : definitionsUsing frame e.dir = some (.ready defs))
     (meter : UnitDispatch effects)
     (read : frame e.dir none loops b tail = some (.special atom rest)) :
-    PaidStep e (invariant e (Cells e lengths storage)) effects defs k pos b tail
+    ServicePaidStep svc e (invariant e (Cells e lengths storage)) effects defs k pos b tail
       (fun u => runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos u atom)
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+tail.length-rest.length) rest) := by
   cases decodeSpecial read with
@@ -82,14 +85,14 @@ theorem CallBody.step (call : CallBody e lengths storage effects defs l)
       have fail := after.reject (defs := defs) (k := k) (pos := pos) (st := dispatchState st)
         meter (by simp [invokeRecord, recordArgs, short])
       simp only [fail]
-      exact Link.ThroughMemory.done run
+      exact Link.ThroughServices.done run
     rename_i enough
     exact call lookup args after paid (fun batch depleted => enough ⟨batch, depleted⟩) run
   | bank family dst range operand =>
     intro st s a z work calls cursor w paid
     obtain ⟨m, writes, hit⟩ := paid.enterPacked address packed entry space family
       (bankRoute range) (by decide) (fun _ => dst)
-    exact banks family dst range operand paid writes hit
+    exact (banks family dst range operand paid writes hit).services
 
 end
 

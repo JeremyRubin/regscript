@@ -36,17 +36,14 @@ theorem Dispatch.ordinary (d : Dispatch e effects)
 
 theorem Dispatch.special (d : Dispatch e effects)
     (read : frame e.dir none loops b tail = some (.special atom rest))
-    (step : PaidStep e inv effects defs k pos b tail
+    (step : ServicePaidStep svc e inv effects defs k pos b tail
       (fun u => runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos u atom)
       (e.live inv k (pos+1+tail.length-rest.length) rest))
     (live : e.live inv k pos (b::tail) st s) :
     ServiceRun svc (e.model inv effects defs) s
       (execInstr effects (ReleaseControl.invoke effects defs) k.ids k.ifs st (.atom pos atom))
       (e.live inv k (pos+1+tail.length-rest.length) rest) :=
-  ServicePaidStep.dispatch (svc := svc) (defs := defs)
-    (action := fun u => runAtom effects (ReleaseControl.invoke effects defs) k.ids k.ifs pos u atom)
-    (post := e.live inv k (pos+1+tail.length-rest.length) rest)
-    (fun paid => (step paid).services) d.headers d.finish d.entry d.meter read (by simp) live
+  step.dispatch d.headers d.finish d.entry d.meter read (by simp) live
 
 def choose (effects : ReleaseControl.Effects State) (k : Scope) (cond : UInt8)
     (st : State) : Option (Bool × State) := do
