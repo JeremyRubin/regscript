@@ -22,6 +22,21 @@ theorem ServiceRun.reject {α : Type} {next : α → Cpu → Prop} {model : Mode
     (failed : model.failed s) : ServiceRun svc model s (none : Option α) next :=
   Link.ThroughServices.done failed
 
+variable {m : Model} {α β : Type} {out : Option α} {x : α}
+  {p : α → Cpu → Prop} {q : β → Cpu → Prop}
+
+theorem ServiceRun.done (ready : p x s) : ServiceRun svc m s (some x) p :=
+  Link.ThroughServices.done ready
+
+theorem ServiceRun.bind {next : α → Option β} (run : ServiceRun svc m s out p)
+    (resume : ∀ {x t}, p x t → ServiceRun svc m t (next x) q) :
+    ServiceRun svc m s (out.bind next) q := by
+  apply Link.ThroughServices.bind run
+  intro t live
+  cases out with
+  | none => exact Link.ThroughServices.done live
+  | some a => exact resume (x := a) live
+
 run_cmd auditExecution (allowPlatform := true)
 
 end RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
