@@ -1,6 +1,7 @@
 import RegScript.CSourceReleaseBody
 import RegScript.Nano.Values.SpecialString
 import WalkExecAllConstantModel
+import WalkExecAllPairModel
 import InputDelivery
 import InputWitnessRun
 import InputPrefixReject
@@ -280,6 +281,16 @@ theorem releaseSize (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory
   rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
     if_pos (show (ReleaseMachine.family b).val = 11 from family)]
   exact SizeEffects.store host.program.length ords b sel st clean
+
+open WalkBatch.Preflight.Replay in
+theorem releasePair (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    PairEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos b kind l r st family pair clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [kind,l,r] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  have store := PairEffects.store ords b kind l r st clean
+  rcases pair with rfl | rfl | rfl <;> exact store
 
 theorem releasePush (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     WalkBatch.Preflight.Replay.PushEffects ((ReleaseInterpreter.effects host).located dir) := by
@@ -1181,6 +1192,7 @@ end
 #print axioms releaseConstant
 #print axioms releaseNot
 #print axioms releaseSize
+#print axioms releasePair
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes
