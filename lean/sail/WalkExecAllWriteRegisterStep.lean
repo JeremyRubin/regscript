@@ -23,7 +23,7 @@ theorem WriterSource.outside (source : WriterSource e u p xs)
     (address : e.addr = 0x1b078)
     (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2) (live : xs.length ≠ 0) :
     p+xs.length ≤ u 2-64 ∨ u 2 ≤ p := by
-  rcases source live with frame | rom | wire | stream | ⟨rom, _, _, _, _, cells, pointer⟩
+  rcases source live with frame | rom | wire | stream | digest | ⟨rom, _, _, _, _, cells, pointer⟩
   · omega
   · have := space.rom
     omega
@@ -32,6 +32,10 @@ theorem WriterSource.outside (source : WriterSource e u p xs)
   · apply Decidable.byContradiction
     intro overlap
     have := (stream (max p (u 2-64)) (by omega) (by omega)).1.stack
+    omega
+  · have := entry.machine
+    have := entry.top
+    have := entry.high
     omega
   have := pointer.outsideFrame cells entry space rom
   omega

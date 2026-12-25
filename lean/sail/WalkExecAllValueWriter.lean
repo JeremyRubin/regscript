@@ -26,9 +26,17 @@ def WriterSource (e : Main) (u : Registers) (p : Nat) (xs : Bytes) : Prop :=
     (∀ i, p ≤ i → i < p+xs.length → CallerByte e.v e.workspace e.width i ∧
       (i < bankBase e.workspace e.width e.owner ∨
         bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i)) ∨
+    (e.v 10+101 ≤ p ∧ p+xs.length ≤ e.v 10+325) ∨
     (0x1b3cc ≤ 0x1b078+e.bytes.length ∧
       ∃ lengths storage st a, Cells e lengths storage st a ∧
         SourcePointer e a lengths storage st xs p)
+
+theorem WriterSource.sighash {e : Main} {u : Registers} (i : Fin 7) (d : CSource.Sighash.Digest) :
+    WriterSource e u (SighashCache.slot e.v i) d.val := by
+  intro _
+  refine .inr (.inr (.inr (.inr (.inl ?_))))
+  rw [d.property]
+  exact SighashCache.slot.bounds e.v i
 
 /-- The reference can predate segment pops. The later write call
     independently supplies a borrow of the same bytes in current RAM. -/
@@ -36,7 +44,7 @@ theorem SourcePointer.writerSource {e : Main} {u : Registers} {p lengths storage
     {xs : Bytes} {st : State} {a : RAM} (pointer : SourcePointer e a lengths storage st xs p)
     (cells : Cells e lengths storage st a) (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length) :
     WriterSource e u p xs :=
-  fun _ => .inr (.inr (.inr (.inr ⟨rom, lengths, storage, st, a, cells, pointer⟩)))
+  fun _ => .inr (.inr (.inr (.inr (.inr ⟨rom, lengths, storage, st, a, cells, pointer⟩))))
 
 def ValueWriter (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (writer : Nat) :=
