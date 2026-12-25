@@ -1,10 +1,11 @@
+import InputServiceFields
 import InputStreamSetup
 import InputSetupRun
 import InputSetupLinked
 import InputDebitRun
 
-/-! A funded program reaches the deque with the original stream pointer,
-  exact payload and a zero cursor. Insufficient payment returns early. -/
+/-! A funded program reaches the deque with the original stream and
+  callback table, a zero cursor and the default named curve. -/
 namespace RegScript.RV64.SailProof.Input
 
 noncomputable section
@@ -34,7 +35,8 @@ theorem PooledFrame.streamEntry {q : Nat}
       if Compute.entry program.length ≤ ticks.toNat then
         ∃ t a, SetupWrites base a m ∧
           Funded domain back r t a base p wire slots width xs.length 38 program ticks ∧
-          StreamView domain (dequeView t) a stream xs.length 0 xs
+          StreamView domain (dequeView t) a stream xs.length 0 xs ∧
+          ServiceFields domain (dequeView t) a (w 20)
       else Rejected domain back r) s := by
   have := input.apart
   have setup := input_setup.run verifier_image ready ram h.input fixed accepted
@@ -49,8 +51,14 @@ theorem PooledFrame.streamEntry {q : Nat}
   · rename_i enough
     rw [if_pos enough] at step
     rw [size] at eq
-    exact ⟨_, _, debitRAM.keep.trans same, step,
-      input.debit eq (step.input.machine.trans step.machine) step.counters⟩
+    obtain ⟨n, word, _⟩ := ready.gprs 19
+    have fits : w 20 < 2^64 := by
+      change n.toNat = w 20 at word
+      rw [← word]
+      exact n.isLt
+    have machine := step.input.machine.trans step.machine
+    exact ⟨_, _, debitRAM.keep.trans same, step, input.debit eq machine step.counters,
+      debitRAM.services h.input eq fits machine⟩
   rename_i short
   rwa [if_neg short] at step
 

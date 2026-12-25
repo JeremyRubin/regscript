@@ -45,7 +45,8 @@ theorem PooledStack.authenticate (h : PooledStack domain base r m)
     let a := authRAM m base w
     ThroughAuth text domain s a w inputBase callback user wire program.length
       (fun ok back => Link.ThroughFills text domain (fun cpu =>
-        AfterAuth domain cpu r a base (w 10) wire slots width stream xs program ticks ok) back) := by
+        AfterAuth domain cpu r a base (w 10) wire slots width stream (w 11) xs program ticks ok)
+        back) := by
   obtain ⟨same, fields, called⟩ := input_auth.run verifier_image hit h.input fixed auth
     outside cap fits
   have frame : PooledFrame domain base r (authRAM m base w) :=
@@ -56,7 +57,7 @@ theorem PooledStack.authenticate (h : PooledStack domain base r m)
   have source : StreamSource domain base (authRAM m base w) (t 19) stream xs := by
     rw [ret.items]
     exact input.keep same.frame
-  exact frame.afterAuth ret.ready ret.ram ret.fixed ret.verdict ret.declared ret.arg
+  simpa only [ret.verifier] using frame.afterAuth ret.ready ret.ram ret.fixed ret.verdict ret.declared ret.arg
     ret.length fields.program fields.workspace source fields.pool auth.pool auth.mapped
     (by omega) fields.balance (layout.keep same.frame)
 

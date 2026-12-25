@@ -973,7 +973,7 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
     (streamRoom : src + e.stream.length < 2^64)
     (streamStack : e.stream.length ≠ 0 → Input.OutsideInput base src e.stream.length)
     (streamWork : e.stream.length ≠ 0 → AwayFromWorkspace p slots width src e.stream.length)
-    (run : Input.AfterAuth domain s r m base p wire slots width src e.stream e.decoded ticks ok)
+    (run : Input.AfterAuth domain s r m base p wire slots width src (r 11) e.stream e.decoded ticks ok)
     (supported : ok = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       SupportedMain width e.decoded ticks) :
     PooledProgram domain s r m base p slots width wire src e ticks ok host := by
@@ -981,7 +981,7 @@ theorem pooled_program {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RA
   split at run
   · rename_i paid
     obtain ⟨rfl, enough⟩ := paid
-    obtain ⟨t, a, same, funded, view⟩ := run
+    obtain ⟨t, a, same, funded, view, _services⟩ := run
     obtain ⟨cpu, steps, ready, ram⟩ := funded.hit
     have safe := layout.keep same.frame
     let work := Input.entryWork e.decoded.length ticks
@@ -1043,7 +1043,7 @@ theorem pooled_control {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : 
       e.decoded.length ticks)
     (outside : code.length ≤ callback)
     (output : w 16 = Verifier.Pooled.frame r+4) (balance : w 15 = r 15)
-    (safe : r 15+4 ≤ base ∨ base+496 ≤ r 15)
+    (verifier : w 11 = r 11) (safe : r 15+4 ≤ base ∨ base+496 ≤ r 15)
     (mapped : r 16 ≠ 0 → Mapped domain 20 (r 16))
     (stream : Input.StreamSource domain base m (w 12) src e.stream)
     (streamRoom : src + e.stream.length < 2^64)
@@ -1082,6 +1082,8 @@ theorem pooled_control {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : 
     request.control, request.controlLen, request.annex, request.annexLen⟩, ?_⟩
   intro ok back u ready ram sameRegs answer
   have result := resume ok back u ready ram sameRegs answer
+  have env : Input.declaredRegs w 11 = r 11 := verifier
+  rw [env] at result
   exact result.map fun _ run =>
     pooled_program host valid data workSafe streamRoom streamStack streamWork run (fun _ => supported)
 
@@ -1237,7 +1239,7 @@ theorem pooled_public {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM
       have current : Input.Layout domain base (w 10) refs.wire slots width e.decoded
           dataAddress rodata a := by rw [site.workspace]; exact live
       obtain ⟨_, _, spans, called⟩ := pooled_control host hit site.frame site.fixed valid
-        site.sum auth outside site.output site.pool (by omega) mapped stream streamRoom
+        site.sum auth outside site.output site.pool site.verifier (by omega) mapped stream streamRoom
         (fun live => (separated live).1)
         (fun live => by rw [site.workspace]; exact (separated live).2.2)
         control annex absent current (by rw [site.workspace]; exact work) (supported valid)

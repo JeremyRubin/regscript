@@ -26,11 +26,12 @@ theorem Layout.status (h : Layout domain base p wire slots width program addr by
   rw [workspaceOK, workspaceOK, eq]
 
 def AfterAuth (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
-    (base p wire slots width stream : Nat) (xs program : List UInt8) (ticks : UInt32) (ok : Bool) :=
+    (base p wire slots width stream env : Nat) (xs program : List UInt8) (ticks : UInt32) (ok : Bool) :=
   if ok = true ∧ Compute.entry program.length ≤ ticks.toNat then
     ∃ t a, SetupWrites base a m ∧
       Funded domain s r t a base p wire slots width xs.length 38 program ticks ∧
-      StreamView domain (dequeView t) a stream xs.length 0 xs
+      StreamView domain (dequeView t) a stream xs.length 0 xs ∧
+      ServiceFields domain (dequeView t) a env
   else Rejected domain s r
 
 theorem PooledFrame.afterAuth (h : PooledFrame domain base r m)
@@ -45,7 +46,8 @@ theorem PooledFrame.afterAuth (h : PooledFrame domain base r m)
     (balance : readLE m 4 q = ticks.toNat)
     (layout : Layout domain base p wire slots width program dataAddress rodata m) :
     Link.ThroughFills text domain
-      (fun back => AfterAuth domain back r m base p wire slots width stream xs program ticks ok) s := by
+      (fun back => AfterAuth domain back r m base p wire slots width stream (w 20) xs program ticks ok)
+      s := by
   cases ok
   · have next : Link.AtPC text domain s 1 (inputBase+261) w m := by
       apply verifier_image.segment (by decide) ready ram
