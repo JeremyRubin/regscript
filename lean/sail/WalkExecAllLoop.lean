@@ -60,7 +60,7 @@ theorem Control.loop {x : Prefix} (model : MeteredEffects effects)
   · have fail : loopAction effects body st = none := by
       simp [loopAction, body, empty, guard, failure]
     rw [fail]
-    apply Link.ThroughMoves.done
+    apply Link.ThroughMemory.done
     apply h.reject
     have start := h.walk.1.repeatStart code.headers code.enter code.driver code.finish
       ctrl.entry h.walk.2 h.head
@@ -96,7 +96,7 @@ theorem Control.loop {x : Prefix} (model : MeteredEffects effects)
       (by rw [child]; exact inside) (.cons _ _ _ _))
   · rename_i short
     rw [if_neg short] at run
-    exact Link.ThroughMoves.done (h.reject run)
+    exact Link.ThroughMemory.done (h.reject run)
 
 end
 

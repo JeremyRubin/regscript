@@ -81,7 +81,7 @@ theorem MainEntry.sources
   obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
   apply run.finishSources input space header apart decision parsed base counters outer inactive
   intro back a owner lengths storage before regs _ banks live idle hash kept _ _ _ _
-  apply Link.ThroughMoves.done
+  apply Link.ThroughMemory.done
   have reads : OperandReads text domain v a (fun _ => []) (initialBanks dir.banks) :=
     OperandReads.sources input.toDequeCaller space gap endPtr regs (banks (RangeWrites.refl v a).store)
   cases ops with

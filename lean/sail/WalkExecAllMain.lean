@@ -70,7 +70,7 @@ theorem Main.run {effects : ReleaseControl.Effects State} {code : List ReleaseCo
     (rows : PushRows e.domain e.v a e.workspace lengths storage e.dir (initialBanks e.dir.banks))
     (backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length e.addr
       e.bytes.length e.workspace e.width storage) :
-    Link.ThroughMoves e.text e.domain (e.result
+    Link.ThroughMemory e.text e.domain (e.result
       ((execList effects (ReleaseControl.invoke effects defs) [] 0 (e.initialState stream fee) code).bind
         finishStream)) s := by
   obtain ⟨rep, steps, install⟩ := handlers

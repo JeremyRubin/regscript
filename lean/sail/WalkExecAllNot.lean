@@ -57,7 +57,7 @@ theorem Control.packedNot (ctrl : Control e (Cells e lengths storage))
   cases found : SourceOp.value st.registers st.banks k.ids.head? sel with
   | none =>
     rw [found] at run
-    exact Link.ThroughMoves.done (paid.before.reject (FailedRange.prepend changes run))
+    exact Link.ThroughMemory.done (paid.before.reject (FailedRange.prepend changes run))
   | some xs =>
     simp only [found] at run
     have balance := dispatchState.balance paid.before.balance.symm paid.funded
@@ -76,7 +76,7 @@ theorem Control.packedNot (ctrl : Control e (Cells e lengths storage))
       intro _
       exact .inl ⟨by omega, by rw [notValue.length]; omega⟩
     rw [if_pos (by omega)] at run
-    exact Link.ThroughMoves.done (paid.before.reject (run.prepend changes))
+    exact Link.ThroughMemory.done (paid.before.reject (run.prepend changes))
 
 end
 

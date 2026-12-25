@@ -87,12 +87,12 @@ theorem Paid.pushBank
       (storage := storage) (xs := xs) entry space address (u := u) (by omega) safe
     have cells := paid.data.2.pushed (cost := cost) entry space arena gap head decl read
       permitted (u := u) (by omega) current safe (sourceSpan permitted) changes
-    apply Link.ThroughMoves.map run
+    apply Link.ThroughMemory.map run.memory
     intro back result
     exact paid.acceptPush code entry arena enough read sp resume state result changes cells
   rw [if_neg permitted] at run
   rw [if_neg permitted]
-  exact Link.ThroughMoves.done (paid.rejectPush code read.range sp resume run
+  exact Link.ThroughMemory.done (paid.rejectPush code read.range sp resume run
     (fun _ away => PushOp.saved.keep stack.room away))
 
 end

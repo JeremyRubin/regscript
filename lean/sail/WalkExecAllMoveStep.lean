@@ -179,14 +179,14 @@ theorem Paid.moveValue
     obtain ⟨kind, afterKind⟩ := Scope.readByte afterId
     obtain ⟨last, tail⟩ := Scope.readByte afterKind
     rw [charge, first, kind, last, ← address] at run
-    apply Link.ThroughMoves.map run
+    apply Link.ThroughMemory.map run.memory
     rintro back ⟨m, writes, walk, regs, idle⟩
     have live := h.before.store h.data entry space arena (writes.trans read.range.store)
       paid walk tail regs idle
     simpa only [dispatchState, chargedState, Nat.sub_sub] using live
   rename_i short
   rw [if_pos (Nat.lt_of_not_ge short)] at run
-  exact Link.ThroughMoves.done (h.before.reject (run.prepend read.range))
+  exact Link.ThroughMemory.done (h.before.reject (run.prepend read.range))
 
 end
 

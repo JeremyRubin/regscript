@@ -122,8 +122,8 @@ theorem Main.finish {defs : List Routine} {effects : ReleaseControl.Effects Stat
     {out : Option State}
     (run : Run (e.model inv effects defs) s out (e.live inv (.root [] 0) pos []))
     (entry : DequeCaller e.domain e.v e.caller e.pc) (finish : ExecFinish e.text e.site e.start) :
-    Link.ThroughMoves e.text e.domain (e.result (out.bind finishStream)) s := by
-  apply Link.ThroughMoves.map run
+    Link.ThroughMemory e.text e.domain (e.result (out.bind finishStream)) s := by
+  apply Link.ThroughMemory.map run
   intro t result
   cases out with
   | none => exact result

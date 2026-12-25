@@ -69,7 +69,7 @@ theorem PushBody.step {slots : Nat} {k : Scope} {pos : Nat} {sel : UInt8} {rest 
   | none =>
     have fail := op.missingMove code dispatch linked access ctrl.entry space reads (by decide)
       (by rw [ordinal]; exact value) tail
-    exact Link.ThroughMoves.done (paid.before.reject (fail.prepend writes))
+    exact Link.ThroughMemory.done (paid.before.reject (fail.prepend writes))
   | some xs =>
     rw [Option.bind_some]
     split
@@ -90,7 +90,7 @@ theorem PushBody.step {slots : Nat} {k : Scope} {pos : Nat} {sel : UInt8} {rest 
       have fail := op.shortMove (xs := xs) code dispatch linked access ctrl.entry space reads
         (by decide) (by rw [ordinal]; exact value)
         (by rw [← balance]; exact Nat.lt_of_not_ge short) tail
-      exact Link.ThroughMoves.done (paid.before.reject (fail.prepend writes))
+      exact Link.ThroughMemory.done (paid.before.reject (fail.prepend writes))
 
 end
 

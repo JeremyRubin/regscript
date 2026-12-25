@@ -22,7 +22,7 @@ theorem SourceExecution.spent {domain : Nat → Prop} {v caller : Registers}
     SourceExecution text domain v caller pc site start program dir addr bytes
       (bodyCost work work.remaining.toNat) calls workspace slots width length pos m work none := by
   intro s a owner lengths storage before _ _ _ _ _ _ kept _ _ _ _
-  apply Link.ThroughMoves.done
+  apply Link.ThroughMemory.done
   have nonempty : (mainReader dir).pos < (mainReader dir).len :=
     List.length_pos_iff.mpr more
   obtain ⟨z, writes, done⟩ := before.1.depleted code debit entry nonempty (by simp [bodyCost])

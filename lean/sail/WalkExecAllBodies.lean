@@ -78,7 +78,7 @@ theorem SpecialBodies.step (bodies : SpecialBodies e lengths storage effects def
       have fail := after.reject (defs := defs) (k := k) (pos := pos) (st := dispatchState st)
         meter (by simp [invokeRecord, recordArgs, short])
       simp only [fail]
-      exact Link.ThroughMoves.done run
+      exact Link.ThroughMemory.done run
     rename_i enough
     exact bodies.call lookup args after paid (fun batch depleted => enough ⟨batch, depleted⟩) run
   | bank family dst range operand =>

@@ -22,6 +22,8 @@ inductive Reply (domain : Nat → Prop) (callback : Nat) (ok : Bool) (owner : Na
       Reply domain callback ok owner w u m 49153 (Link.fillBytes m (w 10) (w 11) (w 12))
   | move {pc} : Link.MoveCall domain w pc → u 10 = w 10 →
       Reply domain callback ok owner w u m 49154 (Link.moveBytes m (w 10) (w 11) (w 12))
+  | compare {pc} : Link.CompareCall domain w pc → Link.CompareResult m w u →
+      Reply domain callback ok owner w u m 49155 m
   | allocate {zero n contents} : ArenaRequest w routineScanSite n zero → u 10 = owner →
       owner ≠ 0 → owner+n < 2^64 → Mapped domain n owner →
       Reply domain callback ok owner w u m (allocPC zero) (allocationRAM m zero owner n contents)
@@ -71,16 +73,22 @@ theorem Delivers.fills (run : Link.ThroughFills text domain post s)
     rw [valid.link] at ready
     exact ih back _ ready covered (.refl _)
 
-theorem Delivers.moves (run : Link.ThroughMoves text domain post s)
+theorem Delivers.memory (run : Link.ThroughMemory text domain post s)
     (resume : ∀ cpu, post cpu → Delivers domain callback ok owner cpu goal) :
     Delivers domain callback ok owner s goal := by
   induction run with
   | done h => exact resume _ h
-  | call hit valid _ ih =>
+  | move hit valid _ ih =>
     obtain ⟨back, ready, covered⟩ := valid.resume hit
     apply Delivers.call hit (.move valid rfl) ready covered (.refl _)
     rw [valid.link] at ready
     exact ih back _ ready covered (.refl _)
+  | compare hit valid _ ih =>
+    obtain ⟨back, t, ready, covered, same, result⟩ := valid.resume hit
+    have next := ih back t ready covered same result
+    refine Delivers.call hit (.compare valid result) ?_ covered same next
+    rw [valid.link]
+    exact ready
 
 theorem Delivers.auth {user wire size : Nat} {after : Bool → Cpu → Prop}
     (run : ThroughAuth text domain s a w inputBase callback user wire size after)

@@ -1,9 +1,9 @@
 import WalkExecControlReplay
-import Link.Move
+import Link.Memory
 
 /-! Local obligations for a successful scan. Execution carries the
   whole release state through each handler. Each continuation receives
-  the actual CPU after any imported copies, including on rejection. -/
+  the actual CPU after imported copies and comparisons, even on rejection. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -52,7 +52,7 @@ structure Model where
   failed : Cpu → Prop
 
 def Run {α : Type} (m : Model) (s : Cpu) (out : Option α) (post : α → Cpu → Prop) :=
-  Link.ThroughMoves m.text m.domain (fun t =>
+  Link.ThroughMemory m.text m.domain (fun t =>
     match out with
     | none => m.failed t
     | some x => post x t) s
@@ -61,15 +61,15 @@ variable {m : Model} {s : Cpu} {α β : Type} {x : α} {out : Option α}
   {p : α → Cpu → Prop} {q : β → Cpu → Prop}
 
 theorem Run.done (ready : p x s) : Run m s (some x) p :=
-  Link.ThroughMoves.done ready
+  Link.ThroughMemory.done ready
 
 theorem Run.bind {next : α → Option β} (run : Run m s out p)
     (resume : ∀ {x t}, p x t → Run m t (next x) q) :
     Run m s (out.bind next) q := by
-  apply Link.ThroughMoves.bind run
+  apply Link.ThroughMemory.bind run
   intro t live
   cases out with
-  | none => exact Link.ThroughMoves.done live
+  | none => exact Link.ThroughMemory.done live
   | some a => exact resume (x := a) live
 
 /-- These rules stop at the next cursor. In particular a handler

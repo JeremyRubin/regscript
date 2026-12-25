@@ -62,7 +62,7 @@ def SourceExecution (text : List Nat) (domain : Nat → Prop) (v caller : Regist
     PushRows domain v a workspace lengths storage dir (initialBanks dir.banks) →
     BankPlan domain v dir (caller 11) program.length addr bytes.length workspace slots width
       owner storage →
-    Link.ThroughMoves text domain (fun state =>
+    Link.ThroughMemory text domain (fun state =>
       ResultAtFree text domain state v caller pc site owner workspace width (storageBytes dir)
         initial budget answer) s
 
@@ -85,7 +85,7 @@ theorem ReadyMain.sources
     (input : InputFields v (clearLengths m workspace) initial)
     (execute : SourceExecution text domain v caller pc site start program dir addr bytes work calls
       workspace slots width length pos initial budget answer) :
-    Link.ThroughMoves text domain (fun state =>
+    Link.ThroughMemory text domain (fun state =>
       ResultAtFree text domain state v caller pc site owner workspace width (storageBytes dir)
         initial budget answer) s := by
   have agree (n : Nat) (small : n < 360) :

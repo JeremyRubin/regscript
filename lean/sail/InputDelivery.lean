@@ -33,8 +33,8 @@ theorem Delivers.storage
   cases plan : backing dir slots width with
   | resident =>
     rw [plan] at run
-    exact Delivers.fills run fun _ moves =>
-      Delivers.moves moves fun cpu => resume cpu 0 (.inl rfl)
+    exact Delivers.fills run fun _ memory =>
+      Delivers.memory memory fun cpu => resume cpu 0 (.inl rfl)
   | allocate zero =>
     rw [plan] at run
     obtain ⟨_, _, hit, call, cont⟩ := run
@@ -49,8 +49,8 @@ theorem Delivers.storage
     dsimp only at next
     rw [if_neg storage.nonzero] at next
     obtain ⟨sources, output, outside⟩ := storage.fresh stack machine arg room
-    exact Delivers.fills (next ⟨sources, output⟩ outside) fun _ moves =>
-      Delivers.moves moves fun cpu => resume cpu owner (.inr rfl)
+    exact Delivers.fills (next ⟨sources, output⟩ outside) fun _ memory =>
+      Delivers.memory memory fun cpu => resume cpu owner (.inr rfl)
 
 end
 

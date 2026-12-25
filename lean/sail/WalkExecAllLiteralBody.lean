@@ -42,7 +42,7 @@ theorem ConstantBody.literal
       · rw [if_neg (by omega)]
       rfl
     rw [failed]
-    exact Link.ThroughMoves.done (paid.before.reject (run.prepend paid.writes.control.range))
+    exact Link.ThroughMemory.done (paid.before.reject (run.prepend paid.writes.control.range))
   rw [if_neg bad] at run
   obtain ⟨m, u, p, changed, state, call, sp, span, returned⟩ := run
   have size : xs.length ≤ 520 := by omega

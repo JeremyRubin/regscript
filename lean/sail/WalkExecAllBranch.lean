@@ -52,7 +52,7 @@ theorem Control.branch {x : BranchPrefix}
   rw [selectedArm model]
   cases selected : testSource st.registers st.banks sel k.ids.head? with
   | none =>
-    exact Link.ThroughMoves.done (h.reject
+    exact Link.ThroughMemory.done (h.reject
       (h.walk.invalid code linked ctrl.entry (by simp) room h.head read reads h.idle selected))
   | some yes =>
     have run := h.walk.branchStart (track := True) code linked ctrl.entry (by simp) room
@@ -76,10 +76,10 @@ theorem Control.branch {x : BranchPrefix}
       have active := ctrl.advance (cost := 1) (ticks := 1) (parent := arm)
         (j := if yes then start else mid) (rest := x.arm yes) h values writes paid
         (by rw [saved, child]; exact after) h.root backing (by rw [child]; exact inside) (idle trivial)
-      cases yes <;> exact Link.ThroughMoves.done active
+      cases yes <;> exact Link.ThroughMemory.done active
     · rename_i short
       rw [if_neg short] at run
-      exact Link.ThroughMoves.done (h.reject run)
+      exact Link.ThroughMemory.done (h.reject run)
 
 end
 

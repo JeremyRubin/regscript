@@ -51,7 +51,7 @@ theorem ConstantBody.string
     exact (saved.keep same).stringReturn code control.effect.exit held hit
   rename_i short
   rw [if_pos (show (Batch.unitCost work).remaining.toNat < 4 by omega)] at run
-  exact Link.ThroughMoves.done (paid.before.reject (run.prepend paid.writes.control.range))
+  exact Link.ThroughMemory.done (paid.before.reject (run.prepend paid.writes.control.range))
 
 end
 

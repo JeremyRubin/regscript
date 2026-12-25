@@ -89,7 +89,7 @@ theorem Control.verify (linked : VerifyBlocks e.text e.bytes e.addr policy)
   cases charge : verifyCost (SourceOp.value st.registers st.banks k.ids.head? sel) with
   | none =>
     rw [charge] at result
-    exact Link.ThroughMoves.done (paid.before.reject
+    exact Link.ThroughMemory.done (paid.before.reject
       ⟨m, result.1.trans paid.writes.control.range, result.2⟩)
   | some n =>
     simp only [charge, bind, Option.bind_some] at result
@@ -106,7 +106,7 @@ theorem Control.verify (linked : VerifyBlocks e.text e.bytes e.addr policy)
     rename_i short
     change ¬ n ≤ st.remaining-1 at short
     rw [if_pos (by omega)] at result
-    exact Link.ThroughMoves.done (paid.before.reject
+    exact Link.ThroughMemory.done (paid.before.reject
       ⟨m, result.1.trans paid.writes.control.range, result.2⟩)
 
 end

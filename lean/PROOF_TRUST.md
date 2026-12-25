@@ -553,6 +553,14 @@ The following paths have proofs of execution for their stated inputs.
   resumes conditionally on register and spill preservation. The
   backend's storage semantics remain outside this proof. See [the
   argument boundaries](sail/README.md#how-far-does-a-routine-call-run).
+* [ThroughMemory](sail/Link/Memory.lean) composes the copy and
+  [comparison](sail/Link/Compare.lean) calls during execution.
+  The imported `memcmp` at `0x4000c` must preserve mapped RAM and
+  return a sign-extended C `int` that is zero exactly when the bytes
+  agree. Both ranges must be mapped for the same positive length
+  and can overlap. The proof constructs a possible host reply and
+  checks the continuation for every conforming reply. It relies on
+  the libc contract for the comparison itself.
 * The initial clear and the cursor fills use the ELF's external
   `memset`. [ThroughFills](sail/Link/Fill.lean) checks the actual
   transfers, range and link. It quantifies over ABI-preserving

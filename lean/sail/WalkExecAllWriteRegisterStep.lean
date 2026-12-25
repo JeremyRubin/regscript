@@ -69,7 +69,7 @@ theorem WriteCall.registerStep
     omega
   have run := call.register image store entry space arena data sp outside small (by omega)
   rw [writeValue, if_neg (Nat.ne_of_lt small)]
-  apply Link.ThroughMoves.map run
+  apply Link.ThroughMemory.map run.memory
   rintro back ⟨r, result, writes, frame, regs⟩
   have status := returned result (writes.spills small space) frame
   have loop := status.more control.driver.status image

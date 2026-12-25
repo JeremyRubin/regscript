@@ -21,7 +21,7 @@ def PooledPaths (domain : Nat → Prop) (s : Cpu) (a : RAM) (base p slots width 
     (dir : ReleaseControl.Directory) (safe : Nat → Prop) (failed : Cpu → Prop)
     (done : Cpu → Nat → Prop) :=
   let complete := fun back owner => Link.ThroughFills text domain
-    (Link.ThroughMoves text domain (fun state => done state owner)) back
+    (Link.ThroughMemory text domain (fun state => done state owner)) back
   match backing dir slots width with
   | .resident => complete s 0
   | .allocate zero =>
@@ -56,7 +56,7 @@ theorem liftPaths (r : Registers)
     have fits := backing.fits plan
     unfold OutsideOutput workspaceSize at output
     unfold workspaceSize at gap
-    refine Link.ThroughFills.map run fun _ moves => Link.ThroughMoves.map moves fun state =>
+    refine Link.ThroughFills.map run fun _ memory => Link.ThroughMemory.map memory fun state =>
       finish state 0 ⟨separate.room, separate.workspace, ?_, .inl rfl⟩ ?_
     · simp only [bankBase, if_true, residentBase]
       omega
@@ -79,8 +79,8 @@ theorem liftPaths (r : Registers)
     have away := fresh.fresh.2
     unfold AwayFromWorkspace workspaceSize at away
     have address : bankBase p width owner = owner := if_neg live
-    exact Link.ThroughFills.map (out fresh) fun _ moves =>
-      Link.ThroughMoves.map moves fun cpu =>
+    exact Link.ThroughFills.map (out fresh) fun _ memory =>
+      Link.ThroughMemory.map memory fun cpu =>
         finish cpu owner ⟨separate.room, separate.workspace, by rw [address]; exact frame, by omega⟩
           (by rw [address]; exact receipt)
 

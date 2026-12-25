@@ -63,7 +63,7 @@ theorem PaidStep.dispatch {α : Type} {f : ReleaseControl.Frame}
     have more : (k.reader e.dir pos (b::tail)).pos < (k.reader e.dir pos (b::tail)).len := by
       simp [Scope.reader]
     have failed := h.walk.1.depleted finish headers.cost entry more empty
-    exact Link.ThroughMoves.done (h.reject failed)
+    exact Link.ThroughMemory.done (h.reject failed)
   rename_i funded
   obtain ⟨w, z, op, writes, frames⟩ := h.walk.1.paid headers entry h.walk.2 h.head
     (frameFacts (v := e.v) read normal).1 funded

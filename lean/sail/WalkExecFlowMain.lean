@@ -56,7 +56,7 @@ theorem SourceExecution.flow
       (readLE initial 4 (v 10+24)).toUInt32 (fun _ => []) :=
     ⟨before, regs, banks, clear, fun _ => idle⟩
   have run := ops.execute (e := e) live (by simp) rfl (mainReader.unread parsed)
-  exact run.finish (cur := mainReader dir) counters enough hash kept dir stream
+  exact (run.finish (cur := mainReader dir) counters enough hash kept dir stream).memory
 
 end
 

@@ -34,7 +34,7 @@ theorem Steps.visits (rules : Steps m) (count : first+n = last.toNat)
     rw [List.range'_succ, List.foldlM_cons]
     apply (each (by omega) live).bind
     intro u t done
-    apply Link.ThroughMoves.bind (rules.rewind (by omega) done)
+    apply Link.ThroughMemory.bind (rules.rewind (by omega) done)
     intro cpu ready
     exact ih (first := first+1) (st := u) (by omega) ready
 

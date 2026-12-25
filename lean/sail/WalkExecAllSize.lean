@@ -71,7 +71,7 @@ theorem Control.packedSize (ctrl : Control e (Cells e lengths storage))
     else (SourceOp.value st.registers st.banks k.ids.head? sel).map List.length) with
   | none =>
     rw [found] at run
-    exact Link.ThroughMoves.done (paid.before.reject (FailedRange.prepend changes run))
+    exact Link.ThroughMemory.done (paid.before.reject (FailedRange.prepend changes run))
   | some n =>
     simp only [found] at run
     obtain ⟨m, r, t, read, state, saved, args, spills, hit⟩ := run

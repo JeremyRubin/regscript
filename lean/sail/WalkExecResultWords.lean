@@ -1,4 +1,4 @@
-import Link.Move
+import Link.Memory
 import WalkExecCallerBytes
 
 /-! Relate the five RsResult words to a release run from deque entry.
@@ -71,7 +71,7 @@ def ResultPaths (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : 
     (dir : ReleaseControl.Directory) (safe : Nat → Prop)
     (m : RAM) (work : Work) (answer : Option ReleaseMachine.State) :=
   AfterStorage text domain s caller pc a site workspace slots width dir safe
-    (fun back _ owner _ => Link.ThroughFills text domain (Link.ThroughMoves text domain
+    (fun back _ owner _ => Link.ThroughFills text domain (Link.ThroughMemory text domain
       (fun state => ResultAtFree text domain state v caller pc site owner workspace width
         (storageBytes dir) m work answer)) back)
 

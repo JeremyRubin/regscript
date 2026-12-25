@@ -53,7 +53,7 @@ theorem Paid.missingMove
     (Suspended.rest_after h.before.head)
   rw [copy k.ids pos b sel none (dispatchState st) family dst missing
     (fun _ impossible => by cases impossible) h.data.2.clean, Option.bind_none]
-  exact Link.ThroughMoves.done (h.before.reject (fail.prepend writes))
+  exact Link.ThroughMemory.done (h.before.reject (fail.prepend writes))
 
 theorem Paid.shortMove
     (h : Paid e (invariant e (Cells e lengths storage)) k pos b (0x15::sel::rest)
@@ -76,7 +76,7 @@ theorem Paid.shortMove
   rw [copy k.ids pos b sel (some xs) (dispatchState st) family dst value
     (fun ys found => h.data.2.sourceBound arena _ _ ys (value.trans found)) h.data.2.clean,
     Option.bind_some, meteredCost, if_neg (Nat.not_le_of_lt short)]
-  exact Link.ThroughMoves.done (h.before.reject (fail.prepend writes))
+  exact Link.ThroughMemory.done (h.before.reject (fail.prepend writes))
 
 include apart
 

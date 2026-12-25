@@ -110,7 +110,7 @@ theorem Steps.range (rules : Steps m)
                     (done : m.live (k.arm stop rest) i [] v cpu) :
                     Run m cpu (ReleaseReplay.range m.dir m.definition m.effects m.invoke fuel
                       stop d rest k.ids k.ifs v) (m.live k (stop+rest.length) []) := by
-                  apply Link.ThroughMoves.bind (rules.join le done)
+                  apply Link.ThroughMemory.bind (rules.join le done)
                   intro back ready
                   exact ih scan (k := k) (st := v) level ready
                 cases truth with
