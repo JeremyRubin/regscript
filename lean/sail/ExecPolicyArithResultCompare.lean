@@ -44,7 +44,7 @@ private theorem ResultCode.finish (code : ResultCode (loadLinked text 0) bytes a
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (value : w 10 = bit.toNat) :
     Prepared text domain s v pc policy m (ReleaseWords.predicate bit) := by
-  have step : Link.AtPC text domain s (fuel+5) (policy+287) w (output v m bit.toNat true) := by
+  have step : Link.AtPC text domain s (fuel+5) (policy+287) w (output (base v) m bit.toNat true) := by
     apply hit.then_segment image (by decide)
     rw [code.flag, value, stackOffset frame 20 (by decide), stackOffset frame 21 (by decide),
       stackOffset frame 22 (by decide), stackOffset frame 23 (by decide)]

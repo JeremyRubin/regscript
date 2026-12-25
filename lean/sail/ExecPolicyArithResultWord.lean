@@ -14,6 +14,11 @@ open Verifier
 variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m a : RAM}
   {text bytes : List Nat} {pc policy fuel addr : Nat} {kind : UInt8} {x y : UInt64}
 
+private theorem wordRoom (frame : Frame domain v w pc m) : base v+24 < 2^64 := by
+  have := frame.stack.top
+  have := frame.stack.fits 2
+  omega
+
 def Prepared (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc policy : Nat) (m : RAM) (out : Bytes) :=
   ∃ n t a, Frame domain v t pc a ∧ t 8 = v 10 ∧ t 9 = v 13 ∧
@@ -23,11 +28,12 @@ def Prepared (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
 
 theorem Prepared.word {n : Nat} {highFirst : Bool}
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
-    (hit : Link.AtPC text domain s fuel (policy+287) w (output v m n highFirst)) :
+    (hit : Link.AtPC text domain s fuel (policy+287) w (output (base v) m n highFirst)) :
     Prepared text domain s v pc policy m (ReleaseWords.word n) :=
   ⟨_, w, _, frame.keep (.refl w) (fun _ lo _ => output.keep (by omega)),
-    machine, dst, output.value frame.stack, by simp [ReleaseWords.word],
-    fun _ away => output.keep away, hit⟩
+    machine, dst, output.value (wordRoom frame)
+      (fun k lo hi => frame.stack.mapped k (by omega) (by omega)),
+    by simp [ReleaseWords.word], fun _ away => output.keep away, hit⟩
 
 theorem stackOffset (frame : Frame domain v w pc m) (i : Nat) (within : i ≤ 23) :
     rv.plus (w 2) i = base v + i := by
@@ -35,17 +41,6 @@ theorem stackOffset (frame : Frame domain v w pc m) (i : Nat) (within : i ≤ 23
   have := frame.stack.fits 2
   rw [frame.sp]
   exact Nat.mod_eq_of_lt (by omega)
-
-private theorem emit.reaches (frame : Frame domain v w pc m) (n : Nat) (t : Registers) :
-    Link.Reaches domain (emit rv (w 2) n (.tail (address (policy+287)) t)) m
-      ⟨address (policy+287), t, output v m n false⟩ := by
-  unfold emit
-  rw [stackOffset frame 16 (by decide), stackOffset frame 17 (by decide),
-    stackOffset frame 18 (by decide), stackOffset frame 19 (by decide),
-    stackOffset frame 20 (by decide), stackOffset frame 21 (by decide),
-    stackOffset frame 22 (by decide), stackOffset frame 23 (by decide)]
-  iterate 8 refine Link.Reaches.store rfl ?_
-  exact Link.Reaches.tail _ _ _ _
 
 theorem ResultCode.add (code : ResultCode (loadLinked text 0) bytes addr policy)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1033) w m)
@@ -57,10 +52,10 @@ theorem ResultCode.add (code : ResultCode (loadLinked text 0) bytes addr policy)
     rw [right, left]
     exact congrArg (· % 2^64) (Nat.add_comm y.toNat x.toNat)
   have step : Link.AtPC text domain s (fuel+17) (policy+287) (sumRegs rv w n)
-      (output v m n false) := by
+      (output (base v) m n false) := by
     apply hit.then_segment image (by decide)
-    rw [code.sum, sum]
-    exact emit.reaches frame n _
+    rw [code.sum, sum, frame.sp]
+    exact emit.reaches (wordRoom frame) (Link.Reaches.tail _ _ _ _)
   have held (op : Alu) (num : Nat) : Frame domain v (sumRegs op w num) pc m := by
     unfold sumRegs
     iterate 8 refine Frame.put ?_ _ _ (by decide)
@@ -78,10 +73,10 @@ theorem ResultCode.sub (code : ResultCode (loadLinked text 0) bytes addr policy)
     change (x.toNat + 2^64 - y.toNat) % 2^64 = _
     rw [Nat.add_sub_assoc (Nat.le_of_lt y.toNat_lt), Nat.add_comm x.toNat]
   have step : Link.AtPC text domain s (fuel+17) (policy+287) (diffRegs rv w (x-y).toNat)
-      (output v m (x-y).toNat false) := by
+      (output (base v) m (x-y).toNat false) := by
     apply hit.then_segment image (by decide)
-    rw [code.difference, diff]
-    exact emit.reaches frame _ _
+    rw [code.difference, diff, frame.sp]
+    exact emit.reaches (wordRoom frame) (Link.Reaches.tail _ _ _ _)
   have held (op : Alu) (num : Nat) : Frame domain v (diffRegs op w num) pc m := by
     unfold diffRegs
     iterate 8 refine Frame.put ?_ _ _ (by decide)

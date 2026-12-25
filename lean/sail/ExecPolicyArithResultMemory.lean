@@ -3,7 +3,7 @@ import ExecPolicyWriteWordBytes
 
 /-! The arithmetic arms emit the low half first and the predicate
   arms emit the high half first. Both orders give the same big-endian
-  span, confined to eight bytes of the policy stack. -/
+  span at offset 16 in both arithmetic and packed product frames. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Arith
 
 noncomputable section
@@ -13,14 +13,13 @@ set_option maxHeartbeats 1200000
 
 open Verifier
 
-variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m a : RAM}
-  {text bytes : List Nat} {pc policy fuel addr : Nat} {kind : UInt8} {x y : UInt64}
+variable {domain : Nat → Prop} {m : RAM} {sp : Nat}
 
 open WriteWord (chunk)
 
-def output (v : Registers) (m : RAM) (n : Nat) (highFirst : Bool) :=
-  if highFirst then chunk (chunk m (base v+16) n 32) (base v+20) n 0
-  else chunk (chunk m (base v+20) n 0) (base v+16) n 32
+def output (sp : Nat) (m : RAM) (n : Nat) (highFirst : Bool) :=
+  if highFirst then chunk (chunk m (sp+16) n 32) (sp+20) n 0
+  else chunk (chunk m (sp+20) n 0) (sp+16) n 32
 
 variable {p n k skip : Nat} {highFirst : Bool}
 
@@ -37,16 +36,14 @@ private theorem digit (inside : k < 4) :
       | exact read_store _ 1 _ _ (Nat.mod_lt _ (by decide : 0 < 256))
       | rw [read_disjoint _ _ _ _ _ _ (by omega)]
 
-theorem output.keep (away : k < base v+16 ∨ base v+24 ≤ k) : output v m n highFirst k = m k := by
+theorem output.keep (away : k < sp+16 ∨ sp+24 ≤ k) : output sp m n highFirst k = m k := by
   unfold output
   split <;> rw [untouched (by omega), untouched (by omega)]
 
-theorem output.value (stack : Stack domain v pc) :
-    SourceOp.Borrow domain (output v m n highFirst) (base v+16) (ReleaseWords.word n) := by
-  have := stack.top
-  have := stack.fits 2
+theorem output.value (room : sp+24 < 2^64) (mapped : Mapped domain 8 (sp+16)) :
+    SourceOp.Borrow domain (output sp m n highFirst) (sp+16) (ReleaseWords.word n) := by
   have size : (ReleaseWords.word n).length = 8 := by simp [ReleaseWords.word]
-  refine ⟨by omega, fun i lo hi => stack.mapped i (by omega) (by omega), ?_⟩
+  refine ⟨by omega, fun i lo hi => mapped i (by omega) (by omega), ?_⟩
   intro i b found
   have bound := (List.getElem?_eq_some_iff.mp found).choose
   rw [size] at bound
@@ -62,10 +59,20 @@ theorem output.value (stack : Stack domain v pc) :
     · exact (read_same _ _ (fun k lo hi => untouched (by omega))).trans (digit high)
     exact digit high
   have small : i-4 < 4 := by omega
-  rw [show base v+16 + i = base v+20+(i-4) by omega, show 8*(8-1 - i) = 0+8*(3-(i-4)) by omega]
+  rw [show sp+16 + i = sp+20+(i-4) by omega, show 8*(8-1 - i) = 0+8*(3-(i-4)) by omega]
   split
   · exact digit small
   exact (read_same _ _ (fun k lo hi => untouched (by omega))).trans (digit small)
+
+theorem emit.reaches {next : Trace} {endAt : Link.Exit} (room : sp+24 < 2^64)
+    (done : Link.Reaches domain next (output sp m n false) endAt) :
+    Link.Reaches domain (emit rv sp n next) m endAt := by
+  have offset (i : Nat) (small : i ≤ 23) : rv.plus sp i = sp + i := Nat.mod_eq_of_lt (by omega)
+  unfold emit
+  rw [offset 16 (by decide), offset 17 (by decide), offset 18 (by decide), offset 19 (by decide),
+    offset 20 (by decide), offset 21 (by decide), offset 22 (by decide), offset 23 (by decide)]
+  iterate 8 refine Link.Reaches.store rfl ?_
+  exact done
 
 theorem output.word_mod (n : Nat) : ReleaseWords.word (n%2^64) = ReleaseWords.word n := by
   simpa [ReleaseWords.word, VM.unsigned_bigEndian_mod] using VM.bigEndian_unsigned (VM.bigEndian n 8)
