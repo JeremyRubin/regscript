@@ -318,6 +318,19 @@ theorem releaseArith (host : ReleaseMachine.Host) (dir : ReleaseControl.Director
   rcases simple with rfl | rfl | rfl | rfl <;> exact store
 
 open WalkBatch.Preflight.Replay in
+theorem releaseVerifyEqual (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    VerifyEqualEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b rhs st family _ clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b rhs.wire st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.verifyEqual false ords.head? (b.toNat%16) := by
+    have fam : (ReleaseMachine.family b).val = 12 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
+  rw [ReleaseMachine.ordinary, op]
+  exact VerifyEqualEffects.store ords.head? b rhs st clean
+
+open WalkBatch.Preflight.Replay in
 theorem releaseDigits (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     DigitsEffects ((ReleaseInterpreter.effects host).located dir) := by
   constructor
@@ -556,7 +569,8 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       remaining meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
       (releaseNot _ _) (releaseSize {host with program} dir) (releasePair _ _)
       (releaseBytes _ _) (releaseArith _ _) (releaseProduct _ _)
-      (releaseSlice {host with program} dir) (releaseDigits _ _) (bodies host))
+      (releaseSlice {host with program} dir) (releaseDigits _ _)
+      (releaseVerifyEqual _ _) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
@@ -1270,6 +1284,7 @@ end
 #print axioms releaseProduct
 #print axioms releaseSlice
 #print axioms releaseDigits
+#print axioms releaseVerifyEqual
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes
