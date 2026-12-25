@@ -267,6 +267,11 @@ The following paths have proofs of execution for their stated inputs.
   [comparison contract](sail/Link/Compare.lean) for nonempty values of
   equal length. The [writer](sail/WalkExecAllPairWrite.lean) accepts
   every conforming host return.
+  [XOR, AND, OR, INVERT and BYTEREV](sail/WalkExecAllByte.lean)
+  derive the 520-byte bound from the live cells. The linked loops
+  [construct the output in the frame](sail/ExecPolicyBytePrefix.lean)
+  before calling the same writer. They require no additional host
+  contract. The scanner supplies exactly one or two selectors.
   [Other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
   and [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)

@@ -431,6 +431,8 @@ handles exhaustion before any funded handler proof is needed.
 | SIZE | [Write the length](WalkExecAllSize.lean) to any destination. Selector 15 reads the decoded program length. Other selectors must resolve an operand. Neither path charges for its bytes. |
 | EQUAL | [Compare both spans](ExecPolicyPairEqualFinish.lean) after charging for the longer one. Different lengths and two empty inputs skip the `memcmp` call. |
 | BOOLAND, BOOLOR | [Charge the combined length](ExecPolicyPairBool.lean) before the [short-circuit scans](ExecPolicyPairShort.lean). A missing second operand fails even if the first determines the result. |
+| XOR, AND, OR | [Pad the shorter input with zeros](ExecPolicyByteBinary.lean) and write exactly the longer length. The charge uses both lengths. |
+| INVERT, BYTEREV | [Read one selector](ExecPolicyByteOperands.lean) and [write the full result](ExecPolicyByteUnary.lean), including the empty value. |
 | Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies linked slice, product and policy entries. The selected bodies still need proofs. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
@@ -442,6 +444,12 @@ nonzero lengths, EQUAL calls the linked [`memcmp` import](Link/Compare.lean).
 The host preserves mapped RAM and returns a sign-extended C `int`
 that is zero exactly when the bytes agree. All three results use the
 [same writer](WalkExecAllPairWrite.lean) for registers and the queue.
+
+The [five byte operations](WalkExecAllByte.lean) share a 520-byte
+stack buffer. The [prefix invariant](ExecPolicyBytePrefix.lean) states
+which bytes are complete after each iteration. A store preserves both
+sources, the descriptors and the saved registers. The writer can then
+replace an input register or append to the bank that supplied it.
 
 The [bank row invariant](WalkExecPushRows.lean) ties each logical bank
 to the scanned descriptor, storage address and current count. A funded

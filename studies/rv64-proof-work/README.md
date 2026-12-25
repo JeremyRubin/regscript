@@ -250,6 +250,13 @@ EQUAL [calls `memcmp`](../../lean/sail/ExecPolicyPairEqualFinish.lean).
 The proof checks both arguments and resumes for any reply satisfying
 the [host contract](../../lean/sail/Link/Compare.lean).
 
+The [byte operations](../../lean/sail/WalkExecAllByte.lean) use
+a common [output prefix](../../lean/sail/ExecPolicyBytePrefix.lean).
+The loop invariant only constrains a source pointer while bytes
+remain. This handles zero padding after the shorter input ends and
+the final decrement in BYTEREV, even if the pointer wraps. The next
+load always requires a live byte.
+
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can
 each contain reserved pairs. The proof follows the return stack,
