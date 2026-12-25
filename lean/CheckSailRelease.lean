@@ -331,6 +331,19 @@ theorem releaseJoinBits (host : ReleaseMachine.Host) (dir : ReleaseControl.Direc
   exact JoinBitsEffects.store ords.head? b l r shift width st clean
 
 open WalkBatch.Preflight.Replay in
+theorem releaseRead (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    ReadEffects ((ReleaseInterpreter.effects host).located dir) := by
+  constructor
+  intro ords pos b width st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [width] st = _
+  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+      ReleaseMachine.baseTarget false host ords.head? (dir.starts.1+pos) (b.toNat%16) .read := by
+    have fam : (ReleaseMachine.family b).val = 0 := family
+    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire]
+  rw [ReleaseMachine.ordinary, op]
+  exact ReadEffects.store b width st clean
+
+open WalkBatch.Preflight.Replay in
 theorem releaseReduction (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     ReductionEffects ((ReleaseInterpreter.effects host).located dir) := by
   constructor
@@ -601,7 +614,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
       (releaseNot _ _) (releaseSize {host with program} dir) (releasePair _ _)
       (releaseBytes _ _) (releaseArith _ _) (releaseProduct _ _)
       (releaseSlice {host with program} dir) (releaseJoinBits _ _) (releaseDigits _ _)
-      (releaseReduction _ _) (releaseVerifyEqual _ _) (bodies host))
+      (releaseRead _ _) (releaseReduction _ _) (releaseVerifyEqual _ _) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
@@ -1344,6 +1357,7 @@ end
 #print axioms releaseProduct
 #print axioms releaseSlice
 #print axioms releaseDigits
+#print axioms releaseRead
 #print axioms releaseReduction
 #print axioms releaseVerifyEqual
 #print axioms releaseJoinBits

@@ -96,7 +96,6 @@ def BaseBody (e : Main) (data : Payload) (effects : ReleaseControl.Effects State
 
 structure BaseBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (sites : BaseSites) : Prop where
-  read : BaseBody e data effects defs sites 0
   hash : BaseBody e data effects defs sites 1
   join : BaseBody e data effects defs sites 6
   path : BaseBody e data effects defs sites 7
@@ -105,6 +104,7 @@ structure BaseBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effec
 
 structure LinkedBase (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (sites : BaseSites) : Prop where
+  read : BaseBody e data effects defs sites 0
   joinBits : BaseBody e data effects defs sites 4
   digits : BaseBody e data effects defs sites 9
   reduction : BaseBody e data effects defs sites 10
@@ -120,7 +120,7 @@ theorem BaseBodies.step (bodies : BaseBodies e data effects defs sites)
   have allowed := ((baseRoute b).mp route).1
   simp only [List.mem_cons, List.not_mem_nil, or_false] at allowed
   rcases allowed with eq|eq|eq|eq|eq|eq|eq|eq|eq|eq|eq <;> rw [eq] at ready
-  · exact bodies.read eq route paid kept h ready
+  · exact known.read eq route paid kept h ready
   · exact bodies.hash eq route paid kept h ready
   · exact short eq route paid kept h ready
   · exact known.joinBits eq route paid kept h ready
