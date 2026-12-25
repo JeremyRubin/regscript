@@ -28,10 +28,13 @@ private theorem segmentAnswer {pc : Nat} {ok : Bool} (held : Preserved u v)
   obtain ⟨_, _, saved, status, done⟩ := answer
   exact ⟨_, _, held.trans saved, status, done⟩
 
-private theorem segmentSpills (saved : SegmentSaved e h m)
+private theorem segmentSpills (saved : SegmentSaved e v h m) (args : SegmentCall e v t)
     (abi : BaseArgs e.v t e.start b) (top : BaseOp.base t+1648 = t 2) :
     ∀ j, BaseOp.base t+1584 ≤ j → j < t 2 → h j = m j := by
   have := abi.sp
+  have := args.sp
+  have := args.buffer
+  have := args.dest
   exact fun j lo hi => saved j (by omega)
 
 theorem BaseHandler.joinReturn
@@ -55,8 +58,8 @@ theorem BaseHandler.joinReturn
     obtain ⟨h, answer, saved, kept⟩ := out
     have returned : PolicyOp.Answer e.text e.domain s t (e.start+356) h false :=
       code.resumeReader handler.links.entry.toLayout handler.move.image invoke.toByteCaller
-        (segmentAnswer held answer) (segmentSpills saved initial.abi invoke.stack.top)
-    have status := baseStatus handler.links (initial.caller.keep saved.spills) returned
+        (segmentAnswer held answer) (segmentSpills saved args initial.abi invoke.stack.top)
+    have status := baseStatus handler.links (initial.caller.keep (saved.spills args.toSegmentArgs)) returned
     have finish := handler.control.finish
     have failed := status.failed finish.status finish.image (by decide) (by decide)
     exact Link.ThroughMemory.done ⟨h, failed.free finish.status finish.exit finish.image,
@@ -72,8 +75,8 @@ theorem BaseHandler.joinReturn
       (fun _ _ valid _ => valid.join initial.abi)
     have mapped := (initial.readerSpace handler.ctrl.entry handler.space).1
     exact handler.joinFinish code store write current.ready
-      (initial.caller.keep current.saved.spills) initial.abi mapped invoke.toByteCaller
-      (segmentAnswer held answer) (segmentSpills current.saved initial.abi invoke.stack.top) resolved
+      (initial.caller.keep (current.saved.spills args.toSegmentArgs)) initial.abi mapped invoke.toByteCaller
+      (segmentAnswer held answer) (segmentSpills current.saved args initial.abi invoke.stack.top) resolved
 
 end
 

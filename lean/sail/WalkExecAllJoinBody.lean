@@ -28,12 +28,8 @@ theorem BaseHandler.join
   obtain ⟨u, _, invoke, dest, hit⟩ := ready
   obtain ⟨v, h, n, held, size, call, current, frame, entered⟩ :=
     handler.segmentEnter segments.layout segments.count paid before initial invoke dest hit
-  have lo : e.v 2-writerDepth ≤ SegmentOp.base v := by
-    have := initial.abi.sp
-    rw [SegmentOp.base, call.sp, BaseOp.base]
-    omega
-  have run := handler.segmentDecode segments initial.abi call (size.trans width)
-    current frame entered lo
+  have run := handler.segmentDecode segments call.toSegmentArgs (size.trans width)
+    current frame entered
   rw [show pos+1+1+tags.length = pos+1+(count::tags).length by
     rw [List.length_cons]; omega] at run
   rw [model.run _ _ _ _ _ (dispatchState st) family width paid.data.2.clean]

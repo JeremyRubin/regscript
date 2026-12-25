@@ -74,12 +74,14 @@ theorem SegmentState.store
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (args : SegmentArgs e v)
     (lo : e.v 2-writerDepth ≤ p) (hi : p+8+144 ≤ e.v 2)
-    (away : p+8 ≤ v 12 ∨ v 12+16*parts.length ≤ p) (n : Nat) :
+    (target : p+8 ≤ v 2 ∨ p = v 13) (n : Nat) :
     SegmentState e v lengths storage k pos rest st (storeLE m 8 p n) a work calls cursor parts := by
   have same (i : Nat) (outside : i < e.v 2-writerDepth ∨ e.v 2 ≤ i) :
       storeLE m 8 p n i = m i := store_outside _ _ _ _ _ (by omega)
   have ready := current.ready.scratch handler.ctrl.entry handler.space handler.arena handler.origin same
-  have := args.lo
+  have := args.above
+  have := args.apart
+  have := current.bound
   refine ⟨ready, fun i region =>
     (store_outside _ _ _ _ _ (by omega)).trans (current.saved i region), current.bound, ?_⟩
   exact current.table.keep (fun i begin endAt => store_outside _ _ _ _ _ (by omega))

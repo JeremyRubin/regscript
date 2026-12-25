@@ -26,25 +26,38 @@ structure SegmentArgs (e : Main) (v : Registers) : Prop where
   machine : v 10 = e.v 10
   reader : v 11 = e.v 2+10088
   above : v 2 ≤ v 12
-  lo : e.v 2-writerDepth ≤ v 12
+  stack : e.v 2-writerDepth ≤ SegmentOp.base v
   hi : v 12+1024+144 ≤ e.v 2
+  destLo : v 2 ≤ v 13
+  destHi : v 13+8+144 ≤ e.v 2
+  apart : v 13+8 ≤ v 12 ∨ v 12+1024 ≤ v 13
 
-def SegmentSaved (e : Main) (m a : RAM) :=
-  ∀ j, (e.v 2 ≤ j+144 ∧ j < e.v 2 ∨ e.v 2+22472 ≤ j ∧ j < e.v 2+22576) → m j = a j
+theorem SegmentArgs.lo (args : SegmentArgs e v) : e.v 2-writerDepth ≤ v 12 :=
+  Nat.le_trans args.stack (Nat.le_trans (Nat.sub_le _ _) args.above)
 
-theorem SegmentSaved.spills (h : SegmentSaved e m a) : WalkSpills e.v m a :=
-  fun j live => h j (by omega)
+/-- Callers may keep operands anywhere in their own frame outside the
+    64 descriptors and the output count. -/
+def SegmentSaved (e : Main) (v : Registers) (m a : RAM) :=
+  ∀ j, (v 2 ≤ j ∧ j < e.v 2 ∧ (j < v 12 ∨ v 12+1024 ≤ j) ∧
+    (j < v 13 ∨ v 13+8 ≤ j) ∨ e.v 2+22472 ≤ j ∧ j < e.v 2+22576) → m j = a j
+
+theorem SegmentSaved.spills (h : SegmentSaved e v m a) (args : SegmentArgs e v) :
+    WalkSpills e.v m a := by
+  have := args.above
+  have := args.hi
+  have := args.destHi
+  exact fun j live => h j (by omega)
 
 structure SegmentState (e : Main) (v : Registers) (lengths storage : Nat)
     (k : Scope) (pos : Nat) (wire : Bytes) (st : State) (m a : RAM)
     (work : Work) (calls : UInt32) (cursor : Nat) (parts : List Bytes) : Prop where
   ready : WriteState e lengths storage k pos wire st m work calls cursor
-  saved : SegmentSaved e m a
+  saved : SegmentSaved e v m a
   bound : parts.length ≤ 64
   table : Descriptors e.domain m (v 12) parts (SegmentValid e)
 
 def SegmentFailed (e : Main) (s : Cpu) (v : Registers) (pc : Nat) (a : RAM) :=
-  ∃ m, PolicyOp.Answer e.text e.domain s v pc m false ∧ SegmentSaved e m a ∧
+  ∃ m, PolicyOp.Answer e.text e.domain s v pc m false ∧ SegmentSaved e v m a ∧
     CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial m
 
 def SegmentResult (e : Main) (s : Cpu) (v : Registers) (pc atWord i lengths storage : Nat)
@@ -72,6 +85,9 @@ theorem SegmentState.extend {next : State} {suffix : List Bytes}
     SegmentState e v lengths storage k pos rest next z a work calls cursor (parts ++ suffix) := by
   have := args.lo
   have := args.hi
+  have := args.above
+  have stack := args.stack
+  unfold SegmentOp.base at stack
   unfold PluralWrites poolBase at writes
   refine ⟨ready, fun j region => (writes j (by omega) (by omega)).trans (current.saved j region),
     by rw [List.length_append]; exact room, ?_⟩

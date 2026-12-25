@@ -37,7 +37,7 @@ private theorem segmentStack {depth pc : Nat}
 
 private theorem segmentSaved {len : Nat}
     (top : v 2+1728 = e.v 2) (room : 112 ≤ v 2) (rd : u 11 = e.v 2+10088) :
-    SegmentSaved e (SegmentOp.saved v
+    SegmentSaved e v (SegmentOp.saved v
       (OperandReader.advance (u 11) len (count::(tags++rest)) 1 m)) m := by
   intro j region
   exact (SegmentOp.saved.keep room (by unfold SegmentOp.base; omega)).trans
@@ -91,7 +91,9 @@ theorem BaseHandler.segmentEnter
   have call : SegmentCall e v t := by
     have buf := buffer.trans invoke.buffer
     refine ⟨⟨machine.trans (invoke.state.trans initial.abi.machine), readerEq.trans rd,
-      ?_, ?_, ?_⟩, sp, buf, countPtr.trans dest⟩
+      ?_, ?_, ?_, ?_, ?_, ?_⟩, sp, buf, countPtr.trans dest⟩
+    have := countPtr.trans dest
+    all_goals try unfold SegmentOp.base
     all_goals omega
   have advanced := ready.segmentAdvance handler rd
   obtain ⟨stack, same⟩ := segmentStack (depth := writerDepth) (v := v)

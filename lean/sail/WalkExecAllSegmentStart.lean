@@ -16,17 +16,16 @@ open Verifier CSource.Charge SegmentOp
 variable {e : Main} {v t : Registers} {s : Cpu} {m a : RAM}
   {k : Scope} {lengths storage slots pos cursor fuel pc start : Nat}
   {site : BatchId.Site} {sites : BaseSites} {policy take reader writer cell : Nat}
-  {work : Work} {calls : UInt32} {st : State} {b : UInt8} {rest : Bytes}
+  {work : Work} {calls : UInt32} {st : State} {rest : Bytes}
 
 theorem BaseHandler.segmentStart
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : SegmentOp.Layout (loadLinked e.text 0) start)
     (charge : ChargeCode (loadLinked e.text 0) start)
-    (abi : BaseArgs e.v t e.start b) (args : SegmentCall e v t)
+    (args : SegmentArgs e v)
     (current : SegmentState e v lengths storage k pos rest st m a work calls cursor [])
     (frame : SegmentOp.Frame e.domain v (put v 2 (SegmentOp.base v)) pc m)
-    (hit : Link.AtPC e.text e.domain s fuel (start+14) (put v 2 (SegmentOp.base v)) m)
-    (lo : e.v 2-writerDepth ≤ SegmentOp.base v) :
+    (hit : Link.AtPC e.text e.domain s fuel (start+14) (put v 2 (SegmentOp.base v)) m) :
     if 64 < v 14 ∨ st.remaining < VM.units (v 14) then SegmentFailed e s v pc a
     else if v 14 = 0 then
       SegmentReturn e s v pc lengths storage k pos rest a calls cursor (some ([],st))
@@ -41,14 +40,13 @@ theorem BaseHandler.segmentStart
   have := entry.machine
   have := args.machine
   have := args.hi
-  have := abi.sp
+  have := args.destLo
+  have := args.destHi
+  have stack := args.stack
+  unfold SegmentOp.base at stack
   have := handler.space.room
   have := frame.stack.top
-  have buffer := args.buffer
-  have dest := args.dest
-  have sp := args.sp
-  unfold BaseOp.base at buffer dest sp
-  have machine := current.machine handler args.toSegmentArgs
+  have machine := current.machine handler args
   have answer := charge.enter layout handler.move.image hit frame machine
     (by have := machine.room; omega) (by omega) (by omega)
   have balance := current.ready.state.budget.balance.symm.trans current.ready.words.remaining
@@ -62,13 +60,13 @@ theorem BaseHandler.segmentStart
   split
   · rename_i empty
     rw [if_pos empty] at answer
-    have stored := current.store (p := v 13) handler args.toSegmentArgs (by omega)
-      (by omega) (.inr (by simp; omega)) 0
+    have stored := current.store (p := v 13) handler args (by omega)
+      (by omega) (.inr rfl) 0
     exact ⟨_, _, stored, answer, read_store _ _ _ _ (by decide)⟩
   rename_i nonempty
   rw [if_neg nonempty] at answer
-  have paid := current.debit (cost := VM.units (v 14)) handler args.toSegmentArgs (by omega)
-  have stored := paid.store handler args.toSegmentArgs lo (by omega) (.inl (by omega)) (v 12+24)
+  have paid := current.debit (cost := VM.units (v 14)) handler args (by omega)
+  have stored := paid.store handler args args.stack (by omega) (.inl (by omega)) (v 12+24)
   obtain ⟨n, w, live, next⟩ := answer
   exact ⟨_, w, n, stored, live, next⟩
 

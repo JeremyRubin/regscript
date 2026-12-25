@@ -19,18 +19,17 @@ variable {e : Main} {v w t u : Registers} {s : Cpu} {m a z : RAM}
   {work : Work} {calls : UInt32} {st : State} {parts : List Bytes}
   {sel : UInt8} {tags rest : Bytes}
 
-theorem BaseHandler.segmentDecode {b : UInt8}
+theorem BaseHandler.segmentDecode
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
-    (abi : BaseArgs e.v t e.start b) (args : SegmentCall e v t)
+    (args : SegmentArgs e v)
     (size : v 14 = tags.length)
     (current : SegmentState e v lengths storage k pos (tags++rest) st m a work calls cursor [])
     (frame : SegmentOp.Frame e.domain v (put v 2 (SegmentOp.base v)) pc m)
-    (hit : Link.AtPC e.text e.domain s fuel (start+14) (put v 2 (SegmentOp.base v)) m)
-    (lo : e.v 2-writerDepth ≤ SegmentOp.base v) :
+    (hit : Link.AtPC e.text e.domain s fuel (start+14) (put v 2 (SegmentOp.base v)) m) :
     SegmentReturn e s v pc lengths storage k (pos+tags.length) rest a calls cursor
       (SegmentOp.decode k.ids.head? tags st) := by
-  have entered := handler.segmentStart code.layout code.charge abi args current frame hit lo
+  have entered := handler.segmentStart code.layout code.charge args current frame hit
   rw [size] at entered
   unfold SegmentOp.decode
   by_cases bound : tags.length ≤ 64
@@ -46,7 +45,7 @@ theorem BaseHandler.segmentDecode {b : UInt8}
         simpa [collect, VM.units] using entered
       rw [if_neg empty] at entered
       obtain ⟨z, w, n, charged, live, loop⟩ := entered
-      have endLoop := handler.segmentLoop code args.toSegmentArgs (by omega)
+      have endLoop := handler.segmentLoop code args (by omega)
         (by omega) (fun eq => empty (by rw [eq]; rfl)) charged live loop
       change SegmentResult _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
         (collect st.registers k.ids.head? tags [] st.banks) at endLoop
@@ -58,7 +57,7 @@ theorem BaseHandler.segmentDecode {b : UInt8}
         obtain ⟨parts, banks⟩ := pair
         rw [outcome] at endLoop
         obtain ⟨_, _, _, result, next, done⟩ := endLoop
-        exact handler.segmentExit code.layout code.charge abi args result next done
+        exact handler.segmentExit code.layout code.charge args result next done
     rw [if_neg paid]
     rw [if_pos (Or.inr (Nat.lt_of_not_ge paid))] at entered
     exact entered
