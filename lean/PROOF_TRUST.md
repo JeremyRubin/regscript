@@ -260,6 +260,13 @@ The following paths have proofs of execution for their stated inputs.
   operand or the decoded program length for selector 15. The public
   path derives the latter from [machine setup](sail/InputSetup.lean)
   and [preserves it through admission](sail/InputDebitRun.lean). It requires no extra host reply.
+  [EQUAL, BOOLAND and BOOLOR](sail/WalkExecAllPair.lean) resolve both
+  operands before charging or writing. [The two spans](sail/WalkExecAllPairRead.lean)
+  can alias. The [Boolean loops](sail/ExecPolicyPairShort.lean) may skip
+  scanning the second value after charging for both. EQUAL uses the
+  [comparison contract](sail/Link/Compare.lean) for nonempty values of
+  equal length. The [writer](sail/WalkExecAllPairWrite.lean) accepts
+  every conforming host return.
   [Other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
   and [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)

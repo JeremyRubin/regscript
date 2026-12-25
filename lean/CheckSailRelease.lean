@@ -482,8 +482,7 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
         programLength⟩
       resident decision parsed
       remaining meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
-      (releaseNot _ _)
-      (releaseSize {host with program} dir) (bodies host))
+      (releaseNot _ _) (releaseSize {host with program} dir) (releasePair _ _) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=

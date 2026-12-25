@@ -429,9 +429,19 @@ handles exhaustion before any funded handler proof is needed.
 | Constants | [Inline literals](WalkExecAllLiteralBody.lean) and [all seven string IDs](WalkExecAllStringBody.lean) reach every destination. The proof covers oversized literals, short budgets and failed pushes. |
 | NOT | [Read, charge and invert](WalkExecAllNot.lean) for every selector and destination. A missing operand or insufficient work fails. Policy kind `0x03` is an early SUCCESS marker. |
 | SIZE | [Write the length](WalkExecAllSize.lean) to any destination. Selector 15 reads the decoded program length. Other selectors must resolve an operand. Neither path charges for its bytes. |
+| EQUAL | [Compare both spans](ExecPolicyPairEqualFinish.lean) after charging for the longer one. Different lengths and two empty inputs skip the `memcmp` call. |
+| BOOLAND, BOOLOR | [Charge the combined length](ExecPolicyPairBool.lean) before the [short-circuit scans](ExecPolicyPairShort.lean). A missing second operand fails even if the first determines the result. |
 | Other ordinary operations | The [packed switch](WalkExecAllOrdinaryBodies.lean) supplies linked slice, product and policy entries. The selected bodies still need proofs. |
 | Bank operations | [Linked handler entry](WalkExecAllBank.lean) after reading the kind. Bank effects remain open. |
 | Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Argument entry](WalkExecAllArguments.lean) checks the arity, RESTORE mask and BATCH debit, including rejection. General argument loading, invocation and return remain open. |
+
+The [paired predicates](WalkExecAllPair.lean) read both selectors from
+the same register file, banks and loop ordinal. The [first operand](WalkExecAllPairRetained.lean)
+survives the second read even when the two spans overlap. For equal,
+nonzero lengths, EQUAL calls the linked [`memcmp` import](Link/Compare.lean).
+The host preserves mapped RAM and returns a sign-extended C `int`
+that is zero exactly when the bytes agree. All three results use the
+[same writer](WalkExecAllPairWrite.lean) for registers and the queue.
 
 The [bank row invariant](WalkExecPushRows.lean) ties each logical bank
 to the scanned descriptor, storage address and current count. A funded

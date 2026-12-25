@@ -243,6 +243,12 @@ where its bytes live and how much work it has charged at writer entry.
 reuse that continuation with an eight-byte result on the caller’s stack.
 The [write proof](../../lean/sail/WalkExecAllWriteValue.lean) keeps it
 intact across register spills and bank length updates.
+[EQUAL, BOOLAND and BOOLOR](../../lean/sail/WalkExecAllPair.lean) reuse
+the writer after two source reads. One [induction over bytes](../../lean/sail/ExecPolicyPairScan.lean)
+covers the four loops in BOOLAND and BOOLOR. For equal positive lengths,
+EQUAL [calls `memcmp`](../../lean/sail/ExecPolicyPairEqualFinish.lean).
+The proof checks both arguments and resumes for any reply satisfying
+the [host contract](../../lean/sail/Link/Compare.lean).
 
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can
