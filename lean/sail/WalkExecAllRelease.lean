@@ -56,6 +56,11 @@ import VerifierExecDigitsWrite
 import WalkExecAllVerifyEqual
 import VerifierExecVerifyEqualRead
 import VerifierExecVerifyEqualCompare
+import WalkExecAllJoinBits
+import VerifierExecJoinBitsRead
+import VerifierExecJoinBitsWords
+import VerifierExecJoinBitsShift
+import VerifierExecWriteUint
 
 /-! Bind the full-state replay to the linked release. The outstanding
   hypotheses concern individual handlers, with no program-specific
@@ -77,7 +82,7 @@ variable {domain : Nat → Prop} {v caller : Registers} {pc owner workspace leng
   {services : ReleaseMachine.Host → ReleaseControl.Effects State} {host : ReleaseMachine.Host}
 
 /-- The remaining opcode bodies. Control flow, early exits, all MOVE
-    destinations, slices, digits, constants, boolean, byte and arithmetic
+    destinations, slices, JOIN_BITS, DIGITS, constants, boolean, byte and arithmetic
     operations, products, VERIFY, VERIFY_EQUAL and reserved effects are linked. -/
 structure Remaining (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
@@ -125,7 +130,7 @@ theorem Setup.core
     (size : SizeEffects effects program.length) (pair : PairEffects effects)
     (byteOps : ByteEffects effects) (arith : ArithEffects effects)
     (products : ProductEffects effects) (slices : SliceEffects program effects)
-    (digits : DigitsEffects effects) (equal : VerifyEqualEffects effects) :
+    (joinBits : JoinBitsEffects effects) (digits : DigitsEffects effects) (equal : VerifyEqualEffects effects) :
     let e := releaseMain domain v caller pc owner program dir workspace width length initial work
     OrdinaryCore e (Cells e lengths storage) effects defs ∧
       LinkedBase e (Cells e lengths storage) effects defs releaseBaseSites ∧
@@ -152,7 +157,8 @@ theorem Setup.core
       releaseBaseSites 4027 4435 :=
     ⟨ctrl, rfl, linked.control, releaseBaseLinks.reads, linked.linked, linked.access,
       env.stack, env.arena, env.gap, env.endPtr, rom⟩
-  refine ⟨?_, ⟨base.digits ⟨digits_read_code, digits_charge_code, digits_bits_code,
+  refine ⟨?_, ⟨base.joinBits join_bits_read join_bits_words join_bits_shift_code
+    write_uint_code step joinBits, base.digits ⟨digits_read_code, digits_charge_code, digits_bits_code,
     digits_write_code⟩ step digits,
     base.equal equal_read_code verify_equal_compare take_leaf env.input.nonnull equal⟩,
     slice.bodies releaseBaseLinks linked.packed⟩
@@ -225,7 +231,7 @@ theorem Remaining.handlers
     (size : SizeEffects effects program.length) (pair : PairEffects effects)
     (byteOps : ByteEffects effects) (arith : ArithEffects effects)
     (products : ProductEffects effects) (slices : SliceEffects program effects)
-    (digits : DigitsEffects effects) (equal : VerifyEqualEffects effects)
+    (joinBits : JoinBitsEffects effects) (digits : DigitsEffects effects) (equal : VerifyEqualEffects effects)
     (bodies : Remaining (releaseMain domain v caller pc owner program dir workspace width
       length initial work) lengths storage effects defs) :
     (releaseMain domain v caller pc owner program dir workspace width length initial work).handlers
@@ -237,7 +243,7 @@ theorem Remaining.handlers
     Cells.control entry env.arena env.gap env.endPtr env.stack
   obtain ⟨core, base, sliceBodies⟩ := env.core (owner := owner) (length := length) (defs := defs)
     (lengths := lengths) (storage := storage) (dir := dir)
-    resident meter copy push constants negate size pair byteOps arith products slices digits equal
+    resident meter copy push constants negate size pair byteOps arith products slices joinBits digits equal
   refine Cells.handlers ctrl linked.control linked.branch meter ⟨?_, ?_⟩
   · exact fun read => core.step (bodies.ordinary.other base sliceBodies linked.control releaseBaseLinks
       rfl linked.packed entry env.stack) read
@@ -269,6 +275,7 @@ theorem BodyProofs.sources
     (arith : ArithEffects ((services {host with program}).located dir))
     (products : ProductEffects ((services {host with program}).located dir))
     (slices : SliceEffects program ((services {host with program}).located dir))
+    (joinBits : JoinBitsEffects ((services {host with program}).located dir))
     (digits : DigitsEffects ((services {host with program}).located dir))
     (equal : VerifyEqualEffects ((services {host with program}).located dir))
     (bodies : BodyProofs width program work dir ((services {host with program}).located dir)) :
@@ -280,7 +287,7 @@ theorem BodyProofs.sources
     remaining services host env.arena env.apart env.gap env.capacity
   intro owner lengths storage defs ready
   exact Remaining.handlers env resident decision parsed ready meter copy push constants negate size pair
-    byteOps arith products slices digits equal (bodies env length owner lengths storage defs ready)
+    byteOps arith products slices joinBits digits equal (bodies env length owner lengths storage defs ready)
 
 end
 
