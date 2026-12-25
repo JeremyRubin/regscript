@@ -1,7 +1,7 @@
 import WalkExecAllOrdinarySteps
 
 /-! Apply ordinary handler proofs to the actual byte prefix supplied
-  by the scanner. The core covers MOVE, constants, VERIFY and both
+  by the scanner. The core covers MOVE, NOT, constants, VERIFY and both
   reserved effects. Other families provide their own local steps. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
@@ -19,6 +19,8 @@ structure OrdinaryCore (e : Main) (data : Payload) (effects : ReleaseControl.Eff
     (defs : List Routine) : Prop where
   move : ∀ {k pos b sel rest}, b.toNat / 16 = 11 →
     OrdinaryStep e data effects defs k pos b [0x15,sel] rest
+  negate : ∀ {k pos b sel rest}, b.toNat / 16 = 11 →
+    OrdinaryStep e data effects defs k pos b [10,sel] rest
   verify : ∀ {k pos sel rest}, OrdinaryStep e data effects defs k pos 0x52 [sel] rest
   reserved : ∀ {k pos b x rest}, IsReserved b → OrdinaryStep e data effects defs k pos b [x] rest
   constant : ∀ {k pos b args rest}, handler b = 78 → b.toNat / 16 = 2 →
@@ -42,7 +44,7 @@ structure OrdinaryOther (e : Main) (data : Payload) (effects : ReleaseControl.Ef
     (kind::ops).length = ReleaseProduct.width kind →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
   policy : ∀ {k pos b kind ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 564 → kind ≠ 0x15 →
+    PackedPolicy.target kind = 564 → kind ≠ 0x15 → kind ≠ 10 →
     ops.length = (scanPolicyFormat kind).toNat →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
 
@@ -79,7 +81,11 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
     · subst kind
       obtain ⟨sel, rfl⟩ := List.length_eq_one_iff.mp (show ops.length = 1 from width)
       exact core.move family
-    exact other.policy go family target move width
+    by_cases negate : kind = 10
+    · subst kind
+      obtain ⟨sel, rfl⟩ := List.length_eq_one_iff.mp (show ops.length = 1 from width)
+      exact core.negate family
+    exact other.policy go family target move negate width
 
 theorem OrdinaryCore.step (core : OrdinaryCore e data effects defs)
     (other : OrdinaryOther e data effects defs)

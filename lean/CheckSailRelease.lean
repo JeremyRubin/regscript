@@ -263,6 +263,15 @@ theorem releaseConstant (host : ReleaseMachine.Host) (dir : ReleaseControl.Direc
     rw [WalkPayload.specialSource host ords _ _ _ _ family valid _ (specialBytes.release valid)]
     exact releasePricedWrite st b _ _ (by rw [specialBytes.length]; decide) clean
 
+open WalkBatch.Preflight.Replay in
+theorem releaseNot (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
+    NotEffects ((ReleaseInterpreter.effects host).located dir) := by
+  intro ords pos b sel st family clean
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [10,sel] st = _
+  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+  exact notValue.store ords b sel st clean
+
 theorem releasePush (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     WalkBatch.Preflight.Replay.PushEffects ((ReleaseInterpreter.effects host).located dir) := by
   intro ords pos sel st
@@ -450,7 +459,8 @@ theorem release_sources {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (WalkBatch.Preflight.Replay.BodyProofs.sources (services := ReleaseInterpreter.effects)
       (host := host) ⟨input, space, apart, stack, gap, endPtr, by have := input.top; omega⟩
       resident decision parsed
-      remaining meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _) (bodies host))
+      remaining meter (releaseCopy _ _) (releasePush _ _) (releaseConstant _ _)
+      (releaseNot _ _) (bodies host))
 
 /-- The five consecutive uint32_t fields of an RsResult. -/
 def readReceipt (m : RAM) (base : Nat) : PooledEntry.Receipt :=
@@ -1155,6 +1165,7 @@ theorem release_reserved_call {domain : Nat → Prop} {caller : Registers} {s : 
 end
 
 #print axioms releaseConstant
+#print axioms releaseNot
 #print axioms release_receipt
 #print axioms PooledAnswer.observation
 #print axioms SupportedMain.ofBytes

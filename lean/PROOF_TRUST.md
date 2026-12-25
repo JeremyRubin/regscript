@@ -253,6 +253,9 @@ The following paths have proofs of execution for their stated inputs.
   and [string constants](sail/WalkExecAllStringBody.lean) use the same
   bank path or write to a resident register. `specialBytes.release`
   checks the linked table against all seven release values.
+  [NOT](sail/WalkExecAllNot.lean) uses the same writer. Its eight-byte
+  result lies on the caller’s stack. The [source bounds](sail/WalkExecAllValueWriter.lean)
+  protect those bytes during the register spill or bank length update.
   [Other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
   and [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
@@ -1545,8 +1548,9 @@ for byte `0x08`.
 looks up the label tested inside the arm in the case table imported
 from `policy.c`. [`runArm`](RegScript/ReleasePolicy.lean) uses the
 full C value to choose AND or OR. The same check covers the choice
-between inline bytes and witness bytes, the VERIFY guard and the
-NOT operation. The [mutation tests](check_source_changes.py)
+between inline bytes and witness bytes and identifies the VERIFY
+guard. The other unary case always inverts the input for NOT.
+The [mutation tests](check_source_changes.py)
 swap AND with OR and CONST with ARG. Each fails the label proof.
 
 ### How does the policy scanner know where to resume?
