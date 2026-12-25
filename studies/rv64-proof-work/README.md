@@ -262,8 +262,15 @@ accumulate a big-endian value modulo 2^64. The first preserves the
 reader pointer. The second reuses that register and preserves the
 first number. The [second dispatch](../../lean/sail/ExecPolicyArithResult.lean)
 then handles ADD, SUB, NUMEQUAL and LT. Packed MUL and MULADD enter
-a separate product handler. Kind `0x20` is an early-success marker
-in packed execution.
+a [separate product handler](../../lean/sail/WalkExecAllProduct.lean)
+at word 6065. Kind `0x20` is an early-success marker in packed execution.
+
+For the product handler, a proof that a writer returns to the walker
+is too restrictive. The first call returns to the handler, which then
+issues another write. A [single writer step](../../lean/sail/WalkExecAllWriteState.lean)
+preserves the live state after the high word. The next step observes
+that state, so two writes to one register leave the low word and two
+successful pushes append the high word first.
 
 Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
 with zero or more literal arguments. The body and main suffix can

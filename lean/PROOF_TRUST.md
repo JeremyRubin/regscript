@@ -278,6 +278,12 @@ The following paths have proofs of execution for their stated inputs.
   packed comparison mode are checked against live memory. The two
   [word store orders](sail/ExecPolicyArithResultMemory.lean) produce
   the same big-endian layout.
+  [Packed MUL and MULADD](sail/WalkExecAllProduct.lean) check the
+  high destination, debit one or two units and convert every input
+  before writing. The [intermediate writer state](sail/WalkExecAllWriteState.lean)
+  carries the actual register file, banks and RAM into the second
+  write. This includes two pushes to bank zero. Failure of either
+  write returns through the product epilogue.
   [Other ordinary bodies](sail/WalkExecAllOrdinaryBodies.lean)
   and [funded calls and bank operations](sail/WalkExecAllBodies.lean)
   remain premises. [Record selection](sail/WalkExecAllArguments.lean)
