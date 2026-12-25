@@ -227,12 +227,26 @@ a connected execution through the imports when requested backing is
 available. The relink experiment checks the individual segments in
 both layouts. This public theorem uses the release layout.
 
+For an arbitrary witness, [`scheduled_public`](../../lean/CheckSailRelease.lean)
+uses the original item length for physical admission and the decoded
+program for execution. It relates the registers and receipt to
+`Scheduled.verify`. The host authenticates the witness and, for P2,
+replays the execution reads. A negative reply can stop the verifier
+before dispatch. `scheduled_source` also connects the observation
+to the [source model](../../lean/RegScript/Scheduled.lean) under its
+workspace availability assumption.
+
 The [full-state proof](../../lean/sail/WalkExecAllRelease.lean)
 connects local handler lemmas to the same public observation.
 [Induction over a scanned range](../../lean/sail/WalkExecAllRange.lean)
 accounts for every branch and loop visit, so each new handler only
 proves one step from the funded cursor. The [coverage table](../../lean/sail/README.md#how-much-of-the-full-opcode-replay-is-linked)
-separates the completed steps from the remaining hypotheses.
+lists the linked operations. With a service table at the release
+width of 520 the same rules cover main and all admitted callees.
+[Call depth](../../lean/sail/WalkExecAllRoutineSteps.lean) bounds
+recursion, while [record count](../../lean/sail/WalkExecAllBatchReplay.lean)
+bounds repeated calls after a return. A callee inherits the caller's
+loop and IF depths and gets its own directory-based instruction offset.
 For MOVE, all 16 destinations now have a linked step at width 520.
 The [push case](../../lean/sail/WalkExecAllPushRun.lean) also proves
 that later source reads observe the appended value. [Inline literals](../../lean/sail/WalkExecAllLiteralBody.lean)

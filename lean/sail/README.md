@@ -311,12 +311,10 @@ the stack, workspace, balance, receipt and any allocated bank storage.
   which pays the directory fee and skips the stream exhaustion check.
   A main with zero ticks after the directory fee either tests stream
   exhaustion if empty or [fails its first dispatch](WalkExecSpent.lean).
-  A funded main needs a proof for the
-  [covered instructions](#how-far-does-execution-agree-with-the-release-interpreter).
-  [`programBytes.sound`](WalkExecProgramBytes.lean) discharges this
-  obligation for a whole decoded program independently of the budget.
-  This is a sufficient check for proof coverage. It accepts malformed
-  directories because the scan proves rejection.
+  [`SupportedMain.ofServices`](../CheckSailRelease.lean) supplies
+  funded execution for any program on the release workspace with
+  callbacks. [`programBytes.sound`](WalkExecProgramBytes.lean)
+  supplies an alternative for supported byte sequences without callbacks.
 
 [`PooledPublic.execute`](../CheckSailRelease.lean) exhibits a
 [connected execution](InputExecution.lean) from that same CPU to the
@@ -329,6 +327,32 @@ that leaves RAM unchanged. It compares the return register, remaining
 balance and optional receipt with `PooledEntry.pooled`. The original
 `pooled_public` proof also quantifies over other permitted host replies,
 including null allocation.
+
+### What holds for an arbitrary serialized witness?
+
+The [public proof](../CheckSailRelease.lean) has two entry points.
+
+| Theorem | Decoder used for selection | Expected observation |
+| --- | --- | --- |
+| `scheduled_public` | [Executable wire decoder](../RegScript/ZstdTransport.lean) | `Scheduled.verify` |
+| `scheduled_source` | Modeled C entry points with arbitrary initial slot bytes | [`Scheduled.source`](../RegScript/Scheduled.lean) |
+
+A missing input or failed authentication gives the zero observation
+on the host. On success `Transport.admitted` identifies the exact
+transmitted item and control path, proves the original physical size
+and reduces admission to the 16,000,000 tick cap. The verifier uses
+the decoded program length for the entry charge and the transmitted
+length for physical size. `ScheduledExecution` gives a connected Sail
+run under `PooledABI` and the reached allocation contract. It matches
+the return register, balance and all five words of a requested receipt.
+
+The host supplies decoding and the authentication reply. For raw and
+resident programs the reply allows execution. For P2 the
+[host check](../RegScript/ExecutionVerifier.lean) replays the modeled
+body with byte-level access checks. A failed body or access can give a
+negative reply before the linked body executes. The separate
+`pooled_public` theorem covers both replies. Native decoder execution
+and this host replay are outside the linked execution in these theorems.
 
 ### Where does direct compact Zstd execution stop?
 
@@ -395,28 +419,29 @@ branches to different depths.
 | Compressed | [Enter the FSE reader](ZstdFseRun.lean) and return failure for missing input or an excessive accuracy log. |
 | Repeat | [Reject reuse](ZstdTableReuse.lean) when the previous table flag is clear. |
 
-General FSE construction, sequence execution, Huffman, P2 and the
-connection to the pooled verifier remain open.
+Once a frequency is live, the [width proof](ZstdFseWidth.lean)
+checks the alphabet guard, computes `floor(log2(remaining + 1))`
+for counts from 1 through 512 and selects cached bits or refill.
+The [binding](ZstdFseWidthVerifier.lean) starts at `read_fse + 68`
+in instruction words. It assumes the masks set up by the loop.
+The refill, general FSE construction, sequence execution, Huffman,
+P2 and the full linked decoder call remain open.
 
 ## How much of the full opcode replay is linked?
 
-The [public comparison](../CheckSailRelease.lean) has two ways to
-supply `SupportedMain`. The [byte classifier](WalkExecProgramBytes.lean)
-is sufficient for a supported program. For the 520-byte backend,
-`SupportedMain.ofRoutines` takes [routine body proofs](WalkExecAllRelease.lean).
-`SupportedMain.ofNoRoutines` closes that obligation whenever successful
-preflight yields no routine arities. This includes arbitrary main control
-flow, host service calls and bank operations under the same public
-memory and callback contracts.
+The [public comparison](../CheckSailRelease.lean) covers arbitrary
+program bytes at the release register width of 520 with a service
+table. `SupportedMain.ofServices` requires no program classifier,
+routine summaries or examples. A [separate classifier](WalkExecProgramBytes.lean)
+can prove support for some programs without that table.
 Both routes use the [same stack layout](WalkExecStackBounds.lean).
 The 22,576-byte deque frame has 1,904 bytes of mapped scratch below
 it. This covers the walker (80), [base switch](WalkExecAllBase.lean)
 (1,648), the segment reader (112) and a uniform allowance for the
 cell writer (64).
 The [linked effect entry](WalkExecAllEffect.lean) preserves the
-reader at the first operand. The remaining hypotheses are ordinary
-Lean arguments, so an axiom audit alone cannot tell you which handlers
-are complete.
+reader at the first operand. The [release proof](WalkExecAllRelease.lean) supplies the rules for
+each opcode. The public caller supplies mapped memory and host services.
 
 [Range induction](WalkExecAllRange.lean) splits a successful scan at
 each frame. It carries the current release state, actual Sail CPU,
@@ -466,7 +491,7 @@ handles exhaustion before any funded handler proof is needed.
 | BREAD, BWRITE | [Resolve the age](WalkExecAllBankIndexed.lean) and check it against the live count. [Read into a register](WalkExecAllBankRead.lean) or [replace a live entry](WalkExecAllBankEdit.lean). |
 | WRITE, PUSH, PUSHFRONT | [Append](WalkExecAllBankPush.lean) or [insert at the front](WalkExecAllBankEdit.lean). Only WRITE evicts the oldest entry when full. |
 | POP, POPFRONT, COUNT | [Remove the newest or oldest entry](WalkExecAllBankPop.lean), rejecting on an empty deque, or [write the count](WalkExecAllBankCount.lean). |
-| Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Load all arguments](WalkExecAllArgBankLoop.lean), check admission and [resume the caller](WalkExecAllCallBody.lean). Execution inside admitted routines remains a premise. |
+| Direct, RESTORE and BATCH | [Decode all records](WalkExecAllRecords.lean) and [select the first target](WalkExecAllCall.lean). [Load all arguments](WalkExecAllArgBankLoop.lean), check admission and [resume the caller](WalkExecAllCallBody.lean). [Depth induction](WalkExecAllRoutineSteps.lean) covers the bodies, including nested calls. |
 
 [The service steps](WalkExecAllServiceRelease.lean) use the linked
 release image and the same host as `releaseServiceSteps` in the
@@ -521,7 +546,7 @@ stack. It assumes the accelerator implements this contract.
 uses the same host across branches, repeated visits and ordinary
 instructions. Each call recovers the [installed slots](WalkExecAllServiceInitial.lean)
 and current curve. [Pooled execution](../CheckSailRelease.lean) connects
-these steps to the public return under the remaining body premises.
+these steps to the public return, including calls from routines.
 Programs covered by the byte checker can use the memory-only route
 without supplying callbacks.
 
@@ -697,7 +722,7 @@ connects the same decision to [the release parser](../RegScript/ReleaseBatch.lea
 when the count equals the length of the arity list. An initial `ff`
 rejects the empty batch. A continuation `ff` finishes the list with the
 remaining bytes untouched. A valid ID reduces `record` to `readArgs` for
-that ID's arity. This last equality leaves argument parsing open.
+that ID's arity. The scan proof below handles the arguments.
 
 [`Batch.FromEntry.scan`](BatchScan.lean) goes further for a valid
 ID in scan mode. Assume the directory points to a descriptor array
@@ -747,8 +772,9 @@ function entry through a successfully parsed record,
 including arity zero. It proves the exact suffix, the write footprint
 and arrival at the definition-order check. The bound is
 `guardSteps + 73 + 151 * arity` instructions. [The induction](BatchLoop.lean)
-rechecks the descriptor byte after every argument. Execution of age
-updates, bank value reads, the argument debit and value write remains open.
+rechecks the descriptor byte after every argument. The separate
+[execution loop](WalkExecAllArgBankLoop.lean) covers age updates,
+bank reads, charges and writes.
 
 [`Batch.FromEntry.scanRecord`](BatchOrder.lean) continues through the
 definition-order check. Only a call inside a definition loads the
@@ -930,7 +956,8 @@ loop rejects execution. The [linked proof](WalkExecRejectExecute.lean)
 and [release replay](WalkExecRejectReplay.lean) agree even if the
 budget runs out before the error. On loop exit the proof checks
 the activation byte, so an ordinal of zero cannot by itself authorize
-another loop-relative read. General bank and register writes remain open.
+another loop-relative read. The [full-state rules](WalkExecAllRelease.lean)
+extend this case to mutable banks and registers.
 
 On success the [receipt proof](WalkExecResultMetered.lean) accounts for
 the directory fee and every funded visit. The dispatch and two hash
@@ -1013,7 +1040,8 @@ The [failed read proof](WalkExecMoveMissing.lean) reaches cleanup
 for any unavailable MOVE source. This includes invalid selectors,
 an inactive ordinal and a missing bank slot. The static checker
 excludes bank selectors, so the missing slot case uses a path
-witness. Successful copies from banks and writes to banks remain open.
+witness. The [full MOVE proof](WalkExecAllMove.lean) also handles
+successful bank reads and writes.
 
 [VERIFY](WalkExecVerifyRun.lean) reads a selector with the shared
 [operand reader](SourceOperand.lean). The policy handler charges
@@ -1108,8 +1136,9 @@ the call and policy stack requirements. The returned Boolean covers
 argument and body failures as well as success. It leaves final
 register contents and the full receipt open.
 
-General funded execution, the complete outer wrappers and the full
-compact decoder remain open.
+The [full-state comparison](WalkExecAllRelease.lean) covers funded
+execution and the [public theorem](../CheckSailRelease.lean) checks
+the receipt. Linked execution of the full compact decoder remains open.
 
 To check the specialization, use a retained Sail library built with
 `--output build/sail-replay` and run these commands from the repository
@@ -1233,12 +1262,22 @@ protected resident values even as their shadow slots change.
 [Batch replay](WalkExecAllBatchReplay.lean) uses the updated state for
 each later record until the visitor consumes the terminator.
 
-The [remaining body premise](WalkExecAllRoutineBody.lean) starts at the
-selected routine's first instruction with the caller suspended. It ends
-at the driver return test with the saved reader intact or at cleanup
-on failure. It includes execution of any nested calls. The [scan
-proof](WalkExecAllInherited.lean) shows that admitted caller depths
-preserve the routine's exact code.
+The [routine contract](WalkExecAllRoutineBody.lean) starts at the first
+instruction with the caller suspended. Its two exits are the driver
+return test and failure cleanup. [Depth induction](WalkExecAllRoutineSteps.lean)
+proves this contract for every call. The measure is the number of
+directory entries minus the number of suspended callers. When it
+reaches zero, admission cannot push another frame. Each successful
+push decreases the measure. BATCH records run at the same depth after
+each return, with a separate induction on the remaining records.
+
+[Routine entry](WalkExecAllRoutineScope.lean) carries the enclosing
+IF frames, loop ordinals, saved reader and register protection into
+the same instruction rules used by main. The [scan proof](WalkExecAllInherited.lean)
+justifies the inherited depths. The directory supplies the new base
+for instruction offsets, including SIGHASH. The [cursor](WalkExecCursor.lean)
+uses the saved depth to distinguish the end of a nested range from
+the driver test that returns to a caller.
 
 ## How is the header admitted?
 
@@ -1640,9 +1679,9 @@ recover the unsigned start offset when the body length fits.
   Revisiting requires a bounded body ending at the active limit.
   On exit, a saved outer ordinal must agree with any enclosing slot.
 
-The execution theorem leaves the VM payload opaque. The remaining
-live handlers, call execution and the surrounding driver still
-require proofs.
+This control theorem leaves the VM payload opaque. The
+[full-state comparison](WalkExecAllRelease.lean) supplies the live
+cell and bank invariants, the call rules and the enclosing driver.
 
 ## What does the full BATCH scan theorem establish?
 
@@ -1698,6 +1737,6 @@ conversion allow only standard Lean axioms (`propext`, `Classical.choice`,
 encoder and by `jump_to`. The proofs impose no value on this flag.
 
 The fetch and retirement loop is handwritten. Hardware instruction
-fetch, traps, virtual memory and end-to-end verifier correctness remain
-open. These checks alone cannot establish that the binary running on
-hardware implements the verifier.
+fetch, traps and virtual memory remain outside the model. The public
+execution theorem concerns the pinned image with the stated memory
+and import contracts. Running hardware must implement those semantics.

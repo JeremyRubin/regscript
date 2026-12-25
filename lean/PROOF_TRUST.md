@@ -203,9 +203,10 @@ The following paths have proofs of execution for their stated inputs.
   supplies the deque inputs or returns failure. The comparison uses
   `PooledEntry.verifyInput` with the observed reply and workspace status.
   Admissible inputs require a resident workspace and the [stack and
-  data bounds](sail/InputDebitLayout.lean). The [instruction restriction](sail/WalkExecProgramBytes.lean)
-  applies only when preflight reaches a main with enough work for
-  [the first dispatch](sail/WalkExecSpent.lean).
+  data bounds](sail/InputDebitLayout.lean). With the release service
+  table and 520-byte registers there is no instruction restriction.
+  The [byte classifier](sail/WalkExecProgramBytes.lean) gives a separate
+  sufficient condition for a smaller set of configurations.
   Success publishes all five requested words. Failure zeroes the balance
   and [all 20 output bytes](sail/InputReceiptBytes.lean). The receipt
   must avoid the balance, stack, program, read-only data and the whole
@@ -227,6 +228,25 @@ The following paths have proofs of execution for their stated inputs.
   [separate from the stream and any installed service table](sail/WalkExecBankFinish.lean).
   The witness chooses zero contents and leaves RAM unchanged at `free`.
   The imported routines themselves are outside the verified image.
+* [`scheduled_public` and `scheduled_source`](CheckSailRelease.lean)
+  quantify over the original witness and budget. Host selection
+  failure yields the zero observation. On success `ScheduledExecution`
+  gives a connected Sail run with the expected return value, balance
+  and optional receipt. It assumes `PooledABI` for a 520-byte resident
+  register width. This includes the complete callback table whenever the
+  input is admissible and funded, even if authentication later replies
+  false. The theorem constructs the execution given the layout.
+  The caller must supply the layout and fresh backing for any reached
+  allocation. On the [source side](RegScript/Scheduled.lean),
+  [workspace availability](RegScript/CSourceDeclaredWorkspace.lean)
+  assumes successful allocation for every size from 1 to 520,000 bytes.
+  [Selection and decoding](RegScript/ZstdTransport.lean) run on the
+  host. For P2 the [reply](RegScript/ExecutionVerifier.lean) includes
+  a modeled execution with read checks. Either a body failure or a
+  rejected read can therefore stop the linked verifier at its callback.
+  The linked proof covers the verifier's execution with that reply.
+  Native decoder execution and the host's own implementation of
+  authentication and read checks require separate validation.
 * The public comparison covers [interleaved MOVEs](sail/WalkExecFlowExecute.lean)
   from [literals](sail/PolicyDataLiteral.lean), [zero-filled spans](sail/PolicyDataZero.lean),
   the [current ordinal](sail/PolicyDataOrdinal.lean) and
@@ -243,12 +263,12 @@ The following paths have proofs of execution for their stated inputs.
   the preceding loop visit. A [missing source](sail/WalkExecMoveMissing.lean)
   rejects before charging for a span, including when a bank slot is
   absent. This describes the byte classifier's coverage.
-* [Full-state replay](sail/WalkExecAllRelease.lean) is a second,
-  conditional route to the public comparison. At width 520, `LinkedRoutines` requires
-  execution proofs for admitted routine bodies. [`SupportedMain.ofNoRoutines`](CheckSailRelease.lean)
-  discharges that premise for every program whose successful preflight
-  returns an empty arity table. Such a table rules out a successful
-  target lookup. The service and memory contracts still apply.
+* [Full-state replay](sail/WalkExecAllRelease.lean) supplies
+  [`SupportedMain.ofServices`](CheckSailRelease.lean) for any program
+  and budget at the release width of 520. The linked rules cover
+  every scanned opcode, including routine bodies. The memory and
+  service contracts still apply. The optional external hash-cell
+  backend has a different layout and falls outside this theorem.
   The shared layout maps the full 1,648-byte base frame below the
   80-byte walker frame, plus 16 bytes for `write_uint` and 64 for the
   cell writer. The base stack bound follows from this layout.
@@ -385,13 +405,15 @@ The following paths have proofs of execution for their stated inputs.
   path](sail/WalkExecAllFirstReturn.lean) recovers protected registers,
   and the [batch proof](sail/WalkExecAllBatchReplay.lean) repeats to
   the terminator.
-* [`RoutineBody`](sail/WalkExecAllRoutineBody.lean) is still a premise.
-  It starts with a successfully pushed reader. It requires a service
-  trace to the callee's return test or the linked failure path for
-  every admitted callee, including any calls it makes. The
-  [inherited-depth proof](sail/WalkExecAllInherited.lean) identifies
-  the same decoded instructions at the caller's live loop and IF
-  depths. It does not establish execution of those instructions.
+* [Depth induction](sail/WalkExecAllRoutineSteps.lean) proves
+  [`RoutineBody`](sail/WalkExecAllRoutineBody.lean). A successful
+  admission reduces the difference between directory size and the
+  number of suspended callers. [Routine entry](sail/WalkExecAllRoutineScope.lean)
+  reuses the linked steps with the caller's saved reader, register
+  mask and [inherited control depth](sail/WalkExecAllInherited.lean).
+  It derives the instruction origin from the selected directory row.
+  The end of the range reaches the driver's return test. A failed
+  instruction follows the linked cleanup path.
 * [Service steps](sail/WalkExecAllServiceRelease.lean) cover the
   digest, chain, sighash, domain and signature callbacks at cell width 520. The
   [release comparison](CheckSailRelease.lean) supplies the same
@@ -449,8 +471,10 @@ The following paths have proofs of execution for their stated inputs.
   [predefined builder call](sail/ZstdTableDelegates.lean) still
   needs a return contract. The [block continuation](sail/ZstdAfterBlock.lean)
   also needs an ABI-preserving return and intact live frame bytes.
-  General FSE construction, sequence execution, Huffman, P2 and transport
-  integration remain open.
+  The [frequency-width proof](sail/ZstdFseWidth.lean) covers the
+  alphabet guard and refill decision with live masks and a remaining
+  count from 1 to 512. General FSE construction, sequence execution,
+  Huffman, P2 and full linked decoder execution remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
   reads. [Embedding](sail/VerifierLeaf.lean) checks all four bodies
@@ -494,8 +518,8 @@ The following paths have proofs of execution for their stated inputs.
   rejection, 1 for a terminated nonempty list and 2 for a marker.
   Only the frame and cursor can change. [The successful list
   theorem](sail/BatchList.lean) also gives the exact unread suffix
-  and an instruction bound. The execution-mode argument loop,
-  including age updates and value writes, remains open.
+  and an instruction bound. The [execution loop](sail/WalkExecAllArgBankLoop.lean)
+  proves age updates and value writes under the live cell invariant.
 * [`walk_scan.scan`](sail/WalkScan.lean) starts at the entry of
   `walk_step` for those three headers in packed scan mode. It proves
   the status at the caller and the exact unread suffix on WALK_MORE.
@@ -596,8 +620,8 @@ The following paths have proofs of execution for their stated inputs.
   owner and resumes for ABI-compliant returns preserving the spill area.
   The postcondition covers the Boolean and caller registers. It leaves
   the contents of released storage unconstrained and distinguishes
-  allocation failure. General funded execution and full receipts
-  remain open. See [the check commands](sail/README.md#how-far-does-execution-agree-with-the-release-interpreter).
+  allocation failure. The public theorem above adds funded execution
+  and full receipts. See [the check commands](sail/README.md#how-far-does-execution-agree-with-the-release-interpreter).
 * [`release_reserved`](CheckSailRelease.lean) covers a successful
   scan followed by any number of RES1 and RES2 pairs in main.
   The [linked proof](sail/VerifierReserved.lean) checks the kind
