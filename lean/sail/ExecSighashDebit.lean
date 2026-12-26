@@ -1,7 +1,7 @@
 import ExecSighashFlagCode
 import ExecJoinBitsReadLength
 import ExecPolicyVerifyCharge
-import WalkLoopCharge
+import WalkCharges
 
 /-! Price the flag read before accessing a register. The signed word
   load does not change the unsigned comparison against 25. -/
@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u : Registers} {m a : RAM}
 
 theorem abort (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+825) w m) (active : ByteCaller domain v w pc m) :
+    (hit : Link.AtPC text domain s fuel (start+334) w m) (active : ByteCaller domain v w pc m) :
     PolicyOp.Answer text domain s v pc m false :=
   (active.temp 10 _ (by decide)).failed layout image
     (hit.then_tail image (by decide) (bytes.zero rv w)) rfl
@@ -52,10 +52,10 @@ private theorem selectRegister (src : UInt8) :
   omega
 
 private theorem FlagCode.funds (code : FlagCode (loadLinked text 0) start source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+102) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+100) w m)
     (active : ByteCaller domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work) :
     Link.AtPC text domain s (fuel+3)
-      (if 25 ≤ work.remaining.toNat then start+105 else start+825)
+      (if 25 ≤ work.remaining.toNat then start+103 else start+334)
       (balanceRegs rv w work.remaining.toNat) m := by
   have := data.room
   apply hit.then_segment image (by decide)
@@ -75,7 +75,7 @@ private theorem FlagCode.funds (code : FlagCode (loadLinked text 0) start source
   split <;> split <;> first | omega | exact Link.Reaches.tail _ _ _ _
 
 private theorem FlagCode.charge (code : FlagCode (loadLinked text 0) start source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+105) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+103) w m)
     (active : ByteCaller domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work)
     (enough : 25 ≤ work.remaining.toNat) (left : w 10 = rv.signed 32 work.remaining.toNat)
     (slot : readLE m 1 (base v+16) = operand.toNat)
@@ -85,7 +85,7 @@ private theorem FlagCode.charge (code : FlagCode (loadLinked text 0) start sourc
     ∃ u, ByteCaller domain v u pc a ∧ u 14 = src.toNat ∧
       ((16 ≤ src.toNat ∧ src.toNat < 31) → u 11 = src.toNat-16) ∧
       Link.AtPC text domain s (fuel+11)
-        (if 16 ≤ src.toNat ∧ src.toNat < 31 then start+116 else start+126) u a := by
+        (if 16 ≤ src.toNat ∧ src.toNat < 31 then start+114 else start+124) u a := by
   have := data.room
   have := data.above
   have := active.stack.top
@@ -126,7 +126,7 @@ private theorem FlagCode.charge (code : FlagCode (loadLinked text 0) start sourc
 theorem FlagCode.pay (code : FlagCode (loadLinked text 0) start source)
     (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+102) w m)
+    (hit : Link.AtPC text domain s fuel (start+100) w m)
     (active : ByteCaller domain v w pc m)
     (data : PolicyOp.VerifyMachine domain v m work)
     (slot : readLE m 1 (base v+16) = operand.toNat)
@@ -137,7 +137,7 @@ theorem FlagCode.pay (code : FlagCode (loadLinked text 0) start source)
       ∃ u n, ByteCaller domain v u pc a ∧ u 14 = src.toNat ∧
         ((16 ≤ src.toNat ∧ src.toNat < 31) → u 11 = src.toNat-16) ∧
         Link.AtPC text domain s n
-          (if 16 ≤ src.toNat ∧ src.toNat < 31 then start+116 else start+126) u a
+          (if 16 ≤ src.toNat ∧ src.toNat < 31 then start+114 else start+124) u a
     else PolicyOp.Answer text domain s v pc m false := by
   have funds := code.funds image hit active data
   have live : ByteCaller domain v (balanceRegs rv w work.remaining.toNat) pc m :=
