@@ -1,8 +1,6 @@
 import WalkIfStore
 
-/-! The first arm is checked before spilling registers. Only a split
-  within the 32-bit active limit may be narrowed and used for the
-  second subtraction. Scan mode always enters the first arm. -/
+/-! Check both IF ranges before narrowing offsets and computing the slot. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -34,139 +32,99 @@ private theorem truncate (small : pos < 2^32) :
   omega
 
 theorem Reader.checkFirst (r : Reader text start byte compact)
-    (hit : Link.AtPC text domain s fuel (start+583) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+190) w a)
     (live : Frame domain v pc w a) (stack : Stack domain v) (fits : len < 2^32)
-    (rd : w 11 = v 12) (size : w 14 = yes) (input : OperandReader (v 12) p len a bs) :
-    let t := bounds rv w len (len-bs.length)
-    Frame domain v pc t a ∧ Link.AtPC text domain s (fuel+4)
-      (if yes ≤ bs.length then start+589 else start+587) t a := by
-  let t := bounds rv w len (len-bs.length)
-  have frame : Frame domain v pc t a := by
-    unfold t bounds
-    iterate 3 refine Frame.write ?_ _ _ (by decide)
+    (rd : w 8 = v 12) (first : readLE a 8 (base v+40) = yes)
+    (input : OperandReader (v 12) p len a bs) :
+    let t := bounds rv w len (len-bs.length) yes
+    Frame domain v pc t a ∧ Link.AtPC text domain s (fuel+5)
+      (if bs.length < yes then start+63 else start+195) t a := by
+  refine ⟨?_, ?_⟩
+  · unfold bounds
+    iterate 4 refine Frame.write ?_ _ _ (by decide)
     exact live
-  have first : Link.AtPC text domain s (fuel+4)
-      (if yes ≤ bs.length then start+589 else start+587) t a := by
-    have := input.room
-    have := input.remaining
-    apply hit.then_segment r.exit_.image (by decide)
-    rw [r.enter.len, rd,
-      show rv.plus (v 12) 8 = v 12+8 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (v 12) 16 = v 12+16 from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.load (stack.field (by decide)) input.size ?_
-    refine Link.Reaches.load (stack.field (by decide)) input.pos ?_
-    dsimp only
-    have val (op : Alu) : bounds op w len (len-bs.length) 6 = op.minus len (len-bs.length) := rfl
-    rw [val, remaining fits (by omega), Nat.sub_sub_self input.remaining, size]
-    split <;> exact Link.Reaches.tail _ _ _ _
-  exact ⟨frame, first⟩
+  have := input.room
+  have := input.remaining
+  have := h.top
+  have := h.fits 2
+  apply hit.then_segment r.exit_.image (by decide)
+  rw [r.entry.first, rd, live.sp,
+    show rv.plus (v 12) 8 = v 12+8 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (v 12) 16 = v 12+16 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v) 40 = base v+40 from Nat.mod_eq_of_lt (by omega)]
+  refine Link.Reaches.load (stack.field (by decide)) input.size ?_
+  refine Link.Reaches.load (stack.field (by decide)) input.pos ?_
+  refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) first ?_
+  dsimp only
+  have val (op : Alu) : bounds op w len (len-bs.length) yes 13 = op.minus len (len-bs.length) := rfl
+  rw [val, remaining fits (by omega), Nat.sub_sub_self input.remaining]
+  split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem Reader.checkSecond (r : Reader text start byte compact)
-    (hit : Link.AtPC text domain s fuel (start+597) w a)
-    (live : Nested layout domain v pc u m w a) (fits : len < 2^32)
-    (limit : w 17 = len) (fromPC : w 5 = len-bs.length) (size : w 14 = yes)
-    (other : w 15 = no) (valid : yes ≤ bs.length)
-    (input : OperandReader (v 12) p len a bs) :
-    let t := splitAt rv w
-    Nested layout domain v pc u m t a ∧ t 14 = len-bs.length+yes ∧ t 8 = len-bs.length+yes ∧
-      Link.AtPC text domain s (fuel+5)
-        (if no ≤ bs.length-yes then start+604 else start+602) t a := by
-  have := input.remaining
-  let t := splitAt rv w
-  have now : Nested layout domain v pc u m t a := by
-    unfold t splitAt
-    iterate 4 refine Nested.write ?_ _ _ (by decide)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+195) w a)
+    (live : Frame domain v pc w a) (fits : len < 2^32)
+    (size : w 12 = len) (cursor : w 14 = pos) (first : w 11 = yes) (room : pos+yes ≤ len)
+    (second : readLE a 8 (base v+32) = no) :
+    let t := splitAt rv w no
+    Frame domain v pc t a ∧ t 11 = pos+yes ∧ t 14 = pos+yes ∧
+      Link.AtPC text domain s (fuel+6)
+        (if len-(pos+yes) < no then start+63 else start+201) t a := by
+  have mid : rv.plus (w 14) (w 11) = pos+yes := by
+    rw [cursor, first]; exact Nat.mod_eq_of_lt (by omega)
+  have low (op : Alu) : splitAt op w no 11 =
+      op.right (op.left (op.plus (w 14) (w 11)) 32) 32 := rfl
+  have splitPC := low rv
+  rw [mid, truncate (by omega)] at splitPC
+  refine ⟨?_, splitPC, mid, ?_⟩
+  · unfold splitAt
+    iterate 5 refine Frame.write ?_ _ _ (by decide)
     exact live
-  have middle : t 14 = len-bs.length+yes := by
-    change rv.plus (w 5) (w 14) = _
-    rw [fromPC, size]; exact Nat.mod_eq_of_lt (by omega)
-  have splitPC : t 8 = len-bs.length+yes := by
-    have val (op : Alu) : splitAt op w 8 = op.right (op.left (splitAt op w 14) 32) 32 := rfl
-    unfold t at middle ⊢
-    rw [val, middle, truncate (by omega)]
-  have before : t 5 = bs.length-yes := by
-    have val (op : Alu) : splitAt op w 5 = op.minus (w 17) (splitAt op w 8) := rfl
-    unfold t at splitPC ⊢
-    rw [val, limit, splitPC, remaining fits (by omega)]
-    omega
-  have test := r.enter.splitAt rv w
-  dsimp only at test
-  have enough : t 5 ≥ w 15 ↔ no ≤ bs.length-yes := by rw [before,other]
-  refine ⟨now, middle, splitPC, ?_⟩
-  split
-  · rename_i ok
-    rw [if_pos (enough.mpr ok)] at test
-    exact hit.then_tail r.exit_.image (by decide) test
-  rename_i over
-  rw [if_neg (mt enough.mp over)] at test
-  exact hit.then_tail r.exit_.image (by decide) test
+  have := h.top
+  have := h.fits 2
+  apply hit.then_segment r.exit_.image (by decide)
+  rw [r.entry.second, live.sp,
+    show rv.plus (base v) 32 = base v+32 from Nat.mod_eq_of_lt (by omega)]
+  refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) second ?_
+  dsimp only
+  have val (op : Alu) : splitAt op w no 15 = op.minus (w 12) (splitAt op w no 11) := rfl
+  rw [val, splitPC, size, remaining fits room]
+  split <;> exact Link.Reaches.tail _ _ _ _
 
-theorem Reader.secondBound (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+597) w a)
-    (live : Nested layout domain v pc u m w a) (back : u 1 = address (start+264))
-    (stack : Stack domain v) (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
-    (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
-    (saved : u 8 = v 12) (slot : w 12 = v 12+12*fs.length+24) (rd : w 11 = v 12)
-    (limit : w 17 = len) (fromPC : w 5 = len-bs.length) (size : w 14 = yes)
-    (other : w 15 = no) (scan : w 16 ≠ 0) (valid : yes ≤ bs.length)
-    (input : OperandReader (v 12) p len a bs) :
-    ScanReply text domain s v pc a (arms len fs yes no bs) := by
-  have := input.remaining
-  let t := splitAt rv w
-  obtain ⟨now, middle, splitPC, next⟩ :=
-    r.checkSecond hit live fits limit fromPC size other valid input
-  rw [arms, if_pos valid]
-  by_cases fitsNo : no ≤ bs.length-yes
-  · rw [if_pos fitsNo]
-    rw [if_pos fitsNo] at next
-    have mode := r.enter.scan rv t
-    rw [if_neg (show t 16 ≠ 0 from scan)] at mode
-    have step := next.then_tail r.exit_.image (by decide) mode
-    have resume : rv.plus (t 14) (t 15) = len-bs.length+yes+no := by
-      rw [show t 14 = len-bs.length+yes from middle, show t 15 = no from other]
-      exact Nat.mod_eq_of_lt (by omega)
-    have middleReg (j : Registers) (x : Nat) : put j 9 x 8 = j 8 := rfl
-    exact r.accept (pos := len-bs.length) (yes := yes) (no := no) h step
-      (now.write 9 _ (by decide)) back stack apart small fits fields saved slot rd limit
-      resume ((middleReg t _).trans splitPC) (by omega) input.pos
-  rw [if_neg fitsNo]
-  rw [if_neg fitsNo] at next
-  have done := next.then_tail r.exit_.image (by decide) (r.enter.fail rv t)
-  obtain ⟨_, j, _, frame, zero, ret⟩ :=
-    (now.write 10 _ (by decide)).finish h r.exit_.image r.enter.pop done back
-  change j 10 = 0 at zero
-  have out := r.entry.test j
-  rw [if_pos zero] at out
-  exact r.reject (ret.then_tail r.exit_.image (by decide) out) frame zero
+private theorem stride (small : n < 36) :
+    rv.minus (rv.left n 4) (rv.left n 2) = 12*n :=
+  (show ∀ i : Fin 36, rv.minus (rv.left i.val 4) (rv.left i.val 2) = 12 * i.val
+    by decide +kernel) ⟨n,small⟩
 
-theorem Reader.enterScan (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+583) w a)
-    (live : Frame domain v pc w a) (back : w 1 = address (start+264))
-    (stack : Stack domain v) (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
-    (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
-    (saved : w 8 = v 12) (slot : w 12 = v 12+12*fs.length+24) (rd : w 11 = v 12)
-    (size : w 14 = yes) (other : w 15 = no) (scan : w 16 ≠ 0)
-    (input : OperandReader (v 12) p len a bs) :
-    ScanReply text domain s v pc a (arms len fs yes no bs) := by
-  let t := bounds rv w len (len-bs.length)
-  obtain ⟨frame, first⟩ := r.checkFirst hit live stack fits rd size input
-  by_cases ok : yes ≤ bs.length
-  · rw [if_pos ok] at first
-    obtain ⟨active, data, next⟩ := layout.push r.enter.push r.exit_.image first frame h
-      (m := a) (fun _ _ _ => rfl) input
-    have after := scanStack fields (by omega) apart active.same
-    apply ScanReply.before active.same.scanChanges
-    exact r.secondBound h next active back stack apart small fits after saved slot rd rfl rfl
-      size other scan ok data
-  rw [if_neg ok] at first
-  rw [arms, if_neg ok]
-  have reject := r.enter.reject t
-  have link : t 1 = address (start+264) := back
-  rw [link, target_aligned r.entry.room (by unfold address origin; omega), dispatch_zero] at reject
-  have ret := first.then_tail r.exit_.image (by decide) reject
-  have out := r.entry.test (put t 10 0)
-  rw [if_pos (show put t 10 0 10 = 0 from rfl)] at out
-  exact r.reject (ret.then_tail r.exit_.image (by decide) out) (frame.write 10 _ (by decide)) rfl
+theorem Reader.prepare (r : Reader text start byte compact)
+    (hit : Link.AtPC text domain s fuel (start+201) w a)
+    (live : Frame domain v pc w a) (stack : Stack domain v) (small : n < 36)
+    (depth : readLE a 4 (v 12+460) = n) (rd : w 8 = v 12) (mode : w 18 = v 11)
+    (middle : w 14 = mid) (other : w 13 = no) (room : mid+no < 2^32) :
+    let t := slotRegs rv w n
+    Frame domain v pc t a ∧ t 15 = v 12+12*n ∧ t 10 = v 12 ∧ t 13 = mid+no ∧
+      Link.AtPC text domain s (fuel+8) (if v 11 = 0 then start+479 else start+209) t a := by
+  have := stack.room
+  have facts (op : Alu) :
+      let t := slotRegs op w n
+      Frame domain v pc t a ∧
+      t 15 = op.plus (w 8) (op.minus (op.left n 4) (op.left n 2)) ∧
+      t 10 = op.plus (w 8) 0 ∧ t 13 = op.plus (w 14) (w 13) := by
+    refine ⟨?_, rfl, rfl, rfl⟩
+    unfold slotRegs
+    iterate 7 refine Frame.write ?_ _ _ (by decide)
+    exact live
+  obtain ⟨frame, slot, reader, resume⟩ := facts rv
+  rw [rd, stride small] at slot
+  rw [rd] at reader
+  rw [middle, other] at resume
+  refine ⟨frame, slot.trans (Nat.mod_eq_of_lt (by omega)),
+    reader.trans (Nat.mod_eq_of_lt (by omega)), resume.trans (Nat.mod_eq_of_lt (by omega)), ?_⟩
+  apply hit.then_segment r.exit_.image (by decide)
+  rw [r.entry.prepare, rd, mode, show rv.plus (v 12) 460 = v 12+460 from
+    Nat.mod_eq_of_lt (by omega)]
+  refine Link.Reaches.load (stack.field (by decide)) depth ?_
+  dsimp only
+  split <;> exact Link.Reaches.tail _ _ _ _
 
 end Conditional
 
