@@ -144,7 +144,8 @@ def ReaderResult (domain : Nat → Prop) (w : Registers) (m : RAM) (fuel pc : Na
   ∃ n, n ≤ fuel+7254 ∧
     match decoded with
     | none => ∃ b, Returned domain back n pc w b 0 ∧
-        ∀ i, w 10 ≤ i → i < w 10+16 → b i = m i
+        (∀ i, w 10 ≤ i → i < w 10+16 → b i = m i) ∧
+        (∀ i, w 2 ≤ i → (i < w 12 ∨ w 12+4 ≤ i) → b i = m i)
     | some (table,rest) => ∃ t z b counts, BuilderInput domain w m t z b ∧
         log w m ≤ w 13 ∧ Accounts w z (committedInput z b) counts ∧
         Zstd.BuildFse.Valid (log w m) counts.toList ∧
@@ -180,29 +181,22 @@ theorem read_fse_to_builder (h : ReaderInput domain w m)
   · next bad =>
     rw [rejectFirst bad nonnull len bytes]
     exact .done ⟨fuel+35,by omega,saved w m,run,
-      fun i lo _ => saved.outside h.frame i (.inr (by omega))⟩
+      fun i lo _ => saved.outside h.frame i (.inr (by omega)),
+      fun i lo _ => saved.outside h.frame i (.inr lo)⟩
   next ok =>
     have valid : log w m ≤ w 13 := by omega
     apply run.map
     rintro back ⟨n,bound,⟨b,returned,keep,bad⟩ | ⟨t,z,b,call,atBuilder⟩⟩
     · rw [bad.reject h (by omega) valid len away bytes]
-      refine ⟨n,by omega,b,returned,?_⟩
-      intro i lo hi
-      have := h.frame.top
-      have outside : i < sp w+14 ∨ sp w+120 ≤ i := by omega
-      rw [keep i outside,initRAM.keep w m i outside (by omega)]
-      exact saved.outside h.frame i (.inr (by omega))
+      have same (i : Nat) (lo : w 2 ≤ i) (away : i < w 12 ∨ w 12+4 ≤ i) : b i = m i := by
+        have := h.frame.top
+        have outside : i < sp w+14 ∨ sp w+120 ≤ i := by omega
+        rw [keep i outside,initRAM.keep w m i outside away]
+        exact saved.outside h.frame i (.inr lo)
+      exact ⟨n,by omega,b,returned,fun i lo hi => same i (by omega) (by omega),same⟩
     obtain ⟨counts,table,acc,normalized,spec,build,read⟩ := call.agrees h valid room len away bytes
     rw [read]
     exact ⟨n,by omega,t,z,b,counts,call,valid,acc,normalized,spec,build,rfl,atBuilder⟩
-
-def ReaderReturn (domain : Nat → Prop) (w : Registers) (m : RAM) (pc : Nat)
-    (input : ByteArray) (decoded : Option (Zstd.Table × ByteArray)) (back : Cpu) : Prop :=
-  match decoded with
-  | none => ∃ n b, Returned domain back n pc w b 0 ∧
-      ∀ i, w 10 ≤ i → i < w 10+16 → b i = m i
-  | some (table,rest) => ∃ left, rest = input.extract (input.size-left) input.size ∧
-      Success domain back pc w m table left
 
 /-- End-to-end comparison of read_fse including its linked build_fse
     call. The table is read back from RAM at the caller's address.
