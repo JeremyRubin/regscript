@@ -9,7 +9,8 @@ import ReleaseImage
 /-! Load the standalone Sail checks with the Lake verifier modules first.
 Compare the imported C control guard and Zstd FSE reader with the linked
 image. Compare all three tables and the initial sequence state from
-the direct decoder entry with the reference sequence header. -/
+the direct decoder entry with the reference sequence header and first
+command, up to the start of the first output copy. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier CSource.Witness.Check
@@ -667,6 +668,97 @@ theorem zstdDirectFirstRequest {domain : Nat → Prop} {s : Cpu} {v : Registers}
   next good =>
     change ¬(projectSequence stream).badRequest o.symbol x y mb lb n (v 14-n) at good
     exact run.map fun t res => by simpa only [if_neg good] using step t res
+
+def projectCommand (cmd : Zstd.Command) : CommandView :=
+  ⟨cmd.states.ll,cmd.states.of,cmd.states.ml,cmd.left,
+    (cmd.recent.first,cmd.recent.second,cmd.recent.third),
+    cmd.step.literals,cmd.step.length,cmd.step.distance⟩
+
+/-- A failed sequence step returns zero. A valid command still needs
+    a legal source for the match. The first command can only refer to
+    the literal bytes it is about to emit. -/
+def directCommandResult (domain : Nat → Prop) (v : Registers) (m : RAM) (pc n : Nat)
+    (stream : Zstd.SeqStream) (decoded : Option Zstd.Command) : Cpu → Prop :=
+  match decoded with
+  | none => DirectFailure domain v pc
+  | some cmd =>
+    if cmd.step.literals < cmd.step.distance then DirectFailure domain v pc
+    else DirectCopy domain v m n (projectSequence stream) (projectCommand cmd)
+
+open Zstd.Sequence.FirstRequest in
+private theorem commandView_eq (stream : Zstd.SeqStream) (l o d : Zstd.Entry) (x y mb lb : Nat) :
+    projectCommand (command stream l o d x y mb lb) =
+      Block.commandView (projectSequence stream) l o d x y mb lb := by
+  simp only [projectCommand,command,nextStates,Block.commandView,Block.nextLL,Block.nextOff,
+    Block.nextML,projectSequence,nextLeft,Block.commandLeft,Block.afterFields]
+  by_cases last : stream.count = 1 <;> simp only [last,↓reduceIte] <;> rfl
+
+open Classical Zstd.Sequence.FirstRequest in
+private theorem stepResult {domain : Nat → Prop} {v : Registers} {m : RAM} {pc n : Nat}
+    {stream : Zstd.SeqStream} {l o d : Zstd.Entry} {x y mb lb : Nat} {s : Cpu}
+    (h : DirectEntry domain v) (link : v 1 = address pc) (above : v 2 ≤ v 10)
+    (fit : n ≤ v 14) (live : 0 < stream.count)
+    (r : Zstd.Sequence.FirstRequest stream l o d x y mb lb)
+    (good : ¬Bad stream o x y mb lb n (v 14-n))
+    (res : DirectRequest domain v m n (projectSequence stream) o.symbol x y mb lb s) :
+    directCommandResult domain v m pc n stream
+      (Zstd.seqStep Zstd.seqOps Zstd.bitRead stream.input stream.tables stream.states stream.left
+        n (v 14-n) Zstd.initialSeq.recent (stream.count-1)) s := by
+  have lit := stream.tables.ll.entryBound l (Array.mem_of_getElem? r.ll)
+  have ofs := stream.tables.of.entryBound o (Array.mem_of_getElem? r.off)
+  have mat := stream.tables.ml.entryBound d (Array.mem_of_getElem? r.ml)
+  have run := res.transition h link above r.ll r.off r.ml lit ofs mat r.widths.1 r.widths.2 good
+  by_cases short : Truncated stream l o d x y
+  · rw [r.rejectTransition live short]
+    change (projectSequence stream).truncated l o d x y at short
+    rw [if_pos short] at run
+    exact run
+  rw [r.step live good short]
+  change ¬(projectSequence stream).truncated l o d x y at short
+  rw [if_neg short] at run
+  have guard := run.distance h link above fit r.ll r.off r.ml lit ofs mat good
+  dsimp only at guard
+  rw [← commandView_eq] at guard
+  let cmd := command stream l o d x y mb lb
+  change (if cmd.step.distance = 0 ∨ cmd.step.literals < cmd.step.distance
+    then DirectFailure domain v pc s
+    else DirectCopy domain v m n (projectSequence stream) (projectCommand cmd) s) at guard
+  by_cases zero : (history stream o x y lb).first = 0
+  · rw [if_pos zero]
+    rw [if_pos (.inl zero)] at guard
+    exact guard
+  rw [if_neg zero,directCommandResult]
+  by_cases far : cmd.step.literals < cmd.step.distance
+  · rw [if_pos far]
+    rw [if_pos (.inr far)] at guard
+    exact guard
+  rw [if_neg far]
+  have nonzero : cmd.step.distance ≠ 0 := zero
+  rw [if_neg (not_or.mpr ⟨nonzero,far⟩)] at guard
+  exact guard
+
+/-- Compare the first complete sequence step with Sail at public entry.
+    The successful postcondition stops before the first output byte. -/
+theorem zstdDirectFirstCommand {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+    {stream : Zstd.SeqStream} {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
+    (space : TablesStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
+    (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0)
+    (body : (f.header tag n ++ (data ++ head::tail)).length ≤ v 14)
+    (ok : Zstd.seqHeader Zstd.seqOps Zstd.bitRead (sequenceBytes (head::tail)) n (v 14)
+      Zstd.initialSeq = some (some stream)) :
+    Link.ThroughFills text domain (directCommandResult domain v m pc n stream
+      (Zstd.seqStep Zstd.seqOps Zstd.bitRead stream.input stream.tables stream.states stream.left
+        n (v 14-n) Zstd.initialSeq.recent (stream.count-1))) s := by
+  obtain ⟨l,o,d,x,y,mb,lb,r,path⟩ := zstdDirectFirstRequest entry ram link h space plain fits
+    payload many body ok
+  split at path
+  · rw [path.1]
+    exact path.2
+  next good =>
+    obtain ⟨live,_,fit,_⟩ := Zstd.Sequence.first_request ok
+    exact path.map fun _ res => stepResult h.toDirectEntry link space.above fit live r good res
 
 end ZstdOp
 
