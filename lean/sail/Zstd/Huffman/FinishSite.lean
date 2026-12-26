@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u t r b : Registers} {m a z A : 
   {body : List Byte} {tree : Zstd.Huffman} {ss : List Segment}
   {fuel pc pos n idx width : Nat} {out : Array UInt8}
 
-theorem LoopFrame.codedSite (ctx : LoopFrame domain v m w u a)
+theorem LoopFrame.drainSite (ctx : LoopFrame domain v m w u a)
     (h : LiteralEntry domain v m body)
     (space : TablesStorage domain v m) (buffers : ResidentBuffers v)
     (apart : v 13+v 14 ≤ v 10 ∨ v 10+9216 ≤ v 13)

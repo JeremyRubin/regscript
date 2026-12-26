@@ -2,6 +2,7 @@ import RegScript.RVProofs
 import RegScript.CSource.Witness.Tests
 import RegScript.Zstd.Header.Table
 import RegScript.Zstd.Sequence.Wire
+import RegScript.Zstd.Sequence.Coded
 import RegScript.ZstdABI
 import RegScript.ZstdFseState
 import RegScript.ZstdSequences

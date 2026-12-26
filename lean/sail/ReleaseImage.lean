@@ -16,8 +16,10 @@ import Zstd.Huffman.Weights
 import Zstd.Huffman.StreamReturn
 import Zstd.Huffman.Sequence
 import Zstd.Huffman.SequenceTables
-import Zstd.Huffman.EmitAdvancePart
-import Zstd.Huffman.FinishState
+import Zstd.Huffman.QueueRun
+import Zstd.Huffman.QueueInline
+import Zstd.Huffman.Iter
+import Zstd.Huffman.Finish
 import Zstd.Huffman.Canonical
 import Zstd.Sequence.Command
 import Zstd.Sequence.IterStart

@@ -71,7 +71,7 @@ theorem LoopFrame.drainCoded (ctx : LoopFrame domain v m w u a) (run : Emit.Runs
       (if out.size+remaining ss = v 14 then
         (drain .empty ss).map fun final => out ++ final.data
        else none) s := by
-  have site := ctx.codedSite h space buffers apart fit output call hit
+  have site := ctx.drainSite h space buffers apart fit output call hit
   rw [← call.literals,← call.state] at queue
   obtain ⟨k,r,A,same,stable,ret,result⟩ :=
     Emit.coded run .empty hit site queue call.link (by rw [call.count]; exact Nat.le_refl _)
