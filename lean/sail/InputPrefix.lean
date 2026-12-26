@@ -22,7 +22,8 @@ structure PrefixRegs (r w : Registers) (len callback sent : Nat) : Prop where
   «partial» : w 17 = 1 + itemSize len
   auth : w 28 = callback
 
-structure PrefixInput (domain : Nat → Prop) (m : RAM) (r : Registers)
+/-- The descriptor reads precede the size checks. -/
+structure PrefixData (domain : Nat → Prop) (m : RAM) (r : Registers)
     (stream len wire bytes callback : Nat) : Prop where
   workspace : r 10 ≠ 0
   verifier : r 11 ≠ 0
@@ -33,6 +34,10 @@ structure PrefixInput (domain : Nat → Prop) (m : RAM) (r : Registers)
   nonnull : callback ≠ 0
   first : WitnessItem domain m (r 12) stream len
   program : WitnessItem domain m (r 12+16) wire bytes
+
+structure PrefixInput (domain : Nat → Prop) (m : RAM) (r : Registers)
+    (stream len wire bytes callback : Nat) : Prop
+    extends PrefixData domain m r stream len wire bytes callback where
   «partial» : 1 + itemSize len ≤ 4000000
   decoded : bytes ≤ 4000000
   transmitted : r 14 ≤ 4000000

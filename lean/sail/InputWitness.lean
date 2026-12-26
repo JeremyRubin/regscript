@@ -66,9 +66,9 @@ theorem Witness.prefix (h : Witness domain base r m refs len bytes control annex
     (streamFits : 1 + itemSize len ≤ 4000000)
     (decoded : bytes ≤ 4000000) (sent : r 14 ≤ 4000000) :
     PrefixInput domain m (args r) refs.stream len refs.wire bytes (address refs.callback) :=
-  ⟨h.workspace, h.verifier, h.items, h.extra.count,
+  ⟨⟨h.workspace, h.verifier, h.items, h.extra.count,
     fun k lo hi => h.host k (by change r 11+24 ≤ k at lo; omega) hi,
-    h.target, h.nonnull, h.first, h.program, streamFits, decoded, sent⟩
+    h.target, h.nonnull, h.first, h.program⟩, streamFits, decoded, sent⟩
 
 theorem Witness.auth (h : Witness domain base r m refs len bytes control annex ticks)
     (site : AtControl domain s base r w (address refs.callback) total refs.wire bytes

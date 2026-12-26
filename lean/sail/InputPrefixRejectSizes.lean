@@ -88,7 +88,7 @@ theorem PrefixCode.largeWire (code : PrefixCode (loadLinked text 0) start)
 
 theorem PrefixCode.badSizes (code : PrefixCode (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+17) w m)
-    (pool : w 15 ≠ 0) (word : w 14 < 2^64)
+    (pool : 4000000 < w 14 → w 15 ≠ 0) (word : w 14 < 2^64)
     (first : WitnessItem domain m (w 12) stream len)
     (program : WitnessItem domain m (w 12+16) wire bytes)
     (bad : ¬ (1 + itemSize len ≤ 4000000 ∧ bytes ≤ 4000000 ∧ w 14 ≤ 4000000)) :
@@ -103,8 +103,9 @@ theorem PrefixCode.badSizes (code : PrefixCode (loadLinked text 0) start)
       have kept := same.trans other
       have balance := kept 15 (by decide) (by decide) (by decide)
       have wireSize := kept 14 (by decide) (by decide) (by decide)
-      exact (code.largeWire image checked (by rwa [balance]) (by rwa [wireSize])
-        (by rw [wireSize]; exact fun small => bad ⟨partialFits, decoded, small⟩)).before kept.preserved
+      have tooLarge : ¬ w 14 ≤ 4000000 := fun small => bad ⟨partialFits, decoded, small⟩
+      exact (code.largeWire image checked (by rw [balance]; exact pool (by omega))
+        (by rwa [wireSize]) (by rwa [wireSize])).before kept.preserved
     exact (code.largeProgram image priced cap second decoded).before same.preserved
   exact code.largeStream image hit first partialFits
 

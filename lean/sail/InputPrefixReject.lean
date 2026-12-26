@@ -31,7 +31,7 @@ theorem PooledBounds.badSizes (h : PooledBounds domain base r)
   obtain ⟨_, _, hit, same⟩ :=
     input_prefix.rejectSizes verifier_image entry covered h.call.inputs before.workspace
       before.verifier before.extra.count before.items slot before.target before.nonnull
-      h.call.provided (fits 14) before.first before.program bad
+      (fun _ => h.call.provided) (fits 14) before.first before.program bad
   obtain ⟨_, body, resume⟩ := hit
   exact h.early (m := m) ⟨_, _, ⟨_, enter.append body, resume⟩, same⟩
 

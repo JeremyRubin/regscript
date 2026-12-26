@@ -37,7 +37,7 @@ theorem DirectBounds.fits (h : DirectBounds domain base pc r) (i : Nat) :
 
 structure DirectWitness (domain : Nat → Prop) (base : Nat) (r : Registers) (m : RAM)
     (refs : Pointers) (len bytes : Nat) (control : List UInt8) (annex : Option (List UInt8)) : Prop where
-  args : PrefixInput domain m (standaloneArgs r) refs.stream len refs.wire bytes (address refs.callback)
+  args : PrefixData domain m (standaloneArgs r) refs.stream len refs.wire bytes (address refs.callback)
   third : WitnessItem domain m (r 12+32) refs.control control.length
   extra : AnnexItem domain m r refs.annex annex
   leaf : AuthSpan domain base refs.control control.length control m
@@ -61,10 +61,16 @@ theorem DirectBounds.measure (h : DirectBounds domain base pc r)
     (small : physical len bytes control.length annex ≤ 4000000) :
     ∃ w a, FrameWrites base a (initial m (standaloneArgs r)) ∧
       DirectSelection domain s base pc r w refs (physical len bytes control.length annex) a := by
+  have := itemSize.bounds bytes
+  have size := small
+  unfold physical at size
+  have input : PrefixInput domain (initial m (standaloneArgs r)) (standaloneArgs r)
+      refs.stream len refs.wire bytes (address refs.callback) :=
+    ⟨witness.args, by omega, by omega, by change 0 ≤ 4000000; decide⟩
   obtain ⟨_, w, pos, args⟩ :=
-    standalone_prefix.priced verifier_image input_prefix ready ram h.bounds witness.args
+    standalone_prefix.priced verifier_image input_prefix ready ram h.bounds input
   have step := count_code.run verifier_image pos args h.fits (pc := pc) h.link
-    h.stack h.top witness.args.partial witness.args.decoded
+    h.stack h.top input.partial input.decoded
   unfold physical at small ⊢
   dsimp only at step
   rw [if_neg (by omega)] at step

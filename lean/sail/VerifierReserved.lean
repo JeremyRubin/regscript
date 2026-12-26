@@ -22,7 +22,7 @@ theorem deque_reserved {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (stack : PolicySpace domain (dequeView caller) (caller 11) program.length
       dataAddress rodata.length)
     (decision : preflightDecision program work = .inr dir)
-    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (base : readLE m 8 (dequeView caller 10+72) = caller 11)
     (counters : StreamCounters (dequeView caller) m length pos)
     (ops : ReservedList dir.main n) (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
@@ -61,7 +61,7 @@ theorem deque_reserved_call {domain : Nat → Prop} {caller : Registers} {s : Cp
       dataAddress rodata.length)
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
-    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (base : readLE m 8 (dequeView caller 10+72) = caller 11)
     (counters : StreamCounters (dequeView caller) m length pos) (remaining : length = pos + stream.length)
     (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
