@@ -10,7 +10,7 @@ import ReleaseImage
 Compare the imported C control guard and Zstd FSE reader with the linked
 image. Compare all three tables and the initial sequence state from
 the direct decoder entry with the reference sequence header and first
-command, up to the start of the first output copy. -/
+command through output and the terminal literal run. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier CSource.Witness.Check
@@ -689,7 +689,7 @@ open Zstd.Sequence.FirstRequest in
 private theorem commandView_eq (stream : Zstd.SeqStream) (l o d : Zstd.Entry) (x y mb lb : Nat) :
     projectCommand (command stream l o d x y mb lb) =
       Block.commandView (projectSequence stream) l o d x y mb lb := by
-  simp only [projectCommand,command,nextStates,Block.commandView,Block.nextLL,Block.nextOff,
+  simp only [projectCommand,command,nextStates,Block.commandView,Block.iterCommand,Block.nextLL,Block.nextOff,
     Block.nextML,projectSequence,nextLeft,Block.commandLeft,Block.afterFields]
   by_cases last : stream.count = 1 <;> simp only [last,↓reduceIte] <;> rfl
 
@@ -762,6 +762,60 @@ theorem zstdDirectFirstCommand {domain : Nat → Prop} {s : Cpu} {v : Registers}
   next good =>
     obtain ⟨live,_,fit,_⟩ := Zstd.Sequence.first_request ok
     exact path.map fun _ res => stepResult h.toDirectEntry link space.above fit live r good res
+
+def directOutputResult (domain : Nat → Prop) (v : Registers) (m : RAM) (pc n : Nat)
+    (stream : Zstd.SeqStream) (f : RunForm) (tag : Nat) (data : List Byte)
+    (decoded : Option Zstd.Command) : Cpu → Prop :=
+  match decoded with
+  | none => DirectFailure domain v pc
+  | some cmd =>
+    if cmd.step.literals < cmd.step.distance then DirectFailure domain v pc
+    else if stream.count = 1 then fun s =>
+      Block.CopyBounds n (v 14) (projectCommand cmd) ∧
+        CommandReturn domain v pc n data tag (projectCommand cmd) s
+    else DirectAdvanced domain v m n (projectSequence stream) (projectCommand cmd) f tag data
+
+/-- Compare the first sequence step through output. A one-command stream
+    returns to the caller, including any trailing raw or repeated literals.
+    A longer stream reaches the next iteration with the first bytes checked. -/
+theorem zstdDirectFirstOutput {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+    {stream : Zstd.SeqStream} {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
+    (space : TablesStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
+    (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0)
+    (buffers : ResidentBuffers v)
+    (body : (f.header tag n ++ (data ++ head::tail)).length ≤ v 14)
+    (ok : Zstd.seqHeader Zstd.seqOps Zstd.bitRead (sequenceBytes (head::tail)) n (v 14)
+      Zstd.initialSeq = some (some stream)) :
+    Link.ThroughMemory text domain (directOutputResult domain v m pc n stream f tag data
+      (Zstd.seqStep Zstd.seqOps Zstd.bitRead stream.input stream.tables stream.states stream.left
+        n (v 14-n) Zstd.initialSeq.recent (stream.count-1))) s := by
+  have run := zstdDirectFirstCommand entry ram link h space plain fits payload many body ok
+  cases decoded : Zstd.seqStep Zstd.seqOps Zstd.bitRead stream.input stream.tables stream.states
+      stream.left n (v 14-n) Zstd.initialSeq.recent (stream.count-1) with
+  | none =>
+    rw [decoded] at run
+    exact run.memory
+  | some cmd =>
+    rw [decoded,directCommandResult] at run
+    rw [directOutputResult]
+    by_cases far : cmd.step.literals < cmd.step.distance
+    · rw [if_pos far] at run ⊢
+      exact run.memory
+    rw [if_neg far] at run ⊢
+    have path := run.memory.bind fun _ pre =>
+      pre.execute h plain fits payload buffers.endPtr (buffers.apart h payload)
+    split
+    · next last =>
+      apply path.bind
+      intro t back
+      have bounds : Block.CopyBounds n (v 14) (projectCommand cmd) := by
+        obtain ⟨_,_,_,_,_,_,_,_,_,_,valid,_⟩ := back
+        exact valid
+      exact (back.finish h link space.above plain fits payload buffers last).map fun _ res =>
+        ⟨bounds,res⟩
+    exact path
 
 end ZstdOp
 
