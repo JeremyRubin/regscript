@@ -419,6 +419,46 @@ rejects a call to that page. Skipping the call still passes.
 [Imported entries](RegScript/CSource/Public/Release.lean) · [Physical machine](RegScript/CSourceReleaseVerifier.lean) ·
 [Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleasePresented.lean)
 
+### One tape for all spends
+
+[`GoodSchedule`](RegScript/GoodSchedule.lean) asks whether one replacement
+tape can preserve the resident interpreter’s result for **every** host,
+argument stream and starting balance. The question fixes the compressed
+blocks and assumes they already decode successfully. Through 128 KiB
+there is no tape. For a larger program, `feasible_iff` requires in-bounds
+reads on successful executions and enough slots at every page arrival.
+
+1. When page `i` arrives, keep every earlier page needed at frontier
+   `i` or later by a match or by **any** successful execution. This
+   union is exact because every execution uses the same replacements.
+   A rejected resident run can only reject under scheduling.
+2. The incoming page needs one slot. If 64 older pages are live, each
+   needs a distinct slot. Otherwise, reuse a free slot. The
+   [slot solver](RegScript/SlotSchedule.lean) proves both outcomes by
+   tracking one inclusive expiry per slot. At the 4,000,000-byte limit
+   there are 1,954 pages, at most 1,890 replacements and at most
+   120,960 slot probes once page lifetimes are available.
+3. Pick one successful execution for each conflicting page that
+   requires an execution witness. Decoder demand already covers the
+   others. [`finite_obstruction`](RegScript/GoodSchedule.lean) proves
+   that at most 64 successful traces suffice to rule out every tape.
+   An out-of-bounds trace alone suffices when the byte bounds fail.
+
+Discovering all possible reads is a separate problem. A branch may
+revisit old pages only if a witness satisfies an arbitrary predicate.
+[`assess_spec`](RegScript/UniversalSchedule.lean) certifies answers
+given sound lower and upper bounds. The result is uncertain precisely
+when the lower bound fits and the upper bound overflows. The
+[authoring tool](../demo/program_schedule.py) can also stop at a work
+limit. Its static scan and its translation into bounds are tested in
+Python, outside the Lean proof.
+
+[`shorter_iff`](RegScript/GoodSchedule.lean) separates strict savings
+from tape feasibility. Retaping keeps the whole tagged item length
+fixed. Changing the match parse can change both size and lifetimes.
+A shared tape alone gives no guarantee about witness weight, expansion
+limits, authentication or transaction funding.
+
 ### What the proof assumes
 
 The generator and the Clang tree checks are independent.

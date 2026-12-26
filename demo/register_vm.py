@@ -420,7 +420,7 @@ _PACKED_OPERANDS = {
 }
 
 
-def _scan_packed(reader, directory, routine=None, loops=0, branches=0):
+def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=None):
     if loops > MAX_REPEAT_DEPTH or branches > MAX_IF_DEPTH:
         raise ScriptFailure("control nesting limit")
     if routine is not None:
@@ -442,19 +442,26 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0):
             else:
                 reader.skip(reader.size())
         elif family == 3:
-            _slice_fields(reader)
+            flags, offset, size, _ = _slice_fields(reader)
+            if event and flags in (0x8f, 0xcf):
+                event(reader.pos, "program", offset, size, bool(flags & 64))
         elif family == 4:
             reader.skip(4)
         elif header == 0x50:
-            reader.skip(1)
+            count = reader.byte() + 1
             body = _Reader(reader.data, *reader.span(reader.byte()))
-            if _scan_packed(body, directory, routine, loops + 1, branches):
+            if event:
+                event(body.pos, "repeat", body.end, count)
+            if _scan_packed(body, directory, routine, loops + 1, branches, event):
                 return True
         elif header == 0x53:
-            reader.skip(1)
-            for start, end in reader.branches():
+            selector = reader.byte()
+            yes, no = reader.branches()
+            if event:
+                event(yes[0], "if", yes[1], no[1], selector)
+            for start, end in (yes, no):
                 body = _Reader(reader.data, start, end)
-                if _scan_packed(body, directory, routine, loops, branches + 1):
+                if _scan_packed(body, directory, routine, loops, branches + 1, event):
                     return True
         elif header == 0x55:
             width = reader.byte()
@@ -468,6 +475,8 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0):
             for number in _call_records(reader, directory, header == 0x5d):
                 if routine is not None and directory.routines[number][0] >= routine.start:
                     return True
+                if event:
+                    event(reader.pos, "call", *directory.routines[number])
         elif family in (6, 14):
             if family == 14:
                 reader.skip(4)
@@ -483,7 +492,9 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0):
         elif family == 11:
             op = reader.byte()
             if op in (0, 0x16, 0x17):
-                _slice_fields(reader, op)
+                flags, offset, size, _ = _slice_fields(reader, op)
+                if event and op in (0x16, 0x17):
+                    event(reader.pos, "program", offset, size, bool(flags & 64))
             elif 0x40 <= op <= 0xa6:
                 _scan_memory(reader, dst, op, directory.cursor_banks)
             elif 0xb0 <= op <= 0xbf:
@@ -499,8 +510,13 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0):
     return False
 
 
-def scan_program(code, *, debit=None):
-    """Return directory, routine depth summaries and structural SUCCESS."""
+def scan_program(code, *, debit=None, event=None):
+    """Return directory, routine depth summaries and structural SUCCESS.
+
+    Optional planning events mark the end of each contiguous execution
+    read before a jump, loop, branch or PROGRAM access. Discard them on
+    structural SUCCESS, which bypasses execution altogether.
+    """
     reader = _Reader(code, 0, len(code))
     directory = read_directory(reader, debit=debit)
     routines = []
@@ -509,10 +525,10 @@ def scan_program(code, *, debit=None):
             routines.append(routines[-1])
             continue
         routine = _Routine(0, 0, start, end)
-        if _scan_packed(_Reader(code, start, end), directory, routine):
+        if _scan_packed(_Reader(code, start, end), directory, routine, event=event):
             return directory, routines, True
         routines.append(routine)
-    return directory, routines, _scan_packed(reader, directory)
+    return directory, routines, _scan_packed(reader, directory, event=event)
 
 
 def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,

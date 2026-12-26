@@ -91,6 +91,23 @@ against the actual serialized input witness size. The standalone
 encoder is opt-in. Relay still uses the libzstd candidate from
 [p2mr_transport.py](p2mr_transport.py).
 
+### Can every spend use the same tape?
+
+[`analyze_schedule(program)`](program_schedule.py) checks the decoded
+RegScript leaf. Its default scope is execution only, which also suffices
+for the independent-page encoder above. A **yes** supplies one tape for
+all successful executions. Resident programs use the empty tape.
+An **uncertain** result identifies a possible conflict or analysis limit.
+It can include unreachable paths. Supply up to 64 authenticated raw
+single-input spends as `examples=(input_a, input_b)` to prove a **no**.
+The analyzer replays them and reports the arrival and 64 older pages
+that must coexist. Each spend may still fit with its own tape.
+
+For fixed compressed blocks, pass the inclusive last uses from `z16_plan`
+as `match_expiry` to `analyze_schedule`. The
+[proof and limits](../lean/README.md#one-tape-for-all-spends) explain
+why changing only the tape cannot change the length.
+
 ## Tests and interoperability
 
 ```sh
