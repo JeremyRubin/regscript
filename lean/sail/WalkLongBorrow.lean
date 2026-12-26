@@ -20,14 +20,14 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site take f
 
 theorem Long.span {back next : Nat} (r : Long text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel take w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+292))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+241))
     (input : OperandReader (v 12) p len a bs) (nonnull : p ≠ 0)
-    (ret : w 1 = address back) (dst : w 8 = base v+24)
+    (ret : w 1 = address back) (dst : w 8 = base v+56)
     (rd : w 10 = v 12) (size : w 11 = 4) (output : w 12 = layout.bottom v+8)
     (test : ∀ t, runSegment (loadLinked text 0) rv 1 back t =
       if t 10 = 0 then .tail (address (site+104)) t else .tail (address next) t) :
     if 4 ≤ bs.length then
-      ∃ cost t z, Nested layout domain v pc u m t z ∧ t 8 = base v+24 ∧ t 9 = w 9 ∧
+      ∃ cost t z, Nested layout domain v pc u m t z ∧ t 8 = base v+56 ∧ t 9 = w 9 ∧
         OperandReader (v 12) p len z (bs.drop 4) ∧
         Borrowed domain (layout.bottom v+8) (p+(len-bs.length)) 4 z bs ∧
         Link.AtPC text domain s cost next t z
@@ -81,9 +81,9 @@ private theorem Long.load (r : Long text start site take)
 
 theorem Long.programScan (r : Long text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+9) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+292))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+241))
     (input : OperandReader (v 12) p len a bs) (nonnull : p ≠ 0)
-    (dst : w 8 = base v+24) (rd : w 10 = v 12) (indexed : Bool) :
+    (dst : w 8 = base v+56) (rd : w 10 = v 12) (indexed : Bool) :
     OperandStep text domain s v pc p len m
       (ReleaseSliceFields.frame (.program indexed) [k] bs) := by
   have setup := r.program.args rv w

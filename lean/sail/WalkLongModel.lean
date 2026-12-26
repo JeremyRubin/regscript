@@ -1,10 +1,8 @@
-import WalkLongCode
+import WalkSliceModel
 
 /-! The long forms reject operands with an equivalent short encoding.
   The program arm splits its big-endian field at bit ten. -/
 namespace RegScript.RV64.SailProof.WalkBatch
-
-open BatchId Verifier
 
 noncomputable section
 
@@ -14,6 +12,9 @@ set_option maxHeartbeats 1200000
 namespace LongSlice
 
 open Slice
+
+def upper (op : Alu) (f x : Nat) := op.join (op.left f 16) (op.left x 8)
+def lower (op : Alu) (b : Nat) := op.right (op.left b 62) 54
 
 def programValid (f x b d : UInt8) :=
   let field := ((f.toNat*256 + x.toNat)*256 + b.toNat)*256 + d.toNat

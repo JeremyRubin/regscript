@@ -17,9 +17,9 @@ variable {domain : Nat → Prop} {v w : Registers} {pc p len start fuel : Nat}
   {s : Cpu} {text : List Nat} {a m : RAM} {b k : UInt8} {bs : List UInt8}
 
 private theorem Switch.last (code : Switch (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+560) w a)
-    (live : Live domain v pc b k w a) (two : w 10 = 2) :
-    At text domain s v pc start b k a (if index rv k.toNat 24 < 12 then 545 else 564) := by
+    (hit : Link.AtPC text domain s fuel (start+462) w a)
+    (live : Live domain v pc b k w a) (arg : w 12 = v 10) (two : w 10 = 2) :
+    At text domain s v pc start b k a (if index rv k.toNat 24 < 12 then 437 else 466) := by
   have test := code.middle rv w
   dsimp only at test
   rw [live.kind, show rv.plus 0 12 = 12 by rfl] at test
@@ -30,14 +30,14 @@ private theorem Switch.last (code : Switch (loadLinked text 0) start) (image : L
   split
   · rename_i eq
     rw [if_pos eq] at test
-    exact ⟨_, _, keep rv, fun _ => two, hit.then_tail image (by decide) test⟩
+    exact ⟨_, _, keep rv, two, hit.then_tail image (by decide) test⟩
   rename_i ne
   rw [if_neg ne] at test
-  exact ⟨_, _, keep rv, by simp, hit.then_tail image (by decide) test⟩
+  exact ⟨_, _, keep rv, arg, hit.then_tail image (by decide) test⟩
 
 private theorem Switch.upper (code : Switch (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+557) w a)
-    (live : Live domain v pc b k w a) :
+    (hit : Link.AtPC text domain s fuel (start+459) w a)
+    (live : Live domain v pc b k w a) (arg : w 12 = v 10) :
     At text domain s v pc start b k a (PackedPolicy.high k.toNat) := by
   have test := code.high rv w
   dsimp only at test
@@ -47,16 +47,16 @@ private theorem Switch.upper (code : Switch (loadLinked text 0) start) (image : 
   split
   · rename_i eq
     rw [if_pos eq] at test
-    exact ⟨_, _, keep, fun _ => rfl, hit.then_tail image (by decide) test⟩
+    exact ⟨_, _, keep, rfl, hit.then_tail image (by decide) test⟩
   rename_i ne
   rw [if_neg ne] at test
-  exact code.last image (hit.then_tail image (by decide) test) keep rfl
+  exact code.last image (hit.then_tail image (by decide) test) keep arg rfl
 
 private theorem Switch.bits (code : Switch (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+552) w a)
-    (live : Live domain v pc b k w a) (shift : w 10 = delta rv k.toNat 3) :
+    (hit : Link.AtPC text domain s fuel (start+452) w a)
+    (live : Live domain v pc b k w a) (arg : w 12 = v 10) (shift : w 10 = delta rv k.toNat 3) :
     At text domain s v pc start b k a
-      (if marked rv (delta rv k.toNat 3) ≠ 0 then 545 else PackedPolicy.high k.toNat) := by
+      (if marked rv (delta rv k.toNat 3) = 0 then PackedPolicy.high k.toNat else 437) := by
   have test := code.bit rv w
   dsimp only at test
   rw [shift] at test
@@ -67,33 +67,36 @@ private theorem Switch.bits (code : Switch (loadLinked text 0) start) (image : L
   split
   · rename_i eq
     rw [if_pos eq] at test
-    have step := hit.then_tail image (by decide) test
-    have end_ := step.then_tail image (by decide) (code.marker rv _)
-    exact ⟨_, _, (keep rv).set 10 _ (by decide), fun _ => rfl, end_⟩
+    exact code.upper image (hit.then_tail image (by decide) test) (keep rv) arg
   rename_i ne
   rw [if_neg ne] at test
-  exact code.upper image (hit.then_tail image (by decide) test) (keep rv)
+  have step := hit.then_tail image (by decide) test
+  have end_ := step.then_tail image (by decide) (code.marker rv _)
+  exact ⟨_, _, (keep rv).set 10 _ (by decide), rfl, end_⟩
 
 theorem Switch.markers (code : Switch (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+548) w a)
-    (live : Live domain v pc b k w a) :
+    (hit : Link.AtPC text domain s fuel (start+447) w a)
+    (live : Live domain v pc b k w a) (machine : w 10 = v 10) (fits : v 10 < 2^64) :
     At text domain s v pc start b k a (reserved k.toNat) := by
   have test := code.small rv w
   dsimp only at test
   rw [live.kind, show rv.plus 0 18 = 18 by rfl] at test
   have keep (op : Alu) : Live domain v pc b k (smallRegs op w) a := by
     unfold smallRegs
-    iterate 3 refine Live.set ?_ _ _ (by decide)
+    iterate 4 refine Live.set ?_ _ _ (by decide)
     exact live
+  have arg : smallRegs rv w 12 = v 10 := by
+    change rv.plus (w 10) 0 = v 10
+    rw [machine]; exact Nat.mod_eq_of_lt fits
   unfold reserved
   split
   · rename_i eq
     rw [if_pos eq] at test
-    exact code.upper image (hit.then_tail image (by decide) test) (keep rv)
+    exact code.upper image (hit.then_tail image (by decide) test) (keep rv) arg
   rename_i ne
   rw [if_neg ne] at test
   have diff (op : Alu) : smallRegs op w 10 = delta op (w 13) 3 := rfl
-  exact code.bits image (hit.then_tail image (by decide) test) (keep rv)
+  exact code.bits image (hit.then_tail image (by decide) test) (keep rv) arg
     (by rw [diff, live.kind])
 
 end PackedPolicy
