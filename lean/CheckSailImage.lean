@@ -1,6 +1,7 @@
 import RegScript.RVProofs
 import RegScript.CSource.Witness.Tests
 import RegScript.Zstd.Header.Table
+import RegScript.Zstd.Sequence.First
 import RegScript.ZstdFseState
 import RegScript.ZstdSequences
 import ReleaseImage
@@ -628,6 +629,44 @@ theorem zstdDirectSequenceHeader {domain : Nat → Prop} {s : Cpu} {v : Register
   rw [if_neg bad]
   rw [if_neg (not_or.mpr ⟨large,bad⟩)] at run
   exact run
+
+open Classical in
+/-- Starting at the public decoder entry, reject precisely the failed
+    request guards or reach the last-sequence branch with both lengths
+    and the updated bit count. Later checks can still reject a request. -/
+theorem zstdDirectFirstRequest {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+    {stream : Zstd.SeqStream} {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
+    (space : TablesStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
+    (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0)
+    (body : (f.header tag n ++ (data ++ head::tail)).length ≤ v 14)
+    (ok : Zstd.seqHeader Zstd.seqOps Zstd.bitRead (sequenceBytes (head::tail)) n (v 14)
+      Zstd.initialSeq = some (some stream)) :
+    ∃ l o d x y mb lb, Zstd.Sequence.FirstRequest stream l o d x y mb lb ∧
+      if Zstd.Sequence.FirstRequest.Bad stream o x y mb lb n (v 14-n) then
+        Zstd.seqStep Zstd.seqOps Zstd.bitRead stream.input stream.tables stream.states stream.left
+          n (v 14-n) Zstd.initialSeq.recent (stream.count-1) = none ∧
+        Link.ThroughFills text domain (DirectFailure domain v pc) s
+      else
+        Link.ThroughFills text domain
+          (DirectRequest domain v m n (projectSequence stream) o.symbol x y mb lb) s := by
+  obtain ⟨live,few,fit,l,o,d,x,y,mb,lb,r⟩ := Zstd.Sequence.first_request ok
+  have run := zstdDirectSequenceHeader entry ram link h space plain fits payload many
+  dsimp only at run
+  rw [if_neg (Nat.not_lt.mpr body),ok,Option.map_some,Option.map_some] at run
+  refine ⟨l,o,d,x,y,mb,lb,r,?_⟩
+  have step := fun t (res : DirectHeaderResult domain v m pc n (some (some (projectSequence stream))) t) =>
+    res.request h.toDirectEntry link space.above fit live few
+      r.ll r.off r.ml r.lit r.mat r.mlBits r.llBits r.mlBase r.llBase
+  split
+  · next bad =>
+    refine ⟨r.reject bad,?_⟩
+    change (projectSequence stream).badRequest o.symbol x y mb lb n (v 14-n) at bad
+    exact run.map fun t res => by simpa only [if_pos bad] using step t res
+  next good =>
+    change ¬(projectSequence stream).badRequest o.symbol x y mb lb n (v 14-n) at good
+    exact run.map fun t res => by simpa only [if_neg good] using step t res
 
 end ZstdOp
 
