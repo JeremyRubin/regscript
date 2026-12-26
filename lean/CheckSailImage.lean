@@ -3155,6 +3155,49 @@ theorem zstdCodedSequences {first : Byte} {tail : List Byte}
 
 end
 
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+open Zstd.LiteralSource
+
+variable {domain : Nat → Prop} {s : Cpu} {v w u t q r : Registers} {m a z d : RAM}
+  {pc fuel : Nat} {body payload rest : List Byte} {tree : Zstd.Huffman}
+  {input : ByteArray} {ss : List Segment}
+
+
+open Block in
+theorem CodedSequences.codeTable
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (h : DirectEntry domain v) (space : TreeStorage domain v m) :
+    Emit.CodeTable domain d (u 10) (v 10) (Zstd.prepareTable tree.runs) tree.log := by
+  have ctx := ready.packet.toCodedFrame
+  obtain ⟨_,mapped,base,_⟩ := ctx.state h (codedRAM.scratch _ _)
+  have := h.innerTop
+  have := h.top
+  have := h.fits 2
+  have := ready.installed.stack
+  have := ctx.call.sp
+  have := ctx.call.state
+  have := ctx.input.top
+  have := space.above
+  have log := ready.installed.hi
+  have size : 2^tree.log ≤ 2048 := Nat.pow_le_pow_right (by decide) log
+  apply Emit.CodeTable.same (m := z)
+  · refine ⟨ready.installed.lo,log,by omega,space.top,mapped,?_,ready.installed.depth,?_,?_⟩
+    · exact fun i lo hi => space.codes i lo (by omega)
+    · refine (read_same _ _ ?_).trans base
+      exact fun i lo hi => ready.installed.mem i (by omega) (by omega) (by omega) (by omega)
+    intro i hi
+    obtain ⟨c,get,_,width,bytes⟩ := ready.installed.table i hi
+    rw [Zstd.prepareTable_entry]
+    exact ⟨c,get,width,bytes⟩
+  · exact fun i lo _ => ready.cursors.stable i (by omega)
+  exact fun i lo _ => ready.cursors.stable i (by omega)
+
+end
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)
