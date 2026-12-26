@@ -41,18 +41,18 @@ private theorem pathPair.keep {p q i sibling : Nat}
 
 private theorem PathLevel.ordered (live : PathLevel domain v w pc m index width size depth h)
     (kept : Preserved w t)
-    (same : ∀ i, i < base v+216 ∨ base v+248 ≤ i → a i = m i) :
+    (same : ∀ i, i < base v+232 ∨ base v+264 ≤ i → a i = m i) :
     PathLevel domain v t pc a index width size depth h :=
   live.restore (live.toFrame.keep kept (fun i lo hi => same i (by omega)))
     (fun i _ _ => kept i) (kept 22 rfl)
 
 private theorem PathLoopCode.selectSibling (code : PathLoopCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+426) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+376) w m)
     (live : PathLevel domain v w pc m index width size depth (h+1))
-    (ptr : readLE m 8 (base v+88) = sibs)
+    (ptr : readLE m 8 (base v+104) = sibs)
     (inside : h < depth) (levels : depth ≤ 127) (room : sibs+depth*size < 2^64) :
     ∃ t, PathLevel domain v t pc m index width size depth (h+1) ∧ t 10 = sibs+h*size ∧
-      Link.AtPC text domain s (fuel+6) (if index%2 = 0 then start+432 else start+440) t m := by
+      Link.AtPC text domain s (fuel+6) (if index%2 = 0 then start+382 else start+390) t m := by
   have := live.stack.top
   have := live.stack.fits 2
   have := Nat.mul_le_mul_right size (Nat.le_of_lt inside)
@@ -72,7 +72,7 @@ private theorem PathLoopCode.selectSibling (code : PathLoopCode (loadLinked text
     exact .put_reg _ _ _ rfl
   refine ⟨_,live.ordered kept (fun _ _ => rfl),pointer,?_⟩
   apply hit.then_segment image (by decide)
-  rw [code.sibling,live.sp,show rv.plus (base v) 88 = base v+88 from Nat.mod_eq_of_lt (by omega)]
+  rw [code.sibling,live.sp,show rv.plus (base v) 104 = base v+104 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun i lo hi => live.stack.mapped i (by omega) (by omega)) ptr ?_
   dsimp only
   rw [bit]
@@ -80,65 +80,65 @@ private theorem PathLoopCode.selectSibling (code : PathLoopCode (loadLinked text
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem PathLoopCode.order (code : PathLoopCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+426) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+376) w m)
     (live : PathLevel domain v w pc m index width size depth (h+1))
-    (ptr : readLE m 8 (base v+88) = sibs) (seed : readLE m 8 (base v+104) = node)
-    (length : readLE m 8 (base v+112) = size)
+    (ptr : readLE m 8 (base v+104) = sibs) (seed : readLE m 8 (base v+120) = node)
+    (length : readLE m 8 (base v+128) = size)
     (inside : h < depth) (levels : depth ≤ 127) (bound : size ≤ 32)
     (room : sibs+depth*size < 2^64) :
     ∃ n t a, PathLevel domain v t pc a index width size depth (h+1) ∧
-      (∀ i, i < base v+216 ∨ base v+248 ≤ i → a i = m i) ∧
-      readLE a 8 (base v+216) = (if index%2 = 0 then node else sibs+h*size) ∧
-      readLE a 8 (base v+224) = size ∧
-      readLE a 8 (base v+232) = (if index%2 = 0 then sibs+h*size else node) ∧
-      readLE a 8 (base v+240) = size ∧ Link.AtPC text domain s n (start+446) t a := by
+      (∀ i, i < base v+232 ∨ base v+264 ≤ i → a i = m i) ∧
+      readLE a 8 (base v+232) = (if index%2 = 0 then node else sibs+h*size) ∧
+      readLE a 8 (base v+240) = size ∧
+      readLE a 8 (base v+248) = (if index%2 = 0 then sibs+h*size else node) ∧
+      readLE a 8 (base v+256) = size ∧ Link.AtPC text domain s n (start+396) t a := by
   obtain ⟨t,active,sibling,step⟩ := code.selectSibling image hit live ptr inside levels room
   have := live.stack.top
   have := live.stack.fits 2
   have := Nat.mul_le_mul_right size (Nat.le_of_lt inside)
   have fits : node < 2^64 := by rw [← seed]; exact read_fits _ _ _
   have small : sibs+h*size < 2^64 := by omega
-  have add (off : Nat) (ok : off < 1312) : rv.plus (base v) off = base v+off :=
+  have add (off : Nat) (ok : off < 1328) : rv.plus (base v) off = base v+off :=
     Nat.mod_eq_of_lt (by omega)
-  have word (off : Nat) (ok : off+8 ≤ 1312) : Mapped domain 8 (base v+off) :=
+  have word (off : Nat) (ok : off+8 ≤ 1328) : Mapped domain 8 (base v+off) :=
     fun i lo hi => live.stack.mapped i (by omega) (by omega)
   by_cases even : index%2 = 0
   · rw [if_pos even] at step
     simp only [if_pos even]
-    let a := pathPair m (base v+216) (base v+232) node (sibs+h*size) size
-    have same (i : Nat) (away : i < base v+216 ∨ base v+248 ≤ i) : a i = m i :=
+    let a := pathPair m (base v+232) (base v+248) node (sibs+h*size) size
+    have same (i : Nat) (away : i < base v+232 ∨ base v+264 ≤ i) : a i = m i :=
       pathPair.keep (by omega) (by omega)
-    obtain ⟨left,leftLen,right,rightLen⟩ := pathPair.words m (base v+216) (base v+232)
+    obtain ⟨left,leftLen,right,rightLen⟩ := pathPair.words m (base v+232) (base v+248)
       (size := size) (by omega) fits small (by omega)
-    let u := put (put (put t 11 node) 12 size) 13 (base v+216)
+    let u := put (put (put t 11 node) 12 size) 13 (base v+232)
     have kept : Preserved t u :=
       ((Preserved.put_reg _ _ _ rfl).trans (.put_reg _ _ _ rfl)).trans (.put_reg _ _ _ rfl)
     refine ⟨fuel+6+8,u,a,active.ordered kept same,same,left,leftLen,right,rightLen,?_⟩
     apply step.then_segment image (by decide)
-    rw [code.left,active.sp,active.len,sibling,add 104 (by decide),add 112 (by decide),
-      add 216 (by decide),add 232 (by decide),add 240 (by decide)]
-    refine Link.Reaches.load (word 104 (by decide)) seed (.load (word 112 (by decide)) length ?_)
+    rw [code.left,active.sp,active.len,sibling,add 120 (by decide),add 128 (by decide),
+      add 232 (by decide),add 248 (by decide),add 256 (by decide)]
+    refine Link.Reaches.load (word 120 (by decide)) seed (.load (word 128 (by decide)) length ?_)
     dsimp only
-    rw [show rv.plus (base v+216) 0 = base v+216 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v+216) 8 = base v+224 from Nat.mod_eq_of_lt (by omega)]
+    rw [show rv.plus (base v+232) 0 = base v+232 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (base v+232) 8 = base v+240 from Nat.mod_eq_of_lt (by omega)]
     iterate 4 refine Link.Reaches.store rfl ?_
     exact Link.Reaches.tail _ _ _ _
   rw [if_neg even] at step
   simp only [if_neg even]
-  let a := pathPair m (base v+232) (base v+216) node (sibs+h*size) size
-  have same (i : Nat) (away : i < base v+216 ∨ base v+248 ≤ i) : a i = m i :=
+  let a := pathPair m (base v+248) (base v+232) node (sibs+h*size) size
+  have same (i : Nat) (away : i < base v+232 ∨ base v+264 ≤ i) : a i = m i :=
     pathPair.keep (by omega) (by omega)
-  obtain ⟨right,rightLen,left,leftLen⟩ := pathPair.words m (base v+232) (base v+216)
+  obtain ⟨right,rightLen,left,leftLen⟩ := pathPair.words m (base v+248) (base v+232)
     (size := size) (by omega) fits small (by omega)
   let u := put (put t 11 node) 12 size
   have kept : Preserved t u := (Preserved.put_reg _ _ _ rfl).trans (.put_reg _ _ _ rfl)
   refine ⟨fuel+6+6,u,a,active.ordered kept same,same,left,leftLen,right,rightLen,?_⟩
   apply step.then_segment image (by decide)
-  rw [code.right,active.sp,active.len,active.sibling,sibling,add 104 (by decide),
-    add 112 (by decide),add 216 (by decide),add 224 (by decide),
-    show rv.plus (base v+232) 0 = base v+232 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v+232) 8 = base v+240 from Nat.mod_eq_of_lt (by omega)]
-  refine Link.Reaches.load (word 104 (by decide)) seed (.load (word 112 (by decide)) length ?_)
+  rw [code.right,active.sp,active.len,active.sibling,sibling,add 120 (by decide),
+    add 128 (by decide),add 232 (by decide),add 240 (by decide),
+    show rv.plus (base v+248) 0 = base v+248 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v+248) 8 = base v+256 from Nat.mod_eq_of_lt (by omega)]
+  refine Link.Reaches.load (word 120 (by decide)) seed (.load (word 128 (by decide)) length ?_)
   iterate 4 refine Link.Reaches.store rfl ?_
   exact Link.Reaches.tail _ _ _ _
 

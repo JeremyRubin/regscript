@@ -22,14 +22,14 @@ def AddressLoop (code : List Insn) (site dst src stop : Nat) : Prop :=
       (if t dst ≠ w stop then .tail (address site) t else .tail (address (site+4)) t)
 
 def addressLeaf (op : Alu) (w : Registers) :=
-  let t := put (put w 11 (op.plus (w 11) (w 21))) 10 (op.plus (w 2) 63)
+  let t := put (put w 11 (op.plus (w 11) (w 21))) 10 (op.plus (w 2) 79)
   put t 12 (op.plus (w 19) 0)
 
 structure PathAddressCode (code : List Insn) (start : Nat) : Prop where
-  parentLoop : AddressLoop code (start+450) 10 11 24
-  setup : ∀ op w, runSegment code op 3 (start+475) w =
-    .tail (address (start+478)) (addressLeaf op w)
-  leafLoop : AddressLoop code (start+478) 11 12 10
+  parentLoop : AddressLoop code (start+400) 10 11 24
+  setup : ∀ op w, runSegment code op 3 (start+425) w =
+    .tail (address (start+428)) (addressLeaf op w)
+  leafLoop : AddressLoop code (start+428) 11 12 10
 
 variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {text : List Nat} {pc start site fuel index width k dst src stop : Nat}
@@ -37,37 +37,37 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 private theorem AddressLoop.step (code : AddressLoop (loadLinked text 0) site dst src stop)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel site w m)
     (stack : Stack domain v pc) (separate : dst ≠ src)
-    (ptr : w dst = base v+64+k) (limit : w stop = base v+63) (small : k < 8) :
-    let a := storeLE m 1 (base v+64+k) (w src%256)
+    (ptr : w dst = base v+80+k) (limit : w stop = base v+79) (small : k < 8) :
+    let a := storeLE m 1 (base v+80+k) (w src%256)
     ∃ u, (∀ j, j ≠ dst → j ≠ src → u j = w j) ∧ u src = w src >>> 8 ∧
-      (k ≠ 0 → u dst = base v+64+(k-1)) ∧
+      (k ≠ 0 → u dst = base v+80+(k-1)) ∧
       Link.AtPC text domain s (fuel+4) (if k = 0 then site+4 else site) u a := by
   have := stack.top
   have := stack.fits 2
-  have addr : addressNext rv w dst src dst = base v+63+k := by
+  have addr : addressNext rv w dst src dst = base v+79+k := by
     simp only [addressNext, put, if_neg separate, ↓reduceIte, ptr, rv, add]
     omega
   refine ⟨addressNext rv w dst src, fun j p q => (if_neg q).trans (if_neg p),
     if_pos rfl, fun nz => addr.trans (by omega), ?_⟩
   apply hit.then_segment image (by decide)
-  rw [code rv w, ptr, show rv.plus (base v+64+k) 0 = base v+64+k from
+  rw [code rv w, ptr, show rv.plus (base v+80+k) 0 = base v+80+k from
     Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.store rfl ?_
   rw [addr, limit]
   by_cases last : k = 0
   · rw [if_neg (by omega), if_pos last]
     exact Link.Reaches.tail _ _ _ _
-  rw [if_pos (by omega : base v+63+k ≠ base v+63), if_neg last]
+  rw [if_pos (by omega : base v+79+k ≠ base v+79), if_neg last]
   exact Link.Reaches.tail _ _ _ _
 
 private theorem AddressLoop.bytes (code : AddressLoop (loadLinked text 0) site dst src stop)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel site w m)
     (stack : Stack domain v pc) (regs : dst ≠ src ∧ stop ≠ dst ∧ stop ≠ src)
-    (ptr : w dst = base v+64+k) (limit : w stop = base v+63)
+    (ptr : w dst = base v+80+k) (limit : w stop = base v+79)
     (value : w src = index >>> (8*(width-1-k))) (small : k < width) (bound : width ≤ 8) :
     ∃ f u a, (∀ j, j ≠ dst → j ≠ src → u j = w j) ∧
-      (∀ j, j < base v+64 ∨ base v+64+k < j → a j = m j) ∧
-      (∀ j, j ≤ k → readLE a 1 (base v+64+j) = (index >>> (8*(width-1-j)))%256) ∧
+      (∀ j, j < base v+80 ∨ base v+80+k < j → a j = m j) ∧
+      (∀ j, j ≤ k → readLE a 1 (base v+80+j) = (index >>> (8*(width-1-j)))%256) ∧
       Link.AtPC text domain s f (site+4) u a := by
   induction k generalizing fuel w m with
   | zero =>
@@ -99,11 +99,11 @@ private theorem AddressLoop.run (code : AddressLoop (loadLinked text 0) site dst
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel site w m)
     (frame : Frame domain v w pc m) (regs : dst ≠ src ∧ stop ≠ dst ∧ stop ≠ src)
     (temps : volatile dst = true ∧ volatile src = true)
-    (ptr : w dst = base v+64+(width-1)) (value : w src = index) (limit : w stop = base v+63)
+    (ptr : w dst = base v+80+(width-1)) (value : w src = index) (limit : w stop = base v+79)
     (positive : 1 ≤ width) (bound : width ≤ 8) :
     ∃ f u a, Frame domain v u pc a ∧ (∀ j, j ≠ dst → j ≠ src → u j = w j) ∧
-      (∀ j, j < base v+64 ∨ base v+64+width ≤ j → a j = m j) ∧
-      SourceOp.Borrow domain a (base v+64) (VM.bigEndian index width) ∧
+      (∀ j, j < base v+80 ∨ base v+80+width ≤ j → a j = m j) ∧
+      SourceOp.Borrow domain a (base v+80) (VM.bigEndian index width) ∧
       Link.AtPC text domain s f (site+4) u a := by
   obtain ⟨_, u, a, kept, same, bytes, done⟩ := code.bytes (index := index) (width := width)
     image hit frame.stack regs ptr limit (by simpa using value) (by omega) bound
@@ -125,36 +125,36 @@ private theorem AddressLoop.run (code : AddressLoop (loadLinked text 0) site dst
   exact bytes j (by omega)
 
 theorem PathAddressCode.level (code : PathAddressCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+450) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+400) w m)
     (frame : Frame domain v w pc m)
-    (dst : w 10 = base v+64+(width-1)) (value : w 11 = index) (stop : w 24 = base v+63)
+    (dst : w 10 = base v+80+(width-1)) (value : w 11 = index) (stop : w 24 = base v+79)
     (positive : 1 ≤ width) (bound : width ≤ 8) :
     ∃ f u a, Frame domain v u pc a ∧ (∀ j, j ≠ 10 → j ≠ 11 → u j = w j) ∧
-      (∀ j, j < base v+64 ∨ base v+64+width ≤ j → a j = m j) ∧
-      SourceOp.Borrow domain a (base v+64) (VM.bigEndian index width) ∧
-      Link.AtPC text domain s f (start+454) u a :=
+      (∀ j, j < base v+80 ∨ base v+80+width ≤ j → a j = m j) ∧
+      SourceOp.Borrow domain a (base v+80) (VM.bigEndian index width) ∧
+      Link.AtPC text domain s f (start+404) u a :=
   code.parentLoop.run image hit frame (by decide) (by decide) dst value stop positive bound
 
 theorem PathAddressCode.leaf (code : PathAddressCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+475) w m)
-    (frame : Frame domain v w pc m) (dst : w 11 = base v+64)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+425) w m)
+    (frame : Frame domain v w pc m) (dst : w 11 = base v+80)
     (high : w 21 = width-1) (value : w 19 = index)
     (positive : 1 ≤ width) (bound : width ≤ 8) (fits : index < 2^64) :
     ∃ f u a, Frame domain v u pc a ∧ (∀ j, j ≠ 10 → j ≠ 11 → j ≠ 12 → u j = w j) ∧
-      (∀ j, j < base v+64 ∨ base v+64+width ≤ j → a j = m j) ∧
-      SourceOp.Borrow domain a (base v+64) (VM.bigEndian index width) ∧
-      Link.AtPC text domain s f (start+482) u a := by
+      (∀ j, j < base v+80 ∨ base v+80+width ≤ j → a j = m j) ∧
+      SourceOp.Borrow domain a (base v+80) (VM.bigEndian index width) ∧
+      Link.AtPC text domain s f (start+432) u a := by
   let t := addressLeaf rv w
   have := frame.stack.top
   have := frame.stack.fits 2
-  have ptr : t 11 = base v+64+(width-1) := by
+  have ptr : t 11 = base v+80+(width-1) := by
     change rv.plus (w 11) (w 21) = _
     rw [dst, high]
     exact Nat.mod_eq_of_lt (by omega)
   have indexVal : t 12 = index :=
     (congrArg (rv.plus · 0) value).trans (Nat.mod_eq_of_lt fits)
-  have stop : t 10 = base v+63 :=
-    (congrArg (rv.plus · 63) frame.sp).trans (Nat.mod_eq_of_lt (by omega))
+  have stop : t 10 = base v+79 :=
+    (congrArg (rv.plus · 79) frame.sp).trans (Nat.mod_eq_of_lt (by omega))
   have live : Frame domain v t pc m := by
     unfold t addressLeaf
     iterate 3 refine Frame.put ?_ _ _ (by decide)

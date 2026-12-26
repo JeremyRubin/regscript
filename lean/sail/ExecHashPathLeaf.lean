@@ -24,12 +24,12 @@ def PathLeafResult (text : List Nat) (domain : Nat → Prop) (v : Registers)
   | some xs, back =>
     ∃ a t n, PathCurrent domain v m a width size xs ∧
       PathLive domain v t pc a index width size depth ∧
-      (leaf = 0 ∧ a = m ∨ readLE a 8 (base v+104) = base v+32) ∧
-      Link.AtPC text domain back n (if depth = 0 then start+501 else start+417) t a
+      (leaf = 0 ∧ a = m ∨ readLE a 8 (base v+120) = base v+48) ∧
+      Link.AtPC text domain back n (if depth = 0 then start+450 else start+367) t a
 
 private theorem zeroHeight (stack : Stack domain v pc) (high : width ≤ 8)
-    (zero : readLE m 8 (base v+72) = 0) :
-    SourceOp.Borrow domain m (base v+72) (VM.bigEndian 0 width) := by
+    (zero : readLE m 8 (base v+88) = 0) :
+    SourceOp.Borrow domain m (base v+88) (VM.bigEndian 0 width) := by
   have digit {n p j : Nat} (word : readLE m n p = 0) (small : j < n) :
       readLE m 1 (p+j) = 0 := by
     induction n generalizing p j with
@@ -67,8 +67,8 @@ private theorem leafSpan
     (stack : Stack domain v pc) (high : width ≤ 8)
     (header : PathHeader v m p pre.length q sib width size depth leaf)
     (current : PathCurrent domain v m m width size node)
-    (same : ∀ j, j < base v+64 ∨ base v+64+width ≤ j → a j = m j) :
-    PathSpan domain v a 216 node := by
+    (same : ∀ j, j < base v+80 ∨ base v+80+width ≤ j → a j = m j) :
+    PathSpan domain v a 232 node := by
   obtain ⟨ptr, address, _, value, away⟩ := current.node
   have eq : ptr = q := address.symm.trans header.node
   rw [eq] at value away
@@ -79,9 +79,9 @@ private theorem leafSpan
   exact Or.imp (fun h => by omega) (fun h => .inl (by omega)) away
 
 private theorem PathStartCode.skip (code : PathStartCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+416) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+366) w m)
     (live : PathLive domain v w pc m index width size depth) :
-    Link.AtPC text domain s (fuel+1) (if depth = 0 then start+501 else start+417) w m := by
+    Link.AtPC text domain s (fuel+1) (if depth = 0 then start+450 else start+367) w m := by
   apply hit.then_segment image (by decide)
   rw [code.depth, live.levels]
   split <;> exact Link.Reaches.tail _ _ _ _
@@ -95,8 +95,8 @@ theorem PathStartCode.runLeaf (code : PathStartCode (loadLinked text 0) start)
     (header : PathHeader v m p pre.length q sib width size depth leaf)
     (current : PathCurrent domain v m m width size node)
     (live : PathLive domain v w pc m index width size depth)
-    (dst : w 11 = base v+64)
-    (hit : Link.AtPC text domain s fuel (if leaf = 0 then start+416 else start+475) w m)
+    (dst : w 11 = base v+80)
+    (hit : Link.AtPC text domain s fuel (if leaf = 0 then start+366 else start+425) w m)
     (fits : index < 2^64) (_single : leaf ≤ 1) :
     Link.ThroughServices text domain svc
       (PathLeafResult text domain v pc start m width size depth index leaf
