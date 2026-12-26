@@ -28,6 +28,7 @@ structure Entry (domain : Nat → Prop) (s : Cpu) (r t : Registers) (a : RAM)
     (ticks : UInt32) : Prop
     extends DequeEntry domain s (standaloneArgs r) t a base p wire slots width
       xs.length fuel bs ticks where
+  layout : Layout domain base p wire slots width bs dataAddress rodata a
   caller : Stack domain base (standaloneArgs r) pc a
   receipt : readLE a 8 (base+16) = r 14
   view : StreamView domain (dequeView t) a stream xs.length 0 xs
@@ -74,7 +75,8 @@ theorem Prepared.enter
         (hi : i < base+24 ∨ base+432 ≤ i) : debitRAM a base bs.length ticks i = m i :=
       (debitRAM.same (by omega)).trans
         ((writes i lo (by omega) (by omega) (by omega)).trans (clear i (by omega)))
-    refine ⟨_, _, _, ⟨next, caller.keep (fun i lo hi => debitRAM.same (by omega)),
+    refine ⟨_, _, _, ⟨next, space.keep debitRAM.keep.frame,
+      caller.keep (fun i lo hi => debitRAM.same (by omega)),
       (read_same _ _ (fun i lo hi => same i (by omega) (by omega))).trans output,
       writes.streamView (input.debit setup machine counters) safe layout.room machine next.counters,
       writes.services envData machine⟩, ?_⟩

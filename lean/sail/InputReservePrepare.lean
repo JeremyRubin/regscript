@@ -21,8 +21,8 @@ open WalkBatch.Preflight
 
 variable {p wire slots width : Nat}
 
-theorem admit.bound (result : admit total bs = some cost) : cost ≤ 4000000 := by
-  unfold admit at result
+theorem reserveUnits.bound (result : reserveUnits total bs = some cost) : cost ≤ 4000000 := by
+  unfold reserveUnits at result
   cases term : RVReserve.amount (bs.map UInt8.toFin) with
   | none => rw [term] at result; contradiction
   | some declared =>
@@ -51,7 +51,7 @@ theorem prepare
     (layout : Layout domain base p wire slots width bs dataAddress rodata m)
     (fields : SetupFields m base p wire len bs.length)
     (small : total ≤ 4000000) (within : bs.length ≤ total) :
-    match admit total bs with
+    match reserveUnits total bs with
     | none => Rejected domain s r m base pc
     | some n => Prepared domain s r m base pc p wire len bs.length n := by
   have room := layout.room
@@ -60,7 +60,7 @@ theorem prepare
   have result := run hit args top stack.mapped (fixed.fits bounds.fits hit)
     (show base-160+160 = base by omega) (layoutAccess live top)
     small within live.nonnull (Nat.le_of_lt live.endPtr) live.byte
-  cases choice : admit total bs with
+  cases choice : reserveUnits total bs with
   | none =>
     rw [choice] at result
     exact (result.denied stack fixed).keep (fun _ away => reserveRAM.keep (by omega))
@@ -68,7 +68,7 @@ theorem prepare
     rw [choice] at result
     have size : readLE m 8 (base+440) = bs.length :=
       (read_same _ _ (fun k lo hi => (reserveRAM.keep (by omega)).symm)).trans args.length
-    exact result.paid stack fixed fields size (by omega) (admit.bound choice)
+    exact result.paid stack fixed fields size (by omega) (reserveUnits.bound choice)
 
 end Reservation
 

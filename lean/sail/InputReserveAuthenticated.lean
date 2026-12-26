@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {w t r u : Registers}
 variable {wire slots width stream : Nat} {xs : List UInt8}
 
 def budget (total : Nat) (bs : List UInt8) : Option UInt32 :=
-  (admit total bs).map fun n => (4*n).toUInt32
+  (reserveUnits total bs).map fun n => (4*n).toUInt32
 
 theorem authenticated
     (ret : AuthReturn domain base inputBase (standaloneArgs r) m wire true s t)
@@ -41,7 +41,7 @@ theorem authenticated
   have result := prepare hit fixed args caller bounds (layout.keep setupRAM.keep.frame)
     fields small within
   unfold budget
-  cases choice : admit (w 29) bs with
+  cases choice : reserveUnits (w 29) bs with
   | none =>
     rw [choice] at result
     exact result.keep setupRAM.keep.frame

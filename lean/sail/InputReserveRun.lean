@@ -18,7 +18,7 @@ namespace Reservation
 variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {w t r u : Registers}
   {pc fuel f src len total cost base : Nat} {bs : List UInt8} {v : Option Nat}
 
-def admit (total : Nat) (bs : List UInt8) :=
+def reserveUnits (total : Nat) (bs : List UInt8) :=
   (RVReserve.amount (bs.map UInt8.toFin)).bind fun declared =>
     let cost := declared.getD (164+total)
     if cost ≤ 4000000 then some cost else none
@@ -67,7 +67,7 @@ theorem run
     (here : f+160 = base) (access : Access domain f src bs.length)
     (small : total ≤ 4000000) (within : bs.length ≤ total) (nonnull : src ≠ 0)
     (endPtr : src+bs.length ≤ 2^64) (byte : ∀ i x, bs[i]? = some x → readLE m 1 (src + i) = x.toNat) :
-    Returned domain s r m f base (admit total bs) := by
+    Returned domain s r m f base (reserveUnits total bs) := by
   obtain ⟨a, frame, push⟩ := Frame.openCall hit (here.trans args.sp.symm) access.mapped fits
   obtain ⟨w, first, state, cursor⟩ := frame.enter push args top stack
   obtain ⟨t, loaded, live, size, ptr, length⟩ :=
@@ -80,7 +80,7 @@ theorem run
     parse loaded access live.toConstants ptr length endPtr code
   have active := live.keep held
   have h := frame.keep ch
-  unfold admit
+  unfold reserveUnits
   cases result : RVReserve.amount (bs.map UInt8.toFin) with
   | none =>
     rw [result] at done
