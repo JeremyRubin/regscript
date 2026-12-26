@@ -10,7 +10,7 @@ import Zstd.Build.DirectModes
 import Zstd.Build.DirectSymbol
 import Zstd.Build.Observe
 import Zstd.Sequence.Command
-import Zstd.Sequence.CommandResult
+import Zstd.Sequence.Suffix
 import ZstdRawRun
 import ZstdRepeatVerdict
 import ZstdSequenceDirect
