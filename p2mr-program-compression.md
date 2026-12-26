@@ -506,6 +506,16 @@ The [placement proof](lean/RegScript/ExecutionSchedule.lean) relates
 these bounds to acceptance by the decoder and VM. The [packing proof](lean/RegScript/ZstdPack.lean)
 covers all six-bit choices and the final padding bits.
 
+An author may want one tape for every spend of a program. For fixed
+blocks and in-bounds execution reads, [Lean](lean/RegScript/GoodSchedule.lean)
+proves that a shared tape exists exactly when the union of the earlier
+pages still needed at each arrival leaves room for the incoming page.
+Each earlier page can be needed by a different execution. At a conflict,
+64 such pages suffice, so at most 64 successful executions can witness
+the obstruction. A match source needs no execution witness. Retaping
+keeps the item length fixed. These authoring checks are optional.
+Validation checks the supplied tape against the actual spend.
+
 The [entry point proofs](lean/RegScript/ZstdABI.lean) cover the size
 query, resident output, P2 page delivery and the match lifetime table.
 Lean generates the decoder functions and constant tables. The kernel
