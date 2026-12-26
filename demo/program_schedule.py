@@ -9,7 +9,9 @@ from dataclasses import dataclass
 from operator import itemgetter
 from typing import Literal
 
-from inline_repeat import MAX_BLOCK_WEIGHT
+import compact_zstd
+from inline_repeat import MAX_BLOCK_WEIGHT, compact_size
+from p2mr_transport import ZSTD
 from page_schedule import PAGE_BYTES, SLOTS, PagePlan
 from register_deque import BLOCK_COMPUTE_LIMIT
 from register_validation import RegisterInput, verify_register_transaction
@@ -220,3 +222,35 @@ def analyze_schedule(program: bytes, *, match_expiry=None,
         if lower.encode() is None:
             return _conflict(lower, "no", scope, f"successful example indices {successful} fill all slots")
     return uncertain
+
+
+@dataclass(frozen=True)
+class ZstdResult:
+    schedule: ScheduleResult
+    encoded_size: int | None
+    item: bytes | None
+
+
+def analyze_zstd(program: bytes, *, examples: tuple[RegisterInput, ...] = ()) -> ZstdResult:
+    """Try one stock encoding. Offer an item only if shorter and universally scheduled.
+
+    The encoded size includes the selector, prefix, tape and blocks. If no
+    compact candidate exists, report execution-only feasibility instead.
+    Witness expansion, funding and authentication still need a transaction.
+    """
+    _check_inputs(program, examples)
+    # With no VM reads the planner records exactly the match requirements
+    # of these blocks. Retaping preserves their bytes and the item size.
+    matches = PagePlan(len(program))
+    body = compact_zstd.encode(program, matches)
+    if body is None:
+        return ZstdResult(analyze_schedule(program, examples=examples), None, None)
+    result = analyze_schedule(program, match_expiry=matches.expiry, examples=examples)
+    size = len(ZSTD) + len(body)
+    if result.tape is None or size >= len(program):
+        return ZstdResult(result, size, None)
+    prefix = compact_size(len(program))
+    body = prefix + result.tape + body[len(prefix) + len(result.tape):]
+    if compact_zstd.decode(body, len(program)) != program:
+        raise AssertionError("replacement tape changed the decoded program")
+    return ZstdResult(result, size, ZSTD + body)

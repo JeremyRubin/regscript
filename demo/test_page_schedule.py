@@ -1,10 +1,11 @@
 """Page replacement choices for one forward stream."""
 
+import random
 import unittest
 
 from fips205_spend import make_p2mr_transaction
 from page_schedule import PAGE_BYTES, PagePlan, PageSchedule, fifo_schedule, schedule_size
-from program_schedule import analyze_schedule
+from program_schedule import analyze_schedule, analyze_zstd
 from register_deque import BLOCK_COMPUTE_LIMIT, Routine, batch, call_routine, deque_program
 from register_encoding import branch, constant, program_slice
 from register_validation import RegisterInput, verify_register_transaction
@@ -134,6 +135,36 @@ class ProgramScheduleTests(unittest.TestCase):
         self.assertEqual(match.expiry[1], 1)
         with self.assertRaises(ValueError):
             analyze_schedule(code, match_expiry=match.expiry[:-1])
+
+    def test_zstd_size_and_capacity_are_independent(self):
+        from p2mr_transport import decode_program, execution_schedule
+
+        # A one-byte program has no compact candidate, but needs no tape.
+        tiny = analyze_zstd(b"\x00")
+        self.assertEqual((tiny.schedule.answer, tiny.schedule.tape), ("yes", b""))
+        self.assertIsNone(tiny.encoded_size)
+        self.assertIsNone(tiny.item)
+
+        # The selector, length, tape and block headers make this larger.
+        noisy = b"\x00\xf0" + random.Random(0).randbytes(131071)
+        large = analyze_zstd(noisy)
+        self.assertEqual(large.schedule.answer, "yes")
+        self.assertGreater(large.encoded_size, len(noisy))
+        self.assertIsNone(large.item)
+
+        code = _large(_CONDITION + branch(1, call_routine(0)))
+        blocked = analyze_zstd(code, examples=(_spend(code, b"\x01x"),))
+        self.assertLess(blocked.encoded_size, len(code))
+        self.assertEqual(blocked.schedule.answer, "no")
+        self.assertIsNone(blocked.item)
+
+        # The default forward-only tape evicts page zero at page 64.
+        code = _large(program_slice(0, 0, 1))
+        good = analyze_zstd(code)
+        self.assertEqual(good.schedule.scope, "execution and matches")
+        self.assertEqual(good.encoded_size, len(good.item))
+        self.assertEqual(decode_program(good.item, len(code)), code)
+        self.assertGreaterEqual(execution_schedule(good.item, code).expiry[0], 64)
 
     def test_size_program_needs_no_older_page(self):
         # Main begins on page 64. SIZE reads the decoded length, even

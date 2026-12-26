@@ -103,7 +103,15 @@ single-input spends as `examples=(input_a, input_b)` to prove a **no**.
 The analyzer replays them and reports the arrival and 64 older pages
 that must coexist. Each spend may still fit with its own tape.
 
-For fixed compressed blocks, pass the inclusive last uses from `z16_plan`
+Use `analyze_zstd(program, examples=...)` to include the stock encoder’s
+match sources. Read `.schedule` for the same diagnostic and `.encoded_size`
+for the complete item length. If there is no compact candidate, the size
+is `None` and the scope is execution only. The helper offers an `.item`
+only for a **yes** that is strictly shorter than raw. It decodes that
+item again to check the replacement. Check the actual transaction’s
+expansion limit, budget and commitments before using it.
+
+For other fixed blocks, pass the inclusive last uses from `z16_plan`
 as `match_expiry` to `analyze_schedule`. The
 [proof and limits](../lean/README.md#one-tape-for-all-spends) explain
 why changing only the tape cannot change the length.
