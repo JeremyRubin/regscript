@@ -19,20 +19,20 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
 private theorem LoopCode.request (code : LoopCode (loadLinked text 0) helper)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (helper+31) w m)
     (active : Active domain v w pc m i) (byte : i ≤ 255) (width : v 17 ≤ 8)
-    (bound : v 12 ≤ 62) (machine : Mapped domain 360 (v 10)) (fits : v 10+360 ≤ 2^64)
+    (bound : v 12 ≤ 62) (machine : Mapped domain 352 (v 10)) (fits : v 10+352 ≤ 2^64)
     (field : readLE m 8 (v 10+8) = table) (mapped : Mapped domain 72 table)
     (room : table+72 ≤ 2^64) (context : readLE (storeLE m 1 (w 25) i) 8 table = user)
     (target : readLE (storeLE m 1 (w 25) i) 8 (table+40) = address targetPC) :
     let a := storeLE m 1 (w 25) i
-    ∃ u, Active domain v u pc a i ∧ u 1 = address (helper+41) ∧ u 10 = user ∧
-      u 11 = 0 ∧ u 12 = v 11 ∧ u 13 = v 12+2 ∧ u 14 = base v ∧
-      Link.AtPC text domain s (fuel+10) targetPC u a := by
+    ∃ u, Active domain v u pc a i ∧ u 1 = address (helper+40) ∧ u 10 = user ∧
+      u 11 = v 11 ∧ u 12 = v 12+2 ∧ u 13 = base v ∧
+      Link.AtPC text domain s (fuel+9) targetPC u a := by
   have top := active.stack.top
   have sp := active.stack.fits 2
   have counter := active.counter
   have addr : rv.plus (w 25) 0 = w 25 := Nat.mod_eq_of_lt (by omega)
   let a := storeLE m 1 (w 25) i
-  let t := put (put w 10 table) 15 (address targetPC)
+  let t := put (put w 10 table) 14 (address targetPC)
   have next : Link.AtPC text domain s (fuel+4) (helper+35) t a := by
     apply hit.then_segment image (by decide)
     rw [code.lookup,active.machine,active.index,addr,
@@ -58,18 +58,18 @@ private theorem LoopCode.request (code : LoopCode (loadLinked text 0) helper)
   have out : rv.plus (t 2) 0 = base v := by
     rw [live.sp]
     exact Nat.mod_eq_of_lt (by omega)
-  refine ⟨digestArgs rv t user helper,?_,rfl,rfl,rfl,array,count,out,?_⟩
+  refine ⟨digestArgs rv t user helper,?_,rfl,rfl,array,count,out,?_⟩
   · unfold digestArgs
-    iterate 6 refine Active.put ?_ _ _ (by decide)
+    iterate 5 refine Active.put ?_ _ _ (by decide)
     exact live
   have word : address targetPC < 2^64 := by
     rw [← target]
     exact read_fits _ _ _
   have align : address targetPC % 4 = 0 := by unfold address origin; omega
-  apply next.then_segment (k := 6) image (by decide)
+  apply next.then_segment (k := 5) image (by decide)
   rw [code.digest,show t 10 = table from rfl,
     show rv.plus table 0 = table from Nat.mod_eq_of_lt (by omega),
-    show t 15 = address targetPC from rfl,target_aligned word align]
+    show t 14 = address targetPC from rfl,target_aligned word align]
   refine Link.Reaches.load (fun k lo hi => mapped k lo (by omega)) context ?_
   rw [dispatch_zero]
   exact Link.Reaches.tail _ _ _ _
@@ -78,7 +78,7 @@ theorem LoopCode.invoke (code : LoopCode (loadLinked text 0) helper)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (helper+31) w m)
     (active : Active domain v w pc m i) (byte : i ≤ 255) (width : v 17 ≤ 8)
     (count : v 12 = parts.length) (bound : v 12 ≤ 62)
-    (machine : Mapped domain 360 (v 10)) (fits : v 10+360 ≤ 2^64)
+    (machine : Mapped domain 352 (v 10)) (fits : v 10+352 ≤ 2^64)
     (field : readLE m 8 (v 10+8) = table) (mapped : Mapped domain 72 table)
     (room : table+72 ≤ 2^64) (context : readLE (storeLE m 1 (w 25) i) 8 table = svc.user)
     (target : readLE (storeLE m 1 (w 25) i) 8 (table+40) = address svc.digestPC)
@@ -88,15 +88,15 @@ theorem LoopCode.invoke (code : LoopCode (loadLinked text 0) helper)
     Link.ThroughServices text domain svc (fun back => ∃ t a, Active domain v t pc a i ∧
       Link.outputRAM (storeLE m 1 (w 25) i) (base v) 32 reply a ∧
       t 10 = (decide (reply.length = 32)).toNat ∧
-      Link.AtPC text domain back 1 (if reply.length = 32 then helper+42 else helper+52) t a) s := by
-  obtain ⟨u,live,link,ctx,mode,spans,n,out,atCall⟩ :=
+      Link.AtPC text domain back 1 (if reply.length = 32 then helper+41 else helper+51) t a) s := by
+  obtain ⟨u,live,link,ctx,spans,n,out,atCall⟩ :=
     code.request image hit active byte width bound machine fits field mapped room context target
   let xs := parts ++ [VM.bigEndian i (v 17), value]
   let reply := svc.context.sha256 (parts.flatten ++ VM.bigEndian i (v 17) ++ value)
   have flatten : xs.flatten = parts.flatten ++ VM.bigEndian i (v 17) ++ value := by
     simp [xs,List.flatten_append]
   have call := Link.ServiceCall.digest (h := svc) (parts := xs)
-    (domain := domain) (m := storeLE m 1 (w 25) i) link ctx mode
+    (domain := domain) (m := storeLE m 1 (w 25) i) link ctx
     (by simp [xs,n,count]) (by rw [spans,out]; exact input)
   rw [flatten,out] at call
   apply Link.ThroughServices.call atCall call

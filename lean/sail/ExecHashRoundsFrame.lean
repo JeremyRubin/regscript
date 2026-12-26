@@ -1,4 +1,6 @@
-import ExecPolicyVerifyExit
+import ExecPolicyFrame
+import RegScript.RV.Transfer
+import RegScript.RV.Verifier.OperandReader
 
 /-! The internal digest loop keeps the output buffer below the eight-byte
   counter. Its two appended descriptors point into the helper frame and
@@ -51,15 +53,15 @@ structure Layout (code : List Insn) (helper : Nat) : Prop where
     .write 8 (op.plus (t 24) 8) (w 17) <|
     .write 8 (op.plus (t 24) 16) (w 13) <|
     .write 8 (op.plus (t 24) 24) (w 14) <|
-      if w 15 ≥ w 16 then .tail (address (helper+53)) t else .tail (address (helper+22)) t
+      if w 15 ≥ w 16 then .tail (address (helper+52)) t else .tail (address (helper+22)) t
   setup : ∀ op w, runSegment code op 9 (helper+22) w =
     .tail (address (helper+31)) (loopRegs op w)
-  done : ∀ w, runSegment code rv 1 (helper+51) w = .tail (address (helper+53)) w
-  fail : ∀ op w, runSegment code op 1 (helper+52) w =
-    .tail (address (helper+53)) (put w 22 (op.plus 0 0))
-  result : ∀ op w, runSegment code op 1 (helper+53) w =
-    .tail (address (helper+54)) (put w 10 (op.plus (w 22) 0))
-  pop : Link.Epilogue code (helper+54) 128 slots
+  done : ∀ w, runSegment code rv 1 (helper+50) w = .tail (address (helper+52)) w
+  fail : ∀ op w, runSegment code op 1 (helper+51) w =
+    .tail (address (helper+52)) (put w 22 (op.plus 0 0))
+  result : ∀ op w, runSegment code op 1 (helper+52) w =
+    .tail (address (helper+53)) (put w 10 (op.plus (w 22) 0))
+  pop : Link.Epilogue code (helper+53) 128 slots
 
 structure Stack (domain : Nat → Prop) (v : Registers) (pc : Nat) : Prop where
   fits : ∀ i, v i < 2^64
@@ -286,7 +288,7 @@ theorem Layout.enter (code : Layout (loadLinked text 0) helper) (image : Link.Im
 
 private theorem Frame.answer {ok : Bool} (frame : Frame domain v w pc m)
     (code : Layout (loadLinked text 0) helper) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (helper+53) w m) (bit : w 22 = ok.toNat) :
+    (hit : Link.AtPC text domain s fuel (helper+52) w m) (bit : w 22 = ok.toNat) :
     PolicyOp.Answer text domain s v pc m ok := by
   have next := hit.then_tail image (by decide) (code.result rv w)
   have live := frame.put 10 (rv.plus (w 22) 0) (by decide)
@@ -302,14 +304,14 @@ private theorem Frame.answer {ok : Bool} (frame : Frame domain v w pc m)
   exact ⟨_,_,regs,result.trans clean,done⟩
 
 theorem Frame.fail (frame : Frame domain v w pc m) (code : Layout (loadLinked text 0) helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (helper+52) w m) :
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (helper+51) w m) :
     PolicyOp.Answer text domain s v pc m false :=
   (frame.put 22 _ (by decide)).answer code image
     (hit.then_tail image (by decide) (code.fail rv w)) rfl
 
 theorem Active.success (active : Active domain v w pc m i)
     (code : Layout (loadLinked text 0) helper) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (helper+51) w m) :
+    (hit : Link.AtPC text domain s fuel (helper+50) w m) :
     PolicyOp.Answer text domain s v pc m true :=
   active.toFrame.answer code image (hit.then_tail image (by decide) (code.done w)) active.status
 

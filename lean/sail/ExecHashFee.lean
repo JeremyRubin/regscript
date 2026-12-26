@@ -1,6 +1,6 @@
 import ExecHashFrame
 import ExecPolicyVerifyCharge
-import WalkExecAllHashCounters
+import ExecHashCounters
 
 /-! HASH charges padded blocks plus the units of the expanded span
   count. The compiled code reuses s2 for the padded block count and
@@ -17,37 +17,37 @@ open WalkBatch CSource.Charge
 def vectorPrice (op : Alu) (w : Registers) (left : Nat) :=
   let t := put (put w 11 (op.plus (w 10) 72)) 10 left
   let t := put t 18 (op.right (t 11) 6)
-  let t := put t 11 (op.plus (w 13) 7)
+  let t := put t 11 (op.plus (w 12) 7)
   let t := put t 11 (op.right (t 11) 3)
   put t 11 (op.plus (t 18) (t 11))
 
 def vectorDebit (op : Alu) (w : Registers) (spent table : Nat) :=
-  let t := put (put w 14 (op.signed 32 spent)) 12 table
+  let t := put (put w 14 (op.signed 32 spent)) 13 table
   put (put t 10 (op.subWord (w 10) (w 11))) 11 (op.plus (t 14) (w 11))
 
 structure FeeCode (code : List Insn) (start : Nat) : Prop where
-  price : ∀ op w, runSegment code op 7 (start+235) w =
+  price : ∀ op w, runSegment code op 7 (start+219) w =
     .read 4 (op.plus (w 9) 20) fun left =>
       let t := vectorPrice op w left
-      if t 10 < t 11 then .tail (address (start+353)) t else .tail (address (start+242)) t
-  pay : ∀ op w, runSegment code op 6 (start+242) w =
+      if t 10 < t 11 then .tail (address (start+287)) t else .tail (address (start+226)) t
+  pay : ∀ op w, runSegment code op 6 (start+226) w =
     .read 4 (op.plus (w 9) 16) fun spent =>
     .read 8 (op.plus (w 9) 8) fun table =>
       let t := vectorDebit op w spent table
       .write 4 (op.plus (w 9) 16) (op.low (t 11)) <|
       .write 4 (op.plus (w 9) 20) (op.low (t 10)) <|
-        .tail (address (start+248)) t
+        .tail (address (start+232)) t
 
 variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {text : List Nat} {pc start fuel size n cost table : Nat} {work : Work}
 
 private theorem vectorPrice.amounts (left : Nat)
-    (sizeEq : w 10 = size) (countEq : w 13 = n) (room : size ≤ 1024) (bound : n ≤ 64) :
+    (sizeEq : w 10 = size) (countEq : w 12 = n) (room : size ≤ 1024) (bound : n ≤ 64) :
     vectorPrice rv w left 18 = VM.blocks size ∧
     vectorPrice rv w left 11 = VM.blocks size + VM.units n := by
   have fields (op : Alu) : vectorPrice op w left 18 = op.right (op.plus (w 10) 72) 6 ∧
       vectorPrice op w left 11 =
-        op.plus (op.right (op.plus (w 10) 72) 6) (op.right (op.plus (w 13) 7) 3) :=
+        op.plus (op.right (op.plus (w 10) 72) 6) (op.right (op.plus (w 12) 7) 3) :=
     ⟨rfl, rfl⟩
   have tags : rv.right (rv.plus n 7) 3 = VM.units n := by
     rw [show rv.plus n 7 = n+7 from Nat.mod_eq_of_lt (by omega)]
@@ -57,11 +57,11 @@ private theorem vectorPrice.amounts (left : Nat)
   exact ⟨rfl, Nat.mod_eq_of_lt (by unfold VM.blocks VM.units; omega)⟩
 
 private theorem FeeCode.debit (code : FeeCode (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+242) w m)
+    (hit : Link.AtPC text domain s fuel (start+226) w m)
     (machine : w 9 = v 10) (data : PolicyOp.VerifyMachine domain v m work)
     (left : w 10 = work.remaining.toNat) (price : w 11 = cost)
     (funded : cost ≤ work.remaining.toNat) (ptr : readLE m 8 (v 10+8) = table) :
-    Link.AtPC text domain s (fuel+6) (start+248) (vectorDebit rv w work.spent.toNat table)
+    Link.AtPC text domain s (fuel+6) (start+232) (vectorDebit rv w work.spent.toNat table)
       (receipt v m (bodyCost work cost)) := by
   have fields (op : Alu) :
       vectorDebit op w work.spent.toNat table 11 = op.plus (op.signed 32 work.spent.toNat) (w 11) ∧
@@ -79,11 +79,11 @@ private theorem FeeCode.debit (code : FeeCode (loadLinked text 0) start) (image 
     (.store (sub_units work.remaining funded) (.tail _ _ _ _))
 
 private theorem FeeCode.priceTest (code : FeeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+235) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+219) w m)
     (machine : w 9 = v 10) (data : PolicyOp.VerifyMachine domain v m work)
     (price : vectorPrice rv w work.remaining.toNat 11 = cost) :
     Link.AtPC text domain s (fuel+7)
-      (if work.remaining.toNat < cost then start+353 else start+242)
+      (if work.remaining.toNat < cost then start+287 else start+226)
       (vectorPrice rv w work.remaining.toNat) m := by
   have := data.room
   apply hit.then_segment image (by decide)
@@ -109,44 +109,44 @@ private theorem vectorDebit.frame (frame : Frame domain v w pc m) (op : Alu) (sp
   exact frame.keep held (fun i lo hi => receipt_outside _ _ _ _ (by omega))
 
 private theorem FeeCode.checked (code : FeeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+235) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+219) w m)
     (active : Active domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work)
-    (sizeEq : w 10 = size) (countEq : w 13 = n) (room : size ≤ 1024) (bound : n ≤ 64) :
-    ∃ t, Frame domain v t pc m ∧ t 9 = v 10 ∧ t 8 = v 13 ∧ t 13 = n ∧
+    (sizeEq : w 10 = size) (countEq : w 12 = n) (room : size ≤ 1024) (bound : n ≤ 64) :
+    ∃ t, Frame domain v t pc m ∧ t 19 = w 19 ∧ t 9 = v 10 ∧ t 8 = v 13 ∧ t 12 = n ∧
       t 18 = VM.blocks size ∧ t 10 = work.remaining.toNat ∧ t 11 = VM.blocks size + VM.units n ∧
       Link.AtPC text domain s (fuel+7)
-        (if work.remaining.toNat < VM.blocks size + VM.units n then start+353 else start+242) t m := by
+        (if work.remaining.toNat < VM.blocks size + VM.units n then start+287 else start+226) t m := by
   obtain ⟨blocks, amount⟩ := vectorPrice.amounts work.remaining.toNat sizeEq countEq room bound
   exact ⟨vectorPrice rv w work.remaining.toNat, vectorPrice.frame active.toFrame rv work.remaining.toNat,
-    active.machine, active.dst, countEq, blocks, rfl, amount, code.priceTest image hit active.machine data amount⟩
+    rfl, active.machine, active.dst, countEq, blocks, rfl, amount, code.priceTest image hit active.machine data amount⟩
 
 private theorem FeeCode.paid (code : FeeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+242) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+226) w m)
     (frame : Frame domain v w pc m) (machine : w 9 = v 10) (dst : w 8 = v 13)
-    (count : w 13 = n) (blocks : w 18 = VM.blocks size) (data : PolicyOp.VerifyMachine domain v m work)
+    (count : w 12 = n) (blocks : w 18 = VM.blocks size) (data : PolicyOp.VerifyMachine domain v m work)
     (left : w 10 = work.remaining.toNat) (price : w 11 = cost)
     (funded : cost ≤ work.remaining.toNat) (ptr : readLE m 8 (v 10+8) = table) :
     let a := receipt v m (bodyCost work cost)
-    ∃ t, Frame domain v t pc a ∧ t 9 = v 10 ∧ t 8 = v 13 ∧ t 12 = table ∧
-      t 13 = n ∧ t 18 = VM.blocks size ∧ Link.AtPC text domain s (fuel+6) (start+248) t a := by
+    ∃ t, Frame domain v t pc a ∧ t 19 = w 19 ∧ t 9 = v 10 ∧ t 8 = v 13 ∧ t 13 = table ∧
+      t 12 = n ∧ t 18 = VM.blocks size ∧ Link.AtPC text domain s (fuel+6) (start+232) t a := by
   have paid := code.debit image hit machine data left price funded ptr
   exact ⟨vectorDebit rv w work.spent.toNat table,
     vectorDebit.frame frame rv work.spent.toNat table data.above (bodyCost work cost),
-    machine, dst, rfl, count, blocks, paid⟩
+    rfl, machine, dst, rfl, count, blocks, paid⟩
 
 theorem FeeCode.charge (code : FeeCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+235) w m)
+    (hit : Link.AtPC text domain s fuel (start+219) w m)
     (active : Active domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work)
-    (sizeEq : w 10 = size) (countEq : w 13 = n) (room : size ≤ 1024) (bound : n ≤ 64)
+    (sizeEq : w 10 = size) (countEq : w 12 = n) (room : size ≤ 1024) (bound : n ≤ 64)
     (ptr : readLE m 8 (v 10+8) = table) :
     if work.remaining.toNat < VM.blocks size + VM.units n then
       PolicyOp.Answer text domain s v pc m false
     else
       let a := receipt v m (bodyCost work (VM.blocks size + VM.units n))
-      ∃ t, Frame domain v t pc a ∧ t 9 = v 10 ∧ t 8 = v 13 ∧ t 12 = table ∧
-        t 13 = n ∧ t 18 = VM.blocks size ∧ Link.AtPC text domain s (fuel+13) (start+248) t a := by
-  obtain ⟨t, held, machine, dst, count, blocks, left, price, next⟩ :=
+      ∃ t, Frame domain v t pc a ∧ t 19 = w 19 ∧ t 9 = v 10 ∧ t 8 = v 13 ∧ t 13 = table ∧
+        t 12 = n ∧ t 18 = VM.blocks size ∧ Link.AtPC text domain s (fuel+13) (start+232) t a := by
+  obtain ⟨t, held, reg, machine, dst, count, blocks, left, price, next⟩ :=
     code.checked image hit active data sizeEq countEq room bound
   split
   · rename_i short
@@ -154,6 +154,7 @@ theorem FeeCode.charge (code : FeeCode (loadLinked text 0) start)
     exact held.abort layout image next
   rename_i enough
   rw [if_neg enough] at next
+  rw [← reg]
   exact code.paid image next held machine dst count blocks data left price (Nat.le_of_not_gt enough) ptr
 
 end
