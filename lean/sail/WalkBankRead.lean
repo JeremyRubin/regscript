@@ -24,7 +24,7 @@ abbrev Step (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
 
 theorem Reader.finish (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+73) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (out : ScanResult v p len a (w 10) (frame wire tail)) :
     Step text domain s v pc p len m wire tail := by
   obtain ⟨_, t, _, fixed, eq, back⟩ := n.finish h r.exit_.image r.code.pop hit link
@@ -34,14 +34,14 @@ theorem Reader.finish (r : Reader text start site byte take word cursor)
 
 theorem Reader.ok (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+67) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (input : OperandReader (v 12) p len a bs) :
     Step text domain s v pc p len m wire (some bs) := by
   have last := hit.then_tail r.exit_.image (by decide) (r.code.ok rv w)
   exact r.finish h last (n.write 10 _ (by decide)) link ⟨rfl, input⟩
 
 theorem scratch (h : Caller domain v pc p len) :
-    v 2-256 ≤ layout.bottom v ∧ layout.bottom v+128 = v 2 ∧ layout.bottom v+128 < 2^64 := by
+    v 2-288 ≤ layout.bottom v ∧ layout.bottom v+160 = v 2 ∧ layout.bottom v+160 < 2^64 := by
   have := layout.top h
   have := h.top
   have := h.fits 2
@@ -156,7 +156,7 @@ def Next (domain : Nat → Prop) (v : Registers) (pc : Nat) (u : Registers) (m :
     readLE z size (layout.bottom v+slot) = value
 
 theorem Reader.test {reader size : Nat} {parsed : Option (Nat × Bytes)}
-    (r : Reader text start site byte take word cursor) (h : Caller domain v pc p len) (link : u 1 = address (start+575))
+    (r : Reader text start site byte take word cursor) (h : Caller domain v pc p len) (link : u 1 = address (start+423))
     (siteCode : Batch.WordSite (loadLinked text 0) offset (site+73) reader slot)
     (read : Read domain v pc u m w a text s p len slot size (offset+4) parsed) :
     match (generalizing := false) parsed with
