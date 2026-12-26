@@ -2286,6 +2286,117 @@ private theorem TreePacket.reader (pkt : TreePacket domain v m w u t a body (b::
     (by omega) stack (by omega) (by omega) (by omega) (by omega) byteEq
     (initial := Array.replicate 64 0) (by simp)).2
 
+private theorem TreePacket.fseResult (pkt : TreePacket domain v m w u t a body (b::bytes) rest)
+    (h : LiteralEntry domain v m body) (link : v 1 = address pc)
+    (space : v 10+5120 < 2^64)
+    (desc : Block.WeightHeader t r b.toNat (v 10)) (small : b.toNat < 128)
+    (enough : b.toNat ≤ bytes.length)
+    (reply : Block.WeightStartReturn domain u r (Block.codedRAM u (frameRAM v a))
+      (Block.weightStart (sequenceBytes (bytes.take b.toNat))) s) :
+    (residentWire (v 14) body = none ∧ DirectFailure domain v pc s) ∨
+    WeightResult domain v u t (Block.codedRAM u (frameRAM v a)) b bytes s := by
+  have span : weightSpan b.toNat = b.toNat := if_pos small
+  have room : weightSpan b.toNat ≤ bytes.length := by rwa [span]
+  have invalid (fail : wireWeights b.toNat bytes = none) : residentWire (v 14) body = none :=
+    pkt.rejected (wireTreeRejected room (by simp [fail]))
+  obtain ⟨k,x,z,kept,start⟩ := reply
+  have callers := pkt.toCodedFrame.keep h.toDirectEntry
+    (pkt.toCodedFrame.callers h.toDirectEntry (Block.codedRAM.scratch _ _)) kept.above
+  have read : wireWeights b.toNat bytes =
+      Zstd.readWeights Zstd.wireBuildFse Zstd.bitRead (sequenceBytes (bytes.take b.toNat)) := by
+    rw [wireWeights,span,if_pos small]
+  rw [Block.weightStart.readWeights] at read
+  cases init : Block.weightStart (sequenceBytes (bytes.take b.toNat)) with
+  | none =>
+    rw [init,Option.bind_none] at read
+    rw [init] at start
+    exact .inl ⟨invalid read,pkt.toCodedFrame.reject h.toDirectEntry link kept.toFixed callers start⟩
+  | some stage =>
+    obtain ⟨table,stream,left⟩ := stage
+    rw [init,Option.bind_some] at read
+    rw [init] at start
+    obtain ⟨ready,valid,marker,fit,data,pos,width,depth,shift,hit⟩ := start
+    have len := pkt.payloadBytes.len
+    rw [List.length_cons] at len
+    have header : r 21 = b.toNat := desc.byte.trans (if_pos small)
+    have := h.innerTop
+    have := h.top
+    have := h.dataAbove
+    have := pkt.call.sp
+    have src := pkt.call.data.trans pkt.layout.ptr
+    obtain ⟨lo,hi⟩ := pkt.sizes.extent (by omega)
+    have := desc.data
+    have := desc.remaining
+    have run := Block.Weights.run hit pkt.input kept ready (fun _ hi => valid.start hi) marker
+      fit data pos width depth shift (by rw [desc.workspace]; exact space)
+      (by omega) (by omega) (by omega) (by omega) (by omega)
+    dsimp only at read
+    rw [← read] at run
+    cases weights : wireWeights b.toNat bytes with
+    | none =>
+      rw [weights] at run
+      obtain ⟨k,j,d,same,stable,failed⟩ := run
+      have saved := pkt.toCodedFrame.keep h.toDirectEntry callers
+        (z := d) (fun i lo => stable i (.inr (by omega)))
+      exact .inl ⟨invalid weights,
+        pkt.toCodedFrame.reject h.toDirectEntry link same.toFixed saved failed⟩
+    | some ws =>
+      rw [weights] at run
+      obtain ⟨k,j,d,fin,go⟩ := run
+      have loaded := Block.WeightList.fse desc small kept fin
+      rw [← span] at loaded
+      exact .inr ⟨ws,j,d,room,weights,loaded,Block.zstdHistogramCleared go fin.histogram fin.cleared⟩
+
+theorem TreePacket.weights {payload : List Byte}
+    (pkt : TreePacket domain v m w u t a body payload rest)
+    (h : LiteralEntry domain v m body) (link : v 1 = address pc)
+    (space : TablesStorage domain v m)
+    (hit : Link.AtPC text domain s fuel (6833+79) t (Block.codedRAM u (frameRAM v a))) :
+    Link.ThroughFills text domain (fun back =>
+      (residentWire (v 14) body = none ∧ DirectFailure domain v pc back) ∨
+      ∃ b bytes, payload = b::bytes ∧
+        WeightResult domain v u t (Block.codedRAM u (frameRAM v a)) b bytes back) s := by
+  have ctx := pkt.toCodedFrame
+  have scratch := Block.codedRAM.scratch u (frameRAM v a)
+  have callers := ctx.callers h.toDirectEntry scratch
+  have work := space.dest
+  cases payload with
+  | nil =>
+    have fail := Block.zstdWeightEmpty hit pkt.payloadBytes.len
+    exact .done (.inl ⟨pkt.rejected wireTreeEmpty,
+      ctx.reject h.toDirectEntry link pkt.sizes.toFixed callers fail⟩)
+  | cons b bytes =>
+    have len := pkt.payloadBytes.len
+    rw [List.length_cons] at len
+    obtain ⟨r,desc,go⟩ :=
+      ctx.weight h.toDirectEntry pkt.sizes hit (by omega) pkt.payloadBytes.head
+    have done (back : Cpu)
+        (result : (residentWire (v 14) body = none ∧ DirectFailure domain v pc back) ∨
+          WeightResult domain v u t (Block.codedRAM u (frameRAM v a)) b bytes back) :
+        (residentWire (v 14) body = none ∧ DirectFailure domain v pc back) ∨
+        ∃ x xs, b::bytes = x::xs ∧
+          WeightResult domain v u t (Block.codedRAM u (frameRAM v a)) x xs back :=
+      result.imp_right (fun ok => ⟨b,bytes,rfl,ok⟩)
+    split at go
+    case isFalse high =>
+      exact .done (done s (pkt.packed h.toDirectEntry link (by omega) desc
+        (Nat.le_of_not_gt high) go))
+    next small =>
+    have check := Block.zstdWeightFseCheck go desc.byte small
+    have := desc.remaining
+    split at check
+    · next short =>
+      have bad : bytes.length < weightSpan b.toNat := by
+        rw [weightSpan,if_pos small]
+        omega
+      exact .done (.inl ⟨pkt.rejected (wireTreeShort bad),
+        ctx.reject h.toDirectEntry link (desc.fixed pkt.sizes.toFixed) callers check⟩)
+    next fits =>
+    have enough : b.toNat ≤ bytes.length := by omega
+    apply (pkt.reader h space desc small enough check).map
+    intro back reply
+    exact done back (pkt.fseResult h link (by omega) desc small enough reply)
+
 end
 
 end ZstdOp
