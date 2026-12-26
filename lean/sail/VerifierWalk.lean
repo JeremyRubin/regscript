@@ -1,4 +1,4 @@
-import VerifierWalkRanges
+import VerifierWalkRepeat
 import WalkLoopScan
 import WalkLoopRun
 import BaseScan
@@ -8,59 +8,18 @@ namespace RegScript.RV64.SailProof
 
 open Verifier
 
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem walk_loop_code : WalkBatch.LoopCode code walkStart batchId.reader := by
-  constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · decide +kernel
-  · intro w; rfl
-  · intro op w; rfl
-  · decide +kernel
-  · intro w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-
-theorem walk_loop : WalkBatch.LoopEntry text walkStart batchId.reader :=
-  ⟨byte_leaf, walk_loop_code, walk_pop⟩
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem walk_body_cost : WalkBatch.Fee code walkStart := by
-  constructor
-  · intro op w; rfl
-  · intro w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem walk_loop_push : WalkBatch.PushLoop code walkStart := by
-  constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-
-theorem walk_repeat : WalkBatch.LoopStep text walkStart batchId.reader :=
-  ⟨walk_loop, walk_body_cost, walk_loop_push, walk_resume⟩
-
-def baseSite : Base.Site := ⟨walkStart+742, batchId.reader, 2216⟩
+def baseSite : Base.Site := ⟨walkStart+721, batchId.reader, 2216⟩
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem base_select : Base.Select code baseSite := by
   constructor
   · intro op v; rfl
-  · constructor <;> intro op w <;> rfl
-  · constructor <;> intro op w <;> rfl
+  · intro op w; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem base_pop : Link.Epilogue code (baseSite.start+78) 32 Base.slots := by
+theorem base_pop : Link.Epilogue code (baseSite.start+49) 32 Base.slots := by
   intro op w; rfl
 
 set_option maxRecDepth 65536 in
@@ -89,24 +48,7 @@ theorem base_skip : Base.Skip code baseSite := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem base_equality : Base.Equality code baseSite := by
-  constructor
-  · constructor
-    · intro op w; rfl
-    · decide +kernel
-    · intro w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · constructor
-    · constructor
-      · intro op w; rfl
-      · decide +kernel
-      · intro w; rfl
-    · intro op w; rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem base_hash : Base.VectorCode code baseSite 47 1 13 := by
+theorem base_join : Base.VectorCode code baseSite 8 0 14 := by
   constructor
   · intro op w; rfl
   · decide +kernel
@@ -120,21 +62,7 @@ theorem base_hash : Base.VectorCode code baseSite 47 1 13 := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem base_join : Base.VectorCode code baseSite 10 0 14 := by
-  constructor
-  · intro op w; rfl
-  · decide +kernel
-  · intro w; rfl
-  · constructor
-    · constructor
-      · intro op w; rfl
-      · decide +kernel
-      · intro w; rfl
-    · intro op w; rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem base_chain : Base.VectorCode code baseSite 27 4 15 := by
+theorem base_chain : Base.VectorCode code baseSite 21 4 15 := by
   constructor
   · intro op w; rfl
   · decide +kernel
@@ -147,7 +75,7 @@ theorem base_chain : Base.VectorCode code baseSite 27 4 15 := by
     · intro op w; rfl
 
 theorem base_scan : Base.Scanner text rodata dataAddress baseSite :=
-  ⟨base_select, base_fixed, base_skip, base_equality, base_hash, base_join, base_chain,
+  ⟨base_select, base_fixed, base_skip, base_join, base_chain,
     byte_leaf, take_leaf, base_pop, base_widths⟩
 
 run_cmd auditExecution (allowPlatform := true)

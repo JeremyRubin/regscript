@@ -1,6 +1,6 @@
 import BaseByte
 
-/-! HASH, JOIN and CHAIN first skip a fixed prefix. The linked JOIN
+/-! JOIN and CHAIN first skip a fixed prefix. The linked JOIN
   emits the register moves in a different order and skips zero bytes. -/
 namespace RegScript.RV64.SailProof.Base
 
@@ -21,7 +21,7 @@ structure VectorCode (code : List Insn) (l : Site) (off k dst : Nat) : Prop wher
     runSegment code op 2 (l.start+off+3) (vectorArgs op w k)
   call : Replay.callTarget code (l.start+off+3) = some (address l.take)
   test : ∀ w, runSegment code rv 1 (l.start+off+5) w =
-    if w 10 = 0 then .tail (address (l.start+78)) w else .tail (address (l.start+off+6)) w
+    if w 10 = 0 then .tail (address (l.start+49)) w else .tail (address (l.start+off+6)) w
   count : Count code l (off+6) dst
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len fuel off dst k : Nat}
@@ -33,7 +33,7 @@ theorem VectorCode.run (code : VectorCode (loadLinked text 0) l off k dst)
     (hit : Link.AtPC text domain s fuel (l.start+off) w a)
     (h : Active v m w a) (r : Resources domain v p len pc)
     (input : OperandReader (v 10) p len a bs) (small : k < 2^64) (low : dst < 16) :
-    Done text domain s l v m p len (suffix (.special (.vector k)) bs) := by
+    Done text domain s l v m p len (suffix (.vector k) bs) := by
   have setup := code.args rv w
   rw [Replay.direct_call code.call] at setup
   have first := hit.then_tail take.toImage (by decide) setup
