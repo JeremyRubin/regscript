@@ -14,8 +14,9 @@ open Verifier WalkBatch.Preflight
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem exec_string : StringCode code walkStart 4027 := by
-  exact ⟨fun _ _ => rfl, fun _ _ => rfl, by decide +kernel, fun _ => rfl⟩
+theorem exec_string : StringCode code walkStart 3006 := by
+  refine ⟨?_, ?_, rfl, fun _ => rfl⟩
+  all_goals as_aux_lemma => exact fun _ _ => rfl
 
 end
 

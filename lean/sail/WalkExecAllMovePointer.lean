@@ -18,8 +18,8 @@ variable {domain : Nat → Prop} {v t caller : Registers} {m : RAM} {s : Cpu} {t
   {file : Register → Bytes} {banks : List ReleaseMachine.Bank} {xs : Bytes}
 
 def DirectPointer (v : Registers) (workspace width p : Nat) (xs : Bytes) :=
-  (workspace+4080 ≤ p ∧ p+xs.length ≤ workspace+4080+15*width) ∨
-  (p = v 10+72 ∧ xs.length = 1) ∨ (0x1b2bc ≤ p ∧ p+xs.length ≤ 0x1b3cc) ∨
+  (workspace+3080 ≤ p ∧ p+xs.length ≤ workspace+3080+15*width) ∨
+  (p = v 10+64 ∧ xs.length = 1) ∨ (0x193cc ≤ p ∧ p+xs.length ≤ 0x194dc) ∨
   (v 2+10590 ≤ p ∧ p+xs.length ≤ v 2+18390)
 
 private theorem immediatePointer
@@ -52,9 +52,8 @@ private theorem immediatePointer
     cases value
     rw [if_pos zeros] at route
     have bound := RestrictedC.zeroLength_bound sel.toNat
-    have span := common.zeroSpan image route abi
-      (fun k lo hi => input.machine k (by omega) (by omega)) rfl input.deque input.constants
-    refine ⟨0x1b2cc, ?_, (input.constants.zeroSpan _ bound).stored ?_, ?_, .inr (.inr (.inl ?_))⟩
+    have span := common.zeroSpan image route abi input.constants
+    refine ⟨0x193dc, ?_, (input.constants.zeroSpan _ bound).stored ?_, ?_, .inr (.inr (.inl ?_))⟩
     · rwa [List.length_replicate]
     · rw [List.length_replicate]; omega
     · unfold MeterClear; rw [List.length_replicate]; omega
@@ -76,7 +75,7 @@ theorem CallRegisters.movePointer (regs : CallRegisters v m workspace width file
     (entry : DequeCaller domain v caller back)
     (arena : ArenaSpace domain v workspace slots width)
     (gap : workspace+workspaceSize slots width ≤ v 2-writerDepth ∨ v 2+22576 ≤ workspace)
-    (endPtr : workspace+(4080+15*width) < 2^64)
+    (endPtr : workspace+(3080+15*width) < 2^64)
     (machine : t 10 = v 10) (scratch : v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ v 2)
     (common : SourceOp.Code (loadLinked text 0) source) (access : AccessCode (loadLinked text 0) source)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel source t m)
