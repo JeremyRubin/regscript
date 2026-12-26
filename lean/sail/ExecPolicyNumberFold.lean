@@ -62,7 +62,7 @@ private theorem Code.loop {b : UInt8} {a : Nat}
     (code : Code (loadLinked text 0) policy side) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (policy+signed side+15) t m)
     (live : Live domain v w t pc m side) (value : SourceOp.Borrow domain m i (b::xs))
-    (ptr : t 11 = i) (endPtr : t 10 = i+(b::xs).length) (acc : t (reg side) = a.toUInt64.toNat) :
+    (ptr : t (ptrReg side) = i) (endPtr : t (lengthReg side) = i+(b::xs).length) (acc : t (reg side) = a.toUInt64.toNat) :
     Converted text domain s v w pc policy m side
       ((b::xs).foldl (fun n d => n*256+d.toNat) a).toUInt64 := by
   induction xs generalizing i a b t fuel with
@@ -71,22 +71,22 @@ private theorem Code.loop {b : UInt8} {a : Nat}
     simp only [List.length_cons] at this endPtr
     let u := advance side rv t b.toNat
     have held : Live domain v w u pc m side :=
-      ((((live.temp 12 _ rfl).set _).temp 11 _ rfl).set _)
-    have next : u 11 = i+1 := by
-      have step : rv.plus (t 11) 1 = i+1 := by rw [ptr]; exact Nat.mod_eq_of_lt (by omega)
+      ((((live.temp (digitReg side) _ (by cases side <;> rfl)).set _).temp (ptrReg side) _ (by cases side <;> rfl)).set _)
+    have next : u (ptrReg side) = i+1 := by
+      have step : rv.plus (t (ptrReg side)) 1 = i+1 := by rw [ptr]; exact Nat.mod_eq_of_lt (by omega)
       cases side <;> exact step
-    have limit : u 10 = t 10 := by cases side <;> rfl
+    have limit : u (lengthReg side) = t (lengthReg side) := by cases side <;> rfl
     have word : u (reg side) = (a*256+b.toNat).toUInt64.toNat := by
       have eq := joined a b
       rw [← acc] at eq
       cases side <;> exact eq
     have step : Link.AtPC text domain s (fuel+5)
-        (if u 11 ≠ t 10 then policy+signed side+15 else policy+done side) u m := by
+        (if u (ptrReg side) ≠ t (lengthReg side) then policy+signed side+15 else policy+done side) u m := by
       apply hit.then_segment image (by decide)
       rw [code.byte, ptr, show rv.plus i 0 = i from Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun k lo hi =>
         value.mapped k lo (by simp only [List.length_cons]; omega)) (value.bytes 0 b rfl) ?_
-      change Link.Reaches domain (if u 11 ≠ t 10 then _ else _) _ _
+      change Link.Reaches domain (if u (ptrReg side) ≠ t (lengthReg side) then _ else _) _ _
       split <;> exact Link.Reaches.tail _ _ _ _
     first
     | rw [List.length_nil] at endPtr
@@ -99,7 +99,7 @@ private theorem Code.loop {b : UInt8} {a : Nat}
 theorem Code.read (code : Code (loadLinked text 0) policy side) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (policy+signed side+12) t m)
     (live : Live domain v w t pc m side) (span : Pair.Span domain v m 16 i xs)
-    (size : t 10 = xs.length) (nonempty : xs.length ≠ 0) :
+    (size : t (lengthReg side) = xs.length) (nonempty : xs.length ≠ 0) :
     Converted text domain s v w pc policy m side (VM.unsigned xs).toUInt64 := by
   have := live.stack.top
   have := live.stack.fits 2
@@ -109,15 +109,15 @@ theorem Code.read (code : Code (loadLinked text 0) policy side) (image : Link.Im
     rw [code.init, live.sp, show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load (fun k lo hi => live.stack.mapped k (by omega) (by omega)) span.pointer
       (Link.Reaches.tail _ _ _ _)
-  have held : Live domain v w u pc m side := ((live.set _).temp 11 _ rfl).temp 10 _ rfl
-  have limit : u 10 = i+xs.length := by
-    change rv.plus i (t 10) = _
+  have held : Live domain v w u pc m side := ((live.set _).temp (ptrReg side) _ (by cases side <;> rfl)).temp (lengthReg side) _ (by cases side <;> rfl)
+  have limit : u (lengthReg side) = i+xs.length := by
+    rw [show u (lengthReg side) = rv.plus i (t (lengthReg side)) by cases side <;> rfl]
     rw [size]
     exact Nat.mod_eq_of_lt span.value.room
   cases xs with
   | nil => contradiction
   | cons b xs =>
-    exact code.loop (a := 0) image step held span.value rfl limit (by cases side <;> rfl)
+    exact code.loop (a := 0) image step held span.value (by cases side <;> rfl) limit (by cases side <;> rfl)
 
 end
 

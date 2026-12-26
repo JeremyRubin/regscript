@@ -26,7 +26,7 @@ theorem Site.fetch (site : Site (loadLinked text 0) policy operand start offset)
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel start w m)
     (active : Active domain v w pc m) (space : offset+16 ≤ 576)
-    (room : v 10+360 ≤ 2^64) (above : v 2 ≤ v 11)
+    (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (sel::bs)) :
     let a := OperandReader.advance (v 11) len (sel::bs) 1 m

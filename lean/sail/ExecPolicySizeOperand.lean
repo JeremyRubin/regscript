@@ -17,26 +17,26 @@ variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m : RAM}
 
 theorem Code.invoke (code : Code (loadLinked text 0) policy operand word)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+593) w m)
+    (hit : Link.AtPC text domain s fuel (policy+495) w m)
     (frame : Active domain v w pc m) (size : readLE m 8 (base v+24) = n) :
     AtWord text domain s v pc word m n := by
   have := frame.stack.top
   have := frame.stack.fits 2
-  have loaded : Link.AtPC text domain s (fuel+1) (policy+594) (put w 12 n) m := by
+  have loaded : Link.AtPC text domain s (fuel+1) (policy+496) (put w 12 n) m := by
     apply hit.then_segment image (by decide)
     rw [code.load, frame.sp, show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load (fun i lo hi => frame.stack.mapped i (by omega) (by omega))
       size (Link.Reaches.tail _ _ _ _)
   have setup := code.write rv (put w 12 n)
   rw [Replay.direct_call code.target] at setup
-  let t := put (Unary.arguments rv (put w 12 n)) 1 (address (policy+598))
+  let t := put (Unary.arguments rv (put w 12 n)) 1 (address (policy+500))
   have next : Link.AtPC text domain s (fuel+1+4) word t m :=
     loaded.then_tail image (by decide) setup
   have saved : Frame domain v t pc m := by
     unfold t Unary.arguments
     iterate 4 refine Frame.put ?_ _ _ (by decide)
     exact frame.toFrame
-  refine ⟨policy+598, _, t, next, AtWord.fits next frame.stack.fits ?_, rfl, ?_, ?_, rfl,
+  refine ⟨policy+500, _, t, next, AtWord.fits next frame.stack.fits ?_, rfl, ?_, ?_, rfl,
     Nat.le_of_eq saved.sp.symm, by rw [saved.sp]; omega, ?_⟩
   · exact fun i away =>
       saved.fixed i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)
@@ -60,7 +60,7 @@ def Result (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
 theorem Code.resolved (code : Code (loadLinked text 0) policy operand word)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (frame : Active domain v t pc m) (dest : t 12 = base v+16)
-    (read : SourceOp.Reads text domain s t (policy+592) m value) :
+    (read : SourceOp.Reads text domain s t (policy+494) m value) :
     Result text domain s v pc word m (value.map List.length) := by
   cases value with
   | none =>
