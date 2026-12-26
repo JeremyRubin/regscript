@@ -24,7 +24,7 @@ private theorem halves (m : RAM) (p : Nat) :
   simp only [readLE,Nat.add_assoc,Nat.reduceAdd]
   omega
 
-private theorem initialHistory (v : Registers) (a : RAM) :
+theorem initialHistory (v : Registers) (a : RAM) :
     readLE (frameRAM v a) 4 (inner v+120) = 1 ∧
     readLE (frameRAM v a) 4 (inner v+124) = 4 ∧
     readLE (frameRAM v a) 4 (inner v+128) = 8 := by

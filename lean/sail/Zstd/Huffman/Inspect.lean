@@ -46,7 +46,7 @@ theorem zstdInspectBody {first : Byte} {tail : List Byte}
   have layout := h.layout w (Nat.le_trans admitted h.small)
   obtain ⟨input,bytes⟩ := Block.LiteralInput.fromCall h layout frame call hit
   rw [if_pos admitted]
-  exact ⟨w,u,_,_,⟨args,frame,call,input,layout,bytes⟩,hit⟩
+  exact ⟨w,u,_,_,⟨args,frame,call,input,layout,rfl,bytes⟩,hit⟩
 
 theorem CodedFrame.truncated (ctx : CodedFrame domain v m w u a body)
     (hit : Link.AtPC text domain s fuel 6833 u (frameRAM v a))

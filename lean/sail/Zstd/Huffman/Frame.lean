@@ -22,6 +22,7 @@ structure CodedFrame (domain : Nat → Prop) (v : Registers) (m : RAM)
   call : BlockCall v w u a 6589
   input : Block.Input domain u
   layout : LiteralLayout v a body
+  origin : a = parsed v w m (sizeField (v 14) ++ body)
   bytes : ∀ i x, body[i]? = some x → (frameRAM v a (u 11 + i)).toNat = x.toNat
 
 theorem CodedFrame.zero (ctx : CodedFrame domain v m w u a body) :
