@@ -516,10 +516,11 @@ machine addresses apply only to that link. Use the pinned tree to run
   also requires the saved literal and output descriptors and the
   live FSE tables. See the [case breakdown](sail/README.md#what-does-the-first-command-proof-cover).
 * [`zstdResidentABI`](CheckSailImage.lean) proves the full public
-  return for raw and repeated literal sections. The size prefix
+  return for raw and repeated literals and for requests to reuse
+  a missing Huffman tree. The size prefix
   must be the canonical encoding of the caller's positive capacity
   up to 131,072 bytes. The first byte of the remaining body must
-  select kind 0 or 1. The proof places no validity condition on the
+  select kind 0, 1 or 3. The proof places no validity condition on the
   other bytes. It compares the image with
   [`residentABI`](RegScript/ZstdABI.lean) for nonnull pointers,
   including the exact output bytes on success. Failure means a zero
@@ -531,7 +532,7 @@ machine addresses apply only to that link. Use the pinned tree to run
   `memset` and disjoint `memcpy`. The
   [resident assumptions](sail/README.md#what-does-the-resident-abi-proof-cover)
   include mapped, separate buffers and the linked read-only data.
-  Huffman literals, P2 and the complete linked decoder remain open.
+  New Huffman trees, P2 and the complete linked decoder remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
   reads. [Embedding](sail/VerifierLeaf.lean) checks all four bodies

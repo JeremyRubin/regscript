@@ -206,10 +206,11 @@ direct decoder through all three tables and the initial bit reads
 for blocks with raw or repeated literals and a nonzero count byte.
 [`zstdResidentABI`](CheckSailImage.lean) compares the linked resident
 decoder with the [reference ABI](RegScript/ZstdABI.lean) all the way
-back to the caller for raw and repeated literal sections. It covers
-arbitrary sequence counts and malformed input. The [resident proof](sail/README.md#what-does-the-resident-abi-proof-cover)
+back to the caller for raw and repeated literals and requests to
+reuse a missing Huffman tree. It covers arbitrary sequence counts
+and malformed input. The [resident proof](sail/README.md#what-does-the-resident-abi-proof-cover)
 describes the buffer and prefix assumptions. Linked execution of
-Huffman literals and P2 remains open.
+new Huffman trees and P2 remains open.
 For table safety on rejected streams, start with
 [`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean)
 and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialized-table).

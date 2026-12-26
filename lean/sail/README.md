@@ -528,8 +528,8 @@ size check. Otherwise the next iteration starts at word 7791.
 [`zstdResidentABI`](../CheckSailImage.lean) starts at word 6551 and
 ends at the caller's return address. The input is a canonical size
 prefix matching the requested capacity of 1 to 131,072 bytes, then
-any nonempty body whose first byte selects raw or repeated literals.
-The header can use any of the three widths. The theorem includes
+any nonempty body whose first byte selects raw literals, repeated
+literals or reuse of a Huffman tree. All header widths are covered. The theorem includes
 truncated input, invalid tables, a zero count, and any number of
 commands permitted by the header. It checks the preserved registers
 and return value against [`residentABI`](../RegScript/ZstdABI.lean).
@@ -565,7 +565,15 @@ deducts only the match length from the match budget. The final
 [return](Zstd/Sequence/FinishTrailing.lean) rejects leftover bits
 before emitting trailing literals, then checks the final size.
 
-Linked Huffman literals, P2 and the full linked decoder remain open.
+A resident block has no previous tree. The [frame stores](Zstd/Huffman/Frame.lean)
+set the tree log to zero. A [reuse request](Zstd/Huffman/Direct.lean)
+either fails a length check or loads that zero and returns failure.
+The [header loads](Zstd/Huffman/HeaderLoad.lean) and
+[size checks](Zstd/Huffman/Sizes.lean) also apply to a new tree.
+For that path, separate proofs check the [weight dispatch](Zstd/Huffman/Weight.lean),
+[packed weights](Zstd/Huffman/Nibbles.lean) and
+[FSE call](Zstd/Huffman/FseCall.lean). The complete linked proof for
+a new tree, P2 and the full decoder remains open.
 
 ### What does the linked FSE proof cover?
 
