@@ -13,11 +13,10 @@ private theorem copy_call : Replay.callTarget code (3851+349) = some (address 49
   decide +kernel
 
 theorem join_code : BaseOp.Join.Code code 3851 := by
-  exact ⟨fun _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    copy_call, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl⟩
+  refine ⟨fun _ => rfl, fun _ _ => rfl, ?_, ?_, fun _ _ => rfl, fun _ => rfl,
+    fun _ _ => rfl, ?_, ?_, fun _ => rfl, ?_, fun _ _ => rfl,
+    copy_call, fun _ _ => rfl, ?_, fun _ _ => rfl, fun _ _ => rfl, ?_, fun _ _ => rfl⟩
+  all_goals as_aux_lemma => exact fun _ _ => rfl
 
 run_cmd auditExecution (allowPlatform := true)
 
