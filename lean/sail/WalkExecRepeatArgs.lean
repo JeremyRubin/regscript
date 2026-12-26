@@ -24,7 +24,7 @@ variable {domain : Nat → Prop} {v w caller : Registers} {s : Cpu} {m a : RAM}
 
 theorem ExecCall.loopStack (call : ExecCall v w site owner)
     (args : TableArgs domain v w) (entry : DequeCaller domain v caller pc) :
-    WalkBatch.Stack domain w ∧ Ordinals w ∧ Mapped domain 1 (w 10+72) := by
+    WalkBatch.Stack domain w ∧ Ordinals w ∧ Mapped domain 1 (w 10+64) := by
   have := args.sp
   have := call.reader
   have := call.machine
@@ -43,7 +43,7 @@ theorem ExecCall.loopRead (call : ExecCall v w site owner)
   have := args.sp
   have := call.reader
   have := entry.low
-  have baseEq : WalkBatch.base w+80 = v 2 := by unfold WalkBatch.base; omega
+  have baseEq : WalkBatch.base w+112 = v 2 := by unfold WalkBatch.base; omega
   intro k local_ cursor
   rw [loopRAM, localByte.outside k (by omega) (by omega), localByte.outside k (by omega) (by omega)]
 

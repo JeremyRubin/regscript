@@ -83,8 +83,8 @@ theorem Instruction.repeatRead
     rw [read] at parse
     obtain ⟨_, _, body, hit⟩ := parse
     obtain ⟨apart, meter⟩ := step.repeatMeter entry
-    have result := code.fee.execute code.toLoopEntry hit body step.call.execute (fun _ => meter)
-      apart .word64
+    have result := code.fee.execute code.toLoopEntry hit body step.call.execute (abi.fits 10)
+      (fun _ => meter) apart .word64
     rw [charge] at result
     dsimp only
     split
