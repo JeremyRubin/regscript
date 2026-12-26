@@ -186,6 +186,17 @@ def prepareTable : Prepare := fun runs =>
   let table := (runs.flatMap fun (n, c) => List.replicate n c.pack).toArray
   fun i => table[i]?.map Code.unpack
 
+/-- The linked decoder loads a packed halfword at this index. The
+    wire table and its packed form name the same symbol and width. -/
+theorem prepareTable_entry (runs : List (Nat × Code)) (i : Nat) :
+    prepareTable runs i =
+      (runs.flatMap fun (n, c) => List.replicate n c)[i]? := by
+  have packed : (runs.flatMap fun (n, c) => List.replicate n c.pack) =
+      (runs.flatMap fun (n, c) => List.replicate n c).map Code.pack := by
+    simp [List.map_flatMap]
+  simp only [prepareTable,List.getElem?_toArray,packed,List.getElem?_map]
+  cases (runs.flatMap fun (n, c) => List.replicate n c)[i]? <;> simp [Code.unpack_pack]
+
 private def scanRuns : Prepare
   | [], _ => none
   | (count, code) :: rest, i =>
@@ -196,7 +207,7 @@ the canonical code whose interval contains it. This also covers prefixes
 past the end of the table and runs of length zero. -/
 private theorem prepare_eq : prepareTable = scanRuns := by
   funext runs i
-  simp only [prepareTable, List.getElem?_toArray]
+  rw [prepareTable_entry]
   induction runs generalizing i with
   | nil => simp [scanRuns]
   | cons head rest ih =>
@@ -204,7 +215,7 @@ private theorem prepare_eq : prepareTable = scanRuns := by
     simp only [List.flatMap_cons, List.getElem?_append, List.length_replicate,
       List.getElem?_replicate, scanRuns]
     split
-    · simp [Code.unpack_pack]
+    · rfl
     · apply ih
 
 abbrev Codes := (Nat → Option Code) → Nat → ByteArray → Nat → ByteArray → Nat →
