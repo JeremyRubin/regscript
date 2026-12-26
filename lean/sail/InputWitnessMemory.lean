@@ -24,24 +24,24 @@ theorem FrameWrites.refl (base : Nat) (m : RAM) : FrameWrites base m m := fun _ 
 
 /-- Separation from the locations written before the host call. -/
 structure StableInput (r : Registers) (base addr size : Nat) : Prop where
-  stack : addr+size ≤ base ∨ base+544 ≤ addr
+  stack : addr+size ≤ base ∨ base+512 ≤ addr
   output : OutsideOutput r addr size
-  error : addr+size ≤ r 10+4048 ∨ r 10+4052 ≤ addr
+  error : addr+size ≤ r 10+3068 ∨ r 10+3072 ≤ addr
 
-theorem StableInput.keep (h : StableInput r base addr size) (top : base+496 = frame r)
+theorem StableInput.keep (h : StableInput r base addr size) (top : base+464 = frame r)
     (same : FrameWrites base a (initialized m r)) (i : Nat) (lo : addr ≤ i) (hi : i < addr+size) :
     a i = m i := by
   obtain ⟨stack, out, err⟩ := h
   unfold OutsideOutput at out
   exact (same i (by omega)).trans (initialized_keep r m i (by omega) (by omega) (by omega))
 
-theorem StableInput.read (h : StableInput r base addr size) (top : base+496 = frame r)
+theorem StableInput.read (h : StableInput r base addr size) (top : base+464 = frame r)
     (same : FrameWrites base a (initialized m r)) (p n : Nat)
     (lo : addr ≤ p) (hi : p+n ≤ addr+size) : readLE a n p = readLE m n p :=
   read_same n p fun i l u => h.keep top same i (by omega) (by omega)
 
 theorem StableInput.span (h : StableInput r base p data.length)
-    (top : base+496 = frame r) (same : FrameWrites base a (initialized m r))
+    (top : base+464 = frame r) (same : FrameWrites base a (initialized m r))
     (input : AuthSpan domain base p data.length data m) :
     AuthSpan domain base p data.length data a := by
   refine { input with bytes := ?_ }
@@ -50,14 +50,14 @@ theorem StableInput.span (h : StableInput r base p data.length)
   exact (h.read top same (p + i) 1 (by omega) (by omega)).trans (input.bytes i b eq)
 
 theorem StableInput.item (h : StableInput r base (r 12) (16 * r 13))
-    (top : base+496 = frame r) (same : FrameWrites base a (initialized m r))
+    (top : base+464 = frame r) (same : FrameWrites base a (initialized m r))
     (lo : r 12 ≤ addr) (hi : addr+16 ≤ r 12 + 16 * r 13)
     (item : WitnessItem domain m addr p n) : WitnessItem domain a addr p n :=
   item.keep fun i l u => h.keep top same i (by omega) (by omega)
 
 theorem AnnexItem.keep (extra : AnnexItem domain m r p annex)
     (h : StableInput r base (r 12) (16 * r 13))
-    (top : base+496 = frame r) (same : FrameWrites base a (initialized m r)) :
+    (top : base+464 = frame r) (same : FrameWrites base a (initialized m r)) :
     AnnexItem domain a r p annex := by
   cases annex with
   | none => exact extra
