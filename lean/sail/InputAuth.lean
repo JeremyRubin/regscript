@@ -11,20 +11,24 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-structure AuthInput (domain : Nat → Prop) (base : Nat) (w : Registers) (m : RAM)
-    (callback user wire bytes : Nat) (ticks : UInt32) : Prop where
+structure AuthData (domain : Nat → Prop) (base : Nat) (w : Registers) (m : RAM)
+    (callback user wire bytes : Nat) : Prop where
   physical : w 29 ≤ 4000000
   program : readLE m 8 (base+432) = wire
   length : readLE m 8 (base+440) = bytes
-  pool : w 15 ≠ 0
-  mapped : Mapped domain 4 (w 15)
-  safe : w 15+4 ≤ base ∨ base+56 ≤ w 15
-  balance : readLE m 4 (w 15) = ticks.toNat
   verifier : Mapped domain 8 (w 11)
   apart : w 11+8 ≤ base ∨ base+56 ≤ w 11
   context : readLE m 8 (w 11) = user
   slot : readLE m 8 (w 11+24) = w 28
   target : w 28 = address callback
+
+structure AuthInput (domain : Nat → Prop) (base : Nat) (w : Registers) (m : RAM)
+    (callback user wire bytes : Nat) (ticks : UInt32) : Prop
+    extends AuthData domain base w m callback user wire bytes where
+  pool : w 15 ≠ 0
+  mapped : Mapped domain 4 (w 15)
+  safe : w 15+4 ≤ base ∨ base+56 ≤ w 15
+  balance : readLE m 4 (w 15) = ticks.toNat
 
 def authSpills (m : RAM) (base : Nat) (w : Registers) : RAM :=
   let a := storeLE m 8 (base+48) (w 10)
@@ -44,8 +48,8 @@ def authRAM (m : RAM) (base : Nat) (w : Registers) : RAM :=
 def AuthWrites (base : Nat) (a m : RAM) : Prop :=
   ∀ k, (k < base ∨ base+56 ≤ k) → a k = m k
 
-structure AuthFields (a : RAM) (base : Nat) (w : Registers) (wire bytes : Nat)
-    (ticks : UInt32) : Prop where
+structure SavedArgs (a : RAM) (base : Nat) (w : Registers) (wire bytes : Nat) : Prop where
+  physical : readLE a 8 base = w 29
   output : readLE a 8 (base+16) = w 16
   pool : readLE a 8 (base+40) = w 15
   workspace : readLE a 8 (base+48) = w 10
@@ -54,6 +58,9 @@ structure AuthFields (a : RAM) (base : Nat) (w : Registers) (wire bytes : Nat)
   savedLength : readLE a 8 (base+24) = bytes
   program : readLE a 8 (base+432) = wire
   length : readLE a 8 (base+440) = bytes
+
+structure AuthFields (a : RAM) (base : Nat) (w : Registers) (wire bytes : Nat)
+    (ticks : UInt32) : Prop extends SavedArgs a base w wire bytes where
   balance : readLE a 4 (w 15) = ticks.toNat
 
 structure AuthRequest (w t : Registers) (start user wire bytes : Nat) : Prop where

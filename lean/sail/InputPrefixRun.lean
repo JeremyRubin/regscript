@@ -14,7 +14,7 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM}
   {r w t : Registers} {start fuel len stream wire bytes callback : Nat}
 
 private theorem live (same : Scratch (gateRegs r callback) w) (bound : r 14 ≤ 4000000)
-    (size : w 17 = 1 + itemSize len) : PrefixRegs r (wireRegs rv w) len callback := by
+    (size : w 17 = 1 + itemSize len) : PrefixRegs r (wireRegs rv w) len callback (r 14) := by
   have keep (i : Nat) (ok : i ≠ 5 ∧ i ≠ 6 ∧ i ≠ 17) : w i = gateRegs r callback i :=
     same i ok.1 ok.2.1 ok.2.2
   have width : w 14 = r 14 := keep 14 (by decide)
@@ -33,17 +33,17 @@ private theorem live (same : Scratch (gateRegs r callback) w) (bound : r 14 ≤ 
 
 theorem PrefixCode.run (code : PrefixCode (loadLinked text 0) start)
     (image : Link.Image text) (ready : Ready s r (ptr start)) (ram : Covers s m domain)
-    (bounds : Verifier.Inputs r) (output : r 16 ≠ 0) (pool : r 15 ≠ 0)
+    (bounds : Verifier.Inputs r) (pool : r 15 ≠ 0)
     (args : PrefixInput domain (Verifier.initial m r) r stream len wire bytes callback) :
     ∃ fuel w, Link.AtPC text domain s fuel (start+47) w (Verifier.initial m r) ∧
-      PrefixRegs r w len callback := by
-  have gate := code.gate image ready ram bounds output args
+      PrefixRegs r w len callback (r 14) := by
+  have gate := code.gate image ready ram bounds args
   obtain ⟨_, u, priced, same, total, cap⟩ :=
     code.price image gate args.first args.partial
   have second : WitnessItem domain (Verifier.initial m r) (u 12+16) wire bytes := by
     rw [same 12 (by decide) (by decide) (by decide)]
     exact args.program
-  obtain ⟨_, t, checked, saved, sum⟩ := code.program image priced cap second args.decoded
+  obtain ⟨_, t, checked, saved, sum, _⟩ := code.program image priced cap second args.decoded
   have kept := same.trans saved
   have pooled : t 15 ≠ 0 := by
     rw [kept 15 (by decide) (by decide) (by decide)]

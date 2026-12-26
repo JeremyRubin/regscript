@@ -46,22 +46,27 @@ theorem AuthWrites.read (same : AuthWrites base a m) (n p : Nat)
     (away : p+n ≤ base ∨ base+56 ≤ p) : readLE a n p = readLE m n p :=
   read_same _ _ fun k lo hi => same k (by omega)
 
-theorem authRAM.fields (args : AuthInput domain base w m callback user wire bytes ticks)
+theorem authRAM.saved (args : AuthData domain base w m callback user wire bytes)
     (hit : Link.AtPC text domain s fuel pc w m) :
-    AuthFields (authRAM m base w) base w wire bytes ticks := by
+    SavedArgs (authRAM m base w) base w wire bytes := by
+  have count := authWord hit 29 (by decide)
   have out := authWord hit 16 (by decide)
   have work := authWord hit 10 (by decide)
   have pool := authWord hit 15 (by decide)
   have user := authWord hit 11 (by decide)
   have items := authWord hit 12 (by decide)
   have len := read_fits m 8 (base+440)
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_,
     (authRAM.keep.read 8 (base+432) (by omega)).trans args.program,
-    (authRAM.keep.read 8 (base+440) (by omega)).trans args.length,
-    (authRAM.keep.read 4 (w 15) args.safe).trans args.balance⟩
+    (authRAM.keep.read 8 (base+440) (by omega)).trans args.length⟩
   all_goals simp (disch := omega) only [authRAM, contextRAM, countRAM, authSpills,
     Verifier.read_disjoint, read_store]
   exact args.length
+
+theorem authRAM.fields (args : AuthInput domain base w m callback user wire bytes ticks)
+    (hit : Link.AtPC text domain s fuel pc w m) :
+    AuthFields (authRAM m base w) base w wire bytes ticks :=
+  ⟨authRAM.saved args.toAuthData hit, (authRAM.keep.read 4 (w 15) args.safe).trans args.balance⟩
 
 end
 

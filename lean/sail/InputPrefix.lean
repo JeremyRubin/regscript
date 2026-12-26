@@ -1,6 +1,6 @@
 import InputItem
 
-/-! Live operands at the first stack adjustment in verify_input. The
+/-! Live operands before the physical size check in verify_input. The
   program length used for pricing has already been replaced by its wire
   size. The decoded length remains in the witness descriptor. -/
 namespace RegScript.RV64.SailProof.Input
@@ -10,7 +10,7 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-structure PrefixRegs (r w : Registers) (len callback : Nat) : Prop where
+structure PrefixRegs (r w : Registers) (len callback sent : Nat) : Prop where
   kept : Preserved r w
   workspace : w 10 = r 10
   verifier : w 11 = r 11
@@ -18,7 +18,7 @@ structure PrefixRegs (r w : Registers) (len callback : Nat) : Prop where
   count : w 13 = r 13
   pool : w 15 = r 15
   output : w 16 = r 16
-  wireSize : w 5 = r 14
+  wireSize : w 5 = sent
   «partial» : w 17 = 1 + itemSize len
   auth : w 28 = callback
 

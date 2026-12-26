@@ -28,14 +28,21 @@ def gateRegs (r : Registers) (callback : Nat) := put (countRegs rv (resetRegs r)
 
 theorem PrefixCode.initialize (code : PrefixCode (loadLinked text 0) start)
     (image : Link.Image text) (ready : Ready s r (ptr start)) (ram : Covers s m domain)
-    (bounds : Verifier.Inputs r) (output : r 16 ≠ 0)
+    (bounds : Verifier.Inputs r)
     (workspace : r 10 ≠ 0) (verifier : r 11 ≠ 0) :
     Link.AtPC text domain s 10 (start+10) (resetRegs r) (Verifier.initial m r) := by
-  have first : Link.AtPC text domain s 1 (start+1) r m := by
-    apply image.segment (by decide) ready ram
-    rw [code.output, if_neg output]
-    exact Link.Reaches.tail _ _ _ _
   have cleared : Link.AtPC text domain s 6 (start+6) r (Verifier.clearReceipt m (r 16)) := by
+    by_cases output : r 16 = 0
+    · have empty : Link.AtPC text domain s 1 (start+6) r m := by
+        apply image.segment (by decide) ready ram
+        rw [code.output, if_pos output]
+        exact Link.Reaches.tail _ _ _ _
+      rw [Verifier.clearReceipt, if_pos output]
+      exact empty.weaken 5
+    have first : Link.AtPC text domain s 1 (start+1) r m := by
+      apply image.segment (by decide) ready ram
+      rw [code.output, if_neg output]
+      exact Link.Reaches.tail _ _ _ _
     apply first.then_segment image (k := 5) (by decide)
     rw [code.clear]
     exact clearTrace.run output bounds.receipt
@@ -66,10 +73,10 @@ private theorem countOK (w : Registers) (ok : w 13 = 3 ∨ w 13 = 4) :
 
 theorem PrefixCode.gate (code : PrefixCode (loadLinked text 0) start)
     (image : Link.Image text) (ready : Ready s r (ptr start)) (ram : Covers s m domain)
-    (bounds : Verifier.Inputs r) (output : r 16 ≠ 0)
+    (bounds : Verifier.Inputs r)
     (args : PrefixInput domain (Verifier.initial m r) r stream len wire bytes callback) :
     Link.AtPC text domain s 17 (start+17) (gateRegs r callback) (Verifier.initial m r) := by
-  have init := code.initialize image ready ram bounds output args.workspace args.verifier
+  have init := code.initialize image ready ram bounds args.workspace args.verifier
   have test := code.count rv (resetRegs r)
   dsimp only at test
   let t := countRegs rv (resetRegs r)

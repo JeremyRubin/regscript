@@ -1,8 +1,6 @@
-import WalkExecStackBounds
 import InputDebitFields
-import WalkArenaWorkspace
-import WalkExecFunded
-import WalkExecEffectMemory
+import InputFrame
+import WalkDequeState
 
 /-! Caller-provided storage at authentication return. The stack bound
   includes the deque frame, walker, policy and cell writer. Keep the input
@@ -21,7 +19,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
   {program : List UInt8} {bytes : List Nat}
 
 def OutsideInput (base start n : Nat) :=
-  start+n ≤ base - inputStackDepth ∨ base+544 ≤ start
+  start+n ≤ base - inputStackDepth ∨ base+512 ≤ start
 
 structure Layout (domain : Nat → Prop) (base p wire slots width : Nat)
     (program : List UInt8) (addr : Nat) (bytes : List Nat) (m : RAM) : Prop where
@@ -42,14 +40,10 @@ structure Layout (domain : Nat → Prop) (base p wire slots width : Nat)
   gap : OutsideInput base p (workspaceSize slots width)
   header : ArenaHeader m p slots width
   apart : WorkspaceSeparation p slots width wire program.length addr bytes.length
-  overflow : readLE m 8 (p+4072) = 0
   external : readLE m 8 p = 0
 
 theorem Layout.headerSize (_h : Layout domain base p wire slots width program addr bytes m) :
-    4080 ≤ workspaceSize slots width := by unfold workspaceSize; omega
-
-def FrameWrites (base : Nat) (a m : RAM) :=
-  ∀ k, (k < base ∨ base+496 ≤ k) → a k = m k
+    3080 ≤ workspaceSize slots width := by unfold workspaceSize; omega
 
 theorem SetupWrites.frame (same : SetupWrites base a m) : FrameWrites base a m :=
   fun k away => same k (by omega)
@@ -64,7 +58,6 @@ theorem Layout.keep (h : Layout domain base p wire slots width program addr byte
   refine { h with
     byte := ?_, rom := ⟨h.rom.mapped, ?_⟩,
     header := h.header.keep (fun k lo hi => same k (by omega)),
-    overflow := (read_same _ _ (fun k lo hi => same k (by omega))).trans h.overflow,
     external := (read_same _ _ (fun k lo hi => same k (by omega))).trans h.external }
   · intro i b atByte
     have : i < program.length := List.getElem?_eq_some_iff.mp atByte |>.choose
@@ -80,7 +73,7 @@ theorem Layout.resident (h : Layout domain base p wire slots width program addr 
   have gap := h.gap
   unfold OutsideInput at gap
   exact ⟨by omega, fun k lo hi => h.stack k (by omega) (by omega), by omega, by omega,
-    fun k lo hi => h.arena k lo (by omega), h.overflow, h.external⟩
+    fun k lo hi => h.arena k lo (by omega), h.external⟩
 
 end
 
