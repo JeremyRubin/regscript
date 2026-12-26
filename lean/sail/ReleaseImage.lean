@@ -18,6 +18,7 @@ import Zstd.Huffman.Sequence
 import Zstd.Huffman.SequenceTables
 import Zstd.Huffman.QueueRun
 import Zstd.Huffman.QueueInline
+import Zstd.Huffman.InlinePart
 import Zstd.Huffman.Iter
 import Zstd.Huffman.Finish
 import Zstd.Huffman.Canonical

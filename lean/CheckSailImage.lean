@@ -3206,6 +3206,263 @@ theorem CodedSequences.codeTable
 
 end
 
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+
+open Zstd.LiteralSource
+open WordEncoding (Byte)
+
+variable {domain : Nat → Prop} {v w u t q r : Registers} {m a z d : RAM}
+  {body payload rest : List Byte} {tree : Zstd.Huffman}
+  {input : ByteArray} {ss : List Segment}
+
+namespace Block.Streams
+
+variable {four : Bool}
+
+private theorem Plan.quota (plan : Plan q z tree input four ss d)
+    (positive : 0 < q 8) (small : q 8 ≤ 131072) :
+    let width := if four then (q 8+3)/4 else q 8
+    Emit.quota ss = width ∧ 0 < width ∧ width < 2^31 ∧
+    Emit.Fresh width (ss.tail.map Segment.available) := by
+  have sizes := plan.layout.available
+  cases ss with
+  | nil => cases four <;> simp [quotas] at sizes
+  | cons seg tail =>
+    rw [List.map_cons] at sizes
+    cases four <;> simp [quotas] at sizes <;>
+      simp [Emit.quota,sizes,Emit.Fresh] <;> omega
+
+theorem Plan.slots (plan : Plan q z tree input four ss d)
+    (h : Input domain q z input) (positive : 0 < q 8)
+    (extent : v 11 ≤ q 12 ∧ q 12 + input.size ≤ v 11+v 12) :
+    Emit.Slots domain d (q 2+96) (v 11) (v 11+v 12) 0 tree ss := by
+  intro i seg get
+  obtain ⟨start,stop,left,off,lt,hi,_,small,eq,empty,ptr,value⟩ :=
+    plan.layout.read h get
+  have part : (input.extract start stop).size = stop-start := by
+    rw [ByteArray.size_extract,Nat.min_eq_left hi]
+  have valid : i < 4 := by
+    have len := congrArg List.length plan.layout.available
+    have idx := (List.getElem?_eq_some_iff.mp get).choose
+    cases four <;> simp [quotas] at len <;> omega
+  have := h.size
+  refine ⟨q 12+start,input.extract start stop,left,
+    ⟨by omega,?_,?_,by omega,by omega,?_,?_,by omega,by omega⟩,eq,?_⟩
+  · rw [show q 2+96+16*(0 + i)+16 = q 2+112+16 * i by omega,ptr]
+  · rw [show q 2+96+16*(0 + i)+24 = q 2+112+16 * i+8 by omega,value]
+  · exact fun j l b => h.source j (by omega) (by omega)
+  · intro j hj
+    simpa [readLE] using (plan.slice h hi hj).2
+  intro zero
+  apply empty _ zero
+  intro first
+  cases four with
+  | true => simp at off; omega
+  | false =>
+    have member : seg.available ∈ ss.map Segment.available :=
+      List.mem_map_of_mem (List.mem_of_getElem? get)
+    rw [plan.layout.available] at member
+    simp [quotas] at member
+    omega
+
+end Block.Streams
+
+theorem Emit.Slots.backed {ptr lo hi idx : Nat}
+    (slots : Emit.Slots domain d ptr lo hi idx tree ss) : ∀ x ∈ ss, backed x := by
+  intro x mem plain off eq
+  obtain ⟨i,get⟩ := List.mem_iff_getElem?.mp mem
+  obtain ⟨_,_,_,_,src,_⟩ := slots i x get
+  rw [src] at eq
+  contradiction
+
+open Block in
+/-- The checked cursor plan, literal descriptor and packed Huffman
+    table furnish the initial queue for any split of the literal run. -/
+theorem CodedSequences.queue
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (h : LiteralEntry domain v m body) (space : TreeStorage domain v m) :
+    ∃ width, Emit.Queue domain d (sp u+96) (u 10) (v 10) (v 11) (v 11+v 12) tree 0 width ss := by
+  have pkt := ready.packet
+  have installed := ready.installed
+  have positive : 0 < q 8 := by
+    rw [installed.header 8 (by decide),pkt.sizes.count]
+    exact pkt.sizes.positive
+  have count := installed.input.count
+  have := h.innerTop
+  have := h.top
+  have := h.fits 2
+  have := h.dataAbove
+  have := space.above
+  have := pkt.input.top
+  have := pkt.call.sp
+  have := pkt.call.state
+  have := installed.stack
+  obtain ⟨tag,size,_⟩ := codedRAM.fields pkt.input pkt.enough pkt.sizes.available
+  have keep (i : Nat) (l : sp u+104 ≤ i) (b : i < sp u+112) :
+      d i = codedRAM u (frameRAM v a) i :=
+    (ready.cursors.stable i (by omega)).trans
+      (installed.mem i (by omega) (by omega) (by omega) (by omega))
+  have slots := ready.cursors.slots (v := v) installed.input positive installed.extent
+  obtain ⟨idx,width,avail⟩ := ready.cursors.fields installed.input
+  rw [installed.stack] at slots idx width avail
+  obtain ⟨quota,live,small,fresh⟩ := ready.cursors.quota positive count
+  refine ⟨_,⟨by omega,?_⟩,ready.codeTable h.toDirectEntry space,by omega,by omega,
+    by omega,?_,?_,?_,idx,width,avail.trans quota.symm,?_,small,live,?_,fresh,slots⟩
+  · exact fun i l b => pkt.input.mapped i (by omega) (by omega)
+  · rw [h.source.length]; exact h.source.fits
+  · exact (read_same _ _ fun i l b => keep i (by omega) (by omega)).trans (tag.trans pkt.kind)
+  · rw [ready.count,pkt.sizes.count]
+    exact (read_same _ _ fun i l b => keep i (by omega) (by omega)).trans size
+  · rw [ready.cursors.remaining]; omega
+  exact fun _ => quota.symm ▸ live
+
+end
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+open Zstd.LiteralSource
+
+variable {domain : Nat → Prop} {s : Cpu} {v w u b : Registers} {m a z initial : RAM}
+  {body : List Byte} {pc width idx room fuel spill src : Nat} {out : Zstd.Bytes}
+  {tree : Zstd.Huffman} {ss : List Segment} {recent : Zstd.Recent}
+
+private theorem prefixCoded {cmd : CommandView} {made : Zstd.Bytes}
+    {final : RAM} {lit : ByteArray} (bytes : PrefixBytes v z out)
+    (width : made.size = out.size+cmd.size)
+    (wire : ∀ i, i < out.size+cmd.size → made[i]? =
+      (out ++ lit.data)[Block.iterIndex out.size cmd i]?)
+    (output : Block.CodedOutput v z final out.size cmd lit) :
+    PrefixBytes v final made := by
+  intro i hi
+  rw [width] at hi
+  rw [wire i hi,output i hi]
+  split
+  · next h => rw [Array.getElem?_append_left h,bytes _ h]
+  rw [Array.getElem?_append_right (by omega)]
+  rfl
+
+private theorem afterCommand {A : RAM}
+    (queue : Emit.Queue domain z (Block.sp u+96) (u 10) (v 10) (v 11) (v 11+v 12)
+      tree idx width ss)
+    (keep : Block.CommandKept v u z A) (dataAbove : v 2 ≤ v 11) (above : v 2 ≤ v 10) :
+    Emit.Queue domain A (Block.sp u+96) (u 10) (v 10) (v 11) (v 11+v 12)
+      tree idx width ss :=
+  queue.same (fun i lo hi => keep.literals i (by omega) hi) keep.frame
+    (fun i lo _ => keep.above i (by omega)) (fun i lo _ => keep.above i (by omega))
+
+private theorem runCoded {input : ByteArray} {tables : Zstd.Tables} {states : Zstd.States}
+    {left count : Nat} (ctx : LoopFrame domain v m w u a) (runs : Block.IterRuns)
+    (h : LiteralEntry domain v m body) (link : v 1 = address pc)
+    (space : TablesStorage domain v m) (buffers : ResidentBuffers v)
+    (apart : v 13+v 14 ≤ v 10 ∨ v 10+9216 ≤ v 13)
+    (region : Block.Region domain u initial (v 10))
+    (lo : v 11 ≤ u 11) (hi : u 11+u 12 ≤ v 11+v 12)
+    (valid : tables.Valid) (size : input.size ≤ 131072)
+    (indices : states.InRange tables) (bits : left ≤ 8 * input.size) (few : count ≤ 131072)
+    (fit : out.size+remaining ss+room ≤ v 14) (positive : 0 < recent.first)
+    (regs : Block.LoopRegs u b (v 10) room (projectSequence ⟨input,tables,states,left,count⟩))
+    (mem : RestartSlots domain v u (frameRAM v a) z (projectSequence ⟨input,tables,states,left,count⟩)
+      (distances recent) src 2 (remaining ss) out.size spill)
+    (queue : Emit.Queue domain z (Block.sp u+96) (u 10) (v 10) (v 11) (v 11+v 12)
+      tree idx width ss)
+    (bytes : PrefixBytes v z out)
+    (hit : Link.AtPC text domain s fuel (Block.iterExit count) b z) :
+    Link.ThroughMemory text domain (residentResult domain v pc
+      (Zstd.Sequence.cursorLoop (v 14) input tables states left ss out room recent count)) s := by
+  induction count generalizing states left ss out room recent s fuel b z spill idx with
+  | zero =>
+    have final := ctx.finishCoded (out := out) Emit.run h link space buffers apart (by omega)
+      mem queue bytes regs hit
+    change residentResult domain v pc
+      (if left = 0 ∧ out.size+remaining ss = v 14 then
+        (drain .empty ss).map fun last => out ++ last.data else none) s at final
+    rw [Zstd.Sequence.cursorLoop]
+    apply Link.ThroughMemory.done
+    split at final <;> rename_i check
+    · simp only [guard,if_pos check,bind,pure,Option.bind_some]
+      cases eq : drain .empty ss <;> rw [eq] at final <;> exact final
+    simp only [guard,if_neg check,bind,failure,Option.bind_none]
+    exact final
+  | succ k ih =>
+    let stream : Zstd.SeqStream := ⟨input,tables,states,left,k+1⟩
+    have bounds : (projectSequence stream).Bounds := ⟨indices.1,indices.2.1,indices.2.2,bits⟩
+    have act := iterStep (stream := stream) ctx h.toDirectEntry h.outputAbove link region valid
+      indices bounds size (Nat.succ_pos _) few fit positive regs mem bytes hit
+    change iterResult domain v u (frameRAM v a) z stream out src 2 (remaining ss) room pc
+      (Zstd.seqStep Zstd.seqOps Zstd.bitRead input tables states left (remaining ss) room recent k)
+      s at act
+    cases step : Zstd.seqStep Zstd.seqOps Zstd.bitRead input tables states left (remaining ss)
+        room recent k with
+    | none =>
+      rw [step] at act
+      rw [Zstd.Sequence.cursorLoop,step]
+      exact .done act
+    | some cmd =>
+      rw [step,iterResult] at act
+      have it := Zstd.Sequence.iteration valid indices step
+      have := it.literals
+      have := it.length
+      by_cases far : out.size+cmd.step.literals < cmd.step.distance
+      · rw [if_pos far] at act
+        apply Link.ThroughMemory.done
+        cases full : drain .empty ss with
+        | none =>
+          rw [Zstd.Sequence.cursorLoop_reject full]
+          exact act
+        | some buf =>
+          obtain ⟨lit,rest,_,read,len,_⟩ := Zstd.Sequence.cursor_split queue.slots.backed it.literals full
+          have bad : ¬Zstd.guarded none (out ++ lit.data) cmd.step.distance cmd.step.length := by
+            intro impossible
+            have le := impossible.2.1
+            rw [Array.size_append,show lit.data.size = cmd.step.literals from len] at le
+            omega
+          simp only [Zstd.Sequence.cursorLoop,step,bind,Option.bind_some,read,
+            Zstd.wireCopy,guard,if_neg bad,failure,Option.bind_none]
+          exact act
+      rw [if_neg far] at act
+      obtain ⟨steps,r,A,copyRegs,slots,keep,prior,go⟩ := act
+      have machine := ctx.iterCoded (q := projectSequence stream) runs h link space buffers apart
+        region lo hi fit it.literals it.minimum it.length it.positive (Nat.le_of_not_lt far)
+        copyRegs slots (afterCommand queue keep h.dataAbove space.above) go
+      apply machine.bind
+      intro back copied
+      rw [Zstd.Sequence.cursorLoop,step]
+      simp only [bind,Option.bind_some]
+      cases read : copy .empty cmd.step.literals ss with
+      | none =>
+        change Block.CodedStep _ _ _ _ _ _ _ _ _ _ _ _ _ (copy .empty cmd.step.literals ss) _ at copied
+        rw [read] at copied
+        exact .done copied
+      | some p =>
+        obtain ⟨lit,rest⟩ := p
+        change Block.CodedStep _ _ _ _ _ _ _ _ _ _ _ _ _ (copy .empty cmd.step.literals ss) _ at copied
+        rw [read] at copied
+        obtain ⟨k',j,final,nextIdx,again,newSlots,pending',appended,output,next⟩ := copied
+        have width : (out ++ lit.data).size = out.size+cmd.step.literals := by
+          rw [Array.size_append]
+          have length := appended.size
+          change lit.data.size = 0+cmd.step.literals at length
+          omega
+        obtain ⟨made,write,len,wire⟩ := Zstd.Sequence.resident_copy (out ++ lit.data)
+          cmd.step.distance cmd.step.length it.positive (by omega)
+        rw [Option.bind_some,write,Option.bind_some]
+        rw [width,Nat.add_assoc] at len wire
+        have outputBytes := prefixCoded (cmd := projectCommand cmd) prior len wire output
+        rw [← show made.size = out.size+(projectCommand cmd).size from len] at newSlots
+        have remainingEq := copy_remaining read
+        have fit' : made.size + remaining rest + (room-cmd.step.length) ≤ v 14 := by omega
+        exact ih it.states (Nat.le_trans it.left bits) (by omega) fit'
+          (by rw [← it.distance]; exact it.positive) again newSlots pending' outputBytes next
+
+end
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)
