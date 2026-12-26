@@ -68,13 +68,45 @@ private theorem drain_before (before buf : ByteArray) (ss : List Segment) :
       simp only [Option.map_some,bind,Option.bind_some,guard,if_neg ok]
       rfl
 
+private theorem copy_before (before buf : ByteArray) (n : Nat) (ss : List Segment) :
+    copy (before ++ buf) n ss = (copy buf n ss).map (fun (b,q) => (before ++ b,q)) := by
+  induction ss generalizing buf n with
+  | nil => rw [copy,copy]; split <;> rfl
+  | cons s ss ih =>
+    rw [copy,copy,read_before]
+    cases LiteralSource.read s.source buf (min n s.available) with
+    | none => rfl
+    | some pair =>
+      obtain ⟨cursor,b⟩ := pair
+      simp only [Option.map_some,bind,Option.bind_some]
+      split
+      · rfl
+      by_cases done : finished cursor
+      · simp [guard,done,ih]
+      simp [guard,done,failure]
+
+/-- The decoder's destination prefix does not affect literal reads,
+    including failed requests and the residual stream cursors. -/
+theorem copy_from_empty (old : ByteArray) (n : Nat) (ss : List Segment) :
+    copy old n ss = (copy .empty n ss).map (fun (b,q) => (old ++ b,q)) := by
+  simpa using copy_before old .empty n ss
+
+theorem drain_request (ss : List Segment) (n : Nat) (fits : n ≤ remaining ss) :
+    drain .empty ss = (copy .empty n ss).bind fun (b,q) => (drain .empty q).map (b ++ ·) := by
+  rw [← copy_drain .empty n ss fits]
+  cases copy .empty n ss with
+  | none => rfl
+  | some pair =>
+    obtain ⟨b,q⟩ := pair
+    simpa only [bind,Option.bind_some,ByteArray.append_empty] using drain_before b .empty q
+
 variable {ss rest : List Segment} {buf part : ByteArray} {n : Nat}
 
 private theorem drain_copy (copied : copy .empty n ss = some (part,rest)) :
     drain .empty ss = (drain .empty rest).map (part ++ ·) := by
   have := copy_remaining copied
-  rw [← copy_drain .empty n ss (by omega),copied]
-  simpa only [bind,Option.bind_some,ByteArray.append_empty] using drain_before part .empty rest
+  rw [drain_request ss n (by omega),copied]
+  rfl
 
 private theorem read_backed {s : Segment} {cursor : Source} (valid : backed s)
     (fits : n ≤ s.available) (ok : LiteralSource.read s.source buf n = some (cursor,part)) :
