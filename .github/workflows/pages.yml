@@ -75,8 +75,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang elan llvm libzstd-dev libssl-dev libsecp256k1-dev pkg-config
+      - name: Identify the pinned Sail model and Lean toolchain
+        id: sail
+        run: |
+          key=$(python3 -B lean/sail/check.py --model-key)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - name: Cache upstream Sail modules
+        uses: actions/cache@v6
+        with:
+          path: build/sail-model
+          key: sail-model-${{ steps.sail.outputs.key }}
       - name: Check RV64 operations against the pinned Sail model
-        run: python3 -B lean/sail/check.py --output build/sail-replay
+        run: python3 -B lean/sail/check.py --jobs 2 --model-cache build/sail-model --output build/sail-replay
       - uses: ./.github/actions/release-lean
       - name: Check Zstd and both public verifiers against the release
         working-directory: lean
