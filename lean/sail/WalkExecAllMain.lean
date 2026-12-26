@@ -31,7 +31,7 @@ theorem Main.initialBoundary (top : e.activation = .main)
       e.program e.dir.routines.length e.addr e.bytes (mainReader e.dir) [] [] [] a
       (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32)
     (counters : StreamCounters e.v a e.length cursor)
-    (inactive : readLE a 1 (e.v 10+73) = 0)
+    (inactive : readLE a 1 (e.v 10+65) = 0)
     (hash : ∀ i, e.v 10+28 ≤ i → i < e.v 10+36 → a i = e.initial i)
     (kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial a)
     (metadata : Metadata e a (.named 1) SighashCache.empty) :
@@ -108,7 +108,7 @@ theorem sourceExecution {svc : Link.Services} {extra : Nat → Prop}
     (room : origin + length < 2^64)
     (safe : StreamSafe v workspace width origin length)
     (separate : length ≠ 0 → AwayFromWorkspace workspace slots width origin length)
-    (curve : Link.Curve domain initial (v 10+328) (.named 1))
+    (curve : Link.Curve domain initial (v 10+320) (.named 1))
     (cache : SighashCache domain v initial SighashCache.empty)
     (services : ReleaseMachine.Host → ReleaseControl.Effects State)
     (host : ReleaseMachine.Host)

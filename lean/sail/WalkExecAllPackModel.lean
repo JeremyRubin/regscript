@@ -1,3 +1,4 @@
+import ExecPolicyPackFee
 import WalkExecAllPairModel
 
 /-! PACKCOMPACT and PACK encode one eight-byte word. UNPACK
@@ -9,8 +10,6 @@ noncomputable section
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
-
-def packFee (n : Nat) := 1 + (if 8 < n then 1 else 0)
 
 def packWrite (st : State) (b : UInt8) (out : Bytes) (n : Nat) : Option State :=
   if st.remaining < packFee n then none
@@ -44,21 +43,6 @@ structure PackEffects (effects : ReleaseControl.Effects State) : Prop where
   pack : ∀ (ords : List Nat) (pos : Nat) (b sel format : UInt8) (st : State),
     b.toNat/16 = 11 → st.code = [] →
     effects.ordinary ords pos b [46,sel,format] st = packResult ords.head? b sel format st
-
-theorem packFee.units {n : Nat} (bound : n ≤ 9) : VM.units (max 8 n) = packFee n := by
-  unfold VM.units packFee
-  split <;> omega
-
-theorem packFee.compact (x : UInt64) :
-    0 < (ReleaseWords.compact x).length ∧ (ReleaseWords.compact x).length ≤ 9 ∧
-      VM.units (ReleaseWords.compact x).length = packFee (ReleaseWords.compact x).length := by
-  simp only [ReleaseWords.compact, apply_ite List.length, List.length_cons,
-    List.length_nil, List.length_reverse, ReleaseWords.word, VM.bigEndian_length]
-  split
-  · decide
-  split
-  · decide
-  split <;> decide
 
 private theorem magnitudeBounds (k n : Nat) (bound : n < 256^k) :
     (ReleaseWords.magnitudeLE n).length ≤ k ∧

@@ -1,3 +1,4 @@
+import ExecSliceOutput
 import WalkExecAllConstantModel
 import WalkSliceModel
 import RegScript.ReleaseSlice
@@ -15,12 +16,7 @@ set_option maxHeartbeats 1200000
 
 open ReleaseSliceFields (Fields Form)
 
-def sliceOut (v : Bytes) (byteMode : Bool) (start len out : Nat) : Option Bytes := do
-  let unit := if byteMode then 8 else 1
-  let i := start * unit
-  let bits := len * unit
-  guard (out > 0 ∧ bits ≤ 8*out ∧ i+bits ≤ 8*v.length)
-  return VM.bigEndian (VM.field (VM.unsigned v) (8*v.length) i bits) out
+open SliceOp (sliceOut)
 
 def sliceValue (program : Bytes) (ord : Option Nat) (f : Fields) (start : Nat) (st : State) :=
   if f.program then
@@ -144,13 +140,6 @@ theorem SliceBounds.offset (bounds : SliceBounds f)
   refine ⟨by omega, fun mode => ?_⟩
   have := bounds.scalar mode
   omega
-
-theorem sliceOut.length {v : Bytes} {mode : Bool} {len out : Nat}
-    (hit : sliceOut v mode start len out = some xs) : xs.length = out := by
-  simp only [sliceOut, bind, Option.bind_eq_some_iff] at hit
-  obtain ⟨_, _, value⟩ := hit
-  cases value
-  simp [VM.bigEndian]
 
 theorem sliceValue.length (bounds : SliceBounds f)
     (hit : sliceValue program ord f start st = some xs) : xs.length = f.width := by
