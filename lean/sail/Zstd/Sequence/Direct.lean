@@ -59,7 +59,9 @@ theorem zstdThroughTables {parse : Table.Parser} (exec : Table.Executes parse)
     (Block.directCount head tail)) entry ram link h space.first plain fits payload many (fun _ failure => failure) ?_
   intro back w u t a ctx base bound lit num hit
   have region := ctx.region h.toDirectEntry space h.dataAbove base
-  apply (region.plainTables exec ctx.first ctx.present hit).map
+  have fresh : readLE (frameRAM v a) 1 (u 10+36) = 0 := by
+    rw [ctx.call.state]; exact Block.noPreviousTable _ _
+  apply (region.plainTables exec fresh ctx.first ctx.present hit).map
   exact fun _ res => ctx.finishTables h.toDirectEntry link space.above region
     (Nat.le_trans bound h.small) lit num res
 

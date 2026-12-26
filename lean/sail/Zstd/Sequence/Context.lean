@@ -53,6 +53,7 @@ theorem Destination.source (dst : Destination u r work index) (cur : Cursor u a 
 
 theorem Destination.site (dst : Destination u r work index) (h : Region domain u m work)
     (selected : index < 3) (stable : Stable u m work a setup) (cur : Cursor u a input)
+    (fresh : r 14 = 3 → readLE a 1 (u 10+36) = 0)
     (hit : Link.AtPC text domain s fuel 8697 r a) : Table.Site domain r a input := by
   have := tableBounds selected
   have := h.room
@@ -88,11 +89,7 @@ theorem Destination.site (dst : Destination u r work index) (h : Region domain u
       setup.outside h.input.space _ (.inl (by omega))]
     exact h.rom.bytes i hi
   · exact fun i lo hi => h.input.mapped i (by omega) (by omega)
-  · rw [dst.state]
-    refine (read_same _ _ ?_).trans h.fresh
-    intro i lo hi
-    exact (stable i (.inr (by omega)) (.inr (by omega)) (.inr (by omega)) (.inl (by omega))).trans
-      (setup.outside h.input.space i (.inr (by omega)))
+  · rw [dst.state]; exact fresh
   · rw [dst.kind]
     exact fun i lo hi => h.table i (by omega) (by omega)
   · rw [dst.data]; exact cur.len

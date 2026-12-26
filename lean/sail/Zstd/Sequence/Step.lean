@@ -1,6 +1,4 @@
-import Zstd.Sequence.Modes
-import Zstd.Sequence.Rows
-import Zstd.Sequence.Context
+import Zstd.Sequence.Reuse
 import Zstd.Sequence.Calls
 
 /-! All three table calls test a0 before falling through. A failed
@@ -23,7 +21,8 @@ def TableFailed (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat) (
   ∃ fuel v z, Fixed u v ∧ Stable u m work z setup ∧ Link.AtPC text domain s fuel (6833+502) v z
 
 def AfterTable (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat)
-    (setup : TableSetup u m) (r : Registers) (a : RAM) (index pc : Nat) (decoded : Option (Zstd.Table × ByteArray))
+    (setup : TableSetup u m) (r : Registers) (a : RAM) (index pc : Nat)
+    (decoded : Option (Zstd.Table × ByteArray))
     (s : Cpu) :=
   match decoded with
   | none => TableFailed domain u m work s setup
@@ -49,19 +48,20 @@ private theorem checkStatus (link : pc = 6833+165 ∨ pc = 6833+177 ∨ pc = 683
   exact zstdAfterMatch hit
 
 theorem Destination.step (dst : Destination u r work index) (h : Region domain u m work)
-    (run : Table.Executes parse) (idx : index < 3) (mode : r 14 < 4)
+    (run : Table.Executes parse) {previous : Nat → Option Zstd.Table}
+    (saved : Available u work a index (previous index)) (idx : index < 3) (mode : r 14 < 4)
     (link : r 1 = address pc) (ret : pc = 6833+165 ∨ pc = 6833+177 ∨ pc = 6833+188)
     (stable : Stable u m work a setup) (cur : Cursor u a input)
     (hit : Link.AtPC text domain s fuel 8697 r a) :
     Link.ThroughFills text domain
-      (AfterTable domain u m work setup r a index pc (parse index (r 14) input)) s := by
-  have call := run (dst.site h idx stable cur hit) link mode hit
-  rw [dst.kind] at call
+      (AfterTable domain u m work setup r a index pc
+        (Table.withPrior parse previous index (r 14) input)) s := by
+  have call := dst.execute h run previous saved idx stable cur link mode hit
   apply call.map
   rintro back ⟨n,v,z,same,returned,keep,result⟩
   have after := stable.next dst idx keep
   have checked := checkStatus ret returned
-  cases decoded : parse index (r 14) input with
+  cases decoded : Table.withPrior parse previous index (r 14) input with
   | none =>
     rw [decoded] at result
     rw [if_pos result] at checked

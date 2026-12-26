@@ -144,7 +144,7 @@ theorem Site.reuse (site : Site domain w m input) (link : w 1 = address pc)
   have := site.fits
   obtain ⟨r,same,status,done⟩ := zstd_sequence_table.repeatTable verifier_image hit link mode
     (by omega) (fun i lo hi => site.header i (by omega) (by omega))
-  rw [site.fresh,Nat.zero_mod] at status
+  rw [site.fresh mode,Nat.zero_mod] at status
   exact ⟨_,r,m,same,done,fun _ _ _ _ _ => rfl,status⟩
 
 end

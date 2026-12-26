@@ -53,24 +53,27 @@ variable {domain : Nat → Prop} {u t : Registers} {m : RAM} {s : Cpu}
   {work fuel : Nat} {parse : Table.Parser}
 
 theorem Region.tables (h : Region domain u m work) (run : Table.Executes parse)
+    {previous : Nat → Option Zstd.Table}
+    (prior : ∀ i, i < 3 → Available u work m i (previous i))
     {setup : TableSetup u m} {modes : Nat} {bytes : ByteArray}
     (first : Sequences.TableCall u t m (u 11+setup.offset) setup.literals setup.count modes 6833)
     (index : setup.offset < u 12) (modeRead : readLE m 1 (u 11+setup.offset) = modes)
     (cur0 : Cursor u setup.ram bytes)
     (hit : Link.AtPC text domain s fuel 8697 t setup.ram) :
     Link.ThroughFills text domain (fun back =>
-      TablesResult domain u m work (readTables parse modes bytes) back setup) s := by
+      TablesResult domain u m work (readTables (Table.withPrior parse previous) modes bytes) back setup) s := by
   have size := h.dest
   have range := h.input.range
   have byte : modes < 256 := by rw [← modeRead]; exact read_fits _ 1 _
   have ll : Destination u t work 0 :=
     ⟨first.toFixed,first.state,first.data,first.table.trans h.base,first.ll⟩
   have initial : Stable u m work setup.ram setup := fun _ _ _ _ _ => rfl
-  have start := ll.step h run (by decide) (by rw [first.mode]; omega) first.link
-    (.inl rfl) initial cur0 hit
+  have source (i : Nat) (ok : i < 3) := (prior i ok).atCursor h setup
+  have start := ll.step h run (previous := previous) (source 0 (by decide)) (by decide)
+    (by rw [first.mode]; omega) first.link (.inl rfl) initial cur0 hit
   rw [first.mode] at start
   unfold readTables
-  cases len : parse 0 (modes/64) bytes with
+  cases len : Table.withPrior parse previous 0 (modes/64) bytes with
   | none =>
     rw [len] at start
     exact start
@@ -78,17 +81,18 @@ theorem Region.tables (h : Region domain u m work) (run : Table.Executes parse)
     obtain ⟨lengths,input⟩ := pair
     rw [len] at start
     apply start.bind
-    rintro back ⟨n,v,z,same,ok,_,stable,cur,rows⟩
+    rintro back ⟨n,v,z,same,ok,stored,stable,cur,rows⟩
     obtain ⟨r,call,entry⟩ := zstdOffsetCall ok h.input first same index
       ((stable.mode h index).trans modeRead) (by rw [h.base]; omega)
     rw [h.base] at call
     have dst : Destination u r work 1 :=
       ⟨call.toFixed,call.state,call.data,call.table,call.kind⟩
-    have read := dst.step h run (by decide) (by rw [call.mode]; omega) call.link
-      (.inr (.inl rfl)) stable cur entry
+    have offPrior := (source 1 (by decide)).keep h ll (by decide) (by decide) (by decide) stored
+    have read := dst.step h run (previous := previous) offPrior (by decide)
+      (by rw [call.mode]; omega) call.link (.inr (.inl rfl)) stable cur entry
     rw [call.mode] at read
     simp only [bind,Option.bind_some]
-    cases off : parse 1 (modes/16%4) input with
+    cases off : Table.withPrior parse previous 1 (modes/16%4) input with
     | none =>
       rw [off] at read
       exact read
@@ -103,11 +107,13 @@ theorem Region.tables (h : Region domain u m work) (run : Table.Executes parse)
         ((stable'.mode h index).trans modeRead) (by omega)
       have dst' : Destination u r' work 2 :=
         ⟨call'.toFixed,call'.state,call'.data,call'.table,call'.kind⟩
-      have read' := dst'.step h run (by decide) (by rw [call'.mode]; omega) call'.link
-        (.inr (.inr rfl)) stable' cur' entry'
+      have mlPrior := (source 2 (by decide)).keep h ll (by decide) (by decide) (by decide) stored
+      have mlKept := mlPrior.keep h dst (by decide) (by decide) (by decide) keep'
+      have read' := dst'.step h run (previous := previous) mlKept (by decide)
+        (by rw [call'.mode]; omega) call'.link (.inr (.inr rfl)) stable' cur' entry'
       rw [call'.mode] at read'
       simp only [Option.bind_some]
-      cases ml : parse 2 (modes/4%4) input' with
+      cases ml : Table.withPrior parse previous 2 (modes/4%4) input' with
       | none =>
         rw [ml] at read'
         exact read'
@@ -125,11 +131,12 @@ theorem Region.tables (h : Region domain u m work) (run : Table.Executes parse)
           rows'.keep h dst' (by decide) (by decide) (by decide) keep,entries⟩
 
 theorem Region.plainTables (h : Region domain u m work) (run : Table.Executes parse)
+    (fresh : readLE m 1 (u 10+36) = 0)
     (first : FirstTable u m t 6833) (present : modeIndex u m < u 12)
     (hit : Link.AtPC text domain s fuel 8697 t (tableRAM u m)) :
     Link.ThroughFills text domain (fun back => TablesResult domain u m work
       (readTables parse (modeByte u m) (llInput u m)) back) s :=
-  h.tables (setup := .plain u m) run
+  h.tables (setup := .plain u m) (previous := fun _ => none) run (fun _ _ => .empty fresh)
     ⟨first.toFixed,first.link,first.state,first.data,first.table,first.ll,first.mode,first.frame,
       first.out,first.work,first.modes,first.count,first.room⟩ present rfl (h.start present) hit
 

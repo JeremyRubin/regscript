@@ -28,7 +28,8 @@ def Started (domain : Nat → Prop) (u : Registers) (work : Nat) (m : RAM) (n co
   | none => ∃ k r z, Fixed u r ∧ Retained u work m z ∧ Link.AtPC text domain s k (6833+502) r z
   | some q => q.Bounds ∧ q.count = count ∧ q.input.size ≤ 131072 ∧
     ∃ k r z, LoopRegs u r work (u 14-n) q ∧
-      StateSlots u work z q.input q.tables q.ll q.off q.ml ∧ Retained u work m z ∧
+      StateSlots u work z q.input q.tables q.ll q.off q.ml ∧
+      readLE z 1 (u 10+36) = 1 ∧ Retained u work m z ∧
       Link.AtPC text domain s k (6833+958) r z
 
 variable {domain : Nat → Prop} {s : Cpu} {u v t : Registers} {m z : RAM} {input : ByteArray}
@@ -50,6 +51,19 @@ private theorem Retained.loop (keep : Retained u work m z) (t : Registers) (q : 
   intro i stack spill states cursor frame flag table
   exact (statesRAM.outside _ _ _ _ _ _ _ spill (by omega)).trans
     (keep.start t i stack spill states cursor frame flag table)
+
+private theorem installed (region : Region domain u m work) (t : Registers) (q : SequenceStart) :
+    readLE (loopRAM u t z q) 1 (u 10+36) = 1 := by
+  have := region.input.top
+  have := region.frame
+  refine (read_same (other := startFlag u z) _ _ ?_).trans (read_store _ _ _ _ (by decide))
+  intro i lo hi
+  rw [loopRAM,statesRAM.outside _ _ _ _ _ _ _ (by omega) (by omega)]
+  unfold startRAM startSpills
+  split
+  · rfl
+  rw [store_outside _ _ _ _ _ (by omega),store_outside _ _ _ _ _ (by omega),
+    store_outside _ _ _ _ _ (by omega)]
 
 private theorem enter (region : Region domain u m work) (small : u 12 ≤ 131072)
     {decoded : Option (ThreeTables × ByteArray)}
@@ -74,7 +88,7 @@ private theorem enter (region : Region domain u m work) (small : u 12 ≤ 131072
       have bounds := firstStates.bounds (number input) tables tail (u := u) (z := z)
         ready.cursor.len ok
       exact ⟨bounds,rfl,Nat.le_trans ready.cursor.bound small,_,p,_,regs,
-        ready.initialSlots region ok bounds,keep.loop r _,path⟩
+        ready.initialSlots region ok bounds,installed region r _,keep.loop r _,path⟩
     next bad =>
       have fail : startExit u z = 502 := by
         unfold startExit at bad ⊢
@@ -84,15 +98,28 @@ private theorem enter (region : Region domain u m work) (small : u 12 ≤ 131072
       rw [fail] at run
       exact ⟨_,_,_,fixed,keep.start r,run⟩
 
+theorem TableCall.resume (call : TableCall u t m (base+width input) n
+      (number input) (Sequences.mode input) 6833)
+    (h : Entry domain u v m input base n) (region : Region domain u m work)
+    (lo : u 11 ≤ base) (endPtr : base + input.size = u 11+u 12) (present : width input < input.size)
+    (small : u 12 ≤ 131072) {previous : Nat → Option Zstd.Table}
+    (prior : ∀ i, i < 3 → Available u work m i (previous i)) (exec : Table.Executes parse)
+    (hit : Link.AtPC text domain s fuel 8697 t (advanced u m input base)) :
+    Link.ThroughFills text domain (Started domain u work m n (number input)
+      (readInitial (Table.withPrior parse previous) (Sequences.mode input) (suffix input)
+        (number input))) s :=
+  (call.tables h region lo endPtr present prior exec hit).map fun _ res => enter region small res
+
 theorem TableCall.start (call : TableCall u t m (base+width input) n
       (number input) (Sequences.mode input) 6833)
     (h : Entry domain u v m input base n) (region : Region domain u m work)
     (lo : u 11 ≤ base) (endPtr : base + input.size = u 11+u 12) (present : width input < input.size)
-    (small : u 12 ≤ 131072) (exec : Table.Executes parse)
+    (small : u 12 ≤ 131072) (fresh : readLE m 1 (u 10+36) = 0) (exec : Table.Executes parse)
     (hit : Link.AtPC text domain s fuel 8697 t (advanced u m input base)) :
     Link.ThroughFills text domain (Started domain u work m n (number input)
       (readInitial parse (Sequences.mode input) (suffix input) (number input))) s :=
-  (call.tables h region lo endPtr present exec hit).map fun _ res => enter region small res
+  call.resume h region lo endPtr present small (previous := fun _ => none)
+    (fun _ _ => .empty fresh) exec hit
 
 end
 

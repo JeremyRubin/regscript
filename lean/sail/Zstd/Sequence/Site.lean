@@ -4,7 +4,8 @@ import ZstdTableSymbol
 
 /-! Common call boundary for the linked sequence_table routine.
     The input structure lives in the caller's stack. The frame,
-    workspace and original input live above it. -/
+    workspace and original input live above it. Only the empty-history
+    repeat arm needs a zero availability byte. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Table
 
 open Verifier
@@ -25,7 +26,7 @@ structure Site (domain : Nat → Prop) (w : Registers) (m : RAM) (input : ByteAr
   cursor : Mapped domain 16 (w 11)
   frame : w 11+16 ≤ w 10
   header : Mapped domain 37 (w 10)
-  fresh : readLE m 1 (w 10+36) = 0
+  fresh : w 14 = 3 → readLE m 1 (w 10+36) = 0
   work : w 10+37 ≤ w 12
   table : Mapped domain (capacity (w 13)) (w 12)
   dest : w 12+capacity (w 13)+3 < 2^64

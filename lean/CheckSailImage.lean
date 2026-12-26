@@ -3501,6 +3501,23 @@ private theorem CodedSequences.outside
   rw [ready.cursors.stable i (by omega),ready.installed.mem i (by omega) (by omega) depth rows,
     (codedRAM.scratch u _).outside ready.packet.input.space i (by omega)]
 
+private theorem CodedSequences.fresh
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (h : LiteralEntry domain v m body) (space : TreeStorage domain v m) :
+    readLE d 1 (u 10+36) = 0 := by
+  have pkt := ready.packet
+  have := h.innerTop
+  have := h.top
+  have := h.dataAbove
+  have := space.above
+  have := pkt.call.sp
+  have := pkt.call.state
+  have := pkt.input.top
+  have fresh : readLE (frameRAM v a) 1 (u 10+36) = 0 := by
+    rw [pkt.call.state,noPreviousTable]
+  refine (read_same _ _ ?_).trans fresh
+  exact fun i lo hi => ready.outside i (by omega) (by omega) (by omega)
+
 theorem CodedSequences.region
     (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
     (h : LiteralEntry domain v m body) (space : TreeStorage domain v m) :
@@ -3523,14 +3540,10 @@ theorem CodedSequences.region
     exact (space.toTablesStorage.first.first h (Nat.le_trans pkt.admitted h.small) call).rom
   refine ⟨pkt.input,by omega,fun i lo hi => space.stack i (by omega) (by omega),
     ⟨rom.mapped,?_⟩,by omega,by omega,fun i lo hi => h.localStack i (by omega) (by omega),
-    ?_,?_,by omega,space.table,space.dest,by omega,by omega⟩
+    ?_,by omega,space.table,space.dest,by omega,by omega⟩
   · intro i hi
     rw [ready.outside _ (by omega) (by omega) (by omega)]
     exact rom.bytes i hi
-  · have fresh : readLE (frameRAM v a) 1 (u 10+36) = 0 := by
-      rw [pkt.call.state,noPreviousTable]
-    refine (read_same _ _ ?_).trans fresh
-    exact fun i lo hi => ready.outside i (by omega) (by omega) (by omega)
   have work : readLE (frameRAM v a) 8 (u 10) = v 10 := by
     rw [pkt.call.state,frameRAM.work h.toEntry]
   refine (read_same _ _ ?_).trans work
@@ -3771,7 +3784,7 @@ theorem CodedSequences.start
       obtain ⟨present,rfl,rfl,rfl,positive,_,_,_,_,call,go⟩ := run
       obtain ⟨lo,endPtr⟩ := ready.extent
       have tables := call.start entry (ready.region h space) lo endPtr present size
-        sequenceTable_agrees go
+        (ready.fresh h space) sequenceTable_agrees go
       simp only [Option.bind_some] at wire
       cases decoded : Zstd.seqHeader Zstd.seqOps Zstd.bitRead (sequenceBytes rest)
           (remaining ss) (v 14) Zstd.initialSeq with
@@ -3796,7 +3809,7 @@ theorem CodedSequences.start
             (by rwa [Zstd.wordRead_eq]) (input := sequenceBytes rest) (litCount := remaining ss)
             (limit := v 14) (s := st)
           apply tables.memory.bind
-          rintro back ⟨bounds,num,small,k,b,A,regs,states,keep,next⟩
+          rintro back ⟨bounds,num,small,k,b,A,regs,states,_,keep,next⟩
           rw [ctx.call.limit] at regs
           change st.count = _ at num
           have live : 0 < st.count := num.symm ▸ positive

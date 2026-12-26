@@ -44,15 +44,18 @@ theorem TableCall.tables (call : TableCall u t m (base+width input) n
       (number input) (Sequences.mode input) 6833)
     (h : Entry domain u v m input base n) (region : Region domain u m work)
     (lo : u 11 ≤ base) (endPtr : base + input.size = u 11+u 12) (present : width input < input.size)
+    {previous : Nat → Option Zstd.Table}
+    (prior : ∀ i, i < 3 → Available u work m i (previous i))
     (exec : Table.Executes parse) (hit : Link.AtPC text domain s fuel 8697 t (advanced u m input base)) :
     Link.ThroughFills text domain (fun back => TablesResult domain u m work
-      (readTables parse (Sequences.mode input) (suffix input)) back (setup u m input base n)) s := by
+      (readTables (Table.withPrior parse previous) (Sequences.mode input) (suffix input))
+      back (setup u m input base n)) s := by
   have := region.frame
   have := region.data
   have pos : u 11 + (setup u m input base n).offset = base+width input := by
     change u 11+(base+width input-u 11) = _
     omega
-  refine region.tables exec ?_ (by omega) ?_ (h.suffixCursor (by omega) lo endPtr present) hit
+  refine region.tables exec prior ?_ (by omega) ?_ (h.suffixCursor (by omega) lo endPtr present) hit
   · rw [pos]
     exact call
   rw [pos]

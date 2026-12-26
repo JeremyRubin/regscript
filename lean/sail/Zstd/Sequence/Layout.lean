@@ -43,7 +43,6 @@ structure Region (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat) 
   below : dataAddress+rodata.length ≤ sp u-320
   frame : u 2 ≤ u 10
   header : Mapped domain 37 (u 10)
-  fresh : readLE m 1 (u 10+36) = 0
   base : readLE m 8 (u 10) = work
   above : u 10+37 ≤ work
   table : Mapped domain 5120 work
@@ -109,10 +108,9 @@ theorem DirectFirst.region (ctx : DirectFirst domain v m w u t a)
   have := ctx.endPtr
   have := ctx.input.top
   refine ⟨ctx.input,ctx.layout.space.room,ctx.layout.space.stack,ctx.layout.rom,
-    by have := space.below; omega,ctx.layout.space.frame,?_,?_,?_,by omega,space.table,
+    by have := space.below; omega,ctx.layout.space.frame,?_,?_,by omega,space.table,
     space.dest,?_,?_⟩
   · exact fun i lo hi => h.localStack i (by omega) (by omega)
-  · rw [ctx.call.state]; exact Block.noPreviousTable _ _
   · rw [ctx.call.state]; exact frameRAM.work h.toEntry a
   all_goals omega
 
