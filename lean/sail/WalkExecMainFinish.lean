@@ -30,7 +30,7 @@ def MainExecution (text : List Nat) (domain : Nat → Prop) (v caller : Register
   ∀ {s m owner calls}, AtWalk text domain s v caller pc m site start owner program
     dir.routines.length addr bytes work calls (mainReader dir) [] →
     StreamCounters v m length pos → SharedDepth v m (mainReader dir) ⟨0,0⟩ →
-    readLE m 1 (v 10+72) = ordinal → ∃ a, ThroughFree text domain s v caller pc a site owner ok
+    readLE m 1 (v 10+64) = ordinal → ∃ a, ThroughFree text domain s v caller pc a site owner ok
 
 theorem toFirst.finish {ordinal : Nat}
     (first : toFirst text domain s v caller pc m site start workspace owner storage dir)
@@ -40,7 +40,7 @@ theorem toFirst.finish {ordinal : Nat}
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (data : MainData domain v m (caller 11) program dir addr bytes work calls)
     (stream : StreamCounters v m length pos)
-    (outer : readLE m 1 (v 10+72) = ordinal)
+    (outer : readLE m 1 (v 10+64) = ordinal)
     (execute : MainExecution text domain v caller pc site start program dir addr bytes work
       length pos ordinal ok) :
     Finishing text domain s v caller pc site owner ok := by
@@ -60,9 +60,9 @@ theorem MainEntry.finish
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length addr bytes.length)
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
-    (base : readLE m 8 (v 10+80) = caller 11) (stream : StreamCounters v m length pos)
+    (base : readLE m 8 (v 10+72) = caller 11) (stream : StreamCounters v m length pos)
     (execute : MainExecution text domain v caller pc site start program dir addr bytes
-      (bodyCost work cost) length pos (readLE m 1 (v 10+72)) ok) :
+      (bodyCost work cost) length pos (readLE m 1 (v 10+64)) ok) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
       FinishedPaths text domain s v caller pc a site workspace slots width dir
         (fun p => FreshMain v p (storageBytes dir) (caller 11) program.length addr bytes.length) ok := by
@@ -80,7 +80,7 @@ theorem MainEntry.finish
       (bodyCost work cost) c.toUInt32 :=
     ⟨driver, data.execFields space, prepared.budget, prepared.rom, input.wireSafe⟩
   have kept := stream.scanned input.toDequeCaller writes space
-  have outer : readLE (clearLengths a workspace) 1 (v 10+72) = readLE m 1 (v 10+72) := by
+  have outer : readLE (clearLengths a workspace) 1 (v 10+64) = readLE m 1 (v 10+64) := by
     have := input.top
     have := input.high
     have := input.machine

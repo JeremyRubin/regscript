@@ -25,7 +25,7 @@ structure PushRows (domain : Nat → Prop) (v : Registers) (m : RAM)
   plan : ReleaseDirectory.Plan 0 (residentBanks dir.banks) (storageBytes dir)
   count : banks.length = (residentBanks dir.banks).length
   limit : banks.length ≤ 64
-  table : lengths = if dir.banks = [] then workspace+2046 else 0
+  table : lengths = if dir.banks = [] then workspace+1066 else 0
   row : ∀ id bank, banks[id]? = some bank →
     ∃ b first, PushOp.Bank domain m (poolBase v+24 * id) lengths storage bank b first ∧
       (residentBanks dir.banks)[id]? = some b
@@ -36,7 +36,7 @@ theorem PushRows.nonempty (rows : PushRows domain v m workspace lengths storage 
   cases h : dir.banks <;> simp [residentBanks]
 
 theorem PushRows.side (rows : PushRows domain v m workspace lengths storage dir banks)
-    (live : lengths ≠ 0) : dir.banks = [] ∧ lengths = workspace+2046 := by
+    (live : lengths ≠ 0) : dir.banks = [] ∧ lengths = workspace+1066 := by
   have table := rows.table
   split at table
   · exact ⟨by assumption, table⟩
