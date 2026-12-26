@@ -21,22 +21,22 @@ def countRegs (op : Alu) (w : Registers) (loops : Nat) :=
   put t 17 (op.plus (w 17) (2^64-1))
 
 structure CountCode (code : List Insn) (start : Nat) : Prop where
-  count : ∀ op w, runSegment code op 8 (start+20) w =
+  count : ∀ op w, runSegment code op 8 (start+19) w =
     .read 4 (op.plus (w 12) 464) fun loops =>
       let t := countRegs op w loops
-      .write 2 (op.plus (w 10) 34) (op.half (t 17)) <|
-        if t 16 = 0 then .tail (address (start+148)) t else .tail (address (start+28)) t
-  leave : ∀ op w, runSegment code op 3 (start+148) w =
+      .write 2 (op.plus (w 13) 34) (op.half (t 17)) <|
+        if t 16 = 0 then .tail (address (start+132)) t else .tail (address (start+27)) t
+  leave : ∀ op w, runSegment code op 3 (start+132) w =
     let n := op.addWord (w 15) (2^64-1)
     let t := put w 15 n
     .write 4 (op.plus (w 12) 464) (op.low n) <|
-      if w 11 ≠ 0 then .tail (address (start+155)) t else .tail (address (start+151)) t
-  outer : ∀ op w, runSegment code op 4 (start+151) w =
+      if w 11 ≠ 0 then .tail (address (start+139)) t else .tail (address (start+135)) t
+  outer : ∀ op w, runSegment code op 4 (start+135) w =
     let flag := op.ltU 0 (w 15)
-    .write 1 (op.plus (w 18) 73) (op.byte flag) <|
-    .read 1 (op.plus (w 10) 32) fun ordinal =>
-      .write 1 (op.plus (w 18) 72) (op.byte ordinal) <|
-      .tail (address (start+155)) (put (put w 11 flag) 11 ordinal)
+    .write 1 (op.plus (w 10) 65) (op.byte flag) <|
+    .read 1 (op.plus (w 13) 32) fun ordinal =>
+      .write 1 (op.plus (w 10) 64) (op.byte ordinal) <|
+      .tail (address (start+139)) (put (put w 11 flag) 11 ordinal)
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start n left j fuel : Nat}
   {m a : RAM} {s : Cpu} {text : List Nat}
@@ -71,11 +71,11 @@ def counted (v : Registers) (n left : Nat) (m : RAM) :=
 
 theorem CountCode.step (code : CountCode (loadLinked text 0) start) (image : Link.Image text)
     (h : Caller domain v pc p len) (stack : Stack domain v) (small : n < 36)
-    (hit : Link.AtPC text domain s fuel (start+20) w (saved v m))
-    (ptr : w 12 = v 12) (addr : w 10 = v 12+12*n)
+    (hit : Link.AtPC text domain s fuel (start+19) w (saved v m))
+    (ptr : w 12 = v 12) (addr : w 13 = v 12+12*n)
     (visits : w 17 = left+1) (fits : left < 65535) (bound : j < 4)
     (loops : readLE m 4 (v 12+464) = j+1) :
-    Link.AtPC text domain s (fuel+8) (if left = 0 then start+148 else start+28)
+    Link.AtPC text domain s (fuel+8) (if left = 0 then start+132 else start+27)
       (countRegs rv w (j+1)) (counted v n left m) := by
   have := stack.room
   apply hit.then_segment image (by decide)
@@ -92,16 +92,16 @@ theorem CountCode.step (code : CountCode (loadLinked text 0) start) (image : Lin
 /-- Registers shared by the final visit and a loop back-edge. -/
 structure Loop (v : Registers) (len n j : Nat) (w : Registers) : Prop where
   keep : Restores (opened v len len) w
-  addr : w 10 = v 12+12*n
+  addr : w 13 = v 12+12*n
   mode : w 11 = v 11
   reader : w 12 = v 12
   index : w 14 = n
   loops : w 15 = j+1
-  machine : w 18 = v 10
+  machine : w 10 = v 10
 
 private theorem loop_at_count (w : Registers) (keep : Restores (opened v len len) w)
-    (addr : w 10 = v 12+12*n) (mode : w 11 = v 11) (ptr : w 12 = v 12)
-    (index : w 14 = n) (machine : w 18 = v 10)
+    (addr : w 13 = v 12+12*n) (mode : w 11 = v 11) (ptr : w 12 = v 12)
+    (index : w 14 = n) (machine : w 10 = v 10)
     (visits : w 17 = left+1) (fits : left < 65535) (bound : j < 4) :
     Loop v len n j (countRegs rv w (j+1)) := by
   have saved (op : Alu) : Restores w (countRegs op w (j+1)) := by
@@ -110,7 +110,7 @@ private theorem loop_at_count (w : Registers) (keep : Restores (opened v len len
     simp only [countRegs, put, ne, ↓reduceIte]
   have fields (op : Alu) :
       let t := countRegs op w (j+1)
-      t 10 = w 10 ∧ t 11 = w 11 ∧ t 12 = w 12 ∧ t 14 = w 14 ∧ t 18 = w 18 :=
+      t 13 = w 13 ∧ t 11 = w 11 ∧ t 12 = w 12 ∧ t 14 = w 14 ∧ t 10 = w 10 :=
     ⟨rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨a, b, c, d, e⟩ := fields rv
   exact ⟨fun i ne q => (saved rv i ne q).trans (keep i ne q), a.trans addr, b.trans mode,
@@ -123,7 +123,7 @@ theorem CountCode.enter (code : CountCode (loadLinked text 0) start)
     (count : readLE m 2 (v 12+12*n+34) = left+1) (bound : j < 4)
     (loops : readLE m 4 (v 12+464) = j+1) :
     ∃ t, Loop v len n j t ∧
-      Link.AtPC text domain s 28 (if left = 0 then start+148 else start+28)
+      Link.AtPC text domain s 27 (if left = 0 then start+132 else start+27)
         t (counted v n left m) := by
   have hit := ranges.locate.enter ranges.image ranges.push ranges.endCode entry ram h input
     stack small depth count
