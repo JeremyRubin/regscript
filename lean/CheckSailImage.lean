@@ -80,6 +80,8 @@ theorem BuilderInput.agrees (call : BuilderInput domain w m t z b)
     (away : w 12+4 ≤ src w m ∨ src w m+size w m ≤ w 12)
     (bytes : ∀ i, i < input.size → (m (src w m + i)).toNat = Zstd.byteAt input i) :
     ∃ counts table, Accounts w z (committedInput z b) counts ∧
+      Zstd.BuildFse.Valid (log w m) counts.toList ∧
+      Zstd.buildFse (log w m) counts.toList = some table ∧
       Zstd.BuildFse.invoke (log w m) counts.toList initial = some table ∧
       readFse bitRead input (w 13) (w 14) =
         some (table,input.extract (input.size - z 9) input.size) := by
@@ -93,7 +95,7 @@ theorem BuilderInput.agrees (call : BuilderInput domain w m t z b)
   have := call.state.consumed
   have := call.state.endPtr
   have present : 4 ≤ input.size*8 := by omega
-  refine ⟨counts,table,call.committed acc,actual,?_⟩
+  refine ⟨counts,table,call.committed acc,normalized,spec,actual,?_⟩
   simp [readFse,Zstd.readFseWith,Zstd.forward,guard,present,← first,valid,
     ZstdFse.size,decoded,spec]
 
@@ -144,7 +146,9 @@ def ReaderResult (domain : Nat → Prop) (w : Registers) (m : RAM) (fuel pc : Na
     | none => ∃ b, Returned domain back n pc w b 0 ∧
         ∀ i, w 10 ≤ i → i < w 10+16 → b i = m i
     | some (table,rest) => ∃ t z b counts, BuilderInput domain w m t z b ∧
-        Accounts w z (committedInput z b) counts ∧
+        log w m ≤ w 13 ∧ Accounts w z (committedInput z b) counts ∧
+        Zstd.BuildFse.Valid (log w m) counts.toList ∧
+        Zstd.buildFse (log w m) counts.toList = some table ∧
         Zstd.BuildFse.invoke (log w m) counts.toList initial = some table ∧
         rest = input.extract (input.size - z 9) input.size ∧
         Link.AtPC text domain back n 9204 (buildRegs z 9011) (committedInput z b)
@@ -154,7 +158,7 @@ def ReaderResult (domain : Nat → Prop) (w : Registers) (m : RAM) (fuel pc : Na
     memset continuation ranges over every ABI-compliant host return.
     The result specifies the call to build_fse, including its expected
     table, without assuming that its machine instructions produce it. -/
-theorem read_fse_agrees (h : ReaderInput domain w m)
+theorem read_fse_to_builder (h : ReaderInput domain w m)
     (hit : Link.AtPC text domain s fuel 9011 w m) (link : w 1 = address pc)
     (nonnull : size w m ≠ 0 → src w m ≠ 0) (len : size w m = input.size)
     (bytes : ∀ i, i < input.size → (m (src w m + i)).toNat = Zstd.byteAt input i)
@@ -188,9 +192,43 @@ theorem read_fse_agrees (h : ReaderInput domain w m)
       have outside : i < sp w+14 ∨ sp w+120 ≤ i := by omega
       rw [keep i outside,initRAM.keep w m i outside (by omega)]
       exact saved.outside h.frame i (.inr (by omega))
-    obtain ⟨counts,table,acc,build,read⟩ := call.agrees h valid room len away bytes
+    obtain ⟨counts,table,acc,normalized,spec,build,read⟩ := call.agrees h valid room len away bytes
     rw [read]
-    exact ⟨n,by omega,t,z,b,counts,call,acc,build,rfl,atBuilder⟩
+    exact ⟨n,by omega,t,z,b,counts,call,valid,acc,normalized,spec,build,rfl,atBuilder⟩
+
+def ReaderReturn (domain : Nat → Prop) (w : Registers) (m : RAM) (pc : Nat)
+    (input : ByteArray) (decoded : Option (Zstd.Table × ByteArray)) (back : Cpu) : Prop :=
+  match decoded with
+  | none => ∃ n b, Returned domain back n pc w b 0 ∧
+      ∀ i, w 10 ≤ i → i < w 10+16 → b i = m i
+  | some (table,rest) => ∃ left, rest = input.extract (input.size-left) input.size ∧
+      Success domain back pc w m table left
+
+/-- End-to-end comparison of read_fse including its linked build_fse
+    call. The table is read back from RAM at the caller's address.
+    No initial table bytes or host-clobbered registers are prescribed. -/
+theorem read_fse_agrees (h : ReaderInput domain w m) (space : Storage domain w m)
+    (hit : Link.AtPC text domain s fuel 9011 w m) (link : w 1 = address pc)
+    (nonnull : size w m ≠ 0 → src w m ≠ 0) (len : size w m = input.size)
+    (bytes : ∀ i, i < input.size → (m (src w m + i)).toNat = Zstd.byteAt input i)
+    (room : 2^w 13 ≤ initial.size) :
+    let decoded := Zstd.wireReadFse bitRead input (w 13) (w 14)
+    Zstd.Header.Fse.invoke input (w 13) (w 14) initial = some decoded ∧
+      Link.ThroughFills text domain (ReaderReturn domain w m pc input decoded) s := by
+  obtain ⟨source,run⟩ := read_fse_to_builder h hit link nonnull len bytes
+    space.away space.separate room
+  refine ⟨source,run.map ?_⟩
+  rintro back ⟨n,_,out⟩
+  unfold ReaderReturn
+  cases eq : Zstd.wireReadFse bitRead input (w 13) (w 14) with
+  | none =>
+    rw [eq] at out
+    exact ⟨n,out⟩
+  | some pair =>
+    obtain ⟨table,rest⟩ := pair
+    rw [eq] at out
+    obtain ⟨t,z,b,counts,call,limit,acc,valid,spec,_,tail,build⟩ := out
+    exact ⟨z 9,tail,call.finish h space link limit valid acc spec build⟩
 
 end
 
