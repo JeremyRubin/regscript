@@ -37,18 +37,24 @@ theorem DirectFirst.returnBytes (ctx : DirectFirst domain v m w u t a)
   exact (stable i (.inr (by omega)) (.inr (by omega)) (.inr (by omega)) (.inl (by omega))).trans
     ((Block.tableRAM.scratch u (frameRAM v a)).outside ctx.input.space i (.inr (by omega)))
 
+theorem DirectFirst.unwindZero (ctx : DirectFirst domain v m w u t a)
+    (h : DirectEntry domain v) (link : v 1 = address pc) (fixed : Block.Fixed u r)
+    (mem : ReturnBytes v u (frameRAM v a) z)
+    (zero : r 11 = 0) (hit : Link.AtPC text domain s fuel (6833+503) r z) : DirectFailure domain v pc s := by
+  obtain ⟨b,same,status,back⟩ := zstd_block_return.finish verifier_image ctx.input.toStack
+    ctx.call.link hit fixed (by rw [zero]; decide) mem.spills
+  obtain ⟨out,kept,result,done⟩ :=
+    zstdAfterBlock h link ctx.args ctx.frame ctx.call same mem.outer back
+  rw [zero] at status
+  rw [blockResult,if_pos status] at result
+  exact ⟨_,out,z,kept,result,done⟩
+
 theorem DirectFirst.unwind (ctx : DirectFirst domain v m w u t a)
     (h : DirectEntry domain v) (link : v 1 = address pc) (fixed : Block.Fixed u r)
     (mem : ReturnBytes v u (frameRAM v a) z)
     (hit : Link.AtPC text domain s fuel (6833+502) r z) : DirectFailure domain v pc s := by
   have pop := hit.then_tail verifier_image (by decide) (zstd_block_return.reject _ _)
-  obtain ⟨b,same,status,back⟩ := zstd_block_return.finish verifier_image ctx.input.toStack
-    ctx.call.link pop (fixed.keep (Preserved.put_reg _ 11 _ rfl)) (show 0 < 2^64 by decide) mem.spills
-  obtain ⟨out,kept,result,done⟩ :=
-    zstdAfterBlock h link ctx.args ctx.frame ctx.call same mem.outer back
-  change b 10 = 0 at status
-  rw [blockResult,if_pos status] at result
-  exact ⟨_,out,z,kept,result,done⟩
+  exact ctx.unwindZero h link (fixed.keep (Preserved.put_reg _ 11 _ rfl)) mem rfl pop
 
 theorem DirectFirst.tableFailure (ctx : DirectFirst domain v m w u t a)
     (h : DirectEntry domain v) (link : v 1 = address pc) (above : v 2 ≤ v 10)
