@@ -42,19 +42,19 @@ end DigitsBits
 
 open DigitsBits in
 structure DigitsBits (code : List Insn) (start : Nat) : Prop where
-  read : ∀ op w, runSegment code op 6 (start+409) w =
+  read : ∀ op w, runSegment code op 6 (start+320) w =
     .read 1 (op.plus (atByte op w 7) 0) fun val =>
       let t := loaded op w val
-      if t 28 < w 11 then .tail (address (start+397)) t else .tail (address (start+415)) t
-  one : ∀ op w, runSegment code op 3 (start+415) w =
-    .tail (address (start+403)) (single op w)
-  two : ∀ op w, runSegment code op 6 (start+397) w =
+      if t 28 < w 11 then .tail (address (start+308)) t else .tail (address (start+326)) t
+  one : ∀ op w, runSegment code op 3 (start+326) w =
+    .tail (address (start+314)) (single op w)
+  two : ∀ op w, runSegment code op 6 (start+308) w =
     .read 1 (op.plus (w 7) 1) fun val =>
-      .tail (address (start+403)) (spanning op w val)
-  store : ∀ op w, runSegment code op 6 (start+403) w =
+      .tail (address (start+314)) (spanning op w val)
+  store : ∀ op w, runSegment code op 6 (start+314) w =
     .write 1 (op.plus (w 14) 0) (op.byte (op.mask (w 6) (w 16))) (
       let t := advance op w
-      if t 14 = w 15 then .tail (address (start+618)) t else .tail (address (start+409)) t)
+      if t 14 = w 15 then .tail (address (start+489)) t else .tail (address (start+320)) t)
 
 namespace DigitsBits
 
