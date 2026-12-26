@@ -23,9 +23,9 @@ structure Layout (code : List Insn) (policy : Nat) : Prop where
   push : ∀ op v, runSegment code op 7 policy v =
     let f := op.plus (v 2) (2^64-624)
     Spill.save op v f (.tail (address (policy+7)) (put v 2 f)) slots
-  fail : ∀ op w, runSegment code op 1 (policy+987) w =
-    .tail (address (policy+988)) (put w 10 (op.plus 0 0))
-  pop : Link.Epilogue code (policy+988) 624 slots
+  fail : ∀ op w, runSegment code op 1 (policy+854) w =
+    .tail (address (policy+855)) (put w 10 (op.plus 0 0))
+  pop : Link.Epilogue code (policy+855) 624 slots
 
 structure Stack (domain : Nat → Prop) (v : Registers) (pc : Nat) : Prop where
   fits : ∀ i, v i < 2^64
@@ -90,7 +90,7 @@ theorem Frame.keep (h : Frame domain v w pc m) (regs : Preserved w t)
   exact (read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans (h.stored x mem)
 
 theorem Frame.finish (h : Frame domain v w pc m) (code : Layout (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+988) w m) :
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+855) w m) :
     ∃ t, Preserved v t ∧ t 10 = w 10 ∧ Link.AtPC text domain s (fuel+8) pc t m := by
   refine code.pop.run image hit (by rw [h.sp, h.stack.top]) (h.stack.fits 2) h.stack.link
     (by decide) (by decide) (by decide) h.fixed ?_
@@ -98,6 +98,10 @@ theorem Frame.finish (h : Frame domain v w pc m) (code : Layout (loadLinked text
   have bounds := slots.inside x member
   rw [h.sp]
   exact ⟨bounds.2, fun k lo hi => h.stack.mapped k (by omega) (by omega), h.stored x member⟩
+
+def Answer (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers) (pc : Nat)
+    (m : RAM) (ok : Bool) :=
+  ∃ fuel t, Preserved v t ∧ t 10 = ok.toNat ∧ Link.AtPC text domain s fuel pc t m
 
 end
 

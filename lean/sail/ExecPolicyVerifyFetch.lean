@@ -22,15 +22,15 @@ variable {work : Work} {n : Nat}
 structure VerifyCall (domain : Nat → Prop) (v t : Registers) (pc policy : Nat)
     (sel : UInt8) (m : RAM) : Prop where
   active : Active domain v t pc m
-  args : SourceOp.Args t (policy+212) sel
+  args : SourceOp.Args t (policy+145) sel
   machine : t 10 = v 10
   out : t 12 = base v+16
 
 theorem VerifyCode.fetch (code : VerifyCode (loadLinked text 0) policy operand)
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+207) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+140) w m)
     (active : Active domain v w pc m)
-    (room : v 10+360 ≤ 2^64) (above : v 2 ≤ v 11)
+    (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (sel::bs)) :
     let a := OperandReader.advance (v 11) len (sel::bs) 1 m
@@ -38,7 +38,7 @@ theorem VerifyCode.fetch (code : VerifyCode (loadLinked text 0) policy operand)
       Link.AtPC text domain s (fuel+5+3+5+2) source t a := by
   have setup := code.setup rv w
   rw [Replay.direct_call code.call] at setup
-  let args := put (verifyArgs rv w) 1 (address (policy+212))
+  let args := put (verifyArgs rv w) 1 (address (policy+145))
   have start : Link.AtPC text domain s (fuel+5) operand args m :=
     hit.then_tail image (by decide) setup
   have := active.stack.top
