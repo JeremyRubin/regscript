@@ -1,7 +1,6 @@
 import WalkTruthFetch
 
-/-! Finish enter_branch through its saved link and the walk_step
-  epilogue. Only a successful result pushes the control depth. -/
+/-! Only a valid source and condition push the control depth. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Conditional
 
 noncomputable section
@@ -30,50 +29,26 @@ theorem BranchReply.before (run : BranchReply text domain s v pc a n len pos mid
   obtain ⟨z, keep, cursor, result⟩ := run
   exact ⟨z, keep.trans same, cursor, result⟩
 
-theorem Reader.rejectCondition (r : Reader text start byte compact)
-    (hit : Link.AtPC text domain s fuel (start+602) w a)
-    (live : Nested layout domain v pc u m w a) (h : Caller domain v pc p len)
-    (back : u 1 = address (start+264)) :
-    Invalid text domain s v pc a := by
-  have fail := hit.then_tail r.exit_.image (by decide) (r.enter.fail rv w)
-  obtain ⟨_, t, _, frame, zero, ret⟩ :=
-    (live.write 10 _ (by decide)).finish h r.exit_.image r.enter.pop fail back
-  change t 10 = 0 at zero
-  have test := r.entry.test t
-  rw [if_pos zero] at test
-  have reject := r.exit_.packed (ret.then_tail r.exit_.image (by decide) test) frame
-  rw [zero] at reject
-  exact reject
-
 theorem Evaluated.exit
-    (result : Evaluated text domain s v pc u m start n pos mid stop answer)
+    (result : Evaluated text domain s v pc m start n pos mid stop answer)
     (r : Reader text start byte compact) (code : TruthCode (loadLinked text 0) start source)
     (h : Caller domain v pc p len) (stack : Stack domain v)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (small : n < 36) (fits : len < 2^32) (within : stop ≤ len)
-    (back : u 1 = address (start+264)) (saved : u 8 = v 12)
     (limit : readLE m 8 (v 12+8) = len) (depth : readLE m 4 (v 12+460) = n) :
     BranchReply text domain s v pc m n len pos mid stop answer := by
-  obtain ⟨a, w, live, cursor, fields, decision⟩ := result
-  refine ⟨a, live.same, cursor, ?_⟩
+  obtain ⟨a, w, live, same, cursor, fields, decision⟩ := result
+  refine ⟨a, same, cursor, ?_⟩
   cases answer with
   | none =>
     obtain ⟨_, t, held, failed⟩ := decision
-    exact r.rejectCondition failed (live.resume held.saved) h back
+    have frame := live.keep (t := t) (a := a) (fun i _ q => held i q) (fun _ _ _ => rfl)
+    have back := failed.then_tail r.exit_.image (by decide) (r.prefix_.full rv t)
+    exact r.exit_.packed back (frame.write 10 _ (by decide))
   | some yes =>
-    have size : readLE a 8 (v 12+8) = len :=
-      (read_same _ _ (fun k lo hi => live.same k (by omega) (by omega))).trans limit
-    obtain ⟨_, _, written, ok, done⟩ := code.arm r.exit_.image decision live h apart
-      (fields (by simp)) stack small fits within size
-    obtain ⟨_, t, abi, frame, value, ret⟩ :=
-      written.finish h r.exit_.image r.enter.pop done back
-    have test := r.entry.test t
-    rw [if_neg (by rw [value, ok]; decide)] at test
-    have next := ret.then_tail r.exit_.image (by decide) test
-    apply r.push h next frame stack ((abi 8 rfl).trans saved) small
-    refine (read_same _ _ ?_).trans depth
-    intro i lo hi
-    exact (branchRAM.keep small (by omega)).trans (live.same i (by omega) (by omega))
+    exact code.arm r decision live h fields stack small fits within
+      ((read_same _ _ (fun i lo hi => same i (by omega) (by omega))).trans limit)
+      ((read_same _ _ (fun i lo hi => same i (by omega) (by omega))).trans depth)
 
 end
 
