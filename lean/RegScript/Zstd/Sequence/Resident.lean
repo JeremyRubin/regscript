@@ -25,7 +25,7 @@ variable {input : ByteArray} {tables : Tables} {states : States}
   {left n room count window used : Nat} {recent : Recent} {lit out : Bytes}
   {steps acc : List ZstdBounds.Sequence} {state : SeqState}
 
-private theorem loopLength
+theorem loopLength
     (ok : seqLoop seqOps bitRead input tables states left n room recent acc count =
       some (steps,state)) : steps.length = acc.length + count := by
   induction count generalizing states left n room recent acc with
@@ -40,7 +40,7 @@ private theorem loopLength
     rw [List.length_cons] at len
     omega
 
-private theorem loopAcc (acc : List ZstdBounds.Sequence) :
+theorem loopAcc (acc : List ZstdBounds.Sequence) :
     seqLoop seqOps bitRead input tables states left n room recent acc count =
       (seqLoop seqOps bitRead input tables states left n room recent [] count).map
         (fun (steps,final) => (acc.reverse ++ steps,final)) := by
