@@ -491,20 +491,26 @@ machine addresses apply only to that link. Use the pinned tree to run
   spans. These results assume mapped input and output above the stack.
   For raw or RLE literals with a nonzero sequence marker, the
   [header proof](sail/ZstdSequenceRun.lean) covers count decoding,
-  capacity, mode validation and the first literal-length table call.
-  [`zstdDirectLiteralLengths`](CheckSailImage.lean) starts at the
-  public entry with a canonical size prefix and a complete literal
-  section. For any suffix it checks early rejection or the first
-  [sequence table request](RegScript/ZstdSequences.lean) in all four
-  modes. The [storage conditions](sail/Zstd/Build/DirectStorage.lean)
-  cover the workspace, deeper stack and linked constants. Failure
-  returns false through the enclosing frames. On success the
-  [postcondition](sail/Zstd/Build/Direct.lean) gives the exact table
-  and cursor at the offset table setup. Continuing through a whole
-  block still requires an [ABI-preserving return](sail/ZstdAfterBlock.lean)
-  with intact live frame bytes.
-  The offset and match-length table calls, general sequence execution,
-  Huffman, P2 and full linked decoder execution remain open.
+  capacity and mode validation. [`zstdDirectSequenceHeader`](CheckSailImage.lean)
+  compares the public direct decoder with [`seqHeader`](RegScript/ZstdSequences.lean)
+  after checking the compressed payload bound. It assumes a canonical
+  size prefix, a complete raw or repeated literal section and a nonzero
+  first sequence-count byte. All following bytes are arbitrary. On this
+  path the decoder starts with no prior tables. The
+  [storage conditions](sail/Zstd/Sequence/Layout.lean) include all
+  three table regions, deeper stack space and the linked constants.
+  [Rejection](sail/Zstd/Sequence/Failure.lean) returns false through
+  the enclosing frames. [Success](sail/Zstd/Sequence/Header.lean)
+  reaches the first offset-symbol lookup with the reference input,
+  tables, indices, remaining bits and sequence count. The
+  [initial index proof](sail/Zstd/Sequence/Initial.lean) checks the
+  loads and shifts against the individual bit reads. The execution
+  proof uses the external fill contract for initialization.
+  For the first sequence the [offset guard](sail/Zstd/Sequence/OffsetReject.lean)
+  and [extra bit budget](sail/Zstd/Sequence/Widths.lean) also cover
+  rejection, given the corresponding reference table entries.
+  The general sequence loop, Huffman decoding, P2 and the full
+  linked decoder remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
   reads. [Embedding](sail/VerifierLeaf.lean) checks all four bodies

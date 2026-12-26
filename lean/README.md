@@ -201,6 +201,9 @@ connects the [header reader](RegScript/Zstd/Header/Table.lean) to the
 [table builder](RegScript/Zstd/Build/Table.lean) on success and
 explains when the caller can use the result. The [linked FSE proof](sail/README.md#what-does-the-linked-fse-proof-cover)
 checks both outcomes in Sail, including the table bytes in memory.
+The [linked sequence header](CheckSailImage.lean) follows the public
+direct decoder through all three tables and the initial bit reads
+for blocks with raw or repeated literals and a nonzero count byte.
 For table safety on rejected streams, start with
 [`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean)
 and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialized-table).

@@ -437,31 +437,59 @@ from the decoder entry for the [corresponding wire bytes](ZstdSequenceWire.lean)
 A valid header supplies the [arguments](ZstdSequenceModes.lean) of the
 first literal-length table call.
 
-[`zstdDirectLiteralLengths`](../CheckSailImage.lean) starts at the public
+[`zstdDirectSequenceHeader`](../CheckSailImage.lean) starts at the public
 decoder entry for a direct block with a canonical size prefix, a complete
 raw or repeated literal section and a nonzero first sequence-count byte.
 The [remaining bytes](Zstd/Build/DirectInput.lean) are arbitrary. The proof
-checks the payload size and sequence header, then compares the first
-[`seqTable`](../RegScript/ZstdSequences.lean) request with linked execution.
-Failure returns zero to the public caller. Success means the table is
-ready and execution has reached the offset table setup at word 6999.
-The [result](Zstd/Build/Direct.lean) identifies the rows in the original
-workspace and the exact cursor into the original input.
+checks the payload bound, then compares the linked execution with
+[`seqHeader`](../RegScript/ZstdSequences.lean) on the original sequence
+bytes and a fresh history. It removes the proof fields from the three
+tables and retains every row, the indices, count, remaining bits and
+input slice.
 
-The [storage assumptions](Zstd/Build/DirectStorage.lean) include a mapped
-2,048-byte table above the stack and separate from the input, linked
-constants below the stack, and 1,168 mapped bytes below the inner
-decoder frame for the block, reader and builder together.
+Failure returns zero to the public caller. The [unwind proof](Zstd/Sequence/Failure.lean)
+uses the preserved spill slots and live bytes in the two outer frames.
+A rejected stream may already have changed the input cursor, table rows,
+logs or `have_sequences` flag. Success reaches word 7791, the first
+offset-symbol lookup in the sequence loop.
 
-| Mode | What the proof establishes |
+The [storage assumptions](Zstd/Sequence/Layout.lean) reserve 5,120 bytes
+above the stack, separate from the input. The three tables use 2,048,
+1,024 and 2,048 bytes respectively. The linked constants sit below
+the stack. The block, reader and builder together require 1,168 mapped
+bytes below the inner decoder frame. The narrower
+[`zstdDirectLiteralLengths`](../CheckSailImage.lean) proof needs only the
+first 2,048 bytes of table storage and stops at word 6999.
+
+| Mode | What the proof checks for each alphabet |
 | --- | --- |
-| Predefined | [Check the signed constants](Zstd/Build/DefaultData.lean), build the literal-length table and [resume the block](Zstd/Build/Default.lean). |
-| Single symbol | [Reject a missing or out-of-range symbol](Zstd/Build/DirectSymbol.lean), or consume one byte and install a single row for a symbol below 36. |
-| Compressed | [Read the distribution and build the table](../CheckSailImage.lean). Rejection unwinds the block. Success resumes it with the remaining input. |
-| Repeat | [Reject reuse](Zstd/Build/DirectModes.lean) because a fresh direct invocation has no previous table. |
+| Predefined | [Load the signed frequencies](Zstd/Sequence/Predefined.lean) and build the default table without consuming a byte. |
+| Single symbol | [Reject a missing or out-of-range symbol](Zstd/Sequence/Symbol.lean), or consume one byte and install one row. The alphabet sizes are 36, 32 and 53. |
+| Compressed | [Read the distribution](Zstd/Sequence/Compressed.lean) and build the table with a maximum log of 9, 8 or 9. |
+| Repeat | [Reject reuse](Zstd/Sequence/Symbol.lean) because the fresh decoder has no previous table. |
 
-The offset and match-length table calls, general sequence execution,
-Huffman decoding, P2 and full linked decoder execution remain open.
+[All three calls](Zstd/Sequence/Tables.lean) advance the same cursor.
+The [row proof](Zstd/Sequence/Rows.lean) shows why later writes cannot
+overwrite earlier tables. The [marker check](Zstd/Sequence/Start.lean)
+requires a nonzero last byte and enough bits below its high bit for all
+three indices. The [reverse reader](Zstd/Sequence/Look.lean) loads at
+most eight bytes from the live prefix. A marker-only stream can supply
+three zero-width fields. The [initial state proof](Zstd/Sequence/Initial.lean)
+checks the indices in literal-length, offset and match-length order
+against the individual bit reads.
+
+At loop entry, the [saved words](Zstd/Sequence/Stores.lean) identify
+the three indices, table pointers, input and recent-offset pointer.
+An [offset symbol above 17](Zstd/Sequence/OffsetReject.lean) returns
+zero before another refill. Otherwise the [refill](Zstd/Sequence/Refill.lean)
+takes at most 52 instructions. The [width guard](Zstd/Sequence/Widths.lean)
+uses the [linked code lengths](Zstd/Sequence/LengthWidths.lean) to
+check a request of at most 49 bits. Given the selected rows and
+in-range length symbols, a short first request returns zero. The
+success path reaches word 7865 before extracting those fields.
+
+The general sequence loop, Huffman decoding, P2 and full linked
+decoder execution remain open.
 
 ### What does the linked FSE proof cover?
 
