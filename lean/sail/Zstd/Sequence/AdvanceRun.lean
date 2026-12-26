@@ -48,18 +48,19 @@ private theorem advanceNext.values (op : Alu) (w : Registers) (left : Nat) :
   simp at free
   simp only [advanceNext,put,free,↓reduceIte]
 
-private theorem AdvanceCode.resume (code : AdvanceCode (loadLinked text 0) 6833 8769)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (6833+954) w m)
+/-- A page callback may return directly to this instruction without
+    an intervening linked step, so expose the countdown segment. -/
+theorem AdvanceCode.resume (code : AdvanceCode (loadLinked text 0) 6833 8769)
     (more : w 26 = remaining) (space : w 27 = room) (len : w 21 = length)
     (stack : w 2+40 < 2^64) (slot : Mapped domain 8 (w 2+40))
     (spill : readLE m 8 (w 2+40) = left) (enough : length ≤ room) (low : room < 2^31) :
     ∃ r, r 31 = left ∧ r 27 = room-length ∧ r 15 = 63 ∧
       (∀ i, i ∉ [15,27,31] → r i = w i) ∧
-      Link.AtPC text domain s (fuel+4) (if remaining = 0 then 6833+1480 else 6833+958) r m := by
+      Link.Reaches domain (runSegment (loadLinked text 0) rv 4 (6833+954) w) m
+        ⟨address (if remaining = 0 then 6833+1480 else 6833+958),r,m⟩ := by
   obtain ⟨cursor,budget,limit,keep⟩ := advanceNext.values rv w left
   rw [space,len,wordDifference enough low] at budget
   refine ⟨_,cursor,budget,limit,keep,?_⟩
-  apply hit.then_segment image (by decide)
   rw [code.next,show rv.plus (w 2) 40 = w 2+40 from Nat.mod_eq_of_lt stack]
   refine Link.Reaches.load slot spill ?_
   dsimp only
@@ -84,8 +85,9 @@ theorem AdvanceCode.run (code : AdvanceCode (loadLinked text 0) 6833 8769)
   have read : readLE (storeLE m 4 (w 8+8) (pos+count)) 8 (w 2+40) = left :=
     (read_same _ _ (fun i lo hi => store_outside _ _ _ _ _ (by omega))).trans spill
   obtain ⟨r,cursor,budget,limit,same,done⟩ :=
-    code.resume image back more space len stack slot read enough low
-  refine ⟨r,cursor,budget,limit,?_,done⟩
+    code.resume (w := advanceRegs rv (put w 1 (address (6833+954))) pos 0)
+      more space len stack slot read enough low
+  refine ⟨r,cursor,budget,limit,?_,back.then_segment image (k := 4) (by decide) done⟩
   intro i free
   simp at free
   rw [same i (by simp; omega)]
