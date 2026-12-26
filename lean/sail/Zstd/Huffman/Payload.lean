@@ -106,7 +106,7 @@ theorem CodedFrame.packed (ctx : CodedFrame domain v m w u a body)
       simp [Block.slots] at free
       simp
       omega
-    exact ctx.reject h link safe scratch fail
+    exact ctx.reject h link safe (ctx.callers h scratch) fail
   next enough =>
   rw [if_neg enough]
   obtain ⟨j,state,_,_,atLoop⟩ := done

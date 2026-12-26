@@ -57,7 +57,7 @@ theorem CodedFrame.sizes (ctx : CodedFrame domain v m w u a body)
   · next bad =>
     rw [if_pos bad]
     obtain ⟨r,fixed,fail⟩ := checked
-    exact ctx.reject h link fixed (Block.codedCountRAM.scratch _ _) fail
+    exact ctx.reject h link fixed (ctx.callers h (Block.codedCountRAM.scratch _ _)) fail
   next good =>
   rw [if_neg good]
   obtain ⟨r,sizes,next⟩ := checked
@@ -71,7 +71,7 @@ theorem CodedFrame.sizes (ctx : CodedFrame domain v m w u a body)
     (by rw [sizes.state]; exact fun i lo hi => mapped i (by omega) (by omega))
     (by rw [sizes.state]; exact zero)
   exact ctx.returnZero h link (sizes.toFixed.keep (Preserved.put_reg _ 11 _ rfl))
-    scratch rfl pop
+    (ctx.callers h scratch) rfl pop
 
 theorem zstdDirectReuse {first : Byte} {tail : List Byte}
     (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)

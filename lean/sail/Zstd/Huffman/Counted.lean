@@ -58,27 +58,22 @@ theorem Histogram.Base.fixed (base : Histogram.Base t r) (prev : Fixed u t) : Fi
   simp
   omega
 
-theorem Histogram.Stable.scratch (stable : Histogram.Stable t a z)
-    (fixed : Fixed u t) (prev : Scratch u m a) : Scratch u m z := by
-  have := fixed.stack
-  intro i away
-  exact (stable i (by omega)).trans (prev i away)
-
 end Block
 
 open Classical in
 theorem CodedFrame.counted (ctx : CodedFrame domain v m w u a body)
     (h : DirectEntry domain v) (link : v 1 = address pc)
-    (fixed : Block.Fixed u t) (scratch : Block.Scratch u (frameRAM v a) z)
+    (fixed : Block.Fixed u t) (callers : Block.Callers v u (frameRAM v a) z)
     (result : Block.Histogram.Result text domain s 6833 t z ws) :
     if Block.Histogram.valid ws then
       ∃ r b k, Block.Histogram.Base t r ∧ Block.Histogram.Bins t z b ws ∧
-        r 16 = Block.Histogram.sum ws ∧ Block.Fixed u r ∧ Block.Scratch u (frameRAM v a) b ∧
+        r 16 = Block.Histogram.sum ws ∧ Block.Fixed u r ∧ Block.Callers v u (frameRAM v a) b ∧
         Link.AtPC text domain s k (6833+339) r b
     else DirectFailure domain v pc s := by
   obtain ⟨k,r,b,base,stable,checked⟩ := result
   have kept := base.fixed fixed
-  have unchanged := stable.scratch fixed scratch
+  have unchanged := ctx.keep h callers
+    (z := b) (fun i lo => stable i (.inr (by have := fixed.stack; omega)))
   split
   · next ok =>
     rw [if_pos ok] at checked

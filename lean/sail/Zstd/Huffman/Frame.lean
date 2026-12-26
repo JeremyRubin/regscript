@@ -36,31 +36,54 @@ theorem CodedFrame.zero (ctx : CodedFrame domain v m w u a body) :
   intro i lo hi
   rw [frameRAM,store_outside _ _ _ _ _ (by omega),store_outside _ _ _ _ _ (by omega)]
 
+/-- A nested call may write below the block stack. Only the saved
+    registers and live bytes of the outer decoder are needed to return. -/
+structure Block.Callers (v u : Registers) (m z : RAM) : Prop where
+  saved : ∀ i, Block.sp u+744 ≤ i → i < u 2 → z i = Block.saved u m i
+  outer : ∀ i, live v i → z i = m i
+
+theorem CodedFrame.callers (ctx : CodedFrame domain v m w u a body)
+    (h : DirectEntry domain v) (scratch : Block.Scratch u (frameRAM v a) z) :
+    Block.Callers v u (frameRAM v a) z := by
+  refine ⟨fun i lo _ => scratch i (.inr lo),?_⟩
+  intro i used
+  have := h.innerTop
+  have := ctx.call.sp
+  unfold live at used
+  exact scratch.outside ctx.input.space i (.inr (by omega))
+
+theorem CodedFrame.keep {b : RAM} (ctx : CodedFrame domain v m w u a body)
+    (h : DirectEntry domain v) (before : Block.Callers v u (frameRAM v a) b)
+    (keep : ∀ i, Block.sp u+744 ≤ i → z i = b i) :
+    Block.Callers v u (frameRAM v a) z := by
+  refine ⟨fun i lo hi => (keep i lo).trans (before.saved i lo hi),?_⟩
+  intro i liveByte
+  have := ctx.input.top
+  have := ctx.call.sp
+  have := h.innerTop
+  unfold live at liveByte
+  exact (keep i (by omega)).trans (before.outer i liveByte)
+
 theorem CodedFrame.returnZero (ctx : CodedFrame domain v m w u a body)
     (h : DirectEntry domain v) (link : v 1 = address pc)
-    (fixed : Block.Fixed u r) (scratch : Block.Scratch u (frameRAM v a) z)
+    (fixed : Block.Fixed u r) (callers : Block.Callers v u (frameRAM v a) z)
     (zero : r 11 = 0) (hit : Link.AtPC text domain s fuel (6833+503) r z) :
     DirectFailure domain v pc s := by
   obtain ⟨b,same,status,back⟩ := zstd_block_return.finish verifier_image ctx.input.toStack
-    ctx.call.link hit fixed (by rw [zero]; decide) (fun i lo _ => scratch i (.inr lo))
-  have keep (i : Nat) (used : live v i) : z i = frameRAM v a i := by
-    have := h.innerTop
-    have := ctx.call.sp
-    unfold live at used
-    exact scratch.outside ctx.input.space i (.inr (by omega))
+    ctx.call.link hit fixed (by rw [zero]; decide) callers.saved
   obtain ⟨out,kept,result,done⟩ :=
-    zstdAfterBlock h link ctx.args ctx.frame ctx.call same keep back
+    zstdAfterBlock h link ctx.args ctx.frame ctx.call same callers.outer back
   rw [zero] at status
   rw [blockResult,if_pos status] at result
   exact ⟨_,out,z,kept,result,done⟩
 
 theorem CodedFrame.reject (ctx : CodedFrame domain v m w u a body)
     (h : DirectEntry domain v) (link : v 1 = address pc)
-    (fixed : Block.Fixed u r) (scratch : Block.Scratch u (frameRAM v a) z)
+    (fixed : Block.Fixed u r) (callers : Block.Callers v u (frameRAM v a) z)
     (hit : Link.AtPC text domain s fuel (6833+502) r z) :
     DirectFailure domain v pc s := by
   have pop := hit.then_tail verifier_image (by decide) (zstd_block_return.reject _ _)
-  exact ctx.returnZero h link (fixed.keep (Preserved.put_reg _ 11 _ rfl)) scratch rfl pop
+  exact ctx.returnZero h link (fixed.keep (Preserved.put_reg _ 11 _ rfl)) callers rfl pop
 
 theorem CodedFrame.first {b : Byte} {tail : List Byte}
     (ctx : CodedFrame domain v m w u a (b::tail)) :
