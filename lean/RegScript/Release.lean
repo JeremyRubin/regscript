@@ -36,7 +36,7 @@ import RegScript.Deque
 import RegScript.RoutineDepth
 import RegScript.ZstdABI
 import RegScript.Zstd.Sequence.Blocks
-import RegScript.Zstd.Sequence.Resident
+import RegScript.Zstd.Sequence.Wire
 import RegScript.Zstd.Prefix.Size
 import RegScript.Zstd.Header.Table
 import RegScript.Zstd.Build.Defaults
