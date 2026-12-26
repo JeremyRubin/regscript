@@ -116,7 +116,7 @@ def FirstReturn (domain : Nat → Prop) (w t : Registers) (m : RAM) (pc : Nat)
       readLE b 8 (sp w+200) = left ∧
       rest = (llInput w m).extract (symbolLeft w m-left) (symbolLeft w m) ∧ FirstKept w m b
 
-private theorem kept (h : Input domain w) (space : FirstStorage domain w m)
+theorem FirstKept.ofCaller (h : Input domain w) (space : FirstStorage domain w m)
     (hold : ∀ i, sp w ≤ i → (i < sp w+192 ∨ sp w+208 ≤ i) →
       (i < w 10+12 ∨ w 10+16 ≤ i) →
       (i < readLE m 8 (w 10) ∨ readLE m 8 (w 10)+2048 ≤ i) → b i = tableRAM w m i) :
@@ -166,7 +166,7 @@ theorem FirstTable.readerReturn {decoded : Option (Zstd.Table × ByteArray)}
     have dst := args.table.trans call.table
     have limit : u 13 = 9 := by rw [args.max,call.ll]; rfl
     rw [base,cursor,out,dst,limit] at stable
-    have preserved : FirstKept w m v := kept h space stable
+    have preserved : FirstKept w m v := FirstKept.ofCaller h space stable
     have preserve (i : Nat) (lo : sp w+744 ≤ i) (hi : i < w 2) :
         v i = tableRAM w m i := preserved.caller i (by omega) (by omega) (by omega) (by omega)
     have resume := zstdBlockAfterFirstTable h link call (args.kept.trans same) preserve done
