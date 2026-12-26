@@ -84,7 +84,7 @@ theorem StoragePaths.empty
   have := input.endPtr
   have := input.wireSafe.1
   have fits : caller 11+dir.starts.1 < 2^64 := by omega
-  have away : caller 11+dir.starts.1 ≤ v 2-256 ∨ v 2+22576 ≤ caller 11+dir.starts.1 := by omega
+  have away : caller 11+dir.starts.1 ≤ v 2-288 ∨ v 2+22576 ≤ caller 11+dir.starts.1 := by omega
   apply paths.finish (fun _ h => h)
   · intro first
     exact first.empty code input.toDequeCaller space small empty stream fits away
