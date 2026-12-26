@@ -496,9 +496,9 @@ For routines in a pinned prefix, `forward_main` allows arbitrary calls
 between increasing main reads. `main_chunks` also allows stretches of
 arbitrarily ordered reads inside a 255-byte span, including visits to
 a repeated body. Such a span can cross one page boundary. These lemmas
-take trace hypotheses. The step from source syntax to those hypotheses
-in the [authoring examples](../demo/README.md#laying-out-a-large-program)
-is outside the proof.
+take trace hypotheses. The Python
+[authoring tool](../demo/README.md#laying-out-a-large-program) derives
+bounds separately and is outside the proof.
 
 Exceeding a sufficient bound leaves the exact test open. Pins can
 overlap match sources or expire early. Conversely, `obstruction` rules
@@ -535,6 +535,24 @@ checker skip the first 55 in ascending order. For 60 candidates this
 leaves at most five arrivals to check once the lifetimes are known.
 These are sufficient conditions. Programs outside them can still
 pass the exact capacity test.
+
+#### Checking a sparse program directly
+
+[`ScheduleFootprint.Layout.check program pages`](RegScript/ScheduleFootprint.lean)
+takes decoded bytes and a proposed list of up to 56 page numbers,
+counted from zero at the start of the program directory. It uses the
+release parser to check both arms of each `IF` and all possible
+`SLICE … PROGRAM` reads. Inside a `REPEAT`, it checks indexed reads
+for every ordinal of the innermost loop. It visits each loop body once
+without expanding nested loops. Uncalled routines can supply data.
+
+If the check returns true, `trace` supplies a bounded trace for
+every host, input and budget. Given a successful P2 decode above
+128 KiB, `shared` then proves that one replacement tape preserves
+that decode and every interpreter result. The check says nothing
+about spend validity. It returns false for main code containing
+routine calls or success markers and for layouts outside its bound.
+A false result leaves schedulability open.
 
 ### What the proof assumes
 
