@@ -1,6 +1,7 @@
 import RegScript.RVProofs
 import RegScript.CSource.Witness.Tests
 import RegScript.Zstd.Header.Table
+import RegScript.ZstdFseState
 import ReleaseImage
 
 /-! Load the standalone Sail checks with the Lake verifier modules first.
@@ -168,10 +169,8 @@ theorem read_fse_to_builder (h : ReaderInput domain w m)
     let decoded := Zstd.wireReadFse bitRead input (w 13) (w 14)
     Zstd.Header.Fse.invoke input (w 13) (w 14) initial = some decoded ∧
       Link.ThroughFills text domain (ReaderResult domain w m fuel pc input initial decoded) s := by
-  have eq : Zstd.wireReadFse = readFse := by
-    rw [readFse,Zstd.buildFse_eq]; rfl
   dsimp only
-  rw [eq]
+  rw [← Zstd.readFse_eq]
   constructor
   · rw [Zstd.Header.Fse.read_fse _ _ _ _ h.maxLog h.alphabet room,
       Zstd.nativeReadFse_eq,Zstd.wordRead_eq]
@@ -257,6 +256,44 @@ theorem first_fse_agrees {domain : Nat → Prop} {w t : Registers} {m : RAM}
   exact ⟨spec,run.map fun _ back => call.readerReturn h link args present space back⟩
 
 end ZstdOp.Block
+
+namespace ZstdOp
+
+noncomputable section
+
+variable {table : Zstd.Table} {p i alphabet maxLog : Nat} {m : RAM}
+
+/-- A sequence state indexes four bytes in the returned table. The
+    symbol fits the alphabet and every suffix of the indicated width
+    selects another initialized row of the same table. -/
+theorem Build.TableAt.transition (rows : Build.TableAt p m table)
+    (valid : table.Valid alphabet maxLog) (state : i < 2^table.log) :
+    let addr := p + 4 * i
+    readLE m 1 (addr + 2) < alphabet ∧
+    readLE m 1 (addr + 3) ≤ maxLog ∧
+    ∀ suffix < 2 ^ readLE m 1 (addr + 3),
+      readLE m 2 addr + suffix < table.entries.size := by
+  obtain ⟨e,get,sym,width,range⟩ := valid.start state
+  obtain ⟨base,symbol,bits⟩ := rows.2 i e get
+  dsimp only
+  rw [base,symbol,bits,rows.1]
+  exact ⟨sym,Nat.le_trans width valid.1,fun suffix fits => by omega⟩
+
+/-- The predefined path has no input header. The recovered C builder
+    on arbitrary prior workspace bytes gives the linked table. -/
+theorem Block.FirstDefault.agrees {w : Registers} {a : RAM}
+    (done : Block.FirstDefault w m a table)
+    (initial : Array Nat) (room : 64 ≤ initial.size) :
+    Zstd.BuildFse.invoke 6 Zstd.Wire.llDefault initial = some table ∧
+    table.Valid 36 6 := by
+  have built := done.wire
+  rw [← Zstd.buildFse_eq] at built
+  refine ⟨Zstd.BuildFse.of_native (by decide) ?_ initial room, Zstd.buildFse_valid built⟩
+  rw [Zstd.nativeBuildFse_eq,built]
+
+end
+
+end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)
 
