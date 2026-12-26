@@ -20,7 +20,7 @@ theorem ConstantBody.string
     (constant : ConstantCode e.text e.start policy)
     (code : StringCode (loadLinked e.text 0) e.start writer)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
-    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b078)
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x19188)
     (model : ConstantEffects effects e.bytes)
     (write : ValueWriter e lengths storage effects defs writer)
     (family : b.toNat/16 = 2) (valid : id.toNat ≤ ReleaseConstantFields.lastID) :

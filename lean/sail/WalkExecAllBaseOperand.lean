@@ -51,7 +51,7 @@ def BaseOperand (e : Main) (s : Cpu) (t : Registers) (m : RAM)
     (offset ret total : Nat) (tail : Bytes) (value : Option Bytes) :=
   ∃ a u n, BaseScratch t offset a m ∧
     OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) total a tail ∧
-    BaseOp.ByteCaller e.domain t u (e.start+356) a ∧ u 10 = value.isSome.toNat ∧
+    BaseOp.ByteCaller e.domain t u (e.start+248) a ∧ u 10 = value.isSome.toNat ∧
     Link.AtPC e.text e.domain s n ret u a ∧
     match value with
     | none => True

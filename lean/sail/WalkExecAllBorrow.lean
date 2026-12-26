@@ -23,7 +23,7 @@ variable {e : Main} {lengths storage slots : Nat} {st : State} {a z : RAM}
     callee's spills. Empty sources need no address separation. -/
 structure SourcePointer (e : Main) (a : RAM) (lengths storage : Nat)
     (st : State) (xs : Bytes) (p : Nat) : Prop where
-  outside : xs.length ≠ 0 → p+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2-704 ≤ p
+  outside : xs.length ≠ 0 → p+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2-736 ≤ p
   source : DirectPointer e.v e.workspace e.width p xs ∨
     BankPointer e.domain e.v a lengths storage st.banks p xs
 
@@ -40,10 +40,10 @@ def ReadsPointer (text : List Nat) (domain : Nat → Prop) (v : Registers) (m : 
 theorem Cells.resolve (cells : Cells e lengths storage st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length)
+    (rom : 0x194dc ≤ 0x19188+e.bytes.length)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
-    (endPtr : e.workspace+(4080+15*e.width) < 2^64)
+    (endPtr : e.workspace+(3080+15*e.width) < 2^64)
     (before : RangeWrites e.v z a) (eq : currentOrdinal e.v z = ord)
     (value : SourceOp.value st.registers st.banks ord sel = some xs) :
     ReadsPointer e.text e.domain e.v z sel xs (SourcePointer e a lengths storage st xs) := by

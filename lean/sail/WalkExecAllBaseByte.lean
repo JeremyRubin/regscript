@@ -37,13 +37,13 @@ theorem BaseOperands.first (fields : BaseOperands b args rest)
     simp only [List.length_cons] at width
     split <;> split at width <;> omega
 
-def afterFirstByte (kind : Nat) := if kind = 0 then 146 else if kind = 9 then 225 else 102
+def afterFirstByte (kind : Nat) := if kind = 0 then 144 else if kind = 9 then 219 else 100
 
 private theorem present {domain : Nat → Prop} {text : List Nat} {byte fuel pc kind : Nat}
     {x : UInt8} {xs : Bytes}
     (code : BaseOp.ByteCode (loadLinked text 0) base byte) (image : Link.Image text)
     (family : BaseOp.firstByte kind) (back : BaseOp.ByteBack domain t r pc m (x::xs))
-    (hit : Link.AtPC text domain s fuel (base+BaseOp.byteSite kind+4) r m) :
+    (hit : Link.AtPC text domain s fuel (base+BaseOp.offset kind+4) r m) :
     ∃ u cost, BaseOp.ByteCaller domain t u pc m ∧ u 10 = (if kind = 0 then 0 else 1) ∧
       (kind = 0 → u 11 = 1) ∧ Link.AtPC text domain s cost (base+afterFirstByte kind) u m := by
   have ok : r 10 = 1 := back.result
@@ -68,7 +68,7 @@ theorem BaseEntry.firstByte {byte : Nat}
     let kind := b.toNat / 16
     let z := BaseOp.readRAM t (BaseOp.bytePos kind) (pos+1+(args++rest).length) (args++rest) m
     ∃ x xs u cost, args = x::xs ∧ xs.length = (if kind = 9 then 2 else 0) ∧
-      BaseOp.ByteCaller e.domain t u (e.start+356) z ∧
+      BaseOp.ByteCaller e.domain t u (e.start+248) z ∧
       u 10 = (if kind = 0 then 0 else 1) ∧ (kind = 0 → u 11 = 1) ∧
       readLE z 1 (BaseOp.base t+BaseOp.bytePos kind) = x.toNat ∧
       Link.AtPC e.text e.domain s cost (base+afterFirstByte kind) u z := by
@@ -76,7 +76,7 @@ theorem BaseEntry.firstByte {byte : Nat}
   obtain ⟨_, hit⟩ := h.hit
   have := h.abi.sp
   have := h.abi.reader
-  obtain ⟨u, _, back, next⟩ := code.code.first code.leaf family hit h.active h.packed
+  obtain ⟨u, _, back, next⟩ := code.code.first code.leaf family hit h.active
     (by omega) h.header (fun _ => h.wire) h.input
   obtain ⟨v, cost, live, status, ok, done⟩ := present code.code code.leaf.toImage family
     (x := x) (xs := xs++rest) back next
