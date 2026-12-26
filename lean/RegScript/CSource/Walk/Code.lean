@@ -11,7 +11,7 @@ set_option maxRecDepth 16384
 theorem generated (p : RestrictedC.Verifier.Program) (i : Fin programs.length)
     (atIndex : programs.get i = p) : p ∈ Release.generators := by
   have here : p ∈ programs := atIndex ▸ List.get_mem programs i
-  simp only [Release.generators, List.mem_append, here, true_or]
+  simp only [Release.generators, List.mem_append, here, or_true, true_or]
 
 private theorem start_mem : startWalk ∈ Release.generators := generated startWalk ⟨9,by decide⟩ rfl
 private theorem step_mem : walkStep ∈ Release.generators := generated walkStep ⟨10,by decide⟩ rfl

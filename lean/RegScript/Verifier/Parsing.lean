@@ -16,9 +16,13 @@ theorem Helpers.imports_read : ∀ x ∈ Helpers.imports, read x.source = some x
 
 namespace Release
 
+set_option maxHeartbeats 8000000 in
+check_clang_table programReader 6 as programReader_read
+
 theorem imports_read : ∀ x ∈ imports, read x.source = some x.program := by
   simp only [imports,List.forall_mem_append,and_assoc]
-  exact ⟨walk_read,batch_read,workspace_read,stack_read,value_read,policy_read,hash_read⟩
+  exact ⟨programReader_read,walk_read,batch_read,workspace_read,stack_read,
+    value_read,policy_read,hash_read⟩
 
 /-- Check the whole verifier, including the functions whose generators
 use domain-specific languages. The actual import lists determine the

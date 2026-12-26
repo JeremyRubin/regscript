@@ -426,7 +426,7 @@ The [reverse check](PROOF_TRUST.md#which-functions-come-back-as-lean-programs)
 reconstructs the imported functions as typed Lean programs. The kernel
 [repeats the import](RegScript/CSource/Clang/Release.lean) on each
 record, including the portable alternative for `floor_log2`.
-The 75 shared-language bodies match the normalized Lean records
+The 81 shared-language bodies match the normalized Lean records
 field by field. For the 32 specialized helpers the reconstructed trees
 match the inputs to the individual proofs.
 The [decoder proof](RegScript/Zstd/Recovery.lean) compares all 31

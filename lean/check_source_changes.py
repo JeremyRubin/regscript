@@ -841,8 +841,17 @@ theorem marker_eq (k : Nat) :
                 ("(x >> 1) & 0x55", "(x >> 1) & 0x54", "recovered"),
                 ("result += d * d", "result += d + d", "recovered"),
                 ("vdupq_n_u8(pivot)", "vdupq_n_u8(0)", "generated_source"))
+        # Reimport the edited byte helpers rather than reading the cached table.
+        reader = root / "lean/Mutant/ProgramReader.lean"
+        reader.write_text(change((LEAN / "RegScript/CSource/Walk/ProgramReader.lean").read_text(),
+                                 "open Clang.Release (programReader)",
+                                 'def programReader := cPrograms! "verify.c" ["rs_peek", "rs_next"]'))
+        check_mutations(root, env, reader, "interpreter/internal.h", [
+            ("return r->bytes.data[r->pos];", "return r->bytes.data[r->pos++];", "resident"),
+            ("return r->bytes.data[r->pos++];", "return r->bytes.data[r->pos];", "resident"),
+        ])
         check_c(root, env, "Verifier/Source/Value", "interpreter/values.c",
-                ("r->pos - 2 - m->program_start", "r->pos - 1 - m->program_start", "sighash_source"),
+                ("rs_program_position(m, r, r->pos - 2)", "rs_program_position(m, r, r->pos - 1)", "sighash_source"),
                 ("m->cached_flags = 0;", "m->cached_flags = 1;", "sighash_source"),
                 ("value.len != 1) return false;", "value.len > 1) return false;", "sighash_source"))
         check_c(root, env, "Verifier/Source/Batch", "interpreter/verify.c",
@@ -851,7 +860,7 @@ theorem marker_eq (k : Nat) :
                 ("memset(d.ages, 0, cursor_bytes)", "memset(d.ages, 1, cursor_bytes)",
                  "run_deque_program_source"),
                 ("id >= d->routine_count", "id > d->routine_count", "batch_visit_source"),
-                ("def->body.data >= r->bytes.data", "def->body.data > r->bytes.data", "batch_visit_source"),
+                ("def->body.data >= rs_reader_at(r, 0)", "def->body.data > rs_reader_at(r, 0)", "batch_visit_source"),
                 ("0x7fff ^ def->return_mask", "0x7fff & def->return_mask", "batch_visit_source"),
                 ("more && id == 255", "more && id == 254", "batch_visit_source"),
                 ("d->call_count >= d->routine_count", "d->call_count > d->routine_count",

@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.Reader
 import RegScript.Verifier.IR
 
 namespace RegScript.RestrictedC.Verifier.Batch
@@ -112,13 +113,8 @@ def callDequeRoutine : Program :=
                   (.post "++" u (.arrow "call_count" u (.load d)))))],
         .eval
           (.op "=" w32 (.arrow "start" w32 (.load saved))
-            (.cast .integral w32
-              (.group
-                (.op "-" "long"
-                  (.load
-                    (.dot "data" "const uint8_t *"
-                      (.dot "bytes" "RsSpan" (.arrow "reader" "Reader" (.load s)))))
-                  (.load (.arrow "program_start" "const uint8_t *" (.load m))))))),
+            (ProgramReader.position (.load m)
+              (.unary "&" "Reader *" (.arrow "reader" "Reader" (.load s))) (.convert .integral sz (.num 0)))),
         .eval
           (.op "=" w32 (.arrow "length" w32 (.load saved))
             (.cast .integral w32
@@ -335,13 +331,8 @@ def BatchRules.visit (p : BatchRules) : Program :=
                         [
                           .convert .noop "const Machine *" (.load m),
                           .convert .truth b .no,
-                          .op "-" "const uint8_t *"
-                            (.group
-                              (.op "+" "const uint8_t *"
-                                (.load
-                                  (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
-                                (.load (.arrow "pos" sz (.load r)))))
-                            (.num 1 i)])
+                          ProgramReader.readerAt (.load r)
+                            (.op "-" sz (.load (.arrow "pos" sz (.load r))) (.convert .integral sz (.num 1)))])
                       (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
                       .absent) :: p.dispatch.map (DispatchStep.stmt m)))
                 .absent,
@@ -369,7 +360,7 @@ def BatchRules.visit (p : BatchRules) : Program :=
                     (.convert .unqual "const uint8_t *"
                       (.dot "data" "const uint8_t *const"
                         (.arrow "body" "const RsSpan" (.load vDef))))
-                    (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))))
+                    (ProgramReader.readerAt (.load r) (.convert .integral sz (.num 0)))))
                 (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER")))
                 .absent,
               .branch (.unary "!" i (.load scan))
@@ -430,21 +421,8 @@ def BatchRules.frame (_p : BatchRules) : Program :=
                               (.index "ReturnFrame"
                                 (.load (.arrow "frames" "ReturnFrame *" (.load d)))
                                 (.unary "--" u (.arrow "call_count" u (.load d))))))],
-                    .eval
-                      (.op "=" "const uint8_t *"
-                        (.dot "data" "const uint8_t *"
-                          (.dot "bytes" "RsSpan" (.dot "reader" "Reader" s)))
-                        (.op "+" "const uint8_t *"
-                          (.load (.arrow "program_start" "const uint8_t *" (.load m)))
-                          (.convert .unqual w32 (.arrow "start" "const uint32_t" (.load saved))))),
-                    .eval
-                      (.op "=" sz (.dot "len" sz (.dot "bytes" "RsSpan" (.dot "reader" "Reader" s)))
-                        (.convert .integral sz
-                          (.convert .unqual w32 (.arrow "length" "const uint32_t" (.load saved))))),
-                    .eval
-                      (.op "=" sz (.dot "pos" sz (.dot "reader" "Reader" s))
-                        (.convert .integral sz
-                          (.convert .unqual w32 (.arrow "resume" "const uint32_t" (.load saved))))),
+                    .eval (ProgramReader.resume (.load m)
+                      (.unary "&" "Reader *" (.dot "reader" "Reader" s)) (.load saved)),
                     .branch (.unary "!" i (.load (.arrow "call_count" u (.load d))))
                       (.eval
                         (.op "=" w16 (.arrow "dirty" w16 (.load d))

@@ -126,15 +126,16 @@ Both paths promote a size_t to the word written to the destination. -/
 private def readSize : Option (Nat × (Nat → UInt64)) := do
   let [.branch (.op "&&" "int"
         (.op "<" "int" (.load p) (.load (.dot "len" "size_t" span)))
-        (.op "==" "int" (.convert .integral "int" (.convert .unqual "uint8_t"
-          (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" bytes)) (.load q)))) (.num tag "int")))
+        (.op "==" "int" (.convert .integral "int" (.call "uint8_t"
+          (.convert .function "uint8_t (*)(Reader *)" (.fn "rs_peek" "uint8_t (Reader *)"))
+          [.load (.param "r" "Reader *")])) (.num tag "int")))
       (.block [.eval (.unary "++" "size_t" inc),.ret (.call "_Bool" (.convert .function _ (.fn "write_word" _))
         [.load (.param "m" "Machine *"),.load (.param "dst" "unsigned int"),program])]) .absent,
       .ret (.convert .truth "_Bool" (.op "&&" "int" _
         (.convert .integral "int" (.call "_Bool" (.convert .function _ (.fn "write_word" _))
           [.load (.param "m" "Machine *"),.load (.param "dst" "unsigned int"),arg]))))] ←
     arm "P_SIZE" | none
-  guard (position p && position q && position inc && inputBytes span && inputBytes bytes)
+  guard (position p && position inc && inputBytes span)
   let .load (.arrow "program_length" "size_t" (.load (.param "m" "Machine *"))) := widen program | none
   guard (len "a" (widen arg))
   return (tag,Nat.toUInt64)

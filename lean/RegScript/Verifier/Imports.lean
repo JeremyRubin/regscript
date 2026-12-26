@@ -5,6 +5,9 @@ namespace RegScript.CSource.Clang.Release
 set_option maxRecDepth 16384
 set_option maxHeartbeats 4000000
 
+def programReader := cPrograms! "verify.c" [
+  "rs_peek", "rs_next", "rs_reader_at", "rs_program_position", "rs_program_range", "rs_resume"]
+
 def walk := cPrograms! "verify.c" [
   "skip_vector", "scan_base", "packed_policy",
   "scan_policy", "enter_repeat", "enter_branch", "next_repeat",
@@ -37,6 +40,6 @@ def workspace := cPrograms! "workspace.c" [
   "rs_workspace_alloc", "rs_workspace_create_memory",
   "rs_workspace_finish", "rs_workspace_destroy", "rs_workspace_error"]
 
-def imports := walk ++ batch ++ workspace ++ stack ++ value ++ policy ++ hash
+def imports := programReader ++ walk ++ batch ++ workspace ++ stack ++ value ++ policy ++ hash
 
 end RegScript.CSource.Clang.Release

@@ -102,8 +102,7 @@ private def Arm.code : Arm → List Stmt
     let pos := Expr.arrow "pos" sz r
     let bytes := Expr.arrow "bytes" "RsSpan" r
     let available := Expr.op "<" i (.load pos) (length bytes)
-    let selector := Expr.index "const uint8_t" (.load (.dot "data" "const uint8_t *" bytes)) (.load pos)
-    let program := Expr.op "==" i (intVal (.convert .unqual w8 selector)) (.hex 0x0f)
+    let program := Expr.op "==" i (intVal (invoke "rs_peek" [r] w8)) (.hex 0x0f)
     [.branch (.op "&&" i available program)
        (.block [.eval (.unary "++" sz pos), .ret (putWord (.load (.arrow "program_length" sz m)))]) .absent,
      chain (operand left) [putWord (length left)]]

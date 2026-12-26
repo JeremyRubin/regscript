@@ -103,6 +103,52 @@ static inline bool debit(Machine *m, size_t n) {
     return true;
 }
 /* END Lean: debit */
+
+/* Resident program reader. Use rs_byte or rs_take for checked reads.
+ * Peek and next require pos < bytes.len. Positions are relative to the
+ * current routine unless converted to absolute program offsets. */
+/* BEGIN Lean: rs_peek */
+static inline uint8_t rs_peek(Reader *r)
+{
+    return r->bytes.data[r->pos];
+}
+/* END Lean: rs_peek */
+/* BEGIN Lean: rs_next */
+static inline uint8_t rs_next(Reader *r)
+{
+    return r->bytes.data[r->pos++];
+}
+/* END Lean: rs_next */
+/* BEGIN Lean: rs_reader_at */
+static inline const uint8_t *rs_reader_at(Reader *r, size_t offset)
+{
+    return r->bytes.data + offset;
+}
+/* END Lean: rs_reader_at */
+/* BEGIN Lean: rs_program_position */
+static inline uint32_t rs_program_position(Machine *m, Reader *r, size_t offset)
+{
+    return (uint32_t)(rs_reader_at(r, offset) - m->program_start);
+}
+/* END Lean: rs_program_position */
+
+/* Borrow a range already checked against program_length. Only resume
+ * a frame saved by call_deque_routine for this same program. */
+/* BEGIN Lean: rs_program_range */
+static inline RsSpan rs_program_range(Machine *m, size_t start, size_t length)
+{
+    return (RsSpan){m->program_start + start, length};
+}
+/* END Lean: rs_program_range */
+/* BEGIN Lean: rs_resume */
+static inline void rs_resume(Machine *m, Reader *r, const ReturnFrame *saved)
+{
+    r->bytes.data = m->program_start + saved->start;
+    r->bytes.len = saved->length;
+    r->pos = saved->resume;
+}
+/* END Lean: rs_resume */
+
 bool rs_take(Reader *r, size_t n, RsSpan *out);
 bool rs_byte(Reader *r, uint8_t *out);
 bool rs_uleb32(Reader *r, uint32_t *out);
