@@ -21,11 +21,11 @@ def initial (op : Alu) (w : Registers) :=
 structure Control (code : List Insn) (start : Nat) : Prop where
   zero : ∀ m, m ≠ .linf → ∀ w, runSegment code rv 2 (start+entry m) w =
     let t := put w 14 0
-    if w 15 = 0 then .tail (address (start+809)) t else .tail (address (start+entry m+2)) t
-  maximum : ∀ w, runSegment code rv 1 (start+746) w =
-    if w 15 = 0 then .tail (address (start+808)) w else .tail (address (start+747)) w
-  empty : ∀ w, runSegment code rv 1 (start+808) w = .tail (address (start+809)) (put w 14 0)
-  clear : ∀ w, runSegment code rv 1 (start+747) w = .tail (address (start+748)) (put w 17 0)
+    if w 15 = 0 then .tail (address (start+589)) t else .tail (address (start+entry m+2)) t
+  maximum : ∀ w, runSegment code rv 1 (start+526) w =
+    if w 15 = 0 then .tail (address (start+588)) w else .tail (address (start+527)) w
+  empty : ∀ w, runSegment code rv 1 (start+588) w = .tail (address (start+589)) (put w 14 0)
+  clear : ∀ w, runSegment code rv 1 (start+527) w = .tail (address (start+528)) (put w 17 0)
   setup : ∀ m op w, runSegment code op 3 (start+entry m+2) w =
     .tail (address (start+head m)) (initial op w)
   pivot : ∀ m op w, runSegment code op 2 (start+head m) w =
@@ -34,7 +34,7 @@ structure Control (code : List Insn) (start : Nat) : Prop where
   vector : ∀ m op w, runSegment code op (fetch m) (start+head m+2) w =
     .read 1 (op.plus (w 16) 0) fun y => .tail (address (start+body m)) (put w (operand m) y)
   more : ∀ m w, runSegment code rv 1 (start+head m-1) w =
-    if w 13 = w 15 then .tail (address (start+809)) w else .tail (address (start+head m)) w
+    if w 13 = w 15 then .tail (address (start+589)) w else .tail (address (start+head m)) w
 
 def dotRegs (op : Alu) (w : Registers) (x : Nat) :=
   let d := op.mul (w 17) x
@@ -59,12 +59,12 @@ def hammingRegs (op : Alu) (w : Registers) (x : Nat) :=
   put (put (put t 17 d) 14 (op.plus d (w 14))) 16 (op.plus (w 16) 1)
 
 structure Arithmetic (code : List Insn) (start : Nat) : Prop where
-  dot : ∀ op w, runSegment code op 5 (start+718) w =
-    .read 1 (op.plus (w 13) 0) fun x => .tail (address (start+723)) (dotRegs op w x)
-  l0 : ∀ op w, runSegment code op 6 (start+772) w =
-    .read 1 (op.plus (w 13) 0) fun x => .tail (address (start+778)) (l0Regs op w x)
-  hamming : ∀ op w, runSegment code op 15 (start+788) w =
-    .read 1 (op.plus (w 13) 0) fun x => .tail (address (start+803)) (hammingRegs op w x)
+  dot : ∀ op w, runSegment code op 5 (start+498) w =
+    .read 1 (op.plus (w 13) 0) fun x => .tail (address (start+503)) (dotRegs op w x)
+  l0 : ∀ op w, runSegment code op 6 (start+552) w =
+    .read 1 (op.plus (w 13) 0) fun x => .tail (address (start+558)) (l0Regs op w x)
+  hamming : ∀ op w, runSegment code op 15 (start+568) w =
+    .read 1 (op.plus (w 13) 0) fun x => .tail (address (start+583)) (hammingRegs op w x)
 
 def distanceRegs (square : Bool) (op : Alu) (w : Registers) :=
   let t := if square then
@@ -76,34 +76,34 @@ def distanceRegs (square : Bool) (op : Alu) (w : Registers) :=
   put t 16 (op.plus (w 16) 1)
 
 structure Distance (code : List Insn) (start : Nat) (square : Bool) : Prop where
-  load : ∀ op w, runSegment code op 2 (start + if square then 742 else 560) w =
+  load : ∀ op w, runSegment code op 2 (start + if square then 522 else 394) w =
     .read 1 (op.plus (w 13) 0) fun x =>
-      if x ≥ w 17 then .tail (address (start + if square then 733 else 552)) (put w 5 x)
-      else .tail (address (start + if square then 744 else 562)) (put w 5 x)
-  forward : ∀ op w, runSegment code op 1 (start + if square then 733 else 552) w =
-    .tail (address (start + if square then 734 else 553)) (put w 17 (op.minus (w 5) (w 17)))
-  reverse : ∀ op w, runSegment code op 2 (start + if square then 744 else 562) w =
-    .tail (address (start + if square then 734 else 553)) (put w 17 (op.minus (w 17) (w 5)))
-  add : ∀ op w, runSegment code op (if square then 4 else 3) (start + if square then 734 else 553) w =
-    .tail (address (start + if square then 738 else 556)) (distanceRegs square op w)
+      if x ≥ w 17 then .tail (address (start + if square then 513 else 386)) (put w 5 x)
+      else .tail (address (start + if square then 524 else 396)) (put w 5 x)
+  forward : ∀ op w, runSegment code op 1 (start + if square then 513 else 386) w =
+    .tail (address (start + if square then 514 else 387)) (put w 17 (op.minus (w 5) (w 17)))
+  reverse : ∀ op w, runSegment code op 2 (start + if square then 524 else 396) w =
+    .tail (address (start + if square then 514 else 387)) (put w 17 (op.minus (w 17) (w 5)))
+  add : ∀ op w, runSegment code op (if square then 4 else 3) (start + if square then 514 else 387) w =
+    .tail (address (start + if square then 518 else 390)) (distanceRegs square op w)
 
 structure Maximum (code : List Insn) (start : Nat) : Prop where
-  load : ∀ op w, runSegment code op 2 (start+758) w =
+  load : ∀ op w, runSegment code op 2 (start+538) w =
     .read 1 (op.plus (w 13) 0) fun x =>
-      if x < w 14 then .tail (address (start+762)) (put w 5 x)
-      else .tail (address (start+760)) (put w 5 x)
-  forward : ∀ op w, runSegment code op 2 (start+760) w =
-    .tail (address (start+763)) (put w 14 (op.minus (w 5) (w 14)))
-  reverse : ∀ op w, runSegment code op 1 (start+762) w =
-    .tail (address (start+763)) (put w 14 (op.minus (w 14) (w 5)))
-  choose : ∀ op w, runSegment code op 2 (start+763) w =
+      if x < w 14 then .tail (address (start+542)) (put w 5 x)
+      else .tail (address (start+540)) (put w 5 x)
+  forward : ∀ op w, runSegment code op 2 (start+540) w =
+    .tail (address (start+543)) (put w 14 (op.minus (w 5) (w 14)))
+  reverse : ∀ op w, runSegment code op 1 (start+542) w =
+    .tail (address (start+543)) (put w 14 (op.minus (w 14) (w 5)))
+  choose : ∀ op w, runSegment code op 2 (start+543) w =
     let a := op.addWord (w 17) 0
-    if a < w 14 then .tail (address (start+751)) (put w 17 a)
-    else .tail (address (start+765)) (put w 17 a)
-  retain : ∀ op w, runSegment code op 2 (start+765) w =
-    .tail (address (start+751)) (put w 14 (op.plus (w 17) 0))
-  update : ∀ op w, runSegment code op 3 (start+751) w =
-    .tail (address (start+754))
+    if a < w 14 then .tail (address (start+531)) (put w 17 a)
+    else .tail (address (start+545)) (put w 17 a)
+  retain : ∀ op w, runSegment code op 2 (start+545) w =
+    .tail (address (start+531)) (put w 14 (op.plus (w 17) 0))
+  update : ∀ op w, runSegment code op 3 (start+531) w =
+    .tail (address (start+534))
       (put (put (put w 13 (op.plus (w 13) 1)) 16 (op.plus (w 16) 1)) 17 (op.plus (w 14) 0))
 
 structure Code (code : List Insn) (start : Nat) : Prop where

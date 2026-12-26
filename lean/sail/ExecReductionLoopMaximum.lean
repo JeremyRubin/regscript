@@ -16,14 +16,14 @@ variable {domain : Nat → Prop} {w : Registers} {s : Cpu} {m : RAM}
 
 private theorem maximumDifference (code : Maximum (loadLinked text 0) start)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+758) w m)
+    (hit : Link.AtPC text domain s fuel (start+538) w m)
     (source : SourceOp.Borrow domain m (w 13) (x::xs)) (rhs : w 14 = y.toNat) :
-    ∃ n, Link.AtPC text domain s n (start+763)
+    ∃ n, Link.AtPC text domain s n (start+543)
       (put (put w 5 x.toNat) 14 ((x.toNat-y.toNat)+(y.toNat-x.toNat))) m := by
   obtain ⟨mapped, byte⟩ := firstByte source
   let t := put w 5 x.toNat
   by_cases h : x.toNat < y.toNat
-  · have next : Link.AtPC text domain s (fuel+2) (start+762) t m := by
+  · have next : Link.AtPC text domain s (fuel+2) (start+542) t m := by
       apply hit.then_segment image (by decide)
       rw [code.load]
       refine Link.Reaches.load mapped byte ?_
@@ -33,7 +33,7 @@ private theorem maximumDifference (code : Maximum (loadLinked text 0) start)
     rw [show t 5 = x.toNat from rfl, show t 14 = y.toNat from rhs, subtract y.toNat_lt (Nat.le_of_lt h)] at go
     rw [Nat.sub_eq_zero_of_le (Nat.le_of_lt h), Nat.zero_add]
     exact ⟨_, next.then_tail image (by decide) go⟩
-  have next : Link.AtPC text domain s (fuel+2) (start+760) t m := by
+  have next : Link.AtPC text domain s (fuel+2) (start+540) t m := by
     apply hit.then_segment image (by decide)
     rw [code.load]
     refine Link.Reaches.load mapped byte ?_
@@ -46,10 +46,10 @@ private theorem maximumDifference (code : Maximum (loadLinked text 0) start)
 
 private theorem chooseMaximum (code : Maximum (loadLinked text 0) start)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+763) w m)
+    (hit : Link.AtPC text domain s fuel (start+543) w m)
     (total : w 17 = acc) (small : acc ≤ 255) :
     ∃ t n, Stable w t ∧ t 13 = w 13 ∧ t 16 = w 16 ∧ t 14 = max acc (w 14) ∧
-      Link.AtPC text domain s n (start+751) t m := by
+      Link.AtPC text domain s n (start+531) t m := by
   have cast : rv.addWord (w 17) 0 = acc := by
     rw [total]
     simp only [rv, addw, sx]

@@ -45,7 +45,7 @@ private theorem Right.tail (r : Right domain m w (y::ys)) (a : Applied mode w t 
 def Done (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers) (pc start : Nat)
     (m : RAM) (flags : UInt8) (total : Nat) :=
   ∃ n t, ByteCaller domain v t pc m ∧ t 10 = flags.toNat ∧ t 14 = total ∧
-    Link.AtPC text domain s n (start+809) t m
+    Link.AtPC text domain s n (start+589) t m
 
 theorem Code.iterate (code : Code (loadLinked text 0) start)
     (image : Link.Image text)

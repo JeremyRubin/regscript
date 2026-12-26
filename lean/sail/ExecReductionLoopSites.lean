@@ -9,28 +9,28 @@ namespace RegScript.RV64.SailProof.BaseOp.ReductionLoop
 open ReleaseReduction
 
 def entry : Mode → Nat
-  | .l1 => 72
-  | .l0 => 767
-  | .l2sq => 728
-  | .linf => 746
-  | .dot => 713
-  | .hamming => 783
+  | .l1 => 70
+  | .l0 => 547
+  | .l2sq => 508
+  | .linf => 526
+  | .dot => 493
+  | .hamming => 563
 
 def head : Mode → Nat
-  | .l1 => 557
-  | .l0 => 779
-  | .l2sq => 739
-  | .linf => 755
-  | .dot => 724
-  | .hamming => 804
+  | .l1 => 391
+  | .l0 => 559
+  | .l2sq => 519
+  | .linf => 535
+  | .dot => 504
+  | .hamming => 584
 
 def body : Mode → Nat
-  | .l1 => 560
-  | .l0 => 772
-  | .l2sq => 742
-  | .linf => 758
-  | .dot => 718
-  | .hamming => 788
+  | .l1 => 394
+  | .l0 => 552
+  | .l2sq => 522
+  | .linf => 538
+  | .dot => 498
+  | .hamming => 568
 
 def accumulator (mode : Mode) := if mode = .linf then 17 else 14
 def operand (mode : Mode) := if mode = .linf then 14 else 17
