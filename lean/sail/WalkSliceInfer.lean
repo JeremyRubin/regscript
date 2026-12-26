@@ -16,24 +16,10 @@ namespace Slice
 variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site take fuel ptr : Nat}
   {m a : RAM} {s : Cpu} {text : List Nat} {bs : List UInt8} {f x b : UInt8}
 
-theorem byte_width (f b : UInt8) (bytes : 128 ≤ f.toNat) :
-    rv.plus b.toNat 0 = usual f b := by
-  rw [usual, ReleaseSliceFields.inferred, if_pos bytes]
-  exact Nat.mod_eq_of_lt (by have := b.toNat_lt; omega)
-
-theorem bit_width (f b : UInt8) (bits : ¬ 128 ≤ f.toNat) (nonzero : b.toNat ≠ 0) :
-    rv.right (rv.plus b.toNat 7) 3 = usual f b := by
-  have := b.toNat_lt
-  rw [usual, ReleaseSliceFields.inferred, if_neg bits,
-    show rv.plus b.toNat 7 = b.toNat+7 from Nat.mod_eq_of_lt (by omega)]
-  change (b.toNat+7) >>> 3 = max 1 ((b.toNat+7)/8)
-  rw [Nat.shiftRight_eq_div_pow]
-  omega
-
 theorem Reader.first (r : Reader text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+60) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+472))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+24) (short : w 9 = 48)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+384))
+    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+56) (short : w 9 = 48)
     (inferred : w 10 = usual f b) (field : w 12 = rv.signed 8 f.toNat) (data : w 11 = ptr)
     (borrow : Borrowed domain (layout.bottom v+8) ptr 3 a (f::x::b::bs)) :
     OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .short [] (f::x::b::bs)) := by
@@ -58,13 +44,13 @@ theorem Reader.first (r : Reader text start site take)
 def Inferred (text : List Nat) (domain : Nat → Prop) (s : Cpu) (site : Nat)
     (v : Registers) (pc : Nat) (u : Registers) (m a : RAM)
     (mode ptr : Nat) (f b : UInt8) :=
-  ∃ cost w, Nested layout domain v pc u m w a ∧ w 8 = base v+24 ∧ w 9 = mode ∧
+  ∃ cost w, Nested layout domain v pc u m w a ∧ w 8 = base v+56 ∧ w 9 = mode ∧
     w 10 = usual f b ∧ w 12 = rv.signed 8 f.toNat ∧ w 11 = ptr ∧
     Link.AtPC text domain s cost (site+60) w a
 
 private theorem Reader.bits (r : Reader text start site take)
     (hit : Link.AtPC text domain s fuel (site+55) w a)
-    (n : Nested layout domain v pc u m w a) (dst : w 8 = base v+24)
+    (n : Nested layout domain v pc u m w a) (dst : w 8 = base v+56)
     (length : w 13 = b.toNat) (field : w 12 = rv.signed 8 f.toNat) (data : w 11 = ptr)
     (bits : ¬ 128 ≤ f.toNat) :
     Inferred text domain s site v pc u m a (w 9) ptr f b := by
@@ -85,7 +71,7 @@ private theorem Reader.bits (r : Reader text start site take)
 
 theorem Reader.inferWidth {size : Nat} (r : Reader text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+50) w a)
-    (n : Nested layout domain v pc u m w a) (dst : w 8 = base v+24)
+    (n : Nested layout domain v pc u m w a) (dst : w 8 = base v+56)
     (borrow : Borrowed domain (layout.bottom v+8) ptr size a (f::x::b::bs)) (enough : 3 ≤ size) :
     Inferred text domain s site v pc u m a (w 9) ptr f b := by
   let t := raw rv w ptr f.toNat b.toNat

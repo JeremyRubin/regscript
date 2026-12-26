@@ -19,7 +19,7 @@ def layout : Helper :=
     by decide, by decide, by decide⟩
 
 def args (op : Alu) (w : Registers) :=
-  put (put (put w 11 (op.plus 0 48)) 10 (op.plus (w 12) 0)) 12 (op.plus (w 2) 24)
+  put (put (put w 11 (op.plus 0 48)) 10 (op.plus (w 12) 0)) 12 (op.plus (w 2) 56)
 
 def select (op : Alu) (w : Registers) :=
   let t := put (put w 8 (op.plus (w 12) 0)) 9 (op.plus (w 11) 0)
@@ -70,10 +70,10 @@ def compare (op : Alu) (w : Registers) :=
   put t 11 (op.join (w 11) diff)
 
 structure Code (code : List Insn) (start site take : Nat) : Prop where
-  args : ∀ op w, runSegment code op 5 (start+467) w =
-    runSegment code op 2 (start+470) (Slice.args op w)
-  call : Replay.callTarget code (start+470) = some (address site)
-  back : ∀ w, runSegment code rv 1 (start+472) w = .tail (address (start+545)) w
+  args : ∀ op w, runSegment code op 5 (start+379) w =
+    runSegment code op 2 (start+382) (Slice.args op w)
+  call : Replay.callTarget code (start+382) = some (address site)
+  back : ∀ w, runSegment code rv 1 (start+384) w = .tail (address (start+437)) w
   push : layout.prologue code site
   form : ∀ op w, runSegment code op 5 (site+4) w =
     let t := select op w
