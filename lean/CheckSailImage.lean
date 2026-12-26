@@ -1888,6 +1888,77 @@ theorem CodedFrame.wirePayload (ctx : CodedFrame domain v m w u a body)
 
 end
 
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+def weightSpan (header : Nat) := if header < 128 then header else (header-127+1)/2
+
+def packedValues (n : Nat) (bytes : List Byte) :=
+  (List.range n).map fun i =>
+    let pair := Zstd.byteAt (sequenceBytes bytes) (i/2)
+    if i%2 = 0 then pair/16 else pair%16
+
+def wireWeights (header : Nat) (bytes : List Byte) :=
+  let payload := bytes.take (weightSpan header)
+  if header < 128 then Zstd.readWeights Zstd.wireBuildFse Zstd.bitRead (sequenceBytes payload)
+  else some (packedValues (header-127) payload)
+
+theorem wireTreeEmpty : Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead
+    (sequenceBytes []) = none := by
+  have short : Zstd.le (sequenceBytes []) 0 1 = none := by
+    rw [Zstd.le,guard,if_neg (by decide)]
+    rfl
+  simp only [Zstd.readHuffman,short,bind,Option.bind_none]
+
+variable {b : Byte} {bytes : List Byte}
+
+theorem wireTreeShort (short : bytes.length < weightSpan b.toNat) :
+    Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead (sequenceBytes (b::bytes)) = none := by
+  have fail : Zstd.slice (sequenceBytes (b::bytes)) 1 (weightSpan b.toNat) = none := by
+    have size : (sequenceBytes (b::bytes)).size = bytes.length+1 := by
+      simp [sequenceBytes,ByteArray.size]
+    rw [Zstd.slice,guard,if_neg (by omega)]
+    rfl
+  simp only [Zstd.readHuffman,firstLiteralByte,bind,Option.bind_some,← weightSpan.eq_def,fail,
+    Option.bind_none]
+
+private theorem badHistogram {α : Type} (ws : List Nat) (bad : ¬ Block.Histogram.valid ws)
+    (next : Unit → Option α) :
+    (guard (ws.all (· ≤ 11)) : Option Unit).bind (fun _ =>
+      (guard (0 < (ws.map Zstd.weightSize).sum ∧ (ws.map Zstd.weightSize).sum < 2048) :
+        Option Unit).bind next) = none := by
+  rw [guard]
+  split
+  · next ok =>
+    have bounds : ¬(0 < (ws.map Zstd.weightSize).sum ∧ (ws.map Zstd.weightSize).sum < 2048) :=
+      fun h => bad ⟨ok,h⟩
+    simp [guard,bounds]
+  rfl
+
+theorem wireTreeRejected (enough : weightSpan b.toNat ≤ bytes.length)
+    (bad : ∀ ws, wireWeights b.toNat bytes = some ws → ¬ Block.Histogram.valid ws) :
+    Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead (sequenceBytes (b::bytes)) = none := by
+  have slice := sequenceBytes.payload (b::bytes) 1 (weightSpan b.toNat) (by simp; omega)
+  rw [List.drop_succ_cons,List.drop_zero] at slice
+  simp only [Zstd.readHuffman,firstLiteralByte,bind,Option.bind_some,← weightSpan.eq_def,slice]
+  unfold wireWeights at bad
+  split
+  · next low =>
+    rw [if_pos low] at bad
+    cases eq : Zstd.readWeights Zstd.wireBuildFse Zstd.bitRead
+        (sequenceBytes (bytes.take (weightSpan b.toNat))) with
+    | none => rfl
+    | some ws =>
+      exact badHistogram ws (bad ws eq) _
+  next high =>
+    rw [if_neg high] at bad
+    let ws := packedValues (b.toNat-127) (bytes.take (weightSpan b.toNat))
+    exact badHistogram ws (bad ws rfl) _
+
+end
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)
