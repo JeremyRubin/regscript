@@ -3949,6 +3949,31 @@ theorem zstdResidentABI
 
 end
 
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+open Paged in
+/-- The query accepts resident and paged inputs. On rejection it
+    leaves all bytes outside its stack frame unchanged. -/
+theorem zstdSizeABI {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+    {body : List Byte} {pc : Nat}
+    (entry : Ready s v (ptr 6442)) (ram : Covers s m domain)
+    (link : v 1 = address pc) (h : SizeInput domain v m body) :
+    let answer := Zstd.Native.sizeABI (if v 10 = 0 then none else some body) (v 12 != 0)
+    ∃ t a, Preserved v t ∧ t 10 = (if answer.isSome then 1 else 0) ∧
+      (∀ n, answer = some n → readLE a 8 (v 12) = n) ∧
+      (∀ i, (i < Paged.sp v+8 ∨ v 2 ≤ i) → (answer = none ∨ i < v 12 ∨ v 12+8 ≤ i) →
+        a i = m i) ∧ Link.AtPC text domain s 101 pc t a := by
+  intro answer
+  have eq : query (v 10) (v 12) body = answer := query.entry _ _ _
+  obtain ⟨stored,stable,t,saved,flag,back⟩ := zstdSize entry ram link h
+  rw [eq] at stored stable flag
+  exact ⟨t,_,saved,flag,stored,stable,back⟩
+
+end
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)

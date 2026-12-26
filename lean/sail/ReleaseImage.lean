@@ -23,6 +23,7 @@ import Zstd.Huffman.Iter
 import Zstd.Huffman.Finish
 import Zstd.Resident.Guard
 import Zstd.Resident.Reject
+import Zstd.Paged.Size
 import Zstd.Huffman.Canonical
 import Zstd.Sequence.Command
 import Zstd.Sequence.IterStart
@@ -42,7 +43,8 @@ namespace RegScript.RV64.SailProof
 open Verifier
 
 theorem entry_points : rs_verify = address 0 ∧ rs_verify_pooled = address 5 ∧
-    z16_decode = address 6551 := by decide +kernel
+    z16_size = address 6442 ∧ z16_decode = address 6551 ∧
+    z16_decode_p2 = address 6731 ∧ z16_plan = address 6781 := by decide +kernel
 
 run_cmd auditExecution (allowPlatform := true)
 
