@@ -364,12 +364,12 @@ from memory region 0.
 | Transaction signatures | `SIGHASH dst type` (name, number or one-byte register, optional `CODEPOSITION` suffix), `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
-The historical flat-leaf editor also recognizes `RIPEMD160`, `SHA1`, and
-`HASH160`. The proposed extension assigns them operation bytes `10`, `0d`
-and `0f`, respectively. All three are `SUCCESS` markers in the base
-leaf (`0xda`). The historical RIPEMD-160 byte `0c` now selects `MULADD`.
-A marker accepts the spend as soon as the scan reaches it, even in an
-unused routine.
+The historical flat-leaf editor recognizes `RIPEMD160`, `SHA1` and
+`HASH160`. The proposed extension assigns `10` to `RIPEMD160` and
+`0d` to `SHA1`. It composes HASH160 from `HASH` with a 32-byte output
+followed by `RIPEMD160`. The byte `0f` remains unassigned. All three
+bytes are `SUCCESS` markers in the base leaf (`0xda`). The historical
+RIPEMD-160 byte `0c` now selects `MULADD`.
 [Scan rules](../../register-script.md#scan-for-success) ·
 [Proposed legacy hash extension](../../register-script-legacy-hashes.md)
 

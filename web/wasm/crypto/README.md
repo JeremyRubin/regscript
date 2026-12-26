@@ -1,8 +1,7 @@
 # Browser cryptographic callbacks
 
 The browser verifier asks this module to check Schnorr signatures for
-registered and explicit curves. The historical flat and routine leaves
-also ask it for SHA-1 and RIPEMD-160. The WebAssembly interpreter runs
+registered and explicit curves. The WebAssembly interpreter runs
 SHA-256 itself for RegScript instructions and P2MR transaction hashing.
 
 For registered curves, the adapter uses point operations from
@@ -30,5 +29,5 @@ npm run bundle
 ```
 
 The ordinary Pages build and browser tests use the local bundle. The
-WebAssembly tests replay signed curve examples, cover explicit composite moduli and check the legacy
-hash instructions against known answers. [Runtime tests](../test.mjs)
+WebAssembly tests replay signed curve examples and cover explicit
+composite moduli and reserved instructions. [Runtime tests](../test.mjs)

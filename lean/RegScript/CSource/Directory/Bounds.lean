@@ -40,7 +40,7 @@ Block zero offsets start at the workspace payload. Block one
 offsets start at the base returned by malloc or calloc. -/
 def Placed (payload bytes : Nat) (b : BatchCursor.Storage) (bankBytes : Nat) : Prop :=
   let n := bankBytes
-  4*b.slots ≤ 2000 ∧ n ≤ 520000 ∧
+  4*b.slots ≤ 4*255 ∧ n ≤ 520000 ∧
     ((b.origin = ⟨0,15 * 520⟩ ∧ payload + (15 * 520 + n) ≤ bytes ∧ bytes < 2^64) ∨
      (b.origin = ⟨1,0⟩ ∧ 0 < n))
 
@@ -75,12 +75,12 @@ theorem placement {allocator : Workspace.Allocator} (fits : allocator.fits)
     rw [if_neg resident] at room
     exact ⟨limit,.inl ⟨rfl,room.2⟩⟩
 
-/-- The order array is a separate workspace member. Its 1,000
-uint16_t entries cover even the last byte of the last live age. -/
+/-- The age array is a separate workspace member. Its 255
+uint32_t entries cover even the last byte of the last live age. -/
 theorem cursor_bounds {payload bytes bankBytes : Nat} {b : BatchCursor.Storage}
     (placed : Placed payload bytes b bankBytes)
     {q : CellWrite.Pointer} (inside : BatchCursor.inCursors BatchCursor.ageOrigin b.slots q) :
-    q.block = 3 ∧ q.offset < 2000 ∧ q.block ≠ b.origin.block := by
+    q.block = 3 ∧ q.offset < 4*255 ∧ q.block ≠ b.origin.block := by
   have bound := placed.1
   have separate := BatchCursor.separate_age b.separated
   simp only [BatchCursor.inCursors,BatchCursor.ageOrigin] at inside separate

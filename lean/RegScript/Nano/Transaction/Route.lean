@@ -24,11 +24,7 @@ private theorem readPolicy (s : PresentedFrame.Shape) (cells extra : Nat)
   let op : UInt8 := 36
   dsimp only
   delta PresentedWalk.arms
-  simp only [PresentedExecution.handlers,WalkHashOps.plan,family]
-  change eval (.word ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
-  rw [readByte _ op f _ byte]
-  have notHash : op.toNat≠14 := by decide
-  simp only [if_neg notHash,WalkFields.plan,family]
+  simp only [PresentedExecution.handlers,WalkHashOps.plan,WalkFields.plan,family]
   change eval (.word ((PresentedWalk.pins s 64 cells (PresentedExecution.workspace extra)).bytes (pc+1)) 255 _) f=_
   rw [readByte _ op f _ byte]
   have other : ReleaseSliceFields.policyForm op = none := rfl

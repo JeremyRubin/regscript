@@ -10,43 +10,37 @@ set_option maxRecDepth 8192
 structure Functions (α : Type) where
   blocks : α
   vector : α
-  chain : α
   declaredChain : α
   pathBlocks : α
-  path : α
   declaredPath : α
 
 def source : Functions Tree := {
   blocks := cTree! "hash.c" "blocks" []
   vector := cTree! "hash.c" "vector_work" []
-  chain := cTree! "hash.c" "chain_work" []
   declaredChain := cTree! "hash.c" "declared_chain_work" []
   pathBlocks := cTree! "hash.c" "path_blocks" []
-  path := cTree! "hash.c" "path_work" []
   declaredPath := cTree! "hash.c" "declared_path_work" [] }
 
 def emitted : Functions Pricing.Program :=
-  ⟨Pricing.blocksProgram, Pricing.vector, Pricing.chain, Pricing.declaredChain,
-    Pricing.pathBlocks, Pricing.path, Pricing.declaredPath⟩
+  ⟨Pricing.blocksProgram, Pricing.vector, Pricing.declaredChain,
+    Pricing.pathBlocks, Pricing.declaredPath⟩
 
 theorem blocks_source : source.blocks = Pricing.blocksProgram.tree := rfl
 theorem vector_source : source.vector = Pricing.vector.tree := rfl
-theorem chain_source : source.chain = Pricing.chain.tree := rfl
 theorem declared_chain_source : source.declaredChain = Pricing.declaredChain.tree := rfl
 theorem path_blocks_source : source.pathBlocks = Pricing.pathBlocks.tree := rfl
-theorem path_source : source.path = Pricing.path.tree := rfl
 theorem declared_path_source : source.declaredPath = Pricing.declaredPath.tree := rfl
 
 def read (t : Functions Tree) : Option (Functions Pricing.Program) := do
-  return ⟨← Price.read t.blocks, ← Price.read t.vector, ← Price.read t.chain,
-    ← Price.read t.declaredChain, ← Price.read t.pathBlocks, ← Price.read t.path,
+  return ⟨← Price.read t.blocks, ← Price.read t.vector,
+    ← Price.read t.declaredChain, ← Price.read t.pathBlocks,
     ← Price.read t.declaredPath⟩
 
 theorem recovered : read source = some emitted := by
-  rw [read,blocks_source,vector_source,chain_source,declared_chain_source,
-    path_blocks_source,path_source,declared_path_source,Price.blocks_round_trip,
-    Price.vector_round_trip,Price.chain_round_trip,Price.declared_chain_round_trip,
-    Price.path_blocks_round_trip,Price.path_round_trip,Price.declared_path_round_trip]
+  rw [read,blocks_source,vector_source,declared_chain_source,
+    path_blocks_source,declared_path_source,Price.blocks_round_trip,
+    Price.vector_round_trip,Price.declared_chain_round_trip,
+    Price.path_blocks_round_trip,Price.declared_path_round_trip]
   rfl
 
 def code := (read source).get (by rw [recovered]; rfl)
@@ -67,13 +61,11 @@ depth and leaf are both unsigned and some fees only use their sum. -/
 theorem signatures :
     code.blocks.args = [.len] ∧
     code.vector.args = [.length,.parts] ∧
-    code.chain.args = [.pre,.parts,.width,.size,.rounds] ∧
     code.declaredChain.args = [.pre,.parts,.width,.size,.rounds] ∧
     code.pathBlocks.args = [.preimage,.size,.depth,.leaf] ∧
-    code.path.args = [.logical,.depth,.leaf] ∧
     code.declaredPath.args = [.preimage,.depth,.leaf] := by
   rw [code_eq]
-  exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+  exact ⟨rfl,rfl,rfl,rfl,rfl⟩
 
 /-- The padding helper calls only units. Its value cannot depend on
 the interpretation supplied for nested calls to blocks. -/

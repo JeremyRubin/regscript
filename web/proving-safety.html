@@ -57,15 +57,18 @@
         <h2 id="program-title">Spend with a secret</h2>
         <p>This hashlock asks for exactly 32 bytes whose SHA-256 digest begins with <code>66687aad</code>. A stream of 32 zero bytes works. Anyone who knows a matching value can spend without signing.</p>
         <figure class="asm">
-          <pre><code>READ r0 32
-HASH r0 4 r0
-VERIFY_EQUAL r0 0x66687aad</code></pre>
-          <figcaption>13 encoded bytes · <code>00 20 10 04 01 00 c0 ff 04 <strong>66 68 7a ad</strong></code></figcaption>
+          <pre><code>MAIN {
+  READ r0 32;
+  HASH r0 4 r0;
+  VERIFY_EQUAL r0 0x66687aad;
+}</code></pre>
+          <figcaption>12 encoded bytes · <code>00 00 20 10 23 00 c0 84 <strong>66 68 7a ad</strong></code></figcaption>
         </figure>
         <ol class="trace">
-          <li><strong>Read the witness.</strong> <code>READ</code> consumes 32 bytes into register <code>r0</code>. A short stream fails here. <span>1 work unit</span></li>
-          <li><strong>Hash those bytes.</strong> <code>HASH</code> replaces <code>r0</code> with the first four bytes of SHA-256. <span>5 work units</span></li>
-          <li><strong>Compare and finish.</strong> <code>VERIFY_EQUAL</code> checks the literal. At normal exit, the stream and both stacks must be empty. Even one trailing byte causes rejection. <span>2 work units</span></li>
+          <li><strong>Enter the program.</strong> The verifier charges one tick per eight encoded bytes, rounded up. <span>2 ticks</span></li>
+          <li><strong>Read the witness.</strong> <code>READ</code> consumes 32 bytes into register <code>r0</code>. A short stream fails here. <span>1 tick</span></li>
+          <li><strong>Hash those bytes.</strong> <code>HASH</code> replaces <code>r0</code> with the first four bytes of SHA-256. <span>5 ticks</span></li>
+          <li><strong>Compare and finish.</strong> <code>VERIFY_EQUAL</code> checks the literal. The stream must be empty at normal exit. Even one trailing byte causes rejection. <span>2 ticks</span></li>
         </ol>
       </section>
       <section class="witness-card" aria-labelledby="demo-title">
@@ -84,15 +87,15 @@ VERIFY_EQUAL r0 0x66687aad</code></pre>
           <button type="submit" class="button primary">Run interpreter</button>
         </form>
         <output id="demo-result" role="status" aria-live="polite"></output>
-        <noscript>Enable JavaScript to run the interpreter. The default witness matches and consumes eight work units.</noscript>
+        <noscript>Enable JavaScript to run the interpreter. The default witness matches and consumes ten ticks.</noscript>
       </section>
     </div>
 
     <section class="proof-section" aria-labelledby="proof-title">
       <h2 id="proof-title">From one preimage to every witness</h2>
-      <p>Replace <code>66687aad</code> with any four-byte digest prefix <code>h</code>. The proof checks what happens for every value of <code>h</code>.</p>
+      <p>The Lean proof at revision <code>e93dc658</code> checks the earlier 13-byte encoding for every four-byte digest prefix <code>h</code>. The live example above uses the current 12-byte encoding and adds two ticks for program entry.</p>
       <ol class="proof-steps">
-        <li><h3>The digest prefix stays data</h3><p>The <code>ff 04</code> after <code>VERIFY_EQUAL</code> means that the next four bytes are literal data. The scanner sees the same three instructions even if one of those bytes matches a <code>SUCCESS</code> opcode.</p></li>
+        <li><h3>The digest prefix stays data</h3><p>The earlier <code>ff 04</code> and current <code>84</code> after <code>VERIFY_EQUAL</code> both mark the next four bytes as literal data. The scanner sees the same three instructions even if one of those bytes matches a <code>SUCCESS</code> opcode.</p></li>
         <li><h3>Every accepted witness has the right length and hash</h3><p>The program reads 32 bytes and checks that the stream ends there. The first four bytes of the digest must equal <code>h</code>. The three instructions use eight work units.</p></li>
         <li><h3>Every matching witness passes with enough work</h3><p>Supply any 32-byte stream whose digest begins with <code>h</code>. With at least eight work units, the comparison passes and the program returns with an empty stream and empty stacks.</p></li>
       </ol>
@@ -138,6 +141,7 @@ lake env lean RegScript/SafetyDemo.lean</code></pre>
       <p>The seven-byte program <code>00 02 c0 ff 02 aa bb</code> accepts the two-byte stream <code>aa bb</code>. It spends 3 units and leaves 709 at depth zero or 837 at depth one. One Merkle sibling adds 32 witness bytes and funds 128 more work units. Changing either stream byte makes the verifier reject with zero counters.</p>
       <p>Allowing the literal and stream to vary gives 2<sup>32</sup> pairs at each depth. CBMC asks whether any pair makes C disagree with Lean. CaDiCaL rules them all out and Lean’s kernel checks the refutation. A separate check covers every other stream length up to 4,000,000 bytes.</p>
       <p>The second template compares a 32-byte literal with the result of <code>SIGHASH</code>. With an authenticated leaf and empty stream at either depth, C accepts exactly when the flag is legal and the callback at site <code>0xffffffff</code> returns that literal. It spends 31 units and leaves 793 at depth zero or 921 at depth one. Run the checks from the repository root with a workspace that can allocate all cells.</p>
+      <p>Run the following checks from the repository root of the <a href="https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d/interpreter/proofs">flat verifier at revision 6a733798</a>.</p>
       <pre class="commands"><code>sh interpreter/proofs/check_literal_receipt.sh
 sh interpreter/proofs/check_literal_receipt.sh --other-lengths
 sh interpreter/proofs/check_sighash_receipt.sh</code></pre>

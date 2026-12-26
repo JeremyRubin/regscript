@@ -28,9 +28,7 @@ private theorem route (s : PresentedFrame.Shape) (extra : Nat) (ops : Handlers (
   have decoded : WalkOrdinary.decode (11 : UInt8).toNat=some .size := rfl
   simp only [PresentedWalk.arms,if_neg arithmetic,if_neg encoding,decoded,if_pos (by decide : (11 : UInt8).toNat=11)]
   erw [byte _ _ _ _ sel]
-  simp only [UInt8.ofNat_toNat,if_true,PresentedExecution.handlers,WalkHashOps.plan,family]
-  erw [byte _ _ _ _ kind]
-  simp only [if_neg (by decide : (11 : UInt8).toNat≠14),WalkFields.plan,family]
+  simp only [UInt8.ofNat_toNat,if_true,PresentedExecution.handlers,WalkHashOps.plan,WalkFields.plan,family]
   erw [byte _ _ _ _ kind]
   rfl
 

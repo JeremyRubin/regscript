@@ -2,29 +2,7 @@ import RegScript.CSource.Clang.Equality
 import RegScript.CellTrees
 
 namespace RegScript.CSource.Cells
-open RestrictedC (CellBound CellLimit CellStep SizeName residentTree readCellTree writeCellTree)
-
-private def bound : Tree → Option CellBound
-  | .node "ImplicitCastExpr IntegralCast:unsigned int" [_] => some .registers
-  | .node "ImplicitCastExpr LValueToRValue:unsigned int" [_] => some .residentSlots
-  | _ => none
-
-private def bounds : Tree → Option (CellBound × CellBound)
-  | .node _ [_,_,.node "CompoundStmt" [.node "ReturnStmt" [
-      .node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node "BinaryOperator ||:int" [
-        .node "BinaryOperator <:int" [_,a],.node "BinaryOperator <:int" [_,b]]]]]] =>
-    return (← bound a, ← bound b)
-  | _ => none
-
-def resident (t : Tree) := (bounds t).filter fun pair => t.same (residentTree pair)
-
-theorem resident_iff (t : Tree) (pair : CellBound × CellBound) :
-    resident t = some pair ↔ t = residentTree pair := by
-  simp only [resident,Option.filter_eq_some_iff,Tree.same_iff]
-  refine ⟨And.right, fun h => ⟨?_,h⟩⟩
-  subst t
-  obtain ⟨a,b⟩ := pair
-  cases a <;> cases b <;> rfl
+open RestrictedC (CellLimit CellStep SizeName readCellTree writeCellTree)
 
 private def limit : Tree → Option CellLimit
   | .node "BinaryOperator >:int" [_,_] => some .exceeds
@@ -32,7 +10,7 @@ private def limit : Tree → Option CellLimit
   | _ => none
 
 private def step : Tree → Option CellStep
-  | .node "IfStmt" [.node "CallExpr:_Bool" _,_,_] => some .address
+  | .node "DeclStmt" [.node "VarDecl data:uint8_t *" [_]] => some .address
   | .node "IfStmt" [test,_,_] => .transfer <$> limit test
   | .node "BinaryOperator =:uint16_t" [_,_] => some .setLength
   | .node "ReturnStmt" [.node _ [.node "IntegerLiteral 0:int" []]] => some (.ret false)
@@ -41,7 +19,7 @@ private def step : Tree → Option CellStep
 
 private def fields (load store : Tree) : Option (CellLimit × List CellStep) := do
   let .node _ [_,_,_,.node "CompoundStmt" [_,_,_,_,.node "IfStmt" [test,_],_,_]] := load | none
-  let .node _ [_,_,_,.node "CompoundStmt" (_::_::_::ops)] := store | none
+  let .node _ [_,_,_,.node "CompoundStmt" (_::_::ops)] := store | none
   return (← limit test, ← ops.mapM step)
 
 /-- Recover the fetch comparison and all store steps independently.

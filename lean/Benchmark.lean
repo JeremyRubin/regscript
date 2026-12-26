@@ -28,11 +28,9 @@ private structure TxCase where
 private structure Case where
   context : VM.Context
   program : Bytes
-  stream : Bytes
-  budget : Nat
-  declaredWitness : Option (List Bytes)
+  witness : List Bytes
   spend : Option TxCase
-  expected : Option VM.Result
+  expected : Option UInt32
 
 private def readCase (nanoHash transaction : Bool) : IO Case := do
   let input ← IO.getStdin
@@ -59,19 +57,17 @@ private def readCase (nanoHash transaction : Bool) : IO Case := do
   let outcome ← line "outcome"
   let remaining ← word "remaining work"
   let expected ← match outcome with
-    | "normal" => pure (some (VM.Result.normal remaining.toNat))
+    | "normal" => pure (some remaining)
     | "reject" => do
       unless remaining == 0 do throw (IO.userError "expected zero remaining work for rejection")
       pure none
     | _ => throw (IO.userError "expected normal or reject")
   let witness := [stream, program, control] ++ (if annex.isEmpty then [] else [annex])
   let size := Host.witnessSize witness
-  let declared := control.head? == some 0xdb
-  unless (declared || control.head? == some 0xe9) && control.length ≤ 4097 &&
+  unless control.head? == some 0xdb && control.length ≤ 4097 &&
       (control.length - 1) % 32 == 0 && (annex.isEmpty || annex.head? == some 0x50) &&
       size ≤ 4000000 do throw (IO.userError "expected a register leaf witness")
   let spend ← if transaction then do
-    unless declared do throw (IO.userError "expected an authenticated 0xda input")
     let outpoint ← bytes "outpoint"
     let id := (outpoint.take 32).toArray
     let amount ← bytes "input amount"
@@ -99,8 +95,7 @@ private def readCase (nanoHash transaction : Bool) : IO Case := do
     sha256 := sha, sha1 := Host.crypto.sha1, ripemd160 := Host.crypto.ripemd160
     schnorr := VM.Schnorr.verify sha, version := version.toNat, lockTime, sequence
     sighash := fun site flag => if site == 0xffffffff && flag == 0 then some digest else none }
-  return { context, program, stream, budget := Host.workBudget size
-           declaredWitness := if declared then some witness else none, spend, expected }
+  return { context, program, witness, spend, expected }
 
 private def runOnce (verify : Host.Tx → UInt32 → List Bytes → UInt32 → PooledEntry.Observation)
     (input : IO.Ref Case) : IO Unit := do
@@ -112,15 +107,12 @@ private def runOnce (verify : Host.Tx → UInt32 → List Bytes → UInt32 → P
     unless result == spend.expected do
       throw (IO.userError s!"expected {repr spend.expected}, got {repr result}")
     return
-  let result := match c.declaredWitness with
-    | none => VM.evalLeaf c.context c.program c.stream c.budget
-    | some witness =>
-      let host : ReleaseMachine.Host := {
-        context := c.context, schnorr := fun d k s m => some (c.context.schnorr d k s m)
-        program := c.program }
-      let (receipt, ok) := CSource.ReleasePublic.standalone CSource.ReleasePublic.budget
-        ReleaseInterpreter.run host (fun _ _ _ => true) true witness
-      if ok then some (.normal receipt.remaining.toNat) else none
+  let host : ReleaseMachine.Host := {
+    context := c.context, schnorr := fun d k s m => some (c.context.schnorr d k s m)
+    program := c.program }
+  let (receipt, ok) := CSource.ReleasePublic.standalone CSource.ReleasePublic.budget
+    ReleaseInterpreter.run host (fun _ _ _ => true) true c.witness
+  let result := if ok then some receipt.remaining else none
   unless result == c.expected do
     throw (IO.userError s!"expected {repr c.expected}, got {repr result}")
 

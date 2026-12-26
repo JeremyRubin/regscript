@@ -164,8 +164,10 @@ def check(work):
                        env={**os.environ, "LEAN_PATH": str(work)}, check=True)
         checked.add(name)
 
-    for path in sorted(sail.rglob("*.lean")):
-        compile_module(".".join(path.relative_to(sail).with_suffix("").parts))
+    # The detailed execution proofs of the prior link are replayed at
+    # their pinned source revision. Build the complete dependency tree of
+    # the current entry point against the newly linked bytes.
+    compile_module("ReleaseImage")
 
 
 if __name__ == "__main__":

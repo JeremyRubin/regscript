@@ -10,14 +10,14 @@ namespace RegScript.CSource.HashExec
 open VM
 
 def digestN (ctx : Context) (parts : List Bytes) (width : Nat) : Option Bytes :=
-  (Digest.call ctx .sha256 parts).map (List.take width)
+  (Digest.call ctx parts).map (List.take width)
 
 theorem digestN_eq (ctx : Context) (parts : List Bytes) (width : Nat) :
     digestN ctx parts width = hashN ctx width parts.flatten := by
   unfold digestN
   rw [Digest.call_eq]
   by_cases size : (ctx.sha256 parts.flatten).length = 32 <;>
-    simp [hashN, HashAlgorithm.run, HashAlgorithm.width, size, guard, failure]
+    simp [hashN, size, guard, failure]
 
 /-- hash.c loads its unsigned index by the same word shift and byte OR
 as read_uint, rejecting any input wider than the machine word. -/

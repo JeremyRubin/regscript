@@ -65,7 +65,7 @@ theorem path_eq (abi : SizeABI) (n depth leaf : Nat) (space : n ≤ 4000000 + 80
   (run_eq abi (declared_path_safe _ _ _ space levels flag)).trans (Compute.path_eq n depth leaf)
 
 /-- The preimage guard in path follows both price computations. Include
-the other pricing branch and its dependence on the first result. -/
+the full witness length in the bound on the parent preimage. -/
 theorem before_guard (abi : SizeABI) (pre : Nat) (packed mode : UInt8) (room : pre ≤ 4000000) :
     let size := HashPath.nodeBytes packed
     let n := HashPath.parentBytes pre (HashPath.width packed) size
@@ -73,9 +73,7 @@ theorem before_guard (abi : SizeABI) (pre : Nat) (packed mode : UInt8) (room : p
     let f := HashPath.hasLeaf mode
     let blocks := logical abi n size d f
     n < 2^32 ∧ blocks = d * VM.blocks n + f * VM.blocks (n - size) ∧
-      blocks < 2^32 ∧ path abi n d f = RegScript.Compute.path n d f ∧
-      run abi Compute.code.path [blocks,d,f] =
-        1 + (2 + d + 7) / 8 + blocks + d + f := by
+      blocks < 2^32 ∧ path abi n d f = RegScript.Compute.path n d f := by
   intro size n d f blocks
   have small : size ≤ 32 := by rw [show size = _ from HashPath.size_eq packed]; omega
   have levels : d ≤ 127 := by rw [show d = _ from HashPath.depth_eq mode]; omega
@@ -92,8 +90,6 @@ theorem before_guard (abi : SizeABI) (pre : Nat) (packed mode : UInt8) (room : p
     have b := Nat.mul_le_mul flag (show VM.blocks (n-size) ≤ 62502 by unfold VM.blocks; omega)
     rw [show blocks = _ from tally]
     omega
-  refine ⟨by omega,tally,by omega,path_eq abi _ _ _ len levels flag,?_⟩
-  rw [run_eq abi (path_safe _ _ _ count levels flag),Compute.code_eq,Compute.helpers_eq]
-  rfl
+  exact ⟨by omega,tally,by omega,path_eq abi _ _ _ len levels flag⟩
 
 end RegScript.CSource.Price

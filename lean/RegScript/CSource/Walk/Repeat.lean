@@ -7,7 +7,7 @@ open Native.Execute.FrameEnd
 open RestrictedC.Verifier.Walk (nextRepeat importedNextRepeat next_repeat_source)
 
 private theorem selected : Dispatch.lookup "next_repeat" = Clang.read importedNextRepeat := by
-  apply ((Dispatch.generator_iff (Walk.generated nextRepeat ⟨7,by decide⟩ rfl) _).mpr _).symm
+  apply ((Dispatch.generator_iff (Walk.generated nextRepeat ⟨6,by decide⟩ rfl) _).mpr _).symm
   rw [next_repeat_source]
   cases Clang.Release.layout.val <;> rfl
 

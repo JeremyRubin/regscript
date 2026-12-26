@@ -64,9 +64,7 @@ theorem Machine.forward_eq (m : Machine ctx) (dst : Nat) (x : ValueInput) (live 
   simp only [write,Machine.forward,MemoryServices.destination,RestrictedC.WriteProgram.eval,
     show (ValueInput.buffer (m.value x)).length = x.length from len]
   split
-  · split
-    · rfl
-    let id := MemoryServices.writeCode.bank
+  · let id := MemoryServices.writeCode.bank
     let ow := MemoryServices.writeCode.overwrite
     have hit := m.cells.push_eq ctx.backing m.valid m.fits m.bound id ow (x := x) (v := m.value x) live
     have same := hit.trans (m.cells.push_eq ctx.backing m.valid m.fits m.bound id ow

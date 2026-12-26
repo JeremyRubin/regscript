@@ -30,13 +30,13 @@ theorem driver_round_trip (body : ReceiptBody) (auth : Auth) (finish : Bool)
   exact ⟨rfl,rfl⟩
 
 theorem standalone_entry (body : ReceiptBody) (auth : Auth) (finish : Bool)
-    (items : List Bytes) (out : Option Receipt) (scope : standaloneScope items) :
+    (items : List Bytes) (out : Option Receipt) :
     let result := standaloneEntry body auth finish items
     (run .standalone importedVerify ⟨items.length,0⟩ none out).answer
         (verifyInput Witness.source body auth finish items) =
       some ⟨result.2, none, written out result.1, false⟩ := by
   rw [standalone_source, Execution.answer]
-  rw [verify_standalone body auth finish items out scope]
+  rw [verify_standalone body auth finish items out]
   rfl
 
 /-- This comparison retains the presence of each optional caller

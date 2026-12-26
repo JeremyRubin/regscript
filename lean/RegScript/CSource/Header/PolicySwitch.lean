@@ -8,19 +8,19 @@ open Clang
 set_option maxRecDepth 16384
 set_option maxHeartbeats 1800000
 
-private theorem mem : scanPolicy ∈ Release.generators := Walk.generated scanPolicy ⟨4,by decide⟩ rfl
+private theorem mem : scanPolicy ∈ Release.generators := Walk.generated scanPolicy ⟨3,by decide⟩ rfl
 
-def code := Release.walk[4].program
+def code := Release.walk[3].program
 
 theorem read_iff (t : Tree) : Clang.read t = Dispatch.lookup "scan_policy" ↔
     t = scanPolicy.tree false Release.layout.val :=
   Dispatch.generator_iff mem t
 
-theorem imported : Clang.read Release.walk[4].source = some code :=
-  Release.walk_read _ (List.getElem_mem (l := Release.walk) (n := 4) (by decide))
+theorem imported : Clang.read Release.walk[3].source = some code :=
+  Release.walk_read _ (List.getElem_mem (l := Release.walk) (n := 3) (by decide))
 
 theorem selected : Dispatch.lookup "scan_policy" = some code := by
-  have generated : Release.walk[4].source = scanPolicy.tree false Release.layout.val := rfl
+  have generated : Release.walk[3].source = scanPolicy.tree false Release.layout.val := rfl
   exact ((read_iff _).mpr generated).symm.trans imported
 
 private def peel : Stmt → List String × Stmt

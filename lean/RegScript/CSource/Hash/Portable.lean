@@ -45,7 +45,7 @@ def round (p : ChainRound.Rules) (ctx : VM.Context) (parts : List Bytes)
   let s := {s with counter := s.counter.set (width - p.fromEnd) j.toUInt8}
   guard (p.appended ≤ s.slots.length ∧ parts.length + p.appended ≤ 64)
   let extra ← (s.slots.take p.appended).mapM (bytes s width state)
-  let some next := Digest.call ctx .sha256 (parts ++ extra) | return none
+  let some next := Digest.call ctx (parts ++ extra) | return none
   guard (state.length ≤ next.length ∧ state.length ≤ s.out.length)
   let written := next.take state.length ++ s.out.drop state.length
   return some (← install {s with out := written} parts.length p.nextState .output)

@@ -1,5 +1,9 @@
 # Replaying a proof after the verifier moves
 
+This experiment uses [the 11,293-word verifier](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
+Its instruction addresses and stack layouts predate the release-only
+[9,313-word link](../../lean/sail/README.md#which-image-is-checked).
+
 Can debug information help find a proof site in an optimized binary
 without making the debug information part of the proof? This experiment
 moves a caller and its byte reader in the packed RV64 verifier. The
@@ -353,10 +357,12 @@ The full link still needs a proof covering every position.
 
 Use the repository Lean toolchain, Python 3, Git, Clang 21.1.8, LLD 21
 and the corresponding `llvm-objcopy`, `llvm-readelf` and `llvm-symbolizer`
-on `PATH`. Run from the repository root. The quick check uses the local
-RV64 model.
+on `PATH`. Run the commands in a worktree of the measured revision.
+The quick check uses the local RV64 model.
 
 ```sh
+git worktree add --detach .worktrees/relink 6a7337985f23d0e1b975a54a7aa93aa19fca4c2d
+cd .worktrees/relink
 python3 -B studies/rv64-proof-work/pipeline.py --relink
 ```
 

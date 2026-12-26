@@ -10,16 +10,6 @@ set_option maxHeartbeats 1800000
 
 open ReleasePublic
 
-private theorem routines (s : Locals) (auth : Auth) (tag : isDeclared s.control = true) :
-    test s auth driver.routines = some false := by
-  obtain ⟨n,p,c,a,m,t,d⟩ := s
-  cases c with
-  | nil => contradiction
-  | cons b tail =>
-    simp [isDeclared] at tag
-    subst b
-    rfl
-
 def funded (e : Input) (wire : Nat) (frame : Public.Frame) : Next :=
   match frame.balance.elim (rawBudget e) some with
   | none => .returned false frame
@@ -43,13 +33,11 @@ initializer and the decoded bytes passed to run_deque_program. -/
 theorem run_eq (auth : Auth)
     (e : Input) (wire : Nat) (frame : Public.Frame)
     (wireLength : e.transmittedLength = (frame.balance.map fun _ => wire).getD e.decoded.length)
-    (bound : Public.sizeOK e) (expanded : e.decoded.length ≤ 16 * e.physical)
-    (tag : isDeclared e.control = true) :
-    let s : Locals := ⟨(arrange e).length,e.decoded,e.control,e.annex,e.physical,frame.balance,some true⟩
+    (bound : Public.sizeOK e) (expanded : e.decoded.length ≤ 16 * e.physical) :
+    let s : Locals := ⟨(arrange e).length,e.decoded,e.control,e.annex,e.physical,frame.balance⟩
     run plan.rest auth (arrange e) wire frame s = some (funded e wire frame) := by
   intro s
   have stream : item (arrange e) driver.stream = some e.stream := by rfl
-  have branch : test s auth driver.declared = some true := by rfl
   have supplied : fund driver.fund auth s = some (frame.balance.elim (rawBudget e) some) := by
     rw [funding_eq]
     dsimp only [s]
@@ -63,8 +51,7 @@ theorem run_eq (auth : Auth)
     rw [← wireLength]
   rw [run, show decode plan.rest = some driver from (Option.some_get decoded).symm,
     funded]
-  simp only [bind, Option.bind_some, stream, routines s auth tag, branch, guard, if_true, pure,
-    supplied, debit]
+  simp only [bind, Option.bind_some, stream, pure, supplied, debit]
   cases frame.balance.elim (rawBudget e) some <;> rfl
 
 end RegScript.CSource.Declared

@@ -15,11 +15,11 @@ set_option maxHeartbeats 1500000
 inductive WithCopy (domain : Nat → Prop) (dst src n : Nat) (post : Cpu → Prop) : Cpu → Prop where
   | done {s} : n ≤ 1 → post s → WithCopy domain dst src n post s
   | call {s fuel w m} : 1 < n → Link.AtPC text domain s fuel 49152 w m →
-      Link.MoveCall domain w 10653 → w 10 = dst → w 11 = src → w 12 = n →
+      Link.MoveCall domain w 8673 → w 10 = dst → w 11 = src → w 12 = n →
       (src+n ≤ dst ∨ dst+n ≤ src) →
-      (∃ back t, Ready back t (ptr 10653) ∧ Covers back (Link.moveBytes m dst src n) domain ∧
+      (∃ back t, Ready back t (ptr 8673) ∧ Covers back (Link.moveBytes m dst src n) domain ∧
         Restores w t ∧ t 10 = dst) →
-      (∀ back t, Ready back t (ptr 10653) → Covers back (Link.moveBytes m dst src n) domain →
+      (∀ back t, Ready back t (ptr 8673) → Covers back (Link.moveBytes m dst src n) domain →
         Restores w t → post back) → WithCopy domain dst src n post s
 
 variable {domain : Nat → Prop} {s : Cpu} {dst src n fuel pc : Nat} {post other : Cpu → Prop}
@@ -49,7 +49,7 @@ def copied (w t : Registers) (m : RAM) (dst : Nat) :=
     (Link.moveBytes (Emit.advanced t (prepared w m)) dst ptr (t 13)))
 
 theorem LiteralInput.rawResult (h : LiteralInput domain w m dst 0)
-    (call : EmitCall w m t 8813)
+    (call : EmitCall w m t 6833)
     (emitter : Emit.Resident domain t (prepared w m) dst (w 11+width w m) 0) :
     (∀ i, sp w+744 ≤ i → i < w 2 → copied w t m dst i = prepared w m i) ∧
       Written w m (copied w t m dst) dst 0 := by
@@ -70,7 +70,7 @@ theorem LiteralInput.rawResult (h : LiteralInput domain w m dst 0)
     (prepared.scratch w m).outside h.space _ (.inr (by omega)), if_pos trivial]
 
 private theorem inlineMove (h : LiteralInput domain w m dst 0)
-    (call : EmitCall w m t 8813) (one : t 13 = 1)
+    (call : EmitCall w m t 6833) (one : t 13 = 1)
     (emitter : Emit.Resident domain t (prepared w m) dst (w 11+width w m) 0) :
     let src := w 11+width w m
     let after := Emit.advanced t (prepared w m)
@@ -89,7 +89,7 @@ private theorem inlineMove (h : LiteralInput domain w m dst 0)
     simp
   rw [store_outside _ _ _ _ _ (by omega), Link.moveBytes, if_neg (by omega)]
 
-theorem zstdRawBlock (hit : Link.AtPC text domain s fuel 8813 w m)
+theorem zstdRawBlock (hit : Link.AtPC text domain s fuel 6833 w m)
     (h : LiteralInput domain w m dst 0) (link : w 1 = address pc)
     (apart : 1 < literalCount w m →
       w 11+width w m+literalCount w m ≤ dst ∨ dst+literalCount w m ≤ w 11+width w m) :

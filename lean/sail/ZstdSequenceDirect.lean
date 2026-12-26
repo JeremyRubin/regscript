@@ -20,7 +20,7 @@ set_option maxHeartbeats 1500000
 variable {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
   {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
 
-theorem zstdMalformedSequence (entry : Ready s v (ptr 8531)) (ram : Covers s m domain)
+theorem zstdMalformedSequence (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
     (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (plain : tag ≤ 1) (fits : n < f.capacity)

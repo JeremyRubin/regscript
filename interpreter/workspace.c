@@ -21,8 +21,6 @@ RsWorkspace *rs_workspace_alloc(size_t prealloc, unsigned width, const RsExterna
     w->error = RS_WORKSPACE_OK;
     w->resident_slots = slots;
     w->cell_width = width;
-    w->overflow_capacity = 0;
-    w->overflow = NULL;
     return w;
 }
 /* END Lean: rs_workspace_alloc */
@@ -34,42 +32,9 @@ RsWorkspace *rs_workspace_create_memory(size_t prealloc)
 }
 /* END Lean: rs_workspace_create_memory */
 
-/* BEGIN Lean: rs_overflow_data */
-uint8_t *rs_overflow_data(RsWorkspace *w, unsigned index)
-{
-    if (index >= w->overflow_capacity) {
-        size_t limit = RS_STACK_LIMIT + RS_REGISTERS - w->resident_slots;
-        if (index >= limit) return NULL;
-        size_t capacity = w->overflow_capacity ? 2 * w->overflow_capacity : 8;
-        if (capacity <= index) capacity = index + 1;
-        if (capacity > limit) capacity = limit;
-        uint8_t **cells = realloc(w->overflow, capacity * sizeof(*cells));
-        if (!cells) {
-            w->error = RS_WORKSPACE_ALLOCATION;
-            return NULL;
-        }
-        /* Only the index moves. Operands may still reference earlier cells. */
-        for (size_t i = w->overflow_capacity; i < capacity; ++i) cells[i] = NULL;
-        w->overflow = cells;
-        w->overflow_capacity = capacity;
-    }
-    if (!w->overflow[index]) {
-        w->overflow[index] = malloc(w->cell_width);
-        if (!w->overflow[index]) w->error = RS_WORKSPACE_ALLOCATION;
-    }
-    return w->overflow[index];
-}
-/* END Lean: rs_overflow_data */
-
 /* BEGIN Lean: rs_workspace_finish */
 bool rs_workspace_finish(RsWorkspace *w)
 {
-    if (w->overflow) {
-        for (size_t i = 0; i < w->overflow_capacity; ++i) free(w->overflow[i]);
-        free(w->overflow);
-        w->overflow = NULL;
-        w->overflow_capacity = 0;
-    }
     if (w->external) w->external->finish(w);
     return w->error == RS_WORKSPACE_OK;
 }

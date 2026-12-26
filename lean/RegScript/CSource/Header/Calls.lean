@@ -55,7 +55,7 @@ a permutation or reuse of one argument. -/
 def parameters (opcode : Expr → Bool) (a b : Expr) : Option (Nat → Nat → Nat × Nat) := do
   let operand (e : Expr) : Option (Nat → Nat → Nat) :=
     if opcode e then some fun op _ => op
-    else if word "dst" e then some fun _ dst => dst
+    else if word "dst" e || (match e with | .load (.param "dst" "unsigned int") => true | _ => false) then some fun _ dst => dst
     else none
   let first ← operand a
   let second ← operand b

@@ -23,7 +23,7 @@ private theorem step (ctx : VM.Context) (parts : List Bytes) (width j : Nat)
   simp only [ready,guard,lo,inside,slots,List.length_cons,List.length_nil,
     and_self,↓reduceIte,pure_bind,args,Option.bind_eq_bind,Option.bind_some]
   unfold HashExec.digestN
-  cases hit : Digest.call ctx .sha256 (parts ++ [ChainRound.counter width j,current state out used]) with
+  cases hit : Digest.call ctx (parts ++ [ChainRound.counter width j,current state out used]) with
   | none => rfl
   | some next =>
     have fit : state.length ≤ next.length := by rw [digest_length hit]; exact size

@@ -1,8 +1,6 @@
 import RegScript.CSource.Physical.Slice
-import RegScript.CSource.Hash.PolicyBuffers
 import RegScript.CSource.Physical.Lowering
 import RegScript.CSource.Physical.Forward
-import RegScript.CSource.Charge.PolicyHash
 import RegScript.CSource.Physical.Pair
 import RegScript.CSource.Policy.Work
 import RegScript.CSourceReleaseCurve
@@ -26,6 +24,7 @@ private def explicitCurve (width : UInt8) (fields : Bytes) :
   rw [← StoredCurve.explicit_domain width fields]
   exact installCurve (.explicit width fields)
 
+set_option maxHeartbeats 400000 in
 def curve (host : Host) : Action ctx (ReleaseMachine.curve true host) := by
   rw [←Curves.loadDeclared_eq]
   unfold Curves.loadDeclared
@@ -108,30 +107,6 @@ def bytesOp (ords : List Nat) (dst : Nat) (kind : CPolicyBytes.Kind) :
     apply withOperand
     intro a ha
     exact bindAction (byteDebit ha (Nat.zero_le 520)) fun _ => write _ _
-
-private def finishHash (host : Host) (dst : Nat) (a : Bytes) (cost : PolicyExec.Hash.Charge) :
-    Action ctx (do
-      ReleaseMachine.debit cost.ticks
-      let bytes ← liftM (PolicyExec.Hash.hash256 host.context a)
-      ReleaseMachine.hashCount cost.calls cost.blocks
-      ReleaseMachine.write dst bytes) := by
-  apply bindAction (debit _); intro _
-  rw [← PolicyDigest.execute_eq]
-  apply bindAction (liftAction _); intro bytes
-  change Action ctx (do
-    ReleaseMachine.hashCount cost.calls 0
-    ReleaseMachine.hashCount 0 cost.blocks
-    ReleaseMachine.write dst bytes)
-  opcodeSteps
-
-def hash256 (host : Host) (ords : List Nat) (dst : Nat) :
-    Action ctx (ReleaseMachine.hash256 true host ords dst) := by
-  unfold ReleaseMachine.hash256
-  normalizeOpcode
-  apply withOperand
-  intro a room
-  rw [← PolicyExec.Hash.wordMeter_eq .word64 a.length room]
-  exact finishHash host dst a (PolicyExec.Hash.wordMeter .word64 a.length)
 
 private def writeBool (ord : Option Nat) (dst : Nat) (v : Bool) :
     Action ctx (ReleaseMachine.write dst (ReleaseWords.predicate v)) where
@@ -229,11 +204,9 @@ def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : Rele
   case byteop =>
     apply bindAction (liftAction _)
     exact bytesOp ords dst
-  case hash =>
-    apply bindAction (guardAction _)
-    exact fun _ => hash256 host ords dst
   all_goals opcodeSteps
 
+set_option maxHeartbeats 600000 in
 def product (ord : Option Nat) (kind : UInt8) (dst : Nat) :
     Action ctx (ReleaseProduct.source (ReleaseMachine.effects ord) kind dst) := by
   simp only [ReleaseProduct.source,ReleaseProduct.put,ReleaseArithmetic.read_eq,ReleaseArithmetic.put_eq]

@@ -1,5 +1,5 @@
 import RegScript.CSource.Value.SliceBuffer
-import RegScript.ReleaseOrdinary
+import RegScript.ReleaseSliceExecution
 
 namespace RegScript.CSource.SliceBuffer
 open VM BaseValue
@@ -8,21 +8,18 @@ set_option maxRecDepth 8192
 
 /-- Do not form a source pointer for an empty copy. Otherwise require
 both complete ranges, including the result offset after memset. -/
-private def copy (v buf : Bytes) (offset pad length : Nat) : Option Bytes := do
+private def copy (v buf : Bytes) (start pad length : Nat) : Option Bytes := do
   if length = 0 then return buf
-  guard (0 < code.divisor)
-  let src := offset / code.divisor
-  guard (src + length ≤ v.length ∧ pad + length ≤ buf.length)
-  return buf.take pad ++ (v.drop src).take length ++ buf.drop (pad + length)
+  guard (start + length ≤ v.length ∧ pad + length ≤ buf.length)
+  return buf.take pad ++ (v.drop start).take length ++ buf.drop (pad + length)
 
 private theorem copy_eq (v buf : Bytes) (start pad length : Nat)
     (fits : start + length ≤ v.length) (room : pad + length ≤ buf.length) :
-    copy v buf (start*8) pad length =
+    copy v buf start pad length =
       some (buf.take pad ++ (v.drop start).take length ++ buf.drop (pad+length)) := by
-  have divisor : code.divisor = 8 := rfl
   by_cases empty : length = 0
   · simp [copy,empty]
-  · simp [copy,empty,guard,divisor,fits,room]
+  · simp [copy,empty,guard,fits,room]
 
 private def clear (pad : Nat) (buf : Bytes) : Bytes :=
   List.replicate pad code.clear ++ buf.drop pad
@@ -41,13 +38,12 @@ private theorem cleared (buf : Bytes) {pad width : Nat} (room : pad ≤ width)
 def fill (v buf : Bytes) (bytes : Bool) (start len width : Nat) : Option Bytes := do
   let step := if bytes then 8 else 1
   let bits := len * step
-  let offset := start * step
   let count := Charge.spanUnits .word64 bits code.unit
   guard (count ≤ width ∧ width ≤ buf.length)
   let pad := width-count
   let cleared := clear pad buf
-  if bytes then copy v cleared offset pad len
-  else loop code.step v width pad offset bits cleared count
+  if bytes then copy v cleared start pad len
+  else loop code.step v width pad start bits cleared count
 
 theorem fill_eq (v buf : Bytes) (bytes : Bool) (start len : Nat) (width : UInt8)
     (size : buf.length = 255)

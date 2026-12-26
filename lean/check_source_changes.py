@@ -290,16 +290,13 @@ def change_values(text):
     # Use independently valid constants and expressions. Every decoder
     # must still succeed before the corresponding semantic proof fails.
     text = change_handler(text, "field", "next := 1", "next := 0")
-    text = change_handler(text, "slice", "selector := 63", "selector := 64")
-    text = change_handler(text, "digits", "maxCount := 64", "maxCount := 63")
+    text = change_handler(text, "rsPackedSlice", ".convert .integral sz (.num 8 i)]]))",
+                          ".convert .integral sz (.num 4 i)]]))")
+    text = change_handler(text, "digits", "bits := 8", "bits := 4")
     text = change_handler(text, "writeUint", "shift := 8", "shift := 4")
     text = change_handler(text, "readUint", "shift := 8", "shift := 4")
     text = change_handler(text, "joinBits", "limit := 64", "limit := 63")
     text = change_handler(text, "join", "start := 0", "start := 1")
-    text = change_handler(text, "sumAbs", "bound := 64", "bound := 63")
-    text = change_handler(text, "sumAbs", "initial := 0", "initial := 1")
-    text = change_handler(text, "sumAbs", "atLeast := ⟨.sample,.pivot⟩", "atLeast := ⟨.pivot,.sample⟩")
-    text = change_handler(text, "verifyEqual", "marker := 255", "marker := 128")
     text = change_handler(text, "verifyEqual", "width := 8", "width := 4")
     # Charge the right side even when the left side is larger.
     text = change_handler(text, "verifyEqual", "greater := .left", "greater := .right")
@@ -312,15 +309,12 @@ def change_hash(text):
     text = change_handler(text, "readInteger", "limit := 8", "limit := 4")
     text = change_handler(text, "putBe", "putBeHandler 8", "putBeHandler 1")
     text = change_handler(text, "totalLength", "totalLengthHandler 0", "totalLengthHandler 1")
-    text = change_handler(text, "hashVector", "hashVectorHandler 32 1024", "hashVectorHandler 32 64")
+    text = change_handler(text, "hashVector", "hashVectorHandler 1024", "hashVectorHandler 64")
     text = change_handler(text, "digestChain", "initial := 0", "initial := 1")
     text = change_handler(text, "chain", "parts := 62", "parts := 64")
     text = change_handler(text, "path", "levels := 127", "levels := 63")
     text = change_handler(text, "path", "leafCount := 4", "leafCount := 5")
-    text = change_handler(text, "path", "shift := 1", "shift := 2")
-    text = change_handler(text, "rsPolicyHash", "⟨.sha1,true,.sha1⟩", "⟨.sha1,true,.ripemd160⟩")
-    text = change_handler(text, "rsPolicyHash", "divisor := 4", "divisor := 8")
-    return change_handler(text, "rsPolicyHash", "output := (32,20)", "output := (32,32)")
+    return change_handler(text, "path", "shift := 1", "shift := 2")
 
 
 def change_policy(text):
@@ -328,7 +322,7 @@ def change_policy(text):
     # Check each one against its specified byte order independently.
     text = change(text, "readOrder : WordOrder := ⟨8, true⟩", "readOrder : WordOrder := ⟨8, false⟩")
     text = change(text, "writeOrder : WordOrder := ⟨8, false⟩", "writeOrder : WordOrder := ⟨8, true⟩")
-    text = change_handler(text, "truth", "truthHandler 0x80", "truthHandler 0x40")
+    text = change_handler(text, "truth", ".ret (.convert .truth b .yes)", ".ret (.convert .truth b .no)")
     text = change_handler(text, "byteop", "divisor := 8", "divisor := 4")
     text = change_handler(text, "byteop", "fromEnd := 1", "fromEnd := 0")
     text = change_handler(text, "byteop", "xor := .xor", "xor := .and")
@@ -382,7 +376,6 @@ def check_public_entry(directory, env):
                           '(.arrow "resident_slots" u (.load w)) (.load width)')
             test = '(.op "==" i\n              (.convert .integral u (.load (.arrow "error"'
             text = change(text, test, test.replace("==", "!="))
-            text = change(text, '(.op "<=" i (.load capacity)', '(.op "<" i (.load capacity)')
         if name == "MemoryPrograms.lean":
             text = change(text, "⟨0x80, 0xbf, 0, 64, 8⟩", "⟨0x81, 0xbf, 0, 64, 4⟩")
         if name == "DequeOps.lean":
@@ -457,10 +450,10 @@ private def paths :""")
             swapped = ('(.unary "*" w8 (.load ordinal))\n'
                        '            (.unary "++" w8 (.arrow "ordinal" w8 (.load m)))')
             text = change(text, assign, swapped)
-            # Packed dispatch and the ordinary walker both split opcodes.
+            # The 0x50 repeat header and the instruction dispatch share the debit.
             packed, walk = text.split("def walkHeader : Program :=")
             shift = '(.op ">>" i (.convert .integral i (.load header)) (.num 4 i))'
-            walk = change(walk, shift, shift.replace("num 4", "num 3"))
+            packed = change(packed, shift, shift.replace("num 4", "num 3"))
             debit = '(.call b callDebit [.load m, .convert .integral sz (.num 1 i)])'
             walk = change(walk, debit, debit.replace("num 1", "num 2"))
             packed = change(packed, '(.convert .integral sz (.load count))',
@@ -472,9 +465,9 @@ private def paths :""")
             repeat_op = '.branch (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))'
             policy_op = '(.op "==" i (.load op) (.convert .integral u (.enumVal "OP_POLICY")))'
             for test in (repeat_op, policy_op):
-                walk = change(walk, test, test.replace("==", "!="))
-            repeat_marker = '(.op "&&" i\n                      (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))'
-            walk = change(walk, repeat_marker, repeat_marker.replace("&&", "||"))
+                packed = change(packed, test, test.replace("==", "!="))
+            marker = '(.op "==" i (.convert .integral i (.load header)) (.hex 0xcf i))'
+            packed = change(packed, marker, marker.replace("0xcf", "0xce"))
             restore = '(.op "<=" i (.load header) (.convert .integral u (.hex 0x5e i)))'
             packed = change(packed, restore, restore.replace("0x5e", "0x5c"))
             reserved = '(.op "==" i (.load dst) (.convert .integral u (.enumVal "RS_REGISTERS"))'
@@ -485,26 +478,22 @@ private def paths :""")
             bank = '.convert .integral u (.load kind), .load dst'
             packed = change(packed, complete, complete.replace("COMPLETE", "INVALID").replace(
                 bank, '.load dst, .convert .integral u (.load kind)'))
-            walk = change(walk, 'callRsBaseOp [.load m, .load r, .load op, .load dst]',
-                          'callRsBaseOp [.load m, .load r, .load dst, .load op]')
-            policy = 'callRsPolicyOp\n                          [.load m, .load r, '
-            walk = change(walk, policy + bank, policy + '.load dst, .convert .integral u (.load kind)')
-            base_test = '(.op "!=" i\n                      (.convert .integral u (.call "Outcome" callScanBase'
-            walk = change(walk, base_test, base_test.replace("!=", "=="))
-            status = '(.op "!=" i (.convert .integral u (.load status))'
-            walk = change(walk, status, status.replace("!=", "=="))
+            packed = change(packed, 'callRsBaseOp [.load m, .load r, .load op, .load dst]',
+                            'callRsBaseOp [.load m, .load r, .load dst, .load op]')
+            policy = 'callRsPolicyOp\n                  [.load m, .load r, '
+            packed = change(packed, policy + bank, policy + '.load dst, .convert .integral u (.load kind)')
+            branch = '(.op ">=" i\n                          (.group\n                            (.op "-" u'
+            packed = change(packed, branch, branch.replace(">=", ">"))
             loop = '(.op ">=" i (.load (.arrow "loops" u (.load s)))'
             walk = change(walk, loop, loop.replace(">=", ">"))
-            branch = '(.op ">=" i\n                                (.group\n                                  (.op "-" u'
-            walk = change(walk, branch, branch.replace(">=", ">"))
             length = '(.op ">" i (.convert .integral sz (.load length))'
             walk = change(walk, length, length.replace(">", ">="))
             fee = 'callChargeRepeat [.load m, .load length]'
             walk = change(walk, fee, fee.replace("length", "last_ordinal"))
-            walk = change(walk, '.load last_ordinal,\n                    .load length,',
-                          '.load length, .load last_ordinal,')
-            walk = change(walk, '.load yes_size,\n                              .load no_size,',
-                          '.load no_size, .load yes_size,')
+            walk = change(walk, '.load last_ordinal,\n              .load length,',
+                          '.load length,\n              .load last_ordinal,')
+            packed = change(packed, '.load yesSize,\n                        .load noSize,',
+                            '.load noSize,\n                        .load yesSize,')
             text = packed + 'def walkHeader : Program :=' + walk
             age = '(.op "!=" i (.convert .integral i (.load age)) (.hex 0xff i))'
             text = change(text, age, age.replace("0xff", "0xfe"))
@@ -516,11 +505,8 @@ private def paths :""")
             for arm in ("yesSize", "noSize"):
                 test = f'(.op ">" i\n            (.load {arm})'
                 text = change(text, test, test.replace(">", ">="))
-            truth = ('(.load (.dot "data" "const uint8_t *" condition))\n'
-                     '                              (.num 0 i))))\n                        (.num 1 i)')
-            text = change(text, truth, truth.replace("num 1", "num 0"))
-            packed_truth = '(.load (.dot "len" sz condition))\n                          (.convert .integral sz (.num 8 i))'
-            text = change(text, packed_truth, packed_truth.replace("num 8", "num 1"))
+            truth = '(.load (.dot "len" sz condition))\n                    (.convert .integral sz (.num 8 i))'
+            text = change(text, truth, truth.replace("num 8", "num 1"))
             text = change(text, '(.load enterTrue)) (.load split) (.load resume)',
                           '(.load enterTrue)) (.load resume) (.load split)')
             text = change(text, "startHandler Driver.startBody",
@@ -569,10 +555,8 @@ private def paths :""")
     compile_module("CSource/Workspace/Recover.lean")
     compile_module("CSource/Workspace/Values.lean")
     expect_failure(scratch("CSource/Workspace/Allocation.lean"), "create_eq", env)
-    expect_failure(scratch("CSource/Workspace/Growth.lean"), "bump_eq", env)
     compile_module("CSource/Workspace/Cleanup.lean")
-    expect_failure(scratch("CSource/Workspace/Finish.lean"), "resident_finish", env,
-                   "table_finish", "without_table")
+    expect_failure(scratch("CSource/Workspace/Finish.lean"), "resident_finish", env, "finish_eq")
     compile_module("HashPricingTrees.lean")
     compile_module("CSource/Charge/Price.lean")
     compile_module("CSourceCompute.lean")
@@ -607,7 +591,7 @@ private def paths :""")
     compile_module("Verifier/Source/Unsigned.lean")
     compile_module("Verifier/Source/Policy.lean")
     expect_failure(scratch("CSource/Policy/Unsigned.lean"), "read_layout", env, "write_layout")
-    expect_failure(scratch("CSource/Policy/Truth.lean"), "mask", env)
+    expect_failure(scratch("CSource/Policy/Truth.lean"), "decoded", env, "round_trip")
     expect_failure(scratch("CSource/Policy/Bytes.lean"), "tariff", env, "reversed", "operators")
     expect_failure(scratch("CSource/Policy/Number.lean"), "geometry", env)
     expect_failure(scratch("CSource/Policy/Encode.lean"), "layout", env)
@@ -619,17 +603,15 @@ private def paths :""")
     expect_failure(scratch("CSource/Value/Write.lean"), "byte_step", env, "shared")
     expect_failure(scratch("CSource/Value/Field.lean"), "geometry", env)
     expect_failure(scratch("CSource/Value/Digits.lean"), "bounds", env)
-    expect_failure(scratch("CSource/Value/Slice.lean"), "masks", env)
+    expect_failure(scratch("CSource/Value/Slice.lean"), "charge", env)
     expect_failure(scratch("CSource/Value/JoinBits.lean"), "fields", env)
     expect_failure(scratch("CSource/Value/Join.lean"), "initial", env)
-    expect_failure(scratch("CSource/Value/Sum.lean"), "bound", env, "initial", "distance")
-    expect_failure(scratch("CSource/Value/Compare.lean"), "selector", env, "width", "measured_eq")
+    expect_failure(scratch("CSource/Value/Compare.lean"), "width", env, "measured_eq")
     expect_failure(scratch("CSource/Value/Sighash.lean"), "charge", env, "slot_ranges", "digest_width")
     expect_failure(scratch("CSource/Hash/Vector.lean"), "initial", env, "limits")
     expect_failure(scratch("CSource/Hash/Rounds.lean"), "layout", env)
     expect_failure(scratch("CSource/Hash/Chain.lean"), "layout", env)
     expect_failure(scratch("CSource/Hash/Path.lean"), "inputs", env, "first", "rounds")
-    expect_failure(scratch("CSource/Hash/Policy.lean"), "selection", env, "costs", "widths")
     compile_module("Verifier/Source/BankScan.lean")
     compile_module("Verifier/Source/PackedWalk.lean")
     compile_module("Verifier/Source/Walk.lean")
@@ -645,19 +627,18 @@ private def paths :""")
     expect_failure(scratch("CSource/Header/Dispatch.lean"), "split_eq", env,
                    "repeat_eq", "policy_eq", "marker_eq", "paid_eq")
     expect_failure(scratch("CSource/Header/Bank.lean"), "allowed", env, "arguments_eq", "result_eq")
-    expect_failure(scratch("CSource/Header/Ordinary.lean"), "base_args", env,
-                   "policy_args", "base_result", "policy_result")
+    expect_failure(scratch("CSource/Header/Ordinary.lean"), "base_args", env, "policy_args")
     expect_failure(scratch("CSource/Header/Control.lean"), "loop_limit", env,
                    "branch_limit", "too_long", "charge_eq", "loop_args", "branch_args")
     compile_module("CSource/Header/BaseRead.lean")
     compile_module("CSource/Header/BaseSwitch.lean")
     expect_failure(scratch("CSourceScanBase.lean"), "widths", env,
-                   "vector_order", "selected_atom", "result_eq")
+                   "vector_order", "result_eq")
     expect_failure(scratch("CSource/Header/BankRead.lean"), "fields", env)
     compile_module("CSource/Frame/BranchIR.lean")
     expect_failure(scratch("CSource/Frame/RepeatIR.lean"), "scan", env, "active")
     expect_failure(scratch("CSource/Frame/BranchProof.lean"), "yes_fits", env,
-                   "no_fits", "condition_eq", "packedCondition_eq", "install_eq")
+                   "no_fits", "packedCondition_eq", "install_eq")
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
     compile_module("CSource/Witness/Loop.lean")
@@ -837,9 +818,8 @@ def main():
                 # The switch arm survives each swap. Its internal decision must fail.
                 ("P_CONST = 0x00, P_ARG = 0x01", "P_CONST = 0x01, P_ARG = 0x00", "Test.label_value"),
                 ("P_BOOLAND = 0x08, P_BOOLOR = 0x09",
-                 "P_BOOLAND = 0x09, P_BOOLOR = 0x08", "Test.label_value"))
-        check_c(root, env, "CSource/Header/Predicates", "interpreter/policy.h",
-                ("P_VERIFY = 0x13", "P_VERIFY = 0x30", "zero_eq"))
+                 "P_BOOLAND = 0x09, P_BOOLOR = 0x08", "Test.label_value"),
+                ("P_VERIFY = 0x13", "P_VERIFY = 0x30", "Test.label_value"))
         # The marker range uses literals in packed_policy. Reimport the
         # edited body here since the release table is already compiled.
         marker = root / "lean/Mutant/PackedMarker.lean"
@@ -872,7 +852,7 @@ theorem marker_eq (k : Nat) :
                  "run_deque_program_source"),
                 ("id >= d->routine_count", "id > d->routine_count", "batch_visit_source"),
                 ("def->body.data >= r->bytes.data", "def->body.data > r->bytes.data", "batch_visit_source"),
-                ("0x7fff ^ def->returns", "0x7fff & def->returns", "batch_visit_source"),
+                ("0x7fff ^ def->return_mask", "0x7fff & def->return_mask", "batch_visit_source"),
                 ("more && id == 255", "more && id == 254", "batch_visit_source"),
                 ("d->call_count >= d->routine_count", "d->call_count > d->routine_count",
                  "call_deque_routine_source"))
@@ -894,13 +874,14 @@ theorem marker_eq (k : Nat) :
                 ("if (oldest) bank->first = deque_index(bank, 1);",
                  "if (oldest) bank->first = deque_index(bank, 2);", "ring_read"))
         check_c(root, env, "CSourceWrite", "interpreter/memory.c",
-                ("slot < w->resident_slots;", "slot <= w->resident_slots;", "resident_source"),
+                ("m->deques->dirty & (1u << slot)", "m->deques->preserve & (1u << slot)", "cells_source"),
                 ("if (len > w->cell_width)", "if (len >= w->cell_width)", "cells_source"),
                 ("memmove(data, value.data, value.len)", "memmove(data, value.data, 1)", "cells_source"))
         check_c(root, env, "CSourceMemoryLayout", "interpreter/memory.c",
                 ("0x30 && m->in_loop", "0x30 && !m->in_loop", "source_tree"),
                 ("rs_byte(r, &selector) && rs_source", "rs_byte(r, &selector) || rs_source", "operand_tree"),
-                ("push(m, false, value)", "push(m, true, value)", "write_tree"),
+                ("deque_push(m->deques, 0, value, false)",
+                 "deque_push(m->deques, 0, value, true)", "write_tree"),
                 ("parts[(*used)++] = deque_value", "parts[++(*used)] = deque_value", "segments_tree"),
                 ("units(out->len, 8)", "units(out->len, 4)", "read_tree"),
                 ("mode == 6 ?", "mode == 7 ?", "bank_selector_tree"))
@@ -923,7 +904,7 @@ theorem marker_eq (k : Nat) :
         check_c(root, env, "Verifier/Source/Stack", "interpreter/memory.c",
                 ("previous + delta", "previous - delta", "rs_cursor_source"),
                 ("(selector - 1) / 2", "(selector - 1) / 3", "rs_cursor_source"),
-                ("return m->used++;", "return ++m->used;", "alloc_cell_source"))
+                ("d->ages[slot] = live;", "d->ages[slot] = 0;", "rs_cursor_source"))
         guard = "if (page < SLOTS)"
         z16 = "p2mr-program-compression/z16.c"
         check_c(root, env, "ZstdLayout", z16,

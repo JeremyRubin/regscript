@@ -1,13 +1,13 @@
 import RegScript.ChargePrograms
 
-/-! One expression language for all seven hash pricing helpers. A named
+/-! One expression language for the five hash pricing helpers. A named
 input has the same C type in every signature. Local bindings are size_t.
 The execution here uses naturals within the public input limits. -/
 namespace RegScript.RestrictedC.Pricing
 
 inductive Arg where
-  | len | length | parts | pre | width | size | rounds | preimage | depth | leaf | logical
-  | setup | revisits
+  | len | length | parts | pre | width | size | rounds | preimage | depth | leaf
+  | revisits
   deriving DecidableEq, BEq
 
 def Arg.name : Arg → String
@@ -21,8 +21,6 @@ def Arg.name : Arg → String
   | .preimage => "preimage"
   | .depth => "depth"
   | .leaf => "leaf"
-  | .logical => "logical_blocks"
-  | .setup => "setup"
   | .revisits => "revisits"
 
 def Arg.isUnsigned : Arg → Bool
@@ -96,11 +94,6 @@ def blocksProgram : Program :=
 def vector : Program := ⟨"vector_work", [.length, .parts], none,
   bin .add (blocks (var .length)) (units (var .parts) 8)⟩
 
-def chain : Program := ⟨"chain_work", chainArgs, some (.setup, setup),
-  choose .rounds (bin .add (bin .add (var .setup) (bin .div (var .pre) (lit 64)))
-    (bin .mul (var .rounds) (blocks (parent (bin .rem (var .pre) (lit 64))))))
-    (var .setup)⟩
-
 def declaredChain : Program := ⟨"declared_chain_work", chainArgs,
   some (.revisits, choose .rounds (bin .sub (var .rounds) (lit 1)) (lit 0)),
   bin .add (bin .add setup (bin .mul (var .rounds) (blocks (parent (var .pre)))))
@@ -109,9 +102,6 @@ def declaredChain : Program := ⟨"declared_chain_work", chainArgs,
 def pathBlocks : Program := ⟨"path_blocks", [.preimage, .size, .depth, .leaf], none,
   bin .add (bin .mul (var .depth) (blocks (var .preimage)))
     (bin .mul (var .leaf) (blocks (bin .sub (var .preimage) (var .size))))⟩
-
-def path : Program := ⟨"path_work", [.logical, .depth, .leaf], none,
-  bin .add (bin .add (bin .add pathSetup (var .logical)) (var .depth)) (var .leaf)⟩
 
 def declaredPath : Program := ⟨"declared_path_work", [.preimage, .depth, .leaf], none,
   bin .add pathSetup (bin .mul (bin .add (var .depth) (var .leaf))
@@ -149,7 +139,7 @@ def Program.render (p : Program) : String :=
   String.intercalate "\n" (["static size_t " ++ p.name ++ "(" ++ String.intercalate ", " params ++ ")",
     "{"] ++ localVar ++ body ++ ["}"])
 
-def regions := [blocksProgram, vector, chain, declaredChain, pathBlocks, path, declaredPath].map
+def regions := [blocksProgram, vector, declaredChain, pathBlocks, declaredPath].map
   fun p => (p.name, p.render)
 
 end RegScript.RestrictedC.Pricing

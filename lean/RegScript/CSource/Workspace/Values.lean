@@ -10,8 +10,6 @@ inductive Value where
   | null
   | base (bytes : Nat)
   | external
-  | table
-  | cell (id : Nat)
   deriving Repr, DecidableEq
 
 def Value.truth : Value → Bool
@@ -48,8 +46,7 @@ def parameters (fn : Program) (args : List Value) : Option State := do
 
 def initialFields (slots : Nat) : Store :=
   [("external",.null), ("external_state",.null), ("error",.num 0),
-   ("resident_slots",.num slots), ("cell_width",.num 520), ("overflow_capacity",.num 0),
-   ("overflow",.null)]
+   ("resident_slots",.num slots), ("cell_width",.num 520)]
 
 structure Allocator where
   header : Nat
@@ -84,13 +81,8 @@ private def binary (op ty : String) (x y : Value) : Option Value := do
       guard (a + b < 2^31)
       return .num (a + b)
     else unsigned ty (a + b)
-  | "-" =>
-    guard (ty = "unsigned int")
-    unsigned ty (a + 2^32 - b % 2^32)
   | "*" => unsigned ty (a * b)
   | ">" => return .num (decide (a > b)).toNat
-  | ">=" => return .num (decide (a ≥ b)).toNat
-  | "<=" => return .num (decide (a ≤ b)).toNat
   | "==" => return .num (a == b).toNat
   | _ => none
 

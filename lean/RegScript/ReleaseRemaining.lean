@@ -153,7 +153,7 @@ attribute [local simp] readValueBound inputBound numberBound
 
 private theorem arithmeticBound (ord : Option Nat) (op : UInt8) (dst : Nat) :
     Bounded (ReleaseWords.arithmetic (effects ord) op dst) := by
-  unfold ReleaseWords.arithmetic;simp only [effectCode,effectDebit,effectWrite];fuel_steps
+  unfold ReleaseWords.arithmetic;simp only [effectWrite];fuel_steps
 private theorem boundaryBound (ord : Option Nat) (op : UInt8) (dst : Nat) :
     Bounded (ReleaseWords.boundary (effects ord) op dst) := by
   unfold ReleaseWords.boundary ReleaseWords.operand;simp only [effectCode,effectTake,effectCompact,effectSource,effectDebit,effectWrite];fuel_steps
@@ -161,11 +161,9 @@ private theorem curveBound (host : Host) : Bounded (curve false host) := by
   simp only [curve,setCurve,ReleaseEffects.choose_eq,ReleaseEffects.compactCode_eq,ReleaseEffects.takeCode_eq,effectCode];fuel_steps
 private theorem signatureBound (host : Host) (ords : List Nat) (dst : Nat) : Bounded (verifySchnorr false host ords dst) := by
   simp only [verifySchnorr,signature,finishSignature,getCurve,Bool.false_eq_true,if_false];fuel_steps
-private theorem hash256Bound (host : Host) (ords : List Nat) (dst : Nat) : Bounded (hash256 false host ords dst) := by
-  simp only [hash256,hashCount,ReleaseEffects.choose_eq,effectWrite];fuel_steps
 private theorem bytesBound (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) : Bounded (bytesOp false ords dst k) := by
   simp only [bytesOp,ReleaseEffects.choose_eq,effectWrite];fuel_steps
-attribute [local simp] arithmeticBound boundaryBound curveBound signatureBound hash256Bound bytesBound
+attribute [local simp] arithmeticBound boundaryBound curveBound signatureBound bytesBound
 
 private theorem policyBound (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (arm : ReleaseRoute.Arm) :
     Bounded (runArm false host ords op dst arm) := by

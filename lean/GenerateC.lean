@@ -21,7 +21,6 @@ import RegScript.OutputPrograms
 import RegScript.Verifier.Programs.Policy
 import RegScript.ReaderPrinter
 import RegScript.Verifier.Programs.Reduction
-import RegScript.Verifier.Programs.Routine
 import RegScript.Verifier.Programs.Stack
 import RegScript.Verifier.Programs.Value
 import RegScript.Verifier.Printer
@@ -65,14 +64,14 @@ def main (args : List String) : IO Unit := do
   let files := [
     ("../interpreter/internal.h", [("units", unitsC), ("debit", debitC)]),
     ("../interpreter/verify.c", Verifier.regions Verifier.Walk.sourcePrograms ++
-      Verifier.regions Verifier.Routine.programs ++ Verifier.regions Verifier.Batch.sourcePrograms ++
+      Verifier.regions Verifier.Batch.sourcePrograms ++
       [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)]),
     ("../interpreter/workspace.c", Verifier.regions Verifier.Workspace.programs),
     ("../interpreter/memory.c", Verifier.regions Verifier.Stack.programs ++ [
       ("rs_take", rsTakeC), ("rs_byte", rsByteC), ("rs_uleb32", uleb32C), ("rs_compact", rsCompactC),
-      ("cell_is_resident", cellIsResidentC), ("read_cell", readCellC),
+      ("read_cell", readCellC),
       ("rs_source", rsSourceC), ("rs_operand", rsOperandC), ("write_cell", writeCellC),
-      ("push", pushC), ("rs_write_value", rsWriteValueC), ("append_segment", appendSegmentC),
+      ("rs_write_value", rsWriteValueC), ("append_segment", appendSegmentC),
       ("rs_segments", rsSegmentsC),
       ("rs_segment_list", rsSegmentListC),
       ("deque_index", dequeIndexC), ("deque_slot", dequeSlotC), ("deque_value", dequeValueC),

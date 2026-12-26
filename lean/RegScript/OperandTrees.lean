@@ -36,7 +36,7 @@ private def storeSpan (data len : Tree) : Tree :=
   .node "BinaryOperator =:RsSpan" [.node "UnaryOperator *:RsSpan" [out],
     readValue "RsSpan" (.node "CompoundLiteralExpr:RsSpan" [.node "InitListExpr:RsSpan" [data, len]])]
 
-private def SourceRule.tree (p : SourceProgram) (size32 : Bool) (rule : SourceRule) (next : Tree) : Tree :=
+private def SourceRule.tree (p : SourceProgram) (rule : SourceRule) (next : Tree) : Tree :=
   let one := cast "size_t" (literal 1)
   match rule with
   | .small lo hi =>
@@ -44,16 +44,11 @@ private def SourceRule.tree (p : SourceProgram) (size32 : Bool) (rule : SourceRu
       pointer "small" p.small.length, .node "BinaryOperator -:int" [promoted, literal lo]]
     .node "IfStmt" [inRange lo hi, storeSpan data one, next]
   | .zeros lo hi =>
-    let flat := Tree.node "BinaryOperator -:unsigned int" [
-      cast "unsigned int" selector, .node s!"IntegerLiteral {lo}:unsigned int" []]
-    let deques := readValue "Deques *" (.node "MemberExpr ->deques:Deques *" [machine])
     let length := readValue "uint16_t" (.node "ArraySubscriptExpr:const uint16_t" [
       .node "ImplicitCastExpr ArrayToPointerDecay:const uint16_t *" [
         .node "DeclRefExpr VarDecl lengths:const uint16_t[16]" []],
       .node "BinaryOperator &:int" [promoted, literal 15]])
-    let len := Tree.node "ConditionalOperator:unsigned int" [deques, cast "unsigned int" length, flat]
-    .node "IfStmt" [inRange lo hi,
-      storeSpan (pointer "zeros" p.zeros) (if size32 then len else cast "size_t" len), next]
+    .node "IfStmt" [inRange lo hi, storeSpan (pointer "zeros" p.zeros) (cast "size_t" length), next]
   | .ordinal n =>
     let flag := readValue "_Bool" (.node "MemberExpr ->in_loop:_Bool" [machine])
     let ord := Tree.node "ImplicitCastExpr NoOp:const uint8_t *" [
@@ -61,12 +56,11 @@ private def SourceRule.tree (p : SourceProgram) (size32 : Bool) (rule : SourceRu
     .node "IfStmt" [.node "BinaryOperator &&:int" [
       .node "BinaryOperator ==:int" [promoted, literal n], cast "int" flag], storeSpan ord one, next]
   | .bank lo hi =>
-    let deques := readValue "Deques *" (.node "MemberExpr ->deques:Deques *" [machine])
-    .node "IfStmt" [.node "BinaryOperator &&:int" [inRange lo hi, deques],
+    .node "IfStmt" [inRange lo hi,
       .node "ReturnStmt" [call "deque_source" "Machine *, uint8_t, RsSpan *" [machine, selector, out]],
       next]
 
-def SourceProgram.tree (p : SourceProgram) (size32 : Bool) : Tree :=
+def SourceProgram.tree (p : SourceProgram) : Tree :=
   .node "FunctionDecl rs_source:_Bool (Machine *, uint8_t, RsSpan *)" [
     .node "ParmVarDecl m:Machine *" [], .node "ParmVarDecl selector:uint8_t" [],
     .node "ParmVarDecl out:RsSpan *" [], .node "CompoundStmt" [
@@ -79,7 +73,7 @@ def SourceProgram.tree (p : SourceProgram) (size32 : Bool) : Tree :=
         promoted, .node "DeclRefExpr EnumConstantDecl RS_REGISTERS:int" []],
         .node "ReturnStmt" [call "read_cell" "Machine *, unsigned int, RsSpan *" [
           machine, cast "unsigned int" selector, out]]],
-      p.rules.foldr (SourceRule.tree p size32) (ret 0), ret 1]]
+      p.rules.foldr (SourceRule.tree p) (ret 0), ret 1]]
 
 private def OperandStep.expr : OperandStep α → Tree
   | .read => call "rs_byte" "Reader *, uint8_t *" [

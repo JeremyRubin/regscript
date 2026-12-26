@@ -48,8 +48,7 @@ def Borrow.valid : Borrow registers → Prop
   | .array data offset count => offset + count ≤ data.length
   | _ => True
 
-/-- On declared leaves m->deques is nonnull. The ordinal condition
-is part of the branch and may fall through when outside a loop. -/
+/-- The ordinal branch falls through outside a loop. -/
 def SourceRule.apply (p : SourceProgram) (i : Nat) (inLoop : Bool)
     (rule : SourceRule) (next : Borrow registers) : Borrow registers :=
   match rule with
@@ -89,9 +88,9 @@ private def SourceRule.render : SourceRule → String
   | .small lo hi => s!"if (selector >= {hex lo} && selector <= {hex hi}) *out = (RsSpan)" ++
       "{small + (selector - " ++ hex lo ++ "), 1};"
   | .zeros lo hi => s!"if (selector >= {hex lo} && selector <= {hex hi}) *out = (RsSpan)" ++
-      "{zeros, m->deques ? lengths[selector & 15] : selector - " ++ hex lo ++ "u};"
+      "{zeros, lengths[selector & 15]};"
   | .ordinal tag => s!"if (selector == {hex tag} && m->in_loop) *out = (RsSpan)" ++ "{&m->ordinal, 1};"
-  | .bank lo hi => s!"if (selector >= {hex lo} && selector <= {hex hi} && m->deques) " ++
+  | .bank lo hi => s!"if (selector >= {hex lo} && selector <= {hex hi}) " ++
       "return deque_source(m, selector, out);"
 
 def rsSourceC := String.intercalate "\n" [

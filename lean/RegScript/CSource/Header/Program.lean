@@ -8,6 +8,7 @@ import RegScript.CSource.Header.Invoke
 
 namespace RegScript.CSource.HeaderProgram
 open RestrictedC.Verifier.Walk (walkHeader importedWalkHeader walk_header_source
+  packedInstruction importedPackedInstruction packed_instruction_source
   packedControl packedPolicy importedPackedControl importedPackedPolicy packed_control_source packed_policy_source)
 
 structure Program where
@@ -28,24 +29,20 @@ private def lower (packed : PackedArms.Arms) (a : HeaderArms.Arms) : Option Prog
     ← HeaderOrdinary.decodePolicy a.kind a.policy,← HeaderBatch.decode packed.call,
     ← HeaderInvoke.decode packed.call,← HeaderBank.decode packed.bank⟩
 
-def decode (header control policy : Option RestrictedC.Verifier.Program) := do
-  let packed ← PackedArms.extract (← control) (← policy)
-  lower packed (← HeaderArms.extract (← header))
+def decode (header instruction control policy : Option RestrictedC.Verifier.Program) := do
+  let packed ← (do PackedArms.extract (← control) (← policy))
+  lower packed (← HeaderArms.extract header instruction control policy)
 
 def program : Program :=
   ⟨HeaderDispatch.fields,HeaderControl.loop,HeaderControl.branch,
    HeaderOrdinary.base,HeaderOrdinary.policy,HeaderBatch.plan,HeaderInvoke.plan,HeaderBank.plan⟩
 
 theorem round_trip : decode (Clang.read (walkHeader.tree false))
-    (Clang.read (packedControl.tree false)) (Clang.read (packedPolicy.tree false)) = some program := by
-  have bridge : ∀ x y z : Option RestrictedC.Verifier.Program,
-      decode x y z = (y.bind fun c => z.bind fun p => PackedArms.extract c p).bind
-        (fun arms => (x.bind HeaderArms.extract).bind (lower arms)) := by
-    intro x y z
-    simp only [decode,bind,Option.bind_assoc]
-  rw [bridge]
+    (Clang.read (packedInstruction.tree false)) (Clang.read (packedControl.tree false))
+    (Clang.read (packedPolicy.tree false)) = some program := by
+  unfold decode
   change (PackedArms.read (packedControl.tree false) (packedPolicy.tree false)).bind _ = _
-  rw [PackedArms.round_trip,Option.bind_some,HeaderArms.round_trip,Option.bind_some]
+  rw [PackedArms.round_trip,Option.bind_some,HeaderArms.round_trip]
   simp only [lower,HeaderDispatch.decoded,bind,Option.bind_some]
   rw [← Option.some_get HeaderControl.repeat_decoded,
     ← Option.some_get HeaderControl.branch_decoded,← Option.some_get HeaderOrdinary.base_decoded,
@@ -53,30 +50,32 @@ theorem round_trip : decode (Clang.read (walkHeader.tree false))
     ← Option.some_get HeaderInvoke.decoded,← Option.some_get HeaderBank.decoded]
   rfl
 
-theorem imported : decode (Clang.read importedWalkHeader)
+theorem imported : decode (Clang.read importedWalkHeader) (Clang.read importedPackedInstruction)
     (Clang.read importedPackedControl) (Clang.read importedPackedPolicy) = some program := by
-  rw [walk_header_source,packed_control_source,packed_policy_source,round_trip]
+  rw [walk_header_source,packed_instruction_source,packed_control_source,packed_policy_source,round_trip]
 
 set_option maxRecDepth 16384
 
 private theorem header_mem : walkHeader ∈ Clang.Release.generators :=
-  Walk.generated _ ⟨9,by decide⟩ rfl
+  Walk.generated _ ⟨8,by decide⟩ rfl
 
 theorem read_iff (t : Tree) :
     Clang.read t = Dispatch.lookup "walk_header" ↔ t = importedWalkHeader := by
   rw [walk_header_source]
   exact Dispatch.generator_iff header_mem t
 
-def selectedProgram := decode (Dispatch.lookup "walk_header")
+def selectedProgram := decode (Dispatch.lookup "walk_header") (Dispatch.lookup "packed_instruction")
   (Dispatch.lookup "packed_control") (Dispatch.lookup "packed_policy")
 
 theorem selected_ok : selectedProgram = some program := by
+  have instruction : Clang.read (packedInstruction.tree false) = Dispatch.lookup "packed_instruction" :=
+    (Dispatch.generator_iff (Walk.generated packedInstruction ⟨19,by decide⟩ rfl) _).mpr rfl
   have control : Clang.read (packedControl.tree false) = Dispatch.lookup "packed_control" :=
-    (Dispatch.generator_iff (Walk.generated packedControl ⟨19,by decide⟩ rfl) _).mpr rfl
+    (Dispatch.generator_iff (Walk.generated packedControl ⟨18,by decide⟩ rfl) _).mpr rfl
   have policy : Clang.read (packedPolicy.tree false) = Dispatch.lookup "packed_policy" :=
-    (Dispatch.generator_iff (Walk.generated packedPolicy ⟨3,by decide⟩ rfl) _).mpr rfl
-  rw [selectedProgram,← (read_iff _).mpr rfl,← control,← policy,
-    ← packed_control_source,← packed_policy_source,imported]
+    (Dispatch.generator_iff (Walk.generated packedPolicy ⟨2,by decide⟩ rfl) _).mpr rfl
+  rw [selectedProgram,← (read_iff _).mpr rfl,← instruction,← control,← policy,
+    ← packed_instruction_source,← packed_control_source,← packed_policy_source,imported]
 
 def selected := selectedProgram.get (Option.isSome_of_eq_some selected_ok)
 

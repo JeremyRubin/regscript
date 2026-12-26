@@ -15,9 +15,9 @@ sys.path.insert(0, str(ROOT / "web" / "wasm"))
 from sample_common import signed_sample
 from fips205_spend import make_p2mr_transaction
 from register_encoding import hash_segments, verify_equal
-from register_fips205 import ITERATION, LITERAL, byte, emit, static_repeat
+from register_fips205 import ITERATION, byte, emit, static_repeat
 from register_deque import BankOp, CURSOR_UNIT, Cursor, Routine, bank_op, batch, call_routine, deque_program
-from register_vm import Op, STACK_LEAF_VERSION, hash_widths
+from register_vm import Op, DEQUE_LEAF_VERSION, hash_widths
 from policy_samples import samples as policy_samples
 from wct_samples import samples as wct_samples
 
@@ -55,13 +55,14 @@ def workloads():
     read_index = emit(Op.READ, 0, 1) + emit(Op.VERIFY_EQUAL, 0, ITERATION)
     nested = static_repeat(16, static_repeat(8, read_index))
     preimage = bytes(32)
-    hashlock = (emit(Op.READ, 0, 32) + emit(Op.HASH, 0, 4, 1, 0) +
-                emit(Op.VERIFY_EQUAL, 0, LITERAL, 4, *sha256(preimage).digest()[:4]))
-    for name, program, stream, work in (
-        ("nested-ordinals", nested, bytes(range(8)) * 16, 418),
-        ("hashlock", hashlock, preimage, 8),
+    hashlock = (emit(Op.READ, 0, 32) + hash_segments(0, 4, 0)
+                + verify_equal(0, sha256(preimage).digest()[:4]))
+    for name, body, stream, work in (
+        ("nested-ordinals", nested, bytes(range(8)) * 16, 420),
+        ("hashlock", hashlock, preimage, 10),
     ):
-        tx = make_p2mr_transaction(program, leaf_version=STACK_LEAF_VERSION)
+        program = deque_program([], body)
+        tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
         yield name, signed_sample({}, program, stream, tx, work)
     yield "signed-key-hash", next(s for name, s in policy_samples() if name == "signed-key-hash")
     yield "slh-dsa-128s", next(s for name, s in wct_samples() if name == "fips")

@@ -39,12 +39,6 @@ def readNumber (e : Effects σ) : Step σ UInt64 := do
   liftM (numeric i bs)
 
 def arithmetic (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
-  let high ← if op = 0x20 then do
-    let high ← e.codeByte
-    guard (high < 16)
-    e.debit 1
-    pure high.toNat
-  else pure 0
   let x ← readNumber e
   let y ← readNumber e
   match op with
@@ -52,10 +46,6 @@ def arithmetic (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
   | 5 => e.write dst (word ((x - y).toNat))
   | 6 => e.write dst (predicate (x == y))
   | 7 => e.write dst (predicate (x < y))
-  | 0x20 =>
-    let product := x.toNat * y.toNat
-    e.write high (word (product / 2^64))
-    e.write dst (word product)
   | _ => failure
 
 /-- Zero is an empty unsigned payload. Each nonzero byte of the magnitude

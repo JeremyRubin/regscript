@@ -33,7 +33,7 @@ theorem Counter.read {buf : Bytes} {width : Nat} (ok : Counter width buf)
     (List.getElem_set_self (a := j.toUInt8) (l := buf) (i := width-1) inside)
 
 theorem digest_length {ctx : VM.Context} {parts : List Bytes} {bs : Bytes}
-    (hit : Digest.call ctx .sha256 parts = some bs) : bs.length = 32 := by
+    (hit : Digest.call ctx parts = some bs) : bs.length = 32 := by
   obtain ⟨o,_,rfl⟩ := Option.map_eq_some_iff.mp hit
   exact o.property
 

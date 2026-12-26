@@ -143,18 +143,18 @@ private def clearCursors : Tree → Option Nat
   | .node "IfStmt" [guardBytes,.node "CallExpr:void *" [
       .node "ImplicitCastExpr FunctionToPointerDecay:void *(*)(void *, int, unsigned long)"
         [.node "DeclRefExpr FunctionDecl memset:void *(void *, int, unsigned long)" []],
-      .node "ImplicitCastExpr BitCast:void *" [.node "ImplicitCastExpr LValueToRValue:uint8_t *"
-        [.node "MemberExpr .ages:uint8_t *" [.node "DeclRefExpr VarDecl d:Deques" []]]],
+      .node "ImplicitCastExpr BitCast:void *" [.node "ImplicitCastExpr LValueToRValue:uint32_t *"
+        [.node "MemberExpr .ages:uint32_t *" [.node "DeclRefExpr VarDecl d:Deques" []]]],
       byte,n]] => do
     guard (cursorBytes guardBytes && cursorBytes n)
     Tree.literal "int" byte
   | _ => none
 
 private def install : Tree → Tree → Bool
-  | .node "BinaryOperator =:uint8_t *" [.node "MemberExpr .ages:uint8_t *"
+  | .node "BinaryOperator =:uint32_t *" [.node "MemberExpr .ages:uint32_t *"
       [.node "DeclRefExpr VarDecl d:Deques" []],
-      .node "CStyleCastExpr BitCast:uint8_t *" [.node "UnaryOperator &:uint16_t (*)[1000]"
-        [.node "MemberExpr ->order:uint16_t[1000]" [w]]]],
+      .node "ImplicitCastExpr ArrayToPointerDecay:uint32_t *"
+        [.node "MemberExpr ->ages:uint32_t[255]" [w]]],
     .node "BinaryOperator =:uint8_t *" [.node "MemberExpr .arena:uint8_t *"
       [.node "DeclRefExpr VarDecl d:Deques" []],y] => localWorkspace w && storage y
   | _, _ => false

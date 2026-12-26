@@ -12,12 +12,6 @@ theorem field_source :
     importedField =
       field.tree false := rfl
 
-def importedSlice := cTree! "values.c" "slice" ["-D_FORTIFY_SOURCE=0"]
-
-theorem slice_source :
-    importedSlice =
-      slice.tree false := rfl
-
 def importedDigits := cTree! "values.c" "digits" ["-D_FORTIFY_SOURCE=0"]
 
 theorem digits_source :
@@ -49,12 +43,6 @@ theorem join_source :
     importedJoin =
       join.tree false := rfl
 
-def importedSumAbs := cTree! "values.c" "sum_abs" ["-D_FORTIFY_SOURCE=0"]
-
-theorem sum_abs_source :
-    importedSumAbs =
-      sumAbs.tree false := rfl
-
 def importedVerifyEqual := cTree! "values.c" "verify_equal" ["-D_FORTIFY_SOURCE=0"]
 
 theorem verify_equal_source :
@@ -71,8 +59,10 @@ theorem rs_base_op_source :
     cTree! "values.c" "rs_base_op" ["-D_FORTIFY_SOURCE=0"] =
       rsBaseOp.tree false := rfl
 
+def importedPackedSlice := cTree! "values.c" "rs_packed_slice" ["-D_FORTIFY_SOURCE=0"]
+
 theorem rs_packed_slice_source :
-    cTree! "values.c" "rs_packed_slice" ["-D_FORTIFY_SOURCE=0"] =
+    importedPackedSlice =
       rsPackedSlice.tree false := rfl
 
 theorem reduce_bytes_source :

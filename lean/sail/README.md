@@ -6,11 +6,23 @@ check needs Git, Python 3, Clang and the toolchain in
 `REGSCRIPT_CLANG` or `/usr/bin/clang`.
 It caches Git objects in `build/sail` and recompiles the required modules
 in a fresh directory on every run. The initial fetch needs GitHub access.
-The `rv64-sail` CI job retains this library and [checks the public
-comparison](../CheckSailRelease.lean) against the Lake release modules.
-The normal Lake build has no additional dependencies. To retain a fresh
-proof library for the [relink experiment](../../studies/rv64-proof-work/README.md),
-pass `--output build/sail-replay` with a directory that does not yet exist.
+The `rv64-sail` CI job builds the imports of
+[ReleaseImage.lean](ReleaseImage.lean), then
+[checks the image](../CheckSailImage.lean) against the Lake modules.
+To retain a local build, pass `--output build/sail-replay` with a
+directory that does not yet exist. The normal Lake build has no
+additional dependencies.
+
+## Which image is checked?
+
+The release-only link has 9,313 instructions. The checks below cover
+all its words, the entry gates, the readers, batch dispatch and selected
+Zstd paths. Old execution proofs still refer to an earlier stack layout,
+different branches and the previous opcode handlers. CI replays those
+proofs at [the pinned 11,293-word revision](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
+The historical [public comparison](../CheckSailRelease.lean) and
+[relink study](../../studies/rv64-proof-work/README.md) apply to that
+revision. They do not establish full opcode execution on this link.
 
 ## How does a C function reach Sail?
 
@@ -40,19 +52,19 @@ The RV64 byte check remains a separate build step.
 
 ## Does Sail decode the same instructions and reproduce the linked bytes?
 
-[SailImages.lean](SailImages.lean) proves a round trip for **2,850 instruction
-occurrences across 35 helper images**. [Verifier.lean](Verifier.lean)
-also checks all **11,293 words of the complete verifier link**. Both checks
+[SailImages.lean](SailImages.lean) proves a round trip for **2,815 instruction
+occurrences across 33 helper images**. [Verifier.lean](Verifier.lean)
+also checks all **9,313 words of the complete verifier link**. Both checks
 include code after a return.
 
 | Source of bytes | Decoder | Images | Words |
 | --- | --- | ---: | ---: |
 | [Original helpers](../RegScript/RVImage.lean) | `load` | 2 | 77 |
-| [Other leaf functions](../RegScript/RVLeaves.lean) | `load` | 25 | 541 |
+| [Other leaf functions](../RegScript/RVLeaves.lean) | `load` | 23 | 506 |
 | [Linked functions and callees](../RegScript/RVLinkedImages.lean) | `loadLinked` | 6 | 954 |
 | [Transaction reservation and readers](../RegScript/RV/Reserve/Image.lean) | `loadLinked` | 1 | 200 |
 | [Literal loader and entropy callees](../RegScript/RV/Load/Image.lean) | `loadLinked` | 1 | 1,078 |
-| [Verifier and portable decoder](../RegScript/RV/Verifier/Code.lean) | `loadLinked` | 1 | 11,293 |
+| [Verifier and portable decoder](../RegScript/RV/Verifier/Code.lean) | `loadLinked` | 1 | 9,313 |
 
 For the verifier, [check.py](check.py) generates a proof per block of
 up to 128 words. Lean requires their concatenation to cover the entire
@@ -179,7 +191,7 @@ sufficient fuel bound. An encoding round trip alone does not imply
 
 ### Which leaf images return?
 
-[Leaves.lean](Execution/Leaves.lean) checks **ten images with 143 words**
+[Leaves.lean](Execution/Leaves.lean) checks **eight images with 108 words**
 that perform no data-memory accesses. A build check inspects all `load`
 theorems in the image inventory, classifies the model instructions and
 requires a `Leaf` theorem for every image without loads or stores.
@@ -197,9 +209,7 @@ checks the fallthrough and taken paths at their linked byte addresses.
 | `blocks` | 3 | |
 | `vectorWork` | 6 | |
 | `pathBlocks` | 14 | |
-| `pathWork` | 14 | |
 | `declaredPathWork` | 15 | |
-| `chainWork` | 21 | BEQ |
 | `declaredChainWork` | 26 | |
 | `smaller` | 3 | BLTU |
 | `floorLog2` | 37 | BGEU |
@@ -244,6 +254,20 @@ pointer in at most 21 instructions and initial argument rejection
 in at most 58. The separate `pooled_commit` theorem starts after the
 internal call and assumes a Boolean result and the saved caller state.
 It checks the receipt and budget updates through return.
+
+[Control validation](VerifierControl.lean) starts after the optional
+annex. The CPU tests the length before loading the header. Only a
+`0xdb` header followed by at most 128 whole 32-byte nodes continues.
+The [Lake comparison](../CheckSailImage.lean) matches this decision to
+the imported C guard for every control buffer. In at most 16 steps the
+CPU either reaches the next check or returns false through the saved
+frame. Neither path writes memory or reads program bytes.
+
+### Earlier pooled execution
+
+> **Historical replay.** The following results use the
+> [pinned earlier image](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
+> Their offsets and register layouts do not apply to the current link.
 
 [`pooled_after_deque`](../CheckSailRelease.lean) starts one call
 earlier. Given the deque ABI result, [`verify_input`](InputFinish.lean)
@@ -356,6 +380,8 @@ and this host replay are outside the linked execution in these theorems.
 
 ### Where does direct compact Zstd execution stop?
 
+> This section applies to the [current image](ReleaseImage.lean).
+
 The [linked wrapper](ZstdEntry.lean) rejects requests above 128 KiB.
 For a positive in-range request with nonnull work and output pointers,
 the proof follows the external clear, both stack frames and the
@@ -428,6 +454,10 @@ The refill, general FSE construction, sequence execution, Huffman,
 P2 and the full linked decoder call remain open.
 
 ## How much of the full opcode replay is linked?
+
+> **Historical replay.** The following results use the
+> [pinned earlier image](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
+> Their offsets and register layouts do not apply to the current link.
 
 The [public comparison](../CheckSailRelease.lean) covers arbitrary
 program bytes at the release register width of 520 with a service
@@ -673,9 +703,11 @@ the current ring layout, including after an earlier pop or overwrite.
 
 ## How does packed batch dispatch use a reader?
 
-The [batch ID proof](BatchId.lean) starts at word 2799 of the
+> This section applies to the [current image](ReleaseImage.lean).
+
+The [batch ID proof](BatchId.lean) starts at word 1915 of the
 [verifier image](../RegScript/RV/Verifier/Image.lean). The two argument
-instructions, call to `rs_byte` at word 3216, status branch and ID
+instructions, call to `rs_byte` at word 2234, status branch and ID
 tests run on the same Sail state and RAM. The ID decision needs at
 most 28 instructions. These are bounds on retired instructions,
 independent of consensus work charges.
@@ -685,18 +717,18 @@ independent of consensus work charges.
 | Empty | Return invalid | Unchanged |
 | `ff` on a continuation | Return complete without loading the count | Advance one byte |
 | Any other ID at least the count, including an initial `ff` | Return invalid | Advance one byte |
-| ID below the count | Reach word 2813 with the index in a0 | Advance one byte |
+| ID below the count | Reach word 1929 with the index in a0 | Advance one byte |
 
 The routine count is at most 255. Only paths that inspect it need its four bytes
 mapped in memory. The byte read can change just the cursor and the
 one-byte result on the stack. EOF leaves RAM unchanged at this point.
 On terminal paths [the epilogue](BatchReturn.lean) restores the link,
 all twelve saved registers and the stack pointer. Starting at word
-2799 with a valid 176-byte frame, this takes at most 43 instructions
+1915 with a valid 176-byte frame, this takes at most 43 instructions
 including the ID decision. [The release proof](VerifierBatch.lean)
 checks each layout obligation against the committed text.
 
-[`batch_first`](VerifierBatch.lean) starts at `batch_visit` (word 2763).
+[`batch_first`](VerifierBatch.lean) starts at `batch_visit` (word 1879).
 It constructs the frame, loads the deque pointer and checks the
 [RESTORE guard](BatchGuard.lean). For `0x5e`, the definition flag is
 read first. Only a zero flag requires the call count in RAM. A nonzero
@@ -772,9 +804,8 @@ function entry through a successfully parsed record,
 including arity zero. It proves the exact suffix, the write footprint
 and arrival at the definition-order check. The bound is
 `guardSteps + 73 + 151 * arity` instructions. [The induction](BatchLoop.lean)
-rechecks the descriptor byte after every argument. The separate
-[execution loop](WalkExecAllArgBankLoop.lean) covers age updates,
-bank reads, charges and writes.
+rechecks the descriptor byte after every argument. The execution loop
+that mutates the age arena remains to be rebound.
 
 [`Batch.FromEntry.scanRecord`](BatchOrder.lean) continues through the
 definition-order check. Only a call inside a definition loads the
@@ -784,7 +815,18 @@ a BATCH continues at the ID read with bit zero of `s4` set. The
 definition byte and any needed body pointer must be mapped and
 disjoint from the stack and cursor.
 
+The [push proof](BatchInvokeRun.lean) starts after argument processing.
+It checks the call count and both depth limits, saves the
+[reader fields](BatchInvokeFields.lean) and installs the callee span.
+The [linked visitor](VerifierInvoke.lean) reuses the value of `s2`
+established during ID selection to return
+`COMPLETE`. Rejection returns `INVALID` before the first push store.
+
 ## Which parts of packed preflight run together?
+
+> **Historical replay.** The following results use the
+> [pinned earlier image](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
+> Their offsets and register layouts do not apply to the current link.
 
 [`deque_preflight`](VerifierBankLayout.lean) starts at the first
 instruction of `run_deque_program` (`0x10794` in the release image).
@@ -1183,11 +1225,6 @@ Each recursive step removes one suspended reader.
 
 The [last pop](WalkExecMasks.lean) clears both register masks. Nested
 returns retain them. All 255 return rows fit below the saved registers.
-The [push proof](BatchInvokeRun.lean) starts after argument processing.
-It checks the call count and both depth limits, saves the reader and
-installs the callee span. The [linked visitor](VerifierInvoke.lean)
-reuses the value of `s2` established during ID selection to return
-`COMPLETE`. Rejection returns `INVALID` before the first push store.
 
 ## How far does a routine call run?
 
@@ -1685,10 +1722,12 @@ cell and bank invariants, the call rules and the enclosing driver.
 
 ## What does the full BATCH scan theorem establish?
 
+> This section applies to the [current image](ReleaseImage.lean).
+
 [`batch_scan_total`](VerifierBatch.lean) proves [`Batch.TotalScan`](BatchTotal.lean)
-for the release link. The replay study proves the same statement on
-the reordered image. Start at the linked `batch_visit` entry with
-header `5d`, scan set and continuation clear. Assume the caller frame,
+for the release link. The replay study uses an earlier image. Start at
+the linked `batch_visit` entry with header `5d`, scan set and continuation
+clear. Assume the caller frame,
 a live reader, [directory fields and definition order](BatchTable.lean),
 cursor bindings and mapped memory as specified in the theorem. The
 input can be any byte suffix. Literals and bank selectors can mix.

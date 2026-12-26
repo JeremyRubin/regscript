@@ -413,8 +413,10 @@ cf1e06300d070b17cf1e06300d0b07b8150d3803e00566031f0004770608050f
 The graph preserves the idea of linking small owner trees through a
 shifted leaf index and opening partially advanced siblings. The fixed
 digit sum trades signing time for predictable verification work.
-Register Script can implement both with `DIGITS`, `SUM_ABS`, `CHAIN`,
-`PATH` and `REPEAT`. The graph saves 1,200 signature bytes over FORS in the bottom opening.
+Register Script can implement both with `DIGITS`, `REDUCE L1`, `CHAIN`,
+`PATH` and `REPEAT`. Using a literal zero as the second operand of
+`REDUCE L1` sums the unsigned digit bytes. The graph saves 1,200
+signature bytes over FORS in the bottom opening.
 After paying for its larger program, the graph saves
 **1,066 funded witness bytes** at depth one. WCT5 reduces the funded
 witness by 1,209 bytes relative to FORS.

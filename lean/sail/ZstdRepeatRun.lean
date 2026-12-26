@@ -30,8 +30,8 @@ namespace Block
 
 theorem LiteralInput.fromCall (h : LiteralEntry domain v m body)
     (layout : LiteralLayout v a body) (frame : ReturnFrame v w m (frameRAM v a))
-    (call : BlockCall v w u a 8569)
-    (hit : Link.AtPC text domain s fuel 8813 u (frameRAM v a)) :
+    (call : BlockCall v w u a 6589)
+    (hit : Link.AtPC text domain s fuel 6833 u (frameRAM v a)) :
     Input domain u ∧ ∀ i x, body[i]? = some x →
       (frameRAM v a (u 11 + i)).toNat = x.toNat := by
   have fixed : ∀ i, u i < 2^64 := by
@@ -70,7 +70,7 @@ theorem LiteralInput.fromCall (h : LiteralEntry domain v m body)
   exact layout.payload i x mem
 
 theorem residentInput (h : LiteralEntry domain v m body)
-    (layout : LiteralLayout v a body) (call : BlockCall v w u a 8569)
+    (layout : LiteralLayout v a body) (call : BlockCall v w u a 6589)
     (ready : Input domain u) {tag : Nat} (mode : kind (byte u (frameRAM v a)) = tag)
     (pos : 0 < literalCount u (frameRAM v a)) (limit : literalCount u (frameRAM v a) ≤ v 14)
     (size : u 12 = used u (frameRAM v a)+1) (last : sequenceByte u (frameRAM v a) = 0) :
@@ -98,9 +98,9 @@ theorem residentInput (h : LiteralEntry domain v m body)
 
 theorem Written.finish {tag : Nat} {z : RAM} {t : Registers}
     (written : Written u (frameRAM v a) z (v 13) tag) (h : LiteralEntry domain v m body)
-    (link : v 1 = address pc) (args : Arguments v w 8531) (frame : ReturnFrame v w m (frameRAM v a))
-    (call : BlockCall v w u a 8569) (count : literalCount u (frameRAM v a) = n)
-    (same : Preserved u t) (ok : t 10 = 1) (returned : Link.AtPC text domain s fuel 8688 t z) :
+    (link : v 1 = address pc) (args : Arguments v w 6551) (frame : ReturnFrame v w m (frameRAM v a))
+    (call : BlockCall v w u a 6589) (count : literalCount u (frameRAM v a) = n)
+    (same : Preserved u t) (ok : t 10 = 1) (returned : Link.AtPC text domain s fuel 6708 t z) :
     ∃ r, Preserved v r ∧ r 10 = (decide (n = v 14)).toNat ∧
       Link.AtPC text domain s (fuel+29) pc r z := by
   have := h.top
@@ -123,7 +123,7 @@ theorem Written.finish {tag : Nat} {z : RAM} {t : Registers}
 
 end Block
 
-theorem zstdRepeatResult (entry : Ready s v (ptr 8531)) (ram : Covers s m domain)
+theorem zstdRepeatResult (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : RepeatEntry domain v m f n b)
     (admitted : f.width+2 ≤ v 14) (pos : 0 < n) (limit : n ≤ v 14) :
     Link.ThroughFills text domain (fun back => ∃ r z, Preserved v r ∧ r 10 = (decide (n = v 14)).toNat ∧
@@ -149,7 +149,7 @@ theorem zstdRepeatResult (entry : Ready s v (ptr 8531)) (ram : Covers s m domain
   rw [written.bytes i (by omega)]
   exact run.symbol
 
-theorem zstdRepeatDecode (entry : Ready s v (ptr 8531)) (ram : Covers s m domain)
+theorem zstdRepeatDecode (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : RepeatEntry domain v m f (v 14) b)
     (admitted : f.width+2 ≤ v 14) :
     Link.ThroughFills text domain (fun back => ∃ r z, Preserved v r ∧ r 10 = 1 ∧

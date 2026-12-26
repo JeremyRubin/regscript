@@ -23,9 +23,11 @@ typedef struct {
     bool (*clear)(void *);
 } RsCellStore;
 
-/* Reserve the registers and prealloc stack cells (0..1000). All three
- * callbacks are required. Their table is copied. The user context must
- * remain valid for the life of the workspace. Returns NULL on failure.
+/* Reserve the registers and prealloc units of 32 bytes (0..1000) for
+ * the bank arena. Only register values can use external storage.
+ * All three callbacks are required. Their table is copied. The user
+ * context must remain valid for the life of the workspace.
+ * Returns NULL on failure.
  * Use rs_verify and rs_workspace_destroy as for a resident workspace. */
 RsWorkspace *rs_workspace_create_hash_cells(size_t prealloc, const RsCellStore *store);
 

@@ -6,7 +6,7 @@ open RestrictedC.Verifier (Expr Stmt Program)
 
 structure Switch where
   widths : List Nat
-  cases : List (Nat × Arm)
+  cases : List (Nat × Nat)
   result : Bool → Driver.Status
 
 private def width : Expr → Option Nat
@@ -35,23 +35,17 @@ private def fallback : Stmt → Option Unit
     guard (fixedWidth w && fixedWidth (← skipLength skip))
   | _ => none
 
-private def special : Expr → Option Arm
+private def vectorPrefix : Expr → Option Nat
   | .call "_Bool" (.convert .function "_Bool (*)(Reader *, unsigned int)"
       (.fn "skip_vector" "_Bool (Reader *, unsigned int)"))
       [.load (.param "r" "Reader *"),.convert .integral "unsigned int" (.num n "int")] => do
     guard (n < 2^32)
-    return .vector n
-  | .convert .truth "_Bool" (.op "&&" "int" read (.op "||" "int"
-      (.op "!=" "int" (.convert .integral "int" (.load (.var "selector" "uint8_t"))) (.num tag "int"))
-      (.op "&&" "int" length skip))) => do
-    guard (tag < 256 && byteRead "selector" read && byteRead "length" length)
-    let .load (.var "length" "uint8_t") ← skipLength skip | none
-    return .equal tag.toUInt8
+    return n
   | _ => none
 
-private def casesOf (resolve : String → Option Nat) : List Stmt → Option (List (Nat × Arm))
+private def casesOf (resolve : String → Option Nat) : List Stmt → Option (List (Nat × Nat))
   | .label (.enumVal label) (.eval (.op "=" "_Bool" (.var "ok" "_Bool") body)) :: .stop :: rest => do
-    return (← resolve label,← special body) :: (← casesOf resolve rest)
+    return (← resolve label,← vectorPrefix body) :: (← casesOf resolve rest)
   | [other,.stop] => do
     fallback other
     return []
@@ -59,8 +53,7 @@ private def casesOf (resolve : String → Option Nat) : List Stmt → Option (Li
 
 def decode (resolve : String → Option Nat) : Program → Option Switch
   | ⟨"scan_base","Outcome","static ",[⟨"r","Reader *",none,none,false⟩,⟨"op","unsigned int",none,none,false⟩],
-      .block [table,.declare [⟨"selector","uint8_t",none,none,false⟩,⟨"length","uint8_t",none,none,false⟩],
-        .declare [⟨"ok","_Bool",none,none,false⟩],
+      .block [table,.declare [⟨"ok","_Bool",none,none,false⟩],
         .switch (.load (.param "op" "unsigned int")) (.block arms),ret]⟩ => do
     let (.convert .integral "int" (.load (.var "ok" "_Bool")),result) ← HeaderOutcome.decision ret | none
     return ⟨← fixedTable table,← casesOf resolve arms,result⟩
@@ -68,7 +61,7 @@ def decode (resolve : String → Option Nat) : Program → Option Switch
 
 def Switch.select (program : Switch) (op : Nat) : Format :=
   match program.cases.find? (fun (code,_) => code == op) with
-  | some (_,arm) => .special arm
+  | some (_,leading) => .vector leading
   | none => .fixed (program.widths[op]?.getD 0)
 
 end RegScript.CSource.BaseScan

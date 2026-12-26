@@ -11,9 +11,9 @@ def number : Expr → Option Nat
 
 def parts : Stmt → Option (Nat × Nat)
   | .declare [⟨"op","unsigned int",some (.convert .integral "unsigned int"
-        (.op ">>" "int" (.convert .integral "int" (.load (.var "header" "uint8_t"))) bits)),none,false⟩,
+        (.op ">>" "int" (.convert .integral "int" (.load (.param "header" "uint8_t"))) bits)),none,false⟩,
       ⟨"dst","unsigned int",some (.convert .integral "unsigned int"
-        (.op "&" "int" (.convert .integral "int" (.load (.var "header" "uint8_t"))) mask)),none,false⟩] => do
+        (.op "&" "int" (.convert .integral "int" (.load (.param "header" "uint8_t"))) mask)),none,false⟩] => do
     let shift ← number bits
     guard (shift < 32)
     return (shift,← number mask)
@@ -25,7 +25,7 @@ structure Inputs where
   dst : Nat
   repeatOp : Nat
 
-/-- The first marker test runs before any layout, debit or service.
+/-- The first marker test precedes every per-opcode operand read.
 Preserve the grouping of the imported comparisons and Boolean tests. -/
 def marker : Expr → Option (Inputs → Bool)
   | .op "||" "int" x y => do
@@ -42,7 +42,7 @@ def marker : Expr → Option (Inputs → Bool)
   | .op "==" "int" (.load (.var "op" "unsigned int")) (.convert .integral "unsigned int" n) => do
     let val ← number n
     return fun s => s.op == val
-  | .op "==" "int" (.convert .integral "int" (.load (.var "header" "uint8_t"))) n => do
+  | .op "==" "int" (.convert .integral "int" (.load (.param "header" "uint8_t"))) n => do
     let val ← number n
     return fun s => s.header == val
   | .load (.var "dst" "unsigned int") => some fun s => s.dst != 0

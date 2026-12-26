@@ -21,13 +21,13 @@ private theorem plan_bound {start last : Nat} {banks : List Bank} (h : Plan star
   | nil => exact h.2
   | cons _ _ ih => exact ih h.2.2
 
-/-- The storage decoder checks that ages use the workspace's uint16_t order
+/-- The storage decoder checks that ages use the workspace's uint32_t age
 array and that the bank allocation starts at offset zero. Each size fits
 its own backing even when all 255 cursor slots are declared. -/
 theorem cursor_storage {program : Bytes} {d : Directory} {cost : Nat}
     (ok : parse program = some (d,cost)) :
     DequeControl.plan.storage.cursorWidth * d.cursorBanks.length ≤
-        2 * (cEnumValue! "RS_STACK_LIMIT") ∧
+        4 * 255 ∧
     DequeControl.plan.storage.cursorFill = 0 ∧
     d.bankBytes ≤ DequeBanks.plan.arenaBytes ∧
     cost = d.header.banks + d.header.routines := by

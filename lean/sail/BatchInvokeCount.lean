@@ -19,15 +19,15 @@ variable {domain : Nat → Prop} {v w t u r : Registers} {s : Cpu} {m a z : RAM}
 
 structure Invocation (domain : Nat → Prop) (v : Registers) (m : RAM) (d ptr n count : Nat)
     (live peak : RoutineDepth.Frames) : Prop where
-  machine : v 10+360 ≤ 2^64
-  machineAt : Mapped domain 360 (v 10)
+  machine : v 10+352 ≤ 2^64
+  machineAt : Mapped domain 352 (v 10)
   reader : v 11+472 ≤ 2^64
   readerAt : Mapped domain 472 (v 11)
   pool : d+1876 ≤ 2^64
   poolAt : Mapped domain 1876 d
   descriptor : ptr+32 ≤ 2^64
   descriptorAt : Mapped domain 32 ptr
-  value : readLE m 8 (v 10+352) = d
+  value : readLE m 8 (v 10+344) = d
   number : callCount m d = n
   size : readLE m 4 (d+1544) = count
   bounded : n ≤ 255 ∧ count ≤ 255
@@ -74,7 +74,7 @@ theorem InvokeCode.checkCount (code : InvokeCode (loadLinked text 0) l) (image :
       (countRegs rv w d n count) m := by
     apply hit.then_segment image (by decide)
     rw [code.count, h.state.machine,
-      show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (v 10) 344 = v 10+344 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => data.machineAt k (by omega) (by omega)) data.value ?_
     rw [show rv.plus d 1848 = d+1848 from Nat.mod_eq_of_lt (by omega),
       show rv.plus d 1544 = d+1544 from Nat.mod_eq_of_lt (by omega)]

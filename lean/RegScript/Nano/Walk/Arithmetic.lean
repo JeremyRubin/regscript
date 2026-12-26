@@ -63,12 +63,12 @@ def body (src : Layout n m) (wire : UlebSelect.BytePins n) (block : Layout (Mete
   if k=32 then if len=5 then upper (fun i => src.pin (wire (pc+2) i)) 4 run else .reject
   else if len=4 then run else .reject
 
-abbrev handles (k : Nat) := k=4 ∨ k=5 ∨ k=6 ∨ k=7 ∨ k=32
+abbrev handles (k : Nat) := k=4 ∨ k=5 ∨ k=6 ∨ k=7
 
 def dispatch (src : Layout n m) (wire : UlebSelect.BytePins n) (block : Layout (MeteredCall.Size bs cs false) m)
     (short : 8≤bs) (next : UInt8 → Nat → Nat → Body m) (h : UInt8) (pc len : Nat) : Body m :=
   if h.toNat/16=11 then select (byteBits (fun i => src.pin (wire (pc+1) i))) 0
-    (fun k => if k=4 ∨ k=5 ∨ k=6 ∨ k=7 ∨ k=32 then body src wire block short h k.toUInt8 pc len else next h pc len)
+    (fun k => if k=4 ∨ k=5 ∨ k=6 ∨ k=7 then body src wire block short h k.toUInt8 pc len else next h pc len)
   else next h pc len
 
 theorem dispatch_eq (src : Layout n m) (wire : UlebSelect.BytePins n) (block : Layout (MeteredCall.Size bs cs false) m)
@@ -79,7 +79,7 @@ theorem dispatch_eq (src : Layout n m) (wire : UlebSelect.BytePins n) (block : L
   by_cases fam : h.toNat/16=11
   · simp only [dispatch,fam,if_true,true_and]
     rw [select_byte (fun i => src.pin (wire (pc+1) i)) f k kind]
-    by_cases supported : k.toNat=4 ∨ k.toNat=5 ∨ k.toNat=6 ∨ k.toNat=7 ∨ k.toNat=32 <;> simp [handles,supported]
+    by_cases supported : k.toNat=4 ∨ k.toNat=5 ∨ k.toNat=6 ∨ k.toNat=7 <;> simp [handles,supported]
   · simp [dispatch,fam]
 
 end RegScript.NanoBase.WalkArithmetic

@@ -25,17 +25,12 @@ def blocks : Tree → Option Tree
         [.node "DeclRefExpr FunctionDecl blocks:size_t (size_t)" []],n] => some n
   | _ => none
 
-def sha256 : Tree → Bool
-  | .node "ImplicitCastExpr IntegralCast:RsHash" [
-      .node "DeclRefExpr EnumConstantDecl RS_SHA256:int" []] => true
-  | _ => false
-
-def digest (alg parts out : Tree → Bool) : Tree → Option Tree
+def digest (parts out : Tree → Bool) : Tree → Option Tree
   | .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, RsHash, const RsSpan *, size_t, uint8_t *)"
-        [.node "DeclRefExpr FunctionDecl digest:_Bool (Machine *, RsHash, const RsSpan *, size_t, uint8_t *)" []],
-      m,a,.node "ImplicitCastExpr NoOp:const RsSpan *" [p],n,dst]] => do
-    guard (DirectoryLoop.machine m && alg a && parts p && out dst)
+      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, const RsSpan *, size_t, uint8_t *)"
+        [.node "DeclRefExpr FunctionDecl digest:_Bool (Machine *, const RsSpan *, size_t, uint8_t *)" []],
+      m,.node "ImplicitCastExpr NoOp:const RsSpan *" [p],n,dst]] => do
+    guard (DirectoryLoop.machine m && parts p && out dst)
     return n
   | _ => none
 

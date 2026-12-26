@@ -24,13 +24,13 @@ theorem Cursor.run (code : Cursor (loadLinked text 0) l c) (image : Link.Image t
     if source ≤ 2*count then
       let a := bankWrite v d source m
       ∃ u, Active domain v pc d u a ∧ u 22 = w 22 ∧ u 26 = w 26 ∧
-        Link.AtPC text domain s (fuel+20) (l.start+39) u a
+        Link.AtPC text domain s (fuel+21) (l.start+39) u a
     else
-      ∃ u, Preserved v u ∧ u 10 = 0 ∧ Link.AtPC text domain s (fuel+30) pc u m := by
+      ∃ u, Preserved v u ∧ u 10 = 0 ∧ Link.AtPC text domain s (fuel+31) pc u m := by
   let t := put (bankArgs rv w d n) 1 (address (l.start+60))
-  let r := put (put t 15 (rv.signed 32 count)) 15 (rv.leftWord (rv.signed 32 count) 1)
+  let r := boundRegs rv t count
   obtain ⟨called, dst, age, enter⟩ := code.call image hit state stack fields arg
-  obtain ⟨tested, next⟩ := code.check image enter called fields rfl selector nz
+  obtain ⟨tested, pool, next⟩ := code.check image enter called fields rfl selector nz
   have link : r 1 = address (l.start+60) := rfl
   have target := target_aligned code.room (by unfold address origin; omega)
   split
@@ -40,19 +40,16 @@ theorem Cursor.run (code : Cursor (loadLinked text 0) l c) (image : Link.Image t
       change t 14 = 0
       rw [show t 14 = _ from age, (state.scanning scan).2.2]
       rfl
-    obtain ⟨u, live, ra, index, ptr, done⟩ :=
-      code.write image next tested fields rfl selector nz valid dst skip
+    obtain ⟨u, live, ra, index, ptr, success, done⟩ :=
+      code.write image next tested fields pool selector nz valid dst skip
     have ret := code.success u
     rw [ra.trans link, target, dispatch_zero] at ret
-    let z := put u 10 1
-    have active : Active domain v pc d z (bankWrite v d source m) :=
-      live.move ((Fixed.refl u).put 10 _ (by decide))
-    have status := code.status z
-    rw [if_neg (by change (1 : Nat) ≠ 0; decide : z 10 ≠ 0)] at status
-    have mode := code.mode z
-    rw [active.scan, scan, if_pos (by decide : (1 : Nat) ≠ 0)] at mode
+    have status := code.status u
+    rw [if_neg (by omega : u 10 ≠ 0)] at status
+    have mode := code.mode u
+    rw [live.scan, scan, if_pos (by decide : (1 : Nat) ≠ 0)] at mode
     have ok := (done.then_tail image (by decide) ret).then_tail image (by decide) status
-    exact ⟨z, active, index, ptr, ok.then_tail image (by decide) mode⟩
+    exact ⟨u, live, index, ptr, ok.then_tail image (by decide) mode⟩
   · rename_i invalid
     rw [if_neg invalid] at next
     have ret := code.failure r

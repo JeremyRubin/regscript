@@ -32,23 +32,15 @@ static bool skip_vector(Reader *r, unsigned prefix)
 /* BEGIN Lean: scan_base */
 static Outcome scan_base(Reader *r, unsigned op)
 {
-    static const uint8_t fixed[16] = {[OP_READ] = 1, [OP_SLICE] = 4, [OP_JOIN_BITS] = 4,
-            [OP_PATH] = 5, [OP_DIGITS] = 4, [OP_SUM_ABS] = 3, [OP_SIGHASH] = 1};
-    uint8_t selector, length;
+    static const uint8_t fixed[16] = {[OP_READ] = 1, [OP_JOIN_BITS] = 4, [OP_PATH] = 5,
+            [OP_SIGHASH] = 1};
     bool ok;
     switch (op) {
-    case OP_HASH:
-        ok = skip_vector(r, 1);
-        break;
     case OP_JOIN:
         ok = skip_vector(r, 0);
         break;
     case OP_CHAIN:
         ok = skip_vector(r, 4);
-        break;
-    case OP_VERIFY_EQUAL:
-        ok = rs_byte(r, &selector) && (selector != 255 || (rs_byte(r, &length) && rs_take(r,
-                length, NULL)));
         break;
     default:
         ok = fixed[op] && rs_take(r, fixed[op], NULL);
@@ -57,27 +49,6 @@ static Outcome scan_base(Reader *r, unsigned op)
     return ok ? COMPLETE : INVALID;
 }
 /* END Lean: scan_base */
-
-/* BEGIN Lean: requires_zero_destination */
-static bool requires_zero_destination(unsigned kind)
-{
-    switch (kind) {
-    case P_IF:
-    case P_VERIFY:
-    case P_TOALT:
-    case P_LOADCURVE:
-    case P_ABS_HEIGHT:
-    case P_REL_BLOCKS:
-    case P_ABS_TIME:
-    case P_REL_TIME512:
-    case P_RES1:
-    case P_RES2:
-        return true;
-    default:
-        return false;
-    }
-}
-/* END Lean: requires_zero_destination */
 
 /* BEGIN Lean: scan_policy */
 static Outcome scan_policy(Reader *r, unsigned kind)
@@ -94,23 +65,14 @@ static Outcome scan_policy(Reader *r, unsigned kind)
     case P_CONST:
         return rs_compact(r, &n) && skip_literal(r, n) ? COMPLETE : INVALID;
     case P_ARG:
-    case P_DEPTH:
-    case P_FROMALT:
     case P_LOAD32:
     case P_LOADCOMPACT:
         arity = 0;
         break;
     case P_NOT:
     case P_SIZE:
-    case P_RIPEMD160:
-    case P_SHA1:
-    case P_HASH256:
-    case P_HASH160:
     case P_VERIFY:
     case P_MOVE:
-    case P_PEEK:
-    case P_TAKE:
-    case P_TOALT:
     case P_ABS_HEIGHT:
     case P_REL_BLOCKS:
     case P_ABS_TIME:
@@ -137,7 +99,6 @@ static Outcome scan_policy(Reader *r, unsigned kind)
         arity = 2;
         break;
     case P_BIP340SCHNORR:
-    case P_MUL:
         arity = 3;
         break;
     default:
@@ -184,14 +145,11 @@ static bool enter_branch(Machine *m, Reader *r, Frame *f, uint8_t selector, uint
     if (!scan) {
         RsSpan condition;
         if (!rs_source(m, selector, &condition)) return false;
-        if (m->deques) {
-            if ((selector < 15 || selector >= 0x40) && condition.len != 8) return false;
-            enter_true = false;
-            if (selector < 0x20 || selector >= 0x30) {
-                for (size_t i = 0; i < condition.len; ++i) enter_true |= condition.data[i] != 0;
-            }
-        } else if (!condition.len) enter_true = false;
-        else if (condition.len != 1 || condition.data[0] != 1) return false;
+        if ((selector < 15 || selector >= 0x40) && condition.len != 8) return false;
+        enter_true = false;
+        if (selector < 0x20 || selector >= 0x30) {
+            for (size_t i = 0; i < condition.len; ++i) enter_true |= condition.data[i] != 0;
+        }
     }
     *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = resume};
     if (!enter_true) r->pos = split;
@@ -341,7 +299,7 @@ static Outcome packed_instruction(Machine *m, WalkState *s, uint8_t header, bool
         return rs_slice_fields(r, RS_SLICE_SHORT, &slice) ? COMPLETE : INVALID;
     case OP_DIGITS:
         return rs_take(r, 3, NULL) ? COMPLETE : INVALID;
-    case OP_SUM_ABS:
+    case OP_REDUCE:
         if (!rs_take(r, 2, NULL) || !rs_byte(r, &field)) return INVALID;
         return ((field >> 3) & 15) < 6 ? COMPLETE : SUCCESS_MARKER;
     case OP_VERIFY_EQUAL:
@@ -359,40 +317,18 @@ static inline Outcome walk_header(Machine *m, bool scan, WalkState *s)
 {
     Reader *r = &s->reader;
     uint8_t header = r->bytes.data[r->pos++];
-    unsigned op = header >> 4, dst = header & 15;
-    if (!m->deques && (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst) || header == 0xcf)) return SUCCESS_MARKER;
     if (!scan) {
         if (!debit(m, 1)) return INVALID;
         ++m->result.dispatches;
     }
-    if (m->deques && header != 0x50) return packed_instruction(m, s, header, scan);
-    if (op == OP_REPEAT) {
-        uint8_t last_ordinal, length;
-        if (s->loops >= MAX_REPEAT || !rs_byte(r, &last_ordinal) || !rs_byte(r, &length) ||
-                length > (r->bytes.len - r->pos)) return INVALID;
-        if (!scan && !charge_repeat(m, length)) return INVALID;
-        enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], last_ordinal, length, scan);
-        ++s->depth;
-        ++s->loops;
-    } else if (op == OP_POLICY) {
-        uint8_t kind;
-        if (!rs_byte(r, &kind)) return INVALID;
-        if (dst && requires_zero_destination(kind)) return SUCCESS_MARKER;
-        if (kind == P_IF) {
-            uint8_t selector;
-            uint64_t yes_size, no_size;
-            if ((s->depth - s->loops) >= MAX_IF || !rs_byte(r, &selector) || !rs_compact(r,
-                    &yes_size) || !rs_compact(r, &no_size)) return INVALID;
-            if (!enter_branch(m, r, &s->frames[s->depth], selector, yes_size, no_size,
-                    scan)) return INVALID;
-            ++s->depth;
-        } else if (scan) {
-            Outcome status = scan_policy(r, kind);
-            if (status != COMPLETE) return status;
-        } else if (!rs_policy_op(m, r, kind, dst)) return INVALID;
-    } else if (scan) {
-        if (scan_base(r, op) != COMPLETE) return INVALID;
-    } else if (!rs_base_op(m, r, op, dst)) return INVALID;
+    if (header != 0x50) return packed_instruction(m, s, header, scan);
+    uint8_t last_ordinal, length;
+    if (s->loops >= MAX_REPEAT || !rs_byte(r, &last_ordinal) || !rs_byte(r, &length) ||
+            length > (r->bytes.len - r->pos)) return INVALID;
+    if (!scan && !charge_repeat(m, length)) return INVALID;
+    enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], last_ordinal, length, scan);
+    ++s->depth;
+    ++s->loops;
     return COMPLETE;
 }
 /* END Lean: walk_header */
@@ -460,188 +396,6 @@ static Outcome walk(Machine *m, RsSpan program, bool scan)
 
 enum { MAX_ROUTINES = 255 };
 
-typedef struct {
-    RsSpan body;
-    unsigned arity, returns, first_predictor, repeat_depth;
-} Routine;
-
-typedef struct {
-    uint8_t *bytes;
-    uint32_t capacity, count, used;
-} ResultTape;
-
-/* BEGIN Lean: scan_routine */
-static bool scan_routine(Machine *m, Routine *def)
-{
-    WalkState s;
-    start_walk(&s, def->body);
-    def->repeat_depth = 0;
-    while (s.depth || s.reader.pos != s.reader.bytes.len) {
-        if (walk_step(m, true, &s) != WALK_MORE) return false;
-        if (s.loops > def->repeat_depth) def->repeat_depth = s.loops;
-    }
-    return true;
-}
-/* END Lean: scan_routine */
-
-/* The size bound leaves room for one uint32 end offset per value.
- * Offsets grow from the start; immutable result bytes grow from the end. */
-/* BEGIN Lean: append_result */
-static bool append_result(Machine *m, ResultTape *tape, RsSpan value)
-{
-    size_t occupied = tape->used + sizeof(uint32_t) * tape->count;
-    if (sizeof(uint32_t) + value.len > tape->capacity - occupied || !debit(m,
-            units(value.len, 8))) return false;
-    tape->used += (uint32_t)value.len;
-    if (value.len) memcpy(tape->bytes + tape->capacity - tape->used, value.data, value.len);
-    memcpy(tape->bytes + sizeof(uint32_t) * tape->count, &tape->used, sizeof(tape->used));
-    ++tape->count;
-    return true;
-}
-/* END Lean: append_result */
-
-/* BEGIN Lean: earlier_result */
-static RsSpan earlier_result(const ResultTape *tape, uint32_t distance)
-{
-    uint32_t index = tape->count - distance;
-    const uint8_t *offset = tape->bytes + sizeof(uint32_t) * index;
-    uint32_t start = 0, end;
-    if (index) memcpy(&start, offset - sizeof(start), sizeof(start));
-    memcpy(&end, offset, sizeof(end));
-    return (RsSpan){tape->bytes + tape->capacity - end, end - start};
-}
-/* END Lean: earlier_result */
-
-/* BEGIN Lean: invoke_routine */
-static bool invoke_routine(Machine *m, const Routine *def, unsigned iteration, uint32_t *predictors,
-        ResultTape *tape, Reader *r)
-{
-    unsigned enclosing = iteration < 256;
-    if (enclosing + def->repeat_depth > MAX_REPEAT) return false;
-    for (unsigned i = 0; i < def->arity; ++i) {
-        uint32_t selector;
-        RsSpan value;
-        if (!rs_uleb32(r, &selector)) return false;
-        if (selector == 0) {
-            uint32_t size;
-            if (!rs_uleb32(r, &size) || size > RS_VALUE_BYTES || !rs_take(r, size, &value)) return false;
-        } else {
-            int64_t delta = (int64_t)(selector / 2);
-            int64_t distance = predictors[i] + (selector & 1 ? delta : -delta);
-            if (distance < 1 || distance > tape->count) return false;
-            predictors[i] = (uint32_t)distance;
-            value = earlier_result(tape, (uint32_t)distance);
-        }
-        if (!debit(m, units(value.len, 8)) || !rs_write_value(m, i, value)) return false;
-    }
-    WalkState s;
-    start_walk(&s, def->body);
-    /* Reserve the enclosing schedule loop's depth and ordinal. The walk stops before trying
-     * to unwind it. Only local frames are accessed. */
-    s.depth = s.loops = enclosing;
-    m->in_loop = enclosing != 0;
-    m->ordinal = (uint8_t)iteration;
-    if (enclosing) s.ordinals[0] = (uint8_t)iteration;
-    while (s.depth > enclosing || s.reader.pos != s.reader.bytes.len) {
-        if (walk_step(m, false, &s) != WALK_MORE) return false;
-    }
-    for (unsigned i = 0; i < def->returns; ++i) {
-        RsSpan value;
-        /* The body has consumed its borrowed reads. Copy each return to the tape before
-         * reusing the external backend's operand buffer. */
-        if (m->w->external) m->w->external->release_reads(m->w);
-        if (!rs_source(m, (uint8_t)(def->arity + i), &value) || !append_result(m, tape,
-                value)) return false;
-    }
-    return true;
-}
-/* END Lean: invoke_routine */
-
-/* BEGIN Lean: run_schedule */
-static bool run_schedule(Machine *m, Reader r, const Routine *defs, uint32_t count, unsigned slots,
-        ResultTape *tape)
-{
-    uint32_t predictors[MAX_ROUTINES * RS_REGISTERS];
-    uint32_t repeat = 0, ordinal = 0, prefix_count = 0, prefix_used = 0;
-    size_t loop_start = 0;
-    size_t predictor_bytes = slots * sizeof(*predictors);
-    if (!debit(m, units(predictor_bytes, 8))) return false;
-    memset(predictors, 0, predictor_bytes);
-    while (r.pos < r.bytes.len) {
-#ifdef RS_STEP_DEBUG
-        rs_debug_schedule(m, r.bytes.data + r.pos);
-#endif
-        uint32_t token;
-        if (!debit(m, 1) || !rs_uleb32(&r, &token)) return false;
-        if (!token) {
-            if (repeat || !rs_uleb32(&r, &repeat) || !repeat || repeat > 256 || r.pos == r.bytes.len) return false;
-            loop_start = r.pos;
-            prefix_count = tape->count;
-            prefix_used = tape->used;
-        } else if (token == 1) {
-            if (!repeat || !debit(m, repeat)) return false;
-            uint32_t selected = 0;
-            for (uint32_t i = 0; i < repeat; ++i) {
-                uint32_t distance;
-                if (!rs_uleb32(&r, &distance) || !distance || distance > tape->count) return false;
-                if (i == ordinal) selected = distance;
-            }
-            if (!append_result(m, tape, earlier_result(tape, selected))) return false;
-        } else {
-            if (token - 2 >= count) return false;
-            const Routine *def = &defs[token - 2];
-            if (!invoke_routine(m, def, repeat ? ordinal : 256, predictors + def->first_predictor,
-                    tape, &r)) return false;
-        }
-        if (repeat && r.pos == r.bytes.len && ++ordinal < repeat) {
-            r.pos = loop_start;
-            tape->used = prefix_used;
-            tape->count = prefix_count;
-        }
-        if (repeat && r.pos == loop_start) {
-            if (!debit(m, units(predictor_bytes, 8))) return false;
-            memset(predictors, 0, predictor_bytes);
-        }
-    }
-    return true;
-}
-/* END Lean: run_schedule */
-
-/* BEGIN Lean: run_routines */
-static bool run_routines(Machine *m, RsSpan program, size_t physical)
-{
-    Reader r = {program, 0};
-    uint32_t count;
-    if (!rs_uleb32(&r, &count) || !count || count > MAX_ROUTINES) return false;
-    Routine defs[MAX_ROUTINES];
-    unsigned slots = 0;
-    for (uint32_t i = 0; i < count; ++i) {
-        uint8_t arity, returns;
-        uint32_t size;
-        Routine *def = &defs[i];
-        if (!debit(m, 1) || !rs_byte(&r, &arity) || !rs_byte(&r, &returns) || arity + returns > RS_REGISTERS ||
-                !rs_uleb32(&r, &size) || !size || !rs_take(&r, size, &def->body) ||
-                !scan_routine(m, def)) return false;
-        def->arity = arity;
-        def->returns = returns;
-        def->first_predictor = slots;
-        slots += arity;
-    }
-    uint32_t capacity = (uint32_t)(physical < RS_MAX_WITNESS / 16 ? 16 * physical : RS_MAX_WITNESS);
-    ResultTape tape = {.bytes = malloc(capacity), .capacity = capacity};
-    if (!tape.bytes) {
-        m->w->error = RS_WORKSPACE_ALLOCATION;
-        return false;
-    }
-    bool ok = run_schedule(m, r, defs, count, slots, &tape);
-#ifdef RS_STEP_DEBUG
-    if (ok) rs_debug_exit(m);
-#endif
-    free(tape.bytes);
-    return ok;
-}
-/* END Lean: run_routines */
-
 /* Store the caller's bounded reader and keep the shared IF and REPEAT
  * frames in place. Each nested target starts strictly earlier. */
 /* BEGIN Lean: call_deque_routine */
@@ -650,9 +404,9 @@ static bool call_deque_routine(Machine *m, WalkState *s, const DequeRoutine *def
     Deques *d = m->deques;
     if (d->call_count >= d->routine_count || def->repeats + s->loops > MAX_REPEAT ||
             def->conditionals + (s->depth - s->loops) > MAX_IF) return false;
-    ReturnFrame *saved = &d->returns[d->call_count++];
+    ReturnFrame *saved = &d->frames[d->call_count++];
     saved->start = (uint32_t)(s->reader.bytes.data - m->program_start);
-    saved->end = (uint32_t)s->reader.bytes.len;
+    saved->length = (uint32_t)s->reader.bytes.len;
     saved->resume = (uint32_t)s->reader.pos;
     saved->depth = (uint8_t)s->depth;
     saved->batch = batch;
@@ -704,7 +458,7 @@ static Outcome batch_visit(Machine *m, WalkState *s, unsigned header, bool scan,
             if (!debit(m, 1)) return INVALID;
             ++m->result.dispatches;
         }
-        if (!scan && restore) d->preserve = 0x7fff ^ def->returns;
+        if (!scan && restore) d->preserve = 0x7fff ^ def->return_mask;
         for (unsigned i = 0; i < def->arity; ++i) if (!batch_argument(m, r, i, scan)) return INVALID;
         if (s->definition && def->body.data >= r->bytes.data) return SUCCESS_MARKER;
         if (!scan) return call_deque_routine(m, s, def, batch) ? COMPLETE : INVALID;
@@ -719,18 +473,18 @@ static Outcome batch_visit(Machine *m, WalkState *s, unsigned header, bool scan,
 /* BEGIN Lean: run_deque_main */
 static bool run_deque_main(Machine *m, RsSpan main)
 {
-    ReturnFrame returns[MAX_ROUTINES];
+    ReturnFrame frames[MAX_ROUTINES];
     RegisterShadow shadow;
     Deques *d = m->deques;
-    d->returns = returns;
+    d->frames = frames;
     d->shadow = &shadow;
     WalkState s;
     start_walk(&s, main);
     while (true) {
-        if (d->call_count && s.reader.pos == s.reader.bytes.len && s.depth == d->returns[d->call_count - 1].depth) {
-            const ReturnFrame *saved = &d->returns[--d->call_count];
+        if (d->call_count && s.reader.pos == s.reader.bytes.len && s.depth == d->frames[d->call_count - 1].depth) {
+            const ReturnFrame *saved = &d->frames[--d->call_count];
             s.reader.bytes.data = m->program_start + saved->start;
-            s.reader.bytes.len = saved->end;
+            s.reader.bytes.len = saved->length;
             s.reader.pos = saved->resume;
             if (!d->call_count) d->dirty = d->preserve = 0;
             if (saved->batch && batch_visit(m, &s, 0x5d, false, true) != COMPLETE) return false;
@@ -802,10 +556,6 @@ static bool deque_layout(Machine *m, Reader *r, unsigned *size)
 }
 /* END Lean: deque_layout */
 
-/* Declared layouts never use the legacy stack order. */
-_Static_assert(sizeof(((RsWorkspace *)0)->order) >= 255 * sizeof(uint32_t),
-        "stack order must hold every cursor age");
-
 /* BEGIN Lean: run_deque_program */
 static bool run_deque_program(Machine *m, RsSpan program)
 {
@@ -829,8 +579,7 @@ static bool run_deque_program(Machine *m, RsSpan program)
     Outcome status = walk(m, main, true);
     if (status != COMPLETE) return status == SUCCESS_MARKER;
     memset(m->w->length, 0, RS_REGISTERS * sizeof(m->w->length[0]));
-    /* Banks replace the stacks for this entire leaf. Reuse the resident stack cells after
-     * the named registers whenever the arena fits. */
+    /* Reuse the reserved bytes after the registers when the arena fits. */
     size_t cursor_bytes = sizeof(uint32_t) * d.cursor_count;
     size_t size = d.bank_bytes;
     RsWorkspace *w = m->w;
@@ -846,7 +595,7 @@ static bool run_deque_program(Machine *m, RsSpan program)
         }
         storage = owned;
     }
-    d.ages = (uint8_t *)&w->order;
+    d.ages = w->ages;
     if (cursor_bytes) memset(d.ages, 0, cursor_bytes);
     d.arena = storage;
     bool ok = run_deque_main(m, main) && m->stream.pos == m->stream.bytes.len;
@@ -876,8 +625,7 @@ bool rs_reserve_transaction(uint32_t *block_remaining_cu, const RsComputeInput *
             if (!rs_directory_header(&r, &header)) return false;
             contribution = header.contribution;
         }
-        /* Stop adding after the cap is crossed. A transaction with only default-only inputs
-         * still has zero reservation. */
+        /* Stop adding at the first excess. With no RegScript inputs the reservation is zero. */
         if (total <= RS_BLOCK_COMPUTE_LIMIT) total += contribution == UINT32_MAX ? 164u + (uint32_t)physical : contribution;
     }
     if (!participating) total = 0;
@@ -910,36 +658,21 @@ static bool verify_input(RsWorkspace *w, const RsVerifier *v, const RsSpan *item
         annex = items[3];
         if (!annex.len || annex.data[0] != 0x50) return false;
     }
-    if (control.len > 1 + 128 * 32 || control.len % 32 != 1 || (control.data[0] != (RS_FLAT_LEAF_VERSION | 1) &&
-            control.data[0] != (RS_ROUTINE_LEAF_VERSION | 1) && control.data[0] != (RS_REGISTER_LEAF_VERSION | 1))) return false;
-    bool declared = control.data[0] == (RS_REGISTER_LEAF_VERSION | 1);
-    if (remaining_ticks && (!declared || *remaining_ticks > RS_TICKS_PER_CU * RS_BLOCK_COMPUTE_LIMIT ||
+    if (control.len > 1 + 128 * 32 || control.len % 32 != 1 || control.data[0] != (RS_REGISTER_LEAF_VERSION | 1)) return false;
+    if (remaining_ticks && (*remaining_ticks > RS_TICKS_PER_CU * RS_BLOCK_COMPUTE_LIMIT ||
             program.len > 16 * physical)) return false;
     if (!v->authenticate(v->user, program, control, annex)) return false;
-    Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .free_head = UINT16_MAX,
-            .program_start = program.data, .program_length = program.len, .curve = {.id = 1,
-            .width = 66}};
-    bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
+    Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .program_start = program.data,
+            .program_length = program.len, .curve = {.id = 1, .width = 66}};
     bool valid;
-    if (declared) {
-        if (remaining_ticks) {
-            m.result.remaining = *remaining_ticks;
-        } else {
-            uint32_t block = RS_BLOCK_COMPUTE_LIMIT;
-            RsComputeInput input = {physical, &program};
-            if (!rs_reserve_transaction(&block, &input, 1, &m.result.remaining)) return false;
-        }
-        valid = debit(&m, units(program.len, 8)) && run_deque_program(&m, program);
+    if (remaining_ticks) {
+        m.result.remaining = *remaining_ticks;
     } else {
-        m.result.remaining = 656u + 4u * (uint32_t)physical;
-        Outcome status = routines ? COMPLETE : walk(&m, program, true);
-        valid = status == SUCCESS_MARKER;
-        if (status == COMPLETE) {
-            memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
-            valid = (routines ? run_routines(&m, program, physical) : walk(&m, program,
-                    false) == COMPLETE) && !m.main_count && !m.alt_count && m.stream.pos == m.stream.bytes.len;
-        }
+        uint32_t block = RS_BLOCK_COMPUTE_LIMIT;
+        RsComputeInput input = {physical, &program};
+        if (!rs_reserve_transaction(&block, &input, 1, &m.result.remaining)) return false;
     }
+    valid = debit(&m, units(program.len, 8)) && run_deque_program(&m, program);
     if (!rs_workspace_finish(w) || !valid) return false;
     if (result) *result = m.result;
     return true;

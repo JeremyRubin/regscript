@@ -17,7 +17,6 @@ structure Locals where
   annex : Option Buffer
   physical : Nat
   ticks : Option UInt32
-  declared : Option Bool := none
 
 /-- Distinguish a missing annex (zero span) from an invalid reference. -/
 private def span (s : Locals) : Tree → Option (Option Buffer)
@@ -37,8 +36,6 @@ private def literal : Tree → Option Nat
   | .node "IntegerLiteral 32:int" [] => some 32
   | .node "IntegerLiteral 80:int" [] => some 80
   | .node "IntegerLiteral 128:int" [] => some 128
-  | .node "DeclRefExpr EnumConstantDecl RS_FLAT_LEAF_VERSION:int" [] => some flatLeaf
-  | .node "DeclRefExpr EnumConstantDecl RS_ROUTINE_LEAF_VERSION:int" [] => some routineLeaf
   | .node "DeclRefExpr EnumConstantDecl RS_REGISTER_LEAF_VERSION:int" [] => some declaredLeaf
   | .node "DeclRefExpr EnumConstantDecl RS_TICKS_PER_CU:int" [] => some ticksPerCU
   | .node "DeclRefExpr EnumConstantDecl RS_BLOCK_COMPUTE_LIMIT:int" [] => some blockLimit
@@ -107,8 +104,6 @@ private def authenticate (s : Locals) (auth : Authenticate) : List Tree → Opti
 def test (s : Locals) (auth : Authenticate) : Tree → Option Bool
   | .node "ImplicitCastExpr LValueToRValue:const uint32_t *"
       [.node "DeclRefExpr ParmVarDecl remaining_ticks:const uint32_t *" []] => some s.ticks.isSome
-  | .node "ImplicitCastExpr LValueToRValue:_Bool" [.node "DeclRefExpr VarDecl declared:_Bool" []] =>
-    s.declared
   | .node "ImplicitCastExpr IntegralToBoolean:_Bool" [x] => test s auth x
   | .node "UnaryOperator !:int" [x] => do return !(← test s auth x)
   | .node "BinaryOperator ==:int" [x,y] => do return (← number s x) == (← number s y)

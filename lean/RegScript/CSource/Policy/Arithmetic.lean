@@ -108,14 +108,12 @@ private def boolByte (value : Bool) : Expr → Option UInt8
     some (if value then 1 else 0)
   | _ => none
 
-/-- The declared-bank machine takes the first return. Check that the
-span covers the complete initialized array and recover each byte. -/
+/-- Recover each byte and check that the span covers the initialized array. -/
 private def parseBool (p : Program) (value : Bool) : Option Bytes := do
   let ⟨"put_bool", "_Bool", "static ", [⟨"m", "Machine *", none, none, false⟩,
     ⟨"dst", "unsigned int", none, none, false⟩, ⟨"value", "_Bool", none, none, false⟩],
-    .block (.branch (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
-      (.block [.declare [⟨"word", "uint8_t[8]", some (.init "uint8_t[8]" bytes), none, false⟩],
-        .ret write]) .absent :: _)⟩ := p | none
+    .block [.declare [⟨"word", "uint8_t[8]", some (.init "uint8_t[8]" bytes), none, false⟩],
+        .ret write]⟩ := p | none
   let (.convert .array "uint8_t *" (.var "word" "uint8_t[8]"),
        .sizeOfExpr (.group (.var "word" "uint8_t[8]"))) ← span write | none
   guard (bytes.length = 8)
@@ -217,7 +215,6 @@ private def opcode : Expr → Option Nat
   | .enumVal "P_SUB" => some (cEnumValue! "P_SUB")
   | .enumVal "P_NUMEQUAL" => some (cEnumValue! "P_NUMEQUAL")
   | .enumVal "P_LT" => some (cEnumValue! "P_LT")
-  | .enumVal "P_MUL" => some (cEnumValue! "P_MUL")
   | _ => none
 
 private def cases : List Stmt → Option (List (Nat × Expr))
@@ -233,9 +230,6 @@ private def operand : Expr → Option String
   | _ => none
 
 structure Switch where
-  extra : Nat
-  limit : Nat
-  cost : Nat
   first : String
   second : String
   arms : List (Nat × Expr)
@@ -245,93 +239,56 @@ private def parseSwitch (p : Program) : Option Switch := do
       ⟨"r", "Reader *", none, none, false⟩, ⟨"kind", "unsigned int", none, none, false⟩,
       ⟨"dst", "unsigned int", none, none, false⟩],
       .block [.declare [⟨"x", "uint64_t", none, none, false⟩, ⟨"y", "uint64_t", none, none, false⟩],
-        .declare [⟨"high", "uint8_t", some (.convert .integral "uint8_t" (.num 0 "int")), none, false⟩],
-        charge, reads, .switch (.load (.param "kind" "unsigned int")) (.block arms)]⟩ := p | none
-  let .op "&&" "int" (.op "==" "int" (.load (.param "kind" "unsigned int"))
-      (.convert .integral "unsigned int" key)) (.op "||" "int"
-        (.op "||" "int" byte (.op ">" "int" (.convert .integral "int"
-          (.load (.var "high" "uint8_t"))) (.num limit "int"))) debit) ← reject charge | none
-  let .unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Reader *, uint8_t *)"
-        (.fn "rs_byte" "_Bool (Reader *, uint8_t *)"))
-        [.load (.param "r" "Reader *"), .unary "&" "uint8_t *" (.var "high" "uint8_t")]) := byte | none
-  let .unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Machine *, size_t)"
-        (.fn "debit" "_Bool (Machine *, size_t)"))
-        [.load (.param "m" "Machine *"), .convert .integral "size_t" (.num cost "int")]) := debit | none
+reads, .switch (.load (.param "kind" "unsigned int")) (.block arms)]⟩ := p | none
   let .op "||" "int" x y ← reject reads | none
-  return ⟨← opcode key, limit, cost, ← operand x, ← operand y, ← cases arms⟩
+  return ⟨← operand x, ← operand y, ← cases arms⟩
 
 def program := (parseSwitch PolicyCode.arithmetic.val).get (by rfl)
 
 def position (op : UInt8) := (program.arms.map Prod.fst).idxOf? op.toNat
 
-private def destination (dst hd : Nat) : Expr → Option Nat
-  | .load (.param "dst" "unsigned int") => some dst
-  | .convert .integral "unsigned int" (.load (.var "high" "uint8_t")) => some hd
-  | _ => none
-
-private def result (env : Locals) : Expr → Option UInt64
-  | .call "uint64_t" (.convert .function "uint64_t (*)(uint64_t, uint64_t)"
-      (.fn "product_high" "uint64_t (uint64_t, uint64_t)")) [x,y] => do
-    return high (← eval env x) (← eval env y)
-  | x => eval env x
-
 private def compare (env : Locals) : Expr → Option Bool
   | .convert .truth "_Bool" (.op "==" "int" x y) => do return (← eval env x) == (← eval env y)
-  | .convert .truth "_Bool" (.cond "int"
-      (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
-      (.op "<" "int" x y) _) => do return (← eval env x) < (← eval env y)
+  | .convert .truth "_Bool" (.op "<" "int" x y) => do return (← eval env x) < (← eval env y)
   | _ => none
 
--- A failed service call short-circuits &&, including when high and
--- low target the same register or both target the push destination.
-def perform (e : Effects σ) (dst hd : Nat) (env : Locals) : Expr → Step σ Unit
-  | .convert .truth "_Bool" (.op "&&" "int"
-       (.convert .integral "int" a) (.convert .integral "int" b)) => do
-    perform e dst hd env a
-    perform e dst hd env b
+def perform (e : Effects σ) (dst : Nat) (env : Locals) : Expr → Step σ Unit
   | .call "_Bool" (.convert .function "_Bool (*)(Machine *, unsigned int, uint64_t)"
       (.fn "write_word" "_Bool (Machine *, unsigned int, uint64_t)"))
-      [.load (.param "m" "Machine *"), loc, expr] => do
-    put e (← liftM (destination dst hd loc)) (← liftM (result env expr))
+      [.load (.param "m" "Machine *"), .load (.param "dst" "unsigned int"), expr] => do
+    put e dst (← liftM (eval env expr))
   | .call "_Bool" (.convert .function "_Bool (*)(Machine *, unsigned int, _Bool)"
       (.fn "put_bool" "_Bool (Machine *, unsigned int, _Bool)"))
-      [.load (.param "m" "Machine *"), loc, expr] => do
-    putBool e (← liftM (destination dst hd loc)) (← liftM (compare env expr))
+      [.load (.param "m" "Machine *"), .load (.param "dst" "unsigned int"), expr] => do
+    putBool e dst (← liftM (compare env expr))
   | _ => failure
 
 end IR
 
-private def run (e : Effects σ) (dst hd : Nat) (index : Option Nat) (x y : UInt64) : Step σ Unit := do
+private def run (e : Effects σ) (dst : Nat) (index : Option Nat) (x y : UInt64) : Step σ Unit := do
   let some k := index | failure
   let some (_, rhs) := IR.program.arms[k]? | failure
-  IR.perform e dst hd [(IR.program.second, y), (IR.program.first, x)] rhs
+  IR.perform e dst [(IR.program.second, y), (IR.program.first, x)] rhs
 
 def execute (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
-  let highDst ← if op.toNat = IR.program.extra then do
-    let h ← e.codeByte
-    guard (h.toNat ≤ IR.program.limit)
-    e.debit IR.program.cost
-    pure h.toNat
-  else pure 0
   let x ← read e
   let y ← read e
-  run e dst highDst (IR.position op) x y
+  run e dst (IR.position op) x y
 
 theorem word_mod (n : Nat) : word n.toUInt64.toNat = word n := by
   simpa [word, unsigned_bigEndian_mod] using bigEndian_unsigned (bigEndian n 8)
 
-private theorem run_eq (e : Effects σ) (dst hd : Nat) (op : UInt8) (x y : UInt64) :
-    run e dst hd (IR.position op) x y =
+private theorem run_eq (e : Effects σ) (dst : Nat) (op : UInt8) (x y : UInt64) :
+    run e dst (IR.position op) x y =
     (match op with
     | 4 => e.write dst (word (x.toNat+y.toNat))
     | 5 => e.write dst (word (x-y).toNat)
     | 6 => e.write dst (predicate (x == y))
     | 7 => e.write dst (predicate (x < y))
-    | 0x20 => do e.write hd (word (x.toNat*y.toNat / 2^64)); e.write dst (word (x.toNat*y.toNat))
     | _ => failure) := by
   have table : ∀ k : Fin 256, IR.position k.val.toUInt8 =
       (match k.val.toUInt8 with
-      | 4 => some 0 | 5 => some 1 | 6 => some 2 | 7 => some 3 | 32 => some 4 | _ => none) := by decide +kernel
+      | 4 => some 0 | 5 => some 1 | 6 => some 2 | 7 => some 3 | _ => none) := by decide +kernel
   have route := table ⟨op.toNat,op.toNat_lt⟩
   simp at route
   rw [route]
@@ -345,25 +302,12 @@ private theorem run_eq (e : Effects σ) (dst hd : Nat) (op : UInt8) (x y : UInt6
     exact putBool_eq ..
   · change putBool e dst (x < y) = _
     exact putBool_eq ..
-  · change (do put e hd (high x y); put e dst (x*y)) = _
-    rw [put_eq, put_eq, high_eq, UInt64.toNat_mul]
-    exact congrArg (fun bytes => do e.write hd (word (x.toNat*y.toNat / 2^64)); e.write dst bytes)
-      (word_mod _)
   · rfl
 
-/-- Equality includes malformed operands, insufficient charge, aliased
-destinations, and effectful bank reads and writes for arbitrary services. -/
+/-- The equation also covers malformed operands and effectful bank reads. -/
 theorem execute_eq (e : Effects σ) (op : UInt8) (dst : Nat) :
     execute e op dst = arithmetic e op dst := by
-  have key : op.toNat = IR.program.extra ↔ op = 0x20 := by
-    change op.toNat = (32 : UInt8).toNat ↔ _
-    exact UInt8.toNat_inj
-  have byte (h : UInt8) : h.toNat ≤ IR.program.limit ↔ h < 16 := by
-    change h.toNat ≤ 15 ↔ h < 16
-    rw [UInt8.lt_iff_toNat_lt]
-    change h.toNat ≤ 15 ↔ h.toNat < 16
-    omega
-  simp only [execute, arithmetic, key, byte, read_eq, run_eq]
-  split <;> rfl
+  simp only [execute, arithmetic, read_eq, run_eq]
+  rfl
 
 end RegScript.CSource.ReleaseArithmetic

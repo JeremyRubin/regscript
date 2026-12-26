@@ -1,4 +1,4 @@
-"""Compare live candidate-leaf executions from the demo test suite to the C VM."""
+"""Compare release-leaf executions from the demo test suite to the C VM."""
 
 import argparse
 from contextlib import closing
@@ -47,7 +47,7 @@ Output = C.POINTER(C.c_uint8)
 Parts = C.POINTER(Span)
 Authenticate = C.CFUNCTYPE(C.c_bool, User, Span, Span, Span)
 Sighash = C.CFUNCTYPE(C.c_bool, User, C.c_uint8, C.c_uint32, Output)
-Digest = C.CFUNCTYPE(C.c_bool, User, C.c_int, Parts, C.c_size_t, Output)
+Digest = C.CFUNCTYPE(C.c_bool, User, Parts, C.c_size_t, Output)
 Chain = C.CFUNCTYPE(C.c_bool, User, Parts, C.c_size_t, Span, C.c_uint, C.c_uint, C.c_uint, Output)
 Domain = C.CFUNCTYPE(C.c_bool, User, Span)
 Schnorr = C.CFUNCTYPE(C.c_bool, User, C.POINTER(Curve), Span, Span, Span, C.POINTER(C.c_bool))
@@ -111,8 +111,8 @@ class Result(C.Structure):
         return register_vm.RegisterResult(*(getattr(self, name) for name, _ in self._fields_))
 
 
-def python_digest(_, kind, parts, count, output):
-    digest = hashlib.new(("sha256", "sha1", "ripemd160")[kind])
+def python_digest(_, parts, count, output):
+    digest = hashlib.sha256()
     for i in range(count):
         digest.update(parts[i].bytes())
     C.memmove(output, digest.digest(), digest.digest_size)
@@ -139,7 +139,7 @@ class Host:
         return prototype(checked)
 
     def authenticate(self, _, program, control, annex):
-        if self.context.leaf_version not in register_vm.REGISTER_LEAF_VERSIONS:
+        if self.context.leaf_version != register_vm.DEQUE_LEAF_VERSION:
             return False
         if self.context.annex != (annex.bytes() or None):
             return False
@@ -233,9 +233,8 @@ class Differential:
     def execute(self, program, initial_stack, control_block, *, sighash_context, annex=None, research=False,
                 compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None):
         context = sighash_context
-        if research:
-            return self.reference(program, initial_stack, control_block, sighash_context=context,
-                                  annex=annex, research=True)
+        if research or context.leaf_version != register_vm.DEQUE_LEAF_VERSION:
+            raise ValueError("the C verifier only supports the 0xda leaf")
 
         items = [*initial_stack, program, control_block]
         if annex is not None:
@@ -287,11 +286,11 @@ class Differential:
 
 def host_contract_tests(vm):
     """Check the host/VM failure boundary without invoking the Python VM."""
-    from register_encoding import constant, hash_segments, verify_equal
+    from register_encoding import constant, hash_segments, verify, verify_equal
     from register_policy import PolicyOp
-    from register_vm import policy_const, policy_op
+    from register_vm import policy_op
 
-    def execute(program, verifier, control=b"\xe9" + bytes(32), annex=None):
+    def execute(program, verifier, control=b"\xdb", annex=None):
         items = [b"", program, control]
         if annex is not None:
             items.append(annex)
@@ -308,22 +307,22 @@ def host_contract_tests(vm):
             shape = [(2, 2), (522, 2)]
             dirty = (constant(0, b"xy") + bank_op(BankOp.PUSH, 0, 0) * 2
                      + bank_op(BankOp.PUSH, 1, 0) * 2)
-            self.assertTrue(execute(deque_program(shape, dirty), verifier, control=b"\xdb"))
+            self.assertTrue(execute(deque_program(shape, dirty), verifier))
             arrays = [(ARRAY_FLAG + width, capacity) for width, capacity in shape]
             check = (bank_op(BankOp.READ, 0, 0, 1) + verify_equal(0, bytes(2))
                      + bank_op(BankOp.READ, 1, 0, 0) + verify_equal(0, b""))
             dirty_again = constant(0, b"xy") + bank_op(BankOp.BWRITE, 0, 0, 1) + bank_op(BankOp.BWRITE, 1, 0, 0)
-            self.assertTrue(execute(deque_program(arrays, check + dirty_again), verifier, control=b"\xdb"))
-            self.assertTrue(execute(deque_program(arrays, check), verifier, control=b"\xdb"))
+            self.assertTrue(execute(deque_program(arrays, check + dirty_again), verifier))
+            self.assertTrue(execute(deque_program(arrays, check), verifier))
 
         def test_declared_leaf_handles_policy_markers_before_execution(self):
             verifier = Verifier()
             verifier.authenticate = Authenticate(lambda *_: True)
             digest_calls = []
 
-            def digest(_, kind, parts, count, output):
-                digest_calls.append(kind)
-                return python_digest(None, kind, parts, count, output)
+            def digest(_, parts, count, output):
+                digest_calls.append(count)
+                return python_digest(None, parts, count, output)
 
             verifier.digest = Digest(digest)
             # A marker anywhere in the program must suppress the earlier HASH.
@@ -331,10 +330,10 @@ def host_contract_tests(vm):
             for kind in (3, *range(0x0d, 0x15), *range(0x18, 0x24)):
                 for dst in range(16):
                     marker = bytes((0xb0 + dst, kind))
-                    self.assertTrue(execute(prefix + marker, verifier, control=b"\xdb"))
+                    self.assertTrue(execute(prefix + marker, verifier))
             self.assertEqual(digest_calls, [])
-            self.assertTrue(execute(prefix, verifier, control=b"\xdb"))
-            self.assertEqual(digest_calls, [0])
+            self.assertTrue(execute(prefix, verifier))
+            self.assertEqual(digest_calls, [1])
 
         def test_chain_and_path_precharge_before_native_callbacks(self):
             calls = []
@@ -382,35 +381,35 @@ def host_contract_tests(vm):
 
             verifier.authenticate = Authenticate(authenticate)
             for depth in (0, 1, 128):
-                control = b"\xe9" + bytes(32 * depth)
+                control = b"\xdb" + bytes(32 * depth)
                 for authenticated in (False, True):
                     calls.clear()
-                    self.assertEqual(execute(b"\xf0", verifier, control), authenticated)
-                    self.assertEqual(calls, [(b"\xf0", control)])
-            for malformed in (b"", b"\xe8", b"\xe9\x00", b"\xe9" + bytes(32 * 129)):
+                    self.assertEqual(execute(b"\x00\xf0", verifier, control), authenticated)
+                    self.assertEqual(calls, [(b"\x00\xf0", control)])
+            for malformed in (b"", b"\xda", b"\xdb\x00", b"\xdb" + bytes(32 * 129)):
                 calls.clear()
-                self.assertFalse(execute(b"\xf0", verifier, malformed))
+                self.assertFalse(execute(b"\x00\xf0", verifier, malformed))
                 self.assertEqual(calls, [])
 
-        def test_depth_zero_stack_repeat_receipt(self):
-            from fips205_spend import make_p2mr_transaction
+        def test_retired_leaves_rejected_before_authentication(self):
+            calls = []
 
-            program = bytes.fromhex("00 01 50 03 15 b0 14 11 0b 05 "
-                                    "b0 19 00 bf 1a b1 18 20 b2 15 30 c0 ff 02 6e 6f "
-                                    "c2 ff 01 03 c1 ff 01 78")
-            tx = make_p2mr_transaction(program, leaf_version=register_vm.STACK_LEAF_VERSION,
-                                       sibling_hash=None)
-            self.assertEqual(tx.control_block, b"\xe9")
-            host = Host(tx.context)
+            def authenticate(_, program, control, annex):
+                calls.append(control.bytes())
+                return True
+
             verifier = Verifier()
-            verifier.authenticate = host.callback(Authenticate, host.authenticate)
-            verifier.digest = vm.digest or Digest(python_digest)
-            result = Result()
-            for data, expected in ((b"x", (True, 45, 771, 24)), (b"y", (False, 0, 0, 0))):
-                wire = (Span * 3)(Span.of(data), Span.of(program), Span.of(tx.control_block))
-                accepted = vm.verify(verifier, wire, C.byref(result))
-                self.assertIsNone(host.error)
-                self.assertEqual((accepted, result.spent, result.remaining, result.dispatches), expected)
+            verifier.authenticate = Authenticate(authenticate)
+            # Both programs were valid in the respective retired leaf.
+            for control, code in ((b"\xe9", b"\xf0"), (b"\xf7", bytes.fromhex("01 00 00 03 b0 15 11 02"))):
+                with self.subTest(control=control):
+                    self.assertFalse(execute(code, verifier, control))
+                    wire = (Span * 3)(Span.of(b""), Span.of(code), Span.of(control))
+                    ticks = C.c_uint32(100)
+                    self.assertFalse(vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), wire, 3,
+                                                             len(code), C.byref(ticks), None))
+                    self.assertEqual(ticks.value, 0)
+                    self.assertEqual(calls, [])
 
         def test_declared_deque_example_and_workspace_reuse(self):
             from fips205_spend import make_p2mr_transaction
@@ -477,8 +476,8 @@ def host_contract_tests(vm):
             self.assertEqual((result.spent, result.remaining, ticks.value), (0, 0, 0))
 
         def test_repeated_verification_with_full_cell_operands(self):
-            program = policy_const(0, bytes(520)) + policy_op(PolicyOp.EQUAL, 1, 0, 0)
-            program += policy_op(PolicyOp.VERIFY, 0, 1)
+            program = bytes(1) + constant(0, bytes(520)) + policy_op(PolicyOp.EQUAL, 1, 0, 0)
+            program += verify(1)
             verifier = Verifier()
             verifier.authenticate = Authenticate(lambda *_: True)
             # The same dispatch in each execution needs both 520-byte operands.
@@ -501,11 +500,11 @@ def host_contract_tests(vm):
             verifier.sighash = Sighash(sighash)
             reads = emit(Op.SIGHASH, 0, 0) + emit(Op.SIGHASH, 1, 1)
             # A positioned digest must never satisfy a later unpositioned request.
-            program = reads * 2 + emit(Op.SIGHASH, 0, 0x40) + emit(Op.SIGHASH, 1, 0x41) + reads
+            program = bytes(1) + reads * 2 + emit(Op.SIGHASH, 0, 0x40) + emit(Op.SIGHASH, 1, 0x41) + reads
             for _ in range(2):
                 calls.clear()
                 self.assertTrue(execute(program, verifier))
-                self.assertEqual(calls, [(0, 0xffffffff), (1, 0xffffffff), (0, 8), (1, 10),
+                self.assertEqual(calls, [(0, 0xffffffff), (1, 0xffffffff), (0, 9), (1, 11),
                                          (0, 0xffffffff), (1, 0xffffffff)])
 
         def test_sighash_rows_reach_registers_and_bank_zero(self):
@@ -537,13 +536,13 @@ def host_contract_tests(vm):
                     body += verify_equal(7, i)
                     body += verify_equal(i, row(flag, site))
             program = deque_program([(MAX_ITEM + 32, len(flags))], body)
-            self.assertTrue(execute(program, verifier, control=b"\xdb"))
+            self.assertTrue(execute(program, verifier))
             self.assertEqual(calls, [(flag, site) for flag in flags])
 
         def test_schnorr_failure_cannot_be_negated(self):
-            program = policy_const(0, (3).to_bytes(66, "big")) + policy_const(1, bytes(132))
-            program += policy_const(2, bytes(32)) + policy_op(PolicyOp.BIP340SCHNORR, 0, 0, 1, 2)
-            program += policy_op(PolicyOp.NOT, 0, 0) + policy_op(PolicyOp.VERIFY, 0, 0)
+            program = bytes(1) + constant(0, (3).to_bytes(66, "big")) + constant(1, bytes(132))
+            program += constant(2, bytes(32)) + policy_op(PolicyOp.BIP340SCHNORR, 0, 0, 1, 2)
+            program += policy_op(PolicyOp.NOT, 0, 0) + verify(0)
             verifier = Verifier()
             verifier.authenticate = Authenticate(lambda *_: True)
             host = Host(None)
@@ -565,21 +564,34 @@ def host_contract_tests(vm):
     return unittest.defaultTestLoader.loadTestsFromTestCase(HostContractTests)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def parse_args(description, *, tests=False):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("library", type=Path, help="shared C interpreter library")
     parser.add_argument("--openssl", action="store_true", help="use the linked OpenSSL digest and CHAIN adapter")
     parser.add_argument("--native-curve", action="store_true", help="use the linked native curve adapter")
     parser.add_argument("--prealloc", type=int, default=1000, metavar="N",
-                        help="reserve N of the 1000 stack cells when creating the workspace (default 1000)")
+                        help="reserve N cells for the bank arena when creating the workspace (default 1000)")
     parser.add_argument("--off-device", action="store_true", help="store large values in a temporary directory")
-    parser.add_argument("tests", nargs="*", help="optional unittest modules or test names in demo/")
+    if tests:
+        parser.add_argument("tests", nargs="*", help="optional unittest modules or test names in demo/")
     args = parser.parse_intermixed_args()
     if not 0 <= args.prealloc <= 1000:
         parser.error("--prealloc must be in the range 0..1000")
+    return args
+
+
+def main():
+    args = parse_args(__doc__, tests=True)
+
+    def compare_release(*args, sighash_context, **kwargs):
+        # Some demo tests compare multiple leaf versions. Only release spends
+        # participate in the C comparison, including in those mixed tests.
+        run = check.execute if sighash_context.leaf_version == register_vm.DEQUE_LEAF_VERSION else check.reference
+        return run(*args, sighash_context=sighash_context, **kwargs)
+
     with (closing(Differential(args.library, args.openssl, args.native_curve,
                                args.prealloc, args.off_device)) as check,
-          patch.object(register_vm, "execute_register", check.execute)):
+          patch.object(register_vm, "execute_register", compare_release)):
         # Patch before discovery so signature applications importing the VM
         # entry point also run the same signed witness through the C library.
         loader = unittest.TestLoader()

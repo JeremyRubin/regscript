@@ -21,7 +21,7 @@ private def common (a b : Operand) :=
   else if a.ty == "unsigned int" || b.ty == "unsigned int" then "unsigned int" else "int"
 
 private def ref (v : Arg) : Operand :=
-  let storage := match v with | .setup | .revisits => "VarDecl" | _ => "ParmVarDecl"
+  let storage := match v with | .revisits => "VarDecl" | _ => "ParmVarDecl"
   ⟨v.ty, .node ("ImplicitCastExpr LValueToRValue:" ++ v.ty) [
     .node s!"DeclRefExpr {storage} {v.name}:{v.ty}" []]⟩
 

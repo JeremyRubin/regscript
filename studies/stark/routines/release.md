@@ -64,11 +64,13 @@ Set `STWO` to the upstream GSR checkout at
 `a10f734e3df355d4db4c45fb9c42f25bc0b50c9c`. To generate the
 optional diagnostic trace, run `cargo run --locked -- differential-reference`
 in its `recursive-stwo` directory. The replay needs Python 3.10 or
-later and a C++17 compiler for the offline encoder. From the current
-RegScript repository root, fetch the pinned decoder and run the
-release replay. It builds against the ordinary C interpreter.
+later and a C++17 compiler for the offline encoder. The `0xf6` routine
+leaf needs the earlier verifier. Run the replay and timing commands
+from a checkout containing the matching C and Python interfaces.
 
 ```sh
+git worktree add --detach build/stwo-f6 6a7337985f23d0e1b975a54a7aa93aa19fca4c2d
+cd build/stwo-f6
 mkdir -p build/ladder
 curl -fLsS https://gist.githubusercontent.com/jmoik/cd5afdebf111c76b868802fc37c719f4/raw/0cbbed589f6999746f178786e2201c61d8a69dca/s4h_header.py -o build/ladder/s4h_header.py
 make -C interpreter build/libregister.so

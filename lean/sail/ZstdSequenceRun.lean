@@ -18,19 +18,19 @@ variable {domain : Nat → Prop} {s : Cpu} {w t u : Registers} {m a : RAM} {fuel
 
 private theorem rejectedCount (h : Input domain w) (link : w 1 = address pc)
     (fixed : Fixed w t) (scratch : Scratch w m a)
-    (hit : Link.AtPC text domain s (fuel+94) (8813+502) t a) :
+    (hit : Link.AtPC text domain s (fuel+94) (6833+502) t a) :
     Rejected domain s (fuel+35) pc w m := by
   obtain ⟨u, same, status, returned⟩ :=
     zstd_block_return.rejectAt verifier_image h.toStack link hit fixed scratch
   exact ⟨u, a, same, status, scratch.outside h.space, returned⟩
 
-theorem zstdBlockCount (hit : Link.AtPC text domain s fuel 8813 w m)
+theorem zstdBlockCount (hit : Link.AtPC text domain s fuel 6833 w m)
     (h : Input domain w) (link : w 1 = address pc) (raw : kind (byte w m) ≤ 1)
     (limit : literalCount w m ≤ w 14) (small : w 14 ≤ 131072)
     (room : used w m < w 12) (many : sequenceByte w m ≠ 0) :
     if w 12 ≤ modeIndex w m ∨ sequenceCount w m = 0 ∨ matchRoom w m/3 < sequenceCount w m then
       Rejected domain s (fuel+35) pc w m
-    else ∃ t, HasModes w m t ∧ Link.AtPC text domain s (fuel+86) (8813+149) t (prepared w m) := by
+    else ∃ t, HasModes w m t ∧ Link.AtPC text domain s (fuel+86) (6833+149) t (prepared w m) := by
   obtain ⟨t, head, ready⟩ := zstdBlockSequences hit h raw limit room many
   have parsed := zstd_block_count.parse verifier_image h room head ready
   by_cases short : w 12 < modeIndex w m
@@ -53,15 +53,15 @@ theorem zstdBlockCount (hit : Link.AtPC text domain s fuel 8813 w m)
   rw [if_neg (by omega)] at checked
   exact ⟨_, regs, checked⟩
 
-theorem zstdBlockSequenceHeader (hit : Link.AtPC text domain s fuel 8813 w m)
+theorem zstdBlockSequenceHeader (hit : Link.AtPC text domain s fuel 6833 w m)
     (h : Input domain w) (link : w 1 = address pc) (raw : kind (byte w m) ≤ 1)
     (limit : literalCount w m ≤ w 14) (small : w 14 ≤ 131072)
     (room : used w m < w 12) (many : sequenceByte w m ≠ 0)
     (frame : Mapped domain 8 (w 10)) (above : w 2 ≤ w 10) :
     if w 12 ≤ modeIndex w m ∨ sequenceCount w m = 0 ∨ matchRoom w m/3 < sequenceCount w m ∨
         modeByte w m%4 ≠ 0 then Rejected domain s (fuel+35) pc w m
-    else ∃ t, FirstTable w m t 8813 ∧
-      Link.AtPC text domain s (fuel+102) 10677 t (tableRAM w m) := by
+    else ∃ t, FirstTable w m t 6833 ∧
+      Link.AtPC text domain s (fuel+102) 8697 t (tableRAM w m) := by
   have run := zstdBlockCount hit h link raw limit small room many
   split at run
   · rw [if_pos (by omega)]
@@ -76,11 +76,11 @@ theorem zstdBlockSequenceHeader (hit : Link.AtPC text domain s fuel 8813 w m)
   exact zstd_block_count.firstCall verifier_image h args step
 
 theorem zstdBlockAfterFirstTable (h : Input domain w) (link : w 1 = address pc)
-    (call : FirstTable w m t 8813) (same : Preserved t u)
+    (call : FirstTable w m t 6833) (same : Preserved t u)
     (keep : ∀ i, sp w+744 ≤ i → i < w 2 → a i = tableRAM w m i)
-    (hit : Link.AtPC text domain s fuel (8813+165) u a) :
+    (hit : Link.AtPC text domain s fuel (6833+165) u a) :
     if u 10 = 0 then ∃ r, Preserved w r ∧ r 10 = 0 ∧ Link.AtPC text domain s (fuel+18) pc r a
-    else Link.AtPC text domain s (fuel+1) (8813+166) u a := by
+    else Link.AtPC text domain s (fuel+1) (6833+166) u a := by
   have test := zstd_block_count.failed rv u
   split
   · rw [if_pos (by assumption)] at test

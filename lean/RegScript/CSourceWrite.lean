@@ -1,6 +1,6 @@
 import RegScript.CSource.Memory.Cells
 import RegScript.CSourceFrontend
-import RegScript.NativeStore
+import RegScript.Model
 
 namespace RegScript.CSource.CellWrite
 
@@ -67,53 +67,26 @@ theorem memmove_apart (mem : Pointer → UInt8) (dst src atPtr : Pointer) (n k :
 structure Layout where
   payload : Pointer
   width : Nat
-  residentSlots : Nat
-  overflow : Nat → Pointer
 
-open RestrictedC (residentProgram CellBound CellLimit CellStep SizeName externalCell writeCellProgram)
-
-def importedResident := cTree! "memory.c" "cell_is_resident" []
-
-theorem resident_source : Cells.resident importedResident = some residentProgram :=
-  (Cells.resident_iff ..).mpr rfl
-
-def residentCode := (Cells.resident importedResident).get (by rw [resident_source]; rfl)
-
-theorem resident_code : residentCode = residentProgram :=
-  Option.some.inj ((Option.some_get _).trans resident_source)
-
-def Layout.resident (l : Layout) (i : Nat) : Prop :=
-  let bound := CellBound.eval (cEnumValue! "RS_REGISTERS") l.residentSlots
-  i < bound residentCode.1 ∨ i < bound residentCode.2
-
-theorem Layout.resident_iff {l : Layout} {i : Nat} :
-    l.resident i ↔ i < 15 ∨ i < l.residentSlots := by
-  unfold Layout.resident
-  rw [resident_code]
-  rfl
-
-instance (l : Layout) (i : Nat) : Decidable (l.resident i) := inferInstanceAs (Decidable (_ ∨ _))
+open RestrictedC (CellLimit CellStep SizeName externalCell writeCellProgram)
 
 /-- slot and cell_width are unsigned int. On the supported ABI their product is
 32-bit unsigned arithmetic, even though the following pointer addition is wider. -/
-def Layout.inlinePtr (l : Layout) (slot : Nat) : Pointer :=
+def Layout.ptr (l : Layout) (slot : Nat) : Pointer :=
   l.payload.add ((slot * l.width) % 2^32)
 
-def Layout.ptr (l : Layout) (i : Nat) : Pointer :=
-  if l.resident i then l.inlinePtr i else l.overflow (i - l.residentSlots)
-
-def slotCount : Nat := cEnumValue! "RS_REGISTERS" + cEnumValue! "RS_STACK_LIMIT"
+def slotCount : Nat := cEnumValue! "RS_REGISTERS"
 
 /-- Distinct resident slots have disjoint byte intervals, even when adjacent.
 The offset product cannot wrap at the workspace's supported widths. -/
-theorem Layout.resident_apart {l : Layout} {i j : Nat} (ri : l.resident i) (rj : l.resident j)
+theorem Layout.resident_apart {l : Layout} {i j : Nat}
     (bi : i < slotCount) (bj : j < slotCount) (width : l.width ≤ 520) (different : i ≠ j) :
     Apart (l.ptr i) l.width (l.ptr j) l.width := by
   have bound (k : Nat) (hk : k < slotCount) : k * l.width < 2 ^ 32 := by
-    have a : k ≤ 1015 := Nat.le_of_lt hk
+    have a : k ≤ 15 := Nat.le_of_lt hk
     have b := Nat.mul_le_mul a width
     omega
-  simp only [Layout.ptr, ri, rj, ↓reduceIte, Layout.inlinePtr, Pointer.add, Apart,
+  simp only [Layout.ptr, Pointer.add, Apart,
     Nat.mod_eq_of_lt (bound i bi), Nat.mod_eq_of_lt (bound j bj)]
   rcases Nat.lt_or_gt_of_ne different with lt | gt
   · right; left
@@ -125,10 +98,9 @@ theorem Layout.resident_apart {l : Layout} {i j : Nat} (ri : l.resident i) (rj :
     rw [Nat.add_mul, Nat.one_mul] at h
     omega
 
-/-- The callbacks can allocate, write handle bytes, change backend state and
-fail. The poststate on failure is observable, just as it is in C. -/
+/-- A store can write handle bytes, change backend state and fail.
+Its poststate on failure remains observable. -/
 structure Providers (σ : Type) where
-  overflow : Memory σ → Nat → Option Pointer × Memory σ
   store : Memory σ → Pointer → Span → Bool × Memory σ
 
 def importedRead := cTree! "memory.c" "read_cell" []
@@ -163,11 +135,7 @@ private def copyInline (m : Memory σ) (dst : Pointer) (v : Span) : Option (Memo
 private def run (p : Providers σ) (l : Layout) (slot : Nat) (v : Span) :
     List CellStep → Memory σ → Option Pointer → Option (Bool × Memory σ)
   | [], _, _ => none
-  | .address :: tail, m, _ =>
-    if l.resident slot then run p l slot v tail m (some (l.inlinePtr slot))
-    else match p.overflow m (slot - l.residentSlots) with
-      | (none, m') => some (false, m')
-      | (some dst, m') => run p l slot v tail m' (some dst)
+  | .address :: tail, m, _ => run p l slot v tail m (some (l.ptr slot))
   | .transfer limit :: tail, m, addr => do
     let dst ← addr
     if limit.eval v.len l.width then
@@ -250,11 +218,11 @@ private theorem copyInline_spec {l : Layout} {slot : Nat} {m : Memory σ} {v : S
         · exact stable _ ‹_›
         · rw [stable l.width (Nat.le_refl _)]
 
-/-- On the ordinary resident path neither provider is consulted. The destination
+/-- An inline write skips the external store callback. The destination
 holds the entire previous source span and every disjoint live slot retains its
 value, including a slot holding an external handle. -/
 theorem resident_replaces (p : Providers σ) (decode : Decoder σ) (l : Layout)
-    (m : Memory σ) (slot : Nat) (v : Span) (resident : l.resident slot)
+    (m : Memory σ) (slot : Nat) (v : Span)
     (bounded : slot < slotCount) (valid : v.valid m) (short : v.len ≤ l.width)
     (word : v.len < 65536)
     (backing : (l.ptr slot).offset + v.len ≤ m.capacity (l.ptr slot).block) :
@@ -266,52 +234,23 @@ theorem resident_replaces (p : Providers σ) (decode : Decoder σ) (l : Layout)
   dsimp only
   rw [← state]
   refine ⟨?_, values⟩
-  rw [Layout.ptr, if_pos resident] at copied_eq
-  simp [call, cell_code, writeCellProgram, externalCell, CellLimit.eval, run, resident,
+  simp [call, cell_code, writeCellProgram, externalCell, CellLimit.eval, run,
     Nat.not_lt_of_ge short, copied_eq, bounded, guard]
 
-/-- Resident addresses are computed directly, overflow addresses and any state
-changes made during allocation come from rs_overflow_data. -/
-def locate (p : Providers σ) (l : Layout) (m : Memory σ) (slot : Nat) :
-    Option Pointer × Memory σ :=
-  if l.resident slot then (some (l.inlinePtr slot), m) else p.overflow m (slot - l.residentSlots)
-
-/-- Both C failure paths retain the callback's complete poststate. The final
-length assignment runs only after the transfer succeeds. -/
+/-- The final length assignment runs only after the transfer succeeds.
+A failed external store retains the provider's complete poststate. -/
 theorem call_eq (p : Providers σ) (l : Layout) (m : Memory σ) (slot : Nat) (v : Span)
     (bounded : slot < slotCount) :
     call p l m slot v =
-      match locate p l m slot with
-      | (none, m') => some (false, m')
-      | (some dst, m') =>
-        if v.len > l.width then
-          let (ok, stored) := p.store m' dst v
-          some (ok, if ok then stored.setLength slot v.len else stored)
-        else (copyInline m' dst v).map fun copied => (true, copied.setLength slot v.len) := by
-  by_cases res : l.resident slot
-  · simp only [call, cell_code, writeCellProgram, externalCell, CellLimit.eval, run, locate, res, ↓reduceIte]
-    by_cases long : v.len > l.width
-    · cases st : p.store m (l.inlinePtr slot) v with
-      | mk ok stored => cases ok <;> simp [st, long, bounded, guard]
-    · cases cp : copyInline m (l.inlinePtr slot) v <;> simp [long, cp, bounded, guard]
-  · cases ov : p.overflow m (slot - l.residentSlots) with
-    | mk a resolved =>
-      cases a with
-      | none => simp [call, cell_code, writeCellProgram, externalCell, run, locate, res, ov]
-      | some dst =>
-        simp only [call, cell_code, writeCellProgram, externalCell, CellLimit.eval, run, locate, res, ↓reduceIte, ov]
-        by_cases long : v.len > l.width
-        · cases st : p.store resolved dst v with
-          | mk ok stored => cases ok <;> simp [st, long, bounded, guard]
-        · cases cp : copyInline resolved dst v <;> simp [long, cp, bounded, guard]
-
-/-- The allocator returns the correct backing address and preserves both the
-borrowed input and every other observed slot. It can grow its bookkeeping. -/
-structure Located (live : Nat → Prop) (decode : Decoder σ) (l : Layout) (p : Providers σ)
-    (slot : Nat) (v : Span) (before resolved : Memory σ) : Prop where
-  result : locate p l before slot = (some (l.ptr slot), resolved)
-  source : v.bytes resolved = v.bytes before
-  frame : ∀ j, live j → j ≠ slot → slotValue decode l resolved j = slotValue decode l before j
+      if v.len > l.width then
+        let (ok, stored) := p.store m (l.ptr slot) v
+        some (ok, if ok then stored.setLength slot v.len else stored)
+      else (copyInline m (l.ptr slot) v).map fun copied => (true, copied.setLength slot v.len) := by
+  simp only [call, cell_code, writeCellProgram, externalCell, CellLimit.eval, run]
+  by_cases long : v.len > l.width
+  · cases st : p.store m (l.ptr slot) v with
+    | mk ok stored => cases ok <;> simp [st, long, bounded, guard]
+  · cases cp : copyInline m (l.ptr slot) v <;> simp [long, cp, bounded, guard]
 
 /-- A successful external store installs a decodable handle and preserves the
 other observed cells. No condition on the old destination length is needed. -/
@@ -323,17 +262,16 @@ structure Stored (live : Nat → Prop) (decode : Decoder σ) (l : Layout) (p : P
 
 /-- Callback contracts compose with the source-derived transfer and word write.
 Only oversized values need the external store contract. -/
-theorem located_replaces {live : Nat → Prop} {decode : Decoder σ} {l : Layout} {p : Providers σ}
-    {slot : Nat} {v : Span} {m resolved : Memory σ}
-    (located : Located live decode l p slot v m resolved) (bounded : slot < slotCount)
-    (word : v.len < 65536) (valid : v.valid resolved)
-    (backing : (l.ptr slot).offset + min v.len l.width ≤ resolved.capacity (l.ptr slot).block)
-    (external : v.len > l.width → ∃ stored, Stored live decode l p slot v resolved stored) :
+theorem store_replaces {live : Nat → Prop} {decode : Decoder σ} {l : Layout} {p : Providers σ}
+    {slot : Nat} {v : Span} {m : Memory σ} (bounded : slot < slotCount)
+    (word : v.len < 65536) (valid : v.valid m)
+    (backing : (l.ptr slot).offset + min v.len l.width ≤ m.capacity (l.ptr slot).block)
+    (external : v.len > l.width → ∃ stored, Stored live decode l p slot v m stored) :
     ∃ next, call p l m slot v = some (true, next) ∧
       (next.length slot).toNat = v.len ∧
       ∀ j, (j ≠ slot → live j ∧ Apart (l.ptr slot) l.width (l.ptr j) l.width) →
         slotValue decode l next j = if j = slot then v.bytes m else slotValue decode l m j := by
-  rw [call_eq _ _ _ _ _ bounded, located.result]
+  rw [call_eq _ _ _ _ _ bounded]
   by_cases long : v.len > l.width
   · obtain ⟨stored, post⟩ := external long
     refine ⟨stored.setLength slot v.len, by simp [long, post.result], by
@@ -342,44 +280,14 @@ theorem located_replaces {live : Nat → Prop} {decode : Decoder σ} {l : Layout
     by_cases eq : j = slot
     · subst j
       simpa [slotValue, Memory.setLength, no_trunc word, Nat.not_le.mpr long]
-        using post.handle.trans located.source
-    · simpa [slotValue, Memory.setLength, eq] using (post.frame j (observed eq).1 eq).trans (located.frame j (observed eq).1 eq)
+        using post.handle
+    · simpa [slotValue, Memory.setLength, eq] using post.frame j (observed eq).1 eq
   · have short := Nat.le_of_not_gt long
     have fits := (Nat.min_eq_left short) ▸ backing
     obtain ⟨copied, cp, state, obs⟩ := copyInline_spec valid short word fits decode
     refine ⟨copied.setLength slot v.len, by simp [long, cp], by
       simp [Memory.setLength, no_trunc word], ?_⟩
     intro j away
-    rw [obs j (fun ne => (away ne).2)]
-    split
-    · exact located.source
-    · exact located.frame j (away ‹_›).1 ‹_›
-
-/-- For a named register the physical slot projection gives precisely the
-register file consumed by Native.Store.write and its VM refinement theorem. -/
-theorem register_write (p : Providers σ) (decode : Decoder σ) (l : Layout)
-    (m : Memory σ) (s : Native.Store) (r : Register) (v : Span)
-    (registers : ∀ j : Register, slotValue decode l m j.val = s.registers j)
-    (valid : v.valid m) (width : l.width ≤ 520) (short : v.len ≤ l.width)
-    (backing : (l.ptr r.val).offset + v.len ≤ m.capacity (l.ptr r.val).block) :
-    let next := inlineWrite m (l.ptr r.val) r.val v
-    call p l m r.val v = some (true, next) ∧
-      (s.write r.val (v.bytes m)).map Native.Store.registers =
-        some (fun j : Register => slotValue decode l next j.val) := by
-  have reg : r.val < 15 := r.isLt
-  have res : l.resident r.val := Layout.resident_iff.mpr (Or.inl reg)
-  have slots : r.val < slotCount := by change r.val < 1015; omega
-  have size := Nat.le_trans short width
-  obtain ⟨callEq, obs⟩ := resident_replaces p decode l m r.val v res slots valid short (by omega) backing
-  have byteCount : (v.bytes m).length = v.len := by
-    cases pv : v.data with
-    | none => simpa [Span.bytes, Span.valid, pv] using (show v.len = 0 by simpa [Span.valid, pv] using valid).symm
-    | some ptr => simp [Span.bytes, pv, readBytes]
-  refine ⟨callEq, ?_⟩
-  simp [Native.Store.write, byteCount, size, guard, reg]
-  funext j
-  have jbound : j.val < slotCount := by change j.val < 1015; have := j.isLt; omega
-  rw [obs j.val (fun ne => l.resident_apart res (Or.inl j.isLt) slots jbound width ne.symm),
-    registers]
+    exact obs j (fun ne => (away ne).2)
 
 end RegScript.CSource.CellWrite

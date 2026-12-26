@@ -29,7 +29,7 @@ def finish (ctx : VM.Context) (pre : Bytes) (width size count : Nat)
   let addr ← (Dispatch.lookup "put_be").bind (WordStore.address width s.index s.address)
   guard (width ≤ s.height.length ∧ width ≤ addr.length ∧ count ≤ 5)
   let parts := [pre,s.height.take width,addr.take width,left,right]
-  let some out := Digest.call ctx .sha256 (parts.take count) | return none
+  let some out := Digest.call ctx (parts.take count) | return none
   guard (size ≤ out.length ∧ size ≤ s.current.length)
   let current := out.take size ++ s.current.drop size
   return some {s with address := addr, current, copied := true}
@@ -104,7 +104,7 @@ theorem finish_eq (ctx : VM.Context) (pre : Bytes) (width size count : Nat)
   rw [finish,← WordStore.programs.2,WordStore.put_be _ _ _ a]
   simp only [Option.bind_eq_bind,Option.bind_some,guard,fit,h,slots,and_self,↓reduceIte,
     List.take_left' (VM.bigEndian_length _ _),HashExec.digestN]
-  cases hit : Digest.call ctx .sha256
+  cases hit : Digest.call ctx
       ([pre,s.height.take width,VM.bigEndian s.index.toNat width,left,right].take count) with
   | none => rfl
   | some out =>

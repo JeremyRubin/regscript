@@ -19,11 +19,11 @@ variable {first len pos depth : Nat}
 
 structure Snapshot (domain : Nat → Prop) (v : Registers) (m : RAM)
     (origin first len pos depth : Nat) : Prop where
-  machine : v 10+360 ≤ 2^64
-  machineAt : Mapped domain 360 (v 10)
+  machine : v 10+352 ≤ 2^64
+  machineAt : Mapped domain 352 (v 10)
   reader : v 11+24 ≤ 2^64
   readerAt : Mapped domain 24 (v 11)
-  program : readLE m 8 (v 10+80) = origin
+  program : readLE m 8 (v 10+72) = origin
   data : readLE m 8 (v 11) = origin+first
   length : readLE m 8 (v 11+8) = len
   cursor : readLE m 8 (v 11+16) = pos
@@ -77,7 +77,7 @@ theorem InCall.save (h : InCall text domain s v w pc d ptr m (l.start+156))
     apply hit.then_segment run.image (by decide)
     rw [run.code.save, h.state.machine, h.state.reader,
       show rv.plus (v 11) 0 = v 11 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (v 10) 80 = v 10+80 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (v 10) 72 = v 10+72 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (v 11) 8 = v 11+8 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (v 11) 16 = v 11+16 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => data.readerAt k (by omega) (by omega)) data.data ?_

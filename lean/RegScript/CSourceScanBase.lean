@@ -2,7 +2,7 @@ import RegScript.CSource.Header.BaseSwitch
 import RegScript.CSource.Clang.Import
 import RegScript.Verifier.Source.Walk
 import RegScript.CSourceReaderCore
-import RegScript.CScanBase
+import RegScript.Wire
 import RegScript.Refinement
 
 namespace RegScript.CSource.BaseScan
@@ -11,10 +11,8 @@ open Wire
 open RestrictedC.Verifier.Walk (importedSkipVector importedScanBase)
 
 def code : String → Option Nat
-  | "OP_HASH" => some (cEnumValue! "OP_HASH")
   | "OP_JOIN" => some (cEnumValue! "OP_JOIN")
   | "OP_CHAIN" => some (cEnumValue! "OP_CHAIN")
-  | "OP_VERIFY_EQUAL" => some (cEnumValue! "OP_VERIFY_EQUAL")
   | _ => none
 
 set_option maxRecDepth 8192
@@ -40,7 +38,7 @@ theorem round_trip :
   rw [← RestrictedC.Verifier.Walk.scan_base_source,show Clang.read importedScanBase = bodies.2 by rfl]
   exact (Option.some_get _).symm
 
-theorem widths : program.widths = [1,0,0,4,4,0,0,5,0,4,3,0,0,1,0,0] := by rfl
+theorem widths : program.widths = [1,0,0,0,4,0,0,5,0,0,0,0,0,1,0,0] := by rfl
 
 theorem vector_order : vectorOps = [.skipPrefix,.readCount,.skipCount] := by rfl
 
@@ -72,12 +70,7 @@ def selected (family : Nat) : Format := program.select family
 private def exec (steps : List VectorOp) (ops : Ops σ) (fmt : Format) (r : σ) : Option σ := do
   match fmt with
   | .fixed n => if n = 0 then none else ops.take n r
-  | .special (.vector p) => runVector ops p steps none r
-  | .special (.equal tag) =>
-    let (b, next) ← ops.byte r
-    if b != tag then return next
-    let (n, body) ← ops.byte next
-    ops.take n.toNat body
+  | .vector p => runVector ops p steps none r
 
 def skip (n : Nat) (bs : Bytes) := if n ≤ bs.length then some (bs.drop n) else none
 
@@ -96,24 +89,13 @@ theorem suffix_fixed (n : Nat) (bs : Bytes) :
     suffix (.fixed n) bs = if n = 0 then none else skip n bs := rfl
 
 theorem suffix_vector (p : Nat) (bs : Bytes) :
-    suffix (.special (.vector p)) bs = (skip p bs).bind counted := by
+    suffix (.vector p) bs = (skip p bs).bind counted := by
   unfold suffix exec
   rw [vector_order]
   simp only [runVector, Option.bind_fun_some]
   apply congrArg (Option.bind (skip p bs))
   funext rest
   cases rest <;> rfl
-
-theorem suffix_equal (tag : UInt8) (bs : Bytes) :
-    suffix (.special (.equal tag)) bs =
-      match bs with
-      | [] => none
-      | b :: rest => if b = tag then counted rest else some rest := by
-  cases bs with
-  | nil => rfl
-  | cons b rest =>
-    cases rest <;> by_cases eq : b = tag <;>
-      simp [suffix, exec, sliceOps, eq, counted, skip]
 
 def framed (bs : Bytes) (rest : Option Bytes) : Option Frame :=
   rest.map (fun xs => .op (bs.take (bs.length - xs.length)) xs)
@@ -127,7 +109,7 @@ private theorem framed_take (n : Nat) (bs : Bytes) :
       show bs.length ≠ n from by omega]
 
 private theorem framed_vector (p : Nat) (bs : Bytes) :
-    framed bs (exec vectorOps sliceOps (.special (.vector p)) bs) = vector p bs := by
+    framed bs (exec vectorOps sliceOps (.vector p) bs) = vector p bs := by
   unfold exec
   rw [vector_order]
   simp only [runVector, sliceOps, skip, Option.bind_fun_some]
@@ -149,54 +131,19 @@ private theorem framed_vector (p : Nat) (bs : Bytes) :
       simp [vector, framed]
     · simp [hp, vector, miss, framed]
 
-private theorem framed_equal (bs : Bytes) :
-    framed bs (exec vectorOps sliceOps (.special (.equal 255)) bs) =
-      (do let rhs :: tail := bs | none
-          if rhs != 255 then fixed 1 bs else
-            let n :: _ := tail | none
-            fixed (2 + n.toNat) bs) := by
-  cases bs with
-  | nil => rfl
-  | cons b tail =>
-    by_cases ff : b = 255
-    · subst b
-      cases tail with
-      | nil => rfl
-      | cons n body =>
-        change framed (255 :: n :: body) (sliceOps.take n.toNat body) = fixed (2+n.toNat) _
-        rw [← framed_take]
-        congr 1
-        simp [sliceOps, skip, show 2 + n.toNat = n.toNat + 1 + 1 from by omega]
-    · simp [exec, sliceOps, framed, fixed, span, ff]
-
-private def atomFormat : CScanBase.Atom → Format
-  | .read | .sighash => .fixed 1
-  | .hash => .special (.vector 1)
-  | .slice | .joinBits | .digits => .fixed 4
-  | .join => .special (.vector 0)
-  | .path => .fixed 5
-  | .sumAbs => .fixed 3
-  | .equal => .special (.equal 255)
-  | .chain => .special (.vector 4)
-
-private theorem selected_atom (a : CScanBase.Atom) : selected a.family = atomFormat a := by
-  cases a <;> rfl
-
-/-- For every ordinary base header, all suffix bytes and all truncations,
-the imported scanner determines the reference operand span and remainder. -/
-theorem suffix_eq (atom : CScanBase.Atom) (header : UInt8) (bs : Bytes)
-    (family : header.toNat / 16 = atom.family) (ordinary : header ≠ 0xcf) :
-    framed bs (suffix (selected atom.family) bs) = frame header bs := by
-  rw [suffix, selected_atom]
-  cases atom <;> simp only [CScanBase.Atom.family] at family
-  all_goals first
-    | simpa [atomFormat, frame, family] using framed_vector _ bs
-    | (change framed bs (exec vectorOps sliceOps (.special (.equal 255)) bs) = _
-       rw [framed_equal]
-       cases bs with
-       | nil => simp [frame, family, ordinary]
-       | cons x xs => cases xs <;> simp [frame, family, ordinary])
-    | simpa [atomFormat, exec, frame, family] using framed_take _ bs
+/-- The six families delegated to scan_base. Other families have separate
+packed readers or terminate the scan before reaching this switch. -/
+theorem suffix_eq (header : UInt8) (bs : Bytes)
+    (family : header.toNat / 16 ∈ [0,4,6,7,13,14]) :
+    framed bs (suffix (selected (header.toNat / 16)) bs) = frame header bs := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at family
+  rcases family with f|f|f|f|f|f <;> simp only [f,frame]
+  · exact framed_take 1 bs
+  · exact framed_take 4 bs
+  · exact framed_vector 0 bs
+  · exact framed_take 5 bs
+  · exact framed_take 1 bs
+  · exact framed_vector 4 bs
 
 private abbrev Aligned (memory : Bytes) (max : Nat) (r : Reader) (bs : Bytes) :=
   r.Live memory max ∧ r.unread memory = bs
@@ -221,9 +168,7 @@ private theorem related {memory : Bytes} {max : Nat} {r : Reader} {bs : Bytes}
     by_cases z : n = 0
     · simp [exec,z]
     · simpa [exec,z] using take n h
-  | special arm =>
-    cases arm with
-    | vector p =>
+  | vector p =>
       simp only [exec, vector_order, runVector, Option.bind_fun_some]
       apply Refinement.bind_related (take p h)
       intro s x hx
@@ -231,19 +176,6 @@ private theorem related {memory : Bytes} {max : Nat} {r : Reader} {bs : Bytes}
       rintro ⟨n,s'⟩ ⟨m,x'⟩ ⟨eq,next⟩
       cases eq
       exact take _ next
-    | equal tag =>
-      unfold exec
-      apply Refinement.bind_related (byte h)
-      rintro ⟨v,s⟩ ⟨w,x⟩ ⟨eq,next⟩
-      cases eq
-      by_cases test : v != tag
-      · simp only [test, ↓reduceIte, pure]
-        exact .some next
-      · simp only [test, Bool.false_eq_true, ↓reduceIte]
-        apply Refinement.bind_related (byte next)
-        rintro ⟨n,s'⟩ ⟨m,x'⟩ ⟨eq,next'⟩
-        cases eq
-        exact take _ next'
 
 /-- Run the two imported C declarations using the production byte and span
 reader projections. The high nibble is the switch selector passed by walk_header. -/
@@ -277,23 +209,21 @@ theorem run_eq (h : UInt8) (mem : Bytes) (r : Reader) :
 read gives no frame. The result handles every ordinary base family over any
 live, size_t-bounded window in immutable program memory. -/
 theorem scanBase_frame {memory : Bytes} {max : Nat} {r : Reader} (live : r.Live memory max)
-    (atom : CScanBase.Atom) (header : UInt8)
-    (family : header.toNat / 16 = atom.family) (ordinary : header ≠ 0xcf) :
+    (header : UInt8) (family : header.toNat / 16 ∈ [0,4,6,7,13,14]) :
     scanBaseFrame header memory r = frame header (r.unread memory) := by
   unfold scanBaseFrame
-  rw [← suffix_eq atom header _ family ordinary]
+  rw [← suffix_eq header _ family]
   apply congrArg (framed _)
   unfold scanBase
-  rw [family]
   have agree := related (h := (show Aligned memory max r (r.unread memory) from ⟨live, rfl⟩))
-    (selected atom.family)
+    (selected (header.toNat / 16))
   exact unread_map agree
 
 /-- The remaining in-range table indexes are zero-initialized and are rejected
 by scan_base. The enclosing header dispatcher handles these families itself. -/
 theorem scanBase_unassigned (header : UInt8) (memory : Bytes) (r : Reader)
-    (unassigned : header.toNat / 16 ∈ [2, 5, 8, 11, 15]) : scanBase header memory r = none := by
+    (unassigned : header.toNat / 16 ∈ [1, 2, 3, 5, 8, 9, 10, 11, 12, 15]) : scanBase header memory r = none := by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at unassigned
-  rcases unassigned with h | h | h | h | h <;> rw [scanBase, h] <;> rfl
+  rcases unassigned with h | h | h | h | h | h | h | h | h | h <;> rw [scanBase, h] <;> rfl
 
 end RegScript.CSource.BaseScan

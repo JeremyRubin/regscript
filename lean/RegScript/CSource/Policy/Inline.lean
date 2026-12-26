@@ -125,8 +125,7 @@ private def widen : Expr → Expr
 Both paths promote a size_t to the word written to the destination. -/
 private def readSize : Option (Nat × (Nat → UInt64)) := do
   let [.branch (.op "&&" "int"
-        (.op "&&" "int" (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
-          (.op "<" "int" (.load p) (.load (.dot "len" "size_t" span))))
+        (.op "<" "int" (.load p) (.load (.dot "len" "size_t" span)))
         (.op "==" "int" (.convert .integral "int" (.convert .unqual "uint8_t"
           (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" bytes)) (.load q)))) (.num tag "int")))
       (.block [.eval (.unary "++" "size_t" inc),.ret (.call "_Bool" (.convert .function _ (.fn "write_word" _))
@@ -213,10 +212,8 @@ private def same (a b : Bytes) (n : Nat) : Option Bool := do
 private def evaluate (op : UInt8) (a b : Bytes) (value : Option Bool) : Expr → Option Bool
   | .convert .truth "_Bool" x | .convert .integral "int" x => evaluate op a b value x
   | .load (.var "value" "_Bool") => value
-  | .call "_Bool" (.convert .function "_Bool (*)(RsSpan, _Bool)" (.fn "truth" "_Bool (RsSpan, _Bool)"))
-      [.load (.var x "RsSpan"),.convert .truth "_Bool" (.op "!=" "int"
-        (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
-        (.convert .bit "Deques *" .null))] =>
+  | .call "_Bool" (.convert .function "_Bool (*)(RsSpan)" (.fn "truth" "_Bool (RsSpan)"))
+      [.load (.var x "RsSpan")] =>
     match x with
     | "a" => some (TruthValue.packed a)
     | "b" => some (TruthValue.packed b)

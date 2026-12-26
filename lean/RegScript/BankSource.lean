@@ -8,14 +8,14 @@ private def bankFields := [("offset","uint32_t"), ("capacity","uint32_t"),
   ("first","uint32_t"), ("count","uint32_t"), ("width","unsigned int"), ("stride","unsigned int")]
 
 private def routineFields := [("body","RsSpan"), ("repeats","unsigned int"),
-  ("conditionals","unsigned int"), ("returns","uint16_t"), ("arity","uint8_t")]
+  ("conditionals","unsigned int"), ("return_mask","uint16_t"), ("arity","uint8_t")]
 
 private def dequeFields := [("banks","DequeBank[64]"), ("has_arrays","_Bool"),
   ("count","unsigned int"), ("routine_count","unsigned int"), ("bank_bytes","unsigned int"),
   ("cursor_count","unsigned int"), ("default_lengths","uint16_t *"),
-  ("ages","uint8_t *"), ("routines","const DequeRoutine *"),
+  ("ages","uint32_t *"), ("routines","const DequeRoutine *"),
   ("arena","uint8_t *"), ("cursor_banks","uint8_t[255]"), ("call_count","unsigned int"),
-  ("returns","ReturnFrame *"), ("shadow","RegisterShadow *"),
+  ("frames","ReturnFrame *"), ("shadow","RegisterShadow *"),
   ("preserve","uint16_t"), ("dirty","uint16_t")]
 
 /-- The two translation units share the descriptors populated by the

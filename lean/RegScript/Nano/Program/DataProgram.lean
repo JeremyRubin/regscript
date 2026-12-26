@@ -10,7 +10,6 @@ import RegScript.Nano.Mounted.Depth
 import RegScript.Nano.Path.Atom
 import RegScript.Nano.Hashing.ChainAtom
 import RegScript.Nano.Segments.VectorAtom
-import RegScript.Nano.Hashing.DoubleHashAtom
 import RegScript.Nano.Values.EqualAtom
 import RegScript.Nano.Values.EncodingBoundary
 import RegScript.Nano.Values.DigitsAtom
@@ -52,7 +51,6 @@ inductive DataAtom : Atom → Prop
   | digits (h hi lo off : UInt8) (group : h.toNat/16=9) : DataAtom (.ordinary h [hi,lo,off])
   | encoding (h k : UInt8) (args : Bytes) (group : h.toNat/16=11) (lo : 44≤k.toNat) (hi : k.toNat≤46)
       (width : args.length=if k.toNat=44 then 1 else 2) : DataAtom (.ordinary h (k::args))
-  | hash256 (h sel : UInt8) (group : h.toNat/16=11) : DataAtom (.ordinary h [14,sel])
   | equal (h : UInt8) (rhs : WalkEqual.Right) (group : h.toNat/16=12) : DataAtom (.ordinary h rhs.wire)
   | namedCurve (id : Fin 2) : DataAtom (.ordinary 85 [0,id.val.toUInt8])
   | schnorr (h a b c : UInt8) (group : h.toNat/16=11) : DataAtom (.ordinary h [36,a,b,c])
@@ -151,9 +149,6 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
       group positioned tok
   | encoding head k args group lo hi width =>
     exact WalkEncoding.scannedAtom i ops callee call refs os f st h regions _ head k args pc len w ifs _ positioned group lo hi width tok
-  | hash256 head sel group =>
-    exact doubleHashAtom i regions (handlers sh s) callee call refs os f st h host rfl
-      head sel pc len w ifs _ group positioned tok
   | equal head rhs group =>
     exact WalkEqual.atomStep i ops callee call refs os f st h _ head rhs pc len w ifs _ positioned group tok
       regions.meter regions.arithmetic

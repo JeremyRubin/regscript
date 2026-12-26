@@ -23,11 +23,11 @@ theorem frame : Resolves "run_deque_main" importedFrame := row ⟨3,by decide⟩
 theorem layout : Resolves "deque_layout" importedLayout := row ⟨5,by decide⟩
 theorem run : Resolves "run_deque_program" importedRun := row ⟨7,by decide⟩
 
-private theorem cursor_read : (Release.stack.get ⟨5,by decide⟩).parsed := by check_clang_read
+private theorem cursor_read : (Release.stack.get ⟨0,by decide⟩).parsed := by check_clang_read
 
 theorem cursor : Resolves "rs_cursor" RestrictedC.Verifier.Stack.importedCursor := by
-  refine ⟨_,Dispatch.lookup_import (x := Release.stack.get ⟨5,by decide⟩) ?_,cursor_read⟩
-  have mem := List.get_mem Release.stack ⟨5,by decide⟩
+  refine ⟨_,Dispatch.lookup_import (x := Release.stack.get ⟨0,by decide⟩) ?_,cursor_read⟩
+  have mem := List.get_mem Release.stack ⟨0,by decide⟩
   simp only [Release.imports,List.mem_append,mem,or_true,true_or]
 
 end RegScript.CSource.BatchCode

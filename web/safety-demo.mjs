@@ -23,13 +23,13 @@ function bytes(hex) {
 
 function describe(result, expected, streamLength) {
   if (result.state === "accepted")
-    return `Accepted. READ consumed all 32 bytes. The SHA-256 prefix ${result.registers[0]} matched the commitment. Execution spent ${result.spent} work units.`;
-  if (result.phase === "execute" && result.offset === 0)
-    return `Rejected at READ. The stream contains ${streamLength} of the 32 bytes required. Execution spent ${result.spent} work units before READ.`;
+    return `Accepted. READ consumed all 32 bytes. The SHA-256 prefix ${result.registers[0]} matched the commitment. Execution spent ${result.spent} ticks.`;
+  if (result.phase === "execute" && result.offset === 1)
+    return `Rejected at READ. The stream contains ${streamLength} of the 32 bytes required. Execution spent ${result.spent} ticks before READ.`;
   if (result.phase === "execute" && result.offset === 6)
-    return `Rejected at VERIFY_EQUAL. The SHA-256 prefix was ${result.registers[0]} and the commitment was ${expected}. Execution spent ${result.spent} work units before VERIFY_EQUAL.`;
+    return `Rejected at VERIFY_EQUAL. The SHA-256 prefix was ${result.registers[0]} and the commitment was ${expected}. Execution spent ${result.spent} ticks before VERIFY_EQUAL.`;
   if (result.phase === "exit")
-    return `Rejected at exit. The prefix matched, but READ consumed only ${result.streamOffset} of ${streamLength} bytes. Execution spent ${result.spent} work units.`;
+    return `Rejected at exit. The prefix matched, but READ consumed only ${result.streamOffset} of ${streamLength} bytes. Execution spent ${result.spent} ticks.`;
   return `Rejected. ${result.reason}`;
 }
 
@@ -53,10 +53,10 @@ async function run() {
   try {
     const vm = await runner;
     if (current !== revision) return;
-    // Wire template from RegScript.VM.hashlock, specialized to READ 32 / HASH 4.
-    const program = Uint8Array.of(0, 32, 0x10, 4, 1, 0, 0xc0, 0xff, 4, ...bytes(expected));
+    // A one-byte directory precedes READ 32, HASH 4 and a four-byte equality literal.
+    const program = Uint8Array.of(0, 0, 32, 0x10, 0x23, 0, 0xc0, 0x84, ...bytes(expected));
     const witness = bytes(hex);
-    const result = vm.debug({program, stream: witness, leafVersion: 0xe8}, "end");
+    const result = vm.debug({program, stream: witness}, "end");
     display(result.state, describe(result, expected, witness.length));
   } catch (error) {
     if (current === revision)

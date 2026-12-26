@@ -33,10 +33,17 @@ make -C interpreter check
 
 The first command builds the in-memory library `build/libregister_script.a`.
 The second compares the C interpreter with the Python reference on
-acceptance and all five result counters for successful spends, including
-the signed 182-byte FIPS verifier and earlier flat vector. It also checks malformed framing,
-success markers in unselected arms, aliased operands and stack-slot reuse
-at the 1,000-value limit. The C verifier also replays the earlier flat and result-tape profiles. [Differential runner](conformance.py) · [Native port cases](conformance_cases.py)
+acceptance and all five result counters for successful `0xda` spends.
+It exercises malformed framing, success markers in unselected arms,
+aliased operands and slot reuse in a full 1,000-entry bank. Signed
+fixtures include the 182-byte FIPS verifier. The runner also checks
+that both C entry points reject retired control headers before invoking
+the host. [Differential runner](conformance.py) · [Native port cases](conformance_cases.py)
+
+To reproduce older flat and result-tape experiments, pin the **whole
+checkout** to [`6a7337985f`](https://github.com/JeremyRubin/regscript/blob/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d/interpreter/README.md).
+Build and run the matching tests from that checkout. The Python demo
+still uses the historical reference when a test compares leaf versions.
 
 To exercise the supplied cryptographic backends, install OpenSSL libcrypto,
 libsecp256k1 with Schnorr support, and pkg-config. Run the same suite with native cryptography.
@@ -61,14 +68,14 @@ python3 lean/generate_curve_kernels.py --check
 make -C interpreter check-curve-kernels
 ```
 
-A host that keeps cell payloads off device can link the optional
+A host that keeps large register values off device can link the optional
 `hash_cells.o` runner alongside the core archive.
 [Hash-backed cell runner](hash-cells.md)
 
 ## Embedding the VM
 
 Create one workspace per worker and reuse it across inputs.
-`rs_workspace_create_memory(1000)` reserves the full in-memory stack.
+`rs_workspace_create_memory(1000)` reserves 520,000 bytes for the bank arena.
 Check the result for allocation failure and call
 `rs_workspace_destroy(workspace)` when the worker stops. The VM
 initializes its state on every call, including after a failed spend.
@@ -78,8 +85,8 @@ leaf version. Pass the parsed witness in wire order, including an empty
 stream if present, then the program, control block, and optional annex.
 The VM checks the witness structure and size, control header, path length,
 and annex marker before asking the host to verify the commitment. The
-current control header is provisionally `db`. Historical flat and
-result-tape examples use `e9` and `f7`. A one-byte control block means
+only accepted control header is provisionally `db` (leaf `0xda`).
+A one-byte control block means
 the TapLeaf hash must match the output root directly.
 [Depth-zero P2MR rule](https://github.com/bitcoin/bips/pull/2388)
 
@@ -134,8 +141,10 @@ materialized buffer is insufficient for a scheduled spend.
 [Wire format](../p2mr-program-compression.md) · [Decoder API](../p2mr-program-compression/z16.h) ·
 [Reference page checks](../demo/register_validation.py)
 
-A failed input zeros the transaction balance and invalidates the
-transaction. Successful inputs share the available ticks in any order.
+A false return zeros the transaction balance. Before reporting an
+invalid spend, check `rs_workspace_error` and the host's own diagnostics.
+An allocation, storage or host failure leaves the spend unverified.
+Successful inputs share the available ticks in any order.
 Unused ticks expire with the transaction. [Compute limits and charges](../register-script.md#work-accounting)
 
 The two transaction callbacks have distinct responsibilities.
@@ -154,13 +163,19 @@ The two transaction callbacks have distinct responsibilities.
   version, lock time and current input sequence for the four timelock modes.
 
 Set the remaining callbacks to the host’s cryptographic operations. An
-instruction fails if it needs a callback the host omitted. An omitted
+instruction fails if it needs a callback the host omitted. The
+`digest` callback writes the 32-byte SHA256 of the concatenated spans. An omitted
 `chain` callback selects the digest-based fallback. When Schnorr
 verification runs successfully and finds an invalid signature, the
 callback returns success with `*valid = false`. The program can inspect
 that value. An unsuccessful callback ends execution immediately. The
 API reports whether the spend passed. If the host needs to distinguish
 an outage from a rejected spend, it records its operational error separately.
+
+The [legacy hash proposal](../register-script-legacy-hashes.md) assigns
+RIPEMD160 and SHA1 to a separate leaf. It composes HASH160 from SHA256
+and RIPEMD160. In this release the proposed headers are SUCCESS markers. The scanner stops before execution
+and never passes them to a host callback.
 
 The optional hash backend processes segments directly and snapshots a
 SHA256 context after the common chain prefix. The curve backend uses
@@ -181,8 +196,7 @@ routine spans, the register workspace and bounded control frames are
 additional.
 
 Each of the 255 possible cursors has a fixed region binding and a
-four-byte age. Their ages reuse up to 1,020 bytes of the workspace's
-2,000-byte stack order array, which declared layouts leave unused.
+four-byte age. The workspace reserves 1,020 bytes for these ages.
 Before execution, the interpreter clears the declared ages to zero
 even on a reused workspace. Initialization costs no ticks. Ages persist
 across calls and returns.
@@ -198,62 +212,26 @@ zero length word denotes the empty value. The ring's count and first
 index stay in the descriptor. Both endpoints and indexed reads and
 writes access a constant number of slots.
 
-**TODO — measure memory alignment.** Compare the packed arena with
-eight-byte-aligned memory region starts on the same arithmetic-heavy spends.
-Measure the layout change with the same integer loads first, then test
-whether a native word-load path improves it. Record validation time
-and check that both layouts return the same receipts.
+The default bank has 1,000 slots of 520 bytes each. It keeps lengths in
+the workspace, separate from the arena. Programs that declare their own
+regions instead place each variable-width slot’s length in the arena.
 
-Eight-byte alignment needs at most seven padding bytes per memory region start.
-A host arena for 64 memory regions
-could reserve 520,448 bytes to fit the full 520,000-byte limit plus
-padding. The extra 448 bytes are about 0.09% of a full-size arena.
-Compare keeping that allowance in each full-size reusable workspace
-with computing the actual padding for each allocation, especially
-small allocations for `FILL`. The allowance covers memory region starts.
-Aligning each cell in a memory region with a different stride needs its own
-layout and size calculation.
+`rs_workspace_create_memory(prealloc)` reserves all 15 registers and
+`prealloc × 520` bytes of arena space, with `prealloc` in 0 through 1,000.
+A smaller reserve affects allocation only. It leaves the program’s slot
+limits and work charges unchanged.
 
-For the archived flat profile, `rs_workspace_create_memory(prealloc)` reserves all 15 registers and
-`prealloc` of the 1,000 cells shared by the main and alternate stacks.
-The reserve accepts 0 through 1,000. During a verification, pushes reuse
-freed cells first. A new peak above the reserve allocates a payload whose
-address stays stable until verification returns. The interpreter frees
-those payloads and their pointer index after success or failure. At a
-reserve of 1,000, ordinary bytecode execution needs no further allocation. At
-zero, a program that uses only registers needs no stack-cell allocation.
-
-Historical `f6` routine leaves allocate an additional result tape bounded by the smaller
-of 4,000,000 bytes and 16 times the serialized witness length. Every
-returned value occupies its payload size plus four bytes until the
-schedule discards the loop iteration or execution ends. The schedule
-also uses fixed-size native stack arrays for up to 255 definitions
-and 3,825 four-byte argument-distance predictors. Calling a body uses
-one ordinary walker, with its original loop and branch bounds.
-
-The interpreter addresses named registers and reserved stack cells
-directly. Payload storage determines the size of each workspace.
-[Hash-backed workspace sizes](hash-cells.md#workspace-size) · [Alternative memory profiles](memory-profiles.md)
-
-| Stack reserve | In-memory workspace |
+| Reserve | In-memory workspace |
 | ---: | ---: |
-| 0 | 11,880 B |
-| 35 | 30,080 B |
-| 1,000 | 531,880 B |
+| 0 | 10,880 B |
+| 35 | 29,080 B |
+| 1,000 | 530,880 B |
 
 These are allocation requests at creation on arm64, before allocator
-overhead. The 4,080-byte header includes 1,000 stack order indices
-and 1,015 lengths. Each additional stack cell costs one 520-byte payload
-allocation. The spill index grows geometrically up to one pointer per
-unreserved cell (8 bytes each on this build). Growing the index can
-temporarily require both its old and new allocations.
-
-Each live stack value owns one cell. Releasing a cell links its index into
-the free list using its 16-bit length entry, leaving payload bytes intact
-for the current instruction. A push can always reuse a freed cell,
-regardless of the previous value's length. The two stacks occupy opposite
-ends of the same order array. Moving a deep value shifts indices.
-[Workspace allocation](workspace.c) · [Cell access](memory.c)
+overhead. The 3,080-byte header includes 255 cursor ages and 1,015
+lengths. Temporary arenas cost up to another 520,000 bytes during execution.
+[Workspace allocation](workspace.c) · [Cell access](memory.c) ·
+[Hash-backed workspace sizes](hash-cells.md#workspace-size)
 
 ### Control flow and input
 

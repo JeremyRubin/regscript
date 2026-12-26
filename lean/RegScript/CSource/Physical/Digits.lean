@@ -12,13 +12,13 @@ open DigitProgram
 variable {ctx : Invocation}
 
 /-- Only the captured span length is needed before the debit. -/
-private def prepare (a : Args) (len : Nat) : ReleaseMachine.Op Args := do
-  let cost ← liftM (charge .word64 a len).join
+private def prepare (hi lo offset : UInt8) (len : Nat) : ReleaseMachine.Op Args := do
+  let cost ← liftM (packedCharge .word64 hi lo offset len).join
   ReleaseMachine.debit cost
-  return a
+  return (unpack hi lo offset).2
 
-private def beforeLoop (a : Args) (len : Nat) :
-    {act : Action ctx (prepare a len) // Preserves act.run} := by
+private def beforeLoop (hi lo offset : UInt8) (len : Nat) :
+    {act : Action ctx (prepare hi lo offset len) // Preserves act.run} := by
   unfold prepare
   apply readBind (liftAction _) (preserves_lift _)
   intro cost
@@ -34,11 +34,13 @@ private def checked (dst : Nat) (a : Args) (v : Bytes) : ReleaseMachine.Op Unit 
   ReleaseMachine.debit a.count.toNat
   ReleaseMachine.write dst out
 
-private theorem checked_eq (dst : Nat) (a : Args) (v : Bytes) (small : v.length ≤ 520) :
-    checked dst a v = (prepare a v.length >>= finish dst v) := by
+private theorem checked_eq (dst : Nat) (hi lo offset : UInt8) (v : Bytes) (small : v.length ≤ 520) :
+    checked dst (unpack hi lo offset).2 v = (prepare hi lo offset v.length >>= finish dst v) := by
+  let a := (unpack hi lo offset).2
+  change checked dst a v = _
   unfold checked prepare
   simp only [bind_assoc,pure_bind]
-  rw [charge_eq _ _ small]
+  rw [packedCharge_eq _ _ _ _ small]
   by_cases ok : a.fits v.length
   · rw [if_pos ok,finish,output_eq _ ok _ (by simp)]
     simp only [ReleaseMachine.digitsOut,guard,↓reduceIte,
@@ -73,8 +75,9 @@ def digits (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.digits tr
     have ok := (select ord fields.source).load.correct m
     rw [hit,Option.map_some] at ok
     exact source_value_size _ ok.symm
-  have act := (select ord fields.source).consume small (Digits.beforeLoop args)
-    (Digits.fillAndWrite dst) (Digits.checked_eq dst args)
+  have act := (select ord fields.source).consume small (Digits.beforeLoop hi lo offset)
+    (Digits.fillAndWrite dst) (Digits.checked_eq dst hi lo offset)
+  rw [DigitProgram.unpack_eq] at act
   unfold Digits.checked at act
   rw [count] at act
   exact act

@@ -10,10 +10,6 @@ both subexpressions to be false, with a evaluated first. -/
 inductive Instruction where
   | hashFields
   | segmentList
-  | readWidth
-  | rejectWidth (n : Nat)
-  | limitWidth (n : Nat)
-  | segments
   | total
   | limitLength (n : Nat)
   | debit
@@ -63,25 +59,15 @@ private def failed : Expr → Option Instruction
        .convert .integral "unsigned int" (.load (.var "selectors" "uint8_t"))] => do
     guard (machine m && reader r && array p)
     return .segmentList
-  | .call "_Bool" (.convert .function "_Bool (*)(Reader *, uint8_t *)"
-      (.fn "rs_byte" "_Bool (Reader *, uint8_t *)"))
-      [r,.unary "&" "uint8_t *" (.var "width" "uint8_t")] => do
-    guard (reader r)
-    return .readWidth
-  | .call "_Bool" (.convert .function "_Bool (*)(Machine *, Reader *, RsSpan *, size_t *)"
-      (.fn "rs_segments" "_Bool (Machine *, Reader *, RsSpan *, size_t *)"))
-      [m,r,p,.unary "&" "size_t *" (.var "count" "size_t")] => do
-    guard (machine m && reader r && array p)
-    return .segments
   | .call "_Bool" (.convert .function "_Bool (*)(Machine *, size_t)"
       (.fn "debit" "_Bool (Machine *, size_t)"))
       [m,.call "size_t" (.convert .function "size_t (*)(size_t, size_t)"
         (.fn "vector_work" "size_t (size_t, size_t)")) [n,c]] => do
     guard (machine m && length n && count c)
     return .debit
-  | .call "_Bool" (.convert .function "_Bool (*)(Machine *, RsHash, const RsSpan *, size_t, uint8_t *)"
-      (.fn "digest" "_Bool (Machine *, RsHash, const RsSpan *, size_t, uint8_t *)"))
-      [m,.convert .integral "RsHash" (.enumVal "RS_SHA256"),p,c,out] => do
+  | .call "_Bool" (.convert .function "_Bool (*)(Machine *, const RsSpan *, size_t, uint8_t *)"
+      (.fn "digest" "_Bool (Machine *, const RsSpan *, size_t, uint8_t *)"))
+      [m,p,c,out] => do
     guard (machine m && inputs p && count c && output out)
     return .digest
   | _ => none
@@ -89,11 +75,6 @@ private def failed : Expr → Option Instruction
 private def tests : Expr → Option (List Instruction)
   | .op "||" "int" left right => do return (← tests left) ++ (← tests right)
   | .unary "!" "int" call => do return [← failed call]
-  | .op op "int" (.convert .integral "int" (.load (.var "width" "uint8_t"))) (.num n "int") =>
-    match op with
-    | "==" => some [.rejectWidth n]
-    | ">" => some [.limitWidth n]
-    | _ => none
   | .op ">" "int" n (.convert .integral "size_t" (.num max "int")) => do
     guard (length n)
     return [.limitLength max]
@@ -126,17 +107,13 @@ private def writes : Stmt → Bool
     machine m && output out
   | _ => false
 
-def read (packed : Bool) (p : Program) : Option (List Instruction) := do
+def read (p : Program) : Option (List Instruction) := do
   let [⟨"m","Machine *",none,none,false⟩,⟨"r","Reader *",none,none,false⟩,
        ⟨"dst","unsigned int",none,none,false⟩] := p.params | none
   let .block (.declare [⟨"width","uint8_t",none,none,false⟩,⟨"out","uint8_t[32]",none,none,false⟩] ::
       .declare [⟨"parts","RsSpan[64]",none,none,false⟩] ::
       .declare [⟨"count","size_t",none,none,false⟩] ::
-      .branch (.load (.arrow "deques" "Deques *" m))
-        (.block [.declare [⟨"selectors","uint8_t",none,none,false⟩],packedCheck])
-        flatCheck :: tail) := p.body | none
-  guard (machine m)
-  let body := (if packed then packedCheck else flatCheck) :: tail
+      .declare [⟨"selectors","uint8_t",none,none,false⟩] :: body) := p.body | none
   let last :: rest := body.reverse | none
   guard (writes last)
   return (← rest.reverse.mapM statement).flatten ++ [.write]
@@ -147,15 +124,8 @@ set_option maxHeartbeats 2000000
 theorem program : Clang.read Hash.importedHashVector = Dispatch.lookup "hash_vector" :=
   Release.hash_read _ (List.getElem_mem (l := Release.hash) (n := 2) (by decide))
 
-theorem imported :
-    (Clang.read Hash.importedHashVector).bind (read false) =
-      some [.readWidth,.rejectWidth 0,.limitWidth 32,.segments,.total,
-        .limitLength 1024,.debit,.digest,.increment,.tally,.write] := by
-  rw [program]
-  rfl
-
 theorem packed_imported :
-    (Clang.read Hash.importedHashVector).bind (read true) =
+    (Clang.read Hash.importedHashVector).bind read =
       some [.hashFields,.segmentList,.total,.limitLength 1024,
         .debit,.digest,.increment,.tally,.write] := by
   rw [program]

@@ -220,11 +220,18 @@ than 4,000,000 witness bytes read by these instructions. The VM has 15
 named registers and up to 1,000 combined result-stack and altstack entries.
 At 520 bytes per stored value these hold at most 527,800 logical payload
 bytes per running interpreter. With all 1,000 stack slots reserved, the
-C11 workspace uses 531,880 bytes on arm64. The optional hash-backed runner uses
+[archived flat verifier](https://github.com/JeremyRubin/regscript/blob/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d/interpreter/README.md#memory-bound) uses 531,880 bytes on arm64. The optional hash-backed runner uses
 37,656 bytes locally and authenticates larger values on each fetch.
 Smaller reserves allocate stack cells on demand. Both profiles borrow
 the witness bytes. Call frames, backend scratch, stored objects and the
-host transaction occupy additional storage. [In-memory workspace](interpreter/README.md#memory-bound) · [Hash-backed workspace](interpreter/hash-cells.md#workspace-size)
+host transaction occupy additional storage.
+
+For the current `0xda` leaf, the arm64 workspace at full reserve uses
+530,880 bytes in memory or 36,656 bytes with hash-backed registers.
+Both keep the bank arena resident. An arena that exceeds the reserve
+or uses `FILL` needs a separate allocation of up to 520,000 bytes. The
+hash-backed reserve covers at most 32,000 bank bytes.
+[In-memory workspace](interpreter/README.md#memory-bound) · [Hash-backed workspace](interpreter/hash-cells.md#workspace-size)
 
 Hash segment lists can consume at most 64 result-stack entries from the top. Native policy instructions can access deeper values
 as described below. Several bulk operations also have a cumulative

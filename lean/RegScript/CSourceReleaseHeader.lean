@@ -53,36 +53,27 @@ private theorem scanProduct_eq (kind : UInt8) {memory : Bytes} {r : Reader} {siz
     Nat.add_le_add_iff_right,Reader.unread_length live]
   by_cases room : (if kind = 12 then 5 else 2) ≤ r.len - r.pos <;> simp [room,Reader.unread_skip]
 
-private def afterPolicy (header k : UInt8) (memory : Bytes) (r : Reader) : Option Wire.Frame := do
+private def afterPolicy (k : UInt8) (memory : Bytes) (r : Reader) : Option Wire.Frame := do
   if let some form := ReleaseSliceFields.policyForm k then return ← SliceFields.scan form [k] memory r
   if ReleaseProduct.handles k then return ← scanProduct k memory r
-  if dst header != 0 && HeaderPredicate.requiresZero k.toNat then return .success
-  if k.toNat = ReleaseFrame.ifKind then ScanControl.branchFrame memory r
-  else HeaderOrdinary.scanPolicy k memory r
+  HeaderOrdinary.scanPolicy k memory r
 
 private theorem afterPolicy_eq (h k : UInt8) {memory : Bytes} {r : Reader} {sizeMax : Nat}
     (live : r.Live memory sizeMax) (narrow : sizeMax < 2^32)
-    (destination : (dst h != 0) = (h != 0xb0)) :
-    afterPolicy h k memory r = ReleaseControl.policy h k (r.unread memory) := by
-  rw [← ReleaseFrame.native_policy_eq]
-  unfold afterPolicy ReleaseFrame.nativePolicy
+    (ordinary : ¬ReleaseControl.policyMarker k.toNat)
+    (bank : ¬(0x40 ≤ k.toNat && k.toNat ≤ 0xa6)) :
+    afterPolicy k memory r = ReleaseControl.policy h k (r.unread memory) := by
+  unfold afterPolicy
   cases form : ReleaseSliceFields.policyForm k
-  case some tag => exact SliceFields.scan_eq tag [k] live
+  case some tag =>
+    rw [ReleaseControl.policy,form]
+    exact SliceFields.scan_eq tag [k] live
   by_cases product : ReleaseProduct.handles k
-  · rw [if_pos product,if_pos product]
+  · simp only [ReleaseControl.policy,form,product,if_true]
     exact scanProduct_eq k live
-  rw [if_neg product,if_neg product]
-  rw [destination,HeaderPredicate.zero_eq]
-  by_cases reserved : h != 0xb0 && Wire.CPolicyFrame.requiresZero k
-  · simp [reserved]
-  · simp [reserved, ReleaseFrame.shape]
-    by_cases isIf : k.toNat = ReleaseFrame.ifKind
-    · rw [if_pos isIf, if_pos isIf, ScanControl.branch_eq live narrow]
-      have lit : k = 0x14 := UInt8.toNat_inj.mp isIf
-      rw [lit]
-      rfl
-    · rw [if_neg isIf, if_neg isIf, HeaderOrdinary.scanPolicy_eq live narrow,
-        PolicyRead.ordinary_policy live]
+  · simp only [product]
+    rw [HeaderOrdinary.scanPolicy_eq live narrow,PolicyRead.ordinary_policy live]
+    exact ReleaseFrame.native_policy_eq h k _ ordinary bank form product
 
 private inductive Special where
   | policyMarker | bank | ordinary
@@ -135,7 +126,7 @@ private def policyFrame (bindings : Bytes) (h k : UInt8) (mem : Bytes) (r : Read
   match special k with
   | .policyMarker => some (.ordinary .success)
   | .bank => BankScan.operands bindings (dst h) k.toNat mem r
-  | .ordinary => return .ordinary (← afterPolicy h k mem r)
+  | .ordinary => return .ordinary (← afterPolicy k mem r)
 
 def operands (d : ReleaseDirectory.Directory) (definition : Option Nat) (_loops : Nat)
     (h : UInt8) (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame :=
@@ -158,11 +149,10 @@ def operands (d : ReleaseDirectory.Directory) (definition : Option Nat) (_loops 
     policyFrame d.cursorBanks h k mem args
 
 private def family (h : UInt8) : Route → Prop
-  | .marker => h.toNat / 16 ∈ [2, 8, 15] ∨ (h.toNat / 16 = 5 ∧ h ≠ 0x50) ∨ h = 0xcf
-  | .loop => h = 0x50
-  | .policy => h.toNat / 16 = 11 ∧ (dst h != 0) = (h != 0xb0)
-  | .base => h ≠ 0xcf ∧
-      h.toNat / 16 ∈ [0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 14]
+  | .marker => h.toNat / 16 ∈ [8, 15] ∨ h = 0xcf
+  | .loop => h.toNat / 16 = 5
+  | .policy => h.toNat / 16 = 11
+  | .base => h.toNat / 16 ∈ [0, 1, 2, 3, 4, 6, 7, 9, 10, 12, 13, 14]
 
 private instance (h : UInt8) (r : Route) : Decidable (family h r) := by
   cases r <;> unfold family <;> infer_instance
@@ -223,54 +213,45 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Option Nat) (
   rw [if_neg effect,if_neg effect]
   cases sel : route h <;> rw [sel] at spec
   case marker =>
-    obtain hs | ⟨f, ne⟩ | eq := spec
+    obtain hs | eq := spec
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-      rcases hs with f | f | f <;> simp [f, Wire.frame]
-    · simp [f, ne, Wire.frame]
+      rcases hs with f | f <;> simp [f, Wire.frame]
     · subst h; rfl
   case loop =>
-    change h = 0x50 at spec
+    have rep : h = 0x50 := Decidable.byContradiction fun ne => effect ⟨spec,ne⟩
     subst h
     rw [ScanControl.repeat_eq live]
     change (Wire.frame 0x50 (r.unread mem)).map _ = (Wire.frame 0x50 (r.unread mem)).bind _
     cases Wire.frame 0x50 (r.unread mem) <;> rfl
   case base =>
-    rw [HeaderOrdinary.scanBase_eq]
-    obtain ⟨ordinary, op⟩ := spec
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at op
-    rcases op with f|f|f|f|f|f|f|f|f|f|f
-    all_goals try exact False.elim (hash f)
-    all_goals try exact False.elim (slice f)
-    all_goals
-      first
-      | rw [BaseScan.scanBase_frame live .read _ f ordinary]
-      | rw [BaseScan.scanBase_frame live .joinBits _ f ordinary]
-      | rw [BaseScan.scanBase_frame live .join _ f ordinary]
-      | rw [BaseScan.scanBase_frame live .path _ f ordinary]
-      | rw [BaseScan.scanBase_frame live .digits _ f ordinary]
-      | rw [BaseScan.scanBase_frame live .sumAbs _ f ordinary]
-      | rw [BaseScan.scanBase_frame live .equal _ f ordinary]
-      | rw [BaseScan.scanBase_frame live .sighash _ f ordinary]
-      | rw [BaseScan.scanBase_frame live .chain _ f ordinary]
-      simp [f, bind, Option.bind]
-      cases Wire.frame h (r.unread mem) <;> rfl
+    have family : h.toNat / 16 ∈ [0,4,6,7,13,14] := by
+      simp only [family, List.mem_cons, List.not_mem_nil, or_false] at spec ⊢
+      omega
+    have other : h.toNat / 16 ≠ 11 := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at family
+      omega
+    rw [HeaderOrdinary.scanBase_eq,BaseScan.scanBase_frame live h family]
+    rw [if_pos (bne_iff_ne.mpr other)]
+    cases Wire.frame h (r.unread mem) <;> rfl
   case policy =>
-    obtain ⟨pol, dest⟩ := spec
+    change h.toNat / 16 = 11 at spec
     rw [PolicyRead.byte_step live]
     cases bs : r.unread mem with
-    | nil => simp [pol]
+    | nil => simp [spec]
     | cons k tail =>
       have room : 1 ≤ r.len - r.pos := by rw [← Reader.unread_length live, bs]; simp
       have rest : (r.skip 1).unread mem = tail := by rw [Reader.unread_skip, bs]; rfl
       have backed := Reader.skip_live live room
       have dstEq : dst h = h.toNat % 16 := congrArg Prod.snd (HeaderDispatch.split_eq h)
       simp only [List.head?_cons, Option.map_some, bind, Option.bind_some,
-        pol, bne_self_eq_false, Bool.false_eq_true, if_false, policyFrame, special_eq, specialSpec,
-        dstEq, afterPolicy_eq h k backed narrow dest,
+        spec, bne_self_eq_false, Bool.false_eq_true, if_false, policyFrame, special_eq, specialSpec,
+        dstEq,
         BankScan.operands_eq backed _ _ (Nat.mod_lt h.toNat (by decide : 0 < 16)), rest]
       by_cases policyMarker : ReleaseControl.policyMarker k.toNat
       · simp [policyMarker]
       · simp only [policyMarker, Bool.false_eq_true, if_false]
-        by_cases bank : 0x40 ≤ k.toNat && k.toNat ≤ 0xa6 <;> simp [bank]
+        by_cases bank : 0x40 ≤ k.toNat && k.toNat ≤ 0xa6
+        · simp [bank]
+        · simp [bank,afterPolicy_eq h k backed narrow policyMarker bank,rest]
 
 end RegScript.CSource.ReleaseHeader

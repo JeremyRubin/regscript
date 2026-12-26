@@ -104,12 +104,9 @@ export function createDebugger(highlightLine) {
       el("debug-loop-row").hidden = point.ordinal === null;
       el("debug-loop").textContent = point.ordinal;
       renderRegisters(point.registers, prior && point.step === prior.step + 1 ? prior.registers : undefined);
-      el("debug-storage-title").textContent = point.deque ? "Memory" : "Stacks";
       const cursors = point.banks.map(() => []);
       point.cursors.forEach(({bank, age}, id) => cursors[bank].push(`c${id} at age ${age}`));
-      const groups = point.deque
-        ? point.banks.map(({count, newest}, id) => storageGroup(`m${id}`, count, newest, cursors[id]))
-        : [storageGroup("Main", point.mainDepth, point.mainTop), storageGroup("Alternate", point.altDepth, point.altTop)];
+      const groups = point.banks.map(({count, newest}, id) => storageGroup(`m${id}`, count, newest, cursors[id]));
       el("debug-storage").replaceChildren(...(groups.length ? groups : [element("p", "No memory declared.", "debug-empty")]));
     }
     const playbackHadFocus = document.activeElement === play;

@@ -20,7 +20,7 @@ def header (a : Alu) (r : Registers) (f d : Nat) :=
 structure Guard (code : List Insn) (l : Site) : Prop where
   start : ∀ a r, runSegment code a 21 (l.start-36) r =
     let f := a.plus (r 2) (2^64-176)
-    Spill.save a r f (.read 8 (a.plus (r 10) 352) fun d =>
+    Spill.save a r f (.read 8 (a.plus (r 10) 344) fun d =>
       let s := header a r f d
       if r 12 = a.plus 0 94 then .tail (address (l.reject-4)) s
       else .tail (address (l.start-15)) s) slots
@@ -45,10 +45,10 @@ structure Call (domain : Nat → Prop) (v : Registers) (m : RAM) (d pc : Nat) : 
   room : 176 ≤ v 2
   link : v 1 = address pc
   stack : Mapped domain 176 (base v)
-  machine : v 10+360 ≤ 2^64
-  field : Mapped domain 8 (v 10+352)
-  separate : v 10+360 ≤ base v ∨ v 2 ≤ v 10+352
-  deques : readLE m 8 (v 10+352) = d
+  machine : v 10+352 ≤ 2^64
+  field : Mapped domain 8 (v 10+344)
+  separate : v 10+352 ≤ base v ∨ v 2 ≤ v 10+344
+  deques : readLE m 8 (v 10+344) = d
 
 variable {v : Registers} {d pc : Nat} {domain : Nat → Prop} {m : RAM}
   {text : List Nat} {s : Cpu} {l : Site}
@@ -96,16 +96,16 @@ theorem Guard.enter (push : Guard (loadLinked text 0) l) (image : Link.Image tex
     (h : Call domain v m d pc) :
     Link.AtPC text domain s 21 (if v 12 = 94 then l.reject-4 else l.start-15)
       (pushed v d) (saved v m) := by
-  let events := Spill.saves v (base v) slots ++ [Event.read 8 (v 10+352) d]
+  let events := Spill.saves v (base v) slots ++ [Event.read 8 (v 10+344) d]
   have sp : rv.plus (v 2) (2^64-176) = base v := by
     change (v 2 + (2^64-176)) % 2^64 = v 2-176
     have := h.fits 2
     have := h.room
     omega
-  have field : rv.plus (v 10) 352 = v 10+352 :=
+  have field : rv.plus (v 10) 344 = v 10+344 :=
     Nat.mod_eq_of_lt (by have := h.machine; omega)
   have room : base v+176 < 2^64 := h.top.symm ▸ h.fits 2
-  have fits : d < 2^64 := h.deques ▸ read_fits m 8 (v 10+352)
+  have fits : d < 2^64 := h.deques ▸ read_fits m 8 (v 10+344)
   have path : (runSegment (loadLinked text 0) rv 21 (l.start-36) v).reaches events
       (fun e => e = .tail (address (if v 12 = 94 then l.reject-4 else l.start-15))
         (pushed v d)) := by

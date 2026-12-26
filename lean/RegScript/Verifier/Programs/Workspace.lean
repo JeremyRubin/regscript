@@ -6,9 +6,6 @@ private def callFree : Expr :=
   (.convert .function "void (*)(void *)" (.fn "free" "void (void *)"))
 private def callMalloc : Expr :=
   (.convert .function "void *(*)(unsigned long)" (.fn "malloc" "void *(unsigned long)"))
-private def callRealloc : Expr :=
-  (.convert .function "void *(*)(void *, unsigned long)"
-    (.fn "realloc" "void *(void *, unsigned long)"))
 private def callRsWorkspaceAlloc : Expr :=
   (.convert .function "RsWorkspace *(*)(size_t, unsigned int, const RsExternalCells *, size_t)"
     (.fn "rs_workspace_alloc" "RsWorkspace *(size_t, unsigned int, const RsExternalCells *, size_t)"))
@@ -83,12 +80,6 @@ def rsWorkspaceAlloc : Program :=
             (.convert .integral "RsWorkspaceError" (.enumVal "RS_WORKSPACE_OK")))),
         (.eval (.op "=" u (.arrow "resident_slots" u (.load w)) (.load slots))),
         (.eval (.op "=" u (.arrow "cell_width" u (.load w)) (.load width))),
-        (.eval
-          (.op "=" sz (.arrow "overflow_capacity" sz (.load w)) (.convert .integral sz (.num 0 i)))),
-        (.eval
-          (.op "=" "uint8_t **"
-            (.arrow "overflow" "uint8_t **" (.load w))
-            (.convert .nullPtr "uint8_t **" .null))),
         (.ret (.load w))])⟩
 
 def rsWorkspaceCreateMemory : Program :=
@@ -104,150 +95,11 @@ def rsWorkspaceCreateMemory : Program :=
               (.convert .nullPtr "const RsExternalCells *" .null),
               (.convert .integral sz (.num 0 i))]))])⟩
 
-def rsOverflowData : Program :=
-  let index : Expr := (.param "index" u)
-  let w : Expr := (.param "w" "RsWorkspace *")
-  let limit : Expr := (.var "limit" sz)
-  let capacity : Expr := (.var "capacity" sz)
-  let cells : Expr := (.var "cells" "uint8_t **")
-  let vI : Expr := (.var "i" sz)
-  ⟨"rs_overflow_data", "uint8_t *", "", [(.named "w" "RsWorkspace *"), (.named "index" u)],
-    (.block
-      [
-        (.branch
-          (.op ">=" i
-            (.convert .integral sz (.load index))
-            (.load (.arrow "overflow_capacity" sz (.load w))))
-          (.block
-            [
-              (.declare
-                [
-                  (.initialized "limit" sz
-                    (.convert .integral sz
-                      (.op "-" u
-                        (.convert .integral u
-                          (.op "+" i (.enumVal "RS_STACK_LIMIT") (.enumVal "RS_REGISTERS")))
-                        (.load (.arrow "resident_slots" u (.load w))))))]),
-              (.branch
-                (.op ">=" i (.convert .integral sz (.load index)) (.load limit))
-                (.ret (.convert .nullPtr "uint8_t *" .null))
-                .absent),
-              (.declare
-                [
-                  (.initialized "capacity" sz
-                    (.cond sz
-                      (.load (.arrow "overflow_capacity" sz (.load w)))
-                      (.op "*" sz
-                        (.convert .integral sz (.num 2 i))
-                        (.load (.arrow "overflow_capacity" sz (.load w))))
-                      (.convert .integral sz (.num 8 i))))]),
-              (.branch
-                (.op "<=" i (.load capacity) (.convert .integral sz (.load index)))
-                (.eval
-                  (.op "=" sz capacity
-                    (.convert .integral sz
-                      (.op "+" u (.load index) (.convert .integral u (.num 1 i))))))
-                .absent),
-              (.branch
-                (.op ">" i (.load capacity) (.load limit))
-                (.eval (.op "=" sz capacity (.load limit)))
-                .absent),
-              (.declare
-                [
-                  (.initialized "cells" "uint8_t **"
-                    (.convert .bit "uint8_t **"
-                      (.call "void *" callRealloc
-                        [
-                          (.convert .bit "void *" (.load (.arrow "overflow" "uint8_t **" (.load w)))),
-                          (.op "*" "unsigned long"
-                            (.load capacity)
-                            (.sizeOfExpr (.group (.unary "*" "uint8_t *" (.load cells)))))])))]),
-              (.branch
-                (.unary "!" i (.load cells))
-                (.block
-                  [
-                    (.eval
-                      (.op "=" "RsWorkspaceError"
-                        (.arrow "error" "RsWorkspaceError" (.load w))
-                        (.convert .integral "RsWorkspaceError" (.enumVal "RS_WORKSPACE_ALLOCATION")))),
-                    (.ret (.convert .nullPtr "uint8_t *" .null))])
-                .absent),
-              (.comment "Only the index moves. Operands may still reference earlier cells."),
-              (.forLoop
-                (.declare [(.initialized "i" sz (.load (.arrow "overflow_capacity" sz (.load w))))])
-                (.op "<" i (.load vI) (.load capacity))
-                (.unary "++" sz vI)
-                (.eval
-                  (.op "=" "uint8_t *"
-                    (.index "uint8_t *" (.load cells) (.load vI))
-                    (.convert .nullPtr "uint8_t *" .null)))),
-              (.eval (.op "=" "uint8_t **" (.arrow "overflow" "uint8_t **" (.load w)) (.load cells))),
-              (.eval (.op "=" sz (.arrow "overflow_capacity" sz (.load w)) (.load capacity)))])
-          .absent),
-        (.branch
-          (.unary "!" i
-            (.load
-              (.index "uint8_t *" (.load (.arrow "overflow" "uint8_t **" (.load w))) (.load index))))
-          (.block
-            [
-              (.eval
-                (.op "=" "uint8_t *"
-                  (.index "uint8_t *"
-                    (.load (.arrow "overflow" "uint8_t **" (.load w)))
-                    (.load index))
-                  (.convert .bit "uint8_t *"
-                    (.call "void *" callMalloc
-                      [(.convert .integral "unsigned long" (.load (.arrow "cell_width" u (.load w))))])))),
-              (.branch
-                (.unary "!" i
-                  (.load
-                    (.index "uint8_t *"
-                      (.load (.arrow "overflow" "uint8_t **" (.load w)))
-                      (.load index))))
-                (.eval
-                  (.op "=" "RsWorkspaceError"
-                    (.arrow "error" "RsWorkspaceError" (.load w))
-                    (.convert .integral "RsWorkspaceError" (.enumVal "RS_WORKSPACE_ALLOCATION"))))
-                .absent)])
-          .absent),
-        (.ret
-          (.load
-            (.index "uint8_t *" (.load (.arrow "overflow" "uint8_t **" (.load w))) (.load index))))])⟩
-
 def rsWorkspaceFinish : Program :=
   let w : Expr := (.param "w" "RsWorkspace *")
-  let vI : Expr := (.var "i" sz)
   ⟨"rs_workspace_finish", b, "", [(.named "w" "RsWorkspace *")],
     (.block
       [
-        (.branch
-          (.load (.arrow "overflow" "uint8_t **" (.load w)))
-          (.block
-            [
-              (.forLoop
-                (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
-                (.op "<" i (.load vI) (.load (.arrow "overflow_capacity" sz (.load w))))
-                (.unary "++" sz vI)
-                (.eval
-                  (.call "void" callFree
-                    [
-                      (.convert .bit "void *"
-                        (.load
-                          (.index "uint8_t *"
-                            (.load (.arrow "overflow" "uint8_t **" (.load w)))
-                            (.load vI))))]))),
-              (.eval
-                (.call "void" callFree
-                  [(.convert .bit "void *" (.load (.arrow "overflow" "uint8_t **" (.load w))))])),
-              (.eval
-                (.op "=" "uint8_t **"
-                  (.arrow "overflow" "uint8_t **" (.load w))
-                  (.convert .nullPtr "uint8_t **" .null))),
-              (.eval
-                (.op "=" sz
-                  (.arrow "overflow_capacity" sz (.load w))
-                  (.convert .integral sz (.num 0 i))))])
-          .absent),
         (.branch
           (.load (.arrow "external" "const RsExternalCells *" (.load w)))
           (.eval
@@ -279,7 +131,6 @@ def rsWorkspaceError : Program :=
 def programs := [
   rsWorkspaceAlloc,
   rsWorkspaceCreateMemory,
-  rsOverflowData,
   rsWorkspaceFinish,
   rsWorkspaceDestroy,
   rsWorkspaceError]

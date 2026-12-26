@@ -5,7 +5,7 @@ namespace RegScript.CSource.FrameRepeat
 open RestrictedC.Verifier.Walk (enterRepeat importedEnterRepeat enter_repeat_source)
 
 private theorem selected : Dispatch.lookup "enter_repeat" = Clang.read importedEnterRepeat := by
-  apply ((Dispatch.generator_iff (Walk.generated enterRepeat ⟨5,by decide⟩ rfl) _).mpr _).symm
+  apply ((Dispatch.generator_iff (Walk.generated enterRepeat ⟨4,by decide⟩ rfl) _).mpr _).symm
   rw [enter_repeat_source]
   cases Clang.Release.layout.val <;> rfl
 

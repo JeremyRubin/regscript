@@ -1,10 +1,10 @@
-// The C VM calls the local JS provider for legacy hashes and curve verification.
+// The C VM calls the local JS provider for curve verification.
 import {cryptoImports} from "./crypto.mjs";
 const synthetic = {
   version: 2, lockTime: 0, sequence: 0xfffffffd, inputAmount: "100000",
   outpointHex: "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00000000",
   spentScriptHex: "", outputHex: "905f0100000000000151",
-  controlHex: "e9a4ee27330ea237496ec4a50138dd28f38548402f6e76936122efeadeacc6875e",
+  controlHex: "dba4ee27330ea237496ec4a50138dd28f38548402f6e76936122efeadeacc6875e",
   annexHex: "",
 };
 
@@ -48,13 +48,13 @@ const reasons = [
   "The browser host could not allocate or frame this input.",
 ];
 
-// Snapshot in debug.c stores register and flat-stack spans, 64 bank previews and cursor ages.
+// Snapshot in debug.c stores register spans, 64 bank previews and cursor ages.
 function readSnapshot(vm, memory) {
   const address = vm.play_snapshot();
-  const words = new Uint32Array(memory.buffer, address, 15);
+  const words = new Uint32Array(memory.buffer, address, 13);
   const [stage, offset, previousOffset, step, spent, remaining, dispatches, hashCalls, hashBlocks,
-    streamOffset, mainDepth, altDepth, ordinal, bankCount, cursorCount] = words;
-  const mainStart = 2 * 15, altStart = mainStart + 2 * 3, bankStart = altStart + 2 * 3;
+    streamOffset, ordinal, bankCount, cursorCount] = words;
+  const bankStart = 2 * 15;
   const cursorStart = bankStart + 7 * 64;
   const spans = new Uint32Array(memory.buffer, address + words.byteLength, cursorStart + 2 * cursorCount);
   function values(first, count) {
@@ -65,7 +65,7 @@ function readSnapshot(vm, memory) {
     });
   }
   const nullable = value => value === 0xffffffff ? null : value;
-  const phase = ["entry", "scan", "execute", "exit", "execute", "schedule"][stage];
+  const phase = ["entry", "scan", "execute", "exit", "execute"][stage];
   const banks = Array.from({length: bankCount}, (_, id) => {
     const offset = bankStart + 7 * id;
     const count = spans[offset];
@@ -76,12 +76,12 @@ function readSnapshot(vm, memory) {
     return {bank: spans[offset], age: spans[offset + 1]};
   });
   return {phase, paused: stage === 4, offset: nullable(offset), previousOffset: nullable(previousOffset),
-    step, spent, remaining, dispatches, hashCalls, hashBlocks, streamOffset, mainDepth, altDepth,
+    step, spent, remaining, dispatches, hashCalls, hashBlocks, streamOffset,
     ordinal: nullable(ordinal), registers: stage >= 3 ? values(0, 15) : [],
-    banks, cursors, mainTop: values(mainStart, Math.min(3, mainDepth)), altTop: values(altStart, Math.min(3, altDepth))};
+    banks, cursors};
 }
 
-function debugBoundary(execute, read, target, witnessBytes, streamLength, deque) {
+function debugBoundary(execute, read, target, witnessBytes, streamLength) {
   const status = execute(target);
   let point = read();
   let state = "rejected", reason = reasons[status];
@@ -99,20 +99,14 @@ function debugBoundary(execute, read, target, witnessBytes, streamLength, deque)
     ++point.step;
     if (status === 0) reason = "The highlighted instruction failed. Values are shown before the attempt.";
   } else if (point.phase === "exit") {
-    const pending = [];
-    if (point.streamOffset !== streamLength) pending.push("unread witness bytes");
-    if (!deque && point.mainDepth) pending.push("values on the main stack");
-    if (!deque && point.altDepth) pending.push("values on the alternate stack");
-    if (pending.length) reason = "Program ended with " + pending.join(" and ") + ".";
-  } else if (point.phase === "schedule") {
-    reason = "The routine schedule failed at the highlighted token.";
+    if (point.streamOffset !== streamLength) reason = "Program ended with unread witness bytes.";
   } else if (point.phase === "scan") {
     reason = "The structural scan rejected the encoding before execution.";
   } else if (status === 0) {
     reason = "The witness failed entry checks before execution.";
   }
   delete point.paused;
-  return {...point, state, reason, witnessBytes, deque};
+  return {...point, state, reason, witnessBytes};
 }
 
 export async function createRunner({wasmBytes} = {}) {
@@ -141,10 +135,7 @@ export async function createRunner({wasmBytes} = {}) {
       throw new Error("Input amount must be a decimal uint64 string.");
     new DataView(amount.buffer).setBigUint64(0, BigInt(tx.inputAmount), true);
     const control = fromHex(tx.controlHex, "Control block");
-    if (isSynthetic) {
-      if (![0xda, 0xe8, 0xf6].includes(leafVersion)) throw new Error("Unknown RegScript leaf version.");
-      control[0] = leafVersion | 1;
-    }
+    if (leafVersion !== 0xda) throw new Error("Unknown RegScript leaf version.");
     const annex = fromHex(tx.annexHex ?? "", "Annex");
     const outpoint = fromHex(tx.outpointHex, "Outpoint");
     const spentScript = fromHex(tx.spentScriptHex, "Spent scriptPubKey");
@@ -170,15 +161,14 @@ export async function createRunner({wasmBytes} = {}) {
       const target = step === "end" ? 0x7fffffff : step;
       if (!Number.isInteger(target) || target < 0 || target > 0x7fffffff)
         throw new Error("Debug step must be a nonnegative 31-bit integer or end.");
-      return debugBoundary(execute, () => readSnapshot(vm, memory), target, witnessBytes, stream.length, control[0] === 0xdb);
+      return debugBoundary(execute, () => readSnapshot(vm, memory), target, witnessBytes, stream.length);
     }
     const status = vm.play_run(version, lockTime, sequence, isSynthetic);
     const ok = status === 1;
     const counters = new DataView(vm.memory.buffer, vm.play_result(), 20);
     const [spent, remaining, dispatches, hashCalls, hashBlocks] =
       Array.from({length: 5}, (_, i) => ok ? counters.getUint32(i * 4, true) : 0);
-    // The older tape schedule can finish without entering an ordinary body.
-    const successMarker = ok && control[0] !== 0xf7 && !vm.play_normal_exit();
+    const successMarker = ok && !vm.play_normal_exit();
     return {ok, reason: reasons[status], spent, remaining, dispatches, hashCalls, hashBlocks,
             witnessBytes, successMarker};
   }

@@ -80,7 +80,7 @@ private def Driver.loop (d : Driver) : Stmt :=
       reject (.op ">" i (.load physical) maxWitness),
       .declare [.initialized "contribution" w32 (.maxVal 32)],
       d.readInput,
-      .comment "Stop adding after the cap is crossed. A transaction with only default-only inputs still has zero reservation.",
+      .comment "Stop adding at the first excess. With no RegScript inputs the reservation is zero.",
       .branch (.op "<=" i (.load total) limit) (.eval (.update "+=" w32 u total amount)) .absent])
 
 def Driver.program (d : Driver) : Program :=

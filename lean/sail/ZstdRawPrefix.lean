@@ -63,11 +63,11 @@ theorem rawPrefix {base : Nat} (small : declared ≤ 131072) (source : base ≠ 
   rw [rawBody, (sizeField.shape small).result small source (by rw [RunForm.rawLength]; omega),
     RunForm.rawLength]
 
-theorem zstdRawPrefixReject (entry : Ready s v (ptr 8531)) (ram : Covers s m domain)
+theorem zstdRawPrefixReject (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : DirectEntry domain v)
     (source : Source domain v m (rawBody declared f xs)) (small : declared ≤ 131072)
     (bad : declared ≠ v 14 ∨ declared < f.width+xs.length+1) :
-    Link.ThroughFills text domain (fun back => ∃ w r, Arguments v w 8531 ∧
+    Link.ThroughFills text domain (fun back => ∃ w r, Arguments v w 6551 ∧
       Preserved v r ∧ r 10 = 0 ∧
       Link.AtPC text domain back 143 pc r (parsed v w m (rawBody declared f xs))) s := by
   apply zstdMismatch entry ram link h source
@@ -77,10 +77,10 @@ theorem zstdRawPrefixReject (entry : Ready s v (ptr 8531)) (ram : Covers s m dom
   rw [rawPrefix small null]
   split <;> omega
 
-theorem zstdRawExact (entry : Ready s v (ptr 8531)) (ram : Covers s m domain)
+theorem zstdRawExact (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : DirectEntry domain v)
     (source : Source domain v m (rawBody xs.length f xs)) (size : xs.length = v 14) :
-    Link.ThroughFills text domain (fun back => ∃ w r, Arguments v w 8531 ∧
+    Link.ThroughFills text domain (fun back => ∃ w r, Arguments v w 6551 ∧
       Preserved v r ∧ r 10 = 0 ∧
       Link.AtPC text domain back 143 pc r (parsed v w m (rawBody xs.length f xs))) s :=
   zstdRawPrefixReject entry ram link h source (size.symm ▸ h.small) (.inr (by omega))

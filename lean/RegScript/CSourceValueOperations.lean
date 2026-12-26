@@ -73,26 +73,4 @@ theorem packed_eq (xs : Bytes) : packed xs = !(xs.all (· == 0)) := by
     rw [ih]
 
 
-def truth : Bytes → Bool
-  | [] => false
-  | x :: xs => (x != 0 && (!xs.isEmpty || x != PolicyTruth.sign)) || truth xs
-
-private theorem truth_snoc (pre : Bytes) (last : UInt8) : truth (pre ++ [last]) =
-    (!pre.all (· == 0) || CPolicyScalar.truthByte last true) := by
-  induction pre with
-  | nil => simp [truth, PolicyTruth.mask, CPolicyScalar.truthByte]
-  | cons x pre ih =>
-    have nonempty : (pre ++ [last]).isEmpty = false := by cases pre <;> rfl
-    simp [truth, ih, nonempty, Bool.or_assoc, bne]
-
-theorem truth_eq (v : Bytes) : truth v = scriptTruthy v := by
-  cases rv : v.reverse with
-  | nil =>
-    have eq : v = [] := by simpa using congrArg List.reverse rv
-    subst v
-    rfl
-  | cons b rest =>
-    have eq : v = rest.reverse ++ [b] := by simpa using congrArg List.reverse rv
-    rw [eq, truth_snoc, CPolicyScalar.truth_snoc]
-
 end RegScript.CSource.TruthValue

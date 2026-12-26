@@ -26,7 +26,9 @@ private theorem expense (x y : Bytes) (st : State) (empty : st.code=[]) :
 
 private def readOther (ord : Option Nat) : Op Bytes := do
   let sel ← codeByte
-  if sel=255 then takeCode (← codeByte).toNat
+  if sel=255 then
+    let n ← codeByte
+    if n.toNat < 127 then failure else takeCode n.toNat
   else if sel.toNat ≥ 128 then takeCode (sel.toNat - 128)
   else ReleaseMachine.source ord sel
 
@@ -49,7 +51,8 @@ private theorem readOther_eq (r : Right) (st : State) (code : st.code=r.wire) (o
       have high : (128 + n.toNat).toUInt8.toNat ≥ 128 := by omega
       simp only [readOther,Right.read,codeByte,code,bind,StateT.bind,takeCode,ne,if_false,high,if_true,size,take,
         pure,Option.bind_some]
-    · simp [readOther,Right.read,codeByte,code,bind,StateT.bind,takeCode,take]
+    · rename_i long
+      simp [readOther,Right.read,codeByte,code,bind,StateT.bind,takeCode,take,long]
 
 /-- Consume the two wire operands and charge once for the longer value.
 A scalar right operand can make its own charged bank read. -/
@@ -73,7 +76,12 @@ theorem sourceFrame (host : ReleaseMachine.Host) (os : List Nat) (off : Nat) (h 
     funext a
     apply congrArg (fun post => codeByte >>= post)
     funext sel
-    by_cases literal : sel=255 <;> by_cases high : 128 ≤ sel.toNat <;> simp [literal,high,bind_assoc]
+    by_cases literal : sel=255
+    · simp only [literal,if_true,bind_assoc]
+      apply congrArg (fun post => codeByte >>= post)
+      funext n
+      split <;> rfl
+    by_cases high : 128 ≤ sel.toNat <;> simp [literal,high]
   rw [ordinary,opcode,definition]
   change FramedPolicy.finish (((ReleaseMachine.source ord dst start).bind (fun a =>
     (readOther ord a.2).bind (fun b => ((do debit (VM.units (max a.1.length b.1.length)); guard (a.1==b.1) : Op Unit) b.2)))))=_

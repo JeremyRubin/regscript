@@ -30,7 +30,7 @@ theorem standalone (k : Nat) {r : Registers} (out : r 14 < 2^64) :
     exact Nat.mod_eq_of_lt out]
   dsimp only
   rw [show auipc (address 3) 0 = address 3 by decide +kernel]
-  change dispatch 11293 (jalrTarget (address 3) 704) (standaloneArgs r) (execute rv code k) = _
+  change dispatch 9313 (jalrTarget (address 3) 704) (standaloneArgs r) (execute rv code k) = _
   rw [show jalrTarget (address 3) 704 = address inputBase by decide +kernel,
     dispatch, if_neg (by decide), if_pos (by decide)]
   rfl
@@ -46,17 +46,17 @@ private theorem clear (a : Alu) (r : Registers) (k : Nat) :
 
 private theorem resetError (a : Alu) (r : Registers) (k : Nat) :
     execute a code (k+4) (inputBase+6) r =
-      if r 10 = 0 then execute a code (k+3) (inputBase+47) r else
+      if r 10 = 0 then execute a code (k+3) (inputBase+100) r else
       let s := put r 17 (a.plus (r 10) 2047)
-      .write 4 (a.plus (s 17) 2001) (a.low 0) <|
-        if r 11 = 0 then execute a code k (inputBase+47) s else execute a code k (inputBase+10) s := by rfl
+      .write 4 (a.plus (s 17) 1021) (a.low 0) <|
+        if r 11 = 0 then execute a code k (inputBase+100) s else execute a code k (inputBase+10) s := by rfl
 
 private def pointerGate (a : Alu) (k : Nat) (s : Registers) : Trace :=
-  if s 5 < s 6 then execute a code (k+3) (inputBase+48) s else
-  if s 12 = 0 then execute a code (k+2) (inputBase+48) s else
+  if s 5 < s 6 then execute a code (k+3) (inputBase+101) s else
+  if s 12 = 0 then execute a code (k+2) (inputBase+101) s else
   .read 8 (a.plus (s 11) 24) fun auth =>
     let t := put s 28 auth
-    if auth = 0 then execute a code k (inputBase+48) t else execute a code k (inputBase+17) t
+    if auth = 0 then execute a code k (inputBase+101) t else execute a code k (inputBase+17) t
 
 private theorem checkPointers (a : Alu) (r : Registers) (k : Nat) :
     execute a code (k+7) (inputBase+10) r =
@@ -65,11 +65,11 @@ private theorem checkPointers (a : Alu) (r : Registers) (k : Nat) :
       pointerGate a k s := by rfl
 
 private theorem fail (a : Alu) (r : Registers) (k : Nat) :
-    execute a code (k+1) (inputBase+47) r =
-      execute a code k (inputBase+48) (put r 17 (a.plus 0 0)) := by rfl
+    execute a code (k+1) (inputBase+100) r =
+      execute a code k (inputBase+101) (put r 17 (a.plus 0 0)) := by rfl
 
 private theorem finish (a : Alu) (r : Registers) (k : Nat) :
-    execute a code (k+2) (inputBase+48) r =
+    execute a code (k+2) (inputBase+101) r =
       dispatch code.length (jalrTarget (r 1) 0) (put r 10 (a.plus (r 17) 0))
         (execute a code k) := by rfl
 
@@ -83,7 +83,7 @@ def clearReceipt (m : RAM) (p : Nat) : RAM :=
   storeLE m 4 (p+12) 0
 
 def resetWorkspace (m : RAM) (w : Nat) : RAM :=
-  if w = 0 then m else storeLE m 4 (w+4048) 0
+  if w = 0 then m else storeLE m 4 (w+3068) 0
 
 def initial (m : RAM) (r : Registers) : RAM :=
   resetWorkspace (clearReceipt m (r 16)) (r 10)
@@ -116,7 +116,7 @@ def Gate (drive : Trace → RAM → Trace × RAM) (r : Registers) (m : RAM) (k :
   (¬ invalid r m ∧ ∃ n, k ≤ n ∧ out = drive (execute rv code n (inputBase+17) (checkedArgs r m)) m)
 
 structure Inputs (r : Registers) : Prop where
-  workspace : r 10 + 4052 ≤ 2^64
+  workspace : r 10 + 3072 ≤ 2^64
   verifier : r 11 + 32 ≤ 2^64
   count : r 13 < 2^64
   receipt : r 16 + 20 ≤ 2^64
@@ -147,7 +147,7 @@ omit access in
 private theorem reject {s : Registers} (m : RAM) (k n : Nat)
     (enough : k ≤ n) (keep : Preserved r s)
     (zero : s 17 = 0) (bad : invalid r m) :
-    Shared drive r m k (drive (execute rv code (n+2) (inputBase+48) s) m) := by
+    Shared drive r m k (drive (execute rv code (n+2) (inputBase+101) s) m) := by
   rw [finish, zero, keep 1 rfl]
   exact Or.inl ⟨bad, _, n, keep.trans (.put_reg _ 10 (rv.plus 0 0) rfl), rfl, enough, rfl⟩
 
@@ -220,18 +220,18 @@ private theorem workspace (m : RAM) (k : Nat) (h : Inputs r) :
   · rw [if_pos w, if_pos w, fail]
     exact reject m k (k+9) (by omega) (.put_reg _ 17 (rv.plus 0 0) rfl) rfl (Or.inl w)
   rw [if_neg w, if_neg w, access.store]
-  have addr : rv.plus (rv.plus (r 10) 2047) 2001 = r 10+4048 := by
-    change ((r 10 + 2047) % 2^64 + 2001) % 2^64 = _
+  have addr : rv.plus (rv.plus (r 10) 2047) 1021 = r 10+3068 := by
+    change ((r 10 + 2047) % 2^64 + 1021) % 2^64 = _
     have := h.workspace
     omega
   rw [show (put r 17 (rv.plus (r 10) 2047)) 17 = rv.plus (r 10) 2047 by rfl, addr]
   split
   · rename_i noHost
     rw [fail]
-    exact reject (storeLE m 4 (r 10+4048) 0) k (k+6) (by omega)
+    exact reject (storeLE m 4 (r 10+3068) 0) k (k+6) (by omega)
       ((Preserved.put_reg _ 17 (rv.plus (r 10) 2047) rfl).trans
       (.put_reg _ 17 (rv.plus 0 0) rfl)) rfl (Or.inr (Or.inl noHost))
-  · exact pointers access (storeLE m 4 (r 10+4048) 0) k h w (by assumption)
+  · exact pointers access (storeLE m 4 (r 10+3068) 0) k h w (by assumption)
 
 /-- Every initial pointer and item-count check up to the first witness
 load. Invalid arguments return to the caller with the initialized RAM.

@@ -84,8 +84,8 @@ private def ifs : Expr → Bool
   | _ => false
 
 private def size : Expr → Option (Nat → Nat → Nat)
-  | .load (.var "yes_size" "uint64_t") => some fun yes _ => yes
-  | .load (.var "no_size" "uint64_t") => some fun _ no => no
+  | .load (.var "yes" "uint64_t") => some fun yes _ => yes
+  | .load (.var "no" "uint64_t") => some fun _ no => no
   | _ => none
 
 private def enterBranch : Expr → Option (Expr × Expr)
@@ -99,13 +99,14 @@ private def enterBranch : Expr → Option (Expr × Expr)
 
 def decodeBranch : Stmt → Option BranchPlan
   | .block [.declare [⟨"selector","uint8_t",none,none,false⟩],
-      .declare [⟨"yes_size","uint64_t",none,none,false⟩,⟨"no_size","uint64_t",none,none,false⟩],
-      check,enter,depth] => do
-    let (full,x,y,z) ← checks check
+      .declare [⟨"yes","uint64_t",none,none,false⟩,⟨"no","uint64_t",none,none,false⟩],
+      check,depth,.ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))] => do
+    let .op "||" "int" (.op "||" "int" (.op "||" "int" (.op "||" "int" full x) y) z) enter ←
+      HeaderOutcome.reject check | none
     guard (readFailed "rs_byte" "uint8_t" "selector" x &&
-      readFailed "rs_compact" "uint64_t" "yes_size" y &&
-      readFailed "rs_compact" "uint64_t" "no_size" z && increment "depth" depth)
-    let (a,b) ← enterBranch (← HeaderOutcome.reject enter)
+      readFailed "rs_compact" "uint64_t" "yes" y &&
+      readFailed "rs_compact" "uint64_t" "no" z && increment "depth" depth)
+    let (a,b) ← enterBranch enter
     return ⟨← threshold ifs "MAX_IF" RoutineDepth.conditionalLimit full,← size a,← size b⟩
   | _ => none
 

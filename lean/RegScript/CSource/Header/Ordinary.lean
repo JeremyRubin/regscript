@@ -12,50 +12,32 @@ structure Handler where
   scanResult : Status → Status
   arguments : Nat → Nat → Nat × Nat
 
-private def checkScan (name : String) (arg : Expr → Bool) : Expr → Bool
-  | .call "Outcome" (.convert .function "Outcome (*)(Reader *, unsigned int)"
-      (.fn target "Outcome (Reader *, unsigned int)")) [r,x] =>
-    target == name && reader r && arg x
-  | _ => false
-
-private def handler (name : String) (arg : Expr → Bool) : Expr → Option (Nat → Nat → Nat × Nat)
-  | .unary "!" "int" (.call "_Bool"
+private def arguments (name : String) (arg : Expr → Bool) (exec : Stmt) :
+    Option (Nat → Nat → Nat × Nat) := do
+  let (.convert .integral "int" (.call "_Bool"
       (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int, unsigned int)"
-        (.fn target "_Bool (Machine *, Reader *, unsigned int, unsigned int)")) [m,r,a,b]) => do
-    guard (target == name && machine m && reader r)
-    parameters arg a b
-  | _ => none
-
-private def compareStatus (operand : Expr → Bool) : Expr → Option (Status → Bool)
-  | .op op "int" (.convert .integral "unsigned int" x) (.convert .integral "unsigned int" y) => do
-    guard (operand x)
-    let target ← HeaderOutcome.status y
-    match op with
-    | "==" => return fun s => decide (s = target)
-    | "!=" => return fun s => decide (s ≠ target)
-    | _ => none
-  | _ => none
+        (.fn target "_Bool (Machine *, Reader *, unsigned int, unsigned int)")) [m,r,a,b]),result) ←
+      HeaderOutcome.decision exec | none
+  let validReader := if name == "rs_base_op" then reader r else
+      match r with | .load (.param "r" "Reader *") => true | _ => false
+  guard (target == name && machine m && validReader &&
+    decide (result true = .complete) && decide (result false = .invalid))
+  parameters arg a b
 
 def decodeBase : Stmt → Option Handler
-  | .branch flag (.block [check]) exec => do
+  | .branch (.unary "!" "int" flag) exec .absent => do
     guard (scan flag)
-    let bad ← compareStatus (checkScan "scan_base" (word "op")) (← HeaderOutcome.reject check)
-    let args ← handler "rs_base_op" (word "op") (← HeaderOutcome.reject exec)
-    return ⟨fun s => if bad s then .invalid else .complete,args⟩
+    return ⟨id,← arguments "rs_base_op" (word "op") exec⟩
   | _ => none
 
-private def localStatus : Expr → Bool
-  | .load (.var "status" "Outcome") => true
-  | _ => false
-
 def decodePolicy (kindRead arm : Stmt) : Option Handler := do
-  guard (readFailed "rs_byte" "uint8_t" "kind" (← HeaderOutcome.reject kindRead))
-  let .branch flag (.block [.declare [⟨"status","Outcome",some call,none,false⟩],
-      .branch cmp (.ret status) .absent]) exec := arm | none
-  guard (scan flag && checkScan "scan_policy" kindArg call && localStatus status)
-  let early ← compareStatus localStatus cmp
-  let args ← handler "rs_policy_op" kindArg (← HeaderOutcome.reject exec)
-  return ⟨fun s => if early s then s else .complete,args⟩
+  let .unary "!" "int" (.call "_Bool" (.convert .function _ (.fn "rs_byte" _))
+      [.load (.param "r" "Reader *"),.unary "&" "uint8_t *" (.var "kind" "uint8_t")]) ←
+    HeaderOutcome.reject kindRead | none
+  let .block [.branch flag (.ret (.call "Outcome" (.convert .function _ (.fn "scan_policy" _))
+      [.load (.param "r" "Reader *"),k])) .absent, exec] := arm | none
+  guard (scan flag && kindArg k)
+  return ⟨id,← arguments "rs_policy_op" kindArg exec⟩
 
 open HeaderArms (arms)
 
@@ -68,10 +50,8 @@ def policy := (decodePolicy arms.kind arms.policy).get policy_decoded
 theorem base_args (op dst : Nat) : base.arguments op dst = (op,dst) := by rfl
 theorem policy_args (kind dst : Nat) : policy.arguments kind dst = (kind,dst) := by rfl
 
-/-- Only a policy scan can pass a success marker through this part of
-the header. A non-complete base scan always invalidates the program. -/
 theorem base_result (s : Status) :
-    base.scanResult s = if s = .complete then .complete else .invalid := by cases s <;> rfl
+    base.scanResult s = s := by rfl
 
 theorem policy_result (s : Status) : policy.scanResult s = s := by cases s <;> rfl
 

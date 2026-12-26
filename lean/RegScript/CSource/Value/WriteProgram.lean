@@ -13,7 +13,7 @@ set_option maxHeartbeats 2000000
 theorem programs :
     Clang.read Value.importedWriteUint = Dispatch.lookup "write_uint" ∧
     Clang.read Hash.importedPutBe = Dispatch.lookup "put_be" :=
-  ⟨Release.value_read _ (List.getElem_mem (l := Release.value) (n := 3) (by decide)),
+  ⟨Release.value_read _ (List.getElem_mem (l := Release.value) (n := 2) (by decide)),
    Release.hash_read _ (List.getElem_mem (l := Release.hash) (n := 4) (by decide))⟩
 
 theorem put_be (w : Nat) (v : UInt64) (buf : Bytes) (enough : w ≤ buf.length) :

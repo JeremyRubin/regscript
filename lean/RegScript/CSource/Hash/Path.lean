@@ -38,7 +38,7 @@ private def put : Tree → Bool
 parts, then copy just the requested bytes into the next input node. -/
 private def finish (addr call save install : Tree) : Option Nat := do
   guard (put addr)
-  let n ← digest sha256 parts (array "out" 32) (← DirectoryLoop.reject call)
+  let n ← digest parts (array "out" 32) (← DirectoryLoop.reject call)
   let .node "ImplicitCastExpr IntegralCast:unsigned long" [k] ←
     copy (array "current" 32) (array "out" 32) save | none
   let (dst,len) ← assignSpan (array "current" 32) install

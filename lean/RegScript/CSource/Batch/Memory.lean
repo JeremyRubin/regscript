@@ -5,11 +5,11 @@ namespace RegScript.CSource.BatchCursor
 open CellWrite (Pointer)
 open BankMemmove (Memory)
 
-/-- Workspace order[] has a dedicated block, disjoint from resident
+/-- Workspace ages[] has a dedicated block, disjoint from resident
 payloads (0), allocated banks (1) and temporary spans (2). -/
 def ageOrigin : Pointer := ⟨3,0⟩
 
-/-- Both byte orders implement memcpy to/from the same native uint32_t. -/
+/-- Both byte orders represent an age as a native uint32_t. -/
 inductive Order where
   | little | big
 

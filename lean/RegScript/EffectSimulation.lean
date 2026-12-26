@@ -49,16 +49,9 @@ theorem arithmetic {view : σ → τ} {p : Effects σ} {q : Effects τ}
     (r : Words view p q) (op : UInt8) (dst : Nat) :
     Refines view (ReleaseWords.arithmetic p op dst) (ReleaseWords.arithmetic q op dst) := by
   unfold ReleaseWords.arithmetic
-  by_cases mul : op = 0x20
-  · subst op
-    simp only [↓reduceIte,pure_bind]
-    exact bindStep _ r.byte fun _ => bindStep _ (require _ _) fun _ => bindStep _ (r.debit _) fun _ =>
-      bindStep _ (number r) fun _ => bindStep _ (number r) fun _ =>
-        bindStep _ (r.write _ _) fun _ => r.write _ _
-  · simp only [mul,↓reduceIte,pure_bind]
-    apply bindStep _ (number r); intro x
-    apply bindStep _ (number r); intro y
-    split <;> first | apply r.write | exact bindStep _ (r.write _ _) (fun _ => r.write _ _) | exact fail view
+  apply bindStep _ (number r); intro x
+  apply bindStep _ (number r); intro y
+  split <;> first | apply r.write | exact fail view
 
 theorem boundary {view : σ → τ} {p : Effects σ} {q : Effects τ}
     (r : Words view p q) (op : UInt8) (dst : Nat) :

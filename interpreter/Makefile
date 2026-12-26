@@ -69,7 +69,7 @@ $(BUILD)/packed_test: packed_test.c packed.h $(HEADERS) $(BUILD)/libregister_scr
 .PHONY: check-packed
 check-packed: $(BUILD)/packed_test $(CHECK_LIBRARY)
 	"$<"
-	$(PYTHON) -B packed_conformance.py "$(CHECK_LIBRARY)"
+	$(PYTHON) -B packed_conformance.py "$(CHECK_LIBRARY)" $(CONFORMANCE_FLAGS)
 
 check-workspace: $(BUILD)/workspace_test $(BUILD)/bank_allocation_test
 	"$(BUILD)/workspace_test"
@@ -87,6 +87,8 @@ check-curve-kernels: $(BUILD)/curve_kernel_test
 $(BUILD)/curve_equation: ../demo/curves/equation.c $(CURVE) $(CURVE_HEADERS) register_script.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $(filter %.c,$^) $$($(PKG_CONFIG) --cflags --libs $(CRYPTO)) -o "$@"
 
-check-native: $(CHECK_NATIVE_LIBRARY) check-workspace check-packed check-curve-kernels $(BUILD)/curve_equation
+check-native: $(CHECK_NATIVE_LIBRARY) check-workspace $(BUILD)/packed_test check-curve-kernels $(BUILD)/curve_equation
+	"$(BUILD)/packed_test"
+	$(PYTHON) -B packed_conformance.py "$<" --openssl --native-curve $(CONFORMANCE_FLAGS)
 	$(PYTHON) -B conformance.py "$<" --openssl --native-curve $(CONFORMANCE_FLAGS)
 	cd ../demo && $(PYTHON) -B -m curves.check_native_cases "$(abspath $(BUILD)/curve_equation)"

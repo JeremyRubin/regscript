@@ -53,23 +53,6 @@ theorem bounds_eq (abi : WordABI) (pc len yes no : Nat)
 
 theorem scan_first (abi : WordABI) : scan (code abi) = some true := by cases abi <;> rfl
 
-theorem condition_eq (abi : WordABI) (xs : List UInt8) :
-    condition (code abi) xs = match xs with | [] => some false | [1] => some true | _ => none := by
-  cases xs with
-  | nil => cases abi <;> rfl
-  | cons x rest =>
-    have nonempty : condition (code abi) (x::rest) = (do
-        let test := if (x::rest).length != 1 then some true else some (x.toNat != 1)
-        let invalid ← test
-        guard (!invalid)
-        return true) := by cases abi <;> rfl
-    rw [nonempty]
-    cases rest with
-    | nil =>
-      have one : x.toNat = 1 ↔ x = 1 := by rw [← UInt8.toNat_inj (a := x) (b := 1)]; rfl
-      by_cases h : x = 1 <;> simp [h,one,guard]
-    | cons => simp [guard]
-
 theorem packedCondition_eq (abi : WordABI) (selector : UInt8) (xs : List UInt8) :
     packedCondition (code abi) selector xs =
       if (decide (selector.toNat < 15) || decide (selector.toNat ≥ 64)) && xs.length != 8

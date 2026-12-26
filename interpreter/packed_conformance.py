@@ -1,10 +1,8 @@
 """Replay the packed BIP vectors against the native verifier and Python."""
 
 from contextlib import closing
-from pathlib import Path
-import sys
 
-from conformance import Differential
+from conformance import Differential, parse_args
 from fips205_adapter import generate_keypair, has_slh_dsa, sign
 from register_deque import deque_program
 from register_encoding import constant, digits, verify, verify_equal
@@ -75,7 +73,9 @@ def signed_examples(check):
 
 
 if __name__ == "__main__":
-    with closing(Differential(Path(sys.argv[1]), False, False)) as check:
+    args = parse_args(__doc__)
+    with closing(Differential(args.library, args.openssl, args.native_curve,
+                              args.prealloc, args.off_device)) as check:
         replay(check)
         digit_fields(check)
         signed_examples(check)

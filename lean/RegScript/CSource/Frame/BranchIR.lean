@@ -44,13 +44,13 @@ def read : Program → Option Code
       second,.declare [⟨"resume","uint32_t",some stop,none,false⟩],
       .declare [⟨"enter_true","_Bool",some initial,none,false⟩],
       .branch (.unary "!" "int" (.load (.param "scan" "_Bool")))
-        (.block [.declare [⟨"condition","RsSpan",none,none,false⟩],call,cond]) .absent,
+        (.block [.declare [⟨"condition","RsSpan",none,none,false⟩],call,width,zero,loop]) .absent,
       .eval (.op "=" "Frame" (.unary "*" "Frame" (.load (.param "f" "Frame *"))) saved),
       move,.eval (.op "=" "size_t"
         (.dot "len" "size_t" (.arrow "bytes" "RsSpan" (.load (.param "r" "Reader *")))) limit),
       .ret (.convert .truth "_Bool" (.num 1 "int"))]⟩ => do
     guard (source (← rejecting call))
-    return ⟨← rejecting first,mid,← rejecting second,stop,initial,cond,saved,move,limit⟩
+    return ⟨← rejecting first,mid,← rejecting second,stop,initial,.block [width,zero,loop],saved,move,limit⟩
   | _ => none
 
 private def pos : Expr → Bool
@@ -124,17 +124,6 @@ private def bad (xs : List UInt8) : Expr → Option Bool
         (.num idx "int")))) (.num n "int") => return (← xs[idx]?).toNat != n
   | _ => none
 
-def condition (code : Code) (xs : List UInt8) : Option Bool := do
-  let .branch (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
-      _ legacy := code.condition | none
-  let init ← bool code.initial
-  let .branch (.unary "!" "int" (.load (.dot "len" "size_t" (.var "condition" "RsSpan"))))
-    (.eval (.op "=" "_Bool" (.var "enter_true" "_Bool") empty)) check := legacy | none
-  if xs.isEmpty then bool empty
-  else
-    guard (!(← bad xs (← rejecting check)))
-    return init
-
 private def outside (i : Nat) : Expr → Option Bool
   | .op "||" "int"
       (.op "<" "int" (.convert .integral "int" (.load (.param "selector" "uint8_t"))) (.num lo "int"))
@@ -156,9 +145,8 @@ private def byteLoop (xs : List UInt8) : Stmt → Option Bool
   | _ => none
 
 def packedCondition (code : Code) (selector : UInt8) (xs : List UInt8) : Option Bool := do
-  let .branch (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
-      (.block [check,.eval (.op "=" "_Bool" (.var "enter_true" "_Bool") init),
-        .branch test loop .absent]) _ := code.condition | none
+  let .block [check,.eval (.op "=" "_Bool" (.var "enter_true" "_Bool") init),
+        .branch test loop .absent] := code.condition | none
   let .op "&&" "int" strict size ← rejecting check | none
   let needsWord ← outside selector.toNat strict
   let invalid ← bad xs size

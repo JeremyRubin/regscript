@@ -13,10 +13,6 @@ def importedScanBase := cTree! "verify.c" "scan_base" ["-D_FORTIFY_SOURCE=0"]
 
 theorem scan_base_source : importedScanBase = scanBase.tree false := rfl
 
-def importedRequiresZeroDestination := cTree! "verify.c" "requires_zero_destination" ["-D_FORTIFY_SOURCE=0"]
-
-theorem requires_zero_destination_source : importedRequiresZeroDestination = requiresZeroDestination.tree false := rfl
-
 theorem scan_policy_source :
     cTree! "verify.c" "scan_policy" ["-D_FORTIFY_SOURCE=0"] =
       scanPolicy.tree false := rfl

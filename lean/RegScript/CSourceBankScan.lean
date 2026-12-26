@@ -12,7 +12,7 @@ open RestrictedC.Verifier.Walk (scanDequeOp)
 
 theorem read_iff (t : Tree) : Clang.read t = Dispatch.lookup "scan_deque_op" ↔
     t = scanDequeOp.tree false :=
-  Dispatch.generator_iff (Walk.generated scanDequeOp ⟨8,by decide⟩ rfl) t
+  Dispatch.generator_iff (Walk.generated scanDequeOp ⟨7,by decide⟩ rfl) t
 
 theorem selected : (Dispatch.lookup "scan_deque_op").bind HeaderBankRead.decode = some rules := by
   rw [← (read_iff _).mpr rfl,HeaderBankRead.round_trip]

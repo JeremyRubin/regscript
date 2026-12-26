@@ -40,19 +40,19 @@ static inline bool rs_directory_ranges(Reader *r, DequeRoutine *defs, unsigned c
         if (!rs_uleb32(r, &field) || (!i && field < 16)) return false;
         defs[i].body.len = field / 16;
         defs[i].arity = field % 16;
-        defs[i].returns = 0;
+        defs[i].return_mask = 0;
         if (defs[i].arity == 15) {
             uint8_t ext;
             if (!rs_byte(r, &ext) || ext < 15) return false;
             defs[i].arity = ext % 16;
             int results = ext / 16;
-            if (results < 15) defs[i].returns = (1 << results) - 1;
+            if (results < 15) defs[i].return_mask = (1 << results) - 1;
             else {
                 uint8_t lo, hi;
                 if (!rs_byte(r, &lo) || !rs_byte(r, &hi)) return false;
                 int mask = lo + 256 * hi;
                 if (mask >= 32768 || (mask != 32767 && !(mask & (mask + 1)))) return false;
-                defs[i].returns = mask;
+                defs[i].return_mask = mask;
             }
         }
     }

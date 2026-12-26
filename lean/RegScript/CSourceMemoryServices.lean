@@ -92,8 +92,7 @@ def destination [Alternative m] {α : Type} (dst len : Nat)
     (push : Nat → Bool → m α) (store : dst < 15 → len ≤ 520 → m α) : m α :=
   writeCode.eval (cEnumValue! "RS_REGISTERS") (cEnumValue! "RS_VALUE_BYTES") dst len push store
 
-/-- rs_write_value sends destination fifteen through push with both flags
-false. In a declared frame the first branch of push always selects bank zero. -/
+/-- Destination fifteen pushes to bank zero without overwriting a full bank. -/
 def write (dst : Nat) (bs : Bytes) : Op Unit :=
   destination dst bs.length (fun id overwrite => push id overwrite bs)
     (fun _ _ => modify fun st => {st with registers := fun r => if r.val = dst then bs else st.registers r})

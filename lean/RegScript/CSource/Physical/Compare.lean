@@ -44,8 +44,9 @@ private def selected (ord : Option Nat) (sel : UInt8) :
 
 def right (ord : Option Nat) : ReleaseMachine.Op Bytes := do
   let sel ← ReleaseMachine.codeByte
-  if sel = VerifyEqual.program.marker then
-    ReleaseMachine.takeCode (← ReleaseMachine.codeByte).toNat
+  if sel = 255 then
+    let n ← ReleaseMachine.codeByte
+    if n.toNat < 127 then failure else ReleaseMachine.takeCode n.toNat
   else if sel.toNat ≥ 128 then ReleaseMachine.takeCode (sel.toNat - 128)
   else ReleaseMachine.source ord sel
 
@@ -56,9 +57,19 @@ def readRight (ord : Option Nat) :
   unfold right
   apply beforeByte
   intro sel
-  by_cases immediate : sel = VerifyEqual.program.marker
+  by_cases immediate : sel = 255
   · rw [if_pos immediate]
-    exact beforeByte fun n => inlineBytes n.toNat (by have := n.toNat_lt; omega)
+    apply beforeByte
+    intro n
+    by_cases short : n.toNat < 127
+    · rw [if_pos short]
+      refine ⟨failAction, ?_, ?_⟩
+      · intro m v t hit
+        cases hit
+      · intro m t v hit
+        cases hit
+    · rw [if_neg short]
+      exact inlineBytes n.toNat (by have := n.toNat_lt; omega)
   · rw [if_neg immediate]
     by_cases high : sel.toNat ≥ 128
     · rw [if_pos high]
@@ -84,8 +95,9 @@ theorem operation_eq (ord : Option Nat) (dst : Nat) :
   simp only [bind_assoc]
   apply bind_same; intro a
   apply bind_same; intro sel
-  by_cases escape : sel = VerifyEqual.program.marker <;> by_cases high : sel.toNat ≥ 128 <;>
+  by_cases escape : sel = 255 <;> by_cases high : sel.toNat ≥ 128 <;>
     simp only [escape,high,if_true,if_false,bind_assoc]
+  all_goals apply bind_same; intro n; split <;> rfl
 
 def run (ord : Option Nat) (dst : Nat) : Action ctx (operation ord dst) := by
   unfold operation

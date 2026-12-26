@@ -3,14 +3,12 @@ import RegScript.Verifier.Source.Walk
 
 namespace RegScript.CSource.HeaderArms
 open RestrictedC.Verifier (Expr Stmt Program)
-open RestrictedC.Verifier.Walk (importedWalkHeader)
+open RestrictedC.Verifier.Walk
 
 set_option maxRecDepth 16384
 set_option maxHeartbeats 4000000
 
 structure Arms where
-  readerDecl : Stmt
-  fetch : Stmt
   split : Stmt
   early : Stmt
   charge : Stmt
@@ -19,49 +17,54 @@ structure Arms where
   repeatBody : Stmt
   policyTest : Expr
   kind : Stmt
-  zero : Stmt
-  ifTest : Expr
   branch : Stmt
   policy : Stmt
   base : Stmt
+deriving Lean.ToExpr
 
-/-- The dispatch and control projections check the tests and surrounding
-statements. Keep all bodies in the same order as the typed branches. -/
-def extract : Program → Option Arms
-  | ⟨"walk_header","Outcome","static inline ",[⟨"m","Machine *",none,none,false⟩,
-        ⟨"scan","_Bool",none,none,false⟩,
-        ⟨"s","WalkState *",none,none,false⟩],
-      .block [readerDecl,fetch,split,early,charge,
-        .branch (.op "&&" "int" (.load (.arrow "deques" "Deques *" (.load (.param "m" "Machine *"))))
-          (.op "!=" "int" (.convert .integral "int" (.load (.var "header" "uint8_t"))) (.num sharedRepeat "int")))
+/-- The outer walker handles REPEAT. The instruction, control and policy
+readers contribute the remaining tests and bodies in dispatch order. -/
+def extract (header instruction control policy : Option Program) : Option Arms := do
+  let p ← header
+  let .block [_,_,charge,
+        .branch (.op "!=" "int" (.convert .integral "int" (.load (.var "header" "uint8_t"))) (.num sharedRepeat "int"))
           (.ret (.call "Outcome" (.convert .function "Outcome (*)(Machine *, WalkState *, uint8_t, _Bool)"
             (.fn "packed_instruction" "Outcome (Machine *, WalkState *, uint8_t, _Bool)"))
             [.load (.param "m" "Machine *"),.load (.param "s" "WalkState *"),
              .load (.var "header" "uint8_t"),.load (.param "scan" "_Bool")])) .absent,
-        .branch repeatTest repeatBody (.branch policyTest
-          (.block [.declare [⟨"kind","uint8_t",none,none,false⟩],kind,
-            zero,.branch ifTest branch policy]) base),
-        .ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))]⟩ =>
-    some {readerDecl,fetch,split,early,charge,sharedRepeat,repeatTest,repeatBody,policyTest,
-          kind,zero,ifTest,branch,policy,base}
-  | _ => none
+        decl,check,fee,enter,depth,loops,
+        .ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))] := p.body | none
+  let inst ← instruction
+  let .block [_,split,early,_,.branch repeatTest _ .absent,
+        .branch policyTest _ .absent,base,_,_,_] := inst.body | none
+  let ctrl ← control
+  let .block [_,.branch (.op "==" _ (.load (.param "header" _)) (.convert .integral _ (.num 83 _)))
+        branch .absent,_,_,_,_,_,_] := ctrl.body | none
+  let pol ← policy
+  let .block [_,kind,_,_,_,_,test,exec] := pol.body | none
+  return ⟨split,early,charge,sharedRepeat,repeatTest,.block [decl,check,fee,enter,depth,loops],
+          policyTest,kind,branch,.block [test,exec],base⟩
 
 /-- Reuse the kernel-checked parse across the dispatch projections. -/
-private def body : Option Program := by
+private def parsed : Option Arms := by
   run_tac do
     let goal ← Lean.Elab.Tactic.getMainGoal
-    goal.assign (Lean.toExpr (Clang.read importedWalkHeader))
+    goal.assign (Lean.toExpr (extract (Clang.read importedWalkHeader)
+      (Clang.read importedPackedInstruction) (Clang.read importedPackedControl)
+      (Clang.read importedPackedPolicy)))
 
-private theorem parsed : Clang.read importedWalkHeader = body := by rfl
+def arms := parsed.get (by rfl)
 
-def arms := (body.bind extract).get (by rfl)
+theorem imported : extract (Clang.read importedWalkHeader) (Clang.read importedPackedInstruction)
+    (Clang.read importedPackedControl) (Clang.read importedPackedPolicy) = some arms := by rfl
 
 /-- Only REPEAT shares the base control path in a packed leaf. -/
 theorem shared_repeat : arms.sharedRepeat = 0x50 := by rfl
 
-theorem round_trip :
-    (Clang.read (RestrictedC.Verifier.Walk.walkHeader.tree false)).bind extract = some arms := by
-  rw [← RestrictedC.Verifier.Walk.walk_header_source,parsed]
-  exact (Option.some_get _).symm
+theorem round_trip : extract (Clang.read (walkHeader.tree false))
+    (Clang.read (packedInstruction.tree false)) (Clang.read (packedControl.tree false))
+    (Clang.read (packedPolicy.tree false)) = some arms := by
+  rw [← walk_header_source,← packed_instruction_source,← packed_control_source,
+    ← packed_policy_source,imported]
 
 end RegScript.CSource.HeaderArms

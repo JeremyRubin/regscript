@@ -13,7 +13,7 @@ typedef struct {
 
 static bool cell_hash(Machine *m, RsSpan value, uint8_t hash[32])
 {
-    if (m->v->digest && m->v->digest(m->v->user, RS_SHA256, &value, 1, hash)) return true;
+    if (m->v->digest && m->v->digest(m->v->user, &value, 1, hash)) return true;
     m->w->error = RS_WORKSPACE_BACKEND;
     return false;
 }

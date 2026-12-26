@@ -19,7 +19,7 @@ private theorem routes : ∀ j : Fin 256, let k := j.val.toUInt8
     ReleaseProduct.handles k=true →
     (k.toNat<64 ∨ 166<k.toNat) ∧ ¬WalkArithmetic.handles k.toNat ∧
     ¬(44≤k.toNat ∧ k.toNat≤46) ∧ WalkOrdinary.decode k.toNat=none ∧
-    ¬(24≤k.toNat ∧ k.toNat≤26) ∧ k.toNat≠14 := by decide +kernel
+    ¬(24≤k.toNat ∧ k.toNat≤26) := by decide +kernel
 
 theorem productAtom (i : Input s extra) (regions : BorrowedRegions i) (ops : Handlers (M s extra))
     (defs : Bool) (call : Call (M s extra)) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
@@ -40,12 +40,10 @@ theorem productAtom (i : Input s extra) (regions : BorrowedRegions i) (ops : Han
     TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat kind) (by have := k.toNat_lt;omega)
   have path := routes ⟨k.toNat,k.toNat_lt⟩ (by simpa using selected)
   simp only [UInt8.ofNat_toNat] at path
-  obtain ⟨code,arith,encoding,ordinary,stack,hash⟩ := path
+  obtain ⟨code,arith,encoding,ordinary,stack⟩ := path
   rw [TapeBytes.policy _ _ _ _ _ _ _ _ _ _ _ head kind family code]
   simp only [PresentedWalk.arms,if_neg arith,if_neg encoding,ordinary,if_neg stack,
-    PresentedExecution.handlers,WalkHashOps.plan,family]
-  erw [byte]
-  simp only [if_neg hash,WalkFields.plan,family]
+    PresentedExecution.handlers,WalkHashOps.plan,WalkFields.plan,family]
   erw [byte]
   have extent : w=1+ReleaseProduct.width k := by rw [width,List.length_cons,size,ReleaseProduct.width];omega
   simp only [UInt8.ofNat_toNat,other,selected,if_true,extent]

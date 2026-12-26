@@ -8,9 +8,6 @@ private def callBlocks : Expr :=
 private def callChain : Expr :=
   (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int)"
     (.fn "chain" "_Bool (Machine *, Reader *, unsigned int)"))
-private def callChainWork : Expr :=
-  (.convert .function "size_t (*)(size_t, size_t, unsigned int, unsigned int, unsigned int)"
-    (.fn "chain_work" "size_t (size_t, size_t, unsigned int, unsigned int, unsigned int)"))
 private def callDebit : Expr :=
   (.convert .function "_Bool (*)(Machine *, size_t)" (.fn "debit" "_Bool (Machine *, size_t)"))
 private def callDeclaredChainWork : Expr :=
@@ -20,8 +17,8 @@ private def callDeclaredPathWork : Expr :=
   (.convert .function "size_t (*)(size_t, unsigned int, unsigned int)"
     (.fn "declared_path_work" "size_t (size_t, unsigned int, unsigned int)"))
 private def callDigest : Expr :=
-  (.convert .function "_Bool (*)(Machine *, RsHash, const RsSpan *, size_t, uint8_t *)"
-    (.fn "digest" "_Bool (Machine *, RsHash, const RsSpan *, size_t, uint8_t *)"))
+  (.convert .function "_Bool (*)(Machine *, const RsSpan *, size_t, uint8_t *)"
+    (.fn "digest" "_Bool (Machine *, const RsSpan *, size_t, uint8_t *)"))
 private def callDigestChain : Expr :=
   (.convert .function "_Bool (*)(Machine *, RsSpan *, size_t, RsSpan, unsigned int, unsigned int, unsigned int, uint8_t *)"
     (.fn "digest_chain" "_Bool (Machine *, RsSpan *, size_t, RsSpan, unsigned int, unsigned int, unsigned int, uint8_t *)"))
@@ -37,9 +34,6 @@ private def callPath : Expr :=
 private def callPathBlocks : Expr :=
   (.convert .function "size_t (*)(size_t, unsigned int, unsigned int, unsigned int)"
     (.fn "path_blocks" "size_t (size_t, unsigned int, unsigned int, unsigned int)"))
-private def callPathWork : Expr :=
-  (.convert .function "size_t (*)(size_t, unsigned int, unsigned int)"
-    (.fn "path_work" "size_t (size_t, unsigned int, unsigned int)"))
 private def callPutBe : Expr :=
   (.convert .function "void (*)(uint8_t *, size_t, uint64_t)"
     (.fn "put_be" "void (uint8_t *, size_t, uint64_t)"))
@@ -66,8 +60,6 @@ private def callRsWriteValue : Expr :=
 private def callTotalLength : Expr :=
   (.convert .function "size_t (*)(const RsSpan *, size_t)"
     (.fn "total_length" "size_t (const RsSpan *, size_t)"))
-private def callUnits : Expr :=
-  (.convert .function "size_t (*)(size_t, size_t)" (.fn "units" "size_t (size_t, size_t)"))
 private def callVectorWork : Expr :=
   (.convert .function "size_t (*)(size_t, size_t)" (.fn "vector_work" "size_t (size_t, size_t)"))
 
@@ -94,13 +86,11 @@ def totalLength : Program := totalLengthHandler 0
 
 def digest : Program :=
   let m : Expr := (.param "m" "Machine *")
-  let algorithm : Expr := (.param "algorithm" "RsHash")
   let parts : Expr := (.param "parts" "const RsSpan *")
   let count : Expr := (.param "count" sz)
   let vOut : Expr := (.param "out" "uint8_t *")
   ⟨"digest", b, "static ", [
       (.named "m" "Machine *"),
-      (.named "algorithm" "RsHash"),
       (.named "parts" "const RsSpan *"),
       (.named "count" sz),
       (.named "out" "uint8_t *")],
@@ -109,24 +99,23 @@ def digest : Program :=
         (.ret
           (.convert .truth b
             (.op "&&" i
-              (.convert .unqual "_Bool (*)(void *, RsHash, const RsSpan *, size_t, uint8_t *)"
-                (.arrow "digest" "_Bool (*const)(void *, RsHash, const RsSpan *, size_t, uint8_t *)"
+              (.convert .unqual "_Bool (*)(void *, const RsSpan *, size_t, uint8_t *)"
+                (.arrow "digest" "_Bool (*const)(void *, const RsSpan *, size_t, uint8_t *)"
                   (.load (.arrow "v" "const RsVerifier *" (.load m)))))
               (.convert .integral i
                 (.call b
-                  (.convert .unqual "_Bool (*)(void *, RsHash, const RsSpan *, size_t, uint8_t *)"
-                    (.arrow "digest" "_Bool (*const)(void *, RsHash, const RsSpan *, size_t, uint8_t *)"
+                  (.convert .unqual "_Bool (*)(void *, const RsSpan *, size_t, uint8_t *)"
+                    (.arrow "digest" "_Bool (*const)(void *, const RsSpan *, size_t, uint8_t *)"
                       (.load (.arrow "v" "const RsVerifier *" (.load m)))))
                   [
                     (.convert .unqual "void *"
                       (.arrow "user" "void *const"
                         (.load (.arrow "v" "const RsVerifier *" (.load m))))),
-                    (.load algorithm),
                     (.load parts),
                     (.load count),
                     (.load vOut)])))))])⟩
 
-def hashVectorHandler (maxWidth maxBytes : Nat) : Program :=
+def hashVectorHandler (maxBytes : Nat) : Program :=
   let r : Expr := (.param "r" "Reader *")
   let width : Expr := (.var "width" w8)
   let m : Expr := (.param "m" "Machine *")
@@ -141,36 +130,18 @@ def hashVectorHandler (maxWidth maxBytes : Nat) : Program :=
         (.declare [(.named "width" w8), (.mk "out" "uint8_t[32]" none (some "32") false)]),
         (.declare [(.mk "parts" "RsSpan[64]" none (some "64") false)]),
         (.declare [(.named "count" sz)]),
-        (.branch (.load (.arrow "deques" "Deques *" (.load m)))
-          (.block [
-            .declare [.named "selectors" w8],
-            .branch (.op "||" i
-              (.unary "!" i (.call b
-                (.convert .function "_Bool (*)(Reader *, uint8_t *, uint8_t *)"
-                  (.fn "rs_hash_fields" "_Bool (Reader *, uint8_t *, uint8_t *)"))
-                [.load r, .unary "&" "uint8_t *" width, .unary "&" "uint8_t *" (.var "selectors" w8)]))
-              (.unary "!" i (.call b
-                (.convert .function "_Bool (*)(Machine *, Reader *, RsSpan *, size_t *, unsigned int)"
-                  (.fn "rs_segment_list" "_Bool (Machine *, Reader *, RsSpan *, size_t *, unsigned int)"))
-                [.load m, .load r, .convert .array "RsSpan *" parts, .unary "&" "size_t *" count,
-                 .convert .integral u (.load (.var "selectors" w8))])))
-              (.ret (.convert .truth b .no)) .absent])
-          (.branch
-            (.op "||" i
-              (.op "||" i
-                (.op "||" i
-                  (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" width)]))
-                  (.op "==" i (.convert .integral i (.load width)) (.num 0 i)))
-                (.op ">" i (.convert .integral i (.load width)) (.num maxWidth i)))
-              (.unary "!" i
-                (.call b callRsSegments
-                  [
-                    (.load m),
-                    (.load r),
-                    (.convert .array "RsSpan *" parts),
-                    (.unary "&" "size_t *" count)])))
-            (.ret (.convert .truth b .no))
-            .absent)),
+        .declare [.named "selectors" w8],
+        .branch (.op "||" i
+          (.unary "!" i (.call b
+            (.convert .function "_Bool (*)(Reader *, uint8_t *, uint8_t *)"
+              (.fn "rs_hash_fields" "_Bool (Reader *, uint8_t *, uint8_t *)"))
+            [.load r, .unary "&" "uint8_t *" width, .unary "&" "uint8_t *" (.var "selectors" w8)]))
+          (.unary "!" i (.call b
+            (.convert .function "_Bool (*)(Machine *, Reader *, RsSpan *, size_t *, unsigned int)"
+              (.fn "rs_segment_list" "_Bool (Machine *, Reader *, RsSpan *, size_t *, unsigned int)"))
+            [.load m, .load r, .convert .array "RsSpan *" parts, .unary "&" "size_t *" count,
+             .convert .integral u (.load (.var "selectors" w8))])))
+          (.ret (.convert .truth b .no)) .absent,
         (.declare
           [
             (.initialized "length" sz
@@ -187,7 +158,6 @@ def hashVectorHandler (maxWidth maxBytes : Nat) : Program :=
               (.call b callDigest
                 [
                   (.load m),
-                  (.convert .integral "RsHash" (.enumVal "RS_SHA256")),
                   (.convert .noop "const RsSpan *" (.convert .array "RsSpan *" parts)),
                   (.load count),
                   (.convert .array "uint8_t *" vOut)])))
@@ -210,7 +180,7 @@ def hashVectorHandler (maxWidth maxBytes : Nat) : Program :=
                       (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" vOut)),
                       (.convert .integral sz (.load width))])))]))])⟩
 
-def hashVector : Program := hashVectorHandler 32 1024
+def hashVector : Program := hashVectorHandler 1024
 
 def readIntegerHandler (limit : Nat) (seed : UInt64) (shift : Fin 64) : Program :=
   let data : Expr := (.param "data" "RsSpan")
@@ -323,7 +293,6 @@ def digestChainHandler (initial : UInt8) (firstState fromEnd appended nextState 
                   (.call b callDigest
                     [
                       (.load m),
-                      (.convert .integral "RsHash" (.enumVal "RS_SHA256")),
                       (.convert .noop "const RsSpan *" (.load parts)),
                       (.op "+" sz (.load count) (.convert .integral sz (.num appended i))),
                       (.convert .array "uint8_t *" next)]))
@@ -447,12 +416,8 @@ def chainHandler (spec : ChainSpec) : Program :=
         (.declare
           [
             (.initialized "work" sz
-              (.cond sz
-                (.load (.arrow "deques" "Deques *" (.load m)))
-                (.call sz callDeclaredChainWork
-                  [(.load vPrefix), (.load count), (.load width), (.load size), (.load rounds)])
-                (.call sz callChainWork
-                  [(.load vPrefix), (.load count), (.load width), (.load size), (.load rounds)])))]),
+              (.call sz callDeclaredChainWork
+                [(.load vPrefix), (.load count), (.load width), (.load size), (.load rounds)]))]),
         (.branch
           (.unary "!" i (.call b callDebit [(.load m), (.load work)]))
           (.ret (.convert .truth b .no))
@@ -664,10 +629,7 @@ def pathHandler (spec : PathSpec) : Program :=
         (.declare
           [
             (.initialized "work" sz
-              (.cond sz
-                (.load (.arrow "deques" "Deques *" (.load m)))
-                (.call sz callDeclaredPathWork [(.load preimage), (.load depth), (.load leaf)])
-                (.call sz callPathWork [(.load logicalBlocks), (.load depth), (.load leaf)])))]),
+              (.call sz callDeclaredPathWork [(.load preimage), (.load depth), (.load leaf)]))]),
         (.branch
           (.op "||" i
             (.op ">" i (.load preimage) (.convert .integral sz (.num spec.input.capacity i)))
@@ -721,7 +683,6 @@ def pathHandler (spec : PathSpec) : Program :=
                   (.call b callDigest
                     [
                       (.load m),
-                      (.convert .integral "RsHash" (.enumVal "RS_SHA256")),
                       (.convert .noop "const RsSpan *" (.convert .array "RsSpan *" parts)),
                       (.convert .integral sz (.num spec.leafCount i)),
                       (.convert .array "uint8_t *" vOut)]))
@@ -792,7 +753,6 @@ def pathHandler (spec : PathSpec) : Program :=
                   (.call b callDigest
                     [
                       (.load m),
-                      (.convert .integral "RsHash" (.enumVal "RS_SHA256")),
                       (.convert .noop "const RsSpan *" (.convert .array "RsSpan *" parts)),
                       (.convert .integral sz (.num spec.loop.count i)),
                       (.convert .array "uint8_t *" vOut)]))
@@ -852,154 +812,6 @@ def rsHashOp : Program :=
                 (.ret (.call b callChain [(.load m), (.load r), (.load dst)]))),
               (.fallback (.ret (.convert .truth b .no)))]))])⟩
 
-private def algorithm : HashAlgorithm → Expr
-  | .sha256 => .convert .integral "RsHash" (.enumVal "RS_SHA256")
-  | .sha1 => .convert .integral "RsHash" (.enumVal "RS_SHA1")
-  | .ripemd160 => .convert .integral "RsHash" (.enumVal "RS_RIPEMD160")
-
-private def policyLabel : PolicyHashSpec.Label → Expr
-  | .ripemd160 => .enumVal "P_RIPEMD160"
-  | .sha1 => .enumVal "P_SHA1"
-  | .hash256 => .enumVal "P_HASH256"
-  | .hash160 => .enumVal "P_HASH160"
-
-def policyHandler (spec : PolicyHashSpec) : Program :=
-  let kind : Expr := (.param "kind" u)
-  let first : Expr := (.var "first" "RsHash")
-  let last : Expr := (.var "last" "RsHash")
-  let value : Expr := (.param "value" "RsSpan")
-  let calls : Expr := (.var "calls" u)
-  let logicalBlocks : Expr := (.var "logical_blocks" sz)
-  let m : Expr := (.param "m" "Machine *")
-  let ripemdBlocks : Expr := (.var "ripemd_blocks" sz)
-  let inner : Expr := (.var "inner" "uint8_t[32]")
-  let vOut : Expr := (.var "out" "uint8_t[32]")
-  let dst : Expr := (.param "dst" u)
-  let arm (a : PolicyHashSpec.Arm) : List Stmt :=
-    let set := Expr.op "=" "RsHash" last (algorithm a.algorithm)
-    let assign := if a.both then Expr.op "=" "RsHash" first set else set
-    [.label (policyLabel a.label) (.eval assign), .stop]
-  ⟨"rs_policy_hash", b, "", [(.named "m" "Machine *"), (.named "kind" u), (.named "value" "RsSpan"), (.named "dst" u)],
-    (.block
-      [
-        (.declare
-          [
-            (.initialized "first" "RsHash" (algorithm spec.initial)),
-            (.named "last" "RsHash")]),
-        (.switch (.load kind)
-          (.block (spec.arms.flatMap arm ++ [.fallback (.ret (.convert .truth b .no))]))),
-        (.declare
-          [
-            (.initialized "calls" u
-              (.convert .integral u
-                (.cond i
-                  (.op "==" i
-                    (.convert .integral u (.load first))
-                    (.convert .integral u (.enumVal "RS_SHA256")))
-                  (.num spec.calls.1 i)
-                  (.num spec.calls.2 i))))]),
-        (.declare
-          [
-            (.initialized "logical_blocks" sz
-              (.op "-" sz
-                (.op "+" sz
-                  (.call sz callBlocks [(.load (.dot "len" sz value))])
-                  (.convert .integral sz (.load calls)))
-                (.convert .integral sz (.num spec.subtract i))))]),
-        (.declare
-          [
-            (.mk "out" "uint8_t[32]" none (some "32") false),
-            (.mk "inner" "uint8_t[32]" none (some "32") false)]),
-        (.declare
-          [
-            (.initialized "ripemd_blocks" sz
-              (.cond sz
-                (.op "==" i
-                  (.convert .integral u (.load first))
-                  (.convert .integral u (.enumVal "RS_RIPEMD160")))
-                (.load logicalBlocks)
-                (.convert .integral sz
-                  (.op "==" i
-                    (.convert .integral u (.load last))
-                    (.convert .integral u (.enumVal "RS_RIPEMD160"))))))]),
-        (.branch
-          (.unary "!" i
-            (.call b callDebit
-              [
-                (.load m),
-                (.op "+" sz
-                  (.op "+" sz (.convert .integral sz (.load calls)) (.load logicalBlocks))
-                  (.call sz callUnits [(.load ripemdBlocks), (.convert .integral sz (.num spec.divisor i))]))]))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.branch
-          (.op "==" i (.load calls) (.convert .integral u (.num spec.inner.1 i)))
-          (.block
-            [
-              (.branch
-                (.unary "!" i
-                  (.call b callDigest
-                    [
-                      (.load m),
-                      (.load first),
-                      (.convert .noop "const RsSpan *" (.unary "&" "RsSpan *" value)),
-                      (.convert .integral sz (.num 1 i)),
-                      (.convert .array "uint8_t *" inner)]))
-                (.ret (.convert .truth b .no))
-                .absent),
-              (.eval
-                (.op "=" "RsSpan" value
-                  (.load
-                    (.literal "RsSpan"
-                      (.init "RsSpan"
-                        [
-                          (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" inner)),
-                          (.convert .integral sz (.num spec.inner.2 i))])))))])
-          .absent),
-        (.branch
-          (.unary "!" i
-            (.call b callDigest
-              [
-                (.load m),
-                (.load last),
-                (.convert .noop "const RsSpan *" (.unary "&" "RsSpan *" value)),
-                (.convert .integral sz (.num 1 i)),
-                (.convert .array "uint8_t *" vOut)]))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.eval
-          (.update "+=" w32 u
-            (.dot "hash_calls" w32 (.arrow "result" "RsResult" (.load m)))
-            (.load calls))),
-        (.eval
-          (.update "+=" w32 w32
-            (.dot "hash_blocks" w32 (.arrow "result" "RsResult" (.load m)))
-            (.cast .integral w32 (.load logicalBlocks)))),
-        (.ret
-          (.call b callRsWriteValue
-            [
-              (.load m),
-              (.load dst),
-              (.load
-                (.literal "RsSpan"
-                  (.init "RsSpan"
-                    [
-                      (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" vOut)),
-                      (.convert .integral sz
-                        (.cond u
-                          (.op "==" i
-                            (.convert .integral u (.load last))
-                            (.convert .integral u (.enumVal "RS_SHA256")))
-                          (.num spec.output.1 u)
-                          (.num spec.output.2 u)))])))]))])⟩
-
-def rsPolicyHash : Program := policyHandler {
-  initial := .sha256
-  arms := [⟨.ripemd160,true,.ripemd160⟩,⟨.sha1,true,.sha1⟩,
-           ⟨.hash256,false,.sha256⟩,⟨.hash160,false,.ripemd160⟩]
-  calls := (2,1), subtract := 1, divisor := 4
-  inner := (2,32), output := (32,20) }
-
 def programs := [
   totalLength,
   digest,
@@ -1009,7 +821,6 @@ def programs := [
   digestChain,
   chain,
   path,
-  rsHashOp,
-  rsPolicyHash]
+  rsHashOp]
 
 end RegScript.RestrictedC.Verifier.Hash

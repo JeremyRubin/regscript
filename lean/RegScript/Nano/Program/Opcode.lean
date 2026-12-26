@@ -90,18 +90,19 @@ private theorem written (e : Effects σ) (dst high : Nat) (op : UInt8) (x y : UI
   rw [ValueALU.outcome_eq]
   split <;> first | rfl | (split <;> first | contradiction | rfl)
 
-def arithmetic (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
-  let high ← if op = 0x20 then do
-    let h ← e.codeByte
-    guard (h < 16)
-    e.debit 1
-    pure h.toNat
-  else pure 0
-  stage e op dst high
+/-- Only the four single-word operations use this dispatch. Packed
+products are decoded and metered by the product handler. -/
+abbrev arithmeticKind (k : Nat) := k=4 ∨ k=5 ∨ k=6 ∨ k=7
 
-theorem arithmetic_eq : @arithmetic σ = @ReleaseWords.arithmetic σ := by
-  funext e op dst
-  simp only [arithmetic,ReleaseWords.arithmetic,stage_eq,written]
-  split <;> rfl
+theorem arithmeticKind_iff (op : UInt8) :
+    arithmeticKind op.toNat ↔ op=4 ∨ op=5 ∨ op=6 ∨ op=7 := by
+  simp only [arithmeticKind,← UInt8.toNat_inj]
+  rfl
+
+theorem arithmetic_eq (e : Effects σ) (op : UInt8) (dst : Nat) (live : arithmeticKind op.toNat) :
+    stage e op dst 0 = ReleaseWords.arithmetic e op dst := by
+  have kinds := (arithmeticKind_iff op).mp live
+  rcases kinds with rfl | rfl | rfl | rfl <;>
+    simp only [ReleaseWords.arithmetic,stage_eq,written] <;> rfl
 
 end RegScript.NanoBase.Opcode
