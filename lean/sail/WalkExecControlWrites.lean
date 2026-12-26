@@ -25,8 +25,8 @@ variable {domain : Nat → Prop} {v w caller : Registers} {s : Cpu} {m a : RAM}
 variable {z : RAM} {f : Suspended} {next : Work} {number : UInt32}
 
 def ControlWrites (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-256 ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
-    (k < v 10+16 ∨ v 10+28 ≤ k) → (k < v 10+72 ∨ v 10+74 ≤ k) → a k = m k
+  ∀ k, (k < v 2-288 ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
+    (k < v 10+16 ∨ v 10+28 ≤ k) → (k < v 10+64 ∨ v 10+66 ≤ k) → a k = m k
 
 theorem ControlWrites.trans (later : ControlWrites v z a) (first : ControlWrites v a m) :
     ControlWrites v z m :=
@@ -67,7 +67,7 @@ theorem ControlWrites.state (same : ControlWrites v a m)
   have := entry.high
   have := entry.machine
   have data := state.driver.data
-  have pool : readLE a 8 (v 10+352) = poolBase v :=
+  have pool : readLE a 8 (v 10+344) = poolBase v :=
     (read_same _ _ (fun k lo hi => same k (by omega) (by omega) (by omega) (by omega))).trans data.pool
   have data' : DriverData domain v a (caller 11) program count := by
     obtain ⟨stack, machine⟩ := state.outside

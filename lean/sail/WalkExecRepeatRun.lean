@@ -35,7 +35,7 @@ theorem AtWalk.paid {b : UInt8}
       work calls cur fs)
     (headers : Headers text bytes addr start) (entry : DequeCaller domain v caller pc)
     (data : LiveFrames v m cur frames ids)
-    (head : cur.rest program = b::bs) (normal : Pending (poolBase v) b)
+    (head : cur.rest program = b::bs) (normal : Pending b)
     (funded : work.remaining.toNat ≠ 0) :
     ∃ w a, Instruction text domain s v w caller pc a site start owner program count addr bytes
       (Batch.unitCost work) (calls+1) (cur.afterId program) fs b bs ∧
@@ -69,14 +69,14 @@ theorem AtWalk.repeatStart
             AtWalk text domain s v caller pc a site start owner program count addr bytes
               (bodyCost work (VM.units x.width.toNat+1)) (calls+1) (cur.repeatBody x) fs ∧
             LiveFrames v a (cur.repeatBody x) (x.enter cur.len frames ids).frames (0::ids) ∧
-            readLE a 1 (v 10+73) = 1 := by
+            readLE a 1 (v 10+65) = 1 := by
   by_cases empty : work.remaining.toNat = 0
   · have size := walk.2.driver.unread
     rw [head, List.length_cons] at size
     rw [if_pos (.inl empty)]
     exact walk.depleted finish headers.cost entry (by omega) empty
   obtain ⟨w, a, step, writes, current⟩ :=
-    walk.paid headers entry data head (repeat_pending _) empty
+    walk.paid headers entry data head repeat_pending empty
   have parsed := step.repeatRead code finish entry current.shared (Suspended.rest_after head)
   dsimp only at parsed
   by_cases full : 4 ≤ ids.length

@@ -28,8 +28,8 @@ variable {j left pos width parent value : Nat} {b : RAM} {t : Cpu}
   {next : List Saved} {outer : List Nat}
 
 def EndWrites (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-256 ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
-    (k < v 10+72 ∨ v 10+74 ≤ k) → a k = m k
+  ∀ k, (k < v 2-288 ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
+    (k < v 10+64 ∨ v 10+66 ≤ k) → a k = m k
 
 theorem EndWrites.control (same : EndWrites v a m) : ControlWrites v a m :=
   fun k sp fields _ => same k sp fields
@@ -43,7 +43,7 @@ theorem EndWrites.counters (same : EndWrites v a m) (entry : DequeCaller domain 
     (read_same _ _ ?_).trans budget.dispatched⟩
   all_goals exact fun k lo hi => same k (by omega) (by omega) (by omega)
 
-theorem EndWrites.save (low : 256 ≤ v 2) (args : TableArgs domain v w) : EndWrites v (saved w m) m := by
+theorem EndWrites.save (low : 288 ≤ v 2) (args : TableArgs domain v w) : EndWrites v (saved w m) m := by
   have := args.sp
   intro k scratch _ _
   apply Spill.untouched_byte
@@ -61,7 +61,7 @@ theorem EndWrites.restore (same : EndWrites v a m) (call : ExecCall v w site own
     store_outside _ _ _ _ _ (by omega)]
   exact same k sp fields ordinal
 
-theorem EndWrites.leave (low : 256 ≤ v 2) (args : TableArgs domain v w) (call : ExecCall v w site owner)
+theorem EndWrites.leave (low : 288 ≤ v 2) (args : TableArgs domain v w) (call : ExecCall v w site owner)
     (small : n < 36) :
     EndWrites v (restoreRange w n parent pos (outerState w j value (unloop w n j m))) m := by
   apply EndWrites.restore _ call
@@ -73,7 +73,7 @@ theorem EndWrites.leave (low : 256 ≤ v 2) (args : TableArgs domain v w) (call 
     store_outside _ _ _ _ _ (by omega), store_outside _ _ _ _ _ (by omega)]
   exact EndWrites.save low args k sp fields ordinal
 
-theorem EndWrites.rewind (low : 256 ≤ v 2) (args : TableArgs domain v w) (call : ExecCall v w site owner)
+theorem EndWrites.rewind (low : 288 ≤ v 2) (args : TableArgs domain v w) (call : ExecCall v w site owner)
     (small : n < 36) (bound : j < 4) :
     EndWrites v (afterAgain w n left j pos width ord m) m := by
   have := call.reader
