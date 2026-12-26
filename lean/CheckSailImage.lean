@@ -2,10 +2,12 @@ import RegScript.RVProofs
 import RegScript.CSource.Witness.Tests
 import RegScript.Zstd.Header.Table
 import RegScript.ZstdFseState
+import RegScript.ZstdSequences
 import ReleaseImage
 
 /-! Load the standalone Sail checks with the Lake verifier modules first.
-Compare the imported C control guard and Zstd FSE reader with the linked image. -/
+Compare the imported C control guard and Zstd FSE reader with the linked
+image. Check all first sequence table modes from the direct decoder entry. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier CSource.Witness.Check
@@ -298,21 +300,125 @@ end ZstdOp
 namespace ZstdOp
 
 open WordEncoding (Byte)
+
+/-- The first table request in seqHeader, with the initial empty history.
+    Drop only the proof fields on SeqTable. -/
+def literalLengthTable (input : ByteArray) (mode : Nat) :=
+  (Zstd.seqTable Zstd.seqOps Zstd.bitRead input mode 36 9 6 Zstd.Wire.llDefault none).map
+    fun (table,rest) => (table.toTable,rest)
+
+private theorem llPredefined (input : ByteArray) {table : Zstd.Table}
+    (built : Zstd.wireBuildFse 6 Zstd.Wire.llDefault = some table) :
+    literalLengthTable input 0 = some (table,input) := by
+  rw [← Zstd.buildFse_eq] at built
+  simp only [literalLengthTable,Zstd.seqTable,Zstd.seqOps,Zstd.seqBuild,Zstd.buildChecked,
+    Option.attach_eq_some (Zstd.buildFse _ _) ⟨table,built⟩,bind,pure,Option.bind_some]
+  rfl
+
+private theorem llCompressed (input : ByteArray) :
+    literalLengthTable input 2 = Zstd.wireReadFse Zstd.bitRead input 9 36 := by
+  rw [← Zstd.readFse_eq]
+  cases eq : Zstd.readFse Zstd.bitRead input 9 36 with
+  | none =>
+    simp only [literalLengthTable,Zstd.seqTable,Zstd.seqOps,Zstd.seqCustom,Zstd.customChecked,
+      Option.attach_eq_none_iff.mpr eq,bind,Option.bind_none]
+    rfl
+  | some pair =>
+    obtain ⟨table,rest⟩ := pair
+    simp only [literalLengthTable,Zstd.seqTable,Zstd.seqOps,Zstd.seqCustom,Zstd.customChecked,
+      Option.attach_eq_some (Zstd.readFse _ _ _ _) ⟨(table,rest),eq⟩,bind,pure,Option.bind_some]
+    rfl
+
+private theorem llSingle (u : Registers) (a : RAM) :
+    let input := Block.llInput u a
+    let sym := Block.llSymbol u a
+    literalLengthTable input 1 =
+      if input.size = 0 ∨ 36 ≤ sym then none
+      else some (⟨0, #[⟨0,sym,0⟩]⟩,input.extract 1 input.size) := by
+  dsimp only
+  by_cases empty : (Block.llInput u a).size = 0
+  · have read : Zstd.le (Block.llInput u a) 0 1 = none := by
+      rw [Zstd.le,guard,if_neg (by omega)]
+      rfl
+    simp [literalLengthTable,Zstd.seqTable,read,empty]
+  have byte : Zstd.byteAt (Block.llInput u a) 0 = Block.llSymbol u a := by
+    rw [Block.llInput.byte u a 0 (by omega),Block.llSymbol,readLE]
+    simp [readLE]
+  have read : Zstd.le (Block.llInput u a) 0 1 = some (Block.llSymbol u a) := by
+    simp [Zstd.le,Zstd.little,guard,byte,show 1 ≤ (Block.llInput u a).size by omega]
+  by_cases high : 36 ≤ Block.llSymbol u a
+  · simp [literalLengthTable,Zstd.seqTable,read,guard,high,Nat.not_lt.mpr high]
+  simp [literalLengthTable,Zstd.seqTable,read,guard,high,empty,Nat.lt_of_not_ge high,
+    Zstd.rleTable]
+
+private theorem DirectFirst.agrees {domain : Nat → Prop} {v w u t : Registers} {m a : RAM}
+    {s : Cpu} {pc : Nat} (ctx : DirectFirst domain v m w u t a)
+    (h : DirectEntry domain v) (link : v 1 = address pc)
+    (hit : Link.AtPC text domain s 240 8697 t (Block.tableRAM u (frameRAM v a))) :
+    let mode := Block.modeByte u (frameRAM v a)/64
+    let input := Block.llInput u (frameRAM v a)
+    Link.ThroughFills text domain (DirectFseResult domain v m pc (literalLengthTable input mode)) s := by
+  intro mode input
+  have small : mode < 4 := by
+    have : Block.modeByte u (frameRAM v a) < 256 := read_fits _ 1 _
+    unfold mode
+    omega
+  have cases : mode = 0 ∨ mode = 1 ∨ mode = 2 ∨ mode = 3 := by omega
+  rcases cases with zero | single | custom | repeatMode
+  · obtain ⟨table,built,reply⟩ := ctx.predefined h pc hit zero
+    rw [zero,llPredefined input built]
+    exact .done reply
+  · rw [single,llSingle]
+    exact .done (ctx.symbol h link hit single)
+  · rw [custom,llCompressed]
+    let initial := Array.ofFn fun i : Fin 512 =>
+      readLE (Block.tableRAM u (frameRAM v a)) 1 (v 10 + 4 * i.val + 2)
+    obtain ⟨_,run⟩ := Block.first_fse_agrees hit ctx.input ctx.call.link ctx.first
+      custom ctx.present ctx.layout.space (initial := initial) (by simp [initial])
+      ctx.layout.rom ctx.layout.away
+    unfold input
+    generalize Zstd.wireReadFse Zstd.bitRead (Block.llInput u (frameRAM v a)) 9 36 = decoded
+      at run ⊢
+    exact run.map fun _ reply => ctx.finish h link reply
+  rw [repeatMode,show literalLengthTable input 3 = none from rfl]
+  exact .done (ctx.repeatMode h link hit repeatMode)
+
+private theorem modePresent {room : Nat} {head : Byte} {tail : List Byte}
+    (ok : ¬Block.badSequence room head tail) :
+    ∃ mode, tail[Block.directExtra head]? = some mode := by
+  unfold Block.badSequence at ok
+  unfold Block.directExtra
+  by_cases short : head.toNat < 128
+  · rw [if_pos short] at ok ⊢
+    match tail with
+    | [] => exact False.elim (ok trivial)
+    | mode::_ => exact ⟨mode,rfl⟩
+  rw [if_neg short] at ok ⊢
+  by_cases wide : head.toNat = 255
+  · rw [if_pos wide] at ok ⊢
+    match tail with
+    | [] | [_] | [_,_] => exact False.elim (ok trivial)
+    | _::_::mode::_ => exact ⟨mode,rfl⟩
+  rw [if_neg wide] at ok ⊢
+  match tail with
+  | [] | [_] => exact False.elim (ok trivial)
+  | _::mode::_ => exact ⟨mode,rfl⟩
+
 open Classical in
-/-- Public decoder entry with raw or repeated literals and a compressed
-    literal-length table. The size or sequence header can reject first.
-    Otherwise the wire FSE result determines whether to return false to
+/-- Public decoder entry with raw or repeated literals and any
+    literal-length table mode. The size or sequence header can reject first.
+    Otherwise the first seqTable result determines whether to return false to
     the public caller or resume with the installed table and exact tail. -/
-theorem zstdDirectFse {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
-    {pc n tag : Nat} {f : RunForm} {head mode : Byte} {tail data : List Byte}
+theorem zstdDirectLiteralLengths {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+    {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
     (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (space : DirectStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
-    (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0)
-    (present : tail[Block.directExtra head]? = some mode) (compressed : mode.toNat/64 = 2) :
+    (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0) :
     let body := f.header tag n ++ (data ++ head::tail)
     let decoded := if v 14 < body.length ∨ Block.badSequence (v 14-n) head tail then none
-      else Zstd.wireReadFse Zstd.bitRead (Block.directTail head tail) 9 36
+      else tail[Block.directExtra head]?.bind fun mode =>
+        literalLengthTable (Block.directTail head tail) (mode.toNat/64)
     Link.ThroughFills text domain (DirectFseResult domain v m pc decoded) s := by
   intro body
   dsimp only
@@ -333,14 +439,14 @@ theorem zstdDirectFse {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM
     exact ⟨_,r,z,kept,status,done⟩
   next good =>
     have size : body.length ≤ v 14 := by omega
+    have valid : ¬Block.badSequence (v 14-n) head tail := mt Or.inr good
+    obtain ⟨mode,present⟩ := modePresent valid
+    rw [present,Option.bind_some]
     apply Link.ThroughFills.bind (zstdToFirst entry ram h space plain fits payload many
-      present size (mt Or.inr good))
+      present size valid)
     rintro back ⟨w,u,t,a,ctx,byte,suffix,hit⟩
-    obtain ⟨_,run⟩ := Block.first_fse_agrees hit ctx.input ctx.call.link ctx.first
-      (by rw [byte,compressed]) ctx.present ctx.layout.space
-      (initial := Array.replicate 512 0) (by simp) ctx.layout.rom ctx.layout.away
-    rw [suffix] at run
-    exact run.map fun _ reply => ctx.finish h.toDirectEntry link reply
+    rw [← suffix,← byte]
+    exact ctx.agrees h.toDirectEntry link hit
 
 end ZstdOp
 

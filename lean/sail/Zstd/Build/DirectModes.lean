@@ -1,4 +1,5 @@
 import Zstd.Build.Direct
+import Zstd.Build.Default
 import ZstdTableReuse
 
 /-! The predefined LL table consumes no bytes after the mode byte.

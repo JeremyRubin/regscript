@@ -1,6 +1,5 @@
 import Zstd.Build.DirectInput
 import Zstd.Build.DirectStorage
-import Zstd.Build.Default
 import ZstdSequenceDirect
 
 /-! Reach the first table from the public decoder using the declared
@@ -117,29 +116,6 @@ theorem DirectFirst.finish {decoded : Option (Zstd.Table × ByteArray)}
     rw [ctx.call.state] at depth
     rw [ctx.endPtr,← size] at next
     exact ⟨w,u,t,a,k,r,z,ctx,same,status,done,rows,depth,next,len.trans size.symm,keep⟩
-
-/-- A fresh direct invocation with predefined literal lengths reaches
-    the next table with the 64 rows in the caller's original workspace. -/
-theorem zstdDirectDefault (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
-    (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
-    (space : DirectStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
-    (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0)
-    (present : tail[Block.directExtra head]? = some mode)
-    (admitted : (f.header tag n ++ (data ++ head::tail)).length ≤ v 14)
-    (valid : ¬Block.badSequence (v 14-n) head tail) (predefined : mode.toNat/64 = 0) :
-    Link.ThroughFills text domain (fun back =>
-      ∃ w u t a k r z table, DirectFirst domain v m w u t a ∧
-        Preserved t r ∧ r 10 = 1 ∧ Link.AtPC text domain back k (6833+166) r z ∧
-        Block.FirstDefault u (frameRAM v a) z table ∧ Build.TableAt (v 10) z table) s := by
-  apply (zstdToFirst entry ram h space plain fits payload many present admitted valid).map
-  rintro back ⟨w,u,t,a,ctx,byte,_,hit⟩
-  have layout := ctx.layout
-  obtain ⟨k,r,z,table,same,status,done,built⟩ :=
-    Block.zstdFirstDefault hit ctx.input ctx.call.link ctx.first (by rw [byte,predefined])
-      layout.space layout.rom layout.defaultAway layout.logOut layout.tableOut
-  have rows := built.entries
-  rw [ctx.call.state,frameRAM.work h.toEntry a] at rows
-  exact ⟨w,u,t,a,240+k,r,z,table,ctx,same,status,done,built,rows⟩
 
 end
 
