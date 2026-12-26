@@ -86,14 +86,15 @@ theorem DirectFirst.literalSpan (ctx : DirectFirst domain v m w u t a)
   have := h.top
   have := regs.stack
   have := mem.out.fits
+  have := regs.direct
   have out := regs.out
   have mapped := ctx.input.mapped
   constructor
-  · refine ⟨⟨regs.direct,regs.position,regs.literal,by decide,by omega,by omega,?_,?_,
+  · refine ⟨⟨regs.position,regs.literal,by decide,by omega,by omega,?_,?_,
       by rw [Nat.add_zero]; exact h.fits 13,by omega,?_⟩,?_,by omega,by omega,by omega,
       plain,?_,?_,by omega,?_,by omega,?_,?_,?_,?_⟩
     · exact fun i lo hi => mem.out.mapped i (by omega) (by omega)
-    · rw [out,mem.out.base]
+    · rw [regs.direct,Nat.add_zero,out,mem.out.base]
     · exact fun i lo hi => mapped i (by omega) (by omega)
     · exact fun i lo hi => mapped i (by omega) (by omega)
     · rw [regs.stack,mem.tag,kind]

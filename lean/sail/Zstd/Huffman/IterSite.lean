@@ -37,10 +37,11 @@ theorem LoopFrame.codedSite (ctx : LoopFrame domain v m w u a)
   have := regs.frame
   have := regs.out
   have := mem.out.fits
-  refine ⟨⟨regs.direct,regs.position,regs.literal,by omega,by omega,by omega,?_,?_,
+  have := regs.direct
+  refine ⟨⟨regs.position,regs.literal,by omega,by omega,by omega,?_,?_,
       by omega,by omega,?_⟩,⟨by omega,?_,by omega,by omega⟩,by omega,by omega⟩
   · exact fun i l b => mem.out.mapped i (by omega) (by omega)
-  · rw [regs.out,mem.out.base]
+  · rw [regs.direct,Nat.add_zero,regs.out,mem.out.base]
   · exact fun i l b => ctx.input.mapped i (by omega) (by omega)
   exact fun i l b => h.buffer i (by omega) (by omega)
 
@@ -62,7 +63,7 @@ theorem Block.IterHeld.matchInput (keep : Block.IterHeld r t)
     (keep 23 (by decide)).trans regs.distance,(keep 21 (by decide)).trans regs.matchLen,
     dist,by omega,by omega,by omega,by omega,?_,by omega,?_,by omega⟩
   · rw [keep 8 (by decide)]
-    exact site.out
+    exact Nat.lt_of_le_of_lt (Nat.le_add_right ..) site.out
   exact fun i l b => h.buffer i (by omega) (by omega)
 
 end

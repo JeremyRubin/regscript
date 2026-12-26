@@ -19,8 +19,8 @@ theorem CopyDispatchCode.beginRun (code : CopyDispatchCode (loadLinked text 0) s
     Link.AtPC text domain s (fuel+8) (if n = 0 then start+1368 else start+1222)
       (copyEnter rv w base) (copyCountRAM m (w 2) n) := by
   have := h.top
-  have addr : rv.plus (rv.plus (w 8) (w 12)) 0 = w 8 := by
-    rw [h.direct,show rv.plus (w 8) 0 = w 8 from Nat.mod_eq_of_lt h.out]
+  have addr : rv.plus (rv.plus (w 8) (w 12)) 0 = w 8+w 12 := by
+    rw [show rv.plus (w 8) (w 12) = w 8+w 12 from Nat.mod_eq_of_lt h.out]
     exact Nat.mod_eq_of_lt h.out
   apply hit.then_segment image (by decide)
   rw [code.enter,addr,show rv.plus (w 2) 32 = w 2+32 from Nat.mod_eq_of_lt (by omega)]

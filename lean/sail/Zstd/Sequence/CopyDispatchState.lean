@@ -2,8 +2,8 @@ import Zstd.Sequence.CopyDispatchCode
 import Link.Effects
 
 /-! The saved literal length occupies the upper half of the word at
-    sp+32. The direct path truncates the output position to 32 bits
-    before adding it to the base. -/
+    sp+32. The base comes from Output.base or Output.current, at
+    the field offset selected by the distance check. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Block
 
 noncomputable section
@@ -13,14 +13,13 @@ set_option maxHeartbeats 350000
 
 structure CopyDispatchInput (domain : Nat → Prop) (w : Registers) (m : RAM)
     (base pos n : Nat) : Prop where
-  direct : w 12 = 0
   position : w 10 = pos
   count : w 22 = n
   low : pos < 2^32
   small : n < 2^32
-  out : w 8 < 2^64
-  output : Mapped domain 8 (w 8)
-  ptr : readLE m 8 (w 8) = base
+  out : w 8+w 12 < 2^64
+  output : Mapped domain 8 (w 8+w 12)
+  ptr : readLE m 8 (w 8+w 12) = base
   fits : base+pos < 2^64
   top : w 2+108 < 2^64
   stack : Mapped domain 108 (w 2)

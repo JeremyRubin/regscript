@@ -55,7 +55,7 @@ theorem matchInput {a : RAM} {body : List Byte} (h : LiteralEntry domain v m bod
     (keep 21 (by decide) (by decide) rfl).trans regs.matchLen,valid.distance,by omega,
     by omega,by omega,by omega,?_,by omega,?_,by omega⟩
   · rw [keep 8 (by decide) (by decide) rfl]
-    exact span.out
+    exact Nat.lt_of_le_of_lt (Nat.le_add_right ..) span.out
   exact fun i lo hi => h.buffer i (by omega) (by omega)
 
 def DirectMatch (domain : Nat → Prop) (v : Registers) (m : RAM) (n : Nat)

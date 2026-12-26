@@ -49,14 +49,15 @@ theorem DirectFirst.iterSpan (ctx : DirectFirst domain v m w u t a)
   have := h.top
   have := regs.stack
   have := mem.out.fits
+  have := regs.direct
   have out := regs.out
   have mapped := ctx.input.mapped
   change Block.LiteralSpan domain r z (v 13) pos cmd.literals ptr tag
-  refine ⟨⟨regs.direct,regs.position,regs.literal,by omega,by omega,by omega,?_,?_,
+  refine ⟨⟨regs.position,regs.literal,by omega,by omega,by omega,?_,?_,
       by omega,by omega,?_⟩,?_,by omega,by omega,by omega,
       plain,?_,?_,by omega,?_,by omega,?_,?_,?_,?_⟩
   · exact fun i lo hi => mem.out.mapped i (by omega) (by omega)
-  · rw [out,mem.out.base]
+  · rw [regs.direct,Nat.add_zero,out,mem.out.base]
   · exact fun i lo hi => mapped i (by omega) (by omega)
   · exact fun i lo hi => mapped i (by omega) (by omega)
   · rw [regs.stack]; exact mem.kind
@@ -89,7 +90,7 @@ private theorem iterMatchInput {body : List Byte} (h : LiteralEntry domain v m b
     (keep 21 (by decide) (by decide) rfl).trans regs.matchLen,dist,by omega,
     by omega,by omega,by omega,?_,by omega,?_,by omega⟩
   · rw [keep 8 (by decide) (by decide) rfl]
-    exact span.out
+    exact Nat.lt_of_le_of_lt (Nat.le_add_right ..) span.out
   exact fun i lo hi => h.buffer i (by omega) (by omega)
 
 def Block.IterCopied (domain : Nat → Prop) (v u r : Registers) (z : RAM)
