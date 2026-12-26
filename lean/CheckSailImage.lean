@@ -4011,6 +4011,172 @@ theorem zstdSizeABI {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
 
 end
 
+namespace Paged.Coded
+
+open Verifier Block
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 600000
+
+theorem wireRead : ReadWeights := by
+  intro domain u r a s fuel hit h fixed room stack above lo hi small
+  obtain ⟨v,call,ready,entry⟩ := zstdWeightReader hit h fixed room stack above lo hi
+  obtain ⟨_,run⟩ := Fse.read_fse_agrees ready.reader ready.storage entry call.link
+    ready.nonnull ready.len ready.bytes (initial := Array.replicate 64 0) (by rw [call.max]; simp)
+  rw [call.max,call.size] at run
+  apply run.map
+  intro back reply
+  have output := (call.afterReader h fixed above lo hi reply).start h small
+  obtain ⟨k,x,z,kept,done⟩ := output
+  refine ⟨k,x,z,kept,?_⟩
+  rw [show start = weightStart from rfl]
+  cases parsed : weightStart (weightInput r a) with
+  | none => rw [parsed] at done; exact done
+  | some p =>
+    obtain ⟨table,rest,left⟩ := p
+    rw [parsed] at done
+    obtain ⟨info,valid,more⟩ := done
+    exact ⟨info,fun _ j => valid.start j,more⟩
+
+theorem wireRanks : Ranks LastWeight.tree := by
+  refine ⟨fun _ => rfl,fun hist ok => completeRanks hist ok,?_⟩
+  intro ws x z work hist ok small written base i hi
+  obtain ⟨c,get,_,width,cell⟩ := packedCell hist ok small written hi
+  rw [base] at cell
+  rw [Zstd.prepareTable_entry]
+  exact ⟨c,get,width,cell⟩
+
+open Zstd.LiteralSource
+
+variable {domain : Nat → Prop} {s : Cpu} {u t r j : Registers} {m z a : RAM}
+  {work pc : Nat} {tree : Zstd.Huffman} {input : ByteArray}
+  {ss : List Segment} {four : Bool}
+
+private theorem quota (plan : Streams.Plan r z tree input four ss a)
+    (positive : 0 < r 8) (small : r 8 ≤ 131072) :
+    let width := if four then (r 8+3)/4 else r 8
+    Emit.quota ss = width ∧ 0 < width ∧ width < 2^31 ∧
+    Emit.Fresh width (ss.tail.map Segment.available) := by
+  have sizes := plan.layout.available
+  cases ss with
+  | nil => cases four <;> simp [Streams.quotas] at sizes
+  | cons seg tail =>
+    rw [List.map_cons] at sizes
+    cases four <;> simp [Streams.quotas] at sizes <;>
+      simp [Emit.quota,sizes,Emit.Fresh] <;> omega
+
+theorem Installed.queue (installed : Installed domain u m work t r j z a tree)
+    (ctx : Compressed domain u m work) (h : Header u m t)
+    (ready : Ready domain u m work t r z tree)
+    (plan : Streams.Plan r z tree (bytes m (r 12) (r 23)) four ss a) :
+    ∃ width, Emit.Queue domain a (Block.sp u+96) (u 10) work (u 11) (u 11+u 12) tree 0 width ss := by
+  have positive : 0 < r 8 := by
+    rw [ready.fields 8 (by decide),h.count]
+    exact h.positive
+  have source := ready.input ctx h
+  have := ctx.frame
+  have := ctx.data
+  have := ctx.above
+  have := ctx.input.range
+  have := ctx.input.top
+  have := ready.stack
+  have := h.bounds
+  have := ready.beginAt
+  have := ready.endsAt
+  have := source.count
+  have bounds : u 11 ≤ r 12 ∧ r 12+(bytes m (r 12) (r 23)).size ≤ u 11+u 12 := by
+    rw [bytes.size]
+    omega
+  have slots := plan.slots (v := u) source positive bounds
+  obtain ⟨idx,width,avail⟩ := plan.fields source
+  rw [ready.stack] at slots idx width avail
+  obtain ⟨quota,live,small,fresh⟩ := quota plan positive source.count
+  refine ⟨_,⟨by omega,?_⟩,installed.table,by omega,by omega,by omega,ctx.input.range,
+    ?_,?_,idx,width,avail.trans quota.symm,?_,small,live,?_,fresh,slots⟩
+  · exact fun i l b => ctx.input.mapped i (by omega) (by omega)
+  · have tag := installed.tag
+    have coded := h.coded
+    unfold kind at tag coded
+    rw [show Block.sp u + 96 + 8 = Block.sp u+104 from rfl,tag]
+    omega
+  · rw [plan.remaining,ready.fields 8 (by decide)]
+    exact installed.count
+  · rw [plan.remaining]; omega
+  exact fun _ => quota.symm ▸ live
+
+theorem Ready.queue (ready : Ready domain u m work t r z tree)
+    (ctx : Compressed domain u m work) (h : Header u m t)
+    (done : Setup domain u m work pc t r z tree s) :
+    match streams tree (bytes m (r 12) (r 23)) (r 8) (r 19 != 0) with
+    | none => Rejected domain u m work pc s
+    | some ss => ∃ k j a width, Installed domain u m work t r j z a tree ∧
+        Emit.Queue domain a (Block.sp u+96) (u 10) work (u 11) (u 11+u 12) tree 0 width ss ∧
+        Link.AtPC text domain s k (6833+130) j a := by
+  have model : cursorRAM r z (bytes m (r 12) (r 23)) =
+      Streams.initialRAM r z (bytes m (r 12) (r 23)) (r 19 != 0) := by
+    by_cases one : r 19 = 0 <;> simp [cursorRAM,Streams.initialRAM,one]
+  unfold Setup at done
+  rw [model] at done
+  cases result : streams tree (bytes m (r 12) (r 23)) (r 8) (r 19 != 0) with
+  | none =>
+    rw [(Streams.wire_none _ _ _ _ _).mp result] at done
+    exact done
+  | some ss =>
+    obtain ⟨a,mem,plan⟩ := Streams.wire_some result z
+    rw [mem] at done
+    obtain ⟨k,j,installed,hit⟩ := done
+    obtain ⟨width,queue⟩ := installed.queue ctx h ready plan
+    exact ⟨_,_,_,width,installed,queue,hit⟩
+
+end
+
+end Paged.Coded
+
+namespace Paged.Header
+
+open Verifier Block
+open Coded (bytes)
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 500000
+
+variable {domain : Nat → Prop} {s : Cpu} {u t v j : Registers} {m a z : RAM}
+  {fuel work pc base n : Nat} {prior tree : Option Zstd.Huffman}
+
+open Zstd.LiteralSource
+
+theorem setups : Setups := by
+  intro domain u t r m z work pc s prior tree ctx h ready done agree
+  have result := ready.queue ctx h done
+  have eq : wire u m prior =
+      ((streams tree (bytes m (r 12) (r 23)) (r 8) (r 19 != 0)).bind (drain .empty)).map
+        (fun lit => (lit,some tree,bytes m (t 9) (t 18))) := by
+    rw [agree,streams_eq,decode]
+    simp only [bind,Option.bind_some]
+    cases Zstd.decodeHuffman Zstd.prepareTable (Zstd.decodeStream Zstd.grouped)
+      tree (bytes m (r 12) (r 23)) (r 8) (r 19 != 0) <;> rfl
+  cases chosen : streams tree (bytes m (r 12) (r 23)) (r 8) (r 19 != 0) with
+  | none =>
+    rw [chosen] at result eq
+    exact .inl ⟨eq,result⟩
+  | some ss =>
+    rw [chosen] at result eq
+    obtain ⟨_,_,_,_,found,queue,path⟩ := result
+    exact installed h found queue eq path
+
+theorem run (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s fuel 6833 u m)
+    (link : u 1 = address pc) (prev : Coded.Previous domain u m work prior) :
+    Link.ThroughFills text domain (Outcome domain u m work pc prior) s :=
+  entry setups weightStart.readWeights Coded.wireRead Coded.wireRanks ctx hit link prev
+
+end
+
+end Paged.Header
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)
