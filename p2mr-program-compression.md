@@ -516,6 +516,15 @@ the obstruction. A match source needs no execution witness. Retaping
 keeps the item length fixed. These authoring checks are optional.
 Validation checks the supplied tape against the actual spend.
 
+For example, suppose every successful execution reads in bounds and
+all reads more than eight pages behind the furthest read so far fall
+in the same set of at most 55 pages. Every P2 match source is at most eight
+pages behind its destination. The 55 reserved pages, eight preceding
+pages and incoming page fit together. This
+[sufficient condition](lean/README.md#when-a-shared-tape-is-guaranteed)
+allows forward slices and repeated calls. Smaller match distances or
+earlier last uses can allow [other layouts](demo/README.md#laying-out-a-large-program).
+
 The [entry point proofs](lean/RegScript/ZstdABI.lean) cover the size
 query, resident output, P2 page delivery and the match lifetime table.
 Lean generates the decoder functions and constant tables. The kernel
