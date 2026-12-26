@@ -42,6 +42,11 @@ structure Frame (v w : Registers) (a z : RAM) : Prop where
   saved : ∀ x ∈ decodeSlots, readLE z 8 (base w+x.2) = w x.1
   caller : ∀ i, w 13+184 ≤ i → i < v 2 → z i = a i
 
+def BackAt (domain : Nat → Prop) (mode : Mode) (v w : Registers)
+    (a z : RAM) (value : Nat) (s : Cpu) :=
+  ∃ k r, Preserved w r ∧ r 10 = value ∧ (∀ i, w 13+184 ≤ i → i < v 2 → z i = a i) ∧
+    Link.AtPC text domain s k mode.ret r z
+
 def Back (domain : Nat → Prop) (mode : Mode) (v w : Registers)
     (a : RAM) (value : Nat) (s : Cpu) :=
   ∃ k r z, Preserved w r ∧ r 10 = value ∧ (∀ i, w 13+184 ≤ i → i < v 2 → z i = a i) ∧
@@ -109,9 +114,9 @@ theorem Frame.keep (frame : Frame v w a m)
   exact (read_same _ _ (fun i lo hi => localBytes i (by omega) (by omega))).trans
     (frame.saved x mem)
 
-theorem Frame.pop (frame : Frame v w a z) (ctx : Context domain mode v w)
+theorem Frame.popAt (frame : Frame v w a z) (ctx : Context domain mode v w)
     (fixed : Fixed w t) (hit : Link.AtPC text domain s fuel (6589+127) t z) :
-    Back domain mode v w a (t 10) s := by
+    BackAt domain mode v w a z (t 10) s := by
   have saved : ∀ x ∈ decodeSlots, x.2+8 ≤ 256 ∧ Mapped domain 8 (t 2+x.2) ∧
       readLE z 8 (t 2+x.2) = w x.1 := by
     intro x mem
@@ -121,13 +126,28 @@ theorem Frame.pop (frame : Frame v w a z) (ctx : Context domain mode v w)
   obtain ⟨r,hold,result,back⟩ := zstd_decode.pop.run verifier_image hit
     (by rw [fixed.sp,ctx.top]) (ctx.fits 2) ctx.args.link
     (by decide) (by decide) (by decide) fixed.keep saved
-  exact ⟨_,r,z,hold,result,frame.caller,back⟩
+  exact ⟨_,r,hold,result,frame.caller,back⟩
+
+theorem Frame.rejectAt (frame : Frame v w a z) (ctx : Context domain mode v w)
+    (fixed : Fixed w t) (hit : Link.AtPC text domain s fuel (6589+126) t z) :
+    BackAt domain mode v w a z 0 s :=
+  frame.popAt ctx (fixed.update (by decide : 10 ∈ decodeSlots.map Prod.fst ∨ volatile 10 = true))
+    (hit.then_tail verifier_image (by decide) (zstd_decode.reject _ _))
+
+theorem BackAt.forget {value : Nat} (back : BackAt domain mode v w a z value s) :
+    Back domain mode v w a value s := by
+  obtain ⟨k,r,hold,result,live,hit⟩ := back
+  exact ⟨k,r,z,hold,result,live,hit⟩
+
+theorem Frame.pop (frame : Frame v w a z) (ctx : Context domain mode v w)
+    (fixed : Fixed w t) (hit : Link.AtPC text domain s fuel (6589+127) t z) :
+    Back domain mode v w a (t 10) s :=
+  (frame.popAt ctx fixed hit).forget
 
 theorem Frame.reject (frame : Frame v w a z) (ctx : Context domain mode v w)
     (fixed : Fixed w t) (hit : Link.AtPC text domain s fuel (6589+126) t z) :
     Back domain mode v w a 0 s :=
-  frame.pop ctx (fixed.update (by decide : 10 ∈ decodeSlots.map Prod.fst ∨ volatile 10 = true))
-    (hit.then_tail verifier_image (by decide) (zstd_decode.reject _ _))
+  (frame.rejectAt ctx fixed hit).forget
 
 theorem Back.finish {value : Nat} (back : Back domain mode v w a value s)
     (ctx : Context domain mode v w) (call : Call domain mode v m w a)

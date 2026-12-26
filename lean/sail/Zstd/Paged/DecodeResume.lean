@@ -21,7 +21,7 @@ def Continue (domain : Nat → Prop) (mode : Mode) (v w : Registers) (a z : RAM)
   else if x%2 = 0 then ∃ k u,
     Loop w u (nextData data x) (remaining len x) (count-1) ∧
     Link.AtPC text domain s k (6589+64) u z
-  else Back domain mode v w a (decide (remaining len x = 0 ∧ pos = v 14)).toNat s
+  else BackAt domain mode v w a z (decide (remaining len x = 0 ∧ pos = v 14)).toNat s
 
 variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {mode : Mode}
   {v w t u : Registers} {fuel pc : Nat} {body : List Byte}
@@ -44,14 +44,14 @@ private theorem sameSize (pos n : Nat) (small : n ≤ 4000000) (bound : pos ≤ 
 private theorem finishBlock (ctx : Context domain mode v w) (frame : Frame v w a z)
     (output : Position w z (v 14) pos) (core : Core w t)
     (hit : Link.AtPC text domain s fuel (6589+125) t z) :
-    Back domain mode v w a (decide (t 12 = 0 ∧ pos = v 14)).toNat s := by
+    BackAt domain mode v w a z (decide (t 12 = 0 ∧ pos = v 14)).toNat s := by
   have code : CallsCode (loadLinked text 0) 6589 := zstd_paged_calls
   have final := code.final rv t
   by_cases empty : t 12 = 0
   case neg =>
     rw [if_neg empty] at final
     simp only [empty,false_and,decide_false]
-    exact frame.reject ctx core.toFixed (hit.then_tail verifier_image (by decide) final)
+    exact frame.rejectAt ctx core.toFixed (hit.then_tail verifier_image (by decide) final)
   rw [if_pos empty] at final
   have check := hit.then_tail verifier_image (by decide) final
   have := ctx.bounds
@@ -72,7 +72,7 @@ private theorem finishBlock (ctx : Context domain mode v w) (frame : Frame v w a
     rw [sameSize pos _ ctx.cap.2 output.fits]
     exact Link.Reaches.tail _ _ _ _
   simp only [empty,true_and]
-  exact frame.pop ctx hold done
+  exact frame.popAt ctx hold done
 
 private theorem update (op : Alu) (r : Registers) (core : Core w r) :
     let u := nextRegs op r
