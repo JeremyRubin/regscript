@@ -3463,6 +3463,383 @@ private theorem runCoded {input : ByteArray} {tables : Zstd.Tables} {states : Zs
 
 end
 
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+
+open Zstd.LiteralSource Block
+
+variable {domain : Nat → Prop} {s : Cpu} {v w u t q r : Registers} {m a z d e : RAM}
+  {body payload rest : List Byte} {tree : Zstd.Huffman}
+  {input : ByteArray} {ss : List Segment} {width : Nat}
+
+theorem CodedSequences.extent
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss) :
+    u 11 ≤ t 9 ∧ t 9+(sequenceBytes rest).size = u 11+u 12 := by
+  have len : (sequenceBytes rest).size = rest.length := by
+    simp [sequenceBytes,ByteArray.size]
+  have := ready.packet.enough
+  have next := ready.packet.sizes.next
+  have left := ready.packet.sizes.len.symm.trans ready.packet.remaining
+  have room := ready.packet.sizes.available
+  unfold codedLeft at left room
+  unfold codedData at next
+  omega
+
+private theorem CodedSequences.span
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (h : LiteralEntry domain v m body) :
+    v 11 ≤ u 11 ∧ u 11+u 12 = v 11+v 12 := by
+  have len := h.source.length
+  rw [List.length_append] at len
+  rw [ready.packet.call.data,ready.packet.layout.ptr,ready.packet.call.len,ready.packet.layout.len]
+  omega
+
+private theorem CodedSequences.outside
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (i : Nat) (free : i < sp u-320 ∨ u 2 ≤ i)
+    (depth : i < u 10+8 ∨ u 10+12 ≤ i) (rows : i < v 10+5120 ∨ v 10+9216 ≤ i) :
+    d i = frameRAM v a i := by
+  have := ready.packet.input.top
+  have := ready.installed.stack
+  rw [ready.cursors.stable i (by omega),ready.installed.mem i (by omega) (by omega) depth rows,
+    (codedRAM.scratch u _).outside ready.packet.input.space i (by omega)]
+
+theorem CodedSequences.region
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (h : LiteralEntry domain v m body) (space : TreeStorage domain v m) :
+    Region domain u d (v 10) := by
+  have pkt := ready.packet
+  have := h.innerTop
+  have := h.top
+  have := h.dataAbove
+  have := space.above
+  have := pkt.call.sp
+  have := pkt.call.state
+  have := pkt.input.top
+  obtain ⟨start,stop⟩ := ready.span h
+  have := space.separate
+  have := space.room
+  have := space.below
+  have rom : Link.Rodata domain dataAddress rodata (frameRAM v a) := by
+    have call := pkt.call
+    rw [pkt.origin] at call ⊢
+    exact (space.toTablesStorage.first.first h (Nat.le_trans pkt.admitted h.small) call).rom
+  refine ⟨pkt.input,by omega,fun i lo hi => space.stack i (by omega) (by omega),
+    ⟨rom.mapped,?_⟩,by omega,by omega,fun i lo hi => h.localStack i (by omega) (by omega),
+    ?_,?_,by omega,space.table,space.dest,by omega,by omega⟩
+  · intro i hi
+    rw [ready.outside _ (by omega) (by omega) (by omega)]
+    exact rom.bytes i hi
+  · have fresh : readLE (frameRAM v a) 1 (u 10+36) = 0 := by
+      rw [pkt.call.state,noPreviousTable]
+    refine (read_same _ _ ?_).trans fresh
+    exact fun i lo hi => ready.outside i (by omega) (by omega) (by omega)
+  have work : readLE (frameRAM v a) 8 (u 10) = v 10 := by
+    rw [pkt.call.state,frameRAM.work h.toEntry]
+  refine (read_same _ _ ?_).trans work
+  exact fun i lo hi => ready.outside i (by omega) (by omega) (by omega)
+
+theorem CodedSequences.queueAfter
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (h : LiteralEntry domain v m body) (space : TreeStorage domain v m)
+    (queue : Emit.Queue domain d (sp u+96) (u 10) (v 10) (v 11) (v 11+v 12) tree 0 width ss)
+    (keep : Sequences.Retained u (v 10) d e) :
+    Emit.Queue domain e (sp u+96) (u 10) (v 10) (v 11) (v 11+v 12) tree 0 width ss := by
+  have pkt := ready.packet
+  have := h.innerTop
+  have := h.top
+  have := h.dataAbove
+  have := space.above
+  have := pkt.call.sp
+  have := pkt.call.state
+  have := pkt.input.top
+  have := space.separate
+  apply queue.same
+  all_goals intro i lo hi; apply keep <;> omega
+
+theorem CodedSequences.returnAfter
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (h : LiteralEntry domain v m body) (space : TreeStorage domain v m)
+    (keep : Sequences.Retained u (v 10) d e) :
+    ReturnBytes v u (frameRAM v a) e := by
+  have pkt := ready.packet
+  have := h.innerTop
+  have := h.top
+  have := h.dataAbove
+  have := space.above
+  have := pkt.call.sp
+  have := pkt.call.state
+  have := pkt.input.top
+  constructor
+  · intro i lo hi
+    refine Eq.trans ?_ (ready.callers.saved i lo hi)
+    apply keep <;> omega
+  intro i used
+  refine Eq.trans ?_ (ready.callers.outer i used)
+  unfold live at used
+  apply keep <;> omega
+
+private theorem CodedSequences.after
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (h : LiteralEntry domain v m body) (space : TreeStorage domain v m)
+    (keep : Sequences.Retained u (v 10) d e)
+    (i : Nat) (above : u 10+24 ≤ i) (flag : i ≠ u 10+36)
+    (away : i < v 10 ∨ v 10+9216 ≤ i) : e i = frameRAM v a i := by
+  have pkt := ready.packet
+  have := h.innerTop
+  have := h.top
+  have := h.dataAbove
+  have := space.above
+  have := pkt.call.sp
+  have := pkt.call.state
+  have := pkt.input.top
+  refine Eq.trans ?_ (ready.outside i (by omega) (by omega) (by omega))
+  apply keep <;> omega
+
+private theorem CodedSequences.outputAfter
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (h : LiteralEntry domain v m body) (space : TreeStorage domain v m)
+    (keep : Sequences.Retained u (v 10) d e) :
+    LoopOutput domain v u e 0 := by
+  have pkt := ready.packet
+  have := h.innerTop
+  have := h.top
+  have := h.dataAbove
+  have := space.above
+  have := pkt.call.sp
+  have := pkt.call.state
+  have := pkt.input.top
+  have := pkt.call.output
+  have := h.fits 2
+  refine ⟨by omega,fun i lo hi => h.mapped i (by omega) (by omega),?_,?_,?_,?_,?_⟩
+  all_goals
+    rw [pkt.call.output]
+    apply Eq.trans (read_same (other := frameRAM v a) _ _ (fun i lo hi =>
+      ready.after h space keep i (by omega) (by omega) (by omega)))
+  · exact pkt.layout.dst
+  · exact pkt.layout.pos
+  · exact pkt.frame.size h.toDirectEntry
+  · exact pkt.layout.tape
+  exact pkt.layout.callback
+
+theorem CodedSequences.restart {cmd : SequenceStart}
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (h : LiteralEntry domain v m body) (space : TreeStorage domain v m)
+    (queue : Emit.Queue domain d (sp u+96) (u 10) (v 10) (v 11) (v 11+v 12) tree 0 width ss)
+    (states : StateSlots u (v 10) e cmd.input cmd.tables cmd.ll cmd.off cmd.ml)
+    (keep : Sequences.Retained u (v 10) d e) :
+    RestartSlots domain v u (frameRAM v a) e cmd (1,4,8) (readLE d 8 (sp u+96)) 2 (t 8) 0
+      (readLE d 8 (sp u+40)) := by
+  have pkt := ready.packet
+  have := h.innerTop
+  have := h.top
+  have := h.dataAbove
+  have := space.above
+  have := pkt.call.sp
+  have := pkt.call.state
+  have := pkt.input.top
+  have := space.source
+  have := space.dest
+  have region := ready.region h space
+  obtain ⟨start,stop⟩ := ready.span h
+  obtain ⟨one,two,three⟩ := initialHistory v a
+  have history : RecentAt domain e (u 10) 1 4 8 := by
+    refine ⟨by omega,fun i lo hi => region.header i (by omega) (by omega),
+      ?_,?_,?_,by decide,by decide,by decide⟩
+    all_goals
+      rw [pkt.call.state]
+      apply Eq.trans (read_same (other := frameRAM v a) _ _ (fun i lo hi =>
+        ready.after h space keep i (by omega) (by omega) (by omega)))
+    · exact one
+    · exact two
+    exact three
+  have fresh := ready.queueAfter h space queue keep
+  refine ⟨ready.returnAfter h space keep,ready.outputAfter h space keep,states,history,?_,?_,
+    fresh.kind,fresh.count.trans ready.count,?_,⟨region.rom.mapped,?_⟩⟩
+  · exact read_same _ _ (fun i lo hi => keep i (by omega) (by omega) (by omega)
+      (by omega) (by omega) (by omega) (by omega))
+  · exact read_same _ _ (fun i lo hi => keep i (by omega) (by omega) (by omega)
+      (by omega) (by omega) (by omega) (by omega))
+  · intro i hi
+    exact ready.after h space keep _ (by omega) (by omega) (by omega)
+  intro i hi
+  have := region.below
+  refine Eq.trans ?_ (region.rom.bytes i hi)
+  apply keep <;> omega
+
+
+private theorem projectCodedHeader (tail : ByteArray) (count limit : Nat) (fit : count ≤ limit) :
+    (Zstd.seqHeader Zstd.seqOps Zstd.bitRead tail count limit Zstd.initialSeq).map
+        (Option.map projectSequence) =
+      (Sequences.header tail count limit).bind fun
+      | none => some none
+      | some (n,modes,bytes) => (readInitial sequenceTable modes bytes n).map some := by
+  cases first : Zstd.le tail 0 1 with
+  | none =>
+    simp only [Sequences.header,Zstd.seqHeader,guard,if_pos fit,first,bind,pure,Option.bind_some]
+    rfl
+  | some head =>
+    by_cases zero : head = 0
+    · subst head
+      simp only [Sequences.header,Zstd.seqHeader,guard,if_pos fit,first,bind,pure,
+        Option.bind_some,↓reduceIte]
+      split <;> rfl
+    rw [seqHeader_parts _ _ _ _ first zero]
+    have same : Sequences.introHeader tail (limit-count) = seqIntro tail (limit-count) := rfl
+    simp only [Sequences.header,guard,if_pos fit,first,if_neg zero,same,bind,pure,Option.bind_some]
+    cases seqIntro tail (limit-count) with
+    | none => rfl
+    | some triple =>
+      obtain ⟨n,modes,bytes⟩ := triple
+      rw [Option.bind_some,Option.bind_some,Option.bind_some,readInitial_eq]
+
+variable {fuel pc : Nat}
+
+private theorem CodedSequences.bad
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (h : LiteralEntry domain v m body) (link : v 1 = address pc)
+    (fail : Sequences.Reject text domain s 6833 u d (sequenceBytes rest) (t 9)) :
+    DirectFailure domain v pc s := by
+  obtain ⟨k,b,A,fixed,mem,stop⟩ := fail
+  have ctx := ready.packet.toCodedFrame
+  have saved : Callers v u (frameRAM v a) A := by
+    apply ctx.keep h.toDirectEntry ready.callers
+    intro i lo
+    rcases mem with rfl | rfl
+    · rfl
+    exact Sequences.advanced.outside _ _ _ _ _ (by omega)
+  rcases stop with hit | ⟨zero,hit⟩
+  · exact ctx.reject h.toDirectEntry link fixed saved hit
+  exact ctx.returnZero h.toDirectEntry link fixed saved zero hit
+
+/-- A decoded sequence prefix either reaches the public return or resumes
+    the body with all tables, history and literal cursors initialized. -/
+theorem CodedSequences.start
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (runs : Emit.Runs)
+    (h : LiteralEntry domain v m body) (link : v 1 = address pc)
+    (space : TreeStorage domain v m) (buffers : ResidentBuffers v)
+    (apart : v 13+v 14 ≤ v 10 ∨ v 10+9216 ≤ v 13)
+    (queue : Emit.Queue domain d (sp u+96) (u 10) (v 10) (v 11) (v 11+v 12)
+      tree 0 width ss)
+    (resume : ∀ {back k b A spill src} (st : Zstd.SeqStream),
+      st.tables.Valid → st.input.size ≤ 131072 → st.states.InRange st.tables →
+      st.left ≤ 8 * st.input.size → st.count ≤ 131072 →
+      LoopRegs u b (v 10) (v 14-remaining ss) (projectSequence st) →
+      RestartSlots domain v u (frameRAM v a) A (projectSequence st) (1,4,8) src 2
+        (remaining ss) 0 spill →
+      Emit.Queue domain A (sp u+96) (u 10) (v 10) (v 11) (v 11+v 12) tree 0 width ss →
+      Link.AtPC text domain back k (iterExit st.count) b A →
+      Link.ThroughMemory text domain (residentResult domain v pc
+        (Zstd.Sequence.cursorLoop (v 14) st.input st.tables st.states st.left ss #[]
+          (v 14-remaining ss) Zstd.initialSeq.recent st.count)) back)
+    (hit : Link.AtPC text domain s fuel (6833+130) r d) :
+    Link.ThroughMemory text domain (residentResult domain v pc
+      (Zstd.Sequence.codedBlock (v 14) (sequenceBytes rest) ss)) s := by
+  have entry := ready.entry
+  rw [← ready.count] at entry
+  have ctx := ready.packet.toCodedFrame.loopFrame
+  have size : u 12 ≤ 131072 := by
+    rw [ready.packet.call.len,ready.packet.layout.len]
+    exact Nat.le_trans ready.packet.admitted h.small
+  have fit := entry.within
+  rw [ctx.call.limit] at fit
+  have run := Sequences.zstdSequence hit entry
+  rw [ctx.call.limit] at run
+  have wire := projectCodedHeader (sequenceBytes rest) _ _ fit
+  unfold Zstd.Sequence.codedBlock
+  cases intro : Sequences.header (sequenceBytes rest) (remaining ss) (v 14) with
+  | none =>
+    rw [intro] at wire run
+    have reject := Option.map_eq_none_iff.mp wire
+    rw [reject]
+    exact .done (ready.bad h link run)
+  | some opt =>
+    cases opt with
+    | none =>
+      rw [intro] at wire run
+      obtain ⟨_,_,call,go⟩ := run
+      have keep : Sequences.Retained u (v 10) d d := fun _ _ _ _ _ _ _ _ => rfl
+      have final := ctx.emitCoded runs h link space.toTablesStorage buffers apart fit
+        (ready.returnAfter h space keep) (ready.outputAfter h space keep) queue call go
+      obtain ⟨result,decoded,empty⟩ := Option.map_eq_some_iff.mp wire
+      rw [decoded,Option.map_eq_none_iff.mp empty]
+      exact .done final
+    | some triple =>
+      obtain ⟨count,modes,bytes⟩ := triple
+      rw [intro] at wire run
+      obtain ⟨present,rfl,rfl,rfl,positive,_,_,_,_,call,go⟩ := run
+      obtain ⟨lo,endPtr⟩ := ready.extent
+      have tables := call.start entry (ready.region h space) lo endPtr present size
+        sequenceTable_agrees go
+      simp only [Option.bind_some] at wire
+      cases decoded : Zstd.seqHeader Zstd.seqOps Zstd.bitRead (sequenceBytes rest)
+          (remaining ss) (v 14) Zstd.initialSeq with
+      | none =>
+        rw [decoded,Option.map_none] at wire
+        rw [Option.map_eq_none_iff.mp wire.symm] at tables
+        apply tables.memory.map
+        rintro back ⟨_,_,_,fixed,keep,failed⟩
+        exact ctx.unwind h.toDirectEntry link fixed (ready.returnAfter h space keep) failed
+      | some st =>
+        cases st with
+        | none =>
+          rw [decoded,Option.map_some,Option.map_none] at wire
+          obtain ⟨_,_,bad⟩ := Option.map_eq_some_iff.mp wire.symm
+          contradiction
+        | some st =>
+          rw [decoded,Option.map_some,Option.map_some] at wire
+          obtain ⟨_,found,eq⟩ := Option.map_eq_some_iff.mp wire.symm
+          cases Option.some.inj eq
+          rw [found] at tables
+          obtain ⟨valid,indices⟩ := Zstd.Sequence.header_valid Zstd.initial_valid
+            (by rwa [Zstd.wordRead_eq]) (input := sequenceBytes rest) (litCount := remaining ss)
+            (limit := v 14) (s := st)
+          apply tables.memory.bind
+          rintro back ⟨bounds,num,small,k,b,A,regs,states,keep,next⟩
+          rw [ctx.call.limit] at regs
+          change st.count = _ at num
+          have live : 0 < st.count := num.symm ▸ positive
+          have count : st.count ≤ 131072 := by
+            rw [num]
+            exact Nat.le_trans (Nat.le_of_lt (Sequences.number.bound _)) (by decide)
+          have pcLoop : iterExit st.count = 6833+958 := if_neg (by omega)
+          rw [← pcLoop] at next
+          have mem := ready.restart (cmd := projectSequence st) h space queue states keep
+          rw [← ready.count] at mem
+          exact resume st valid small indices bounds.remaining count regs mem
+            (ready.queueAfter h space queue keep) next
+
+
+theorem zstdResidentCoded {first : Byte} {tail : List Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (first::tail)) (kind : first.toNat%4 = 2)
+    (space : TreeStorage domain v m) (buffers : ResidentBuffers v)
+    (apart : v 13+v 14 ≤ v 10 ∨ v 10+9216 ≤ v 13) :
+    Link.ThroughMemory text domain (residentResult domain v pc
+      (residentWire (v 14) (first::tail))) s := by
+  apply (zstdCodedSequences entry ram link h kind space).memory.bind
+  rintro back (⟨wire,fail⟩ | ⟨w,u,t,q,r,a,z,d,payload,rest,tree,input,ss,k,ready,hit⟩)
+  · rw [wire]
+    exact .done fail
+  obtain ⟨width,queue⟩ := ready.queue h space
+  rw [residentWire,if_pos ready.packet.admitted,Zstd.Sequence.wire_coded queue.slots.backed ready.wire]
+  refine ready.start Emit.run h link space buffers apart queue ?_ hit
+  intro back' fuel b A spill src st valid size indices bits few regs slots active go
+  obtain ⟨lo,hi⟩ := ready.span h
+  have fit := ready.entry.within
+  rw [← ready.count,ready.packet.call.limit] at fit
+  exact runCoded (out := #[]) (recent := Zstd.initialSeq.recent) (count := st.count)
+    (states := st.states) (left := st.left) (input := st.input) (tables := st.tables)
+    ready.packet.toCodedFrame.loopFrame (Emit.Inline.traverse Emit.Inline.part) h link
+    space.toTablesStorage buffers apart (ready.region h space) lo (Nat.le_of_eq hi) valid size indices
+    bits few (by simp; omega) (by decide) regs slots active (by simp [PrefixBytes]) go
+
+end
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)
