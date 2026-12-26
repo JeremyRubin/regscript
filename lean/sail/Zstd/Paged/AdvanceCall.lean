@@ -29,36 +29,35 @@ structure Sending (o : Output) (w v : Registers) (out pos n : Nat) : Prop where
   stop : v 11 = pos+n
   visitor : v 14 = o.visit
 
-def callback (o : Output) (v : Registers) (pos pc : Nat) :=
-  put (pageRegs rv v (o.page (pos/2048)) o.arg) 1 (address pc)
+def pageStart (pos : Nat) := rv.mask pos (2^64-2048)
+def widen (x : Nat) := rv.right (rv.left x 32) 32
 
-theorem Sending.args (h : Fragment domain o m pos n) (r : Sending o w v out pos n)
-    (pc : Nat) :
-    let t := callback o v pos pc
-    t 11 = pos/2048*2048 ∧ t 12 = o.page (pos/2048) ∧ t 13 = pos%2048+n ∧ Restores w t := by
+structure Notice (o : Output) (w t : Registers) (pos n pc : Nat) : Prop where
+  link : t 1 = address pc
+  context : t 10 = o.arg
+  offset : t 11 = widen (pageStart pos)
+  page : t 12 = o.page (pos/2048)
+  length : t 13 = widen (rv.subWord (pos+n) (pageStart pos))
+  keep : Restores w t
+
+variable {t : Registers} {pc : Nat}
+
+theorem Notice.values (h : Fragment domain o m pos n) (r : Notice o w t pos n pc) :
+    t 11 = pos/2048*2048 ∧ t 13 = pos%2048+n := by
   have := h.size
   have := h.layout.limit
-  have first := RVPagedMatch.start_mask (pos := pos) (by omega)
+  have first : pageStart pos = pos/2048*2048 := RVPagedMatch.start_mask (by omega)
   have diff : rv.subWord (pos+n) (pos/2048*2048) = pos%2048+n := by
     rw [Block.wordDifference (by omega) h.small]
     omega
-  refine ⟨?_,rfl,?_,?_⟩
-  · simp [callback,pageRegs,put,r.old,first]
-    exact RVPagedMatch.extend_word (n := pos/2048*2048) (by omega)
-  · simp [callback,pageRegs,put,r.old,r.stop,first,diff]
-    exact RVPagedMatch.extend_word (n := pos%2048+n) (by omega)
-  intro i ne quiet
-  have free : i ≠ 10 ∧ i ≠ 11 ∧ i ≠ 12 ∧ i ≠ 13 ∧ i ≠ 15 := by
-    simp [volatile] at quiet
-    omega
-  simp [callback,pageRegs,put,ne,free,r.keep i quiet]
+  rw [r.offset,r.length,first,diff]
+  exact ⟨RVPagedMatch.extend_word (by omega),RVPagedMatch.extend_word (by omega)⟩
 
-theorem Sending.snapshot_eq (h : Fragment domain o m pos n) (r : Sending o w v out pos n)
-    (pc : Nat) :
-    snapshot (o.after m pos n) (callback o v pos pc) = delivered o m pos n := by
-  obtain ⟨start,page,count,_⟩ := r.args h pc
+theorem Notice.snapshot_eq (h : Fragment domain o m pos n) (r : Notice o w t pos n pc) :
+    snapshot (o.after m pos n) t = delivered o m pos n := by
+  obtain ⟨start,count⟩ := r.values h
   unfold snapshot delivered
-  rw [start,page,count]
+  rw [start,r.page,count]
   congr 1
   exact List.map_congr_left fun i hi => h.bytes i (List.mem_range.mp hi)
 
