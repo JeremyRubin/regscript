@@ -7,7 +7,8 @@ import ReleaseImage
 
 /-! Load the standalone Sail checks with the Lake verifier modules first.
 Compare the imported C control guard and Zstd FSE reader with the linked
-image. Check all first sequence table modes from the direct decoder entry. -/
+image. Compare all three tables and the initial sequence state from
+the direct decoder entry with the reference sequence header. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier CSource.Witness.Check
@@ -434,6 +435,199 @@ theorem zstdDirectLiteralLengths {domain : Nat → Prop} {s : Cpu} {v : Register
   exact zstdEnterSequences (fun mode => sequenceTable 0 (mode/64))
     (DirectFseResult domain v m pc) entry ram link h space plain fits payload many
     (fun _ failure => failure) (fun ctx _ _ _ _ hit => ctx.agrees h.toDirectEntry link hit)
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+/-- Erase table proof fields while keeping every decoded row. -/
+def projectSequence (stream : Zstd.SeqStream) : SequenceStart :=
+  ⟨stream.input,
+   ⟨stream.tables.ll.toTable,stream.tables.of.toTable,stream.tables.ml.toTable⟩,
+   stream.states.ll,stream.states.of,stream.states.ml,stream.left,stream.count⟩
+
+def readSequenceStart (input : ByteArray) (modes count : Nat) : Option SequenceStart := do
+  let (tables,tail) ← Block.readTables sequenceTable modes input
+  let left ← Zstd.startBits tail
+  let (l,o,m,left) ← Zstd.three Zstd.bitRead tail left tables.ll.log tables.off.log tables.ml.log
+  return ⟨tail,tables,l,o,m,left,count⟩
+
+def seqIntro (input : ByteArray) (room : Nat) : Option (Nat × Nat × ByteArray) := do
+  let head ← Zstd.le input 0 1
+  let (count,pos) ← Zstd.seqCount input head
+  guard (0 < count ∧ count ≤ room/3)
+  let modes ← Zstd.le input pos 1
+  guard (modes%4 = 0)
+  return (count,modes,input.extract (pos+1) input.size)
+
+/-- A nonzero sequence marker requires room for at least one match.
+    Consequently even an excessive literal count fails the split parser,
+    since truncated subtraction then leaves it no room for a match. -/
+theorem seqHeader_parts (input : ByteArray) (litCount limit head : Nat)
+    (first : Zstd.le input 0 1 = some head) (many : head ≠ 0) :
+    (Zstd.seqHeader Zstd.seqOps Zstd.bitRead input litCount limit Zstd.initialSeq).map
+        (Option.map projectSequence) =
+      (seqIntro input (limit-litCount)).bind fun (count,modes,bytes) =>
+        (readSequenceStart bytes modes count).map some := by
+  by_cases fits : litCount ≤ limit
+  · simp only [Zstd.seqHeader,seqIntro,readSequenceStart,Block.readTables,sequenceTable,
+      Option.bind_map,guard,if_pos fits,first,if_neg many,
+      bind,pure,Option.bind_some,Option.map_bind,Option.bind_assoc,Option.map_some,Function.comp_def]
+    rfl
+  have fail (count : Nat) : ¬(0 < count ∧ count ≤ (limit-litCount)/3) := by omega
+  simp only [Zstd.seqHeader,seqIntro,guard,if_neg fits,first,bind,pure,
+    Option.bind_some,if_neg (fail _)]
+  cases Zstd.seqCount input head <;> rfl
+
+def sequenceBytes (xs : List Byte) : ByteArray := ⟨(xs.map UInt8.ofBitVec).toArray⟩
+
+private theorem sequenceBytes.drop (xs : List Byte) (i : Nat) :
+    (sequenceBytes xs).extract i (sequenceBytes xs).size = sequenceBytes (xs.drop i) := by
+  apply ByteArray.ext
+  rw [ByteArray.data_extract]
+  change (xs.map UInt8.ofBitVec).toArray.extract i (xs.map UInt8.ofBitVec).toArray.size = _
+  rw [← List.toArray_drop,← List.map_drop]
+  rfl
+
+private theorem sequenceBytes.one (xs : List Byte) (i : Nat) :
+    Zstd.le (sequenceBytes xs) i 1 = xs[i]?.map (·.toNat) := by
+  have len : (sequenceBytes xs).size = xs.length := by simp [sequenceBytes,ByteArray.size]
+  rw [Zstd.le,guard,len]
+  by_cases ok : i < xs.length
+  · rw [if_pos (by omega),List.getElem?_eq_getElem ok]
+    have mem : i < (sequenceBytes xs).size := by omega
+    have val : Zstd.byteAt (sequenceBytes xs) i = xs[i].toNat := by
+      rw [Zstd.byteAt,getElem?_pos _ i mem]
+      simp [sequenceBytes,ByteArray.getElem_eq_getElem_data]
+    simp [Zstd.little,val]
+  rw [if_neg (by omega),List.getElem?_eq_none (by omega)]
+  rfl
+
+private theorem sequenceBytes.two (head lo hi : Byte) (tail : List Byte) :
+    Zstd.le (sequenceBytes (head::lo::hi::tail)) 1 2 = some (hi.toNat*256 + lo.toNat) := by
+  let xs := sequenceBytes (head::lo::hi::tail)
+  have size : 3 ≤ xs.size := by simp [xs,sequenceBytes,ByteArray.size]
+  change Zstd.le xs 1 2 = _
+  rw [Zstd.le,guard,if_pos size]
+  have lower : Zstd.byteAt xs 1 = lo.toNat := by
+    rw [Zstd.byteAt,getElem?_pos _ 1 (by omega)]
+    rfl
+  have upper : Zstd.byteAt xs 2 = hi.toNat := by
+    rw [Zstd.byteAt,getElem?_pos _ 2 (by omega)]
+    rfl
+  simp [Zstd.little,lower,upper,Nat.mul_comm,Nat.add_comm]
+
+open Classical in
+private theorem sequenceModes (room count : Nat) (pre tail : List Byte) :
+    let input := sequenceBytes (pre ++ tail)
+    (do guard (0 < count ∧ count ≤ room/3)
+        let modes ← Zstd.le input pre.length 1
+        guard (modes%4 = 0)
+        return (count,modes,input.extract (pre.length+1) input.size)) =
+      if Block.badModes room count tail then none else
+        tail[0]?.map fun mode => (count,mode.toNat,sequenceBytes (tail.drop 1)) := by
+  dsimp only
+  rw [sequenceBytes.one,List.getElem?_append_right (by omega),Nat.sub_self,
+    sequenceBytes.drop,← List.drop_drop,List.drop_left]
+  by_cases ok : 0 < count ∧ count ≤ room/3
+  · rw [guard,if_pos ok]
+    cases tail with
+    | nil => simp [Block.badModes]
+    | cons b bs =>
+      simp [Block.badModes,guard,show count ≠ 0 by omega,show ¬room/3 < count by omega]
+      split <;> rfl
+  have bad : Block.badModes room count tail := by
+    cases tail with
+    | nil => exact trivial
+    | cons b bs => unfold Block.badModes; omega
+  rw [guard,if_neg ok,if_pos bad]
+  rfl
+
+open Classical in
+theorem sequencePrefix (room : Nat) (head : Byte) (tail : List Byte) :
+    let input := sequenceBytes (head::tail)
+    seqIntro input room =
+      if Block.badSequence room head tail then none else
+        tail[Block.directExtra head]?.map fun mode =>
+          (Block.directCount head tail,mode.toNat,Block.directTail head tail) := by
+  dsimp only [seqIntro]
+  rw [sequenceBytes.one]
+  simp only [List.getElem?_cons_zero,Option.map_some,bind,Option.bind_some]
+  unfold Zstd.seqCount Block.badSequence Block.directCount Block.directTail Block.directExtra
+  by_cases short : head.toNat < 128
+  · simp only [if_pos short]
+    exact sequenceModes room head.toNat [head] tail
+  simp only [if_neg short]
+  by_cases wide : head.toNat = 255
+  · simp only [if_pos wide]
+    match tail with
+    | [] | [_] =>
+      simp [Zstd.le,guard,sequenceBytes,ByteArray.size,failure]
+    | lo::hi::rest =>
+      rw [sequenceBytes.two]
+      simp only [bind,Option.bind_some,← Nat.add_assoc]
+      exact sequenceModes room (32512+hi.toNat*256+lo.toNat) [head,lo,hi] rest
+  simp only [if_neg wide]
+  rw [sequenceBytes.one]
+  match tail with
+  | [] => simp [bind,Option.bind_none]
+  | lo::rest =>
+    simp only [List.getElem?_cons_succ,List.getElem?_cons_zero,Option.map_some,bind,Option.bind_some]
+    exact sequenceModes room ((head.toNat-128)*256+lo.toNat) [head,lo] rest
+
+private theorem readInitial_eq (input : ByteArray) (modes count : Nat) :
+    readSequenceStart input modes count = Block.readInitial sequenceTable modes input count := by
+  simp only [readSequenceStart,Block.readInitial,Block.startStream,Block.firstStates,
+    Zstd.three,bind,pure,Option.map_bind,Option.bind_assoc,Option.map_some,
+    Option.bind_some,Function.comp_def]
+
+open Classical in
+private theorem directHeader_eq (literals limit : Nat) (head : Byte) (tail : List Byte)
+    (many : head.toNat ≠ 0) :
+    (Zstd.seqHeader Zstd.seqOps Zstd.bitRead (sequenceBytes (head::tail)) literals limit
+      Zstd.initialSeq).map (Option.map projectSequence) =
+      if Block.badSequence (limit-literals) head tail then none else
+        tail[Block.directExtra head]?.bind fun mode =>
+          (Block.readInitial sequenceTable mode.toNat (Block.directTail head tail)
+            (Block.directCount head tail)).map some := by
+  rw [seqHeader_parts _ _ _ head.toNat (by rw [sequenceBytes.one]; rfl) many,sequencePrefix]
+  split
+  · rfl
+  simp only [Option.bind_map,Function.comp_def,readInitial_eq]
+
+end
+
+/-- At public decoder entry, compare the linked sequence header with
+    seqHeader for the original input. Failure returns zero. Success
+    reaches the sequence loop with the exact initial reference state. -/
+theorem zstdDirectSequenceHeader {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+    {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
+    (space : TablesStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
+    (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0) :
+    let body := f.header tag n ++ (data ++ head::tail)
+    let decoded := if v 14 < body.length then none else
+      (Zstd.seqHeader Zstd.seqOps Zstd.bitRead (sequenceBytes (head::tail)) n (v 14)
+        Zstd.initialSeq).map (Option.map projectSequence)
+    Link.ThroughFills text domain (DirectHeaderResult domain v m pc n decoded) s := by
+  have run := zstdThroughHeader sequenceTable_agrees entry ram link h space plain fits payload many
+  intro body
+  dsimp only at run ⊢
+  rw [directHeader_eq n (v 14) head tail many]
+  by_cases large : v 14 < body.length
+  · rw [if_pos large]
+    rw [if_pos (Or.inl large)] at run
+    exact run
+  rw [if_neg large]
+  by_cases bad : Block.badSequence (v 14-n) head tail
+  · rw [if_pos bad]
+    rw [if_pos (Or.inr bad)] at run
+    exact run
+  rw [if_neg bad]
+  rw [if_neg (not_or.mpr ⟨large,bad⟩)] at run
+  exact run
 
 end ZstdOp
 

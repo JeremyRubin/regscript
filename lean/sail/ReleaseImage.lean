@@ -9,9 +9,9 @@ import ZstdFseWireReject
 import Zstd.Build.DirectModes
 import Zstd.Build.DirectSymbol
 import Zstd.Build.Observe
-import Zstd.Sequence.Direct
-import Zstd.Sequence.Look
-import Zstd.Sequence.States
+import Zstd.Sequence.OffsetReject
+import Zstd.Sequence.Refill
+import Zstd.Sequence.LengthRows
 import ZstdRawRun
 import ZstdRepeatVerdict
 import ZstdSequenceDirect
