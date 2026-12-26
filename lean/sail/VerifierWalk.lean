@@ -1,4 +1,4 @@
-import VerifierWalkEntry
+import VerifierWalkHeaders
 import WalkLoopScan
 import WalkLoopRun
 import BaseScan
@@ -52,39 +52,6 @@ theorem walk_revisit : WalkBatch.Revisit code walkStart := by
 
 theorem walk_continuations : WalkBatch.Continuations text walkStart :=
   ⟨walk_ranges, walk_count, walk_revisit⟩
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem walk_debit : WalkBatch.Debit code walkStart := by
-  constructor
-  · intro op w; rfl
-  · intro op w; rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem walk_marker : WalkBatch.Marker code walkStart := by
-  constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro w; rfl
-
-theorem walk_flat : WalkBatch.Flat text walkStart :=
-  ⟨verifier_image, walk_entry, walk_marker, walk_debit, walk_pop⟩
-
-theorem walk_packed : WalkBatch.Packed text rodata dataAddress walkStart :=
-  ⟨verifier_image, walk_entry, walk_debit, walk_dispatch, walk_pop, walk_jump⟩
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem walk_common : WalkBatch.Common code walkStart := by
-  constructor
-  · intro op w; rfl
-  · intro op w; rfl
-
-theorem walk_headers : WalkBatch.Headers text rodata dataAddress walkStart :=
-  ⟨walk_packed, walk_marker, walk_common⟩
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
