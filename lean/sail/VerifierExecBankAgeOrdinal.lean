@@ -1,5 +1,5 @@
 import ExecBankAgeOrdinalCode
-import VerifierExecBankCursorCall
+import VerifierExecBankAge
 
 /-! Bind ordinal operands and the register discriminator to rs_deque_op. -/
 namespace RegScript.RV64.SailProof
@@ -9,7 +9,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_age_ordinal : BankOp.Age.OrdinalCode code 3453 := by
+theorem bank_age_ordinal : BankOp.Age.OrdinalCode code 2437 := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals as_aux_lemma => exact fun _ _ => rfl
 

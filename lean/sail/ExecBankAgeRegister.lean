@@ -17,10 +17,10 @@ variable {domain : Nat → Prop} {v w u t : Registers} {s : Cpu} {m a z : RAM}
   {text : List Nat} {start pc fuel p len id op pool reg workspace width : Nat}
   {tag : UInt8} {xs : Bytes}
 
-private theorem RegisterCode.decode (code : RegisterCode (loadLinked text 0) start)
+private theorem RegisterCode.decode (shadow : Bool) (code : RegisterCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (write : StoreCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+480) w m)
-    (data : Live domain v w pc m id op pool) (src : w 11 = p) (len : w 12 = xs.length)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+spanStart shadow) w m)
+    (data : Live domain v w pc m id op pool) (src : w (ptrReg shadow) = p) (len : w 12 = xs.length)
     (value : SourceOp.Borrow domain m p xs) (away : p+xs.length ≤ base v ∨ v 2 ≤ p) :
     let a := BankOp.span v m p xs.length
     Result text domain s v pc start id op pool a
@@ -29,21 +29,21 @@ private theorem RegisterCode.decode (code : RegisterCode (loadLinked text 0) sta
   have := data.stack.top
   have := data.stack.fits 2
   have := value.room
-  let t := put w 11 1
-  have desc : Link.AtPC text domain s (fuel+3) (start+483) t a := by
-    apply hit.then_segment image (by decide)
+  let t := put w 14 1
+  have desc : Link.AtPC text domain s (fuel+spanSteps shadow) (start+478) t a := by
+    apply hit.then_segment image (by cases shadow <;> decide)
     rw [code.span,data.sp,src,len,
       show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.store rfl (Link.Reaches.store rfl (.tail _ _ _ _))
   have ok := code.ok t
-  rw [if_neg (show t 11 ≠ 0 by change 1 ≠ 0; decide)] at ok
+  rw [if_neg (show t 14 ≠ 0 by change 1 ≠ 0; decide)] at ok
   have next := desc.then_tail image (by decide) ok
-  let u := put t 11 8
+  let u := put t 14 8
   have live : Live domain v u pc a id op pool :=
-    ((data.put 11 1 (by decide)).put 11 8 (by decide)).keep (fun i lo _ => BankOp.span.keep (by omega))
-  have step : Link.AtPC text domain s (fuel+3+1+2)
-      (if xs.length ≠ 8 then start+52 else start+486) u a := by
+    ((data.put 14 1 (by decide)).put 14 8 (by decide)).keep (fun i lo _ => BankOp.span.keep (by omega))
+  have step : Link.AtPC text domain s (fuel+spanSteps shadow+1+2)
+      (if xs.length ≠ 8 then start+71 else start+481) u a := by
     apply next.then_segment image (by decide)
     rw [code.size]
     change Link.Reaches _ (if u 12 ≠ 8 then _ else _) _ _
@@ -52,7 +52,7 @@ private theorem RegisterCode.decode (code : RegisterCode (loadLinked text 0) sta
   split
   · rename_i valid
     rw [if_neg (fun ne => ne valid)] at step
-    have ptr : readLE a 8 (base v+16) = p :=
+    have ptr : readLE a 8 (base v+8) = p :=
       (BankOp.span.fields (v := v) (m := m) (p := p) (len := xs.length) (by omega) (by omega)).1
     exact code.gatherBytes write image step live ptr
       (value.keep (fun i lo hi => BankOp.span.keep (by omega))) valid
@@ -62,8 +62,8 @@ private theorem RegisterCode.decode (code : RegisterCode (loadLinked text 0) sta
 
 theorem RegisterCode.run (code : RegisterCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (write : StoreCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+364) w m)
-    (data : Live domain v w pc m id op pool) (operand : w 12 = tag.toNat)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+417) w m)
+    (data : Live domain v w pc m id op pool) (operand : w 9 = tag.toNat)
     (index : w 14 = tag.toNat-192) (range : 192 ≤ tag.toNat ∧ tag.toNat < 207)
     (source : RegisterSource domain v m pool (tag.toNat-192) xs) :
     ∃ z, (∀ i, i < base v ∨ v 2 ≤ i → z i = m i) ∧
@@ -78,11 +78,11 @@ theorem RegisterCode.run (code : RegisterCode (loadLinked text 0) start)
   · rw [if_pos flag] at slot value away next
     obtain ⟨_,active,src,n,step⟩ := code.readShadow image next live sel (by omega) slot
     exact ⟨_,fun _ h => BankOp.span.keep (by omega),
-      code.decode layout write image step active src n value away⟩
+      code.decode true layout write image step active src n value away⟩
   rw [if_neg flag] at slot value away next
   obtain ⟨_,active,src,n,step⟩ := code.readValue image next live sel (by omega) arena slot.1 slot.2
   exact ⟨_,fun _ h => BankOp.span.keep (by omega),
-    code.decode layout write image step active src n value away⟩
+    code.decode false layout write image step active src n value away⟩
 
 end
 
