@@ -116,6 +116,45 @@ as `match_expiry` to `analyze_schedule`. The
 [proof and limits](../lean/README.md#one-tape-for-all-spends) explain
 why changing only the tape cannot change the length.
 
+### Searching for a schedulable alternative
+
+Keep the verdict for the original program. A **no** identifies a
+demonstrated conflict. An **uncertain** can reflect a conservative
+estimate. Either can have a working alternative. To search, pass the
+result of `analyze_schedule` or the `.schedule` from `analyze_zstd` to
+[`analyze_for_alternative`](program_alternatives.py).
+
+```python
+from program_alternatives import analyze_for_alternative
+from program_schedule import analyze_zstd
+
+original = analyze_zstd(program).schedule
+print(original.answer, original.reason)
+alternative = analyze_for_alternative(original)
+if alternative is not None:
+    print(alternative.change, len(alternative.item))
+    print("Rebuild leaf", alternative.schedule.program != original.program)
+```
+
+The result retains a reference to the decoded bytes. The search needs
+no witness examples and runs only when explicitly requested. For a
+possible or proven conflict involving matches it first tries page-local
+compression of the **same leaf**. For zero-argument routines it can
+also split pairs of batched calls to remove a late terminator read,
+or group independent bodies by last call position and update their IDs.
+
+Each returned item is shorter than its decoded program and decodes
+with the proposed tape. The candidate has its own **yes** for all
+successful execution paths. A return value of `None` means the search
+found no candidate among these options. It adds no evidence against
+the original or other layouts.
+
+Treat a changed program as a new design before funding. Check what
+it authorizes, rebuild the commitment and review signatures, including
+`CODEPOSITION`. A shared tape gives no proof of policy equivalence.
+Check expansion, work and relay for the actual transaction even when
+the leaf is unchanged.
+
 ### Laying out a large program
 
 Through 128 KiB the entire decoded program fits. Above that, picture
