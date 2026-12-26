@@ -13,10 +13,7 @@ set_option maxHeartbeats 1500000
 
 variable {domain : Nat → Prop} {w : Registers} {log : Nat} {freq : List Int} {m a : RAM}
 
-def prefixSymbols (log : Nat) (freq : List Int) :=
-  store (edits log freq) (Array.replicate (positive freq).length 0)
-
-def tableSymbols (log : Nat) (freq : List Int) := prefixSymbols log freq ++ (rare freq).toArray
+def tableSymbols (log : Nat) (freq : List Int) := placed log freq ++ (rare freq).toArray
 
 theorem Outside.trans {b : RAM} (first : Outside w log m a) (last : Outside w log a b) :
     Outside w log m b := fun i stack table => (last i stack table).trans (first i stack table)
@@ -75,22 +72,22 @@ private theorem writes_match (w : Registers) (writes : List (Nat × Nat))
     omega
 
 private theorem prefix_matches (h : Frame domain w log freq) :
-    Symbols w (place w (edits log freq) m) 0 (prefixSymbols log freq).toList ∧
-      (prefixSymbols log freq).size = (positive freq).length ∧
-      ∀ s ∈ prefixSymbols log freq, s ∈ positive freq := by
+    Symbols w (place w (edits log freq) m) 0 (placed log freq).toList ∧
+      (placed log freq).size = (positive freq).length ∧
+      ∀ s ∈ placed log freq, s ∈ positive freq := by
   let initial := Array.ofFn fun i : Fin (positive freq).length => readLE m 1 (sym w i.val)
   have old (i x : Nat) (eq : initial[i]? = some x) : readLE m 1 (sym w i) = x := by
     obtain ⟨idx,rfl⟩ := Array.getElem?_eq_some_iff.mp eq
     simp [initial]
   have same := store_independent (a := initial) (b := Array.replicate (positive freq).length 0)
     (by simp [initial]) (by simp) (ZstdFse.fill_eq h.valid.lo h.valid.hi h.valid.total).2
-  refine ⟨?_,by simp [prefixSymbols,store_size],same.2⟩
+  refine ⟨?_,by simp [placed,store_size],same.2⟩
   intro i x eq
   have read := writes_match w (edits log freq) (fun p mem => (bounded h p mem).2) initial old
   rw [Nat.zero_add]
   apply read
   rw [edits,same.1]
-  simpa [prefixSymbols,edits] using eq
+  simpa [placed,edits] using eq
 
 theorem Frame.placed (h : Frame domain w log freq)
     (next : Counters w m (freq.map Int.natAbs).toArray)
