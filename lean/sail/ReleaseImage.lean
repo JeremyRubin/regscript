@@ -5,9 +5,8 @@ import BatchInvokeFields
 import Readers
 import Readers.Compact
 import Execution.Leaves
-import ZstdFseRun
-import ZstdFseWidth
-import ZstdFseWidthVerifier
+import ZstdFseFirst
+import ZstdFseWireReject
 import ZstdRawRun
 import ZstdRepeatVerdict
 import ZstdSequenceDirect

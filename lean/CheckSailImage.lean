@@ -1,9 +1,10 @@
 import RegScript.RVProofs
 import RegScript.CSource.Witness.Tests
+import RegScript.Zstd.Header.Table
 import ReleaseImage
 
 /-! Load the standalone Sail checks with the Lake verifier modules first.
-Compare the imported C guard with the control check in verify_input. -/
+Compare the imported C control guard and Zstd FSE reader with the linked image. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier CSource.Witness.Check
@@ -57,6 +58,143 @@ theorem control_agrees {s : Cpu} {domain : Nat → Prop} {v : Registers}
   obtain ⟨u,returned⟩ := control_reject depth rfl room stack link
   refine ⟨true,9,u,?_,by decide,returned⟩
   simp [control,validControl,short]
+
+namespace ZstdOp.Fse
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1500000
+
+open Zstd (bitRead readFse)
+
+variable {domain : Nat → Prop} {w t z : Registers} {m b : RAM} {input : ByteArray}
+  {initial : Array Nat} {s : Cpu} {fuel pc : Nat}
+
+/-- The recovered C builder and the wire decoder agree on the exact
+    signed halfwords supplied by the machine. Execution of the linked
+    builder itself starts at the end of this proof. -/
+theorem BuilderInput.agrees (call : BuilderInput domain w m t z b)
+    (h : ReaderInput domain w m) (valid : log w m ≤ w 13)
+    (room : 2^w 13 ≤ initial.size) (len : size w m = input.size)
+    (away : w 12+4 ≤ src w m ∨ src w m+size w m ≤ w 12)
+    (bytes : ∀ i, i < input.size → (m (src w m + i)).toNat = Zstd.byteAt input i) :
+    ∃ counts table, Accounts w z (committedInput z b) counts ∧
+      Zstd.BuildFse.invoke (log w m) counts.toList initial = some table ∧
+      readFse bitRead input (w 13) (w 14) =
+        some (table,input.extract (input.size - z 9) input.size) := by
+  obtain ⟨first,counts,acc,decoded⟩ := call.wire h len away bytes
+  have normalized := Zstd.Header.Fse.builder_valid h.alphabet
+    (show 5 ≤ log w m by unfold log; omega) (Nat.le_trans valid h.maxLog)
+    (by rw [acc.nonzero]; exact call.enough) decoded
+  obtain ⟨table,actual,spec⟩ := Zstd.BuildFse.build_fse normalized initial
+    (Nat.le_trans (Nat.pow_le_pow_right (by decide) valid) room)
+  rw [Zstd.nativeBuildFse_eq] at spec
+  have := call.state.consumed
+  have := call.state.endPtr
+  have present : 4 ≤ input.size*8 := by omega
+  refine ⟨counts,table,call.committed acc,actual,?_⟩
+  simp [readFse,Zstd.readFseWith,Zstd.forward,guard,present,← first,valid,
+    ZstdFse.size,decoded,spec]
+
+private theorem LateFailure.reject (bad : LateFailure domain w m) (h : ReaderInput domain w m)
+    (nonempty : size w m ≠ 0) (valid : log w m ≤ w 13) (len : size w m = input.size)
+    (away : w 12+4 ≤ src w m ∨ src w m+size w m ≤ w 12)
+    (bytes : ∀ i, i < input.size → (m (src w m + i)).toNat = Zstd.byteAt input i) :
+    readFse bitRead input (w 13) (w 14) = none := by
+  obtain ⟨first,reason⟩ := bad.wire h nonempty len away bytes
+  have present : 4 ≤ input.size*8 := by omega
+  rcases reason with fail | ⟨counts,stop,decoded,few⟩
+  · simp [readFse,Zstd.readFseWith,Zstd.forward,guard,present,← first,valid,ZstdFse.size,fail]
+  have empty : Zstd.buildFse (log w m) counts = none := by
+    cases ok : Zstd.buildFse (log w m) counts with
+    | none => rfl
+    | some table =>
+      simp only [Zstd.buildFse,Zstd.buildWith,bind,Option.bind_eq_some_iff] at ok
+      obtain ⟨_,_,_,_,_,active,_⟩ := ok
+      simp [guard] at active
+      omega
+  simp [readFse,Zstd.readFseWith,Zstd.forward,guard,present,← first,valid,ZstdFse.size,decoded,empty]
+
+private theorem rejectFirst (bad : size w m = 0 ∨ src w m = 0 ∨ w 13 < log w m)
+    (nonnull : size w m ≠ 0 → src w m ≠ 0) (len : size w m = input.size)
+    (bytes : ∀ i, i < input.size → (m (src w m + i)).toNat = Zstd.byteAt input i) :
+    readFse bitRead input (w 13) (w 14) = none := by
+  by_cases empty : size w m = 0
+  · have missing : input.size = 0 := by omega
+    have short : Zstd.forward bitRead input 0 4 = none := by
+      simp [Zstd.forward,guard,missing]
+      <;> rfl
+    rw [readFse,Zstd.readFseWith,short]
+    rfl
+  have first := (inputNibbles len empty bytes).1
+  have high : ¬bitRead input 0 4 + 5 ≤ w 13 := by
+    have := nonnull empty
+    unfold log at bad
+    omega
+  simp [readFse,Zstd.readFseWith,Zstd.forward,guard,high,show 4 ≤ input.size*8 by omega]
+
+/-- The failure case has returned to the caller. The success case
+    has committed the input cursor and entered the table builder. -/
+def ReaderResult (domain : Nat → Prop) (w : Registers) (m : RAM) (fuel pc : Nat)
+    (input : ByteArray) (initial : Array Nat) (decoded : Option (Zstd.Table × ByteArray))
+    (back : Cpu) : Prop :=
+  ∃ n, n ≤ fuel+7254 ∧
+    match decoded with
+    | none => ∃ b, Returned domain back n pc w b 0 ∧
+        ∀ i, w 10 ≤ i → i < w 10+16 → b i = m i
+    | some (table,rest) => ∃ t z b counts, BuilderInput domain w m t z b ∧
+        Accounts w z (committedInput z b) counts ∧
+        Zstd.BuildFse.invoke (log w m) counts.toList initial = some table ∧
+        rest = input.extract (input.size - z 9) input.size ∧
+        Link.AtPC text domain back n 9204 (buildRegs z 9011) (committedInput z b)
+
+/-- Compare the actual linked read_fse instructions with the parsed
+    C declaration and the wire reader for any legal input span. The
+    memset continuation ranges over every ABI-compliant host return.
+    The result specifies the call to build_fse, including its expected
+    table, without assuming that its machine instructions produce it. -/
+theorem read_fse_agrees (h : ReaderInput domain w m)
+    (hit : Link.AtPC text domain s fuel 9011 w m) (link : w 1 = address pc)
+    (nonnull : size w m ≠ 0 → src w m ≠ 0) (len : size w m = input.size)
+    (bytes : ∀ i, i < input.size → (m (src w m + i)).toNat = Zstd.byteAt input i)
+    (away : w 12+4 ≤ src w m ∨ src w m+size w m ≤ w 12)
+    (cursor : w 12+4 ≤ w 10 ∨ w 10+16 ≤ w 12) (room : 2^w 13 ≤ initial.size) :
+    let decoded := Zstd.wireReadFse bitRead input (w 13) (w 14)
+    Zstd.Header.Fse.invoke input (w 13) (w 14) initial = some decoded ∧
+      Link.ThroughFills text domain (ReaderResult domain w m fuel pc input initial decoded) s := by
+  have eq : Zstd.wireReadFse = readFse := by
+    rw [readFse,Zstd.buildFse_eq]; rfl
+  dsimp only
+  rw [eq]
+  constructor
+  · rw [Zstd.Header.Fse.read_fse _ _ _ _ h.maxLog h.alphabet room,
+      Zstd.nativeReadFse_eq,Zstd.wordRead_eq]
+  have run := zstdReadFse h hit link
+  have above := h.frame.above
+  split at run
+  · next bad =>
+    rw [rejectFirst bad nonnull len bytes]
+    exact .done ⟨fuel+35,by omega,saved w m,run,
+      fun i lo _ => saved.outside h.frame i (.inr (by omega))⟩
+  next ok =>
+    have valid : log w m ≤ w 13 := by omega
+    apply run.map
+    rintro back ⟨n,bound,⟨b,returned,keep,bad⟩ | ⟨t,z,b,call,atBuilder⟩⟩
+    · rw [bad.reject h (by omega) valid len away bytes]
+      refine ⟨n,by omega,b,returned,?_⟩
+      intro i lo hi
+      have := h.frame.top
+      have outside : i < sp w+14 ∨ sp w+120 ≤ i := by omega
+      rw [keep i outside,initRAM.keep w m i outside (by omega)]
+      exact saved.outside h.frame i (.inr (by omega))
+    obtain ⟨counts,table,acc,build,read⟩ := call.agrees h valid room len away bytes
+    rw [read]
+    exact ⟨n,by omega,t,z,b,counts,call,acc,build,rfl,atBuilder⟩
+
+end
+
+end ZstdOp.Fse
 
 run_cmd auditExecution (allowPlatform := true)
 
