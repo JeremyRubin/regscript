@@ -51,7 +51,7 @@ theorem Prefix.active (pre : Prefix v m a out n) (live : Active domain v w pc m)
 
 theorem Prefix.done (pre : Prefix v m a out out.length)
     (live : Active domain v w pc a) (size : w 13 = out.length)
-    (hit : Link.AtPC text domain s fuel (policy+733) w a) :
+    (hit : Link.AtPC text domain s fuel (policy+620) w a) :
     Done text domain s v pc policy m out := by
   have := pre.bound
   have := live.stack.top

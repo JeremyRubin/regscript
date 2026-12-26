@@ -4,7 +4,7 @@ import PolicyDataCharge
 
 /-! Each byte loop leaves its result length in a3. The last two
   instructions set a2 to the output buffer and join MOVE's writer,
-  including its common return at policy + 843. -/
+  including its common return at policy + 700. -/
 namespace RegScript.RV64.SailProof.PolicyOp.ByteOp
 
 noncomputable section
@@ -13,8 +13,8 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 200000
 
 def WriterCode (code : List Insn) (policy : Nat) : Prop :=
-  ∀ op w, runSegment code op 2 (policy+733) w =
-    .tail (address (policy+839)) (put w 12 (op.plus (w 2) 16))
+  ∀ op w, runSegment code op 2 (policy+620) w =
+    .tail (address (policy+696)) (put w 12 (op.plus (w 2) 16))
 
 variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {v : Registers}
   {pc policy operand writer : Nat} {m : RAM} {out : Bytes}

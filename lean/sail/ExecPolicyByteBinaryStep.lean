@@ -17,10 +17,10 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m a : RAM}
 
 private theorem BinaryCode.emit {b : UInt8} {dest left : Nat}
     (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+711) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+598) w a)
     (ptr : w 16 = dest) (room : dest < 2^64) (byte : w 7 = b.toNat)
     (count : binaryNext rv w 6 = left) :
-    Link.AtPC text domain s (fuel+7) (if left = 0 then policy+733 else policy+718)
+    Link.AtPC text domain s (fuel+7) (if left = 0 then policy+620 else policy+605)
       (binaryNext rv w) (storeLE a 1 dest b.toNat) := by
   apply hit.then_segment image (by decide)
   rw [code.write, ptr, byte, show rv.plus dest 0 = dest from Nat.mod_eq_of_lt room]
@@ -30,7 +30,7 @@ private theorem BinaryCode.emit {b : UInt8} {dest left : Nat}
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem BinaryCode.step (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+718) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+605) w a)
     (loop : BinaryLoop domain v w pc m i j xs ys k)
     (pre : Prefix v m a (kind.output xs ys) k)
     (op : v 12 = kind.code.toNat) (binary : kind.binary = true)
@@ -38,7 +38,7 @@ theorem BinaryCode.step (code : BinaryCode (loadLinked text 0) policy)
     ∃ n t z, BinaryLoop domain v t pc m i j xs ys (k+1) ∧
       Prefix v m z (kind.output xs ys) (k+1) ∧
       Link.AtPC text domain s n
-        (if max xs.length ys.length - (k+1) = 0 then policy+733 else policy+718) t z := by
+        (if max xs.length ys.length - (k+1) = 0 then policy+620 else policy+605) t z := by
   let x := xs[k]?.getD 0
   let y := ys[k]?.getD 0
   let b := byteAt kind.code x y

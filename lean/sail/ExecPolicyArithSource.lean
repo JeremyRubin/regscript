@@ -28,7 +28,7 @@ def Loaded (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v w : Registers)
 theorem ReadCode.fetch (code : ReadCode (loadLinked text 0) policy site byte source)
     (layout : Layout (loadLinked text 0) policy) (leaf : Link.Leaf text byte rsByteBytes)
     (hit : Link.AtPC text domain s fuel site w a) (active : Active domain v w pc a)
-    (room : v 10+360 ≤ 2^64) (above : v 2 ≤ v 11)
+    (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (apart : p+len ≤ base v ∨ v 2 ≤ p) (input : OperandReader (v 11) p len a (sel::bs))
     (writes : Scratch v a m) (resolve : ByteOp.Resolve text domain s v pc (site+5) 16 source m sel x) :
@@ -77,27 +77,15 @@ theorem InputCode.enter (code : InputCode text bytes addr policy byte source)
     (input : OperandReader (v 11) p len m bs)
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr) :
     ∃ w a, Active domain v w pc a ∧ Scratch v a m ∧ OperandReader (v 11) p len a bs ∧
-      Link.AtPC text domain s (fuel+20+3) (policy+40) w a := by
+      Link.AtPC text domain s (fuel+20) (policy+67) w a := by
   have table := code.table (m := saved v m) (domain := domain)
     ⟨rom.mapped, fun j hj => (saved.keep stack.room (by omega)).trans (rom.bytes j hj)⟩
     ⟨v 12, by omega⟩ lo hi
   obtain ⟨u, frame, initial⟩ := entry.run code.leaf.toImage hit stack rfl table
-  let a := storeLE (saved v m) 1 (base v+544) 0
   have := stack.top
-  have := stack.fits 2
-  have same (k : Nat) (slot : k < base v+544 ∨ base v+545 ≤ k)
-      (outside : k < base v+576 ∨ v 2 ≤ k) : a k = m k :=
-    (store_outside _ _ _ _ _ slot).trans (saved.keep stack.room outside)
-  refine ⟨put u 10 32, a, frame.keep (.put_reg _ _ _ rfl)
-    (fun _ lo _ => store_outside _ _ _ _ _ (by omega)),
-    fun k area _ => same k (by omega) (by omega),
-    input.keep (fun k live => same k (by omega) (by omega)), ?_⟩
-  apply initial.then_segment code.leaf.toImage (by decide)
-  rw [code.start, frame.sp, show rv.plus (base v) 544 = base v+544 from Nat.mod_eq_of_lt (by omega)]
-  refine Link.Reaches.store rfl ?_
-  dsimp only
-  rw [frame.kind, show put u 10 (rv.plus 0 32) 10 = 32 from rfl, if_pos (by omega)]
-  exact Link.Reaches.tail _ _ _ _
+  refine ⟨u, saved v m, frame, ?_, ?_, initial⟩
+  · exact fun k area _ => saved.keep stack.room (by omega)
+  exact input.keep fun k live => saved.keep stack.room (by omega)
 
 end
 
