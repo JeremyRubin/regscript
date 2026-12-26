@@ -34,9 +34,9 @@ theorem ResidentBuffers.apart (space : ResidentBuffers v)
   unfold literalSource
   omega
 
-theorem RestartSlots.trailing {used pos : Nat} {hist : Nat × Nat × Nat}
+theorem RestartSlots.trailing {used pos spill : Nat} {hist : Nat × Nat × Nat}
     (rs : RestartSlots domain v u a z q hist (literalSource v f + if tag = 0 then used else 0)
-      tag (n-used) pos)
+      tag (n-used) pos spill)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ tail)))
     (plain : tag ≤ 1) (payload : data.length = if tag = 0 then n else 1)
     (space : ResidentBuffers v) (more : used < n) (room : pos+(n-used) ≤ v 14) :
