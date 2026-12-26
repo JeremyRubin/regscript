@@ -2210,6 +2210,84 @@ theorem zstdTreePacket {first : Byte} {tail : List Byte}
 
 end
 
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+
+variable {domain : Nat → Prop} {s : Cpu} {v w u t r j : Registers} {m a z : RAM}
+  {pc fuel : Nat} {body bytes rest : List Byte} {b : Byte} {ws : List Nat}
+
+/-- The weight representations converge at the histogram. Its
+    result records both the total and the concrete machine path. -/
+def WeightResult (domain : Nat → Prop) (v u t : Registers) (m : RAM)
+    (b : Byte) (bytes : List Byte) (back : Cpu) :=
+  ∃ ws j z, weightSpan b.toNat ≤ bytes.length ∧ wireWeights b.toNat bytes = some ws ∧
+    Block.WeightList domain u t j m z ws (weightSpan b.toNat) (v 10) ∧
+    Block.Histogram.Result text domain back 6833 j z ws
+
+theorem TreePacket.packed (pkt : TreePacket domain v m w u t a body (b::bytes) rest)
+    (h : DirectEntry domain v) (link : v 1 = address pc) (space : v 10+5120 < 2^64)
+    (desc : Block.WeightHeader t r b.toNat (v 10)) (high : 128 ≤ b.toNat)
+    (hit : Link.AtPC text domain s fuel (6833+281) r (Block.codedRAM u (frameRAM v a))) :
+    (residentWire (v 14) body = none ∧ DirectFailure domain v pc s) ∨
+    WeightResult domain v u t (Block.codedRAM u (frameRAM v a)) b bytes s := by
+  have len := pkt.payloadBytes.len
+  rw [List.length_cons] at len
+  have remaining : r 23 = bytes.length := by rw [desc.remaining,len]; omega
+  have span : weightSpan b.toNat = (b.toNat-127+1)/2 := by
+    rw [weightSpan,if_neg (Nat.not_lt_of_ge high)]
+  have live : 0 < t 23 := by omega
+  have small : b.toNat < 256 := b.isLt
+  have run := pkt.toCodedFrame.packed h link pkt.sizes live desc high small hit
+  dsimp only at run
+  split at run
+  · next short =>
+    exact .inl ⟨pkt.rejected (wireTreeShort (by omega)),run⟩
+  next enough =>
+  obtain ⟨j,k,state,_,_,atLoop⟩ := run
+  let mem := Block.codedRAM u (frameRAM v a)
+  have input := state.histogram (m := mem) pkt.input pkt.sizes desc live space (by omega)
+    (by omega) (by omega)
+  have loaded := Block.WeightList.packed pkt.sizes desc state (by omega) input
+  rw [← span] at loaded
+  exact .inr ⟨_,j,_,by omega,pkt.payloadBytes.packed desc high (by omega),loaded,
+    Block.zstdHistogram atLoop input⟩
+
+private theorem TreePacket.reader (pkt : TreePacket domain v m w u t a body (b::bytes) rest)
+    (h : LiteralEntry domain v m body) (space : TablesStorage domain v m)
+    (desc : Block.WeightHeader t r b.toNat (v 10)) (small : b.toNat < 128)
+    (enough : b.toNat ≤ bytes.length)
+    (hit : Link.AtPC text domain s fuel (6833+86) r (Block.codedRAM u (frameRAM v a))) :
+    Link.ThroughFills text domain (Block.WeightStartReturn domain u r
+      (Block.codedRAM u (frameRAM v a))
+      (Block.weightStart (sequenceBytes (bytes.take b.toNat)))) s := by
+  have len := pkt.payloadBytes.len
+  rw [List.length_cons] at len
+  have header : r 21 = b.toNat := desc.byte.trans (if_pos small)
+  have byteEq : Block.weightInput r (Block.codedRAM u (frameRAM v a)) =
+      sequenceBytes (bytes.take b.toNat) := by
+    apply Block.weightInput.eq
+    · rw [List.length_take,header,Nat.min_eq_left enough]
+    exact fun i hi => pkt.payloadBytes.after desc i (by omega) enough
+  have := space.room
+  have := pkt.call.sp
+  have := pkt.input.top
+  have := h.top
+  have := h.innerTop
+  have := h.dataAbove
+  have data : u 11 = v 11+(sizeField (v 14)).length := pkt.call.data.trans pkt.layout.ptr
+  obtain ⟨lo,hi⟩ := pkt.sizes.extent (by omega)
+  have := desc.data
+  have stack : Mapped domain 320 (Block.sp u-320) :=
+    fun i l r => space.stack i (by omega) (by omega)
+  exact (Block.weight_fse_agrees hit pkt.input (desc.fixed pkt.sizes.toFixed)
+    (by omega) stack (by omega) (by omega) (by omega) (by omega) byteEq
+    (initial := Array.replicate 64 0) (by simp)).2
+
+end
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)

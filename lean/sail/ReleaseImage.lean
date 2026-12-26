@@ -9,7 +9,7 @@ import ZstdFseWireReject
 import Zstd.Build.DirectModes
 import Zstd.Build.DirectSymbol
 import Zstd.Build.Observe
-import Zstd.Huffman.Counted
+import Zstd.Huffman.WeightList
 import Zstd.Huffman.FseRead
 import Zstd.Huffman.WeightBitsStart
 import Zstd.Huffman.WeightInit
