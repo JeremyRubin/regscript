@@ -23,6 +23,7 @@ structure FirstStorage (domain : Nat → Prop) (w : Registers) (m : RAM) : Prop 
   stack : Mapped domain 320 (sp w-320)
   source : w 2 ≤ w 11
   frame : w 2 ≤ w 10
+  header : Mapped domain 16 (w 10)
   bound : w 10 + 16 ≤ 2^64
   above : w 2 ≤ readLE m 8 (w 10)
   table : Mapped domain 2048 (readLE m 8 (w 10))
@@ -72,7 +73,8 @@ theorem FirstTable.readerSetup (call : FirstTable w m t 6833) (h : Input domain 
   have pos : symbolPtr w m ≠ 0 := Nat.succ_ne_zero _
   refine ⟨call.fseInput h args hit present (by omega) stack space.frame (.inl space.source),
     ?_,depth,count,fun _ => ptr ▸ pos,len.trans (llInput.size w m).symm,?_⟩
-  · have := space.work
+  · have := space.bound
+    have := space.work
     have := space.separate
     have := space.away
     have endPtr : symbolPtr w m + symbolLeft w m = w 11+w 12 := by
@@ -80,6 +82,7 @@ theorem FirstTable.readerSetup (call : FirstTable w m t 6833) (h : Input domain 
     have start : w 11 ≤ symbolPtr w m := by unfold symbolPtr; omega
     have dest : u 11 + 4 * 2^(u 13) = readLE m 8 (w 10)+2048 := by rw [depth,dst]
     refine ⟨⟨by omega,stackB,by omega,?_,?_,by omega,by omega⟩,
+      (fun i lo hi => space.header i (by omega) (by omega)),by omega,
       by omega,by omega,by omega,by omega,by omega⟩
     · rw [depth,dst]
       exact space.table
@@ -159,7 +162,7 @@ theorem FirstTable.readerReturn {decoded : Option (Zstd.Table × ByteArray)}
     exact (read_same _ _ (fun i lo hi => stable i (by omega) (by omega))).trans len
   | some pair =>
     obtain ⟨table,rest⟩ := pair
-    obtain ⟨left,tail,n,v,⟨r,same,status,done⟩,entries,depth,smaller,next,len,_,stable⟩ := back
+    obtain ⟨left,tail,n,v,⟨r,same,status,done⟩,entries,depth,_,smaller,next,len,_,stable⟩ := back
     have dst := args.table.trans call.table
     have limit : u 13 = 9 := by rw [args.max,call.ll]; rfl
     rw [base,cursor,out,dst,limit] at stable

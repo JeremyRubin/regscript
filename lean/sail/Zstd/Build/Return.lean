@@ -21,6 +21,8 @@ def Build.TableAt (p : Nat) (m : RAM) (table : Zstd.Table) : Prop :=
 namespace Fse
 
 structure Storage (domain : Nat → Prop) (w : Registers) (m : RAM) : Prop extends BuilderSpace domain w where
+  logMapped : Mapped domain 4 (w 12)
+  logBound : w 12+4 ≤ 2^64
   data : w 2 ≤ src w m ∨ src w m + size w m ≤ w 2-320
   dst : w 11 + 4 * 2^(w 13) ≤ src w m ∨ src w m + size w m ≤ w 11
   away : w 12+4 ≤ src w m ∨ src w m + size w m ≤ w 12
@@ -30,7 +32,7 @@ structure Storage (domain : Nat → Prop) (w : Registers) (m : RAM) : Prop exten
 def Success (domain : Nat → Prop) (s : Cpu) (pc : Nat) (w : Registers) (m : RAM)
     (table : Zstd.Table) (left : Nat) :=
   ∃ n final, Returned domain s n pc w final 1 ∧ Build.TableAt (w 11) final table ∧
-    readLE final 4 (w 12) = table.log ∧ left < size w m ∧
+    readLE final 4 (w 12) = table.log ∧ table.log ≤ w 13 ∧ left < size w m ∧
     readLE final 8 (w 10) = src w m + size w m - left ∧ readLE final 8 (w 10+8) = left ∧
     (∀ i, src w m ≤ i → i < src w m + size w m → final i = m i) ∧
     (∀ i, w 2 ≤ i → (i < w 10 ∨ w 10+16 ≤ i) → (i < w 12 ∨ w 12+4 ≤ i) →
@@ -65,7 +67,7 @@ theorem BuilderInput.finish (call : BuilderInput domain w m t z b) (h : ReaderIn
   have done := returnAfterBuilder h.frame link call.state.fixed stable ret (fun i _ => kept i)
   have := call.state.endPtr
   have := call.state.consumed
-  refine ⟨_,a,done,⟨by rw [depth]; exact size,?_⟩,?_,by omega,by omega,left,?_,?_⟩
+  refine ⟨_,a,done,⟨by rw [depth]; exact size,?_⟩,?_,by omega,by omega,by omega,left,?_,?_⟩
   · intro i e found
     rw [← call.args.1]
     exact entries i e found
