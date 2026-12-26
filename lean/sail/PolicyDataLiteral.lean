@@ -21,7 +21,7 @@ variable {workspace width d mask : Nat}
 
 structure Linked (text bytes : List Nat) (policy operand source writer cell : Nat) : Prop where
   image : Link.Image text
-  move : Handler text bytes 0x1b078 policy operand source writer
+  move : Handler text bytes 0x19188 policy operand source writer
   select : SourceOp.Code (loadLinked text 0) source
   constants : SourceOp.Data bytes
   store : Writer (loadLinked text 0) writer cell
@@ -33,18 +33,18 @@ theorem Linked.literal (release : Linked text bytes policy operand source writer
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (rom : Link.Rodata domain 0x1b078 bytes m)
-    (safe : 0x1b078+bytes.length ≤ base v-64 ∨ v 10+360 ≤ 0x1b078)
+    (rom : Link.Rodata domain 0x19188 bytes m)
+    (safe : 0x19188+bytes.length ≤ base v-48 ∨ v 10+352 ≤ 0x19188)
     (lo : 16 ≤ sel.toNat) (hi : sel.toNat < 32)
     (ws : Workspace domain v m d mask workspace width)
     (small : v 13 < 15) (ordinary : 2 ^ v 13 &&& mask = 0) :
     let i := sel.toNat-16
     if work.remaining.toNat = 0 then
-      Answer text domain s v pc (spanRAM v (verifyRAM v len (sel::bs) m) (0x1b2bc + i) 1) false
+      Answer text domain s v pc (spanRAM v (verifyRAM v len (sel::bs) m) (0x193cc + i) 1) false
     else ∃ w : Registers, w 2 = base v ∧
-      let z := charged v m len (sel::bs) work (0x1b2bc + i) 1
-      let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13) (0x1b2bc + i) 1
-      Link.ThroughMoves text domain (Copied text domain v pc final (workspace+2016+2*v 13)
+      let z := charged v m len (sel::bs) work (0x193cc + i) 1
+      let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13) (0x193cc + i) 1
+      Link.ThroughMoves text domain (Copied text domain v pc final (workspace+1036+2*v 13)
         (CellWrite.residentPtr workspace width (v 13)) [i.toUInt8]) s := by
   have := stack.top
   have := release.constants.size
