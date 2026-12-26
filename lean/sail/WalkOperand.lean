@@ -28,7 +28,7 @@ variable {domain : Nat → Prop} {v : Registers} {pc p len pos : Nat}
   {fs : List Saved}
 
 theorem Outside.scan (same : Outside v a m)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (fields : ScanState v m ⟨pos, len, fs⟩) (small : fs.length ≤ 36)
     (reader : OperandReader (v 12) p len a rest) :
     ScanState v a ⟨len-rest.length, len, fs⟩ := by
@@ -40,7 +40,7 @@ private theorem OperandStep.next
     (state : ScanState v m ⟨pos, len, fs⟩) (ok : Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
     (input : OperandReader (v 12) p len m (b::bs))
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (same : Outside v a m) (more : More image domain s v pc a)
     (out : OperandReader (v 12) p len a rest) (parts : bs = args ++ rest) :
     OperandReply image domain s v pc p m wire (.inr ⟨pos+1+args.length, len, fs⟩) := by
@@ -67,7 +67,7 @@ theorem OperandStep.preflight (g : Grammar)
     (state : ScanState v m ⟨pos, len, fs⟩) (ok : Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
     (input : OperandReader (v 12) p len m (b::bs))
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12) :
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12) :
     OperandReply image domain s v pc p m wire (g.step wire ⟨pos, len, fs⟩) := by
   have cursor : len-(b::bs).length = pos := input.pos.symm.trans state.cursor
   have remaining := input.remaining
@@ -85,20 +85,6 @@ theorem OperandStep.preflight (g : Grammar)
       exact OperandStep.next state ok wireAt input apart same result.1 result.2 split
     | _ => exact False.elim result
 
-theorem OperandStep.flat (done : OperandStep image domain s v pc p len m (Wire.frame b bs))
-    (state : ScanState v m ⟨pos, len, fs⟩) (ok : Valid wire.length ⟨pos, len, fs⟩)
-    (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (input : OperandReader (v 12) p len m (b::bs))
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12) :
-    OperandReply image domain s v pc p m wire (Native.Scan.step wire ⟨pos, len, fs⟩) := by
-  let g : Grammar :=
-    ⟨fun _ => Wire.frame, Wire.scanPart, Wire.scanPart_nil, fun _ => Wire.frame_partitions,
-      Wire.scanPart_cons⟩
-  have eq : Native.Scan.step wire ⟨pos, len, fs⟩ = g.step wire ⟨pos, len, fs⟩ := by
-    simp only [Native.Scan.step, Grammar.step, g, Wire.CHeader.fromAction_eq]
-    split <;> rfl
-  rw [eq]
-  exact OperandStep.preflight g done state ok wireAt input apart
 
 end
 
