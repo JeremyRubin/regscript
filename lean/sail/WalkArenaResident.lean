@@ -21,7 +21,7 @@ variable {domain : Nat → Prop} {v w t r u caller : Registers} {s : Cpu} {m a z
   {text bytes : List Nat} {site fuel pc addr workspace origin slots width size count : Nat}
   {program : List UInt8} {work : Work} {dir : ReleaseControl.Directory}
 
-def residentBase (workspace width : Nat) := workspace+4080+15*width
+def residentBase (workspace width : Nat) := workspace+3080+15*width
 
 theorem ArenaSpace.payload (space : ArenaSpace domain v workspace slots width) :
     residentBase workspace width + slots*width ≤ 2^64 := by
@@ -55,7 +55,7 @@ private theorem skipValue (bound : width ≤ 520) :
 private theorem residentValues (op : Alu) (w : Registers) (regs : ArenaRegs w workspace count) :
     let t := residentRegs op w
     Steady w t ∧ ArenaRegs t workspace count ∧ t 9 = op.plus 0 0 ∧
-      t 22 = op.plus (op.plus (op.plus (w 19) (skipRegisters op (w 10))) 2047) 2033 := by
+      t 22 = op.plus (op.plus (op.plus (w 19) (skipRegisters op (w 10))) 2047) 1033 := by
   refine ⟨?_, ⟨regs.base, regs.offset, regs.cursors⟩, rfl, rfl⟩
   intro k _ quiet a _ _ _ b
   have free : k ≠ 10 ∧ k ≠ 11 := by simp [volatile] at quiet; omega
@@ -77,7 +77,7 @@ theorem ArenaChoice.reuse (code : ArenaChoice (loadLinked text 0) site) (image :
   unfold residentBase at room ⊢
   rw [show rv.plus workspace (15*width) = workspace+15*width from Nat.mod_eq_of_lt (by omega),
     show rv.plus (workspace+15*width) 2047 = workspace+15*width+2047 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (workspace+15*width+2047) 2033 = workspace+15*width+2047+2033 from
+    show rv.plus (workspace+15*width+2047) 1033 = workspace+15*width+2047+1033 from
       Nat.mod_eq_of_lt (by omega)]
   omega
 

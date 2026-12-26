@@ -22,32 +22,6 @@ variable {domain : Nat → Prop} {v w t r u caller : Registers} {s : Cpu} {m a z
   {text bytes : List Nat} {site fuel pc addr workspace origin slots width size count : Nat}
   {program : List UInt8} {work : Work} {dir : ReleaseControl.Directory}
 
-def workspaceSize (slots width : Nat) := 4080+15*width+slots*width
-
-structure ArenaSpace (domain : Nat → Prop) (v : Registers) (workspace slots width : Nat) : Prop where
-  small : slots ≤ 1000
-  widthBound : 0 < width ∧ width ≤ 520
-  room : workspace+workspaceSize slots width ≤ 2^64
-  mapped : Mapped domain (workspaceSize slots width) workspace
-  safe : OutsideDeque v workspace (workspaceSize slots width)
-
-structure ArenaHeader (m : RAM) (workspace slots width : Nat) : Prop where
-  resident : readLE m 4 (workspace+4052) = 15+slots
-  cell : readLE m 4 (workspace+4056) = width
-
-theorem ArenaSpace.headerSize (_space : ArenaSpace domain v workspace slots width) :
-    4080 ≤ workspaceSize slots width := by unfold workspaceSize; omega
-
-theorem ArenaSpace.fits (space : ArenaSpace domain v workspace slots width) :
-    workspace+4080 ≤ 2^64 := Nat.le_trans (Nat.add_le_add_left space.headerSize _) space.room
-
-theorem ArenaHeader.keep
-    (data : ArenaHeader m workspace slots width)
-    (same : ∀ k, workspace+4052 ≤ k → k < workspace+4060 → a k = m k) :
-    ArenaHeader a workspace slots width :=
-  ⟨(read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans data.resident,
-    (read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans data.cell⟩
-
 theorem preflightRAM.keep {k : Nat} (out : k < v 10+16 ∨ v 10+24 ≤ k) :
     preflightRAM v m program work k = m k := by
   unfold preflightRAM

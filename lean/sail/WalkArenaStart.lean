@@ -23,7 +23,7 @@ variable {domain : Nat → Prop} {v w t r u caller : Registers} {s : Cpu} {m a z
   {program : List UInt8} {work : Work} {dir : ReleaseControl.Directory}
 
 def lengthArgs (op : Alu) (w : Registers) (p : Nat) :=
-  let t := put (put w 10 p) 10 (op.plus p 2016)
+  let t := put (put w 10 p) 10 (op.plus p 1036)
   put (put t 12 (op.plus 0 30)) 11 (op.plus 0 0)
 
 def arenaArgs (op : Alu) (w : Registers) (p flag size count : Nat) :=
@@ -43,7 +43,7 @@ structure ArenaStart (code : List Insn) (site : Nat) : Prop where
     let t := arenaArgs op w p flag size count
     if flag = 0 then .tail (address (site+154)) t else .tail (address (site+55)) t
 
-def clearLengths (m : RAM) (workspace : Nat) := Link.fillBytes m (workspace+2016) 0 30
+def clearLengths (m : RAM) (workspace : Nat) := Link.fillBytes m (workspace+1036) 0 30
 
 def arrayFlag (dir : ReleaseControl.Directory) :=
   (residentBanks dir.banks).any ReleaseDirectory.Bank.array

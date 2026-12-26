@@ -36,7 +36,7 @@ def residentRegs (op : Alu) (w : Registers) :=
   let t := put t 11 (op.right (t 11) 32)
   let t := put t 11 (op.plus (w 19) (t 11))
   let t := put t 10 (op.plus (t 11) 2047)
-  put t 22 (op.plus (t 10) 2033)
+  put t 22 (op.plus (t 10) 1033)
 
 structure ArenaChoice (code : List Insn) (site : Nat) : Prop where
   zero : ∀ op w, runSegment code op 3 (site+55) w =
@@ -44,8 +44,8 @@ structure ArenaChoice (code : List Insn) (site : Nat) : Prop where
   calloc : Replay.callTarget code (site+56) = some (address 49157)
   skip : ∀ w, runSegment code rv 1 (site+58) w = .tail (address (site+164)) w
   capacity : ∀ op w, runSegment code op 7 (site+154) w =
-    .read 4 (op.plus (w 21) 2005) fun resident =>
-    .read 4 (op.plus (w 21) 2009) fun width =>
+    .read 4 (op.plus (w 21) 1025) fun resident =>
+    .read 4 (op.plus (w 21) 1029) fun width =>
     let t := reserveRegs op w resident width
     if t 12 ≥ w 11 then .tail (address (site+171)) t else .tail (address (site+161)) t
   fresh : ∀ op w, runSegment code op 3 (site+161) w =
@@ -56,7 +56,7 @@ structure ArenaChoice (code : List Insn) (site : Nat) : Prop where
     if w 10 ≠ 0 then .tail (address (site+179)) t else .tail (address (site+167)) t
   error : ∀ op w, runSegment code op 4 (site+167) w =
     let t := put (put w 10 (op.plus 0 0)) 11 (op.plus 0 1)
-    .write 4 (op.plus (w 21) 2001) (op.low (t 11)) (.tail (address (site+136)) t)
+    .write 4 (op.plus (w 21) 1021) (op.low (t 11)) (.tail (address (site+136)) t)
   resident : ∀ op w, runSegment code op 8 (site+171) w =
     .tail (address (site+179)) (residentRegs op w)
 

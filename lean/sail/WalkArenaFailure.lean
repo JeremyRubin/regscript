@@ -23,9 +23,9 @@ variable {domain : Nat → Prop} {v w t r u caller : Registers} {s : Cpu} {m a z
 
 variable {zero : Bool}
 
-def allocationError (m : RAM) (workspace : Nat) := storeLE m 4 (workspace+4048) 1
+def allocationError (m : RAM) (workspace : Nat) := storeLE m 4 (workspace+3068) 1
 
-theorem allocationError.read : readLE (allocationError m workspace) 4 (workspace+4048) = 1 :=
+theorem allocationError.read : readLE (allocationError m workspace) 4 (workspace+3068) = 1 :=
   read_store _ _ _ _ (by decide)
 
 private theorem failedRegs (op : Alu) (w : Registers) :
@@ -50,7 +50,7 @@ theorem ArenaChoice.fail (code : ArenaChoice (loadLinked text 0) site)
   have step : Link.AtPC text domain s (fuel+4) (site+136) r (allocationError m workspace) := by
     apply hit.then_segment image (by decide)
     rw [code.error, regs.offset,
-      show rv.plus (workspace+2047) 2001 = workspace+4048 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (workspace+2047) 1021 = workspace+3068 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
   obtain ⟨same, value⟩ := failedRegs rv w
   have changed : DequeFrame domain v r caller pc (allocationError m workspace) :=

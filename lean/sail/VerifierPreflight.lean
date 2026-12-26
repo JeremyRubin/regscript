@@ -1,7 +1,7 @@
 import VerifierPackedPolicy
 import VerifierWalkIf
 import WalkSpanReject
-import WalkDescriptorScan
+import VerifierDescriptor
 
 /-! The linked packed preflight step and both inlined scan loops. -/
 namespace RegScript.RV64.SailProof
@@ -14,7 +14,7 @@ theorem walk_preflight : WalkBatch.Preflight.Code text rodata dataAddress walkSt
     ⟨_, _, _, _, _, walk_policy⟩, ⟨_, walk_repeat⟩⟩,
     ⟨_, _, walk_if⟩, walk_continuations⟩
 
-def mainScanSite : Nat := 883
+def mainScanSite : Nat := 807
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -28,8 +28,6 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem main_scan : WalkBatch.Preflight.Main code mainScanSite walkStart :=
   ⟨main_loop, by intro op w; rfl⟩
-
-def routineScanSite : Nat := 850
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -93,7 +91,7 @@ theorem deque_exit : WalkBatch.Preflight.DequeExit code routineScanSite := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem main_span : WalkBatch.Preflight.MainSpan code routineScanSite 3198 := by
+theorem main_span : WalkBatch.Preflight.MainSpan code routineScanSite 2216 := by
   constructor
   · decide +kernel
   · intro op w; rfl
@@ -102,7 +100,7 @@ theorem main_span : WalkBatch.Preflight.MainSpan code routineScanSite 3198 := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem body_spans : WalkBatch.Preflight.BodySpans code routineScanSite 3198 := by
+theorem body_spans : WalkBatch.Preflight.BodySpans code routineScanSite 2216 := by
   constructor
   · decide +kernel
   · intro op w; rfl
@@ -142,55 +140,6 @@ theorem span_reject {domain : Nat → Prop} {v r caller : Registers} {s : Cpu} {
       Preserved caller t ∧ t 10 = 0 ∧ WalkBatch.Preflight.SpanWrites v 0 a m :=
   body_spans.rejectReturn deque_exit verifier_image take_leaf args bounds hit frame
     count small reader widths first bad
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem descriptor_calls : WalkBatch.Preflight.FieldCalls code routineScanSite 3228 3216 := by
-  constructor
-  · intro p first op w; cases p <;> cases first <;> rfl
-  · intro p first; cases p <;> cases first <;> decide +kernel
-  · intro p first w; cases p <;> cases first <;> rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem descriptor_tags : WalkBatch.Preflight.TagCode code routineScanSite := by
-  constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem descriptor_extensions : WalkBatch.Preflight.ExtensionCode code routineScanSite := by
-  constructor
-  · intro first op w; cases first <;> rfl
-  · intro first op w; cases first <;> rfl
-  · intro first op w; cases first <;> rfl
-  · intro first op w; cases first <;> rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem descriptor_masks : WalkBatch.Preflight.MaskCode code routineScanSite := by
-  constructor
-  · intro first op w; cases first <;> rfl
-  · intro first op w; cases first <;> rfl
-  · intro first op w; cases first <;> rfl
-  · intro w; rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem descriptor_code : WalkBatch.Preflight.DescriptorCode text routineScanSite :=
-  ⟨verifier_image, ⟨_, _, descriptor_calls, uleb_leaf, byte_leaf⟩,
-    descriptor_tags, descriptor_extensions, descriptor_masks⟩
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem descriptor_loop : WalkBatch.Preflight.DescriptorLoop code routineScanSite := by
-  constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in

@@ -23,7 +23,7 @@ variable {domain : Nat → Prop} {v w t r u caller : Registers} {s : Cpu} {m a z
 
 private theorem lengthValues (op : Alu) (w : Registers) (workspace pc : Nat) :
     let t := put (lengthArgs op w workspace) 1 (address pc)
-    Restores w t ∧ t 1 = address pc ∧ t 10 = op.plus workspace 2016 ∧
+    Restores w t ∧ t 1 = address pc ∧ t 10 = op.plus workspace 1036 ∧
       t 11 = op.plus 0 0 ∧ t 12 = op.plus 0 30 := by
   refine ⟨?_, rfl, rfl, rfl, rfl⟩
   intro k ne quiet
@@ -52,10 +52,10 @@ theorem ArenaStart.reset (code : ArenaStart (loadLinked text 0) site) (image : L
     rw [Replay.direct_call code.clear]
     exact Link.Reaches.tail _ _ _ _
   obtain ⟨saved, link, dest, byte, len⟩ := lengthValues rv w workspace (site+49)
-  rw [show rv.plus workspace 2016 = workspace+2016 from Nat.mod_eq_of_lt (by omega)] at dest
+  rw [show rv.plus workspace 1036 = workspace+1036 from Nat.mod_eq_of_lt (by omega)] at dest
   change target 11 = 0 at byte
   change target 12 = 30 at len
-  change target 10 = workspace+2016 at dest
+  change target 10 = workspace+1036 at dest
   have valid : Link.FillCall domain target (site+49) := by
     refine ⟨link, ?_, ?_⟩
     · rw [dest, len]; omega
@@ -74,7 +74,7 @@ theorem clearLengths.stack (space : ArenaSpace domain v workspace slots width)
   exact if_neg (by omega)
 
 theorem clearLengths.machine (space : ArenaSpace domain v workspace slots width)
-    (k : Nat) (lo : v 10 ≤ k) (hi : k < v 10+360) :
+    (k : Nat) (lo : v 10 ≤ k) (hi : k < v 10+352) :
     clearLengths m workspace k = m k := by
   have := space.safe.2
   have := space.headerSize
