@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
   {base p wire len fuel slots width addr : Nat} {ticks : UInt32}
   {program : List UInt8} {bytes : List Nat}
 
-structure Funded (domain : Nat → Prop) (s : Cpu) (r t : Registers)
+structure DequeEntry (domain : Nat → Prop) (s : Cpu) (r t : Registers)
     (m : RAM) (base p wire slots width len fuel : Nat)
     (program : List UInt8) (ticks : UInt32) : Prop where
   hit : Link.AtPC text domain s fuel 409 t m
@@ -36,37 +36,41 @@ structure Funded (domain : Nat → Prop) (s : Cpu) (r t : Registers)
   dispatches : readLE m 4 (t 10+24) = 0
   calls : readLE m 4 (t 10+28) = 0
   blocks : readLE m 4 (t 10+32) = 0
-  frame : PooledFrame domain base r m
-  fixed : Fixed base (args r) t
+  fixed : Fixed base r t
   workspace : readLE m 8 (base+48) = p
 
-theorem PooledFrame.charge (h : PooledFrame domain base r m)
+structure Funded (domain : Nat → Prop) (s : Cpu) (r t : Registers)
+    (m : RAM) (base p wire slots width len fuel : Nat)
+    (program : List UInt8) (ticks : UInt32) : Prop
+    extends DequeEntry domain s (args r) t m base p wire slots width len fuel program ticks where
+  frame : PooledFrame domain base r m
+
+theorem Stack.entry {pc : Nat} (h : Stack domain base r pc m) (regs : ∀ i, r i < 2^64)
     (hit : Link.AtPC text domain s fuel (inputBase+184) w m)
-    (fixed : Fixed base (args r) w)
+    (fixed : Fixed base r w)
     (loaded : w 10 = rv.signed 32 ticks.toNat)
     (fields : SetupFields m base p wire len program.length)
     (layout : Layout domain base p wire slots width program dataAddress rodata m) :
     if Compute.entry program.length ≤ ticks.toNat then
-      Funded domain s r (debitRegs w inputBase wire program.length) (debitRAM m base program.length ticks)
+      DequeEntry domain s r (debitRegs w inputBase wire program.length) (debitRAM m base program.length ticks)
         base p wire slots width len (fuel+16) program ticks
-    else Rejected domain s r := by
-  have branch := input_debit.test verifier_image hit h.input fixed fields.size layout.short loaded
+    else Link.AtPC text domain s (fuel+6) (inputBase+190) (priced rv w program.length) m := by
+  have branch := input_debit.test verifier_image hit h fixed fields.size layout.short loaded
   split
   · rename_i enough
     rw [if_pos enough] at branch
-    have next := input_debit.funded verifier_image branch h.input fixed fields.size layout.short
+    have next := input_debit.funded verifier_image branch h fixed fields.size layout.short
       loaded fields.spent fields.wire enough
     have held := fixed.debit (len := program.length) inputBase wire
-    have machine := debitRegs.machine (len := program.length) fixed h.input inputBase wire
+    have machine := debitRegs.machine (len := program.length) fixed h inputBase wire
     have same : SetupWrites base (debitRAM m base program.length ticks) m := debitRAM.keep
     have safe := layout.keep same.frame
-    have input := safe.deque (by decide +kernel) h.input held.sp machine
-      (held.fits (argsFit h.caller h.regs) next) (dest := inputBase+209) rfl rfl
+    have input := safe.deque (by decide +kernel) h held.sp machine
+      (held.fits regs next) (dest := inputBase+209) rfl rfl
       rfl fields.workspace enough
     obtain ⟨stack, gap⟩ := safe.moveSpace held.sp machine
     refine ⟨next, input, safe.space held.sp machine, stack, gap, ?_, machine, rfl,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, h.keep (fun k _ _ away => same k away)
-        (h.retain fun k away => same k (by omega)), held,
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, held,
       (same.read 8 48 (by decide)).trans fields.workspaceSlot⟩
     · constructor
       · rw [input.machine, machine]
@@ -80,6 +84,26 @@ theorem PooledFrame.charge (h : PooledFrame domain base r m)
     · rw [machine]; exact (debitRAM.read 4 104 (by decide)).trans fields.dispatches
     · rw [machine]; exact (debitRAM.read 4 108 (by decide)).trans fields.hashCalls
     rw [machine]; exact (debitRAM.read 4 112 (by decide)).trans fields.hashBlocks
+  rename_i short
+  rwa [if_neg short] at branch
+
+theorem PooledFrame.charge (h : PooledFrame domain base r m)
+    (hit : Link.AtPC text domain s fuel (inputBase+184) w m)
+    (fixed : Fixed base (args r) w)
+    (loaded : w 10 = rv.signed 32 ticks.toNat)
+    (fields : SetupFields m base p wire len program.length)
+    (layout : Layout domain base p wire slots width program dataAddress rodata m) :
+    if Compute.entry program.length ≤ ticks.toNat then
+      Funded domain s r (debitRegs w inputBase wire program.length) (debitRAM m base program.length ticks)
+        base p wire slots width len (fuel+16) program ticks
+    else Rejected domain s r := by
+  have branch := h.input.entry (argsFit h.caller h.regs) hit fixed loaded fields layout
+  split
+  · rename_i enough
+    rw [if_pos enough] at branch
+    have same : SetupWrites base (debitRAM m base program.length ticks) m := debitRAM.keep
+    exact ⟨branch, h.keep (fun k _ _ away => same k away)
+      (h.retain fun k away => same k (by omega))⟩
   rename_i short
   rw [if_neg short] at branch
   exact h.short branch fixed.price fields.workspaceSlot layout.resident
