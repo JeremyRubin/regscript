@@ -13,66 +13,71 @@ set_option maxHeartbeats 1200000
 
 structure AuthInput (domain : Nat → Prop) (base : Nat) (w : Registers) (m : RAM)
     (callback user wire bytes : Nat) (ticks : UInt32) : Prop where
-  declared : w 9 = 0xdb
-  physical : w 8 ≤ 4000000
-  program : readLE m 8 (base+424) = wire
-  length : readLE m 8 (base+432) = bytes
+  physical : w 29 ≤ 4000000
+  program : readLE m 8 (base+432) = wire
+  length : readLE m 8 (base+440) = bytes
   pool : w 15 ≠ 0
   mapped : Mapped domain 4 (w 15)
-  safe : w 15+4 ≤ base+8 ∨ base+40 ≤ w 15
+  safe : w 15+4 ≤ base ∨ base+56 ≤ w 15
   balance : readLE m 4 (w 15) = ticks.toNat
   verifier : Mapped domain 8 (w 11)
-  apart : w 11+8 ≤ base+8 ∨ base+40 ≤ w 11
+  apart : w 11+8 ≤ base ∨ base+56 ≤ w 11
   context : readLE m 8 (w 11) = user
   slot : readLE m 8 (w 11+24) = w 28
   target : w 28 = address callback
 
 def authSpills (m : RAM) (base : Nat) (w : Registers) : RAM :=
-  let a := storeLE m 8 (base+32) (w 10)
+  let a := storeLE m 8 (base+48) (w 10)
   let a := storeLE a 8 (base+16) (w 16)
-  storeLE a 8 (base+24) (w 15)
+  let a := storeLE a 8 (base+40) (w 15)
+  storeLE a 8 (base+32) (w 12)
+
+def countRAM (m : RAM) (base : Nat) (w : Registers) : RAM :=
+  storeLE (authSpills m base w) 8 base (w 29)
+
+def contextRAM (m : RAM) (base : Nat) (w : Registers) : RAM :=
+  storeLE (countRAM m base w) 8 (base+8) (w 11)
 
 def authRAM (m : RAM) (base : Nat) (w : Registers) : RAM :=
-  storeLE (authSpills m base w) 8 (base+8) (w 6)
+  storeLE (contextRAM m base w) 8 (base+24) (readLE m 8 (base+440))
 
 def AuthWrites (base : Nat) (a m : RAM) : Prop :=
-  ∀ k, (k < base+8 ∨ base+40 ≤ k) → a k = m k
+  ∀ k, (k < base ∨ base+56 ≤ k) → a k = m k
 
 structure AuthFields (a : RAM) (base : Nat) (w : Registers) (wire bytes : Nat)
     (ticks : UInt32) : Prop where
   output : readLE a 8 (base+16) = w 16
-  pool : readLE a 8 (base+24) = w 15
-  workspace : readLE a 8 (base+32) = w 10
-  program : readLE a 8 (base+424) = wire
-  length : readLE a 8 (base+432) = bytes
+  pool : readLE a 8 (base+40) = w 15
+  workspace : readLE a 8 (base+48) = w 10
+  verifier : readLE a 8 (base+8) = w 11
+  items : readLE a 8 (base+32) = w 12
+  savedLength : readLE a 8 (base+24) = bytes
+  program : readLE a 8 (base+432) = wire
+  length : readLE a 8 (base+440) = bytes
   balance : readLE a 4 (w 15) = ticks.toNat
 
 structure AuthRequest (w t : Registers) (start user wire bytes : Nat) : Prop where
-  link : t 1 = address (start+157)
+  link : t 1 = address (start+140)
   context : t 10 = user
   program : t 11 = wire
   length : t 12 = bytes
-  control : t 13 = w 6
+  control : t 13 = w 5
   controlLen : t 14 = w 14
   annex : t 15 = w 7
-  annexLen : t 16 = w 5
+  annexLen : t 16 = w 6
 
-structure AuthReturn (domain : Nat → Prop) (base start : Nat) (caller w : Registers)
-    (a : RAM) (wire bytes : Nat) (ok : Bool) (back : Cpu) (t : Registers) : Prop where
-  ready : Ready back t (ptr (start+157))
+structure AuthReturn (domain : Nat → Prop) (base start : Nat) (caller : Registers)
+    (a : RAM) (wire : Nat) (ok : Bool) (back : Cpu) (t : Registers) : Prop where
+  ready : Ready back t (ptr (start+140))
   ram : Covers back a domain
   fixed : Fixed base caller t
-  declared : t 9 = 0xdb
-  arg : t 18 = wire
-  items : t 19 = w 12
-  verifier : t 20 = w 11
-  length : t 21 = bytes
+  arg : t 8 = wire
   verdict : t 10 = ok.toNat
 
 def ThroughAuth (text : List Nat) (domain : Nat → Prop) (s : Cpu) (a : RAM) (w : Registers)
     (start callback user wire bytes : Nat) (post : Bool → Cpu → Prop) : Prop :=
   ∃ fuel t, Link.AtPC text domain s fuel callback t a ∧ AuthRequest w t start user wire bytes ∧
-    ∀ (ok : Bool) back u, Ready back u (ptr (start+157)) → Covers back a domain →
+    ∀ (ok : Bool) back u, Ready back u (ptr (start+140)) → Covers back a domain →
       Restores t u → u 10 = ok.toNat → post ok back
 
 variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM}

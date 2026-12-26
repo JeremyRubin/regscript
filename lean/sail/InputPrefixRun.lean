@@ -35,7 +35,7 @@ theorem PrefixCode.run (code : PrefixCode (loadLinked text 0) start)
     (image : Link.Image text) (ready : Ready s r (ptr start)) (ram : Covers s m domain)
     (bounds : Verifier.Inputs r) (output : r 16 ≠ 0) (pool : r 15 ≠ 0)
     (args : PrefixInput domain (Verifier.initial m r) r stream len wire bytes callback) :
-    ∃ fuel w, Link.AtPC text domain s fuel (start+50) w (Verifier.initial m r) ∧
+    ∃ fuel w, Link.AtPC text domain s fuel (start+47) w (Verifier.initial m r) ∧
       PrefixRegs r w len callback := by
   have gate := code.gate image ready ram bounds output args
   obtain ⟨_, u, priced, same, total, cap⟩ :=

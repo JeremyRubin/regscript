@@ -66,14 +66,14 @@ theorem PrefixCode.program (code : PrefixCode (loadLinked text 0) start)
 theorem PrefixCode.substitute (code : PrefixCode (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+42) w m)
     (pool : w 15 ≠ 0) (bound : w 14 ≤ 4000000) :
-    Link.AtPC text domain s (fuel+5) (start+50) (wireRegs rv w) m := by
+    Link.AtPC text domain s (fuel+5) (start+47) (wireRegs rv w) m := by
   have branch := code.pool rv w
   rw [if_neg pool] at branch
   have next := hit.then_tail image (by decide) branch
   have test := code.wire rv w
   dsimp only at test
   have size : wireRegs rv w 5 = w 14 := Nat.mod_eq_of_lt (by omega : w 14 < 2^64)
-  rw [size, show wireRegs rv w 14 = 4000000 from rfl, if_pos bound] at test
+  rw [size, show wireRegs rv w 14 = 4000000 from rfl, if_neg (Nat.not_lt.mpr bound)] at test
   exact next.then_tail image (by decide) test
 
 end

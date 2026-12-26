@@ -42,9 +42,9 @@ theorem PrefixCode.initialize (code : PrefixCode (loadLinked text 0) start)
   have gate := code.workspace rv r
   rw [if_neg workspace] at gate
   have next := cleared.then_tail image (by decide) gate
-  have reset : rv.plus (resetRegs r 17) 2001 = r 10+4048 := by
+  have reset : rv.plus (resetRegs r 17) 1021 = r 10+3068 := by
     have := bounds.workspace
-    change ((r 10+2047)%2^64+2001)%2^64 = _
+    change ((r 10+2047)%2^64+1021)%2^64 = _
     omega
   unfold resetRegs at reset
   apply next.then_segment image (k := 3) (by decide)

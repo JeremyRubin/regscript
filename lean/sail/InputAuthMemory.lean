@@ -1,7 +1,7 @@
 import InputAuth
 import RegScript.RV.Verifier.OperandReader
 
-/-! The four stores are confined to a 32-byte part of the input frame.
+/-! The authentication stores occupy the first 56 bytes of the input frame.
   The verifier context, spilled program and pool balance remain readable. -/
 namespace RegScript.RV64.SailProof.Input
 
@@ -25,15 +25,25 @@ theorem authWord (hit : Link.AtPC text domain s fuel pc w m)
 theorem authSpills.keep : AuthWrites base (authSpills m base w) m := by
   intro k away
   unfold authSpills
-  iterate 3 rw [store_outside _ _ _ _ _ (by omega)]
+  iterate 4 rw [store_outside _ _ _ _ _ (by omega)]
+
+theorem countRAM.keep : AuthWrites base (countRAM m base w) m := by
+  intro k away
+  rw [countRAM, store_outside _ _ _ _ _ (by omega)]
+  exact authSpills.keep k away
+
+theorem contextRAM.keep : AuthWrites base (contextRAM m base w) m := by
+  intro k away
+  rw [contextRAM, store_outside _ _ _ _ _ (by omega)]
+  exact countRAM.keep k away
 
 theorem authRAM.keep : AuthWrites base (authRAM m base w) m := by
   intro k away
   rw [authRAM, store_outside _ _ _ _ _ (by omega)]
-  exact authSpills.keep k away
+  exact contextRAM.keep k away
 
 theorem AuthWrites.read (same : AuthWrites base a m) (n p : Nat)
-    (away : p+n ≤ base+8 ∨ base+40 ≤ p) : readLE a n p = readLE m n p :=
+    (away : p+n ≤ base ∨ base+56 ≤ p) : readLE a n p = readLE m n p :=
   read_same _ _ fun k lo hi => same k (by omega)
 
 theorem authRAM.fields (args : AuthInput domain base w m callback user wire bytes ticks)
@@ -42,11 +52,16 @@ theorem authRAM.fields (args : AuthInput domain base w m callback user wire byte
   have out := authWord hit 16 (by decide)
   have work := authWord hit 10 (by decide)
   have pool := authWord hit 15 (by decide)
-  refine ⟨?_, ?_, ?_,
-    (authRAM.keep.read 8 (base+424) (by omega)).trans args.program,
-    (authRAM.keep.read 8 (base+432) (by omega)).trans args.length,
+  have user := authWord hit 11 (by decide)
+  have items := authWord hit 12 (by decide)
+  have len := read_fits m 8 (base+440)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_,
+    (authRAM.keep.read 8 (base+432) (by omega)).trans args.program,
+    (authRAM.keep.read 8 (base+440) (by omega)).trans args.length,
     (authRAM.keep.read 4 (w 15) args.safe).trans args.balance⟩
-  all_goals simp (disch := omega) only [authRAM, authSpills, Verifier.read_disjoint, read_store]
+  all_goals simp (disch := omega) only [authRAM, contextRAM, countRAM, authSpills,
+    Verifier.read_disjoint, read_store]
+  exact args.length
 
 end
 

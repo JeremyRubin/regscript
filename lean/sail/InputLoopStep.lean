@@ -19,7 +19,7 @@ structure LoopState (base : Nat) (caller v w : Registers) (addr left physical : 
   cursor : addr+16 ≤ 2^64 → w 5 = addr+8
   threshold : w 6 = 253
   limit : w 7 = 4000001
-  subtotal : w 8 = physical
+  subtotal : w 29 = physical
   cap : w 14 = 4000000
   count : w 17 = left
 
@@ -32,11 +32,11 @@ private theorem decrement (small : left < 2) :
   (show ∀ k : Fin 2, rv.plus (k.val+1) (2^64-1) = k.val by decide +kernel) ⟨left, small⟩
 
 theorem LoopCode.enter (code : LoopCode (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+71) v m) (fixed : Fixed base caller v)
+    (hit : Link.AtPC text domain s fuel (start+63) v m) (fixed : Fixed base caller v)
     (top : v 7 = 0x3d1000) (cap : v 14 = 4000000)
     (count : v 13 = left+2) (small : left ≤ 2) :
-    ∃ w, Link.AtPC text domain s (fuel+4) (start+75) w m ∧
-      LoopState base caller v w (v 12+32) left (v 8) := by
+    ∃ w, Link.AtPC text domain s (fuel+4) (start+67) w m ∧
+      LoopState base caller v w (v 12+32) left (v 29) := by
   refine ⟨_, hit.then_tail image (by decide) (code.setup rv v),
     ⟨?_, ?_, ?_, rfl, ?_, rfl, cap, ?_⟩⟩
   · unfold loopSetup
@@ -57,11 +57,11 @@ theorem LoopCode.enter (code : LoopCode (loadLinked text 0) start) (image : Link
   exact (reg rv).trans (initial small)
 
 private def measured (w : Registers) (n : Nat) :=
-  put (put w 29 n) 30 (if n < 253 then 1 else if n ≤ 65535 then 3 else 5)
+  put (put w 30 n) 31 (if n < 253 then 1 else if n ≤ 65535 then 3 else 5)
 
-private theorem amount (before : w 8 = physical) (enough : physical + itemSize n ≤ 4000000) :
-    loopSum rv (measured w n) 8 = physical + itemSize n := by
-  change add (add n (w 8)) (if n < 253 then 1 else if n ≤ 65535 then 3 else 5) = _
+private theorem amount (before : w 29 = physical) (enough : physical + itemSize n ≤ 4000000) :
+    loopSum rv (measured w n) 29 = physical + itemSize n := by
+  change add (add n (w 29)) (if n < 253 then 1 else if n ≤ 65535 then 3 else 5) = _
   rw [before]
   unfold itemSize at *
   unfold add
@@ -71,12 +71,12 @@ private theorem LoopState.more (h : LoopState base caller v w addr (left+1) phys
     (cursor : w 5 = addr+8) (enough : physical + itemSize n ≤ 4000000) (small : left < 2) :
     LoopState base caller v (loopAdvance rv (loopSum rv (measured w n)))
       (addr+16) left (physical + itemSize n) := by
-  have subtotal (op : Alu) : loopAdvance op (loopSum op (measured w n)) 8 =
-      loopSum op (measured w n) 8 := rfl
+  have subtotal (op : Alu) : loopAdvance op (loopSum op (measured w n)) 29 =
+      loopSum op (measured w n) 29 := rfl
   refine ⟨⟨h.sp, ?_⟩, ?_, ?_, h.threshold, h.limit, (subtotal rv).trans (amount h.subtotal enough),
     h.cap, ?_⟩
   · intro i quiet ne free
-    have temp : i ≠ 5 ∧ i ≠ 8 ∧ i ≠ 17 ∧ i ≠ 29 ∧ i ≠ 30 := by
+    have temp : i ≠ 5 ∧ i ≠ 29 ∧ i ≠ 17 ∧ i ≠ 30 ∧ i ≠ 31 := by
       simp [volatile] at quiet
       simp [slots] at free
       omega
@@ -95,11 +95,11 @@ private theorem LoopState.more (h : LoopState base caller v w addr (left+1) phys
   exact (reg rv).trans (decrement small)
 
 theorem LoopCode.turn {ptr : Nat} (code : LoopCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+75) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+67) w m)
     (h : LoopState base caller v w addr (left+1) physical)
     (item : WitnessItem domain m addr ptr n)
     (enough : physical + itemSize n ≤ 4000000) (small : left < 2) :
-    ∃ k t, Link.AtPC text domain s k (if left ≠ 0 then start+75 else start+93) t m ∧
+    ∃ k t, Link.AtPC text domain s k (if left ≠ 0 then start+67 else start+85) t m ∧
       LoopState base caller v t (addr+16) left (physical + itemSize n) := by
   have := item.room
   have := itemSize.bounds n

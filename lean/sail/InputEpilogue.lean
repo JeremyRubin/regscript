@@ -21,16 +21,16 @@ structure Epilogue (code : List Insn) (start : Nat) : Prop where
 def published (m : RAM) (base out : Nat) (ok : Bool) :=
   if out = 0 ∨ ok = false then m else copyResult m base out
 
-def Output (base out : Nat) := out ≠ 0 → out+20 ≤ 2^64 ∧ (out+20 ≤ base ∨ base+496 ≤ out)
+def Output (base out : Nat) := out ≠ 0 → out+20 ≤ 2^64 ∧ (out+20 ≤ base ∨ base+464 ≤ out)
 
 theorem Epilogue.run (code : Epilogue (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+289) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+213) w m)
     (stack : Stack domain base caller pc m) (fixed : Fixed base caller w)
     (work : w 10 = finished.toNat) (deque : w 8 = valid.toNat)
     (dest : readLE m 8 (base+16) = out) (safe : Output base out) :
     let ok := finished && valid
     ∃ t, Preserved caller t ∧ t 10 = ok.toNat ∧
-      Link.AtPC text domain s (fuel+27) pc t (published m base out ok) := by
+      Link.AtPC text domain s (fuel+22) pc t (published m base out ok) := by
   obtain ⟨t, held, bit, next⟩ := code.decision.run image hit stack fixed work deque dest
   dsimp only [published]
   split at next
@@ -39,7 +39,7 @@ theorem Epilogue.run (code : Epilogue (loadLinked text 0) start)
     obtain ⟨u, regs, value, ret⟩ := code.pop.run image next stack held bit
     refine ⟨u, regs, value, ?_⟩
     have step := ret.weaken 13
-    rwa [show 13+(fuel+4+10) = fuel+27 by omega] at step
+    rwa [show 13+(fuel+4+5) = fuel+22 by omega] at step
   rename_i pass
   rw [if_neg pass]
   obtain ⟨room, apart⟩ := safe (not_or.mp pass).1

@@ -15,7 +15,7 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM}
 
 def PrefixFailure (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (start : Nat) (r : Registers) (m : RAM) :=
-  ∃ n t, Link.AtPC text domain s n (start+47) t m ∧ Preserved r t
+  ∃ n t, Link.AtPC text domain s n (start+100) t m ∧ Preserved r t
 
 theorem PrefixFailure.before (fail : PrefixFailure text domain s start w m)
     (same : Preserved r w) : PrefixFailure text domain s start r m := by
@@ -80,7 +80,7 @@ theorem PrefixCode.largeWire (code : PrefixCode (loadLinked text 0) start)
   have test := code.wire rv w
   dsimp only at test
   have size : wireRegs rv w 5 = w 14 := Nat.mod_eq_of_lt word
-  rw [size, show wireRegs rv w 14 = 4000000 from rfl, if_neg large] at test
+  rw [size, show wireRegs rv w 14 = 4000000 from rfl, if_pos (by omega)] at test
   refine ⟨_, _, next.then_tail image (by decide) test, ?_⟩
   intro i quiet
   have temp : i ≠ 5 ∧ i ≠ 14 := by simp [volatile] at quiet; omega
