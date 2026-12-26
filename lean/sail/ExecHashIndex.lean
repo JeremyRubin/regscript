@@ -77,10 +77,10 @@ private theorem IndexCode.loop {b : UInt8} {acc reject : Nat}
     rw [if_pos (by omega)] at step
     exact ih step live value.tail next (by rw [List.length_cons]; omega) result
 
-theorem IndexCode.run (code : IndexCode (loadLinked text 0) site slot (start+353))
+theorem IndexCode.run (code : IndexCode (loadLinked text 0) site slot (start+287))
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel site w m) (active : Active domain v w pc m)
-    (inside : slot+16 ≤ 1208) (ptr : readLE m 8 (base v+slot) = p)
+    (inside : slot+16 ≤ 1224) (ptr : readLE m 8 (base v+slot) = p)
     (size : readLE m 8 (base v+(slot+8)) = xs.length) (value : SourceOp.Borrow domain m p xs) :
     if xs.length ≤ 8 then
       ∃ n u, Active domain v u pc m ∧ u 19 = VM.unsigned xs ∧
@@ -92,7 +92,7 @@ theorem IndexCode.run (code : IndexCode (loadLinked text 0) site slot (start+353
   have held : Active domain v t pc m :=
     (active.put 11 _ (by decide)).put 10 _ (by decide)
   have checked : Link.AtPC text domain s (fuel+3)
-      (if 8 < xs.length then start+353 else site+3) t m := by
+      (if 8 < xs.length then start+287 else site+3) t m := by
     apply hit.then_segment image (by decide)
     rw [code.size,active.sp,show rv.plus (base v) (slot+8) = base v+(slot+8) from
       Nat.mod_eq_of_lt (by omega)]

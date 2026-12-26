@@ -18,15 +18,15 @@ variable {domain : Nat → Prop} {valid : Nat → Nat → Prop} {s : Cpu} {v w :
 
 theorem ChainFeeCode.charge (code : ChainFeeCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+143) w m)
+    (hit : Link.AtPC text domain s fuel (start+150) w m)
     (active : Active domain v w pc m) (ok : w 10 = 1)
     (data : PolicyOp.VerifyMachine domain v m work)
-    (count : readLE m 8 (base v+120) = parts.length) (cap : parts.length ≤ 64)
-    (table : SegmentOp.Descriptors domain m (base v+168) parts valid)
-    (packedEq : readLE m 1 (base v+88) = packed.toNat)
-    (seedLen : readLE m 8 (base v+40) = len)
-    (stopEq : readLE m 1 (base v+104) = stop.toNat)
-    (firstEq : w 19 = first) (seedPtr : readLE m 8 (base v+32) = p) :
+    (count : readLE m 8 (base v+136) = parts.length) (cap : parts.length ≤ 64)
+    (table : SegmentOp.Descriptors domain m (base v+184) parts valid)
+    (packedEq : readLE m 1 (base v+104) = packed.toNat)
+    (seedLen : readLE m 8 (base v+56) = len)
+    (stopEq : readLE m 1 (base v+120) = stop.toNat)
+    (firstEq : w 19 = first) (seedPtr : readLE m 8 (base v+48) = p) :
     let pre := parts.flatten.length
     let width := 1+packed.toNat/32
     let size := 1+packed.toNat%32
@@ -36,7 +36,7 @@ theorem ChainFeeCode.charge (code : ChainFeeCode (loadLinked text 0) start)
         let a := receipt v m (bodyCost work cost)
         ∃ u k, ChainArgs domain v u pc a parts.length first stop.toNat width size
           (pre+width+size) ∧ (first = stop.toNat → u 12 = p) ∧
-          Link.AtPC text domain s k (if first = stop.toNat then start+512 else start+333) u a
+          Link.AtPC text domain s k (if first = stop.toNat then start+333 else start+303) u a
       else PolicyOp.Answer text domain s v pc m false
     else PolicyOp.Answer text domain s v pc m false := by
   have checked := code.measure layout image hit active ok count cap table packedEq firstEq
@@ -48,7 +48,7 @@ theorem ChainFeeCode.charge (code : ChainFeeCode (loadLinked text 0) start)
     exact checked
   rw [if_pos limit] at checked
   obtain ⟨_,_,current,field,index,number,sum,room,next⟩ := checked
-  have guarded := code.validate layout image next current data field index number sum
+  have guarded := code.validate layout image next current field index number sum
     (by omega) seedLen stopEq
   dsimp only at guarded
   split at guarded <;> rename_i legal
@@ -58,8 +58,8 @@ theorem ChainFeeCode.charge (code : ChainFeeCode (loadLinked text 0) start)
   rw [if_pos ⟨limit,legal⟩]
   obtain ⟨_,_,args,num,ready⟩ := guarded
   have := stop.toNat_lt
-  obtain ⟨_,live,price,priced⟩ := code.compute image ready args num limit legal.1 (by omega)
-  exact code.pay layout image priced live data (by omega) price seedPtr
+  obtain ⟨_,live,price,left,priced⟩ := code.compute image ready args data num limit legal.1 (by omega)
+  exact code.pay layout image priced live data (by omega) price left seedPtr
 
 end
 
