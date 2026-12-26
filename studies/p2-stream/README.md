@@ -51,3 +51,36 @@ a malformed directory reference and a truncated tail after an early
 success marker. The Python oracle and fixture generator hold the full
 program. The release transaction reservation API also still takes decoded
 spans. A complete streaming node would need to handle admission separately.
+
+## How much does pausing the decoder cost?
+
+Run `make -C studies/p2-stream bench`. These are median microseconds
+over 21 warm runs on an arm64 Mac with Clang at `-O2`. The linear
+program executes a series of 508-byte constants. The skipped program
+puts those constants in an untaken branch, so the scan still sees the
+whole body but execution skips it.
+
+| Case | Decoded bytes | Item bytes | Resident | Two decodes | Two drains | Streaming |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Linear | 131,073 | 17,088 | 22.8 | 28.8 | 61.3 | 87.2 |
+| Skipped | 131,081 | 17,112 | 19.8 | 31.0 | 68.3 | 75.9 |
+| Linear | 262,145 | 34,179 | 41.8 | 51.5 | 88.5 | 366.5 |
+| Skipped | 262,153 | 34,190 | 36.2 | 52.4 | 94.1 | 233.1 |
+| Linear | 3,999,745 | 521,950 | 589.3 | 637.1 | 687.9 | 8,430.8 |
+| Skipped | 3,999,753 | 521,952 | 517.5 | 713.9 | 767.2 | 4,671.0 |
+
+Resident timing includes a single decode into a preallocated full
+buffer and pooled verification. Streaming includes both passes and
+worker startup. The middle columns time two decodes without VM reads,
+first directly and then on workers allowed to drain uninterrupted.
+All timings use a C byte comparison in place of transaction cryptography.
+Encoding and fixture preparation happen before timing. The benchmark
+checks that both verifiers produce the same receipt.
+
+At almost 4 MB, two uninterrupted worker passes took 0.69 ms on the
+linear input, while the streaming verifier took 8.43 ms. The remaining
+time includes the VM and repeated handoffs between threads. Timing
+varies with thread scheduling. The first 64 pages can arrive together
+because no slot is reused. Applying that optimization reduced a separate
+256 KiB linear trial from 647 to 394 microseconds. A useful next
+experiment would let the calling thread resume the decoder directly.
