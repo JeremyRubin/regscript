@@ -42,13 +42,13 @@ private theorem startFields (op : Alu) (w : Registers) :
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem AmountCode.readDigit (code : AmountCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+783) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+640) w m)
     (frame : Frame domain v w pc m) (value : w 14 = acc) (shift : w 15 = 8 * i)
     (left : w 16 = xs.length+1) (pos : w 17 = p + i)
     (span : SourceOp.Borrow domain m (p + i) (b::(xs ++ [top])))
     (bound : i+(xs.length+1) ≤ 4) (small : acc < 256 ^ i) :
     ∃ t, Link.AtPC text domain s (fuel+1+9)
-        (if xs.length = 0 then policy+786 else policy+783) t m ∧
+        (if xs.length = 0 then policy+643 else policy+640) t m ∧
       Frame domain v t pc m ∧ t 11 = w 11 ∧ t 18 = w 18 ∧ t 12 = w 12 ∧
       t 13 = w 13 ∧ t 10 = w 10 ∧ t 14 = acc + 256 ^ i*b.toNat ∧
       t 15 = 8*(i+1) ∧ t 16 = xs.length ∧ t 17 = p+(i+1) ∧
@@ -73,7 +73,7 @@ private theorem AmountCode.readDigit (code : AmountCode (loadLinked text 0) poli
     rw [nextPtr, pos, ← Nat.add_assoc]
     exact Nat.mod_eq_of_lt (by omega)
   have step : Link.AtPC text domain s (fuel+1+9)
-      (if xs.length = 0 then policy+786 else policy+783) t m := by
+      (if xs.length = 0 then policy+643 else policy+640) t m := by
     apply read.then_segment image (by decide)
     rw [code.low, pos, show rv.plus (p + i) 0 = p + i from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => span.mapped k lo (by rw [List.length_cons]; omega))
@@ -94,7 +94,7 @@ private theorem offsetFields (op : Alu) (w : Registers) :
 
 private theorem AmountCode.lastOffset (code : AmountCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+786) w m)
+    (hit : Link.AtPC text domain s fuel (policy+643) w m)
     (frame : Frame domain v w pc m) (ptr : w 11 = table) (op : w 18 = kind.toNat)
     (addr : w 12 = p) (len : w 13 = i+1) (high : w 10 = top.toNat)
     (value : w 14 = acc) (span : SourceOp.Borrow domain m (p + i) [top])
@@ -113,7 +113,7 @@ private theorem AmountCode.lastOffset (code : AmountCode (loadLinked text 0) pol
 
 private theorem AmountCode.loop (code : AmountCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+783) w m)
+    (hit : Link.AtPC text domain s fuel (policy+640) w m)
     (frame : Frame domain v w pc m) (ptr : w 11 = table) (op : w 18 = kind.toNat)
     (addr : w 12 = p) (len : w 13 = i+xs.length+1) (high : w 10 = top.toNat)
     (value : w 14 = acc) (shift : w 15 = 8 * i) (left : w 16 = xs.length)
@@ -151,7 +151,7 @@ private theorem AmountCode.loop (code : AmountCode (loadLinked text 0) policy)
 
 theorem AmountCode.startLoop (code : AmountCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+769) w m)
+    (hit : Link.AtPC text domain s fuel (policy+626) w m)
     (frame : Frame domain v w pc m) (ptr : w 11 = table) (op : w 18 = kind.toNat)
     (addr : w 12 = p) (len : w 13 = xs.length+1) (high : w 10 = top.toNat)
     (span : SourceOp.Borrow domain m p (xs ++ [top])) (bound : xs.length ≤ 4)

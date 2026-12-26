@@ -19,7 +19,7 @@ def AmountResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Regist
   match out with
   | none => Answer text domain s v pc m false
   | some amount => ∃ n u, Frame domain v u pc m ∧ u 11 = table ∧ u 12 = amount ∧
-      u 18 = kind.toNat ∧ Link.AtPC text domain s n (policy+812) u m
+      u 18 = kind.toNat ∧ Link.AtPC text domain s n (policy+669) u m
 
 private theorem flag (value : w 12 = n) (limit : w 14 = 2^63) (small : n < 2^63)
     (sign : w 13 = neg.toNat) : amountFlag rv w 14 ≠ 0 := by
@@ -33,7 +33,7 @@ private theorem flag (value : w 12 = n) (limit : w 14 = 2^63) (small : n < 2^63)
   cases neg <;> decide
 
 private theorem AmountCode.nonneg (code : AmountCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+811) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+668) w m)
     (frame : Frame domain v w pc m) (ptr : w 11 = table) (op : w 18 = kind.toNat)
     (value : w 12 = n) (small : n < 2^63) :
     AmountResult text domain s v pc policy table kind m (some n) := by
@@ -43,13 +43,13 @@ private theorem AmountCode.nonneg (code : AmountCode (loadLinked text 0) policy)
 
 theorem AmountCode.finish (code : AmountCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+801) w m)
+    (hit : Link.AtPC text domain s fuel (policy+658) w m)
     (frame : Frame domain v w pc m) (ptr : w 11 = table) (op : w 18 = kind.toNat)
     (value : w 12 = n) (small : n < 2^63) (sign : w 13 = neg.toNat) :
     AmountResult text domain s v pc policy table kind m (signedAmount neg n) := by
   let t := put (put (put w 14 (2^64-1)) 14 (2^63)) 10 0
-  have check : runSegment (loadLinked text 0) rv 4 (policy+801) w =
-      if 2^63 < w 12 then .tail (address (policy+988)) t else .tail (address (policy+805)) t :=
+  have check : runSegment (loadLinked text 0) rv 4 (policy+658) w =
+      if 2^63 < w 12 then .tail (address (policy+855)) t else .tail (address (policy+662)) t :=
     code.cap rv w
   rw [value, if_neg (by omega)] at check
   have cap := hit.then_tail image (by decide) check
