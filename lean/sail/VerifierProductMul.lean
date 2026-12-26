@@ -1,5 +1,5 @@
 import ExecProductMulCode
-import VerifierExecPolicy
+import VerifierLeaf
 
 /-! Bind the common multiply-and-carry block of the two packed
   product operations to the linked release. -/
@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem product_mul_code : ProductOp.ProductCode code 6065 := by
+theorem product_mul_code : ProductOp.ProductCode code 4482 := by
   exact ⟨fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)
