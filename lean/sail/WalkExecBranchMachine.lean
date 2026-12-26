@@ -57,7 +57,7 @@ theorem AtRange.registerIf
     (room : ifs frames < 32) (head : cur.rest program = 0x53::sel::bs) (read : x.Read bs)
     (small : sel.toNat < 15)
     (arena : ArenaSpace domain v workspace slots width)
-    (endPtr : workspace+(4080+15*width) < 2^64)
+    (endPtr : workspace+(3080+15*width) < 2^64)
     (regs : CallRegisters v m workspace width st.registers)
     (balance : work.remaining.toNat = st.remaining) (counter : calls = st.dispatched.toUInt32)
     (model : MeteredEffects e) (invoke : ReleaseControl.Invoke ReleaseMachine.State)
