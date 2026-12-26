@@ -19,7 +19,7 @@ variable {e : Main} {a z m out callerRAM : RAM} {s : Cpu} {w t : Registers}
   {lengths storage slots p len index pos cursor : Nat}
 
 structure ArgKept (e : Main) (a m : RAM) : Prop where
-  machine : ∀ i, e.v 10 ≤ i → i < e.v 10+360 → (i < e.v 10+16 ∨ e.v 10+28 ≤ i) → a i = m i
+  machine : ∀ i, e.v 10 ≤ i → i < e.v 10+352 → (i < e.v 10+16 ∨ e.v 10+28 ≤ i) → a i = m i
   frames : ∀ i, e.v 2+10112 ≤ i → i < e.v 2+10560 → a i = m i
   table : TableIntact e.v a m
   caller : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) m a
@@ -77,7 +77,7 @@ theorem ArgKept.ready (kept : ArgKept e a m)
     (regs : CallRegisters e.v a e.workspace e.width final.registers)
     (banks : ArgBanks e lengths storage final a) (saved : ArgSaved e a callerRAM) :
     CallReady e lengths storage cursor callerRAM dest frames ids final a := by
-  have active : readLE a 1 (e.v 10+73) = readLE m 1 (e.v 10+73) :=
+  have active : readLE a 1 (e.v 10+65) = readLE m 1 (e.v 10+65) :=
     read_same _ _ fun i lo hi => kept.machine i (by omega) (by omega) (by omega)
   refine ⟨regs,banks,saved,⟨depth.trans live.level, live.stack.keep live.small live.limited ?_,
     (read_same _ _ ?_).trans live.definition, live.count, live.limited, live.branches,
@@ -86,7 +86,7 @@ theorem ArgKept.ready (kept : ArgKept e a m)
     fun i region away => (kept.caller i region away).trans (caller i region away),
     ?_, words, Nat.le_trans less bound, code.trans clean⟩
   · intro i region
-    change (e.v 2+10088+24 ≤ i ∧ i < e.v 2+10088+472) ∨ i = e.v 10+72 at region
+    change (e.v 2+10088+24 ≤ i ∧ i < e.v 2+10088+472) ∨ i = e.v 10+64 at region
     rcases region with range | eq
     · exact kept.frames i range.1 range.2
     exact kept.machine i (by omega) (by omega) (by omega)
