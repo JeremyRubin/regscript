@@ -36,7 +36,7 @@ def LoadedRecord (e : Main) (lengths storage : Nat) (m : RAM) (l : Site)
           fs live peak b first len
 
 theorem ArgBankPost.enter
-    (post : ArgBankPost e lengths storage l (callee e.start t) (e.start+367) m
+    (post : ArgBankPost e lengths storage l (callee e.start t) (e.start+277) m
       (e.caller 11+cur.first) cur.len id arity work calls 0 rest answer s)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (call : DirectCall e.v (callee e.start t) e.start b)
@@ -57,7 +57,7 @@ theorem ArgBankPost.enter
   | none => exact held.failed code driver result
   | some final =>
     obtain ⟨next, fuel, r, total, finished, keep, iter⟩ := result
-    have ready : Batch.InCall e.text e.domain s (callee e.start t) r (e.start+367) (poolBase e.v)
+    have ready : Batch.InCall e.text e.domain s (callee e.start t) r (e.start+277) (poolBase e.v)
         (row e.v id.toNat) a (l.start+97) := ⟨⟨fuel, iter.hit⟩, iter.live, iter.location⟩
     have updated := writes.executed call.writer entry space constants state finished.toArgState
     have table := writes.table call.writer entry space.toRegisterSpace

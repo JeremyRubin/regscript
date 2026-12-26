@@ -38,7 +38,7 @@ theorem returnedSlot (mask : readLE m 2 (v 2+10056) = 32767 ^^^ returns)
 private theorem residentView
     (live : ∀ r : Register, SlotValue e.v a e.workspace e.width r.val false (result r))
     (cleared : readLE z 2 (e.v 2+10058) = 0)
-    (resident : ∀ i, e.workspace+2016 ≤ i → i < e.workspace+4080+15*e.width → z i = a i) :
+    (resident : ∀ i, e.workspace+1036 ≤ i → i < e.workspace+3080+15*e.width → z i = a i) :
     RegisterView e.v z e.workspace e.width result := by
   have clean (r : Register) : dirtyBit e.v z r.val = false := by simp [dirtyBit, cleared]
   refine ⟨fun r _ => clean r, ?_⟩
@@ -61,7 +61,7 @@ theorem ArgSaved.restore (saved : ArgSaved e a m)
     (clean : ∀ r : Register, dirtyBit e.v m r.val = false)
     (current : RegisterView e.v a e.workspace e.width result)
     (cleared : readLE z 2 (e.v 2+10058) = 0)
-    (resident : ∀ i, e.workspace+2016 ≤ i → i < e.workspace+4080+15*e.width → z i = a i) :
+    (resident : ∀ i, e.workspace+1036 ≤ i → i < e.workspace+3080+15*e.width → z i = a i) :
     RegisterView e.v z e.workspace e.width
       (fun r => if returns.testBit r.val then result r else original r) := by
   refine residentView ?_ cleared resident
@@ -81,7 +81,7 @@ theorem ArgSaved.clobber (saved : ArgSaved e a m)
     (mask : readLE m 2 (e.v 2+10056) = 0)
     (current : RegisterView e.v a e.workspace e.width result)
     (cleared : readLE z 2 (e.v 2+10058) = 0)
-    (resident : ∀ i, e.workspace+2016 ≤ i → i < e.workspace+4080+15*e.width → z i = a i) :
+    (resident : ∀ i, e.workspace+1036 ≤ i → i < e.workspace+3080+15*e.width → z i = a i) :
     RegisterView e.v z e.workspace e.width result := by
   refine residentView ?_ cleared resident
   intro r

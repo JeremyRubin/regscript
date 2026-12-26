@@ -28,7 +28,7 @@ theorem Paid.argRest
   exact rest
 
 theorem recordRAM.keep (before : BeforeArgs e.v m a) (b id : UInt8) (work : Work) (calls : UInt32)
-    (i : Nat) (stack : i < e.v 2-256 ∨ e.v 2 ≤ i)
+    (i : Nat) (stack : i < e.v 2-288 ∨ e.v 2 ≤ i)
     (mask : i < e.v 2+10056 ∨ e.v 2+10058 ≤ i)
     (pos : i < e.v 2+10104 ∨ e.v 2+10112 ≤ i)
     (meter : i < e.v 10+16 ∨ e.v 10+28 ≤ i) :
@@ -57,7 +57,7 @@ theorem recordRAM.banks
   have := data.cursors.small
   have away := space.away
   unfold OutsideWrite at away
-  refine data.transfer entry (depth := 320) (by decide) space.away arena ?_ ?_ ?_ ?_ ?_
+  refine data.transfer entry (depth := 336) (by decide) space.away arena ?_ ?_ ?_ ?_ ?_
   · intro i lo hi
     unfold poolBase at lo hi
     exact keep i (by omega) (by omega) (by omega) (by omega)

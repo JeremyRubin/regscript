@@ -60,12 +60,8 @@ theorem ArgBankState.request
     exact fun i live =>
       ⟨by omega, fun r lo hi => entry.stack r (by omega) (by omega), by omega, by omega⟩
   refine ⟨_, List.getElem?_eq_getElem valid, valid, Nat.lt_of_le_of_lt info.row.countBound (by decide),
-    visit.fits, by omega, ?_, ⟨by omega, ?_, ?_, by omega, ?_, ?_, ?_, ?_⟩, fields, ⟨nz, by omega⟩,
+    ⟨by omega, ?_, ?_, by omega, ?_, ?_, ?_, ?_⟩, fields, ⟨nz, by omega⟩,
     ?_, by omega, data.pointer, data.age _ valid, info.row.countEq⟩
-  · intro i lo hi
-    by_cases old : e.v 2-256 ≤ i
-    · exact entry.stack i old (by omega)
-    exact space.extra i (by omega) (by omega)
   · exact fun i lo hi => entry.stack i (by omega) (by omega)
   · exact fun i lo hi => entry.stack i (by omega) (by omega)
   · exact fun i lo hi => entry.stack i (by omega) (by omega)
