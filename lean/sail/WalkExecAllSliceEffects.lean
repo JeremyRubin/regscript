@@ -7,6 +7,8 @@ namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
 
+open SliceOp (sliceOut)
+
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 

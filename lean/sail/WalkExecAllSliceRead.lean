@@ -59,7 +59,7 @@ theorem SliceEntry.read
     refine ⟨initial.fits, initial.link, by omega, ?_⟩
     intro i lo hi
     unfold SliceOp.base at lo hi
-    by_cases low : i < e.v 2-256
+    by_cases low : i < e.v 2-288
     · exact space.mapped i (by omega) (by omega)
     exact entry.stack i (by omega) (by omega)
   have := stack.top

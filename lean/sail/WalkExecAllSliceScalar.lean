@@ -10,6 +10,8 @@ namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
 
+open SliceOp (sliceOut)
+
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
@@ -27,8 +29,8 @@ theorem WriteState.scalarSlice
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
-    (endPtr : e.workspace+(4080+15*e.width) < 2^64)
-    (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length) (origin : e.addr = 0x1b078)
+    (endPtr : e.workspace+(3080+15*e.width) < 2^64)
+    (rom : 0x194dc ≤ 0x19188+e.bytes.length) (origin : e.addr = 0x19188)
     (caller : SliceCaller e t pc b m)
     (layout : SliceOp.Layout (loadLinked e.text 0) slice)
     (src : SliceOp.SourceCode (loadLinked e.text 0) slice source)
@@ -42,7 +44,7 @@ theorem WriteState.scalarSlice
     (positive : 0 < f.width) (max : f.width ≤ 255) (lenBound : f.length ≤ 255) :
     Link.ThroughMemory e.text e.domain
       (SliceOutput e t pc slice writer m (sliceValue e.program k.ids.head? f off st)) s := by
-  have room : t 10+360 ≤ 2^64 := by
+  have room : t 10+352 ≤ 2^64 := by
     rw [caller.machine, ctrl.entry.machine]
     exact ctrl.entry.room
   obtain ⟨u, _, invoked, machine, out, args, next⟩ :=

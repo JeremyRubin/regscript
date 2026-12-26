@@ -26,7 +26,7 @@ theorem BaseHandler.segmentDecode
     (size : v 14 = tags.length)
     (current : SegmentState e v lengths storage k pos (tags++rest) st m a work calls cursor [])
     (frame : SegmentOp.Frame e.domain v (put v 2 (SegmentOp.base v)) pc m)
-    (hit : Link.AtPC e.text e.domain s fuel (start+14) (put v 2 (SegmentOp.base v)) m) :
+    (hit : Link.AtPC e.text e.domain s fuel (start+13) (put v 2 (SegmentOp.base v)) m) :
     SegmentReturn e s v pc lengths storage k (pos+tags.length) rest a calls cursor
       (SegmentOp.decode k.ids.head? tags st) := by
   have entered := handler.segmentStart code.layout code.charge args current frame hit

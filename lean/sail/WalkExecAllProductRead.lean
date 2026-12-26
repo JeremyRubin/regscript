@@ -19,7 +19,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
   {policy byte operand source writer cell product slice bank take reader : Nat}
   {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
 
-theorem productRead {v : Registers} (sp : t 2+80 = v 2) (rd : t 11 = v 2+10088)
+theorem productRead {v : Registers} (sp : t 2+112 = v 2) (rd : t 11 = v 2+10088)
     (same : ProductOp.Scratch t m z) : PolicyRead v m z :=
   fun i stack pos => same i (by unfold ProductOp.base; omega) (by omega)
 
@@ -30,10 +30,10 @@ theorem Cells.resolveProduct {start : Nat} {sel : UInt8}
     (access : SourceOp.AccessCode (loadLinked e.text 0) source)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (before : BeforeArgs e.v z a) (ord : currentOrdinal e.v a = k.ids.head?)
-    (sp : t 2+80 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
+    (sp : t 2+112 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x1b078 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack) :
-    Resolve e.text e.domain s t (e.start+523) start source z sel
+      0x19188 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack) :
+    Resolve e.text e.domain s t (e.start+412) start source z sel
       (SourceOp.value st.registers st.banks k.ids.head? sel) := by
   have reads : OperandReads e.text e.domain e.v a st.registers st.banks := ctrl.reads cells
   have := space.room
@@ -53,17 +53,17 @@ theorem productStatus {ok : Bool}
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
     (same : WalkSpills e.v m h)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+523) m ok) :
+    (answer : PolicyOp.Answer e.text e.domain s t (e.start+412) m ok) :
     AtStatus e.text e.domain s e.v e.caller e.pc m e.site e.owner (stepStatus ok.toNat) := by
   obtain ⟨_, _, kept, status, done⟩ := answer
   rw [← status]
-  exact (saved.keep same).packedReturn (route := 454) packed kept done
+  exact (saved.keep same).packedReturn (route := 366) packed kept done
 
 theorem productStack
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
-    (call : PackedCall e.domain w t (e.site+214) (e.start+523) b kind h) :
-    ProductOp.Stack e.domain t (e.start+523) := by
+    (call : PackedCall e.domain w t (e.site+214) (e.start+412) b kind h) :
+    ProductOp.Stack e.domain t (e.start+412) := by
   have := call.top.trans saved.args.sp
   have := entry.low
   refine ⟨call.fits, call.resume, by omega, ?_⟩
