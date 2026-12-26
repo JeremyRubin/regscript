@@ -70,21 +70,22 @@ structure LoopOutput (domain : Nat → Prop) (v u : Registers) (a : RAM) (pos : 
   callback : readLE a 8 (u 13+160) = 0
 
 structure RestartSlots (domain : Nat → Prop) (v u : Registers) (before a : RAM)
-    (q : SequenceStart) (hist : Nat × Nat × Nat) (src tag literals pos : Nat) : Prop where
+    (q : SequenceStart) (hist : Nat × Nat × Nat) (src tag literals pos : Nat)
+    (spill : Nat := q.left) : Prop where
   saved : ReturnBytes v u before a
   out : LoopOutput domain v u a pos
   state : Block.StateSlots u (v 10) a q.input q.tables q.ll q.off q.ml
   history : Block.RecentAt domain a (u 10) hist.1 hist.2.1 hist.2.2
-  left : readLE a 8 (Block.sp u+40) = q.left
+  left : readLE a 8 (Block.sp u+40) = spill
   ptr : readLE a 8 (Block.sp u+96) = src
   kind : readLE a 4 (Block.sp u+104) = tag
   remaining : readLE a 4 (Block.sp u+108) = literals
   input : ∀ i, i < u 12 → a (u 11 + i) = before (u 11 + i)
   rom : Link.Rodata domain dataAddress rodata a
 
-theorem RestartSlots.payload {f : RunForm} {n tag src literals pos : Nat}
+theorem RestartSlots.payload {f : RunForm} {n tag src literals pos spill : Nat}
     {data tail : List Byte} {q : SequenceStart} {hist : Nat × Nat × Nat}
-    (rs : RestartSlots domain v u (frameRAM v a) z q hist src tag literals pos)
+    (rs : RestartSlots domain v u (frameRAM v a) z q hist src tag literals pos spill)
     (ctx : DirectFirst domain v m w u t a)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ tail)))
     (plain : tag ≤ 1) (fits : n < f.capacity) :

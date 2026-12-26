@@ -15,7 +15,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 800000
 
 variable {domain : Nat → Prop} {s : Cpu} {v w u t b : Registers} {m a z : RAM}
-  {pc fuel room src tag n pos x y mb lb : Nat} {q : SequenceStart}
+  {pc fuel room src tag n pos x y mb lb spill : Nat} {q : SequenceStart}
   {hist : Nat × Nat × Nat} {l o d : Zstd.Entry}
 
 open Classical in
@@ -23,7 +23,7 @@ theorem zstdIterate (hit : Link.AtPC text domain s fuel (6833+958) b z)
     (ctx : DirectFirst domain v m w u t a) (h : DirectEntry domain v)
     (link : v 1 = address pc) (region : Block.Region domain u (frameRAM v a) (v 10))
     (regs : Block.LoopRegs u b (v 10) room q)
-    (mem : RestartSlots domain v u (frameRAM v a) z q hist src tag n pos)
+    (mem : RestartSlots domain v u (frameRAM v a) z q hist src tag n pos spill)
     (bounds : q.Bounds) (size : q.input.size ≤ 131072)
     (live : 0 < q.count) (count : q.count ≤ 131072) (fit : pos+n+room ≤ v 14)
     (ll : q.tables.ll.entries[q.ll]? = some l) (off : q.tables.off.entries[q.off]? = some o)

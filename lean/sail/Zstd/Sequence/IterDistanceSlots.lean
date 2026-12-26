@@ -15,9 +15,9 @@ set_option maxHeartbeats 700000
 
 variable {domain : Nat → Prop} {v w u t j b g : Registers} {m a z A : RAM}
   {q : SequenceStart} {hist : Nat × Nat × Nat} {l o d : Zstd.Entry}
-  {n room pos src tag x y mb lb : Nat}
+  {n room pos src tag x y mb lb spill : Nat}
 
-theorem RestartSlots.historySlots (mem : RestartSlots domain v u m z q hist src tag n pos)
+theorem RestartSlots.historySlots (mem : RestartSlots domain v u m z q hist src tag n pos spill)
     (region : Block.Region domain u m (v 10)) : Block.HistorySlots domain u z hist := by
   have := region.input.top
   have := region.frame
@@ -27,7 +27,7 @@ theorem RestartSlots.historySlots (mem : RestartSlots domain v u m z q hist src 
     mem.history,by omega,fun i lo hi => region.input.mapped i (by omega) (by omega)⟩
 
 theorem RestartSlots.afterResolve
-    (mem : RestartSlots domain v u (frameRAM v a) z q hist src tag n pos)
+    (mem : RestartSlots domain v u (frameRAM v a) z q hist src tag n pos spill)
     (ctx : DirectFirst domain v m w u t a) (h : DirectEntry domain v)
     (region : Block.Region domain u (frameRAM v a) (v 10))
     (bounds : q.Bounds) (size : q.input.size ≤ 131072)

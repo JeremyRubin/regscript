@@ -14,12 +14,12 @@ set_option maxHeartbeats 800000
 
 variable {domain : Nat → Prop} {s : Cpu} {v w u t b j : Registers} {m a z : RAM}
   {q : SequenceStart} {hist : Nat × Nat × Nat} {l o d : Zstd.Entry}
-  {pc k n room pos src tag x y mb lb : Nat}
+  {pc k n room pos src tag x y mb lb spill : Nat}
 
 theorem DirectFirst.iterDistance (ctx : DirectFirst domain v m w u t a)
     (h : DirectEntry domain v) (link : v 1 = address pc)
     (region : Block.Region domain u (frameRAM v a) (v 10))
-    (mem : RestartSlots domain v u (frameRAM v a) z q hist src tag n pos)
+    (mem : RestartSlots domain v u (frameRAM v a) z q hist src tag n pos spill)
     (bounds : q.Bounds) (size : q.input.size ≤ 131072)
     (fit : pos+n+room ≤ v 14) (positive : 0 < hist.1)
     (ll : q.tables.ll.entries[q.ll]? = some l) (off : q.tables.off.entries[q.off]? = some o)
