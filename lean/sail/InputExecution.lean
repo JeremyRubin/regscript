@@ -1,4 +1,5 @@
-import InputPaths
+import VerifierPreflight
+import WalkArenaAllocation
 import InputAuth
 import Link.ServiceCall
 
@@ -21,7 +22,7 @@ open Verifier WalkBatch.Preflight
 inductive Reply (domain : Nat → Prop) (callback : Nat) (ok : Bool) (owner : Nat)
     (w u : Registers) (m : RAM) :
     Option Link.Services → Nat → RAM → Prop where
-  | auth {svc} : w 1 = address (inputBase+157) → u 10 = ok.toNat →
+  | auth {svc} : w 1 = address (inputBase+140) → u 10 = ok.toNat →
       Reply domain callback ok owner w u m svc callback m
   | copy {svc pc} : Link.CopyCall domain w pc → u 10 = w 10 →
       Reply domain callback ok owner w u m svc 49152 (Link.moveBytes m (w 10) (w 11) (w 12))
