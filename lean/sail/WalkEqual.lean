@@ -18,7 +18,7 @@ def layout : Helper :=
     by decide, by decide, by decide⟩
 
 def args (op : Alu) (w : Registers) :=
-  put (put w 11 (op.plus (w 2) 24)) 10 (op.plus (w 12) 0)
+  put (put w 11 (op.plus (w 2) 56)) 10 (op.plus (w 12) 0)
 
 def first (op : Alu) (w : Registers) :=
   put (put w 9 (op.plus (w 11) 0)) 8 (op.plus (w 10) 0)
@@ -34,10 +34,10 @@ def skip (op : Alu) (w : Registers) :=
   put (put w 10 (op.plus (w 8) 0)) 12 (op.plus 0 0)
 
 structure Code (code : List Insn) (start site byte take : Nat) : Prop where
-  args : ∀ op w, runSegment code op 4 (start+491) w =
-    runSegment code op 2 (start+493) (Equality.args op w)
-  call : Replay.callTarget code (start+493) = some (address site)
-  back : ∀ w, runSegment code rv 1 (start+495) w = .tail (address (start+545)) w
+  args : ∀ op w, runSegment code op 4 (start+403) w =
+    runSegment code op 2 (start+405) (Equality.args op w)
+  call : Replay.callTarget code (start+405) = some (address site)
+  back : ∀ w, runSegment code rv 1 (start+407) w = .tail (address (start+437)) w
   push : layout.prologue code site
   first : ∀ op w, runSegment code op 4 (site+4) w =
     runSegment code op 2 (site+6) (Equality.first op w)
@@ -81,7 +81,7 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site byte t
 
 theorem Reader.finish (r : Reader text start site byte take) (h : Caller domain v pc p len)
     (hit : Link.AtPC text domain s fuel (site+32) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+495))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+407))
     (out : ScanResult v p len a (w 10) result) :
     OperandStep text domain s v pc p len m result := by
   obtain ⟨_, t, _, frame, eq, next⟩ := n.finish h r.leaf.toImage r.code.pop hit link
@@ -94,7 +94,7 @@ def literal (pre : List UInt8) (k : Nat) (bs : List UInt8) :=
 
 theorem Reader.span (r : Reader text start site byte take) (h : Caller domain v pc p len)
     (hit : Link.AtPC text domain s fuel (site+28) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+495))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+407))
     (input : OperandReader (v 12) p len a bs) (rd : w 8 = v 12) (size : w 11 = k) :
     OperandStep text domain s v pc p len m (literal pre k bs) := by
   have setup := r.code.skip rv w

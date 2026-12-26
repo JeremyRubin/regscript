@@ -29,9 +29,9 @@ theorem checked_value (op : Alu) (w : Registers) (x : Nat) :
 
 private theorem Reader.checked (r : Reader text start site byte take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+29) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+222))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+161))
     (rd : u 8 = v 12) (input : OperandReader (v 12) p len a bs)
-    (field : readLE a 1 (base v+8) = b.toNat)
+    (field : readLE a 1 (base v+40) = b.toNat)
     (status : w 10 = if b.toNat = 0 ∨ 7 < b.toNat then 1 else 0) :
     OperandStep text domain s v pc p len m (extended (b::bs)) := by
   rw [extended]
@@ -45,9 +45,9 @@ private theorem Reader.checked (r : Reader text start site byte take)
 
 private theorem Reader.check (r : Reader text start site byte take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+26) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+222))
-    (rd : u 8 = v 12) (dst : w 8 = base v+8) (input : OperandReader (v 12) p len a bs)
-    (field : readLE a 1 (base v+8) = b.toNat) :
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+161))
+    (rd : u 8 = v 12) (dst : w 8 = base v+40) (input : OperandReader (v 12) p len a bs)
+    (field : readLE a 1 (base v+40) = b.toNat) :
     OperandStep text domain s v pc p len m (extended (b::bs)) := by
   have regs (op : Alu) : Nested layout domain v pc u m (Hash.checked op w b.toNat) a := by
     unfold Hash.checked
@@ -58,7 +58,7 @@ private theorem Reader.check (r : Reader text start site byte take)
     have := h.top
     have := h.fits 2
     apply hit.then_segment r.leaf.toImage (by decide)
-    rw [r.code.check, dst, show rv.plus (base v+8) 0 = base v+8 from Nat.mod_eq_of_lt (by omega)]
+    rw [r.code.check, dst, show rv.plus (base v+40) 0 = base v+40 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) field
       (Link.Reaches.tail _ _ _ _)
   exact r.checked h back (regs rv) link rd input field
@@ -66,8 +66,8 @@ private theorem Reader.check (r : Reader text start site byte take)
 
 theorem Reader.extra (r : Reader text start site byte take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+21) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+222))
-    (rd : u 8 = v 12) (dst : w 8 = base v+8) (reader : w 9 = v 12)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+161))
+    (rd : u 8 = v 12) (dst : w 8 = base v+40) (reader : w 9 = v 12)
     (input : OperandReader (v 12) p len a bs) :
     OperandStep text domain s v pc p len m (extended bs) := by
   have setup := r.code.second rv w
@@ -78,7 +78,7 @@ theorem Reader.extra (r : Reader text start site byte take)
     iterate 3 refine Nested.write ?_ _ _ (by decide)
     exact n
   have ptr : rv.plus (w 9) 0 = v 12 := by rw [reader]; exact Nat.mod_eq_of_lt (h.fits 12)
-  have count : rv.plus (w 8) 0 = base v+8 := by
+  have count : rv.plus (w 8) 0 = base v+40 := by
     rw [dst]; exact Nat.mod_eq_of_lt (by have := h.top; have := h.fits 2; omega)
   obtain ⟨t, abi, live, status, back, rest⟩ := args.byte r.leaf call (next := site+25) rfl
     ptr count (layout.outer h (by decide)) h input

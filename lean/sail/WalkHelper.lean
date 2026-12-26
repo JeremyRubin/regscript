@@ -28,7 +28,7 @@ def Helper.saved (l : Helper) (v u : Registers) (a : RAM) :=
   applyStores (Spill.saves u (l.bottom v) l.regs) a
 
 def Helper.local (l : Helper) (v : Registers) (dst k : Nat) :=
-  l.bottom v ≤ dst ∧ dst+k ≤ base v+40 ∧
+  l.bottom v ≤ dst ∧ dst+k ≤ base v+72 ∧
     (dst+k ≤ l.bottom v+l.low ∨ base v ≤ dst)
 
 structure Nested (l : Helper) (domain : Nat → Prop) (v : Registers) (pc : Nat)
@@ -50,7 +50,7 @@ theorem Helper.top (l : Helper) (h : Caller domain v pc p len) :
   exact Nat.sub_add_cancel (by omega)
 
 theorem Helper.below (l : Helper) (h : Caller domain v pc p len) :
-    v 2-256 ≤ l.bottom v := by
+    v 2-288 ≤ l.bottom v := by
   have := l.top h
   have := l.room
   have := h.top
@@ -116,7 +116,7 @@ theorem Nested.finish {exit ret : Nat} (n : Nested l domain v pc u m w a)
       exact ⟨bound, fun i lo hi => h.stack i (by omega) (by omega), n.saved x mem⟩)
   exact ⟨_, t, abi, n.outer.keep (fun i _ q => abi i q) (fun _ _ _ => rfl), status, back⟩
 
-theorem Helper.outer (l : Helper) (h : Caller domain v pc p len) (small : dst+k ≤ 40) :
+theorem Helper.outer (l : Helper) (h : Caller domain v pc p len) (small : dst+k ≤ 72) :
     l.local v (base v+dst) k := by
   have := l.top h
   exact ⟨by omega, by omega, .inr (by omega)⟩

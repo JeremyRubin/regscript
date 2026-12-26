@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site byte t
 
 def fields (v : Registers) (b : UInt8) (a : RAM) :=
   let width := rv.byte (rv.plus (rv.mask b.toNat 31) 1)
-  storeLE (storeLE a 1 (base v+24) width) 1 (base v+8) (rv.byte (rv.right b.toNat 5))
+  storeLE (storeLE a 1 (base v+56) width) 1 (base v+40) (rv.byte (rv.right b.toNat 5))
 
 theorem at_fifteen (n : Nested layout domain v pc u m w a) (h : Caller domain v pc p len) :
     rv.plus (w 2) 15 = layout.bottom v+15 := by
@@ -34,7 +34,7 @@ theorem unpack_count (b : UInt8) (w : Registers) :
     unpack rv w b.toNat 10 = b.toNat / 32 := Nat.shiftRight_eq_div_pow _ 5
 
 theorem stored_count (v : Registers) (b : UInt8) (a : RAM) :
-    readLE (fields v b a) 1 (base v+8) = b.toNat / 32 := by
+    readLE (fields v b a) 1 (base v+40) = b.toNat / 32 := by
   have small : b.toNat / 32 < 256 := by have := b.toNat_lt; omega
   unfold fields
   rw [show rv.right b.toNat 5 = b.toNat / 32 from Nat.shiftRight_eq_div_pow _ 5,
@@ -62,9 +62,9 @@ theorem fields_live (n : Nested layout domain v pc u m w a) (h : Caller domain v
 
 theorem Reader.split (r : Reader text start site byte take) (h : Caller domain v pc p len)
     (hit : Link.AtPC text domain s fuel (site+12) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+222))
-    (rd : u 8 = v 12) (dst : w 8 = base v+8) (reader : w 9 = v 12)
-    (width : w 18 = base v+24) (input : OperandReader (v 12) p len a bs)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+161))
+    (rd : u 8 = v 12) (dst : w 8 = base v+40) (reader : w 9 = v 12)
+    (width : w 18 = base v+56) (input : OperandReader (v 12) p len a bs)
     (field : readLE a 1 (layout.bottom v+15) = b.toNat) :
     OperandStep text domain s v pc p len m (selectors (b::bs)) := by
   have step : Link.AtPC text domain s (fuel+7)
@@ -77,8 +77,8 @@ theorem Reader.split (r : Reader text start site byte take) (h : Caller domain v
     have : layout.size = 48 := rfl
     apply hit.then_segment r.leaf.toImage (by decide)
     rw [r.code.unpack, at_fifteen n h, width, dst,
-      show rv.plus (base v+24) 0 = base v+24 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v+8) 0 = base v+8 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v+56) 0 = base v+56 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (base v+40) 0 = base v+40 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) field ?_
     refine Link.Reaches.store rfl (Link.Reaches.store rfl ?_)
     by_cases short : 32 ≤ b.toNat

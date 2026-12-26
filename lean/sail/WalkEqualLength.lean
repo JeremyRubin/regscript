@@ -32,7 +32,7 @@ theorem at_seven (n : Nested layout domain v pc u m w a) (h : Caller domain v pc
 
 private theorem Reader.minimum (r : Reader text start site byte take) (h : Caller domain v pc p len)
     (hit : Link.AtPC text domain s fuel (site+25) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+495))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+407))
     (input : OperandReader (v 12) p len a bs) (rd : w 8 = v 12) (zero : w 10 = 0)
     (field : readLE a 1 (layout.bottom v+7) = b.toNat) :
     OperandStep text domain s v pc p len m (longLiteral (b::bs)) := by
@@ -62,7 +62,7 @@ private theorem Reader.minimum (r : Reader text start site byte take) (h : Calle
 
 theorem Reader.long (r : Reader text start site byte take) (h : Caller domain v pc p len)
     (hit : Link.AtPC text domain s fuel (site+18) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+495))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+407))
     (input : OperandReader (v 12) p len a bs) (rd : w 8 = v 12) :
     OperandStep text domain s v pc p len m (longLiteral bs) := by
   have setup := r.code.extended rv w
