@@ -23,7 +23,7 @@ def StreamSafe (v : Registers) (workspace width p len : Nat) :=
   ∀ k, p ≤ k → k < p+len → CallerByte v workspace width k
 
 theorem StreamSafe.pooled {base : Nat} (room : 22576 ≤ base)
-    (sp : caller 2 = base) (machine : caller 10 = base+64)
+    (sp : caller 2 = base) (machine : caller 10 = base+80)
     (away : len ≠ 0 → Input.OutsideInput base p len)
     (apart : len ≠ 0 → AwayFromWorkspace workspace slots width p len) :
     StreamSafe (dequeView caller) workspace width p len := by
@@ -31,7 +31,7 @@ theorem StreamSafe.pooled {base : Nat} (room : 22576 ≤ base)
   have gap := away (by omega)
   have work := apart (by omega)
   have top : dequeView caller 2 = base-22576 := by change caller 2-22576 = _; rw [sp]
-  have arg : dequeView caller 10 = base+64 := machine
+  have arg : dequeView caller 10 = base+80 := machine
   unfold Input.OutsideInput at gap
   unfold AwayFromWorkspace workspaceSize at work
   exact ⟨by omega, by omega, by omega, by omega⟩

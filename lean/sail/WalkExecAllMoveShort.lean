@@ -19,9 +19,9 @@ variable {domain : Nat → Prop} {s : Cpu} {v w caller : Registers} {m : RAM}
   {file : Register → Bytes} {banks : List ReleaseMachine.Bank}
 
 theorem Instruction.shortMove
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b078 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
       work calls cur fs b (0x15::sel::bs))
-    (code : ControlCode text bytes 0x1b078 site start l policy take reader)
+    (code : ControlCode text bytes 0x19188 site start l policy take reader)
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)
@@ -59,7 +59,7 @@ theorem Instruction.shortMove
   obtain ⟨p, span⟩ := result
   obtain ⟨changed, _⟩ := call.meter frame entry space state head p xs.length
   simp only [PolicyOp.Move.AtSpan, short, ↓reduceIte] at span
-  have status := frame.verifyStatus code.effect changed.spills span
+  have status := frame.packedPolicyStatus code.effect changed.spills span
   exact ⟨_, changed.range.trans kind.range,
     (status.failed code.finish.status code.finish.image (by decide) (by decide)).free
       code.finish.status code.finish.exit code.finish.image⟩
