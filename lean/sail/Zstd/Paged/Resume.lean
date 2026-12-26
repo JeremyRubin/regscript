@@ -18,16 +18,19 @@ variable {domain : Nat → Prop} {s : Cpu} {w v : Registers} {m : RAM}
 def Resume (domain : Nat → Prop) (s : Cpu) (pc : Nat) (w : Registers) (m : RAM) :=
   (Ready s w (ptr pc) ∧ Covers s m domain) ∨ ∃ fuel, Link.AtPC text domain s fuel pc w m
 
+theorem Resume.then_segment {a : RAM} (first : Resume domain s pc w m) (pos : 0 < k)
+    (step : Link.Reaches domain (runSegment code rv k pc w) m ⟨address dest,v,a⟩) :
+    ∃ fuel, Link.AtPC text domain s fuel dest v a := by
+  rcases first with ⟨ready,ram⟩ | ⟨_,hit⟩
+  · exact ⟨k,verifier_image.segment pos ready ram step⟩
+  exact ⟨_,hit.then_segment verifier_image pos step⟩
+
 theorem Resume.then_tail (first : Resume domain s pc w m) (pos : 0 < k)
     (step : runSegment code rv k pc w = .tail (address dest) v) :
     ∃ fuel, Link.AtPC text domain s fuel dest v m := by
-  rcases first with ⟨ready,ram⟩ | ⟨_,hit⟩
-  · refine ⟨k,?_⟩
-    apply verifier_image.segment (dest := address dest) (v := v) (after := m) pos ready ram
-    change Link.Reaches domain (runSegment code rv k pc w) _ _
-    rw [step]
-    exact ⟨trivial,rfl⟩
-  exact ⟨_,hit.then_tail verifier_image pos step⟩
+  apply first.then_segment pos
+  rw [step]
+  exact ⟨trivial,rfl⟩
 
 end
 
