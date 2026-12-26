@@ -13,12 +13,19 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 700000
 
-variable {domain : Nat → Prop} {v w u t j b g : Registers} {m a z A : RAM}
+variable {domain : Nat → Prop} {v w u j b g : Registers} {m a initial z A : RAM}
   {q : SequenceStart} {hist : Nat × Nat × Nat} {l o d : Zstd.Entry}
   {n room pos src tag x y mb lb spill : Nat}
 
+/-- Before copying, a command has only updated the reverse bit
+    counter, the FSE indices and the three recent distances. -/
+structure Block.CommandKept (v u : Registers) (z A : RAM) : Prop where
+  above : ∀ i, v 2 ≤ i → A i = z i
+  literals : ∀ i, Block.sp u+96 ≤ i → i < Block.sp u+188 → A i = z i
+  frame : ∀ i, u 10 ≤ i → i < u 10+12 → A i = z i
+
 theorem RestartSlots.historySlots (mem : RestartSlots domain v u m z q hist src tag n pos spill)
-    (region : Block.Region domain u m (v 10)) : Block.HistorySlots domain u z hist := by
+    (region : Block.Region domain u initial (v 10)) : Block.HistorySlots domain u z hist := by
   have := region.input.top
   have := region.frame
   have := region.above
@@ -28,8 +35,8 @@ theorem RestartSlots.historySlots (mem : RestartSlots domain v u m z q hist src 
 
 theorem RestartSlots.afterResolve
     (mem : RestartSlots domain v u (frameRAM v a) z q hist src tag n pos spill)
-    (ctx : DirectFirst domain v m w u t a) (h : DirectEntry domain v)
-    (region : Block.Region domain u (frameRAM v a) (v 10))
+    (ctx : LoopFrame domain v m w u a) (h : DirectEntry domain v)
+    (region : Block.Region domain u initial (v 10))
     (bounds : q.Bounds) (size : q.input.size ≤ 131072)
     (ll : q.tables.ll.entries[q.ll]? = some l) (off : q.tables.off.entries[q.off]? = some o)
     (ml : q.tables.ml.entries[q.ml]? = some d)
@@ -38,7 +45,7 @@ theorem RestartSlots.afterResolve
       (Block.commandLeft q l o d x y) (Block.commandHistory q o.symbol x y lb hist)) :
     let cmd := Block.iterCommand q hist l o d x y mb lb
     RestartSlots domain v u (frameRAM v a) A (cmd.next q) cmd.history src tag n pos ∧
-      (∀ i, v 2 ≤ i → A i = z i) := by
+      Block.CommandKept v u z A := by
   intro cmd
   have idx := mem.state.commandIndices (x := x) (y := y) region bounds ll off ml lit ofs mat
   have low : Block.commandLeft q l o d x y < 2^64 := by
@@ -81,7 +88,9 @@ theorem RestartSlots.afterResolve
   refine ⟨⟨saved,out,state,record.history,left,(read_same _ _ ?_).trans mem.ptr,
     (read_same _ _ ?_).trans mem.kind,(read_same _ _ ?_).trans mem.remaining,
     fun i hi => (keep _ (by omega) (by omega)).trans (mem.input i hi),rom⟩,
-    fun i lo => keep i (by omega) (by omega)⟩
+    ⟨fun i lo => keep i (by omega) (by omega),
+      fun i lo hi => keep i (by omega) (by omega),
+      fun i lo hi => keep i (by omega) (by omega)⟩⟩
   all_goals exact fun i lo hi => keep i (by omega) (by omega)
 
 end

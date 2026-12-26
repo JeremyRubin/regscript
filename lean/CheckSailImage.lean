@@ -946,22 +946,23 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u t b : Registers} {m a z : RAM}
   {stream : Zstd.SeqStream} {recent : Zstd.Recent} {lit out : Zstd.Bytes}
   {f : RunForm} {pc n tag used room fuel spill : Nat} {data tail : List Byte}
 
-private def IterReady (domain : Nat → Prop) (v u : Registers) (before : RAM)
+private def IterReady (domain : Nat → Prop) (v u : Registers) (before z : RAM)
     (stream : Zstd.SeqStream) (out : Zstd.Bytes) (src tag n room : Nat)
     (cmd : CommandView) (s : Cpu) : Prop :=
   let q := projectSequence stream
   ∃ fuel r A, Block.CopyRegs u r (v 10) room n (q.count-1) cmd out.size ∧
     RestartSlots domain v u before A (cmd.next q) cmd.history src tag n out.size ∧
-    PrefixBytes v A out ∧ Link.AtPC text domain s fuel (6833+1214) r A
+    Block.CommandKept v u z A ∧ PrefixBytes v A out ∧
+    Link.AtPC text domain s fuel (6833+1214) r A
 
-private def iterResult (domain : Nat → Prop) (v u : Registers) (before : RAM)
+private def iterResult (domain : Nat → Prop) (v u : Registers) (before z : RAM)
     (stream : Zstd.SeqStream) (out : Zstd.Bytes) (src tag n room pc : Nat)
     (step : Option Zstd.Command) (s : Cpu) : Prop :=
   match step with
   | none => DirectFailure domain v pc s
   | some cmd =>
     if out.size+cmd.step.literals < cmd.step.distance then DirectFailure domain v pc s
-    else IterReady domain v u before stream out src tag n room (projectCommand cmd) s
+    else IterReady domain v u before z stream out src tag n room (projectCommand cmd) s
 
 open Zstd.Sequence.FirstRequest in
 private theorem iterCommand_eq (stream : Zstd.SeqStream) (recent : Zstd.Recent)
@@ -973,10 +974,10 @@ private theorem iterCommand_eq (stream : Zstd.SeqStream) (recent : Zstd.Recent)
   by_cases last : stream.count = 1 <;> simp only [last,↓reduceIte] <;> rfl
 
 open Classical Zstd.Sequence.FirstRequest in
-private theorem iterStep {src : Nat}
-    (ctx : DirectFirst domain v m w u t a)
+private theorem iterStep {src : Nat} {initial : RAM}
+    (ctx : LoopFrame domain v m w u a)
     (h : DirectEntry domain v) (above : v 2 ≤ v 13) (link : v 1 = address pc)
-    (region : Block.Region domain u (frameRAM v a) (v 10))
+    (region : Block.Region domain u initial (v 10))
     (valid : stream.tables.Valid) (indices : stream.states.InRange stream.tables)
     (bounds : (projectSequence stream).Bounds) (size : stream.input.size ≤ 131072)
     (live : 0 < stream.count) (count : stream.count ≤ 131072)
@@ -986,7 +987,7 @@ private theorem iterStep {src : Nat}
       src tag n out.size spill)
     (bytes : PrefixBytes v z out)
     (hit : Link.AtPC text domain s fuel (6833+958) b z) :
-    iterResult domain v u (frameRAM v a) stream out src tag n room pc
+    iterResult domain v u (frameRAM v a) z stream out src tag n room pc
       (Zstd.seqStep Zstd.seqOps Zstd.bitRead stream.input stream.tables stream.states stream.left
         n room recent (stream.count-1)) s := by
   obtain ⟨l,o,d,x,y,mb,lb,r⟩ := Zstd.Sequence.request (s := stream) valid indices
@@ -1028,9 +1029,9 @@ private theorem iterStep {src : Nat}
   change ¬out.size+(projectCommand cmd).literals < (projectCommand cmd).distance at far
   rw [if_neg (not_or.mpr ⟨nonzero,far⟩)] at guard
   obtain ⟨steps,r,A,ready,slots,away,done⟩ := guard
-  refine ⟨steps,r,A,ready,slots,?_,done⟩
+  refine ⟨steps,r,A,ready,slots,away,?_,done⟩
   intro i hi
-  rw [away _ (by omega)]
+  rw [away.above _ (by omega)]
   exact bytes i hi
 
 private def PayloadBytes (lit : Zstd.Bytes) (data : List Byte) (tag : Nat) :=
@@ -1178,9 +1179,9 @@ private theorem runResident {input : ByteArray} {tables : Zstd.Tables}
   | succ k ih =>
     let stream : Zstd.SeqStream := ⟨input,tables,states,left,k+1⟩
     have bounds : (projectSequence stream).Bounds := ⟨indices.1,indices.2.1,indices.2.2,bits⟩
-    have act := iterStep (stream := stream) ctx h.toDirectEntry h.outputAbove link region valid
+    have act := iterStep (stream := stream) ctx.loopFrame h.toDirectEntry h.outputAbove link region valid
       indices bounds size (Nat.succ_pos _) few fit positive regs mem bytes hit
-    change iterResult domain v u (frameRAM v a) stream out (literalPtr v f tag used) tag
+    change iterResult domain v u (frameRAM v a) z stream out (literalPtr v f tag used) tag
       (lit.size-used) room pc
       (Zstd.seqStep Zstd.seqOps Zstd.bitRead input tables states left (lit.size-used) room recent k)
       s at act
@@ -1210,7 +1211,7 @@ private theorem runResident {input : ByteArray} {tables : Zstd.Tables}
         rw [rejected]
         exact .done act
       rw [if_neg far] at act
-      obtain ⟨steps,r,A,copyRegs,slots,prior,go⟩ := act
+      obtain ⟨steps,r,A,copyRegs,slots,_,prior,go⟩ := act
       obtain ⟨made,write,len,wire⟩ :=
         Zstd.Sequence.resident_copy start cmd.step.distance cmd.step.length it.positive (by omega)
       rw [write,Option.bind_some]

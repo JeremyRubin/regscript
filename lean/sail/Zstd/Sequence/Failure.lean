@@ -1,4 +1,5 @@
 import Zstd.Sequence.Tables
+import Zstd.Sequence.LoopFrame
 
 /-! A failed sequence table may already have written the log or consumed
     a symbol. The public rejection proof needs only the block's spills
@@ -37,7 +38,7 @@ theorem DirectFirst.returnBytes (ctx : DirectFirst domain v m w u t a)
   exact (stable i (.inr (by omega)) (.inr (by omega)) (.inr (by omega)) (.inl (by omega))).trans
     ((Block.tableRAM.scratch u (frameRAM v a)).outside ctx.input.space i (.inr (by omega)))
 
-theorem DirectFirst.unwindZero (ctx : DirectFirst domain v m w u t a)
+theorem LoopFrame.unwindZero (ctx : LoopFrame domain v m w u a)
     (h : DirectEntry domain v) (link : v 1 = address pc) (fixed : Block.Fixed u r)
     (mem : ReturnBytes v u (frameRAM v a) z)
     (zero : r 11 = 0) (hit : Link.AtPC text domain s fuel (6833+503) r z) : DirectFailure domain v pc s := by
@@ -49,12 +50,24 @@ theorem DirectFirst.unwindZero (ctx : DirectFirst domain v m w u t a)
   rw [blockResult,if_pos status] at result
   exact ⟨_,out,z,kept,result,done⟩
 
-theorem DirectFirst.unwind (ctx : DirectFirst domain v m w u t a)
+theorem LoopFrame.unwind (ctx : LoopFrame domain v m w u a)
     (h : DirectEntry domain v) (link : v 1 = address pc) (fixed : Block.Fixed u r)
     (mem : ReturnBytes v u (frameRAM v a) z)
     (hit : Link.AtPC text domain s fuel (6833+502) r z) : DirectFailure domain v pc s := by
   have pop := hit.then_tail verifier_image (by decide) (zstd_block_return.reject _ _)
   exact ctx.unwindZero h link (fixed.keep (Preserved.put_reg _ 11 _ rfl)) mem rfl pop
+
+theorem DirectFirst.unwindZero (ctx : DirectFirst domain v m w u t a)
+    (h : DirectEntry domain v) (link : v 1 = address pc) (fixed : Block.Fixed u r)
+    (mem : ReturnBytes v u (frameRAM v a) z)
+    (zero : r 11 = 0) (hit : Link.AtPC text domain s fuel (6833+503) r z) : DirectFailure domain v pc s :=
+  ctx.loopFrame.unwindZero h link fixed mem zero hit
+
+theorem DirectFirst.unwind (ctx : DirectFirst domain v m w u t a)
+    (h : DirectEntry domain v) (link : v 1 = address pc) (fixed : Block.Fixed u r)
+    (mem : ReturnBytes v u (frameRAM v a) z)
+    (hit : Link.AtPC text domain s fuel (6833+502) r z) : DirectFailure domain v pc s :=
+  ctx.loopFrame.unwind h link fixed mem hit
 
 theorem DirectFirst.tableFailure (ctx : DirectFirst domain v m w u t a)
     (h : DirectEntry domain v) (link : v 1 = address pc) (above : v 2 ≤ v 10)

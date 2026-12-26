@@ -12,13 +12,13 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 800000
 
-variable {domain : Nat → Prop} {s : Cpu} {v w u t b j : Registers} {m a z : RAM}
+variable {domain : Nat → Prop} {s : Cpu} {v w u b j : Registers} {m a initial z : RAM}
   {q : SequenceStart} {hist : Nat × Nat × Nat} {l o d : Zstd.Entry}
   {pc k n room pos src tag x y mb lb spill : Nat}
 
-theorem DirectFirst.iterDistance (ctx : DirectFirst domain v m w u t a)
+theorem LoopFrame.iterDistance (ctx : LoopFrame domain v m w u a)
     (h : DirectEntry domain v) (link : v 1 = address pc)
-    (region : Block.Region domain u (frameRAM v a) (v 10))
+    (region : Block.Region domain u initial (v 10))
     (mem : RestartSlots domain v u (frameRAM v a) z q hist src tag n pos spill)
     (bounds : q.Bounds) (size : q.input.size ≤ 131072)
     (fit : pos+n+room ≤ v 14) (positive : 0 < hist.1)
@@ -33,7 +33,7 @@ theorem DirectFirst.iterDistance (ctx : DirectFirst domain v m w u t a)
     if cmd.distance = 0 ∨ pos+cmd.literals < cmd.distance then DirectFailure domain v pc s
     else ∃ fuel r A, Block.CopyRegs u r (v 10) room n (q.count-1) cmd pos ∧
       RestartSlots domain v u (frameRAM v a) A (cmd.next q) cmd.history src tag n pos ∧
-      (∀ i, v 2 ≤ i → A i = z i) ∧ Link.AtPC text domain s fuel (6833+1214) r A := by
+      Block.CommandKept v u z A ∧ Link.AtPC text domain s fuel (6833+1214) r A := by
   intro cmd
   unfold SequenceStart.badRequest at good
   obtain ⟨k',g,A,record,found⟩ := extra.resolve keep bits (mem.historySlots region) positive
