@@ -17,7 +17,7 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {v w : Registers} {
 
 private theorem Finish.call (code : Finish (loadLinked text 0) policy word)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+1242) w m)
+    (hit : Link.AtPC text domain s fuel (policy+1019) w m)
     (live : Live domain v w pc m) (value : w 18 = x.toNat) :
     Size.AtWord text domain s v pc word m x.toNat := by
   have setup := code.args rv w
@@ -25,7 +25,7 @@ private theorem Finish.call (code : Finish (loadLinked text 0) policy word)
     show rv.plus (v 10) 0 = v 10 from Nat.mod_eq_of_lt (live.stack.fits 10),
     show rv.plus (v 13) 0 = v 13 from Nat.mod_eq_of_lt (live.stack.fits 13),
     show rv.plus x.toNat 0 = x.toNat from Nat.mod_eq_of_lt x.toNat_lt] at setup
-  let t := put (put (put (put w 10 (v 10)) 11 (v 13)) 12 x.toNat) 1 (address (policy+1247))
+  let t := put (put (put (put w 10 (v 10)) 11 (v 13)) 12 x.toNat) 1 (address (policy+1024))
   have reached : Link.AtPC text domain s (fuel+3+2) word t m :=
     (hit.then_tail image (by decide) setup).then_tail image (by decide)
       (Replay.direct_call code.target _)
@@ -33,7 +33,7 @@ private theorem Finish.call (code : Finish (loadLinked text 0) policy word)
     unfold t
     iterate 4 refine Frame.put ?_ _ _ (by decide)
     exact live.toFrame
-  refine ⟨policy+1247, _, t, reached, Size.AtWord.fits reached held.stack.fits ?_,
+  refine ⟨policy+1024, _, t, reached, Size.AtWord.fits reached held.stack.fits ?_,
     rfl, rfl, rfl, rfl, Nat.le_of_eq held.sp.symm, by rw [held.sp, ← held.stack.top]; omega, ?_⟩
   · exact fun i away => held.fixed i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)
   rintro r ok back ⟨_, u, kept, status, out⟩ same
@@ -42,11 +42,11 @@ private theorem Finish.call (code : Finish (loadLinked text 0) policy word)
   exact frame.answer layout image (out.then_tail image (by decide) (code.resume u)) status
 
 private theorem Finish.pay (code : Finish (loadLinked text 0) policy word)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1237) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1014) w m)
     (live : Live domain v w pc m) (data : VerifyMachine domain v m work)
     (price : w 10 = packFee size) (left : w 11 = work.remaining.toNat)
     (enough : packFee size ≤ work.remaining.toNat) :
-    Link.AtPC text domain s (fuel+5) (policy+1242)
+    Link.AtPC text domain s (fuel+5) (policy+1019)
       (paid rv w work.spent.toNat) (receipt v m (bodyCost work (packFee size))) := by
   have := data.room
   apply hit.then_segment image (by decide)
@@ -74,7 +74,7 @@ theorem Finish.run (code : Finish (loadLinked text 0) policy word)
   have := data.above
   let u := put t 11 work.remaining.toNat
   have check : Link.AtPC text domain s (n+2)
-      (if work.remaining.toNat < packFee size then policy+987 else policy+1237) u m := by
+      (if work.remaining.toNat < packFee size then policy+854 else policy+1014) u m := by
     apply hit.then_segment image (by decide)
     rw [code.balance, live.machine, show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega)) data.left ?_

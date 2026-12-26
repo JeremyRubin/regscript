@@ -39,7 +39,7 @@ private theorem Order.tail (order : Order xs (b::ys) format i) : Order xs ys for
   exact next
 
 private theorem Unsigned.loop (code : Unsigned (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+630) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+570) w m)
     (state : Loop domain v w pc m p format i ys.length acc)
     (value : SourceOp.Borrow domain m p xs) (order : Order xs (b::ys) format i)
     (small : i+ys.length < 8) :
@@ -63,7 +63,7 @@ private theorem Unsigned.loop (code : Unsigned (loadLinked text 0) policy)
       exact ih next step order.tail (by omega)
 
 private theorem Unsigned.convert (code : Unsigned (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+615) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+555) w m)
     (live : Live domain v w pc m) (span : Pair.Span domain v m 16 p xs)
     (tag : w 12 = format.toNat) (len : w 14 = xs.length) (small : xs.length ≤ 8) :
     Prepared text domain s v pc policy m 1
@@ -85,7 +85,7 @@ private theorem Unsigned.convert (code : Unsigned (loadLinked text 0) policy)
     rw [shape] at order
     rw [if_neg (by omega)] at test
     have start := hit.then_tail image (by decide) test
-    have go : Link.AtPC text domain s (fuel+1+7) (policy+630) (init rv w p) m := by
+    have go : Link.AtPC text domain s (fuel+1+7) (policy+570) (init rv w p) m := by
       apply start.then_segment image (by decide)
       rw [code.begin, live.offset 16 (by decide)]
       exact Link.Reaches.load (fun j lo hi => live.stack.mapped j (by omega) (by omega))
@@ -109,13 +109,13 @@ private theorem Unsigned.convert (code : Unsigned (loadLinked text 0) policy)
 
 theorem Unsigned.run (code : Unsigned (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+612) w m)
+    (hit : Link.AtPC text domain s fuel (policy+552) w m)
     (live : Live domain v w pc m) (span : Pair.Span domain v m 16 p xs)
     (tag : w 12 = format.toNat) (valid : format = 1 ∨ format = 2) :
     Converted text domain s v pc policy m (packFee xs.length) (ReleaseWords.unpack format xs) := by
   let t := put (put w 14 xs.length) 10 8
   have check : Link.AtPC text domain s (fuel+3)
-      (if 8 < xs.length then policy+987 else policy+615) t m := by
+      (if 8 < xs.length then policy+854 else policy+555) t m := by
     apply hit.then_segment image (by decide)
     rw [code.width, live.offset 24 (by decide)]
     refine Link.Reaches.load (fun j lo hi => live.stack.mapped j (by omega) (by omega)) span.size ?_
