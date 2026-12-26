@@ -18,14 +18,6 @@ set_option maxHeartbeats 1500000
 variable {domain : Nat → Prop} {s : Cpu} {v w u : Registers} {m a : RAM}
   {fuel pc n : Nat} {b : Byte} {f : RunForm} {body : List Byte}
 
-private theorem bindFills {post next : Cpu → Prop}
-    (run : Link.ThroughFills text domain post s)
-    (step : ∀ t, post t → Link.ThroughFills text domain next t) :
-    Link.ThroughFills text domain next s := by
-  induction run with
-  | done h => exact step _ h
-  | call hit valid _ ih => exact .call hit valid ih
-
 namespace Block
 
 theorem LiteralInput.fromCall (h : LiteralEntry domain v m body)
@@ -129,7 +121,7 @@ theorem zstdRepeatResult (entry : Ready s v (ptr 6551)) (ram : Covers s m domain
     Link.ThroughFills text domain (fun back => ∃ r z, Preserved v r ∧ r 10 = (decide (n = v 14)).toNat ∧
       (∀ i, i < n → (z (v 13 + i)).toNat = b.toNat) ∧
       Link.AtPC text domain back 67 pc r z) s := by
-  apply bindFills (zstdToBlock (body := repeatBody (v 14) f n b) entry ram
+  apply Link.ThroughFills.bind (zstdToBlock (body := repeatBody (v 14) f n b) entry ram
     h.toDirectEntry h.source (h.prefix.trans (if_pos admitted)))
   rintro back ⟨w, u, args, frame, call, hit⟩
   have layout := h.layout w
