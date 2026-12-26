@@ -26,8 +26,8 @@ def PathRead (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Nat
   | some (xs, after) =>
     ∃ t a p cursor fuel,
       WriteState e lengths storage k pos rest after a work calls cursor ∧
-      PathSlotWrites e v slot a m ∧ PathArgs e.domain v t (e.start+356) a index width size mode ∧
-      (slot = 88 → t 20 = mode.toNat%128) ∧
+      PathSlotWrites e v slot a m ∧ PathArgs e.domain v t (e.start+248) a index width size mode ∧
+      (slot = 104 → t 20 = mode.toNat%128) ∧
       readLE a 8 (HashOp.base v+slot) = p ∧
       readLE a 8 (HashOp.base v+slot+8) = xs.length ∧ PathBytes e a p xs ∧
       Link.AtPC e.text e.domain s fuel ret t a
@@ -38,13 +38,13 @@ def pathStream (n : Nat) (st : State) : Option (Bytes × State) :=
 theorem BaseHandler.pathTake
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : HashOp.Layout (loadLinked e.text 0) start)
-    (check : ReadCheck (loadLinked e.text 0) ret (start+354))
-    (caller : SliceCaller e v (e.start+356) b m) (abi : BaseArgs e.v v e.start b)
+    (check : ReadCheck (loadLinked e.text 0) ret (start+288))
+    (caller : SliceCaller e v (e.start+248) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (args : PathArgs e.domain v u (e.start+356) m index width size mode)
+    (args : PathArgs e.domain v u (e.start+248) m index width size mode)
     (link : u 1 = address ret) (rd : u 10 = v 10+40)
     (amount : u 11 = n) (dest : u 12 = HashOp.base v+slot)
-    (positive : 0 < slot) (inside : slot+16 ≤ 1208) (levels : slot = 88 → u 20 = mode.toNat%128)
+    (positive : 0 < slot) (inside : slot+16 ≤ 1224) (levels : slot = 104 → u 20 = mode.toNat%128)
     (hit : Link.AtPC e.text e.domain s fuel take u m) :
     PathRead e s lengths storage k pos rest v m work calls index width size mode slot (ret+1)
       (pathStream n st) := by

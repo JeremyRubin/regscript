@@ -66,8 +66,8 @@ theorem BaseHandler.pathFinish
     (header : PathHeader v m p pre.length q sib width size depth leaf)
     (current : PathCurrent e.domain v m m width size node)
     (live : PathLive e.domain v w pc m index width size depth)
-    (dst : w 11 = HashOp.base v+64)
-    (hit : Link.AtPC e.text e.domain s fuel (if leaf = 0 then start+416 else start+475) w m)
+    (dst : w 11 = HashOp.base v+80)
+    (hit : Link.AtPC e.text e.domain s fuel (if leaf = 0 then start+366 else start+425) w m)
     (fits : index < 2^64) (single : leaf ≤ 1) (source : ∀ u, WriterSource e u q node) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (pathOutput svc.context b pre width size index depth leaf node siblings st)
@@ -90,20 +90,18 @@ theorem BaseHandler.pathFinish
     rw [Option.bind_some]
     obtain ⟨a,t,n,cur,active,original,step⟩ := entered
     have counts {z : RAM} (same : PathSaved v z m) :
-        readLE z 8 (HashOp.base v+16) = leaf ∧ readLE z 8 (HashOp.base v+24) =
-          pathBlocks (pre.length+2*width+2*size) size depth leaf := by
-      refine ⟨(read_same _ _ ?_).trans header.leafWord, (read_same _ _ ?_).trans header.blocks⟩
-      all_goals exact fun i lo hi => same i (by omega) (by omega) (by omega) (by omega)
+        PathCounts v z (pre.length+2*width+2*size) depth leaf :=
+      header.counts.keep fun i lo hi => same i (by omega) (by omega) (by omega) (by omega)
     by_cases empty : depth = 0
     · rw [if_pos empty] at step
       obtain ⟨ptr,addr,len,value,_⟩ := cur.node
-      obtain ⟨l,bk⟩ := counts cur.saved
       have rows : pathRows svc.context pre width size 0 index depth initial siblings =
           some initial := by rw [empty,pathRows]
       rw [rows, Option.bind_some]
       refine handler.pathDone code.layout code.result code.vector code.store write caller abi
         ready (pathScratch cur.saved) active.toFrame active.machine active.dst active.levels
-        l bk (.inl ⟨step, addr, len.trans cur.len.symm⟩) data.limit single value
+        (counts cur.saved) (active.len.trans cur.len.symm) (by rw [cur.len])
+        (by rw [cur.len]; omega) header.bound (.inl ⟨step, addr, len.trans cur.len.symm⟩) data.limit single value
         (by rw [cur.len]; exact data.bound) ?_
       rcases original with ⟨skipped,rfl⟩ | localPtr
       · rw [if_pos skipped] at first
@@ -124,11 +122,10 @@ theorem BaseHandler.pathFinish
       exact .done (handler.pathFailed caller ready (pathScratch same) answer)
     | some xs =>
       rw [rows] at finished
-      obtain ⟨_,_,same,frame,mac,dest,levels,ptr,len,sizeOf,value,done⟩ := finished
-      obtain ⟨l,bk⟩ := counts same
+      obtain ⟨_,_,same,frame,mac,dest,levels,ptr,len,span,sizeOf,value,done⟩ := finished
       exact handler.pathDone code.layout code.result code.vector code.store write caller abi
-        ready (pathScratch same) frame mac dest levels l bk
-        (.inr ⟨done,ptr,len.trans sizeOf.symm⟩) data.limit single value
+        ready (pathScratch same) frame mac dest levels (counts same) (span.trans sizeOf.symm)
+        (by rw [sizeOf]) (by rw [sizeOf]; omega) header.bound (.inr ⟨done,ptr,len.trans sizeOf.symm⟩) data.limit single value
         (by rw [sizeOf]; exact data.bound) (.inl rfl)
 
 end
