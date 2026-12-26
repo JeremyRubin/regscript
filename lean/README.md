@@ -204,6 +204,10 @@ checks both outcomes in Sail, including the table bytes in memory.
 The [linked sequence header](CheckSailImage.lean) follows the public
 direct decoder through all three tables and the initial bit reads
 for blocks with raw or repeated literals and a nonzero count byte.
+[`zstdDirectFirstCommand`](CheckSailImage.lean) compares the first
+sequence step through the resident distance check. See the
+[linked command proof](sail/README.md#what-does-the-first-command-proof-cover)
+for the exact stopping point.
 For table safety on rejected streams, start with
 [`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean)
 and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialized-table).

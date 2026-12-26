@@ -484,9 +484,37 @@ An [offset symbol above 17](Zstd/Sequence/OffsetReject.lean) returns
 zero before another refill. Otherwise the [refill](Zstd/Sequence/Refill.lean)
 takes at most 52 instructions. The [width guard](Zstd/Sequence/Widths.lean)
 uses the [linked code lengths](Zstd/Sequence/LengthWidths.lean) to
-check a request of at most 49 bits. Given the selected rows and
-in-range length symbols, a short first request returns zero. The
-success path reaches word 7865 before extracting those fields.
+check a request of at most 49 bits.
+
+### What does the first command proof cover?
+
+[`zstdDirectFirstCommand`](../CheckSailImage.lean) starts at the public
+decoder entry under the same storage and literal assumptions. It takes
+a payload that fits and a successful nonempty reference header. The
+[first request](../RegScript/Zstd/Sequence/First.lean) derives the
+three rows, length bases and field widths from that header.
+
+| Case | Linked behavior |
+| --- | --- |
+| Offset symbol above 17, missing extra bits, too many literals or oversized match | [Return zero](Zstd/Sequence/Request.lean) before changing the sequence count. |
+| Last sequence | [Skip all state reads](Zstd/Sequence/Next.lean) and retain the current indices. |
+| Another sequence follows | [Check the remaining bits](Zstd/Sequence/Transition.lean), then update the literal, match and offset indices in that order. A short read returns zero. |
+| New or repeated offset | [Update the three distances](Zstd/Sequence/Resolve.lean) using the original aligned word. |
+| Zero distance or source beyond the pending literals | [Return zero](Zstd/Sequence/Distance.lean) before any output write. |
+| Valid command with a reachable source | Reach word 8047 with the [command and saved state](Zstd/Sequence/CopyState.lean) ready for the first copy. |
+
+The [transition window](Zstd/Sequence/TransitionWindow.lean) can reuse
+the original 64-bit load when the extra fields and the next three
+indices use at most 57 bits. Up to seven bits can lie above the
+cursor. At 58 bits the code reloads at the new cursor. Both paths
+read the same fields as the reference decoder.
+
+For example, the initial history starts with distance one. The
+decrement case selects zero, which `seqStep` rejects. The machine
+stores that zero and rejects it at the next unsigned distance check.
+The theorem compares the result without assuming that failed commands
+roll back history. A positive distance can also fail the output check
+after a successful `seqStep`.
 
 The general sequence loop, Huffman decoding, P2 and full linked
 decoder execution remain open.

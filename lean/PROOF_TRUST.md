@@ -506,9 +506,16 @@ machine addresses apply only to that link. Use the pinned tree to run
   [initial index proof](sail/Zstd/Sequence/Initial.lean) checks the
   loads and shifts against the individual bit reads. The execution
   proof uses the external fill contract for initialization.
-  For the first sequence the [offset guard](sail/Zstd/Sequence/OffsetReject.lean)
-  and [extra bit budget](sail/Zstd/Sequence/Widths.lean) also cover
-  rejection, given the corresponding reference table entries.
+  For a fitting payload and successful nonempty header,
+  [`zstdDirectFirstCommand`](CheckSailImage.lean) compares the
+  first [reference step](RegScript/Zstd/Sequence/First.lean) with
+  the image through its resident distance guard. Step failure or
+  an inaccessible match source returns zero. Otherwise the machine
+  is ready to copy with the reference lengths, distance, next indices,
+  remaining bits and repeat history. The [postcondition](sail/Zstd/Sequence/CopyState.lean)
+  also requires the saved literal and output descriptors and the
+  live FSE tables. This theorem stops before the first output byte.
+  See the [case breakdown](sail/README.md#what-does-the-first-command-proof-cover).
   The general sequence loop, Huffman decoding, P2 and the full
   linked decoder remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
