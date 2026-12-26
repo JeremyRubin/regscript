@@ -204,10 +204,12 @@ checks both outcomes in Sail, including the table bytes in memory.
 The [linked sequence header](CheckSailImage.lean) follows the public
 direct decoder through all three tables and the initial bit reads
 for blocks with raw or repeated literals and a nonzero count byte.
-[`zstdDirectFirstCommand`](CheckSailImage.lean) compares the first
-sequence step through the resident distance check. See the
-[linked command proof](sail/README.md#what-does-the-first-command-proof-cover)
-for the exact stopping point.
+[`zstdResidentABI`](CheckSailImage.lean) compares the linked resident
+decoder with the [reference ABI](RegScript/ZstdABI.lean) all the way
+back to the caller for raw and repeated literal sections. It covers
+arbitrary sequence counts and malformed input. The [resident proof](sail/README.md#what-does-the-resident-abi-proof-cover)
+describes the buffer and prefix assumptions. Linked execution of
+Huffman literals and P2 remains open.
 For table safety on rejected streams, start with
 [`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean)
 and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialized-table).

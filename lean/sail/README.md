@@ -399,8 +399,8 @@ section and no trailing bytes before calling `emit_literals`.
 one following byte. Even zero raw literals would still require a
 sequence count. The CPU returns false to the caller.
 
-The [resident emitter](ZstdEmitRun.lean) starts at output position
-zero with a null page tape and a positive count up to 128 KiB. It
+The [resident emitter](ZstdEmitRun.lean) takes a null page tape and
+a positive count that fits at the current position in 128 KiB. It
 stores a single raw byte inline. Larger raw copies use `memcpy` with
 disjoint spans, and repeated bytes use `memset`. The [RLE block](ZstdLiteralBlock.lean)
 proof joins the emitter to the block return. The [post-block proof](ZstdAfterBlock.lean)
@@ -516,8 +516,56 @@ The theorem compares the result without assuming that failed commands
 roll back history. A positive distance can also fail the output check
 after a successful `seqStep`.
 
-The general sequence loop, Huffman decoding, P2 and full linked
-decoder execution remain open.
+[`zstdDirectFirstOutput`](../CheckSailImage.lean) continues through
+the [literal copy](Zstd/Sequence/MatchStart.lean), the
+[match](Zstd/Sequence/CopyMatch.lean) and the
+[position update](Zstd/Sequence/Advanced.lean). A terminal command
+goes through the [suffix](Zstd/Sequence/Suffix.lean) and the public
+size check. Otherwise the next iteration starts at word 7791.
+
+### What does the resident ABI proof cover?
+
+[`zstdResidentABI`](../CheckSailImage.lean) starts at word 6551 and
+ends at the caller's return address. The input is a canonical size
+prefix matching the requested capacity of 1 to 131,072 bytes, then
+any nonempty body whose first byte selects raw or repeated literals.
+The header can use any of the three widths. The theorem includes
+truncated input, invalid tables, a zero count, and any number of
+commands permitted by the header. It checks the preserved registers
+and return value against [`residentABI`](../RegScript/ZstdABI.lean).
+Success also requires every output byte to agree. Rejection can leave
+a partially written buffer.
+
+The proof uses [`LiteralEntry`](ZstdRepeatPrefix.lean),
+[`TablesStorage`](Zstd/Sequence/Layout.lean) and
+[`ResidentBuffers`](Zstd/Sequence/Suffix.lean). The caller supplies
+the mapped stack, linked constants, input, 5,120 bytes of table space
+and an output range whose end pointer fits in 64 bits. The input,
+table space and output are above the stack and pairwise disjoint.
+The [memory call relation](Link/Memory.lean) assumes the byte effects
+and register preservation of imported functions. The proof checks
+their arguments, including disjoint spans at each `memcpy`.
+
+The [reference loop](../RegScript/Zstd/Sequence/Resident.lean)
+interleaves parsing with copies. Its equivalence to the
+[wire decoder](../RegScript/Zstd/Sequence/Wire.lean) lets the linked
+proof follow the sequence count even when a command consumes no bits.
+Each [iteration](Zstd/Sequence/Iterate.lean) starts with the current
+FSE states, recent distances, literal cursor and bytes already written.
+The initial bit count lives in a register. The first
+[offset resolution](Zstd/Sequence/IterDistance.lean) writes the spill
+before the decoder reloads it.
+
+For example, with distance two a six-byte match starting after
+`ab` appends `ababab`. The [byte proof](Zstd/Sequence/IterCopyBytes.lean)
+uses the offset modulo the distance to read the corresponding
+source byte from the earlier output or the pending literals.
+[Advance](Zstd/Sequence/IterAdvance.lean) preserves those bytes and
+deducts only the match length from the match budget. The final
+[return](Zstd/Sequence/FinishTrailing.lean) rejects leftover bits
+before emitting trailing literals, then checks the final size.
+
+Linked Huffman literals, P2 and the full linked decoder remain open.
 
 ### What does the linked FSE proof cover?
 

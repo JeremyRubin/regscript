@@ -514,10 +514,24 @@ machine addresses apply only to that link. Use the pinned tree to run
   is ready to copy with the reference lengths, distance, next indices,
   remaining bits and repeat history. The [postcondition](sail/Zstd/Sequence/CopyState.lean)
   also requires the saved literal and output descriptors and the
-  live FSE tables. This theorem stops before the first output byte.
-  See the [case breakdown](sail/README.md#what-does-the-first-command-proof-cover).
-  The general sequence loop, Huffman decoding, P2 and the full
-  linked decoder remain open.
+  live FSE tables. See the [case breakdown](sail/README.md#what-does-the-first-command-proof-cover).
+* [`zstdResidentABI`](CheckSailImage.lean) proves the full public
+  return for raw and repeated literal sections. The size prefix
+  must be the canonical encoding of the caller's positive capacity
+  up to 131,072 bytes. The first byte of the remaining body must
+  select kind 0 or 1. The proof places no validity condition on the
+  other bytes. It compares the image with
+  [`residentABI`](RegScript/ZstdABI.lean) for nonnull pointers,
+  including the exact output bytes on success. Failure means a zero
+  return value. Writes before failure may remain visible.
+  The [loop proof](RegScript/Zstd/Sequence/Resident.lean) connects
+  interleaved parsing and copying to the wire decoder.
+  [`ThroughMemory`](sail/Link/Memory.lean) quantifies over host
+  returns satisfying the import contracts. These calls include
+  `memset` and disjoint `memcpy`. The
+  [resident assumptions](sail/README.md#what-does-the-resident-abi-proof-cover)
+  include mapped, separate buffers and the linked read-only data.
+  Huffman literals, P2 and the complete linked decoder remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
   reads. [Embedding](sail/VerifierLeaf.lean) checks all four bodies
