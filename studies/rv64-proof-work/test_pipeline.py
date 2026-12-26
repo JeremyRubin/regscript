@@ -56,9 +56,9 @@ def reject_stale_jump(work, library):
     image = (work / "Relink.lean").read_text()
     compile_module(work, "Reordered", image.replace("RegScript.RV64.Verifier", "RegScript.RV64.Reordered"),
                    library=library)
-    release = (LEAN / "sail/VerifierWalk.lean").read_text()
+    release = (LEAN / "sail/VerifierWalkEntry.lean").read_text()
     proof = re.search(r"^theorem walk_jump .*?(?=\n\n)", release, re.M | re.S)[0]
-    src = ("import VerifierWalk\nimport Reordered\nnamespace RegScript.RV64.SailProof.Sample\n"
+    src = ("import VerifierWalkEntry\nimport Reordered\nnamespace RegScript.RV64.SailProof.Sample\n"
            "open Verifier\nset_option maxRecDepth 65536 in\n" + proof +
            "\nend RegScript.RV64.SailProof.Sample\n")
     compile_module(work, "Jump", src, library=library)

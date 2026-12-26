@@ -28,7 +28,7 @@ def debug_link(work, flag, *, reorder=False):
         if "-c" in args:
             return run([*args, flag], **kwargs)
         script = link_order()
-        names = "abbrev addr frame info line line_str loclists rnglists str str_offsets"
+        names = "abbrev addr aranges frame info line line_str loclists rnglists str str_offsets"
         extra = "".join(f"  .debug_{n} 0 : {{ *(.debug_{n}) }}\n" for n in names.split())
         script.write_text(script.read_text().replace("  /DISCARD/", extra + "  /DISCARD/"))
         args.remove("--oformat=binary")
@@ -41,6 +41,8 @@ def debug_link(work, flag, *, reorder=False):
     image = ROOT / "lean/RegScript/RV/Verifier/Image.lean"
     if rv.verifier_source(work) != image.read_text():
         raise SystemExit("Release build differs from Image.lean")
+    if rv.memory_source(work) != (ROOT / "lean/sail/Libc/Words.lean").read_text():
+        raise SystemExit("Release build differs from the memory library")
     if reorder:
         # Relink the original objects as a separate test image. Neither
         # generation nor checking writes to the release source tree.
