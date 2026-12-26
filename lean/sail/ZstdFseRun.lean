@@ -17,7 +17,7 @@ set_option maxHeartbeats 350000
 
 variable {domain : Nat → Prop} {s : Cpu} {w t u : Registers} {m : RAM} {fuel pc : Nat}
 
-private theorem readerInput (input : Input domain w) (call : FirstTable w m t 6833)
+theorem FirstTable.readerInput (input : Input domain w) (call : FirstTable w m t 6833)
     (args : Table.ReaderCall t u) (hit : Link.AtPC text domain s fuel 9011 u (tableRAM w m))
     (room : 208 ≤ sp w) (stack : Mapped domain 208 (sp w-208)) :
     Fse.Input domain u := by
@@ -42,12 +42,21 @@ private theorem readerInput (input : Input domain w) (call : FirstTable w m t 68
   rw [args.kept i q, call.kept i q (by omega) (by simp [slots]; omega)]
   exact input.fits i
 
-private theorem cursor (input : Input domain w) (call : FirstTable w m t 6833)
+theorem FirstTable.readerCursor (input : Input domain w) (call : FirstTable w m t 6833)
     (args : Table.ReaderCall t u) (present : modeIndex w m < w 12) :
     Fse.src u (tableRAM w m) = symbolPtr w m ∧
     Fse.size u (tableRAM w m) = symbolLeft w m := by
   rw [Fse.src, Fse.size, args.input, call.data]
   exact tableRAM.input input present
+
+theorem llByte (input : Input domain w) (ptr : Fse.src u (tableRAM w m) = symbolPtr w m)
+    (source : w 2 ≤ w 11 ∨ w 11+w 12 ≤ sp w-208) (pos : symbolLeft w m ≠ 0) :
+    Fse.byte u (tableRAM w m) = llSymbol w m := by
+  rw [Fse.byte, ptr, llSymbol]
+  unfold symbolLeft at pos
+  refine read_same _ _ (fun i lo hi => (tableRAM.scratch w m).outside input.space i ?_)
+  unfold symbolPtr at lo hi
+  omega
 
 private theorem classify {a : RAM} {p n x : Nat} (h : Fse.Input domain u)
     (hit : Link.AtPC text domain s fuel 9011 u a) (link : u 1 = address pc)
@@ -73,6 +82,21 @@ private theorem classify {a : RAM} {p n x : Nat} (h : Fse.Input domain u)
   rw [if_neg (by omega)] at run
   exact run
 
+theorem FirstTable.readerRejected (call : FirstTable w m t 6833)
+    (input : Input domain w) (link : w 1 = address pc)
+    (args : Table.ReaderCall t u) (h : Fse.Input domain u)
+    (run : Fse.Rejected domain s (fuel+20) (6833+165) u (tableRAM w m)) :
+    ∃ r, Preserved w r ∧ r 10 = 0 ∧ Link.AtPC text domain s (fuel+73) pc r
+      (Fse.saved u (tableRAM w m)) := by
+  have base : u 2 = sp w := (args.kept 2 rfl).trans call.stack
+  obtain ⟨v, same, status, done⟩ := run
+  have keep (i : Nat) (lo : sp w+744 ≤ i) (_hi : i < w 2) :
+      Fse.saved u (tableRAM w m) i = tableRAM w m i :=
+    Fse.saved.outside h i (.inr (by omega))
+  have fail := zstdBlockAfterFirstTable input link call (args.kept.trans same) keep done
+  rw [if_pos status] at fail
+  exact fail
+
 theorem zstdFirstFse (hit : Link.AtPC text domain s fuel 8697 t (tableRAM w m))
     (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 6833)
     (mode : modeByte w m/64 = 2) (bound : w 10+12 < 2^64)
@@ -88,9 +112,9 @@ theorem zstdFirstFse (hit : Link.AtPC text domain s fuel 8697 t (tableRAM w m))
     else Link.AtPC text domain s (fuel+40) (9011+35)
       (Fse.logRegs rv (Fse.initial u a) (llSymbol w m)) (Fse.saved u a) := by
   obtain ⟨r, args, ret, reader⟩ := zstdFirstReader hit input call mode bound rom away
-  have h := readerInput input call args reader room stack
+  have h := call.readerInput input args reader room stack
   have base : r 2 = sp w := (args.kept 2 rfl).trans call.stack
-  obtain ⟨ptr, size⟩ := cursor input call args present
+  obtain ⟨ptr, size⟩ := call.readerCursor input args present
   have := input.top
   have nz : symbolPtr w m ≠ 0 := by unfold symbolPtr; omega
   have mapped (pos : symbolLeft w m ≠ 0) : Mapped domain 1 (symbolPtr w m) ∧
@@ -98,25 +122,14 @@ theorem zstdFirstFse (hit : Link.AtPC text domain s fuel 8697 t (tableRAM w m))
     unfold symbolLeft at pos
     unfold symbolPtr Fse.sp
     exact ⟨fun i lo hi => input.source i (by omega) (by omega), by omega⟩
-  have peek (pos : symbolLeft w m ≠ 0) : Fse.byte r (tableRAM w m) = llSymbol w m := by
-    rw [Fse.byte, ptr, llSymbol]
-    unfold symbolLeft at pos
-    refine read_same _ _ (fun i lo hi => (tableRAM.scratch w m).outside input.space i ?_)
-    unfold symbolPtr at lo hi
-    omega
+  have peek := llByte input ptr source
   have limit : r 13 = 9 := by rw [args.max, call.ll]; rfl
   have run := classify h reader ret ptr size nz limit mapped peek
   refine ⟨r, args, ?_⟩
   dsimp only
   split at run
   · rw [if_pos (by assumption)]
-    obtain ⟨v, same, status, done⟩ := run
-    have keep (i : Nat) (lo : sp w+744 ≤ i) (_hi : i < w 2) :
-        Fse.saved r (tableRAM w m) i = tableRAM w m i :=
-      Fse.saved.outside h i (.inr (by omega))
-    have fail := zstdBlockAfterFirstTable input link call (args.kept.trans same) keep done
-    rw [if_pos status] at fail
-    exact fail
+    exact call.readerRejected input link args h run
   rw [if_neg (by assumption)]
   exact run
 
